@@ -123,9 +123,7 @@ main{gap:10px;padding:10px}
 .sprites-embed{display:grid;grid-template-columns:280px 1fr 280px;gap:12px}.sprites-embed .sidebar,.sprites-embed .workspace{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}.sprites-embed label{display:grid;gap:4px;margin:8px 0}.sprites-embed .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.sprites-embed .frames{display:flex;flex-wrap:wrap;gap:6px}.context-menu{position:fixed;z-index:99;display:grid;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:0 12px 32px #0008}.context-menu button{text-align:left;background:none;border:0;color:var(--text);padding:8px 12px;border-radius:6px;cursor:pointer}.context-menu button:hover{background:#ffffff14}.context-menu button.danger{color:#ffb4a2}
 
 header nav{overflow:hidden;flex-wrap:nowrap}#fx-game canvas{width:100%;height:auto!important;display:block;border-radius:8px}#fx-game{background:#10282d;border-radius:8px;overflow:hidden}
+.mode-button{font:700 13px Nunito,system-ui;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--muted);cursor:pointer}
+.mode-button[aria-pressed=true]{background:var(--gold);color:#211d3a;border-color:var(--gold)}
 
-/* Barra de ferramentas do mapa em uma só fileira. */
-.row.tools{flex-wrap:nowrap;gap:3px;overflow-x:auto}
-.row.tools button{flex:0 1 32px;min-width:24px;min-height:32px;height:32px;padding:0}
-.row.tools button svg{width:17px;height:17px;flex:none}
-.row.tools .zoom-label{min-width:40px;font-size:12px}
+.map-area{flex:1;display:flex;gap:8px;min-height:0}.mode-rail{display:flex;flex-direction:column;gap:8px;padding:8px 6px;background:var(--panel);border:1px solid var(--line);border-radius:14px;height:fit-content}.mode-rail .mode-button{display:grid;justify-items:center;gap:3px;border-radius:12px;padding:9px 7px;font-size:11px}.mode-rail .mode-button svg{width:22px;height:22px}.thumb-grid{display:flex;flex-wrap:wrap;gap:8px}.thumb-button{display:grid;justify-items:center;gap:4px;padding:7px;border-radius:12px}.thumb{width:48px;height:48px;border-radius:8px;background-repeat:no-repeat;image-rendering:pixelated;background-color:#0003}

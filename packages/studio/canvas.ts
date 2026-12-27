@@ -51,8 +51,8 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   const cells=(s.materials??[]).map((ref,i)=>({ref,i,found:ref?matOf(ref):undefined})).filter(c=>c.found)
     .sort((a,b)=>a.found!.material.priority-b.found!.material.priority);
   // Transparent edges reveal the real base material underneath, same texture.
-  const baseRef=cells.length?[...cells].sort((a,b)=>a.found!.material.priority-b.found!.material.priority)[0].ref:'';
-  for(const {ref,i,found} of cells){
+  const baseRef=cells.length?(cells.find(c=>c.ref.endsWith(':grama'))?.ref??cells[0].found!.pack.id+':'+cells[0].found!.pack.materials[0].id):'';
+  for(const {ref,i,found} of [...cells].sort((a,b)=>a.found!.material.priority-b.found!.material.priority)){
     if(ref!==baseRef){
       const base=matOf(baseRef),image=base?.pack.images.find(im=>im.id===base.material.image);
       if(base&&image)drawTile(g,{image:image.src,columns:image.columns,tileSize:base.pack.tileSize} as Tileset,
