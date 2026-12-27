@@ -17,3 +17,26 @@ dialog.ui-overlay{position:fixed;inset:0;width:100vw;height:100dvh;max-width:non
 @keyframes ui-slide{from{transform:translateY(-24px);opacity:0}}@keyframes ui-pop{from{transform:scale(.7);opacity:0}}@keyframes ui-fade{from{opacity:0}}@keyframes ui-pulse{50%{transform:scale(1.05)}}@keyframes ui-shake{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
 @container (max-width:480px){.ui-hud .ui-box{zoom:.7}.ui-bar i{width:60px}.ui-slot{width:32px;height:32px}}
 @media(prefers-reduced-motion:reduce){.ui-group{animation:none!important}}
+/* Dialogues, popups and alerts share the project's theme. */
+dialog.ui-message{background:var(--ui-panel);color:var(--ui-text);border:var(--ui-line) solid var(--ui-border);border-radius:var(--ui-radius);font:15px var(--ui-font);padding:16px 18px;width:min(420px,88vw);box-shadow:0 8px 24px #0006;animation:ui-pop .18s both}
+dialog.ui-message #speaker{color:var(--ui-accent);font-weight:700}dialog.ui-message #speaker:empty{display:none}
+dialog.ui-message #line{margin:8px 0 12px;white-space:pre-wrap}
+dialog.ui-message #dialogue-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+dialog.ui-message button{background:var(--ui-button);color:var(--ui-text);border:2px solid var(--ui-border);border-radius:var(--ui-radius);padding:7px 16px;font:600 14px var(--ui-font);box-shadow:none}
+dialog.ui-message button:focus-visible{outline:3px solid var(--ui-accent);outline-offset:1px}
+dialog.ui-typing #dialogue-actions{opacity:0}
+dialog.ui-popup{text-align:center;animation:ui-pop .2s both}dialog.ui-popup #dialogue-actions{justify-content:center}dialog.ui-popup #speaker{display:block;font-size:19px}
+dialog.ui-popup::backdrop{background:#000a}
+dialog.ui-balloon{position:fixed;margin:0;overflow:visible;width:min(320px,86vw)}
+dialog.ui-balloon::backdrop{background:transparent}
+dialog.ui-balloon::after{content:'';position:absolute;left:calc(var(--tail) - 9px);bottom:-10px;width:14px;height:14px;background:var(--ui-panel);border-right:var(--ui-line) solid var(--ui-border);border-bottom:var(--ui-line) solid var(--ui-border);transform:rotate(45deg)}
+dialog.ui-balloon.ui-below::after{bottom:auto;top:-10px;transform:rotate(225deg)}
+.ui-toasts{position:absolute;top:8px;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;z-index:6;max-width:min(320px,90%)}
+body>.ui-toasts{position:fixed}
+.ui-toasts-top{left:50%;transform:translateX(-50%);width:max-content}.ui-toasts-top-left{left:8px;align-items:flex-start}.ui-toasts-top-right{right:8px;align-items:flex-end}
+.ui-toast{background:var(--ui-panel);color:var(--ui-text);border:2px solid var(--ui-border);border-left:8px solid var(--ui-accent);border-radius:var(--ui-radius);padding:7px 14px;font:600 14px var(--ui-font);box-shadow:0 4px 12px #0005;animation:ui-slide .25s both}
+.ui-toast-success{border-left-color:#4fd67a}.ui-toast-warning{border-left-color:#ffc94d}.ui-toast-error{border-left-color:#ff6b6b}
+.ui-fx-highlight{color:var(--ui-accent);font-weight:700}.ui-fx-shake{display:inline-block;white-space:pre;animation:ui-jitter .18s infinite linear}
+@keyframes ui-jitter{25%{transform:translate(1px,-1px)}50%{transform:translate(-1px,1px)}75%{transform:translate(1px,1px)}}
+dialog.ui-more #line::after{content:' ▼';color:var(--ui-accent)}
+@media (prefers-reduced-motion:reduce){.ui-fx-shake,dialog.ui-message,.ui-toast{animation:none}}

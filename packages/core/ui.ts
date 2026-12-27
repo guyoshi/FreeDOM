@@ -25,7 +25,13 @@ export const groupSchema=z.strictObject({id,anchor:z.enum(anchors),direction:z.e
 export const screenSchema=z.strictObject({id,name:z.string().min(1).max(40),kind:z.enum(['hud','menu']),
   /** Control action that opens this menu (see core/input.ts). */
   openWith:id.optional(),groups:z.array(groupSchema).max(20)});
-export const uiSchema=z.strictObject({theme:themeSchema,screens:z.array(screenSchema).max(30)}).superRefine((ui,ctx)=>{
+/** How dialogues and alerts look. `speed` is letters per second; 0 shows the text at once. */
+export const messagesSchema=z.strictObject({style:z.enum(['balloon','box']),speed:z.number().int().min(0).max(200),
+  toastPosition:z.enum(['top','top-left','top-right']),toastMs:z.number().int().min(500).max(15000)});
+export type Messages=z.infer<typeof messagesSchema>;
+export const defaultMessages:Messages={style:'balloon',speed:40,toastPosition:'top',toastMs:2600};
+export const messagesOf=(ui:{messages?:Messages}):Messages=>({...defaultMessages,...ui.messages});
+export const uiSchema=z.strictObject({theme:themeSchema,screens:z.array(screenSchema).max(30),messages:messagesSchema.optional()}).superRefine((ui,ctx)=>{
   const fail=(message:string)=>ctx.addIssue({code:'custom',message});
   if(new Set(ui.screens.map(s=>s.id)).size!==ui.screens.length)fail('Tela repetida');
   for(const s of ui.screens){
@@ -65,6 +71,7 @@ export const uiOf=(project:{ui?:Ui}):Ui=>structuredClone(project.ui??defaultUi()
 /** The validated operations used by the editor, the CLI and AI agents. */
 export const uiCommandSchema=z.discriminatedUnion('type',[
   z.strictObject({type:z.literal('theme.set'),theme:themeSchema.partial()}),
+  z.strictObject({type:z.literal('messages.set'),messages:messagesSchema.partial()}),
   z.strictObject({type:z.literal('screen.put'),screen:screenSchema}),
   z.strictObject({type:z.literal('screen.remove'),screen:id}),
   z.strictObject({type:z.literal('group.put'),screen:id,group:groupSchema}),
@@ -84,6 +91,7 @@ export function editUi(ui:Ui,commands:readonly unknown[]):Ui{
     const c=uiCommandSchema.parse(raw);
     switch(c.type){
       case 'theme.set':next.theme=themeSchema.parse({...next.theme,...c.theme});break;
+      case 'messages.set':next.messages=messagesSchema.parse({...messagesOf(next),...c.messages});break;
       case 'screen.put':put(next.screens,c.screen);break;
       case 'screen.remove':screen(c.screen);next.screens=next.screens.filter(s=>s.id!==c.screen);break;
       case 'group.put':put(screen(c.screen).groups,c.group);break;

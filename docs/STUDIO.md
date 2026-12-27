@@ -59,3 +59,10 @@ Aba **Personagens e objetos → Modelos de personagem**. O modelo guarda aparên
 - IA/CLI, mesma validação do editor: `npm run characters -- projeto.json comandos.json [--write]`. Comandos: `character.put`, `character.sheet`, `character.atlas`, `character.clip`, `character.assign`, `character.remove` (em `sheet`/`atlas`, `"file":"heroi.png"`).
 
 Ainda não: atributos/inventário/diálogo no modelo, comportamentos, sons e luz por personagem. No "Testar jogo" do editor o sprite aparece parado; a animação roda em "Abrir no Phaser".
+
+## Diálogos, popups e alertas
+Prontos em todo projeto; ajuste na aba Telas (balão ou caixa, letras por segundo, posição e duração dos alertas, botões de teste).
+- Fala com texto surgindo: clique ou tecla de interação completa; depois avança a página.
+- Balão sobre o personagem (escolha-o no passo, ou use o nome dele em "Quem fala").
+- Escolhas, popup de aviso, confirmação sim/não (cancelar = não) e alerta no topo que não pausa o jogo.
+- Itens novos no inventário geram alerta automaticamente no jogo (game.html).

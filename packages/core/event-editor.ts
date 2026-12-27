@@ -8,7 +8,7 @@ export const referenceFields=['recipeId','then','else'] as const;
 export function newStep(actionId:string,context:{entityIds:readonly string[];recipeIds:readonly string[]}):DraftStep{
   const found=actionCatalogue().find(a=>a.id===actionId);if(!found)throw Error('Unknown event action');
   const schema=found.schema as Json,step:DraftStep={action:actionId};
-  const presets:Record<string,unknown>={dayLengthMs:120000,startHour:12,enabled:true,opacity:.65,offsetX:0,offsetY:0,sceneId:'preview-b',cueId:'cue',soundId:'sound',lightId:'light',x:320,y:220,radius:160,volume:.7,strength:.5,durationMs:500,zoom:1.5,intensity:.01,lerp:.1,count:20,color:'#ffd27f',speaker:'Nome',text:'Texto da fala',key:'chave',storeAs:'resposta',equals:true,value:true,condition:{op:'exists',key:'chave'},
+  const presets:Record<string,unknown>={dayLengthMs:120000,startHour:12,enabled:true,opacity:.65,offsetX:0,offsetY:0,sceneId:'preview-b',cueId:'cue',soundId:'sound',lightId:'light',x:320,y:220,radius:160,volume:.7,strength:.5,durationMs:500,zoom:1.5,intensity:.01,lerp:.1,count:20,color:'#ffd27f',speaker:'Nome',text:'Texto da fala',title:'Atenção',buttonLabel:'OK',confirmLabel:'Sim',cancelLabel:'Não',key:'chave',storeAs:'resposta',equals:true,value:true,condition:{op:'exists',key:'chave'},
     entityId:context.entityIds[0]??'',recipeId:context.recipeIds[0]??'',then:context.recipeIds[0]??'',choices:[{id:'sim',text:'Sim'},{id:'nao',text:'Não'}]};
   for(const name of schema.required??[]){
     if(name==='action')continue;

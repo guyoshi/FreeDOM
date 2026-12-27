@@ -104,3 +104,6 @@ O primeiro núcleo está testado em Node 24, mas o Windows do usuário, port Uni
 - `npm test` 67/67 (inclui cortes de folha, espelhamento, importação do Estúdio, comandos atômicos e velocidade na simulação); `tsc --noEmit` e `vite build` sem erros.
 - Chromium headless (Linux): criar modelo, boneco provisório, aplicar a personagens, ver no editor e andar no Phaser, sem erros de console.
 - TESTAR: Windows, spritesheets reais (RPG Maker/LPC), importação do Estúdio pela interface, suavidade da animação a olho.
+
+## Diálogos, popups e alertas (27/12/2026)
+CRIADO. Testes unitários, tsc, vite build e Chromium headless (balão no teste do Studio, escolha, confirmação, alerta). TESTAR: balão no runtime Phaser com zoom/câmera em movimento, toque e gamepad reais, celular.

@@ -18,13 +18,16 @@ import type {EventPort} from '../core/events.ts';
 import {history} from '../studio/store.ts';
 import {lightMap,tileColor} from '../studio/canvas.ts';
 import {DialogueView} from './dialogue.ts';
+import {toaster} from './toast.ts';
+import {messagesOf} from '../core/ui.ts';
+import type {ToastStyle} from '../core/events.ts';
 import {Effects} from './effects.ts';
 import {sceneOccluders} from '../core/lighting.ts';
 import type {Visuals} from './visuals.ts';
 import {CameraController} from './camera.ts';
 import {cancellable} from './cancellable.ts';
 const doc=history.current,SAVE='freedom:game:v1:'+doc.project.id;
-const say=(text:unknown)=>{document.getElementById('message')!.textContent=text instanceof Error?text.message:String(text);};
+const say=(text:unknown,style:ToastStyle=text instanceof Error?'error':'info')=>toasts.show(text instanceof Error?text.message:String(text),style);
 document.getElementById('game-title')!.textContent=doc.project.title;
 const dialogue=new DialogueView(),controls=controlsOf(doc.project);
 const byId=(id:string)=>document.getElementById(id) as HTMLDialogElement;
@@ -34,6 +37,8 @@ const huds=ui.screens.filter(s=>s.kind==='hud').map(s=>renderScreen(ui,s,a=>scen
 document.getElementById('hud')!.append(...huds.map(h=>h.root));
 let menu:ReturnType<typeof renderScreen>|undefined;
 applyTheme(byId('dialogue'),ui.theme);
+const messages=messagesOf(ui),toasts=toaster(document.getElementById('stage')!);
+applyTheme(toasts.root,ui.theme);toasts.configure(messages);
 type Actor={body:Phaser.GameObjects.Container;label:Phaser.GameObjects.Text;name:Phaser.GameObjects.Text;bar:Phaser.GameObjects.Rectangle;look?:CharacterSprite;x:number;y:number;facing:Facing;until:number};
 const OVER=100000,LIGHT=200000;
 class Play extends Phaser.Scene{
@@ -41,12 +46,22 @@ class Play extends Phaser.Scene{
   private actors=new Map<string,Actor>();private props:{image:Phaser.GameObjects.Image[];x:number;y:number;w:number;line:number}[]=[];
   private shade?:Phaser.GameObjects.Image;private cameraControl!:CameraController;private effects!:Effects;private visuals!:Visuals;private ambient='';private switching=false;private fadeIn=0;
   private walk?:{path:Point[];face?:Direction;stuck:number};private nextStep=0;private held?:Direction;private holds=new Map<string,number>();
-  init(data:{saved?:GameSave;session?:Game;runner?:EventRunner;fadeIn?:number}){this.fadeIn=data.fadeIn??0;this.switching=false;this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner();this.actors=new Map();this.props=[];this.ambient='';this.shade=undefined;this.walk=undefined;this.held=undefined;this.holds.clear();}
+  private items?:Record<string,number>;
+  init(data:{saved?:GameSave;session?:Game;runner?:EventRunner;fadeIn?:number}){this.fadeIn=data.fadeIn??0;this.switching=false;this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner();this.actors=new Map();this.props=[];this.ambient='';this.shade=undefined;this.walk=undefined;this.held=undefined;this.holds.clear();this.items=undefined;}
   preload(){
     for(const t of doc.project.tilesets??[])if(!this.textures.exists(t.id))this.load.spritesheet(t.id,t.image,{frameWidth:t.tileSize,frameHeight:t.tileSize});
     loadCharacters(this,doc.project.characters??[]);
   }
+  /** Screen position just above a character's head, for speech balloons. */
+  private head(entityId:string){
+    const a=this.actors.get(entityId);if(!a)return;
+    const cam=this.cameras.main,canvas=this.game.canvas.getBoundingClientRect(),k=canvas.width/this.scale.width,t=this.session.map.tileSize;
+    const top=a.look?a.look.height-t*.34:t*.4;
+    return {x:canvas.left+(a.body.x-cam.worldView.x)*cam.zoom*k,y:canvas.top+(a.body.y-top-cam.worldView.y)*cam.zoom*k};
+  }
   create(){
+    dialogue.configure({speed:messages.speed,style:messages.style,
+      anchor:(entityId,speaker)=>this.head(entityId??this.session.characters().find(c=>c.name===speaker)?.id??'')});
     try{this.session??=new Game(doc.project,doc.rules,this.saved);}catch(e){say(e);return;}
     const map=this.session.map,t=map.tileSize,sets=new Map((doc.project.tilesets??[]).map(s=>[s.id,s]));
     const hex=(c:string)=>Phaser.Display.Color.HexStringToColor(c).color;
@@ -90,7 +105,10 @@ class Play extends Phaser.Scene{
     return {name:this.session.characters().find(c=>c.id===id)?.name??'',map:this.session.mapId,title:doc.project.title,
       attributes:doc.rules.attributes.map(a=>({id:a.id,value:agent?.attributes[a.id]??a.initial,max:a.max})),inventory:agent?.inventory??{}};
   }
-  private drawUi(){const data=this.uiData();for(const h of huds)h.update(data);menu?.update(data);}
+  private drawUi(){const data=this.uiData();
+    // Whatever enters the bag is announced on top of the screen.
+    if(this.items)for(const [item,n] of Object.entries(data.inventory))if(n>(this.items[item]??0))say(`+${n-(this.items[item]??0)} ${item}`,'success');
+    this.items={...data.inventory};for(const h of huds)h.update(data);menu?.update(data);}
   openMenu(id:string){
     const screen=ui.screens.find(s=>s.id===id&&s.kind==='menu');if(!screen)return;
     this.walk=undefined;
@@ -110,6 +128,9 @@ class Play extends Phaser.Scene{
     const pause=byId('pause');
     if(pause.open){if(action==='cancel'||ui.screens.some(s=>s.openWith===action))pause.close();else dialogInput(pause,action);return;}
     if(dialogInput(byId('dialogue'),action))return;
+    // On a yes/no popup, cancelling means "no" instead of aborting the event.
+    const no=byId('dialogue').open?byId('dialogue').querySelector<HTMLButtonElement>('[data-cancel]'):null;
+    if(action==='cancel'&&no){no.click();return;}
     if(action==='cancel'){this.walk=undefined;if(this.runner.active)this.runner.cancel();return;}
     if(this.blocked())return;
     const opens=ui.screens.find(s=>s.kind==='menu'&&s.openWith===action);
@@ -229,8 +250,11 @@ class Play extends Phaser.Scene{
     const player=()=>this.actors.get(this.session.playerId)!.body;
     const prior=this.cameraControl.snapshot(),light=this.ambient||'#ffffff';let transition=0;
     const port:EventPort={
-      showDialogue:(s,line,signal)=>dialogue.show(s,line,signal),
-      chooseDialogue:(s,line,choices,signal)=>dialogue.choose(s,line,choices,signal),
+      showDialogue:(s,line,signal,who)=>dialogue.show(s,line,signal,who),
+      chooseDialogue:(s,line,choices,signal,who)=>dialogue.choose(s,line,choices,signal,who),
+      showPopup:(title,text,label,signal)=>dialogue.popup(title,text,label,signal),
+      confirmPopup:(title,text,yes,no,signal)=>dialogue.confirm(title,text,yes,no,signal),
+      showToast:(text,style)=>toasts.show(text,style),
       focusCamera:(e,zoom,ms,signal)=>{const p=at(e);return this.cameraControl.focus(p.x,p.y,zoom,ms,signal);},
       resetCamera:async()=>{this.cameraControl.follow(player(),1,.2);},
       followCamera:async(e,zoom,lerp)=>{at(e);this.cameraControl.follow(this.actors.get(e)!.body,zoom,lerp);},
@@ -261,6 +285,6 @@ new Phaser.Game({type:Phaser.AUTO,parent:'game',width:Math.min(map.width*map.til
 const input=new Input(controls,{press:a=>scene.press(a),release:a=>scene.release(a),mouse:document.getElementById('game')!});
 if(matchMedia('(pointer:coarse)').matches||new URLSearchParams(location.search).has('touch'))touchPad(document.body,controls,input);
 const busy=()=>scene.scene.isActive()&&!byId('dialogue').open;
-document.getElementById('save')!.onclick=()=>{try{localStorage.setItem(SAVE,JSON.stringify((scene as unknown as {session:Game}).session.save()));say('Partida salva.');}catch(e){say(e);}};
-document.getElementById('load')!.onclick=()=>{if(!busy())return;try{const raw=localStorage.getItem(SAVE);if(!raw)throw Error('Nenhum save.');const saved=JSON.parse(raw) as GameSave;new Game(doc.project,doc.rules,saved);byId('pause').close();scene.scene.restart({saved});say('Partida carregada.');}catch(e){say(e);}};
+document.getElementById('save')!.onclick=()=>{try{localStorage.setItem(SAVE,JSON.stringify((scene as unknown as {session:Game}).session.save()));say('Partida salva.','success');}catch(e){say(e);}};
+document.getElementById('load')!.onclick=()=>{if(!busy())return;try{const raw=localStorage.getItem(SAVE);if(!raw)throw Error('Nenhum save.');const saved=JSON.parse(raw) as GameSave;new Game(doc.project,doc.rules,saved);byId('pause').close();scene.scene.restart({saved});say('Partida carregada.','success');}catch(e){say(e);}};
 document.getElementById('restart')!.onclick=()=>{if(busy()){byId('pause').close();scene.scene.restart({});}};

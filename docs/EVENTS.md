@@ -52,3 +52,30 @@ O catálogo inclui audio.play/stop/mix, lighting.point/remove, weather.set, filt
 
 ## v0.8: efeitos avançados
 Novas ações daynight.set, lighting.follow, lighting.shadows, scene.transition e audio.crossfade. filter.set aceita shaders nativos e GLSL originais por ID. Transição deve ser o último passo direto (não subevento) de uma receita e o destino precisa estar registrado. Após o commit nativo, cancelamento aguarda a conclusão da transição. Mixer/ciclo são compartilhados por Game. Ver EFFECTS.md.
+
+## Padrões para quem cria eventos (pessoa ou IA)
+Referência: editor de eventos (Game Event) do projeto Animals.
+
+**Grupos de ações** (campo `category` do catálogo, mesma ordem em todo editor): Diálogo, Mensagens, Fluxo do evento, Variáveis, Câmera e cutscene, Luz e ambiente, Áudio. Toda ação nova entra num grupo.
+
+**Qual mensagem usar**
+| Situação | Ação | Bloqueia |
+|---|---|---|
+| Aviso passageiro (item, missão, save) | `toast.show` | não |
+| Informação que o jogador precisa ler | `popup.show` | sim, um botão |
+| Decisão sim/não | `popup.confirm` + `event.if` | sim |
+| Conversa | `dialogue.show` / `dialogue.choose` | sim |
+
+**Fala**
+- `entityId` prende o balão ao personagem; sem ele, usa o nome de quem fala.
+- Escolhas: de 2 a 5 opções (o formato aceita 12, o editor para em 5).
+- Tags: `[page]` nova página, `[wait=0.5]` pausa, `[speed=20]` letras por segundo, `[highlight]…[/highlight]`, `[shake]…[/shake]`. `{variavel}` mostra o valor guardado.
+- Nunca usar "NPC" ou texto provisório como nome visível.
+
+**Fluxo**
+- IDs de eventos são estáveis; não renomear o que já está em save.
+- Trechos repetidos viram um evento próprio, chamado por `event.call`.
+- Cutscene: `camera.focus` → fala → `camera.reset`. Sempre devolver a câmera.
+- Partir dos modelos do editor: Conversa, Pergunta com escolha, Popup com confirmação, Alerta no topo, Aviso importante, Entregar recompensa, Cena com câmera, Câmera segue.
+
+**Ainda não existe no FreeDOM** (não simular por fora): páginas com condições por personagem, gatilho por toque/automático por personagem, missões, balões de emoção, modo cutscene que trava o jogador.

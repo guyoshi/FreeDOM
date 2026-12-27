@@ -11,14 +11,20 @@ const scalarSchema=z.union([z.boolean(),z.string().max(4096),z.number().finite()
 export type EventValue=z.infer<typeof scalarSchema>;
 const choiceSchema=z.strictObject({id:identifier,text:nonempty});
 const choiceList=z.array(choiceSchema).min(2).max(12).refine(a=>new Set(a.map(x=>x.id)).size===a.length,'Duplicate choice ID');
+export const toastStyles=['info','success','warning','error'] as const;
+export type ToastStyle=typeof toastStyles[number];
 export type DialogueChoice=z.infer<typeof choiceSchema>;
 const stateSchema=z.strictObject({schemaVersion:z.literal(1),values:z.array(z.strictObject({key:identifier,value:scalarSchema})).max(10000).refine(a=>new Set(a.map(x=>x.key)).size===a.length,'Duplicate state key')});
 export type EventState=z.infer<typeof stateSchema>;
 export type EventOutcome='completed'|'cancelled'|'failed';
 export class EventCancelled extends Error{constructor(){super('Event cancelled');this.name='EventCancelled';}}
 export interface EventPort {
-  showDialogue(speaker:string,text:string,signal?:AbortSignal):Promise<void>;
-  chooseDialogue?(speaker:string,text:string,choices:readonly DialogueChoice[],signal?:AbortSignal):Promise<string>;
+  showDialogue(speaker:string,text:string,signal?:AbortSignal,entityId?:string):Promise<void>;
+  chooseDialogue?(speaker:string,text:string,choices:readonly DialogueChoice[],signal?:AbortSignal,entityId?:string):Promise<string>;
+  showPopup?(title:string,text:string,buttonLabel:string,signal?:AbortSignal):Promise<void>;
+  confirmPopup?(title:string,text:string,confirmLabel:string,cancelLabel:string,signal?:AbortSignal):Promise<boolean>;
+  /** Alert on top of the screen; never blocks the event. */
+  showToast?(text:string,style:ToastStyle):void;
   focusCamera(entityId:string,zoom:number,durationMs:number,signal?:AbortSignal):Promise<void>;
   resetCamera(durationMs:number,signal?:AbortSignal):Promise<void>;
   wait(durationMs:number,signal?:AbortSignal):Promise<void>;
@@ -36,18 +42,23 @@ type Context={port:EventPort;values:Map<string,EventValue>;signal:AbortSignal;ca
 function action<S extends z.ZodType>(schema:S,description:string,execute:(s:z.infer<S>,ctx:Context)=>Promise<void>,portKey?:keyof EventPort,references?:(s:z.infer<S>)=>string[]){
   return {schema,description,portKey,execute:(s:unknown,c:Context)=>execute(schema.parse(s),c),references:(s:unknown)=>references?.(schema.parse(s))??[]};
 }
+/** `{name}` in a shown text is replaced by the event variable; unknown names stay as written. */
+const fill=(ctx:Context,text:string)=>text.replace(/\{([\w.-]+)\}/g,(all,key)=>ctx.values.has(key)?String(ctx.values.get(key)):all);
 function writeState(ctx:Context,key:string,value:EventValue){
   if(!ctx.values.has(key)&&ctx.values.size>=10000)throw Error('Event state limit exceeded');
   ctx.values.set(key,value);
 }
 const effectAction=<S extends z.ZodType<EffectStep>>(schema:S,description:string)=>action(schema,description,(s,c)=>c.port.applyEffect!(s,c.signal),'applyEffect');
 const registry=Object.freeze({
-  'dialogue.show':action(z.strictObject({action:z.literal('dialogue.show'),speaker:nonempty,text:nonempty}),'Show dialogue and wait for confirmation.',(s,c)=>c.port.showDialogue(s.speaker,s.text,c.signal),'showDialogue'),
-  'dialogue.choose':action(z.strictObject({action:z.literal('dialogue.choose'),speaker:nonempty,text:nonempty,choices:choiceList,storeAs:identifier}),'Wait for a choice and store its stable ID.',async(s,c)=>{
-    const selected=await c.port.chooseDialogue!(s.speaker,s.text,s.choices,c.signal);
+  'dialogue.show':action(z.strictObject({action:z.literal('dialogue.show'),speaker:nonempty,text:nonempty,entityId:nonempty.optional()}),'Show dialogue and wait for confirmation. entityId anchors a speech balloon.',(s,c)=>c.port.showDialogue(s.speaker,fill(c,s.text),c.signal,s.entityId),'showDialogue'),
+  'dialogue.choose':action(z.strictObject({action:z.literal('dialogue.choose'),speaker:nonempty,text:nonempty,choices:choiceList,storeAs:identifier,entityId:nonempty.optional()}),'Wait for a choice and store its stable ID.',async(s,c)=>{
+    const selected=await c.port.chooseDialogue!(s.speaker,fill(c,s.text),s.choices,c.signal,s.entityId);
     if(!s.choices.some(x=>x.id===selected))throw Error('Unknown dialogue choice: '+selected);
     writeState(c,s.storeAs,selected);
   },'chooseDialogue'),
+  'popup.show':action(z.strictObject({action:z.literal('popup.show'),title:nonempty,text:nonempty,buttonLabel:nonempty}),'Modal popup with one confirmation button.',(s,c)=>c.port.showPopup!(s.title,fill(c,s.text),s.buttonLabel,c.signal),'showPopup'),
+  'popup.confirm':action(z.strictObject({action:z.literal('popup.confirm'),title:nonempty,text:nonempty,confirmLabel:nonempty,cancelLabel:nonempty,storeAs:identifier}),'Yes/no popup; stores true or false.',async(s,c)=>writeState(c,s.storeAs,await c.port.confirmPopup!(s.title,fill(c,s.text),s.confirmLabel,s.cancelLabel,c.signal)===true),'confirmPopup'),
+  'toast.show':action(z.strictObject({action:z.literal('toast.show'),text:nonempty,style:z.enum(toastStyles)}),'Alert on top of the HUD that disappears by itself.',async(s,c)=>c.port.showToast!(fill(c,s.text),s.style),'showToast'),
   'state.set':action(z.strictObject({action:z.literal('state.set'),key:identifier,value:scalarSchema}),'Set a portable event variable.',async(s,c)=>writeState(c,s.key,s.value)),
   'event.call':action(z.strictObject({action:z.literal('event.call'),recipeId:identifier}),'Execute a reusable recipe by ID.',(s,c)=>c.call(s.recipeId),undefined,s=>[s.recipeId]),
   'event.if':action(z.strictObject({action:z.literal('event.if'),key:identifier,equals:scalarSchema,then:identifier,else:identifier.optional()}),'Compare a variable by strict equality and call a recipe; missing keys are false.',async(s,c)=>{
@@ -87,8 +98,14 @@ export type EventStep=z.infer<Registry[keyof Registry]['schema']>;
 export type EventRecipe={id:string;steps:EventStep[]};
 const recipeHeader=z.strictObject({id:identifier,steps:z.array(z.unknown()).max(100)});
 const librarySchema=z.array(recipeHeader).max(500);
+/** Menu groups, in the order every editor shows them (same pattern as the Animals event editor). */
+export const actionCategories=['Diálogo','Mensagens','Fluxo do evento','Variáveis','Câmera e cutscene','Luz e ambiente','Áudio','Outros'] as const;
+export type ActionCategory=typeof actionCategories[number];
+const groups:Record<string,ActionCategory>={dialogue:'Diálogo',popup:'Mensagens',toast:'Mensagens',event:'Fluxo do evento',wait:'Fluxo do evento',state:'Variáveis',
+  camera:'Câmera e cutscene',transition:'Câmera e cutscene',scene:'Câmera e cutscene',lighting:'Luz e ambiente',daynight:'Luz e ambiente',weather:'Luz e ambiente',filter:'Luz e ambiente',fx:'Luz e ambiente',particles:'Luz e ambiente',audio:'Áudio'};
+export const categoryOf=(actionId:string):ActionCategory=>groups[actionId.split('.')[0]]??'Outros';
 export function actionCatalogue(){
-  return Object.entries(registry).map(([id,s])=>({id,description:s.description,schema:z.toJSONSchema(s.schema)}));
+  return Object.entries(registry).map(([id,s])=>({id,category:categoryOf(id),description:s.description,schema:z.toJSONSchema(s.schema)}));
 }
 function specFor(step:unknown){
   if(!step||typeof step!=='object'||!('action'in step)||typeof step.action!=='string'||!Object.hasOwn(registry,step.action))throw Error('Unknown event action');
@@ -109,7 +126,7 @@ function prepare(recipe:unknown,entityIds?:readonly string[],library:unknown=[],
       specFor(raw);
       const s=raw as EventStep;
       if(s.action==='scene.transition'&&index!==r.steps.length-1)throw Error('Scene transition must be the final action');
-      if('entityId'in s&&entities&&!entities.has(s.entityId))throw Error('Unknown entity: '+s.entityId);
+      if('entityId'in s&&s.entityId!==undefined&&entities&&!entities.has(s.entityId))throw Error('Unknown entity: '+s.entityId);
     }
     recipes.set(r.id,r as EventRecipe);
   }

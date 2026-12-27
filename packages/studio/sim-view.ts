@@ -6,7 +6,7 @@ import {key} from '../core/model.ts';
 import {history,entityIds} from './store.ts';
 import {h,iconButton,select} from './dom.ts';
 import {drawScene,cellAt} from './canvas.ts';
-import {playEvent,eventRunning,resetEventState,cancelEvent} from './preview.ts';
+import {playEvent,eventRunning,resetEventState,cancelEvent,stage} from './preview.ts';
 import {systemsOn} from './systems-view.ts';
 import {controlsOf} from '../core/input.ts';
 import {Input,dialogInput} from '../runtime-phaser/input.ts';
@@ -16,7 +16,7 @@ let game:Game|null=null,built='',selected='',target='',timer=0,speed=300,priorit
 const log:string[]=[];
 let input:Input|null=null,walking=0;
 export const requestEvent=(id:string)=>{pending=id;};
-export function stopSimulation(){clearInterval(timer);timer=0;clearInterval(walking);walking=0;input?.dispose();input=null;}
+export function stopSimulation(){clearInterval(timer);timer=0;clearInterval(walking);walking=0;input?.dispose();input=null;stage.head=undefined;}
 export function simView(app:App):Node[]{
   stopSimulation();
   const doc=history.current,signature=JSON.stringify([doc.project,doc.rules]);
@@ -27,6 +27,12 @@ export function simView(app:App):Node[]{
   const draw=()=>{const g=game!;canvas.style.width=g.map.width*g.map.tileSize*1.6+'px';drawScene(canvas,doc.project,g.map,{actors:g.characters(),selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});};
   let ambient='';
   app.repaint=()=>draw();
+  stage.head=(entityId,speaker)=>{
+    const g=game!,who=g.characters().find(c=>entityId?c.id===entityId:c.name===speaker);
+    if(!who||!canvas.isConnected)return;
+    const box=canvas.getBoundingClientRect(),cell=box.width/g.map.width;
+    return {x:box.left+(who.x+.5)*cell,y:box.top+who.y*cell};
+  };
   const update=()=>{
     const g=game!,state=g.sim.state();draw();
     logList.replaceChildren(...log.slice(-6).reverse().map(l=>h('li',{},l)));

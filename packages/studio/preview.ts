@@ -5,12 +5,33 @@ import type {Region} from '../core/model.ts';
 import {EventRunner} from '../core/events.ts';
 import {DialogueView} from '../runtime-phaser/dialogue.ts';
 import type {DraftRecipe} from '../core/event-editor.ts';
+import {toaster} from '../runtime-phaser/toast.ts';
+import {applyTheme} from '../runtime-phaser/ui.ts';
+import {uiOf,messagesOf} from '../core/ui.ts';
+import type {Ui} from '../core/ui.ts';
+import '../runtime-phaser/ui.css';
+import {history} from './store.ts';
 const dialogue=new DialogueView();
 let runner=new EventRunner();
 export const resetEventState=()=>{runner=new EventRunner();};
 export const eventRunning=()=>runner.active;
 export const cancelEvent=()=>runner.cancel();
-const port=(log:(line:string)=>void)=>previewPort({showDialogue:(s,t)=>dialogue.show(s,t),chooseDialogue:(s,t,c)=>dialogue.choose(s,t,c)},log);
+const toasts=toaster(document.body);
+/** Applies the project's message settings, so every preview looks like the game. */
+type Anchor=(entityId:string|undefined,speaker:string)=>{x:number;y:number}|undefined;
+/** The open test screen says where its characters are, so balloons point at them. */
+export const stage:{head?:Anchor}={};
+export function previewMessages(anchor:Anchor|undefined=stage.head,ui:Ui=uiOf(history.current.project)){
+  const m=messagesOf(ui),element=document.getElementById('dialogue')!;
+  applyTheme(element,ui.theme);applyTheme(toasts.root,ui.theme);toasts.configure(m);
+  dialogue.configure({speed:m.speed,style:m.style,anchor});
+  return {dialogue,toasts};
+}
+const port=(log:(line:string)=>void)=>{
+  previewMessages();
+  return previewPort({showDialogue:(s,t,signal,who)=>dialogue.show(s,t,signal,who),chooseDialogue:(s,t,c,signal,who)=>dialogue.choose(s,t,c,signal,who),
+    showPopup:(t,x,b,signal)=>dialogue.popup(t,x,b,signal),confirmPopup:(t,x,y,n,signal)=>dialogue.confirm(t,x,y,n,signal),showToast:(t,s)=>toasts.show(t,s)},log);
+};
 const logState=(log:(line:string)=>void)=>log('estado: '+(runner.snapshot().values.map(v=>`${v.key}=${v.value}`).join(', ')||'vazio'));
 export async function playEvent(id:string,library:readonly DraftRecipe[],entityIds:readonly string[],log:(line:string)=>void){
   const root=library.find(r=>r.id===id);if(!root)throw Error('Evento não encontrado: '+id);

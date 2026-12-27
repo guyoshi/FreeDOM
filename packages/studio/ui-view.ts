@@ -1,5 +1,6 @@
 /** Screens editor: theme, position, text and animation over a live preview. Building is meant for AI/CLI. */
-import {anchors,animations,editUi,themes,uiOf,defaultUi} from '../core/ui.ts';
+import {anchors,animations,editUi,themes,uiOf,defaultUi,messagesOf} from '../core/ui.ts';
+import {previewMessages} from './preview.ts';
 import type {Group,UiCommand,Widget} from '../core/ui.ts';
 import {controlsOf} from '../core/input.ts';
 import {renderScreen,applyTheme} from '../runtime-phaser/ui.ts';
@@ -66,6 +67,25 @@ export function uiView(app:App):Node[]{
       h('button',{type:'button',textContent:'Restaurar telas padrão',onclick:()=>{if(confirm('Trocar tema e telas pelo padrão? (Desfazer recupera)'))app.commit(d=>{d.project.ui=defaultUi();});}})),
     ...groups,
     screen?h('button',{type:'button',textContent:'+ Grupo',onclick:()=>run({type:'group.put',screen:screen.id,group:{id:uniqueId('grupo',ids),anchor:'bottom',direction:'column',panel:true,animation:{name:'fade',durationMs:260,delayMs:0},widgets:[]}})}):null);
+  const m=messagesOf(ui);
+  const set=(patch:Partial<typeof m>)=>run({type:'messages.set',messages:patch});
+  const speaker=()=>{const box=editor.querySelector('.ui-pc')?.getBoundingClientRect();return box&&{x:box.left+box.width/2,y:box.top+box.height*.6};};
+  const test=(kind:'fala'|'escolha'|'confirmação'|'alerta')=>h('button',{type:'button',textContent:'Testar '+kind,onclick:async()=>{
+    const {dialogue,toasts}=previewMessages(speaker,ui);
+    try{
+      if(kind==='fala')await dialogue.show(sample.name,'Olá! O texto vai surgindo aos poucos. Clique ou aperte a tecla de interação para completar.');
+      else if(kind==='escolha')await dialogue.choose(sample.name,'Pode me ajudar na horta?',[{id:'sim',text:'Claro'},{id:'nao',text:'Agora não'}]);
+      else if(kind==='confirmação')await dialogue.confirm('Dormir?','O dia vai terminar.','Sim','Não');
+      else toasts.show('+1 fruta','success');
+    }catch(e){app.message(e);}
+  }});
+  const messages=h('div',{className:'step'},h('h3',{},'Diálogos e alertas'),
+    h('label',{className:'row'},'Fala',select([['balloon','balão sobre o personagem'],['box','caixa no centro']],m.style,v=>set({style:v as 'box'}))),
+    h('label',{className:'row'},'Letras por segundo (0 = tudo de uma vez)',h('input',{type:'number',className:'short',min:'0',max:'200',value:String(m.speed),onchange:e=>set({speed:Math.max(0,Math.min(200,Math.trunc(Number((e.target as HTMLInputElement).value)||0)))})})),
+    h('label',{className:'row'},'Alertas',select([['top','topo'],['top-left','topo esquerdo'],['top-right','topo direito']],m.toastPosition,v=>set({toastPosition:v as 'top'}))),
+    h('label',{className:'row'},'Duração do alerta (ms)',h('input',{type:'number',className:'short',min:'500',max:'15000',step:'100',value:String(m.toastMs),onchange:e=>set({toastMs:Math.max(500,Math.min(15000,Math.trunc(Number((e.target as HTMLInputElement).value)||2600)))})})),
+    h('div',{className:'row'},test('fala'),test('escolha'),test('confirmação'),test('alerta')));
+  editor.querySelector('.ui-previews')!.after(messages);
   applyTheme(editor,ui.theme);
   return [theme,h('div',{className:'stage ui-editor'},editor)];
 }
