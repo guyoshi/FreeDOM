@@ -38,3 +38,13 @@ Cada comando expõe schema, ajuda, resultado estruturado, dry-run e alterações
 
 ## Visual Effects Studio (aprovado)
 Seções simples para iluminação, shaders, partículas, transições, clima, câmera e desempenho. Presets configuráveis por formulário derivado dos schemas; preview/reprodução sem escrever código. Ações existentes podem ser encadeadas no editor de eventos. Efeitos ainda não implementados não aparecem como ações executáveis. Detalhes e estado em LIBRARIES.md.
+
+## Controles (Sistemas → Controles)
+
+Jogo e eventos usam nomes de ação, nunca teclas. Cada ação aceita várias entradas (teclado, controle, mouse, botão na tela), capturadas ao apertar. Preset inicial "Top-down padrão"; conflitos são avisados. Ações criadas pelo autor executam um evento ao apertar, soltar ou segurar. "Clicar ou tocar no mapa" anda e interage em game.html. O toque aparece em telas touch ou com `game.html?touch`. No "Testar jogo" do editor valem teclado e controle; menu, toque e clique para andar só em game.html. Dados em `project.controls` (opcional; projetos antigos usam o preset).
+
+## Telas do jogo (aba Telas)
+
+UI como dados em `project.ui` (opcional; sem ele vale o padrão: HUD, Pausa e Inventário). Tema (cores, cantos, letra; 3 presets), telas `hud` ou `menu`, grupos ancorados em 9 posições com animação (entrar deslizando, surgir, aparecer, pulsar, tremer) e componentes: texto (`{nome}`, `{mapa}`, `{titulo}`, `{id-da-necessidade}`), retrato, barras, inventário e botão (continuar, salvar, carregar, reiniciar, evento, abrir menu). "Abre com" liga o menu a uma ação dos controles. Pré-visualização PC e celular usa o mesmo desenho do jogo (HTML sobre o canvas, sem biblioteca de UI).
+
+IA/CLI: `npm run ui -- projeto.json comandos.json [--write]` (`editUi` em core/ui.ts; mesma validação do editor; sem `--write` só valida). Efeito visual novo entra como componente ou animação registrada, nunca como script numa tela.

@@ -1,6 +1,8 @@
 /** Portable, JSON-serializable project data. No renderer imports. */
 import * as z from 'zod';
 import {tilesetSchema} from './tileset.ts';
+import {controlsSchema} from './input.ts';
+import {uiSchema} from './ui.ts';
 const identifier=z.string().regex(/^[a-z][a-z0-9_-]*$/);
 const integer=z.number().int();
 export const pointSchema=z.strictObject({x:integer,y:integer});
@@ -26,7 +28,7 @@ export const sceneSchema=z.strictObject({
 });
 export const projectSchema=z.strictObject({schemaVersion:z.literal(1),id:identifier,title:z.string(),scene:sceneSchema,
   /** Other maps of the same game; `scene` is the starting one. */
-  maps:z.array(sceneSchema).max(200).optional(),tilesets:z.array(tilesetSchema).max(64).optional(),systems:z.array(identifier).max(32).optional()});
+  maps:z.array(sceneSchema).max(200).optional(),tilesets:z.array(tilesetSchema).max(64).optional(),systems:z.array(identifier).max(32).optional(),controls:controlsSchema.optional(),ui:uiSchema.optional()});
 export type Point=z.infer<typeof pointSchema>;
 export type Entity=z.infer<typeof entitySchema>;
 export type SceneObject=z.infer<typeof objectSchema>;

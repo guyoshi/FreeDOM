@@ -2,6 +2,13 @@
 import Phaser from 'phaser';
 import {Game} from '../core/game.ts';
 import type {Direction,GameEvent,GameSave} from '../core/game.ts';
+import {controlsOf} from '../core/input.ts';
+import {uiOf} from '../core/ui.ts';
+import {renderScreen,applyTheme} from './ui.ts';
+import type {ButtonAction,UiData} from './ui.ts';
+import './ui.css';
+import type {Point} from '../core/model.ts';
+import {Input,dialogInput,touchPad} from './input.ts';
 import {parseRef} from '../core/tileset.ts';
 import {EventCancelled,EventRunner} from '../core/events.ts';
 import type {EventPort} from '../core/events.ts';
@@ -15,14 +22,22 @@ import {cancellable} from './cancellable.ts';
 const doc=history.current,SAVE='freedom:game:v1:'+doc.project.id;
 const say=(text:unknown)=>{document.getElementById('message')!.textContent=text instanceof Error?text.message:String(text);};
 document.getElementById('game-title')!.textContent=doc.project.title;
-const dialogue=new DialogueView();
+const dialogue=new DialogueView(),controls=controlsOf(doc.project);
+const byId=(id:string)=>document.getElementById(id) as HTMLDialogElement;
+const directions:Direction[]=['up','left','down','right'];
+const ui=uiOf(doc.project);
+const huds=ui.screens.filter(s=>s.kind==='hud').map(s=>renderScreen(ui,s,a=>scene.uiAction(a)));
+document.getElementById('hud')!.append(...huds.map(h=>h.root));
+let menu:ReturnType<typeof renderScreen>|undefined;
+applyTheme(byId('dialogue'),ui.theme);
 type Actor={body:Phaser.GameObjects.Container;label:Phaser.GameObjects.Text;name:Phaser.GameObjects.Text;bar:Phaser.GameObjects.Rectangle};
 const OVER=100000,LIGHT=200000;
 class Play extends Phaser.Scene{
   private session!:Game;private runner=new EventRunner();private saved?:GameSave;
   private actors=new Map<string,Actor>();private props:{image:Phaser.GameObjects.Image[];x:number;y:number;w:number;line:number}[]=[];
   private shade?:Phaser.GameObjects.Image;private cameraControl!:CameraController;private effects!:Effects;private visuals!:Visuals;private ambient='';
-  init(data:{saved?:GameSave;session?:Game;runner?:EventRunner}){this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner();this.actors=new Map();this.props=[];this.ambient='';this.shade=undefined;}
+  private walk?:{path:Point[];face?:Direction;stuck:number};private nextStep=0;private held?:Direction;private holds=new Map<string,number>();
+  init(data:{saved?:GameSave;session?:Game;runner?:EventRunner}){this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner();this.actors=new Map();this.props=[];this.ambient='';this.shade=undefined;this.walk=undefined;this.held=undefined;this.holds.clear();}
   preload(){
     for(const t of doc.project.tilesets??[])if(!this.textures.exists(t.id))this.load.spritesheet(t.id,t.image,{frameWidth:t.tileSize,frameHeight:t.tileSize});
   }
@@ -55,17 +70,77 @@ class Play extends Phaser.Scene{
     this.light(map.light?.ambient??'#ffffff');
     this.refresh();
     this.cameraControl.follow(this.actors.get(this.session.playerId)!.body,1,.2);
-    const keys:Record<string,Direction>={w:'up',a:'left',s:'down',d:'right',arrowup:'up',arrowleft:'left',arrowdown:'down',arrowright:'right'};
-    this.input.keyboard!.on('keydown',(e:KeyboardEvent)=>{
-      if(this.runner.active||e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]'))return;
-      const d=keys[e.key.toLowerCase()];
-      if(d){e.preventDefault();void this.handle(()=>this.session.move(d));}
-      else if(e.key.toLowerCase()==='e'&&!e.repeat){
-        const result=this.session.interact();
-        if(result.kind==='event')void this.runEvent(result.eventId);else say(result.kind==='order'?result.label+'…':result.reason);
-      }
+    if(controls.clickToMove)this.input.on('pointerdown',(pointer:Phaser.Input.Pointer)=>{
+      if(!pointer.leftButtonDown()||this.blocked())return;
+      const cell={x:Math.floor(pointer.worldX/t),y:Math.floor(pointer.worldY/t)};
+      const route=this.session.route(cell);
+      if(route){this.walk={...route,stuck:0};this.nextStep=0;}
     });
-    this.time.addEvent({delay:300,loop:true,callback:()=>{if(!this.runner.active)void this.handle(()=>this.session.tick());}});
+    this.time.addEvent({delay:300,loop:true,callback:()=>{if(!this.blocked())void this.handle(()=>this.session.tick());}});
+  }
+  private blocked(){return this.runner.active||!!document.querySelector('dialog[open]');}
+  private uiData():UiData{
+    const id=this.session.playerId,agent=this.session.sim.state().agents[id];
+    return {name:this.session.characters().find(c=>c.id===id)?.name??'',map:this.session.mapId,title:doc.project.title,
+      attributes:doc.rules.attributes.map(a=>({id:a.id,value:agent?.attributes[a.id]??a.initial,max:a.max})),inventory:agent?.inventory??{}};
+  }
+  private drawUi(){const data=this.uiData();for(const h of huds)h.update(data);menu?.update(data);}
+  openMenu(id:string){
+    const screen=ui.screens.find(s=>s.id===id&&s.kind==='menu');if(!screen)return;
+    this.walk=undefined;
+    const dialog=byId('pause');menu=renderScreen(ui,screen,a=>this.uiAction(a));menu.update(this.uiData());dialog.replaceChildren(menu.root);
+    if(!dialog.open)dialog.showModal();
+    dialog.querySelector('button')?.focus();
+  }
+  uiAction(action:ButtonAction){
+    const dialog=byId('pause');
+    if(action.kind==='screen'){this.openMenu(action.target);return;}
+    dialog.close();
+    if(action.kind==='event')void this.runEvent(action.target);
+    else if(action.kind!=='resume')document.getElementById(action.kind)!.click();
+  }
+  press(action:string){
+    if(!this.session)return;
+    const pause=byId('pause');
+    if(pause.open){if(action==='cancel'||ui.screens.some(s=>s.openWith===action))pause.close();else dialogInput(pause,action);return;}
+    if(dialogInput(byId('dialogue'),action))return;
+    if(action==='cancel'){this.walk=undefined;if(this.runner.active)this.runner.cancel();return;}
+    if(this.blocked())return;
+    const opens=ui.screens.find(s=>s.kind==='menu'&&s.openWith===action);
+    if(opens){this.openMenu(opens.id);return;}
+    if((directions as string[]).includes(action)){this.walk=undefined;this.held=action as Direction;this.step(this.held);this.nextStep=this.time.now+220;return;}
+    if(action==='interact'){this.walk=undefined;this.use();return;}
+    const custom=controls.actions.find(a=>a.id===action);
+    if(custom?.eventId&&(custom.when??'press')==='press')void this.runEvent(custom.eventId);
+    if(custom?.when==='hold')this.holds.set(action,this.time.now+600);
+  }
+  release(action:string){
+    this.holds.delete(action);
+    if(action===this.held)this.held=undefined;
+    const custom=controls.actions.find(a=>a.id===action);
+    if(custom?.eventId&&custom.when==='release'&&this.session&&!this.blocked())void this.runEvent(custom.eventId);
+  }
+  update(now:number){
+    if(!this.session)return;
+    this.drawUi();
+    if(this.blocked())return;
+    for(const [id,at] of this.holds)if(now>=at){this.holds.delete(id);const e=controls.actions.find(a=>a.id===id)?.eventId;if(e)void this.runEvent(e);}
+    if(now<this.nextStep)return;
+    this.nextStep=now+(input.isDown('run')?90:170);
+    const held=(this.held&&input.isDown(this.held))?this.held:directions.find(d=>input.isDown(d));
+    if(held){this.step(held);return;}
+    const walk=this.walk;if(!walk)return;
+    const at=this.session.position,next=walk.path[0];
+    if(!next){this.walk=undefined;if(walk.face){this.session.facing=walk.face;this.use();}return;}
+    this.step(next.x>at.x?'right':next.x<at.x?'left':next.y>at.y?'down':'up');
+    const to=this.session.position;
+    if(to.x===next.x&&to.y===next.y){walk.path.shift();walk.stuck=0;}
+    else if(++walk.stuck>2)this.walk=undefined;
+  }
+  private step(direction:Direction){void this.handle(()=>this.session.move(direction));}
+  private use(){
+    const result=this.session.interact();
+    if(result.kind==='event')void this.runEvent(result.eventId);else say(result.kind==='order'?result.label+'…':result.reason);
   }
   private light(color:string){
     if(color===this.ambient)return;this.ambient=color;
@@ -99,7 +174,7 @@ class Play extends Phaser.Scene{
     let events:GameEvent[];
     try{events=act();}catch(e){say(e);return;}
     for(const e of events){
-      if(e.type==='map.entered'){this.scene.restart({session:this.session,runner:this.runner});return;}
+      if(e.type==='map.entered'){this.walk=undefined;this.scene.restart({session:this.session,runner:this.runner});return;}
       if(e.type==='order.failed')say('Não deu: '+e.reason);
       if(e.type==='region.entered'&&e.eventId)await this.runEvent(e.eventId);
     }
@@ -135,7 +210,9 @@ class Play extends Phaser.Scene{
 const scene=new Play('play');
 const map=doc.project.scene;
 new Phaser.Game({type:Phaser.AUTO,parent:'game',width:Math.min(map.width*map.tileSize,800),height:Math.min(map.height*map.tileSize,560),backgroundColor:'#17142b',scene,pixelArt:true});
-const busy=()=>scene.scene.isActive()&&!document.querySelector('dialog[open]');
+const input=new Input(controls,{press:a=>scene.press(a),release:a=>scene.release(a),mouse:document.getElementById('game')!});
+if(matchMedia('(pointer:coarse)').matches||new URLSearchParams(location.search).has('touch'))touchPad(document.body,controls,input);
+const busy=()=>scene.scene.isActive()&&!byId('dialogue').open;
 document.getElementById('save')!.onclick=()=>{try{localStorage.setItem(SAVE,JSON.stringify((scene as unknown as {session:Game}).session.save()));say('Partida salva.');}catch(e){say(e);}};
-document.getElementById('load')!.onclick=()=>{if(!busy())return;try{const raw=localStorage.getItem(SAVE);if(!raw)throw Error('Nenhum save.');const saved=JSON.parse(raw) as GameSave;new Game(doc.project,doc.rules,saved);scene.scene.restart({saved});say('Partida carregada.');}catch(e){say(e);}};
-document.getElementById('restart')!.onclick=()=>{if(busy())scene.scene.restart({});};
+document.getElementById('load')!.onclick=()=>{if(!busy())return;try{const raw=localStorage.getItem(SAVE);if(!raw)throw Error('Nenhum save.');const saved=JSON.parse(raw) as GameSave;new Game(doc.project,doc.rules,saved);byId('pause').close();scene.scene.restart({saved});say('Partida carregada.');}catch(e){say(e);}};
+document.getElementById('restart')!.onclick=()=>{if(busy()){byId('pause').close();scene.scene.restart({});}};

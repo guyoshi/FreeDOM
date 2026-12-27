@@ -1,0 +1,19 @@
+.ui-screen{position:absolute;inset:0;display:grid;grid-template:auto minmax(0,1fr) auto/auto minmax(0,1fr) auto;padding:10px;gap:6px;color:var(--ui-text);font:14px var(--ui-font);pointer-events:none;overflow:hidden;container-type:size}
+.ui-cell{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
+.ui-top-left{grid-area:1/1;align-items:flex-start}.ui-top{grid-area:1/2;align-items:center}.ui-top-right{grid-area:1/3;align-items:flex-end}
+.ui-left{grid-area:2/1;align-items:flex-start;justify-content:center}.ui-center{grid-area:1/1/4/4;align-items:center;justify-content:center}.ui-right{grid-area:2/3;align-items:flex-end;justify-content:center}
+.ui-bottom-left{grid-area:3/1;align-items:flex-start;justify-content:flex-end}.ui-bottom{grid-area:3/2;align-items:center;justify-content:flex-end}.ui-bottom-right{grid-area:3/3;align-items:flex-end;justify-content:flex-end}
+.ui-group{display:flex;gap:6px;pointer-events:auto;animation-fill-mode:both;max-width:100%}.ui-column{flex-direction:column}.ui-row{flex-direction:row;align-items:center;flex-wrap:wrap}
+.ui-box{background:var(--ui-panel);border:var(--ui-line) solid var(--ui-border);border-radius:var(--ui-radius);padding:10px;width:max-content;max-height:100%;overflow:auto}
+.ui-center .ui-box{min-width:min(220px,90cqw)}
+.ui-title{font-size:20px;font-weight:700;color:var(--ui-accent);text-align:center}.ui-small{font-size:11px;opacity:.8}
+.ui-portrait{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--ui-accent);color:var(--ui-panel);font-weight:800;font-size:20px}
+.ui-bar{display:flex;gap:6px;align-items:center;font-size:12px}.ui-bar span{width:54px;overflow:hidden;text-overflow:ellipsis}.ui-bar i{width:90px;height:10px;border-radius:var(--ui-radius);background:#0006;overflow:hidden}.ui-bar b{display:block;height:100%;background:var(--ui-accent);transition:width .25s}
+.ui-inventory{display:grid;gap:4px}.ui-slot{width:40px;height:40px;border:2px solid var(--ui-border);border-radius:calc(var(--ui-radius)/2);display:grid;place-items:center;font-size:9px;overflow:hidden;position:relative;overflow-wrap:anywhere}.ui-slot small{position:absolute;right:2px;bottom:0;color:var(--ui-accent);font-weight:700}
+.ui-screen button.ui-button{background:var(--ui-button);color:var(--ui-text);border:2px solid var(--ui-border);border-radius:var(--ui-radius);padding:8px 16px;font:600 14px var(--ui-font);justify-content:center}
+.ui-screen button.ui-button:focus-visible{outline:3px solid var(--ui-accent);outline-offset:1px}
+dialog.ui-overlay{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#0007}
+.ui-anim-slide{animation-name:ui-slide}.ui-anim-pop{animation-name:ui-pop}.ui-anim-fade{animation-name:ui-fade}.ui-anim-pulse{animation-name:ui-pulse;animation-iteration-count:infinite}.ui-anim-shake{animation-name:ui-shake}
+@keyframes ui-slide{from{transform:translateY(-24px);opacity:0}}@keyframes ui-pop{from{transform:scale(.7);opacity:0}}@keyframes ui-fade{from{opacity:0}}@keyframes ui-pulse{50%{transform:scale(1.05)}}@keyframes ui-shake{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+@container (max-width:480px){.ui-hud .ui-box{zoom:.7}.ui-bar i{width:60px}.ui-slot{width:32px;height:32px}}
+@media(prefers-reduced-motion:reduce){.ui-group{animation:none!important}}

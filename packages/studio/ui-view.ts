@@ -1,0 +1,71 @@
+/** Screens editor: theme, position, text and animation over a live preview. Building is meant for AI/CLI. */
+import {anchors,animations,editUi,themes,uiOf,defaultUi} from '../core/ui.ts';
+import type {Group,UiCommand,Widget} from '../core/ui.ts';
+import {controlsOf} from '../core/input.ts';
+import {renderScreen,applyTheme} from '../runtime-phaser/ui.ts';
+import type {UiData} from '../runtime-phaser/ui.ts';
+import '../runtime-phaser/ui.css';
+import {history} from './store.ts';
+import {h,iconButton,select} from './dom.ts';
+import {uniqueId} from './systems-view.ts';
+import type {App} from './main.ts';
+let current='hud';
+const anchorNames=['topo esquerdo','topo','topo direito','esquerda','centro','direita','baixo esquerdo','baixo','baixo direito'];
+const animationNames=['nenhuma','entrar deslizando','surgir','aparecer','pulsar','tremer'];
+export function uiView(app:App):Node[]{
+  const {project,rules,recipes}=history.current,ui=uiOf(project);
+  const run=(...commands:UiCommand[])=>app.commit(d=>{d.project.ui=editUi(uiOf(d.project),commands);});
+  const screen=ui.screens.find(s=>s.id===current)??ui.screens[0];current=screen?.id??'';
+  const sample:UiData={name:project.scene.entities[0]?.name??'Jogador',map:project.scene.id,title:project.title,
+    attributes:rules.attributes.map((a,i)=>({id:a.id,value:Math.round(a.max*(.8-i*.3%.6)),max:a.max})),inventory:{fruta:3,chave:1}};
+  const frame=(label:string,className:string)=>{
+    const box=h('div',{className:'ui-frame '+className});
+    if(screen){const view=renderScreen(ui,screen,a=>{if(a.kind==='screen'){current=a.target;app.render();}else app.message('No jogo, este botão: '+a.kind);});view.update(sample);box.append(view.root);}
+    return h('figure',{},box,h('figcaption',{className:'muted'},label));
+  };
+  const color=(key:'panel'|'border'|'text'|'accent'|'button',label:string)=>h('label',{className:'row'},h('input',{type:'color',value:ui.theme[key],onchange:e=>run({type:'theme.set',theme:{[key]:(e.target as HTMLInputElement).value}})}),label);
+  const theme=h('div',{className:'panel'},h('h2',{},'Tela'),
+    ...ui.screens.map(s=>h('button',{type:'button',className:'item',textContent:s.name,ariaPressed:String(s.id===screen?.id),onclick:()=>{current=s.id;app.render();}})),
+    h('h2',{},'Tema'),h('div',{className:'row'},...Object.entries(themes).map(([name,t])=>h('button',{type:'button',textContent:name,onclick:()=>run({type:'theme.set',theme:t})}))),
+    color('panel','Painel'),color('border','Borda'),color('text','Texto'),color('accent','Destaque'),color('button','Botão'),
+    h('label',{className:'row'},'Cantos',h('input',{type:'range',min:'0',max:'32',value:String(ui.theme.radius),onchange:e=>run({type:'theme.set',theme:{radius:Number((e.target as HTMLInputElement).value)}})})),
+    h('label',{className:'row'},'Letra',select([['system','padrão'],['mono','pixel/mono'],['serif','serifada']],ui.theme.font,v=>run({type:'theme.set',theme:{font:v as 'mono'}}))));
+  const ids=screen?screen.groups.flatMap(g=>[g.id,...g.widgets.map(w=>w.id)]):[];
+  const widgetRow=(g:Group,w:Widget)=>{
+    const put=(widget:Widget)=>run({type:'widget.put',screen:screen.id,group:g.id,widget});
+    const field=(value:string,set:(v:string)=>Widget)=>h('input',{value,ariaLabel:'Texto',onchange:e=>{const v=(e.target as HTMLInputElement).value;if(v.trim())put(set(v));}});
+    const body=w.type==='text'?field(w.text,text=>({...w,text})):w.type==='button'?field(w.label,label=>({...w,label}))
+      :w.type==='inventory'?h('input',{type:'number',min:'1',max:'60',value:String(w.slots),ariaLabel:'Espaços',onchange:e=>put({...w,slots:Math.max(1,Math.min(60,Math.trunc(Number((e.target as HTMLInputElement).value)||1)))})})
+      :h('span',{className:'muted'},w.type==='bars'?'barras de necessidades':'retrato');
+    const event=w.type==='button'&&w.action.kind==='event'?select(recipes.map(r=>[r.id,r.id] as const),w.action.target,target=>put({...w,action:{kind:'event',target}} as Widget)):null;
+    return h('div',{className:'row widget'},body,event,
+      iconButton('up','Subir',()=>run({type:'widget.move',screen:screen.id,widget:w.id,by:-1})),
+      iconButton('down','Descer',()=>run({type:'widget.move',screen:screen.id,widget:w.id,by:1})),
+      iconButton('trash','Remover',()=>run({type:'widget.remove',screen:screen.id,widget:w.id})));
+  };
+  const add=(g:Group,type:string)=>{
+    const id=uniqueId(type,ids);
+    const widget:Widget|undefined=type==='text'?{id,type,text:'Texto'}:type==='bars'?{id,type}:type==='portrait'?{id,type}:type==='inventory'?{id,type,slots:4}:type==='button'?{id,type,label:'Continuar',action:{kind:'resume'}}
+      :type==='event'&&recipes[0]?{id,type:'button',label:'Evento',action:{kind:'event',target:recipes[0].id}}:undefined;
+    if(widget)run({type:'widget.put',screen:screen.id,group:g.id,widget});else app.message('Crie antes um evento em História.');
+  };
+  const groups=(screen?.groups??[]).map(g=>{
+    const put=(group:Group)=>run({type:'group.put',screen:screen.id,group});
+    return h('div',{className:'step'},
+      h('div',{className:'row'},select(anchors.map((a,i)=>[a,anchorNames[i]] as const),g.anchor,v=>put({...g,anchor:v as Group['anchor']})),
+        select(animations.map((a,i)=>[a,animationNames[i]] as const),g.animation.name,v=>put({...g,animation:{...g.animation,name:v as 'pop'}})),
+        h('input',{type:'number',className:'short',min:'0',max:'5000',step:'50',ariaLabel:'Duração (ms)',title:'Duração (ms)',value:String(g.animation.durationMs),onchange:e=>put({...g,animation:{...g.animation,durationMs:Math.max(0,Math.min(5000,Math.trunc(Number((e.target as HTMLInputElement).value)||0)))}})}),
+        iconButton('trash','Remover grupo',()=>run({type:'group.remove',screen:screen.id,group:g.id}))),
+      ...g.widgets.map(w=>widgetRow(g,w)),
+      select([['','+ componente'],['text','Texto'],['portrait','Retrato'],['bars','Barras'],['inventory','Inventário'],['button','Botão continuar'],['event','Botão de evento']],'',v=>add(g,v)));
+  });
+  const openers=controlsOf(project).actions.filter(a=>a.id==='menu'||!['up','down','left','right','interact','cancel','run'].includes(a.id));
+  const editor=h('div',{},h('div',{className:'ui-previews'},frame('PC','ui-pc'),frame('Celular','ui-phone')),
+    h('div',{className:'row'},iconButton('restart','Rever animações',()=>app.render(),{},true),
+      screen?.kind==='menu'?h('label',{className:'row'},'Abre com',select([['','só por botão'],...openers.map(a=>[a.id,a.name] as const)],screen.openWith??'',v=>{const next={...screen};if(v)next.openWith=v;else delete next.openWith;run({type:'screen.put',screen:next});})):null,
+      h('button',{type:'button',textContent:'Restaurar telas padrão',onclick:()=>{if(confirm('Trocar tema e telas pelo padrão? (Desfazer recupera)'))app.commit(d=>{d.project.ui=defaultUi();});}})),
+    ...groups,
+    screen?h('button',{type:'button',textContent:'+ Grupo',onclick:()=>run({type:'group.put',screen:screen.id,group:{id:uniqueId('grupo',ids),anchor:'bottom',direction:'column',panel:true,animation:{name:'fade',durationMs:260,delayMs:0},widgets:[]}})}):null);
+  applyTheme(editor,ui.theme);
+  return [theme,h('div',{className:'stage ui-editor'},editor)];
+}

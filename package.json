@@ -22,7 +22,8 @@
     "phaser:references": "node tools/phaser-references.mjs",
     "compile:events": "node tools/compile-events.ts",
     "author": "node tools/author.ts",
-    "effects": "node tools/effects.ts"
+    "effects": "node tools/effects.ts",
+    "ui": "node tools/ui.ts"
   },
   "dependencies": {
     "phaser": "4.3.0",

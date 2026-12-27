@@ -4,8 +4,9 @@
 <body>
 <header><h1><span class="logo">F</span><span><b>FreeDOM</b><small id="game-title"></small></span></h1><a class="button" href="/studio.html">Voltar ao editor</a><span class="spacer"></span>
 <button id="save" type="button">Salvar partida</button><button id="load" type="button">Carregar</button><button id="restart" type="button">Reiniciar</button></header>
-<p id="message" role="status">WASD ou setas andam · E interage</p>
-<main style="justify-content:center;align-items:flex-start"><div id="game"></div></main>
+<p id="message" role="status">Ande, interaja e abra o menu com os controles do projeto.</p>
+<main style="justify-content:center;align-items:flex-start"><div id="stage"><div id="game"></div><div id="hud"></div></div></main>
+<dialog id="pause" class="ui-overlay" aria-label="Menu"></dialog>
 <dialog id="dialogue"><strong id="speaker"></strong><p id="line"></p><div id="dialogue-actions"></div></dialog>
 <script type="module" src="/packages/runtime-phaser/game.ts"></script>
 </body></html>

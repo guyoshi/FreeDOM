@@ -9,6 +9,7 @@ const dialogue=new DialogueView();
 let runner=new EventRunner();
 export const resetEventState=()=>{runner=new EventRunner();};
 export const eventRunning=()=>runner.active;
+export const cancelEvent=()=>runner.cancel();
 const port=(log:(line:string)=>void)=>previewPort({showDialogue:(s,t)=>dialogue.show(s,t),chooseDialogue:(s,t,c)=>dialogue.choose(s,t,c)},log);
 const logState=(log:(line:string)=>void)=>log('estado: '+(runner.snapshot().values.map(v=>`${v.key}=${v.value}`).join(', ')||'vazio'));
 export async function playEvent(id:string,library:readonly DraftRecipe[],entityIds:readonly string[],log:(line:string)=>void){

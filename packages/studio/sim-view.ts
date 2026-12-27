@@ -6,15 +6,17 @@ import {key} from '../core/model.ts';
 import {history,entityIds} from './store.ts';
 import {h,iconButton,select} from './dom.ts';
 import {drawScene,cellAt} from './canvas.ts';
-import {playEvent,eventRunning,resetEventState} from './preview.ts';
+import {playEvent,eventRunning,resetEventState,cancelEvent} from './preview.ts';
 import {systemsOn} from './systems-view.ts';
+import {controlsOf} from '../core/input.ts';
+import {Input,dialogInput} from '../runtime-phaser/input.ts';
 import type {App} from './main.ts';
 const SAVE='freedom:studio:game:v1';
 let game:Game|null=null,built='',selected='',target='',timer=0,speed=300,priority=50,repeat=1,paused=false,pending='';
 const log:string[]=[];
-let keys:((e:KeyboardEvent)=>void)|null=null;
+let input:Input|null=null,walking=0;
 export const requestEvent=(id:string)=>{pending=id;};
-export function stopSimulation(){clearInterval(timer);timer=0;if(keys){removeEventListener('keydown',keys);keys=null;}}
+export function stopSimulation(){clearInterval(timer);timer=0;clearInterval(walking);walking=0;input?.dispose();input=null;}
 export function simView(app:App):Node[]{
   stopSimulation();
   const doc=history.current,signature=JSON.stringify([doc.project,doc.rules]);
@@ -71,14 +73,19 @@ export function simView(app:App):Node[]{
   const move=async(d:Direction)=>{if(!eventRunning())try{await handle(game!.move(d));}catch(e){app.message(e);}};
   const start=()=>{clearInterval(timer);timer=paused?0:window.setInterval(()=>void step(),speed);};
   const playButton=()=>iconButton(paused?'play':'pause',paused?'Continuar':'Pausar',()=>{paused=!paused;start();app.render();});
-  const controls:Record<string,Direction>={w:'up',a:'left',s:'down',d:'right',arrowup:'up',arrowleft:'left',arrowdown:'down',arrowright:'right'};
-  keys=e=>{
-    // A focused button keeps Enter and space; movement keys always reach the game.
-    if((e.target as HTMLElement).closest('input,select,textarea,dialog')||e.ctrlKey||e.metaKey||e.altKey)return;
-    const d=controls[e.key.toLowerCase()];
-    if(d){e.preventDefault();void move(d);}else if(e.key.toLowerCase()==='e'&&!e.repeat){e.preventDefault();void act();}
-  };
-  addEventListener('keydown',keys);
+  // Same action map as the game; the menu key stays with the page and the mouse selects on the map.
+  const controls=controlsOf(doc.project);controls.actions=controls.actions.filter(x=>x.id!=='menu');
+  const directions=['up','down','left','right'];
+  input=new Input(controls,{ignore:'input,select,textarea',press:action=>{
+    if(dialogInput(document.getElementById('dialogue') as HTMLDialogElement,action))return;
+    if(action==='cancel'){cancelEvent();return;}
+    if(eventRunning())return;
+    if(directions.includes(action)){
+      void move(action as Direction);clearInterval(walking);
+      walking=window.setInterval(()=>{if(input?.isDown(action))void move(action as Direction);else clearInterval(walking);},170);
+    }else if(action==='interact')void act();
+    else{const custom=controls.actions.find(x=>x.id===action);if(custom?.eventId&&custom.when!=='release')void run(custom.eventId);}
+  },release:action=>{const custom=controls.actions.find(x=>x.id===action);if(custom?.eventId&&custom.when==='release'&&!eventRunning())void run(custom.eventId);}});
   // A click selects a character or object; with orders on, free ground orders a move.
   canvas.onpointerdown=e=>{
     const g=game!,p=cellAt(canvas,e,g.map),who=g.characters().find(x=>key(x)===key(p)),object=g.map.objects?.find(o=>key(o)===key(p));
@@ -97,5 +104,5 @@ export function simView(app:App):Node[]{
     ...(orders?[number(priority,'Prioridade',100,n=>priority=n),number(repeat,'Repetir',999,n=>repeat=Math.max(1,n))]:[]));
   update();start();
   if(pending){const id=pending;pending='';queueMicrotask(()=>void run(id));}
-  return [h('div',{className:'stage'},bar,h('div',{className:'viewport'},canvas),h('p',{className:'muted'},'WASD ou setas andam · E interage'),logList),h('div',{className:'panel'},info)];
+  return [h('div',{className:'stage'},bar,h('div',{className:'viewport'},canvas),h('p',{className:'muted'},'Usa os controles definidos em Sistemas. Menu, toque e clique para andar: em Abrir no Phaser.'),logList),h('div',{className:'panel'},info)];
 }

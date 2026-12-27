@@ -80,3 +80,15 @@ O primeiro núcleo está testado em Node 24, mas o Windows do usuário, port Uni
 - 52/52 testes, tsc e vite build ok; páginas abrem sem erros no Chromium headless (Linux).
 - Chuva, filtro e luz pontual disparados por região em game.html. Corrigido em effects.ts: `lighting.point` como primeiro efeito de luz falhava com "Limite de luzes atingido".
 - TESTAR no Windows. Áudio não é carregado em game.html.
+
+## Gerenciador de controles
+
+- 55/55 testes, tsc e vite build ok.
+- Chromium headless: captura de tecla e de botão de controle, teclado, analógico (gamepad simulado), clique para andar, menu e layout de toque.
+- TESTAR: Windows, controle físico, tela touch real, mouse com eventos.
+
+## UI do jogo
+
+- 57/57 testes, tsc e vite build ok.
+- Chromium headless: editor Telas, troca de tema, HUD, pausa, inventário navegado por teclado e largura de celular.
+- TESTAR: Windows, controle físico, celular real, animações a olho.

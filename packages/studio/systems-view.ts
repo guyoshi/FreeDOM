@@ -5,6 +5,7 @@ import {history} from './store.ts';
 import {h,iconButton,select} from './dom.ts';
 import {icon} from './icons.ts';
 import {slug} from '../core/new-game.ts';
+import {controlsView} from './controls-view.ts';
 import type {App} from './main.ts';
 const systems=[['dialogue','Diálogos','Falas e escolhas'],['inventory','Inventário','Itens que as ações dão e pedem'],['actions','Ações em objetos','Colher, abrir, usar'],['needs','Necessidades','Energia, fome…'],['orders','Ordens a personagens','Fila e prioridades']] as const;
 const planned=[['quest','Missões'],['actions','Combate'],['coin','Economia'],['clock','Tempo e rotinas']] as const;
@@ -52,5 +53,5 @@ export function systemsView(app:App):Node[]{
     h('button',{type:'button',onclick:()=>{try{const next=rulesSchema.parse(JSON.parse(area.value));draft=null;app.commit(d=>{d.rules=next;});}catch(e){app.message(e);}}},'Validar e aplicar'),
     h('button',{type:'button',onclick:()=>{draft=null;app.render();}},'Descartar'));
   const show=[on.includes('needs')&&needs,(on.includes('actions')||on.includes('orders'))&&objects,on.includes('needs')&&on.includes('actions')&&auto].filter((x):x is HTMLElement=>!!x);
-  return [toggles,h('div',{className:'panel wide'},...(show.length?show:[h('p',{className:'muted'},'Ligue Ações ou Necessidades para configurar regras.')]),advanced)];
+  return [toggles,h('div',{className:'panel wide'},controlsView(app),...(show.length?show:[h('p',{className:'muted'},'Ligue Ações ou Necessidades para configurar regras.')]),advanced)];
 }

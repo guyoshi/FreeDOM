@@ -5,6 +5,7 @@ import {enteredRegions,key} from './model.ts';
 import type {Project,Scene,Point} from './model.ts';
 import type {Rules} from './rules.ts';
 import {collisionOf} from './collision.ts';
+import {findPath} from './pathfinding.ts';
 export type Direction='up'|'down'|'left'|'right';
 const delta:Record<Direction,Point>={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
 export type GameEvent=SimEvent|{type:'region.entered';entityId:string;regionId:string;eventId?:string}|{type:'map.entered';mapId:string};
@@ -105,6 +106,19 @@ export class Game{
     delete save.agents[this.playerId];
     save.orders=save.orders.filter(o=>(o.assignee??o.input.agentId)!==this.playerId);
     this.sims.set(mapId,this.build(mapId,save));
+  }
+  /** Click/tap to walk: cells to visit, plus the side to face when the target is something to use. */
+  route(cell:Point):{path:Point[];face?:Direction}|null{
+    const map=this.map,collision=collisionOf(this.project,map,map.objects??[]),me=this.position;
+    const others=this.sim.state().world.entities.filter(e=>e.id!==this.playerId),occupied=new Set(others.map(key));
+    const target=occupied.has(key(cell))||!!map.objects?.some(o=>key(o)===key(cell));
+    const beside=(p:Point)=>Math.abs(p.x-cell.x)+Math.abs(p.y-cell.y)===1;
+    const path=findPath(me,target?beside:p=>key(p)===key(cell),map.width,map.height,occupied,(a,b)=>collision.canStep(a,b));
+    if(!path)return null;
+    if(!target)return {path};
+    const end=path.at(-1)??me;
+    const face=(Object.keys(delta) as Direction[]).find(d=>end.x+delta[d].x===cell.x&&end.y+delta[d].y===cell.y);
+    return {path,face};
   }
   /** What the player is facing, or anything else next to them. */
   interact():Interaction{
