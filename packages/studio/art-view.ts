@@ -10,7 +10,7 @@ import type {Tileset,TileProps} from '../core/tileset.ts';
 import type {App} from './main.ts';
 /** Block picked in a tileset page; shared with the world editor. */
 export const selection={tileset:'',index:0,w:1,h:1};
-export function tilePicker(app:App,project:Project,picked:()=>void,active=true):HTMLElement{
+export function tilePicker(app:App,project:Project,picked:()=>void,active=true,showMask=true):HTMLElement{
   const set=project.tilesets!.find(t=>t.id===selection.tileset)??project.tilesets![0];
   const size=32,canvas=h('canvas',{className:'sheet',width:set.columns*size,height:set.rows*size});
   const paint=()=>{
@@ -18,8 +18,8 @@ export function tilePicker(app:App,project:Project,picked:()=>void,active=true):
     for(let i=0;i<set.columns*set.rows;i++){
       const x=(i%set.columns)*size,y=Math.floor(i/set.columns)*size;drawTile(g,set,i,x,y,size);
       const p=set.tiles[String(i)];
-      if(p?.mask){g.fillStyle='#e0304f99';for(let b=0;b<16;b++)if(p.mask&(1<<b))g.fillRect(x+(b%4)*8,y+Math.floor(b/4)*8,8,8);}
-      if(p?.over){g.fillStyle='#7ee0ff';g.fillRect(x+2,y+2,8,4);}
+      if(showMask&&p?.mask){g.fillStyle='#e0304f99';for(let b=0;b<16;b++)if(p.mask&(1<<b))g.fillRect(x+(b%4)*8,y+Math.floor(b/4)*8,8,8);}
+      if(showMask&&p?.over){g.fillStyle='#7ee0ff';g.fillRect(x+2,y+2,8,4);}
     }
     g.strokeStyle='#ffffff30';for(let i=0;i<=set.columns;i++){g.beginPath();g.moveTo(i*size,0);g.lineTo(i*size,canvas.height);g.stroke();}
     for(let i=0;i<=set.rows;i++){g.beginPath();g.moveTo(0,i*size);g.lineTo(canvas.width,i*size);g.stroke();}

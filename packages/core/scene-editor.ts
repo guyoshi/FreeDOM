@@ -29,7 +29,7 @@ export const sceneCommandSchema=z.discriminatedUnion('type',[
   z.strictObject({type:z.literal('region.set'),...at,id,width:size,height:size,eventId:id.optional()}),
   z.strictObject({type:z.literal('region.remove'),id}),
   z.strictObject({type:z.literal('scene.effects.set'),recipeId:id.nullable()}),
-  z.strictObject({type:z.literal('scene.resize'),width:size,height:size,fill:id}),
+  z.strictObject({type:z.literal('scene.resize'),width:size,height:size,fill:z.union([id,z.literal('')])}),
 ]);
 export type SceneCommand=z.input<typeof sceneCommandSchema>;
 type Parsed=z.output<typeof sceneCommandSchema>;

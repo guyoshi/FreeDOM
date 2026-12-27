@@ -22,7 +22,7 @@ export const lightSchema=z.strictObject({ambient:color,points:z.array(pointSchem
 const layer=z.array(z.union([identifier,z.literal('')])).max(1000000);
 export const sceneSchema=z.strictObject({
   id:identifier,startEffectsId:identifier.optional(),width:integer.min(1).max(1000000),height:integer.min(1).max(1000000),
-  tileSize:integer.min(1).max(512),tiles:z.array(identifier).max(1000000),
+  tileSize:integer.min(1).max(512),tiles:z.array(z.union([identifier,z.literal('')])).max(1000000),
   occluders:z.array(pointSchema).max(1000000).optional(),
   blocked:z.array(pointSchema).max(1000000),entities:z.array(entitySchema).max(1000000),
   objects:z.array(objectSchema).max(100000).optional(),regions:z.array(regionSchema).max(10000).optional(),
@@ -44,9 +44,7 @@ export const projectMetadataSchema=z.strictObject({
 });
 export const projectSchema=z.strictObject({platforms:platformsSchema.optional(),settings:projectSettingsSchema.optional(),metadata:projectMetadataSchema.optional(),schemaVersion:z.literal(1),id:identifier,title:z.string(),scene:sceneSchema,
   /** Other maps of the same game; `scene` is the starting one. */
-  maps:z.array(sceneSchema).max(200).optional(),tilesets:z.array(tilesetSchema).max(64).optional(),systems:z.array(identifier).max(32).optional(),controls:controlsSchema.optional(),ui:uiSchema.optional(),characters:z.array(characterSchema).max(200).optional(),
-  /** Render resolution; 1080p when absent. */
-  display:z.enum(['1080p','4k']).optional()});
+  maps:z.array(sceneSchema).max(200).optional(),tilesets:z.array(tilesetSchema).max(64).optional(),systems:z.array(identifier).max(32).optional(),controls:controlsSchema.optional(),ui:uiSchema.optional(),characters:z.array(characterSchema).max(200).optional()});
 export type Point=z.infer<typeof pointSchema>;
 export type Entity=z.infer<typeof entitySchema>;
 export type SceneObject=z.infer<typeof objectSchema>;

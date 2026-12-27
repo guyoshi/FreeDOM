@@ -10,7 +10,7 @@ import type {Project} from './model.ts';
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/).max(100);
 const size=z.number().int().min(1).max(1000);
 const required=['phaser','zod','core'];
-export const createProjectSchema=z.strictObject({id,title:z.string().min(1).max(200),width:size,height:size,tileSize:z.number().int().min(1).max(512).default(32),fill:id.default('grass'),profile:z.literal('2d').default('2d'),mobile:z.boolean().default(false)});
+export const createProjectSchema=z.strictObject({id,title:z.string().min(1).max(200),width:size,height:size,tileSize:z.number().int().min(1).max(512).default(32),fill:z.union([id,z.literal('')]).default(''),profile:z.literal('2d').default('2d'),mobile:z.boolean().default(false)});
 export const moduleSelectionSchema=z.strictObject({profile:z.literal('2d'),enabled:z.array(id).max(100),requested:z.array(id).max(100)});
 const recipeSchema=z.strictObject({id,steps:z.array(z.unknown()).max(100)});
 export const workspaceSchema=z.strictObject({schemaVersion:z.literal(1),project:projectSchema,modules:moduleSelectionSchema,rules:rulesSchema.default({schemaVersion:1,attributes:[],objectTypes:[],autonomy:[]}),recipes:z.array(recipeSchema).max(501)});

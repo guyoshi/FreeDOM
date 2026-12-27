@@ -68,13 +68,23 @@ function download(name:string,value:unknown){
   const a=h('a',{href:url,download:name});a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 const file=by<HTMLInputElement>('file');
+const undo=()=>{if(!history.canUndo)return;history.undo();persist();scheduleFileSave();app.render();};
+const redo=()=>{if(!history.canRedo)return;history.redo();persist();scheduleFileSave();app.render();};
+addEventListener('keydown',e=>{
+  if(!(e.ctrlKey||e.metaKey)||e.altKey)return;
+  const target=e.target as HTMLElement;
+  if(target.closest('input,textarea,select,[contenteditable=true]'))return;
+  const key=e.key.toLowerCase();
+  if(key==='z'){e.preventDefault();if(e.shiftKey)redo();else undo();}
+  else if(key==='y'){e.preventDefault();redo();}
+});
 const tabs:[Tab,string,string][]=[['scene','map','Mundo'],['cast','people','Personagens'],['events','book','História'],['systems','gear','Sistemas'],['screens','screens','Telas'],['art','art','Arte'],['effects','light','Efeitos']];
 by('tabs').append(...tabs.map(([id,i,label])=>{const b=iconButton(i,label,()=>app.go(id),{},true);b.dataset.tab=id;return b;}));
 const test=iconButton('play','Testar jogo',()=>app.go('play'),{className:'go'},true);test.dataset.tab='play';
 by('actions').append(h('span',{id:'save-status',className:'save-status',role:'status'}),
   iconButton('home','Início e novo jogo',()=>app.go('start')),
-  iconButton('undo','Desfazer',()=>{history.undo();persist();scheduleFileSave();app.render();},{id:'undo'}),
-  iconButton('redo','Refazer',()=>{history.redo();persist();scheduleFileSave();app.render();},{id:'redo'}),
+  iconButton('undo','Desfazer (Ctrl+Z)',()=>undo(),{id:'undo'}),
+  iconButton('redo','Refazer (Ctrl+Shift+Z)',()=>redo(),{id:'redo'}),
   iconButton('open','Abrir arquivo do projeto',()=>app.openProjectFile()),
   iconButton('save','Salvar no arquivo do projeto',()=>app.saveProjectFileAs()),
   iconButton('import','Importar JSON',()=>file.click()),

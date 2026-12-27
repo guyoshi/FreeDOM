@@ -111,4 +111,4 @@ main{gap:10px;padding:10px}
 .ruler-top span{flex:none;text-align:center;border-left:1px solid #ffffff22;padding-top:4px;box-sizing:border-box}
 .ruler-left{width:26px;flex-direction:column}
 .ruler-left span{flex:none;display:flex;align-items:center;justify-content:center;border-top:1px solid #ffffff22;box-sizing:border-box}
-.pages button[aria-pressed=true]{background:var(--accent);color:#241a00;border-color:var(--accent)}
+.pages{align-items:center;gap:8px}.pages button{min-height:38px}.pages button[aria-pressed=true]{background:var(--gold);color:#241a00;border-color:#ffe09a}
