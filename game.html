@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>FreeDOM · Jogar</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#100d24"><link rel="stylesheet" href="/packages/brand/brand.css">
 <link rel="stylesheet" href="/packages/studio/studio.css"></head>
-<body>
-<header><h1><span class="logo">F</span><span><b>FreeDOM</b><small id="game-title"></small></span></h1><a class="button" href="/studio.html">Voltar ao editor</a><span class="spacer"></span>
+<body><div id="freedom-boot" class="freedom-boot" role="status" aria-label="Carregando o FreeDOM"><div class="freedom-boot__inner"><img class="freedom-boot__logo" src="/brand/freedom-logo-animated.svg" alt="FreeDOM"><div class="freedom-boot__bar" aria-hidden="true"><i></i></div><p class="freedom-boot__label">Carregando</p></div></div><script type="module" src="/packages/brand/boot.ts"></script>
+<header><h1><img class="brand-mark" src="/brand/freedom-mark.svg" alt=""><span><b>FreeDOM</b><small id="game-title"></small></span></h1><a class="button" href="/studio.html">Voltar ao editor</a><span class="spacer"></span>
 <button id="save" type="button">Salvar partida</button><button id="load" type="button">Carregar</button><button id="restart" type="button">Reiniciar</button></header>
 <p id="message" role="status">Ande, interaja e abra o menu com os controles do projeto.</p>
 <main style="justify-content:center;align-items:flex-start"><div id="stage"><div id="game"></div><div id="hud"></div></div></main>
