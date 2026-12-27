@@ -1,0 +1,28 @@
+# Validação da fundação v0.1.0
+
+- npm install: concluído; package-lock.json incluído.
+- npm run build: TypeScript + Vite concluídos. Vite advertiu sobre bundle Phaser de ~1,49 MB minificado (344 kB gzip); otimização futura.
+- npm test: 10 testes passaram (estado isolado, movimentação, colisões, save, atomicidade de comandos, IDs, seed, vetor de portabilidade, ordem de eventos e falhas).
+- npm run validate: projeto island-demo validado.
+- npm run catalogue: catálogo JSON retornado.
+- Servidor Vite: iniciou em localhost:5173.
+- Smoke visual: não concluído; Chromium instalado como wrapper sem binário executável. Não marcar o adaptador/execução gráfica como testado. Primeiro teste manual: selecionar personagem, mover, salvar/carregar, executar diálogo e zoom/retorno.
+
+O primeiro núcleo está testado em Node 24, mas o Windows do usuário, port Unity e o editor completo não foram testados/implementados.
+
+## v0.2.0 — 27/12/2026
+- Zod 4.1.13, Rex Phaser 3 v1.80.20, Spector.js 0.9.33 (dev) instalados. Pillow 11.3.0, OpenCV headless 4.12.0.88 e NumPy 2.2.6 instalados em ambiente Python separado para os testes.
+- Build TypeScript/Vite aprovado (warning de bundle > 500 kB, total ~1,55 MB minificado).
+- 14 testes Node aprovados; 3 testes Python aprovados com imagens sintéticas. Projeto e receita visual validaram. Não foram consumidos créditos de geração de imagens.
+- Catálogo tem nove ações e schemas derivadas do Zod. A execução visual não foi confirmada em navegador funcional; Light2D/Glow/Rex, presets, sombras e Studio completo ainda precisam de integração/testes específicos conforme LIBRARIES.md.
+- Nenhum acesso direto ao disco Windows. Pacote preparado para atualização conservadora da versão anterior.
+
+## v0.3.0 — 27/12/2026
+
+- Phaser 4.3.0, Vite 6.4.6 e Zod 4.6.7; Rex v3 removido (não utilizado). npm audit: zero vulnerabilidades na data da verificação.
+- Build TypeScript/Vite aprovado. Bundle minificado ~2,05 MB (472 kB gzip); avisos de tamanho e comentários de pureza do Zod, sem falha de build.
+- 14 testes Node aprovados; projeto e receita visual válidos.
+- Smoke real Chromium headless com renderização WebGL por software: porta 5173 ocupada deliberadamente, Vite iniciou em 5174; cena carregou, movimento avançou o turno, save/load, dois diálogos com foco de câmera e sequência visual de fade, partículas, shake e flash concluídos sem erro JS.
+- Lighting e glow adaptados à API v4 mas não exercitados pela demo; verificação visual de qualidade, execução em Windows, Steam/Unity e World3D continuam pendentes.
+- Dependabot semanal e workflow de validação preparados. A instalação fixa usa package-lock.json.
+- 3 testes do pipeline Python de sprites aprovados usando as dependências fixadas.

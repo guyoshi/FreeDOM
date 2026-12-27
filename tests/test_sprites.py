@@ -1,0 +1,32 @@
+import sys,tempfile,unittest
+from pathlib import Path
+from PIL import Image,ImageDraw
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"/"sprites"))
+from pipeline import process,remove_background
+class Sprites(unittest.TestCase):
+    def test_grid_transparency_original_and_no_overwrite(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);src=root/"source.png";out=root/"out"
+            im=Image.new("RGB",(32,16),(255,0,255));draw=ImageDraw.Draw(im)
+            draw.rectangle((4,3,9,13),fill=(0,160,40));draw.rectangle((20,4,26,12),fill=(0,80,200));im.save(src)
+            original=src.read_bytes()
+            m=process(src,out,2,1,(255,0,255))
+            self.assertEqual(len(m["frames"]),2);self.assertEqual(src.read_bytes(),original)
+            with Image.open(out/"frame-000.png") as f: self.assertEqual(f.getpixel((0,0))[3],0)
+            self.assertTrue(m["requiresReview"])
+            with self.assertRaises(FileExistsError):process(src,out,2,1)
+    def test_components_and_inner_color_preserved(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);src=root/"source.png"
+            im=Image.new("RGBA",(30,20),(255,0,255,255));draw=ImageDraw.Draw(im)
+            draw.rectangle((3,3,9,12),fill=(0,0,0,255));draw.point((5,5),fill=(255,0,255,255))
+            draw.rectangle((19,4,24,12),fill=(0,0,0,255));im.save(src)
+            cleaned=remove_background(im,(255,0,255))
+            self.assertEqual(cleaned.getpixel((5,5))[3],255)
+            self.assertEqual(cleaned.getpixel((0,0))[3],0)
+            self.assertEqual(len(process(src,root/"out",background=(255,0,255))["frames"]),2)
+    def test_reject_bad_grid(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);src=root/"source.png";Image.new("RGBA",(11,10),(0,0,0,255)).save(src)
+            with self.assertRaises(ValueError):process(src,root/"out",2,1)
+if __name__=="__main__":unittest.main()

@@ -1,0 +1,10 @@
+{
+  "id":"welcome",
+  "steps":[
+    {"action":"camera.focus","entityId":"resident-a","zoom":1.6,"durationMs":550},
+    {"action":"dialogue.show","speaker":"Lina","text":"Bem-vindo à ilha. Podemos começar explorando o terreno."},
+    {"action":"camera.focus","entityId":"resident-b","zoom":1.6,"durationMs":550},
+    {"action":"dialogue.show","speaker":"Noah","text":"Vou ajudar a preparar tudo por aqui."},
+    {"action":"camera.reset","durationMs":550}
+  ]
+}

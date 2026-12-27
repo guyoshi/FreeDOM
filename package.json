@@ -1,0 +1,27 @@
+{
+  "name": "freedom-game-engine",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.ts",
+    "validate": "node tools/validate.ts examples/island/project.json",
+    "dev": "node tools/start-dev.mjs",
+    "build": "tsc --noEmit && vite build",
+    "catalogue": "node tools/catalogue.ts",
+    "validate-event": "node tools/validate-event.ts",
+    "check:phaser": "node tools/check-phaser.mjs"
+  },
+  "dependencies": {
+    "phaser": "4.3.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "spectorjs": "0.9.33",
+    "typescript": "5.8.3",
+    "vite": "6.4.6"
+  }
+}

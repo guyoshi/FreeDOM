@@ -1,0 +1,31 @@
+# FreeDOM — regras obrigatórias para qualquer IA
+
+## Propósito
+O usuário dirige a criação; a IA programa apenas o que ainda não é possível montar com ferramentas. O criador não deve precisar escrever código. Foco humano: cenário, narrativa, eventos, arte, personagens e regras de design.
+
+## Roteamento mínimo
+1. Ler README.md, docs/ARCHITECTURE.md e docs/ROADMAP.md.
+2. Identificar o domínio no índice em docs/ARCHITECTURE.md.
+3. Para runtime Phaser, ler docs/PHASER.md e .agents/skills/freedom-phaser/SKILL.md; consultar as skills oficiais em node_modules/phaser/skills da versão instalada.
+4. Inspecionar o código, os formatos, os testes e o catálogo relevantes.
+5. Para eventos, executar npm run catalogue. Para novos módulos, buscar comportamentos existentes pelo nome, intenção e parâmetros; não apenas por nomes de arquivo.
+6. Se o comportamento existir, configurá-lo. Se estiver faltando apenas um parâmetro, evoluir o motor central de modo compatível. Só criar uma ação nova quando a semântica for realmente nova.
+7. Registrar qualquer ação nova no catálogo único, com descrição, parâmetros, validador, comportamento, exemplo e teste. O editor e a CLI devem usar o catálogo diretamente.
+8. Validar, testar, atualizar apenas a fonte de verdade e declarar o estado real.
+
+## Proibições arquiteturais
+- Não escrever uma versão de câmera, diálogo, modal, movimentação, tarefa, evento ou transição para cada cena.
+- Não usar código personalizado em um evento para contornar o catálogo. Novas capacidades entram no módulo reutilizável.
+- Não duplicar comportamento entre CLI, editor, MCP e runtime.
+- Não importar Phaser, DOM, armazenamento ou APIs de SO no core. Adaptadores recebem comandos e apresentam efeitos.
+- Não inserir regras específicas do simulador ou do Tinkos no núcleo universal.
+- Não modificar Tinkos durante a evolução do FreeDOM sem autorização explícita.
+- Não sobrescrever arquivos autorais ou executar mudanças destrutivas sem preview e confirmação. Futuras ferramentas devem ter operações idempotentes, diff e undo.
+- Não criar dependência de IA paga para tarefas determinísticas: tratamento de sprite, recorte, validação e build devem funcionar localmente.
+- Não marcar como validado algo apenas inspecionado estaticamente.
+
+## Contratos
+IDs e versões estáveis. JSON e PNG como formatos portáveis; fontes originais preservadas. Templates e receitas referenciam IDs do catálogo. Regras de simulação independentes da apresentação; tempo de simulação e tempo de apresentação separados. Testes de equivalência para migração. Mudanças de formato exigem migração explícita.
+
+## Bibliotecas e visuais
+Consultar docs/LIBRARIES.md. Usar Zod como autoridade de schemas, gerar JSON Schema quando expuser ferramentas e não duplicar validação de estrutura. Ações visualmente parametrizadas passam pelo catálogo; preferir lighting/Filters/Particles/Tweens do Phaser 4 e somente plugins especializados quando necessário. Antes de processar sprites, preservar fontes, escolher grid ou detecção por componentes e revisar manifesto/arte. Nunca importar Three.js nesta fase.

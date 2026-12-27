@@ -1,0 +1,42 @@
+# Arquitetura FreeDOM
+
+## Decisões iniciais
+- **AI-first, data-driven:** projeto em JSON versionado; ferramentas estruturadas, não automação de cliques.
+- **Phaser 4.3 primeiro:** adaptação visual pertence a runtime-phaser. TypeScript no núcleo.
+- **Sem promessa de port automático:** Unity implementará os contratos em C#, converterá coordenadas/renderização e reproduzirá fixtures. Um runtime único em JS não executa nativamente em Unity.
+- **Separar motor e jogos:** exemplos no repositório durante a fundação; jogos reais serão repositórios/projetos separados com versão fixa do motor. Não criar repositórios adicionais ainda.
+- **Composição antes de abstração prematura:** começar por funções concretas reutilizáveis; evitar um mega ECS ou editor genérico completo antes do primeiro jogo.
+
+## Fluxo
+Criador → IA ou editor visual → comandos compartilhados → validação/diff → dados autorais versionados → core → adaptador Phaser (ou futuro Unity).
+A CLI é o primeiro acesso da IA. MCP futuro apenas expõe as mesmas funções, sem lógica de domínio. O editor não grava diretamente formatos privados.
+
+## Índice / fonte de verdade
+| Domínio | Fonte atual |
+|---|---|
+| Instruções para IA | AGENTS.md |
+| Escopo e andamento | docs/ROADMAP.md |
+| Compatibilidade Tinkos | docs/TINKOS_AUDIT.md |
+| Dados/validação | packages/core/model.ts |
+| Estado/movimento/salvamento inicial | packages/core/world.ts |
+| RNG | packages/core/random.ts |
+| Ações de evento | packages/core/events.ts e npm run catalogue |
+| Exemplo de conteúdo | examples/island/ |
+| Execução visual | packages/runtime-phaser/main.ts |
+| Interface de autoria proposta | docs/STUDIO.md |
+| Skills e atualizações Phaser | docs/PHASER.md |
+| Bibliotecas e contrato visual | docs/LIBRARIES.md |
+| Adaptador visual | packages/runtime-phaser/visuals.ts |
+| Tratamento de sprites | tools/sprites/pipeline.py |
+| Leases de recursos | packages/core/resources.ts |
+
+## Formato universal v1 (protótipo)
+Uma cena ortogonal, tiles em ordem de linha, origem superior esquerda, x direita/y baixo, unidades lógicas inteiras em tiles; tileSize expressa pixels de apresentação. Colisão separada de terreno decorativo. IDs estáveis de projeto, cena e entidade. Estado salvo contém schemaVersion, projeto, cena, tick e entidades. Runtime atual aceita somente uma movimentação ortogonal por comando; pathfinding virá em módulo separado. Estados de produção não devem ser serializados como instâncias do Phaser.
+
+## Eventos e câmera
+Ações disponíveis e schemas: npm run catalogue (autoridade em events.ts). Registro único define semântica, validação e delegação ao adaptador. O runner valida a receita inteira antes de agir; executa na ordem, aguarda efeitos assíncronos, e libera lock interno ao concluir/erro. Não é ainda um sistema completo de recuperação/cancelamento: uma falha depois de um efeito pode ter efeitos parciais. O adaptador demo mostra diálogo modal, move câmera e bloqueia comandos de gameplay enquanto a sequência está ativa.
+A seguir: condições, escolhas, gatilhos, subeventos/receitas por referência, parâmetros tipados, escopo, execução paralela explícita, controle de input e tempo com tokens de lock, cancelamento e restauração garantida, política de salvamento no meio do evento. Sem eval/código arbitrário no JSON.
+Câmera completa: follow suave com look-ahead, limites por viewport, zoom, alvo secundário, pan, shake, fade, presets, easing, retorno a controle e prioridade/stack. Camera system central; eventos solicitam intenções, nunca manipulam diretamente Phaser por cena. O foco/reset inicial é apenas a primeira fatia, não o port integral de CameraFollow.
+
+## Portabilidade
+Mapa → Unity Tilemap/colliders; coordenadas e pivôs convertidos por adaptador; assets originais e manifesto de frames compartilhados. Eventos esperam a mesma ordem e resultado, mesmo catálogo e JSON. RNG usa operações de 32 bits e vetor golden. Saves têm versão; futuros formatos exigem migração e testes. Evitar física de engine como autoridade de simulação quando o jogo depender de resultados determinísticos.

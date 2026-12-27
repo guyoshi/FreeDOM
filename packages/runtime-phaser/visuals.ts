@@ -1,0 +1,45 @@
+import Phaser from 'phaser';
+const rgb=(hex:string)=>Phaser.Display.Color.HexStringToColor(hex);
+const hexNumber=(hex:string)=>rgb(hex).color;
+/** Shared native Phaser presentation adapter. Scene-scoped, never used inside simulation. */
+export class Visuals {
+  private scene:Phaser.Scene;
+  private emitter:Phaser.GameObjects.Particles.ParticleEmitter;
+  private textureKey:string;
+  constructor(scene:Phaser.Scene){
+    this.scene=scene;
+    this.textureKey='freedom:particle:dot';
+    if(!scene.textures.exists(this.textureKey)){
+      const g=scene.make.graphics({x:0,y:0});
+      g.fillStyle(0xffffff).fillCircle(4,4,4);
+      g.generateTexture(this.textureKey,8,8);g.destroy();
+    }
+    // one emitter for the scene, fixed pool cap; reused for every burst
+    this.emitter=scene.add.particles(0,0,this.textureKey,{emitting:false,lifespan:450,speed:{min:30,max:90},scale:{start:1,end:0},alpha:{start:1,end:0},maxParticles:150,maxAliveParticles:150});
+    this.emitter.setDepth(100);
+  }
+  shake(duration:number,intensity:number):Promise<void>{
+    return new Promise(resolve=>{this.scene.cameras.main.shake(Math.max(1,duration),intensity,true,(_c:unknown,p:number)=>{if(p>=1)resolve();});});
+  }
+  flash(duration:number,color:string):Promise<void>{
+    const c=rgb(color);
+    return new Promise(resolve=>this.scene.cameras.main.flash(Math.max(1,duration),c.red,c.green,c.blue,true,(_c:unknown,p:number)=>{if(p>=1)resolve();}));
+  }
+  fade(direction:'in'|'out',duration:number,color:string):Promise<void>{
+    const c=rgb(color),cam=this.scene.cameras.main,done=(_c:unknown,p:number)=>{if(p>=1)resolveFn();};
+    let resolveFn:()=>void;
+    return new Promise(resolve=>{resolveFn=resolve;if(direction==='in')cam.fadeIn(Math.max(1,duration),c.red,c.green,c.blue,done);else cam.fadeOut(Math.max(1,duration),c.red,c.green,c.blue,done);});
+  }
+  async ambient(color:string){this.requireWebGL();this.scene.lights.enable().setAmbientColor(hexNumber(color));}
+  pointLight(x:number,y:number,radius:number,color:string,intensity:number){
+    this.requireWebGL();this.scene.lights.enable();
+    return this.scene.lights.addLight(x,y,radius,hexNumber(color),intensity);
+  }
+  lightable(sprite:Phaser.GameObjects.Sprite){this.requireWebGL();this.scene.lights.enable();sprite.setLighting(true);}
+  glow(sprite:Phaser.GameObjects.Sprite,color:string,strength=2){this.requireWebGL();sprite.enableFilters();return sprite.filters!.internal.addGlow(hexNumber(color),strength);}
+  async burst(x:number,y:number,count:number,color:string){
+    this.emitter.setParticleTint(hexNumber(color));this.emitter.explode(count,x,y);
+    await new Promise<void>(resolve=>this.scene.time.delayedCall(450,()=>resolve()));
+  }
+  private requireWebGL(){if(this.scene.game.renderer.type!==Phaser.WEBGL)throw Error('Effect requires WebGL');}
+}

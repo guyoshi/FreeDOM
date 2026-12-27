@@ -1,0 +1,45 @@
+import { key, validPoint, validateProject } from './model.ts';
+import type { Project, WorldState, Command, WorldEvent } from './model.ts';
+/** The sole world-state authority. Runtime adapters issue semantic commands. */
+export class World {
+  private project: Project;
+  private state: WorldState;
+  private blocked: Set<string>;
+  constructor(project: unknown, saved?: unknown) {
+    validateProject(project);
+    this.project = structuredClone(project);
+    this.blocked = new Set(project.scene.blocked.map(key));
+    this.state = {schemaVersion:1,projectId:project.id,sceneId:project.scene.id,tick:0,entities:structuredClone(project.scene.entities)};
+    if (saved !== undefined) this.restore(saved);
+  }
+  snapshot(): WorldState { return structuredClone(this.state); }
+  scene() { return structuredClone(this.project.scene); }
+  step(commands: readonly Command[] = []): WorldEvent[] {
+    const next = structuredClone(this.state);
+    next.tick++;
+    const events: WorldEvent[] = [];
+    for (const c of commands) {
+      if (c.type !== 'move') throw Error('Unknown command');
+      const e = next.entities.find(e=>e.id===c.entityId);
+      if (!e) throw Error('Unknown entity');
+      const {width,height}=this.project.scene;
+      if (!validPoint(c.to,width,height)) throw Error('Invalid destination');
+      // Deliberately only one orthogonal grid cell per command in milestone 1.
+      if (Math.abs(e.x-c.to.x)+Math.abs(e.y-c.to.y)!==1 || this.blocked.has(key(c.to)) || next.entities.some(o=>o.id!==e.id&&key(o)===key(c.to))) continue;
+      const from={x:e.x,y:e.y}; e.x=c.to.x; e.y=c.to.y;
+      events.push({type:'entity.moved',entityId:e.id,from,to:{...c.to},tick:next.tick});
+    }
+    this.state=next;
+    return events;
+  }
+  private restore(saved: unknown) {
+    if (!saved || typeof saved!=='object') throw Error('Invalid save');
+    const s = saved as WorldState;
+    if (s.schemaVersion!==1 || s.projectId!==this.project.id || s.sceneId!==this.project.scene.id || !Number.isSafeInteger(s.tick) || s.tick<0 || !Array.isArray(s.entities)) throw Error('Incompatible save');
+    const original = this.project.scene.entities.map(e=>e.id).sort();
+    const restored = s.entities.map(e=>e?.id).sort();
+    if (JSON.stringify(original)!==JSON.stringify(restored)) throw Error('Save entity IDs differ');
+    validateProject({...this.project,scene:{...this.project.scene,entities:s.entities}});
+    this.state=structuredClone(s);
+  }
+}
