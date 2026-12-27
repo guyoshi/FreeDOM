@@ -38,9 +38,10 @@ class FreedomShaderNode extends Phaser.Renderer.WebGL.RenderNodes.BaseFilterShad
   this.programManager.setUniform('uResolution',[context.width,context.height]);
  }
 }
-export function cameraShader(scene:Phaser.Scene,mode:CustomShader,strength:number){
+/** Controller for any camera or object filter list; `camera` is the camera that renders that list. */
+export function customFilter(scene:Phaser.Scene,camera:Phaser.Cameras.Scene2D.Camera,mode:CustomShader,strength:number){
  const renderer=scene.game.renderer;if(renderer.type!==Phaser.WEBGL)throw Error('Shader requer WebGL.');
  const nodes=(renderer as Phaser.Renderer.WebGL.WebGLRenderer).renderNodes;
  if(!nodes.hasNode('FreedomShader'))nodes.addNodeConstructor('FreedomShader',FreedomShaderNode);
- const cam=scene.cameras.main;return cam.filters.external.add(new FreedomShader(cam,mode,strength,()=>scene.time.now));
+ return new FreedomShader(camera,mode,strength,()=>scene.time.now);
 }

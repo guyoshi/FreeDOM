@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "id": "island-demo",
   "title": "FreeDOM \u2014 Island Demo",
+  "platforms": {"mobile": false},
   "scene": {
     "id": "island",
     "width": 12,

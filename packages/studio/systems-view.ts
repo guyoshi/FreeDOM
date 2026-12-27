@@ -1,10 +1,11 @@
 /** Game systems: switches plus form-based rules (needs, object actions, priorities). No JSON required. */
 import {rulesSchema} from '../core/rules.ts';
 import type {Rules} from '../core/rules.ts';
-import {history} from './store.ts';
+import {history,maps} from './store.ts';
 import {h,iconButton,select} from './dom.ts';
 import {icon} from './icons.ts';
 import {slug} from '../core/new-game.ts';
+import {mobileEnabled,projectSettings,projectMetadata} from '../core/model.ts';
 import {controlsView} from './controls-view.ts';
 import type {App} from './main.ts';
 const systems=[['dialogue','Diálogos','Falas e escolhas'],['inventory','Inventário','Itens que as ações dão e pedem'],['actions','Ações em objetos','Colher, abrir, usar'],['needs','Necessidades','Energia, fome…'],['orders','Ordens a personagens','Fila e prioridades']] as const;
@@ -20,7 +21,25 @@ export function systemsView(app:App):Node[]{
   const edit=(change:(r:Rules)=>void)=>app.commit(d=>{change(d.rules);d.rules=rulesSchema.parse(d.rules);});
   const text=(value:string,label:string,set:(v:string)=>void)=>h('label',{},h('span',{},label),h('input',{value,onchange:e=>set((e.target as HTMLInputElement).value.trim())}));
   const number=(value:number,label:string,set:(v:number)=>void)=>h('label',{},h('span',{},label),h('input',{type:'number',value:String(value),onchange:e=>set(Math.trunc(Number((e.target as HTMLInputElement).value)||0))}));
-  const toggles=h('div',{className:'panel'},h('h2',{},'Sistemas do jogo'),h('p',{className:'muted'},'Ligue só o que o seu jogo usa.'),
+  const mobile=mobileEnabled(history.current.project);
+  const project=history.current.project,settings=projectSettings(project),metadata=projectMetadata(project);
+  const setSettings=(patch:Partial<typeof settings>)=>app.commit(d=>{d.project.settings={...projectSettings(d.project),...patch};});
+  const setMetadata=(patch:Partial<typeof metadata>)=>app.commit(d=>{d.project.metadata={...projectMetadata(d.project),...patch};});
+  const projectConfig=[
+    h('h2',{},'Projeto'),
+    text(project.title,'Nome do jogo',v=>{if(v)app.commit(d=>{d.project.title=v;});}),
+    h('label',{},h('span',{},'Cena inicial'),select(maps(project).map(m=>[m.id,m.id] as const),project.scene.id,v=>app.commit(d=>{
+      const all=maps(d.project),start=all.find(m=>m.id===v)!;d.project.scene=start;d.project.maps=all.filter(m=>m.id!==v);
+    }))),
+    h('label',{},h('span',{},'Idioma padrão'),select([['pt-BR','Português (Brasil)'],['en-GB','English (UK)']] as const,settings.language,v=>setSettings({language:v as typeof settings.language}))),
+    h('div',{className:'row'},number(settings.resolution.width,'Largura',v=>setSettings({resolution:{...settings.resolution,width:Math.max(320,v)}})),'×',number(settings.resolution.height,'Altura',v=>setSettings({resolution:{...settings.resolution,height:Math.max(240,v)}}))),
+    h('label',{className:'switch'},h('input',{type:'checkbox',checked:settings.pixelArt,onchange:()=>setSettings({pixelArt:!settings.pixelArt})}),h('strong',{},'Pixel art'),h('small',{},settings.pixelArt?'sem suavizar pixels':'suavizar imagem')),
+    h('details',{},h('summary',{},'Publicação'),text(metadata.author,'Autor',v=>setMetadata({author:v})),text(metadata.version,'Versão',v=>setMetadata({version:v||'0.1.0'})),text(metadata.description,'Descrição curta',v=>setMetadata({description:v})))
+  ];
+  const toggles=h('div',{className:'panel'},...projectConfig,h('h2',{},'Plataformas'),h('p',{className:'muted'},'Defina onde o jogo vai existir. Sem versão mobile, some a prévia de celular e os controles de toque.'),
+    h('label',{className:'switch'},h('input',{type:'checkbox',checked:true,disabled:true}),h('strong',{},'PC'),h('small',{},'sempre ligado')),
+    h('label',{className:'switch'},h('input',{type:'checkbox',checked:mobile,onchange:()=>app.commit(d=>{d.project.platforms={mobile:!mobile};})}),h('strong',{},'Celular'),h('small',{},mobile?'versão mobile ligada':'sem versão mobile')),
+    h('h2',{},'Sistemas do jogo'),h('p',{className:'muted'},'Ligue só o que o seu jogo usa.'),
     ...systems.map(([id,name,about])=>h('label',{className:'switch'},h('input',{type:'checkbox',checked:on.includes(id),onchange:()=>app.commit(d=>{d.project.systems=on.includes(id)?on.filter(x=>x!==id):[...on,id];})}),h('strong',{},name),h('small',{},about))),
     ...planned.map(([i,name])=>h('div',{className:'switch off'},icon(i),h('strong',{},name),h('small',{},'em breve'))),
     h('a',{className:'button',href:'/projects.html'},'Projetos e módulos'));

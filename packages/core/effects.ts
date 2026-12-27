@@ -6,8 +6,15 @@ const unit=z.number().min(0).max(1);
 export const buses=['music','ambience','sfx','voice'] as const;
 export type AudioBus=typeof buses[number];
 export const shaderKinds=['none','vignette','grayscale','sepia','pixelate','blur','bloom','barrel','bokeh','water','heat','wind','fog','crt','dissolve'] as const;
+export const materialKinds=['none','glow','grayscale','sepia','blur','pixelate','water','wind','dissolve'] as const;
+export type MaterialKind=typeof materialKinds[number];
+export const materialMasks=['full','top','bottom','left','right'] as const;
+export type MaterialMask=typeof materialMasks[number];
+/** Area of the map (world pixels) that a camera filter is limited to. */
+export const maskSchema=z.strictObject({shape:z.enum(['rect','circle']),x:z.number().min(-100000).max(100000),y:z.number().min(-100000).max(100000),width:z.number().min(1).max(100000),height:z.number().min(1).max(100000),invert:z.boolean().optional()});
+export type EffectMask=z.infer<typeof maskSchema>;
 export const effectSchemas={
-  'daynight.set':z.strictObject({action:z.literal('daynight.set'),enabled:z.boolean(),dayLengthMs:z.number().int().min(1000).max(86400000),startHour:z.number().min(0).max(24)}),
+  'daynight.set':z.strictObject({action:z.literal('daynight.set'),enabled:z.boolean(),dayLengthMs:z.number().int().min(1000).max(86400000),startHour:z.number().min(0).max(24),sync:z.boolean().optional()}),
   'lighting.follow':z.strictObject({action:z.literal('lighting.follow'),lightId:id,entityId:id,offsetX:z.number().min(-2048).max(2048),offsetY:z.number().min(-2048).max(2048),radius:z.number().min(1).max(2048),color,intensity:z.number().min(0).max(3)}),
   'lighting.shadows':z.strictObject({action:z.literal('lighting.shadows'),enabled:z.boolean(),opacity:unit}),
   'scene.transition':z.strictObject({action:z.literal('scene.transition'),sceneId:id,durationMs:z.number().int().min(100).max(10000),style:z.enum(['crossfade','fade'])}),
@@ -18,12 +25,13 @@ export const effectSchemas={
   'lighting.point':z.strictObject({action:z.literal('lighting.point'),lightId:id,x:z.number().min(-100000).max(100000),y:z.number().min(-100000).max(100000),radius:z.number().min(1).max(2048),color,intensity:z.number().min(0).max(3)}),
   'lighting.remove':z.strictObject({action:z.literal('lighting.remove'),lightId:id}),
   'weather.set':z.strictObject({action:z.literal('weather.set'),weather:z.enum(['none','rain','snow','dust']),intensity:unit}),
-  'filter.set':z.strictObject({action:z.literal('filter.set'),filter:z.enum(shaderKinds),strength:unit}),
+  'filter.set':z.strictObject({action:z.literal('filter.set'),filter:z.enum(shaderKinds),strength:unit,mask:maskSchema.optional()}),
+  'material.set':z.strictObject({action:z.literal('material.set'),targetId:id,material:z.enum(materialKinds),strength:unit,mask:z.enum(materialMasks).optional()}),
   'fx.clear':z.strictObject({action:z.literal('fx.clear')})
 } as const;
 export type EffectStep=z.infer<(typeof effectSchemas)[keyof typeof effectSchemas]>;
 export const effectDescriptions:Record<keyof typeof effectSchemas,string>={
- 'daynight.set':'Start or pause an automatic presentation-time day/night cycle; duration of a full day in ms.',
+ 'daynight.set':'Start or pause a day/night cycle; duration of a full day in ms. sync follows game time and is saved with the game.',
  'lighting.follow':'Create a named light attached to an entity with pixel offsets.',
  'lighting.shadows':'Enable grid-obstacle cast shadows with bounded opacity.',
  'scene.transition':'Transition to a registered runtime scene. Must be the final direct action of a recipe.',
@@ -34,7 +42,8 @@ export const effectDescriptions:Record<keyof typeof effectSchemas,string>={
  'lighting.point':'Create or update a named dynamic light at world pixel coordinates.',
  'lighting.remove':'Remove a named dynamic light.',
  'weather.set':'Set bounded screen-space weather particles; none stops weather.',
- 'filter.set':'Set one managed camera shader filter; none removes it.',
+ 'filter.set':'Set one managed camera shader filter, optionally limited to a masked map area; none removes it.',
+ 'material.set':'Set or remove a shader on one entity or object, optionally masked to half of it.',
  'fx.clear':'Clear managed audio, lights, weather and filters, restore ambient and mix defaults.'
 };
 export const effectLimits=Object.freeze({sounds:24,lights:8,weatherParticles:180,filters:1,shadowRays:192,shadowHz:20});

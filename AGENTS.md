@@ -15,7 +15,7 @@ O usuário dirige a criação; a IA programa apenas o que ainda não é possíve
 
 ## Proibições arquiteturais
 - Não escrever uma versão de câmera, diálogo, modal, movimentação, tarefa, evento ou transição para cada cena.
-- Não usar código personalizado em um evento para contornar o catálogo. Novas capacidades entram no módulo reutilizável.
+- Não usar código personalizado em um evento para contornar o catálogo. Novas capacidades entram no módulo reutilizável. Efeito visual pedido que o catálogo não faz: módulo em packages/extensions (docs/EVENTS.md, "Efeitos sob medida"), chamado por `custom.run`.
 - Não duplicar comportamento entre CLI, editor, MCP e runtime.
 - Não importar Phaser, DOM, armazenamento ou APIs de SO no core. Adaptadores recebem comandos e apresentam efeitos.
 - Não inserir regras específicas do simulador ou do Tinkos no núcleo universal.
@@ -41,6 +41,9 @@ Logo oficial: monograma FD em docs/BRAND.md e public/brand/; abertura/carregamen
 - npm ci sincroniza skills oficiais para Codex e Claude; npm run phaser:skills manualmente. Ler phaser4-core e skills específicas.
 - Antes de criar QUALQUER capacidade inédita (inclusive gêneros fora do simulador), pesquisar npm run phaser:references -- termo e docs/PHASER.md. A seleção curada não é um filtro: todo o índice é pesquisável, inclusive --all e --offset/--limit; exemplos são referência, nunca importar assets ou reproduzir jogos.
 - Etapas 5–8 reservadas para outra IA; coordenar alterações concorrentes e não sobrescrever branches/arquivos alheios.
+
+## Projetos do criador
+- Pasta padrão local: `Projects/<id-do-jogo>/` dentro da pasta do FreeDOM, ignorada pelo Git (`/Projects/` no .gitignore). Jogos, assets e arquivos `.freedom.json` do criador vivem aí, nunca misturados ao código do motor nem commitados no repositório do FreeDOM.
 
 ## API de autoria e sprites v0.6
 - Projetos/módulos: docs/AUTHORING.md, npm run author -- catalogue; dry-run antes de escrever. Workspace exporta mapa/eventos/regras/módulos.

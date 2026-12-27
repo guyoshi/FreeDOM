@@ -11,6 +11,7 @@ import {loadCharacters,createCharacter} from './characters.ts';
 import type {CharacterSprite} from './characters.ts';
 import type {Facing} from '../core/characters.ts';
 import type {Point} from '../core/model.ts';
+import {mobileEnabled} from '../core/model.ts';
 import {Input,dialogInput,touchPad} from './input.ts';
 import {parseRef} from '../core/tileset.ts';
 import {EventCancelled,EventRunner} from '../core/events.ts';
@@ -26,6 +27,10 @@ import {sceneOccluders} from '../core/lighting.ts';
 import type {Visuals} from './visuals.ts';
 import {CameraController} from './camera.ts';
 import {cancellable} from './cancellable.ts';
+import {movementPort} from '../core/event-movement.ts';
+import {Parallels} from '../core/parallel.ts';
+import type {ParallelPage} from '../core/parallel.ts';
+import {screenEffects} from './extensions.ts';
 const doc=history.current,SAVE='freedom:game:v1:'+doc.project.id;
 const say=(text:unknown,style:ToastStyle=text instanceof Error?'error':'info')=>toasts.show(text instanceof Error?text.message:String(text),style);
 document.getElementById('game-title')!.textContent=doc.project.title;
@@ -39,15 +44,18 @@ let menu:ReturnType<typeof renderScreen>|undefined;
 applyTheme(byId('dialogue'),ui.theme);
 const messages=messagesOf(ui),toasts=toaster(document.getElementById('stage')!);
 applyTheme(toasts.root,ui.theme);toasts.configure(messages);
-type Actor={body:Phaser.GameObjects.Container;label:Phaser.GameObjects.Text;name:Phaser.GameObjects.Text;bar:Phaser.GameObjects.Rectangle;look?:CharacterSprite;x:number;y:number;facing:Facing;until:number};
+type Actor={figure:Phaser.GameObjects.Sprite|Phaser.GameObjects.Arc;body:Phaser.GameObjects.Container;label:Phaser.GameObjects.Text;name:Phaser.GameObjects.Text;bar:Phaser.GameObjects.Rectangle;look?:CharacterSprite;x:number;y:number;facing:Facing;until:number};
 const OVER=100000,LIGHT=200000;
+const overlays=screenEffects(()=>document.getElementById('game')!.querySelector('canvas')!);
+const cutscene=(on:boolean)=>{overlays.cutscene(on);document.getElementById('hud')!.style.visibility=on?'hidden':'';};
 class Play extends Phaser.Scene{
   private session!:Game;private runner=new EventRunner();private saved?:GameSave;
   private actors=new Map<string,Actor>();private props:{image:Phaser.GameObjects.Image[];x:number;y:number;w:number;line:number}[]=[];
   private shade?:Phaser.GameObjects.Image;private cameraControl!:CameraController;private effects!:Effects;private visuals!:Visuals;private ambient='';private switching=false;private fadeIn=0;
   private walk?:{path:Point[];face?:Direction;stuck:number};private holds=new Map<string,number>();
   private items?:Record<string,number>;
-  init(data:{saved?:GameSave;session?:Game;runner?:EventRunner;fadeIn?:number}){this.fadeIn=data.fadeIn??0;this.switching=false;this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner();this.actors=new Map();this.props=[];this.ambient='';this.shade=undefined;this.walk=undefined;this.holds.clear();this.items=undefined;}
+  private parallels?:Parallels;private moved=new Set<string>();private booting=false;
+  init(data:{saved?:GameSave;session?:Game;runner?:EventRunner;fadeIn?:number}){this.fadeIn=data.fadeIn??0;this.switching=false;this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner(data.saved?.events);this.moved.clear();this.actors=new Map();this.props=[];this.ambient='';this.shade=undefined;this.walk=undefined;this.holds.clear();this.items=undefined;}
   preload(){
     for(const t of doc.project.tilesets??[])if(!this.textures.exists(t.id))this.load.spritesheet(t.id,t.image,{frameWidth:t.tileSize,frameHeight:t.tileSize});
     loadCharacters(this,doc.project.characters??[]);
@@ -66,6 +74,9 @@ class Play extends Phaser.Scene{
     dialogue.configure({speed:messages.speed,style:messages.style,
       anchor:(entityId,speaker)=>this.head(entityId??this.session.characters().find(c=>c.name===speaker)?.id??'')});
     try{this.session??=new Game(doc.project,doc.rules,this.saved);}catch(e){say(e);return;}
+    this.session.variables=()=>this.runner.read();
+    this.parallels=new Parallels(this.runner,(page,runner)=>this.runParallel(page,runner),say);
+    this.events.once('shutdown',()=>{this.parallels?.stop();overlays.clear();cutscene(false);});
     const map=this.session.map,t=map.tileSize,sets=new Map((doc.project.tilesets??[]).map(s=>[s.id,s]));
     const hex=(c:string)=>Phaser.Display.Color.HexStringToColor(c).color;
     this.effects=new Effects(this,{entityPosition:id=>this.actors.get(id)?.body,occluders:sceneOccluders(map)});this.visuals=this.effects.visuals;
@@ -99,10 +110,10 @@ class Play extends Phaser.Scene{
       const route=this.session.route(cell);
       if(route)this.walk={...route,stuck:0};
     });
-    const start=async()=>{if(this.game.renderer.type===Phaser.WEBGL){for(const [i,l] of (map.light?.points??[]).slice(0,8).entries())await this.effects.apply({action:'lighting.point',lightId:'map-light-'+i,x:(l.x+.5)*t,y:(l.y+.5)*t,radius:l.radius*t,color:l.color,intensity:1});}if(this.fadeIn){this.switching=true;await this.visuals.fade('in',this.fadeIn,'#000000');this.switching=false;}if(map.startEffectsId)await this.runEvent(map.startEffectsId);};void start().catch(say);
+    const start=async()=>{if(this.game.renderer.type===Phaser.WEBGL){for(const [i,l] of (map.light?.points??[]).slice(0,8).entries())await this.effects.apply({action:'lighting.point',lightId:'map-light-'+i,x:(l.x+.5)*t,y:(l.y+.5)*t,radius:l.radius*t,color:l.color,intensity:1});}if(this.fadeIn){this.switching=true;await this.visuals.fade('in',this.fadeIn,'#000000');this.switching=false;}this.booting=false;if(map.startEffectsId)await this.runEvent(map.startEffectsId);};this.booting=true;void start().catch(e=>{this.booting=false;say(e);});
     this.time.addEvent({delay:300,loop:true,callback:()=>{if(!this.blocked())void this.handle(()=>this.session.tick());}});
   }
-  private blocked(){return this.switching||this.runner.active||!!document.querySelector('dialog[open]');}
+  private blocked(){return this.booting||this.switching||this.runner.active||!!document.querySelector('dialog[open]');}
   private uiData():UiData{
     const id=this.session.playerId,agent=this.session.sim.state().agents[id];
     return {name:this.session.characters().find(c=>c.id===id)?.name??'',map:this.session.mapId,title:doc.project.title,
@@ -161,7 +172,11 @@ class Play extends Phaser.Scene{
     this.drawUi();
     if(!this.blocked())this.move(now,this.game.loop.delta/1000);
     this.animate(now);
+    // Parallel pages keep going during dialogues, but stop behind menus and between maps.
+    if(!this.switching&&!byId('pause').open)this.parallels?.sync(this.session.parallelPages(),now);
     if(this.blocked())return;
+    const due=this.session.poll();
+    if(due.length){this.walk=undefined;void this.handle(()=>due);return;}
     for(const [id,at] of this.holds)if(now>=at){this.holds.delete(id);const e=controls.actions.find(a=>a.id===id)?.eventId;if(e)void this.runEvent(e);}
   }
   private step(direction:Direction){this.session.facing=direction;}
@@ -184,12 +199,10 @@ class Play extends Phaser.Scene{
     if(me)me.until=now+120;
     void this.handle(()=>result.events);
   }
-  /** Milliseconds per cell of a character walking by orders. */
-  private stepMs(id:string){const speed=this.session.speedOf(id);return speed?Math.max(300,1000/speed):300;}
   private animate(now:number){
     const t=this.session.map.tileSize;
     for(const [id,a] of this.actors){
-      if(id===this.session.playerId){
+      if(id===this.session.playerId&&!this.runner.active){
         a.facing=this.session.facing;
         const at=this.session.precise;a.body.setPosition((at.x+.5)*t,(at.y+.5)*t);
       }
@@ -200,12 +213,8 @@ class Play extends Phaser.Scene{
   private use(){
     const result=this.session.interact();
     // Whoever is spoken to turns to the player.
-    if(result.kind==='event'){
-      const me=this.session.position,back:Record<Facing,Facing>={up:'down',down:'up',left:'right',right:'left'};
-      const d={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]}[this.session.facing];
-      for(const c of this.session.characters())if(c.id!==this.session.playerId&&Math.max(Math.abs(c.x-me.x),Math.abs(c.y-me.y))===1){const a=this.actors.get(c.id);if(a)a.facing=back[this.session.facing];}
-    }
-    if(result.kind==='event')void this.runEvent(result.eventId);else say(result.kind==='order'?result.label+'…':result.reason);
+    if(result.kind==='event'&&this.session.characters().some(c=>c.id===result.owner)){this.session.face(result.owner,'player');this.refresh();}
+    if(result.kind==='event')void this.runEvent(result.eventId,result.owner);else say(result.kind==='order'?result.label+'…':result.reason);
   }
   private async light(color:string){
     if(this.game.renderer.type===Phaser.WEBGL){this.ambient=color;await this.effects.ambient(color);return;}
@@ -230,9 +239,9 @@ class Play extends Phaser.Scene{
         const bar=this.add.rectangle(-t*.4,-top-t*.1,0,5,0x4fd67a).setOrigin(0,.5);
         const figure=look?look.sprite:this.add.circle(0,-t*.05,t*.3,0xffd9b0).setStrokeStyle(2,c.id===this.session.playerId?0xffc94d:0x211d3a);
         const body=this.add.container(px,py,[this.add.ellipse(0,t*.3,t*.55,t*.2,0x211d3a,.35),this.effects.lightable(figure),name,label,bar]).setDepth(py+t*.3);
-        a={body,label,name,bar,look,x:c.x,y:c.y,facing:'down',until:0};this.actors.set(c.id,a);
+        a={figure,body,label,name,bar,look,x:c.x,y:c.y,facing:'down',until:0};this.actors.set(c.id,a);
         look?.show('idle','down');
-      }else if(c.id===this.session.playerId){
+      }else if(c.id===this.session.playerId&&!this.runner.active){
         // The player is placed every frame from its precise position.
         a.x=c.x;a.y=c.y;
       }else if(a.x!==c.x||a.y!==c.y){
@@ -241,7 +250,7 @@ class Play extends Phaser.Scene{
         this.tweens.killTweensOf(a.body);
         if(adjacent){
           // The glide lasts as long as the time until the next possible step.
-          const ms=c.stepMs??this.stepMs(c.id);
+          const ms=this.moved.delete(c.id)||this.runner.active?this.session.stepMs(c.id):c.stepMs??this.session.stepMs(c.id);
           a.facing=Math.abs(dx)>=Math.abs(dy)&&dx?(dx>0?'right':'left'):dy>0?'down':'up';
           a.until=this.time.now+ms+80;
           this.tweens.add({targets:a.body,x:px,y:py,duration:ms});
@@ -261,17 +270,32 @@ class Play extends Phaser.Scene{
     for(const e of events){
       if(e.type==='map.entered'){this.walk=undefined;this.switching=true;await this.visuals.fade('out',220,'#000000');this.scene.restart({session:this.session,runner:this.runner,fadeIn:220});return;}
       if(e.type==='order.failed')say('Não deu: '+e.reason);
-      if(e.type==='region.entered'&&e.eventId)await this.runEvent(e.eventId);
+      if(e.type==='region.entered'&&e.eventId)await this.runEvent(e.eventId,e.regionId);
+      if(e.type==='event.trigger')await this.runEvent(e.eventId,e.owner);
     }
     this.refresh();
   }
-  private async runEvent(id:string){
-    const recipe=doc.recipes.find(r=>r.id===id);if(!recipe||this.runner.active)return;
-    const t=this.session.map.tileSize,map=this.session.map;
-    const at=(entityId:string)=>{const e=this.session.characters().find(c=>c.id===entityId);if(!e)throw Error('Personagem não está neste mapa: '+entityId);return {x:(e.x+.5)*t,y:(e.y+.5)*t};};
-    const player=()=>this.actors.get(this.session.playerId)!.body;
-    const prior=this.cameraControl.snapshot(),light=this.ambient||'#ffffff';let transition=0;
-    const port:EventPort={
+  private ids(){return [...new Set([this.session.map,doc.project.scene,...doc.project.maps??[]].flatMap(m=>m.entities.map(e=>e.id)))];}
+  private jump(id:string){
+    const a=this.actors.get(id);if(!a)return;
+    this.tweens.add({targets:a.figure,y:a.figure.y-this.session.map.tileSize*.5,duration:170,yoyo:true,ease:'Quad.easeOut'});
+  }
+  private wait(ms:number,signal?:AbortSignal){let timer:Phaser.Time.TimerEvent|undefined;return cancellable(signal,done=>{timer=this.time.delayedCall(ms,done);},()=>timer?.remove(false));}
+  /** Everything an event can do on screen; parallel pages may only use the non-blocking part. */
+  private port(parallel:boolean,transfer:(ms:number)=>void):EventPort{
+    const session=this.session,t=session.map.tileSize;
+    const at=(entityId:string)=>{const e=session.characters().find(c=>c.id===entityId);if(!e)throw Error('Personagem não está neste mapa: '+entityId);return {x:(e.x+.5)*t,y:(e.y+.5)*t};};
+    const player=()=>this.actors.get(session.playerId)!.body;
+    const goTo=async(sceneId:string,ms:number,signal?:AbortSignal,point?:Point)=>{
+      if(![doc.project.scene,...doc.project.maps??[]].some(m=>m.id===sceneId&&m.id!==session.mapId))throw Error('Mapa de destino inválido: '+sceneId);
+      await this.visuals.fade('out',ms,'#000000',signal);session.travelTo(sceneId,point);transfer(ms);
+    };
+    const movement=movementPort(session,{parallel,sleep:(ms,signal)=>this.wait(ms,signal),changed:(id,jump)=>{
+      if(jump){this.jump(id);return;}
+      this.moved.add(id);const a=this.actors.get(id);if(a&&id===session.playerId)a.facing=session.facing;this.refresh();
+    }});
+    return {
+      ...movement,
       showDialogue:(s,line,signal,who)=>dialogue.show(s,line,signal,who),
       chooseDialogue:(s,line,choices,signal,who)=>dialogue.choose(s,line,choices,signal,who),
       showPopup:(title,text,label,signal)=>dialogue.popup(title,text,label,signal),
@@ -281,22 +305,33 @@ class Play extends Phaser.Scene{
       resetCamera:async()=>{this.cameraControl.follow(player(),1,.2);},
       followCamera:async(e,zoom,lerp)=>{at(e);this.cameraControl.follow(this.actors.get(e)!.body,zoom,lerp);},
       stopCameraFollow:async()=>this.cameraControl.stop(),
-      wait:(ms,signal)=>{let timer:Phaser.Time.TimerEvent|undefined;return cancellable(signal,done=>{timer=this.time.delayedCall(ms,done);},()=>timer?.remove(false));},
+      wait:(ms,signal)=>this.wait(ms,signal),
       shakeCamera:(ms,i,signal)=>this.visuals.shake(ms,i,signal),
       flashCamera:(ms,c,signal)=>this.visuals.flash(ms,c,signal),
       fadeCamera:(d,ms,c,signal)=>this.visuals.fade(d,ms,c,signal),
       setAmbientLight:async c=>this.light(c),
-      applyEffect:async(effect,signal)=>{
-        if(effect.action!=='scene.transition')return this.effects.apply(effect,signal);
-        if(![doc.project.scene,...doc.project.maps??[]].some(m=>m.id===effect.sceneId&&m.id!==this.session.mapId))throw Error('Mapa de destino inválido: '+effect.sceneId);
-        const ms=Math.round(effect.durationMs/2);await this.visuals.fade('out',ms,'#000000',signal);
-        this.session.travelTo(effect.sceneId);transition=ms;
+      applyEffect:async(effect,signal)=>effect.action!=='scene.transition'?this.effects.apply(effect,signal):goTo(effect.sceneId,Math.round(effect.durationMs/2),signal),
+      transferPlayer:async(sceneId,x,y,signal)=>{
+        if(sceneId!==session.mapId)return goTo(sceneId,220,signal,{x,y});
+        await movement.teleportActor(session.playerId,x,y,signal);
       },
-      burstParticles:(e,n,c,signal)=>{const p=at(e);return this.visuals.burst(p.x,p.y,n,c,signal);},
-      finish:outcome=>{if(outcome!=='completed'){this.visuals.resetTransient();this.cameraControl.restore(prior);if(this.effects.stats.hour===undefined)void this.light(light).catch(say);}}
+      setCutscene:async on=>cutscene(on),
+      runExtension:(name,params,signal)=>overlays.run(name,params,signal),
+      clearExtensions:async()=>overlays.clear(),
+      burstParticles:(e,n,c,signal)=>{const p=at(e);return this.visuals.burst(p.x,p.y,n,c,signal);}
     };
-    const ids=[...new Set([map,doc.project.scene,...doc.project.maps??[]].flatMap(m=>m.entities.map(e=>e.id)))];
-    try{await this.runner.run(recipe,port,ids,doc.recipes.filter(r=>r!==recipe));}
+  }
+  private async runParallel(page:ParallelPage,runner:EventRunner){
+    const recipe=doc.recipes.find(r=>r.id===page.eventId);if(!recipe)throw Error('Evento não encontrado: '+page.eventId);
+    await runner.run(recipe,this.port(true,()=>{}),this.ids(),doc.recipes.filter(r=>r!==recipe),{owner:page.owner,parallel:true});
+  }
+  private async runEvent(id:string,owner?:string){
+    const recipe=doc.recipes.find(r=>r.id===id);if(!recipe||this.runner.active)return;
+    const prior=this.cameraControl.snapshot(),light=this.ambient||'#ffffff';let transition=0;
+    const port:EventPort={...this.port(false,ms=>{transition=ms;}),
+      finish:outcome=>{cutscene(false);if(outcome!=='completed'){overlays.clear();this.visuals.resetTransient();this.cameraControl.restore(prior);if(this.effects.stats.hour===undefined)void this.light(light).catch(say);}}
+    };
+    try{await this.runner.run(recipe,port,this.ids(),doc.recipes.filter(r=>r!==recipe),{owner});}
     catch(e){say(e instanceof EventCancelled?'Evento cancelado.':e);}
     if(transition){this.switching=true;this.scene.restart({session:this.session,runner:this.runner,fadeIn:transition});}
   }
@@ -305,7 +340,7 @@ const scene=new Play('play');
 const map=doc.project.scene;
 new Phaser.Game({type:Phaser.AUTO,parent:'game',width:Math.min(map.width*map.tileSize,800),height:Math.min(map.height*map.tileSize,560),backgroundColor:'#17142b',scene,pixelArt:true});
 const input=new Input(controls,{press:a=>scene.press(a),release:a=>scene.release(a),mouse:document.getElementById('game')!});
-if(matchMedia('(pointer:coarse)').matches||new URLSearchParams(location.search).has('touch'))touchPad(document.body,controls,input);
+if(mobileEnabled(doc.project)&&(matchMedia('(pointer:coarse)').matches||new URLSearchParams(location.search).has('touch')))touchPad(document.body,controls,input);
 // A visible pause button, for mouse and touch.
 const pauseScreen=ui.screens.find(s=>s.kind==='menu'&&s.openWith==='menu');
 if(pauseScreen){
@@ -313,6 +348,6 @@ if(pauseScreen){
   b.onclick=()=>{b.blur();scene.openMenu(pauseScreen.id);};document.getElementById('save')!.before(b);
 }
 const busy=()=>scene.scene.isActive()&&!byId('dialogue').open;
-document.getElementById('save')!.onclick=()=>{try{localStorage.setItem(SAVE,JSON.stringify((scene as unknown as {session:Game}).session.save()));say('Partida salva.','success');}catch(e){say(e);}};
+document.getElementById('save')!.onclick=()=>{try{localStorage.setItem(SAVE,JSON.stringify((scene as unknown as {session:Game}).session.save((scene as unknown as {runner:EventRunner}).runner.snapshot())));say('Partida salva.','success');}catch(e){say(e);}};
 document.getElementById('load')!.onclick=()=>{if(!busy())return;try{const raw=localStorage.getItem(SAVE);if(!raw)throw Error('Nenhum save.');const saved=JSON.parse(raw) as GameSave;new Game(doc.project,doc.rules,saved);byId('pause').close();scene.scene.restart({saved});say('Partida carregada.','success');}catch(e){say(e);}};
 document.getElementById('restart')!.onclick=()=>{if(busy()){byId('pause').close();scene.scene.restart({});}};

@@ -3,6 +3,9 @@ import * as z from 'zod';
 import {effectSchemas,effectDescriptions} from './effects.ts';
 import type {EffectStep} from './effects.ts';
 import {conditionSchema,checkConditionBudget,evaluateCondition} from './conditions.ts';
+import {ScopedValues} from './scoped.ts';
+import {routeSteps} from './event-movement.ts';
+import type {RouteStep} from './event-movement.ts';
 const nonempty=z.string().min(1).regex(/\S/);
 const identifier=z.string().regex(/^[a-z][a-z0-9_-]*$/).max(100);
 const duration=z.number().int().min(0).max(60000);
@@ -36,6 +39,15 @@ export interface EventPort {
   followCamera?(entityId:string,zoom:number,lerp:number,signal?:AbortSignal):Promise<void>;
   stopCameraFollow?(signal?:AbortSignal):Promise<void>;
   applyEffect?(effect:EffectStep,signal?:AbortSignal):Promise<void>;
+  moveTo?(entityId:string,x:number,y:number,wait:boolean,signal?:AbortSignal):Promise<void>;
+  moveRoute?(entityId:string,steps:RouteStep[],wait:boolean,signal?:AbortSignal):Promise<void>;
+  faceActor?(entityId:string,direction:'up'|'down'|'left'|'right'|'player',signal?:AbortSignal):Promise<void>;
+  jumpActor?(entityId:string,signal?:AbortSignal):Promise<void>;
+  teleportActor?(entityId:string,x:number,y:number,signal?:AbortSignal):Promise<void>;
+  transferPlayer?(sceneId:string,x:number,y:number,signal?:AbortSignal):Promise<void>;
+  setCutscene?(enabled:boolean,signal?:AbortSignal):Promise<void>;
+  runExtension?(name:string,params:Record<string,EventValue>,signal?:AbortSignal):Promise<void>;
+  clearExtensions?(signal?:AbortSignal):Promise<void>;
   finish?(outcome:EventOutcome):Promise<void>|void;
 }
 type Context={port:EventPort;values:Map<string,EventValue>;signal:AbortSignal;call(id:string):Promise<void>};
@@ -49,7 +61,19 @@ function writeState(ctx:Context,key:string,value:EventValue){
   ctx.values.set(key,value);
 }
 const effectAction=<S extends z.ZodType<EffectStep>>(schema:S,description:string)=>action(schema,description,(s,c)=>c.port.applyEffect!(s,c.signal),'applyEffect');
+const cell=z.number().int().min(0).max(100000);
+export const faceDirections=['down','up','left','right','player'] as const;
+const stepNames=Object.keys(routeSteps) as [RouteStep,...RouteStep[]];
 const registry=Object.freeze({
+  'move.to':action(z.strictObject({action:z.literal('move.to'),entityId:nonempty,x:cell,y:cell,wait:z.boolean()}),'Walk a character to a cell, around walls. wait=true holds the event until arrival.',(s,c)=>c.port.moveTo!(s.entityId,s.x,s.y,s.wait,c.signal),'moveTo'),
+  'move.route':action(z.strictObject({action:z.literal('move.route'),entityId:nonempty,steps:z.array(z.enum(stepNames)).min(1).max(100),wait:z.boolean()}),'Walk a fixed sequence of one-cell steps.',(s,c)=>c.port.moveRoute!(s.entityId,s.steps,s.wait,c.signal),'moveRoute'),
+  'move.face':action(z.strictObject({action:z.literal('move.face'),entityId:nonempty,direction:z.enum(faceDirections)}),'Turn a character to a side or towards the player.',(s,c)=>c.port.faceActor!(s.entityId,s.direction,c.signal),'faceActor'),
+  'move.jump':action(z.strictObject({action:z.literal('move.jump'),entityId:nonempty}),'A hop in place (surprise, joy).',(s,c)=>c.port.jumpActor!(s.entityId,c.signal),'jumpActor'),
+  'move.teleport':action(z.strictObject({action:z.literal('move.teleport'),entityId:nonempty,x:cell,y:cell}),'Place a character on a free cell at once.',(s,c)=>c.port.teleportActor!(s.entityId,s.x,s.y,c.signal),'teleportActor'),
+  'map.transfer':action(z.strictObject({action:z.literal('map.transfer'),sceneId:identifier,x:cell,y:cell}),'Take the player to a cell of another map. Must be the final action.',(s,c)=>c.port.transferPlayer!(s.sceneId,s.x,s.y,c.signal),'transferPlayer'),
+  'custom.run':action(z.strictObject({action:z.literal('custom.run'),name:z.string().regex(/^[a-z][a-z0-9-]*$/),params:z.record(z.string(),scalarSchema).optional()}),'Run a custom effect from packages/extensions. Write one there when no other action can do it.',(s,c)=>c.port.runExtension!(s.name,s.params??{},c.signal),'runExtension'),
+  'custom.clear':action(z.strictObject({action:z.literal('custom.clear')}),'Remove the custom effects left on screen.',(_s,c)=>c.port.clearExtensions!(c.signal),'clearExtensions'),
+  'cutscene.set':action(z.strictObject({action:z.literal('cutscene.set'),enabled:z.boolean()}),'Cinema bars and hidden HUD. Ends by itself with the event.',(s,c)=>c.port.setCutscene!(s.enabled,c.signal),'setCutscene'),
   'dialogue.show':action(z.strictObject({action:z.literal('dialogue.show'),speaker:nonempty,text:nonempty,entityId:nonempty.optional()}),'Show dialogue and wait for confirmation. entityId anchors a speech balloon.',(s,c)=>c.port.showDialogue(s.speaker,fill(c,s.text),c.signal,s.entityId),'showDialogue'),
   'dialogue.choose':action(z.strictObject({action:z.literal('dialogue.choose'),speaker:nonempty,text:nonempty,choices:choiceList,storeAs:identifier,entityId:nonempty.optional()}),'Wait for a choice and store its stable ID.',async(s,c)=>{
     const selected=await c.port.chooseDialogue!(s.speaker,fill(c,s.text),s.choices,c.signal,s.entityId);
@@ -99,10 +123,10 @@ export type EventRecipe={id:string;steps:EventStep[]};
 const recipeHeader=z.strictObject({id:identifier,steps:z.array(z.unknown()).max(100)});
 const librarySchema=z.array(recipeHeader).max(500);
 /** Menu groups, in the order every editor shows them (same pattern as the Animals event editor). */
-export const actionCategories=['Diálogo','Mensagens','Fluxo do evento','Variáveis','Câmera e cutscene','Luz e ambiente','Áudio','Outros'] as const;
+export const actionCategories=['Diálogo','Mensagens','Movimento','Fluxo do evento','Variáveis','Câmera e cutscene','Luz e ambiente','Áudio','Sob medida','Outros'] as const;
 export type ActionCategory=typeof actionCategories[number];
 const groups:Record<string,ActionCategory>={dialogue:'Diálogo',popup:'Mensagens',toast:'Mensagens',event:'Fluxo do evento',wait:'Fluxo do evento',state:'Variáveis',
-  camera:'Câmera e cutscene',transition:'Câmera e cutscene',scene:'Câmera e cutscene',lighting:'Luz e ambiente',daynight:'Luz e ambiente',weather:'Luz e ambiente',filter:'Luz e ambiente',fx:'Luz e ambiente',particles:'Luz e ambiente',audio:'Áudio'};
+  custom:'Sob medida',move:'Movimento',map:'Movimento',cutscene:'Câmera e cutscene',camera:'Câmera e cutscene',transition:'Câmera e cutscene',scene:'Câmera e cutscene',lighting:'Luz e ambiente',daynight:'Luz e ambiente',weather:'Luz e ambiente',filter:'Luz e ambiente',fx:'Luz e ambiente',particles:'Luz e ambiente',audio:'Áudio'};
 export const categoryOf=(actionId:string):ActionCategory=>groups[actionId.split('.')[0]]??'Outros';
 export function actionCatalogue(){
   return Object.entries(registry).map(([id,s])=>({id,category:categoryOf(id),description:s.description,schema:z.toJSONSchema(s.schema)}));
@@ -114,6 +138,10 @@ function specFor(step:unknown){
   spec.schema.parse(step);
   return spec;
 }
+const ending=(action:string)=>action==='scene.transition'||action==='map.transfer';
+/** What a "parallel" page may do: nothing that waits for the player or takes the screen. */
+const sideBySide=new Set(['toast.show','state.set','wait','custom.run','custom.clear','event.call','event.if','event.branch','move.to','move.route','move.face','move.jump','move.teleport','particles.burst','lighting.ambient','lighting.point','lighting.remove','audio.play','audio.stop','audio.mix','audio.crossfade','weather.set','daynight.set']);
+export const parallelSafe=(actionId:string)=>sideBySide.has(actionId);
 /** Validates the complete library, all branches and references; rejects cycles and excess expansion. */
 function prepare(recipe:unknown,entityIds?:readonly string[],library:unknown=[],port?:EventPort){
   const root=recipeHeader.parse(recipe);
@@ -125,7 +153,7 @@ function prepare(recipe:unknown,entityIds?:readonly string[],library:unknown=[],
     for(const [index,raw] of r.steps.entries()){
       specFor(raw);
       const s=raw as EventStep;
-      if(s.action==='scene.transition'&&index!==r.steps.length-1)throw Error('Scene transition must be the final action');
+      if(ending(s.action)&&index!==r.steps.length-1)throw Error('Scene transition must be the final action');
       if('entityId'in s&&s.entityId!==undefined&&entities&&!entities.has(s.entityId))throw Error('Unknown entity: '+s.entityId);
     }
     recipes.set(r.id,r as EventRecipe);
@@ -142,7 +170,7 @@ function prepare(recipe:unknown,entityIds?:readonly string[],library:unknown=[],
       const refs=specFor(s).references(s);
       // Conservatively count all branches, including branches not taken.
       for(const ref of refs){
-        if(recipes.get(ref)?.steps.some(step=>step.action==='scene.transition'))throw Error('Scene transitions must run as direct recipes, not subevents');
+        if(recipes.get(ref)?.steps.some(step=>ending(step.action)))throw Error('Scene transitions must run as direct recipes, not subevents');
         const child=visit(ref);cost+=child.cost;depth=Math.max(depth,child.depth+1);
         if(cost>10000||depth>32)throw Error('Event expansion limit exceeded');
       }
@@ -175,13 +203,23 @@ export class EventRunner{
   constructor(saved:unknown={schemaVersion:1,values:[]}){
     this.values=new Map(stateSchema.parse(saved).values.map(x=>[x.key,x.value]));
   }
+  /** Another runner over the same variables, for events that run side by side. */
+  fork(){const other=new EventRunner();other.values=this.values;return other;}
+  /** Variables as page conditions see them. */
+  read():ReadonlyMap<string,EventValue>{return this.values;}
   get active(){return this.running;}
   cancel():boolean{if(!this.controller||this.controller.signal.aborted)return false;this.controller.abort(new EventCancelled());return true;}
   snapshot():EventState{return {schemaVersion:1,values:[...this.values].map(([key,value])=>({key,value}))};}
-  async run(recipe:unknown,port:EventPort,entityIds?:readonly string[],library:unknown=[]){
+  async run(recipe:unknown,port:EventPort,entityIds?:readonly string[],library:unknown=[],options:{owner?:string;parallel?:boolean}={}){
     if(this.running)throw Error('Event already running');
     const {root,recipes}=prepare(structuredClone(recipe),entityIds,structuredClone(library),port);
-    const values=new Map(this.values);
+    if(options.parallel){
+      const seen=new Set<string>(),check=(id:string)=>{if(seen.has(id))return;seen.add(id);for(const s of recipes.get(id)!.steps){
+        if(!parallelSafe(s.action))throw Error('Ação não permitida em evento paralelo: '+s.action);
+        specFor(s).references(s).forEach(check);}};
+      check(root);
+    }
+    const values=new ScopedValues(this.values,options.owner);
     const controller=new AbortController(),signal=controller.signal;
     const context:Context={port,values,signal,call:async id=>{
       for(const s of recipes.get(id)!.steps){
@@ -197,7 +235,7 @@ export class EventRunner{
     finally{
       // Keep input locked until adapter cleanup completes. Ports must respect AbortSignal.
       this.controller=undefined;
-      try{await port.finish?.(outcome);if(outcome==='completed')this.values=values;}
+      try{await port.finish?.(outcome);if(outcome==='completed')values.commit(this.values);}
       finally{this.running=false;}
     }
   }

@@ -7,6 +7,7 @@ import {history,scene,entityIds,maps} from './store.ts';
 import {h,iconButton,select} from './dom.ts';
 import {icon} from './icons.ts';
 import {stepsEditor} from './events-view.ts';
+import {pagesEditor} from './pages-view.ts';
 import {nextId} from './scene-view.ts';
 import type {App} from './main.ts';
 import {characterDetail,runCharacters} from './characters-view.ts';
@@ -59,6 +60,7 @@ export function castView(app:App):Node[]{
   const events=[['','nada'],...doc.recipes.map(r=>[r.id,r.id])] as [string,string][];
   const attach=(id:string)=>run({type:'event.attach',target:item.kind,id:item.id,eventId:id||undefined});
   const entity=s.entities.find(e=>e.id===item.id);
+  const pages=(entity??s.objects?.find(o=>o.id===item.id))?.pages;
   const detail=h('div',{className:'panel wide'},
     h('h2',{},item.name),
     item.kind==='entity'&&entity?h('label',{},'Nome',h('input',{value:entity.name,onchange:e=>{const name=(e.target as HTMLInputElement).value.trim();if(name)run({type:'entity.place',x:entity.x,y:entity.y,id:entity.id,name});}})):
@@ -66,8 +68,8 @@ export function castView(app:App):Node[]{
     entity?h('label',{},'Modelo',select([['','nenhum (círculo)'],...models.map(m=>[m.id,m.name] as const)],entity.model??'',v=>runCharacters(app,{type:'character.assign',sceneId:s.id,entityId:entity.id,model:v||null}))):null,
     entity?.model?h('label',{},'Velocidade só deste (vazio = a do modelo)',h('input',{type:'number',className:'short',min:'1',max:'10',step:'0.5',value:entity.speed===undefined?'':String(entity.speed),onchange:e=>{const v=(e.target as HTMLInputElement).value;runCharacters(app,{type:'character.assign',sceneId:s.id,entityId:entity.id,speed:v?Number(v):null});}})):null,
     ...(entity&&entity.id!=='player'?behaviorFields(entity.behavior,behavior=>run({type:'entity.behavior',id:entity.id,behavior})):[]),
-    h('label',{},'Ao interagir',select(events,item.eventId??'',attach)),
-    eventPicker(app,item.eventId??'',attach),
+    ...(pages?.length?[]:[h('label',{},'Ao interagir',select(events,item.eventId??'',attach)),eventPicker(app,item.eventId??'',attach)]),
+    ...(item.id==='player'?[]:[pagesEditor(app,item.id,item.eventId,pages,next=>run({type:'event.pages',target:item.kind,id:item.id,pages:next}))]),
     h('p',{className:'muted'},`${ids.length} personagens no jogo. No teste, chegue perto e aperte E.`));
   return [list,detail];
 }

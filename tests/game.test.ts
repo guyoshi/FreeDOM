@@ -71,7 +71,7 @@ test('interaction orders the object action and runs attached events',()=>{
   for(let i=0;i<4;i++)g.tick();
   assert.equal(g.sim.agentState('player')!.inventory.key,1);
   const talk=new Game(w.project,w.rules);talk.move('right');talk.move('right');talk.facing='right';
-  assert.deepEqual(talk.interact(),{kind:'event',eventId:'boas-vindas'});
+  assert.deepEqual(talk.interact(),{kind:'event',eventId:'boas-vindas',owner:'npc-1'});
 });
 test('the player never acts alone and old saves migrate',()=>{
   const w=newGame('farm','Sítio');

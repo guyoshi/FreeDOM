@@ -1,17 +1,30 @@
 # Estúdio FreeDOM — estado e contrato de experiência
 
 ## Implementado (etapas 5–8, CRIADO; TESTAR no Windows e em uso real)
-`npm run dev` e abrir `/studio.html`. Um documento (projeto, regras, eventos, módulos) com desfazer/refazer, salvamento no navegador, importação e exportação.
+`npm run dev` e abrir `/studio.html`. Um documento (projeto, regras, eventos, módulos) com desfazer/refazer, autosave no navegador, importação e exportação. Visual: direção A (foco no mapa, uma barra superior, aba aberta com nome e as demais só com ícone, expandindo com animação leve) com recursos do C (inspetor contextual e barra de status do mapa).
 
-- Início: novo jogo top-down por modelo (Em branco, RPG, Fazenda e vida, Aventura).
+- Início: novo jogo top-down por modelo (Em branco, RPG, Fazenda e vida, Aventura), com escolha de plataformas: só PC (padrão) ou PC e celular.
 - Mundo: vários mapas e passagens; camadas Chão, Detalhes, Acima; pincel, preencher, autotile (bloco 4×4, bits N=1, L=2, S=4, O=8), carimbo com linha de base (Y-sort), colisão em quartos de tile, personagens, objetos, regiões, iluminação; zoom (botões ou Ctrl+roda) e arrasto com o botão do meio.
 - Arte e som: tilesets em várias páginas PNG/WebP (até 2 MB cada); colisão, bloqueio por lado, "sempre acima" e terreno lento por tile. Ligação para os estúdios de sprites e de efeitos/áudio (ver EFFECTS.md). Áudio de jogo ainda não é carregado no teste nem em game.html.
 - Personagens e objetos: evento "ao interagir" criado e editado no próprio painel.
 - História: catálogo com busca, formulários, modelos de evento, ramos, renomear com referências, prévia e "Ver no jogo".
-- Sistemas: interruptores, necessidades, tipos de objeto, ações (itens, efeitos, estados, habilidade) e comportamento autônomo por formulário; JSON apenas em "Avançado".
+- Sistemas: plataformas (PC sempre; versão mobile opcional em `project.platforms.mobile`, desligada por padrão), interruptores, necessidades, tipos de objeto, ações (itens, efeitos, estados, habilidade) e comportamento autônomo por formulário; JSON apenas em "Avançado".
 - Testar jogo: WASD/setas (movimento livre em 8 direções), Esc abre o menu de pausa, E para interagir, ordens opcionais, indicadores de ação e progresso, save/load. `/game.html` roda o mesmo `core/game.ts` no Phaser, com câmera e efeitos reais.
 
 Contratos: `core/tileset.ts`, `core/collision.ts` (única autoridade de colisão), `core/game.ts`, `core/rules.ts`. Save de simulação é v2; v1 é migrado na leitura. CLI: `npm run scene-edit`, `npm run simulate`.
+
+## Tilesets e configurações do projeto
+
+- Todo projeto já nasce com a **Base do FreeDOM** (32 tiles 48×48: grama, areia, água, caminho, floresta, pedra etc.) embutida no arquivo; grama/areia/água não são cores chapadas. Projeto antigo com tiles nomeados (`grass`, `sand`, `water`, `path`, `tree`, `stone`) é migrado para a base ao abrir. A base não é removida.
+- Importar tileset adiciona páginas ao lado da base, quantas quiser (vários PNG de uma vez em Arte). Na hora de pintar, o seletor **Tileset:** mostra qual está ativo e só a paleta dele aparece, para não confundir.
+- Editor de mapa com régua numerada nos dois eixos (liga/desliga na barra de status, preferência lembrada) e zoom −/%/+ na barra de ferramentas e na barra de status, além de Ctrl+roda.
+- **Sistemas → Projeto:** nome do jogo, cena inicial, idioma padrão (pt-BR/en-GB), resolução, pixel art e, recolhido em Publicação, autor/versão/descrição. Plataformas (PC/celular) ficam logo abaixo. Recomendação: só isso na tela principal; ícone/logo, tela de título e créditos entram quando houver publicação de verdade.
+
+## Onde o projeto vive e autosave
+
+- **Criado no Studio (navegador):** fica no `localStorage` daquele navegador/origem (`freedom:studio:v1`), não como arquivo na pasta do motor. Toda edição confirmada (`app.commit`, desfazer/refazer) grava na hora o documento inteiro (projeto + regras + eventos + módulos); indicador no topo mostra `✓ Salvo HH:MM:SS` ou o erro. Há backup da última versão boa (`:backup`, rotacionado no máximo 1×/min e sempre antes de importar/criar novo/restaurar exemplo); se o autosave principal estiver inválido, os bytes são preservados em `:corrupt` e o backup é recuperado com aviso, nunca substituído em silêncio. Limites: limpar dados do site, trocar de navegador/porta ou estourar a cota (~5 MB, tilesets em data URL) perde o acesso — exportar `.freedom.json` continua sendo a cópia fora do navegador.
+- **Criado pela IA/CLI:** fica em arquivo JSON local onde a IA gravar (ex.: `npm run author -- create entrada.json --output jogo.freedom.json`).
+- **Arquivo como fonte única (implementado):** no Chrome/Edge, **Abrir arquivo do projeto** liga um `.freedom.json` local e **Salvar no arquivo do projeto** escolhe onde gravar; a partir daí toda edição confirmada autosalva direto nesse arquivo (debounce curto), o indicador mostra nome e hora, e o handle fica guardado no IndexedDB para reconectar ao reabrir (o navegador pode pedir permissão de novo). Edição externa no arquivo (ex.: pela IA com o Studio aberto) é detectada e recarregada; se houver edição local pendente, nada é sobrescrito em silêncio — vira aviso de conflito. O autosave do navegador continua como cache/backup. Sem File System Access, o caminho continua importar/exportar. A página Projetos tem os mesmos botões de abrir/salvar direto. Pasta padrão dos jogos do criador: `Projects/<id-do-jogo>/` dentro da pasta do FreeDOM, ignorada pelo Git para não misturar projetos com o sistema; o seletor de arquivo usa um id próprio para o navegador lembrar dessa pasta depois da primeira escolha.
 
 Limites: personagens ainda são círculos (atlas de sprites não ligado a entidades); tilesets ficam embutidos no projeto como data URL e o armazenamento do navegador é da ordem de 5 MB (exportar o projeto); só o mapa em que o jogador está avança no tempo; sem localização de eventos no editor; missões, combate, economia, rotinas não existem; efeitos de áudio nos eventos ainda não tocam no jogo.
 
@@ -41,11 +54,11 @@ Seções simples para iluminação, shaders, partículas, transições, clima, c
 
 ## Controles (Sistemas → Controles)
 
-Jogo e eventos usam nomes de ação, nunca teclas. Cada ação aceita várias entradas (teclado, controle, mouse, botão na tela), capturadas ao apertar. Preset inicial "Top-down padrão"; conflitos são avisados. Ações criadas pelo autor executam um evento ao apertar, soltar ou segurar. "Clicar ou tocar no mapa" anda e interage em game.html. O toque aparece em telas touch ou com `game.html?touch`. No "Testar jogo" do editor valem teclado e controle; toque e clique para andar só em game.html. Dados em `project.controls` (opcional; projetos antigos usam o preset).
+Jogo e eventos usam nomes de ação, nunca teclas. Cada ação aceita várias entradas (teclado, controle, mouse, botão na tela), capturadas ao apertar. Preset inicial "Top-down padrão"; conflitos são avisados. Ações criadas pelo autor executam um evento ao apertar, soltar ou segurar. "Clicar ou tocar no mapa" anda e interage em game.html. O toque só existe se a versão mobile estiver ligada (Sistemas → Plataformas); aí aparece em telas touch ou com `game.html?touch`. Sem mobile, comandos de toque ficam guardados mas ocultos e o analógico na tela não é criado. No "Testar jogo" do editor valem teclado e controle; toque e clique para andar só em game.html. Dados em `project.controls` (opcional; projetos antigos usam o preset).
 
 ## Telas do jogo (aba Telas)
 
-UI como dados em `project.ui` (opcional; sem ele vale o padrão: HUD, Pausa e Inventário). Tema (cores, cantos, letra; 3 presets), telas `hud` ou `menu`, grupos ancorados em 9 posições com animação (entrar deslizando, surgir, aparecer, pulsar, tremer) e componentes: texto (`{nome}`, `{mapa}`, `{titulo}`, `{id-da-necessidade}`), retrato, barras, inventário e botão (continuar, salvar, carregar, reiniciar, evento, abrir menu). "Abre com" liga o menu a uma ação dos controles. Pré-visualização PC e celular usa o mesmo desenho do jogo (HTML sobre o canvas, sem biblioteca de UI).
+UI como dados em `project.ui` (opcional; sem ele vale o padrão: HUD, Pausa e Inventário). Tema (cores, cantos, letra; 3 presets), telas `hud` ou `menu`, grupos ancorados em 9 posições com animação (entrar deslizando, surgir, aparecer, pulsar, tremer) e componentes: texto (`{nome}`, `{mapa}`, `{titulo}`, `{id-da-necessidade}`), retrato, barras, inventário e botão (continuar, salvar, carregar, reiniciar, evento, abrir menu). "Abre com" liga o menu a uma ação dos controles. Pré-visualização PC usa o mesmo desenho do jogo (HTML sobre o canvas, sem biblioteca de UI); a prévia Celular só aparece quando a versão mobile está ligada na configuração do projeto (Sistemas → Plataformas, ou o interruptor na própria aba Telas). O jogo do criador/exemplo da ilha não tem versão mobile.
 
 IA/CLI: `npm run ui -- projeto.json comandos.json [--write]` (`editUi` em core/ui.ts; mesma validação do editor; sem `--write` só valida). Efeito visual novo entra como componente ou animação registrada, nunca como script numa tela.
 
@@ -73,3 +86,8 @@ Prontos em todo projeto; ajuste na aba Telas (balão ou caixa, letras por segund
 - Comportamento por personagem (Personagens e objetos): parado, olhando em volta, andar ao acaso (raio), patrulhar pontos, seguir ou fugir do jogador; pausa configurável. NPCs andam de bloco em bloco, com diagonais, sem cortar quinas. Comando: `entity.behavior`.
 - Jogo novo já vem com Morador (anda ao acaso, faz pergunta com escolha) e Guarda (patrulha; mapas a partir de 12×8).
 - Pausa: Esc ou botão "Pausa"; as telas Pausa e Inventário são editáveis na aba Telas (abrem também com Tab/M).
+
+## Gatilhos, movimento em eventos e efeitos sob medida (CRIADO, TESTAR)
+- Personagens e objetos → Páginas: gatilho (interagir, tocar, automático, em paralelo), evento, condição e "Primeira vez / próximas vezes".
+- História → Movimento: andar até, rota, virar, pular, teleportar, ir para mapa; Modo cutscene trava o jogador e esconde a HUD.
+- História → Sob medida: efeitos de `packages/extensions/`, com ajustes editáveis. Detalhes em docs/EVENTS.md.

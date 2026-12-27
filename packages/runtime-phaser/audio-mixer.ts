@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import {defaultMix,effectLimits,mixedVolume} from '../core/effects.ts';
 import type {AudioBus,AudioMix,EffectStep} from '../core/effects.ts';
+import {effectiveMix,loadAudioPrefs,saveAudioPrefs} from '../core/audio-prefs.ts';
+const storage=()=>{try{return localStorage;}catch{return undefined;}};
 type Sound=Phaser.Sound.WebAudioSound|Phaser.Sound.HTML5AudioSound;
 type Slot={sound:Sound,bus:AudioBus,volume:number,gain:number,owner?:Phaser.Scene};
 type Play=Extract<EffectStep,{action:'audio.play'}>;
@@ -12,12 +14,13 @@ export class AudioMixer{
  private slots=new Map<string,Slot>();
  private fades=new Map<string,{next:Slot,cancel:()=>void}>();
  private mix=defaultMix();
+ private prefs=loadAudioPrefs(storage());
  constructor(private game:Phaser.Game){game.events.once(Phaser.Core.Events.DESTROY,()=>this.clear());}
  get count(){return this.slots.size+this.fades.size;}
- private apply(slot:Slot){slot.sound.setVolume(mixedVolume(this.mix,slot.bus,slot.volume)*slot.gain);}
+ private apply(slot:Slot){slot.sound.setVolume(this.volumeOf(slot.bus,slot.volume)*slot.gain);}
  private make(scene:Phaser.Scene,cueId:string,bus:AudioBus,volume:number,loop:boolean,gain:number):Slot{
   if(!scene.cache.audio.exists(cueId))throw Error('Áudio não carregado: '+cueId);
-  const sound=scene.sound.add(cueId,{volume:mixedVolume(this.mix,bus,volume)*gain,loop}) as Sound;
+  const sound=scene.sound.add(cueId,{volume:this.volumeOf(bus,volume)*gain,loop}) as Sound;
   const slot={sound,bus,volume,gain,owner:loop&&(bus==='music'||bus==='ambience')?undefined:scene};
   if(!sound.play()){sound.destroy();throw Error('Não foi possível iniciar o áudio. Verifique o arquivo e a interação.');}
   return slot;
@@ -30,7 +33,12 @@ export class AudioMixer{
   const slot=this.make(scene,e.cueId,e.bus,e.volume,e.loop,1);if(old)old.sound.destroy();this.install(e.soundId,slot);
  }
  stop(id:string){this.fades.get(id)?.cancel();const slot=this.slots.get(id);if(slot){this.slots.delete(id);slot.sound.destroy();}}
- setMix(bus:keyof AudioMix,volume:number){this.mix[bus]=volume;for(const slot of this.slots.values())this.apply(slot);for(const {next} of this.fades.values())this.apply(next);}
+ private volumeOf(bus:AudioBus,volume:number){return mixedVolume(effectiveMix(this.mix,this.prefs),bus,volume);}
+ private refresh(){for(const slot of this.slots.values())this.apply(slot);for(const {next} of this.fades.values())this.apply(next);}
+ setMix(bus:keyof AudioMix,volume:number){this.mix[bus]=volume;this.refresh();}
+ get preferences():AudioMix{return {...this.prefs};}
+ /** Player settings, kept after closing the game. */
+ setPreference(bus:keyof AudioMix,volume:number){this.prefs[bus]=Math.max(0,Math.min(1,volume));saveAudioPrefs(this.prefs,storage());this.refresh();}
  releaseOwner(scene:Phaser.Scene){for(const [id,slot] of this.slots)if(slot.owner===scene)this.stop(id);}
  clear(){for(const id of this.fades.keys())this.stop(id);for(const id of this.slots.keys())this.stop(id);this.mix=defaultMix();}
  async crossfade(scene:Phaser.Scene,e:Crossfade,signal?:AbortSignal):Promise<void>{

@@ -79,6 +79,7 @@ export function characterDetail(app:App,model:Character,used:number,removed:()=>
   });
   const num=(label:string,value:number,min:number,max:number,step:number,change:(v:number)=>void)=>
     h('label',{},label,h('input',{type:'number',className:'short',value:String(value),min:String(min),max:String(max),step:String(step),onchange:e=>change(Number((e.target as HTMLInputElement).value))}));
+  const normal=file('image/png,image/webp',false,async([f])=>{const map=await readImage(f);runCharacters(app,{type:'character.normal',id,...map});});
   const clips=sprite&&h('details',{},h('summary',{},'Ajustar quadros de cada animação'),numbered(sprite),
     ...(['idle','walk'] as const).flatMap(motion=>directions.map(dir=>{
       const key=motion+'-'+dir,clip=sprite.animations.find(a=>a.id===key);
@@ -103,6 +104,10 @@ export function characterDetail(app:App,model:Character,used:number,removed:()=>
       iconButton('person','Boneco provisório',()=>sheet(placeholder(['#4f86e0','#e0584f','#4fb06a','#b06ae0'][(Number(id.replace(/\D/g,''))||0)%4]),'rpgmaker'),{},true)),
     image,studio,
     sprite?num('Ponto dos pés (0 = topo, 1 = base)',sprite.anchor.y,0,1,0.01,y=>put({sprite:{...sprite,anchor:{x:sprite.anchor.x,y}}})):null,
+    sprite?h('div',{className:'row'},h('span',{className:'muted'},sprite.normal?'Normal map vinculado.':'Sem normal map (reage pouco à luz).'),
+      iconButton('import','Normal map',()=>normal.click(),{},true),
+      sprite.normal?iconButton('trash','Remover normal map',()=>runCharacters(app,{type:'character.normal',id,image:null}),{},true):null):null,
+    normal,
     clips||null,
     h('div',{className:'row'},iconButton('trash','Excluir modelo',()=>{
       if(confirm(`Excluir "${model.name}"? ${used} personagem(ns) voltam a ser círculos.`)){removed();runCharacters(app,{type:'character.remove',id});}

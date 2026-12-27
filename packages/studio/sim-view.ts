@@ -6,7 +6,11 @@ import {key} from '../core/model.ts';
 import {history,entityIds} from './store.ts';
 import {h,iconButton,select} from './dom.ts';
 import {drawScene,cellAt} from './canvas.ts';
-import {playEvent,eventRunning,resetEventState,cancelEvent,stage} from './preview.ts';
+import {playEvent,eventRunning,resetEventState,cancelEvent,stage,eventRunner,restoreEventState} from './preview.ts';
+import {previewPort} from './preview-port.ts';
+import {movementPort} from '../core/event-movement.ts';
+import {Parallels} from '../core/parallel.ts';
+import {screenEffects} from '../runtime-phaser/extensions.ts';
 import {systemsOn} from './systems-view.ts';
 import {controlsOf} from '../core/input.ts';
 import {uiOf} from '../core/ui.ts';
@@ -18,8 +22,9 @@ const SAVE='freedom:studio:game:v1';
 let game:Game|null=null,built='',selected='',target='',timer=0,speed=300,priority=50,repeat=1,paused=false,pending='';
 const log:string[]=[];
 let input:Input|null=null,frame=0;
+let parallels:Parallels|undefined,overlays:ReturnType<typeof screenEffects>|undefined;
 export const requestEvent=(id:string)=>{pending=id;};
-export function stopSimulation(){clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=undefined;}
+export function stopSimulation(){clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;}
 export function simView(app:App):Node[]{
   stopSimulation();
   const doc=history.current,signature=JSON.stringify([doc.project,doc.rules]);
@@ -27,17 +32,39 @@ export function simView(app:App):Node[]{
   if(signature!==built||!game){try{game=null;fresh();}catch(e){app.message(e);return [h('div',{className:'panel'},h('p',{},'O teste não pôde começar.'),iconButton('back','Voltar ao mapa',()=>app.go('scene'),{},true))];}}
   const canvas=h('canvas'),info=h('div'),logList=h('ul',{className:'log'});
   const orders=systemsOn().includes('orders'),names=()=>new Map(game!.characters().map(c=>[c.id,c.name]));
+  game!.variables=()=>eventRunner().read();
+  const effects=overlays=screenEffects(()=>canvas),hops=new Map<string,number>();
+  const sleep=(ms:number,signal?:AbortSignal)=>new Promise<void>((resolve,reject)=>{
+    signal?.throwIfAborted();
+    const stop=()=>{clearTimeout(t);reject(signal!.reason);},t=setTimeout(()=>{signal?.removeEventListener('abort',stop);resolve();},ms);
+    signal?.addEventListener('abort',stop,{once:true});
+  });
+  const movement=(parallel:boolean)=>movementPort(game!,{parallel,sleep,changed:(id,jump)=>{if(jump)hops.set(id,performance.now()+340);else update();}});
+  stage.actions={...movement(false),
+    transferPlayer:async(sceneId,x,y)=>{
+      if(sceneId!==game!.mapId)game!.travelTo(sceneId,{x,y});else await movement(false).teleportActor(game!.playerId,x,y);
+      update();
+    },
+    setCutscene:async on=>effects.cutscene(on),runExtension:(name,params,signal)=>effects.run(name,params,signal),clearExtensions:async()=>effects.clear()};
+  stage.finish=()=>effects.cutscene(false);
+  parallels=new Parallels(eventRunner(),async(page,runner)=>{
+    const recipe=doc.recipes.find(r=>r.id===page.eventId);if(!recipe)throw Error('Evento não encontrado: '+page.eventId);
+    const port=previewPort({showDialogue:async()=>{}},()=>{},{...stage.actions,...movement(true)});
+    await runner.run(recipe,port,entityIds(doc.project),doc.recipes.filter(r=>r!==recipe),{owner:page.owner,parallel:true});
+  },e=>app.message(e));
   // What is on screen glides towards the simulation, so nobody jumps from cell to cell.
   const shown=new Map<string,{x:number;y:number;map:string}>();
   const actors=(seconds:number)=>{
     const g=game!;
     return g.characters().map(c=>{
-      if(c.id===g.playerId)return {...c,...g.precise};
+      // A hop lifts the drawing for a moment.
+      const up=Math.max(0,(hops.get(c.id)??0)-performance.now()),lift=up?Math.sin(up/340*Math.PI)*.45:0;
+      if(c.id===g.playerId&&!eventRunning()){const p=g.precise;shown.set(c.id,{...p,map:g.mapId});return {...c,x:p.x,y:p.y-lift};}
       let at=shown.get(c.id);
       const distance=at?Math.hypot(c.x-at.x,c.y-at.y):0;
       if(!at||at.map!==g.mapId||distance>2){at={x:c.x,y:c.y,map:g.mapId};shown.set(c.id,at);}
-      else if(distance){const step=Math.min(distance,seconds*1000/((c.stepMs??300)*speed/300));at.x+=(c.x-at.x)/distance*step;at.y+=(c.y-at.y)/distance*step;}
-      return {...c,x:at.x,y:at.y};
+      else if(distance){const step=Math.min(distance,seconds*1000/(eventRunning()?g.stepMs(c.id):(c.stepMs??g.stepMs(c.id))*speed/300));at.x+=(c.x-at.x)/distance*step;at.y+=(c.y-at.y)/distance*step;}
+      return {...c,x:at.x,y:at.y-lift};
     });
   };
   let drawn='';
@@ -71,18 +98,19 @@ export function simView(app:App):Node[]{
       h('ul',{},...state.orders.slice(-8).reverse().map(o=>{const i=o.input;return h('li',{},`${i.kind==='move'?`ir para ${i.x},${i.y}`:`${i.interaction} em ${i.objectId}${i.repeat>1?` (${o.completed}/${i.repeat})`:''}`} · ${o.status}${o.reason?': '+o.reason:''} `,
         o.status==='queued'||o.status==='active'?iconButton('erase','Cancelar ordem',()=>{g.sim.cancel(o.seq);update();}):null);})));
   };
-  const run=async(eventId:string)=>{
+  const run=async(eventId:string,owner?:string)=>{
     if(!eventId||eventRunning())return;
     try{await playEvent(eventId,doc.recipes,entityIds(doc.project),line=>{
       // Ambient light is shown on the test screen; other camera effects are listed.
       const light=/^luz ambiente (#\w+)/.exec(line);if(light){ambient=light[1];draw();}
       log.push(line);
-    });}catch(e){app.message(e);}
+    },owner);}catch(e){app.message(e);}
     if(canvas.isConnected)update();
   };
   const handle=async(events:GameEvent[])=>{
     for(const e of events){
-      if(e.type==='region.entered'){log.push(`entrou em ${e.regionId}`);if(e.eventId)await run(e.eventId);}
+      if(e.type==='region.entered'){log.push(`entrou em ${e.regionId}`);if(e.eventId)await run(e.eventId,e.regionId);}
+      else if(e.type==='event.trigger')await run(e.eventId,e.owner);
       else if(e.type==='map.entered')log.push('foi para '+e.mapId);
       else if(e.type==='order.failed')log.push('não deu: '+e.reason);
     }
@@ -92,7 +120,10 @@ export function simView(app:App):Node[]{
   const step=async()=>{if(!eventRunning()&&!menu.open)try{await handle(game!.tick());}catch(e){app.message(e);}};
   const act=async()=>{
     const result=game!.interact();
-    if(result.kind==='event')await run(result.eventId);
+    if(result.kind==='event'){
+      if(game!.characters().some(c=>c.id===result.owner))game!.face(result.owner,'player');
+      await run(result.eventId,result.owner);
+    }
     else{log.push(result.kind==='order'?result.label+'…':result.reason);update();}
   };
   // Same menus as the game, so pause and inventory can be tried here.
@@ -120,6 +151,8 @@ export function simView(app:App):Node[]{
         try{const result=game!.walk(vx,vy,seconds,input?.isDown('run'));if(result.events.length)void handle(result.events);}catch(e){app.message(e);}
         const here=game!.mapId+game!.position.x+','+game!.position.y;if(here!==cell){cell=here;update();}
       }
+      if(!paused)parallels?.sync(game!.parallelPages(),now);
+      if(!eventRunning()&&!document.querySelector('dialog[open]')){const due=game!.poll();if(due.length)void handle(due);}
       draw(seconds,false);
     }
     frame=requestAnimationFrame(loop);
@@ -153,8 +186,8 @@ export function simView(app:App):Node[]{
     iconButton('down','Avançar um turno',()=>void step()),select([['600','lento'],['300','normal'],['80','rápido']],String(speed),v=>{speed=Number(v);start();}),
     h('a',{className:'button',href:'/game.html',target:'_blank',title:'Abrir o jogo no Phaser, com câmera e efeitos'},'Abrir no Phaser'),
     iconButton('restart','Reiniciar',()=>{fresh();app.render();}),
-    iconButton('save','Salvar partida',()=>{try{localStorage.setItem(SAVE,JSON.stringify(game!.save()));app.message('Partida salva.');}catch(e){app.message(e);}}),
-    iconButton('open','Carregar partida',()=>{try{const raw=localStorage.getItem(SAVE);if(!raw)throw Error('Nenhum save.');game=new Game(doc.project,doc.rules,JSON.parse(raw) as GameSave);app.render();app.message('Partida carregada.');}catch(e){app.message(e);}}),
+    iconButton('save','Salvar partida',()=>{try{localStorage.setItem(SAVE,JSON.stringify(game!.save(eventRunner().snapshot())));app.message('Partida salva.');}catch(e){app.message(e);}}),
+    iconButton('open','Carregar partida',()=>{try{const raw=localStorage.getItem(SAVE);if(!raw)throw Error('Nenhum save.');const saved=JSON.parse(raw) as GameSave;game=new Game(doc.project,doc.rules,saved);restoreEventState(saved.events);app.render();app.message('Partida carregada.');}catch(e){app.message(e);}}),
     iconButton('hand','Interagir (E)',()=>void act(),{},true),
     ...(orders?[number(priority,'Prioridade',100,n=>priority=n),number(repeat,'Repetir',999,n=>repeat=Math.max(1,n))]:[]));
   for(const [kind,label] of [['save','Salvar partida'],['open','Carregar partida'],['restart','Reiniciar']] as const){

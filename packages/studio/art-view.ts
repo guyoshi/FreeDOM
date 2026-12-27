@@ -1,5 +1,6 @@
 /** Art and sound: tileset pages (one PNG each), per-tile collision/layer and autotile blocks. */
 import {tilesetSchema} from '../core/tileset.ts';
+import {BASE_TILESET_ID} from '../core/base-tileset.ts';
 import {history,maps} from './store.ts';
 import {h,iconButton,select} from './dom.ts';
 import {drawTile,imageOf} from './canvas.ts';
@@ -35,7 +36,7 @@ export function tilePicker(app:App,project:Project,picked:()=>void,active=true):
   canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);start=cell(e);drag(e);};
   canvas.onpointermove=drag;
   canvas.onpointerup=()=>{if(!start)return;start=null;picked();app.render();};
-  return h('div',{},h('div',{className:'row pages'},...project.tilesets!.map(t=>{
+  return h('div',{},h('div',{className:'row pages'},h('span',{className:'muted'},'Tileset:'),...project.tilesets!.map(t=>{
     const b=h('button',{type:'button',onclick:()=>{selection.tileset=t.id;selection.index=0;selection.w=selection.h=1;app.render();}},t.name);b.setAttribute('aria-pressed',String(t.id===set.id));return b;})),
     h('div',{className:'sheetbox'},canvas));
 }
@@ -54,24 +55,28 @@ export function artView(app:App):Node[]{
   const project=history.current.project,sets=project.tilesets??[];
   const set=sets.find(t=>t.id===selection.tileset)??sets[0];
   if(set)selection.tileset=set.id;
-  const input=h('input',{type:'file',accept:'image/png,image/webp',hidden:true});
+  const input=h('input',{type:'file',accept:'image/png,image/webp',multiple:true,hidden:true});
   input.onchange=async()=>{
-    const file=input.files?.[0];input.value='';if(!file)return;
+    const files=Array.from(input.files??[]);input.value='';if(!files.length)return;
     try{
-      const image=await readImage(file);
-      if(image.width<importSize||image.height<importSize)throw Error('A imagem é menor que um tile.');
-      let n=1;while(sets.some(t=>t.id===`page${n}`))n++;
-      const tileset:Tileset=tilesetSchema.parse({id:`page${n}`,name:file.name.replace(/\.\w+$/,'').slice(0,60)||`Página ${n}`,image:image.url,tileSize:importSize,columns:Math.floor(image.width/importSize),rows:Math.floor(image.height/importSize)});
-      selection.tileset=tileset.id;selection.index=0;selection.w=selection.h=1;
-      app.commit(d=>{d.project.tilesets=[...d.project.tilesets??[],tileset];});
+      const imported:Tileset[]=[];let n=1;
+      for(const file of files){
+        const image=await readImage(file);
+        if(image.width<importSize||image.height<importSize)throw Error(file.name+' é menor que um tile.');
+        while([...sets,...imported].some(t=>t.id===`page${n}`))n++;
+        imported.push(tilesetSchema.parse({id:`page${n}`,name:file.name.replace(/\.\w+$/,'').slice(0,60)||`Página ${n}`,image:image.url,tileSize:importSize,columns:Math.floor(image.width/importSize),rows:Math.floor(image.height/importSize)}));
+      }
+      selection.tileset=imported[0].id;selection.index=0;selection.w=selection.h=1;
+      app.commit(d=>{d.project.tilesets=[...d.project.tilesets??[],...imported];});
+      app.message(imported.length+' tileset(s) importado(s). Escolha qual usar na hora de pintar.');
     }catch(e){app.message(e);}
   };
   const size=select([['16','16 px'],['24','24 px'],['32','32 px'],['48','48 px'],['64','64 px']],String(importSize),v=>{importSize=Number(v);});
-  const add=h('div',{className:'panel'},h('h2',{},'Tilesets'),h('p',{className:'muted'},'Cada PNG vira uma página: chão, natureza, construções…'),
-    h('label',{},'Tamanho do tile',size),iconButton('import','Adicionar PNG',()=>input.click(),{className:'go'},true),input,
+  const add=h('div',{className:'panel'},h('h2',{},'Tilesets'),h('p',{className:'muted'},'O projeto já vem com a Base do FreeDOM. Importe quantos PNG quiser e escolha qual usar na hora de pintar.'),
+    h('label',{},'Tamanho do tile',size),iconButton('import','Importar tileset(s) PNG',()=>input.click(),{className:'go'},true),input,
     h('h2',{},'Sprites e animações'),h('a',{className:'button',href:'/sprites.html'},'Abrir estúdio de sprites'),
     h('h2',{},'Efeitos e áudio'),h('a',{className:'button',href:'/effects.html'},'Abrir estúdio de efeitos'));
-  if(!set)return [add,h('div',{className:'stage'},h('p',{},'Sem tilesets. Os mapas usam cores até você adicionar um PNG.'))];
+  if(!set)return [add,h('div',{className:'stage'},h('p',{},'Sem tilesets.'))];
   const change=(fn:(t:Tileset)=>void)=>app.commit(d=>{fn(d.project.tilesets!.find(t=>t.id===set.id)!);});
   const block=()=>Array.from({length:selection.w*selection.h},(_,i)=>selection.index+Math.floor(i/selection.w)*set.columns+i%selection.w);
   const props:TileProps=set.tiles[String(selection.index)]??{};
@@ -101,7 +106,7 @@ export function artView(app:App):Node[]{
     },{},true),
     ...set.autotiles.map((a,i)=>h('div',{className:'item'},h('input',{value:a.name,ariaLabel:'Nome do autotile',onchange:e=>{const name=(e.target as HTMLInputElement).value.trim();if(name)change(t=>{t.autotiles[i].name=name;});}}),iconButton('trash','Remover autotile',()=>change(t=>{t.autotiles.splice(i,1);})))));
   const stage=h('div',{className:'stage'},h('div',{className:'row'},h('input',{value:set.name,ariaLabel:'Nome da página',onchange:e=>{const name=(e.target as HTMLInputElement).value.trim();if(name)change(t=>{t.name=name;});}}),
-    iconButton('trash','Remover página',()=>{if(used()){app.message('A página está em uso em algum mapa.');return;}app.commit(d=>{d.project.tilesets=d.project.tilesets!.filter(t=>t.id!==set.id);});})),
+    iconButton('trash','Remover página',()=>{if(set.id===BASE_TILESET_ID){app.message('A Base do FreeDOM faz parte do projeto e não é removida.');return;}if(used()){app.message('A página está em uso em algum mapa.');return;}app.commit(d=>{d.project.tilesets=d.project.tilesets!.filter(t=>t.id!==set.id);});})),
     tilePicker(app,project,()=>{}));
   return [add,stage,side];
 }

@@ -56,7 +56,7 @@ Novas ações daynight.set, lighting.follow, lighting.shadows, scene.transition 
 ## Padrões para quem cria eventos (pessoa ou IA)
 Referência: editor de eventos (Game Event) do projeto Animals.
 
-**Grupos de ações** (campo `category` do catálogo, mesma ordem em todo editor): Diálogo, Mensagens, Fluxo do evento, Variáveis, Câmera e cutscene, Luz e ambiente, Áudio. Toda ação nova entra num grupo.
+**Grupos de ações** (campo `category` do catálogo, mesma ordem em todo editor): Diálogo, Mensagens, Fluxo do evento, Variáveis, Movimento, Câmera e cutscene, Luz e ambiente, Áudio, Sob medida. Toda ação nova entra num grupo.
 
 **Qual mensagem usar**
 | Situação | Ação | Bloqueia |
@@ -75,7 +75,26 @@ Referência: editor de eventos (Game Event) do projeto Animals.
 **Fluxo**
 - IDs de eventos são estáveis; não renomear o que já está em save.
 - Trechos repetidos viram um evento próprio, chamado por `event.call`.
-- Cutscene: `camera.focus` → fala → `camera.reset`. Sempre devolver a câmera.
-- Partir dos modelos do editor: Conversa, Pergunta com escolha, Popup com confirmação, Alerta no topo, Aviso importante, Entregar recompensa, Cena com câmera, Câmera segue.
+- Cutscene: `cutscene.set` ligado → movimento/`camera.focus`/fala → `camera.reset` → `cutscene.set` desligado. Sempre devolver câmera e controle.
+- Partir dos modelos do editor: Conversa, Pergunta com escolha, Popup com confirmação, Alerta no topo, Aviso importante, Entregar recompensa, Cena com câmera, Câmera segue, Personagem vem falar, Cutscene curta.
 
-**Ainda não existe no FreeDOM** (não simular por fora): páginas com condições por personagem, gatilho por toque/automático por personagem, missões, balões de emoção, modo cutscene que trava o jogador.
+**Ainda não existe no FreeDOM** (não simular por fora): missões, loja, balões de emoção, imagem na tela, temporizadores.
+
+## Gatilhos e páginas (personagens e objetos)
+`pages` no personagem/objeto (comando `event.pages`, ou Personagens e objetos no editor). Vale a **última** página cuja condição é verdadeira; sem `pages`, `eventId` é uma página de interação.
+
+| `trigger` | Quando roda |
+|---|---|
+| `interact` | jogador interage de perto |
+| `touch` | jogador chega ao lado |
+| `auto` | uma vez quando a página passa a valer |
+| `parallel` | repete em segundo plano; não pode falar, travar nem mover o jogador |
+
+**Memória própria:** chaves `self-...` pertencem a quem disparou (`self-veio` em "ana" vira `self-ana--veio`) e vão no save. Para "só na primeira vez": condição `not exists self-visto` e `state.set self-visto`.
+
+## Movimento
+`move.to`, `move.route` (`up`, `down`, `left`, `right` e diagonais como `up-left`), `move.face`, `move.jump`, `move.teleport`, `map.transfer` (deve ser a última ação). `x`/`y` são em blocos. `wait: true` espera chegar.
+
+## Efeitos sob medida
+Os comandos prontos servem para montar rápido; quando o pedido vai além deles (ex.: fade com metade da tela em preto e branco), escrever um arquivo em `packages/extensions/` (contrato em `types.ts`, exemplo `half-gray-fade.ts`) e chamar com `custom.run`; `custom.clear` remove. O efeito aparece sozinho no editor, com seus ajustes. Antes, combinar as ações existentes; o que for reutilizável e geral deve virar ação do catálogo.
+

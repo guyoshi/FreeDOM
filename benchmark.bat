@@ -9,5 +9,6 @@ if not exist .venv-benchmark\Scripts\python.exe python -m venv .venv-benchmark |
 .venv-benchmark\Scripts\python.exe -m pip install -r requirements-benchmark.txt || exit /b 1
 .venv-benchmark\Scripts\python.exe -m playwright install chromium || exit /b 1
 .venv-benchmark\Scripts\python.exe tools\benchmark-browser.py --out freedom-benchmark.json || (echo O benchmark falhou.& pause & exit /b 1)
+.venv-benchmark\Scripts\python.exe tools\player-smoke.py --gpu || (echo O teste do player falhou.& pause & exit /b 1)
 echo Relatorio salvo em freedom-benchmark.json
 pause

@@ -7,8 +7,11 @@ export const directions=['down','left','right','up'] as const;
 export type Facing=typeof directions[number];
 export type Motion='idle'|'walk';
 export const clipSchema=z.strictObject({id:z.string().regex(/^(idle|walk)-(down|up|left|right)$/),frames:z.array(int.min(0)).min(1).max(64),fps:z.number().min(1).max(60)});
+const picture=z.string().regex(/^data:image\/(png|webp);base64,[A-Za-z0-9+/=]+$/).max(2_800_000);
 export const spriteSchema=z.strictObject({
-  image:z.string().regex(/^data:image\/(png|webp);base64,[A-Za-z0-9+/=]+$/).max(2_800_000),
+  image:picture,
+  /** Same size and layout as `image`; replaced sheets drop it. */
+  normal:picture.optional(),
   width:int.min(1).max(8192),height:int.min(1).max(8192),
   frames:z.array(z.strictObject({x:int.min(0),y:int.min(0),w:int.min(1).max(1024),h:int.min(1).max(1024)})).min(1).max(1024),
   /** Where the feet are inside a frame (0..1). */

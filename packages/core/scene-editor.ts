@@ -1,5 +1,6 @@
 /** Scene authoring commands shared by the Studio and the CLI. Pure: returns a validated copy. */
 import {behaviorSchema} from './behavior-schema.ts';
+import {pagesSchema} from './pages.ts';
 import * as z from 'zod';
 import {key,validateProject,pointSchema} from './model.ts';
 import type {Project,Scene} from './model.ts';
@@ -16,6 +17,7 @@ export const sceneCommandSchema=z.discriminatedUnion('type',[
   z.strictObject({type:z.literal('prop.place'),...at,id,tileset:id,index:int.min(0),w:int.min(1).max(32),h:int.min(1).max(32),base:int.min(0).max(32).optional()}),
   z.strictObject({type:z.literal('link.set'),...at,id,toScene:id,toX:int.min(0),toY:int.min(0)}),
   z.strictObject({type:z.literal('entity.behavior'),id,behavior:behaviorSchema.nullable()}),
+  z.strictObject({type:z.literal('event.pages'),target:z.enum(['entity','object']),id,pages:pagesSchema.nullable()}),
   z.strictObject({type:z.literal('event.attach'),target:z.enum(['entity','object']),id,eventId:id.optional()}),
   z.strictObject({type:z.literal('light.ambient'),color:hex}),
   z.strictObject({type:z.literal('light.point'),...at,radius:int.min(0).max(32),color:hex}),
@@ -79,6 +81,12 @@ function apply(p:Project,c:Parsed){
       const item=(c.target==='entity'?s.entities:s.objects??[]).find(q=>q.id===c.id);
       if(!item)throw Error('Unknown '+c.target+': '+c.id);
       if(c.eventId)item.eventId=c.eventId;else delete item.eventId;
+      break;
+    }
+    case 'event.pages':{
+      const item=(c.target==='entity'?s.entities:s.objects??[]).find(q=>q.id===c.id);
+      if(!item)throw Error('Unknown '+c.target+': '+c.id);
+      if(c.pages?.length)item.pages=c.pages;else delete item.pages;
       break;
     }
     case 'light.ambient':s.light={ambient:c.color,points:s.light?.points??[]};break;

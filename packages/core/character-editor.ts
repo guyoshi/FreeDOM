@@ -12,6 +12,8 @@ export const characterCommand=z.discriminatedUnion('type',[
   z.strictObject({type:z.literal('character.sheet'),id,image,width:size,height:size,layout:z.enum(Object.keys(layouts) as [Layout,...Layout[]]),columns:size.optional(),rows:size.optional()}),
   z.strictObject({type:z.literal('character.atlas'),id,image,width:size,height:size,studio:z.unknown()}),
   z.strictObject({type:z.literal('character.clip'),id,clip:clipSchema}),
+  /** Normal map of the current sheet; null removes it. width/height must match the sheet. */
+  z.strictObject({type:z.literal('character.normal'),id,image:image.nullable(),width:size.optional(),height:size.optional()}),
   /** null clears; omitted keeps. */
   z.strictObject({type:z.literal('character.assign'),sceneId:id,entityId:id,model:id.nullable().optional(),speed:speedSchema.nullable().optional()})
 ]);
@@ -38,6 +40,15 @@ export function editCharacters(source:Project,commands:unknown):Project{
       case 'character.clip':{
         const sprite=model(c.id).sprite;if(!sprite)throw Error('Adicione a spritesheet antes das animações.');
         sprite.animations=[...sprite.animations.filter(a=>a.id!==c.clip.id),c.clip];break;
+      }
+      case 'character.normal':{
+        const sprite=model(c.id).sprite;if(!sprite)throw Error('Adicione a spritesheet antes do normal map.');
+        if(c.image===null)delete sprite.normal;
+        else{
+          if(c.width!==sprite.width||c.height!==sprite.height)throw Error(`O normal map precisa ter o mesmo tamanho da folha (${sprite.width}×${sprite.height}).`);
+          sprite.normal=c.image;
+        }
+        break;
       }
       case 'character.assign':{
         const e:Entity|undefined=scenes.find(s=>s.id===c.sceneId)?.entities.find(x=>x.id===c.entityId);

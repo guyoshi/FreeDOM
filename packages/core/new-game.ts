@@ -12,8 +12,8 @@ export function slug(text:string){
   const s=text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60);
   return /^[a-z]/.test(s)?s:'jogo-'+(s||'novo');
 }
-export function newGame(template:TemplateId,title:string,width=20,height=14):Workspace{
-  const w=createWorkspace({id:slug(title),title,width,height,tileSize:32});
+export function newGame(template:TemplateId,title:string,width=20,height=14,mobile=false):Workspace{
+  const w=createWorkspace({id:slug(title),title,width,height,tileSize:32,mobile});
   const scene=w.project.scene,spec=gameTemplates.find(t=>t.id===template)!;
   w.project.systems=[...spec.systems];
   scene.entities=[{id:'player',name:'Jogador',x:3,y:3}];

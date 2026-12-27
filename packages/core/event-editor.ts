@@ -5,16 +5,18 @@ export type DraftRecipe={id:string;steps:DraftStep[]};
 type Json={type?:string;const?:unknown;enum?:unknown[];minimum?:number;properties?:Record<string,Json>;required?:string[]};
 export const referenceFields=['recipeId','then','else'] as const;
 /** A valid starting step for any catalogue action, derived from its schema. */
-export function newStep(actionId:string,context:{entityIds:readonly string[];recipeIds:readonly string[]}):DraftStep{
+export function newStep(actionId:string,context:{entityIds:readonly string[];recipeIds:readonly string[];sceneIds?:readonly string[]}):DraftStep{
   const found=actionCatalogue().find(a=>a.id===actionId);if(!found)throw Error('Unknown event action');
   const schema=found.schema as Json,step:DraftStep={action:actionId};
-  const presets:Record<string,unknown>={dayLengthMs:120000,startHour:12,enabled:true,opacity:.65,offsetX:0,offsetY:0,sceneId:'preview-b',cueId:'cue',soundId:'sound',lightId:'light',x:320,y:220,radius:160,volume:.7,strength:.5,durationMs:500,zoom:1.5,intensity:.01,lerp:.1,count:20,color:'#ffd27f',speaker:'Nome',text:'Texto da fala',title:'Atenção',buttonLabel:'OK',confirmLabel:'Sim',cancelLabel:'Não',key:'chave',storeAs:'resposta',equals:true,value:true,condition:{op:'exists',key:'chave'},
+  const presets:Record<string,unknown>={steps:['down'],wait:true,name:'half-gray-fade',dayLengthMs:120000,startHour:12,enabled:true,opacity:.65,offsetX:0,offsetY:0,sceneId:context.sceneIds?.[0]??'preview-b',cueId:'cue',soundId:'sound',lightId:'light',x:320,y:220,radius:160,volume:.7,strength:.5,durationMs:500,zoom:1.5,intensity:.01,lerp:.1,count:20,color:'#ffd27f',speaker:'Nome',text:'Texto da fala',title:'Atenção',buttonLabel:'OK',confirmLabel:'Sim',cancelLabel:'Não',key:'chave',storeAs:'resposta',equals:true,value:true,condition:{op:'exists',key:'chave'},
     entityId:context.entityIds[0]??'',recipeId:context.recipeIds[0]??'',then:context.recipeIds[0]??'',choices:[{id:'sim',text:'Sim'},{id:'nao',text:'Não'}]};
   for(const name of schema.required??[]){
     if(name==='action')continue;
     const p=schema.properties![name];
     step[name]=structuredClone(p.enum?p.enum[0]:presets[name]??(p.type==='number'||p.type==='integer'?p.minimum??0:p.type==='boolean'?false:''));
   }
+  // Map actions count in cells, not in the screen pixels lights use.
+  if(/^(move|map)\./.test(actionId))for(const name of ['x','y'])if(name in step)step[name]=1;
   return step;
 }
 export function moveStep(recipe:DraftRecipe,from:number,to:number){

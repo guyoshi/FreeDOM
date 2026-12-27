@@ -1,5 +1,5 @@
 // Usage: node tools/characters.ts project.json commands.json [--write]   (dry run without --write)
-// In character.sheet / character.atlas, "file": "hero.png" (relative to the commands file) replaces image, width and height.
+// In character.sheet / character.atlas / character.normal, "file": "hero.png" (relative to the commands file) replaces image, width and height.
 import {readFileSync,writeFileSync} from 'node:fs';
 import {dirname,resolve} from 'node:path';
 import {editCharacters} from '../packages/core/character-editor.ts';

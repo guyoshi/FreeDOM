@@ -1,14 +1,23 @@
 import Phaser from 'phaser';
-import {audioManifestSchema,effectLimits,parseEffect} from '../core/effects.ts';
+import {audioManifestSchema,effectLimits,parseEffect,shaderKinds} from '../core/effects.ts';
+type ShaderKind=typeof shaderKinds[number];
 import type {EffectStep} from '../core/effects.ts';
 import {Visuals} from './visuals.ts';
 import {gameDayClock} from './day-clock.ts';
 import {gameMixer} from './audio-mixer.ts';
-import {cameraShader,isCustomShader} from './shaders.ts';
+import {customFilter,isCustomShader} from './shaders.ts';
+import {applyMaterial,maskedFilter} from './materials.ts';
+import {LAYER} from './layers.ts';
+import {shadowMap} from '../core/shadow-map.ts';
 import {transitionScene} from './scene-transition.ts';
-import {daylight,OccluderGrid,shadowWedges} from '../core/lighting.ts';
+import {daylight,OccluderGrid} from '../core/lighting.ts';
 import type {Vec} from '../core/lighting.ts';
-export type EffectsOptions={entityPosition?:(id:string)=>Vec|undefined,occluders?:OccluderGrid};
+export type EffectsOptions={entityPosition?:(id:string)=>Vec|undefined,occluders?:OccluderGrid,
+ /** Game objects behind an entity or object ID, for material.set. */
+ targets?:(id:string)=>Phaser.GameObjects.GameObject[],
+ /** When present, `daynight.set` with sync hands the clock to the game and returns its hour. */
+ syncClock?:(enabled:boolean,startHour:number,dayLengthMs:number)=>number};
+let serial=0;
 /** Call once in preload; the JSON is portable and sources belong to the game. */
 export function preloadCues(scene:Phaser.Scene,manifest:unknown){
  const {cues}=audioManifestSchema.parse(manifest);
@@ -25,24 +34,38 @@ export class Effects {
  private bindings=new Map<string,{entityId:string,offsetX:number,offsetY:number}>();
  private clock;
  private shadowOpacity=0;
- private shadows?:Phaser.GameObjects.Graphics;
+ private shadows?:Phaser.GameObjects.Image;
+ private shadowTexture='freedom:shadow:'+serial++;
+ private ambientColor='#ffffff';
+ private lightColors=new Map<string,string>();
+ private materials=new Map<string,()=>void>();
+ private disposeMask?:()=>void;
  private lastShadow=0;
  private shadowKey='';
  private lastAmbient='';
  private tick=(_time:number,delta:number)=>{
-  if(this.clock.hour!==undefined&&this.scene.game.renderer.type===Phaser.WEBGL){const color=daylight(this.clock.hour);if(color!==this.lastAmbient){this.enableLighting();this.lastAmbient=color;void this.visuals.ambient(color);}}
+  if(this.clock.hour!==undefined&&this.scene.game.renderer.type===Phaser.WEBGL){const color=daylight(this.clock.hour);if(color!==this.lastAmbient){this.enableLighting();this.lastAmbient=color;this.ambientColor=color;void this.visuals.ambient(color);}}
   for(const [id,b] of this.bindings){const p=this.options.entityPosition?.(b.entityId),light=this.lights.get(id);if(light){light.setVisible(!!p);if(p)light.setPosition(p.x+b.offsetX,p.y+b.offsetY);}}
   this.lastShadow+=delta;if(this.lastShadow>=1000/effectLimits.shadowHz){this.lastShadow=0;this.drawShadows();}
  };
  private drawShadows(){
-  if(!this.shadows||!this.options.occluders||!this.shadowOpacity)return;
-  const key=[...this.lights.values()].map(l=>[Math.round(l.x),Math.round(l.y),l.radius,l.intensity,l.visible].join(':')).join('|')+'|'+this.shadowOpacity;
-  if(key===this.shadowKey)return;this.shadowKey=key;this.shadows.clear();
-  for(const l of this.lights.values())if(l.visible&&l.intensity>0){
-   this.shadows.fillStyle(0x0b1021,this.shadowOpacity*Math.min(1,l.intensity));
-   for(const polygon of shadowWedges(this.options.occluders,l,Math.min(l.radius,this.options.occluders.tileSize*128),effectLimits.shadowRays))this.shadows.fillPoints(polygon.map(p=>new Phaser.Math.Vector2(p.x,p.y)),true);
-  }
+  const grid=this.options.occluders;if(!grid||!this.shadowOpacity)return;
+  const camera=this.scene.cameras.main,view=camera.worldView;if(!view.width)return;
+  // Coarse cells are upscaled with linear filtering; a margin covers camera motion between updates.
+  const cell=Math.max(8,Math.ceil(Math.sqrt(view.width*view.height/24000))),margin=64;
+  const x=Math.floor((view.x-margin)/cell)*cell,y=Math.floor((view.y-margin)/cell)*cell;
+  const lights=[...this.lights].filter(([,l])=>l.visible&&l.intensity>0).map(([id,l])=>({x:l.x,y:l.y,radius:l.radius,intensity:l.intensity,color:this.lightColors.get(id)??'#ffffff'}));
+  const key=JSON.stringify([x,y,Math.round(view.width),Math.round(view.height),this.ambientColor,this.shadowOpacity,lights.map(l=>[Math.round(l.x/2),Math.round(l.y/2),l.radius,l.intensity,l.color])]);
+  if(key===this.shadowKey)return;this.shadowKey=key;
+  const map=shadowMap(grid,lights,{x,y,width:view.width+margin*2,height:view.height+margin*2},{opacity:this.shadowOpacity,ambient:this.ambientColor,cell,rays:effectLimits.shadowRays});
+  const textures=this.scene.textures;
+  let texture=textures.exists(this.shadowTexture)?textures.get(this.shadowTexture) as Phaser.Textures.CanvasTexture:textures.createCanvas(this.shadowTexture,map.width,map.height)!;
+  if(texture.width!==map.width||texture.height!==map.height)texture.setSize(map.width,map.height);
+  texture.context.putImageData(new ImageData(map.data,map.width,map.height),0,0);texture.refresh();texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
+  this.shadows??=this.scene.add.image(0,0,this.shadowTexture).setOrigin(0).setDepth(LAYER.shadow).setBlendMode(Phaser.BlendModes.MULTIPLY);
+  this.shadows.setFrame('__BASE').setPosition(x,y).setDisplaySize(map.width*cell,map.height*cell);
  }
+ private removeShadows(){this.shadows?.destroy();this.shadows=undefined;this.shadowKey='';if(this.scene.textures.exists(this.shadowTexture))this.scene.textures.remove(this.shadowTexture);}
  private weather?:Phaser.GameObjects.Particles.ParticleEmitter;
  private filter?:Phaser.Filters.Controller;
  constructor(private scene:Phaser.Scene,private options:EffectsOptions={}){
@@ -57,13 +80,32 @@ export class Effects {
   return object;
  }
  private enableLighting(){this.webgl();if(!this.lightingActive){this.lightingActive=true;for(const o of this.litObjects)(o as Phaser.GameObjects.GameObject&{setLighting:(v:boolean)=>unknown}).setLighting(true);}}
- async ambient(color:string){this.clock.clear();this.lastAmbient='';this.enableLighting();await this.visuals.ambient(color);}
+  async ambient(color:string){this.clock.clear();this.lastAmbient='';this.ambientColor=color;this.enableLighting();await this.visuals.ambient(color);}
+ /** Shows the hour owned by the game clock; the game advances it, not the renderer. */
+ showHour(hour:number){this.clock.set(false,hour,1000);}
+ clearClock(){this.clock.clear();this.lastAmbient='';}
+ setPlayerVolume(bus:'master'|'music'|'ambience'|'sfx'|'voice',volume:number){this.mixer.setPreference(bus,volume);}
+ get playerVolume(){return this.mixer.preferences;}
  private resetLighting(){if(!this.lightingActive)return;this.lightingActive=false;for(const o of this.litObjects)(o as Phaser.GameObjects.GameObject&{setLighting:(v:boolean)=>unknown}).setLighting(false);}
  get stats(){return {sounds:this.mixer.count,lights:this.lights.size,weatherParticles:this.weather?.getAliveParticleCount()??0,filters:Number(!!this.filter),hour:this.clock.hour,shadowCells:this.shadowOpacity?this.options.occluders?.count??0:0};}
- private removeLight(id:string){this.bindings.delete(id);const light=this.lights.get(id);if(light){this.scene.lights.removeLight(light);this.lights.delete(id);}}
- private removeFilter(){if(this.filter){this.scene.cameras.main?.filters?.external?.remove(this.filter);this.filter=undefined;}}
+ private removeLight(id:string){this.bindings.delete(id);const light=this.lights.get(id);if(light){this.scene.lights.removeLight(light);this.lights.delete(id);this.lightColors.delete(id);}}
+ private removeFilter(){if(this.filter){this.scene.cameras.main?.filters?.external?.remove(this.filter);this.filter=undefined;}this.disposeMask?.();this.disposeMask=undefined;}
+ private removeMaterials(){for(const remove of this.materials.values())remove();this.materials.clear();}
  private removeWeather(){this.weather?.destroy();this.weather=undefined;}
- private release(){for(const id of this.lights.keys())this.removeLight(id);this.lastAmbient='';this.shadowOpacity=0;this.shadowKey='';this.shadows?.destroy();this.shadows=undefined;this.removeWeather();this.removeFilter();}
+ private release(){for(const id of this.lights.keys())this.removeLight(id);this.lastAmbient='';this.shadowOpacity=0;this.removeShadows();this.removeWeather();this.removeFilter();this.removeMaterials();}
+ private cameraFilter(list:Phaser.GameObjects.Components.FilterList,kind:Exclude<ShaderKind,'none'>,strength:number):Phaser.Filters.Controller{
+  if(isCustomShader(kind))return list.add(customFilter(this.scene,this.scene.cameras.main,kind,strength));
+  switch(kind){
+   case 'vignette':return list.addVignette(.5,.5,.75,strength);
+   case 'grayscale':{const f=list.addColorMatrix();f.colorMatrix.grayscale(strength);return f;}
+   case 'sepia':{const f=list.addColorMatrix();f.colorMatrix.sepia();f.colorMatrix.alpha=strength;return f;}
+   case 'pixelate':return list.addPixelate(strength*8);
+   case 'blur':return list.addBlur(0,2,2,strength*2);
+   case 'bloom':{const pf=list.addParallelFilters();pf.top.addThreshold(.55,1);pf.top.addBlur(0,2,2,1.2);pf.blend.blendMode=Phaser.BlendModes.ADD;pf.blend.amount=strength;return pf;}
+   case 'barrel':return list.addBarrel(1+strength*.22);
+   case 'bokeh':return list.addBokeh(.5,strength,.2);
+  }
+ }
  async apply(raw:EffectStep,signal?:AbortSignal){
   signal?.throwIfAborted();const e=parseEffect(raw);
   switch(e.action){
@@ -73,8 +115,11 @@ export class Effects {
    case 'audio.crossfade':await this.mixer.crossfade(this.scene,e,signal);break;
    case 'scene.transition':await transitionScene(this.scene,e.sceneId,e.durationMs,e.style,signal);break;
    case 'daynight.set':{
-    this.enableLighting();this.clock.set(e.enabled,e.startHour,e.dayLengthMs);
-    this.lastAmbient=daylight(e.startHour);await this.visuals.ambient(this.lastAmbient);break;
+    this.enableLighting();
+    let hour=e.startHour;
+    if(e.sync&&this.options.syncClock){hour=this.options.syncClock(e.enabled,e.startHour,e.dayLengthMs);this.clock.set(false,hour,e.dayLengthMs);}
+    else this.clock.set(e.enabled,e.startHour,e.dayLengthMs);
+    this.ambientColor=this.lastAmbient=daylight(hour);await this.visuals.ambient(this.lastAmbient);break;
    }
    case 'lighting.follow':{
     const p=this.options.entityPosition?.(e.entityId);if(!p)throw Error('Entidade não encontrada: '+e.entityId);
@@ -84,16 +129,16 @@ export class Effects {
    case 'lighting.shadows':{
     this.webgl();if(e.enabled&&!this.options.occluders)throw Error('Cena sem camada de oclusores configurada.');
     this.shadowOpacity=e.enabled?e.opacity:0;this.shadowKey='';
-    if(!this.shadowOpacity){this.shadows?.destroy();this.shadows=undefined;}else{this.shadows??=this.scene.add.graphics().setDepth(80);this.drawShadows();}
+    if(!this.shadowOpacity)this.removeShadows();else this.drawShadows();
     break;
    }
    case 'lighting.point':{
     this.webgl();this.bindings.delete(e.lightId);
     const existing=this.lights.get(e.lightId);
-    if(existing){existing.setVisible(true).setPosition(e.x,e.y).setRadius(e.radius).setColor(rgb(e.color)).setIntensity(e.intensity);break;}
-    if(!this.lightingActive){this.enableLighting();await this.visuals.ambient(this.clock.hour===undefined?'#ffffff':daylight(this.clock.hour));}
+    if(existing){this.lightColors.set(e.lightId,e.color);existing.setVisible(true).setPosition(e.x,e.y).setRadius(e.radius).setColor(rgb(e.color)).setIntensity(e.intensity);break;}
+    if(!this.lightingActive){this.enableLighting();this.ambientColor=this.clock.hour===undefined?'#ffffff':daylight(this.clock.hour);await this.visuals.ambient(this.ambientColor);}
     if(this.lights.size>=Math.min(effectLimits.lights,this.scene.lights.maxLights))throw Error('Limite de luzes atingido.');
-    this.lights.set(e.lightId,this.visuals.pointLight(e.x,e.y,e.radius,e.color,e.intensity));break;
+    this.lights.set(e.lightId,this.visuals.pointLight(e.x,e.y,e.radius,e.color,e.intensity));this.lightColors.set(e.lightId,e.color);break;
    }
    case 'lighting.remove':this.removeLight(e.lightId);break;
    case 'weather.set':{
@@ -105,28 +150,29 @@ export class Effects {
       if(rain)g.fillRect(0,0,2,12);else g.fillCircle(3,3,snow?3:2);
       g.generateTexture(key,rain?2:6,rain?12:6);g.destroy();
     }
-    const {width,height}=this.scene.cameras.main;
+    // Screen-fixed particles are still zoomed around the centre: emit across the visible part only.
+    const camera=this.scene.cameras.main,width=camera.width/camera.zoom,height=camera.height/camera.zoom,left=(camera.width-width)/2,top=(camera.height-height)/2;
     const speed=rain?370:snow?54:36;
-    this.weather=this.scene.add.particles(0,0,key,{x:{min:0,max:width},y:-12,
+    this.weather=this.scene.add.particles(0,0,key,{x:{min:left,max:left+width},y:top-12,
       speedX:{min:-30,max:10},speedY:{min:speed,max:speed*1.3},
       lifespan:Math.min(12000,(height+24)/speed*1000),frequency:Math.max(14,Math.round(100/e.intensity)),
       quantity:rain?4:2,alpha:{start:.75,end:.25},maxParticles:effectLimits.weatherParticles,maxAliveParticles:effectLimits.weatherParticles});
-    this.weather.setDepth(200).setScrollFactor(0);break;
+    this.weather.setDepth(LAYER.weather).setScrollFactor(0);break;
    }
    case 'filter.set':{
     if(e.filter==='none'||e.strength===0){this.removeFilter();break;}
-    this.webgl();this.removeFilter();const list=this.scene.cameras.main.filters.external;
-    if(isCustomShader(e.filter)){this.filter=cameraShader(this.scene,e.filter,e.strength);break;}
-    switch(e.filter){
-      case 'vignette':this.filter=list.addVignette(.5,.5,.75,e.strength);break;
-      case 'grayscale':{const f=list.addColorMatrix();f.colorMatrix.grayscale(e.strength);this.filter=f;break;}
-      case 'sepia':{const f=list.addColorMatrix();f.colorMatrix.sepia();f.colorMatrix.alpha=e.strength;this.filter=f;break;}
-      case 'pixelate':this.filter=list.addPixelate(e.strength*8);break;
-      case 'blur':this.filter=list.addBlur(0,2,2,e.strength*2);break;
-      case 'bloom':{const pf=list.addParallelFilters();pf.top.addThreshold(.55,1);pf.top.addBlur(0,2,2,1.2);pf.blend.blendMode=Phaser.BlendModes.ADD;pf.blend.amount=e.strength;this.filter=pf;break;}
-      case 'barrel':this.filter=list.addBarrel(1+e.strength*.22);break;
-      case 'bokeh':this.filter=list.addBokeh(.5,e.strength,.2);break;
-    }break;
+    this.webgl();this.removeFilter();const camera=this.scene.cameras.main,list=camera.filters.external,kind=e.filter;
+    if(!e.mask){this.filter=this.cameraFilter(list,kind,e.strength);break;}
+    const masked=maskedFilter(this.scene,list,e.mask,into=>{this.cameraFilter(into,kind,e.strength);});
+    this.filter=masked.filter;this.disposeMask=masked.dispose;break;
+   }
+   case 'material.set':{
+    this.materials.get(e.targetId)?.();this.materials.delete(e.targetId);
+    if(e.material==='none'||e.strength===0)break;
+    this.webgl();const objects=this.options.targets?.(e.targetId)??[];
+    if(!objects.length)throw Error('Objeto não encontrado nesta cena: '+e.targetId);
+    const kind=e.material,removers=objects.map(o=>applyMaterial(this.scene,o,kind,e.strength,e.mask));
+    this.materials.set(e.targetId,()=>removers.forEach(r=>r()));break;
    }
    case 'fx.clear':this.release();this.clock.clear();this.mixer.clear();this.visuals.resetTransient();if(this.lightingActive){await this.visuals.ambient('#ffffff');this.resetLighting();}break;
   }

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import {cancellable} from './cancellable.ts';
+import {LAYER} from './layers.ts';
 const rgb=(hex:string)=>Phaser.Display.Color.HexStringToColor(hex);
 const hexNumber=(hex:string)=>rgb(hex).color;
 /** Shared native Phaser presentation adapter. Scene-scoped, never used inside simulation. */
@@ -17,7 +18,7 @@ export class Visuals {
     }
     // one emitter for the scene, fixed pool cap; reused for every burst
     this.emitter=scene.add.particles(0,0,this.textureKey,{emitting:false,lifespan:450,speed:{min:30,max:90},scale:{start:1,end:0},alpha:{start:1,end:0},maxParticles:150,maxAliveParticles:150});
-    this.emitter.setDepth(100);
+    this.emitter.setDepth(LAYER.weather-1);
   }
   shake(duration:number,intensity:number,signal?:AbortSignal):Promise<void>{
     const cam=this.scene.cameras.main;return cancellable(signal,done=>{cam.shake(Math.max(1,duration),intensity,true,(_c:unknown,p:number)=>{if(p>=1)done();});},()=>cam.shakeEffect.reset());

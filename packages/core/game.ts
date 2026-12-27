@@ -7,19 +7,26 @@ import type {Rules} from './rules.ts';
 import {collisionOf} from './collision.ts';
 import {findPath} from './pathfinding.ts';
 import {canStand} from './movement.ts';
+import {activePage} from './pages.ts';
+import type {ParallelPage} from './parallel.ts';
+import type {EventState,EventValue} from './events.ts';
 import {think,newMind,ticksPerStep} from './behavior.ts';
 import type {Mind} from './behavior.ts';
 export type Direction='up'|'down'|'left'|'right';
 const delta:Record<Direction,Point>={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
-export type GameEvent=SimEvent|{type:'region.entered';entityId:string;regionId:string;eventId?:string}|{type:'map.entered';mapId:string};
-export type Interaction={kind:'event';eventId:string}|{kind:'order';label:string}|{kind:'none';reason:string};
-export type GameSave={schemaVersion:1;mapId:string;sims:Record<string,unknown>};
+export type GameEvent=SimEvent|{type:'region.entered';entityId:string;regionId:string;eventId?:string}|{type:'map.entered';mapId:string}
+  |{type:'event.trigger';eventId:string;owner:string;trigger:'touch'|'auto'};
+export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order';label:string}|{kind:'none';reason:string};
+export type GameSave={schemaVersion:1;mapId:string;sims:Record<string,unknown>;events?:EventState};
 export class Game{
   private project:Project;private rules:Rules;private sims=new Map<string,Simulation>();private crossing=false;private wading=false;
   readonly playerId:string;
   /** Where the player is inside its cell, measured from the centre. */
   private offset={x:0,y:0,cell:''};private minds=new Map<string,Mind>();
   mapId:string;facing:Direction='down';
+  /** The host points this at the event variables, so page conditions can see them. */
+  variables:()=>ReadonlyMap<string,EventValue>=()=>new Map();
+  private faces=new Map<string,Direction>();private touching?:{map:string;ids:Set<string>};private fired=new Set<string>();
   constructor(project:Project,rules:Rules,saved?:GameSave){
     this.project=structuredClone(project);this.rules=structuredClone(rules);
     const first=project.scene.entities.find(e=>e.id==='player')??project.scene.entities[0];
@@ -56,12 +63,12 @@ export class Game{
   characters(){
     const all=new Map(this.allMaps().flatMap(m=>m.entities.map(e=>[e.id,e] as const))),player=this.position;
     return this.sim.state().world.entities.map(e=>{
-      const a=this.sim.activity(e.id),def=all.get(e.id),b=def?.behavior;
+      const a=this.sim.activity(e.id),def=all.get(e.id),b=(def&&activePage(def,this.variables())?.behavior)??def?.behavior;
       // Who only watches turns to the player when close.
       const dx=player.x-e.x,dy=player.y-e.y,watching=b?.type==='look'&&Math.max(Math.abs(dx),Math.abs(dy))<=(b.radius??3)&&(dx||dy);
       return {id:e.id,name:def?.name??e.id,x:e.x,y:e.y,label:a.label,progress:a.progress,
         stepMs:b&&b.type!=='fixed'&&b.type!=='look'?ticksPerStep(this.speedOf(e.id))*300:undefined,
-        look:watching?(Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down')) as Direction:undefined};
+        look:watching?(Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down')) as Direction:this.faces.get(this.mapId+':'+e.id)};
     });
   }
   /** Player position in tiles (cell units, top-left based), including the part of a step already walked. */
@@ -120,13 +127,14 @@ export class Game{
     const cells=new Map(state.world.entities.map(e=>[e.id,{x:e.x,y:e.y}]));
     for(const [id,me] of cells){
       const e=map.entities.find(x=>x.id===id);
-      if(id===this.playerId||!e?.behavior||busy.has(id))continue;
+      const behavior=e&&(activePage(e,this.variables())?.behavior??e.behavior);
+      if(id===this.playerId||!e||!behavior||busy.has(id))continue;
       const mindKey=map.id+':'+id,mind=this.minds.get(mindKey)??newMind();this.minds.set(mindKey,mind);
       const occupied=new Set([...cells].filter(([other])=>other!==id).map(([,p])=>key(p)));
       for(const o of map.objects??[])occupied.add(key(o));
       for(const l of map.links??[])occupied.add(key(l));
-      const to=think(mindKey,e.behavior,mind,{me,home:{x:e.x,y:e.y},player,collision,occupied,width:map.width,height:map.height},this.speedOf(id));
-      if(to&&this.sim.place(id,to))cells.set(id,to);
+      const to=think(mindKey,behavior,mind,{me,home:{x:e.x,y:e.y},player,collision,occupied,width:map.width,height:map.height},this.speedOf(id));
+      if(to&&this.sim.place(id,to)){cells.set(id,to);this.faces.delete(mindKey);}
     }
   }
   private arrivals(before:Point,after:Point):GameEvent[]{
@@ -159,11 +167,11 @@ export class Game{
     throw Error('Não há lugar livre no mapa de destino.');
   }
   /** Navigate by event to a map, using its return link or nearest free cell. */
-  travelTo(mapId:string):GameEvent[]{
+  travelTo(mapId:string,at?:Point):GameEvent[]{
     const target=this.allMaps().find(m=>m.id===mapId);
     if(!target||mapId===this.mapId)throw Error('Mapa de destino inválido: '+mapId);
     const pos=this.position,link=target.links?.find(l=>l.toScene===this.mapId);
-    return this.travel(mapId,link??{x:Math.min(pos.x,target.width-1),y:Math.min(pos.y,target.height-1)});
+    return this.travel(mapId,at??link??{x:Math.min(pos.x,target.width-1),y:Math.min(pos.y,target.height-1)});
   }
   private travel(mapId:string,at:Point):GameEvent[]{
     const agent=this.sim.agentState(this.playerId)!,from=this.mapId;
@@ -213,12 +221,19 @@ export class Game{
     const me=this.position,f=delta[this.facing];
     const around=[f,...Object.values(delta).filter(d=>d!==f),{x:-1,y:-1},{x:1,y:-1},{x:-1,y:1},{x:1,y:1}].map(d=>({x:me.x+d.x,y:me.y+d.y}));
     const state=this.sim.state();
+    const values=this.variables();
     for(const cell of around){
       const other=state.world.entities.find(e=>e.id!==this.playerId&&key(e)===key(cell));
-      if(other){const eventId=this.map.entities.find(e=>e.id===other.id)?.eventId;if(eventId)return {kind:'event',eventId};}
+      if(other){
+        const def=this.map.entities.find(e=>e.id===other.id),page=def&&activePage(def,values);
+        if(page?.eventId&&page.trigger==='interact')return {kind:'event',eventId:page.eventId,owner:other.id};
+      }
       const object=this.map.objects?.find(o=>key(o)===key(cell));
       if(!object)continue;
-      if(object.eventId)return {kind:'event',eventId:object.eventId};
+      const page=activePage(object,values);
+      if(page?.eventId&&page.trigger==='interact')return {kind:'event',eventId:page.eventId,owner:object.id};
+      // An object with pages is scripted; only the others offer their type's action.
+      if(object.pages?.length)continue;
       const action=this.rules.objectTypes.find(t=>t.id===object.type)?.interactions[0];
       if(!action)continue;
       if(state.cooldowns[object.id])return {kind:'none',reason:'Ainda não está pronto.'};
@@ -237,5 +252,64 @@ export class Game{
     }
     return events;
   }
-  save():GameSave{return {schemaVersion:1,mapId:this.mapId,sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()]))};}
+  /** Everyone on this map who can have pages, with where they are now. */
+  private holders(){
+    const cells=new Map(this.sim.state().world.entities.map(e=>[e.id,{x:e.x,y:e.y}]));
+    return [...this.map.entities.filter(e=>e.id!==this.playerId&&cells.has(e.id)).map(e=>({def:e,at:cells.get(e.id)!})),...(this.map.objects??[]).map(o=>({def:o,at:{x:o.x,y:o.y}}))];
+  }
+  /** "Touch" and "automatic" pages that have just become due. Call while no event is running. */
+  poll():GameEvent[]{
+    const values=this.variables(),me=this.position,near=new Set<string>(),events:GameEvent[]=[],first=this.touching?.map!==this.mapId;
+    for(const {def,at} of this.holders()){
+      const page=activePage(def,values),auto=this.mapId+':'+def.id+':'+(page&&def.pages?.indexOf(page));
+      if(Math.abs(at.x-me.x)+Math.abs(at.y-me.y)===1){
+        near.add(def.id);
+        if(!first&&!this.touching!.ids.has(def.id)&&page?.trigger==='touch'&&page.eventId)events.push({type:'event.trigger',eventId:page.eventId,owner:def.id,trigger:'touch'});
+      }
+      if(page?.trigger!=='auto'||!page.eventId)for(const k of this.fired){if(k.startsWith(this.mapId+':'+def.id+':'))this.fired.delete(k);}
+      else if(!this.fired.has(auto)&&!events.length){this.fired.add(auto);events.push({type:'event.trigger',eventId:page.eventId,owner:def.id,trigger:'auto'});}
+    }
+    this.touching={map:this.mapId,ids:near};
+    return events;
+  }
+  parallelPages():ParallelPage[]{
+    const values=this.variables(),list:ParallelPage[]=[];
+    for(const {def} of this.holders()){
+      const page=activePage(def,values);
+      if(page?.trigger==='parallel'&&page.eventId)list.push({key:this.mapId+':'+def.id+':'+page.eventId,eventId:page.eventId,owner:def.id});
+    }
+    return list;
+  }
+  actorCell(id:string):Point{
+    const e=this.sim.state().world.entities.find(x=>x.id===id);if(!e)throw Error('Personagem não está neste mapa: '+id);
+    return {x:e.x,y:e.y};
+  }
+  /** Milliseconds per cell of a character walking on its own or by events. */
+  stepMs(id:string){const speed=this.speedOf(id)??(id===this.playerId?5.5:undefined);return speed?Math.max(150,Math.round(1000/speed)):300;}
+  pathFor(id:string,to:Point):Point[]|null{
+    const map=this.map,collision=collisionOf(this.project,map,map.objects??[]),me=this.actorCell(id);
+    const occupied=new Set(this.sim.state().world.entities.filter(e=>e.id!==id).map(key));
+    return findPath(me,p=>key(p)===key(to),map.width,map.height,occupied,(a,b)=>collision.canStep(a,b),true);
+  }
+  /** One scripted cell: a neighbour that can be walked to, or anywhere free when `jump`. */
+  stepActor(id:string,to:Point,jump=false):boolean{
+    const from=this.actorCell(id),map=this.map,collision=collisionOf(this.project,map,map.objects??[]);
+    if(to.x<0||to.y<0||to.x>=map.width||to.y>=map.height)return false;
+    // A diagonal needs both ways around the corner to be open.
+    const reachable=from.x===to.x||from.y===to.y?collision.canStep(from,to):
+      collision.passable(to)&&[{x:to.x,y:from.y},{x:from.x,y:to.y}].every(mid=>collision.canStep(from,mid)&&collision.canStep(mid,to));
+    if(jump?!collision.passable(to):!reachable)return false;
+    if(!this.sim.place(id,to))return false;
+    const dx=to.x-from.x,dy=to.y-from.y,side:Direction|undefined=dx?(dx>0?'right':'left'):dy?(dy>0?'down':'up'):undefined;
+    if(id===this.playerId){this.offset.cell='';if(side)this.facing=side;}
+    else if(side)this.faces.set(this.mapId+':'+id,side);
+    return true;
+  }
+  face(id:string,direction:Direction|'player'){
+    const at=this.actorCell(id);let side:Direction;
+    if(direction==='player'){const me=this.position,dx=me.x-at.x,dy=me.y-at.y;side=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');}
+    else side=direction;
+    if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
+  }
+  save(events?:EventState):GameSave{return {schemaVersion:1,mapId:this.mapId,sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{})};}
 }

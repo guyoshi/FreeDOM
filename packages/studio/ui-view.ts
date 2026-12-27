@@ -3,6 +3,7 @@ import {anchors,animations,editUi,themes,uiOf,defaultUi,messagesOf} from '../cor
 import {previewMessages} from './preview.ts';
 import type {Group,UiCommand,Widget} from '../core/ui.ts';
 import {controlsOf} from '../core/input.ts';
+import {mobileEnabled} from '../core/model.ts';
 import {renderScreen,applyTheme} from '../runtime-phaser/ui.ts';
 import type {UiData} from '../runtime-phaser/ui.ts';
 import '../runtime-phaser/ui.css';
@@ -14,7 +15,7 @@ let current='hud';
 const anchorNames=['topo esquerdo','topo','topo direito','esquerda','centro','direita','baixo esquerdo','baixo','baixo direito'];
 const animationNames=['nenhuma','entrar deslizando','surgir','aparecer','pulsar','tremer'];
 export function uiView(app:App):Node[]{
-  const {project,rules,recipes}=history.current,ui=uiOf(project);
+  const {project,rules,recipes}=history.current,ui=uiOf(project),mobile=mobileEnabled(project);
   const run=(...commands:UiCommand[])=>app.commit(d=>{d.project.ui=editUi(uiOf(d.project),commands);});
   const screen=ui.screens.find(s=>s.id===current)??ui.screens[0];current=screen?.id??'';
   const sample:UiData={name:project.scene.entities[0]?.name??'Jogador',map:project.scene.id,title:project.title,
@@ -25,7 +26,9 @@ export function uiView(app:App):Node[]{
     return h('figure',{},box,h('figcaption',{className:'muted'},label));
   };
   const color=(key:'panel'|'border'|'text'|'accent'|'button',label:string)=>h('label',{className:'row'},h('input',{type:'color',value:ui.theme[key],onchange:e=>run({type:'theme.set',theme:{[key]:(e.target as HTMLInputElement).value}})}),label);
-  const theme=h('div',{className:'panel'},h('h2',{},'Tela'),
+  const theme=h('div',{className:'panel'},h('h2',{},'Plataformas'),
+    h('label',{className:'switch'},h('input',{type:'checkbox',checked:mobile,onchange:()=>app.commit(d=>{d.project.platforms={mobile:!mobile};})}),h('strong',{},'Versão mobile'),h('small',{},mobile?'prévia de celular ligada':'só PC; sem prévia de celular')),
+    h('h2',{},'Tela'),
     ...ui.screens.map(s=>h('button',{type:'button',className:'item',textContent:s.name,ariaPressed:String(s.id===screen?.id),onclick:()=>{current=s.id;app.render();}})),
     h('h2',{},'Tema'),h('div',{className:'row'},...Object.entries(themes).map(([name,t])=>h('button',{type:'button',textContent:name,onclick:()=>run({type:'theme.set',theme:t})}))),
     color('panel','Painel'),color('border','Borda'),color('text','Texto'),color('accent','Destaque'),color('button','Botão'),
@@ -61,7 +64,7 @@ export function uiView(app:App):Node[]{
       select([['','+ componente'],['text','Texto'],['portrait','Retrato'],['bars','Barras'],['inventory','Inventário'],['button','Botão continuar'],['event','Botão de evento']],'',v=>add(g,v)));
   });
   const openers=controlsOf(project).actions.filter(a=>a.id==='menu'||!['up','down','left','right','interact','cancel','run'].includes(a.id));
-  const editor=h('div',{},h('div',{className:'ui-previews'},frame('PC','ui-pc'),frame('Celular','ui-phone')),
+  const editor=h('div',{},h('div',{className:'ui-previews'},frame('PC','ui-pc'),mobile?frame('Celular','ui-phone'):null),
     h('div',{className:'row'},iconButton('restart','Rever animações',()=>app.render(),{},true),
       screen?.kind==='menu'?h('label',{className:'row'},'Abre com',select([['','só por botão'],...openers.map(a=>[a.id,a.name] as const)],screen.openWith??'',v=>{const next={...screen};if(v)next.openWith=v;else delete next.openWith;run({type:'screen.put',screen:next});})):null,
       h('button',{type:'button',textContent:'Restaurar telas padrão',onclick:()=>{if(confirm('Trocar tema e telas pelo padrão? (Desfazer recupera)'))app.commit(d=>{d.project.ui=defaultUi();});}})),

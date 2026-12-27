@@ -22,6 +22,8 @@ def main():
    launch={"headless":True,"args":args}
    if a.executable:launch["executable_path"]=a.executable
    b=pw.chromium.launch(**launch);page=b.new_page(accept_downloads=True);page.set_default_timeout(20000)
+   # Synthetic test files must not land in the project's asset library.
+   page.route("**/__freedom/library/**",lambda r:r.fulfill(status=404,body="off"))
    errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
    shader_errors=[];page.on("console",lambda m:shader_errors.append(m.text) if m.type=="error" and ("shader" in m.text.lower() or "webgl" in m.text.lower()) else None)
    def ready():page.wait_for_function("document.querySelector('#status').textContent==='Pronto.'")

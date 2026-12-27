@@ -6,11 +6,14 @@ import {compileEventPackage,cameraTemplates} from '../core/event-templates.ts';
 import {requestEvent} from './sim-view.ts';
 import {h,button,select,iconButton} from './dom.ts';
 import {playEvent,eventRunning,resetEventState} from './preview.ts';
+import {extensions} from '../runtime-phaser/extensions.ts';
+import {routeSteps} from '../core/event-movement.ts';
 import {nextId} from './scene-view.ts';
 import type {App} from './main.ts';
+import type {Scene} from '../core/model.ts';
 let current='',search='';
 const log:string[]=[];
-const labels:Record<string,string>={condition:'Condição',speaker:'Quem fala',text:'Texto',title:'Título',buttonLabel:'Botão',confirmLabel:'Botão sim',cancelLabel:'Botão não',style:'Tipo',choices:'Opções',storeAs:'Guardar em',key:'Variável',value:'Valor',equals:'Igual a',then:'Se sim',else:'Se não',recipeId:'Evento',entityId:'Personagem',zoom:'Zoom',durationMs:'Duração (ms)',intensity:'Intensidade',color:'Cor',direction:'Direção',count:'Quantidade',lerp:'Suavidade (0,01–1)'};
+const labels:Record<string,string>={condition:'Condição',speaker:'Quem fala',text:'Texto',title:'Título',buttonLabel:'Botão',confirmLabel:'Botão sim',cancelLabel:'Botão não',style:'Tipo',choices:'Opções',storeAs:'Guardar em',key:'Variável',value:'Valor',equals:'Igual a',then:'Se sim',else:'Se não',recipeId:'Evento',entityId:'Personagem',x:'Coluna (x)',y:'Linha (y)',wait:'Esperar chegar',steps:'Passos',sceneId:'Mapa',enabled:'Ligado',name:'Efeito',params:'Ajustes',zoom:'Zoom',durationMs:'Duração (ms)',intensity:'Intensidade',color:'Cor',direction:'Direção',count:'Quantidade',lerp:'Suavidade (0,01–1)'};
 /** Forms for every step of one event; used by the story tab and in place on the map. */
 export function stepsEditor(app:App,eventId:string):Node[]{
   const doc=history.current,library=doc.recipes,ids=library.map(r=>r.id),entityIds=allEntityIds(doc.project);
@@ -25,8 +28,21 @@ export function stepsEditor(app:App,eventId:string):Node[]{
     else if(['bus','weather','filter','style'].includes(name)){
       const schema=actionCatalogue().find(a=>a.id===step.action)?.schema as {properties?:Record<string,{enum?:string[]}>};
       control=select((schema.properties?.[name]?.enum??[]).map(v=>[v,v] as const),String(value),set);
-    }else if(typeof value==='boolean'&&name!=='value'&&name!=='equals')control=select([['true','sim'],['false','não']],String(value),v=>set(v==='true'));
-    else if(name==='direction')control=select([['in','entrar'],['out','sair']],String(value),set);
+    }else if(name==='sceneId')control=select([history.current.project.scene,...history.current.project.maps??[]].map(m=>[m.id,m.id] as const),String(value??''),set);
+    else if(name==='name'&&step.action==='custom.run')control=select(extensions.map(e=>[e.name,e.title] as const),String(value),v=>edit(r=>{r.steps[index].name=v;delete r.steps[index].params;}));
+    else if(name==='params'){
+      const found=extensions.find(e=>e.name===step.name),given=(value??{}) as Record<string,unknown>;
+      return h('div',{},...Object.entries(found?.params??{}).map(([key,fallback])=>h('label',{},h('span',{},key),h('input',{value:String(given[key]??fallback),onchange:e=>{
+        const text=(e.target as HTMLInputElement).value,typed=typeof fallback==='number'?Number(text):typeof fallback==='boolean'?text==='true':text;
+        set({...given,[key]:typed});
+      }}))));
+    }else if(name==='steps')control=h('input',{value:(value as string[]).join(', '),title:Object.keys(routeSteps).join(', '),onchange:e=>set((e.target as HTMLInputElement).value.split(/[,;\s]+/).filter(Boolean))});
+    else if(typeof value==='boolean'&&name!=='value'&&name!=='equals')control=select([['true','sim'],['false','não']],String(value),v=>set(v==='true'));
+    else if(name==='direction'){
+      const texts:Record<string,string>={in:'entrar',out:'sair',up:'cima',down:'baixo',left:'esquerda',right:'direita',player:'para o jogador'};
+      const schema=actionCatalogue().find(a=>a.id===step.action)?.schema as {properties?:{direction?:{enum?:string[]}}};
+      control=select((schema.properties?.direction?.enum??[]).map(v=>[v,texts[v]??v] as const),String(value),set);
+    }
     else if(name==='value'||name==='equals'){
       // Scalar values keep their JSON type.
       const kind=typeof value;
@@ -77,10 +93,10 @@ export function stepsEditor(app:App,eventId:string):Node[]{
       ...Object.keys(schema?.properties??{}).filter(n=>n!=='action').map(n=>field(s,i,n,!schema!.required?.includes(n))),
       ...referenceFields.filter(f=>typeof s[f]==='string').map(f=>button(`abrir ${String(s[f])} →`,()=>{current=String(s[f]);app.go('events');})));
   });
-  const quick=recipe?h('div',{className:'row'},'Adicionar:',...(['dialogue.show','dialogue.choose','popup.confirm','popup.show','toast.show','camera.focus','camera.reset','wait'] as const).map(a=>button(names[a],()=>edit(r=>{r.steps.push(newStep(a,{entityIds,recipeIds:ids.filter(x=>x!==eventId)}));})))):null;
+  const quick=recipe?h('div',{className:'row'},'Adicionar:',...(['dialogue.show','dialogue.choose','popup.confirm','popup.show','toast.show','camera.focus','camera.reset','wait'] as const).map(a=>button(names[a],()=>edit(r=>{r.steps.push(newStep(a,{entityIds,sceneIds:[history.current.project.scene,...history.current.project.maps??[]].map(m=>m.id),recipeIds:ids.filter(x=>x!==eventId)}));})))):null;
   return [...steps,quick].filter((n):n is HTMLDivElement=>!!n);
 }
-const names:Record<string,string>={'dialogue.show':'Fala','dialogue.choose':'Escolha','popup.show':'Popup','popup.confirm':'Confirmação','toast.show':'Alerta','state.set':'Guardar variável','event.call':'Chamar evento','event.if':'Se...','event.branch':'Condição','camera.focus':'Aproximar câmera','camera.follow':'Seguir','camera.stop-follow':'Parar de seguir','camera.reset':'Câmera normal','wait':'Esperar','camera.shake':'Tremer','camera.flash':'Clarão','transition.fade':'Escurecer/clarear','lighting.ambient':'Luz ambiente','particles.burst':'Partículas','audio.play':'Tocar som','audio.stop':'Parar som','audio.mix':'Volume','lighting.point':'Luz pontual','lighting.remove':'Apagar luz','weather.set':'Clima','filter.set':'Filtro','fx.clear':'Limpar efeitos'};
+const names:Record<string,string>={'dialogue.show':'Fala','dialogue.choose':'Escolha','popup.show':'Popup','popup.confirm':'Confirmação','toast.show':'Alerta','state.set':'Guardar variável','event.call':'Chamar evento','event.if':'Se...','event.branch':'Condição','camera.focus':'Aproximar câmera','camera.follow':'Seguir','camera.stop-follow':'Parar de seguir','camera.reset':'Câmera normal','wait':'Esperar','camera.shake':'Tremer','camera.flash':'Clarão','transition.fade':'Escurecer/clarear','lighting.ambient':'Luz ambiente','particles.burst':'Partículas','move.to':'Andar até','move.route':'Rota de passos','move.face':'Virar','move.jump':'Pular','move.teleport':'Teleportar','map.transfer':'Ir para mapa','cutscene.set':'Modo cutscene','custom.run':'Efeito sob medida','custom.clear':'Tirar efeitos sob medida','audio.play':'Tocar som','audio.stop':'Parar som','audio.mix':'Volume','lighting.point':'Luz pontual','lighting.remove':'Apagar luz','weather.set':'Clima','filter.set':'Filtro','fx.clear':'Limpar efeitos'};
 /** Ready-made starting points; camera ones come from the shared templates. */
 function templates(target:string):[string,()=>DraftRecipe['steps']][]{
   const preset=(templateId:string)=>()=>compileEventPackage({schemaVersion:1,templates:cameraTemplates,instances:[{id:'x',templateId,args:{target}}]})[0].steps as unknown as DraftRecipe['steps'];
@@ -92,9 +108,12 @@ function templates(target:string):[string,()=>DraftRecipe['steps']][]{
     ['Aviso importante',()=>[{action:'popup.show',title:'Importante',text:'Leia antes de continuar.',buttonLabel:'Entendi'}]],
     ['Entregar recompensa',()=>[{action:'dialogue.show',speaker:'Alguém',text:'Obrigado pela ajuda.'},{action:'state.set',key:'recompensa',value:true},{action:'toast.show',text:'Recompensa recebida!',style:'success'}]],
     ['Cena com câmera',()=>[...preset('camera-focus-preset')(),{action:'dialogue.show',speaker:'Alguém',text:'Olhe isto.'},{action:'camera.reset',durationMs:400}]],
-    ['Câmera segue',preset('camera-follow-preset')]
+    ['Câmera segue',preset('camera-follow-preset')],
+    ['Personagem vem falar',()=>[{action:'move.jump',entityId:target},{action:'move.route',entityId:target,steps:['down'],wait:true},{action:'move.face',entityId:target,direction:'player'},{action:'dialogue.show',speaker:'Alguém',text:'Ei, espere!',entityId:target}]],
+    ['Cutscene curta',()=>[{action:'cutscene.set',enabled:true},...preset('camera-focus-preset')(),{action:'dialogue.show',speaker:'Alguém',text:'Algo está acontecendo...'},{action:'camera.reset',durationMs:400},{action:'cutscene.set',enabled:false}]]
   ];
 }
+const holdersOf=(m:Scene)=>[...m.entities,...m.objects??[],...m.regions??[]];
 export function eventsView(app:App):Node[]{
   const doc=history.current,library=doc.recipes,ids=library.map(r=>r.id),entityIds=allEntityIds(doc.project);
   if(!ids.includes(current))current=ids[0]??'';
@@ -106,7 +125,7 @@ export function eventsView(app:App):Node[]{
   const listActions=()=>{
     const found=catalogue.filter(a=>(a.category+' '+(names[a.id]??'')+' '+a.id+' '+a.description).toLowerCase().includes(search.toLowerCase()));
     results.replaceChildren(...actionCategories.filter(c=>found.some(a=>a.category===c)).map(c=>h('div',{},h('h3',{},c),h('div',{className:'row'},
-      ...found.filter(a=>a.category===c).map(a=>button(names[a.id]??a.id,()=>edit(r=>{r.steps.push(newStep(a.id,{entityIds,recipeIds:ids.filter(x=>x!==current)}));}),{title:a.description,disabled:!recipe}))))));
+      ...found.filter(a=>a.category===c).map(a=>button(names[a.id]??a.id,()=>edit(r=>{r.steps.push(newStep(a.id,{entityIds,sceneIds:[history.current.project.scene,...history.current.project.maps??[]].map(m=>m.id),recipeIds:ids.filter(x=>x!==current)}));}),{title:a.description,disabled:!recipe}))))));
   };
   listActions();
   const logList=h('ul',{},...log.slice(-10).map(l=>h('li',{},l)));
@@ -114,11 +133,11 @@ export function eventsView(app:App):Node[]{
   const error=libraryError(library,entityIds);
   return [
     h('div',{className:'panel'},
-      h('h2',{},'Eventos'),h('h3',{},'Novo a partir de modelo'),h('div',{className:'row'},...templates(entityIds[0]??'player').map(([label,make])=>button(label,()=>add({id:nextId('evento',ids),steps:make()})))),...library.map(r=>h('div',{className:'row'},button(r.id,()=>{current=r.id;app.render();},{ariaPressed:String(r.id===current)}))),
+      h('h2',{},'Eventos'),h('h3',{},'Novo a partir de modelo'),h('div',{className:'row'},...templates(entityIds.find(i=>i!=='player')??'player').map(([label,make])=>button(label,()=>add({id:nextId('evento',ids),steps:make()})))),...library.map(r=>h('div',{className:'row'},button(r.id,()=>{current=r.id;app.render();},{ariaPressed:String(r.id===current)}))),
       h('div',{className:'row'},button('+ Novo',()=>add({id:nextId('evento',ids),steps:[]})),button('Duplicar',()=>add({id:nextId(current,ids),steps:structuredClone(recipe!.steps)}),{disabled:!recipe}),
-        button('Excluir',()=>{try{if([history.current.project.scene,...history.current.project.maps??[]].some(map=>map.startEffectsId===current))throw Error('Receita vinculada aos efeitos iniciais do cenário. Remova o vínculo primeiro.');const next=removeRecipe(history.current.recipes,current);app.commit(d=>{d.recipes=next;});}catch(e){app.message(e);}},{disabled:!recipe}))),
+        button('Excluir',()=>{try{if([history.current.project.scene,...history.current.project.maps??[]].some(map=>map.startEffectsId===current))throw Error('Receita vinculada aos efeitos iniciais do cenário. Remova o vínculo primeiro.');const user=[history.current.project.scene,...history.current.project.maps??[]].flatMap(holdersOf).find(x=>x.eventId===current||('pages'in x&&x.pages?.some(p=>p.eventId===current)));if(user)throw Error(`"${current}" é usado no mapa por: ${user.id}`);const next=removeRecipe(history.current.recipes,current);app.commit(d=>{d.recipes=next;});}catch(e){app.message(e);}},{disabled:!recipe}))),
     h('div',{className:'stage'},
-      recipe?h('div',{className:'row'},'ID',h('input',{value:recipe.id,onchange:e=>{const to=(e.target as HTMLInputElement).value.trim();try{app.commit(d=>{renameRecipe(d.recipes,current,to);for(const map of [d.project.scene,...d.project.maps??[]])if(map.startEffectsId===current)map.startEffectsId=to;current=to;});}catch(err){app.message(err);}}}),`usado por: ${usages(library,current).join(', ')||'ninguém'}`):null,
+      recipe?h('div',{className:'row'},'ID',h('input',{value:recipe.id,onchange:e=>{const to=(e.target as HTMLInputElement).value.trim();try{app.commit(d=>{renameRecipe(d.recipes,current,to);for(const map of [d.project.scene,...d.project.maps??[]]){if(map.startEffectsId===current)map.startEffectsId=to;for(const holder of holdersOf(map)){if(holder.eventId===current)holder.eventId=to;if('pages'in holder)for(const page of holder.pages??[])if(page.eventId===current)page.eventId=to;}}current=to;});}catch(err){app.message(err);}}}),`usado por: ${[...usages(library,current),...[history.current.project.scene,...history.current.project.maps??[]].flatMap(holdersOf).filter(x=>x.eventId===current||('pages'in x&&x.pages?.some(p=>p.eventId===current))).map(x=>x.id)].join(', ')||'ninguém'}`):null,
       h('p',{className:error?'error':'ok'},error??'Biblioteca válida.'),
       ...steps,recipe&&!recipe.steps.length?h('p',{},'Sem passos. Adicione uma ação ao lado.'):null),
     h('div',{className:'panel'},

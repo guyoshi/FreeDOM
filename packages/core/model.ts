@@ -4,14 +4,15 @@ import {tilesetSchema} from './tileset.ts';
 import {controlsSchema} from './input.ts';
 import {uiSchema} from './ui.ts';
 import {behaviorSchema} from './behavior-schema.ts';
+import {pagesSchema} from './pages.ts';
 import {characterSchema,speedSchema,validateCharacter} from './characters.ts';
 const identifier=z.string().regex(/^[a-z][a-z0-9_-]*$/);
 const integer=z.number().int();
 export const pointSchema=z.strictObject({x:integer,y:integer});
 /** `model` points to a character model; `speed` overrides it for this instance only. */
-export const entitySchema=pointSchema.extend({id:identifier,name:z.string(),eventId:identifier.optional(),model:identifier.optional(),speed:speedSchema.optional(),behavior:behaviorSchema.optional()});
+export const entitySchema=pointSchema.extend({id:identifier,name:z.string(),eventId:identifier.optional(),model:identifier.optional(),speed:speedSchema.optional(),behavior:behaviorSchema.optional(),pages:pagesSchema.optional()});
 /** Optional authoring layers: additive, so existing schemaVersion 1 projects stay valid. */
-export const objectSchema=pointSchema.extend({id:identifier,type:identifier,eventId:identifier.optional()});
+export const objectSchema=pointSchema.extend({id:identifier,type:identifier,eventId:identifier.optional(),pages:pagesSchema.optional()});
 export const regionSchema=pointSchema.extend({id:identifier,width:integer.min(1),height:integer.min(1),eventId:identifier.optional()});
 /** Multi-tile stamp (tree, house): sorted against characters by its base line. */
 export const propSchema=pointSchema.extend({id:identifier,tileset:identifier,index:integer.min(0),w:integer.min(1).max(32),h:integer.min(1).max(32),base:integer.min(0).max(32)});
@@ -30,7 +31,18 @@ export const sceneSchema=z.strictObject({
   masks:z.array(pointSchema.extend({mask:integer.min(0).max(65535)})).max(100000).optional(),
   props:z.array(propSchema).max(10000).optional(),links:z.array(linkSchema).max(1000).optional(),light:lightSchema.optional()
 });
-export const projectSchema=z.strictObject({schemaVersion:z.literal(1),id:identifier,title:z.string(),scene:sceneSchema,
+/** Additive: absent means a PC-only game. */
+export const platformsSchema=z.strictObject({mobile:z.boolean()});
+/** Project settings edited in Sistemas → Projeto. Additive; absent uses defaults. */
+export const projectSettingsSchema=z.strictObject({
+  language:z.enum(['pt-BR','en-GB']).default('pt-BR'),
+  resolution:z.strictObject({width:integer.min(320).max(7680),height:integer.min(240).max(4320)}).default({width:1280,height:720}),
+  pixelArt:z.boolean().default(true)
+});
+export const projectMetadataSchema=z.strictObject({
+  author:z.string().max(120).default(''),version:z.string().max(40).default('0.1.0'),description:z.string().max(500).default('')
+});
+export const projectSchema=z.strictObject({platforms:platformsSchema.optional(),settings:projectSettingsSchema.optional(),metadata:projectMetadataSchema.optional(),schemaVersion:z.literal(1),id:identifier,title:z.string(),scene:sceneSchema,
   /** Other maps of the same game; `scene` is the starting one. */
   maps:z.array(sceneSchema).max(200).optional(),tilesets:z.array(tilesetSchema).max(64).optional(),systems:z.array(identifier).max(32).optional(),controls:controlsSchema.optional(),ui:uiSchema.optional(),characters:z.array(characterSchema).max(200).optional()});
 export type Point=z.infer<typeof pointSchema>;
@@ -39,6 +51,13 @@ export type SceneObject=z.infer<typeof objectSchema>;
 export type Region=z.infer<typeof regionSchema>;
 export type Scene=z.infer<typeof sceneSchema>;
 export type Project=z.infer<typeof projectSchema>;
+export type Platforms=z.infer<typeof platformsSchema>;
+export type ProjectSettings=z.infer<typeof projectSettingsSchema>;
+export type ProjectMetadata=z.infer<typeof projectMetadataSchema>;
+export const projectSettings=(project:{settings?:ProjectSettings}):ProjectSettings=>projectSettingsSchema.parse(project.settings??{});
+export const projectMetadata=(project:{metadata?:ProjectMetadata}):ProjectMetadata=>projectMetadataSchema.parse(project.metadata??{});
+/** Single authority for "does this game have a mobile version?" (default: no). */
+export const mobileEnabled=(project:{platforms?:Platforms}):boolean=>project.platforms?.mobile===true;
 export type WorldState={schemaVersion:1;projectId:string;sceneId:string;tick:number;entities:Entity[]};
 export type Command={type:'move';entityId:string;to:Point};
 export type WorldEvent={type:'entity.moved';entityId:string;from:Point;to:Point;tick:number};

@@ -21,3 +21,6 @@ Números de uma execução, sujeitos a JIT/cache e máquina. Não representam fr
 Smoke visual: ciclo, luz seguindo entidade, sombras, normal maps, nove filtros avançados, áudio, transição real e edição integrada. 512² (262.144 tiles), pool de 4.897 imagens, 7.332 oclusores, uma luz, relógio e fog, 131 amostras: média 45,91 ms (~21,8 FPS), p95 84,5 ms; zero erros JS/GLSL. Resultado anterior à fusão com o novo player; não é teste da GPU real nem garantia de 60 FPS. O player ainda materializa o mapa inteiro e precisa adotar o mesmo culling/pool de produção, com camadas e props.
 
 Repetição após integrar o Studio multi-mapas: 130 amostras, média 46,64 ms (~21,4 FPS), p95 67,70 ms, mesmo pool de 4.897 e 7.332 oclusores, zero erros JS/GLSL; smoke Studio integrado passou.
+
+## Sombras suaves — 27/12/2026
+Mesma máquina Linux, software, `benchmark-browser.py`: antes média 61,2 ms / p95 78,1 ms; depois média 57,5 ms / p95 63,6 ms. Uma execução cada; a diferença está dentro do ruído provável e não indica regressão. Várias luzes (custo cresce com área × luzes × 5 amostras) e GPU real ainda sem medição.

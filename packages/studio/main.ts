@@ -1,7 +1,7 @@
 import {validateWorkspace} from '../core/authoring.ts';
 import {validateProject} from '../core/model.ts';
 import {rulesSchema} from '../core/rules.ts';
-import {history,persist,example,checkRecipes} from './store.ts';
+import {history,persist,example,checkRecipes,saveState,backupNow} from './store.ts';
 import type {Doc} from './store.ts';
 import {sceneView} from './scene-view.ts';
 import {simView,stopSimulation} from './sim-view.ts';
@@ -14,11 +14,27 @@ import {uiView} from './ui-view.ts';
 import {startView} from './start-view.ts';
 import {onImageLoad} from './canvas.ts';
 import {h,iconButton} from './dom.ts';
+import {ensureBaseTileset} from '../core/base-tileset.ts';
+import {checkExternalProjectFileChange,flushProjectFileSave,onProjectFileChange,openProjectFile,projectFileState,restoreProjectFile,saveProjectFileAs,scheduleProjectFileSave} from './project-file.ts';
 const views={start:startView,scene:sceneView,cast:castView,events:eventsView,systems:systemsView,art:artView,screens:uiView,play:simView,effects:effectsView};
 export type Tab=keyof typeof views;
 let tab:Tab='scene';
-export type App={render():void;commit(change:(d:Doc)=>void):boolean;message(value:unknown):void;go(tab:Tab):void;repaint?:()=>void};
+export type App={render():void;commit(change:(d:Doc)=>void):boolean;message(value:unknown):void;go(tab:Tab):void;openProjectFile():void;saveProjectFileAs():void;repaint?:()=>void};
 const by=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
+const serializeDoc=()=>JSON.stringify(validateWorkspace({schemaVersion:1,...history.current}),null,2)+'\n';
+const scheduleFileSave=()=>{try{scheduleProjectFileSave(serializeDoc());}catch{/* invalid doc already reported by commit */}};
+function updateSaveStatus(){
+  const save=document.getElementById('save-status');if(!save)return;
+  const local=saveState(),file=projectFileState(),time=(at?:number)=>at?new Date(at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';
+  save.textContent=file.status==='conflict'?'⚠ Arquivo mudou fora do Studio'
+    :file.status==='needs-permission'?'⚠ Reconectar '+(file.name??'arquivo')
+    :file.status==='error'?'⚠ Não salvou no arquivo'
+    :file.status==='saving'?'Salvando no arquivo…'
+    :file.name?'✓ '+file.name+' · '+time(file.at)
+    :local.status==='error'?'⚠ Não salvou':local.status==='recovered'?'↩ Backup recuperado':local.at?'✓ Salvo no navegador '+time(local.at):'Autosave ligado';
+  save.title=file.message??(file.name?'Fonte única: este arquivo. O navegador guarda cache/backup.':'Autosave neste navegador, com backup. Abra ou salve num arquivo para ele virar a fonte única.');
+  save.className='save-status'+(file.status==='conflict'||file.status==='error'||file.status==='needs-permission'||local.status==='error'?' error':'');
+}
 const app:App={
   message(value){by('message').textContent=value instanceof Error?value.message:String(value);},
   go(next){tab=next;app.message('');app.render();},
@@ -30,15 +46,18 @@ const app:App={
     by('view').replaceChildren(...views[tab](app));
     by('view').querySelectorAll('.panel').forEach((x,i)=>{x.scrollTop=scrolls[i]??0;});
     by('game-title').textContent=history.current.project.title;
+    updateSaveStatus();
     by<HTMLButtonElement>('undo').disabled=!history.canUndo;by<HTMLButtonElement>('redo').disabled=!history.canRedo;
     for(const b of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-tab]')))b.setAttribute('aria-pressed',String(b.dataset.tab===tab));
   },
+  openProjectFile(){void openLinkedProjectFile();},
+  saveProjectFileAs(){void saveLinkedProjectFileAs();},
   commit(change){
     let ok=false;
     try{
-      const next=history.current;change(next);validateProject(next.project);next.rules=rulesSchema.parse(next.rules);
+      const next=history.current;change(next);ensureBaseTileset(next.project);validateProject(next.project);next.rules=rulesSchema.parse(next.rules);
       ok=true;
-      if(history.commit(next)&&!persist())app.message('Não foi possível salvar no navegador; exporte o projeto.');
+      if(history.commit(next)){if(!persist())app.message('Não foi possível salvar no navegador; exporte o projeto.');scheduleFileSave();}
     }catch(e){app.message(e);}
     app.render();return ok;
   }
@@ -49,18 +68,36 @@ function download(name:string,value:unknown){
   const a=h('a',{href:url,download:name});a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 const file=by<HTMLInputElement>('file');
-const tabs:[Tab,string,string][]=[['scene','map','Mundo'],['cast','people','Personagens e objetos'],['events','book','História'],['systems','gear','Sistemas'],['screens','screens','Telas'],['art','art','Arte e som'],['effects','light','Efeitos no cenário']];
+const tabs:[Tab,string,string][]=[['scene','map','Mundo'],['cast','people','Personagens'],['events','book','História'],['systems','gear','Sistemas'],['screens','screens','Telas'],['art','art','Arte'],['effects','light','Efeitos']];
 by('tabs').append(...tabs.map(([id,i,label])=>{const b=iconButton(i,label,()=>app.go(id),{},true);b.dataset.tab=id;return b;}));
 const test=iconButton('play','Testar jogo',()=>app.go('play'),{className:'go'},true);test.dataset.tab='play';
-by('actions').append(
+by('actions').append(h('span',{id:'save-status',className:'save-status',role:'status'}),
   iconButton('home','Início e novo jogo',()=>app.go('start')),
-  iconButton('undo','Desfazer',()=>{history.undo();persist();app.render();},{id:'undo'}),
-  iconButton('redo','Refazer',()=>{history.redo();persist();app.render();},{id:'redo'}),
+  iconButton('undo','Desfazer',()=>{history.undo();persist();scheduleFileSave();app.render();},{id:'undo'}),
+  iconButton('redo','Refazer',()=>{history.redo();persist();scheduleFileSave();app.render();},{id:'redo'}),
+  iconButton('open','Abrir arquivo do projeto',()=>app.openProjectFile()),
+  iconButton('save','Salvar no arquivo do projeto',()=>app.saveProjectFileAs()),
   iconButton('import','Importar JSON',()=>file.click()),
   iconButton('export','Exportar projeto completo',()=>{try{download(history.current.project.id+'.freedom.json',validateWorkspace({schemaVersion:1,...history.current}));}catch(e){app.message(e);}}),
   test);
+function applyProjectFileText(text:string,message:string){
+  const value=JSON.parse(text);
+  if(!(value?.project&&value?.modules))throw Error('Este arquivo não é um projeto completo do FreeDOM (.freedom.json).');
+  const w=validateWorkspace(value);
+  backupNow();
+  if(app.commit(d=>Object.assign(d,{project:w.project,rules:w.rules,recipes:checkRecipes(w.recipes),modules:w.modules})))app.message(message);
+}
+async function openLinkedProjectFile(){
+  try{const text=await openProjectFile();if(text!==null)applyProjectFileText(text,'Arquivo do projeto aberto. Edições salvam direto nele.');}
+  catch(e){if(!(e instanceof DOMException&&e.name==='AbortError'))app.message(e);}
+}
+async function saveLinkedProjectFileAs(){
+  try{if(await saveProjectFileAs(history.current.project.id+'.freedom.json',serializeDoc()))app.message('Arquivo ligado. Edições salvam direto nele.');}
+  catch(e){if(!(e instanceof DOMException&&e.name==='AbortError'))app.message(e);}
+}
 /** Accepts a full project, a map, a rules file or an event library; invalid files change nothing. */
 export function importValue(value:any,name:string){
+  backupNow();
   app.commit(d=>{
     if(value?.project&&value?.modules){const w=validateWorkspace(value);Object.assign(d,{project:w.project,rules:w.rules,recipes:checkRecipes(w.recipes),modules:w.modules});}
     else if(Array.isArray(value))d.recipes=checkRecipes(value);
@@ -73,5 +110,21 @@ file.onchange=async()=>{
   const f=file.files?.[0];file.value='';if(!f)return;
   try{app.message('');importValue(JSON.parse(await f.text()),f.name);}catch(e){app.message(e);}
 };
-export const restoreExample=()=>app.commit(d=>Object.assign(d,example()));
+export const restoreExample=()=>{backupNow();return app.commit(d=>Object.assign(d,example()));};
+// Last-chance flush when the tab closes or is hidden (edits already save on commit).
+addEventListener('beforeunload',()=>{persist();void flushProjectFileSave();});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){persist();void flushProjectFileSave();}});
+onProjectFileChange(updateSaveStatus);
 app.render();
+const bootState=saveState();if(bootState.message)app.message(bootState.message);
+// Reconnect to the project file: it is the source of truth when readable.
+void restoreProjectFile().then(text=>{
+  updateSaveStatus();
+  const state=projectFileState();
+  if(state.message)app.message(state.message);
+  if(text!==null&&text!==serializeDoc())applyProjectFileText(text,'Arquivo do projeto reconectado e recarregado.');
+}).catch(e=>app.message(e));
+// Pick up external edits (e.g. by the AI) without overwriting local work.
+setInterval(()=>{void checkExternalProjectFileChange().then(text=>{
+  if(text!==null&&text!==serializeDoc())applyProjectFileText(text,'Arquivo atualizado fora do Studio; recarreguei sem perder o backup.');
+});},4000);
