@@ -2,7 +2,7 @@
  * World stays the only authority over positions. */
 import * as z from 'zod';
 import {World} from './world.ts';
-import {key,validateProject} from './model.ts';
+import {key,validateProject,enteredRegions} from './model.ts';
 import type {Project,Point,SceneObject,WorldState,Command} from './model.ts';
 import {findPath} from './pathfinding.ts';
 import {rulesSchema} from './rules.ts';
@@ -124,10 +124,8 @@ export class Simulation{
         if(o.input.kind==='move'&&m.to.x===o.input.x&&m.to.y===o.input.y)close(o,'done');
       }else if(++o.stuck>=STUCK_LIMIT)close(o,'failed','path blocked');
     }
-    for(const m of moved.values())for(const r of this.project.scene.regions??[]){
-      const inside=(p:Point)=>p.x>=r.x&&p.y>=r.y&&p.x<r.x+r.width&&p.y<r.y+r.height;
-      if(inside(m.to)&&!inside(m.from))events.push({type:'region.entered',regionId:r.id,entityId:m.entityId,eventId:r.eventId});
-    }
+    for(const m of moved.values())for(const r of enteredRegions(this.project.scene.regions??[],m.from,m.to))
+      events.push({type:'region.entered',regionId:r.id,entityId:m.entityId,eventId:r.eventId});
     return events;
   }
   private work(o:Order,agent:Agent,action:Interaction,objectId:string,repeat:number,close:(o:Order,s:'done')=>void){

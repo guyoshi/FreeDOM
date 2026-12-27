@@ -1,5 +1,7 @@
 /** Logic preview: real dialogues; camera and effects are listed, not rendered. */
-import type {EventPort} from '../core/events.ts';
+import {TriggerDispatcher,regionTriggers} from '../core/triggers.ts';
+import {previewPort} from './preview-port.ts';
+import type {Region} from '../core/model.ts';
 import {EventRunner} from '../core/events.ts';
 import {DialogueView} from '../runtime-phaser/dialogue.ts';
 import type {DraftRecipe} from '../core/event-editor.ts';
@@ -7,16 +9,16 @@ const dialogue=new DialogueView();
 let runner=new EventRunner();
 export const resetEventState=()=>{runner=new EventRunner();};
 export const eventRunning=()=>runner.active;
+const port=(log:(line:string)=>void)=>previewPort({showDialogue:(s,t)=>dialogue.show(s,t),chooseDialogue:(s,t,c)=>dialogue.choose(s,t,c)},log);
+const logState=(log:(line:string)=>void)=>log('estado: '+(runner.snapshot().values.map(v=>`${v.key}=${v.value}`).join(', ')||'vazio'));
 export async function playEvent(id:string,library:readonly DraftRecipe[],entityIds:readonly string[],log:(line:string)=>void){
   const root=library.find(r=>r.id===id);if(!root)throw Error('Evento não encontrado: '+id);
-  const note=async(text:string)=>log(text);
-  const port:EventPort={
-    showDialogue:(s,t)=>dialogue.show(s,t),chooseDialogue:(s,t,c)=>dialogue.choose(s,t,c),
-    focusCamera:(e,z)=>note(`câmera: foco em ${e}, zoom ${z}`),resetCamera:()=>note('câmera: normal'),
-    wait:ms=>new Promise(resolve=>setTimeout(resolve,ms)),shakeCamera:()=>note('câmera: tremor'),
-    flashCamera:(_,c)=>note('flash '+c),fadeCamera:(d,_,c)=>note(`fade ${d} ${c}`),
-    setAmbientLight:c=>note('luz ambiente '+c),burstParticles:(e,n)=>note(`${n} partículas em ${e}`)
-  };
-  await runner.run(root,port,entityIds,library.filter(r=>r!==root));
-  log('estado: '+(runner.snapshot().values.map(v=>`${v.key}=${v.value}`).join(', ')||'vazio'));
+  await runner.run(root,port(log),entityIds,library.filter(r=>r!==root));
+  logState(log);
+}
+/** Region entry goes through the same TriggerDispatcher as the game runtime. */
+export async function playRegion(regionId:string,entityId:string,regions:readonly Region[],library:readonly DraftRecipe[],entityIds:readonly string[],log:(line:string)=>void){
+  const dispatcher=new TriggerDispatcher(regionTriggers(regions),library,entityIds);
+  const result=await dispatcher.dispatch({type:'region.enter',regionId,entityId},runner,port(log));
+  if(result.executed.length)logState(log);
 }

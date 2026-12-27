@@ -6,13 +6,15 @@ import choiceDemo from '../../examples/island/choice-event.json';
 import eventLibrary from '../../examples/island/event-library.json';
 import { Visuals } from './visuals.ts';
 import visualDemo from '../../examples/island/visual-event.json';
-import { validPoint } from '../core/model.ts';
+import { validPoint, enteredRegions } from '../core/model.ts';
 import { World } from '../core/world.ts';
 import {CameraController} from './camera.ts';
 import {cancellable} from './cancellable.ts';
 import { EventCancelled, EventRunner } from '../core/events.ts';
 import type {EventPort} from '../core/events.ts';
-import {TriggerDispatcher} from '../core/triggers.ts';
+import {TriggerDispatcher,regionTriggers} from '../core/triggers.ts';
+import type {TriggerSignal} from '../core/triggers.ts';
+import regionDemo from '../../examples/island/region-event.json';
 import triggerData from '../../examples/island/triggers.json';
 import followDemo from '../../examples/island/follow-event.json';
 import resetCameraDemo from '../../examples/island/reset-camera-event.json';
@@ -22,8 +24,8 @@ let world=new World(data);
 const map=world.scene();
 let selected=map.entities[0].id;
 let runner=new EventRunner();
-const triggerRecipes=[choiceDemo,...eventLibrary];
-const newDispatcher=(saved?:unknown)=>new TriggerDispatcher(triggerData,triggerRecipes,map.entities.map(e=>e.id),saved);
+const triggerRecipes=[choiceDemo,...eventLibrary,regionDemo];
+const newDispatcher=(saved?:unknown)=>new TriggerDispatcher([...triggerData,...regionTriggers(map.regions??[])],triggerRecipes,map.entities.map(e=>e.id),saved);
 let dispatcher=newDispatcher();
 const dialogue=new DialogueView();
 const status=document.getElementById('status')!;
@@ -56,13 +58,15 @@ class Island extends Phaser.Scene {
       if(!validPoint(to,map.width,map.height)){this.refresh('Limite do mapa.');return;}
       const moved=world.step([{type:'move',entityId:e.id,to}]);
       this.refresh(moved.length?'':'Caminho bloqueado.');
+      // Demo movement is one character per key press, so at most these regions are pending.
+      void (async()=>{for(const m of moved)for(const r of enteredRegions(map.regions??[],m.from,m.to))if(r.eventId)await runRecipe(undefined,undefined,{type:'region.enter',regionId:r.id,entityId:m.entityId});})();
     });
     document.getElementById('save')!.onclick=()=>{if(runner.active)return;try{localStorage.setItem('freedom:island-demo:v1',JSON.stringify({world:world.snapshot(),events:runner.snapshot(),triggers:dispatcher.snapshot()}));this.refresh('Salvo neste navegador.');}catch{this.refresh('Não foi possível salvar.');}};
     document.getElementById('load')!.onclick=()=>{if(runner.active)return;try{const s=localStorage.getItem('freedom:island-demo:v1');if(!s){this.refresh('Nenhum save encontrado.');return;}const saved=JSON.parse(s);const nextWorld=new World(data,saved.world??saved);const nextRunner=new EventRunner(saved.events);const nextDispatcher=newDispatcher(saved.triggers);world=nextWorld;runner=nextRunner;dispatcher=nextDispatcher;this.refresh('Save carregado.');}catch{this.refresh('Save inválido.');}};
     document.getElementById('reset')!.onclick=()=>{if(runner.active)return;world=new World(data);runner=new EventRunner();dispatcher=newDispatcher();this.refresh('Ilha reiniciada.');};
-    const runRecipe=async(recipe:unknown,button:HTMLButtonElement,interaction=false)=>{
+    const runRecipe=async(recipe:unknown,button?:HTMLButtonElement,signal?:TriggerSignal)=>{
       if(runner.active)return;
-      button.disabled=true;
+      if(button)button.disabled=true;
       const prior=camera.snapshot();
       try{const port:EventPort={
         shakeCamera:(ms,intensity,signal)=>visuals.shake(ms,intensity,signal),
@@ -79,12 +83,12 @@ class Island extends Phaser.Scene {
         chooseDialogue:(speaker,line,choices,signal)=>dialogue.choose(speaker,line,choices,signal),
         finish:outcome=>{if(outcome!=='completed'){visuals.resetTransient();camera.restore(prior);}}
       };
-      if(interaction){const result=await dispatcher.dispatch({type:'interaction',targetId:selected},runner,port);this.refresh(result.executed.length?'Evento concluído.':'Nenhum evento para este habitante.');}
+      if(signal){const result=await dispatcher.dispatch(signal,runner,port);this.refresh(result.executed.length?'Evento concluído.':signal.type==='interaction'?'Nenhum evento para este habitante.':'');}
       else{await runner.run(recipe,port,world.snapshot().entities.map(e=>e.id),eventLibrary);this.refresh('Evento concluído.');}}
-      catch(e){this.refresh(e instanceof EventCancelled?'Evento cancelado.':String(e));}finally{button.disabled=false;}
+      catch(e){this.refresh(e instanceof EventCancelled?'Evento cancelado.':String(e));}finally{if(button)button.disabled=false;}
     };
     for(const [id,recipe] of [['event',welcome],['visual-event',visualDemo],['choice-event',choiceDemo],['follow-event',followDemo],['reset-camera',resetCameraDemo]] as const){const b=document.getElementById(id) as HTMLButtonElement;b.onclick=()=>void runRecipe(recipe,b);}
-    const interactButton=document.getElementById('interact') as HTMLButtonElement;interactButton.onclick=()=>void runRecipe(undefined,interactButton,true);
+    const interactButton=document.getElementById('interact') as HTMLButtonElement;interactButton.onclick=()=>void runRecipe(undefined,interactButton,{type:'interaction',targetId:selected});
     document.getElementById('cancel-event')!.onclick=()=>runner.cancel();
     document.getElementById('cancel-dialogue')!.onclick=()=>runner.cancel();
     this.refresh();

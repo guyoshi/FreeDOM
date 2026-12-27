@@ -24,6 +24,11 @@ export type WorldState={schemaVersion:1;projectId:string;sceneId:string;tick:num
 export type Command={type:'move';entityId:string;to:Point};
 export type WorldEvent={type:'entity.moved';entityId:string;from:Point;to:Point;tick:number};
 export const key=(p:Point)=>`${p.x},${p.y}`;
+/** Regions crossed into by one movement; the single definition of "entering". */
+export function enteredRegions(regions:readonly Region[],from:Point,to:Point):Region[]{
+  const inside=(r:Region,p:Point)=>p.x>=r.x&&p.y>=r.y&&p.x<r.x+r.width&&p.y<r.y+r.height;
+  return regions.filter(r=>inside(r,to)&&!inside(r,from));
+}
 export function validPoint(p:unknown,width:number,height:number):p is Point{
   // Entities also contain id/name, so validate the coordinate projection.
   if(!p||typeof p!=='object')return false;

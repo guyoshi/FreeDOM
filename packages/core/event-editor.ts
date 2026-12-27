@@ -8,7 +8,7 @@ export const referenceFields=['recipeId','then','else'] as const;
 export function newStep(actionId:string,context:{entityIds:readonly string[];recipeIds:readonly string[]}):DraftStep{
   const found=actionCatalogue().find(a=>a.id===actionId);if(!found)throw Error('Unknown event action');
   const schema=found.schema as Json,step:DraftStep={action:actionId};
-  const presets:Record<string,unknown>={durationMs:500,zoom:1.5,intensity:.01,count:20,color:'#ffd27f',speaker:'Nome',text:'Texto da fala',key:'chave',storeAs:'resposta',equals:true,value:true,
+  const presets:Record<string,unknown>={durationMs:500,zoom:1.5,intensity:.01,lerp:.1,count:20,color:'#ffd27f',speaker:'Nome',text:'Texto da fala',key:'chave',storeAs:'resposta',equals:true,value:true,
     entityId:context.entityIds[0]??'',recipeId:context.recipeIds[0]??'',then:context.recipeIds[0]??'',choices:[{id:'sim',text:'Sim'},{id:'nao',text:'Não'}]};
   for(const name of schema.required??[]){
     if(name==='action')continue;

@@ -6,7 +6,7 @@ Abrir `/studio.html` com o servidor de `npm run dev` (há link na demo). O docum
 - Simulação e ordens: atributos, inventário, habilidades, pathfinding, fila com prioridade, reserva, repetição, cancelamento, autonomia, save/load. Regras em `examples/island/rules.json` (contrato em packages/core/rules.ts). CLI: `npm run simulate -- turnos`.
 - Eventos e diálogos: busca no catálogo, formulários derivados dos schemas, ramos por referência, renomear com atualização de referências, validação e prévia. Câmera e efeitos na prévia são apenas registro textual.
 
-Pendente: autotiles, múltiplas cenas e links, iluminação e câmera de edição, sprites reais, editor visual das regras (hoje JSON), prioridades por habilidade, localização e modelos de evento, integração da simulação e das regiões ao runtime Phaser.
+Pendente: autotiles, múltiplas cenas e links, iluminação e câmera de edição, sprites reais, editor visual das regras (hoje JSON), prioridades por habilidade, localização e modelos de evento, integração da simulação ao runtime Phaser.
 
 O criador abre um projeto, escolhe cenário, sprites, eventos ou personagens e testa o jogo. Sem linguagem de programação obrigatória. IA opera as mesmas ferramentas com comandos estruturados, sem depender de interface gráfica. O editor é uma superfície de criação, não uma IDE.
 

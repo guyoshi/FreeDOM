@@ -1,0 +1,14 @@
+/** DOM-free preview adapter: dialogues are delegated, camera and effects are only listed. */
+import type {EventPort} from '../core/events.ts';
+export type PreviewDialogue=Pick<EventPort,'showDialogue'|'chooseDialogue'>;
+export function previewPort(dialogue:PreviewDialogue,log:(line:string)=>void):EventPort{
+  const note=async(text:string)=>log(text);
+  return {
+    showDialogue:dialogue.showDialogue,chooseDialogue:dialogue.chooseDialogue,
+    focusCamera:(e,z)=>note(`câmera: foco em ${e}, zoom ${z}`),resetCamera:()=>note('câmera: normal'),
+    followCamera:(e,z)=>note(`câmera: seguindo ${e}, zoom ${z}`),stopCameraFollow:()=>note('câmera: parou de seguir'),
+    wait:ms=>new Promise(resolve=>setTimeout(resolve,ms)),shakeCamera:()=>note('câmera: tremor'),
+    flashCamera:(_,c)=>note('flash '+c),fadeCamera:(d,_,c)=>note(`fade ${d} ${c}`),
+    setAmbientLight:c=>note('luz ambiente '+c),burstParticles:(e,n)=>note(`${n} partículas em ${e}`)
+  };
+}

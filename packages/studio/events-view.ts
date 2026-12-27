@@ -8,7 +8,7 @@ import {nextId} from './scene-view.ts';
 import type {App} from './main.ts';
 let current='',search='';
 const log:string[]=[];
-const labels:Record<string,string>={speaker:'Quem fala',text:'Texto',choices:'Opções',storeAs:'Guardar em',key:'Variável',value:'Valor',equals:'Igual a',then:'Se sim',else:'Se não',recipeId:'Evento',entityId:'Personagem',zoom:'Zoom',durationMs:'Duração (ms)',intensity:'Intensidade',color:'Cor',direction:'Direção',count:'Quantidade'};
+const labels:Record<string,string>={speaker:'Quem fala',text:'Texto',choices:'Opções',storeAs:'Guardar em',key:'Variável',value:'Valor',equals:'Igual a',then:'Se sim',else:'Se não',recipeId:'Evento',entityId:'Personagem',zoom:'Zoom',durationMs:'Duração (ms)',intensity:'Intensidade',color:'Cor',direction:'Direção',count:'Quantidade',lerp:'Suavidade (0,01–1)'};
 export function eventsView(app:App):Node[]{
   const doc=history.current,library=doc.recipes,ids=library.map(r=>r.id),entityIds=doc.project.scene.entities.map(e=>e.id);
   if(!ids.includes(current))current=ids[0]??'';

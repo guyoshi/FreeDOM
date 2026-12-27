@@ -48,3 +48,8 @@ O primeiro núcleo está testado em Node 24, mas o Windows do usuário, port Uni
 - 28 testes Node aprovados (9 novos em tests/authoring.test.ts); tsc e build Vite aprovados, incluindo studio.html.
 - Smoke Chromium headless em Linux: pintar, desfazer/refazer, objeto, região, ordem de colheita, save/load, evento disparado por região, prévia com escolha, exclusão bloqueada por referência, exportação, persistência após recarga, largura de 420 px e demo original, sem erros JS.
 - TESTAR: Windows do autor, uso real pelo autor, toque em celular, mapas grandes (pathfinding por turno não foi medido). Os testes Python de sprites não foram reexecutados (sem alteração).
+
+## Integração Studio e gatilhos — 27/12/2026
+
+- Prévia do Studio cobre todas as ações do catálogo (teste automático); regiões usam o TriggerDispatcher no Studio e na demo.
+- 34 testes Node, build e smoke Chromium headless em Linux aprovados. TESTAR no Windows. A demo lê os arquivos de examples/, não o documento salvo no navegador pelo Studio.

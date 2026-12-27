@@ -71,3 +71,23 @@ test('entering a region is reported once with its event',()=>{
   s.order({kind:'move',agentId:'ana',x:2,y:0});
   assert.deepEqual(run(s,5).filter(e=>e.type==='region.entered'),[{type:'region.entered',regionId:'spot',entityId:'ana',eventId:'hi'}]);
 });
+
+import {actionCatalogue,EventRunner} from '../packages/core/events.ts';
+import {newStep} from '../packages/core/event-editor.ts';
+import {previewPort} from '../packages/studio/preview-port.ts';
+import {TriggerDispatcher,regionTriggers} from '../packages/core/triggers.ts';
+const silent={showDialogue:async()=>{},chooseDialogue:async()=>'sim'};
+test('Studio preview supports every catalogue action with its default step',async()=>{
+  const other={id:'other',steps:[]};
+  for(const action of actionCatalogue()){
+    const step=newStep(action.id,{entityIds:['ana'],recipeIds:['other']});
+    if('durationMs'in step)step.durationMs=0;
+    await new EventRunner().run({id:'root',steps:[step]},previewPort(silent,()=>{}),['ana'],[other]);
+  }
+});
+test('scene regions dispatch through TriggerDispatcher',async()=>{
+  const regions=[{id:'spot',eventId:'hi'},{id:'empty'}],lines:string[]=[];
+  const d=new TriggerDispatcher(regionTriggers(regions),[{id:'hi',steps:[{action:'camera.reset',durationMs:0}]}],['ana']);
+  const result=await d.dispatch({type:'region.enter',regionId:'spot',entityId:'ana'},new EventRunner(),previewPort(silent,l=>lines.push(l)));
+  assert.deepEqual(result.executed,['region-spot']);assert.deepEqual(lines,['câmera: normal']);
+});

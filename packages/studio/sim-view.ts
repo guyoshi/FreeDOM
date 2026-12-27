@@ -5,7 +5,7 @@ import {key} from '../core/model.ts';
 import {history} from './store.ts';
 import {h,button,select} from './dom.ts';
 import {drawScene,cellAt} from './canvas.ts';
-import {playEvent,eventRunning,resetEventState} from './preview.ts';
+import {playRegion,eventRunning,resetEventState} from './preview.ts';
 import type {App} from './main.ts';
 const SAVE='freedom:studio:sim:v1';
 let sim:Simulation|null=null,built='',selected='',target='',timer=0,speed=300,priority=50,repeat=1,draft:string|null=null;
@@ -55,7 +55,7 @@ export function simView(app:App):Node[]{
       log.push(`${event.entityId} entrou em ${event.regionId}`);
       if(event.eventId&&!eventRunning()){
         const resume=!!timer;pause();
-        try{await playEvent(event.eventId,doc.recipes,doc.project.scene.entities.map(e=>e.id),l=>log.push(l));}catch(e){app.message(e);}
+        try{await playRegion(event.regionId,event.entityId,doc.project.scene.regions??[],doc.recipes,doc.project.scene.entities.map(e=>e.id),l=>log.push(l));}catch(e){app.message(e);}
         if(canvas.isConnected){update();if(resume)play();}
       }
     }else log.push(`ordem #${event.seq} ${event.type==='order.done'?'concluída':'falhou: '+event.reason}`);
