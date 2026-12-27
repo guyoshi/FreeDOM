@@ -1,6 +1,6 @@
 # Roadmap do FreeDOM — sequência de desenvolvimento
 
-Atualização 27/12/2026, v0.6.0 (pré-alpha de fundação). Este documento e VALIDATION.md são a orientação para qualquer IA que continue o projeto. Não pular etapas por pressa de lançar. A versão do motor não mede a quantidade de features completas.
+Atualização 27/12/2026, v0.7.0 (pré-alpha de fundação). Este documento e VALIDATION.md são a orientação para qualquer IA que continue o projeto. Não pular etapas por pressa de lançar. A versão do motor não mede a quantidade de features completas.
 
 ## Estado atual
 
@@ -12,6 +12,8 @@ Atualização 27/12/2026, v0.6.0 (pré-alpha de fundação). Este documento e VA
 - v0.5: skills oficiais sincronizadas, índice Phaser e monitor semanal; gatilhos por dados, cancelamento cooperativo e câmera follow/bounds.
 
 - v0.6: condições compostas, templates, chaves por instância, localização de receitas e presets; API de workspace e módulo; estúdio visual de sprites; busca integral das referências. Integração das etapas 5–8 da outra IA preservada.
+
+- v0.7: estúdio de efeitos e áudio, oito ações no catálogo, presets e limpeza de recursos, sem dependências novas.
 
 ## Ordem e critérios de aceitação
 
@@ -26,7 +28,7 @@ Atualização 27/12/2026, v0.6.0 (pré-alpha de fundação). Este documento e VA
 | 7 | Motor de ordens/tarefas | Primeira fatia: fila, prioridades, reservas, cancelar/replanejar, habilidade, progresso, autonomia, testes; faltam indicadores no runtime. Gate: Fila, prioridades, reservas, cancelar/replanejar, habilidade e progresso, indicadores, comportamento autônomo, testes de concorrência |
 | 8 | Editor de eventos e diálogo | Primeira fatia: busca, formulários, ramos, referências, prévia; faltam modelos, localização, edição in situ, prévia gráfica. Gate: Busca no catálogo, ramos/condições, parâmetros, modelos, referências, edição in situ, prévia; sem scripts por cena |
 | 9 | Interface de jogo, input e acessibilidade | UI reutilizável, seleção, mouse/teclado/controle, escala, menus, idioma e configuração |
-| 10 | Áudio e estúdio de efeitos | Mixagem/cues, partículas/clima, iluminação/oclusão, transições, shaders e presets; profiling, limites de recursos |
+| 10 | Áudio e estúdio de efeitos | Base funcional v0.7: cues/mix, luzes pontuais, shaders nativos, clima, transições iniciais, presets, preview, export e limites. Gate restante: oclusão, ciclo dia/noite, GLSL/material por objeto, transições entre cenas, mixer persistente/crossfade, integração ao workspace e profiling em hardware. |
 | 11 | Provas de reutilização | Simulador de ilha e microcenário narrativo autoral inspirado nas necessidades Tinkos; ambos usam as mesmas ferramentas e módulos, sem código duplicado |
 | 12 | Desempenho, robustez e distribuição 2D | Culling, chunks, atlas, memória, LOD, benchmarks, saves/versionamento, recuperação, testes Windows, desktop/Steam, export web, documentação de uso |
 | 13 | Prova de portabilidade Unity | Adaptador equivalente C#, importar mapa/entidades/animações/eventos/saves; comparar fixtures e métricas; não prometer port automático |
@@ -43,4 +45,4 @@ Atualização 27/12/2026, v0.6.0 (pré-alpha de fundação). Este documento e VA
 
 ## Próxima ação concreta
 
-Etapas 2–4 têm uma primeira entrega funcional testável, com contratos documentados; a outra IA pode continuar usando essas bases. Não chamar de editor completo ou engine 1.0. Próximo foco: vincular atlas/animação a entidades no Studio/runtime e validar o fluxo completo de criação; depois etapa 9 (input/UI/acessibilidade) e 10 (efeitos e áudio). Etapas 5–8 têm primeira fatia da outra IA; coordenar por branches e preservar seus módulos. Não iniciar 3D.
+Etapas 2–4 têm uma primeira entrega funcional testável, com contratos documentados; a outra IA pode continuar usando essas bases. Não chamar de editor completo ou engine 1.0. Próximo foco: vincular atlas/animação a entidades no Studio/runtime e validar o fluxo completo de criação; depois etapa 9 (input/UI/acessibilidade). A etapa 10 foi antecipada por pedido do autor; consultar gates restantes em EFFECTS.md. Etapas 5–8 têm primeira fatia da outra IA; coordenar por branches e preservar seus módulos. Não iniciar 3D.

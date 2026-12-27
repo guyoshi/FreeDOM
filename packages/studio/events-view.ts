@@ -20,6 +20,10 @@ export function eventsView(app:App):Node[]{
     let control:Node;
     if((referenceFields as readonly string[]).includes(name))control=select([...(optional?[['','nada'] as const]:[]),...ids.map(i=>[i,i] as const)],String(value??''),v=>set(v||undefined));
     else if(name==='entityId')control=select(entityIds.map(i=>[i,i] as const),String(value??''),set);
+    else if(['bus','weather','filter'].includes(name)){
+      const schema=actionCatalogue().find(a=>a.id===step.action)?.schema as {properties?:Record<string,{enum?:string[]}>};
+      control=select((schema.properties?.[name]?.enum??[]).map(v=>[v,v] as const),String(value),set);
+    }else if(typeof value==='boolean'&&name!=='value'&&name!=='equals')control=select([['true','sim'],['false','não']],String(value),v=>set(v==='true'));
     else if(name==='direction')control=select([['in','entrar'],['out','sair']],String(value),set);
     else if(name==='value'||name==='equals'){
       // Scalar values keep their JSON type.

@@ -46,3 +46,6 @@ Uma região com `eventId` vira um gatilho `region.enter` (`regionTriggers`, id `
 - Presets câmera focus/follow em cameraTemplates são templates comuns que chamam ações existentes. Não criar uma classe por preset.
 - `npm run compile:events -- examples/island/event-package.json examples/island/project.json en-GB` gera biblioteca JSON executável; use locale pt-BR/en-GB. A biblioteca resultante pode ser importada em Studio como lista de receitas. Preservar pacote autoral como fonte de verdade; não editar o resultado para corrigir lógica do template. Troca de idioma requer recompilar/recarregar receitas; não há runtime de tradução de UI inteira nem seletor visual de templates/localização nesta edição.
 - A outra IA integrou region.enter através do TriggerDispatcher. Para sinais de simulação, usar contratos existentes e não duplicar motor. Testes cobrem escopos, fallback, condições e validação.
+
+## Efeitos v0.7
+O catálogo inclui audio.play/stop/mix, lighting.point/remove, weather.set, filter.set e fx.clear. Todos delegam a EventPort.applyEffect. Presets e schema de assets em core/effects.ts, ver EFFECTS.md. Ações persistentes não são revertidas automaticamente no cancelamento.

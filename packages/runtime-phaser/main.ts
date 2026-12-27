@@ -4,7 +4,7 @@ import {renderModuleCatalogue} from './module-view.ts';
 import { DialogueView } from './dialogue.ts';
 import choiceDemo from '../../examples/island/choice-event.json';
 import eventLibrary from '../../examples/island/event-library.json';
-import { Visuals } from './visuals.ts';
+import { Effects } from './effects.ts';
 import visualDemo from '../../examples/island/visual-event.json';
 import { validPoint, enteredRegions } from '../core/model.ts';
 import { World } from '../core/world.ts';
@@ -33,18 +33,19 @@ const colors:Record<string,number>={water:0x397d91,sand:0xd9c38b,grass:0x86b579,
 class Island extends Phaser.Scene {
   private people=new Map<string,Phaser.GameObjects.Container>();
   create(){
-    const visuals=new Visuals(this);
+    const effects=new Effects(this),visuals=effects.visuals;
+    const lit=effects.lightable.bind(effects);
     const t=map.tileSize;
     const camera=new CameraController(this,map.width*t,map.height*t);
     for(let y=0;y<map.height;y++)for(let x=0;x<map.width;x++){
       const n=map.tiles[y*map.width+x];
-      this.add.rectangle(x*t+t/2,y*t+t/2,t,t,colors[n]??0x777777).setStrokeStyle(1,0x243b36,0.12);
-      if(n==='tree'){this.add.rectangle(x*t+t/2,y*t+29,6,16,0x755938);this.add.circle(x*t+t/2,y*t+19,15,0x4c8051);}
+      lit(this.add.rectangle(x*t+t/2,y*t+t/2,t,t,colors[n]??0x777777).setStrokeStyle(1,0x243b36,0.12));
+      if(n==='tree'){lit(this.add.rectangle(x*t+t/2,y*t+29,6,16,0x755938));lit(this.add.circle(x*t+t/2,y*t+19,15,0x4c8051));}
     }
     for(const e of map.entities){
       const shadow=this.add.ellipse(0,12,23,11,0x233d34,.3);
-      const body=this.add.circle(0,0,13,0xedcaa1).setStrokeStyle(2,0x304c47);
-      const head=this.add.circle(0,-8,8,0x754d37);
+      const body=lit(this.add.circle(0,0,13,0xedcaa1).setStrokeStyle(2,0x304c47));
+      const head=lit(this.add.circle(0,-8,8,0x754d37));
       const label=this.add.text(0,21,e.name,{fontSize:'11px',color:'#ffffff',stroke:'#273a36',strokeThickness:3}).setOrigin(.5);
       const c=this.add.container(0,0,[shadow,body,head,label]).setSize(t,t).setInteractive();
       c.on(Phaser.Input.Events.POINTER_DOWN,()=>{if(!runner.active){selected=e.id;this.refresh();}}); this.people.set(e.id,c);
@@ -69,10 +70,11 @@ class Island extends Phaser.Scene {
       if(button)button.disabled=true;
       const prior=camera.snapshot();
       try{const port:EventPort={
+        applyEffect:(e,signal)=>effects.apply(e,signal),
         shakeCamera:(ms,intensity,signal)=>visuals.shake(ms,intensity,signal),
         flashCamera:(ms,color,signal)=>visuals.flash(ms,color,signal),
         fadeCamera:(dir,ms,color,signal)=>visuals.fade(dir,ms,color,signal),
-        setAmbientLight:color=>visuals.ambient(color),
+        setAmbientLight:color=>effects.ambient(color),
         burstParticles:(id,count,color,signal)=>{const e=world.snapshot().entities.find(e=>e.id===id)!;return visuals.burst((e.x+.5)*map.tileSize,(e.y+.5)*map.tileSize,count,color,signal);},
         focusCamera:(id,zoom,ms,signal)=>{const e=world.snapshot().entities.find(e=>e.id===id)!;return camera.focus((e.x+.5)*map.tileSize,(e.y+.5)*map.tileSize,zoom,ms,signal);},
         resetCamera:(ms,signal)=>camera.focus(map.width*map.tileSize/2,map.height*map.tileSize/2,1,ms,signal),

@@ -4,9 +4,9 @@ Decisão 27/12/2026: Phaser é o único runtime previsto nesta fase. Three.js n�
 
 | Ferramenta | Uso | Estado real |
 |---|---|---|
-| Phaser 4.3 Lighting | normal maps, ponto de luz, ambiente | adaptador inicial; teste gráfico pendente, mapa demo não tem normal maps |
-| Phaser 4 Filters | glow e futuros shaders próprios, bloom, blur, displacement | wrapper glow inicial com filtros internos; outros planejados |
-| Phaser Particles | pooling de partículas, presets, chuva/fumaça/fogo | burst com pool fixo implementado; presets climáticos futuros |
+| Phaser 4.3 Lighting | normal maps, ponto de luz, ambiente | luz ambiente/pontual testada na prévia; normal maps e oclusão pendentes |
+| Phaser 4 Filters | glow e futuros shaders próprios, bloom, blur, displacement | filtros nativos de cor, blur, pixelate e vinheta testados; GLSL autoral futuro |
+| Phaser Particles | pooling de partículas, presets, chuva/fumaça/fogo | burst com pool fixo e clima chuva/neve/poeira |
 | Phaser Tweens/camera | pan, zoom, fade, flash e shake | ações no catálogo e adaptador; teste gráfico pendente |
 | Phaser Texture Manager | compartilhamento e descarte seguro de texturas | textura de partícula compartilhada; controle de leases genérico testado, integração global futura |
 | Rex Plugins para Phaser 4 (opcional) | transições complexas e módulos seletivos | plugin v3 removido por incompatibilidade e vulnerabilidades transitivas; versão v4 somente se houver necessidade |
@@ -24,7 +24,7 @@ Decisão 27/12/2026: Phaser é o único runtime previsto nesta fase. Three.js n�
 - Partículas: emitter compartilhado, limites, presets de clima, impacto, coleta, fumaça, folhas, faíscas.
 - Transições: fade, circular, cortina, dissolve, cross-fade, troca de cena, restore e cancelamento. Rex opcional e apenas nos casos necessários.
 - Desempenho: pool, gerenciamento de recursos e contagem de referências, descarte de scene, atlas, culling, chunks, simulation LOD, perfis de qualidade, métricas FPS/memória aproximada. Não prometer medir VRAM precisa via JS. Separar renderização de simulação para moradores fora da câmera.
-- Estúdio Visual Effects: catálogo de presets editável e prévia; CLI/MCP usam os mesmos parâmetros. Interface permanece futura.
+- Estúdio Visual Effects: catálogo de presets editável e prévia; CLI/MCP usam os mesmos parâmetros. Interface disponível em effects.html (v0.7), ver EFFECTS.md.
 - Ações implementadas ficam visíveis por npm run catalogue, com JSON Schema gerado diretamente do Zod; nunca listar ações planejadas como executáveis.
 - O adaptador retorna erro se uma capacidade não estiver disponível e o runner checa os métodos antes de iniciar uma sequência. Para validar uma receita e os IDs referenciados, usar npm run validate-event -- caminho.json caminho-do-projeto.json.
 
@@ -44,3 +44,5 @@ Depois do pipeline, use o manifesto e selecione os sourceIndex da mesma direçã
 ```
 
 Gera walk.gif e review.json em nova pasta. Compara pixels visíveis e região inferior entre quadros consecutivos, inclusive o fechamento do loop. Pode sinalizar quadros repetidos ou membros inferiores quase imóveis. Não identifica qual pé está à frente nem corrige anatomia. Revisar visualmente todas as direções e pedir poses distintas se faltarem. Ver docs/MODULES.md para instalação de módulos.
+
+Áudio Phaser: cues, loops, grupos de volume e prévia local, sem Howler. Veja docs/EFFECTS.md.

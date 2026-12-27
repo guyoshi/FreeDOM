@@ -1,5 +1,7 @@
 /** Single authority for event schemas, descriptions, reference traversal and execution. */
 import * as z from 'zod';
+import {effectSchemas,effectDescriptions} from './effects.ts';
+import type {EffectStep} from './effects.ts';
 import {conditionSchema,checkConditionBudget,evaluateCondition} from './conditions.ts';
 const nonempty=z.string().min(1).regex(/\S/);
 const identifier=z.string().regex(/^[a-z][a-z0-9_-]*$/).max(100);
@@ -27,6 +29,7 @@ export interface EventPort {
   burstParticles?(entityId:string,count:number,color:string,signal?:AbortSignal):Promise<void>;
   followCamera?(entityId:string,zoom:number,lerp:number,signal?:AbortSignal):Promise<void>;
   stopCameraFollow?(signal?:AbortSignal):Promise<void>;
+  applyEffect?(effect:EffectStep,signal?:AbortSignal):Promise<void>;
   finish?(outcome:EventOutcome):Promise<void>|void;
 }
 type Context={port:EventPort;values:Map<string,EventValue>;signal:AbortSignal;call(id:string):Promise<void>};
@@ -37,6 +40,7 @@ function writeState(ctx:Context,key:string,value:EventValue){
   if(!ctx.values.has(key)&&ctx.values.size>=10000)throw Error('Event state limit exceeded');
   ctx.values.set(key,value);
 }
+const effectAction=<S extends z.ZodType<EffectStep>>(schema:S,description:string)=>action(schema,description,(s,c)=>c.port.applyEffect!(s,c.signal),'applyEffect');
 const registry=Object.freeze({
   'dialogue.show':action(z.strictObject({action:z.literal('dialogue.show'),speaker:nonempty,text:nonempty}),'Show dialogue and wait for confirmation.',(s,c)=>c.port.showDialogue(s.speaker,s.text,c.signal),'showDialogue'),
   'dialogue.choose':action(z.strictObject({action:z.literal('dialogue.choose'),speaker:nonempty,text:nonempty,choices:choiceList,storeAs:identifier}),'Wait for a choice and store its stable ID.',async(s,c)=>{
@@ -63,6 +67,14 @@ const registry=Object.freeze({
   'camera.flash':action(z.strictObject({action:z.literal('camera.flash'),durationMs:duration,color}),'Flash camera using an RGB color.',(s,c)=>c.port.flashCamera!(s.durationMs,s.color,c.signal),'flashCamera'),
   'transition.fade':action(z.strictObject({action:z.literal('transition.fade'),direction:z.enum(['in','out']),durationMs:duration,color}),'Fade the current view in or out.',(s,c)=>c.port.fadeCamera!(s.direction,s.durationMs,s.color,c.signal),'fadeCamera'),
   'lighting.ambient':action(z.strictObject({action:z.literal('lighting.ambient'),color}),'Set ambient light color (requires lightable sprites).',(s,c)=>c.port.setAmbientLight!(s.color,c.signal),'setAmbientLight'),
+  'audio.play':effectAction(effectSchemas['audio.play'],effectDescriptions['audio.play']),
+  'audio.stop':effectAction(effectSchemas['audio.stop'],effectDescriptions['audio.stop']),
+  'audio.mix':effectAction(effectSchemas['audio.mix'],effectDescriptions['audio.mix']),
+  'lighting.point':effectAction(effectSchemas['lighting.point'],effectDescriptions['lighting.point']),
+  'lighting.remove':effectAction(effectSchemas['lighting.remove'],effectDescriptions['lighting.remove']),
+  'weather.set':effectAction(effectSchemas['weather.set'],effectDescriptions['weather.set']),
+  'filter.set':effectAction(effectSchemas['filter.set'],effectDescriptions['filter.set']),
+  'fx.clear':effectAction(effectSchemas['fx.clear'],effectDescriptions['fx.clear']),
   'particles.burst':action(z.strictObject({action:z.literal('particles.burst'),entityId:nonempty,count:z.number().int().min(1).max(100),color}),'Short pooled particle burst at an entity.',(s,c)=>c.port.burstParticles!(s.entityId,s.count,s.color,c.signal),'burstParticles')
 });
 type Registry=typeof registry;

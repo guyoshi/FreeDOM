@@ -45,3 +45,6 @@ Consultar docs/LIBRARIES.md. Usar Zod como autoridade de schemas, gerar JSON Sch
 - Projetos/módulos: docs/AUTHORING.md, npm run author -- catalogue; dry-run antes de escrever. Workspace exporta mapa/eventos/regras/módulos.
 - Templates/locale/presets: npm run compile:events; fonte autoral em pacote JSON, biblioteca compilada derivada.
 - Sprites: docs/SPRITE_STUDIO.md, use pipeline local e QA sem duplicar processamento; importar/exportar atlas + manifesto.
+
+## Efeitos e áudio v0.7
+- Ler docs/EFFECTS.md e .agents/skills/freedom-effects/SKILL.md. Antes de programar, buscar ações existentes em npm run effects -- catalogue, npm run catalogue e presets em packages/core/effects.ts. Use Effects por cena, preloadCues para assets autorizados, receitas parametrizadas e o estúdio /effects.html. Não duplicar rotinas por cena nem declarar oclusão/GLSL personalizado ou mixer entre cenas implementados.

@@ -51,3 +51,5 @@ Mapa → Unity Tilemap/colliders; coordenadas e pivôs convertidos por adaptador
 - Autoria de workspace/módulos: packages/core/authoring.ts, tools/author.ts, docs/AUTHORING.md; Studio consome workspace.
 - Templates de evento e condições: packages/core/event-templates.ts, conditions.ts, docs/EVENTS.md.
 - Atlas/animações: packages/core/sprite-animation.ts; tools/sprites/editor_bridge.py chama pipeline e QA; packages/runtime-phaser/sprite-animations.ts; docs/SPRITE_STUDIO.md.
+
+- Efeitos e áudio: packages/core/effects.ts (schemas, mixer, presets e manifesto), packages/runtime-phaser/effects.ts (adaptador e ciclo de vida), effects.html e packages/studio/effects-view.ts (autoria). docs/EFFECTS.md.

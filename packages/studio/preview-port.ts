@@ -9,6 +9,7 @@ export function previewPort(dialogue:PreviewDialogue,log:(line:string)=>void):Ev
     followCamera:(e,z)=>note(`câmera: seguindo ${e}, zoom ${z}`),stopCameraFollow:()=>note('câmera: parou de seguir'),
     wait:ms=>new Promise(resolve=>setTimeout(resolve,ms)),shakeCamera:()=>note('câmera: tremor'),
     flashCamera:(_,c)=>note('flash '+c),fadeCamera:(d,_,c)=>note(`fade ${d} ${c}`),
+    applyEffect:e=>note(JSON.stringify(e)),
     setAmbientLight:c=>note('luz ambiente '+c),burstParticles:(e,n)=>note(`${n} partículas em ${e}`)
   };
 }

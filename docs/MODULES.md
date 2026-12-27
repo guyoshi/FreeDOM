@@ -24,3 +24,6 @@ Catálogo tipado, CLI JSON e lista consultável no protótipo. Instalação opci
 
 ## v0.6
 Tela /projects.html e API authoring.ts gerenciam seleção por workspace. Módulos obrigatórios não podem ser desativados; opcionais/planejados se tornam solicitações para a IA avaliar/instalar, não recursos ativos automaticamente. Export/import workspace preserva as escolhas. Veja docs/AUTHORING.md. A ativação efetiva runtime e redução automática do build continuam futuros.
+
+## v0.7
+Áudio passa a parcial integrado por cues/mix/loops, por padrão recomendado no perfil 2D. Filtros, luzes, clima e presets têm estúdio visual e adaptador; não houve dependência nova. Ativação seletiva do bundle permanece futura. Ver EFFECTS.md.
