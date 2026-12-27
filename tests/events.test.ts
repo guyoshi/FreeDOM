@@ -37,3 +37,25 @@ test('module catalogue has distinct IDs, core for both profiles and no active 3d
  assert.equal(modules.find(m=>m.id==='world3d')?.availability,'planned');
  assert.equal(modules.find(m=>m.id==='rex')?.availability,'optional');
 });
+
+import {EventCancelled} from '../packages/core/events.ts';
+import {TriggerDispatcher} from '../packages/core/triggers.ts';
+test('cancellation passes a signal, rolls back event values and holds the lock during cleanup',async()=>{
+ const runner=new EventRunner();const calls:string[]=[];let entered!:()=>void;
+ const started=new Promise<void>(r=>entered=r);
+ const p=port(calls);
+ p.wait=async(_ms,signal)=>new Promise<void>((_r,reject)=>{entered();signal!.addEventListener('abort',()=>reject(signal!.reason),{once:true});});
+ p.finish=outcome=>{calls.push(outcome);assert.equal(runner.active,true);};
+ const pending=runner.run({id:'cancel',steps:[{action:'state.set',key:'temp',value:1},{action:'wait',durationMs:1000},{action:'dialogue.show',speaker:'a',text:'b'}]},p);
+ await started;assert.ok(runner.cancel());assert.equal(runner.cancel(),false);
+ await assert.rejects(pending,EventCancelled);assert.deepEqual(calls,['cancelled']);assert.equal(runner.active,false);assert.deepEqual(runner.snapshot().values,[]);
+});
+test('trigger dispatch prioritizes, persists once, and validates all recipe references',async()=>{
+ const recipes=[{id:'one',steps:[{action:'dialogue.show',speaker:'a',text:'one'}]},{id:'two',steps:[{action:'dialogue.show',speaker:'a',text:'two'}]}];
+ const triggers=[{id:'low',when:{type:'interaction',targetId:'a'},recipeId:'two'},{id:'high',when:{type:'interaction',targetId:'a'},recipeId:'one',once:true,priority:5}];
+ const calls:string[]=[];const d=new TriggerDispatcher(triggers,recipes);
+ assert.deepEqual((await d.dispatch({type:'interaction',targetId:'a'},new EventRunner(),port(calls))).executed,['high','low']);
+ const restored=new TriggerDispatcher(triggers,recipes,undefined,d.snapshot());
+ await restored.dispatch({type:'interaction',targetId:'a'},new EventRunner(),port(calls));assert.deepEqual(calls,['a:one','a:two','a:two']);
+ assert.throws(()=>new TriggerDispatcher([{...triggers[0],recipeId:'bad'}],recipes),/Missing trigger recipe/);
+});

@@ -1,6 +1,6 @@
 {
   "name": "freedom-game-engine",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -16,7 +16,10 @@
     "check:phaser": "node tools/check-phaser.mjs",
     "modules": "node tools/modules.ts",
     "scene-edit": "node tools/scene-edit.ts",
-    "simulate": "node tools/simulate.ts"
+    "simulate": "node tools/simulate.ts",
+    "postinstall": "node tools/sync-phaser-skills.mjs",
+    "phaser:skills": "node tools/sync-phaser-skills.mjs",
+    "phaser:references": "node tools/phaser-references.mjs"
   },
   "dependencies": {
     "phaser": "4.3.0",

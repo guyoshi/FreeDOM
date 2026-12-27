@@ -36,6 +36,13 @@ O primeiro núcleo está testado em Node 24, mas o Windows do usuário, port Uni
 - Catálogo de módulos em JSON + visual, sem instalação/ativação pelo editor. 3D somente planejado; não implementado. Skills locais de módulos e sprites adicionadas; as 33 upstream continuam na dependência fixada.
 - Windows local, editor completo, gatilhos/cancelamento, câmera follow, iluminação/glow exercitados em cena, Steam/Unity não validados nesta release. A execução do CI depende do GitHub.
 
+## v0.5.0 — 27/12/2026
+
+- Phaser atual confirmado 4.3.0; 33 skills com metadados compatíveis sincronizadas para Codex e Claude a partir do pacote instalado. Snapshot de referência real: 325 links de tutoriais/categorias e 3372 caminhos de código no índice oficial; refresh online e busca offline testados. Workflow semanal com artifact e issue configurado, execução remota ainda não confirmada.
+- 15 ações registradas; TriggerDispatcher com interação/região/sinal/tick exato, prioridade, once, snapshot; demo de interação. Cancelamento cooperativo, lock até finish, restauração de câmera e efeitos transitórios em cancelamento, follow/bounds e reset. Não há integração automática com scheduler/regiões; params/escopo, condições compostas, presets e rollback externo pendentes.
+- 23 testes Node aprovados, build e validações de projeto/receita aprovadas; npm audit: zero vulnerabilidades. Avisos de bundle ~2,07 MB minificado e comentários Zod permanecem.
+- Smoke Chromium headless WebGL por software aprovado: interação por gatilho, cancelamento de modal, desbloqueio do movimento, diálogo com escolha concluído, camera follow/reset, cancelamento de FX e diálogo antigo. Windows local e CI remoto ainda pendentes; não implementar etapas 5–8 neste incremento.
+
 ## Studio e simulação (etapas 5–8, primeira fatia) — 27/12/2026
 
 - 28 testes Node aprovados (9 novos em tests/authoring.test.ts); tsc e build Vite aprovados, incluindo studio.html.

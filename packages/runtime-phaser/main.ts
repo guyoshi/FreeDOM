@@ -8,13 +8,23 @@ import { Visuals } from './visuals.ts';
 import visualDemo from '../../examples/island/visual-event.json';
 import { validPoint } from '../core/model.ts';
 import { World } from '../core/world.ts';
-import { EventRunner } from '../core/events.ts';
+import {CameraController} from './camera.ts';
+import {cancellable} from './cancellable.ts';
+import { EventCancelled, EventRunner } from '../core/events.ts';
+import type {EventPort} from '../core/events.ts';
+import {TriggerDispatcher} from '../core/triggers.ts';
+import triggerData from '../../examples/island/triggers.json';
+import followDemo from '../../examples/island/follow-event.json';
+import resetCameraDemo from '../../examples/island/reset-camera-event.json';
 import welcome from '../../examples/island/welcome-event.json';
 import data from '../../examples/island/project.json';
 let world=new World(data);
 const map=world.scene();
 let selected=map.entities[0].id;
 let runner=new EventRunner();
+const triggerRecipes=[choiceDemo,...eventLibrary];
+const newDispatcher=(saved?:unknown)=>new TriggerDispatcher(triggerData,triggerRecipes,map.entities.map(e=>e.id),saved);
+let dispatcher=newDispatcher();
 const dialogue=new DialogueView();
 const status=document.getElementById('status')!;
 const colors:Record<string,number>={water:0x397d91,sand:0xd9c38b,grass:0x86b579,path:0xbba676,tree:0x34694a};
@@ -23,6 +33,7 @@ class Island extends Phaser.Scene {
   create(){
     const visuals=new Visuals(this);
     const t=map.tileSize;
+    const camera=new CameraController(this,map.width*t,map.height*t);
     for(let y=0;y<map.height;y++)for(let x=0;x<map.width;x++){
       const n=map.tiles[y*map.width+x];
       this.add.rectangle(x*t+t/2,y*t+t/2,t,t,colors[n]??0x777777).setStrokeStyle(1,0x243b36,0.12);
@@ -46,35 +57,37 @@ class Island extends Phaser.Scene {
       const moved=world.step([{type:'move',entityId:e.id,to}]);
       this.refresh(moved.length?'':'Caminho bloqueado.');
     });
-    document.getElementById('save')!.onclick=()=>{if(runner.active)return;try{localStorage.setItem('freedom:island-demo:v1',JSON.stringify({world:world.snapshot(),events:runner.snapshot()}));this.refresh('Salvo neste navegador.');}catch{this.refresh('Não foi possível salvar.');}};
-    document.getElementById('load')!.onclick=()=>{if(runner.active)return;try{const s=localStorage.getItem('freedom:island-demo:v1');if(!s){this.refresh('Nenhum save encontrado.');return;}const saved=JSON.parse(s);const nextWorld=new World(data,saved.world??saved);const nextRunner=new EventRunner(saved.events);world=nextWorld;runner=nextRunner;this.refresh('Save carregado.');}catch{this.refresh('Save inválido.');}};
-    document.getElementById('reset')!.onclick=()=>{if(runner.active)return;world=new World(data);runner=new EventRunner();this.refresh('Ilha reiniciada.');};
-    const runRecipe=async(recipe:unknown,button:HTMLButtonElement)=>{
+    document.getElementById('save')!.onclick=()=>{if(runner.active)return;try{localStorage.setItem('freedom:island-demo:v1',JSON.stringify({world:world.snapshot(),events:runner.snapshot(),triggers:dispatcher.snapshot()}));this.refresh('Salvo neste navegador.');}catch{this.refresh('Não foi possível salvar.');}};
+    document.getElementById('load')!.onclick=()=>{if(runner.active)return;try{const s=localStorage.getItem('freedom:island-demo:v1');if(!s){this.refresh('Nenhum save encontrado.');return;}const saved=JSON.parse(s);const nextWorld=new World(data,saved.world??saved);const nextRunner=new EventRunner(saved.events);const nextDispatcher=newDispatcher(saved.triggers);world=nextWorld;runner=nextRunner;dispatcher=nextDispatcher;this.refresh('Save carregado.');}catch{this.refresh('Save inválido.');}};
+    document.getElementById('reset')!.onclick=()=>{if(runner.active)return;world=new World(data);runner=new EventRunner();dispatcher=newDispatcher();this.refresh('Ilha reiniciada.');};
+    const runRecipe=async(recipe:unknown,button:HTMLButtonElement,interaction=false)=>{
       if(runner.active)return;
       button.disabled=true;
-      try{await runner.run(recipe,{
-        shakeCamera:(ms,intensity)=>visuals.shake(ms,intensity),
-        flashCamera:(ms,color)=>visuals.flash(ms,color),
-        fadeCamera:(dir,ms,color)=>visuals.fade(dir,ms,color),
+      const prior=camera.snapshot();
+      try{const port:EventPort={
+        shakeCamera:(ms,intensity,signal)=>visuals.shake(ms,intensity,signal),
+        flashCamera:(ms,color,signal)=>visuals.flash(ms,color,signal),
+        fadeCamera:(dir,ms,color,signal)=>visuals.fade(dir,ms,color,signal),
         setAmbientLight:color=>visuals.ambient(color),
-        burstParticles:(id,count,color)=>{const e=world.snapshot().entities.find(e=>e.id===id)!;return visuals.burst((e.x+.5)*map.tileSize,(e.y+.5)*map.tileSize,count,color);},
-        focusCamera:(id,zoom,ms)=>{const e=world.snapshot().entities.find(e=>e.id===id)!;return this.cameraTo((e.x+.5)*map.tileSize,(e.y+.5)*map.tileSize,zoom,ms);},
-        resetCamera:ms=>this.cameraTo(map.width*map.tileSize/2,map.height*map.tileSize/2,1,ms),
-        wait:ms=>new Promise(resolve=>this.time.delayedCall(ms,()=>resolve())),
-        showDialogue:(speaker,line)=>dialogue.show(speaker,line),
-        chooseDialogue:(speaker,line,choices)=>dialogue.choose(speaker,line,choices)
-      },world.snapshot().entities.map(e=>e.id),eventLibrary);this.refresh('Evento concluído.');}
-      catch(e){this.refresh(String(e));}finally{button.disabled=false;}
+        burstParticles:(id,count,color,signal)=>{const e=world.snapshot().entities.find(e=>e.id===id)!;return visuals.burst((e.x+.5)*map.tileSize,(e.y+.5)*map.tileSize,count,color,signal);},
+        focusCamera:(id,zoom,ms,signal)=>{const e=world.snapshot().entities.find(e=>e.id===id)!;return camera.focus((e.x+.5)*map.tileSize,(e.y+.5)*map.tileSize,zoom,ms,signal);},
+        resetCamera:(ms,signal)=>camera.focus(map.width*map.tileSize/2,map.height*map.tileSize/2,1,ms,signal),
+        followCamera:async(id,zoom,lerp)=>{camera.follow(this.people.get(id)!,zoom,lerp);},
+        stopCameraFollow:async()=>camera.stop(),
+        wait:(ms,signal)=>{let timer:Phaser.Time.TimerEvent|undefined;return cancellable(signal,done=>{timer=this.time.delayedCall(ms,done);},()=>timer?.remove(false));},
+        showDialogue:(speaker,line,signal)=>dialogue.show(speaker,line,signal),
+        chooseDialogue:(speaker,line,choices,signal)=>dialogue.choose(speaker,line,choices,signal),
+        finish:outcome=>{if(outcome!=='completed'){visuals.resetTransient();camera.restore(prior);}}
+      };
+      if(interaction){const result=await dispatcher.dispatch({type:'interaction',targetId:selected},runner,port);this.refresh(result.executed.length?'Evento concluído.':'Nenhum evento para este habitante.');}
+      else{await runner.run(recipe,port,world.snapshot().entities.map(e=>e.id),eventLibrary);this.refresh('Evento concluído.');}}
+      catch(e){this.refresh(e instanceof EventCancelled?'Evento cancelado.':String(e));}finally{button.disabled=false;}
     };
-    for(const [id,recipe] of [['event',welcome],['visual-event',visualDemo],['choice-event',choiceDemo]] as const){const b=document.getElementById(id) as HTMLButtonElement;b.onclick=()=>void runRecipe(recipe,b);}
+    for(const [id,recipe] of [['event',welcome],['visual-event',visualDemo],['choice-event',choiceDemo],['follow-event',followDemo],['reset-camera',resetCameraDemo]] as const){const b=document.getElementById(id) as HTMLButtonElement;b.onclick=()=>void runRecipe(recipe,b);}
+    const interactButton=document.getElementById('interact') as HTMLButtonElement;interactButton.onclick=()=>void runRecipe(undefined,interactButton,true);
+    document.getElementById('cancel-event')!.onclick=()=>runner.cancel();
+    document.getElementById('cancel-dialogue')!.onclick=()=>runner.cancel();
     this.refresh();
-  }
-  cameraTo(x:number,y:number,zoom:number,duration:number):Promise<void>{
-    const cam=this.cameras.main;
-    return new Promise(resolve=>{
-      // Phaser camera scroll is expressed relative to the unzoomed viewport center.
-      this.tweens.add({targets:cam,scrollX:x-cam.width/2,scrollY:y-cam.height/2,zoom,duration,ease:'Sine.easeInOut',onComplete:()=>resolve()});
-    });
   }
   refresh(message=''){
     for(const e of world.snapshot().entities){const c=this.people.get(e.id)!;c.setPosition((e.x+.5)*map.tileSize,(e.y+.5)*map.tileSize);(c.list[1] as Phaser.GameObjects.Arc).setStrokeStyle(e.id===selected?3:2,e.id===selected?0xffffff:0x304c47);}

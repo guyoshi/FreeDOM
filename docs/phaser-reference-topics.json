@@ -1,0 +1,12 @@
+[
+ {"title":"Motor de eventos, escolhas e narrativa","tags":["event","choice","dialogue","narrative","camera","evento","diálogo"],"url":"https://phaser.io/tutorials","guide":"Narrative and Choice; branching dialogue, companion approval and knowledge gating"},
+ {"title":"Economia, inventário, receitas e construção","tags":["economia","inventory","crafting","building","recursos","plantio"],"url":"https://phaser.io/tutorials","guide":"Building, Crafting and Creation; Resources and Economy; Strategy and Management"},
+ {"title":"Progressão e experiência","tags":["habilidades","skills","progression","xp","growth","attributes"],"url":"https://phaser.io/tutorials","guide":"Progression and Growth; attributes, derived stats, ability gating and upgrades"},
+ {"title":"Espaço, mapa e navegação","tags":["tilemap","mapa","navigation","path","fog","visibility","world"],"url":"https://phaser.io/tutorials","guide":"Space, Map and World; Movement and Traversal; Stealth and Perception"},
+ {"title":"Tempo, simulação e tarefas","tags":["time","tempo","simulation","scheduler","task","ordens"],"url":"https://phaser.io/tutorials","guide":"Physics and Simulation; Time and Tempo; Strategy and Management"},
+ {"title":"Câmeras, input e acessibilidade","tags":["camera","input","keyboard","gamepad","scale","ui"],"url":"https://phaser.io/oss/examples","guide":"Camera, Input, Scale Manager, Game Config, Scenes"},
+ {"title":"Sprites, atlas, máscaras e profundidade","tags":["sprites","animation","spritesheet","atlas","depth","atlas","mask"],"url":"https://phaser.io/oss/examples","guide":"Animation, Game Objects, Depth Sorting, Textures, Loader"},
+ {"title":"Filtros, partículas e iluminação","tags":["shader","filters","light","lighting","particles","effects","clima","sombra"],"url":"https://www.phaser.io/oss/examples/v4.3.0/filters","guide":"Filters; shadow, image light, gradient map, displacement, glow, wipe, normal tools"},
+ {"title":"Desempenho, pools e GPU","tags":["performance","pool","gpu","culling","render","memory"],"url":"https://phaser.io/oss/examples","guide":"Pools, Renderer, Tilemap GPU Layer and Sprite GPU Layer"},
+ {"title":"World3D (futuro)","tags":["world3d","3d","mesh","lighting","obj"],"url":"https://phaser.io/tutorials/world3d","guide":"Primitives, mesh hierarchies, lighting, controls, billboards and performance"}
+]

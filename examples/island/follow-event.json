@@ -1,0 +1,1 @@
+{"id":"follow-resident","steps":[{"action":"camera.follow","entityId":"resident-a","zoom":1.5,"lerp":0.12}]}

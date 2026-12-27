@@ -1,6 +1,6 @@
 # Roadmap do FreeDOM — sequência de desenvolvimento
 
-Atualização 27/12/2026, v0.4.0 (pré-alpha de fundação). Este documento e VALIDATION.md são a orientação para qualquer IA que continue o projeto. Não pular etapas por pressa de lançar. A versão do motor não mede a quantidade de features completas.
+Atualização 27/12/2026, v0.5.0 (pré-alpha de fundação). Este documento e VALIDATION.md são a orientação para qualquer IA que continue o projeto. Não pular etapas por pressa de lançar. A versão do motor não mede a quantidade de features completas.
 
 ## Estado atual
 
@@ -9,12 +9,14 @@ Atualização 27/12/2026, v0.4.0 (pré-alpha de fundação). Este documento e VA
 - v0.3: Phaser 4.3, skills oficiais, inicializador de porta automática, GitHub/Dependabot.
 - v0.4: escolhas/estado/condições/subeventos, validação do grafo, diálogo compartilhado, diagnóstico de sprites de caminhada, catálogo de bibliotecas/CLI e lista consultável. Nada disso implica editor completo.
 
+- v0.5: skills oficiais sincronizadas, índice Phaser e monitor semanal; gatilhos por dados, cancelamento cooperativo e câmera follow/bounds.
+
 ## Ordem e critérios de aceitação
 
 | Ordem | Etapa | Status / gate para concluir |
 |---|---|---|
 | 1 | Fundação, arquitetura e referência Tinkos | Parcial: core portátil, AGENTS, testes; ampliar auditoria privada quando disponível, sem alterar/publicar Tinkos |
-| 2 | Eventos, diálogos e câmera universais | EM CURSO: condições e escolhas iniciais; gatilhos, parâmetros, escopos, cancelamento, locks, restauração, follow/limites, presets, localização, logs e paridade de funções |
+| 2 | Eventos, diálogos e câmera universais | EM CURSO: condições, escolhas, gatilhos básicos, cancelamento, lock até limpeza e follow/limites iniciais; falta parâmetros/escopos, presets, localização, logs, integração com sinais de todos os sistemas e paridade |
 | 3 | API de autoria e gerenciamento de módulos | Catálogo/CLI inicial; projeto/criação/inspeção, schemas, dry-run, diff, undo, versões, transações, perfis 2D, dependências e manager, instalação segura pela IA; MCP opcional compartilhado |
 | 4 | Estúdio de sprites e animações 2D | Pipeline/diagnóstico inicial; importador, grid/recorte visual, limpeza, pivôs, animação por direção, atlas, preview, revisão quadro a quadro, QA e edição assistida; correção de poses com referência aprovada |
 | 5 | Estúdio de cenários | Primeira fatia (ver STUDIO.md): pintura, colisões, objetos, regiões, undo, import/export; faltam autotiles, links, iluminação, câmera de edição. Gate: Camadas, tiles/autotiles, objetos, colisões, links, regiões/gatilhos, iluminação, câmera de edição, paleta, undo, importação/exportação, prévia |
@@ -39,4 +41,4 @@ Atualização 27/12/2026, v0.4.0 (pré-alpha de fundação). Este documento e VA
 
 ## Próxima ação concreta
 
-Terminar etapa 2: gatilhos e cancelamento/restauração de controle, depois parâmetros/escopos de receitas e câmera follow/presets. Usar docs/EVENTS.md e AGENTS.md. Em seguida API de autoria e manager de módulos. Não começar implementação 3D ainda.
+Terminar etapa 2: parâmetros/escopos de receitas, condições compostas, câmera presets e teste de integração de sinais. Gatilhos básicos, cancelamento e follow já existem; ver docs/EVENTS.md. Usar docs/EVENTS.md e AGENTS.md. Em seguida API de autoria e manager de módulos. Não começar implementação 3D ainda. Etapas 5–8 foram reservadas pelo criador para outra IA; coordenar por branches e contratos, sem reescrever arquivos alheios.

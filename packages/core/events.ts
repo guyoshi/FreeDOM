@@ -11,19 +11,24 @@ const choiceList=z.array(choiceSchema).min(2).max(12).refine(a=>new Set(a.map(x=
 export type DialogueChoice=z.infer<typeof choiceSchema>;
 const stateSchema=z.strictObject({schemaVersion:z.literal(1),values:z.array(z.strictObject({key:identifier,value:scalarSchema})).max(10000).refine(a=>new Set(a.map(x=>x.key)).size===a.length,'Duplicate state key')});
 export type EventState=z.infer<typeof stateSchema>;
+export type EventOutcome='completed'|'cancelled'|'failed';
+export class EventCancelled extends Error{constructor(){super('Event cancelled');this.name='EventCancelled';}}
 export interface EventPort {
-  showDialogue(speaker:string,text:string):Promise<void>;
-  chooseDialogue?(speaker:string,text:string,choices:readonly DialogueChoice[]):Promise<string>;
-  focusCamera(entityId:string,zoom:number,durationMs:number):Promise<void>;
-  resetCamera(durationMs:number):Promise<void>;
-  wait(durationMs:number):Promise<void>;
-  shakeCamera?(durationMs:number,intensity:number):Promise<void>;
-  flashCamera?(durationMs:number,color:string):Promise<void>;
-  fadeCamera?(direction:'in'|'out',durationMs:number,color:string):Promise<void>;
-  setAmbientLight?(color:string):Promise<void>;
-  burstParticles?(entityId:string,count:number,color:string):Promise<void>;
+  showDialogue(speaker:string,text:string,signal?:AbortSignal):Promise<void>;
+  chooseDialogue?(speaker:string,text:string,choices:readonly DialogueChoice[],signal?:AbortSignal):Promise<string>;
+  focusCamera(entityId:string,zoom:number,durationMs:number,signal?:AbortSignal):Promise<void>;
+  resetCamera(durationMs:number,signal?:AbortSignal):Promise<void>;
+  wait(durationMs:number,signal?:AbortSignal):Promise<void>;
+  shakeCamera?(durationMs:number,intensity:number,signal?:AbortSignal):Promise<void>;
+  flashCamera?(durationMs:number,color:string,signal?:AbortSignal):Promise<void>;
+  fadeCamera?(direction:'in'|'out',durationMs:number,color:string,signal?:AbortSignal):Promise<void>;
+  setAmbientLight?(color:string,signal?:AbortSignal):Promise<void>;
+  burstParticles?(entityId:string,count:number,color:string,signal?:AbortSignal):Promise<void>;
+  followCamera?(entityId:string,zoom:number,lerp:number,signal?:AbortSignal):Promise<void>;
+  stopCameraFollow?(signal?:AbortSignal):Promise<void>;
+  finish?(outcome:EventOutcome):Promise<void>|void;
 }
-type Context={port:EventPort;values:Map<string,EventValue>;call(id:string):Promise<void>};
+type Context={port:EventPort;values:Map<string,EventValue>;signal:AbortSignal;call(id:string):Promise<void>};
 function action<S extends z.ZodType>(schema:S,description:string,execute:(s:z.infer<S>,ctx:Context)=>Promise<void>,portKey?:keyof EventPort,references?:(s:z.infer<S>)=>string[]){
   return {schema,description,portKey,execute:(s:unknown,c:Context)=>execute(schema.parse(s),c),references:(s:unknown)=>references?.(schema.parse(s))??[]};
 }
@@ -32,9 +37,9 @@ function writeState(ctx:Context,key:string,value:EventValue){
   ctx.values.set(key,value);
 }
 const registry=Object.freeze({
-  'dialogue.show':action(z.strictObject({action:z.literal('dialogue.show'),speaker:nonempty,text:nonempty}),'Show dialogue and wait for confirmation.',(s,c)=>c.port.showDialogue(s.speaker,s.text),'showDialogue'),
+  'dialogue.show':action(z.strictObject({action:z.literal('dialogue.show'),speaker:nonempty,text:nonempty}),'Show dialogue and wait for confirmation.',(s,c)=>c.port.showDialogue(s.speaker,s.text,c.signal),'showDialogue'),
   'dialogue.choose':action(z.strictObject({action:z.literal('dialogue.choose'),speaker:nonempty,text:nonempty,choices:choiceList,storeAs:identifier}),'Wait for a choice and store its stable ID.',async(s,c)=>{
-    const selected=await c.port.chooseDialogue!(s.speaker,s.text,s.choices);
+    const selected=await c.port.chooseDialogue!(s.speaker,s.text,s.choices,c.signal);
     if(!s.choices.some(x=>x.id===selected))throw Error('Unknown dialogue choice: '+selected);
     writeState(c,s.storeAs,selected);
   },'chooseDialogue'),
@@ -44,14 +49,16 @@ const registry=Object.freeze({
     const target=c.values.get(s.key)===s.equals?s.then:s.else;
     if(target)await c.call(target);
   },undefined,s=>s.else?[s.then,s.else]:[s.then]),
-  'camera.focus':action(z.strictObject({action:z.literal('camera.focus'),entityId:nonempty,zoom:z.number().min(1).max(3),durationMs:duration}),'Focus an entity, zoom and pan.',(s,c)=>c.port.focusCamera(s.entityId,s.zoom,s.durationMs),'focusCamera'),
-  'camera.reset':action(z.strictObject({action:z.literal('camera.reset'),durationMs:duration}),'Restore normal camera.',(s,c)=>c.port.resetCamera(s.durationMs),'resetCamera'),
-  'wait':action(z.strictObject({action:z.literal('wait'),durationMs:duration}),'Wait for presentation time.',(s,c)=>c.port.wait(s.durationMs),'wait'),
-  'camera.shake':action(z.strictObject({action:z.literal('camera.shake'),durationMs:duration,intensity:z.number().min(0).max(.08)}),'Shake camera with bounded intensity.',(s,c)=>c.port.shakeCamera!(s.durationMs,s.intensity),'shakeCamera'),
-  'camera.flash':action(z.strictObject({action:z.literal('camera.flash'),durationMs:duration,color}),'Flash camera using an RGB color.',(s,c)=>c.port.flashCamera!(s.durationMs,s.color),'flashCamera'),
-  'transition.fade':action(z.strictObject({action:z.literal('transition.fade'),direction:z.enum(['in','out']),durationMs:duration,color}),'Fade the current view in or out.',(s,c)=>c.port.fadeCamera!(s.direction,s.durationMs,s.color),'fadeCamera'),
-  'lighting.ambient':action(z.strictObject({action:z.literal('lighting.ambient'),color}),'Set ambient light color (requires lightable sprites).',(s,c)=>c.port.setAmbientLight!(s.color),'setAmbientLight'),
-  'particles.burst':action(z.strictObject({action:z.literal('particles.burst'),entityId:nonempty,count:z.number().int().min(1).max(100),color}),'Short pooled particle burst at an entity.',(s,c)=>c.port.burstParticles!(s.entityId,s.count,s.color),'burstParticles')
+  'camera.focus':action(z.strictObject({action:z.literal('camera.focus'),entityId:nonempty,zoom:z.number().min(1).max(3),durationMs:duration}),'Focus an entity, zoom and pan.',(s,c)=>c.port.focusCamera(s.entityId,s.zoom,s.durationMs,c.signal),'focusCamera'),
+  'camera.follow':action(z.strictObject({action:z.literal('camera.follow'),entityId:nonempty,zoom:z.number().min(1).max(3),lerp:z.number().min(.01).max(1)}),'Follow an entity smoothly until stopped.',(s,c)=>c.port.followCamera!(s.entityId,s.zoom,s.lerp,c.signal),'followCamera'),
+  'camera.stop-follow':action(z.strictObject({action:z.literal('camera.stop-follow')}),'Stop the current camera follow.',(_s,c)=>c.port.stopCameraFollow!(c.signal),'stopCameraFollow'),
+  'camera.reset':action(z.strictObject({action:z.literal('camera.reset'),durationMs:duration}),'Restore normal camera.',(s,c)=>c.port.resetCamera(s.durationMs,c.signal),'resetCamera'),
+  'wait':action(z.strictObject({action:z.literal('wait'),durationMs:duration}),'Wait for presentation time.',(s,c)=>c.port.wait(s.durationMs,c.signal),'wait'),
+  'camera.shake':action(z.strictObject({action:z.literal('camera.shake'),durationMs:duration,intensity:z.number().min(0).max(.08)}),'Shake camera with bounded intensity.',(s,c)=>c.port.shakeCamera!(s.durationMs,s.intensity,c.signal),'shakeCamera'),
+  'camera.flash':action(z.strictObject({action:z.literal('camera.flash'),durationMs:duration,color}),'Flash camera using an RGB color.',(s,c)=>c.port.flashCamera!(s.durationMs,s.color,c.signal),'flashCamera'),
+  'transition.fade':action(z.strictObject({action:z.literal('transition.fade'),direction:z.enum(['in','out']),durationMs:duration,color}),'Fade the current view in or out.',(s,c)=>c.port.fadeCamera!(s.direction,s.durationMs,s.color,c.signal),'fadeCamera'),
+  'lighting.ambient':action(z.strictObject({action:z.literal('lighting.ambient'),color}),'Set ambient light color (requires lightable sprites).',(s,c)=>c.port.setAmbientLight!(s.color,c.signal),'setAmbientLight'),
+  'particles.burst':action(z.strictObject({action:z.literal('particles.burst'),entityId:nonempty,count:z.number().int().min(1).max(100),color}),'Short pooled particle burst at an entity.',(s,c)=>c.port.burstParticles!(s.entityId,s.count,s.color,c.signal),'burstParticles')
 });
 type Registry=typeof registry;
 export type EventStep=z.infer<Registry[keyof Registry]['schema']>;
@@ -121,21 +128,35 @@ export function validateRecipe(value:unknown,entityIds?:readonly string[],librar
 }
 export class EventRunner{
   private running=false;
+  private controller?:AbortController;
   private values:Map<string,EventValue>;
   constructor(saved:unknown={schemaVersion:1,values:[]}){
     this.values=new Map(stateSchema.parse(saved).values.map(x=>[x.key,x.value]));
   }
   get active(){return this.running;}
+  cancel():boolean{if(!this.controller||this.controller.signal.aborted)return false;this.controller.abort(new EventCancelled());return true;}
   snapshot():EventState{return {schemaVersion:1,values:[...this.values].map(([key,value])=>({key,value}))};}
   async run(recipe:unknown,port:EventPort,entityIds?:readonly string[],library:unknown=[]){
     if(this.running)throw Error('Event already running');
     const {root,recipes}=prepare(structuredClone(recipe),entityIds,structuredClone(library),port);
     const values=new Map(this.values);
-    const context:Context={port,values,call:async id=>{
-      for(const s of recipes.get(id)!.steps)await specFor(s).execute(s,context);
+    const controller=new AbortController(),signal=controller.signal;
+    const context:Context={port,values,signal,call:async id=>{
+      for(const s of recipes.get(id)!.steps){
+        signal.throwIfAborted();await specFor(s).execute(s,context);signal.throwIfAborted();
+      }
     }};
-    this.running=true;
-    try{await context.call(root);this.values=values;}
-    finally{this.running=false;}
+    this.running=true;this.controller=controller;
+    let outcome:EventOutcome='failed';
+    try{
+      await context.call(root);signal.throwIfAborted();
+      outcome='completed';
+    }catch(error){outcome=signal.aborted?'cancelled':'failed';throw signal.aborted?signal.reason:error;}
+    finally{
+      // Keep input locked until adapter cleanup completes. Ports must respect AbortSignal.
+      this.controller=undefined;
+      try{await port.finish?.(outcome);if(outcome==='completed')this.values=values;}
+      finally{this.running=false;}
+    }
   }
 }
