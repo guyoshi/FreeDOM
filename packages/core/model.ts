@@ -1,6 +1,7 @@
 /** Portable, JSON-serializable project data. No renderer imports. */
 import * as z from 'zod';
 import {tilesetSchema} from './tileset.ts';
+import {tilesetPackSchema} from './tileset-pack.ts';
 import {controlsSchema} from './input.ts';
 import {uiSchema} from './ui.ts';
 import {behaviorSchema} from './behavior-schema.ts';
@@ -29,7 +30,13 @@ export const sceneSchema=z.strictObject({
   details:layer.optional(),above:layer.optional(),
   /** Per-cell collision override for tile masks. */
   masks:z.array(pointSchema.extend({mask:integer.min(0).max(65535)})).max(100000).optional(),
-  props:z.array(propSchema).max(10000).optional(),links:z.array(linkSchema).max(1000).optional(),light:lightSchema.optional()
+  props:z.array(propSchema).max(10000).optional(),
+  /** Painted pack materials per cell: 'pack:material' or ''. */
+  materials:z.array(z.string().max(90)).max(1000000).optional(),
+  packProps:z.array(pointSchema.extend({id:identifier,pack:identifier,prop:identifier})).max(10000).optional(),
+  /** Organic spline paths/rivers drawn over terrain, in tile coordinates. */
+  paths:z.array(z.strictObject({id:identifier,material:z.string().max(90),width:z.number().min(.2).max(8),
+    points:z.array(z.strictObject({x:z.number(),y:z.number()})).min(2).max(500)})).max(1000).optional(),links:z.array(linkSchema).max(1000).optional(),light:lightSchema.optional()
 });
 /** Additive: absent means a PC-only game. */
 export const platformsSchema=z.strictObject({mobile:z.boolean()});
@@ -44,7 +51,7 @@ export const projectMetadataSchema=z.strictObject({
 });
 export const projectSchema=z.strictObject({platforms:platformsSchema.optional(),settings:projectSettingsSchema.optional(),metadata:projectMetadataSchema.optional(),schemaVersion:z.literal(1),id:identifier,title:z.string(),scene:sceneSchema,
   /** Other maps of the same game; `scene` is the starting one. */
-  maps:z.array(sceneSchema).max(200).optional(),tilesets:z.array(tilesetSchema).max(64).optional(),systems:z.array(identifier).max(32).optional(),controls:controlsSchema.optional(),ui:uiSchema.optional(),characters:z.array(characterSchema).max(200).optional()});
+  maps:z.array(sceneSchema).max(200).optional(),tilesets:z.array(tilesetSchema).max(64).optional(),packs:z.array(tilesetPackSchema).max(32).optional(),systems:z.array(identifier).max(32).optional(),controls:controlsSchema.optional(),ui:uiSchema.optional(),characters:z.array(characterSchema).max(200).optional()});
 export type Point=z.infer<typeof pointSchema>;
 export type Entity=z.infer<typeof entitySchema>;
 export type SceneObject=z.infer<typeof objectSchema>;
@@ -95,7 +102,7 @@ export function validateProject(value:unknown):asserts value is Project{
 }
 function validateScene(s:z.infer<typeof sceneSchema>){
   const {width,height}=s;
-  for(const l of [s.details,s.above])if(l&&l.length!==width*height)throw Error('Invalid layer size');
+  for(const l of [s.details,s.above,s.materials])if(l&&l.length!==width*height)throw Error('Invalid layer size');
   for(const list of [s.masks,s.props,s.links,s.light?.points])if(!(list??[]).every(p=>validPoint(p,width,height)))throw Error('Item outside the map');
   for(const list of [s.props,s.links])if(new Set((list??[]).map(p=>p.id)).size!==(list??[]).length)throw Error('Duplicate prop or link ID');
   if(width*height>1000000||s.tiles.length!==width*height)throw Error('Invalid tile grid');
@@ -118,4 +125,11 @@ function validateScene(s:z.infer<typeof sceneSchema>){
     if(!validPoint(r,width,height)||r.x+r.width>width||r.y+r.height>height||regionIds.has(r.id))throw Error('Invalid/duplicate region: '+r.id);
     regionIds.add(r.id);
   }
+}
+
+/** Every character/entity id events may reference, across all scenes. */
+export function characterIds(project:Project):string[]{
+  const ids=new Set<string>((project.characters??[]).map(c=>c.id));
+  for(const s of [project.scene,...(project.maps??[])])for(const e of s.entities)ids.add(e.id);
+  return [...ids];
 }

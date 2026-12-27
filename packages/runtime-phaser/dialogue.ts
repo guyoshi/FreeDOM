@@ -14,7 +14,7 @@ export class DialogueView{
   private options:DialogueOptions={speed:0,style:'box'};
   configure(options:DialogueOptions){this.options=options;}
   show(speaker:string,line:string,signal?:AbortSignal,entityId?:string):Promise<void>{
-    return this.present({title:speaker,line,buttons:[{id:'',text:'Continuar',role:'continue'}],kind:'talk',required:false,signal,entityId}).then(()=>{});
+    return this.present({title:speaker,line,buttons:[{id:'',text:'▼',role:'continue'}],kind:'talk',required:false,signal,entityId}).then(()=>{});
   }
   choose(speaker:string,line:string,choices:readonly DialogueChoice[],signal?:AbortSignal,entityId?:string):Promise<string>{
     return this.present({title:speaker,line,buttons:choices.map(c=>({id:c.id,text:c.text,role:'choice'})),kind:'talk',required:true,signal,entityId});
@@ -64,7 +64,10 @@ export class DialogueView{
       };
       // A click or confirm key completes the text, then turns the page; only then it reaches the buttons.
       const skip=(e:Event)=>{
-        if(typing)finish();else if(page<pages.length-1){page++;start();}else return;
+        if(typing)finish();
+        else if(page<pages.length-1){page++;start();}
+        else if(!required){selected='';d.close();}
+        else return;
         e.preventDefault();e.stopPropagation();
       };
       const place=()=>{
@@ -87,7 +90,7 @@ export class DialogueView{
       const abort=()=>{cleanup();d.close();reject(signal?.reason);};
       const cancel=(e:Event)=>{if(required)e.preventDefault();};
       for(const {id,text:label,role} of buttons){
-        const b=document.createElement('button');b.type='button';b.textContent=label;
+        const b=document.createElement('button');b.type='button';b.textContent=label;if(role==='continue'){b.className='ui-continue-icon';b.setAttribute('aria-label','Continuar');b.title='Continuar';}else b.className='ui-choice-box';
         b.onclick=()=>{selected=id;d.close();};
         if(role==='continue')b.id='continue';else b.dataset.choice=id;
         if(role==='cancel')b.dataset.cancel='';

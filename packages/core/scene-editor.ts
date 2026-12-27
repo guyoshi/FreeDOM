@@ -2,6 +2,7 @@
 import {behaviorSchema} from './behavior-schema.ts';
 import {pagesSchema} from './pages.ts';
 import * as z from 'zod';
+import {residentSchema} from './residents.ts';
 import {key,validateProject,pointSchema} from './model.ts';
 import type {Project,Scene} from './model.ts';
 import {autotileIndex,autotileMembers,parseRef,tileRef} from './tileset.ts';
@@ -16,6 +17,10 @@ export const sceneCommandSchema=z.discriminatedUnion('type',[
   z.strictObject({type:z.literal('mask.set'),...at,mask:int.min(0).max(65535).nullable()}),
   z.strictObject({type:z.literal('prop.place'),...at,id,tileset:id,index:int.min(0),w:int.min(1).max(32),h:int.min(1).max(32),base:int.min(0).max(32).optional()}),
   z.strictObject({type:z.literal('link.set'),...at,id,toScene:id,toX:int.min(0),toY:int.min(0)}),
+  z.strictObject({type:z.literal('resident.put'),resident:residentSchema}),
+  z.strictObject({type:z.literal('resident.remove'),id}),
+  /** Turns a character of this map into a global NPC that starts where it stands. */
+  z.strictObject({type:z.literal('resident.promote'),id}),
   z.strictObject({type:z.literal('entity.behavior'),id,behavior:behaviorSchema.nullable()}),
   z.strictObject({type:z.literal('event.pages'),target:z.enum(['entity','object']),id,pages:pagesSchema.nullable()}),
   z.strictObject({type:z.literal('event.attach'),target:z.enum(['entity','object']),id,eventId:id.optional()}),
@@ -109,6 +114,16 @@ function apply(p:Project,c:Parsed){
       const old=s.entities.find(e=>e.id===c.id);
       s.entities=s.entities.filter(e=>e.id!==c.id);s.entities.push({...old,id:c.id,name:c.name,x:c.x,y:c.y,...(c.model?{model:c.model}:{})});break;
     }
+    case 'resident.put':p.residents=[...(p.residents??[]).filter(r=>r.id!==c.resident.id),c.resident];break;
+    case 'resident.remove':p.residents=(p.residents??[]).filter(r=>r.id!==c.id);break;
+    case 'resident.promote':{
+      const e=s.entities.find(x=>x.id===c.id);if(!e)throw Error('Personagem inexistente: '+c.id);
+      if(e.id==='player')throw Error('O jogador não pode virar NPC global.');
+      const {x,y,behavior,...who}=e;
+      s.entities=s.entities.filter(x=>x!==e);
+      p.residents=[...p.residents??[],{...who,schedule:[{hour:0,mapId:s.id,x,y,...(behavior?{behavior}:{})}]}];
+      break;
+    }
     case 'entity.behavior':{
       const e=s.entities.find(x=>x.id===c.id);if(!e)throw Error('Personagem inexistente: '+c.id);
       if(c.behavior&&c.behavior.type!=='fixed')e.behavior=c.behavior;else delete e.behavior;break;
@@ -156,7 +171,8 @@ export function editScene(project:Project,commands:readonly unknown[]):Project{
 export function editMap(project:Project,sceneId:string,commands:readonly unknown[]):Project{
   if(sceneId===project.scene.id)return editScene(project,commands);
   const other=project.maps?.find(m=>m.id===sceneId);if(!other)throw Error('Unknown map: '+sceneId);
-  const edited=editScene({...project,scene:other,maps:[project.scene,...project.maps!.filter(m=>m.id!==sceneId)]},commands).scene;
-  const next=structuredClone(project);next.maps=next.maps!.map(m=>m.id===sceneId?edited:m);
+  const result=editScene({...project,scene:other,maps:[project.scene,...project.maps!.filter(m=>m.id!==sceneId)]},commands);
+  const next=structuredClone(project);next.maps=next.maps!.map(m=>m.id===sceneId?result.scene:m);
+  if(result.residents)next.residents=result.residents;
   validateProject(next);return next;
 }

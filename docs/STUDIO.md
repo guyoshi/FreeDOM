@@ -20,6 +20,12 @@ Contratos: `core/tileset.ts`, `core/collision.ts` (única autoridade de colisão
 - Editor de mapa com régua numerada nos dois eixos (liga/desliga na barra de status, preferência lembrada) e zoom −/%/+ na barra de ferramentas e na barra de status, além de Ctrl+roda.
 - **Sistemas → Projeto:** nome do jogo, cena inicial, idioma padrão (pt-BR/en-GB), resolução (padrão 1920×1080), pixel art e, recolhido em Publicação, autor/versão/descrição. Plataformas (PC/celular) ficam logo abaixo. Recomendação: só isso na tela principal; ícone/logo, tela de título e créditos entram quando houver publicação de verdade.
 
+## Atalhos, seleção e tile em branco
+
+- **Ctrl+Z** desfaz, **Ctrl+Shift+Z** (ou Ctrl+Y) refaz, em qualquer aba; dentro de campo de texto vale o desfazer do próprio campo. Histórico limitado a 50 passos e ~16 MB de snapshots, o que vier primeiro.
+- Ferramenta **Seleção**: arrastar marca um retângulo, arrastar dentro dele move tiles/camadas/personagens/objetos/carimbos/colisão, **Delete** (ou botão) apaga a seleção, Esc limpa a marca. Tudo desfazível.
+- Área nova nasce **em branco**: mapa novo, projeto novo e expansão ao redimensionar não preenchem com grama.
+
 ## Onde o projeto vive e autosave
 
 - **Criado no Studio (navegador):** fica no `localStorage` daquele navegador/origem (`freedom:studio:v1`), não como arquivo na pasta do motor. Toda edição confirmada (`app.commit`, desfazer/refazer) grava na hora o documento inteiro (projeto + regras + eventos + módulos); indicador no topo mostra `✓ Salvo HH:MM:SS` ou o erro. Há backup da última versão boa (`:backup`, rotacionado no máximo 1×/min e sempre antes de importar/criar novo/restaurar exemplo); se o autosave principal estiver inválido, os bytes são preservados em `:corrupt` e o backup é recuperado com aviso, nunca substituído em silêncio. Limites: limpar dados do site, trocar de navegador/porta ou estourar a cota (~5 MB, tilesets em data URL) perde o acesso — exportar `.freedom.json` continua sendo a cópia fora do navegador.
@@ -87,6 +93,14 @@ Prontos em todo projeto; ajuste na aba Telas (balão ou caixa, letras por segund
 - Comportamento por personagem (Personagens e objetos): parado, olhando em volta, andar ao acaso (raio), patrulhar pontos, seguir ou fugir do jogador; pausa configurável. NPCs andam de bloco em bloco, com diagonais, sem cortar quinas. Comando: `entity.behavior`.
 - Jogo novo já vem com Morador (anda ao acaso, faz pergunta com escolha) e Guarda (patrulha; mapas a partir de 12×8).
 - Pausa: Esc ou botão "Pausa"; as telas Pausa e Inventário são editáveis na aba Telas (abrem também com Tab/M).
+
+## NPCs globais (CRIADO, TESTAR)
+- Personagem do mapa é local (figurante). NPC global existe uma vez no jogo, em `project.residents`, com agenda: a partir de cada hora, um mapa, uma casa e um comportamento.
+- Aba Personagens: selecione alguém do mapa → "Tornar NPC global". Lista "NPCs globais" edita agenda, modelo, evento e páginas.
+- No mapa em que o jogador está, ele sai andando pela passagem e chega por ela. Nos outros mapas nada é simulado: a posição vem do relógio ao entrar.
+- Necessidades e inventário viajam com ele e ficam no save.
+- Relógio: segue o ciclo de dia e noite quando existe; senão, `project.routine` (padrão: começa às 8h, um dia = 24 min).
+- Comandos (IA e CLI): `resident.put`, `resident.remove`, `resident.promote`.
 
 ## Gatilhos, movimento em eventos e efeitos sob medida (CRIADO, TESTAR)
 - Personagens e objetos → Páginas: gatilho (interagir, tocar, automático, em paralelo), evento, condição e "Primeira vez / próximas vezes".

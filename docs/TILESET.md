@@ -1,0 +1,73 @@
+# Sistema de tileset do FreeDOM
+
+Um tileset é um **pacote**: várias imagens PNG + um arquivo manifesto
+(`tileset.json`, formato `freedom-tileset` v1, código em
+`packages/core/tileset-pack.ts`). Quem cria a arte — IA ou pessoa — gera as
+variações, monta o manifesto uma vez, e o programa entende sozinho o que
+acontece com cada tile em cada lugar. Nada de regra por cena.
+
+## Medidas
+
+- Tile: **48×48**. Personagem: sprite de **32×48**, ocupando 1 tile de chão.
+- Tudo se mede pelo personagem: porta e toca/caverna têm abertura de
+  1 tile de largura × 1 de altura; árvore grande tem copa de ~2×3 tiles com
+  tronco colidindo em 1 tile; placa ~1×1,5 tile.
+
+## Materiais (terreno pintável)
+
+Grama, areia, caminho, água, pedra etc. são **materiais**, não tiles soltos.
+
+- Cada material tem **47 variantes** (blob): centro, bordas dos 4 lados,
+  cantos internos e externos. O motor olha os 8 vizinhos e escolhe a
+  variante; desenhar livremente resolve junções e separações sozinho.
+- `priority`: quem desenha por cima na fronteira (caminho sobre grama,
+  areia sobre água com espuma, grama sobre terra).
+- `frames`/`fps`: terreno animado (água, espuma) cicla quadros depois das
+  47 variantes.
+- `blocked`/`slow`: colisão e lentidão do material inteiro.
+
+## Props (objetos sem fundo)
+
+Árvore, placa, arbusto, pedra, cogumelos, cerca, boca de caverna: PNG com
+transparência, em camada própria sobre o chão.
+
+- Retângulo em tiles dentro da imagem, âncora na base central.
+- `footprint`: quantos tiles de chão ele bloqueia.
+- Ordenado contra personagens pela linha da base (passa atrás da copa,
+  na frente do tronco); `over` força sempre por cima (telhado).
+- `frames`/`fps` também valem aqui (fogueira, flores balançando).
+
+## Caminhos em curva
+
+Caminho, rio e estrada não são tiles: são curvas (spline) desenhadas sobre o
+terreno, com textura do material recortada pela curva e largura ajustável.
+Ferramenta **Caminho em curva** no editor: clicar pontos, Enter/clique duplo
+fecha, Backspace tira o último ponto, Esc cancela. Junções são orgânicas
+porque curvas se sobrepõem. Materiais têm fundo transparente nas bordas e
+revelam o material base real por baixo, com a mesma textura.
+
+## Como a IA monta um pacote
+
+1. Gerar a arte no estilo aprovado: colorido, claro, minimalista, pixel art
+   com textura no chão e no caminho.
+2. Processar: alinhar grade, separar props com transparência, gerar as 47
+   variantes de cada material a partir da textura e da borda, montar os
+   quadros de animação.
+3. Escrever o manifesto listando imagens, materiais e props.
+4. Validar com `parsePack` — referência quebrada ou variante que não cabe
+   na imagem é erro antes de entrar no projeto.
+
+## Estado
+
+- Já existia: página PNG embutida, autotile de 4 lados (16), carimbo
+  multi-tile ordenado pela base, colisão 4×4 e camada acima.
+- Novo (27/12/2026): manifesto de pacote multi-imagem, 47 variantes com
+  cantos, prioridade de material, animação de terreno/prop e validação.
+- Ligado em 27/12/2026: editor pinta por material (ferramenta Material) e
+  coloca props do pacote sem fundo; editor e teste do jogo desenham variantes
+  por vizinhos, prioridade e animação da água.
+- Primeiro pacote: Ilha (grama, caminho, areia, água animada em 4 quadros;
+  árvore, placa, arbusto, pedra, flores, fogueira, toco, cogumelos, cerca),
+  em `Projects/island-demo/tileset-ilha/` e embutido no projeto da ilha.
+- Falta: runtime Phaser do jogo publicado desenhar materiais/props do pacote
+  e colisão automática de material bloqueado.

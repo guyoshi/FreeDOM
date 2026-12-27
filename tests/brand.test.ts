@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync} from 'node:fs';
 
-const entries = ['index.html', 'studio.html', 'game.html', 'sprites.html', 'projects.html', 'effects.html'];
+const entries = ['index.html']; // One entry only: the Studio. Everything lives inside it.
 const assets = [
   'public/favicon.svg',
   'public/favicon-32.png',

@@ -13,6 +13,7 @@ import {Parallels} from '../core/parallel.ts';
 import {screenEffects} from '../runtime-phaser/extensions.ts';
 import {systemsOn} from './systems-view.ts';
 import {controlsOf} from '../core/input.ts';
+import {projectSettings} from '../core/model.ts';
 import {uiOf} from '../core/ui.ts';
 import {renderScreen} from '../runtime-phaser/ui.ts';
 import type {ButtonAction} from '../runtime-phaser/ui.ts';
@@ -69,7 +70,7 @@ export function simView(app:App):Node[]{
   };
   let drawn='';
   const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds),signature=JSON.stringify(list);if(!force&&signature===drawn)return;drawn=signature;
-    canvas.style.width=g.map.width*g.map.tileSize*1.6+'px';drawScene(canvas,doc.project,g.map,{actors:list,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});};
+    const res=projectSettings(doc.project).resolution;canvas.style.width='min(100%,calc((100dvh - 150px) * '+res.width+' / '+res.height+'))';canvas.style.maxHeight='calc(100dvh - 150px)';drawScene(canvas,doc.project,g.map,{actors:list,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});};
   let ambient='';
   app.repaint=()=>draw();
   stage.head=(entityId,speaker)=>{
@@ -182,9 +183,9 @@ export function simView(app:App):Node[]{
     update();
   };
   const number=(value:number,label:string,max:number,set:(n:number)=>void)=>h('label',{className:'row'},label,h('input',{type:'number',min:'0',max:String(max),value:String(value),className:'short',onchange:e=>set(Math.max(0,Math.min(max,Math.trunc(Number((e.target as HTMLInputElement).value)||0))))}));
-  const bar=h('div',{className:'row tools'},iconButton('back','Voltar ao editor',()=>app.go('scene'),{},true),playButton(),
+  const bar=h('div',{className:'row tools'},iconButton('back','Voltar ao editor',()=>{if(document.fullscreenElement)void document.exitFullscreen();app.go('scene');},{},true),
+    iconButton('screens','Tela cheia 1080p',()=>{if(document.fullscreenElement)void document.exitFullscreen();else void document.documentElement.requestFullscreen();}, {},true),playButton(),
     iconButton('down','Avançar um turno',()=>void step()),select([['600','lento'],['300','normal'],['80','rápido']],String(speed),v=>{speed=Number(v);start();}),
-    h('a',{className:'button',href:'/game.html',target:'_blank',title:'Carregar e jogar em 1080p, com câmera e efeitos'},'▶ Play'),
     iconButton('restart','Reiniciar',()=>{fresh();app.render();}),
     iconButton('save','Salvar partida',()=>{try{localStorage.setItem(SAVE,JSON.stringify(game!.save(eventRunner().snapshot())));app.message('Partida salva.');}catch(e){app.message(e);}}),
     iconButton('open','Carregar partida',()=>{try{const raw=localStorage.getItem(SAVE);if(!raw)throw Error('Nenhum save.');const saved=JSON.parse(raw) as GameSave;game=new Game(doc.project,doc.rules,saved);restoreEventState(saved.events);app.render();app.message('Partida carregada.');}catch(e){app.message(e);}}),
@@ -196,5 +197,5 @@ export function simView(app:App):Node[]{
   if(pauseScreen)bar.append(iconButton('pause','Menu (Esc)',()=>openMenu(pauseScreen.id),{},true));
   update();start();frame=requestAnimationFrame(loop);
   if(pending){const id=pending;pending='';queueMicrotask(()=>void run(id));}
-  return [h('div',{className:'stage'},bar,h('div',{className:'viewport'},canvas),h('p',{className:'muted'},'Usa os controles definidos em Sistemas; duas direções juntas andam na diagonal, Esc pausa. Toque e clique para andar: no ▶ Play.'),logList,menu),h('div',{className:'panel'},info)];
+  return [h('div',{className:'stage play-stage'},bar,h('div',{className:'viewport play-viewport'},canvas),h('p',{className:'muted'},'Usa os controles definidos em Sistemas; duas direções juntas andam na diagonal, Esc pausa. Toque e clique para andar: no ▶ Play.'),logList,menu),h('div',{className:'panel'},info)];
 }

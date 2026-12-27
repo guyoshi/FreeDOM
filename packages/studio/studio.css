@@ -112,3 +112,10 @@ main{gap:10px;padding:10px}
 .ruler-left{width:26px;flex-direction:column}
 .ruler-left span{flex:none;display:flex;align-items:center;justify-content:center;border-top:1px solid #ffffff22;box-sizing:border-box}
 .pages{align-items:center;gap:8px}.pages button{min-height:38px}.pages button[aria-pressed=true]{background:var(--gold);color:#241a00;border-color:#ffe09a}
+
+/* Play test: fullscreen 1080p frame */
+.play-viewport{align-items:center;justify-content:center;background:#0d0a1e}
+.play-viewport canvas{margin:auto;image-rendering:pixelated}
+:fullscreen .play-stage{height:100dvh}
+:fullscreen .play-viewport{flex:1}
+:fullscreen main{padding:0}

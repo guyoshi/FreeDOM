@@ -5,7 +5,7 @@ import welcome from '../../examples/island/welcome-event.json';
 import choice from '../../examples/island/choice-event.json';
 import library from '../../examples/island/event-library.json';
 import region from '../../examples/island/region-event.json';
-import {validateProject} from '../core/model.ts';
+import {validateProject,characterIds} from '../core/model.ts';
 import type {Project} from '../core/model.ts';
 import {rulesSchema} from '../core/rules.ts';
 import type {Rules} from '../core/rules.ts';
@@ -35,7 +35,7 @@ let mapId='';
 export const maps=(p:Project)=>[p.scene,...p.maps??[]];
 export const scene=(p:Project=history.current.project)=>maps(p).find(m=>m.id===mapId)??p.scene;
 export const openMap=(id:string)=>{mapId=id;};
-export const entityIds=(p:Project)=>[...new Set(maps(p).flatMap(m=>m.entities.map(e=>e.id)))];
+export const entityIds=(p:Project)=>characterIds(p);
 export const saveState=():SaveState=>autosave.saveState;
 export function persist(){return autosave.save(history.current);}
 /** Snapshot the current document before import/new-game/restore replaces it. */

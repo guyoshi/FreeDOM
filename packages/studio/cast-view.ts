@@ -11,6 +11,7 @@ import {pagesEditor} from './pages-view.ts';
 import {nextId} from './scene-view.ts';
 import type {App} from './main.ts';
 import {characterDetail,runCharacters} from './characters-view.ts';
+import {residentList,residentDetail} from './residents-view.ts';
 let selected='';
 /** Create an event, or open the chosen one, without leaving the current screen. */
 export function eventPicker(app:App,eventId:string,attach:(id:string)=>void){
@@ -37,13 +38,15 @@ export function castView(app:App):Node[]{
   const doc=history.current,s=scene(),ids=entityIds(doc.project);
   const items=[...s.entities.map(e=>({kind:'entity' as const,id:e.id,name:e.name,eventId:e.eventId,type:''})),...(s.objects??[]).map(o=>({kind:'object' as const,id:o.id,name:doc.rules.objectTypes.find(t=>t.id===o.type)?.label??o.type,eventId:o.eventId,type:o.type}))];
   const models=doc.project.characters??[];
-  if(!items.some(i=>i.kind+':'+i.id===selected)&&!models.some(m=>'model:'+m.id===selected))selected=items[0]?items[0].kind+':'+items[0].id:'';
+  const globals=doc.project.residents??[];
+  if(!items.some(i=>i.kind+':'+i.id===selected)&&!globals.some(r=>'npc:'+r.id===selected)&&!models.some(m=>'model:'+m.id===selected))selected=items[0]?items[0].kind+':'+items[0].id:'';
   const item=items.find(i=>i.kind+':'+i.id===selected);
   const run=(...c:SceneCommand[])=>app.commit(d=>{d.project=editMap(d.project,s.id,c);});
   const list=h('div',{className:'panel'},h('h3',{},'No mapa '+s.id),...items.map(i=>{
     const b=h('button',{type:'button',className:'item',onclick:()=>{selected=i.kind+':'+i.id;app.render();}},icon(i.kind==='entity'?'person':'inventory'),h('span',{},i.name),h('small',{},i.id));
     b.setAttribute('aria-pressed',String(selected===i.kind+':'+i.id));return b;}),
     items.length?null:h('p',{className:'muted'},'Vazio. Coloque personagens e objetos na aba Mundo.'),
+    ...residentList(app,selected,v=>{selected=v;}),
     h('h3',{},'Modelos de personagem'),...models.map(m=>{
       const b=h('button',{type:'button',className:'item',onclick:()=>{selected='model:'+m.id;app.render();}},icon('people'),h('span',{},m.name),h('small',{},m.id));
       b.setAttribute('aria-pressed',String(selected==='model:'+m.id));return b;}),
@@ -56,6 +59,8 @@ export function castView(app:App):Node[]{
     const used=maps(doc.project).flatMap(m=>m.entities).filter(e=>e.model===model.id).length;
     return [list,characterDetail(app,model,used,()=>{selected='';})];
   }
+  const global=globals.find(r=>'npc:'+r.id===selected);
+  if(global)return [list,residentDetail(app,global,()=>{selected='';})];
   if(!item)return [list];
   const events=[['','nada'],...doc.recipes.map(r=>[r.id,r.id])] as [string,string][];
   const attach=(id:string)=>run({type:'event.attach',target:item.kind,id:item.id,eventId:id||undefined});
@@ -68,6 +73,7 @@ export function castView(app:App):Node[]{
     entity?h('label',{},'Modelo',select([['','nenhum (círculo)'],...models.map(m=>[m.id,m.name] as const)],entity.model??'',v=>runCharacters(app,{type:'character.assign',sceneId:s.id,entityId:entity.id,model:v||null}))):null,
     entity?.model?h('label',{},'Velocidade só deste (vazio = a do modelo)',h('input',{type:'number',className:'short',min:'1',max:'10',step:'0.5',value:entity.speed===undefined?'':String(entity.speed),onchange:e=>{const v=(e.target as HTMLInputElement).value;runCharacters(app,{type:'character.assign',sceneId:s.id,entityId:entity.id,speed:v?Number(v):null});}})):null,
     ...(entity&&entity.id!=='player'?behaviorFields(entity.behavior,behavior=>run({type:'entity.behavior',id:entity.id,behavior})):[]),
+    entity&&entity.id!=='player'?iconButton('clock','Tornar NPC global (com agenda)',()=>{selected='npc:'+entity.id;run({type:'resident.promote',id:entity.id});},{},true):null,
     ...(pages?.length?[]:[h('label',{},'Ao interagir',select(events,item.eventId??'',attach)),eventPicker(app,item.eventId??'',attach)]),
     ...(item.id==='player'?[]:[pagesEditor(app,item.id,item.eventId,pages,next=>run({type:'event.pages',target:item.kind,id:item.id,pages:next}))]),
     h('p',{className:'muted'},`${ids.length} personagens no jogo. No teste, chegue perto e aperte E.`));

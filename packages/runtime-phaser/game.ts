@@ -33,9 +33,10 @@ import {buses} from '../core/effects.ts';
 import {loadAudioPrefs,saveAudioPrefs} from '../core/audio-prefs.ts';
 import {displayOf,uiScale} from '../core/display.ts';
 import {loadingScreen} from './loading.ts';
+import {characterIds} from '../core/model.ts';
 import {CameraController} from './camera.ts';
 import {cancellable} from './cancellable.ts';
-const screen=displayOf(new URLSearchParams(location.search).get('res')??history.current.project.display);
+const screen=displayOf(new URLSearchParams(location.search).get('res')??((history.current.project.settings?.resolution.width??0)>=3840?'4k':'1080p'));
 import {movementPort} from '../core/event-movement.ts';
 import {Parallels} from '../core/parallel.ts';
 import type {ParallelPage} from '../core/parallel.ts';
@@ -334,7 +335,7 @@ class Play extends Phaser.Scene{
     try{await transitionScene(this,other,Math.max(100,duration),style,undefined,{session:this.session,runner:this.runner});}
     catch(e){say(e);this.scene.restart({session:this.session,runner:this.runner});}
   }
-  private ids(){return [...new Set([this.session.map,doc.project.scene,...doc.project.maps??[]].flatMap(m=>m.entities.map(e=>e.id)))];}
+  private ids(){return characterIds({...doc.project,scene:doc.project.scene});}
   private jump(id:string){
     const a=this.actors.get(id);if(!a)return;
     this.tweens.add({targets:a.art,y:a.art.y-this.session.map.tileSize*.5,duration:170,yoyo:true,ease:'Quad.easeOut'});

@@ -12,11 +12,12 @@ import {systemsView} from './systems-view.ts';
 import {artView} from './art-view.ts';
 import {uiView} from './ui-view.ts';
 import {startView} from './start-view.ts';
+import {spritesView} from './sprites-embed.ts';
 import {onImageLoad} from './canvas.ts';
 import {h,iconButton} from './dom.ts';
 import {ensureBaseTileset} from '../core/base-tileset.ts';
 import {checkExternalProjectFileChange,flushProjectFileSave,onProjectFileChange,openProjectFile,projectFileState,restoreProjectFile,saveProjectFileAs,scheduleProjectFileSave} from './project-file.ts';
-const views={start:startView,scene:sceneView,cast:castView,events:eventsView,systems:systemsView,art:artView,screens:uiView,play:simView,effects:effectsView};
+const views={start:startView,scene:sceneView,cast:castView,events:eventsView,systems:systemsView,art:artView,screens:uiView,play:simView,effects:effectsView,sprites:spritesView};
 export type Tab=keyof typeof views;
 let tab:Tab='scene';
 export type App={render():void;commit(change:(d:Doc)=>void):boolean;message(value:unknown):void;go(tab:Tab):void;openProjectFile():void;saveProjectFileAs():void;repaint?:()=>void};
@@ -78,9 +79,9 @@ addEventListener('keydown',e=>{
   if(key==='z'){e.preventDefault();if(e.shiftKey)redo();else undo();}
   else if(key==='y'){e.preventDefault();redo();}
 });
-const tabs:[Tab,string,string][]=[['scene','map','Mundo'],['cast','people','Personagens'],['events','book','História'],['systems','gear','Sistemas'],['screens','screens','Telas'],['art','art','Arte'],['effects','light','Efeitos']];
+const tabs:[Tab,string,string][]=[['scene','map','Mundo'],['cast','people','Personagens'],['events','book','História'],['systems','gear','Sistemas'],['screens','screens','Telas'],['art','art','Arte'],['effects','light','Efeitos'],['sprites','art','Sprites']];
 by('tabs').append(...tabs.map(([id,i,label])=>{const b=iconButton(i,label,()=>app.go(id),{},true);b.dataset.tab=id;return b;}));
-const test=iconButton('play','Testar jogo',()=>app.go('play'),{className:'go'},true);test.dataset.tab='play';
+const test=iconButton('play','Testar jogo em tela cheia',()=>{app.go('play');void document.documentElement.requestFullscreen?.().catch(()=>{});},{className:'go'},true);test.dataset.tab='play';
 by('actions').append(h('span',{id:'save-status',className:'save-status',role:'status'}),
   iconButton('home','Início e novo jogo',()=>app.go('start')),
   iconButton('undo','Desfazer (Ctrl+Z)',()=>undo(),{id:'undo'}),
@@ -126,6 +127,8 @@ addEventListener('beforeunload',()=>{persist();void flushProjectFileSave();});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){persist();void flushProjectFileSave();}});
 onProjectFileChange(updateSaveStatus);
 app.render();
+// Animated pack tiles (water) repaint a few times a second.
+setInterval(()=>app.repaint?.(),250);
 const bootState=saveState();if(bootState.message)app.message(bootState.message);
 // Reconnect to the project file: it is the source of truth when readable.
 void restoreProjectFile().then(text=>{

@@ -42,7 +42,7 @@ export function systemsView(app:App):Node[]{
     h('h2',{},'Sistemas do jogo'),h('p',{className:'muted'},'Ligue só o que o seu jogo usa.'),
     ...systems.map(([id,name,about])=>h('label',{className:'switch'},h('input',{type:'checkbox',checked:on.includes(id),onchange:()=>app.commit(d=>{d.project.systems=on.includes(id)?on.filter(x=>x!==id):[...on,id];})}),h('strong',{},name),h('small',{},about))),
     ...planned.map(([i,name])=>h('div',{className:'switch off'},icon(i),h('strong',{},name),h('small',{},'em breve'))),
-    h('a',{className:'button',href:'/projects.html'},'Projetos e módulos'));
+    h('p',{className:'muted'},'Projeto novo e abrir arquivo ficam na tela inicial do Studio.'));
   const needs=h('section',{},h('h2',{},'Necessidades'),...rules.attributes.map((a,i)=>h('div',{className:'step'},
     h('div',{className:'row'},h('strong',{},a.id),iconButton('trash','Remover necessidade',()=>edit(r=>{r.attributes.splice(i,1);r.autonomy=r.autonomy.filter(x=>x.attribute!==a.id);for(const t of r.objectTypes)for(const x of t.interactions)x.effects=x.effects.filter(e=>e.attribute!==a.id);}))),
     number(a.max,'Máximo',v=>edit(r=>{r.attributes[i].max=v;r.attributes[i].initial=Math.min(r.attributes[i].initial,v);})),number(a.initial,'Começa em',v=>edit(r=>{r.attributes[i].initial=v;})),number(a.perTick,'Muda por turno',v=>edit(r=>{r.attributes[i].perTick=v;})))),

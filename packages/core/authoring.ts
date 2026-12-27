@@ -1,6 +1,6 @@
 /** Shared project/module authoring API: pure, schema-validated, no filesystem or Phaser. */
 import * as z from 'zod';
-import {projectSchema,validateProject,projectSettingsSchema,projectMetadataSchema} from './model.ts';
+import {projectSchema,validateProject,projectSettingsSchema,projectMetadataSchema,characterIds} from './model.ts';
 import {ensureBaseTileset} from './base-tileset.ts';
 import {moduleCatalogue} from './modules.ts';
 import {editScene,sceneCommandSchema} from './scene-editor.ts';
@@ -34,7 +34,7 @@ export function validateWorkspace(input:unknown):Workspace{
   if(!startup)throw Error('Missing scene startup effects recipe: '+scene.startEffectsId);
   if(startup.steps.some(s=>!s||typeof s!=='object'||!('action'in s)||typeof s.action!=='string'||(!s.action.startsWith('lighting.')&&!s.action.startsWith('audio.')&&!['daynight.set','weather.set','filter.set','material.set','fx.clear','particles.burst','wait','camera.shake','camera.flash','transition.fade'].includes(s.action))))throw Error('Scene startup recipe must contain presentation actions only');
  }
- if(w.recipes.length)validateRecipe(w.recipes[0],[...new Set([w.project.scene,...w.project.maps??[]].flatMap(m=>m.entities.map(e=>e.id)))],w.recipes.slice(1));
+ if(w.recipes.length)validateRecipe(w.recipes[0],characterIds(w.project),w.recipes.slice(1));
  return w;
 }
 export function importProject(input:unknown):Workspace{

@@ -1,5 +1,6 @@
 import {spriteManifestSchema,validateAnimations} from '../core/sprite-animation.ts';
 import type {Animation} from '../core/sprite-animation.ts';
+export function initSprites(){
 const el=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
 const input=(id:string)=>el<HTMLInputElement>(id);
 const btn=(id:string)=>el<HTMLButtonElement>(id);
@@ -28,7 +29,7 @@ function update(){
 function renderAtlas(){
  el('atlas').replaceChildren(...manifest!.frames.map((_,i)=>{const b=document.createElement('button');b.dataset.frame=String(i);const c=document.createElement('canvas');c.width=64;c.height=64;draw(c.getContext('2d')!,i,64,64);b.append(c,document.createTextNode(String(i+1)));b.onclick=()=>{if(sequence.length>=1024){status('Limite de 1024 quadros na animação.',true);return;}stop();sequence.push(i);cursor=sequence.length-1;update();};return b;}));
 }
-input('file').onchange=async()=>{const f=input('file').files?.[0];if(!f)return;if(f.size>12_000_000){status('Imagem excede 12 MB.',true);return;}stop();if(sourceUrl)URL.revokeObjectURL(sourceUrl);sourceUrl=URL.createObjectURL(f);const img=el<HTMLImageElement>('source');img.src=sourceUrl;img.hidden=false;
+input('sprite-file').onchange=async()=>{const f=input('sprite-file').files?.[0];if(!f)return;if(f.size>12_000_000){status('Imagem excede 12 MB.',true);return;}stop();if(sourceUrl)URL.revokeObjectURL(sourceUrl);sourceUrl=URL.createObjectURL(f);const img=el<HTMLImageElement>('source');img.src=sourceUrl;img.hidden=false;
  source=await new Promise<string>((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=reject;r.readAsDataURL(f);});status('Imagem pronta para processar.');update();};
 btn('process').onclick=async()=>{if(clips.length&&!confirm('Reprocessar a folha substitui as animações desta sessão. Exporte-as antes. Continuar?'))return;busy=true;stop();update();status('Processando localmente…');try{
  const grid=el<HTMLSelectElement>('mode').value==='grid';
@@ -59,3 +60,4 @@ btn('normal-export').onclick=()=>download('sheet-normal.png','data:image/png;bas
 btn('sheet').onclick=()=>download('sheet.png','data:image/png;base64,'+packed);
 btn('export').onclick=()=>{try{const data=validateAnimations(manifest,clips);const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));download('sprites.json',url);setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(e){status(String(e),true);}};
 update();
+}

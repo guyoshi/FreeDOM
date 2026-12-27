@@ -74,8 +74,7 @@ export function artView(app:App):Node[]{
   const size=select([['16','16 px'],['24','24 px'],['32','32 px'],['48','48 px'],['64','64 px']],String(importSize),v=>{importSize=Number(v);});
   const add=h('div',{className:'panel'},h('h2',{},'Tilesets'),h('p',{className:'muted'},'O projeto já vem com a Base do FreeDOM. Importe quantos PNG quiser e escolha qual usar na hora de pintar.'),
     h('label',{},'Tamanho do tile',size),iconButton('import','Importar tileset(s) PNG',()=>input.click(),{className:'go'},true),input,
-    h('h2',{},'Sprites e animações'),h('a',{className:'button',href:'/sprites.html'},'Abrir estúdio de sprites'),
-    h('h2',{},'Efeitos e áudio'),h('a',{className:'button',href:'/effects.html'},'Abrir estúdio de efeitos'));
+    h('p',{className:'muted'},'Sprites e efeitos ficam nas abas próprias do Studio.'));
   if(!set)return [add,h('div',{className:'stage'},h('p',{},'Sem tilesets.'))];
   const change=(fn:(t:Tileset)=>void)=>app.commit(d=>{fn(d.project.tilesets!.find(t=>t.id===set.id)!);});
   const block=()=>Array.from({length:selection.w*selection.h},(_,i)=>selection.index+Math.floor(i/selection.w)*set.columns+i%selection.w);
