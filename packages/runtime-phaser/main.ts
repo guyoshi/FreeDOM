@@ -1,4 +1,9 @@
 import Phaser from 'phaser';
+import {renderModuleCatalogue} from './module-view.ts';
+
+import { DialogueView } from './dialogue.ts';
+import choiceDemo from '../../examples/island/choice-event.json';
+import eventLibrary from '../../examples/island/event-library.json';
 import { Visuals } from './visuals.ts';
 import visualDemo from '../../examples/island/visual-event.json';
 import { validPoint } from '../core/model.ts';
@@ -9,7 +14,8 @@ import data from '../../examples/island/project.json';
 let world=new World(data);
 const map=world.scene();
 let selected=map.entities[0].id;
-const runner=new EventRunner();
+let runner=new EventRunner();
+const dialogue=new DialogueView();
 const status=document.getElementById('status')!;
 const colors:Record<string,number>={water:0x397d91,sand:0xd9c38b,grass:0x86b579,path:0xbba676,tree:0x34694a};
 class Island extends Phaser.Scene {
@@ -40,9 +46,9 @@ class Island extends Phaser.Scene {
       const moved=world.step([{type:'move',entityId:e.id,to}]);
       this.refresh(moved.length?'':'Caminho bloqueado.');
     });
-    document.getElementById('save')!.onclick=()=>{if(runner.active)return;try{localStorage.setItem('freedom:island-demo:v1',JSON.stringify(world.snapshot()));this.refresh('Salvo neste navegador.');}catch{this.refresh('Não foi possível salvar.');}};
-    document.getElementById('load')!.onclick=()=>{if(runner.active)return;try{const s=localStorage.getItem('freedom:island-demo:v1');if(!s){this.refresh('Nenhum save encontrado.');return;}world=new World(data,JSON.parse(s));this.refresh('Save carregado.');}catch{this.refresh('Save inválido.');}};
-    document.getElementById('reset')!.onclick=()=>{if(runner.active)return;world=new World(data);this.refresh('Ilha reiniciada.');};
+    document.getElementById('save')!.onclick=()=>{if(runner.active)return;try{localStorage.setItem('freedom:island-demo:v1',JSON.stringify({world:world.snapshot(),events:runner.snapshot()}));this.refresh('Salvo neste navegador.');}catch{this.refresh('Não foi possível salvar.');}};
+    document.getElementById('load')!.onclick=()=>{if(runner.active)return;try{const s=localStorage.getItem('freedom:island-demo:v1');if(!s){this.refresh('Nenhum save encontrado.');return;}const saved=JSON.parse(s);const nextWorld=new World(data,saved.world??saved);const nextRunner=new EventRunner(saved.events);world=nextWorld;runner=nextRunner;this.refresh('Save carregado.');}catch{this.refresh('Save inválido.');}};
+    document.getElementById('reset')!.onclick=()=>{if(runner.active)return;world=new World(data);runner=new EventRunner();this.refresh('Ilha reiniciada.');};
     const runRecipe=async(recipe:unknown,button:HTMLButtonElement)=>{
       if(runner.active)return;
       button.disabled=true;
@@ -55,19 +61,12 @@ class Island extends Phaser.Scene {
         focusCamera:(id,zoom,ms)=>{const e=world.snapshot().entities.find(e=>e.id===id)!;return this.cameraTo((e.x+.5)*map.tileSize,(e.y+.5)*map.tileSize,zoom,ms);},
         resetCamera:ms=>this.cameraTo(map.width*map.tileSize/2,map.height*map.tileSize/2,1,ms),
         wait:ms=>new Promise(resolve=>this.time.delayedCall(ms,()=>resolve())),
-        showDialogue:(speaker,line)=>new Promise(resolve=>{
-          const dialog=document.getElementById('dialogue') as HTMLDialogElement;
-          document.getElementById('speaker')!.textContent=speaker;
-          document.getElementById('line')!.textContent=line;
-          const next=document.getElementById('continue') as HTMLButtonElement;
-          dialog.addEventListener('close',()=>resolve(),{once:true});
-          next.onclick=()=>dialog.close();
-          dialog.showModal();
-        })
-      },world.snapshot().entities.map(e=>e.id));this.refresh('Evento concluído.');}
+        showDialogue:(speaker,line)=>dialogue.show(speaker,line),
+        chooseDialogue:(speaker,line,choices)=>dialogue.choose(speaker,line,choices)
+      },world.snapshot().entities.map(e=>e.id),eventLibrary);this.refresh('Evento concluído.');}
       catch(e){this.refresh(String(e));}finally{button.disabled=false;}
     };
-    for(const [id,recipe] of [['event',welcome],['visual-event',visualDemo]] as const){const b=document.getElementById(id) as HTMLButtonElement;b.onclick=()=>void runRecipe(recipe,b);}
+    for(const [id,recipe] of [['event',welcome],['visual-event',visualDemo],['choice-event',choiceDemo]] as const){const b=document.getElementById(id) as HTMLButtonElement;b.onclick=()=>void runRecipe(recipe,b);}
     this.refresh();
   }
   cameraTo(x:number,y:number,zoom:number,duration:number):Promise<void>{
@@ -82,4 +81,5 @@ class Island extends Phaser.Scene {
     status.textContent=`${world.snapshot().entities.find(e=>e.id===selected)?.name} · Turno ${world.snapshot().tick}${message?' · '+message:''}`;
   }
 }
+renderModuleCatalogue();
 new Phaser.Game({type:Phaser.AUTO,parent:'game',width:map.width*map.tileSize,height:map.height*map.tileSize,backgroundColor:'#397d91',scene:Island,pixelArt:true});

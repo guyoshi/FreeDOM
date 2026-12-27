@@ -1,0 +1,23 @@
+# Bibliotecas e módulos — política de perfis
+
+A lista de módulos é a fonte de verdade em `packages/core/modules.ts` (schema Zod). Consulte `npm run modules` ou **Bibliotecas e módulos** na demo. O catálogo apresenta descrição em linguagem simples, perfil recomendado, tipo, dependências e o estado real da integração. Não confundir biblioteca instalada com capacidade do FreeDOM já implementada.
+
+## Decisão
+
+- **Nativo do Phaser**: já faz parte da dependência; não instalar pacotes de iluminação, áudio, shaders ou física redundantes. Usar quando necessário e manter sistemas inativos se o projeto não os usar.
+- **2D**: perfil padrão em desenvolvimento; recomenda núcleo, Zod, Phaser, sprites, mapas, câmera, efeitos, iluminação, partículas, áudio e ferramentas locais de sprites. Ainda há módulos planejados ou parciais. O catálogo é uma recomendação de perfil, não um gerenciador de ativação.
+- **3D**: perfil reservado, não selecionável até a etapa própria. World3D nativo já está no Phaser; futuro perfil inclui câmera, luzes, objetos 3D, animação, entrada e áudio. Não acrescentar Three.js nesta fase.
+- **Ferramentas de autoria**: Pillow/OpenCV em Python isolado, Spector.js em dev. Não embarcar no jogo final.
+- **Externos opcionais**: Rex, Howler, GSAP, visibilidade e outras extensões ficam não instalados até uma necessidade real. Evitar duplicidade, tamanho do build, licenças problemáticas, vulnerabilidades, manutenção e incompatibilidades. Espaço em disco não é o único custo.
+
+## Fluxo para IA
+
+1. Consultar `npm run modules` e `npm run catalogue` antes de criar código ou adicionar dependência.
+2. Se a capacidade nativa resolve, usar o adaptador/sistema existente ou desenvolver uma capacidade compartilhada.
+3. Se a capacidade realmente exige uma dependência opcional, a IA está autorizada pelo autor a instalá-la no projeto sem pedir confirmação para cada pacote. Usar fonte confiável e versão compatível fixada, verificar licença, changelog, vulnerabilidades e dependências transitivas; atualizar lockfile e manifesto. Não instalar globalmente, alterar SO, executar instaladores externos ou fazer mudanças destrutivas sem autorização própria.
+4. Informar ao autor o que foi instalado, por que, alterações de licença/impacto e testes. Nunca marcar módulo disponível só por instalar o pacote. Se houver custos, credenciais, termos especiais ou riscos relevantes, informar antes.
+5. O editor e a IA usarão a mesma API e registros. Futuramente: gerenciador de módulos com ativação por projeto, dependências, prévia, undo, desinstalação segura, status real, perfis, busca e exportação mínima. Não instalar tudo por padrão nem depender de cliques para a IA.
+
+## Estado em v0.4.0
+
+Catálogo tipado, CLI JSON e lista consultável no protótipo. Instalação opcional pela IA via fluxo acima; ainda não há sistema de ativação/instalação/desinstalação pelo editor, template 3D, tree-shaking por perfil ou manager completo. Phaser fica instalado para todos os projetos; Python só se configurado.

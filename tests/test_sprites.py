@@ -29,4 +29,17 @@ class Sprites(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);src=root/"source.png";Image.new("RGBA",(11,10),(0,0,0,255)).save(src)
             with self.assertRaises(ValueError):process(src,root/"out",2,1)
+
+from walk_review import review
+class WalkReview(unittest.TestCase):
+    def test_duplicates_and_static_lower_region(self):
+        a=Image.new("RGBA",(20,20));d=ImageDraw.Draw(a);d.rectangle((6,2,13,16),fill="red")
+        b=a.copy();ImageDraw.Draw(b).rectangle((1,1,3,4),fill="blue")
+        c=b.copy();ImageDraw.Draw(c).rectangle((1,13,3,17),fill="red")
+        result=review([a,b,b,c])
+        self.assertEqual(result["pairs"][0]["warning"],"low-lower-body-change")
+        self.assertEqual(result["pairs"][1]["warning"],"identical-visible-pixels")
+        self.assertIsNone(result["pairs"][2]["warning"])
+        self.assertTrue(result["requiresReview"])
+
 if __name__=="__main__":unittest.main()

@@ -1,4 +1,4 @@
-# Bibliotecas e recursos aprovados — FreeDOM v0.3
+# Bibliotecas e recursos aprovados — FreeDOM v0.4
 
 Decisão 27/12/2026: Phaser é o único runtime previsto nesta fase. Three.js não integra o escopo. Preferir o recurso nativo e adicionar dependência por necessidade demonstrada. Nenhum jogo deve usar APIs gráficas diretamente em suas receitas: catálogo único e adaptador compartilhado.
 
@@ -35,3 +35,12 @@ Execute setup-sprites.bat no Windows (Python 3.12). A ferramenta aceita uma imag
 ```
 Sem cols/rows, detecta componentes conexos de pixels visíveis. Transparência real existente é preservada. Fundo de cor plana opcional removido por conectividade a bordas com tolerância. Faz recorte, normalização de célula, alinhamento inferior, sheet PNG e manifesto. Não sobrescreve fonte nem pasta de saída. A ordem automática não é inferência artística: partes desconectadas, sprites tocando, sombras e fundos complexos podem exigir grid/correção manual. O alinhamento é por bounding box, não reconhecimento anatômico dos pés. Nenhuma geração de arte ou chamada de IA; Python é só tooling de produção, não componente do jogo.
 A IA deve escolher grid quando possível, ler a saída JSON, revisar visualmente e só promover assets aprovados. Prévia animada, normal maps e export de atlas Phaser com metadados específicos são etapas futuras.
+
+## Diagnóstico de caminhada
+Depois do pipeline, use o manifesto e selecione os sourceIndex da mesma direção em ordem temporal:
+
+```sh
+.venv/Scripts/python.exe tools/sprites/walk_review.py saida/manifest.json revisao --frames 0,1,2,3
+```
+
+Gera walk.gif e review.json em nova pasta. Compara pixels visíveis e região inferior entre quadros consecutivos, inclusive o fechamento do loop. Pode sinalizar quadros repetidos ou membros inferiores quase imóveis. Não identifica qual pé está à frente nem corrige anatomia. Revisar visualmente todas as direções e pedir poses distintas se faltarem. Ver docs/MODULES.md para instalação de módulos.

@@ -1,10 +1,19 @@
-/** One catalogue owns action schema, documentation and execution. */
+/** Single authority for event schemas, descriptions, reference traversal and execution. */
 import * as z from 'zod';
 const nonempty=z.string().min(1).regex(/\S/);
+const identifier=z.string().regex(/^[a-z][a-z0-9_-]*$/).max(100);
 const duration=z.number().int().min(0).max(60000);
 const color=z.string().regex(/^#[0-9a-fA-F]{6}$/);
+const scalarSchema=z.union([z.boolean(),z.string().max(4096),z.number().finite()]);
+export type EventValue=z.infer<typeof scalarSchema>;
+const choiceSchema=z.strictObject({id:identifier,text:nonempty});
+const choiceList=z.array(choiceSchema).min(2).max(12).refine(a=>new Set(a.map(x=>x.id)).size===a.length,'Duplicate choice ID');
+export type DialogueChoice=z.infer<typeof choiceSchema>;
+const stateSchema=z.strictObject({schemaVersion:z.literal(1),values:z.array(z.strictObject({key:identifier,value:scalarSchema})).max(10000).refine(a=>new Set(a.map(x=>x.key)).size===a.length,'Duplicate state key')});
+export type EventState=z.infer<typeof stateSchema>;
 export interface EventPort {
   showDialogue(speaker:string,text:string):Promise<void>;
+  chooseDialogue?(speaker:string,text:string,choices:readonly DialogueChoice[]):Promise<string>;
   focusCamera(entityId:string,zoom:number,durationMs:number):Promise<void>;
   resetCamera(durationMs:number):Promise<void>;
   wait(durationMs:number):Promise<void>;
@@ -14,24 +23,41 @@ export interface EventPort {
   setAmbientLight?(color:string):Promise<void>;
   burstParticles?(entityId:string,count:number,color:string):Promise<void>;
 }
-function action<S extends z.ZodType>(schema:S,description:string,execute:(s:z.infer<S>,port:EventPort)=>Promise<void>,portKey:keyof EventPort){
-  return {schema,description,portKey,execute:(s:unknown,p:EventPort)=>execute(schema.parse(s),p)};
+type Context={port:EventPort;values:Map<string,EventValue>;call(id:string):Promise<void>};
+function action<S extends z.ZodType>(schema:S,description:string,execute:(s:z.infer<S>,ctx:Context)=>Promise<void>,portKey?:keyof EventPort,references?:(s:z.infer<S>)=>string[]){
+  return {schema,description,portKey,execute:(s:unknown,c:Context)=>execute(schema.parse(s),c),references:(s:unknown)=>references?.(schema.parse(s))??[]};
+}
+function writeState(ctx:Context,key:string,value:EventValue){
+  if(!ctx.values.has(key)&&ctx.values.size>=10000)throw Error('Event state limit exceeded');
+  ctx.values.set(key,value);
 }
 const registry=Object.freeze({
-  'dialogue.show':action(z.strictObject({action:z.literal('dialogue.show'),speaker:nonempty,text:nonempty}),'Show dialogue and wait for confirmation.',(s,p)=>p.showDialogue(s.speaker,s.text),'showDialogue'),
-  'camera.focus':action(z.strictObject({action:z.literal('camera.focus'),entityId:nonempty,zoom:z.number().min(1).max(3),durationMs:duration}),'Focus an entity, zoom and pan.',(s,p)=>p.focusCamera(s.entityId,s.zoom,s.durationMs),'focusCamera'),
-  'camera.reset':action(z.strictObject({action:z.literal('camera.reset'),durationMs:duration}),'Restore normal camera.',(s,p)=>p.resetCamera(s.durationMs),'resetCamera'),
-  'wait':action(z.strictObject({action:z.literal('wait'),durationMs:duration}),'Wait for presentation time.',(s,p)=>p.wait(s.durationMs),'wait'),
-  'camera.shake':action(z.strictObject({action:z.literal('camera.shake'),durationMs:duration,intensity:z.number().min(0).max(.08)}),'Shake camera with bounded intensity.',(s,p)=>p.shakeCamera!(s.durationMs,s.intensity),'shakeCamera'),
-  'camera.flash':action(z.strictObject({action:z.literal('camera.flash'),durationMs:duration,color}),'Flash camera using an RGB color.',(s,p)=>p.flashCamera!(s.durationMs,s.color),'flashCamera'),
-  'transition.fade':action(z.strictObject({action:z.literal('transition.fade'),direction:z.enum(['in','out']),durationMs:duration,color}),'Fade the current view in or out.',(s,p)=>p.fadeCamera!(s.direction,s.durationMs,s.color),'fadeCamera'),
-  'lighting.ambient':action(z.strictObject({action:z.literal('lighting.ambient'),color}),'Set ambient light color (requires lightable sprites).',(s,p)=>p.setAmbientLight!(s.color),'setAmbientLight'),
-  'particles.burst':action(z.strictObject({action:z.literal('particles.burst'),entityId:nonempty,count:z.number().int().min(1).max(100),color}),'Short pooled particle burst at an entity.',(s,p)=>p.burstParticles!(s.entityId,s.count,s.color),'burstParticles')
+  'dialogue.show':action(z.strictObject({action:z.literal('dialogue.show'),speaker:nonempty,text:nonempty}),'Show dialogue and wait for confirmation.',(s,c)=>c.port.showDialogue(s.speaker,s.text),'showDialogue'),
+  'dialogue.choose':action(z.strictObject({action:z.literal('dialogue.choose'),speaker:nonempty,text:nonempty,choices:choiceList,storeAs:identifier}),'Wait for a choice and store its stable ID.',async(s,c)=>{
+    const selected=await c.port.chooseDialogue!(s.speaker,s.text,s.choices);
+    if(!s.choices.some(x=>x.id===selected))throw Error('Unknown dialogue choice: '+selected);
+    writeState(c,s.storeAs,selected);
+  },'chooseDialogue'),
+  'state.set':action(z.strictObject({action:z.literal('state.set'),key:identifier,value:scalarSchema}),'Set a portable event variable.',async(s,c)=>writeState(c,s.key,s.value)),
+  'event.call':action(z.strictObject({action:z.literal('event.call'),recipeId:identifier}),'Execute a reusable recipe by ID.',(s,c)=>c.call(s.recipeId),undefined,s=>[s.recipeId]),
+  'event.if':action(z.strictObject({action:z.literal('event.if'),key:identifier,equals:scalarSchema,then:identifier,else:identifier.optional()}),'Compare a variable by strict equality and call a recipe; missing keys are false.',async(s,c)=>{
+    const target=c.values.get(s.key)===s.equals?s.then:s.else;
+    if(target)await c.call(target);
+  },undefined,s=>s.else?[s.then,s.else]:[s.then]),
+  'camera.focus':action(z.strictObject({action:z.literal('camera.focus'),entityId:nonempty,zoom:z.number().min(1).max(3),durationMs:duration}),'Focus an entity, zoom and pan.',(s,c)=>c.port.focusCamera(s.entityId,s.zoom,s.durationMs),'focusCamera'),
+  'camera.reset':action(z.strictObject({action:z.literal('camera.reset'),durationMs:duration}),'Restore normal camera.',(s,c)=>c.port.resetCamera(s.durationMs),'resetCamera'),
+  'wait':action(z.strictObject({action:z.literal('wait'),durationMs:duration}),'Wait for presentation time.',(s,c)=>c.port.wait(s.durationMs),'wait'),
+  'camera.shake':action(z.strictObject({action:z.literal('camera.shake'),durationMs:duration,intensity:z.number().min(0).max(.08)}),'Shake camera with bounded intensity.',(s,c)=>c.port.shakeCamera!(s.durationMs,s.intensity),'shakeCamera'),
+  'camera.flash':action(z.strictObject({action:z.literal('camera.flash'),durationMs:duration,color}),'Flash camera using an RGB color.',(s,c)=>c.port.flashCamera!(s.durationMs,s.color),'flashCamera'),
+  'transition.fade':action(z.strictObject({action:z.literal('transition.fade'),direction:z.enum(['in','out']),durationMs:duration,color}),'Fade the current view in or out.',(s,c)=>c.port.fadeCamera!(s.direction,s.durationMs,s.color),'fadeCamera'),
+  'lighting.ambient':action(z.strictObject({action:z.literal('lighting.ambient'),color}),'Set ambient light color (requires lightable sprites).',(s,c)=>c.port.setAmbientLight!(s.color),'setAmbientLight'),
+  'particles.burst':action(z.strictObject({action:z.literal('particles.burst'),entityId:nonempty,count:z.number().int().min(1).max(100),color}),'Short pooled particle burst at an entity.',(s,c)=>c.port.burstParticles!(s.entityId,s.count,s.color),'burstParticles')
 });
 type Registry=typeof registry;
 export type EventStep=z.infer<Registry[keyof Registry]['schema']>;
 export type EventRecipe={id:string;steps:EventStep[]};
-const recipeHeader=z.strictObject({id:nonempty,steps:z.array(z.unknown()).max(100)});
+const recipeHeader=z.strictObject({id:identifier,steps:z.array(z.unknown()).max(100)});
+const librarySchema=z.array(recipeHeader).max(500);
 export function actionCatalogue(){
   return Object.entries(registry).map(([id,s])=>({id,description:s.description,schema:z.toJSONSchema(s.schema)}));
 }
@@ -41,25 +67,75 @@ function specFor(step:unknown){
   spec.schema.parse(step);
   return spec;
 }
-export function validateRecipe(value:unknown,entityIds?:readonly string[]):asserts value is EventRecipe{
-  const r=recipeHeader.parse(value);
-  for(const raw of r.steps){
-    specFor(raw);
-    const s=raw as EventStep;
-    if('entityId'in s&&entityIds&&!entityIds.includes(s.entityId))throw Error('Unknown entity: '+s.entityId);
+/** Validates the complete library, all branches and references; rejects cycles and excess expansion. */
+function prepare(recipe:unknown,entityIds?:readonly string[],library:unknown=[],port?:EventPort){
+  const root=recipeHeader.parse(recipe);
+  const items=[root,...librarySchema.parse(library)];
+  const recipes=new Map<string,EventRecipe>();
+  const entities=entityIds&&new Set(entityIds);
+  for(const r of items){
+    if(recipes.has(r.id))throw Error('Duplicate recipe: '+r.id);
+    for(const raw of r.steps){
+      specFor(raw);
+      const s=raw as EventStep;
+      if('entityId'in s&&entities&&!entities.has(s.entityId))throw Error('Unknown entity: '+s.entityId);
+    }
+    recipes.set(r.id,r as EventRecipe);
   }
+  const visiting=new Set<string>(), costs=new Map<string,{cost:number;depth:number}>();
+  function visit(id:string):{cost:number;depth:number}{
+    if(visiting.has(id))throw Error('Recursive event reference: '+id);
+    const cached=costs.get(id);if(cached)return cached;
+    const r=recipes.get(id);if(!r)throw Error('Unknown recipe: '+id);
+    visiting.add(id);
+    if(visiting.size>32)throw Error('Event depth limit exceeded');
+    let cost=r.steps.length,depth=1;
+    for(const s of r.steps){
+      const refs=specFor(s).references(s);
+      // Conservatively count all branches, including branches not taken.
+      for(const ref of refs){
+        const child=visit(ref);cost+=child.cost;depth=Math.max(depth,child.depth+1);
+        if(cost>10000||depth>32)throw Error('Event expansion limit exceeded');
+      }
+    }
+    visiting.delete(id);
+    const result={cost,depth};costs.set(id,result);return result;
+  }
+  for(const id of recipes.keys())visit(id);
+  if(port){
+    const checked=new Set<string>();
+    function capabilities(id:string){
+      if(checked.has(id))return;checked.add(id);
+      for(const s of recipes.get(id)!.steps){
+        const spec=specFor(s);
+        if(spec.portKey&&typeof port![spec.portKey]!=='function')throw Error('Unsupported action on this runtime: '+s.action);
+        for(const ref of spec.references(s))capabilities(ref);
+      }
+    }
+    capabilities(root.id);
+  }
+  return {root:root.id,recipes};
+}
+export function validateRecipe(value:unknown,entityIds?:readonly string[],library:unknown=[]):asserts value is EventRecipe{
+  prepare(value,entityIds,library);
 }
 export class EventRunner{
   private running=false;
+  private values:Map<string,EventValue>;
+  constructor(saved:unknown={schemaVersion:1,values:[]}){
+    this.values=new Map(stateSchema.parse(saved).values.map(x=>[x.key,x.value]));
+  }
   get active(){return this.running;}
-  async run(recipe:unknown,port:EventPort,entityIds?:readonly string[]){
+  snapshot():EventState{return {schemaVersion:1,values:[...this.values].map(([key,value])=>({key,value}))};}
+  async run(recipe:unknown,port:EventPort,entityIds?:readonly string[],library:unknown=[]){
     if(this.running)throw Error('Event already running');
-    validateRecipe(recipe,entityIds);
-    const copy=structuredClone(recipe);
-    // Check platform capabilities before any step has side effects.
-    for(const s of copy.steps){const spec=specFor(s);if(typeof port[spec.portKey]!=='function')throw Error('Unsupported action on this runtime: '+s.action);}
+    const {root,recipes}=prepare(structuredClone(recipe),entityIds,structuredClone(library),port);
+    const values=new Map(this.values);
+    const context:Context={port,values,call:async id=>{
+      for(const s of recipes.get(id)!.steps)await specFor(s).execute(s,context);
+    }};
     this.running=true;
-    try{for(const s of copy.steps)await specFor(s).execute(s,port);}
+    try{await context.call(root);this.values=values;}
     finally{this.running=false;}
   }
 }

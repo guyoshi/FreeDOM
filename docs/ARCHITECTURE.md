@@ -20,6 +20,9 @@ A CLI é o primeiro acesso da IA. MCP futuro apenas expõe as mesmas funções, 
 | Dados/validação | packages/core/model.ts |
 | Estado/movimento/salvamento inicial | packages/core/world.ts |
 | RNG | packages/core/random.ts |
+| Módulos por perfil | packages/core/modules.ts, npm run modules e docs/MODULES.md |
+| Contrato de eventos | docs/EVENTS.md |
+| Diagnóstico sprites | tools/sprites/walk_review.py |
 | Ações de evento | packages/core/events.ts e npm run catalogue |
 | Exemplo de conteúdo | examples/island/ |
 | Execução visual | packages/runtime-phaser/main.ts |
@@ -35,7 +38,7 @@ Uma cena ortogonal, tiles em ordem de linha, origem superior esquerda, x direita
 
 ## Eventos e câmera
 Ações disponíveis e schemas: npm run catalogue (autoridade em events.ts). Registro único define semântica, validação e delegação ao adaptador. O runner valida a receita inteira antes de agir; executa na ordem, aguarda efeitos assíncronos, e libera lock interno ao concluir/erro. Não é ainda um sistema completo de recuperação/cancelamento: uma falha depois de um efeito pode ter efeitos parciais. O adaptador demo mostra diálogo modal, move câmera e bloqueia comandos de gameplay enquanto a sequência está ativa.
-A seguir: condições, escolhas, gatilhos, subeventos/receitas por referência, parâmetros tipados, escopo, execução paralela explícita, controle de input e tempo com tokens de lock, cancelamento e restauração garantida, política de salvamento no meio do evento. Sem eval/código arbitrário no JSON.
+v0.4: condições simples, escolhas e receitas por referência, estado persistente, validação de grafo; veja docs/EVENTS.md. A seguir: gatilhos, parâmetros tipados, escopo, execução paralela explícita, controle de input e tempo com tokens de lock, cancelamento e restauração garantida, política de salvamento no meio do evento. Sem eval/código arbitrário no JSON.
 Câmera completa: follow suave com look-ahead, limites por viewport, zoom, alvo secundário, pan, shake, fade, presets, easing, retorno a controle e prioridade/stack. Camera system central; eventos solicitam intenções, nunca manipulam diretamente Phaser por cena. O foco/reset inicial é apenas a primeira fatia, não o port integral de CameraFollow.
 
 ## Portabilidade

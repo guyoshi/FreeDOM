@@ -1,6 +1,6 @@
 # FreeDOM — motor 2D AI-first
 
-**Fundação v0.3.0 · Phaser 4.3.0 · 27/12/2026**
+**Fundação v0.4.0 · Phaser 4.3.0 · 27/12/2026**
 
 FreeDOM é uma base modular para criar jogos 2D sem que o autor precise escrever código. O criador dirige cenários, sprites, personagens, diálogos e eventos; a IA usa ferramentas e dados estruturados. A lógica reutilizável pertence ao motor, não às cenas. O primeiro jogo de prova é um simulador de habitantes numa ilha.
 
@@ -9,11 +9,11 @@ FreeDOM é uma base modular para criar jogos 2D sem que o autor precise escrever
 1. Instale [Node.js 24 LTS](https://nodejs.org/).
 2. No GitHub Desktop, clone [guyoshi/FreeDOM](https://github.com/guyoshi/FreeDOM) para `C:\sites\FreeDOM` (use uma pasta vazia; preserve a versão antiga e seus arquivos autorais).
 3. Abra `start.bat`. Ele instala as dependências quando necessário, inicia o servidor local e abre o navegador na porta disponível. Se 5173 estiver ocupada, usa a próxima livre sem encerrar outros projetos.
-4. Selecione um habitante, mova com as setas/WASD e teste os botões de evento e efeitos. Salvar/carregar usa armazenamento local do navegador; portas distintas têm saves distintos.
+4. Selecione um habitante, mova com as setas/WASD e teste os botões de evento, escolhas e efeitos. Salvar/carregar usa armazenamento local do navegador; portas distintas têm saves distintos.
 
 Alternativa: na pasta do projeto, `npm ci` e `npm run dev`. Para não abrir o navegador automaticamente: `npm run dev -- --no-open`.
 
-O protótipo usa arte geométrica provisória. Ainda não é o editor visual completo.
+O protótipo usa arte geométrica provisória. Veja [motor de eventos](docs/EVENTS.md) e [roteiro completo](docs/ROADMAP.md). Ainda não é o editor visual completo.
 
 ## Atualizar
 
@@ -26,12 +26,17 @@ O protótipo usa arte geométrica provisória. Ainda não é o editor visual com
 
 Abra `setup-sprites.bat` para instalar Pillow e OpenCV em ambiente Python 3.12 isolado. O pipeline local está em `tools/sprites/pipeline.py`; a IA opera a ferramenta seguindo [bibliotecas](docs/LIBRARIES.md), sem créditos de geração para recorte, transparência e organização.
 
+## Módulos e bibliotecas
+
+Abra **Bibliotecas e módulos** no protótipo para consultar as descrições e o estado real. A IA usa `npm run modules`; o perfil 2D recomenda recursos nativos, dependências externas entram apenas quando necessárias. Leia [política de módulos](docs/MODULES.md). O perfil 3D fica reservado para etapa futura.
+
 ## Para a IA
 
 Leia [AGENTS.md](AGENTS.md), [arquitetura](docs/ARCHITECTURE.md) e as skills em `.agents/skills/`. O Phaser inclui skills oficiais na própria dependência. Use `npm run catalogue` antes de criar eventos, componha ações existentes em JSON, e só amplie uma capacidade central se necessário.
 
 ```sh
 npm run catalogue
+npm run modules
 npm run validate
 npm run validate-event -- examples/island/visual-event.json
 npm test

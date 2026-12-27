@@ -6,14 +6,14 @@ O criador abre um projeto, escolhe cenário, sprites, eventos ou personagens e t
 - Navegação curta: Cenários, Sprites, Personagens, Eventos, Diálogos, Testar.
 - Cenário: canvas central, layers, paleta de tiles, objetos, colisões, regiões, links; propriedades do item selecionado; desfazer/refazer e prévia. Começar com ortogonal top-down; plataforma via módulo posterior.
 - Sprite: importar folha, confirmar grade ou áreas detectadas, remover fundo com tolerância controlada, ancorar, revisar frame/loop, exportar PNG e manifesto. Preservar original. Aprovação artística ainda necessária quando a geração variar anatomia/pose; nunca prometer correção automática perfeita.
-- Eventos: lista/timeline simples de ações existentes com busca por intenção, parâmetros visuais, preview do resultado, duplicar receita (dados, não código), salvar como modelo; ramos/condições quando implementados.
+- Eventos: lista/timeline simples de ações existentes com busca por intenção, parâmetros visuais, preview do resultado, duplicar receita (dados, não código), salvar como modelo; ramos/condições já disponíveis no core, ainda sem editor.
 - Diálogo: falas/locutor, escolhas e ligações, localização; componente de apresentação único, sem código de tela por conversa.
 - Personagens: combinar atributos/comportamentos e recursos conhecidos. Sem script individual para cada NPC.
 
 ## Exemplo de pedido à IA
 "Crie uma cena em que a câmera aproxima do agricultor, ele conversa com o jogador, e depois retorna à câmera normal."
 1. Consultar catálogo (npm run catalogue).
-2. Criar uma receita JSON usando camera.focus, dialogue.show e camera.reset. Se uma receita equivalente existir, referenciá-la com parâmetros (suporte a subeventos futuro).
+2. Criar uma receita JSON usando camera.focus, dialogue.show e camera.reset. Se uma receita equivalente existir, referenciá-la com parâmetros (subeventos por ID disponíveis; parâmetros futuros).
 3. Validar referências e executar prévia. Sem gerar novo código para a cena.
 4. Se o usuário pedir algo que não existe, implementar UMA ação reutilizável, documentá-la/testá-la e voltar à composição.
 

@@ -1,6 +1,6 @@
 {
   "name": "freedom-game-engine",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -13,7 +13,8 @@
     "build": "tsc --noEmit && vite build",
     "catalogue": "node tools/catalogue.ts",
     "validate-event": "node tools/validate-event.ts",
-    "check:phaser": "node tools/check-phaser.mjs"
+    "check:phaser": "node tools/check-phaser.mjs",
+    "modules": "node tools/modules.ts"
   },
   "dependencies": {
     "phaser": "4.3.0",

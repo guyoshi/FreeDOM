@@ -26,3 +26,12 @@ O primeiro núcleo está testado em Node 24, mas o Windows do usuário, port Uni
 - Lighting e glow adaptados à API v4 mas não exercitados pela demo; verificação visual de qualidade, execução em Windows, Steam/Unity e World3D continuam pendentes.
 - Dependabot semanal e workflow de validação preparados. A instalação fixa usa package-lock.json.
 - 3 testes do pipeline Python de sprites aprovados usando as dependências fixadas.
+
+## v0.4.0 — 27/12/2026
+
+- 13 ações de evento registradas, com schemas Zod. Escolhas/estado/condições e chamadas por ID; pré-validação de todo o grafo, limite de profundidade/expansão, ciclos recusados, IDs únicos, ausência de efeitos antes da validação. Estado confirma ao sucesso, apresentação ainda sem rollback.
+- 19 testes Node, 4 testes Python aprovados. Build TypeScript/Vite, projeto e receita de escolhas com biblioteca validados; npm audit: zero vulnerabilidades na data da consulta. Bundle ~2,06 MB minificado, avisos de tamanho/pureza Zod permanecem.
+- Smoke Chromium headless WebGL por software: catálogo de 20 módulos, ambos os ramos de escolha, save/reset/load, dois diálogos do evento antigo e sequência de FX concluídos sem erro JS.
+- Walk review executado com três frames sintéticos, detectou duplicata, gerou GIF e JSON. Não é teste de reconhecimento anatômico de pernas. Ainda não testado em spritesheets reais do autor.
+- Catálogo de módulos em JSON + visual, sem instalação/ativação pelo editor. 3D somente planejado; não implementado. Skills locais de módulos e sprites adicionadas; as 33 upstream continuam na dependência fixada.
+- Windows local, editor completo, gatilhos/cancelamento, câmera follow, iluminação/glow exercitados em cena, Steam/Unity não validados nesta release. A execução do CI depende do GitHub.
