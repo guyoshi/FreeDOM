@@ -1,0 +1,28 @@
+/** Data contract for simulation rules. The engine has no game-specific attributes, items or jobs. */
+import * as z from 'zod';
+const id=z.string().regex(/^[a-z][a-z0-9_-]*$/),int=z.number().int();
+const unique=<T extends {id:string}>(list:T[])=>new Set(list.map(x=>x.id)).size===list.length;
+const stack=z.strictObject({item:id,count:int.min(1).max(9999)});
+export const interactionSchema=z.strictObject({
+  id,label:z.string().min(1),work:int.min(1).max(10000),skill:id.optional(),
+  requires:z.array(stack).max(20).default([]),gives:z.array(stack).max(20).default([]),
+  effects:z.array(z.strictObject({attribute:id,delta:int})).max(20).default([]),
+  cooldown:int.min(0).max(100000).default(0)
+});
+export const rulesSchema=z.strictObject({
+  schemaVersion:z.literal(1),
+  attributes:z.array(z.strictObject({id,max:int.min(1).max(100000),initial:int.min(0),perTick:int.min(-1000).max(1000)})).max(50).refine(unique,'Duplicate attribute'),
+  objectTypes:z.array(z.strictObject({id,label:z.string().min(1),interactions:z.array(interactionSchema).max(20).refine(unique,'Duplicate interaction')})).max(500).refine(unique,'Duplicate object type'),
+  autonomy:z.array(z.strictObject({attribute:id,below:int,objectType:id,interaction:id,priority:int.min(0).max(100)})).max(100)
+}).superRefine((r,ctx)=>{
+  const attributes=new Set(r.attributes.map(a=>a.id));
+  const fail=(message:string)=>ctx.addIssue({code:'custom',message});
+  for(const a of r.attributes)if(a.initial>a.max)fail('Initial above max: '+a.id);
+  for(const t of r.objectTypes)for(const i of t.interactions)for(const e of i.effects)if(!attributes.has(e.attribute))fail('Unknown attribute: '+e.attribute);
+  for(const a of r.autonomy){
+    if(!attributes.has(a.attribute))fail('Unknown attribute: '+a.attribute);
+    if(!r.objectTypes.find(t=>t.id===a.objectType)?.interactions.some(i=>i.id===a.interaction))fail(`Unknown interaction: ${a.objectType}.${a.interaction}`);
+  }
+});
+export type Rules=z.infer<typeof rulesSchema>;
+export type Interaction=z.infer<typeof interactionSchema>;

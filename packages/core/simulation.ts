@@ -1,0 +1,150 @@
+/** Deterministic tick simulation: attributes, inventory, skills, movement and orders.
+ * World stays the only authority over positions. */
+import * as z from 'zod';
+import {World} from './world.ts';
+import {key,validateProject} from './model.ts';
+import type {Project,Point,SceneObject,WorldState,Command} from './model.ts';
+import {findPath} from './pathfinding.ts';
+import {rulesSchema} from './rules.ts';
+import type {Rules,Interaction} from './rules.ts';
+import {TaskQueue,orderSchema} from './tasks.ts';
+import type {Order,OrderInput} from './tasks.ts';
+const counts=z.record(z.string(),z.number().int());
+const saveSchema=z.strictObject({
+  schemaVersion:z.literal(1),world:z.unknown(),
+  agents:z.record(z.string(),z.strictObject({attributes:counts,inventory:counts,skills:counts})),
+  cooldowns:counts,orders:z.array(orderSchema),nextSeq:z.number().int().min(1)
+});
+export type Agent={attributes:Record<string,number>;inventory:Record<string,number>;skills:Record<string,number>};
+export type SimEvent=
+  |{type:'order.done'|'order.failed';seq:number;reason:string}
+  |{type:'region.entered';regionId:string;entityId:string;eventId?:string};
+export type SimSave=z.infer<typeof saveSchema>;
+const STUCK_LIMIT=20;
+export const skillLevel=(xp:number)=>Math.floor(xp/5);
+export class Simulation{
+  readonly rules:Rules;
+  private project:Project;private world:World;private queue:TaskQueue;
+  private agents:Record<string,Agent>={};private cooldowns:Record<string,number>={};
+  private blocked:Set<string>;private objects:Map<string,SceneObject>;
+  constructor(project:unknown,rules:unknown,saved?:unknown){
+    validateProject(project);
+    this.project=structuredClone(project);this.rules=rulesSchema.parse(rules);
+    const s=this.project.scene;
+    this.objects=new Map((s.objects??[]).map(o=>[o.id,o]));
+    for(const o of this.objects.values())if(!this.type(o))throw Error('Unknown object type: '+o.type);
+    // Objects are solid: agents work from an adjacent cell.
+    const solid=new Map([...s.blocked,...this.objects.values()].map(p=>[key(p),{x:p.x,y:p.y}]));
+    this.blocked=new Set(solid.keys());
+    const physical:Project={...this.project,scene:{...s,blocked:[...solid.values()]}};
+    const data=saved===undefined?undefined:saveSchema.parse(saved);
+    this.world=new World(physical,data?.world);
+    this.queue=new TaskQueue(structuredClone(data?.orders??[]),data?.nextSeq??1);
+    for(const e of s.entities){
+      const old=data?.agents[e.id];
+      this.agents[e.id]=old?structuredClone(old):{attributes:Object.fromEntries(this.rules.attributes.map(a=>[a.id,a.initial])),inventory:{},skills:{}};
+    }
+    this.cooldowns={...data?.cooldowns};
+  }
+  private type(o:SceneObject){return this.rules.objectTypes.find(t=>t.id===o.type);}
+  private interaction(objectId:string,interaction:string):Interaction|undefined{
+    const o=this.objects.get(objectId);return o&&this.type(o)?.interactions.find(i=>i.id===interaction);
+  }
+  state():{world:WorldState;agents:Record<string,Agent>;orders:Order[];cooldowns:Record<string,number>}{
+    return structuredClone({world:this.world.snapshot(),agents:this.agents,orders:this.queue.orders,cooldowns:this.cooldowns});
+  }
+  snapshot():SimSave{return structuredClone({schemaVersion:1 as const,world:this.world.snapshot(),agents:this.agents,cooldowns:this.cooldowns,orders:this.queue.orders,nextSeq:this.queue.nextSeq});}
+  order(input:OrderInput):number{
+    if(input.agentId&&!this.agents[input.agentId])throw Error('Unknown agent: '+input.agentId);
+    if(input.kind==='interact'&&!this.interaction(input.objectId,input.interaction))throw Error('Unknown interaction: '+input.objectId+'.'+input.interaction);
+    return this.queue.add(input).seq;
+  }
+  cancel(seq:number){return this.queue.cancel(seq);}
+  private has(a:Agent,i:Interaction){return i.requires.every(r=>(a.inventory[r.item]??0)>=r.count);}
+  private autonomy(){
+    // A self-assigned order whose object became busy is dropped, so another object can be chosen.
+    for(const o of [...this.queue.orders])
+      if(o.auto&&o.status==='queued'&&o.input.kind==='interact'&&(this.cooldowns[o.input.objectId]||this.queue.reservedBy(o.input.objectId)))this.queue.cancel(o.seq);
+    for(const [agentId,a] of Object.entries(this.agents).sort(([x],[y])=>x<y?-1:1)){
+      if(this.queue.hasOpenFor(agentId))continue;
+      const position=this.world.snapshot().entities.find(e=>e.id===agentId)!;
+      const wants=[...this.rules.autonomy].sort((x,y)=>y.priority-x.priority);
+      for(const rule of wants){
+        if(a.attributes[rule.attribute]>=rule.below)continue;
+        const distance=(o:Point)=>Math.abs(o.x-position.x)+Math.abs(o.y-position.y);
+        const target=[...this.objects.values()]
+          .filter(o=>o.type===rule.objectType&&!this.cooldowns[o.id]&&!this.queue.reservedBy(o.id)&&this.has(a,this.interaction(o.id,rule.interaction)!))
+          .sort((x,y)=>distance(x)-distance(y)||(x.id<y.id?-1:1))[0];
+        if(!target)continue;
+        this.queue.add({kind:'interact',agentId,objectId:target.id,interaction:rule.interaction,priority:rule.priority},true);
+        break;
+      }
+    }
+  }
+  tick():SimEvent[]{
+    const events:SimEvent[]=[];
+    const {width,height}=this.project.scene;
+    for(const [id,n] of Object.entries(this.cooldowns))if(n<=1)delete this.cooldowns[id];else this.cooldowns[id]=n-1;
+    for(const a of Object.values(this.agents))for(const rule of this.rules.attributes)
+      a.attributes[rule.id]=Math.max(0,Math.min(rule.max,(a.attributes[rule.id]??rule.initial)+rule.perTick));
+    this.autonomy();
+    this.queue.assign(Object.keys(this.agents),o=>o.input.kind==='move'||!this.cooldowns[o.input.objectId]);
+    const close=(o:Order,status:'done'|'failed',reason='')=>{this.queue.finish(o,status,reason);events.push({type:status==='done'?'order.done':'order.failed',seq:o.seq,reason});};
+    const before=this.world.snapshot().entities;
+    const moves:Command[]=[],walking:Order[]=[];
+    const claimed=new Set<string>();
+    for(const agentId of Object.keys(this.agents).sort()){
+      const o=this.queue.activeFor(agentId);if(!o)continue;
+      const me=before.find(e=>e.id===agentId)!,agent=this.agents[agentId];
+      let goal:(p:Point)=>boolean;
+      if(o.input.kind==='move'){
+        const to=o.input;goal=p=>p.x===to.x&&p.y===to.y;
+        if(to.x>=width||to.y>=height||this.blocked.has(key(to))){close(o,'failed','destination blocked');continue;}
+      }else{
+        const target=this.objects.get(o.input.objectId),action=this.interaction(o.input.objectId,o.input.interaction);
+        if(!target||!action){close(o,'failed','object no longer exists');continue;}
+        if(!this.has(agent,action)){close(o,'failed','missing items');continue;}
+        goal=p=>Math.abs(p.x-target.x)+Math.abs(p.y-target.y)===1;
+      }
+      // Route around other characters; if they seal every route, plan through them and wait.
+      const occupied=new Set(this.blocked);for(const e of before)if(e.id!==agentId)occupied.add(key(e));
+      const path=findPath(me,goal,width,height,occupied)??findPath(me,goal,width,height,this.blocked);
+      if(path===null){close(o,'failed','unreachable');continue;}
+      if(path.length){
+        if(!claimed.has(key(path[0]))){claimed.add(key(path[0]));moves.push({type:'move',entityId:agentId,to:path[0]});}
+        walking.push(o);
+      }else if(o.input.kind==='move')close(o,'done');
+      else this.work(o,agent,this.interaction(o.input.objectId,o.input.interaction)!,o.input.objectId,o.input.repeat,close);
+    }
+    const moved=new Map(this.world.step(moves).map(m=>[m.entityId,m]));
+    for(const o of walking){
+      const m=moved.get(o.assignee!);
+      if(m){
+        o.stuck=0;
+        if(o.input.kind==='move'&&m.to.x===o.input.x&&m.to.y===o.input.y)close(o,'done');
+      }else if(++o.stuck>=STUCK_LIMIT)close(o,'failed','path blocked');
+    }
+    for(const m of moved.values())for(const r of this.project.scene.regions??[]){
+      const inside=(p:Point)=>p.x>=r.x&&p.y>=r.y&&p.x<r.x+r.width&&p.y<r.y+r.height;
+      if(inside(m.to)&&!inside(m.from))events.push({type:'region.entered',regionId:r.id,entityId:m.entityId,eventId:r.eventId});
+    }
+    return events;
+  }
+  private work(o:Order,agent:Agent,action:Interaction,objectId:string,repeat:number,close:(o:Order,s:'done')=>void){
+    const xp=action.skill?agent.skills[action.skill]??0:0;
+    o.progress+=10+skillLevel(xp);
+    if(o.progress<action.work*10)return;
+    for(const r of action.requires)agent.inventory[r.item]-=r.count;
+    for(const g of action.gives)agent.inventory[g.item]=(agent.inventory[g.item]??0)+g.count;
+    for(const e of action.effects){
+      const max=this.rules.attributes.find(a=>a.id===e.attribute)!.max;
+      agent.attributes[e.attribute]=Math.max(0,Math.min(max,agent.attributes[e.attribute]+e.delta));
+    }
+    if(action.skill)agent.skills[action.skill]=xp+1;
+    if(action.cooldown)this.cooldowns[objectId]=action.cooldown;
+    o.completed++;o.progress=0;
+    if(o.completed>=repeat){close(o,'done');return;}
+    // Free the object while it recovers so the agent can take other orders.
+    if(action.cooldown){o.status='queued';o.assignee=undefined;}
+  }
+}

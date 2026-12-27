@@ -35,3 +35,9 @@ O primeiro núcleo está testado em Node 24, mas o Windows do usuário, port Uni
 - Walk review executado com três frames sintéticos, detectou duplicata, gerou GIF e JSON. Não é teste de reconhecimento anatômico de pernas. Ainda não testado em spritesheets reais do autor.
 - Catálogo de módulos em JSON + visual, sem instalação/ativação pelo editor. 3D somente planejado; não implementado. Skills locais de módulos e sprites adicionadas; as 33 upstream continuam na dependência fixada.
 - Windows local, editor completo, gatilhos/cancelamento, câmera follow, iluminação/glow exercitados em cena, Steam/Unity não validados nesta release. A execução do CI depende do GitHub.
+
+## Studio e simulação (etapas 5–8, primeira fatia) — 27/12/2026
+
+- 28 testes Node aprovados (9 novos em tests/authoring.test.ts); tsc e build Vite aprovados, incluindo studio.html.
+- Smoke Chromium headless em Linux: pintar, desfazer/refazer, objeto, região, ordem de colheita, save/load, evento disparado por região, prévia com escolha, exclusão bloqueada por referência, exportação, persistência após recarga, largura de 420 px e demo original, sem erros JS.
+- TESTAR: Windows do autor, uso real pelo autor, toque em celular, mapas grandes (pathfinding por turno não foi medido). Os testes Python de sprites não foram reexecutados (sem alteração).

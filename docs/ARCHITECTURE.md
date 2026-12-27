@@ -26,7 +26,11 @@ A CLI é o primeiro acesso da IA. MCP futuro apenas expõe as mesmas funções, 
 | Ações de evento | packages/core/events.ts e npm run catalogue |
 | Exemplo de conteúdo | examples/island/ |
 | Execução visual | packages/runtime-phaser/main.ts |
-| Interface de autoria proposta | docs/STUDIO.md |
+| Interface de autoria (Studio) | docs/STUDIO.md e packages/studio/ |
+| Comandos de cenário e undo | packages/core/scene-editor.ts e history.ts |
+| Simulação, ordens e pathfinding | packages/core/simulation.ts, tasks.ts, pathfinding.ts |
+| Regras de simulação (schema) | packages/core/rules.ts |
+| Edição de receitas | packages/core/event-editor.ts |
 | Skills e atualizações Phaser | docs/PHASER.md |
 | Bibliotecas e contrato visual | docs/LIBRARIES.md |
 | Adaptador visual | packages/runtime-phaser/visuals.ts |

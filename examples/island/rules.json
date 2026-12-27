@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "attributes": [
+    {"id":"energy","max":1000,"initial":700,"perTick":-4},
+    {"id":"food","max":1000,"initial":500,"perTick":-6}
+  ],
+  "objectTypes": [
+    {"id":"berry-bush","label":"Arbusto de frutas","interactions":[
+      {"id":"harvest","label":"Colher","work":4,"skill":"gathering","gives":[{"item":"berry","count":2}],"cooldown":15},
+      {"id":"eat","label":"Comer do pé","work":2,"effects":[{"attribute":"food","delta":300}],"cooldown":10}
+    ]},
+    {"id":"campfire","label":"Fogueira","interactions":[
+      {"id":"rest","label":"Descansar","work":6,"effects":[{"attribute":"energy","delta":400}]},
+      {"id":"cook","label":"Cozinhar frutas","work":5,"skill":"cooking","requires":[{"item":"berry","count":2}],"effects":[{"attribute":"food","delta":500}]}
+    ]}
+  ],
+  "autonomy": [
+    {"attribute":"food","below":250,"objectType":"berry-bush","interaction":"eat","priority":70},
+    {"attribute":"energy","below":250,"objectType":"campfire","interaction":"rest","priority":60}
+  ]
+}

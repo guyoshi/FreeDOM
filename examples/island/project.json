@@ -310,6 +310,14 @@
         "x": 9,
         "y": 6
       }
+    ],
+    "objects": [
+      {"id":"bush-a","type":"berry-bush","x":2,"y":2},
+      {"id":"bush-b","type":"berry-bush","x":9,"y":7},
+      {"id":"fire","type":"campfire","x":6,"y":7}
+    ],
+    "regions": [
+      {"id":"clearing","x":7,"y":5,"width":2,"height":2,"eventId":"welcome-region"}
     ]
   }
 }

@@ -1,0 +1,29 @@
+/** The single editable document of the Studio, with undo and local autosave. */
+import projectExample from '../../examples/island/project.json';
+import rulesExample from '../../examples/island/rules.json';
+import welcome from '../../examples/island/welcome-event.json';
+import choice from '../../examples/island/choice-event.json';
+import library from '../../examples/island/event-library.json';
+import region from '../../examples/island/region-event.json';
+import {validateProject} from '../core/model.ts';
+import type {Project} from '../core/model.ts';
+import {rulesSchema} from '../core/rules.ts';
+import type {Rules} from '../core/rules.ts';
+import {History} from '../core/history.ts';
+import type {DraftRecipe} from '../core/event-editor.ts';
+export type Doc={project:Project;rules:Rules;recipes:DraftRecipe[]};
+const KEY='freedom:studio:v1';
+export const example=():Doc=>structuredClone({project:projectExample as Project,rules:rulesSchema.parse(rulesExample),recipes:[welcome,choice,...library,region] as DraftRecipe[]});
+export function checkRecipes(value:unknown):DraftRecipe[]{
+  if(!Array.isArray(value)||!value.every(r=>r&&typeof r.id==='string'&&Array.isArray(r.steps)&&r.steps.every((s:unknown)=>s&&typeof(s as {action:unknown}).action==='string')))throw Error('Biblioteca de eventos inválida');
+  return value;
+}
+function initial():Doc{
+  try{
+    const saved=JSON.parse(localStorage.getItem(KEY)!);
+    validateProject(saved.project);
+    return {project:saved.project,rules:rulesSchema.parse(saved.rules),recipes:checkRecipes(saved.recipes)};
+  }catch{return example();}
+}
+export const history=new History<Doc>(initial());
+export function persist(){try{localStorage.setItem(KEY,JSON.stringify(history.current));return true;}catch{return false;}}

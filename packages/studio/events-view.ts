@@ -1,0 +1,76 @@
+import {actionCatalogue} from '../core/events.ts';
+import {newStep,moveStep,renameRecipe,removeRecipe,usages,libraryError,referenceFields} from '../core/event-editor.ts';
+import type {DraftStep,DraftRecipe} from '../core/event-editor.ts';
+import {history} from './store.ts';
+import {h,button,select} from './dom.ts';
+import {playEvent,eventRunning,resetEventState} from './preview.ts';
+import {nextId} from './scene-view.ts';
+import type {App} from './main.ts';
+let current='',search='';
+const log:string[]=[];
+const labels:Record<string,string>={speaker:'Quem fala',text:'Texto',choices:'Opções',storeAs:'Guardar em',key:'Variável',value:'Valor',equals:'Igual a',then:'Se sim',else:'Se não',recipeId:'Evento',entityId:'Personagem',zoom:'Zoom',durationMs:'Duração (ms)',intensity:'Intensidade',color:'Cor',direction:'Direção',count:'Quantidade'};
+export function eventsView(app:App):Node[]{
+  const doc=history.current,library=doc.recipes,ids=library.map(r=>r.id),entityIds=doc.project.scene.entities.map(e=>e.id);
+  if(!ids.includes(current))current=ids[0]??'';
+  const recipe=library.find(r=>r.id===current);
+  const edit=(change:(r:DraftRecipe,all:DraftRecipe[])=>void)=>app.commit(d=>{change(d.recipes.find(r=>r.id===current)!,d.recipes);});
+  const field=(step:DraftStep,index:number,name:string,optional:boolean):Node=>{
+    const set=(v:unknown)=>edit(r=>{if(v===undefined)delete r.steps[index][name];else r.steps[index][name]=v;});
+    const value=step[name];
+    let control:Node;
+    if((referenceFields as readonly string[]).includes(name))control=select([...(optional?[['','nada'] as const]:[]),...ids.map(i=>[i,i] as const)],String(value??''),v=>set(v||undefined));
+    else if(name==='entityId')control=select(entityIds.map(i=>[i,i] as const),String(value??''),set);
+    else if(name==='direction')control=select([['in','entrar'],['out','sair']],String(value),set);
+    else if(name==='value'||name==='equals'){
+      // Scalar values keep their JSON type.
+      const kind=typeof value;
+      control=h('span',{},select([['boolean','sim/não'],['number','número'],['string','texto']],kind,k=>set(k==='boolean'?true:k==='number'?0:'')),
+        kind==='boolean'?select([['true','sim'],['false','não']],String(value),v=>set(v==='true')):h('input',{type:kind==='number'?'number':'text',value:String(value),onchange:e=>{const v=(e.target as HTMLInputElement).value;set(kind==='number'?Number(v):v);}}));
+    }else if(name==='choices'){
+      const list=value as {id:string;text:string}[];
+      return h('div',{},h('label',{},h('span',{},'Opções')),...list.map((c,i)=>h('label',{},
+        h('input',{value:c.id,ariaLabel:'ID da opção',onchange:e=>set(list.map((x,j)=>j===i?{...x,id:(e.target as HTMLInputElement).value}:x))}),
+        h('input',{value:c.text,ariaLabel:'Texto da opção',onchange:e=>set(list.map((x,j)=>j===i?{...x,text:(e.target as HTMLInputElement).value}:x))}),
+        button('×',()=>set(list.filter((_,j)=>j!==i)),{disabled:list.length<=2}))),
+        button('+ opção',()=>set([...list,{id:nextId('opcao',list.map(c=>c.id)),text:'Nova opção'}]),{disabled:list.length>=12}));
+    }else{
+      const numeric=typeof value==='number';
+      control=h('input',{type:name==='color'?'color':numeric?'number':'text',step:'any',value:String(value??''),onchange:e=>{const v=(e.target as HTMLInputElement).value;set(numeric?Number(v):v);}});
+    }
+    return h('label',{},h('span',{},labels[name]??name),control);
+  };
+  const catalogue=actionCatalogue();
+  const steps=(recipe?.steps??[]).map((s,i)=>{
+    const schema=catalogue.find(a=>a.id===s.action)?.schema as {properties?:object;required?:string[]}|undefined;
+    return h('div',{className:'step'},
+      h('div',{className:'row'},h('strong',{},`${i+1}. ${s.action}`),
+        button('↑',()=>edit(r=>moveStep(r,i,i-1)),{disabled:i===0}),button('↓',()=>edit(r=>moveStep(r,i,i+1)),{disabled:i===recipe!.steps.length-1}),
+        button('Duplicar',()=>edit(r=>{r.steps.splice(i+1,0,structuredClone(r.steps[i]));})),button('Remover',()=>edit(r=>{r.steps.splice(i,1);}))),
+      ...Object.keys(schema?.properties??{}).filter(n=>n!=='action').map(n=>field(s,i,n,!schema!.required?.includes(n))),
+      ...referenceFields.filter(f=>typeof s[f]==='string').map(f=>button(`abrir ${String(s[f])} →`,()=>{current=String(s[f]);app.render();})));
+  });
+  const results=h('div',{className:'row'});
+  const listActions=()=>results.replaceChildren(...catalogue.filter(a=>(a.id+' '+a.description).toLowerCase().includes(search.toLowerCase())).map(a=>button(a.id,()=>edit(r=>{r.steps.push(newStep(a.id,{entityIds,recipeIds:ids.filter(x=>x!==current)}));}),{title:a.description,disabled:!recipe})));
+  listActions();
+  const logList=h('ul',{},...log.slice(-10).map(l=>h('li',{},l)));
+  const add=(r:DraftRecipe)=>{current=r.id;app.commit(d=>{d.recipes.push(r);});};
+  const error=libraryError(library,entityIds);
+  return [
+    h('div',{className:'panel'},
+      h('h2',{},'Eventos'),...library.map(r=>h('div',{className:'row'},button(r.id,()=>{current=r.id;app.render();},{ariaPressed:String(r.id===current)}))),
+      h('div',{className:'row'},button('+ Novo',()=>add({id:nextId('evento',ids),steps:[]})),button('Duplicar',()=>add({id:nextId(current,ids),steps:structuredClone(recipe!.steps)}),{disabled:!recipe}),
+        button('Excluir',()=>{try{const next=removeRecipe(history.current.recipes,current);app.commit(d=>{d.recipes=next;});}catch(e){app.message(e);}},{disabled:!recipe}))),
+    h('div',{className:'stage'},
+      recipe?h('div',{className:'row'},'ID',h('input',{value:recipe.id,onchange:e=>{const to=(e.target as HTMLInputElement).value.trim();try{app.commit(d=>{renameRecipe(d.recipes,current,to);current=to;});}catch(err){app.message(err);}}}),`usado por: ${usages(library,current).join(', ')||'ninguém'}`):null,
+      h('p',{className:error?'error':'ok'},error??'Biblioteca válida.'),
+      ...steps,recipe&&!steps.length?h('p',{},'Sem passos. Adicione uma ação ao lado.'):null),
+    h('div',{className:'panel'},
+      h('h2',{},'Adicionar ação'),h('input',{placeholder:'buscar (câmera, diálogo…)',value:search,oninput:e=>{search=(e.target as HTMLInputElement).value;listActions();}}),results,
+      h('h2',{},'Prévia'),h('div',{className:'row'},button('▶ Testar este evento',async()=>{
+        if(eventRunning())return;log.length=0;
+        const show=(l:string)=>{log.push(l);logList.append(h('li',{},l));};logList.replaceChildren();
+        try{await playEvent(current,library,entityIds,show);}catch(e){show(e instanceof Error?e.message:String(e));}
+      },{disabled:!recipe||!!error}),button('Zerar variáveis',()=>{resetEventState();app.message('Variáveis zeradas.');})),
+      h('div',{},'Diálogos e escolhas são reais; câmera e efeitos aparecem só como registro.'),logList)
+  ];
+}
