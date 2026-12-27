@@ -28,7 +28,7 @@ O usuário dirige a criação; a IA programa apenas o que ainda não é possíve
 IDs e versões estáveis. JSON e PNG como formatos portáveis; fontes originais preservadas. Templates e receitas referenciam IDs do catálogo. Regras de simulação independentes da apresentação; tempo de simulação e tempo de apresentação separados. Testes de equivalência para migração. Mudanças de formato exigem migração explícita.
 
 ## Bibliotecas e visuais
-Consultar docs/LIBRARIES.md. Usar Zod como autoridade de schemas, gerar JSON Schema quando expuser ferramentas e não duplicar validação de estrutura. Ações visualmente parametrizadas passam pelo catálogo; preferir lighting/Filters/Particles/Tweens do Phaser 4 e somente plugins especializados quando necessário. Antes de processar sprites, preservar fontes, escolher grid ou detecção por componentes e revisar manifesto/arte. Nunca importar Three.js nesta fase.
+Logo oficial: monograma FD em docs/BRAND.md e public/brand/; abertura/carregamento e favicon usam essa fonte única (packages/brand/), sem redesenhar por tela. Consultar docs/LIBRARIES.md. Usar Zod como autoridade de schemas, gerar JSON Schema quando expuser ferramentas e não duplicar validação de estrutura. Ações visualmente parametrizadas passam pelo catálogo; preferir lighting/Filters/Particles/Tweens do Phaser 4 e somente plugins especializados quando necessário. Antes de processar sprites, preservar fontes, escolher grid ou detecção por componentes e revisar manifesto/arte. Nunca importar Three.js nesta fase.
 
 ## Autoria, módulos e versões
 - Ler docs/ROADMAP.md e seguir o próximo gate; não saltar para 1.0 (0.10 e seguintes são válidas).

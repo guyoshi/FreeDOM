@@ -1,3 +1,5 @@
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="public/brand/freedom-logo-dark.svg"><img src="public/brand/freedom-logo-light.svg" alt="FreeDOM" width="520"></picture></p>
+
 # FreeDOM — motor 2D AI-first
 
 **Fundação v0.8.0 · Phaser 4.3.0 · 27/12/2026**
