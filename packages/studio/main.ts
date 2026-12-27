@@ -22,6 +22,8 @@ export type Tab=keyof typeof views;
 let tab:Tab='scene';
 export type App={render():void;commit(change:(d:Doc)=>void):boolean;message(value:unknown):void;go(tab:Tab):void;openProjectFile():void;saveProjectFileAs():void;repaint?:()=>void};
 const by=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
+// Right-click belongs to the Studio, never to the browser menu.
+document.addEventListener('contextmenu',e=>e.preventDefault());
 const serializeDoc=()=>JSON.stringify(validateWorkspace({schemaVersion:1,...history.current}),null,2)+'\n';
 const scheduleFileSave=()=>{try{scheduleProjectFileSave(serializeDoc());}catch{/* invalid doc already reported by commit */}};
 function updateSaveStatus(){
@@ -81,7 +83,7 @@ addEventListener('keydown',e=>{
 });
 const tabs:[Tab,string,string][]=[['scene','map','Mundo'],['cast','people','Personagens'],['events','book','História'],['systems','gear','Sistemas'],['screens','screens','Telas'],['art','art','Arte'],['effects','light','Efeitos'],['sprites','art','Sprites']];
 by('tabs').append(...tabs.map(([id,i,label])=>{const b=iconButton(i,label,()=>app.go(id),{},true);b.dataset.tab=id;return b;}));
-const test=iconButton('play','Testar jogo em tela cheia',()=>{app.go('play');void document.documentElement.requestFullscreen?.().catch(()=>{});},{className:'go'},true);test.dataset.tab='play';
+const test=iconButton('play','TESTAR',()=>{app.go('play');void document.documentElement.requestFullscreen?.().catch(()=>{});},{className:'go'},true);test.dataset.tab='play';
 by('actions').append(h('span',{id:'save-status',className:'save-status',role:'status'}),
   iconButton('home','Início e novo jogo',()=>app.go('start')),
   iconButton('undo','Desfazer (Ctrl+Z)',()=>undo(),{id:'undo'}),

@@ -70,7 +70,7 @@ dialog::backdrop{background:#0d0b1a88}#speaker{color:var(--gold)}#dialogue-actio
 /* --- Design A (foco no mapa) + recursos do C (inspetor/status) --- */
 :root{--bg:#100d24;--bar:#141126;--panel:#1d1938;--line:#37305e;--btn:#28224a;--edge:#453d75;--drop:#0d0a1e}
 body{background:radial-gradient(1100px 640px at 50% -10%,#2a2154 0,var(--bg) 58%)}
-header{flex-wrap:nowrap;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line);scrollbar-width:thin}
+header{flex-wrap:nowrap;overflow:hidden;padding:8px 12px;border-bottom:1px solid var(--line);scrollbar-width:thin}
 header h1{flex:none}header h1 small{white-space:nowrap}
 nav{flex-wrap:nowrap;gap:6px}
 nav button{flex:none;transition:background .18s ease,color .18s ease,border-color .18s ease,transform .18s ease}
@@ -121,3 +121,11 @@ main{gap:10px;padding:10px}
 :fullscreen main{padding:0}
 
 .sprites-embed{display:grid;grid-template-columns:280px 1fr 280px;gap:12px}.sprites-embed .sidebar,.sprites-embed .workspace{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}.sprites-embed label{display:grid;gap:4px;margin:8px 0}.sprites-embed .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.sprites-embed .frames{display:flex;flex-wrap:wrap;gap:6px}.context-menu{position:fixed;z-index:99;display:grid;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:0 12px 32px #0008}.context-menu button{text-align:left;background:none;border:0;color:var(--text);padding:8px 12px;border-radius:6px;cursor:pointer}.context-menu button:hover{background:#ffffff14}.context-menu button.danger{color:#ffb4a2}
+
+header nav{overflow:hidden;flex-wrap:nowrap}#fx-game canvas{width:100%;height:auto!important;display:block;border-radius:8px}#fx-game{background:#10282d;border-radius:8px;overflow:hidden}
+
+/* Barra de ferramentas do mapa em uma só fileira. */
+.row.tools{flex-wrap:nowrap;gap:3px;overflow-x:auto}
+.row.tools button{flex:0 1 32px;min-width:24px;min-height:32px;height:32px;padding:0}
+.row.tools button svg{width:17px;height:17px;flex:none}
+.row.tools .zoom-label{min-width:40px;font-size:12px}

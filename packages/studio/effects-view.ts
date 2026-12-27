@@ -17,16 +17,17 @@ import {benchmarkProject} from '../core/benchmark-map.ts';
 import {assetUrl,listLibrary,saveAsset} from '../runtime-phaser/library-client.ts';
 import type {LibraryKind,LibraryListing} from '../core/library.ts';
 import exampleMap from '../../examples/island/project.json';
+export function initEffects(projectIn:Project,initialRecipe:unknown,onSave:(recipe:DraftRecipe,startup:boolean)=>void){
 const el=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
 const msg=(s:unknown)=>el('status').textContent=s instanceof Error?s.message:String(s);
 const allowed=new Set([...Object.keys(effectSchemas),'lighting.ambient','camera.shake','camera.flash','transition.fade','particles.burst','wait']);
 const catalogue=actionCatalogue().filter(a=>allowed.has(a.id));
 const runner=new EventRunner();let running=false;let scene:Lab|undefined,steps:DraftStep[]=[],draft:DraftStep;
 const params=new URLSearchParams(location.search);
-let project:Project=exampleMap as Project;
+let project:Project=projectIn;
 if(params.has('benchmark'))project=benchmarkProject(Number(params.get('benchmark'))||512);
 const ctx={entityIds:project.scene.entities.map(e=>e.id),recipeIds:[] as string[]};
-const embedded=params.has('studio')&&window.parent!==window;
+const embedded=true;
 const audioIds=new Set<string>();let decodedSamples=0;let loadingAudio=false;
 let library:LibraryListing|null=null;
 const allMaps=()=>[project.scene,...project.maps??[]];
@@ -104,10 +105,7 @@ function startGame(){
  el('map-title').textContent=project.title+' · '+project.scene.width+'×'+project.scene.height;
  void listLibrary(project.id).then(found=>{library=found;showLibrary();new Phaser.Game({type:Phaser.AUTO,parent:'fx-game',width:640,height:448,scene:[new Lab(false),new Lab(true)],backgroundColor:'#182c37',render:{maxLights:effectLimits.lights}});});
 }
-if(embedded){
- window.addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==window.parent||e.data?.type!=='freedom:fx-project'||started)return;try{validateProject(e.data.project);project=e.data.project;startGame();if(e.data.initialRecipe){validateRecipe(e.data.initialRecipe,ctx.entityIds);const r=e.data.initialRecipe;if(r.steps.every((s:DraftStep)=>allowed.has(s.action))){steps=structuredClone(r.steps);el<HTMLInputElement>('recipe-id').value=r.id;el<HTMLInputElement>('startup').checked=true;sequence();}}}catch(err){msg(err);}}, {once:false});
- window.parent.postMessage({type:'freedom:fx-ready'},location.origin);
-}else startGame();
+queueMicrotask(()=>{try{validateProject(project);startGame();if(initialRecipe){validateRecipe(initialRecipe,ctx.entityIds);const r=initialRecipe as DraftRecipe;if(r.steps.every((s:DraftStep)=>allowed.has(s.action))){steps=structuredClone(r.steps);el<HTMLInputElement>('recipe-id').value=r.id;el<HTMLInputElement>('startup').checked=true;sequence();}}}catch(err){msg(err);}});
 function port(s:Lab):EventPort{
  const v=s.fx.visuals;
  return {applyEffect:(e,signal)=>s.fx.apply(e,signal),setAmbientLight:c=>s.fx.ambient(c),
@@ -192,8 +190,8 @@ el('load-normal').onclick=async()=>{try{if(!scene)throw Error('Prévia não pron
 el('auto-pan').onclick=()=>{if(scene)el('auto-pan').textContent=scene.togglePan()?'Parar deslocamento automático':'Deslocamento automático';};
 el('bench-report').onclick=()=>{if(!scene)return;const blob=new Blob([JSON.stringify(scene.report(),null,2)],{type:'application/json'}),url=URL.createObjectURL(blob);h('a',{href:url,download:'freedom-benchmark.json'}).click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 el('move-target').onclick=()=>{if(!scene)return;const p=scene.position(String(draft.entityId??ctx.entityIds[0]));if(p)p.x+=project.scene.tileSize;};
-el('save-scene').hidden=!embedded;el('startup-wrap').hidden=!embedded;
-el('save-scene').onclick=()=>{try{window.parent.postMessage({type:'freedom:fx-save',recipe:recipe(steps),startup:el<HTMLInputElement>('startup').checked},location.origin);msg('Receita enviada ao Studio.');}catch(e){msg(e);}};
+el('save-scene').hidden=false;el('startup-wrap').hidden=!embedded;
+el('save-scene').onclick=()=>{try{onSave(recipe(steps),el<HTMLInputElement>('startup').checked);msg('Receita salva.');}catch(e){msg(e);}};
 el('play').onclick=()=>void run(structuredClone(steps));el('cancel').onclick=()=>runner.cancel();el('clear').onclick=()=>void run([{action:'fx.clear'}]);
 el('export').onclick=()=>{try{const r=recipe(steps),url=URL.createObjectURL(new Blob([JSON.stringify([r],null,2)+'\n'],{type:'application/json'}));const a=h('a',{href:url,download:r.id+'.json'});a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){msg(e);}};
 el<HTMLInputElement>('import').onchange=async e=>{try{const f=(e.target as HTMLInputElement).files?.[0];if(!f)return;if(f.size>1000000)throw Error('JSON grande demais');const raw=JSON.parse(await f.text()),r=Array.isArray(raw)&&raw.length===1?raw[0]:raw;validateRecipe(r,ctx.entityIds);if(r.steps.some(s=>!allowed.has(s.action)))throw Error('Ação não suportada na prévia.');steps=structuredClone(r.steps);el<HTMLInputElement>('recipe-id').value=r.id;fields();sequence();msg('Receita importada.');}catch(error){msg(error);}};
@@ -210,3 +208,4 @@ el('load-audio').onclick=async()=>{if(loadingAudio)return;loadingAudio=true;try{
  msg('Áudio carregado: '+id);
  }catch(e){msg(e);}finally{loadingAudio=false;}};
 Object.assign(window,{freedomPreview:()=>scene&&{layers:scene.layers(),effects:scene.fx.stats}});
+}
