@@ -8,7 +8,7 @@ import {nextId} from './scene-view.ts';
 import type {App} from './main.ts';
 let current='',search='';
 const log:string[]=[];
-const labels:Record<string,string>={speaker:'Quem fala',text:'Texto',choices:'Opções',storeAs:'Guardar em',key:'Variável',value:'Valor',equals:'Igual a',then:'Se sim',else:'Se não',recipeId:'Evento',entityId:'Personagem',zoom:'Zoom',durationMs:'Duração (ms)',intensity:'Intensidade',color:'Cor',direction:'Direção',count:'Quantidade',lerp:'Suavidade (0,01–1)'};
+const labels:Record<string,string>={condition:'Condição',speaker:'Quem fala',text:'Texto',choices:'Opções',storeAs:'Guardar em',key:'Variável',value:'Valor',equals:'Igual a',then:'Se sim',else:'Se não',recipeId:'Evento',entityId:'Personagem',zoom:'Zoom',durationMs:'Duração (ms)',intensity:'Intensidade',color:'Cor',direction:'Direção',count:'Quantidade',lerp:'Suavidade (0,01–1)'};
 export function eventsView(app:App):Node[]{
   const doc=history.current,library=doc.recipes,ids=library.map(r=>r.id),entityIds=doc.project.scene.entities.map(e=>e.id);
   if(!ids.includes(current))current=ids[0]??'';
@@ -33,6 +33,28 @@ export function eventsView(app:App):Node[]{
         h('input',{value:c.text,ariaLabel:'Texto da opção',onchange:e=>set(list.map((x,j)=>j===i?{...x,text:(e.target as HTMLInputElement).value}:x))}),
         button('×',()=>set(list.filter((_,j)=>j!==i)),{disabled:list.length<=2}))),
         button('+ opção',()=>set([...list,{id:nextId('opcao',list.map(c=>c.id)),text:'Nova opção'}]),{disabled:list.length>=12}));
+    }else if(name==='condition'){
+      // Recursive conditions are structured data, never coerced to "[object Object]".
+      const conditionEditor=(condition:any,update:(value:unknown)=>void):Node=>{
+        const c=condition??{op:'exists',key:'chave'};
+        const ops=['exists','eq','ne','gt','gte','lt','lte','all','any','not'];
+        const initial=(op:string)=>op==='all'||op==='any'?{op,conditions:[{op:'exists',key:'chave'}]}:op==='not'?{op,condition:{op:'exists',key:'chave'}}:op==='exists'?{op,key:'chave'}:{op,key:'chave',value:['gt','gte','lt','lte'].includes(op)?0:true};
+        const children:Node[]=[select(ops.map(o=>[o,o] as const),c.op,o=>update(initial(o)))];
+        if(c.op==='all'||c.op==='any'){
+          (c.conditions??[]).forEach((child:any,i:number)=>children.push(h('div',{className:'step'},conditionEditor(child,v=>update({...c,conditions:c.conditions.map((x:any,j:number)=>i===j?v:x)})),button('Remover',()=>update({...c,conditions:c.conditions.filter((_x:any,j:number)=>j!==i)}),{disabled:c.conditions.length<=1}))));
+          children.push(button('+ condição',()=>update({...c,conditions:[...c.conditions,{op:'exists',key:'chave'}]}),{disabled:c.conditions.length>=16}));
+        }else if(c.op==='not')children.push(conditionEditor(c.condition,v=>update({...c,condition:v})));
+        else{
+          children.push(h('input',{value:c.key??'',ariaLabel:'Variável',onchange:e=>update({...c,key:(e.target as HTMLInputElement).value})}));
+          if(c.op!=='exists'){
+            const kind=typeof c.value;
+            children.push(select([['boolean','sim/não'],['number','número'],['string','texto']],kind,k=>update({...c,value:k==='boolean'?true:k==='number'?0:''})));
+            children.push(kind==='boolean'?select([['true','sim'],['false','não']],String(c.value),v=>update({...c,value:v==='true'})):h('input',{type:kind==='number'?'number':'text',value:String(c.value??''),onchange:e=>update({...c,value:kind==='number'?Number((e.target as HTMLInputElement).value):(e.target as HTMLInputElement).value})}));
+          }
+        }
+        return h('div',{className:'step'},...children);
+      };
+      return h('div',{},'Condição composta',conditionEditor(value,set));
     }else{
       const numeric=typeof value==='number';
       control=h('input',{type:name==='color'?'color':numeric?'number':'text',step:'any',value:String(value??''),onchange:e=>{const v=(e.target as HTMLInputElement).value;set(numeric?Number(v):v);}});

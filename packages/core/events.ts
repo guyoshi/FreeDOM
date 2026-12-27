@@ -1,5 +1,6 @@
 /** Single authority for event schemas, descriptions, reference traversal and execution. */
 import * as z from 'zod';
+import {conditionSchema,checkConditionBudget,evaluateCondition} from './conditions.ts';
 const nonempty=z.string().min(1).regex(/\S/);
 const identifier=z.string().regex(/^[a-z][a-z0-9_-]*$/).max(100);
 const duration=z.number().int().min(0).max(60000);
@@ -49,6 +50,10 @@ const registry=Object.freeze({
     const target=c.values.get(s.key)===s.equals?s.then:s.else;
     if(target)await c.call(target);
   },undefined,s=>s.else?[s.then,s.else]:[s.then]),
+  'event.branch':action(z.strictObject({action:z.literal('event.branch'),condition:conditionSchema,then:identifier,else:identifier.optional()}),'Evaluate compound boolean/numeric conditions and execute a referenced recipe.',async(s,c)=>{
+    const target=evaluateCondition(s.condition,c.values)?s.then:s.else;
+    if(target)await c.call(target);
+  },undefined,s=>s.else?[s.then,s.else]:[s.then]),
   'camera.focus':action(z.strictObject({action:z.literal('camera.focus'),entityId:nonempty,zoom:z.number().min(1).max(3),durationMs:duration}),'Focus an entity, zoom and pan.',(s,c)=>c.port.focusCamera(s.entityId,s.zoom,s.durationMs,c.signal),'focusCamera'),
   'camera.follow':action(z.strictObject({action:z.literal('camera.follow'),entityId:nonempty,zoom:z.number().min(1).max(3),lerp:z.number().min(.01).max(1)}),'Follow an entity smoothly until stopped.',(s,c)=>c.port.followCamera!(s.entityId,s.zoom,s.lerp,c.signal),'followCamera'),
   'camera.stop-follow':action(z.strictObject({action:z.literal('camera.stop-follow')}),'Stop the current camera follow.',(_s,c)=>c.port.stopCameraFollow!(c.signal),'stopCameraFollow'),
@@ -71,6 +76,7 @@ export function actionCatalogue(){
 function specFor(step:unknown){
   if(!step||typeof step!=='object'||!('action'in step)||typeof step.action!=='string'||!Object.hasOwn(registry,step.action))throw Error('Unknown event action');
   const spec=registry[step.action as keyof Registry];
+  if(step.action==='event.branch')checkConditionBudget((step as {condition?:unknown}).condition);
   spec.schema.parse(step);
   return spec;
 }

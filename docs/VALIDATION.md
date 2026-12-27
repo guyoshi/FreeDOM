@@ -53,3 +53,11 @@ O primeiro núcleo está testado em Node 24, mas o Windows do usuário, port Uni
 
 - Prévia do Studio cobre todas as ações do catálogo (teste automático); regiões usam o TriggerDispatcher no Studio e na demo.
 - 34 testes Node, build e smoke Chromium headless em Linux aprovados. TESTAR no Windows. A demo lê os arquivos de examples/, não o documento salvo no navegador pelo Studio.
+
+## v0.6.0 — 27/12/2026
+
+- 40 testes Node e 5 testes Python aprovados; TypeScript/Vite, validação do projeto, compilação de receitas e autoria via CLI aprovados. npm audit: zero vulnerabilidades. Avisos de tamanho do bundle (~1,96 MB minificado) e comentários Zod permanecem.
+- Smoke Chromium headless Linux: importar spritesheet sintético, remover fundo, selecionar e ordenar frames, salvar e pré-visualizar animação, diagnóstico de caminhada, exportar PNG/JSON, reabrir; criar e exportar workspace, selecionar módulo opcional como solicitado. Importar/exportar workspace no Studio preservou a seleção de módulos; formulário de condições compostas exibido. 
+- O diagnóstico de caminhada não reconhece anatomia nem corrige pernas automaticamente. Testar com assets reais do autor e Windows; integração visual de atlas com entidades segue pendente.
+- Templates são compilados antes de executar, escopos são chaves persistentes por instância, idioma é escolhido na compilação; não há localização dinâmica da UI. A seleção de módulos distingue ativos/recomendados de solicitações, não altera ainda o bundle/runtime. O editor de sprites usa o pipeline Python local via Vite; build estático não executa Python.
+- A outra IA pode continuar usando os contratos de AUTHORING.md, EVENTS.md, SPRITE_STUDIO.md e PHASER.md. Etapas 2–4 têm base funcional; os gates restantes estão em ROADMAP.md. CI remoto e Windows não verificados nesta entrega.

@@ -1,2 +1,3 @@
 import {defineConfig} from 'vite';
-export default defineConfig({build:{rollupOptions:{input:{main:'index.html',studio:'studio.html'}}}});
+import {spriteStudioPlugin} from './tools/sprite-studio-plugin.mjs';
+export default defineConfig({plugins:[spriteStudioPlugin()],build:{rollupOptions:{input:{main:'index.html',studio:'studio.html',sprites:'sprites.html',projects:'projects.html'}}}});

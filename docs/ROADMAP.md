@@ -1,6 +1,6 @@
 # Roadmap do FreeDOM — sequência de desenvolvimento
 
-Atualização 27/12/2026, v0.5.0 (pré-alpha de fundação). Este documento e VALIDATION.md são a orientação para qualquer IA que continue o projeto. Não pular etapas por pressa de lançar. A versão do motor não mede a quantidade de features completas.
+Atualização 27/12/2026, v0.6.0 (pré-alpha de fundação). Este documento e VALIDATION.md são a orientação para qualquer IA que continue o projeto. Não pular etapas por pressa de lançar. A versão do motor não mede a quantidade de features completas.
 
 ## Estado atual
 
@@ -11,14 +11,16 @@ Atualização 27/12/2026, v0.5.0 (pré-alpha de fundação). Este documento e VA
 
 - v0.5: skills oficiais sincronizadas, índice Phaser e monitor semanal; gatilhos por dados, cancelamento cooperativo e câmera follow/bounds.
 
+- v0.6: condições compostas, templates, chaves por instância, localização de receitas e presets; API de workspace e módulo; estúdio visual de sprites; busca integral das referências. Integração das etapas 5–8 da outra IA preservada.
+
 ## Ordem e critérios de aceitação
 
 | Ordem | Etapa | Status / gate para concluir |
 |---|---|---|
 | 1 | Fundação, arquitetura e referência Tinkos | Parcial: core portátil, AGENTS, testes; ampliar auditoria privada quando disponível, sem alterar/publicar Tinkos |
-| 2 | Eventos, diálogos e câmera universais | EM CURSO: condições, escolhas, gatilhos básicos, cancelamento, lock até limpeza e follow/limites iniciais; falta parâmetros/escopos, presets, localização, logs, integração com sinais de todos os sistemas e paridade |
-| 3 | API de autoria e gerenciamento de módulos | Catálogo/CLI inicial; projeto/criação/inspeção, schemas, dry-run, diff, undo, versões, transações, perfis 2D, dependências e manager, instalação segura pela IA; MCP opcional compartilhado |
-| 4 | Estúdio de sprites e animações 2D | Pipeline/diagnóstico inicial; importador, grid/recorte visual, limpeza, pivôs, animação por direção, atlas, preview, revisão quadro a quadro, QA e edição assistida; correção de poses com referência aprovada |
+| 2 | Eventos, diálogos e câmera universais | Base funcional: condições compostas, templates/escopos por instância, locale/fallback de receitas, presets, gatilhos, cancelamento e follow. Pendências avançadas: binding dinâmico, localização de UI, logs, troca de cena e paridade Tinkos. |
+| 3 | API de autoria e gerenciamento de módulos | Base funcional: criar/inspecionar/importar/exportar workspace, seleção e solicitação de módulos, dry-run, comandos atômicos, UI e CLI; falta ativação real por runtime/bundle, diffs granulares e MCP opcional. |
+| 4 | Estúdio de sprites e animações 2D | Base funcional: importação, grade/regiões, transparência, sequência, FPS/loop/pivô, QA, atlas/JSON e reabertura; falta vínculo visual com entidades, correção de poses assistida e refinamento de casos complexos. |
 | 5 | Estúdio de cenários | Primeira fatia (ver STUDIO.md): pintura, colisões, objetos, regiões, undo, import/export; faltam autotiles, links, iluminação, câmera de edição. Gate: Camadas, tiles/autotiles, objetos, colisões, links, regiões/gatilhos, iluminação, câmera de edição, paleta, undo, importação/exportação, prévia |
 | 6 | Entidades/componentes e simulação | Primeira fatia: scheduler determinístico, atributos, inventário, pathfinding, interações, save/load, testes; falta migração de saves e estados genéricos. Gate: Scheduler determinístico, atributos, estados, inventário, movimento, pathfinding, interações, persistência/migração e testes |
 | 7 | Motor de ordens/tarefas | Primeira fatia: fila, prioridades, reservas, cancelar/replanejar, habilidade, progresso, autonomia, testes; faltam indicadores no runtime. Gate: Fila, prioridades, reservas, cancelar/replanejar, habilidade e progresso, indicadores, comportamento autônomo, testes de concorrência |
@@ -41,4 +43,4 @@ Atualização 27/12/2026, v0.5.0 (pré-alpha de fundação). Este documento e VA
 
 ## Próxima ação concreta
 
-Terminar etapa 2: parâmetros/escopos de receitas, condições compostas, câmera presets e teste de integração de sinais. Gatilhos básicos, cancelamento e follow já existem; ver docs/EVENTS.md. Usar docs/EVENTS.md e AGENTS.md. Em seguida API de autoria e manager de módulos. Não começar implementação 3D ainda. Etapas 5–8 foram reservadas pelo criador para outra IA; coordenar por branches e contratos, sem reescrever arquivos alheios.
+Etapas 2–4 têm uma primeira entrega funcional testável, com contratos documentados; a outra IA pode continuar usando essas bases. Não chamar de editor completo ou engine 1.0. Próximo foco: vincular atlas/animação a entidades no Studio/runtime e validar o fluxo completo de criação; depois etapa 9 (input/UI/acessibilidade) e 10 (efeitos e áudio). Etapas 5–8 têm primeira fatia da outra IA; coordenar por branches e preservar seus módulos. Não iniciar 3D.

@@ -20,6 +20,8 @@ jobs:
       - run: npm run validate-event -- examples/island/visual-event.json
       - run: npm run validate-event -- examples/island/choice-event.json examples/island/project.json examples/island/event-library.json
       - run: npm run modules
+      - run: npm run compile:events -- examples/island/event-package.json
+      - run: npm run author -- create examples/island/create-project.json
       - run: npm run build
       - run: npm audit --audit-level=high
       - uses: actions/setup-python@v5

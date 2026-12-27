@@ -38,5 +38,10 @@ Consultar docs/LIBRARIES.md. Usar Zod como autoridade de schemas, gerar JSON Sch
 
 ## Referências Phaser atualizadas
 - npm ci sincroniza skills oficiais para Codex e Claude; npm run phaser:skills manualmente. Ler phaser4-core e skills específicas.
-- Antes de criar capacidade inédita, pesquisar npm run phaser:references -- termo e docs/PHASER.md; exemplos são referência, nunca importar assets ou reproduzir jogos.
+- Antes de criar QUALQUER capacidade inédita (inclusive gêneros fora do simulador), pesquisar npm run phaser:references -- termo e docs/PHASER.md. A seleção curada não é um filtro: todo o índice é pesquisável, inclusive --all e --offset/--limit; exemplos são referência, nunca importar assets ou reproduzir jogos.
 - Etapas 5–8 reservadas para outra IA; coordenar alterações concorrentes e não sobrescrever branches/arquivos alheios.
+
+## API de autoria e sprites v0.6
+- Projetos/módulos: docs/AUTHORING.md, npm run author -- catalogue; dry-run antes de escrever. Workspace exporta mapa/eventos/regras/módulos.
+- Templates/locale/presets: npm run compile:events; fonte autoral em pacote JSON, biblioteca compilada derivada.
+- Sprites: docs/SPRITE_STUDIO.md, use pipeline local e QA sem duplicar processamento; importar/exportar atlas + manifesto.

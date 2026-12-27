@@ -60,12 +60,19 @@ async function refresh(quiet=false){
  const fingerprint=hash(JSON.stringify(meta));const report=['# Phaser — monitor de referências','', 'Fingerprint: '+fingerprint,'', '- Versão estável npm: '+runtime,'- Commit oficial skills: '+meta.skillsCommit,'- Commit oficial exemplos: '+meta.examplesCommit,'- Links coletados no portal (categorias, guias e tutoriais, não contagem total): '+tutorials.length,'- Caminhos JS coletados do índice: '+examples.length,'','As versões e exemplos são referências; Dependabot propõe atualizar o runtime e npm ci sincroniza skills da versão aprovada. Não há merge automático. Consulte os links oficiais e não copie assets dos exemplos.','','- https://phaser.io/tutorials','- https://phaser.io/oss/examples','- https://github.com/phaserjs/skills','- https://github.com/phaserjs/phaser/releases'].join('\n');
  writeFileSync(join(dir,'report.md'),report+'\n');if(!quiet)console.log(report);else console.error('Phaser reference index refreshed');
 }
-async function search(query,offline=false){
+const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[-_/%]+/g,' ').replace(/\s+/g,' ').trim();
+export function searchIndex(index,query,offset=0,limit=100){
+ const tokens=normalize(query).split(' ').filter(Boolean);
+ const matches=text=>tokens.every(q=>normalize(text).includes(q));
+ const tutorials=index.tutorials.filter(matches),examples=index.examples.filter(matches);
+ const topics=curated.filter(x=>matches(JSON.stringify(x)));
+ return {query,onlineIndexUpdatedAt:index.updatedAt??null,topics,totals:{tutorials:tutorials.length,examples:examples.length},offset,limit,tutorials:tutorials.slice(offset,offset+limit),examples:examples.slice(offset,offset+limit),examplesCommit:index.meta?.examplesCommit,exampleSourceBase:'https://github.com/phaserjs/examples/blob/'+(index.meta?.examplesCommit??'master')+'/public/src/',hint:'Use --all or --offset N --limit N for every result; --refresh to retrieve latest metadata. Confirm API version against installed skills.'};
+}
+async function search(query,offline=false,offset=0,limit=100){
  let old=JSON.parse(readFileSync(existsSync(cache)?cache:baseline,'utf8'));
  if(!offline&&Date.now()-Date.parse(old.updatedAt)>7*86400000){try{await refresh(true);old=JSON.parse(readFileSync(cache,'utf8'));}catch(e){console.error('Using last verified reference index: '+e);}}
- const q=query.toLowerCase();const hits=curated.filter(x=>JSON.stringify(x).toLowerCase().includes(q));
- console.log(JSON.stringify({query,onlineIndexUpdatedAt:old?.updatedAt??null,topics:hits,tutorials:old?.tutorials.filter(x=>x.toLowerCase().includes(q)).slice(0,100)??[],examples:old?.examples.filter(x=>x.toLowerCase().includes(q)).slice(0,100)??[],hint:'Use --refresh to retrieve the latest official metadata. Confirm API version against installed skills.'},null,2));
+ console.log(JSON.stringify(searchIndex(old,query,offset,limit),null,2));
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
- try{if(process.argv.includes('--refresh'))await refresh();else await search(process.argv.slice(2).filter(x=>x!=='--offline').join(' '),process.argv.includes('--offline'));}catch(e){console.error(String(e));process.exitCode=1;}
+ try{const args=process.argv.slice(2);if(args.includes('--refresh'))await refresh();else{let offset=0,limit=100;const terms=[];for(let i=0;i<args.length;i++){const a=args[i];if(a==='--offline')continue;if(a==='--all'){limit=100000;continue;}if(a==='--offset'||a==='--limit'){const n=Number(args[++i]);if(!Number.isSafeInteger(n)||n<0||n>100000||(a==='--limit'&&n===0))throw Error('Invalid page size');if(a==='--offset')offset=n;else limit=n;continue;}terms.push(a);}await search(terms.join(' '),args.includes('--offline'),offset,limit);}}catch(e){console.error(String(e));process.exitCode=1;}
 }

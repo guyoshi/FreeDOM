@@ -9,11 +9,13 @@ import {validateProject} from '../core/model.ts';
 import type {Project} from '../core/model.ts';
 import {rulesSchema} from '../core/rules.ts';
 import type {Rules} from '../core/rules.ts';
+import {defaultModuleSelection,moduleSelectionSchema} from '../core/authoring.ts';
+import type {Workspace} from '../core/authoring.ts';
 import {History} from '../core/history.ts';
 import type {DraftRecipe} from '../core/event-editor.ts';
-export type Doc={project:Project;rules:Rules;recipes:DraftRecipe[]};
+export type Doc={project:Project;rules:Rules;recipes:DraftRecipe[];modules:Workspace['modules']};
 const KEY='freedom:studio:v1';
-export const example=():Doc=>structuredClone({project:projectExample as Project,rules:rulesSchema.parse(rulesExample),recipes:[welcome,choice,...library,region] as DraftRecipe[]});
+export const example=():Doc=>structuredClone({project:projectExample as Project,rules:rulesSchema.parse(rulesExample),recipes:[welcome,choice,...library,region] as DraftRecipe[],modules:defaultModuleSelection()});
 export function checkRecipes(value:unknown):DraftRecipe[]{
   if(!Array.isArray(value)||!value.every(r=>r&&typeof r.id==='string'&&Array.isArray(r.steps)&&r.steps.every((s:unknown)=>s&&typeof(s as {action:unknown}).action==='string')))throw Error('Biblioteca de eventos inválida');
   return value;
@@ -22,7 +24,7 @@ function initial():Doc{
   try{
     const saved=JSON.parse(localStorage.getItem(KEY)!);
     validateProject(saved.project);
-    return {project:saved.project,rules:rulesSchema.parse(saved.rules),recipes:checkRecipes(saved.recipes)};
+    return {project:saved.project,rules:rulesSchema.parse(saved.rules),recipes:checkRecipes(saved.recipes),modules:moduleSelectionSchema.parse(saved.modules??defaultModuleSelection())};
   }catch{return example();}
 }
 export const history=new History<Doc>(initial());

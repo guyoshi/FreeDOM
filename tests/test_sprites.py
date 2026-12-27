@@ -42,4 +42,17 @@ class WalkReview(unittest.TestCase):
         self.assertIsNone(result["pairs"][2]["warning"])
         self.assertTrue(result["requiresReview"])
 
+
+from editor_bridge import handle
+import base64,io
+class EditorBridge(unittest.TestCase):
+    def test_local_bridge_slice_and_review(self):
+        im=Image.new("RGB",(24,12),(255,0,255));draw=ImageDraw.Draw(im)
+        for x in (3,15):draw.rectangle((x,2,x+4,10),fill=(0,180,60))
+        stream=io.BytesIO();im.save(stream,format="PNG")
+        data=handle({"mode":"slice","image":base64.b64encode(stream.getvalue()).decode(),"cols":2,"rows":1,"background":"#ff00ff"})
+        self.assertEqual(len(data["manifest"]["frames"]),2)
+        report=handle({"mode":"review","image":data["image"],"rects":[x["atlasRect"] for x in data["manifest"]["frames"]]})
+        self.assertEqual(report["review"]["pairs"][0]["warning"],"identical-visible-pixels")
+
 if __name__=="__main__":unittest.main()

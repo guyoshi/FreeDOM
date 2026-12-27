@@ -44,3 +44,5 @@ Follow de câmera independente da taxa de frames (já adotado com lerp e bounds)
 5. O snapshot no Git serve de fallback offline; o cache local e o artifact semanal mostram as referências atuais. A IA consulta sempre o índice atualizado antes de desenvolver capacidades incomuns, com busca e filtro de versão.
 
 Steam exige distribuição desktop separada; não incluir servidor dev. Unity continua prova de portabilidade, Switch exige estudo específico.
+
+A lista curada nunca restringe o universo de busca. A partir da v0.6, a busca normaliza espaços/hífens/acentos, retorna totais, paginação (--offset/--limit), --all e URL-base do commit oficial dos exemplos, de modo que qualquer gênero ou mecânica possa ser consultada. A IA deve pesquisar o índice completo antes de uma nova capacidade, não só a lista de prioridades.

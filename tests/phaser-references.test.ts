@@ -7,3 +7,10 @@ test('official tutorial index accepts only official topic links and canonicalize
 test('example index reads paths, not names, scripts or external links',()=>{
  assert.deepEqual(exampleLinks({path:'./src/',children:[{path:'src\\camera\\follow.js',name:'follow.js'},{path:'src/camera/follow.js'},{path:'https://other.invalid/a.js'},{path:'src/../escape.js'}]}),['camera/follow.js']);
 });
+import {searchIndex} from '../tools/phaser-references.mjs';
+test('reference search paginates all categories and normalizes spaces/hyphens',()=>{
+ const index={tutorials:['https://phaser.io/tutorials/use-based-growth','https://phaser.io/tutorials/game-mechanics/racing'],examples:['a/use based growth.js','b/use-based-growth.js'],meta:{examplesCommit:'abc'}};
+ const hit=searchIndex(index,'use based growth',1,1);
+ assert.equal(hit.totals.examples,2);assert.deepEqual(hit.examples,['b/use-based-growth.js']);
+ assert.equal(searchIndex(index,'racing').totals.tutorials,1);
+});

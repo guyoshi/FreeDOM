@@ -47,3 +47,7 @@ Câmera completa: follow suave com look-ahead, limites por viewport, zoom, alvo 
 
 ## Portabilidade
 Mapa → Unity Tilemap/colliders; coordenadas e pivôs convertidos por adaptador; assets originais e manifesto de frames compartilhados. Eventos esperam a mesma ordem e resultado, mesmo catálogo e JSON. RNG usa operações de 32 bits e vetor golden. Saves têm versão; futuros formatos exigem migração e testes. Evitar física de engine como autoridade de simulação quando o jogo depender de resultados determinísticos.
+
+- Autoria de workspace/módulos: packages/core/authoring.ts, tools/author.ts, docs/AUTHORING.md; Studio consome workspace.
+- Templates de evento e condições: packages/core/event-templates.ts, conditions.ts, docs/EVENTS.md.
+- Atlas/animações: packages/core/sprite-animation.ts; tools/sprites/editor_bridge.py chama pipeline e QA; packages/runtime-phaser/sprite-animations.ts; docs/SPRITE_STUDIO.md.

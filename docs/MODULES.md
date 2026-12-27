@@ -21,3 +21,6 @@ A lista de módulos é a fonte de verdade em `packages/core/modules.ts` (schema 
 ## Estado em v0.4.0
 
 Catálogo tipado, CLI JSON e lista consultável no protótipo. Instalação opcional pela IA via fluxo acima; ainda não há sistema de ativação/instalação/desinstalação pelo editor, template 3D, tree-shaking por perfil ou manager completo. Phaser fica instalado para todos os projetos; Python só se configurado.
+
+## v0.6
+Tela /projects.html e API authoring.ts gerenciam seleção por workspace. Módulos obrigatórios não podem ser desativados; opcionais/planejados se tornam solicitações para a IA avaliar/instalar, não recursos ativos automaticamente. Export/import workspace preserva as escolhas. Veja docs/AUTHORING.md. A ativação efetiva runtime e redução automática do build continuam futuros.

@@ -38,3 +38,11 @@ Ports antigos podem ignorar o argumento AbortSignal, mas nesse caso cancelamento
 ## Regiões do cenário
 
 Uma região com `eventId` vira um gatilho `region.enter` (`regionTriggers`, id `region-<regiao>`) e passa pelo `TriggerDispatcher`, na demo e no Studio. A entrada é definida por `enteredRegions` em model.ts. A receita precisa estar na biblioteca carregada pelo runtime.
+
+## v0.6 — templates, escopos e localização
+
+- event.branch: condição Zod composta (all/any/not/exists/eq/ne/gt/gte/lt/lte). Ausência de chave é false nos comparadores; comparação numérica exige dois números; not inverte subcondição. Limites de 256 nós/16 níveis de entrada; preflight valida ramos e referências. Editor de condições aninhadas integrado ao Studio.
+- packages/core/event-templates.ts: pacote JSON schemaVersion 1 com templates, instances, recipes e localization. Um template declara parâmetros tipados string/number/boolean (defaults opcionais), locals (nomes de estado por instância) e steps. {$param:"nome"} substitui argumento, {$local:"chave"} gera chave estável ID-da-instância--chave, {$text:"chave"} resolve locale e fallback. Sem eval/código arbitrário. Escopo é persistente por instância, não local transitório de cada chamada; argumentos são ligados na autoria/compilação e não dinamicamente durante a sequência. Valida tipos e receitas resultantes antes de execução.
+- Presets câmera focus/follow em cameraTemplates são templates comuns que chamam ações existentes. Não criar uma classe por preset.
+- `npm run compile:events -- examples/island/event-package.json examples/island/project.json en-GB` gera biblioteca JSON executável; use locale pt-BR/en-GB. A biblioteca resultante pode ser importada em Studio como lista de receitas. Preservar pacote autoral como fonte de verdade; não editar o resultado para corrigir lógica do template. Troca de idioma requer recompilar/recarregar receitas; não há runtime de tradução de UI inteira nem seletor visual de templates/localização nesta edição.
+- A outra IA integrou region.enter através do TriggerDispatcher. Para sinais de simulação, usar contratos existentes e não duplicar motor. Testes cobrem escopos, fallback, condições e validação.

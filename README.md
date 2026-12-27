@@ -1,6 +1,6 @@
 # FreeDOM — motor 2D AI-first
 
-**Fundação v0.5.0 · Phaser 4.3.0 · 27/12/2026**
+**Fundação v0.6.0 · Phaser 4.3.0 · 27/12/2026**
 
 FreeDOM é uma base modular para criar jogos 2D sem que o autor precise escrever código. O criador dirige cenários, sprites, personagens, diálogos e eventos; a IA usa ferramentas e dados estruturados. A lógica reutilizável pertence ao motor, não às cenas. O primeiro jogo de prova é um simulador de habitantes numa ilha.
 
@@ -60,3 +60,10 @@ Phaser 4 oferece 2D e 3D leve via World3D. FreeDOM continua 2D por padrão; 3D �
 O Tinkos é referência funcional; seu código e assets privados não integram este repositório.
 
 Referências Phaser: `npm run phaser:references -- camera` pesquisa o índice; `npm run phaser:references -- --refresh` atualiza pela internet. Consulte docs/PHASER.md. A demo permite cancelar eventos, testar interação por gatilho, seguir Lina e restaurar a câmera.
+
+## Ferramentas de autoria v0.6
+
+- [Studio](studio.html): cenários, eventos, simulação e importação/exportação de workspace.
+- [Projetos e módulos](projects.html): criação, inspeção, seleção de módulos por projeto.
+- [Sprites e animações](sprites.html): processamento local (setup-sprites.bat), animações, QA e exportação/reabertura.
+- API: npm run author -- catalogue; templates: npm run compile:events -- examples/island/event-package.json. Leia docs/AUTHORING.md, docs/EVENTS.md, docs/SPRITE_STUDIO.md.
