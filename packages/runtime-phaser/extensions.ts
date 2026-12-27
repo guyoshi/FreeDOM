@@ -33,6 +33,24 @@ export function screenEffects(view:()=>Element){
       catch(e){layer.remove();throw e;}
     },
     clear(){root?.querySelectorAll('[data-effect]').forEach(e=>e.remove());},
+    /** Emotion balloon that follows a head on screen. */
+    async emote(symbol:string,anchor:()=>{x:number;y:number}|undefined,ms:number,signal?:AbortSignal){
+      const node=document.createElement('div');node.textContent=symbol;
+      node.style.cssText='position:fixed;transform:translate(-50%,-100%);background:#fff;border:2px solid #211d3a;border-radius:14px;padding:2px 8px;font-size:22px;line-height:1.3';
+      host().append(node);let at=0;
+      const move=()=>{const p=anchor();node.hidden=!p;if(p){node.style.left=p.x+'px';node.style.top=p.y+'px';}at=requestAnimationFrame(move);};move();
+      node.animate([{scale:0},{scale:1.2},{scale:1}],{duration:220});
+      try{await wait(ms,signal);}finally{cancelAnimationFrame(at);node.remove();}
+    },
+    image(id:string,source:string,position:'center'|'top'|'bottom'|'left'|'right',width:number){
+      if(!/^(data:image\/|\/(?!\/)|\.\/)/.test(source))throw Error('Imagem precisa ser um data URL ou um caminho do projeto.');
+      this.clearImage(id);
+      const img=document.createElement('img');img.dataset.image=id;img.src=source;img.alt='';
+      const place={center:'left:50%;top:50%;translate:-50% -50%',top:'left:50%;top:4%;translate:-50%',bottom:'left:50%;bottom:4%;translate:-50%',left:'left:3%;top:50%;translate:0 -50%',right:'right:3%;top:50%;translate:0 -50%'}[position];
+      img.style.cssText=`position:absolute;${place};width:${width*100}%;max-height:100%;object-fit:contain`;
+      host().append(img);
+    },
+    clearImage(id?:string){root?.querySelectorAll<HTMLElement>('[data-image]').forEach(e=>{if(!id||e.dataset.image===id)e.remove();});},
     cutscene(enabled:boolean){
       if(!enabled){bars?.remove();bars=undefined;return;}
       if(bars)return;

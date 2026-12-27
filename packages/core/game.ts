@@ -18,13 +18,19 @@ import {activePage} from './pages.ts';
 import type {ParallelPage} from './parallel.ts';
 import type {EventState,EventValue} from './events.ts';
 import {think,newMind,ticksPerStep} from './behavior.ts';
-import type {Mind} from './behavior.ts';
+import type {Mind,Behavior} from './behavior.ts';
 export type Direction='up'|'down'|'left'|'right';
 const delta:Record<Direction,Point>={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
 export type GameEvent=SimEvent|{type:'region.entered';entityId:string;regionId:string;eventId?:string}|{type:'map.entered';mapId:string}
-  |{type:'event.trigger';eventId:string;owner:string;trigger:'touch'|'auto'};
+  |{type:'event.trigger';eventId:string;owner:string;trigger:'touch'|'auto'|'timer'};
+/** What events changed in a map: hidden or removed things, new ones, and where returning ones stood. */
+export type MapChanges={off:string[];removed:string[];added:SceneSpec[];at:Record<string,Point>};
+export type SceneSpec={kind:'character'|'object';id:string;name?:string;model?:string;type?:string;eventId?:string;x:number;y:number};
+export type Timer={id:string;remaining:number;every?:number;eventId:string};
+export type WorldChanges={maps:Record<string,MapChanges>;behaviors:Record<string,Behavior>;frozen:string[];timers:Timer[];day:number;playerHidden:boolean};
+const noChanges=():WorldChanges=>({maps:{},behaviors:{},frozen:[],timers:[],day:1,playerHidden:false});
 export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order';label:string}|{kind:'none';reason:string};
-export type GameSave={schemaVersion:1;mapId:string;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>};
+export type GameSave={schemaVersion:1;mapId:string;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 export class Game{
   private project:Project;private rules:Rules;private sims=new Map<string,Simulation>();private crossing=false;private wading=false;
   readonly playerId:string;
@@ -39,6 +45,8 @@ export class Game{
   private slots=new Map<string,string>();private leaving=new Map<string,string>();
   /** The host points this at the event variables, so page conditions can see them. */
   variables:()=>ReadonlyMap<string,EventValue>=()=>new Map();
+  private changes:WorldChanges=noChanges();
+  private lastHour=0;
   private faces=new Map<string,Direction>();private touching?:{map:string;ids:Set<string>};private fired=new Set<string>();
   constructor(project:Project,rules:Rules,saved?:GameSave){
     this.project=structuredClone(project);this.rules=structuredClone(rules);
@@ -50,6 +58,7 @@ export class Game{
     if(saved){
       if(typeof saved.hour==='number'&&saved.hour>=0&&saved.hour<24)this.routineHour=saved.hour;
       this.carried=structuredClone(saved.residents??{});
+      this.changes={...noChanges(),...structuredClone(saved.world??{})};
       if(saved.schemaVersion!==1||!this.allMaps().some(m=>m.id===saved.mapId))throw Error('Save incompatível com este projeto.');
       this.mapId=saved.mapId;
       const c=saved.clock;
@@ -61,12 +70,14 @@ export class Game{
     }
     if(!this.sims.has(this.mapId))this.sims.set(this.mapId,this.build(this.mapId));
     this.occupants();
+    this.lastHour=this.hour;
   }
   /** Hour of day that schedules follow. */
   get hour(){return this.clock?this.clock.hour:this.routineHour;}
   private residents():Resident[]{return this.project.residents??[];}
   private slotOf(r:Resident){return activeSlot(r,this.hour);}
-  private members(mapId:string){return this.residents().filter(r=>this.slotOf(r).mapId===mapId||(mapId===this.mapId&&this.leaving.has(r.id)));}
+  private gone(mapId:string){const c=this.changes.maps[mapId];return new Set(c?[...c.off,...c.removed]:[]);}
+  private members(mapId:string){const gone=this.gone(mapId);return this.residents().filter(r=>!gone.has(r.id)).filter(r=>this.slotOf(r).mapId===mapId||(mapId===this.mapId&&this.leaving.has(r.id)));}
   /** Free cell for each resident of a map that is not placed yet. */
   private settle(map:Scene,residents:readonly Resident[],occupied:Set<string>){
     return residents.map(r=>{
@@ -74,18 +85,31 @@ export class Game{
       occupied.add(key(at));return residentEntity(r,slot,at);
     });
   }
+  /** A map of the project with what events changed applied. */
+  private changed(map:Scene):Scene{
+    const c=this.changes.maps[map.id];if(!c)return map;
+    const gone=this.gone(map.id);
+    return {...map,
+      entities:[...map.entities,...c.added.filter(a=>a.kind==='character').map(a=>({id:a.id,name:a.name??a.id,x:a.x,y:a.y,...(a.model?{model:a.model}:{}),...(a.eventId?{eventId:a.eventId}:{})}))].filter(e=>e.id===this.playerId||!gone.has(e.id)),
+      objects:[...map.objects??[],...c.added.filter(a=>a.kind==='object').map(a=>({id:a.id,type:a.type!,x:a.x,y:a.y,...(a.eventId?{eventId:a.eventId}:{})}))].filter(o=>!gone.has(o.id))};
+  }
   /** A saved map is brought up to date with who is there now. `fresh`: we are entering it. */
   private reconcile(mapId:string,saved:unknown,fresh:boolean){
-    if(!this.residents().length)return saved;
+    const changes=this.changes.maps[mapId];
+    if(!this.residents().length&&!changes)return saved;
     const data=structuredClone(saved) as SimSave,world=data.world as {entities:{id:string;x:number;y:number}[]};
+    const map=this.changed(this.allMaps().find(m=>m.id===mapId)!);
     const wanted=this.members(mapId),ids=new Set(this.residents().map(r=>r.id)),keep=new Set(wanted.map(r=>r.id));
-    const gone=new Set([...ids].filter(id=>fresh||!keep.has(id)));
+    const local=new Set(map.entities.map(e=>e.id));
+    const gone=new Set(world.entities.map(e=>e.id).filter(id=>id!==this.playerId&&(ids.has(id)?fresh||!keep.has(id):!local.has(id))));
     world.entities=world.entities.filter(e=>!gone.has(e.id));
     for(const id of gone)delete data.agents[id];
     data.orders=data.orders.filter(o=>!gone.has((o.assignee??o.input.agentId)!));
-    const map=this.allMaps().find(m=>m.id===mapId)!;
-    const missing=wanted.filter(r=>!world.entities.some(e=>e.id===r.id));
-    for(const e of this.settle(map,missing,new Set([...world.entities,...map.objects??[]].map(key))))world.entities.push(e);
+    const taken=new Set([...world.entities,...map.objects??[]].map(key));
+    for(const e of map.entities)if(e.id!==this.playerId&&!ids.has(e.id)&&!world.entities.some(x=>x.id===e.id)){
+      const at=this.landing(map,changes?.at[e.id]??e,taken);taken.add(key(at));world.entities.push({...e,...at});
+    }
+    for(const e of this.settle(map,wanted.filter(r=>!world.entities.some(e=>e.id===r.id)),taken))world.entities.push(e);
     for(const r of wanted)if(this.carried[r.id])data.agents[r.id]=structuredClone(this.carried[r.id]);
     return data;
   }
@@ -130,13 +154,16 @@ export class Game{
   private allMaps(){return [this.project.scene,...this.project.maps??[]];}
   /** The project as seen from one map; the player exists only on the map it is in. */
   private view(mapId:string,arrival?:Point):Project{
-    const maps=this.allMaps(),scene=structuredClone(maps.find(m=>m.id===mapId)!);
+    const maps=this.allMaps(),scene=structuredClone(this.changed(maps.find(m=>m.id===mapId)!));
     const player=this.project.scene.entities.find(e=>e.id===this.playerId)!;
     if(mapId!==this.mapId)scene.entities=scene.entities.filter(e=>e.id!==this.playerId);
     else if(!scene.entities.some(e=>e.id===this.playerId)){
       const at=arrival??scene.links?.[0]??player;
       scene.entities.push({...player,x:at.x,y:at.y});
     }else if(arrival)scene.entities=scene.entities.map(e=>e.id===this.playerId?{...e,x:arrival.x,y:arrival.y}:e);
+    // Things events put here must still find a free cell.
+    const c=this.changes.maps[mapId];
+    if(c){const taken=new Set((scene.objects??[]).map(key));scene.entities=scene.entities.map(e=>{const at=this.landing(scene,c.at[e.id]??e,taken);taken.add(key(at));return {...e,...at};});}
     const occupied=new Set([...scene.entities,...scene.objects??[]].map(key));
     scene.entities.push(...this.settle(scene,this.members(mapId),occupied));
     return {...this.project,residents:undefined,scene,maps:maps.filter(m=>m.id!==mapId)};
@@ -148,7 +175,9 @@ export class Game{
   get sim(){return this.sims.get(this.mapId)!;}
   /** The current map, including the global NPCs standing on it. */
   get map():Scene{
-    const map=this.allMaps().find(m=>m.id===this.mapId)!;
+    const raw=this.allMaps().find(m=>m.id===this.mapId)!;
+    if(!this.here.size&&!this.changes.maps[raw.id])return raw;
+    const map=this.changed(raw);
     if(!this.here.size)return map;
     if(this.shown?.id!==map.id)this.shown={...map,entities:[...map.entities,...this.residents().filter(r=>this.here.has(r.id)).map(r=>{
       const slot=this.slotOf(r);return residentEntity(r,slot,slot.mapId===map.id?slot:map.links?.[0]??slot);
@@ -158,15 +187,16 @@ export class Game{
   /** Tiles per second: the instance wins over its model. */
   speedOf(id:string):number|undefined{const e=this.instance(id);return e?.speed??this.modelOf(id)?.speed;}
   modelOf(id:string){const model=this.instance(id)?.model;return this.project.characters?.find(c=>c.id===model);}
-  private instance(id:string){return id===this.playerId?this.project.scene.entities.find(e=>e.id===id):this.map.entities.find(e=>e.id===id);}
+  private instance(id:string):Scene['entities'][number]|undefined{return id===this.playerId?this.project.scene.entities.find(e=>e.id===id):this.map.entities.find(e=>e.id===id);}
   get position():Point{const e=this.sim.state().world.entities.find(x=>x.id===this.playerId)!;return {x:e.x,y:e.y};}
   characters(){
+    const values=this.pageValues();
     const all=new Map([...this.allMaps().flatMap(m=>m.entities),...this.map.entities].map(e=>[e.id,e] as const)),player=this.position;
     return this.sim.state().world.entities.map(e=>{
-      const a=this.sim.activity(e.id),def=all.get(e.id),b=(def&&activePage(def,this.variables())?.behavior)??def?.behavior;
+      const a=this.sim.activity(e.id),def=all.get(e.id),b=this.behaviorOf(e.id,def,values);
       // Who only watches turns to the player when close.
       const dx=player.x-e.x,dy=player.y-e.y,watching=b?.type==='look'&&Math.max(Math.abs(dx),Math.abs(dy))<=(b.radius??3)&&(dx||dy);
-      return {id:e.id,name:def?.name??e.id,x:e.x,y:e.y,label:a.label,progress:a.progress,
+      return {id:e.id,name:def?.name??e.id,x:e.x,y:e.y,label:a.label,progress:a.progress,hidden:e.id===this.playerId&&this.changes.playerHidden,
         stepMs:b&&b.type!=='fixed'&&b.type!=='look'?ticksPerStep(this.speedOf(e.id))*300:undefined,
         look:watching?(Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down')) as Direction:this.faces.get(this.mapId+':'+e.id)};
     });
@@ -225,10 +255,11 @@ export class Game{
     const state=this.sim.state(),map=this.map,collision=collisionOf(this.project,map,map.objects??[]);
     const player=this.position,busy=new Set(state.orders.filter(o=>o.status==='queued'||o.status==='active').map(o=>o.assignee??o.input.agentId));
     const cells=new Map(state.world.entities.map(e=>[e.id,{x:e.x,y:e.y}]));
+    const values=this.pageValues();
     for(const [id,me] of cells){
       const e=map.entities.find(x=>x.id===id);
-      const behavior=e&&(activePage(e,this.variables())?.behavior??e.behavior);
-      if(id===this.playerId||!e||!behavior||busy.has(id))continue;
+      const behavior=e&&this.behaviorOf(id,e,values);
+      if(id===this.playerId||!e||!behavior||busy.has(id)||this.changes.frozen.includes('*')||this.changes.frozen.includes(id))continue;
       const mindKey=map.id+':'+id,mind=this.minds.get(mindKey)??newMind();this.minds.set(mindKey,mind);
       const occupied=new Set([...cells].filter(([other])=>other!==id).map(([,p])=>key(p)));
       for(const o of map.objects??[])occupied.add(key(o));
@@ -324,7 +355,7 @@ export class Game{
     const me=this.position,f=delta[this.facing];
     const around=[f,...Object.values(delta).filter(d=>d!==f),{x:-1,y:-1},{x:1,y:-1},{x:-1,y:1},{x:1,y:1}].map(d=>({x:me.x+d.x,y:me.y+d.y}));
     const state=this.sim.state();
-    const values=this.variables();
+    const values=this.pageValues();
     for(const cell of around){
       const other=state.world.entities.find(e=>e.id!==this.playerId&&key(e)===key(cell));
       if(other){
@@ -346,9 +377,18 @@ export class Game{
     return {kind:'none',reason:'Nada para interagir aqui.'};
   }
   tick():GameEvent[]{
+    this.idle();
     const before=this.position,events:GameEvent[]=[...this.sim.tick()];
     if(this.clock?.enabled)this.clock.hour=advanceHour(this.clock.hour,TICK_MS,this.clock.dayLengthMs);
     else if(!this.clock)this.routineHour=advanceHour(this.routineHour,TICK_MS,(this.project.routine??defaultRoutine).dayLengthMs);
+    const hour=this.hour;
+    if(hour<this.lastHour)this.changes.day++;
+    this.lastHour=hour;
+    for(const t of [...this.changes.timers]){
+      if((t.remaining-=TICK_MS)>0)continue;
+      events.push({type:'event.trigger',eventId:t.eventId,owner:'timer-'+t.id,trigger:'timer'});
+      if(t.every)t.remaining=t.every;else this.stopTimer(t.id);
+    }
     this.routines();
     this.behave();
     const after=this.position;
@@ -371,7 +411,7 @@ export class Game{
   }
   /** "Touch" and "automatic" pages that have just become due. Call while no event is running. */
   poll():GameEvent[]{
-    const values=this.variables(),me=this.position,near=new Set<string>(),events:GameEvent[]=[],first=this.touching?.map!==this.mapId;
+    const values=this.pageValues(),me=this.position,near=new Set<string>(),events:GameEvent[]=[],first=this.touching?.map!==this.mapId;
     for(const {def,at} of this.holders()){
       const page=activePage(def,values),auto=this.mapId+':'+def.id+':'+(page&&def.pages?.indexOf(page));
       if(Math.abs(at.x-me.x)+Math.abs(at.y-me.y)===1){
@@ -385,12 +425,106 @@ export class Game{
     return events;
   }
   parallelPages():ParallelPage[]{
-    const values=this.variables(),list:ParallelPage[]=[];
+    const values=this.pageValues(),list:ParallelPage[]=[];
     for(const {def} of this.holders()){
       const page=activePage(def,values);
       if(page?.trigger==='parallel'&&page.eventId)list.push({key:this.mapId+':'+def.id+':'+page.eventId,eventId:page.eventId,owner:def.id});
     }
     return list;
+  }
+  private behaviorOf(id:string,def:Scene['entities'][number]|undefined,values:ReadonlyMap<string,unknown>):Behavior|undefined{
+    return this.changes.behaviors[this.mapId+':'+id]??(def&&activePage(def,values)?.behavior)??def?.behavior;
+  }
+  /** Read-only facts events and page conditions can test: game-hour, game-day, item-<id>, attr-<id>. */
+  worldValues():ReadonlyMap<string,EventValue>{
+    const values=new Map<string,EventValue>([['game-hour',Math.floor(this.hour)],['game-day',this.changes.day]]);
+    const agent=this.sim.agentState(this.playerId);
+    for(const [item,n] of Object.entries(agent?.inventory??{}))values.set('item-'+item,n);
+    for(const rule of this.rules.attributes)values.set('attr-'+rule.id,agent?.attributes[rule.id]??rule.initial);
+    return values;
+  }
+  private pageValues():ReadonlyMap<string,EventValue>{
+    const world=this.worldValues(),all=new Map(this.variables());
+    // Missing items count as zero, so "item-x = 0" works before the first one is found.
+    for(const [k,v] of world)all.set(k,v);
+    return all;
+  }
+  private changesOf(mapId=this.mapId){return this.changes.maps[mapId]??={off:[],removed:[],added:[],at:{}};}
+  private known(id:string){
+    const raw=this.allMaps().find(m=>m.id===this.mapId)!,c=this.changes.maps[this.mapId];
+    return [...raw.entities,...raw.objects??[],...c?.added??[],...this.residents()].some(x=>x.id===id)&&!c?.removed.includes(id);
+  }
+  private remember(id:string){
+    const at=this.sim.state().world.entities.find(e=>e.id===id);
+    if(at)this.changesOf().at[id]={x:at.x,y:at.y};
+  }
+  private remap(){
+    this.shown=undefined;this.stash();
+    this.sims.set(this.mapId,this.build(this.mapId,this.sim.snapshot()));
+    this.occupants();
+  }
+  setVisible(id:string,visible:boolean){
+    if(id===this.playerId){this.changes.playerHidden=!visible;return;}
+    if(!this.known(id))throw Error('Não existe neste mapa: '+id);
+    const c=this.changesOf();
+    if(visible){
+      if(!c.off.includes(id))return;
+      const object=this.allMaps().find(m=>m.id===this.mapId)!.objects?.find(o=>o.id===id)??c.added.find(a=>a.id===id&&a.kind==='object');
+      if(object&&this.sim.state().world.entities.some(e=>key(e)===key(object)))throw Error('Há alguém onde o objeto apareceria: '+id);
+      c.off=c.off.filter(x=>x!==id);
+    }else{if(c.off.includes(id))return;this.remember(id);c.off.push(id);}
+    this.remap();
+  }
+  create(spec:SceneSpec){
+    if(this.known(spec.id)||spec.id===this.playerId)throw Error('Já existe: '+spec.id);
+    if(spec.kind==='object'&&!this.rules.objectTypes.some(t=>t.id===spec.type))throw Error('Tipo de objeto desconhecido: '+spec.type);
+    const c=this.changesOf(),map=this.map;
+    const taken=new Set([...this.sim.state().world.entities,...map.objects??[]].map(key));
+    const at=this.landing(map,{x:spec.x,y:spec.y},taken);
+    c.removed=c.removed.filter(x=>x!==spec.id);delete c.at[spec.id];
+    c.added.push({...spec,...at});this.remap();
+  }
+  remove(id:string){
+    if(id===this.playerId)throw Error('O jogador não pode ser removido.');
+    if(!this.known(id))throw Error('Não existe neste mapa: '+id);
+    const c=this.changesOf();
+    c.off=c.off.filter(x=>x!==id);delete c.at[id];
+    if(c.added.some(a=>a.id===id))c.added=c.added.filter(a=>a.id!==id);else c.removed.push(id);
+    this.remap();
+  }
+  changeItem(id:string,item:string,delta:number){this.actorCell(id);return this.sim.changeItem(id,item,delta);}
+  changeAttribute(id:string,attribute:string,value:number,relative:boolean){this.actorCell(id);return this.sim.changeAttribute(id,attribute,value,relative);}
+  startTimer(id:string,seconds:number,eventId:string,repeat:boolean){
+    this.stopTimer(id);
+    this.changes.timers.push({id,eventId,remaining:seconds*1000,...(repeat?{every:seconds*1000}:{})});
+  }
+  stopTimer(id:string){this.changes.timers=this.changes.timers.filter(t=>t.id!==id);}
+  freeze(frozen:boolean,id='*'){
+    this.changes.frozen=this.changes.frozen.filter(x=>x!==id&&(id!=='*'||frozen));
+    if(frozen)this.changes.frozen.push(id);
+    // Stops what they were already doing.
+    if(frozen)for(const e of this.sim.state().world.entities)if(e.id!==this.playerId&&(id==='*'||e.id===id))this.sim.place(e.id,{x:e.x,y:e.y});
+    this.idle();
+  }
+  /** Frozen characters do not decide anything on their own either. */
+  private idle(){
+    const all=this.changes.frozen.includes('*');
+    for(const e of this.sim.state().world.entities)if(e.id!==this.playerId){
+      if(all||this.changes.frozen.includes(e.id))this.sim.manual.add(e.id);else this.sim.manual.delete(e.id);
+    }
+  }
+  setBehavior(id:string,behavior:Behavior|null){
+    this.actorCell(id);const k=this.mapId+':'+id;
+    if(behavior)this.changes.behaviors[k]=behavior;else delete this.changes.behaviors[k];
+    this.minds.delete(k);
+  }
+  /** Shoves `target` away from `source`, stopping at the first obstacle. */
+  push(target:string,source:string,cells:number){
+    const a=this.actorCell(target),b=this.actorCell(source),dx=Math.sign(a.x-b.x),dy=Math.sign(a.y-b.y);
+    if(!dx&&!dy)return;
+    const facing=this.facing;
+    for(let i=0;i<cells;i++){const at=this.actorCell(target);if(!this.stepActor(target,{x:at.x+dx,y:at.y+dy}))break;}
+    if(target===this.playerId)this.facing=facing;
   }
   actorCell(id:string):Point{
     const e=this.sim.state().world.entities.find(x=>x.id===id);if(!e)throw Error('Personagem não está neste mapa: '+id);
@@ -423,5 +557,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

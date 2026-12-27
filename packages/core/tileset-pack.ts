@@ -41,7 +41,11 @@ export const materialSchema=z.strictObject({
   /** Whole-tile collision for this material; edges refine it per variant. */
   blocked:z.boolean().default(false),slow:z.boolean().default(false),
   /** Ground material this one grows on (tall grass on grass): shows under its edges. */
-  on:id.optional()
+  on:id.optional(),
+  /** Laid over the ground (path, tall grass): has its own layer, so erasing it keeps the ground. */
+  overlay:z.boolean().optional(),
+  /** Soft feathered transition into neighbours (terrain). Walls/fixed elements: false, hard edge. */
+  soft:z.boolean().default(true)
 });
 /** A transparent object placed over the ground: tree, sign, cave mouth... */
 export const propDefSchema=z.strictObject({
@@ -56,6 +60,10 @@ export const propDefSchema=z.strictObject({
   ground:z.boolean().optional(),
   /** The footprint blocks movement. */
   solid:z.boolean().optional(),
+  /** Collision defined on the object, inherited by every map: base = lower half of the footprint (walk behind), full = whole footprint, none = walk over. Map masks override per cell. */
+  collision:z.enum(['base','full','none','pass']).optional(),
+  /** Manual 4x4 mask over the footprint cell; overrides the mode shape. */
+  mask:int.min(0).max(65535).optional(),
   frames:int.min(1).max(16).default(1),fps:z.number().min(0).max(30).default(0)
 });
 export const tilesetPackSchema=z.strictObject({
@@ -100,6 +108,28 @@ export function underlay(cells:readonly string[],width:number,height:number,x:nu
     return '';
   });
 }
+/** Path-like materials: explicit flag, else anything that grows on another or is a path. */
+export const isOverlay=(m:Material)=>m.overlay??(m.on!==undefined||/^(caminho|path)/.test(m.id));
+/** Moves overlay materials painted on the ground layer (older maps) to their own
+ * layer, putting the ground they cover back underneath. */
+export function splitLayers(map:{width:number;height:number;materials?:string[];overlays?:string[]},packs:readonly TilesetPack[]){
+  const size=map.width*map.height,old=map.materials??Array<string>(size).fill('');
+  const find=(ref:string)=>{const [pid,mid]=ref.split(':');const pack=packs.find(p=>p.id===pid);const def=pack?.materials.find(m=>m.id===mid);return pack&&def?{pack,def}:undefined;};
+  const over=(ref:string)=>{const f=find(ref);return !!f&&isOverlay(f.def);};
+  const overlays=map.overlays??Array<string>(size).fill('');
+  const materials=old.map((ref,i)=>{
+    if(!over(ref))return ref;
+    overlays[i]||=ref;
+    const x=i%map.width,y=Math.floor(i/map.width);
+    for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[1,1],[-1,1]]){
+      const nx=x+dx,ny=y+dy,other=nx>=0&&ny>=0&&nx<map.width&&ny<map.height?old[ny*map.width+nx]:'';
+      if(other&&!over(other))return other;
+    }
+    const {pack,def}=find(ref)!;const ground=def.on??pack.materials.find(m=>!isOverlay(m))?.id;
+    return ground?pack.id+':'+ground:'';
+  });
+  map.materials=materials;map.overlays=overlays;
+}
 /** How an object sits in the world. */
 export type PropPlace='chao'|'pe'|'acima';
 export const propPlace=(def:PropDef):PropPlace=>def.ground?'chao':def.over?'acima':'pe';
@@ -136,4 +166,20 @@ export function parsePack(value:unknown):TilesetPack{
   const pack=tilesetPackSchema.parse(value),errors=validatePack(pack);
   if(errors.length)throw Error('Tileset inválido: '+errors.join('; '));
   return pack;
+}
+/** Puts the chosen image files (by file name) inside a tileset.json, so the pack travels with the project. */
+export function packFromFiles(manifest:unknown,files:ReadonlyMap<string,string>):TilesetPack{
+  const copy=structuredClone(manifest) as {images?:{src?:unknown}[]};
+  for(const image of copy?.images??[]){
+    const name=String(image.src??'');if(name.startsWith('data:'))continue;
+    const data=files.get(name.split(/[\\/]/).pop()!.toLowerCase());
+    if(!data)throw Error('Falta a imagem "'+name+'". Selecione o tileset.json junto com todos os PNG.');
+    image.src=data;
+  }
+  return parsePack(copy);
+}
+/** What the importer tells the creator, so a wrong classification is noticed at once. */
+export function describePack(pack:TilesetPack):string{
+  const over=pack.materials.filter(isOverlay).length,decor=pack.props.filter(p=>p.ground).length,solid=pack.props.filter(p=>!p.ground&&p.solid).length;
+  return `${pack.materials.length-over} de chão, ${over} de caminhos, ${decor} enfeites, ${pack.props.length-decor} objetos (${solid} sólidos)`;
 }

@@ -32,8 +32,12 @@ export const sceneSchema=z.strictObject({
   /** Per-cell collision override for tile masks. */
   masks:z.array(pointSchema.extend({mask:integer.min(0).max(65535)})).max(100000).optional(),
   props:z.array(propSchema).max(10000).optional(),
+  /** Editor folder of this map, such as "Vila/Casas". */
+  folder:z.string().max(200).optional(),
   /** Painted pack materials per cell: 'pack:material' or ''. */
   materials:z.array(z.string().max(90)).max(1000000).optional(),
+  /** Materials laid over the ground (paths, tall grass), same format. */
+  overlays:z.array(z.string().max(90)).max(1000000).optional(),
   packProps:z.array(pointSchema.extend({id:identifier,pack:identifier,prop:identifier})).max(10000).optional(),
   /** Organic spline paths/rivers drawn over terrain, in tile coordinates. */
   paths:z.array(z.strictObject({id:identifier,material:z.string().max(90),width:z.number().min(.2).max(8),
@@ -52,7 +56,7 @@ export const projectMetadataSchema=z.strictObject({
 });
 export const projectSchema=z.strictObject({/** Global NPCs with a daily schedule. */ residents:z.array(residentSchema).max(500).optional(),routine:routineSchema.optional(),platforms:platformsSchema.optional(),settings:projectSettingsSchema.optional(),metadata:projectMetadataSchema.optional(),schemaVersion:z.literal(1),id:identifier,title:z.string(),scene:sceneSchema,
   /** Other maps of the same game; `scene` is the starting one. */
-  maps:z.array(sceneSchema).max(200).optional(),tilesets:z.array(tilesetSchema).max(64).optional(),packs:z.array(tilesetPackSchema).max(32).optional(),systems:z.array(identifier).max(32).optional(),controls:controlsSchema.optional(),ui:uiSchema.optional(),characters:z.array(characterSchema).max(200).optional()});
+  maps:z.array(sceneSchema).max(200).optional(),mapFolders:z.array(z.string().max(200)).max(500).optional(),tilesets:z.array(tilesetSchema).max(64).optional(),packs:z.array(tilesetPackSchema).max(32).optional(),systems:z.array(identifier).max(32).optional(),controls:controlsSchema.optional(),ui:uiSchema.optional(),characters:z.array(characterSchema).max(200).optional()});
 export type Point=z.infer<typeof pointSchema>;
 export type Entity=z.infer<typeof entitySchema>;
 export type SceneObject=z.infer<typeof objectSchema>;
@@ -116,7 +120,7 @@ export function validateProject(value:unknown):asserts value is Project{
 }
 function validateScene(s:z.infer<typeof sceneSchema>){
   const {width,height}=s;
-  for(const l of [s.details,s.above,s.materials])if(l&&l.length!==width*height)throw Error('Invalid layer size');
+  for(const l of [s.details,s.above,s.materials,s.overlays])if(l&&l.length!==width*height)throw Error('Invalid layer size');
   for(const list of [s.masks,s.props,s.links,s.light?.points])if(!(list??[]).every(p=>validPoint(p,width,height)))throw Error('Item outside the map');
   for(const list of [s.props,s.links])if(new Set((list??[]).map(p=>p.id)).size!==(list??[]).length)throw Error('Duplicate prop or link ID');
   if(width*height>1000000||s.tiles.length!==width*height)throw Error('Invalid tile grid');

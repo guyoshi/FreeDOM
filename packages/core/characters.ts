@@ -18,11 +18,18 @@ export const spriteSchema=z.strictObject({
   anchor:z.strictObject({x:unit,y:unit}),
   animations:z.array(clipSchema).max(8)
 });
+/** Sound of the letters while a line is written; synthesised, no files. */
+export const voices=['none','soft','blip','retro','type'] as const;
 export const speedSchema=z.number().min(1).max(10);
 export const characterSchema=z.strictObject({id,name:z.string().min(1).max(100),
   /** Tiles per second. */ speed:speedSchema,
   /** 1 keeps the pixels of the sheet at the same size as the map's. */ scale:z.number().min(0.25).max(8),
-  sprite:spriteSchema.optional()});
+  sprite:spriteSchema.optional(),
+  /** Dialogue: photo beside the line (and other faces), own letter sound and name colour. */
+  portrait:picture.optional(),
+  expressions:z.array(z.strictObject({id,image:picture})).max(12).optional(),
+  voice:z.enum(voices).optional(),
+  nameColor:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional()});
 export type Character=z.infer<typeof characterSchema>;
 export type Sprite=z.infer<typeof spriteSchema>;
 export type Clip=z.infer<typeof clipSchema>;

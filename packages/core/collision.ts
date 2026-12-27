@@ -17,12 +17,24 @@ export function collisionOf(project:Project,scene:Scene=project.scene,solid:read
   for(const layer of [scene.tiles,scene.details,scene.above])layer?.forEach((ref,i)=>{const r=parseRef(ref);if(r)add(i,props(r.tileset,r.index));});
   // Pack content: blocking materials (water) and the footprint of solid objects.
   const packs=new Map((project.packs??[]).map(p=>[p.id,p]));
-  scene.materials?.forEach((ref,i)=>{const [pack,id]=ref.split(':');if(packs.get(pack)?.materials.find(m=>m.id===id)?.blocked)masks[i]=FULL;});
+  // What is laid on top decides: a path over water is a crossing.
+  for(let i=0;i<size;i++){
+    const ref=scene.overlays?.[i]||scene.materials?.[i];if(!ref)continue;
+    const [pack,id]=ref.split(':');if(packs.get(pack)?.materials.find(m=>m.id===id)?.blocked)masks[i]=FULL;
+  }
+  // Object collision: defined on the prop, inherited by the map. Base = lower half only, so you walk behind it.
+  const BASE=0xff00;
   for(const p of scene.packProps??[]){
     const def=packs.get(p.pack)?.props.find(d=>d.id===p.prop);if(!def)continue;
-    for(const c of footprintCells(def,p.x,p.y))if(c.x>=0&&c.y>=0&&c.x<width&&c.y<height)masks[c.y*width+c.x]=FULL;
+    const mode=def.collision??(def.ground||def.solid===false?'none':'base');
+    if(mode==='none')continue;
+    const shape=def.mask??(mode==='full'||mode==='pass'?FULL:BASE);
+    for(const c of footprintCells(def,p.x,p.y))if(c.x>=0&&c.y>=0&&c.x<width&&c.y<height){
+      const i=c.y*width+c.x;
+      // pass (vitória-régia, ponte) clears what is under it; the rest adds.
+      masks[i]=mode==='pass'?masks[i]&~shape:masks[i]|shape;
+    }
   }
-  for(const o of scene.masks??[])masks[o.y*width+o.x]=o.mask;
   for(const p of scene.props??[]){
     const columns=sets.get(p.tileset)?.columns??1;
     for(let dy=0;dy<p.h;dy++)for(let dx=0;dx<p.w;dx++){
@@ -31,6 +43,8 @@ export function collisionOf(project:Project,scene:Scene=project.scene,solid:read
     }
   }
   for(const b of [...scene.blocked,...solid])masks[b.y*width+b.x]=FULL;
+  // Map exception wins over everything inherited: paint or erase collision per cell.
+  for(const o of scene.masks??[])masks[o.y*width+o.x]=o.mask;
   const inside=(x:number,y:number)=>x>=0&&y>=0&&x<width&&y<height;
   const mask=(x:number,y:number)=>inside(x,y)?masks[y*width+x]:FULL;
   const edge=(x:number,y:number)=>inside(x,y)?edges[y*width+x]:0;

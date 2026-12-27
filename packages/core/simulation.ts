@@ -77,6 +77,16 @@ export class Simulation{
     const a=this.agents[id];if(!a)throw Error('Unknown agent: '+id);
     if(value)a.states[name]=value;else delete a.states[name];
   }
+  /** Adds or removes items; never below zero. Returns the new amount. */
+  changeItem(id:string,item:string,delta:number):number{
+    const a=this.agents[id];if(!a)throw Error('Unknown agent: '+id);
+    return a.inventory[item]=Math.max(0,(a.inventory[item]??0)+delta);
+  }
+  changeAttribute(id:string,attribute:string,value:number,relative:boolean):number{
+    const a=this.agents[id];if(!a)throw Error('Unknown agent: '+id);
+    const rule=this.rules.attributes.find(r=>r.id===attribute);if(!rule)throw Error('O projeto não tem o atributo "'+attribute+'". Crie-o nas regras.');
+    return a.attributes[attribute]=Math.max(0,Math.min(rule.max,Math.round(relative?(a.attributes[attribute]??rule.initial)+value:value)));
+  }
   /** What a character is doing now, for indicators. */
   activity(agentId:string):{state:'idle'|'walking'|'working';progress:number;label:string}{
     const o=this.queue.activeFor(agentId);

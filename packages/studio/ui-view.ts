@@ -1,5 +1,7 @@
 /** Screens editor: theme, position, text and animation over a live preview. Building is meant for AI/CLI. */
-import {anchors,animations,editUi,themes,uiOf,defaultUi,messagesOf} from '../core/ui.ts';
+import {anchors,animations,editUi,themes,uiOf,defaultUi,messagesOf,stylesOf,lookOf,defaultStyles,confirmIcons} from '../core/ui.ts';
+import type {Look,MessageStyle} from '../core/ui.ts';
+import {voices} from '../core/characters.ts';
 import {previewMessages} from './preview.ts';
 import type {Group,UiCommand,Widget} from '../core/ui.ts';
 import {controlsOf} from '../core/input.ts';
@@ -11,7 +13,7 @@ import {history} from './store.ts';
 import {h,iconButton,select} from './dom.ts';
 import {uniqueId} from './systems-view.ts';
 import type {App} from './main.ts';
-let current='hud';
+let current='hud',editing='';
 const anchorNames=['topo esquerdo','topo','topo direito','esquerda','centro','direita','baixo esquerdo','baixo','baixo direito'];
 const animationNames=['nenhuma','entrar deslizando','surgir','aparecer','pulsar','tremer'];
 export function uiView(app:App):Node[]{
@@ -73,21 +75,45 @@ export function uiView(app:App):Node[]{
   const m=messagesOf(ui);
   const set=(patch:Partial<typeof m>)=>run({type:'messages.set',messages:patch});
   const speaker=()=>{const box=editor.querySelector('.ui-pc')?.getBoundingClientRect();return box&&{x:box.left+box.width/2,y:box.top+box.height*.6};};
+  // Either the project's own look or one named style is being edited.
+  const styles=stylesOf(m),chosen=styles.find(s=>s.id===editing),look=lookOf(m,chosen?.id);
+  if(!chosen)editing='';
+  const saveStyle=(style:MessageStyle)=>set({styles:[...(m.styles??[]).filter(s=>s.id!==style.id),style]});
+  const change=(patch:Partial<Look>)=>chosen?saveStyle({...chosen,...patch}):set(patch);
+  const pick=<K extends keyof Look>(label:string,key:K,options:readonly (readonly [string,string])[])=>h('label',{className:'row'},label,select(options,String(look[key]),v=>change({[key]:v} as Partial<Look>)));
+  const yes=(label:string,key:'showName'|'italic'|'dashed')=>h('label',{className:'row'},h('input',{type:'checkbox',checked:look[key],onchange:()=>change({[key]:!look[key]})}),label);
+  const num=(label:string,value:number,min:number,max:number,apply:(n:number)=>void)=>h('label',{className:'row'},label,h('input',{type:'number',className:'short',min:String(min),max:String(max),value:String(value),onchange:e=>apply(Math.max(min,Math.min(max,Math.trunc(Number((e.target as HTMLInputElement).value)||min))))}));
+  const paint=(label:string,key:'background'|'textColor'|'borderColor',fallback:string)=>h('label',{className:'row'},h('input',{type:'color',value:look[key]??fallback,onchange:e=>change({[key]:(e.target as HTMLInputElement).value})}),label,
+    look[key]?h('button',{type:'button',textContent:'do tema',onclick:()=>change({[key]:undefined})}):h('small',{},'(do tema)'));
   const test=(kind:'fala'|'escolha'|'confirmação'|'alerta')=>h('button',{type:'button',textContent:'Testar '+kind,onclick:async()=>{
-    const {dialogue,toasts}=previewMessages(speaker,ui);
+    const {dialogue,toasts}=previewMessages(speaker,ui),variant={look:chosen?.id};
     try{
-      if(kind==='fala')await dialogue.show(sample.name,'Olá! O texto vai surgindo aos poucos. Clique ou aperte a tecla de interação para completar.');
-      else if(kind==='escolha')await dialogue.choose(sample.name,'Pode me ajudar na horta?',[{id:'sim',text:'Claro'},{id:'nao',text:'Agora não'}]);
+      if(kind==='fala')await dialogue.show(sample.name,'Olá! O texto vai surgindo aos poucos. Clique ou aperte a tecla de interação para completar.',undefined,undefined,variant);
+      else if(kind==='escolha')await dialogue.choose(sample.name,'Pode me ajudar na horta?',[{id:'sim',text:'Claro'},{id:'nao',text:'Agora não'}],undefined,undefined,variant);
       else if(kind==='confirmação')await dialogue.confirm('Dormir?','O dia vai terminar.','Sim','Não');
       else toasts.show('+1 fruta','success');
     }catch(e){app.message(e);}
   }});
-  const messages=h('div',{className:'step'},h('h3',{},'Diálogos e alertas'),
-    h('label',{className:'row'},'Fala',select([['balloon','balão sobre o personagem'],['box','caixa no centro']],m.style,v=>set({style:v as 'box'}))),
-    h('label',{className:'row'},'Letras por segundo (0 = tudo de uma vez)',h('input',{type:'number',className:'short',min:'0',max:'200',value:String(m.speed),onchange:e=>set({speed:Math.max(0,Math.min(200,Math.trunc(Number((e.target as HTMLInputElement).value)||0)))})})),
-    h('label',{className:'row'},'Alertas',select([['top','topo'],['top-left','topo esquerdo'],['top-right','topo direito']],m.toastPosition,v=>set({toastPosition:v as 'top'}))),
-    h('label',{className:'row'},'Duração do alerta (ms)',h('input',{type:'number',className:'short',min:'500',max:'15000',step:'100',value:String(m.toastMs),onchange:e=>set({toastMs:Math.max(500,Math.min(15000,Math.trunc(Number((e.target as HTMLInputElement).value)||2600)))})})),
-    h('div',{className:'row'},test('fala'),test('escolha'),test('confirmação'),test('alerta')));
+  const messages=h('div',{className:'step'},h('h3',{},'Diálogos'),
+    h('label',{className:'row'},'Editando',select([['','padrão do projeto'],...styles.map(s=>[s.id,'estilo: '+s.name] as const)],editing,v=>{editing=v;app.render();}),
+      h('button',{type:'button',textContent:'+ Estilo',onclick:()=>{const name=prompt('Nome do novo estilo')?.trim();if(!name)return;const id=uniqueId('estilo',styles.map(s=>s.id));editing=id;saveStyle({id,name:name.slice(0,40)});}}),
+      chosen&&m.styles?.some(s=>s.id===chosen.id)?h('button',{type:'button',textContent:defaultStyles.some(s=>s.id===chosen.id)?'Restaurar':'Excluir',onclick:()=>{set({styles:m.styles!.filter(s=>s.id!==chosen.id)});}}):null),
+    pick('Onde aparece','style',[['balloon','balão sobre o personagem'],['box','caixa de texto']]),
+    pick('Posição da caixa','boxPosition',[['center','centro'],['top','em cima'],['bottom','embaixo'],['auto','automática (longe de quem fala)']]),
+    pick('Foto de quem fala','face',[['left','à esquerda'],['right','à direita'],['none','sem foto']]),
+    yes('Mostrar o nome','showName'),
+    pick('Ícone de confirmação','confirm',Object.entries(confirmIcons)),
+    pick('Som das letras','sound',voices.map((v,i)=>[v,['sem som','suave','blip','retrô','máquina de escrever'][i]] as const)),
+    num('Letras por segundo (0 = tudo de uma vez)',look.speed,0,200,speed=>change({speed})),
+    pick('Entrada','animation',[['pop','surgir'],['fade','aparecer'],['slide','deslizar'],['shake','tremer'],['none','nenhuma']]),
+    pick('Fonte','font',[['theme','a do tema'],['system','padrão'],['serif','serifada'],['mono','pixel/mono'],['round','arredondada'],['hand','manuscrita']]),
+    num('Tamanho da letra',look.fontSize,10,32,fontSize=>change({fontSize})),
+    paint('Fundo','background',ui.theme.panel),paint('Texto','textColor',ui.theme.text),paint('Borda','borderColor',ui.theme.border),
+    yes('Itálico','italic'),yes('Borda tracejada','dashed'),
+    h('div',{className:'row'},test('fala'),test('escolha'),test('confirmação'),test('alerta')),
+    h('h3',{},'Alertas'),
+    h('label',{className:'row'},'Posição',select([['top','topo'],['top-left','topo esquerdo'],['top-right','topo direito']],m.toastPosition,v=>set({toastPosition:v as 'top'}))),
+    num('Duração (ms)',m.toastMs,500,15000,toastMs=>set({toastMs})));
   editor.querySelector('.ui-previews')!.after(messages);
   applyTheme(editor,ui.theme);
   return [theme,h('div',{className:'stage ui-editor'},editor)];

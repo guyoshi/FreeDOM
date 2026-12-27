@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import {Game,TICK_MS} from '../core/game.ts';
 import type {Direction,GameEvent,GameSave} from '../core/game.ts';
 import {controlsOf} from '../core/input.ts';
-import {uiOf} from '../core/ui.ts';
+import {uiOf,speakerOf} from '../core/ui.ts';
 import {renderScreen,applyTheme} from './ui.ts';
 import {drawGround} from './pack-ground.ts';
 import type {ButtonAction,UiData} from './ui.ts';
@@ -39,6 +39,8 @@ import {CameraController} from './camera.ts';
 import {cancellable} from './cancellable.ts';
 const screen=displayOf(new URLSearchParams(location.search).get('res')??((history.current.project.settings?.resolution.width??0)>=3840?'4k':'1080p'));
 import {movementPort} from '../core/event-movement.ts';
+import {worldPort,emotes,animationPose} from '../core/event-world.ts';
+import type {ActorAnimation} from '../core/event-world.ts';
 import {Parallels} from '../core/parallel.ts';
 import type {ParallelPage} from '../core/parallel.ts';
 import {screenEffects} from './extensions.ts';
@@ -56,7 +58,7 @@ let menu:ReturnType<typeof renderScreen>|undefined;
 applyTheme(byId('dialogue'),ui.theme);
 const messages=messagesOf(ui),toasts=toaster(document.getElementById('hud')!);
 applyTheme(toasts.root,ui.theme);toasts.configure(messages);
-type Actor={body:Phaser.GameObjects.Container;label:Phaser.GameObjects.Text;name:Phaser.GameObjects.Text;bar:Phaser.GameObjects.Rectangle;art:Phaser.GameObjects.Sprite;look?:CharacterSprite;x:number;y:number;facing:Facing;until:number};
+type Actor={body:Phaser.GameObjects.Container;label:Phaser.GameObjects.Text;name:Phaser.GameObjects.Text;bar:Phaser.GameObjects.Rectangle;art:Phaser.GameObjects.Sprite;home:{y:number;sx:number;sy:number};look?:CharacterSprite;x:number;y:number;facing:Facing;until:number};
 const packKey=(pack:string,image:string)=>'pack:'+pack+':'+image;
 const OVER=LAYER.over,LINK_FADE=450;
 let cues:AudioEntry[]=[];
@@ -78,8 +80,9 @@ class Play extends Phaser.Scene{
   constructor(key:string){super(key);}
   private walk?:{path:Point[];face?:Direction;stuck:number};private holds=new Map<string,number>();
   private items?:Record<string,number>;
+  private poses=new Map<string,{name:ActorAnimation;start:number;ms:number}>();private objectIds:string[]=[];private saveRequested=false;
   private parallels?:Parallels;private moved=new Set<string>();private booting=false;
-  init(data:{saved?:GameSave;session?:Game;runner?:EventRunner}){this.fresh=!data.session;this.switching=false;this.startup=false;this.art=new Map();this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner(data.saved?.events);this.moved.clear();this.booting=false;this.actors=new Map();this.props=[];this.ambient='';this.shade=undefined;this.walk=undefined;this.holds.clear();this.items=undefined;}
+  init(data:{saved?:GameSave;session?:Game;runner?:EventRunner}){this.fresh=!data.session;this.switching=false;this.startup=false;this.art=new Map();this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner(data.saved?.events);this.moved.clear();this.booting=false;this.actors=new Map();this.props=[];this.ambient='';this.shade=undefined;this.walk=undefined;this.holds.clear();this.items=undefined;this.poses.clear();this.objectIds=[];this.saveRequested=false;}
   preload(){
     this.load.on('progress',(value:number)=>loading.step('Carregando imagens e sons…',.1+value*.7));
     this.load.on('loaderror',(file:{key:string})=>say('Não foi possível carregar: '+file.key,'error'));
@@ -102,7 +105,7 @@ class Play extends Phaser.Scene{
   private drawPacks(map:Game['map'],lit:<T extends Phaser.GameObjects.GameObject>(o:T)=>T){
     const packs=new Map((doc.project.packs??[]).map(p=>[p.id,p]));if(!packs.size)return;
     const t=map.tileSize,w=map.width*t,h=map.height*t;
-    if(map.materials?.some(Boolean)||map.paths?.length){
+    if(map.materials?.some(Boolean)||map.overlays?.some(Boolean)||map.paths?.length){
       const key='ground:'+map.id,scale=Math.min(1,4096/w,4096/h);
       if(this.textures.exists(key))this.textures.remove(key);
       const texture=this.textures.createCanvas(key,Math.ceil(w*scale),Math.ceil(h*scale))!,g=texture.context;
@@ -126,7 +129,7 @@ class Play extends Phaser.Scene{
   }
   create(){
     loading.step('Montando o mapa…',.85);
-    dialogue.configure({speed:messages.speed,style:messages.style,
+    dialogue.configure({messages,speaker:(entityId,name,expression)=>speakerOf(doc.project,entityId,name,expression),
       anchor:(entityId,speaker)=>this.head(entityId??this.session.characters().find(c=>c.name===speaker)?.id??'')});
     try{this.session??=new Game(doc.project,doc.rules,this.saved);}catch(e){say(e);loading.fail(e);return;}
     this.session.variables=()=>this.runner.read();
@@ -157,8 +160,7 @@ class Play extends Phaser.Scene{
       for(let dy=0;dy<p.h;dy++)for(let dx=0;dx<p.w;dx++)parts.push(image(p.tileset,p.index+dy*set.columns+dx,p.x+dx,p.y+dy,line));
       this.props.push({image:parts,x:p.x,y:p.y,w:p.w,line});this.art.set(p.id,parts);
     }
-    const block=placeholder(this,'freedom:object',32,'#ffc94d','#211d3a',false);
-    for(const o of map.objects??[])this.art.set(o.id,[lit(this.add.image((o.x+.5)*t,(o.y+.5)*t,block).setDisplaySize(t*.64,t*.64).setDepth((o.y+.8)*t))]);
+    this.drawObjects();
     this.cameraControl=new CameraController(this,map.width*t,map.height*t,screen.zoom);
     // Maps smaller than the screen stay centred instead of sticking to the top-left corner.
     const vw=this.scale.width/screen.zoom,vh=this.scale.height/screen.zoom,mw=map.width*t,mh=map.height*t;
@@ -288,7 +290,12 @@ class Play extends Phaser.Scene{
         a.facing=this.session.facing;
         const at=this.session.precise;a.body.setPosition((at.x+.5)*t,(at.y+.5)*t);
       }
-      a.look?.show(now<a.until?'walk':'idle',a.facing);
+      const acting=this.poses.get(id);
+      a.look?.show(now<a.until||acting?.name==='march'?'walk':'idle',a.facing);
+      if(acting){
+        const pose=animationPose(acting.name,Math.min(1,(now-acting.start)/Math.max(1,acting.ms)));
+        a.art.setPosition(pose.dx*t,a.home.y+pose.dy*t).setAngle(pose.angle).setScale(a.home.sx*pose.scale,a.home.sy*pose.scale);
+      }
       a.body.setDepth(a.body.y+t*.3);
     }
   }
@@ -307,6 +314,13 @@ class Play extends Phaser.Scene{
     this.textures.addCanvas(key,lightMap(this.session.map,color));
     this.shade=this.add.image(0,0,key).setOrigin(0).setDisplaySize(this.session.map.width*this.session.map.tileSize,this.session.map.height*this.session.map.tileSize).setDepth(LAYER.shade).setBlendMode(Phaser.BlendModes.MULTIPLY);
   }
+  private drawObjects(){
+    const t=this.session.map.tileSize,block=placeholder(this,'freedom:object',32,'#ffc94d','#211d3a',false);
+    for(const id of this.objectIds){this.art.get(id)?.forEach(x=>x.destroy());this.art.delete(id);}
+    this.objectIds=(this.session.map.objects??[]).map(o=>{
+      this.art.set(o.id,[this.effects.lightable(this.add.image((o.x+.5)*t,(o.y+.5)*t,block).setDisplaySize(t*.64,t*.64).setDepth((o.y+.8)*t))]);return o.id;
+    });
+  }
   private refresh(){
     const t=this.session.map.tileSize,list=this.session.characters(),present=new Set(list.map(c=>c.id));
     for(const [id,a] of this.actors)if(!present.has(id)){a.body.destroy();this.actors.delete(id);}
@@ -322,7 +336,7 @@ class Play extends Phaser.Scene{
         const mine=c.id===this.session.playerId;
         const figure=look?look.sprite:this.add.sprite(0,-t*.05,placeholder(this,'freedom:actor:'+(mine?'player':'other'),32,'#ffd9b0',mine?'#ffc94d':'#211d3a',true)).setDisplaySize(t*.6,t*.6);
         const body=this.add.container(px,py,[this.add.ellipse(0,t*.3,t*.55,t*.2,0x211d3a,.35),this.effects.lightable(figure),name,label,bar]).setDepth(py+t*.3);
-        a={body,label,name,bar,art:figure,look,x:c.x,y:c.y,facing:'down',until:0};this.actors.set(c.id,a);
+        a={body,label,name,bar,art:figure,home:{y:figure.y,sx:figure.scaleX,sy:figure.scaleY},look,x:c.x,y:c.y,facing:'down',until:0};this.actors.set(c.id,a);
         look?.show('idle','down');
       }else if(c.id===this.session.playerId&&!this.runner.active){
         // The player is placed every frame from its precise position.
@@ -340,6 +354,7 @@ class Play extends Phaser.Scene{
         }else a.body.setPosition(px,py);
       }
       if(c.look)a.facing=c.look;
+      a.body.setVisible(!c.hidden);
       a.label.setText(c.label);a.bar.width=t*.8*c.progress;
     }
     for(const p of this.props){
@@ -384,10 +399,22 @@ class Play extends Phaser.Scene{
       if(jump){this.jump(id);return;}
       this.moved.add(id);const a=this.actors.get(id);if(a&&id===session.playerId)a.facing=session.facing;this.refresh();
     }});
+    const world=worldPort(session,{parallel,changed:()=>{this.drawObjects();this.refresh();}});
     return {
       ...movement,
-      showDialogue:(s,line,signal,who)=>dialogue.show(s,line,signal,who),
-      chooseDialogue:(s,line,choices,signal,who)=>dialogue.choose(s,line,choices,signal,who),
+      ...world,
+      emote:(who,emote,ms,signal)=>{at(who);return overlays.emote(emotes[emote],()=>this.head(who),ms,signal);},
+      animateActor:async(who,name,ms,signal)=>{
+        at(who);this.poses.set(who,{name,start:this.time.now,ms});
+        try{await this.wait(ms,signal);}finally{this.poses.delete(who);const a=this.actors.get(who);if(a)a.art.setPosition(0,a.home.y).setAngle(0).setScale(a.home.sx,a.home.sy);}
+      },
+      showImage:async(id,source,position,width)=>overlays.image(id,source,position,width),
+      clearImage:async id=>overlays.clearImage(id),
+      setHud:async visible=>{for(const h of huds)h.root.hidden=!visible;},
+      saveGame:async()=>{this.saveRequested=true;},
+      askInput:(title,text,kind,limits,signal)=>dialogue.ask(title,text,{kind,...limits},signal),
+      showDialogue:(s,line,signal,who,variant)=>dialogue.show(s,line,signal,who,variant),
+      chooseDialogue:(s,line,choices,signal,who,variant)=>dialogue.choose(s,line,choices,signal,who,variant),
       showPopup:(title,text,label,signal)=>dialogue.popup(title,text,label,signal),
       confirmPopup:(title,text,yes,no,signal)=>dialogue.confirm(title,text,yes,no,signal),
       showToast:(text,style)=>toasts.show(text,style),
@@ -429,6 +456,7 @@ class Play extends Phaser.Scene{
     try{await this.runner.run(recipe,port,this.ids(),doc.recipes.filter(r=>r!==recipe),{owner});}
     catch(e){say(e instanceof EventCancelled?'Evento cancelado.':e);}
     this.startup=false;
+    if(this.saveRequested){this.saveRequested=false;try{localStorage.setItem(SAVE,JSON.stringify(this.session.save(this.runner.snapshot())));say('Jogo salvo.','success');}catch(e){say(e);}}
     if(transition)await this.goTo(transition.duration,transition.style);
   }
 }
@@ -442,7 +470,7 @@ loading.step('Lendo a biblioteca do projeto…',.05);
 void listLibrary(doc.project.id).then(found=>{cues=found?.audio??[];
   new Phaser.Game({type:Phaser.AUTO,parent:'game',scale:{mode:Phaser.Scale.FIT,width:screen.width,height:screen.height},backgroundColor:'#17142b',scene:[first,new Play('play-b')],pixelArt:true});
 }).catch(e=>loading.fail(e));
-const input=new Input(controls,{press:a=>scene.press(a),release:a=>scene.release(a),mouse:document.getElementById('game')!});
+const input=new Input(controls,{ignore:'input,select,textarea',press:a=>scene.press(a),release:a=>scene.release(a),mouse:document.getElementById('game')!});
 if(mobileEnabled(doc.project)&&(matchMedia('(pointer:coarse)').matches||new URLSearchParams(location.search).has('touch')))touchPad(document.body,controls,input);
 // A visible pause button, for mouse and touch.
 const pauseScreen=ui.screens.find(s=>s.kind==='menu'&&s.openWith==='menu');

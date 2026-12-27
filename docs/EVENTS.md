@@ -98,3 +98,20 @@ Referência: editor de eventos (Game Event) do projeto Animals.
 ## Efeitos sob medida
 Os comandos prontos servem para montar rápido; quando o pedido vai além deles (ex.: fade com metade da tela em preto e branco), escrever um arquivo em `packages/extensions/` (contrato em `types.ts`, exemplo `half-gray-fade.ts`) e chamar com `custom.run`; `custom.clear` remove. O efeito aparece sozinho no editor, com seus ajustes. Antes, combinar as ações existentes; o que for reutilizável e geral deve virar ação do catálogo.
 
+
+## Cena, itens e lógica extra (27/12/2026)
+
+Cena: `scene.show/create/remove`, `actor.emote`, `actor.animate`, `screen.image/clear`, `hud.set`, `game.save` (grava quando o evento termina), `npc.freeze`.
+Itens e progresso: `item.give/take`, `reward.give`, `attribute.change/set`, `quest.start/task/finish`, `unlock.set`, `shop.open`.
+Lógica: `flow.repeat/random`, `random.number`, `state.math`, `timer.start/stop`, `input.text/number`, `npc.behavior`, `move.push`.
+
+- Condições também leem `item-<id>`, `attr-<id>`, `game-hour`, `game-day`, `quest-<id>` e `unlock-<id>`.
+- Mudanças de cena, temporizadores, comportamento e pausa de NPCs são salvos com a partida.
+- Limites: itens e vida já alterados não voltam se o evento for cancelado; HUD escondida não é salva; `npc.freeze` para só o movimento autônomo.
+
+## Diálogos: aparência no projeto, estilo na fala (27/12/2026)
+
+- A aparência fica em `ui.messages` (Telas → Diálogos; comando `messages.set`): balão ou caixa, posição, foto, nome, ícone de confirmação, som das letras, velocidade, entrada, fonte, tamanho, cores, itálico e borda tracejada. Padrão: balão sobre quem fala, com espaço para a foto sempre reservado.
+- Variações são estilos com nome (`messages.styles`); prontos: `pensamento`, `grito`, `narrador`, `placa`. A fala escolhe com `look`; `expression` troca o rosto. A IA usa um estilo existente; pedido novo vira estilo novo, sem ajuste solto na fala.
+- Personagem (modelo): `portrait`, `expressions`, `voice`, `nameColor`. Sem retrato, a foto usa a cabeça do sprite ou a inicial.
+- Não há envio de fonte própria.

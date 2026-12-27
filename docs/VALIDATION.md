@@ -138,3 +138,12 @@ TESTAR: Windows e GPU real (`benchmark.bat` agora roda também o smoke do player
 
 ## 1080p e tela de carregamento — 27/12/2026
 CLAUDE. TESTADO em Linux (WebGL por software): canvas 1920×1080, carregamento até a partida, HUD em 1920×1080 e 1100×800 (inspeção visual), smoke do player e benchmark sem erros. TESTAR: GPU real (por software o player caiu para cerca de 4 fps em 1080p, contra cerca de 35 no quadro antigo de 728×540; não vale como medida de hardware), 4K, tela cheia, toque/celular, balão de fala com zoom.
+
+## Cena, itens e progresso, lógica extra em eventos (27/12/2026)
+CRIADO. `npm test` 124/124, `tsc` e `vite build` sem erros; Chromium headless (Testar jogo): balão de emoção, animação, personagem criado, imagem, missão, pedir nome, loja com compra, salvar e formulários no editor. TESTAR: player (runtime Phaser), temporizador e HUD escondida jogando à mão, save/load de cena alterada, Windows.
+
+## Configuração de diálogos (27/12/2026)
+CRIADO. `npm test` 127/127, `tsc` e `vite build` sem erros; Chromium headless (Testar jogo e Telas): balão com foto provisória, escolha, estilo narrador e painel. TESTAR: som das letras audível, retrato e expressões enviados pela tela, voz e cor por personagem, player publicado, toque/celular.
+
+## Bordas e grama da Ilha (27/12/2026)
+CRIADO. `terreno.png` refeito (grama, caminho e areia): textura sem emenda, bordas retas e suaves, cantos arredondados; sem espelhamento de tiles em `pack-ground.ts`. Imagem do mapa conferida em Chromium headless (desenho do chão). Originais em `*.antes-bordas-retas.*`. Grama central repintada sem linhas internas. TESTAR: Studio e player.

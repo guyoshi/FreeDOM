@@ -1,5 +1,6 @@
 /** Game UI as data: theme, screens, anchored groups and ready-made widgets. No DOM here. */
 import * as z from 'zod';
+import {voices} from './characters.ts';
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/);
 const color=z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const text=z.string().max(200);
@@ -25,15 +26,74 @@ export const groupSchema=z.strictObject({id,anchor:z.enum(anchors),direction:z.e
 export const screenSchema=z.strictObject({id,name:z.string().min(1).max(40),kind:z.enum(['hud','menu']),
   /** Control action that opens this menu (see core/input.ts). */
   openWith:id.optional(),groups:z.array(groupSchema).max(20)});
-/** How dialogues and alerts look. `speed` is letters per second; 0 shows the text at once. */
-export const messagesSchema=z.strictObject({style:z.enum(['balloon','box']),speed:z.number().int().min(0).max(200),
-  toastPosition:z.enum(['top','top-left','top-right']),toastMs:z.number().int().min(500).max(15000)});
+export const confirmIcons={down:'▼',right:'▶',dot:'●',star:'★',heart:'♥'} as const;
+const look={
+  style:z.enum(['balloon','box']),
+  /** Letters per second; 0 shows the text at once. */
+  speed:z.number().int().min(0).max(200),
+  boxPosition:z.enum(['center','top','bottom','auto']),
+  showName:z.boolean(),
+  /** Photo of the speaker; the space is kept even without a picture. */
+  face:z.enum(['left','right','none']),
+  confirm:z.enum(Object.keys(confirmIcons) as [keyof typeof confirmIcons,...(keyof typeof confirmIcons)[]]),
+  sound:z.enum(voices),
+  animation:z.enum(['pop','fade','slide','shake','none']),
+  font:z.enum(['theme','system','serif','mono','round','hand']),
+  fontSize:z.number().int().min(10).max(32),
+  /** Unset colours follow the theme. */
+  background:color.optional(),textColor:color.optional(),borderColor:color.optional(),
+  italic:z.boolean(),dashed:z.boolean()
+};
+export const lookSchema=z.strictObject(look);
+export type Look=z.infer<typeof lookSchema>;
+export const defaultLook:Look={style:'balloon',speed:40,boxPosition:'center',showName:true,face:'left',confirm:'down',sound:'soft',animation:'pop',font:'theme',fontSize:14,italic:false,dashed:false};
+/** A named variation: only what differs from the project's look. */
+export const messageStyleSchema=lookSchema.partial().extend({id,name:z.string().min(1).max(40)});
+export type MessageStyle=z.infer<typeof messageStyleSchema>;
+export const defaultStyles:MessageStyle[]=[
+  {id:'pensamento',name:'Pensamento',style:'balloon',italic:true,dashed:true,sound:'none',animation:'fade'},
+  {id:'grito',name:'Grito',fontSize:19,animation:'shake',sound:'blip',speed:80},
+  {id:'narrador',name:'Narrador',style:'box',boxPosition:'bottom',face:'none',showName:false,italic:true,animation:'fade'},
+  {id:'placa',name:'Placa',style:'box',boxPosition:'center',face:'none',showName:false,font:'serif',speed:0,sound:'none',background:'#6b4a2b',textColor:'#fff3d6',borderColor:'#3b2718'}
+];
+/** How dialogues and alerts look in this project, plus the named styles a line may pick. */
+export const messagesSchema=lookSchema.partial().extend({style:look.style,speed:look.speed,
+  toastPosition:z.enum(['top','top-left','top-right']),toastMs:z.number().int().min(500).max(15000),
+  styles:z.array(messageStyleSchema).max(20).optional()});
 export type Messages=z.infer<typeof messagesSchema>;
 export const defaultMessages:Messages={style:'balloon',speed:40,toastPosition:'top',toastMs:2600};
 export const messagesOf=(ui:{messages?:Messages}):Messages=>({...defaultMessages,...ui.messages});
+/** Built-in styles, replaced or extended by the project's own with the same id. */
+export function stylesOf(m:Messages):MessageStyle[]{
+  const own=m.styles??[];
+  return [...defaultStyles.map(s=>own.find(o=>o.id===s.id)??s),...own.filter(o=>!defaultStyles.some(s=>s.id===o.id))];
+}
+/** The look of one line: defaults, then the project, then the style it names. */
+export function lookOf(m:Messages,styleId?:string):Look{
+  const {toastPosition,toastMs,styles,...project}=m,{id:_,name:__,...variation}=stylesOf(m).find(s=>s.id===styleId)??{id:'',name:''};
+  return {...defaultLook,...project,...variation};
+}
+/** A picture for the speaker: a portrait, or a crop of the sprite sheet. */
+export type Speaker={name:string;portrait?:string;sheet?:{image:string;width:number;height:number;x:number;y:number;size:number};voice?:Look['sound'];nameColor?:string};
+type CharacterLike={id:string;portrait?:string;expressions?:{id:string;image:string}[];voice?:Look['sound'];nameColor?:string;
+  sprite?:{image:string;width:number;height:number;frames:{x:number;y:number;w:number;h:number}[];animations:{id:string;frames:number[]}[]}};
+type MapLike={entities:{id:string;name:string;model?:string}[]};
+/** Who is talking, found by entity id or by name on any map. */
+export function speakerOf(project:{scene:MapLike;maps?:MapLike[];characters?:CharacterLike[]},entityId:string|undefined,speaker:string,expression?:string):Speaker{
+  const all=[project.scene,...project.maps??[]].flatMap(m=>m.entities);
+  const who=all.find(e=>e.id===entityId)??all.find(e=>e.name===speaker);
+  const model=project.characters?.find(c=>c.id===who?.model);
+  const out:Speaker={name:speaker,voice:model?.voice,nameColor:model?.nameColor};
+  out.portrait=model?.expressions?.find(e=>e.id===expression)?.image??model?.portrait;
+  const sprite=model?.sprite,still=sprite&&sprite.frames[sprite.animations.find(a=>a.id==='idle-down')?.frames[0]??0];
+  // Without a portrait, the head (top square) of the character facing the player.
+  if(!out.portrait&&sprite&&still)out.sheet={image:sprite.image,width:sprite.width,height:sprite.height,x:still.x,y:still.y,size:still.w};
+  return out;
+}
 export const uiSchema=z.strictObject({theme:themeSchema,screens:z.array(screenSchema).max(30),messages:messagesSchema.optional()}).superRefine((ui,ctx)=>{
   const fail=(message:string)=>ctx.addIssue({code:'custom',message});
   if(new Set(ui.screens.map(s=>s.id)).size!==ui.screens.length)fail('Tela repetida');
+  const styles=ui.messages?.styles??[];if(new Set(styles.map(s=>s.id)).size!==styles.length)fail('Estilo de diálogo repetido');
   for(const s of ui.screens){
     const ids=[...s.groups.map(g=>g.id),...s.groups.flatMap(g=>g.widgets.map(w=>w.id))];
     if(new Set(ids).size!==ids.length)fail('ID repetido na tela '+s.id);

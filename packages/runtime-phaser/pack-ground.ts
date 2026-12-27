@@ -2,7 +2,7 @@
  * the Studio and the player share exactly the same result. */
 import {materialTile,neighbourMask,underlay} from '../core/tileset-pack.ts';
 import type {Project,Scene} from '../core/model.ts';
-export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,imageOf:(src:string)=>CanvasImageSource|undefined,now:number){
+export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,imageOf:(src:string)=>CanvasImageSource|undefined,now:number,hidden:readonly string[]=[]){
   const t=s.tileSize;
   const drawTile=(src:string,columns:number,size:number,index:number,x:number,y:number)=>{
     const img=imageOf(src);if(img)g.drawImage(img,(index%columns)*size,Math.floor(index/columns)*size,size,size,x,y,t,t);
@@ -10,7 +10,7 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
   // Pack materials: priority order, variant from the eight neighbours, animated by time.
   const packs=new Map((project.packs??[]).map(p=>[p.id,p]));
   const matOf=(ref:string)=>{const [pid,mid]=ref.split(':');const pack=packs.get(pid);const material=pack?.materials.find(m=>m.id===mid);return pack&&material?{pack,material}:undefined;};
-  const cells=(s.materials??[]).map((ref,i)=>({ref,i,found:ref?matOf(ref):undefined})).filter(c=>c.found)
+  const cells=(s.materials??[]).map((ref,i)=>({ref,i,found:ref?matOf(ref):undefined})).filter(c=>c.found&&!hidden.includes('terreno'))
     .sort((a,b)=>a.found!.material.priority-b.found!.material.priority);
   // Transparent edges reveal the neighbour that touches each corner.
   const grid=s.materials??[];
@@ -30,8 +30,13 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
     });
     paintMaterial(ref,neighbourMask(grid,s.width,s.height,x,y,joins),x*t,y*t);
   }
+  // Second layer (paths, tall grass): own transparent edges over whatever is below.
+  const over=hidden.includes('caminhos')?[]:s.overlays??[];
+  over.map((ref,i)=>({ref,i,found:ref?matOf(ref):undefined})).filter(c=>c.found)
+    .sort((a,b)=>a.found!.material.priority-b.found!.material.priority)
+    .forEach(({ref,i})=>{const x=i%s.width,y=Math.floor(i/s.width);paintMaterial(ref,neighbourMask(over,s.width,s.height,x,y),x*t,y*t);});
   // Spline paths: texture clipped by a smooth curve over the terrain.
-  for(const path of s.paths??[]){
+  for(const path of hidden.includes('caminhos')?[]:s.paths??[]){
     const found=matOf(path.material);if(!found)continue;
     const image=found.pack.images.find(im=>im.id===found.material.image);if(!image)continue;
     const img=imageOf(image.src);if(!img)continue;

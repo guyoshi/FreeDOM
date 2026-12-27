@@ -43,7 +43,7 @@ canvas{display:block;touch-action:none;image-rendering:pixelated;border-radius:6
 .item{display:flex;gap:8px;align-items:center;margin-bottom:8px}.panel button.item{width:100%;justify-content:flex-start}.item small{margin-left:auto;opacity:.75}
 .step{background:#342e5c80;border:2px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px}
 label{display:flex;flex-direction:column;gap:4px;margin:8px 0}label.row{flex-direction:row;align-items:center}
-.step label{flex-direction:row;align-items:center;gap:8px}.step label span{width:110px;flex:none;color:var(--muted)}.step label>input,.step label>select{flex:1;min-width:0}
+.step label{flex-direction:row;align-items:center;gap:8px}.step textarea{min-height:80px;flex:1}.step label span{width:110px;flex:none;color:var(--muted)}.step label>input,.step label>select{flex:1;min-width:0}
 .switch{display:grid;grid-template-columns:24px 1fr;gap:0 8px;align-items:center}.switch small{grid-column:2;color:var(--muted)}.switch.off{opacity:.5;margin:8px 0}
 details{margin:8px 0}summary{cursor:pointer}
 .error{color:#ffb4a2}.ok{color:#a9e5b0}ul{padding-left:18px;margin:4px 0}.log{color:var(--muted)}
@@ -159,3 +159,19 @@ button svg{width:17px;height:17px}
 #fx-game canvas{width:100%!important;height:100%!important}
 .play-viewport{position:relative}
 .weather-fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.step label>input[type=checkbox],.step label>input[type=color]{flex:none;width:auto}.step label>input[type=color]{width:48px}
+.mask-grid{display:grid;grid-template-columns:repeat(4,26px);gap:2px;margin-top:6px}
+.mask-grid button{height:26px;padding:0;background:#ffffff14}
+.mask-grid button.mask-on{background:#e0304f}
+.prop-collision details{margin-top:6px}
+.maps-panel .maps-toggle{width:100%;justify-content:flex-start;gap:8px}
+.maps-toggle small{margin-left:auto;opacity:.7}.maps-toggle .chevron{margin-left:4px}
+.maps-body{margin-top:8px}.maps-body[hidden]{display:none}.maps-body input[type=search]{width:100%;box-sizing:border-box;margin-bottom:6px}
+.maps-tree{max-height:40vh;overflow:auto;border-radius:10px;padding:2px}.maps-tree.drop{outline:2px dashed #ffc94d}
+.maps-row{display:flex;gap:2px;margin:2px 0;border-radius:10px}.maps-row.drop{outline:2px dashed #ffc94d}
+.panel .maps-row button{margin:0;min-height:30px;padding:4px 8px;box-shadow:none}
+.panel .maps-row .maps-item{flex:1;min-width:0;justify-content:flex-start;gap:6px}
+.maps-item>span:not(.chevron){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.maps-item small{margin-left:auto;opacity:.7}
+.panel .maps-row .maps-more{flex:none;width:28px;padding:0;background:transparent;border-color:transparent}
+.maps-actions{display:flex;gap:6px;margin-top:6px}.panel .maps-actions button{flex:1;justify-content:center;padding:4px;font-size:12px}
+.panel .maps-actions button{white-space:nowrap;gap:4px}.maps-actions svg{width:14px;height:14px;flex:none}

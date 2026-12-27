@@ -5,6 +5,7 @@ import {history,maps} from './store.ts';
 import {h,iconButton,select} from './dom.ts';
 import {drawTile,imageOf} from './canvas.ts';
 import {parseRef} from '../core/tileset.ts';
+import {packFromFiles,describePack} from '../core/tileset-pack.ts';
 import type {Project} from '../core/model.ts';
 import type {Tileset,TileProps} from '../core/tileset.ts';
 import type {App} from './main.ts';
@@ -71,11 +72,46 @@ export function artView(app:App):Node[]{
       app.message(imported.length+' tileset(s) importado(s). Escolha qual usar na hora de pintar.');
     }catch(e){app.message(e);}
   };
+  const packInput=h('input',{type:'file',accept:'.json,image/png,image/webp',multiple:true,hidden:true});
+  packInput.onchange=async()=>{
+    const files=Array.from(packInput.files??[]);packInput.value='';if(!files.length)return;
+    try{
+      const manifests=files.filter(f=>/\.json$/i.test(f.name));
+      if(manifests.length!==1)throw Error('Selecione um tileset.json junto com os PNG dele.');
+      const images=new Map<string,string>();
+      for(const file of files)if(file!==manifests[0])images.set(file.name.toLowerCase(),(await readImage(file)).url);
+      const pack=packFromFiles(JSON.parse(await manifests[0].text()),images);
+      app.commit(d=>{d.project.packs=[...(d.project.packs??[]).filter(p=>p.id!==pack.id),pack];});
+      app.message('"'+pack.name+'" importado: '+describePack(pack)+'.');
+    }catch(e){app.message(e);}
+  };
   const size=select([['16','16 px'],['24','24 px'],['32','32 px'],['48','48 px'],['64','64 px']],String(importSize),v=>{importSize=Number(v);});
-  const add=h('div',{className:'panel'},h('h2',{},'Tilesets'),h('p',{className:'muted'},'O projeto já vem com a Base do FreeDOM. Importe quantos PNG quiser e escolha qual usar na hora de pintar.'),
+  const add=h('div',{className:'panel'},h('h2',{},'Tilesets'),
+    h('h3',{},'Pacote pronto (feito pela IA)'),h('p',{className:'muted'},'Selecione o tileset.json e todos os PNG: chão, caminhos, enfeites e objetos já entram configurados.'),
+    iconButton('import','Importar pacote',()=>packInput.click(),{className:'go'},true),packInput,
+    ...(project.packs??[]).map(p=>h('p',{},p.name+': '+describePack(p))),
+    h('h3',{},'PNG solto (configurar à mão)'),h('p',{className:'muted'},'Projeto sem pacote já vem com a Base do FreeDOM. Importe quantos PNG quiser e escolha qual usar na hora de pintar.'),
     h('label',{},'Tamanho do tile',size),iconButton('import','Importar tileset(s) PNG',()=>input.click(),{className:'go'},true),input,
     h('p',{className:'muted'},'Sprites e efeitos ficam nas abas próprias do Studio.'));
-  if(!set)return [add,h('div',{className:'stage'},h('p',{},'Sem tilesets.'))];
+
+  // Object collision, defined once on the prop: mode + optional manual 4x4 mask.
+  const propPanels=(project.packs??[]).flatMap(pack=>pack.props.map(def=>{
+    const mode=def.collision??(def.ground||def.solid===false?'none':'base');
+    const shape=def.mask??(mode==='full'||mode==='pass'?0xffff:mode==='base'?0xff00:0);
+    const setProp=(fn:(d:typeof def)=>void)=>app.commit(d=>{const dd=d.project.packs!.find(p=>p.id===pack.id)!.props.find(x=>x.id===def.id)!;fn(dd);});
+    const modes=[['base','Base'],['full','Inteiro'],['none','Nenhuma'],['pass','Libera']] as const;
+    const grid=h('div',{className:'mask-grid'},...Array.from({length:16},(_,b)=>{
+      const on=!!(shape&(1<<b));
+      return h('button',{type:'button',className:on?'mask-on':'',title:'Quadradinho '+(b+1),
+        onclick:()=>setProp(d=>{d.mask=on?shape&~(1<<b):shape|(1<<b);if(d.collision===undefined)d.collision=mode;})});
+    }));
+    return h('div',{className:'panel prop-collision'},
+      h('h3',{},def.name),
+      h('div',{className:'row'},...modes.map(([id,label])=>h('button',{type:'button','aria-pressed':String(mode===id),
+        onclick:()=>setProp(d=>{d.collision=id;d.mask=undefined;})},label))),
+      h('details',{},h('summary',{},'Máscara manual 4×4'),grid));
+  }));
+  if(!set)return [add,...propPanels,h('div',{className:'stage'},h('p',{},'Sem tilesets.'))];
   const change=(fn:(t:Tileset)=>void)=>app.commit(d=>{fn(d.project.tilesets!.find(t=>t.id===set.id)!);});
   const block=()=>Array.from({length:selection.w*selection.h},(_,i)=>selection.index+Math.floor(i/selection.w)*set.columns+i%selection.w);
   const props:TileProps=set.tiles[String(selection.index)]??{};
@@ -107,5 +143,5 @@ export function artView(app:App):Node[]{
   const stage=h('div',{className:'stage'},h('div',{className:'row'},h('input',{value:set.name,ariaLabel:'Nome da página',onchange:e=>{const name=(e.target as HTMLInputElement).value.trim();if(name)change(t=>{t.name=name;});}}),
     iconButton('trash','Remover página',()=>{if(set.id===BASE_TILESET_ID){app.message('A Base do FreeDOM faz parte do projeto e não é removida.');return;}if(used()){app.message('A página está em uso em algum mapa.');return;}app.commit(d=>{d.project.tilesets=d.project.tilesets!.filter(t=>t.id!==set.id);});})),
     tilePicker(app,project,()=>{}));
-  return [add,stage,side];
+  return [add,stage,side,...propPanels];
 }

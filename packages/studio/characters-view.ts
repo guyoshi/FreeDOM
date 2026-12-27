@@ -1,7 +1,7 @@
 /** Editor of one character model: sheet, walk cycles, feet, speed. Every change is a core command. */
 import {editCharacters} from '../core/character-editor.ts';
 import type {CharacterCommand} from '../core/character-editor.ts';
-import {layouts,clipFor,directions} from '../core/characters.ts';
+import {layouts,clipFor,directions,voices} from '../core/characters.ts';
 import type {Character,Layout,Sprite} from '../core/characters.ts';
 import {h,iconButton,select} from './dom.ts';
 import {imageOf} from './canvas.ts';
@@ -18,6 +18,13 @@ function readImage(file:File):Promise<{image:string;width:number;height:number}>
     reader.onload=()=>{const image=String(reader.result),img=new Image();img.onload=()=>resolve({image,width:img.naturalWidth,height:img.naturalHeight});img.onerror=()=>reject(Error('Imagem inválida.'));img.src=image;};
     reader.readAsDataURL(file);
   });
+}
+/** Portraits are shown small, so they are stored small. */
+async function portraitFrom(file:File):Promise<string>{
+  const source=await readImage(file),img=new Image();img.src=source.image;await img.decode();
+  const size=Math.min(256,Math.max(source.width,source.height)),k=size/Math.max(source.width,source.height);
+  const canvas=h('canvas',{width:Math.round(source.width*k),height:Math.round(source.height*k)});
+  canvas.getContext('2d')!.drawImage(img,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/png');
 }
 /** A generated 3×4 placeholder, so movement can be tried before real art exists. */
 function placeholder(shirt:string){
@@ -89,6 +96,21 @@ export function characterDetail(app:App,model:Character,used:number,removed:()=>
         h('input',{value:text,placeholder:'automático',ariaLabel:'Quadros '+key,onchange:e=>change((e.target as HTMLInputElement).value,clip?.fps??8)}),
         h('input',{type:'number',className:'short',value:String(clip?.fps??8),min:'1',max:'60',ariaLabel:'Quadros por segundo '+key,onchange:e=>change(text,Number((e.target as HTMLInputElement).value))}));
     })));
+  const without=(...keys:(keyof Character)[])=>{const next={...model};for(const k of keys)delete next[k];runCharacters(app,{type:'character.put',character:next});};
+  const portrait=file('image/png,image/webp',false,async([f])=>{put({portrait:await portraitFrom(f)});});
+  let adding='';
+  const face=file('image/png,image/webp',false,async([f])=>{put({expressions:[...(model.expressions??[]).filter(e=>e.id!==adding),{id:adding,image:await portraitFrom(f)}]});});
+  const thumb=(src:string)=>h('img',{src,width:48,height:48,alt:''});
+  const talk=h('div',{},h('h3',{},'No diálogo'),
+    h('div',{className:'row'},model.portrait?thumb(model.portrait):h('span',{className:'muted'},sprite?'Sem retrato: a foto usa a cabeça do sprite.':'Sem retrato: a foto fica com a inicial.'),
+      iconButton('import','Retrato',()=>portrait.click(),{},true),model.portrait?iconButton('trash','Remover retrato',()=>without('portrait'),{},true):null),
+    ...(model.expressions??[]).map(e=>h('div',{className:'row'},thumb(e.image),h('span',{},e.id),iconButton('trash','Remover '+e.id,()=>put({expressions:model.expressions!.filter(x=>x!==e)})))),
+    iconButton('new','Expressão',()=>{const name=prompt('Nome da expressão (ex.: feliz, triste)')?.trim().toLowerCase();if(!name)return;
+      if(!/^[a-z][a-z0-9_-]*$/.test(name))return app.message('Use só letras sem acento, números, - e _.');adding=name;face.click();},{},true),
+    h('label',{},'Voz (som das letras)',select([['','a do estilo'],...voices.map((v,i)=>[v,['sem som','suave','blip','retrô','máquina de escrever'][i]] as [string,string])],model.voice??'',v=>v?put({voice:v as Character['voice']}):without('voice'))),
+    h('label',{},'Cor do nome',h('input',{type:'color',value:model.nameColor??'#ffc94d',onchange:e=>put({nameColor:(e.target as HTMLInputElement).value})}),
+      model.nameColor?h('button',{type:'button',textContent:'do tema',onclick:()=>without('nameColor')}):null),
+    portrait,face);
   return h('div',{className:'panel wide'},
     h('h2',{},'Modelo: '+model.name),
     h('p',{className:'muted'},`Usado por ${used} personagem(ns). O que mudar aqui vale para todos eles.`),
@@ -109,6 +131,7 @@ export function characterDetail(app:App,model:Character,used:number,removed:()=>
       sprite.normal?iconButton('trash','Remover normal map',()=>runCharacters(app,{type:'character.normal',id,image:null}),{},true):null):null,
     normal,
     clips||null,
+    talk,
     h('div',{className:'row'},iconButton('trash','Excluir modelo',()=>{
       if(confirm(`Excluir "${model.name}"? ${used} personagem(ns) voltam a ser círculos.`)){removed();runCharacters(app,{type:'character.remove',id});}
     },{},true)));

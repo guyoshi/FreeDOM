@@ -154,6 +154,8 @@ function apply(p:Project,c:Parsed){
       const grow=(l?:string[])=>l&&Array.from({length:c.width*c.height},(_,i)=>{const x=i%c.width,y=Math.floor(i/c.width);return x<s.width&&y<s.height?l[y*s.width+x]:'';});
       if(s.details)s.details=grow(s.details);
       if(s.above)s.above=grow(s.above);
+      if(s.materials)s.materials=grow(s.materials);
+      if(s.overlays)s.overlays=grow(s.overlays);
       if(s.masks)s.masks=s.masks.filter(inside);
       if(s.light)s.light.points=s.light.points.filter(inside);
       s.blocked=s.blocked.filter(inside);if(s.occluders)s.occluders=s.occluders.filter(inside);s.tiles=tiles;s.width=c.width;s.height=c.height;break;

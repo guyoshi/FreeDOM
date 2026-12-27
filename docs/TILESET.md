@@ -25,6 +25,10 @@ Grama, areia, caminho, água, pedra etc. são **materiais**, não tiles soltos.
 - `frames`/`fps`: terreno animado (água, espuma) cicla quadros depois das
   47 variantes.
 - `blocked`/`slow`: colisão e lentidão do material inteiro.
+- **Duas camadas:** chão (grama, areia, água) e sobre o chão (caminho, grama
+  alta). `overlay: true` marca o segundo tipo (sem a marca: quem tem `on` ou
+  id `caminho`/`path`). A borracha tira só a camada de cima; o que está por
+  cima decide a colisão (caminho sobre água vira travessia).
 
 ## Props (objetos sem fundo)
 
@@ -59,6 +63,19 @@ revelam o material base real por baixo, com a mesma textura.
 3. Escrever o manifesto listando imagens, materiais e props.
 4. Validar com `parsePack` — referência quebrada ou variante que não cabe
    na imagem é erro antes de entrar no projeto.
+
+## Classificação obrigatória (quem gera o pacote preenche)
+
+| É | Onde declarar |
+|---|---|
+| Chão: água, areia, grama, piso | `materials`, `overlay: false` |
+| Caminho ou cobertura montável | `materials`, `overlay: true` (e `on` se cresce num chão) |
+| Enfeite atravessável: flores, cogumelos | `props`, `ground: true` |
+| Objeto em pé: árvore, placa, pedra | `props`, `solid: true` se bloqueia |
+| Sempre por cima: telhado | `props`, `over: true` |
+
+Entrega: `tileset.json` + PNGs (até 2 MB cada), com `src` igual ao nome do
+arquivo. No Studio: **Arte → Importar pacote**, selecionando todos juntos.
 
 ## Estado
 

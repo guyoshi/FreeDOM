@@ -1,31 +1,40 @@
-import type {DialogueChoice} from '../core/events.ts';
+import type {DialogueChoice,DialogueVariant} from '../core/events.ts';
+import {confirmIcons,defaultLook,defaultMessages,lookOf} from '../core/ui.ts';
+import type {Look,Messages,Speaker} from '../core/ui.ts';
+import {letterSound} from './letter-sound.ts';
 import {parseMarkup,revealDelays} from '../core/markup.ts';
 export type DialogueOptions={
-  /** Letters per second; 0 writes the whole text at once. */
-  speed:number;style:'balloon'|'box';
+  /** The project's look and named styles. */
+  messages:Messages;
+  speaker?:(entityId:string|undefined,speaker:string,expression?:string)=>Speaker;
   /** Where the speaker's head is on screen, when a balloon can be anchored. */
   anchor?:(entityId:string|undefined,speaker:string)=>{x:number;y:number;below?:number}|undefined;
 };
 type Button={id:string;text:string;role?:'continue'|'cancel'|'choice'};
-type Request={title:string;line:string;buttons:Button[];kind:'talk'|'popup';required:boolean;signal?:AbortSignal;entityId?:string};
+type Request={title:string;line:string;buttons:Button[];kind:'talk'|'popup';required:boolean;signal?:AbortSignal;entityId?:string;input?:AskOptions;variant?:DialogueVariant};
+export type AskOptions={kind:'text'|'number';min?:number;max?:number;maxLength:number};
 /** Single presentation component for dialogues and popups. No scene-specific markup. */
 export class DialogueView{
   private dialog=document.getElementById('dialogue') as HTMLDialogElement;
-  private options:DialogueOptions={speed:0,style:'box'};
+  private options:DialogueOptions={messages:{...defaultMessages,speed:0,style:'box',face:'none'}};
   configure(options:DialogueOptions){this.options=options;}
-  show(speaker:string,line:string,signal?:AbortSignal,entityId?:string):Promise<void>{
-    return this.present({title:speaker,line,buttons:[{id:'',text:'▼',role:'continue'}],kind:'talk',required:false,signal,entityId}).then(()=>{});
+  show(speaker:string,line:string,signal?:AbortSignal,entityId?:string,variant?:DialogueVariant):Promise<void>{
+    return this.present({title:speaker,line,buttons:[{id:'',text:'▼',role:'continue'}],kind:'talk',required:false,signal,entityId,variant}).then(()=>{});
   }
-  choose(speaker:string,line:string,choices:readonly DialogueChoice[],signal?:AbortSignal,entityId?:string):Promise<string>{
-    return this.present({title:speaker,line,buttons:choices.map(c=>({id:c.id,text:c.text,role:'choice'})),kind:'talk',required:true,signal,entityId});
+  choose(speaker:string,line:string,choices:readonly DialogueChoice[],signal?:AbortSignal,entityId?:string,variant?:DialogueVariant):Promise<string>{
+    return this.present({title:speaker,line,buttons:choices.map(c=>({id:c.id,text:c.text,role:'choice'})),kind:'talk',required:true,signal,entityId,variant});
   }
   popup(title:string,line:string,label:string,signal?:AbortSignal):Promise<void>{
     return this.present({title,line,buttons:[{id:'',text:label,role:'continue'}],kind:'popup',required:false,signal}).then(()=>{});
   }
+  /** A popup with a field; resolves with what was typed. */
+  ask(title:string,line:string,input:AskOptions,signal?:AbortSignal):Promise<string>{
+    return this.present({title,line,buttons:[{id:'',text:'OK',role:'choice'}],kind:'popup',required:true,signal,input});
+  }
   confirm(title:string,line:string,yes:string,no:string,signal?:AbortSignal):Promise<boolean>{
     return this.present({title,line,buttons:[{id:'yes',text:yes,role:'choice'},{id:'no',text:no,role:'cancel'}],kind:'popup',required:true,signal}).then(id=>id==='yes');
   }
-  private present({title,line,buttons,kind,required,signal,entityId}:Request):Promise<string>{
+  private present({title,line,buttons,kind,required,signal,entityId,input,variant}:Request):Promise<string>{
     if(signal?.aborted)return Promise.reject(signal.reason);
     const d=this.dialog;if(d.open)return Promise.reject(Error('Dialogue already open'));
     document.getElementById('speaker')!.textContent=title;
@@ -33,10 +42,14 @@ export class DialogueView{
     // The unwritten part keeps its space, so the box does not grow while typing.
     rest.style.visibility='hidden';rest.setAttribute('aria-hidden','true');text.replaceChildren(typed,rest);
     const actions=document.getElementById('dialogue-actions')!;actions.replaceChildren();
-    const pages=parseMarkup(line),speed=kind==='talk'?this.options.speed:0;
+    // Popups keep the theme; only spoken lines take the project's dialogue look.
+    const talk=kind==='talk',look=talk?lookOf(this.options.messages,variant?.look):{...defaultLook,speed:0,face:'none' as const};
+    const who=talk?this.options.speaker?.(entityId,title,variant?.expression):undefined,sound=who?.voice??look.sound;
+    const pages=parseMarkup(line),speed=look.speed;
     d.classList.add('ui-message');d.classList.toggle('ui-popup',kind==='popup');
+    const undress=talk?dress(d,look,who,title):()=>{};
     return new Promise((resolve,reject)=>{
-      let selected:string|undefined,typing=false,page=0,typeFrame=0,placeFrame=0,started:number|undefined,times:number[]=[];
+      let selected:string|undefined,typing=false,page=0,shown=0,typeFrame=0,placeFrame=0,started:number|undefined,times:number[]=[];
       // One span per run of equal effect, written part and still hidden part.
       const write=(n:number)=>{
         const chars=pages[page].chars,render=(target:HTMLElement,from:number,to:number)=>{
@@ -55,10 +68,11 @@ export class DialogueView{
       const finish=()=>{typing=false;cancelAnimationFrame(typeFrame);write(pages[page].chars.length);settle();};
       const tick=(now:number)=>{
         started??=now;const elapsed=(now-started)/1000;let n=0;while(n<times.length&&times[n]<=elapsed)n++;
+        if(n>shown&&pages[page].chars[n-1]?.c.trim())letterSound(sound);shown=n;
         if(n>=times.length)finish();else{write(n);typeFrame=requestAnimationFrame(tick);}
       };
       const start=()=>{
-        typing=speed>0;started=undefined;times=revealDelays(pages[page],speed);
+        typing=speed>0;started=undefined;shown=0;times=revealDelays(pages[page],speed);
         write(typing?0:pages[page].chars.length);settle();
         if(typing)typeFrame=requestAnimationFrame(tick);
       };
@@ -71,7 +85,13 @@ export class DialogueView{
         e.preventDefault();e.stopPropagation();
       };
       const place=()=>{
-        const at=kind==='talk'&&this.options.style==='balloon'?this.options.anchor?.(entityId,title):undefined;
+        const at=talk&&look.style==='balloon'?this.options.anchor?.(entityId,title):undefined;
+        if(talk&&!at){
+          // A box goes where the style says; "auto" stays away from the speaker.
+          const head=look.boxPosition==='auto'?this.options.anchor?.(entityId,title):undefined;
+          const side=look.boxPosition==='auto'?(head&&head.y>innerHeight/2?'top':'bottom'):look.boxPosition;
+          d.classList.toggle('ui-box-top',side==='top');d.classList.toggle('ui-box-bottom',side==='bottom');
+        }
         d.classList.toggle('ui-balloon',!!at);
         if(at){
           // The balloon is zoomed with the HUD, so its own coordinates are divided by the same factor.
@@ -84,14 +104,21 @@ export class DialogueView{
       const cleanup=()=>{
         cancelAnimationFrame(typeFrame);cancelAnimationFrame(placeFrame);
         d.removeEventListener('cancel',cancel);d.removeEventListener('close',close);d.removeEventListener('click',skip,true);signal?.removeEventListener('abort',abort);
-        d.classList.remove('ui-typing','ui-more','ui-balloon','ui-below','ui-popup','ui-message');d.style.left=d.style.top='';actions.replaceChildren();
+        undress();d.classList.remove('ui-typing','ui-more','ui-balloon','ui-below','ui-popup','ui-message','ui-box-top','ui-box-bottom');d.style.left=d.style.top='';actions.replaceChildren();
       };
       const close=()=>{cleanup();if(selected===undefined&&required)reject(Error('Choice cancelled'));else resolve(selected??'');};
       const abort=()=>{cleanup();d.close();reject(signal?.reason);};
       const cancel=(e:Event)=>{if(required)e.preventDefault();};
+      let field:HTMLInputElement|undefined;
+      if(input){
+        field=document.createElement('input');field.type=input.kind;field.required=true;field.maxLength=input.maxLength;field.setAttribute('aria-label',title);
+        if(input.min!==undefined)field.min=String(input.min);if(input.max!==undefined)field.max=String(input.max);
+        field.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();actions.querySelector('button')?.click();}};
+        actions.append(field);
+      }
       for(const {id,text:label,role} of buttons){
-        const b=document.createElement('button');b.type='button';b.textContent=label;if(role==='continue'){b.className='ui-continue-icon';b.setAttribute('aria-label','Continuar');b.title='Continuar';}else b.className='ui-choice-box';
-        b.onclick=()=>{selected=id;d.close();};
+        const b=document.createElement('button');b.type='button';b.textContent=label;if(role==='continue'){b.textContent=confirmIcons[look.confirm];b.className='ui-continue-icon';b.setAttribute('aria-label','Continuar');b.title='Continuar';}else b.className='ui-choice-box';
+        b.onclick=()=>{if(field&&!field.reportValidity())return;selected=field?field.value:id;d.close();};
         if(role==='continue')b.id='continue';else b.dataset.choice=id;
         if(role==='cancel')b.dataset.cancel='';
         actions.append(b);
@@ -100,7 +127,33 @@ export class DialogueView{
       // While the text is being written, any click or confirm key only completes it.
       d.addEventListener('click',skip,true);
       d.addEventListener('close',close,{once:true});d.addEventListener('cancel',cancel);
-      d.showModal();start();place();
+      d.showModal();start();place();field?.focus();
     });
   }
+}
+const fonts:Record<Look['font'],string>={theme:'',system:'system-ui,sans-serif',serif:'Georgia,serif',mono:'ui-monospace,Consolas,monospace',
+  round:'ui-rounded,"Nunito","Segoe UI",system-ui,sans-serif',hand:'"Comic Sans MS","Chalkboard SE",cursive'};
+/** Applies one line's look to the dialogue element; returns what takes it off again. */
+function dress(d:HTMLElement,look:Look,who:Speaker|undefined,title:string){
+  const speaker=document.getElementById('speaker')!,vars=['--ui-panel','--ui-text','--ui-border'],before=vars.map(v=>d.style.getPropertyValue(v));
+  [look.background,look.textColor,look.borderColor].forEach((c,i)=>{if(c)d.style.setProperty(vars[i],c);});
+  d.style.fontFamily=fonts[look.font];d.style.fontSize=look.fontSize+'px';
+  speaker.hidden=!look.showName;speaker.style.color=who?.nameColor??'';
+  const classes=['ui-anim-'+look.animation,...(look.italic?['ui-italic']:[]),...(look.dashed?['ui-dashed']:[]),...(look.face==='none'?[]:['ui-face-'+look.face])];
+  d.classList.add(...classes);
+  let face:HTMLElement|undefined;
+  if(look.face!=='none'){
+    face=document.createElement('div');face.className='ui-face';face.setAttribute('aria-hidden','true');
+    if(who?.portrait)face.style.backgroundImage=`url("${who.portrait}")`;
+    else if(who?.sheet){
+      const {image,width,height,x,y,size}=who.sheet,part=(at:number,total:number)=>total>size?at/(total-size)*100+'%':'0';
+      face.classList.add('ui-face-sheet');face.style.backgroundImage=`url("${image}")`;
+      face.style.backgroundSize=`${width/size*100}% ${height/size*100}%`;face.style.backgroundPosition=`${part(x,width)} ${part(y,height)}`;
+    }else{face.classList.add('ui-face-empty');face.textContent=title.slice(0,1).toUpperCase();}
+    d.prepend(face);
+  }
+  return ()=>{
+    face?.remove();d.classList.remove(...classes);vars.forEach((v,i)=>d.style.setProperty(v,before[i]));
+    d.style.fontFamily=d.style.fontSize='';speaker.hidden=false;speaker.style.color='';
+  };
 }

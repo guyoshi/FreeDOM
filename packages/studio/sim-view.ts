@@ -9,6 +9,8 @@ import {drawScene,cellAt} from './canvas.ts';
 import {playEvent,eventRunning,resetEventState,cancelEvent,stage,eventRunner,restoreEventState} from './preview.ts';
 import {previewPort} from './preview-port.ts';
 import {movementPort} from '../core/event-movement.ts';
+import {worldPort,emotes,animationPose} from '../core/event-world.ts';
+import type {ActorAnimation} from '../core/event-world.ts';
 import {Parallels} from '../core/parallel.ts';
 import {screenEffects} from '../runtime-phaser/extensions.ts';
 import {startStorm} from './weather-fx.ts';
@@ -42,7 +44,15 @@ export function simView(app:App):Node[]{
     signal?.addEventListener('abort',stop,{once:true});
   });
   const movement=(parallel:boolean)=>movementPort(game!,{parallel,sleep,changed:(id,jump)=>{if(jump)hops.set(id,performance.now()+340);else update();}});
-  stage.actions={...movement(false),
+  const world=(parallel:boolean)=>worldPort(game!,{parallel,changed:()=>update()});
+  const poses=new Map<string,{name:ActorAnimation;start:number;ms:number}>();
+  let saveRequested=false;
+  const saveNow=()=>{localStorage.setItem(SAVE,JSON.stringify(game!.save(eventRunner().snapshot())));app.message('Partida salva.');};
+  stage.actions={...movement(false),...world(false),
+    emote:(who,emote,ms,signal)=>{game!.actorCell(who);return effects.emote(emotes[emote],()=>stage.head?.(who,''),ms,signal);},
+    animateActor:async(who,name,ms,signal)=>{game!.actorCell(who);poses.set(who,{name,start:performance.now(),ms});try{await sleep(ms,signal);}finally{poses.delete(who);}},
+    showImage:async(id,source,position,width)=>effects.image(id,source,position,width),clearImage:async id=>effects.clearImage(id),
+    saveGame:async()=>{saveRequested=true;},
     transferPlayer:async(sceneId,x,y)=>{
       if(sceneId!==game!.mapId)game!.travelTo(sceneId,{x,y});else await movement(false).teleportActor(game!.playerId,x,y);
       update();
@@ -51,7 +61,7 @@ export function simView(app:App):Node[]{
   stage.finish=()=>effects.cutscene(false);
   parallels=new Parallels(eventRunner(),async(page,runner)=>{
     const recipe=doc.recipes.find(r=>r.id===page.eventId);if(!recipe)throw Error('Evento não encontrado: '+page.eventId);
-    const port=previewPort({showDialogue:async()=>{}},()=>{},{...stage.actions,...movement(true)});
+    const port=previewPort({showDialogue:async()=>{}},()=>{},{...stage.actions,...movement(true),...world(true)});
     await runner.run(recipe,port,entityIds(doc.project),doc.recipes.filter(r=>r!==recipe),{owner:page.owner,parallel:true});
   },e=>app.message(e));
   // What is on screen glides towards the simulation, so nobody jumps from cell to cell.
@@ -61,12 +71,14 @@ export function simView(app:App):Node[]{
     return g.characters().map(c=>{
       // A hop lifts the drawing for a moment.
       const up=Math.max(0,(hops.get(c.id)??0)-performance.now()),lift=up?Math.sin(up/340*Math.PI)*.45:0;
-      if(c.id===g.playerId&&!eventRunning()){const p=g.precise;shown.set(c.id,{...p,map:g.mapId});return {...c,x:p.x,y:p.y-lift};}
+      const acting=poses.get(c.id),pose=acting&&animationPose(acting.name,Math.min(1,(performance.now()-acting.start)/Math.max(1,acting.ms)));
+      const posed=(x:number,y:number)=>({...c,x:x+(pose?.dx??0),y:y-lift+(pose?.dy??0),angle:pose?.angle,scale:pose?.scale});
+      if(c.id===g.playerId&&!eventRunning()){const p=g.precise;shown.set(c.id,{...p,map:g.mapId});return posed(p.x,p.y);}
       let at=shown.get(c.id);
       const distance=at?Math.hypot(c.x-at.x,c.y-at.y):0;
       if(!at||at.map!==g.mapId||distance>2){at={x:c.x,y:c.y,map:g.mapId};shown.set(c.id,at);}
       else if(distance){const step=Math.min(distance,seconds*1000/(eventRunning()?g.stepMs(c.id):(c.stepMs??g.stepMs(c.id))*speed/300));at.x+=(c.x-at.x)/distance*step;at.y+=(c.y-at.y)/distance*step;}
-      return {...c,x:at.x,y:at.y-lift};
+      return posed(at.x,at.y);
     });
   };
   let drawn='';
@@ -107,6 +119,7 @@ export function simView(app:App):Node[]{
       const light=/^luz ambiente (#\w+)/.exec(line);if(light){ambient=light[1];draw();}
       log.push(line);
     },owner);}catch(e){app.message(e);}
+    if(saveRequested){saveRequested=false;try{saveNow();}catch(e){app.message(e);}}
     if(canvas.isConnected)update();
   };
   const handle=async(events:GameEvent[])=>{

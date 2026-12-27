@@ -46,3 +46,17 @@ dialog.ui-message button.ui-choice-box{display:block;width:100%;text-align:left;
 dialog.ui-message #dialogue-actions:has(.ui-choice-box){flex-direction:column;align-items:stretch}
 @keyframes ui-bob{50%{transform:translateY(2px)}}
 @media (prefers-reduced-motion:reduce){dialog.ui-message button.ui-continue-icon{animation:none}}
+/* Dialogue look: photo, position, animation and variations. */
+dialog.ui-message .ui-face{width:52px;height:52px;border:2px solid var(--ui-border);border-radius:calc(var(--ui-radius)/2);background:var(--ui-button) center/cover no-repeat;display:grid;place-items:center;font-weight:800;font-size:22px;color:var(--ui-accent)}
+dialog.ui-message .ui-face-sheet{image-rendering:pixelated}
+dialog.ui-message[open].ui-face-left,dialog.ui-message[open].ui-face-right{display:grid;grid-template-columns:52px minmax(0,1fr);grid-auto-rows:min-content;column-gap:10px;width:min(360px,90vw)}
+dialog.ui-message[open].ui-face-right{grid-template-columns:minmax(0,1fr) 52px}
+dialog.ui-message.ui-face-left>*{grid-column:2}dialog.ui-message.ui-face-right>*{grid-column:1}
+dialog.ui-message.ui-face-left>.ui-face{grid-column:1;grid-row:1/span 3}dialog.ui-message.ui-face-right>.ui-face{grid-column:2;grid-row:1/span 3}
+dialog.ui-balloon[open].ui-face-left,dialog.ui-balloon[open].ui-face-right{width:min(320px,90vw)}
+dialog.ui-message.ui-box-top{margin:14px auto auto}dialog.ui-message.ui-box-bottom{margin:auto auto 18px}
+dialog.ui-message.ui-italic #line{font-style:italic}
+dialog.ui-message.ui-dashed,dialog.ui-message.ui-dashed::after{border-style:dashed}
+dialog.ui-message.ui-anim-fade{animation:ui-fade .25s both}dialog.ui-message.ui-anim-slide{animation:ui-slide .25s both}
+dialog.ui-message.ui-anim-shake{animation:ui-shake .3s 2}dialog.ui-message.ui-anim-none{animation:none}
+@media (prefers-reduced-motion:reduce){dialog.ui-message{animation:none!important}}

@@ -29,8 +29,8 @@ export function drawCharacter(g:CanvasRenderingContext2D,model:Character,x:numbe
   const w=f.w*model.scale,h=f.h*model.scale;
   g.drawImage(img,f.x,f.y,f.w,f.h,x-w*sprite.anchor.x,y-h*sprite.anchor.y,w,h);return true;
 }
-export type Actor={id:string;name:string;x:number;y:number;progress?:number;label?:string};
-export type DrawOptions={actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string};
+export type Actor={id:string;name:string;x:number;y:number;progress?:number;label?:string;hidden?:boolean;angle?:number;scale?:number};
+export type DrawOptions={actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string};
 export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,options:DrawOptions={}){
   const s=scene,t=s.tileSize;
   const scale=Math.min(1,2048/(s.width*t),2048/(s.height*t)),w=Math.max(1,Math.ceil(s.width*t*scale)),height=Math.max(1,Math.ceil(s.height*t*scale));
@@ -48,7 +48,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   layer(s.tiles,false);
   const packs=new Map((project.packs??[]).map(p=>[p.id,p]));
   const packImage=(src:string)=>{const img=imageOf({image:src});return img.complete&&img.naturalWidth?img:undefined;};
-  drawGround(g,project,s,packImage,performance.now());
+  drawGround(g,project,s,packImage,performance.now(),s.hiddenLayers);
   // Flat decorations (flowers) lie on the floor, under everything that stands.
   const drawPackProp=(p:{pack:string;prop:string;x:number;y:number})=>{
     const pack=packs.get(p.pack),def=pack?.props.find(d=>d.id===p.prop),image=pack?.images.find(im=>im.id===def?.image);
@@ -58,7 +58,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     g.drawImage(img,(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts,(p.x-Math.floor(def.w/2))*t,(p.y-def.h+1)*t,def.w*t,def.h*t);
   };
   const defOf=(p:{pack:string;prop:string})=>packs.get(p.pack)?.props.find(d=>d.id===p.prop);
-  for(const p of s.packProps??[])if(defOf(p)?.ground)drawPackProp(p);
+  for(const p of s.packProps??[])if(defOf(p)?.ground&&!(s.hiddenLayers??[]).includes('detalhes'))drawPackProp(p);
   {
     const order=s.layerOrder??['terreno','detalhes','objetos','acima'];
     for(const id of order){
@@ -70,7 +70,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   }
   if(options.grid){g.strokeStyle='#211d3a2e';for(let x=0;x<=s.width;x++){g.beginPath();g.moveTo(x*t,0);g.lineTo(x*t,s.height*t);g.stroke();}for(let y=0;y<=s.height;y++){g.beginPath();g.moveTo(0,y*t);g.lineTo(s.width*t,y*t);g.stroke();}}
   const label=(text:string,cx:number,cy:number)=>{g.font=`700 ${Math.max(9,t*.28)}px Nunito,system-ui`;g.lineWidth=3;g.strokeStyle='#211d3a';g.fillStyle='#fff';g.strokeText(text,cx,cy);g.fillText(text,cx,cy);g.lineWidth=1;};
-  const actors:Actor[]=options.actors??s.entities;
+  const actors:Actor[]=(options.actors??s.entities as Actor[]).filter(a=>!a.hidden).map(a=>options.actorsAlpha!==undefined?{...a,alpha:options.actorsAlpha}:a);
   // Everything standing on the ground is drawn back to front by the y of its feet.
   const standing:{y:number;draw():void}[]=[];
   const types=[...new Set((s.objects??[]).map(o=>o.type))].sort();
@@ -95,6 +95,10 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     if(def.over)over.push(()=>drawPackProp(p));else standing.push({y:(p.y+1)*t,draw:()=>drawPackProp(p)});
   }
   for(const e of actors)standing.push({y:(e.y+.8)*t,draw(){
+    g.save();if((e as any).alpha!==undefined)g.globalAlpha=(e as any).alpha;
+    if(e.angle||e.scale){const x=(e.x+.5)*t,y=(e.y+.5)*t;g.translate(x,y);g.rotate((e.angle??0)*Math.PI/180);g.scale(e.scale??1,e.scale??1);g.translate(-x,-y);}
+    figure();g.restore();
+    function figure(){
     const cx=(e.x+.5)*t,cy=(e.y+.45)*t;
     g.fillStyle='#211d3a55';g.beginPath();g.ellipse(cx,(e.y+.82)*t,t*.28,t*.1,0,0,Math.PI*2);g.fill();
     // Walking characters carry no model id, so it is looked up on the maps.
@@ -106,7 +110,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     }
     g.beginPath();g.arc(cx,cy,t*.3,0,Math.PI*2);g.fillStyle='#ffd9b0';g.fill();
     g.lineWidth=e.id===options.selected?4:2;g.strokeStyle=e.id===options.selected?'#ffc94d':'#211d3a';g.stroke();g.lineWidth=1;
-  }});
+  }}});
   standing.sort((a,b)=>a.y-b.y).forEach(x=>x.draw());
   over.forEach(f=>f());
   const ambient=options.ambient??(options.lights?s.light?.ambient:undefined);
