@@ -17,8 +17,9 @@ const color=z.string().regex(/^#[0-9a-fA-F]{6}$/);
 export const lightSchema=z.strictObject({ambient:color,points:z.array(pointSchema.extend({radius:integer.min(1).max(32),color})).max(200)});
 const layer=z.array(z.union([identifier,z.literal('')])).max(1000000);
 export const sceneSchema=z.strictObject({
-  id:identifier,width:integer.min(1).max(1000000),height:integer.min(1).max(1000000),
+  id:identifier,startEffectsId:identifier.optional(),width:integer.min(1).max(1000000),height:integer.min(1).max(1000000),
   tileSize:integer.min(1).max(512),tiles:z.array(identifier).max(1000000),
+  occluders:z.array(pointSchema).max(1000000).optional(),
   blocked:z.array(pointSchema).max(1000000),entities:z.array(entitySchema).max(1000000),
   objects:z.array(objectSchema).max(100000).optional(),regions:z.array(regionSchema).max(10000).optional(),
   details:layer.optional(),above:layer.optional(),
@@ -74,6 +75,7 @@ function validateScene(s:z.infer<typeof sceneSchema>){
   if(width*height>1000000||s.tiles.length!==width*height)throw Error('Invalid tile grid');
   if(!s.blocked.every(p=>validPoint(p,width,height)))throw Error('Invalid collision grid');
   const blocked=new Set(s.blocked.map(key));
+  if(s.occluders&&(!s.occluders.every(p=>validPoint(p,width,height))||new Set(s.occluders.map(key)).size!==s.occluders.length))throw Error('Invalid shadow occluder grid');
   if(blocked.size!==s.blocked.length)throw Error('Duplicate blocked cell');
   const ids=new Set<string>(),cells=new Set<string>();
   for(const e of s.entities){

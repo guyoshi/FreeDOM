@@ -49,3 +49,6 @@ Uma região com `eventId` vira um gatilho `region.enter` (`regionTriggers`, id `
 
 ## Efeitos v0.7
 O catálogo inclui audio.play/stop/mix, lighting.point/remove, weather.set, filter.set e fx.clear. Todos delegam a EventPort.applyEffect. Presets e schema de assets em core/effects.ts, ver EFFECTS.md. Ações persistentes não são revertidas automaticamente no cancelamento.
+
+## v0.8: efeitos avançados
+Novas ações daynight.set, lighting.follow, lighting.shadows, scene.transition e audio.crossfade. filter.set aceita shaders nativos e GLSL originais por ID. Transição deve ser o último passo direto (não subevento) de uma receita e o destino precisa estar registrado. Após o commit nativo, cancelamento aguarda a conclusão da transição. Mixer/ciclo são compartilhados por Game. Ver EFFECTS.md.

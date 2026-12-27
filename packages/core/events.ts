@@ -67,6 +67,11 @@ const registry=Object.freeze({
   'camera.flash':action(z.strictObject({action:z.literal('camera.flash'),durationMs:duration,color}),'Flash camera using an RGB color.',(s,c)=>c.port.flashCamera!(s.durationMs,s.color,c.signal),'flashCamera'),
   'transition.fade':action(z.strictObject({action:z.literal('transition.fade'),direction:z.enum(['in','out']),durationMs:duration,color}),'Fade the current view in or out.',(s,c)=>c.port.fadeCamera!(s.direction,s.durationMs,s.color,c.signal),'fadeCamera'),
   'lighting.ambient':action(z.strictObject({action:z.literal('lighting.ambient'),color}),'Set ambient light color (requires lightable sprites).',(s,c)=>c.port.setAmbientLight!(s.color,c.signal),'setAmbientLight'),
+  'daynight.set':effectAction(effectSchemas['daynight.set'],effectDescriptions['daynight.set']),
+  'lighting.follow':effectAction(effectSchemas['lighting.follow'],effectDescriptions['lighting.follow']),
+  'lighting.shadows':effectAction(effectSchemas['lighting.shadows'],effectDescriptions['lighting.shadows']),
+  'scene.transition':effectAction(effectSchemas['scene.transition'],effectDescriptions['scene.transition']),
+  'audio.crossfade':effectAction(effectSchemas['audio.crossfade'],effectDescriptions['audio.crossfade']),
   'audio.play':effectAction(effectSchemas['audio.play'],effectDescriptions['audio.play']),
   'audio.stop':effectAction(effectSchemas['audio.stop'],effectDescriptions['audio.stop']),
   'audio.mix':effectAction(effectSchemas['audio.mix'],effectDescriptions['audio.mix']),
@@ -100,9 +105,10 @@ function prepare(recipe:unknown,entityIds?:readonly string[],library:unknown=[],
   const entities=entityIds&&new Set(entityIds);
   for(const r of items){
     if(recipes.has(r.id))throw Error('Duplicate recipe: '+r.id);
-    for(const raw of r.steps){
+    for(const [index,raw] of r.steps.entries()){
       specFor(raw);
       const s=raw as EventStep;
+      if(s.action==='scene.transition'&&index!==r.steps.length-1)throw Error('Scene transition must be the final action');
       if('entityId'in s&&entities&&!entities.has(s.entityId))throw Error('Unknown entity: '+s.entityId);
     }
     recipes.set(r.id,r as EventRecipe);
@@ -119,6 +125,7 @@ function prepare(recipe:unknown,entityIds?:readonly string[],library:unknown=[],
       const refs=specFor(s).references(s);
       // Conservatively count all branches, including branches not taken.
       for(const ref of refs){
+        if(recipes.get(ref)?.steps.some(step=>step.action==='scene.transition'))throw Error('Scene transitions must run as direct recipes, not subevents');
         const child=visit(ref);cost+=child.cost;depth=Math.max(depth,child.depth+1);
         if(cost>10000||depth>32)throw Error('Event expansion limit exceeded');
       }

@@ -92,3 +92,9 @@ O primeiro núcleo está testado em Node 24, mas o Windows do usuário, port Uni
 - 57/57 testes, tsc e vite build ok.
 - Chromium headless: editor Telas, troca de tema, HUD, pausa, inventário navegado por teclado e largura de celular.
 - TESTAR: Windows, controle físico, celular real, animações a olho.
+
+## v0.8 — efeitos avançados + integração com a evolução paralela do Studio
+- Antes da fusão: 49 testes Node, 7 testes Python, build/validate e npm audit (0 vulnerabilidades); smoke visual WebGL Linux passou. Após a fusão: 62 testes Node passaram. Ver PERFORMANCE.md para resultado inicial de mapas grandes e limites.
+- Workflow benchmark.yml: matriz Windows/Linux e artifact JSON; execução local Windows físico e GPU não comprovadas.
+- Player multi-mapas integrado ao relógio/luzes/oclusores/receita inicial e fade por mapa; crossfade visual simultâneo entre mapas, culling do player completo e manifests persistentes ainda pendentes.
+- Após fusão: smoke Chromium WebGL passou novamente (incluindo gravação de receita pelo Studio multi-mapas); build e validate também passaram. Player de jogo completo requer smoke adicional; não confundir com o laboratório.

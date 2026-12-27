@@ -16,6 +16,7 @@ import {history} from '../studio/store.ts';
 import {lightMap,tileColor} from '../studio/canvas.ts';
 import {DialogueView} from './dialogue.ts';
 import {Effects} from './effects.ts';
+import {sceneOccluders} from '../core/lighting.ts';
 import type {Visuals} from './visuals.ts';
 import {CameraController} from './camera.ts';
 import {cancellable} from './cancellable.ts';
@@ -35,9 +36,9 @@ const OVER=100000,LIGHT=200000;
 class Play extends Phaser.Scene{
   private session!:Game;private runner=new EventRunner();private saved?:GameSave;
   private actors=new Map<string,Actor>();private props:{image:Phaser.GameObjects.Image[];x:number;y:number;w:number;line:number}[]=[];
-  private shade?:Phaser.GameObjects.Image;private cameraControl!:CameraController;private effects!:Effects;private visuals!:Visuals;private ambient='';
+  private shade?:Phaser.GameObjects.Image;private cameraControl!:CameraController;private effects!:Effects;private visuals!:Visuals;private ambient='';private switching=false;private fadeIn=0;
   private walk?:{path:Point[];face?:Direction;stuck:number};private nextStep=0;private held?:Direction;private holds=new Map<string,number>();
-  init(data:{saved?:GameSave;session?:Game;runner?:EventRunner}){this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner();this.actors=new Map();this.props=[];this.ambient='';this.shade=undefined;this.walk=undefined;this.held=undefined;this.holds.clear();}
+  init(data:{saved?:GameSave;session?:Game;runner?:EventRunner;fadeIn?:number}){this.fadeIn=data.fadeIn??0;this.switching=false;this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner();this.actors=new Map();this.props=[];this.ambient='';this.shade=undefined;this.walk=undefined;this.held=undefined;this.holds.clear();}
   preload(){
     for(const t of doc.project.tilesets??[])if(!this.textures.exists(t.id))this.load.spritesheet(t.id,t.image,{frameWidth:t.tileSize,frameHeight:t.tileSize});
   }
@@ -45,7 +46,7 @@ class Play extends Phaser.Scene{
     try{this.session??=new Game(doc.project,doc.rules,this.saved);}catch(e){say(e);return;}
     const map=this.session.map,t=map.tileSize,sets=new Map((doc.project.tilesets??[]).map(s=>[s.id,s]));
     const hex=(c:string)=>Phaser.Display.Color.HexStringToColor(c).color;
-    this.effects=new Effects(this);this.visuals=this.effects.visuals;
+    this.effects=new Effects(this,{entityPosition:id=>this.actors.get(id)?.body,occluders:sceneOccluders(map)});this.visuals=this.effects.visuals;
     const lit=<T extends Phaser.GameObjects.GameObject>(o:T)=>this.effects.lightable(o);
     const image=(tileset:string,index:number,x:number,y:number,depth:number)=>lit(this.add.image(x*t,y*t,tileset,index).setOrigin(0).setDisplaySize(t,t).setDepth(depth));
     [map.tiles,map.details,map.above].forEach((layer,order)=>layer?.forEach((ref,i)=>{
@@ -67,7 +68,7 @@ class Play extends Phaser.Scene{
     // Maps smaller than the screen stay centred instead of sticking to the top-left corner.
     const vw=this.scale.width,vh=this.scale.height,mw=map.width*t,mh=map.height*t;
     this.cameras.main.setBounds(Math.min(0,(mw-vw)/2),Math.min(0,(mh-vh)/2),Math.max(mw,vw),Math.max(mh,vh));
-    this.light(map.light?.ambient??'#ffffff');
+    if(this.effects.stats.hour===undefined&&((map.light?.ambient??'#ffffff')!=='#ffffff'||map.light?.points.length))void this.light(map.light?.ambient??'#ffffff').catch(say);
     this.refresh();
     this.cameraControl.follow(this.actors.get(this.session.playerId)!.body,1,.2);
     if(controls.clickToMove)this.input.on('pointerdown',(pointer:Phaser.Input.Pointer)=>{
@@ -76,9 +77,10 @@ class Play extends Phaser.Scene{
       const route=this.session.route(cell);
       if(route){this.walk={...route,stuck:0};this.nextStep=0;}
     });
+    const start=async()=>{if(this.game.renderer.type===Phaser.WEBGL){for(const [i,l] of (map.light?.points??[]).slice(0,8).entries())await this.effects.apply({action:'lighting.point',lightId:'map-light-'+i,x:(l.x+.5)*t,y:(l.y+.5)*t,radius:l.radius*t,color:l.color,intensity:1});}if(this.fadeIn){this.switching=true;await this.visuals.fade('in',this.fadeIn,'#000000');this.switching=false;}if(map.startEffectsId)await this.runEvent(map.startEffectsId);};void start().catch(say);
     this.time.addEvent({delay:300,loop:true,callback:()=>{if(!this.blocked())void this.handle(()=>this.session.tick());}});
   }
-  private blocked(){return this.runner.active||!!document.querySelector('dialog[open]');}
+  private blocked(){return this.switching||this.runner.active||!!document.querySelector('dialog[open]');}
   private uiData():UiData{
     const id=this.session.playerId,agent=this.session.sim.state().agents[id];
     return {name:this.session.characters().find(c=>c.id===id)?.name??'',map:this.session.mapId,title:doc.project.title,
@@ -142,13 +144,14 @@ class Play extends Phaser.Scene{
     const result=this.session.interact();
     if(result.kind==='event')void this.runEvent(result.eventId);else say(result.kind==='order'?result.label+'…':result.reason);
   }
-  private light(color:string){
+  private async light(color:string){
+    if(this.game.renderer.type===Phaser.WEBGL){this.ambient=color;await this.effects.ambient(color);return;}
     if(color===this.ambient)return;this.ambient=color;
     this.shade?.destroy();this.shade=undefined;
-    if(color.toLowerCase()==='#ffffff')return;
+    if(color.toLowerCase()==='#ffffff'&&!this.session.map.light?.points.length)return;
     const key='shade';if(this.textures.exists(key))this.textures.remove(key);
     this.textures.addCanvas(key,lightMap(this.session.map,color));
-    this.shade=this.add.image(0,0,key).setOrigin(0).setDepth(LIGHT).setBlendMode(Phaser.BlendModes.MULTIPLY);
+    this.shade=this.add.image(0,0,key).setOrigin(0).setDisplaySize(this.session.map.width*this.session.map.tileSize,this.session.map.height*this.session.map.tileSize).setDepth(LIGHT).setBlendMode(Phaser.BlendModes.MULTIPLY);
   }
   private refresh(){
     const t=this.session.map.tileSize,list=this.session.characters(),present=new Set(list.map(c=>c.id));
@@ -174,7 +177,7 @@ class Play extends Phaser.Scene{
     let events:GameEvent[];
     try{events=act();}catch(e){say(e);return;}
     for(const e of events){
-      if(e.type==='map.entered'){this.walk=undefined;this.scene.restart({session:this.session,runner:this.runner});return;}
+      if(e.type==='map.entered'){this.walk=undefined;this.switching=true;await this.visuals.fade('out',220,'#000000');this.scene.restart({session:this.session,runner:this.runner,fadeIn:220});return;}
       if(e.type==='order.failed')say('Não deu: '+e.reason);
       if(e.type==='region.entered'&&e.eventId)await this.runEvent(e.eventId);
     }
@@ -185,7 +188,7 @@ class Play extends Phaser.Scene{
     const t=this.session.map.tileSize,map=this.session.map;
     const at=(entityId:string)=>{const e=this.session.characters().find(c=>c.id===entityId);if(!e)throw Error('Personagem não está neste mapa: '+entityId);return {x:(e.x+.5)*t,y:(e.y+.5)*t};};
     const player=()=>this.actors.get(this.session.playerId)!.body;
-    const prior=this.cameraControl.snapshot(),light=this.ambient;
+    const prior=this.cameraControl.snapshot(),light=this.ambient||'#ffffff';let transition=0;
     const port:EventPort={
       showDialogue:(s,line,signal)=>dialogue.show(s,line,signal),
       chooseDialogue:(s,line,choices,signal)=>dialogue.choose(s,line,choices,signal),
@@ -198,13 +201,19 @@ class Play extends Phaser.Scene{
       flashCamera:(ms,c,signal)=>this.visuals.flash(ms,c,signal),
       fadeCamera:(d,ms,c,signal)=>this.visuals.fade(d,ms,c,signal),
       setAmbientLight:async c=>this.light(c),
-      applyEffect:(effect,signal)=>this.effects.apply(effect,signal),
+      applyEffect:async(effect,signal)=>{
+        if(effect.action!=='scene.transition')return this.effects.apply(effect,signal);
+        if(![doc.project.scene,...doc.project.maps??[]].some(m=>m.id===effect.sceneId&&m.id!==this.session.mapId))throw Error('Mapa de destino inválido: '+effect.sceneId);
+        const ms=Math.round(effect.durationMs/2);await this.visuals.fade('out',ms,'#000000',signal);
+        this.session.travelTo(effect.sceneId);transition=ms;
+      },
       burstParticles:(e,n,c,signal)=>{const p=at(e);return this.visuals.burst(p.x,p.y,n,c,signal);},
-      finish:outcome=>{if(outcome!=='completed'){this.visuals.resetTransient();this.cameraControl.restore(prior);this.light(light);}}
+      finish:outcome=>{if(outcome!=='completed'){this.visuals.resetTransient();this.cameraControl.restore(prior);if(this.effects.stats.hour===undefined)void this.light(light).catch(say);}}
     };
     const ids=[...new Set([map,doc.project.scene,...doc.project.maps??[]].flatMap(m=>m.entities.map(e=>e.id)))];
     try{await this.runner.run(recipe,port,ids,doc.recipes.filter(r=>r!==recipe));}
     catch(e){say(e instanceof EventCancelled?'Evento cancelado.':e);}
+    if(transition){this.switching=true;this.scene.restart({session:this.session,runner:this.runner,fadeIn:transition});}
   }
 }
 const scene=new Play('play');

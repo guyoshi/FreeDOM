@@ -77,6 +77,13 @@ export class Game{
     }
     throw Error('Não há lugar livre no mapa de destino.');
   }
+  /** Navigate by event to a map, using its return link or nearest free cell. */
+  travelTo(mapId:string):GameEvent[]{
+    const target=this.allMaps().find(m=>m.id===mapId);
+    if(!target||mapId===this.mapId)throw Error('Mapa de destino inválido: '+mapId);
+    const pos=this.position,link=target.links?.find(l=>l.toScene===this.mapId);
+    return this.travel(mapId,link??{x:Math.min(pos.x,target.width-1),y:Math.min(pos.y,target.height-1)});
+  }
   private travel(mapId:string,at:Point):GameEvent[]{
     const agent=this.sim.agentState(this.playerId)!,from=this.mapId;
     const target=this.allMaps().find(m=>m.id===mapId)!,old=this.sims.get(mapId)?.snapshot();

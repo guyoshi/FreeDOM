@@ -4,6 +4,8 @@ from pathlib import Path
 from PIL import Image
 from pipeline import process,read_rgba
 from walk_review import review
+from normal_map import normal_map
+from io import BytesIO
 
 def decode(encoded):
     if not isinstance(encoded,str) or len(encoded)>16_000_000: raise ValueError("Imagem excede limite de 12 MB")
@@ -14,6 +16,12 @@ def integer(x,minv,maxv):
 def handle(data):
     with tempfile.TemporaryDirectory(prefix="freedom-sprite-studio-") as tmp:
         root=Path(tmp);src=root/"source.png";src.write_bytes(decode(data["image"]))
+        if data.get("mode")=="normal":
+            strength=data.get("strength",2);soften=data.get("soften",0);invert=data.get("invert",False)
+            if type(strength) not in (int,float) or type(soften) not in (int,float) or type(invert) is not bool: raise ValueError("Parâmetros inválidos")
+            result=normal_map(read_rgba(src),strength,soften,invert)
+            buffer=BytesIO();result.save(buffer,format="PNG")
+            return {"image":base64.b64encode(buffer.getvalue()).decode("ascii"),"width":result.width,"height":result.height}
         if data.get("mode")=="slice":
             cols=data.get("cols");rows=data.get("rows")
             if cols is not None:cols=integer(cols,1,128);rows=integer(rows,1,128)

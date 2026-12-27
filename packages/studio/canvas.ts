@@ -19,12 +19,12 @@ export function drawTile(g:CanvasRenderingContext2D,set:Tileset,index:number,x:n
   const s=set.tileSize;g.drawImage(img,(index%set.columns)*s,Math.floor(index/set.columns)*s,s,s,x,y,size,size);
 }
 export type Actor={id:string;name:string;x:number;y:number;progress?:number;label?:string};
-export type DrawOptions={actors?:Actor[];collision?:boolean;regions?:boolean;links?:boolean;selected?:string;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string};
+export type DrawOptions={actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string};
 export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,options:DrawOptions={}){
   const s=scene,t=s.tileSize;
-  if(canvas.width!==s.width*t)canvas.width=s.width*t;
-  if(canvas.height!==s.height*t)canvas.height=s.height*t;
-  const g=canvas.getContext('2d')!;g.imageSmoothingEnabled=false;g.textAlign='center';g.textBaseline='middle';g.lineWidth=1;
+  const scale=Math.min(1,2048/(s.width*t),2048/(s.height*t)),w=Math.max(1,Math.ceil(s.width*t*scale)),height=Math.max(1,Math.ceil(s.height*t*scale));
+  if(canvas.width!==w)canvas.width=w;if(canvas.height!==height)canvas.height=height;
+  const g=canvas.getContext('2d')!;g.setTransform(w/(s.width*t),0,0,height/(s.height*t),0,0);g.imageSmoothingEnabled=false;g.textAlign='center';g.textBaseline='middle';g.lineWidth=1;
   const sets=new Map((project.tilesets??[]).map(x=>[x.id,x]));
   const over:(()=>void)[]=[];
   const layer=(refs:string[]|undefined,forceOver:boolean)=>refs?.forEach((ref,i)=>{
@@ -33,7 +33,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const paint=()=>{if(set&&r)drawTile(g,set,r.index,x,y,t);else{g.fillStyle=tileColor(ref);g.fillRect(x,y,t,t);}};
     if(forceOver||(set&&r&&set.tiles[String(r.index)]?.over))over.push(paint);else paint();
   });
-  g.clearRect(0,0,canvas.width,canvas.height);
+  g.clearRect(0,0,s.width*t,s.height*t);
   layer(s.tiles,false);layer(s.details,false);layer(s.above,true);
   if(options.grid){g.strokeStyle='#211d3a2e';for(let x=0;x<=s.width;x++){g.beginPath();g.moveTo(x*t,0);g.lineTo(x*t,s.height*t);g.stroke();}for(let y=0;y<=s.height;y++){g.beginPath();g.moveTo(0,y*t);g.lineTo(s.width*t,y*t);g.stroke();}}
   const label=(text:string,cx:number,cy:number)=>{g.font=`700 ${Math.max(9,t*.28)}px Nunito,system-ui`;g.lineWidth=3;g.strokeStyle='#211d3a';g.fillStyle='#fff';g.strokeText(text,cx,cy);g.fillText(text,cx,cy);g.lineWidth=1;};
@@ -68,7 +68,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   const ambient=options.ambient??(options.lights?s.light?.ambient:undefined);
   if(ambient&&ambient.toLowerCase()!=='#ffffff'){
     const shade=lightMap(s,ambient);
-    g.globalCompositeOperation='multiply';g.drawImage(shade,0,0);g.globalCompositeOperation='source-over';
+    g.globalCompositeOperation='multiply';g.drawImage(shade,0,0,s.width*t,s.height*t);g.globalCompositeOperation='source-over';
   }
   for(const e of actors){
     label(e.name,(e.x+.5)*t,(e.y+1.05)*t);
@@ -82,6 +82,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       if(edge){g.fillStyle='#e0304f';if(edge&1)g.fillRect(x*t,y*t,t,4);if(edge&2)g.fillRect((x+1)*t-4,y*t,4,t);if(edge&4)g.fillRect(x*t,(y+1)*t-4,t,4);if(edge&8)g.fillRect(x*t,y*t,4,t);g.fillStyle='#e0304f88';}
     }
   }
+  if(options.occluders){g.fillStyle='#7748b766';for(const p of s.occluders??s.tiles.flatMap((tile,i)=>tile==='tree'?[{x:i%s.width,y:Math.floor(i/s.width)}]:[]))g.fillRect(p.x*t,p.y*t,t,t);}
   if(options.regions)for(const r of s.regions??[]){
     g.fillStyle='#ffc94d33';g.fillRect(r.x*t,r.y*t,r.width*t,r.height*t);
     g.strokeStyle='#ffc94d';g.lineWidth=3;g.setLineDash([8,6]);g.strokeRect(r.x*t+1,r.y*t+1,r.width*t-2,r.height*t-2);g.setLineDash([]);
@@ -94,8 +95,8 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
 }
 /** Ambient colour plus point lights, multiplied over the scene by both renderers. */
 export function lightMap(s:Scene,ambient:string){
-  const t=s.tileSize,shade=document.createElement('canvas');shade.width=s.width*t;shade.height=s.height*t;
-  const c=shade.getContext('2d')!;c.fillStyle=ambient;c.fillRect(0,0,shade.width,shade.height);c.globalCompositeOperation='lighter';
+  const t=s.tileSize,shade=document.createElement('canvas');const scale=Math.min(1,2048/(s.width*t),2048/(s.height*t));shade.width=Math.ceil(s.width*t*scale);shade.height=Math.ceil(s.height*t*scale);
+  const c=shade.getContext('2d')!;c.setTransform(shade.width/(s.width*t),0,0,shade.height/(s.height*t),0,0);c.fillStyle=ambient;c.fillRect(0,0,s.width*t,s.height*t);c.globalCompositeOperation='lighter';
   for(const l of s.light?.points??[]){
     const x=(l.x+.5)*t,y=(l.y+.5)*t,glow=c.createRadialGradient(x,y,0,x,y,l.radius*t);
     glow.addColorStop(0,l.color);glow.addColorStop(1,'#000000');c.fillStyle=glow;c.fillRect(x-l.radius*t,y-l.radius*t,l.radius*2*t,l.radius*2*t);

@@ -81,7 +81,7 @@ test('Studio preview supports every catalogue action with its default step',asyn
   const other={id:'other',steps:[]};
   for(const action of actionCatalogue()){
     const step=newStep(action.id,{entityIds:['ana'],recipeIds:['other']});
-    if('durationMs'in step)step.durationMs=0;
+    if('durationMs'in step&&!['scene.transition','audio.crossfade'].includes(step.action))step.durationMs=0;
     await new EventRunner().run({id:'root',steps:[step]},previewPort(silent,()=>{}),['ana'],[other]);
   }
 });

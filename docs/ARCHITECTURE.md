@@ -53,3 +53,5 @@ Mapa → Unity Tilemap/colliders; coordenadas e pivôs convertidos por adaptador
 - Atlas/animações: packages/core/sprite-animation.ts; tools/sprites/editor_bridge.py chama pipeline e QA; packages/runtime-phaser/sprite-animations.ts; docs/SPRITE_STUDIO.md.
 
 - Efeitos e áudio: packages/core/effects.ts (schemas, mixer, presets e manifesto), packages/runtime-phaser/effects.ts (adaptador e ciclo de vida), effects.html e packages/studio/effects-view.ts (autoria). docs/EFFECTS.md.
+
+- v0.8: core/lighting.ts (relógio matemático e DDA), runtime-phaser/day-clock.ts, audio-mixer.ts (serviços por Game), shaders.ts, scene-transition.ts, normal-textures.ts, scene-effects.ts e map-preview.ts. Projeto v1 ganha occluders e startEffectsId opcionais; Studio integra efeitos via iframe de mesma origem e histórico/validação de workspace.

@@ -18,11 +18,13 @@ export const sceneCommandSchema=z.discriminatedUnion('type',[
   z.strictObject({type:z.literal('light.ambient'),color:hex}),
   z.strictObject({type:z.literal('light.point'),...at,radius:int.min(0).max(32),color:hex}),
   z.strictObject({type:z.literal('collision.set'),...at,blocked:z.boolean()}),
+  z.strictObject({type:z.literal('occluder.set'),...at,enabled:z.boolean()}),
   z.strictObject({type:z.literal('entity.place'),...at,id,name:z.string().min(1)}),
   z.strictObject({type:z.literal('object.place'),...at,id,objectType:id}),
   z.strictObject({type:z.literal('erase'),...at}),
   z.strictObject({type:z.literal('region.set'),...at,id,width:size,height:size,eventId:id.optional()}),
   z.strictObject({type:z.literal('region.remove'),id}),
+  z.strictObject({type:z.literal('scene.effects.set'),recipeId:id.nullable()}),
   z.strictObject({type:z.literal('scene.resize'),width:size,height:size,fill:id}),
 ]);
 export type SceneCommand=z.input<typeof sceneCommandSchema>;
@@ -89,6 +91,9 @@ function apply(p:Project,c:Parsed){
       if(c.blocked)s.blocked.push(pointSchema.parse({x:c.x,y:c.y}));
       break;
     }
+    case 'occluder.set':{
+      s.occluders=(s.occluders??s.tiles.flatMap((tile,i)=>tile==='tree'?[{x:i%s.width,y:Math.floor(i/s.width)}]:[])).filter(q=>key(q)!==key(c));if(c.enabled)s.occluders.push({x:c.x,y:c.y});break;
+    }
     case 'entity.place':{
       // Placing an existing ID moves it.
       const old=s.entities.find(e=>e.id===c.id);
@@ -109,6 +114,7 @@ function apply(p:Project,c:Parsed){
       const {type:_,...r}=c;s.regions=(s.regions??[]).filter(q=>q.id!==c.id);s.regions.push(r);break;
     }
     case 'region.remove':s.regions=(s.regions??[]).filter(q=>q.id!==c.id);break;
+    case 'scene.effects.set':if(c.recipeId===null)delete s.startEffectsId;else s.startEffectsId=c.recipeId;break;
     case 'scene.resize':{
       const tiles:string[]=[];
       for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++)tiles.push(x<s.width&&y<s.height?s.tiles[y*s.width+x]:c.fill);
@@ -121,7 +127,7 @@ function apply(p:Project,c:Parsed){
       if(s.above)s.above=grow(s.above);
       if(s.masks)s.masks=s.masks.filter(inside);
       if(s.light)s.light.points=s.light.points.filter(inside);
-      s.blocked=s.blocked.filter(inside);s.tiles=tiles;s.width=c.width;s.height=c.height;break;
+      s.blocked=s.blocked.filter(inside);if(s.occluders)s.occluders=s.occluders.filter(inside);s.tiles=tiles;s.width=c.width;s.height=c.height;break;
     }
   }
 }

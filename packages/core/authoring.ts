@@ -28,6 +28,11 @@ export function validateWorkspace(input:unknown):Workspace{
  for(const m of required)if(!active.has(m))throw Error('Required module missing: '+m);
  for(const m of active){const spec=catalog.get(m);if(!spec||!['partial','integrated'].includes(spec.availability)||m==='world3d')throw Error('Module not available: '+m);if(requested.has(m))throw Error('Module already enabled: '+m);}
  for(const m of requested){const spec=catalog.get(m);if(!spec||!['planned','optional'].includes(spec.availability)||m==='world3d')throw Error('Invalid module request: '+m);}
+ for(const scene of [w.project.scene,...w.project.maps??[]])if(scene.startEffectsId){
+  const startup=w.recipes.find(r=>r.id===scene.startEffectsId);
+  if(!startup)throw Error('Missing scene startup effects recipe: '+scene.startEffectsId);
+  if(startup.steps.some(s=>!s||typeof s!=='object'||!('action'in s)||typeof s.action!=='string'||(!s.action.startsWith('lighting.')&&!s.action.startsWith('audio.')&&!['daynight.set','weather.set','filter.set','fx.clear','particles.burst','wait','camera.shake','camera.flash','transition.fade'].includes(s.action))))throw Error('Scene startup recipe must contain presentation actions only');
+ }
  if(w.recipes.length)validateRecipe(w.recipes[0],[...new Set([w.project.scene,...w.project.maps??[]].flatMap(m=>m.entities.map(e=>e.id)))],w.recipes.slice(1));
  return w;
 }
@@ -36,7 +41,7 @@ export function importProject(input:unknown):Workspace{
 }
 export function inspectWorkspace(raw:unknown){
  const w=validateWorkspace(raw),s=w.project.scene;
- return {id:w.project.id,title:w.project.title,profile:w.modules.profile,scene:{id:s.id,width:s.width,height:s.height,tileSize:s.tileSize,tileCount:s.tiles.length,entities:s.entities.length,objects:s.objects?.length??0,regions:s.regions?.length??0},recipes:w.recipes.map(r=>r.id),
+ return {id:w.project.id,title:w.project.title,profile:w.modules.profile,scene:{id:s.id,width:s.width,height:s.height,tileSize:s.tileSize,tileCount:s.tiles.length,entities:s.entities.length,objects:s.objects?.length??0,regions:s.regions?.length??0,startEffectsId:s.startEffectsId??null},recipes:w.recipes.map(r=>r.id),
  modules:moduleCatalogue().map(m=>({...m,selection:w.modules.enabled.includes(m.id)?'enabled':w.modules.requested.includes(m.id)?'requested':'disabled',required:required.includes(m.id)}))};
 }
 export const authoringCommandSchema=z.discriminatedUnion('type',[

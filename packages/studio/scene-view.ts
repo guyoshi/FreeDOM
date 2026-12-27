@@ -10,7 +10,7 @@ import {drawScene,cellAt,tileColor,drawTile} from './canvas.ts';
 import {tilePicker,selection} from './art-view.ts';
 import {eventPicker} from './cast-view.ts';
 import type {App} from './main.ts';
-const tools=[['paint','brush','Pincel'],['fill','bucket','Preencher'],['auto','region','Autotile (bordas automáticas)'],['stamp','stamp','Carimbo (árvore, casa)'],['collision','collision','Colisão 4×4'],['entity','person','Personagem'],['object','inventory','Objeto'],['region','select','Região com evento'],['link','link','Passagem para outro mapa'],['light','light','Iluminação'],['erase','erase','Apagar']] as const;
+const tools=[['paint','brush','Pincel'],['fill','bucket','Preencher'],['auto','region','Autotile (bordas automáticas)'],['stamp','stamp','Carimbo (árvore, casa)'],['collision','collision','Colisão 4×4'],['entity','person','Personagem'],['object','inventory','Objeto'],['region','select','Região com evento'],['link','link','Passagem para outro mapa'],['light','light','Iluminação'],['shadow','light','Oclusor'],['unshadow','erase','Remover oclusor'],['erase','erase','Apagar']] as const;
 type Tool=typeof tools[number][0];
 const settings={tool:'paint' as Tool,layer:'tiles' as 'tiles'|'details'|'above',color:'grass',useTileset:false,auto:0,blocked:true,whole:false,entity:'',name:'Novo morador',objectType:'',region:'area-1',eventId:'',toScene:'',toX:1,toY:1,radius:3,light:'#ffd37a',zoom:1,show:true};
 export function nextId(prefix:string,used:readonly string[]){let n=1;while(used.includes(`${prefix}-${n}`))n++;return `${prefix}-${n}`;}
@@ -20,7 +20,7 @@ export function sceneView(app:App):Node[]{
   const canvas=h('canvas');canvas.style.width=s.width*s.tileSize*settings.zoom+'px';
   let preview:Project=project,start:{x:number;y:number}|null=null,last='',painting=true;
   const current=()=>scene(preview);
-  const draw=()=>drawScene(canvas,preview,current(),{collision:settings.tool==='collision',regions:settings.show,links:settings.show,grid:true,lights:settings.tool==='light'});
+  const draw=()=>drawScene(canvas,preview,current(),{collision:settings.tool==='collision',occluders:settings.tool==='shadow'||settings.tool==='unshadow',regions:settings.show,links:settings.show,grid:true,lights:settings.tool==='light'});
   app.repaint=draw;
   const paintTile=()=>settings.useTileset&&set?tileRef(set.id,selection.index):settings.color;
   const commands=(p:ReturnType<typeof cellAt>):SceneCommand[]=>{
@@ -63,6 +63,7 @@ export function sceneView(app:App):Node[]{
         const to=settings.toScene||maps(preview).find(x=>x.id!==m.id)?.id;if(!to)throw Error('Crie um segundo mapa primeiro');
         return [{type:'link.set',...at,id:nextId('link',(m.links??[]).map(l=>l.id)),toScene:to,toX:settings.toX,toY:settings.toY}];
       }
+      case 'shadow':case 'unshadow':return [{type:'occluder.set',...at,enabled:settings.tool==='shadow'}];
       case 'light':return [{type:'light.point',...at,radius:settings.radius,color:settings.light}];
     }
   };
@@ -77,7 +78,7 @@ export function sceneView(app:App):Node[]{
     stroke(p);
   };
   canvas.oncontextmenu=e=>e.preventDefault();
-  canvas.onpointermove=e=>{if(start&&['paint','auto','collision','erase','region'].includes(settings.tool))stroke(cellAt(canvas,e,s));};
+  canvas.onpointermove=e=>{if(start&&['paint','auto','collision','erase','region','shadow','unshadow'].includes(settings.tool))stroke(cellAt(canvas,e,s));};
   canvas.onpointerup=canvas.onpointercancel=()=>{if(!start)return;start=null;if(preview!==project)app.commit(d=>{d.project=preview;});};
   draw();
   const run=(...c:SceneCommand[])=>app.commit(d=>{d.project=editMap(d.project,s.id,c);});
@@ -123,6 +124,7 @@ export function sceneView(app:App):Node[]{
     ...maps(project).map(m=>h('button',{type:'button',ariaPressed:String(m.id===s.id),onclick:()=>{openMap(m.id);app.render();}},m.id+(m===project.scene?' (início)':''))),
     iconButton('new','Novo mapa',addMap),
     h('h3',{},'Camada'),...([['tiles','Chão'],['details','Detalhes'],['above','Acima']] as const).map(([id,label])=>h('button',{type:'button',ariaPressed:String(settings.layer===id),onclick:()=>{settings.layer=id;app.render();}},label)),
+    h('h3',{},'Efeitos iniciais'),h('p',{},s.startEffectsId??'Nenhum'),iconButton('light','Efeitos no cenário',()=>app.go('effects'),{},true),s.startEffectsId?iconButton('trash','Desvincular efeitos',()=>run({type:'scene.effects.set',recipeId:null})):null,
     h('h3',{},'Tamanho'),h('div',{className:'row'},width,'×',height,iconButton('save','Redimensionar',()=>run({type:'scene.resize',width:Number(width.value),height:Number(height.value),fill:'grass'}))));
   const bar=h('div',{className:'row tools'},...tools.map(([id,i,label])=>{const b=iconButton(i,label,()=>pick(id));b.setAttribute('aria-pressed',String(settings.tool===id));return b;}),h('span',{className:'spacer'}),
     iconButton('zoomout','Afastar (Ctrl + roda)',()=>zoom(1/1.25)),iconButton('zoomin','Aproximar (Ctrl + roda)',()=>zoom(1.25)));

@@ -46,3 +46,6 @@ Depois do pipeline, use o manifesto e selecione os sourceIndex da mesma direçã
 Gera walk.gif e review.json em nova pasta. Compara pixels visíveis e região inferior entre quadros consecutivos, inclusive o fechamento do loop. Pode sinalizar quadros repetidos ou membros inferiores quase imóveis. Não identifica qual pé está à frente nem corrige anatomia. Revisar visualmente todas as direções e pedir poses distintas se faltarem. Ver docs/MODULES.md para instalação de módulos.
 
 Áudio Phaser: cues, loops, grupos de volume e prévia local, sem Howler. Veja docs/EFFECTS.md.
+
+## v0.8
+Pillow/OpenCV geram normal maps offline; Phaser nativo aplica texturas difusa/normal, luzes vinculadas e filtros; seis shaders GLSL de câmera originais complementam os nativos. Oclusão em grade usa DDA puro (sem dependência externa); camada sombreada aproximada. Mixer global e crossfade nativos. Playwright somente tooling de benchmark isolado, não runtime. Ver EFFECTS.md e PERFORMANCE.md.

@@ -12,3 +12,6 @@ __pycache__/
 !/.agents/skills/freedom-*/
 /.claude/skills/*
 !/.claude/skills/freedom-*/
+
+.venv-benchmark/
+freedom-benchmark.json

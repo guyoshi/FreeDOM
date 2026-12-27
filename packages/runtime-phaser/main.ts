@@ -5,6 +5,7 @@ import { DialogueView } from './dialogue.ts';
 import choiceDemo from '../../examples/island/choice-event.json';
 import eventLibrary from '../../examples/island/event-library.json';
 import { Effects } from './effects.ts';
+import {sceneOccluders} from '../core/lighting.ts';
 import visualDemo from '../../examples/island/visual-event.json';
 import { validPoint, enteredRegions } from '../core/model.ts';
 import { World } from '../core/world.ts';
@@ -33,7 +34,7 @@ const colors:Record<string,number>={water:0x397d91,sand:0xd9c38b,grass:0x86b579,
 class Island extends Phaser.Scene {
   private people=new Map<string,Phaser.GameObjects.Container>();
   create(){
-    const effects=new Effects(this),visuals=effects.visuals;
+    const effects=new Effects(this,{entityPosition:id=>this.people.get(id),occluders:sceneOccluders(map)}),visuals=effects.visuals;
     const lit=effects.lightable.bind(effects);
     const t=map.tileSize;
     const camera=new CameraController(this,map.width*t,map.height*t);
@@ -83,7 +84,7 @@ class Island extends Phaser.Scene {
         wait:(ms,signal)=>{let timer:Phaser.Time.TimerEvent|undefined;return cancellable(signal,done=>{timer=this.time.delayedCall(ms,done);},()=>timer?.remove(false));},
         showDialogue:(speaker,line,signal)=>dialogue.show(speaker,line,signal),
         chooseDialogue:(speaker,line,choices,signal)=>dialogue.choose(speaker,line,choices,signal),
-        finish:outcome=>{if(outcome!=='completed'){visuals.resetTransient();camera.restore(prior);}}
+        finish:outcome=>{if(outcome!=='completed'&&this.sys.isActive()){visuals.resetTransient();camera.restore(prior);}}
       };
       if(signal){const result=await dispatcher.dispatch(signal,runner,port);this.refresh(result.executed.length?'Evento concluído.':signal.type==='interaction'?'Nenhum evento para este habitante.':'');}
       else{await runner.run(recipe,port,world.snapshot().entities.map(e=>e.id),eventLibrary);this.refresh('Evento concluído.');}}

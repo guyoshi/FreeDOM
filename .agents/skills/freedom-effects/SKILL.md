@@ -8,4 +8,6 @@ description: Create and reuse FreeDOM audio cues, lighting, shader filters, weat
 3. Para sons, criar manifest de cues com ID estável e fontes locais autorizadas, carregar via preloadCues e usar audio.play, audio.mix, audio.stop. Nunca incluir áudio sem origem/licença. A prévia de arquivos locais não salva assets no projeto.
 4. Para shaders, escolher filtro nativo existente. Não copiar GLSL de exemplos sem verificar autorização/licença; novas capacidades precisam de registro, limites, validação, teste e fallback explícito.
 5. Prever limpeza (fx.clear), custo por câmera, limites de luzes/partículas/sons, e testar no navegador; cancelamento não é rollback de efeitos persistentes. Não confundir luz nativa com sombra de obstáculos.
-6. Editor /effects.html exporta biblioteca JSON para Studio; importar e validar com IDs reais de entidades. Não exigir código da pessoa.
+6. Use a aba Efeitos no cenário do Studio: prévia do mapa atual, salvar receita e opcionalmente vincular como inicial. /effects.html permanece laboratório separado.
+7. Para v0.8 consulte docs/EFFECTS.md: clock compartilhado, lighting.follow, oclusores em grade, shader por ID, scene.transition terminal direta, audio.crossfade e normal maps offline. Não adicionar efeitos específicos por cena.
+8. Testar com benchmark.bat/CI e o mapa real; sombra aproximada não equivale a oclusão por luz fisicamente correta. Não exigir código da pessoa.

@@ -1,6 +1,6 @@
 # Roadmap do FreeDOM — sequência de desenvolvimento
 
-Atualização 27/12/2026, v0.7.0 (pré-alpha de fundação). Este documento e VALIDATION.md são a orientação para qualquer IA que continue o projeto. Não pular etapas por pressa de lançar. A versão do motor não mede a quantidade de features completas.
+Atualização 27/12/2026, v0.8.0 (pré-alpha de fundação). Este documento e VALIDATION.md são a orientação para qualquer IA que continue o projeto. Não pular etapas por pressa de lançar. A versão do motor não mede a quantidade de features completas.
 
 ## Estado atual
 
@@ -15,20 +15,22 @@ Atualização 27/12/2026, v0.7.0 (pré-alpha de fundação). Este documento e VA
 
 - v0.7: estúdio de efeitos e áudio, oito ações no catálogo, presets e limpeza de recursos, sem dependências novas.
 
+- v0.8: ciclo temporal, luz seguindo entidade, oclusores e sombras de grade, normal maps locais, 14 filtros, transição real, mixer persistente/crossfade, preview de mapa e vínculo de receita inicial, ferramentas de benchmark.
+
 ## Ordem e critérios de aceitação
 
 | Ordem | Etapa | Status / gate para concluir |
 |---|---|---|
 | 1 | Fundação, arquitetura e referência Tinkos | Parcial: core portátil, AGENTS, testes; ampliar auditoria privada quando disponível, sem alterar/publicar Tinkos |
-| 2 | Eventos, diálogos e câmera universais | Base funcional: condições compostas, templates/escopos por instância, locale/fallback de receitas, presets, gatilhos, cancelamento e follow. Pendências avançadas: binding dinâmico, localização de UI, logs, troca de cena e paridade Tinkos. |
+| 2 | Eventos, diálogos e câmera universais | Base funcional: condições compostas, templates/escopos por instância, locale/fallback de receitas, presets, gatilhos, cancelamento e follow. Pendências avançadas: binding dinâmico, localização de UI, logs, crossfade visual entre mapas e paridade Tinkos. |
 | 3 | API de autoria e gerenciamento de módulos | Base funcional: criar/inspecionar/importar/exportar workspace, seleção e solicitação de módulos, dry-run, comandos atômicos, UI e CLI; falta ativação real por runtime/bundle, diffs granulares e MCP opcional. |
 | 4 | Estúdio de sprites e animações 2D | Base funcional: importação, grade/regiões, transparência, sequência, FPS/loop/pivô, QA, atlas/JSON e reabertura; falta vínculo visual com entidades, correção de poses assistida e refinamento de casos complexos. |
 | 5 | Estúdio de cenários | CRIADO, TESTAR: camadas, tilesets/autotiles, carimbos, colisões 4×4, links, regiões, iluminação, zoom/arrasto, paleta, undo, import/export, prévia. |
 | 6 | Entidades/componentes e simulação | CRIADO, TESTAR: scheduler, atributos, estados, inventário, movimento, pathfinding, interações, save com migração v1→v2, testes. Tempo corre só no mapa atual. |
 | 7 | Motor de ordens/tarefas | CRIADO, TESTAR: fila, prioridades, reservas, cancelar/replanejar, habilidade, progresso, indicadores, autonomia, testes. |
 | 8 | Editor de eventos e diálogo | CRIADO, TESTAR: busca, condições, parâmetros, modelos, referências, edição in situ, prévia no jogo. Falta localização no editor. |
-| 9 | Interface de jogo, input e acessibilidade | UI reutilizável, seleção, mouse/teclado/controle, escala, menus, idioma e configuração |
-| 10 | Áudio e estúdio de efeitos | Base funcional v0.7: cues/mix, luzes pontuais, shaders nativos, clima, transições iniciais, presets, preview, export e limites. Gate restante: oclusão, ciclo dia/noite, GLSL/material por objeto, transições entre cenas, mixer persistente/crossfade, integração ao workspace e profiling em hardware. |
+| 9 | Interface de jogo, input e acessibilidade | Base criada: UI/input e player multi-mapas; validar no hardware e completar acessibilidade/localização, configurações e integração do mixer. |
+| 10 | Áudio e estúdio de efeitos | Base avançada v0.8: 29 ações totais, dia/noite, follow, sombra de grade, normal maps, 14 filtros, transição Phaser, mixer/crossfade, preview do cenário e vínculo inicial. Gate restante: oclusão por luz correta e sombras suaves, materiais por objeto, crossfade visual entre mapas, assets de áudio/material persistidos, integração relógio-simulação, instrumentação/hardware Windows real. |
 | 11 | Provas de reutilização | Simulador de ilha e microcenário narrativo autoral inspirado nas necessidades Tinkos; ambos usam as mesmas ferramentas e módulos, sem código duplicado |
 | 12 | Desempenho, robustez e distribuição 2D | Culling, chunks, atlas, memória, LOD, benchmarks, saves/versionamento, recuperação, testes Windows, desktop/Steam, export web, documentação de uso |
 | 13 | Prova de portabilidade Unity | Adaptador equivalente C#, importar mapa/entidades/animações/eventos/saves; comparar fixtures e métricas; não prometer port automático |
@@ -45,4 +47,4 @@ Atualização 27/12/2026, v0.7.0 (pré-alpha de fundação). Este documento e VA
 
 ## Próxima ação concreta
 
-Etapas 2–4 têm uma primeira entrega funcional testável, com contratos documentados; a outra IA pode continuar usando essas bases. Não chamar de editor completo ou engine 1.0. Próximo foco: vincular atlas/animação a entidades no Studio/runtime e validar o fluxo completo de criação; depois etapa 9 (input/UI/acessibilidade). A etapa 10 foi antecipada por pedido do autor; consultar gates restantes em EFFECTS.md. Etapas 5–8 aguardam validação do criador (ver STUDIO.md); coordenar por branches e preservar módulos alheios. Não iniciar 3D.
+Etapas 2–4 têm uma primeira entrega funcional testável, com contratos documentados; a outra IA pode continuar usando essas bases. Não chamar de editor completo ou engine 1.0. Próximo foco: vincular atlas/animação a entidades no Studio/runtime e validar o fluxo completo de criação; depois etapa 9 (input/UI/acessibilidade). A etapa 10 foi antecipada e ampliada a v0.8; consultar gates restantes em EFFECTS.md e PERFORMANCE.md. Etapas 5–8 aguardam validação do criador (ver STUDIO.md); coordenar por branches e preservar módulos alheios. Não iniciar 3D.

@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {actionCatalogue,validateRecipe} from '../packages/core/events.ts';
-import {audioManifestSchema,effectLimits,effectPresets,effectSchemas} from '../packages/core/effects.ts';
+import {audioManifestSchema,normalManifestSchema,effectLimits,effectPresets,effectSchemas} from '../packages/core/effects.ts';
 try{
  const [command='catalogue',arg]=process.argv.slice(2);
  let result:unknown;
@@ -11,6 +11,7 @@ try{
   const preset=effectPresets().find(p=>p.id===arg);if(!preset)throw Error('Unknown preset: '+arg);validateRecipe(preset);result=[preset];
  }else if(command==='manifest'){
   if(!arg)throw Error('Provide audio manifest file');result=audioManifestSchema.parse(JSON.parse(readFileSync(arg,'utf8')));
- }else throw Error('Use catalogue, preset <id> or manifest <file>');
+ }else if(command==='normal-manifest'){if(!arg)throw Error('Provide normal manifest file');result=normalManifestSchema.parse(JSON.parse(readFileSync(arg,'utf8')));
+ }else throw Error('Use catalogue, preset <id>, manifest <file> or normal-manifest <file>');
  console.log(JSON.stringify(result,null,2));
 }catch(error){console.error(String(error));process.exitCode=1;}

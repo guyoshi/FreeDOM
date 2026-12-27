@@ -1,0 +1,52 @@
+/** Deterministic presentation clock and grid-ray shadow geometry; no renderer dependencies. */
+export type Vec={x:number;y:number};
+const wrap=(n:number,m:number)=>((n%m)+m)%m;
+const stops:[number,string][]=[[0,'#354667'],[5,'#465472'],[7,'#e8b58c'],[10,'#ffffff'],[16,'#ffffff'],[19,'#efa477'],[21,'#455477'],[24,'#354667']];
+export function daylight(hour:number):string{
+ const h=wrap(hour,24);let i=0;while(i<stops.length-2&&h>=stops[i+1][0])i++;
+ const [a,c1]=stops[i],[b,c2]=stops[i+1],f=(h-a)/(b-a);
+ const channels=[1,3,5].map(k=>Math.round(parseInt(c1.slice(k,k+2),16)*(1-f)+parseInt(c2.slice(k,k+2),16)*f).toString(16).padStart(2,'0'));
+ return '#'+channels.join('');
+}
+export function advanceHour(hour:number,deltaMs:number,dayLengthMs:number){return wrap(hour+Math.max(0,deltaMs)/dayLengthMs*24,24);}
+export class OccluderGrid{
+ private readonly occupied:Set<number>;
+ readonly width:number;readonly height:number;readonly tileSize:number;
+ constructor(width:number,height:number,tileSize:number,cells:readonly Vec[]){
+  this.width=width;this.height=height;this.tileSize=tileSize;
+  this.occupied=new Set(cells.filter(c=>Number.isSafeInteger(c.x)&&Number.isSafeInteger(c.y)&&c.x>=0&&c.y>=0&&c.x<width&&c.y<height).map(c=>c.y*width+c.x));
+ }
+ get count(){return this.occupied.size;}
+ has(x:number,y:number){return x>=0&&y>=0&&x<this.width&&y<this.height&&this.occupied.has(y*this.width+x);}
+ /** Exact ray/AABB grid traversal; bounded by radius and cell crossings. */
+ ray(origin:Vec,angle:number,radius:number):number{
+  const t=this.tileSize,dx=Math.cos(angle),dy=Math.sin(angle);let x=Math.floor(origin.x/t),y=Math.floor(origin.y/t);
+  if(this.has(x,y))return 0;
+  const sx=dx<0?-1:1,sy=dy<0?-1:1;
+  let tx=Math.abs(dx)<1e-10?Infinity:((sx>0?(x+1)*t:x*t)-origin.x)/dx;
+  let ty=Math.abs(dy)<1e-10?Infinity:((sy>0?(y+1)*t:y*t)-origin.y)/dy;
+  const stepx=Math.abs(t/dx),stepy=Math.abs(t/dy);
+  const maxSteps=Math.ceil(radius/t*2)+4;
+  for(let i=0;i<maxSteps;i++){
+   const distance=Math.min(tx,ty);if(distance>=radius)return radius;
+   // At corner crossings include both side cells to avoid leaks.
+   if(Math.abs(tx-ty)<1e-8){if(this.has(x+sx,y)||this.has(x,y+sy))return Math.max(0,distance);x+=sx;y+=sy;tx+=stepx;ty+=stepy;}
+   else if(tx<ty){x+=sx;tx+=stepx;}else{y+=sy;ty+=stepy;}
+   if(this.has(x,y))return Math.max(0,distance);
+  }
+  return radius;
+ }
+}
+export function shadowWedges(grid:OccluderGrid,origin:Vec,radius:number,rays=192):Vec[][]{
+ const n=Math.max(16,Math.min(384,Math.floor(rays))),points=Array.from({length:n},(_,i)=>{
+  const a=i/n*Math.PI*2,d=grid.ray(origin,a,radius),at=(r:number)=>({x:origin.x+Math.cos(a)*r,y:origin.y+Math.sin(a)*r});
+  return {d,near:at(d),far:at(radius)};
+ });
+ return points.flatMap((p,i)=>{const q=points[(i+1)%n];return p.d<radius||q.d<radius?[[p.near,p.far,q.far,q.near]]:[];});
+}
+
+/** Explicit authoring layer wins; legacy maps infer only tree tiles (never all collision cells). */
+export function sceneOccluders(scene:{width:number;height:number;tileSize:number;tiles:readonly string[];occluders?:readonly Vec[]}){
+ const cells=scene.occluders??scene.tiles.flatMap((tile,i)=>tile==='tree'?[{x:i%scene.width,y:Math.floor(i/scene.width)}]:[]);
+ return new OccluderGrid(scene.width,scene.height,scene.tileSize,cells);
+}

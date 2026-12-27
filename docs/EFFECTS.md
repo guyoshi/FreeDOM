@@ -1,4 +1,6 @@
-# Áudio, iluminação, shaders e efeitos — FreeDOM v0.7
+# Áudio, iluminação, shaders e efeitos — FreeDOM v0.8
+
+A seção original v0.7 abaixo descreve o primeiro laboratório. Consulte v0.8 ao fim para as capacidades que evoluíram.
 
 ## Fluxo para o criador
 Abra FreeDOM com start.bat ou npm run dev; clique em **Estúdio de efeitos** ou acesse /effects.html. Escolha um preset, carregue e execute. Teste ações individuais antes de adicionar à sequência. Edite parâmetros, reordene, remova e exporte o JSON. A importação no Studio aceita a biblioteca de uma receita (array); ela substitui a biblioteca editável, portanto exporte a anterior e peça à IA para mesclar por ID sem duplicar. Para partículas em entidade, troque o alvo de teste `preview` pelo ID real antes de usar no projeto. A prévia usa geometria original de teste e um alvo fixo, não a cena corrente do Studio.
@@ -40,10 +42,31 @@ O exemplo é ilustrativo, não há arquivos embutidos. Coloque os arquivos corre
 ## Recursos e limites
 8 luzes gerenciadas (limite real do renderer pode ser menor), 24 slots simultâneos, 180 partículas de clima, 150 partículas de burst, 1 filtro de câmera gerenciado. Contadores/FPS na prévia, não medição precisa de VRAM ou benchmark de jogo. Cada nova configuração de clima remove o emissor anterior; filtro substitui o anterior; a cena libera seus recursos ao encerrar. As texturas procedurais pequenas têm chaves estáveis. Não remover filtros/som de outros sistemas. Os estados persistentes de apresentação não são revertidos no cancelamento; ações de limpeza explícitas e transientes canceláveis. Não armazenar objetos Phaser no save.
 
-## Próximos gates
+## Gates registrados na v0.7 (revistos na seção v0.8)
 - Integrar manifest de áudio e presets ao workspace e à prévia da cena real, catálogo navegável de assets e armazenamento no projeto.
 - Mixer persistente entre cenas, crossfade, automação/fades por grupo, espacialização, preloading/streaming e testes dispositivos/mute/acessibilidade.
 - Luz seguindo entidade, ciclo dia/noite, flicker, normal maps e oclusão geométrica por obstáculos (não confundir com iluminação nativa).
 - Shaders de água, vento, fog, dissolve, glow/bloom, distorção e material por sprite; biblioteca GLSL curada com parâmetros e limites, não código arbitrário em eventos.
 - Transições entre cenas, mais presets de clima, profiling com Spector e mapas reais, qualidade adaptativa.
 - Testar Windows, WebGL/Canvas e hardware real; compatibilidade futura Unity pelo mesmo contrato de dados.
+
+## v0.8 — recursos avançados
+
+A partir de v0.8, a aba **Efeitos no cenário** abre o mesmo laboratório dentro do Studio, mostrando a grade autoral, objetos e personagens por IDs reais. A prévia usa tilesets carregados na camada base e geometria provisória para personagens/objetos; detalhes, camadas superiores e carimbos ainda precisam de integração integral. Use setas/WASD, clique para escolher coordenadas, selecione a entidade em lighting.follow e use Mover alvo para testar. Salvar receita mescla por ID (confirma substituição), usa o histórico/undo e valida o workspace. Marcar **Efeitos iniciais do cenário** salva `scene.startEffectsId` (campo opcional v1); reabrir a aba recupera a receita. `playSceneEffects` é o helper de runtime para o carregador do jogo executar após preload/interação; o player de workspaces executa startEffectsId pelo EventRunner após criar atores e luzes. O editor multi-mapas permite selecionar a receita de cada mapa; asset bindings completos permanecem futuros.
+
+### Relógio, luz e oclusores
+- `daynight.set`: enabled, startHour (0–24), dayLengthMs (1s–24h reais por dia). Interpolação RGB de uma paleta manhã/dia/tarde/noite; relógio de apresentação compartilhado por Phaser.Game, mantém a hora entre cenas, não conta tempo de jogo offline nem altera a simulação. lighting.ambient desliga o ciclo; fx.clear reinicia. A integração ao dia lógico/save da simulação é gate futuro.
+- `lighting.follow`: ID da luz, entityId, offsets em pixels, raio, cor, intensidade. O adaptador resolve a posição real por quadro; ausência temporária esconde a luz, lighting.point com mesmo ID desanexa.
+- `lighting.shadows`: ligar/desligar e opacity (0–1). O editor tem ferramentas Oclusor/Remover oclusor, camada independente de colisão (roxo). Mapas sem camada explícita inferem árvores; a primeira edição materializa essa camada. Oclusores em grade bloqueiam raios via DDA. Desenho de cunhas escuras (192 raios/luz, até 20 Hz, recálculo quando luz se move, raio de sombra limitado a 128 células), não penumbra ou iluminação multilight fisicamente correta. Mais luzes podem escurecer rodadas que deveriam receber contribuição de outra luz; o efeito é uma aproximação visual. Objetos transparentes, geometria arbitrária e alturas ainda futuros.
+- `normal-map`: no editor de sprites, gere PNG RGB do atlas por luminância, Sobel OpenCV, força, suavização e inversão. O atlas original não é modificado; formato/dimensões idênticos. Altura inferred de cor não é reconstrução física; revise o relevo e bordas, especialmente entre frames encostados. CLI: `python tools/sprites/normal_map.py sheet.png sheet-normal.png --strength 2 --soften .5` (saída não sobrescreve). Na aba de efeitos, carregue par difusa/normal para luz dinâmica. Para jogo real, `preloadNormalTextures` recebe manifesto {schemaVersion:1,textures:[{id:"rock",diffuse:"assets/rock.png",normal:"assets/rock-normal.png"}]} via loader nativo; CLI `npm run effects -- normal-manifest arquivo.json` valida caminhos e IDs. Em atlas animado, usar loader Phaser de atlas com normal correspondente, ainda sem ligação automática no editor de entidades.
+
+### Biblioteca de shaders
+14 efeitos além de none: vignette, grayscale, sepia, pixelate, blur, bloom, barrel, bokeh, water, heat, wind, fog, crt, dissolve. Os seis últimos são GLSL originais, de câmera e um passe, com força numérica e tempo. São distorções/coloração de tela inteira; não são água/vento por material de sprite. Bloom usa composição nativa com passes internos. Um filtro gerenciado por câmera; combinar múltiplos passes arbitrários, materiais por objeto, máscaras, qualidade adaptativa e designer de GLSL continuam futuros. Não aceitar código GLSL arbitrário vindo de JSON.
+
+### Transições e áudio
+- `scene.transition(sceneId,durationMs,style)`: fade ou crossfade usando ScenePlugin.transition com destino registrado no Game. Ações antes da transição podem ser diálogo etc., mas ela é obrigatoriamente o último passo direto de uma receita (não subevento). Depois de iniciada a transição, o cancelamento é cooperativo e aguarda o commit nativo; não restaura a cena anterior. Laboratório tem duas cenas Phaser de teste (preview-a e preview-b, mesma grade com identificação da segunda); O player de múltiplos mapas usa transição por fade-out/restart/fade-in, tanto para links quanto scene.transition (crossfade visual simultâneo entre mapas ainda pendente). Cenas com preload lento, falha de asset e transições interrompidas por encerramento do game merecem testes específicos.
+- `audio.crossfade`: cueId, soundId, bus music/ambience, volume, durationMs; fade de potência constante (sin/cos) por frame do Game. Música/ambiente em loop persistem entre cenas e usam o mesmo mixer; demais sons pertencem à cena. Mudar um bus altera os dois sons durante crossfade. Cancelamento antes de concluir descarta novo som e restaura o anterior. fx.clear limpa também mix/slots persistentes do game. A importação de arquivos continua em memória; projeto ainda precisa armazenar assets/manifests e configurar preload. Não há música fornecida.
+- O mix permanece em memória entre cenas, não em configurações salvas após fechar o jogo; sincronização com menu de opções e save é próxima etapa.
+
+### Desempenho
+Preview usa pool de tiles na viewport (sem uma imagem/canvas gigante para o mapa) e limite de 2.000 entidades e 2.000 objetos provisórios. Editor Canvas2D limita dimensões a 2048 px para não esgotar memória; edição fina de mapas gigantes com zoom/chunks ainda necessária. Testes e comandos em PERFORMANCE.md. 

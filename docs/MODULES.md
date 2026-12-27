@@ -27,3 +27,6 @@ Tela /projects.html e API authoring.ts gerenciam seleção por workspace. Módul
 
 ## v0.7
 Áudio passa a parcial integrado por cues/mix/loops, por padrão recomendado no perfil 2D. Filtros, luzes, clima e presets têm estúdio visual e adaptador; não houve dependência nova. Ativação seletiva do bundle permanece futura. Ver EFFECTS.md.
+
+## v0.8
+O catálogo descreve os módulos de áudio, iluminação e filtros avançados. Playwright é ferramenta dev Python isolada de benchmark; nenhuma dependência nova de runtime.

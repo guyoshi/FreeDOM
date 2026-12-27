@@ -22,7 +22,7 @@ export function stepsEditor(app:App,eventId:string):Node[]{
     let control:Node;
     if((referenceFields as readonly string[]).includes(name))control=select([...(optional?[['','nada'] as const]:[]),...ids.map(i=>[i,i] as const)],String(value??''),v=>set(v||undefined));
     else if(name==='entityId')control=select(entityIds.map(i=>[i,i] as const),String(value??''),set);
-    else if(['bus','weather','filter'].includes(name)){
+    else if(['bus','weather','filter','style'].includes(name)){
       const schema=actionCatalogue().find(a=>a.id===step.action)?.schema as {properties?:Record<string,{enum?:string[]}>};
       control=select((schema.properties?.[name]?.enum??[]).map(v=>[v,v] as const),String(value),set);
     }else if(typeof value==='boolean'&&name!=='value'&&name!=='equals')control=select([['true','sim'],['false','não']],String(value),v=>set(v==='true'));
@@ -108,9 +108,9 @@ export function eventsView(app:App):Node[]{
     h('div',{className:'panel'},
       h('h2',{},'Eventos'),h('h3',{},'Novo a partir de modelo'),h('div',{className:'row'},...templates(entityIds[0]??'player').map(([label,make])=>button(label,()=>add({id:nextId('evento',ids),steps:make()})))),...library.map(r=>h('div',{className:'row'},button(r.id,()=>{current=r.id;app.render();},{ariaPressed:String(r.id===current)}))),
       h('div',{className:'row'},button('+ Novo',()=>add({id:nextId('evento',ids),steps:[]})),button('Duplicar',()=>add({id:nextId(current,ids),steps:structuredClone(recipe!.steps)}),{disabled:!recipe}),
-        button('Excluir',()=>{try{const next=removeRecipe(history.current.recipes,current);app.commit(d=>{d.recipes=next;});}catch(e){app.message(e);}},{disabled:!recipe}))),
+        button('Excluir',()=>{try{if([history.current.project.scene,...history.current.project.maps??[]].some(map=>map.startEffectsId===current))throw Error('Receita vinculada aos efeitos iniciais do cenário. Remova o vínculo primeiro.');const next=removeRecipe(history.current.recipes,current);app.commit(d=>{d.recipes=next;});}catch(e){app.message(e);}},{disabled:!recipe}))),
     h('div',{className:'stage'},
-      recipe?h('div',{className:'row'},'ID',h('input',{value:recipe.id,onchange:e=>{const to=(e.target as HTMLInputElement).value.trim();try{app.commit(d=>{renameRecipe(d.recipes,current,to);current=to;});}catch(err){app.message(err);}}}),`usado por: ${usages(library,current).join(', ')||'ninguém'}`):null,
+      recipe?h('div',{className:'row'},'ID',h('input',{value:recipe.id,onchange:e=>{const to=(e.target as HTMLInputElement).value.trim();try{app.commit(d=>{renameRecipe(d.recipes,current,to);for(const map of [d.project.scene,...d.project.maps??[]])if(map.startEffectsId===current)map.startEffectsId=to;current=to;});}catch(err){app.message(err);}}}),`usado por: ${usages(library,current).join(', ')||'ninguém'}`):null,
       h('p',{className:error?'error':'ok'},error??'Biblioteca válida.'),
       ...steps,recipe&&!recipe.steps.length?h('p',{},'Sem passos. Adicione uma ação ao lado.'):null),
     h('div',{className:'panel'},

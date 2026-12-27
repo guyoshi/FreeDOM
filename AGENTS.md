@@ -47,4 +47,10 @@ Consultar docs/LIBRARIES.md. Usar Zod como autoridade de schemas, gerar JSON Sch
 - Sprites: docs/SPRITE_STUDIO.md, use pipeline local e QA sem duplicar processamento; importar/exportar atlas + manifesto.
 
 ## Efeitos e áudio v0.7
-- Ler docs/EFFECTS.md e .agents/skills/freedom-effects/SKILL.md. Antes de programar, buscar ações existentes em npm run effects -- catalogue, npm run catalogue e presets em packages/core/effects.ts. Use Effects por cena, preloadCues para assets autorizados, receitas parametrizadas e o estúdio /effects.html. Não duplicar rotinas por cena nem declarar oclusão/GLSL personalizado ou mixer entre cenas implementados.
+- Ler docs/EFFECTS.md e .agents/skills/freedom-effects/SKILL.md. Antes de programar, buscar ações existentes em npm run effects -- catalogue, npm run catalogue e presets em packages/core/effects.ts. Use Effects por cena, preloadCues para assets autorizados, receitas parametrizadas e o estúdio /effects.html. Não duplicar rotinas por cena. Consulte os limites de oclusão, shaders e áudio nas notas v0.8.
+
+## Efeitos avançados v0.8
+- Use daynight.set, lighting.follow, lighting.shadows, filter.set, scene.transition e audio.crossfade pelo catálogo; não desenvolver equivalentes por cena. Relógio de apresentação e mixer são compartilhados por game. Oclusores explícitos são uma camada separada de colisão. Sombras são aproximação de grade (não iluminação multilight fisicamente correta).
+- Normal maps: tools/sprites/normal_map.py, editor de sprites e preloadNormalTextures. Não reconstruir imagem protegida; manter a fonte e o atlas com o mesmo layout.
+- No Studio, salvar/vincular efeitos iniciais por receita; validar workspace, usar playSceneEffects após preload/interação. Transição deve ser última ação direta e apontar para cena já registrada. Não chamar runtime multi-mapas de editor de múltiplas cenas.
+- Benchmark: docs/PERFORMANCE.md, benchmark.bat e workflow benchmark.yml. Registrar métricas medidas, não prometer FPS de hardware não testado.

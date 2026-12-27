@@ -6,6 +6,7 @@ import type {Doc} from './store.ts';
 import {sceneView} from './scene-view.ts';
 import {simView,stopSimulation} from './sim-view.ts';
 import {eventsView} from './events-view.ts';
+import {effectsView,stopEffectsView} from './effects-embed.ts';
 import {castView} from './cast-view.ts';
 import {systemsView} from './systems-view.ts';
 import {artView} from './art-view.ts';
@@ -13,7 +14,7 @@ import {uiView} from './ui-view.ts';
 import {startView} from './start-view.ts';
 import {onImageLoad} from './canvas.ts';
 import {h,iconButton} from './dom.ts';
-const views={start:startView,scene:sceneView,cast:castView,events:eventsView,systems:systemsView,art:artView,screens:uiView,play:simView};
+const views={start:startView,scene:sceneView,cast:castView,events:eventsView,systems:systemsView,art:artView,screens:uiView,play:simView,effects:effectsView};
 export type Tab=keyof typeof views;
 let tab:Tab='scene';
 export type App={render():void;commit(change:(d:Doc)=>void):boolean;message(value:unknown):void;go(tab:Tab):void;repaint?:()=>void};
@@ -22,7 +23,7 @@ const app:App={
   message(value){by('message').textContent=value instanceof Error?value.message:String(value);},
   go(next){tab=next;app.message('');app.render();},
   render(){
-    stopSimulation();app.repaint=undefined;
+    stopSimulation();stopEffectsView();app.repaint=undefined;
     // Keep the scroll position of side panels across redraws of the same tab.
     const scrolls=Array.from(by('view').querySelectorAll('.panel'),x=>x.scrollTop);
     by('view').className='view-'+tab;
@@ -48,7 +49,7 @@ function download(name:string,value:unknown){
   const a=h('a',{href:url,download:name});a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 const file=by<HTMLInputElement>('file');
-const tabs:[Tab,string,string][]=[['scene','map','Mundo'],['cast','people','Personagens e objetos'],['events','book','História'],['systems','gear','Sistemas'],['screens','screens','Telas'],['art','art','Arte e som']];
+const tabs:[Tab,string,string][]=[['scene','map','Mundo'],['cast','people','Personagens e objetos'],['events','book','História'],['systems','gear','Sistemas'],['screens','screens','Telas'],['art','art','Arte e som'],['effects','light','Efeitos no cenário']];
 by('tabs').append(...tabs.map(([id,i,label])=>{const b=iconButton(i,label,()=>app.go(id),{},true);b.dataset.tab=id;return b;}));
 const test=iconButton('play','Testar jogo',()=>app.go('play'),{className:'go'},true);test.dataset.tab='play';
 by('actions').append(
