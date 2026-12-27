@@ -119,3 +119,5 @@ main{gap:10px;padding:10px}
 :fullscreen .play-stage{height:100dvh}
 :fullscreen .play-viewport{flex:1}
 :fullscreen main{padding:0}
+
+.sprites-embed{display:grid;grid-template-columns:280px 1fr 280px;gap:12px}.sprites-embed .sidebar,.sprites-embed .workspace{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}.sprites-embed label{display:grid;gap:4px;margin:8px 0}.sprites-embed .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.sprites-embed .frames{display:flex;flex-wrap:wrap;gap:6px}.context-menu{position:fixed;z-index:99;display:grid;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:0 12px 32px #0008}.context-menu button{text-align:left;background:none;border:0;color:var(--text);padding:8px 12px;border-radius:6px;cursor:pointer}.context-menu button:hover{background:#ffffff14}.context-menu button.danger{color:#ffb4a2}

@@ -32,7 +32,7 @@ function updateSaveStatus(){
     :file.status==='error'?'⚠ Não salvou no arquivo'
     :file.status==='saving'?'Salvando no arquivo…'
     :file.name?'✓ '+file.name+' · '+time(file.at)
-    :local.status==='error'?'⚠ Não salvou':local.status==='recovered'?'↩ Backup recuperado':local.at?'✓ Salvo no navegador '+time(local.at):'Autosave ligado';
+    :local.status==='error'?'⚠ Não salvou':local.status==='recovered'?'↩ Backup recuperado':local.at?'✓ Autosave '+time(local.at)+' · sem arquivo ligado':'Autosave ligado';
   save.title=file.message??(file.name?'Fonte única: este arquivo. O navegador guarda cache/backup.':'Autosave neste navegador, com backup. Abra ou salve num arquivo para ele virar a fonte única.');
   save.className='save-status'+(file.status==='conflict'||file.status==='error'||file.status==='needs-permission'||local.status==='error'?' error':'');
 }

@@ -226,7 +226,7 @@ export function sceneView(app:App):Node[]{
     h('p',{className:'muted'},selectionRect?`Seleção ${selectionRect.w} × ${selectionRect.h} em (${selectionRect.x}, ${selectionRect.y}). Arraste dentro dela para mover.`:'Arraste no mapa para marcar um retângulo.'),
     selectionRect?h('div',{className:'row'},iconButton('trash','Apagar seleção (Delete)',deleteSelection,{className:'danger'},true),iconButton('erase','Limpar seleção',()=>{selectionRect=null;app.render();}, {},true)):null);
   if(['paint','fill','stamp'].includes(settings.tool)){
-    if(set)options.push(h('h3',{},'Pintar com o tileset'),tilePicker(app,project,()=>{settings.useTileset=true;},true,false),
+    if(set)options.push(tilePicker(app,project,()=>{settings.useTileset=true;},true,false),
       iconButton('import','Importar outro tileset',()=>app.go('art'),{},true));
     else options.push(h('p',{className:'muted'},'Sem tilesets ainda.'),iconButton('art','Adicionar tileset',()=>app.go('art'),{},true));
   }
@@ -281,10 +281,30 @@ export function sceneView(app:App):Node[]{
     options.push(h('label',{},'Luz ambiente (branco = dia)',ambient),h('label',{},'Cor da luz',color),h('label',{},'Alcance (0 apaga)',number(settings.radius,'Alcance',n=>settings.radius=n,0,32)));
   }
   const width=number(s.width,'Largura',()=>{},1),height=number(s.height,'Altura',()=>{},1);
+  const mapMenu=(e:MouseEvent,m:{id:string})=>{
+    e.preventDefault();document.querySelector('.context-menu')?.remove();
+    const menu=h('div',{className:'context-menu'});menu.style.left=e.clientX+'px';menu.style.top=e.clientY+'px';
+    const close=()=>menu.remove();
+    const rename=h('button',{type:'button',onclick:()=>{close();const name=prompt('Renomear mapa',m.id)?.trim();
+      if(!name||name===m.id)return;
+      if(!/^[a-z][a-z0-9_-]*$/.test(name)){app.message('Use letras minúsculas, números, - ou _.');return;}
+      if(maps(project).some(x=>x.id===name)){app.message('Já existe um mapa com esse nome.');return;}
+      openMap(name);
+      app.commit(d=>{for(const x of maps(d.project))if(x.id===m.id)x.id=name;
+        for(const x of maps(d.project))for(const l of x.links??[])if(l.toScene===m.id)l.toScene=name;});}},'Renomear');
+    const del=h('button',{type:'button',className:'danger',onclick:()=>{close();
+      if(maps(project).length<2){app.message('O jogo precisa de pelo menos um mapa.');return;}
+      if(!confirm('Apagar o mapa "'+m.id+'"? Dá para desfazer com Ctrl+Z.'))return;
+      const rest=maps(project).filter(x=>x.id!==m.id);openMap(rest[0].id);
+      app.commit(d=>{const all=maps(d.project).filter(x=>x.id!==m.id);
+        d.project.scene=all[0];d.project.maps=all.slice(1);});}},'Apagar mapa');
+    menu.append(rename,del);document.body.append(menu);
+    setTimeout(()=>document.addEventListener('click',close,{once:true}),0);
+  };
   const addMap=()=>{const id=nextId('mapa',maps(project).map(m=>m.id));openMap(id);
     app.commit(d=>{d.project.maps=[...d.project.maps??[],{id,width:s.width,height:s.height,tileSize:s.tileSize,tiles:Array(s.width*s.height).fill(''),blocked:[],entities:[]}];});};
   const left=h('div',{className:'panel side'},h('h3',{},'Mapas'),
-    ...maps(project).map(m=>h('button',{type:'button',ariaPressed:String(m.id===s.id),onclick:()=>{openMap(m.id);app.render();}},m.id+(m===project.scene?' (início)':''))),
+    ...maps(project).map(m=>h('button',{type:'button',title:'Clique direito: renomear ou apagar',ariaPressed:String(m.id===s.id),onclick:()=>{openMap(m.id);app.render();},oncontextmenu:(e:MouseEvent)=>mapMenu(e,m)},m.id+(m===project.scene?' (início)':''))),
     iconButton('new','Novo mapa',addMap),
     h('h3',{},'Camada'),...([['tiles','Chão'],['details','Detalhes'],['above','Acima']] as const).map(([id,label])=>h('button',{type:'button',ariaPressed:String(settings.layer===id),onclick:()=>{settings.layer=id;app.render();}},label)),
     h('h3',{},'Efeitos iniciais'),h('p',{},s.startEffectsId??'Nenhum'),iconButton('light','Efeitos no cenário',()=>app.go('effects'),{},true),s.startEffectsId?iconButton('trash','Desvincular efeitos',()=>run({type:'scene.effects.set',recipeId:null})):null,
