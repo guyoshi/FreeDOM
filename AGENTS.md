@@ -35,3 +35,8 @@ Consultar docs/LIBRARIES.md. Usar Zod como autoridade de schemas, gerar JSON Sch
 - Para dependências: docs/MODULES.md e .agents/skills/freedom-modules/SKILL.md; npm run modules antes de instalar. Instalar externas somente se necessário, conforme autorização do autor e política.
 - Para sprites: .agents/skills/freedom-sprites/SKILL.md; diagnóstico de caminhada por direção usando preview e relatório.
 - Para condições, diálogos, subeventos e estado: docs/EVENTS.md. Usar catálogo único e validação de biblioteca completa.
+
+## Referências Phaser atualizadas
+- npm ci sincroniza skills oficiais para Codex e Claude; npm run phaser:skills manualmente. Ler phaser4-core e skills específicas.
+- Antes de criar capacidade inédita, pesquisar npm run phaser:references -- termo e docs/PHASER.md; exemplos são referência, nunca importar assets ou reproduzir jogos.
+- Etapas 5–8 reservadas para outra IA; coordenar alterações concorrentes e não sobrescrever branches/arquivos alheios.

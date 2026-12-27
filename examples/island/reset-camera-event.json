@@ -1,0 +1,1 @@
+{"id":"reset-camera","steps":[{"action":"camera.reset","durationMs":350}]}

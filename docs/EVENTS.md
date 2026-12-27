@@ -1,6 +1,6 @@
-# Motor de eventos e diálogos — v0.4
+# Motor de eventos e diálogos — v0.5
 
-A fonte única das 13 ações disponíveis é packages/core/events.ts; npm run catalogue exporta descrição e JSON Schema gerado por Zod. Receitas são JSON, nunca scripts por cena. Consulte primeiro o catálogo.
+A fonte única das 15 ações disponíveis é packages/core/events.ts; npm run catalogue exporta descrição e JSON Schema gerado por Zod. Receitas são JSON, nunca scripts por cena. Consulte primeiro o catálogo.
 
 ## Composição
 
@@ -11,7 +11,7 @@ A fonte única das 13 ações disponíveis é packages/core/events.ts; npm run c
 - event.call: chama receita reutilizável por ID.
 - camera/transition/lighting/particles/wait: consultar catálogo.
 
-A biblioteca é uma lista JSON de receitas. O runner recebe raiz e biblioteca. IDs únicos, referências existentes, entidades válidas, nenhuma recursão, máximo 32 níveis e 10.000 passos de expansão conservadora. Pré-valida todos os ramos, mesmo os não escolhidos, e as capacidades de runtime alcançáveis antes de efeitos. Variáveis são compartilhadas por um runner, alterações são confirmadas apenas ao sucesso da sequência. A apresentação (câmera, som, partículas) não é revertida automaticamente em falha. Não salvar durante eventos. Novo save da demo contém world + events; antigo save de mundo continua legível; reset reinicia os dois.
+A biblioteca é uma lista JSON de receitas. O runner recebe raiz e biblioteca. IDs únicos, referências existentes, entidades válidas, nenhuma recursão, máximo 32 níveis e 10.000 passos de expansão conservadora. Pré-valida todos os ramos, mesmo os não escolhidos, e as capacidades de runtime alcançáveis antes de efeitos. Variáveis são compartilhadas por um runner, alterações são confirmadas apenas ao sucesso da sequência. Cancelamento cooperativo: runner.cancel() envia AbortSignal e o lock permanece até o port.finish(). Demo cancela timers/tweens/modal e reseta efeitos transitórios, restaura câmera em falha/cancelamento. Não há rollback universal de efeitos externos ou iluminação. Não salvar durante eventos. Novo save da demo contém world + events + triggers; antigo save de mundo continua legível; reset reinicia os três.
 
 Exemplo funcional: examples/island/choice-event.json + examples/island/event-library.json. Use:
 
@@ -23,4 +23,14 @@ O componente reutilizável DialogueView apresenta falas e escolhas para a demo; 
 
 ## Próximos incrementos
 
-Gatilhos (interação, região, tempo, mudança de estado), parâmetros de receitas e variáveis com escopos e defaults, operadores lógicos e comparações, condições compostas, cancelamento e limpeza de apresentação/input/câmera, concorrência limitada, localização, tipos de apresentação de fala, log e replay, migração de versões, editor e prévia. Cada nova capacidade deve usar o catálogo único. Não criar interpretador de código arbitrário.
+Integração de sinais com sistemas de regiões, tempo, mudança de estado e simulação; parâmetros de receitas e variáveis com escopos e defaults, operadores lógicos e comparações, condições compostas, limpeza ampliada de efeitos persistentes, concorrência limitada, localização, tipos de apresentação de fala, log e replay, migração de versões, editor e prévia. Cada nova capacidade deve usar o catálogo único. Não criar interpretador de código arbitrário.
+
+## Gatilhos v0.5
+
+TriggerDispatcher (packages/core/triggers.ts) recebe lista de gatilhos e biblioteca de receitas. Tipos interaction(targetId), region.enter(regionId, entityId opcional), signal(name), tick(tick exato). O emissor controla quando o sinal ocorre; não há polling nem scheduler aqui. Prioridade decrescente, desempate por ID, once persistido apenas após sucesso. Busy devolve status explícito (não enfileira); sistema chamador decide reenvio. Exemplo examples/island/triggers.json usa o botão Interagir. A integração completa de regiões/tempo será feita pelos módulos apropriados. npm run catalogue exporta também triggerSchema.
+
+## Câmera v0.5
+
+camera.follow e camera.stop-follow são ações registradas; camera.focus/reset usam CameraController compartilhado. Bounds do mapa, lerp nativo 4.3 independente de fps, zoom, stop follow e restauração de snapshot quando evento falha/cancela. Demo permite seguir Lina e restaurar câmera. Presets configuráveis, offset/deadzone por receita e troca de cena ainda são futuros.
+
+Ports antigos podem ignorar o argumento AbortSignal, mas nesse caso cancelamento aguarda a operação pendente; para interrupção imediata port deve tratar abort, limpar recurso e rejeitar. Nunca liberar controle enquanto port ainda produz efeitos. Cancelamento não reverte side effects externos já concluídos.

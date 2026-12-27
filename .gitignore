@@ -6,3 +6,9 @@ dist/
 
 .venv/
 __pycache__/
+
+# Official skills are generated from the locked Phaser package. Author skills use freedom-*.
+/.agents/skills/*
+!/.agents/skills/freedom-*/
+/.claude/skills/*
+!/.claude/skills/freedom-*/

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import {cancellable} from './cancellable.ts';
 const rgb=(hex:string)=>Phaser.Display.Color.HexStringToColor(hex);
 const hexNumber=(hex:string)=>rgb(hex).color;
 /** Shared native Phaser presentation adapter. Scene-scoped, never used inside simulation. */
@@ -18,18 +19,17 @@ export class Visuals {
     this.emitter=scene.add.particles(0,0,this.textureKey,{emitting:false,lifespan:450,speed:{min:30,max:90},scale:{start:1,end:0},alpha:{start:1,end:0},maxParticles:150,maxAliveParticles:150});
     this.emitter.setDepth(100);
   }
-  shake(duration:number,intensity:number):Promise<void>{
-    return new Promise(resolve=>{this.scene.cameras.main.shake(Math.max(1,duration),intensity,true,(_c:unknown,p:number)=>{if(p>=1)resolve();});});
+  shake(duration:number,intensity:number,signal?:AbortSignal):Promise<void>{
+    const cam=this.scene.cameras.main;return cancellable(signal,done=>{cam.shake(Math.max(1,duration),intensity,true,(_c:unknown,p:number)=>{if(p>=1)done();});},()=>cam.shakeEffect.reset());
   }
-  flash(duration:number,color:string):Promise<void>{
-    const c=rgb(color);
-    return new Promise(resolve=>this.scene.cameras.main.flash(Math.max(1,duration),c.red,c.green,c.blue,true,(_c:unknown,p:number)=>{if(p>=1)resolve();}));
+  flash(duration:number,color:string,signal?:AbortSignal):Promise<void>{
+    const c=rgb(color),cam=this.scene.cameras.main;return cancellable(signal,done=>{cam.flash(Math.max(1,duration),c.red,c.green,c.blue,true,(_c:unknown,p:number)=>{if(p>=1)done();});},()=>cam.flashEffect.reset());
   }
-  fade(direction:'in'|'out',duration:number,color:string):Promise<void>{
-    const c=rgb(color),cam=this.scene.cameras.main,done=(_c:unknown,p:number)=>{if(p>=1)resolveFn();};
-    let resolveFn:()=>void;
-    return new Promise(resolve=>{resolveFn=resolve;if(direction==='in')cam.fadeIn(Math.max(1,duration),c.red,c.green,c.blue,done);else cam.fadeOut(Math.max(1,duration),c.red,c.green,c.blue,done);});
+  fade(direction:'in'|'out',duration:number,color:string,signal?:AbortSignal):Promise<void>{
+    const c=rgb(color),cam=this.scene.cameras.main;
+    return cancellable(signal,done=>{const callback=(_c:unknown,p:number)=>{if(p>=1)done();};if(direction==='in')cam.fadeIn(Math.max(1,duration),c.red,c.green,c.blue,callback);else cam.fadeOut(Math.max(1,duration),c.red,c.green,c.blue,callback);},()=>cam.fadeEffect.reset());
   }
+  resetTransient(){const cam=this.scene.cameras.main;cam.shakeEffect.reset();cam.flashEffect.reset();cam.fadeEffect.reset();this.emitter.killAll();}
   async ambient(color:string){this.requireWebGL();this.scene.lights.enable().setAmbientColor(hexNumber(color));}
   pointLight(x:number,y:number,radius:number,color:string,intensity:number){
     this.requireWebGL();this.scene.lights.enable();
@@ -37,9 +37,9 @@ export class Visuals {
   }
   lightable(sprite:Phaser.GameObjects.Sprite){this.requireWebGL();this.scene.lights.enable();sprite.setLighting(true);}
   glow(sprite:Phaser.GameObjects.Sprite,color:string,strength=2){this.requireWebGL();sprite.enableFilters();return sprite.filters!.internal.addGlow(hexNumber(color),strength);}
-  async burst(x:number,y:number,count:number,color:string){
-    this.emitter.setParticleTint(hexNumber(color));this.emitter.explode(count,x,y);
-    await new Promise<void>(resolve=>this.scene.time.delayedCall(450,()=>resolve()));
+  async burst(x:number,y:number,count:number,color:string,signal?:AbortSignal){
+    signal?.throwIfAborted();this.emitter.setParticleTint(hexNumber(color));this.emitter.explode(count,x,y);
+    let timer:Phaser.Time.TimerEvent|undefined;await cancellable(signal,done=>{timer=this.scene.time.delayedCall(450,done);},()=>{timer?.remove(false);this.emitter.killAll();});
   }
   private requireWebGL(){if(this.scene.game.renderer.type!==Phaser.WEBGL)throw Error('Effect requires WebGL');}
 }

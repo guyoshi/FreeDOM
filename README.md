@@ -1,6 +1,6 @@
 # FreeDOM — motor 2D AI-first
 
-**Fundação v0.4.0 · Phaser 4.3.0 · 27/12/2026**
+**Fundação v0.5.0 · Phaser 4.3.0 · 27/12/2026**
 
 FreeDOM é uma base modular para criar jogos 2D sem que o autor precise escrever código. O criador dirige cenários, sprites, personagens, diálogos e eventos; a IA usa ferramentas e dados estruturados. A lógica reutilizável pertence ao motor, não às cenas. O primeiro jogo de prova é um simulador de habitantes numa ilha.
 
@@ -20,7 +20,7 @@ O protótipo usa arte geométrica provisória. Veja [motor de eventos](docs/EVEN
 - No GitHub Desktop, use **Fetch origin → Pull origin**; feche o servidor antigo e abra `start.bat`.
 - `npm run check:phaser` compara a versão fixada com a última estável no npm.
 - Dependabot verifica atualizações npm semanalmente e propõe PRs. Não há atualização automática do runtime durante a abertura do editor nem merge automático.
-- A IA consulta release notes, valida compatibilidade, testa e só então aprova a atualização. O lockfile garante versões reproduzíveis. Ver [política e skills](docs/PHASER.md).
+- A IA consulta release notes, valida compatibilidade, testa e só então aprova a atualização. As skills oficiais sincronizam no npm ci (Codex e Claude); o monitor semanal gera índice e issue de novidades. O lockfile garante versões reproduzíveis. Ver [política e skills](docs/PHASER.md).
 
 ## Ferramentas locais de sprites
 
@@ -58,3 +58,5 @@ npm audit
 Phaser 4 oferece 2D e 3D leve via World3D. FreeDOM continua 2D por padrão; 3D é opcional e não foi integrado ao adaptador. Para Steam será preciso criar e testar distribuição desktop (por exemplo Electron), saves, controles, builds e publicação pelo Steamworks. Não há exportador Steam nesta versão. Unity exigirá adaptador C# e testes de equivalência; não é uma conversão automática. Switch exige avaliação própria de plataforma.
 
 O Tinkos é referência funcional; seu código e assets privados não integram este repositório.
+
+Referências Phaser: `npm run phaser:references -- camera` pesquisa o índice; `npm run phaser:references -- --refresh` atualiza pela internet. Consulte docs/PHASER.md. A demo permite cancelar eventos, testar interação por gatilho, seguir Lina e restaurar a câmera.

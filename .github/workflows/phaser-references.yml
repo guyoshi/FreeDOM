@@ -1,0 +1,45 @@
+name: Phaser upstream references
+on:
+  schedule:
+    - cron: '24 8 * * 1'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/phaser-references.yml
+      - tools/phaser-references.mjs
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: phaser-reference-monitor
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node tools/phaser-references.mjs --refresh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phaser-reference-index
+          path: .local/phaser-references/
+          include-hidden-files: true
+      - name: Summarize and keep one rolling issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          report=.local/phaser-references/report.md
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          current=$(gh issue list --state open --search 'in:title "Phaser upstream — novidades"' --json number,title --jq '.[] | select(.title=="Phaser upstream — novidades") | .number' | head -n1)
+          if [ -z "$current" ]; then
+            gh issue create --title "Phaser upstream — novidades" --body-file "$report"
+          else
+            fingerprint=$(grep '^Fingerprint:' "$report")
+            if ! gh issue view "$current" --json body --jq .body | grep -Fxq "$fingerprint"; then
+              gh issue edit "$current" --body-file "$report"
+            fi
+          fi
