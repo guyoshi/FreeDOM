@@ -5,7 +5,7 @@ import type {Project,Point,Scene} from '../core/model.ts';
 import {clipFor} from '../core/characters.ts';
 import type {Character} from '../core/characters.ts';
 import type {Tileset} from '../core/tileset.ts';
-import {materialTile,propFrame} from '../core/tileset-pack.ts';
+import {materialTile,propFrame,neighbourMask,underlay} from '../core/tileset-pack.ts';
 const tileColors:Record<string,string>={water:'#4fb0e0',sand:'#ecd59a',grass:'#8fd16f',path:'#d9b46b',tree:'#3f9a55',stone:'#9a97ad'};
 const objectColors=['#ff8a7a','#ffc94d','#b9a2ff','#7ee0ff','#c98f55','#f48fd0'];
 export const tileColor=(tile:string)=>tileColors[tile]??'#77748c';
@@ -50,20 +50,23 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   const matOf=(ref:string)=>{const [pid,mid]=ref.split(':');const pack=packs.get(pid);const material=pack?.materials.find(m=>m.id===mid);return pack&&material?{pack,material}:undefined;};
   const cells=(s.materials??[]).map((ref,i)=>({ref,i,found:ref?matOf(ref):undefined})).filter(c=>c.found)
     .sort((a,b)=>a.found!.material.priority-b.found!.material.priority);
-  // Transparent edges reveal the real base material underneath, same texture.
-  const baseRef=cells.length?(cells.find(c=>c.ref.endsWith(':grama'))?.ref??cells[0].found!.pack.id+':'+cells[0].found!.pack.materials[0].id):'';
-  for(const {ref,i,found} of [...cells].sort((a,b)=>a.found!.material.priority-b.found!.material.priority)){
-    if(ref!==baseRef){
-      const base=matOf(baseRef),image=base?.pack.images.find(im=>im.id===base.material.image);
-      if(base&&image)drawTile(g,{image:image.src,columns:image.columns,tileSize:base.pack.tileSize} as Tileset,
-        materialTile(base.material,255,performance.now()),(i%s.width)*t,Math.floor(i/s.width)*t,t);
-    }
-    const x=i%s.width,y=Math.floor(i/s.width);let mask=0;
-    const dirs=[[1,0,-1],[2,1,-1],[4,1,0],[8,1,1],[16,0,1],[32,-1,1],[64,-1,0],[128,-1,-1]] as const;
-    for(const [bit,dx,dy] of dirs){const nx=x+dx,ny=y+dy;if(nx>=0&&ny>=0&&nx<s.width&&ny<s.height&&s.materials![ny*s.width+nx]===ref)mask|=bit;}
-    const image=found!.pack.images.find(im=>im.id===found!.material.image);if(!image)continue;
-    const idx=materialTile(found!.material,mask,performance.now());
-    drawTile(g,{image:image.src,columns:image.columns,tileSize:found!.pack.tileSize} as Tileset,idx,x*t,y*t,t);
+  // Transparent edges reveal the neighbour that touches each corner.
+  const grid=s.materials??[];
+  const ground=(ref:string)=>{const found=matOf(ref);return found?.material.on?found.pack.id+':'+found.material.on:ref;};
+  // Water keeps its shore; solid ground continues under anything drawn over it.
+  const joins=(other:string,own:string)=>{const a=matOf(own)?.material,b=matOf(other)?.material;return !!a&&!!b&&!a.on&&!a.blocked&&!b.blocked&&b.priority>a.priority;};
+  const paintMaterial=(ref:string,mask:number,px:number,py:number)=>{
+    const found=matOf(ref),image=found?.pack.images.find(im=>im.id===found.material.image);
+    if(found&&image)drawTile(g,{image:image.src,columns:image.columns,tileSize:found.pack.tileSize} as Tileset,materialTile(found.material,mask,performance.now()),px,py,t);
+  };
+  for(const {ref,i} of cells){
+    const x=i%s.width,y=Math.floor(i/s.width);
+    underlay(grid,s.width,s.height,x,y,ground).forEach((under,q)=>{
+      if(!under)return;
+      g.save();g.beginPath();g.rect(x*t+(q===1||q===2?t/2:0),y*t+(q>1?t/2:0),t/2,t/2);g.clip();
+      paintMaterial(under,255,x*t,y*t);g.restore();
+    });
+    paintMaterial(ref,neighbourMask(grid,s.width,s.height,x,y,joins),x*t,y*t);
   }
   // Spline paths: texture clipped by a smooth curve over the terrain.
   for(const path of s.paths??[]){
@@ -84,7 +87,15 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     g.strokeStyle='#00000022';g.lineWidth=path.width*t+6;trace();g.stroke();
     g.strokeStyle=pattern;g.lineWidth=path.width*t;trace();g.stroke();
   }
-  layer(s.details,false);layer(s.above,true);
+  {
+    const order=s.layerOrder??['terreno','detalhes','objetos','acima'];
+    for(const id of order){
+      if((s.hiddenLayers??[]).includes(id))continue;
+      if(id==='detalhes')layer(s.details,false);
+      else if(id==='acima')layer(s.above,true);
+      else {const custom=(s.customLayers??[]).find(l=>l.id===id);if(custom)layer(custom.tiles,order.indexOf(id)>order.indexOf('objetos'));}
+    }
+  }
   if(options.grid){g.strokeStyle='#211d3a2e';for(let x=0;x<=s.width;x++){g.beginPath();g.moveTo(x*t,0);g.lineTo(x*t,s.height*t);g.stroke();}for(let y=0;y<=s.height;y++){g.beginPath();g.moveTo(0,y*t);g.lineTo(s.width*t,y*t);g.stroke();}}
   const label=(text:string,cx:number,cy:number)=>{g.font=`700 ${Math.max(9,t*.28)}px Nunito,system-ui`;g.lineWidth=3;g.strokeStyle='#211d3a';g.fillStyle='#fff';g.strokeText(text,cx,cy);g.fillText(text,cx,cy);g.lineWidth=1;};
   const actors:Actor[]=options.actors??s.entities;

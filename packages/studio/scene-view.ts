@@ -12,10 +12,10 @@ import {materialTile} from '../core/tileset-pack.ts';
 import {icon} from './icons.ts';
 import {eventPicker} from './cast-view.ts';
 import type {App} from './main.ts';
-const tools=[['select','select','Seleção (mover/apagar)'],['paint','brush','Pincel'],['material','region','Material (transição automática)'],['packprop','stamp','Objeto (árvore, placa, pedra)'],['path','region','Caminho em curva'],['fill','bucket','Preencher'],['auto','region','Autotile (bordas automáticas)'],['stamp','stamp','Carimbo grande (casa)'],['collision','collision','Colisão 4×4'],['entity','person','Personagem'],['object','inventory','Objeto'],['region','select','Região com evento'],['link','link','Passagem para outro mapa'],['light','light','Iluminação'],['shadow','light','Oclusor'],['unshadow','erase','Remover oclusor'],['erase','erase','Apagar']] as const;
+const tools=[['select','select','Seleção (mover/apagar)'],['paint','brush','Pincel'],['material','material','Material (transição automática)'],['packprop','tree','Objeto (árvore, placa, pedra)'],['path','curve','Caminho em curva'],['fill','bucket','Preencher'],['auto','autotile','Autotile (bordas automáticas)'],['stamp','stamp','Carimbo grande (casa)'],['collision','collision','Colisão 4×4'],['entity','person','Personagem'],['object','packprop','Objeto'],['region','region','Região com evento'],['link','link','Passagem para outro mapa'],['light','light','Iluminação'],['shadow','occluder','Oclusor'],['unshadow','unoccluder','Remover oclusor'],['erase','erase','Apagar']] as const;
 type Tool=typeof tools[number][0];
 const modes={chao:['select','material','path','paint','fill','auto','erase'],objetos:['select','packprop','stamp','entity','object','collision','erase'],eventos:['select','region','link','light','shadow','unshadow','erase']} as const;
-const settings={mode:'chao' as keyof typeof modes,tool:'material' as Tool,layer:'tiles' as 'tiles'|'details'|'above',color:'grass',useTileset:true,auto:0,blocked:true,whole:false,entity:'',name:'Novo morador',model:'',objectType:'',region:'area-1',eventId:'',toScene:'',toX:1,toY:1,radius:3,light:'#ffd37a',zoom:1,material:'',packProp:'',pathMaterial:'',pathWidth:1.6,show:true,ruler:localStorage.getItem('freedom:ruler')!=='off'};
+const settings={mode:'chao' as keyof typeof modes,tool:'material' as Tool,layer:'tiles' as string,color:'grass',useTileset:true,auto:0,blocked:true,whole:false,entity:'',name:'Novo morador',model:'',objectType:'',region:'area-1',eventId:'',toScene:'',toX:1,toY:1,radius:3,light:'#ffd37a',zoom:1,material:'',packProp:'',pathMaterial:'',pathWidth:1.6,show:true,ruler:localStorage.getItem('freedom:ruler')!=='off'};
 export function nextId(prefix:string,used:readonly string[]){let n=1;while(used.includes(`${prefix}-${n}`))n++;return `${prefix}-${n}`;}
 let fittedFor='';
 type Rect={x:number;y:number;w:number;h:number};
@@ -107,6 +107,12 @@ export function sceneView(app:App):Node[]{
         if(preview===project)preview=structuredClone(project);
         const m=current();m.packProps=[...(m.packProps??[]).filter(o=>!(o.x===p.x&&o.y===p.y)),
           {id:nextId(prop,(m.packProps??[]).map(o=>o.id)),pack,prop,x:p.x,y:p.y}];
+        drawAll();return;
+      }
+      if((settings.tool==='paint'||settings.tool==='erase')&&!['tiles','details','above'].includes(settings.layer)){
+        if(preview===project)preview=structuredClone(project);
+        const m=current(),custom=(m.customLayers??[]).find(l=>l.id===settings.layer);
+        if(custom)custom.tiles[p.y*m.width+p.x]=settings.tool==='erase'?'':(settings.useTileset&&selection.tile!==undefined?'ts-'+selection.tileset+'-'+selection.tile:settings.color);
         drawAll();return;
       }
       preview=editMap(settings.tool==='region'?project:preview,s.id,commands(p));app.message('');drawAll();
@@ -367,10 +373,51 @@ export function sceneView(app:App):Node[]{
   };
   const addMap=()=>{const id=nextId('mapa',maps(project).map(m=>m.id));openMap(id);
     app.commit(d=>{d.project.maps=[...d.project.maps??[],{id,width:s.width,height:s.height,tileSize:s.tileSize,tiles:Array(s.width*s.height).fill(''),blocked:[],entities:[]}];});};
+  const layerRows=()=>{
+    const order=s.layerOrder??['terreno','detalhes','objetos','acima'];
+    const names:Record<string,string>={terreno:'Terreno',detalhes:'Detalhes',objetos:'Objetos',acima:'Acima'};
+    const paintId:Record<string,string>={terreno:'tiles',detalhes:'details',acima:'above'};
+    return [...order].reverse().map(id=>{
+      const custom=(s.customLayers??[]).find(l=>l.id===id);
+      const label=names[id]??custom?.name??id,hidden=(s.hiddenLayers??[]).includes(id);
+      const move=(dir:number)=>app.commit(d=>{const m=scene(d.project);const o=[...(m.layerOrder??order)];const i=o.indexOf(id),j=i+dir;
+        if(i<=0||j<=0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];m.layerOrder=o;});
+      const row=h('div',{className:'layer-row'+(id==='terreno'?' locked':''),draggable:id!=='terreno',
+        ondragstart:(e:DragEvent)=>{e.dataTransfer?.setData('text/plain',id);},
+        ondragover:(e:DragEvent)=>{if(id!=='terreno')e.preventDefault();},
+        ondrop:(e:DragEvent)=>{e.preventDefault();const from=e.dataTransfer?.getData('text/plain');if(!from||from===id)return;
+          app.commit(d=>{const m=scene(d.project);const o=[...(m.layerOrder??order)].filter(x=>x!==from);
+            o.splice(Math.max(1,o.indexOf(id)),0,from);m.layerOrder=o;});}},
+        h('button',{type:'button',className:'layer-name',ariaPressed:String(settings.layer===(paintId[id]??id)),
+          title:id==='terreno'?'Terreno fica sempre embaixo':'Clique direito: renomear ou apagar',
+          onclick:()=>{if(paintId[id]||custom){settings.layer=paintId[id]??id;app.render();}},
+          oncontextmenu:(e:MouseEvent)=>{e.preventDefault();if(!custom)return;
+            document.querySelector('.context-menu')?.remove();
+            const menu=h('div',{className:'context-menu'});menu.style.left=e.clientX+'px';menu.style.top=e.clientY+'px';
+            menu.append(
+              h('button',{type:'button',onclick:()=>{menu.remove();const name=prompt('Renomear camada',custom.name)?.trim();
+                if(name)app.commit(d=>{const l=(scene(d.project).customLayers??[]).find(x=>x.id===id);if(l)l.name=name;});}},'Renomear'),
+              h('button',{type:'button',className:'danger',onclick:()=>{menu.remove();
+                if(!confirm('Apagar a camada "'+custom.name+'"? Ctrl+Z desfaz.'))return;
+                app.commit(d=>{const m=scene(d.project);m.customLayers=(m.customLayers??[]).filter(x=>x.id!==id);
+                  m.layerOrder=(m.layerOrder??order).filter(x=>x!==id);});}},'Apagar camada'));
+            document.body.append(menu);
+            setTimeout(()=>document.addEventListener('click',()=>menu.remove(),{once:true}),0);}},label),
+        iconButton(hidden?'eyeoff':'eye',hidden?'Mostrar camada':'Esconder camada',()=>app.commit(d=>{const m=scene(d.project);
+          m.hiddenLayers=hidden?(m.hiddenLayers??[]).filter(x=>x!==id):[...(m.hiddenLayers??[]),id];})),
+        );
+      return row;
+    });
+  };
   const left=h('div',{className:'panel side'},h('h3',{},'Mapas'),
     ...maps(project).map(m=>h('button',{type:'button',title:'Clique direito: renomear ou apagar',ariaPressed:String(m.id===s.id),onclick:()=>{openMap(m.id);app.render();},oncontextmenu:(e:MouseEvent)=>mapMenu(e,m)},m.id+(m===project.scene?' (início)':''))),
     iconButton('new','Novo mapa',addMap),
-    h('h3',{},'Camada'),...([['tiles','Chão'],['details','Detalhes'],['above','Acima']] as const).map(([id,label])=>h('button',{type:'button',ariaPressed:String(settings.layer===id),onclick:()=>{settings.layer=id;app.render();}},label)),
+    h('h3',{},'Camadas'),...layerRows(),iconButton('new','Nova camada',()=>{
+      const id=nextId('camada',[...(s.customLayers??[]).map(l=>l.id),'terreno','detalhes','objetos','acima']);
+      settings.layer=id;
+      app.commit(d=>{const m=scene(d.project);m.customLayers=[...(m.customLayers??[]),{id,name:'Camada '+id.split('-')[1],tiles:Array(m.width*m.height).fill('')}];
+        m.layerOrder=[...(m.layerOrder??['terreno','detalhes','objetos','acima']),id];});
+    },{},true),
     h('h3',{},'Efeitos iniciais'),h('p',{},s.startEffectsId??'Nenhum'),iconButton('light','Efeitos no cenário',()=>app.go('effects'),{},true),s.startEffectsId?iconButton('trash','Desvincular efeitos',()=>run({type:'scene.effects.set',recipeId:null})):null,
     h('h3',{},'Tamanho'),h('div',{className:'row'},width,'×',height,iconButton('save','Redimensionar',()=>run({type:'scene.resize',width:Number(width.value),height:Number(height.value),fill:''}))));
   const toolButton=([id,i,label]:typeof tools[number])=>{const b=iconButton(i,label,()=>pick(id));b.setAttribute('aria-pressed',String(settings.tool===id));return b;};
@@ -381,14 +428,11 @@ export function sceneView(app:App):Node[]{
     ...tools.filter(([id])=>(modes[settings.mode] as readonly string[]).includes(id)).map(toolButton),
     h('span',{className:'spacer'}),
     iconButton('zoomout','Afastar (Ctrl + roda)',()=>zoomBy(1/1.25)),zoomLabel,iconButton('zoomin','Aproximar (Ctrl + roda)',()=>zoomBy(1.25)));
-  const layerName={tiles:'Chão',details:'Detalhes',above:'Acima'}[settings.layer];
-  const status=h('div',{className:'statusbar'},
-    h('span',{},s.id+(s===project.scene?' (início)':'')),h('span',{},s.width+' × '+s.height+' tiles'),
-    h('span',{},'Camada: '+layerName),h('span',{},tools.find(x=>x[0]===settings.tool)![2]),
+  const layerName=({tiles:'Terreno',details:'Detalhes',above:'Acima'} as Record<string,string>)[settings.layer]??(s.customLayers??[]).find(l=>l.id===settings.layer)?.name??settings.layer;
+  const status=h('div',{className:'statusbar slim'},
     h('span',{className:'spacer'}),
     h('label',{className:'row'},h('input',{type:'checkbox',checked:settings.ruler,onchange:()=>{settings.ruler=!settings.ruler;localStorage.setItem('freedom:ruler',settings.ruler?'on':'off');paintRulers();}}),'Régua'),
-    h('label',{className:'row'},h('input',{type:'checkbox',checked:settings.show,onchange:()=>{settings.show=!settings.show;app.render();}}),'Regiões e passagens'),
-    iconButton('zoomout','Afastar',()=>zoomBy(1/1.25)),h('span',{className:'zoom-label'},Math.round(settings.zoom*100)+'%'),iconButton('zoomin','Aproximar',()=>zoomBy(1.25)));
+    h('label',{className:'row'},h('input',{type:'checkbox',checked:settings.show,onchange:()=>{settings.show=!settings.show;app.render();}}),'Regiões e passagens'));
   const rail=h('div',{className:'mode-rail'},...([['chao','map','Terreno'],['objetos','stamp','Objetos'],['eventos','book','Eventos']] as const).map(([id,i,label])=>{
     const b=h('button',{type:'button',className:'mode-button',title:label,onclick:()=>{settings.mode=id;settings.tool=modes[id][1] as Tool;app.render();}},icon(i),h('span',{},label));
     b.setAttribute('aria-pressed',String(settings.mode===id));return b;}));

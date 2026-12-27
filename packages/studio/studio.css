@@ -127,3 +127,33 @@ header nav{overflow:hidden;flex-wrap:nowrap}#fx-game canvas{width:100%;height:au
 .mode-button[aria-pressed=true]{background:var(--gold);color:#211d3a;border-color:var(--gold)}
 
 .map-area{flex:1;display:flex;gap:8px;min-height:0}.mode-rail{display:flex;flex-direction:column;gap:8px;padding:8px 6px;background:var(--panel);border:1px solid var(--line);border-radius:14px;height:fit-content}.mode-rail .mode-button{display:grid;justify-items:center;gap:3px;border-radius:12px;padding:9px 7px;font-size:11px}.mode-rail .mode-button svg{width:22px;height:22px}.thumb-grid{display:flex;flex-wrap:wrap;gap:8px}.thumb-button{display:grid;justify-items:center;gap:4px;padding:7px;border-radius:12px}.thumb{width:48px;height:48px;border-radius:8px;background-repeat:no-repeat;image-rendering:pixelated;background-color:#0003}
+.layer-row{display:flex;align-items:center;gap:2px}.layer-row .layer-name{flex:1;text-align:left}
+.layer-row{gap:4px;padding:2px 4px;border-radius:8px;cursor:grab}
+.layer-row:hover{background:#ffffff0d}
+.layer-row .layer-name{background:none;border:0;color:var(--text);padding:6px 8px;font:700 13px Nunito,system-ui;cursor:pointer;border-radius:6px}
+.layer-row .layer-name[aria-pressed=true]{background:#ffc94d;color:#211d3a}
+.layer-row button{box-shadow:none}
+.layer-row.locked{cursor:default;opacity:.55}
+.layer-row.locked .layer-name{color:var(--muted)}
+.layer-row.locked .layer-name{background:#3a3654;color:#cfc9e8}
+.layer-row.locked .layer-name[aria-pressed=true]{background:#4a4568;color:#fff}
+.layer-row.locked{opacity:1}
+.layer-row.locked .layer-name[aria-pressed=true]{background:#ffc94d;color:#211d3a;box-shadow:inset 4px 0 0 #211d3a}
+.layer-row.locked .layer-name[aria-pressed=true]::after{content:' · ativa';font-weight:800}
+.layer-row.locked .layer-name[aria-pressed=true]{background:#3a3654;color:#fff;box-shadow:none;outline:2px solid #ffc94d;outline-offset:-2px}
+.layer-row.locked .layer-name[aria-pressed=true]::after{content:''}
+.statusbar.slim{padding:3px 10px;font-size:11px;gap:14px;min-height:0}
+.statusbar.slim label{font-size:11px;gap:5px}
+.statusbar.slim input[type=checkbox]{width:13px;height:13px}
+button svg{width:18px;height:18px}
+.mode-rail .mode-button svg{width:18px;height:18px}
+button svg{width:11px;height:11px}
+.mode-rail .mode-button svg{width:11px;height:11px}
+button svg{width:17px;height:17px}
+.mode-rail .mode-button svg{width:17px;height:17px}
+.sprites-embed{grid-template-columns:250px 1fr 250px!important}
+.sprites-embed .workspace{order:0}
+.sprites-embed h1{font-size:15px}.sprites-embed h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.sprites-embed label{font-size:12px}
+#fx-game{width:100%;aspect-ratio:16/10}
+#fx-game canvas{width:100%!important;height:100%!important}

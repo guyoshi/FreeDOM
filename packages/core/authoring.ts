@@ -1,6 +1,6 @@
 /** Shared project/module authoring API: pure, schema-validated, no filesystem or Phaser. */
 import * as z from 'zod';
-import {projectSchema,validateProject,projectSettingsSchema,projectMetadataSchema,characterIds} from './model.ts';
+import {projectSchema,validateProject,projectSettingsSchema,projectMetadataSchema} from './model.ts';
 import {ensureBaseTileset} from './base-tileset.ts';
 import {moduleCatalogue} from './modules.ts';
 import {editScene,sceneCommandSchema} from './scene-editor.ts';
@@ -13,7 +13,7 @@ const required=['phaser','zod','core'];
 export const createProjectSchema=z.strictObject({id,title:z.string().min(1).max(200),width:size,height:size,tileSize:z.number().int().min(1).max(512).default(32),fill:z.union([id,z.literal('')]).default(''),profile:z.literal('2d').default('2d'),mobile:z.boolean().default(false)});
 export const moduleSelectionSchema=z.strictObject({profile:z.literal('2d'),enabled:z.array(id).max(100),requested:z.array(id).max(100)});
 const recipeSchema=z.strictObject({id,steps:z.array(z.unknown()).max(100)});
-export const workspaceSchema=z.strictObject({schemaVersion:z.literal(1),project:projectSchema,modules:moduleSelectionSchema,rules:rulesSchema.default({schemaVersion:1,attributes:[],objectTypes:[],autonomy:[]}),recipes:z.array(recipeSchema).max(501)});
+export const workspaceSchema=z.object({schemaVersion:z.literal(1),project:projectSchema,modules:moduleSelectionSchema,rules:rulesSchema.default({schemaVersion:1,attributes:[],objectTypes:[],autonomy:[]}),recipes:z.array(recipeSchema).max(501)});
 export type Workspace=z.infer<typeof workspaceSchema>;
 const catalog=new Map(moduleCatalogue().map(m=>[m.id,m]));
 export function defaultModuleSelection(){return {profile:'2d' as const,enabled:[...catalog.values()].filter(m=>m.profiles.includes('2d')&&['integrated','partial'].includes(m.availability)).map(m=>m.id).sort(),requested:[]};}
@@ -34,7 +34,7 @@ export function validateWorkspace(input:unknown):Workspace{
   if(!startup)throw Error('Missing scene startup effects recipe: '+scene.startEffectsId);
   if(startup.steps.some(s=>!s||typeof s!=='object'||!('action'in s)||typeof s.action!=='string'||(!s.action.startsWith('lighting.')&&!s.action.startsWith('audio.')&&!['daynight.set','weather.set','filter.set','material.set','fx.clear','particles.burst','wait','camera.shake','camera.flash','transition.fade'].includes(s.action))))throw Error('Scene startup recipe must contain presentation actions only');
  }
- if(w.recipes.length)validateRecipe(w.recipes[0],characterIds(w.project),w.recipes.slice(1));
+ if(w.recipes.length)validateRecipe(w.recipes[0],[...new Set([w.project.scene,...w.project.maps??[]].flatMap(m=>m.entities.map(e=>e.id)))],w.recipes.slice(1));
  return w;
 }
 export function importProject(input:unknown):Workspace{

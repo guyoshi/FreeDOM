@@ -27,7 +27,7 @@ export const sceneSchema=z.strictObject({
   occluders:z.array(pointSchema).max(1000000).optional(),
   blocked:z.array(pointSchema).max(1000000),entities:z.array(entitySchema).max(1000000),
   objects:z.array(objectSchema).max(100000).optional(),regions:z.array(regionSchema).max(10000).optional(),
-  details:layer.optional(),above:layer.optional(),
+  details:layer.optional(),above:layer.optional(),customLayers:z.array(z.strictObject({id:identifier,name:z.string().max(60),tiles:layer})).max(32).optional(),layerOrder:z.array(identifier).max(40).optional(),hiddenLayers:z.array(identifier).max(40).optional(),
   /** Per-cell collision override for tile masks. */
   masks:z.array(pointSchema.extend({mask:integer.min(0).max(65535)})).max(100000).optional(),
   props:z.array(propSchema).max(10000).optional(),

@@ -39,7 +39,9 @@ export const materialSchema=z.strictObject({
   /** Extra frames after the variants, cycled for animated terrain (water). */
   frames:int.min(1).max(16).default(1),fps:z.number().min(0).max(30).default(0),
   /** Whole-tile collision for this material; edges refine it per variant. */
-  blocked:z.boolean().default(false),slow:z.boolean().default(false)
+  blocked:z.boolean().default(false),slow:z.boolean().default(false),
+  /** Ground material this one grows on (tall grass on grass): shows under its edges. */
+  on:id.optional()
 });
 /** A transparent object placed over the ground: tree, sign, cave mouth... */
 export const propDefSchema=z.strictObject({
@@ -71,6 +73,29 @@ export function materialTile(material:Material,mask:number,nowMs=0):number{
   const frame=material.frames>1&&material.fps>0?Math.floor(nowMs/1000*material.fps)%material.frames:0;
   return material.variants+frame*47+blobVariant(mask);
 }
+/** Neighbour mask. Outside the map counts as the same material, so terrain runs
+ * off the edge without a border. `joins` marks neighbours that draw their own
+ * edge on top of this cell, so it continues under them. */
+export function neighbourMask(cells:readonly string[],width:number,height:number,x:number,y:number,joins:(other:string,own:string)=>boolean=()=>false):number{
+  const own=cells[y*width+x];let mask=0;
+  const dirs=[[1,0,-1],[2,1,-1],[4,1,0],[8,1,1],[16,0,1],[32,-1,1],[64,-1,0],[128,-1,-1]] as const;
+  for(const [bit,dx,dy] of dirs){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=width||ny>=height||cells[ny*width+nx]===own||joins(cells[ny*width+nx],own))mask|=bit;}
+  return mask;
+}
+/** What shows through the transparent edges of a cell, per quadrant
+ * (NW, NE, SE, SW): the neighbour that actually touches that corner.
+ * `ground` maps a material to the one it grows on. '' means nothing. */
+export function underlay(cells:readonly string[],width:number,height:number,x:number,y:number,ground:(ref:string)=>string):string[]{
+  const own=cells[y*width+x];
+  if(ground(own)!==own)return Array(4).fill(ground(own));
+  return ([[-1,-1],[1,-1],[1,1],[-1,1]] as const).map(([dx,dy])=>{
+    for(const [ox,oy] of [[0,dy],[dx,0],[dx,dy]]){
+      const nx=x+ox,ny=y+oy;if(nx<0||ny<0||nx>=width||ny>=height)continue;
+      const other=cells[ny*width+nx];if(other&&ground(other)!==own)return ground(other);
+    }
+    return '';
+  });
+}
 export function propFrame(prop:PropDef,nowMs=0):number{
   return prop.frames>1&&prop.fps>0?Math.floor(nowMs/1000*prop.fps)%prop.frames:0;
 }
@@ -85,6 +110,7 @@ export function validatePack(pack:TilesetPack):string[]{
     const image=images.get(item.image);
     if(!image){errors.push(item.id+': imagem não existe: '+item.image);continue;}
     const total=image.columns*image.rows;
+    if('on' in item&&item.on&&!pack.materials.some(m=>m.id===item.on))errors.push(item.id+': material de base não existe: '+item.on);
     if('variants' in item&&item.variants+47*item.frames>total)
       errors.push(item.id+': variantes/quadros não cabem na imagem');
     if('x' in item&&(item.x+item.w*item.frames>image.columns||item.y+item.h>image.rows))

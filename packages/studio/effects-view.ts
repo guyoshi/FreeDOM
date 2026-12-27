@@ -12,6 +12,7 @@ import {validateProject} from '../core/model.ts';
 import type {Project} from '../core/model.ts';
 import {sceneOccluders} from '../core/lighting.ts';
 import {TileViewport} from '../runtime-phaser/map-preview.ts';
+import {drawScene} from './canvas.ts';
 import {attachNormal} from '../runtime-phaser/normal-textures.ts';
 import {benchmarkProject} from '../core/benchmark-map.ts';
 import {assetUrl,listLibrary,saveAsset} from '../runtime-phaser/library-client.ts';
@@ -74,6 +75,12 @@ class Lab extends Phaser.Scene{
   c.setZoom(Math.max(8/t,Math.min(1,640/(map.width*t),448/(map.height*t))));
   c.centerOn(Math.min(map.width*t/2,320/c.zoom),Math.min(map.height*t/2,224/c.zoom));
   this.mapView=new TileViewport(this,this.fx,map,project.tilesets);
+  // Background is the real editor drawing: materials, curved paths and props included.
+  {const bg=document.createElement('canvas');drawScene(bg,project,map,{});
+   const key='freedom:fx:map-bg';if(this.textures.exists(key))this.textures.remove(key);
+   this.textures.addCanvas(key,bg);
+   this.add.image(0,0,key).setOrigin(0,0).setDisplaySize(map.width*t,map.height*t).setDepth(0.5);
+}
   // Placeholders use real map and IDs. Preview displays at most 2,000 authored objects/entities.
   const block=this.placeholder('freedom:preview:object','#a77b4c',false),person=this.placeholder('freedom:preview:person','#efc692',true);
   for(const o of (map.objects??[]).slice(0,2000))this.art.set(o.id,lit(this.add.image((o.x+.5)*t,(o.y+.5)*t,block).setDisplaySize(t*.7,t*.7).setDepth((o.y+.8)*t)));
