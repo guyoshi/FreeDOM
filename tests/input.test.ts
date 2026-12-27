@@ -25,7 +25,7 @@ test('click to walk routes around walls and stops beside a target',()=>{
   const game0=new Game(w.project,w.rules),me=game0.position;
   const project=editScene(w.project,[{type:'light.point',x:0,y:0,radius:1,color:'#ffffff'}]);
   const game=new Game(project,w.rules);
-  const route=game.route({x:me.x+3,y:me.y})!;
+  const route=game.route({x:me.x,y:me.y+3})!;
   assert.equal(route.path.length,3);
   assert.equal(route.face,undefined);
   assert.equal(game.route({x:99,y:99}),null);

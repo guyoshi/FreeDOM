@@ -6,6 +6,9 @@ import type {Project,Scene,Point} from './model.ts';
 import type {Rules} from './rules.ts';
 import {collisionOf} from './collision.ts';
 import {findPath} from './pathfinding.ts';
+import {canStand} from './movement.ts';
+import {think,newMind,ticksPerStep} from './behavior.ts';
+import type {Mind} from './behavior.ts';
 export type Direction='up'|'down'|'left'|'right';
 const delta:Record<Direction,Point>={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
 export type GameEvent=SimEvent|{type:'region.entered';entityId:string;regionId:string;eventId?:string}|{type:'map.entered';mapId:string};
@@ -14,6 +17,8 @@ export type GameSave={schemaVersion:1;mapId:string;sims:Record<string,unknown>};
 export class Game{
   private project:Project;private rules:Rules;private sims=new Map<string,Simulation>();private crossing=false;private wading=false;
   readonly playerId:string;
+  /** Where the player is inside its cell, measured from the centre. */
+  private offset={x:0,y:0,cell:''};private minds=new Map<string,Mind>();
   mapId:string;facing:Direction='down';
   constructor(project:Project,rules:Rules,saved?:GameSave){
     this.project=structuredClone(project);this.rules=structuredClone(rules);
@@ -49,15 +54,87 @@ export class Game{
   private instance(id:string){return id===this.playerId?this.project.scene.entities.find(e=>e.id===id):this.map.entities.find(e=>e.id===id);}
   get position():Point{const e=this.sim.state().world.entities.find(x=>x.id===this.playerId)!;return {x:e.x,y:e.y};}
   characters(){
-    const names=new Map(this.allMaps().flatMap(m=>m.entities.map(e=>[e.id,e.name] as const)));
-    return this.sim.state().world.entities.map(e=>{const a=this.sim.activity(e.id);return {id:e.id,name:names.get(e.id)??e.id,x:e.x,y:e.y,label:a.label,progress:a.progress};});
+    const all=new Map(this.allMaps().flatMap(m=>m.entities.map(e=>[e.id,e] as const))),player=this.position;
+    return this.sim.state().world.entities.map(e=>{
+      const a=this.sim.activity(e.id),def=all.get(e.id),b=def?.behavior;
+      // Who only watches turns to the player when close.
+      const dx=player.x-e.x,dy=player.y-e.y,watching=b?.type==='look'&&Math.max(Math.abs(dx),Math.abs(dy))<=(b.radius??3)&&(dx||dy);
+      return {id:e.id,name:def?.name??e.id,x:e.x,y:e.y,label:a.label,progress:a.progress,
+        stepMs:b&&b.type!=='fixed'&&b.type!=='look'?ticksPerStep(this.speedOf(e.id))*300:undefined,
+        look:watching?(Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down')) as Direction:undefined};
+    });
+  }
+  /** Player position in tiles (cell units, top-left based), including the part of a step already walked. */
+  get precise():Point{
+    const p=this.position,inside=this.offset.cell===this.mapId+':'+key(p);
+    return {x:p.x+(inside?this.offset.x:0),y:p.y+(inside?this.offset.y:0)};
+  }
+  /** Free movement in any direction (vx, vy from -1 to 1) for `seconds`; the grid cell follows the centre. */
+  walk(vx:number,vy:number,seconds:number,run=false):{moved:boolean;events:GameEvent[]}{
+    const length=Math.hypot(vx,vy),events:GameEvent[]=[];
+    if(!length||!(seconds>0))return {moved:false,events};
+    vx/=length;vy/=length;
+    this.facing=Math.abs(vx)>Math.abs(vy)+.01?(vx<0?'left':'right'):Math.abs(vy)>Math.abs(vx)+.01?(vy<0?'up':'down'):
+      this.facing===(vx<0?'left':'right')||this.facing===(vy<0?'up':'down')?this.facing:(vx<0?'left':'right');
+    const collision=collisionOf(this.project,this.map,this.map.objects??[]);
+    const others=this.sim.state().world.entities.filter(e=>e.id!==this.playerId);
+    // Steering cancels whatever the character was told to do.
+    if(this.sim.state().orders.some(o=>(o.assignee??o.input.agentId)===this.playerId&&(o.status==='queued'||o.status==='active')))this.sim.place(this.playerId,this.position);
+    const at=this.precise,start=this.position;
+    let distance=(this.speedOf(this.playerId)??5.5)*(run?1.8:1)*Math.min(seconds,.1)*(collision.slow(start.x,start.y)?.5:1),moved=false;
+    let center={x:at.x+.5,y:at.y+.5};
+    const map=this.mapId;
+    const tryTo=(to:Point):boolean=>{
+      if(!canStand(collision,center,to,others))return false;
+      const from=this.position,cell={x:Math.floor(to.x),y:Math.floor(to.y)};
+      if(key(cell)!==key(from)){
+        if(!collision.canStep(from,cell)||!this.sim.place(this.playerId,cell))return false;
+        events.push(...this.arrivals(from,cell));
+        const link=this.map.links?.find(l=>key(l)===key(cell));
+        if(link&&!this.crossing){events.push(...this.travel(link.toScene,{x:link.toX,y:link.toY}));return true;}
+      }
+      center=to;this.offset={x:to.x-cell.x-.5,y:to.y-cell.y-.5,cell:this.mapId+':'+key(cell)};
+      return true;
+    };
+    while(distance>1e-6&&this.mapId===map){
+      const step=Math.min(.2,distance);distance-=step;
+      let any=false;
+      if(vx&&tryTo({x:center.x+vx*step,y:center.y}))any=true;
+      if(vy&&this.mapId===map&&tryTo({x:center.x,y:center.y+vy*step}))any=true;
+      // Slip around a corner when walking straight into its edge (narrow doors).
+      if(!any&&(!vx||!vy)){
+        const axis=vx?'y':'x',off=center[axis]-Math.floor(center[axis])-.5;
+        const aligned={...center,[axis]:center[axis]-Math.sign(off)*Math.min(Math.abs(off),step)};
+        const ahead={x:aligned.x+vx*(.5),y:aligned.y+vy*(.5)};
+        if(Math.abs(off)>.01&&collision.passable({x:Math.floor(ahead.x),y:Math.floor(ahead.y)})&&tryTo(aligned))any=true;
+      }
+      if(!any)break;
+      moved=true;
+    }
+    return {moved,events};
+  }
+  /** How each character with a behaviour moves on this tick. */
+  private behave(){
+    const state=this.sim.state(),map=this.map,collision=collisionOf(this.project,map,map.objects??[]);
+    const player=this.position,busy=new Set(state.orders.filter(o=>o.status==='queued'||o.status==='active').map(o=>o.assignee??o.input.agentId));
+    const cells=new Map(state.world.entities.map(e=>[e.id,{x:e.x,y:e.y}]));
+    for(const [id,me] of cells){
+      const e=map.entities.find(x=>x.id===id);
+      if(id===this.playerId||!e?.behavior||busy.has(id))continue;
+      const mindKey=map.id+':'+id,mind=this.minds.get(mindKey)??newMind();this.minds.set(mindKey,mind);
+      const occupied=new Set([...cells].filter(([other])=>other!==id).map(([,p])=>key(p)));
+      for(const o of map.objects??[])occupied.add(key(o));
+      for(const l of map.links??[])occupied.add(key(l));
+      const to=think(mindKey,e.behavior,mind,{me,home:{x:e.x,y:e.y},player,collision,occupied,width:map.width,height:map.height},this.speedOf(id));
+      if(to&&this.sim.place(id,to))cells.set(id,to);
+    }
   }
   private arrivals(before:Point,after:Point):GameEvent[]{
     return enteredRegions(this.map.regions??[],before,after).map(r=>({type:'region.entered' as const,entityId:this.playerId,regionId:r.id,eventId:r.eventId}));
   }
   /** One grid step from player input. Returns what happened because of it. */
   move(direction:Direction):GameEvent[]{
-    this.facing=direction;
+    this.facing=direction;this.offset.cell='';
     const from=this.position,d=delta[direction],to={x:from.x+d.x,y:from.y+d.y};
     const collision=collisionOf(this.project,this.map,this.map.objects??[]);
     if(!collision.canStep(from,to))return [];
@@ -124,7 +201,7 @@ export class Game{
     const others=this.sim.state().world.entities.filter(e=>e.id!==this.playerId),occupied=new Set(others.map(key));
     const target=occupied.has(key(cell))||!!map.objects?.some(o=>key(o)===key(cell));
     const beside=(p:Point)=>Math.abs(p.x-cell.x)+Math.abs(p.y-cell.y)===1;
-    const path=findPath(me,target?beside:p=>key(p)===key(cell),map.width,map.height,occupied,(a,b)=>collision.canStep(a,b));
+    const path=findPath(me,target?beside:p=>key(p)===key(cell),map.width,map.height,occupied,(a,b)=>collision.canStep(a,b),true);
     if(!path)return null;
     if(!target)return {path};
     const end=path.at(-1)??me;
@@ -134,7 +211,7 @@ export class Game{
   /** What the player is facing, or anything else next to them. */
   interact():Interaction{
     const me=this.position,f=delta[this.facing];
-    const around=[f,...Object.values(delta).filter(d=>d!==f)].map(d=>({x:me.x+d.x,y:me.y+d.y}));
+    const around=[f,...Object.values(delta).filter(d=>d!==f),{x:-1,y:-1},{x:1,y:-1},{x:-1,y:1},{x:1,y:1}].map(d=>({x:me.x+d.x,y:me.y+d.y}));
     const state=this.sim.state();
     for(const cell of around){
       const other=state.world.entities.find(e=>e.id!==this.playerId&&key(e)===key(cell));
@@ -152,6 +229,7 @@ export class Game{
   }
   tick():GameEvent[]{
     const before=this.position,events:GameEvent[]=[...this.sim.tick()];
+    this.behave();
     const after=this.position;
     if(key(before)!==key(after)){
       const link=this.map.links?.find(l=>key(l)===key(after));

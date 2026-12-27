@@ -3,12 +3,13 @@ import * as z from 'zod';
 import {tilesetSchema} from './tileset.ts';
 import {controlsSchema} from './input.ts';
 import {uiSchema} from './ui.ts';
+import {behaviorSchema} from './behavior-schema.ts';
 import {characterSchema,speedSchema,validateCharacter} from './characters.ts';
 const identifier=z.string().regex(/^[a-z][a-z0-9_-]*$/);
 const integer=z.number().int();
 export const pointSchema=z.strictObject({x:integer,y:integer});
 /** `model` points to a character model; `speed` overrides it for this instance only. */
-export const entitySchema=pointSchema.extend({id:identifier,name:z.string(),eventId:identifier.optional(),model:identifier.optional(),speed:speedSchema.optional()});
+export const entitySchema=pointSchema.extend({id:identifier,name:z.string(),eventId:identifier.optional(),model:identifier.optional(),speed:speedSchema.optional(),behavior:behaviorSchema.optional()});
 /** Optional authoring layers: additive, so existing schemaVersion 1 projects stay valid. */
 export const objectSchema=pointSchema.extend({id:identifier,type:identifier,eventId:identifier.optional()});
 export const regionSchema=pointSchema.extend({id:identifier,width:integer.min(1),height:integer.min(1),eventId:identifier.optional()});

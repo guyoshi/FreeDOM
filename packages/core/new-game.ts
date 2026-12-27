@@ -17,7 +17,14 @@ export function newGame(template:TemplateId,title:string,width=20,height=14):Wor
   const scene=w.project.scene,spec=gameTemplates.find(t=>t.id===template)!;
   w.project.systems=[...spec.systems];
   scene.entities=[{id:'player',name:'Jogador',x:3,y:3}];
-  w.recipes=[{id:'boas-vindas',steps:[{action:'dialogue.show',speaker:'Guia',text:'Bem-vindo!'}]}];
+  // Every new game already talks, asks and answers.
+  w.recipes=[
+    {id:'boas-vindas',steps:[{action:'dialogue.choose',speaker:'Morador',text:'Olá! Quer uma [highlight]dica[/highlight]?',choices:[{id:'sim',text:'Quero'},{id:'nao',text:'Agora não'}],storeAs:'dica'},
+      {action:'event.if',key:'dica',equals:'sim',then:'dica-sim',else:'dica-nao'}]},
+    {id:'dica-sim',steps:[{action:'dialogue.show',speaker:'Morador',text:'Ande com as setas ou WASD, até na diagonal.[page]Aperte E para interagir e Esc para pausar.'},{action:'toast.show',text:'Dica aprendida!',style:'success'}]},
+    {id:'dica-nao',steps:[{action:'dialogue.show',speaker:'Morador',text:'Tudo bem. Até já!'}]},
+    {id:'patrulha',steps:[{action:'dialogue.show',speaker:'Guarda',text:'Estou de ronda. Circulando!'}]}
+  ];
   if(template==='farm'){
     w.rules={schemaVersion:1,attributes:[{id:'energy',max:1000,initial:800,perTick:-2}],
       objectTypes:[{id:'crop',label:'Plantação',interactions:[{id:'harvest',label:'Colher',work:4,skill:'farming',requires:[],gives:[{item:'vegetable',count:2}],effects:[],cooldown:30}]},
@@ -28,7 +35,11 @@ export function newGame(template:TemplateId,title:string,width=20,height=14):Wor
   if(template==='rpg'||template==='adventure'){
     w.rules={schemaVersion:1,attributes:[],objectTypes:[{id:'chest',label:'Baú',interactions:[{id:'open',label:'Abrir',work:1,requires:[],gives:[{item:'key',count:1}],effects:[],cooldown:100000}]}],autonomy:[]};
     scene.objects=[{id:'chest-1',type:'chest',x:8,y:5}];
-    scene.entities.push({id:'npc-1',name:'Morador',x:6,y:3,eventId:'boas-vindas'});
   }
+  // Two characters that already behave: one wanders, one patrols. Small maps get what fits.
+  const taken=new Set((scene.objects??[]).map(o=>o.x+','+o.y));
+  const add=(e:(typeof scene.entities)[number])=>{if(e.x<width&&e.y<height&&!taken.has(e.x+','+e.y))scene.entities.push(e);};
+  add({id:'npc-1',name:'Morador',x:6,y:3,eventId:'boas-vindas',behavior:{type:'wander',radius:2,pauseMs:2000}});
+  if(width>=12&&height>=8)add({id:'npc-2',name:'Guarda',x:width-4,y:height-4,eventId:'patrulha',behavior:{type:'patrol',pauseMs:900,points:[{x:width-9,y:height-4},{x:width-9,y:height-2},{x:width-4,y:height-2}]}});
   return validateWorkspace(w);
 }

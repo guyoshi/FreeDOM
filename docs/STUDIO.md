@@ -9,7 +9,7 @@
 - Personagens e objetos: evento "ao interagir" criado e editado no próprio painel.
 - História: catálogo com busca, formulários, modelos de evento, ramos, renomear com referências, prévia e "Ver no jogo".
 - Sistemas: interruptores, necessidades, tipos de objeto, ações (itens, efeitos, estados, habilidade) e comportamento autônomo por formulário; JSON apenas em "Avançado".
-- Testar jogo: WASD/setas, E para interagir, ordens opcionais, indicadores de ação e progresso, save/load. `/game.html` roda o mesmo `core/game.ts` no Phaser, com câmera e efeitos reais.
+- Testar jogo: WASD/setas (movimento livre em 8 direções), Esc abre o menu de pausa, E para interagir, ordens opcionais, indicadores de ação e progresso, save/load. `/game.html` roda o mesmo `core/game.ts` no Phaser, com câmera e efeitos reais.
 
 Contratos: `core/tileset.ts`, `core/collision.ts` (única autoridade de colisão), `core/game.ts`, `core/rules.ts`. Save de simulação é v2; v1 é migrado na leitura. CLI: `npm run scene-edit`, `npm run simulate`.
 
@@ -41,7 +41,7 @@ Seções simples para iluminação, shaders, partículas, transições, clima, c
 
 ## Controles (Sistemas → Controles)
 
-Jogo e eventos usam nomes de ação, nunca teclas. Cada ação aceita várias entradas (teclado, controle, mouse, botão na tela), capturadas ao apertar. Preset inicial "Top-down padrão"; conflitos são avisados. Ações criadas pelo autor executam um evento ao apertar, soltar ou segurar. "Clicar ou tocar no mapa" anda e interage em game.html. O toque aparece em telas touch ou com `game.html?touch`. No "Testar jogo" do editor valem teclado e controle; menu, toque e clique para andar só em game.html. Dados em `project.controls` (opcional; projetos antigos usam o preset).
+Jogo e eventos usam nomes de ação, nunca teclas. Cada ação aceita várias entradas (teclado, controle, mouse, botão na tela), capturadas ao apertar. Preset inicial "Top-down padrão"; conflitos são avisados. Ações criadas pelo autor executam um evento ao apertar, soltar ou segurar. "Clicar ou tocar no mapa" anda e interage em game.html. O toque aparece em telas touch ou com `game.html?touch`. No "Testar jogo" do editor valem teclado e controle; toque e clique para andar só em game.html. Dados em `project.controls` (opcional; projetos antigos usam o preset).
 
 ## Telas do jogo (aba Telas)
 
@@ -58,7 +58,7 @@ Aba **Personagens e objetos → Modelos de personagem**. O modelo guarda aparên
 - Velocidade: jogador em blocos por segundo (correr dobra); personagens simulados andam no máximo 1 bloco por tick (~3,3/s).
 - IA/CLI, mesma validação do editor: `npm run characters -- projeto.json comandos.json [--write]`. Comandos: `character.put`, `character.sheet`, `character.atlas`, `character.clip`, `character.assign`, `character.remove` (em `sheet`/`atlas`, `"file":"heroi.png"`).
 
-Ainda não: atributos/inventário/diálogo no modelo, comportamentos, sons e luz por personagem. No "Testar jogo" do editor o sprite aparece parado; a animação roda em "Abrir no Phaser".
+Ainda não: atributos/inventário/diálogo no modelo, sons e luz por personagem. No "Testar jogo" do editor o sprite aparece parado; a animação roda em "Abrir no Phaser".
 
 ## Diálogos, popups e alertas
 Prontos em todo projeto; ajuste na aba Telas (balão ou caixa, letras por segundo, posição e duração dos alertas, botões de teste).
@@ -66,3 +66,10 @@ Prontos em todo projeto; ajuste na aba Telas (balão ou caixa, letras por segund
 - Balão sobre o personagem (escolha-o no passo, ou use o nome dele em "Quem fala").
 - Escolhas, popup de aviso, confirmação sim/não (cancelar = não) e alerta no topo que não pausa o jogo.
 - Itens novos no inventário geram alerta automaticamente no jogo (game.html).
+
+## Movimento, NPCs e pausa (CRIADO, TESTAR)
+
+- Jogador: movimento livre (não preso à grade) em 8 direções, desliza em paredes; 5,5 blocos/s, ×1,8 correndo, ×0,5 em terreno lento.
+- Comportamento por personagem (Personagens e objetos): parado, olhando em volta, andar ao acaso (raio), patrulhar pontos, seguir ou fugir do jogador; pausa configurável. NPCs andam de bloco em bloco, com diagonais, sem cortar quinas. Comando: `entity.behavior`.
+- Jogo novo já vem com Morador (anda ao acaso, faz pergunta com escolha) e Guarda (patrulha; mapas a partir de 12×8).
+- Pausa: Esc ou botão "Pausa"; as telas Pausa e Inventário são editáveis na aba Telas (abrem também com Tab/M).

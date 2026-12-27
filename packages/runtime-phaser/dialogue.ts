@@ -4,7 +4,7 @@ export type DialogueOptions={
   /** Letters per second; 0 writes the whole text at once. */
   speed:number;style:'balloon'|'box';
   /** Where the speaker's head is on screen, when a balloon can be anchored. */
-  anchor?:(entityId:string|undefined,speaker:string)=>{x:number;y:number}|undefined;
+  anchor?:(entityId:string|undefined,speaker:string)=>{x:number;y:number;below?:number}|undefined;
 };
 type Button={id:string;text:string;role?:'continue'|'cancel'|'choice'};
 type Request={title:string;line:string;buttons:Button[];kind:'talk'|'popup';required:boolean;signal?:AbortSignal;entityId?:string};
@@ -72,7 +72,7 @@ export class DialogueView{
         d.classList.toggle('ui-balloon',!!at);
         if(at){
           const w=d.offsetWidth,h=d.offsetHeight,left=Math.max(8,Math.min(innerWidth-w-8,at.x-w/2)),below=at.y-h-16<8;
-          d.style.left=left+'px';d.style.top=(below?Math.min(innerHeight-h-8,at.y+64):at.y-h-16)+'px';
+          d.style.left=left+'px';d.style.top=(below?Math.min(innerHeight-h-8,(at.below??at.y+64)+12):at.y-h-16)+'px';
           d.classList.toggle('ui-below',below);d.style.setProperty('--tail',Math.max(20,Math.min(w-20,at.x-left))+'px');
         }else{d.style.left=d.style.top='';}
         placeFrame=requestAnimationFrame(place);

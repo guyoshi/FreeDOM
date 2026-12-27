@@ -1,4 +1,5 @@
 /** Scene authoring commands shared by the Studio and the CLI. Pure: returns a validated copy. */
+import {behaviorSchema} from './behavior-schema.ts';
 import * as z from 'zod';
 import {key,validateProject,pointSchema} from './model.ts';
 import type {Project,Scene} from './model.ts';
@@ -14,6 +15,7 @@ export const sceneCommandSchema=z.discriminatedUnion('type',[
   z.strictObject({type:z.literal('mask.set'),...at,mask:int.min(0).max(65535).nullable()}),
   z.strictObject({type:z.literal('prop.place'),...at,id,tileset:id,index:int.min(0),w:int.min(1).max(32),h:int.min(1).max(32),base:int.min(0).max(32).optional()}),
   z.strictObject({type:z.literal('link.set'),...at,id,toScene:id,toX:int.min(0),toY:int.min(0)}),
+  z.strictObject({type:z.literal('entity.behavior'),id,behavior:behaviorSchema.nullable()}),
   z.strictObject({type:z.literal('event.attach'),target:z.enum(['entity','object']),id,eventId:id.optional()}),
   z.strictObject({type:z.literal('light.ambient'),color:hex}),
   z.strictObject({type:z.literal('light.point'),...at,radius:int.min(0).max(32),color:hex}),
@@ -98,6 +100,10 @@ function apply(p:Project,c:Parsed){
       // Placing an existing ID moves it.
       const old=s.entities.find(e=>e.id===c.id);
       s.entities=s.entities.filter(e=>e.id!==c.id);s.entities.push({...old,id:c.id,name:c.name,x:c.x,y:c.y,...(c.model?{model:c.model}:{})});break;
+    }
+    case 'entity.behavior':{
+      const e=s.entities.find(x=>x.id===c.id);if(!e)throw Error('Personagem inexistente: '+c.id);
+      if(c.behavior&&c.behavior.type!=='fixed')e.behavior=c.behavior;else delete e.behavior;break;
     }
     case 'object.place':{
       s.objects=(s.objects??[]).filter(o=>o.id!==c.id&&key(o)!==key(c));

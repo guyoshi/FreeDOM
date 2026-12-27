@@ -107,3 +107,6 @@ O primeiro núcleo está testado em Node 24, mas o Windows do usuário, port Uni
 
 ## Diálogos, popups e alertas (27/12/2026)
 CRIADO. Testes unitários, tsc, vite build e Chromium headless (balão no teste do Studio, escolha, confirmação, alerta). TESTAR: balão no runtime Phaser com zoom/câmera em movimento, toque e gamepad reais, celular.
+
+## Movimento livre, comportamentos de NPC e pausa (27/12/2026)
+CRIADO. `npm test` 77/77, `tsc` e `vite build` sem erros; Chromium headless: diagonal e Esc no game.html e no Testar jogo, NPC andando, pergunta com escolha e balão no runtime Phaser. TESTAR: sensação do movimento, toque e gamepad reais, patrulhas em mapas com paredes, Windows.

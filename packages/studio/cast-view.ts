@@ -1,4 +1,6 @@
 /** Characters and objects of the open map, with in-place event authoring. */
+import {behaviorNames} from '../core/behavior.ts';
+import type {Behavior} from '../core/behavior.ts';
 import {editMap} from '../core/scene-editor.ts';
 import type {SceneCommand} from '../core/scene-editor.ts';
 import {history,scene,entityIds,maps} from './store.ts';
@@ -17,6 +19,18 @@ export function eventPicker(app:App,eventId:string,attach:(id:string)=>void){
       const id=nextId('evento',history.current.recipes.map(r=>r.id));
       if(app.commit(d=>{d.recipes.push({id,steps:[{action:'dialogue.show',speaker:'Alguém',text:'Olá!'}]});}))attach(id);
     },{},true));
+}
+/** How this character moves on its own. */
+function behaviorFields(b:Behavior|undefined,set:(b:Behavior|null)=>void):Node[]{
+  const type=b?.type??'fixed',value=(e:Event)=>(e.target as HTMLInputElement).value;
+  const patch=(p:Partial<Behavior>)=>set({...b,type,...p});
+  const number=(label:string,current:number,min:number,max:number,apply:(n:number)=>void)=>h('label',{},label,h('input',{type:'number',className:'short',min:String(min),max:String(max),value:String(current),onchange:e=>apply(Math.max(min,Math.min(max,Math.trunc(Number(value(e))||min))))}));
+  return [
+    h('label',{},'Comportamento',select(Object.entries(behaviorNames) as [Behavior['type'],string][],type,v=>set({...b,type:v as Behavior['type']}))),
+    ...(['wander','look','flee'].includes(type)?[number('Raio (casas)',b?.radius??3,1,20,radius=>patch({radius}))]:[]),
+    ...(['wander','patrol'].includes(type)?[number('Pausa no destino (ms)',b?.pauseMs??1500,0,60000,pauseMs=>patch({pauseMs}))]:[]),
+    ...(type==='patrol'?[h('label',{},'Pontos (x,y; x,y)',h('input',{value:(b?.points??[]).map(p=>p.x+','+p.y).join('; '),onchange:e=>patch({points:[...value(e).matchAll(/(\d+)\s*,\s*(\d+)/g)].slice(0,32).map(m=>({x:Number(m[1]),y:Number(m[2])}))})}))]:[])
+  ];
 }
 export function castView(app:App):Node[]{
   const doc=history.current,s=scene(),ids=entityIds(doc.project);
@@ -51,6 +65,7 @@ export function castView(app:App):Node[]{
       h('p',{className:'muted'},'Ações deste tipo: '+(doc.rules.objectTypes.find(t=>t.id===item.type)?.interactions.map(i=>i.label).join(', ')||'nenhuma (crie em Sistemas)')),
     entity?h('label',{},'Modelo',select([['','nenhum (círculo)'],...models.map(m=>[m.id,m.name] as const)],entity.model??'',v=>runCharacters(app,{type:'character.assign',sceneId:s.id,entityId:entity.id,model:v||null}))):null,
     entity?.model?h('label',{},'Velocidade só deste (vazio = a do modelo)',h('input',{type:'number',className:'short',min:'1',max:'10',step:'0.5',value:entity.speed===undefined?'':String(entity.speed),onchange:e=>{const v=(e.target as HTMLInputElement).value;runCharacters(app,{type:'character.assign',sceneId:s.id,entityId:entity.id,speed:v?Number(v):null});}})):null,
+    ...(entity&&entity.id!=='player'?behaviorFields(entity.behavior,behavior=>run({type:'entity.behavior',id:entity.id,behavior})):[]),
     h('label',{},'Ao interagir',select(events,item.eventId??'',attach)),
     eventPicker(app,item.eventId??'',attach),
     h('p',{className:'muted'},`${ids.length} personagens no jogo. No teste, chegue perto e aperte E.`));

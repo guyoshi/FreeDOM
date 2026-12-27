@@ -72,15 +72,17 @@ export function touchPad(parent:HTMLElement,controls:Controls,input:Input):HTMLE
   const root=document.createElement('div');root.className='touchpad';
   const stick=document.createElement('div');stick.className='stick';stick.setAttribute('aria-label','Analógico');
   const knob=document.createElement('i');stick.append(knob);
-  let pointer:number|undefined,current='';
-  const aim=(dir:string)=>{if(dir===current)return;if(current)input.set('touch:'+current,false);current=dir;if(dir)input.set('touch:'+dir,true);};
+  let pointer:number|undefined,current:string[]=[];
+  // Up to two directions at once give the diagonals.
+  const aim=(dirs:string[])=>{for(const d of current)if(!dirs.includes(d))input.set('touch:'+d,false);for(const d of dirs)if(!current.includes(d))input.set('touch:'+d,true);current=dirs;};
   const track=(e:PointerEvent)=>{
     if(e.pointerId!==pointer)return;
     const r=stick.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*2-1,y=(e.clientY-r.top)/r.height*2-1,length=Math.hypot(x,y);
     knob.style.transform=`translate(${x/Math.max(1,length)*34}px,${y/Math.max(1,length)*34}px)`;
-    aim(length<.3?'':Math.abs(x)>Math.abs(y)?(x<0?'left':'right'):(y<0?'up':'down'));
+    const side=.38*length;
+    aim(length<.3?[]:[...(x<-side?['left']:x>side?['right']:[]),...(y<-side?['up']:y>side?['down']:[])]);
   };
-  const end=(e:PointerEvent)=>{if(e.pointerId!==pointer)return;pointer=undefined;knob.style.transform='';aim('');};
+  const end=(e:PointerEvent)=>{if(e.pointerId!==pointer)return;pointer=undefined;knob.style.transform='';aim([]);};
   stick.onpointerdown=e=>{pointer=e.pointerId;stick.setPointerCapture(e.pointerId);track(e);};
   stick.onpointermove=track;stick.onpointerup=end;stick.onpointercancel=end;
   const buttons=document.createElement('div');buttons.className='touch-buttons';

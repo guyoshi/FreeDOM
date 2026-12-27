@@ -45,9 +45,9 @@ class Play extends Phaser.Scene{
   private session!:Game;private runner=new EventRunner();private saved?:GameSave;
   private actors=new Map<string,Actor>();private props:{image:Phaser.GameObjects.Image[];x:number;y:number;w:number;line:number}[]=[];
   private shade?:Phaser.GameObjects.Image;private cameraControl!:CameraController;private effects!:Effects;private visuals!:Visuals;private ambient='';private switching=false;private fadeIn=0;
-  private walk?:{path:Point[];face?:Direction;stuck:number};private nextStep=0;private held?:Direction;private holds=new Map<string,number>();
+  private walk?:{path:Point[];face?:Direction;stuck:number};private holds=new Map<string,number>();
   private items?:Record<string,number>;
-  init(data:{saved?:GameSave;session?:Game;runner?:EventRunner;fadeIn?:number}){this.fadeIn=data.fadeIn??0;this.switching=false;this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner();this.actors=new Map();this.props=[];this.ambient='';this.shade=undefined;this.walk=undefined;this.held=undefined;this.holds.clear();this.items=undefined;}
+  init(data:{saved?:GameSave;session?:Game;runner?:EventRunner;fadeIn?:number}){this.fadeIn=data.fadeIn??0;this.switching=false;this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner();this.actors=new Map();this.props=[];this.ambient='';this.shade=undefined;this.walk=undefined;this.holds.clear();this.items=undefined;}
   preload(){
     for(const t of doc.project.tilesets??[])if(!this.textures.exists(t.id))this.load.spritesheet(t.id,t.image,{frameWidth:t.tileSize,frameHeight:t.tileSize});
     loadCharacters(this,doc.project.characters??[]);
@@ -57,7 +57,10 @@ class Play extends Phaser.Scene{
     const a=this.actors.get(entityId);if(!a)return;
     const cam=this.cameras.main,canvas=this.game.canvas.getBoundingClientRect(),k=canvas.width/this.scale.width,t=this.session.map.tileSize;
     const top=a.look?a.look.height-t*.34:t*.4;
-    return {x:canvas.left+(a.body.x-cam.worldView.x)*cam.zoom*k,y:canvas.top+(a.body.y-top-cam.worldView.y)*cam.zoom*k};
+    const screenY=(y:number)=>canvas.top+(y-cam.worldView.y)*cam.zoom*k;
+    // A balloon that has to open downwards also clears whoever stands just under the speaker.
+    const under=[...this.actors.values()].filter(o=>Math.abs(o.body.x-a.body.x)<t*2&&o.body.y>=a.body.y&&o.body.y-a.body.y<t*2.5);
+    return {x:canvas.left+(a.body.x-cam.worldView.x)*cam.zoom*k,y:screenY(a.body.y-top),below:screenY(Math.max(...under.map(o=>o.body.y))+t*.75)};
   }
   create(){
     dialogue.configure({speed:messages.speed,style:messages.style,
@@ -94,7 +97,7 @@ class Play extends Phaser.Scene{
       if(!pointer.leftButtonDown()||this.blocked())return;
       const cell={x:Math.floor(pointer.worldX/t),y:Math.floor(pointer.worldY/t)};
       const route=this.session.route(cell);
-      if(route){this.walk={...route,stuck:0};this.nextStep=0;}
+      if(route)this.walk={...route,stuck:0};
     });
     const start=async()=>{if(this.game.renderer.type===Phaser.WEBGL){for(const [i,l] of (map.light?.points??[]).slice(0,8).entries())await this.effects.apply({action:'lighting.point',lightId:'map-light-'+i,x:(l.x+.5)*t,y:(l.y+.5)*t,radius:l.radius*t,color:l.color,intensity:1});}if(this.fadeIn){this.switching=true;await this.visuals.fade('in',this.fadeIn,'#000000');this.switching=false;}if(map.startEffectsId)await this.runEvent(map.startEffectsId);};void start().catch(say);
     this.time.addEvent({delay:300,loop:true,callback:()=>{if(!this.blocked())void this.handle(()=>this.session.tick());}});
@@ -131,11 +134,18 @@ class Play extends Phaser.Scene{
     // On a yes/no popup, cancelling means "no" instead of aborting the event.
     const no=byId('dialogue').open?byId('dialogue').querySelector<HTMLButtonElement>('[data-cancel]'):null;
     if(action==='cancel'&&no){no.click();return;}
-    if(action==='cancel'){this.walk=undefined;if(this.runner.active)this.runner.cancel();return;}
+    if(action==='cancel'){
+      if(this.runner.active){this.runner.cancel();return;}
+      if(this.walk){this.walk=undefined;return;}
+      // With nothing to cancel, Esc opens the pause menu.
+      const first=ui.screens.find(s=>s.kind==='menu'&&s.openWith==='menu');
+      if(first&&!this.blocked())this.openMenu(first.id);
+      return;
+    }
     if(this.blocked())return;
     const opens=ui.screens.find(s=>s.kind==='menu'&&s.openWith===action);
     if(opens){this.openMenu(opens.id);return;}
-    if((directions as string[]).includes(action)){this.walk=undefined;this.held=action as Direction;this.step(this.held);this.nextStep=this.time.now+this.stepMs()+50;return;}
+    if((directions as string[]).includes(action)){this.walk=undefined;this.step(action as Direction);return;}
     if(action==='interact'){this.walk=undefined;this.use();return;}
     const custom=controls.actions.find(a=>a.id===action);
     if(custom?.eventId&&(custom.when??'press')==='press')void this.runEvent(custom.eventId);
@@ -143,38 +153,46 @@ class Play extends Phaser.Scene{
   }
   release(action:string){
     this.holds.delete(action);
-    if(action===this.held)this.held=undefined;
     const custom=controls.actions.find(a=>a.id===action);
     if(custom?.eventId&&custom.when==='release'&&this.session&&!this.blocked())void this.runEvent(custom.eventId);
   }
   update(now:number){
     if(!this.session)return;
     this.drawUi();
+    if(!this.blocked())this.move(now,this.game.loop.delta/1000);
     this.animate(now);
     if(this.blocked())return;
     for(const [id,at] of this.holds)if(now>=at){this.holds.delete(id);const e=controls.actions.find(a=>a.id===id)?.eventId;if(e)void this.runEvent(e);}
-    if(now<this.nextStep)return;
-    this.nextStep=now+this.stepMs();
-    const held=(this.held&&input.isDown(this.held))?this.held:directions.find(d=>input.isDown(d));
-    if(held){this.step(held);return;}
-    const walk=this.walk;if(!walk)return;
-    const at=this.session.position,next=walk.path[0];
-    if(!next){this.walk=undefined;if(walk.face){this.session.facing=walk.face;this.use();}return;}
-    this.step(next.x>at.x?'right':next.x<at.x?'left':next.y>at.y?'down':'up');
-    const to=this.session.position;
-    if(to.x===next.x&&to.y===next.y){walk.path.shift();walk.stuck=0;}
-    else if(++walk.stuck>2)this.walk=undefined;
   }
-  private step(direction:Direction){void this.handle(()=>this.session.move(direction));}
-  /** Milliseconds per cell for the player, from the character model; running halves it. */
-  private stepMs(){
-    const speed=this.session.speedOf(this.session.playerId),base=speed?1000/speed:170;
-    return input.isDown('run')?base/2:base;
+  private step(direction:Direction){this.session.facing=direction;}
+  /** Keys, stick and click-to-walk all become a direction for the free movement of the core. */
+  private move(now:number,seconds:number){
+    let vx=(input.isDown('right')?1:0)-(input.isDown('left')?1:0),vy=(input.isDown('down')?1:0)-(input.isDown('up')?1:0);
+    const at=this.session.precise,walk=this.walk;
+    if(vx||vy)this.walk=undefined;
+    else if(walk){
+      while(walk.path[0]&&Math.hypot(walk.path[0].x-at.x,walk.path[0].y-at.y)<.12)walk.path.shift();
+      const next=walk.path[0];
+      if(!next){this.walk=undefined;if(walk.face){this.session.facing=walk.face;this.use();}return;}
+      vx=next.x-at.x;vy=next.y-at.y;
+    }else return;
+    let result:{moved:boolean;events:GameEvent[]};
+    try{result=this.session.walk(vx,vy,seconds,input.isDown('run'));}catch(e){say(e);return;}
+    if(walk&&this.walk===walk){if(result.moved)walk.stuck=0;else if(++walk.stuck>20)this.walk=undefined;}
+    if(!result.moved)return;
+    const me=this.actors.get(this.session.playerId);
+    if(me)me.until=now+120;
+    void this.handle(()=>result.events);
   }
+  /** Milliseconds per cell of a character walking by orders. */
+  private stepMs(id:string){const speed=this.session.speedOf(id);return speed?Math.max(300,1000/speed):300;}
   private animate(now:number){
     const t=this.session.map.tileSize;
     for(const [id,a] of this.actors){
-      if(id===this.session.playerId&&this.session.facing!==a.facing)a.facing=this.session.facing;
+      if(id===this.session.playerId){
+        a.facing=this.session.facing;
+        const at=this.session.precise;a.body.setPosition((at.x+.5)*t,(at.y+.5)*t);
+      }
       a.look?.show(now<a.until?'walk':'idle',a.facing);
       a.body.setDepth(a.body.y+t*.3);
     }
@@ -185,7 +203,7 @@ class Play extends Phaser.Scene{
     if(result.kind==='event'){
       const me=this.session.position,back:Record<Facing,Facing>={up:'down',down:'up',left:'right',right:'left'};
       const d={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]}[this.session.facing];
-      for(const c of this.session.characters())if(c.x===me.x+d[0]&&c.y===me.y+d[1]){const a=this.actors.get(c.id);if(a)a.facing=back[this.session.facing];}
+      for(const c of this.session.characters())if(c.id!==this.session.playerId&&Math.max(Math.abs(c.x-me.x),Math.abs(c.y-me.y))===1){const a=this.actors.get(c.id);if(a)a.facing=back[this.session.facing];}
     }
     if(result.kind==='event')void this.runEvent(result.eventId);else say(result.kind==='order'?result.label+'…':result.reason);
   }
@@ -214,18 +232,22 @@ class Play extends Phaser.Scene{
         const body=this.add.container(px,py,[this.add.ellipse(0,t*.3,t*.55,t*.2,0x211d3a,.35),this.effects.lightable(figure),name,label,bar]).setDepth(py+t*.3);
         a={body,label,name,bar,look,x:c.x,y:c.y,facing:'down',until:0};this.actors.set(c.id,a);
         look?.show('idle','down');
+      }else if(c.id===this.session.playerId){
+        // The player is placed every frame from its precise position.
+        a.x=c.x;a.y=c.y;
       }else if(a.x!==c.x||a.y!==c.y){
-        const dx=c.x-a.x,dy=c.y-a.y,adjacent=Math.abs(dx)+Math.abs(dy)===1;
+        const dx=c.x-a.x,dy=c.y-a.y,adjacent=Math.max(Math.abs(dx),Math.abs(dy))===1;
         a.x=c.x;a.y=c.y;
         this.tweens.killTweensOf(a.body);
         if(adjacent){
           // The glide lasts as long as the time until the next possible step.
-          const speed=this.session.speedOf(c.id),ms=c.id===this.session.playerId?this.stepMs():speed?Math.max(300,1000/speed):300;
-          a.facing=dx>0?'right':dx<0?'left':dy>0?'down':'up';
+          const ms=c.stepMs??this.stepMs(c.id);
+          a.facing=Math.abs(dx)>=Math.abs(dy)&&dx?(dx>0?'right':'left'):dy>0?'down':'up';
           a.until=this.time.now+ms+80;
           this.tweens.add({targets:a.body,x:px,y:py,duration:ms});
         }else a.body.setPosition(px,py);
       }
+      if(c.look)a.facing=c.look;
       a.label.setText(c.label);a.bar.width=t*.8*c.progress;
     }
     for(const p of this.props){
@@ -284,6 +306,12 @@ const map=doc.project.scene;
 new Phaser.Game({type:Phaser.AUTO,parent:'game',width:Math.min(map.width*map.tileSize,800),height:Math.min(map.height*map.tileSize,560),backgroundColor:'#17142b',scene,pixelArt:true});
 const input=new Input(controls,{press:a=>scene.press(a),release:a=>scene.release(a),mouse:document.getElementById('game')!});
 if(matchMedia('(pointer:coarse)').matches||new URLSearchParams(location.search).has('touch'))touchPad(document.body,controls,input);
+// A visible pause button, for mouse and touch.
+const pauseScreen=ui.screens.find(s=>s.kind==='menu'&&s.openWith==='menu');
+if(pauseScreen){
+  const b=document.createElement('button');b.type='button';b.id='open-menu';b.textContent='⏸ '+pauseScreen.name;
+  b.onclick=()=>{b.blur();scene.openMenu(pauseScreen.id);};document.getElementById('save')!.before(b);
+}
 const busy=()=>scene.scene.isActive()&&!byId('dialogue').open;
 document.getElementById('save')!.onclick=()=>{try{localStorage.setItem(SAVE,JSON.stringify((scene as unknown as {session:Game}).session.save()));say('Partida salva.','success');}catch(e){say(e);}};
 document.getElementById('load')!.onclick=()=>{if(!busy())return;try{const raw=localStorage.getItem(SAVE);if(!raw)throw Error('Nenhum save.');const saved=JSON.parse(raw) as GameSave;new Game(doc.project,doc.rules,saved);byId('pause').close();scene.scene.restart({saved});say('Partida carregada.','success');}catch(e){say(e);}};
