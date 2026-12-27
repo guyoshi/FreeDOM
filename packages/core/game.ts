@@ -43,6 +43,10 @@ export class Game{
   private build(mapId:string,saved?:unknown,arrival?:Point){const sim=new Simulation(this.view(mapId,arrival),this.rules,saved);sim.manual.add(this.playerId);return sim;}
   get sim(){return this.sims.get(this.mapId)!;}
   get map():Scene{return this.allMaps().find(m=>m.id===this.mapId)!;}
+  /** Tiles per second: the instance wins over its model. */
+  speedOf(id:string):number|undefined{const e=this.instance(id);return e?.speed??this.modelOf(id)?.speed;}
+  modelOf(id:string){const model=this.instance(id)?.model;return this.project.characters?.find(c=>c.id===model);}
+  private instance(id:string){return id===this.playerId?this.project.scene.entities.find(e=>e.id===id):this.map.entities.find(e=>e.id===id);}
   get position():Point{const e=this.sim.state().world.entities.find(x=>x.id===this.playerId)!;return {x:e.x,y:e.y};}
   characters(){
     const names=new Map(this.allMaps().flatMap(m=>m.entities.map(e=>[e.id,e.name] as const)));

@@ -24,7 +24,8 @@
     "author": "node tools/author.ts",
     "effects": "node tools/effects.ts",
     "benchmark:core": "node tools/benchmark-core.ts",
-    "ui": "node tools/ui.ts"
+    "ui": "node tools/ui.ts",
+    "characters": "node tools/characters.ts"
   },
   "dependencies": {
     "phaser": "4.3.0",

@@ -48,3 +48,14 @@ Jogo e eventos usam nomes de ação, nunca teclas. Cada ação aceita várias en
 UI como dados em `project.ui` (opcional; sem ele vale o padrão: HUD, Pausa e Inventário). Tema (cores, cantos, letra; 3 presets), telas `hud` ou `menu`, grupos ancorados em 9 posições com animação (entrar deslizando, surgir, aparecer, pulsar, tremer) e componentes: texto (`{nome}`, `{mapa}`, `{titulo}`, `{id-da-necessidade}`), retrato, barras, inventário e botão (continuar, salvar, carregar, reiniciar, evento, abrir menu). "Abre com" liga o menu a uma ação dos controles. Pré-visualização PC e celular usa o mesmo desenho do jogo (HTML sobre o canvas, sem biblioteca de UI).
 
 IA/CLI: `npm run ui -- projeto.json comandos.json [--write]` (`editUi` em core/ui.ts; mesma validação do editor; sem `--write` só valida). Efeito visual novo entra como componente ou animação registrada, nunca como script numa tela.
+
+## Modelos de personagem (CRIADO, TESTAR)
+
+Aba **Personagens e objetos → Modelos de personagem**. O modelo guarda aparência, tamanho, ponto dos pés e velocidade; cada personagem do mapa aponta para um modelo e pode ter velocidade própria. Sem modelo, continua um círculo.
+
+- Spritesheet PNG/WebP (até 2 MB): formatos RPG Maker (3×4), LPC (9×4 ou folha universal), 4×4, outra grade, ou `sheet.png` + `sprites.json` do Estúdio de sprites (clips `walk-down`, `walk-left`, `walk-right`, `walk-up`, `idle-…`).
+- Lado sem animação é espelhado do oposto. "Boneco provisório" gera uma folha de teste.
+- Velocidade: jogador em blocos por segundo (correr dobra); personagens simulados andam no máximo 1 bloco por tick (~3,3/s).
+- IA/CLI, mesma validação do editor: `npm run characters -- projeto.json comandos.json [--write]`. Comandos: `character.put`, `character.sheet`, `character.atlas`, `character.clip`, `character.assign`, `character.remove` (em `sheet`/`atlas`, `"file":"heroi.png"`).
+
+Ainda não: atributos/inventário/diálogo no modelo, comportamentos, sons e luz por personagem. No "Testar jogo" do editor o sprite aparece parado; a animação roda em "Abrir no Phaser".

@@ -1,0 +1,110 @@
+/** Editor of one character model: sheet, walk cycles, feet, speed. Every change is a core command. */
+import {editCharacters} from '../core/character-editor.ts';
+import type {CharacterCommand} from '../core/character-editor.ts';
+import {layouts,clipFor,directions} from '../core/characters.ts';
+import type {Character,Layout,Sprite} from '../core/characters.ts';
+import {h,iconButton,select} from './dom.ts';
+import {imageOf} from './canvas.ts';
+import type {App} from './main.ts';
+let layout:Layout='rpgmaker',columns=4,rows=4;
+export const runCharacters=(app:App,...commands:CharacterCommand[])=>app.commit(d=>{d.project=editCharacters(d.project,commands);});
+const names={down:'Baixo',left:'Esquerda',right:'Direita',up:'Cima'};
+function readImage(file:File):Promise<{image:string;width:number;height:number}>{
+  return new Promise((resolve,reject)=>{
+    if(!/^image\/(png|webp)$/.test(file.type))return reject(Error('Use uma imagem PNG ou WebP.'));
+    if(file.size>2_000_000)return reject(Error('Imagem acima de 2 MB.'));
+    const reader=new FileReader();
+    reader.onerror=()=>reject(Error('Não foi possível ler a imagem.'));
+    reader.onload=()=>{const image=String(reader.result),img=new Image();img.onload=()=>resolve({image,width:img.naturalWidth,height:img.naturalHeight});img.onerror=()=>reject(Error('Imagem inválida.'));img.src=image;};
+    reader.readAsDataURL(file);
+  });
+}
+/** A generated 3×4 placeholder, so movement can be tried before real art exists. */
+function placeholder(shirt:string){
+  const canvas=h('canvas',{width:96,height:192}),g=canvas.getContext('2d')!;
+  const box=(color:string,x:number,y:number,w:number,hh:number)=>{g.fillStyle=color;g.fillRect(x,y,w,hh);};
+  directions.forEach((dir,row)=>{for(let col=0;col<3;col++){
+    const x=col*32,y=row*48,step=col===1?0:col===0?1:-1,bob=step?1:0;
+    box('#211d3a',x+10,y+37-(step>0?3:0),5,10);box('#211d3a',x+17,y+37-(step<0?3:0),5,10);
+    box(shirt,x+8,y+23+bob,16,16);
+    box('#ffd9b0',x+5,y+25+bob+step,3,10);box('#ffd9b0',x+24,y+25+bob-step,3,10);
+    box('#ffd9b0',x+7,y+5+bob,18,18);box('#6b3f2a',x+6,y+3+bob,20,7);
+    if(dir==='up')box('#6b3f2a',x+7,y+10+bob,18,10);
+    else for(const eye of dir==='down'?[11,19]:dir==='left'?[9]:[21])box('#211d3a',x+eye,y+13+bob,2,4);
+  }});
+  return {image:canvas.toDataURL('image/png'),width:96,height:192};
+}
+/** The four walk cycles running side by side; stops by itself when the panel is redrawn. */
+function preview(model:Character,sprite:Sprite){
+  const size=Math.max(...sprite.frames.map(f=>Math.max(f.w,f.h))),zoom=Math.max(1,Math.floor(96/size));
+  const cell=size*zoom,canvas=h('canvas',{width:cell*4,height:cell,ariaLabel:'Prévia da caminhada'}),g=canvas.getContext('2d')!;
+  const draw=(time:number)=>{
+    const img=imageOf(sprite);
+    g.clearRect(0,0,canvas.width,canvas.height);g.imageSmoothingEnabled=false;
+    directions.forEach((dir,i)=>{
+      const found=clipFor(sprite,'walk',dir);if(!found||!img.complete||!img.naturalWidth)return;
+      const f=sprite.frames[found.clip.frames[Math.floor(time/1000*found.clip.fps)%found.clip.frames.length]];
+      g.save();g.translate(i*cell+cell/2,cell);if(found.flip)g.scale(-1,1);
+      g.drawImage(img,f.x,f.y,f.w,f.h,-f.w*zoom/2,-f.h*zoom,f.w*zoom,f.h*zoom);g.restore();
+    });
+    if(canvas.isConnected)requestAnimationFrame(draw);
+  };
+  requestAnimationFrame(draw);
+  return h('div',{},canvas,h('p',{className:'muted'},'Baixo · esquerda · direita · cima'));
+}
+function numbered(sprite:Sprite){
+  const canvas=h('canvas',{width:sprite.width,height:sprite.height}),img=imageOf(sprite);
+  const paint=()=>{
+    const g=canvas.getContext('2d')!;g.imageSmoothingEnabled=false;g.clearRect(0,0,sprite.width,sprite.height);g.drawImage(img,0,0);
+    g.font='9px monospace';g.textBaseline='top';g.strokeStyle='#ffffff40';
+    sprite.frames.forEach((f,i)=>{g.strokeRect(f.x+.5,f.y+.5,f.w,f.h);g.fillStyle='#000a';g.fillRect(f.x,f.y,String(i).length*6+2,10);g.fillStyle='#fff';g.fillText(String(i),f.x+1,f.y);});
+  };
+  if(img.complete)paint();img.addEventListener('load',paint);
+  return h('div',{className:'sheetbox'},canvas);
+}
+export function characterDetail(app:App,model:Character,used:number,removed:()=>void):HTMLElement{
+  const id=model.id,sprite=model.sprite;
+  const put=(patch:Partial<Character>)=>runCharacters(app,{type:'character.put',character:{...model,...patch}});
+  const sheet=(source:{image:string;width:number;height:number},how:Layout)=>runCharacters(app,{type:'character.sheet',id,...source,layout:how,columns,rows});
+  const file=(accept:string,multiple:boolean,use:(files:File[])=>Promise<void>)=>{
+    const input=h('input',{type:'file',accept,multiple,hidden:true});
+    input.onchange=async()=>{const files=Array.from(input.files??[]);input.value='';if(files.length)try{app.message('');await use(files);}catch(e){app.message(e);}};
+    return input;
+  };
+  const image=file('image/png,image/webp',false,async([f])=>{sheet(await readImage(f),layout);});
+  const studio=file('image/png,application/json,.json',true,async files=>{
+    const png=files.find(f=>f.type==='image/png'),json=files.find(f=>f.name.endsWith('.json'));
+    if(!png||!json)throw Error('Selecione juntos o sheet.png e o sprites.json.');
+    runCharacters(app,{type:'character.atlas',id,...await readImage(png),studio:JSON.parse(await json.text())});
+  });
+  const num=(label:string,value:number,min:number,max:number,step:number,change:(v:number)=>void)=>
+    h('label',{},label,h('input',{type:'number',className:'short',value:String(value),min:String(min),max:String(max),step:String(step),onchange:e=>change(Number((e.target as HTMLInputElement).value))}));
+  const clips=sprite&&h('details',{},h('summary',{},'Ajustar quadros de cada animação'),numbered(sprite),
+    ...(['idle','walk'] as const).flatMap(motion=>directions.map(dir=>{
+      const key=motion+'-'+dir,clip=sprite.animations.find(a=>a.id===key);
+      const change=(frames:string,fps:number)=>{const list=frames.split(/[,\s]+/).filter(Boolean).map(Number);if(list.length)runCharacters(app,{type:'character.clip',id,clip:{id:key,frames:list,fps}});};
+      const text=clip?.frames.join(', ')??'';
+      return h('div',{className:'row control'},h('span',{},`${motion==='idle'?'Parado':'Andando'} · ${names[dir]}`),
+        h('input',{value:text,placeholder:'automático',ariaLabel:'Quadros '+key,onchange:e=>change((e.target as HTMLInputElement).value,clip?.fps??8)}),
+        h('input',{type:'number',className:'short',value:String(clip?.fps??8),min:'1',max:'60',ariaLabel:'Quadros por segundo '+key,onchange:e=>change(text,Number((e.target as HTMLInputElement).value))}));
+    })));
+  return h('div',{className:'panel wide'},
+    h('h2',{},'Modelo: '+model.name),
+    h('p',{className:'muted'},`Usado por ${used} personagem(ns). O que mudar aqui vale para todos eles.`),
+    h('label',{},'Nome',h('input',{value:model.name,onchange:e=>{const name=(e.target as HTMLInputElement).value.trim();if(name)put({name});}})),
+    num('Velocidade (blocos por segundo)',model.speed,1,10,0.5,speed=>put({speed})),
+    num('Tamanho (1 = pixels do mapa)',model.scale,0.25,8,0.25,scale=>put({scale})),
+    h('h3',{},'Aparência'),
+    sprite?preview(model,sprite):h('p',{className:'muted'},'Sem imagem: aparece como um círculo.'),
+    h('label',{},'Formato da spritesheet',select((Object.keys(layouts) as Layout[]).map(k=>[k,layouts[k].label] as const),layout,v=>{layout=v as Layout;app.render();})),
+    layout==='custom'?h('div',{className:'row'},num('Colunas',columns,1,32,1,v=>{columns=v;}),num('Linhas',rows,1,32,1,v=>{rows=v;})):null,
+    h('div',{className:'row'},iconButton('import','Escolher imagem',()=>image.click(),{},true),
+      iconButton('art','Do Estúdio de sprites',()=>studio.click(),{},true),
+      iconButton('person','Boneco provisório',()=>sheet(placeholder(['#4f86e0','#e0584f','#4fb06a','#b06ae0'][(Number(id.replace(/\D/g,''))||0)%4]),'rpgmaker'),{},true)),
+    image,studio,
+    sprite?num('Ponto dos pés (0 = topo, 1 = base)',sprite.anchor.y,0,1,0.01,y=>put({sprite:{...sprite,anchor:{x:sprite.anchor.x,y}}})):null,
+    clips||null,
+    h('div',{className:'row'},iconButton('trash','Excluir modelo',()=>{
+      if(confirm(`Excluir "${model.name}"? ${used} personagem(ns) voltam a ser círculos.`)){removed();runCharacters(app,{type:'character.remove',id});}
+    },{},true)));
+}

@@ -3,10 +3,12 @@ import * as z from 'zod';
 import {tilesetSchema} from './tileset.ts';
 import {controlsSchema} from './input.ts';
 import {uiSchema} from './ui.ts';
+import {characterSchema,speedSchema,validateCharacter} from './characters.ts';
 const identifier=z.string().regex(/^[a-z][a-z0-9_-]*$/);
 const integer=z.number().int();
 export const pointSchema=z.strictObject({x:integer,y:integer});
-export const entitySchema=pointSchema.extend({id:identifier,name:z.string(),eventId:identifier.optional()});
+/** `model` points to a character model; `speed` overrides it for this instance only. */
+export const entitySchema=pointSchema.extend({id:identifier,name:z.string(),eventId:identifier.optional(),model:identifier.optional(),speed:speedSchema.optional()});
 /** Optional authoring layers: additive, so existing schemaVersion 1 projects stay valid. */
 export const objectSchema=pointSchema.extend({id:identifier,type:identifier,eventId:identifier.optional()});
 export const regionSchema=pointSchema.extend({id:identifier,width:integer.min(1),height:integer.min(1),eventId:identifier.optional()});
@@ -29,7 +31,7 @@ export const sceneSchema=z.strictObject({
 });
 export const projectSchema=z.strictObject({schemaVersion:z.literal(1),id:identifier,title:z.string(),scene:sceneSchema,
   /** Other maps of the same game; `scene` is the starting one. */
-  maps:z.array(sceneSchema).max(200).optional(),tilesets:z.array(tilesetSchema).max(64).optional(),systems:z.array(identifier).max(32).optional(),controls:controlsSchema.optional(),ui:uiSchema.optional()});
+  maps:z.array(sceneSchema).max(200).optional(),tilesets:z.array(tilesetSchema).max(64).optional(),systems:z.array(identifier).max(32).optional(),controls:controlsSchema.optional(),ui:uiSchema.optional(),characters:z.array(characterSchema).max(200).optional()});
 export type Point=z.infer<typeof pointSchema>;
 export type Entity=z.infer<typeof entitySchema>;
 export type SceneObject=z.infer<typeof objectSchema>;
@@ -58,8 +60,12 @@ export function validateProject(value:unknown):asserts value is Project{
   if(ids.size!==scenes.length)throw Error('Duplicate map ID');
   const tilesets=new Set((project.tilesets??[]).map(t=>t.id));
   if(tilesets.size!==(project.tilesets??[]).length)throw Error('Duplicate tileset ID');
+  const models=new Set((project.characters??[]).map(c=>c.id));
+  if(models.size!==(project.characters??[]).length)throw Error('Duplicate character model ID');
+  (project.characters??[]).forEach(validateCharacter);
   for(const s of scenes){
     validateScene(s);
+    for(const e of s.entities)if(e.model&&!models.has(e.model))throw Error('Missing character model: '+e.model);
     for(const p of s.props??[])if(!tilesets.has(p.tileset))throw Error('Missing tileset: '+p.tileset);
     for(const l of s.links??[]){
       const to=scenes.find(x=>x.id===l.toScene);

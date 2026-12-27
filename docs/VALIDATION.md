@@ -98,3 +98,9 @@ O primeiro núcleo está testado em Node 24, mas o Windows do usuário, port Uni
 - Workflow benchmark.yml: matriz Windows/Linux e artifact JSON; execução local Windows físico e GPU não comprovadas.
 - Player multi-mapas integrado ao relógio/luzes/oclusores/receita inicial e fade por mapa; crossfade visual simultâneo entre mapas, culling do player completo e manifests persistentes ainda pendentes.
 - Após fusão: smoke Chromium WebGL passou novamente (incluindo gravação de receita pelo Studio multi-mapas); build e validate também passaram. Player de jogo completo requer smoke adicional; não confundir com o laboratório.
+
+## Modelos de personagem — 27/12/2026
+
+- `npm test` 67/67 (inclui cortes de folha, espelhamento, importação do Estúdio, comandos atômicos e velocidade na simulação); `tsc --noEmit` e `vite build` sem erros.
+- Chromium headless (Linux): criar modelo, boneco provisório, aplicar a personagens, ver no editor e andar no Phaser, sem erros de console.
+- TESTAR: Windows, spritesheets reais (RPG Maker/LPC), importação do Estúdio pela interface, suavidade da animação a olho.

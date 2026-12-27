@@ -2,6 +2,8 @@
 import {parseRef} from '../core/tileset.ts';
 import {collisionOf} from '../core/collision.ts';
 import type {Project,Point,Scene} from '../core/model.ts';
+import {clipFor} from '../core/characters.ts';
+import type {Character} from '../core/characters.ts';
 import type {Tileset} from '../core/tileset.ts';
 const tileColors:Record<string,string>={water:'#4fb0e0',sand:'#ecd59a',grass:'#8fd16f',path:'#d9b46b',tree:'#3f9a55',stone:'#9a97ad'};
 const objectColors=['#ff8a7a','#ffc94d','#b9a2ff','#7ee0ff','#c98f55','#f48fd0'];
@@ -9,7 +11,7 @@ export const tileColor=(tile:string)=>tileColors[tile]??'#77748c';
 const images=new Map<string,HTMLImageElement>();
 let redraw=()=>{};
 export const onImageLoad=(fn:()=>void)=>{redraw=fn;};
-export function imageOf(set:Tileset){
+export function imageOf(set:{image:string}){
   let img=images.get(set.image);
   if(!img){img=new Image();img.onload=()=>redraw();img.src=set.image;images.set(set.image,img);}
   return img;
@@ -17,6 +19,13 @@ export function imageOf(set:Tileset){
 export function drawTile(g:CanvasRenderingContext2D,set:Tileset,index:number,x:number,y:number,size:number){
   const img=imageOf(set);if(!img.complete||!img.naturalWidth)return;
   const s=set.tileSize;g.drawImage(img,(index%set.columns)*s,Math.floor(index/set.columns)*s,s,s,x,y,size,size);
+}
+/** First idle frame of a model, with its feet at (x, y). False while the image is still loading. */
+export function drawCharacter(g:CanvasRenderingContext2D,model:Character,x:number,y:number):boolean{
+  const sprite=model.sprite,found=sprite&&clipFor(sprite,'idle','down');if(!sprite||!found)return false;
+  const img=imageOf(sprite),f=sprite.frames[found.clip.frames[0]];if(!img.complete||!img.naturalWidth)return false;
+  const w=f.w*model.scale,h=f.h*model.scale;
+  g.drawImage(img,f.x,f.y,f.w,f.h,x-w*sprite.anchor.x,y-h*sprite.anchor.y,w,h);return true;
 }
 export type Actor={id:string;name:string;x:number;y:number;progress?:number;label?:string};
 export type DrawOptions={actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string};
@@ -60,6 +69,13 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   for(const e of actors)standing.push({y:(e.y+.8)*t,draw(){
     const cx=(e.x+.5)*t,cy=(e.y+.45)*t;
     g.fillStyle='#211d3a55';g.beginPath();g.ellipse(cx,(e.y+.82)*t,t*.28,t*.1,0,0,Math.PI*2);g.fill();
+    // Walking characters carry no model id, so it is looked up on the maps.
+    const modelId=[s,project.scene,...project.maps??[]].flatMap(m=>m.entities).find(x=>x.id===e.id)?.model;
+    const model=project.characters?.find(c=>c.id===modelId);
+    if(model&&drawCharacter(g,model,cx,(e.y+.84)*t)){
+      if(e.id===options.selected){g.strokeStyle='#ffc94d';g.lineWidth=3;g.beginPath();g.ellipse(cx,(e.y+.82)*t,t*.4,t*.16,0,0,Math.PI*2);g.stroke();g.lineWidth=1;}
+      return;
+    }
     g.beginPath();g.arc(cx,cy,t*.3,0,Math.PI*2);g.fillStyle='#ffd9b0';g.fill();
     g.lineWidth=e.id===options.selected?4:2;g.strokeStyle=e.id===options.selected?'#ffc94d':'#211d3a';g.stroke();g.lineWidth=1;
   }});

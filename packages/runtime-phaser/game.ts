@@ -7,6 +7,9 @@ import {uiOf} from '../core/ui.ts';
 import {renderScreen,applyTheme} from './ui.ts';
 import type {ButtonAction,UiData} from './ui.ts';
 import './ui.css';
+import {loadCharacters,createCharacter} from './characters.ts';
+import type {CharacterSprite} from './characters.ts';
+import type {Facing} from '../core/characters.ts';
 import type {Point} from '../core/model.ts';
 import {Input,dialogInput,touchPad} from './input.ts';
 import {parseRef} from '../core/tileset.ts';
@@ -31,7 +34,7 @@ const huds=ui.screens.filter(s=>s.kind==='hud').map(s=>renderScreen(ui,s,a=>scen
 document.getElementById('hud')!.append(...huds.map(h=>h.root));
 let menu:ReturnType<typeof renderScreen>|undefined;
 applyTheme(byId('dialogue'),ui.theme);
-type Actor={body:Phaser.GameObjects.Container;label:Phaser.GameObjects.Text;name:Phaser.GameObjects.Text;bar:Phaser.GameObjects.Rectangle};
+type Actor={body:Phaser.GameObjects.Container;label:Phaser.GameObjects.Text;name:Phaser.GameObjects.Text;bar:Phaser.GameObjects.Rectangle;look?:CharacterSprite;x:number;y:number;facing:Facing;until:number};
 const OVER=100000,LIGHT=200000;
 class Play extends Phaser.Scene{
   private session!:Game;private runner=new EventRunner();private saved?:GameSave;
@@ -41,6 +44,7 @@ class Play extends Phaser.Scene{
   init(data:{saved?:GameSave;session?:Game;runner?:EventRunner;fadeIn?:number}){this.fadeIn=data.fadeIn??0;this.switching=false;this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner();this.actors=new Map();this.props=[];this.ambient='';this.shade=undefined;this.walk=undefined;this.held=undefined;this.holds.clear();}
   preload(){
     for(const t of doc.project.tilesets??[])if(!this.textures.exists(t.id))this.load.spritesheet(t.id,t.image,{frameWidth:t.tileSize,frameHeight:t.tileSize});
+    loadCharacters(this,doc.project.characters??[]);
   }
   create(){
     try{this.session??=new Game(doc.project,doc.rules,this.saved);}catch(e){say(e);return;}
@@ -110,7 +114,7 @@ class Play extends Phaser.Scene{
     if(this.blocked())return;
     const opens=ui.screens.find(s=>s.kind==='menu'&&s.openWith===action);
     if(opens){this.openMenu(opens.id);return;}
-    if((directions as string[]).includes(action)){this.walk=undefined;this.held=action as Direction;this.step(this.held);this.nextStep=this.time.now+220;return;}
+    if((directions as string[]).includes(action)){this.walk=undefined;this.held=action as Direction;this.step(this.held);this.nextStep=this.time.now+this.stepMs()+50;return;}
     if(action==='interact'){this.walk=undefined;this.use();return;}
     const custom=controls.actions.find(a=>a.id===action);
     if(custom?.eventId&&(custom.when??'press')==='press')void this.runEvent(custom.eventId);
@@ -125,10 +129,11 @@ class Play extends Phaser.Scene{
   update(now:number){
     if(!this.session)return;
     this.drawUi();
+    this.animate(now);
     if(this.blocked())return;
     for(const [id,at] of this.holds)if(now>=at){this.holds.delete(id);const e=controls.actions.find(a=>a.id===id)?.eventId;if(e)void this.runEvent(e);}
     if(now<this.nextStep)return;
-    this.nextStep=now+(input.isDown('run')?90:170);
+    this.nextStep=now+this.stepMs();
     const held=(this.held&&input.isDown(this.held))?this.held:directions.find(d=>input.isDown(d));
     if(held){this.step(held);return;}
     const walk=this.walk;if(!walk)return;
@@ -140,8 +145,27 @@ class Play extends Phaser.Scene{
     else if(++walk.stuck>2)this.walk=undefined;
   }
   private step(direction:Direction){void this.handle(()=>this.session.move(direction));}
+  /** Milliseconds per cell for the player, from the character model; running halves it. */
+  private stepMs(){
+    const speed=this.session.speedOf(this.session.playerId),base=speed?1000/speed:170;
+    return input.isDown('run')?base/2:base;
+  }
+  private animate(now:number){
+    const t=this.session.map.tileSize;
+    for(const [id,a] of this.actors){
+      if(id===this.session.playerId&&this.session.facing!==a.facing)a.facing=this.session.facing;
+      a.look?.show(now<a.until?'walk':'idle',a.facing);
+      a.body.setDepth(a.body.y+t*.3);
+    }
+  }
   private use(){
     const result=this.session.interact();
+    // Whoever is spoken to turns to the player.
+    if(result.kind==='event'){
+      const me=this.session.position,back:Record<Facing,Facing>={up:'down',down:'up',left:'right',right:'left'};
+      const d={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]}[this.session.facing];
+      for(const c of this.session.characters())if(c.x===me.x+d[0]&&c.y===me.y+d[1]){const a=this.actors.get(c.id);if(a)a.facing=back[this.session.facing];}
+    }
     if(result.kind==='event')void this.runEvent(result.eventId);else say(result.kind==='order'?result.label+'…':result.reason);
   }
   private async light(color:string){
@@ -158,14 +182,29 @@ class Play extends Phaser.Scene{
     for(const [id,a] of this.actors)if(!present.has(id)){a.body.destroy();this.actors.delete(id);}
     for(const c of list){
       let a=this.actors.get(c.id);
+      const px=(c.x+.5)*t,py=(c.y+.5)*t;
       if(!a){
         const style={fontSize:'11px',color:'#ffffff',stroke:'#211d3a',strokeThickness:3};
-        const name=this.add.text(0,t*.48,c.name,style).setOrigin(.5),label=this.add.text(0,-t*.75,'',style).setOrigin(.5);
-        const bar=this.add.rectangle(-t*.4,-t*.55,0,5,0x4fd67a).setOrigin(0,.5);
-        const body=this.add.container(0,0,[this.add.ellipse(0,t*.3,t*.55,t*.2,0x211d3a,.35),this.effects.lightable(this.add.circle(0,-t*.05,t*.3,0xffd9b0).setStrokeStyle(2,c.id===this.session.playerId?0xffc94d:0x211d3a)),name,label,bar]);
-        a={body,label,name,bar};this.actors.set(c.id,a);
+        const model=this.session.modelOf(c.id),look=model&&createCharacter(this,model,t*.34);
+        const top=look?look.height-t*.34:t*.45;
+        const name=this.add.text(0,t*.5,c.name,style).setOrigin(.5),label=this.add.text(0,-top-t*.3,'',style).setOrigin(.5);
+        const bar=this.add.rectangle(-t*.4,-top-t*.1,0,5,0x4fd67a).setOrigin(0,.5);
+        const figure=look?look.sprite:this.add.circle(0,-t*.05,t*.3,0xffd9b0).setStrokeStyle(2,c.id===this.session.playerId?0xffc94d:0x211d3a);
+        const body=this.add.container(px,py,[this.add.ellipse(0,t*.3,t*.55,t*.2,0x211d3a,.35),this.effects.lightable(figure),name,label,bar]).setDepth(py+t*.3);
+        a={body,label,name,bar,look,x:c.x,y:c.y,facing:'down',until:0};this.actors.set(c.id,a);
+        look?.show('idle','down');
+      }else if(a.x!==c.x||a.y!==c.y){
+        const dx=c.x-a.x,dy=c.y-a.y,adjacent=Math.abs(dx)+Math.abs(dy)===1;
+        a.x=c.x;a.y=c.y;
+        this.tweens.killTweensOf(a.body);
+        if(adjacent){
+          // The glide lasts as long as the time until the next possible step.
+          const speed=this.session.speedOf(c.id),ms=c.id===this.session.playerId?this.stepMs():speed?Math.max(300,1000/speed):300;
+          a.facing=dx>0?'right':dx<0?'left':dy>0?'down':'up';
+          a.until=this.time.now+ms+80;
+          this.tweens.add({targets:a.body,x:px,y:py,duration:ms});
+        }else a.body.setPosition(px,py);
       }
-      a.body.setPosition((c.x+.5)*t,(c.y+.5)*t).setDepth((c.y+.8)*t);
       a.label.setText(c.label);a.bar.width=t*.8*c.progress;
     }
     for(const p of this.props){

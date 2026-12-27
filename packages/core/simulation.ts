@@ -2,6 +2,7 @@
  * World stays the only authority over positions. */
 import * as z from 'zod';
 import {World} from './world.ts';
+import {TICKS_PER_SECOND} from './characters.ts';
 import {key,validateProject,enteredRegions} from './model.ts';
 import type {Project,Point,SceneObject,WorldState,Command} from './model.ts';
 import {findPath} from './pathfinding.ts';
@@ -93,6 +94,14 @@ export class Simulation{
     this.world=new World({...this.project,scene:{...this.project.scene,blocked:[...new Map([...this.project.scene.blocked,...this.objects.values()].map(p=>[key(p),{x:p.x,y:p.y}])).values()]}},world);
     return true;
   }
+  /** Characters with a speed skip ticks; one cell per tick is the fastest a simulated one walks. */
+  private paced(agentId:string):boolean{
+    const e=this.project.scene.entities.find(x=>x.id===agentId);
+    const speed=e?.speed??this.project.characters?.find(c=>c.id===e?.model)?.speed;
+    if(speed===undefined)return true;
+    const rate=Math.min(1,speed/TICKS_PER_SECOND),tick=this.world.snapshot().tick;
+    return Math.floor((tick+1)*rate)>Math.floor(tick*rate);
+  }
   private has(a:Agent,i:Interaction){return i.requires.every(r=>(a.inventory[r.item]??0)>=r.count);}
   private autonomy(){
     // A self-assigned order whose object became busy is dropped, so another object can be chosen.
@@ -145,6 +154,7 @@ export class Simulation{
       const path=findPath(me,goal,width,height,occupied,step)??findPath(me,goal,width,height,this.blocked,step);
       if(path===null){close(o,'failed','unreachable');continue;}
       if(path.length){
+        if(!this.paced(agentId))continue;
         // Slow ground: leaving it takes every other tick.
         if(this.collision.slow(me.x,me.y)&&this.world.snapshot().tick%2===0)continue;
         if(!claimed.has(key(path[0]))){claimed.add(key(path[0]));moves.push({type:'move',entityId:agentId,to:path[0]});}

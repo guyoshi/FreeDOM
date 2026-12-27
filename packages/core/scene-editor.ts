@@ -19,7 +19,7 @@ export const sceneCommandSchema=z.discriminatedUnion('type',[
   z.strictObject({type:z.literal('light.point'),...at,radius:int.min(0).max(32),color:hex}),
   z.strictObject({type:z.literal('collision.set'),...at,blocked:z.boolean()}),
   z.strictObject({type:z.literal('occluder.set'),...at,enabled:z.boolean()}),
-  z.strictObject({type:z.literal('entity.place'),...at,id,name:z.string().min(1)}),
+  z.strictObject({type:z.literal('entity.place'),...at,id,name:z.string().min(1),model:id.optional()}),
   z.strictObject({type:z.literal('object.place'),...at,id,objectType:id}),
   z.strictObject({type:z.literal('erase'),...at}),
   z.strictObject({type:z.literal('region.set'),...at,id,width:size,height:size,eventId:id.optional()}),
@@ -97,7 +97,7 @@ function apply(p:Project,c:Parsed){
     case 'entity.place':{
       // Placing an existing ID moves it.
       const old=s.entities.find(e=>e.id===c.id);
-      s.entities=s.entities.filter(e=>e.id!==c.id);s.entities.push({...old,id:c.id,name:c.name,x:c.x,y:c.y});break;
+      s.entities=s.entities.filter(e=>e.id!==c.id);s.entities.push({...old,id:c.id,name:c.name,x:c.x,y:c.y,...(c.model?{model:c.model}:{})});break;
     }
     case 'object.place':{
       s.objects=(s.objects??[]).filter(o=>o.id!==c.id&&key(o)!==key(c));

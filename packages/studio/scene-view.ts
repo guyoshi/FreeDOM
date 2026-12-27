@@ -12,7 +12,7 @@ import {eventPicker} from './cast-view.ts';
 import type {App} from './main.ts';
 const tools=[['paint','brush','Pincel'],['fill','bucket','Preencher'],['auto','region','Autotile (bordas automáticas)'],['stamp','stamp','Carimbo (árvore, casa)'],['collision','collision','Colisão 4×4'],['entity','person','Personagem'],['object','inventory','Objeto'],['region','select','Região com evento'],['link','link','Passagem para outro mapa'],['light','light','Iluminação'],['shadow','light','Oclusor'],['unshadow','erase','Remover oclusor'],['erase','erase','Apagar']] as const;
 type Tool=typeof tools[number][0];
-const settings={tool:'paint' as Tool,layer:'tiles' as 'tiles'|'details'|'above',color:'grass',useTileset:false,auto:0,blocked:true,whole:false,entity:'',name:'Novo morador',objectType:'',region:'area-1',eventId:'',toScene:'',toX:1,toY:1,radius:3,light:'#ffd37a',zoom:1,show:true};
+const settings={tool:'paint' as Tool,layer:'tiles' as 'tiles'|'details'|'above',color:'grass',useTileset:false,auto:0,blocked:true,whole:false,entity:'',name:'Novo morador',model:'',objectType:'',region:'area-1',eventId:'',toScene:'',toX:1,toY:1,radius:3,light:'#ffd37a',zoom:1,show:true};
 export function nextId(prefix:string,used:readonly string[]){let n=1;while(used.includes(`${prefix}-${n}`))n++;return `${prefix}-${n}`;}
 export function sceneView(app:App):Node[]{
   const doc=history.current,project=doc.project,s=scene(project),set=project.tilesets?.find(t=>t.id===selection.tileset)??project.tilesets?.[0];
@@ -52,7 +52,7 @@ export function sceneView(app:App):Node[]{
       case 'erase':return settings.layer==='tiles'?[{type:'erase',...at}]:[{type:'tile.paint',...at,layer,tile:''},{type:'erase',...at}];
       case 'entity':{
         const existing=m.entities.find(e=>e.id===settings.entity);
-        return [{type:'entity.place',...at,id:existing?.id??nextId('resident',maps(preview).flatMap(x=>x.entities.map(e=>e.id))),name:existing?.name??settings.name}];
+        return [{type:'entity.place',...at,id:existing?.id??nextId('resident',maps(preview).flatMap(x=>x.entities.map(e=>e.id))),name:existing?.name??settings.name,...(!existing&&preview.characters?.some(c=>c.id===settings.model)?{model:settings.model}:{})}];
       }
       case 'object':{
         const type=settings.objectType||doc.rules.objectTypes[0]?.id;if(!type)throw Error('Crie um tipo de objeto em Sistemas');
@@ -106,7 +106,8 @@ export function sceneView(app:App):Node[]{
   if(settings.tool==='collision')options.push(h('p',{className:'muted'},'Arraste para pintar quartos de tile. Comece num quarto vermelho (ou botão direito) para apagar.'),
     h('div',{className:'row'},h('button',{type:'button',ariaPressed:String(!settings.whole),onclick:()=>{settings.whole=false;app.render();}},'Quarto'),h('button',{type:'button',ariaPressed:String(settings.whole),onclick:()=>{settings.whole=true;app.render();}},'Tile inteiro')));
   if(settings.tool==='entity')options.push(select([['','criar novo'],...s.entities.map(e=>[e.id,'mover '+e.name] as const)],settings.entity,v=>{settings.entity=v;app.render();}),
-    settings.entity?null:h('input',{value:settings.name,ariaLabel:'Nome',onchange:e=>{settings.name=(e.target as HTMLInputElement).value.trim()||'Novo morador';}}));
+    settings.entity?null:h('input',{value:settings.name,ariaLabel:'Nome',onchange:e=>{settings.name=(e.target as HTMLInputElement).value.trim()||'Novo morador';}}),
+    !settings.entity&&project.characters?.length?select([['','sem modelo'],...project.characters.map(c=>[c.id,'modelo: '+c.name] as const)],settings.model,v=>{settings.model=v;}):null);
   if(settings.tool==='object')options.push(doc.rules.objectTypes.length?select(doc.rules.objectTypes.map(t=>[t.id,t.label] as const),settings.objectType||doc.rules.objectTypes[0].id,v=>{settings.objectType=v;}):iconButton('gear','Criar tipo de objeto',()=>app.go('systems'),{},true));
   if(settings.tool==='region')options.push(h('label',{},'Nome da região',h('input',{value:settings.region,onchange:e=>{settings.region=(e.target as HTMLInputElement).value.trim();}})),h('label',{},'Ao entrar',select(events,settings.eventId,v=>{settings.eventId=v;})),eventPicker(app,settings.eventId,id=>{settings.eventId=id;app.render();}),h('p',{className:'muted'},'Arraste no mapa para marcar a área.'),
     ...(s.regions??[]).map(r=>h('div',{className:'item'},`${r.id} · ${r.eventId??'sem evento'}`,iconButton('trash','Remover região',()=>run({type:'region.remove',id:r.id})))));
