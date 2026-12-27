@@ -9,7 +9,7 @@ test('new projects start with the base tileset and project settings, not flat co
   const w = createWorkspace({id: 'jogo', title: 'Jogo', width: 4, height: 3});
   assert.equal(w.project.tilesets?.[0].id, 'base');
   assert.ok(w.project.scene.tiles.every(t => t === 'ts-base-0'));
-  assert.deepEqual(projectSettings(w.project), {language: 'pt-BR', resolution: {width: 1280, height: 720}, pixelArt: true});
+  assert.deepEqual(projectSettings(w.project), {language: 'pt-BR', resolution: {width: 1920, height: 1080}, pixelArt: true});
 });
 
 test('legacy named tiles migrate to base tiles and other tilesets can coexist', () => {

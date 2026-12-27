@@ -114,6 +114,7 @@ const registry=Object.freeze({
   'lighting.remove':effectAction(effectSchemas['lighting.remove'],effectDescriptions['lighting.remove']),
   'weather.set':effectAction(effectSchemas['weather.set'],effectDescriptions['weather.set']),
   'filter.set':effectAction(effectSchemas['filter.set'],effectDescriptions['filter.set']),
+  'material.set':effectAction(effectSchemas['material.set'],effectDescriptions['material.set']),
   'fx.clear':effectAction(effectSchemas['fx.clear'],effectDescriptions['fx.clear']),
   'particles.burst':action(z.strictObject({action:z.literal('particles.burst'),entityId:nonempty,count:z.number().int().min(1).max(100),color}),'Short pooled particle burst at an entity.',(s,c)=>c.port.burstParticles!(s.entityId,s.count,s.color,c.signal),'burstParticles')
 });
@@ -126,7 +127,7 @@ const librarySchema=z.array(recipeHeader).max(500);
 export const actionCategories=['Diálogo','Mensagens','Movimento','Fluxo do evento','Variáveis','Câmera e cutscene','Luz e ambiente','Áudio','Sob medida','Outros'] as const;
 export type ActionCategory=typeof actionCategories[number];
 const groups:Record<string,ActionCategory>={dialogue:'Diálogo',popup:'Mensagens',toast:'Mensagens',event:'Fluxo do evento',wait:'Fluxo do evento',state:'Variáveis',
-  custom:'Sob medida',move:'Movimento',map:'Movimento',cutscene:'Câmera e cutscene',camera:'Câmera e cutscene',transition:'Câmera e cutscene',scene:'Câmera e cutscene',lighting:'Luz e ambiente',daynight:'Luz e ambiente',weather:'Luz e ambiente',filter:'Luz e ambiente',fx:'Luz e ambiente',particles:'Luz e ambiente',audio:'Áudio'};
+  custom:'Sob medida',material:'Luz e ambiente',move:'Movimento',map:'Movimento',cutscene:'Câmera e cutscene',camera:'Câmera e cutscene',transition:'Câmera e cutscene',scene:'Câmera e cutscene',lighting:'Luz e ambiente',daynight:'Luz e ambiente',weather:'Luz e ambiente',filter:'Luz e ambiente',fx:'Luz e ambiente',particles:'Luz e ambiente',audio:'Áudio'};
 export const categoryOf=(actionId:string):ActionCategory=>groups[actionId.split('.')[0]]??'Outros';
 export function actionCatalogue(){
   return Object.entries(registry).map(([id,s])=>({id,category:categoryOf(id),description:s.description,schema:z.toJSONSchema(s.schema)}));

@@ -15,13 +15,16 @@ export class Autosave<T> {
   private state: SaveState = {status: 'empty'};
   private lastBackupAt = 0;
 
-  constructor(
-    private storage: StorageLike,
-    private key: string,
-    private parse: (raw: string) => T,
-    private serialize: (value: T) => string,
-    private now: () => number = Date.now,
-  ) {}
+  // Explicit fields: Node runs the tests by stripping types, which rejects parameter properties.
+  private storage: StorageLike;
+  private key: string;
+  private parse: (raw: string) => T;
+  private serialize: (value: T) => string;
+  private now: () => number;
+
+  constructor(storage: StorageLike, key: string, parse: (raw: string) => T, serialize: (value: T) => string, now: () => number = Date.now) {
+    this.storage = storage; this.key = key; this.parse = parse; this.serialize = serialize; this.now = now;
+  }
 
   get saveState(): SaveState { return {...this.state}; }
   private get backupKey() { return this.key + ':backup'; }

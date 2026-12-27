@@ -131,3 +131,10 @@ CRIADO. `npm test` 77/77, `tsc` e `vite build` sem erros; Chromium headless: dia
 
 ## Gatilhos/páginas, movimento em eventos e efeitos sob medida (27/12/2026)
 CRIADO. `npm test` 83/83, `tsc` e `vite build` sem erros; Chromium headless (game.html e Testar jogo): página automática uma vez, pulo e rota do NPC, patrulha em paralelo, cutscene, fade com metade em preto e branco, editor de páginas e de eventos. TESTAR: toque/proximidade jogando à mão, troca de mapa por evento, save/load com memória própria, Windows.
+
+## v0.8 — pendências de efeitos, player e biblioteca — 27/12/2026
+CLAUDE. TESTADO em Linux, WebGL por software (llvmpipe): 72 testes Node, 7 Python, `tsc`, `vite build` e validate do exemplo; `tools/player-smoke.py` (modelo de personagem com normal map, relógio sincronizado com save/load, sombras, material, máscara, crossfade entre mapas, volume após recarregar, biblioteca de áudio, camadas/carimbos na prévia) e `tools/benchmark-browser.py`, sem erros JS/GLSL.
+TESTAR: Windows e GPU real (`benchmark.bat` agora roda também o smoke do player com `--gpu`); qualidade visual de sombras, materiais e normal maps com arte autoral; som audível; envio do normal map pelo botão do modelo (o smoke injeta o projeto pronto), iluminação do normal map em quadros espelhados e gravação de material pelo laboratório.
+
+## 1080p e tela de carregamento — 27/12/2026
+CLAUDE. TESTADO em Linux (WebGL por software): canvas 1920×1080, carregamento até a partida, HUD em 1920×1080 e 1100×800 (inspeção visual), smoke do player e benchmark sem erros. TESTAR: GPU real (por software o player caiu para cerca de 4 fps em 1080p, contra cerca de 35 no quadro antigo de 728×540; não vale como medida de hardware), 4K, tela cheia, toque/celular, balão de fala com zoom.

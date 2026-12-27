@@ -52,7 +52,8 @@ def main():
    b=pw.chromium.launch(**launch);page=b.new_page(viewport={"width":1920,"height":1080});page.set_default_timeout(30000)
    errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
    page.on("console",lambda m:errors.append(m.text) if m.type=="error" else None)
-   page.goto(url+"/studio.html");page.wait_for_selector("[data-tab=scene]")
+   # Inject from a page without autosave: the Studio saves its own document when left.
+   page.goto(url+"/index.html")
    base={"rules":{"schemaVersion":1,"attributes":[],"objectTypes":[{"id":"crate","label":"Caixa","interactions":[]}],"autonomy":[]},"modules":{"profile":"2d","enabled":["core","phaser","zod"],"requested":[]}}
    page.evaluate("d=>localStorage.setItem('freedom:studio:v1',d)",json.dumps(workspace(base)))
    def state():return page.evaluate("window.freedomState&&window.freedomState()")

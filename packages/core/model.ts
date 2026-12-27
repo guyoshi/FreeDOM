@@ -36,7 +36,7 @@ export const platformsSchema=z.strictObject({mobile:z.boolean()});
 /** Project settings edited in Sistemas → Projeto. Additive; absent uses defaults. */
 export const projectSettingsSchema=z.strictObject({
   language:z.enum(['pt-BR','en-GB']).default('pt-BR'),
-  resolution:z.strictObject({width:integer.min(320).max(7680),height:integer.min(240).max(4320)}).default({width:1280,height:720}),
+  resolution:z.strictObject({width:integer.min(320).max(7680),height:integer.min(240).max(4320)}).default({width:1920,height:1080}),
   pixelArt:z.boolean().default(true)
 });
 export const projectMetadataSchema=z.strictObject({
@@ -44,7 +44,9 @@ export const projectMetadataSchema=z.strictObject({
 });
 export const projectSchema=z.strictObject({platforms:platformsSchema.optional(),settings:projectSettingsSchema.optional(),metadata:projectMetadataSchema.optional(),schemaVersion:z.literal(1),id:identifier,title:z.string(),scene:sceneSchema,
   /** Other maps of the same game; `scene` is the starting one. */
-  maps:z.array(sceneSchema).max(200).optional(),tilesets:z.array(tilesetSchema).max(64).optional(),systems:z.array(identifier).max(32).optional(),controls:controlsSchema.optional(),ui:uiSchema.optional(),characters:z.array(characterSchema).max(200).optional()});
+  maps:z.array(sceneSchema).max(200).optional(),tilesets:z.array(tilesetSchema).max(64).optional(),systems:z.array(identifier).max(32).optional(),controls:controlsSchema.optional(),ui:uiSchema.optional(),characters:z.array(characterSchema).max(200).optional(),
+  /** Render resolution; 1080p when absent. */
+  display:z.enum(['1080p','4k']).optional()});
 export type Point=z.infer<typeof pointSchema>;
 export type Entity=z.infer<typeof entitySchema>;
 export type SceneObject=z.infer<typeof objectSchema>;

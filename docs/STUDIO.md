@@ -18,7 +18,7 @@ Contratos: `core/tileset.ts`, `core/collision.ts` (única autoridade de colisão
 - Todo projeto já nasce com a **Base do FreeDOM** (32 tiles 48×48: grama, areia, água, caminho, floresta, pedra etc.) embutida no arquivo; grama/areia/água não são cores chapadas. Projeto antigo com tiles nomeados (`grass`, `sand`, `water`, `path`, `tree`, `stone`) é migrado para a base ao abrir. A base não é removida.
 - Importar tileset adiciona páginas ao lado da base, quantas quiser (vários PNG de uma vez em Arte). Na hora de pintar, o seletor **Tileset:** mostra qual está ativo e só a paleta dele aparece, para não confundir.
 - Editor de mapa com régua numerada nos dois eixos (liga/desliga na barra de status, preferência lembrada) e zoom −/%/+ na barra de ferramentas e na barra de status, além de Ctrl+roda.
-- **Sistemas → Projeto:** nome do jogo, cena inicial, idioma padrão (pt-BR/en-GB), resolução, pixel art e, recolhido em Publicação, autor/versão/descrição. Plataformas (PC/celular) ficam logo abaixo. Recomendação: só isso na tela principal; ícone/logo, tela de título e créditos entram quando houver publicação de verdade.
+- **Sistemas → Projeto:** nome do jogo, cena inicial, idioma padrão (pt-BR/en-GB), resolução (padrão 1920×1080), pixel art e, recolhido em Publicação, autor/versão/descrição. Plataformas (PC/celular) ficam logo abaixo. Recomendação: só isso na tela principal; ícone/logo, tela de título e créditos entram quando houver publicação de verdade.
 
 ## Onde o projeto vive e autosave
 
@@ -67,11 +67,12 @@ IA/CLI: `npm run ui -- projeto.json comandos.json [--write]` (`editUi` em core/u
 Aba **Personagens e objetos → Modelos de personagem**. O modelo guarda aparência, tamanho, ponto dos pés e velocidade; cada personagem do mapa aponta para um modelo e pode ter velocidade própria. Sem modelo, continua um círculo.
 
 - Spritesheet PNG/WebP (até 2 MB): formatos RPG Maker (3×4), LPC (9×4 ou folha universal), 4×4, outra grade, ou `sheet.png` + `sprites.json` do Estúdio de sprites (clips `walk-down`, `walk-left`, `walk-right`, `walk-up`, `idle-…`).
+- Normal map opcional por modelo (mesmo tamanho da folha); vale para todas as animações no player. Trocar a folha remove o normal map.
 - Lado sem animação é espelhado do oposto. "Boneco provisório" gera uma folha de teste.
 - Velocidade: jogador em blocos por segundo (correr dobra); personagens simulados andam no máximo 1 bloco por tick (~3,3/s).
-- IA/CLI, mesma validação do editor: `npm run characters -- projeto.json comandos.json [--write]`. Comandos: `character.put`, `character.sheet`, `character.atlas`, `character.clip`, `character.assign`, `character.remove` (em `sheet`/`atlas`, `"file":"heroi.png"`).
+- IA/CLI, mesma validação do editor: `npm run characters -- projeto.json comandos.json [--write]`. Comandos: `character.put`, `character.sheet`, `character.atlas`, `character.clip`, `character.normal`, `character.assign`, `character.remove` (em `sheet`/`atlas`, `"file":"heroi.png"`).
 
-Ainda não: atributos/inventário/diálogo no modelo, sons e luz por personagem. No "Testar jogo" do editor o sprite aparece parado; a animação roda em "Abrir no Phaser".
+Ainda não: atributos/inventário/diálogo no modelo, sons e luz por personagem. No "Testar jogo" do editor o sprite aparece parado; a animação roda em "▶ Play".
 
 ## Diálogos, popups e alertas
 Prontos em todo projeto; ajuste na aba Telas (balão ou caixa, letras por segundo, posição e duração dos alertas, botões de teste).
@@ -91,3 +92,7 @@ Prontos em todo projeto; ajuste na aba Telas (balão ou caixa, letras por segund
 - Personagens e objetos → Páginas: gatilho (interagir, tocar, automático, em paralelo), evento, condição e "Primeira vez / próximas vezes".
 - História → Movimento: andar até, rota, virar, pular, teleportar, ir para mapa; Modo cutscene trava o jogador e esconde a HUD.
 - História → Sob medida: efeitos de `packages/extensions/`, com ajustes editáveis. Detalhes em docs/EVENTS.md.
+
+## ▶ Play (CRIADO, TESTAR no Windows)
+
+O botão **▶ Play** (aba Testar) abre o jogo: tela de carregamento (biblioteca, imagens e sons, mapa, efeitos iniciais) e só então a partida começa. O jogo desenha em 1920×1080 ajustado à janela; `project.display: "4k"` (ou `game.html?res=4k`) usa 3840×2160 com o mesmo enquadramento (20 blocos de 32 px na largura). HUD, avisos e diálogos são medidos em uma tela de 1920 px e acompanham o tamanho na tela (mínimo 60%). **Tela cheia** fica no topo. Regra em `packages/core/display.ts`.

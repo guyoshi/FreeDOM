@@ -184,7 +184,7 @@ export function simView(app:App):Node[]{
   const number=(value:number,label:string,max:number,set:(n:number)=>void)=>h('label',{className:'row'},label,h('input',{type:'number',min:'0',max:String(max),value:String(value),className:'short',onchange:e=>set(Math.max(0,Math.min(max,Math.trunc(Number((e.target as HTMLInputElement).value)||0))))}));
   const bar=h('div',{className:'row tools'},iconButton('back','Voltar ao editor',()=>app.go('scene'),{},true),playButton(),
     iconButton('down','Avançar um turno',()=>void step()),select([['600','lento'],['300','normal'],['80','rápido']],String(speed),v=>{speed=Number(v);start();}),
-    h('a',{className:'button',href:'/game.html',target:'_blank',title:'Abrir o jogo no Phaser, com câmera e efeitos'},'Abrir no Phaser'),
+    h('a',{className:'button',href:'/game.html',target:'_blank',title:'Carregar e jogar em 1080p, com câmera e efeitos'},'▶ Play'),
     iconButton('restart','Reiniciar',()=>{fresh();app.render();}),
     iconButton('save','Salvar partida',()=>{try{localStorage.setItem(SAVE,JSON.stringify(game!.save(eventRunner().snapshot())));app.message('Partida salva.');}catch(e){app.message(e);}}),
     iconButton('open','Carregar partida',()=>{try{const raw=localStorage.getItem(SAVE);if(!raw)throw Error('Nenhum save.');const saved=JSON.parse(raw) as GameSave;game=new Game(doc.project,doc.rules,saved);restoreEventState(saved.events);app.render();app.message('Partida carregada.');}catch(e){app.message(e);}}),
@@ -196,5 +196,5 @@ export function simView(app:App):Node[]{
   if(pauseScreen)bar.append(iconButton('pause','Menu (Esc)',()=>openMenu(pauseScreen.id),{},true));
   update();start();frame=requestAnimationFrame(loop);
   if(pending){const id=pending;pending='';queueMicrotask(()=>void run(id));}
-  return [h('div',{className:'stage'},bar,h('div',{className:'viewport'},canvas),h('p',{className:'muted'},'Usa os controles definidos em Sistemas; duas direções juntas andam na diagonal, Esc pausa. Toque e clique para andar: em Abrir no Phaser.'),logList,menu),h('div',{className:'panel'},info)];
+  return [h('div',{className:'stage'},bar,h('div',{className:'viewport'},canvas),h('p',{className:'muted'},'Usa os controles definidos em Sistemas; duas direções juntas andam na diagonal, Esc pausa. Toque e clique para andar: no ▶ Play.'),logList,menu),h('div',{className:'panel'},info)];
 }

@@ -6,6 +6,10 @@ import type {Project,Scene,Point} from './model.ts';
 import type {Rules} from './rules.ts';
 import {collisionOf} from './collision.ts';
 import {findPath} from './pathfinding.ts';
+import {advanceHour} from './lighting.ts';
+/** Game time advanced by one simulation tick; the player ticks every TICK_MS. */
+export const TICK_MS=300;
+export type GameClock={hour:number;dayLengthMs:number;enabled:boolean};
 import {canStand} from './movement.ts';
 import {activePage} from './pages.ts';
 import type {ParallelPage} from './parallel.ts';
@@ -17,13 +21,14 @@ const delta:Record<Direction,Point>={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0
 export type GameEvent=SimEvent|{type:'region.entered';entityId:string;regionId:string;eventId?:string}|{type:'map.entered';mapId:string}
   |{type:'event.trigger';eventId:string;owner:string;trigger:'touch'|'auto'};
 export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order';label:string}|{kind:'none';reason:string};
-export type GameSave={schemaVersion:1;mapId:string;sims:Record<string,unknown>;events?:EventState};
+export type GameSave={schemaVersion:1;mapId:string;sims:Record<string,unknown>;events?:EventState;clock?:GameClock};
 export class Game{
   private project:Project;private rules:Rules;private sims=new Map<string,Simulation>();private crossing=false;private wading=false;
   readonly playerId:string;
   /** Where the player is inside its cell, measured from the centre. */
   private offset={x:0,y:0,cell:''};private minds=new Map<string,Mind>();
   mapId:string;facing:Direction='down';
+  clock?:GameClock;
   /** The host points this at the event variables, so page conditions can see them. */
   variables:()=>ReadonlyMap<string,EventValue>=()=>new Map();
   private faces=new Map<string,Direction>();private touching?:{map:string;ids:Set<string>};private fired=new Set<string>();
@@ -36,6 +41,11 @@ export class Game{
     if(saved){
       if(saved.schemaVersion!==1||!this.allMaps().some(m=>m.id===saved.mapId))throw Error('Save incompatível com este projeto.');
       this.mapId=saved.mapId;
+      const c=saved.clock;
+      if(c){
+        if(!Number.isFinite(c.hour)||c.hour<0||c.hour>=24||!(c.dayLengthMs>=1000)||typeof c.enabled!=='boolean')throw Error('Relógio inválido no save.');
+        this.clock={...c};
+      }
       for(const [id,data] of Object.entries(saved.sims))this.sims.set(id,this.build(id,data));
     }
     if(!this.sims.has(this.mapId))this.sims.set(this.mapId,this.build(this.mapId));
@@ -244,6 +254,7 @@ export class Game{
   }
   tick():GameEvent[]{
     const before=this.position,events:GameEvent[]=[...this.sim.tick()];
+    if(this.clock?.enabled)this.clock.hour=advanceHour(this.clock.hour,TICK_MS,this.clock.dayLengthMs);
     this.behave();
     const after=this.position;
     if(key(before)!==key(after)){
@@ -252,6 +263,12 @@ export class Game{
     }
     return events;
   }
+  /** keep: map startup recipes replay on every entry and must not rewind a running clock. */
+  setClock(enabled:boolean,hour:number,dayLengthMs:number,keep=false){
+    if(keep&&this.clock&&this.clock.dayLengthMs===dayLengthMs&&this.clock.enabled===enabled)return;
+    this.clock={enabled,hour:hour%24,dayLengthMs};
+  }
+  clearClock(){this.clock=undefined;}
   /** Everyone on this map who can have pages, with where they are now. */
   private holders(){
     const cells=new Map(this.sim.state().world.entities.map(e=>[e.id,{x:e.x,y:e.y}]));
@@ -311,5 +328,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{return {schemaVersion:1,mapId:this.mapId,sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{})};}
+  save(events?:EventState):GameSave{return {schemaVersion:1,mapId:this.mapId,sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }
