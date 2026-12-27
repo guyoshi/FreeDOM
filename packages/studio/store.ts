@@ -28,4 +28,10 @@ function initial():Doc{
   }catch{return example();}
 }
 export const history=new History<Doc>(initial());
+/** Map being edited; falls back to the starting map when it no longer exists. */
+let mapId='';
+export const maps=(p:Project)=>[p.scene,...p.maps??[]];
+export const scene=(p:Project=history.current.project)=>maps(p).find(m=>m.id===mapId)??p.scene;
+export const openMap=(id:string)=>{mapId=id;};
+export const entityIds=(p:Project)=>[...new Set(maps(p).flatMap(m=>m.entities.map(e=>e.id)))];
 export function persist(){try{localStorage.setItem(KEY,JSON.stringify(history.current));return true;}catch{return false;}}

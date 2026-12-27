@@ -28,7 +28,7 @@ export function validateWorkspace(input:unknown):Workspace{
  for(const m of required)if(!active.has(m))throw Error('Required module missing: '+m);
  for(const m of active){const spec=catalog.get(m);if(!spec||!['partial','integrated'].includes(spec.availability)||m==='world3d')throw Error('Module not available: '+m);if(requested.has(m))throw Error('Module already enabled: '+m);}
  for(const m of requested){const spec=catalog.get(m);if(!spec||!['planned','optional'].includes(spec.availability)||m==='world3d')throw Error('Invalid module request: '+m);}
- if(w.recipes.length)validateRecipe(w.recipes[0],w.project.scene.entities.map(e=>e.id),w.recipes.slice(1));
+ if(w.recipes.length)validateRecipe(w.recipes[0],[...new Set([w.project.scene,...w.project.maps??[]].flatMap(m=>m.entities.map(e=>e.id)))],w.recipes.slice(1));
  return w;
 }
 export function importProject(input:unknown):Workspace{

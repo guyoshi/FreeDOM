@@ -61,8 +61,9 @@ export class Effects {
     this.webgl();
     const existing=this.lights.get(e.lightId);
     if(existing){existing.setPosition(e.x,e.y).setRadius(e.radius).setColor(rgb(e.color)).setIntensity(e.intensity);break;}
-    if(this.lights.size>=Math.min(effectLimits.lights,this.scene.lights.maxLights))throw Error('Limite de luzes atingido.');
+    // maxLights is -1 until the light manager is enabled, so enable before checking the limit.
     if(!this.lightingActive)await this.ambient('#ffffff');
+    if(this.lights.size>=Math.min(effectLimits.lights,this.scene.lights.maxLights))throw Error('Limite de luzes atingido.');
     this.lights.set(e.lightId,this.visuals.pointLight(e.x,e.y,e.radius,e.color,e.intensity));break;
    }
    case 'lighting.remove':this.removeLight(e.lightId);break;

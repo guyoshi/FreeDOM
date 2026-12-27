@@ -1,19 +1,32 @@
 /** Portable, JSON-serializable project data. No renderer imports. */
 import * as z from 'zod';
+import {tilesetSchema} from './tileset.ts';
 const identifier=z.string().regex(/^[a-z][a-z0-9_-]*$/);
 const integer=z.number().int();
 export const pointSchema=z.strictObject({x:integer,y:integer});
-export const entitySchema=pointSchema.extend({id:identifier,name:z.string()});
+export const entitySchema=pointSchema.extend({id:identifier,name:z.string(),eventId:identifier.optional()});
 /** Optional authoring layers: additive, so existing schemaVersion 1 projects stay valid. */
-export const objectSchema=pointSchema.extend({id:identifier,type:identifier});
+export const objectSchema=pointSchema.extend({id:identifier,type:identifier,eventId:identifier.optional()});
 export const regionSchema=pointSchema.extend({id:identifier,width:integer.min(1),height:integer.min(1),eventId:identifier.optional()});
-const sceneSchema=z.strictObject({
+/** Multi-tile stamp (tree, house): sorted against characters by its base line. */
+export const propSchema=pointSchema.extend({id:identifier,tileset:identifier,index:integer.min(0),w:integer.min(1).max(32),h:integer.min(1).max(32),base:integer.min(0).max(32)});
+export const linkSchema=pointSchema.extend({id:identifier,toScene:identifier,toX:integer.min(0),toY:integer.min(0)});
+const color=z.string().regex(/^#[0-9a-fA-F]{6}$/);
+export const lightSchema=z.strictObject({ambient:color,points:z.array(pointSchema.extend({radius:integer.min(1).max(32),color})).max(200)});
+const layer=z.array(z.union([identifier,z.literal('')])).max(1000000);
+export const sceneSchema=z.strictObject({
   id:identifier,width:integer.min(1).max(1000000),height:integer.min(1).max(1000000),
   tileSize:integer.min(1).max(512),tiles:z.array(identifier).max(1000000),
   blocked:z.array(pointSchema).max(1000000),entities:z.array(entitySchema).max(1000000),
-  objects:z.array(objectSchema).max(100000).optional(),regions:z.array(regionSchema).max(10000).optional()
+  objects:z.array(objectSchema).max(100000).optional(),regions:z.array(regionSchema).max(10000).optional(),
+  details:layer.optional(),above:layer.optional(),
+  /** Per-cell collision override for tile masks. */
+  masks:z.array(pointSchema.extend({mask:integer.min(0).max(65535)})).max(100000).optional(),
+  props:z.array(propSchema).max(10000).optional(),links:z.array(linkSchema).max(1000).optional(),light:lightSchema.optional()
 });
-export const projectSchema=z.strictObject({schemaVersion:z.literal(1),id:identifier,title:z.string(),scene:sceneSchema});
+export const projectSchema=z.strictObject({schemaVersion:z.literal(1),id:identifier,title:z.string(),scene:sceneSchema,
+  /** Other maps of the same game; `scene` is the starting one. */
+  maps:z.array(sceneSchema).max(200).optional(),tilesets:z.array(tilesetSchema).max(64).optional(),systems:z.array(identifier).max(32).optional()});
 export type Point=z.infer<typeof pointSchema>;
 export type Entity=z.infer<typeof entitySchema>;
 export type SceneObject=z.infer<typeof objectSchema>;
@@ -37,8 +50,25 @@ export function validPoint(p:unknown,width:number,height:number):p is Point{
 }
 export function validateProject(value:unknown):asserts value is Project{
   // Shape/types are owned by Zod; world-reference invariants are owned here.
-  const {scene:s}=projectSchema.parse(value);
+  const project=projectSchema.parse(value);
+  const scenes=[project.scene,...project.maps??[]],ids=new Set(scenes.map(s=>s.id));
+  if(ids.size!==scenes.length)throw Error('Duplicate map ID');
+  const tilesets=new Set((project.tilesets??[]).map(t=>t.id));
+  if(tilesets.size!==(project.tilesets??[]).length)throw Error('Duplicate tileset ID');
+  for(const s of scenes){
+    validateScene(s);
+    for(const p of s.props??[])if(!tilesets.has(p.tileset))throw Error('Missing tileset: '+p.tileset);
+    for(const l of s.links??[]){
+      const to=scenes.find(x=>x.id===l.toScene);
+      if(!to||!validPoint({x:l.toX,y:l.toY},to.width,to.height))throw Error('Broken link: '+l.id);
+    }
+  }
+}
+function validateScene(s:z.infer<typeof sceneSchema>){
   const {width,height}=s;
+  for(const l of [s.details,s.above])if(l&&l.length!==width*height)throw Error('Invalid layer size');
+  for(const list of [s.masks,s.props,s.links,s.light?.points])if(!(list??[]).every(p=>validPoint(p,width,height)))throw Error('Item outside the map');
+  for(const list of [s.props,s.links])if(new Set((list??[]).map(p=>p.id)).size!==(list??[]).length)throw Error('Duplicate prop or link ID');
   if(width*height>1000000||s.tiles.length!==width*height)throw Error('Invalid tile grid');
   if(!s.blocked.every(p=>validPoint(p,width,height)))throw Error('Invalid collision grid');
   const blocked=new Set(s.blocked.map(key));

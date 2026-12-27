@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>FreeDOM · Jogar</title>
+<link rel="stylesheet" href="/packages/studio/studio.css"></head>
+<body>
+<header><h1><span class="logo">F</span><span><b>FreeDOM</b><small id="game-title"></small></span></h1><a class="button" href="/studio.html">Voltar ao editor</a><span class="spacer"></span>
+<button id="save" type="button">Salvar partida</button><button id="load" type="button">Carregar</button><button id="restart" type="button">Reiniciar</button></header>
+<p id="message" role="status">WASD ou setas andam · E interage</p>
+<main style="justify-content:center;align-items:flex-start"><div id="game"></div></main>
+<dialog id="dialogue"><strong id="speaker"></strong><p id="line"></p><div id="dialogue-actions"></div></dialog>
+<script type="module" src="/packages/runtime-phaser/game.ts"></script>
+</body></html>

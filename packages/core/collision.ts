@@ -1,0 +1,57 @@
+/** The single collision authority: blocked cells, 4x4 tile masks, side passage and stamps. */
+import {key} from './model.ts';
+import {parseRef} from './tileset.ts';
+import type {Project,Scene,Point} from './model.ts';
+import type {TileProps} from './tileset.ts';
+export const FULL=0xffff;
+const CENTER=[5,6,9,10];
+export type Collision={mask(x:number,y:number):number;edges(x:number,y:number):number;slow(x:number,y:number):boolean;
+  passable(p:Point):boolean;canStep(from:Point,to:Point):boolean;boxFree(x0:number,y0:number,x1:number,y1:number):boolean};
+export function collisionOf(project:Project,scene:Scene=project.scene,solid:readonly Point[]=[]):Collision{
+  const {width,height}=scene,size=width*height;
+  const masks=new Uint16Array(size),edges=new Uint8Array(size),slow=new Uint8Array(size);
+  const sets=new Map((project.tilesets??[]).map(t=>[t.id,t]));
+  const props=(tileset:string,index:number):TileProps=>sets.get(tileset)?.tiles[String(index)]??{};
+  const add=(i:number,p:TileProps)=>{masks[i]|=p.mask??0;edges[i]|=p.edges??0;if(p.tag==='slow')slow[i]=1;};
+  for(const layer of [scene.tiles,scene.details,scene.above])layer?.forEach((ref,i)=>{const r=parseRef(ref);if(r)add(i,props(r.tileset,r.index));});
+  for(const o of scene.masks??[])masks[o.y*width+o.x]=o.mask;
+  for(const p of scene.props??[]){
+    const columns=sets.get(p.tileset)?.columns??1;
+    for(let dy=0;dy<p.h;dy++)for(let dx=0;dx<p.w;dx++){
+      const x=p.x+dx,y=p.y+dy;
+      if(x<width&&y<height)add(y*width+x,props(p.tileset,p.index+dy*columns+dx));
+    }
+  }
+  for(const b of [...scene.blocked,...solid])masks[b.y*width+b.x]=FULL;
+  const inside=(x:number,y:number)=>x>=0&&y>=0&&x<width&&y<height;
+  const mask=(x:number,y:number)=>inside(x,y)?masks[y*width+x]:FULL;
+  const edge=(x:number,y:number)=>inside(x,y)?edges[y*width+x]:0;
+  // A character needs at least half of the cell centre to stand on it.
+  const passable=(p:Point)=>inside(p.x,p.y)&&CENTER.filter(b=>mask(p.x,p.y)&(1<<b)).length<=2;
+  const canStep=(a:Point,b:Point)=>{
+    const dx=b.x-a.x,dy=b.y-a.y;
+    if(Math.abs(dx)+Math.abs(dy)!==1||!passable(b))return false;
+    const out=dy===-1?1:dx===1?2:dy===1?4:8,back=out===1?4:out===4?1:out===2?8:2;
+    if(edge(a.x,a.y)&out||edge(b.x,b.y)&back)return false;
+    // Some lane across the shared side must be open in both cells.
+    for(let i=0;i<4;i++){
+      const from=dx===1?i*4+3:dx===-1?i*4:dy===1?12+i:i,to=dx===1?i*4:dx===-1?i*4+3:dy===1?i:12+i;
+      if(!(mask(a.x,a.y)&(1<<from))&&!(mask(b.x,b.y)&(1<<to)))return true;
+    }
+    return false;
+  };
+  /** Free movement: every quarter touched by the box (in cell units) must be open. */
+  const boxFree=(x0:number,y0:number,x1:number,y1:number)=>{
+    for(let sy=Math.floor(y0*4);sy<=Math.floor(y1*4-1e-9);sy++)for(let sx=Math.floor(x0*4);sx<=Math.floor(x1*4-1e-9);sx++){
+      const x=Math.floor(sx/4),y=Math.floor(sy/4);
+      if(sx<0||sy<0||mask(x,y)&(1<<((sy-y*4)*4+(sx-x*4))))return false;
+    }
+    return true;
+  };
+  return {mask,edges:edge,slow:(x,y)=>inside(x,y)&&!!slow[y*width+x],passable,canStep,boxFree};
+}
+export const blockedKeys=(c:Collision,width:number,height:number)=>{
+  const set=new Set<string>();
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++)if(!c.passable({x,y}))set.add(key({x,y}));
+  return set;
+};

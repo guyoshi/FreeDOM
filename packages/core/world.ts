@@ -1,14 +1,18 @@
 import { key, validPoint, validateProject } from './model.ts';
 import type { Project, WorldState, Command, WorldEvent } from './model.ts';
+import {collisionOf} from './collision.ts';
+import type {Collision} from './collision.ts';
 /** The sole world-state authority. Runtime adapters issue semantic commands. */
 export class World {
   private project: Project;
   private state: WorldState;
   private blocked: Set<string>;
+  private collision: Collision;
   constructor(project: unknown, saved?: unknown) {
     validateProject(project);
     this.project = structuredClone(project);
     this.blocked = new Set(project.scene.blocked.map(key));
+    this.collision = collisionOf(project);
     this.state = {schemaVersion:1,projectId:project.id,sceneId:project.scene.id,tick:0,entities:structuredClone(project.scene.entities)};
     if (saved !== undefined) this.restore(saved);
   }
@@ -25,7 +29,7 @@ export class World {
       const {width,height}=this.project.scene;
       if (!validPoint(c.to,width,height)) throw Error('Invalid destination');
       // Deliberately only one orthogonal grid cell per command in milestone 1.
-      if (Math.abs(e.x-c.to.x)+Math.abs(e.y-c.to.y)!==1 || this.blocked.has(key(c.to)) || next.entities.some(o=>o.id!==e.id&&key(o)===key(c.to))) continue;
+      if (Math.abs(e.x-c.to.x)+Math.abs(e.y-c.to.y)!==1 || this.blocked.has(key(c.to)) || !this.collision.canStep(e,c.to) || next.entities.some(o=>o.id!==e.id&&key(o)===key(c.to))) continue;
       const from={x:e.x,y:e.y}; e.x=c.to.x; e.y=c.to.y;
       events.push({type:'entity.moved',entityId:e.id,from,to:{...c.to},tick:next.tick});
     }

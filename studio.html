@@ -1,24 +1,15 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>FreeDOM Studio</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#142c31;color:#f4efe5;font:14px system-ui}
-header{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;background:#0f2226;position:sticky;top:0;z-index:2}
-header h1{font-size:17px;margin:0 12px 0 0}.spacer{flex:1}
-button,select,input,textarea{font:inherit;border:1px solid #4d6b68;border-radius:6px;padding:6px 9px;background:#dce7da;color:#14352c;max-width:100%}
-button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button[aria-pressed=true]{background:#f2b84b;border-color:#f2b84b}
-main{display:flex;gap:12px;padding:12px;align-items:flex-start;flex-wrap:wrap}
-.stage{flex:2 1 420px;min-width:0}.panel{flex:1 1 300px;min-width:0;background:#1b3a40;border-radius:10px;padding:12px}
-canvas{max-width:100%;height:auto;touch-action:none;border-radius:6px;cursor:crosshair}
-.row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center}h2{font-size:14px;margin:12px 0 6px}
-.step{background:#24494f;border-radius:8px;padding:8px;margin-bottom:8px}.step label{display:flex;gap:8px;align-items:center;margin-top:5px}.step label span{width:90px;flex:none;color:#b9d0cc}.step label>input,.step label>select{flex:1;min-width:0}
-.error{color:#ffb4a2}.ok{color:#a9e5b0}ul{padding-left:18px;margin:4px 0}textarea{width:100%;min-height:260px;font:12px monospace}
-#message{padding:0 12px;min-height:1.4em}
-dialog{border:0;border-radius:12px;padding:24px;max-width:min(440px,85vw);background:#f4efe5;color:#142c31}
-</style></head>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600&family=Nunito:wght@400;700&display=swap">
+<link rel="stylesheet" href="/packages/studio/studio.css"></head>
 <body>
-<header><h1>FreeDOM Studio</h1>
-<button data-tab="scene">Cenário</button><button data-tab="sim">Simulação e ordens</button><button data-tab="events">Eventos e diálogos</button>
-<a href="/projects.html" style="color:#dce7da">Projetos e módulos</a><a href="/effects.html" style="color:#dce7da">Efeitos e áudio</a><a href="/sprites.html" style="color:#dce7da">Sprites</a><span class="spacer"></span><button id="undo">Desfazer</button><button id="redo">Refazer</button><button id="import">Importar JSON</button><button data-export="workspace">Exportar projeto completo</button><button data-export="project">Exportar mapa</button><button data-export="rules">Exportar regras</button><button data-export="recipes">Exportar eventos</button><button id="restore">Restaurar exemplo</button><input id="file" type="file" accept=".json" hidden></header>
+<header>
+  <h1><span class="logo">F</span><span><b>FreeDOM</b><small id="game-title"></small></span></h1>
+  <nav id="tabs" aria-label="Áreas do editor"></nav>
+  <span class="spacer"></span>
+  <div id="actions"></div>
+  <input id="file" type="file" accept=".json" hidden>
+</header>
 <p id="message" role="status"></p>
 <main id="view"></main>
 <dialog id="dialogue"><strong id="speaker"></strong><p id="line"></p><div id="dialogue-actions"></div></dialog>

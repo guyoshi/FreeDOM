@@ -1,19 +1,21 @@
 import {actionCatalogue} from '../core/events.ts';
 import {newStep,moveStep,renameRecipe,removeRecipe,usages,libraryError,referenceFields} from '../core/event-editor.ts';
 import type {DraftStep,DraftRecipe} from '../core/event-editor.ts';
-import {history} from './store.ts';
-import {h,button,select} from './dom.ts';
+import {history,entityIds as allEntityIds} from './store.ts';
+import {compileEventPackage,cameraTemplates} from '../core/event-templates.ts';
+import {requestEvent} from './sim-view.ts';
+import {h,button,select,iconButton} from './dom.ts';
 import {playEvent,eventRunning,resetEventState} from './preview.ts';
 import {nextId} from './scene-view.ts';
 import type {App} from './main.ts';
 let current='',search='';
 const log:string[]=[];
 const labels:Record<string,string>={condition:'Condição',speaker:'Quem fala',text:'Texto',choices:'Opções',storeAs:'Guardar em',key:'Variável',value:'Valor',equals:'Igual a',then:'Se sim',else:'Se não',recipeId:'Evento',entityId:'Personagem',zoom:'Zoom',durationMs:'Duração (ms)',intensity:'Intensidade',color:'Cor',direction:'Direção',count:'Quantidade',lerp:'Suavidade (0,01–1)'};
-export function eventsView(app:App):Node[]{
-  const doc=history.current,library=doc.recipes,ids=library.map(r=>r.id),entityIds=doc.project.scene.entities.map(e=>e.id);
-  if(!ids.includes(current))current=ids[0]??'';
-  const recipe=library.find(r=>r.id===current);
-  const edit=(change:(r:DraftRecipe,all:DraftRecipe[])=>void)=>app.commit(d=>{change(d.recipes.find(r=>r.id===current)!,d.recipes);});
+/** Forms for every step of one event; used by the story tab and in place on the map. */
+export function stepsEditor(app:App,eventId:string):Node[]{
+  const doc=history.current,library=doc.recipes,ids=library.map(r=>r.id),entityIds=allEntityIds(doc.project);
+  const recipe=library.find(r=>r.id===eventId);
+  const edit=(change:(r:DraftRecipe,all:DraftRecipe[])=>void)=>app.commit(d=>{change(d.recipes.find(r=>r.id===eventId)!,d.recipes);});
   const field=(step:DraftStep,index:number,name:string,optional:boolean):Node=>{
     const set=(v:unknown)=>edit(r=>{if(v===undefined)delete r.steps[index][name];else r.steps[index][name]=v;});
     const value=step[name];
@@ -69,34 +71,55 @@ export function eventsView(app:App):Node[]{
   const steps=(recipe?.steps??[]).map((s,i)=>{
     const schema=catalogue.find(a=>a.id===s.action)?.schema as {properties?:object;required?:string[]}|undefined;
     return h('div',{className:'step'},
-      h('div',{className:'row'},h('strong',{},`${i+1}. ${s.action}`),
-        button('↑',()=>edit(r=>moveStep(r,i,i-1)),{disabled:i===0}),button('↓',()=>edit(r=>moveStep(r,i,i+1)),{disabled:i===recipe!.steps.length-1}),
-        button('Duplicar',()=>edit(r=>{r.steps.splice(i+1,0,structuredClone(r.steps[i]));})),button('Remover',()=>edit(r=>{r.steps.splice(i,1);}))),
+      h('div',{className:'row'},h('strong',{},`${i+1}. ${names[String(s.action)]??s.action}`),
+        iconButton('up','Subir',()=>edit(r=>moveStep(r,i,i-1)),{disabled:i===0}),iconButton('down','Descer',()=>edit(r=>moveStep(r,i,i+1)),{disabled:i===recipe!.steps.length-1}),
+        iconButton('copy','Duplicar',()=>edit(r=>{r.steps.splice(i+1,0,structuredClone(r.steps[i]));})),iconButton('trash','Remover',()=>edit(r=>{r.steps.splice(i,1);}))),
       ...Object.keys(schema?.properties??{}).filter(n=>n!=='action').map(n=>field(s,i,n,!schema!.required?.includes(n))),
-      ...referenceFields.filter(f=>typeof s[f]==='string').map(f=>button(`abrir ${String(s[f])} →`,()=>{current=String(s[f]);app.render();})));
+      ...referenceFields.filter(f=>typeof s[f]==='string').map(f=>button(`abrir ${String(s[f])} →`,()=>{current=String(s[f]);app.go('events');})));
   });
+  const quick=recipe?h('div',{className:'row'},'Adicionar:',...(['dialogue.show','dialogue.choose','camera.focus','camera.reset','wait'] as const).map(a=>button(names[a],()=>edit(r=>{r.steps.push(newStep(a,{entityIds,recipeIds:ids.filter(x=>x!==eventId)}));})))):null;
+  return [...steps,quick].filter((n):n is HTMLDivElement=>!!n);
+}
+const names:Record<string,string>={'dialogue.show':'Fala','dialogue.choose':'Escolha','state.set':'Guardar variável','event.call':'Chamar evento','event.if':'Se...','event.branch':'Condição','camera.focus':'Aproximar câmera','camera.follow':'Seguir','camera.stop-follow':'Parar de seguir','camera.reset':'Câmera normal','wait':'Esperar','camera.shake':'Tremer','camera.flash':'Clarão','transition.fade':'Escurecer/clarear','lighting.ambient':'Luz ambiente','particles.burst':'Partículas','audio.play':'Tocar som','audio.stop':'Parar som','audio.mix':'Volume','lighting.point':'Luz pontual','lighting.remove':'Apagar luz','weather.set':'Clima','filter.set':'Filtro','fx.clear':'Limpar efeitos'};
+/** Ready-made starting points; camera ones come from the shared templates. */
+function templates(target:string):[string,()=>DraftRecipe['steps']][]{
+  const preset=(templateId:string)=>()=>compileEventPackage({schemaVersion:1,templates:cameraTemplates,instances:[{id:'x',templateId,args:{target}}]})[0].steps as unknown as DraftRecipe['steps'];
+  return [
+    ['Conversa',()=>[{action:'dialogue.show',speaker:'Alguém',text:'Olá!'}]],
+    ['Pergunta com escolha',()=>[{action:'dialogue.choose',speaker:'Alguém',text:'Pode ajudar?',choices:[{id:'sim',text:'Sim'},{id:'nao',text:'Não'}],storeAs:'resposta'}]],
+    ['Cena com câmera',()=>[...preset('camera-focus-preset')(),{action:'dialogue.show',speaker:'Alguém',text:'Olhe isto.'},{action:'camera.reset',durationMs:400}]],
+    ['Câmera segue',preset('camera-follow-preset')]
+  ];
+}
+export function eventsView(app:App):Node[]{
+  const doc=history.current,library=doc.recipes,ids=library.map(r=>r.id),entityIds=allEntityIds(doc.project);
+  if(!ids.includes(current))current=ids[0]??'';
+  const recipe=library.find(r=>r.id===current);
+  const edit=(change:(r:DraftRecipe,all:DraftRecipe[])=>void)=>app.commit(d=>{change(d.recipes.find(r=>r.id===current)!,d.recipes);});
+  const catalogue=actionCatalogue();
+  const steps=recipe?stepsEditor(app,current):[];
   const results=h('div',{className:'row'});
-  const listActions=()=>results.replaceChildren(...catalogue.filter(a=>(a.id+' '+a.description).toLowerCase().includes(search.toLowerCase())).map(a=>button(a.id,()=>edit(r=>{r.steps.push(newStep(a.id,{entityIds,recipeIds:ids.filter(x=>x!==current)}));}),{title:a.description,disabled:!recipe})));
+  const listActions=()=>results.replaceChildren(...catalogue.filter(a=>(a.id+' '+a.description).toLowerCase().includes(search.toLowerCase())).map(a=>button(names[a.id]??a.id,()=>edit(r=>{r.steps.push(newStep(a.id,{entityIds,recipeIds:ids.filter(x=>x!==current)}));}),{title:a.description,disabled:!recipe})));
   listActions();
   const logList=h('ul',{},...log.slice(-10).map(l=>h('li',{},l)));
   const add=(r:DraftRecipe)=>{current=r.id;app.commit(d=>{d.recipes.push(r);});};
   const error=libraryError(library,entityIds);
   return [
     h('div',{className:'panel'},
-      h('h2',{},'Eventos'),...library.map(r=>h('div',{className:'row'},button(r.id,()=>{current=r.id;app.render();},{ariaPressed:String(r.id===current)}))),
+      h('h2',{},'Eventos'),h('h3',{},'Novo a partir de modelo'),h('div',{className:'row'},...templates(entityIds[0]??'player').map(([label,make])=>button(label,()=>add({id:nextId('evento',ids),steps:make()})))),...library.map(r=>h('div',{className:'row'},button(r.id,()=>{current=r.id;app.render();},{ariaPressed:String(r.id===current)}))),
       h('div',{className:'row'},button('+ Novo',()=>add({id:nextId('evento',ids),steps:[]})),button('Duplicar',()=>add({id:nextId(current,ids),steps:structuredClone(recipe!.steps)}),{disabled:!recipe}),
         button('Excluir',()=>{try{const next=removeRecipe(history.current.recipes,current);app.commit(d=>{d.recipes=next;});}catch(e){app.message(e);}},{disabled:!recipe}))),
     h('div',{className:'stage'},
       recipe?h('div',{className:'row'},'ID',h('input',{value:recipe.id,onchange:e=>{const to=(e.target as HTMLInputElement).value.trim();try{app.commit(d=>{renameRecipe(d.recipes,current,to);current=to;});}catch(err){app.message(err);}}}),`usado por: ${usages(library,current).join(', ')||'ninguém'}`):null,
       h('p',{className:error?'error':'ok'},error??'Biblioteca válida.'),
-      ...steps,recipe&&!steps.length?h('p',{},'Sem passos. Adicione uma ação ao lado.'):null),
+      ...steps,recipe&&!recipe.steps.length?h('p',{},'Sem passos. Adicione uma ação ao lado.'):null),
     h('div',{className:'panel'},
       h('h2',{},'Adicionar ação'),h('input',{placeholder:'buscar (câmera, diálogo…)',value:search,oninput:e=>{search=(e.target as HTMLInputElement).value;listActions();}}),results,
       h('h2',{},'Prévia'),h('div',{className:'row'},button('▶ Testar este evento',async()=>{
         if(eventRunning())return;log.length=0;
         const show=(l:string)=>{log.push(l);logList.append(h('li',{},l));};logList.replaceChildren();
         try{await playEvent(current,library,entityIds,show);}catch(e){show(e instanceof Error?e.message:String(e));}
-      },{disabled:!recipe||!!error}),button('Zerar variáveis',()=>{resetEventState();app.message('Variáveis zeradas.');})),
+      },{disabled:!recipe||!!error}),button('Ver no jogo',()=>{requestEvent(current);app.go('play');},{disabled:!recipe||!!error}),button('Zerar variáveis',()=>{resetEventState();app.message('Variáveis zeradas.');})),
       h('div',{},'Diálogos e escolhas são reais; câmera e efeitos aparecem só como registro.'),logList)
   ];
 }

@@ -1,12 +1,22 @@
 /** Scene authoring commands shared by the Studio and the CLI. Pure: returns a validated copy. */
 import * as z from 'zod';
 import {key,validateProject,pointSchema} from './model.ts';
-import type {Project} from './model.ts';
+import type {Project,Scene} from './model.ts';
+import {autotileIndex,autotileMembers,parseRef,tileRef} from './tileset.ts';
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/),int=z.number().int(),size=int.min(1).max(1000);
 const at={x:int.min(0),y:int.min(0)};
+const layerName=z.enum(['tiles','details','above']).default('tiles');
+const hex=z.string().regex(/^#[0-9a-fA-F]{6}$/);
 export const sceneCommandSchema=z.discriminatedUnion('type',[
-  z.strictObject({type:z.literal('tile.paint'),...at,tile:id}),
-  z.strictObject({type:z.literal('tile.fill'),...at,tile:id}),
+  z.strictObject({type:z.literal('tile.paint'),...at,tile:z.union([id,z.literal('')]),layer:layerName}),
+  z.strictObject({type:z.literal('tile.fill'),...at,tile:z.union([id,z.literal('')]),layer:layerName}),
+  z.strictObject({type:z.literal('tile.auto'),...at,tileset:id,index:int.min(0),layer:layerName}),
+  z.strictObject({type:z.literal('mask.set'),...at,mask:int.min(0).max(65535).nullable()}),
+  z.strictObject({type:z.literal('prop.place'),...at,id,tileset:id,index:int.min(0),w:int.min(1).max(32),h:int.min(1).max(32),base:int.min(0).max(32).optional()}),
+  z.strictObject({type:z.literal('link.set'),...at,id,toScene:id,toX:int.min(0),toY:int.min(0)}),
+  z.strictObject({type:z.literal('event.attach'),target:z.enum(['entity','object']),id,eventId:id.optional()}),
+  z.strictObject({type:z.literal('light.ambient'),color:hex}),
+  z.strictObject({type:z.literal('light.point'),...at,radius:int.min(0).max(32),color:hex}),
   z.strictObject({type:z.literal('collision.set'),...at,blocked:z.boolean()}),
   z.strictObject({type:z.literal('entity.place'),...at,id,name:z.string().min(1)}),
   z.strictObject({type:z.literal('object.place'),...at,id,objectType:id}),
@@ -15,21 +25,64 @@ export const sceneCommandSchema=z.discriminatedUnion('type',[
   z.strictObject({type:z.literal('region.remove'),id}),
   z.strictObject({type:z.literal('scene.resize'),width:size,height:size,fill:id}),
 ]);
-export type SceneCommand=z.infer<typeof sceneCommandSchema>;
-function apply(p:Project,c:SceneCommand){
+export type SceneCommand=z.input<typeof sceneCommandSchema>;
+type Parsed=z.output<typeof sceneCommandSchema>;
+function layerOf(s:Scene,name:'tiles'|'details'|'above'):string[]{return s[name]??=Array(s.width*s.height).fill('');}
+function apply(p:Project,c:Parsed){
   const s=p.scene;
   if('x'in c&&(c.x>=s.width||c.y>=s.height))throw Error('Outside the map');
   switch(c.type){
-    case 'tile.paint':s.tiles[c.y*s.width+c.x]=c.tile;break;
+    case 'tile.paint':layerOf(s,c.layer)[c.y*s.width+c.x]=c.tile;break;
     case 'tile.fill':{
-      const from=s.tiles[c.y*s.width+c.x];if(from===c.tile)break;
+      const layer=layerOf(s,c.layer),from=layer[c.y*s.width+c.x];if(from===c.tile)break;
       const stack=[[c.x,c.y]];
       while(stack.length){
         const [x,y]=stack.pop()!;
-        if(x<0||y<0||x>=s.width||y>=s.height||s.tiles[y*s.width+x]!==from)continue;
-        s.tiles[y*s.width+x]=c.tile;stack.push([x+1,y],[x-1,y],[x,y+1],[x,y-1]);
+        if(x<0||y<0||x>=s.width||y>=s.height||layer[y*s.width+x]!==from)continue;
+        layer[y*s.width+x]=c.tile;stack.push([x+1,y],[x-1,y],[x,y+1],[x,y-1]);
       }
       break;
+    }
+    case 'tile.auto':{
+      const set=p.tilesets?.find(t=>t.id===c.tileset);if(!set)throw Error('Missing tileset: '+c.tileset);
+      const layer=layerOf(s,c.layer),members=new Set(autotileMembers(c.index,set.columns));
+      const is=(x:number,y:number)=>{
+        if(x<0||y<0||x>=s.width||y>=s.height)return true;
+        const r=parseRef(layer[y*s.width+x]);return !!r&&r.tileset===c.tileset&&members.has(r.index);
+      };
+      const shape=(x:number,y:number)=>{
+        const bits=(is(x,y-1)?1:0)+(is(x+1,y)?2:0)+(is(x,y+1)?4:0)+(is(x-1,y)?8:0);
+        layer[y*s.width+x]=tileRef(c.tileset,autotileIndex(c.index,set.columns,bits));
+      };
+      shape(c.x,c.y);
+      for(const [x,y] of [[c.x,c.y-1],[c.x+1,c.y],[c.x,c.y+1],[c.x-1,c.y]])if(x>=0&&y>=0&&x<s.width&&y<s.height&&is(x,y))shape(x,y);
+      shape(c.x,c.y);break;
+    }
+    case 'mask.set':{
+      s.masks=(s.masks??[]).filter(q=>key(q)!==key(c));
+      if(c.mask!==null)s.masks.push({x:c.x,y:c.y,mask:c.mask});
+      break;
+    }
+    case 'prop.place':{
+      s.props=(s.props??[]).filter(q=>q.id!==c.id);
+      s.props.push({id:c.id,tileset:c.tileset,index:c.index,w:c.w,h:c.h,base:c.base??c.h,x:c.x,y:c.y});break;
+    }
+    case 'link.set':{
+      s.links=(s.links??[]).filter(q=>q.id!==c.id&&key(q)!==key(c));
+      s.links.push({id:c.id,x:c.x,y:c.y,toScene:c.toScene,toX:c.toX,toY:c.toY});break;
+    }
+    case 'event.attach':{
+      const item=(c.target==='entity'?s.entities:s.objects??[]).find(q=>q.id===c.id);
+      if(!item)throw Error('Unknown '+c.target+': '+c.id);
+      if(c.eventId)item.eventId=c.eventId;else delete item.eventId;
+      break;
+    }
+    case 'light.ambient':s.light={ambient:c.color,points:s.light?.points??[]};break;
+    case 'light.point':{
+      const light=s.light??{ambient:'#ffffff',points:[]};
+      light.points=light.points.filter(q=>key(q)!==key(c));
+      if(c.radius)light.points.push({x:c.x,y:c.y,radius:c.radius,color:c.color});
+      s.light=light;break;
     }
     case 'collision.set':{
       s.blocked=s.blocked.filter(q=>key(q)!==key(c));
@@ -38,7 +91,8 @@ function apply(p:Project,c:SceneCommand){
     }
     case 'entity.place':{
       // Placing an existing ID moves it.
-      s.entities=s.entities.filter(e=>e.id!==c.id);s.entities.push({id:c.id,name:c.name,x:c.x,y:c.y});break;
+      const old=s.entities.find(e=>e.id===c.id);
+      s.entities=s.entities.filter(e=>e.id!==c.id);s.entities.push({...old,id:c.id,name:c.name,x:c.x,y:c.y});break;
     }
     case 'object.place':{
       s.objects=(s.objects??[]).filter(o=>o.id!==c.id&&key(o)!==key(c));
@@ -47,6 +101,8 @@ function apply(p:Project,c:SceneCommand){
     case 'erase':{
       s.entities=s.entities.filter(e=>key(e)!==key(c));
       if(s.objects)s.objects=s.objects.filter(o=>key(o)!==key(c));
+      if(s.links)s.links=s.links.filter(o=>key(o)!==key(c));
+      if(s.props)s.props=s.props.filter(o=>!(c.x>=o.x&&c.x<o.x+o.w&&c.y>=o.y&&c.y<o.y+o.h));
       break;
     }
     case 'region.set':{
@@ -59,6 +115,12 @@ function apply(p:Project,c:SceneCommand){
       const inside=(q:{x:number;y:number})=>q.x<c.width&&q.y<c.height;
       // Shrinking never silently discards characters, objects or regions.
       if(!s.entities.every(inside)||!(s.objects??[]).every(inside)||!(s.regions??[]).every(r=>r.x+r.width<=c.width&&r.y+r.height<=c.height))throw Error('Resize would discard content; erase it first');
+      if(![...s.props??[],...s.links??[]].every(inside))throw Error('Resize would discard content; erase it first');
+      const grow=(l?:string[])=>l&&Array.from({length:c.width*c.height},(_,i)=>{const x=i%c.width,y=Math.floor(i/c.width);return x<s.width&&y<s.height?l[y*s.width+x]:'';});
+      if(s.details)s.details=grow(s.details);
+      if(s.above)s.above=grow(s.above);
+      if(s.masks)s.masks=s.masks.filter(inside);
+      if(s.light)s.light.points=s.light.points.filter(inside);
       s.blocked=s.blocked.filter(inside);s.tiles=tiles;s.width=c.width;s.height=c.height;break;
     }
   }
@@ -69,4 +131,12 @@ export function editScene(project:Project,commands:readonly unknown[]):Project{
   for(const raw of commands)apply(next,sceneCommandSchema.parse(raw));
   validateProject(next);
   return next;
+}
+/** Edits one map of a multi-map project; omitted or unknown ids never fall back silently. */
+export function editMap(project:Project,sceneId:string,commands:readonly unknown[]):Project{
+  if(sceneId===project.scene.id)return editScene(project,commands);
+  const other=project.maps?.find(m=>m.id===sceneId);if(!other)throw Error('Unknown map: '+sceneId);
+  const edited=editScene({...project,scene:other,maps:[project.scene,...project.maps!.filter(m=>m.id!==sceneId)]},commands).scene;
+  const next=structuredClone(project);next.maps=next.maps!.map(m=>m.id===sceneId?edited:m);
+  validateProject(next);return next;
 }

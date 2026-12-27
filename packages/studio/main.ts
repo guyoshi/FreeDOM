@@ -6,51 +6,70 @@ import type {Doc} from './store.ts';
 import {sceneView} from './scene-view.ts';
 import {simView,stopSimulation} from './sim-view.ts';
 import {eventsView} from './events-view.ts';
-const views={scene:sceneView,sim:simView,events:eventsView};
-let tab:keyof typeof views='scene';
-export type App={render():void;commit(change:(d:Doc)=>void):void;message(value:unknown):void};
+import {castView} from './cast-view.ts';
+import {systemsView} from './systems-view.ts';
+import {artView} from './art-view.ts';
+import {startView} from './start-view.ts';
+import {onImageLoad} from './canvas.ts';
+import {h,iconButton} from './dom.ts';
+const views={start:startView,scene:sceneView,cast:castView,events:eventsView,systems:systemsView,art:artView,play:simView};
+export type Tab=keyof typeof views;
+let tab:Tab='scene';
+export type App={render():void;commit(change:(d:Doc)=>void):boolean;message(value:unknown):void;go(tab:Tab):void;repaint?:()=>void};
 const by=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
 const app:App={
   message(value){by('message').textContent=value instanceof Error?value.message:String(value);},
+  go(next){tab=next;app.message('');app.render();},
   render(){
-    stopSimulation();
+    stopSimulation();app.repaint=undefined;
+    // Keep the scroll position of side panels across redraws of the same tab.
+    const scrolls=Array.from(by('view').querySelectorAll('.panel'),x=>x.scrollTop);
+    by('view').className='view-'+tab;
     by('view').replaceChildren(...views[tab](app));
+    by('view').querySelectorAll('.panel').forEach((x,i)=>{x.scrollTop=scrolls[i]??0;});
+    by('game-title').textContent=history.current.project.title;
     by<HTMLButtonElement>('undo').disabled=!history.canUndo;by<HTMLButtonElement>('redo').disabled=!history.canRedo;
-    for(const b of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-tab]')))b.ariaPressed=String(b.dataset.tab===tab);
+    for(const b of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-tab]')))b.setAttribute('aria-pressed',String(b.dataset.tab===tab));
   },
   commit(change){
+    let ok=false;
     try{
-      const next=history.current;change(next);validateProject(next.project);
-      if(history.commit(next)&&!persist())app.message('Não foi possível salvar no navegador; exporte os arquivos.');
+      const next=history.current;change(next);validateProject(next.project);next.rules=rulesSchema.parse(next.rules);
+      ok=true;
+      if(history.commit(next)&&!persist())app.message('Não foi possível salvar no navegador; exporte o projeto.');
     }catch(e){app.message(e);}
-    app.render();
+    app.render();return ok;
   }
 };
-for(const b of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-tab]')))b.onclick=()=>{tab=b.dataset.tab as keyof typeof views;app.message('');app.render();};
-by('undo').onclick=()=>{history.undo();persist();app.render();};
-by('redo').onclick=()=>{history.redo();persist();app.render();};
-by('restore').onclick=()=>{if(confirm('Substituir mapa, regras e eventos pelo exemplo? Dá para desfazer.'))app.commit(d=>Object.assign(d,example()));};
-for(const b of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-export]')))b.onclick=()=>{
-  const kind=b.dataset.export as keyof Doc|'workspace';
-  let value:unknown;try{value=kind==='workspace'?validateWorkspace({schemaVersion:1,...history.current}):history.current[kind];}catch(e){app.message(e);return;}
+onImageLoad(()=>app.repaint?.());
+function download(name:string,value:unknown){
   const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)+'\n'],{type:'application/json'}));
-  const a=document.createElement('a');a.href=url;a.download=kind==='recipes'?'events.json':kind+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-};
+  const a=h('a',{href:url,download:name});a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 const file=by<HTMLInputElement>('file');
-by('import').onclick=()=>file.click();
-// The kind of file is recognised by its shape; invalid files change nothing.
+const tabs:[Tab,string,string][]=[['scene','map','Mundo'],['cast','people','Personagens e objetos'],['events','book','História'],['systems','gear','Sistemas'],['art','art','Arte e som']];
+by('tabs').append(...tabs.map(([id,i,label])=>{const b=iconButton(i,label,()=>app.go(id),{},true);b.dataset.tab=id;return b;}));
+const test=iconButton('play','Testar jogo',()=>app.go('play'),{className:'go'},true);test.dataset.tab='play';
+by('actions').append(
+  iconButton('home','Início e novo jogo',()=>app.go('start')),
+  iconButton('undo','Desfazer',()=>{history.undo();persist();app.render();},{id:'undo'}),
+  iconButton('redo','Refazer',()=>{history.redo();persist();app.render();},{id:'redo'}),
+  iconButton('import','Importar JSON',()=>file.click()),
+  iconButton('export','Exportar projeto completo',()=>{try{download(history.current.project.id+'.freedom.json',validateWorkspace({schemaVersion:1,...history.current}));}catch(e){app.message(e);}}),
+  test);
+/** Accepts a full project, a map, a rules file or an event library; invalid files change nothing. */
+export function importValue(value:any,name:string){
+  app.commit(d=>{
+    if(value?.project&&value?.modules){const w=validateWorkspace(value);Object.assign(d,{project:w.project,rules:w.rules,recipes:checkRecipes(w.recipes),modules:w.modules});}
+    else if(Array.isArray(value))d.recipes=checkRecipes(value);
+    else if(value?.scene){validateProject(value);d.project=value;}
+    else d.rules=rulesSchema.parse(value);
+    app.message(`${name} importado. Use Desfazer para voltar.`);
+  });
+}
 file.onchange=async()=>{
   const f=file.files?.[0];file.value='';if(!f)return;
-  try{
-    const value=JSON.parse(await f.text());
-    app.message('');
-    app.commit(d=>{
-      if(value?.project&&value?.modules){const w=validateWorkspace(value);Object.assign(d,{project:w.project,rules:w.rules,recipes:checkRecipes(w.recipes),modules:w.modules});}
-      else if(Array.isArray(value))d.recipes=checkRecipes(value);
-      else if(value?.scene){validateProject(value);d.project=value;}
-      else d.rules=rulesSchema.parse(value);
-      app.message(`${f.name} importado. Use Desfazer para voltar.`);
-    });
-  }catch(e){app.message(e);}
+  try{app.message('');importValue(JSON.parse(await f.text()),f.name);}catch(e){app.message(e);}
 };
+export const restoreExample=()=>app.commit(d=>Object.assign(d,example()));
 app.render();

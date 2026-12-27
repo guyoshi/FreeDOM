@@ -68,3 +68,15 @@ O primeiro núcleo está testado em Node 24, mas o Windows do usuário, port Uni
 - Smoke Chromium headless Linux/WebGL software, inclusive build estático: presets dia/noite (capturas distintas e 1 luz ativa), chuva (partículas ativas), neve, sépia; export/reimport de receita; arquivo WAV silencioso sintético local carregado, loop alocado, mix, clear e recursos liberados. Demo original executou visual-event com sucesso; nenhum erro JS no smoke. Não foi um teste auditivo de música nem de qualidade artística. Sem assets de áudio incorporados.
 - A iluminação nos objetos registrados só é ativada ao usar ambiente/luz; fx.clear volta ao estado não iluminado. Filtros e luzes são WebGL-only, a prévia informa erro quando indisponível. FPS/contadores no laboratório não são benchmark de desempenho.
 - Windows, dispositivos móveis, Canvas fallback, muitos assets reais, oclusão, normal maps, shaders GLSL personalizados, crossfade/áudio entre cenas e prévia gráfica no mapa real ainda não validados/implementados. Ver EFFECTS.md. Não rodamos testes Python nesta release (sem mudanças no pipeline).
+
+## Interface do Studio, tilesets e etapas 5–8 — 27/12/2026
+
+- 48 testes Node aprovados (8 novos em tests/game.test.ts); tsc e build Vite aprovados.
+- Smoke Chromium headless em Linux, sem erros JS: novo jogo por modelo, importar PNG como tileset, presets de colisão, carimbo, colisão no mapa, iluminação, todas as abas, andar e interagir no teste e no Phaser (/game.html), passagem para outro mapa no Phaser.
+- TESTAR: Windows do autor, uso real, toque, tilesets reais, mapas grandes (colisão e pathfinding não medidos), autotile pela interface, save/load pela interface, efeitos de câmera em game.html. Testes Python não reexecutados (sem alteração).
+
+### Junção com o estúdio de efeitos
+
+- 52/52 testes, tsc e vite build ok; páginas abrem sem erros no Chromium headless (Linux).
+- Chuva, filtro e luz pontual disparados por região em game.html. Corrigido em effects.ts: `lighting.point` como primeiro efeito de luz falhava com "Limite de luzes atingido".
+- TESTAR no Windows. Áudio não é carregado em game.html.

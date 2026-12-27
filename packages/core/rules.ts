@@ -7,7 +7,9 @@ export const interactionSchema=z.strictObject({
   id,label:z.string().min(1),work:int.min(1).max(10000),skill:id.optional(),
   requires:z.array(stack).max(20).default([]),gives:z.array(stack).max(20).default([]),
   effects:z.array(z.strictObject({attribute:id,delta:int})).max(20).default([]),
-  cooldown:int.min(0).max(100000).default(0)
+  cooldown:int.min(0).max(100000).default(0),
+  /** Character states changed on completion; an empty value clears the state. */
+  sets:z.record(id,z.string().max(60)).optional()
 });
 export const rulesSchema=z.strictObject({
   schemaVersion:z.literal(1),

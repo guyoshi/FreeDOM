@@ -1,0 +1,107 @@
+/** Art and sound: tileset pages (one PNG each), per-tile collision/layer and autotile blocks. */
+import {tilesetSchema} from '../core/tileset.ts';
+import {history,maps} from './store.ts';
+import {h,iconButton,select} from './dom.ts';
+import {drawTile,imageOf} from './canvas.ts';
+import {parseRef} from '../core/tileset.ts';
+import type {Project} from '../core/model.ts';
+import type {Tileset,TileProps} from '../core/tileset.ts';
+import type {App} from './main.ts';
+/** Block picked in a tileset page; shared with the world editor. */
+export const selection={tileset:'',index:0,w:1,h:1};
+export function tilePicker(app:App,project:Project,picked:()=>void,active=true):HTMLElement{
+  const set=project.tilesets!.find(t=>t.id===selection.tileset)??project.tilesets![0];
+  const size=32,canvas=h('canvas',{className:'sheet',width:set.columns*size,height:set.rows*size});
+  const paint=()=>{
+    const g=canvas.getContext('2d')!;g.imageSmoothingEnabled=false;g.clearRect(0,0,canvas.width,canvas.height);
+    for(let i=0;i<set.columns*set.rows;i++){
+      const x=(i%set.columns)*size,y=Math.floor(i/set.columns)*size;drawTile(g,set,i,x,y,size);
+      const p=set.tiles[String(i)];
+      if(p?.mask){g.fillStyle='#e0304f99';for(let b=0;b<16;b++)if(p.mask&(1<<b))g.fillRect(x+(b%4)*8,y+Math.floor(b/4)*8,8,8);}
+      if(p?.over){g.fillStyle='#7ee0ff';g.fillRect(x+2,y+2,8,4);}
+    }
+    g.strokeStyle='#ffffff30';for(let i=0;i<=set.columns;i++){g.beginPath();g.moveTo(i*size,0);g.lineTo(i*size,canvas.height);g.stroke();}
+    for(let i=0;i<=set.rows;i++){g.beginPath();g.moveTo(0,i*size);g.lineTo(canvas.width,i*size);g.stroke();}
+    if(active){g.strokeStyle='#ffc94d';g.lineWidth=3;g.strokeRect((selection.index%set.columns)*size+1,Math.floor(selection.index/set.columns)*size+1,selection.w*size-2,selection.h*size-2);g.lineWidth=1;}
+  };
+  imageOf(set).addEventListener('load',paint);paint();
+  let start:{x:number;y:number}|null=null;
+  const cell=(e:PointerEvent)=>{const b=canvas.getBoundingClientRect(),clamp=(v:number,m:number)=>Math.max(0,Math.min(m-1,Math.floor(v)));return {x:clamp((e.clientX-b.left)/b.width*set.columns,set.columns),y:clamp((e.clientY-b.top)/b.height*set.rows,set.rows)};};
+  const drag=(e:PointerEvent)=>{
+    if(!start)return;const p=cell(e);
+    selection.tileset=set.id;selection.index=Math.min(start.y,p.y)*set.columns+Math.min(start.x,p.x);
+    selection.w=Math.abs(start.x-p.x)+1;selection.h=Math.abs(start.y-p.y)+1;active=true;paint();
+  };
+  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);start=cell(e);drag(e);};
+  canvas.onpointermove=drag;
+  canvas.onpointerup=()=>{if(!start)return;start=null;picked();app.render();};
+  return h('div',{},h('div',{className:'row pages'},...project.tilesets!.map(t=>{
+    const b=h('button',{type:'button',onclick:()=>{selection.tileset=t.id;selection.index=0;selection.w=selection.h=1;app.render();}},t.name);b.setAttribute('aria-pressed',String(t.id===set.id));return b;})),
+    h('div',{className:'sheetbox'},canvas));
+}
+let importSize=32;
+function readImage(file:File):Promise<{url:string;width:number;height:number}>{
+  return new Promise((resolve,reject)=>{
+    if(!/^image\/(png|webp)$/.test(file.type))return reject(Error('Use uma imagem PNG ou WebP.'));
+    if(file.size>2_000_000)return reject(Error('Imagem acima de 2 MB. Divida em mais páginas.'));
+    const reader=new FileReader();
+    reader.onerror=()=>reject(Error('Não foi possível ler a imagem.'));
+    reader.onload=()=>{const url=String(reader.result),img=new Image();img.onload=()=>resolve({url,width:img.naturalWidth,height:img.naturalHeight});img.onerror=()=>reject(Error('Imagem inválida.'));img.src=url;};
+    reader.readAsDataURL(file);
+  });
+}
+export function artView(app:App):Node[]{
+  const project=history.current.project,sets=project.tilesets??[];
+  const set=sets.find(t=>t.id===selection.tileset)??sets[0];
+  if(set)selection.tileset=set.id;
+  const input=h('input',{type:'file',accept:'image/png,image/webp',hidden:true});
+  input.onchange=async()=>{
+    const file=input.files?.[0];input.value='';if(!file)return;
+    try{
+      const image=await readImage(file);
+      if(image.width<importSize||image.height<importSize)throw Error('A imagem é menor que um tile.');
+      let n=1;while(sets.some(t=>t.id===`page${n}`))n++;
+      const tileset:Tileset=tilesetSchema.parse({id:`page${n}`,name:file.name.replace(/\.\w+$/,'').slice(0,60)||`Página ${n}`,image:image.url,tileSize:importSize,columns:Math.floor(image.width/importSize),rows:Math.floor(image.height/importSize)});
+      selection.tileset=tileset.id;selection.index=0;selection.w=selection.h=1;
+      app.commit(d=>{d.project.tilesets=[...d.project.tilesets??[],tileset];});
+    }catch(e){app.message(e);}
+  };
+  const size=select([['16','16 px'],['24','24 px'],['32','32 px'],['48','48 px'],['64','64 px']],String(importSize),v=>{importSize=Number(v);});
+  const add=h('div',{className:'panel'},h('h2',{},'Tilesets'),h('p',{className:'muted'},'Cada PNG vira uma página: chão, natureza, construções…'),
+    h('label',{},'Tamanho do tile',size),iconButton('import','Adicionar PNG',()=>input.click(),{className:'go'},true),input,
+    h('h2',{},'Sprites e animações'),h('a',{className:'button',href:'/sprites.html'},'Abrir estúdio de sprites'),
+    h('h2',{},'Efeitos e áudio'),h('a',{className:'button',href:'/effects.html'},'Abrir estúdio de efeitos'));
+  if(!set)return [add,h('div',{className:'stage'},h('p',{},'Sem tilesets. Os mapas usam cores até você adicionar um PNG.'))];
+  const change=(fn:(t:Tileset)=>void)=>app.commit(d=>{fn(d.project.tilesets!.find(t=>t.id===set.id)!);});
+  const block=()=>Array.from({length:selection.w*selection.h},(_,i)=>selection.index+Math.floor(i/selection.w)*set.columns+i%selection.w);
+  const props:TileProps=set.tiles[String(selection.index)]??{};
+  const update=(fn:(p:TileProps)=>TileProps)=>change(t=>{for(const i of block()){
+    const next=fn({...t.tiles[String(i)]});
+    for(const k of Object.keys(next) as (keyof TileProps)[])if(!next[k])delete next[k];
+    if(Object.keys(next).length)t.tiles[String(i)]=next;else delete t.tiles[String(i)];
+  }});
+  const toggle=(label:string,on:boolean,fn:()=>void)=>{const b=h('button',{type:'button',onclick:fn},label);b.setAttribute('aria-pressed',String(on));return b;};
+  const grid=h('div',{className:'mask'},...Array.from({length:16},(_,b)=>{
+    const on=!!((props.mask??0)&(1<<b));
+    const q=h('button',{type:'button',onclick:()=>update(p=>({...p,mask:on?(props.mask??0)&~(1<<b):(props.mask??0)|(1<<b)}))});
+    q.setAttribute('aria-pressed',String(on));q.setAttribute('aria-label',`Quarto ${b+1} ${on?'bloqueado':'livre'}`);return q;}));
+  const big=h('canvas',{width:128,height:128,className:'preview'});const bg=big.getContext('2d')!;bg.imageSmoothingEnabled=false;
+  const drawBig=()=>drawTile(bg,set,selection.index,0,0,128);imageOf(set).addEventListener('load',drawBig);drawBig();
+  const presets:[string,number][]=[['Livre',0],['Bloqueado',0xffff],['Metade de baixo',0xff00],['Metade de cima',0x00ff],['Diagonal ◣',0xf731],['Diagonal ◢',0xfec8]];
+  const used=()=>maps(project).some(m=>[m.tiles,m.details,m.above].some(l=>l?.some(r=>parseRef(r)?.tileset===set.id))||m.props?.some(p=>p.tileset===set.id));
+  const side=h('div',{className:'panel'},h('h2',{},`Tile ${selection.index}`+(selection.w*selection.h>1?` (+${selection.w*selection.h-1})`:'')),
+    h('div',{className:'maskbox'},big,grid),
+    h('div',{className:'row'},...presets.map(([label,mask])=>toggle(label,(props.mask??0)===mask,()=>update(p=>({...p,mask}))))),
+    h('h3',{},'Bloquear passagem pelo lado'),h('div',{className:'row'},...([['Norte',1],['Leste',2],['Sul',4],['Oeste',8]] as const).map(([label,bit])=>toggle(label,!!((props.edges??0)&bit),()=>update(p=>({...p,edges:(props.edges??0)^bit}))))),
+    h('h3',{},'Comportamento'),h('div',{className:'row'},toggle('Sempre acima do personagem',!!props.over,()=>update(p=>({...p,over:!props.over}))),toggle('Terreno lento',props.tag==='slow',()=>update(p=>({...p,tag:props.tag?undefined:'slow'})))),
+    h('h3',{},'Autotile'),h('p',{className:'muted'},'Selecione um bloco 4×4: a peça é escolhida pelos vizinhos (norte 1, leste 2, sul 4, oeste 8, na ordem das células).'),
+    iconButton('region','Usar seleção como autotile',()=>{
+      if(selection.w!==4||selection.h!==4){app.message('Selecione exatamente um bloco 4×4.');return;}
+      change(t=>{t.autotiles.push({name:`Auto ${t.autotiles.length+1}`,index:selection.index});});
+    },{},true),
+    ...set.autotiles.map((a,i)=>h('div',{className:'item'},h('input',{value:a.name,ariaLabel:'Nome do autotile',onchange:e=>{const name=(e.target as HTMLInputElement).value.trim();if(name)change(t=>{t.autotiles[i].name=name;});}}),iconButton('trash','Remover autotile',()=>change(t=>{t.autotiles.splice(i,1);})))));
+  const stage=h('div',{className:'stage'},h('div',{className:'row'},h('input',{value:set.name,ariaLabel:'Nome da página',onchange:e=>{const name=(e.target as HTMLInputElement).value.trim();if(name)change(t=>{t.name=name;});}}),
+    iconButton('trash','Remover página',()=>{if(used()){app.message('A página está em uso em algum mapa.');return;}app.commit(d=>{d.project.tilesets=d.project.tilesets!.filter(t=>t.id!==set.id);});})),
+    tilePicker(app,project,()=>{}));
+  return [add,stage,side];
+}

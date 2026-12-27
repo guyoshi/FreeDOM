@@ -1,12 +1,19 @@
 # Estúdio FreeDOM — estado e contrato de experiência
 
-## Implementado (primeira fatia das etapas 5–8)
-Abrir `/studio.html` com o servidor de `npm run dev` (há link na demo). O documento (mapa, regras, eventos) tem desfazer/refazer, salvamento automático no navegador, importação e exportação JSON.
-- Cenário: pincel, preencher, colisão, personagens, objetos, regiões com evento de entrada, redimensionamento sem descarte silencioso. CLI: `npm run scene-edit -- projeto.json comandos.json [--write]`.
-- Simulação e ordens: atributos, inventário, habilidades, pathfinding, fila com prioridade, reserva, repetição, cancelamento, autonomia, save/load. Regras em `examples/island/rules.json` (contrato em packages/core/rules.ts). CLI: `npm run simulate -- turnos`.
-- Eventos e diálogos: busca no catálogo, formulários derivados dos schemas, ramos por referência, renomear com atualização de referências, validação e prévia. Câmera e efeitos na prévia são apenas registro textual.
+## Implementado (etapas 5–8, CRIADO; TESTAR no Windows e em uso real)
+`npm run dev` e abrir `/studio.html`. Um documento (projeto, regras, eventos, módulos) com desfazer/refazer, salvamento no navegador, importação e exportação.
 
-Pendente: autotiles, múltiplas cenas e links, iluminação e câmera de edição, sprites reais, editor visual das regras (hoje JSON), prioridades por habilidade, localização e modelos de evento, integração da simulação ao runtime Phaser.
+- Início: novo jogo top-down por modelo (Em branco, RPG, Fazenda e vida, Aventura).
+- Mundo: vários mapas e passagens; camadas Chão, Detalhes, Acima; pincel, preencher, autotile (bloco 4×4, bits N=1, L=2, S=4, O=8), carimbo com linha de base (Y-sort), colisão em quartos de tile, personagens, objetos, regiões, iluminação; zoom (botões ou Ctrl+roda) e arrasto com o botão do meio.
+- Arte e som: tilesets em várias páginas PNG/WebP (até 2 MB cada); colisão, bloqueio por lado, "sempre acima" e terreno lento por tile. Ligação para os estúdios de sprites e de efeitos/áudio (ver EFFECTS.md). Áudio de jogo ainda não é carregado no teste nem em game.html.
+- Personagens e objetos: evento "ao interagir" criado e editado no próprio painel.
+- História: catálogo com busca, formulários, modelos de evento, ramos, renomear com referências, prévia e "Ver no jogo".
+- Sistemas: interruptores, necessidades, tipos de objeto, ações (itens, efeitos, estados, habilidade) e comportamento autônomo por formulário; JSON apenas em "Avançado".
+- Testar jogo: WASD/setas, E para interagir, ordens opcionais, indicadores de ação e progresso, save/load. `/game.html` roda o mesmo `core/game.ts` no Phaser, com câmera e efeitos reais.
+
+Contratos: `core/tileset.ts`, `core/collision.ts` (única autoridade de colisão), `core/game.ts`, `core/rules.ts`. Save de simulação é v2; v1 é migrado na leitura. CLI: `npm run scene-edit`, `npm run simulate`.
+
+Limites: personagens ainda são círculos (atlas de sprites não ligado a entidades); tilesets ficam embutidos no projeto como data URL e o armazenamento do navegador é da ordem de 5 MB (exportar o projeto); só o mapa em que o jogador está avança no tempo; sem localização de eventos no editor; missões, combate, economia, rotinas não existem; efeitos de áudio nos eventos ainda não tocam no jogo.
 
 O criador abre um projeto, escolhe cenário, sprites, eventos ou personagens e testa o jogo. Sem linguagem de programação obrigatória. IA opera as mesmas ferramentas com comandos estruturados, sem depender de interface gráfica. O editor é uma superfície de criação, não uma IDE.
 
@@ -14,7 +21,7 @@ O criador abre um projeto, escolhe cenário, sprites, eventos ou personagens e t
 - Navegação curta: Cenários, Sprites, Personagens, Eventos, Diálogos, Testar.
 - Cenário: canvas central, layers, paleta de tiles, objetos, colisões, regiões, links; propriedades do item selecionado; desfazer/refazer e prévia. Começar com ortogonal top-down; plataforma via módulo posterior.
 - Sprite: importar folha, confirmar grade ou áreas detectadas, remover fundo com tolerância controlada, ancorar, revisar frame/loop, exportar PNG e manifesto. Preservar original. Aprovação artística ainda necessária quando a geração variar anatomia/pose; nunca prometer correção automática perfeita.
-- Eventos: lista/timeline simples de ações existentes com busca por intenção, parâmetros visuais, preview do resultado, duplicar receita (dados, não código), salvar como modelo; ramos/condições já disponíveis no core, ainda sem editor.
+- Eventos: lista/timeline simples de ações existentes com busca por intenção, parâmetros visuais, preview do resultado, duplicar receita (dados, não código), salvar como modelo; ramos/condições com editor.
 - Diálogo: falas/locutor, escolhas e ligações, localização; componente de apresentação único, sem código de tela por conversa.
 - Personagens: combinar atributos/comportamentos e recursos conhecidos. Sem script individual para cada NPC.
 

@@ -5,17 +5,25 @@ import {World} from './world.ts';
 import {key,validateProject,enteredRegions} from './model.ts';
 import type {Project,Point,SceneObject,WorldState,Command} from './model.ts';
 import {findPath} from './pathfinding.ts';
+import {collisionOf,blockedKeys} from './collision.ts';
+import type {Collision} from './collision.ts';
 import {rulesSchema} from './rules.ts';
 import type {Rules,Interaction} from './rules.ts';
 import {TaskQueue,orderSchema} from './tasks.ts';
 import type {Order,OrderInput} from './tasks.ts';
 const counts=z.record(z.string(),z.number().int());
 const saveSchema=z.strictObject({
-  schemaVersion:z.literal(1),world:z.unknown(),
-  agents:z.record(z.string(),z.strictObject({attributes:counts,inventory:counts,skills:counts})),
+  schemaVersion:z.literal(2),world:z.unknown(),
+  agents:z.record(z.string(),z.strictObject({attributes:counts,inventory:counts,skills:counts,states:z.record(z.string(),z.string())})),
   cooldowns:counts,orders:z.array(orderSchema),nextSeq:z.number().int().min(1)
 });
-export type Agent={attributes:Record<string,number>;inventory:Record<string,number>;skills:Record<string,number>};
+/** Older saves are upgraded in memory; the original is never modified. */
+export function migrateSave(saved:unknown):unknown{
+  const s=saved as {schemaVersion?:number;agents?:Record<string,object>};
+  if(!s||s.schemaVersion!==1||!s.agents)return saved;
+  return {...s,schemaVersion:2,agents:Object.fromEntries(Object.entries(s.agents).map(([k,a])=>[k,{...a,states:{}}]))};
+}
+export type Agent={attributes:Record<string,number>;inventory:Record<string,number>;skills:Record<string,number>;states:Record<string,string>};
 export type SimEvent=
   |{type:'order.done'|'order.failed';seq:number;reason:string}
   |{type:'region.entered';regionId:string;entityId:string;eventId?:string};
@@ -26,7 +34,7 @@ export class Simulation{
   readonly rules:Rules;
   private project:Project;private world:World;private queue:TaskQueue;
   private agents:Record<string,Agent>={};private cooldowns:Record<string,number>={};
-  private blocked:Set<string>;private objects:Map<string,SceneObject>;
+  private blocked:Set<string>;private collision:Collision;/** Player-controlled characters never decide on their own. */ readonly manual=new Set<string>();private objects:Map<string,SceneObject>;
   constructor(project:unknown,rules:unknown,saved?:unknown){
     validateProject(project);
     this.project=structuredClone(project);this.rules=rulesSchema.parse(rules);
@@ -35,14 +43,15 @@ export class Simulation{
     for(const o of this.objects.values())if(!this.type(o))throw Error('Unknown object type: '+o.type);
     // Objects are solid: agents work from an adjacent cell.
     const solid=new Map([...s.blocked,...this.objects.values()].map(p=>[key(p),{x:p.x,y:p.y}]));
-    this.blocked=new Set(solid.keys());
+    this.collision=collisionOf(this.project,s,[...this.objects.values()]);
+    this.blocked=blockedKeys(this.collision,s.width,s.height);
     const physical:Project={...this.project,scene:{...s,blocked:[...solid.values()]}};
-    const data=saved===undefined?undefined:saveSchema.parse(saved);
+    const data=saved===undefined?undefined:saveSchema.parse(migrateSave(saved));
     this.world=new World(physical,data?.world);
     this.queue=new TaskQueue(structuredClone(data?.orders??[]),data?.nextSeq??1);
     for(const e of s.entities){
       const old=data?.agents[e.id];
-      this.agents[e.id]=old?structuredClone(old):{attributes:Object.fromEntries(this.rules.attributes.map(a=>[a.id,a.initial])),inventory:{},skills:{}};
+      this.agents[e.id]=old?structuredClone(old):{attributes:Object.fromEntries(this.rules.attributes.map(a=>[a.id,a.initial])),inventory:{},skills:{},states:{}};
     }
     this.cooldowns={...data?.cooldowns};
   }
@@ -53,20 +62,44 @@ export class Simulation{
   state():{world:WorldState;agents:Record<string,Agent>;orders:Order[];cooldowns:Record<string,number>}{
     return structuredClone({world:this.world.snapshot(),agents:this.agents,orders:this.queue.orders,cooldowns:this.cooldowns});
   }
-  snapshot():SimSave{return structuredClone({schemaVersion:1 as const,world:this.world.snapshot(),agents:this.agents,cooldowns:this.cooldowns,orders:this.queue.orders,nextSeq:this.queue.nextSeq});}
+  snapshot():SimSave{return structuredClone({schemaVersion:2 as const,world:this.world.snapshot(),agents:this.agents,cooldowns:this.cooldowns,orders:this.queue.orders,nextSeq:this.queue.nextSeq});}
   order(input:OrderInput):number{
     if(input.agentId&&!this.agents[input.agentId])throw Error('Unknown agent: '+input.agentId);
     if(input.kind==='interact'&&!this.interaction(input.objectId,input.interaction))throw Error('Unknown interaction: '+input.objectId+'.'+input.interaction);
     return this.queue.add(input).seq;
   }
   cancel(seq:number){return this.queue.cancel(seq);}
+  agentState(id:string):Agent|undefined{return this.agents[id]&&structuredClone(this.agents[id]);}
+  /** Carries a character's inventory, needs and states across maps. */
+  setAgent(id:string,agent:Agent){if(!this.agents[id])throw Error('Unknown agent: '+id);this.agents[id]=structuredClone(agent);}
+  setState(id:string,name:string,value:string){
+    const a=this.agents[id];if(!a)throw Error('Unknown agent: '+id);
+    if(value)a.states[name]=value;else delete a.states[name];
+  }
+  /** What a character is doing now, for indicators. */
+  activity(agentId:string):{state:'idle'|'walking'|'working';progress:number;label:string}{
+    const o=this.queue.activeFor(agentId);
+    if(!o)return {state:'idle',progress:0,label:''};
+    if(o.input.kind==='move')return {state:'walking',progress:0,label:'indo'};
+    const a=this.interaction(o.input.objectId,o.input.interaction);
+    return {state:o.progress?'working':'walking',progress:a?Math.min(1,o.progress/(a.work*10)):0,label:a?.label??''};
+  }
+  /** Direct control (player input): cancels the character's orders and moves it to a free cell. */
+  place(agentId:string,to:Point):boolean{
+    const world=this.world.snapshot(),me=world.entities.find(e=>e.id===agentId);
+    if(!me||!this.collision.passable(to)||world.entities.some(e=>e.id!==agentId&&key(e)===key(to)))return false;
+    for(const o of [...this.queue.orders])if((o.assignee??o.input.agentId)===agentId)this.queue.cancel(o.seq);
+    me.x=to.x;me.y=to.y;
+    this.world=new World({...this.project,scene:{...this.project.scene,blocked:[...new Map([...this.project.scene.blocked,...this.objects.values()].map(p=>[key(p),{x:p.x,y:p.y}])).values()]}},world);
+    return true;
+  }
   private has(a:Agent,i:Interaction){return i.requires.every(r=>(a.inventory[r.item]??0)>=r.count);}
   private autonomy(){
     // A self-assigned order whose object became busy is dropped, so another object can be chosen.
     for(const o of [...this.queue.orders])
       if(o.auto&&o.status==='queued'&&o.input.kind==='interact'&&(this.cooldowns[o.input.objectId]||this.queue.reservedBy(o.input.objectId)))this.queue.cancel(o.seq);
     for(const [agentId,a] of Object.entries(this.agents).sort(([x],[y])=>x<y?-1:1)){
-      if(this.queue.hasOpenFor(agentId))continue;
+      if(this.manual.has(agentId)||this.queue.hasOpenFor(agentId))continue;
       const position=this.world.snapshot().entities.find(e=>e.id===agentId)!;
       const wants=[...this.rules.autonomy].sort((x,y)=>y.priority-x.priority);
       for(const rule of wants){
@@ -108,9 +141,12 @@ export class Simulation{
       }
       // Route around other characters; if they seal every route, plan through them and wait.
       const occupied=new Set(this.blocked);for(const e of before)if(e.id!==agentId)occupied.add(key(e));
-      const path=findPath(me,goal,width,height,occupied)??findPath(me,goal,width,height,this.blocked);
+      const step=this.collision.canStep;
+      const path=findPath(me,goal,width,height,occupied,step)??findPath(me,goal,width,height,this.blocked,step);
       if(path===null){close(o,'failed','unreachable');continue;}
       if(path.length){
+        // Slow ground: leaving it takes every other tick.
+        if(this.collision.slow(me.x,me.y)&&this.world.snapshot().tick%2===0)continue;
         if(!claimed.has(key(path[0]))){claimed.add(key(path[0]));moves.push({type:'move',entityId:agentId,to:path[0]});}
         walking.push(o);
       }else if(o.input.kind==='move')close(o,'done');
@@ -139,6 +175,7 @@ export class Simulation{
       agent.attributes[e.attribute]=Math.max(0,Math.min(max,agent.attributes[e.attribute]+e.delta));
     }
     if(action.skill)agent.skills[action.skill]=xp+1;
+    for(const [name,value] of Object.entries(action.sets??{}))if(value)agent.states[name]=value;else delete agent.states[name];
     if(action.cooldown)this.cooldowns[objectId]=action.cooldown;
     o.completed++;o.progress=0;
     if(o.completed>=repeat){close(o,'done');return;}
