@@ -8,14 +8,17 @@ import {history,scene,maps,openMap} from './store.ts';
 import {h,iconButton,select} from './dom.ts';
 import {drawScene,cellAt,tileColor,drawTile} from './canvas.ts';
 import {tilePicker,selection} from './art-view.ts';
-import {materialTile} from '../core/tileset-pack.ts';
+import {materialTile,propPlace} from '../core/tileset-pack.ts';
+import type {PropDef,TilesetPack,PropPlace} from '../core/tileset-pack.ts';
 import {icon} from './icons.ts';
 import {eventPicker} from './cast-view.ts';
+import {sfx,puffAt,sfxEnabled,setSfxEnabled} from './sfx.ts';
+import type {Sfx} from './sfx.ts';
 import type {App} from './main.ts';
-const tools=[['select','select','Seleção (mover/apagar)'],['paint','brush','Pincel'],['material','material','Material (transição automática)'],['packprop','tree','Objeto (árvore, placa, pedra)'],['path','curve','Caminho em curva'],['fill','bucket','Preencher'],['auto','autotile','Autotile (bordas automáticas)'],['stamp','stamp','Carimbo grande (casa)'],['collision','collision','Colisão 4×4'],['entity','person','Personagem'],['object','packprop','Objeto'],['region','region','Região com evento'],['link','link','Passagem para outro mapa'],['light','light','Iluminação'],['shadow','occluder','Oclusor'],['unshadow','unoccluder','Remover oclusor'],['erase','erase','Apagar']] as const;
+const tools=[['select','select','Seleção (mover/apagar)'],['paint','brush','Pincel'],['packprop','tree','Objeto (árvore, placa, pedra)'],['path','curve','Caminho em curva'],['fill','bucket','Preencher'],['auto','autotile','Autotile (bordas automáticas)'],['stamp','stamp','Carimbo grande (casa)'],['collision','collision','Colisão 4×4'],['entity','person','Personagem'],['object','packprop','Objeto'],['region','region','Região com evento'],['link','link','Passagem para outro mapa'],['light','light','Iluminação'],['shadow','occluder','Oclusor'],['unshadow','unoccluder','Remover oclusor'],['erase','erase','Apagar']] as const;
 type Tool=typeof tools[number][0];
-const modes={chao:['select','material','path','paint','fill','auto','erase'],objetos:['select','packprop','stamp','entity','object','collision','erase'],eventos:['select','region','link','light','shadow','unshadow','erase']} as const;
-const settings={mode:'chao' as keyof typeof modes,tool:'material' as Tool,layer:'tiles' as string,color:'grass',useTileset:true,auto:0,blocked:true,whole:false,entity:'',name:'Novo morador',model:'',objectType:'',region:'area-1',eventId:'',toScene:'',toX:1,toY:1,radius:3,light:'#ffd37a',zoom:1,material:'',packProp:'',pathMaterial:'',pathWidth:1.6,show:true,ruler:localStorage.getItem('freedom:ruler')!=='off'};
+const modes={chao:['select','paint','path','fill','auto','erase'],objetos:['select','packprop','stamp','entity','object','collision','erase'],eventos:['select','region','link','light','shadow','unshadow','erase']} as const;
+const settings={mode:'chao' as keyof typeof modes,tool:'paint' as Tool,brush:'material' as 'material'|'decor'|'tile',decor:'',layer:'tiles' as string,color:'grass',useTileset:true,auto:0,blocked:true,whole:false,entity:'',name:'Novo morador',model:'',objectType:'',region:'area-1',eventId:'',toScene:'',toX:1,toY:1,radius:3,light:'#ffd37a',zoom:1,material:'',packProp:'',pathMaterial:'',pathWidth:1.6,show:true,ruler:localStorage.getItem('freedom:ruler')!=='off'};
 export function nextId(prefix:string,used:readonly string[]){let n=1;while(used.includes(`${prefix}-${n}`))n++;return `${prefix}-${n}`;}
 let fittedFor='';
 type Rect={x:number;y:number;w:number;h:number};
@@ -49,9 +52,59 @@ export function sceneView(app:App):Node[]{
     }};
   app.repaint=drawAll;
   const paintTile=()=>settings.useTileset&&set?tileRef(set.id,selection.index):settings.color;
+  const packs=project.packs??[];
+  const materials=packs.flatMap(pack=>pack.materials.map(m=>({ref:pack.id+':'+m.id,pack,def:m})));
+  const props=packs.flatMap(pack=>pack.props.map(d=>({ref:pack.id+':'+d.id,pack,def:d})));
+  const propDef=(o:{pack:string;prop:string})=>props.find(x=>x.ref===o.pack+':'+o.prop)?.def;
+  if(!materials.some(x=>x.ref===settings.material))settings.material=materials[0]?.ref??'';
+  if(!props.some(x=>x.ref===settings.decor&&x.def.ground))settings.decor=props.find(x=>x.def.ground)?.ref??'';
+  if(!props.some(x=>x.ref===settings.packProp&&!x.def.ground))settings.packProp=props.find(x=>!x.def.ground)?.ref??'';
+  if((settings.brush==='material'&&!materials.length)||(settings.brush==='decor'&&!settings.decor))settings.brush='tile';
+  if(settings.brush==='tile'&&!set&&materials.length)settings.brush='material';
+  if(!set&&(settings.tool==='auto'||settings.tool==='stamp'))settings.tool=settings.mode==='objetos'?'packprop':'paint';
+  /** The ground a material grows on; erasing goes back to it. */
+  const groundOf=(ref:string)=>{const found=materials.find(x=>x.ref===ref);if(!found)return materials[0]?.ref??'';return found.pack.id+':'+(found.def.on??found.pack.materials[0].id);};
+  const usesMaterial=()=>settings.brush==='material'&&(settings.tool==='paint'||settings.tool==='fill');
+  /** Brush, bucket and eraser over pack content. Returns false when the tool is not one of these. */
+  const paintPack=(p:ReturnType<typeof cellAt>)=>{
+    const erasing=settings.tool==='erase'||!painting;
+    const brushing=(settings.tool==='paint'||settings.tool==='fill')&&settings.brush!=='tile';
+    if(!materials.length||settings.mode==='eventos'||!(brushing||settings.tool==='erase'))return false;
+    if(preview===project)preview=structuredClone(project);
+    const m=current(),i=p.y*m.width+p.x;
+    const decorHere=(o:{pack:string;prop:string;x:number;y:number})=>o.x===p.x&&o.y===p.y&&!!propDef(o)?.ground;
+    if(settings.mode==='objetos'){
+      // Pack objects first; anything else in the cell goes to the normal eraser.
+      const count=m.packProps?.length??0;
+      m.packProps=(m.packProps??[]).filter(o=>!(o.x===p.x&&o.y===p.y));
+      return m.packProps.length!==count;
+    }else if(settings.brush==='decor'&&settings.tool!=='erase'){
+      const [pack,prop]=settings.decor.split(':');
+      m.packProps=(m.packProps??[]).filter(o=>!decorHere(o));
+      if(!erasing)m.packProps.push({id:nextId(prop,m.packProps.map(o=>o.id)),pack,prop,x:p.x,y:p.y});
+    }else{
+      const hadDecor=(m.packProps??[]).some(decorHere);
+      if(erasing&&hadDecor){m.packProps=(m.packProps??[]).filter(o=>!decorHere(o));return true;}
+      m.materials??=Array(m.width*m.height).fill('');
+      const value=erasing?groundOf(m.materials[i]):settings.material;
+      if(settings.tool!=='fill')m.materials[i]=value;
+      else{
+        const old=m.materials[i],queue=[i];
+        if(old!==value)while(queue.length){
+          const c=queue.pop()!;if(m.materials[c]!==old)continue;
+          m.materials[c]=value;const x=c%m.width;
+          if(x>0)queue.push(c-1);if(x<m.width-1)queue.push(c+1);
+          if(c>=m.width)queue.push(c-m.width);if(c+m.width<m.materials.length)queue.push(c+m.width);
+        }
+      }
+    }
+    return true;
+  };
   const commands=(p:ReturnType<typeof cellAt>):SceneCommand[]=>{
-    const at={x:p.x,y:p.y},layer=settings.layer,m=current();
+    const at={x:p.x,y:p.y},layer=settings.layer as 'tiles'|'details'|'above',m=current();
     switch(settings.tool){
+      // Handled by the pointer events or by paintPack; no scene command.
+      case 'select':case 'packprop':case 'path':return [];
       case 'paint':case 'fill':{
         const type=settings.tool==='paint'?'tile.paint' as const:'tile.fill' as const;
         if(!(settings.useTileset&&set)||type==='tile.fill')return [{type,...at,layer,tile:paintTile()}];
@@ -93,26 +146,28 @@ export function sceneView(app:App):Node[]{
       case 'light':return [{type:'light.point',...at,radius:settings.radius,color:settings.light}];
     }
   };
+  const puffCell=(x:number,y:number)=>{const b=canvas.getBoundingClientRect();puffAt(b.left+(x+.5)/s.width*b.width,b.top+(y+.5)/s.height*b.height);};
+  /** Sound of the current stroke; null for tools that neither place nor remove anything. */
+  const strokeSound=():Sfx|null=>{
+    if(settings.tool==='erase'||(!painting&&(settings.tool==='paint'||settings.tool==='fill')))return 'puff';
+    if(['paint','fill','auto'].includes(settings.tool))return 'earth';
+    return ['entity','object','stamp'].includes(settings.tool)?'pop':null;
+  };
   const stroke=(p:ReturnType<typeof cellAt>)=>{
+    const before=strokeSound()?JSON.stringify(current()):'';
+    apply(p);
+    const kind=strokeSound();
+    if(!kind||!before||JSON.stringify(current())===before)return;
+    sfx(kind);if(kind==='puff')puffCell(p.x,p.y);
+  };
+  const apply=(p:ReturnType<typeof cellAt>)=>{
     const k=settings.tool==='collision'?`${p.x},${p.y},${p.sx},${p.sy}`:`${p.x},${p.y}`;if(k===last)return;last=k;
     try{
-      if(settings.tool==='material'){
-        if(preview===project)preview=structuredClone(project);
-        const m=current();m.materials??=Array(m.width*m.height).fill('');
-        m.materials[p.y*m.width+p.x]=painting?settings.material:'';
-        drawAll();return;
-      }
-      if(settings.tool==='packprop'){
-        const [pack,prop]=settings.packProp.split(':');if(!pack||!prop)throw Error('Escolha um objeto do pacote');
-        if(preview===project)preview=structuredClone(project);
-        const m=current();m.packProps=[...(m.packProps??[]).filter(o=>!(o.x===p.x&&o.y===p.y)),
-          {id:nextId(prop,(m.packProps??[]).map(o=>o.id)),pack,prop,x:p.x,y:p.y}];
-        drawAll();return;
-      }
+      if(paintPack(p)){app.message('');drawAll();return;}
       if((settings.tool==='paint'||settings.tool==='erase')&&!['tiles','details','above'].includes(settings.layer)){
         if(preview===project)preview=structuredClone(project);
         const m=current(),custom=(m.customLayers??[]).find(l=>l.id===settings.layer);
-        if(custom)custom.tiles[p.y*m.width+p.x]=settings.tool==='erase'?'':(settings.useTileset&&selection.tile!==undefined?'ts-'+selection.tileset+'-'+selection.tile:settings.color);
+        if(custom)custom.tiles[p.y*m.width+p.x]=settings.tool==='erase'?'':paintTile();
         drawAll();return;
       }
       preview=editMap(settings.tool==='region'?project:preview,s.id,commands(p));app.message('');drawAll();
@@ -140,6 +195,7 @@ export function sceneView(app:App):Node[]{
   const deleteSelection=()=>{
     if(!selectionRect)return;
     const r=selectionRect;
+    sfx('puff');puffCell(r.x+(r.w-1)/2,r.y+(r.h-1)/2);
     app.commit(d=>{
       const m=scene(d.project);
       for(const layer of ['tiles','details','above'] as const)if(m[layer])for(let y=0;y<r.h;y++)for(let x=0;x<r.w;x++)m[layer][(r.y+y)*m.width+r.x+x]='';
@@ -157,7 +213,12 @@ export function sceneView(app:App):Node[]{
     const [pack,prop]=settings.packProp.split(':');if(!pack||!prop||propAt(x,y))return false;
     if(preview===project)preview=structuredClone(project);
     const m=current();const id=nextId(prop,(m.packProps??[]).map(o=>o.id));
-    m.packProps=[...(m.packProps??[]),{id,pack,prop,x,y}];selectedProp=id;drawAll();return true;
+    m.packProps=[...(m.packProps??[]),{id,pack,prop,x,y}];selectedProp=id;sfx('pop');drawAll();return true;
+  };
+  const removeProp=(id:string)=>{
+    const o=(current().packProps??[]).find(x=>x.id===id);if(!o)return;
+    sfx('puff');puffCell(o.x,o.y);
+    app.commit(d=>{const m=scene(d.project);m.packProps=(m.packProps??[]).filter(x=>x.id!==id);});
   };
   const propMenu=(e:MouseEvent,id:string)=>{
     document.querySelector('.context-menu')?.remove();
@@ -167,7 +228,7 @@ export function sceneView(app:App):Node[]{
       item('Duplicar (Ctrl+D)',()=>duplicateProp(id)),
       item('Trazer para frente',()=>app.commit(d=>{const m=scene(d.project);const o=(m.packProps??[]).find(x=>x.id===id);if(o)m.packProps=[...(m.packProps??[]).filter(x=>x.id!==id),o];})),
       item('Enviar para trás',()=>app.commit(d=>{const m=scene(d.project);const o=(m.packProps??[]).find(x=>x.id===id);if(o)m.packProps=[o,...(m.packProps??[]).filter(x=>x.id!==id)];})),
-      item('Apagar',()=>app.commit(d=>{const m=scene(d.project);m.packProps=(m.packProps??[]).filter(x=>x.id!==id);}),'danger'));
+      item('Apagar',()=>removeProp(id),'danger'));
     document.body.append(menu);
     setTimeout(()=>document.addEventListener('click',()=>menu.remove(),{once:true}),0);
   };
@@ -177,6 +238,7 @@ export function sceneView(app:App):Node[]{
       .find(c=>c.x>=0&&c.y>=0&&c.x<s.width&&c.y<s.height&&!propAt(c.x,c.y));
     if(!spot){app.message('Sem espaço livre ao lado para duplicar.');return;}
     const newId=nextId(o.prop,(s.packProps??[]).map(x=>x.id));selectedProp=newId;
+    sfx('pop');
     app.commit(d=>{const m=scene(d.project);m.packProps=[...(m.packProps??[]),{...o,id:newId,x:spot.x,y:spot.y}];});
   };
   let dragProp='',scatter=false;
@@ -184,7 +246,7 @@ export function sceneView(app:App):Node[]{
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'){e.preventDefault();if(selectedProp)duplicateProp(selectedProp);return;}
     if(settings.tool==='packprop'&&(e.key==='Delete'||e.key==='Backspace')&&selectedProp){
       e.preventDefault();const id=selectedProp;selectedProp='';
-      app.commit(d=>{const m=scene(d.project);m.packProps=(m.packProps??[]).filter(x=>x.id!==id);});return;
+      removeProp(id);return;
     }
     if(settings.tool==='path'){
       if(e.key==='Enter'){e.preventDefault();finishPath();}
@@ -199,6 +261,7 @@ export function sceneView(app:App):Node[]{
   const finishPath=()=>{
     if(pathDraft.length<2){pathDraft=[];app.render();return;}
     const points=[...pathDraft];pathDraft=[];
+    sfx('earth');
     app.commit(d=>{const m=scene(d.project);m.paths=[...(m.paths??[]),
       {id:nextId('caminho',(m.paths??[]).map(p=>p.id)),material:settings.pathMaterial||settings.material,width:settings.pathWidth,points}];});
   };
@@ -222,7 +285,8 @@ export function sceneView(app:App):Node[]{
       if(existing&&!scatter){selectedProp=existing.id;dragProp=existing.id;drawAll();return;}
       placeProp(p.x,p.y);return;
     }
-    painting=e.button!==2&&!(collisionOf(preview,current()).mask(p.x,p.y)&(1<<(p.sy*4+p.sx)));
+    // Only the collision tool toggles: starting on a blocked quarter erases.
+    painting=e.button!==2&&!(settings.tool==='collision'&&collisionOf(preview,current()).mask(p.x,p.y)&(1<<(p.sy*4+p.sx)));
     stroke(p);
   };
   canvas.oncontextmenu=e=>e.preventDefault();
@@ -246,7 +310,7 @@ export function sceneView(app:App):Node[]{
       }
       return;
     }
-    if(['paint','material','auto','collision','erase','region','shadow','unshadow'].includes(settings.tool))stroke(p);
+    if(['paint','auto','collision','erase','region','shadow','unshadow'].includes(settings.tool))stroke(p);
   };
   canvas.onpointerup=canvas.onpointercancel=()=>{
     if(!start)return;start=null;
@@ -284,40 +348,50 @@ export function sceneView(app:App):Node[]{
   if(settings.tool==='select')options.push(
     h('p',{className:'muted'},selectionRect?`Seleção ${selectionRect.w} × ${selectionRect.h} em (${selectionRect.x}, ${selectionRect.y}). Arraste dentro dela para mover.`:'Arraste no mapa para marcar um retângulo.'),
     selectionRect?h('div',{className:'row'},iconButton('trash','Apagar seleção (Delete)',deleteSelection,{className:'danger'},true),iconButton('erase','Limpar seleção',()=>{selectionRect=null;app.render();}, {},true)):null);
-  if(['paint','fill','stamp'].includes(settings.tool)){
-    if(set)options.push(tilePicker(app,project,()=>{settings.useTileset=true;},true,false),
-      iconButton('import','Importar outro tileset',()=>app.go('art'),{},true));
-    else options.push(h('p',{className:'muted'},'Sem tilesets ainda.'),iconButton('art','Adicionar tileset',()=>app.go('art'),{},true));
-  }
-  if(settings.tool==='material'||settings.tool==='packprop'){
-    const packs=project.packs??[];
-    if(!packs.length)options.push(h('p',{className:'muted'},'Nenhum pacote de tileset neste projeto.'));
-    else if(settings.tool==='material'){
-      const mats=packs.flatMap(pack=>pack.materials.map(m=>[pack.id+':'+m.id,m.name] as const));
-      if(!settings.material)settings.material=mats[0]?.[0]??'';
-      options.push(h('div',{className:'thumb-grid'},...packs.flatMap(pack=>pack.materials.map(m=>{
-        const ref=pack.id+':'+m.id,image=pack.images.find(i=>i.id===m.image),idx=materialTile(m,255,0);
-        const thumb=h('span',{className:'thumb'});
-        if(image){thumb.style.backgroundImage='url('+image.src+')';
-          thumb.style.backgroundSize=(image.columns*48)+'px '+(image.rows*48)+'px';
-          thumb.style.backgroundPosition=(-(idx%image.columns)*48)+'px '+(-Math.floor(idx/image.columns)*48)+'px';}
-        const b=h('button',{type:'button',className:'thumb-button',onclick:()=>{settings.material=ref;app.render();}},thumb,h('span',{},m.name));
-        b.setAttribute('aria-pressed',String(settings.material===ref));return b;}))),
-        h('p',{className:'muted'},'Desenhe livremente: bordas e cantos se resolvem sozinhos. Botão direito apaga.'));
-    }else{
-      const props=packs.flatMap(pack=>pack.props.map(d=>[pack.id+':'+d.id,d.name] as const));
-      if(!settings.packProp)settings.packProp=props[0]?.[0]??'';
-      options.push(h('div',{className:'thumb-grid'},...packs.flatMap(pack=>pack.props.map(d=>{
-        const ref=pack.id+':'+d.id,image=pack.images.find(i=>i.id===d.image);
-        const thumb=h('span',{className:'thumb thumb-prop'});
-        if(image){const scale=Math.min(48/(d.w*48),48/(d.h*48));
-          thumb.style.backgroundImage='url('+image.src+')';
-          thumb.style.backgroundSize=(image.columns*48*scale)+'px '+(image.rows*48*scale)+'px';
-          thumb.style.backgroundPosition=(-d.x*48*scale+(48-d.w*48*scale)/2)+'px '+(-d.y*48*scale+(48-d.h*48*scale)/2)+'px';}
-        const b=h('button',{type:'button',className:'thumb-button',onclick:()=>{settings.packProp=ref;app.render();}},thumb,h('span',{},d.name));
-        b.setAttribute('aria-pressed',String(settings.packProp===ref));return b;}))),
-        h('p',{className:'muted'},'Clique onde o objeto fica em pé.'));
+  const thumbOf=(pack:TilesetPack,image:string,x:number,y:number,cols:number,rows:number)=>{
+    const found=pack.images.find(i=>i.id===image),node=h('span',{className:'thumb thumb-prop'});
+    if(found){const k=Math.min(48/(cols*48),48/(rows*48));
+      node.style.backgroundImage='url('+found.src+')';
+      node.style.backgroundSize=(found.columns*48*k)+'px '+(found.rows*48*k)+'px';
+      // The box is exactly the object, so neighbours of the sheet never show.
+      node.style.width=cols*48*k+'px';node.style.height=rows*48*k+'px';
+      node.style.backgroundPosition=(-x*48*k)+'px '+(-y*48*k)+'px';}
+    return node;
+  };
+  const thumbButton=(node:Node,name:string,on:boolean,pickIt:()=>void)=>{
+    const b=h('button',{type:'button',className:'thumb-button',onclick:()=>{pickIt();app.render();}},node,h('span',{},name));
+    b.setAttribute('aria-pressed',String(on));return b;
+  };
+  const propButton=(x:{ref:string;pack:TilesetPack;def:PropDef},on:boolean,pickIt:()=>void)=>
+    thumbButton(thumbOf(x.pack,x.def.image,x.def.x,x.def.y,x.def.w,x.def.h),x.def.name,on,pickIt);
+  /** How the chosen object behaves; it applies to every copy on every map. */
+  const behaviour=(ref:string)=>{
+    const found=props.find(x=>x.ref===ref);if(!found)return null;
+    const change=(edit:(def:PropDef)=>void)=>app.commit(d=>{
+      const def=d.project.packs?.find(k=>k.id===found.pack.id)?.props.find(x=>x.id===found.def.id);if(def)edit(def);});
+    const place=select([['chao','No chão (passa por cima)'],['pe','Em pé (dá para passar por trás)'],['acima','Sempre por cima']],propPlace(found.def),v=>change(def=>{
+      const value=v as PropPlace;def.ground=value==='chao';def.over=value==='acima';if(def.ground)def.solid=false;}));
+    const solid=h('input',{type:'checkbox',checked:!!found.def.solid,disabled:!!found.def.ground,onchange:()=>change(def=>{def.solid=solid.checked;})});
+    return h('div',{},h('h3',{},'Comportamento: '+found.def.name),h('label',{},'Posição',place),h('label',{className:'row'},solid,'Sólido (bloqueia a passagem)'));
+  };
+  if(['paint','fill'].includes(settings.tool)||settings.tool==='stamp'){
+    if(settings.tool!=='stamp'&&materials.length){
+      const decor=props.filter(x=>x.def.ground);
+      options.push(h('h3',{},'Terreno'),h('div',{className:'thumb-grid'},...materials.map(x=>{
+        const idx=materialTile(x.def,255,0),image=x.pack.images.find(i=>i.id===x.def.image);
+        return thumbButton(thumbOf(x.pack,x.def.image,idx%(image?.columns??1),Math.floor(idx/(image?.columns??1)),1,1),x.def.name,
+          settings.brush==='material'&&settings.material===x.ref,()=>{settings.brush='material';settings.material=x.ref;});})));
+      if(decor.length)options.push(h('h3',{},'Enfeites do chão'),h('div',{className:'thumb-grid'},...decor.map(x=>propButton(x,settings.brush==='decor'&&settings.decor===x.ref,()=>{settings.brush='decor';settings.decor=x.ref;}))));
+      options.push(h('p',{className:'muted'},'Bordas e cantos se ligam sozinhos. Botão direito volta ao chão.'),settings.brush==='decor'?behaviour(settings.decor):null);
     }
+    if(set)options.push(tilePicker(app,project,()=>{settings.useTileset=true;settings.brush='tile';},true,false));
+    else if(!materials.length)options.push(h('p',{className:'muted'},'Sem tilesets ainda.'),iconButton('art','Adicionar tileset',()=>app.go('art'),{},true));
+  }
+  if(settings.tool==='packprop'){
+    const standing=props.filter(x=>!x.def.ground);
+    if(!standing.length)options.push(h('p',{className:'muted'},'Nenhum objeto em pacote neste projeto.'));
+    else options.push(h('div',{className:'thumb-grid'},...standing.map(x=>propButton(x,settings.packProp===x.ref,()=>{settings.packProp=x.ref;}))),
+      h('p',{className:'muted'},'Clique onde o objeto fica em pé.'),behaviour(settings.packProp));
   }
   if(settings.tool==='path'){
     const mats=(project.packs??[]).flatMap(pack=>pack.materials.map(m=>[pack.id+':'+m.id,m.name] as const));
@@ -330,7 +404,7 @@ export function sceneView(app:App):Node[]{
       h('label',{},'Largura',width),
       h('p',{className:'muted'},'Clique pontos no mapa para desenhar a curva. Enter ou clique duplo fecha, Backspace tira o último ponto, Esc cancela.'),
       iconButton('play','Fechar caminho',finishPath,{},true),
-      (s.paths?.length?iconButton('trash','Apagar último caminho',()=>app.commit(d=>{scene(d.project).paths=(scene(d.project).paths??[]).slice(0,-1);}),{className:'danger'},true):null));
+      (s.paths?.length?iconButton('trash','Apagar último caminho',()=>{sfx('puff');app.commit(d=>{scene(d.project).paths=(scene(d.project).paths??[]).slice(0,-1);});},{className:'danger'},true):null));
   }
   if(settings.tool==='auto')options.push(set?.autotiles.length?h('div',{},select((project.tilesets??[]).map(t=>[t.id,t.name] as const),set.id,v=>{selection.tileset=v;settings.auto=0;app.render();}),h('div',{className:'row'},...set.autotiles.map((a,i)=>{
     const c=h('canvas',{width:32,height:32});drawTile(c.getContext('2d')!,set,autotileIndex(a.index,set.columns,15),0,0,32);
@@ -425,12 +499,13 @@ export function sceneView(app:App):Node[]{
   const zoomBy=(factor:number)=>{zoom(factor);document.querySelectorAll('.zoom-label').forEach(el=>el.textContent=Math.round(settings.zoom*100)+'%');};
   const bar=h('div',{className:'row tools'},
 
-    ...tools.filter(([id])=>(modes[settings.mode] as readonly string[]).includes(id)).map(toolButton),
+    ...tools.filter(([id])=>(modes[settings.mode] as readonly string[]).includes(id)&&(!!set||(id!=='auto'&&id!=='stamp'))).map(toolButton),
     h('span',{className:'spacer'}),
     iconButton('zoomout','Afastar (Ctrl + roda)',()=>zoomBy(1/1.25)),zoomLabel,iconButton('zoomin','Aproximar (Ctrl + roda)',()=>zoomBy(1.25)));
   const layerName=({tiles:'Terreno',details:'Detalhes',above:'Acima'} as Record<string,string>)[settings.layer]??(s.customLayers??[]).find(l=>l.id===settings.layer)?.name??settings.layer;
   const status=h('div',{className:'statusbar slim'},
     h('span',{className:'spacer'}),
+    h('label',{className:'row'},h('input',{type:'checkbox',checked:sfxEnabled(),onchange:e=>{setSfxEnabled((e.target as HTMLInputElement).checked);sfx('pop');}}),'Sons'),
     h('label',{className:'row'},h('input',{type:'checkbox',checked:settings.ruler,onchange:()=>{settings.ruler=!settings.ruler;localStorage.setItem('freedom:ruler',settings.ruler?'on':'off');paintRulers();}}),'Régua'),
     h('label',{className:'row'},h('input',{type:'checkbox',checked:settings.show,onchange:()=>{settings.show=!settings.show;app.render();}}),'Regiões e passagens'));
   const rail=h('div',{className:'mode-rail'},...([['chao','map','Terreno'],['objetos','stamp','Objetos'],['eventos','book','Eventos']] as const).map(([id,i,label])=>{

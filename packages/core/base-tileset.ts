@@ -13,6 +13,8 @@ export const BASE_TILESET:Tileset={
 /** Legacy named tiles become base-tileset tiles; unknown names stay untouched. */
 export const LEGACY_TILE_INDEX:Record<string,number>={grass:0,sand:3,water:5,path:7,dirt:8,stone:9,tree:11,forest:11};
 export function ensureBaseTileset(project:Project):Project{
+  // A project drawn with tileset packs does not get the built-in base back.
+  if(project.packs?.length&&!project.tilesets?.some(t=>t.id===BASE_TILESET_ID))return project;
   project.tilesets??=[];
   if(!project.tilesets.some(t=>t.id===BASE_TILESET_ID))project.tilesets.unshift(structuredClone(BASE_TILESET));
   for(const scene of [project.scene,...project.maps??[]]){

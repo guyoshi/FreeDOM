@@ -32,7 +32,10 @@ Grama, areia, caminho, água, pedra etc. são **materiais**, não tiles soltos.
 transparência, em camada própria sobre o chão.
 
 - Retângulo em tiles dentro da imagem, âncora na base central.
-- `footprint`: quantos tiles de chão ele bloqueia.
+- `footprint`: área de chão ocupada; só bloqueia se `solid` for verdadeiro.
+- Posição: `ground` = enfeite no chão (pintado com o Pincel, sempre
+  atravessável); padrão = em pé (o personagem passa por trás); `over` =
+  sempre por cima. Editável no Studio, em **Comportamento**.
 - Ordenado contra personagens pela linha da base (passa atrás da copa,
   na frente do tronco); `over` força sempre por cima (telhado).
 - `frames`/`fps` também valem aqui (fogueira, flores balançando).
@@ -63,11 +66,12 @@ revelam o material base real por baixo, com a mesma textura.
   multi-tile ordenado pela base, colisão 4×4 e camada acima.
 - Novo (27/12/2026): manifesto de pacote multi-imagem, 47 variantes com
   cantos, prioridade de material, animação de terreno/prop e validação.
-- Ligado em 27/12/2026: editor pinta por material (ferramenta Material) e
-  coloca props do pacote sem fundo; editor e teste do jogo desenham variantes
-  por vizinhos, prioridade e animação da água.
+- CRIADO, TESTAR: o **Pincel** pinta materiais e enfeites de chão; objetos em
+  pé ficam no modo Objetos. Studio e jogo desenham os materiais pelo mesmo
+  código (`runtime-phaser/pack-ground.ts`). Material `blocked` e objeto `solid`
+  entram na colisão. Projeto com pacote não recebe a Base do FreeDOM.
+- `on` no material indica o chão em que ele cresce (grama alta sobre grama).
 - Primeiro pacote: Ilha (grama, caminho, areia, água animada em 4 quadros;
   árvore, placa, arbusto, pedra, flores, fogueira, toco, cogumelos, cerca),
   em `Projects/island-demo/tileset-ilha/` e embutido no projeto da ilha.
-- Falta: runtime Phaser do jogo publicado desenhar materiais/props do pacote
-  e colisão automática de material bloqueado.
+- Falta: pacote padrão para projetos novos (ainda nascem com a Base).

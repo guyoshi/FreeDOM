@@ -5,6 +5,7 @@ import type {Direction,GameEvent,GameSave} from '../core/game.ts';
 import {controlsOf} from '../core/input.ts';
 import {uiOf} from '../core/ui.ts';
 import {renderScreen,applyTheme} from './ui.ts';
+import {drawGround} from './pack-ground.ts';
 import type {ButtonAction,UiData} from './ui.ts';
 import './ui.css';
 import {loadCharacters,createCharacter} from './characters.ts';
@@ -56,6 +57,7 @@ applyTheme(byId('dialogue'),ui.theme);
 const messages=messagesOf(ui),toasts=toaster(document.getElementById('hud')!);
 applyTheme(toasts.root,ui.theme);toasts.configure(messages);
 type Actor={body:Phaser.GameObjects.Container;label:Phaser.GameObjects.Text;name:Phaser.GameObjects.Text;bar:Phaser.GameObjects.Rectangle;art:Phaser.GameObjects.Sprite;look?:CharacterSprite;x:number;y:number;facing:Facing;until:number};
+const packKey=(pack:string,image:string)=>'pack:'+pack+':'+image;
 const OVER=LAYER.over,LINK_FADE=450;
 let cues:AudioEntry[]=[];
 /** Placeholder art as real textures, so lights, materials and masks behave like with sprites. */
@@ -83,6 +85,7 @@ class Play extends Phaser.Scene{
     this.load.on('loaderror',(file:{key:string})=>say('Não foi possível carregar: '+file.key,'error'));
     for(const t of doc.project.tilesets??[])if(!this.textures.exists(t.id))this.load.spritesheet(t.id,t.image,{frameWidth:t.tileSize,frameHeight:t.tileSize});
     loadCharacters(this,doc.project.characters??[]);
+    for(const pack of doc.project.packs??[])for(const i of pack.images)if(!this.textures.exists(packKey(pack.id,i.id)))this.load.image(packKey(pack.id,i.id),i.src);
     for(const c of cues)if(!this.cache.audio.exists(c.id))this.load.audio(c.id,assetUrl(doc.project.id,'audio',c.file));
   }
   /** Screen position just above a character's head, for speech balloons. */
@@ -94,6 +97,32 @@ class Play extends Phaser.Scene{
     // A balloon that has to open downwards also clears whoever stands just under the speaker.
     const under=[...this.actors.values()].filter(o=>Math.abs(o.body.x-a.body.x)<t*2&&o.body.y>=a.body.y&&o.body.y-a.body.y<t*2.5);
     return {x:canvas.left+(a.body.x-cam.worldView.x)*cam.zoom*k,y:screenY(a.body.y-top),below:screenY(Math.max(...under.map(o=>o.body.y))+t*.75)};
+  }
+  /** Tileset packs: the painted floor, flat decorations and standing objects. */
+  private drawPacks(map:Game['map'],lit:<T extends Phaser.GameObjects.GameObject>(o:T)=>T){
+    const packs=new Map((doc.project.packs??[]).map(p=>[p.id,p]));if(!packs.size)return;
+    const t=map.tileSize,w=map.width*t,h=map.height*t;
+    if(map.materials?.some(Boolean)||map.paths?.length){
+      const key='ground:'+map.id,scale=Math.min(1,4096/w,4096/h);
+      if(this.textures.exists(key))this.textures.remove(key);
+      const texture=this.textures.createCanvas(key,Math.ceil(w*scale),Math.ceil(h*scale))!,g=texture.context;
+      const sources=new Map([...packs.values()].flatMap(p=>p.images.map(i=>[i.src,this.textures.get(packKey(p.id,i.id)).getSourceImage() as CanvasImageSource] as const)));
+      const draw=()=>{g.setTransform(scale,0,0,scale,0,0);g.imageSmoothingEnabled=false;g.clearRect(0,0,w,h);drawGround(g,doc.project,map,src=>sources.get(src),this.time.now);texture.refresh();};
+      draw();lit(this.add.image(0,0,key).setOrigin(0).setDisplaySize(w,h).setDepth(-9.5));
+      const fps=Math.max(0,...[...packs.values()].flatMap(p=>p.materials.filter(m=>m.frames>1).map(m=>m.fps)));
+      if(fps)this.time.addEvent({delay:1000/fps,loop:true,callback:draw});
+    }
+    for(const p of map.packProps??[]){
+      const pack=packs.get(p.pack),def=pack?.props.find(d=>d.id===p.prop);if(!pack||!def)continue;
+      const key=packKey(pack.id,def.image),texture=this.textures.get(key),ts=pack.tileSize;
+      const frames=Array.from({length:def.frames},(_,f)=>{const name=def.id+':'+f;if(!texture.has(name))texture.add(name,0,(def.x+f*def.w)*ts,def.y*ts,def.w*ts,def.h*ts);return name;});
+      const left=p.x-Math.floor(def.w/2),line=(p.y+1)*t,depth=def.ground?-8.5:def.over?OVER+3:line;
+      const image=lit(this.add.image(left*t,(p.y-def.h+1)*t,key,frames[0]).setOrigin(0).setDisplaySize(def.w*t,def.h*t).setDepth(depth));
+      if(def.frames>1&&def.fps>0){let f=0;this.time.addEvent({delay:1000/def.fps,loop:true,callback:()=>{f=(f+1)%frames.length;image.setFrame(frames[f]).setDisplaySize(def.w*t,def.h*t);}});}
+      // Tall standing objects behave like stamps: a character can walk behind them.
+      if(!def.ground&&!def.over&&def.h>1)this.props.push({image:[image],x:left,y:p.y-def.h+1,w:def.w,line});
+      this.art.set(p.id,[image]);
+    }
   }
   create(){
     loading.step('Montando o mapa…',.85);
@@ -120,6 +149,7 @@ class Play extends Phaser.Scene{
       if(r&&sets.has(r.tileset))image(r.tileset,r.index,x,y,depth);
       else lit(this.add.rectangle(x*t,y*t,t,t,hex(tileColor(ref))).setOrigin(0).setDepth(depth));
     }));
+    this.drawPacks(map,lit);
     // Y-sort: stamps and characters are ordered by the pixel row of their base.
     for(const p of map.props??[]){
       const set=sets.get(p.tileset);if(!set)continue;

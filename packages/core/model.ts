@@ -6,6 +6,7 @@ import {controlsSchema} from './input.ts';
 import {uiSchema} from './ui.ts';
 import {behaviorSchema} from './behavior-schema.ts';
 import {pagesSchema} from './pages.ts';
+import {residentSchema,routineSchema} from './residents.ts';
 import {characterSchema,speedSchema,validateCharacter} from './characters.ts';
 const identifier=z.string().regex(/^[a-z][a-z0-9_-]*$/);
 const integer=z.number().int();
@@ -49,7 +50,7 @@ export const projectSettingsSchema=z.strictObject({
 export const projectMetadataSchema=z.strictObject({
   author:z.string().max(120).default(''),version:z.string().max(40).default('0.1.0'),description:z.string().max(500).default('')
 });
-export const projectSchema=z.strictObject({platforms:platformsSchema.optional(),settings:projectSettingsSchema.optional(),metadata:projectMetadataSchema.optional(),schemaVersion:z.literal(1),id:identifier,title:z.string(),scene:sceneSchema,
+export const projectSchema=z.strictObject({/** Global NPCs with a daily schedule. */ residents:z.array(residentSchema).max(500).optional(),routine:routineSchema.optional(),platforms:platformsSchema.optional(),settings:projectSettingsSchema.optional(),metadata:projectMetadataSchema.optional(),schemaVersion:z.literal(1),id:identifier,title:z.string(),scene:sceneSchema,
   /** Other maps of the same game; `scene` is the starting one. */
   maps:z.array(sceneSchema).max(200).optional(),tilesets:z.array(tilesetSchema).max(64).optional(),packs:z.array(tilesetPackSchema).max(32).optional(),systems:z.array(identifier).max(32).optional(),controls:controlsSchema.optional(),ui:uiSchema.optional(),characters:z.array(characterSchema).max(200).optional()});
 export type Point=z.infer<typeof pointSchema>;
@@ -68,6 +69,8 @@ export const mobileEnabled=(project:{platforms?:Platforms}):boolean=>project.pla
 export type WorldState={schemaVersion:1;projectId:string;sceneId:string;tick:number;entities:Entity[]};
 export type Command={type:'move';entityId:string;to:Point};
 export type WorldEvent={type:'entity.moved';entityId:string;from:Point;to:Point;tick:number};
+/** Every character id events may refer to: map entities and global NPCs. */
+export const characterIds=(p:{scene:Scene;maps?:Scene[];residents?:{id:string}[]}):string[]=>[...new Set([...[p.scene,...p.maps??[]].flatMap(m=>m.entities.map(e=>e.id)),...(p.residents??[]).map(r=>r.id)])];
 export const key=(p:Point)=>`${p.x},${p.y}`;
 /** Regions crossed into by one movement; the single definition of "entering". */
 export function enteredRegions(regions:readonly Region[],from:Point,to:Point):Region[]{
@@ -90,6 +93,17 @@ export function validateProject(value:unknown):asserts value is Project{
   const models=new Set((project.characters??[]).map(c=>c.id));
   if(models.size!==(project.characters??[]).length)throw Error('Duplicate character model ID');
   (project.characters??[]).forEach(validateCharacter);
+  const taken=new Set(scenes.flatMap(s=>[...s.entities,...s.objects??[]].map(e=>e.id)));
+  for(const r of project.residents??[]){
+    if(taken.has(r.id))throw Error('Duplicate global NPC ID: '+r.id);
+    taken.add(r.id);
+    if(r.model&&!models.has(r.model))throw Error('Missing character model: '+r.model);
+    if(new Set(r.schedule.map(t=>t.hour)).size!==r.schedule.length)throw Error('Repeated hour in the schedule of '+r.id);
+    for(const t of r.schedule){
+      const map=scenes.find(s=>s.id===t.mapId);
+      if(!map||!validPoint(t,map.width,map.height)||map.blocked.some(b=>key(b)===key(t)))throw Error('Invalid schedule place for '+r.id+': '+t.mapId+' '+key(t));
+    }
+  }
   for(const s of scenes){
     validateScene(s);
     for(const e of s.entities)if(e.model&&!models.has(e.model))throw Error('Missing character model: '+e.model);
@@ -125,11 +139,4 @@ function validateScene(s:z.infer<typeof sceneSchema>){
     if(!validPoint(r,width,height)||r.x+r.width>width||r.y+r.height>height||regionIds.has(r.id))throw Error('Invalid/duplicate region: '+r.id);
     regionIds.add(r.id);
   }
-}
-
-/** Every character/entity id events may reference, across all scenes. */
-export function characterIds(project:Project):string[]{
-  const ids=new Set<string>((project.characters??[]).map(c=>c.id));
-  for(const s of [project.scene,...(project.maps??[])])for(const e of s.entities)ids.add(e.id);
-  return [...ids];
 }

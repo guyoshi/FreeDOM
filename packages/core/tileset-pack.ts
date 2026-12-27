@@ -52,6 +52,10 @@ export const propDefSchema=z.strictObject({
   footprint:z.strictObject({w:int.min(1).max(16),h:int.min(1).max(16)}),
   /** Drawn above characters (roof, canopy top) instead of sorted by base. */
   over:z.boolean().default(false),
+  /** Flat on the floor (flowers): painted with the brush, always walked over. */
+  ground:z.boolean().optional(),
+  /** The footprint blocks movement. */
+  solid:z.boolean().optional(),
   frames:int.min(1).max(16).default(1),fps:z.number().min(0).max(30).default(0)
 });
 export const tilesetPackSchema=z.strictObject({
@@ -95,6 +99,16 @@ export function underlay(cells:readonly string[],width:number,height:number,x:nu
     }
     return '';
   });
+}
+/** How an object sits in the world. */
+export type PropPlace='chao'|'pe'|'acima';
+export const propPlace=(def:PropDef):PropPlace=>def.ground?'chao':def.over?'acima':'pe';
+/** Cells blocked by a solid object standing at (x,y): footprint from its base. */
+export function footprintCells(def:PropDef,x:number,y:number):{x:number;y:number}[]{
+  if(!def.solid||def.ground)return [];
+  const out:{x:number;y:number}[]=[];
+  for(let dy=0;dy<def.footprint.h;dy++)for(let dx=0;dx<def.footprint.w;dx++)out.push({x:x-Math.floor(def.footprint.w/2)+dx,y:y-dy});
+  return out;
 }
 export function propFrame(prop:PropDef,nowMs=0):number{
   return prop.frames>1&&prop.fps>0?Math.floor(nowMs/1000*prop.fps)%prop.frames:0;

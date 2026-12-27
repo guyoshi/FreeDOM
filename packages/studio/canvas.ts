@@ -5,7 +5,8 @@ import type {Project,Point,Scene} from '../core/model.ts';
 import {clipFor} from '../core/characters.ts';
 import type {Character} from '../core/characters.ts';
 import type {Tileset} from '../core/tileset.ts';
-import {materialTile,propFrame,neighbourMask,underlay} from '../core/tileset-pack.ts';
+import {propFrame} from '../core/tileset-pack.ts';
+import {drawGround} from '../runtime-phaser/pack-ground.ts';
 const tileColors:Record<string,string>={water:'#4fb0e0',sand:'#ecd59a',grass:'#8fd16f',path:'#d9b46b',tree:'#3f9a55',stone:'#9a97ad'};
 const objectColors=['#ff8a7a','#ffc94d','#b9a2ff','#7ee0ff','#c98f55','#f48fd0'];
 export const tileColor=(tile:string)=>tileColors[tile]??'#77748c';
@@ -45,48 +46,19 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   });
   g.clearRect(0,0,s.width*t,s.height*t);
   layer(s.tiles,false);
-  // Pack materials: priority order, variant from the eight neighbours, animated by time.
   const packs=new Map((project.packs??[]).map(p=>[p.id,p]));
-  const matOf=(ref:string)=>{const [pid,mid]=ref.split(':');const pack=packs.get(pid);const material=pack?.materials.find(m=>m.id===mid);return pack&&material?{pack,material}:undefined;};
-  const cells=(s.materials??[]).map((ref,i)=>({ref,i,found:ref?matOf(ref):undefined})).filter(c=>c.found)
-    .sort((a,b)=>a.found!.material.priority-b.found!.material.priority);
-  // Transparent edges reveal the neighbour that touches each corner.
-  const grid=s.materials??[];
-  const ground=(ref:string)=>{const found=matOf(ref);return found?.material.on?found.pack.id+':'+found.material.on:ref;};
-  // Water keeps its shore; solid ground continues under anything drawn over it.
-  const joins=(other:string,own:string)=>{const a=matOf(own)?.material,b=matOf(other)?.material;return !!a&&!!b&&!a.on&&!a.blocked&&!b.blocked&&b.priority>a.priority;};
-  const paintMaterial=(ref:string,mask:number,px:number,py:number)=>{
-    const found=matOf(ref),image=found?.pack.images.find(im=>im.id===found.material.image);
-    if(found&&image)drawTile(g,{image:image.src,columns:image.columns,tileSize:found.pack.tileSize} as Tileset,materialTile(found.material,mask,performance.now()),px,py,t);
+  const packImage=(src:string)=>{const img=imageOf({image:src});return img.complete&&img.naturalWidth?img:undefined;};
+  drawGround(g,project,s,packImage,performance.now());
+  // Flat decorations (flowers) lie on the floor, under everything that stands.
+  const drawPackProp=(p:{pack:string;prop:string;x:number;y:number})=>{
+    const pack=packs.get(p.pack),def=pack?.props.find(d=>d.id===p.prop),image=pack?.images.find(im=>im.id===def?.image);
+    if(!pack||!def||!image)return;
+    const img=packImage(image.src);if(!img)return;
+    const ts=pack.tileSize,frame=propFrame(def,performance.now());
+    g.drawImage(img,(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts,(p.x-Math.floor(def.w/2))*t,(p.y-def.h+1)*t,def.w*t,def.h*t);
   };
-  for(const {ref,i} of cells){
-    const x=i%s.width,y=Math.floor(i/s.width);
-    underlay(grid,s.width,s.height,x,y,ground).forEach((under,q)=>{
-      if(!under)return;
-      g.save();g.beginPath();g.rect(x*t+(q===1||q===2?t/2:0),y*t+(q>1?t/2:0),t/2,t/2);g.clip();
-      paintMaterial(under,255,x*t,y*t);g.restore();
-    });
-    paintMaterial(ref,neighbourMask(grid,s.width,s.height,x,y,joins),x*t,y*t);
-  }
-  // Spline paths: texture clipped by a smooth curve over the terrain.
-  for(const path of s.paths??[]){
-    const found=matOf(path.material);if(!found)continue;
-    const image=found.pack.images.find(im=>im.id===found.material.image);if(!image)continue;
-    const img=imageOf({image:image.src});if(!img.complete||!img.naturalWidth)continue;
-    const ts=found.pack.tileSize,idx=materialTile(found.material,255,performance.now());
-    const tile=document.createElement('canvas');tile.width=tile.height=ts;
-    tile.getContext('2d')!.drawImage(img,(idx%image.columns)*ts,Math.floor(idx/image.columns)*ts,ts,ts,0,0,ts,ts);
-    const pattern=g.createPattern(tile,'repeat');if(!pattern)continue;
-    const pts=path.points.map(p=>({x:p.x*t,y:p.y*t}));
-    const trace=()=>{g.beginPath();g.moveTo(pts[0].x,pts[0].y);
-      for(let i=0;i<pts.length-1;i++){
-        const p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)];
-        g.bezierCurveTo(p1.x+(p2.x-p0.x)/6,p1.y+(p2.y-p0.y)/6,p2.x-(p3.x-p1.x)/6,p2.y-(p3.y-p1.y)/6,p2.x,p2.y);
-      }};
-    g.lineCap='round';g.lineJoin='round';
-    g.strokeStyle='#00000022';g.lineWidth=path.width*t+6;trace();g.stroke();
-    g.strokeStyle=pattern;g.lineWidth=path.width*t;trace();g.stroke();
-  }
+  const defOf=(p:{pack:string;prop:string})=>packs.get(p.pack)?.props.find(d=>d.id===p.prop);
+  for(const p of s.packProps??[])if(defOf(p)?.ground)drawPackProp(p);
   {
     const order=s.layerOrder??['terreno','detalhes','objetos','acima'];
     for(const id of order){
@@ -119,14 +91,8 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     }});
   }
   for(const p of s.packProps??[]){
-    const pack=packs.get(p.pack),def=pack?.props.find(d=>d.id===p.prop),image=pack?.images.find(im=>im.id===def?.image);
-    if(!pack||!def||!image)continue;
-    const line=(p.y+1)*t,drawProp=()=>{
-      const img=imageOf({image:image.src});if(!img.complete||!img.naturalWidth)return;
-      const frame=propFrame(def,performance.now()),ts=pack.tileSize;
-      g.drawImage(img,(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts,(p.x-Math.floor(def.w/2))*t,(p.y-def.h+1)*t,def.w*t,def.h*t);
-    };
-    if(def.over)over.push(drawProp);else standing.push({y:line,draw:drawProp});
+    const def=defOf(p);if(!def||def.ground)continue;
+    if(def.over)over.push(()=>drawPackProp(p));else standing.push({y:(p.y+1)*t,draw:()=>drawPackProp(p)});
   }
   for(const e of actors)standing.push({y:(e.y+.8)*t,draw(){
     const cx=(e.x+.5)*t,cy=(e.y+.45)*t;

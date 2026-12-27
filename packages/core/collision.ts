@@ -1,6 +1,7 @@
 /** The single collision authority: blocked cells, 4x4 tile masks, side passage and stamps. */
 import {key} from './model.ts';
 import {parseRef} from './tileset.ts';
+import {footprintCells} from './tileset-pack.ts';
 import type {Project,Scene,Point} from './model.ts';
 import type {TileProps} from './tileset.ts';
 export const FULL=0xffff;
@@ -14,6 +15,13 @@ export function collisionOf(project:Project,scene:Scene=project.scene,solid:read
   const props=(tileset:string,index:number):TileProps=>sets.get(tileset)?.tiles[String(index)]??{};
   const add=(i:number,p:TileProps)=>{masks[i]|=p.mask??0;edges[i]|=p.edges??0;if(p.tag==='slow')slow[i]=1;};
   for(const layer of [scene.tiles,scene.details,scene.above])layer?.forEach((ref,i)=>{const r=parseRef(ref);if(r)add(i,props(r.tileset,r.index));});
+  // Pack content: blocking materials (water) and the footprint of solid objects.
+  const packs=new Map((project.packs??[]).map(p=>[p.id,p]));
+  scene.materials?.forEach((ref,i)=>{const [pack,id]=ref.split(':');if(packs.get(pack)?.materials.find(m=>m.id===id)?.blocked)masks[i]=FULL;});
+  for(const p of scene.packProps??[]){
+    const def=packs.get(p.pack)?.props.find(d=>d.id===p.prop);if(!def)continue;
+    for(const c of footprintCells(def,p.x,p.y))if(c.x>=0&&c.y>=0&&c.x<width&&c.y<height)masks[c.y*width+c.x]=FULL;
+  }
   for(const o of scene.masks??[])masks[o.y*width+o.x]=o.mask;
   for(const p of scene.props??[]){
     const columns=sets.get(p.tileset)?.columns??1;

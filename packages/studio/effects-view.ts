@@ -6,7 +6,7 @@ import {actionCatalogue,EventRunner,validateRecipe} from '../core/events.ts';
 import type {EventPort,EventRecipe} from '../core/events.ts';
 import {effectPresets,effectSchemas,effectLimits} from '../core/effects.ts';
 import {newStep} from '../core/event-editor.ts';
-import type {DraftStep} from '../core/event-editor.ts';
+import type {DraftStep,DraftRecipe} from '../core/event-editor.ts';
 import {h,button} from './dom.ts';
 import {validateProject} from '../core/model.ts';
 import type {Project} from '../core/model.ts';

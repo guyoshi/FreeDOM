@@ -11,6 +11,7 @@ import {previewPort} from './preview-port.ts';
 import {movementPort} from '../core/event-movement.ts';
 import {Parallels} from '../core/parallel.ts';
 import {screenEffects} from '../runtime-phaser/extensions.ts';
+import {startStorm} from './weather-fx.ts';
 import {systemsOn} from './systems-view.ts';
 import {controlsOf} from '../core/input.ts';
 import {projectSettings} from '../core/model.ts';
@@ -23,9 +24,9 @@ const SAVE='freedom:studio:game:v1';
 let game:Game|null=null,built='',selected='',target='',timer=0,speed=300,priority=50,repeat=1,paused=false,pending='';
 const log:string[]=[];
 let input:Input|null=null,frame=0;
-let parallels:Parallels|undefined,overlays:ReturnType<typeof screenEffects>|undefined;
+let parallels:Parallels|undefined,overlays:ReturnType<typeof screenEffects>|undefined,stopStorm:(()=>void)|undefined;
 export const requestEvent=(id:string)=>{pending=id;};
-export function stopSimulation(){clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;}
+export function stopSimulation(){clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;stopStorm?.();stopStorm=undefined;}
 export function simView(app:App):Node[]{
   stopSimulation();
   const doc=history.current,signature=JSON.stringify([doc.project,doc.rules]);
@@ -197,5 +198,9 @@ export function simView(app:App):Node[]{
   if(pauseScreen)bar.append(iconButton('pause','Menu (Esc)',()=>openMenu(pauseScreen.id),{},true));
   update();start();frame=requestAnimationFrame(loop);
   if(pending){const id=pending;pending='';queueMicrotask(()=>void run(id));}
-  return [h('div',{className:'stage play-stage'},bar,h('div',{className:'viewport play-viewport'},canvas),h('p',{className:'muted'},'Usa os controles definidos em Sistemas; duas direções juntas andam na diagonal, Esc pausa. Toque e clique para andar: no ▶ Play.'),logList,menu),h('div',{className:'panel'},info)];
+  const viewport=h('div',{className:'viewport play-viewport'},canvas);
+  const startup=doc.recipes.find(r=>r.id===doc.project.scene.startEffectsId);
+  if(startup?.steps.some(s=>s.action==='weather.set'&&s.weather==='rain'))
+    requestAnimationFrame(()=>{stopStorm=startStorm(viewport);});
+  return [h('div',{className:'stage play-stage'},bar,viewport,h('p',{className:'muted'},'Usa os controles definidos em Sistemas; duas direções juntas andam na diagonal, Esc pausa. Toque e clique para andar: no ▶ Play.'),logList,menu),h('div',{className:'panel'},info)];
 }

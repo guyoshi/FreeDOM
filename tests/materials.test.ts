@@ -14,3 +14,12 @@ test('a material on a ground shows that ground',()=>{
 test('a cell continues under neighbours that cover it',()=>{
   assert.equal(neighbourMask(['sand','path'],2,1,0,0,(o)=>o==='path'),255);
 });
+
+import {footprintCells,propPlace,propDefSchema} from '../packages/core/tileset-pack.ts';
+test('only solid standing objects block their footprint',()=>{
+  const def=propDefSchema.parse({id:'tree',name:'Tree',image:'p',x:0,y:0,w:2,h:3,footprint:{w:1,h:1},solid:true});
+  assert.equal(propPlace(def),'pe');
+  assert.deepEqual(footprintCells(def,4,5),[{x:4,y:5}]);
+  assert.deepEqual(footprintCells({...def,ground:true},4,5),[]);
+  assert.deepEqual(footprintCells({...def,solid:false},4,5),[]);
+});
