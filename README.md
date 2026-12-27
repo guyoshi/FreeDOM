@@ -1,0 +1,55 @@
+# FreeDOM — motor 2D AI-first
+
+**Fundação v0.3.0 · Phaser 4.3.0 · 27/12/2026**
+
+FreeDOM é uma base modular para criar jogos 2D sem que o autor precise escrever código. O criador dirige cenários, sprites, personagens, diálogos e eventos; a IA usa ferramentas e dados estruturados. A lógica reutilizável pertence ao motor, não às cenas. O primeiro jogo de prova é um simulador de habitantes numa ilha.
+
+## Começar no Windows
+
+1. Instale [Node.js 24 LTS](https://nodejs.org/).
+2. No GitHub Desktop, clone [guyoshi/FreeDOM](https://github.com/guyoshi/FreeDOM) para `C:\sites\FreeDOM` (use uma pasta vazia; preserve a versão antiga e seus arquivos autorais).
+3. Abra `start.bat`. Ele instala as dependências quando necessário, inicia o servidor local e abre o navegador na porta disponível. Se 5173 estiver ocupada, usa a próxima livre sem encerrar outros projetos.
+4. Selecione um habitante, mova com as setas/WASD e teste os botões de evento e efeitos. Salvar/carregar usa armazenamento local do navegador; portas distintas têm saves distintos.
+
+Alternativa: na pasta do projeto, `npm ci` e `npm run dev`. Para não abrir o navegador automaticamente: `npm run dev -- --no-open`.
+
+O protótipo usa arte geométrica provisória. Ainda não é o editor visual completo.
+
+## Atualizar
+
+- No GitHub Desktop, use **Fetch origin → Pull origin**; feche o servidor antigo e abra `start.bat`.
+- `npm run check:phaser` compara a versão fixada com a última estável no npm.
+- Dependabot verifica atualizações npm semanalmente e propõe PRs. Não há atualização automática do runtime durante a abertura do editor nem merge automático.
+- A IA consulta release notes, valida compatibilidade, testa e só então aprova a atualização. O lockfile garante versões reproduzíveis. Ver [política e skills](docs/PHASER.md).
+
+## Ferramentas locais de sprites
+
+Abra `setup-sprites.bat` para instalar Pillow e OpenCV em ambiente Python 3.12 isolado. O pipeline local está em `tools/sprites/pipeline.py`; a IA opera a ferramenta seguindo [bibliotecas](docs/LIBRARIES.md), sem créditos de geração para recorte, transparência e organização.
+
+## Para a IA
+
+Leia [AGENTS.md](AGENTS.md), [arquitetura](docs/ARCHITECTURE.md) e as skills em `.agents/skills/`. O Phaser inclui skills oficiais na própria dependência. Use `npm run catalogue` antes de criar eventos, componha ações existentes em JSON, e só amplie uma capacidade central se necessário.
+
+```sh
+npm run catalogue
+npm run validate
+npm run validate-event -- examples/island/visual-event.json
+npm test
+npm run build
+npm audit
+```
+
+## Organização
+
+- `packages/core/`: simulação, dados, validação, RNG e catálogo de ações.
+- `packages/runtime-phaser/`: adaptador de renderização e apresentação.
+- `examples/island/`: projeto e eventos de teste em JSON.
+- `tools/`: ferramentas de linha de comando.
+- `tests/`: testes sem Phaser.
+- `docs/`: arquitetura, requisitos, validação e roteiro.
+
+## Plataformas
+
+Phaser 4 oferece 2D e 3D leve via World3D. FreeDOM continua 2D por padrão; 3D é opcional e não foi integrado ao adaptador. Para Steam será preciso criar e testar distribuição desktop (por exemplo Electron), saves, controles, builds e publicação pelo Steamworks. Não há exportador Steam nesta versão. Unity exigirá adaptador C# e testes de equivalência; não é uma conversão automática. Switch exige avaliação própria de plataforma.
+
+O Tinkos é referência funcional; seu código e assets privados não integram este repositório.
