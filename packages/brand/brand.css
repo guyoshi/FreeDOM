@@ -1,0 +1,26 @@
+/* FreeDOM official brand: boot/loading screen and header mark.
+   Source assets live in public/brand/; see docs/BRAND.md. */
+.freedom-boot{
+  position:fixed;inset:0;z-index:9999;display:grid;place-items:center;
+  background:radial-gradient(720px 520px at 50% 42%,#241d4d 0,#100d24 62%);
+  color:#f7f3ff;opacity:1;transition:opacity .45s ease,visibility .45s;
+  animation:freedom-boot-fallback .5s ease 3.2s forwards;
+}
+.freedom-boot.is-done{opacity:0;visibility:hidden;pointer-events:none}
+.freedom-boot__inner{display:grid;justify-items:center;gap:22px;padding:24px;text-align:center}
+.freedom-boot__logo{width:min(440px,78vw);height:auto;filter:drop-shadow(0 18px 42px #0008)}
+.freedom-boot__bar{width:min(260px,62vw);height:6px;overflow:hidden;border-radius:99px;background:#ffffff1f}
+.freedom-boot__bar i{display:block;height:100%;width:42%;border-radius:inherit;
+  background:linear-gradient(90deg,#4338ca,#7c3aed,#db2777,#ff7a59);
+  animation:freedom-boot-loading 1.05s ease-in-out infinite alternate}
+.freedom-boot__label{margin:0;font:700 13px Nunito,system-ui,sans-serif;letter-spacing:.16em;
+  text-transform:uppercase;color:#bdb6e0}
+@keyframes freedom-boot-loading{from{transform:translateX(-55%)}to{transform:translateX(195%)}}
+@keyframes freedom-boot-fallback{to{opacity:0;visibility:hidden;pointer-events:none}}
+.brand-mark{display:block;width:42px;height:42px;flex:none}
+.brand-lockup{display:inline-flex;align-items:center;gap:9px}
+.brand-lockup img{width:34px;height:34px;display:block}
+@media (prefers-reduced-motion:reduce){
+  .freedom-boot{animation-delay:.35s;transition-duration:.15s}
+  .freedom-boot__bar i{animation:none;width:100%}
+}

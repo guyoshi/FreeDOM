@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="FreeDOM">
+<title>FreeDOM</title><defs>
+<linearGradient id="freedom-gradient" x1="70" y1="430" x2="470" y2="70" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#4338ca"/><stop offset=".52" stop-color="#7c3aed"/>
+<stop offset=".82" stop-color="#db2777"/><stop offset="1" stop-color="#ff7a59"/>
+</linearGradient>
+<mask id="freedom-pixel-bites"><rect width="512" height="512" fill="#fff"/>
+<rect x="368" y="136" width="24" height="24" fill="#000"/>
+<rect x="390" y="218" width="22" height="22" fill="#000"/>
+<rect x="368" y="312" width="24" height="24" fill="#000"/>
+<rect x="144" y="360" width="48" height="152" fill="#000"/></mask>
+</defs><g class="freedom-fill" mask="url(#freedom-pixel-bites)" fill="url(#freedom-gradient)">
+<path fill-rule="evenodd" d="M72 444V104a36 36 0 0 1 36-36h124c114 0 190 76 190 188S346 444 232 444H72Zm72-72V140h88c68 0 118 50 118 116S300 372 232 372h-88Z"/>
+<path d="M72 224h174a32 32 0 0 1 0 64H72Z"/>
+</g>
+<g class="freedom-pixels">
+<rect x="404" y="112" width="30" height="30" rx="4" fill="#8b5cf6"/>
+<rect x="448" y="164" width="22" height="22" rx="3" fill="#ec4899"/>
+<rect x="420" y="232" width="18" height="18" rx="3" fill="#ff7a59"/>
+<rect x="464" y="104" width="14" height="14" rx="2" fill="#fb7185"/>
+<rect x="402" y="318" width="16" height="16" rx="2" fill="#db2777"/>
+</g>
+<path class="freedom-star" d="M486 42l5 14 14 5-14 5-5 14-5-14-14-5 14-5z" fill="#ffc94d"/></svg>
