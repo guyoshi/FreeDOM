@@ -8,8 +8,18 @@ export const renewalSchema=z.strictObject({
   regrow:z.array(z.strictObject({props:z.array(ref).min(1).max(32),days:z.number().int().min(1).max(60)})).max(16).optional(),
   /** New pieces each day on cells of this ground material, never more than `max` lying around. */
   drops:z.array(z.strictObject({prop:ref,on:ref,perDay:z.number().int().min(1).max(64),max:z.number().int().min(1).max(256),
-    /** Percent of mornings on which any turns up; 100 when left out. */ chance:z.number().int().min(1).max(100).optional()})).max(16).optional()
+    /** Percent of mornings on which any turns up; 100 when left out. */ chance:z.number().int().min(1).max(100).optional()})).max(16).optional(),
+  /** A felled tree of these kinds returns `days` later where it stood, or, if that spot was taken,
+   * as a `young` one close by that is grown `youngDays` after. */
+  trees:z.array(z.strictObject({props:z.array(ref).min(1).max(32),young:ref,days:z.number().int().min(1).max(60),youngDays:z.number().int().min(1).max(60)})).max(16).optional(),
+  /** What a felled tree leaves behind. It, and a young tree, give way to anything built there. */
+  stumps:z.array(ref).max(16).optional()
 });
+export const felledSchema=z.array(z.strictObject({map:z.string(),x:z.number().int().min(0),y:z.number().int().min(0),prop:ref,day:z.number().int().min(0),stump:z.string(),
+  young:z.strictObject({id:z.string(),x:z.number().int().min(0),y:z.number().int().min(0),day:z.number().int().min(0)}).optional()})).max(10000);
+export type Felled=z.infer<typeof felledSchema>[number];
+/** Scenery that gives way to whatever is built on its cell. */
+export const yields=(rules:Renewal|undefined,p:{pack:string;prop:string})=>{const r=p.pack+':'+p.prop;return !!rules&&(!!rules.stumps?.includes(r)||!!rules.trees?.some(t=>t.young===r));};
 export type Renewal=z.infer<typeof renewalSchema>;
 /** Same seed, same spots: a reloaded day is not a new roll. */
 /** Whether an occasional drop happens today. Same seed, same answer. */

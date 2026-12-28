@@ -301,7 +301,7 @@ A ilha 128×128 é gerada por `node examples/island/map128.ts <projeto> --write`
 
 ## Material que se renova
 
-`project.settings.renewal` diz o que volta sozinho (`regrow`: enfeites do mapa retirados há N dias) e o que aparece a cada manhã (`drops`: quantidade por dia e máximo, sobre um material de chão; `chance` faz acontecer só em parte das manhãs, como o lixo na praia). Nada nasce sobre construção, quintal, caminho, plantação ou alguém. Regra em `packages/core/renewal.ts`; conteúdo da ilha em `examples/island/apply-renewal.ts` (arte provisória em `tide-art.json`).
+`project.settings.renewal` diz o que volta sozinho (`regrow`: enfeites do mapa retirados há N dias) e o que aparece a cada manhã (`drops`: quantidade por dia e máximo, sobre um material de chão; `chance` faz acontecer só em parte das manhãs, como o lixo na praia). `trees` faz a árvore derrubada voltar: o toco fica no chão sem bloquear e, dias depois, a árvore rebrota ali ou, se o lugar foi ocupado, nasce uma muda por perto. Tocos e mudas (`stumps`, `young`) saem quando se constrói em cima. Nada nasce sobre construção, quintal, caminho, plantação ou alguém. Regra em `packages/core/renewal.ts`; conteúdo da ilha em `examples/island/apply-renewal.ts` (arte provisória em `tide-art.json`).
 
 ## Desempenho
 

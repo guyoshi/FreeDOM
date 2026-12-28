@@ -1,5 +1,6 @@
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
-import {happens,pickCells} from './renewal.ts';
+import {felledSchema,happens,pickCells,yields} from './renewal.ts';
+import type {Felled} from './renewal.ts';
 import {accepts,buy,newStore,sell,storeSchema,transfer,exchange,remapItemCounts} from './storage.ts';
 import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
 import {actHouse,housesSchema,itemOf,newHouse,noHouses,HOUSE_PATH,buyHouseItem,dropHouse} from './houses.ts';
@@ -52,7 +53,7 @@ export type Timer={id:string;remaining:number;every?:number;eventId:string};
 export type WorldChanges={/** Characters who stopped being controlled, or were taken over, and now live on another map. */moved:Record<string,string>;maps:Record<string,MapChanges>;behaviors:Record<string,Behavior>;frozen:string[];timers:Timer[];day:number;playerHidden:boolean};
 const noChanges=():WorldChanges=>({moved:{},maps:{},behaviors:{},frozen:[],timers:[],day:1,playerHidden:false});
 export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order';label:string}|{kind:'none';reason:string};
-export type GameSave={schemaVersion:1;houses?:Houses;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;houses?:Houses;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
   store?:Store;
@@ -62,6 +63,7 @@ export class Game{
   /** Ground the player painted, by map and cell index: which brush. */
   private painted:Record<string,Record<string,string>>={};
   private taken:Record<string,number>={};
+  private felled:Felled[]=[];
   private bonds:Bonds={};
   /** Items each character was already given as a present: that is how tastes are found out. */
   private gifted:Record<string,string[]>={};
@@ -108,7 +110,7 @@ export class Game{
       if(saved.schemaVersion!==1||!this.allMaps().some(m=>m.id===saved.mapId))throw Error('Save incompatível com este projeto.');
       this.mapId=saved.mapId;
       this.cleared=structuredClone(saved.cleared??{});
-      this.painted=structuredClone(saved.painted??{});this.taken={...saved.renewal};
+      this.painted=structuredClone(saved.painted??{});this.taken={...saved.renewal};this.felled=felledSchema.parse(saved.felled??[]);
       this.bonds={...saved.bonds};this.gifted=structuredClone(saved.known??{});this.names=structuredClone(saved.names??{});
       this.planted=placedSchema.parse(saved.placements??[]);
       const ids=new Set<string>(),cells=new Set<string>();
@@ -658,22 +660,27 @@ export class Game{
     let changed=false;
     for(const raw of this.allMaps()){
       const c=this.changes.maps[raw.id],map=this.changed(raw),width=map.width;
-      const used=new Set<number>(),mark=(x:number,y:number)=>{if(x>=0&&y>=0&&x<width&&y<map.height)used.add(y*width+x);};
-      for(const p of [...map.packProps??[],...map.objects??[],...map.entities,...this.planted.filter(p=>p.mapId===raw.id)])mark(p.x,p.y);
-      for(const b of this.builds)if(b.mapId===raw.id)for(const cell of areaCells(this.areaOf(b)))mark(cell.x,cell.y);
+      // `used` is taken for good; `loose` holds stumps and young trees, which only building removes.
+      const used=new Set<number>(),loose=new Set<number>(),index=(p:Point)=>p.y*width+p.x;
+      const mark=(p:Point,set=used)=>{if(validPoint(p,width,map.height))set.add(index(p));};
+      const giving=new Set<string>();
+      for(const p of map.packProps??[])if(yields(rules,p)){giving.add(p.id);giving.add('tag-p-'+p.id);mark(p,loose);}else mark(p);
+      for(const p of [...map.objects??[],...map.entities,...this.planted.filter(p=>p.mapId===raw.id),...(raw.id===this.mapId?this.sim.state().world.entities:[])])if(!giving.has(p.id))mark(p);
+      for(const b of this.builds)if(b.mapId===raw.id)for(const cell of areaCells(this.areaOf(b)))mark(cell);
       for(const cell of Object.keys(this.painted[raw.id]??{}))used.add(Number(cell));
-      const walls=this.walls(map),open=(i:number)=>!used.has(i)&&walls.mask(i%width,Math.floor(i/width))===0;
+      const walls=this.walls(map),open=(i:number)=>!used.has(i)&&walls.mask(i%width,Math.floor(i/width))===0,empty=(i:number)=>open(i)&&!loose.has(i);
+      if(this.regrowTrees(raw.id,map,open,empty,used))changed=true;
       for(const rule of rules.regrow??[])for(const p of raw.packProps??[]){
         const id='tag-p-'+p.id,key=raw.id+'|'+p.id;
         if(!rule.props.includes(p.pack+':'+p.prop)||!c?.removed.includes(id))continue;
         const since=this.taken[key]??=this.changes.day;
-        if(this.changes.day-since+1<rule.days||!open(p.y*width+p.x))continue;
+        if(this.changes.day-since+1<rule.days||!empty(p.y*width+p.x))continue;
         c.removed=c.removed.filter(x=>x!==id);delete this.taken[key];used.add(p.y*width+p.x);changed=true;
       }
       for(const [n,rule] of (rules.drops??[]).entries()){
         const [pack,prop]=rule.prop.split(':'),lying=(map.packProps??[]).filter(p=>p.pack===pack&&p.prop===prop).length,count=Math.min(rule.perDay,rule.max-lying);
         if(count<=0||!happens(this.project.id+':'+raw.id+':'+this.changes.day+':'+n,rule.chance))continue;
-        const free:number[]=[];for(let i=0;i<width*map.height;i++)if(map.materials?.[i]===rule.on&&!map.overlays?.[i]&&open(i))free.push(i);
+        const free:number[]=[];for(let i=0;i<width*map.height;i++)if(map.materials?.[i]===rule.on&&!map.overlays?.[i]&&empty(i))free.push(i);
         const cells=pickCells(this.project.id+':'+raw.id+':'+this.changes.day+':'+n,free,count);if(!cells.length)continue;
         const into=this.changes.maps[raw.id]??={off:[],removed:[],added:[],at:{}};into.addedProps??=[];
         cells.forEach((i,k)=>{used.add(i);into.addedProps!.push({id:'drop-'+this.changes.day+'-'+n+'-'+k,pack,prop,x:i%width,y:Math.floor(i/width)});});
@@ -681,6 +688,57 @@ export class Game{
       }
     }
     if(changed)this.remap();
+  }
+  private regrowTrees(mapId:string,map:Scene,open:(i:number)=>boolean,empty:(i:number)=>boolean,used:Set<number>){
+    const rules=this.project.settings!.renewal!,width=map.width,day=this.changes.day;
+    let changed=false;
+    const into=()=>this.changes.maps[mapId]??={off:[],removed:[],added:[],at:{}};
+    const drop=(id:string)=>{
+      const c=into();
+      if(c.addedProps?.some(p=>p.id===id))c.addedProps=c.addedProps.filter(p=>p.id!==id);
+      else if(!c.removed.includes('tag-p-'+id))c.removed.push('tag-p-'+id);
+    };
+    const add=(id:string,ref:string,at:Point)=>{const [pack,prop]=ref.split(':');(into().addedProps??=[]).push({id,pack,prop,x:at.x,y:at.y});used.add(at.y*width+at.x);changed=true;};
+    const done=new Set<Felled>();
+    for(const [n,f] of this.felled.entries()){
+      const rule=rules.trees?.find(t=>t.props.includes(f.prop));if(f.map!==mapId||!rule)continue;
+      const stands=(id:string)=>!!map.packProps?.some(p=>p.id===id),id='tree-'+day+'-'+n;
+      if(f.young){
+        // Built over: the tree tries again later, somewhere else.
+        if(!stands(f.young.id)){delete f.young;f.day=day;continue;}
+        if(day-f.young.day<rule.youngDays||!open(f.young.y*width+f.young.x))continue;
+        drop(f.young.id);add(id,f.prop,f.young);done.add(f);continue;
+      }
+      if(day-f.day<rule.days)continue;
+      const at=f.y*width+f.x;
+      if(open(at)){if(stands(f.stump))drop(f.stump);add(id,f.prop,f);done.add(f);continue;}
+      // The closest free ground of the same kind, with room to walk around it.
+      for(let r=1;r<=8;r++){
+        const ring:number[]=[];
+        for(let y=f.y-r;y<=f.y+r;y++)for(let x=f.x-r;x<=f.x+r;x++){
+          if(Math.max(Math.abs(x-f.x),Math.abs(y-f.y))!==r||x<1||y<1||x>=width-1||y>=map.height-1)continue;
+          const i=y*width+x;
+          if(map.materials?.[i]===map.materials?.[at]&&!map.overlays?.[i]&&[i,i-1,i+1,i-width,i+width].every(empty))ring.push(i);
+        }
+        const [spot]=pickCells(this.project.id+':'+mapId+':muda:'+day+':'+n,ring,1);
+        if(spot===undefined)continue;
+        const young={id:'young-'+day+'-'+n,x:spot%width,y:Math.floor(spot/width),day};
+        add(young.id,rule.young,young);f.young=young;break;
+      }
+    }
+    this.felled=this.felled.filter(f=>!done.has(f));
+    return changed;
+  }
+  /** Removes the stumps and young trees standing where something is about to be built. */
+  private giveWay(cells:readonly Point[]){
+    const rules=this.project.settings?.renewal;if(!rules?.stumps&&!rules?.trees)return;
+    const at=new Set(cells.map(key)),ids=new Set((this.map.packProps??[]).filter(p=>at.has(key(p))&&yields(rules,p)).map(p=>p.id));
+    if(!ids.size)return;
+    const c=this.changesOf();
+    for(const id of ids){
+      if(c.addedProps?.some(p=>p.id===id))c.addedProps=c.addedProps.filter(p=>p.id!==id);
+      else if(!c.removed.includes('tag-p-'+id))c.removed.push('tag-p-'+id);
+    }
   }
   private areaOf(b:Build){const def=this.blueprint(b.building)!;return {x:b.x,y:b.y,w:def.w,h:def.h};}
   private doors(){return this.builds.filter(b=>b.mapId===this.mapId).map(b=>doorOf(this.areaOf(b)));}
@@ -714,13 +772,15 @@ export class Game{
     if(cells.some(p=>{const i=p.y*map.width+p.x;return !!(map.overlays?.[i]||map.details?.[i]||map.above?.[i]);}))return 'Limpe a grama alta e o caminho antes.';
     if((map.paths??[]).some(path=>curveSamples(path.points).some(([x,y])=>cells.some(p=>Math.hypot(Math.max(p.x-x,0,x-p.x-1),Math.max(p.y-y,0,y-p.y-1))<path.width/2))))return 'Tem um caminho aqui.';
     const packs=new Map((this.project.packs??[]).map(p=>[p.id,p]));
+    const giving=new Set<string>();
     for(const p of map.packProps??[]){
+      if(yields(this.project.settings?.renewal,p)){giving.add('tag-p-'+p.id);continue;}
       const art=packs.get(p.pack)?.props.find(d=>d.id===p.prop);
       const covers=art?footprintCells(art,p.x,p.y):[];
       if(covered.has(key(p))||covers.some(q=>covered.has(key(q))))return 'Tem um objeto aqui.';
     }
     if(this.builds.some(b=>b.mapId===map.id&&areaCells(this.areaOf(b)).some(p=>covered.has(key(p)))))return 'Tem uma construção aqui.';
-    if([...map.objects??[],...map.props??[],...map.links??[]].some(p=>covered.has(key(p))))return 'Tem um objeto aqui.';
+    if([...(map.objects??[]).filter(o=>!giving.has(o.id)),...map.props??[],...map.links??[]].some(p=>covered.has(key(p))))return 'Tem um objeto aqui.';
     if(this.sim.state().world.entities.some(e=>wanted.has(key(e))))return 'Tem alguém aqui.';
     const doors=this.doors();
     if(doors.some(d=>covered.has(key(d))))return 'Aqui é a porta de outra construção.';
@@ -733,6 +793,7 @@ export class Game{
     const def=this.blueprint(building)!;
     let n=1;while(this.builds.some(b=>b.id==='obra-'+n))n++;
     const id='obra-'+n;
+    this.giveWay(areaCells({...at,w:def.w,h:def.h}));
     this.builds.push({id,building,mapId:this.mapId,x:at.x,y:at.y,progress:0,total:this.buildTurns(def)*10,paid:false,done:false});
     this.remap();return id;
   }
@@ -858,7 +919,8 @@ export class Game{
     const map=this.map,c=this.walls(map);
     // Nothing else is built or left on a bridge.
     if(this.material(map.overlays?.[at.y*map.width+at.x])?.deck)return false;
-    const occupied=[...map.objects??[],...map.packProps??[],...map.links??[],...this.sim.state().world.entities];
+    const giving=new Set((map.packProps??[]).filter(p=>yields(this.project.settings?.renewal,p)).flatMap(p=>[p.id,'tag-p-'+p.id]));
+    const occupied=[...map.objects??[],...map.packProps??[],...map.links??[],...this.sim.state().world.entities].filter(p=>!('id'in p)||!giving.has(p.id));
     return validPoint(at,map.width,map.height)&&c.mask(at.x,at.y)===0&&!this.doors().some(d=>key(d)===key(at))&&!occupied.some(p=>key(p)===key(at)&&(!('id'in p)||p.id!==except))&&!this.planted.some(p=>p.mapId===map.id&&key(p)===key(at)&&p.id!==except);
   }
   private groundMatches(at:Point){
@@ -896,7 +958,7 @@ export class Game{
     if(solid&&!this.doorsOpen(this.doors(),[at]))throw Error('Isso fecharia o caminho até uma porta.');
     if(required&&!this.groundMatches(at))throw Error('Este terreno não aceita plantação.');
     const placed=this.newPlaced(item,at);
-    this.changesOf();if(plot)this.planted=this.planted.filter(p=>p!==plot);
+    this.changesOf();this.giveWay([at]);if(plot)this.planted=this.planted.filter(p=>p!==plot);
     this.planted.push(placed);
     if(store.inventory[item]===1)delete store.inventory[item];else store.inventory[item]--;
     this.remap();return placed.id;
@@ -971,7 +1033,7 @@ export class Game{
   placePiece(item:string,at:Point){
     const problem=this.pieceProblem(item,at);if(problem)throw Error(problem);
     const brush=this.brushes().find(b=>b.id===item);
-    this.changesOf();
+    this.changesOf();this.giveWay([at]);
     if(brush){(this.painted[this.mapId]??={})[at.y*this.map.width+at.x]=brush.id;this.pay(brush.cost);this.remap();return brush.id;}
     const def=this.pieces().find(i=>i.id===item)!,placed=this.newPlaced(item,at);
     this.planted.push(placed);this.pay(def.piece!.cost);this.remap();return placed.id;
@@ -1023,7 +1085,7 @@ export class Game{
     if(!clearing||!stage?.removeOn)throw Error('Corte de mato não configurado.');
     const cells=this.clearingCells(a,b);if(!cells.length)throw Error('Não há grama alta aqui.');
     const placed=cells.map(at=>this.newPlaced(clearing.item,at));
-    this.changesOf();this.planted.push(...placed);this.remap();
+    this.changesOf();this.giveWay(cells);this.planted.push(...placed);this.remap();
     for(const p of placed)this.sim.order({kind:'interact',agentId,objectId:p.id,interaction:stage.removeOn,priority:100});
     this.attend(null);return placed.length;
   }
@@ -1033,7 +1095,7 @@ export class Game{
     if(!prep||!stage?.advanceOn)throw Error('Preparo de solo não configurado.');
     const cells=this.preparationCells(a,b);if(!cells.length)throw Error('Selecione grama livre, fora do caminho. Não se planta na areia.');
     const placed=cells.map(at=>this.newPlaced(prep.item,at));
-    this.changesOf();this.planted.push(...placed);this.remap();
+    this.changesOf();this.giveWay(cells);this.planted.push(...placed);this.remap();
     for(const p of placed)this.sim.order({kind:'interact',agentId,objectId:p.id,interaction:stage.advanceOn,priority:100});
     this.attend(null);return placed.length;
   }
@@ -1134,6 +1196,8 @@ export class Game{
       while(map.packProps?.some(p=>p.id===id)||c.addedProps.some(p=>p.id===id)||c.removed.includes('tag-p-'+id))id+='-x';
       c.addedProps.push({id,pack:replacement.pack,prop:replacement.prop,x:object.x,y:object.y});
       const source=map.packProps?.find(p=>'tag-p-'+p.id===input.objectId),worker=state.world.entities.find(e=>e.id===o.assignee);
+      const kind=source&&source.pack+':'+source.prop;
+      if(source&&this.project.settings?.renewal?.trees?.some(t=>t.props.includes(kind!)))this.felled.push({map:this.mapId,x:object.x,y:object.y,prop:kind!,day:this.changes.day,stump:id});
       if(source&&replacement.animation)events.push({type:'prop.transition',animation:replacement.animation,source:{...source},direction:worker&&worker.x>object.x?-1:1});
       if(o.assignee&&replacement.followUp)next.push({agentId:o.assignee,objectId:'tag-p-'+id,interaction:replacement.followUp,priority:input.priority,notBefore:state.world.tick+replacement.delayTicks});
     }
@@ -1305,5 +1369,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

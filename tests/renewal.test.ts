@@ -36,3 +36,27 @@ test('o lixo vem só em algumas manhãs',()=>{
   const days=Array.from({length:100},(_,d)=>happens('ilha:'+d,30)).filter(Boolean).length;
   assert.ok(days>15&&days<45);assert.equal(happens('x'),true);
 });
+
+test('a árvore derrubada deixa um toco que não atrapalha e volta ali, ou como muda ao lado',()=>{
+  const w=validateWorkspace(applyRenewal(JSON.parse(readFileSync('Projects/island-demo/island-demo.freedom.json','utf8'))));
+  const g=new Game(w.project,w.rules),inner=g as unknown as {changes:{day:number;maps:Record<string,object>};renew():void;remap():void;felled:object[];changesOf():{removed:string[];addedProps?:object[]}};
+  const building=w.project.economy!.buildings![0].id,trees=g.map.packProps!.filter(p=>p.prop==='pinheiro');
+  const fell=(p:{id:string;pack:string;prop:string;x:number;y:number})=>{
+    const c=inner.changesOf(),stump='stump-'+p.id;c.removed.push('tag-p-'+p.id);(c.addedProps??=[]).push({id:stump,pack:'corte-ilha',prop:'toco-cortado',x:p.x,y:p.y});
+    inner.felled.push({map:g.mapId,x:p.x,y:p.y,prop:p.pack+':'+p.prop,day:inner.changes.day,stump});inner.remap();return stump;
+  };
+  const free=trees.filter(p=>{fell(p);const ok=!g.buildProblem(building,p);return ok;}).slice(0,2);
+  assert.ok(free.length===2,'há árvores com espaço para construir no lugar');
+  const [back,built]=free,at=(x:number,y:number)=>(g.map.packProps??[]).filter(p=>p.x===x&&p.y===y).map(p=>p.prop);
+  g.placeBuilding(building,built);
+  assert.deepEqual(at(built.x,built.y),[]);
+  const next=()=>{inner.changes.day++;inner.renew();};
+  for(let i=0;i<3;i++)next();
+  assert.deepEqual(at(back.x,back.y),['toco-cortado']);
+  next();assert.deepEqual(at(back.x,back.y),['pinheiro']);
+  const young=()=>g.map.packProps!.filter(p=>p.prop==='muda-pinheiro');
+  assert.ok(young().length>=1);
+  const count=()=>g.map.packProps!.filter(p=>p.prop==='pinheiro').length,before=count();
+  next();next();assert.equal(young().length,0);assert.ok(count()>before);
+  assert.equal(JSON.stringify(g.save().felled??[]).includes(built.id),false);
+});

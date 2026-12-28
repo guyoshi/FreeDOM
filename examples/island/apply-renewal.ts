@@ -21,7 +21,21 @@ export function applyRenewal(file:any):any{
   pickUp('tag-galho','Galho na praia','madeira',2);pickUp('tag-seixo','Seixos','pedra',2);
   /* Litter only dirties the beach: picking it up cleans it, until there is recycling. */
   pickUp('tag-garrafa','Garrafa na praia');pickUp('tag-lata','Lata enferrujada');
+  /* The stump stays on the ground, in nobody's way, until the tree is back or something is built. */
+  const prop=(ref:string)=>{const [pack,id]=ref.split(':');return project.packs.find((p:any)=>p.id===pack)?.props.find((d:any)=>d.id===id);};
+  const stumps=['ilha:toco','corte-ilha:toco-cortado'].filter(prop);
+  for(const ref of stumps)Object.assign(prop(ref),{solid:false,collision:'none',ground:true});
+  for(const type of file.rules.objectTypes)for(const action of type.interactions)if(action.replacement&&stumps.includes(action.replacement.pack+':'+action.replacement.prop))delete action.replacement.followUp;
+  /* Wild saplings borrow the art of the planted young trees, but cannot be cut or walked into. */
+  const nursery=project.packs.find((p:any)=>p.id==='cultivo-inicial');
+  const trees=[['muda-pinheiro','jovem-pinheiro',['cultivo-inicial:pinheiro','ilha:pinheiro']],['muda-coqueiro','jovem-coqueiro',['cultivo-inicial:coqueiro','ilha:coqueiro']],
+    ['muda-folhosa','jovem-macieira',['ilha:arvore','ilha:macieira','cultivo-inicial:macieira','pomar-ilha:ameixeira','pomar-ilha:laranjeira','pomar-ilha:mangueira','pomar-ilha:pereira']]].flatMap(([id,from,list]:any)=>{
+    const young=nursery?.props.find((d:any)=>d.id===from),props=list.filter(prop);if(!young||!props.length)return [];
+    if(!prop('cultivo-inicial:'+id))nursery.props.push({...structuredClone(young),id,name:'Muda',solid:false,collision:'none',tags:[],interactionType:undefined,fruit:undefined});
+    return [{props,young:'cultivo-inicial:'+id,days:4,youngDays:2}];
+  });
   project.settings={...project.settings,renewal:{
+    trees,stumps,
     regrow:[{props:['trabalho-ilha:rocha-comum'],days:3},{props:['trabalho-ilha:rocha-rara'],days:6}],
     drops:[{prop:'mare:galho',on:ground,perDay:6,max:18},{prop:'mare:seixo',on:ground,perDay:6,max:18},
       {prop:'mare:garrafa',on:ground,perDay:2,max:4,chance:30},{prop:'mare:lata',on:ground,perDay:2,max:4,chance:30}]}};
