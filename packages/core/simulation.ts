@@ -31,7 +31,8 @@ export type Agent={attributes:Record<string,number>;inventory:Record<string,numb
 export type SimEvent=
   |{type:'order.done'|'order.failed';seq:number;reason:string}
   |{type:'region.entered';regionId:string;entityId:string;eventId?:string}
-  |{type:'action.effect';effectId:string;entityId:string};
+  |{type:'action.effect';effectId:string;entityId:string}
+  |{type:'items.collected';entityId:string;at:Point;items:{item:string;count:number}[]};
 export type SimSave=z.infer<typeof saveSchema>;
 const STUCK_LIMIT=20;
 export const skillLevel=(xp:number)=>Math.floor(xp/5);
@@ -202,7 +203,10 @@ export class Simulation{
       if(own)agent.inventory[r.item]-=own;
       if(r.count>own)this.stock!.add(r.item,own-r.count);
     }
-    for(const g of action.gives)if(this.stock?.accepts(g.item))this.stock.add(g.item,g.count);else agent.inventory[g.item]=(agent.inventory[g.item]??0)+g.count;
+    for(const g of action.gives)if(action.givesTo!=='agent'&&this.stock?.accepts(g.item))this.stock.add(g.item,g.count);else agent.inventory[g.item]=(agent.inventory[g.item]??0)+g.count;
+    if(action.givesTo==='agent'&&action.gives.length){
+      const at=this.objects.get(objectId)!;events.push({type:'items.collected',entityId:o.assignee!,at:{x:at.x,y:at.y},items:structuredClone(action.gives)});
+    }
     for(const e of action.effects){
       const max=this.rules.attributes.find(a=>a.id===e.attribute)!.max;
       agent.attributes[e.attribute]=Math.max(0,Math.min(max,agent.attributes[e.attribute]+e.delta));

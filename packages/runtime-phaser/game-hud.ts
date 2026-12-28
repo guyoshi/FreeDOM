@@ -14,7 +14,7 @@ import {playerPrefs} from './prefs.ts';
 const coin='<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ffc94d" stroke="#2b2250" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="#2b2250" stroke-width="2"/></svg>';
 const shell='<svg width="22" height="22" viewBox="0 0 24 24"><path d="M12 21L3 10c0-4 4-7 9-7s9 3 9 7z" fill="#ff9db0" stroke="#2b2250" stroke-width="2" stroke-linejoin="round"/><path d="M12 21L7.5 6M12 21V3.5M12 21l4.5-15" fill="none" stroke="#2b2250" stroke-width="1.5"/></svg>';
 export type HudPerson={id:string;name:string;portrait?:string;activity:string;progress?:number;talks:boolean;important?:boolean;
-  skills:{id:string;name:string;level:number;xp:number}[];needs:{name:string;value:number;max:number}[]};
+  inventory?:Counts;skills:{id:string;name:string;level:number;xp:number}[];needs:{name:string;value:number;max:number}[]};
 export type HudHost={
   /** Project settings: colors, what the characters are called and which skills the sheet lists. */
   colors?:Colors;peopleLabel?:string;skills:{id:string;name:string;icon?:string}[];
@@ -176,11 +176,12 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     // Nobody has a history together yet: everyone starts as an acquaintance.
     const friends=()=>div('gh-col',div('gh-sub',`Com ${people_.toLowerCase()} · ${all.length-1}`),
       div('gh-list friends',...all.filter(x=>x.id!==p.id).map(x=>div('gh-row',face(x,46),span('gh-who',x.name),span('gh-relation','Conhecido'),span('gh-grow'),hearts(0)))));
+    const bag=()=>div('gh-col',div('gh-sub','Inventário de '+p.name),grid('inventory',Object.entries(p.inventory??{}).filter(([,n])=>n>0).map(([id,n])=>cell('inventory',id,n,()=>{},'')),10),Object.values(p.inventory??{}).some(n=>n>0)?null:div('gh-line','Vazio'));
     const box=windowBox('',
-      tabs([['profile','Perfil'],['friends','Amizades']],sheetTab,id=>{sheetTab=id;}),
-      sheetTab==='profile'?profile():friends());
+      tabs([['profile','Perfil'],['friends','Amizades'],['bag','Inventário']],sheetTab,id=>{sheetTab=id;}),
+      sheetTab==='profile'?profile():sheetTab==='bag'?bag():friends());
     box.classList.add('gh-sheet');
-    box.querySelectorAll('.gh-tab').forEach((b,i)=>b.prepend(icon(i?'people':'user',20)));
+    box.querySelectorAll('.gh-tab').forEach((b,i)=>b.prepend(icon(i===2?'bag':i?'people':'user',20)));
     box.querySelector('.gh-title')!.replaceChildren(face(p,88),div('gh-id',div('gh-nameline',p.name,icon(mood(p),26)),div('gh-line',icon('sprout',18,'var(--gk-good-dark)'),p.activity),div('gh-line small','Com você',hearts(0))));
     return box;
   };
@@ -226,9 +227,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(ordering&&ordering!==selected?.id){ordering='';orderOptions=[];orderStatus='';}
     const time=`${String(Math.floor(hour)).padStart(2,'0')}:${String(Math.floor(hour%1*6)*10).padStart(2,'0')}`;
     // Rebuild only on change, so clicks and focus are not lost every turn.
-    const state=JSON.stringify([shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,ordering,notice,store,day,time,host.paused(),host.speed(),selected?.id,selected?.important,selected?.activity,selected?.progress,
+    const state=JSON.stringify([shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,ordering,placing,orderOptions.map(o=>o.label),orderStatus,notice,store,day,time,host.paused(),host.speed(),selected?.id,selected?.important,selected?.activity,selected?.progress,
       screen==='settings'?settingsState():'',playerPrefs().uiScale,
-      screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50))]):list.length]);
+      screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50)),p.inventory]):list.length]);
     if(state===drawn)return;drawn=state;
     const active=document.activeElement as HTMLElement|null;
     if(active&&layer.contains(active))focusKey=active.dataset.key??active.getAttribute('aria-label')??'';
@@ -261,7 +262,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       confirm.replaceChildren(button('gh-ok','Cancelar colocação',()=>{placing='';render();},icon('close',24,'#fff'),'Cancelar'));
     }
     if(selected&&ordering){
-      banner.replaceChildren(face(selected,40),selected.name,icon('flag',22),button('gh-cancel keys-only','Cancelar ordem',()=>{ordering='';orderOptions=[];orderStatus='';render();},icon('close',18)));
+      banner.replaceChildren(face(selected,40),selected.name,icon('flag',22),span('','Clique em um objeto ou arraste uma área'),button('gh-cancel keys-only','Cancelar ordem',()=>{ordering='';orderOptions=[];orderStatus='';render();},icon('close',18)));
       confirm.replaceChildren(...(orderOptions.length||orderStatus?[...(orderStatus?[span('gh-grow',orderStatus)]:[]),...orderOptions.map(o=>button('gh-pill yellow',o.label,()=>guard(o.run),o.label))]:[span('gh-ok',span('gh-key light','A'),icon('check',24,'#fff'))]),button('gh-ok','Cancelar ordem',()=>{ordering='';orderOptions=[];orderStatus='';render();},span('gh-key light','B'),icon('close',24,'#fff')));
     }
     layer.hidden=!screen;
@@ -352,7 +353,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     placingItem:()=>placing||undefined,
     finishPlacement(){placing='';render();},
     orderAgent:()=>ordering||undefined,
-    chooseOrderActions(options:{label:string;run:()=>void}[],status=''){orderOptions=options;orderStatus=status;render();},
+    chooseOrderActions(options:{label:string;run:()=>void}[],status=''){orderOptions=options;orderStatus=status;drawn='';render();},
     finishOrder(){ordering='';orderOptions=[];orderStatus='';render();},
     /** True when the game view should leave this action to the HUD. */
     takes:(action:string)=>free()&&(!!screen||action==='cancel'&&(!!placing||!!ordering||!!host.selected())),

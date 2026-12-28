@@ -53,3 +53,5 @@ game.html ainda não contém esse HUD e não é o fluxo do jogo de ilha.
 Tempos, nomes, sprites e trabalhos são dados, não IDs fixos no núcleo.
 Faltam colheita, estação, água como recurso, regador como item, mais poses
 dedicadas para cada personagem, e teste visual no Windows.
+
+Para o cultivo de frutas, preparo de solo e mineração, veja [ISLAND_WORK.md](ISLAND_WORK.md). O instalador dessa extensão inclui o cultivo inicial caso esteja ausente.

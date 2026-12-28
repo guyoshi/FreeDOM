@@ -1,8 +1,10 @@
 /** Minimal DOM helpers; authored text only ever goes through textContent. */
 import {icon} from './icons.ts';
 type Child=Node|string|null|undefined|false;
-export function h<K extends keyof HTMLElementTagNameMap>(tag:K,props:Partial<HTMLElementTagNameMap[K]>={},...children:Child[]):HTMLElementTagNameMap[K]{
-  const node=Object.assign(document.createElement(tag),props);
+export function h<K extends keyof HTMLElementTagNameMap>(tag:K,props:Partial<HTMLElementTagNameMap[K]>&{'aria-pressed'?:string}={},...children:Child[]):HTMLElementTagNameMap[K]{
+  const {'aria-pressed':pressed,...attributes}=props;
+  const node=Object.assign(document.createElement(tag),attributes);
+  if(pressed!==undefined)node.setAttribute('aria-pressed',pressed);
   node.append(...children.filter((c):c is Node|string=>!!c));
   return node;
 }

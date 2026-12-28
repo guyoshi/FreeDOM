@@ -33,7 +33,8 @@ export function drawCharacter(g:CanvasRenderingContext2D,model:Character,x:numbe
   g.drawImage(img,f.x,f.y,f.w,f.h,x-w*sprite.anchor.x,y-h*sprite.anchor.y,w,h);return true;
 }
 export type Actor={id:string;name:string;x:number;y:number;progress?:number;label?:string;hidden?:boolean;angle?:number;scale?:number;facing?:'down'|'up'|'left'|'right';moving?:boolean;workVisual?:Interaction['workVisual'];workTarget?:Point};
-export type DrawOptions={/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string};
+export type LootFx={at:Point;to:Point;items:{item:string;count:number}[];started:number};
+export type DrawOptions={selection?:{a:Point;b:Point};loot?:LootFx[];/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string};
 export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,options:DrawOptions={}){
   const s=scene,t=s.tileSize;
   const scale=Math.min(2,4096/(s.width*t),4096/(s.height*t)),w=Math.max(1,Math.ceil(s.width*t*scale)),height=Math.max(1,Math.ceil(s.height*t*scale));
@@ -54,7 +55,8 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   drawGround(g,project,s,packImage,performance.now(),s.hiddenLayers);
   // Flat decorations (flowers) lie on the floor, under everything that stands.
   const drawPackProp=(p:{pack:string;prop:string;x:number;y:number})=>{
-    const pack=packs.get(p.pack),def=pack?.props.find(d=>d.id===p.prop),image=pack?.images.find(im=>im.id===def?.image);
+    const pack=packs.get(p.pack),base=pack?.props.find(d=>d.id===p.prop),working=base?.workingProp&&options.actors?.some(a=>a.workTarget?.x===p.x&&a.workTarget.y===p.y&&(a.progress??0)>=.45);
+    const def=(working?pack?.props.find(d=>d.id===base?.workingProp):undefined)??base,image=pack?.images.find(im=>im.id===def?.image);
     if(!pack||!def||!image)return;
     const img=packImage(image.src);if(!img)return;
     const ts=pack.tileSize,frame=propFrame(def,performance.now()),{left,top}=propBounds(def,p.x,p.y);
@@ -108,7 +110,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       if(tool){
         const w=t*.44,h=w*tool.height/tool.width;
         g.save();g.translate(cx,cy);if(ux<0)g.scale(-1,1);
-        g.rotate(.25+Math.sin(phase*Math.PI*2)*.12);g.drawImage(tool,-w/2,-h/2,w,h);g.restore();
+        g.rotate(e.workVisual.motion==='strike'?-1.15+Math.sin(phase*Math.PI*2)*.9:.25+Math.sin(phase*Math.PI*2)*.12);g.drawImage(tool,-w/2,-h/2,w,h);g.restore();
       }
       const drops=e.workVisual.particles&&packImage(e.workVisual.particles);
       if(drops){const w=t*.17,h=w*drops.height/drops.width;g.globalAlpha*=1-phase*.65;g.drawImage(drops,cx+ux*t*.23-w/2,cy+phase*t*.4+uy*t*.15,w,h);}
@@ -127,6 +129,18 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     g.lineWidth=e.id===options.selected?4:2;g.strokeStyle=e.id===options.selected?'#ffc94d':'#211d3a';g.stroke();g.lineWidth=1;
   }}});
   standing.sort((a,b)=>a.y-b.y).forEach(x=>x.draw());
+  for(const fx of options.loot??[]){
+    const q=Math.min(1,(performance.now()-fx.started)/850);
+    if(q>=1)continue;
+    const icons=fx.items.flatMap(x=>Array.from({length:Math.min(10,x.count)},()=>x.item)).slice(0,14);
+    for(const [i,id] of icons.entries()){
+      const src=project.economy?.items.find(i=>i.id===id)?.image,im=src&&packImage(src);if(!im)continue;
+      const angle=i*2.39996,spread=q<.4?Math.sin(q/.4*Math.PI/2):1-(q-.4)/.6,move=Math.max(0,(q-.4)/.6);
+      const x=(fx.at.x+.5+(fx.to.x-fx.at.x)*move+Math.cos(angle)*spread*.65)*t;
+      const y=(fx.at.y+.5+(fx.to.y-fx.at.y)*move+Math.sin(angle)*spread*.4)*t-Math.sin(q*Math.PI)*t*.33;
+      const size=t*.24;g.drawImage(im,x-size/2,y-size/2,size,size);
+    }
+  }
   over.forEach(f=>f());
   const ambient=options.ambient??(options.lights?s.light?.ambient:undefined);
   if(ambient&&ambient.toLowerCase()!=='#ffffff'){
@@ -158,6 +172,10 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   }
   if(options.links)for(const l of s.links??[]){
     g.strokeStyle='#7ee0ff';g.lineWidth=3;g.strokeRect(l.x*t+3,l.y*t+3,t-6,t-6);label('→ '+l.toScene,(l.x+.5)*t,(l.y+.5)*t);
+  }
+  if(options.selection){
+    const {a,b}=options.selection,x=Math.min(a.x,b.x)*t,y=Math.min(a.y,b.y)*t,w=(Math.abs(a.x-b.x)+1)*t,h=(Math.abs(a.y-b.y)+1)*t;
+    g.fillStyle='#a5e46b44';g.fillRect(x,y,w,h);g.strokeStyle='#e7ffab';g.lineWidth=2;g.strokeRect(x+1,y+1,w-2,h-2);
   }
   g.lineWidth=1;
 }

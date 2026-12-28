@@ -8,9 +8,11 @@ import type {GameEvent,GameSave} from '../core/game.ts';
 import {skillLevel} from '../core/simulation.ts';
 import {sellsFrom} from '../core/storage.ts';
 import {key} from '../core/model.ts';
+import type {Point} from '../core/model.ts';
 import {history,entityIds} from './store.ts';
 import {EventRunner} from '../core/events.ts';
 import {h,iconButton,select} from './dom.ts';
+import type {LootFx} from './canvas.ts';
 import {drawScene,cellAt} from './canvas.ts';
 import {playEvent,eventRunning,resetEventState,cancelEvent,stage,eventRunner,restoreEventState} from './preview.ts';
 import {previewPort} from './preview-port.ts';
@@ -112,10 +114,11 @@ export function simView(app:App):Node[]{
       return posed(at.x,at.y,at.facing,moving);
     });
   };
-  let drawn='';
-  const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds),signature=JSON.stringify([g.mapId,list]);if(!force&&signature===drawn&&!list.some(c=>c.workVisual))return;drawn=signature;
+  let drawn='',drag:{a:Point;b:Point;pointer:number;agent:string}|undefined;
+  const loot:LootFx[]=[];
+  const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds),signature=JSON.stringify([g.mapId,list,drag?.a,drag?.b]);while(loot.length&&performance.now()-loot[0].started>850)loot.shift();if(!force&&signature===drawn&&!list.some(c=>c.workVisual)&&!loot.length)return;drawn=signature;
     // The box keeps the map's own proportion, so tiles and characters are never stretched.
-    canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.maxHeight='calc(100dvh - 20px)';drawScene(canvas,doc.project,g.map,{actors:list,names:!doc.project.economy,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});};
+    canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.maxHeight='calc(100dvh - 20px)';drawScene(canvas,doc.project,g.map,{actors:list,loot,selection:drag,names:!doc.project.economy,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});};
   let ambient='';
   app.repaint=()=>draw();
   stage.head=(entityId,speaker)=>{
@@ -159,7 +162,8 @@ export function simView(app:App):Node[]{
       if(e.type==='region.entered'){log.push(`entrou em ${e.regionId}`);if(e.eventId)await run(e.eventId,e.regionId);}
       else if(e.type==='event.trigger')await run(e.eventId,e.owner);
       else if(e.type==='action.effect')void actionEffect(e.effectId,e.entityId);
-      else if(e.type==='map.entered')log.push('foi para '+e.mapId);
+      else if(e.type==='items.collected'){const who=game!.characters().find(c=>c.id===e.entityId);if(who)loot.push({at:e.at,to:{x:who.x,y:who.y},items:e.items,started:performance.now()});}
+      else if(e.type==='map.entered'){loot.length=0;log.push('foi para '+e.mapId);}
       else if(e.type==='order.failed')log.push('não deu: '+e.reason);
     }
     if(canvas.isConnected)update();
@@ -223,7 +227,7 @@ export function simView(app:App):Node[]{
   canvas.addEventListener('wheel',e=>{e.preventDefault();cam.tzoom*=e.deltaY<0?1.1:.9;clampCam();},{passive:false});
   addEventListener('pointermove',e=>{cam.mx=e.clientX/innerWidth;cam.my=e.clientY/innerHeight;},{signal:listeners.signal});
   const moveCam=(seconds:number)=>{
-    if(paused||menu.open)return;
+    if(paused||menu.open||drag)return;
     let dx=(cam.keys.has('d')||cam.keys.has('arrowright')?1:0)-(cam.keys.has('a')||cam.keys.has('arrowleft')?1:0);
     let dy=(cam.keys.has('s')||cam.keys.has('arrowdown')?1:0)-(cam.keys.has('w')||cam.keys.has('arrowup')?1:0);
     if(cam.mx>=0&&cam.mx<.04)dx-=1;if(cam.mx>.96)dx+=1;
@@ -289,17 +293,42 @@ export function simView(app:App):Node[]{
     if(hud)bubble.style.display='none';
     canvas.parentElement?.append(bubble);place();hud?.update();
   };
+  const showActions=(ordering:string,a:Point,b:Point)=>{
+    const g=game!,single=key(a)===key(b),id=g.objectAt(b),options:{label:string;run:()=>void}[]=[];
+    const finish=(fn:()=>unknown)=>()=>{fn();hud?.finishOrder();update();};
+    try{
+      if(single&&id){
+        const actions=g.actionsAt(id);
+        options.push(...actions.map(action=>({label:action.label,run:finish(()=>g.orderPlacement(ordering,id,action.id))})));
+        const batch=g.batchTargets(id);if(batch.length>1)options.push({label:'Regar tudo ('+batch.length+')',run:finish(()=>g.orderBatch(ordering,batch))});
+        hud?.chooseOrderActions(options,g.placementStatus(id)??(options.length?'':'Sem ações disponíveis'));
+        return;
+      }
+      const cells=g.areaCells(a,b),prepare=g.preparationCells(a,b);
+      if(prepare.length)options.push({label:'Preparar solo ('+prepare.length+')',run:finish(()=>g.prepareArea(ordering,a,b))});
+      // Multiple disconnected crops may be selected in the same dragged rectangle.
+      const all=new Map<string,{id:string;action:string}>();
+      for(const cell of cells){const own=g.placementAt(cell);if(own)for(const t of g.batchTargets(own.id,a,b))all.set(t.id,t);}
+      if(all.size)options.push({label:'Regar tudo ('+all.size+')',run:finish(()=>g.orderBatch(ordering,[...all.values()]))});
+      if(single)options.push({label:'Ir até aqui',run:finish(()=>{g.direct(ordering,b);g.attend(null);})});
+      hud?.chooseOrderActions(options,options.length?'':'Selecione grama livre ou plantações.');
+    }catch(err){app.message(err);}
+  };
+  canvas.onpointermove=e=>{if(drag&&drag.pointer===e.pointerId){drag.b=cellAt(canvas,e,game!.map);draw();}};
+  canvas.onpointercancel=()=>{drag=undefined;draw();};
+  canvas.onpointerup=e=>{
+    if(!drag||drag.pointer!==e.pointerId)return;
+    const {a,agent}=drag,b=cellAt(canvas,e,game!.map);drag=undefined;draw();
+    if(hud?.orderAgent()===agent)showActions(agent,a,b);
+  };
   canvas.onpointerdown=e=>{
     const g=game!,p=cellAt(canvas,e,g.map),box=canvas.getBoundingClientRect(),cell=box.width/g.map.width;
     if(e.button!==0||paused||eventRunning()||menu.open||hud?.busy())return;
     const planting=hud?.placingItem();
     if(planting){try{g.placeItem(planting,p);hud?.finishPlacement();update();app.message('Item colocado.');}catch(err){app.message(err);}return;}
-    const ordering=hud?.orderAgent(),placed=g.placementAt(p);
-    if(ordering&&placed){
-      const actions=g.placementActions(placed.id);
-      hud?.chooseOrderActions(actions.map(a=>({label:a.label,run:()=>{g.orderPlacement(ordering,placed.id,a.id);hud?.finishOrder();update();}})),g.placementStatus(placed.id)??(actions.length?'':'Sem ações disponíveis'));
-      return;
-    }
+    const ordering=hud?.orderAgent();
+    if(ordering){drag={a:p,b:p,pointer:e.pointerId,agent:ordering};canvas.setPointerCapture(e.pointerId);draw();return;}
+    try{if(g.playerCollect(p)){update();hud?.update();app.message('Colheita no seu inventário.');return;}}catch(err){app.message(err);return;}
     const x=(e.clientX-box.left)/cell,y=(e.clientY-box.top)/cell;
     // Hit test against what is drawn: the sprite is taller than its cell and may be mid-step.
     const who=g.characters().filter(c=>!c.hidden).map(c=>({id:c.id,at:shown.get(c.id)??c}))
@@ -351,7 +380,7 @@ export function simView(app:App):Node[]{
       usedIn:item=>doc.rules.objectTypes.filter(t=>t.interactions.some(a=>a.requires.some(r=>r.item===item))).map(t=>t.label),
       people:()=>{const g=game!,state=g.sim.state();return g.characters().filter(c=>!c.hidden&&(g.observer||c.id!==g.playerId)).map(c=>{
         const agent=state.agents[c.id],model=g.modelOf(c.id);
-        return {id:c.id,name:c.name,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,talks:!!g.talkTo(c.id),important:!!g.talkTo(c.id)?.important,
+        return {id:c.id,name:c.name,portrait:model?.portrait,inventory:agent?.inventory,activity:c.label||g.activityOf(c.id),progress:c.progress,talks:!!g.talkTo(c.id),important:!!g.talkTo(c.id)?.important,
           skills:Object.entries(agent?.skills??{}).map(([name,xp])=>({id:name,name,xp,level:skillLevel(xp)})),
           needs:doc.rules.attributes.map(a=>({name:a.id,value:agent?.attributes[a.id]??a.initial,max:a.max}))};});},
       anchor:id=>{const g=game!,who=shown.get(id),box=canvas.getBoundingClientRect(),frame=viewport.getBoundingClientRect();

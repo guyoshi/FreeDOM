@@ -81,3 +81,7 @@ No Studio, abra **Efeitos no cenário** para pré-visualizar o mapa atual, edita
 ## Primeiro teste de cultivo na ilha
 
 Depois de atualizar, abra `configurar-cultivo.bat` para configurar seu jogo de ilha existente com três sementes, ordens de rega e duas etapas de crescimento. Feche o Studio antes; o script valida, confirma e salva um backup. Reinicie a partida para receber os itens iniciais. Ver [CULTIVATION.md](docs/CULTIVATION.md).
+
+## Mineração e horta da ilha
+
+Execute `configurar-trabalho-ilha.bat` depois de atualizar (Studio fechado) para adicionar ao seu projeto existente mineração, horta de morangos, preparo por seleção de área, rega em lote e mochila individual dos habitantes. O instalador valida e cria backup; reinicie a partida para receber as sementes. Consulte [Mineração e horta](docs/ISLAND_WORK.md) para controles, arte e configuração reutilizável.

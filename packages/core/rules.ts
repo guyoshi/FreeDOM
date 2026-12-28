@@ -6,6 +6,8 @@ const stack=z.strictObject({item:id,count:int.min(1).max(9999)});
 export const interactionSchema=z.strictObject({
   id,label:z.string().min(1),work:int.min(1).max(10000),skill:id.optional(),
   requires:z.array(stack).max(20).default([]),gives:z.array(stack).max(20).default([]),
+  /** Keep rewards on the worker instead of depositing automatically in shared stock. */
+  givesTo:z.enum(['agent','warehouse']).optional(),
   effects:z.array(z.strictObject({attribute:id,delta:int})).max(20).default([]),
   cooldown:int.min(0).max(100000).default(0),
   /** The object is used up and leaves the map. */
@@ -15,7 +17,7 @@ export const interactionSchema=z.strictObject({
   /** Effect run on the character each time the action completes (fixed or project effect). */
   effectId:id.optional(),
   /** Optional reusable work animation: a handheld sprite and falling particles. */
-  workVisual:z.strictObject({image:z.string().startsWith('data:image/png;base64,').max(200000),particles:z.string().startsWith('data:image/png;base64,').max(200000).optional()}).optional()
+  workVisual:z.strictObject({motion:z.enum(['strike','pour']).optional(),image:z.string().startsWith('data:image/png;base64,').max(200000),particles:z.string().startsWith('data:image/png;base64,').max(200000).optional()}).optional()
 });
 export const rulesSchema=z.strictObject({
   schemaVersion:z.literal(1),

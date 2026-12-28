@@ -6,10 +6,19 @@ import type {Point,Project,Scene} from './model.ts';
 import type {Rules} from './rules.ts';
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/);
 export const placementSchema=z.strictObject({
+  /** Seed must replace this prepared plot, rather than a free tile. */
+  requiresPlot:z.strictObject({item:id,stage:z.number().int().min(0)}).optional(),
   stages:z.array(z.strictObject({
     pack:id,prop:id,objectType:id.optional(),
-    advanceOn:id.optional(),waitTicks:z.number().int().min(1).max(1000000).optional(),
-    removeOn:id.optional()
+    advanceOn:id.optional(),waitTicks:z.number().int().min(0).max(1000000).optional(),
+    removeOn:id.optional(),
+    /** The object can be harvested directly by the player using this interaction. */
+    playerAction:id.optional(),
+    batchAction:id.optional(),
+    /** Stage shown during timed growth, such as wet soil. */
+    waitingProp:id.optional(),
+    /** Restore a prepared plot when the crop is removed or harvested. */
+    restorePlot:z.strictObject({item:id,stage:z.number().int().min(0)}).optional()
   })).min(1).max(16)
 });
 export const placedSchema=z.array(z.strictObject({
@@ -24,20 +33,27 @@ export function withPlacements(map:Scene,economy:Economy|undefined,placements:re
   const objects=[...map.objects??[]],packProps=[...map.packProps??[]];
   for(const p of here){
     const s=stageOf(economy,p);if(!s)continue;
-    packProps.push({id:p.id,pack:s.pack,prop:s.prop,x:p.x,y:p.y});
+    packProps.push({id:p.id,pack:s.pack,prop:p.remaining&&s.waitingProp?s.waitingProp:s.prop,x:p.x,y:p.y});
     if(s.objectType)objects.push({id:p.id,type:s.objectType,x:p.x,y:p.y});
   }
   return {...map,objects,packProps};
 }
 export function validatePlacements(project:Project,rules?:Rules){
-  for(const item of project.economy?.items??[])for(const [i,s] of (item.placement?.stages??[]).entries()){
+  const items=project.economy?.items??[];
+  const validPlot=(ref:{item:string;stage:number})=>!!items.find(i=>i.id===ref.item)?.placement?.stages[ref.stage];
+  const prep=project.economy?.groundPreparation;
+  if(prep&&(!items.find(i=>i.id===prep.item)?.placement?.stages[0]?.advanceOn))throw Error('Preparo de solo inválido.');
+  for(const item of items)if(item.placement?.requiresPlot&&!validPlot(item.placement.requiresPlot))throw Error('Solo exigido inválido: '+item.id);
+  for(const item of items)for(const [i,s] of (item.placement?.stages??[]).entries()){
     const def=project.packs?.find(p=>p.id===s.pack)?.props.find(p=>p.id===s.prop);
+    if(s.waitingProp&&!project.packs?.find(p=>p.id===s.pack)?.props.some(p=>p.id===s.waitingProp))throw Error('Arte de crescimento ausente');
+    if(s.restorePlot&&!validPlot(s.restorePlot))throw Error('Solo restaurado inválido');
     if(!def)throw Error('Arte de colocação ausente: '+s.pack+':'+s.prop);
-    if(s.advanceOn&&(!s.waitTicks||i===item.placement!.stages.length-1))throw Error('Próxima etapa de colocação inválida: '+item.id);
-    if((s.advanceOn||s.removeOn)&&!s.objectType)throw Error('Interação de colocação sem tipo: '+item.id);
+    if(s.advanceOn&&(s.waitTicks===undefined||i===item.placement!.stages.length-1))throw Error('Próxima etapa de colocação inválida: '+item.id);
+    if((s.advanceOn||s.removeOn||s.playerAction||s.batchAction)&&!s.objectType)throw Error('Interação de colocação sem tipo: '+item.id);
     if(rules&&s.objectType){
       const type=rules.objectTypes.find(t=>t.id===s.objectType);
-      if(!type||[s.advanceOn,s.removeOn].filter(Boolean).some(a=>!type.interactions.some(x=>x.id===a)))throw Error('Interação de colocação ausente: '+item.id);
+      if(!type||[s.advanceOn,s.removeOn,s.playerAction,s.batchAction].filter(Boolean).some(a=>!type.interactions.some(x=>x.id===a)))throw Error('Interação de colocação ausente: '+item.id);
     }
   }
 }
