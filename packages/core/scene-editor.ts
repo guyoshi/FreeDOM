@@ -28,14 +28,13 @@ export const sceneCommandSchema=z.discriminatedUnion('type',[
   z.strictObject({type:z.literal('light.point'),...at,radius:int.min(0).max(32),color:hex}),
   z.strictObject({type:z.literal('collision.set'),...at,blocked:z.boolean()}),
   z.strictObject({type:z.literal('occluder.set'),...at,enabled:z.boolean()}),
-  z.strictObject({type:z.literal('straight.set'),...at,enabled:z.boolean()}),
+  z.strictObject({type:z.literal('curve.set'),...at,smooth:z.number().min(0).max(1).nullable(),layer:z.literal('overlay').optional()}),
   z.strictObject({type:z.literal('entity.place'),...at,id,name:z.string().min(1),model:id.optional()}),
   z.strictObject({type:z.literal('object.place'),...at,id,objectType:id}),
   z.strictObject({type:z.literal('erase'),...at}),
   z.strictObject({type:z.literal('region.set'),...at,id,width:size,height:size,eventId:id.optional(),points:z.array(z.strictObject({x:z.number(),y:z.number()})).min(3).max(200).optional()}),
   z.strictObject({type:z.literal('region.remove'),id}),
   z.strictObject({type:z.literal('scene.effects.set'),recipeId:id.nullable()}),
-  z.strictObject({type:z.literal('scene.border'),material:z.string().max(90),border:z.strictObject({smooth:z.number().min(0).max(1),foam:z.boolean()}).nullable()}),
   z.strictObject({type:z.literal('scene.background'),image:z.string().max(3000000)}),
   z.strictObject({type:z.literal('scene.resize'),width:size,height:size,fill:z.union([id,z.literal('')])}),
 ]);
@@ -109,9 +108,10 @@ function apply(p:Project,c:Parsed){
       if(c.blocked)s.blocked.push(pointSchema.parse({x:c.x,y:c.y}));
       break;
     }
-    case 'straight.set':{
-      const rest=(s.straight??[]).filter(q=>key(q)!==key(c));if(c.enabled)rest.push({x:c.x,y:c.y});
-      if(rest.length)s.straight=rest;else delete s.straight;break;}
+    case 'curve.set':{
+      const rest=(s.curves??[]).filter(q=>!(key(q)===key(c)&&q.layer===c.layer));
+      if(c.smooth)rest.push({x:c.x,y:c.y,smooth:c.smooth,...(c.layer?{layer:c.layer}:{})});
+      if(rest.length)s.curves=rest;else delete s.curves;break;}
     case 'occluder.set':{
       s.occluders=(s.occluders??s.tiles.flatMap((tile,i)=>tile==='tree'?[{x:i%s.width,y:Math.floor(i/s.width)}]:[])).filter(q=>key(q)!==key(c));if(c.enabled)s.occluders.push({x:c.x,y:c.y});break;
     }
@@ -152,11 +152,6 @@ function apply(p:Project,c:Parsed){
     }
     case 'region.remove':s.regions=(s.regions??[]).filter(q=>q.id!==c.id);break;
     case 'scene.effects.set':if(c.recipeId===null)delete s.startEffectsId;else s.startEffectsId=c.recipeId;break;
-    case 'scene.border':{
-      const borders={...s.borders};
-      if(c.border)borders[c.material]=c.border;else delete borders[c.material];
-      if(Object.keys(borders).length)s.borders=borders;else delete s.borders;
-      break;}
     case 'scene.background':{if(c.image)s.background=c.image;else delete s.background;break;}
     case 'scene.resize':{
       const tiles:string[]=[];
@@ -171,7 +166,7 @@ function apply(p:Project,c:Parsed){
       if(s.materials)s.materials=grow(s.materials);
       if(s.overlays)s.overlays=grow(s.overlays);
       if(s.masks)s.masks=s.masks.filter(inside);
-      if(s.straight)s.straight=s.straight.filter(inside);
+      if(s.curves)s.curves=s.curves.filter(inside);
       if(s.light)s.light.points=s.light.points.filter(inside);
       s.blocked=s.blocked.filter(inside);if(s.occluders)s.occluders=s.occluders.filter(inside);s.tiles=tiles;s.width=c.width;s.height=c.height;break;
     }

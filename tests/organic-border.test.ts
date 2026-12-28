@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {outlines,nestingOrder,freeEnds} from '../packages/core/organic-border.ts';
+import {outlines,nestingOrder,freeEnds,migrateBorders} from '../packages/core/organic-border.ts';
 import {editMap} from '../packages/core/scene-editor.ts';
 import {readFileSync} from 'node:fs';
 import {validateProject} from '../packages/core/model.ts';
@@ -15,12 +15,14 @@ test('the material that touches water is drawn outside the inner one',()=>{
   const cells=[...'wwwww','w',...'sss','w','w','s','g','s','w','w',...'sss','w',...'wwwww'];
   assert.deepEqual(nestingOrder(cells,5,5,['g','s'],r=>r==='w'),['s','g']);
 });
-test('border setting is saved per map and can be turned off',()=>{
-  const p=JSON.parse(readFileSync(new URL('../examples/island/project.json',import.meta.url),'utf8'));
-  validateProject(p);
-  const on=editMap(p,p.scene.id,[{type:'scene.border',material:'ilha:areia',border:{smooth:.7,foam:true}}]);
-  assert.deepEqual(on.scene.borders,{'ilha:areia':{smooth:.7,foam:true}});
-  assert.equal(editMap(on,p.scene.id,[{type:'scene.border',material:'ilha:areia',border:null}]).scene.borders,undefined);
+test('curve marks are set per cell and layer, and old borders convert to them',()=>{
+  const p=JSON.parse(readFileSync(new URL('../examples/island/project.json',import.meta.url),'utf8'));validateProject(p);
+  const on=editMap(p,p.scene.id,[{type:'curve.set',x:1,y:1,smooth:.65}]);
+  assert.deepEqual(on.scene.curves,[{x:1,y:1,smooth:.65}]);
+  assert.equal(editMap(on,p.scene.id,[{type:'curve.set',x:1,y:1,smooth:null}]).scene.curves,undefined);
+  const old={width:2,materials:['ilha:areia','ilha:agua'],borders:{'ilha:areia':{smooth:1}}} as Parameters<typeof migrateBorders>[0];
+  migrateBorders(old);
+  assert.deepEqual(old,{width:2,materials:['ilha:areia','ilha:agua'],curves:[{x:0,y:0,smooth:1}]});
 });
 
 test('path ends fade only when they touch no other path',()=>{
@@ -34,8 +36,8 @@ test('thin shapes keep a body when sampled finely',()=>{
   assert.ok(Math.max(...xs)-Math.min(...xs)>.5);
 });
 
-test('straight cells keep their outline on the grid',()=>{
-  const [loop]=outlines(5,5,(x,y)=>x>=1&&x<=3&&y>=1&&y<=3,1,1,(x,y)=>x===1&&y===1);
-  assert.ok(loop.some(p=>p[2]&&p[0]===1&&p[1]===1));
-  assert.ok(!loop.some(p=>p[0]===4&&p[1]===4));
+test('only curved cells leave the grid',()=>{
+  const [loop]=outlines(5,5,(x,y)=>x>=1&&x<=3&&y>=1&&y<=3,(x,y)=>x===1&&y===1?1:0);
+  assert.ok(loop.some(p=>!p[2]));
+  assert.ok(loop.some(p=>p[2]&&p[0]===4&&p[1]===4));
 });

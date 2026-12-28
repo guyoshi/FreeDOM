@@ -1,12 +1,13 @@
 /** Organic (curved) terrain borders: pure geometry over painted cells. Collision stays per cell. */
-/** The third value marks a point kept on the grid (straight border brush). */
+/** The third value marks a point kept on the grid (painted with the square brush). */
 export type Point2=[number,number,boolean?];
 /** Cells of padding around the map, so terrain that reaches the edge runs off it without a border. */
 const PAD=2;
 
 /** Closed outlines around the cells where `inside` is true, in tile units.
- * `smooth` 0 keeps the grid shape (barely rounded), 1 turns stairs into long curves. */
-export function outlines(width:number,height:number,inside:(x:number,y:number)=>boolean,smooth:number,detail=1,straight?:(x:number,y:number)=>boolean):Point2[][]{
+ * `smooth` 0 keeps the grid shape, 1 turns stairs into long curves. As a function
+ * it answers per cell: a point curves as much as the smoothest cell touching it. */
+export function outlines(width:number,height:number,inside:(x:number,y:number)=>boolean,smooth:number|((x:number,y:number)=>number),detail=1):Point2[][]{
   const at=(x:number,y:number)=>x>=-PAD&&y>=-PAD&&x<width+PAD&&y<height+PAD&&inside(Math.max(0,Math.min(width-1,x)),Math.max(0,Math.min(height-1,y)));
   // Directed sides between inside and outside cells; two cells touching by a corner give two exits.
   const next=new Map<string,Point2[]>();
@@ -17,7 +18,10 @@ export function outlines(width:number,height:number,inside:(x:number,y:number)=>
     if(!at(x,y+1))side(x+1,y+1,[x,y+1]);
     if(!at(x-1,y))side(x,y+1,[x,y]);
   }
-  const passes=Math.round(Math.max(0,Math.min(1,smooth))*6),loops:Point2[][]=[];
+  const steps=(v:number)=>Math.round(Math.max(0,Math.min(1,v))*6),loops:Point2[][]=[];
+  const around=(v:number)=>[Math.floor(v-.001),Math.floor(v+.001)];
+  const passesAt=(x:number,y:number)=>typeof smooth==='number'?steps(smooth):
+    Math.max(...around(x).flatMap(cx=>around(y).map(cy=>steps(smooth(cx,cy)))));
   while(next.size){
     let key=next.keys().next().value!,points:Point2[]=[];
     for(let list=next.get(key);list;list=next.get(key)){
@@ -27,12 +31,10 @@ export function outlines(width:number,height:number,inside:(x:number,y:number)=>
     // More points per side make the rounding tighter, so thin shapes (paths) do not vanish.
     if(detail>1)points=points.flatMap((p,i)=>{const b=points[(i+1)%points.length];
       return Array.from({length:detail},(_,k):Point2=>[p[0]+(b[0]-p[0])*k/detail,p[1]+(b[1]-p[1])*k/detail]);});
-    if(straight){
-      const around=(v:number)=>[Math.floor(v-.001),Math.floor(v+.001)];
-      points=points.map(([x,y]):Point2=>around(x).some(cx=>around(y).some(cy=>straight(cx,cy)))?[x,y,true]:[x,y]);
-    }
-    for(let pass=0;pass<passes;pass++)points=points.map((p,i):Point2=>{
-      if(p[2])return p;
+    const passes=points.map(([x,y])=>passesAt(x,y));
+    points=points.map(([x,y],i):Point2=>passes[i]?[x,y]:[x,y,true]);
+    for(let pass=0;pass<6;pass++)points=points.map((p,i):Point2=>{
+      if(pass>=passes[i])return p;
       const a=points[(i-1+points.length)%points.length],b=points[(i+1)%points.length];
       return [(a[0]+2*p[0]+b[0])/4,(a[1]+2*p[1]+b[1])/4];
     });
@@ -74,4 +76,17 @@ export function freeEnds(paths:readonly {width:number;points:readonly XY[]}[]):X
   const curves=paths.map(p=>curveSamples(p.points));
   return paths.flatMap((path,i)=>[path.points[0],path.points[path.points.length-1]].filter(end=>
     !paths.some((other,j)=>j!==i&&curves[j].some(([x,y])=>Math.hypot(x-end.x,y-end.y)<=(other.width+path.width)/2))));
+}
+
+type CurvedScene={width:number;materials?:string[];overlays?:string[];borders?:Record<string,{smooth:number}>;straight?:{x:number;y:number}[];curves?:{x:number;y:number;smooth:number;layer?:'overlay'}[]};
+/** Maps saved with the first organic borders (per material) become per-cell curves. */
+export function migrateBorders(s:CurvedScene){
+  if(!s.borders&&!s.straight)return;
+  const straight=new Set((s.straight??[]).map(c=>c.x+','+c.y)),curves=s.curves??[];
+  for(const [layer,cells] of [[undefined,s.materials],['overlay',s.overlays]] as const)cells?.forEach((ref,i)=>{
+    const border=s.borders?.[ref],x=i%s.width,y=Math.floor(i/s.width);
+    if(border&&border.smooth>0&&!straight.has(x+','+y))curves.push({x,y,smooth:border.smooth,...(layer?{layer}:{})});
+  });
+  if(curves.length)s.curves=curves;
+  delete s.borders;delete s.straight;
 }

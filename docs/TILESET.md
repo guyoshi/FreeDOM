@@ -106,12 +106,10 @@ arquivo. No Studio: **Arte → Importar pacote**, selecionando todos juntos.
 - Os outros tilesets saem pelo ✕. Se estiverem em uso, o Studio pede confirmação e apaga os tiles e objetos que os usam, em todos os mapas. É um passo de desfazer.
 - Regra em `packages/core/tileset-remove.ts`; dados do pacote em `packages/core/island-base-pack.ts`.
 
-## Borda orgânica (TESTAR)
+## Terreno curvo, praia e rio (TESTAR)
 
-Em Mundo → Terreno, ao escolher um material de chão no pincel, **Borda orgânica** troca o contorno em quadrados por uma curva. **Suavidade** regula o quanto arredonda e **Espuma na água** desenha a linha da praia no contorno que encosta na água. Vale por mapa (`scene.borders`) e muda só o desenho: a colisão continua por célula.
+Em Mundo → Terreno, o **Pincel** pinta em quadrados e o **Pincel de curva** pinta o mesmo terreno com contorno arredondado, com a suavidade (Leve, Média, Forte) escolhida ao lado. Pintar de novo com o pincel normal volta ao quadrado. Vale por célula (`scene.curves`, comando `curve.set`) e muda só o desenho: a colisão continua por célula.
 
-Vale também para os materiais de **Caminhos e coberturas** (caminho pintado, grama alta), sem espuma. Cantos e degraus viram curvas; um trecho reto continua reto.
+O mar sempre tem espuma na costa. **Rio** é um material de água doce (`fresh: true` no pacote): não tem espuma e mistura suavemente com o mar onde os dois se encontram.
 
-**Pincel borda reta:** no cartão da borda, pinta as células onde o contorno fica nos quadrados; a borracha devolve a curva. Vale para qualquer terreno que passe pela célula (`scene.straight`, comando `straight.set`).
-
-**Caminho em curva:** caminhos que se encontram se unem, e uma ponta solta afina até uma ponta arredondada, com um fade leve e alguns torrões (a não ser que encoste num caminho pintado do mesmo material).
+**Caminho em curva:** caminhos que se encontram se unem; uma ponta solta afina até ficar arredondada, com um fade leve e alguns torrões (a não ser que encoste num caminho pintado do mesmo material).

@@ -393,6 +393,7 @@ dialog.sprite-swap[open]{display:flex;flex-direction:column;gap:10px}dialog.spri
 .sprite-stage{width:100%;height:auto;background:#171430;border-radius:12px;image-rendering:pixelated}
 button.back-to-cast{position:fixed;right:16px;bottom:16px;z-index:5}
 .ui-hud{width:100%;max-width:960px;aspect-ratio:16/10}.ui-editor details>summary{cursor:pointer;padding:6px 0;font-weight:700}
-.border-card{display:flex;flex-direction:column;gap:8px;margin-top:14px;padding:12px;border:2px solid var(--line);border-radius:14px}.border-card h3{margin:0}.border-card label.border-check{display:flex;flex-direction:row;justify-content:space-between;align-items:center}
 .tag-menu{position:fixed;z-index:1000;display:flex;flex-direction:column;gap:6px;padding:10px 12px;background:#2a2450;color:#fff;border:2px solid #574d91;border-radius:10px;box-shadow:0 8px 24px #0008;min-width:170px}
 .tag-menu label{display:flex;flex-direction:row;align-items:center;gap:8px}
+
+.smooth-pick{display:flex;align-items:center;gap:4px;padding-left:10px;border-left:1px solid var(--line)}.smooth-pick span{color:var(--muted);font-weight:700;margin-right:4px}.smooth-pick button[aria-pressed=true]{background:#ffc94d;color:#211d3a}

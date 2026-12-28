@@ -1,4 +1,5 @@
 /** Portable, JSON-serializable project data. No renderer imports. */
+import {migrateBorders} from './organic-border.ts';
 import {isTagged} from './tags.ts';
 import * as z from 'zod';
 import {tilesetSchema} from './tileset.ts';
@@ -44,6 +45,8 @@ export const sceneSchema=z.strictObject({
   /** Materials laid over the ground (paths, tall grass), same format. */
   overlays:z.array(z.string().max(90)).max(1000000).optional(),
   /** Curved outline for a ground material on this map (drawing only; collision stays per cell). */
+  curves:z.array(pointSchema.extend({smooth:z.number().min(0).max(1),layer:z.literal('overlay').optional()})).max(200000).optional(),
+  /** Old formats, converted to `curves` on load. */
   straight:z.array(pointSchema).max(100000).optional(),borders:z.record(z.string().max(90),z.strictObject({smooth:z.number().min(0).max(1),foam:z.boolean()})).optional(),
   packProps:z.array(pointSchema.extend({id:identifier,pack:identifier,prop:identifier})).max(10000).optional(),
   /** Organic spline paths/rivers drawn over terrain, in tile coordinates. */
@@ -106,6 +109,8 @@ export function validPoint(p:unknown,width:number,height:number):p is Point{
 }
 export function validateProject(value:unknown):asserts value is Project{
   // Shape/types are owned by Zod; world-reference invariants are owned here.
+  const raw=value as {scene?:Parameters<typeof migrateBorders>[0];maps?:Parameters<typeof migrateBorders>[0][]};
+  for(const map of [raw?.scene,...raw?.maps??[]])if(map)migrateBorders(map);
   const project=projectSchema.parse(value);
   const scenes=[project.scene,...project.maps??[]],ids=new Set(scenes.map(s=>s.id));
   if(ids.size!==scenes.length)throw Error('Duplicate map ID');

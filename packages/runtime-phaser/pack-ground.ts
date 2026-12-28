@@ -32,6 +32,14 @@ function feather(g:CanvasRenderingContext2D,fill:CanvasPattern,t:number){
 }
 /** The curved paths of each map, composed once until they change. */
 const pathLayers=new Map<string,{key:string;layer:HTMLCanvasElement}>();
+/** Canvases reused every frame for the water layers. */
+const scratch:HTMLCanvasElement[]=[];
+function scratchCanvas(index:number,width:number,height:number){
+  const c=scratch[index]??=document.createElement('canvas');
+  if(c.width!==width)c.width=width;if(c.height!==height)c.height=height;
+  const x=c.getContext('2d')!;x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='source-over';x.clearRect(0,0,width,height);x.imageSmoothingEnabled=false;
+  return {c,x};
+}
 export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,imageOf:(src:string)=>CanvasImageSource|undefined,now:number,hidden:readonly string[]=[]){
   const t=s.tileSize;
   const drawTile=(src:string,columns:number,size:number,index:number,x:number,y:number)=>{
@@ -51,47 +59,75 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
     const found=matOf(ref),image=found?.pack.images.find(im=>im.id===found.material.image);
     if(found&&image)drawTile(image.src,image.columns,found.pack.tileSize,materialTile(found.material,mask,now),px,py);
   };
-  const marked=new Set((s.straight??[]).map(q=>q.x+','+q.y));
-  const straight=marked.size?(x:number,y:number)=>marked.has(x+','+y):undefined;
-  // Curved borders: land is painted outer to inner, organic ones as one smooth shape.
-  const borders=Object.fromEntries(Object.entries(s.borders??{}).filter(([ref])=>cells.some(c=>c.ref===ref)));
-  const organic=Object.keys(borders).length>0;
-  const isWater=(ref:string)=>!!matOf(ref)?.material.blocked;
-  const patternOf=(ref:string)=>{
+  // Cells painted with the curve brush; everything else stays on the grid.
+  const curveMap=(layer:'overlay'|undefined)=>{
+    const map=new Map((s.curves??[]).filter(q=>q.layer===layer).map(q=>[q.x+','+q.y,q.smooth]));
+    return {size:map.size,at:(x:number,y:number)=>map.get(x+','+y)??0};
+  };
+  const curved=curveMap(undefined);
+  const waterOf=(ref:string)=>{const m=matOf(ref)?.material;return !m?.blocked?undefined:m.fresh?'river' as const:'sea' as const;};
+  const isWater=(ref:string)=>!!waterOf(ref);
+  // Maps with water or curves are drawn as shapes; the rest keeps the pack's autotile.
+  const organic=curved.size>0||cells.some(c=>isWater(c.ref));
+  const patternOf=(ref:string,into=g)=>{
     const found=matOf(ref),image=found?.pack.images.find(im=>im.id===found.material.image),img=image&&imageOf(image.src);
     if(!found||!image||!img)return;
-    return g.createPattern(swatch(img,image.columns,found.pack.tileSize,materialTile(found.material,255,now),t),'repeat')??undefined;
-  };
-  const square=(ref:string,i:number)=>{
-    const x=i%s.width,y=Math.floor(i/s.width);
-    underlay(grid,s.width,s.height,x,y,other=>borders[other]?'':ground(other)).forEach((under,q)=>{
-      if(!under)return;
-      g.save();g.beginPath();g.rect(x*t+(q===1||q===2?t/2:0),y*t+(q>1?t/2:0),t/2,t/2);g.clip();
-      paintMaterial(under,255,x*t,y*t);g.restore();
-    });
-    paintMaterial(ref,neighbourMask(grid,s.width,s.height,x,y,joins),x*t,y*t);
+    return into.createPattern(swatch(img,image.columns,found.pack.tileSize,materialTile(found.material,255,now),t),'repeat')??undefined;
   };
   if(organic){
+    const W=s.width,H=s.height,w=W*t,h=H*t;
+    const sea=cells.find(c=>waterOf(c.ref)==='sea')?.ref,river=cells.find(c=>waterOf(c.ref)==='river')?.ref;
     const land=[...new Set(cells.map(c=>c.ref).filter(ref=>!isWater(ref)))];
-    const order=nestingOrder(grid,s.width,s.height,land,isWater);
-    const curvedCoast=!!borders[order[0]];
+    const order=nestingOrder(grid,W,H,land,isWater);
+    const kindAt=(x:number,y:number)=>x>=0&&y>=0&&x<W&&y<H?waterOf(grid[y*W+x]):undefined;
+    const nearest=(x:number,y:number,kind:'sea'|'river',radius:number)=>{
+      let best=Infinity;
+      for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++)if(kindAt(x+dx,y+dy)===kind)best=Math.min(best,Math.hypot(dx,dy));
+      return best;
+    };
     // Water first, also under the land next to it, where a curve may pull back.
-    const water=cells.find(c=>isWater(c.ref))?.ref;
+    const base=sea??river;
     cells.forEach(({ref,i})=>{
-      const x=i%s.width,y=Math.floor(i/s.width);
-      if(isWater(ref)){if(curvedCoast)paintMaterial(ref,255,x*t,y*t);else square(ref,i);return;}
-      if(water&&curvedCoast&&[-1,0,1].some(dy=>[-1,0,1].some(dx=>x+dx>=0&&y+dy>=0&&x+dx<s.width&&y+dy<s.height&&isWater(grid[(y+dy)*s.width+x+dx]))))paintMaterial(water,255,x*t,y*t);
+      const x=i%W,y=Math.floor(i/W);
+      if(isWater(ref))paintMaterial(sea??ref,255,x*t,y*t);
+      else if(base&&[-1,0,1].some(dy=>[-1,0,1].some(dx=>kindAt(x+dx,y+dy))))paintMaterial(base,255,x*t,y*t);
     });
+    // River: its own water, fading into the sea over a few cells.
+    if(sea&&river){
+      const mask=scratchCanvas(0,W,H),pixels=mask.x.createImageData(W,H);
+      const strength=(x:number,y:number)=>{
+        const kind=kindAt(x,y);
+        if(kind==='river')return Math.min(1,.4+.2*nearest(x,y,'sea',3));
+        if(kind==='sea'){const d=nearest(x,y,'river',2);return d<=1?.4:d<2.3?.12:0;}
+        return nearest(x,y,'river',1)<2?1:0;
+      };
+      for(let y=0;y<H;y++)for(let x=0;x<W;x++)pixels.data[(y*W+x)*4+3]=Math.round(strength(x,y)*255);
+      mask.x.putImageData(pixels,0,0);
+      const layer=scratchCanvas(1,w,h),fill=patternOf(river,layer.x);
+      if(fill){
+        layer.x.fillStyle=fill;layer.x.fillRect(0,0,w,h);
+        layer.x.globalCompositeOperation='destination-in';layer.x.imageSmoothingEnabled=true;layer.x.drawImage(mask.c,0,0,w,h);
+        g.drawImage(layer.c,0,0,w,h);
+      }
+    }
+    /** Sea foam along the coast, kept away from river water. */
+    const foam=(loops:Loops)=>{
+      const layer=scratchCanvas(2,w,h),x=layer.x;x.lineJoin='round';
+      traceLoops(x,loops,t);
+      x.strokeStyle='#ffffff59';x.lineWidth=t*.32;x.stroke();x.strokeStyle='#ffffff';x.lineWidth=t*.13;x.stroke();
+      x.globalCompositeOperation='destination-out';
+      for(const cell of cells)if(waterOf(cell.ref)==='river'){
+        const cx=(cell.i%W+.5)*t,cy=(Math.floor(cell.i/W)+.5)*t,fade=x.createRadialGradient(cx,cy,t*.9,cx,cy,t*1.7);
+        fade.addColorStop(0,'#000');fade.addColorStop(1,'#0000');x.fillStyle=fade;x.fillRect(cx-t*1.7,cy-t*1.7,t*3.4,t*3.4);
+      }
+      g.drawImage(layer.c,0,0,w,h);
+    };
     order.forEach((ref,level)=>{
-      const border=borders[ref];
-      if(!border){for(const c of cells)if(c.ref===ref)square(ref,c.i);return;}
       // The shape also covers whatever lies further in.
       const shape=new Set(order.slice(level)),fill=patternOf(ref);if(!fill)return;
-      g.save();
-      traceLoops(g,outlines(s.width,s.height,(x,y)=>shape.has(grid[y*s.width+x]),border.smooth,1,straight),t);
-      g.lineJoin='round';
-      if(level===0&&water&&border.foam){g.strokeStyle='#ffffff59';g.lineWidth=t*.32;g.stroke();g.strokeStyle='#ffffff';g.lineWidth=t*.13;g.stroke();}
-      else feather(g,fill,t);
+      const loops=outlines(W,H,(x,y)=>shape.has(grid[y*W+x]),curved.at);
+      g.save();traceLoops(g,loops,t);feather(g,fill,t);
+      if(level===0&&sea){foam(loops);traceLoops(g,loops,t);}
       g.fillStyle=fill;g.fill();g.restore();
     });
   }
@@ -106,16 +142,15 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
   }
   // Second layer (paths, tall grass): own transparent edges over whatever is below.
   const over=hidden.includes('caminhos')?[]:s.overlays??[];
-  const shaped=new Set<string>();
+  const shaped=new Set<string>(),curvedOver=curveMap('overlay');
   over.map((ref,i)=>({ref,i,found:ref?matOf(ref):undefined})).filter(c=>c.found)
     .sort((a,b)=>a.found!.material.priority-b.found!.material.priority)
     .forEach(({ref,i})=>{
-      const border=s.borders?.[ref];
-      if(!border){const x=i%s.width,y=Math.floor(i/s.width);paintMaterial(ref,neighbourMask(over,s.width,s.height,x,y),x*t,y*t);return;}
-      // Organic: the whole material is one curved shape, drawn the first time it shows up.
+      if(!curvedOver.size){const x=i%s.width,y=Math.floor(i/s.width);paintMaterial(ref,neighbourMask(over,s.width,s.height,x,y),x*t,y*t);return;}
+      // With curves the whole material is one shape, drawn the first time it shows up.
       if(shaped.has(ref))return;shaped.add(ref);
       const fill=patternOf(ref);if(!fill)return;
-      g.save();traceLoops(g,outlines(s.width,s.height,(x,y)=>over[y*s.width+x]===ref,border.smooth,3,straight),t);
+      g.save();traceLoops(g,outlines(s.width,s.height,(x,y)=>over[y*s.width+x]===ref,curvedOver.at,3),t);
       feather(g,fill,t);g.fillStyle=fill;g.fill();g.restore();
     });
   // Spline paths share one layer: they join where they meet and fade where they end.
