@@ -18,7 +18,7 @@ export type BuildPiece={id:string;name:string;
   /** Built once per choice, listed under Produção. */
   single?:boolean;
   /** Which tab lists it, when the shape alone does not say. */
-  tab?:'estruturas'|'decoracao';cost:{item:string;count:number}[];
+  tab?:'fabricacao'|'estruturas'|'decoracao';cost:{item:string;count:number}[];
   /** Cell of the piece's sheet shown on its card. */
   art?:{src:string;x:number;y:number;columns:number;rows:number}};
 export type BuildHost={

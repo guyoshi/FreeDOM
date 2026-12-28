@@ -1,4 +1,5 @@
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
+import {pickCells} from './renewal.ts';
 import {accepts,buy,newStore,sell,storeSchema,transfer,exchange,remapItemCounts} from './storage.ts';
 import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
 import {actHouse,housesSchema,itemOf,newHouse,noHouses,HOUSE_PATH,buyHouseItem,dropHouse} from './houses.ts';
@@ -16,6 +17,9 @@ import {enteredRegions,key,validPoint} from './model.ts';
 import type {Project,Scene,Point} from './model.ts';
 import type {Rules} from './rules.ts';
 import {collisionOf} from './collision.ts';
+import type {Collision} from './collision.ts';
+import {weatherAt} from './weather.ts';
+import type {Weather} from './weather.ts';
 import {findPath} from './pathfinding.ts';
 import {advanceHour} from './lighting.ts';
 /** Game time advanced by one simulation tick; the player ticks every TICK_MS. */
@@ -48,7 +52,7 @@ export type Timer={id:string;remaining:number;every?:number;eventId:string};
 export type WorldChanges={/** Characters who stopped being controlled, or were taken over, and now live on another map. */moved:Record<string,string>;maps:Record<string,MapChanges>;behaviors:Record<string,Behavior>;frozen:string[];timers:Timer[];day:number;playerHidden:boolean};
 const noChanges=():WorldChanges=>({moved:{},maps:{},behaviors:{},frozen:[],timers:[],day:1,playerHidden:false});
 export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order';label:string}|{kind:'none';reason:string};
-export type GameSave={schemaVersion:1;houses?:Houses;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;houses?:Houses;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
   store?:Store;
@@ -57,6 +61,7 @@ export class Game{
   private cleared:Record<string,number[]>={};
   /** Ground the player painted, by map and cell index: which brush. */
   private painted:Record<string,Record<string,string>>={};
+  private taken:Record<string,number>={};
   private bonds:Bonds={};
   /** Items each character was already given as a present: that is how tastes are found out. */
   private gifted:Record<string,string[]>={};
@@ -103,7 +108,7 @@ export class Game{
       if(saved.schemaVersion!==1||!this.allMaps().some(m=>m.id===saved.mapId))throw Error('Save incompatível com este projeto.');
       this.mapId=saved.mapId;
       this.cleared=structuredClone(saved.cleared??{});
-      this.painted=structuredClone(saved.painted??{});
+      this.painted=structuredClone(saved.painted??{});this.taken={...saved.renewal};
       this.bonds={...saved.bonds};this.gifted=structuredClone(saved.known??{});this.names=structuredClone(saved.names??{});
       this.planted=placedSchema.parse(saved.placements??[]);
       const ids=new Set<string>(),cells=new Set<string>();
@@ -128,12 +133,15 @@ export class Game{
     this.occupants();
     const off=saved?.footOffset;
     if(off&&Number.isFinite(off.x)&&Number.isFinite(off.y)&&off.x>=-.5&&off.x<.5&&off.y>=-.5&&off.y<.5){
-      const p=this.position,foot={x:p.x+.5+off.x,y:p.y+.5+off.y},c=collisionOf(this.project,this.map,this.map.objects??[]);
+      const p=this.position,foot={x:p.x+.5+off.x,y:p.y+.5+off.y},c=this.walls(this.map);
       if(canStand(c,foot,foot,[]))this.offset={...off,cell:this.mapId+':'+key(p)};
     }
     this.lastHour=this.hour;
     this.orchard.sync(this.allMaps().map(m=>this.changed(m)));
   }
+  private solids=new WeakMap<Scene,Collision>();
+  /** Collision of a map as it stands. A changed map is a new object, so this never goes stale. */
+  private walls(map:Scene){let c=this.solids.get(map);if(!c)this.solids.set(map,c=collisionOf(this.project,map,map.objects??[]));return c;}
   /** Hour of day that schedules follow. */
   get hour(){return this.clock?this.clock.hour:this.routineHour;}
   private residents():Resident[]{return this.project.residents??[];}
@@ -375,7 +383,7 @@ export class Game{
   }
   /** A game without a controlled character: send someone walking to a cell. */
   /** Whether a character could stand on this cell. */
-  canWalk(at:Point){const map=this.map;return validPoint(at,map.width,map.height)&&collisionOf(this.project,map,map.objects??[]).passable(at);}
+  canWalk(at:Point){const map=this.map;return validPoint(at,map.width,map.height)&&this.walls(map).passable(at);}
   direct(id:string,to:Point){
     this.actorCell(id);this.sim.place(id,this.actorCell(id));
     this.sim.order({kind:'move',agentId:id,x:to.x,y:to.y,priority:100});
@@ -383,7 +391,7 @@ export class Game{
   /** Sends a character to the shore closest to a water cell, to fish there. */
   fish(id:string,cell:Point){
     const map=this.map;if(!isWater(map,cell))throw Error('Ali não tem água.');
-    const me=this.actorCell(id),collision=collisionOf(this.project,map,map.objects??[]);
+    const me=this.actorCell(id),collision=this.walls(map);
     const taken=new Set(this.sim.state().world.entities.filter(e=>e.id!==id).map(key));
     const spot=shores(map,cell,me,p=>collision.passable(p)&&!taken.has(key(p)))
       .find(s=>findPath(me,p=>p.x===s.stand.x&&p.y===s.stand.y,map.width,map.height,new Set(),(a,b)=>collision.canStep(a,b))!==null);
@@ -422,7 +430,7 @@ export class Game{
     vx/=length;vy/=length;
     this.facing=Math.abs(vx)>Math.abs(vy)+.01?(vx<0?'left':'right'):Math.abs(vy)>Math.abs(vx)+.01?(vy<0?'up':'down'):
       this.facing===(vx<0?'left':'right')||this.facing===(vy<0?'up':'down')?this.facing:(vx<0?'left':'right');
-    const collision=collisionOf(this.project,this.map,this.map.objects??[]);
+    const collision=this.walls(this.map);
     const others=this.sim.state().world.entities.filter(e=>e.id!==this.playerId);
     // Steering cancels whatever the character was told to do.
     if(this.sim.state().orders.some(o=>(o.assignee??o.input.agentId)===this.playerId&&(o.status==='queued'||o.status==='active')))this.sim.place(this.playerId,this.position);
@@ -461,7 +469,7 @@ export class Game{
   }
   /** How each character with a behaviour moves on this tick. */
   private behave(){
-    const state=this.sim.state(),map=this.map,collision=collisionOf(this.project,map,map.objects??[]);
+    const state=this.sim.state(),map=this.map,collision=this.walls(map);
     const player=this.position,busy=new Set(state.orders.filter(o=>o.status==='queued'||o.status==='active').map(o=>o.assignee??o.input.agentId));
     const cells=new Map(state.world.entities.map(e=>[e.id,{x:e.x,y:e.y}]));
     const values=this.pageValues();
@@ -485,7 +493,7 @@ export class Game{
   move(direction:Direction):GameEvent[]{
     this.facing=direction;this.offset.cell='';
     const from=this.position,d=delta[direction],to={x:from.x+d.x,y:from.y+d.y};
-    const collision=collisionOf(this.project,this.map,this.map.objects??[]);
+    const collision=this.walls(this.map);
     if(!collision.canStep(from,to))return [];
     // Slow ground costs a second key press.
     if(collision.slow(from.x,from.y)&&(this.wading=!this.wading))return [];
@@ -497,7 +505,7 @@ export class Game{
   }
   /** Nearest free cell to the requested arrival, so a link never drops the player into a wall. */
   private landing(map:Scene,at:Point,occupied:ReadonlySet<string>):Point{
-    const collision=collisionOf(this.project,map,map.objects??[]),seen=new Set<string>(),queue=[at];
+    const collision=this.walls(map),seen=new Set<string>(),queue=[at];
     while(queue.length){
       const p=queue.shift()!;
       if(p.x<0||p.y<0||p.x>=map.width||p.y>=map.height||seen.has(key(p)))continue;
@@ -549,7 +557,7 @@ export class Game{
   }
   /** Click/tap to walk: cells to visit, plus the side to face when the target is something to use. */
   route(cell:Point):{path:Point[];face?:Direction}|null{
-    const map=this.map,collision=collisionOf(this.project,map,map.objects??[]),me=this.position;
+    const map=this.map,collision=this.walls(map),me=this.position;
     const others=this.sim.state().world.entities.filter(e=>e.id!==this.playerId),occupied=new Set(others.map(key));
     const target=occupied.has(key(cell))||!!map.objects?.some(o=>key(o)===key(cell));
     const beside=(p:Point)=>Math.abs(p.x-cell.x)+Math.abs(p.y-cell.y)===1;
@@ -590,6 +598,7 @@ export class Game{
   /** No steered character: the game is watched and directed, not walked. */
   /** Days gone by since the game started. */
   get day(){return this.changes.day;}
+  get weather():Weather{const rules=this.project.settings?.sky?.weather;return rules?weatherAt(this.project.id,this.day,this.hour,rules):'clear';}
   get observer(){return this.project.settings?.control==='none';}
   get attending(){return this.attended;}
   /** A character stops and looks at the player until released (null); then it carries on with what it was doing. */
@@ -622,7 +631,7 @@ export class Game{
     if(this.clock?.enabled)this.clock.hour=advanceHour(this.clock.hour,TICK_MS,this.clock.dayLengthMs);
     else if(!this.clock)this.routineHour=advanceHour(this.routineHour,TICK_MS,(this.project.routine??defaultRoutine).dayLengthMs);
     const hour=this.hour;
-    if(hour<this.lastHour)this.changes.day++;
+    if(hour<this.lastHour){this.changes.day++;this.renew();}
     this.lastHour=hour;
     for(const t of [...this.changes.timers]){
       if((t.remaining-=TICK_MS)>0)continue;
@@ -642,11 +651,42 @@ export class Game{
   blueprint(id:string):Building|undefined{return this.project.economy?.buildings?.find(b=>b.id===id);}
   /** Turns one builder needs: the building's game hours at this game's day length. */
   private buildTurns(def:Building){const day=this.clock?.dayLengthMs??(this.project.routine??defaultRoutine).dayLengthMs;return Math.max(1,Math.round(def.hours/24*day/TICK_MS));}
+  /** A new day: scenery taken long enough ago grows back and new pieces turn up. Never where
+   * something was built, paved, planted or left standing. */
+  private renew(){
+    const rules=this.project.settings?.renewal;if(!rules)return;
+    let changed=false;
+    for(const raw of this.allMaps()){
+      const c=this.changes.maps[raw.id],map=this.changed(raw),width=map.width;
+      const used=new Set<number>(),mark=(x:number,y:number)=>{if(x>=0&&y>=0&&x<width&&y<map.height)used.add(y*width+x);};
+      for(const p of [...map.packProps??[],...map.objects??[],...map.entities,...this.planted.filter(p=>p.mapId===raw.id)])mark(p.x,p.y);
+      for(const b of this.builds)if(b.mapId===raw.id)for(const cell of areaCells(this.areaOf(b)))mark(cell.x,cell.y);
+      for(const cell of Object.keys(this.painted[raw.id]??{}))used.add(Number(cell));
+      const walls=this.walls(map),open=(i:number)=>!used.has(i)&&walls.mask(i%width,Math.floor(i/width))===0;
+      for(const rule of rules.regrow??[])for(const p of raw.packProps??[]){
+        const id='tag-p-'+p.id,key=raw.id+'|'+p.id;
+        if(!rule.props.includes(p.pack+':'+p.prop)||!c?.removed.includes(id))continue;
+        const since=this.taken[key]??=this.changes.day;
+        if(this.changes.day-since+1<rule.days||!open(p.y*width+p.x))continue;
+        c.removed=c.removed.filter(x=>x!==id);delete this.taken[key];used.add(p.y*width+p.x);changed=true;
+      }
+      for(const [n,rule] of (rules.drops??[]).entries()){
+        const [pack,prop]=rule.prop.split(':'),lying=(map.packProps??[]).filter(p=>p.pack===pack&&p.prop===prop).length,count=Math.min(rule.perDay,rule.max-lying);
+        if(count<=0)continue;
+        const free:number[]=[];for(let i=0;i<width*map.height;i++)if(map.materials?.[i]===rule.on&&!map.overlays?.[i]&&open(i))free.push(i);
+        const cells=pickCells(this.project.id+':'+raw.id+':'+this.changes.day+':'+n,free,count);if(!cells.length)continue;
+        const into=this.changes.maps[raw.id]??={off:[],removed:[],added:[],at:{}};into.addedProps??=[];
+        cells.forEach((i,k)=>{used.add(i);into.addedProps!.push({id:'drop-'+this.changes.day+'-'+n+'-'+k,pack,prop,x:i%width,y:Math.floor(i/width)});});
+        changed=true;
+      }
+    }
+    if(changed)this.remap();
+  }
   private areaOf(b:Build){const def=this.blueprint(b.building)!;return {x:b.x,y:b.y,w:def.w,h:def.h};}
   private doors(){return this.builds.filter(b=>b.mapId===this.mapId).map(b=>doorOf(this.areaOf(b)));}
   /** Whether someone can still walk to every one of these doors once `closed` cells are solid. */
   private doorsOpen(doors:readonly Point[],closed:readonly Point[]){
-    const map=this.map,c=collisionOf(this.project,map,map.objects??[]),shut=new Set(closed.map(key));
+    const map=this.map,c=this.walls(map),shut=new Set(closed.map(key));
     const people=new Set(this.sim.state().world.entities.map(key));
     return doors.every(door=>{
       if(!validPoint(door,map.width,map.height)||shut.has(key(door))||!c.passable(door))return false;
@@ -666,7 +706,7 @@ export class Game{
   buildProblem(building:string,at:Point):string{
     const def=this.blueprint(building),map=this.map;if(!def)return 'Construção desconhecida.';
     if(at.x<0||at.y<0||at.x+def.w>map.width||at.y+def.h>map.height)return 'Fora do mapa.';
-    const c=collisionOf(this.project,map,map.objects??[]),area={...at,w:def.w,h:def.h},cells=areaCells(solidOf(def,area)),wanted=new Set(cells.map(key));
+    const c=this.walls(map),area={...at,w:def.w,h:def.h},cells=areaCells(solidOf(def,area)),wanted=new Set(cells.map(key));
     // Nothing may stand anywhere under the drawing, but only the base needs clear ground.
     const covered=new Set(areaCells(area).map(key));
     const solid=new Set(map.blocked.map(key));
@@ -815,7 +855,7 @@ export class Game{
   }
   private openOrder(id:string){return this.sim.state().orders.some(o=>(o.status==='active'||o.status==='queued')&&!o.waited&&!o.auto&&o.input.kind==='interact'&&o.input.objectId===id);}
   private clearGround(at:Point,except?:string){
-    const map=this.map,c=collisionOf(this.project,map,map.objects??[]);
+    const map=this.map,c=this.walls(map);
     // Nothing else is built or left on a bridge.
     if(this.material(map.overlays?.[at.y*map.width+at.x])?.deck)return false;
     const occupied=[...map.objects??[],...map.packProps??[],...map.links??[],...this.sim.state().world.entities];
@@ -1241,13 +1281,13 @@ export class Game{
   /** Milliseconds per cell of a character walking on its own or by events. */
   stepMs(id:string){const speed=this.speedOf(id)??(id===this.playerId?5.5:undefined);return speed?Math.max(150,Math.round(1000/speed)):300;}
   pathFor(id:string,to:Point):Point[]|null{
-    const map=this.map,collision=collisionOf(this.project,map,map.objects??[]),me=this.actorCell(id);
+    const map=this.map,collision=this.walls(map),me=this.actorCell(id);
     const occupied=new Set(this.sim.state().world.entities.filter(e=>e.id!==id).map(key));
     return findPath(me,p=>key(p)===key(to),map.width,map.height,occupied,(a,b)=>collision.canStep(a,b),true);
   }
   /** One scripted cell: a neighbour that can be walked to, or anywhere free when `jump`. */
   stepActor(id:string,to:Point,jump=false):boolean{
-    const from=this.actorCell(id),map=this.map,collision=collisionOf(this.project,map,map.objects??[]);
+    const from=this.actorCell(id),map=this.map,collision=this.walls(map);
     if(to.x<0||to.y<0||to.x>=map.width||to.y>=map.height)return false;
     // A diagonal needs both ways around the corner to be open.
     const reachable=from.x===to.x||from.y===to.y?collision.canStep(from,to):
@@ -1265,5 +1305,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

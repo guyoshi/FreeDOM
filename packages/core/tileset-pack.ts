@@ -61,7 +61,7 @@ export const propDefSchema=z.strictObject({
   /** Ground footprint in tiles, from the bottom-centre anchor. */
   footprint:z.strictObject({w:int.min(1).max(16),h:int.min(1).max(16)}),
   /** Living detail drawn by the engine over the art: flames and smoke. */
-  effect:z.enum(['fire']).optional(),
+  effect:z.enum(['fire']).optional(),/** Light it gives at night: radius in cells. */ glow:z.number().positive().max(16).optional(),
   /** Drawn above characters (roof, canopy top) instead of sorted by base. */
   over:z.boolean().default(false),
   /** Flat on the floor (flowers): painted with the brush, always walked over. */

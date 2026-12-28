@@ -59,7 +59,7 @@ function mixIntoSand(c:CanvasRenderingContext2D,ground:readonly string[],width:n
   x.globalCompositeOperation='source-in';x.fillStyle=x.createPattern(sandGrain(),'repeat')!;x.fillRect(0,0,width*t,height*t);
   c.save();c.globalCompositeOperation='destination-out';c.drawImage(fade.c,0,0,width*t,height*t);c.restore();
 }
-export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,imageOf:(src:string)=>CanvasImageSource|undefined,now:number,hidden:readonly string[]=[]){
+export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,imageOf:(src:string)=>CanvasImageSource|undefined,now:number,hidden:readonly string[]=[],/** Facts about the whole map, when only a piece of it is being drawn. */ whole?:{organic:boolean;order:string[]}){
   const t=s.tileSize;
   const drawTile=(src:string,columns:number,size:number,index:number,x:number,y:number)=>{
     const img=imageOf(src);if(img)g.drawImage(img,(index%columns)*size,Math.floor(index/columns)*size,size,size,x,y,t,t);
@@ -87,7 +87,7 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
   const waterOf=(ref:string)=>{const m=matOf(ref)?.material;return !m?.blocked?undefined:m.fresh?'river' as const:'sea' as const;};
   const isWater=(ref:string)=>!!waterOf(ref);
   // Maps with water or curves are drawn as shapes; the rest keeps the pack's autotile.
-  const organic=curved.size>0||cells.some(c=>isWater(c.ref));
+  const organic=whole?whole.organic:curved.size>0||cells.some(c=>isWater(c.ref));
   const patternOf=(ref:string,into=g)=>{
     const found=matOf(ref),image=found?.pack.images.find(im=>im.id===found.material.image),img=image&&imageOf(image.src);
     if(!found||!image||!img)return;
@@ -97,7 +97,7 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
     const W=s.width,H=s.height,w=W*t,h=H*t;
     const sea=cells.find(c=>waterOf(c.ref)==='sea')?.ref,river=cells.find(c=>waterOf(c.ref)==='river')?.ref;
     const land=[...new Set(cells.map(c=>c.ref).filter(ref=>!isWater(ref)))];
-    const order=nestingOrder(grid,W,H,land,isWater);
+    const order=whole?.order??nestingOrder(grid,W,H,land,isWater);
     const kindAt=(x:number,y:number)=>x>=0&&y>=0&&x<W&&y<H?waterOf(grid[y*W+x]):undefined;
     const nearest=(x:number,y:number,kind:'sea'|'river',radius:number)=>{
       let best=Infinity;

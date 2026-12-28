@@ -2,6 +2,7 @@
 import {migrateBorders} from './organic-border.ts';
 import {usesArtCollision} from './tags.ts';
 import * as z from 'zod';
+import {renewalSchema} from './renewal.ts';
 import {tilesetSchema} from './tileset.ts';
 import {tilesetPackSchema} from './tileset-pack.ts';
 import {controlsSchema} from './input.ts';
@@ -64,6 +65,13 @@ export const projectSettingsSchema=z.strictObject({
   /** 'none': pure simulation, nobody is steered and every character lives on its own. Absent: the first character is the player. */
   control:z.enum(['avatar','none']).optional(),
   /** Background music from public/audio, repeating with a crossfade. */
+  /** Day and night over the game view, and weather by chance. Absent: always a clear noon. */
+  /** Raw material that grows back or is brought in by itself. */
+  renewal:renewalSchema.optional(),
+  sky:z.strictObject({dayNight:z.boolean().default(true),
+    weather:z.strictObject({periodHours:z.number().int().min(1).max(12).default(3),
+      day:z.strictObject({rain:z.number().min(0).max(100),storm:z.number().min(0).max(100)}),
+      night:z.strictObject({rain:z.number().min(0).max(100),storm:z.number().min(0).max(100)})}).optional()}).optional(),
   music:z.strictObject({src:z.string().regex(/^audio\/[\w/-]+\.(m4a|mp3|ogg|wav)$/),volume:z.number().min(0).max(1).default(.6),crossfadeMs:z.number().int().min(0).max(30000).default(4000)}).optional()
 });
 export const projectMetadataSchema=z.strictObject({

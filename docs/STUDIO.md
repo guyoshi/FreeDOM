@@ -286,3 +286,25 @@ Aba Cercas e caminhos, 2 madeiras por quadrado, só sobre o rio (não no mar), c
 ## Passos e sons de construção
 
 Passos dos moradores variam com o piso (terra, grama, grama alta, areia, madeira) e só se ouvem com zoom e perto do centro da tela. Sons próprios para pôr caminho, grama e ponte, e para apagar. Arquivos temporários em `public/audio/jogo`.
+
+## Dia, noite e clima
+
+`project.settings.sky` liga o ciclo (`dayNight`) e o clima (`weather`: duração do período em horas e % de chuva e tempestade de dia e de noite; o resto é tempo limpo). Noite é das 19h às 6h. O tempo é sorteado pelo dia e período (`core/weather.ts`), então um save retoma o mesmo céu. Sem `sky`, o jogo fica sempre claro.
+
+Luzes à noite: pontos do mapa (`scene.light.points`), coisas com `effect:"fire"` e props com `glow` (raio em quadrados; poste com lanterna: 4).
+
+## Mapas grandes
+
+O jogo desenha só a área visível; o chão é guardado em blocos de 16×16 (`runtime-phaser/ground-cache.ts`). O zoom é limitado pelo tamanho do quadrado na tela (34 a 96 px).
+
+A ilha 128×128 é gerada por `node examples/island/map128.ts <projeto> --write` (faz backup; redesenha o mapa e descarta o que foi construído nele).
+
+## Material que se renova
+
+`project.settings.renewal` diz o que volta sozinho (`regrow`: enfeites do mapa retirados há N dias) e o que aparece a cada manhã (`drops`: quantidade por dia e máximo, sobre um material de chão). Nada nasce sobre construção, quintal, caminho, plantação ou alguém. Regra em `packages/core/renewal.ts`; conteúdo da ilha em `examples/island/apply-renewal.ts` (arte provisória em `tide-art.json`).
+
+## Desempenho
+
+- Jogo: o chão é pintado em pedaços e o próximo é preparado antes de a câmera chegar. À noite a luz fica numa camada própria, misturada pelo navegador, e nomes e balões ficam acima dela.
+- Configurações do jogo, seção Desempenho: imagem Nítida ou Leve; luz de postes e fogo ligada ou desligada.
+- Editor: só a parte visível é desenhada. De longe (menos de 14 px por célula) aparece o chão em cores lisas e o que bloqueia passagem, sem luz, nomes, régua ou detalhes. O zoom vai até 8%.

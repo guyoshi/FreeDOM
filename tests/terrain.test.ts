@@ -7,7 +7,7 @@ import {addIslandTerrain} from '../examples/island/apply-terrain.ts';
 import {collisionOf} from '../packages/core/collision.ts';
 
 test('caminho: pinta, passa sob o portão, salva e volta no reembolso',()=>{
-  const w=validateWorkspace(JSON.parse(readFileSync('Projects/island-demo/island-demo.freedom.json','utf8'))),e=w.project.economy!;
+  const w=validateWorkspace(JSON.parse(readFileSync('tests/fixtures/island-32.freedom.json','utf8'))),e=w.project.economy!;
   addIslandTerrain(e,w.project.packs);e.inventory.start!.pedra=10;e.inventory.start!.madeira=10;
   const g=new Game(w.project,w.rules),have=()=>(g.store!.inventory.pedra??0)+(g.store!.warehouse.pedra??0);
   let at={x:-1,y:-1};
@@ -24,7 +24,7 @@ test('caminho: pinta, passa sob o portão, salva e volta no reembolso',()=>{
 });
 
 test('o terreno é fixo: nada sobre água ou areia, e Y não apaga o que é do mapa',()=>{
-  const w=validateWorkspace(JSON.parse(readFileSync('Projects/island-demo/island-demo.freedom.json','utf8'))),e=w.project.economy!;
+  const w=validateWorkspace(JSON.parse(readFileSync('tests/fixtures/island-32.freedom.json','utf8'))),e=w.project.economy!;
   addIslandTerrain(e,w.project.packs);e.inventory.start!.pedra=10;
   const g=new Game(w.project,w.rules),{width,materials,overlays}=g.map,at=(i:number)=>({x:i%width,y:Math.floor(i/width)});
   for(const [i,m] of materials!.entries())if(m!=='ilha:grama'){
@@ -35,7 +35,7 @@ test('o terreno é fixo: nada sobre água ou areia, e Y não apaga o que é do m
 });
 
 test('ponte: sai da margem, atravessa o rio e deixa passar',()=>{
-  const w=validateWorkspace(JSON.parse(readFileSync('Projects/island-demo/island-demo.freedom.json','utf8'))),e=w.project.economy!;
+  const w=validateWorkspace(JSON.parse(readFileSync('tests/fixtures/island-32.freedom.json','utf8'))),e=w.project.economy!;
   addIslandTerrain(e,w.project.packs);e.inventory.start!.madeira=10;
   const g=new Game(w.project,w.rules),{width}=g.map,left={x:21,y:14},right={x:22,y:14},cell=(p:{x:number;y:number})=>p.y*width+p.x;
   assert.equal(g.map.materials![cell(left)],'ilha:rio');

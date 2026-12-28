@@ -17,6 +17,17 @@ export class World {
     if (saved !== undefined) this.restore(saved);
   }
   snapshot(): WorldState { return structuredClone(this.state); }
+  private walls='';
+  /** Moves one entity and takes the current solid cells, without rebuilding the world: a step
+   * must not revalidate the whole project, which is large on a big map. */
+  relocate(entityId:string,to:{x:number;y:number},solid:readonly {x:number;y:number}[]){
+    const e=this.state.entities.find(x=>x.id===entityId);if(!e)throw Error('Unknown entity');
+    e.x=to.x;e.y=to.y;
+    const walls=solid.map(key).join(';');
+    if(walls===this.walls)return;
+    this.walls=walls;this.project={...this.project,scene:{...this.project.scene,blocked:solid.map(p=>({x:p.x,y:p.y}))}};
+    this.blocked=new Set(solid.map(key));this.collision=collisionOf(this.project);
+  }
   scene() { return structuredClone(this.project.scene); }
   step(commands: readonly Command[] = []): WorldEvent[] {
     const next = structuredClone(this.state);

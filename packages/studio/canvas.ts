@@ -10,6 +10,8 @@ import type {Character} from '../core/characters.ts';
 import type {Tileset} from '../core/tileset.ts';
 import {propFrame,propBounds} from '../core/tileset-pack.ts';
 import {drawGround} from '../runtime-phaser/pack-ground.ts';
+import {drawGroundView,drawGroundFar,warmGround} from '../runtime-phaser/ground-cache.ts';
+import type {View} from '../runtime-phaser/ground-cache.ts';
 const tileColors:Record<string,string>={water:'#4fb0e0',sand:'#ecd59a',grass:'#8fd16f',path:'#d9b46b',tree:'#3f9a55',stone:'#9a97ad'};
 const objectColors=['#ff8a7a','#ffc94d','#b9a2ff','#7ee0ff','#c98f55','#f48fd0'];
 export const tileColor=(tile:string)=>tileColors[tile]??'#77748c';
@@ -73,16 +75,23 @@ function bitten(food:{icon?:string;image?:string},bites:number){
   for(const [x,y] of [[88,26],[10,40],[62,4]].slice(0,bites))for(const [dx,dy,r] of [[0,0,17],[-9,15,10],[7,-13,10]]){c.beginPath();c.arc(x+dx,y+dy,r,0,Math.PI*2);c.fill();}
   meals.set(id!,out);return out;
 }
-export type DrawOptions={/** Residents' houses, with their choices. */ houses?:{x:number;y:number;house:import('../core/houses.ts').House;/** 0 closed, 1 half, 2 open. */door?:number}[];fruits?:ReturnType<import('../core/orchard.ts').Orchard['visuals']>;/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:{x:number;y:number;w:number;h:number;kind:'ok'|'bad'|'site';icon:string;image?:string}[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string};
-export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,options:DrawOptions={}){
+export type DrawOptions={/** Residents' houses, with their choices. */ houses?:{x:number;y:number;house:import('../core/houses.ts').House;/** 0 closed, 1 half, 2 open. */door?:number}[];fruits?:ReturnType<import('../core/orchard.ts').Orchard['visuals']>;/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:{x:number;y:number;w:number;h:number;kind:'ok'|'bad'|'site';icon:string;image?:string}[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string;/** Draw only this part of the map: cells, and canvas pixels per map pixel. */ view?:View;/** Light and on-screen labels on their own canvases, stacked by the page (the GPU blends them). */ layers?:{light:HTMLCanvasElement;top:HTMLCanvasElement};/** Zoomed far out: flat ground, no small scenery, no labels. */ far?:boolean;/** false: night without the pools of light. */ lamps?:boolean};
+/** Paints one piece of ground around the view ahead of the camera. */
+export function warmScene(project:Project,s:Scene,view:View){
+  return warmGround(project,s,src=>{const img=imageOf({image:src});return img.complete&&img.naturalWidth?img:undefined;},performance.now(),s.hiddenLayers??[],view);
+}
+export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,options:DrawOptions={}):HTMLCanvasElement{
   const s=scene,t=s.tileSize;
-  const scale=Math.min(2,4096/(s.width*t),4096/(s.height*t)),w=Math.max(1,Math.ceil(s.width*t*scale)),height=Math.max(1,Math.ceil(s.height*t*scale));
+  const view=options.view;
+  const scale=view?.scale??Math.min(2,4096/(s.width*t),4096/(s.height*t)),w=Math.max(1,Math.ceil((view?.w??s.width)*t*scale)),height=Math.max(1,Math.ceil((view?.h??s.height)*t*scale));
   if(canvas.width!==w)canvas.width=w;if(canvas.height!==height)canvas.height=height;
-  const g=canvas.getContext('2d')!;g.setTransform(w/(s.width*t),0,0,height/(s.height*t),0,0);g.imageSmoothingEnabled=false;g.textAlign='center';g.textBaseline='middle';g.lineWidth=1;
+  let g=canvas.getContext('2d')!;g.setTransform(w/((view?.w??s.width)*t),0,0,height/((view?.h??s.height)*t),-(view?.x??0)*t*scale,-(view?.y??0)*t*scale);g.imageSmoothingEnabled=false;g.textAlign='center';g.textBaseline='middle';g.lineWidth=1;
+  /** Whether something on this cell can show in the view; the margin covers tall and wide art. */
+  const seen=(x:number,y:number,margin=6)=>!view||x>view.x-margin&&x<view.x+view.w+margin&&y>view.y-margin&&y<view.y+view.h+margin;
   const sets=new Map((project.tilesets??[]).map(x=>[x.id,x]));
   const over:(()=>void)[]=[];
   const layer=(refs:string[]|undefined,forceOver:boolean)=>refs?.forEach((ref,i)=>{
-    if(!ref)return;
+    if(!ref||!seen(i%s.width,Math.floor(i/s.width),1))return;
     const x=(i%s.width)*t,y=Math.floor(i/s.width)*t,r=parseRef(ref),set=r&&sets.get(r.tileset);
     const paint=()=>{if(set&&r)drawTile(g,set,r.index,x,y,t);else{g.fillStyle=tileColor(ref);g.fillRect(x,y,t,t);}};
     if(forceOver||(set&&r&&set.tiles[String(r.index)]?.over))over.push(paint);else paint();
@@ -91,12 +100,14 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   layer(s.tiles,false);
   const packs=new Map((project.packs??[]).map(p=>[p.id,p]));
   const packImage=(src:string)=>{const img=imageOf({image:src});return img.complete&&img.naturalWidth?img:undefined;};
-  drawGround(g,project,s,packImage,performance.now(),s.hiddenLayers);
+  if(options.far)drawGroundFar(g,project,s,packImage,s.hiddenLayers??[]);
+  else if(view)drawGroundView(g,project,s,packImage,performance.now(),s.hiddenLayers??[],view);
+  else drawGround(g,project,s,packImage,performance.now(),s.hiddenLayers);
   // Flat decorations (flowers) lie on the floor, under everything that stands.
   const drawPackProp=(p:{id:string;pack:string;prop:string;x:number;y:number})=>{
     const pack=packs.get(p.pack),base=pack?.props.find(d=>d.id===p.prop),working=base?.workingProp&&options.actors?.some(a=>a.workTarget?.x===p.x&&a.workTarget.y===p.y&&(a.progress??0)>=.45);
     const def=(working?pack?.props.find(d=>d.id===base?.workingProp):undefined)??base,image=pack?.images.find(im=>im.id===def?.image);
-    if(!pack||!def||!image)return;
+    if(!pack||!def||!image||options.far&&!def.solid)return;
     const img=packImage(image.src);if(!img)return;
     const ts=pack.tileSize,frame=propFrame(def,performance.now()),{left,top}=propBounds(def,p.x,p.y);
     const hit=options.actors?.find(a=>a.workVisual?.reaction==='shake'&&a.workTarget?.x===p.x&&a.workTarget.y===p.y);
@@ -107,7 +118,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     g.restore();
   };
   const defOf=(p:{pack:string;prop:string})=>packs.get(p.pack)?.props.find(d=>d.id===p.prop);
-  for(const p of s.packProps??[])if(defOf(p)?.ground&&!(s.hiddenLayers??[]).includes('detalhes'))drawPackProp(p);
+  for(const p of s.packProps??[])if(seen(p.x,p.y)&&defOf(p)?.ground&&!(s.hiddenLayers??[]).includes('detalhes'))drawPackProp(p);
   {
     const order=s.layerOrder??['terreno','detalhes','objetos','acima'];
     for(const id of order){
@@ -117,7 +128,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       else {const custom=(s.customLayers??[]).find(l=>l.id===id);if(custom)layer(custom.tiles,order.indexOf(id)>order.indexOf('objetos'));}
     }
   }
-  if(options.grid){g.strokeStyle='#211d3a2e';for(let x=0;x<=s.width;x++){g.beginPath();g.moveTo(x*t,0);g.lineTo(x*t,s.height*t);g.stroke();}for(let y=0;y<=s.height;y++){g.beginPath();g.moveTo(0,y*t);g.lineTo(s.width*t,y*t);g.stroke();}}
+  if(options.grid&&!options.far){g.strokeStyle='#211d3a2e';for(let x=0;x<=s.width;x++){g.beginPath();g.moveTo(x*t,0);g.lineTo(x*t,s.height*t);g.stroke();}for(let y=0;y<=s.height;y++){g.beginPath();g.moveTo(0,y*t);g.lineTo(s.width*t,y*t);g.stroke();}}
   for(const z of options.zones??[]){
     const x=z.x*t+2,y=z.y*t+2,w=z.w*t-4,h=z.h*t-4;
     const art=z.image?packImage(z.image):undefined;
@@ -156,7 +167,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     }});
   }
   for(const p of s.packProps??[]){
-    const def=defOf(p);if(!def||def.ground)continue;
+    const def=defOf(p);if(!def||def.ground||!seen(p.x,p.y))continue;
     if(def.over)over.push(()=>drawPackProp(p));else standing.push({y:(p.y+1)*t,draw(){
       // A building turns see-through while someone is behind it.
       const {left,top}=propBounds(def,p.x,p.y),hiding=def.category==='construcao'&&actors.some(a=>a.x+.5>left&&a.x+.5<left+def.w&&a.y+.5>top&&a.y+.5<p.y+1);
@@ -225,16 +236,42 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   }
   over.forEach(f=>f());
   const ambient=options.ambient??(options.lights?s.light?.ambient:undefined);
-  if(ambient&&ambient.toLowerCase()!=='#ffffff'){
-    const shade=lightMap(s,ambient);
-    g.globalCompositeOperation='multiply';g.drawImage(shade,0,0,s.width*t,s.height*t);g.globalCompositeOperation='source-over';
+  const night=ambient&&ambient.toLowerCase()!=='#ffffff'&&!options.far?ambient:undefined;
+  if(night){
+    const lamps=options.lamps===false?[]:lampsOf(project,s).filter(l=>seen(l.x,l.y,l.radius+1));
+    const area={x:view?.x??0,y:view?.y??0,w:view?.w??s.width,h:view?.h??s.height};
+    // A warm breath around each flame and lamp; stronger the darker it is.
+    const dark=1-parseInt(night.slice(1,3),16)/255;
+    const warmth=()=>{g.globalCompositeOperation='lighter';
+      for(const l of lamps){const x=(l.x+.5)*t,y=(l.y+.5)*t,r=l.radius*t*.55,warm=g.createRadialGradient(x,y,0,x,y,r);warm.addColorStop(0,'rgba(255,150,50,'+(.22*dark).toFixed(3)+')');warm.addColorStop(1,'rgba(255,150,50,0)');g.fillStyle=warm;g.fillRect(x-r,y-r,r*2,r*2);}
+      g.globalCompositeOperation='source-over';};
+    const layer=options.layers?.light;
+    if(layer){
+      // Redrawn only when the light itself changes, not every time somebody takes a step.
+      warmth();
+      const sign=JSON.stringify([night,area,lamps.map(l=>[l.x,l.y,l.radius,l.color])]);
+      if(layer.dataset.sign!==sign){
+        const shade=lightMap(s,night,lamps,area);layer.width=shade.width;layer.height=shade.height;layer.getContext('2d')!.drawImage(shade,0,0);layer.dataset.sign=sign;
+      }
+    }else{
+      const shade=lightMap(s,night,lamps,area);
+      g.globalCompositeOperation='multiply';g.imageSmoothingEnabled=true;g.drawImage(shade,area.x*t,area.y*t,area.w*t,area.h*t);
+      g.globalCompositeOperation='source-over';g.imageSmoothingEnabled=false;warmth();
+    }
+  }
+  if(options.layers){const show=night?'':'none';options.layers.light.style.display=show;options.layers.top.style.display=show;}
+  if(options.layers&&night){
+    // Everything from here on is read, not lit: it goes above the light, with the same view.
+    const top=options.layers.top;if(top.width!==canvas.width)top.width=canvas.width;if(top.height!==canvas.height)top.height=canvas.height;
+    const above=top.getContext('2d')!;above.setTransform(1,0,0,1,0,0);above.clearRect(0,0,top.width,top.height);above.setTransform(g.getTransform());
+    above.imageSmoothingEnabled=false;above.textAlign='center';above.textBaseline='middle';above.lineWidth=1;g=above;
   }
   for(const e of actors){
     const modelId=[s,project.scene,...project.maps??[]].flatMap(m=>m.entities).find(x=>x.id===e.id)?.model;
     const model=project.characters?.find(c=>c.id===modelId),sprite=model?.sprite;
     const top=(e.y+.5)*t-(sprite&&model?sprite.frames[0].h*sprite.anchor.y*model.scale:t*.6);
-    if(options.names!==false)label(e.name,(e.x+.5)*t,top-t*.12);
-    if(e.badge){
+    if(options.names!==false&&!options.far)label(e.name,(e.x+.5)*t,top-t*.12);
+    if(e.badge&&!options.far){
       const x=(e.x+.5)*t,y=top-t*.52,art=e.badge.image?packImage(e.badge.image):undefined;
       g.fillStyle='#fff';g.strokeStyle='#211d3a';g.lineWidth=2;g.beginPath();g.arc(x,y,t*.27,0,Math.PI*2);g.fill();g.stroke();g.lineWidth=1;
       if(art)g.drawImage(art,x-t*.19,y-t*.19,t*.38,t*.38);else{g.fillStyle='#000';g.font=`${t*.34}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(e.badge.icon,x,y+1);g.textBaseline='alphabetic';}
@@ -272,18 +309,28 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     g.strokeStyle='#ffd94d';g.lineWidth=3;g.setLineDash([10,6]);g.strokeRect(x+2,y+2,w-4,h-4);g.setLineDash([]);
   }
   g.lineWidth=1;
+  /* Where anything else that must stay bright is drawn. */
+  return options.layers&&night?options.layers.top:canvas;
+}
+/** Every light on a map: the ones placed by hand and the ones things give (fire, lamp posts). */
+export function lampsOf(project:Project,s:Scene){
+  const packs=new Map((project.packs??[]).map(p=>[p.id,new Map(p.props.map(d=>[d.id,d]))]));
+  const lit=(s.packProps??[]).flatMap(p=>{const d=packs.get(p.pack)?.get(p.prop),radius=d?.glow??(d?.effect==='fire'?5:0);return radius?[{x:p.x,y:p.y-(d!.effect==='fire'?0:1),color:'#dcae72',radius}]:[];});
+  return [...s.light?.points??[],...lit];
 }
 /** Ambient colour plus point lights, multiplied over the scene by both renderers. */
-export function lightMap(s:Scene,ambient:string){
-  const t=s.tileSize,shade=document.createElement('canvas');const scale=Math.min(2,4096/(s.width*t),4096/(s.height*t));shade.width=Math.ceil(s.width*t*scale);shade.height=Math.ceil(s.height*t*scale);
-  const c=shade.getContext('2d')!;c.setTransform(shade.width/(s.width*t),0,0,shade.height/(s.height*t),0,0);c.fillStyle=ambient;c.fillRect(0,0,s.width*t,s.height*t);c.globalCompositeOperation='lighter';
-  for(const l of s.light?.points??[]){
+export function lightMap(s:Scene,ambient:string,lamps:readonly {x:number;y:number;color:string;radius:number}[]=s.light?.points??[],area={x:0,y:0,w:s.width,h:s.height}){
+  const t=s.tileSize,shade=document.createElement('canvas');
+  // Light is soft, so a few pixels per cell are enough.
+  const px=Math.min(12,2048/area.w,2048/area.h);shade.width=Math.max(1,Math.ceil(area.w*px));shade.height=Math.max(1,Math.ceil(area.h*px));
+  const c=shade.getContext('2d')!;c.setTransform(px/t,0,0,px/t,-area.x*px,-area.y*px);c.fillStyle=ambient;c.fillRect(area.x*t,area.y*t,area.w*t,area.h*t);c.globalCompositeOperation='lighter';
+  for(const l of lamps){
     const x=(l.x+.5)*t,y=(l.y+.5)*t,glow=c.createRadialGradient(x,y,0,x,y,l.radius*t);
     glow.addColorStop(0,l.color);glow.addColorStop(1,'#000000');c.fillStyle=glow;c.fillRect(x-l.radius*t,y-l.radius*t,l.radius*2*t,l.radius*2*t);
   }
   return shade;
 }
-export function cellAt(canvas:HTMLCanvasElement,event:{clientX:number;clientY:number},scene:Scene):Point&{sx:number;sy:number}{
+export function cellAt(canvas:Element,event:{clientX:number;clientY:number},scene:Scene):Point&{sx:number;sy:number}{
   const box=canvas.getBoundingClientRect();
   const clamp=(v:number,max:number)=>Math.max(0,Math.min(max-1e-6,v));
   const fx=clamp((event.clientX-box.left)/box.width*scene.width,scene.width),fy=clamp((event.clientY-box.top)/box.height*scene.height,scene.height);

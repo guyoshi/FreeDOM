@@ -21,7 +21,7 @@ export function createNeedFx(look:(item:string)=>ItemLook){
     /** True while a balloon is up, plus one last frame to wipe it. */
     busy(){const moving=alive(performance.now()).size>0,was=dirty;dirty=moving;return moving||was;},
     clear(){shown.clear();},
-    draw(canvas:HTMLCanvasElement,t:number,actors:readonly Actor[]){
+    draw(canvas:HTMLCanvasElement,t:number,actors:readonly Actor[],/** Width of the map in map pixels. */ wide=canvas.width){
       const g=canvas.getContext('2d')!,now=performance.now();g.save();g.textBaseline='middle';g.textAlign='left';
       for(const [owner,b] of alive(now)){
         const a=actors.find(x=>x.id===owner);if(!a)continue;
@@ -30,7 +30,7 @@ export function createNeedFx(look:(item:string)=>ItemLook){
         // Hunger and tiredness speak for themselves: only the icons.
         const title=b.items.every(i=>i.item.startsWith('need:'))?'':'Falta',parts=b.items.map(i=>({...i,text:i.count>1?'×'+i.count:''}));
         const width=pad*2+g.measureText(title).width+parts.reduce((w,p)=>w+pad*.6+icon+(p.text?g.measureText(p.text).width:0),0);
-        const height=icon+pad*1.4,cx=(a.x+.5)*t,x=Math.max(2,Math.min(canvas.width-width-2,cx-width/2)),y=Math.max(2,a.y*t-t*1.15-height),mid=y+height/2;
+        const height=icon+pad*1.4,cx=(a.x+.5)*t,x=Math.max(2,Math.min(wide-width-2,cx-width/2)),y=Math.max(2,a.y*t-t*1.15-height),mid=y+height/2;
         g.globalAlpha=!b.held&&age>NEED_LIFE-400?(NEED_LIFE-age)/400:1;
         // It keeps pulsing from its tip while it is up.
         const beat=Math.sin(now/175)**2;

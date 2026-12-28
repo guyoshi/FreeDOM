@@ -5,6 +5,8 @@ import {propBounds} from './tileset-pack.ts';
 const saveSchema=z.strictObject({tick:z.number().int().min(0),trees:z.record(z.string(),z.array(z.number().int().min(0)).max(32))});
 export type OrchardSave=z.infer<typeof saveSchema>;
 type FruitVisual={i:number;x:number;y:number;size:number;image:string;ripe:boolean};
+/** Stable pseudo-random 0..1 from a string, so each tree and slot keeps its own rhythm. */
+const jitter=(seed:string)=>{let h=2166136261;for(let i=0;i<seed.length;i++){h^=seed.charCodeAt(i);h=Math.imul(h,16777619);}return ((h>>>0)%1000)/1000;};
 export class Orchard{
   private state:OrchardSave;
   private project:Project;
@@ -22,7 +24,7 @@ export class Orchard{
     for(const map of maps){
       const entries=this.entries(map),active=new Set(entries.map(e=>e.key));
       for(const key of Object.keys(this.state.trees))if(key.startsWith(map.id+'/')&&!active.has(key))delete this.state.trees[key];
-      for(const e of entries)if(this.state.trees[e.key]?.length!==e.fruit.slots.length)this.state.trees[e.key]=e.fruit.slots.map(()=>this.state.tick);
+      for(const e of entries)if(this.state.trees[e.key]?.length!==e.fruit.slots.length)this.state.trees[e.key]=e.fruit.slots.map((s,i)=>this.state.tick-Math.floor(jitter(e.key+':'+i)*(e.fruit.growTicks+e.fruit.ripenTicks+s.delay)));
     }
   }
   private slots(e:ReturnType<Orchard['entries']>[number]){
@@ -40,7 +42,7 @@ export class Orchard{
   harvest(map:Scene,id:string,commit:boolean):{item:string;from:Point}[]{
     const e=this.entries(map).find(e=>'tag-p-'+e.p.id===id);if(!e)return [];
     const ripe=this.slots(e).filter(s=>s.ripe);
-    if(commit)for(const s of ripe)this.state.trees[e.key][s.i]=this.state.tick;
+    if(commit)for(const s of ripe)this.state.trees[e.key][s.i]=this.state.tick+Math.floor(jitter(e.key+':'+s.i+':'+this.state.tick)*e.fruit.growTicks);
     return ripe.map(s=>({item:e.fruit.item,from:{x:s.x,y:s.y}}));
   }
 }

@@ -25,7 +25,7 @@ import {createCollectFx} from './collect-fx.ts';
 import {createNeedFx} from './need-fx.ts';
 import {createGameSfx} from './game-sfx.ts';
 import type {PropFx} from './canvas.ts';
-import {drawScene,cellAt} from './canvas.ts';
+import {drawScene,cellAt,warmScene} from './canvas.ts';
 import {yardPicture,artVersion} from '../runtime-phaser/house-art.ts';
 import {newHouse,placeProblem,HOUSE_GROUND,HOUSE_PATH,DOOR_X} from '../core/houses.ts';
 import {doorMotion} from '../runtime-phaser/door-motion.ts';
@@ -37,6 +37,7 @@ import type {ActorAnimation} from '../core/event-world.ts';
 import {Parallels} from '../core/parallel.ts';
 import {screenEffects} from '../runtime-phaser/extensions.ts';
 import {startStorm} from './weather-fx.ts';
+import {skyColor,isNight} from '../core/weather.ts';
 import {systemsOn} from './systems-view.ts';
 import {controlsOf} from '../core/input.ts';
 import {projectSettings} from '../core/model.ts';
@@ -67,7 +68,8 @@ export function simView(app:App):Node[]{
   playMusic(doc.project.settings?.music);
   const fresh=()=>{game=new Game(doc.project,doc.rules);built=signature;log.length=0;selected=game.playerId;resetEventState();};
   if(signature!==built||!game){try{game=null;fresh();}catch(e){app.message(e);return [h('div',{className:'panel'},h('p',{},'O teste não pôde começar.'),iconButton('back','Voltar ao mapa',()=>app.go('scene'),{},true))];}}
-  const canvas=h('canvas'),tip=h('div',{className:'order-tip',hidden:true}),info=h('div'),logList=h('ul',{className:'log'});
+  /* `canvas` is the box of the whole map (camera, pointer, anchors); `surface` only paints the part on screen. */
+  const canvas=h('div',{className:'world'}),surface=h('canvas'),night=h('canvas',{className:'night'}),above=h('canvas',{className:'above'}),tip=h('div',{className:'order-tip',hidden:true}),info=h('div'),logList=h('ul',{className:'log'});
   const orders=systemsOn().includes('orders'),names=()=>new Map(game!.characters().map(c=>[c.id,c.name]));
   game!.variables=()=>eventRunner().read();
   const effects=overlays=screenEffects(()=>canvas),hops=new Map<string,number>();
@@ -112,7 +114,7 @@ export function simView(app:App):Node[]{
   /** Footsteps are heard only near the middle of a zoomed-in view. */
   const earshot=(x:number,y:number)=>{
     const g=game!,cx=(.5-cam.x/(cam.zoom*100))*g.map.width-.5,cy=(.5-cam.y/(cam.zoom*100))*g.map.height-.5;
-    return Math.max(0,Math.min(1,cam.zoom-1.4))*Math.max(0,1-Math.hypot(x-cx,y-cy)/7);
+    return Math.max(0,Math.min(1,(cam.zoom*(canvas.offsetWidth/g.map.width||28)-42)/16))*Math.max(0,1-Math.hypot(x-cx,y-cy)/7);
   };
   /** Residents crossing their doors, and those already inside. */
   const doors=new Map<string,{house:string;entering:boolean;start:number}>();
@@ -205,7 +207,7 @@ export function simView(app:App):Node[]{
     }),...game!.pieces().map(i=>{
       const s=i.placement!.stages[0],gate=i.piece!.shape==='gate',pack=doc.project.packs?.find(q=>q.id===s.pack);
       const single=i.piece!.shape==='single',prop=pack?.props.find(q=>q.id===(single?s.prop:s.prop+(gate?'-h':'-10'))),image=pack?.images.find(q=>q.id===prop?.image);
-      return {id:i.id,name:i.name,single,cost:i.piece!.cost,art:prop&&image?{src:image.src,x:prop.x,y:prop.y,columns:image.columns,rows:image.rows}:undefined};
+      return {id:i.id,name:i.name,single,tab:i.piece!.tab,cost:i.piece!.cost,art:prop&&image?{src:image.src,x:prop.x,y:prop.y,columns:image.columns,rows:image.rows}:undefined};
     })],
     checkPiece:(id:string,at:Point)=>game!.pieceProblem(id,at),
     placePiece:(id:string,at:Point)=>{game!.placePiece(id,at);
@@ -226,11 +228,43 @@ export function simView(app:App):Node[]{
     const held=hud?.placingItem();
     return held&&over&&game!.fitsPlot(held,over)?[{x:over.x,y:over.y,w:1,h:1,kind:'ok' as const,icon:itemIcon(held)}]:[];
   };
-  const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[fx.busy(g,list),loot.busy(),need.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
+  const draw=(seconds=0,force=true)=>{const view=frameView(),light=ambient||skyNow();rainNow();if(!view)return;const g=game!,list=actors(seconds).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,view,light,playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[fx.busy(g,list),loot.busy(),need.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
     // The box keeps the map's own proportion, so tiles and characters are never stretched.
-    canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.maxHeight='calc(100dvh - 20px)';drawScene(canvas,doc.project,openGates(g.map,list),{actors:list,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:!doc.project.economy,selected,houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});fx.draw(canvas,g,list);/* Name tags and balloons are fixed-size on screen: the count goes above them. */const px=g.map.width*g.map.tileSize/(canvas.clientWidth||g.map.width*g.map.tileSize);loot.draw(canvas,g.map.tileSize,list,id=>doc.project.economy?(alertOf(id)?84:36)*px:0);need.draw(canvas,g.map.tileSize,list);};
+    const over=drawScene(surface,doc.project,openGates(g.map,list),{layers:{light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:!doc.project.economy,selected,houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined});fx.draw(over,g,list);/* Name tags and balloons are fixed-size on screen: the count goes above them. */const px=g.map.width*g.map.tileSize/(canvas.clientWidth||g.map.width*g.map.tileSize);loot.draw(over,g.map.tileSize,list,id=>doc.project.economy?(alertOf(id)?84:36)*px:0);need.draw(over,g.map.tileSize,list,g.map.width*g.map.tileSize);};
   let ambient='';
   app.repaint=()=>draw();
+  canvas.append(surface,night,above);
+  /** The part of the map being painted, kept while the screen stays inside it so panning is cheap. */
+  let seen:{x:number;y:number;w:number;h:number;scale:number;map:string}|undefined;
+  const frameView=()=>{
+    const map=game!.map,parent=canvas.parentElement;if(!parent)return;
+    const box=canvas.getBoundingClientRect(),vp=parent.getBoundingClientRect(),cell=box.width/map.width;if(!cell)return;
+    const left=Math.max(0,Math.floor((vp.left-box.left)/cell)),top=Math.max(0,Math.floor((vp.top-box.top)/cell));
+    const right=Math.min(map.width,Math.ceil((vp.right-box.left)/cell)),bottom=Math.min(map.height,Math.ceil((vp.bottom-box.top)/cell));
+    const light=playerPrefs().quality==='leve',sharp=Math.ceil(Math.min(light?1:2,cell*(devicePixelRatio||1)/map.tileSize*(light?.75:1))*4)/4;
+    if(!seen||seen.map!==game!.mapId||left<seen.x||top<seen.y||right>seen.x+seen.w||bottom>seen.y+seen.h||Math.abs(sharp-seen.scale)>.3||seen.w>right-left+14){
+      const x=Math.max(0,left-3),y=Math.max(0,top-3),w=Math.min(map.width,right+3)-x,h=Math.min(map.height,bottom+3)-y;
+      seen={x,y,w,h,map:game!.mapId,scale:Math.min(sharp,4096/(w*map.tileSize),4096/(h*map.tileSize))};
+    }
+    for(const layer of [surface,night,above])Object.assign(layer.style,{left:seen.x/map.width*100+'%',top:seen.y/map.height*100+'%',width:seen.w/map.width*100+'%',height:seen.h/map.height*100+'%'});
+    return seen;
+  };
+  /* The sky: daylight by the game clock, darker under rain; it changes gradually. */
+  let sky='',skyAt=0,storm='' as '' |'rain'|'storm';
+  const skyNow=()=>{
+    const rules=doc.project.settings?.sky;if(!rules)return '';
+    const target=rules.dayNight?skyColor(game!.hour,game!.weather):skyColor(12,game!.weather),now=performance.now();
+    if(!sky){sky=target;skyAt=now;}
+    else if(now-skyAt>150){
+      const step=Math.min(1,(now-skyAt)/2500);skyAt=now;
+      sky='#'+[1,3,5].map(k=>{const a=parseInt(sky.slice(k,k+2),16),b=parseInt(target.slice(k,k+2),16),next=Math.round(a+(b-a)*step);return (next===a&&a!==b?a+Math.sign(b-a):next).toString(16).padStart(2,'0');}).join('');
+    }
+    return sky;
+  };
+  const rainNow=()=>{
+    const weather=game!.weather,want=weather==='clear'?'':weather;if(!doc.project.settings?.sky?.weather||want===storm||!canvas.parentElement)return;
+    stopStorm?.();storm=want;stopStorm=want?startStorm(canvas.parentElement,()=>paused,{storm:want==='storm',sky:0}):undefined;
+  };
   stage.head=(entityId,speaker)=>{
     const g=game!,who=actors(0).find(c=>entityId?c.id===entityId:c.name===speaker);
     if(!who||!canvas.isConnected)return;
@@ -349,7 +383,10 @@ export function simView(app:App):Node[]{
 
   // Camera: close to the characters, zoom with limits, smooth pan by
   // screen edge, WASD/arrows or the right analog stick.
-  const cam={x:0,y:0,zoom:1.55,tx:0,ty:0,tzoom:1.55,keys:new Set<string>(),mx:-1,my:-1};
+  const cam={x:0,y:0,zoom:1.55,tx:0,ty:0,tzoom:1.55,keys:new Set<string>(),mx:-1,my:-1,placed:false};
+  /** Zoom is limited by the size of a tile on screen, so it feels the same on any map size. */
+  const TILE_MIN=34,TILE_START=56,TILE_MAX=96;
+  const tileAt1=()=>canvas.offsetWidth/game!.map.width;
   // The view never leaves the map: zoom at least fills the screen, pan stops at the edges.
   const pan=(x:number,y:number,zoom:number)=>{
     const view=canvas.parentElement,w=canvas.offsetWidth,h=canvas.offsetHeight;
@@ -358,33 +395,44 @@ export function simView(app:App):Node[]{
   };
   const clampCam=()=>{
     const view=canvas.parentElement,w=canvas.offsetWidth,h=canvas.offsetHeight;
-    const fill=view&&w&&h?Math.max(1,view.clientWidth/w,view.clientHeight/h):1;
-    cam.tzoom=Math.max(fill,Math.min(Math.max(fill,2.6),cam.tzoom));
+    const fill=view&&w&&h?Math.max(1,view.clientWidth/w,view.clientHeight/h):1,base=w?tileAt1():0;
+    if(base){const least=Math.max(fill,TILE_MIN/base);cam.tzoom=Math.max(least,Math.min(Math.max(least,TILE_MAX/base),cam.tzoom));}
     const p=pan(cam.tx,cam.ty,cam.tzoom);cam.tx=p.x;cam.ty=p.y;};
   addEventListener('keydown',e=>{if(canvas.isConnected)cam.keys.add(e.key.toLowerCase());},{signal:listeners.signal});
   addEventListener('keyup',e=>cam.keys.delete(e.key.toLowerCase()),{signal:listeners.signal});
   canvas.addEventListener('wheel',e=>{e.preventDefault();cam.tzoom*=e.deltaY<0?1.1:.9;clampCam();},{passive:false});
   // Edge scroll only over the map itself, so reaching for a HUD button does not move the camera.
-  addEventListener('pointermove',e=>{const map=e.target===canvas||e.target===canvas.parentElement;cam.mx=map?e.clientX/innerWidth:-1;cam.my=map?e.clientY/innerHeight:-1;},{signal:listeners.signal});
+  addEventListener('pointermove',e=>{const map=canvas.contains(e.target as Node)||e.target===canvas.parentElement;cam.mx=map?e.clientX/innerWidth:-1;cam.my=map?e.clientY/innerHeight:-1;},{signal:listeners.signal});
   document.documentElement.addEventListener('pointerleave',()=>{cam.mx=cam.my=-1;},{signal:listeners.signal});
+  /** The first look is at the people, not at the middle of the sea. */
+  const placeCam=()=>{
+    const g=game!;canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.aspectRatio=g.map.width+' / '+g.map.height;
+    if(cam.placed||!canvas.offsetWidth)return;
+    const people=g.characters().filter(c=>!c.hidden);
+    const at=g.observer&&people.length?{x:people.reduce((n,c)=>n+c.x,0)/people.length,y:people.reduce((n,c)=>n+c.y,0)/people.length}:g.position;
+    cam.tzoom=TILE_START/tileAt1();clampCam();cam.zoom=cam.tzoom;
+    cam.tx=(.5-(at.x+.5)/g.map.width)*cam.zoom*100;cam.ty=(.5-(at.y+.5)/g.map.height)*cam.zoom*100;clampCam();cam.x=cam.tx;cam.y=cam.ty;cam.placed=true;
+    canvas.style.transform=`translate(${cam.x}%,${cam.y}%) scale(${cam.zoom})`;
+  };
   const moveCam=(seconds:number)=>{
-    if(paused||menu.open||drag)return;
+    placeCam();if(paused||menu.open||drag)return;
     let dx=(cam.keys.has('d')||cam.keys.has('arrowright')?1:0)-(cam.keys.has('a')||cam.keys.has('arrowleft')?1:0);
     let dy=(cam.keys.has('s')||cam.keys.has('arrowdown')?1:0)-(cam.keys.has('w')||cam.keys.has('arrowup')?1:0);
     if(cam.mx>=0&&cam.mx<.04)dx-=1;if(cam.mx>.96)dx+=1;
     if(cam.my>=0&&cam.my<.04)dy-=1;if(cam.my>.96)dy+=1;
     const pad=navigator.getGamepads?.()[0];
     if(pad){const ax=pad.axes[2]??0,ay=pad.axes[3]??0;if(Math.abs(ax)>.18)dx+=ax;if(Math.abs(ay)>.18)dy+=ay;}
-    cam.tx-=dx*55*seconds;cam.ty-=dy*42*seconds;clampCam();
+    const across=canvas.offsetWidth||1;cam.tx-=dx*850/across*100*seconds;cam.ty-=dy*700/(canvas.offsetHeight||1)*100*seconds;clampCam();
     const k=1-Math.exp(-seconds*6);
     cam.x+=(cam.tx-cam.x)*k;cam.y+=(cam.ty-cam.y)*k;cam.zoom+=(cam.tzoom-cam.zoom)*k;
     // While zooming the drawn zoom lags the target, so the drawn pan is limited too.
     Object.assign(cam,pan(cam.x,cam.y,cam.zoom));
     canvas.style.transform=`translate(${cam.x}%,${cam.y}%) scale(${cam.zoom})`;
   };
-  let last=0,cell='';
+  let last=0,cell='',warmed=0;
   const loop=(now:number)=>{
     const seconds=last?Math.min(.1,(now-last)/1000):0;last=now;
+    if(canvas.isConnected&&seen&&now-warmed>120){warmed=now;warmScene(doc.project,game!.map,seen);}
     if(menu.open||!canvas.isConnected)padCursor.frame(0,false,look);
     if(canvas.isConnected&&!menu.open){
       const vx=(input?.isDown('right')?1:0)-(input?.isDown('left')?1:0),vy=(input?.isDown('down')?1:0)-(input?.isDown('up')?1:0);
@@ -683,7 +731,7 @@ export function simView(app:App):Node[]{
         // No name over someone who is behind a closed door.
         const d=doors.get(id);if(!who||!box.width||d?.entering&&doorMotion(true,performance.now()-d.start).done)return;
         const cell=box.width/g.map.width;return {x:box.left-frame.left+who.x*cell,y:box.top-frame.top+who.y*cell,cell};},
-      clock:()=>({day:game!.day,hour:game!.hour}),
+      clock:()=>({day:game!.day,hour:game!.hour,sky:doc.project.settings?.sky?({clear:isNight(game!.hour)?'🌙':'☀️',rain:'🌧️',storm:'⛈️'})[game!.weather]:undefined}),
       zoom:by=>{cam.tzoom*=by>0?1.2:1/1.2;clampCam();},
       focus:id=>{const g=game!,who=g.characters().find(c=>c.id===id);if(!who)return;
         cam.tx=(.5-(who.x+.5)/g.map.width)*cam.tzoom*100;cam.ty=(.5-(who.y+.5)/g.map.height)*cam.tzoom*100;clampCam();},
@@ -722,7 +770,7 @@ export function simView(app:App):Node[]{
   viewport.addEventListener('pointerdown',e=>{if(e.target===viewport)release();});
   viewport.addEventListener('click',e=>{if((e.target as Element).closest?.('button'))sounds.play('clique');},true);
   const startup=findRecipe(doc.recipes,doc.project.scene.startEffectsId??'');
-  if(startup?.steps.some(s=>s.action==='weather.set'&&s.weather==='rain'))
+  if(!doc.project.settings?.sky?.weather&&startup?.steps.some(s=>s.action==='weather.set'&&s.weather==='rain'))
     requestAnimationFrame(()=>{stopStorm=startStorm(viewport,()=>paused);});
   return [h('div',{className:'stage play-stage'},bar,viewport,h('p',{className:'muted'},'Usa os controles definidos em Sistemas; duas direções juntas andam na diagonal, Esc pausa. Toque e clique para andar: no ▶ Play.'),menu),h('div',{className:'panel debug'},h('h3',{},'Debug'),info,logList)];
 }

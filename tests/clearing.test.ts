@@ -17,7 +17,8 @@ test('tall grass is cut with the sickle before digging, and paths are never dug'
   assert.equal(g.preparationCells(tall,tall).length,1);
   const again=new Game(doc.project,doc.rules,g.save());
   assert.equal(again.map.overlays![tall.y*again.map.width+tall.x],'');
-  const path=map.paths![0].points[3],on={x:Math.floor(path.x),y:Math.floor(path.y)};
+  const on=cells.find(p=>g.preparationCells(p,p).length===1&&(p.x!==tall.x||p.y!==tall.y))!;
+  g.map.overlays![on.y*g.map.width+on.x]='ilha:caminho';
   assert.equal(g.preparationCells(on,on).length,0);
   assert.throws(()=>g.placeItem('semente-macieira',on),/caminho/);
 });

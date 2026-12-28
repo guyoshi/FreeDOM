@@ -14,7 +14,7 @@ export const economySchema=z.strictObject({
   currencies:z.array(z.strictObject({id,name:z.string().min(1).max(30),icon:z.string().min(1).max(8),initial:amount})).max(4),
   items:z.array(z.strictObject({id,name:z.string().min(1).max(40),icon:z.string().min(1).max(8),
     /** Built straight from materials (fences, gates): never in the inventory, returns its cost when removed. */
-  piece:z.strictObject({group:id,shape:z.enum(['fence','gate','single']),cost:z.array(z.strictObject({item:id,count:z.number().int().min(1).max(999)})).min(1).max(8)}).optional(),
+  piece:z.strictObject({group:id,shape:z.enum(['fence','gate','single']),cost:z.array(z.strictObject({item:id,count:z.number().int().min(1).max(999)})).min(1).max(8),/** Tab of the build menu. */ tab:z.enum(['fabricacao','estruturas','decoracao']).optional()}).optional(),
   category:z.enum(['crop','material','crafted','seed','tool','other']),price:amount.optional(),image:z.string().startsWith('data:image/png;base64,').max(200000).optional(),
     /** A character may eat it from its bag, gaining these. */
     eat:z.array(z.strictObject({attribute:id,delta:z.number().int()})).max(10).optional(),placement:placementSchema.optional()})).max(1000),

@@ -29,7 +29,10 @@ export function settingsWindow(close:()=>void,redraw:()=>void,notice:string,keys
     div('gh-setcol',div('gh-sec','Som'),volume('Geral','master'),volume('Música','music'),volume('Ambiente','ambience'),volume('Efeitos','sfx'),volume('Som das falas','voice'),
       div('gh-sec','Tela'),choice('Modo',[['Cheia',true],['Janela',false]],!!document.fullscreenElement,full=>{
         void (full?document.documentElement.requestFullscreen():document.exitFullscreen()).then(redraw,()=>{});}),
-      choice('Tamanho da interface',[['90%',90],['100%',100],['115%',115]] as [string,90|100|115][],prefs.uiScale,uiScale=>setPlayerPrefs({uiScale}))),
+      choice('Tamanho da interface',[['90%',90],['100%',100],['115%',115]] as [string,90|100|115][],prefs.uiScale,uiScale=>setPlayerPrefs({uiScale})),
+      div('gh-sec','Desempenho'),
+      choice('Imagem',[['Nítida','alta'],['Leve','leve']] as [string,'alta'|'leve'][],prefs.quality,quality=>setPlayerPrefs({quality})),
+      choice('Luz de postes e fogo',yesNo,prefs.lamps,lamps=>setPlayerPrefs({lamps}))),
     div('gh-setcol',div('gh-sec','Jogo'),
       choice('Velocidade do texto',[['Lenta','slow'],['Normal','normal'],['Na hora','instant']] as [string,'slow'|'normal'|'instant'][],prefs.textSpeed,textSpeed=>setPlayerPrefs({textSpeed})),
       choice('Mostrar nomes',yesNo,prefs.showNames,showNames=>setPlayerPrefs({showNames})),

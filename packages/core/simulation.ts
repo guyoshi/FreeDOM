@@ -278,8 +278,7 @@ export class Simulation{
     const safe=preciseFoot?Math.floor(preciseFoot.x)===to.x&&Math.floor(preciseFoot.y)===to.y&&this.collision.boxFree(...footBox(preciseFoot)):this.collision.passable(to);
     if(!me||!safe||world.entities.some(e=>e.id!==agentId&&key(e)===key(to)))return false;
     for(const o of [...this.queue.orders])if((o.assignee??o.input.agentId)===agentId)this.queue.cancel(o.seq);
-    me.x=to.x;me.y=to.y;
-    this.world=new World({...this.project,scene:{...this.project.scene,blocked:[...new Map([...this.project.scene.blocked,...[...this.objects.values()].filter(o=>!usesArtCollision(this.project.scene,o))].map(p=>[key(p),{x:p.x,y:p.y}])).values()]}},world);
+    this.world.relocate(agentId,to,[...new Map([...this.project.scene.blocked,...[...this.objects.values()].filter(o=>!usesArtCollision(this.project.scene,o))].map(p=>[key(p),{x:p.x,y:p.y}])).values()]);
     return true;
   }
   /** Characters with a speed skip ticks; one cell per tick is the fastest a simulated one walks. */

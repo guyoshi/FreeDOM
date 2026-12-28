@@ -4,7 +4,7 @@ import {padButton} from '../core/input.ts';
 import {playerPrefs} from './prefs.ts';
 import {bindingOf} from '../core/key-bindings.ts';
 const SPEED={slow:420,normal:720,fast:1100},DEAD=.2;
-export function createPadCursor(canvas:HTMLCanvasElement){
+export function createPadCursor(canvas:HTMLElement){
   const dot=document.createElement('div');dot.className='pad-cursor';dot.hidden=true;document.body.append(dot);
   let x=-1,y=-1,pressed=false,was=false,art='';
   const send=(type:string,target:Element)=>target.dispatchEvent(new PointerEvent(type,{bubbles:true,button:0,pointerId:9999,pointerType:'mouse',clientX:x,clientY:y}));

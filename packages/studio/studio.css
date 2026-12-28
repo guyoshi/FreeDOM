@@ -27,7 +27,7 @@ main{flex:1;min-height:0;display:flex;gap:12px;padding:0 12px 12px;align-items:s
 .view-start .start{flex:1;max-width:880px;margin:0 auto}
 .viewport{flex:1;min-height:260px;overflow:auto;background:var(--drop);border:2px solid var(--line);border-radius:16px;padding:10px}
 .view-play .viewport{display:flex}.view-play canvas{margin:auto;max-width:100%;height:auto}
-canvas{display:block;touch-action:none;image-rendering:pixelated;border-radius:6px}.viewport canvas{cursor:crosshair}
+canvas{display:block;touch-action:none;image-rendering:pixelated;border-radius:6px}.viewport canvas,.viewport .world{cursor:crosshair}
 .tools{padding-bottom:4px}
 .muted{color:var(--muted);margin:4px 0 8px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
@@ -93,7 +93,7 @@ main{gap:10px;padding:10px}
 .tool-sep{width:1px;align-self:stretch;background:var(--line);margin:4px 2px}
 .zoom-label{min-width:48px;text-align:center;color:var(--muted);font-weight:700}
 .viewport{display:flex;background:radial-gradient(720px 460px at 50% 42%,#2b2360 0,#141126 62%);border-width:1px}
-.viewport canvas{margin:auto;box-shadow:0 18px 48px #0009;border-radius:8px}
+.viewport canvas,.viewport .world{margin:auto;box-shadow:0 18px 48px #0009;border-radius:8px}
 .statusbar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:6px 12px;background:#1d1938e8;border:1px solid var(--line);border-radius:12px;color:var(--muted);font-size:12px}
 .statusbar label{margin:0;color:var(--text)}
 .swatches{gap:8px}
@@ -115,7 +115,9 @@ main{gap:10px;padding:10px}
 
 /* Play test: fullscreen 1080p frame */
 .play-viewport{align-items:center;justify-content:center;background:#0d0a1e}
-.play-viewport canvas{margin:auto;image-rendering:auto}
+.play-viewport .world{position:relative;flex:none;max-width:100%;max-height:calc(100dvh - 20px);touch-action:none}
+.play-viewport .world>canvas.night{mix-blend-mode:multiply;image-rendering:auto;pointer-events:none}.play-viewport .world>canvas.above{pointer-events:none}
+.play-viewport .world>canvas{position:absolute;margin:0;max-width:none;height:auto;box-shadow:none;border-radius:0;image-rendering:auto;cursor:inherit}
 :fullscreen .play-stage{height:100dvh}
 :fullscreen .play-viewport{flex:1}
 :fullscreen main{padding:0}
@@ -260,6 +262,8 @@ body.playing #view .play-viewport{border:0;border-radius:0;padding:0;background:
 *:has(>textarea[placeholder*="folhas caindo"]){display:none!important}
 
 .play-viewport{overflow:hidden}
-.play-viewport canvas{transform-origin:center;will-change:transform}
+.play-viewport .world{transform-origin:center;will-change:transform}
 .order-tip{position:fixed;z-index:50;transform:translateX(-50%);pointer-events:none;background:#fff8e8;color:#2b2250;border:2px solid #2b2250;border-radius:999px;padding:4px 12px;font-weight:800;font-size:14px;white-space:nowrap}
 .order-tip[hidden]{display:none}
+.map-wrap .world{position:relative;flex:none}
+.map-wrap .world>canvas{position:absolute;margin:0;max-width:none;box-shadow:none}

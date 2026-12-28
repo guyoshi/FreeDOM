@@ -55,7 +55,7 @@ export type HudHost={
   people:()=>HudPerson[];
   /** Top left of the cell a character is drawn on, and the cell size, inside the HUD's parent. */
   anchor:(id:string)=>{x:number;y:number;cell:number}|undefined;
-  clock:()=>{day:number;hour:number};
+  clock:()=>{day:number;hour:number;sky?:string};
   /** Camera: one step closer or further, and go to a resident. */
   zoom?:(step:number)=>void;focus?:(id:string)=>void;
   paused:()=>boolean;togglePause:()=>void;speed:()=>number;setSpeed:(index:number)=>void;
@@ -438,7 +438,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   };
   let drawn='',keyboard=false;
   const render=()=>{
-    const {day,hour}=host.clock(),store=host.store(),list=host.people(),/* A dialogue has the screen: the character's card steps aside. */selected=host.blocked()&&screen!=='shop'?undefined:list.find(p=>p.id===host.selected());
+    const {day,hour,sky}=host.clock(),store=host.store(),list=host.people(),/* A dialogue has the screen: the character's card steps aside. */selected=host.blocked()&&screen!=='shop'?undefined:list.find(p=>p.id===host.selected());
     if(ordering&&ordering!==selected?.id){ordering='';orderOptions=[];orderStatus='';}
     const time=`${String(Math.floor(hour)).padStart(2,'0')}:${String(Math.floor(hour%1*6)*10).padStart(2,'0')}`;
     // Rebuild only on change, so clicks and focus are not lost every turn.
@@ -452,7 +452,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const speedButton=(name:'pause'|'play'|'fast',label:string,on:boolean,fn:()=>void)=>button('gh-speed'+(on?' on':''),label,()=>{fn();render();},icon(name,18));
     top.replaceChildren(
       div('gh-money',...host.economy.currencies.map(c=>{const s=span('gh-coin');s.title=c.name;const mark=span('');if(c.id==='coins')mark.innerHTML=coin;else if(c.id==='shells')mark.innerHTML=shell;else mark.textContent=c.icon;const p=purse(c.id,store.money[c.id]??0);p.text=document.createTextNode(String(p.shown));p.pill=s;s.append(mark,p.text);return s;})),
-      div('gh-clock',span('',`Dia ${day} · ${time}`),
+      div('gh-clock',span('',`Dia ${day} · ${time}${sky?' '+sky:''}`),
         speedButton('pause','Pausar',host.paused(),()=>host.togglePause()),
         speedButton('play','Velocidade normal',!host.paused()&&host.speed()===0,()=>host.setSpeed(0)),
         speedButton('fast','Velocidade rápida',!host.paused()&&host.speed()===1,()=>host.setSpeed(1))));

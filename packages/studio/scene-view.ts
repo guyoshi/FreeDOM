@@ -35,50 +35,71 @@ export function showOnMap(mapId:string,entityId:string){openMap(mapId);settings.
 export function sceneView(app:App):Node[]{
   const doc=history.current,project=doc.project,s=scene(project),set=project.tilesets?.find(t=>t.id===selection.tileset)??project.tilesets?.[0];
   if(set)selection.tileset=set.id;else settings.useTileset=false;
-  if(fittedFor!==s.id){fittedFor=s.id;settings.zoom=Math.max(.4,Math.min(1.6,Math.min(900/(s.width*s.tileSize),620/(s.height*s.tileSize))));}
-  const canvas=h('canvas');canvas.style.cursor=settings.mode==='chao'||settings.mode==='eventos'||settings.mode==='areas'||settings.tool==='select'?'crosshair':settings.tool==='packprop'?'copy':settings.tool==='erase'?'cell':'none';canvas.style.width=s.width*s.tileSize*settings.zoom+'px';
+  if(fittedFor!==s.id){fittedFor=s.id;settings.zoom=Math.max(.12,Math.min(1.6,Math.min(900/(s.width*s.tileSize),620/(s.height*s.tileSize))));}
+  const canvas=h('canvas');canvas.style.cursor=settings.mode==='chao'||settings.mode==='eventos'||settings.mode==='areas'||settings.tool==='select'?'crosshair':settings.tool==='packprop'?'copy':settings.tool==='erase'?'cell':'none';
   let preview:Project=project,start:{x:number;y:number}|null=null,last='',painting=true,hover:{x:number;y:number}|null=null;
   const current=()=>scene(preview);
-  const draw=()=>drawScene(canvas,preview,current(),{actorsAlpha:settings.mode==='eventos'?undefined:.35,collision:settings.tool==='collision',occluders:settings.tool==='shadow'||settings.tool==='unshadow',regions:(settings.mode==='eventos')&&settings.show,links:(settings.mode==='eventos')&&settings.show,grid:settings.grid,lights:settings.tool==='light'});
+  // Only the part of the map on screen is painted, and from far away only what matters to build:
+  // flat ground, what blocks the way, no night light and no names.
+  const sheet=h('div',{className:'world'},canvas);
+  let shown={x:0,y:0,w:s.width,h:s.height,scale:1,far:false};
+  const visible=()=>{
+    const parent=sheet.closest('.viewport');if(!parent)return;
+    const box=sheet.getBoundingClientRect(),vp=parent.getBoundingClientRect(),cell=box.width/s.width;if(!cell)return;
+    const x=Math.max(0,Math.floor((vp.left-box.left)/cell)-2),y=Math.max(0,Math.floor((vp.top-box.top)/cell)-2);
+    const w=Math.max(1,Math.min(s.width,Math.ceil((vp.right-box.left)/cell)+2)-x),high=Math.max(1,Math.min(s.height,Math.ceil((vp.bottom-box.top)/cell)+2)-y);
+    const far=cell<14,scale=Math.ceil(Math.min(2,cell*(devicePixelRatio||1)/s.tileSize)*8)/8;
+    shown={x,y,w,h:high,scale,far};
+    Object.assign(canvas.style,{left:x/s.width*100+'%',top:y/s.height*100+'%',width:w/s.width*100+'%',height:high/s.height*100+'%'});
+    return shown;
+  };
+  const overlay=()=>{
+    const g=canvas.getContext('2d')!,t=s.tileSize,scale=canvas.width/(shown.w*t);
+    g.setTransform(scale,0,0,scale,-shown.x*t*scale,-shown.y*t*scale);
+    return {g,t,scale};
+  };
+  const size=()=>{sheet.style.width=s.width*s.tileSize*settings.zoom+'px';sheet.style.height=s.height*s.tileSize*settings.zoom+'px';};
+  size();
+  const draw=()=>{const view=visible();if(!view)return;drawScene(canvas,preview,current(),{view,far:view.far,actorsAlpha:settings.mode==='eventos'?undefined:.35,collision:settings.tool==='collision',occluders:settings.tool==='shadow'||settings.tool==='unshadow',regions:(settings.mode==='eventos')&&settings.show,links:(settings.mode==='eventos')&&settings.show,grid:settings.grid,lights:settings.tool==='light'});};
   const drawSelection=()=>{
     if(!selectionRect||settings.tool!=='select')return;
-    const g=canvas.getContext('2d')!,t=s.tileSize,scale=canvas.width/(s.width*t);
-    g.setTransform(scale,0,0,scale,0,0);
+    const {g,t,scale}=overlay();
+    
     g.fillStyle='#ffc94d33';g.fillRect(selectionRect.x*t,selectionRect.y*t,selectionRect.w*t,selectionRect.h*t);
     g.strokeStyle='#ffc94d';g.lineWidth=2/scale;g.setLineDash([8/scale,5/scale]);
     g.strokeRect(selectionRect.x*t+1,selectionRect.y*t+1,selectionRect.w*t-2,selectionRect.h*t-2);g.setLineDash([]);
   };
   const drawAll=()=>{draw();drawSelection();
     if(settings.tool==='path'&&pathDraft.length){
-      const g=canvas.getContext('2d')!,t=s.tileSize,scale=canvas.width/(s.width*t);
-      g.setTransform(scale,0,0,scale,0,0);g.lineCap='round';g.lineJoin='round';
+      const {g,t,scale}=overlay();
+      g.lineCap='round';g.lineJoin='round';
       g.strokeStyle='#ffc94dcc';g.lineWidth=settings.pathWidth*t;
       g.beginPath();pathDraft.forEach((p,i)=>i?g.lineTo(p.x*t,p.y*t):g.moveTo(p.x*t,p.y*t));g.stroke();
       g.fillStyle='#211d3a';for(const p of pathDraft){g.beginPath();g.arc(p.x*t,p.y*t,5,0,Math.PI*2);g.fill();}
     }
     if(settings.mode==='eventos'&&settings.entity){
       const who=s.entities.find(x=>x.id===settings.entity);
-      if(who){const g=canvas.getContext('2d')!,t=s.tileSize,scale=canvas.width/(s.width*t);
-        g.setTransform(scale,0,0,scale,0,0);
+      if(who){const {g,t,scale}=overlay();
+        
         g.strokeStyle='#ffc94d';g.lineWidth=3/scale;
         g.strokeRect(who.x*t+2,who.y*t+2,t-4,t-4);
         g.beginPath();g.moveTo((who.x+.5)*t,who.y*t-8);g.lineTo((who.x+.5)*t-6,who.y*t-16);g.lineTo((who.x+.5)*t+6,who.y*t-16);g.closePath();
         g.fillStyle='#ffc94d';g.fill();}
     }
     if(settings.mode==='eventos'&&settings.cell&&!settings.entity){
-      const g=canvas.getContext('2d')!,t=s.tileSize,scale=canvas.width/(s.width*t);
-      g.setTransform(scale,0,0,scale,0,0);g.strokeStyle='#ffc94d';g.lineWidth=3/scale;
+      const {g,t,scale}=overlay();
+      g.strokeStyle='#ffc94d';g.lineWidth=3/scale;
       g.strokeRect(settings.cell.x*t+2,settings.cell.y*t+2,t-4,t-4);
     }
     if(areaDraft.length){
-      const g=canvas.getContext('2d')!,t=s.tileSize,scale=canvas.width/(s.width*t);
-      g.setTransform(scale,0,0,scale,0,0);g.strokeStyle='#ffc94d';g.lineWidth=2/scale;g.setLineDash([8/scale,5/scale]);
+      const {g,t,scale}=overlay();
+      g.strokeStyle='#ffc94d';g.lineWidth=2/scale;g.setLineDash([8/scale,5/scale]);
       g.beginPath();areaDraft.forEach((pt,i)=>i?g.lineTo(pt.x*t,pt.y*t):g.moveTo(pt.x*t,pt.y*t));g.stroke();g.setLineDash([]);
       g.fillStyle='#ffc94d';for(const pt of areaDraft){g.beginPath();g.arc(pt.x*t,pt.y*t,4,0,Math.PI*2);g.fill();}
     }
     if(hover&&!start){
-      const g=canvas.getContext('2d')!,t=s.tileSize,scale=canvas.width/(s.width*t);
-      g.setTransform(scale,0,0,scale,0,0);
+      const {g,t,scale}=overlay();
+      
       if(settings.tool==='packprop'){
         const found=props.find(x=>x.ref===settings.packProp);
         const image=found?.pack.images.find(im=>im.id===found.def.image);
@@ -223,7 +244,7 @@ export function sceneView(app:App):Node[]{
       case 'light':return [{type:'light.point',...at,radius:settings.radius,color:settings.light}];
     }
   };
-  const puffCell=(x:number,y:number)=>{const b=canvas.getBoundingClientRect();puffAt(b.left+(x+.5)/s.width*b.width,b.top+(y+.5)/s.height*b.height);};
+  const puffCell=(x:number,y:number)=>{const b=sheet.getBoundingClientRect();puffAt(b.left+(x+.5)/s.width*b.width,b.top+(y+.5)/s.height*b.height);};
   /** Sound of the current stroke; null for tools that neither place nor remove anything. */
   const strokeSound=():Sfx|null=>{
     if(settings.tool==='erase'||(!painting&&(isPencil()||settings.tool==='fill')))return 'puff';
@@ -385,16 +406,16 @@ export function sceneView(app:App):Node[]{
   canvas.addEventListener('dblclick',()=>{if(settings.tool==='path')finishPath();});
   canvas.onpointerdown=e=>{canvas.focus();
     if(settings.tool==='region'&&settings.areaShape==='polygon'&&e.button===0){
-      const box=canvas.getBoundingClientRect();
+      const box=sheet.getBoundingClientRect();
       areaDraft.push({x:(e.clientX-box.left)/box.width*s.width,y:(e.clientY-box.top)/box.height*s.height});
       canvas.focus();drawAll();return;
     }
     if(settings.tool==='path'&&e.button===0){
-      const box=canvas.getBoundingClientRect();
+      const box=sheet.getBoundingClientRect();
       pathDraft.push({x:(e.clientX-box.left)/box.width*s.width,y:(e.clientY-box.top)/box.height*s.height});
       canvas.focus();drawAll();return;
     }
-    canvas.setPointerCapture(e.pointerId);canvas.focus();const p=cellAt(canvas,e,s);start=p;last='';
+    canvas.setPointerCapture(e.pointerId);canvas.focus();const p=cellAt(sheet,e,s);start=p;last='';
     if(e.button===0){const obj=s.objects?.find(x=>x.x===p.x&&x.y===p.y);
       if(obj&&settings.mode!=='chao'){settings.object=obj.id;settings.dragObject=obj.id;settings.entity='';drawAll();return;}}
     if(e.button===2){const obj=s.objects?.find(x=>x.x===p.x&&x.y===p.y);
@@ -438,10 +459,10 @@ export function sceneView(app:App):Node[]{
   };
   canvas.oncontextmenu=e=>e.preventDefault();canvas.onpointerleave=()=>{hover=null;drawAll();};
   canvas.onpointermove=e=>{
-    const hp=cellAt(canvas,e,s);
+    const hp=cellAt(sheet,e,s);
     if(!hover||hover.x!==hp.x||hover.y!==hp.y){hover=hp;if(!start)drawAll();}
     if(!start)return;
-    const p=cellAt(canvas,e,s);
+    const p=cellAt(sheet,e,s);
     if(settings.tool==='select'&&selectStart){
       if(moving&&moveOrigin){
         const dx=Math.max(-moveOrigin.x,Math.min(s.width-moveOrigin.x-moveOrigin.w,p.x-selectStart.x));
@@ -482,7 +503,10 @@ export function sceneView(app:App):Node[]{
     dragProp='';scatter=false;settings.dragEntity='';settings.dragObject='';
     if(preview!==project)app.commit(d=>{d.project=preview;});else app.render();
   };
-  drawAll();
+  // The first paint needs the map on the page; after that, scrolling paints what came into view.
+  let due=0;
+  const later=()=>{due||=requestAnimationFrame(()=>{due=0;drawAll();});};
+  requestAnimationFrame(later);
   const run=(...c:SceneCommand[])=>app.commit(d=>{d.project=editMap(d.project,s.id,c);});
   const pick=(tool:Tool)=>{settings.tool=tool;app.render();};
   const centerOn=(x:number,y:number)=>{
@@ -490,18 +514,18 @@ export function sceneView(app:App):Node[]{
     viewport.scrollLeft=Math.max(0,x*cell-viewport.clientWidth/2+cell/2);
     viewport.scrollTop=Math.max(0,y*cell-viewport.clientHeight/2+cell/2);
   };
-  const zoom=(factor:number)=>{settings.zoom=Math.max(.25,Math.min(4,settings.zoom*factor));canvas.style.width=s.width*s.tileSize*settings.zoom+'px';paintRulers();};
+  const zoom=(factor:number)=>{settings.zoom=Math.max(.08,Math.min(4,settings.zoom*factor));size();paintRulers();drawAll();document.querySelectorAll('.zoom-label').forEach(el=>el.textContent=Math.round(settings.zoom*100)+'%');};
   const rulerTop=h('div',{className:'ruler ruler-top'}),rulerLeft=h('div',{className:'ruler ruler-left'});
   const paintRulers=()=>{
     const cell=s.tileSize*settings.zoom;
     rulerTop.replaceChildren(...Array.from({length:s.width},(_,i)=>{const c=h('span',{},cell>=22?String(i):'');c.style.width=cell+'px';return c;}));
     rulerLeft.replaceChildren(...Array.from({length:s.height},(_,i)=>{const c=h('span',{},cell>=22?String(i):'');c.style.height=cell+'px';return c;}));
-    rulerTop.style.display=rulerLeft.style.display=settings.ruler?'flex':'none';document.querySelectorAll('.ruler-corner').forEach(el=>(el as HTMLElement).style.display=settings.ruler?'block':'none');
+    const numbered=settings.ruler&&cell>=14;rulerTop.style.display=rulerLeft.style.display=numbered?'flex':'none';document.querySelectorAll('.ruler-corner').forEach(el=>(el as HTMLElement).style.display=numbered?'block':'none');
   };
-  const viewport=h('div',{className:'viewport'},h('div',{className:'map-wrap'},h('div',{className:'map-row'},h('span',{className:'ruler-corner'}),rulerTop),h('div',{className:'map-row'},rulerLeft,canvas)));
+  const viewport=h('div',{className:'viewport'},h('div',{className:'map-wrap'},h('div',{className:'map-row'},h('span',{className:'ruler-corner'}),rulerTop),h('div',{className:'map-row'},rulerLeft,sheet)));
   paintRulers();
   if(viewScroll.map===s.id)requestAnimationFrame(()=>{viewport.scrollLeft=viewScroll.left;viewport.scrollTop=viewScroll.top;});
-  viewport.addEventListener('scroll',()=>{viewScroll={map:s.id,left:viewport.scrollLeft,top:viewport.scrollTop};},{passive:true});
+  viewport.addEventListener('scroll',()=>{viewScroll={map:s.id,left:viewport.scrollLeft,top:viewport.scrollTop};later();},{passive:true});
   viewport.onwheel=e=>{if(e.ctrlKey){e.preventDefault();zoom(e.deltaY<0?1.15:1/1.15);}};
   const pan=(e:PointerEvent)=>{if(e.button!==1)return;e.preventDefault();const x=e.clientX+viewport.scrollLeft,y=e.clientY+viewport.scrollTop;const move=(m:PointerEvent)=>{viewport.scrollLeft=x-m.clientX;viewport.scrollTop=y-m.clientY;};const up=()=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);};addEventListener('pointermove',move);addEventListener('pointerup',up);start=null;};
   viewport.addEventListener('pointerdown',pan,true);
