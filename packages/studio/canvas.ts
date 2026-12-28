@@ -251,9 +251,9 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     // A warm breath around each flame and lamp; stronger the darker it is.
     const dark=1-parseInt(night.slice(1,3),16)/255;
     const warmth=(on=g,blend:GlobalCompositeOperation=split?'source-atop':'lighter')=>{on.globalCompositeOperation=blend;
-      for(const l of lamps){const x=(l.x+.5)*t,y=(l.y+.5)*t,r=l.radius*t*.55,warm=on.createRadialGradient(x,y,0,x,y,r);warm.addColorStop(0,'rgba(255,150,50,'+(.22*dark).toFixed(3)+')');warm.addColorStop(1,'rgba(255,150,50,0)');on.fillStyle=warm;on.fillRect(x-r,y-r,r*2,r*2);}
+      for(const l of lamps){const x=(l.x+.5)*t,y=(l.y+.5)*t,r=l.radius*t*.55,warm=on.createRadialGradient(x,y,0,x,y,r),tint=(l as {tint?:string}).tint,hue=tint?[1,3,5].map(k=>parseInt(tint.slice(k,k+2),16)):null,rgb=hue?hue.map(v=>Math.round(v*255/Math.max(1,...hue))).join(','):'255,150,50';warm.addColorStop(0,'rgba('+rgb+','+((tint?.3:.22)*dark).toFixed(3)+')');warm.addColorStop(1,'rgba('+rgb+',0)');on.fillStyle=warm;on.fillRect(x-r,y-r,r*2,r*2);}
       on.globalCompositeOperation='source-over';};
-    if(split)glow={key:JSON.stringify([dark.toFixed(2),lamps.map(l=>[l.x,l.y,l.radius])]),paint:on=>warmth(on,'lighter')};
+    if(split)glow={key:JSON.stringify([dark.toFixed(2),lamps.map(l=>[l.x,l.y,l.radius,l.color])]),paint:on=>warmth(on,'lighter')};
     const layer=options.layers?.light;
     if(layer){
       // Redrawn only when the light itself changes, not every time somebody takes a step.
@@ -332,7 +332,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
 /** Every light on a map: the ones placed by hand and the ones things give (fire, lamp posts). */
 export function lampsOf(project:Project,s:Scene){
   const packs=new Map((project.packs??[]).map(p=>[p.id,new Map(p.props.map(d=>[d.id,d]))]));
-  const lit=(s.packProps??[]).flatMap(p=>{const d=packs.get(p.pack)?.get(p.prop),radius=d?.glow??(d?.effect==='fire'?5:0);return radius?[{x:p.x,y:p.y-(d!.effect==='fire'?0:1),color:'#dcae72',radius}]:[];});
+  const lit=(s.packProps??[]).flatMap(p=>{const d=packs.get(p.pack)?.get(p.prop),radius=d?.glow??(d?.effect==='fire'?5:0);return radius?[{x:p.x,y:p.y-(d!.effect==='fire'||d!.ground?0:1),color:d!.glowColor??'#dcae72',radius,tint:d!.glowColor}]:[];});
   return [...s.light?.points??[],...lit];
 }
 /** Ambient colour plus point lights, multiplied over the scene by both renderers. */
