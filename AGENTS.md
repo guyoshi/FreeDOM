@@ -54,6 +54,9 @@ Logo oficial: monograma FD em docs/BRAND.md e public/brand/; abertura/carregamen
 
 - Organização da pasta do projeto (regra do criador, 28/12/2026): a raiz só tem o arquivo principal `<id>.freedom.json` e `README.md`. Backups/cópias antigas vão para `backups/`, documentos e referências para `docs/`, arte solta para `assets/`, pacotes de tileset em pasta própria (`tileset-<nome>/`). Nunca deixar vários `.freedom.json` soltos na raiz nem temporários (.crswap, .tmp); backup nasce direto em `backups/` e bagunça na raiz se organiza antes de entregar.
 
+## Lista de assets do jogo (regra obrigatória)
+Se o projeto tem `Projects/<id>/docs/ASSETS.md`, toda IA que criar, ligar no jogo, renomear, aprovar ou descartar um asset (arte, ícone, som, construção, personagem, item) atualiza esse arquivo no mesmo trabalho, inclusive o resumo. A tarefa não está concluída sem isso. Perguntas sobre "o que falta criar" são respondidas por ele, conferindo os arquivos reais.
+
 ## API de autoria e sprites v0.6
 - Projetos/módulos: docs/AUTHORING.md, npm run author -- catalogue; dry-run antes de escrever. Workspace exporta mapa/eventos/regras/módulos.
 - Templates/locale/presets: npm run compile:events; fonte autoral em pacote JSON, biblioteca compilada derivada.
