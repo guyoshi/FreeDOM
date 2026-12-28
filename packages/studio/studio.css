@@ -275,3 +275,5 @@ body.playing #view .play-viewport{border:0;border-radius:0;padding:0;background:
 .intro-layer{position:absolute;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:flex-end;padding:24px}
 .intro-layer[hidden]{display:none}
 .intro-layer button{opacity:.75}
+/* The layers of the view stack among themselves: they never cover the buttons around it. */
+.play-viewport{isolation:isolate}

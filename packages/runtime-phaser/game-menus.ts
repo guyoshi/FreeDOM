@@ -4,12 +4,12 @@ import {loadAudioPrefs,saveAudioPrefs,fullVolume} from '../core/audio-prefs.ts';
 import {defaultPlayerPrefs} from '../core/player-prefs.ts';
 import {playerPrefs,setPlayerPrefs} from './prefs.ts';
 /** What the running game offers in the pause menu. */
-export type MenuHost={save:()=>void;resume:()=>void;exit:{label:string;run:()=>void}};
+export type MenuHost={save:()=>void;resume:()=>void;restart?:()=>void;exit:{label:string;run:()=>void}};
 const storage=()=>{try{return localStorage;}catch{return undefined;}};
 export const settingsState=()=>JSON.stringify([playerPrefs(),loadAudioPrefs(storage()),typeof document!=='undefined'&&!!document.fullscreenElement]);
 export function pauseWindow(host:MenuHost,close:()=>void,settings:()=>void,notice:string){
   const item=(label:string,draw:Parameters<typeof icon>[0],run:()=>void,main=false)=>button('gh-pill'+(main?' yellow':''),label,run,icon(draw,24),label);
-  const box=windowBox('Pausa',close,notice,div('gh-menu',item('Continuar','play',close,true),item('Salvar','check',host.save),item('Configurações','routines',settings),item(host.exit.label,'left',host.exit.run)),
+  const box=windowBox('Pausa',close,notice,div('gh-menu',item('Continuar','play',close,true),item('Salvar','check',host.save),item('Configurações','routines',settings),host.restart?item('Recomeçar','flag',host.restart):null,item(host.exit.label,'left',host.exit.run)),
     div('gh-hints pad-only',hint('A','Escolher'),hint('B','Voltar')));
   box.classList.add('gh-pause');return box;
 }

@@ -19,7 +19,7 @@ export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky
     intensity+=Math.sign(target-intensity)*Math.min(Math.abs(target-intensity),dt/3);
     if(held!==rain.paused){if(held)rain.pause();else rain.play().catch(()=>{});}
     const volume=loadAudioPrefs(localStorage),prefs=playerPrefs();
-    rain.volume=Math.max(0,Math.min(1,.55*intensity*volume.master*volume.ambience));
+    rain.volume=Math.max(0,Math.min(1,.8*intensity*volume.master*volume.ambience));
     const w=host.clientWidth,h=host.clientHeight,half=prefs.quality==='leve'?.5:1;
     if(fx.width!==Math.round(w*half)||fx.height!==Math.round(h*half)){fx.width=Math.round(w*half);fx.height=Math.round(h*half);}
     g.setTransform(half,0,0,half,0,0);
@@ -39,7 +39,7 @@ export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky
       next-=dt;
       if(next<=0){
         next=6+Math.random()*10;flash=prefs.weather==='reduced'?0:1;
-        const thunder=new Audio('audio/trovao.wav');thunder.volume=Math.max(0,Math.min(1,.8*volume.master*volume.ambience));
+        const thunder=new Audio('audio/trovao.wav');thunder.volume=Math.max(0,Math.min(1,1*volume.master*volume.ambience));
         setTimeout(()=>{if(alive)thunder.play().catch(()=>{});},300+Math.random()*900);
       }
       if(flash>0){g.fillStyle=`rgba(225,235,255,${.5*flash})`;g.fillRect(0,0,w,h);flash-=dt*4;}

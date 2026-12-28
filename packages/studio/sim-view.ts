@@ -37,7 +37,7 @@ import type {ActorAnimation} from '../core/event-world.ts';
 import {Parallels} from '../core/parallel.ts';
 import {screenEffects} from '../runtime-phaser/extensions.ts';
 import {startStorm} from './weather-fx.ts';
-import {introFrame} from './intro.ts';
+import {introFrame,INTRO} from './intro.ts';
 import {skyColor,isNight} from '../core/weather.ts';
 import {systemsOn} from './systems-view.ts';
 import {controlsOf} from '../core/input.ts';
@@ -68,9 +68,11 @@ export function simView(app:App):Node[]{
   stopSimulation();
   if(app.player)SAVE='freedom:play:'+history.current.project.id;
   const doc=history.current,signature=JSON.stringify([doc.project,doc.rules]);
-  playMusic(doc.project.settings?.music);
   const fresh=()=>{game=new Game(doc.project,doc.rules);built=signature;log.length=0;selected=game.playerId;resetEventState();intro=doc.project.settings?.start?.intro?{ms:0,camp:false}:undefined;};
   if(signature!==built||!game){try{game=null;fresh();}catch(e){app.message(e);return [h('div',{className:'panel'},h('p',{},'O teste não pôde começar.'),iconButton('back','Voltar ao mapa',()=>app.go('scene'),{},true))];}}
+  // The opening scene has only the storm: the music comes in once the camp has faded in.
+  const music=()=>playMusic(intro&&intro.ms<INTRO.clear?undefined:doc.project.settings?.music);
+  music();
   /* `canvas` is the box of the whole map (camera, pointer, anchors); `surface` only paints the part on screen. */
   const canvas=h('div',{className:'world'}),surface=h('canvas'),floor=h('canvas',{className:'ground'}),night=h('canvas',{className:'night'}),above=h('canvas',{className:'above'}),tip=h('div',{className:'order-tip',hidden:true}),info=h('div'),logList=h('ul',{className:'log'});
   const orders=systemsOn().includes('orders'),names=()=>new Map(game!.characters().map(c=>[c.id,c.name]));
@@ -448,7 +450,7 @@ export function simView(app:App):Node[]{
   let last=0,cell='',warmed=0;
   /* Opening scene: a black veil with a skip button over the view; the camera follows the newcomer. */
   const veil=h('div',{className:'intro-layer',hidden:true});
-  const endIntro=()=>{intro=undefined;stopIntroRain?.();stopIntroRain=undefined;veil.remove();viewport.classList.remove('in-intro');cam.placed=false;shown.clear();};
+  const endIntro=()=>{intro=undefined;music();stopIntroRain?.();stopIntroRain=undefined;veil.remove();viewport.classList.remove('in-intro');cam.placed=false;shown.clear();};
   const arrive=()=>{
     const g=game!,at=doc.project.settings!.start!.intro!.walk;
     intro!.camp=true;shown.clear();stopIntroRain?.();stopIntroRain=undefined;
@@ -456,12 +458,14 @@ export function simView(app:App):Node[]{
   };
   const playIntro=(seconds:number)=>{
     const plan=doc.project.settings?.start?.intro;if(!intro||!plan)return false;
-    veil.hidden=false;viewport.classList.toggle('in-intro',!paused);
+    // Paused, the veil steps aside so the pause menu can be used.
+    veil.hidden=paused;viewport.classList.toggle('in-intro',!paused);
     if(!intro.camp&&!stopIntroRain&&viewport.isConnected)stopIntroRain=startStorm(viewport,()=>paused,{storm:true,sky:0,first:1.4});
     if(!paused)intro.ms+=seconds*1000;
     let f=introFrame(plan,intro.ms);
     if(f.done){endIntro();return false;}
     if(f.camp&&!intro.camp)arrive();
+    if(intro.ms>=INTRO.clear)music();
     veil.style.backgroundColor='rgba(0,0,0,'+f.black.toFixed(3)+')';
     placeCam();if(!cam.placed)return true;
     const g=game!,at=intro.camp?shown.get(g.playerId)??g.position:{x:f.actor.x,y:f.actor.y-2};
@@ -782,6 +786,7 @@ export function simView(app:App):Node[]{
       talk:id=>{const t=game!.talkTo(id);if(t)void run(t.eventId,t.owner);},
       openMenu:openPause,error:e=>app.message(e),
       menu:{save:()=>{try{saveNow();}catch(e){app.message(e);}},resume:()=>{paused=false;start();},
+        restart:()=>{if(confirm('Recomeçar do início? O que não foi salvo se perde.')){fresh();paused=false;app.render();}},
         exit:app.player?{label:'Sair para o início',run:()=>{if(confirm('Sair? O que não foi salvo se perde.'))location.reload();}}:{label:'Sair do teste',run:stopTest}},
       buy:(currency,offer,to)=>game!.buyItem(currency,offer,to),
       shelter:id=>{const s=game!.shelterList().find(t=>t.id===id);return s&&{name:s.name,inside:s.inside,owner:game!.characters().find(c=>c.id===s.owner)?.name};},
