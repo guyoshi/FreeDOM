@@ -10,7 +10,7 @@ export function createFishingFx(){
   const fish=new Image();fish.src=fishSprite;
   let pops:Pop[]=[],dirty=false;
   const drawFish=(g:CanvasRenderingContext2D,x:number,y:number,w:number,angle=0,flip=false)=>{
-    if(!fish.complete)return;
+    if(!fish.complete||!fish.naturalWidth)return;
     g.save();g.translate(x,y);g.rotate(angle);if(flip)g.scale(-1,1);g.drawImage(fish,-w/2,-w/3,w,w*2/3);g.restore();
   };
   return {

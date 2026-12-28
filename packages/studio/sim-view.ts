@@ -5,7 +5,7 @@ import {mountHud} from '../runtime-phaser/game-hud.ts';
 import '../runtime-phaser/game-hud.css';
 import {taggedAt,isTagged} from '../core/tags.ts';
 import {isWater} from '../core/fishing.ts';
-import {fishSprite} from '../core/fish-sprite.ts';
+import {fishArt,fishDisplay} from '../core/fish-sprite.ts';
 import {createFishingFx} from './fishing-fx.ts';
 import {Game} from '../core/game.ts';
 import type {GameEvent,GameSave} from '../core/game.ts';
@@ -129,7 +129,7 @@ export function simView(app:App):Node[]{
   let drawn='',drag:{a:Point;b:Point;pointer:number;agent:string}|undefined;
   const fx=createFishingFx();
   const sounds=createGameSfx();
-  const loot=createCollectFx(id=>({icon:itemIcon(id),image:id==='peixe'?fishSprite:doc.project.economy?.items.find(i=>i.id===id)?.image}),()=>sounds.play('coletar'));
+  const loot=createCollectFx(id=>({icon:itemIcon(id),image:itemView(id).image}),()=>sounds.play('coletar'));
   const need=createNeedFx(id=>({icon:({'need:food':'🍔','need:tired':'💤','need:angry':'💢'} as Record<string,string>)[id]??itemIcon(id),image:doc.project.economy?.items.find(i=>i.id===id)?.image}));
   /** Hunger and tiredness come before any other balloon. */
   const alertOf=(id:string)=>{
@@ -179,11 +179,12 @@ export function simView(app:App):Node[]{
     if(saveRequested){saveRequested=false;try{saveNow();}catch(e){app.message(e);}}
     if(canvas.isConnected)update();
   };
-  const itemName=(id:string)=>doc.project.economy?.items.find(i=>i.id===id)?.name??({peixe:'Peixe',madeira:'Madeira',pedra:'Pedra',planta:'Planta'} as Record<string,string>)[id]??id;
-  const itemIcon=(id:string)=>doc.project.economy?.items.find(i=>i.id===id)?.icon??({madeira:'🪵',pedra:'🪨',planta:'🌿'} as Record<string,string>)[id]??'📦';
-  const itemView=(id:string)=>({name:itemName(id),icon:itemIcon(id),image:doc.project.economy?.items.find(i=>i.id===id)?.image});
+  const authoredItem=(id:string)=>doc.project.economy?.items.find(i=>i.id===id);
+  const itemName=(id:string)=>{const entry=authoredItem(id);return (entry?fishDisplay(entry).name:fishArt(id)?.name)??({madeira:'Madeira',pedra:'Pedra',planta:'Planta'} as Record<string,string>)[id]??id;};
+  const itemIcon=(id:string)=>authoredItem(id)?.icon??fishArt(id)?.icon??({madeira:'🪵',pedra:'🪨',planta:'🌿'} as Record<string,string>)[id]??'📦';
+  const itemView=(id:string)=>({name:itemName(id),icon:itemIcon(id),image:authoredItem(id)?.image??fishArt(id)?.image});
   const bagOf=(id:string)=>Object.entries(game!.sim.state().agents[id]?.inventory??{}).filter(x=>x[1]>0)
-    .map(([item,count])=>({id:item,name:itemName(item),icon:itemIcon(item),image:item==='peixe'?fishSprite:doc.project.economy?.items.find(i=>i.id===item)?.image,count}));
+    .map(([item,count])=>({id:item,...itemView(item),count}));
   const handle=async(events:GameEvent[])=>{
     for(const e of events){
       if(e.type==='region.entered'){log.push(`entrou em ${e.regionId}`);if(e.eventId)await run(e.eventId,e.regionId);}
@@ -503,9 +504,9 @@ export function simView(app:App):Node[]{
     const settings=doc.project.hud??{};
     const ruleSkills=[...new Set(doc.rules.objectTypes.flatMap(t=>t.interactions.flatMap(a=>a.skill?[a.skill]:[])))];
     // Things gathered from the map are not in every catalogue; the screens still name and draw them.
-    const found=[['peixe','Peixe','🐟'],['madeira','Madeira','🪵'],['pedra','Pedra','🪨'],['planta','Planta','🌿']].filter(([id])=>!economy.items.some(i=>i.id===id))
-      .map(([id,name,icon])=>({id,name,icon,category:'material' as const,image:id==='peixe'?fishSprite:undefined}));
-    hud=mountHud(viewport,{economy:{...economy,items:[...economy.items,...found]},canPlace:true,colors:settings.colors,peopleLabel:settings.peopleLabel,skills:(()=>{
+    const found=[['peixe','Sardinha','🐟'],['madeira','Madeira','🪵'],['pedra','Pedra','🪨'],['planta','Planta','🌿']].filter(([id])=>!economy.items.some(i=>i.id===id))
+      .map(([id,name,icon])=>({id,name,icon,category:'material' as const,image:fishArt(id)?.image}));
+    hud=mountHud(viewport,{economy:{...economy,items:[...economy.items.map(fishDisplay),...found]},canPlace:true,colors:settings.colors,peopleLabel:settings.peopleLabel,skills:(()=>{
       // Every skill the game trains appears on the sheet, even if the project's list leaves it out.
       const names:Record<string,string>={cooking:'Culinária',pesca:'Pesca'},listed=settings.skills??[];
       return [...listed,...(listed.length?[...ruleSkills.filter(id=>id in names),'pesca']:[...ruleSkills,'pesca']).filter((id,i,all)=>all.indexOf(id)===i&&!listed.some(k=>k.id===id)).map(id=>({id,name:names[id]??id}))];
