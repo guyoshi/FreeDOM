@@ -17,6 +17,7 @@ import {EventRunner} from '../core/events.ts';
 import {h,iconButton,select} from './dom.ts';
 import {createCollectFx} from './collect-fx.ts';
 import {createNeedFx} from './need-fx.ts';
+import {createGameSfx} from './game-sfx.ts';
 import type {PropFx} from './canvas.ts';
 import {drawScene,cellAt} from './canvas.ts';
 import {playEvent,eventRunning,resetEventState,cancelEvent,stage,eventRunner,restoreEventState} from './preview.ts';
@@ -123,7 +124,8 @@ export function simView(app:App):Node[]{
   };
   let drawn='',drag:{a:Point;b:Point;pointer:number;agent:string}|undefined;
   const fx=createFishingFx();
-  const loot=createCollectFx(id=>({icon:itemIcon(id),image:id==='peixe'?fishSprite:doc.project.economy?.items.find(i=>i.id===id)?.image}));
+  const sounds=createGameSfx();
+  const loot=createCollectFx(id=>({icon:itemIcon(id),image:id==='peixe'?fishSprite:doc.project.economy?.items.find(i=>i.id===id)?.image}),()=>sounds.play('coletar'));
   const need=createNeedFx(id=>({icon:itemIcon(id),image:doc.project.economy?.items.find(i=>i.id===id)?.image}));
   const propFx:PropFx[]=[];
   const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds).map(c=>loot.flash(c.id)?{...c,flash:true}:c),zones=hud?.build?.zones(),signature=JSON.stringify([g.mapId,list,drag?.a,drag?.b,zones]),busy=[fx.busy(g,list),loot.busy(),need.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
@@ -178,17 +180,27 @@ export function simView(app:App):Node[]{
       else if(e.type==='event.trigger')await run(e.eventId,e.owner);
       else if(e.type==='action.effect')void actionEffect(e.effectId,e.entityId);
       else if(e.type==='items.collected'){loot.add(e.entityId,e.at,e.items);log.push((names().get(e.entityId)??e.entityId)+' pegou '+e.items.map(i=>itemName(i.item)+' +'+i.count).join(', '));}
-      else if(e.type==='items.missing'){need.add(e.entityId,e.items);log.push((names().get(e.entityId)??e.entityId)+' precisa de '+e.items.map(i=>itemName(i.item)).join(', '));}
-      else if(e.type==='prop.transition'){propFx.push({source:e.source,direction:e.direction,started:performance.now()});}
+      else if(e.type==='items.missing'){need.add(e.entityId,e.items);sounds.play('falta',400);log.push((names().get(e.entityId)??e.entityId)+' precisa de '+e.items.map(i=>itemName(i.item)).join(', '));}
+      else if(e.type==='prop.transition'){propFx.push({source:e.source,direction:e.direction,started:performance.now()});sounds.play('arvore-cai');}
       else if(e.type==='map.entered'){loot.clear();need.clear();propFx.length=0;log.push('foi para '+e.mapId);}
       else if(e.type==='order.failed')log.push('não deu: '+e.reason);
-      else if(e.type==='fish.missed'){fx.missed(e.entityId);log.push('o peixe escapou');}
+      else if(e.type==='fish.missed'){fx.missed(e.entityId);sounds.play('escapou');log.push('o peixe escapou');}
     }
     if(canvas.isConnected)update();
   };
   const menu=h('dialog',{className:'sim-menu ui-overlay'}) as HTMLDialogElement;
   const step=async()=>{if(!eventRunning()&&!menu.open&&!paused&&!hud?.busy())try{
-    await handle(game!.tick());hud?.update();}catch(e){app.message(e);}};
+    await handle(game!.tick());hud?.update();workSounds();}catch(e){app.message(e);}};
+  /** Tool strokes and fishing, from what each character is doing this turn. */
+  const workSounds=()=>{
+    const sim=game!.sim,orders=sim.state().orders;
+    for(const c of game!.characters()){
+      sounds.fishing(c.id,sim.fishing(c.id)?.phase);
+      if(sim.activity(c.id).state!=='working')continue;
+      const input=orders.find(o=>o.status==='active'&&o.assignee===c.id)?.input;
+      if(input?.kind==='interact')sounds.work(c.id,input.interaction);else if(input?.kind==='build')sounds.work(c.id,'construir');
+    }
+  };
   const act=async()=>{
     const result=game!.interact();
     if(result.kind==='event'){
@@ -339,10 +351,10 @@ export function simView(app:App):Node[]{
   };
   const showActions=(ordering:string,a:Point,b:Point)=>{
     const g=game!,single=key(a)===key(b),id=g.objectAt(b),options:{label:string;run:()=>void}[]=[];
-    const finish=(fn:()=>unknown)=>()=>{fn();hud?.finishOrder();update();};
+    const finish=(fn:()=>unknown)=>()=>{fn();sounds.play('ordem');hud?.finishOrder();update();};
     try{
       // A click on open water goes straight to fishing.
-      if(single&&!id&&isWater(g.map,b)){release();g.fish(ordering,b);selected=ordering;log.push((names().get(ordering)??ordering)+' vai pescar');hud?.finishOrder();update();hud?.update();return;}
+      if(single&&!id&&isWater(g.map,b)){release();g.fish(ordering,b);sounds.play('ordem');selected=ordering;log.push((names().get(ordering)??ordering)+' vai pescar');hud?.finishOrder();update();hud?.update();return;}
       if(single&&id){
         const actions=g.actionsAt(id);
         options.push(...actions.map(action=>({label:action.label,run:finish(()=>g.orderPlacement(ordering,id,action.id))})));
@@ -377,13 +389,13 @@ export function simView(app:App):Node[]{
       if(at.done){if(at.building.opens)hud?.show(at.building.opens);return;}
       hud?.build?.focus(site);
       if(builder&&(g.observer||builder!==g.playerId)){
-        release();try{g.assignBuilder(site,builder);log.push((names().get(builder)??builder)+' vai construir');}catch(err){app.message(err);}
+        release();try{g.assignBuilder(site,builder);sounds.play('ordem');log.push((names().get(builder)??builder)+' vai construir');}catch(err){app.message(err);}
         hud?.finishOrder();update();hud?.update();
       }else{release();hud?.build?.assign(site);}
       return;
     }
     const planting=hud?.placingItem();
-    if(planting){try{g.placeItem(planting,p);hud?.finishPlacement();update();app.message('Item colocado.');}catch(err){app.message(err);}return;}
+    if(planting){try{g.placeItem(planting,p);sounds.play('colocar');hud?.finishPlacement();update();app.message('Item colocado.');}catch(err){app.message(err);}return;}
     const ordering=hud?.orderAgent();
     if(ordering){drag={a:p,b:p,pointer:e.pointerId,agent:ordering};canvas.setPointerCapture(e.pointerId);draw();return;}
     try{if(g.playerCollect(p)){update();hud?.update();app.message('Colheita no seu inventário.');return;}}catch(err){app.message(err);return;}
@@ -395,7 +407,7 @@ export function simView(app:App):Node[]{
     // With a character picked, a click on water sends it fishing.
     const angler=g.attending??'';
     if(!who&&angler&&(g.observer||angler!==g.playerId)&&isWater(g.map,p)){
-      release();try{g.fish(angler,p);selected=angler;log.push((names().get(angler)??angler)+' vai pescar');}catch(err){app.message(err);}
+      release();try{g.fish(angler,p);sounds.play('ordem');selected=angler;log.push((names().get(angler)??angler)+' vai pescar');}catch(err){app.message(err);}
       update();hud?.update();return;
     }
     const art=taggedAt(doc.project,g.map,p),object=g.map.objects?.find(o=>o.id===art)??g.map.objects?.find(o=>key(o)===key(p));
@@ -469,7 +481,7 @@ export function simView(app:App):Node[]{
       buy:(currency,offer,to)=>game!.buyItem(currency,offer,to),
       build:economy.buildings?.length?{
         buildings:()=>economy.buildings!,sites:()=>game!.buildSites(),
-        check:(id,at)=>game!.buildProblem(id,at),place:(id,at)=>{const site=game!.placeBuilding(id,at);update();return site;},
+        check:(id,at)=>game!.buildProblem(id,at),place:(id,at)=>{const site=game!.placeBuilding(id,at);sounds.play('colocar');update();return site;},
         assign:(site,ids)=>{const g=game!,now=g.buildSites().find(s=>s.id===site)?.team??[];
           release();for(const o of g.sim.state().orders)if((o.status==='queued'||o.status==='active')&&o.input.kind==='build'&&o.input.siteId===site&&!ids.includes(o.input.agentId))g.sim.cancel(o.seq);
           for(const id of ids)if(!now.includes(id))g.assignBuilder(site,id);
@@ -487,6 +499,7 @@ export function simView(app:App):Node[]{
   }
   // The dark margin around the map also counts as "outside".
   viewport.addEventListener('pointerdown',e=>{if(e.target===viewport)release();});
+  viewport.addEventListener('click',e=>{if((e.target as Element).closest?.('button'))sounds.play('clique');},true);
   const startup=findRecipe(doc.recipes,doc.project.scene.startEffectsId??'');
   if(startup?.steps.some(s=>s.action==='weather.set'&&s.weather==='rain'))
     requestAnimationFrame(()=>{stopStorm=startStorm(viewport,()=>paused);});

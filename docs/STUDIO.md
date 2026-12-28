@@ -166,3 +166,7 @@ Para um novo tipo de coleta, emita o evento `items.collected`; não crie animaç
 - Sem ela, a simulação cancela as ordens daquele morador que dependem dela e emite `items.missing`; o balão sobre a cabeça (`packages/studio/need-fx.ts`) mostra o que falta. Falta de ingredientes (`requires`) usa o mesmo evento, inclusive para construção futura.
 - Ilha: machado (`cortavel`), picareta (`mineravel`), enxada (`preparar`), regador (`regar`), vara de pesca (`pescar`), um de cada no inventário inicial. Instalar em outro arquivo: `node examples/island/apply-tools.ts <arquivo.freedom.json> --write` (faz backup). Partida salva antes disso não ganha as ferramentas.
 - Testes: `tests/tools.test.ts`. CRIADO; TESTAR no Windows.
+
+## Sons do jogo (temporários)
+
+`packages/studio/game-sfx.ts` lista cada som e o volume; os arquivos sintetizados ficam em `public/audio/jogo/` (trocar o `.wav` mantendo o nome basta). Segue os volumes geral/efeitos do jogador e o liga/desliga de sons do editor. Tocam: ordem, falta de item, item coletado, golpe de cada ferramenta, martelo na obra, árvore caindo, lançar/puxar/peixe escapou, plantar/posicionar obra e clique nos botões. TESTAR no Windows.

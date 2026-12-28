@@ -8,7 +8,7 @@ export type ItemLook={icon:string;image?:string};
 type Piece={owner:string;item:string;count:number;from:Point;i:number;start:number};
 const DROP=300,REST=560,ARRIVE=920,GAP=130,FLASH=240,MAX_PIECES=10;
 
-export function createCollectFx(look:(item:string)=>ItemLook){
+export function createCollectFx(look:(item:string)=>ItemLook,arrived:()=>void=()=>{}){
   const counter=createCounter(),images=new Map<string,HTMLImageElement>(),flashes=new Map<string,number>(),rise=new Map<string,number>();
   let pieces:Piece[]=[],dirty=false;
   const imageOf=(src:string)=>{let im=images.get(src);if(!im){im=new Image();im.src=src;images.set(src,im);}return im.complete&&im.naturalWidth?im:undefined;};
@@ -21,7 +21,7 @@ export function createCollectFx(look:(item:string)=>ItemLook){
   const settle=(now:number)=>{
     pieces=pieces.filter(p=>{
       if(now-p.start<ARRIVE)return true;
-      counter.add(p.owner,p.item,p.count,p.start+ARRIVE);flashes.set(p.owner,p.start+ARRIVE);return false;
+      counter.add(p.owner,p.item,p.count,p.start+ARRIVE);flashes.set(p.owner,p.start+ARRIVE);arrived();return false;
     });
   };
   return {
