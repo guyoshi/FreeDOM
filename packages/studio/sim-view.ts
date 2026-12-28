@@ -598,6 +598,7 @@ export function simView(app:App):Node[]{
           skills:Object.entries(agent?.skills??{}).map(([name,xp])=>({id:name,name,xp,level:skillLevel(xp)})),
           condition:g.sim.condition(c.id),missing:c.needs?.map(n=>itemName(n.item)),
           needs:doc.rules.attributes.map(a=>({name:a.id,value:agent?.attributes[a.id]??a.initial,max:a.max}))};});},
+      hovered:()=>hover&&whoAt(hover.x,hover.y)?.id,
       anchor:id=>{const g=game!,who=shown.get(id),box=canvas.getBoundingClientRect(),frame=viewport.getBoundingClientRect();
         if(!who||!box.width)return;
         const cell=box.width/g.map.width;return {x:box.left-frame.left+who.x*cell,y:box.top-frame.top+who.y*cell,cell};},

@@ -66,6 +66,7 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh-label{position:absolute;bottom:calc(var(--cell) * .2);left:0;transform:translateX(-50%) scale(var(--s));transform-origin:50% 100%;display:flex;gap:6px;align-items:center;white-space:nowrap}
 .gh-work{--p:0;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(closest-side,#fff8e7 76%,transparent 78% 100%),conic-gradient(#3fc56b calc(var(--p) * 1turn),#d9d2c0 0);box-shadow:0 0 0 2.5px #211d3a}
 .gh-work img{width:24px;height:24px;object-fit:contain}
+.gh-tag:not(.named) .gh-tagname{display:none}
 .gh-tagname{font:800 21px Nunito,sans-serif;color:#fff;text-shadow:-2px 0 #211d3a,2px 0 #211d3a,0 -2px #211d3a,0 2px #211d3a,-1px -1px #211d3a,1px 1px #211d3a,1px -1px #211d3a,-1px 1px #211d3a}
 .gh-ring{position:absolute;left:calc(var(--cell) * -.39);top:calc(var(--cell) * -.04);width:calc(var(--cell) * .78);height:calc(var(--cell) * 1.02);border:calc(4px * var(--s)) solid var(--gk-accent);border-radius:calc(var(--cell) * .4)}
 /* The Studio styles every button and its drawings: undo that inside the HUD. */

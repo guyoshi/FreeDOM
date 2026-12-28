@@ -51,7 +51,8 @@ export type HudHost={
   clock:()=>{day:number;hour:number};
   paused:()=>boolean;togglePause:()=>void;speed:()=>number;setSpeed:(index:number)=>void;
   /** The character picked on the map, if any. */
-  selected:()=>string|undefined;select:(id:string)=>void;release:()=>void;talk:(id:string)=>void;
+  selected:()=>string|undefined;/** Character under the pointer. */
+  hovered?:()=>string|undefined;select:(id:string)=>void;release:()=>void;talk:(id:string)=>void;
   openMenu:()=>void;error:(e:unknown)=>void;
   /** Something else (a dialogue, a menu) has the screen. */
   blocked:()=>boolean;
@@ -469,7 +470,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const zoom=playerPrefs().uiScale/100,fit=fitStage(stage,parent,1280/zoom,800/zoom);if(!fit)return;
     scale=fit.scale;const w=fit.width*scale,h=fit.height*scale;
     builder?.frame(!!screen);bars.hidden=!!builder?.active();if(builder?.active())card.hidden=true;
-    const list=host.people(),selected=host.selected(),seen=new Set<string>();
+    const list=host.people(),selected=host.selected(),seen=new Set<string>(),{showNames}=playerPrefs(),hovered=host.hovered?.();
     for(const p of list){
       const at=host.anchor(p.id);if(!at)continue;
       seen.add(p.id);
@@ -477,6 +478,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       if(!tag){tag=div('gh-tag');marks.set(p.id,tag);tags.append(tag);}
       const kind=(p.id===selected?'sel':'')+(p.talks?'talk':'')+(p.important?'!':'')+(p.work?'work'+(p.work.image??p.work.icon):'');
       if(tag.dataset.kind!==kind+p.name){tag.dataset.kind=kind+p.name;tag.replaceChildren(div('gh-label',p.work?workRing(p.work):p.talks&&p.id!==selected?talkBadge(p,18,' big'):null,span('gh-tagname',p.name)),...(p.id===selected?[div('gh-ring')]:[]));}
+      // Balloons and alerts stay; the name waits for the pointer or a selection.
+      tag.classList.toggle('named',showNames||p.id===selected||p.id===hovered);
       if(p.work)tag.querySelector<HTMLElement>('.gh-work')?.style.setProperty('--p',String(p.work.progress));
       tag.style.transform=`translate(${at.x+at.cell/2}px,${at.y}px)`;
       tag.style.setProperty('--cell',at.cell+'px');tag.style.setProperty('--s',String(scale));

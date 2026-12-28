@@ -34,6 +34,7 @@ export function settingsWindow(close:()=>void,redraw:()=>void,notice:string){
       choice('Tamanho da interface',[['90%',90],['100%',100],['115%',115]] as [string,90|100|115][],prefs.uiScale,uiScale=>setPlayerPrefs({uiScale}))),
     div('gh-setcol',div('gh-sec','Jogo'),
       choice('Velocidade do texto',[['Lenta','slow'],['Normal','normal'],['Na hora','instant']] as [string,'slow'|'normal'|'instant'][],prefs.textSpeed,textSpeed=>setPlayerPrefs({textSpeed})),
+      choice('Mostrar nomes',yesNo,prefs.showNames,showNames=>setPlayerPrefs({showNames})),
       choice('Tremor e flashes',yesNo,prefs.motion,motion=>setPlayerPrefs({motion})),
       choice('Partículas e clima',[['Todos','all'],['Reduzidos','reduced']] as [string,'all'|'reduced'][],prefs.weather,weather=>setPlayerPrefs({weather})),
       choice('Pausar ao sair da janela',yesNo,prefs.pauseOnBlur,pauseOnBlur=>setPlayerPrefs({pauseOnBlur})),
