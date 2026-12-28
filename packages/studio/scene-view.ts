@@ -514,7 +514,10 @@ export function sceneView(app:App):Node[]{
     viewport.scrollLeft=Math.max(0,x*cell-viewport.clientWidth/2+cell/2);
     viewport.scrollTop=Math.max(0,y*cell-viewport.clientHeight/2+cell/2);
   };
-  const zoom=(factor:number)=>{settings.zoom=Math.max(.08,Math.min(4,settings.zoom*factor));size();paintRulers();drawAll();document.querySelectorAll('.zoom-label').forEach(el=>el.textContent=Math.round(settings.zoom*100)+'%');};
+  /** Zooms keeping the map point under `at` (the mouse; the middle of the view without it) in place. */
+  const zoom=(factor:number,at?:{clientX:number;clientY:number})=>{const box=viewport.getBoundingClientRect(),cx=at?at.clientX:box.left+viewport.clientWidth/2,cy=at?at.clientY:box.top+viewport.clientHeight/2,old=sheet.getBoundingClientRect(),fx=(cx-old.left)/old.width,fy=(cy-old.top)/old.height;
+    settings.zoom=Math.max(.08,Math.min(4,settings.zoom*factor));size();paintRulers();
+    const now=sheet.getBoundingClientRect();viewport.scrollLeft+=now.left+fx*now.width-cx;viewport.scrollTop+=now.top+fy*now.height-cy;drawAll();document.querySelectorAll('.zoom-label').forEach(el=>el.textContent=Math.round(settings.zoom*100)+'%');};
   const rulerTop=h('div',{className:'ruler ruler-top'}),rulerLeft=h('div',{className:'ruler ruler-left'});
   const paintRulers=()=>{
     const cell=s.tileSize*settings.zoom;
@@ -526,7 +529,7 @@ export function sceneView(app:App):Node[]{
   paintRulers();
   if(viewScroll.map===s.id)requestAnimationFrame(()=>{viewport.scrollLeft=viewScroll.left;viewport.scrollTop=viewScroll.top;});
   viewport.addEventListener('scroll',()=>{viewScroll={map:s.id,left:viewport.scrollLeft,top:viewport.scrollTop};later();},{passive:true});
-  viewport.onwheel=e=>{if(e.ctrlKey){e.preventDefault();zoom(e.deltaY<0?1.15:1/1.15);}};
+  viewport.onwheel=e=>{if(e.ctrlKey){e.preventDefault();zoom(e.deltaY<0?1.15:1/1.15,e);}};
   const pan=(e:PointerEvent)=>{if(e.button!==1)return;e.preventDefault();const x=e.clientX+viewport.scrollLeft,y=e.clientY+viewport.scrollTop;const move=(m:PointerEvent)=>{viewport.scrollLeft=x-m.clientX;viewport.scrollTop=y-m.clientY;};const up=()=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);};addEventListener('pointermove',move);addEventListener('pointerup',up);start=null;};
   viewport.addEventListener('pointerdown',pan,true);
   const events=[['','sem evento'],...doc.recipes.map(r=>[r.id,r.id])] as [string,string][];

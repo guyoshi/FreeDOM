@@ -103,6 +103,9 @@ main{gap:10px;padding:10px}
 @media(prefers-reduced-motion:reduce){nav button,nav button span{transition:none}}
 
 /* Ruler + map frame (example C) */
+/* The map moves with the wheel (Shift: sideways) and the middle button; no scrollbars. */
+.viewport:has(>.map-wrap){scrollbar-width:none}
+.viewport:has(>.map-wrap)::-webkit-scrollbar{display:none}
 .map-wrap{margin:auto;display:flex;flex-direction:column}
 .map-row{display:flex;align-items:stretch}
 .ruler-corner{width:26px;height:22px;flex:none}
