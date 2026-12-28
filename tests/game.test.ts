@@ -23,7 +23,7 @@ test('tile masks, side passage and per-cell override block movement',()=>{
   assert.equal(c.passable({x:2,y:1}),false);
   assert.equal(c.canStep({x:4,y:1},{x:5,y:1}),false,'east edge is closed');
   assert.equal(c.canStep({x:4,y:1},{x:4,y:2}),true);
-  assert.equal(c.mask(6,1),0x33);assert.equal(c.passable({x:6,y:1}),true);
+  assert.equal(c.mask(6,1),0x33);assert.equal(c.passable({x:6,y:1}),false,'grid feet overlap the blocked upper-left quarter');
   assert.equal(c.boxFree(6,1,6.4,1.4),false);assert.equal(c.boxFree(6.6,1.6,6.9,1.9),true);
   const open=editScene(p,[{type:'mask.set',x:2,y:1,mask:0}]);
   assert.equal(collisionOf(open).passable({x:2,y:1}),true);

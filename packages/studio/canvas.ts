@@ -5,7 +5,7 @@ import type {Project,Point,Scene} from '../core/model.ts';
 import {clipFor} from '../core/characters.ts';
 import type {Character} from '../core/characters.ts';
 import type {Tileset} from '../core/tileset.ts';
-import {propFrame} from '../core/tileset-pack.ts';
+import {propFrame,propBounds} from '../core/tileset-pack.ts';
 import {drawGround} from '../runtime-phaser/pack-ground.ts';
 const tileColors:Record<string,string>={water:'#4fb0e0',sand:'#ecd59a',grass:'#8fd16f',path:'#d9b46b',tree:'#3f9a55',stone:'#9a97ad'};
 const objectColors=['#ff8a7a','#ffc94d','#b9a2ff','#7ee0ff','#c98f55','#f48fd0'];
@@ -55,8 +55,8 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const pack=packs.get(p.pack),def=pack?.props.find(d=>d.id===p.prop),image=pack?.images.find(im=>im.id===def?.image);
     if(!pack||!def||!image)return;
     const img=packImage(image.src);if(!img)return;
-    const ts=pack.tileSize,frame=propFrame(def,performance.now());
-    g.drawImage(img,(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts,(p.x-Math.floor(def.w/2))*t,(p.y-def.h+1)*t,def.w*t,def.h*t);
+    const ts=pack.tileSize,frame=propFrame(def,performance.now()),{left,top}=propBounds(def,p.x,p.y);
+    g.drawImage(img,(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts,left*t,top*t,def.w*t,def.h*t);
   };
   const defOf=(p:{pack:string;prop:string})=>packs.get(p.pack)?.props.find(d=>d.id===p.prop);
   for(const p of s.packProps??[])if(defOf(p)?.ground&&!(s.hiddenLayers??[]).includes('detalhes'))drawPackProp(p);
@@ -85,7 +85,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const line=(p.y+p.base)*t;
     standing.push({y:line,draw(){
       // Fade a stamp while a character is hidden behind it.
-      const hiding=actors.some(a=>a.x+.5>p.x&&a.x+.5<p.x+p.w&&(a.y+.8)*t<line&&a.y+.5>p.y);
+      const hiding=actors.some(a=>a.x+.5>p.x&&a.x+.5<p.x+p.w&&(a.y+.5)*t<line&&a.y+.5>p.y);
       g.globalAlpha=hiding?.55:1;
       for(let dy=0;dy<p.h;dy++)for(let dx=0;dx<p.w;dx++)drawTile(g,set,p.index+dy*set.columns+dx,(p.x+dx)*t,(p.y+dy)*t,t);
       g.globalAlpha=1;
@@ -95,17 +95,17 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const def=defOf(p);if(!def||def.ground)continue;
     if(def.over)over.push(()=>drawPackProp(p));else standing.push({y:(p.y+1)*t,draw:()=>drawPackProp(p)});
   }
-  for(const e of actors)standing.push({y:(e.y+.8)*t,draw(){
+  for(const e of actors)standing.push({y:(e.y+.5)*t,draw(){
     g.save();if((e as any).alpha!==undefined)g.globalAlpha=(e as any).alpha;
     if(e.angle||e.scale){const x=(e.x+.5)*t,y=(e.y+.5)*t;g.translate(x,y);g.rotate((e.angle??0)*Math.PI/180);g.scale(e.scale??1,e.scale??1);g.translate(-x,-y);}
     figure();g.restore();
     function figure(){
-    const cx=(e.x+.5)*t,cy=(e.y+.45)*t;
-    g.fillStyle='#211d3a55';g.beginPath();g.ellipse(cx,(e.y+.82)*t,t*.28,t*.1,0,0,Math.PI*2);g.fill();
+    const cx=(e.x+.5)*t,cy=(e.y+.2)*t;
+    g.fillStyle='#211d3a55';g.beginPath();g.ellipse(cx,(e.y+.46)*t,t*.22,t*.08,0,0,Math.PI*2);g.fill();
     // Walking characters carry no model id, so it is looked up on the maps.
     const modelId=[s,project.scene,...project.maps??[]].flatMap(m=>m.entities).find(x=>x.id===e.id)?.model;
     const model=project.characters?.find(c=>c.id===modelId);
-    if(model&&drawCharacter(g,model,cx,(e.y+1)*t,e.facing??'down',!!e.moving)){
+    if(model&&drawCharacter(g,model,cx,(e.y+.5)*t,e.facing??'down',!!e.moving)){
       return;
     }
     g.beginPath();g.arc(cx,cy,t*.3,0,Math.PI*2);g.fillStyle='#ffd9b0';g.fill();
@@ -119,8 +119,11 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     g.globalCompositeOperation='multiply';g.drawImage(shade,0,0,s.width*t,s.height*t);g.globalCompositeOperation='source-over';
   }
   for(const e of actors){
-    if(options.names!==false)label(e.name,(e.x+.5)*t,(e.y-.18)*t);
-    if(e.label){label(e.label,(e.x+.5)*t,(e.y-.3)*t);if(e.progress){g.fillStyle='#211d3a';g.fillRect((e.x+.1)*t,(e.y-.1)*t,t*.8,5);g.fillStyle='#4fd67a';g.fillRect((e.x+.1)*t,(e.y-.1)*t,t*.8*e.progress,5);}}
+    const modelId=[s,project.scene,...project.maps??[]].flatMap(m=>m.entities).find(x=>x.id===e.id)?.model;
+    const model=project.characters?.find(c=>c.id===modelId),sprite=model?.sprite;
+    const top=(e.y+.5)*t-(sprite&&model?sprite.frames[0].h*sprite.anchor.y*model.scale:t*.6);
+    if(options.names!==false)label(e.name,(e.x+.5)*t,top-t*.12);
+    if(e.label){label(e.label,(e.x+.5)*t,top-t*.38);if(e.progress){g.fillStyle='#211d3a';g.fillRect((e.x+.1)*t,top-t*.25,t*.8,5);g.fillStyle='#4fd67a';g.fillRect((e.x+.1)*t,top-t*.25,t*.8*e.progress,5);}}
   }
   if(options.collision){
     const c=collisionOf(project,s);g.fillStyle='#e0304f88';

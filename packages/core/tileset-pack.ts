@@ -137,9 +137,16 @@ export function splitLayers(map:{width:number;height:number;materials?:string[];
 /** How an object sits in the world. */
 export type PropPlace='chao'|'pe'|'acima';
 export const propPlace=(def:PropDef):PropPlace=>def.ground?'chao':def.over?'acima':'pe';
+/** Centre art over the footprint, including even-width art with an odd-width trunk.
+ * The bottom edge, collision footprint and depth share the same world anchor. */
+export function propBounds(def:PropDef,x:number,y:number){
+  const center=x-Math.floor(def.footprint.w/2)+def.footprint.w/2;
+  return {left:center-def.w/2,top:y-def.h+1,bottom:y+1};
+}
 /** Cells blocked by a solid object standing at (x,y): footprint from its base. */
 export function footprintCells(def:PropDef,x:number,y:number):{x:number;y:number}[]{
-  if(!def.solid||def.ground)return [];
+  const mode=def.collision??(def.ground||def.solid===false?'none':'base');
+  if(mode==='none'||def.ground&&mode!=='pass')return [];
   const out:{x:number;y:number}[]=[];
   for(let dy=0;dy<def.footprint.h;dy++)for(let dx=0;dx<def.footprint.w;dx++)out.push({x:x-Math.floor(def.footprint.w/2)+dx,y:y-dy});
   return out;

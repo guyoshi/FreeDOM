@@ -32,7 +32,7 @@ export type Timer={id:string;remaining:number;every?:number;eventId:string};
 export type WorldChanges={/** Characters who stopped being controlled, or were taken over, and now live on another map. */moved:Record<string,string>;maps:Record<string,MapChanges>;behaviors:Record<string,Behavior>;frozen:string[];timers:Timer[];day:number;playerHidden:boolean};
 const noChanges=():WorldChanges=>({moved:{},maps:{},behaviors:{},frozen:[],timers:[],day:1,playerHidden:false});
 export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order';label:string}|{kind:'none';reason:string};
-export type GameSave={schemaVersion:1;store?:Store;mapId:string;player?:string;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;store?:Store;mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
   store?:Store;
@@ -77,6 +77,11 @@ export class Game{
     }
     if(!this.sims.has(this.mapId))this.sims.set(this.mapId,this.build(this.mapId));
     this.occupants();
+    const off=saved?.footOffset;
+    if(off&&Number.isFinite(off.x)&&Number.isFinite(off.y)&&off.x>=-.5&&off.x<.5&&off.y>=-.5&&off.y<.5){
+      const p=this.position,foot={x:p.x+.5+off.x,y:p.y+.5+off.y},c=collisionOf(this.project,this.map,this.map.objects??[]);
+      if(canStand(c,foot,foot,[]))this.offset={...off,cell:this.mapId+':'+key(p)};
+    }
     this.lastHour=this.hour;
   }
   /** Hour of day that schedules follow. */
@@ -275,7 +280,7 @@ export class Game{
       if(!canStand(collision,center,to,others))return false;
       const from=this.position,cell={x:Math.floor(to.x),y:Math.floor(to.y)};
       if(key(cell)!==key(from)){
-        if(!collision.canStep(from,cell)||!this.sim.place(this.playerId,cell))return false;
+        if(!collision.canCross(from,cell)||!this.sim.place(this.playerId,cell,to))return false;
         events.push(...this.arrivals(from,cell));
         const link=this.map.links?.find(l=>key(l)===key(cell));
         if(link&&!this.crossing){events.push(...this.travel(link.toScene,{x:link.toX,y:link.toY}));return true;}
@@ -632,5 +637,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

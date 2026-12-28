@@ -4,6 +4,9 @@ import {newGame,gameTemplates} from '../packages/core/new-game.ts';
 import {Game} from '../packages/core/game.ts';
 import {editMap} from '../packages/core/scene-editor.ts';
 import {findPath} from '../packages/core/pathfinding.ts';
+import {collisionOf} from '../packages/core/collision.ts';
+import {footBox,canStand} from '../packages/core/movement.ts';
+import {parsePack,propBounds} from '../packages/core/tileset-pack.ts';
 const open=()=>{const w=newGame('blank','M',20,14);w.project.scene.entities=w.project.scene.entities.filter(e=>e.id==='player');return w;};
 const run=(g:Game,x:number,y:number,n:number)=>{for(let i=0;i<n;i++)g.walk(x,y,1/60);};
 test('the player moves smoothly in eight directions and stops at walls',()=>{
@@ -36,4 +39,40 @@ test('follow reaches the player and the behaviour is editable by command',()=>{
   const g=new Game(w.project,w.rules);for(let i=0;i<60;i++)g.tick();
   const pet=g.characters().find(c=>c.id==='pet')!,me=g.position;
   assert.ok(Math.max(Math.abs(pet.x-me.x),Math.abs(pet.y-me.y))<=1);
+});
+
+test('base collision allows overlapping crowns but not feet crossing trunks',()=>{
+  const w=open(),map=w.project.scene;
+  w.project.packs=[parsePack({
+    format:'freedom-tileset',version:1,id:'ilha',name:'Ilha',tileSize:48,
+    character:{width:32,height:48},images:[{id:'props',src:'props.png',columns:8,rows:8}],
+    props:[{id:'arvore',name:'Árvore',image:'props',x:0,y:0,w:2,h:3,footprint:{w:1,h:1},collision:'base'}]
+  })];
+  map.packProps=[{id:'tree',pack:'ilha',prop:'arvore',x:5,y:5}];
+  const c=collisionOf(w.project),def=w.project.packs[0].props[0],bounds=propBounds(def,5,5);
+  assert.equal(bounds.left+def.w/2,5.5,'trunk centre agrees with footprint');
+  assert.equal(bounds.bottom,6);
+  assert.equal(c.mask(5,5),0xff00);
+  assert.ok(c.boxFree(...footBox({x:5.5,y:5.5})));
+  assert.ok(!c.boxFree(...footBox({x:5.5,y:5.8})));
+  assert.ok(c.canStep({x:5,y:4},{x:5,y:5}));
+  assert.ok(!c.canStep({x:5,y:6},{x:5,y:5}));
+  assert.ok(!c.canStep({x:5,y:5},{x:5,y:6}));
+  for(const [x,y,dx,dy] of [[5,3,0,1],[5,7,0,-1],[3,5,1,0],[7,5,-1,0]]){
+    Object.assign(map.entities[0],{x,y});
+    const g=new Game(w.project,w.rules);run(g,dx,dy,100);
+    const foot={x:g.precise.x+.5,y:g.precise.y+.5};
+    assert.ok(c.boxFree(...footBox(foot)),'no foot inside trunk');
+    if(dy===1){assert.equal(g.position.y,5);assert.ok(foot.y>=5.3&&foot.y<=5.5+1e-8);}
+    if(dy===-1)assert.ok(foot.y>=6.18-1e-8&&foot.y<6.4);
+    if(dx)assert.ok(foot.y<=5.5+1e-8,'can walk laterally behind trunk');
+    const restored=new Game(w.project,w.rules,g.save());
+    assert.deepEqual(restored.precise,g.precise,'preserves precise feet when saving');
+  }
+  Object.assign(map.entities[0],{x:3,y:3});
+  map.entities.push({id:'npc',name:'NPC',x:5,y:6});
+  const g=new Game(w.project,w.rules);
+  assert.equal(g.stepActor('npc',{x:5,y:5}),false);
+  assert.ok(canStand(c,{x:10.5,y:6.1},{x:10.5,y:5.9},[{x:10,y:5}]),'upper bodies may overlap');
+  assert.ok(!canStand(c,{x:10.5,y:5.9},{x:10.5,y:5.56},[{x:10,y:5}]),'feet may not overlap');
 });
