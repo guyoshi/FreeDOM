@@ -272,7 +272,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const mine=Object.entries(store.inventory).filter(([id])=>item(id).price);
     const total=selling?mine.length:deal.offers.length;chosen=Math.max(0,Math.min(chosen,total-1));
     const cells=selling?mine.map(([id,n],i)=>cell('inventory',id,n,()=>{chosen=i;notice='';render();},i===chosen?' picked':''))
-      :deal.offers.map((o,i)=>{const b=button('gh-cell'+(i===chosen?' picked':''),`${o.name} — ${o.price}`,()=>{chosen=i;notice='';render();},span('gh-emoji',item(o.item).icon),span('gh-n',String(o.price)));b.dataset.key='offer:'+i;return b;});
+      :deal.offers.map((o,i)=>{const b=button('gh-cell'+(i===chosen?' picked':''),`${o.name} — ${o.price}`,()=>{chosen=i;notice='';render();},itemArt(o.item),span('gh-n',String(o.price)));b.dataset.key='offer:'+i;return b;});
     const detail=():Node[]=>{
       if(!total)return [span('gh-line','Nada para vender.')];
       if(selling){
@@ -319,7 +319,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   };
   let drawn='',keyboard=false;
   const render=()=>{
-    const {day,hour}=host.clock(),store=host.store(),list=host.people(),selected=list.find(p=>p.id===host.selected());
+    const {day,hour}=host.clock(),store=host.store(),list=host.people(),/* A dialogue has the screen: the character's card steps aside. */selected=host.blocked()&&screen!=='shop'?undefined:list.find(p=>p.id===host.selected());
     if(ordering&&ordering!==selected?.id){ordering='';orderOptions=[];orderStatus='';}
     const time=`${String(Math.floor(hour)).padStart(2,'0')}:${String(Math.floor(hour%1*6)*10).padStart(2,'0')}`;
     // Rebuild only on change, so clicks and focus are not lost every turn.
@@ -340,7 +340,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     bars.className='gh-bars'+(ordering?' dim':'');
     bars.replaceChildren(
       div('gh-group left',roundButton('people',people_,()=>open('people'),String(list.length)),roundButton('bag','Inventário',()=>open('inventory')),roundButton('map','Mapa',undefined)),
-      div('gh-group right',roundButton('routines','Rotinas',undefined),roundButton('hammer','Construir',builder?()=>builder.open():undefined),roundButton('shop','Loja',undefined)));
+      div('gh-group right',roundButton('routines','Rotinas',undefined),roundButton('hammer','Construir',builder?()=>builder.open():undefined),roundButton('shop','Loja',host.economy.shop?()=>{shop=host.economy.shop;shopTab='buy';chosen=0;open('shop');}:undefined)));
     card.hidden=!selected||!!screen||!!ordering||!!held;
     inHand.hidden=!held||!!offered;if(held)inHand.replaceChildren(itemArt(held),span('gh-n',String(store.inventory[held])));
     if(selected){
@@ -359,7 +359,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
           off(button('gh-act4','Rotina',()=>{},icon('calendar',26))),
           button('gh-act4','Ficha',()=>open('person',selected.id),icon('card',26)),
           button('gh-act4','Mochila',()=>open('bag',selected.id),icon('bag',26)),
-          selected.talks?button('gh-act4'+(selected.important?' important':''),selected.important?'Conversar (importante)':'Conversar',()=>host.talk(selected.id),icon('chat',26)):off(button('gh-act4','Conversar',()=>{},icon('chat',26)))),
+          selected.talks?button('gh-act4'+(selected.important?' important':''),selected.important?'Conversar (importante)':'Conversar',()=>{const id=selected.id;host.release();host.talk(id);},icon('chat',26)):off(button('gh-act4','Conversar',()=>{},icon('chat',26)))),
         div('gh-four gh-five caption',span('','Ordem')));
     }
     banner.hidden=confirm.hidden=!placing&&(!ordering||!selected);
@@ -393,7 +393,10 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   };
   /** Follows the characters: called every drawn frame. */
   const marks=new Map<string,HTMLElement>();
+  let wasBlocked=false;
   const frame=()=>{
+    // A dialogue starting or ending changes what the HUD shows.
+    if(host.blocked()!==wasBlocked){wasBlocked=!wasBlocked;render();return;}
     // Everything is drawn on a 1280×800 design and scaled.
     const zoom=playerPrefs().uiScale/100,fit=fitStage(stage,parent,1280/zoom,800/zoom);if(!fit)return;
     scale=fit.scale;const w=fit.width*scale,h=fit.height*scale;

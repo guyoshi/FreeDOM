@@ -10,7 +10,7 @@ export const settingsState=()=>JSON.stringify([playerPrefs(),loadAudioPrefs(stor
 export function pauseWindow(host:MenuHost,close:()=>void,settings:()=>void,notice:string){
   const item=(label:string,draw:Parameters<typeof icon>[0],run:()=>void,main=false)=>button('gh-pill'+(main?' yellow':''),label,run,icon(draw,24),label);
   const box=windowBox('Pausa',close,notice,div('gh-menu',item('Continuar','play',close,true),item('Salvar','check',host.save),item('Configurações','routines',settings),item(host.exit.label,'left',host.exit.run)),
-    div('gh-hints',hint('A','Escolher'),hint('B','Voltar')));
+    div('gh-hints pad-only',hint('A','Escolher'),hint('B','Voltar')));
   box.classList.add('gh-pause');return box;
 }
 export function resetSettings(){setPlayerPrefs(defaultPlayerPrefs());saveAudioPrefs(fullVolume(),storage());}
@@ -28,7 +28,7 @@ export function settingsWindow(close:()=>void,redraw:()=>void,notice:string){
   };
   const yesNo:[string,boolean][]=[['Sim',true],['Não',false]];
   const box=windowBox('Configurações',close,notice,div('gh-settings',
-    div('gh-setcol',div('gh-sec','Som'),volume('Geral','master'),volume('Música','music'),volume('Ambiente','ambience'),volume('Efeitos','sfx'),volume('Voz das falas','voice'),
+    div('gh-setcol',div('gh-sec','Som'),volume('Geral','master'),volume('Música','music'),volume('Ambiente','ambience'),volume('Efeitos','sfx'),volume('Som das falas','voice'),
       div('gh-sec','Tela'),choice('Modo',[['Cheia',true],['Janela',false]],!!document.fullscreenElement,full=>{
         void (full?document.documentElement.requestFullscreen():document.exitFullscreen()).then(redraw,()=>{});}),
       choice('Tamanho da interface',[['90%',90],['100%',100],['115%',115]] as [string,90|100|115][],prefs.uiScale,uiScale=>setPlayerPrefs({uiScale}))),
@@ -36,10 +36,11 @@ export function settingsWindow(close:()=>void,redraw:()=>void,notice:string){
       choice('Velocidade do texto',[['Lenta','slow'],['Normal','normal'],['Na hora','instant']] as [string,'slow'|'normal'|'instant'][],prefs.textSpeed,textSpeed=>setPlayerPrefs({textSpeed})),
       choice('Tremor e flashes',yesNo,prefs.motion,motion=>setPlayerPrefs({motion})),
       choice('Partículas e clima',[['Todos','all'],['Reduzidos','reduced']] as [string,'all'|'reduced'][],prefs.weather,weather=>setPlayerPrefs({weather})),
-      choice('Pausar fora da janela',yesNo,prefs.pauseOnBlur,pauseOnBlur=>setPlayerPrefs({pauseOnBlur})),
+      choice('Pausar ao sair da janela',yesNo,prefs.pauseOnBlur,pauseOnBlur=>setPlayerPrefs({pauseOnBlur})),
       div('gh-sec','Controles'),
       choice('Trocar analógicos',yesNo,prefs.swapSticks,swapSticks=>setPlayerPrefs({swapSticks})),
       soon('Velocidade do cursor','Em breve'),soon('Vibração','Em breve'),soon('Botões e teclas','Em breve'))),
-    div('gh-hints',hint('A','Alterar'),button('gh-link','Restaurar padrão',()=>{resetSettings();redraw();},hint('Y','Restaurar padrão')),hint('B','Voltar')));
+    // The mouse closes with the X above; button hints only show with a controller.
+    div('gh-setfoot',keyed(button('gh-pill gh-reset','Restaurar padrão',()=>{resetSettings();redraw();},span('gh-key pad-only','Y'),'Restaurar padrão'),'reset'),div('gh-hints pad-only',hint('A','Alterar'),hint('B','Voltar'))));
   box.classList.add('gh-config');return box;
 }

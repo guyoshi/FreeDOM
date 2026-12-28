@@ -6,7 +6,11 @@ import {placementSchema} from './placements.ts';
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/),amount=z.number().int().min(0).max(999999);
 const counts=z.record(id,amount);
 export const containerSchema=z.strictObject({slots:z.number().int().min(1).max(999),start:counts.optional()});
+const shopSchema=z.strictObject({title:z.string().min(1).max(40),currency:id,
+  offers:z.array(z.strictObject({item:id,name:z.string().min(1).max(40),price:amount,count:amount})).max(60)});
 export const economySchema=z.strictObject({
+  /** What the shop button of the HUD sells. */
+  shop:shopSchema.optional(),
   currencies:z.array(z.strictObject({id,name:z.string().min(1).max(30),icon:z.string().min(1).max(8),initial:amount})).max(4),
   items:z.array(z.strictObject({id,name:z.string().min(1).max(40),icon:z.string().min(1).max(8),
     category:z.enum(['crop','material','crafted','seed','tool','other']),price:amount.optional(),image:z.string().startsWith('data:image/png;base64,').max(200000).optional(),

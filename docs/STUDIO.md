@@ -209,3 +209,7 @@ Regra do jogo em `Projects/island-demo/docs/NECESSIDADES.md`; código em `core/n
 - Clicar num item do inventário o deixa na mão; clicar num NPC oferece Dar de comer / Dar de presente / Guardar na mochila. Ferramentas vão direto para a mochila. Esc ou botão direito solta.
 - A área arrastada numa ordem fica destacada até a ordem ser dada ou cancelada.
 - Criar, abrir ou carregar o exemplo pergunta antes se quer salvar o projeto atual, quando ele foi alterado e não está ligado a um arquivo.
+
+## Loja do jogo
+
+CRIADO / TESTAR: `economy.shop` (título, moeda e ofertas) define o que o ícone Loja da HUD vende. Sem `shop`, o ícone não abre nada.

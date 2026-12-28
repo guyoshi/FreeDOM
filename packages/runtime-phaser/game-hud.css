@@ -112,3 +112,5 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh-need{display:inline-flex;align-items:center;gap:5px}
 .gh-need.short{color:#c0392b}
 .gh-need .gh-item-art{width:26px;height:26px}
+.gh-setfoot{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;margin-top:auto}
+.gh button.gh-reset{min-height:44px;padding:0 20px}
