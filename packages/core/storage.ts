@@ -24,6 +24,12 @@ export const economySchema=z.strictObject({
 });
 export type Economy=z.infer<typeof economySchema>;
 export type Counts=Record<string,number>;
+/** Rename legacy stacks without discarding counts, including saved character inventories. */
+export function remapItemCounts(counts:Counts,aliases:Record<string,string>){
+  for(const [old,now] of Object.entries(aliases))if(old!==now&&counts[old]){
+    counts[now]=(counts[now]??0)+counts[old];delete counts[old];
+  }
+}
 export type Side='inventory'|'warehouse';
 export const storeSchema=z.strictObject({money:counts,inventory:counts,warehouse:counts});
 export type Store=z.infer<typeof storeSchema>;

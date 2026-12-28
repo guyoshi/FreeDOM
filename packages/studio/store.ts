@@ -6,6 +6,7 @@ import choice from '../../examples/island/choice-event.json';
 import library from '../../examples/island/event-library.json';
 import region from '../../examples/island/region-event.json';
 import starter from '../../examples/island/default-project.json';
+import {previewIslandUpdate} from '../../examples/island/update-content.ts';
 import {validateProject,characterIds,projectSchema} from '../core/model.ts';
 import type {Project} from '../core/model.ts';
 import {rulesSchema} from '../core/rules.ts';
@@ -20,7 +21,7 @@ import type {SaveState} from './autosave.ts';
 export type Doc={project:Project;rules:Rules;recipes:DraftRecipe[];modules:Workspace['modules']};
 const KEY='freedom:studio:v1';
 /** What the Studio opens before the creator has a project of their own: a small island with Ilha_Base. */
-export const example=():Doc=>parseDoc(JSON.stringify(starter));
+export const example=():Doc=>parseDoc(JSON.stringify(previewIslandUpdate(starter).workspace));
 export function checkRecipes(value:unknown):DraftRecipe[]{
   if(!Array.isArray(value)||!value.every(r=>r&&typeof r.id==='string'&&Array.isArray(r.steps)&&r.steps.every((s:unknown)=>s&&typeof(s as {action:unknown}).action==='string')))throw Error('Biblioteca de eventos inválida');
   return value;

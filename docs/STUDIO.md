@@ -235,3 +235,6 @@ CRIADO / TESTAR: `economy.shop` (título, moeda e ofertas) define o que o ícone
 
 ### Pomar e pesca variada
 A configuração autoral usa `configurar-frutas.bat`; consulte [Pomar da ilha](../examples/island/fruit-art/README.md). O núcleo controla maturação individual, save e colheita; a visualização do simulador usa o efeito de coleta existente, sem scripts por espécie.
+
+### Arte de construção e peixes preparados
+Em Sistemas → Geral → Atualizar conteúdo da ilha, aplique a revisão explicitamente. O canteiro usa Building.siteImage, com o mesmo tamanho da área; os seis pratos da fogueira usam o livro e o inventário existentes. Nenhum peixe cru é comida. A atualização não altera a posição, colisão ou custos do armazém.

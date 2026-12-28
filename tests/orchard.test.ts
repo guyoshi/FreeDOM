@@ -5,6 +5,7 @@ import {addIslandFruits} from '../examples/island/apply-fruits.ts';
 import {Game} from '../packages/core/game.ts';
 import {catchSpecies} from '../packages/core/fishing.ts';
 import {fishItems} from '../packages/core/fish-sprite.ts';
+import {FISH_DISHES} from '../examples/island/fish-cooking.ts';
 import {newGame} from '../packages/core/new-game.ts';
 import {addIslandWoodcutting} from '../examples/island/apply-woodcutting.ts';
 import {GROWTH_TICKS} from '../examples/island/apply-cultivation.ts';
@@ -22,7 +23,8 @@ const advance=(g:Game,n:number)=>{for(let i=0;i<n;i++)g.tick();};
 test('fruit art, six fish, edible catalogue and unlocked transfers are idempotent',()=>{
   const w=make();assert.deepEqual(addIslandFruits(w),w);
   const items=w.project.economy!.items;
-  for(const id of ['maca','coco','laranja','pera','manga','ameixa',...fishItems.map(f=>f.id)])assert.ok(items.find(i=>i.id===id)?.eat?.length,id);
+  for(const id of ['maca','coco','laranja','pera','manga','ameixa',...FISH_DISHES.map(f=>f.id)])assert.ok(items.find(i=>i.id===id)?.eat?.length,id);
+  for(const fish of fishItems)assert.equal(items.find(i=>i.id===fish.id)?.eat,undefined);
   assert.equal(items.find(i=>i.id==='wheat')?.eat,undefined);
   assert.equal(new Set(Array.from({length:500},(_,i)=>catchSpecies(i,0,'npc-1',w.rules.fishing))).size,6);
   assert.ok(w.rules.freeBagFood);

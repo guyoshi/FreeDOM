@@ -1,5 +1,5 @@
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
-import {accepts,buy,newStore,sell,storeSchema,transfer,exchange} from './storage.ts';
+import {accepts,buy,newStore,sell,storeSchema,transfer,exchange,remapItemCounts} from './storage.ts';
 import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
 import {areaCells,baseOf,buildSchema,doorOf,missingFor,withBuilds,BUILD_RATES,BUILD_SKILL} from './construction.ts';
 import type {Build,Building} from './construction.ts';
@@ -75,8 +75,7 @@ export class Game{
     this.orchard=new Orchard(this.project,saved?.orchard);
     validatePlacements(this.project,this.rules);
     if(this.project.economy)this.store=saved?.store?storeSchema.parse(structuredClone(saved.store)):newStore(this.project.economy);
-    for(const counts of this.store?[this.store.inventory,this.store.warehouse]:[])for(const [old,now] of Object.entries(this.project.economy!.aliases??{}))
-      if(counts[old]){counts[now]=(counts[now]??0)+counts[old];delete counts[old];}
+    for(const counts of this.store?[this.store.inventory,this.store.warehouse]:[])remapItemCounts(counts,this.project.economy!.aliases??{});
     const first=project.scene.entities.find(e=>e.id==='player')??project.scene.entities[0];
     if(!first)throw Error('Coloque um personagem no mapa inicial para jogar.');
     this.playerId=first.id;
@@ -85,6 +84,7 @@ export class Game{
     if(saved){
       if(typeof saved.hour==='number'&&saved.hour>=0&&saved.hour<24)this.routineHour=saved.hour;
       this.carried=structuredClone(saved.residents??{});
+      for(const a of Object.values(this.carried))this.remapBag(a);
       this.changes={...noChanges(),...structuredClone(saved.world??{})};
       if(saved.schemaVersion!==1||!this.allMaps().some(m=>m.id===saved.mapId))throw Error('Save incompatível com este projeto.');
       this.mapId=saved.mapId;
@@ -224,11 +224,18 @@ export class Game{
     scene.entities.push(...this.settle(scene,this.members(mapId),occupied));
     return {...this.project,residents:undefined,scene,maps:maps.filter(m=>m.id!==mapId)};
   }
+  private remapBag(a:Agent){
+    const aliases=this.project.economy?.aliases??{};
+    remapItemCounts(a.inventory,aliases);if(a.locked)remapItemCounts(a.locked,aliases);
+  }
   private build(mapId:string,saved?:unknown,arrival?:Point){const view=this.view(mapId,arrival),data=saved===undefined?undefined:this.reconcile(mapId,saved,false);
     const sim=new Simulation(view,this.rules,data,this.stock(),this.sites(mapId));
     sim.fruit=(id,commit)=>this.orchard.harvest(this.changed(this.allMaps().find(m=>m.id===mapId)!),id,commit);
     sim.foods=Object.fromEntries((this.project.economy?.items??[]).filter(i=>i.eat).map(i=>[i.id,i.eat!]));if(!this.observer)sim.manual.add(this.playerId);
     if(saved===undefined)for(const r of this.members(mapId))if(this.carried[r.id])sim.setAgent(r.id,this.carried[r.id]);
+    if(saved!==undefined&&Object.keys(this.project.economy?.aliases??{}).length)for(const [id,a] of Object.entries(sim.state().agents)){
+      this.remapBag(a);sim.setAgent(id,a);
+    }
     return sim;}
   get sim(){return this.sims.get(this.mapId)!;}
   /** Feeds or presents a character with something from the player's inventory. */

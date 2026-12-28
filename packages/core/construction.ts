@@ -13,6 +13,8 @@ export const buildingSchema=z.strictObject({
   hours:z.number().min(.05).max(240),
   /** How many can work at once. */
   builders:int.min(1).max(3),
+  /** Optional transparent ground art for the unfinished site, drawn within the plan footprint. */
+  siteImage:z.string().startsWith('data:image/png;base64,').max(200000).optional(),
   /** Pack prop drawn when it is ready. */
   pack:id,prop:id,
   /** Screen opened by clicking the finished building. */

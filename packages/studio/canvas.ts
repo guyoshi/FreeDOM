@@ -119,9 +119,11 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   if(options.grid){g.strokeStyle='#211d3a2e';for(let x=0;x<=s.width;x++){g.beginPath();g.moveTo(x*t,0);g.lineTo(x*t,s.height*t);g.stroke();}for(let y=0;y<=s.height;y++){g.beginPath();g.moveTo(0,y*t);g.lineTo(s.width*t,y*t);g.stroke();}}
   for(const z of options.zones??[]){
     const x=z.x*t+2,y=z.y*t+2,w=z.w*t-4,h=z.h*t-4;
+    const art=z.image?packImage(z.image):undefined;
+    // Unfinished plots are actual scenery, not the selection overlay used to place a blueprint.
+    if(z.kind==='site'&&art){g.drawImage(art,z.x*t,z.y*t,z.w*t,z.h*t);continue;}
     g.save();g.fillStyle=z.kind==='ok'?'#4fd67a66':z.kind==='bad'?'#e5533f66':'#c99a5fb0';g.beginPath();g.roundRect(x,y,w,h,t*.25);g.fill();
     g.lineWidth=Math.max(2,t*.08);g.strokeStyle=z.kind==='site'?'#6b4428':'#fff';if(z.kind!=='site')g.setLineDash([t*.22,t*.16]);g.stroke();
-    const art=z.image?packImage(z.image):undefined;
     if(art){
       // A faded preview standing on the footprint; red when it cannot go there.
       const wide=z.w*t,tall=wide*art.naturalHeight/art.naturalWidth;
