@@ -250,3 +250,13 @@ CRIADO / TESTAR no Windows.
 
 ### Arte de construção e peixes preparados
 Em Sistemas → Geral → Atualizar conteúdo da ilha, aplique a revisão explicitamente. O canteiro usa Building.siteImage, com o mesmo tamanho da área; os seis pratos da fogueira usam o livro e o inventário existentes. Nenhum peixe cru é comida. A atualização não altera a posição, colisão ou custos do armazém.
+
+## Cercas e portão
+
+CRIADO; testado no navegador com arte provisória. TESTAR no Windows e com controle físico.
+
+- Construir (martelo) → Cercas. Não são itens de inventário: cada peça consome material na hora (inventário, depois armazém). Cerca: 2 madeiras; portão: 4.
+- Clique ou arraste para construir; a peça continua na mão. Botão direito ou B cancela.
+- Y remove a peça sob o cursor e devolve todo o material (só dentro do modo Cercas). No controle, segurar A ou Y e mover constrói ou remove em sequência.
+- As cercas se ligam sozinhas às vizinhas. Cerca bloqueia a passagem; portão deixa passar e abre enquanto alguém está nele.
+- Dados: `item.piece` (`group`, `shape`, `cost`) e o tileset `cercas`. Configurar ou trocar a arte: `configurar-cercas.bat`, com o PNG 192×240 em `assets/cercas/cercas.png`.

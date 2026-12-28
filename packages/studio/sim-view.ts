@@ -155,6 +155,25 @@ export function simView(app:App):Node[]{
     for(const c of game!.characters())if(c.site)bars.set(c.site.x+','+c.site.y,{x:c.site.x+c.site.w/2,y:c.site.y,label:c.label,progress:c.progress});
     return [...bars.values()];
   };
+  /** Fences and gates for the Construir menu. */
+  const fenceHost=()=>({
+    pieces:()=>game!.pieces().map(i=>{
+      const s=i.placement!.stages[0],gate=i.piece!.shape==='gate',pack=doc.project.packs?.find(q=>q.id===s.pack);
+      const prop=pack?.props.find(q=>q.id===s.prop+(gate?'-h':'-10')),image=pack?.images.find(q=>q.id===prop?.image);
+      return {id:i.id,name:i.name,cost:i.piece!.cost,art:prop&&image?{src:image.src,x:prop.x,y:prop.y,columns:image.columns,rows:image.rows}:undefined};
+    }),
+    checkPiece:(id:string,at:Point)=>game!.pieceProblem(id,at),
+    placePiece:(id:string,at:Point)=>{game!.placePiece(id,at);sounds.play('colocar');update();hud?.update();},
+    pieceAt:(at:Point)=>!!game!.pieceAt(at),
+    removePiece:(at:Point)=>{game!.removePiece(at);sounds.play('colocar');update();hud?.update();}
+  });
+  /** A gate opens while someone is going through it. */
+  const openGates=(map:Game['map'],people:{x:number;y:number}[])=>{
+    const gate=(p:{pack:string;prop:string})=>p.pack==='cercas'&&/^portao-[hv]$/.test(p.prop);
+    const used=(p:{x:number;y:number})=>people.some(c=>Math.abs(c.x-p.x)<.7&&Math.abs(c.y-p.y)<.7);
+    if(!map.packProps?.some(p=>gate(p)&&used(p)))return map;
+    return {...map,packProps:map.packProps.map(p=>gate(p)&&used(p)?{...p,prop:p.prop+'-aberto'}:p)};
+  };
   /** The hole under the seed being held lights up. */
   const holeZone=()=>{
     const held=hud?.placingItem();
@@ -162,7 +181,7 @@ export function simView(app:App):Node[]{
   };
   const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,list,drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[fx.busy(g,list),loot.busy(),need.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
     // The box keeps the map's own proportion, so tiles and characters are never stretched.
-    canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.maxHeight='calc(100dvh - 20px)';drawScene(canvas,doc.project,g.map,{actors:list,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:!doc.project.economy,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});fx.draw(canvas,g,list);/* Name tags and balloons are fixed-size on screen: the count goes above them. */const px=g.map.width*g.map.tileSize/(canvas.clientWidth||g.map.width*g.map.tileSize);loot.draw(canvas,g.map.tileSize,list,id=>doc.project.economy?(alertOf(id)?84:36)*px:0);need.draw(canvas,g.map.tileSize,list);};
+    canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.maxHeight='calc(100dvh - 20px)';drawScene(canvas,doc.project,openGates(g.map,list),{actors:list,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:!doc.project.economy,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});fx.draw(canvas,g,list);/* Name tags and balloons are fixed-size on screen: the count goes above them. */const px=g.map.width*g.map.tileSize/(canvas.clientWidth||g.map.width*g.map.tileSize);loot.draw(canvas,g.map.tileSize,list,id=>doc.project.economy?(alertOf(id)?84:36)*px:0);need.draw(canvas,g.map.tileSize,list);};
   let ambient='';
   app.repaint=()=>draw();
   stage.head=(entityId,speaker)=>{
@@ -419,7 +438,7 @@ export function simView(app:App):Node[]{
   canvas.onpointermove=e=>{
     const g=game!,edge=canvas.getBoundingClientRect(),size=edge.width/g.map.width;
     hover={cell:cellAt(canvas,e,g.map),x:(e.clientX-edge.left)/size,y:(e.clientY-edge.top)/size};
-    if(hud?.build?.placing()){tip.hidden=true;hud.build.hover(cellAt(canvas,e,g.map));draw();return;}
+    if(hud?.build?.placing()){tip.hidden=true;const at=cellAt(canvas,e,g.map);if(e.buttons&1)hud.build.drag(at);else hud.build.endDrag();hud.build.hover(at);draw();return;}
     over=cellAt(canvas,e,g.map);
     if(hud?.placingItem()){tip.hidden=true;draw();return;}
     hud?.build?.focus(g.buildAt(cellAt(canvas,e,g.map))??'');
@@ -478,6 +497,7 @@ export function simView(app:App):Node[]{
   };
   canvas.onpointercancel=()=>{drag=undefined;draw();};
   canvas.onpointerup=e=>{
+    hud?.build?.endDrag();
     if(!drag||drag.pointer!==e.pointerId)return;
     const {a,agent}=drag,b=cellAt(canvas,e,game!.map);drag=undefined;
     if(hud?.orderAgent()===agent){area={a,b};showActions(agent,a,b);}
@@ -487,7 +507,7 @@ export function simView(app:App):Node[]{
     tip.hidden=true;
     const g=game!,p=cellAt(canvas,e,g.map),box=canvas.getBoundingClientRect(),cell=box.width/g.map.width;
     if(e.button!==0||paused||eventRunning()||menu.open||hud?.busy())return;
-    if(hud?.build?.placing()){hud.build.click(p);update();return;}
+    if(hud?.build?.placing()){hud.build.click(p);canvas.setPointerCapture(e.pointerId);update();return;}
     const site=g.buildAt(p);
     if(site){
       const at=g.buildSites().find(s=>s.id===site)!,builder=hud?.orderAgent()??g.attending??'';
@@ -611,8 +631,9 @@ export function simView(app:App):Node[]{
       menu:{save:()=>{try{saveNow();}catch(e){app.message(e);}},resume:()=>{paused=false;start();},
         exit:app.player?{label:'Sair para o início',run:()=>{if(confirm('Sair? O que não foi salvo se perde.'))location.reload();}}:{label:'Sair do teste',run:stopTest}},
       buy:(currency,offer,to)=>game!.buyItem(currency,offer,to),
-      build:economy.buildings?.length?{
-        buildings:()=>economy.buildings!,sites:()=>game!.buildSites(),
+      build:economy.buildings?.length||economy.items.some(i=>i.piece)?{
+        ...fenceHost(),
+        buildings:()=>economy.buildings??[],sites:()=>game!.buildSites(),
         check:(id,at)=>game!.buildProblem(id,at),place:(id,at)=>{const site=game!.placeBuilding(id,at);sounds.play('colocar');update();return site;},
         assign:(site,ids)=>{const g=game!,now=g.buildSites().find(s=>s.id===site)?.team??[];
           release();for(const o of g.sim.state().orders)if((o.status==='queued'||o.status==='active')&&o.input.kind==='build'&&o.input.siteId===site&&!ids.includes(o.input.agentId))g.sim.cancel(o.seq);

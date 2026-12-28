@@ -74,3 +74,6 @@ body:not([data-device=pad]) .bh :is(.pad-only,.gh-key,.gh-chip){display:none!imp
 .bh-bubble:after{content:'';position:absolute;left:calc(50% - 6px);bottom:-10px;border:6px solid transparent;border-top:8px solid #2b2250;border-bottom:0}
 @keyframes bh-pulse{50%{transform:scale(1.18);box-shadow:0 0 0 6px #e5533f55;border-color:#c0392b}}
 @media (prefers-reduced-motion:reduce){.bh-bubble{animation:none}}
+
+.bh-card .bh-piece{width:96px;height:96px;flex:none;background-repeat:no-repeat}
+.bh-banner .bh-piece{width:40px;height:40px;flex:none;background-repeat:no-repeat}

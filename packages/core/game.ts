@@ -770,6 +770,47 @@ export class Game{
     if(store.inventory[item]===1)delete store.inventory[item];else store.inventory[item]--;
     this.remap();return placed.id;
   }
+  /** Fences and gates the player can build. */
+  pieces(){return (this.project.economy?.items??[]).filter(i=>i.piece&&i.placement);}
+  /** The fence or gate standing on this cell. */
+  pieceAt(at:Point){return this.planted.find(p=>p.mapId===this.mapId&&key(p)===key(at)&&!!this.project.economy?.items.find(i=>i.id===p.item)?.piece);}
+  /** Why this piece cannot go here; empty when it can. */
+  pieceProblem(item:string,at:Point):string{
+    const def=this.pieces().find(i=>i.id===item),store=this.store,map=this.map;
+    if(!def||!store)return 'Esta peça não está disponível.';
+    if(!validPoint(at,map.width,map.height))return 'Escolha um ponto dentro do mapa.';
+    if(this.doors().some(d=>key(d)===key(at)))return 'A porta precisa ficar livre.';
+    if(!this.clearGround(at))return 'Escolha um chão livre.';
+    if(def.piece!.shape==='fence'&&!this.doorsOpen(this.doors(),[at]))return 'Isso fecharia o caminho até uma porta.';
+    const lack=def.piece!.cost.find(c=>(store.inventory[c.item]??0)+(store.warehouse[c.item]??0)<c.count);
+    if(lack)return 'Falta '+(this.project.economy!.items.find(i=>i.id===lack.item)?.name??lack.item)+'.';
+    return '';
+  }
+  /** Builds a piece, paying from the inventory first and then from the warehouse. */
+  placePiece(item:string,at:Point){
+    const problem=this.pieceProblem(item,at);if(problem)throw Error(problem);
+    const def=this.pieces().find(i=>i.id===item)!,store=this.store!,placed=this.newPlaced(item,at);
+    this.changesOf();this.planted.push(placed);
+    for(const c of def.piece!.cost){
+      let due=c.count;
+      for(const side of [store.inventory,store.warehouse]){
+        const take=Math.min(due,side[c.item]??0);if(!take)continue;
+        due-=take;if(side[c.item]===take)delete side[c.item];else side[c.item]-=take;
+      }
+    }
+    this.remap();return placed.id;
+  }
+  /** Takes a piece down and gives all its materials back. */
+  removePiece(at:Point){
+    const p=this.pieceAt(at),store=this.store,economy=this.project.economy;if(!p||!store||!economy)return false;
+    const cost=economy.items.find(i=>i.id===p.item)!.piece!.cost,inventory={...store.inventory},warehouse={...store.warehouse};
+    for(const c of cost){
+      const side=accepts(inventory,economy.inventory.slots,c.item)?inventory:accepts(warehouse,economy.warehouse.slots,c.item)?warehouse:undefined;
+      if(!side)throw Error('Sem espaço para devolver o material.');
+      side[c.item]=(side[c.item]??0)+c.count;
+    }
+    store.inventory=inventory;store.warehouse=warehouse;this.removePlaced(p);this.remap();return true;
+  }
   /** Rectangle selection is normalized and bounded. Skip invalid tiles instead of changing terrain. */
   areaCells(a:Point,b:Point):Point[]{
     const map=this.map,x0=Math.max(0,Math.min(a.x,b.x)),x1=Math.min(map.width-1,Math.max(a.x,b.x)),y0=Math.max(0,Math.min(a.y,b.y)),y1=Math.min(map.height-1,Math.max(a.y,b.y));

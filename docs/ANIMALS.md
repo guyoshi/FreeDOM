@@ -1,5 +1,7 @@
 # Animais de fazenda — jogo da ilha
 
+Cercas e portão já existem (ver STUDIO.md). Moradores passam pelo portão; quando os animais forem criados, o portão precisa contar como fechado para eles.
+
 Status: decidido com o Gui em 28/12/2026. Ainda **não implementado**.
 
 ## Moradores x animais de fazenda

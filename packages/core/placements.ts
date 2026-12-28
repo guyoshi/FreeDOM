@@ -28,12 +28,21 @@ export const placedSchema=z.array(z.strictObject({
 export type Placed=z.infer<typeof placedSchema>[number];
 export type Placement=z.infer<typeof placementSchema>;
 export const stageOf=(economy:Economy|undefined,p:Placed)=>economy?.items.find(i=>i.id===p.item)?.placement?.stages[p.stage];
+/** Which drawing a fence or gate uses, from the neighbours of the same group: N=1, E=2, S=4, W=8. */
+export function pieceProp(economy:Economy,p:Placed,here:readonly Placed[],base:string){
+  const items=economy.items,piece=items.find(i=>i.id===p.item)?.piece!;
+  const links=(x:number,y:number)=>here.some(o=>o.x===x&&o.y===y&&items.find(i=>i.id===o.item)?.piece?.group===piece.group);
+  const mask=(links(p.x,p.y-1)?1:0)|(links(p.x+1,p.y)?2:0)|(links(p.x,p.y+1)?4:0)|(links(p.x-1,p.y)?8:0);
+  // A gate stands across the line it closes: vertical only when the fence runs north-south.
+  return piece.shape==='gate'?base+((mask&5)&&!(mask&10)?'-v':'-h'):base+'-'+mask;
+}
 export function withPlacements(map:Scene,economy:Economy|undefined,placements:readonly Placed[]):Scene{
   const here=placements.filter(p=>p.mapId===map.id);if(!here.length)return map;
   const objects=[...map.objects??[]],packProps=[...map.packProps??[]];
   for(const p of here){
     const s=stageOf(economy,p);if(!s)continue;
-    packProps.push({id:p.id,pack:s.pack,prop:p.remaining&&s.waitingProp?s.waitingProp:s.prop,x:p.x,y:p.y});
+    const def=economy!.items.find(i=>i.id===p.item);
+    packProps.push({id:p.id,pack:s.pack,prop:def?.piece?pieceProp(economy!,p,here,s.prop):p.remaining&&s.waitingProp?s.waitingProp:s.prop,x:p.x,y:p.y});
     if(s.objectType)objects.push({id:p.id,type:s.objectType,x:p.x,y:p.y});
   }
   return {...map,objects,packProps};
@@ -56,7 +65,9 @@ export function validatePlacements(project:Project,rules?:Rules){
   if(prep&&(!items.find(i=>i.id===prep.item)?.placement?.stages[0]?.advanceOn))throw Error('Preparo de solo inválido.');
   for(const item of items)if(item.placement?.requiresPlot&&!validPlot(item.placement.requiresPlot))throw Error('Solo exigido inválido: '+item.id);
   for(const item of items)for(const [i,s] of (item.placement?.stages??[]).entries()){
-    const def=project.packs?.find(p=>p.id===s.pack)?.props.find(p=>p.id===s.prop);
+    // A piece names a family of drawings (cerca-0…15, portao-h/-v), not a single one.
+    const first=item.piece?s.prop+(item.piece.shape==='gate'?'-h':'-0'):s.prop;
+    const def=project.packs?.find(p=>p.id===s.pack)?.props.find(p=>p.id===first);
     if(s.waitingProp&&!project.packs?.find(p=>p.id===s.pack)?.props.some(p=>p.id===s.waitingProp))throw Error('Arte de crescimento ausente');
     if(s.restorePlot&&!validPlot(s.restorePlot))throw Error('Solo restaurado inválido');
     if(!def)throw Error('Arte de colocação ausente: '+s.pack+':'+s.prop);
