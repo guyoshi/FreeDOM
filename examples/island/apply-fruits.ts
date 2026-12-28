@@ -8,6 +8,8 @@ import {withTagRules} from '../../packages/core/tags.ts';
 import {addIslandWoodcutting} from './apply-woodcutting.ts';
 import {addIslandFishArt,installFishFiles} from './apply-fish-art.ts';
 import {fishItems} from '../../packages/core/fish-sprite.ts';
+import {configureFishCooking,FISH_WEIGHTS} from './fish-cooking.ts';
+export {FISH_WEIGHTS} from './fish-cooking.ts';
 import type {PropDef,TilesetPack} from '../../packages/core/tileset-pack.ts';
 import type {Economy} from '../../packages/core/storage.ts';
 const source=fileURLToPath(new URL('./fruit-art/',import.meta.url));
@@ -21,7 +23,6 @@ const species=[
   {id:'manga',name:'Manga',tree:'mangueira',label:'Mangueira',icon:'🥭',food:1100},
   {id:'ameixa',name:'Ameixa',tree:'ameixeira',label:'Ameixeira',icon:'🍑',food:700}
 ];
-export const FISH_WEIGHTS=[35,20,15,12,10,8];
 export function addIslandFruits(input:unknown){
   let w=validateWorkspace(structuredClone(input));
   if(!w.project.packs?.some(p=>p.id==='corte-ilha'))w=addIslandWoodcutting(w);
@@ -38,11 +39,8 @@ export function addIslandFruits(input:unknown){
   };
   w.rules.freeBagFood=true;
   w.rules.fishing=fishItems.map((f,i)=>({item:f.id,weight:FISH_WEIGHTS[i]}));
-  for(const [i,f] of fishItems.entries()){
-    const item=e.items.find(x=>x.id===f.id)!;item.eat=edible([1200,1550,1400,1500,1900,1000][i]);
-  }
   for(const item of e.items){
-    const foodPoints:Record<string,number>={fish:1200,berry:750,morango:850,carrot:1100,tomato:900,lettuce:650,corn:1000};
+    const foodPoints:Record<string,number>={berry:750,morango:850,carrot:1100,tomato:900,lettuce:650,corn:1000};
     if(foodPoints[item.id])item.eat=edible(foodPoints[item.id]);
     if(['wheat','potato'].includes(item.id)||item.category==='seed')delete item.eat;
   }
@@ -72,6 +70,7 @@ export function addIslandFruits(input:unknown){
   }
   // Existing projects with every tree in a pack may not need an additional palette.
   if(!orchard.images.length)p.packs=p.packs.filter(q=>q!==orchard);
+  configureFishCooking(p,w.rules);
   w.rules=rulesSchema.parse(w.rules);return validateWorkspace(w);
 }
 function installFiles(dir:string){

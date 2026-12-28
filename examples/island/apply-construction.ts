@@ -4,7 +4,7 @@ import {resolve,dirname,basename,join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {validateWorkspace} from '../../packages/core/authoring.ts';
 import {parsePack} from '../../packages/core/tileset-pack.ts';
-import {constructionPack,warehouseBuilding} from '../../packages/core/construction-art.ts';
+import {constructionPack,warehouseBuilding,upgradeConstructionArt} from '../../packages/core/construction-art.ts';
 import type {Workspace} from '../../packages/core/authoring.ts';
 export function addConstruction(input:unknown):Workspace{
   const w=validateWorkspace(structuredClone(input)),p=w.project,e=p.economy;
@@ -24,6 +24,7 @@ export function addConstruction(input:unknown):Workspace{
     }
     e.inventory.slots=Math.max(e.inventory.slots,Object.values(e.inventory.start).filter(n=>n>0).length);
   }
+  upgradeConstructionArt(p);
   return validateWorkspace(w);
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){

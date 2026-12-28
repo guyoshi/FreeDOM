@@ -162,7 +162,7 @@ export function createBuildUi(d:Deps){
     hover(at:Cell){if(mode==='placing'&&(at.x!==cursor.x||at.y!==cursor.y)){cursor=at;notice='';render();}},
     click(at:Cell){cursor=at;confirmPlace();},
     zones():Zone[]{
-      const list:Zone[]=host.sites().filter(s=>!s.done).map(s=>({x:s.x,y:s.y,w:s.w,h:s.h,kind:'site',icon:s.team.length?'':'🏗️'}));
+      const list:Zone[]=host.sites().filter(s=>!s.done).map(s=>({x:s.x,y:s.y,w:s.w,h:s.h,kind:'site',icon:s.team.length?'':'🏗️',image:s.building.siteImage}));
       const b=def();
       if(mode==='placing'&&b){const at=corner(b);list.push({...baseOf({...at,w:b.w,h:b.h}),kind:host.check(b.id,at)?'bad':'ok',icon:b.icon,image:host.art?.(b)});}
       return list;

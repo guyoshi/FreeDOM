@@ -100,4 +100,8 @@ Seis espécies disponíveis em [fish-art](examples/island/fish-art/README.md). O
 
 ## Pomar, pesca variada e alimentação autônoma
 
-Execute `configurar-frutas.bat` com o Studio fechado e selecione o projeto existente. A prévia valida antes de gravar, a confirmação cria backup em `backups/`. Seis frutas com PNGs independentes, árvores sem frutas embutidas, colheita renovável e seis peixes com chances distintas. Trigo cru, sementes e batata crua não são alimentos. Veja [Pomar da ilha](examples/island/fruit-art/README.md).
+Execute `configurar-frutas.bat` com o Studio fechado e selecione o projeto existente. A prévia valida antes de gravar, a confirmação cria backup em `backups/`. Seis frutas com PNGs independentes, árvores sem frutas embutidas, colheita renovável e seis peixes com chances distintas. Peixes crus, trigo cru, sementes e batata crua não são alimentos. Veja [Pomar da ilha](examples/island/fruit-art/README.md).
+
+## Atualização de construção e pratos de peixe
+
+Abra seu projeto no Studio, em Sistemas → Geral → Atualizar conteúdo da ilha. A prévia valida os dados e pede confirmação; o Studio preserva o mapa e permite desfazer. O armazém padrão recebe a nova arte, o canteiro usa um PNG de chão e cada peixe cru só vira alimento quando preparado na fogueira. Consulte examples/island/construction-art/README.md e examples/island/cooked-fish-art/README.md. Para automação, examples/island/apply-content-update.ts aceita o caminho do projeto e --write (cria backup).

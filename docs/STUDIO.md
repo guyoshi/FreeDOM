@@ -247,3 +247,6 @@ CRIADO / TESTAR no Windows.
 - Cursor do jogo: luva; mão sobre o que se clica; a ferramenta da ação durante uma ordem; embrulho ao presentear; X vermelho onde não dá.
 - Ganhar ou gastar moedas e conchas anima o contador, com "+N"/"−N" e um som para cada caso.
 - `economy.groundClearing`: a grama alta é roçada com a foice antes de preparar o solo. Não se cava em caminho.
+
+### Arte de construção e peixes preparados
+Em Sistemas → Geral → Atualizar conteúdo da ilha, aplique a revisão explicitamente. O canteiro usa Building.siteImage, com o mesmo tamanho da área; os seis pratos da fogueira usam o livro e o inventário existentes. Nenhum peixe cru é comida. A atualização não altera a posição, colisão ou custos do armazém.
