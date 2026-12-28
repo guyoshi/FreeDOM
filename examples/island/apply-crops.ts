@@ -39,6 +39,13 @@ export function addIslandCrops(input:unknown):Workspace{
     const before=w.rules.objectTypes.find(t=>t.id===typeId);if(before&&!equal(before,type))throw Error('Tipo de colheita já personalizado: '+typeId);if(!before)w.rules.objectTypes.push(type);
     const young=existing.stages[1];const {waitingProp:_,...youngRules}=young;
     upsert({id:crop.itemId,name:crop.name,icon,category:'crop',image:art.icons[crop.itemId]});
+    // If the island's autonomous food policy is installed, late-added crops use it as well.
+    if(w.rules.freeBagFood){
+      const attr=w.rules.attributes.find(a=>a.id===(w.rules.needs?.food??'food')),points:Record<string,number>={carrot:1100,tomato:900,lettuce:650,corn:1000};
+      const item=e.items.find(i=>i.id===crop.itemId)!;
+      if(attr&&points[crop.itemId])item.eat??=[{attribute:attr.id,delta:Math.max(1,Math.round(attr.max*points[crop.itemId]/6000))}];
+      if(['wheat','potato'].includes(crop.itemId))delete item.eat;
+    }
     upsert({id:crop.seedId,name:crop.itemId==='potato'?'Batata-semente':'Semente de '+crop.name.toLowerCase(),icon:'🌱',category:'seed',image:art.icons[crop.seedId],placement:{requiresPlot:{...existing.requiresPlot},stages:[
       structuredClone(existing.stages[0]),
       {...youngRules,pack:pack.id,prop:crop.slug+'-broto'},

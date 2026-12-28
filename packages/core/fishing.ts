@@ -1,5 +1,5 @@
 /** Fishing: which cells are water, where to stand, how long a cast takes and whether it catches.
- * Only the character's level counts for now; season, hour, rod and fish kind come later. */
+ * Skill determines catch success; optional species weights determine what is caught. Season and habitat can be added later. */
 import {Random} from './random.ts';
 import type {Point,Scene} from './model.ts';
 
@@ -37,4 +37,10 @@ export const waitTicks=(seq:number,cast:number,agent:string)=>6+roll(seq,cast,ag
 export const castTicks=(seq:number,cast:number,agent:string)=>CAST_TICKS+waitTicks(seq,cast,agent)+REEL_TICKS;
 export const catchChance=(level:number)=>Math.min(.92,.45+.08*level);
 export const catches=(seq:number,cast:number,agent:string,level:number)=>roll(seq,cast,agent,'pesca')%1000<catchChance(level)*1000;
-export type FishingPhase={phase:'cast'|'wait'|'reel';t:number;water:Point};
+export function catchSpecies(seq:number,cast:number,agent:string,species?:readonly {item:string;weight:number}[]){
+  if(!species?.length)return FISH_ITEM;
+  let n=roll(seq,cast,agent,'especie')%species.reduce((sum,s)=>sum+s.weight,0);
+  for(const s of species){if(n<s.weight)return s.item;n-=s.weight;}
+  return species[0].item;
+}
+export type FishingPhase={phase:'cast'|'wait'|'reel';t:number;water:Point;item:string};

@@ -5,7 +5,7 @@ import type {Point} from '../core/model.ts';
 
 type Actor={id:string;x:number;y:number};
 export type ItemLook={icon:string;image?:string};
-type Piece={owner:string;item:string;count:number;from:Point;i:number;start:number};
+type Piece={owner:string;item:string;count:number;from:Point;origin?:Point;i:number;start:number};
 const DROP=300,REST=560,ARRIVE=920,GAP=130,FLASH=240,MAX_PIECES=10;
 
 export function createCollectFx(look:(item:string)=>ItemLook,arrived:()=>void=()=>{}){
@@ -25,13 +25,13 @@ export function createCollectFx(look:(item:string)=>ItemLook,arrived:()=>void=()
     });
   };
   return {
-    add(owner:string,at:Point,items:readonly {item:string;count:number}[]){
+    add(owner:string,at:Point,items:readonly {item:string;count:number}[],origin?:Point){
       const now=performance.now();
       // Big amounts fly as at most ten pieces; the last one carries the rest.
       let i=pieces.filter(p=>p.owner===owner).length;
       for(const it of items){
         const n=Math.min(MAX_PIECES,it.count);
-        for(let k=0;k<n;k++,i++)pieces.push({owner,item:it.item,count:k===n-1?it.count-n+1:1,from:at,i,start:now+i*GAP});
+        for(let k=0;k<n;k++,i++)pieces.push({owner,item:it.item,count:k===n-1?it.count-n+1:1,from:at,origin,i,start:now+i*GAP});
       }
     },
     /** True while the character blinks after receiving something. */
@@ -53,7 +53,7 @@ export function createCollectFx(look:(item:string)=>ItemLook,arrived:()=>void=()
         // Scattered around where it came from, always the same way for the same position in the burst.
         const angle=p.i*2.39996,gx=(p.from.x+.5+Math.cos(angle)*.45)*t,gy=(p.from.y+.65+Math.sin(angle)*.22)*t;
         let x=gx,y=gy,size=t*.5;
-        if(age<DROP){const q=age/DROP;x=(p.from.x+.5)*t+(gx-(p.from.x+.5)*t)*q;y=gy-Math.sin(q*Math.PI)*t*.55-(1-q)*t*.3;}
+        if(age<DROP){const q=age/DROP;x=(p.from.x+.5)*t+(gx-(p.from.x+.5)*t)*q;y=gy-Math.sin(q*Math.PI)*t*.55-(1-q)*t*.3;if(p.origin){x=p.origin.x*t+(gx-p.origin.x*t)*q;y=p.origin.y*t+(gy-p.origin.y*t)*q*q;}}
         else if(age>REST){const q=((age-REST)/(ARRIVE-REST))**2;x=gx+((a.x+.5)*t-gx)*q;y=gy+((a.y+.45)*t-gy)*q;size*=1-q*.5;}
         g.fillStyle='#211d3a40';if(age>=DROP&&age<=REST){g.beginPath();g.ellipse(gx,gy+size*.4,size*.35,size*.12,0,0,Math.PI*2);g.fill();}
         thing(g,p.item,x,y,size);

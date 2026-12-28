@@ -81,19 +81,24 @@ class Play extends Phaser.Scene{
   private chosen?:{id:string;menu:Phaser.GameObjects.Container};
   private actors=new Map<string,Actor>();private props:{image:Phaser.GameObjects.Image[];x:number;y:number;w:number;line:number}[]=[];
   private shade?:Phaser.GameObjects.Image;private cameraControl!:CameraController;private effects!:Effects;private visuals!:Visuals;private ambient='';private switching=false;
+  private fruitSprites=new Map<string,Phaser.GameObjects.Image>();
   private art=new Map<string,Phaser.GameObjects.GameObject[]>();private startup=false;private fresh=false;
   constructor(key:string){super(key);}
   private walk?:{path:Point[];face?:Direction;stuck:number};private holds=new Map<string,number>();
   private items?:Record<string,number>;
   private poses=new Map<string,{name:ActorAnimation;start:number;ms:number}>();private objectIds:string[]=[];private tagged=new Set<string>();private saveRequested=false;
   private parallels?:Parallels;private moved=new Set<string>();private booting=false;
-  init(data:{saved?:GameSave;session?:Game;runner?:EventRunner}){this.fresh=!data.session;this.switching=false;this.startup=false;this.art=new Map();this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner(data.saved?.events);this.moved.clear();this.booting=false;this.actors=new Map();this.props=[];this.ambient='';this.shade=undefined;this.walk=undefined;this.holds.clear();this.items=undefined;this.poses.clear();this.objectIds=[];this.saveRequested=false;}
+  init(data:{saved?:GameSave;session?:Game;runner?:EventRunner}){this.fresh=!data.session;this.switching=false;this.startup=false;this.art=new Map();this.fruitSprites=new Map();this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner(data.saved?.events);this.moved.clear();this.booting=false;this.actors=new Map();this.props=[];this.ambient='';this.shade=undefined;this.walk=undefined;this.holds.clear();this.items=undefined;this.poses.clear();this.objectIds=[];this.saveRequested=false;}
   preload(){
     this.load.on('progress',(value:number)=>loading.step('Carregando imagens e sons…',.1+value*.7));
     this.load.on('loaderror',(file:{key:string})=>say('Não foi possível carregar: '+file.key,'error'));
     for(const t of doc.project.tilesets??[])if(!this.textures.exists(t.id))this.load.spritesheet(t.id,t.image,{frameWidth:t.tileSize,frameHeight:t.tileSize});
     loadCharacters(this,doc.project.characters??[]);
     for(const pack of doc.project.packs??[])for(const i of pack.images)if(!this.textures.exists(packKey(pack.id,i.id)))this.load.image(packKey(pack.id,i.id),i.src);
+    for(const pack of doc.project.packs??[])for(const def of pack.props)if(def.fruit)for(const stage of ['green','ripe'] as const){
+      const key=packKey(pack.id,def.id+':fruit:'+stage);
+      if(!this.textures.exists(key))this.load.image(key,def.fruit[stage]);
+    }
     for(const m of [doc.project.scene,...doc.project.maps??[]])if(m.background&&!this.textures.exists('bg:'+m.id))this.load.image('bg:'+m.id,m.background);
     for(const c of cues)if(!this.cache.audio.exists(c.id))this.load.audio(c.id,assetUrl(doc.project.id,'audio',c.file));
   }
@@ -389,7 +394,24 @@ class Play extends Phaser.Scene{
     }
     this.tagged=now;
   }
+  private refreshFruit(){
+    const map=this.session.map,t=map.tileSize,fruits=this.session.fruits(),keep=new Set<string>();
+    for(const p of map.packProps??[]){
+      if(!this.art.has(p.id))continue;
+      for(const f of fruits[p.id]??[]){
+        const id=p.id+':'+f.i,key=packKey(p.pack,p.prop+':fruit:'+(f.ripe?'ripe':'green'));
+        if(!this.textures.exists(key))continue;
+        keep.add(id);
+        let image=this.fruitSprites.get(id);
+        if(!image){image=this.effects.lightable(this.add.image(f.x*t,f.y*t,key));this.fruitSprites.set(id,image);}
+        else image.setTexture(key);
+        image.setPosition(f.x*t,f.y*t).setDisplaySize(f.size*t,f.size*t).setDepth((p.y+1)*t+.01);
+      }
+    }
+    for(const [id,image] of this.fruitSprites)if(!keep.has(id)){image.destroy();this.fruitSprites.delete(id);}
+  }
   private refresh(){
+    this.refreshFruit();
     const t=this.session.map.tileSize,list=this.session.characters(),present=new Set(list.map(c=>c.id));
     for(const [id,a] of this.actors)if(!present.has(id)){a.body.destroy();this.actors.delete(id);}
     for(const c of list){

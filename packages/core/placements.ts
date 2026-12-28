@@ -46,6 +46,11 @@ export function validatePlacements(project:Project,rules?:Rules){
     if(r.followUp&&!rules.objectTypes.find(t=>t.id===def.interactionType)?.interactions.some(a=>a.id===r.followUp))throw Error('Continuação de substituição inválida: '+r.followUp);
   }
   const items=project.economy?.items??[];
+  for(const pack of project.packs??[])for(const def of pack.props)if(def.fruit){
+    if(!items.some(i=>i.id===def.fruit!.item))throw Error('Item de recurso renovável ausente: '+def.fruit.item);
+    if(rules&&!rules.objectTypes.find(t=>t.id===def.interactionType)?.interactions.some(a=>a.fruitHarvest))throw Error('Interação de colheita ausente: '+pack.id+':'+def.id);
+  }
+  if(rules&&project.economy)for(const f of rules.fishing??[])if(!items.some(i=>i.id===f.item))throw Error('Peixe do catálogo ausente: '+f.item);
   const validPlot=(ref:{item:string;stage:number})=>!!items.find(i=>i.id===ref.item)?.placement?.stages[ref.stage];
   const prep=project.economy?.groundPreparation;
   if(prep&&(!items.find(i=>i.id===prep.item)?.placement?.stages[0]?.advanceOn))throw Error('Preparo de solo inválido.');

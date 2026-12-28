@@ -22,8 +22,10 @@ export const interactionSchema=z.strictObject({
   burn:int.min(0).max(100).optional(),burnt:id.optional(),
   /** Effect run on the character each time the action completes (fixed or project effect). */
   effectId:id.optional(),
+  /** Collect only ripe slots of a renewable prop, rather than a fixed reward. */
+  fruitHarvest:z.literal(true).optional(),
   /** Optional reusable work animation: a handheld sprite and falling particles. */
-  workVisual:z.strictObject({motion:z.enum(['strike','pour','stir']).optional(),reaction:z.enum(['shake']).optional(),image:z.string().startsWith('data:image/png;base64,').max(200000),particles:z.string().startsWith('data:image/png;base64,').max(200000).optional()}).optional()
+  workVisual:z.strictObject({motion:z.enum(['strike','pour','stir']).optional(),reaction:z.enum(['shake']).optional(),image:z.string().startsWith('data:image/png;base64,').max(200000).optional(),particles:z.string().startsWith('data:image/png;base64,').max(200000).optional()}).optional()
 });
 export const rulesSchema=z.strictObject({
   schemaVersion:z.literal(1),
@@ -33,6 +35,10 @@ export const rulesSchema=z.strictObject({
   recipeSlots:int.min(1).max(200).optional(),
   /** Item a character must carry in its own bag to do an interaction (by interaction id; fishing is "pescar"). */
   tools:z.record(id,id).optional(),
+  /** Weighted species per cast; absent retains the original generic catch. */
+  fishing:z.array(z.strictObject({item:id,weight:int.min(1).max(10000)})).min(1).max(100).optional(),
+  /** Food transferred to the bag is available for autonomous consumption unless manually reserved. */
+  freeBagFood:z.boolean().optional(),
   /** Turns on hunger, tiredness, mood and trust: which attributes they are, where to rest and what can be eaten. */
   needs:z.strictObject({energy:id,food:id,rest:z.strictObject({objectType:id,interaction:id}),
     /** How fast each character gets hungry and tired, in percent of normal (by entity id). */
