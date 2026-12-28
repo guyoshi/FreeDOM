@@ -28,7 +28,7 @@ export function createNeedFx(look:(item:string)=>ItemLook){
         const age=now-b.at,icon=t*.6,pad=t*.18;
         g.font=`900 ${t*.34}px Nunito,system-ui`;
         // Hunger and tiredness speak for themselves: only the icons.
-        const title=b.items.every(i=>i.item.startsWith('need:'))?'':'Falta',parts=b.items.map(i=>({...i,text:i.count>1?'×'+i.count:''}));
+        const full=b.items.some(i=>i.item==='need:bag'),title=full?'Cheia':b.items.every(i=>i.item.startsWith('need:'))?'':'Falta',parts=b.items.map(i=>({...i,text:i.count>1?'×'+i.count:''}));
         const width=pad*2+g.measureText(title).width+parts.reduce((w,p)=>w+pad*.6+icon+(p.text?g.measureText(p.text).width:0),0);
         const height=icon+pad*1.4,cx=(a.x+.5)*t,x=Math.max(2,Math.min(wide-width-2,cx-width/2)),y=Math.max(2,a.y*t-t*1.15-height),mid=y+height/2;
         g.globalAlpha=!b.held&&age>NEED_LIFE-400?(NEED_LIFE-age)/400:1;
@@ -39,7 +39,7 @@ export function createNeedFx(look:(item:string)=>ItemLook){
         g.beginPath();g.roundRect(x,y,width,height,height/2.6);g.fill();g.stroke();
         g.beginPath();g.moveTo(cx-t*.12,y+height);g.lineTo(cx,y+height+t*.18);g.lineTo(cx+t*.12,y+height);g.fill();g.stroke();
         g.fillRect(cx-t*.12+1,y+height-3,t*.24-2,4);
-        g.fillStyle='#211d3a';g.fillText(title,x+pad,mid);
+        g.fillStyle=full?'#c0392b':'#211d3a';g.fillText(title,x+pad,mid);g.fillStyle='#211d3a';
         let left=x+pad+g.measureText(title).width;
         for(const p of parts){
           left+=pad*.6;const l=look(p.item),im=l.image?imageOf(l.image):undefined;

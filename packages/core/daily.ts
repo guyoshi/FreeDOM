@@ -1,0 +1,224 @@
+/** Daily life: what each character does by the hour when nobody gave it an order.
+ * The engine is generic; hours, places, manners and first bonds come from `project.daily`.
+ * Deterministic and data only: no rendering, no clock of its own. */
+import * as z from 'zod';
+import {findPath} from './pathfinding.ts';
+import {ticksPerStep} from './behavior.ts';
+import {key} from './model.ts';
+import type {Point,Scene} from './model.ts';
+import type {Direction} from './game.ts';
+import type {Collision} from './collision.ts';
+import type {Weather} from './weather.ts';
+import type {BondId} from './social.ts';
+
+const id=z.string().regex(/^[a-z][a-z0-9_-]*$/),int=z.number().int(),hour=z.number().min(0).lt(24),line=z.string().min(1).max(60);
+/** How a place is found on a map. Any of the given ways counts. */
+export const placeSchema=z.strictObject({/** Art on the map whose pack:prop id matches. */ art:z.string().max(200).optional(),
+  objectType:id.optional(),/** Ground whose material id contains this. */ ground:id.optional(),/** A finished building. */ building:id.optional(),
+  /** Anything planted by the player. */ planted:z.boolean().optional(),/** Dry cell beside water. */ shore:z.boolean().optional()});
+export const activitySchema=z.strictObject({label:z.string().min(1).max(60),
+  /** Places in order of preference; without any on the map, the character strolls. */ at:z.array(id).max(6),
+  weight:int.min(1).max(100).optional(),/** Seconds spent there. */ stay:int.min(3).max(600).optional(),
+  /** Talks to what is there: balloons with dots. */ chat:z.boolean().optional(),/** Now and then says one of these. */ says:z.array(line).max(8).optional(),
+  /** Gives up half way and goes somewhere else. */ fickle:z.boolean().optional(),/** Dozes off there. */ nap:z.boolean().optional(),
+  /** Stays this many tiles away from the place. */ apart:int.min(0).max(6).optional()});
+export const dailyRoutineSchema=z.strictObject({wake:hour,sleep:hour,/** Some nights bedtime is up to this many hours later. */ lateBy:z.number().min(0).max(3).optional(),
+  periods:z.array(z.strictObject({from:hour,activities:z.array(activitySchema).min(1).max(12)})).min(1).max(12),
+  rain:z.enum(['stay','home','watch']),rainSays:line.optional(),wakeSays:z.array(line).max(8).optional(),
+  /** What an order costs while asleep: mood, or just slowness. */ woken:z.enum(['upset','sleepy']),
+  /** Ground avoided while another way exists. */ avoid:id.optional(),/** Looks a finished job over before leaving. */ checks:line.optional(),
+  /** Balloon at the start of a job of this kind. */ asks:z.strictObject({interaction:id}).optional()});
+export const dailySchema=z.strictObject({places:z.record(id,placeSchema),routines:z.record(id,dailyRoutineSchema),
+  /** Bonds of a new game, "from>to". */ bonds:z.record(z.string().regex(/^[a-z][a-z0-9_-]*>[a-z][a-z0-9_-]*$/),id).optional()});
+export type Daily=z.infer<typeof dailySchema>;
+export type DailyRoutine=z.infer<typeof dailyRoutineSchema>;
+type Activity=z.infer<typeof activitySchema>;
+
+export type Balloon={kind:'dots'|'text'|'sleep';text?:string;/** Changes when a new balloon starts. */ seq:number};
+/** How often two free characters look for each other, by bond. */
+const MEET:Record<BondId,number>={desafeto:0,rival:.08,conhecido:.25,colega:.4,mentor:.5,aprendiz:.5,amigo:.7,familia:.8,paixonite:.8,'melhor-amigo':.9,namorado:.9,casado:.9};
+const TURN=7,SECOND=1000/300;
+/** Whether `h` is between two hours, wrapping past midnight. */
+export const between=(h:number,from:number,to:number)=>from<=to?h>=from&&h<to:h>=from||h<to;
+export function bedtime(r:DailyRoutine,who:string,day:number){return (r.sleep+Math.round(hash(who+':night:'+day)*(r.lateBy??0)*2)/2)%24;}
+/** The night that started yesterday still counts before noon. */
+export const asleepAt=(r:DailyRoutine,h:number,who='',day=1)=>between(h,bedtime(r,who,h<12?day-1:day),r.wake);
+export function periodAt(r:DailyRoutine,h:number){
+  const sorted=[...r.periods].sort((a,b)=>a.from-b.from);
+  return sorted.filter(p=>p.from<=h).at(-1)??sorted.at(-1)!;
+}
+const hash=(text:string)=>{let h=2166136261;for(const c of text)h=Math.imul(h^c.charCodeAt(0),16777619);h^=h>>>16;h=Math.imul(h,0x85ebca6b);h^=h>>>13;h=Math.imul(h,0xc2b2ae35);h^=h>>>16;return (h>>>0)/4294967296;};
+const near=(a:Point,b:Point)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y));
+const faceTo=(a:Point,b:Point):Direction=>Math.abs(b.x-a.x)>Math.abs(b.y-a.y)?(b.x<a.x?'left':'right'):(b.y<a.y?'up':'down');
+
+type Mind={clock:number;turns:number;asleep:boolean;act?:Activity;goal?:Point;target?:Point;path?:Point[];left?:number;half?:number;
+  balloon?:Balloon;balloonLeft:number;label:string;inside?:string;meet?:string;talk?:string;rainy?:boolean;busy?:boolean;slow?:number};
+export type DailyActor={id:string;/** Routine and bonds are by character. */ who:string;cell:Point;speed?:number;/** Walking skill: above 1 is faster. */ boost?:number;
+  /** Has no order and may act on its own. */ free:boolean;/** Has an order from the player. */ ordered:boolean;home?:{cell:Point;building:string}};
+export type DailyWorld={hour:number;day:number;weather:Weather;map:Scene;collision:Collision;occupied:ReadonlySet<string>;actors:readonly DailyActor[];
+  /** Cells of a place on this map. */ spots(place:string):Point[];bond(a:string,b:string):BondId;
+  move(id:string,to:Point):boolean;face(id:string,dir:Direction):void;sleeping(id:string):void;woke(id:string,cost:'upset'|'sleepy'):void;cheer(id:string):void};
+
+export class DailyLife{
+  private minds=new Map<string,Mind>();private talks=new Map<string,{a:string;b:string;t:number;turns:number}>();
+  private met=new Map<string,number>();private n=0;private seq=0;
+  private config:Daily;
+  constructor(config:Daily){this.config=config;}
+  private mind(k:string){let m=this.minds.get(k);if(!m)this.minds.set(k,m={clock:0,turns:0,asleep:false,balloonLeft:0,label:''});return m;}
+  /** What the screen shows for a character. */
+  view(k:string){const m=this.minds.get(k);return m&&{label:m.label,balloon:m.balloon,inside:m.inside,asleep:m.asleep,slow:!!m.slow};}
+  has(who:string){return !!this.config.routines[who];}
+  private say(m:Mind,kind:Balloon['kind'],ticks:number,text?:string){m.balloon={kind,seq:++this.seq,...(text?{text}:{})};m.balloonLeft=ticks;}
+  private drop(k:string,m:Mind){
+    m.act=undefined;m.goal=m.target=undefined;m.path=undefined;m.left=undefined;m.meet=undefined;m.inside=undefined;m.label='';
+    if(m.talk){const t=this.talks.get(m.talk);this.talks.delete(m.talk);if(t)for(const other of [t.a,t.b])if(other!==k){const o=this.mind(other);o.talk=undefined;o.balloon=undefined;o.act=undefined;}m.talk=undefined;m.balloon=undefined;}
+  }
+  /** A finished order: some look their work over before leaving. */
+  finished(k:string,who:string){const r=this.config.routines[who];if(r?.checks){const m=this.mind(k);this.say(m,'text',10,r.checks);m.slow=m.slow??0;m.left=10;m.act={label:'Conferindo o serviço',at:[]};}}
+  tick(w:DailyWorld){
+    this.n++;
+    for(const a of w.actors){
+      const r=this.config.routines[a.who];if(!r)continue;
+      const m=this.mind(a.id);
+      if(m.balloon&&m.balloonLeft>0&&--m.balloonLeft===0)m.balloon=undefined;
+      if(a.ordered){
+        if(m.asleep){m.asleep=false;m.balloon=undefined;w.woke(a.id,r.woken);if(r.woken==='sleepy')m.slow=200;}
+        if(!m.busy){this.drop(a.id,m);m.balloon=undefined;m.busy=true;}
+        if(m.slow)m.slow--;
+        continue;
+      }
+      m.busy=false;if(m.slow)m.slow--;
+      if(!a.free){this.drop(a.id,m);m.balloon=undefined;m.asleep=false;continue;}
+      if(asleepAt(r,w.hour,a.who,w.day)){this.night(a,r,m,w);continue;}
+      if(m.asleep){m.asleep=false;this.drop(a.id,m);m.balloon=undefined;if(r.wakeSays?.length)this.say(m,'text',10,r.wakeSays[Math.floor(hash(a.id+this.n)*r.wakeSays.length)]);}
+      if(w.weather!=='clear'&&r.rain!=='stay'){
+        if(!m.rainy){m.rainy=true;this.drop(a.id,m);if(r.rainSays)this.say(m,'text',10,r.rainSays);
+          if(r.rain==='watch'){m.act={label:'Olhando a chuva',at:[]};m.left=Math.round(20*SECOND);}}
+        if(m.act&&m.left!==undefined){m.label=m.act.label;if(--m.left<=0)m.act=undefined;continue;}
+        if(a.home){m.label='Em casa, fora da chuva';if(this.walk(a,r,m,w,a.home.cell))m.inside=a.home.building;continue;}
+        // Without a house there is nowhere to hide: carries on.
+      }else m.rainy=false;
+      m.inside=undefined;
+      if(m.talk){this.converse(a,m,w);continue;}
+      if(m.meet){this.approach(a,r,m,w);continue;}
+      this.live(a,r,m,w);
+    }
+    this.encounters(w);
+  }
+  private night(a:DailyActor,r:DailyRoutine,m:Mind,w:DailyWorld){
+    if(!m.asleep){
+      if(m.talk||m.meet||m.act){this.drop(a.id,m);m.balloon=undefined;}
+      m.label='Indo dormir';
+      if(!m.goal){const bench=this.pick(a,m,w,['bench'],0);m.goal=a.home?.cell??bench?.cell??a.cell;m.path=undefined;}
+      if(!this.walk(a,r,m,w,m.goal))return;
+      m.asleep=true;m.goal=undefined;if(a.home)m.inside=a.home.building;
+    }
+    m.label=m.inside?'Dormindo em casa':'Dormindo';
+    if(!m.balloon||m.balloon.kind!=='sleep')this.say(m,'sleep',0);
+    w.sleeping(a.id);
+  }
+  /** One step towards `goal`; true once there, or when it cannot be reached. */
+  private walk(a:DailyActor,r:DailyRoutine,m:Mind,w:DailyWorld,goal:Point):boolean{
+    if(key(a.cell)===key(goal))return true;
+    const every=ticksPerStep(a.speed);m.clock+=a.boost??1;
+    if(m.clock<every)return false;
+    const next=m.path?.[0],end=m.path?.at(-1);
+    if(!next||!end||key(end)!==key(goal)||near(next,a.cell)!==1||w.occupied.has(key(next))){
+      const {width,height,materials}=w.map,is=(p:Point)=>p.x===goal.x&&p.y===goal.y;
+      let path:Point[]|null=null;
+      if(r.avoid&&materials){
+        const off=new Set(w.occupied);materials.forEach((t,i)=>{if(t.includes(r.avoid!))off.add(key({x:i%width,y:Math.floor(i/width)}));});
+        off.delete(key(goal));path=findPath(a.cell,is,width,height,off,w.collision.canStep,true);
+      }
+      path??=findPath(a.cell,is,width,height,w.occupied,w.collision.canStep,true);
+      if(!path?.length){m.path=undefined;return true;}
+      m.path=path;
+    }
+    if(w.move(a.id,m.path![0])){m.clock=Math.min(every,m.clock-every);m.path!.shift();}else m.path=undefined;
+    return false;
+  }
+  /** A cell to stand on for the first of these places that exists on the map. */
+  private pick(a:DailyActor,m:Mind,w:DailyWorld,places:readonly string[],apart:number):{cell:Point;target:Point}|undefined{
+    for(const place of places){
+      const targets=w.spots(place).sort((x,y)=>near(a.cell,x)-near(a.cell,y)).slice(0,4);
+      const start=Math.floor(hash(`${a.id}:${place}:${m.turns}`)*targets.length);
+      for(let i=0;i<targets.length;i++){
+        const target=targets[(start+i)%targets.length],d=1+apart;
+        const sides=[[0,d],[-d,0],[d,0],[0,-d],[-d,d],[d,d]].map(([dx,dy])=>({x:target.x+dx,y:target.y+dy}));
+        const cell=[...(apart?[]:[target]),...sides].find(p=>p.x>=0&&p.y>=0&&p.x<w.map.width&&p.y<w.map.height&&w.collision.passable(p)&&!w.occupied.has(key(p)));
+        if(cell&&(key(cell)===key(a.cell)||findPath(a.cell,p=>p.x===cell.x&&p.y===cell.y,w.map.width,w.map.height,w.occupied,w.collision.canStep,true)))return {cell,target};
+      }
+    }
+  }
+  private choose(a:DailyActor,r:DailyRoutine,m:Mind,w:DailyWorld){
+    const list=periodAt(r,w.hour).activities,total=list.reduce((s,x)=>s+(x.weight??1),0);
+    let roll=hash(`${a.id}:act:${++m.turns}`)*total;
+    const act=list.find(x=>(roll-=x.weight??1)<0)??list[0];
+    const spot=this.pick(a,m,w,act.at,act.apart??0);
+    let goal=spot?.cell;
+    for(let i=0;!goal&&i<8;i++){
+      const p={x:a.cell.x+Math.floor(hash(`${a.id}:x:${m.turns}:${i}`)*13)-6,y:a.cell.y+Math.floor(hash(`${a.id}:y:${m.turns}:${i}`)*13)-6};
+      if(p.x>=0&&p.y>=0&&p.x<w.map.width&&p.y<w.map.height&&w.collision.passable(p)&&!w.occupied.has(key(p)))goal=p;
+    }
+    m.act=act;m.goal=goal??a.cell;m.target=spot?.target;m.path=undefined;m.left=undefined;m.half=undefined;
+  }
+  private live(a:DailyActor,r:DailyRoutine,m:Mind,w:DailyWorld){
+    if(!m.act)this.choose(a,r,m,w);
+    const act=m.act!;m.label=act.label;
+    if(m.left===undefined){
+      const there=this.walk(a,r,m,w,m.goal!);
+      if(act.fickle&&m.path){m.half??=Math.floor(m.path.length/2);if(m.path.length>3&&m.path.length<=m.half){this.say(m,'text',8,'Ah, mudei de ideia!');m.act=undefined;return;}}
+      if(!there)return;
+      m.left=Math.round((act.stay??12)*SECOND);
+      if(m.target)w.face(a.id,faceTo(a.cell,m.target));
+      if(act.nap)this.say(m,'sleep',m.left);
+      else if(act.says?.length)this.say(m,'text',10,act.says[Math.floor(hash(a.id+':say:'+m.turns)*act.says.length)]);
+    }
+    if(act.chat&&!m.balloon&&m.left%(TURN+4)===0)this.say(m,'dots',TURN);
+    if(--m.left<=0){m.act=undefined;m.balloon=undefined;}
+  }
+  private encounters(w:DailyWorld){
+    if(this.n%20)return;
+    const free=w.actors.filter(a=>{const r=this.config.routines[a.who],m=this.minds.get(a.id);return !!r&&a.free&&!a.ordered&&!!m&&!m.asleep&&!m.talk&&!m.meet&&!m.inside&&!asleepAt(r,w.hour,a.who,w.day)&&!(w.weather!=='clear'&&r.rain!=='stay');});
+    const taken=new Set<string>();
+    for(const a of free)for(const b of free){
+      if(a.id>=b.id||taken.has(a.id)||taken.has(b.id)||near(a.cell,b.cell)>30)continue;
+      const pair=a.id+'|'+b.id;
+      if(this.n-(this.met.get(pair)??-1e9)<300)continue;
+      const chance=Math.max(MEET[w.bond(a.who,b.who)],MEET[w.bond(b.who,a.who)]);
+      // Passing close by is when most talks start.
+      if(hash(pair+':'+this.n)>=chance*(near(a.cell,b.cell)<=4?.6:.15))continue;
+      taken.add(a.id);taken.add(b.id);this.met.set(pair,this.n);
+      const am=this.mind(a.id),bm=this.mind(b.id);this.drop(a.id,am);this.drop(b.id,bm);
+      am.meet=b.id;bm.act={label:'Esperando para conversar',at:[]};bm.left=Math.round(60*SECOND);bm.goal=b.cell;
+    }
+  }
+  private approach(a:DailyActor,r:DailyRoutine,m:Mind,w:DailyWorld){
+    const other=w.actors.find(x=>x.id===m.meet),om=other&&this.minds.get(other.id);
+    if(!other||!om||!other.free||other.ordered||om.asleep){m.meet=undefined;if(om)om.act=undefined;return;}
+    m.label='Indo conversar';
+    if(Math.abs(a.cell.x-other.cell.x)+Math.abs(a.cell.y-other.cell.y)===1){
+      const talk=a.id+'|'+other.id;
+      this.talks.set(talk,{a:a.id,b:other.id,t:0,turns:4+Math.floor(hash(talk+this.n)*5)});
+      m.meet=undefined;m.talk=om.talk=talk;m.balloon=om.balloon=undefined;return;
+    }
+    const beside=[[0,1],[-1,0],[1,0],[0,-1]].map(([dx,dy])=>({x:other.cell.x+dx,y:other.cell.y+dy}))
+      .filter(p=>w.collision.passable(p)&&!w.occupied.has(key(p))).sort((x,y)=>near(a.cell,x)-near(a.cell,y))[0];
+    // Cannot get there: gives up.
+    if(!beside||this.walk(a,r,m,w,beside)&&key(a.cell)!==key(beside)){m.meet=undefined;om.act=undefined;}
+  }
+  /** Called for both sides each tick; the first one drives the talk. */
+  private converse(a:DailyActor,m:Mind,w:DailyWorld){
+    const t=this.talks.get(m.talk!),other=t&&w.actors.find(x=>x.id===(t.a===a.id?t.b:t.a));
+    if(!t||!other||!other.free||other.ordered){this.drop(a.id,m);return;}
+    m.label='Conversando';w.face(a.id,faceTo(a.cell,other.cell));
+    if(a.id!==t.a)return;
+    if(t.t%TURN===0){
+      const turn=t.t/TURN;
+      if(turn>=t.turns){this.drop(a.id,m);w.cheer(a.id);w.cheer(other.id);return;}
+      const speaker=this.mind(turn%2?t.b:t.a),listener=this.mind(turn%2?t.a:t.b);
+      listener.balloon=undefined;this.say(speaker,'dots',TURN);
+    }
+    t.t++;
+  }
+}

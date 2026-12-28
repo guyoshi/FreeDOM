@@ -1,9 +1,12 @@
 /** "Testar jogo": play with the keyboard, watch characters work, and optionally give orders. */
+import type {MapPlace} from '../runtime-phaser/map-window.ts';
 import {startGlide,jumps,glide,limitPan,type Glide} from './motion.ts';
 import {findRecipe} from '../core/builtin-effects.ts';
 import {mountHud} from '../runtime-phaser/game-hud.ts';
 import '../runtime-phaser/game-hud.css';
 import {taggedAt,isTagged} from '../core/tags.ts';
+import {GATHER_KINDS,gatherKind,around} from '../core/gather.ts';
+import type {OrderOption} from '../runtime-phaser/game-hud.ts';
 import {createCursors} from '../runtime-phaser/cursors.ts';
 import {createPadCursor} from '../runtime-phaser/pad-cursor.ts';
 import {playMusic,stopMusic} from './game-music.ts';
@@ -14,7 +17,7 @@ import {fishArt,fishDisplay} from '../core/fish-sprite.ts';
 import {createFishingFx} from './fishing-fx.ts';
 import {Game} from '../core/game.ts';
 import type {GameEvent,GameSave} from '../core/game.ts';
-import {skillLevel} from '../core/simulation.ts';
+import {TRADES,levelOfTrade} from '../core/training.ts';
 import {sellsFrom} from '../core/storage.ts';
 import {key} from '../core/model.ts';
 import type {Point} from '../core/model.ts';
@@ -22,10 +25,13 @@ import {history,entityIds} from './store.ts';
 import {EventRunner} from '../core/events.ts';
 import {h,iconButton,select} from './dom.ts';
 import {createCollectFx} from './collect-fx.ts';
+import {createGrowthFx} from './growth-fx.ts';
+import {createBoltFx} from './storm-fx.ts';
+import {chime} from '../runtime-phaser/training-view.ts';
 import {createNeedFx} from './need-fx.ts';
 import {createGameSfx} from './game-sfx.ts';
 import type {PropFx} from './canvas.ts';
-import {drawScene,cellAt,warmScene} from './canvas.ts';
+import {drawScene,cellAt,warmScene,imageOf} from './canvas.ts';
 import {yardPicture,artVersion} from '../runtime-phaser/house-art.ts';
 import {newHouse,placeProblem,HOUSE_GROUND,HOUSE_PATH,DOOR_X} from '../core/houses.ts';
 import {doorMotion} from '../runtime-phaser/door-motion.ts';
@@ -39,6 +45,8 @@ import {screenEffects} from '../runtime-phaser/extensions.ts';
 import {startStorm} from './weather-fx.ts';
 import {introFrame,INTRO} from './intro.ts';
 import {skyColor,isNight} from '../core/weather.ts';
+import {createTalkFx} from './talk-fx.ts';
+import {createParticles} from './particles.ts';
 import {systemsOn} from './systems-view.ts';
 import {controlsOf} from '../core/input.ts';
 import {projectSettings} from '../core/model.ts';
@@ -74,7 +82,7 @@ export function simView(app:App):Node[]{
   const music=()=>playMusic(intro&&intro.ms<INTRO.clear?undefined:doc.project.settings?.music);
   music();
   /* `canvas` is the box of the whole map (camera, pointer, anchors); `surface` only paints the part on screen. */
-  const canvas=h('div',{className:'world'}),surface=h('canvas'),floor=h('canvas',{className:'ground'}),night=h('canvas',{className:'night'}),above=h('canvas',{className:'above'}),tip=h('div',{className:'order-tip',hidden:true}),info=h('div'),logList=h('ul',{className:'log'});
+  const canvas=h('div',{className:'world'}),surface=h('canvas'),floor=h('canvas',{className:'ground'}),night=h('canvas',{className:'night'}),above=h('canvas',{className:'above'}),air=h('canvas',{className:'air'}),tip=h('div',{className:'order-tip',hidden:true}),info=h('div'),logList=h('ul',{className:'log'});
   const orders=systemsOn().includes('orders'),names=()=>new Map(game!.characters().map(c=>[c.id,c.name]));
   game!.variables=()=>eventRunner().read();
   const effects=overlays=screenEffects(()=>canvas),hops=new Map<string,number>();
@@ -197,7 +205,9 @@ export function simView(app:App):Node[]{
   const fx=createFishingFx();
   const sounds=createGameSfx();
   const loot=createCollectFx(id=>({icon:itemIcon(id),image:itemView(id).image}),()=>sounds.play('coletar'));
-  const need=createNeedFx(id=>({icon:({'need:food':'🍔','need:tired':'💤','need:angry':'💢'} as Record<string,string>)[id]??itemIcon(id),image:doc.project.economy?.items.find(i=>i.id===id)?.image}));
+  const bolt=createBoltFx();
+  const growth=createGrowthFx(()=>chime([1320],.05));
+  const need=createNeedFx(id=>({icon:({'need:food':'🍔','need:tired':'💤','need:angry':'💢','need:bag':'🎒'} as Record<string,string>)[id]??itemIcon(id),image:doc.project.economy?.items.find(i=>i.id===id)?.image}));
   /** What goes in the middle of the ring that fills while someone works. */
   const workOf=(c:ReturnType<Game['characters']>[number])=>{
     if(!c.progress||c.eating||c.site||c.needs)return undefined;
@@ -210,6 +220,22 @@ export function simView(app:App):Node[]{
     const icons=[...(c.hungry?['need:food']:[]),...(c.tired||c.resting?['need:tired']:[]),...(c.starving||c.exhausted?['need:angry']:[])];
     return icons.length?icons.map(item=>({item,count:1})):undefined;
   };
+  const talk=createTalkFx();
+  const particles=createParticles();
+  let lastList:readonly {id:string;x:number;y:number;moving?:boolean;hidden?:boolean}[]=[],airWait=0;
+  /** The sheet of a pack prop named in the settings. */
+  const sheetOf=(ref?:string)=>{
+    const [packId,propId]=ref?.split(':')??[],pack=doc.project.packs?.find(k=>k.id===packId),def=pack?.props.find(d=>d.id===propId),set=pack?.images.find(i=>i.id===def?.image);
+    return set&&imageOf({image:set.src});
+  };
+  /** The particle layer, at half the frame rate. */
+  const airFrame=(seconds:number)=>{
+    airWait+=seconds;if(airWait<1/32||!seen||!game)return;
+    const passed=paused?0:airWait;airWait=0;
+    if(playerPrefs().quality==='leve'){air.width=air.width;return;}
+    const g=game,art=doc.project.settings?.shoreArt,plan=doc.project.settings?.start?.intro;
+    particles.draw(air,{sheet:sheetOf,water:{foam:sheetOf(art?.foam),ripples:sheetOf(art?.ripples),spot:sheetOf(art?.spot)},spots:g.fishingSpots(),stormComing:g.stormComing,afloat:plan&&g.mapId===doc.project.scene.id?[{...plan.shore,w:2,h:3}]:undefined,project:doc.project,map:g.map,actors:lastList,glows:g.glows(),dark:isNight(g.hour,doc.project.settings?.sky),weather:g.weather,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);;
+  };
   const propFx:PropFx[]=[];
   let over:Point|undefined;
   const siteBars=()=>{
@@ -218,6 +244,57 @@ export function simView(app:App):Node[]{
     return [...bars.values()];
   };
   /** Fences and gates for the Construir menu. */
+  /* The island map: what it shows and the picture of the ground behind it. */
+  const thumbs=new Map<string,{source:HTMLImageElement;url?:string}>();
+  const thumb=(packId:string,propId:string)=>{
+    const pack=doc.project.packs?.find(p=>p.id===packId),prop=pack?.props.find(p=>p.id===propId),sheet=pack?.images.find(i=>i.id===prop?.image);if(!pack||!prop||!sheet)return;
+    const id=packId+':'+propId;let t=thumbs.get(id);
+    if(!t){t={source:new Image()};t.source.src=sheet.src;thumbs.set(id,t);}
+    if(!t.url&&t.source.complete&&t.source.naturalWidth){const size=Number(pack.tileSize),c=document.createElement('canvas');c.width=prop.w*size;c.height=prop.h*size;
+      c.getContext('2d')!.drawImage(t.source,prop.x*size,prop.y*size,c.width,c.height,0,0,c.width,c.height);t.url=c.toDataURL();}
+    return t.url;
+  };
+  let chart:{key:string;value:{image:HTMLCanvasElement;x:number;y:number;w:number;h:number}}|undefined;
+  const does=(type:string|undefined,test:(id:string)=>boolean)=>!!doc.rules.objectTypes.find(t=>t.id===type)?.interactions.some(a=>test(a.id));
+  const mapGround=()=>{
+    const g=game!,map=g.map,id=g.mapId+':'+(map.objects?.length??0);if(chart?.key===id)return chart.value;
+    const water=/(agua|água|rio|mar|lago|water)([-_].*)?$/i,color=(m:string)=>/ponte|bridge/i.test(m)?'#a8743f':water.test(m)?(/rio/i.test(m)?'#63c5d6':'#3ba9bd'):/areia|sand/i.test(m)?'#ecd496':/caminho|path/i.test(m)?'#cfa66b':/grama|grass/i.test(m)?'#7eb854':'#8c9a84';
+    const names=(i:number)=>map.overlays?.[i]||map.materials?.[i]||map.tiles[i]||'';
+    let x0=map.width,y0=map.height,x1=0,y1=0;
+    for(let y=0;y<map.height;y++)for(let x=0;x<map.width;x++){const m=map.materials?.[y*map.width+x]||map.tiles[y*map.width+x]||'';if(water.test(m))continue;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
+    // The pier and boats stand in the water: the chart has to reach them too.
+    for(const p of map.packProps??[])if(/pier|píer|cais|navio|naufr/i.test(p.prop)){x0=Math.min(x0,p.x);x1=Math.max(x1,p.x+4);y0=Math.min(y0,p.y);y1=Math.max(y1,p.y+2);}
+    x0=Math.max(0,x0-3);y0=Math.max(0,y0-3);x1=Math.min(map.width-1,Math.max(x1+3,x0));y1=Math.min(map.height-1,Math.max(y1+3,y0));
+    const w=x1-x0+1,h=y1-y0+1,k=4,image=document.createElement('canvas');image.width=w*k;image.height=h*k;const c=image.getContext('2d')!;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){c.fillStyle=color(names((y+y0)*map.width+x+x0));c.fillRect(x*k,y*k,k,k);}
+    for(const o of map.objects??[]){
+      const tree=does(o.type,a=>a==='cortavel'),rock=does(o.type,a=>a==='mineravel');if(!tree&&!rock)continue;
+      c.fillStyle=tree?'#3e7a3a':'#8c8c96';c.beginPath();c.arc((o.x-x0+.5)*k,(o.y-y0+.5)*k,k*(tree?1.3:1),0,Math.PI*2);c.fill();
+    }
+    chart={key:id,value:{image,x:x0,y:y0,w,h}};return chart.value;
+  };
+  const mapPlaces=():MapPlace[]=>{
+    const g=game!,map=g.map,people=g.characters().filter(c=>!c.hidden);
+    const region=(x:number,y:number)=>{const b=mapGround(),dx=(x-b.x)/b.w-.5,dy=(y-b.y)/b.h-.5;
+      const ns=dy<-.17?'norte':dy>.17?'sul':'',ew=dx<-.17?'oeste':dx>.17?'leste':'';return ns&&ew?(ns==='norte'?'nor':'su')+(ew==='oeste'?(ns==='norte'?'oeste':'doeste'):(ns==='norte'?'deste':'deste')):ns||ew||'centro';};
+    const out:MapPlace[]=[],full=g.store?Object.keys(g.store.warehouse).filter(i=>g.store!.warehouse[i]>0).length+' / '+g.warehouseSlots():'';
+    const houses=new Set(g.houseList().map(h=>h.id));
+    let stores=0,homes=0;
+    for(const s of g.buildSites()){
+      const at={x:s.x+Math.floor(s.w/2),y:s.y+Math.floor(s.h/2)},image=thumb(s.building.pack,s.building.prop),work=s.done?'':' (em obra)';
+      if(s.building.opens==='warehouse')out.push({id:s.id,kind:'warehouse',...at,name:s.building.name+' '+ ++stores+work,detail:region(at.x,at.y),image,...(s.done?{note:full}:{})});
+      else if(s.building.house||s.building.shelter||houses.has(s.id))out.push({id:s.id,kind:'house',...at,name:s.building.name+' '+ ++homes+work,detail:region(at.x,at.y),image});
+    }
+    for(const o of map.objects??[])if(does(o.type,a=>a.startsWith('receita')))out.push({id:o.id,kind:'fire',x:o.x,y:o.y,name:'Fogueira',detail:region(o.x,o.y)});
+    for(const p of map.packProps??[])if(/pier|píer|cais|navio|naufr/i.test(p.prop))out.push({id:'barco:'+p.x+','+p.y,kind:'boat',x:p.x,y:p.y,name:/navio|naufr/i.test(p.prop)?'Navio naufragado':'Píer',detail:region(p.x,p.y)});
+    for(const c of people)out.push({id:c.id,kind:'resident',x:c.x,y:c.y,name:c.name,detail:c.label||g.activityOf(c.id)||region(c.x,c.y),image:g.modelOf(c.id)?.portrait});
+    const me=people.find(c=>c.id===g.attending)??people[0]??g.position;
+    g.gatherTargets('minerar').sort((a,b)=>Math.hypot(a.x-me.x,a.y-me.y)-Math.hypot(b.x-me.x,b.y-me.y)).slice(0,8)
+      .forEach(r=>out.push({id:r.id,kind:'rock',x:r.x,y:r.y,name:'Pedra',detail:region(r.x,r.y)}));
+    g.pins().forEach((p,i)=>out.push({id:p.id,kind:'pin',x:p.x,y:p.y,name:'Alfinete '+(i+1),detail:region(p.x,p.y)}));
+    return out;
+  };
+  const lookAt=(x:number,y:number)=>{const g=game!;cam.tx=(.5-(x+.5)/g.map.width)*cam.tzoom*100;cam.ty=(.5-(y+.5)/g.map.height)*cam.tzoom*100;clampCam();};
   const fenceHost=()=>({
     pieces:()=>[...game!.brushes().map(b=>{
       const [packId,name]=b.material.split(':'),pack=doc.project.packs?.find(q=>q.id===packId),material=pack?.materials.find(m=>m.id===name),image=pack?.images.find(q=>q.id===material?.image),cell=Number(material?.variants??0);
@@ -246,12 +323,21 @@ export function simView(app:App):Node[]{
     const held=hud?.placingItem();
     return held&&over&&game!.fitsPlot(held,over)?[{x:over.x,y:over.y,w:1,h:1,kind:'ok' as const,icon:itemIcon(held)}]:[];
   };
-  const draw=(seconds=0,force=true)=>{const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),light=sea?'#63708c':ambient||skyNow();if(!sea)rainNow();if(!view)return;const g=game!,list=actors(seconds).map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,view,light,playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[fx.busy(g,list),loot.busy(),need.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
+  /** Money just taken off the ground: its own sound instead of the counter's. */
+  let picked=false;
+  const crabsAtDawn=()=>{
+    const washed=game?.takeBuried();if(!washed?.length)return;
+    talk.bury(washed.map(w=>{
+      const [packId,propId]=w.ref.split(':'),pack=doc.project.packs?.find(k=>k.id===packId),def=pack?.props.find(d=>d.id===propId),set=pack?.images.find(i=>i.id===def?.image),size=pack?.tileSize??48;
+      return {x:w.x,y:w.y,crab:sheetOf(doc.project.settings?.shoreArt?.crab),image:set&&imageOf({image:set.src}),source:[(def?.x??0)*size,(def?.y??0)*size,size,size] as [number,number,number,number]};
+    }));
+  };
+  const draw=(seconds=0,force=true)=>{crabsAtDawn();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),light=sea?'#63708c':ambient||skyNow();if(!sea)rainNow();if(!view)return;const g=game!,list=actors(seconds).map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,view,light,playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy(),need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
     // The box keeps the map's own proportion, so tiles and characters are never stretched.
-    const over=drawScene(surface,doc.project,openGates(g.map,list),{layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,extras:sea&&plan?[{image:plan.boat,x:sea.boat.x,y:sea.boat.y,w:2,h:3}]:undefined,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:!doc.project.economy,selected,houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined});fx.draw(over,g,list);/* Name tags and balloons are fixed-size on screen: the count goes above them. */const px=g.map.width*g.map.tileSize/(canvas.clientWidth||g.map.width*g.map.tileSize);loot.draw(over,g.map.tileSize,list,id=>doc.project.economy?(alertOf(id)?84:36)*px:0);need.draw(over,g.map.tileSize,list,g.map.width*g.map.tileSize);};
+    const over=drawScene(surface,doc.project,openGates(g.map,list),{layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:undefined,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:!doc.project.economy,selected,held:g.attending??undefined,houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined});fx.draw(over,g,list);/* Name tags and balloons are fixed-size on screen: the count goes above them. */const px=g.map.width*g.map.tileSize/(canvas.clientWidth||g.map.width*g.map.tileSize);loot.draw(over,g.map.tileSize,list,id=>doc.project.economy?(alertOf(id)?84:36)*px:0);growth.draw(over,g.map.tileSize,list);bolt.draw(over,g.map.tileSize);lastList=list;talk.draw(over,g.map.tileSize,list,g.map.width*g.map.tileSize);need.draw(over,g.map.tileSize,list,g.map.width*g.map.tileSize);};
   let ambient='';
   app.repaint=()=>draw();
-  canvas.append(floor,surface,night,above);
+  canvas.append(floor,surface,night,air,above);
   /** The part of the map being painted, kept while the screen stays inside it so panning is cheap. */
   let seen:{x:number;y:number;w:number;h:number;scale:number;map:string}|undefined;
   const frameView=()=>{
@@ -264,14 +350,14 @@ export function simView(app:App):Node[]{
       const x=Math.max(0,left-3),y=Math.max(0,top-3),w=Math.min(map.width,right+3)-x,h=Math.min(map.height,bottom+3)-y;
       seen={x,y,w,h,map:game!.mapId,scale:Math.min(sharp,4096/(w*map.tileSize),4096/(h*map.tileSize))};
     }
-    for(const layer of [floor,surface,night,above])Object.assign(layer.style,{left:seen.x/map.width*100+'%',top:seen.y/map.height*100+'%',width:seen.w/map.width*100+'%',height:seen.h/map.height*100+'%'});
+    for(const layer of [floor,surface,night,air,above])Object.assign(layer.style,{left:seen.x/map.width*100+'%',top:seen.y/map.height*100+'%',width:seen.w/map.width*100+'%',height:seen.h/map.height*100+'%'});
     return seen;
   };
   /* The sky: daylight by the game clock, darker under rain; it changes gradually. */
   let sky='',skyAt=0,storm='' as '' |'rain'|'storm';
   const skyNow=()=>{
     const rules=doc.project.settings?.sky;if(!rules)return '';
-    const target=rules.dayNight?skyColor(game!.hour,game!.weather):skyColor(12,game!.weather),now=performance.now();
+    const target=rules.dayNight?skyColor(game!.hour,game!.weather,rules):skyColor(12,game!.weather,rules),now=performance.now();
     if(!sky){sky=target;skyAt=now;}
     else if(now-skyAt>150){
       const step=Math.min(1,(now-skyAt)/2500);skyAt=now;
@@ -291,7 +377,9 @@ export function simView(app:App):Node[]{
   };
   const update=()=>{
     const g=game!,state=g.sim.state();draw();
-    logList.replaceChildren(...log.slice(-6).reverse().map(l=>h('li',{},l)));
+    // The level is for whoever builds the game: this panel is hidden in Play.
+    const xp=g.experience(),level=xp?['Nível '+xp.level+' · '+Math.floor(xp.xp)+(xp.next?' / '+xp.next:'')+' XP (interno)']:[];
+    logList.replaceChildren(...[...level,...log.slice(-6).reverse()].map(l=>h('li',{},l)));
     if(!state.agents[selected])selected=g.playerId;
     const agent=state.agents[selected],object=g.map.objects?.find(o=>o.id===target),type=g.rules.objectTypes.find(t=>t.id===object?.type);
     const give=(fn:()=>void)=>{try{fn();update();}catch(e){app.message(e);}};
@@ -299,7 +387,7 @@ export function simView(app:App):Node[]{
       h('h2',{},`${names().get(selected)??''} · mapa ${g.mapId}`),h('p',{className:'muted'},`turno ${state.world.tick}`),
       ...doc.rules.attributes.map(a=>h('div',{className:'row'},a.id,h('progress',{max:a.max,value:agent.attributes[a.id]??a.initial}),String(agent.attributes[a.id]??a.initial))),
       h('p',{},'Inventário: '+(Object.entries(agent.inventory).filter(x=>x[1]).map(([k,v])=>`${k} ×${v}`).join(', ')||'vazio')),
-      h('p',{},'Habilidades: '+(Object.entries(agent.skills).map(([k,v])=>`${k} nv ${skillLevel(v)}`).join(', ')||'nenhuma')),
+      h('p',{},'Habilidades: '+(TRADES.flatMap(k=>{const l=levelOfTrade(agent.train,k.id);return l?[`${k.name} nv ${l}`]:[];}).join(', ')||'nenhuma')),
       ...(Object.keys(agent.states).length?[h('p',{},'Estados: '+Object.entries(agent.states).map(([k,v])=>`${k}=${v}`).join(', '))]:[]));
     if(!orders)return;
     info.append(h('h2',{},object&&type?type.label:'Ordens: clique num objeto'),
@@ -330,19 +418,39 @@ export function simView(app:App):Node[]{
       if(e.type==='region.entered'){log.push(`entrou em ${e.regionId}`);if(e.eventId)await run(e.eventId,e.regionId);}
       else if(e.type==='event.trigger')await run(e.eventId,e.owner);
       else if(e.type==='action.effect')void actionEffect(e.effectId,e.entityId);
-      else if(e.type==='items.collected'){loot.add(e.entityId,e.at,e.items,e.from);log.push((names().get(e.entityId)??e.entityId)+' pegou '+e.items.map(i=>itemName(i.item)+' +'+i.count).join(', '));}
+      else if(e.type==='items.collected'){loot.add(e.entityId,e.at,e.items,e.from);for(const i of e.items)if(i.item==='pedra')particles.disturb(e.at.x,e.at.y,'pedra');else if(game!.map.objects&&doc.project.economy?.items.find(x=>x.id===i.item)?.category==='other')particles.disturb(e.at.x,e.at.y,'planta');log.push((names().get(e.entityId)??e.entityId)+' pegou '+e.items.map(i=>itemName(i.item)+' +'+i.count).join(', '));}
+      else if(e.type==='nature.sting'){particles.swarm(e.entityId,2.5);sounds.play('escapou',600);app.message((names().get(e.entityId)??e.entityId)+' levou picada!');log.push('picada');}
+      else if(e.type==='nature.swarm'){particles.swarm(e.entityId,9);sounds.play('escapou');app.message('As abelhas estão atrás de '+(names().get(e.entityId)??e.entityId)+'!');log.push('colmeia caiu');}
+      else if(e.type==='nature.ants'){particles.scatter(e.at.x,e.at.y);log.push('formigueiro destruído');}
+      else if(e.type==='nature.critter')particles.disturb(e.at.x,e.at.y,'pedra');
       else if(e.type==='items.missing'){need.add(e.entityId,e.items);sounds.play('falta',400);log.push((names().get(e.entityId)??e.entityId)+' precisa de '+e.items.map(i=>itemName(i.item)).join(', '));}
-      else if(e.type==='prop.transition'){propFx.push({source:e.source,direction:e.direction,started:performance.now()});sounds.play('arvore-cai');}
-      else if(e.type==='map.entered'){loot.clear();need.clear();propFx.length=0;log.push('foi para '+e.mapId);}
-      else if(e.type==='order.failed')log.push('não deu: '+e.reason);
+      else if(e.type==='prop.transition'){propFx.push({source:e.source,direction:e.direction,started:performance.now()});particles.disturb(e.source.x,e.source.y,'tree');sounds.play('arvore-cai');}
+      else if(e.type==='map.entered'){loot.clear();growth.clear();bolt.clear();need.clear();propFx.length=0;log.push('foi para '+e.mapId);}
+      // One game hour is one real minute, and a resident covers about 1.8 cells a second.
+      else if(e.type==='walk.long'){const hours=Math.max(.5,Math.round(e.tiles/108*2)/2);app.message(`${names().get(e.entityId)??e.entityId} vai longe: cerca de ${String(hours).replace('.',',')}h de caminhada só de ida.`);}
+      else if(e.type==='train.xp')growth.add(e.entityId,e.at);
+      else if(e.type==='train.points'){growth.party(e.entityId);hops.set(e.entityId,performance.now()+340);chime([660,880,1110,1320],.14);app.message(`✨ ${names().get(e.entityId)??e.entityId} ganhou 100 pontos para evoluir. Abra a ficha.`);}
+      else if(e.type==='order.failed'){log.push('não deu: '+e.reason);
+        const order=e.reason==='mochila cheia'?game!.sim.state().orders.find(o=>o.seq===e.seq):undefined,who=order?.assignee??order?.input.agentId;
+        if(who){need.add(who,[{item:'need:bag',count:1}]);sounds.play('falta',400);}}
+      else if(e.type==='level.up')log.push('A ilha chegou ao nível '+e.level);
+      else if(e.type==='gather.ended'){const line=(names().get(e.entityId)??e.entityId)+' parou: '+e.reason;log.push(line);app.message(line);}
       else if(e.type==='cook.burnt'){sounds.play('escapou');log.push((names().get(e.entityId)??e.entityId)+' queimou o prato');}
       else if(e.type==='fish.missed'){fx.missed(e.entityId);sounds.play('escapou');log.push('o peixe escapou');}
     }
     if(canvas.isConnected)update();
   };
   const menu=h('dialog',{className:'sim-menu ui-overlay'}) as HTMLDialogElement;
+  /** The bolt falls where the player is looking. */
+  const lightning=()=>{
+    if(!seen||!game!.strikeDue)return;
+    const hit=game!.strike({x:seen.x+seen.w/2,y:seen.y+seen.h/2});if(!hit)return;
+    propFx.push({source:hit.source,direction:hit.direction,started:performance.now()+160});
+    bolt.strike(hit.at,canvas.parentElement);particles.disturb(hit.source.x,hit.source.y,'tree');sounds.play('arvore-cai');rumble('raio');
+    app.message('⚡ Um raio derrubou uma árvore!');update();
+  };
   const step=async()=>{if(!(intro&&!intro.camp)&&!eventRunning()&&!menu.open&&!paused&&!hud?.busy())try{
-    await handle(game!.tick());hud?.update();workSounds();}catch(e){app.message(e);}};
+    await handle(game!.tick());lightning();hud?.update();workSounds();}catch(e){app.message(e);}};
   /** Tool strokes and fishing, from what each character is doing this turn. */
   const workSounds=()=>{
     const sim=game!.sim,orders=sim.state().orders;
@@ -487,7 +595,7 @@ export function simView(app:App):Node[]{
       if(!paused&&!intro)parallels?.sync(game!.parallelPages(),now);
       if(!paused&&!intro&&!eventRunning()&&!document.querySelector('dialog[open]')){const due=game!.poll();if(due.length)void handle(due);}
       if(!hud?.orderAgent()||paused||eventRunning()||menu.open)tip.hidden=true;
-      pointerLook();if(!playIntro(seconds))moveCam(seconds);draw(seconds,false);place();hud?.frame();
+      pointerLook();if(!playIntro(seconds))moveCam(seconds);draw(seconds,false);airFrame(seconds);place();hud?.frame();
       padCursor.frame(seconds,!paused&&!eventRunning()&&!hud?.busy()&&!hud?.build?.placing(),look);
     }
     frame=requestAnimationFrame(loop);
@@ -592,7 +700,9 @@ export function simView(app:App):Node[]{
     tip.style.left=e.clientX+'px';tip.style.top=e.clientY+24+'px';
   };
   const showActions=(ordering:string,a:Point,b:Point)=>{
-    const g=game!,single=key(a)===key(b),id=g.objectAt(b),options:{label:string;run:()=>void}[]=[];
+    const g=game!,single=key(a)===key(b),id=g.objectAt(b),options:OrderOption[]=[];
+    /** The picture of a choice: the tool that does it, or a basket for what is picked by hand. */
+    const look=(use:string):Partial<OrderOption>=>{const tool=doc.rules.tools?.[use];return tool?{tool}:use==='coletavel'||use==='recolher'||use==='colher-fruta'?{glyph:'basket'}:{};};
     const finish=(fn:()=>unknown)=>()=>{fn();sounds.play('ordem');hud?.finishOrder();update();};
     try{
       // A click on open water goes straight to fishing.
@@ -601,7 +711,10 @@ export function simView(app:App):Node[]{
       if(single&&!g.placementAt(b)){
         const art=taggedAt(doc.project,g.map,b),object=g.map.objects?.find(o=>o.id===art)??g.map.objects?.find(o=>key(o)===key(b)),uses=usesOf(object);
         if(object&&uses.length){
-          const work=uses.map(use=>({label:use.label,run:finish(()=>{g.sim.order({kind:'interact',agentId:ordering,objectId:object.id,interaction:use.id,priority:100});g.attend(null);selected=ordering;log.push(use.label+'…');})}));
+          const work:OrderOption[]=uses.map(use=>({...look(use.id),label:use.label,run:finish(()=>{g.sim.order({kind:'interact',agentId:ordering,objectId:object.id,interaction:use.id,priority:100});g.attend(null);selected=ordering;log.push(use.label+'…');})}));
+          // Offered only when there is something else of the same kind close by.
+          for(const use of uses){const kind=gatherKind(use.id);
+            if(kind?.keep&&g.gatherTargets(kind.id,at=>around(object,at)).length>1)work.push({...look(kind.uses[0]),loop:true,label:kind.keep,run:finish(()=>{g.orderGathering(ordering,kind.id,object.id);selected=ordering;log.push(kind.keep+'…');})});}
           if(work.length===1){release();work[0].run();hud?.update();}else hud?.chooseOrderActions(work,'');
           return;
         }
@@ -620,21 +733,24 @@ export function simView(app:App):Node[]{
           if(others.length)hud.chooseOrderActions([{label:'Cozinhar',run:book},...others],'');else book();
           return;
         }
-        options.push(...actions.map(action=>({label:action.label,run:finish(()=>g.orderPlacement(ordering,id,action.id))})));
-        const batch=g.batchTargets(id);if(batch.length>1)options.push({label:'Regar tudo ('+batch.length+')',run:finish(()=>g.orderBatch(ordering,batch))});
+        options.push(...actions.map(action=>({...look(action.id),label:action.label,run:finish(()=>g.orderPlacement(ordering,id,action.id))})));
+        const batch=g.batchTargets(id);if(batch.length>1)options.push({...look('regar'),count:batch.length,label:'Regar tudo',run:finish(()=>g.orderBatch(ordering,batch))});
         hud?.chooseOrderActions(options,g.placementStatus(id)??(options.length?'':'Sem ações disponíveis'));
         return;
       }
       const cells=g.areaCells(a,b),prepare=g.preparationCells(a,b);
       const cut=g.clearingCells(a,b);
-      if(cut.length)options.push({label:'Roçar grama alta ('+cut.length+')',run:finish(()=>g.clearArea(ordering,a,b))});
-      if(prepare.length)options.push({label:'Preparar solo ('+prepare.length+')',run:finish(()=>g.prepareArea(ordering,a,b))});
+      if(cut.length)options.push({...look('rocar'),count:cut.length,label:'Roçar grama alta',run:finish(()=>g.clearArea(ordering,a,b))});
+      if(prepare.length)options.push({...look('preparar'),count:prepare.length,label:'Preparar solo',run:finish(()=>g.prepareArea(ordering,a,b))});
       // Multiple disconnected crops may be selected in the same dragged rectangle.
       const all=new Map<string,{id:string;action:string}>();
       for(const cell of cells){const own=g.placementAt(cell);if(own)for(const t of g.batchTargets(own.id,a,b))all.set(t.id,t);}
-      if(all.size)options.push({label:'Regar tudo ('+all.size+')',run:finish(()=>g.orderBatch(ordering,[...all.values()]))});
-      if(single)options.push({label:'Ir até aqui',run:finish(()=>{g.direct(ordering,b);g.attend(null);})});
-      hud?.chooseOrderActions(options,options.length?'':'Selecione grama livre ou plantações.');
+      if(all.size)options.push({...look('regar'),count:all.size,label:'Regar tudo',run:finish(()=>g.orderBatch(ordering,[...all.values()]))});
+      if(!single)for(const kind of GATHER_KINDS){const n=g.areaTargets(kind.id,a,b).length;
+        if(n)options.push({...look(kind.uses[0]),count:n,label:kind.label,run:finish(()=>{g.orderArea(ordering,kind.id,a,b);selected=ordering;log.push(kind.label+'…');})});}
+      if(g.gatheringBy(ordering))options.push({glyph:'stop',label:'Parar tarefa',run:finish(()=>g.stopGathering(ordering))});
+      if(single)options.push({glyph:'pin',label:'Ir até aqui',run:finish(()=>{g.direct(ordering,b);g.attend(null);})});
+      hud?.chooseOrderActions(options,options.length?'':'Não há nada para fazer nesta área.');
     }catch(err){app.message(err);}
   };
   canvas.onpointercancel=()=>{drag=undefined;draw();};
@@ -655,12 +771,13 @@ export function simView(app:App):Node[]{
       if(home&&p.x>=home.x&&p.y>=home.y&&p.x<home.x+HOUSE_GROUND.w&&p.y<home.y+HOUSE_GROUND.h)hud!.decorClick(p.x-home.x,p.y-home.y);
       update();return;}
     if(hud?.build?.placing()){hud.build.click(p);canvas.setPointerCapture(e.pointerId);update();return;}
+    if(!hud?.holding()&&!hud?.placingItem()&&g.pickMoney(p)){picked=true;update();hud?.update();draw();return;}
     const site=g.buildAt(p);
     if(site){
       const at=g.buildSites().find(s=>s.id===site)!,builder=hud?.orderAgent()??g.attending??'';
       if(at.done){if((at.building.house||at.building.shelter)&&builder&&g.houseView(site).house.owner===builder){release();try{g.goHome(builder);sounds.play('ordem');log.push((names().get(builder)??builder)+' vai para casa');}catch(err){app.message(err);}update();}else if(at.building.house){const house=g.houseView(site).house,asked=hud?.orderAgent();
-        if(asked&&!house.owner&&!g.housed().includes(asked))hud!.offerHouse(site,asked);
-        else{if(asked)app.message(new Error(house.owner?'Esta casa já tem morador.':(names().get(asked)??asked)+' já tem casa.'));hud?.show('house',site);}}else if(at.building.shelter){release();hud?.show('shelter',site);}else if(at.building.opens)hud?.show(at.building.opens);return;}
+        if(asked&&!house.owner)hud!.offerHouse(site,asked);
+        else{if(asked&&house.owner)app.message(new Error('Esta casa já tem morador.'));hud?.show('house',site);}}else if(at.building.shelter){release();hud?.show('shelter',site);}else if(at.building.opens)hud?.show(at.building.opens);return;}
       hud?.build?.focus(site);
       if(builder&&(g.observer||builder!==g.playerId)){
         release();try{g.assignBuilder(site,builder);sounds.play('ordem');log.push((names().get(builder)??builder)+' vai construir');}catch(err){app.message(err);}
@@ -681,7 +798,7 @@ export function simView(app:App):Node[]{
     if(planting){try{g.placeItem(planting,p);sounds.play('colocar');hud?.finishPlacement();update();app.message('Item colocado.');}catch(err){app.message(err);}return;}
     const ordering=hud?.orderAgent();
     if(ordering){drag={a:p,b:p,pointer:e.pointerId,agent:ordering};try{canvas.setPointerCapture(e.pointerId);}catch{/* the controller's cursor has no real pointer */}draw();return;}
-    try{if(g.playerCollect(p)){update();hud?.update();app.message('Colheita no seu inventário.');return;}}catch(err){app.message(err);return;}
+    try{if(g.playerCollect(p)){update();hud?.update();app.message('Colheita no seu inventário.');return;}}catch(err){app.message(err);hud?.refused(err);return;}
     const x=(e.clientX-box.left)/cell,y=(e.clientY-box.top)/cell;
     // Hit test against what is drawn: the sprite is taller than its cell and may be mid-step.
     const who=g.characters().filter(c=>!c.hidden&&!c.inside).map(c=>({id:c.id,at:shown.get(c.id)??c}))
@@ -750,25 +867,26 @@ export function simView(app:App):Node[]{
     // Things gathered from the map are not in every catalogue; the screens still name and draw them.
     const found=[['peixe','Sardinha','🐟'],['madeira','Madeira','🪵'],['pedra','Pedra','🪨'],['planta','Planta','🌿']].filter(([id])=>!economy.items.some(i=>i.id===id))
       .map(([id,name,icon])=>({id,name,icon,category:'material' as const,image:fishArt(id)?.image}));
-    hud=mountHud(viewport,{economy:{...economy,items:[...economy.items.map(fishDisplay),...found]},canPlace:true,colors:settings.colors,peopleLabel:settings.peopleLabel,skills:(()=>{
-      // Every skill the game trains appears on the sheet, even if the project's list leaves it out.
-      const names:Record<string,string>={cooking:'Culinária',pesca:'Pesca'},listed=settings.skills??[];
-      return [...listed,...(listed.length?[...ruleSkills.filter(id=>id in names),'pesca']:[...ruleSkills,'pesca']).filter((id,i,all)=>all.indexOf(id)===i&&!listed.some(k=>k.id===id)).map(id=>({id,name:names[id]??id}))];
-    })(),store:()=>game!.store!,
+    hud=mountHud(viewport,{map:{ground:mapGround,places:mapPlaces,
+        go:p=>{lookAt(p.x,p.y);if(p.kind==='resident'){selected=p.id;choose(p.id);}},
+        mark:at=>{const g=game!,view=canvas.parentElement!.getBoundingClientRect(),box=canvas.getBoundingClientRect(),cell=box.width/g.map.width;
+          try{g.pin(at??{x:Math.floor((view.left+view.width/2-box.left)/cell),y:Math.floor((view.top+view.height/2-box.top)/cell)});}catch(e){app.message(e);}},
+        unmark:id=>game!.unpin(id)},economy:{...economy,warehouse:{...economy.warehouse,get slots(){return game!.warehouseSlots();}},items:[...economy.items.map(fishDisplay),...found]},canPlace:true,colors:settings.colors,peopleLabel:settings.peopleLabel,skills:TRADES.map(t=>({id:t.id,name:t.name})),store:()=>game!.store!,
       exchange:(id,from,moves,gift)=>game!.exchangeItems(id,from,moves,gift),
       lock:(id,item,on)=>game!.lockItem(id,item,on),
       tools:Object.values(doc.rules.tools??{}),
       eat:(id,item)=>game!.eat(id,item),
       transfer:(from,moves)=>game!.transferItems(from,moves),sell:(from,item,count)=>game!.sellItem(from,item,count),
-      money:(currency,delta)=>sounds.play(`${currency==='shells'?'concha':'moeda'}-${delta>0?'ganha':'gasta'}`),
+      money:(currency,delta)=>{const own=picked&&delta>0;picked=false;sounds.play(own?'concha-pegar':`${currency==='shells'?'concha':'moeda'}-${delta>0?'ganha':'gasta'}`);},
       usedIn:item=>doc.rules.objectTypes.filter(t=>t.interactions.some(a=>a.requires.some(r=>r.item===item))).map(t=>t.label),
       people:()=>{const g=game!,state=g.sim.state();return g.characters().filter(c=>!c.hidden&&(g.observer||c.id!==g.playerId)).map(c=>{
         const agent=state.agents[c.id],model=g.modelOf(c.id);
-        return {id:c.id,name:c.name,bag:bagOf(c.id),inventory:agent?.inventory,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,work:workOf(c),talks:!!g.talkTo(c.id),important:!!g.talkTo(c.id)?.important,
-          skills:Object.entries(agent?.skills??{}).map(([name,xp])=>({id:name,name,xp,level:skillLevel(xp)})),
+        return {id:c.id,name:c.name,points:agent?.train?.points??0,bag:bagOf(c.id),inventory:agent?.inventory,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,work:workOf(c),talks:!!g.talkTo(c.id),important:!!g.talkTo(c.id)?.important,
+          skills:(g.trainingOf(c.id)?.trades??[]).map(t=>({id:t.id,name:t.name,xp:t.level,level:t.level})),
           condition:g.sim.condition(c.id),missing:c.needs?.map(n=>itemName(n.item)),
           needs:doc.rules.attributes.map(a=>({name:a.id,value:agent?.attributes[a.id]??a.initial,max:a.max}))};});},
       hovered:()=>hover&&whoAt(hover.x,hover.y)?.id,
+      training:id=>game!.trainingOf(id),train:(id,trade,n)=>game!.train(id,trade,n),
       profile:id=>{const p=game!.likesOf(id);return {about:p?.about,traits:p?.traits,tastes:game!.tastesKnown(id)};},
       bond:(from,to)=>game!.bond(from,to).label,
       reacted:(id,item)=>{const t=game!.tastesKnown(id).find(k=>k.item===item);rumble('presente');app.message(`${names().get(id)??id} ${TASTE_REACTION[t?.taste??'neutral']}: ${itemName(item)}.`);},
@@ -776,7 +894,7 @@ export function simView(app:App):Node[]{
         // No name over someone who is behind a closed door.
         const d=doors.get(id);if(!who||!box.width||d?.entering&&doorMotion(true,performance.now()-d.start).done)return;
         const cell=box.width/g.map.width;return {x:box.left-frame.left+who.x*cell,y:box.top-frame.top+who.y*cell,cell};},
-      clock:()=>({day:game!.day,hour:game!.hour,sky:doc.project.settings?.sky?({clear:isNight(game!.hour)?'🌙':'☀️',rain:'🌧️',storm:'⛈️'})[game!.weather]:undefined}),
+      clock:()=>({day:game!.day,hour:game!.hour,sky:doc.project.settings?.sky?({clear:isNight(game!.hour,doc.project.settings.sky)?(game!.fullMoon?'🌕':'🌙'):'☀️',rain:'🌧️',storm:'⛈️'})[game!.weather]:undefined}),
       zoom:by=>{cam.tzoom*=by>0?1.2:1/1.2;clampCam();},
       focus:id=>{const g=game!,who=g.characters().find(c=>c.id===id);if(!who)return;
         cam.tx=(.5-(who.x+.5)/g.map.width)*cam.tzoom*100;cam.ty=(.5-(who.y+.5)/g.map.height)*cam.tzoom*100;clampCam();},
@@ -784,7 +902,9 @@ export function simView(app:App):Node[]{
       speed:()=>speeds.indexOf(String(speed)),setSpeed:i=>{speed=Number(speeds[i]);paused=false;start();},
       selected:()=>game!.attending??undefined,rename:(id,name)=>{game!.rename(id,name);update();},select:id=>{selected=id;choose(id);},release:()=>release(),
       talk:id=>{const t=game!.talkTo(id);if(t)void run(t.eventId,t.owner);},
-      openMenu:openPause,error:e=>app.message(e),
+      openMenu:openPause,
+      areaBox:()=>{const g=game!,box=canvas.getBoundingClientRect(),frame=viewport.getBoundingClientRect();if(!area||!box.width)return;
+        const cell=box.width/g.map.width,{a,b}=area;return {x:box.left-frame.left+Math.min(a.x,b.x)*cell,y:box.top-frame.top+Math.min(a.y,b.y)*cell,w:(Math.abs(a.x-b.x)+1)*cell,h:(Math.abs(a.y-b.y)+1)*cell};},error:e=>{app.message(e);hud?.refused(e);},
       menu:{save:()=>{try{saveNow();}catch(e){app.message(e);}},resume:()=>{paused=false;start();},
         restart:()=>{if(confirm('Recomeçar do início? O que não foi salvo se perde.')){fresh();paused=false;app.render();}},
         exit:app.player?{label:'Sair para o início',run:()=>{if(confirm('Sair? O que não foi salvo se perde.'))location.reload();}}:{label:'Sair do teste',run:stopTest}},

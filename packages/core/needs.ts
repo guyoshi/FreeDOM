@@ -2,6 +2,8 @@
 type Attributes=Record<string,number>;
 /** Below this share of the bar a character warns and slows down. */
 export const LOW=.25;
+/** With this much food left a character goes after a meal by itself, before the warning shows. */
+export const PECKISH=.4;
 /** Rest ends at this share; an exhausted character takes orders again above LOW. */
 export const RESTED=.9;
 export const TRUST_START=500,SCALE=1000;

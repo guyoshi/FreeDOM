@@ -17,7 +17,7 @@ export const GAME_SOUNDS={
   'arvore-cai':{src:file('arvore-cai'),volume:.8},lancar:{src:file('lancar'),volume:.55},puxar:{src:file('puxar'),volume:.6},
   escapou:{src:file('escapou'),volume:.5},
   'moeda-ganha':{src:file('moeda-ganha'),volume:.6},'moeda-gasta':{src:file('moeda-gasta'),volume:.6},
-  'concha-ganha':{src:file('concha-ganha'),volume:.6},'concha-gasta':{src:file('concha-gasta'),volume:.6}
+  'concha-ganha':{src:file('concha-ganha'),volume:.6},'concha-pegar':{src:file('concha-pegar'),volume:.7},'concha-gasta':{src:file('concha-gasta'),volume:.6}
 } as const;
 export type GameSound=keyof typeof GAME_SOUNDS;
 /** Interaction id to the sound of one stroke of that work. */

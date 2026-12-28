@@ -4,7 +4,7 @@ import {beside} from './construction.ts';
 import type {Taste} from './social.ts';
 import type {Area} from './construction.ts';
 import {usesArtCollision} from './tags.ts';
-import {LOW,RESTED,addFeeling,addTrust,moodOf,spend,trustOf} from './needs.ts';
+import {LOW,PECKISH,RESTED,addFeeling,addTrust,moodOf,spend,trustOf} from './needs.ts';
 import {BAG_SLOTS,CAST_TICKS,FISH_SKILL,MAX_CASTS,REEL_TICKS,castTicks,catches,catchSpecies} from './fishing.ts';
 import type {FishingPhase} from './fishing.ts';
 import * as z from 'zod';
@@ -21,10 +21,12 @@ import type {Rules,Interaction} from './rules.ts';
 import {TaskQueue,orderSchema} from './tasks.ts';
 import type {Order,OrderInput} from './tasks.ts';
 import type {Stock} from './storage.ts';
+import {BUILD_TICKS,earn,extraChance,levelOfTrade,newTraining,paceOf,tradeOf,walkBoost} from './training.ts';
+import type {Training} from './training.ts';
 const counts=z.record(z.string(),z.number().int());
 const saveSchema=z.strictObject({
   schemaVersion:z.literal(2),world:z.unknown(),
-  agents:z.record(z.string(),z.strictObject({attributes:counts,inventory:counts,skills:counts,states:z.record(z.string(),z.string()),locked:counts.optional(),eating:z.strictObject({item:z.string(),ticks:z.number().int().min(0),effects:z.array(z.strictObject({attribute:z.string(),delta:z.number().int()}))}).optional()})),
+  agents:z.record(z.string(),z.strictObject({attributes:counts,inventory:counts,skills:counts,train:z.strictObject({xp:z.number().int().min(0),bars:z.number().int().min(0),points:z.number().int().min(0),spent:counts,done:counts,seen:z.array(z.string())}).optional(),states:z.record(z.string(),z.string()),locked:counts.optional(),eating:z.strictObject({item:z.string(),ticks:z.number().int().min(0),effects:z.array(z.strictObject({attribute:z.string(),delta:z.number().int()}))}).optional()})),
   cooldowns:counts,orders:z.array(orderSchema),nextSeq:z.number().int().min(1)
 });
 /** Older saves are upgraded in memory; the original is never modified. */
@@ -33,13 +35,16 @@ export function migrateSave(saved:unknown):unknown{
   if(!s||s.schemaVersion!==1||!s.agents)return saved;
   return {...s,schemaVersion:2,agents:Object.fromEntries(Object.entries(s.agents).map(([k,a])=>[k,{...a,states:{}}]))};
 }
-export type Agent={attributes:Record<string,number>;inventory:Record<string,number>;skills:Record<string,number>;states:Record<string,string>;/** How many of each food are kept for the player: hunger leaves them alone. */ locked?:Record<string,number>;eating?:{item:string;ticks:number;effects:{attribute:string;delta:number}[]}};
+export type Agent={attributes:Record<string,number>;inventory:Record<string,number>;skills:Record<string,number>;/** Experience, points and practice. */ train?:Training;states:Record<string,string>;/** How many of each food are kept for the player: hunger leaves them alone. */ locked?:Record<string,number>;eating?:{item:string;ticks:number;effects:{attribute:string;delta:number}[]}};
 /** Ticks a meal takes. */
 export const EAT_TICKS=8;
 export type SimEvent=
   |{type:'order.done'|'order.failed';seq:number;reason:string}
   |{type:'region.entered';regionId:string;entityId:string;eventId?:string}
   |{type:'action.effect';effectId:string;entityId:string}
+  |{type:'walk.long';entityId:string;tiles:number}
+  |{type:'train.points';entityId:string}
+  |{type:'train.xp';entityId:string;at?:Point}
   /** A character put something in its own bag; `at` is where it was picked up. */
   |{type:'items.collected';entityId:string;at:Point;items:{item:string;count:number}[];from?:Point}
   |{type:'fish.missed';entityId:string}
@@ -60,11 +65,12 @@ const roll=(text:string)=>{let h=2166136261;for(const c of text)h=Math.imul(h^c.
 /** Waiting beside a task for what it needs: given up when this tired (energy), never before about a minute. */
 export const TIRED_ENERGY=100,MIN_WAIT=200,MAX_WAIT=400;
 export const skillLevel=(xp:number)=>Math.floor(xp/5);
+export const WALK_SKILL='caminhada',LONG_WALK=60;
 export class Simulation{
   readonly rules:Rules;
   private project:Project;private world:World;private queue:TaskQueue;
   private agents:Record<string,Agent>={};private cooldowns:Record<string,number>={};
-  private blocked:Set<string>;private collision:Collision;/** Player-controlled characters never decide on their own. */ readonly manual=new Set<string>();/** Waiting for someone: orders are kept and resume later. */ readonly held=new Set<string>();private objects:Map<string,SceneObject>;
+  private blocked:Set<string>;private collision:Collision;/** Player-controlled characters never decide on their own. */ readonly manual=new Set<string>();/** Asleep: hunger almost stops. */ readonly asleep=new Set<string>();/** Just woken: walks slowly. */ readonly sleepy=new Set<string>();/** Waiting for someone: orders are kept and resume later. */ readonly held=new Set<string>();private objects:Map<string,SceneObject>;
   /** Shared stock (a warehouse): what is produced goes there, and recipes may take from it. */
   private stock?:Stock;
   /** What each edible item restores; set by the game that owns the item list. */ foods:Record<string,{attribute:string;delta:number}[]>={};
@@ -118,6 +124,8 @@ export class Simulation{
     return {energy,food,mood:moodOf(a.attributes,energy,food)/1000,trust:trustOf(a.attributes)/1000,
       hungry:food<LOW,tired:energy<LOW,starving:!!a.states.starving,exhausted:!!a.states.exhausted,resting:!!o&&this.isRest(o.input)&&o.progress>0};
   }
+  /** A passing feeling from daily life. */
+  feel(id:string,name:'cheer'|'upset',n:number){const a=this.agents[id];if(a&&this.rules.needs)addFeeling(a.attributes,name,n);}
   /** A meal is eaten on the spot; anything else is a present. Both are remembered. The caller takes the item. */
   give(id:string,item:string,meal?:{attribute:string;delta:number}[],taste:Taste='neutral'){
     const n=this.rules.needs,a=this.agents[id];if(!n||!a)throw Error('Este projeto não usa necessidades.');
@@ -137,9 +145,11 @@ export class Simulation{
       const change=(r:typeof energy,by:number)=>{a.attributes[r.id]=Math.max(0,Math.min(r.max,(a.attributes[r.id]??r.initial)+by));};
       const o=this.queue.activeFor(id),resting=!!o&&this.isRest(o.input),working=!!o&&!resting&&o.progress>0,walking=!!o&&!resting&&!working&&!o.waited;
       const trait=n.traits?.[id];
-      change(food,spend(tick,(trait?.food??100)/100)*food.perTick);
+      const effort=working?n.effort?.[o!.input.kind==='fish'?'pescar':o!.input.kind==='build'?'construir':o!.input.kind==='interact'?o!.input.interaction:'']??1:1;
+      // Hard work also makes hungrier, a quarter as much as it tires.
+      change(food,spend(tick,(trait?.food??100)/100*(this.asleep.has(id)?.25:1)*(1+Math.max(0,effort-1)*.25))*food.perTick);
       // The bar stops while the character is on the way to rest, so a far bench costs nothing.
-      if(!resting)change(energy,spend(tick,(working?1:walking?.5:.25)*(trait?.energy??100)/100)*energy.perTick);
+      if(!resting)change(energy,spend(tick,(working?effort:walking?.5:.25)*(trait?.energy??100)/100)*energy.perTick);
       // Exhausted with nowhere to sit: recovers slowly where it stands.
       if(a.states.exhausted&&!resting&&!bench(id))change(energy,Math.ceil(energy.max/600));
       for(const name of ['cheer','upset'] as const)if(a.attributes[name])a.attributes[name]--;
@@ -153,6 +163,35 @@ export class Simulation{
       if(a.states.exhausted&&this.share(a,n.energy)>=LOW)delete a.states.exhausted;
     }
   }
+  /** How much faster than usual this character walks. */
+  boost(agentId:string):number{return walkBoost(this.level(agentId,WALK_SKILL));}
+  /** What each resident is good at from the start. */ talents:Record<string,string>={};
+  level(agentId:string,trade:string):number{return levelOfTrade(this.agents[agentId]?.train,trade,this.talents[agentId]);}
+  private full:string[]=[];private gained:{entityId:string;at?:Point}[]=[];
+  /** Counts work done; `key` names the thing, so its first time is worth more. */
+  practise(agentId:string,trade:string,key:string,xp:number,at?:Point){
+    const a=this.agents[agentId];if(!a)return;
+    this.gained.push({entityId:agentId,...(at?{at:{x:at.x,y:at.y}}:{})});
+    const t=a.train??=newTraining();t.done[trade]=(t.done[trade]??0)+1;
+    if(earn(t,key,xp))this.full.push(agentId);
+  }
+  /** A moment on a building site. */
+  building(agentId:string){const a=this.agents[agentId];if(!a)return;const t=a.train??=newTraining();t.done.construir=(t.done.construir??0)+1;}
+  built(agentId:string,key:string){const a=this.agents[agentId];if(!a)return;this.gained.push({entityId:agentId});if(earn(a.train??=newTraining(),key,20))this.full.push(agentId);}
+  private walked(agentId:string){
+    const a=this.agents[agentId];if(!a)return;
+    const t=a.train??=newTraining();t.done[WALK_SKILL]=(t.done[WALK_SKILL]??0)+1;
+  }
+  private far:{entityId:string;tiles:number}[]=[];
+  /** Tiles in a straight line to where the order happens, when that is a long way. */
+  private warnFar(input:OrderInput){
+    const id=input.agentId;if(!id)return;
+    const me=this.world.snapshot().entities.find(e=>e.id===id);
+    const to:Point|undefined=input.kind==='move'?input:input.kind==='fish'?input:input.kind==='interact'?this.objects.get(input.objectId):this.sites?.area(input.siteId);
+    if(!me||!to)return;
+    const tiles=Math.round(Math.hypot(to.x-me.x,to.y-me.y));
+    if(tiles>LONG_WALK){this.far=this.far.filter(f=>f.entityId!==id);this.far.push({entityId:id,tiles});}
+  }
   order(input:OrderInput,notBefore?:number):number{
     if(input.agentId&&!this.agents[input.agentId])throw Error('Unknown agent: '+input.agentId);
     const worker=input.agentId?this.agents[input.agentId]:undefined;
@@ -163,7 +202,9 @@ export class Simulation{
     if(input.kind==='interact'&&!this.interaction(input.objectId,input.interaction))throw Error('Unknown interaction: '+input.objectId+'.'+input.interaction);
     // A new order replaces one the character was only waiting on, and frees the object for others.
     for(const o of [...this.queue.orders])if(o.waited&&((o.assignee??o.input.agentId)===input.agentId&&input.agentId||o.input.kind==='interact'&&input.kind==='interact'&&o.input.objectId===input.objectId))this.queue.cancel(o.seq);
-    return this.queue.add(input,false,notBefore).seq;
+    const seq=this.queue.add(input,false,notBefore).seq;
+    this.warnFar(input);
+    return seq;
   }
   cancel(seq:number){return this.queue.cancel(seq);}
   agentState(id:string):Agent|undefined{return this.agents[id]&&structuredClone(this.agents[id]);}
@@ -223,7 +264,7 @@ export class Simulation{
   private appetite(a:Agent){
     return this.rules.attributes.find(r=>{
       if(!Object.values(this.foods).some(list=>list.some(e=>e.attribute===r.id&&e.delta>0)))return false;
-      const below=this.rules.needs?.food===r.id?Math.round(r.max*LOW):this.rules.autonomy.find(x=>x.attribute===r.id)?.below??Math.round(r.max*.3);
+      const below=this.rules.needs?.food===r.id?Math.round(r.max*PECKISH):this.rules.autonomy.find(x=>x.attribute===r.id)?.below??Math.round(r.max*.3);
       return (a.attributes[r.id]??r.initial)<below;
     })?.id;
   }
@@ -249,10 +290,21 @@ export class Simulation{
       delete a.eating;
     }
   }
+  /** Whether a water cell has fish marked on it today; set by the game that knows the day. */ hotspot?:(water:Point)=>boolean;
+  /** The catch table of a cast: the marked places have their own. */
+  private water(o:Order){
+    const hot=o.input.kind==='fish'&&!!this.rules.fishingSpots&&!!this.hotspot?.({x:o.input.waterX,y:o.input.waterY});
+    return {hot,species:hot?this.rules.fishingSpots!.species:this.rules.fishing};
+  }
+  /** What bites: bait in the bag gives a common catch a second try. */
+  private bite(o:Order,agentId:string,species:Rules['fishing']){
+    const item=catchSpecies(o.seq,o.completed,agentId,species),bait=this.rules.bait;
+    return bait&&this.agents[agentId]?.inventory[bait.item]&&bait.common.includes(item)?catchSpecies(o.seq+7919,o.completed,agentId,species):item;
+  }
   /** Where in the cast a fishing character is, for the animation. */
   fishing(agentId:string):FishingPhase|undefined{
     const o=this.queue.activeFor(agentId);if(!o||o.input.kind!=='fish'||!o.progress)return undefined;
-    const item=catchSpecies(o.seq,o.completed,agentId,this.rules.fishing),water={x:o.input.waterX,y:o.input.waterY},total=castTicks(o.seq,o.completed,agentId),p=o.progress;
+    const item=this.bite(o,agentId,this.water(o).species),water={x:o.input.waterX,y:o.input.waterY},total=castTicks(o.seq,o.completed,agentId),p=o.progress;
     if(p<=CAST_TICKS)return {phase:'cast',t:p/CAST_TICKS,water,item};
     if(p<=total-REEL_TICKS)return {phase:'wait',t:(p-CAST_TICKS)/(total-REEL_TICKS-CAST_TICKS),water,item};
     return {phase:'reel',t:(p-(total-REEL_TICKS))/REEL_TICKS,water,item};
@@ -260,12 +312,13 @@ export class Simulation{
   /** A character's own bag holds nine kinds of item. */
   private fits(a:Agent,item:string){return (a.inventory[item]??0)>0||Object.values(a.inventory).filter(n=>n>0).length<BAG_SLOTS;}
   private fish(o:Order,agent:Agent,close:(o:Order,s:'done'|'failed',reason?:string)=>void,events:SimEvent[]){
-    const id=o.assignee!,item=catchSpecies(o.seq,o.completed,id,this.rules.fishing);
+    const id=o.assignee!,{hot,species}=this.water(o),item=this.bite(o,id,species);
     if(!this.fits(agent,item)){close(o,'failed','mochila cheia');return;}
     if(++o.progress<castTicks(o.seq,o.completed,id))return;
-    const xp=agent.skills[FISH_SKILL]??0;
-    if(catches(o.seq,o.completed,id,skillLevel(xp))){
-      agent.inventory[item]=(agent.inventory[item]??0)+1;agent.skills[FISH_SKILL]=xp+1;
+
+    if(hot||catches(o.seq,o.completed,id,this.level(id,FISH_SKILL)*2)){
+      const bait=this.rules.bait?.item;if(bait&&agent.inventory[bait])agent.inventory[bait]--;
+      agent.inventory[item]=(agent.inventory[item]??0)+1;this.practise(id,FISH_SKILL,'pescar:'+item,20);
       const input=o.input as {waterX:number;waterY:number};
       events.push({type:'items.collected',entityId:id,at:{x:input.waterX,y:input.waterY},items:[{item,count:1}]});close(o,'done');return;
     }
@@ -278,6 +331,7 @@ export class Simulation{
     const safe=preciseFoot?Math.floor(preciseFoot.x)===to.x&&Math.floor(preciseFoot.y)===to.y&&this.collision.boxFree(...footBox(preciseFoot)):this.collision.passable(to);
     if(!me||!safe||world.entities.some(e=>e.id!==agentId&&key(e)===key(to)))return false;
     for(const o of [...this.queue.orders])if((o.assignee??o.input.agentId)===agentId)this.queue.cancel(o.seq);
+    const step=Math.abs(to.x-me.x)+Math.abs(to.y-me.y);if(step>0&&step<=2)this.walked(agentId);
     this.world.relocate(agentId,to,[...new Map([...this.project.scene.blocked,...[...this.objects.values()].filter(o=>!usesArtCollision(this.project.scene,o))].map(p=>[key(p),{x:p.x,y:p.y}])).values()]);
     return true;
   }
@@ -286,9 +340,9 @@ export class Simulation{
     const e=this.project.scene.entities.find(x=>x.id===agentId);
     const speed=e?.speed??this.project.characters?.find(c=>c.id===e?.model)?.speed;
     const agent=this.agents[agentId];
-    if(agent&&this.slow(agent)&&this.world.snapshot().tick%2===0)return false;
+    if((agent&&this.slow(agent)||this.sleepy.has(agentId))&&this.world.snapshot().tick%2===0)return false;
     if(speed===undefined)return true;
-    const rate=Math.min(1,speed/TICKS_PER_SECOND),tick=this.world.snapshot().tick;
+    const rate=Math.min(1,speed*this.boost(agentId)/TICKS_PER_SECOND),tick=this.world.snapshot().tick;
     return Math.floor((tick+1)*rate)>Math.floor(tick*rate);
   }
   /** The tool this work needs and the character does not carry. The shared stock does not count. */
@@ -313,6 +367,23 @@ export class Simulation{
     close(o,'failed','cansado');
   }
   private has(a:Agent,i:Interaction){return i.requires.every(r=>(a.inventory[r.item]??0)+(i.recipe?0:this.stock?.count(r.item)??0)>=r.count);}
+  /** Goes to the nearest thing that gives food for free: ripe fruit, a bush, a ready crop. The snack follows. */
+  private forage(agentId:string,a:Agent,from:Point,food:string){
+    const feeds=(item:string)=>!!this.foods[item]?.some(e=>e.attribute===food&&e.delta>0);
+    const distance=(o:Point)=>Math.abs(o.x-from.x)+Math.abs(o.y-from.y);
+    const found=[...this.objects.values()].sort((x,y)=>distance(x)-distance(y)||(x.id<y.id?-1:1));
+    for(const o of found){
+      if(this.cooldowns[o.id]||!this.open(o,agentId)||this.queue.reservedBy(o.id)||this.queue.orders.some(q=>q.status==='queued'&&q.input.kind==='interact'&&q.input.objectId===o.id))continue;
+      const action=this.type(o)?.interactions.find(i=>{
+        if(i.recipe||i.requires.length||this.lacksTool(a,i.id))return false;
+        const got=i.fruitHarvest?this.fruit?.(o.id,false)??[]:i.gives;
+        return got.some(g=>feeds(g.item)&&this.fits(a,g.item));
+      });
+      if(!action)continue;
+      this.queue.add({kind:'interact',agentId,objectId:o.id,interaction:action.id,priority:55},true);return true;
+    }
+    return false;
+  }
   private autonomy(){
     // A self-assigned order whose object became busy is dropped, so another object can be chosen.
     for(const o of [...this.queue.orders])
@@ -328,8 +399,9 @@ export class Simulation{
           .sort((x,y)=>Number(y.id===this.homes[agentId])-Number(x.id===this.homes[agentId])||distance(x)-distance(y)||(x.id<y.id?-1:1))[0];
         if(bench){this.queue.add({kind:'interact',agentId,objectId:bench.id,interaction:n.rest.interaction,priority:60},true);continue;}
       }
+      if(n&&!a.eating&&!this.asleep.has(agentId)&&!this.refusal(a)&&this.share(a,n.food)<PECKISH&&!this.meals(a,n.food).some(m=>m.free>0)&&this.forage(agentId,a,position,n.food))continue;
       for(const rule of wants){
-        // With needs on, nobody feeds itself and rest is the bench above.
+        // Food is foraged above and rest is the bench.
         if(n&&(rule.attribute===n.food||rule.attribute===n.energy)||this.refusal(a))continue;
         if(a.attributes[rule.attribute]>=rule.below)continue;
         const distance=(o:Point)=>Math.abs(o.x-position.x)+Math.abs(o.y-position.y);
@@ -416,6 +488,10 @@ export class Simulation{
       if(result==='done')for(const o of team)close(o,'done');
     }
     const moved=new Map(this.world.step(moves).map(m=>[m.entityId,m]));
+    for(const id of moved.keys())this.walked(id);
+    for(const f of this.far.splice(0))events.push({type:'walk.long',...f});
+    for(const g of this.gained.splice(0))events.push({type:'train.xp',...g});
+    for(const entityId of new Set(this.full.splice(0)))events.push({type:'train.points',entityId});
     for(const o of walking){
       const m=moved.get(o.assignee!);
       if(m){
@@ -438,9 +514,11 @@ export class Simulation{
       if(this.share(agent,r.id)>=RESTED&&(o.auto||o.completed>=100)){delete agent.states.exhausted;close(o,'done');}
       return;
     }
-    const xp=action.skill?agent.skills[action.skill]??0:0;
+    // Work without a named skill that yields something is gathering.
+    const trade=tradeOf(action.skill)??(!action.recipe&&action.gives.length?tradeOf('gathering'):undefined);
+    const level=trade?this.level(o.assignee!,trade.id):0;
     // Tired or hungry: half the pace.
-    const pace=10+skillLevel(xp)+(need&&trustOf(agent.attributes)>=800?2:0);
+    const pace=Math.round(10*paceOf(level))+(need&&trustOf(agent.attributes)>=800?2:0);
     o.progress+=this.slow(agent)?Math.ceil(pace/2):pace;
     if(o.progress<action.work*10)return;
     for(const r of action.requires){
@@ -451,7 +529,7 @@ export class Simulation{
     }
     // What a character gathers stays with it; what a recipe produces goes to the shared stock.
     const got:{item:string;count:number}[]=[];
-    const burnt=!!action.burn&&roll(o.seq+':'+o.completed+':'+o.assignee)<action.burn-skillLevel(xp)*7;
+    const burnt=!!action.burn&&roll(o.seq+':'+o.completed+':'+o.assignee)<action.burn-level*14;
     if(burnt)events.push({type:'cook.burnt',entityId:o.assignee!});
     if(action.fruitHarvest){
       const ripe=this.fruit?.(objectId,false)??[];
@@ -469,12 +547,18 @@ export class Simulation{
     }
     // A dish cooked on order stays kept until the player frees it.
     if(action.recipe&&!burnt&&!this.rules.freeBagFood)for(const g of got)if(this.foods[g.item])this.lock(o.assignee!,g.item,(agent.locked?.[g.item]??0)+g.count);
+    // A skilled hand now and then brings one more.
+    if(!action.recipe&&got[0]&&roll('extra:'+o.seq+':'+o.completed+':'+o.assignee)<extraChance(level)){
+      agent.inventory[got[0].item]++;got[0]={...got[0],count:got[0].count+1};
+    }
     if(got.length){const at=this.objects.get(objectId)!;events.push({type:'items.collected',entityId:o.assignee!,at:{x:at.x,y:at.y},items:got});}
     for(const e of action.effects){
       const max=this.rules.attributes.find(a=>a.id===e.attribute)!.max;
       agent.attributes[e.attribute]=Math.max(0,Math.min(max,agent.attributes[e.attribute]+e.delta));
     }
-    if(action.skill)agent.skills[action.skill]=xp+1;
+    if(trade){
+      this.practise(o.assignee!,trade.id,o.input.kind==='interact'?o.input.interaction:trade.id,trade.xp,this.objects.get(objectId));
+    }
     for(const [name,value] of Object.entries(action.sets??{}))if(value)agent.states[name]=value;else delete agent.states[name];
     if(action.cooldown)this.cooldowns[objectId]=action.cooldown;
     if(action.effectId)events.push({type:'action.effect',effectId:action.effectId,entityId:o.assignee!});

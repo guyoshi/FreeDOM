@@ -1,7 +1,10 @@
 /** Portable, JSON-serializable project data. No renderer imports. */
 import {migrateBorders} from './organic-border.ts';
+import {creatureSchema} from './wildlife.ts';
+import {natureSchema} from './nature.ts';
 import {usesArtCollision} from './tags.ts';
 import * as z from 'zod';
+import {progressSchema} from './progress.ts';
 import {renewalSchema} from './renewal.ts';
 import {tilesetSchema} from './tileset.ts';
 import {tilesetPackSchema} from './tileset-pack.ts';
@@ -13,6 +16,7 @@ import {hudSchema} from './hud.ts';
 import {behaviorSchema} from './behavior-schema.ts';
 import {pagesSchema} from './pages.ts';
 import {residentSchema,routineSchema} from './residents.ts';
+import {dailySchema} from './daily.ts';
 import {characterSchema,speedSchema,validateCharacter} from './characters.ts';
 const identifier=z.string().regex(/^[a-z][a-z0-9_-]*$/);
 const integer=z.number().int();
@@ -70,6 +74,24 @@ export const projectSettingsSchema=z.strictObject({
   /** Day and night over the game view, and weather by chance. Absent: always a clear noon. */
   /** Raw material that grows back or is brought in by itself. */
   renewal:renewalSchema.optional(),
+  progress:progressSchema.optional(),
+  /** The trade each character already knows a little, by character or model id. */
+  training:z.strictObject({talents:z.record(z.string(),z.string())}).optional(),
+  /** Ceilings on what the player may set up, so a save never grows heavy. */
+  limits:z.strictObject({buildings:z.number().int().min(1).max(1000),placed:z.number().int().min(1).max(20000),painted:z.number().int().min(1).max(100000),
+    /** Own ceilings; when given, what the map already holds counts too. */ flowers:z.number().int().min(1).max(20000).optional(),fences:z.number().int().min(1).max(20000).optional()}).optional(),
+  nature:natureSchema.optional(),
+  /** Fruit supply that follows the population: without it every tree refills by itself. */
+  harvest:z.strictObject({perResident:z.number().int().min(1).max(100),min:z.number().int().min(0).max(1000),perDay:z.number().int().min(1).max(100),
+    perTree:z.number().int().min(1).max(32),restDays:z.number().min(0).max(60),nearRadius:z.number().int().min(1).max(500),nearShare:z.number().min(0).max(1)}).optional(),
+  /** Pack props (pack:prop) with the sheets of things the game animates on its own. */
+  shoreArt:z.strictObject({foam:z.string().optional(),ripples:z.string().optional(),crab:z.string().optional(),spot:z.string().optional()}).optional(),
+  /** Which scenery (pack:prop, or pack:* for all of a pack) gives off which ambient particles. Fires spark by themselves. */
+  particles:z.array(z.strictObject({kind:z.enum(['leaves','petals','pollen','fireflies','spores','drops']),props:z.array(z.string().regex(/^[\w-]+:([\w-]+|\*)$/)).min(1).max(64)})).max(16).optional(),
+  /** Small animals seen around the map (see wildlife.ts). */
+  wildlife:z.array(creatureSchema).max(24).optional(),
+  /** Places where many fireflies gather every clear night. */
+  fireflyGroves:z.array(z.strictObject({x:z.number().int().min(0),y:z.number().int().min(0),radius:z.number().min(1).max(30),count:z.number().int().min(1).max(200)})).max(8).optional(),
   /** How a new game opens: how many of the cast are already there (drawn at random; the rest arrive later) and the shelter waiting for the first. */
   start:z.strictObject({residents:z.number().int().min(1).max(50).optional(),
     shelter:z.strictObject({building:z.string().min(1),x:z.number().int().min(0),y:z.number().int().min(0)}).optional(),
@@ -77,7 +99,9 @@ export const projectSettingsSchema=z.strictObject({
     intro:z.strictObject({boat:z.string().startsWith('data:image/png;base64,').max(100000),
       from:z.strictObject({x:z.number(),y:z.number()}),shore:z.strictObject({x:z.number(),y:z.number()}),
       land:z.strictObject({x:z.number(),y:z.number()}),walk:z.strictObject({x:z.number().int(),y:z.number().int()})}).optional()}).optional(),
-  sky:z.strictObject({dayNight:z.boolean().default(true),
+  /** Trees (pack:prop) a storm may strike, and the chance of it in each storm after the first. */
+  lightning:z.strictObject({props:z.array(z.string()).min(1).max(32),chance:z.number().int().min(0).max(100).default(12)}).optional(),
+  sky:z.strictObject({dayNight:z.boolean().default(true),/** Hour of sunrise and nightfall. */ dawn:z.number().min(3).max(9).optional(),dusk:z.number().min(16).max(22.5).optional(),
     weather:z.strictObject({periodHours:z.number().int().min(1).max(12).default(3),
       day:z.strictObject({rain:z.number().min(0).max(100),storm:z.number().min(0).max(100)}),
       night:z.strictObject({rain:z.number().min(0).max(100),storm:z.number().min(0).max(100)})}).optional()}).optional(),
@@ -86,7 +110,7 @@ export const projectSettingsSchema=z.strictObject({
 export const projectMetadataSchema=z.strictObject({
   author:z.string().max(120).default(''),version:z.string().max(40).default('0.1.0'),description:z.string().max(500).default('')
 });
-export const projectSchema=z.strictObject({/** Global NPCs with a daily schedule. */ residents:z.array(residentSchema).max(500).optional(),routine:routineSchema.optional(),platforms:platformsSchema.optional(),settings:projectSettingsSchema.optional(),metadata:projectMetadataSchema.optional(),schemaVersion:z.literal(1),id:identifier,title:z.string(),scene:sceneSchema,
+export const projectSchema=z.strictObject({/** Global NPCs with a daily schedule. */ residents:z.array(residentSchema).max(500).optional(),/** What characters do by the hour on their own. */ daily:dailySchema.optional(),routine:routineSchema.optional(),platforms:platformsSchema.optional(),settings:projectSettingsSchema.optional(),metadata:projectMetadataSchema.optional(),schemaVersion:z.literal(1),id:identifier,title:z.string(),scene:sceneSchema,
   /** Other maps of the same game; `scene` is the starting one. */
   maps:z.array(sceneSchema).max(200).optional(),mapFolders:z.array(z.string().max(200)).max(500).optional(),tilesets:z.array(tilesetSchema).max(64).optional(),packs:z.array(tilesetPackSchema).max(32).optional(),systems:z.array(identifier).max(32).optional(),controls:controlsSchema.optional(),ui:uiSchema.optional(),/** Currencies, items, inventory and warehouse. */ economy:economySchema.optional(),hud:hudSchema.optional(),characters:z.array(characterSchema).max(200).optional()});
 export type Point=z.infer<typeof pointSchema>;

@@ -29,7 +29,7 @@ test('without ingredients it waits beside the fire and asks; with them in the ba
   give(g);run(g,60);
   assert.equal(bag(g)['torta-de-maca'],1);
   assert.equal(bag(g).maca??0,0);
-  assert.equal(g.sim.agentState('npc-1')!.skills.cooking,1);
+  assert.equal(g.sim.agentState('npc-1')!.train!.done.culinaria,1);
 });
 test('the warehouse is not used by recipes yet',()=>{
   const {g,fire}=make();

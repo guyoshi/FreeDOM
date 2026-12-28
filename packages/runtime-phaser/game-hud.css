@@ -36,6 +36,7 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh-boxhead{display:flex;gap:8px;align-items:center}
 .gh-boxtitle{font:600 20px Fredoka,sans-serif}
 .gh-count{margin-left:auto;font:800 14px Nunito,sans-serif}
+.gh-count.full,.gh-full{color:#c0392b;font-weight:900}
 .gh-after{color:var(--gk-good-dark)}
 .gh-box .gh-grid{height:264px;max-height:264px}
 .gh-arrows{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:48px}
@@ -68,7 +69,8 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh-work img{width:24px;height:24px;object-fit:contain}
 .gh-tag:not(.named) .gh-tagname{display:none}
 .gh-tagname{font:800 21px Nunito,sans-serif;color:#fff;text-shadow:-2px 0 #211d3a,2px 0 #211d3a,0 -2px #211d3a,0 2px #211d3a,-1px -1px #211d3a,1px 1px #211d3a,1px -1px #211d3a,-1px 1px #211d3a}
-.gh-ring{position:absolute;left:calc(var(--cell) * -.39);top:calc(var(--cell) * -.04);width:calc(var(--cell) * .78);height:calc(var(--cell) * 1.02);border:calc(4px * var(--s)) solid var(--gk-accent);border-radius:calc(var(--cell) * .4)}
+.gh-pointer{position:absolute;left:50%;bottom:-16px;width:18px;height:13px;margin-left:-9px;background:var(--gk-accent);clip-path:polygon(0 0,100% 0,50% 100%);filter:drop-shadow(0 0 1px #211d3a) drop-shadow(0 0 1px #211d3a) drop-shadow(0 2px 0 #211d3a);animation:gh-point 1s ease-in-out infinite}
+@keyframes gh-point{50%{translate:0 -5px}}
 /* The Studio styles every button and its drawings: undo that inside the HUD. */
 .gh button.gh-speed.on,.gh button.gh-tab.on,.gh button.gh-act4.on{background:var(--gk-accent)}
 .gh-sheet .gh-face{width:88px!important;height:88px!important}
@@ -102,7 +104,7 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh-level-n{min-width:20px;text-align:center}
 .gh-item-art{width:42px;height:42px;object-fit:contain;image-rendering:pixelated;display:inline-block;vertical-align:middle}
 .gh-item-art.big{width:104px;height:104px}
-.gh-confirm:has(.gh-pill),.gh-confirm:has(.gh-grow){width:max-content;max-width:90%;padding:10px 16px;gap:12px;color:white}
+.gh-confirm:has(.gh-pill),.gh-confirm:has(.gh-grow),.gh-confirm:has(.gh-tool){width:max-content;max-width:90%;padding:10px 16px;gap:12px;color:white}
 
 .gh .gh-five{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 /* Recipe book */
@@ -130,7 +132,7 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh-lock{position:absolute;left:0;top:0;padding:2px 4px;font-size:15px;line-height:1;border-radius:8px;background:#fff8e7;cursor:pointer}
 .gh-lock.off{opacity:.6}
 /* Order choices (Preparar solo, Ir até aqui…) are needed with mouse and keyboard too. */
-body:not([data-device=pad]) .gh .gh-confirm.gh-confirm:has(.gh-pill,.gh-grow):not([hidden]){display:flex!important}
+body:not([data-device=pad]) .gh .gh-confirm.gh-confirm:has(.gh-pill,.gh-grow,.gh-tool):not([hidden]){display:flex!important}
 .gh-wrapped{font-size:30px}
 .gh-recipes.plant{grid-auto-rows:minmax(96px,auto)}
 .gh-window.gh-config.gh-housewin{width:1100px;height:720px;top:calc(50% - 360px)}
@@ -167,3 +169,57 @@ body:not([data-device=pad]) .gh .gh-confirm.gh-confirm:has(.gh-pill,.gh-grow):no
 .gh-decor .gh-house-item{width:88px}
 .gh-decor[hidden]{display:none}
 .gh-decor.top{top:14px;bottom:auto}
+/* Choices for the marked spot, as round tool buttons beside it. */
+body .gh .gh-confirm.gh-confirm.at{left:0;bottom:auto;transform:none;gap:8px;padding:7px 9px;align-items:center}
+.gh .gh-confirm .gh-tool{position:relative;width:56px;height:56px;padding:0;border-radius:50%;border:3px solid var(--gk-ink);background:var(--gk-accent);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.gh .gh-confirm .gh-tool .gh-item-art{width:36px;height:36px}
+.gh .gh-tool:hover,.gh .gh-tool:focus-visible{background:#fff8e7}
+.gh-badge{position:absolute;right:-6px;top:-7px;min-width:22px;height:22px;padding:0 4px;box-sizing:border-box;border-radius:11px;background:#fff8e7;border:2px solid var(--gk-ink);color:var(--gk-ink);font:900 13px/18px Nunito,sans-serif;text-align:center}
+.gh-badge.loop{font-size:16px}
+.gh .gh-tool:hover::after,.gh .gh-tool:focus-visible::after{content:attr(data-hint);position:absolute;left:50%;bottom:calc(100% + 14px);transform:translateX(-50%);white-space:nowrap;padding:4px 10px;border-radius:999px;background:var(--gk-ink);color:#fff;font:800 14px Nunito,sans-serif;pointer-events:none}
+.gh-confirm.at .gh-ok .gh-key{display:none}
+
+/* The island map. */
+.gh-map{display:flex;gap:20px;flex:1;min-height:0}
+.gh-map-sea{position:relative;width:604px;height:510px;flex:none;border:3px solid var(--gk-ink);border-radius:20px;overflow:hidden;background:#3ba9bd}
+.gh-map-ground{display:block;width:604px;height:510px}
+.gh-pin{position:absolute;transform:translate(-50%,-50%);width:38px;height:38px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--gk-panel);border:2px solid var(--gk-ink);border-radius:11px;cursor:pointer}
+.gh-pin img{max-width:30px;max-height:30px}
+.gh-pin.resident{border-radius:50%;overflow:hidden}
+.gh-pin.mine{border-color:#ffb52e;border-width:3px;z-index:1}
+.gh-pin.on{width:52px;height:52px;box-shadow:0 0 0 6px #ffc94d99;z-index:2}
+.gh-pin.on img{max-width:42px;max-height:42px}
+.gh-pin-n{position:absolute;right:0;bottom:0;background:var(--gk-ink);color:#fff;border-radius:9px;font-size:11px;padding:0 5px}
+.gh-map-glyph{font-size:21px;line-height:1}
+.gh-map-side{display:flex;flex-direction:column;gap:10px;flex:1;min-width:0}
+.gh-map-cats{display:flex;justify-content:space-between}
+.gh-map-cat{width:31px;height:38px;padding:0;font-size:17px;background:#fff;border:2px solid var(--gk-ink);border-radius:10px;cursor:pointer}
+.gh-map-cat.on{background:#ffc94d}
+.gh-map-list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:7px;padding:3px}
+.gh-map-row{display:flex;align-items:center;gap:9px;flex:none;text-align:left;background:#fff;border:2px solid var(--gk-ink);border-radius:14px;padding:6px 10px;cursor:pointer;font:inherit;color:inherit}
+.gh-map-row.on{border-color:#ffb52e;box-shadow:0 0 0 3px #ffc94d88}
+.gh-map-row img{width:36px;height:34px;object-fit:contain}
+.gh-map-text{display:flex;flex-direction:column;flex:1;min-width:0;font-size:14px}
+.gh-map-text small{opacity:.7;font-size:12px}
+.gh-map-note,.gh-map-i{font-size:12px}
+.gh-map-i{background:var(--gk-ink);color:#fff;border-radius:9px;padding:0 6px}
+.gh-map-extra{display:flex;gap:8px;justify-content:center}
+.gh-map-go{width:100%;justify-content:center}
+
+/* Trades: hold to pour points in. */
+.gh-training{gap:3px;overflow:auto}
+.gh-points{font-weight:800;border-radius:10px;padding:2px 10px}
+.gh-points.ready{background:#ffc94d;animation:gh-pulse 1s ease-in-out infinite}
+.gh button.gh-trade{display:grid;grid-template-columns:1fr auto;gap:2px 8px;flex:none;text-align:left;font:inherit;font-size:13px;color:inherit;background:#fff;border:2px solid var(--gk-ink);border-radius:12px;min-height:38px;font-weight:700;box-sizing:border-box;line-height:1.2;padding:2px 10px 4px;touch-action:none;user-select:none}
+.gh button.gh-trade.open{cursor:pointer;border-color:#ffb52e}
+.gh-trade-level{font-size:12px;opacity:.75}
+.gh-trade-bar{grid-column:1/3;height:8px;box-sizing:border-box;border:2px solid var(--gk-ink);border-radius:6px;overflow:hidden;background:#eee6d6}
+.gh-trade-fill{display:block;height:100%;background:var(--gk-good-dark)}
+.gh button.gh-trade.pouring{animation:gh-shake .09s linear infinite;background:#fff6d8}
+@keyframes gh-shake{0%,100%{transform:translateX(-2px)}50%{transform:translateX(2px)}}
+@keyframes gh-pulse{50%{transform:scale(1.08)}}
+/* A resident with points to spend. */
+.gh-star{position:absolute;left:calc(var(--cell) * .22);bottom:calc(var(--cell) * .1);width:26px;height:26px;padding:0;transform:scale(var(--s));font-size:15px;line-height:1;background:#ffc94d;border:2px solid var(--gk-ink);border-radius:50%;cursor:pointer;pointer-events:auto;animation:gh-twinkle 1.4s ease-in-out infinite}
+@keyframes gh-twinkle{50%{filter:brightness(1.25);box-shadow:0 0 8px 3px #ffe58a}}
+.gh-has-points{position:relative}
+.gh-has-points::after{content:'⭐';position:absolute;right:-4px;top:-6px;font-size:18px}

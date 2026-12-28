@@ -12,6 +12,15 @@ export const renewalSchema=z.strictObject({
   /** A felled tree of these kinds returns `days` later where it stood, or, if that spot was taken,
    * as a `young` one close by that is grown `youngDays` after. */
   trees:z.array(z.strictObject({props:z.array(ref).min(1).max(32),young:ref,days:z.number().int().min(1).max(60),youngDays:z.number().int().min(1).max(60)})).max(16).optional(),
+  /** A floor per group of tree kinds. With this, felled trees leave no stump and do not return on
+   * their spot: when fewer than `base` + `perResident` × residents stand, young ones sprout at dawn
+   * near the others, up to `perDay` per resident. */
+  forest:z.array(z.strictObject({props:z.array(ref).min(1).max(32),base:z.number().int().min(0).max(5000),perResident:z.number().int().min(0).max(200),perDay:z.number().int().min(1).max(64)})).max(8).optional(),
+  /** Pieces that show up at nightfall and are gone by morning if nobody took them. */
+  night:z.array(z.strictObject({prop:ref,on:ref,perNight:z.number().int().min(1).max(64),max:z.number().int().min(1).max(256),
+    /** Times as many under a full moon. */ fullMoon:z.number().int().min(1).max(8).optional(),/** Colour of its glow. */ glow:z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+    /** Worth money: it sparkles and the player takes it with a click. */ money:z.strictObject({currency:z.string().min(1).max(32),amount:z.number().int().min(1).max(100)}).optional(),
+    /** The ones left at dawn are seen being buried by a crab. */ crab:z.boolean().optional()})).max(16).optional(),
   /** What a felled tree leaves behind. It, and a young tree, give way to anything built there. */
   stumps:z.array(ref).max(16).optional()
 });
@@ -21,6 +30,8 @@ export type Felled=z.infer<typeof felledSchema>[number];
 /** Scenery that gives way to whatever is built on its cell. */
 export const yields=(rules:Renewal|undefined,p:{pack:string;prop:string})=>{const r=p.pack+':'+p.prop;return !!rules&&(!!rules.stumps?.includes(r)||!!rules.trees?.some(t=>t.young===r));};
 export type Renewal=z.infer<typeof renewalSchema>;
+/** The moon is full one night in eight. */
+export const fullMoon=(day:number)=>day%8===4;
 /** Same seed, same spots: a reloaded day is not a new roll. */
 /** Whether an occasional drop happens today. Same seed, same answer. */
 export const happens=(seed:string,chance=100)=>new Random(0,seed+':chance').nextUint32()%100<chance;

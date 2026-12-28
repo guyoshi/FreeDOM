@@ -15,6 +15,30 @@ export function isWater(scene:Scene,cell:Point):boolean{
   return over?WATER.test(over):WATER.test(scene.materials?.[i]||scene.tiles[i]||'');
 }
 
+const candidates=new WeakMap<object,{river:Point[];other:Point[]}>();
+/** The places where the fish are today: water near a bank, a few in fresh water, far apart. They move every day. */
+export function hotspots(scene:Scene,day:number,count:number):Point[]{
+  const key:object=scene.materials??scene.tiles;
+  let found=candidates.get(key);
+  if(!found){
+    candidates.set(key,found={river:[],other:[]});
+    for(let y=1;y<scene.height-1;y++)for(let x=1;x<scene.width-1;x++){
+      if(!isWater(scene,{x,y})||scene.overlays?.[y*scene.width+x])continue;
+      // The line reaches it from the bank.
+      if(![[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>[1,2].some(k=>{const p={x:x+dx*k,y:y+dy*k};return p.x>=0&&p.y>=0&&p.x<scene.width&&p.y<scene.height&&!isWater(scene,p);})))continue;
+      (/:rio$/.test(scene.materials?.[y*scene.width+x]??'')?found.river:found.other).push({x,y});
+    }
+  }
+  const random=new Random(day*7919+17,'zona-de-pesca'),out:Point[]=[];
+  for(let i=0;i<count*40&&out.length<count;i++){
+    const list=(out.length<Math.ceil(count/3)&&i<count*10&&found.river.length)||!found.other.length?found.river:found.other;
+    if(!list.length)break;
+    const cell=list[random.nextUint32()%list.length];
+    if(out.every(p=>Math.hypot(p.x-cell.x,p.y-cell.y)>=14))out.push({x:cell.x,y:cell.y});
+  }
+  return out;
+}
+
 /** Every place to stand next to water, best first: line closest to the clicked cell, then the shorter walk. */
 export function shores(scene:Scene,clicked:Point,from:Point,passable:(p:Point)=>boolean):{stand:Point;water:Point}[]{
   const out:{stand:Point;water:Point;score:number}[]=[];

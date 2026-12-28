@@ -1,11 +1,12 @@
 /** Sky of a living map: the weather of each stretch of the day, drawn from the project's chances.
  * Pure and repeatable: the same day and hour always give the same weather. */
 import {daylight} from './lighting.ts';
+import type {SunHours} from './lighting.ts';
 export type Weather='clear'|'rain'|'storm';
 /** Chances in percent; what is left over is a clear sky. */
 export type Chances={rain:number;storm:number};
 export type WeatherRules={periodHours:number;day:Chances;night:Chances};
-export const isNight=(hour:number)=>hour<6||hour>=19;
+export const isNight=(hour:number,sun?:SunHours)=>hour<(sun?.dawn??6)||hour>=(sun?.dusk??19);
 function roll(text:string){
   let h=2166136261;for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),16777619);
   h^=h>>>15;h=Math.imul(h,2246822507);h^=h>>>13;
@@ -17,8 +18,8 @@ export function weatherAt(seed:string,day:number,hour:number,rules:WeatherRules)
 }
 const tints:Record<Weather,[number,number,number]>={clear:[1,1,1],rain:[.74,.79,.88],storm:[.52,.57,.72]};
 /** Colour multiplied over the world for an hour and a weather. */
-export function skyColor(hour:number,weather:Weather='clear'){
+export function skyColor(hour:number,weather:Weather='clear',sun?:SunHours){
   // Nights stay readable: every hour is lifted a little towards white.
-  const c='#'+[1,3,5].map(k=>{const v=parseInt(daylight(hour).slice(k,k+2),16);return Math.round(v+(255-v)*.2).toString(16).padStart(2,'0');}).join(''),tint=tints[weather];
+  const c='#'+[1,3,5].map(k=>{const v=parseInt(daylight(hour,sun).slice(k,k+2),16);return Math.round(v+(255-v)*.2).toString(16).padStart(2,'0');}).join(''),tint=tints[weather];
   return '#'+[1,3,5].map((k,i)=>Math.round(parseInt(c.slice(k,k+2),16)*tint[i]).toString(16).padStart(2,'0')).join('');
 }

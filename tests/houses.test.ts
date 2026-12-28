@@ -40,8 +40,8 @@ test('each level has a limit of yard items and a removed one is kept',()=>{
 test('a resident has only one house',()=>{
   const h=noHouses(),w=wallet();
   actHouse(h,'a',{type:'owner',owner:'lina'},w);
-  assert.throws(()=>actHouse(h,'b',{type:'owner',owner:'lina'},w),/já tem casa/);
-  assert.equal(h.homes.a.owner,'lina');assert.equal(h.homes.b,undefined);
+  actHouse(h,'b',{type:'owner',owner:'lina'},w);
+  assert.equal(h.homes.a.owner,undefined);assert.equal(h.homes.b.owner,'lina');
 });
 test('a demolished house gives its things back and frees the resident',()=>{
   const h=noHouses(),w=wallet();

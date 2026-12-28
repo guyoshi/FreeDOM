@@ -4,13 +4,16 @@ import {noHouses,actHouse} from '../packages/core/houses.ts';
 import type {Wallet} from '../packages/core/houses.ts';
 import {doorMotion,DOOR_MS} from '../packages/runtime-phaser/door-motion.ts';
 const wallet:Wallet={coins:()=>0,pay(){},material:()=>0,spend(){}};
-test('a house is given to one resident and never changes hands',()=>{
+test('an occupied house keeps its resident; moving leaves the old one empty',()=>{
   const houses=noHouses();
   actHouse(houses,'a',{type:'owner',owner:'lina'},wallet);
-  assert.throws(()=>actHouse(houses,'a',{type:'owner',owner:'noah'},wallet),/não muda/);
-  assert.throws(()=>actHouse(houses,'a',{type:'owner',owner:''},wallet),/não muda/);
-  assert.throws(()=>actHouse(houses,'b',{type:'owner',owner:'lina'},wallet),/já tem casa/);
-  assert.equal(houses.homes.a.owner,'lina');
+  assert.throws(()=>actHouse(houses,'a',{type:'owner',owner:'noah'},wallet),/já tem morador/);
+  assert.throws(()=>actHouse(houses,'a',{type:'owner',owner:''},wallet),/já tem morador/);
+  actHouse(houses,'b',{type:'owner',owner:'lina'},wallet);
+  assert.equal(houses.homes.a.owner,undefined);
+  assert.equal(houses.homes.b.owner,'lina');
+  actHouse(houses,'a',{type:'owner',owner:'noah'},wallet);
+  assert.equal(houses.homes.a.owner,'noah');
 });
 test('the door opens, the resident crosses it and it closes',()=>{
   assert.equal(doorMotion(true,0).frame,0);

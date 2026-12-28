@@ -37,12 +37,17 @@ export const rulesSchema=z.strictObject({
   tools:z.record(id,id).optional(),
   /** Weighted species per cast; absent retains the original generic catch. */
   fishing:z.array(z.strictObject({item:id,weight:int.min(1).max(10000)})).min(1).max(100).optional(),
+  /** Places marked on the water where a cast never comes up empty, with its own catch table. */
+  bait:z.strictObject({item:id,/** Catches that a baited hook gets a second try at. */ common:z.array(id).min(1).max(32)}).optional(),
+  fishingSpots:z.strictObject({count:int.min(1).max(64),species:z.array(z.strictObject({item:id,weight:int.min(1).max(10000)})).min(1).max(100)}).optional(),
   /** Food transferred to the bag is available for autonomous consumption unless manually reserved. */
   freeBagFood:z.boolean().optional(),
   /** Turns on hunger, tiredness, mood and trust: which attributes they are, where to rest and what can be eaten. */
   needs:z.strictObject({energy:id,food:id,rest:z.strictObject({objectType:id,interaction:id}),
     /** How fast each character gets hungry and tired, in percent of normal (by entity id). */
-    traits:z.record(z.string(),z.strictObject({energy:int.min(10).max(400).optional(),food:int.min(10).max(400).optional()})).optional()}).optional(),
+    traits:z.record(z.string(),z.strictObject({energy:int.min(10).max(400).optional(),food:int.min(10).max(400).optional()})).optional(),
+    /** How tiring each kind of work is (by interaction id, plus 'pescar' and 'construir'): 1 is light. It also makes hungrier. */
+    effort:z.record(z.string(),z.number().min(.25).max(20)).optional()}).optional(),
   autonomy:z.array(z.strictObject({attribute:id,below:int,objectType:id,interaction:id,priority:int.min(0).max(100)})).max(100)
 }).superRefine((r,ctx)=>{
   const attributes=new Set(r.attributes.map(a=>a.id));

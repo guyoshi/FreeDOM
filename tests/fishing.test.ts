@@ -22,7 +22,7 @@ test('a click on water sends the character to the shore, where it fishes into it
   assert.ok(got===1||missed===5);
   const me=g.sim.state().world.entities.find(e=>e.id===id)!;
   assert.equal(me.x,11,'stands on the shore next to the water');
-  if(got){assert.equal(g.sim.state().agents[id].inventory.peixe,1);assert.equal(g.sim.state().agents[id].skills.pesca,1);}
+  if(got){assert.equal(g.sim.state().agents[id].inventory.peixe,1);assert.equal(g.sim.state().agents[id].train!.done.pesca,1);}
 });
 test('the cast, the wait and the fight happen in order, and a full bag refuses the fish',()=>{
   const w=make(),g=new Game(w.project,w.rules),id=g.sim.state().world.entities[1].id;

@@ -10,6 +10,10 @@ export const buildingSchema=z.strictObject({
   category:z.enum(['casas','producao','fabricacao','estruturas','decoracao']),
   /** Ground it takes, in cells. */
   w:int.min(1).max(8),h:int.min(1).max(8),
+  /** How many of these may stand on the island. */
+  max:int.min(1).max(999).optional(),
+  /** A home: no more of them than residents, plus one waiting for whoever comes next. */
+  perResident:z.literal(true).optional(),
   cost:z.array(z.strictObject({item:id,count:int.min(1).max(999)})).max(8),
   /** Game hours one builder needs. */
   hours:z.number().min(.05).max(240),

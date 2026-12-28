@@ -35,11 +35,11 @@ export function houseWindow(host:HouseHost,id:string,close:()=>void,redraw:()=>v
   const back=()=>{ask='';chosen='';redraw();};
   let panel:Node[];
   if(ask==='who'){
-    const free=people.filter(p=>!host.housed().includes(p.id)),name=people.find(p=>p.id===chosen)?.name;
-    panel=chosen?[span('gh-name',`Dar a casa para ${name}?`),span('gh-house-note','Depois não dá para mudar. Só demolindo a casa.'),
+    const moving=host.housed().includes(chosen),name=people.find(p=>p.id===chosen)?.name;
+    panel=chosen?[span('gh-name',moving?`Mudar ${name} para cá?`:`Dar a casa para ${name}?`),span('gh-house-note',moving?'A casa antiga fica vazia.':'Uma casa vazia pode receber outro morador.'),
         div('gh-opts',opt('yes','Confirmar',true,()=>{attempt(()=>host.act(id,{type:'owner',owner:chosen}));back();}),opt('no','Cancelar',false,back))]
-      :[span('gh-name','Quem vai morar aqui?'),div('gh-opts',...free.map(p=>opt('who'+p.id,p.name,false,()=>{chosen=p.id;redraw();}))),
-        free.length?null:span('gh-house-note','Todos os moradores já têm casa.'),div('gh-opts',opt('no','Cancelar',false,back))].filter(Boolean) as Node[];
+      :[span('gh-name','Quem vai morar aqui?'),div('gh-opts',...people.map(p=>opt('who'+p.id,p.name+(host.housed().includes(p.id)?' (muda)':''),false,()=>{chosen=p.id;redraw();}))),
+        people.length?null:span('gh-house-note','Ainda não há moradores.'),div('gh-opts',opt('no','Cancelar',false,back))].filter(Boolean) as Node[];
   }else if(ask==='demolish'){
     panel=[span('gh-name','Demolir esta casa?'),span('gh-house-note','Móveis e enfeites voltam para o inventário. Metade dos materiais da obra volta.'+(owner?` ${owner.name} fica sem casa.`:'')),
       div('gh-opts',opt('yes','Demolir',true,()=>{attempt(()=>host.demolish(id));ask='';close();}),opt('no','Cancelar',false,back))];

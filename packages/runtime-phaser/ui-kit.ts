@@ -25,6 +25,7 @@ export const icons={
   basket:'<path d="M3 10h18l-2 10H5zM8 10l3-6M16 10l-3-6"/>',
   pick:'<path d="M4 8c5-5 11-5 16 0M12 5v3M12 8l-7 13"/>',
   moon:'<path d="M20 14A8 8 0 1110 4a6 6 0 0010 10z"/>',
+  stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>',
   close:'<path d="M6 6l12 12M18 6L6 18"/>',check:'<path d="M4 13l5 5L20 6"/>',
   pin:'<path d="M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
   user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',

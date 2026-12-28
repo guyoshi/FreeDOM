@@ -97,10 +97,10 @@ export function actHouse(houses:Houses,id:string,action:HouseAction,wallet:Walle
   };
   const unlock=(key:string,price:number)=>{if(price&&!houses.unlocked.includes(key)){charge(price);houses.unlocked.push(key);}};
   if(action.type==='owner'){
-    // A house is given once; only taking the house down frees its resident.
-    if(house.owner)throw Error('Esta casa já tem morador e não muda.');
+    // An occupied house keeps its resident; moving into an empty one leaves the old house free.
+    if(house.owner)throw Error('Esta casa já tem morador.');
     if(!action.owner)throw Error('Escolha um morador.');
-    if(Object.values(houses.homes).some(h=>h.owner===action.owner))throw Error('Este morador já tem casa.');
+    for(const other of Object.values(houses.homes))if(other.owner===action.owner)delete other.owner;
     house.owner=action.owner;
   }else if(action.type==='choose'){
     const c=CHOICES[action.part].find(c=>c.id===action.id);if(!c)throw Error('Opção desconhecida.');

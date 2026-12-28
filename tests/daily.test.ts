@@ -1,0 +1,89 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {newGame} from '../packages/core/new-game.ts';
+import {Game} from '../packages/core/game.ts';
+import {asleepAt,periodAt} from '../packages/core/daily.ts';
+import type {DailyRoutine} from '../packages/core/daily.ts';
+
+const routine=(extra:Partial<DailyRoutine>={}):DailyRoutine=>({wake:6,sleep:22,rain:'stay',woken:'upset',periods:[{from:6,activities:[{label:'No banco',at:['banco'],stay:5}]}],...extra});
+const make=(start:number,extra:Partial<DailyRoutine>={},bond='casado')=>{
+  const w=newGame('blank','Vila',20,14);
+  w.project.scene.entities=[{id:'a',name:'A',x:2,y:2},{id:'b',name:'B',x:8,y:8}];
+  w.project.scene.objects=[{id:'banco-1',type:'tag-banco',x:10,y:4}];
+  w.project.settings={...w.project.settings,control:'none'} as typeof w.project.settings;
+  w.project.routine={startHour:start,dayLengthMs:24*60*60000};
+  w.project.daily={places:{banco:{objectType:'tag-banco'}},routines:{a:routine(extra),b:routine(extra)},bonds:{'a>b':bond,'b>a':bond}};
+  return new Game(w.project,w.rules);
+};
+const run=(g:Game,n:number,see:()=>void=()=>{})=>{for(let i=0;i<n;i++){g.tick();see();}};
+test('hours wrap past midnight',()=>{
+  const r=routine({wake:11,sleep:4,periods:[{from:0,activities:[{label:'lua',at:[]}]},{from:18,activities:[{label:'fogo',at:[]}]}]});
+  assert.ok(asleepAt(r,5));assert.ok(!asleepAt(r,23));assert.ok(!asleepAt(r,2));assert.equal(periodAt(r,2).activities[0].label,'lua');
+});
+test('friends meet and take turns with dotted balloons',()=>{
+  const g=make(9),speakers:string[]=[];let both=false;
+  run(g,900,()=>{const talking=g.characters().filter(c=>c.balloon?.kind==='dots');if(talking.length>1)both=true;
+    if(talking[0]&&speakers.at(-1)!==talking[0].id)speakers.push(talking[0].id);});
+  assert.ok(speakers.length>=4,'turns: '+speakers.join());assert.ok(!both,'one balloon at a time');
+  assert.equal(g.bond('a','b').id,'casado');
+});
+test('enemies never stop to talk',()=>{
+  const g=make(9,{},'desafeto');let dots=false;
+  run(g,900,()=>{if(g.characters().some(c=>c.balloon))dots=true;});assert.ok(!dots);
+});
+test('at night they sleep, and an order wakes them',()=>{
+  const g=make(23);run(g,200);
+  assert.ok(g.characters().every(c=>c.balloon?.kind==='sleep'));assert.match(g.characters()[0].label,/Dormindo/);
+  g.direct('a',{x:5,y:5});run(g,60);
+  const a=g.characters().find(c=>c.id==='a')!;assert.ok(a.x!==5||a.y!==5||a.balloon?.kind==='sleep','goes, then sleeps again');
+});
+test('saved bonds are kept over the first ones',()=>{
+  const g=make(9);g.setBond('a','b','rival');
+  const again=new Game(g.project,g.rules,g.save());assert.equal(again.bond('a','b').id,'rival');
+});
+
+test('night pieces appear at dusk, leave at dawn and other drops stay after reloading',()=>{
+  const w=newGame('blank','Praia',20,14);w.project.scene.materials=Array(280).fill('ilha:areia');
+  w.project.scene.entities.forEach(e=>delete e.behavior);
+  const prop=(id:string)=>({id,name:id,image:'i',x:0,y:0,w:1,h:1,footprint:{w:1,h:1},ground:true,solid:false,collision:'none'});
+  const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  w.project.packs=[{format:'freedom-tileset',version:1,id:'m',name:'M',tileSize:48,character:{width:32,height:48},images:[{id:'i',src:png,columns:1,rows:1}],materials:[],props:[prop('lixo'),prop('concha')]}] as never;
+  w.project.scene.packProps=[{id:'deixado',pack:'m',prop:'lixo',x:3,y:3}];
+  w.project.settings={...w.project.settings,sky:{dayNight:true,dawn:5.5,dusk:21},renewal:{night:[{prop:'m:concha',on:'ilha:areia',perNight:5,max:5,glow:'#ffffff'}]}} as never;
+  w.project.routine={startHour:20.9,dayLengthMs:24*3000};
+  const g=new Game(w.project,w.rules),count=(p:string)=>g.map.packProps!.filter(x=>x.prop===p).length;
+  assert.equal(count('concha'),0);run(g,3);assert.equal(count('concha'),5);assert.equal(g.glows().length,5);
+  const again=new Game(g.project,g.rules,g.save());assert.equal(again.map.packProps!.length,6,'still there after reloading');
+  run(g,100);assert.equal(g.takeBuried().length,0,'no crab rule, no crabs');assert.ok(g.hour>5.5&&g.hour<21);assert.equal(count('concha'),0);assert.equal(count('lixo'),1);assert.equal(g.glows().length,0);
+});
+test('tide money is taken by clicking and crabs bury what is left',()=>{
+  const w=newGame('blank','Praia',20,14);w.project.scene.materials=Array(280).fill('ilha:areia');
+  w.project.scene.entities.forEach(e=>delete e.behavior);
+  const prop=(id:string)=>({id,name:id,image:'i',x:0,y:0,w:1,h:1,footprint:{w:1,h:1},ground:true,solid:false,collision:'none'});
+  const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  w.project.packs=[{format:'freedom-tileset',version:1,id:'m',name:'M',tileSize:48,character:{width:32,height:48},images:[{id:'i',src:png,columns:1,rows:1}],materials:[],props:[prop('lixo'),prop('concha')]}] as never;
+  w.project.scene.packProps=[{id:'deixado',pack:'m',prop:'lixo',x:3,y:3}];
+  w.project.settings={...w.project.settings,sky:{dayNight:true,dawn:5.5,dusk:21},renewal:{night:[{prop:'m:concha',on:'ilha:areia',perNight:5,max:5,money:{currency:'shells',amount:2},crab:true}]}} as never;
+  w.project.economy={currencies:[{id:'shells',name:'Conchas',icon:'c',initial:0}],items:[],warehouse:{slots:8},inventory:{slots:8}} as never;
+  w.project.routine={startHour:20.9,dayLengthMs:24*3000};
+  const g=new Game(w.project,w.rules),count=(p:string)=>g.map.packProps!.filter(x=>x.prop===p).length;
+  assert.equal(count('concha'),0);run(g,3);assert.equal(count('concha'),5);assert.equal(g.glows().length,5);
+  const shell=g.map.packProps!.find(p=>p.prop==='concha')!,before=g.save().store!.money.shells??0;
+  assert.equal(g.pickMoney({x:3,y:3}),false,'rubbish is not money');assert.equal(g.pickMoney(shell),true);assert.equal(g.pickMoney(shell),false);
+  assert.equal(g.save().store!.money.shells,before+2);assert.equal(count('concha'),4);
+  run(g,100);assert.equal(count('concha'),0);assert.equal(g.takeBuried().length,4);assert.equal(g.takeBuried().length,0);
+});
+test('bedtime moves a little from night to night but never past the limit',async()=>{
+  const {bedtime}=await import('../packages/core/daily.ts');
+  const hours=new Set(Array.from({length:30},(_,day)=>bedtime(routine({sleep:1,lateBy:1}),'mira',day)));
+  assert.ok(hours.size>1);for(const h of hours)assert.ok(h>=1&&h<=2,String(h));
+});
+test('they come out of the house again once the rain stops',async()=>{
+  const {DailyLife}=await import('../packages/core/daily.ts');
+  const life=new DailyLife({places:{},bonds:{},routines:{lina:routine({wake:6,sleep:23,rain:'home',periods:[{from:0,activities:[{label:'passeio',at:[]}]}]})}});
+  const at={x:2,y:2},world=(weather:'clear'|'rain')=>({hour:12,day:1,weather,map:{width:10,height:10},occupied:new Set<string>(),
+    collision:{passable:()=>true,canStep:()=>true},actors:[{id:'a',who:'lina',cell:at,speed:1,free:true,ordered:false,home:{cell:at,building:'casa'}}],
+    spots:()=>[],bond:()=>undefined,move:()=>true,face(){},sleeping(){},woke(){},cheer(){}}) as never;
+  life.tick(world('rain'));assert.equal(life.view('a')!.inside,'casa');
+  life.tick(world('clear'));assert.equal(life.view('a')!.inside,undefined);
+});
