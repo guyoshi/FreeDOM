@@ -211,6 +211,30 @@ export function simView(app:App):Node[]{
     if(!document.fullscreenElement&&canvas.isConnected&&!menu.open)openPause();
   },{signal:listeners.signal});
   addEventListener('blur',()=>{if(playerPrefs().pauseOnBlur&&canvas.isConnected&&!menu.open&&!paused&&!eventRunning())openPause();},{signal:listeners.signal});
+
+  // Camera: close to the characters, zoom with limits, smooth pan by
+  // screen edge, WASD/arrows or the right analog stick.
+  const cam={x:0,y:0,zoom:1.55,tx:0,ty:0,tzoom:1.55,keys:new Set<string>(),mx:-1,my:-1};
+  const clampCam=()=>{cam.tzoom=Math.max(1,Math.min(2.6,cam.tzoom));
+    const mx=(cam.tzoom-1)*50,my=(cam.tzoom-1)*38;
+    cam.tx=Math.max(-mx,Math.min(mx,cam.tx));cam.ty=Math.max(-my,Math.min(my,cam.ty));};
+  addEventListener('keydown',e=>{if(canvas.isConnected)cam.keys.add(e.key.toLowerCase());},{signal:listeners.signal});
+  addEventListener('keyup',e=>cam.keys.delete(e.key.toLowerCase()),{signal:listeners.signal});
+  canvas.addEventListener('wheel',e=>{e.preventDefault();cam.tzoom*=e.deltaY<0?1.1:.9;clampCam();},{passive:false});
+  addEventListener('pointermove',e=>{cam.mx=e.clientX/innerWidth;cam.my=e.clientY/innerHeight;},{signal:listeners.signal});
+  const moveCam=(seconds:number)=>{
+    if(paused||menu.open)return;
+    let dx=(cam.keys.has('d')||cam.keys.has('arrowright')?1:0)-(cam.keys.has('a')||cam.keys.has('arrowleft')?1:0);
+    let dy=(cam.keys.has('s')||cam.keys.has('arrowdown')?1:0)-(cam.keys.has('w')||cam.keys.has('arrowup')?1:0);
+    if(cam.mx>=0&&cam.mx<.04)dx-=1;if(cam.mx>.96)dx+=1;
+    if(cam.my>=0&&cam.my<.04)dy-=1;if(cam.my>.96)dy+=1;
+    const pad=navigator.getGamepads?.()[0];
+    if(pad){const ax=pad.axes[2]??0,ay=pad.axes[3]??0;if(Math.abs(ax)>.18)dx+=ax;if(Math.abs(ay)>.18)dy+=ay;}
+    cam.tx-=dx*55*seconds;cam.ty-=dy*42*seconds;clampCam();
+    const k=1-Math.exp(-seconds*6);
+    cam.x+=(cam.tx-cam.x)*k;cam.y+=(cam.ty-cam.y)*k;cam.zoom+=(cam.tzoom-cam.zoom)*k;
+    canvas.style.transform=`translate(${cam.x}%,${cam.y}%) scale(${cam.zoom})`;
+  };
   let last=0,cell='';
   const loop=(now:number)=>{
     const seconds=last?Math.min(.1,(now-last)/1000):0;last=now;
@@ -222,7 +246,7 @@ export function simView(app:App):Node[]{
       }
       if(!paused)parallels?.sync(game!.parallelPages(),now);
       if(!paused&&!eventRunning()&&!document.querySelector('dialog[open]')){const due=game!.poll();if(due.length)void handle(due);}
-      canvas.style.cursor=hud?.placingItem()?'crosshair':hud?.orderAgent()?'pointer':'';draw(seconds,false);place();hud?.frame();
+      canvas.style.cursor=hud?.placingItem()?'crosshair':hud?.orderAgent()?'pointer':'';moveCam(seconds);draw(seconds,false);place();hud?.frame();
     }
     frame=requestAnimationFrame(loop);
   };
