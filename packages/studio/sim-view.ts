@@ -126,9 +126,9 @@ export function simView(app:App):Node[]{
   const loot=createCollectFx(id=>({icon:itemIcon(id),image:id==='peixe'?fishSprite:doc.project.economy?.items.find(i=>i.id===id)?.image}));
   const need=createNeedFx(id=>({icon:itemIcon(id),image:doc.project.economy?.items.find(i=>i.id===id)?.image}));
   const propFx:PropFx[]=[];
-  const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds).map(c=>loot.flash(c.id)?{...c,flash:true}:c),signature=JSON.stringify([g.mapId,list,drag?.a,drag?.b]),busy=[fx.busy(g,list),loot.busy(),need.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
+  const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds).map(c=>loot.flash(c.id)?{...c,flash:true}:c),zones=hud?.build?.zones(),signature=JSON.stringify([g.mapId,list,drag?.a,drag?.b,zones]),busy=[fx.busy(g,list),loot.busy(),need.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
     // The box keeps the map's own proportion, so tiles and characters are never stretched.
-    canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.maxHeight='calc(100dvh - 20px)';drawScene(canvas,doc.project,g.map,{actors:list,propFx,selection:drag,names:!doc.project.economy,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});fx.draw(canvas,g,list);loot.draw(canvas,g.map.tileSize,list);need.draw(canvas,g.map.tileSize,list);};
+    canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.maxHeight='calc(100dvh - 20px)';drawScene(canvas,doc.project,g.map,{actors:list,propFx,zones,selection:drag,names:!doc.project.economy,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});fx.draw(canvas,g,list);loot.draw(canvas,g.map.tileSize,list);need.draw(canvas,g.map.tileSize,list);};
   let ambient='';
   app.repaint=()=>draw();
   stage.head=(entityId,speaker)=>{
@@ -154,7 +154,7 @@ export function simView(app:App):Node[]{
       h('div',{className:'row'},...(object&&type?type.interactions.flatMap(a=>[
         h('button',{type:'button',onclick:()=>give(()=>{g.sim.order({kind:'interact',agentId:selected,objectId:object.id,interaction:a.id,priority,repeat});})},a.label),
         h('button',{type:'button',onclick:()=>give(()=>{g.sim.order({kind:'interact',objectId:object.id,interaction:a.id,priority,repeat});})},a.label+' (qualquer um)')]):[])),
-      h('ul',{},...state.orders.slice(-8).reverse().map(o=>{const i=o.input;return h('li',{},`${i.kind==='move'?`ir para ${i.x},${i.y}`:i.kind==='fish'?`pescar em ${i.waterX},${i.waterY}`:`${i.interaction} em ${i.objectId}${i.repeat>1?` (${o.completed}/${i.repeat})`:''}`} · ${o.status}${o.reason?': '+o.reason:''} `,
+      h('ul',{},...state.orders.slice(-8).reverse().map(o=>{const i=o.input;return h('li',{},`${i.kind==='move'?`ir para ${i.x},${i.y}`:i.kind==='fish'?`pescar em ${i.waterX},${i.waterY}`:i.kind==='build'?`construir ${i.siteId}`:`${i.interaction} em ${i.objectId}${i.repeat>1?` (${o.completed}/${i.repeat})`:''}`} · ${o.status}${o.reason?': '+o.reason:''} `,
         o.status==='queued'||o.status==='active'?iconButton('erase','Cancelar ordem',()=>{g.sim.cancel(o.seq);update();}):null);})));
   };
   const run=async(eventId:string,owner?:string)=>{
@@ -169,6 +169,7 @@ export function simView(app:App):Node[]{
   };
   const itemName=(id:string)=>doc.project.economy?.items.find(i=>i.id===id)?.name??({peixe:'Peixe',madeira:'Madeira',pedra:'Pedra',planta:'Planta'} as Record<string,string>)[id]??id;
   const itemIcon=(id:string)=>doc.project.economy?.items.find(i=>i.id===id)?.icon??({madeira:'🪵',pedra:'🪨',planta:'🌿'} as Record<string,string>)[id]??'📦';
+  const itemView=(id:string)=>({name:itemName(id),icon:itemIcon(id),image:doc.project.economy?.items.find(i=>i.id===id)?.image});
   const bagOf=(id:string)=>Object.entries(game!.sim.state().agents[id]?.inventory??{}).filter(x=>x[1]>0)
     .map(([item,count])=>({id:item,name:itemName(item),icon:itemIcon(item),image:item==='peixe'?fishSprite:doc.project.economy?.items.find(i=>i.id===item)?.image,count}));
   const handle=async(events:GameEvent[])=>{
@@ -261,7 +262,7 @@ export function simView(app:App):Node[]{
     const seconds=last?Math.min(.1,(now-last)/1000):0;last=now;
     if(canvas.isConnected&&!menu.open){
       const vx=(input?.isDown('right')?1:0)-(input?.isDown('left')?1:0),vy=(input?.isDown('down')?1:0)-(input?.isDown('up')?1:0);
-      if((vx||vy)&&!paused&&!hud?.busy()&&!hud?.placingItem()&&!eventRunning()&&!document.querySelector('dialog[open]')){
+      if((vx||vy)&&!paused&&!hud?.busy()&&!hud?.placingItem()&&!hud?.build?.active()&&!eventRunning()&&!document.querySelector('dialog[open]')){
         try{const result=game!.walk(vx,vy,seconds,input?.isDown('run'));if(result.events.length)void handle(result.events);}catch(e){app.message(e);}
         const here=game!.mapId+game!.position.x+','+game!.position.y;if(here!==cell){cell=here;update();}
       }
@@ -316,7 +317,9 @@ export function simView(app:App):Node[]{
   const usesOf=(object:{type:string}|undefined)=>object?game!.rules.objectTypes.find(t=>t.id===object.type)?.interactions??[]:[];
   /** What the character being ordered could do at this cell. A new kind of order adds its label here. */
   const actionAt=(p:{x:number;y:number}):string=>{
-    const g=game!,placed=g.placementAt(p);
+    const g=game!,site=g.buildAt(p);
+    if(site)return g.buildSites().find(s=>s.id===site)?.done?'':'🔨 Construir';
+    const placed=g.placementAt(p);
     if(placed)return g.placementActions(placed.id).map(a=>a.label).join(' · ')||(g.placementStatus(placed.id)??'');
     if(isWater(g.map,p))return '🎣 Pescar';
     const art=taggedAt(doc.project,g.map,p);
@@ -324,8 +327,11 @@ export function simView(app:App):Node[]{
   };
   canvas.onpointerleave=()=>{tip.hidden=true;};
   canvas.onpointermove=e=>{
-    if(drag&&drag.pointer===e.pointerId){drag.b=cellAt(canvas,e,game!.map);tip.hidden=true;draw();return;}
-    const g=game!,who=hud?hud.orderAgent():g.attending??undefined;
+    const g=game!;
+    if(hud?.build?.placing()){tip.hidden=true;hud.build.hover(cellAt(canvas,e,g.map));draw();return;}
+    hud?.build?.focus(g.buildAt(cellAt(canvas,e,g.map))??'');
+    if(drag&&drag.pointer===e.pointerId){tip.hidden=true;drag.b=cellAt(canvas,e,g.map);draw();return;}
+    const who=hud?hud.orderAgent():g.attending??undefined;
     const label=!who||!g.observer&&who===g.playerId||paused||eventRunning()||menu.open||hud?.busy()?'':actionAt(cellAt(canvas,e,g.map));
     if(!tip.isConnected)canvas.parentElement?.append(tip);
     tip.hidden=!label;tip.textContent=label;
@@ -364,6 +370,18 @@ export function simView(app:App):Node[]{
     tip.hidden=true;
     const g=game!,p=cellAt(canvas,e,g.map),box=canvas.getBoundingClientRect(),cell=box.width/g.map.width;
     if(e.button!==0||paused||eventRunning()||menu.open||hud?.busy())return;
+    if(hud?.build?.placing()){hud.build.click(p);update();return;}
+    const site=g.buildAt(p);
+    if(site){
+      const at=g.buildSites().find(s=>s.id===site)!,builder=hud?.orderAgent()??g.attending??'';
+      if(at.done){if(at.building.opens)hud?.show(at.building.opens);return;}
+      hud?.build?.focus(site);
+      if(builder&&(g.observer||builder!==g.playerId)){
+        release();try{g.assignBuilder(site,builder);log.push((names().get(builder)??builder)+' vai construir');}catch(err){app.message(err);}
+        hud?.finishOrder();update();hud?.update();
+      }else{release();hud?.build?.assign(site);}
+      return;
+    }
     const planting=hud?.placingItem();
     if(planting){try{g.placeItem(planting,p);hud?.finishPlacement();update();app.message('Item colocado.');}catch(err){app.message(err);}return;}
     const ordering=hud?.orderAgent();
@@ -449,6 +467,19 @@ export function simView(app:App):Node[]{
       menu:{save:()=>{try{saveNow();}catch(e){app.message(e);}},resume:()=>{paused=false;start();},
         exit:app.player?{label:'Sair para o início',run:()=>{if(confirm('Sair? O que não foi salvo se perde.'))location.reload();}}:{label:'Sair do teste',run:stopTest}},
       buy:(currency,offer,to)=>game!.buyItem(currency,offer,to),
+      build:economy.buildings?.length?{
+        buildings:()=>economy.buildings!,sites:()=>game!.buildSites(),
+        check:(id,at)=>game!.buildProblem(id,at),place:(id,at)=>{const site=game!.placeBuilding(id,at);update();return site;},
+        assign:(site,ids)=>{const g=game!,now=g.buildSites().find(s=>s.id===site)?.team??[];
+          release();for(const o of g.sim.state().orders)if((o.status==='queued'||o.status==='active')&&o.input.kind==='build'&&o.input.siteId===site&&!ids.includes(o.input.agentId))g.sim.cancel(o.seq);
+          for(const id of ids)if(!now.includes(id))g.assignBuilder(site,id);
+          update();},
+        item:itemView,
+        art:b=>{const pack=doc.project.packs?.find(q=>q.id===b.pack),prop=pack?.props.find(q=>q.id===b.prop),image=pack?.images.find(i=>i.id===prop?.image);
+          return prop&&image&&image.columns===prop.w&&image.rows===prop.h?image.src:undefined;},
+        origin:()=>{const g=game!,box=canvas.getBoundingClientRect(),frame=viewport.getBoundingClientRect();if(!box.width)return;
+          return {x:box.left-frame.left,y:box.top-frame.top,cell:box.width/g.map.width,width:g.map.width,height:g.map.height};}
+      }:undefined,
       blocked:()=>menu.open||eventRunning()||!!document.querySelector('dialog[open]')});
     // shop.open events use the same shop, money and containers as the HUD.
     const screen=hud;

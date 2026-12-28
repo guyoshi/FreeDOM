@@ -25,7 +25,10 @@ export function createNeedFx(look:(item:string)=>ItemLook){
         const width=pad*2+g.measureText(title).width+parts.reduce((w,p)=>w+pad*.6+icon+(p.text?g.measureText(p.text).width:0),0);
         const height=icon+pad*1.4,cx=(a.x+.5)*t,x=Math.max(2,Math.min(canvas.width-width-2,cx-width/2)),y=Math.max(2,a.y*t-t*1.15-height),mid=y+height/2;
         g.globalAlpha=age>NEED_LIFE-400?(NEED_LIFE-age)/400:1;
-        g.fillStyle='#fff8e7';g.strokeStyle='#211d3a';g.lineWidth=3;
+        // It keeps pulsing from its tip while it is up.
+        const beat=Math.sin(now/175)**2;
+        g.save();g.translate(cx,y+height);g.scale(1+beat*.14,1+beat*.14);g.translate(-cx,-(y+height));
+        g.fillStyle='#fff8e7';g.strokeStyle=beat>.5?'#c0392b':'#211d3a';g.lineWidth=3;
         g.beginPath();g.roundRect(x,y,width,height,height/2.6);g.fill();g.stroke();
         g.beginPath();g.moveTo(cx-t*.12,y+height);g.lineTo(cx,y+height+t*.18);g.lineTo(cx+t*.12,y+height);g.fill();g.stroke();
         g.fillRect(cx-t*.12+1,y+height-3,t*.24-2,4);
@@ -37,6 +40,7 @@ export function createNeedFx(look:(item:string)=>ItemLook){
           else{g.font=`${icon*.8}px system-ui`;g.fillText(l.icon,left,mid);g.font=`900 ${t*.34}px Nunito,system-ui`;}
           left+=icon;if(p.text){g.fillText(p.text,left,mid);left+=g.measureText(p.text).width;}
         }
+        g.restore();
       }
       g.restore();
     }

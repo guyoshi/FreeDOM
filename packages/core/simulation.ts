@@ -1,5 +1,7 @@
 /** Deterministic tick simulation: attributes, inventory, skills, movement and orders.
  * World stays the only authority over positions. */
+import {beside} from './construction.ts';
+import type {Area} from './construction.ts';
 import {usesArtCollision} from './tags.ts';
 import {BAG_SLOTS,CAST_TICKS,FISH_ITEM,FISH_SKILL,MAX_CASTS,REEL_TICKS,castTicks,catches} from './fishing.ts';
 import type {FishingPhase} from './fishing.ts';
@@ -40,6 +42,13 @@ export type SimEvent=
   /** Why an order was refused: what the character lacks. Shown as a balloon over its head. */
   |{type:'items.missing';entityId:string;items:{item:string;count:number}[]};
 export type SimSave=z.infer<typeof saveSchema>;
+/** Work sites of this map, owned by the game. */
+export type Sites={
+  area:(id:string)=>Area|undefined;
+  /** `arrived` stand beside the site; `team` is everyone assigned. Materials come out of their bags. */
+  work:(id:string,arrived:{id:string;agent:Agent}[],team:{id:string;agent:Agent}[])=>'done'|'working'|'missing';
+  progress:(id:string)=>number;name:(id:string)=>string;visual?:Interaction['workVisual'];
+};
 const STUCK_LIMIT=20;
 export const skillLevel=(xp:number)=>Math.floor(xp/5);
 export class Simulation{
@@ -49,8 +58,9 @@ export class Simulation{
   private blocked:Set<string>;private collision:Collision;/** Player-controlled characters never decide on their own. */ readonly manual=new Set<string>();/** Waiting for someone: orders are kept and resume later. */ readonly held=new Set<string>();private objects:Map<string,SceneObject>;
   /** Shared stock (a warehouse): what is produced goes there, and recipes may take from it. */
   private stock?:Stock;
-  constructor(project:unknown,rules:unknown,saved?:unknown,stock?:Stock){
-    this.stock=stock;
+  private sites?:Sites;
+  constructor(project:unknown,rules:unknown,saved?:unknown,stock?:Stock,sites?:Sites){
+    this.stock=stock;this.sites=sites;
     validateProject(project);
     this.project=structuredClone(project);this.rules=rulesSchema.parse(rules);
     const s=this.project.scene;
@@ -106,6 +116,12 @@ export class Simulation{
     const o=this.queue.activeFor(agentId);
     if(!o)return {state:'idle',progress:0,label:''};
     if(o.input.kind==='move')return {state:'walking',progress:0,label:'indo'};
+    if(o.input.kind==='build'){
+      const site=o.input.siteId,area=this.sites?.area(site),name=this.sites?.name(site)??'';
+      if(!area)return {state:'idle',progress:0,label:''};
+      if(o.progress<2)return {state:o.progress?'idle':'walking',progress:0,label:o.progress?'Sem material':'Indo construir'};
+      return {state:'working',progress:this.sites!.progress(site),label:'Construindo '+name,...(this.sites!.visual?{visual:this.sites!.visual,target:{x:area.x+(area.w-1)/2,y:area.y+(area.h-1)/2}}:{})};
+    }
     if(o.input.kind==='fish')return o.progress?{state:'working',progress:Math.min(1,o.progress/castTicks(o.seq,o.completed,agentId)),label:'Pescando'}:{state:'walking',progress:0,label:'Indo pescar'};
     const a=this.interaction(o.input.objectId,o.input.interaction);
     return {state:o.progress?'working':'walking',progress:a?Math.min(1,o.progress/(a.work*10)):0,label:a?.label??'',...(o.progress&&a?.workVisual?{visual:a.workVisual,target:this.objects.get(o.input.objectId)}:{})};
@@ -191,7 +207,7 @@ export class Simulation{
     const close=(o:Order,status:'done'|'failed',reason='')=>{this.queue.finish(o,status,reason);events.push({type:status==='done'?'order.done':'order.failed',seq:o.seq,reason});};
     const before=this.world.snapshot().entities;
     const moves:Command[]=[],walking:Order[]=[];
-    const claimed=new Set<string>();
+    const claimed=new Set<string>(),arrived=new Map<string,Order[]>();
     for(const agentId of Object.keys(this.agents).sort()){
       const o=this.queue.activeFor(agentId);if(!o||this.held.has(agentId)||(o.notBefore!==undefined&&this.world.snapshot().tick<o.notBefore))continue;
       const me=before.find(e=>e.id===agentId)!,agent=this.agents[agentId];
@@ -202,6 +218,10 @@ export class Simulation{
       }else if(o.input.kind==='fish'){
         if(this.lacksTool(agent,'pescar')){this.refuse(agentId,'pescar',close,events);continue;}
         const to=o.input;goal=p=>p.x===to.x&&p.y===to.y;
+      }else if(o.input.kind==='build'){
+        const area=this.sites?.area(o.input.siteId);
+        if(!area){close(o,'done');continue;}
+        goal=p=>beside(area,p);
       }else{
         const target=this.objects.get(o.input.objectId),action=this.interaction(o.input.objectId,o.input.interaction);
         if(!target||!action){close(o,'failed','object no longer exists');continue;}
@@ -226,8 +246,17 @@ export class Simulation{
         if(!claimed.has(key(path[0]))){claimed.add(key(path[0]));moves.push({type:'move',entityId:agentId,to:path[0]});}
         walking.push(o);
       }else if(o.input.kind==='move')close(o,'done');
+      else if(o.input.kind==='build'){o.stuck=0;const list=arrived.get(o.input.siteId)??[];list.push(o);arrived.set(o.input.siteId,list);}
       else if(o.input.kind==='fish')this.fish(o,agent,close,events);
       else this.work(o,agent,this.interaction(o.input.objectId,o.input.interaction)!,o.input.objectId,o.input.repeat,close,events);
+    }
+    for(const [site,here] of arrived){
+      const team=this.queue.orders.filter(o=>(o.status==='active'||o.status==='queued')&&o.input.kind==='build'&&o.input.siteId===site);
+      const who=(o:Order)=>({id:o.input.agentId!,agent:this.agents[o.input.agentId!]});
+      // Who was assigned first works at full speed.
+      const result=this.sites!.work(site,here.sort((a,b)=>a.seq-b.seq).map(who),team.map(who));
+      for(const o of here)o.progress=result==='missing'?1:2;
+      if(result==='done')for(const o of team)close(o,'done');
     }
     const moved=new Map(this.world.step(moves).map(m=>[m.entityId,m]));
     for(const o of walking){
