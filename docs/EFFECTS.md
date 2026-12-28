@@ -32,6 +32,7 @@ Abra FreeDOM com start.bat ou npm run dev; clique em **Estúdio de efeitos** ou 
 | lighting.point | criar/atualizar mesma luz por lightId, x/y em pixels, raio, cor, intensidade |
 | lighting.remove | remover luz por ID |
 | weather.set | none, rain, snow, dust; intensidade 0–1 |
+| weather.lightning | relâmpagos com trovão em intervalo sorteado entre minSeconds e maxSeconds (o primeiro após 1,2 s); para com fx.clear ou weather none; faz parte do efeito fixo Tempestade (TESTAR) |
 | filter.set | none, vignette, grayscale, sepia, pixelate, blur; força 0–1 |
 | camera.shake / camera.flash / transition.fade | transições e impacto existentes |
 | particles.burst | explosão de partículas no alvo, pool compartilhado |

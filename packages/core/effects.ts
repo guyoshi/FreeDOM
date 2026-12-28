@@ -25,6 +25,7 @@ export const effectSchemas={
   'lighting.point':z.strictObject({action:z.literal('lighting.point'),lightId:id,x:z.number().min(-100000).max(100000),y:z.number().min(-100000).max(100000),radius:z.number().min(1).max(2048),color,intensity:z.number().min(0).max(3)}),
   'lighting.remove':z.strictObject({action:z.literal('lighting.remove'),lightId:id}),
   'weather.set':z.strictObject({action:z.literal('weather.set'),weather:z.enum(['none','rain','snow','dust']),intensity:unit}),
+  'weather.lightning':z.strictObject({action:z.literal('weather.lightning'),minSeconds:z.number().min(2).max(600),maxSeconds:z.number().min(2).max(600)}),
   'filter.set':z.strictObject({action:z.literal('filter.set'),filter:z.enum(shaderKinds),strength:unit,mask:maskSchema.optional()}),
   'material.set':z.strictObject({action:z.literal('material.set'),targetId:id,material:z.enum(materialKinds),strength:unit,mask:z.enum(materialMasks).optional()}),
   'fx.clear':z.strictObject({action:z.literal('fx.clear')})
@@ -42,6 +43,7 @@ export const effectDescriptions:Record<keyof typeof effectSchemas,string>={
  'lighting.point':'Create or update a named dynamic light at world pixel coordinates.',
  'lighting.remove':'Remove a named dynamic light.',
  'weather.set':'Set bounded screen-space weather particles; none stops weather.',
+ 'weather.lightning':'Lightning flashes with thunder at random intervals between minSeconds and maxSeconds, until fx.clear or weather none.',
  'filter.set':'Set one managed camera shader filter, optionally limited to a masked map area; none removes it.',
  'material.set':'Set or remove a shader on one entity or object, optionally masked to half of it.',
  'fx.clear':'Clear managed audio, lights, weather and filters, restore ambient and mix defaults.'
@@ -60,7 +62,7 @@ export function effectPresets(){
  {id:'fx-clear',steps:[{action:'fx.clear'}]},
  {id:'fx-night',steps:[{action:'fx.clear'},{action:'lighting.ambient',color:'#455477'},{action:'lighting.point',lightId:'lantern',x:320,y:220,radius:180,color:'#ffd28b',intensity:1.6},{action:'filter.set',filter:'vignette',strength:.45}]},
  {id:'fx-rain',steps:[{action:'fx.clear'},{action:'lighting.ambient',color:'#a5b8ca'},{action:'weather.set',weather:'rain',intensity:.65},{action:'filter.set',filter:'vignette',strength:.25}]},
- {id:'fx-tempestade',steps:[{action:'fx.clear'},{action:'lighting.ambient',color:'#5a6a86'},{action:'weather.set',weather:'rain',intensity:.9},{action:'filter.set',filter:'vignette',strength:.4},{action:'wait',durationMs:1200},{action:'camera.flash',durationMs:180,color:'#eef4ff'}]},
+ {id:'fx-tempestade',steps:[{action:'fx.clear'},{action:'lighting.ambient',color:'#5a6a86'},{action:'weather.set',weather:'rain',intensity:.9},{action:'filter.set',filter:'vignette',strength:.4},{action:'weather.lightning',minSeconds:18,maxSeconds:40}]},
  {id:'fx-snow',steps:[{action:'fx.clear'},{action:'weather.set',weather:'snow',intensity:.55}]},
  {id:'fx-memory',steps:[{action:'fx.clear'},{action:'filter.set',filter:'sepia',strength:.75}]},
  {id:'fx-cycle',steps:[{action:'fx.clear'},{action:'daynight.set',enabled:true,dayLengthMs:120000,startHour:17}]},

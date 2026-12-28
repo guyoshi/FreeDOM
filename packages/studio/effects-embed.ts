@@ -17,7 +17,7 @@ type Kind='screen'|'action';
 const allowed=new Set([...Object.keys(effectSchemas),'lighting.ambient','camera.shake','camera.flash','transition.fade','particles.burst','wait','custom.run','custom.clear']);
 const stepGroups:[string,[string,string][]][]=[
  ['Cor e luz',[['filter.set','Cor da tela'],['lighting.ambient','Luz ambiente'],['lighting.point','Ponto de luz'],['lighting.follow','Luz que segue'],['lighting.shadows','Sombras'],['lighting.remove','Apagar luz']]],
- ['Clima',[['weather.set','Clima'],['daynight.set','Ciclo dia/noite']]],
+ ['Clima',[['weather.set','Clima'],['weather.lightning','Relâmpagos'],['daynight.set','Ciclo dia/noite']]],
  ['Câmera',[['camera.shake','Tremor'],['camera.flash','Clarão'],['transition.fade','Escurecer/clarear'],['scene.transition','Trocar de cena']]],
  ['Partículas',[['particles.burst','Partículas'],['material.set','Brilho/visual no alvo']]],
  ['Som',[['audio.play','Som'],['audio.stop','Parar som'],['audio.crossfade','Trocar música'],['audio.mix','Volume geral']]],

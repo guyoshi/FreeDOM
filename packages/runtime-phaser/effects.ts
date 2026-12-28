@@ -4,6 +4,7 @@ type ShaderKind=typeof shaderKinds[number];
 import type {EffectStep} from '../core/effects.ts';
 import {Visuals} from './visuals.ts';
 import {gameDayClock} from './day-clock.ts';
+import {playerPrefs} from './prefs.ts';
 import {gameMixer} from './audio-mixer.ts';
 import {customFilter,isCustomShader} from './shaders.ts';
 import {applyMaterial,maskedFilter} from './materials.ts';
@@ -46,6 +47,7 @@ export class Effects {
  private tick=(_time:number,delta:number)=>{
   if(this.clock.hour!==undefined&&this.scene.game.renderer.type===Phaser.WEBGL){const color=daylight(this.clock.hour);if(color!==this.lastAmbient){this.enableLighting();this.lastAmbient=color;this.ambientColor=color;void this.visuals.ambient(color);}}
   for(const [id,b] of this.bindings){const p=this.options.entityPosition?.(b.entityId),light=this.lights.get(id);if(light){light.setVisible(!!p);if(p)light.setPosition(p.x+b.offsetX,p.y+b.offsetY);}}
+  this.stormTick(delta);
   this.lastShadow+=delta;if(this.lastShadow>=1000/effectLimits.shadowHz){this.lastShadow=0;this.drawShadows();}
  };
  private drawShadows(){
@@ -68,6 +70,24 @@ export class Effects {
  private removeShadows(){this.shadows?.destroy();this.shadows=undefined;this.shadowKey='';if(this.scene.textures.exists(this.shadowTexture))this.scene.textures.remove(this.shadowTexture);}
  private weather?:Phaser.GameObjects.Particles.ParticleEmitter;
  private filter?:Phaser.Filters.Controller;
+ private storm?:{min:number,max:number,wait:number,thunderIn?:number};
+ private thunderSound?:HTMLAudioElement;
+ private removeStorm(){this.storm=undefined;this.thunderSound?.pause();this.thunderSound=undefined;}
+ /** Driven by the scene clock, so it stops while the game is paused. Light first, sound after. */
+ private stormTick(delta:number){
+  const s=this.storm;if(!s)return;
+  if(s.thunderIn!==undefined&&(s.thunderIn-=delta)<=0){s.thunderIn=undefined;this.thunder();}
+  if((s.wait-=delta)>0)return;
+  s.wait=(s.min+Math.random()*Math.max(0,s.max-s.min))*1000;s.thunderIn=650;
+  if(playerPrefs().motion)this.scene.cameras.main.flash(180,238,244,255);
+ }
+ private thunder(){
+  const sound=new Audio('audio/trovao.ogg'),mix=this.mixer.preferences;
+  // Each thunder differs a little in pitch and volume.
+  sound.playbackRate=.88+Math.random()*.24;sound.preservesPitch=false;
+  sound.volume=(.65+Math.random()*.35)*mix.master*mix.sfx;
+  this.thunderSound=sound;sound.play().catch(()=>{});
+ }
  constructor(private scene:Phaser.Scene,private options:EffectsOptions={}){
   this.visuals=new Visuals(scene);this.mixer=gameMixer(scene);this.clock=gameDayClock(scene.game);
   scene.events.on(Phaser.Scenes.Events.UPDATE,this.tick);
@@ -92,7 +112,7 @@ export class Effects {
  private removeFilter(){if(this.filter){this.scene.cameras.main?.filters?.external?.remove(this.filter);this.filter=undefined;}this.disposeMask?.();this.disposeMask=undefined;}
  private removeMaterials(){for(const remove of this.materials.values())remove();this.materials.clear();}
  private removeWeather(){this.weather?.destroy();this.weather=undefined;}
- private release(){for(const id of this.lights.keys())this.removeLight(id);this.lastAmbient='';this.shadowOpacity=0;this.removeShadows();this.removeWeather();this.removeFilter();this.removeMaterials();}
+ private release(){for(const id of this.lights.keys())this.removeLight(id);this.lastAmbient='';this.shadowOpacity=0;this.removeShadows();this.removeStorm();this.removeWeather();this.removeFilter();this.removeMaterials();}
  private cameraFilter(list:Phaser.GameObjects.Components.FilterList,kind:Exclude<ShaderKind,'none'>,strength:number):Phaser.Filters.Controller{
   if(isCustomShader(kind))return list.add(customFilter(this.scene,this.scene.cameras.main,kind,strength));
   switch(kind){
@@ -142,7 +162,7 @@ export class Effects {
    }
    case 'lighting.remove':this.removeLight(e.lightId);break;
    case 'weather.set':{
-    this.removeWeather();if(e.weather==='none'||e.intensity===0)break;
+    this.removeWeather();if(e.weather==='none'||e.intensity===0){this.removeStorm();break;}
     const rain=e.weather==='rain',snow=e.weather==='snow';
     const key='freedom:weather:'+e.weather;
     if(!this.scene.textures.exists(key)){
@@ -159,6 +179,7 @@ export class Effects {
       quantity:rain?4:2,alpha:{start:.75,end:.25},maxParticles:effectLimits.weatherParticles,maxAliveParticles:effectLimits.weatherParticles});
     this.weather.setDepth(LAYER.weather).setScrollFactor(0);break;
    }
+   case 'weather.lightning':this.removeStorm();this.storm={min:e.minSeconds,max:e.maxSeconds,wait:1200};break;
    case 'filter.set':{
     if(e.filter==='none'||e.strength===0){this.removeFilter();break;}
     this.webgl();this.removeFilter();const camera=this.scene.cameras.main,list=camera.filters.external,kind=e.filter;

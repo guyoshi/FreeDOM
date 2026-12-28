@@ -34,7 +34,7 @@ export function validateWorkspace(input:unknown):Workspace{
   const startup=findRecipe<{id:string;steps:unknown[]}>(w.recipes,scene.startEffectsId);
   if(builtinEffects.some(e=>e.id===scene.startEffectsId&&e.kind==='action'))throw Error('Action effects cannot be a scene startup effect');
   if(!startup)throw Error('Missing scene startup effects recipe: '+scene.startEffectsId);
-  if(startup.steps.some(s=>!s||typeof s!=='object'||!('action'in s)||typeof s.action!=='string'||(!s.action.startsWith('lighting.')&&!s.action.startsWith('audio.')&&!['daynight.set','weather.set','filter.set','material.set','fx.clear','particles.burst','wait','camera.shake','camera.flash','transition.fade'].includes(s.action))))throw Error('Scene startup recipe must contain presentation actions only');
+  if(startup.steps.some(s=>!s||typeof s!=='object'||!('action'in s)||typeof s.action!=='string'||(!s.action.startsWith('lighting.')&&!s.action.startsWith('audio.')&&!['daynight.set','weather.set','weather.lightning','filter.set','material.set','fx.clear','particles.burst','wait','camera.shake','camera.flash','transition.fade'].includes(s.action))))throw Error('Scene startup recipe must contain presentation actions only');
  }
  if(w.recipes.length)validateRecipe(w.recipes[0],[...new Set([w.project.scene,...w.project.maps??[]].flatMap(m=>m.entities.map(e=>e.id)))],w.recipes.slice(1));
  return w;

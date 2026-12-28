@@ -157,6 +157,7 @@ const registry=Object.freeze({
   'lighting.point':effectAction(effectSchemas['lighting.point'],effectDescriptions['lighting.point']),
   'lighting.remove':effectAction(effectSchemas['lighting.remove'],effectDescriptions['lighting.remove']),
   'weather.set':effectAction(effectSchemas['weather.set'],effectDescriptions['weather.set']),
+  'weather.lightning':effectAction(effectSchemas['weather.lightning'],effectDescriptions['weather.lightning']),
   'filter.set':effectAction(effectSchemas['filter.set'],effectDescriptions['filter.set']),
   'material.set':effectAction(effectSchemas['material.set'],effectDescriptions['material.set']),
   'fx.clear':effectAction(effectSchemas['fx.clear'],effectDescriptions['fx.clear']),
