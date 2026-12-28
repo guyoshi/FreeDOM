@@ -558,7 +558,7 @@ export function simView(app:App):Node[]{
       usedIn:item=>doc.rules.objectTypes.filter(t=>t.interactions.some(a=>a.requires.some(r=>r.item===item))).map(t=>t.label),
       people:()=>{const g=game!,state=g.sim.state();return g.characters().filter(c=>!c.hidden&&(g.observer||c.id!==g.playerId)).map(c=>{
         const agent=state.agents[c.id],model=g.modelOf(c.id);
-        return {id:c.id,name:c.name,bag:bagOf(c.id),inventory:agent?.inventory,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,work:workOf(c),talks:!!g.talkTo(c.id),important:!!g.talkTo(c.id)?.important,
+        return {id:c.id,name:c.name,bag:bagOf(c.id),inventory:agent?.inventory,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,work:workOf(c),talks:!!g.talkTo(c.id)&&!(c.site&&c.progress&&!g.talkTo(c.id)?.important),important:!!g.talkTo(c.id)?.important,
           skills:Object.entries(agent?.skills??{}).map(([name,xp])=>({id:name,name,xp,level:skillLevel(xp)})),
           condition:g.sim.condition(c.id),missing:c.needs?.map(n=>itemName(n.item)),
           needs:doc.rules.attributes.map(a=>({name:a.id,value:agent?.attributes[a.id]??a.initial,max:a.max}))};});},
