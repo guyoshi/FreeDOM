@@ -42,6 +42,8 @@ export const sceneSchema=z.strictObject({
   materials:z.array(z.string().max(90)).max(1000000).optional(),
   /** Materials laid over the ground (paths, tall grass), same format. */
   overlays:z.array(z.string().max(90)).max(1000000).optional(),
+  /** Curved outline for a ground material on this map (drawing only; collision stays per cell). */
+  borders:z.record(z.string().max(90),z.strictObject({smooth:z.number().min(0).max(1),foam:z.boolean()})).optional(),
   packProps:z.array(pointSchema.extend({id:identifier,pack:identifier,prop:identifier})).max(10000).optional(),
   /** Organic spline paths/rivers drawn over terrain, in tile coordinates. */
   paths:z.array(z.strictObject({id:identifier,material:z.string().max(90),width:z.number().min(.2).max(8),

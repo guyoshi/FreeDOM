@@ -34,6 +34,7 @@ export const sceneCommandSchema=z.discriminatedUnion('type',[
   z.strictObject({type:z.literal('region.set'),...at,id,width:size,height:size,eventId:id.optional(),points:z.array(z.strictObject({x:z.number(),y:z.number()})).min(3).max(200).optional()}),
   z.strictObject({type:z.literal('region.remove'),id}),
   z.strictObject({type:z.literal('scene.effects.set'),recipeId:id.nullable()}),
+  z.strictObject({type:z.literal('scene.border'),material:z.string().max(90),border:z.strictObject({smooth:z.number().min(0).max(1),foam:z.boolean()}).nullable()}),
   z.strictObject({type:z.literal('scene.background'),image:z.string().max(3000000)}),
   z.strictObject({type:z.literal('scene.resize'),width:size,height:size,fill:z.union([id,z.literal('')])}),
 ]);
@@ -147,6 +148,11 @@ function apply(p:Project,c:Parsed){
     }
     case 'region.remove':s.regions=(s.regions??[]).filter(q=>q.id!==c.id);break;
     case 'scene.effects.set':if(c.recipeId===null)delete s.startEffectsId;else s.startEffectsId=c.recipeId;break;
+    case 'scene.border':{
+      const borders={...s.borders};
+      if(c.border)borders[c.material]=c.border;else delete borders[c.material];
+      if(Object.keys(borders).length)s.borders=borders;else delete s.borders;
+      break;}
     case 'scene.background':{if(c.image)s.background=c.image;else delete s.background;break;}
     case 'scene.resize':{
       const tiles:string[]=[];

@@ -105,3 +105,7 @@ arquivo. No Studio: **Arte → Importar pacote**, selecionando todos juntos.
 - **Importar pacote** e **Importar PNG** ficam lado a lado; o tamanho do tile é perguntado ao importar o PNG.
 - Os outros tilesets saem pelo ✕. Se estiverem em uso, o Studio pede confirmação e apaga os tiles e objetos que os usam, em todos os mapas. É um passo de desfazer.
 - Regra em `packages/core/tileset-remove.ts`; dados do pacote em `packages/core/island-base-pack.ts`.
+
+## Borda orgânica (TESTAR)
+
+Em Mundo → Terreno, ao escolher um material de chão no pincel, **Borda orgânica** troca o contorno em quadrados por uma curva. **Suavidade** regula o quanto arredonda e **Espuma na água** desenha a linha da praia no contorno que encosta na água. Vale por mapa (`scene.borders`) e muda só o desenho: a colisão continua por célula.

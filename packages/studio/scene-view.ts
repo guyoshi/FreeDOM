@@ -527,6 +527,16 @@ export function sceneView(app:App):Node[]{
         const idx=materialTile(x.def,255,0),image=x.pack.images.find(i=>i.id===x.def.image);
         return thumbButton(thumbOf(x.pack,x.def.image,idx%(image?.columns??1),Math.floor(idx/(image?.columns??1)),1,1),x.def.name,
           settings.brush==='material'&&settings.material===x.ref,()=>{settings.brush='material';settings.material=x.ref;});})));
+      const chosen=materials.find(x=>x.ref===settings.material);
+      if(settings.layer==='tiles'&&!onOverlay&&settings.brush==='material'&&chosen&&!chosen.def.blocked&&!isOverlay(chosen.def)){
+        const border=s.borders?.[chosen.ref];
+        const set=(value:{smooth:number;foam:boolean}|null)=>run({type:'scene.border',material:chosen.ref,border:value});
+        const check=(text:string,on:boolean,change:(on:boolean)=>void)=>h('label',{className:'border-check'},h('span',{},text),h('input',{type:'checkbox',checked:on,onchange:e=>change((e.target as HTMLInputElement).checked)}));
+        options.push(h('div',{className:'card border-card'},h('h3',{},'Borda · '+chosen.def.name),
+          check('Borda orgânica',!!border,on=>set(on?{smooth:.7,foam:true}:null)),
+          ...(border?[h('label',{},'Suavidade',h('input',{type:'range',min:'0',max:'1',step:'0.05',value:String(border.smooth),onchange:e=>set({...border,smooth:Number((e.target as HTMLInputElement).value)})})),
+            check('Espuma na água',border.foam,foam=>set({...border,foam}))]:[])));
+      }
       else if(settings.layer==='details'&&decor.length)options.push(h('h3',{},'Enfeites do chão'),h('div',{className:'thumb-grid'},...decor.filter(matches).map(x=>propButton(x,settings.brush==='decor'&&settings.decor===x.ref,()=>{settings.brush='decor';settings.decor=x.ref;}))));
       
     }

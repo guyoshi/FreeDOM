@@ -393,3 +393,4 @@ dialog.sprite-swap[open]{display:flex;flex-direction:column;gap:10px}dialog.spri
 .sprite-stage{width:100%;height:auto;background:#171430;border-radius:12px;image-rendering:pixelated}
 button.back-to-cast{position:fixed;right:16px;bottom:16px;z-index:5}
 .ui-hud{width:100%;max-width:960px;aspect-ratio:16/10}.ui-editor details>summary{cursor:pointer;padding:6px 0;font-weight:700}
+.border-card{display:flex;flex-direction:column;gap:8px;margin-top:14px;padding:12px;border:2px solid var(--line);border-radius:14px}.border-card h3{margin:0}.border-card label.border-check{display:flex;flex-direction:row;justify-content:space-between;align-items:center}

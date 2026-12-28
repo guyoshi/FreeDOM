@@ -2,6 +2,16 @@
  * the Studio and the player share exactly the same result. */
 import {materialTile,neighbourMask,underlay} from '../core/tileset-pack.ts';
 import type {Project,Scene} from '../core/model.ts';
+import {outlines,nestingOrder} from '../core/organic-border.ts';
+/** One full tile of a material as a repeatable canvas, kept per source image. */
+const swatches=new WeakMap<object,Map<string,HTMLCanvasElement>>();
+function swatch(img:CanvasImageSource,columns:number,size:number,index:number,t:number){
+  let byKey=swatches.get(img as object);if(!byKey)swatches.set(img as object,byKey=new Map());
+  let tile=byKey.get(index+':'+t);
+  if(!tile){tile=document.createElement('canvas');tile.width=tile.height=t;const c=tile.getContext('2d')!;c.imageSmoothingEnabled=false;
+    c.drawImage(img,(index%columns)*size,Math.floor(index/columns)*size,size,size,0,0,t,t);byKey.set(index+':'+t,tile);}
+  return tile;
+}
 export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,imageOf:(src:string)=>CanvasImageSource|undefined,now:number,hidden:readonly string[]=[]){
   const t=s.tileSize;
   const drawTile=(src:string,columns:number,size:number,index:number,x:number,y:number)=>{
@@ -21,7 +31,54 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
     const found=matOf(ref),image=found?.pack.images.find(im=>im.id===found.material.image);
     if(found&&image)drawTile(image.src,image.columns,found.pack.tileSize,materialTile(found.material,mask,now),px,py);
   };
-  for(const {ref,i} of cells){
+  // Curved borders: land is painted outer to inner, organic ones as one smooth shape.
+  const borders=Object.fromEntries(Object.entries(s.borders??{}).filter(([ref])=>cells.some(c=>c.ref===ref)));
+  const organic=Object.keys(borders).length>0;
+  const isWater=(ref:string)=>!!matOf(ref)?.material.blocked;
+  const patternOf=(ref:string)=>{
+    const found=matOf(ref),image=found?.pack.images.find(im=>im.id===found.material.image),img=image&&imageOf(image.src);
+    if(!found||!image||!img)return;
+    return g.createPattern(swatch(img,image.columns,found.pack.tileSize,materialTile(found.material,255,now),t),'repeat')??undefined;
+  };
+  const square=(ref:string,i:number)=>{
+    const x=i%s.width,y=Math.floor(i/s.width);
+    underlay(grid,s.width,s.height,x,y,other=>borders[other]?'':ground(other)).forEach((under,q)=>{
+      if(!under)return;
+      g.save();g.beginPath();g.rect(x*t+(q===1||q===2?t/2:0),y*t+(q>1?t/2:0),t/2,t/2);g.clip();
+      paintMaterial(under,255,x*t,y*t);g.restore();
+    });
+    paintMaterial(ref,neighbourMask(grid,s.width,s.height,x,y,joins),x*t,y*t);
+  };
+  if(organic){
+    const land=[...new Set(cells.map(c=>c.ref).filter(ref=>!isWater(ref)))];
+    const order=nestingOrder(grid,s.width,s.height,land,isWater);
+    const curvedCoast=!!borders[order[0]];
+    // Water first, also under the land next to it, where a curve may pull back.
+    const water=cells.find(c=>isWater(c.ref))?.ref;
+    cells.forEach(({ref,i})=>{
+      const x=i%s.width,y=Math.floor(i/s.width);
+      if(isWater(ref)){if(curvedCoast)paintMaterial(ref,255,x*t,y*t);else square(ref,i);return;}
+      if(water&&curvedCoast&&[-1,0,1].some(dy=>[-1,0,1].some(dx=>x+dx>=0&&y+dy>=0&&x+dx<s.width&&y+dy<s.height&&isWater(grid[(y+dy)*s.width+x+dx]))))paintMaterial(water,255,x*t,y*t);
+    });
+    order.forEach((ref,level)=>{
+      const border=borders[ref];
+      if(!border){for(const c of cells)if(c.ref===ref)square(ref,c.i);return;}
+      // The shape also covers whatever lies further in.
+      const shape=new Set(order.slice(level)),fill=patternOf(ref);if(!fill)return;
+      g.save();g.beginPath();
+      for(const loop of outlines(s.width,s.height,(x,y)=>shape.has(grid[y*s.width+x]),border.smooth)){
+        const mid=(i:number)=>{const a=loop[i%loop.length],b=loop[(i+1)%loop.length];return [(a[0]+b[0])/2*t,(a[1]+b[1])/2*t] as const;};
+        g.moveTo(...mid(0));
+        for(let i=1;i<=loop.length;i++){const c=loop[i%loop.length];g.quadraticCurveTo(c[0]*t,c[1]*t,...mid(i));}
+        g.closePath();
+      }
+      g.lineJoin='round';
+      if(level===0&&water&&border.foam){g.strokeStyle='#ffffff59';g.lineWidth=t*.32;g.stroke();g.strokeStyle='#ffffff';g.lineWidth=t*.13;g.stroke();}
+      else{g.strokeStyle='#00000022';g.lineWidth=t*.08;g.stroke();}
+      g.fillStyle=fill;g.fill();g.restore();
+    });
+  }
+  for(const {ref,i} of organic?[]:cells){
     const x=i%s.width,y=Math.floor(i/s.width);
     underlay(grid,s.width,s.height,x,y,ground).forEach((under,q)=>{
       if(!under)return;
@@ -50,8 +107,10 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
         const p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)];
         g.bezierCurveTo(p1.x+(p2.x-p0.x)/6,p1.y+(p2.y-p0.y)/6,p2.x-(p3.x-p1.x)/6,p2.y-(p3.y-p1.y)/6,p2.x,p2.y);
       }};
+    g.save(); // the wide stroke must not leak into what is drawn next (the editor grid)
     g.lineCap='round';g.lineJoin='round';
     g.strokeStyle='#00000022';g.lineWidth=path.width*t+6;trace();g.stroke();
     g.strokeStyle=pattern;g.lineWidth=path.width*t;trace();g.stroke();
+    g.restore();
   }
 }
