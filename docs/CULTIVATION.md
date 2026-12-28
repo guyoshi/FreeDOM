@@ -3,6 +3,8 @@
 O núcleo de colocação é genérico: `Economy.items[].placement.stages` define
 a sequência de referências de arte (pacote/prop), tipo de objeto e a interação
 que inicia uma transição (`advanceOn`, `waitTicks`) ou remove (`removeOn`).
+`autoAdvance` inicia a transição sozinha; `advanceOnWeather` usa o clima real da simulação.
+Mapas cobertos podem definir `weatherExposed: false` para não receber rega automática.
 O inventário consome um item somente depois de validar o espaço livre.
 As ordens usam a fila, pathfinding, trabalho, habilidades e reservas existentes
 (`Simulation.order`), sem rotinas particulares de movimento. A cada tick de
@@ -35,8 +37,8 @@ Não aplicar automaticamente a outros jogos.
 4. Regar: o NPC percorre o caminho até uma célula adjacente, trabalha com o
    regador animado e ganha XP de plantar. Após concluir, esperar 34 ticks
    (10,2 s na cadência normal de 300 ms). Não é possível regar de novo enquanto
-   estiver crescendo. A árvore jovem aparece, e pode receber nova ordem.
-5. Regar novamente e aguardar mais 34 ticks: árvore adulta, com o sprite e
+   estiver crescendo. A árvore jovem aparece e começa automaticamente o segundo período de crescimento. Chuva ou tempestade inicia a primeira rega sem uma ordem de NPC.
+5. Aguardar mais 34 ticks, sem regar novamente: árvore adulta, com o sprite e
    colisão de base do prop. A remoção de semente/muda não devolve estoque.
 6. Salvar: voltar ao jogo conserva colocação, tempo e ordens da partida.
 
@@ -55,3 +57,9 @@ Faltam colheita, estação, água como recurso, regador como item, mais poses
 dedicadas para cada personagem, e teste visual no Windows.
 
 Para o cultivo de frutas, preparo de solo e mineração, veja [ISLAND_WORK.md](ISLAND_WORK.md). O instalador dessa extensão inclui o cultivo inicial caso esteja ausente.
+
+### Migrating an existing island project
+
+Run `node examples/island/apply-growth-weather.ts <workspace.json>` for a dry run.
+Add `--write` to apply the validated migration with a backup. This preserves existing
+art, species, inventories and maps; it only updates the watering-related stages.

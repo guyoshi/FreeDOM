@@ -20,13 +20,18 @@ export function addIslandCrops(input:unknown):Workspace{
   // Use the existing strawberry plot and watering stages, not a second farming engine.
   const existing=e.items.find(i=>i.id==='semente-morango')?.placement;
   if(!e.groundPreparation||!existing?.requiresPlot||existing.stages.length<3)throw Error('Instale primeiro o sistema da horta (configurar-trabalho-ilha.bat).');
+  for(const s of existing.stages)if(s.advanceOn==='regar')s.advanceOnWeather??=['rain','storm'];
   const pack=parsePack(art.pack);p.packs??=[];
   const prior=p.packs.find(q=>q.id===pack.id);if(prior&&!equal(prior,pack))throw Error('Pacote de horta já personalizado.');if(!prior)p.packs.push(pack);
   e.inventory.start??={};
   const upsert=(item:Economy['items'][number])=>{
     const old=e.items.find(i=>i.id===item.id);
     if(!old){e.items.push(item);return;}
-    if(old.placement&&item.placement&&!equal(old.placement,item.placement))throw Error('Cultivo já personalizado: '+item.id);
+    if(old.placement&&item.placement&&!equal(old.placement,item.placement)){
+      const migrated=structuredClone(old.placement);
+      for(const s of migrated.stages)if(s.advanceOn==='regar')s.advanceOnWeather??=['rain','storm'];
+      if(!equal(migrated,item.placement))throw Error('Cultivo já personalizado: '+item.id);
+    }
     // Preserve IDs, names, prices, food effects and all other authored economy data.
     old.image=item.image;if(item.placement)old.placement=item.placement;
   };

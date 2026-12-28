@@ -59,10 +59,8 @@ test('green fruit cannot be picked; ripe fruit falls separately, regrows, and sa
 });
 test('grown planted tree enters orchard with no fruit and matures naturally',()=>{
   const w=make(),g=new Game(w.project,w.rules),id=g.placeItem('semente-macieira',{x:7,y:8});g.sim.changeItem('npc-1','regador',1);
-  for(const stage of ['jovem-macieira','macieira']){
-    g.orderPlacement('npc-1',id,'regar');
-    for(let i=0;i<GROWTH_TICKS+100&&!g.map.packProps?.some(p=>p.id===id&&p.prop===stage);i++)g.tick();
-  }
+  g.orderPlacement('npc-1',id,'regar');
+  for(const stage of ['jovem-macieira','macieira'])for(let i=0;i<GROWTH_TICKS+100&&!g.map.packProps?.some(p=>p.id===id&&p.prop===stage);i++)g.tick();
   assert.ok(g.map.packProps?.some(p=>p.id===id&&p.prop==='macieira'));
   assert.equal(g.fruits()[id].length,0);
   advance(g,130);assert.equal(g.fruits()[id].filter(f=>f.ripe).length,4);

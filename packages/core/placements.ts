@@ -11,6 +11,8 @@ export const placementSchema=z.strictObject({
   stages:z.array(z.strictObject({
     pack:id,prop:id,objectType:id.optional(),
     advanceOn:id.optional(),waitTicks:z.number().int().min(0).max(1000000).optional(),
+    /** Start the timer without an interaction, or when the simulation weather matches. */
+    autoAdvance:z.boolean().optional(),advanceOnWeather:z.array(z.enum(['clear','rain','storm'])).min(1).max(3).optional(),
     removeOn:id.optional(),
     /** The object can be harvested directly by the player using this interaction. */
     playerAction:id.optional(),
@@ -72,7 +74,8 @@ export function validatePlacements(project:Project,rules?:Rules){
     if(s.waitingProp&&!project.packs?.find(p=>p.id===s.pack)?.props.some(p=>p.id===s.waitingProp))throw Error('Arte de crescimento ausente');
     if(s.restorePlot&&!validPlot(s.restorePlot))throw Error('Solo restaurado inválido');
     if(!def)throw Error('Arte de colocação ausente: '+s.pack+':'+s.prop);
-    if(s.advanceOn&&(s.waitTicks===undefined||i===item.placement!.stages.length-1))throw Error('Próxima etapa de colocação inválida: '+item.id);
+    if((s.advanceOn||s.autoAdvance||s.advanceOnWeather)&&(s.waitTicks===undefined||i===item.placement!.stages.length-1))throw Error('Próxima etapa de colocação inválida: '+item.id);
+    if((s.autoAdvance||s.advanceOnWeather)&&!(s.waitTicks!>0))throw Error('Transição automática requer tempo positivo: '+item.id);
     if((s.advanceOn||s.removeOn||s.playerAction||s.batchAction)&&!s.objectType)throw Error('Interação de colocação sem tipo: '+item.id);
     if(rules&&s.objectType){
       const type=rules.objectTypes.find(t=>t.id===s.objectType);

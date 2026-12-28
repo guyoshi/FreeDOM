@@ -117,7 +117,7 @@ export class Game{
       for(const p of this.planted){
         const map=this.allMaps().find(m=>m.id===p.mapId),cell=p.mapId+':'+key(p);
         const stage=stageOf(this.project.economy,p);
-        if(!map||!validPoint(p,map.width,map.height)||!stage||(p.remaining!==undefined&&(!stage.advanceOn||p.remaining>(stage.waitTicks??0)))||ids.has(p.id)||cells.has(cell))throw Error('Item colocado inválido no save.');
+        if(!map||!validPoint(p,map.width,map.height)||!stage||(p.remaining!==undefined&&(!(stage.advanceOn||stage.autoAdvance||stage.advanceOnWeather)||p.remaining>(stage.waitTicks??0)))||ids.has(p.id)||cells.has(cell))throw Error('Item colocado inválido no save.');
         ids.add(p.id);cells.add(cell);
       }
       this.builds=buildSchema.array().max(10000).parse(saved.builds??[]);
@@ -894,7 +894,7 @@ export class Game{
   placementActions(id:string){
     const p=this.planted.find(p=>p.id===id&&p.mapId===this.mapId),stage=p&&stageOf(this.project.economy,p);
     if(!stage?.objectType)return [];
-    return (this.rules.objectTypes.find(t=>t.id===stage.objectType)?.interactions??[]).filter(a=>!p?.remaining||a.id!==stage.advanceOn);
+    return (this.rules.objectTypes.find(t=>t.id===stage.objectType)?.interactions??[]).filter(a=>!(p?.remaining||stage.autoAdvance)||a.id!==stage.advanceOn);
   }
   placementStatus(id:string){
     const p=this.planted.find(p=>p.id===id&&p.mapId===this.mapId);
@@ -1172,6 +1172,18 @@ export class Game{
         this.removePlaced(p);changed=true;
       }
       else if(input.interaction===s.advanceOn&&p.remaining===undefined){if(s.waitTicks===0)p.stage++;else p.remaining=s.waitTicks;changed=true;}
+    }
+    // A configured stage starts once, using the same persisted growth timer as manual work.
+    // Weather is simulation state, not the presentation particles. Covered maps stay dry.
+    const weather=this.weather,exposed=new Set(this.allMaps().filter(m=>m.weatherExposed!==false).map(m=>m.id));
+    for(const p of this.planted){
+      if(p.remaining!==undefined)continue;
+      const s=stageOf(this.project.economy,p);
+      if(!s||!(s.autoAdvance||exposed.has(p.mapId)&&s.advanceOnWeather?.includes(weather)))continue;
+      p.remaining=s.waitTicks!;changed=true;
+      // Rain/automatic growth replaces outstanding orders for this trigger only; other orders survive.
+      const sim=this.sims.get(p.mapId);
+      if(s.advanceOn&&sim)for(const o of sim.state().orders)if((o.status==='queued'||o.status==='active')&&o.input.kind==='interact'&&o.input.objectId===p.id&&o.input.interaction===s.advanceOn)sim.cancel(o.seq);
     }
     const prep=this.project.economy?.groundPreparation,cut=this.project.economy?.groundClearing?.item;
     if(prep||cut){

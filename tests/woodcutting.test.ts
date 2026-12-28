@@ -35,9 +35,7 @@ test('existing stump gives only its smaller reward; a grown tree can be cut too'
   const stump=g.objectAt({x:15,y:9})!;assert.equal(g.actionsAt(stump)[0].label,'Cortar toco');
   g.sim.order({kind:'interact',agentId:'npc-1',objectId:stump,interaction:'cortavel',repeat:3});until(g,()=>g.sim.agentState('npc-1')!.inventory.madeira===STUMP_WOOD);
   const at={x:7,y:8},seed=g.placeItem('semente-macieira',at);
-  for(const stage of ['jovem-macieira','macieira']){
-    g.orderPlacement('npc-1',seed,'regar');until(g,()=>g.map.packProps!.some(p=>p.id===seed&&p.prop===stage),GROWTH_TICKS+100);
-  }
+  g.orderPlacement('npc-1',seed,'regar');for(const stage of ['jovem-macieira','macieira'])until(g,()=>g.map.packProps!.some(p=>p.id===seed&&p.prop===stage),GROWTH_TICKS+100);
   assert.equal(g.objectAt(at),'tag-p-'+seed);g.orderPlacement('npc-1','tag-p-'+seed,'cortavel');
   until(g,()=>g.sim.agentState('npc-1')!.inventory.madeira===TREE_WOOD+STUMP_WOOD*2);
   assert.ok(!g.map.packProps!.some(p=>p.id===seed||p.prop==='toco-cortado'));assert.ok(!g.save().placements?.some(p=>p.id===seed));

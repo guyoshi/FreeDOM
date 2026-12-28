@@ -11,7 +11,7 @@ test('cultivation setup is idempotent and preserves the map',()=>{
   const w=make();assert.deepEqual(addIslandCultivation(w),w);
   assert.deepEqual(w.project.economy!.inventory.start,{'semente-macieira':1,'semente-pinheiro':1,'semente-coqueiro':1});
 });
-test('place one seed, reject invalid cells and run two NPC watering orders with stored growth',()=>{
+test('place one seed, reject invalid cells and run one NPC watering order and automatic second growth with stored growth',()=>{
   const w=make(),g=new Game(w.project,w.rules);
   const cell={x:7,y:6},id=g.placeItem('semente-macieira',cell);
   assert.equal(g.store!.inventory['semente-macieira'],undefined);
@@ -32,10 +32,9 @@ test('place one seed, reject invalid cells and run two NPC watering orders with 
   assert.equal(resumed.placementStatus(id),'Crescendo…');
   for(let i=0;i<GROWTH_TICKS;i++)resumed.tick();
   assert.equal(resumed.map.packProps?.find(p=>p.id===id)?.prop,'jovem-macieira');
-  assert.equal(resumed.placementStatus(id),undefined);
-  resumed.orderPlacement('npc-1',id,'regar');
-  for(let i=0;i<100&&!resumed.placementStatus(id);i++)resumed.tick();
   assert.equal(resumed.placementStatus(id),'Crescendo…');
+  assert.deepEqual(resumed.placementActions(id).map(a=>a.id),['remover']);
+  assert.throws(()=>resumed.orderPlacement('npc-1',id,'regar'),/disponível/);
   for(let i=0;i<GROWTH_TICKS;i++)resumed.tick();
   assert.equal(resumed.map.packProps?.find(p=>p.id===id)?.prop,'macieira');
   assert.equal(resumed.placementActions(id).length,0);

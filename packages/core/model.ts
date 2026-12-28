@@ -29,6 +29,8 @@ const color=z.string().regex(/^#[0-9a-fA-F]{6}$/);
 export const lightSchema=z.strictObject({ambient:color,points:z.array(pointSchema.extend({radius:integer.min(1).max(32),color})).max(200)});
 const layer=z.array(z.union([identifier,z.literal('')])).max(1000000);
 export const sceneSchema=z.strictObject({
+  /** False for indoor/covered maps, which do not receive weather-driven growth. */
+  weatherExposed:z.boolean().optional(),
   id:identifier,startEffectsId:identifier.optional(),width:integer.min(1).max(1000000),height:integer.min(1).max(1000000),
   tileSize:integer.min(1).max(512),tiles:z.array(z.union([identifier,z.literal('')])).max(1000000),
   occluders:z.array(pointSchema).max(1000000).optional(),

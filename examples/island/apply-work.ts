@@ -21,13 +21,13 @@ export function addIslandWork(input:unknown):Workspace{
   const old=p.packs.find(x=>x.id===pack.id);
   if(old&&!equal(old,pack))throw Error('Pacote de trabalho já personalizado.');
   if(!old)p.packs.push(pack);
-  const soil='solo-cultivavel',restore={item:soil,stage:1},wet={pack:pack.id,prop:'semente-plantada',objectType:'horta-semente',advanceOn:'regar',waitTicks:GROWTH_TICKS,waitingProp:'solo-regado',batchAction:'regar',removeOn:'remover',restorePlot:restore};
+  const soil='solo-cultivavel',restore={item:soil,stage:1},wet={pack:pack.id,prop:'semente-plantada',objectType:'horta-semente',advanceOn:'regar',advanceOnWeather:['rain','storm'] as ('rain'|'storm')[],waitTicks:GROWTH_TICKS,waitingProp:'solo-regado',batchAction:'regar',removeOn:'remover',restorePlot:restore};
   const items:Economy['items']=[
     {id:'pedra',name:'Pedra',icon:'🪨',category:'material',image:art.icons.pedra},
     {id:'cristal-azul',name:'Cristal azul',icon:'💎',category:'material',image:art.icons['cristal-azul']},
     {id:'morango',name:'Morango',icon:'🍓',category:'crop',image:art.icons.morango},
     {id:'semente-morango',name:'Semente de morango',icon:'🌱',category:'seed',image:art.icons['semente-morango'],placement:{requiresPlot:restore,stages:[wet,
-      {pack:pack.id,prop:'morangueiro-jovem',objectType:'horta-muda',advanceOn:'regar',waitTicks:GROWTH_TICKS,batchAction:'regar',removeOn:'remover',restorePlot:restore},
+      {pack:pack.id,prop:'morangueiro-jovem',objectType:'horta-muda',advanceOn:'regar',advanceOnWeather:['rain','storm'],waitTicks:GROWTH_TICKS,batchAction:'regar',removeOn:'remover',restorePlot:restore},
       {pack:pack.id,prop:'morangueiro-maduro',objectType:'horta-fruta',removeOn:'colher',playerAction:'colher',restorePlot:restore}]}},
     {id:soil,name:'Solo cultivável',icon:'🌱',category:'other',placement:{stages:[
       {pack:pack.id,prop:'solo-pendente',objectType:'horta-preparo',advanceOn:'preparar',waitTicks:0},
@@ -37,7 +37,11 @@ export function addIslandWork(input:unknown):Workspace{
     const existing=e.items.find(x=>x.id===item.id);
     if(!existing)e.items.push(item);
     else{
-      if(existing.placement&&item.placement&&!equal(existing.placement,item.placement))throw Error('Item já personalizado: '+item.id);
+      if(existing.placement&&item.placement&&!equal(existing.placement,item.placement)){
+        const migrated=structuredClone(existing.placement);
+        for(const s of migrated.stages)if(s.advanceOn==='regar')s.advanceOnWeather??=['rain','storm'];
+        if(!equal(migrated,item.placement))throw Error('Item já personalizado: '+item.id);
+      }
       // Retain authored prices, categories and other economy fields. Approved item art is installed.
       if(item.image)existing.image=item.image;
       if(item.placement)existing.placement=item.placement;

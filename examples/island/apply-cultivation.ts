@@ -37,12 +37,17 @@ export function addIslandCultivation(input:unknown):Workspace{
     const found=p.packs.filter(q=>q.id!==pack.id).flatMap(q=>q.props.filter(x=>x.id===s.id||x.id===s.id+'-v2').map(x=>({pack:q,prop:x})))[0];
     if(found)found.prop.name=s.name;
     const def:Economy['items'][number]={id:'semente-'+s.id,name:'Semente de '+s.name.toLowerCase(),icon:'🌰',image:art.icons[s.id],category:'seed',placement:{stages:[
-      {pack:pack.id,prop:'semente-'+s.id,objectType:seedType.id,advanceOn:'regar',waitTicks:GROWTH_TICKS,removeOn:'remover'},
-      {pack:pack.id,prop:'jovem-'+s.id,objectType:youngType.id,advanceOn:'regar',waitTicks:GROWTH_TICKS,removeOn:'remover'},
+      {pack:pack.id,prop:'semente-'+s.id,objectType:seedType.id,advanceOn:'regar',advanceOnWeather:['rain','storm'],waitTicks:GROWTH_TICKS,removeOn:'remover'},
+      {pack:pack.id,prop:'jovem-'+s.id,objectType:youngType.id,advanceOn:'regar',autoAdvance:true,waitTicks:GROWTH_TICKS,removeOn:'remover'},
       {pack:found?.pack.id??pack.id,prop:found?.prop.id??s.id}
     ]}};
     const existing=economy.items.find(i=>i.id===def.id);
-    if(existing&&!equal(existing,def))throw Error('Item já personalizado: '+def.id);
+    if(existing&&!equal(existing,def)){
+      const migrated=structuredClone(existing);
+      if(migrated.placement?.stages.length===3){migrated.placement.stages[0].advanceOnWeather??=['rain','storm'];migrated.placement.stages[1].autoAdvance??=true;}
+      if(!equal(migrated,def))throw Error('Item já personalizado: '+def.id);
+      existing.placement=migrated.placement;
+    }
     if(!existing)economy.items.push(def);
     if(economy.inventory.start[def.id]===undefined)economy.inventory.start[def.id]=1;
   }
@@ -58,7 +63,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
   try{
     const path=process.argv[2];if(!path)throw Error('Selecione seu arquivo .freedom.json.');
     const input=JSON.parse(readFileSync(path,'utf8')),updated=addIslandCultivation(input);
-    if(process.argv[3]!=='--write')console.log('Prévia validada: 1 semente de macieira, 1 de pinheiro, 1 de coqueiro; regar duas vezes; nenhum arquivo alterado.');
+    if(process.argv[3]!=='--write')console.log('Prévia validada: 1 semente de macieira, 1 de pinheiro, 1 de coqueiro; regar uma vez ou esperar chuva; muda cresce automaticamente; nenhum arquivo alterado.');
     else if(equal(input,updated))console.log('O cultivo já está configurado.');
     else{
       const backups=join(dirname(path),'backups');mkdirSync(backups,{recursive:true});
