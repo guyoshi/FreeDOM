@@ -4,6 +4,7 @@ import {upgradeConstructionArt} from '../../packages/core/construction-art.ts';
 import {canConfigureFishCooking,configureFishCooking} from './fish-cooking.ts';
 import {parsePack} from '../../packages/core/tileset-pack.ts';
 import fences from './fence-art/tileset.json' with {type:'json'};
+import {configureShelters} from './shelters/configure.ts';
 export function previewIslandUpdate(input:unknown){
   const before=validateWorkspace(input),after=structuredClone(before);
   const construction=upgradeConstructionArt(after.project);
@@ -12,7 +13,8 @@ export function previewIslandUpdate(input:unknown){
   // Art-only addition: preserve any authored pack or in-progress fence system.
   const fenceArt=!!after.project.packs?.some(p=>p.id==='ilha')&&!after.project.packs.some(p=>p.id===fences.id);
   if(fenceArt)after.project.packs!.push(parsePack(fences));
+  const shelters=configureShelters(after.project);
   const workspace=validateWorkspace(after);
   const changed=JSON.stringify(before)!==JSON.stringify(workspace);
-  return {workspace,changed,construction,fish,fenceArt};
+  return {workspace,changed,construction,fish,fenceArt,shelters};
 }

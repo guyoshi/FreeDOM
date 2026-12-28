@@ -33,14 +33,14 @@ export function systemsView(app:App):Node[]{
   const updateIsland=()=>{
     try{
       const result=previewIslandUpdate({schemaVersion:1,...history.current});
-      if(!result.changed){app.message('A arte e a cozinha da ilha já estão atualizadas.');return;}
-      if(!confirm('Atualizar o armazém padrão, o canteiro de obras, os pratos de peixe e o pacote visual de cercas? Peixes crus deixam de ser comestíveis. O mapa e o progresso não são alterados; pode desfazer a mudança.'))return;
+      if(!result.changed){app.message('O conteúdo da ilha já está atualizado.');return;}
+      if(!confirm('Atualizar o armazém padrão, o canteiro, os pratos de peixe, as cercas e os modelos de abrigos iniciais? Peixes crus deixam de ser comestíveis. Tenda e saco de dormir entram na loja; dois mapas-modelo ficam no editor. O mapa existente e o progresso não são alterados; pode desfazer a mudança.'))return;
       backupNow();
       if(app.commit(d=>{d.project=result.workspace.project;d.rules=result.workspace.rules;}))app.message('Conteúdo da ilha atualizado.');
     }catch(error){app.message(error);}
   };
   const general=[
-    ...(project.economy&&project.packs?.some(p=>p.id==='ilha')?[h('div',{className:'card'},h('button',{type:'button',onclick:updateIsland},'Atualizar conteúdo da ilha'),h('small',{className:'muted'},'Armazém, canteiro, pratos de peixe e arte das cercas.'))]:[]),
+    ...(project.economy&&project.packs?.some(p=>p.id==='ilha')?[h('div',{className:'card'},h('button',{type:'button',onclick:updateIsland},'Atualizar conteúdo da ilha'),h('small',{className:'muted'},'Armazém, canteiro, pratos de peixe, cercas e modelos de abrigos.'))]:[]),
     h('div',{className:'card fields'},
       text(project.title,'Nome do jogo',v=>{if(v)app.commit(d=>{d.project.title=v;});}),
       h('label',{},h('span',{},'Cena inicial'),select(maps(project).map(m=>[m.id,m.id] as const),project.scene.id,v=>app.commit(d=>{

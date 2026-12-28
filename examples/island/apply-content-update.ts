@@ -6,7 +6,7 @@ try{
   const path=process.argv[2];if(!path)throw Error('Indique o projeto .freedom.json.');
   const result=previewIslandUpdate(JSON.parse(readFileSync(path,'utf8')));
   if(!result.changed)console.log('Nenhuma atualização necessária.');
-  else if(process.argv[3]!=='--write')console.log('Prévia validada: nova arte de construção e/ou seis pratos de peixe. Nenhum arquivo alterado.');
+  else if(process.argv[3]!=='--write')console.log('Prévia validada: atualizações de conteúdo da ilha, incluindo arte, abrigos e comércio. Nenhum arquivo alterado.');
   else{
     const backups=join(dirname(path),'backups');mkdirSync(backups,{recursive:true});
     const stamp=new Date().toISOString().replace(/[:.]/g,'-'),backup=join(backups,basename(path)+'.antes-construcao-cozinha-'+stamp+'.json'),temp=join(backups,basename(path)+'.atualizacao-'+stamp+'.tmp');
