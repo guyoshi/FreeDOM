@@ -13,7 +13,9 @@ export const interactionSchema=z.strictObject({
   /** Character states changed on completion; an empty value clears the state. */
   sets:z.record(id,z.string().max(60)).optional(),
   /** Effect run on the character each time the action completes (fixed or project effect). */
-  effectId:id.optional()
+  effectId:id.optional(),
+  /** Optional reusable work animation: a handheld sprite and falling particles. */
+  workVisual:z.strictObject({image:z.string().startsWith('data:image/png;base64,').max(200000),particles:z.string().startsWith('data:image/png;base64,').max(200000).optional()}).optional()
 });
 export const rulesSchema=z.strictObject({
   schemaVersion:z.literal(1),

@@ -1,13 +1,14 @@
 /** Currencies, item catalogue and two containers with limited slots: the player's inventory and a
  * shared warehouse. A slot holds one kind of item, whatever the amount. No DOM here. */
 import * as z from 'zod';
+import {placementSchema} from './placements.ts';
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/),amount=z.number().int().min(0).max(999999);
 const counts=z.record(id,amount);
 export const containerSchema=z.strictObject({slots:z.number().int().min(1).max(999),start:counts.optional()});
 export const economySchema=z.strictObject({
   currencies:z.array(z.strictObject({id,name:z.string().min(1).max(30),icon:z.string().min(1).max(8),initial:amount})).max(4),
   items:z.array(z.strictObject({id,name:z.string().min(1).max(40),icon:z.string().min(1).max(8),
-    category:z.enum(['crop','material','crafted','seed','other']),price:amount.optional()})).max(1000),
+    category:z.enum(['crop','material','crafted','seed','other']),price:amount.optional(),image:z.string().startsWith('data:image/png;base64,').max(200000).optional(),placement:placementSchema.optional()})).max(1000),
   inventory:containerSchema,warehouse:containerSchema
 });
 export type Economy=z.infer<typeof economySchema>;

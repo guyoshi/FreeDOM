@@ -23,6 +23,8 @@ export type HudHost={
   buy:(currency:string,offer:ShopOffer,to:Side)=>void;
   /** Where an item is used, if anywhere. */
   usedIn:(item:string)=>string[];
+  /** Enable the shared map-placement mode. */
+  canPlace?:boolean;
   people:()=>HudPerson[];
   /** Top left of the cell a character is drawn on, and the cell size, inside the HUD's parent. */
   anchor:(id:string)=>{x:number;y:number;cell:number}|undefined;
@@ -61,13 +63,15 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const people_=host.peopleLabel??'Personagens';
   const trades=host.skills.map(k=>[k.id,k.name,(k.icon&&k.icon in icons?k.icon:'sprout') as keyof typeof icons] as const);
   let screen:Screen|undefined,person='',tab='all',sheetTab='profile',filter='all',side:Side='warehouse',marked:Counts={},picked='',ordering='',focusKey='',notice='',scale=1;
+  let placing='',orderOptions:{label:string;run:()=>void}[]=[],orderStatus='';
   let shop:Shop|undefined,shopTab='buy',chosen=0,leftShop:(()=>void)|undefined;
   const endShop=()=>{const done=leftShop;leftShop=undefined;shop=undefined;done?.();};
   /** The shop is opened by a running event, so it does not count as blocking itself. */
   const free=()=>screen==='shop'||!host.blocked();
-  const item=(id:string)=>host.economy.items.find(i=>i.id===id)??{id,name:id,icon:'📦',category:'other' as const,price:undefined};
+  const item=(id:string)=>host.economy.items.find(i=>i.id===id)??{id,name:id,icon:'📦',category:'other' as const,price:undefined,image:undefined,placement:undefined};
+  const itemArt=(id:string,big=false)=>{const it=item(id);return it.image?el('img',{className:'gh-item-art'+(big?' big':''),src:it.image,alt:it.name}):span('gh-emoji'+(big?' big':''),it.icon);};
   const guard=(fn:()=>void)=>{try{notice='';fn();}catch(e){notice=e instanceof Error?e.message:String(e);}render();};
-  const open=(next:Screen,id='')=>{screen=next;person=id;tab='all';sheetTab='profile';filter='all';marked={};picked='';notice='';focusKey='';ordering='';render();};
+  const open=(next:Screen,id='')=>{screen=next;person=id;tab='all';sheetTab='profile';filter='all';marked={};picked='';notice='';focusKey='';ordering='';placing='';orderOptions=[];orderStatus='';render();};
   const close=()=>{
     // Settings goes back to the pause menu; leaving the pause menu lets the game run again.
     if(screen==='settings'){open('pause');return;}
@@ -76,14 +80,15 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const order=(id:string)=>{host.select(id);screen=undefined;ordering=id;render();};
   const back=()=>{
     if(screen){close();return true;}
-    if(ordering){ordering='';render();return true;}
+    if(placing){placing='';render();return true;}
+    if(ordering){ordering='';orderOptions=[];orderStatus='';render();return true;}
     if(host.selected()){host.release();render();return true;}
     return false;
   };
   const windowBox=(title:string,...body:(Node|null)[])=>kitWindow(title,close,notice,...body);
   const tabs=(list:[string,string][],current:string,set:(id:string)=>void)=>tabBar(list,current,id=>{set(id);render();});
   const cell=(from:Side,id:string,count:number,onclick:()=>void,cls:string,tag='')=>{
-    const b=button('gh-cell'+cls,`${item(id).name} × ${count}`,onclick,span('gh-emoji',item(id).icon),span('gh-n',String(count)),...(tag?[span('gh-mark',tag)]:[]));
+    const b=button('gh-cell'+cls,`${item(id).name} × ${count}`,onclick,itemArt(id),span('gh-n',String(count)),...(tag?[span('gh-mark',tag)]:[]));
     b.dataset.key=from+':'+id;return b;
   };
   const entries=(from:Side)=>Object.entries(host.store()[from]).filter(([id])=>tab==='all'||item(id).category===tab);
@@ -102,8 +107,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       div('gh-split',
         div('gh-left',div('gh-between',span('','Espaços'),span('',usage('inventory'))),bar(slotsUsed(host.store().inventory)/host.economy.inventory.slots),
           grid('inventory',list.map(([id,n])=>cell('inventory',id,n,()=>{picked=id;render();},id===picked?' picked':'')),10)),
-        div('gh-detail',...(it?[span('gh-emoji big',it.icon),span('gh-name',it.name),
+        div('gh-detail',...(it?[itemArt(it.id,true),span('gh-name',it.name),
           div('gh-line',`${count} unidades`,...(it.price?[' · ',span('gh-dot'),String(it.price)]:[])),
+          host.canPlace&&it.placement?button('gh-pill yellow','Colocar no chão',()=>{placing=it.id;screen=undefined;ordering='';host.release();render();},icon('sprout',22),'Colocar no chão'):null,
           it.price?button('gh-pill yellow','Vender',()=>guard(()=>host.sell('inventory',it.id,1))):off(button('gh-pill yellow','Vender',()=>{})),
           off(button('gh-pill','Presentear',()=>{},icon('gift',20),'Presentear')),
           used.length?div('gh-line small','Usado em: '+used.join(', ')):null]:[span('gh-line','Nada aqui ainda.')]))),
@@ -192,13 +198,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       if(!total)return [span('gh-line','Nada para vender.')];
       if(selling){
         const [id,n]=mine[chosen],it=item(id);
-        return [span('gh-emoji big',it.icon),span('gh-name',it.name),div('gh-line',`${n} unidades · `,span('gh-dot'),String(it.price)),
+        return [itemArt(it.id,true),span('gh-name',it.name),div('gh-line',`${n} unidades · `,span('gh-dot'),String(it.price)),
           button('gh-pill yellow','Vender 1',()=>guard(()=>host.sell('inventory',id,1)))];
       }
       const offer=deal.offers[chosen],it=item(offer.item),fits=(s:Side)=>(store[s][offer.item]??0)>0||slotsUsed(store[s])<host.economy[s].slots;
       const to:Side=fits('inventory')?'inventory':'warehouse';
       const pay=button('gh-pill yellow',to==='inventory'?'Comprar':'Comprar para o Armazém',()=>guard(()=>host.buy(deal.currency,offer,to)));
-      return [span('gh-emoji big',it.icon),span('gh-name',offer.name+(offer.count>1?' ×'+offer.count:'')),
+      return [itemArt(it.id,true),span('gh-name',offer.name+(offer.count>1?' ×'+offer.count:'')),
         div('gh-line',span('gh-dot'),`${offer.price} ${currency.name}`),
         money<offer.price||!fits(to)?off(pay):pay,
         div('gh-line small',money<offer.price?'Dinheiro insuficiente':`Você tem ${store.inventory[offer.item]??0} no Inventário`)];
@@ -217,7 +223,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   let drawn='',keyboard=false;
   const render=()=>{
     const {day,hour}=host.clock(),store=host.store(),list=host.people(),selected=list.find(p=>p.id===host.selected());
-    if(ordering&&ordering!==selected?.id)ordering='';
+    if(ordering&&ordering!==selected?.id){ordering='';orderOptions=[];orderStatus='';}
     const time=`${String(Math.floor(hour)).padStart(2,'0')}:${String(Math.floor(hour%1*6)*10).padStart(2,'0')}`;
     // Rebuild only on change, so clicks and focus are not lost every turn.
     const state=JSON.stringify([shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,ordering,notice,store,day,time,host.paused(),host.speed(),selected?.id,selected?.important,selected?.activity,selected?.progress,
@@ -249,10 +255,14 @@ export function mountHud(parent:HTMLElement,host:HudHost){
           selected.talks?button('gh-act4'+(selected.important?' important':''),selected.important?'Conversar (importante)':'Conversar',()=>host.talk(selected.id),icon('chat',26)):off(button('gh-act4','Conversar',()=>{},icon('chat',26)))),
         div('gh-four caption',span('','Ordem')));
     }
-    banner.hidden=confirm.hidden=!ordering||!selected;
+    banner.hidden=confirm.hidden=!placing&&(!ordering||!selected);
+    if(placing){
+      banner.replaceChildren(itemArt(placing),item(placing).name,span('','Escolha um espaço livre no chão'));
+      confirm.replaceChildren(button('gh-ok','Cancelar colocação',()=>{placing='';render();},icon('close',24,'#fff'),'Cancelar'));
+    }
     if(selected&&ordering){
-      banner.replaceChildren(face(selected,40),selected.name,icon('flag',22),button('gh-cancel keys-only','Cancelar ordem',()=>{ordering='';render();},icon('close',18)));
-      confirm.replaceChildren(span('gh-ok',span('gh-key light','A'),icon('check',24,'#fff')),button('gh-ok','Cancelar ordem',()=>{ordering='';render();},span('gh-key light','B'),icon('close',24,'#fff')));
+      banner.replaceChildren(face(selected,40),selected.name,icon('flag',22),button('gh-cancel keys-only','Cancelar ordem',()=>{ordering='';orderOptions=[];orderStatus='';render();},icon('close',18)));
+      confirm.replaceChildren(...(orderOptions.length||orderStatus?[...(orderStatus?[span('gh-grow',orderStatus)]:[]),...orderOptions.map(o=>button('gh-pill yellow',o.label,()=>guard(o.run),o.label))]:[span('gh-ok',span('gh-key light','A'),icon('check',24,'#fff'))]),button('gh-ok','Cancelar ordem',()=>{ordering='';orderOptions=[];orderStatus='';render();},span('gh-key light','B'),icon('close',24,'#fff')));
     }
     layer.hidden=!screen;
     if(screen){
@@ -339,8 +349,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     show(next:Screen|undefined,id=''){if(next)open(next,id);else close();},
     /** A HUD screen is open: the game behind it waits. */
     busy:()=>!!screen,
+    placingItem:()=>placing||undefined,
+    finishPlacement(){placing='';render();},
+    orderAgent:()=>ordering||undefined,
+    chooseOrderActions(options:{label:string;run:()=>void}[],status=''){orderOptions=options;orderStatus=status;render();},
+    finishOrder(){ordering='';orderOptions=[];orderStatus='';render();},
     /** True when the game view should leave this action to the HUD. */
-    takes:(action:string)=>free()&&(!!screen||action==='cancel'&&(!!ordering||!!host.selected())),
+    takes:(action:string)=>free()&&(!!screen||action==='cancel'&&(!!placing||!!ordering||!!host.selected())),
     /** Resolves when the player leaves the shop. */
     openShop(next:Shop,signal?:AbortSignal){
       endShop();

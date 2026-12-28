@@ -4,6 +4,7 @@ import {parseRef} from '../core/tileset.ts';
 import {collisionOf} from '../core/collision.ts';
 import type {Project,Point,Scene} from '../core/model.ts';
 import {clipFor} from '../core/characters.ts';
+import type {Interaction} from '../core/rules.ts';
 import type {Character} from '../core/characters.ts';
 import type {Tileset} from '../core/tileset.ts';
 import {propFrame,propBounds} from '../core/tileset-pack.ts';
@@ -31,7 +32,7 @@ export function drawCharacter(g:CanvasRenderingContext2D,model:Character,x:numbe
   const w=f.w*model.scale,h=f.h*model.scale;
   g.drawImage(img,f.x,f.y,f.w,f.h,x-w*sprite.anchor.x,y-h*sprite.anchor.y,w,h);return true;
 }
-export type Actor={id:string;name:string;x:number;y:number;progress?:number;label?:string;hidden?:boolean;angle?:number;scale?:number;facing?:'down'|'up'|'left'|'right';moving?:boolean};
+export type Actor={id:string;name:string;x:number;y:number;progress?:number;label?:string;hidden?:boolean;angle?:number;scale?:number;facing?:'down'|'up'|'left'|'right';moving?:boolean;workVisual?:Interaction['workVisual'];workTarget?:Point};
 export type DrawOptions={/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string};
 export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,options:DrawOptions={}){
   const s=scene,t=s.tileSize;
@@ -76,7 +77,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   // Everything standing on the ground is drawn back to front by the y of its feet.
   const standing:{y:number;draw():void}[]=[];
   const types=[...new Set((s.objects??[]).map(o=>o.type))].sort();
-  for(const o of (s.objects??[]).filter(o=>!isTagged(o)))standing.push({y:(o.y+.8)*t,draw(){
+  for(const o of (s.objects??[]).filter(o=>!isTagged(o)&&!s.packProps?.some(p=>p.id===o.id)))standing.push({y:(o.y+.8)*t,draw(){
     g.globalAlpha=options.cooling?.[o.id]?.5:1;
     g.fillStyle=objectColors[types.indexOf(o.type)%objectColors.length];g.strokeStyle='#211d3a';g.lineWidth=2;
     g.beginPath();g.roundRect(o.x*t+t*.18,o.y*t+t*.18,t*.64,t*.64,6);g.fill();g.stroke();g.lineWidth=1;g.globalAlpha=1;
@@ -99,7 +100,20 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   for(const e of actors)standing.push({y:(e.y+.5)*t,draw(){
     g.save();if((e as any).alpha!==undefined)g.globalAlpha=(e as any).alpha;
     if(e.angle||e.scale){const x=(e.x+.5)*t,y=(e.y+.5)*t;g.translate(x,y);g.rotate((e.angle??0)*Math.PI/180);g.scale(e.scale??1,e.scale??1);g.translate(-x,-y);}
-    figure();g.restore();
+    figure();
+    if(e.workVisual&&e.workTarget){
+      const dx=e.workTarget.x-e.x,dy=e.workTarget.y-e.y,len=Math.hypot(dx,dy)||1;
+      const ux=dx/len,uy=dy/len,cx=(e.x+.5+ux*.38)*t,cy=(e.y+.3+uy*.3)*t;
+      const phase=(performance.now()%600)/600,tool=packImage(e.workVisual.image);
+      if(tool){
+        const w=t*.44,h=w*tool.height/tool.width;
+        g.save();g.translate(cx,cy);if(ux<0)g.scale(-1,1);
+        g.rotate(.25+Math.sin(phase*Math.PI*2)*.12);g.drawImage(tool,-w/2,-h/2,w,h);g.restore();
+      }
+      const drops=e.workVisual.particles&&packImage(e.workVisual.particles);
+      if(drops){const w=t*.17,h=w*drops.height/drops.width;g.globalAlpha*=1-phase*.65;g.drawImage(drops,cx+ux*t*.23-w/2,cy+phase*t*.4+uy*t*.15,w,h);}
+    }
+    g.restore();
     function figure(){
     const cx=(e.x+.5)*t,cy=(e.y+.2)*t;
     g.fillStyle='#211d3a55';g.beginPath();g.ellipse(cx,(e.y+.46)*t,t*.22,t*.08,0,0,Math.PI*2);g.fill();

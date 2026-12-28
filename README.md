@@ -77,3 +77,7 @@ Abra **Efeitos e áudio** para testar presets, clima, iluminação dinâmica, fi
 ## Efeitos avançados v0.8
 
 No Studio, abra **Efeitos no cenário** para pré-visualizar o mapa atual, editar a receita e opcionalmente vinculá-la como efeitos iniciais. Estúdio de sprites gera normal maps offline. Novo relógio de apresentação, luzes seguindo entidades, oclusores, shaders GLSL, transições e mixer global. Veja [EFFECTS.md](docs/EFFECTS.md) e [PERFORMANCE.md](docs/PERFORMANCE.md). Execute benchmark.bat no Windows para relatório local.
+
+## Primeiro teste de cultivo na ilha
+
+Depois de atualizar, abra `configurar-cultivo.bat` para configurar seu jogo de ilha existente com três sementes, ordens de rega e duas etapas de crescimento. Feche o Studio antes; o script valida, confirma e salva um backup. Reinicie a partida para receber os itens iniciais. Ver [CULTIVATION.md](docs/CULTIVATION.md).

@@ -1,12 +1,13 @@
 /** Portable, JSON-serializable project data. No renderer imports. */
 import {migrateBorders} from './organic-border.ts';
-import {isTagged} from './tags.ts';
+import {usesArtCollision} from './tags.ts';
 import * as z from 'zod';
 import {tilesetSchema} from './tileset.ts';
 import {tilesetPackSchema} from './tileset-pack.ts';
 import {controlsSchema} from './input.ts';
 import {uiSchema} from './ui.ts';
 import {economySchema} from './storage.ts';
+import {validatePlacements} from './placements.ts';
 import {hudSchema} from './hud.ts';
 import {behaviorSchema} from './behavior-schema.ts';
 import {pagesSchema} from './pages.ts';
@@ -112,6 +113,7 @@ export function validateProject(value:unknown):asserts value is Project{
   const raw=value as {scene?:Parameters<typeof migrateBorders>[0];maps?:Parameters<typeof migrateBorders>[0][]};
   for(const map of [raw?.scene,...raw?.maps??[]])if(map)migrateBorders(map);
   const project=projectSchema.parse(value);
+  validatePlacements(project);
   const scenes=[project.scene,...project.maps??[]],ids=new Set(scenes.map(s=>s.id));
   if(ids.size!==scenes.length)throw Error('Duplicate map ID');
   const tilesets=new Set((project.tilesets??[]).map(t=>t.id));
@@ -157,8 +159,8 @@ function validateScene(s:z.infer<typeof sceneSchema>){
   }
   const objectIds=new Set<string>(),objectCells=new Set<string>();
   for(const o of s.objects??[]){
-    if(!validPoint(o,width,height)||objectIds.has(o.id)||!isTagged(o)&&(objectCells.has(key(o))||cells.has(key(o))))throw Error('Invalid/duplicate object: '+o.id);
-    objectIds.add(o.id);if(!isTagged(o))objectCells.add(key(o));
+    if(!validPoint(o,width,height)||objectIds.has(o.id)||!usesArtCollision(s,o)&&(objectCells.has(key(o))||cells.has(key(o))))throw Error('Invalid/duplicate object: '+o.id);
+    objectIds.add(o.id);if(!usesArtCollision(s,o))objectCells.add(key(o));
   }
   const regionIds=new Set<string>();
   for(const r of s.regions??[]){

@@ -108,11 +108,12 @@ export function simView(app:App):Node[]{
       const now=performance.now();
       if(distance>0.01){at.until=now+90;if(Math.hypot(dx,dy)>0.01)at.facing=Math.abs(dx)>=Math.abs(dy)-.01?(dx>0?'right':'left'):(dy>0?'down':'up');}
       const moving=now<at.until;if(!moving&&c.look)at.facing=c.look;
+      if(c.workTarget){const dx=c.workTarget.x-c.x,dy=c.workTarget.y-c.y;at.facing=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');}
       return posed(at.x,at.y,at.facing,moving);
     });
   };
   let drawn='';
-  const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds),signature=JSON.stringify(list);if(!force&&signature===drawn)return;drawn=signature;
+  const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds),signature=JSON.stringify([g.mapId,list]);if(!force&&signature===drawn&&!list.some(c=>c.workVisual))return;drawn=signature;
     // The box keeps the map's own proportion, so tiles and characters are never stretched.
     canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.maxHeight='calc(100dvh - 20px)';drawScene(canvas,doc.project,g.map,{actors:list,names:!doc.project.economy,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});};
   let ambient='';
@@ -215,13 +216,13 @@ export function simView(app:App):Node[]{
     const seconds=last?Math.min(.1,(now-last)/1000):0;last=now;
     if(canvas.isConnected&&!menu.open){
       const vx=(input?.isDown('right')?1:0)-(input?.isDown('left')?1:0),vy=(input?.isDown('down')?1:0)-(input?.isDown('up')?1:0);
-      if((vx||vy)&&!paused&&!eventRunning()&&!document.querySelector('dialog[open]')){
+      if((vx||vy)&&!paused&&!hud?.busy()&&!hud?.placingItem()&&!eventRunning()&&!document.querySelector('dialog[open]')){
         try{const result=game!.walk(vx,vy,seconds,input?.isDown('run'));if(result.events.length)void handle(result.events);}catch(e){app.message(e);}
         const here=game!.mapId+game!.position.x+','+game!.position.y;if(here!==cell){cell=here;update();}
       }
       if(!paused)parallels?.sync(game!.parallelPages(),now);
       if(!paused&&!eventRunning()&&!document.querySelector('dialog[open]')){const due=game!.poll();if(due.length)void handle(due);}
-      draw(seconds,false);place();hud?.frame();
+      canvas.style.cursor=hud?.placingItem()?'crosshair':hud?.orderAgent()?'pointer':'';draw(seconds,false);place();hud?.frame();
     }
     frame=requestAnimationFrame(loop);
   };
@@ -266,6 +267,15 @@ export function simView(app:App):Node[]{
   };
   canvas.onpointerdown=e=>{
     const g=game!,p=cellAt(canvas,e,g.map),box=canvas.getBoundingClientRect(),cell=box.width/g.map.width;
+    if(e.button!==0||paused||eventRunning()||menu.open||hud?.busy())return;
+    const planting=hud?.placingItem();
+    if(planting){try{g.placeItem(planting,p);hud?.finishPlacement();update();app.message('Item colocado.');}catch(err){app.message(err);}return;}
+    const ordering=hud?.orderAgent(),placed=g.placementAt(p);
+    if(ordering&&placed){
+      const actions=g.placementActions(placed.id);
+      hud?.chooseOrderActions(actions.map(a=>({label:a.label,run:()=>{g.orderPlacement(ordering,placed.id,a.id);hud?.finishOrder();update();}})),g.placementStatus(placed.id)??(actions.length?'':'Sem ações disponíveis'));
+      return;
+    }
     const x=(e.clientX-box.left)/cell,y=(e.clientY-box.top)/cell;
     // Hit test against what is drawn: the sprite is taller than its cell and may be mid-step.
     const who=g.characters().filter(c=>!c.hidden).map(c=>({id:c.id,at:shown.get(c.id)??c}))
@@ -287,7 +297,7 @@ export function simView(app:App):Node[]{
       else if(g.observer){if(chosen){try{g.direct(chosen,p);}catch(err){app.message(err);}}}
       else if(orders&&!closing){try{g.sim.order({kind:'move',agentId:selected,x:p.x,y:p.y,priority});}catch(err){app.message(err);}}
     }
-    update();
+    hud?.finishOrder();update();
   };
   const number=(value:number,label:string,max:number,set:(n:number)=>void)=>h('label',{className:'row'},label,h('input',{type:'number',min:'0',max:String(max),value:String(value),className:'short',onchange:e=>set(Math.max(0,Math.min(max,Math.trunc(Number((e.target as HTMLInputElement).value)||0))))}));
   const bar=h('div',{className:'row tools'},iconButton('back','Voltar ao editor',()=>{if(document.fullscreenElement)void document.exitFullscreen();app.go('scene');},{},true),
@@ -312,7 +322,7 @@ export function simView(app:App):Node[]{
     const speeds=['300','80'];
     const settings=doc.project.hud??{};
     const ruleSkills=[...new Set(doc.rules.objectTypes.flatMap(t=>t.interactions.flatMap(a=>a.skill?[a.skill]:[])))];
-    hud=mountHud(viewport,{economy,colors:settings.colors,peopleLabel:settings.peopleLabel,skills:settings.skills??ruleSkills.map(id=>({id,name:id})),store:()=>game!.store!,
+    hud=mountHud(viewport,{economy,canPlace:true,colors:settings.colors,peopleLabel:settings.peopleLabel,skills:settings.skills??ruleSkills.map(id=>({id,name:id})),store:()=>game!.store!,
       transfer:(from,moves)=>game!.transferItems(from,moves),sell:(from,item,count)=>game!.sellItem(from,item,count),
       usedIn:item=>doc.rules.objectTypes.filter(t=>t.interactions.some(a=>a.requires.some(r=>r.item===item))).map(t=>t.label),
       people:()=>{const g=game!,state=g.sim.state();return g.characters().filter(c=>!c.hidden&&(g.observer||c.id!==g.playerId)).map(c=>{

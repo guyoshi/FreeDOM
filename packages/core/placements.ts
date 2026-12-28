@@ -1,0 +1,43 @@
+/** Portable, data-driven inventory items placed on the map. Growth is a timed
+ * stage transition triggered by a completed ordinary simulation interaction. */
+import * as z from 'zod';
+import type {Economy} from './storage.ts';
+import type {Point,Project,Scene} from './model.ts';
+import type {Rules} from './rules.ts';
+const id=z.string().regex(/^[a-z][a-z0-9_-]*$/);
+export const placementSchema=z.strictObject({
+  stages:z.array(z.strictObject({
+    pack:id,prop:id,objectType:id.optional(),
+    advanceOn:id.optional(),waitTicks:z.number().int().min(1).max(1000000).optional(),
+    removeOn:id.optional()
+  })).min(1).max(16)
+});
+export const placedSchema=z.array(z.strictObject({
+  id,mapId:id,item:id,x:z.number().int().min(0),y:z.number().int().min(0),
+  stage:z.number().int().min(0),remaining:z.number().int().min(1).optional()
+})).max(100000);
+export type Placed=z.infer<typeof placedSchema>[number];
+export type Placement=z.infer<typeof placementSchema>;
+export const stageOf=(economy:Economy|undefined,p:Placed)=>economy?.items.find(i=>i.id===p.item)?.placement?.stages[p.stage];
+export function withPlacements(map:Scene,economy:Economy|undefined,placements:readonly Placed[]):Scene{
+  const here=placements.filter(p=>p.mapId===map.id);if(!here.length)return map;
+  const objects=[...map.objects??[]],packProps=[...map.packProps??[]];
+  for(const p of here){
+    const s=stageOf(economy,p);if(!s)continue;
+    packProps.push({id:p.id,pack:s.pack,prop:s.prop,x:p.x,y:p.y});
+    if(s.objectType)objects.push({id:p.id,type:s.objectType,x:p.x,y:p.y});
+  }
+  return {...map,objects,packProps};
+}
+export function validatePlacements(project:Project,rules?:Rules){
+  for(const item of project.economy?.items??[])for(const [i,s] of (item.placement?.stages??[]).entries()){
+    const def=project.packs?.find(p=>p.id===s.pack)?.props.find(p=>p.id===s.prop);
+    if(!def)throw Error('Arte de colocação ausente: '+s.pack+':'+s.prop);
+    if(s.advanceOn&&(!s.waitTicks||i===item.placement!.stages.length-1))throw Error('Próxima etapa de colocação inválida: '+item.id);
+    if((s.advanceOn||s.removeOn)&&!s.objectType)throw Error('Interação de colocação sem tipo: '+item.id);
+    if(rules&&s.objectType){
+      const type=rules.objectTypes.find(t=>t.id===s.objectType);
+      if(!type||[s.advanceOn,s.removeOn].filter(Boolean).some(a=>!type.interactions.some(x=>x.id===a)))throw Error('Interação de colocação ausente: '+item.id);
+    }
+  }
+}

@@ -6,6 +6,7 @@ import {moduleCatalogue} from './modules.ts';
 import {editScene,sceneCommandSchema} from './scene-editor.ts';
 import {validateRecipe} from './events.ts';
 import {findRecipe,builtinEffects} from './builtin-effects.ts';
+import {validatePlacements} from './placements.ts';
 import {rulesSchema} from './rules.ts';
 import type {Project} from './model.ts';
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/).max(100);
@@ -24,7 +25,7 @@ export function createWorkspace(input:unknown):Workspace{
  return validateWorkspace({schemaVersion:1,project:ensureBaseTileset(world),modules:defaultModuleSelection(),recipes:[]});
 }
 export function validateWorkspace(input:unknown):Workspace{
- const w=workspaceSchema.parse(input);validateProject(w.project);
+ const w=workspaceSchema.parse(input);validateProject(w.project);validatePlacements(w.project,w.rules);
  const active=new Set(w.modules.enabled),requested=new Set(w.modules.requested);
  if(active.size!==w.modules.enabled.length||requested.size!==w.modules.requested.length)throw Error('Duplicate modules');
  for(const m of required)if(!active.has(m))throw Error('Required module missing: '+m);

@@ -56,3 +56,5 @@ Mapa → Unity Tilemap/colliders; coordenadas e pivôs convertidos por adaptador
 - Efeitos e áudio: packages/core/effects.ts (schemas, mixer, presets e manifesto), packages/runtime-phaser/effects.ts (adaptador e ciclo de vida), effects.html e packages/studio/effects-view.ts (autoria). docs/EFFECTS.md.
 
 - v0.8: core/lighting.ts (relógio matemático e DDA), runtime-phaser/day-clock.ts, audio-mixer.ts (serviços por Game), shaders.ts, scene-transition.ts, normal-textures.ts, scene-effects.ts e map-preview.ts. Projeto v1 ganha occluders e startEffectsId opcionais; Studio integra efeitos via iframe de mesma origem e histórico/validação de workspace.
+
+- Colocação e estágios por interação: `packages/core/placements.ts`, catálogo de itens em `storage.ts`, `Game.placeItem/orderPlacement`, fila de simulação e `GameSave.placements`. Ver [CULTIVATION.md](CULTIVATION.md) (o conteúdo de ilha é configurado separadamente).

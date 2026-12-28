@@ -23,6 +23,9 @@ export function propTags(def:PropDef):readonly TileTag[]{
 /** Objects created from tags are not solid by themselves: the art already says what blocks. */
 export const isTagged=(object:object)=>'type' in object&&String((object as {type:unknown}).type).startsWith('tag-');
 
+/** Objects linked to a visual prop share its collision instead of adding a full cell. */
+export const usesArtCollision=(scene:Scene,object:object)=>isTagged(object)||'id' in object&&!!scene.packProps?.some(p=>p.id===object.id);
+
 const typeId=(tags:readonly TileTag[])=>'tag-'+TILE_TAGS.filter(t=>tags.includes(t.id)).map(t=>t.id).join('-');
 
 /** The rules plus one object type for each combination of tags. */

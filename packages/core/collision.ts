@@ -1,6 +1,6 @@
 /** The single collision authority: blocked cells, 4x4 tile masks, side passage and stamps. */
 import {key} from './model.ts';
-import {isTagged} from './tags.ts';
+import {usesArtCollision} from './tags.ts';
 import {parseRef} from './tileset.ts';
 import {footprintCells} from './tileset-pack.ts';
 import {footBox,gridFoot} from './movement.ts';
@@ -47,7 +47,7 @@ export function collisionOf(project:Project,scene:Scene=project.scene,solid:read
       if(x<width&&y<height)add(y*width+x,props(p.tileset,p.index+dy*columns+dx));
     }
   }
-  for(const b of [...scene.blocked,...solid.filter(o=>!isTagged(o))])masks[b.y*width+b.x]=FULL;
+  for(const b of [...scene.blocked,...solid.filter(o=>!usesArtCollision(scene,o))])masks[b.y*width+b.x]=FULL;
   // Map exception wins over everything inherited: paint or erase collision per cell.
   for(const o of scene.masks??[])masks[o.y*width+o.x]=o.mask;
   const inside=(x:number,y:number)=>x>=0&&y>=0&&x<width&&y<height;

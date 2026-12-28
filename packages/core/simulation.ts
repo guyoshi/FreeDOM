@@ -1,6 +1,6 @@
 /** Deterministic tick simulation: attributes, inventory, skills, movement and orders.
  * World stays the only authority over positions. */
-import {isTagged} from './tags.ts';
+import {usesArtCollision} from './tags.ts';
 import * as z from 'zod';
 import {World} from './world.ts';
 import {TICKS_PER_SECOND} from './characters.ts';
@@ -50,7 +50,7 @@ export class Simulation{
     this.objects=new Map((s.objects??[]).map(o=>[o.id,o]));
     for(const o of this.objects.values())if(!this.type(o))throw Error('Unknown object type: '+o.type);
     // Objects are solid: agents work from an adjacent cell.
-    const solid=new Map([...s.blocked,...[...this.objects.values()].filter(o=>!isTagged(o))].map(p=>[key(p),{x:p.x,y:p.y}]));
+    const solid=new Map([...s.blocked,...[...this.objects.values()].filter(o=>!usesArtCollision(this.project.scene,o))].map(p=>[key(p),{x:p.x,y:p.y}]));
     this.collision=collisionOf(this.project,s,[...this.objects.values()]);
     this.blocked=blockedKeys(this.collision,s.width,s.height);
     const physical:Project={...this.project,scene:{...s,blocked:[...solid.values()]}};
@@ -95,12 +95,12 @@ export class Simulation{
     return a.attributes[attribute]=Math.max(0,Math.min(rule.max,Math.round(relative?(a.attributes[attribute]??rule.initial)+value:value)));
   }
   /** What a character is doing now, for indicators. */
-  activity(agentId:string):{state:'idle'|'walking'|'working';progress:number;label:string}{
+  activity(agentId:string):{state:'idle'|'walking'|'working';progress:number;label:string;visual?:Interaction['workVisual'];target?:Point}{
     const o=this.queue.activeFor(agentId);
     if(!o)return {state:'idle',progress:0,label:''};
     if(o.input.kind==='move')return {state:'walking',progress:0,label:'indo'};
     const a=this.interaction(o.input.objectId,o.input.interaction);
-    return {state:o.progress?'working':'walking',progress:a?Math.min(1,o.progress/(a.work*10)):0,label:a?.label??''};
+    return {state:o.progress?'working':'walking',progress:a?Math.min(1,o.progress/(a.work*10)):0,label:a?.label??'',...(o.progress&&a?.workVisual?{visual:a.workVisual,target:this.objects.get(o.input.objectId)}:{})};
   }
   /** Direct control (player input): cancels the character's orders and moves it to a free cell. */
   place(agentId:string,to:Point,preciseFoot?:Point):boolean{
@@ -109,7 +109,7 @@ export class Simulation{
     if(!me||!safe||world.entities.some(e=>e.id!==agentId&&key(e)===key(to)))return false;
     for(const o of [...this.queue.orders])if((o.assignee??o.input.agentId)===agentId)this.queue.cancel(o.seq);
     me.x=to.x;me.y=to.y;
-    this.world=new World({...this.project,scene:{...this.project.scene,blocked:[...new Map([...this.project.scene.blocked,...[...this.objects.values()].filter(o=>!isTagged(o))].map(p=>[key(p),{x:p.x,y:p.y}])).values()]}},world);
+    this.world=new World({...this.project,scene:{...this.project.scene,blocked:[...new Map([...this.project.scene.blocked,...[...this.objects.values()].filter(o=>!usesArtCollision(this.project.scene,o))].map(p=>[key(p),{x:p.x,y:p.y}])).values()]}},world);
     return true;
   }
   /** Characters with a speed skip ticks; one cell per tick is the fastest a simulated one walks. */

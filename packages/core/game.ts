@@ -6,7 +6,7 @@ import {activeSlot,residentEntity,defaultRoutine} from './residents.ts';
 import type {Resident} from './residents.ts';
 import type {Agent,SimSave} from './simulation.ts';
 import type {SimEvent} from './simulation.ts';
-import {enteredRegions,key} from './model.ts';
+import {enteredRegions,key,validPoint} from './model.ts';
 import type {Project,Scene,Point} from './model.ts';
 import type {Rules} from './rules.ts';
 import {collisionOf} from './collision.ts';
@@ -16,6 +16,9 @@ import {advanceHour} from './lighting.ts';
 export const TICK_MS=300;
 export type GameClock={hour:number;dayLengthMs:number;enabled:boolean};
 import {canStand} from './movement.ts';
+import {propBounds} from './tileset-pack.ts';
+import {placedSchema,stageOf,withPlacements,validatePlacements} from './placements.ts';
+import type {Placed} from './placements.ts';
 import {activePage} from './pages.ts';
 import {withTagged,withTagRules,isTagged} from './tags.ts';
 import type {ParallelPage} from './parallel.ts';
@@ -33,10 +36,11 @@ export type Timer={id:string;remaining:number;every?:number;eventId:string};
 export type WorldChanges={/** Characters who stopped being controlled, or were taken over, and now live on another map. */moved:Record<string,string>;maps:Record<string,MapChanges>;behaviors:Record<string,Behavior>;frozen:string[];timers:Timer[];day:number;playerHidden:boolean};
 const noChanges=():WorldChanges=>({moved:{},maps:{},behaviors:{},frozen:[],timers:[],day:1,playerHidden:false});
 export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order';label:string}|{kind:'none';reason:string};
-export type GameSave={schemaVersion:1;store?:Store;mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;store?:Store;placements?:Placed[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
   store?:Store;
+  private planted:Placed[]=[];
   private project:Project;readonly rules:Rules;private sims=new Map<string,Simulation>();private crossing=false;private wading=false;
   /** The controlled character (in a game without one, simply the first of the cast). */
   playerId:string;
@@ -56,6 +60,7 @@ export class Game{
   private faces=new Map<string,Direction>();private touching?:{map:string;ids:Set<string>};private fired=new Set<string>();
   constructor(project:Project,rules:Rules,saved?:GameSave){
     this.project=structuredClone(project);this.rules=withTagRules(structuredClone(rules));
+    validatePlacements(this.project,this.rules);
     if(this.project.economy)this.store=saved?.store?storeSchema.parse(structuredClone(saved.store)):newStore(this.project.economy);
     const first=project.scene.entities.find(e=>e.id==='player')??project.scene.entities[0];
     if(!first)throw Error('Coloque um personagem no mapa inicial para jogar.');
@@ -68,6 +73,14 @@ export class Game{
       this.changes={...noChanges(),...structuredClone(saved.world??{})};
       if(saved.schemaVersion!==1||!this.allMaps().some(m=>m.id===saved.mapId))throw Error('Save incompatível com este projeto.');
       this.mapId=saved.mapId;
+      this.planted=placedSchema.parse(saved.placements??[]);
+      const ids=new Set<string>(),cells=new Set<string>();
+      for(const p of this.planted){
+        const map=this.allMaps().find(m=>m.id===p.mapId),cell=p.mapId+':'+key(p);
+        const stage=stageOf(this.project.economy,p);
+        if(!map||!validPoint(p,map.width,map.height)||!stage||(p.remaining!==undefined&&(!stage.advanceOn||p.remaining>(stage.waitTicks??0)))||ids.has(p.id)||cells.has(cell))throw Error('Item colocado inválido no save.');
+        ids.add(p.id);cells.add(cell);
+      }
       if(saved.player&&this.definition(saved.player))this.playerId=saved.player;
       const c=saved.clock;
       if(c){
@@ -101,9 +114,9 @@ export class Game{
   private playable=new Map<string,{sign:string;scene:Scene}>();
   /** A map as it is now: what events changed, plus what its tagged art can be used for. */
   private changed(map:Scene):Scene{
-    const c=this.changes.maps[map.id],sign=JSON.stringify([c??null,this.changes.moved,this.playerId]);
+    const c=this.changes.maps[map.id],sign=JSON.stringify([c??null,this.changes.moved,this.playerId,this.planted.filter(p=>p.mapId===map.id).map(p=>[p.id,p.stage])]);
     let hit=this.playable.get(map.id);
-    if(hit?.sign!==sign){hit={sign,scene:withTagged(this.project,this.edited(map),new Set(c?.removed))};this.playable.set(map.id,hit);}
+    if(hit?.sign!==sign){hit={sign,scene:withTagged(this.project,withPlacements(this.edited(map),this.project.economy,this.planted),new Set(c?.removed))};this.playable.set(map.id,hit);}
     return hit.scene;
   }
   /** A map of the project with what events changed applied. */
@@ -260,7 +273,7 @@ export class Game{
       const a=this.sim.activity(e.id),def=all.get(e.id),b=this.behaviorOf(e.id,def,values);
       // Who only watches turns to the player when close.
       const dx=player.x-e.x,dy=player.y-e.y,watching=!this.observer&&(e.id===this.attended||b?.type==='look'&&Math.max(Math.abs(dx),Math.abs(dy))<=(b.radius??3))&&(dx||dy);
-      return {id:e.id,name:def?.name??e.id,x:e.x,y:e.y,label:a.label,progress:a.progress,hidden:e.id===this.playerId&&this.changes.playerHidden,
+      return {id:e.id,name:def?.name??e.id,x:e.x,y:e.y,label:a.label,progress:a.progress,workVisual:a.visual,workTarget:a.target,hidden:e.id===this.playerId&&this.changes.playerHidden,
         stepMs:b&&b.type!=='fixed'&&b.type!=='look'?ticksPerStep(this.speedOf(e.id))*300:undefined,
         look:watching?(Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down')) as Direction:this.faces.get(this.mapId+':'+e.id)};
     });
@@ -468,6 +481,7 @@ export class Game{
   tick():GameEvent[]{
     this.idle();this.hold();
     const before=this.position,events:GameEvent[]=[...this.sim.tick()];
+    this.advancePlacements(events);
     this.takeUsed(events);
     if(this.clock?.enabled)this.clock.hour=advanceHour(this.clock.hour,TICK_MS,this.clock.dayLengthMs);
     else if(!this.clock)this.routineHour=advanceHour(this.routineHour,TICK_MS,(this.project.routine??defaultRoutine).dayLengthMs);
@@ -488,12 +502,72 @@ export class Game{
     }
     return events;
   }
+  /** The current item at this cell, including the medium tree's visible upper tiles. */
+  placementAt(at:Point):Placed|undefined{
+    return this.planted.filter(p=>p.mapId===this.mapId).sort((a,b)=>b.y-a.y).find(p=>{
+      const stage=stageOf(this.project.economy,p),def=this.project.packs?.find(x=>x.id===stage?.pack)?.props.find(x=>x.id===stage?.prop);
+      if(!stage?.objectType)return false;
+      if(!def)return key(p)===key(at);
+      const b=propBounds(def,p.x,p.y);return at.x+.5>=b.left&&at.x+.5<b.left+def.w&&at.y+.5>=b.top&&at.y+.5<b.bottom;
+    });
+  }
+  placementActions(id:string){
+    const p=this.planted.find(p=>p.id===id&&p.mapId===this.mapId),stage=p&&stageOf(this.project.economy,p);
+    if(!stage?.objectType)return [];
+    return (this.rules.objectTypes.find(t=>t.id===stage.objectType)?.interactions??[]).filter(a=>!p?.remaining||a.id!==stage.advanceOn);
+  }
+  placementStatus(id:string){
+    const p=this.planted.find(p=>p.id===id&&p.mapId===this.mapId);
+    return p?.remaining?'Crescendo…':undefined;
+  }
+  placeItem(item:string,at:Point){
+    const def=this.project.economy?.items.find(i=>i.id===item),store=this.store,map=this.map;
+    if(!def?.placement||!store||(store.inventory[item]??0)<1)throw Error('Este item não está disponível para colocar.');
+    if(!validPoint(at,map.width,map.height))throw Error('Escolha um ponto dentro do mapa.');
+    const c=collisionOf(this.project,map,map.objects??[]);
+    const occupied=[...map.objects??[],...map.packProps??[],...map.links??[],...this.sim.state().world.entities];
+    if(c.mask(at.x,at.y)!==0||occupied.some(p=>key(p)===key(at))||this.planted.some(p=>p.mapId===this.mapId&&key(p)===key(at)))throw Error('Escolha um chão livre.');
+    const id='placed-'+this.sim.state().world.tick+'-'+at.x+'-'+at.y+'-'+map.id;
+    if(this.planted.some(p=>p.id===id)||this.known(id))throw Error('Este lugar já está ocupado.');
+    this.changesOf();this.planted.push({id,item,mapId:this.mapId,x:at.x,y:at.y,stage:0});
+    if(store.inventory[item]===1)delete store.inventory[item];else store.inventory[item]--;
+    this.remap();return id;
+  }
+  orderPlacement(agentId:string,id:string,interaction:string){
+    if(!this.placementActions(id).some(a=>a.id===interaction))throw Error('Esta ação não está disponível agora.');
+    if(this.sim.state().orders.some(o=>(o.status==='active'||o.status==='queued')&&o.input.kind==='interact'&&o.input.objectId===id))throw Error('Já existe uma ordem para este item.');
+    this.sim.order({kind:'interact',agentId,objectId:id,interaction,priority:100});
+    this.attend(null);
+  }
+  private advancePlacements(events:GameEvent[]){
+    let changed=false;
+    // Timers advance only on simulation ticks, including while looking at another map.
+    for(const p of this.planted){
+      if(p.remaining===undefined)continue;
+      if(--p.remaining>0)continue;
+      // Do not grow a new obstacle through a character currently on this cell.
+      const sim=this.sims.get(p.mapId);
+      if(sim?.state().world.entities.some(e=>key(e)===key(p))){p.remaining=1;continue;}
+      delete p.remaining;p.stage++;changed=true;
+    }
+    const done=new Set(events.flatMap(e=>e.type==='order.done'?[e.seq]:[]));
+    for(const o of this.sim.state().orders){
+      if(!done.has(o.seq)||o.input.kind!=='interact')continue;
+      const input=o.input,p=this.planted.find(p=>p.id===input.objectId&&p.mapId===this.mapId);
+      const s=p&&stageOf(this.project.economy,p);
+      if(!p||!s)continue;
+      if(input.interaction===s.removeOn){this.planted=this.planted.filter(x=>x!==p);changed=true;}
+      else if(input.interaction===s.advanceOn&&p.remaining===undefined){p.remaining=s.waitTicks; }
+    }
+    if(changed)this.remap();
+  }
   /** Art that was used up (a tree that was cut) leaves the map. */
   private takeUsed(events:GameEvent[]){
     const done=new Set(events.flatMap(e=>e.type==='order.done'?[e.seq]:[]));if(!done.size)return;
     const used=this.sim.state().orders.flatMap(o=>done.has(o.seq)&&o.input.kind==='interact'&&o.input.objectId.startsWith('tag-')?[o.input.objectId]:[]);
     if(!used.length)return;
     const c=this.changesOf();c.removed.push(...used.filter(id=>!c.removed.includes(id)));
+    this.planted=this.planted.filter(p=>p.mapId!==this.mapId||!used.includes('tag-p-'+p.id));
     this.remap();
   }
   /** keep: map startup recipes replay on every entry and must not rewind a running clock. */
@@ -655,5 +729,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

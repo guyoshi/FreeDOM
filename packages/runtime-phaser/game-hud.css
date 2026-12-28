@@ -97,3 +97,6 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh .gh-opt:disabled{opacity:.45}
 .gh-volume{width:90px}
 .gh-level-n{min-width:20px;text-align:center}
+.gh-item-art{width:42px;height:42px;object-fit:contain;image-rendering:pixelated;display:inline-block;vertical-align:middle}
+.gh-item-art.big{width:104px;height:104px}
+.gh-confirm:has(.gh-pill),.gh-confirm:has(.gh-grow){width:max-content;max-width:90%;padding:10px 16px;gap:12px;color:white}
