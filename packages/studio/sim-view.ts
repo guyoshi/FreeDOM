@@ -69,7 +69,7 @@ export function simView(app:App):Node[]{
   const fresh=()=>{game=new Game(doc.project,doc.rules);built=signature;log.length=0;selected=game.playerId;resetEventState();};
   if(signature!==built||!game){try{game=null;fresh();}catch(e){app.message(e);return [h('div',{className:'panel'},h('p',{},'O teste não pôde começar.'),iconButton('back','Voltar ao mapa',()=>app.go('scene'),{},true))];}}
   /* `canvas` is the box of the whole map (camera, pointer, anchors); `surface` only paints the part on screen. */
-  const canvas=h('div',{className:'world'}),surface=h('canvas'),night=h('canvas',{className:'night'}),above=h('canvas',{className:'above'}),tip=h('div',{className:'order-tip',hidden:true}),info=h('div'),logList=h('ul',{className:'log'});
+  const canvas=h('div',{className:'world'}),surface=h('canvas'),floor=h('canvas',{className:'ground'}),night=h('canvas',{className:'night'}),above=h('canvas',{className:'above'}),tip=h('div',{className:'order-tip',hidden:true}),info=h('div'),logList=h('ul',{className:'log'});
   const orders=systemsOn().includes('orders'),names=()=>new Map(game!.characters().map(c=>[c.id,c.name]));
   game!.variables=()=>eventRunner().read();
   const effects=overlays=screenEffects(()=>canvas),hops=new Map<string,number>();
@@ -230,10 +230,10 @@ export function simView(app:App):Node[]{
   };
   const draw=(seconds=0,force=true)=>{const view=frameView(),light=ambient||skyNow();rainNow();if(!view)return;const g=game!,list=actors(seconds).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,view,light,playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[fx.busy(g,list),loot.busy(),need.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
     // The box keeps the map's own proportion, so tiles and characters are never stretched.
-    const over=drawScene(surface,doc.project,openGates(g.map,list),{layers:{light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:!doc.project.economy,selected,houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined});fx.draw(over,g,list);/* Name tags and balloons are fixed-size on screen: the count goes above them. */const px=g.map.width*g.map.tileSize/(canvas.clientWidth||g.map.width*g.map.tileSize);loot.draw(over,g.map.tileSize,list,id=>doc.project.economy?(alertOf(id)?84:36)*px:0);need.draw(over,g.map.tileSize,list,g.map.width*g.map.tileSize);};
+    const over=drawScene(surface,doc.project,openGates(g.map,list),{layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:!doc.project.economy,selected,houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined});fx.draw(over,g,list);/* Name tags and balloons are fixed-size on screen: the count goes above them. */const px=g.map.width*g.map.tileSize/(canvas.clientWidth||g.map.width*g.map.tileSize);loot.draw(over,g.map.tileSize,list,id=>doc.project.economy?(alertOf(id)?84:36)*px:0);need.draw(over,g.map.tileSize,list,g.map.width*g.map.tileSize);};
   let ambient='';
   app.repaint=()=>draw();
-  canvas.append(surface,night,above);
+  canvas.append(floor,surface,night,above);
   /** The part of the map being painted, kept while the screen stays inside it so panning is cheap. */
   let seen:{x:number;y:number;w:number;h:number;scale:number;map:string}|undefined;
   const frameView=()=>{
@@ -246,7 +246,7 @@ export function simView(app:App):Node[]{
       const x=Math.max(0,left-3),y=Math.max(0,top-3),w=Math.min(map.width,right+3)-x,h=Math.min(map.height,bottom+3)-y;
       seen={x,y,w,h,map:game!.mapId,scale:Math.min(sharp,4096/(w*map.tileSize),4096/(h*map.tileSize))};
     }
-    for(const layer of [surface,night,above])Object.assign(layer.style,{left:seen.x/map.width*100+'%',top:seen.y/map.height*100+'%',width:seen.w/map.width*100+'%',height:seen.h/map.height*100+'%'});
+    for(const layer of [floor,surface,night,above])Object.assign(layer.style,{left:seen.x/map.width*100+'%',top:seen.y/map.height*100+'%',width:seen.w/map.width*100+'%',height:seen.h/map.height*100+'%'});
     return seen;
   };
   /* The sky: daylight by the game clock, darker under rain; it changes gradually. */

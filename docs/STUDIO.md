@@ -306,5 +306,6 @@ A ilha 128×128 é gerada por `node examples/island/map128.ts <projeto> --write`
 ## Desempenho
 
 - Jogo: o chão é pintado em pedaços e o próximo é preparado antes de a câmera chegar. À noite a luz fica numa camada própria, misturada pelo navegador, e nomes e balões ficam acima dela.
+- Memória: pedaços de chão iguais (mar, campo liso) dividem a mesma imagem, o total guardado tem limite e toda água se move no mesmo ritmo. No jogo o chão tem camada própria, repintada só quando muda.
 - Configurações do jogo, seção Desempenho: imagem Nítida ou Leve; luz de postes e fogo ligada ou desligada.
 - Editor: só a parte visível é desenhada. De longe (menos de 14 px por célula) aparece o chão em cores lisas e o que bloqueia passagem, sem luz, nomes, régua ou detalhes. O zoom vai até 8%.

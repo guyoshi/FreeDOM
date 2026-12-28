@@ -10,7 +10,7 @@ import type {Character} from '../core/characters.ts';
 import type {Tileset} from '../core/tileset.ts';
 import {propFrame,propBounds} from '../core/tileset-pack.ts';
 import {drawGround} from '../runtime-phaser/pack-ground.ts';
-import {drawGroundView,drawGroundFar,warmGround} from '../runtime-phaser/ground-cache.ts';
+import {groundView,drawGroundFar,warmGround} from '../runtime-phaser/ground-cache.ts';
 import type {View} from '../runtime-phaser/ground-cache.ts';
 const tileColors:Record<string,string>={water:'#4fb0e0',sand:'#ecd59a',grass:'#8fd16f',path:'#d9b46b',tree:'#3f9a55',stone:'#9a97ad'};
 const objectColors=['#ff8a7a','#ffc94d','#b9a2ff','#7ee0ff','#c98f55','#f48fd0'];
@@ -75,7 +75,7 @@ function bitten(food:{icon?:string;image?:string},bites:number){
   for(const [x,y] of [[88,26],[10,40],[62,4]].slice(0,bites))for(const [dx,dy,r] of [[0,0,17],[-9,15,10],[7,-13,10]]){c.beginPath();c.arc(x+dx,y+dy,r,0,Math.PI*2);c.fill();}
   meals.set(id!,out);return out;
 }
-export type DrawOptions={/** Residents' houses, with their choices. */ houses?:{x:number;y:number;house:import('../core/houses.ts').House;/** 0 closed, 1 half, 2 open. */door?:number}[];fruits?:ReturnType<import('../core/orchard.ts').Orchard['visuals']>;/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:{x:number;y:number;w:number;h:number;kind:'ok'|'bad'|'site';icon:string;image?:string}[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string;/** Draw only this part of the map: cells, and canvas pixels per map pixel. */ view?:View;/** Light and on-screen labels on their own canvases, stacked by the page (the GPU blends them). */ layers?:{light:HTMLCanvasElement;top:HTMLCanvasElement};/** Zoomed far out: flat ground, no small scenery, no labels. */ far?:boolean;/** false: night without the pools of light. */ lamps?:boolean};
+export type DrawOptions={/** Residents' houses, with their choices. */ houses?:{x:number;y:number;house:import('../core/houses.ts').House;/** 0 closed, 1 half, 2 open. */door?:number}[];fruits?:ReturnType<import('../core/orchard.ts').Orchard['visuals']>;/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:{x:number;y:number;w:number;h:number;kind:'ok'|'bad'|'site';icon:string;image?:string}[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string;/** Draw only this part of the map: cells, and canvas pixels per map pixel. */ view?:View;/** Light and on-screen labels on their own canvases, stacked by the page (the GPU blends them). */ layers?:{light:HTMLCanvasElement;top:HTMLCanvasElement;ground?:HTMLCanvasElement};/** Zoomed far out: flat ground, no small scenery, no labels. */ far?:boolean;/** false: night without the pools of light. */ lamps?:boolean};
 /** Paints one piece of ground around the view ahead of the camera. */
 export function warmScene(project:Project,s:Scene,view:View){
   return warmGround(project,s,src=>{const img=imageOf({image:src});return img.complete&&img.naturalWidth?img:undefined;},performance.now(),s.hiddenLayers??[],view);
@@ -100,9 +100,13 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   layer(s.tiles,false);
   const packs=new Map((project.packs??[]).map(p=>[p.id,p]));
   const packImage=(src:string)=>{const img=imageOf({image:src});return img.complete&&img.naturalWidth?img:undefined;};
+  // With its own canvas the ground stays on the video card and is repainted only when it changes.
+  const floor=options.layers?.ground,split=!!floor&&!!view&&!options.far&&!s.tiles.some(Boolean);
+  if(floor)floor.style.display=split?'':'none';
+  const ground=view&&!options.far?groundView(project,s,packImage,performance.now(),s.hiddenLayers??[],view):undefined;
   if(options.far)drawGroundFar(g,project,s,packImage,s.hiddenLayers??[]);
-  else if(view)drawGroundView(g,project,s,packImage,performance.now(),s.hiddenLayers??[],view);
-  else drawGround(g,project,s,packImage,performance.now(),s.hiddenLayers);
+  else if(ground&&!split)ground.paint(g);
+  else if(!view)drawGround(g,project,s,packImage,performance.now(),s.hiddenLayers);
   // Flat decorations (flowers) lie on the floor, under everything that stands.
   const drawPackProp=(p:{id:string;pack:string;prop:string;x:number;y:number})=>{
     const pack=packs.get(p.pack),base=pack?.props.find(d=>d.id===p.prop),working=base?.workingProp&&options.actors?.some(a=>a.workTarget?.x===p.x&&a.workTarget.y===p.y&&(a.progress??0)>=.45);
@@ -237,14 +241,16 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   over.forEach(f=>f());
   const ambient=options.ambient??(options.lights?s.light?.ambient:undefined);
   const night=ambient&&ambient.toLowerCase()!=='#ffffff'&&!options.far?ambient:undefined;
+  let glow:{key:string;paint:(on:CanvasRenderingContext2D)=>void}|undefined;
   if(night){
     const lamps=options.lamps===false?[]:lampsOf(project,s).filter(l=>seen(l.x,l.y,l.radius+1));
     const area={x:view?.x??0,y:view?.y??0,w:view?.w??s.width,h:view?.h??s.height};
     // A warm breath around each flame and lamp; stronger the darker it is.
     const dark=1-parseInt(night.slice(1,3),16)/255;
-    const warmth=()=>{g.globalCompositeOperation='lighter';
-      for(const l of lamps){const x=(l.x+.5)*t,y=(l.y+.5)*t,r=l.radius*t*.55,warm=g.createRadialGradient(x,y,0,x,y,r);warm.addColorStop(0,'rgba(255,150,50,'+(.22*dark).toFixed(3)+')');warm.addColorStop(1,'rgba(255,150,50,0)');g.fillStyle=warm;g.fillRect(x-r,y-r,r*2,r*2);}
-      g.globalCompositeOperation='source-over';};
+    const warmth=(on=g,blend:GlobalCompositeOperation=split?'source-atop':'lighter')=>{on.globalCompositeOperation=blend;
+      for(const l of lamps){const x=(l.x+.5)*t,y=(l.y+.5)*t,r=l.radius*t*.55,warm=on.createRadialGradient(x,y,0,x,y,r);warm.addColorStop(0,'rgba(255,150,50,'+(.22*dark).toFixed(3)+')');warm.addColorStop(1,'rgba(255,150,50,0)');on.fillStyle=warm;on.fillRect(x-r,y-r,r*2,r*2);}
+      on.globalCompositeOperation='source-over';};
+    if(split)glow={key:JSON.stringify([dark.toFixed(2),lamps.map(l=>[l.x,l.y,l.radius])]),paint:on=>warmth(on,'lighter')};
     const layer=options.layers?.light;
     if(layer){
       // Redrawn only when the light itself changes, not every time somebody takes a step.
@@ -257,6 +263,14 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       const shade=lightMap(s,night,lamps,area);
       g.globalCompositeOperation='multiply';g.imageSmoothingEnabled=true;g.drawImage(shade,area.x*t,area.y*t,area.w*t,area.h*t);
       g.globalCompositeOperation='source-over';g.imageSmoothingEnabled=false;warmth();
+    }
+  }
+  if(split&&floor&&ground&&view){
+    const sign=[canvas.width,canvas.height,view.x,view.y,view.w,view.h,ground.sign,glow?.key??''].join(';');
+    if(floor.dataset.sign!==sign){
+      floor.width=canvas.width;floor.height=canvas.height;floor.dataset.sign=sign;
+      const under=floor.getContext('2d')!;under.setTransform(floor.width/(view.w*t),0,0,floor.height/(view.h*t),-view.x*t*view.scale,-view.y*t*view.scale);under.imageSmoothingEnabled=false;
+      ground.paint(under);glow?.paint(under);
     }
   }
   if(options.layers){const show=night?'':'none';options.layers.light.style.display=show;options.layers.top.style.display=show;}

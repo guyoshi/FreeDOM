@@ -4,9 +4,26 @@ import {drawGround} from './pack-ground.ts';
 import {nestingOrder} from '../core/organic-border.ts';
 import type {Project,Scene} from '../core/model.ts';
 export type View={x:number;y:number;w:number;h:number;scale:number};
-const CHUNK=16,MARGIN=5,KEEP=80;
-const cache=new Map<string,{key:string;layer:HTMLCanvasElement}>();
+const CHUNK=16,MARGIN=5,BUDGET=56*1024*1024,
+  /** Draws a picture is safe after its last use: longer than one turn of the water. Counted in
+   * draws, not seconds, so a slow machine does not throw away what it is showing. */
+  RECENT=90;
+/** Pictures are kept by what is in them, so equal pieces (open sea, plain grass) share one.
+ * Least recently used first. */
+const cache=new Map<string,{layer:HTMLCanvasElement;serial:number;bytes:number;used:number}>();
+/** Which picture each position of each map last showed. */
+const places=new Map<string,string>();
+let held=0,serial=0,draws=0;
 const facts=new WeakMap<object,{organic:boolean;order:string[];animated:Map<string,number>}>();
+const stepped=new WeakMap<object,Project>();
+/** All water moves to one beat (the slowest): two speeds in one piece would need a picture for
+ * every pair of their frames. */
+function oneBeat(project:Project){
+  let out=stepped.get(project);if(out)return out;
+  const speeds=(project.packs??[]).flatMap(p=>p.materials.filter(m=>m.frames>1&&m.fps>0).map(m=>m.fps)),beat=Math.min(...speeds);
+  out=speeds.some(fps=>fps!==beat)?{...project,packs:project.packs!.map(p=>({...p,materials:p.materials.map(m=>m.frames>1&&m.fps>0?{...m,fps:beat}:m)}))}:project;
+  stepped.set(project,out);return out;
+}
 function about(project:Project,s:Scene){
   const grid=s.materials??[];let found=facts.get(grid);
   if(found)return found;
@@ -20,7 +37,8 @@ function about(project:Project,s:Scene){
 }
 type Source=(src:string)=>CanvasImageSource|undefined;
 /** Paints one square piece if what is in it changed; says whether it had to. */
-function pieces(project:Project,s:Scene,imageOf:Source,now:number,hidden:readonly string[]){
+function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly string[]){
+  const project=oneBeat(source);
   const t=s.tileSize,whole=about(project,s);
   const loaded=(project.packs??[]).reduce((n,p)=>n+p.images.filter(i=>imageOf(i.src)).length,0);
   const frames=new Map((project.packs??[]).flatMap(p=>p.materials.filter(m=>m.frames>1&&m.fps>0).map(m=>[p.id+':'+m.id,Math.floor(now/1000*m.fps)%m.frames] as const)));
@@ -31,42 +49,55 @@ function pieces(project:Project,s:Scene,imageOf:Source,now:number,hidden:readonl
     const materials=crop(s.materials),overlays=crop(s.overlays);
     const inside=(p:{x:number;y:number})=>p.x>=left&&p.y>=top&&p.x<right&&p.y<bottom;
     const curves=(s.curves??[]).filter(inside).map(c=>({...c,x:c.x-left,y:c.y-top}));
-    const paths=(s.paths??[]).map(p=>({...p,points:p.points.map(q=>({...q,x:q.x-left,y:q.y-top}))}));
+    // Only the paths that come near this piece; the others would cost a picture for nothing.
+    const paths=(s.paths??[]).filter(p=>{
+      const reach=p.width+2,xs=p.points.map(q=>q.x),ys=p.points.map(q=>q.y);
+      return Math.max(...xs)>=left-reach&&Math.min(...xs)<=right+reach&&Math.max(...ys)>=top-reach&&Math.min(...ys)<=bottom+reach;
+    }).map(p=>({...p,points:p.points.map(q=>({...q,x:q.x-left,y:q.y-top}))}));
     const moving=[...new Set([...materials??[],...overlays??[]])].filter(ref=>frames.has(ref)).map(ref=>ref+'='+frames.get(ref)).join();
-    const id=s.id+'@'+cx+','+cy,slot=id+'|'+moving;
-    const key=[loaded,hidden.join(),materials?.join(),overlays?.join(),JSON.stringify(curves),JSON.stringify(paths)].join(';');
-    let entry=cache.get(slot);const painted=entry?.key!==key;
-    if(!entry||entry.key!==key){
-      const layer=entry?.layer??document.createElement('canvas');
-      const w=Math.min(CHUNK,s.width-cx*CHUNK),h=Math.min(CHUNK,s.height-cy*CHUNK);
-      layer.width=w*t;layer.height=h*t;
+    const w=Math.min(CHUNK,s.width-cx*CHUNK),h=Math.min(CHUNK,s.height-cy*CHUNK);
+    const slot=[s.id,w,h,left-cx*CHUNK,top-cy*CHUNK,width,height,moving,loaded,hidden.join(),materials?.join(),overlays?.join(),JSON.stringify(curves),JSON.stringify(paths)].join(';');
+    let entry=cache.get(slot);const painted=!entry;
+    if(!entry){
+      const layer=document.createElement('canvas');layer.width=w*t;layer.height=h*t;
       const c=layer.getContext('2d')!;c.imageSmoothingEnabled=false;c.translate((left-cx*CHUNK)*t,(top-cy*CHUNK)*t);
-      drawGround(c,project,{...s,id,width,height,materials,overlays,curves,paths},imageOf,now,hidden,whole);
-      entry={key,layer};
+      // One id for every piece: the path composer keeps a single working picture, not one per place.
+      drawGround(c,project,{...s,id:s.id+'#piece',width,height,materials,overlays,curves,paths},imageOf,now,hidden,whole);
+      entry={layer,serial:++serial,bytes:layer.width*layer.height*4,used:0};held+=entry.bytes;
     }
+    entry.used=draws;
     // Most recently used last, so the oldest pieces leave first.
-    cache.delete(slot);cache.set(slot,entry);
-    return {layer:entry.layer,painted};
+    cache.delete(slot);cache.set(slot,entry);places.set(s.id+'@'+cx+','+cy,slot);
+    return {layer:entry.layer,serial:entry.serial,painted};
   };
 }
-const trim=()=>{for(const old of cache.keys()){if(cache.size<=KEEP)break;cache.delete(old);}};
+/** Lets the oldest pictures go while over budget; never one shown a moment ago. */
+function trim(room=0){
+  for(const [slot,entry] of cache){
+    if(held+room<=BUDGET||draws-entry.used<RECENT)break;
+    cache.delete(slot);held-=entry.bytes;entry.layer.width=entry.layer.height=0;
+  }
+}
 function* covering(s:Scene,view:{x:number;y:number;w:number;h:number}){
   for(let cy=Math.max(0,Math.floor(view.y/CHUNK));cy*CHUNK<Math.min(s.height,view.y+view.h);cy++)
   for(let cx=Math.max(0,Math.floor(view.x/CHUNK));cx*CHUNK<Math.min(s.width,view.x+view.w);cx++)yield [cx,cy] as const;
 }
-export function drawGroundView(g:CanvasRenderingContext2D,project:Project,s:Scene,imageOf:Source,now:number,hidden:readonly string[],view:View){
-  const piece=pieces(project,s,imageOf,now,hidden);
-  for(const [cx,cy] of covering(s,view))g.drawImage(piece(cx,cy).layer,cx*CHUNK*s.tileSize,cy*CHUNK*s.tileSize);
+/** The ground in view: a signature that changes only when it looks different, and how to paint it. */
+export function groundView(project:Project,s:Scene,imageOf:Source,now:number,hidden:readonly string[],view:View){
+  draws++;
+  const piece=pieces(project,s,imageOf,now,hidden),shown:{layer:HTMLCanvasElement;serial:number;x:number;y:number}[]=[];
+  for(const [cx,cy] of covering(s,view))shown.push({...piece(cx,cy),x:cx*CHUNK*s.tileSize,y:cy*CHUNK*s.tileSize});
   trim();
+  return {sign:shown.map(p=>p.serial+'@'+p.x+','+p.y).join(),paint:(g:CanvasRenderingContext2D)=>{for(const p of shown)g.drawImage(p.layer,p.x,p.y);}};
 }
 /** Paints, ahead of time, at most one piece just outside the view that was never painted, so
  * panning does not stop to paint. Cheap when there is nothing to do. */
 export function warmGround(project:Project,s:Scene,imageOf:Source,now:number,hidden:readonly string[],view:View){
-  if(cache.size>=KEEP)for(const old of cache.keys()){cache.delete(old);if(cache.size<KEEP-4)break;}
+  const piece=pieces(project,s,imageOf,now,hidden);
   for(const [cx,cy] of covering(s,{x:view.x-CHUNK/2,y:view.y-CHUNK/2,w:view.w+CHUNK,h:view.h+CHUNK})){
-    const id=s.id+'@'+cx+','+cy+'|';
-    if([...cache.keys()].some(slot=>slot.startsWith(id)))continue;
-    pieces(project,s,imageOf,now,hidden)(cx,cy);return true;
+    const slot=places.get(s.id+'@'+cx+','+cy);if(slot&&cache.has(slot))continue;
+    const room=(CHUNK*s.tileSize)**2*4;trim(room);if(held+room>BUDGET)return false;
+    if(piece(cx,cy).painted)return true;
   }
   return false;
 }
