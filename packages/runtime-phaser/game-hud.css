@@ -133,3 +133,37 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 body:not([data-device=pad]) .gh .gh-confirm.gh-confirm:has(.gh-pill,.gh-grow):not([hidden]){display:flex!important}
 .gh-wrapped{font-size:30px}
 .gh-recipes.plant{grid-auto-rows:minmax(96px,auto)}
+.gh-window.gh-config.gh-housewin{width:1100px;height:720px;top:calc(50% - 360px)}
+.gh-housewin .gh-tabs{justify-content:center}
+.gh-house{display:flex;gap:18px;min-height:0;flex:1}
+.gh-house-board{position:relative;flex:none;align-self:center;margin-inline:auto;border:3px solid var(--gk-ink);border-radius:8px}
+.gh-house-picture{position:absolute;inset:0;width:100%;height:100%;border-radius:5px}
+.gh-house-grid{position:absolute;inset:0;display:grid}
+.gh button.gh-house-cell{background:transparent;border:1px dashed #211d3a30;border-radius:4px;padding:0;min-width:0;min-height:0}
+.gh button.gh-house-cell.ok{background:#4fd67a40}
+.gh button.gh-house-cell.bad{background:#e5533f38}
+.gh button.gh-house-cell:hover,.gh button.gh-house-cell:focus-visible{border:3px solid var(--gk-accent);box-shadow:0 0 0 2px var(--gk-ink)}
+.gh-house-panel{width:460px;flex:none;display:flex;flex-direction:column;gap:8px;min-height:0;overflow-y:auto;scrollbar-width:thin;padding:4px;font:800 14px Nunito,sans-serif}
+.gh-house-panel .gh-opts,.gh-house-foot{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.gh-house-foot{justify-content:space-between;font:800 14px Nunito,sans-serif}
+.gh .gh-opt.gh-swatch{width:36px;height:36px;min-width:0;padding:0;font-size:12px}
+.gh .gh-opt.gh-swatch.on{border-width:4px;box-shadow:0 0 0 2px var(--gk-accent)}
+.gh-house-items{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.gh button.gh-house-item{display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 2px;border:2px solid var(--gk-ink);border-radius:12px;background:#fff;font:800 12px Nunito,sans-serif}
+.gh button.gh-house-item.on{background:var(--gk-accent)}
+.gh-house-item canvas{width:40px;height:40px}
+.gh-house-price{font-size:11px;opacity:.75}
+.gh-housewin .gh-notice.hint{color:var(--gk-ink)}
+.gh-house-view{height:100%;max-height:440px;align-self:center;margin-inline:auto;border:3px solid var(--gk-ink);border-radius:8px}
+.gh-house-go{display:flex;gap:10px;margin-top:auto}
+.gh .gh-house-go .gh-opt{flex:1;padding:12px;font-size:16px}
+.gh-room .gh-house-board{align-self:center;margin:0 auto}
+.gh-room .gh-house-items{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;min-height:78px}
+.gh-room .gh-house-item{width:96px}
+.gh-decor{position:absolute;left:50%;transform:translateX(-50%);bottom:64px;background:var(--gk-panel,#fdf6e3);border:3px solid var(--gk-ink);border-radius:18px;padding:10px 16px;display:flex;flex-direction:column;gap:8px;pointer-events:auto;font:800 14px Nunito,sans-serif;max-width:900px}
+.gh-decor-head{display:flex;gap:16px;align-items:center;justify-content:space-between}
+.gh-decor .gh-house-note.bad{color:#c0392b}
+.gh-decor .gh-house-items{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.gh-decor .gh-house-item{width:88px}
+.gh-decor[hidden]{display:none}
+.gh-decor.top{top:14px;bottom:auto}

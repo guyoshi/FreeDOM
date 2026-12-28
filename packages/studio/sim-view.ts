@@ -26,6 +26,9 @@ import {createNeedFx} from './need-fx.ts';
 import {createGameSfx} from './game-sfx.ts';
 import type {PropFx} from './canvas.ts';
 import {drawScene,cellAt} from './canvas.ts';
+import {yardPicture,artVersion} from '../runtime-phaser/house-art.ts';
+import {newHouse,placeProblem,HOUSE_GROUND,HOUSE_PATH,DOOR_X} from '../core/houses.ts';
+import {doorMotion} from '../runtime-phaser/door-motion.ts';
 import {playEvent,eventRunning,resetEventState,cancelEvent,stage,eventRunner,restoreEventState} from './preview.ts';
 import {previewPort} from './preview-port.ts';
 import {movementPort} from '../core/event-movement.ts';
@@ -111,9 +114,19 @@ export function simView(app:App):Node[]{
     const g=game!,cx=(.5-cam.x/(cam.zoom*100))*g.map.width-.5,cy=(.5-cam.y/(cam.zoom*100))*g.map.height-.5;
     return Math.max(0,Math.min(1,cam.zoom-1.4))*Math.max(0,1-Math.hypot(x-cx,y-cy)/7);
   };
+  /** Residents crossing their doors, and those already inside. */
+  const doors=new Map<string,{house:string;entering:boolean;start:number}>();
+  const doorStep=(id:string,inside:string|undefined)=>{
+    let d=doors.get(id);const now=performance.now();
+    if(inside&&!d?.entering)doors.set(id,d={house:inside,entering:true,start:now});
+    else if(!inside&&d?.entering)doors.set(id,d={house:d.house,entering:false,start:now});
+    if(!d)return;
+    const m=doorMotion(d.entering,now-d.start);if(m.done&&!d.entering){doors.delete(id);return;}
+    return {house:d.house,entering:d.entering,...m};
+  };
   const actors=(seconds:number)=>{
-    const g=game!;
-    return g.characters().map(({eating,site,product,...base})=>{
+    const g=game!,houses=g.houseList();
+    return g.characters().map(({eating,site,product,inside,...base})=>{
       // Eating shows the food itself; a recipe shows the dish; a building carries its own bar.
       const c={...base,...(eating?{label:'',progress:0}:{}),...(product?{label:'',badge:{icon:itemIcon(product),image:itemView(product).image}}:{}),...(site?{label:'',progress:0}:{}),...(eating?{eating:{progress:eating.progress,icon:itemIcon(eating.item),image:itemView(eating.item).image}}:{})};
       // A hop lifts the drawing for a moment.
@@ -123,6 +136,15 @@ export function simView(app:App):Node[]{
       const near=c.workVisual?.motion==='stir'&&c.workTarget?{x:Math.sign(c.workTarget.x-c.x),y:Math.sign(c.workTarget.y-c.y)}:undefined;
       const posed=(x:number,y:number,facing:'down'|'up'|'left'|'right'='down',moving=false)=>({...c,x:x+(pose?.dx??0),y:y-lift+(pose?.dy??0),angle:pose?.angle,scale:pose?.scale,facing,moving});
       if(c.id===g.playerId&&!g.observer&&!eventRunning()){const p=g.precise;shown.set(c.id,{...startGlide(p.x,p.y,g.mapId),facing:'down',until:0});return posed(p.x,p.y);}
+      const door=doorStep(c.id,inside),home=door&&houses.find(h=>h.id===door.house);
+      if(door&&home){
+        // From the cell outside the door to the middle of the doorway.
+        const x=home.x+HOUSE_PATH[0].x+(DOOR_X-HOUSE_PATH[0].x)*Math.min(1,door.into*3),y=home.y+HOUSE_PATH[0].y-door.into*.73;
+        // Past the sill only what shows through the opening is drawn (the mask of the door art).
+        const clip=y<home.y+2.5?{x:home.x+DOOR_X+11/48,y:home.y+3-62/48,w:27/48,h:62/48}:undefined;
+        shown.set(c.id,{...startGlide(x,y,g.mapId),facing:'down',until:0});
+        return {...posed(x,y,door.entering?'up':'down',door.into>0&&door.into<1),label:'',progress:0,badge:undefined,needs:undefined,alpha:door.alpha,clip,depth:home.y+HOUSE_PATH[0].y+.01,hidden:door.entering&&door.done};
+      }
       let at=shown.get(c.id);
       const distance=at?Math.hypot(c.x-at.x,c.y-at.y):0;
       if(!at||jumps(at,c.x,c.y,g.mapId)){at={...startGlide(c.x,c.y,g.mapId),facing:'down',until:0};shown.set(c.id,at);}
@@ -139,6 +161,15 @@ export function simView(app:App):Node[]{
       if(moving&&!paused)sounds.step(c.id,g.surfaceAt({x:Math.round(at.x),y:Math.round(at.y)}),earshot(at.x,at.y));
       return posed(at.x+lean.x,at.y+lean.y,at.facing,moving);
     });
+  };
+  /** Door frame of each house with someone crossing it. */
+  const houseDoors=()=>{const out:Record<string,number>={};for(const d of doors.values()){const m=doorMotion(d.entering,performance.now()-d.start);if(!m.done)out[d.house]=Math.max(out[d.house]??0,m.frame);}return out;};
+  /** The ground of the house being decorated; with something in hand, where it fits. */
+  const yardZones=()=>{
+    const yard=hud?.decorating(),home=yard&&game!.houseList().find(h=>h.id===yard.house);if(!yard||!home)return [];
+    if(!yard.holding)return [{x:home.x,y:home.y,w:HOUSE_GROUND.w,h:HOUSE_GROUND.h,kind:'ok' as const,icon:''}];
+    return Array.from({length:HOUSE_GROUND.w*HOUSE_GROUND.h},(_,n)=>{const x=n%HOUSE_GROUND.w,y=Math.floor(n/HOUSE_GROUND.w);
+      return {x:home.x+x,y:home.y+y,w:1,h:1,kind:placeProblem(home.house,yard.holding,x,y)?'bad' as const:'ok' as const,icon:''};});
   };
   /** The area just dragged stays lit until its order is chosen or dropped. */
   let area:{a:Point;b:Point}|undefined;
@@ -195,9 +226,9 @@ export function simView(app:App):Node[]{
     const held=hud?.placingItem();
     return held&&over&&game!.fitsPlot(held,over)?[{x:over.x,y:over.y,w:1,h:1,kind:'ok' as const,icon:itemIcon(held)}]:[];
   };
-  const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,list,drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[fx.busy(g,list),loot.busy(),need.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
+  const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[fx.busy(g,list),loot.busy(),need.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
     // The box keeps the map's own proportion, so tiles and characters are never stretched.
-    canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.maxHeight='calc(100dvh - 20px)';drawScene(canvas,doc.project,openGates(g.map,list),{actors:list,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:!doc.project.economy,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});fx.draw(canvas,g,list);/* Name tags and balloons are fixed-size on screen: the count goes above them. */const px=g.map.width*g.map.tileSize/(canvas.clientWidth||g.map.width*g.map.tileSize);loot.draw(canvas,g.map.tileSize,list,id=>doc.project.economy?(alertOf(id)?84:36)*px:0);need.draw(canvas,g.map.tileSize,list);};
+    canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.maxHeight='calc(100dvh - 20px)';drawScene(canvas,doc.project,openGates(g.map,list),{actors:list,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:!doc.project.economy,selected,houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});fx.draw(canvas,g,list);/* Name tags and balloons are fixed-size on screen: the count goes above them. */const px=g.map.width*g.map.tileSize/(canvas.clientWidth||g.map.width*g.map.tileSize);loot.draw(canvas,g.map.tileSize,list,id=>doc.project.economy?(alertOf(id)?84:36)*px:0);need.draw(canvas,g.map.tileSize,list);};
   let ambient='';
   app.repaint=()=>draw();
   stage.head=(entityId,speaker)=>{
@@ -424,7 +455,7 @@ export function simView(app:App):Node[]{
   // The cursor says what a click here will do.
   const cursors=createCursors(action=>{const item=game?.rules.tools?.[action];return doc.project.economy?.items.find(i=>i.id===item)?.image;});
   let hover:{cell:Point;x:number;y:number}|undefined,looked=0;
-  const whoAt=(x:number,y:number)=>game!.characters().filter(c=>!c.hidden).map(c=>({id:c.id,at:shown.get(c.id)??c}))
+  const whoAt=(x:number,y:number)=>game!.characters().filter(c=>!c.hidden&&!c.inside).map(c=>({id:c.id,at:shown.get(c.id)??c}))
     .filter(c=>Math.abs(x-c.at.x-.5)<.45&&y>c.at.y-.15&&y<c.at.y+1).sort((a,b)=>b.at.y-a.at.y)[0];
   const padCursor=createPadCursor(canvas);listeners.signal.addEventListener('abort',()=>padCursor.dispose());
   const look=():string=>{
@@ -526,11 +557,18 @@ export function simView(app:App):Node[]{
     tip.hidden=true;
     const g=game!,p=cellAt(canvas,e,g.map),box=canvas.getBoundingClientRect(),cell=box.width/g.map.width;
     if(e.button!==0||paused||eventRunning()||menu.open||hud?.busy())return;
+    const yard=hud?.decorating();
+    if(yard){const home=g.houseList().find(h=>h.id===yard.house);
+      // Clicks outside the house's ground do nothing while decorating it.
+      if(home&&p.x>=home.x&&p.y>=home.y&&p.x<home.x+HOUSE_GROUND.w&&p.y<home.y+HOUSE_GROUND.h)hud!.decorClick(p.x-home.x,p.y-home.y);
+      update();return;}
     if(hud?.build?.placing()){hud.build.click(p);canvas.setPointerCapture(e.pointerId);update();return;}
     const site=g.buildAt(p);
     if(site){
       const at=g.buildSites().find(s=>s.id===site)!,builder=hud?.orderAgent()??g.attending??'';
-      if(at.done){if(at.building.opens)hud?.show(at.building.opens);return;}
+      if(at.done){if(at.building.house&&builder&&g.houseView(site).house.owner===builder){release();try{g.goHome(builder);sounds.play('ordem');log.push((names().get(builder)??builder)+' vai para casa');}catch(err){app.message(err);}update();}else if(at.building.house){const house=g.houseView(site).house,asked=hud?.orderAgent();
+        if(asked&&!house.owner&&!g.housed().includes(asked))hud!.offerHouse(site,asked);
+        else{if(asked)app.message(new Error(house.owner?'Esta casa já tem morador.':(names().get(asked)??asked)+' já tem casa.'));hud?.show('house',site);}}else if(at.building.opens)hud?.show(at.building.opens);return;}
       hud?.build?.focus(site);
       if(builder&&(g.observer||builder!==g.playerId)){
         release();try{g.assignBuilder(site,builder);sounds.play('ordem');log.push((names().get(builder)??builder)+' vai construir');}catch(err){app.message(err);}
@@ -539,7 +577,7 @@ export function simView(app:App):Node[]{
       return;
     }
     const onSomeone=()=>{const x=(e.clientX-box.left)/cell,y=(e.clientY-box.top)/cell;
-      return g.characters().filter(c=>!c.hidden&&(g.observer||c.id!==g.playerId)).map(c=>({id:c.id,at:shown.get(c.id)??c}))
+      return g.characters().filter(c=>!c.hidden&&!c.inside&&(g.observer||c.id!==g.playerId)).map(c=>({id:c.id,at:shown.get(c.id)??c}))
         .find(c=>Math.abs(x-c.at.x-.5)<.6&&y>c.at.y-.4&&y<c.at.y+1.1);};
     // Something in hand goes to whoever is clicked; on free ground it is set down.
     if(hud?.holding()){
@@ -554,7 +592,7 @@ export function simView(app:App):Node[]{
     try{if(g.playerCollect(p)){update();hud?.update();app.message('Colheita no seu inventário.');return;}}catch(err){app.message(err);return;}
     const x=(e.clientX-box.left)/cell,y=(e.clientY-box.top)/cell;
     // Hit test against what is drawn: the sprite is taller than its cell and may be mid-step.
-    const who=g.characters().filter(c=>!c.hidden).map(c=>({id:c.id,at:shown.get(c.id)??c}))
+    const who=g.characters().filter(c=>!c.hidden&&!c.inside).map(c=>({id:c.id,at:shown.get(c.id)??c}))
       .filter(c=>Math.abs(x-c.at.x-.5)<.45&&y>c.at.y-.15&&y<c.at.y+1).sort((a,b)=>b.at.y-a.at.y)[0];
     // A click on an empty hole offers the seeds that fit it.
     if(hud&&!who&&g.emptyPlot(p)){
@@ -642,7 +680,8 @@ export function simView(app:App):Node[]{
       bond:(from,to)=>game!.bond(from,to).label,
       reacted:(id,item)=>{const t=game!.tastesKnown(id).find(k=>k.item===item);rumble('presente');app.message(`${names().get(id)??id} ${TASTE_REACTION[t?.taste??'neutral']}: ${itemName(item)}.`);},
       anchor:id=>{const g=game!,who=shown.get(id),box=canvas.getBoundingClientRect(),frame=viewport.getBoundingClientRect();
-        if(!who||!box.width)return;
+        // No name over someone who is behind a closed door.
+        const d=doors.get(id);if(!who||!box.width||d?.entering&&doorMotion(true,performance.now()-d.start).done)return;
         const cell=box.width/g.map.width;return {x:box.left-frame.left+who.x*cell,y:box.top-frame.top+who.y*cell,cell};},
       clock:()=>({day:game!.day,hour:game!.hour}),
       zoom:by=>{cam.tzoom*=by>0?1.2:1/1.2;clampCam();},
@@ -656,6 +695,9 @@ export function simView(app:App):Node[]{
       menu:{save:()=>{try{saveNow();}catch(e){app.message(e);}},resume:()=>{paused=false;start();},
         exit:app.player?{label:'Sair para o início',run:()=>{if(confirm('Sair? O que não foi salvo se perde.'))location.reload();}}:{label:'Sair do teste',run:stopTest}},
       buy:(currency,offer,to)=>game!.buyItem(currency,offer,to),
+      houses:{view:id=>game!.houseView(id),act:(id,action)=>{game!.houseAct(id,action);sounds.play('colocar');update();},
+        stock:()=>game!.houseStock,buy:item=>{game!.buyForHouse(item);sounds.play('coletar');update();},demolish:id=>{game!.demolishHouse(id);sounds.play('colocar');update();},housed:()=>game!.housed(),low:id=>(game!.houseList().find(h=>h.id===id)?.y??0)>game!.map.height/2,
+        coins:()=>game!.store?.money[economy.currencies[0]?.id??'']??0,people:()=>game!.characters().map(c=>({id:c.id,name:c.name}))},
       build:economy.buildings?.length||economy.items.some(i=>i.piece)?{
         ...fenceHost(),
         stock:(item,carried)=>{const g=game!,store=g.store!;return (store.inventory[item]??0)+(store.warehouse[item]??0)+(carried?Object.values(g.sim.state().agents).reduce((n,a)=>n+(a.inventory[item]??0),0):0);},
@@ -666,7 +708,7 @@ export function simView(app:App):Node[]{
           for(const id of ids)if(!now.includes(id))g.assignBuilder(site,id);
           update();},
         item:itemView,
-        art:b=>{const pack=doc.project.packs?.find(q=>q.id===b.pack),prop=pack?.props.find(q=>q.id===b.prop),image=pack?.images.find(i=>i.id===prop?.image);
+        art:b=>{if(b.house)return yardPicture(newHouse(),false).toDataURL();const pack=doc.project.packs?.find(q=>q.id===b.pack),prop=pack?.props.find(q=>q.id===b.prop),image=pack?.images.find(i=>i.id===prop?.image);
           return prop&&image&&image.columns===prop.w&&image.rows===prop.h?image.src:undefined;},
         origin:()=>{const g=game!,box=canvas.getBoundingClientRect(),frame=viewport.getBoundingClientRect();if(!box.width)return;
           return {x:box.left-frame.left,y:box.top-frame.top,cell:box.width/g.map.width,width:g.map.width,height:g.map.height};}

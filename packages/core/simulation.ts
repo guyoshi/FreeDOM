@@ -102,6 +102,10 @@ export class Simulation{
   snapshot():SimSave{return structuredClone({schemaVersion:2 as const,world:this.world.snapshot(),agents:this.agents,cooldowns:this.cooldowns,orders:this.queue.orders,nextSeq:this.queue.nextSeq});}
   private share(a:Agent,id:string){const r=this.rules.attributes.find(x=>x.id===id)!;return (a.attributes[id]??r.initial)/r.max;}
   private isRest(input:OrderInput){const n=this.rules.needs;return !!n&&input.kind==='interact'&&input.interaction===n.rest.interaction;}
+  /** Each resident's own house, as a rest spot: agent id to object id. Only its owner rests there. */ homes:Record<string,string>={};
+  private open(o:{id:string},agentId:string){return !o.id.startsWith('casa-')||this.homes[agentId]===o.id;}
+  /** The rest spot a character is using right now. */
+  restingAt(id:string):string|undefined{const o=this.queue.activeFor(id);return o&&o.progress>0&&this.isRest(o.input)&&o.input.kind==='interact'?o.input.objectId:undefined;}
   /** Benches, and anything else that offers the rest action (the campfire). */
   private restSpot(o:{type:string}){const n=this.rules.needs!;return o.type===n.rest.objectType||!!this.rules.objectTypes.find(t=>t.id===o.type)?.interactions.some(i=>i.id===n.rest.interaction);}
   private slow(a:Agent){const n=this.rules.needs;return !!n&&(this.share(a,n.energy)<LOW||this.share(a,n.food)<LOW);}
@@ -128,7 +132,7 @@ export class Simulation{
   private needsTick(){
     const n=this.rules.needs!,tick=this.world.snapshot().tick;
     const rule=(id:string)=>this.rules.attributes.find(r=>r.id===id)!,energy=rule(n.energy),food=rule(n.food);
-    const bench=(agentId:string)=>[...this.objects.values()].some(o=>this.restSpot(o)&&(!this.queue.reservedBy(o.id)||this.queue.activeFor(agentId)?.input.kind==='interact'));
+    const bench=(agentId:string)=>[...this.objects.values()].some(o=>this.restSpot(o)&&this.open(o,agentId)&&(!this.queue.reservedBy(o.id)||this.queue.activeFor(agentId)?.input.kind==='interact'));
     for(const [id,a] of Object.entries(this.agents)){
       const change=(r:typeof energy,by:number)=>{a.attributes[r.id]=Math.max(0,Math.min(r.max,(a.attributes[r.id]??r.initial)+by));};
       const o=this.queue.activeFor(id),resting=!!o&&this.isRest(o.input),working=!!o&&!resting&&o.progress>0,walking=!!o&&!resting&&!working&&!o.waited;
@@ -153,6 +157,7 @@ export class Simulation{
     if(input.agentId&&!this.agents[input.agentId])throw Error('Unknown agent: '+input.agentId);
     const worker=input.agentId?this.agents[input.agentId]:undefined;
     if(worker&&input.kind!=='move'&&!this.isRest(input)&&this.refusal(worker))throw Error('Não vai agora: está '+this.refusal(worker));
+    if(input.kind==='interact'&&input.agentId&&!this.open({id:input.objectId},input.agentId))throw Error('Esta não é a casa dele.');
     // Being asked for something else ends a rest taken on its own.
     if(worker)for(const o of [...this.queue.orders])if(o.auto&&(o.assignee??o.input.agentId)===input.agentId&&this.isRest(o.input)&&!worker.states.exhausted)this.queue.cancel(o.seq);
     if(input.kind==='interact'&&!this.interaction(input.objectId,input.interaction))throw Error('Unknown interaction: '+input.objectId+'.'+input.interaction);
@@ -320,8 +325,8 @@ export class Simulation{
       const n=this.rules.needs;
       if(n&&(a.states.exhausted||this.share(a,n.energy)<LOW)){
         const distance=(o:Point)=>Math.abs(o.x-position.x)+Math.abs(o.y-position.y);
-        const bench=[...this.objects.values()].filter(o=>this.restSpot(o)&&!this.queue.reservedBy(o.id)&&!this.queue.orders.some(q=>q.status==='queued'&&q.input.kind==='interact'&&q.input.objectId===o.id))
-          .sort((x,y)=>distance(x)-distance(y)||(x.id<y.id?-1:1))[0];
+        const bench=[...this.objects.values()].filter(o=>this.restSpot(o)&&this.open(o,agentId)&&!this.queue.reservedBy(o.id)&&!this.queue.orders.some(q=>q.status==='queued'&&q.input.kind==='interact'&&q.input.objectId===o.id))
+          .sort((x,y)=>Number(y.id===this.homes[agentId])-Number(x.id===this.homes[agentId])||distance(x)-distance(y)||(x.id<y.id?-1:1))[0];
         if(bench){this.queue.add({kind:'interact',agentId,objectId:bench.id,interaction:n.rest.interaction,priority:60},true);continue;}
       }
       for(const rule of wants){

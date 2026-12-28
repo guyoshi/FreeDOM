@@ -1,7 +1,9 @@
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
 import {accepts,buy,newStore,sell,storeSchema,transfer,exchange,remapItemCounts} from './storage.ts';
 import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
-import {areaCells,baseOf,buildSchema,doorOf,missingFor,withBuilds,BUILD_RATES,BUILD_SKILL} from './construction.ts';
+import {actHouse,housesSchema,itemOf,newHouse,noHouses,HOUSE_PATH,buyHouseItem,dropHouse} from './houses.ts';
+import type {HouseAction,Houses} from './houses.ts';
+import {areaCells,baseOf,solidOf,buildSchema,doorOf,missingFor,withBuilds,BUILD_RATES,BUILD_SKILL} from './construction.ts';
 import type {Build,Building} from './construction.ts';
 import {curveSamples} from './organic-border.ts';
 import {hammerSprite} from './construction-art.ts';
@@ -46,7 +48,7 @@ export type Timer={id:string;remaining:number;every?:number;eventId:string};
 export type WorldChanges={/** Characters who stopped being controlled, or were taken over, and now live on another map. */moved:Record<string,string>;maps:Record<string,MapChanges>;behaviors:Record<string,Behavior>;frozen:string[];timers:Timer[];day:number;playerHidden:boolean};
 const noChanges=():WorldChanges=>({moved:{},maps:{},behaviors:{},frozen:[],timers:[],day:1,playerHidden:false});
 export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order';label:string}|{kind:'none';reason:string};
-export type GameSave={schemaVersion:1;bonds?:Bonds;known?:Record<string,string[]>;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;houses?:Houses;bonds?:Bonds;known?:Record<string,string[]>;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
   store?:Store;
@@ -59,6 +61,7 @@ export class Game{
   /** Items each character was already given as a present: that is how tastes are found out. */
   private gifted:Record<string,string[]>={};
   private builds:Build[]=[];
+  private houses=noHouses();
   /** What each waiting site still lacks; refreshed every turn its builders are there. */
   private lacking=new Map<string,Counts>();private finished=false;
   private project:Project;readonly rules:Rules;private sims=new Map<string,Simulation>();private crossing=false;private wading=false;
@@ -109,6 +112,7 @@ export class Game{
         ids.add(p.id);cells.add(cell);
       }
       this.builds=buildSchema.array().max(10000).parse(saved.builds??[]);
+      if(saved.houses)this.houses=housesSchema.parse(structuredClone(saved.houses));
       for(const b of this.builds)if(!this.blueprint(b.building)||!this.allMaps().some(m=>m.id===b.mapId))throw Error('Obra inválida no save.');
       if(saved.player&&this.definition(saved.player))this.playerId=saved.player;
       const c=saved.clock;
@@ -144,9 +148,9 @@ export class Game{
   private playable=new Map<string,{sign:string;scene:Scene}>();
   /** A map as it is now: what events changed, plus what its tagged art can be used for. */
   private changed(map:Scene):Scene{
-    const c=this.changes.maps[map.id],sign=JSON.stringify([c??null,this.changes.moved,this.playerId,this.planted.filter(p=>p.mapId===map.id).map(p=>[p.id,p.item,p.stage,!!p.remaining]),this.cleared[map.id]?.length??0,this.painted[map.id]??null,this.builds.filter(b=>b.mapId===map.id).map(b=>[b.id,b.done])]);
+    const c=this.changes.maps[map.id],sign=JSON.stringify([c??null,this.changes.moved,this.playerId,this.planted.filter(p=>p.mapId===map.id).map(p=>[p.id,p.item,p.stage,!!p.remaining]),this.cleared[map.id]?.length??0,this.painted[map.id]??null,this.builds.filter(b=>b.mapId===map.id).map(b=>[b.id,b.done,this.houses.homes[b.id]?.decor])]);
     let hit=this.playable.get(map.id);
-    if(hit?.sign!==sign){hit={sign,scene:withTagged(this.project,withBuilds(withPlacements(this.uncovered(this.edited(map)),this.project.economy,this.planted),this.project.economy?.buildings??[],this.builds),new Set(c?.removed))};this.playable.set(map.id,hit);}
+    if(hit?.sign!==sign){hit={sign,scene:withTagged(this.project,withBuilds(withPlacements(this.uncovered(this.edited(map)),this.project.economy,this.planted),this.project.economy?.buildings??[],this.builds,this.houses),new Set(c?.removed))};this.playable.set(map.id,hit);}
     return hit.scene;
   }
   private uncovered(map:Scene):Scene{
@@ -257,8 +261,9 @@ export class Game{
     const aliases=this.project.economy?.aliases??{};
     remapItemCounts(a.inventory,aliases);if(a.locked)remapItemCounts(a.locked,aliases);
   }
-  private build(mapId:string,saved?:unknown,arrival?:Point){const view=this.view(mapId,arrival),data=saved===undefined?undefined:this.reconcile(mapId,saved,false);
+  private build(mapId:string,saved?:unknown,arrival?:Point){const view=this.view(mapId,arrival),homes=this.addHomes(mapId,view),data=saved===undefined?undefined:this.reconcile(mapId,saved,false);
     const sim=new Simulation(view,this.rules,data,this.stock(),this.sites(mapId));
+    sim.homes=homes;
     sim.fruit=(id,commit)=>this.orchard.harvest(this.changed(this.allMaps().find(m=>m.id===mapId)!),id,commit);
     sim.foods=Object.fromEntries((this.project.economy?.items??[]).filter(i=>i.eat).map(i=>[i.id,i.eat!]));if(!this.observer)sim.manual.add(this.playerId);
     if(saved===undefined)for(const r of this.members(mapId))if(this.carried[r.id])sim.setAgent(r.id,this.carried[r.id]);
@@ -266,6 +271,18 @@ export class Game{
       this.remapBag(a);sim.setAgent(id,a);
     }
     return sim;}
+  /** A finished house with a resident is where that resident rests: a spot on the step in front of its door. */
+  private addHomes(mapId:string,view:Project):Record<string,string>{
+    const homes:Record<string,string>={},type=this.rules.needs?.rest.objectType;if(!type)return homes;
+    for(const b of this.builds){
+      const owner=this.houses.homes[b.id]?.owner;
+      if(b.mapId!==mapId||!b.done||!owner||!this.blueprint(b.building)?.house)continue;
+      const id='casa-'+b.id;(view.scene.objects??=[]).push({id,type,x:b.x+HOUSE_PATH[0].x,y:b.y+HOUSE_PATH[0].y});homes[owner]=id;
+    }
+    return homes;
+  }
+  /** Sends a resident into its own house to rest. */
+  goHome(id:string){const home=this.sim.homes[id],n=this.rules.needs;if(!home||!n)throw Error('Este morador não tem casa.');this.sim.order({kind:'interact',agentId:id,objectId:home,interaction:n.rest.interaction,priority:100});}
   get sim(){return this.sims.get(this.mapId)!;}
   likesOf(id:string){return this.modelOf(id)?.profile;}
   /** Tastes the player has found out, by item. */
@@ -380,7 +397,8 @@ export class Game{
       const a=this.sim.activity(e.id),def=all.get(e.id),b=this.behaviorOf(e.id,def,values);
       // Who only watches turns to the player when close.
       const dx=player.x-e.x,dy=player.y-e.y,watching=!this.observer&&(e.id===this.attended||b?.type==='look'&&Math.max(Math.abs(dx),Math.abs(dy))<=(b.radius??3))&&(dx||dy);
-      return {id:e.id,name:def?.name??e.id,x:e.x,y:e.y,label:a.label,progress:a.progress,needs:a.needs,site:a.site,product:a.product,eating:this.sim.eating(e.id),workVisual:a.visual,workTarget:a.target,hidden:e.id===this.playerId&&this.changes.playerHidden,
+      const spot=this.sim.restingAt(e.id),inside=spot&&spot===this.sim.homes[e.id]?spot.slice(5):undefined;
+      return {inside,id:e.id,name:def?.name??e.id,x:e.x,y:e.y,label:a.label,progress:a.progress,needs:a.needs,site:a.site,product:a.product,eating:this.sim.eating(e.id),workVisual:a.visual,workTarget:a.target,hidden:e.id===this.playerId&&this.changes.playerHidden,
         stepMs:b&&b.type!=='fixed'&&b.type!=='look'?ticksPerStep(this.speedOf(e.id))*300:undefined,
         look:a.needs?'down' as Direction:watching?(Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down')) as Direction:this.faces.get(this.mapId+':'+e.id)};
     });
@@ -641,7 +659,7 @@ export class Game{
   buildProblem(building:string,at:Point):string{
     const def=this.blueprint(building),map=this.map;if(!def)return 'Construção desconhecida.';
     if(at.x<0||at.y<0||at.x+def.w>map.width||at.y+def.h>map.height)return 'Fora do mapa.';
-    const c=collisionOf(this.project,map,map.objects??[]),area={...at,w:def.w,h:def.h},cells=areaCells(baseOf(area)),wanted=new Set(cells.map(key));
+    const c=collisionOf(this.project,map,map.objects??[]),area={...at,w:def.w,h:def.h},cells=areaCells(solidOf(def,area)),wanted=new Set(cells.map(key));
     // Nothing may stand anywhere under the drawing, but only the base needs clear ground.
     const covered=new Set(areaCells(area).map(key));
     const solid=new Set(map.blocked.map(key));
@@ -685,6 +703,40 @@ export class Game{
   /** The site or building covering this cell of the current map. */
   buildAt(at:Point):string|undefined{
     return this.builds.find(b=>{if(b.mapId!==this.mapId)return false;const a=this.areaOf(b);return at.x>=a.x&&at.y>=a.y&&at.x<a.x+a.w&&at.y<a.y+a.h;})?.id;
+  }
+  /** Finished houses on this map, with what was chosen for each. */
+  houseList(){
+    return this.builds.filter(b=>b.mapId===this.mapId&&b.done&&this.blueprint(b.building)?.house).map(b=>({id:b.id,x:b.x,y:b.y,house:this.houses.homes[b.id]??newHouse()}));
+  }
+  houseView(id:string){return {house:this.houses.homes[id]??newHouse(),stock:this.houses.stock,unlocked:this.houses.unlocked};}
+  get houseStock(){return this.houses.stock;}
+  /** Residents who already have a house. */
+  housed(){return Object.values(this.houses.homes).flatMap(h=>h.owner?[h.owner]:[]);}
+  buyForHouse(item:string){
+    const store=this.store,currency=this.project.economy?.currencies[0]?.id;if(!store||!currency)throw Error('Este projeto não tem moedas.');
+    buyHouseItem(this.houses,item,{coins:()=>store.money[currency]??0,pay:n=>{store.money[currency]-=n;}});
+  }
+  /** Removes a finished house. Its things are kept and half of what it cost to build comes back. */
+  demolishHouse(id:string){
+    const b=this.builds.find(b=>b.id===id&&b.done),def=b&&this.blueprint(b.building),store=this.store;
+    if(!b||!def?.house||!store)throw Error('Essa casa não existe mais.');
+    for(const o of this.sim.state().orders)if((o.status==='queued'||o.status==='active')&&o.input.kind==='interact'&&o.input.objectId==='casa-'+id)this.sim.cancel(o.seq);
+    dropHouse(this.houses,id);
+    for(const c of def.cost){const back=Math.floor(c.count/2);if(back)store.warehouse[c.item]=(store.warehouse[c.item]??0)+back;}
+    this.builds.splice(this.builds.indexOf(b),1);this.remap();
+  }
+  /** A choice made on the house screen. Coins are the first currency; materials leave the inventory, then the warehouse. */
+  houseAct(id:string,action:HouseAction){
+    const b=this.builds.find(b=>b.id===id&&b.done),store=this.store,currency=this.project.economy?.currencies[0]?.id;
+    if(!b||!this.blueprint(b.building)?.house||!store||!currency)throw Error('Essa casa não existe mais.');
+    if(action.type==='place'&&itemOf(action.item)?.solid&&itemOf(action.item)?.place==='yard'){
+      const at={x:b.x+action.x,y:b.y+action.y};
+      if(this.sim.state().world.entities.some(e=>e.x===at.x&&e.y===at.y))throw Error('Tem alguém aqui.');
+    }
+    actHouse(this.houses,id,action,{coins:()=>store.money[currency]??0,pay:n=>{store.money[currency]-=n;},
+      material:item=>(store.inventory[item]??0)+(store.warehouse[item]??0),
+      spend:(item,count)=>{const mine=Math.min(count,store.inventory[item]??0);store.inventory[item]=(store.inventory[item]??0)-mine;if(count>mine)store.warehouse[item]-=count-mine;}});
+    this.remap();
   }
   /** Everything being built or built on this map, for the screen. */
   buildSites(){
@@ -1206,5 +1258,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

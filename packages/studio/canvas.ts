@@ -1,4 +1,5 @@
 /** Shared 2D drawing for the world editor and the game test: layers, stamps, characters, light. */
+import {houseParts} from '../runtime-phaser/house-art.ts';
 import {isTagged} from '../core/tags.ts';
 import {parseRef} from '../core/tileset.ts';
 import {collisionOf} from '../core/collision.ts';
@@ -32,7 +33,7 @@ export function drawCharacter(g:CanvasRenderingContext2D,model:Character,x:numbe
   const w=f.w*model.scale,h=f.h*model.scale;
   g.drawImage(img,f.x,f.y,f.w,f.h,x-w*sprite.anchor.x,y-h*sprite.anchor.y,w,h);return true;
 }
-export type Actor={id:string;/** Blinking: just received something. */ flash?:boolean;name:string;x:number;y:number;progress?:number;label?:string;hidden?:boolean;angle?:number;scale?:number;facing?:'down'|'up'|'left'|'right';moving?:boolean;/** Shown instead of the label's text. */ badge?:{icon:string;image?:string};eating?:{progress:number;icon?:string;image?:string};workVisual?:Interaction['workVisual'];workTarget?:Point};
+export type Actor={id:string;/** Blinking: just received something. */ flash?:boolean;name:string;x:number;y:number;progress?:number;label?:string;hidden?:boolean;angle?:number;scale?:number;facing?:'down'|'up'|'left'|'right';moving?:boolean;/** Only this part is seen, in cells: someone inside a doorway. */ clip?:{x:number;y:number;w:number;h:number};/** Shown instead of the label's text. */ badge?:{icon:string;image?:string};eating?:{progress:number;icon?:string;image?:string};workVisual?:Interaction['workVisual'];workTarget?:Point};
 export type PropFx={source:{pack:string;prop:string;x:number;y:number};direction:-1|1;started:number};
 /** Flames over a fire; while someone cooks on it, a pot between the flames and the smoke. */
 function drawFire(g:CanvasRenderingContext2D,t:number,p:{x:number;y:number},cook:Actor|undefined,image:(src:string)=>HTMLImageElement|undefined){
@@ -72,7 +73,7 @@ function bitten(food:{icon?:string;image?:string},bites:number){
   for(const [x,y] of [[88,26],[10,40],[62,4]].slice(0,bites))for(const [dx,dy,r] of [[0,0,17],[-9,15,10],[7,-13,10]]){c.beginPath();c.arc(x+dx,y+dy,r,0,Math.PI*2);c.fill();}
   meals.set(id!,out);return out;
 }
-export type DrawOptions={fruits?:ReturnType<import('../core/orchard.ts').Orchard['visuals']>;/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:{x:number;y:number;w:number;h:number;kind:'ok'|'bad'|'site';icon:string;image?:string}[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string};
+export type DrawOptions={/** Residents' houses, with their choices. */ houses?:{x:number;y:number;house:import('../core/houses.ts').House;/** 0 closed, 1 half, 2 open. */door?:number}[];fruits?:ReturnType<import('../core/orchard.ts').Orchard['visuals']>;/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:{x:number;y:number;w:number;h:number;kind:'ok'|'bad'|'site';icon:string;image?:string}[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string};
 export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,options:DrawOptions={}){
   const s=scene,t=s.tileSize;
   const scale=Math.min(2,4096/(s.width*t),4096/(s.height*t)),w=Math.max(1,Math.ceil(s.width*t*scale)),height=Math.max(1,Math.ceil(s.height*t*scale));
@@ -136,6 +137,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   const actors:Actor[]=(options.actors??s.entities as Actor[]).filter(a=>!a.hidden).map(a=>options.actorsAlpha!==undefined?{...a,alpha:options.actorsAlpha}:a);
   // Everything standing on the ground is drawn back to front by the y of its feet.
   const standing:{y:number;draw():void}[]=[];
+  for(const h of options.houses??[]){const parts=houseParts(h.house,h.x,h.y,t,h.door);parts.ground(g);for(const p of parts.standing)standing.push({y:p.y,draw(){p.draw(g);}});}
   const types=[...new Set((s.objects??[]).map(o=>o.type))].sort();
   for(const o of (s.objects??[]).filter(o=>!isTagged(o)&&!s.packProps?.some(p=>p.id===o.id)))standing.push({y:(o.y+.8)*t,draw(){
     g.globalAlpha=options.cooling?.[o.id]?.5:1;
@@ -162,8 +164,9 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       if(def.effect==='fire')drawFire(g,t,p,actors.find(a=>a.workVisual?.motion==='stir'&&a.workTarget?.x===p.x&&a.workTarget.y===p.y&&!a.moving),packImage);
     }});
   }
-  for(const e of actors)standing.push({y:(e.y+.5)*t,draw(){
+  for(const e of actors)standing.push({y:((e as {depth?:number}).depth??e.y+.5)*t,draw(){
     g.save();if((e as any).alpha!==undefined)g.globalAlpha=(e as any).alpha;
+    if(e.clip){g.beginPath();g.rect(e.clip.x*t,e.clip.y*t,e.clip.w*t,e.clip.h*t);g.clip();}
     if(e.flash)g.filter='brightness(1.9) saturate(1.3)';
     if(e.angle||e.scale){const x=(e.x+.5)*t,y=(e.y+.5)*t;g.translate(x,y);g.rotate((e.angle??0)*Math.PI/180);g.scale(e.scale??1,e.scale??1);g.translate(-x,-y);}
     figure();

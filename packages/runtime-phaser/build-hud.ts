@@ -114,7 +114,7 @@ export function createBuildUi(d:Deps){
   /** Size, time and builders keep their place; what does not apply stays there, faded. */
   const noBuilders=()=>{const f=fact('Sem construtores: você mesmo coloca',glyph('person'),'–');f.classList.add('off');return f;};
   /** The footprint drawn as cells. */
-  const footprint=(w:number,h:number)=>{const g=span('bh-cells',...Array.from({length:w*h},()=>span('')));g.setAttribute('style',`grid-template-columns:repeat(${w},12px)`);return fact(`Espaço ${w}×${h}`,g);};
+  const footprint=(w:number,h:number)=>{const g=span('bh-cells',...Array.from({length:w*h},()=>span('')));const cell=Math.max(w,h)>3?6:12;g.setAttribute('style',`grid-template-columns:repeat(${w},${cell}px)`);if(cell<12)for(const c of Array.from(g.children))(c as HTMLElement).style.cssText=`width:${cell}px;height:${cell}px`;return fact(`Espaço ${w}×${h}`,g);};
   const entries=(at:Building['category']):Entry[]=>[
     ...(host.pieces?.()??[]).filter(p=>at===(p.tab??(p.single?'fabricacao':'estruturas'))).map(p=>({key:'p:'+p.id,name:p.name,cost:p.cost,paidNow:true,go:()=>choosePiece(p),
       picture:()=>pieceArt(p),facts:[footprint(1,1),fact('Pronto na hora',glyph('now')),noBuilders()]})),
