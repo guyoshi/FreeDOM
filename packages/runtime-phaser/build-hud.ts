@@ -16,7 +16,9 @@ export type Zone=Cell&{w:number;h:number;kind:'ok'|'bad'|'site';icon:string;
 /** A fence or gate: paid in materials, placed cell by cell. */
 export type BuildPiece={id:string;name:string;
   /** Built once per choice, listed under Produção. */
-  single?:boolean;cost:{item:string;count:number}[];
+  single?:boolean;
+  /** Which tab lists it, when the shape alone does not say. */
+  tab?:'estruturas'|'decoracao';cost:{item:string;count:number}[];
   /** Cell of the piece's sheet shown on its card. */
   art?:{src:string;x:number;y:number;columns:number;rows:number}};
 export type BuildHost={
@@ -68,7 +70,8 @@ export function createBuildUi(d:Deps){
   const choosePiece=(p:BuildPiece)=>{piece=p.id;centre();mode='piece';notice='';drawn='';render();};
   /** `painting`: crossing a piece already built is not worth a warning. */
   const lay=(at:Cell,painting=false)=>{
-    if(painting&&host.pieceAt?.(at))return;
+    // Crossing what is already there; a path may still go under a fence.
+    if(painting&&host.pieceAt?.(at)&&host.checkPiece!(piece,at))return;
     try{const problem=host.checkPiece!(piece,at);if(problem)throw Error(problem);host.placePiece!(piece,at);notice='';}
     catch(e){notice=e instanceof Error?e.message:String(e);drawn='';render();return;}
     if(pieceDef()?.single){close();return;}
@@ -113,7 +116,7 @@ export function createBuildUi(d:Deps){
   /** The footprint drawn as cells. */
   const footprint=(w:number,h:number)=>{const g=span('bh-cells',...Array.from({length:w*h},()=>span('')));g.setAttribute('style',`grid-template-columns:repeat(${w},12px)`);return fact(`Espaço ${w}×${h}`,g);};
   const entries=(at:Building['category']):Entry[]=>[
-    ...(host.pieces?.()??[]).filter(p=>at===(p.single?'fabricacao':'estruturas')).map(p=>({key:'p:'+p.id,name:p.name,cost:p.cost,paidNow:true,go:()=>choosePiece(p),
+    ...(host.pieces?.()??[]).filter(p=>at===(p.tab??(p.single?'fabricacao':'estruturas'))).map(p=>({key:'p:'+p.id,name:p.name,cost:p.cost,paidNow:true,go:()=>choosePiece(p),
       picture:()=>pieceArt(p),facts:[footprint(1,1),fact('Pronto na hora',glyph('now')),noBuilders()]})),
     ...host.buildings().filter(b=>b.category===at).map(b=>({key:'b:'+b.id,name:b.name,cost:b.cost,paidNow:false,go:()=>choose(b),
       picture:()=>host.art?.(b)?el('img',{className:'bh-art',src:host.art(b)!,alt:''}):span('bh-big',b.icon),

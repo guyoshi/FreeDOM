@@ -46,13 +46,15 @@ export type Timer={id:string;remaining:number;every?:number;eventId:string};
 export type WorldChanges={/** Characters who stopped being controlled, or were taken over, and now live on another map. */moved:Record<string,string>;maps:Record<string,MapChanges>;behaviors:Record<string,Behavior>;frozen:string[];timers:Timer[];day:number;playerHidden:boolean};
 const noChanges=():WorldChanges=>({moved:{},maps:{},behaviors:{},frozen:[],timers:[],day:1,playerHidden:false});
 export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order';label:string}|{kind:'none';reason:string};
-export type GameSave={schemaVersion:1;bonds?:Bonds;known?:Record<string,string[]>;orchard?:OrchardSave;cleared?:Record<string,number[]>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;bonds?:Bonds;known?:Record<string,string[]>;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
   store?:Store;
   private planted:Placed[]=[];
   /** Cells of each map where the ground cover was cut. */
   private cleared:Record<string,number[]>={};
+  /** Ground the player painted, by map and cell index: which brush. */
+  private painted:Record<string,Record<string,string>>={};
   private bonds:Bonds={};
   /** Items each character was already given as a present: that is how tastes are found out. */
   private gifted:Record<string,string[]>={};
@@ -96,6 +98,7 @@ export class Game{
       if(saved.schemaVersion!==1||!this.allMaps().some(m=>m.id===saved.mapId))throw Error('Save incompatível com este projeto.');
       this.mapId=saved.mapId;
       this.cleared=structuredClone(saved.cleared??{});
+      this.painted=structuredClone(saved.painted??{});
       this.bonds={...saved.bonds};this.gifted=structuredClone(saved.known??{});
       this.planted=placedSchema.parse(saved.placements??[]);
       const ids=new Set<string>(),cells=new Set<string>();
@@ -141,15 +144,26 @@ export class Game{
   private playable=new Map<string,{sign:string;scene:Scene}>();
   /** A map as it is now: what events changed, plus what its tagged art can be used for. */
   private changed(map:Scene):Scene{
-    const c=this.changes.maps[map.id],sign=JSON.stringify([c??null,this.changes.moved,this.playerId,this.planted.filter(p=>p.mapId===map.id).map(p=>[p.id,p.item,p.stage,!!p.remaining]),this.cleared[map.id]?.length??0,this.builds.filter(b=>b.mapId===map.id).map(b=>[b.id,b.done])]);
+    const c=this.changes.maps[map.id],sign=JSON.stringify([c??null,this.changes.moved,this.playerId,this.planted.filter(p=>p.mapId===map.id).map(p=>[p.id,p.item,p.stage,!!p.remaining]),this.cleared[map.id]?.length??0,this.painted[map.id]??null,this.builds.filter(b=>b.mapId===map.id).map(b=>[b.id,b.done])]);
     let hit=this.playable.get(map.id);
     if(hit?.sign!==sign){hit={sign,scene:withTagged(this.project,withBuilds(withPlacements(this.uncovered(this.edited(map)),this.project.economy,this.planted),this.project.economy?.buildings??[],this.builds),new Set(c?.removed))};this.playable.set(map.id,hit);}
     return hit.scene;
   }
   private uncovered(map:Scene):Scene{
-    const cut=this.cleared[map.id];if(!cut?.length||!map.overlays)return map;
-    const overlays=[...map.overlays];for(const i of cut)overlays[i]='';
-    return {...map,overlays};
+    const cut=this.cleared[map.id]??[],brushes=this.brushes(),paint=Object.entries(this.painted[map.id]??{});
+    if(!paint.length&&(!cut.length||!map.overlays))return map;
+    const overlays=map.overlays?[...map.overlays]:Array<string>(map.width*map.height).fill('');
+    for(const i of cut)overlays[i]='';
+    const curves=[...map.curves??[]];
+    for(const [i,id] of paint){
+      const brush=brushes.find(b=>b.id===id);if(!brush)continue;
+      overlays[Number(i)]=brush.material;
+      // Painted by the player, rounded like the rest of the island.
+      const x=Number(i)%map.width,y=Math.floor(Number(i)/map.width),at=curves.findIndex(c=>c.layer==='overlay'&&c.x===x&&c.y===y);
+      if(at>=0)curves.splice(at,1);
+      curves.push({x,y,smooth:1,layer:'overlay' as const});
+    }
+    return paint.length?{...map,overlays,curves}:{...map,overlays};
   }
   /** A map of the project with what events changed applied. */
   private edited(map:Scene):Scene{
@@ -787,45 +801,76 @@ export class Game{
   }
   /** Fences, gates and other things the player builds cell by cell. */
   pieces(){return (this.project.economy?.items??[]).filter(i=>i.piece&&i.placement);}
-  /** The fence or gate standing on this cell. */
-  pieceAt(at:Point){return this.planted.find(p=>p.mapId===this.mapId&&key(p)===key(at)&&!!this.project.economy?.items.find(i=>i.id===p.item)?.piece);}
-  /** Why this piece cannot go here; empty when it can. */
-  pieceProblem(item:string,at:Point):string{
-    const def=this.pieces().find(i=>i.id===item),store=this.store,map=this.map;
-    if(!def||!store)return 'Esta peça não está disponível.';
+  /** Paths and grass the player paints on the ground. */
+  brushes(){return this.project.economy?.terrain??[];}
+  private paintAt(at:Point){return this.painted[this.mapId]?.[at.y*this.map.width+at.x];}
+  private brushProblem(id:string,at:Point):string{
+    const brush=this.brushes().find(b=>b.id===id)!,map=this.map,i=at.y*map.width+at.x;
     if(!validPoint(at,map.width,map.height))return 'Escolha um ponto dentro do mapa.';
-    if(this.doors().some(d=>key(d)===key(at)))return 'A porta precisa ficar livre.';
-    if(!this.clearGround(at))return 'Escolha um chão livre.';
-    if(def.piece!.shape!=='gate'&&!this.doorsOpen(this.doors(),[at]))return 'Isso fecharia o caminho até uma porta.';
-    const lack=def.piece!.cost.find(c=>(store.inventory[c.item]??0)+(store.warehouse[c.item]??0)<c.count);
-    if(lack)return 'Falta '+(this.project.economy!.items.find(i=>i.id===lack.item)?.name??lack.item)+'.';
-    return '';
+    if(map.overlays?.[i]||this.onPath(at))return 'Já tem algo neste chão.';
+    if(isWater(map,at))return 'Sobre a água só com uma ponte.';
+    if(!brush.on.includes(map.materials?.[i]??''))return 'Só dá sobre a grama do terreno.';
+    // A path may run under a fence or gate; grass needs the cell to itself.
+    const standing=this.plantedPiece(at),under=/caminho/.test(brush.material)&&!!standing&&this.project.economy!.items.find(p=>p.id===standing.item)!.piece!.shape!=='single';
+    if(!under&&!this.clearGround(at))return 'Escolha um chão livre.';
+    return this.lackProblem(brush.cost);
   }
-  /** Builds a piece, paying from the inventory first and then from the warehouse. */
-  placePiece(item:string,at:Point){
-    const problem=this.pieceProblem(item,at);if(problem)throw Error(problem);
-    const def=this.pieces().find(i=>i.id===item)!,store=this.store!,placed=this.newPlaced(item,at);
-    this.changesOf();this.planted.push(placed);
-    for(const c of def.piece!.cost){
+  private lackProblem(cost:{item:string;count:number}[]){
+    const store=this.store!,lack=cost.find(c=>(store.inventory[c.item]??0)+(store.warehouse[c.item]??0)<c.count);
+    return lack?'Falta '+(this.project.economy!.items.find(i=>i.id===lack.item)?.name??lack.item)+'.':'';
+  }
+  private pay(cost:{item:string;count:number}[]){
+    const store=this.store!;
+    for(const c of cost){
       let due=c.count;
       for(const side of [store.inventory,store.warehouse]){
         const take=Math.min(due,side[c.item]??0);if(!take)continue;
         due-=take;if(side[c.item]===take)delete side[c.item];else side[c.item]-=take;
       }
     }
-    this.remap();return placed.id;
   }
-  /** Takes a piece down and gives all its materials back. */
-  removePiece(at:Point){
-    const p=this.pieceAt(at),store=this.store,economy=this.project.economy;if(!p||!store||!economy)return false;
-    if(this.openOrder(p.id))throw Error('Espere o serviço terminar para remover.');
-    const cost=economy.items.find(i=>i.id===p.item)!.piece!.cost,inventory={...store.inventory},warehouse={...store.warehouse};
+  private refund(cost:{item:string;count:number}[]){
+    const store=this.store!,economy=this.project.economy!,inventory={...store.inventory},warehouse={...store.warehouse};
     for(const c of cost){
       const side=accepts(inventory,economy.inventory.slots,c.item)?inventory:accepts(warehouse,economy.warehouse.slots,c.item)?warehouse:undefined;
       if(!side)throw Error('Sem espaço para devolver o material.');
       side[c.item]=(side[c.item]??0)+c.count;
     }
-    store.inventory=inventory;store.warehouse=warehouse;this.removePlaced(p);this.remap();return true;
+    store.inventory=inventory;store.warehouse=warehouse;
+  }
+  private plantedPiece(at:Point){return this.planted.find(p=>p.mapId===this.mapId&&key(p)===key(at)&&!!this.project.economy?.items.find(i=>i.id===p.item)?.piece);}
+  /** Something the player built on this cell: a piece or painted ground. */
+  pieceAt(at:Point){return !!this.plantedPiece(at)||!!this.paintAt(at);}
+  /** Why this piece cannot go here; empty when it can. */
+  pieceProblem(item:string,at:Point):string{
+    if(this.store&&this.brushes().some(b=>b.id===item))return this.brushProblem(item,at);
+    const def=this.pieces().find(i=>i.id===item),store=this.store,map=this.map;
+    if(!def||!store)return 'Esta peça não está disponível.';
+    if(!validPoint(at,map.width,map.height))return 'Escolha um ponto dentro do mapa.';
+    if(this.doors().some(d=>key(d)===key(at)))return 'A porta precisa ficar livre.';
+    if(!this.clearGround(at))return 'Escolha um chão livre.';
+    if(def.piece!.shape!=='gate'&&!this.doorsOpen(this.doors(),[at]))return 'Isso fecharia o caminho até uma porta.';
+    return this.lackProblem(def.piece!.cost);
+  }
+  /** Builds a piece, paying from the inventory first and then from the warehouse. */
+  placePiece(item:string,at:Point){
+    const problem=this.pieceProblem(item,at);if(problem)throw Error(problem);
+    const brush=this.brushes().find(b=>b.id===item);
+    this.changesOf();
+    if(brush){(this.painted[this.mapId]??={})[at.y*this.map.width+at.x]=brush.id;this.pay(brush.cost);this.remap();return brush.id;}
+    const def=this.pieces().find(i=>i.id===item)!,placed=this.newPlaced(item,at);
+    this.planted.push(placed);this.pay(def.piece!.cost);this.remap();return placed.id;
+  }
+  /** Takes down what was built on this cell and gives all its materials back: the piece first, then the ground under it. */
+  removePiece(at:Point){
+    const p=this.plantedPiece(at),economy=this.project.economy;if(!this.store||!economy)return false;
+    if(p){
+      if(this.openOrder(p.id))throw Error('Espere o serviço terminar para remover.');
+      this.refund(economy.items.find(i=>i.id===p.item)!.piece!.cost);this.removePlaced(p);this.remap();return true;
+    }
+    const id=this.paintAt(at);if(!id)return false;
+    this.refund(this.brushes().find(b=>b.id===id)?.cost??[]);
+    delete this.painted[this.mapId][at.y*this.map.width+at.x];this.remap();return true;
   }
   /** Rectangle selection is normalized and bounded. Skip invalid tiles instead of changing terrain. */
   areaCells(a:Point,b:Point):Point[]{
@@ -934,7 +979,10 @@ export class Game{
       const s=p&&stageOf(this.project.economy,p);
       if(!p||!s)continue;
       if(input.interaction===s.removeOn){
-        if(p.item===this.project.economy?.groundClearing?.item){const map=this.allMaps().find(m=>m.id===p.mapId)!;(this.cleared[p.mapId]??=[]).push(p.y*map.width+p.x);}
+        if(p.item===this.project.economy?.groundClearing?.item){const map=this.allMaps().find(m=>m.id===p.mapId)!;const cell=p.y*map.width+p.x;
+          // Grass the player planted costs nothing, so cutting it yields nothing either.
+          if(this.painted[p.mapId]?.[cell]){delete this.painted[p.mapId][cell];this.planted=this.planted.filter(x=>x!==p);changed=true;continue;}
+          (this.cleared[p.mapId]??=[]).push(cell);}
         this.removePlaced(p);changed=true;
       }
       else if(input.interaction===s.advanceOn&&p.remaining===undefined){if(s.waitTicks===0)p.stage++;else p.remaining=s.waitTicks;changed=true;}
@@ -1133,5 +1181,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

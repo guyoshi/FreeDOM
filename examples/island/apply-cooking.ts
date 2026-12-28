@@ -1,4 +1,5 @@
 /** Island cooking: a placeable campfire, the recipe book and the first recipe. */
+import {addIslandTerrain} from './apply-terrain.ts';
 import {readFileSync,writeFileSync,copyFileSync,renameSync,mkdirSync,unlinkSync,constants} from 'node:fs';
 import {resolve,dirname,basename,join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -57,6 +58,7 @@ export function addIslandCooking(input:unknown):Workspace{
   for(const [id,count] of Object.entries(START))e.inventory.start[id]??=count;
   e.inventory.slots=Math.max(e.inventory.slots,Object.values(e.inventory.start).filter(n=>n>0).length);
   makeCampfireBuildable(e);
+  addIslandTerrain(e);
   let fire=w.rules.objectTypes.find(t=>t.id==='campfire');
   if(!fire){fire={id:'campfire',label:'Fogueira',interactions:[]};w.rules.objectTypes.push(fire);}
   // The old one-button "cook" gives way to the recipe book.

@@ -272,3 +272,9 @@ Construída em Construir → Produção (4 madeiras + 3 pedras), não é item de
 ## Menu Construir
 
 Grade de ícones em cima, detalhes embaixo. Três posições fixas: espaço, tempo, construtores. Seis espaços de material (tem/precisa; vermelho quando falta). Abas: Edifícios (casas, armazém), Produção, Fabricação (fogueira), Cercas e caminhos, Decoração.
+
+## Caminho e grama alta
+
+Pintados arrastando no menu Construir (`economy.terrain`): Caminho (1 pedra por quadrado, aba Cercas e caminhos) e Grama alta (grátis, aba Decoração). Bordas suaves. Y remove e devolve o material; só remove o que o jogador pintou. O caminho passa sob cerca e portão.
+
+**Regra:** o terreno do mapa (areia, grama, rios, mar) é fixo. Pincéis só cobrem a grama do terreno (`on`). Nada passa sobre água; para isso será preciso construir uma ponte (ainda não existe).

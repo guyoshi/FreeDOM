@@ -23,6 +23,11 @@ export const economySchema=z.strictObject({
   groundClearing:z.strictObject({item:id,label:z.string().min(1).max(40),materials:z.array(z.string().min(1)).min(1).max(100)}).optional(),
   inventory:containerSchema,warehouse:containerSchema,
   buildings:z.array(buildingSchema).max(200).optional(),
+  /** Ground the player paints in play (paths, tall grass), cell by cell. */
+  terrain:z.array(z.strictObject({id,name:z.string().min(1).max(60),material:z.string().regex(/^[a-z][a-z0-9_-]*:[a-z][a-z0-9_-]*$/),tab:z.enum(['estruturas','decoracao']),
+    /** Map materials it may be painted over. The terrain itself never changes. */
+    on:z.array(z.string()).min(1).max(20),
+    cost:z.array(z.strictObject({item:id,count:z.number().int().min(1).max(999)})).max(8)})).max(100).optional(),
   /** Old item id to the one that replaced it, so saved games keep what they had. */
   aliases:z.record(id,id).optional()
 });

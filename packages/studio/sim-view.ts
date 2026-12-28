@@ -162,11 +162,14 @@ export function simView(app:App):Node[]{
   };
   /** Fences and gates for the Construir menu. */
   const fenceHost=()=>({
-    pieces:()=>game!.pieces().map(i=>{
+    pieces:()=>[...game!.brushes().map(b=>{
+      const [packId,name]=b.material.split(':'),pack=doc.project.packs?.find(q=>q.id===packId),material=pack?.materials.find(m=>m.id===name),image=pack?.images.find(q=>q.id===material?.image),cell=Number(material?.variants??0);
+      return {id:b.id,name:b.name,cost:b.cost,tab:b.tab,art:material&&image?{src:image.src,x:cell%image.columns,y:Math.floor(cell/image.columns),columns:image.columns,rows:image.rows}:undefined};
+    }),...game!.pieces().map(i=>{
       const s=i.placement!.stages[0],gate=i.piece!.shape==='gate',pack=doc.project.packs?.find(q=>q.id===s.pack);
       const single=i.piece!.shape==='single',prop=pack?.props.find(q=>q.id===(single?s.prop:s.prop+(gate?'-h':'-10'))),image=pack?.images.find(q=>q.id===prop?.image);
       return {id:i.id,name:i.name,single,cost:i.piece!.cost,art:prop&&image?{src:image.src,x:prop.x,y:prop.y,columns:image.columns,rows:image.rows}:undefined};
-    }),
+    })],
     checkPiece:(id:string,at:Point)=>game!.pieceProblem(id,at),
     placePiece:(id:string,at:Point)=>{game!.placePiece(id,at);sounds.play('colocar');update();hud?.update();},
     pieceAt:(at:Point)=>!!game!.pieceAt(at),
