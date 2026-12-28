@@ -122,7 +122,7 @@ export function createBuildUi(d:Deps){
       if(show){
         const team=people.filter(p=>show.team.includes(p.id)),rates=BUILD_RATES.slice(0,team.length).reduce((a,b)=>a+b,0),next=BUILD_RATES[team.length];
         const card=div('bh-site',div('bh-head',span('bh-title',show.building.name),span('','🕒 '+hoursText(show.hoursLeft))),
-          div('bh-bar',el('i',{style:`width:${Math.round(show.progress*100)}%`})),
+          el('div',{className:'gh-work bh-ring',style:`--p:${show.progress}`},'🔨'),
           div('bh-team',...team.map(p=>face(p,32)),button('bh-plus','Chamar construtores',()=>openAssign(show.id),'+')),
           Object.keys(show.missing).length?div('bh-lack','Falta:',...cost(show.missing)):null,
           next&&team.length<show.building.builders&&team.length?span('bh-small',`+1 ajudante: ${hoursText(show.hoursLeft*rates/(rates+next))}`):team.length?null:span('bh-small','Ninguém construindo'));

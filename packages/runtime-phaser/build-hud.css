@@ -66,8 +66,7 @@ body:not([data-device=pad]) .bh :is(.pad-only,.gh-key,.gh-chip){display:none!imp
 /* On the map */
 .bh-site{position:absolute;left:0;top:0;width:260px;transform-origin:0 0;border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:10px}
 .bh-site .bh-title{font-size:18px}
-.bh-bar{height:14px;box-sizing:border-box;border:2px solid #2b2250;border-radius:999px;background:#fff;overflow:hidden;flex:none}
-.bh-bar i{display:block;height:100%;background:#4fd67a}
+.bh-ring{width:56px;height:56px;flex:none;align-self:center;font-size:24px}
 .bh-small{font-size:13px;font-weight:700}
 .bh-balloon{position:absolute;left:0;top:0;transform-origin:0 0}
 /* Something is missing: the bubble keeps pulsing until it is solved. */
