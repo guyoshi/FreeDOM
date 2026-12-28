@@ -34,7 +34,8 @@ export function drawCharacter(g:CanvasRenderingContext2D,model:Character,x:numbe
 }
 export type Actor={id:string;name:string;x:number;y:number;progress?:number;label?:string;hidden?:boolean;angle?:number;scale?:number;facing?:'down'|'up'|'left'|'right';moving?:boolean;workVisual?:Interaction['workVisual'];workTarget?:Point};
 export type LootFx={at:Point;to:Point;items:{item:string;count:number}[];started:number};
-export type DrawOptions={selection?:{a:Point;b:Point};loot?:LootFx[];/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string};
+export type PropFx={source:{pack:string;prop:string;x:number;y:number};direction:-1|1;started:number};
+export type DrawOptions={propFx?:PropFx[];selection?:{a:Point;b:Point};loot?:LootFx[];/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string};
 export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,options:DrawOptions={}){
   const s=scene,t=s.tileSize;
   const scale=Math.min(2,4096/(s.width*t),4096/(s.height*t)),w=Math.max(1,Math.ceil(s.width*t*scale)),height=Math.max(1,Math.ceil(s.height*t*scale));
@@ -60,7 +61,11 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     if(!pack||!def||!image)return;
     const img=packImage(image.src);if(!img)return;
     const ts=pack.tileSize,frame=propFrame(def,performance.now()),{left,top}=propBounds(def,p.x,p.y);
+    const hit=options.actors?.find(a=>a.workVisual?.reaction==='shake'&&a.workTarget?.x===p.x&&a.workTarget.y===p.y);
+    g.save();
+    if(hit){const cx=(left+def.w/2)*t,cy=(p.y+1)*t;g.translate(cx,cy);g.rotate(Math.sin(performance.now()/38)*.022);g.translate(-cx,-cy);}
     g.drawImage(img,(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts,left*t,top*t,def.w*t,def.h*t);
+    g.restore();
   };
   const defOf=(p:{pack:string;prop:string})=>packs.get(p.pack)?.props.find(d=>d.id===p.prop);
   for(const p of s.packProps??[])if(defOf(p)?.ground&&!(s.hiddenLayers??[]).includes('detalhes'))drawPackProp(p);
@@ -129,6 +134,16 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     g.lineWidth=e.id===options.selected?4:2;g.strokeStyle=e.id===options.selected?'#ffc94d':'#211d3a';g.stroke();g.lineWidth=1;
   }}});
   standing.sort((a,b)=>a.y-b.y).forEach(x=>x.draw());
+  // Scenery that has just been consumed tips around its original base and fades.
+  for(const fx of options.propFx??[]){
+    const q=Math.max(0,Math.min(1,(performance.now()-fx.started)/650));if(q>=1)continue;
+    const p=fx.source,pack=packs.get(p.pack),def=pack?.props.find(d=>d.id===p.prop),im=pack?.images.find(d=>d.id===def?.image);
+    if(!pack||!def||!im)continue;const img=packImage(im.src);if(!img)continue;
+    const {left,bottom}=propBounds(def,p.x,p.y),ts=pack.tileSize;
+    g.save();g.translate((left+def.w/2)*t,bottom*t);g.rotate(fx.direction*q*q*Math.PI*.47);
+    g.globalAlpha=q>.68?(1-q)/.32:1;
+    g.drawImage(img,def.x*ts,def.y*ts,def.w*ts,def.h*ts,-def.w*t/2,-def.h*t,def.w*t,def.h*t);g.restore();
+  }
   for(const fx of options.loot??[]){
     const q=Math.min(1,(performance.now()-fx.started)/850);
     if(q>=1)continue;

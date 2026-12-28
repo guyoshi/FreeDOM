@@ -72,10 +72,10 @@ export class Simulation{
     return structuredClone({world:this.world.snapshot(),agents:this.agents,orders:this.queue.orders,cooldowns:this.cooldowns});
   }
   snapshot():SimSave{return structuredClone({schemaVersion:2 as const,world:this.world.snapshot(),agents:this.agents,cooldowns:this.cooldowns,orders:this.queue.orders,nextSeq:this.queue.nextSeq});}
-  order(input:OrderInput):number{
+  order(input:OrderInput,notBefore?:number):number{
     if(input.agentId&&!this.agents[input.agentId])throw Error('Unknown agent: '+input.agentId);
     if(input.kind==='interact'&&!this.interaction(input.objectId,input.interaction))throw Error('Unknown interaction: '+input.objectId+'.'+input.interaction);
-    return this.queue.add(input).seq;
+    return this.queue.add(input,false,notBefore).seq;
   }
   cancel(seq:number){return this.queue.cancel(seq);}
   agentState(id:string):Agent|undefined{return this.agents[id]&&structuredClone(this.agents[id]);}
@@ -155,7 +155,7 @@ export class Simulation{
     const moves:Command[]=[],walking:Order[]=[];
     const claimed=new Set<string>();
     for(const agentId of Object.keys(this.agents).sort()){
-      const o=this.queue.activeFor(agentId);if(!o||this.held.has(agentId))continue;
+      const o=this.queue.activeFor(agentId);if(!o||this.held.has(agentId)||(o.notBefore!==undefined&&this.world.snapshot().tick<o.notBefore))continue;
       const me=before.find(e=>e.id===agentId)!,agent=this.agents[agentId];
       let goal:(p:Point)=>boolean;
       if(o.input.kind==='move'){
@@ -216,7 +216,7 @@ export class Simulation{
     if(action.cooldown)this.cooldowns[objectId]=action.cooldown;
     if(action.effectId)events.push({type:'action.effect',effectId:action.effectId,entityId:o.assignee!});
     o.completed++;o.progress=0;
-    if(o.completed>=repeat){close(o,'done');return;}
+    if(action.removes||o.completed>=repeat){close(o,'done');return;}
     // Free the object while it recovers so the agent can take other orders.
     if(action.cooldown){o.status='queued';o.assignee=undefined;}
   }

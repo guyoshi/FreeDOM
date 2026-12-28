@@ -261,3 +261,5 @@ body.playing #view .play-viewport{border:0;border-radius:0;padding:0;background:
 
 .play-viewport{overflow:hidden}
 .play-viewport canvas{transform-origin:center;will-change:transform}
+
+.order-hint{position:absolute;z-index:15;pointer-events:none;padding:6px 10px;border-radius:8px;color:#fff;background:#211d3ae8;font-size:13px;font-weight:700;white-space:nowrap;box-shadow:0 2px 6px #0005}.order-hint[hidden]{display:none}

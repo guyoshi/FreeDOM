@@ -85,3 +85,7 @@ Depois de atualizar, abra `configurar-cultivo.bat` para configurar seu jogo de i
 ## Mineração e horta da ilha
 
 Execute `configurar-trabalho-ilha.bat` depois de atualizar (Studio fechado) para adicionar ao seu projeto existente mineração, horta de morangos, preparo por seleção de área, rega em lote e mochila individual dos habitantes. O instalador valida e cria backup; reinicie a partida para receber as sementes. Consulte [Mineração e horta](docs/ISLAND_WORK.md) para controles, arte e configuração reutilizável.
+
+## Corte de árvores
+
+Execute `configurar-corte-arvores.bat` (Studio fechado) para habilitar corte com machado, queda, toco e segunda ordem automática; os dois rendimentos vão para o inventário do NPC. Consulte [Corte de árvores](docs/WOODCUTTING.md).

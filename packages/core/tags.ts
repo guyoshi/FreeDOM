@@ -7,7 +7,7 @@ import type {PropDef} from './tileset-pack.ts';
 import type {Rules} from './rules.ts';
 
 export const TILE_TAGS=[
-  {id:'cortavel',label:'Cortável',verb:'Cortar',work:6,item:'madeira',count:3,guess:/arvore|pinheiro|palmeira|coqueiro|toco|tronco|tree/},
+  {id:'cortavel',label:'Cortável',verb:'Cortar',work:6,item:'madeira',count:3,guess:/arvore|macieira|carvalho|pinheiro|palmeira|coqueiro|toco|tronco|tree/},
   {id:'mineravel',label:'Minerável',verb:'Minerar',work:8,item:'pedra',count:2,guess:/pedra|rocha|minerio|rock|stone/},
   {id:'coletavel',label:'Coletável',verb:'Coletar',work:2,item:'planta',count:1,guess:/flor|cogumelo|fruta|arbusto|moita|concha|flower|bush/}
 ] as const;
@@ -86,5 +86,5 @@ export function withTagged(project:Project,map:Scene,gone:ReadonlySet<string>):S
 
 /** The tagged object whose art covers a cell (the front-most one). */
 export function taggedAt(project:Project,map:Scene,cell:{x:number;y:number}):string|undefined{
-  return pieces(project,map).filter(p=>cell.x>=p.left&&cell.x<p.left+p.w&&cell.y>=p.top&&cell.y<p.top+p.h).sort((a,b)=>b.y-a.y)[0]?.id;
+  return pieces(project,map).filter(p=>cell.x+.5>=p.left&&cell.x+.5<p.left+p.w&&cell.y+.5>=p.top&&cell.y+.5<p.top+p.h).sort((a,b)=>b.y-a.y)[0]?.id;
 }

@@ -12,7 +12,7 @@ import type {Point} from '../core/model.ts';
 import {history,entityIds} from './store.ts';
 import {EventRunner} from '../core/events.ts';
 import {h,iconButton,select} from './dom.ts';
-import type {LootFx} from './canvas.ts';
+import type {LootFx,PropFx} from './canvas.ts';
 import {drawScene,cellAt} from './canvas.ts';
 import {playEvent,eventRunning,resetEventState,cancelEvent,stage,eventRunner,restoreEventState} from './preview.ts';
 import {previewPort} from './preview-port.ts';
@@ -51,7 +51,7 @@ export function simView(app:App):Node[]{
   const doc=history.current,signature=JSON.stringify([doc.project,doc.rules]);
   const fresh=()=>{game=new Game(doc.project,doc.rules);built=signature;log.length=0;selected=game.playerId;resetEventState();};
   if(signature!==built||!game){try{game=null;fresh();}catch(e){app.message(e);return [h('div',{className:'panel'},h('p',{},'O teste não pôde começar.'),iconButton('back','Voltar ao mapa',()=>app.go('scene'),{},true))];}}
-  const canvas=h('canvas'),info=h('div'),logList=h('ul',{className:'log'});
+  const canvas=h('canvas'),orderHint=h('div',{className:'order-hint',hidden:true}),info=h('div'),logList=h('ul',{className:'log'});
   const orders=systemsOn().includes('orders'),names=()=>new Map(game!.characters().map(c=>[c.id,c.name]));
   game!.variables=()=>eventRunner().read();
   const effects=overlays=screenEffects(()=>canvas),hops=new Map<string,number>();
@@ -115,10 +115,10 @@ export function simView(app:App):Node[]{
     });
   };
   let drawn='',drag:{a:Point;b:Point;pointer:number;agent:string}|undefined;
-  const loot:LootFx[]=[];
-  const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds),signature=JSON.stringify([g.mapId,list,drag?.a,drag?.b]);while(loot.length&&performance.now()-loot[0].started>850)loot.shift();if(!force&&signature===drawn&&!list.some(c=>c.workVisual)&&!loot.length)return;drawn=signature;
+  const loot:LootFx[]=[],propFx:PropFx[]=[];
+  const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds),signature=JSON.stringify([g.mapId,list,drag?.a,drag?.b]);while(loot.length&&performance.now()-loot[0].started>850)loot.shift();while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!list.some(c=>c.workVisual)&&!loot.length&&!propFx.length)return;drawn=signature;
     // The box keeps the map's own proportion, so tiles and characters are never stretched.
-    canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.maxHeight='calc(100dvh - 20px)';drawScene(canvas,doc.project,g.map,{actors:list,loot,selection:drag,names:!doc.project.economy,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});};
+    canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.maxHeight='calc(100dvh - 20px)';drawScene(canvas,doc.project,g.map,{actors:list,loot,propFx,selection:drag,names:!doc.project.economy,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});};
   let ambient='';
   app.repaint=()=>draw();
   stage.head=(entityId,speaker)=>{
@@ -163,7 +163,8 @@ export function simView(app:App):Node[]{
       else if(e.type==='event.trigger')await run(e.eventId,e.owner);
       else if(e.type==='action.effect')void actionEffect(e.effectId,e.entityId);
       else if(e.type==='items.collected'){const who=game!.characters().find(c=>c.id===e.entityId);if(who)loot.push({at:e.at,to:{x:who.x,y:who.y},items:e.items,started:performance.now()});}
-      else if(e.type==='map.entered'){loot.length=0;log.push('foi para '+e.mapId);}
+      else if(e.type==='prop.transition'){propFx.push({source:e.source,direction:e.direction,started:performance.now()});}
+      else if(e.type==='map.entered'){loot.length=0;propFx.length=0;log.push('foi para '+e.mapId);}
       else if(e.type==='order.failed')log.push('não deu: '+e.reason);
     }
     if(canvas.isConnected)update();
@@ -250,6 +251,7 @@ export function simView(app:App):Node[]{
       }
       if(!paused)parallels?.sync(game!.parallelPages(),now);
       if(!paused&&!eventRunning()&&!document.querySelector('dialog[open]')){const due=game!.poll();if(due.length)void handle(due);}
+      if(!hud?.orderAgent()||paused||eventRunning()||menu.open)orderHint.hidden=true;
       canvas.style.cursor=hud?.placingItem()?'crosshair':hud?.orderAgent()?'pointer':'';moveCam(seconds);draw(seconds,false);place();hud?.frame();
     }
     frame=requestAnimationFrame(loop);
@@ -314,7 +316,16 @@ export function simView(app:App):Node[]{
       hud?.chooseOrderActions(options,options.length?'':'Selecione grama livre ou plantações.');
     }catch(err){app.message(err);}
   };
-  canvas.onpointermove=e=>{if(drag&&drag.pointer===e.pointerId){drag.b=cellAt(canvas,e,game!.map);draw();}};
+  canvas.onpointermove=e=>{
+    if(drag&&drag.pointer===e.pointerId){orderHint.hidden=true;drag.b=cellAt(canvas,e,game!.map);draw();return;}
+    if(!hud?.orderAgent()||paused||menu.open||eventRunning()){orderHint.hidden=true;return;}
+    const g=game!,id=g.objectAt(cellAt(canvas,e,g.map)),actions=id?g.actionsAt(id):[];
+    if(!actions.length){orderHint.hidden=true;return;}
+    const frame=canvas.parentElement!.getBoundingClientRect();orderHint.textContent=actions.map(a=>a.label).join(' · ');
+    orderHint.style.left=Math.max(0,Math.min(frame.width-100,e.clientX-frame.left+14))+'px';
+    orderHint.style.top=Math.max(0,e.clientY-frame.top-34)+'px';orderHint.hidden=false;
+  };
+  canvas.onpointerleave=()=>{orderHint.hidden=true;};
   canvas.onpointercancel=()=>{drag=undefined;draw();};
   canvas.onpointerup=e=>{
     if(!drag||drag.pointer!==e.pointerId)return;
@@ -322,6 +333,7 @@ export function simView(app:App):Node[]{
     if(hud?.orderAgent()===agent)showActions(agent,a,b);
   };
   canvas.onpointerdown=e=>{
+    orderHint.hidden=true;
     const g=game!,p=cellAt(canvas,e,g.map),box=canvas.getBoundingClientRect(),cell=box.width/g.map.width;
     if(e.button!==0||paused||eventRunning()||menu.open||hud?.busy())return;
     const planting=hud?.placingItem();
@@ -369,7 +381,7 @@ export function simView(app:App):Node[]{
   applyPause=value=>{if(value)parallels?.stop();start();};
   update();start();frame=requestAnimationFrame(loop);
   if(pending){const id=pending;pending='';queueMicrotask(()=>void run(id));}
-  const viewport=h('div',{className:'viewport play-viewport'},canvas);
+  const viewport=h('div',{className:'viewport play-viewport'},canvas,orderHint);
   const economy=doc.project.economy;
   if(economy){
     const speeds=['300','80'];
