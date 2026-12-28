@@ -1,11 +1,12 @@
 /** Organic (curved) terrain borders: pure geometry over painted cells. Collision stays per cell. */
-export type Point2=[number,number];
+/** The third value marks a point kept on the grid (straight border brush). */
+export type Point2=[number,number,boolean?];
 /** Cells of padding around the map, so terrain that reaches the edge runs off it without a border. */
 const PAD=2;
 
 /** Closed outlines around the cells where `inside` is true, in tile units.
  * `smooth` 0 keeps the grid shape (barely rounded), 1 turns stairs into long curves. */
-export function outlines(width:number,height:number,inside:(x:number,y:number)=>boolean,smooth:number,detail=1):Point2[][]{
+export function outlines(width:number,height:number,inside:(x:number,y:number)=>boolean,smooth:number,detail=1,straight?:(x:number,y:number)=>boolean):Point2[][]{
   const at=(x:number,y:number)=>x>=-PAD&&y>=-PAD&&x<width+PAD&&y<height+PAD&&inside(Math.max(0,Math.min(width-1,x)),Math.max(0,Math.min(height-1,y)));
   // Directed sides between inside and outside cells; two cells touching by a corner give two exits.
   const next=new Map<string,Point2[]>();
@@ -26,7 +27,12 @@ export function outlines(width:number,height:number,inside:(x:number,y:number)=>
     // More points per side make the rounding tighter, so thin shapes (paths) do not vanish.
     if(detail>1)points=points.flatMap((p,i)=>{const b=points[(i+1)%points.length];
       return Array.from({length:detail},(_,k):Point2=>[p[0]+(b[0]-p[0])*k/detail,p[1]+(b[1]-p[1])*k/detail]);});
-    for(let pass=0;pass<passes;pass++)points=points.map((p,i)=>{
+    if(straight){
+      const around=(v:number)=>[Math.floor(v-.001),Math.floor(v+.001)];
+      points=points.map(([x,y]):Point2=>around(x).some(cx=>around(y).some(cy=>straight(cx,cy)))?[x,y,true]:[x,y]);
+    }
+    for(let pass=0;pass<passes;pass++)points=points.map((p,i):Point2=>{
+      if(p[2])return p;
       const a=points[(i-1+points.length)%points.length],b=points[(i+1)%points.length];
       return [(a[0]+2*p[0]+b[0])/4,(a[1]+2*p[1]+b[1])/4];
     });

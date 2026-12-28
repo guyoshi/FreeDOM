@@ -19,9 +19,16 @@ function traceLoops(g:CanvasRenderingContext2D,loops:Loops,t:number){
   for(const loop of loops){
     const mid=(i:number)=>{const a=loop[i%loop.length],b=loop[(i+1)%loop.length];return [(a[0]+b[0])/2*t,(a[1]+b[1])/2*t] as const;};
     g.moveTo(...mid(0));
-    for(let i=1;i<=loop.length;i++){const c=loop[i%loop.length];g.quadraticCurveTo(c[0]*t,c[1]*t,...mid(i));}
+    for(let i=1;i<=loop.length;i++){const c=loop[i%loop.length];
+      if(c[2]){g.lineTo(c[0]*t,c[1]*t);g.lineTo(...mid(i));}else g.quadraticCurveTo(c[0]*t,c[1]*t,...mid(i));}
     g.closePath();
   }
+}
+/** Soft rim of a curved shape: its own texture fading out past the outline. */
+function feather(g:CanvasRenderingContext2D,fill:CanvasPattern,t:number){
+  g.lineJoin='round';g.strokeStyle=fill;
+  for(const [width,alpha] of [[.44,.16],[.32,.22],[.21,.34],[.1,.55]] as const){g.globalAlpha=alpha;g.lineWidth=t*width;g.stroke();}
+  g.globalAlpha=1;
 }
 /** The curved paths of each map, composed once until they change. */
 const pathLayers=new Map<string,{key:string;layer:HTMLCanvasElement}>();
@@ -44,6 +51,8 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
     const found=matOf(ref),image=found?.pack.images.find(im=>im.id===found.material.image);
     if(found&&image)drawTile(image.src,image.columns,found.pack.tileSize,materialTile(found.material,mask,now),px,py);
   };
+  const marked=new Set((s.straight??[]).map(q=>q.x+','+q.y));
+  const straight=marked.size?(x:number,y:number)=>marked.has(x+','+y):undefined;
   // Curved borders: land is painted outer to inner, organic ones as one smooth shape.
   const borders=Object.fromEntries(Object.entries(s.borders??{}).filter(([ref])=>cells.some(c=>c.ref===ref)));
   const organic=Object.keys(borders).length>0;
@@ -79,10 +88,10 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
       // The shape also covers whatever lies further in.
       const shape=new Set(order.slice(level)),fill=patternOf(ref);if(!fill)return;
       g.save();
-      traceLoops(g,outlines(s.width,s.height,(x,y)=>shape.has(grid[y*s.width+x]),border.smooth),t);
+      traceLoops(g,outlines(s.width,s.height,(x,y)=>shape.has(grid[y*s.width+x]),border.smooth,1,straight),t);
       g.lineJoin='round';
       if(level===0&&water&&border.foam){g.strokeStyle='#ffffff59';g.lineWidth=t*.32;g.stroke();g.strokeStyle='#ffffff';g.lineWidth=t*.13;g.stroke();}
-      else{g.strokeStyle='#00000022';g.lineWidth=t*.08;g.stroke();}
+      else feather(g,fill,t);
       g.fillStyle=fill;g.fill();g.restore();
     });
   }
@@ -106,8 +115,8 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
       // Organic: the whole material is one curved shape, drawn the first time it shows up.
       if(shaped.has(ref))return;shaped.add(ref);
       const fill=patternOf(ref);if(!fill)return;
-      g.save();traceLoops(g,outlines(s.width,s.height,(x,y)=>over[y*s.width+x]===ref,border.smooth,3),t);
-      g.lineJoin='round';g.strokeStyle='#00000022';g.lineWidth=t*.08;g.stroke();g.fillStyle=fill;g.fill();g.restore();
+      g.save();traceLoops(g,outlines(s.width,s.height,(x,y)=>over[y*s.width+x]===ref,border.smooth,3,straight),t);
+      feather(g,fill,t);g.fillStyle=fill;g.fill();g.restore();
     });
   // Spline paths share one layer: they join where they meet and fade where they end.
   const paths=(hidden.includes('caminhos')?[]:s.paths??[]).flatMap(path=>{
@@ -121,38 +130,50 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
   let cached=pathLayers.get(s.id);
   if(cached?.key!==key){
     const canvas=()=>{const c=document.createElement('canvas');c.width=Math.ceil(w*scale);c.height=Math.ceil(h*scale);
-      const x=c.getContext('2d')!;x.setTransform(scale,0,0,scale,0,0);x.imageSmoothingEnabled=false;x.lineJoin='round';return {c,x};};
-    const trace=(c:CanvasRenderingContext2D,points:{x:number;y:number}[])=>{
-      const pts=points.map(p=>({x:p.x*t,y:p.y*t}));c.beginPath();c.moveTo(pts[0].x,pts[0].y);
-      for(let i=0;i<pts.length-1;i++){
-        const p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)];
-        c.bezierCurveTo(p1.x+(p2.x-p0.x)/6,p1.y+(p2.y-p0.y)/6,p2.x-(p3.x-p1.x)/6,p2.y-(p3.y-p1.y)/6,p2.x,p2.y);
-      }
-    };
+      const x=c.getContext('2d')!;x.setTransform(scale,0,0,scale,0,0);x.imageSmoothingEnabled=false;return {c,x};};
     const free=new Set(freeEnds(paths.map(p=>p.path)).filter(end=>
       !paths.some(p=>(p.path.points[0]===end||p.path.points[p.path.points.length-1]===end)&&onPaint(p.path.material,end))));
-    const joints=(path:(typeof paths)[number]['path'])=>[path.points[0],path.points[path.points.length-1]].filter(e=>!free.has(e));
-    const dot=(c:CanvasRenderingContext2D,p:{x:number;y:number},r:number)=>{c.beginPath();c.arc(p.x*t,p.y*t,r,0,Math.PI*2);c.fill();};
+    // Each path is one filled ribbon of overlapping dots: full width where it joins,
+    // narrowing to a rounded tip where it ends on its own.
+    const ribbons=paths.map(({path})=>{
+      const pts=curveSamples(path.points,48),run=[0];
+      for(let i=1;i<pts.length;i++)run.push(run[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+      const total=run[run.length-1],ends=[path.points[0],path.points[path.points.length-1]].map(e=>free.has(e)),taper=Math.min(1.8,total/2);
+      const dots=pts.map(([x,y],i)=>{
+        const near=Math.min(ends[0]?run[i]/taper:1,ends[1]?(total-run[i])/taper:1,1);
+        return {x:x*t,y:y*t,r:path.width*t/2*(.3+.7*near*near*(3-2*near))};
+      });
+      return {pts,ends,dots};
+    });
+    const blot=(c:CanvasRenderingContext2D,dots:{x:number;y:number;r:number}[],grow:number)=>{
+      c.beginPath();for(const d of dots){c.moveTo(d.x+d.r+grow,d.y);c.arc(d.x,d.y,d.r+grow,0,Math.PI*2);}c.fill();
+    };
     // Every rim first, every fill after: no path is ever drawn over another one's rim.
     const rim=canvas(),layer=canvas();
-    for(const {path} of paths){rim.x.strokeStyle='#000';rim.x.lineWidth=path.width*t+6;trace(rim.x,path.points);rim.x.stroke();for(const e of joints(path))dot(rim.x,e,path.width*t/2+3);}
+    rim.x.fillStyle='#000';for(const r of ribbons)blot(rim.x,r.dots,3);
     layer.x.globalAlpha=.13;layer.x.drawImage(rim.c,0,0,w,h);layer.x.globalAlpha=1;
-    for(const {path,found,image,img} of paths){
-      const fill=layer.x.createPattern(swatch(img,image.columns,found.pack.tileSize,materialTile(found.material,255,now),t),'repeat');if(!fill)continue;
-      layer.x.strokeStyle=fill;layer.x.lineWidth=path.width*t;trace(layer.x,path.points);layer.x.stroke();
-      layer.x.fillStyle=fill;for(const e of joints(path))dot(layer.x,e,path.width*t/2);
-    }
-    layer.x.globalCompositeOperation='destination-out';
-    // A short fade along the path's own direction: the tip softens, the sides stay sharp.
-    for(const {path} of paths){
-      const samples=curveSamples(path.points);
-      for(const [end,near] of [[path.points[0],samples[1]],[path.points[path.points.length-1],samples[samples.length-2]]] as const){
-        if(!free.has(end))continue;
-        const length=t*.7,half=path.width*t/2+4;
-        layer.x.save();layer.x.translate(end.x*t,end.y*t);layer.x.rotate(Math.atan2(end.y-near[1],end.x-near[0]));
-        const fade=layer.x.createLinearGradient(0,0,-length,0);fade.addColorStop(0,'#000');fade.addColorStop(1,'#0000');
-        layer.x.fillStyle=fade;layer.x.fillRect(-length,-half,length+8,half*2);layer.x.restore();
+    paths.forEach(({found,image,img},i)=>{
+      const fill=layer.x.createPattern(swatch(img,image.columns,found.pack.tileSize,materialTile(found.material,255,now),t),'repeat');if(!fill)return;
+      const {pts,ends,dots}=ribbons[i];
+      layer.x.fillStyle=fill;blot(layer.x,dots,0);
+      // A few round pebbles carry the trail a little past the tip.
+      for(const end of [0,1]){
+        if(!ends[end])continue;
+        const at=end?pts.length-1:0,back=end?at-8:at+8,dx=pts[at][0]-pts[back][0],dy=pts[at][1]-pts[back][1],n=Math.hypot(dx,dy)||1;
+        const tip=dots[at];
+        for(const [ahead,side,size] of [[.3,.09,.075],[.42,-.12,.055],[.62,.03,.045],[.14,-.19,.05]] as const){
+          layer.x.beginPath();layer.x.arc(tip.x+(dx*ahead-dy*side)/n*t,tip.y+(dy*ahead+dx*side)/n*t,size*t,0,Math.PI*2);layer.x.fill();
+        }
       }
+    });
+    // A gentle fade on the very tip only.
+    layer.x.globalCompositeOperation='destination-out';
+    for(const {pts,ends,dots} of ribbons)for(const end of [0,1]){
+      if(!ends[end])continue;
+      const at=end?pts.length-1:0,back=end?at-8:at+8,length=t*.8;
+      layer.x.save();layer.x.translate(dots[at].x,dots[at].y);layer.x.rotate(Math.atan2(pts[at][1]-pts[back][1],pts[at][0]-pts[back][0]));
+      const fade=layer.x.createLinearGradient(-length,0,dots[at].r,0);fade.addColorStop(0,'#0000');fade.addColorStop(1,'#0008');
+      layer.x.fillStyle=fade;layer.x.fillRect(-length,-dots[at].r-4,length+dots[at].r+4,dots[at].r*2+8);layer.x.restore();
     }
     pathLayers.set(s.id,cached={key,layer:layer.c});
   }

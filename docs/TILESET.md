@@ -112,4 +112,6 @@ Em Mundo → Terreno, ao escolher um material de chão no pincel, **Borda orgân
 
 Vale também para os materiais de **Caminhos e coberturas** (caminho pintado, grama alta), sem espuma. Cantos e degraus viram curvas; um trecho reto continua reto.
 
-**Caminho em curva:** caminhos que se encontram se unem, e uma ponta solta termina em fade (a não ser que encoste num caminho pintado do mesmo material).
+**Pincel borda reta:** no cartão da borda, pinta as células onde o contorno fica nos quadrados; a borracha devolve a curva. Vale para qualquer terreno que passe pela célula (`scene.straight`, comando `straight.set`).
+
+**Caminho em curva:** caminhos que se encontram se unem, e uma ponta solta afina até uma ponta arredondada, com um fade leve e alguns torrões (a não ser que encoste num caminho pintado do mesmo material).

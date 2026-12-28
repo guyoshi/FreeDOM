@@ -33,3 +33,9 @@ test('thin shapes keep a body when sampled finely',()=>{
   const xs=loop.map(p=>p[0]);
   assert.ok(Math.max(...xs)-Math.min(...xs)>.5);
 });
+
+test('straight cells keep their outline on the grid',()=>{
+  const [loop]=outlines(5,5,(x,y)=>x>=1&&x<=3&&y>=1&&y<=3,1,1,(x,y)=>x===1&&y===1);
+  assert.ok(loop.some(p=>p[2]&&p[0]===1&&p[1]===1));
+  assert.ok(!loop.some(p=>p[0]===4&&p[1]===4));
+});

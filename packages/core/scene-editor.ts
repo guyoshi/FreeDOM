@@ -28,6 +28,7 @@ export const sceneCommandSchema=z.discriminatedUnion('type',[
   z.strictObject({type:z.literal('light.point'),...at,radius:int.min(0).max(32),color:hex}),
   z.strictObject({type:z.literal('collision.set'),...at,blocked:z.boolean()}),
   z.strictObject({type:z.literal('occluder.set'),...at,enabled:z.boolean()}),
+  z.strictObject({type:z.literal('straight.set'),...at,enabled:z.boolean()}),
   z.strictObject({type:z.literal('entity.place'),...at,id,name:z.string().min(1),model:id.optional()}),
   z.strictObject({type:z.literal('object.place'),...at,id,objectType:id}),
   z.strictObject({type:z.literal('erase'),...at}),
@@ -108,6 +109,9 @@ function apply(p:Project,c:Parsed){
       if(c.blocked)s.blocked.push(pointSchema.parse({x:c.x,y:c.y}));
       break;
     }
+    case 'straight.set':{
+      const rest=(s.straight??[]).filter(q=>key(q)!==key(c));if(c.enabled)rest.push({x:c.x,y:c.y});
+      if(rest.length)s.straight=rest;else delete s.straight;break;}
     case 'occluder.set':{
       s.occluders=(s.occluders??s.tiles.flatMap((tile,i)=>tile==='tree'?[{x:i%s.width,y:Math.floor(i/s.width)}]:[])).filter(q=>key(q)!==key(c));if(c.enabled)s.occluders.push({x:c.x,y:c.y});break;
     }
@@ -167,6 +171,7 @@ function apply(p:Project,c:Parsed){
       if(s.materials)s.materials=grow(s.materials);
       if(s.overlays)s.overlays=grow(s.overlays);
       if(s.masks)s.masks=s.masks.filter(inside);
+      if(s.straight)s.straight=s.straight.filter(inside);
       if(s.light)s.light.points=s.light.points.filter(inside);
       s.blocked=s.blocked.filter(inside);if(s.occluders)s.occluders=s.occluders.filter(inside);s.tiles=tiles;s.width=c.width;s.height=c.height;break;
     }
