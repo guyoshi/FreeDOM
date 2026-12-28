@@ -16,6 +16,7 @@ import {history,entityIds} from './store.ts';
 import {EventRunner} from '../core/events.ts';
 import {h,iconButton,select} from './dom.ts';
 import {createCollectFx} from './collect-fx.ts';
+import type {PropFx} from './canvas.ts';
 import {drawScene,cellAt} from './canvas.ts';
 import {playEvent,eventRunning,resetEventState,cancelEvent,stage,eventRunner,restoreEventState} from './preview.ts';
 import {previewPort} from './preview-port.ts';
@@ -54,7 +55,7 @@ export function simView(app:App):Node[]{
   const doc=history.current,signature=JSON.stringify([doc.project,doc.rules]);
   const fresh=()=>{game=new Game(doc.project,doc.rules);built=signature;log.length=0;selected=game.playerId;resetEventState();};
   if(signature!==built||!game){try{game=null;fresh();}catch(e){app.message(e);return [h('div',{className:'panel'},h('p',{},'O teste não pôde começar.'),iconButton('back','Voltar ao mapa',()=>app.go('scene'),{},true))];}}
-  const canvas=h('canvas'),info=h('div'),logList=h('ul',{className:'log'});
+  const canvas=h('canvas'),tip=h('div',{className:'order-tip',hidden:true}),info=h('div'),logList=h('ul',{className:'log'});
   const orders=systemsOn().includes('orders'),names=()=>new Map(game!.characters().map(c=>[c.id,c.name]));
   game!.variables=()=>eventRunner().read();
   const effects=overlays=screenEffects(()=>canvas),hops=new Map<string,number>();
@@ -122,9 +123,10 @@ export function simView(app:App):Node[]{
   let drawn='',drag:{a:Point;b:Point;pointer:number;agent:string}|undefined;
   const fx=createFishingFx();
   const loot=createCollectFx(id=>({icon:itemIcon(id),image:id==='peixe'?fishSprite:doc.project.economy?.items.find(i=>i.id===id)?.image}));
-  const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds).map(c=>loot.flash(c.id)?{...c,flash:true}:c),signature=JSON.stringify([g.mapId,list,drag?.a,drag?.b]),busy=[fx.busy(g,list),loot.busy()].some(Boolean);if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual))return;drawn=signature;
+  const propFx:PropFx[]=[];
+  const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds).map(c=>loot.flash(c.id)?{...c,flash:true}:c),signature=JSON.stringify([g.mapId,list,drag?.a,drag?.b]),busy=[fx.busy(g,list),loot.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
     // The box keeps the map's own proportion, so tiles and characters are never stretched.
-    canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.maxHeight='calc(100dvh - 20px)';drawScene(canvas,doc.project,g.map,{actors:list,selection:drag,names:!doc.project.economy,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});fx.draw(canvas,g,list);loot.draw(canvas,g.map.tileSize,list);};
+    canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.maxHeight='calc(100dvh - 20px)';drawScene(canvas,doc.project,g.map,{actors:list,propFx,selection:drag,names:!doc.project.economy,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});fx.draw(canvas,g,list);loot.draw(canvas,g.map.tileSize,list);};
   let ambient='';
   app.repaint=()=>draw();
   stage.head=(entityId,speaker)=>{
@@ -173,7 +175,8 @@ export function simView(app:App):Node[]{
       else if(e.type==='event.trigger')await run(e.eventId,e.owner);
       else if(e.type==='action.effect')void actionEffect(e.effectId,e.entityId);
       else if(e.type==='items.collected'){loot.add(e.entityId,e.at,e.items);log.push((names().get(e.entityId)??e.entityId)+' pegou '+e.items.map(i=>itemName(i.item)+' +'+i.count).join(', '));}
-      else if(e.type==='map.entered'){loot.clear();log.push('foi para '+e.mapId);}
+      else if(e.type==='prop.transition'){propFx.push({source:e.source,direction:e.direction,started:performance.now()});}
+      else if(e.type==='map.entered'){loot.clear();propFx.length=0;log.push('foi para '+e.mapId);}
       else if(e.type==='order.failed')log.push('não deu: '+e.reason);
       else if(e.type==='fish.missed'){fx.missed(e.entityId);log.push('o peixe escapou');}
     }
@@ -261,6 +264,7 @@ export function simView(app:App):Node[]{
       }
       if(!paused)parallels?.sync(game!.parallelPages(),now);
       if(!paused&&!eventRunning()&&!document.querySelector('dialog[open]')){const due=game!.poll();if(due.length)void handle(due);}
+      if(!hud?.orderAgent()||paused||eventRunning()||menu.open)tip.hidden=true;
       canvas.style.cursor=hud?.placingItem()?'crosshair':hud?.orderAgent()?'pointer':'';moveCam(seconds);draw(seconds,false);place();hud?.frame();
     }
     frame=requestAnimationFrame(loop);
@@ -306,7 +310,6 @@ export function simView(app:App):Node[]{
     canvas.parentElement?.append(bubble);place();hud?.update();
   };
   // While an order is being given, the cursor says what a click on water will do.
-  const tip=h('div',{className:'order-tip'});tip.hidden=true;
   const usesOf=(object:{type:string}|undefined)=>object?game!.rules.objectTypes.find(t=>t.id===object.type)?.interactions??[]:[];
   /** What the character being ordered could do at this cell. A new kind of order adds its label here. */
   const actionAt=(p:{x:number;y:number}):string=>{
