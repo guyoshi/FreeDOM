@@ -260,3 +260,15 @@ CRIADO; testado no navegador com arte provisória. TESTAR no Windows e com contr
 - Y remove a peça sob o cursor e devolve todo o material (só dentro do modo Cercas). No controle, segurar A ou Y e mover constrói ou remove em sequência.
 - As cercas se ligam sozinhas às vizinhas. Cerca bloqueia a passagem; portão deixa passar e abre enquanto alguém está nele.
 - Dados: `item.piece` (`group`, `shape`, `cost`) e o tileset `cercas`. Configurar ou trocar a arte: `configurar-cercas.bat`, com o PNG 192×240 em `assets/cercas/cercas.png`.
+
+## Fogueira
+
+Construída em Construir → Produção (4 madeiras + 3 pedras), não é item de mochila. Já nasce acesa. Y remove e devolve os materiais; com serviço em andamento, não remove.
+
+## Música de fundo
+
+`settings.music` no projeto: arquivo em `public/audio`, volume e `crossfadeMs`. Repete com crossfade no TESTAR e no Play; o volume segue Configurações → Música.
+
+## Menu Construir
+
+Grade de ícones em cima, detalhes embaixo. Três posições fixas: espaço, tempo, construtores. Seis espaços de material (tem/precisa; vermelho quando falta). Abas: Edifícios (casas, armazém), Produção, Fabricação (fogueira), Cercas e caminhos, Decoração.

@@ -27,7 +27,7 @@ export class Input{
     this.controls=controls;this.options=options;
     const signal=this.off.signal,ignore=options.ignore??'input,select,textarea';
     addEventListener('keydown',()=>useDevice('keys'),{signal,capture:true});
-    for(const type of ['pointerdown','pointermove'] as const)addEventListener(type,e=>{if(type==='pointerdown'||e.movementX||e.movementY)useDevice('keys');},{signal,capture:true});
+    for(const type of ['pointerdown','pointermove'] as const)addEventListener(type,e=>{if(e.isTrusted&&(type==='pointerdown'||e.movementX||e.movementY))useDevice('keys');},{signal,capture:true});
     addEventListener('keydown',e=>{
       if(e.ctrlKey||e.metaKey||e.altKey||(e.target as HTMLElement).closest?.(ignore))return;
       const code='key:'+e.code;

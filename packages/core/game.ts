@@ -21,6 +21,8 @@ export const TICK_MS=300;
 export type GameClock={hour:number;dayLengthMs:number;enabled:boolean};
 import {canStand} from './movement.ts';
 import {Orchard} from './orchard.ts';
+import {bondOf,bondKey,withBond,tasteOf} from './social.ts';
+import type {Bonds,BondId} from './social.ts';
 import type {OrchardSave} from './orchard.ts';
 import {propBounds,footprintCells} from './tileset-pack.ts';
 import {placedSchema,stageOf,withPlacements,validatePlacements} from './placements.ts';
@@ -44,13 +46,16 @@ export type Timer={id:string;remaining:number;every?:number;eventId:string};
 export type WorldChanges={/** Characters who stopped being controlled, or were taken over, and now live on another map. */moved:Record<string,string>;maps:Record<string,MapChanges>;behaviors:Record<string,Behavior>;frozen:string[];timers:Timer[];day:number;playerHidden:boolean};
 const noChanges=():WorldChanges=>({moved:{},maps:{},behaviors:{},frozen:[],timers:[],day:1,playerHidden:false});
 export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order';label:string}|{kind:'none';reason:string};
-export type GameSave={schemaVersion:1;orchard?:OrchardSave;cleared?:Record<string,number[]>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;bonds?:Bonds;known?:Record<string,string[]>;orchard?:OrchardSave;cleared?:Record<string,number[]>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
   store?:Store;
   private planted:Placed[]=[];
   /** Cells of each map where the ground cover was cut. */
   private cleared:Record<string,number[]>={};
+  private bonds:Bonds={};
+  /** Items each character was already given as a present: that is how tastes are found out. */
+  private gifted:Record<string,string[]>={};
   private builds:Build[]=[];
   /** What each waiting site still lacks; refreshed every turn its builders are there. */
   private lacking=new Map<string,Counts>();private finished=false;
@@ -91,6 +96,7 @@ export class Game{
       if(saved.schemaVersion!==1||!this.allMaps().some(m=>m.id===saved.mapId))throw Error('Save incompatível com este projeto.');
       this.mapId=saved.mapId;
       this.cleared=structuredClone(saved.cleared??{});
+      this.bonds={...saved.bonds};this.gifted=structuredClone(saved.known??{});
       this.planted=placedSchema.parse(saved.placements??[]);
       const ids=new Set<string>(),cells=new Set<string>();
       for(const p of this.planted){
@@ -246,6 +252,11 @@ export class Game{
     }
     return sim;}
   get sim(){return this.sims.get(this.mapId)!;}
+  likesOf(id:string){return this.modelOf(id)?.profile;}
+  /** Tastes the player has found out, by item. */
+  tastesKnown(id:string){return (this.gifted[id]??[]).map(item=>({item,taste:tasteOf(this.likesOf(id),item)}));}
+  bond(from:string,to:string){return bondOf(this.bonds[bondKey(from,to)]);}
+  setBond(from:string,to:string,id:BondId){this.bonds=withBond(this.bonds,from,to,id);}
   /** Feeds or presents a character with something from the player's inventory. */
   give(id:string,item:string){
     const have=this.store?.inventory[item]??0;if(!have)throw Error('Você não tem esse item.');
@@ -290,7 +301,11 @@ export class Game{
       else if(from==='bag')this.sim.lock(id,item,kept);
     }
     this.store={...this.store!,inventory:next.inventory};
-    if(gift&&from==='inventory'&&this.rules.needs)this.sim.give(id,Object.keys(moves)[0]);
+    if(gift&&from==='inventory'){
+      const item=Object.keys(moves)[0],taste=tasteOf(this.likesOf(id),item);
+      if(this.rules.needs)this.sim.give(id,item,undefined,taste);
+      if(!this.gifted[id]?.includes(item))(this.gifted[id]??=[]).push(item);
+    }
   }
   /** The current map, including the global NPCs standing on it. */
   get map():Scene{
@@ -770,7 +785,7 @@ export class Game{
     if(store.inventory[item]===1)delete store.inventory[item];else store.inventory[item]--;
     this.remap();return placed.id;
   }
-  /** Fences and gates the player can build. */
+  /** Fences, gates and other things the player builds cell by cell. */
   pieces(){return (this.project.economy?.items??[]).filter(i=>i.piece&&i.placement);}
   /** The fence or gate standing on this cell. */
   pieceAt(at:Point){return this.planted.find(p=>p.mapId===this.mapId&&key(p)===key(at)&&!!this.project.economy?.items.find(i=>i.id===p.item)?.piece);}
@@ -781,7 +796,7 @@ export class Game{
     if(!validPoint(at,map.width,map.height))return 'Escolha um ponto dentro do mapa.';
     if(this.doors().some(d=>key(d)===key(at)))return 'A porta precisa ficar livre.';
     if(!this.clearGround(at))return 'Escolha um chão livre.';
-    if(def.piece!.shape==='fence'&&!this.doorsOpen(this.doors(),[at]))return 'Isso fecharia o caminho até uma porta.';
+    if(def.piece!.shape!=='gate'&&!this.doorsOpen(this.doors(),[at]))return 'Isso fecharia o caminho até uma porta.';
     const lack=def.piece!.cost.find(c=>(store.inventory[c.item]??0)+(store.warehouse[c.item]??0)<c.count);
     if(lack)return 'Falta '+(this.project.economy!.items.find(i=>i.id===lack.item)?.name??lack.item)+'.';
     return '';
@@ -803,6 +818,7 @@ export class Game{
   /** Takes a piece down and gives all its materials back. */
   removePiece(at:Point){
     const p=this.pieceAt(at),store=this.store,economy=this.project.economy;if(!p||!store||!economy)return false;
+    if(this.openOrder(p.id))throw Error('Espere o serviço terminar para remover.');
     const cost=economy.items.find(i=>i.id===p.item)!.piece!.cost,inventory={...store.inventory},warehouse={...store.warehouse};
     for(const c of cost){
       const side=accepts(inventory,economy.inventory.slots,c.item)?inventory:accepts(warehouse,economy.warehouse.slots,c.item)?warehouse:undefined;
@@ -1117,5 +1133,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

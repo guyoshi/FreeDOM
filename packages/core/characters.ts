@@ -32,7 +32,10 @@ export const characterSchema=z.strictObject({id,name:z.string().min(1).max(100),
   voice:z.enum(voices).optional(),
   nameColor:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   /** How instances move when the map does not say otherwise. */
-  behavior:behaviorSchema.optional()});
+  behavior:behaviorSchema.optional(),
+  /** Who this character is. Dialogue is written from it, so no two are alike. */
+  profile:z.strictObject({about:z.string().min(1).max(600),traits:z.array(z.string().min(1).max(30)).min(1).max(4),
+    favorite:id,liked:z.array(id).max(4),disliked:id}).optional()});
 export type Character=z.infer<typeof characterSchema>;
 export type Sprite=z.infer<typeof spriteSchema>;
 export type Clip=z.infer<typeof clipSchema>;

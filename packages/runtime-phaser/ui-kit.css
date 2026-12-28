@@ -104,3 +104,10 @@ body:not([data-device=pad]) .gh :is(.pad-only,.gh-key:not(.keys-only),.gh-chip,.
 .gh-hand:not([hidden]){display:flex;flex-direction:column;align-items:center}
 .gh-hand.gift{width:auto;height:auto;margin:30px 0 0 30px;background:none;border:0;padding:0}
 .gh-hand .gh-n{position:static;display:inline-block;min-width:22px;padding:0 6px;border:2px solid #2b2350;border-radius:999px;background:#fff7e6;color:#2b2350;font:900 13px/18px Nunito,sans-serif;text-align:center}
+.pad-cursor{position:fixed;left:0;top:0;width:48px;height:48px;background-size:48px 48px;background-repeat:no-repeat;pointer-events:none;z-index:1000}
+.gh-likes .gh-like{position:relative}
+.gh-like img{width:44px;height:44px;object-fit:contain;image-rendering:pixelated}
+.gh-like .gh-taste{position:absolute;right:-6px;top:-6px;font:900 13px/20px Nunito,sans-serif;width:20px;height:20px;border-radius:50%;background:#fff;border:2px solid var(--gk-ink);text-align:center}
+.gh-like .gh-taste.favorite{background:#ffc94d}
+.gh-likes .gh-trait{width:auto;padding:0 10px}
+.gh-about{margin:0;font:600 14px/1.35 Nunito,sans-serif;max-width:300px}

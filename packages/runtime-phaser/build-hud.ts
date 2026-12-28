@@ -14,13 +14,17 @@ export type Zone=Cell&{w:number;h:number;kind:'ok'|'bad'|'site';icon:string;
   /** The building itself, shown faded where it would go. */
   image?:string};
 /** A fence or gate: paid in materials, placed cell by cell. */
-export type BuildPiece={id:string;name:string;cost:{item:string;count:number}[];
+export type BuildPiece={id:string;name:string;
+  /** Built once per choice, listed under Produção. */
+  single?:boolean;cost:{item:string;count:number}[];
   /** Cell of the piece's sheet shown on its card. */
   art?:{src:string;x:number;y:number;columns:number;rows:number}};
 export type BuildHost={
   pieces?:()=>BuildPiece[];
   checkPiece?:(piece:string,at:Cell)=>string;placePiece?:(piece:string,at:Cell)=>void;
   pieceAt?:(at:Cell)=>boolean;removePiece?:(at:Cell)=>void;
+  /** How much of a material the player can spend; `carried` also counts what the characters hold. */
+  stock?:(item:string,carried:boolean)=>number;
   buildings:()=>Building[];sites:()=>BuildSite[];
   check:(building:string,at:Cell)=>string;place:(building:string,at:Cell)=>string;
   assign:(site:string,ids:string[])=>void;
@@ -35,7 +39,15 @@ type Deps={root:HTMLElement;host:BuildHost;people:()=>BuildPerson[];anchor:(id:s
   clear:()=>void;error:(e:unknown)=>void;scale:()=>number;
   /** Whether the button of an action is being held. */
   held?:(action:string)=>boolean};
-const CATEGORIES=[['casas','Casas'],['producao','Produção'],['fabricacao','Fabricação'],['decoracao','Decoração'],['cercas','Cercas']] as const;
+const CATEGORIES=[['casas','Edifícios'],['producao','Produção'],['fabricacao','Fabricação'],['estruturas','Cercas e caminhos'],['decoracao','Decoração']] as const;
+/** Room in the detail panel; a longer list of materials just wraps. */
+const MATERIAL_SLOTS=6;
+const GLYPHS={
+  time:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
+  person:'<circle cx="12" cy="6" r="4"/><path d="M5 22c0-6 3-9 7-9s7 3 7 9"/>',
+  now:'<path d="M13 2L5 14h6l-1 8 9-13h-6z"/>'
+} as const;
+const glyph=(name:keyof typeof GLYPHS)=>{const s=span('bh-glyph');s.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${GLYPHS[name]}</svg>`;return s;};
 export const hoursText=(h:number)=>h<1?Math.max(1,Math.ceil(h*60))+' min':(Math.ceil(h*10)/10).toLocaleString('pt-BR')+' h';
 
 export function createBuildUi(d:Deps){
@@ -43,7 +55,7 @@ export function createBuildUi(d:Deps){
   const layer=div('bh'),panels=div('bh-panels'),map=div('bh-map');layer.append(map,panels);d.root.append(layer);
   /** `stroke`: last cell of the line being painted with the button down. */
   let piece='',stroke:Cell|undefined;
-  let mode:'none'|'menu'|'placing'|'piece'|'assign'='none',tab:Building['category']|'cercas'='producao',chosen='',cursor:Cell={x:0,y:0},assigning='',picked:string[]=[],focus='',notice='',drawn='',cards='';
+  let mode:'none'|'menu'|'placing'|'piece'|'assign'='none',tab:Building['category']='producao',selected='',chosen='',cursor:Cell={x:0,y:0},assigning='',picked:string[]=[],focus='',notice='',drawn='',cards='';
   const art=(item:string)=>{const i=host.item(item);return i.image?el('img',{className:'bh-item',src:i.image,alt:i.name}):span('bh-emoji',i.icon);};
   const cost=(list:Record<string,number>)=>Object.entries(list).map(([id,n])=>{const s=span('bh-cost',art(id),String(n));s.title=host.item(id).name;return s;});
   const def=()=>host.buildings().find(b=>b.id===chosen);
@@ -58,7 +70,8 @@ export function createBuildUi(d:Deps){
   const lay=(at:Cell,painting=false)=>{
     if(painting&&host.pieceAt?.(at))return;
     try{const problem=host.checkPiece!(piece,at);if(problem)throw Error(problem);host.placePiece!(piece,at);notice='';}
-    catch(e){notice=e instanceof Error?e.message:String(e);}
+    catch(e){notice=e instanceof Error?e.message:String(e);drawn='';render();return;}
+    if(pieceDef()?.single){close();return;}
     drawn='';render();
   };
   const demolish=()=>{
@@ -68,7 +81,10 @@ export function createBuildUi(d:Deps){
   };
   const pieceArt=(p:BuildPiece)=>{const a=p.art;if(!a)return span('bh-big','🚧');const s=span('bh-piece');
     s.setAttribute('style',`background-image:url(${a.src});background-size:${a.columns*100}% ${a.rows*100}%;background-position:${a.x/(a.columns-1)*100}% ${a.y/(a.rows-1)*100}%`);return s;};
-  const openMenu=()=>{d.clear();mode='menu';notice='';drawn='';render();};
+  const openMenu=()=>{d.clear();mode='menu';notice='';drawn='';
+    // Open on a tab that has something to build.
+    if(!entries(tab).length)tab=CATEGORIES.find(([id])=>entries(id).length)?.[0]??tab;
+    render();};
   const choose=(b:Building)=>{chosen=b.id;const o=host.origin();if(o&&(cursor.x<=0||cursor.x>=o.width))cursor={x:Math.floor(o.width/2),y:Math.floor(o.height/2)};mode='placing';notice='';drawn='';render();};
   const openAssign=(id:string)=>{const s=site(id);if(!s||s.done)return;d.clear();assigning=focus=id;picked=[...s.team];mode='assign';notice='';drawn='';render();};
   const confirmPlace=()=>{
@@ -88,16 +104,57 @@ export function createBuildUi(d:Deps){
     drawn='';render();
   };
   const pill=(label:string,key:string,glyph:'check'|'close',fn:()=>void)=>button('bh-ok',label,fn,span('gh-key light pad-only',key),icon(glyph,24,'#fff'));
+  type Entry={key:string;name:string;cost:{item:string;count:number}[];picture:(big:boolean)=>HTMLElement;facts:HTMLElement[];
+    /** A piece is paid on the spot; a building is paid by whoever goes to work on it. */
+    paidNow:boolean;go:()=>void};
+  const fact=(title:string,...children:(HTMLElement|string)[])=>{const f=span('bh-fact',...children);f.title=title;f.setAttribute('aria-label',title);return f;};
+  /** Size, time and builders keep their place; what does not apply stays there, faded. */
+  const noBuilders=()=>{const f=fact('Sem construtores: você mesmo coloca',glyph('person'),'–');f.classList.add('off');return f;};
+  /** The footprint drawn as cells. */
+  const footprint=(w:number,h:number)=>{const g=span('bh-cells',...Array.from({length:w*h},()=>span('')));g.setAttribute('style',`grid-template-columns:repeat(${w},12px)`);return fact(`Espaço ${w}×${h}`,g);};
+  const entries=(at:Building['category']):Entry[]=>[
+    ...(host.pieces?.()??[]).filter(p=>at===(p.single?'fabricacao':'estruturas')).map(p=>({key:'p:'+p.id,name:p.name,cost:p.cost,paidNow:true,go:()=>choosePiece(p),
+      picture:()=>pieceArt(p),facts:[footprint(1,1),fact('Pronto na hora',glyph('now')),noBuilders()]})),
+    ...host.buildings().filter(b=>b.category===at).map(b=>({key:'b:'+b.id,name:b.name,cost:b.cost,paidNow:false,go:()=>choose(b),
+      picture:()=>host.art?.(b)?el('img',{className:'bh-art',src:host.art(b)!,alt:''}):span('bh-big',b.icon),
+      facts:[footprint(b.w,b.h),fact('Tempo de obra: '+hoursText(b.hours),glyph('time'),hoursText(b.hours)),
+        fact(`Até ${b.builders} construtores`,...(b.builders>3?[glyph('person'),'×'+b.builders]:Array.from({length:b.builders},()=>glyph('person'))))]}))];
+  /** A piece is paid from the inventory and warehouse; a building also from the builders' bags. */
+  const owned=(item:string,e:Entry)=>host.stock?.(item,!e.paidNow)??0;
+  const missing=(e:Entry)=>e.cost.some(c=>owned(c.item,e)<c.count);
+  const details=(e:Entry)=>{
+    const slots=[...e.cost].sort((a,b)=>a.item.localeCompare(b.item)).map(c=>{const have=owned(c.item,e),slot=div('bh-mat'+(have<c.count?' lack':''),art(c.item),span('bh-amount',`${have}/${c.count}`));
+      slot.title=`${host.item(c.item).name}: você tem ${have}, precisa de ${c.count}`;slot.setAttribute('aria-label',slot.title);return slot;});
+    while(slots.length<MATERIAL_SLOTS)slots.push(div('bh-mat empty'));
+    const go=button('bh-start','Construir',e.go,'Construir');
+    return [div('bh-preview',e.picture(true)),div('bh-info',span('bh-title',e.name),div('bh-facts',...e.facts)),
+      div('bh-buy',div('bh-mats',...slots),e.paidNow&&missing(e)?off(go):go)];
+  };
   const menu=()=>{
-    const list=host.buildings().filter(b=>b.category===tab),pieces=tab==='cercas'?host.pieces?.()??[]:[];
-    const cards=tab==='cercas'?pieces.map(p=>button('bh-card',p.name,()=>choosePiece(p),
-      pieceArt(p),span('bh-name',p.name),div('bh-costs',...cost(Object.fromEntries(p.cost.map(c=>[c.item,c.count])))))):list.map(b=>button('bh-card',`${b.name}, ${b.w}×${b.h}`,()=>choose(b),
-        host.art?.(b)?el('img',{className:'bh-art',src:host.art(b)!,alt:''}):span('bh-big',b.icon),span('bh-name',b.name),span('bh-size',`Espaço ${b.w}×${b.h}`),
-        div('bh-costs',...cost(Object.fromEntries(b.cost.map(c=>[c.item,c.count])))),span('bh-time','🕒 '+hoursText(b.hours))));
+    const list=entries(tab);
+    if(!list.some(e=>e.key===selected))selected=list[0]?.key??'';
+    const detail=div('bh-detail');
+    /** Updates in place: rebuilding the menu here would swallow the click that is under way. */
+    const select=(e:Entry)=>{
+      if(selected===e.key&&detail.childElementCount)return;
+      selected=e.key;detail.replaceChildren(...details(e));
+      for(const tile of tiles)tile.classList.toggle('on',tile.dataset.key===selected);
+    };
+    const tiles:HTMLButtonElement[]=list.map(e=>{
+      const tile=button('bh-card'+(e.key===selected?' on':'')+(missing(e)?' lack':''),e.name,()=>{
+        select(e);
+        // On a controller A on the tile builds; with a mouse, the first click only shows it.
+        if(document.body.dataset.device==='pad'&&!(e.paidNow&&missing(e)))e.go();
+      },e.picture(false),span('bh-name',e.name));
+      tile.dataset.key=e.key;tile.onfocus=()=>select(e);tile.ondblclick=()=>{if(!(e.paidNow&&missing(e)))e.go();};
+      return tile;
+    });
+    const current=list.find(e=>e.key===selected);if(current)detail.append(...details(current));
     return [div('bh-build',
       div('bh-tabs',div('bh-tabrow',span('gh-key pad-only','L'),...CATEGORIES.map(([id,name])=>button('bh-tab'+(id===tab?' on':''),name,()=>{tab=id;drawn='';render();},name)),span('gh-key pad-only','R')),
         button('bh-x','Fechar',close,icon('close',18))),
-      div('bh-cards',...(cards.length?cards:[span('bh-empty','Nada nesta categoria ainda.')])))];
+      div('bh-cards',...(tiles.length?tiles:[span('bh-empty','Nada nesta categoria ainda.')])),
+      current?detail:null)];
   };
   const placing=()=>{
     const b=def()!,problem=notice||host.check(b.id,corner(b));
@@ -106,7 +163,7 @@ export function createBuildUi(d:Deps){
   };
   const laying=()=>{
     const p=pieceDef()!;
-    return [div('bh-banner'+(notice?' bad':'')+(cursor.y<(host.origin()?.height??0)*.45?' low':''),pieceArt(p),p.name,span('bh-why',notice||'Clique ou arraste para construir · Y remove · botão direito cancela'),...cost(Object.fromEntries(p.cost.map(c=>[c.item,c.count]))),button('bh-x','Cancelar',close,'✕')),
+    return [div('bh-banner'+(notice?' bad':'')+(cursor.y<(host.origin()?.height??0)*.45?' low':''),pieceArt(p),p.name,span('bh-why',notice||(p.single?'Clique para construir · Y remove · botão direito cancela':'Clique ou arraste para construir · Y remove · botão direito cancela')),...cost(Object.fromEntries(p.cost.map(c=>[c.item,c.count]))),button('bh-x','Cancelar',close,'✕')),
       div('bh-confirm pad-only',pill('Construir','A','check',()=>lay(cursor)),button('bh-ok','Remover',demolish,span('gh-key light','Y'),'Remover'),pill('Cancelar','B','close',close))];
   };
   const bagHas=(p:BuildPerson,item:string)=>p.bag?p.bag.find(i=>i.id===item)?.count??0:p.inventory?.[item]??0;
@@ -136,7 +193,7 @@ export function createBuildUi(d:Deps){
     layer.dataset.mode=mode;
     if(mode==='none'){if(drawn){drawn='';panels.replaceChildren();}return;}
     const b=def();
-    const state=JSON.stringify([mode,tab,chosen,piece,cursor.y<(host.origin()?.height??0)*.45,assigning,picked,notice,mode==='placing'&&b?host.check(b.id,corner(b)):'',mode==='assign'?d.people().map(p=>[p.id,p.activity,p.progress,p.bag,p.inventory]):0]);
+    const state=JSON.stringify([mode,tab,chosen,piece,cursor.y<(host.origin()?.height??0)*.45,assigning,picked,notice,mode==='placing'&&b?host.check(b.id,corner(b)):'',mode==='assign'?d.people().map(p=>[p.id,p.activity,p.progress,p.bag,p.inventory]):0,mode==='menu'?entries(tab).map(e=>e.cost.map(c=>owned(c.item,e))):0]);
     if(state===drawn)return;drawn=state;
     const active=document.activeElement as HTMLElement|null,key=active&&panels.contains(active)?active.dataset.key??active.getAttribute('aria-label'):'';
     panels.replaceChildren(...(mode==='menu'?menu():mode==='placing'?placing():mode==='piece'?laying():assign()));

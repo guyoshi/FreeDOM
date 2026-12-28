@@ -14,13 +14,11 @@ export function pauseWindow(host:MenuHost,close:()=>void,settings:()=>void,notic
   box.classList.add('gh-pause');return box;
 }
 export function resetSettings(){setPlayerPrefs(defaultPlayerPrefs());saveAudioPrefs(fullVolume(),storage());}
-export function settingsWindow(close:()=>void,redraw:()=>void,notice:string){
+export function settingsWindow(close:()=>void,redraw:()=>void,notice:string,keys:()=>void){
   const prefs=playerPrefs(),audio=loadAudioPrefs(storage());
   const line=(name:string,...control:Node[])=>div('gh-set',span('',name),span('gh-opts',...control));
   const keyed=(b:HTMLButtonElement,key:string)=>{b.dataset.key=key;return b;};
   const choice=<T,>(name:string,list:[string,T][],current:T,pick:(value:T)=>void)=>line(name,...list.map(([label,value])=>keyed(button('gh-opt'+(value===current?' on':''),name+': '+label,()=>{pick(value);redraw();},label),name+label)));
-  /** Not in the engine yet: shown so the layout is the approved one. */
-  const soon=(name:string,label:string)=>{const b=button('gh-opt',name+' (em breve)',()=>{},label);b.disabled=true;return line(name,b);};
   const volume=(name:string,bus:keyof typeof audio)=>{
     const now=Math.round(audio[bus]*10),set=(n:number)=>{saveAudioPrefs({...audio,[bus]:Math.max(0,Math.min(10,n))/10},storage());redraw();};
     const track=bar(now/10,10);track.classList.add('gh-volume');
@@ -39,8 +37,9 @@ export function settingsWindow(close:()=>void,redraw:()=>void,notice:string){
       choice('Partículas e clima',[['Todos','all'],['Reduzidos','reduced']] as [string,'all'|'reduced'][],prefs.weather,weather=>setPlayerPrefs({weather})),
       choice('Pausar ao sair da janela',yesNo,prefs.pauseOnBlur,pauseOnBlur=>setPlayerPrefs({pauseOnBlur})),
       div('gh-sec','Controles'),
-      choice('Trocar analógicos',yesNo,prefs.swapSticks,swapSticks=>setPlayerPrefs({swapSticks})),
-      soon('Velocidade do cursor','Em breve'),soon('Vibração','Em breve'),soon('Botões e teclas','Em breve'))),
+      choice('Velocidade do cursor',[['Lenta','slow'],['Normal','normal'],['Rápida','fast']] as [string,'slow'|'normal'|'fast'][],prefs.cursorSpeed,cursorSpeed=>setPlayerPrefs({cursorSpeed})),
+      choice('Vibração',yesNo,prefs.vibration,vibration=>setPlayerPrefs({vibration})),
+      line('Botões e teclas',keyed(button('gh-opt','Configurar botões e teclas',keys,'Configurar'),'keys')))),
     // The mouse closes with the X above; button hints only show with a controller.
     div('gh-setfoot',keyed(button('gh-pill gh-reset','Restaurar padrão',()=>{resetSettings();redraw();},span('gh-key pad-only','Y'),'Restaurar padrão'),'reset'),div('gh-hints pad-only',hint('A','Alterar'),hint('B','Voltar'))));
   box.classList.add('gh-config');return box;

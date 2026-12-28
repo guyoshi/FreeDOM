@@ -24,6 +24,8 @@ export function addConstruction(input:unknown):Workspace{
     }
     e.inventory.slots=Math.max(e.inventory.slots,Object.values(e.inventory.start).filter(n=>n>0).length);
   }
+  // The warehouse stores things, it does not produce them.
+  const stored=e.buildings.find(b=>b.id===warehouseBuilding.id);if(stored&&(stored.category==='producao'||stored.category==='estruturas'))stored.category='casas';
   upgradeConstructionArt(p);
   return validateWorkspace(w);
 }

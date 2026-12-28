@@ -5,6 +5,10 @@ import {mountHud} from '../runtime-phaser/game-hud.ts';
 import '../runtime-phaser/game-hud.css';
 import {taggedAt,isTagged} from '../core/tags.ts';
 import {createCursors} from '../runtime-phaser/cursors.ts';
+import {createPadCursor} from '../runtime-phaser/pad-cursor.ts';
+import {playMusic,stopMusic} from './game-music.ts';
+import {rumble} from '../runtime-phaser/rumble.ts';
+import {TASTE_REACTION} from '../core/social.ts';
 import {isWater} from '../core/fishing.ts';
 import {fishArt,fishDisplay} from '../core/fish-sprite.ts';
 import {createFishingFx} from './fishing-fx.ts';
@@ -52,11 +56,12 @@ let applyPause:((value:boolean)=>void)|undefined;
 let listeners:AbortController|undefined;
 export const isPaused=()=>paused;
 export function setPaused(value:boolean){paused=value;applyPause?.(value);}
-export function stopSimulation(){listeners?.abort();listeners=undefined;clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;stopStorm?.();stopStorm=undefined;applyPause=undefined;hud?.dispose();hud=undefined;}
+export function stopSimulation(){listeners?.abort();listeners=undefined;clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;stopStorm?.();stopStorm=undefined;applyPause=undefined;hud?.dispose();hud=undefined;stopMusic();}
 export function simView(app:App):Node[]{
   stopSimulation();
   if(app.player)SAVE='freedom:play:'+history.current.project.id;
   const doc=history.current,signature=JSON.stringify([doc.project,doc.rules]);
+  playMusic(doc.project.settings?.music);
   const fresh=()=>{game=new Game(doc.project,doc.rules);built=signature;log.length=0;selected=game.playerId;resetEventState();};
   if(signature!==built||!game){try{game=null;fresh();}catch(e){app.message(e);return [h('div',{className:'panel'},h('p',{},'O teste não pôde começar.'),iconButton('back','Voltar ao mapa',()=>app.go('scene'),{},true))];}}
   const canvas=h('canvas'),tip=h('div',{className:'order-tip',hidden:true}),info=h('div'),logList=h('ul',{className:'log'});
@@ -159,8 +164,8 @@ export function simView(app:App):Node[]{
   const fenceHost=()=>({
     pieces:()=>game!.pieces().map(i=>{
       const s=i.placement!.stages[0],gate=i.piece!.shape==='gate',pack=doc.project.packs?.find(q=>q.id===s.pack);
-      const prop=pack?.props.find(q=>q.id===s.prop+(gate?'-h':'-10')),image=pack?.images.find(q=>q.id===prop?.image);
-      return {id:i.id,name:i.name,cost:i.piece!.cost,art:prop&&image?{src:image.src,x:prop.x,y:prop.y,columns:image.columns,rows:image.rows}:undefined};
+      const single=i.piece!.shape==='single',prop=pack?.props.find(q=>q.id===(single?s.prop:s.prop+(gate?'-h':'-10'))),image=pack?.images.find(q=>q.id===prop?.image);
+      return {id:i.id,name:i.name,single,cost:i.piece!.cost,art:prop&&image?{src:image.src,x:prop.x,y:prop.y,columns:image.columns,rows:image.rows}:undefined};
     }),
     checkPiece:(id:string,at:Point)=>game!.pieceProblem(id,at),
     placePiece:(id:string,at:Point)=>{game!.placePiece(id,at);sounds.play('colocar');update();hud?.update();},
@@ -338,6 +343,7 @@ export function simView(app:App):Node[]{
   let last=0,cell='';
   const loop=(now:number)=>{
     const seconds=last?Math.min(.1,(now-last)/1000):0;last=now;
+    if(menu.open||!canvas.isConnected)padCursor.frame(0,false,look);
     if(canvas.isConnected&&!menu.open){
       const vx=(input?.isDown('right')?1:0)-(input?.isDown('left')?1:0),vy=(input?.isDown('down')?1:0)-(input?.isDown('up')?1:0);
       if((vx||vy)&&!paused&&!hud?.busy()&&!hud?.placingItem()&&!hud?.build?.active()&&!eventRunning()&&!document.querySelector('dialog[open]')){
@@ -348,6 +354,7 @@ export function simView(app:App):Node[]{
       if(!paused&&!eventRunning()&&!document.querySelector('dialog[open]')){const due=game!.poll();if(due.length)void handle(due);}
       if(!hud?.orderAgent()||paused||eventRunning()||menu.open)tip.hidden=true;
       pointerLook();moveCam(seconds);draw(seconds,false);place();hud?.frame();
+      padCursor.frame(seconds,!paused&&!eventRunning()&&!hud?.busy()&&!hud?.build?.placing(),look);
     }
     frame=requestAnimationFrame(loop);
   };
@@ -408,6 +415,7 @@ export function simView(app:App):Node[]{
   let hover:{cell:Point;x:number;y:number}|undefined,looked=0;
   const whoAt=(x:number,y:number)=>game!.characters().filter(c=>!c.hidden).map(c=>({id:c.id,at:shown.get(c.id)??c}))
     .filter(c=>Math.abs(x-c.at.x-.5)<.45&&y>c.at.y-.15&&y<c.at.y+1).sort((a,b)=>b.at.y-a.at.y)[0];
+  const padCursor=createPadCursor(canvas);listeners.signal.addEventListener('abort',()=>padCursor.dispose());
   const look=():string=>{
     const g=game!;
     if(hud?.gifting())return cursors('gift');
@@ -531,7 +539,7 @@ export function simView(app:App):Node[]{
     const planting=hud?.placingItem();
     if(planting){try{g.placeItem(planting,p);sounds.play('colocar');hud?.finishPlacement();update();app.message('Item colocado.');}catch(err){app.message(err);}return;}
     const ordering=hud?.orderAgent();
-    if(ordering){drag={a:p,b:p,pointer:e.pointerId,agent:ordering};canvas.setPointerCapture(e.pointerId);draw();return;}
+    if(ordering){drag={a:p,b:p,pointer:e.pointerId,agent:ordering};try{canvas.setPointerCapture(e.pointerId);}catch{/* the controller's cursor has no real pointer */}draw();return;}
     try{if(g.playerCollect(p)){update();hud?.update();app.message('Colheita no seu inventário.');return;}}catch(err){app.message(err);return;}
     const x=(e.clientX-box.left)/cell,y=(e.clientY-box.top)/cell;
     // Hit test against what is drawn: the sprite is taller than its cell and may be mid-step.
@@ -619,10 +627,16 @@ export function simView(app:App):Node[]{
           condition:g.sim.condition(c.id),missing:c.needs?.map(n=>itemName(n.item)),
           needs:doc.rules.attributes.map(a=>({name:a.id,value:agent?.attributes[a.id]??a.initial,max:a.max}))};});},
       hovered:()=>hover&&whoAt(hover.x,hover.y)?.id,
+      profile:id=>{const p=game!.likesOf(id);return {about:p?.about,traits:p?.traits,tastes:game!.tastesKnown(id)};},
+      bond:(from,to)=>game!.bond(from,to).label,
+      reacted:(id,item)=>{const t=game!.tastesKnown(id).find(k=>k.item===item);rumble('presente');app.message(`${names().get(id)??id} ${TASTE_REACTION[t?.taste??'neutral']}: ${itemName(item)}.`);},
       anchor:id=>{const g=game!,who=shown.get(id),box=canvas.getBoundingClientRect(),frame=viewport.getBoundingClientRect();
         if(!who||!box.width)return;
         const cell=box.width/g.map.width;return {x:box.left-frame.left+who.x*cell,y:box.top-frame.top+who.y*cell,cell};},
       clock:()=>({day:game!.day,hour:game!.hour}),
+      zoom:by=>{cam.tzoom*=by>0?1.2:1/1.2;clampCam();},
+      focus:id=>{const g=game!,who=g.characters().find(c=>c.id===id);if(!who)return;
+        cam.tx=(.5-(who.x+.5)/g.map.width)*cam.tzoom*100;cam.ty=(.5-(who.y+.5)/g.map.height)*cam.tzoom*100;clampCam();},
       paused:()=>paused,togglePause:()=>{paused=!paused;start();},
       speed:()=>speeds.indexOf(String(speed)),setSpeed:i=>{speed=Number(speeds[i]);paused=false;start();},
       selected:()=>game!.attending??undefined,select:id=>{selected=id;choose(id);},release:()=>release(),
@@ -633,6 +647,7 @@ export function simView(app:App):Node[]{
       buy:(currency,offer,to)=>game!.buyItem(currency,offer,to),
       build:economy.buildings?.length||economy.items.some(i=>i.piece)?{
         ...fenceHost(),
+        stock:(item,carried)=>{const g=game!,store=g.store!;return (store.inventory[item]??0)+(store.warehouse[item]??0)+(carried?Object.values(g.sim.state().agents).reduce((n,a)=>n+(a.inventory[item]??0),0):0);},
         buildings:()=>economy.buildings??[],sites:()=>game!.buildSites(),
         check:(id,at)=>game!.buildProblem(id,at),place:(id,at)=>{const site=game!.placeBuilding(id,at);sounds.play('colocar');update();return site;},
         assign:(site,ids)=>{const g=game!,now=g.buildSites().find(s=>s.id===site)?.team??[];

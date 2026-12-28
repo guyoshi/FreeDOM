@@ -33,7 +33,13 @@ export const RECIPES=[{
   burn:30,burnt:'comida-queimada',
   workVisual:{motion:'stir' as const,image:art.spoon,particles:art.steam}
 }];
-const START={fogueira:1,maca:5,wheat:5,berry:6};
+const START={maca:5,wheat:5,berry:6};
+/** The campfire is built from the Construir menu, paid in materials; it is not carried in the bag. */
+export function makeCampfireBuildable(economy:NonNullable<Workspace['project']['economy']>){
+  const fire=economy.items.find(i=>i.id==='fogueira');if(!fire)return;
+  fire.piece??={group:'fogueira',shape:'single',cost:[{item:'madeira',count:4},{item:'pedra',count:3}]};
+  delete economy.inventory.start?.fogueira;
+}
 export function addIslandCooking(input:unknown):Workspace{
   const w=validateWorkspace(structuredClone(input)),e=w.project.economy;
   if(!e)throw Error('Este projeto não tem inventário.');
@@ -50,6 +56,7 @@ export function addIslandCooking(input:unknown):Workspace{
   }
   for(const [id,count] of Object.entries(START))e.inventory.start[id]??=count;
   e.inventory.slots=Math.max(e.inventory.slots,Object.values(e.inventory.start).filter(n=>n>0).length);
+  makeCampfireBuildable(e);
   let fire=w.rules.objectTypes.find(t=>t.id==='campfire');
   if(!fire){fire={id:'campfire',label:'Fogueira',interactions:[]};w.rules.objectTypes.push(fire);}
   // The old one-button "cook" gives way to the recipe book.

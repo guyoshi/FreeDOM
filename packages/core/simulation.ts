@@ -1,6 +1,7 @@
 /** Deterministic tick simulation: attributes, inventory, skills, movement and orders.
  * World stays the only authority over positions. */
 import {beside} from './construction.ts';
+import type {Taste} from './social.ts';
 import type {Area} from './construction.ts';
 import {usesArtCollision} from './tags.ts';
 import {LOW,RESTED,addFeeling,addTrust,moodOf,spend,trustOf} from './needs.ts';
@@ -114,13 +115,14 @@ export class Simulation{
       hungry:food<LOW,tired:energy<LOW,starving:!!a.states.starving,exhausted:!!a.states.exhausted,resting:!!o&&this.isRest(o.input)&&o.progress>0};
   }
   /** A meal is eaten on the spot; anything else is a present. Both are remembered. The caller takes the item. */
-  give(id:string,item:string,meal?:{attribute:string;delta:number}[]){
+  give(id:string,item:string,meal?:{attribute:string;delta:number}[],taste:Taste='neutral'){
     const n=this.rules.needs,a=this.agents[id];if(!n||!a)throw Error('Este projeto não usa necessidades.');
     if(meal){
       if(a.eating)throw Error('Já está comendo.');
       if(this.share(a,n.food)>.95)throw Error('Não está com fome agora.');
       a.eating={item,ticks:0,effects:structuredClone(meal)};delete a.states.starving;addTrust(a.attributes,20);addFeeling(a.attributes,'cheer',80);
-    }else{addTrust(a.attributes,30);addFeeling(a.attributes,'cheer',200);}
+    }else if(taste==='disliked'){addFeeling(a.attributes,'upset',80);}
+    else{const more=taste==='favorite'?2:1;addTrust(a.attributes,30*more);addFeeling(a.attributes,'cheer',taste==='neutral'?120:200*more);}
   }
   /** One turn of hunger and tiredness. Working costs most, walking half, standing a quarter. */
   private needsTick(){

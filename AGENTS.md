@@ -13,6 +13,13 @@ O usuário dirige a criação; a IA programa apenas o que ainda não é possíve
 7. Registrar qualquer ação nova no catálogo único, com descrição, parâmetros, validador, comportamento, exemplo e teste. O editor e a CLI devem usar o catálogo diretamente.
 8. Validar, testar, atualizar apenas a fonte de verdade e declarar o estado real.
 
+## Personagens (regra obrigatória)
+Todo personagem criado ou editado por uma IA precisa sair com `profile` preenchido no projeto, sem o criador ter que pedir:
+- `about`: texto único sobre quem é, o que faz, do que gosta, manias e humor. Os diálogos partem dele.
+- `traits`: até 4 palavras de jeito.
+- `favorite`, `liked` e `disliked`: ids que existem em `economy.items`.
+Cada personagem é excêntrico e diferente dos outros (rabugento, lunático, animado…): não repetir personalidade, manias, favorito nem o que menos gosta. Catálogo e gostos: `Projects/island-demo/docs/CATALOGO.md`.
+
 ## Proibições arquiteturais
 - Não escrever uma versão de câmera, diálogo, modal, movimentação, tarefa, evento ou transição para cada cena.
 - Não usar código personalizado em um evento para contornar o catálogo. Novas capacidades entram no módulo reutilizável. Efeito visual pedido que o catálogo não faz: módulo em packages/extensions (docs/EVENTS.md, "Efeitos sob medida"), chamado por `custom.run`.

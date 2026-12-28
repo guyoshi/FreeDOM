@@ -44,7 +44,7 @@ export function configureFishCooking(project:Project,rules:Rules){
   rules.freeBagFood=true;
   let fire=rules.objectTypes.find(t=>t.id==='campfire');
   if(!fire){fire={id:'campfire',label:'Fogueira',interactions:[]};rules.objectTypes.push(fire);}
-  if(!economy.items.some(i=>i.id==='fogueira'))economy.items.push({id:'fogueira',name:'Fogueira',icon:'🔥',category:'other',placement:{stages:[{pack:'ilha',prop:'fogueira',objectType:'campfire'}]}});
+  if(!economy.items.some(i=>i.id==='fogueira'))economy.items.push({id:'fogueira',name:'Fogueira',icon:'🔥',category:'other',piece:{group:'fogueira',shape:'single',cost:[{item:'madeira',count:4},{item:'pedra',count:3}]},placement:{stages:[{pack:'ilha',prop:'fogueira',objectType:'campfire'}]}});
   for(const dish of FISH_DISHES){
     const eat=[{attribute:food.id,delta:Math.max(1,Math.round(dish.food*food.max/6000))}];
     const item=economy.items.find(i=>i.id===dish.id);

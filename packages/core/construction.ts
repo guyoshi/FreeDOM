@@ -5,7 +5,7 @@ import type {Point,Scene} from './model.ts';
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/),int=z.number().int();
 export const buildingSchema=z.strictObject({
   id,name:z.string().min(1).max(40),icon:z.string().min(1).max(8),
-  category:z.enum(['casas','producao','fabricacao','decoracao']),
+  category:z.enum(['casas','producao','fabricacao','estruturas','decoracao']),
   /** Ground it takes, in cells. */
   w:int.min(1).max(8),h:int.min(1).max(8),
   cost:z.array(z.strictObject({item:id,count:int.min(1).max(999)})).max(8),

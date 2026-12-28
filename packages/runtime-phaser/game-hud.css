@@ -63,7 +63,7 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh-relation{padding:3px 12px;border-radius:99px;background:var(--gk-track);font:800 13px Nunito,sans-serif}
 .gh-tags{position:absolute;inset:0}
 .gh-tag{position:absolute;left:0;top:0;width:0;height:0}
-.gh-label{position:absolute;bottom:calc(var(--cell) * .2);left:0;transform:translateX(-50%) scale(var(--s));transform-origin:50% 100%;display:flex;gap:6px;align-items:center;white-space:nowrap}
+.gh-label{position:absolute;bottom:calc(var(--cell) * .46);left:0;transform:translateX(-50%) scale(var(--s));transform-origin:50% 100%;display:flex;gap:6px;align-items:center;white-space:nowrap}
 .gh-work{--p:0;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(closest-side,#fff8e7 76%,transparent 78% 100%),conic-gradient(#3fc56b calc(var(--p) * 1turn),#d9d2c0 0);box-shadow:0 0 0 2.5px #211d3a}
 .gh-work img{width:24px;height:24px;object-fit:contain}
 .gh-tag:not(.named) .gh-tagname{display:none}
@@ -115,6 +115,14 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh-need{display:inline-flex;align-items:center;gap:5px}
 .gh-need.short{color:#c0392b}
 .gh-need .gh-item-art{width:26px;height:26px}
+.gh-layer.frosted{background:rgba(33,29,58,.28);backdrop-filter:blur(9px) saturate(1.15);-webkit-backdrop-filter:blur(9px) saturate(1.15)}
+.gh-window.gh-config.gh-keys{width:900px;height:620px;top:calc(50% - 310px)}
+.gh-keys .gh-tabs{justify-content:center}
+.gh-sticks{display:flex;align-items:center;gap:10px;font:800 15px Nunito,sans-serif}
+.gh-keyrow{display:grid;grid-template-columns:1fr 140px;gap:8px;align-items:center;padding:4px 10px;min-height:42px;flex:none;border:2px solid var(--gk-ink);border-radius:14px;background:#fff8e7;font:800 14px Nunito,sans-serif}
+.gh-keyrow:focus-within{border:4px solid var(--gk-accent);box-shadow:0 0 0 3px var(--gk-ink)}
+.gh .gh-opt.gh-bind{width:100%;justify-content:center;text-align:center;white-space:nowrap}
+.gh-settings .gh-setcol{flex:1;min-width:0}
 .gh-setfoot{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;margin-top:auto}
 .gh button.gh-reset{min-height:44px;padding:0 20px}
 .gh-amount{display:flex;gap:8px;align-items:center;justify-content:center;font:800 15px Nunito,sans-serif}

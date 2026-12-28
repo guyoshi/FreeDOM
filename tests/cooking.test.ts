@@ -12,7 +12,9 @@ const make=(burn=0)=>{
   const recipe=w.rules.objectTypes.find(t=>t.id==='campfire')!.interactions.find(i=>i.id==='receita-torta-de-maca')!;
   recipe.burn=burn;
   if(!w.rules.attributes.some(a=>a.id==='food'))w.rules.attributes.push({id:'food',max:1000,initial:500,perTick:-6});
+  w.project.economy!.inventory.start!.fogueira=1;
   const g=new Game(w.project,w.rules),fire=g.placeItem('fogueira',{x:10,y:8});
+  delete w.project.economy!.inventory.start!.fogueira;
   return {w,g,fire};
 };
 const run=(g:Game,n:number)=>{const all=[];for(let i=0;i<n;i++)all.push(...g.tick());return all;};

@@ -62,7 +62,9 @@ export const projectSettingsSchema=z.strictObject({
   resolution:z.strictObject({width:integer.min(320).max(7680),height:integer.min(240).max(4320)}).default({width:1920,height:1080}),
   pixelArt:z.boolean().default(true),
   /** 'none': pure simulation, nobody is steered and every character lives on its own. Absent: the first character is the player. */
-  control:z.enum(['avatar','none']).optional()
+  control:z.enum(['avatar','none']).optional(),
+  /** Background music from public/audio, repeating with a crossfade. */
+  music:z.strictObject({src:z.string().regex(/^audio\/[\w/-]+\.(m4a|mp3|ogg|wav)$/),volume:z.number().min(0).max(1).default(.6),crossfadeMs:z.number().int().min(0).max(30000).default(4000)}).optional()
 });
 export const projectMetadataSchema=z.strictObject({
   author:z.string().max(120).default(''),version:z.string().max(40).default('0.1.0'),description:z.string().max(500).default('')

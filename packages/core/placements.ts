@@ -33,6 +33,7 @@ export function pieceProp(economy:Economy,p:Placed,here:readonly Placed[],base:s
   const items=economy.items,piece=items.find(i=>i.id===p.item)?.piece!;
   const links=(x:number,y:number)=>here.some(o=>o.x===x&&o.y===y&&items.find(i=>i.id===o.item)?.piece?.group===piece.group);
   const mask=(links(p.x,p.y-1)?1:0)|(links(p.x+1,p.y)?2:0)|(links(p.x,p.y+1)?4:0)|(links(p.x-1,p.y)?8:0);
+  if(piece.shape==='single')return base;
   // A gate stands across the line it closes: vertical only when the fence runs north-south.
   return piece.shape==='gate'?base+((mask&5)&&!(mask&10)?'-v':'-h'):base+'-'+mask;
 }
@@ -66,7 +67,7 @@ export function validatePlacements(project:Project,rules?:Rules){
   for(const item of items)if(item.placement?.requiresPlot&&!validPlot(item.placement.requiresPlot))throw Error('Solo exigido inválido: '+item.id);
   for(const item of items)for(const [i,s] of (item.placement?.stages??[]).entries()){
     // A piece names a family of drawings (cerca-0…15, portao-h/-v), not a single one.
-    const first=item.piece?s.prop+(item.piece.shape==='gate'?'-h':'-0'):s.prop;
+    const first=item.piece&&item.piece.shape!=='single'?s.prop+(item.piece.shape==='gate'?'-h':'-0'):s.prop;
     const def=project.packs?.find(p=>p.id===s.pack)?.props.find(p=>p.id===first);
     if(s.waitingProp&&!project.packs?.find(p=>p.id===s.pack)?.props.some(p=>p.id===s.waitingProp))throw Error('Arte de crescimento ausente');
     if(s.restorePlot&&!validPlot(s.restorePlot))throw Error('Solo restaurado inválido');

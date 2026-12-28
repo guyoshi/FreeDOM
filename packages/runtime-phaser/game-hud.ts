@@ -11,6 +11,8 @@ import './game-hud.css';
 import {createBuildUi} from './build-hud.ts';
 import type {BuildHost} from './build-hud.ts';
 import {pauseWindow,settingsWindow,settingsState,resetSettings} from './game-menus.ts';
+import {keysWindow,keysState,switchTab,cancelRebind,resetKeys,rebinding} from './keys-window.ts';
+import {KEY_ACTIONS,bindingOf} from '../core/key-bindings.ts';
 import type {MenuHost} from './game-menus.ts';
 import {playerPrefs} from './prefs.ts';
 const coin='<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ffc94d" stroke="#2b2250" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="#2b2250" stroke-width="2"/></svg>';
@@ -49,10 +51,17 @@ export type HudHost={
   /** Top left of the cell a character is drawn on, and the cell size, inside the HUD's parent. */
   anchor:(id:string)=>{x:number;y:number;cell:number}|undefined;
   clock:()=>{day:number;hour:number};
+  /** Camera: one step closer or further, and go to a resident. */
+  zoom?:(step:number)=>void;focus?:(id:string)=>void;
   paused:()=>boolean;togglePause:()=>void;speed:()=>number;setSpeed:(index:number)=>void;
   /** The character picked on the map, if any. */
   selected:()=>string|undefined;/** Character under the pointer. */
-  hovered?:()=>string|undefined;select:(id:string)=>void;release:()=>void;talk:(id:string)=>void;
+  hovered?:()=>string|undefined;
+  /** Who the character is and what the player already found out about their tastes. */
+  profile?:(id:string)=>{about?:string;traits?:string[];tastes:{item:string;taste:'favorite'|'liked'|'neutral'|'disliked'}[]};
+  bond?:(from:string,to:string)=>string;
+  /** A present was just handed over. */
+  reacted?:(id:string,item:string)=>void;select:(id:string)=>void;release:()=>void;talk:(id:string)=>void;
   openMenu:()=>void;error:(e:unknown)=>void;
   /** Something else (a dialogue, a menu) has the screen. */
   blocked:()=>boolean;
@@ -63,17 +72,18 @@ type BagSide='bag'|'inventory';
 /** The recipe book a cooking station opens: known recipes, and "?" up to the number of places. */
 export type CookBook={slots:number;recipes:{id:string;label:string;icon:string;image?:string;needs:{name:string;icon:string;image?:string;have:number;count:number}[];run:()=>void}[]};
 type Seed={name:string;icon:string;image?:string;count:number;run:()=>void};
-type Screen='plant'|'cook'|'inventory'|'warehouse'|'people'|'person'|'bag'|'shop'|'pause'|'settings'|'rest';
+type Screen='keys'|'plant'|'cook'|'inventory'|'warehouse'|'people'|'person'|'bag'|'shop'|'pause'|'settings'|'rest';
 const categories:[string,string][]=[['all','Tudo'],['crop','Colheitas'],['material','Materiais'],['crafted','Fabricados'],['seed','Sementes']];
+const SHORTCUTS=['people','map','shop','build'];
 function hudControls():Controls{
-  const c=(id:string,...bindings:string[]):Control=>({id,name:id,bindings});
+  const c=(id:string,...bindings:string[]):Control=>({id,name:id,bindings}),mine=playerPrefs().bindings;
+  // Directions come before the shortcuts that share the d-pad, so opening a screen does not also move in it.
   return {clickToMove:false,actions:[
-    c('select','pad:b0','key:Enter'),c('back','pad:b1','key:Escape','mouse:2'),
-    c('inventory','pad:b2','key:KeyI'),c('alt','pad:b3','key:KeyY'),
-    c('prev','pad:b4','key:KeyQ'),c('next','pad:b5','key:KeyR'),
-    c('less','pad:b6','key:Minus'),c('more','pad:b7','key:Equal'),
-    c('up','pad:b12','pad:a1-','key:ArrowUp'),c('down','pad:b13','pad:a1+','key:ArrowDown'),
-    c('left','pad:b14','pad:a0-','key:ArrowLeft'),c('right','pad:b15','pad:a0+','key:ArrowRight')
+    c('up','pad:b12','key:ArrowUp'),c('down','pad:b13','key:ArrowDown'),
+    c('left','pad:b14','key:ArrowLeft'),c('right','pad:b15','key:ArrowRight'),
+    // The left stick steers menus; over the map it is the controller's cursor.
+    c('stick-up','pad:a1-'),c('stick-down','pad:a1+'),c('stick-left','pad:a0-'),c('stick-right','pad:a0+'),
+    ...KEY_ACTIONS.map(a=>c(a.id,bindingOf(mine,a.id,'pad'),bindingOf(mine,a.id,'key'),...(a.id==='back'?['mouse:2']:[])))
   ]};
 }
 /** The speech balloon; important talk gets a small red dot. */
@@ -169,6 +179,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   };
   const order=(id:string)=>{giving='';host.select(id);screen=undefined;ordering=id;render();};
   const back=()=>{
+    if(screen==='keys'){cancelRebind();open('settings');return true;}
     if(screen){close();return true;}
     if(giving){giving='';render();return true;}
     if(placing){placing='';render();return true;}
@@ -309,16 +320,22 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const hearts=(n:number)=>span('gh-hearts',...Array.from({length:5},(_,i)=>span(i<n?'full':'',icon('heart',16))));
   const sheet=()=>{
     const all=host.people(),p=all.find(x=>x.id===person);if(!p)return people();
+    const about=host.profile?.(p.id);
+    const likes=()=>{
+      const found=about?.tastes??[],mark={favorite:'★',liked:'♥',disliked:'✕',neutral:'–'};
+      return Array.from({length:Math.max(4,found.length)},(_,i)=>{const t=found[i];if(!t)return span('gh-like','?');
+        const known=item(t.item),slot=span('gh-like',known.image?el('img',{src:known.image,alt:known.name}):span('',known.icon??'?'),span('gh-taste '+t.taste,mark[t.taste]));
+        slot.title=`${known.name}: ${{favorite:'favorito',liked:'gosta',disliked:'não gosta',neutral:'tanto faz'}[t.taste]}`;return slot;});
+    };
     const profile=()=>div('gh-two',
       div('gh-col',div('gh-sub','Habilidades'),...trades.map(([id,label,draw])=>{
         const skill=p.skills.find(s=>s.id===id);
         return div('gh-skill',icon(draw,30,'var(--gk-good-dark)'),div('gh-grow',div('gh-between',span('',label),span('',`Nv ${skill?.level??0}`)),bar(((skill?.xp??0)%5)/5,10)));})),
-      div('gh-col',div('gh-sub','Gostos'),div('gh-likes',...Array.from({length:4},()=>span('gh-like','?'))),
+      div('gh-col',div('gh-sub','Gostos'),div('gh-likes',...likes()),
         host.exchange?giftButton(()=>{wrapNext=true;open('inventory');},' start'):off(giftButton(()=>{},' start')),
-        div('gh-sub','Jeito'),div('gh-likes',span('gh-trait','?'),span('gh-trait','?'))));
-    // Nobody has a history together yet: everyone starts as an acquaintance.
+        div('gh-sub','Jeito'),div('gh-likes',...(about?.traits??['?']).map(t=>span('gh-trait',t))),...(about?.about?[el('p',{className:'gh-about'},about.about)]:[])));
     const friends=()=>div('gh-col',div('gh-sub',`Com ${people_.toLowerCase()} · ${all.length-1}`),
-      div('gh-list friends',...all.filter(x=>x.id!==p.id).map(x=>div('gh-row',face(x,46),span('gh-who',x.name),span('gh-relation','Conhecido'),span('gh-grow'),hearts(0)))));
+      div('gh-list friends',...all.filter(x=>x.id!==p.id).map(x=>div('gh-row',face(x,46),span('gh-who',x.name),span('gh-relation',host.bond?.(p.id,x.id)??'Conhecido'),span('gh-grow'),hearts(0)))));
     const bag=()=>div('gh-col',div('gh-sub','Inventário de '+p.name),grid('inventory',Object.entries(p.inventory??{}).filter(([,n])=>n>0).map(([id,n])=>cell('inventory',id,n,()=>{},'')),10),Object.values(p.inventory??{}).some(n=>n>0)?null:div('gh-line','Vazio'));
     const box=windowBox('',
       tabs([['profile','Perfil'],['friends','Amizades'],['bag','Inventário']],sheetTab,id=>{sheetTab=id;}),
@@ -400,7 +417,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     // Rebuild only on change, so clicks and focus are not lost every turn.
     if(giving&&!store.inventory[giving])giving='';
     const state=JSON.stringify([shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,bagSide,ordering,placing,orderOptions.map(o=>o.label),orderStatus,notice,store,day,time,host.paused(),host.speed(),selected?.id,selected?.important,selected?.activity,selected?.progress,selected?.missing,selected?.condition&&[Math.round(selected.condition.food*50),Math.round(selected.condition.energy*50),selected.condition.hungry,selected.condition.tired,selected.condition.starving,selected.condition.exhausted],
-      screen==='settings'?settingsState():'',playerPrefs().uiScale,
+      screen==='settings'?settingsState():screen==='keys'?keysState():'',playerPrefs().uiScale,
       screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50)),p.inventory]):list.length,screen==='bag'?list.find(p=>p.id===person)?.bag:0,screen==='cook'?recipeId:'',marked,picked,giving,gift,giveAmount,screen==='bag'?list.find(p=>p.id===person)?.bag?.map(i=>i.locked):0]);
     if(state===drawn)return;drawn=state;
     const active=document.activeElement as HTMLElement|null;
@@ -450,9 +467,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       banner.replaceChildren(face(selected,40),selected.name,icon('flag',22),button('gh-cancel keys-only','Cancelar ordem',()=>{ordering='';orderOptions=[];orderStatus='';render();},icon('close',18)));
       confirm.replaceChildren(...(orderOptions.length||orderStatus?[...(orderStatus?[span('gh-grow',orderStatus)]:[]),...orderOptions.map(o=>button('gh-pill yellow',o.label,()=>guard(o.run),o.label))]:[span('gh-ok',span('gh-key light','A'),icon('check',24,'#fff'))]),button('gh-ok','Cancelar ordem',()=>{ordering='';orderOptions=[];orderStatus='';render();},span('gh-key light','B'),icon('close',24,'#fff')));
     }
-    layer.hidden=!screen;
+    layer.hidden=!screen;layer.classList.toggle('frosted',screen==='pause'||screen==='settings'||screen==='keys');
     if(screen){
-      const box=screen==='pause'&&host.menu?pauseWindow(host.menu,close,()=>open('settings'),notice):screen==='settings'?settingsWindow(close,render,notice):screen==='plant'?plantView():screen==='cook'?cookView():screen==='shop'?shopView():screen==='inventory'?inventory():screen==='warehouse'?warehouse():screen==='people'?people():screen==='bag'?bag():screen==='rest'?rest():sheet();
+      const box=screen==='pause'&&host.menu?pauseWindow(host.menu,close,()=>open('settings'),notice):screen==='settings'?settingsWindow(close,render,notice,()=>open('keys')):screen==='keys'?keysWindow(()=>{cancelRebind();open('settings');},()=>{drawn='';render();},applyKeys):screen==='plant'?plantView():screen==='cook'?cookView():screen==='shop'?shopView():screen==='inventory'?inventory():screen==='warehouse'?warehouse():screen==='people'?people():screen==='bag'?bag():screen==='rest'?rest():sheet();
       layer.replaceChildren(box,button('gh-escape','Voltar',close,span('gh-key light','B'),icon('close',22,'#fff')));
       const all=Array.from(layer.querySelectorAll<HTMLElement>('button:not(:disabled)'));
       (all.find(b=>(b.dataset.key??b.getAttribute('aria-label'))===focusKey)??layer.querySelector<HTMLElement>('.gh-cell:not(.empty),.gh-face[role=button]')??all[0])?.focus({preventScroll:true,focusVisible:keyboard} as FocusOptions);
@@ -502,22 +519,37 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     next?.n.focus();
   };
   const turnTab=(d:number)=>{
+    if(screen==='keys'){switchTab();drawn='';render();return;}
     if(screen==='pause'||screen==='settings')return;
     if(screen==='shop'){shopTab=shopTab==='buy'?'sell':'buy';chosen=0;notice='';render();return;}
     if(screen==='inventory'||screen==='warehouse'){const at=categories.findIndex(c=>c[0]===tab);tab=categories[(at+d+categories.length)%categories.length][0];picked='';marked={};render();return;}
     if(screen==='bag')return;
     const list=host.people();if(!list.length)return;
     const id=screen==='person'?person:host.selected(),at=list.findIndex(p=>p.id===id),next=list[(at+d+list.length)%list.length].id;
-    if(screen==='person'){person=next;render();}else if(!screen){host.select(next);render();}
+    if(screen==='person'){person=next;render();}else if(!screen){host.select(next);host.focus?.(next);render();}
   };
   const press=(action:string)=>{
-    if(!free())return;
+    if(rebinding||!free())return;
+    // Time: pause, normal, fast, and around again.
+    if(action==='speed'){
+      if(screen==='pause'||screen==='settings'||screen==='keys')return;
+      if(host.paused())host.setSpeed(0);else if(host.speed()===0)host.setSpeed(1);else host.togglePause();
+      render();return;
+    }
+    if(action.startsWith('stick-')){if(!screen&&!builder?.active())return;action=action.slice(6);}
     if(builder?.press(action,keyboard))return;
-    if(!screen&&!keyboard&&action==='down'&&!host.selected()){builder?.open();return;}
+    if(SHORTCUTS.includes(action)){
+      if(screen||ordering||giving||placing)return;
+      if(action==='people')open('people');
+      else if(action==='build')builder?.open();
+      else if(action==='shop'&&host.economy.shop){shop=host.economy.shop;shopTab='buy';chosen=0;open('shop');}
+      return;
+    }
     if(action==='back'){back();return;}
     if((screen==='pause'||screen==='settings')&&(action==='inventory'||action==='alt')){
-      if(screen==='settings'&&action==='alt'){resetSettings();render();}return;
+      if(screen==='settings'&&action==='alt'){resetSettings();applyKeys();render();}return;
     }
+    if(screen==='keys'&&(action==='inventory'||action==='alt')){if(action==='alt'){resetKeys();applyKeys();drawn='';render();}return;}
     if(screen==='shop'&&(action==='inventory'||action==='alt'))return;
     if(action==='inventory'){if(screen==='bag')bagMove();else if(screen==='warehouse')move();else if(screen==='inventory')close();else open('inventory');return;}
     if(action==='alt'){
@@ -531,7 +563,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       return;
     }
     if(action==='prev'||action==='next'){turnTab(action==='next'?1:-1);return;}
-    if(action==='less'||action==='more'){step(action==='more'?1:-1);return;}
+    if(action==='less'||action==='more'){const by=action==='more'?1:-1;if(screen)step(by);else host.zoom?.(by);return;}
     if(!screen)return;
     // Enter already clicks the focused button; only the controller needs it here.
     if(action==='select'){if(!keyboard)(document.activeElement as HTMLElement|null)?.click();return;}
@@ -548,7 +580,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   addEventListener('keyup',()=>{keyboard=false;},{signal:abort.signal});
   let controls=hudControls(),input=new Input(controls,{press,ignore:'input,select,textarea'});
   // The controller layout is only known once it connects.
-  addEventListener('gamepadconnected',()=>{input.dispose();controls=hudControls();input=new Input(controls,{press,ignore:'input,select,textarea'});},{signal:abort.signal});
+  function applyKeys(){input.dispose();controls=hudControls();input=new Input(controls,{press,ignore:'input,select,textarea'});}
+  addEventListener('gamepadconnected',applyKeys,{signal:abort.signal});
   render();
   return {
     update:render,frame,
@@ -566,7 +599,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     gifting:()=>!!giving&&!screen&&gift,
     offer(to:string){
       const n=Math.max(1,Math.min(giveAmount,host.store().inventory[giving]??0));
-      host.exchange!(to,'inventory',{[giving]:n},gift);giving='';giveAmount=1;render();
+      host.exchange!(to,'inventory',{[giving]:n},gift);if(gift)host.reacted?.(to,giving);giving='';giveAmount=1;render();
     },
     plant(next:Seed[]){seeds=next;screen='plant';notice='';focusKey='';drawn='';render();},
     cook(next:CookBook){orderOptions=[];orderStatus='';book=next;recipeId=next.recipes[0]?.id??'';screen='cook';notice='';focusKey='';drawn='';render();},
@@ -582,6 +615,6 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         signal?.addEventListener('abort',()=>{if(shop===next)close();},{once:true});
       });
     },
-    dispose(){builder?.dispose();endShop();abort.abort();input.dispose();root.remove();}
+    dispose(){cancelRebind();builder?.dispose();endShop();abort.abort();input.dispose();root.remove();}
   };
 }
