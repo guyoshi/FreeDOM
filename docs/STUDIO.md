@@ -277,4 +277,12 @@ Grade de ícones em cima, detalhes embaixo. Três posições fixas: espaço, tem
 
 Pintados arrastando no menu Construir (`economy.terrain`): Caminho (1 pedra por quadrado, aba Cercas e caminhos) e Grama alta (grátis, aba Decoração). Bordas suaves. Y remove e devolve o material; só remove o que o jogador pintou. O caminho passa sob cerca e portão.
 
-**Regra:** o terreno do mapa (areia, grama, rios, mar) é fixo. Pincéis só cobrem a grama do terreno (`on`). Nada passa sobre água; para isso será preciso construir uma ponte (ainda não existe).
+**Regra:** o terreno do mapa (areia, grama, rios, mar) é fixo. Pincéis só cobrem a grama do terreno (`on`). Sobre a água só se passa de ponte.
+
+## Ponte
+
+Aba Cercas e caminhos, 2 madeiras por quadrado, só sobre o rio (não no mar), começando numa margem ou noutra ponte. Arrastar atravessa. Y remove (não com alguém em cima). Arte provisória em `examples/island/bridge-art.ts`.
+
+## Passos e sons de construção
+
+Passos dos moradores variam com o piso (terra, grama, grama alta, areia, madeira) e só se ouvem com zoom e perto do centro da tela. Sons próprios para pôr caminho, grama e ponte, e para apagar. Arquivos temporários em `public/audio/jogo`.

@@ -106,6 +106,11 @@ export function simView(app:App):Node[]{
   },e=>app.message(e));
   // What is on screen glides towards the simulation, so nobody jumps from cell to cell.
   const shown=new Map<string,Glide&{facing:'down'|'up'|'left'|'right';until:number}>();
+  /** Footsteps are heard only near the middle of a zoomed-in view. */
+  const earshot=(x:number,y:number)=>{
+    const g=game!,cx=(.5-cam.x/(cam.zoom*100))*g.map.width-.5,cy=(.5-cam.y/(cam.zoom*100))*g.map.height-.5;
+    return Math.max(0,Math.min(1,cam.zoom-1.4))*Math.max(0,1-Math.hypot(x-cx,y-cy)/7);
+  };
   const actors=(seconds:number)=>{
     const g=game!;
     return g.characters().map(({eating,site,product,...base})=>{
@@ -131,6 +136,7 @@ export function simView(app:App):Node[]{
       if(angling){const dx=angling.water.x-c.x,dy=angling.water.y-c.y;at.facing=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');}
       if(c.workTarget){const dx=c.workTarget.x-c.x,dy=c.workTarget.y-c.y;at.facing=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');}
       const lean=near&&!moving?{x:near.x*.3,y:near.y*(near.y>0?.6:.35)}:{x:0,y:0};
+      if(moving&&!paused)sounds.step(c.id,g.surfaceAt({x:Math.round(at.x),y:Math.round(at.y)}),earshot(at.x,at.y));
       return posed(at.x+lean.x,at.y+lean.y,at.facing,moving);
     });
   };
@@ -171,9 +177,11 @@ export function simView(app:App):Node[]{
       return {id:i.id,name:i.name,single,cost:i.piece!.cost,art:prop&&image?{src:image.src,x:prop.x,y:prop.y,columns:image.columns,rows:image.rows}:undefined};
     })],
     checkPiece:(id:string,at:Point)=>game!.pieceProblem(id,at),
-    placePiece:(id:string,at:Point)=>{game!.placePiece(id,at);sounds.play('colocar');update();hud?.update();},
+    placePiece:(id:string,at:Point)=>{game!.placePiece(id,at);
+      const material=game!.brushes().find(b=>b.id===id)?.material;
+      sounds.play(material?.endsWith(':caminho')?'por-caminho':material?.endsWith(':grama-alta')?'por-grama':material?.endsWith(':ponte')?'martelo':'colocar');update();hud?.update();},
     pieceAt:(at:Point)=>!!game!.pieceAt(at),
-    removePiece:(at:Point)=>{game!.removePiece(at);sounds.play('colocar');update();hud?.update();}
+    removePiece:(at:Point)=>{game!.removePiece(at);sounds.play('apagar');update();hud?.update();}
   });
   /** A gate opens while someone is going through it. */
   const openGates=(map:Game['map'],people:{x:number;y:number}[])=>{

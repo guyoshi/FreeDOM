@@ -46,6 +46,8 @@ export const materialSchema=z.strictObject({
   on:id.optional(),
   /** Laid over the ground (path, tall grass): has its own layer, so erasing it keeps the ground. */
   overlay:z.boolean().optional(),
+  /** A crossing built over water (bridge): tile `variants` runs east-west, the next one north-south. */
+  deck:z.boolean().optional(),
   /** Soft feathered transition into neighbours (terrain). Walls/fixed elements: false, hard edge. */
   soft:z.boolean().default(true),
   /** Category for palette filters (terreno, agua, caminho...). Required when the AI authors a pack. */
@@ -180,7 +182,7 @@ export function validatePack(pack:TilesetPack):string[]{
     if(!image){errors.push(item.id+': imagem não existe: '+item.image);continue;}
     const total=image.columns*image.rows;
     if('on' in item&&item.on&&!pack.materials.some(m=>m.id===item.on))errors.push(item.id+': material de base não existe: '+item.on);
-    if('variants' in item&&item.variants+47*item.frames>total)
+    if('variants' in item&&item.variants+('deck' in item&&item.deck?2:47*item.frames)>total)
       errors.push(item.id+': variantes/quadros não cabem na imagem');
     if('x' in item&&(item.x+item.w*item.frames>image.columns||item.y+item.h>image.rows))
       errors.push(item.id+': retângulo fora da imagem');

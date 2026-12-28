@@ -158,6 +158,7 @@ export class Game{
     for(const [i,id] of paint){
       const brush=brushes.find(b=>b.id===id);if(!brush)continue;
       overlays[Number(i)]=brush.material;
+      if(this.material(brush.material)?.deck)continue;
       // Painted by the player, rounded like the rest of the island.
       const x=Number(i)%map.width,y=Math.floor(Number(i)/map.width),at=curves.findIndex(c=>c.layer==='overlay'&&c.x===x&&c.y===y);
       if(at>=0)curves.splice(at,1);
@@ -756,6 +757,8 @@ export class Game{
   private openOrder(id:string){return this.sim.state().orders.some(o=>(o.status==='active'||o.status==='queued')&&!o.waited&&!o.auto&&o.input.kind==='interact'&&o.input.objectId===id);}
   private clearGround(at:Point,except?:string){
     const map=this.map,c=collisionOf(this.project,map,map.objects??[]);
+    // Nothing else is built or left on a bridge.
+    if(this.material(map.overlays?.[at.y*map.width+at.x])?.deck)return false;
     const occupied=[...map.objects??[],...map.packProps??[],...map.links??[],...this.sim.state().world.entities];
     return validPoint(at,map.width,map.height)&&c.mask(at.x,at.y)===0&&!this.doors().some(d=>key(d)===key(at))&&!occupied.some(p=>key(p)===key(at)&&(!('id'in p)||p.id!==except))&&!this.planted.some(p=>p.mapId===map.id&&key(p)===key(at)&&p.id!==except);
   }
@@ -807,6 +810,7 @@ export class Game{
   private brushProblem(id:string,at:Point):string{
     const brush=this.brushes().find(b=>b.id===id)!,map=this.map,i=at.y*map.width+at.x;
     if(!validPoint(at,map.width,map.height))return 'Escolha um ponto dentro do mapa.';
+    if(this.material(brush.material)?.deck)return this.bridgeProblem(brush,at);
     if(map.overlays?.[i]||this.onPath(at))return 'Já tem algo neste chão.';
     if(isWater(map,at))return 'Sobre a água só com uma ponte.';
     if(!brush.on.includes(map.materials?.[i]??''))return 'Só dá sobre a grama do terreno.';
@@ -814,6 +818,18 @@ export class Game{
     const standing=this.plantedPiece(at),under=/caminho/.test(brush.material)&&!!standing&&this.project.economy!.items.find(p=>p.id===standing.item)!.piece!.shape!=='single';
     if(!under&&!this.clearGround(at))return 'Escolha um chão livre.';
     return this.lackProblem(brush.cost);
+  }
+  private material(ref:string|undefined){const [pack,id]=(ref??'').split(':');return this.project.packs?.find(p=>p.id===pack)?.materials.find(m=>m.id===id);}
+  /** A bridge goes over the river, starting from a bank or from another piece of bridge. */
+  private bridgeProblem(brush:{material:string;on:string[];cost:{item:string;count:number}[]},at:Point):string{
+    const map=this.map,i=at.y*map.width+at.x;
+    if(map.overlays?.[i])return 'Já tem algo neste chão.';
+    if(!brush.on.includes(map.materials?.[i]??''))return 'A ponte só vai sobre o rio.';
+    const reaches=[[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>{
+      const next={x:at.x+dx,y:at.y+dy};
+      return validPoint(next,map.width,map.height)&&(!isWater(map,next)||!!this.material(map.overlays?.[next.y*map.width+next.x])?.deck);
+    });
+    return reaches?this.lackProblem(brush.cost):'Comece pela margem.';
   }
   private lackProblem(cost:{item:string;count:number}[]){
     const store=this.store!,lack=cost.find(c=>(store.inventory[c.item]??0)+(store.warehouse[c.item]??0)<c.count);
@@ -869,6 +885,7 @@ export class Game{
       this.refund(economy.items.find(i=>i.id===p.item)!.piece!.cost);this.removePlaced(p);this.remap();return true;
     }
     const id=this.paintAt(at);if(!id)return false;
+    if(this.material(this.brushes().find(b=>b.id===id)?.material)?.deck&&[this.position,...this.sim.state().world.entities].some(e=>key(e)===key(at)))throw Error('Tem alguém na ponte.');
     this.refund(this.brushes().find(b=>b.id===id)?.cost??[]);
     delete this.painted[this.mapId][at.y*this.map.width+at.x];this.remap();return true;
   }
@@ -884,6 +901,14 @@ export class Game{
   /** Tall grass and the like, still standing on this cell. */
   private covered(at:Point){const map=this.map;return !!this.project.economy?.groundClearing?.materials.includes(map.overlays?.[at.y*map.width+at.x]??'');}
   /** Nothing is dug where a path runs, painted by cells or drawn as a curve. */
+  /** What a foot lands on in this cell. */
+  surfaceAt(at:Point):'terra'|'grama'|'grama-alta'|'areia'|'madeira'{
+    const map=this.map,i=at.y*map.width+at.x,over=map.overlays?.[i];
+    if(this.material(over)?.deck)return 'madeira';
+    if(this.onPath(at))return 'terra';
+    if(over?.endsWith(':grama-alta'))return 'grama-alta';
+    return map.materials?.[i]?.endsWith(':areia')?'areia':'grama';
+  }
   private onPath(at:Point){
     const map=this.map;
     return /caminho|path/.test(map.overlays?.[at.y*map.width+at.x]??'')||(map.paths??[]).some(path=>curveSamples(path.points).some(([x,y])=>

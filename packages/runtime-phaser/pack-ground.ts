@@ -143,7 +143,7 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
   // Second layer (paths, tall grass): own transparent edges over whatever is below.
   const over=hidden.includes('caminhos')?[]:s.overlays??[];
   const shaped=new Set<string>(),curvedOver=curveMap('overlay');
-  over.map((ref,i)=>({ref,i,found:ref?matOf(ref):undefined})).filter(c=>c.found)
+  over.map((ref,i)=>({ref,i,found:ref?matOf(ref):undefined})).filter(c=>c.found&&!c.found.material.deck)
     .sort((a,b)=>a.found!.material.priority-b.found!.material.priority)
     .forEach(({ref,i})=>{
       if(!curvedOver.size){const x=i%s.width,y=Math.floor(i/s.width);paintMaterial(ref,neighbourMask(over,s.width,s.height,x,y),x*t,y*t);return;}
@@ -153,12 +153,27 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
       g.save();traceLoops(g,outlines(s.width,s.height,(x,y)=>over[y*s.width+x]===ref,curvedOver.at,3),t);
       feather(g,fill,t);g.fillStyle=fill;g.fill();g.restore();
     });
+  // Bridges go over everything on the ground, painted paths and spline paths alike.
+  const bridges=()=>{
+    const W=s.width,H=s.height,deck=(x:number,y:number)=>x>=0&&y>=0&&x<W&&y<H&&!!over[y*W+x]&&!!matOf(over[y*W+x])?.material.deck;
+    const land=(x:number,y:number)=>x>=0&&y>=0&&x<W&&y<H&&!deck(x,y)&&!waterOf(grid[y*W+x]);
+    over.forEach((ref,i)=>{
+      const x=i%W,y=Math.floor(i/W),found=ref?matOf(ref):undefined;if(!found?.material.deck)return;
+      const image=found.pack.images.find(im=>im.id===found.material.image),img=image&&imageOf(image.src);if(!image||!img)return;
+      const across=deck(x-1,y)||deck(x+1,y)?true:deck(x,y-1)||deck(x,y+1)?false:land(x-1,y)||land(x+1,y)||!(land(x,y-1)||land(x,y+1));
+      // It overlaps the bank a little, so it meets the path.
+      const lap=t*.25,before=(across?land(x-1,y):land(x,y-1))?lap:0,after=(across?land(x+1,y):land(x,y+1))?lap:0;
+      const size=found.pack.tileSize,index=found.material.variants+(across?0:1);
+      g.drawImage(img,(index%image.columns)*size,Math.floor(index/image.columns)*size,size,size,
+        x*t-(across?before:0),y*t-(across?0:before),t+(across?before+after:0),t+(across?0:before+after));
+    });
+  };
   // Spline paths share one layer: they join where they meet and fade where they end.
   const paths=(hidden.includes('caminhos')?[]:s.paths??[]).flatMap(path=>{
     const found=matOf(path.material),image=found?.pack.images.find(im=>im.id===found.material.image),img=image&&imageOf(image.src);
     return found&&image&&img?[{path,found,image,img}]:[];
   });
-  if(!paths.length)return;
+  if(!paths.length){bridges();return;}
   const w=s.width*t,h=s.height*t,scale=Math.min(1,4096/w,4096/h);
   const onPaint=(material:string,p:{x:number;y:number})=>{const i=Math.floor(p.y)*s.width+Math.floor(p.x);return s.overlays?.[i]===material||grid[i]===material;};
   const key=JSON.stringify([w,h,paths.map(p=>p.path),paths.map(p=>[p.image.src.length,materialTile(p.found.material,255,now)]),paths.map(p=>[p.path.points[0],p.path.points[p.path.points.length-1]].map(e=>onPaint(p.path.material,e)))]);
@@ -213,4 +228,5 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
     pathLayers.set(s.id,cached={key,layer:layer.c});
   }
   g.drawImage(cached.layer,0,0,w,h);
+  bridges();
 }

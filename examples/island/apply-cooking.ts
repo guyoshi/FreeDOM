@@ -58,7 +58,7 @@ export function addIslandCooking(input:unknown):Workspace{
   for(const [id,count] of Object.entries(START))e.inventory.start[id]??=count;
   e.inventory.slots=Math.max(e.inventory.slots,Object.values(e.inventory.start).filter(n=>n>0).length);
   makeCampfireBuildable(e);
-  addIslandTerrain(e);
+  addIslandTerrain(e,w.project.packs);
   let fire=w.rules.objectTypes.find(t=>t.id==='campfire');
   if(!fire){fire={id:'campfire',label:'Fogueira',interactions:[]};w.rules.objectTypes.push(fire);}
   // The old one-button "cook" gives way to the recipe book.
