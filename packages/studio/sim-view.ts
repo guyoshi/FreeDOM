@@ -102,11 +102,14 @@ export function simView(app:App):Node[]{
   const shown=new Map<string,Glide&{facing:'down'|'up'|'left'|'right';until:number}>();
   const actors=(seconds:number)=>{
     const g=game!;
-    return g.characters().map(({eating,...base})=>{
-      const c={...base,...(eating?{eating:{progress:eating.progress,icon:itemIcon(eating.item),image:itemView(eating.item).image}}:{})};
+    return g.characters().map(({eating,site,product,...base})=>{
+      // Eating shows the food itself; a recipe shows the dish; a building carries its own bar.
+      const c={...base,...(eating?{label:'',progress:0}:{}),...(product?{label:'',badge:{icon:itemIcon(product),image:itemView(product).image}}:{}),...(site?{label:'',progress:0}:{}),...(eating?{eating:{progress:eating.progress,icon:itemIcon(eating.item),image:itemView(eating.item).image}}:{})};
       // A hop lifts the drawing for a moment.
       const up=Math.max(0,(hops.get(c.id)??0)-performance.now()),lift=up?Math.sin(up/340*Math.PI)*.45:0;
       const acting=poses.get(c.id),pose=acting&&animationPose(acting.name,Math.min(1,(performance.now()-acting.start)/Math.max(1,acting.ms)));
+      // Cooking is done right up against the fire, from whichever side.
+      const near=c.workVisual?.motion==='stir'&&c.workTarget?{x:Math.sign(c.workTarget.x-c.x),y:Math.sign(c.workTarget.y-c.y)}:undefined;
       const posed=(x:number,y:number,facing:'down'|'up'|'left'|'right'='down',moving=false)=>({...c,x:x+(pose?.dx??0),y:y-lift+(pose?.dy??0),angle:pose?.angle,scale:pose?.scale,facing,moving});
       if(c.id===g.playerId&&!g.observer&&!eventRunning()){const p=g.precise;shown.set(c.id,{...startGlide(p.x,p.y,g.mapId),facing:'down',until:0});return posed(p.x,p.y);}
       let at=shown.get(c.id);
@@ -121,7 +124,8 @@ export function simView(app:App):Node[]{
       const angling=game!.sim.fishing(c.id);
       if(angling){const dx=angling.water.x-c.x,dy=angling.water.y-c.y;at.facing=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');}
       if(c.workTarget){const dx=c.workTarget.x-c.x,dy=c.workTarget.y-c.y;at.facing=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');}
-      return posed(at.x,at.y,at.facing,moving);
+      const lean=near&&!moving?{x:near.x*.3,y:near.y*(near.y>0?.6:.35)}:{x:0,y:0};
+      return posed(at.x+lean.x,at.y+lean.y,at.facing,moving);
     });
   };
   /** The area just dragged stays lit until its order is chosen or dropped. */
@@ -131,6 +135,12 @@ export function simView(app:App):Node[]{
   const sounds=createGameSfx();
   const loot=createCollectFx(id=>({icon:itemIcon(id),image:itemView(id).image}),()=>sounds.play('coletar'));
   const need=createNeedFx(id=>({icon:({'need:food':'🍔','need:tired':'💤','need:angry':'💢'} as Record<string,string>)[id]??itemIcon(id),image:doc.project.economy?.items.find(i=>i.id===id)?.image}));
+  /** What goes in the middle of the ring that fills while someone works. */
+  const workOf=(c:ReturnType<Game['characters']>[number])=>{
+    if(!c.progress||c.eating||c.site||c.needs)return undefined;
+    if(c.product)return {progress:c.progress,icon:itemIcon(c.product),image:itemView(c.product).image};
+    return {progress:c.progress,icon:c.label==='Descansando'?'💤':'⚙️',image:c.workVisual?.image};
+  };
   /** Hunger and tiredness come before any other balloon. */
   const alertOf=(id:string)=>{
     const c=game!.sim.condition(id);if(!c)return undefined;
@@ -138,9 +148,20 @@ export function simView(app:App):Node[]{
     return icons.length?icons.map(item=>({item,count:1})):undefined;
   };
   const propFx:PropFx[]=[];
-  const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c),zones=hud?.build?.zones();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const signature=JSON.stringify([g.mapId,list,drag?.a,drag?.b,zones]),busy=[fx.busy(g,list),loot.busy(),need.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
+  let over:Point|undefined;
+  const siteBars=()=>{
+    const bars=new Map<string,{x:number;y:number;label:string;progress:number}>();
+    for(const c of game!.characters())if(c.site)bars.set(c.site.x+','+c.site.y,{x:c.site.x+c.site.w/2,y:c.site.y,label:c.label,progress:c.progress});
+    return [...bars.values()];
+  };
+  /** The hole under the seed being held lights up. */
+  const holeZone=()=>{
+    const held=hud?.placingItem();
+    return held&&over&&game!.fitsPlot(held,over)?[{x:over.x,y:over.y,w:1,h:1,kind:'ok' as const,icon:itemIcon(held)}]:[];
+  };
+  const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone()],bars=siteBars();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,list,drag?.a,drag?.b,zones,bars,flicker]),busy=[fx.busy(g,list),loot.busy(),need.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
     // The box keeps the map's own proportion, so tiles and characters are never stretched.
-    canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.maxHeight='calc(100dvh - 20px)';drawScene(canvas,doc.project,g.map,{actors:list,propFx,zones,selection:drag??(area=hud?.orderAgent()?area:undefined),names:!doc.project.economy,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});fx.draw(canvas,g,list);/* Name tags and balloons are fixed-size on screen: the count goes above them. */const px=g.map.width*g.map.tileSize/(canvas.clientWidth||g.map.width*g.map.tileSize);loot.draw(canvas,g.map.tileSize,list,id=>doc.project.economy?(alertOf(id)?84:36)*px:0);need.draw(canvas,g.map.tileSize,list);};
+    canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.maxHeight='calc(100dvh - 20px)';drawScene(canvas,doc.project,g.map,{actors:list,propFx,zones,bars,selection:drag??(area=hud?.orderAgent()?area:undefined),names:!doc.project.economy,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});fx.draw(canvas,g,list);/* Name tags and balloons are fixed-size on screen: the count goes above them. */const px=g.map.width*g.map.tileSize/(canvas.clientWidth||g.map.width*g.map.tileSize);loot.draw(canvas,g.map.tileSize,list,id=>doc.project.economy?(alertOf(id)?84:36)*px:0);need.draw(canvas,g.map.tileSize,list);};
   let ambient='';
   app.repaint=()=>draw();
   stage.head=(entityId,speaker)=>{
@@ -184,7 +205,7 @@ export function simView(app:App):Node[]{
   const itemIcon=(id:string)=>authoredItem(id)?.icon??fishArt(id)?.icon??({madeira:'🪵',pedra:'🪨',planta:'🌿'} as Record<string,string>)[id]??'📦';
   const itemView=(id:string)=>({name:itemName(id),icon:itemIcon(id),image:authoredItem(id)?.image??fishArt(id)?.image});
   const bagOf=(id:string)=>Object.entries(game!.sim.state().agents[id]?.inventory??{}).filter(x=>x[1]>0)
-    .map(([item,count])=>({id:item,...itemView(item),count}));
+    .map(([item,count])=>({id:item,...itemView(item),locked:game!.sim.state().agents[id]?.locked?.[item]??0,count}));
   const handle=async(events:GameEvent[])=>{
     for(const e of events){
       if(e.type==='region.entered'){log.push(`entrou em ${e.regionId}`);if(e.eventId)await run(e.eventId,e.regionId);}
@@ -366,6 +387,8 @@ export function simView(app:App):Node[]{
   canvas.onpointermove=e=>{
     const g=game!;
     if(hud?.build?.placing()){tip.hidden=true;hud.build.hover(cellAt(canvas,e,g.map));draw();return;}
+    over=cellAt(canvas,e,g.map);
+    if(hud?.placingItem()){tip.hidden=true;draw();return;}
     hud?.build?.focus(g.buildAt(cellAt(canvas,e,g.map))??'');
     if(drag&&drag.pointer===e.pointerId){tip.hidden=true;drag.b=cellAt(canvas,e,g.map);draw();return;}
     const who=hud?hud.orderAgent():g.attending??undefined;
@@ -395,10 +418,12 @@ export function simView(app:App):Node[]{
         if(hud&&actions.some(a=>a.recipe)){
           const bag=g.sim.state().agents[ordering]?.inventory??{};
           const order=(action:string)=>finish(()=>g.orderPlacement(ordering,id,action));
-          hud.cook({who:names().get(ordering)??ordering,slots:g.rules.recipeSlots??30,
+          const book=()=>hud!.cook({slots:g.rules.recipeSlots??30,
             recipes:actions.filter(a=>a.recipe).map(a=>({...itemView(a.gives[0]?.item??''),id:a.id,label:a.label,
-              needs:a.requires.map(r=>({...itemView(r.item),have:bag[r.item]??0,count:r.count})),run:order(a.id)})),
-            others:actions.filter(a=>!a.recipe).map(a=>({label:a.label,run:order(a.id)}))});
+              needs:a.requires.map(r=>({...itemView(r.item),have:bag[r.item]??0,count:r.count})),run:order(a.id)}))});
+          // Cooking is chosen first; the station's other actions never sit inside the book.
+          const others=actions.filter(a=>!a.recipe).map(a=>({label:a.label,run:order(a.id)}));
+          if(others.length)hud.chooseOrderActions([{label:'Cozinhar',run:book},...others],'');else book();
           return;
         }
         options.push(...actions.map(action=>({label:action.label,run:finish(()=>g.orderPlacement(ordering,id,action.id))})));
@@ -439,6 +464,15 @@ export function simView(app:App):Node[]{
       }else{release();hud?.build?.assign(site);}
       return;
     }
+    const onSomeone=()=>{const x=(e.clientX-box.left)/cell,y=(e.clientY-box.top)/cell;
+      return g.characters().filter(c=>!c.hidden&&(g.observer||c.id!==g.playerId)).map(c=>({id:c.id,at:shown.get(c.id)??c}))
+        .find(c=>Math.abs(x-c.at.x-.5)<.6&&y>c.at.y-.4&&y<c.at.y+1.1);};
+    // Something in hand goes to whoever is clicked; on free ground it is set down.
+    if(hud?.holding()){
+      const to=onSomeone();
+      if(to){try{hud.offer(to.id);sounds.play('ordem');update();}catch(err){app.message(err);}return;}
+      if(!hud.placingItem()){update();return;}
+    }
     const planting=hud?.placingItem();
     if(planting){try{g.placeItem(planting,p);sounds.play('colocar');hud?.finishPlacement();update();app.message('Item colocado.');}catch(err){app.message(err);}return;}
     const ordering=hud?.orderAgent();
@@ -448,6 +482,13 @@ export function simView(app:App):Node[]{
     // Hit test against what is drawn: the sprite is taller than its cell and may be mid-step.
     const who=g.characters().filter(c=>!c.hidden).map(c=>({id:c.id,at:shown.get(c.id)??c}))
       .filter(c=>Math.abs(x-c.at.x-.5)<.45&&y>c.at.y-.15&&y<c.at.y+1).sort((a,b)=>b.at.y-a.at.y)[0];
+    // A click on an empty hole offers the seeds that fit it.
+    if(hud&&!who&&g.emptyPlot(p)){
+      const seeds=g.plantables(p);
+      if(!seeds.length){app.message('Você não tem sementes para plantar.');return;}
+      hud.plant(seeds.map(x=>({...itemView(x.item),count:x.count,run:()=>{g.placeItem(x.item,p);sounds.play('colocar');update();}})));
+      return;
+    }
     // Tagged art is picked by any cell it covers, not only its base.
     // With a character picked, a click on water sends it fishing.
     const angler=g.attending??'';
@@ -455,8 +496,6 @@ export function simView(app:App):Node[]{
       release();try{g.fish(angler,p);sounds.play('ordem');selected=angler;log.push((names().get(angler)??angler)+' vai pescar');}catch(err){app.message(err);}
       update();return;
     }
-    // With an item in hand, a click on someone offers it; anywhere else it stays in hand.
-    if(hud?.holding()){if(who)hud.offer(who.id);update();return;}
     const art=taggedAt(doc.project,g.map,p),object=g.map.objects?.find(o=>o.id===art)??g.map.objects?.find(o=>key(o)===key(p));
     if(who&&(g.observer||who.id!==g.playerId)){selected=who.id;choose(who.id);}
     else{
@@ -511,15 +550,15 @@ export function simView(app:App):Node[]{
       const names:Record<string,string>={cooking:'Culinária',pesca:'Pesca'},listed=settings.skills??[];
       return [...listed,...(listed.length?[...ruleSkills.filter(id=>id in names),'pesca']:[...ruleSkills,'pesca']).filter((id,i,all)=>all.indexOf(id)===i&&!listed.some(k=>k.id===id)).map(id=>({id,name:names[id]??id}))];
     })(),store:()=>game!.store!,
-      exchange:(id,from,moves)=>game!.exchangeItems(id,from,moves),
-      ...(doc.rules.needs?{give:(id:string,item:string)=>game!.give(id,item),foods:(doc.project.economy?.items??[]).filter(i=>i.eat).map(i=>i.id)}:{}),
+      exchange:(id,from,moves,gift)=>game!.exchangeItems(id,from,moves,gift),
+      lock:(id,item,on)=>game!.lockItem(id,item,on),
       tools:Object.values(doc.rules.tools??{}),
       eat:(id,item)=>game!.eat(id,item),
       transfer:(from,moves)=>game!.transferItems(from,moves),sell:(from,item,count)=>game!.sellItem(from,item,count),
       usedIn:item=>doc.rules.objectTypes.filter(t=>t.interactions.some(a=>a.requires.some(r=>r.item===item))).map(t=>t.label),
       people:()=>{const g=game!,state=g.sim.state();return g.characters().filter(c=>!c.hidden&&(g.observer||c.id!==g.playerId)).map(c=>{
         const agent=state.agents[c.id],model=g.modelOf(c.id);
-        return {id:c.id,name:c.name,bag:bagOf(c.id),inventory:agent?.inventory,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,talks:!!g.talkTo(c.id),important:!!g.talkTo(c.id)?.important,
+        return {id:c.id,name:c.name,bag:bagOf(c.id),inventory:agent?.inventory,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,work:workOf(c),talks:!!g.talkTo(c.id),important:!!g.talkTo(c.id)?.important,
           skills:Object.entries(agent?.skills??{}).map(([name,xp])=>({id:name,name,xp,level:skillLevel(xp)})),
           condition:g.sim.condition(c.id),missing:c.needs?.map(n=>itemName(n.item)),
           needs:doc.rules.attributes.map(a=>({name:a.id,value:agent?.attributes[a.id]??a.initial,max:a.max}))};});},

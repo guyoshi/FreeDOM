@@ -1,0 +1,1003 @@
+/** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
+import {accepts,buy,newStore,sell,storeSchema,transfer,exchange} from './storage.ts';
+import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
+import {areaCells,baseOf,buildSchema,doorOf,missingFor,withBuilds,BUILD_RATES,BUILD_SKILL} from './construction.ts';
+import type {Build,Building} from './construction.ts';
+import {curveSamples} from './organic-border.ts';
+import {hammerSprite} from './construction-art.ts';
+import {Simulation,skillLevel} from './simulation.ts';
+import {activeSlot,residentEntity,defaultRoutine} from './residents.ts';
+import type {Resident} from './residents.ts';
+import type {Agent,SimSave,Sites} from './simulation.ts';
+import type {SimEvent} from './simulation.ts';
+import {enteredRegions,key,validPoint} from './model.ts';
+import type {Project,Scene,Point} from './model.ts';
+import type {Rules} from './rules.ts';
+import {collisionOf} from './collision.ts';
+import {findPath} from './pathfinding.ts';
+import {advanceHour} from './lighting.ts';
+/** Game time advanced by one simulation tick; the player ticks every TICK_MS. */
+export const TICK_MS=300;
+export type GameClock={hour:number;dayLengthMs:number;enabled:boolean};
+import {canStand} from './movement.ts';
+import {propBounds,footprintCells} from './tileset-pack.ts';
+import {placedSchema,stageOf,withPlacements,validatePlacements} from './placements.ts';
+import type {Placed} from './placements.ts';
+import {activePage} from './pages.ts';
+import {BAG_SLOTS,isWater,shores} from './fishing.ts';
+import {withTagged,withTagRules,isTagged,taggedAt} from './tags.ts';
+import type {ParallelPage} from './parallel.ts';
+import type {EventState,EventValue} from './events.ts';
+import {think,newMind,ticksPerStep,behaviorNames} from './behavior.ts';
+import type {Mind,Behavior} from './behavior.ts';
+export type Direction='up'|'down'|'left'|'right';
+const delta:Record<Direction,Point>={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
+type SceneryProp=NonNullable<Scene['packProps']>[number];
+export type GameEvent=SimEvent|{type:'prop.transition';animation:'fall';source:SceneryProp;direction:-1|1}|{type:'region.entered';entityId:string;regionId:string;eventId?:string}|{type:'map.entered';mapId:string}
+  |{type:'event.trigger';eventId:string;owner:string;trigger:'touch'|'auto'|'timer'};
+/** What events changed in a map: hidden or removed things, new ones, and where returning ones stood. */
+export type MapChanges={off:string[];removed:string[];added:SceneSpec[];addedProps?:SceneryProp[];at:Record<string,Point>};
+export type SceneSpec={kind:'character'|'object';id:string;name?:string;model?:string;type?:string;eventId?:string;x:number;y:number};
+export type Timer={id:string;remaining:number;every?:number;eventId:string};
+export type WorldChanges={/** Characters who stopped being controlled, or were taken over, and now live on another map. */moved:Record<string,string>;maps:Record<string,MapChanges>;behaviors:Record<string,Behavior>;frozen:string[];timers:Timer[];day:number;playerHidden:boolean};
+const noChanges=():WorldChanges=>({moved:{},maps:{},behaviors:{},frozen:[],timers:[],day:1,playerHidden:false});
+export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order';label:string}|{kind:'none';reason:string};
+export type GameSave={schemaVersion:1;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export class Game{
+  /** Money, inventory and warehouse; only in projects with an economy. */
+  store?:Store;
+  private planted:Placed[]=[];
+  private builds:Build[]=[];
+  /** What each waiting site still lacks; refreshed every turn its builders are there. */
+  private lacking=new Map<string,Counts>();private finished=false;
+  private project:Project;readonly rules:Rules;private sims=new Map<string,Simulation>();private crossing=false;private wading=false;
+  /** The controlled character (in a game without one, simply the first of the cast). */
+  playerId:string;
+  /** Where the player is inside its cell, measured from the centre. */
+  private offset={x:0,y:0,cell:''};private minds=new Map<string,Mind>();
+  mapId:string;facing:Direction='down';
+  clock?:GameClock;
+  /** Schedule time while no day/night clock exists. */
+  private routineHour:number;
+  /** Global NPCs: needs and inventory travel with them; `here` are the ones on the current map. */
+  private carried:Record<string,Agent>={};private here=new Set<string>();private shown?:Scene;
+  private slots=new Map<string,string>();private leaving=new Map<string,string>();
+  /** The host points this at the event variables, so page conditions can see them. */
+  variables:()=>ReadonlyMap<string,EventValue>=()=>new Map();
+  private changes:WorldChanges=noChanges();
+  private lastHour=0;
+  private faces=new Map<string,Direction>();private touching?:{map:string;ids:Set<string>};private fired=new Set<string>();
+  constructor(project:Project,rules:Rules,saved?:GameSave){
+    this.project=structuredClone(project);this.rules=withTagRules(structuredClone(rules));
+    validatePlacements(this.project,this.rules);
+    if(this.project.economy)this.store=saved?.store?storeSchema.parse(structuredClone(saved.store)):newStore(this.project.economy);
+    for(const counts of this.store?[this.store.inventory,this.store.warehouse]:[])for(const [old,now] of Object.entries(this.project.economy!.aliases??{}))
+      if(counts[old]){counts[now]=(counts[now]??0)+counts[old];delete counts[old];}
+    const first=project.scene.entities.find(e=>e.id==='player')??project.scene.entities[0];
+    if(!first)throw Error('Coloque um personagem no mapa inicial para jogar.');
+    this.playerId=first.id;
+    this.mapId=project.scene.id;
+    this.routineHour=(project.routine??defaultRoutine).startHour;
+    if(saved){
+      if(typeof saved.hour==='number'&&saved.hour>=0&&saved.hour<24)this.routineHour=saved.hour;
+      this.carried=structuredClone(saved.residents??{});
+      this.changes={...noChanges(),...structuredClone(saved.world??{})};
+      if(saved.schemaVersion!==1||!this.allMaps().some(m=>m.id===saved.mapId))throw Error('Save incompatível com este projeto.');
+      this.mapId=saved.mapId;
+      this.planted=placedSchema.parse(saved.placements??[]);
+      const ids=new Set<string>(),cells=new Set<string>();
+      for(const p of this.planted){
+        const map=this.allMaps().find(m=>m.id===p.mapId),cell=p.mapId+':'+key(p);
+        const stage=stageOf(this.project.economy,p);
+        if(!map||!validPoint(p,map.width,map.height)||!stage||(p.remaining!==undefined&&(!stage.advanceOn||p.remaining>(stage.waitTicks??0)))||ids.has(p.id)||cells.has(cell))throw Error('Item colocado inválido no save.');
+        ids.add(p.id);cells.add(cell);
+      }
+      this.builds=buildSchema.array().max(10000).parse(saved.builds??[]);
+      for(const b of this.builds)if(!this.blueprint(b.building)||!this.allMaps().some(m=>m.id===b.mapId))throw Error('Obra inválida no save.');
+      if(saved.player&&this.definition(saved.player))this.playerId=saved.player;
+      const c=saved.clock;
+      if(c){
+        if(!Number.isFinite(c.hour)||c.hour<0||c.hour>=24||!(c.dayLengthMs>=1000)||typeof c.enabled!=='boolean')throw Error('Relógio inválido no save.');
+        this.clock={...c};
+      }
+      for(const [id,data] of Object.entries(saved.sims))this.sims.set(id,this.build(id,data));
+    }
+    if(!this.sims.has(this.mapId))this.sims.set(this.mapId,this.build(this.mapId));
+    this.occupants();
+    const off=saved?.footOffset;
+    if(off&&Number.isFinite(off.x)&&Number.isFinite(off.y)&&off.x>=-.5&&off.x<.5&&off.y>=-.5&&off.y<.5){
+      const p=this.position,foot={x:p.x+.5+off.x,y:p.y+.5+off.y},c=collisionOf(this.project,this.map,this.map.objects??[]);
+      if(canStand(c,foot,foot,[]))this.offset={...off,cell:this.mapId+':'+key(p)};
+    }
+    this.lastHour=this.hour;
+  }
+  /** Hour of day that schedules follow. */
+  get hour(){return this.clock?this.clock.hour:this.routineHour;}
+  private residents():Resident[]{return this.project.residents??[];}
+  private slotOf(r:Resident){return activeSlot(r,this.hour);}
+  private gone(mapId:string){const c=this.changes.maps[mapId];return new Set(c?[...c.off,...c.removed]:[]);}
+  private members(mapId:string){const gone=this.gone(mapId);return this.residents().filter(r=>!gone.has(r.id)).filter(r=>this.slotOf(r).mapId===mapId||(mapId===this.mapId&&this.leaving.has(r.id)));}
+  /** Free cell for each resident of a map that is not placed yet. */
+  private settle(map:Scene,residents:readonly Resident[],occupied:Set<string>){
+    return residents.map(r=>{
+      const slot=this.slotOf(r),to=slot.mapId===map.id?slot:map.links?.[0]??slot,at=this.landing(map,to,occupied);
+      occupied.add(key(at));return residentEntity(r,slot,at);
+    });
+  }
+  private playable=new Map<string,{sign:string;scene:Scene}>();
+  /** A map as it is now: what events changed, plus what its tagged art can be used for. */
+  private changed(map:Scene):Scene{
+    const c=this.changes.maps[map.id],sign=JSON.stringify([c??null,this.changes.moved,this.playerId,this.planted.filter(p=>p.mapId===map.id).map(p=>[p.id,p.item,p.stage,!!p.remaining]),this.builds.filter(b=>b.mapId===map.id).map(b=>[b.id,b.done])]);
+    let hit=this.playable.get(map.id);
+    if(hit?.sign!==sign){hit={sign,scene:withTagged(this.project,withBuilds(withPlacements(this.edited(map),this.project.economy,this.planted),this.project.economy?.buildings??[],this.builds),new Set(c?.removed))};this.playable.set(map.id,hit);}
+    return hit.scene;
+  }
+  /** A map of the project with what events changed applied. */
+  private edited(map:Scene):Scene{
+    const moved=this.changes.moved,touched=Object.keys(moved).length>0;
+    const c=this.changes.maps[map.id];if(!c&&!touched)return map;
+    const gone=this.gone(map.id),added=c?.added??[];
+    const here=map.entities.filter(e=>(moved[e.id]??map.id)===map.id);
+    const arrived=Object.entries(moved).filter(([id,to])=>to===map.id&&!map.entities.some(e=>e.id===id)).map(([id])=>this.definition(id)).filter(e=>!!e);
+    return {...map,
+      packProps:[...map.packProps??[],...c?.addedProps??[]],
+      entities:[...here,...arrived,...added.filter(a=>a.kind==='character').map(a=>({id:a.id,name:a.name??a.id,x:a.x,y:a.y,...(a.model?{model:a.model}:{}),...(a.eventId?{eventId:a.eventId}:{})}))].filter(e=>e.id===this.playerId||!gone.has(e.id)),
+      objects:[...map.objects??[],...added.filter(a=>a.kind==='object').map(a=>({id:a.id,type:a.type!,x:a.x,y:a.y,...(a.eventId?{eventId:a.eventId}:{})}))].filter(o=>!gone.has(o.id))};
+  }
+  /** A saved map is brought up to date with who is there now. `fresh`: we are entering it. */
+  private reconcile(mapId:string,saved:unknown,fresh:boolean){
+    const changes=this.changes.maps[mapId];
+    if(!this.residents().length&&!changes&&!Object.keys(this.changes.moved).length)return saved;
+    const data=structuredClone(saved) as SimSave,world=data.world as {entities:{id:string;x:number;y:number}[]};
+    const map=this.changed(this.allMaps().find(m=>m.id===mapId)!);
+    const wanted=this.members(mapId),ids=new Set(this.residents().map(r=>r.id)),keep=new Set(wanted.map(r=>r.id));
+    const local=new Set(map.entities.map(e=>e.id));
+    const gone=new Set(world.entities.map(e=>e.id).filter(id=>id!==this.playerId&&(ids.has(id)?fresh||!keep.has(id):!local.has(id))));
+    world.entities=world.entities.filter(e=>!gone.has(e.id));
+    for(const id of gone)delete data.agents[id];
+    data.orders=data.orders.filter(o=>!gone.has((o.assignee??o.input.agentId)!));
+    const taken=new Set([...world.entities,...map.objects??[]].map(key));
+    for(const e of map.entities)if(e.id!==this.playerId&&!ids.has(e.id)&&!world.entities.some(x=>x.id===e.id)){
+      const at=this.landing(map,changes?.at[e.id]??e,taken);taken.add(key(at));world.entities.push({...e,...at});
+    }
+    for(const e of this.settle(map,wanted.filter(r=>!world.entities.some(e=>e.id===r.id)),taken))world.entities.push(e);
+    for(const r of wanted)if(this.carried[r.id])data.agents[r.id]=structuredClone(this.carried[r.id]);
+    return data;
+  }
+  /** Remembers who is on the current map and what they carry. */
+  private stash(){for(const id of this.here){const a=this.sims.get(this.mapId)?.agentState(id);if(a)this.carried[id]=a;}}
+  private occupants(){
+    const present=new Set(this.sim.state().world.entities.map(e=>e.id));
+    this.here=new Set(this.residents().filter(r=>present.has(r.id)).map(r=>r.id));this.shown=undefined;
+    for(const r of this.residents())if(this.here.has(r.id)){const s=this.slotOf(r);this.slots.set(r.id,s.mapId+':'+s.hour);}
+  }
+  private rebuild(){
+    this.stash();
+    this.sims.set(this.mapId,this.build(this.mapId,this.sim.snapshot()));
+    this.occupants();
+  }
+  /** Follows the schedules on the map being watched: arrivals walk in, departures walk out. */
+  private routines(){
+    if(!this.residents().length)return;
+    const map=this.allMaps().find(m=>m.id===this.mapId)!;
+    for(const r of this.residents()){
+      const slot=this.slotOf(r),here=this.here.has(r.id),now=slot.mapId+':'+slot.hour,changed=this.slots.get(r.id)!==now;
+      this.slots.set(r.id,now);
+      const walkTo=(to:Point)=>{this.sim.place(r.id,this.actorCell(r.id));this.sim.order({kind:'move',agentId:r.id,x:to.x,y:to.y,priority:100});};
+      if(slot.mapId===this.mapId){
+        this.leaving.delete(r.id);
+        if(!here){
+          this.rebuild();
+          // Comes in through the passage from where it was, then walks to its place.
+          const door=map.links?.find(l=>!this.sim.state().world.entities.some(e=>e.id!==r.id&&key(e)===key(l)));
+          if(door&&this.sim.place(r.id,door))walkTo(slot);
+        }else if(changed)walkTo(slot);
+      }else if(here){
+        const door=map.links?.find(l=>l.toScene===slot.mapId)??map.links?.[0];
+        if(door&&(changed||!this.leaving.has(r.id))){this.leaving.set(r.id,key(door));walkTo(door);}
+        const me=this.sim.state().world.entities.find(e=>e.id===r.id)!;
+        const walking=this.sim.state().orders.some(o=>(o.assignee??o.input.agentId)===r.id&&(o.status==='queued'||o.status==='active'));
+        // Gone once at the passage, or if it cannot be reached.
+        if(!door||key(me)===this.leaving.get(r.id)||!walking){this.leaving.delete(r.id);this.rebuild();}
+      }
+    }
+  }
+  private allMaps(){return [this.project.scene,...this.project.maps??[]];}
+  /** The project as seen from one map; the player exists only on the map it is in. */
+  private view(mapId:string,arrival?:Point):Project{
+    const maps=this.allMaps(),scene=structuredClone(this.changed(maps.find(m=>m.id===mapId)!));
+    const player=this.definition(this.playerId)!;
+    if(mapId!==this.mapId)scene.entities=scene.entities.filter(e=>e.id!==this.playerId);
+    else if(!scene.entities.some(e=>e.id===this.playerId)){
+      const at=arrival??scene.links?.[0]??player;
+      scene.entities.push({...player,x:at.x,y:at.y});
+    }else if(arrival)scene.entities=scene.entities.map(e=>e.id===this.playerId?{...e,x:arrival.x,y:arrival.y}:e);
+    // Things events put here must still find a free cell.
+    const c=this.changes.maps[mapId];
+    if(c){const taken=new Set((scene.objects??[]).map(key));scene.entities=scene.entities.map(e=>{const at=this.landing(scene,c.at[e.id]??e,taken);taken.add(key(at));return {...e,...at};});}
+    const occupied=new Set([...scene.entities,...scene.objects??[]].map(key));
+    scene.entities.push(...this.settle(scene,this.members(mapId),occupied));
+    return {...this.project,residents:undefined,scene,maps:maps.filter(m=>m.id!==mapId)};
+  }
+  private build(mapId:string,saved?:unknown,arrival?:Point){const view=this.view(mapId,arrival),data=saved===undefined?undefined:this.reconcile(mapId,saved,false);
+    const sim=new Simulation(view,this.rules,data,this.stock(),this.sites(mapId));if(!this.observer)sim.manual.add(this.playerId);
+    if(saved===undefined)for(const r of this.members(mapId))if(this.carried[r.id])sim.setAgent(r.id,this.carried[r.id]);
+    return sim;}
+  get sim(){return this.sims.get(this.mapId)!;}
+  /** Feeds or presents a character with something from the player's inventory. */
+  give(id:string,item:string){
+    const have=this.store?.inventory[item]??0;if(!have)throw Error('Você não tem esse item.');
+    if(Object.values(this.rules.tools??{}).includes(item))throw Error('Ferramentas vão pela Mochila.');
+    this.sim.give(id,item,this.project.economy?.items.find(i=>i.id===item)?.eat);
+    if(have===1)delete this.store!.inventory[item];else this.store!.inventory[item]=have-1;
+  }
+  sellItem(from:Side,item:string,count:number){
+    if(!this.project.economy)throw Error('Este projeto não tem inventário.');
+    this.store=sell(this.store!,this.project.economy,from,item,count);
+  }
+  private stock():Stock|undefined{
+    const e=this.project.economy;if(!e)return undefined;
+    return {count:item=>this.store!.warehouse[item]??0,accepts:item=>accepts(this.store!.warehouse,e.warehouse.slots,item),
+      add:(item,delta)=>{const w=this.store!.warehouse,n=(w[item]??0)+delta;if(n>0)w[item]=n;else delete w[item];}};
+  }
+  /** Player action: moves items between inventory and warehouse. */
+  buyItem(currency:string,offer:ShopOffer,to:Side){
+    if(!this.project.economy)throw Error('Este jogo não tem economia.');
+    this.store=buy(this.store!,this.project.economy,currency,offer,to);
+  }
+  transferItems(from:Side,moves:Counts){
+    if(!this.project.economy)throw Error('Este projeto não tem inventário.');
+    this.store=transfer(this.store!,this.project.economy,from,moves);
+  }
+  /** A character eats one item from its own bag; its orders wait meanwhile. */
+  eat(id:string,item:string){
+    const def=this.project.economy?.items.find(i=>i.id===item);
+    if(!def?.eat)throw Error('Isso não é comida.');
+    this.actorCell(id);this.sim.eat(id,item,def.eat);
+  }
+  exchangeItems(id:string,from:'bag'|'inventory',moves:Counts){
+    const economy=this.project.economy,agent=this.sim.state().agents[id];
+    if(!economy||!agent)throw Error('Este personagem não tem mochila.');
+    const next=exchange(agent.inventory,this.store!.inventory,{bag:BAG_SLOTS,inventory:economy.inventory.slots},from,moves);
+    for(const [item,n] of Object.entries(moves))this.sim.changeItem(id,item,from==='bag'?-n:n);
+    this.store={...this.store!,inventory:next.inventory};
+  }
+  /** The current map, including the global NPCs standing on it. */
+  get map():Scene{
+    const raw=this.allMaps().find(m=>m.id===this.mapId)!;
+    if(!this.here.size&&!this.changes.maps[raw.id]&&!Object.keys(this.changes.moved).length)return this.changed(raw);
+    const map=this.changed(raw);
+    if(!this.here.size)return map;
+    if(this.shown?.id!==map.id)this.shown={...map,entities:[...map.entities,...this.residents().filter(r=>this.here.has(r.id)).map(r=>{
+      const slot=this.slotOf(r);return residentEntity(r,slot,slot.mapId===map.id?slot:map.links?.[0]??slot);
+    })]};
+    return this.shown;
+  }
+  /** Tiles per second: the instance wins over its model. */
+  speedOf(id:string):number|undefined{const e=this.instance(id);return e?.speed??this.modelOf(id)?.speed;}
+  modelOf(id:string){const model=this.instance(id)?.model;return this.project.characters?.find(c=>c.id===model);}
+  private instance(id:string):Scene['entities'][number]|undefined{return id===this.playerId?this.definition(id):this.map.entities.find(e=>e.id===id);}
+  /** A character as written in the project, on whichever map it starts. */
+  private definition(id:string):Scene['entities'][number]|undefined{return this.allMaps().flatMap(m=>m.entities).find(e=>e.id===id);}
+  /** Takes over another character of this map. The one left behind stays where it is. */
+  control(id:string){
+    if(this.observer)throw Error('Este jogo não tem personagem fixo: clique em quem quiser.');
+    if(id===this.playerId)return;
+    this.actorCell(id);
+    if(this.residents().some(r=>r.id===id))throw Error('Um NPC global, que segue agenda, não pode ser controlado: '+id);
+    if(!this.definition(id))throw Error('Só dá para controlar personagens colocados no projeto: '+id);
+    const before=this.playerId;
+    // Both now belong to the map they are on, wherever they started.
+    this.changes.moved[before]=this.mapId;this.changes.moved[id]=this.mapId;
+    delete this.changesOf().at[before];delete this.changesOf().at[id];
+    this.playerId=id;this.attended=null;this.offset.cell='';this.facing=this.faces.get(this.mapId+':'+id)??'down';this.faces.delete(this.mapId+':'+id);
+    this.sim.manual.delete(before);this.sim.manual.add(id);this.sim.place(id,this.actorCell(id));
+    this.remap();
+  }
+  /** A game without a controlled character: send someone walking to a cell. */
+  direct(id:string,to:Point){
+    this.actorCell(id);this.sim.place(id,this.actorCell(id));
+    this.sim.order({kind:'move',agentId:id,x:to.x,y:to.y,priority:100});
+  }
+  /** Sends a character to the shore closest to a water cell, to fish there. */
+  fish(id:string,cell:Point){
+    const map=this.map;if(!isWater(map,cell))throw Error('Ali não tem água.');
+    const me=this.actorCell(id),collision=collisionOf(this.project,map,map.objects??[]);
+    const taken=new Set(this.sim.state().world.entities.filter(e=>e.id!==id).map(key));
+    const spot=shores(map,cell,me,p=>collision.passable(p)&&!taken.has(key(p)))
+      .find(s=>findPath(me,p=>p.x===s.stand.x&&p.y===s.stand.y,map.width,map.height,new Set(),(a,b)=>collision.canStep(a,b))!==null);
+    if(!spot)throw Error('Não há margem alcançável para pescar ali.');
+    this.sim.place(id,me);
+    this.sim.order({kind:'fish',agentId:id,x:spot.stand.x,y:spot.stand.y,waterX:spot.water.x,waterY:spot.water.y,priority:100});
+  }
+  get position():Point{const e=this.sim.state().world.entities.find(x=>x.id===this.playerId)!;return {x:e.x,y:e.y};}
+  characters(){
+    const values=this.pageValues();
+    const all=new Map([...this.allMaps().flatMap(m=>m.entities),...this.map.entities].map(e=>[e.id,e] as const)),player=this.position;
+    return this.sim.state().world.entities.map(e=>{
+      const a=this.sim.activity(e.id),def=all.get(e.id),b=this.behaviorOf(e.id,def,values);
+      // Who only watches turns to the player when close.
+      const dx=player.x-e.x,dy=player.y-e.y,watching=!this.observer&&(e.id===this.attended||b?.type==='look'&&Math.max(Math.abs(dx),Math.abs(dy))<=(b.radius??3))&&(dx||dy);
+      return {id:e.id,name:def?.name??e.id,x:e.x,y:e.y,label:a.label,progress:a.progress,needs:a.needs,eating:this.sim.eating(e.id),workVisual:a.visual,workTarget:a.target,hidden:e.id===this.playerId&&this.changes.playerHidden,
+        stepMs:b&&b.type!=='fixed'&&b.type!=='look'?ticksPerStep(this.speedOf(e.id))*300:undefined,
+        look:a.needs?'down' as Direction:watching?(Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down')) as Direction:this.faces.get(this.mapId+':'+e.id)};
+    });
+  }
+  /** Player position in tiles (cell units, top-left based), including the part of a step already walked. */
+  get precise():Point{
+    const p=this.position,inside=this.offset.cell===this.mapId+':'+key(p);
+    return {x:p.x+(inside?this.offset.x:0),y:p.y+(inside?this.offset.y:0)};
+  }
+  /** Free movement in any direction (vx, vy from -1 to 1) for `seconds`; the grid cell follows the centre. */
+  walk(vx:number,vy:number,seconds:number,run=false):{moved:boolean;events:GameEvent[]}{
+    const length=Math.hypot(vx,vy),events:GameEvent[]=[];
+    if(this.observer||!length||!(seconds>0))return {moved:false,events};
+    vx/=length;vy/=length;
+    this.facing=Math.abs(vx)>Math.abs(vy)+.01?(vx<0?'left':'right'):Math.abs(vy)>Math.abs(vx)+.01?(vy<0?'up':'down'):
+      this.facing===(vx<0?'left':'right')||this.facing===(vy<0?'up':'down')?this.facing:(vx<0?'left':'right');
+    const collision=collisionOf(this.project,this.map,this.map.objects??[]);
+    const others=this.sim.state().world.entities.filter(e=>e.id!==this.playerId);
+    // Steering cancels whatever the character was told to do.
+    if(this.sim.state().orders.some(o=>(o.assignee??o.input.agentId)===this.playerId&&(o.status==='queued'||o.status==='active')))this.sim.place(this.playerId,this.position);
+    const at=this.precise,start=this.position;
+    let distance=(this.speedOf(this.playerId)??5.5)*(run?1.8:1)*Math.min(seconds,.1)*(collision.slow(start.x,start.y)?.5:1),moved=false;
+    let center={x:at.x+.5,y:at.y+.5};
+    const map=this.mapId;
+    const tryTo=(to:Point):boolean=>{
+      if(!canStand(collision,center,to,others))return false;
+      const from=this.position,cell={x:Math.floor(to.x),y:Math.floor(to.y)};
+      if(key(cell)!==key(from)){
+        if(!collision.canCross(from,cell)||!this.sim.place(this.playerId,cell,to))return false;
+        events.push(...this.arrivals(from,cell));
+        const link=this.map.links?.find(l=>key(l)===key(cell));
+        if(link&&!this.crossing){events.push(...this.travel(link.toScene,{x:link.toX,y:link.toY}));return true;}
+      }
+      center=to;this.offset={x:to.x-cell.x-.5,y:to.y-cell.y-.5,cell:this.mapId+':'+key(cell)};
+      return true;
+    };
+    while(distance>1e-6&&this.mapId===map){
+      const step=Math.min(.2,distance);distance-=step;
+      let any=false;
+      if(vx&&tryTo({x:center.x+vx*step,y:center.y}))any=true;
+      if(vy&&this.mapId===map&&tryTo({x:center.x,y:center.y+vy*step}))any=true;
+      // Slip around a corner when walking straight into its edge (narrow doors).
+      if(!any&&(!vx||!vy)){
+        const axis=vx?'y':'x',off=center[axis]-Math.floor(center[axis])-.5;
+        const aligned={...center,[axis]:center[axis]-Math.sign(off)*Math.min(Math.abs(off),step)};
+        const ahead={x:aligned.x+vx*(.5),y:aligned.y+vy*(.5)};
+        if(Math.abs(off)>.01&&collision.passable({x:Math.floor(ahead.x),y:Math.floor(ahead.y)})&&tryTo(aligned))any=true;
+      }
+      if(!any)break;
+      moved=true;
+    }
+    return {moved,events};
+  }
+  /** How each character with a behaviour moves on this tick. */
+  private behave(){
+    const state=this.sim.state(),map=this.map,collision=collisionOf(this.project,map,map.objects??[]);
+    const player=this.position,busy=new Set(state.orders.filter(o=>o.status==='queued'||o.status==='active').map(o=>o.assignee??o.input.agentId));
+    const cells=new Map(state.world.entities.map(e=>[e.id,{x:e.x,y:e.y}]));
+    const values=this.pageValues();
+    for(const [id,me] of cells){
+      const e=map.entities.find(x=>x.id===id);
+      const behavior=e&&this.behaviorOf(id,e,values);
+      const state=this.sim.condition(id);if(state?.starving||state?.exhausted)continue;
+      if(id===this.playerId&&!this.observer||id===this.attended||!e||!behavior||busy.has(id)||this.changes.frozen.includes('*')||this.changes.frozen.includes(id))continue;
+      const mindKey=map.id+':'+id,mind=this.minds.get(mindKey)??newMind();this.minds.set(mindKey,mind);
+      const occupied=new Set([...cells].filter(([other])=>other!==id).map(([,p])=>key(p)));
+      for(const o of map.objects??[])if(!isTagged(o))occupied.add(key(o));
+      for(const l of map.links??[])occupied.add(key(l));
+      const to=think(mindKey,behavior,mind,{me,home:{x:e.x,y:e.y},player,collision,occupied,width:map.width,height:map.height},this.speedOf(id));
+      if(to&&this.sim.place(id,to)){cells.set(id,to);this.faces.delete(mindKey);}
+    }
+  }
+  private arrivals(before:Point,after:Point):GameEvent[]{
+    return enteredRegions(this.map.regions??[],before,after).map(r=>({type:'region.entered' as const,entityId:this.playerId,regionId:r.id,eventId:r.eventId}));
+  }
+  /** One grid step from player input. Returns what happened because of it. */
+  move(direction:Direction):GameEvent[]{
+    this.facing=direction;this.offset.cell='';
+    const from=this.position,d=delta[direction],to={x:from.x+d.x,y:from.y+d.y};
+    const collision=collisionOf(this.project,this.map,this.map.objects??[]);
+    if(!collision.canStep(from,to))return [];
+    // Slow ground costs a second key press.
+    if(collision.slow(from.x,from.y)&&(this.wading=!this.wading))return [];
+    if(!this.sim.place(this.playerId,to))return [];
+    const events=this.arrivals(from,to);
+    const link=this.map.links?.find(l=>key(l)===key(to));
+    if(link&&!this.crossing)events.push(...this.travel(link.toScene,{x:link.toX,y:link.toY}));
+    return events;
+  }
+  /** Nearest free cell to the requested arrival, so a link never drops the player into a wall. */
+  private landing(map:Scene,at:Point,occupied:ReadonlySet<string>):Point{
+    const collision=collisionOf(this.project,map,map.objects??[]),seen=new Set<string>(),queue=[at];
+    while(queue.length){
+      const p=queue.shift()!;
+      if(p.x<0||p.y<0||p.x>=map.width||p.y>=map.height||seen.has(key(p)))continue;
+      seen.add(key(p));
+      if(collision.passable(p)&&!occupied.has(key(p)))return p;
+      queue.push(...Object.values(delta).map(d=>({x:p.x+d.x,y:p.y+d.y})));
+    }
+    throw Error('Não há lugar livre no mapa de destino.');
+  }
+  /** Navigate by event to a map, using its return link or nearest free cell. */
+  travelTo(mapId:string,at?:Point):GameEvent[]{
+    const target=this.allMaps().find(m=>m.id===mapId);
+    if(!target||mapId===this.mapId)throw Error('Mapa de destino inválido: '+mapId);
+    const pos=this.position,link=target.links?.find(l=>l.toScene===this.mapId);
+    return this.travel(mapId,at??link??{x:Math.min(pos.x,target.width-1),y:Math.min(pos.y,target.height-1)});
+  }
+  private travel(mapId:string,at:Point):GameEvent[]{
+    this.stash();this.leaving.clear();
+    const agent=this.sim.agentState(this.playerId)!,from=this.mapId;
+    const target=this.allMaps().find(m=>m.id===mapId)!,old=this.sims.get(mapId)?.snapshot();
+    const world=old?.world as {entities:{id:string;x:number;y:number}[]}|undefined;
+    const global=new Set(this.residents().map(r=>r.id)),others=(world?.entities??target.entities).filter(e=>e.id!==this.playerId&&!global.has(e.id));
+    const arrival=this.landing(target,at,new Set(others.map(key)));
+    this.mapId=mapId;
+    let next:Simulation;
+    try{
+      next=this.build(mapId,undefined,arrival);
+      if(old&&world){
+        const me=next.state().world.entities.find(e=>e.id===this.playerId)!;
+        world.entities=[...others,{...me}];
+        // Residents are placed again from the clock on entry.
+        next=this.build(mapId,this.reconcile(mapId,old,true),arrival);
+      }
+    }catch(e){this.mapId=from;throw e;}
+    next.setAgent(this.playerId,agent);
+    this.sims.set(mapId,next);
+    // The player leaves the previous map, which keeps its own progress.
+    if(from!==mapId)this.dropPlayer(from);
+    this.occupants();
+    return [{type:'map.entered',mapId}];
+  }
+  private dropPlayer(mapId:string){
+    const sim=this.sims.get(mapId);if(!sim)return;
+    const save=sim.snapshot(),world=save.world as {entities:{id:string}[]};
+    world.entities=world.entities.filter(e=>e.id!==this.playerId);
+    delete save.agents[this.playerId];
+    save.orders=save.orders.filter(o=>(o.assignee??o.input.agentId)!==this.playerId);
+    this.sims.set(mapId,this.build(mapId,save));
+  }
+  /** Click/tap to walk: cells to visit, plus the side to face when the target is something to use. */
+  route(cell:Point):{path:Point[];face?:Direction}|null{
+    const map=this.map,collision=collisionOf(this.project,map,map.objects??[]),me=this.position;
+    const others=this.sim.state().world.entities.filter(e=>e.id!==this.playerId),occupied=new Set(others.map(key));
+    const target=occupied.has(key(cell))||!!map.objects?.some(o=>key(o)===key(cell));
+    const beside=(p:Point)=>Math.abs(p.x-cell.x)+Math.abs(p.y-cell.y)===1;
+    const path=findPath(me,target?beside:p=>key(p)===key(cell),map.width,map.height,occupied,(a,b)=>collision.canStep(a,b),true);
+    if(!path)return null;
+    if(!target)return {path};
+    const end=path.at(-1)??me;
+    const face=(Object.keys(delta) as Direction[]).find(d=>end.x+delta[d].x===cell.x&&end.y+delta[d].y===cell.y);
+    return {path,face};
+  }
+  /** What the player is facing, or anything else next to them. */
+  interact():Interaction{
+    const me=this.position,f=delta[this.facing];
+    const around=[f,...Object.values(delta).filter(d=>d!==f),{x:-1,y:-1},{x:1,y:-1},{x:-1,y:1},{x:1,y:1}].map(d=>({x:me.x+d.x,y:me.y+d.y}));
+    const state=this.sim.state();
+    const values=this.pageValues();
+    for(const cell of around){
+      const other=state.world.entities.find(e=>e.id!==this.playerId&&key(e)===key(cell));
+      if(other){
+        const def=this.map.entities.find(e=>e.id===other.id),page=def&&activePage(def,values);
+        if(page?.eventId&&page.trigger==='interact')return {kind:'event',eventId:page.eventId,owner:other.id};
+      }
+      const object=this.map.objects?.find(o=>key(o)===key(cell));
+      if(!object)continue;
+      const page=activePage(object,values);
+      if(page?.eventId&&page.trigger==='interact')return {kind:'event',eventId:page.eventId,owner:object.id};
+      // An object with pages is scripted; only the others offer their type's action.
+      if(object.pages?.length)continue;
+      const action=this.rules.objectTypes.find(t=>t.id===object.type)?.interactions[0];
+      if(!action)continue;
+      if(state.cooldowns[object.id])return {kind:'none',reason:'Ainda não está pronto.'};
+      this.sim.order({kind:'interact',agentId:this.playerId,objectId:object.id,interaction:action.id,priority:100});
+      return {kind:'order',label:action.label};
+    }
+    return {kind:'none',reason:'Nada para interagir aqui.'};
+  }
+  private attended:string|null=null;
+  /** No steered character: the game is watched and directed, not walked. */
+  /** Days gone by since the game started. */
+  get day(){return this.changes.day;}
+  get observer(){return this.project.settings?.control==='none';}
+  get attending(){return this.attended;}
+  /** A character stops and looks at the player until released (null); then it carries on with what it was doing. */
+  attend(id:string|null){
+    if(id!==null){this.actorCell(id);if(id===this.playerId&&!this.observer)id=null;}
+    this.attended=id;this.hold();
+    // Without an avatar the character turns to the screen.
+    if(id)this.face(id,this.observer?'down':'player');
+  }
+  private hold(){this.sim.held.clear();if(this.attended)this.sim.held.add(this.attended);}
+  /** The dialogue a character offers when asked from a distance. */
+  talkTo(id:string):{eventId:string;owner:string;important?:boolean}|undefined{
+    const def=this.map.entities.find(e=>e.id===id),page=def&&activePage(def,this.pageValues());
+    return page?.eventId&&page.trigger==='interact'?{eventId:page.eventId,owner:id,...(page.important?{important:true}:{})}:undefined;
+  }
+  /** Short description of what a character is doing. */
+  activityOf(id:string):string{
+    const label=this.sim.activity(id).label;if(label)return label;
+    const b=this.behaviorOf(id,this.map.entities.find(e=>e.id===id),this.pageValues());
+    return behaviorNames[b?.type??'fixed'];
+  }
+  tick():GameEvent[]{
+    this.idle();this.hold();
+    const before=this.position,events:GameEvent[]=[...this.sim.tick()];
+    this.advancePlacements(events);
+    if(this.finished){this.finished=false;this.remap();}
+    this.takeUsed(events);
+    if(this.clock?.enabled)this.clock.hour=advanceHour(this.clock.hour,TICK_MS,this.clock.dayLengthMs);
+    else if(!this.clock)this.routineHour=advanceHour(this.routineHour,TICK_MS,(this.project.routine??defaultRoutine).dayLengthMs);
+    const hour=this.hour;
+    if(hour<this.lastHour)this.changes.day++;
+    this.lastHour=hour;
+    for(const t of [...this.changes.timers]){
+      if((t.remaining-=TICK_MS)>0)continue;
+      events.push({type:'event.trigger',eventId:t.eventId,owner:'timer-'+t.id,trigger:'timer'});
+      if(t.every)t.remaining=t.every;else this.stopTimer(t.id);
+    }
+    this.routines();
+    this.behave();
+    const after=this.position;
+    if(key(before)!==key(after)){
+      const link=this.map.links?.find(l=>key(l)===key(after));
+      if(link)events.push(...this.travel(link.toScene,{x:link.toX,y:link.toY}));
+    }
+    return events;
+  }
+  // ---- Construction
+  blueprint(id:string):Building|undefined{return this.project.economy?.buildings?.find(b=>b.id===id);}
+  /** Turns one builder needs: the building's game hours at this game's day length. */
+  private buildTurns(def:Building){const day=this.clock?.dayLengthMs??(this.project.routine??defaultRoutine).dayLengthMs;return Math.max(1,Math.round(def.hours/24*day/TICK_MS));}
+  private areaOf(b:Build){const def=this.blueprint(b.building)!;return {x:b.x,y:b.y,w:def.w,h:def.h};}
+  private doors(){return this.builds.filter(b=>b.mapId===this.mapId).map(b=>doorOf(this.areaOf(b)));}
+  /** Whether someone can still walk to every one of these doors once `closed` cells are solid. */
+  private doorsOpen(doors:readonly Point[],closed:readonly Point[]){
+    const map=this.map,c=collisionOf(this.project,map,map.objects??[]),shut=new Set(closed.map(key));
+    const people=new Set(this.sim.state().world.entities.map(key));
+    return doors.every(door=>{
+      if(!validPoint(door,map.width,map.height)||shut.has(key(door))||!c.passable(door))return false;
+      if(!people.size)return true;
+      const seen=new Set([key(door)]),next:Point[]=[door];
+      for(let i=0;i<next.length;i++){
+        const at=next[i];if(people.has(key(at)))return true;
+        for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+          const to={x:at.x+dx,y:at.y+dy};
+          if(!seen.has(key(to))&&!shut.has(key(to))&&c.canStep(at,to)){seen.add(key(to));next.push(to);}
+        }
+      }
+      return false;
+    });
+  }
+  /** Why this building cannot go with its top-left corner here; empty when it can. */
+  buildProblem(building:string,at:Point):string{
+    const def=this.blueprint(building),map=this.map;if(!def)return 'Construção desconhecida.';
+    if(at.x<0||at.y<0||at.x+def.w>map.width||at.y+def.h>map.height)return 'Fora do mapa.';
+    const c=collisionOf(this.project,map,map.objects??[]),area={...at,w:def.w,h:def.h},cells=areaCells(baseOf(area)),wanted=new Set(cells.map(key));
+    // Nothing may stand anywhere under the drawing, but only the base needs clear ground.
+    const covered=new Set(areaCells(area).map(key));
+    const solid=new Set(map.blocked.map(key));
+    if(cells.some(p=>c.mask(p.x,p.y)!==0||c.slow(p.x,p.y)||solid.has(key(p))))return 'Tem um obstáculo aqui.';
+    if(cells.some(p=>{const i=p.y*map.width+p.x;return !!(map.overlays?.[i]||map.details?.[i]||map.above?.[i]);}))return 'Limpe a grama alta e o caminho antes.';
+    if((map.paths??[]).some(path=>curveSamples(path.points).some(([x,y])=>cells.some(p=>Math.hypot(Math.max(p.x-x,0,x-p.x-1),Math.max(p.y-y,0,y-p.y-1))<path.width/2))))return 'Tem um caminho aqui.';
+    const packs=new Map((this.project.packs??[]).map(p=>[p.id,p]));
+    for(const p of map.packProps??[]){
+      const art=packs.get(p.pack)?.props.find(d=>d.id===p.prop);
+      const covers=art?footprintCells(art,p.x,p.y):[];
+      if(covered.has(key(p))||covers.some(q=>covered.has(key(q))))return 'Tem um objeto aqui.';
+    }
+    if(this.builds.some(b=>b.mapId===map.id&&areaCells(this.areaOf(b)).some(p=>covered.has(key(p)))))return 'Tem uma construção aqui.';
+    if([...map.objects??[],...map.props??[],...map.links??[]].some(p=>covered.has(key(p))))return 'Tem um objeto aqui.';
+    if(this.sim.state().world.entities.some(e=>wanted.has(key(e))))return 'Tem alguém aqui.';
+    const doors=this.doors();
+    if(doors.some(d=>covered.has(key(d))))return 'Aqui é a porta de outra construção.';
+    const door=doorOf(area);
+    if(!this.doorsOpen([door],cells))return 'A porta precisa ficar livre.';
+    return this.doorsOpen(doors,cells)?'':'Isso fecharia o caminho até outra porta.';
+  }
+  placeBuilding(building:string,at:Point):string{
+    const problem=this.buildProblem(building,at);if(problem)throw Error(problem);
+    const def=this.blueprint(building)!;
+    let n=1;while(this.builds.some(b=>b.id==='obra-'+n))n++;
+    const id='obra-'+n;
+    this.builds.push({id,building,mapId:this.mapId,x:at.x,y:at.y,progress:0,total:this.buildTurns(def)*10,paid:false,done:false});
+    this.remap();return id;
+  }
+  private builderOrders(site:string){return this.sim.state().orders.flatMap(o=>(o.status==='queued'||o.status==='active')&&o.input.kind==='build'&&o.input.siteId===site?[{seq:o.seq,id:o.input.agentId}]:[]);}
+  /** Sends one more character to a site. It drops what it was doing. */
+  assignBuilder(site:string,agentId:string){
+    const b=this.builds.find(b=>b.id===site&&b.mapId===this.mapId);if(!b||b.done)throw Error('Essa obra não existe mais.');
+    const def=this.blueprint(b.building)!,team=this.builderOrders(site);
+    if(team.some(o=>o.id===agentId))return;
+    if(team.length>=def.builders)throw Error(`${def.name} aceita ${def.builders} por vez.`);
+    for(const o of this.sim.state().orders)if((o.status==='queued'||o.status==='active')&&(o.assignee??o.input.agentId)===agentId)this.sim.cancel(o.seq);
+    this.sim.order({kind:'build',agentId,siteId:site,priority:100});
+    this.attend(null);
+  }
+  /** The site or building covering this cell of the current map. */
+  buildAt(at:Point):string|undefined{
+    return this.builds.find(b=>{if(b.mapId!==this.mapId)return false;const a=this.areaOf(b);return at.x>=a.x&&at.y>=a.y&&at.x<a.x+a.w&&at.y<a.y+a.h;})?.id;
+  }
+  /** Everything being built or built on this map, for the screen. */
+  buildSites(){
+    return this.builds.filter(b=>b.mapId===this.mapId).map(b=>{
+      const def=this.blueprint(b.building)!,team=b.done?[]:this.builderOrders(b.id).sort((x,y)=>x.seq-y.seq).map(o=>o.id);
+      const rate=team.slice(0,def.builders).reduce((n,_,i)=>n+BUILD_RATES[i],0)||1;
+      const day=this.clock?.dayLengthMs??(this.project.routine??defaultRoutine).dayLengthMs;
+      return {...this.areaOf(b),id:b.id,building:def,done:b.done,paid:b.paid,progress:b.progress/b.total,team,
+        hoursLeft:(b.total-b.progress)/(10*rate)*TICK_MS/day*24,missing:b.paid?{}:this.lacking.get(b.id)??{}};
+    });
+  }
+  private sites(mapId:string):Sites{
+    const find=(id:string)=>this.builds.find(b=>b.id===id&&b.mapId===mapId&&!b.done);
+    return {
+      area:id=>{const b=find(id);return b&&this.areaOf(b);},
+      progress:id=>{const b=find(id);return b?b.progress/b.total:0;},
+      name:id=>{const b=find(id);return b?this.blueprint(b.building)!.name:'';},
+      visual:{image:hammerSprite,motion:'strike'},
+      work:(id,arrived,team)=>{
+        const b=find(id)!,def=this.blueprint(b.building)!;
+        if(!b.paid){
+          const lack=missingFor(def.cost,team.map(t=>t.agent.inventory));
+          if(Object.keys(lack).length){this.lacking.set(id,lack);return 'missing';}
+          for(const c of def.cost){
+            let left=c.count;
+            for(const {agent} of team){const n=Math.min(left,agent.inventory[c.item]??0);if(n)agent.inventory[c.item]-=n;left-=n;}
+          }
+          b.paid=true;this.lacking.delete(id);
+        }
+        arrived.slice(0,def.builders).forEach(({agent},i)=>{b.progress+=10*BUILD_RATES[i]*(1+skillLevel(agent.skills[BUILD_SKILL]??0)/10);});
+        if(b.progress<b.total)return 'working';
+        b.progress=b.total;b.done=true;this.finished=true;
+        for(const {agent} of arrived)agent.skills[BUILD_SKILL]=(agent.skills[BUILD_SKILL]??0)+1;
+        return 'done';
+      }
+    };
+  }
+  /** The current item at this cell, including the medium tree's visible upper tiles. */
+  placementAt(at:Point):Placed|undefined{
+    return this.planted.filter(p=>p.mapId===this.mapId).sort((a,b)=>b.y-a.y).find(p=>{
+      const stage=stageOf(this.project.economy,p),def=this.project.packs?.find(x=>x.id===stage?.pack)?.props.find(x=>x.id===stage?.prop);
+      if(!stage?.objectType)return false;
+      if(!def)return key(p)===key(at);
+      const b=propBounds(def,p.x,p.y);return at.x+.5>=b.left&&at.x+.5<b.left+def.w&&at.y+.5>=b.top&&at.y+.5<b.bottom;
+    });
+  }
+  placementActions(id:string){
+    const p=this.planted.find(p=>p.id===id&&p.mapId===this.mapId),stage=p&&stageOf(this.project.economy,p);
+    if(!stage?.objectType)return [];
+    return (this.rules.objectTypes.find(t=>t.id===stage.objectType)?.interactions??[]).filter(a=>!p?.remaining||a.id!==stage.advanceOn);
+  }
+  placementStatus(id:string){
+    const p=this.planted.find(p=>p.id===id&&p.mapId===this.mapId);
+    return p?.remaining?'Crescendo…':undefined;
+  }
+  /** Every orderable visual object, including both placed crops and tagged scenery. */
+  objectAt(at:Point){
+    const p=this.placementAt(at);if(p)return p.id;
+    return taggedAt(this.project,this.map,at)??this.map.objects?.find(o=>key(o)===key(at))?.id;
+  }
+  actionsAt(id:string){
+    if(this.planted.some(p=>p.id===id&&p.mapId===this.mapId))return this.placementActions(id);
+    const object=this.map.objects?.find(o=>o.id===id);
+    return this.rules.objectTypes.find(t=>t.id===object?.type)?.interactions??[];
+  }
+  private openOrder(id:string){return this.sim.state().orders.some(o=>(o.status==='active'||o.status==='queued')&&!o.waited&&!o.auto&&o.input.kind==='interact'&&o.input.objectId===id);}
+  private clearGround(at:Point,except?:string){
+    const map=this.map,c=collisionOf(this.project,map,map.objects??[]);
+    const occupied=[...map.objects??[],...map.packProps??[],...map.links??[],...this.sim.state().world.entities];
+    return validPoint(at,map.width,map.height)&&c.mask(at.x,at.y)===0&&!this.doors().some(d=>key(d)===key(at))&&!occupied.some(p=>key(p)===key(at)&&(!('id'in p)||p.id!==except))&&!this.planted.some(p=>p.mapId===map.id&&key(p)===key(at)&&p.id!==except);
+  }
+  private groundMatches(at:Point){
+    const map=this.map,prep=this.project.economy?.groundPreparation,i=at.y*map.width+at.x;
+    return !!prep&&validPoint(at,map.width,map.height)&&prep.materials.includes(map.overlays?.[i]||map.materials?.[i]||map.tiles[i]);
+  }
+  private newPlaced(item:string,at:Point):Placed{
+    let id='placed-'+this.sim.state().world.tick+'-'+at.x+'-'+at.y+'-'+this.mapId;
+    while(this.planted.some(p=>p.id===id)||this.known(id))id+='-x';
+    return {id,item,mapId:this.mapId,x:at.x,y:at.y,stage:0};
+  }
+  placeItem(item:string,at:Point){
+    const def=this.project.economy?.items.find(i=>i.id===item),store=this.store,map=this.map;
+    if(!def?.placement||!store||(store.inventory[item]??0)<1)throw Error('Este item não está disponível para colocar.');
+    if(!validPoint(at,map.width,map.height))throw Error('Escolha um ponto dentro do mapa.');
+    const required=def.placement.requiresPlot,plot=required&&this.planted.find(p=>p.mapId===map.id&&key(p)===key(at)&&p.item===required.item&&p.stage===required.stage&&!p.remaining);
+    if(required&&!plot)throw Error('Prepare este solo antes de plantar.');
+    if(this.doors().some(d=>key(d)===key(at)))throw Error('A porta precisa ficar livre.');
+    if(!this.clearGround(at,plot?plot.id:undefined))throw Error('Escolha um chão livre.');
+    // What grows solid may not wall a door in either.
+    const solid=def.placement.stages.some(s=>{const art=this.project.packs?.find(p=>p.id===s.pack)?.props.find(p=>p.id===s.prop),mode=art&&(art.collision??(art.ground||art.solid===false?'none':'base'));return mode==='base'||mode==='full';});
+    if(solid&&!this.doorsOpen(this.doors(),[at]))throw Error('Isso fecharia o caminho até uma porta.');
+    if(required&&!this.groundMatches(at))throw Error('Este terreno não aceita plantação.');
+    const placed=this.newPlaced(item,at);
+    this.changesOf();if(plot)this.planted=this.planted.filter(p=>p!==plot);
+    this.planted.push(placed);
+    if(store.inventory[item]===1)delete store.inventory[item];else store.inventory[item]--;
+    this.remap();return placed.id;
+  }
+  /** Rectangle selection is normalized and bounded. Skip invalid tiles instead of changing terrain. */
+  areaCells(a:Point,b:Point):Point[]{
+    const map=this.map,x0=Math.max(0,Math.min(a.x,b.x)),x1=Math.min(map.width-1,Math.max(a.x,b.x)),y0=Math.max(0,Math.min(a.y,b.y)),y1=Math.min(map.height-1,Math.max(a.y,b.y));
+    if(![x0,x1,y0,y1].every(Number.isInteger)||(x1-x0+1)*(y1-y0+1)>256)throw Error('Selecione até 256 espaços por ordem.');
+    const out:Point[]=[];for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)out.push({x,y});return out;
+  }
+  preparationCells(a:Point,b:Point){
+    return this.areaCells(a,b).filter(p=>this.groundMatches(p)&&this.clearGround(p));
+  }
+  prepareArea(agentId:string,a:Point,b:Point){
+    this.actorCell(agentId);
+    const prep=this.project.economy?.groundPreparation,stage=prep&&this.project.economy?.items.find(i=>i.id===prep.item)?.placement?.stages[0];
+    if(!prep||!stage?.advanceOn)throw Error('Preparo de solo não configurado.');
+    const cells=this.preparationCells(a,b);if(!cells.length)throw Error('Selecione grama livre. Não se planta na areia.');
+    const placed=cells.map(at=>this.newPlaced(prep.item,at));
+    this.changesOf();this.planted.push(...placed);this.remap();
+    for(const p of placed)this.sim.order({kind:'interact',agentId,objectId:p.id,interaction:stage.advanceOn,priority:100});
+    this.attend(null);return placed.length;
+  }
+  orderPlacement(agentId:string,id:string,interaction:string){
+    this.actorCell(agentId);
+    if(!this.actionsAt(id).some(a=>a.id===interaction))throw Error('Esta ação não está disponível agora.');
+    if(this.openOrder(id))throw Error('Já existe uma ordem para este item.');
+    this.sim.order({kind:'interact',agentId,objectId:id,interaction,priority:100});
+    this.attend(null);
+  }
+  /** The connected crop patch, or an explicitly selected rectangle, filtered to actionable plants. */
+  batchTargets(id:string,a?:Point,b?:Point){
+    const start=this.planted.find(p=>p.id===id&&p.mapId===this.mapId);
+    const stage=start&&stageOf(this.project.economy,start);
+    if(!start||!stage?.batchAction)return [];
+    const candidates=this.planted.filter(p=>p.mapId===this.mapId&&stageOf(this.project.economy,p)?.batchAction===stage.batchAction);
+    let list:Placed[];
+    if(a&&b){const cells=new Set(this.areaCells(a,b).map(key));list=candidates.filter(p=>cells.has(key(p)));}
+    else{
+      const byCell=new Map(candidates.map(p=>[key(p),p])),seen=new Set<string>(),queue=[start];list=[];
+      while(queue.length){const p=queue.shift()!;if(seen.has(p.id))continue;seen.add(p.id);list.push(p);
+        for(const d of Object.values(delta)){const near=byCell.get(key({x:p.x+d.x,y:p.y+d.y}));if(near&&!seen.has(near.id))queue.push(near);}
+      }
+    }
+    return list.filter(p=>stageOf(this.project.economy,p)?.batchAction===stage.batchAction&&this.placementActions(p.id).some(x=>x.id===stage.batchAction)&&!this.openOrder(p.id)).map(p=>({id:p.id,action:stage.batchAction!}));
+  }
+  orderBatch(agentId:string,targets:readonly {id:string;action:string}[]){
+    this.actorCell(agentId);let count=0;
+    for(const target of targets){if(this.openOrder(target.id)||!this.actionsAt(target.id).some(x=>x.id===target.action))continue;
+      this.sim.order({kind:'interact',agentId,objectId:target.id,interaction:target.action,priority:100});count++;}
+    if(!count)throw Error('Nenhuma planta disponível para esta ação.');
+    this.attend(null);return count;
+  }
+  private removePlaced(p:Placed){
+    const s=stageOf(this.project.economy,p),restore=s?.restorePlot;
+    if(restore){p.item=restore.item;p.stage=restore.stage;delete p.remaining;}
+    else this.planted=this.planted.filter(x=>x!==p);
+  }
+  playerCollect(at:Point):boolean{
+    const p=this.placementAt(at),stage=p&&stageOf(this.project.economy,p),store=this.store,economy=this.project.economy;
+    if(!p||!stage?.playerAction||!store||!economy||p.remaining||this.openOrder(p.id))return false;
+    const action=this.placementActions(p.id).find(x=>x.id===stage.playerAction);
+    if(!action||action.id!==stage.removeOn||action.requires.length)return false;
+    const next={...store.inventory};
+    for(const g of action.gives){if(!accepts(next,economy.inventory.slots,g.item))throw Error('O inventário está cheio.');next[g.item]=(next[g.item]??0)+g.count;}
+    store.inventory=next;this.removePlaced(p);this.remap();return true;
+  }
+  private advancePlacements(events:GameEvent[]){
+    let changed=false;
+    // Timers advance only on simulation ticks, including while looking at another map.
+    for(const p of this.planted){
+      if(p.remaining===undefined)continue;
+      if(--p.remaining>0)continue;
+      // Do not grow a new obstacle through a character currently on this cell.
+      const sim=this.sims.get(p.mapId);
+      const next=stageOf(this.project.economy,{...p,stage:p.stage+1});
+      const prop=this.project.packs?.find(q=>q.id===next?.pack)?.props.find(d=>d.id===next?.prop);
+      const solid=prop&&!prop.ground&&(prop.mask!==undefined?prop.mask!==0:prop.collision?['base','full'].includes(prop.collision):prop.solid);
+      if(solid&&sim?.state().world.entities.some(e=>key(e)===key(p))){p.remaining=1;continue;}
+      delete p.remaining;p.stage++;changed=true;
+    }
+    const done=new Set(events.flatMap(e=>e.type==='order.done'?[e.seq]:[]));
+    for(const o of this.sim.state().orders){
+      if(!done.has(o.seq)||o.input.kind!=='interact')continue;
+      const input=o.input,p=this.planted.find(p=>p.id===input.objectId&&p.mapId===this.mapId);
+      const s=p&&stageOf(this.project.economy,p);
+      if(!p||!s)continue;
+      if(input.interaction===s.removeOn){this.removePlaced(p);changed=true;}
+      else if(input.interaction===s.advanceOn&&p.remaining===undefined){if(s.waitTicks===0)p.stage++;else p.remaining=s.waitTicks;changed=true;}
+    }
+    const prep=this.project.economy?.groundPreparation;
+    if(prep){
+      const failed=new Set(this.sim.state().orders.flatMap(o=>(o.status==='failed'||o.status==='cancelled')&&o.input.kind==='interact'?[o.input.objectId]:[]));
+      const n=this.planted.length;this.planted=this.planted.filter(p=>!(p.mapId===this.mapId&&p.item===prep.item&&p.stage===0&&failed.has(p.id)));changed||=n!==this.planted.length;
+    }
+    if(changed)this.remap();
+  }
+  /** Apply reusable scenery replacements exactly once after completed orders. */
+  private takeUsed(events:GameEvent[]){
+    const done=new Set(events.flatMap(e=>e.type==='order.done'?[e.seq]:[]));if(!done.size)return;
+    const state=this.sim.state(),map=this.map,used:string[]=[],next:{agentId:string;objectId:string;interaction:string;priority:number;notBefore:number}[]=[];
+    for(const o of state.orders){
+      const input=o.input;if(!done.has(o.seq)||input.kind!=='interact'||!input.objectId.startsWith('tag-'))continue;
+      const action=this.actionsAt(input.objectId).find(a=>a.id===input.interaction&&a.removes);
+      if(!action)continue;
+      used.push(input.objectId);
+      const object=map.objects?.find(x=>x.id===input.objectId),replacement=action.replacement;
+      if(!object||!replacement)continue;
+      const c=this.changesOf();c.addedProps??=[];
+      let id='replacement-'+state.world.tick+'-'+o.seq;
+      while(map.packProps?.some(p=>p.id===id)||c.addedProps.some(p=>p.id===id)||c.removed.includes('tag-p-'+id))id+='-x';
+      c.addedProps.push({id,pack:replacement.pack,prop:replacement.prop,x:object.x,y:object.y});
+      const source=map.packProps?.find(p=>'tag-p-'+p.id===input.objectId),worker=state.world.entities.find(e=>e.id===o.assignee);
+      if(source&&replacement.animation)events.push({type:'prop.transition',animation:replacement.animation,source:{...source},direction:worker&&worker.x>object.x?-1:1});
+      if(o.assignee&&replacement.followUp)next.push({agentId:o.assignee,objectId:'tag-p-'+id,interaction:replacement.followUp,priority:input.priority,notBefore:state.world.tick+replacement.delayTicks});
+    }
+    if(!used.length)return;
+    const c=this.changesOf();c.removed.push(...used.filter(id=>!c.removed.includes(id)));
+    this.planted=this.planted.filter(p=>p.mapId!==this.mapId||!used.includes('tag-p-'+p.id));
+    // Consumed runtime props need not accumulate in the save.
+    if(c.addedProps)c.addedProps=c.addedProps.filter(p=>!used.includes('tag-p-'+p.id));
+    this.remap();
+    // Whoever got too hungry or tired on the way simply does not follow up.
+    for(const {notBefore,...input} of next)try{this.sim.order({kind:'interact',...input},notBefore);}catch{/* refused */}
+  }
+  /** keep: map startup recipes replay on every entry and must not rewind a running clock. */
+  setClock(enabled:boolean,hour:number,dayLengthMs:number,keep=false){
+    if(keep&&this.clock&&this.clock.dayLengthMs===dayLengthMs&&this.clock.enabled===enabled)return;
+    this.clock={enabled,hour:hour%24,dayLengthMs};
+  }
+  clearClock(){if(this.clock)this.routineHour=this.clock.hour;this.clock=undefined;}
+  /** Everyone on this map who can have pages, with where they are now. */
+  private holders(){
+    const cells=new Map(this.sim.state().world.entities.map(e=>[e.id,{x:e.x,y:e.y}]));
+    return [...this.map.entities.filter(e=>(this.observer||e.id!==this.playerId)&&cells.has(e.id)).map(e=>({def:e,at:cells.get(e.id)!})),...(this.map.objects??[]).map(o=>({def:o,at:{x:o.x,y:o.y}}))];
+  }
+  /** "Touch" and "automatic" pages that have just become due. Call while no event is running. */
+  poll():GameEvent[]{
+    const values=this.pageValues(),me=this.position,near=new Set<string>(),events:GameEvent[]=[],first=this.touching?.map!==this.mapId;
+    for(const {def,at} of this.holders()){
+      const page=activePage(def,values),auto=this.mapId+':'+def.id+':'+(page&&def.pages?.indexOf(page));
+      if(!this.observer&&Math.abs(at.x-me.x)+Math.abs(at.y-me.y)===1){
+        near.add(def.id);
+        if(!first&&!this.touching!.ids.has(def.id)&&page?.trigger==='touch'&&page.eventId)events.push({type:'event.trigger',eventId:page.eventId,owner:def.id,trigger:'touch'});
+      }
+      if(page?.trigger!=='auto'||!page.eventId)for(const k of this.fired){if(k.startsWith(this.mapId+':'+def.id+':'))this.fired.delete(k);}
+      else if(!this.fired.has(auto)&&!events.length){this.fired.add(auto);events.push({type:'event.trigger',eventId:page.eventId,owner:def.id,trigger:'auto'});}
+    }
+    this.touching={map:this.mapId,ids:near};
+    return events;
+  }
+  parallelPages():ParallelPage[]{
+    const values=this.pageValues(),list:ParallelPage[]=[];
+    for(const {def} of this.holders()){
+      const page=activePage(def,values);
+      if(page?.trigger==='parallel'&&page.eventId)list.push({key:this.mapId+':'+def.id+':'+page.eventId,eventId:page.eventId,owner:def.id});
+    }
+    return list;
+  }
+  private behaviorOf(id:string,def:Scene['entities'][number]|undefined,values:ReadonlyMap<string,unknown>):Behavior|undefined{
+    return this.changes.behaviors[this.mapId+':'+id]??(def&&activePage(def,values)?.behavior)??def?.behavior??this.project.characters?.find(m=>m.id===def?.model)?.behavior;
+  }
+  /** Read-only facts events and page conditions can test: game-hour, game-day, item-<id>, attr-<id>. */
+  worldValues():ReadonlyMap<string,EventValue>{
+    const values=new Map<string,EventValue>([['game-hour',Math.floor(this.hour)],['game-day',this.changes.day]]);
+    const agent=this.sim.agentState(this.playerId);
+    for(const [item,n] of Object.entries(agent?.inventory??{}))values.set('item-'+item,n);
+    for(const rule of this.rules.attributes)values.set('attr-'+rule.id,agent?.attributes[rule.id]??rule.initial);
+    return values;
+  }
+  private pageValues():ReadonlyMap<string,EventValue>{
+    const world=this.worldValues(),all=new Map(this.variables());
+    // Missing items count as zero, so "item-x = 0" works before the first one is found.
+    for(const [k,v] of world)all.set(k,v);
+    return all;
+  }
+  private changesOf(mapId=this.mapId){return this.changes.maps[mapId]??={off:[],removed:[],added:[],at:{}};}
+  private known(id:string){
+    const raw=this.allMaps().find(m=>m.id===this.mapId)!,c=this.changes.maps[this.mapId];
+    return [...raw.entities,...raw.objects??[],...c?.added??[],...this.residents()].some(x=>x.id===id)&&!c?.removed.includes(id);
+  }
+  private remember(id:string){
+    const at=this.sim.state().world.entities.find(e=>e.id===id);
+    if(at)this.changesOf().at[id]={x:at.x,y:at.y};
+  }
+  private remap(){
+    this.shown=undefined;this.stash();
+    this.sims.set(this.mapId,this.build(this.mapId,this.sim.snapshot()));
+    this.occupants();
+  }
+  setVisible(id:string,visible:boolean){
+    if(id===this.playerId){this.changes.playerHidden=!visible;return;}
+    if(!this.known(id))throw Error('Não existe neste mapa: '+id);
+    const c=this.changesOf();
+    if(visible){
+      if(!c.off.includes(id))return;
+      const object=this.allMaps().find(m=>m.id===this.mapId)!.objects?.find(o=>o.id===id)??c.added.find(a=>a.id===id&&a.kind==='object');
+      if(object&&this.sim.state().world.entities.some(e=>key(e)===key(object)))throw Error('Há alguém onde o objeto apareceria: '+id);
+      c.off=c.off.filter(x=>x!==id);
+    }else{if(c.off.includes(id))return;this.remember(id);c.off.push(id);}
+    this.remap();
+  }
+  create(spec:SceneSpec){
+    if(this.known(spec.id)||spec.id===this.playerId)throw Error('Já existe: '+spec.id);
+    if(spec.kind==='object'&&!this.rules.objectTypes.some(t=>t.id===spec.type))throw Error('Tipo de objeto desconhecido: '+spec.type);
+    const c=this.changesOf(),map=this.map;
+    const taken=new Set([...this.sim.state().world.entities,...map.objects??[]].map(key));
+    const at=this.landing(map,{x:spec.x,y:spec.y},taken);
+    c.removed=c.removed.filter(x=>x!==spec.id);delete c.at[spec.id];
+    c.added.push({...spec,...at});this.remap();
+  }
+  remove(id:string){
+    if(id===this.playerId)throw Error('O jogador não pode ser removido.');
+    if(!this.known(id))throw Error('Não existe neste mapa: '+id);
+    const c=this.changesOf();
+    c.off=c.off.filter(x=>x!==id);delete c.at[id];
+    if(c.added.some(a=>a.id===id))c.added=c.added.filter(a=>a.id!==id);else c.removed.push(id);
+    this.remap();
+  }
+  changeItem(id:string,item:string,delta:number){this.actorCell(id);return this.sim.changeItem(id,item,delta);}
+  changeAttribute(id:string,attribute:string,value:number,relative:boolean){this.actorCell(id);return this.sim.changeAttribute(id,attribute,value,relative);}
+  startTimer(id:string,seconds:number,eventId:string,repeat:boolean){
+    this.stopTimer(id);
+    this.changes.timers.push({id,eventId,remaining:seconds*1000,...(repeat?{every:seconds*1000}:{})});
+  }
+  stopTimer(id:string){this.changes.timers=this.changes.timers.filter(t=>t.id!==id);}
+  freeze(frozen:boolean,id='*'){
+    this.changes.frozen=this.changes.frozen.filter(x=>x!==id&&(id!=='*'||frozen));
+    if(frozen)this.changes.frozen.push(id);
+    // Stops what they were already doing.
+    if(frozen)for(const e of this.sim.state().world.entities)if(e.id!==this.playerId&&(id==='*'||e.id===id))this.sim.place(e.id,{x:e.x,y:e.y});
+    this.idle();
+  }
+  /** Frozen characters do not decide anything on their own either. */
+  private idle(){
+    const all=this.changes.frozen.includes('*');
+    for(const e of this.sim.state().world.entities)if(e.id!==this.playerId||this.observer){
+      if(all||this.changes.frozen.includes(e.id))this.sim.manual.add(e.id);else this.sim.manual.delete(e.id);
+    }
+  }
+  setBehavior(id:string,behavior:Behavior|null){
+    this.actorCell(id);const k=this.mapId+':'+id;
+    if(behavior)this.changes.behaviors[k]=behavior;else delete this.changes.behaviors[k];
+    this.minds.delete(k);
+  }
+  /** Shoves `target` away from `source`, stopping at the first obstacle. */
+  push(target:string,source:string,cells:number){
+    const a=this.actorCell(target),b=this.actorCell(source),dx=Math.sign(a.x-b.x),dy=Math.sign(a.y-b.y);
+    if(!dx&&!dy)return;
+    const facing=this.facing;
+    for(let i=0;i<cells;i++){const at=this.actorCell(target);if(!this.stepActor(target,{x:at.x+dx,y:at.y+dy}))break;}
+    if(target===this.playerId)this.facing=facing;
+  }
+  actorCell(id:string):Point{
+    const e=this.sim.state().world.entities.find(x=>x.id===id);if(!e)throw Error('Personagem não está neste mapa: '+id);
+    return {x:e.x,y:e.y};
+  }
+  /** Milliseconds per cell of a character walking on its own or by events. */
+  stepMs(id:string){const speed=this.speedOf(id)??(id===this.playerId?5.5:undefined);return speed?Math.max(150,Math.round(1000/speed)):300;}
+  pathFor(id:string,to:Point):Point[]|null{
+    const map=this.map,collision=collisionOf(this.project,map,map.objects??[]),me=this.actorCell(id);
+    const occupied=new Set(this.sim.state().world.entities.filter(e=>e.id!==id).map(key));
+    return findPath(me,p=>key(p)===key(to),map.width,map.height,occupied,(a,b)=>collision.canStep(a,b),true);
+  }
+  /** One scripted cell: a neighbour that can be walked to, or anywhere free when `jump`. */
+  stepActor(id:string,to:Point,jump=false):boolean{
+    const from=this.actorCell(id),map=this.map,collision=collisionOf(this.project,map,map.objects??[]);
+    if(to.x<0||to.y<0||to.x>=map.width||to.y>=map.height)return false;
+    // A diagonal needs both ways around the corner to be open.
+    const reachable=from.x===to.x||from.y===to.y?collision.canStep(from,to):
+      collision.passable(to)&&[{x:to.x,y:from.y},{x:from.x,y:to.y}].every(mid=>collision.canStep(from,mid)&&collision.canStep(mid,to));
+    if(jump?!collision.passable(to):!reachable)return false;
+    if(!this.sim.place(id,to))return false;
+    const dx=to.x-from.x,dy=to.y-from.y,side:Direction|undefined=dx?(dx>0?'right':'left'):dy?(dy>0?'down':'up'):undefined;
+    if(id===this.playerId){this.offset.cell='';if(side)this.facing=side;}
+    else if(side)this.faces.set(this.mapId+':'+id,side);
+    return true;
+  }
+  face(id:string,direction:Direction|'player'){
+    const at=this.actorCell(id);let side:Direction;
+    if(direction==='player'){const me=this.position,dx=me.x-at.x,dy=me.y-at.y;side=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');}
+    else side=direction;
+    if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
+  }
+  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+}

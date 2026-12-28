@@ -32,9 +32,47 @@ export function drawCharacter(g:CanvasRenderingContext2D,model:Character,x:numbe
   const w=f.w*model.scale,h=f.h*model.scale;
   g.drawImage(img,f.x,f.y,f.w,f.h,x-w*sprite.anchor.x,y-h*sprite.anchor.y,w,h);return true;
 }
-export type Actor={id:string;/** Blinking: just received something. */ flash?:boolean;name:string;x:number;y:number;progress?:number;label?:string;hidden?:boolean;angle?:number;scale?:number;facing?:'down'|'up'|'left'|'right';moving?:boolean;eating?:{progress:number;icon?:string;image?:string};workVisual?:Interaction['workVisual'];workTarget?:Point};
+export type Actor={id:string;/** Blinking: just received something. */ flash?:boolean;name:string;x:number;y:number;progress?:number;label?:string;hidden?:boolean;angle?:number;scale?:number;facing?:'down'|'up'|'left'|'right';moving?:boolean;/** Shown instead of the label's text. */ badge?:{icon:string;image?:string};eating?:{progress:number;icon?:string;image?:string};workVisual?:Interaction['workVisual'];workTarget?:Point};
 export type PropFx={source:{pack:string;prop:string;x:number;y:number};direction:-1|1;started:number};
-export type DrawOptions={/** Footprints of work sites and of a building being placed. */ zones?:{x:number;y:number;w:number;h:number;kind:'ok'|'bad'|'site';icon:string;image?:string}[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string};
+/** Flames over a fire; while someone cooks on it, a pot between the flames and the smoke. */
+function drawFire(g:CanvasRenderingContext2D,t:number,p:{x:number;y:number},cook:Actor|undefined,image:(src:string)=>HTMLImageElement|undefined){
+  const now=performance.now(),cx=(p.x+.5)*t,base=(p.y+.82)*t;
+  g.save();
+  const glow=g.createRadialGradient(cx,base-t*.2,0,cx,base-t*.2,t*.7);
+  glow.addColorStop(0,`rgba(255,170,50,${.34+Math.sin(now/130)*.07})`);glow.addColorStop(1,'rgba(255,140,30,0)');
+  g.fillStyle=glow;g.beginPath();g.arc(cx,base-t*.2,t*.7,0,Math.PI*2);g.fill();
+  for(const [color,size] of [['#f0651f',1],['#ffa42b',.7],['#ffe27a',.42]] as const)for(const [i,dx] of [-.16,.02,.17].entries()){
+    const flick=.75+Math.sin(now/(95+i*23)+i*2)*.25,h=t*.42*size*flick*(i===1?1.15:.85),w=t*.11*size,x=cx+dx*t*size,sway=Math.sin(now/160+i)*t*.04;
+    g.fillStyle=color;g.beginPath();g.moveTo(x-w,base);g.quadraticCurveTo(x-w,base-h*.55,x+sway,base-h);g.quadraticCurveTo(x+w,base-h*.55,x+w,base);g.quadraticCurveTo(x,base+w*.8,x-w,base);g.fill();
+  }
+  const rim=base-t*.6;
+  if(cook){
+    g.fillStyle='#3b3a46';g.strokeStyle='#1d1b26';g.lineWidth=Math.max(1,t*.045);
+    g.beginPath();g.moveTo(cx-t*.27,rim);g.bezierCurveTo(cx-t*.29,rim+t*.42,cx+t*.29,rim+t*.42,cx+t*.27,rim);g.closePath();g.fill();g.stroke();
+    g.beginPath();g.ellipse(cx,rim,t*.28,t*.09,0,0,Math.PI*2);g.fillStyle='#56545f';g.fill();g.stroke();
+    g.beginPath();g.ellipse(cx,rim,t*.21,t*.055,0,0,Math.PI*2);g.fillStyle='#c9732f';g.fill();
+    const spoon=cook.workVisual&&image(cook.workVisual.image),turn=(now%900)/900*Math.PI*2;
+    if(spoon){const w=t*.2,h=w*spoon.height/spoon.width;g.drawImage(spoon,cx+Math.cos(turn)*t*.13-w/2,rim+Math.sin(turn)*t*.04-h*.8,w,h);}
+  }
+  for(let i=0;i<4;i++){
+    const rise=(now/1700+i/4)%1,r=t*(.06+rise*.14);
+    g.fillStyle=`rgba(235,235,240,${(1-rise)*(cook?.6:.45)})`;
+    g.beginPath();g.arc(cx+Math.sin(rise*5+i*1.7)*t*.14,(cook?rim-t*.2:base-t*.5)-rise*t*.9,r,0,Math.PI*2);g.fill();
+  }
+  g.restore();
+}
+const meals=new Map<string,HTMLCanvasElement>();
+/** The food's picture with a number of bites taken out of it. */
+function bitten(food:{icon?:string;image?:string},bites:number){
+  const img=food.image?imageOf({image:food.image}):undefined,art=img?.complete&&img.naturalWidth?img:undefined,id=(art?food.image:food.icon)+':'+bites;
+  let out=meals.get(id!);if(out)return out;
+  out=document.createElement('canvas');out.width=out.height=96;const c=out.getContext('2d')!;
+  if(art)c.drawImage(art,0,0,96,96);else{c.font='76px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(food.icon??'🍴',48,52);}
+  c.globalCompositeOperation='destination-out';
+  for(const [x,y] of [[88,26],[10,40],[62,4]].slice(0,bites))for(const [dx,dy,r] of [[0,0,17],[-9,15,10],[7,-13,10]]){c.beginPath();c.arc(x+dx,y+dy,r,0,Math.PI*2);c.fill();}
+  meals.set(id!,out);return out;
+}
+export type DrawOptions={/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:{x:number;y:number;w:number;h:number;kind:'ok'|'bad'|'site';icon:string;image?:string}[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string};
 export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,options:DrawOptions={}){
   const s=scene,t=s.tileSize;
   const scale=Math.min(2,4096/(s.width*t),4096/(s.height*t)),w=Math.max(1,Math.ceil(s.width*t*scale)),height=Math.max(1,Math.ceil(s.height*t*scale));
@@ -118,6 +156,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       // A building turns see-through while someone is behind it.
       const {left,top}=propBounds(def,p.x,p.y),hiding=def.category==='construcao'&&actors.some(a=>a.x+.5>left&&a.x+.5<left+def.w&&a.y+.5>top&&a.y+.5<p.y+1);
       g.save();if(hiding)g.globalAlpha=.45;drawPackProp(p);g.restore();
+      if(def.effect==='fire')drawFire(g,t,p,actors.find(a=>a.workVisual?.motion==='stir'&&a.workTarget?.x===p.x&&a.workTarget.y===p.y&&!a.moving),packImage);
     }});
   }
   for(const e of actors)standing.push({y:(e.y+.5)*t,draw(){
@@ -126,13 +165,14 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     if(e.angle||e.scale){const x=(e.x+.5)*t,y=(e.y+.5)*t;g.translate(x,y);g.rotate((e.angle??0)*Math.PI/180);g.scale(e.scale??1,e.scale??1);g.translate(-x,-y);}
     figure();
     if(e.eating){
-      // The food goes to the mouth in bites, getting smaller, with crumbs falling.
-      const bite=(performance.now()%500)/500,near=Math.sin(bite*Math.PI),size=t*.6*(1-e.eating.progress*.45);
-      const x=(e.x+.5)*t+t*(.36-.22*near),y=(e.y+.12)*t-t*.14*near,art=e.eating.image?packImage(e.eating.image):undefined;
-      if(art)g.drawImage(art,x-size/2,y-size/2,size,size*art.height/art.width);
-      else{g.fillStyle='#000';g.font=`${size}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(e.eating.icon??'🍴',x,y);}
+      // The food is held in front of the body and loses a piece at each bite.
+      const bites=Math.min(3,Math.floor(e.eating.progress*4)),chomp=Math.abs(Math.sin(performance.now()/110)),size=t*.8*(1-bites*.12);
+      const x=(e.x+.5)*t,y=(e.y+.72)*t-t*.08*chomp;
+      // A plate under it, so it reads as food and not as clothing.
+      g.fillStyle='rgba(255,255,255,.95)';g.strokeStyle='#2d2350';g.lineWidth=t*.03;g.beginPath();g.ellipse(x,(e.y+.72)*t+t*.18,t*.36,t*.12,0,0,Math.PI*2);g.fill();g.stroke();g.lineWidth=1;
+      g.drawImage(bitten(e.eating,bites),x-size/2,y-size/2,size,size);
       g.fillStyle='#8a5a2b';
-      for(let i=0;i<3;i++){const fall=(bite+i/3)%1;g.globalAlpha=1-fall;g.fillRect(x-t*.1+i*t*.08,y+t*(.05+fall*.3),t*.04,t*.04);}
+      for(let i=0;i<4;i++){const fall=(performance.now()/420+i/4)%1;g.globalAlpha=1-fall;g.fillRect(x+(i-1.5)*t*.13,y+size*.3+fall*t*.3,t*.05,t*.05);}
       g.globalAlpha=1;
     }
     if(e.workVisual&&e.workTarget){
@@ -146,12 +186,12 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
         g.rotate(e.workVisual.motion==='strike'?-1.15+Math.sin(phase*Math.PI*2)*.9:.25+Math.sin(phase*Math.PI*2)*.12);g.drawImage(tool,-w/2,-h/2,w,h);g.restore();
       }
       const drops=e.workVisual.particles&&packImage(e.workVisual.particles);
-      if(stir){
+      if(stir&&!s.packProps?.some(p=>p.x===e.workTarget!.x&&p.y===e.workTarget!.y&&defOf(p)?.effect==='fire')){
         // The spoon goes round inside the pot and the steam rises from it.
         const px=(e.workTarget.x+.5)*t,py=(e.workTarget.y+.3)*t,turn=phase*Math.PI*2;
         if(tool){const w=t*.2,h=w*tool.height/tool.width;g.drawImage(tool,px+Math.cos(turn)*t*.16-w/2,py+Math.sin(turn)*t*.07-h*.75,w,h);}
         if(drops)for(let i=0;i<3;i++){const rise=(performance.now()/900+i/3)%1,w=t*(.2+rise*.22);g.save();g.globalAlpha*=1-rise;g.drawImage(drops,px+Math.sin(rise*5+i*2)*t*.12-w/2,py-t*.3-rise*t*.8,w,w);g.restore();}
-      }else if(drops){const w=t*.17,h=w*drops.height/drops.width;g.globalAlpha*=1-phase*.65;g.drawImage(drops,cx+ux*t*.23-w/2,cy+phase*t*.4+uy*t*.15,w,h);}
+      }else if(drops&&!stir){const w=t*.17,h=w*drops.height/drops.width;g.globalAlpha*=1-phase*.65;g.drawImage(drops,cx+ux*t*.23-w/2,cy+phase*t*.4+uy*t*.15,w,h);}
     }
     g.restore();
     function figure(){
@@ -188,7 +228,18 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const model=project.characters?.find(c=>c.id===modelId),sprite=model?.sprite;
     const top=(e.y+.5)*t-(sprite&&model?sprite.frames[0].h*sprite.anchor.y*model.scale:t*.6);
     if(options.names!==false)label(e.name,(e.x+.5)*t,top-t*.12);
-    if(e.label){label(e.label,(e.x+.5)*t,top-t*.38);if(e.progress){g.fillStyle='#211d3a';g.fillRect((e.x+.1)*t,top-t*.25,t*.8,5);g.fillStyle='#4fd67a';g.fillRect((e.x+.1)*t,top-t*.25,t*.8*e.progress,5);}}
+    if(e.badge){
+      const x=(e.x+.5)*t,y=top-t*.52,art=e.badge.image?packImage(e.badge.image):undefined;
+      g.fillStyle='#fff';g.strokeStyle='#211d3a';g.lineWidth=2;g.beginPath();g.arc(x,y,t*.27,0,Math.PI*2);g.fill();g.stroke();g.lineWidth=1;
+      if(art)g.drawImage(art,x-t*.19,y-t*.19,t*.38,t*.38);else{g.fillStyle='#000';g.font=`${t*.34}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(e.badge.icon,x,y+1);g.textBaseline='alphabetic';}
+    }
+    if(e.label||e.badge){if(e.label)label(e.label,(e.x+.5)*t,top-t*.38);if(e.progress){g.fillStyle='#211d3a';g.fillRect((e.x+.1)*t,top-t*.25,t*.8,5);g.fillStyle='#4fd67a';g.fillRect((e.x+.1)*t,top-t*.25,t*.8*e.progress,5);}}
+  }
+  for(const bar of options.bars??[]){
+    const x=bar.x*t,y=bar.y*t-t*.15,r=t*.32;g.save();g.textAlign='center';g.textBaseline='middle';
+    g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fillStyle='#fff8e7';g.fill();g.lineWidth=t*.11;g.strokeStyle='#211d3a';g.stroke();
+    g.beginPath();g.arc(x,y,r,-Math.PI/2,-Math.PI/2+Math.PI*2*bar.progress);g.lineWidth=t*.08;g.strokeStyle='#4fd67a';g.stroke();
+    g.font=`${r*1.05}px system-ui`;g.fillStyle='#211d3a';g.fillText('🔨',x,y+1);g.restore();
   }
   if(options.collision){
     const c=collisionOf(project,s);g.fillStyle='#e0304f88';

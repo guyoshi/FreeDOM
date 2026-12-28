@@ -197,7 +197,7 @@ Para um novo tipo de coleta, emita o evento `items.collected`; não crie animaç
 ## Comida (padrão)
 
 - Item com `eat:[{attribute,delta}]` pode ser comido da mochila: Mochila do NPC → marcar o item → Comer. A refeição dura 8 passos; o NPC pausa as ordens, leva a comida à boca e recebe o efeito no fim.
-- Comer sozinho a partir da mochila não existe.
+- Cadeado: comida entregue (ou prato cozinhado por ordem) fica guardada; presente fica livre. Com fome, o NPC come o que está livre, do mais simples ao melhor; só com comida guardada, mostra 🍽️. Trancar/Destrancar na mochila.
 - Ids unificados: `madeira`, `pedra`, `peixe`. `economy.aliases` converte saves antigos.
 
 ## Necessidades (fome, cansaço, humor, confiança)
@@ -206,10 +206,29 @@ Regra do jogo em `Projects/island-demo/docs/NECESSIDADES.md`; código em `core/n
 
 ## Item na mão, seleção de área e projeto aberto
 
-- Clicar num item do inventário o deixa na mão; clicar num NPC oferece Dar de comer / Dar de presente / Guardar na mochila. Ferramentas vão direto para a mochila. Esc ou botão direito solta.
+- Clicar num item do inventário o deixa na mão; clicar num NPC = dar (vai para a mochila; comida com cadeado). Presentear (embrulhado) entrega sem cadeado e conta como presente. Esc solta.
 - A área arrastada numa ordem fica destacada até a ordem ser dada ou cancelada.
 - Criar, abrir ou carregar o exemplo pergunta antes se quer salvar o projeto atual, quando ele foi alterado e não está ligado a um arquivo.
 
 ## Loja do jogo
 
 CRIADO / TESTAR: `economy.shop` (título, moeda e ofertas) define o que o ícone Loja da HUD vende. Sem `shop`, o ícone não abre nada.
+## Plantar no buraco e avisos sobre a cabeça (padrão)
+
+- Clicar num solo preparado vazio abre "Plantar" com as sementes do inventário que cabem ali. Sementes de árvore também podem ir no buraco.
+- Segurando uma semente ("Colocar no chão"), o buraco sob o ponteiro acende.
+- Receita: aparece o ícone do prato no lugar do nome. Comer: só a comida na frente do personagem, mordida a mordida, sem barra. Construção: uma barra sobre a obra, não sobre cada construtor.
+- Status: TESTAR no Windows.
+
+## Dar itens e quantidades (padrão)
+
+- Inventário: clicar num item fecha a janela e fica na mão. Clicar numa pessoa = dar (comida fica com cadeado); clicar no chão = colocar. A barra do topo tem −/+, "Presentear" (embrulha; sem cadeado) e "Vender 1". Na mochila só há transferência, que conta como dar.
+- Fogueira: primeiro "Cozinhar" ou "Descansar"; Cozinhar abre "Receitas".
+- Ao marcar um item (mochila ou armazém): −/+, 1, Metade, Tudo.
+
+## Fogo, anel de trabalho e cadeado
+
+- Um prop com `effect: "fire"` ganha chamas animadas e fumaça. Cozinhando nele, aparece a panela entre o fogo e a fumaça, e o personagem encosta na fogueira (de cima, dos lados ou de baixo).
+- Enquanto alguém trabalha, o balão de conversa ao lado do nome vira um anel que enche, com o ícone da receita/tarefa. Construções mostram o anel com martelo.
+- Mochila do personagem: clique direito (Y no controle) ou clique no cadeado tranca/destranca uma comida. Sem cadeado, ele come sozinho quando tiver fome.
+- Descanso: no banco e na fogueira.

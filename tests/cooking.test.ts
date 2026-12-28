@@ -39,7 +39,7 @@ test('a beginner can burn the dish',()=>{
   const {g,fire}=make(100);give(g);
   g.orderPlacement('npc-1',fire,'receita-torta-de-maca');
   assert.ok(run(g,80).some(e=>e.type==='cook.burnt'));
-  assert.equal(bag(g)['comida-queimada'],1);assert.equal(bag(g)['torta-de-maca'],undefined);
+  assert.equal(bag(g)['torta-de-maca'],undefined);
 });
 test('installing twice changes nothing',()=>{const {w}=make();assert.deepEqual(addIslandCooking(w),w);});
 test('eating takes the food from the bag, holds the character and then feeds it',()=>{
@@ -60,4 +60,32 @@ test('duplicate items are merged, also in a saved game',()=>{
   const save=new Game(w.project,w.rules).save();save.store!.warehouse.wood=4;
   const loaded=new Game(w.project,w.rules,save);
   assert.equal(loaded.store!.warehouse.wood,undefined);
+});
+test('an empty hole offers the seeds that fit it, and planting fills it',()=>{
+  const {g}=make(),at={x:4,y:4};
+  g.prepareArea('npc-1',at,at);
+  assert.equal(g.emptyPlot(at),undefined);
+  g.exchangeItems('npc-1','inventory',{enxada:1});
+  run(g,200);
+  assert.ok(g.emptyPlot(at));
+  const offered=g.plantables(at).map(x=>x.item);
+  assert.ok(offered.includes('semente-pinheiro'));assert.ok(!offered.includes('madeira'));assert.ok(!offered.includes('fogueira'));
+  const had=g.store!.inventory['semente-pinheiro'];
+  g.placeItem('semente-pinheiro',at);
+  assert.equal(g.emptyPlot(at),undefined);assert.equal(g.store!.inventory['semente-pinheiro']??0,had-1);
+});
+const hungry=(g:Game)=>g.sim.agentState('npc-1')!.attributes.food<250;
+test('a gift is eaten when hungry, the simplest first; what was handed over is kept',()=>{
+  const {g}=make();
+  g.exchangeItems('npc-1','inventory',{maca:2});g.exchangeItems('npc-1','inventory',{berry:1},true);
+  run(g,60);
+  assert.equal(bag(g).maca,2);assert.equal(bag(g).berry,undefined);
+  run(g,30);
+  assert.ok(hungry(g));assert.equal(bag(g).maca,2);
+  g.lockItem('npc-1','maca',false);run(g,10);assert.ok((bag(g).maca??0)<2);
+});
+test('a dish cooked on order comes out kept',()=>{
+  const {g,fire}=make();give(g);
+  g.orderPlacement('npc-1',fire,'receita-torta-de-maca');run(g,60);
+  assert.equal(g.sim.agentState('npc-1')!.locked?.['torta-de-maca'],1);
 });

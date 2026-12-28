@@ -49,7 +49,9 @@ export const rulesSchema=z.strictObject({
   if(r.needs){
     for(const a of [r.needs.energy,r.needs.food])if(!attributes.has(a))fail('Unknown attribute: '+a);
     const rest=r.needs.rest;
-    if(!r.objectTypes.find(t=>t.id===rest.objectType)?.interactions.some(i=>i.id===rest.interaction))fail(`Unknown interaction: ${rest.objectType}.${rest.interaction}`);
+    // The built-in bench type is only added when the game starts (tags.ts).
+    const spot=r.objectTypes.find(t=>t.id===rest.objectType);
+    if(spot?!spot.interactions.some(i=>i.id===rest.interaction):rest.objectType!=='tag-banco')fail(`Unknown interaction: ${rest.objectType}.${rest.interaction}`);
   }
   for(const a of r.autonomy){
     if(!attributes.has(a.attribute))fail('Unknown attribute: '+a.attribute);

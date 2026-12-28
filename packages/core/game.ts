@@ -220,7 +220,8 @@ export class Game{
     return {...this.project,residents:undefined,scene,maps:maps.filter(m=>m.id!==mapId)};
   }
   private build(mapId:string,saved?:unknown,arrival?:Point){const view=this.view(mapId,arrival),data=saved===undefined?undefined:this.reconcile(mapId,saved,false);
-    const sim=new Simulation(view,this.rules,data,this.stock(),this.sites(mapId));if(!this.observer)sim.manual.add(this.playerId);
+    const sim=new Simulation(view,this.rules,data,this.stock(),this.sites(mapId));
+    sim.foods=Object.fromEntries((this.project.economy?.items??[]).filter(i=>i.eat).map(i=>[i.id,i.eat!]));if(!this.observer)sim.manual.add(this.playerId);
     if(saved===undefined)for(const r of this.members(mapId))if(this.carried[r.id])sim.setAgent(r.id,this.carried[r.id]);
     return sim;}
   get sim(){return this.sims.get(this.mapId)!;}
@@ -255,12 +256,20 @@ export class Game{
     if(!def?.eat)throw Error('Isso não é comida.');
     this.actorCell(id);this.sim.eat(id,item,def.eat);
   }
-  exchangeItems(id:string,from:'bag'|'inventory',moves:Counts){
+  lockItem(id:string,item:string,on:boolean){this.sim.lock(id,item,on?this.sim.agentState(id)?.inventory[item]??0:0);}
+  /** Food handed over is kept for the player; a `gift` is the character's to eat. */
+  exchangeItems(id:string,from:'bag'|'inventory',moves:Counts,gift=false){
     const economy=this.project.economy,agent=this.sim.state().agents[id];
     if(!economy||!agent)throw Error('Este personagem não tem mochila.');
     const next=exchange(agent.inventory,this.store!.inventory,{bag:BAG_SLOTS,inventory:economy.inventory.slots},from,moves);
-    for(const [item,n] of Object.entries(moves))this.sim.changeItem(id,item,from==='bag'?-n:n);
+    for(const [item,n] of Object.entries(moves)){
+      const kept=agent.locked?.[item]??0,food=!!economy.items.find(i=>i.id===item)?.eat;
+      this.sim.changeItem(id,item,from==='bag'?-n:n);
+      if(food&&(from==='inventory'&&!gift))this.sim.lock(id,item,kept+n);
+      else if(from==='bag')this.sim.lock(id,item,kept);
+    }
     this.store={...this.store!,inventory:next.inventory};
+    if(gift&&from==='inventory'&&this.rules.needs)this.sim.give(id,Object.keys(moves)[0]);
   }
   /** The current map, including the global NPCs standing on it. */
   get map():Scene{
@@ -318,7 +327,7 @@ export class Game{
       const a=this.sim.activity(e.id),def=all.get(e.id),b=this.behaviorOf(e.id,def,values);
       // Who only watches turns to the player when close.
       const dx=player.x-e.x,dy=player.y-e.y,watching=!this.observer&&(e.id===this.attended||b?.type==='look'&&Math.max(Math.abs(dx),Math.abs(dy))<=(b.radius??3))&&(dx||dy);
-      return {id:e.id,name:def?.name??e.id,x:e.x,y:e.y,label:a.label,progress:a.progress,needs:a.needs,eating:this.sim.eating(e.id),workVisual:a.visual,workTarget:a.target,hidden:e.id===this.playerId&&this.changes.playerHidden,
+      return {id:e.id,name:def?.name??e.id,x:e.x,y:e.y,label:a.label,progress:a.progress,needs:a.needs,site:a.site,product:a.product,eating:this.sim.eating(e.id),workVisual:a.visual,workTarget:a.target,hidden:e.id===this.playerId&&this.changes.playerHidden,
         stepMs:b&&b.type!=='fixed'&&b.type!=='look'?ticksPerStep(this.speedOf(e.id))*300:undefined,
         look:a.needs?'down' as Direction:watching?(Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down')) as Direction:this.faces.get(this.mapId+':'+e.id)};
     });
@@ -701,11 +710,22 @@ export class Game{
     while(this.planted.some(p=>p.id===id)||this.known(id))id+='-x';
     return {id,item,mapId:this.mapId,x:at.x,y:at.y,stage:0};
   }
+  /** Prepared soil with nothing in it: a hole waiting for a seed. */
+  emptyPlot(at:Point){
+    const prep=this.project.economy?.groundPreparation,last=(this.project.economy?.items.find(i=>i.id===prep?.item)?.placement?.stages.length??0)-1;
+    return this.planted.find(p=>p.mapId===this.mapId&&key(p)===key(at)&&p.item===prep?.item&&p.stage===last&&!p.remaining);
+  }
+  /** Whether this item, from the inventory, can go into the hole at this cell. */
+  fitsPlot(item:string,at:Point){
+    const def=this.project.economy?.items.find(i=>i.id===item),plot=this.emptyPlot(at),need=def?.placement?.requiresPlot;
+    return !!plot&&!!def?.placement&&(need?need.item===plot.item&&need.stage===plot.stage:def.category==='seed');
+  }
+  plantables(at:Point){return Object.entries(this.store?.inventory??{}).filter(([item,n])=>n>0&&this.fitsPlot(item,at)).map(([item,count])=>({item,count}));}
   placeItem(item:string,at:Point){
     const def=this.project.economy?.items.find(i=>i.id===item),store=this.store,map=this.map;
     if(!def?.placement||!store||(store.inventory[item]??0)<1)throw Error('Este item não está disponível para colocar.');
     if(!validPoint(at,map.width,map.height))throw Error('Escolha um ponto dentro do mapa.');
-    const required=def.placement.requiresPlot,plot=required&&this.planted.find(p=>p.mapId===map.id&&key(p)===key(at)&&p.item===required.item&&p.stage===required.stage&&!p.remaining);
+    const required=def.placement.requiresPlot,plot=this.fitsPlot(item,at)?this.emptyPlot(at):undefined;
     if(required&&!plot)throw Error('Prepare este solo antes de plantar.');
     if(this.doors().some(d=>key(d)===key(at)))throw Error('A porta precisa ficar livre.');
     if(!this.clearGround(at,plot?plot.id:undefined))throw Error('Escolha um chão livre.');

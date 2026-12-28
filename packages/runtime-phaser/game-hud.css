@@ -64,6 +64,8 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh-tags{position:absolute;inset:0}
 .gh-tag{position:absolute;left:0;top:0;width:0;height:0}
 .gh-label{position:absolute;bottom:calc(var(--cell) * .08);left:0;transform:translateX(-50%) scale(var(--s));transform-origin:50% 100%;display:flex;gap:6px;align-items:center;white-space:nowrap}
+.gh-work{--p:0;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(closest-side,#fff8e7 76%,transparent 78% 100%),conic-gradient(#3fc56b calc(var(--p) * 1turn),#d9d2c0 0);box-shadow:0 0 0 2.5px #211d3a}
+.gh-work img{width:24px;height:24px;object-fit:contain}
 .gh-tagname{font:800 21px Nunito,sans-serif;color:#fff;text-shadow:-2px 0 #211d3a,2px 0 #211d3a,0 -2px #211d3a,0 2px #211d3a,-1px -1px #211d3a,1px 1px #211d3a,1px -1px #211d3a,-1px 1px #211d3a}
 .gh-ring{position:absolute;left:calc(var(--cell) * -.39);top:calc(var(--cell) * -.04);width:calc(var(--cell) * .78);height:calc(var(--cell) * 1.02);border:calc(4px * var(--s)) solid var(--gk-accent);border-radius:calc(var(--cell) * .4)}
 /* The Studio styles every button and its drawings: undo that inside the HUD. */
@@ -114,3 +116,11 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh-need .gh-item-art{width:26px;height:26px}
 .gh-setfoot{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;margin-top:auto}
 .gh button.gh-reset{min-height:44px;padding:0 20px}
+.gh-amount{display:flex;gap:8px;align-items:center;justify-content:center;font:800 15px Nunito,sans-serif}
+.gh-qty{min-width:64px;text-align:center}
+.gh-lock{position:absolute;left:0;top:0;padding:2px 4px;font-size:15px;line-height:1;border-radius:8px;background:#fff8e7;cursor:pointer}
+.gh-lock.off{opacity:.6}
+/* Order choices (Preparar solo, Ir até aqui…) are needed with mouse and keyboard too. */
+body:not([data-device=pad]) .gh .gh-confirm.gh-confirm:has(.gh-pill,.gh-grow):not([hidden]){display:flex!important}
+.gh-wrapped{font-size:30px}
+.gh-recipes.plant{grid-auto-rows:minmax(96px,auto)}
