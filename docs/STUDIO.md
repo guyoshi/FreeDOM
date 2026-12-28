@@ -153,7 +153,7 @@ Estado: CRIADO; testado por testes automáticos e em navegador sem GPU. TESTAR n
 - **Pesca:** com um personagem escolhido, um clique na água manda-o à margem alcançável mais próxima do ponto (`core/fishing.ts`, ordem `fish`). Ele lança, espera, briga com o peixe e, se pegar, o peixe vai para a mochila. Até 5 lançamentos por ordem.
 - **Aviso de coleta:** todo item que entra na mochila aparece flutuando sobre o personagem com "+N" (`studio/fishing-fx.ts`).
 - **Mochila:** 9 espaços por personagem. O que é coletado fica com ele; o que uma receita produz continua indo para o Armazém. O botão Mochila abre a mochila à esquerda e o Inventário do jogador à direita, com setas nos dois sentidos.
-- **Arte dos peixes:** o PNG da sardinha substitui o SVG provisório e mantém o ID `peixe`; cinco outras espécies estão disponíveis em [fish-art](../examples/island/fish-art/README.md). O sistema ainda captura apenas o peixe padrão.
+- **Arte dos peixes:** o PNG da sardinha substitui o SVG provisório e mantém o ID `peixe`; cinco outras espécies estão disponíveis em [fish-art](../examples/island/fish-art/README.md). Com configurar-frutas.bat, o sistema captura as seis espécies pela tabela configurável de pesos; sem esse pacote, continua a captura padrão.
 
 ## Coleta (padrão para tudo que um morador pega)
 
@@ -232,3 +232,6 @@ CRIADO / TESTAR: `economy.shop` (título, moeda e ofertas) define o que o ícone
 - Enquanto alguém trabalha, o balão de conversa ao lado do nome vira um anel que enche, com o ícone da receita/tarefa. Construções mostram o anel com martelo.
 - Mochila do personagem: clique direito (Y no controle) ou clique no cadeado tranca/destranca uma comida. Sem cadeado, ele come sozinho quando tiver fome.
 - Descanso: no banco e na fogueira.
+
+### Pomar e pesca variada
+A configuração autoral usa `configurar-frutas.bat`; consulte [Pomar da ilha](../examples/island/fruit-art/README.md). O núcleo controla maturação individual, save e colheita; a visualização do simulador usa o efeito de coleta existente, sem scripts por espécie.

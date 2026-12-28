@@ -1,15 +1,16 @@
 /** Drawn over the map: the rod and line while someone fishes, and the fish that got away. */
 import type {Game} from '../core/game.ts';
-import {fishSprite} from '../core/fish-sprite.ts';
+import {fishSprite,fishArt} from '../core/fish-sprite.ts';
 
 type Actor={id:string;x:number;y:number};
 type Pop={id:string;start:number};
 const LIFE=2400;
 
 export function createFishingFx(){
-  const fish=new Image();fish.src=fishSprite;
+  const sprites=new Map<string,HTMLImageElement>();
   let pops:Pop[]=[],dirty=false;
-  const drawFish=(g:CanvasRenderingContext2D,x:number,y:number,w:number,angle=0,flip=false)=>{
+  const drawFish=(g:CanvasRenderingContext2D,x:number,y:number,w:number,angle=0,flip=false,item="peixe")=>{
+    let fish=sprites.get(item);if(!fish){fish=new Image();fish.src=fishArt(item)?.image??fishSprite;sprites.set(item,fish);}
     if(!fish.complete||!fish.naturalWidth)return;
     g.save();g.translate(x,y);g.rotate(angle);if(flip)g.scale(-1,1);g.drawImage(fish,-w/2,-w/3,w,w*2/3);g.restore();
   };
@@ -44,8 +45,8 @@ export function createFishingFx(){
         }
         g.fillStyle='#e8505b';g.strokeStyle='#211d3a';g.beginPath();g.arc(endX,endY+bob,u*.075,0,Math.PI*2);g.fill();g.stroke();
         // The fish comes to the float while waiting, then is dragged towards the shore.
-        if(f.phase==='wait'&&f.t>.35){const k=(f.t-.35)/.65;g.globalAlpha=.55*k;drawFish(g,wx+side*u*(1.4-1.4*k),wy+u*.14+Math.sin(now/180)*u*.05,u*.55,0,side<0);g.globalAlpha=1;}
-        if(f.phase==='reel'){g.globalAlpha=.95;drawFish(g,endX+side*u*.24,endY+bob+u*.06,u*.55,Math.sin(now/90)*.4,side<0);g.globalAlpha=1;
+        if(f.phase==='wait'&&f.t>.35){const k=(f.t-.35)/.65;g.globalAlpha=.55*k;drawFish(g,wx+side*u*(1.4-1.4*k),wy+u*.14+Math.sin(now/180)*u*.05,u*.55,0,side<0,f.item);g.globalAlpha=1;}
+        if(f.phase==='reel'){g.globalAlpha=.95;drawFish(g,endX+side*u*.24,endY+bob+u*.06,u*.55,Math.sin(now/90)*.4,side<0,f.item);g.globalAlpha=1;
           // Effort: sweat drops and an exclamation over the head.
           g.fillStyle='#8fd8ff';for(const s of [-1,1]){const k2=(now/420+(s+1)/4)%1;g.beginPath();g.arc(cx+s*u*(.26+k2*.2),a.y*t-u*.05+k2*u*.18,u*.045*(1-k2*.6),0,Math.PI*2);g.fill();}
           g.font=`900 ${u*.42}px Nunito,system-ui`;g.textAlign='center';g.lineWidth=4;g.strokeStyle='#211d3a';g.fillStyle='#ffc94d';g.strokeText('!',cx,a.y*t-u*.42);g.fillText('!',cx,a.y*t-u*.42);}

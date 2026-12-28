@@ -75,6 +75,10 @@ export const propDefSchema=z.strictObject({
   tags:z.array(z.enum(['cortavel','mineravel','coletavel'])).max(8).optional(),
   /** Explicit reusable work type; overrides tag guessing. */
   interactionType:id.refine(v=>v.startsWith('tag-'),'Expected a tagged interaction type').optional(),
+  /** Independently regrowing harvest on the canopy. Positions are normalized within the sprite. */
+  fruit:z.strictObject({item:id,green:z.string().startsWith('data:image/png;base64,').max(200000),ripe:z.string().startsWith('data:image/png;base64,').max(200000),
+    size:z.number().min(.05).max(1),growTicks:int.min(1).max(100000),ripenTicks:int.min(1).max(100000),
+    slots:z.array(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),delay:int.min(0).max(100000)})).min(1).max(32)}).optional(),
   /** Alternate same-pack art used while working on this prop. */
   workingProp:id.optional(),
   /** Category for palette filters (arvore, pedra, casa...). Required when the AI authors a pack. */

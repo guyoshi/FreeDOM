@@ -20,6 +20,8 @@ import {advanceHour} from './lighting.ts';
 export const TICK_MS=300;
 export type GameClock={hour:number;dayLengthMs:number;enabled:boolean};
 import {canStand} from './movement.ts';
+import {Orchard} from './orchard.ts';
+import type {OrchardSave} from './orchard.ts';
 import {propBounds,footprintCells} from './tileset-pack.ts';
 import {placedSchema,stageOf,withPlacements,validatePlacements} from './placements.ts';
 import type {Placed} from './placements.ts';
@@ -42,7 +44,7 @@ export type Timer={id:string;remaining:number;every?:number;eventId:string};
 export type WorldChanges={/** Characters who stopped being controlled, or were taken over, and now live on another map. */moved:Record<string,string>;maps:Record<string,MapChanges>;behaviors:Record<string,Behavior>;frozen:string[];timers:Timer[];day:number;playerHidden:boolean};
 const noChanges=():WorldChanges=>({moved:{},maps:{},behaviors:{},frozen:[],timers:[],day:1,playerHidden:false});
 export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order';label:string}|{kind:'none';reason:string};
-export type GameSave={schemaVersion:1;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;orchard?:OrchardSave;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
   store?:Store;
@@ -66,9 +68,11 @@ export class Game{
   variables:()=>ReadonlyMap<string,EventValue>=()=>new Map();
   private changes:WorldChanges=noChanges();
   private lastHour=0;
+  private orchard:Orchard;
   private faces=new Map<string,Direction>();private touching?:{map:string;ids:Set<string>};private fired=new Set<string>();
   constructor(project:Project,rules:Rules,saved?:GameSave){
     this.project=structuredClone(project);this.rules=withTagRules(structuredClone(rules));
+    this.orchard=new Orchard(this.project,saved?.orchard);
     validatePlacements(this.project,this.rules);
     if(this.project.economy)this.store=saved?.store?storeSchema.parse(structuredClone(saved.store)):newStore(this.project.economy);
     for(const counts of this.store?[this.store.inventory,this.store.warehouse]:[])for(const [old,now] of Object.entries(this.project.economy!.aliases??{}))
@@ -110,6 +114,7 @@ export class Game{
       if(canStand(c,foot,foot,[]))this.offset={...off,cell:this.mapId+':'+key(p)};
     }
     this.lastHour=this.hour;
+    this.orchard.sync(this.allMaps().map(m=>this.changed(m)));
   }
   /** Hour of day that schedules follow. */
   get hour(){return this.clock?this.clock.hour:this.routineHour;}
@@ -221,6 +226,7 @@ export class Game{
   }
   private build(mapId:string,saved?:unknown,arrival?:Point){const view=this.view(mapId,arrival),data=saved===undefined?undefined:this.reconcile(mapId,saved,false);
     const sim=new Simulation(view,this.rules,data,this.stock(),this.sites(mapId));
+    sim.fruit=(id,commit)=>this.orchard.harvest(this.changed(this.allMaps().find(m=>m.id===mapId)!),id,commit);
     sim.foods=Object.fromEntries((this.project.economy?.items??[]).filter(i=>i.eat).map(i=>[i.id,i.eat!]));if(!this.observer)sim.manual.add(this.playerId);
     if(saved===undefined)for(const r of this.members(mapId))if(this.carried[r.id])sim.setAgent(r.id,this.carried[r.id]);
     return sim;}
@@ -257,7 +263,7 @@ export class Game{
     this.actorCell(id);this.sim.eat(id,item,def.eat);
   }
   lockItem(id:string,item:string,on:boolean){this.sim.lock(id,item,on?this.sim.agentState(id)?.inventory[item]??0:0);}
-  /** Food handed over is kept for the player; a `gift` is the character's to eat. */
+  /** Ordinary transfers follow the rules policy; food may still be reserved manually. */
   exchangeItems(id:string,from:'bag'|'inventory',moves:Counts,gift=false){
     const economy=this.project.economy,agent=this.sim.state().agents[id];
     if(!economy||!agent)throw Error('Este personagem não tem mochila.');
@@ -265,7 +271,7 @@ export class Game{
     for(const [item,n] of Object.entries(moves)){
       const kept=agent.locked?.[item]??0,food=!!economy.items.find(i=>i.id===item)?.eat;
       this.sim.changeItem(id,item,from==='bag'?-n:n);
-      if(food&&(from==='inventory'&&!gift))this.sim.lock(id,item,kept+n);
+      if(food&&(from==='inventory'&&!gift)&&!this.rules.freeBagFood)this.sim.lock(id,item,kept+n);
       else if(from==='bag')this.sim.lock(id,item,kept);
     }
     this.store={...this.store!,inventory:next.inventory};
@@ -534,9 +540,11 @@ export class Game{
     return behaviorNames[b?.type??'fixed'];
   }
   tick():GameEvent[]{
+    this.orchard.tick();this.orchard.sync([this.map]);
     this.idle();this.hold();
     const before=this.position,events:GameEvent[]=[...this.sim.tick()];
     this.advancePlacements(events);
+    this.orchard.sync([this.map]);
     if(this.finished){this.finished=false;this.remap();}
     this.takeUsed(events);
     if(this.clock?.enabled)this.clock.hour=advanceHour(this.clock.hour,TICK_MS,this.clock.dayLengthMs);
@@ -683,13 +691,17 @@ export class Game{
   }
   placementStatus(id:string){
     const p=this.planted.find(p=>p.id===id&&p.mapId===this.mapId);
-    return p?.remaining?'Crescendo…':undefined;
+    if(p?.remaining)return 'Crescendo…';
+    const fruit=this.fruits()[id.startsWith('tag-p-')?id.slice(6):id];
+    if(fruit&&!fruit.some(f=>f.ripe))return 'Ainda não há frutas maduras.';
+    return undefined;
   }
   /** Every orderable visual object, including both placed crops and tagged scenery. */
   objectAt(at:Point){
     const p=this.placementAt(at);if(p)return p.id;
     return taggedAt(this.project,this.map,at)??this.map.objects?.find(o=>key(o)===key(at))?.id;
   }
+  fruits(){return this.orchard.visuals(this.map);}
   actionsAt(id:string){
     if(this.planted.some(p=>p.id===id&&p.mapId===this.mapId))return this.placementActions(id);
     const object=this.map.objects?.find(o=>o.id===id);
@@ -761,6 +773,7 @@ export class Game{
   orderPlacement(agentId:string,id:string,interaction:string){
     this.actorCell(agentId);
     if(!this.actionsAt(id).some(a=>a.id===interaction))throw Error('Esta ação não está disponível agora.');
+    if(this.actionsAt(id).some(a=>a.id===interaction&&a.fruitHarvest)&&!this.orchard.harvest(this.map,id,false).length)throw Error('Ainda não há frutas maduras nesta árvore.');
     if(this.openOrder(id))throw Error('Já existe uma ordem para este item.');
     this.sim.order({kind:'interact',agentId,objectId:id,interaction,priority:100});
     this.attend(null);
@@ -1019,5 +1032,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,orchard:this.orchard.save(),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

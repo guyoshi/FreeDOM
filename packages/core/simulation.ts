@@ -4,7 +4,7 @@ import {beside} from './construction.ts';
 import type {Area} from './construction.ts';
 import {usesArtCollision} from './tags.ts';
 import {LOW,RESTED,addFeeling,addTrust,moodOf,spend,trustOf} from './needs.ts';
-import {BAG_SLOTS,CAST_TICKS,FISH_ITEM,FISH_SKILL,MAX_CASTS,REEL_TICKS,castTicks,catches} from './fishing.ts';
+import {BAG_SLOTS,CAST_TICKS,FISH_SKILL,MAX_CASTS,REEL_TICKS,castTicks,catches,catchSpecies} from './fishing.ts';
 import type {FishingPhase} from './fishing.ts';
 import * as z from 'zod';
 import {World} from './world.ts';
@@ -40,7 +40,7 @@ export type SimEvent=
   |{type:'region.entered';regionId:string;entityId:string;eventId?:string}
   |{type:'action.effect';effectId:string;entityId:string}
   /** A character put something in its own bag; `at` is where it was picked up. */
-  |{type:'items.collected';entityId:string;at:Point;items:{item:string;count:number}[]}
+  |{type:'items.collected';entityId:string;at:Point;items:{item:string;count:number}[];from?:Point}
   |{type:'fish.missed';entityId:string}
   |{type:'cook.burnt';entityId:string}
   /** Why an order was refused: what the character lacks. Shown as a balloon over its head. */
@@ -67,6 +67,8 @@ export class Simulation{
   /** Shared stock (a warehouse): what is produced goes there, and recipes may take from it. */
   private stock?:Stock;
   /** What each edible item restores; set by the game that owns the item list. */ foods:Record<string,{attribute:string;delta:number}[]>={};
+  /** Renewable prop harvest owned by the session; commit only after bag capacity is confirmed. */
+  fruit?: (id:string,commit:boolean)=>{item:string;from:Point}[];
   private sites?:Sites;
   constructor(project:unknown,rules:unknown,saved?:unknown,stock?:Stock,sites?:Sites){
     this.stock=stock;this.sites=sites;
@@ -243,22 +245,22 @@ export class Simulation{
   /** Where in the cast a fishing character is, for the animation. */
   fishing(agentId:string):FishingPhase|undefined{
     const o=this.queue.activeFor(agentId);if(!o||o.input.kind!=='fish'||!o.progress)return undefined;
-    const water={x:o.input.waterX,y:o.input.waterY},total=castTicks(o.seq,o.completed,agentId),p=o.progress;
-    if(p<=CAST_TICKS)return {phase:'cast',t:p/CAST_TICKS,water};
-    if(p<=total-REEL_TICKS)return {phase:'wait',t:(p-CAST_TICKS)/(total-REEL_TICKS-CAST_TICKS),water};
-    return {phase:'reel',t:(p-(total-REEL_TICKS))/REEL_TICKS,water};
+    const item=catchSpecies(o.seq,o.completed,agentId,this.rules.fishing),water={x:o.input.waterX,y:o.input.waterY},total=castTicks(o.seq,o.completed,agentId),p=o.progress;
+    if(p<=CAST_TICKS)return {phase:'cast',t:p/CAST_TICKS,water,item};
+    if(p<=total-REEL_TICKS)return {phase:'wait',t:(p-CAST_TICKS)/(total-REEL_TICKS-CAST_TICKS),water,item};
+    return {phase:'reel',t:(p-(total-REEL_TICKS))/REEL_TICKS,water,item};
   }
   /** A character's own bag holds nine kinds of item. */
   private fits(a:Agent,item:string){return (a.inventory[item]??0)>0||Object.values(a.inventory).filter(n=>n>0).length<BAG_SLOTS;}
   private fish(o:Order,agent:Agent,close:(o:Order,s:'done'|'failed',reason?:string)=>void,events:SimEvent[]){
-    const id=o.assignee!;
-    if(!this.fits(agent,FISH_ITEM)){close(o,'failed','mochila cheia');return;}
+    const id=o.assignee!,item=catchSpecies(o.seq,o.completed,id,this.rules.fishing);
+    if(!this.fits(agent,item)){close(o,'failed','mochila cheia');return;}
     if(++o.progress<castTicks(o.seq,o.completed,id))return;
     const xp=agent.skills[FISH_SKILL]??0;
     if(catches(o.seq,o.completed,id,skillLevel(xp))){
-      agent.inventory[FISH_ITEM]=(agent.inventory[FISH_ITEM]??0)+1;agent.skills[FISH_SKILL]=xp+1;
+      agent.inventory[item]=(agent.inventory[item]??0)+1;agent.skills[FISH_SKILL]=xp+1;
       const input=o.input as {waterX:number;waterY:number};
-      events.push({type:'items.collected',entityId:id,at:{x:input.waterX,y:input.waterY},items:[{item:FISH_ITEM,count:1}]});close(o,'done');return;
+      events.push({type:'items.collected',entityId:id,at:{x:input.waterX,y:input.waterY},items:[{item,count:1}]});close(o,'done');return;
     }
     events.push({type:'fish.missed',entityId:id});o.completed++;o.progress=0;
     if(o.completed>=MAX_CASTS)close(o,'failed','os peixes escaparam');
@@ -370,6 +372,11 @@ export class Simulation{
           events.push({type:'items.missing',entityId:agentId,items:action.requires.map(r=>({item:r.item,count:r.count-(agent.inventory[r.item]??0)-(this.stock?.count(r.item)??0)})).filter(r=>r.count>0)});
           continue;
         }
+        if(action.fruitHarvest){
+          const ripe=this.fruit?.(target.id,false)??[];
+          if(!ripe.length){close(o,'failed','nenhuma fruta madura');continue;}
+          if(!this.fits(agent,ripe[0].item)){close(o,'failed','mochila cheia');continue;}
+        }
         if(!action.requires.length&&action.gives.some(g=>!this.fits(agent,g.item)&&!this.stock?.accepts(g.item))){close(o,'failed','mochila cheia');continue;}
         // One sits on a bench; everything else is used from beside it.
         const reach=this.isRest(o.input)?0:1;
@@ -414,7 +421,7 @@ export class Simulation{
       events.push({type:'region.entered',regionId:r.id,entityId:m.entityId,eventId:r.eventId});
     return events;
   }
-  private work(o:Order,agent:Agent,action:Interaction,objectId:string,repeat:number,close:(o:Order,s:'done')=>void,events:SimEvent[]){
+  private work(o:Order,agent:Agent,action:Interaction,objectId:string,repeat:number,close:(o:Order,s:'done'|'failed',reason?:string)=>void,events:SimEvent[]){
     o.waited=undefined;
     const need=this.rules.needs;
     if(need&&action.id===need.rest.interaction){
@@ -440,13 +447,22 @@ export class Simulation{
     const got:{item:string;count:number}[]=[];
     const burnt=!!action.burn&&roll(o.seq+':'+o.completed+':'+o.assignee)<action.burn-skillLevel(xp)*7;
     if(burnt)events.push({type:'cook.burnt',entityId:o.assignee!});
+    if(action.fruitHarvest){
+      const ripe=this.fruit?.(objectId,false)??[];
+      if(!ripe.length||!this.fits(agent,ripe[0].item)){close(o,'failed',ripe.length?'mochila cheia':'nenhuma fruta madura');return;}
+      const at=this.objects.get(objectId)!;
+      for(const fruit of this.fruit!(objectId,true)){
+        agent.inventory[fruit.item]=(agent.inventory[fruit.item]??0)+1;
+        events.push({type:'items.collected',entityId:o.assignee!,at:{x:at.x,y:at.y},from:fruit.from,items:[{item:fruit.item,count:1}]});
+      }
+    }
     for(const g of burnt?action.burnt?[{item:action.burnt,count:1}]:[]:action.gives){
       const mine=action.givesTo==='agent'||action.givesTo!=='warehouse'&&!action.requires.length&&this.fits(agent,g.item);
       if(!mine&&this.stock?.accepts(g.item)){this.stock.add(g.item,g.count);continue;}
       agent.inventory[g.item]=(agent.inventory[g.item]??0)+g.count;got.push({item:g.item,count:g.count});
     }
     // A dish cooked on order stays kept until the player frees it.
-    if(action.recipe&&!burnt)for(const g of got)if(this.foods[g.item])this.lock(o.assignee!,g.item,(agent.locked?.[g.item]??0)+g.count);
+    if(action.recipe&&!burnt&&!this.rules.freeBagFood)for(const g of got)if(this.foods[g.item])this.lock(o.assignee!,g.item,(agent.locked?.[g.item]??0)+g.count);
     if(got.length){const at=this.objects.get(objectId)!;events.push({type:'items.collected',entityId:o.assignee!,at:{x:at.x,y:at.y},items:got});}
     for(const e of action.effects){
       const max=this.rules.attributes.find(a=>a.id===e.attribute)!.max;

@@ -97,3 +97,7 @@ Seis espécies disponíveis em [fish-art](examples/island/fish-art/README.md). O
 ## Horta: seis novos cultivos
 
 `configurar-horta.bat` configura trigo, cenoura, batata, tomate, alface e milho com arte individual de semente, broto, planta madura e colheita, além de foice para trigo. Veja [horta da ilha](examples/island/crop-art/README.md).
+
+## Pomar, pesca variada e alimentação autônoma
+
+Execute `configurar-frutas.bat` com o Studio fechado e selecione o projeto existente. A prévia valida antes de gravar, a confirmação cria backup em `backups/`. Seis frutas com PNGs independentes, árvores sem frutas embutidas, colheita renovável e seis peixes com chances distintas. Trigo cru, sementes e batata crua não são alimentos. Veja [Pomar da ilha](examples/island/fruit-art/README.md).
