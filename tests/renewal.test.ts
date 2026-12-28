@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {validateWorkspace} from '../packages/core/authoring.ts';
 import {Game} from '../packages/core/game.ts';
-import {pickCells} from '../packages/core/renewal.ts';
+import {happens,pickCells} from '../packages/core/renewal.ts';
 import {applyRenewal} from '../examples/island/apply-renewal.ts';
 
 test('the same day picks the same cells, never more than are free',()=>{
@@ -23,8 +23,16 @@ test('a pedra minerada volta depois dos dias, a maré traz material e nada nasce
   next();next();assert.equal(has(back.id),false);
   next();assert.equal(has(back.id),true);assert.equal(has(covered.id),false);
   const tide=g.map.packProps!.filter(p=>p.pack==='mare');
+  assert.ok(tide.filter(p=>p.prop==='garrafa').length<4);
   assert.equal(tide.filter(p=>p.prop==='galho').length,18);
   for(const p of tide)assert.equal(g.map.materials![p.y*g.map.width+p.x],'ilha:areia');
   for(let i=0;i<5;i++)next();
-  assert.equal(g.map.packProps!.filter(p=>p.pack==='mare').length,36);
+  assert.equal(g.map.packProps!.filter(p=>p.pack==='mare'&&['galho','seixo'].includes(p.prop)).length,36);
+  for(let i=0;i<40;i++)next();
+  for(const prop of ['garrafa','lata'])assert.equal(g.map.packProps!.filter(p=>p.prop===prop).length,4);
+});
+
+test('o lixo vem só em algumas manhãs',()=>{
+  const days=Array.from({length:100},(_,d)=>happens('ilha:'+d,30)).filter(Boolean).length;
+  assert.ok(days>15&&days<45);assert.equal(happens('x'),true);
 });

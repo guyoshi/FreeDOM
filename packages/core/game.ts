@@ -1,5 +1,5 @@
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
-import {pickCells} from './renewal.ts';
+import {happens,pickCells} from './renewal.ts';
 import {accepts,buy,newStore,sell,storeSchema,transfer,exchange,remapItemCounts} from './storage.ts';
 import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
 import {actHouse,housesSchema,itemOf,newHouse,noHouses,HOUSE_PATH,buyHouseItem,dropHouse} from './houses.ts';
@@ -672,7 +672,7 @@ export class Game{
       }
       for(const [n,rule] of (rules.drops??[]).entries()){
         const [pack,prop]=rule.prop.split(':'),lying=(map.packProps??[]).filter(p=>p.pack===pack&&p.prop===prop).length,count=Math.min(rule.perDay,rule.max-lying);
-        if(count<=0)continue;
+        if(count<=0||!happens(this.project.id+':'+raw.id+':'+this.changes.day+':'+n,rule.chance))continue;
         const free:number[]=[];for(let i=0;i<width*map.height;i++)if(map.materials?.[i]===rule.on&&!map.overlays?.[i]&&open(i))free.push(i);
         const cells=pickCells(this.project.id+':'+raw.id+':'+this.changes.day+':'+n,free,count);if(!cells.length)continue;
         const into=this.changes.maps[raw.id]??={off:[],removed:[],added:[],at:{}};into.addedProps??=[];
