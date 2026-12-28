@@ -750,7 +750,7 @@ export class Game{
     const start=this.planted.find(p=>p.id===id&&p.mapId===this.mapId);
     const stage=start&&stageOf(this.project.economy,start);
     if(!start||!stage?.batchAction)return [];
-    const candidates=this.planted.filter(p=>p.mapId===this.mapId&&p.item===start.item);
+    const candidates=this.planted.filter(p=>p.mapId===this.mapId&&stageOf(this.project.economy,p)?.batchAction===stage.batchAction);
     let list:Placed[];
     if(a&&b){const cells=new Set(this.areaCells(a,b).map(key));list=candidates.filter(p=>cells.has(key(p)));}
     else{

@@ -1,0 +1,195 @@
+{
+  "crops": [
+    {
+      "seedId": "seed-wheat",
+      "itemId": "wheat",
+      "name": "Trigo",
+      "slug": "trigo",
+      "yieldCount": 4,
+      "files": [
+        "trigo/semente.png",
+        "trigo/broto.png",
+        "trigo/maduro.png",
+        "trigo/colheita.png"
+      ],
+      "dimensions": [
+        [
+          28,
+          22
+        ],
+        [
+          38,
+          29
+        ],
+        [
+          42,
+          43
+        ],
+        [
+          31,
+          32
+        ]
+      ]
+    },
+    {
+      "seedId": "seed-carrot",
+      "itemId": "carrot",
+      "name": "Cenoura",
+      "slug": "cenoura",
+      "yieldCount": 3,
+      "files": [
+        "cenoura/semente.png",
+        "cenoura/broto.png",
+        "cenoura/maduro.png",
+        "cenoura/colheita.png"
+      ],
+      "dimensions": [
+        [
+          28,
+          24
+        ],
+        [
+          37,
+          30
+        ],
+        [
+          44,
+          33
+        ],
+        [
+          29,
+          32
+        ]
+      ]
+    },
+    {
+      "seedId": "seed-potato",
+      "itemId": "potato",
+      "name": "Batata",
+      "slug": "batata",
+      "yieldCount": 2,
+      "files": [
+        "batata/semente.png",
+        "batata/broto.png",
+        "batata/maduro.png",
+        "batata/colheita.png"
+      ],
+      "dimensions": [
+        [
+          28,
+          23
+        ],
+        [
+          36,
+          30
+        ],
+        [
+          42,
+          35
+        ],
+        [
+          32,
+          26
+        ]
+      ]
+    },
+    {
+      "seedId": "seed-tomato",
+      "itemId": "tomato",
+      "name": "Tomate",
+      "slug": "tomate",
+      "yieldCount": 3,
+      "files": [
+        "tomate/semente.png",
+        "tomate/broto.png",
+        "tomate/maduro.png",
+        "tomate/colheita.png"
+      ],
+      "dimensions": [
+        [
+          28,
+          24
+        ],
+        [
+          37,
+          30
+        ],
+        [
+          40,
+          43
+        ],
+        [
+          32,
+          32
+        ]
+      ]
+    },
+    {
+      "seedId": "seed-lettuce",
+      "itemId": "lettuce",
+      "name": "Alface",
+      "slug": "alface",
+      "yieldCount": 1,
+      "files": [
+        "alface/semente.png",
+        "alface/broto.png",
+        "alface/maduro.png",
+        "alface/colheita.png"
+      ],
+      "dimensions": [
+        [
+          28,
+          25
+        ],
+        [
+          38,
+          24
+        ],
+        [
+          40,
+          32
+        ],
+        [
+          32,
+          26
+        ]
+      ]
+    },
+    {
+      "seedId": "seed-corn",
+      "itemId": "corn",
+      "name": "Milho",
+      "slug": "milho",
+      "yieldCount": 2,
+      "files": [
+        "milho/semente.png",
+        "milho/broto.png",
+        "milho/maduro.png",
+        "milho/colheita.png"
+      ],
+      "dimensions": [
+        [
+          28,
+          25
+        ],
+        [
+          33,
+          30
+        ],
+        [
+          36,
+          46
+        ],
+        [
+          28,
+          32
+        ]
+      ]
+    }
+  ],
+  "tools": [
+    "ferramentas/foice.png",
+    "ferramentas/foice-trabalho.png"
+  ],
+  "atlas": "atlas.png"
+}

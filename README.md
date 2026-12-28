@@ -93,3 +93,7 @@ Execute `configurar-corte-arvores.bat` (Studio fechado) para habilitar corte com
 ## Sprites de peixes
 
 Seis espécies disponíveis em [fish-art](examples/island/fish-art/README.md). O peixe padrão passou a usar PNG; `configurar-peixes.bat` cadastra as espécies no projeto autoral com backup.
+
+## Horta: seis novos cultivos
+
+`configurar-horta.bat` configura trigo, cenoura, batata, tomate, alface e milho com arte individual de semente, broto, planta madura e colheita, além de foice para trigo. Veja [horta da ilha](examples/island/crop-art/README.md).

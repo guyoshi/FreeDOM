@@ -23,3 +23,5 @@ Próximos passos: teste visual no Windows com o mapa real; poses próprias de fe
 Teste automatizado: `node --test tests/island-work.test.ts` (configuração idempotente, colisão, mineração, recompensa pessoal, preparo misto grama/areia, sementes, rega em lote, save, colheita por jogador e NPC).
 
 O corte de árvores e a continuação automática no toco foram implementados como extensão em [WOODCUTTING.md](WOODCUTTING.md). Use o mesmo motor de NPCs e recompensas pessoais.
+
+A extensão [horta de legumes e cereais](../examples/island/crop-art/README.md) configura seis cultivos usando os mesmos estágios e a mesma irrigação, incluindo ordem de colheita de trigo com foice. A rega coletiva aceita cultivos diferentes com a mesma ação em um canteiro conectado.
