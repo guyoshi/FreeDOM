@@ -89,3 +89,7 @@ Execute `configurar-trabalho-ilha.bat` depois de atualizar (Studio fechado) para
 ## Corte de árvores
 
 Execute `configurar-corte-arvores.bat` (Studio fechado) para habilitar corte com machado, queda, toco e segunda ordem automática; os dois rendimentos vão para o inventário do NPC. Consulte [Corte de árvores](docs/WOODCUTTING.md).
+
+## Sprites de peixes
+
+Seis espécies disponíveis em [fish-art](examples/island/fish-art/README.md). O peixe padrão passou a usar PNG; `configurar-peixes.bat` cadastra as espécies no projeto autoral com backup.

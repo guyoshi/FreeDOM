@@ -6,6 +6,7 @@ import {validateWorkspace} from '../../packages/core/authoring.ts';
 import type {Workspace} from '../../packages/core/authoring.ts';
 import {rulesSchema} from '../../packages/core/rules.ts';
 import type {Economy} from '../../packages/core/storage.ts';
+import {fishItems} from '../../packages/core/fish-sprite.ts';
 const art=JSON.parse(readFileSync(fileURLToPath(new URL('./cook-art/art.json',import.meta.url)),'utf8'));
 type Item=Economy['items'][number];
 const ITEMS:Item[]=[
@@ -17,7 +18,7 @@ const ITEMS:Item[]=[
   {id:'comida-queimada',name:'Comida queimada',icon:'♨️',category:'other'},
   {id:'madeira',name:'Madeira',icon:'🪵',category:'material'},
   {id:'pedra',name:'Pedra',icon:'🪨',category:'material'},
-  {id:'peixe',name:'Peixe',icon:'🐟',category:'other'}
+  {...fishItems[0]}
 ];
 /** How much hunger each food restores; items not listed cannot be eaten. */
 const FOOD:Record<string,number>={'torta-de-maca':700,bread:300,jam:200,maca:150,carrot:100,berry:80,morango:80,'comida-queimada':40};
