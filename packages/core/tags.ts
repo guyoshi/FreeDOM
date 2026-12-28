@@ -1,5 +1,6 @@
 /** Tile and object tags: what the art placed on a map can be used for.
  * A tree painted like any other piece can be cut because its art is tagged. */
+import {propBounds} from './tileset-pack.ts';
 import {parseRef} from './tileset.ts';
 import type {Project,Scene} from './model.ts';
 import type {PropDef} from './tileset-pack.ts';
@@ -40,7 +41,7 @@ export function withTagRules(rules:Rules):Rules{
   return {...rules,objectTypes:[...rules.objectTypes,...types]};
 }
 
-type Piece={id:string;tags:readonly TileTag[];x:number;y:number;left:number;top:number;w:number;h:number;drop:()=>void};
+type Piece={id:string;tags:readonly TileTag[];type?:string;x:number;y:number;left:number;top:number;w:number;h:number;drop:()=>void};
 /** Every tagged piece of art on a map, with the cell it stands on and the cells it covers. */
 function pieces(project:Project,map:Scene):Piece[]{
   const out:Piece[]=[];
@@ -49,8 +50,9 @@ function pieces(project:Project,map:Scene):Piece[]{
   const inside=(y:number)=>Math.max(0,Math.min(map.height-1,y));
   for(const p of map.packProps??[]){
     const def=packs.get(p.pack)?.props.find(d=>d.id===p.prop);if(!def)continue;
-    const tags=propTags(def);if(!tags.length)continue;
-    out.push({id:'tag-p-'+p.id,tags,x:p.x,y:p.y,left:p.x-Math.floor(def.w/2),top:inside(p.y-def.h+1),w:def.w,h:def.h,
+    const tags=propTags(def);if(!tags.length&&!def.interactionType)continue;
+    const bounds=propBounds(def,p.x,p.y);
+    out.push({id:'tag-p-'+p.id,tags,type:def.interactionType,x:p.x,y:p.y,left:bounds.left,top:inside(bounds.top),w:def.w,h:def.h,
       drop:()=>{map.packProps=map.packProps!.filter(o=>o.id!==p.id);}});
   }
   for(const p of map.props??[]){
@@ -77,7 +79,7 @@ export function withTagged(project:Project,map:Scene,gone:ReadonlySet<string>):S
   const copy=structuredClone(map),objects=[...copy.objects??[]];
   for(const piece of pieces(project,copy)){
     if(gone.has(piece.id))piece.drop();
-    else objects.push({id:piece.id,type:typeId(piece.tags),x:piece.x,y:piece.y});
+    else objects.push({id:piece.id,type:piece.type??typeId(piece.tags),x:piece.x,y:piece.y});
   }
   return {...copy,objects};
 }

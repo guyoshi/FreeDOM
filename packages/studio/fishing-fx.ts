@@ -1,22 +1,20 @@
-/** Drawn over the map: the rod and line while someone fishes, the catch, and "+1" over heads. */
+/** Drawn over the map: the rod and line while someone fishes, and the fish that got away. */
 import type {Game} from '../core/game.ts';
 import {fishSprite} from '../core/fish-sprite.ts';
 
 type Actor={id:string;x:number;y:number};
-type Pop={id:string;start:number;kind:'item'|'miss';item:string;count:number};
-const LIFE=2400,ICONS:Record<string,string>={madeira:'🪵',pedra:'🪨',planta:'🌿',wood:'🪵',berry:'🫐'};
+type Pop={id:string;start:number};
+const LIFE=2400;
 
 export function createFishingFx(){
   const fish=new Image();fish.src=fishSprite;
   let pops:Pop[]=[],dirty=false;
-  const add=(id:string,kind:Pop['kind'],item='',count=0)=>pops.push({id,kind,item,count,start:performance.now()});
   const drawFish=(g:CanvasRenderingContext2D,x:number,y:number,w:number,angle=0,flip=false)=>{
     if(!fish.complete)return;
     g.save();g.translate(x,y);g.rotate(angle);if(flip)g.scale(-1,1);g.drawImage(fish,-w/2,-w/3,w,w*2/3);g.restore();
   };
   return {
-    gained:(id:string,item:string,count:number)=>add(id,'item',item,count),
-    missed:(id:string)=>add(id,'miss'),
+    missed:(id:string)=>pops.push({id,start:performance.now()}),
     /** True while something moves, plus one last frame to wipe it. */
     busy(game:Game,actors:readonly Actor[]){
       const now=pops.length>0||actors.some(a=>game.sim.fishing(a.id)),was=dirty;dirty=now;return now||was;
@@ -55,13 +53,7 @@ export function createFishingFx(){
         const a=actors.find(x=>x.id===p.id);if(!a)continue;
         const k=(now-p.start)/LIFE,x=(a.x+.5)*t,y=a.y*t-t*.3-Math.min(1,k*1.6)*t*.55;
         g.globalAlpha=k>.75?(1-k)/.25:1;g.textAlign='center';g.textBaseline='middle';g.lineWidth=4;g.strokeStyle='#211d3a';
-        g.font=`900 ${t*.6}px Nunito,system-ui`;
-        const text=p.kind==='miss'?'escapou…':'+'+p.count;g.fillStyle=p.kind==='miss'?'#cfd6ff':'#8dff9d';
-        const tx=p.kind==='miss'?x:x+t*.55;g.strokeText(text,tx,y);g.fillText(text,tx,y);
-        if(p.kind==='item'){
-          if(p.item==='peixe')drawFish(g,x-t*.4,y,t*1.05,Math.sin(now/120)*.18);
-          else{g.font=`${t*.66}px system-ui`;g.fillStyle='#fff';g.fillText(ICONS[p.item]??'📦',x-t*.35,y);}
-        }
+        g.font=`900 ${t*.6}px Nunito,system-ui`;g.fillStyle='#cfd6ff';g.strokeText('escapou…',x,y);g.fillText('escapou…',x,y);
         g.globalAlpha=1;
       }
       g.restore();

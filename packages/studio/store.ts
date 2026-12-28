@@ -5,7 +5,7 @@ import welcome from '../../examples/island/welcome-event.json';
 import choice from '../../examples/island/choice-event.json';
 import library from '../../examples/island/event-library.json';
 import region from '../../examples/island/region-event.json';
-import {validateProject,characterIds} from '../core/model.ts';
+import {validateProject,characterIds,projectSchema} from '../core/model.ts';
 import type {Project} from '../core/model.ts';
 import {rulesSchema} from '../core/rules.ts';
 import type {Rules} from '../core/rules.ts';
@@ -18,7 +18,7 @@ import {ensureBaseTileset} from '../core/base-tileset.ts';
 import type {SaveState} from './autosave.ts';
 export type Doc={project:Project;rules:Rules;recipes:DraftRecipe[];modules:Workspace['modules']};
 const KEY='freedom:studio:v1';
-export const example=():Doc=>structuredClone({project:ensureBaseTileset(structuredClone(projectExample) as Project),rules:rulesSchema.parse(rulesExample),recipes:[welcome,choice,...library,region] as DraftRecipe[],modules:defaultModuleSelection()});
+export const example=():Doc=>structuredClone({project:ensureBaseTileset(projectSchema.parse(structuredClone(projectExample))),rules:rulesSchema.parse(rulesExample),recipes:[welcome,choice,...library,region] as DraftRecipe[],modules:defaultModuleSelection()});
 export function checkRecipes(value:unknown):DraftRecipe[]{
   if(!Array.isArray(value)||!value.every(r=>r&&typeof r.id==='string'&&Array.isArray(r.steps)&&r.steps.every((s:unknown)=>s&&typeof(s as {action:unknown}).action==='string')))throw Error('Biblioteca de eventos inválida');
   return value;

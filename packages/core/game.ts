@@ -21,7 +21,7 @@ import {placedSchema,stageOf,withPlacements,validatePlacements} from './placemen
 import type {Placed} from './placements.ts';
 import {activePage} from './pages.ts';
 import {BAG_SLOTS,isWater,shores} from './fishing.ts';
-import {withTagged,withTagRules,isTagged} from './tags.ts';
+import {withTagged,withTagRules,isTagged,taggedAt} from './tags.ts';
 import type {ParallelPage} from './parallel.ts';
 import type {EventState,EventValue} from './events.ts';
 import {think,newMind,ticksPerStep,behaviorNames} from './behavior.ts';
@@ -115,7 +115,7 @@ export class Game{
   private playable=new Map<string,{sign:string;scene:Scene}>();
   /** A map as it is now: what events changed, plus what its tagged art can be used for. */
   private changed(map:Scene):Scene{
-    const c=this.changes.maps[map.id],sign=JSON.stringify([c??null,this.changes.moved,this.playerId,this.planted.filter(p=>p.mapId===map.id).map(p=>[p.id,p.stage])]);
+    const c=this.changes.maps[map.id],sign=JSON.stringify([c??null,this.changes.moved,this.playerId,this.planted.filter(p=>p.mapId===map.id).map(p=>[p.id,p.item,p.stage,!!p.remaining])]);
     let hit=this.playable.get(map.id);
     if(hit?.sign!==sign){hit={sign,scene:withTagged(this.project,withPlacements(this.edited(map),this.project.economy,this.planted),new Set(c?.removed))};this.playable.set(map.id,hit);}
     return hit.scene;
@@ -539,24 +539,107 @@ export class Game{
     const p=this.planted.find(p=>p.id===id&&p.mapId===this.mapId);
     return p?.remaining?'Crescendo…':undefined;
   }
+  /** Every orderable visual object, including both placed crops and tagged scenery. */
+  objectAt(at:Point){
+    const p=this.placementAt(at);if(p)return p.id;
+    return taggedAt(this.project,this.map,at)??this.map.objects?.find(o=>key(o)===key(at))?.id;
+  }
+  actionsAt(id:string){
+    if(this.planted.some(p=>p.id===id&&p.mapId===this.mapId))return this.placementActions(id);
+    const object=this.map.objects?.find(o=>o.id===id);
+    return this.rules.objectTypes.find(t=>t.id===object?.type)?.interactions??[];
+  }
+  private openOrder(id:string){return this.sim.state().orders.some(o=>(o.status==='active'||o.status==='queued')&&o.input.kind==='interact'&&o.input.objectId===id);}
+  private clearGround(at:Point,except?:string){
+    const map=this.map,c=collisionOf(this.project,map,map.objects??[]);
+    const occupied=[...map.objects??[],...map.packProps??[],...map.links??[],...this.sim.state().world.entities];
+    return validPoint(at,map.width,map.height)&&c.mask(at.x,at.y)===0&&!occupied.some(p=>key(p)===key(at)&&(!('id'in p)||p.id!==except))&&!this.planted.some(p=>p.mapId===map.id&&key(p)===key(at)&&p.id!==except);
+  }
+  private groundMatches(at:Point){
+    const map=this.map,prep=this.project.economy?.groundPreparation,i=at.y*map.width+at.x;
+    return !!prep&&validPoint(at,map.width,map.height)&&prep.materials.includes(map.overlays?.[i]||map.materials?.[i]||map.tiles[i]);
+  }
+  private newPlaced(item:string,at:Point):Placed{
+    let id='placed-'+this.sim.state().world.tick+'-'+at.x+'-'+at.y+'-'+this.mapId;
+    while(this.planted.some(p=>p.id===id)||this.known(id))id+='-x';
+    return {id,item,mapId:this.mapId,x:at.x,y:at.y,stage:0};
+  }
   placeItem(item:string,at:Point){
     const def=this.project.economy?.items.find(i=>i.id===item),store=this.store,map=this.map;
     if(!def?.placement||!store||(store.inventory[item]??0)<1)throw Error('Este item não está disponível para colocar.');
     if(!validPoint(at,map.width,map.height))throw Error('Escolha um ponto dentro do mapa.');
-    const c=collisionOf(this.project,map,map.objects??[]);
-    const occupied=[...map.objects??[],...map.packProps??[],...map.links??[],...this.sim.state().world.entities];
-    if(c.mask(at.x,at.y)!==0||occupied.some(p=>key(p)===key(at))||this.planted.some(p=>p.mapId===this.mapId&&key(p)===key(at)))throw Error('Escolha um chão livre.');
-    const id='placed-'+this.sim.state().world.tick+'-'+at.x+'-'+at.y+'-'+map.id;
-    if(this.planted.some(p=>p.id===id)||this.known(id))throw Error('Este lugar já está ocupado.');
-    this.changesOf();this.planted.push({id,item,mapId:this.mapId,x:at.x,y:at.y,stage:0});
+    const required=def.placement.requiresPlot,plot=required&&this.planted.find(p=>p.mapId===map.id&&key(p)===key(at)&&p.item===required.item&&p.stage===required.stage&&!p.remaining);
+    if(required&&!plot)throw Error('Prepare este solo antes de plantar.');
+    if(!this.clearGround(at,plot?plot.id:undefined))throw Error('Escolha um chão livre.');
+    if(required&&!this.groundMatches(at))throw Error('Este terreno não aceita plantação.');
+    const placed=this.newPlaced(item,at);
+    this.changesOf();if(plot)this.planted=this.planted.filter(p=>p!==plot);
+    this.planted.push(placed);
     if(store.inventory[item]===1)delete store.inventory[item];else store.inventory[item]--;
-    this.remap();return id;
+    this.remap();return placed.id;
+  }
+  /** Rectangle selection is normalized and bounded. Skip invalid tiles instead of changing terrain. */
+  areaCells(a:Point,b:Point):Point[]{
+    const map=this.map,x0=Math.max(0,Math.min(a.x,b.x)),x1=Math.min(map.width-1,Math.max(a.x,b.x)),y0=Math.max(0,Math.min(a.y,b.y)),y1=Math.min(map.height-1,Math.max(a.y,b.y));
+    if(![x0,x1,y0,y1].every(Number.isInteger)||(x1-x0+1)*(y1-y0+1)>256)throw Error('Selecione até 256 espaços por ordem.');
+    const out:Point[]=[];for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)out.push({x,y});return out;
+  }
+  preparationCells(a:Point,b:Point){
+    return this.areaCells(a,b).filter(p=>this.groundMatches(p)&&this.clearGround(p));
+  }
+  prepareArea(agentId:string,a:Point,b:Point){
+    this.actorCell(agentId);
+    const prep=this.project.economy?.groundPreparation,stage=prep&&this.project.economy?.items.find(i=>i.id===prep.item)?.placement?.stages[0];
+    if(!prep||!stage?.advanceOn)throw Error('Preparo de solo não configurado.');
+    const cells=this.preparationCells(a,b);if(!cells.length)throw Error('Selecione grama livre. Não se planta na areia.');
+    const placed=cells.map(at=>this.newPlaced(prep.item,at));
+    this.changesOf();this.planted.push(...placed);this.remap();
+    for(const p of placed)this.sim.order({kind:'interact',agentId,objectId:p.id,interaction:stage.advanceOn,priority:100});
+    this.attend(null);return placed.length;
   }
   orderPlacement(agentId:string,id:string,interaction:string){
-    if(!this.placementActions(id).some(a=>a.id===interaction))throw Error('Esta ação não está disponível agora.');
-    if(this.sim.state().orders.some(o=>(o.status==='active'||o.status==='queued')&&o.input.kind==='interact'&&o.input.objectId===id))throw Error('Já existe uma ordem para este item.');
+    this.actorCell(agentId);
+    if(!this.actionsAt(id).some(a=>a.id===interaction))throw Error('Esta ação não está disponível agora.');
+    if(this.openOrder(id))throw Error('Já existe uma ordem para este item.');
     this.sim.order({kind:'interact',agentId,objectId:id,interaction,priority:100});
     this.attend(null);
+  }
+  /** The connected crop patch, or an explicitly selected rectangle, filtered to actionable plants. */
+  batchTargets(id:string,a?:Point,b?:Point){
+    const start=this.planted.find(p=>p.id===id&&p.mapId===this.mapId);
+    const stage=start&&stageOf(this.project.economy,start);
+    if(!start||!stage?.batchAction)return [];
+    const candidates=this.planted.filter(p=>p.mapId===this.mapId&&p.item===start.item);
+    let list:Placed[];
+    if(a&&b){const cells=new Set(this.areaCells(a,b).map(key));list=candidates.filter(p=>cells.has(key(p)));}
+    else{
+      const byCell=new Map(candidates.map(p=>[key(p),p])),seen=new Set<string>(),queue=[start];list=[];
+      while(queue.length){const p=queue.shift()!;if(seen.has(p.id))continue;seen.add(p.id);list.push(p);
+        for(const d of Object.values(delta)){const near=byCell.get(key({x:p.x+d.x,y:p.y+d.y}));if(near&&!seen.has(near.id))queue.push(near);}
+      }
+    }
+    return list.filter(p=>stageOf(this.project.economy,p)?.batchAction===stage.batchAction&&this.placementActions(p.id).some(x=>x.id===stage.batchAction)&&!this.openOrder(p.id)).map(p=>({id:p.id,action:stage.batchAction!}));
+  }
+  orderBatch(agentId:string,targets:readonly {id:string;action:string}[]){
+    this.actorCell(agentId);let count=0;
+    for(const target of targets){if(this.openOrder(target.id)||!this.actionsAt(target.id).some(x=>x.id===target.action))continue;
+      this.sim.order({kind:'interact',agentId,objectId:target.id,interaction:target.action,priority:100});count++;}
+    if(!count)throw Error('Nenhuma planta disponível para esta ação.');
+    this.attend(null);return count;
+  }
+  private removePlaced(p:Placed){
+    const s=stageOf(this.project.economy,p),restore=s?.restorePlot;
+    if(restore){p.item=restore.item;p.stage=restore.stage;delete p.remaining;}
+    else this.planted=this.planted.filter(x=>x!==p);
+  }
+  playerCollect(at:Point):boolean{
+    const p=this.placementAt(at),stage=p&&stageOf(this.project.economy,p),store=this.store,economy=this.project.economy;
+    if(!p||!stage?.playerAction||!store||!economy||p.remaining||this.openOrder(p.id))return false;
+    const action=this.placementActions(p.id).find(x=>x.id===stage.playerAction);
+    if(!action||action.id!==stage.removeOn||action.requires.length)return false;
+    const next={...store.inventory};
+    for(const g of action.gives){if(!accepts(next,economy.inventory.slots,g.item))throw Error('O inventário está cheio.');next[g.item]=(next[g.item]??0)+g.count;}
+    store.inventory=next;this.removePlaced(p);this.remap();return true;
   }
   private advancePlacements(events:GameEvent[]){
     let changed=false;
@@ -566,7 +649,10 @@ export class Game{
       if(--p.remaining>0)continue;
       // Do not grow a new obstacle through a character currently on this cell.
       const sim=this.sims.get(p.mapId);
-      if(sim?.state().world.entities.some(e=>key(e)===key(p))){p.remaining=1;continue;}
+      const next=stageOf(this.project.economy,{...p,stage:p.stage+1});
+      const prop=this.project.packs?.find(q=>q.id===next?.pack)?.props.find(d=>d.id===next?.prop);
+      const solid=prop&&!prop.ground&&(prop.mask!==undefined?prop.mask!==0:prop.collision?['base','full'].includes(prop.collision):prop.solid);
+      if(solid&&sim?.state().world.entities.some(e=>key(e)===key(p))){p.remaining=1;continue;}
       delete p.remaining;p.stage++;changed=true;
     }
     const done=new Set(events.flatMap(e=>e.type==='order.done'?[e.seq]:[]));
@@ -575,15 +661,20 @@ export class Game{
       const input=o.input,p=this.planted.find(p=>p.id===input.objectId&&p.mapId===this.mapId);
       const s=p&&stageOf(this.project.economy,p);
       if(!p||!s)continue;
-      if(input.interaction===s.removeOn){this.planted=this.planted.filter(x=>x!==p);changed=true;}
-      else if(input.interaction===s.advanceOn&&p.remaining===undefined){p.remaining=s.waitTicks; }
+      if(input.interaction===s.removeOn){this.removePlaced(p);changed=true;}
+      else if(input.interaction===s.advanceOn&&p.remaining===undefined){if(s.waitTicks===0)p.stage++;else p.remaining=s.waitTicks;changed=true;}
+    }
+    const prep=this.project.economy?.groundPreparation;
+    if(prep){
+      const failed=new Set(this.sim.state().orders.flatMap(o=>(o.status==='failed'||o.status==='cancelled')&&o.input.kind==='interact'?[o.input.objectId]:[]));
+      const n=this.planted.length;this.planted=this.planted.filter(p=>!(p.mapId===this.mapId&&p.item===prep.item&&p.stage===0&&failed.has(p.id)));changed||=n!==this.planted.length;
     }
     if(changed)this.remap();
   }
   /** Art that was used up (a tree that was cut) leaves the map. */
   private takeUsed(events:GameEvent[]){
     const done=new Set(events.flatMap(e=>e.type==='order.done'?[e.seq]:[]));if(!done.size)return;
-    const used=this.sim.state().orders.flatMap(o=>done.has(o.seq)&&o.input.kind==='interact'&&o.input.objectId.startsWith('tag-')?[o.input.objectId]:[]);
+    const used=this.sim.state().orders.flatMap(o=>{const input=o.input;return done.has(o.seq)&&input.kind==='interact'&&input.objectId.startsWith('tag-')&&this.actionsAt(input.objectId).some(a=>a.id===input.interaction&&a.removes)?[input.objectId]:[];});
     if(!used.length)return;
     const c=this.changesOf();c.removed.push(...used.filter(id=>!c.removed.includes(id)));
     this.planted=this.planted.filter(p=>p.mapId!==this.mapId||!used.includes('tag-p-'+p.id));

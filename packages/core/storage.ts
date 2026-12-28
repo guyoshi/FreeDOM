@@ -9,6 +9,7 @@ export const economySchema=z.strictObject({
   currencies:z.array(z.strictObject({id,name:z.string().min(1).max(30),icon:z.string().min(1).max(8),initial:amount})).max(4),
   items:z.array(z.strictObject({id,name:z.string().min(1).max(40),icon:z.string().min(1).max(8),
     category:z.enum(['crop','material','crafted','seed','other']),price:amount.optional(),image:z.string().startsWith('data:image/png;base64,').max(200000).optional(),placement:placementSchema.optional()})).max(1000),
+  groundPreparation:z.strictObject({item:id,label:z.string().min(1).max(40),materials:z.array(z.string().min(1)).min(1).max(100)}).optional(),
   inventory:containerSchema,warehouse:containerSchema
 });
 export type Economy=z.infer<typeof economySchema>;

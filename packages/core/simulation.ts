@@ -34,8 +34,8 @@ export type SimEvent=
   |{type:'order.done'|'order.failed';seq:number;reason:string}
   |{type:'region.entered';regionId:string;entityId:string;eventId?:string}
   |{type:'action.effect';effectId:string;entityId:string}
-  /** A character put something in its own bag. */
-  |{type:'item.gained';entityId:string;item:string;count:number}
+  /** A character put something in its own bag; `at` is where it was picked up. */
+  |{type:'items.collected';entityId:string;at:Point;items:{item:string;count:number}[]}
   |{type:'fish.missed';entityId:string};
 export type SimSave=z.infer<typeof saveSchema>;
 const STUCK_LIMIT=20;
@@ -125,7 +125,8 @@ export class Simulation{
     const xp=agent.skills[FISH_SKILL]??0;
     if(catches(o.seq,o.completed,id,skillLevel(xp))){
       agent.inventory[FISH_ITEM]=(agent.inventory[FISH_ITEM]??0)+1;agent.skills[FISH_SKILL]=xp+1;
-      events.push({type:'item.gained',entityId:id,item:FISH_ITEM,count:1});close(o,'done');return;
+      const input=o.input as {waterX:number;waterY:number};
+      events.push({type:'items.collected',entityId:id,at:{x:input.waterX,y:input.waterY},items:[{item:FISH_ITEM,count:1}]});close(o,'done');return;
     }
     events.push({type:'fish.missed',entityId:id});o.completed++;o.progress=0;
     if(o.completed>=MAX_CASTS)close(o,'failed','os peixes escaparam');
@@ -234,14 +235,14 @@ export class Simulation{
       if(own)agent.inventory[r.item]-=own;
       if(r.count>own)this.stock!.add(r.item,own-r.count);
     }
-    // Gathered things stay in the character's bag; what a recipe produces goes to the shared stock.
+    // What a character gathers stays with it; what a recipe produces goes to the shared stock.
+    const got:{item:string;count:number}[]=[];
     for(const g of action.gives){
-      const bag=!action.requires.length&&this.fits(agent,g.item);
-      if(!bag&&this.stock?.accepts(g.item)){this.stock.add(g.item,g.count);continue;}
-      if(!bag&&!this.fits(agent,g.item))continue;
-      agent.inventory[g.item]=(agent.inventory[g.item]??0)+g.count;
-      events.push({type:'item.gained',entityId:o.assignee!,item:g.item,count:g.count});
+      const mine=action.givesTo==='agent'||action.givesTo!=='warehouse'&&!action.requires.length&&this.fits(agent,g.item);
+      if(!mine&&this.stock?.accepts(g.item)){this.stock.add(g.item,g.count);continue;}
+      agent.inventory[g.item]=(agent.inventory[g.item]??0)+g.count;got.push({item:g.item,count:g.count});
     }
+    if(got.length){const at=this.objects.get(objectId)!;events.push({type:'items.collected',entityId:o.assignee!,at:{x:at.x,y:at.y},items:got});}
     for(const e of action.effects){
       const max=this.rules.attributes.find(a=>a.id===e.attribute)!.max;
       agent.attributes[e.attribute]=Math.max(0,Math.min(max,agent.attributes[e.attribute]+e.delta));

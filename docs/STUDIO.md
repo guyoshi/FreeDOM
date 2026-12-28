@@ -154,3 +154,8 @@ Estado: CRIADO; testado por testes automáticos e em navegador sem GPU. TESTAR n
 - **Aviso de coleta:** todo item que entra na mochila aparece flutuando sobre o personagem com "+N" (`studio/fishing-fx.ts`).
 - **Mochila:** 9 espaços por personagem. O que é coletado fica com ele; o que uma receita produz continua indo para o Armazém. O botão Mochila abre a mochila à esquerda e o Inventário do jogador à direita, com setas nos dois sentidos.
 - **Arte provisória:** o peixe é um SVG em `core/fish-sprite.ts`.
+
+## Coleta (padrão para tudo que um morador pega)
+
+Cada coisa coletada cai no chão, é sugada até o morador, que pisca, e sobe `+N` com o ícone do item. A contagem de um item soma enquanto está na tela (3 s); o último alterado fica junto da cabeça; depois que some, recomeça.
+Para um novo tipo de coleta, emita o evento `items.collected`; não crie animação própria. CRIADO; TESTAR no PC do criador.

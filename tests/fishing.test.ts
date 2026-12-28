@@ -18,7 +18,7 @@ test('a click on water sends the character to the shore, where it fishes into it
   assert.throws(()=>g.fish(id,{x:1,y:1}),/água/);
   g.fish(id,{x:13,y:3});
   let got=0,missed=0;
-  for(let i=0;i<400&&!got;i++)for(const e of g.tick()){if(e.type==='item.gained')got+=e.count;if(e.type==='fish.missed')missed++;}
+  for(let i=0;i<400&&!got;i++)for(const e of g.tick()){if(e.type==='items.collected')got+=e.items[0].count;if(e.type==='fish.missed')missed++;}
   assert.ok(got===1||missed===5);
   const me=g.sim.state().world.entities.find(e=>e.id===id)!;
   assert.equal(me.x,11,'stands on the shore next to the water');

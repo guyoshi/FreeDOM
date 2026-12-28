@@ -71,6 +71,10 @@ export const propDefSchema=z.strictObject({
   frames:int.min(1).max(16).default(1),fps:z.number().min(0).max(30).default(0),
   /** What it can be used for (see tags.ts). Absent: guessed from the name. */
   tags:z.array(z.enum(['cortavel','mineravel','coletavel'])).max(8).optional(),
+  /** Explicit reusable work type; overrides tag guessing. */
+  interactionType:id.refine(v=>v.startsWith('tag-'),'Expected a tagged interaction type').optional(),
+  /** Alternate same-pack art used while working on this prop. */
+  workingProp:id.optional(),
   /** Category for palette filters (arvore, pedra, casa...). Required when the AI authors a pack. */
   category:z.string().min(1).max(40).optional()
 });
@@ -175,6 +179,7 @@ export function validatePack(pack:TilesetPack):string[]{
     if('x' in item&&(item.x+item.w*item.frames>image.columns||item.y+item.h>image.rows))
       errors.push(item.id+': retângulo fora da imagem');
   }
+  for(const p of pack.props)if(p.workingProp&&!pack.props.some(x=>x.id===p.workingProp))errors.push(p.id+': arte de trabalho ausente');
   return errors;
 }
 export function parsePack(value:unknown):TilesetPack{
