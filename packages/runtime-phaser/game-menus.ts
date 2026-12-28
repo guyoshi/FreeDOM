@@ -1,0 +1,45 @@
+/** Fixed engine screens for Pausa and Configurações, drawn with the UI kit. */
+import {button,div,el,hint,icon,span,bar,windowBox} from './ui-kit.ts';
+import {loadAudioPrefs,saveAudioPrefs,fullVolume} from '../core/audio-prefs.ts';
+import {defaultPlayerPrefs} from '../core/player-prefs.ts';
+import {playerPrefs,setPlayerPrefs} from './prefs.ts';
+/** What the running game offers in the pause menu. */
+export type MenuHost={save:()=>void;resume:()=>void;exit:{label:string;run:()=>void}};
+const storage=()=>{try{return localStorage;}catch{return undefined;}};
+export const settingsState=()=>JSON.stringify([playerPrefs(),loadAudioPrefs(storage()),typeof document!=='undefined'&&!!document.fullscreenElement]);
+export function pauseWindow(host:MenuHost,close:()=>void,settings:()=>void,notice:string){
+  const item=(label:string,draw:Parameters<typeof icon>[0],run:()=>void,main=false)=>button('gh-pill'+(main?' yellow':''),label,run,icon(draw,24),label);
+  const box=windowBox('Pausa',close,notice,div('gh-menu',item('Continuar','play',close,true),item('Salvar','check',host.save),item('Configurações','routines',settings),item(host.exit.label,'left',host.exit.run)),
+    div('gh-hints',hint('A','Escolher'),hint('B','Voltar')));
+  box.classList.add('gh-pause');return box;
+}
+export function resetSettings(){setPlayerPrefs(defaultPlayerPrefs());saveAudioPrefs(fullVolume(),storage());}
+export function settingsWindow(close:()=>void,redraw:()=>void,notice:string){
+  const prefs=playerPrefs(),audio=loadAudioPrefs(storage());
+  const line=(name:string,...control:Node[])=>div('gh-set',span('',name),span('gh-opts',...control));
+  const keyed=(b:HTMLButtonElement,key:string)=>{b.dataset.key=key;return b;};
+  const choice=<T,>(name:string,list:[string,T][],current:T,pick:(value:T)=>void)=>line(name,...list.map(([label,value])=>keyed(button('gh-opt'+(value===current?' on':''),name+': '+label,()=>{pick(value);redraw();},label),name+label)));
+  /** Not in the engine yet: shown so the layout is the approved one. */
+  const soon=(name:string,label:string)=>{const b=button('gh-opt',name+' (em breve)',()=>{},label);b.disabled=true;return line(name,b);};
+  const volume=(name:string,bus:keyof typeof audio)=>{
+    const now=Math.round(audio[bus]*10),set=(n:number)=>{saveAudioPrefs({...audio,[bus]:Math.max(0,Math.min(10,n))/10},storage());redraw();};
+    const track=bar(now/10,10);track.classList.add('gh-volume');
+    return line(name,keyed(button('gh-opt step',name+': menos',()=>set(now-1),'−'),bus+'-'),track,span('gh-level-n',String(now)),keyed(button('gh-opt step',name+': mais',()=>set(now+1),'+'),bus+'+'));
+  };
+  const yesNo:[string,boolean][]=[['Sim',true],['Não',false]];
+  const box=windowBox('Configurações',close,notice,div('gh-settings',
+    div('gh-setcol',div('gh-sec','Som'),volume('Geral','master'),volume('Música','music'),volume('Ambiente','ambience'),volume('Efeitos','sfx'),volume('Voz das falas','voice'),
+      div('gh-sec','Tela'),choice('Modo',[['Cheia',true],['Janela',false]],!!document.fullscreenElement,full=>{
+        void (full?document.documentElement.requestFullscreen():document.exitFullscreen()).then(redraw,()=>{});}),
+      choice('Tamanho da interface',[['90%',90],['100%',100],['115%',115]] as [string,90|100|115][],prefs.uiScale,uiScale=>setPlayerPrefs({uiScale}))),
+    div('gh-setcol',div('gh-sec','Jogo'),
+      choice('Velocidade do texto',[['Lenta','slow'],['Normal','normal'],['Na hora','instant']] as [string,'slow'|'normal'|'instant'][],prefs.textSpeed,textSpeed=>setPlayerPrefs({textSpeed})),
+      choice('Tremor e flashes',yesNo,prefs.motion,motion=>setPlayerPrefs({motion})),
+      choice('Partículas e clima',[['Todos','all'],['Reduzidos','reduced']] as [string,'all'|'reduced'][],prefs.weather,weather=>setPlayerPrefs({weather})),
+      choice('Pausar fora da janela',yesNo,prefs.pauseOnBlur,pauseOnBlur=>setPlayerPrefs({pauseOnBlur})),
+      div('gh-sec','Controles'),
+      choice('Trocar analógicos',yesNo,prefs.swapSticks,swapSticks=>setPlayerPrefs({swapSticks})),
+      soon('Velocidade do cursor','Em breve'),soon('Vibração','Em breve'),soon('Botões e teclas','Em breve'))),
+    div('gh-hints',hint('A','Alterar'),button('gh-link','Restaurar padrão',()=>{resetSettings();redraw();},hint('Y','Restaurar padrão')),hint('B','Voltar')));
+  box.classList.add('gh-config');return box;
+}

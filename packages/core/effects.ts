@@ -60,7 +60,7 @@ export function effectPresets(){
  {id:'fx-clear',steps:[{action:'fx.clear'}]},
  {id:'fx-night',steps:[{action:'fx.clear'},{action:'lighting.ambient',color:'#455477'},{action:'lighting.point',lightId:'lantern',x:320,y:220,radius:180,color:'#ffd28b',intensity:1.6},{action:'filter.set',filter:'vignette',strength:.45}]},
  {id:'fx-rain',steps:[{action:'fx.clear'},{action:'lighting.ambient',color:'#a5b8ca'},{action:'weather.set',weather:'rain',intensity:.65},{action:'filter.set',filter:'vignette',strength:.25}]},
- {id:'fx-tempestade',steps:[{action:'fx.clear'},{action:'lighting.ambient',color:'#5a6a86'},{action:'weather.set',weather:'rain',intensity:.9},{action:'filter.set',filter:'vignette',strength:.4},{action:'wait',durationMs:1200},{action:'camera.flash',durationMs:180,color:'#eef4ff'},{action:'wait',durationMs:700},{action:'audio.play',cueId:'trovao',soundId:'trovao',bus:'ambience',volume:.9,loop:false}]},
+ {id:'fx-tempestade',steps:[{action:'fx.clear'},{action:'lighting.ambient',color:'#5a6a86'},{action:'weather.set',weather:'rain',intensity:.9},{action:'filter.set',filter:'vignette',strength:.4},{action:'wait',durationMs:1200},{action:'camera.flash',durationMs:180,color:'#eef4ff'}]},
  {id:'fx-snow',steps:[{action:'fx.clear'},{action:'weather.set',weather:'snow',intensity:.55}]},
  {id:'fx-memory',steps:[{action:'fx.clear'},{action:'filter.set',filter:'sepia',strength:.75}]},
  {id:'fx-cycle',steps:[{action:'fx.clear'},{action:'daynight.set',enabled:true,dayLengthMs:120000,startHour:17}]},

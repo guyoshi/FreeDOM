@@ -2,6 +2,7 @@ import type {DialogueChoice,DialogueVariant} from '../core/events.ts';
 import {confirmIcons,defaultLook,defaultMessages,lookOf} from '../core/ui.ts';
 import type {Look,Messages,Speaker} from '../core/ui.ts';
 import {letterSound} from './letter-sound.ts';
+import {playerPrefs} from './prefs.ts';
 import {parseMarkup,revealDelays} from '../core/markup.ts';
 export type DialogueOptions={
   /** The project's look and named styles. */
@@ -45,7 +46,7 @@ export class DialogueView{
     // Popups keep the theme; only spoken lines take the project's dialogue look.
     const talk=kind==='talk',look=talk?lookOf(this.options.messages,variant?.look):{...defaultLook,speed:0,face:'none' as const};
     const who=talk?this.options.speaker?.(entityId,title,variant?.expression):undefined,sound=who?.voice??look.sound;
-    const pages=parseMarkup(line),speed=look.speed;
+    const pages=parseMarkup(line),speed=look.speed*{slow:.5,normal:1,instant:0}[playerPrefs().textSpeed];
     d.classList.add('ui-message');d.classList.toggle('ui-popup',kind==='popup');
     const undress=talk?dress(d,look,who,title):()=>{};
     return new Promise((resolve,reject)=>{

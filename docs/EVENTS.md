@@ -89,6 +89,8 @@ Referência: editor de eventos (Game Event) do projeto Animals.
 | `auto` | uma vez quando a página passa a valer |
 | `parallel` | repete em segundo plano; não pode falar, travar nem mover o jogador |
 
+`important: true` numa página `interact` põe uma bolinha vermelha no balão da HUD.
+
 **Memória própria:** chaves `self-...` pertencem a quem disparou (`self-veio` em "ana" vira `self-ana--veio`) e vão no save. Para "só na primeira vez": condição `not exists self-visto` e `state.set self-visto`.
 
 ## Movimento
@@ -115,3 +117,16 @@ Lógica: `flow.repeat/random`, `random.number`, `state.math`, `timer.start/stop`
 - Variações são estilos com nome (`messages.styles`); prontos: `pensamento`, `grito`, `narrador`, `placa`. A fala escolhe com `look`; `expression` troca o rosto. A IA usa um estilo existente; pedido novo vira estilo novo, sem ajuste solto na fala.
 - Personagem (modelo): `portrait`, `expressions`, `voice`, `nameColor`. Sem retrato, a foto usa a cabeça do sprite ou a inicial.
 - Não há envio de fonte própria.
+
+## Efeitos fixos e "Rodar efeito" (28/12/2026) — TESTAR
+- `effect.run` (Rodar efeito): `effectId` é um efeito fixo da engine ou um evento do projeto; `targetId` (opcional) escolhe em quem os efeitos de ação acontecem. Vazio = quem acionou o evento.
+- Fixos em `core/builtin-effects.ts`, disponíveis em todo projeto. Tela: fx-clear, fx-night, fx-rain, fx-tempestade, fx-snow, fx-memory, fx-cycle, fx-water, fx-fog. Ação: fx-colheita, fx-impacto, fx-presente.
+- `fx-alvo` é o ID reservado que significa "o alvo"; um efeito do projeto pode usá-lo para também servir a qualquer personagem. Partículas exigem um personagem (não um objeto).
+- Efeitos novos de um projeto são eventos do próprio projeto (feitos pela IA ou à mão). A tempestade fixa não toca som: a engine ainda não traz áudio próprio.
+
+## Tela "Eventos" do Studio (Estado: TESTAR)
+
+- Substitui a aba História. Mostra os eventos do mapa escolhido, agrupados por quem os dispara (personagens, objetos, áreas, início do mapa, outros eventos, soltos), com busca por nome, fala ou item.
+- Cada evento: **Quando acontece** (gatilho e alvo), **Só se** (condição da página) e **O que acontece** (passos em uma linha; clique para editar).
+- O mini mapa marca quem tem evento.
+- Ligar, desligar e mudar gatilho: `packages/core/event-links.ts`.

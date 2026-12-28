@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {effectPresets,effectSchemas,parseEffect,defaultMix,mixedVolume,audioManifestSchema} from '../packages/core/effects.ts';
+import {builtinEffects} from '../packages/core/builtin-effects.ts';
 import {EventRunner,validateRecipe,actionCatalogue} from '../packages/core/events.ts';
 import {previewPort} from '../packages/studio/preview-port.ts';
 const port=previewPort({showDialogue:async()=>{},chooseDialogue:async()=>''},()=>{});
@@ -29,4 +30,14 @@ test('effect recipe delegates in order, and missing capability is rejected befor
  await new EventRunner().run(recipe,{...port,applyEffect:async(e)=>{applied.push(e.action);}});
  assert.deepEqual(applied,['weather.set','fx.clear']);
  const invalid={...port,applyEffect:undefined};await assert.rejects(new EventRunner().run(recipe,invalid),/Unsupported action/);
+});
+test('fixed effects run by ID on any target; default target is whoever triggered the event',async()=>{
+ const hits:string[]=[];const spy={...port,applyEffect:async(e:any)=>{if(e.action==='material.set')hits.push(e.material+':'+e.targetId);},burstParticles:async(id:string)=>{hits.push('burst:'+id);},shakeCamera:async()=>{},wait:async()=>{}};
+ const call=(targetId?:string)=>({id:'e',steps:[{action:'effect.run',effectId:'fx-colheita',...(targetId?{targetId}:{})}]});
+ await new EventRunner().run(call('ana'),spy,['ana','bia']);
+ assert.deepEqual(hits,['glow:ana','burst:ana','none:ana']);
+ hits.length=0;await new EventRunner().run(call(),spy,['ana','bia'],[],{owner:'bia'});
+ assert.deepEqual(hits,['glow:bia','burst:bia','none:bia']);
+ await assert.rejects(new EventRunner().run(call(),spy,['ana']),/alvo/);
+ for(const e of builtinEffects)validateRecipe({id:'e',steps:[{action:'effect.run',effectId:e.id}]},['ana']);
 });

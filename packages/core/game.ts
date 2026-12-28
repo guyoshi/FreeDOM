@@ -441,9 +441,9 @@ export class Game{
   }
   private hold(){this.sim.held.clear();if(this.attended)this.sim.held.add(this.attended);}
   /** The dialogue a character offers when asked from a distance. */
-  talkTo(id:string):{eventId:string;owner:string}|undefined{
+  talkTo(id:string):{eventId:string;owner:string;important?:boolean}|undefined{
     const def=this.map.entities.find(e=>e.id===id),page=def&&activePage(def,this.pageValues());
-    return page?.eventId&&page.trigger==='interact'?{eventId:page.eventId,owner:id}:undefined;
+    return page?.eventId&&page.trigger==='interact'?{eventId:page.eventId,owner:id,...(page.important?{important:true}:{})}:undefined;
   }
   /** Short description of what a character is doing. */
   activityOf(id:string):string{
@@ -508,7 +508,7 @@ export class Game{
     return list;
   }
   private behaviorOf(id:string,def:Scene['entities'][number]|undefined,values:ReadonlyMap<string,unknown>):Behavior|undefined{
-    return this.changes.behaviors[this.mapId+':'+id]??(def&&activePage(def,values)?.behavior)??def?.behavior;
+    return this.changes.behaviors[this.mapId+':'+id]??(def&&activePage(def,values)?.behavior)??def?.behavior??this.project.characters?.find(m=>m.id===def?.model)?.behavior;
   }
   /** Read-only facts events and page conditions can test: game-hour, game-day, item-<id>, attr-<id>. */
   worldValues():ReadonlyMap<string,EventValue>{

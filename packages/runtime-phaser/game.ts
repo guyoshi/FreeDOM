@@ -1,4 +1,5 @@
 /** Plays the project open in the Studio with Phaser. Rules live in core/game.ts. */
+import {findRecipe} from '../core/builtin-effects.ts';
 import {coverCrop} from '../core/cover.ts';
 import Phaser from 'phaser';
 import {Game,TICK_MS} from '../core/game.ts';
@@ -417,6 +418,7 @@ class Play extends Phaser.Scene{
       if(e.type==='order.failed')say('Não deu: '+e.reason);
       if(e.type==='region.entered'&&e.eventId)await this.runEvent(e.eventId,e.regionId);
       if(e.type==='event.trigger')await this.runEvent(e.eventId,e.owner);
+      if(e.type==='action.effect')void this.actionEffect(e.effectId,e.entityId);
     }
     this.refresh();
   }
@@ -494,8 +496,14 @@ class Play extends Phaser.Scene{
     const recipe=doc.recipes.find(r=>r.id===page.eventId);if(!recipe)throw Error('Evento não encontrado: '+page.eventId);
     await runner.run(recipe,this.port(true,()=>{}),this.ids(),doc.recipes.filter(r=>r!==recipe),{owner:page.owner,parallel:true});
   }
+  /** Effect tied to a game action: runs on whoever did it, beside whatever else is happening. */
+  private async actionEffect(id:string,owner:string){
+    const recipe=findRecipe(doc.recipes,id);if(!recipe)return say('Efeito não encontrado: '+id);
+    try{await new EventRunner().run(recipe,this.port(true,()=>{}),this.ids(),doc.recipes.filter(r=>r!==recipe),{owner});}
+    catch(e){if(!(e instanceof EventCancelled))say(e);}
+  }
   private async runEvent(id:string,owner?:string,startup=false){
-    const recipe=doc.recipes.find(r=>r.id===id);if(!recipe||this.runner.active)return;
+    const recipe=findRecipe(doc.recipes,id);if(!recipe||this.runner.active)return;
     this.startup=startup;
     const prior=this.cameraControl.snapshot(),light=this.ambient||'#ffffff';let transition:{duration:number;style:'crossfade'|'fade'}|undefined;
     const port:EventPort={...this.port(false,(duration,style)=>{transition={duration,style};}),

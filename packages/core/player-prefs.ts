@@ -1,0 +1,12 @@
+/** What the player chooses in Configurações. Volume lives in audio-prefs. Storage is passed in. */
+export const PLAYER_PREFS_KEY='freedom:player:v1';
+type Store={getItem(k:string):string|null;setItem(k:string,v:string):void};
+export type PlayerPrefs={textSpeed:'slow'|'normal'|'instant';motion:boolean;weather:'all'|'reduced';pauseOnBlur:boolean;uiScale:90|100|115;swapSticks:boolean};
+export const defaultPlayerPrefs=():PlayerPrefs=>({textSpeed:'normal',motion:true,weather:'all',pauseOnBlur:true,uiScale:100,swapSticks:false});
+const allowed:{[K in keyof PlayerPrefs]:readonly PlayerPrefs[K][]}={textSpeed:['slow','normal','instant'],motion:[true,false],weather:['all','reduced'],pauseOnBlur:[true,false],uiScale:[90,100,115],swapSticks:[true,false]};
+export function loadPlayerPrefs(store?:Store):PlayerPrefs{
+ const prefs=defaultPlayerPrefs();
+ try{const raw=JSON.parse(store?.getItem(PLAYER_PREFS_KEY)??'{}');for(const k of Object.keys(allowed) as (keyof PlayerPrefs)[])if((allowed[k] as readonly unknown[]).includes(raw[k]))(prefs as Record<string,unknown>)[k]=raw[k];}catch{/* corrupted settings fall back to the defaults */}
+ return prefs;
+}
+export function savePlayerPrefs(prefs:PlayerPrefs,store?:Store){try{store?.setItem(PLAYER_PREFS_KEY,JSON.stringify(prefs));return true;}catch{return false;}}

@@ -1,4 +1,5 @@
 /** "Testar jogo": play with the keyboard, watch characters work, and optionally give orders. */
+import {findRecipe} from '../core/builtin-effects.ts';
 import {mountHud} from '../runtime-phaser/game-hud.ts';
 import '../runtime-phaser/game-hud.css';
 import {Game} from '../core/game.ts';
@@ -7,6 +8,7 @@ import {skillLevel} from '../core/simulation.ts';
 import {sellsFrom} from '../core/storage.ts';
 import {key} from '../core/model.ts';
 import {history,entityIds} from './store.ts';
+import {EventRunner} from '../core/events.ts';
 import {h,iconButton,select} from './dom.ts';
 import {drawScene,cellAt} from './canvas.ts';
 import {playEvent,eventRunning,resetEventState,cancelEvent,stage,eventRunner,restoreEventState} from './preview.ts';
@@ -24,6 +26,8 @@ import {uiOf} from '../core/ui.ts';
 import {renderScreen} from '../runtime-phaser/ui.ts';
 import type {ButtonAction} from '../runtime-phaser/ui.ts';
 import {Input,dialogInput} from '../runtime-phaser/input.ts';
+import {playerPrefs} from '../runtime-phaser/prefs.ts';
+import {defaultUi} from '../core/ui.ts';
 import type {App} from './main.ts';
 let SAVE='freedom:studio:game:v1';
 let game:Game|null=null,built='',selected='',target='',timer=0,speed=300,priority=50,repeat=1,paused=false,pending='';
@@ -34,9 +38,10 @@ export const requestEvent=(id:string)=>{pending=id;};
 /** Pause from outside the simulation (the button beside PARAR): freezes without leaving the test. */
 let hud:ReturnType<typeof mountHud>|undefined;
 let applyPause:((value:boolean)=>void)|undefined;
+let listeners:AbortController|undefined;
 export const isPaused=()=>paused;
 export function setPaused(value:boolean){paused=value;applyPause?.(value);}
-export function stopSimulation(){clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;stopStorm?.();stopStorm=undefined;applyPause=undefined;hud?.dispose();hud=undefined;}
+export function stopSimulation(){listeners?.abort();listeners=undefined;clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;stopStorm?.();stopStorm=undefined;applyPause=undefined;hud?.dispose();hud=undefined;}
 export function simView(app:App):Node[]{
   stopSimulation();
   if(app.player)SAVE='freedom:play:'+history.current.project.id;
@@ -47,6 +52,7 @@ export function simView(app:App):Node[]{
   const orders=systemsOn().includes('orders'),names=()=>new Map(game!.characters().map(c=>[c.id,c.name]));
   game!.variables=()=>eventRunner().read();
   const effects=overlays=screenEffects(()=>canvas),hops=new Map<string,number>();
+  let actionEffect:(id:string,owner:string)=>Promise<void>=async()=>{};
   const sleep=(ms:number,signal?:AbortSignal)=>new Promise<void>((resolve,reject)=>{
     signal?.throwIfAborted();
     let left=ms,before=performance.now(),t=0;
@@ -72,6 +78,11 @@ export function simView(app:App):Node[]{
     },
     setCutscene:async on=>effects.cutscene(on),runExtension:(name,params,signal)=>effects.run(name,params,signal),clearExtensions:async()=>effects.clear()};
   stage.finish=()=>effects.cutscene(false);
+  actionEffect=async(id,owner)=>{
+    const recipe=findRecipe(doc.recipes,id);if(!recipe)return app.message('Efeito não encontrado: '+id);
+    const port=previewPort({showDialogue:async()=>{}},()=>{},{...stage.actions,...movement(true),...world(true)});
+    try{await new EventRunner().run(recipe,port,entityIds(doc.project),doc.recipes.filter(r=>r!==recipe),{owner});}catch(e){app.message(e);}
+  };
   parallels=new Parallels(eventRunner(),async(page,runner)=>{
     const recipe=doc.recipes.find(r=>r.id===page.eventId);if(!recipe)throw Error('Evento não encontrado: '+page.eventId);
     const port=previewPort({showDialogue:async()=>{}},()=>{},{...stage.actions,...movement(true),...world(true)});
@@ -145,6 +156,7 @@ export function simView(app:App):Node[]{
     for(const e of events){
       if(e.type==='region.entered'){log.push(`entrou em ${e.regionId}`);if(e.eventId)await run(e.eventId,e.regionId);}
       else if(e.type==='event.trigger')await run(e.eventId,e.owner);
+      else if(e.type==='action.effect')void actionEffect(e.effectId,e.entityId);
       else if(e.type==='map.entered')log.push('foi para '+e.mapId);
       else if(e.type==='order.failed')log.push('não deu: '+e.reason);
     }
@@ -177,8 +189,14 @@ export function simView(app:App):Node[]{
     menu.replaceChildren(view.root);if(!menu.open)menu.showModal();menu.querySelector('button')?.focus();
   };
   const pauseScreen=ui.screens.find(s=>s.kind==='menu'&&s.openWith==='menu');
+  // Games with the HUD use the engine's fixed pause menu, unless the project drew its own.
+  const fixedPause=!!doc.project.economy&&(!pauseScreen||JSON.stringify(pauseScreen)===JSON.stringify(defaultUi().screens.find(s=>s.id===pauseScreen.id)));
   const stopTest=()=>{stopSimulation();if(document.fullscreenElement)void document.exitFullscreen();app.go('scene');};
-  const openPause=()=>{paused=true;start();
+  const openPause=()=>{
+    if(hud?.busy())return;
+    paused=true;start();
+    // Next turn of the event loop: the key that asked for pause must not close it right away.
+    if(fixedPause){setTimeout(()=>hud?.show('pause'));return;}
     if(pauseScreen){openMenu(pauseScreen.id);return;}
     menu.replaceChildren(h('div',{className:'panel'},
       h('h2',{},'Pausa'),
@@ -186,9 +204,11 @@ export function simView(app:App):Node[]{
       ...(app.player?[]:[h('button',{type:'button',className:'danger',onclick:()=>{menu.close();stopTest();}},'Sair do teste')])));
     if(!menu.open)menu.showModal();menu.querySelector('button')?.focus();
   };
+  listeners=new AbortController();
   document.addEventListener('fullscreenchange',()=>{
     if(!document.fullscreenElement&&canvas.isConnected&&!menu.open)openPause();
-  });
+  },{signal:listeners.signal});
+  addEventListener('blur',()=>{if(playerPrefs().pauseOnBlur&&canvas.isConnected&&!menu.open&&!paused&&!eventRunning())openPause();},{signal:listeners.signal});
   let last=0,cell='';
   const loop=(now:number)=>{
     const seconds=last?Math.min(.1,(now-last)/1000):0;last=now;
@@ -214,6 +234,7 @@ export function simView(app:App):Node[]{
     if(hud?.takes(action))return;
     if(menu.open){if(action==='cancel'||action==='menu')menu.close();else dialogInput(menu,action);return;}
     if(action==='cancel'){if(eventRunning())cancelEvent();else openPause();return;}
+    if(action==='menu'&&fixedPause){if(!eventRunning())openPause();return;}
     if(paused||eventRunning())return;
     const opens=ui.screens.find(s=>s.kind==='menu'&&s.openWith===action);
     if(opens){openMenu(opens.id);return;}
@@ -273,7 +294,8 @@ export function simView(app:App):Node[]{
   for(const [kind,label] of [['save','Salvar partida'],['open','Carregar partida'],['restart','Reiniciar']] as const){
     const b=bar.querySelector<HTMLElement>(`[aria-label="${label}"],[title="${label}"]`);if(b)b.dataset.menu=kind==='open'?'load':kind;
   }
-  if(pauseScreen)bar.append(iconButton('pause','Menu (Esc)',()=>openMenu(pauseScreen.id),{},true));
+  if(fixedPause)bar.append(iconButton('pause','Menu (Esc)',openPause,{},true));
+  else if(pauseScreen)bar.append(iconButton('pause','Menu (Esc)',()=>openMenu(pauseScreen.id),{},true));
   applyPause=value=>{if(value)parallels?.stop();start();};
   update();start();frame=requestAnimationFrame(loop);
   if(pending){const id=pending;pending='';queueMicrotask(()=>void run(id));}
@@ -288,7 +310,7 @@ export function simView(app:App):Node[]{
       usedIn:item=>doc.rules.objectTypes.filter(t=>t.interactions.some(a=>a.requires.some(r=>r.item===item))).map(t=>t.label),
       people:()=>{const g=game!,state=g.sim.state();return g.characters().filter(c=>!c.hidden&&(g.observer||c.id!==g.playerId)).map(c=>{
         const agent=state.agents[c.id],model=g.modelOf(c.id);
-        return {id:c.id,name:c.name,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,talks:!!g.talkTo(c.id),
+        return {id:c.id,name:c.name,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,talks:!!g.talkTo(c.id),important:!!g.talkTo(c.id)?.important,
           skills:Object.entries(agent?.skills??{}).map(([name,xp])=>({id:name,name,xp,level:skillLevel(xp)})),
           needs:doc.rules.attributes.map(a=>({name:a.id,value:agent?.attributes[a.id]??a.initial,max:a.max}))};});},
       anchor:id=>{const g=game!,who=shown.get(id),box=canvas.getBoundingClientRect(),frame=viewport.getBoundingClientRect();
@@ -300,6 +322,8 @@ export function simView(app:App):Node[]{
       selected:()=>game!.attending??undefined,select:id=>{selected=id;choose(id);},release:()=>release(),
       talk:id=>{const t=game!.talkTo(id);if(t)void run(t.eventId,t.owner);},
       openMenu:openPause,error:e=>app.message(e),
+      menu:{save:()=>{try{saveNow();}catch(e){app.message(e);}},resume:()=>{paused=false;start();},
+        exit:app.player?{label:'Sair para o início',run:()=>{if(confirm('Sair? O que não foi salvo se perde.'))location.reload();}}:{label:'Sair do teste',run:stopTest}},
       buy:(currency,offer,to)=>game!.buyItem(currency,offer,to),
       blocked:()=>menu.open||eventRunning()||!!document.querySelector('dialog[open]')});
     // shop.open events use the same shop, money and containers as the HUD.
@@ -308,7 +332,7 @@ export function simView(app:App):Node[]{
   }
   // The dark margin around the map also counts as "outside".
   viewport.addEventListener('pointerdown',e=>{if(e.target===viewport)release();});
-  const startup=doc.recipes.find(r=>r.id===doc.project.scene.startEffectsId);
+  const startup=findRecipe(doc.recipes,doc.project.scene.startEffectsId??'');
   if(startup?.steps.some(s=>s.action==='weather.set'&&s.weather==='rain'))
     requestAnimationFrame(()=>{stopStorm=startStorm(viewport,()=>paused);});
   return [h('div',{className:'stage play-stage'},bar,viewport,h('p',{className:'muted'},'Usa os controles definidos em Sistemas; duas direções juntas andam na diagonal, Esc pausa. Toque e clique para andar: no ▶ Play.'),menu),h('div',{className:'panel debug'},h('h3',{},'Debug'),info,logList)];

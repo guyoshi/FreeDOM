@@ -127,7 +127,9 @@ function apply(p:Project,c:Parsed){
     }
     case 'entity.behavior':{
       const e=s.entities.find(x=>x.id===c.id);if(!e)throw Error('Personagem inexistente: '+c.id);
-      if(c.behavior&&c.behavior.type!=='fixed')e.behavior=c.behavior;else delete e.behavior;break;
+      // "Fixed" is only worth storing when the character would otherwise move by itself.
+      const standard=p.characters?.find(m=>m.id===e.model)?.behavior;
+      if(c.behavior&&(c.behavior.type!=='fixed'||standard&&standard.type!=='fixed'))e.behavior=c.behavior;else delete e.behavior;break;
     }
     case 'object.place':{
       s.objects=(s.objects??[]).filter(o=>o.id!==c.id&&key(o)!==key(c));

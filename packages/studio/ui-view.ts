@@ -1,4 +1,5 @@
-/** Screens editor: theme, position, text and animation over a live preview. Building is meant for AI/CLI. */
+/** Screens gallery: every screen of the game previewed without playing. Screens are built by AI/CLI;
+ * the widget editor stays available as an advanced mode. */
 import {anchors,animations,editUi,themes,uiOf,defaultUi,messagesOf,stylesOf,lookOf,defaultStyles,confirmIcons} from '../core/ui.ts';
 import type {Look,MessageStyle} from '../core/ui.ts';
 import {voices} from '../core/characters.ts';
@@ -9,17 +10,60 @@ import {mobileEnabled} from '../core/model.ts';
 import {renderScreen,applyTheme} from '../runtime-phaser/ui.ts';
 import type {UiData} from '../runtime-phaser/ui.ts';
 import '../runtime-phaser/ui.css';
+import {mountHud} from '../runtime-phaser/game-hud.ts';
+import {newStore,sell,buy,transfer} from '../core/storage.ts';
 import {history} from './store.ts';
 import {h,iconButton,select} from './dom.ts';
 import {uniqueId} from './systems-view.ts';
 import type {App} from './main.ts';
-let current='hud',editing='';
+let current='hud',editing='',advanced=false,dialogs=false;
+/** Screens written in the engine itself (game-hud.ts). */
+const fixedScreens=[
+  ['hud','HUD (jogo)','Sempre visível durante o jogo.'],
+  ['inventory','Inventário','Botão da mochila · tecla I · X no controle.'],
+  ['warehouse','Armazém','Abre pelo Inventário · tecla Y · Y no controle.'],
+  ['people','Moradores','Botão de pessoas na HUD.'],
+  ['person','Ficha do morador','Pela lista de Moradores ou pelo cartão do personagem.'],
+  ['shop','Loja','Abre por um evento, com o comando de loja.'],
+  ['pause','Pausa','Esc, botão + do controle, ou ao sair da janela.'],
+  ['settings','Configurações','Pelo menu de Pausa.']
+] as const;
+let hud:ReturnType<typeof mountHud>|undefined;
+export function stopUiView(){hud?.dispose();hud=undefined;}
+/** A HUD over sample data: nothing here touches the project or a save. */
+function hudPreview(app:App,which:string):HTMLElement{
+  const {project,rules}=history.current,economy=project.economy!,settings=project.hud??{};
+  const box=h('div',{className:'ui-frame ui-hud'});
+  requestAnimationFrame(()=>{
+    if(!box.isConnected)return;
+    stopUiView();
+    let store=newStore(economy),speed=0,paused=false,selected:string|undefined;
+    const people=(project.characters??[]).map((c,i)=>({id:c.id,name:c.name,portrait:c.portrait,activity:i?'Descansando':'Regando a horta',progress:i?undefined:.6,talks:i===1,important:false,
+      skills:[],needs:rules.attributes.map(a=>({name:a.id,value:a.initial,max:a.max}))}));
+    const mounted=mountHud(box,{economy,colors:settings.colors,peopleLabel:settings.peopleLabel,skills:settings.skills??[],store:()=>store,
+      transfer:(from,moves)=>{store=transfer(store,economy,from,moves);},sell:(from,item,count)=>{store=sell(store,economy,from,item,count);},
+      buy:(currency,offer,to)=>{store=buy(store,economy,currency,offer,to);},usedIn:()=>[],people:()=>people,anchor:()=>undefined,
+      clock:()=>({day:1,hour:8}),paused:()=>paused,togglePause:()=>{paused=!paused;},speed:()=>speed,setSpeed:i=>{speed=i;},
+      selected:()=>selected,select:id=>{selected=id;},release:()=>{selected=undefined;},talk:()=>app.message('No jogo, começa a conversa.'),
+      openMenu:()=>{},error:e=>app.message(e),blocked:()=>false,
+      menu:{save:()=>app.message('No jogo, salva a partida.'),resume:()=>{},exit:{label:'Sair para o início',run:()=>app.message('No jogo, sai da partida.')}}});
+    hud=mounted;
+    if(which==='shop'){
+      const currency=economy.currencies[0]?.id;
+      const offers=economy.items.filter(i=>i.price).slice(0,6).map(i=>({item:i.id,name:i.name,price:i.price!,count:1}));
+      if(currency&&offers.length)void mounted.openShop({title:'Loja (exemplo)',currency,offers});else app.message('Sem itens com preço para mostrar a loja.');
+    }else if(which==='person')mounted.show('person',people[0]?.id??'');
+    else if(which!=='hud')mounted.show(which as 'inventory');
+  });
+  return box;
+}
 const anchorNames=['topo esquerdo','topo','topo direito','esquerda','centro','direita','baixo esquerdo','baixo','baixo direito'];
 const animationNames=['nenhuma','entrar deslizando','surgir','aparecer','pulsar','tremer'];
 export function uiView(app:App):Node[]{
   const {project,rules,recipes}=history.current,ui=uiOf(project),mobile=mobileEnabled(project);
   const run=(...commands:UiCommand[])=>app.commit(d=>{d.project.ui=editUi(uiOf(d.project),commands);});
-  const screen=ui.screens.find(s=>s.id===current)??ui.screens[0];current=screen?.id??'';
+  const fixed=project.economy?fixedScreens.find(s=>'hud:'+s[0]===current):undefined;
+  const screen=(fixed?undefined:ui.screens.find(s=>s.id===current)??ui.screens[0]) as (typeof ui.screens)[number];if(!fixed)current=screen?.id??'';
   const sample:UiData={name:project.scene.entities[0]?.name??'Jogador',map:project.scene.id,title:project.title,
     attributes:rules.attributes.map((a,i)=>({id:a.id,value:Math.round(a.max*(.8-i*.3%.6)),max:a.max})),inventory:{fruta:3,chave:1}};
   const frame=(label:string,className:string)=>{
@@ -30,7 +74,9 @@ export function uiView(app:App):Node[]{
   const color=(key:'panel'|'border'|'text'|'accent'|'button',label:string)=>h('label',{className:'row'},h('input',{type:'color',value:ui.theme[key],onchange:e=>run({type:'theme.set',theme:{[key]:(e.target as HTMLInputElement).value}})}),label);
   const theme=h('div',{className:'panel'},h('h2',{},'Plataformas'),
     h('label',{className:'switch'},h('input',{type:'checkbox',checked:mobile,onchange:()=>app.commit(d=>{d.project.platforms={mobile:!mobile};})}),h('strong',{},'Versão mobile'),h('small',{},mobile?'prévia de celular ligada':'só PC; sem prévia de celular')),
-    h('h2',{},'Tela'),
+    ...(project.economy?[h('h2',{},'Telas fixas da engine'),
+      ...fixedScreens.map(([id,name])=>h('button',{type:'button',className:'item',textContent:name,ariaPressed:String('hud:'+id===current),onclick:()=>{current='hud:'+id;app.render();}}))]:[]),
+    h('h2',{},'Telas do projeto'),
     ...ui.screens.map(s=>h('button',{type:'button',className:'item',textContent:s.name,ariaPressed:String(s.id===screen?.id),onclick:()=>{current=s.id;app.render();}})),
     h('h2',{},'Tema'),h('div',{className:'row'},...Object.entries(themes).map(([name,t])=>h('button',{type:'button',textContent:name,onclick:()=>run({type:'theme.set',theme:t})}))),
     color('panel','Painel'),color('border','Borda'),color('text','Texto'),color('accent','Destaque'),color('button','Botão'),
@@ -53,7 +99,7 @@ export function uiView(app:App):Node[]{
     const id=uniqueId(type,ids);
     const widget:Widget|undefined=type==='text'?{id,type,text:'Texto'}:type==='bars'?{id,type}:type==='portrait'?{id,type}:type==='inventory'?{id,type,slots:4}:type==='button'?{id,type,label:'Continuar',action:{kind:'resume'}}
       :type==='event'&&recipes[0]?{id,type:'button',label:'Evento',action:{kind:'event',target:recipes[0].id}}:undefined;
-    if(widget)run({type:'widget.put',screen:screen.id,group:g.id,widget});else app.message('Crie antes um evento em História.');
+    if(widget)run({type:'widget.put',screen:screen.id,group:g.id,widget});else app.message('Crie antes um evento em Eventos.');
   };
   const groups=(screen?.groups??[]).map(g=>{
     const put=(group:Group)=>run({type:'group.put',screen:screen.id,group});
@@ -66,12 +112,15 @@ export function uiView(app:App):Node[]{
       select([['','+ componente'],['text','Texto'],['portrait','Retrato'],['bars','Barras'],['inventory','Inventário'],['button','Botão continuar'],['event','Botão de evento']],'',v=>add(g,v)));
   });
   const openers=controlsOf(project).actions.filter(a=>a.id==='menu'||!['up','down','left','right','interact','cancel','run'].includes(a.id));
+  if(fixed)return [theme,h('div',{className:'stage ui-editor'},h('div',{},h('h3',{},fixed[1]),h('p',{className:'muted'},fixed[2]),hudPreview(app,fixed[0]),
+    h('p',{className:'muted'},'Tela fixa, com dados de exemplo: dá para clicar sem alterar o projeto. Para mudar o visual, peça à IA. O tema ao lado vale só para as telas do projeto.')))];
   const editor=h('div',{},h('div',{className:'ui-previews'},frame('PC','ui-pc'),mobile?frame('Celular','ui-phone'):null),
     h('div',{className:'row'},iconButton('restart','Rever animações',()=>app.render(),{},true),
       screen?.kind==='menu'?h('label',{className:'row'},'Abre com',select([['','só por botão'],...openers.map(a=>[a.id,a.name] as const)],screen.openWith??'',v=>{const next={...screen};if(v)next.openWith=v;else delete next.openWith;run({type:'screen.put',screen:next});})):null,
       h('button',{type:'button',textContent:'Restaurar telas padrão',onclick:()=>{if(confirm('Trocar tema e telas pelo padrão? (Desfazer recupera)'))app.commit(d=>{d.project.ui=defaultUi();});}})),
-    ...groups,
-    screen?h('button',{type:'button',textContent:'+ Grupo',onclick:()=>run({type:'group.put',screen:screen.id,group:{id:uniqueId('grupo',ids),anchor:'bottom',direction:'column',panel:true,animation:{name:'fade',durationMs:260,delayMs:0},widgets:[]}})}):null);
+    h('details',{open:advanced,ontoggle:e=>{advanced=(e.target as HTMLDetailsElement).open;}},h('summary',{},'Modo avançado: editar componentes'),
+      ...groups,
+      screen?h('button',{type:'button',textContent:'+ Grupo',onclick:()=>run({type:'group.put',screen:screen.id,group:{id:uniqueId('grupo',ids),anchor:'bottom',direction:'column',panel:true,animation:{name:'fade',durationMs:260,delayMs:0},widgets:[]}})}):null));
   const m=messagesOf(ui);
   const set=(patch:Partial<typeof m>)=>run({type:'messages.set',messages:patch});
   const speaker=()=>{const box=editor.querySelector('.ui-pc')?.getBoundingClientRect();return box&&{x:box.left+box.width/2,y:box.top+box.height*.6};};
@@ -94,7 +143,7 @@ export function uiView(app:App):Node[]{
       else toasts.show('+1 fruta','success');
     }catch(e){app.message(e);}
   }});
-  const messages=h('div',{className:'step'},h('h3',{},'Diálogos'),
+  const messages=h('details',{className:'step',open:dialogs,ontoggle:e=>{dialogs=(e.target as HTMLDetailsElement).open;}},h('summary',{},'Diálogos e alertas'),h('h3',{},'Diálogos'),
     h('label',{className:'row'},'Editando',select([['','padrão do projeto'],...styles.map(s=>[s.id,'estilo: '+s.name] as const)],editing,v=>{editing=v;app.render();}),
       h('button',{type:'button',textContent:'+ Estilo',onclick:()=>{const name=prompt('Nome do novo estilo')?.trim();if(!name)return;const id=uniqueId('estilo',styles.map(s=>s.id));editing=id;saveStyle({id,name:name.slice(0,40)});}}),
       chosen&&m.styles?.some(s=>s.id===chosen.id)?h('button',{type:'button',textContent:defaultStyles.some(s=>s.id===chosen.id)?'Restaurar':'Excluir',onclick:()=>{set({styles:m.styles!.filter(s=>s.id!==chosen.id)});}}):null),

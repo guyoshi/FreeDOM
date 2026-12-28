@@ -1,23 +1,218 @@
+/** Effects screen: fixed engine effects and project effects, as steps you can see, edit and put to use. */
 import {history,scene,maps,entityIds} from './store.ts';
-import {validateRecipe} from '../core/events.ts';
+import type {Doc} from './store.ts';
+import {actionCatalogue,validateRecipe} from '../core/events.ts';
 import {validateWorkspace} from '../core/authoring.ts';
 import {editMap} from '../core/scene-editor.ts';
-import type {DraftRecipe} from '../core/event-editor.ts';
-import {initEffects} from './effects-view.ts';
+import {newStep,renameRecipe,usages} from '../core/event-editor.ts';
+import type {DraftRecipe,DraftStep} from '../core/event-editor.ts';
+import {builtinEffects,EFFECT_TARGET} from '../core/builtin-effects.ts';
+import {effectSchemas} from '../core/effects.ts';
+import {createPreview} from './effects-view.ts';
+import type {Preview} from './effects-view.ts';
+import {h,button,select} from './dom.ts';
 import type {App} from './main.ts';
-export function stopEffectsView(){}
+
+type Kind='screen'|'action';
+const allowed=new Set([...Object.keys(effectSchemas),'lighting.ambient','camera.shake','camera.flash','transition.fade','particles.burst','wait','custom.run','custom.clear']);
+const stepGroups:[string,[string,string][]][]=[
+ ['Cor e luz',[['filter.set','Cor da tela'],['lighting.ambient','Luz ambiente'],['lighting.point','Ponto de luz'],['lighting.follow','Luz que segue'],['lighting.shadows','Sombras'],['lighting.remove','Apagar luz']]],
+ ['Clima',[['weather.set','Clima'],['daynight.set','Ciclo dia/noite']]],
+ ['Câmera',[['camera.shake','Tremor'],['camera.flash','Clarão'],['transition.fade','Escurecer/clarear'],['scene.transition','Trocar de cena']]],
+ ['Partículas',[['particles.burst','Partículas'],['material.set','Brilho/visual no alvo']]],
+ ['Som',[['audio.play','Som'],['audio.stop','Parar som'],['audio.crossfade','Trocar música'],['audio.mix','Volume geral']]],
+ ['Tempo',[['wait','Espera']]],
+ ['Sob medida',[['custom.run','Sob medida'],['custom.clear','Limpar sob medida']]],
+ ['Limpeza',[['fx.clear','Limpar tudo']]]
+];
+const stepName=new Map(stepGroups.flatMap(g=>g[1]));
+const labels:Record<string,string>={targetId:'Em quem',entityId:'Em quem',material:'Visual',mask:'Onde',sync:'Seguir o tempo do jogo',cueId:'Arquivo de som',soundId:'Canal',bus:'Grupo',volume:'Volume',loop:'Repetir',lightId:'Nome da luz',x:'Posição X',y:'Posição Y',radius:'Alcance (px)',color:'Cor',intensity:'Intensidade',weather:'Tipo',filter:'Filtro',strength:'Força',count:'Quantidade',durationMs:'Duração (s)',direction:'Direção',enabled:'Ligado',dayLengthMs:'Um dia dura (s)',startHour:'Começa às (hora)',opacity:'Opacidade',style:'Estilo',sceneId:'Cena',offsetX:'Ajuste X',offsetY:'Ajuste Y',name:'Efeito sob medida'};
+const words:Record<string,string>={full:'Inteiro',top:'Parte de cima',bottom:'Parte de baixo',left:'Lado esquerdo',right:'Lado direito',none:'Nenhum',rain:'Chuva',snow:'Neve',dust:'Poeira',vignette:'Vinheta',grayscale:'Preto e branco',sepia:'Sépia',pixelate:'Pixelado',blur:'Desfoque',bloom:'Brilho difuso',barrel:'Lente curva',bokeh:'Bokeh',water:'Água',heat:'Calor',wind:'Vento',fog:'Névoa',crt:'TV antiga',dissolve:'Dissolver',glow:'Brilho',in:'Clarear',out:'Escurecer',music:'Música',ambience:'Ambiente',sfx:'Efeitos',voice:'Voz',master:'Geral',crossfade:'Mistura',fade:'Escurecer'};
+
+let kind:Kind='screen',chosen='fx-tempestade',step=0,who='',preview:Preview|undefined,previewKey='',status='';
+export function stopEffectsView(){preview?.sleep();}
+
+const isEffect=(r:DraftRecipe)=>/^(fx|efeito)-/.test(r.id)||r.steps.length>0&&r.steps.every(s=>allowed.has(s.action))&&r.steps.some(s=>s.action!=='wait'&&s.action!=='custom.run');
+const kindOf=(steps:readonly DraftStep[]):Kind=>steps.some(s=>'entityId'in s||'targetId'in s)?'action':'screen';
+type Item={id:string;name:string;kind:Kind;fixed:boolean;steps:DraftStep[]};
+function items(doc:Doc):Item[]{
+ const own=doc.recipes.filter(isEffect).map(r=>({id:r.id,name:builtinEffects.find(e=>e.id===r.id)?.name??r.id,kind:kindOf(r.steps),fixed:false,steps:r.steps}));
+ const fixed=builtinEffects.filter(e=>!own.some(o=>o.id===e.id)).map(e=>({id:e.id,name:e.name,kind:e.kind,fixed:true,steps:structuredClone(e.steps) as unknown as DraftStep[]}));
+ return [...fixed,...own];
+}
+const slug=(text:string)=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/^[^a-z]+|-+$/g,'');
+const free=(base:string,used:Set<string>)=>{let id=base,n=2;while(used.has(id))id=base+'-'+n++;return id;};
+
 export function effectsView(app:App):Node[]{
- const doc=history.current,map=scene(doc.project);
- const root=document.createElement('div');root.innerHTML='<main class="sprites-embed"><aside class="sidebar"><h1>Efeitos e áudio</h1><label>Preset<select id="preset"></select></label><button id="load-preset">Carregar preset</button><h2>Adicionar ação</h2><label>Ação<select id="action"></select></label><div id="fields"></div><button id="test-action">Prévia da ação</button> <button id="add-action">Adicionar à sequência</button><details><summary>Áudio e material (avançado)</summary><h2>Áudio local</h2><label>ID do áudio<input id="cue" placeholder="ex.: chuva" value="cue"></label><label>Arquivo de áudio<input id="audio-file" type="file" accept="audio/*,.wav,.ogg,.mp3,.m4a"></label><button id="load-audio">Carregar áudio</button><p class="muted" id="audio-list">Nenhum áudio carregado. Use seus arquivos.</p><h2>Material com normal map</h2><label>Imagem difusa<input id="diffuse" type="file" accept="image/png,image/webp"></label><label>Normal map<input id="normal-map" type="file" accept="image/png,image/webp"></label><label>ID do material<input id="material-id" value="material"></label><button id="load-normal">Testar e guardar material</button></details><h2>Biblioteca do projeto</h2><div id="library"></div></aside>\n<section class="workspace"><h1>Prévia</h1><p id="map-title" class="muted"></p><div id="fx-game"></div><p id="metrics" class="muted"></p><div class="bar"><button id="play" class="primary">Executar sequência</button><button id="cancel">Cancelar</button><button id="clear">Limpar efeitos</button><button id="move-target">Mover alvo</button><button id="auto-pan">Deslocamento automático</button><button id="bench-report">Exportar métricas</button></div><p id="status" role="status">Iniciando a prévia…</p></section>\n<aside class="sidebar"><h1>Sequência</h1><label>ID da receita<input id="recipe-id" value="fx-custom"></label><div id="sequence"></div><button id="export">Exportar evento JSON</button><label id="startup-wrap" class="inline"><input id="startup" type="checkbox"> Efeitos iniciais do cenário</label><button id="save-scene">Salvar receita</button><label>Importar evento JSON<input id="import" type="file" accept=".json"></label></aside></main>';
- queueMicrotask(()=>initEffects(
-  {...doc.project,scene:map,maps:maps(doc.project).filter(m=>m.id!==map.id)},
-  doc.recipes.find(r=>r.id===map.startEffectsId),
-  (r:DraftRecipe,startup:boolean)=>{try{
-   validateRecipe(r,entityIds(doc.project),doc.recipes.filter(x=>x.id!==r.id));
-   if(doc.recipes.some(x=>x.id===r.id)&&!confirm('Substituir a receita '+r.id+'?'))return;
-   const recipes=[...doc.recipes.filter(x=>x.id!==r.id),r],project=startup?editMap(doc.project,map.id,[{type:'scene.effects.set',recipeId:r.id}]):doc.project;
-   validateWorkspace({schemaVersion:1,...doc,project,recipes});
-   app.commit(d=>{d.recipes=recipes;d.project=project;});app.message('Receita salva. Desfazer disponível.');
-  }catch(error){app.message(error);}}));
- return [root];
+ const doc=history.current,map=scene(doc.project),mapName=(map as {name?:string}).name??map.id;
+ const all=items(doc),list=all.filter(e=>e.kind===kind);
+ const current=list.find(e=>e.id===chosen)??list[0];chosen=current?.id??'';
+ step=Math.max(0,Math.min(step,(current?.steps.length??1)-1));
+ const ids=map.entities.map(e=>e.id);if(!ids.includes(who))who=ids[0]??'';
+ const used=new Set([...doc.recipes.map(r=>r.id),...builtinEffects.map(e=>e.id)]);
+
+ const say=(value:unknown)=>{status=value instanceof Error?value.message:String(value);const out=document.getElementById('fx-status');if(out)out.textContent=status;};
+ const commit=(change:(d:Doc)=>void)=>{
+  try{const next=structuredClone(history.current);change(next);
+   if(next.recipes.length)validateRecipe(next.recipes[0],entityIds(next.project),next.recipes.slice(1));
+   validateWorkspace({schemaVersion:1,...next});
+   status='';app.commit(change);
+  }catch(error){say(error);app.render();}
+ };
+
+ // The preview survives redraws; it is rebuilt only when what it draws changes.
+ const key=JSON.stringify([doc.project.id,map,doc.project.tilesets?.map(t=>t.id),doc.project.characters?.map(c=>c.id)]);
+ if(!preview||key!==previewKey){
+  preview?.destroy();previewKey=key;
+  preview=createPreview({...doc.project,scene:map,maps:maps(doc.project).filter(m=>m.id!==map.id)},{
+   message:say,
+   pick:(x,y)=>{const item=items(history.current).find(e=>e.id===chosen),s=item?.steps[step];
+    if(item&&!item.fixed&&s?.action==='lighting.point')commit(d=>{Object.assign(d.recipes.find(r=>r.id===item.id)!.steps[step],{x,y});});},
+   library:()=>app.render()
+  });
+  queueMicrotask(()=>preview!.start());
+ }else preview.wake();
+ const view=preview;
+
+ const show=()=>{if(!current)return;say('Rodando…');
+  const recipe={id:current.id,steps:current.steps} as never;
+  view.run(recipe,doc.recipes as never,who).then(()=>say('Pronto.'),e=>say(e instanceof Error&&e.name==='EventCancelled'?'Parado.':e));};
+
+ /* ---------- left: list, new, ask the AI, advanced ---------- */
+ const tab=(k:Kind,text:string)=>button(text,()=>{kind=k;chosen='';step=0;app.render();},{className:'fx-tab'+(kind===k?' on':'')});
+ const add=()=>{const id=free('efeito-'+(kind==='screen'?'tela':'acao'),used);
+  const first:DraftStep=kind==='screen'?{action:'filter.set',filter:'vignette',strength:.4}:{action:'particles.burst',entityId:EFFECT_TARGET,count:20,color:'#ffe66b'};
+  chosen=id;step=0;commit(d=>{d.recipes.push({id,steps:[first]});});};
+ const ask=h('textarea',{rows:3,placeholder:kind==='screen'?'Ex.: metade da tela em preto e branco, sumindo aos poucos':'Ex.: folhas caindo em volta de quem colheu',ariaLabel:'Pedir para a IA'});
+ const copyAsk=async()=>{
+  if(!ask.value.trim())return say('Escreva o que você quer primeiro.');
+  const text=`No projeto FreeDOM "${doc.project.title}" (${doc.project.id}), crie um efeito de ${kind==='screen'?'tela':'ação'}: ${ask.value.trim()}\n`+
+   `Grave como receita em "recipes" do arquivo do projeto, com id começando por "efeito-", usando as ações de docs/EFFECTS.md.`+
+   (kind==='action'?` Use "${EFFECT_TARGET}" como alvo, para valer em qualquer personagem ou objeto.`:'')+
+   ` Se faltar um passo pronto, crie uma extensão em packages/extensions e chame com "custom.run".`;
+  try{await navigator.clipboard.writeText(text);say('Pedido copiado. Cole na conversa com a IA.');}catch{ask.value=text;say('Copie o texto da caixa.');}
+ };
+ const file=(accept:string)=>h('input',{type:'file',accept});
+ const guard=(task:()=>unknown,done:string)=>async()=>{try{await task();say(done);}catch(e){say(e);}};
+ const audio=file('audio/*,.wav,.ogg,.mp3,.m4a'),cue=h('input',{value:'som',placeholder:'ex.: chuva'}),diffuse=file('image/png,image/webp'),normal=file('image/png,image/webp'),material=h('input',{value:'material'});
+ const imported=file('.json');
+ imported.onchange=async()=>{try{const f=imported.files?.[0];if(!f)return;if(f.size>1000000)throw Error('JSON grande demais');
+  const raw=JSON.parse(await f.text()),r=(Array.isArray(raw)&&raw.length===1?raw[0]:raw) as DraftRecipe;validateRecipe(r,ids);
+  if(r.steps.some(s=>!allowed.has(s.action)))throw Error('Esse JSON tem passos que não são de efeito.');
+  if(builtinEffects.some(e=>e.id===r.id))throw Error('Esse ID é de um efeito fixo da engine.');
+  if(doc.recipes.some(x=>x.id===r.id)&&!confirm('Substituir '+r.id+'?'))return;
+  kind=kindOf(r.steps);chosen=r.id;step=0;commit(d=>{d.recipes=[...d.recipes.filter(x=>x.id!==r.id),r];});}catch(e){say(e);}};
+ const exportJson=()=>{if(!current)return;const url=URL.createObjectURL(new Blob([JSON.stringify([{id:current.id,steps:current.steps}],null,2)+'\n'],{type:'application/json'}));
+  h('a',{href:url,download:current.id+'.json'}).click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+ const library=view.library();
+ const advanced=h('details',{className:'fx-advanced'},h('summary',{},'Avançado'),
+  h('label',{},'Nome do som',cue),h('label',{},'Arquivo de som',audio),button('Carregar som',guard(()=>view.loadAudio(audio.files?.[0],cue.value),'Som carregado.')),
+  h('p',{className:'muted'},library?library.audio.length?'Sons do projeto: '+library.audio.map(a=>a.id).join(', '):'Nenhum som no projeto ainda.':'A biblioteca precisa do servidor local (start.bat).'),
+  h('label',{},'Imagem do material',diffuse),h('label',{},'Normal map',normal),h('label',{},'Nome do material',material),
+  button('Testar e guardar material',guard(()=>view.loadMaterial([diffuse.files?.[0],normal.files?.[0]],material.value),'Material carregado.')),
+  ...(library?.materials.filter(m=>m.normal).map(m=>button('Usar material '+m.id,guard(()=>view.useMaterial(m.id),'Material em uso.')))??[]),
+  h('label',{},'Importar efeito (JSON)',imported),button('Exportar este efeito',exportJson),
+  button('Deslocar câmera sozinha',()=>{view.togglePan();}),
+  button('Exportar métricas',()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(view.report(),null,2)],{type:'application/json'}));h('a',{href:url,download:'freedom-benchmark.json'}).click();setTimeout(()=>URL.revokeObjectURL(url),1000);}),
+  h('p',{id:'metrics',className:'muted'}));
+ const left=h('aside',{className:'fx-col'},
+  h('h2',{},kind==='screen'?'Efeitos de tela':'Efeitos de ação'),
+  h('div',{className:'fx-list'},...list.map(e=>h('button',{type:'button',className:'fx-item'+(e.id===chosen?' on':''),onclick:()=>{chosen=e.id;step=0;app.render();}},
+   h('b',{},e.name),h('small',{},(e.fixed?'fixo':'do projeto')+' · '+e.steps.length+(e.steps.length>1?' passos':' passo'))))),
+  button('+ Novo efeito',add,{className:'fx-new'}),
+  h('div',{className:'fx-ask'},h('strong',{},'Pedir para a IA'),ask,button('Copiar pedido para a IA',copyAsk),h('small',{className:'muted'},'A IA monta os passos. Se faltar um passo pronto, cria um "Sob medida".')),
+  advanced);
+
+ /* ---------- middle: preview and steps ---------- */
+ const editSteps=(change:(steps:DraftStep[])=>void)=>commit(d=>{change(d.recipes.find(r=>r.id===current!.id)!.steps);});
+ const addStepSelect=h('select',{ariaLabel:'Adicionar passo',className:'fx-add'},h('option',{value:'',textContent:'+ Passo'}),
+  ...stepGroups.map(([group,entries])=>h('optgroup',{label:group},...entries.map(([value,textContent])=>h('option',{value,textContent})))));
+ addStepSelect.onchange=()=>{const action=addStepSelect.value;if(!action)return;
+  const s=newStep(action,{entityIds:ids,recipeIds:[],sceneIds:maps(doc.project).map(m=>m.id)});
+  if(action==='particles.burst')Object.assign(s,{entityId:EFFECT_TARGET,color:'#ffe66b'});
+  if(action==='material.set')Object.assign(s,{targetId:EFFECT_TARGET,material:'glow',strength:.6});
+  step=current!.steps.length;editSteps(steps=>{steps.push(s);});};
+ const chips=h('div',{className:'fx-chips'},...(current?.steps??[]).map((s,i)=>h('button',{type:'button',className:'fx-chip'+(i===step?' on':''),onclick:()=>{step=i;app.render();}},h('small',{},'Passo '+(i+1)),h('b',{},stepName.get(s.action)??s.action))),current&&!current.fixed?addStepSelect:null);
+ const whoSelect=select(ids.map(v=>[v,map.entities.find(e=>e.id===v)!.name] as [string,string]),who,v=>{who=v;});
+ const middle=h('section',{className:'fx-mid'},
+  h('div',{className:'fx-card fx-screen'},view.root,
+   h('div',{className:'fx-bar'},button('Ver efeito',show,{className:'primary'}),button('Parar',()=>{void view.clear().then(()=>say('Limpo.'));}),
+    kind==='action'?h('label',{className:'fx-inline'},'Testar em',whoSelect):null,h('span',{id:'fx-status',role:'status',className:'muted'},status))),
+  h('div',{className:'fx-card'},h('strong',{},'Passos, na ordem'),chips,current?.fixed?h('small',{className:'muted'},'Efeito fixo da engine: os passos não mudam. Duplique para editar.'):null));
+
+ /* ---------- right: the selected step and where the effect is used ---------- */
+ const right=h('aside',{className:'fx-col'});
+ if(current){
+  const s=current.steps[step],locked=current.fixed;
+  const set=(change:(s:DraftStep)=>void)=>editSteps(steps=>change(steps[step]));
+  const field=(label:string,control:Node)=>h('label',{className:'fx-field'},h('span',{},label),control);
+  if(!locked)right.append(field('Nome do efeito',h('input',{value:current.id,onchange:e=>{const to=slug((e.target as HTMLInputElement).value);const from=current.id;
+   if(!to||to===from)return app.render();if(used.has(to)){say('Já existe: '+to);return app.render();}
+   chosen=to;commit(d=>{renameRecipe(d.recipes,from,to);
+    for(const m of [d.project.scene,...d.project.maps??[]])if(m.startEffectsId===from)m.startEffectsId=to;
+    for(const t of d.rules.objectTypes)for(const i of t.interactions)if(i.effectId===from)i.effectId=to;});}})));
+  else right.append(h('h2',{},current.name));
+  if(s){
+   right.append(h('h3',{},stepName.get(s.action)??s.action));
+   const schema=actionCatalogue().find(a=>a.id===s.action)!.schema as {properties:Record<string,{type?:string;enum?:string[];minimum?:number;maximum?:number}>};
+   const form=h('fieldset',{disabled:locked});
+   for(const [name,p] of Object.entries(schema.properties)){
+    if(name==='action')continue;
+    const value=s[name],label=labels[name]??name;let control:Node;
+    if(name==='mask'&&s.action==='filter.set'){
+     const mask=value as {shape:string;x:number;y:number;width:number;height:number;invert?:boolean}|undefined;
+     form.append(field('Onde',select([['','Tela toda'],['rect','Retângulo'],['circle','Elipse']],mask?.shape??'',shape=>set(x=>{if(shape)x.mask={x:96,y:96,width:192,height:192,...mask,shape};else delete x.mask;}))));
+     if(mask){for(const [k,text] of [['x','Posição X'],['y','Posição Y'],['width','Largura'],['height','Altura']] as const)form.append(field(text,h('input',{type:'number',value:String(mask[k]),onchange:e=>set(x=>{(x.mask as typeof mask)[k]=(e.target as HTMLInputElement).valueAsNumber;})})));
+      form.append(field('Aplicar',select([['','Dentro da área'],['1','Fora da área']],mask.invert?'1':'',v=>set(x=>{(x.mask as typeof mask).invert=!!v;}))));}
+     continue;
+    }
+    if(name==='targetId'||name==='entityId'){
+     const others=name==='targetId'?[...ids,...(map.objects??[]).map(o=>o.id),...(map.props??[]).map(o=>o.id)]:ids;
+     control=select([[EFFECT_TARGET,'Quem usar o efeito'],...others.map(v=>[v,map.entities.find(e=>e.id===v)?.name??v] as [string,string])],String(value??''),v=>set(x=>{x[name]=v;}));
+    }else if(name==='sceneId')control=select(maps(doc.project).map(m=>[m.id,m.id] as [string,string]),String(value??''),v=>set(x=>{x[name]=v;}));
+    else if(name==='cueId'&&library?.audio.length)control=select(library.audio.map(a=>[a.id,a.id] as [string,string]),String(value??''),v=>set(x=>{x[name]=v;}));
+    else if(p.enum)control=select(p.enum.map(v=>[v,words[v]??v] as [string,string]),String(value??p.enum[0]),v=>set(x=>{x[name]=v;}));
+    else if(p.type==='boolean')control=select([['1','Sim'],['','Não']],value?'1':'',v=>set(x=>{x[name]=!!v;}));
+    else if(p.type==='number'&&['intensity','strength','volume','opacity'].includes(name)){
+     const max=s.action==='camera.shake'?.1:p.maximum??1,out=h('output',{textContent:String(value??0)});
+     control=h('span',{className:'fx-range'},h('input',{type:'range',min:'0',max:String(max),step:String(max/100),value:String(value??0),oninput:e=>{out.textContent=(e.target as HTMLInputElement).value;},onchange:e=>set(x=>{x[name]=Number((e.target as HTMLInputElement).value);})}),out);
+    }else if(p.type==='number'||p.type==='integer'){
+     const unit=name==='durationMs'||name==='dayLengthMs'?1000:1;
+     control=h('input',{type:'number',step:unit>1||p.type==='number'?'0.1':'1',value:value===undefined?'':String(Number(value)/unit),onchange:e=>{const n=(e.target as HTMLInputElement).valueAsNumber;if(Number.isFinite(n))set(x=>{x[name]=Math.round(n*unit*1000)/1000;});}});
+    }else if(name==='params')continue;
+    else control=h('input',{type:name==='color'?'color':'text',value:String(value??''),onchange:e=>set(x=>{x[name]=(e.target as HTMLInputElement).value;})});
+    form.append(field(label,control));
+   }
+   right.append(form);
+   if(!locked){
+    const move=(by:number)=>{const to=step+by;if(to<0||to>=current.steps.length)return;const from=step;step=to;editSteps(steps=>{steps.splice(to,0,...steps.splice(from,1));});};
+    right.append(h('div',{className:'fx-bar'},button('← Antes',()=>move(-1),{disabled:step===0}),button('Depois →',()=>move(1),{disabled:step===current.steps.length-1}),
+     button('Remover passo',()=>{const at=step;step=Math.max(0,at-1);editSteps(steps=>{steps.splice(at,1);});},{disabled:current.steps.length<2,className:'danger'})));
+   }
+  }
+  const duplicate=()=>{const id=free(slug(current.id.replace(/^fx-/,''))+'-copia',used);chosen=id;commit(d=>{d.recipes.push({id,steps:structuredClone(current.steps)});});};
+  const where:string[]=[...[doc.project.scene,...doc.project.maps??[]].filter(m=>m.startEffectsId===current.id).map(m=>'Liga ao entrar em '+m.id),...usages(doc.recipes,current.id).map(id=>'Evento '+id)];
+  const links=doc.rules.objectTypes.flatMap(t=>t.interactions.map(i=>({value:t.id+'/'+i.id,text:t.label+': '+i.label,effect:i.effectId})));
+  where.push(...links.filter(l=>l.effect===current.id).map(l=>'Ação '+l.text));
+  const uses=h('div',{className:'fx-uses'},h('strong',{},'Usar este efeito'));
+  if(kind==='screen'){
+   const on=map.startEffectsId===current.id;
+   uses.append(button(on?'Não ligar mais ao entrar em '+mapName:'Ligar sozinho ao entrar em '+mapName,()=>commit(d=>{d.project=editMap(d.project,map.id,[{type:'scene.effects.set',recipeId:on?null:current.id}]);})));
+  }
+  const events=doc.recipes.filter(r=>!isEffect(r));
+  uses.append(field('Num evento',select([['','Escolher evento…'],...events.map(r=>[r.id,r.id] as [string,string])],'',v=>{if(v)commit(d=>{d.recipes.find(r=>r.id===v)!.steps.push({action:'effect.run',effectId:current.id});});})));
+  if(kind==='action')uses.append(links.length?field('Numa ação do jogo',select([['','Escolher ação…'],...links.map(l=>[l.value,l.text] as [string,string])],'',v=>{if(!v)return;const [type,action]=v.split('/');
+    commit(d=>{d.rules.objectTypes.find(t=>t.id===type)!.interactions.find(i=>i.id===action)!.effectId=current.id;});})):h('small',{className:'muted'},'Crie ações em Sistemas → Objetos e ações.'));
+  for(const text of where)uses.append(h('small',{},'✓ '+text));
+  if(links.some(l=>l.effect===current.id))uses.append(button('Desligar das ações',()=>commit(d=>{for(const t of d.rules.objectTypes)for(const i of t.interactions)if(i.effectId===current.id)delete i.effectId;})));
+  right.append(uses,button('Duplicar para editar',duplicate));
+  if(!current.fixed)right.append(button('Excluir efeito',()=>{
+   if(where.length){say('Em uso: '+where.join(', '));return;}
+   if(!confirm('Excluir o efeito '+current.id+'?'))return;const id=current.id;chosen='';commit(d=>{d.recipes=d.recipes.filter(r=>r.id!==id);});
+  },{className:'danger'}));
+ }
+
+ const head=h('div',{className:'fx-head'},h('h1',{},'Efeitos'),h('div',{className:'fx-tabs'},tab('screen','Tela'),tab('action','Ação')),
+  h('span',{className:'muted'},kind==='screen'?'Muda a tela inteira e fica até ser limpo.':'Acontece uma vez, em alguém ou em algum ponto.'));
+ return [h('main',{className:'fx-page'},head,h('div',{className:'fx-body'},left,middle,right))];
 }

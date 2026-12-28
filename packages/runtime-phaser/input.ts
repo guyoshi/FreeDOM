@@ -1,6 +1,7 @@
 /** Turns keyboard, gamepad, mouse and touch into action presses. Plain browser APIs, no Phaser. */
 import type {Controls} from '../core/input.ts';
 import {actionsFor,padButton} from '../core/input.ts';
+import {playerPrefs} from './prefs.ts';
 const AXIS=.5;
 /** Which kind of device was used last, on <body data-device>: controller button hints only show for 'pad'. */
 export function useDevice(kind:'pad'|'keys'){if(typeof document!=='undefined'&&document.body.dataset.device!==kind)document.body.dataset.device=kind;}
@@ -9,7 +10,8 @@ function padCodes():Set<string>{
   for(const pad of navigator.getGamepads?.()??[]){
     if(!pad)continue;
     pad.buttons.forEach((b,i)=>{if(b.pressed)codes.add('pad:b'+padButton(pad.id,i));});
-    pad.axes.forEach((v,i)=>{if(Math.abs(v)>AXIS&&i<4)codes.add(`pad:a${i}${v<0?'-':'+'}`);});
+    const swap=playerPrefs().swapSticks;
+    pad.axes.forEach((v,i)=>{if(Math.abs(v)>AXIS&&i<4)codes.add(`pad:a${swap?(i+2)%4:i}${v<0?'-':'+'}`);});
   }
   return codes;
 }

@@ -77,3 +77,23 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh-sheet .gh-head{align-items:flex-start}
 .gh button.gh-cancel{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;border:2px solid var(--gk-ink);background:#fff}
 .gh-banner{pointer-events:auto}
+.gh .important{position:relative}
+.gh .important::after{content:'';position:absolute;right:-5px;top:-5px;width:11px;height:11px;border-radius:50%;background:#e5362b;border:2px solid #fff}
+/* Pausa e Configurações */
+.gh-window.gh-pause{width:420px;height:470px;top:calc(50% - 235px)}
+.gh-menu{display:flex;flex-direction:column;gap:14px}
+.gh .gh-menu .gh-pill{font-size:20px;padding:14px}
+.gh-window.gh-config{width:1000px;height:680px;top:calc(50% - 340px);gap:10px}
+.gh-window.gh-config+.gh-escape{display:none}
+.gh-settings{display:flex;gap:18px;min-height:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;padding:6px}
+.gh-setcol{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px}
+.gh-sec{font:600 20px Fredoka,sans-serif;margin-top:4px}
+.gh-set{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 12px;min-height:42px;flex:none;border:2px solid var(--gk-ink);border-radius:14px;background:#fff;font:800 15px Nunito,sans-serif;white-space:nowrap}
+.gh-set:focus-within{border:4px solid var(--gk-accent);box-shadow:0 0 0 3px var(--gk-ink)}
+.gh-opts{display:flex;gap:5px;align-items:center}
+.gh .gh-opt{padding:3px 10px;border-radius:99px;border:2px solid var(--gk-ink);background:#fff}
+.gh .gh-opt.on{background:var(--gk-accent)}
+.gh .gh-opt.step{width:28px;height:28px;padding:0}
+.gh .gh-opt:disabled{opacity:.45}
+.gh-volume{width:90px}
+.gh-level-n{min-width:20px;text-align:center}

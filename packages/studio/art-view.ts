@@ -1,11 +1,12 @@
 /** Art and sound: tileset pages (one PNG each), per-tile collision/layer and autotile blocks. */
 import {tilesetSchema} from '../core/tileset.ts';
-import {BASE_TILESET_ID} from '../core/base-tileset.ts';
-import {history,maps} from './store.ts';
+import {history} from './store.ts';
+import {isDefaultTileset,tilesetUses,removeTileset} from '../core/tileset-remove.ts';
+import {ILHA_BASE_ID,ILHA_BASE_PACK} from '../core/island-base-pack.ts';
 import {h,iconButton,select} from './dom.ts';
 import {drawTile,imageOf} from './canvas.ts';
 import {parseRef} from '../core/tileset.ts';
-import {packFromFiles,describePack} from '../core/tileset-pack.ts';
+import {packFromFiles,describePack,blobVariant} from '../core/tileset-pack.ts';
 import type {Project} from '../core/model.ts';
 import type {Tileset,TileProps} from '../core/tileset.ts';
 import type {App} from './main.ts';
@@ -42,6 +43,20 @@ export function tilePicker(app:App,project:Project,picked:()=>void,active=true,s
     h('div',{className:'sheetbox'},canvas));
 }
 let importSize=32;
+/** Small confirmation window; resolves true on the main button. */
+function ask(title:string,body:Node[],yes:string,danger=false):Promise<boolean>{
+  return new Promise(resolve=>{
+    const d=h('dialog',{className:'ask-box'});let ok=false;
+    d.append(h('h3',{},title),...body,h('div',{className:'row'},h('button',{type:'button',className:danger?'danger':'go',textContent:yes,onclick:()=>{ok=true;d.close();}}),h('button',{type:'button',textContent:'Cancelar',onclick:()=>d.close()})));
+    d.onclose=()=>{d.remove();resolve(ok);};document.body.append(d);d.showModal();
+  });
+}
+async function dropTileset(app:App,id:string,name:string){
+  const uses=tilesetUses(history.current.project,id);
+  if(uses&&!await ask('Tem certeza?',[h('p',{},'"'+name+'" está em uso ('+uses+(uses>1?' tiles e objetos':' tile ou objeto')+' nos mapas). Remover apaga todos eles. Dá para desfazer com Ctrl+Z.')],'Remover e apagar',true))return;
+  if(selection.tileset===id)selection.tileset='';
+  if(app.commit(d=>removeTileset(d.project,id)))app.message('"'+name+'" removido.');
+}
 function readImage(file:File):Promise<{url:string;width:number;height:number}>{
   return new Promise((resolve,reject)=>{
     if(!/^image\/(png|webp)$/.test(file.type))return reject(Error('Use uma imagem PNG ou WebP.'));
@@ -59,6 +74,8 @@ export function artView(app:App):Node[]{
   const input=h('input',{type:'file',accept:'image/png,image/webp',multiple:true,hidden:true});
   input.onchange=async()=>{
     const files=Array.from(input.files??[]);input.value='';if(!files.length)return;
+    const size=select([['16','16 px'],['24','24 px'],['32','32 px'],['48','48 px'],['64','64 px']],String(importSize),v=>{importSize=Number(v);});
+    if(!await ask('Importar PNG',[h('label',{},'Tamanho do tile',size)],'Importar'))return;
     try{
       const imported:Tileset[]=[];let n=1;
       for(const file of files){
@@ -85,56 +102,60 @@ export function artView(app:App):Node[]{
       app.message('"'+pack.name+'" importado: '+describePack(pack)+'.');
     }catch(e){app.message(e);}
   };
-  const size=select([['16','16 px'],['24','24 px'],['32','32 px'],['48','48 px'],['64','64 px']],String(importSize),v=>{importSize=Number(v);});
+  const listed=[...(project.packs??[]).map(p=>({id:p.id,name:p.id===ILHA_BASE_ID?ILHA_BASE_PACK.name:p.name,info:describePack(p)})),
+    ...sets.map(t=>({id:t.id,name:t.name,info:'PNG · '+t.columns*t.rows+' tiles de '+t.tileSize+' px'}))]
+    .sort((a,b)=>Number(isDefaultTileset(b.id))-Number(isDefaultTileset(a.id)));
   const add=h('div',{className:'panel'},h('h2',{},'Tilesets'),
-    h('h3',{},'Pacote pronto (feito pela IA)'),h('p',{className:'muted'},'Selecione o tileset.json e todos os PNG: chão, caminhos, enfeites e objetos já entram configurados.'),
-    iconButton('import','Importar pacote',()=>packInput.click(),{className:'go'},true),packInput,
-    ...(project.packs??[]).map(p=>h('div',{className:'row'},h('span',{},p.name+': '+describePack(p)),
-      h('button',{type:'button',className:'danger',onclick:()=>{if(confirm('Remover o tileset "'+p.name+'" do projeto? Mapas que usam ele perdem esses materiais/objetos. Ctrl+Z desfaz.'))
-        app.commit(d=>{d.project.packs=(d.project.packs??[]).filter(x=>x.id!==p.id);});}},'Remover'))),
-    h('h3',{},'PNG solto (configurar à mão)'),h('p',{className:'muted'},'Projeto sem pacote já vem com a Base do FreeDOM. Importe quantos PNG quiser e escolha qual usar na hora de pintar.'),
-    h('label',{},'Tamanho do tile',size),iconButton('import','Importar tileset(s) PNG',()=>input.click(),{className:'go'},true),input,
-    h('p',{className:'muted'},'Sprites e efeitos ficam nas abas próprias do Studio.'));
+    h('div',{className:'row tileset-import'},iconButton('import','Importar pacote',()=>packInput.click(),{className:'go'},true),iconButton('import','Importar PNG',()=>input.click(),{className:'go'},true)),
+    packInput,input,
+    ...listed.map(t=>h('div',{className:'tileset-item'},h('div',{},h('strong',{},t.name),h('small',{className:'muted'},(isDefaultTileset(t.id)?'padrão · ':'')+t.info)),
+      isDefaultTileset(t.id)?null:h('button',{type:'button',className:'tileset-x',title:'Remover '+t.name,ariaLabel:'Remover '+t.name,textContent:'✕',onclick:()=>dropTileset(app,t.id,t.name)}))));
 
-  // Bulk passability, RPG Maker style: click cycles X (blocks) -> O (walk over) -> star (above, walk behind).
-  const bulkPanel=h('div',{className:'panel'},
-    h('h3',{},'Passagem em massa'),
-    h('div',{className:'bulk-grid'},...(project.packs??[]).flatMap(pack=>pack.props.map(def=>{
+  // Left: every object tile, name + mode icons; click an icon, it lights up.
+  const modes=[['base','▄','Base'],['full','■','Inteiro'],['none','○','Nenhuma'],['pass','☆','Libera']] as const;
+  const leftPanel=h('div',{className:'panel art-left'},h('h3',{},'Objetos'),
+    ...(project.packs??[]).flatMap(pack=>pack.props.map(def=>{
       const mode=def.collision??(def.ground||def.solid===false?'none':'base');
-      const symbol=mode==='none'?'O':mode==='pass'||def.over?'☆':'X';
+      const setMode=(id:string)=>app.commit(d=>{const dd=d.project.packs!.find(p=>p.id===pack.id)!.props.find(x=>x.id===def.id)!;
+        dd.collision=id as typeof dd.collision;dd.over=id==='pass';dd.ground=id==='none';dd.solid=id==='base'||id==='full';dd.mask=undefined;});
       const image=pack.images.find(im=>im.id===def.image);
-      const thumb=h('span',{className:'thumb'});
-      if(image){const scale=Math.min(48/(def.w*pack.tileSize),48/(def.h*pack.tileSize));
+      const thumb=h('span',{className:'thumb bulk-obj'});
+      if(image){const scale=Math.min(36/(def.w*pack.tileSize),36/(def.h*pack.tileSize));
+        thumb.style.width=Math.round(def.w*pack.tileSize*scale)+'px';
+        thumb.style.height=Math.round(def.h*pack.tileSize*scale)+'px';
+        thumb.style.margin='0 '+Math.round((36-def.w*pack.tileSize*scale)/2)+'px';
+        thumb.style.backgroundImage='url('+image.src+')';
+        thumb.style.backgroundSize=Math.round(image.columns*pack.tileSize*scale)+'px auto';
+        thumb.style.backgroundPosition=Math.round(-def.x*pack.tileSize*scale)+'px '+Math.round(-def.y*pack.tileSize*scale)+'px';}
+      return h('div',{className:'bulk-row'},thumb,
+        h('input',{className:'bulk-name bulk-edit',value:def.name,title:'Nome do objeto',
+          onchange:e=>{const name=(e.target as HTMLInputElement).value.trim();if(name)app.commit(d=>{d.project.packs!.find(p=>p.id===pack.id)!.props.find(x=>x.id===def.id)!.name=name;});}}),
+        h('div',{className:'bulk-modes'},...modes.map(([id,glyph,label])=>
+          h('button',{type:'button',title:label,className:mode===id?'on':'',onclick:()=>setMode(id)},glyph))));
+    })));
+  // Middle: ground/path tiles with X or O over the art, name below.
+  const middlePanel=h('div',{className:'panel art-middle'},h('h3',{},'Chão e caminhos'),
+    h('div',{className:'bulk-grid'},...(project.packs??[]).flatMap(pack=>pack.materials.map(def=>{
+      const mode=def.void?'void':def.blocked?'blocked':def.slow?'slow':'pass';
+      const symbol=mode==='void'?'∅':mode==='blocked'?'X':mode==='slow'?'~':'O';
+      const image=pack.images.find(im=>im.id===def.image);
+      const thumb=h('span',{className:'thumb bulk-ground'});
+      if(image){const idx=def.variants+blobVariant(def.overlay?0:255),scale=40/pack.tileSize;
         thumb.style.backgroundImage='url('+image.src+')';
         thumb.style.backgroundSize=(image.columns*pack.tileSize*scale)+'px auto';
-        thumb.style.backgroundPosition=(-def.x*pack.tileSize*scale+(48-def.w*pack.tileSize*scale)/2)+'px '+(-def.y*pack.tileSize*scale+(48-def.h*pack.tileSize*scale)/2)+'px';}
-      const setMode=(id:string)=>app.commit(d=>{const dd=d.project.packs!.find(p=>p.id===pack.id)!.props.find(x=>x.id===def.id)!;
-        dd.collision=id as typeof dd.collision;dd.over=id==='pass';dd.mask=undefined;});
+        thumb.style.backgroundPosition=(-(idx%image.columns)*pack.tileSize*scale)+'px '+(-Math.floor(idx/image.columns)*pack.tileSize*scale)+'px';}
+      const setMode=(id:string)=>app.commit(d=>{const dd=d.project.packs!.find(p=>p.id===pack.id)!.materials.find(x=>x.id===def.id)!;
+        dd.blocked=id==='blocked'||id==='void';dd.slow=id==='slow';dd.void=id==='void';});
       return h('div',{className:'bulk-cell'},
         h('button',{type:'button',className:'bulk-main',title:def.name,
-          onclick:()=>setMode(symbol==='X'?'none':symbol==='O'?'pass':'base')},
-          thumb,h('span',{className:'bulk-symbol'},symbol),h('span',{},def.name)),
-        h('div',{className:'row bulk-modes'},...([['base','Base'],['full','Inteiro'],['none','Nenhuma'],['pass','Libera']] as const).map(([id,label])=>
-          h('button',{type:'button','aria-pressed':String(mode===id),onclick:()=>setMode(id)},label))));
+          onclick:()=>setMode(mode==='pass'?'blocked':mode==='blocked'?'slow':mode==='slow'?'void':'pass')},
+          h('span',{className:'bulk-art'},thumb,h('span',{className:'bulk-symbol bulk-over'},symbol))),
+        h('input',{className:'bulk-edit bulk-center',value:def.name,title:'Nome do tile',
+          onchange:e=>{const name=(e.target as HTMLInputElement).value.trim();if(name)app.commit(d=>{d.project.packs!.find(p=>p.id===pack.id)!.materials.find(x=>x.id===def.id)!.name=name;});}}),
+        h('div',{className:'row bulk-modes'},...([['pass','O','Passa'],['blocked','X','Bloqueia'],['slow','~','Lento'],['void','∅','Nada']] as const).map(([id,glyph,label])=>
+          h('button',{type:'button',title:label,className:mode===id?'on':'',onclick:()=>setMode(id)},glyph))));
     }))));
-  // Object collision, defined once on the prop: mode + optional manual 4x4 mask.
-  const propPanels=(project.packs??[]).flatMap(pack=>pack.props.map(def=>{
-    const mode=def.collision??(def.ground||def.solid===false?'none':'base');
-    const shape=def.mask??(mode==='full'||mode==='pass'?0xffff:mode==='base'?0xff00:0);
-    const setProp=(fn:(d:typeof def)=>void)=>app.commit(d=>{const dd=d.project.packs!.find(p=>p.id===pack.id)!.props.find(x=>x.id===def.id)!;fn(dd);});
-    const modes=[['base','Base'],['full','Inteiro'],['none','Nenhuma'],['pass','Libera']] as const;
-    const grid=h('div',{className:'mask-grid'},...Array.from({length:16},(_,b)=>{
-      const on=!!(shape&(1<<b));
-      return h('button',{type:'button',className:on?'mask-on':'',title:'Quadradinho '+(b+1),
-        onclick:()=>setProp(d=>{d.mask=on?shape&~(1<<b):shape|(1<<b);if(d.collision===undefined)d.collision=mode;})});
-    }));
-    return h('div',{className:'panel prop-collision'},
-      h('h3',{},def.name),
-      h('div',{className:'row'},...modes.map(([id,label])=>h('button',{type:'button','aria-pressed':String(mode===id),
-        onclick:()=>setProp(d=>{d.collision=id;d.mask=undefined;})},label))),
-      h('details',{},h('summary',{},'Máscara manual 4×4'),grid));
-  }));
-  if(!set)return [add,bulkPanel,h('div',{className:'stage'},h('p',{},'Sem tilesets.'))];
+  if(!set)return [h('div',{className:'art-layout'},leftPanel,middlePanel,add)];
   const change=(fn:(t:Tileset)=>void)=>app.commit(d=>{fn(d.project.tilesets!.find(t=>t.id===set.id)!);});
   const block=()=>Array.from({length:selection.w*selection.h},(_,i)=>selection.index+Math.floor(i/selection.w)*set.columns+i%selection.w);
   const props:TileProps=set.tiles[String(selection.index)]??{};
@@ -151,7 +172,6 @@ export function artView(app:App):Node[]{
   const big=h('canvas',{width:128,height:128,className:'preview'});const bg=big.getContext('2d')!;bg.imageSmoothingEnabled=false;
   const drawBig=()=>drawTile(bg,set,selection.index,0,0,128);imageOf(set).addEventListener('load',drawBig);drawBig();
   const presets:[string,number][]=[['Livre',0],['Bloqueado',0xffff],['Metade de baixo',0xff00],['Metade de cima',0x00ff],['Diagonal ◣',0xf731],['Diagonal ◢',0xfec8]];
-  const used=()=>maps(project).some(m=>[m.tiles,m.details,m.above].some(l=>l?.some(r=>parseRef(r)?.tileset===set.id))||m.props?.some(p=>p.tileset===set.id));
   const side=h('div',{className:'panel'},h('h2',{},`Tile ${selection.index}`+(selection.w*selection.h>1?` (+${selection.w*selection.h-1})`:'')),
     h('div',{className:'maskbox'},big,grid),
     h('div',{className:'row'},...presets.map(([label,mask])=>toggle(label,(props.mask??0)===mask,()=>update(p=>({...p,mask}))))),
@@ -163,8 +183,7 @@ export function artView(app:App):Node[]{
       change(t=>{t.autotiles.push({name:`Auto ${t.autotiles.length+1}`,index:selection.index});});
     },{},true),
     ...set.autotiles.map((a,i)=>h('div',{className:'item'},h('input',{value:a.name,ariaLabel:'Nome do autotile',onchange:e=>{const name=(e.target as HTMLInputElement).value.trim();if(name)change(t=>{t.autotiles[i].name=name;});}}),iconButton('trash','Remover autotile',()=>change(t=>{t.autotiles.splice(i,1);})))));
-  const stage=h('div',{className:'stage'},h('div',{className:'row'},h('input',{value:set.name,ariaLabel:'Nome da página',onchange:e=>{const name=(e.target as HTMLInputElement).value.trim();if(name)change(t=>{t.name=name;});}}),
-    iconButton('trash','Remover página',()=>{if(set.id===BASE_TILESET_ID){app.message('A Base do FreeDOM faz parte do projeto e não é removida.');return;}if(used()){app.message('A página está em uso em algum mapa.');return;}app.commit(d=>{d.project.tilesets=d.project.tilesets!.filter(t=>t.id!==set.id);});})),
+  const stage=h('div',{className:'stage'},h('div',{className:'row'},h('input',{value:set.name,ariaLabel:'Nome da página',onchange:e=>{const name=(e.target as HTMLInputElement).value.trim();if(name)change(t=>{t.name=name;});}})),
     tilePicker(app,project,()=>{}));
-  return [add,bulkPanel,stage,side];
+  return [h('div',{className:'art-layout'},leftPanel,middlePanel,add),stage,side];
 }

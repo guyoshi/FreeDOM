@@ -10,7 +10,7 @@ import {effectsView,stopEffectsView} from './effects-embed.ts';
 import {castView} from './cast-view.ts';
 import {systemsView} from './systems-view.ts';
 import {artView} from './art-view.ts';
-import {uiView} from './ui-view.ts';
+import {uiView,stopUiView} from './ui-view.ts';
 import {startView} from './start-view.ts';
 import {spritesView} from './sprites-embed.ts';
 import {onImageLoad} from './canvas.ts';
@@ -43,13 +43,13 @@ const app:App={
   message(value){by('message').textContent=value instanceof Error?value.message:String(value);},
   go(next){tab=next;app.message('');app.render();},
   render(){
-    stopSimulation();stopEffectsView();app.repaint=undefined;
+    stopSimulation();stopEffectsView();stopUiView();app.repaint=undefined;
     // Keep the scroll position of side panels across redraws of the same tab.
     const scrolls=Array.from(by('view').querySelectorAll('.panel'),x=>x.scrollTop);
     by('view').className='view-'+tab;
     // Testing shows only the game: everything around it is hidden by the stylesheet.
     document.body.classList.toggle('playing',tab==='play');updateTestButton();
-    by('view').replaceChildren(...views[tab](app));
+    by('view').replaceChildren(...views[tab](app),...(tab==='sprites'?[h('button',{type:'button',className:'back-to-cast',textContent:'← Voltar a Personagens',onclick:()=>app.go('cast')})]:[]));
     by('view').querySelectorAll('.panel').forEach((x,i)=>{x.scrollTop=scrolls[i]??0;});
     by('view').querySelectorAll<HTMLElement>(':scope>.panel').forEach((panel,i)=>{
       const saved=Number(localStorage.getItem('freedom:panel:'+tab+':'+i));
@@ -100,7 +100,7 @@ addEventListener('keydown',e=>{
   if(key==='z'){e.preventDefault();if(e.shiftKey)redo();else undo();}
   else if(key==='y'){e.preventDefault();redo();}
 });
-const tabs:[Tab,string,string][]=[['scene','map','Mundo'],['cast','people','Personagens'],['events','book','História'],['systems','gear','Sistemas'],['screens','screens','Telas'],['art','art','Arte'],['effects','light','Efeitos'],['sprites','art','Sprites']];
+const tabs:[Tab,string,string][]=[['scene','map','Mundo'],['cast','people','Personagens'],['events','book','Eventos'],['systems','gear','Sistemas'],['screens','screens','Telas'],['art','art','Arte'],['effects','light','Efeitos']];
 by('tabs').append(...tabs.map(([id,i,label])=>{const b=iconButton(i,label,()=>app.go(id),{},true);b.dataset.tab=id;return b;}));
 // TESTAR turns into a red PARAR while the game runs; stopping goes back to where you were.
 let beforeTest:Tab='scene';

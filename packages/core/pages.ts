@@ -7,7 +7,7 @@ const id=z.string().regex(/^[a-z][a-z0-9_-]*$/).max(100);
 export const triggerKinds=['interact','touch','auto','parallel'] as const;
 export type TriggerKind=typeof triggerKinds[number];
 export const triggerNames:Record<TriggerKind,string>={interact:'Interagir',touch:'Encostar',auto:'Automático (uma vez ao ativar)',parallel:'Em paralelo (repete)'};
-export const pageSchema=z.strictObject({trigger:z.enum(triggerKinds),eventId:id.optional(),condition:conditionSchema.optional(),behavior:behaviorSchema.optional()});
+export const pageSchema=z.strictObject({trigger:z.enum(triggerKinds),eventId:id.optional(),condition:conditionSchema.optional(),behavior:behaviorSchema.optional(),/** Talk pages: the HUD adds a red dot to the speech balloon. */ important:z.boolean().optional()});
 export const pagesSchema=z.array(pageSchema).max(20).superRefine((pages,ctx)=>{
   for(const p of pages)if(p.condition)try{checkConditionBudget(p.condition);}catch(e){ctx.addIssue({code:'custom',message:(e as Error).message});}
 });

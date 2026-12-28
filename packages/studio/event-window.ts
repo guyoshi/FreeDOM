@@ -61,13 +61,13 @@ function draw(app:App){
   /** One plain "interact" page stays as the simple eventId; anything else becomes real pages.
       A new event is created in the same step, so one undo removes both. */
   const save=(next:Page[],newEvent?:string)=>{
-    const simple=!holder.pages?.length&&next.length===1&&next[0].trigger==='interact'&&!next[0].condition;
+    const simple=!holder.pages?.length&&next.length===1&&next[0].trigger==='interact'&&!next[0].condition&&!next[0].important;
     const command:SceneCommand=simple?{type:'event.attach',target:kind,id,eventId:next[0].eventId}:{type:'event.pages',target:kind,id,pages:next.length?next:null};
     return app.commit(d=>{if(newEvent)d.recipes.push({id:newEvent,steps:[]});d.project=editMap(d.project,mapId,[command]);});
   };
   const change=(patch:Partial<Page>,newEvent?:string)=>save(pages.map((p,j)=>{
     if(j!==index)return p;
-    const next={...p,...patch};for(const k of ['eventId','condition'] as const)if(next[k]===undefined)delete next[k];
+    const next={...p,...patch};for(const k of ['eventId','condition','important'] as const)if(next[k]===undefined)delete next[k];
     return next;
   }),newEvent);
   const freshId=()=>nextId('evento',recipes.map(r=>r.id));
@@ -98,6 +98,7 @@ function draw(app:App){
         h('div',{className:'row'},h('h3',{},'Página '+(index+1)),iconButton('trash','Remover página',()=>{open!.page=0;save(pages.filter((_,j)=>j!==index));})),
         h('label',{},'Gatilho',select(triggerKinds.map(k=>[k,triggerNames[k]] as const),page.trigger,v=>change({trigger:v as TriggerKind}))),
         h('label',{},'Quando'),conditionFields(page.condition,condition=>change({condition})),
+        ...(page.trigger==='interact'?[h('label',{},h('input',{type:'checkbox',checked:!!page.important,onchange:e=>change({important:(e.target as HTMLInputElement).checked||undefined})}),' Mensagem importante (bolinha vermelha)')]:[]),
         h('label',{},'Evento',select([['','nenhum'],...recipes.map(r=>[r.id,r.id] as const)],page.eventId??'',v=>change({eventId:v||undefined}))),
         h('h3',{},'Comandos'),
         ...(recipe?[...stepsEditor(app,recipe.id),recipe.steps.length?null:h('p',{className:'muted'},'Sem comandos. Adicione pela lista à direita.')]

@@ -1,3 +1,4 @@
+import {playerPrefs} from './prefs.ts';
 import Phaser from 'phaser';
 import {cancellable} from './cancellable.ts';
 import {LAYER} from './layers.ts';
@@ -21,10 +22,10 @@ export class Visuals {
     this.emitter.setDepth(LAYER.weather-1);
   }
   shake(duration:number,intensity:number,signal?:AbortSignal):Promise<void>{
-    const cam=this.scene.cameras.main;return cancellable(signal,done=>{cam.shake(Math.max(1,duration),intensity,true,(_c:unknown,p:number)=>{if(p>=1)done();});},()=>cam.shakeEffect.reset());
+    const cam=this.scene.cameras.main;return cancellable(signal,done=>{cam.shake(Math.max(1,duration),playerPrefs().motion?intensity:0,true,(_c:unknown,p:number)=>{if(p>=1)done();});},()=>cam.shakeEffect.reset());
   }
   flash(duration:number,color:string,signal?:AbortSignal):Promise<void>{
-    const c=rgb(color),cam=this.scene.cameras.main;return cancellable(signal,done=>{cam.flash(Math.max(1,duration),c.red,c.green,c.blue,true,(_c:unknown,p:number)=>{if(p>=1)done();});},()=>cam.flashEffect.reset());
+    const c=rgb(color),cam=this.scene.cameras.main;return cancellable(signal,done=>{cam.flash(Math.max(1,duration),...(playerPrefs().motion?[c.red,c.green,c.blue]:[0,0,0]) as [number,number,number],true,(_c:unknown,p:number)=>{if(p>=1)done();});},()=>cam.flashEffect.reset());
   }
   fade(direction:'in'|'out',duration:number,color:string,signal?:AbortSignal):Promise<void>{
     const c=rgb(color),cam=this.scene.cameras.main;

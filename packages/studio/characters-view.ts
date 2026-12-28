@@ -5,6 +5,10 @@ import {layouts,clipFor,directions,voices} from '../core/characters.ts';
 import type {Character,Layout,Sprite} from '../core/characters.ts';
 import {h,iconButton,select} from './dom.ts';
 import {imageOf} from './canvas.ts';
+import {history} from './store.ts';
+import {nextId} from './scene-view.ts';
+import {behaviorFields} from './cast-view.ts';
+import {swapSprite} from './sprite-import.ts';
 import type {App} from './main.ts';
 let layout:Layout='rpgmaker',columns=4,rows=4;
 export const runCharacters=(app:App,...commands:CharacterCommand[])=>app.commit(d=>{d.project=editCharacters(d.project,commands);});
@@ -69,7 +73,7 @@ function numbered(sprite:Sprite){
   if(img.complete)paint();img.addEventListener('load',paint);
   return h('div',{className:'sheetbox'},canvas);
 }
-export function characterDetail(app:App,model:Character,used:number,removed:()=>void):HTMLElement{
+export function characterDetail(app:App,model:Character,used:number,removed:()=>void,duplicated:(id:string)=>void):HTMLElement{
   const id=model.id,sprite=model.sprite;
   const put=(patch:Partial<Character>)=>runCharacters(app,{type:'character.put',character:{...model,...patch}});
   const sheet=(source:{image:string;width:number;height:number},how:Layout)=>runCharacters(app,{type:'character.sheet',id,...source,layout:how,columns,rows});
@@ -100,39 +104,44 @@ export function characterDetail(app:App,model:Character,used:number,removed:()=>
   const portrait=file('image/png,image/webp',false,async([f])=>{put({portrait:await portraitFrom(f)});});
   let adding='';
   const face=file('image/png,image/webp',false,async([f])=>{put({expressions:[...(model.expressions??[]).filter(e=>e.id!==adding),{id:adding,image:await portraitFrom(f)}]});});
-  const thumb=(src:string)=>h('img',{src,width:48,height:48,alt:''});
-  const talk=h('div',{},h('h3',{},'No diálogo'),
-    h('div',{className:'row'},model.portrait?thumb(model.portrait):h('span',{className:'muted'},sprite?'Sem retrato: a foto usa a cabeça do sprite.':'Sem retrato: a foto fica com a inicial.'),
-      iconButton('import','Retrato',()=>portrait.click(),{},true),model.portrait?iconButton('trash','Remover retrato',()=>without('portrait'),{},true):null),
-    ...(model.expressions??[]).map(e=>h('div',{className:'row'},thumb(e.image),h('span',{},e.id),iconButton('trash','Remover '+e.id,()=>put({expressions:model.expressions!.filter(x=>x!==e)})))),
-    iconButton('new','Expressão',()=>{const name=prompt('Nome da expressão (ex.: feliz, triste)')?.trim().toLowerCase();if(!name)return;
-      if(!/^[a-z][a-z0-9_-]*$/.test(name))return app.message('Use só letras sem acento, números, - e _.');adding=name;face.click();},{},true),
-    h('label',{},'Voz (som das letras)',select([['','a do estilo'],...voices.map((v,i)=>[v,['sem som','suave','blip','retrô','máquina de escrever'][i]] as [string,string])],model.voice??'',v=>v?put({voice:v as Character['voice']}):without('voice'))),
-    h('label',{},'Cor do nome',h('input',{type:'color',value:model.nameColor??'#ffc94d',onchange:e=>put({nameColor:(e.target as HTMLInputElement).value})}),
+  const thumb=(src:string)=>h('img',{src,width:56,height:56,alt:'',className:'portrait-thumb'});
+  const field=(label:string,...control:(Node|null)[])=>h('div',{className:'field'},h('span',{},label),...control);
+  const identity=h('div',{className:'card grow'},h('h3',{},'Identidade'),
+    field('Nome',h('input',{value:model.name,ariaLabel:'Nome',onchange:e=>{const name=(e.target as HTMLInputElement).value.trim();if(name)put({name});}})),
+    field('Foto no diálogo',model.portrait?thumb(model.portrait):h('small',{className:'muted'},sprite?'usa a cabeça do sprite':'usa a inicial'),
+      iconButton('import','Trocar',()=>portrait.click(),{},true),model.portrait?iconButton('trash','Remover retrato',()=>without('portrait')):null),
+    field('Voz das falas',select([['','a do estilo'],...voices.map((v,i)=>[v,['sem som','suave','blip','retrô','máquina de escrever'][i]] as [string,string])],model.voice??'',v=>v?put({voice:v as Character['voice']}):without('voice'))),
+    field('Cor do nome',h('input',{type:'color',value:model.nameColor??'#ffc94d',ariaLabel:'Cor do nome',onchange:e=>put({nameColor:(e.target as HTMLInputElement).value})}),
       model.nameColor?h('button',{type:'button',textContent:'do tema',onclick:()=>without('nameColor')}):null),
+    field('Expressões',...(model.expressions??[]).map(e=>h('button',{type:'button',className:'face',title:'Remover '+e.id,onclick:()=>put({expressions:model.expressions!.filter(x=>x!==e)})},thumb(e.image),h('small',{},e.id))),
+      iconButton('new','Expressão',()=>{const name=prompt('Nome da expressão (ex.: feliz, triste)')?.trim().toLowerCase();if(!name)return;
+        if(!/^[a-z][a-z0-9_-]*$/.test(name))return app.message('Use só letras sem acento, números, - e _.');adding=name;face.click();},{},true)),
     portrait,face);
-  return h('div',{className:'panel wide'},
-    h('h2',{},'Modelo: '+model.name),
-    h('p',{className:'muted'},`Usado por ${used} personagem(ns). O que mudar aqui vale para todos eles.`),
-    h('label',{},'Nome',h('input',{value:model.name,onchange:e=>{const name=(e.target as HTMLInputElement).value.trim();if(name)put({name});}})),
-    num('Velocidade (blocos por segundo)',model.speed,1,10,0.5,speed=>put({speed})),
-    num('Tamanho (1 = pixels do mapa)',model.scale,0.25,8,0.25,scale=>put({scale})),
-    h('h3',{},'Aparência'),
+  const look=h('div',{className:'card'},h('h3',{},'Aparência e animações'),
     sprite?preview(model,sprite):h('p',{className:'muted'},'Sem imagem: aparece como um círculo.'),
-    h('label',{},'Formato da spritesheet',select((Object.keys(layouts) as Layout[]).map(k=>[k,layouts[k].label] as const),layout,v=>{layout=v as Layout;app.render();})),
-    layout==='custom'?h('div',{className:'row'},num('Colunas',columns,1,32,1,v=>{columns=v;}),num('Linhas',rows,1,32,1,v=>{rows=v;})):null,
-    h('div',{className:'row'},iconButton('import','Escolher imagem',()=>image.click(),{},true),
-      iconButton('art','Do Estúdio de sprites',()=>studio.click(),{},true),
+    h('div',{className:'row'},iconButton('import','Trocar sprite',()=>swapSprite(model,made=>put({sprite:made})),{className:'go'},true),
       iconButton('person','Boneco provisório',()=>sheet(placeholder(['#4f86e0','#e0584f','#4fb06a','#b06ae0'][(Number(id.replace(/\D/g,''))||0)%4]),'rpgmaker'),{},true)),
-    image,studio,
-    sprite?num('Ponto dos pés (0 = topo, 1 = base)',sprite.anchor.y,0,1,0.01,y=>put({sprite:{...sprite,anchor:{x:sprite.anchor.x,y}}})):null,
-    sprite?h('div',{className:'row'},h('span',{className:'muted'},sprite.normal?'Normal map vinculado.':'Sem normal map (reage pouco à luz).'),
-      iconButton('import','Normal map',()=>normal.click(),{},true),
-      sprite.normal?iconButton('trash','Remover normal map',()=>runCharacters(app,{type:'character.normal',id,image:null}),{},true):null):null,
-    normal,
-    clips||null,
-    talk,
-    h('div',{className:'row'},iconButton('trash','Excluir modelo',()=>{
-      if(confirm(`Excluir "${model.name}"? ${used} personagem(ns) voltam a ser círculos.`)){removed();runCharacters(app,{type:'character.remove',id});}
-    },{},true)));
+    h('details',{},h('summary',{},'Imagem e quadros (avançado)'),
+      h('div',{className:'row'},iconButton('import','Escolher imagem sem conferir',()=>image.click(),{},true),iconButton('art','Ferramenta completa de recorte',()=>app.go('sprites'),{},true)),
+      field('Formato da spritesheet',select((Object.keys(layouts) as Layout[]).map(k=>[k,layouts[k].label] as const),layout,v=>{layout=v as Layout;app.render();})),
+      layout==='custom'?h('div',{className:'row'},num('Colunas',columns,1,32,1,v=>{columns=v;}),num('Linhas',rows,1,32,1,v=>{rows=v;})):null,
+      h('div',{className:'row'},iconButton('art','Trazer do Estúdio de sprites',()=>studio.click(),{},true)),
+      sprite?num('Ponto dos pés (0 = topo, 1 = base)',sprite.anchor.y,0,1,0.01,y=>put({sprite:{...sprite,anchor:{x:sprite.anchor.x,y}}})):null,
+      sprite?h('div',{className:'row'},h('span',{className:'muted'},sprite.normal?'Normal map vinculado.':'Sem normal map (reage pouco à luz).'),
+        iconButton('import','Normal map',()=>normal.click(),{},true),
+        sprite.normal?iconButton('trash','Remover normal map',()=>runCharacters(app,{type:'character.normal',id,image:null}),{},true):null):null,
+      clips||null),
+    image,studio,normal);
+  const moves=h('div',{className:'card moves'},h('h3',{},'Movimento padrão (cada mapa pode mudar)'),
+    ...behaviorFields(model.behavior,behavior=>behavior&&behavior.type!=='fixed'?put({behavior}):without('behavior')),
+    num('Velocidade (blocos por segundo)',model.speed,1,10,0.5,speed=>put({speed})),
+    num('Tamanho (1 = pixels do mapa)',model.scale,0.25,8,0.25,scale=>put({scale})));
+  return h('div',{className:'sheet'},
+    h('div',{className:'sheet-head'},h('h1',{},model.name),
+      iconButton('new','Duplicar',()=>{const copy=nextId('modelo',(history.current.project.characters??[]).map(m=>m.id));
+        duplicated(copy);runCharacters(app,{type:'character.put',character:{...structuredClone(model),id:copy,name:model.name+' (cópia)'}});},{},true),
+      iconButton('trash','Excluir',()=>{
+        if(confirm(`Excluir "${model.name}"? ${used} personagem(ns) voltam a ser círculos.`)){removed();runCharacters(app,{type:'character.remove',id});}
+      },{},true)),
+    identity,look,moves);
 }

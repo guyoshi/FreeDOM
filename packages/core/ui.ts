@@ -115,19 +115,18 @@ export function defaultUi():Ui{
   const button=(widgetId:string,label:string,kind:'resume'|'save'|'load'|'restart'):Widget=>({id:widgetId,type:'button',label,action:{kind}});
   return {theme:{...themes.Noite},screens:[
     {id:'hud',name:'HUD',kind:'hud',groups:[
-      {id:'status',anchor:'top-left',direction:'column',panel:true,animation:enter('slide'),widgets:[{id:'face',type:'portrait'},{id:'who',type:'text',text:'{nome}'},{id:'needs',type:'bars'}]},
-      {id:'bag',anchor:'top-right',direction:'column',panel:true,animation:enter('fade'),widgets:[{id:'items',type:'inventory',slots:4}]}
+      {id:'status',anchor:'top-left',direction:'column',panel:true,animation:enter('slide'),widgets:[{id:'face',type:'portrait'},{id:'who',type:'text',text:'{nome}'},{id:'needs',type:'bars'}]}
     ]},
     {id:'pause',name:'Pausa',kind:'menu',openWith:'menu',groups:[
       {id:'main',anchor:'center',direction:'column',panel:true,animation:enter('pop'),widgets:[{id:'title',type:'text',text:'Pausa',size:'title'},button('resume','Continuar','resume'),
-        {id:'open-bag',type:'button',label:'Inventário',action:{kind:'screen',target:'inventory'}},button('save','Salvar','save'),button('load','Carregar','load'),button('restart','Reiniciar','restart')]}
-    ]},
-    {id:'inventory',name:'Inventário',kind:'menu',groups:[
-      {id:'grid',anchor:'center',direction:'column',panel:true,animation:enter('pop'),widgets:[{id:'heading',type:'text',text:'Inventário de {nome}',size:'title'},{id:'slots',type:'inventory',slots:20},button('close','Fechar','resume')]}
+button('save','Salvar','save'),button('load','Carregar','load'),button('restart','Reiniciar','restart')]}
     ]}
   ]};
 }
-export const uiOf=(project:{ui?:Ui}):Ui=>structuredClone(project.ui??defaultUi());
+export const uiOf=(project:{ui?:Ui}):Ui=>{const ui=structuredClone(project.ui??defaultUi());
+  ui.screens=ui.screens.filter(s=>s.id!=='inventory');
+  for(const s of ui.screens)for(const g of s.groups)g.widgets=g.widgets.filter(w=>!(w.type==='button'&&w.action.kind==='screen'&&w.action.target==='inventory')&&w.type!=='inventory');
+  return ui;};
 /** The validated operations used by the editor, the CLI and AI agents. */
 export const uiCommandSchema=z.discriminatedUnion('type',[
   z.strictObject({type:z.literal('theme.set'),theme:themeSchema.partial()}),

@@ -2,6 +2,15 @@
 
 A seção original v0.7 abaixo descreve o primeiro laboratório. Consulte v0.8 ao fim para as capacidades que evoluíram.
 
+## Tela "Efeitos" do Studio (Estado: TESTAR)
+
+- Abas **Tela** e **Ação**; lista de efeitos fixos da engine e do projeto; prévia no mapa real; passos na ordem; o painel direito mostra só os campos do passo escolhido.
+- Efeito fixo não muda: **Duplicar para editar** cria a cópia no projeto. `fx-alvo` = "Quem usar o efeito".
+- **Usar este efeito:** ligar ao entrar no cenário (tela), passo `effect.run` num evento, ou numa ação do jogo (`interaction.effectId` em `rules.json`, roda em quem concluiu a ação; a simulação emite `action.effect`).
+- **Pedir para a IA** copia o pedido; a IA grava a receita com id `efeito-...`.
+- Som, material com normal map, importar/exportar JSON e métricas ficam em **Avançado**.
+- No TESTAR do Studio, efeitos continuam aparecendo só como registro; o visual roda na prévia da tela Efeitos e no jogo.
+
 ## Fluxo para o criador
 Abra FreeDOM com start.bat ou npm run dev; clique em **Estúdio de efeitos** ou acesse /effects.html. Escolha um preset, carregue e execute. Teste ações individuais antes de adicionar à sequência. Edite parâmetros, reordene, remova e exporte o JSON. A importação no Studio aceita a biblioteca de uma receita (array); ela substitui a biblioteca editável, portanto exporte a anterior e peça à IA para mesclar por ID sem duplicar. Para partículas em entidade, troque o alvo de teste `preview` pelo ID real antes de usar no projeto. A prévia usa geometria original de teste e um alvo fixo, não a cena corrente do Studio.
 

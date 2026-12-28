@@ -1,5 +1,6 @@
 /** Character models: one definition of look and speed, reused by every instance on the maps. No renderer imports. */
 import * as z from 'zod';
+import {behaviorSchema} from './behavior-schema.ts';
 const int=z.number().int();
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/).max(100);
 const unit=z.number().min(0).max(1);
@@ -29,7 +30,9 @@ export const characterSchema=z.strictObject({id,name:z.string().min(1).max(100),
   portrait:picture.optional(),
   expressions:z.array(z.strictObject({id,image:picture})).max(12).optional(),
   voice:z.enum(voices).optional(),
-  nameColor:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional()});
+  nameColor:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  /** How instances move when the map does not say otherwise. */
+  behavior:behaviorSchema.optional()});
 export type Character=z.infer<typeof characterSchema>;
 export type Sprite=z.infer<typeof spriteSchema>;
 export type Clip=z.infer<typeof clipSchema>;

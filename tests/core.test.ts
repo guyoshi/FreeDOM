@@ -22,7 +22,7 @@ test('event catalog validates and executes shared actions in order',async()=>{
   const port:EventPort={showDialogue:async(s)=>{calls.push(s);},focusCamera:async(id)=>{calls.push(id);},resetCamera:async()=>{calls.push('reset');},wait:async()=>{calls.push('wait');}};
   await new EventRunner().run(recipe,port,['lina','noah']);
   assert.deepEqual(calls,['lina','Lina','noah','Noah','reset']);
-  assert.equal(new Set(actionCatalogue().map(a=>a.id)).size,73);
+  assert.equal(new Set(actionCatalogue().map(a=>a.id)).size,74);
   assert.throws(()=>validateRecipe({id:'invalid',steps:[{action:'custom.script'}]}));
   assert.throws(()=>validateRecipe(recipe,['lina']));
 });

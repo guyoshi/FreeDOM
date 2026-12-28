@@ -28,7 +28,8 @@ export function migrateSave(saved:unknown):unknown{
 export type Agent={attributes:Record<string,number>;inventory:Record<string,number>;skills:Record<string,number>;states:Record<string,string>};
 export type SimEvent=
   |{type:'order.done'|'order.failed';seq:number;reason:string}
-  |{type:'region.entered';regionId:string;entityId:string;eventId?:string};
+  |{type:'region.entered';regionId:string;entityId:string;eventId?:string}
+  |{type:'action.effect';effectId:string;entityId:string};
 export type SimSave=z.infer<typeof saveSchema>;
 const STUCK_LIMIT=20;
 export const skillLevel=(xp:number)=>Math.floor(xp/5);
@@ -174,7 +175,7 @@ export class Simulation{
         if(!claimed.has(key(path[0]))){claimed.add(key(path[0]));moves.push({type:'move',entityId:agentId,to:path[0]});}
         walking.push(o);
       }else if(o.input.kind==='move')close(o,'done');
-      else this.work(o,agent,this.interaction(o.input.objectId,o.input.interaction)!,o.input.objectId,o.input.repeat,close);
+      else this.work(o,agent,this.interaction(o.input.objectId,o.input.interaction)!,o.input.objectId,o.input.repeat,close,events);
     }
     const moved=new Map(this.world.step(moves).map(m=>[m.entityId,m]));
     for(const o of walking){
@@ -188,7 +189,7 @@ export class Simulation{
       events.push({type:'region.entered',regionId:r.id,entityId:m.entityId,eventId:r.eventId});
     return events;
   }
-  private work(o:Order,agent:Agent,action:Interaction,objectId:string,repeat:number,close:(o:Order,s:'done')=>void){
+  private work(o:Order,agent:Agent,action:Interaction,objectId:string,repeat:number,close:(o:Order,s:'done')=>void,events:SimEvent[]){
     const xp=action.skill?agent.skills[action.skill]??0:0;
     o.progress+=10+skillLevel(xp);
     if(o.progress<action.work*10)return;
@@ -206,6 +207,7 @@ export class Simulation{
     if(action.skill)agent.skills[action.skill]=xp+1;
     for(const [name,value] of Object.entries(action.sets??{}))if(value)agent.states[name]=value;else delete agent.states[name];
     if(action.cooldown)this.cooldowns[objectId]=action.cooldown;
+    if(action.effectId)events.push({type:'action.effect',effectId:action.effectId,entityId:o.assignee!});
     o.completed++;o.progress=0;
     if(o.completed>=repeat){close(o,'done');return;}
     // Free the object while it recovers so the agent can take other orders.

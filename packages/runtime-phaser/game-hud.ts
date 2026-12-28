@@ -8,9 +8,12 @@ import {slotsUsed,transfer} from '../core/storage.ts';
 import {applyColors,bar,button,chip,div,el,face,fitStage,hint,icon,icons,off,span,tabs as tabBar,windowBox as kitWindow} from './ui-kit.ts';
 import type {Colors} from './ui-kit.ts';
 import './game-hud.css';
+import {pauseWindow,settingsWindow,settingsState,resetSettings} from './game-menus.ts';
+import type {MenuHost} from './game-menus.ts';
+import {playerPrefs} from './prefs.ts';
 const coin='<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ffc94d" stroke="#2b2250" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="#2b2250" stroke-width="2"/></svg>';
 const shell='<svg width="22" height="22" viewBox="0 0 24 24"><path d="M12 21L3 10c0-4 4-7 9-7s9 3 9 7z" fill="#ff9db0" stroke="#2b2250" stroke-width="2" stroke-linejoin="round"/><path d="M12 21L7.5 6M12 21V3.5M12 21l4.5-15" fill="none" stroke="#2b2250" stroke-width="1.5"/></svg>';
-export type HudPerson={id:string;name:string;portrait?:string;activity:string;progress?:number;talks:boolean;
+export type HudPerson={id:string;name:string;portrait?:string;activity:string;progress?:number;talks:boolean;important?:boolean;
   skills:{id:string;name:string;level:number;xp:number}[];needs:{name:string;value:number;max:number}[]};
 export type HudHost={
   /** Project settings: colors, what the characters are called and which skills the sheet lists. */
@@ -30,8 +33,10 @@ export type HudHost={
   openMenu:()=>void;error:(e:unknown)=>void;
   /** Something else (a dialogue, a menu) has the screen. */
   blocked:()=>boolean;
+  /** Pause and settings; without it those screens are not offered. */
+  menu?:MenuHost;
 };
-type Screen='inventory'|'warehouse'|'people'|'person'|'shop';
+type Screen='inventory'|'warehouse'|'people'|'person'|'shop'|'pause'|'settings';
 const categories:[string,string][]=[['all','Tudo'],['crop','Colheitas'],['material','Materiais'],['crafted','Fabricados'],['seed','Sementes']];
 function hudControls():Controls{
   const c=(id:string,...bindings:string[]):Control=>({id,name:id,bindings});
@@ -44,6 +49,8 @@ function hudControls():Controls{
     c('left','pad:b14','pad:a0-','key:ArrowLeft'),c('right','pad:b15','pad:a0+','key:ArrowRight')
   ]};
 }
+/** The speech balloon; important talk gets a small red dot. */
+const talkBadge=(p:HudPerson,size:number,cls='')=>span('gh-badge'+cls+(p.important?' important':''),icon('chat',size));
 const mood=(p:HudPerson)=>p.needs.some(n=>n.value/n.max<.25)?'meh' as const:'happy' as const;
 
 export function mountHud(parent:HTMLElement,host:HudHost){
@@ -61,7 +68,11 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const item=(id:string)=>host.economy.items.find(i=>i.id===id)??{id,name:id,icon:'📦',category:'other' as const,price:undefined};
   const guard=(fn:()=>void)=>{try{notice='';fn();}catch(e){notice=e instanceof Error?e.message:String(e);}render();};
   const open=(next:Screen,id='')=>{screen=next;person=id;tab='all';sheetTab='profile';filter='all';marked={};picked='';notice='';focusKey='';ordering='';render();};
-  const close=()=>{screen=undefined;notice='';render();endShop();};
+  const close=()=>{
+    // Settings goes back to the pause menu; leaving the pause menu lets the game run again.
+    if(screen==='settings'){open('pause');return;}
+    const paused=screen==='pause';screen=undefined;notice='';render();endShop();if(paused)host.menu?.resume();
+  };
   const order=(id:string)=>{host.select(id);screen=undefined;ordering=id;render();};
   const back=()=>{
     if(screen){close();return true;}
@@ -139,7 +150,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     return windowBox(`${people_} · ${all.length}`,
       tabs([['all','Todos'],['busy','Trabalhando'],['free','Livres']],filter,id=>{filter=id;}),
       div('gh-list',...list.map(p=>{
-        const row=div('gh-row',face(p),span('gh-who',p.name,icon(mood(p),20),p.talks?span('gh-badge',icon('chat',14)):null),icon(busy(p)?'sprout':'moon',24,'var(--gk-good-dark)'),
+        const row=div('gh-row',face(p),span('gh-who',p.name,icon(mood(p),20),p.talks?talkBadge(p,14):null),icon(busy(p)?'sprout':'moon',24,'var(--gk-good-dark)'),
           div('gh-doing',span('',p.activity),busy(p)?bar(p.progress!,7):null),
           button('gh-square','Ver na ilha',()=>{screen=undefined;host.select(p.id);render();},icon('pin',22)),
           button('gh-square','Dar ordem',()=>order(p.id),icon('flag',22)));
@@ -209,7 +220,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(ordering&&ordering!==selected?.id)ordering='';
     const time=`${String(Math.floor(hour)).padStart(2,'0')}:${String(Math.floor(hour%1*6)*10).padStart(2,'0')}`;
     // Rebuild only on change, so clicks and focus are not lost every turn.
-    const state=JSON.stringify([shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,ordering,notice,store,day,time,host.paused(),host.speed(),selected?.id,selected?.activity,selected?.progress,
+    const state=JSON.stringify([shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,ordering,notice,store,day,time,host.paused(),host.speed(),selected?.id,selected?.important,selected?.activity,selected?.progress,
+      screen==='settings'?settingsState():'',playerPrefs().uiScale,
       screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50))]):list.length]);
     if(state===drawn)return;drawn=state;
     const active=document.activeElement as HTMLElement|null;
@@ -234,7 +246,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         div('gh-four',button('gh-act4 on','Ordem',()=>{ordering=selected.id;render();},icon('flag',26)),
           off(button('gh-act4','Rotina',()=>{},icon('calendar',26))),
           button('gh-act4','Ficha',()=>open('person',selected.id),icon('card',26)),
-          selected.talks?button('gh-act4','Conversar',()=>host.talk(selected.id),icon('chat',26)):off(button('gh-act4','Conversar',()=>{},icon('chat',26)))),
+          selected.talks?button('gh-act4'+(selected.important?' important':''),selected.important?'Conversar (importante)':'Conversar',()=>host.talk(selected.id),icon('chat',26)):off(button('gh-act4','Conversar',()=>{},icon('chat',26)))),
         div('gh-four caption',span('','Ordem')));
     }
     banner.hidden=confirm.hidden=!ordering||!selected;
@@ -244,7 +256,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     }
     layer.hidden=!screen;
     if(screen){
-      const box=screen==='shop'?shopView():screen==='inventory'?inventory():screen==='warehouse'?warehouse():screen==='people'?people():sheet();
+      const box=screen==='pause'&&host.menu?pauseWindow(host.menu,close,()=>open('settings'),notice):screen==='settings'?settingsWindow(close,render,notice):screen==='shop'?shopView():screen==='inventory'?inventory():screen==='warehouse'?warehouse():screen==='people'?people():sheet();
       layer.replaceChildren(box,button('gh-escape','Voltar',close,span('gh-key light','B'),icon('close',22,'#fff')));
       const all=Array.from(layer.querySelectorAll<HTMLElement>('button:not(:disabled)'));
       (all.find(b=>(b.dataset.key??b.getAttribute('aria-label'))===focusKey)??layer.querySelector<HTMLElement>('.gh-cell:not(.empty),.gh-face[role=button]')??all[0])?.focus({preventScroll:true,focusVisible:keyboard} as FocusOptions);
@@ -255,7 +267,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const marks=new Map<string,HTMLElement>();
   const frame=()=>{
     // Everything is drawn on a 1280×800 design and scaled.
-    const fit=fitStage(stage,parent);if(!fit)return;
+    const zoom=playerPrefs().uiScale/100,fit=fitStage(stage,parent,1280/zoom,800/zoom);if(!fit)return;
     const {scale}=fit,w=fit.width*scale,h=fit.height*scale;
     const list=host.people(),selected=host.selected(),seen=new Set<string>();
     for(const p of list){
@@ -263,8 +275,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       seen.add(p.id);
       let tag=marks.get(p.id);
       if(!tag){tag=div('gh-tag');marks.set(p.id,tag);tags.append(tag);}
-      const kind=(p.id===selected?'sel':'')+(p.talks?'talk':'');
-      if(tag.dataset.kind!==kind+p.name){tag.dataset.kind=kind+p.name;tag.replaceChildren(div('gh-label',p.talks&&p.id!==selected?span('gh-badge big',icon('chat',18)):null,span('gh-tagname',p.name)),...(p.id===selected?[div('gh-ring')]:[]));}
+      const kind=(p.id===selected?'sel':'')+(p.talks?'talk':'')+(p.important?'!':'');
+      if(tag.dataset.kind!==kind+p.name){tag.dataset.kind=kind+p.name;tag.replaceChildren(div('gh-label',p.talks&&p.id!==selected?talkBadge(p,18,' big'):null,span('gh-tagname',p.name)),...(p.id===selected?[div('gh-ring')]:[]));}
       tag.style.transform=`translate(${at.x+at.cell/2}px,${at.y}px)`;
       tag.style.setProperty('--cell',at.cell+'px');tag.style.setProperty('--s',String(scale));
       if(p.id===selected&&!card.hidden){
@@ -286,6 +298,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     next?.n.focus();
   };
   const turnTab=(d:number)=>{
+    if(screen==='pause'||screen==='settings')return;
     if(screen==='shop'){shopTab=shopTab==='buy'?'sell':'buy';chosen=0;notice='';render();return;}
     if(screen==='inventory'||screen==='warehouse'){const at=categories.findIndex(c=>c[0]===tab);tab=categories[(at+d+categories.length)%categories.length][0];picked='';marked={};render();return;}
     const list=host.people();if(!list.length)return;
@@ -295,6 +308,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const press=(action:string)=>{
     if(!free())return;
     if(action==='back'){back();return;}
+    if((screen==='pause'||screen==='settings')&&(action==='inventory'||action==='alt')){
+      if(screen==='settings'&&action==='alt'){resetSettings();render();}return;
+    }
     if(screen==='shop'&&(action==='inventory'||action==='alt'))return;
     if(action==='inventory'){if(screen==='warehouse')move();else if(screen==='inventory')close();else open('inventory');return;}
     if(action==='alt'){
@@ -319,6 +335,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   render();
   return {
     update:render,frame,
+    /** Opens one of the fixed screens, or none (used by the Studio's previews). */
+    show(next:Screen|undefined,id=''){if(next)open(next,id);else close();},
     /** A HUD screen is open: the game behind it waits. */
     busy:()=>!!screen,
     /** True when the game view should leave this action to the HUD. */

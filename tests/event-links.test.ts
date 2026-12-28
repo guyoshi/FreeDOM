@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {newGame} from '../packages/core/new-game.ts';
+import {eventUses,linkEvent,setUse,unlinkEvent} from '../packages/core/event-links.ts';
+import {validateProject} from '../packages/core/model.ts';
+test('linking, changing and unlinking the event of a character',()=>{
+  const project=newGame('blank','Teste').project,map=project.scene,id=map.entities[0].id;
+  delete map.entities[0].eventId;delete map.entities[0].pages;
+  linkEvent(map,id,'ola');
+  assert.deepEqual(eventUses(map,'ola'),[{kind:'entity',id,page:-1,trigger:'interact'}]);
+  linkEvent(map,id,'tchau');
+  assert.equal(eventUses(map,'tchau')[0].page,1);
+  setUse(map,eventUses(map,'ola')[0],{trigger:'touch',condition:{op:'exists',key:'self-visto'}});
+  assert.equal(eventUses(map,'ola')[0].trigger,'touch');
+  setUse(map,eventUses(map,'ola')[0],{condition:null});
+  assert.equal(eventUses(map,'ola')[0].condition,undefined);
+  validateProject(project);
+  unlinkEvent(map,eventUses(map,'ola')[0]);
+  unlinkEvent(map,eventUses(map,'tchau')[0]);
+  assert.equal(map.entities[0].pages,undefined);
+});

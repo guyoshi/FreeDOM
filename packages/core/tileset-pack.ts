@@ -39,7 +39,7 @@ export const materialSchema=z.strictObject({
   /** Extra frames after the variants, cycled for animated terrain (water). */
   frames:int.min(1).max(16).default(1),fps:z.number().min(0).max(30).default(0),
   /** Whole-tile collision for this material; edges refine it per variant. */
-  blocked:z.boolean().default(false),slow:z.boolean().default(false),
+  blocked:z.boolean().default(false),slow:z.boolean().default(false),void:z.boolean().default(false),
   /** Ground material this one grows on (tall grass on grass): shows under its edges. */
   on:id.optional(),
   /** Laid over the ground (path, tall grass): has its own layer, so erasing it keeps the ground. */
@@ -113,7 +113,7 @@ export function underlay(cells:readonly string[],width:number,height:number,x:nu
   });
 }
 /** Path-like materials: explicit flag, else anything that grows on another or is a path. */
-export const isOverlay=(m:Material)=>m.overlay??(m.on!==undefined||/^(caminho|path)/.test(m.id));
+export const isOverlay=(m:Material)=>m.overlay??(m.on!==undefined||/(caminho|path|grama-alta|tall|cobertura|overlay)/.test(m.id));
 /** Moves overlay materials painted on the ground layer (older maps) to their own
  * layer, putting the ground they cover back underneath. */
 export function splitLayers(map:{width:number;height:number;materials?:string[];overlays?:string[]},packs:readonly TilesetPack[]){

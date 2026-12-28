@@ -1,5 +1,6 @@
 /** Single authority for event schemas, descriptions, reference traversal and execution. */
 import type {Shop} from './storage.ts';
+import {builtinEffects,EFFECT_TARGET} from './builtin-effects.ts';
 import * as z from 'zod';
 import {effectSchemas,effectDescriptions} from './effects.ts';
 import type {EffectStep} from './effects.ts';
@@ -81,7 +82,7 @@ export interface EventPort {
 }
 export const imagePositions=['center','top','bottom','left','right'] as const;
 export type ImagePosition=typeof imagePositions[number];
-type Context={port:EventPort;values:Map<string,EventValue>;signal:AbortSignal;call(id:string):Promise<void>};
+type Context={port:EventPort;values:Map<string,EventValue>;signal:AbortSignal;call(id:string,target?:string):Promise<void>};
 function action<S extends z.ZodType>(schema:S,description:string,execute:(s:z.infer<S>,ctx:Context)=>Promise<void>,portKey?:keyof EventPort,references?:(s:z.infer<S>)=>string[]){
   return {schema,description,portKey,execute:(s:unknown,c:Context)=>execute(schema.parse(s),c),references:(s:unknown)=>references?.(schema.parse(s))??[]};
 }
@@ -127,6 +128,7 @@ const registry=Object.freeze({
   'toast.show':action(z.strictObject({action:z.literal('toast.show'),text:nonempty,style:z.enum(toastStyles)}),'Alert on top of the HUD that disappears by itself.',async(s,c)=>c.port.showToast!(fill(c,s.text),s.style),'showToast'),
   'state.set':action(z.strictObject({action:z.literal('state.set'),key:identifier,value:scalarSchema}),'Set a portable event variable.',async(s,c)=>writeState(c,s.key,s.value)),
   'event.call':action(z.strictObject({action:z.literal('event.call'),recipeId:identifier}),'Execute a reusable recipe by ID.',(s,c)=>c.call(s.recipeId),undefined,s=>[s.recipeId]),
+  'effect.run':action(z.strictObject({action:z.literal('effect.run'),effectId:identifier,targetId:identifier.optional()}),'Run a fixed engine effect or a project effect; targetId picks who action effects happen on (default: whoever triggered the event).',(s,c)=>c.call(s.effectId,s.targetId),undefined,s=>[s.effectId]),
   'event.if':action(z.strictObject({action:z.literal('event.if'),key:identifier,equals:scalarSchema,then:identifier,else:identifier.optional()}),'Compare a variable by strict equality and call a recipe; missing keys are false.',async(s,c)=>{
     const target=seen(c).get(s.key)===s.equals?s.then:s.else;
     if(target)await c.call(target);
@@ -230,7 +232,7 @@ const librarySchema=z.array(recipeHeader).max(500);
 /** Menu groups, in the order every editor shows them (same pattern as the Animals event editor). */
 export const actionCategories=['Diálogo','Mensagens','Movimento','Cena','Itens e progresso','Fluxo do evento','Variáveis','Câmera e cutscene','Luz e ambiente','Áudio','Sob medida','Outros'] as const;
 export type ActionCategory=typeof actionCategories[number];
-const groups:Record<string,ActionCategory>={dialogue:'Diálogo',popup:'Mensagens',toast:'Mensagens',event:'Fluxo do evento',wait:'Fluxo do evento',state:'Variáveis',
+const groups:Record<string,ActionCategory>={effect:'Luz e ambiente',dialogue:'Diálogo',popup:'Mensagens',toast:'Mensagens',event:'Fluxo do evento',wait:'Fluxo do evento',state:'Variáveis',
   custom:'Sob medida',control:'Movimento',scene:'Cena',actor:'Cena',screen:'Cena',hud:'Cena',game:'Cena',item:'Itens e progresso',reward:'Itens e progresso',attribute:'Itens e progresso',quest:'Itens e progresso',unlock:'Itens e progresso',shop:'Itens e progresso',flow:'Fluxo do evento',random:'Variáveis',timer:'Fluxo do evento',input:'Mensagens',npc:'Movimento',material:'Luz e ambiente',move:'Movimento',map:'Movimento',cutscene:'Câmera e cutscene',camera:'Câmera e cutscene',transition:'Câmera e cutscene',lighting:'Luz e ambiente',daynight:'Luz e ambiente',weather:'Luz e ambiente',filter:'Luz e ambiente',fx:'Luz e ambiente',particles:'Luz e ambiente',audio:'Áudio'};
 export const categoryOf=(actionId:string):ActionCategory=>actionId==='scene.transition'?'Câmera e cutscene':groups[actionId.split('.')[0]]??'Outros';
 export function actionCatalogue(){
@@ -245,7 +247,7 @@ function specFor(step:unknown){
 }
 const ending=(action:string)=>action==='scene.transition'||action==='map.transfer';
 /** What a "parallel" page may do: nothing that waits for the player or takes the screen. */
-const sideBySide=new Set(['toast.show','state.set','wait','custom.run','custom.clear','event.call','event.if','event.branch','move.to','move.route','move.face','move.jump','move.teleport','particles.burst','lighting.ambient','lighting.point','lighting.remove','audio.play','audio.stop','audio.mix','audio.crossfade','weather.set','daynight.set','scene.show','scene.create','scene.remove','actor.emote','actor.animate','screen.image','screen.clear','hud.set','item.give','item.take','attribute.change','attribute.set','quest.start','quest.task','quest.finish','unlock.set','flow.repeat','flow.random','random.number','state.math','timer.start','timer.stop','npc.behavior','npc.freeze','move.push']);
+const sideBySide=new Set(['effect.run','toast.show','state.set','wait','custom.run','custom.clear','event.call','event.if','event.branch','move.to','move.route','move.face','move.jump','move.teleport','particles.burst','lighting.ambient','lighting.point','lighting.remove','audio.play','audio.stop','audio.mix','audio.crossfade','weather.set','daynight.set','scene.show','scene.create','scene.remove','actor.emote','actor.animate','screen.image','screen.clear','hud.set','item.give','item.take','attribute.change','attribute.set','quest.start','quest.task','quest.finish','unlock.set','flow.repeat','flow.random','random.number','state.math','timer.start','timer.stop','npc.behavior','npc.freeze','move.push']);
 export const parallelSafe=(actionId:string)=>sideBySide.has(actionId);
 /** Validates the complete library, all branches and references; rejects cycles and excess expansion. */
 function prepare(recipe:unknown,entityIds?:readonly string[],library:unknown=[],port?:EventPort){
@@ -261,10 +263,12 @@ function prepare(recipe:unknown,entityIds?:readonly string[],library:unknown=[],
       specFor(raw);
       const s=raw as EventStep;
       if(ending(s.action)&&index!==r.steps.length-1)throw Error('Scene transition must be the final action');
-      if('entityId'in s&&s.entityId!==undefined&&entities&&!entities.has(s.entityId))throw Error('Unknown entity: '+s.entityId);
+      if('entityId'in s&&s.entityId!==undefined&&s.entityId!==EFFECT_TARGET&&entities&&!entities.has(s.entityId))throw Error('Unknown entity: '+s.entityId);
     }
     recipes.set(r.id,r as EventRecipe);
   }
+  // Fixed effects are always available; a project recipe with the same ID wins.
+  for(const e of builtinEffects)if(!recipes.has(e.id))recipes.set(e.id,{id:e.id,steps:e.steps as unknown as EventStep[]});
   const visiting=new Set<string>(), costs=new Map<string,{cost:number;depth:number}>();
   function visit(id:string):{cost:number;depth:number}{
     if(visiting.has(id))throw Error('Recursive event reference: '+id);
@@ -302,6 +306,12 @@ function prepare(recipe:unknown,entityIds?:readonly string[],library:unknown=[],
   }
   return {root:root.id,recipes};
 }
+function bindTarget(step:EventStep,target?:string):EventStep{
+  const s=step as unknown as Record<string,unknown>;
+  if(s.entityId!==EFFECT_TARGET&&s.targetId!==EFFECT_TARGET)return step;
+  if(!target)throw Error('Este efeito precisa de um alvo: escolha em quem rodar.');
+  return {...s,...(s.entityId===EFFECT_TARGET?{entityId:target}:{}),...(s.targetId===EFFECT_TARGET?{targetId:target}:{})} as unknown as EventStep;
+}
 export function validateRecipe(value:unknown,entityIds?:readonly string[],library:unknown=[]):asserts value is EventRecipe{
   prepare(value,entityIds,library);
 }
@@ -330,15 +340,18 @@ export class EventRunner{
     }
     const values=new ScopedValues(this.values,options.owner);
     const controller=new AbortController(),signal=controller.signal;
-    const context:Context={port,values,signal,call:async id=>{
-      for(const s of recipes.get(id)!.steps){
-        signal.throwIfAborted();await specFor(s).execute(s,context);signal.throwIfAborted();
+    const invoke=async(id:string,target?:string):Promise<void>=>{
+      const context:Context={port,values,signal,call:(next,to)=>invoke(next,to??target)};
+      for(const step of recipes.get(id)!.steps){
+        signal.throwIfAborted();const s=bindTarget(step,target);await specFor(s).execute(s,context);signal.throwIfAborted();
       }
-    }};
+    };
+    // Action effects fall on whoever triggered the event, unless the step names someone.
+    const owner=options.owner&&!options.owner.startsWith('timer-')?options.owner:undefined;
     this.running=true;this.controller=controller;
     let outcome:EventOutcome='failed';
     try{
-      await context.call(root);signal.throwIfAborted();
+      await invoke(root,owner);signal.throwIfAborted();
       outcome='completed';
     }catch(error){outcome=signal.aborted?'cancelled':'failed';throw signal.aborted?signal.reason:error;}
     finally{

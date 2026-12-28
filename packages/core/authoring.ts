@@ -5,6 +5,7 @@ import {ensureBaseTileset} from './base-tileset.ts';
 import {moduleCatalogue} from './modules.ts';
 import {editScene,sceneCommandSchema} from './scene-editor.ts';
 import {validateRecipe} from './events.ts';
+import {findRecipe,builtinEffects} from './builtin-effects.ts';
 import {rulesSchema} from './rules.ts';
 import type {Project} from './model.ts';
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/).max(100);
@@ -30,7 +31,8 @@ export function validateWorkspace(input:unknown):Workspace{
  for(const m of active){const spec=catalog.get(m);if(!spec||!['partial','integrated'].includes(spec.availability)||m==='world3d')throw Error('Module not available: '+m);if(requested.has(m))throw Error('Module already enabled: '+m);}
  for(const m of requested){const spec=catalog.get(m);if(!spec||!['planned','optional'].includes(spec.availability)||m==='world3d')throw Error('Invalid module request: '+m);}
  for(const scene of [w.project.scene,...w.project.maps??[]])if(scene.startEffectsId){
-  const startup=w.recipes.find(r=>r.id===scene.startEffectsId);
+  const startup=findRecipe<{id:string;steps:unknown[]}>(w.recipes,scene.startEffectsId);
+  if(builtinEffects.some(e=>e.id===scene.startEffectsId&&e.kind==='action'))throw Error('Action effects cannot be a scene startup effect');
   if(!startup)throw Error('Missing scene startup effects recipe: '+scene.startEffectsId);
   if(startup.steps.some(s=>!s||typeof s!=='object'||!('action'in s)||typeof s.action!=='string'||(!s.action.startsWith('lighting.')&&!s.action.startsWith('audio.')&&!['daynight.set','weather.set','filter.set','material.set','fx.clear','particles.burst','wait','camera.shake','camera.flash','transition.fade'].includes(s.action))))throw Error('Scene startup recipe must contain presentation actions only');
  }

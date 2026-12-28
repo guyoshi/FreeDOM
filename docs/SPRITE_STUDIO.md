@@ -1,6 +1,6 @@
 # Estúdio visual de sprites v0.6
 
-Abra /studio.html e escolha **Sprites**, ou /sprites.html diretamente. Para usar o processamento local, execute setup-sprites.bat (Python 3.12, Pillow, OpenCV); inicie pelo start.bat. A interface funciona no Vite local, não requer IA nem serviço externo.
+No Studio: Personagens → Imagem e quadros (avançado) → **Ferramenta completa de recorte**, ou /sprites.html diretamente. Para usar o processamento local, execute setup-sprites.bat (Python 3.12, Pillow, OpenCV); inicie pelo start.bat. A interface funciona no Vite local, não requer IA nem serviço externo.
 
 1. Importe PNG/WebP/JPEG (até 12 MB).
 2. Selecione linhas/colunas ou detecção de regiões; opcionalmente cor de fundo plana, tolerância e margem.
@@ -11,3 +11,7 @@ Abra /studio.html e escolha **Sprites**, ou /sprites.html diretamente. Para usar
 7. packages/runtime-phaser/sprite-animations.ts registra atlas e clips no Phaser depois de carregar a imagem, usando IDs/namespaces e pivôs. Integração visual por entidade e catálogo de assets do projeto são incrementos futuros.
 
 Limites: sem desenho de pixels, edição de anatomia, remoção semântica de fundos complexos ou criação automática de poses ausentes. Não exportar como aprovado sem revisão. O editor usa um bridge de autoria local, não distribua o servidor Python/Vite junto ao jogo. O build estático das telas não executa processamento sem o servidor local. A IA pode usar a CLI Python equivalente quando não houver interface.
+
+## Trocar sprite, em Personagens (Estado: TESTAR)
+
+Fluxo do dia a dia: importar PNG/WebP (até 2 MB), formato sugerido pelo tamanho, fundo liso removido, prévia andando e parado nas 4 direções, velocidade, posição dos pés e avisos (direção faltando, quadro vazio, pés desalinhados, fundo sobrando). Regras em `packages/core/sprite-check.ts`. A aba Sprites saiu do menu.

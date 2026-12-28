@@ -126,3 +126,12 @@ Na camada Eventos, clicar num personagem ou objeto mostra no painel direito quan
 ## Modo de controle (TESTAR)
 
 Sistemas → **Modo de controle**: **Um personagem (RPG)** (teclado, o personagem é seu) ou **Todos** (sem personagem fixo: clique em alguém para escolher e clique no chão para ele andar). O comando **Trocar quem você controla** (`control.set`) passa o controle a outro personagem no modo RPG.
+
+## Sistemas, Personagens e painel do mapa
+
+- Sistemas: menu lateral (Geral, Controles, Necessidades, Objetos e ações, Comportamento, Avançado).
+- Personagens: catálogo do projeto (identidade, aparência, movimento padrão) e onde cada um aparece.
+- O que é de um mapa (nome no mapa, ficha, velocidade, movimento, agenda) é editado no painel do Mundo.
+- `characters[].behavior` é o movimento padrão; o do mapa e o das páginas de evento têm prioridade.
+
+Estado: TESTAR (verificado em navegador automatizado).

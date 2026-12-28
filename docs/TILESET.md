@@ -92,3 +92,10 @@ arquivo. No Studio: **Arte → Importar pacote**, selecionando todos juntos.
   árvore, placa, arbusto, pedra, flores, fogueira, toco, cogumelos, cerca),
   em `Projects/island-demo/tileset-ilha/` e embutido no projeto da ilha.
 - Falta: pacote padrão para projetos novos (ainda nascem com a Base).
+
+## Lista de tilesets na tela Arte (Estado: TESTAR)
+
+- **Ilha_Base** (pacote `ilha`) vem com a FreeDOM: entra em todo jogo novo e não pode ser removido.
+- **Importar pacote** e **Importar PNG** ficam lado a lado; o tamanho do tile é perguntado ao importar o PNG.
+- Os outros tilesets saem pelo ✕. Se estiverem em uso, o Studio pede confirmação e apaga os tiles e objetos que os usam, em todos os mapas. É um passo de desfazer.
+- Regra em `packages/core/tileset-remove.ts`; dados do pacote em `packages/core/island-base-pack.ts`.

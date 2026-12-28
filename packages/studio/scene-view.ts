@@ -12,7 +12,8 @@ import {tilePicker,selection} from './art-view.ts';
 import {materialTile,propPlace,isOverlay,splitLayers} from '../core/tileset-pack.ts';
 import type {PropDef,TilesetPack,PropPlace} from '../core/tileset-pack.ts';
 import {icon} from './icons.ts';
-import {eventPicker} from './cast-view.ts';
+import {eventPicker,behaviorFields} from './cast-view.ts';
+import {runCharacters} from './characters-view.ts';
 import {eventSection} from './event-window.ts';
 import {mapsPanel} from './maps-panel.ts';
 import {sfx,puffAt,sfxEnabled,setSfxEnabled} from './sfx.ts';
@@ -29,6 +30,8 @@ let selectionRect:Rect|null=null;
 let viewScroll={map:'',left:0,top:0};
 let pathDraft:{x:number;y:number}[]=[];
 let selectedProp='';
+/** Other screens use this to show a character where it stands. */
+export function showOnMap(mapId:string,entityId:string){openMap(mapId);settings.mode='eventos';settings.tool='entity';settings.entity=entityId;settings.object='';settings.cell=null;settings.creating=false;}
 export function sceneView(app:App):Node[]{
   const doc=history.current,project=doc.project,s=scene(project),set=project.tilesets?.find(t=>t.id===selection.tileset)??project.tilesets?.[0];
   if(set)selection.tileset=set.id;else settings.useTileset=false;
@@ -517,16 +520,6 @@ export function sceneView(app:App):Node[]{
   };
   const propButton=(x:{ref:string;pack:TilesetPack;def:PropDef},on:boolean,pickIt:()=>void)=>
     thumbButton(thumbOf(x.pack,x.def.image,x.def.x,x.def.y,x.def.w,x.def.h),x.def.name,on,pickIt);
-  /** How the chosen object behaves; it applies to every copy on every map. */
-  const behaviour=(ref:string)=>{
-    const found=props.find(x=>x.ref===ref);if(!found)return null;
-    const change=(edit:(def:PropDef)=>void)=>app.commit(d=>{
-      const def=d.project.packs?.find(k=>k.id===found.pack.id)?.props.find(x=>x.id===found.def.id);if(def)edit(def);});
-    const place=select([['chao','No chão (passa por cima)'],['pe','Em pé (dá para passar por trás)'],['acima','Sempre por cima']],propPlace(found.def),v=>change(def=>{
-      const value=v as PropPlace;def.ground=value==='chao';def.over=value==='acima';if(def.ground)def.solid=false;}));
-    const solid=h('input',{type:'checkbox',checked:!!found.def.solid,disabled:!!found.def.ground,onchange:()=>change(def=>{def.solid=solid.checked;})});
-    return h('div',{},h('h3',{},'Comportamento: '+found.def.name),h('label',{},'Posição',place),h('label',{className:'row'},solid,'Sólido (bloqueia a passagem)'));
-  };
   if(['paint','fill'].includes(settings.tool)||settings.tool==='stamp'){
     if(settings.tool!=='stamp'&&materials.length){
       const decor=props.filter(x=>x.def.ground);
@@ -534,7 +527,7 @@ export function sceneView(app:App):Node[]{
         const idx=materialTile(x.def,255,0),image=x.pack.images.find(i=>i.id===x.def.image);
         return thumbButton(thumbOf(x.pack,x.def.image,idx%(image?.columns??1),Math.floor(idx/(image?.columns??1)),1,1),x.def.name,
           settings.brush==='material'&&settings.material===x.ref,()=>{settings.brush='material';settings.material=x.ref;});})));
-      else if(settings.layer==='details'&&decor.length)options.push(h('h3',{},'Enfeites do chão'),h('div',{className:'thumb-grid'},...decor.filter(matches).map(x=>propButton(x,settings.brush==='decor'&&settings.decor===x.ref,()=>{settings.brush='decor';settings.decor=x.ref;}))),behaviour(settings.decor));
+      else if(settings.layer==='details'&&decor.length)options.push(h('h3',{},'Enfeites do chão'),h('div',{className:'thumb-grid'},...decor.filter(matches).map(x=>propButton(x,settings.brush==='decor'&&settings.decor===x.ref,()=>{settings.brush='decor';settings.decor=x.ref;}))));
       
     }
     if(set)options.push(tilePicker(app,project,()=>{settings.useTileset=true;settings.brush='tile';},true,false));
@@ -544,7 +537,7 @@ export function sceneView(app:App):Node[]{
     const standing=props.filter(x=>!x.def.ground);
     if(!standing.length)options.push(h('p',{className:'muted'},'Nenhum objeto em pacote neste projeto.'));
     else options.push(h('div',{className:'thumb-grid'},...standing.filter(matches).map(x=>propButton(x,settings.packProp===x.ref,()=>{settings.packProp=x.ref;}))),
-      behaviour(settings.packProp));
+      );
   }
   if(settings.tool==='path'){
     const mats=(project.packs??[]).flatMap(pack=>pack.materials.map(m=>[pack.id+':'+m.id,m.name] as const));
@@ -571,6 +564,13 @@ export function sceneView(app:App):Node[]{
   const selObject=s.objects?.find(o=>o.id===settings.object);
   if(selObject)options.push(h('div',{className:'card'},h('h3',{},selObject.id),h('p',{},'Tipo: '+selObject.type),h('p',{},`Posição: ${selObject.x}, ${selObject.y}`),
     h('button',{type:'button',className:'danger',onclick:()=>{settings.object='';app.commit(d=>{const m=scene(d.project);m.objects=(m.objects??[]).filter(x=>x.id!==selObject.id);});}},'Apagar objeto')));
+  const who=settings.mode!=='chao'?s.entities.find(e=>e.id===settings.entity):undefined;
+  if(who)options.push(h('div',{className:'card here'},h('h3',{},who.name+' neste mapa'),
+    h('label',{},'Nome',h('input',{value:who.name,onchange:e=>{const name=(e.target as HTMLInputElement).value.trim();if(name)run({type:'entity.place',x:who.x,y:who.y,id:who.id,name});}})),
+    h('label',{},'Personagem',select([['','sem ficha (círculo)'],...(project.characters??[]).map(m=>[m.id,m.name] as const)],who.model??'',v=>runCharacters(app,{type:'character.assign',sceneId:s.id,entityId:who.id,model:v||null}))),
+    who.model?h('label',{},'Velocidade só aqui',h('input',{type:'number',min:'1',max:'10',step:'0.5',placeholder:'a da ficha',value:who.speed===undefined?'':String(who.speed),onchange:e=>{const v=(e.target as HTMLInputElement).value;runCharacters(app,{type:'character.assign',sceneId:s.id,entityId:who.id,speed:v?Number(v):null});}})):null,
+    ...(who.id==='player'?[]:behaviorFields(who.behavior,behavior=>run({type:'entity.behavior',id:who.id,behavior}),!!project.characters?.find(m=>m.id===who.model)?.behavior)),
+    who.id==='player'?null:iconButton('clock','Dar agenda (NPC global)',()=>{settings.entity='';run({type:'resident.promote',id:who.id});},{},true)));
   // Event pages of what is selected, with the window to configure them.
   if(settings.mode==='eventos'&&settings.entity&&s.entities.some(e=>e.id===settings.entity))options.push(eventSection(app,'entity',settings.entity));
   else if(settings.mode!=='chao'&&selObject)options.push(eventSection(app,'object',selObject.id));
