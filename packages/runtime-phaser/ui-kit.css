@@ -66,3 +66,41 @@ body:not([data-device=pad]) .gh :is(.pad-only,.gh-key:not(.keys-only),.gh-chip,.
 .gh-hand{position:absolute;z-index:60;width:48px;height:48px;margin:6px 0 0 6px;pointer-events:none;filter:drop-shadow(0 3px 3px #0006)}
 .gh-hand[hidden]{display:none}.gh-hand img,.gh-hand .gh-emoji{width:48px;height:48px;font-size:38px;object-fit:contain;image-rendering:pixelated}
 .gh-hand .gh-n{position:absolute;right:-4px;bottom:-4px}
+/* A button that does nothing must look it. */
+.gh button.gh-pill.yellow:disabled{opacity:.45}
+
+/* Game cursors (cursors.ts sets the variables on the play view). */
+.play-viewport{cursor:var(--cur-normal,default)}
+.play-viewport button:not(:disabled),.play-viewport .gh [role=button]{cursor:var(--cur-hand,pointer)}
+.play-viewport button:disabled{cursor:var(--cur-normal,default)}
+/* Money animation: the counter stays above open windows. */
+.gh .gh-money{z-index:55}
+.gh-coin.counting{animation:gh-bump .35s ease infinite alternate}
+@keyframes gh-bump{to{transform:scale(1.12)}}
+.gh-delta{position:absolute;z-index:56;pointer-events:none;padding:2px 10px;border-radius:999px;border:2.5px solid #2b2350;color:#fff;font:900 18px Nunito,sans-serif;white-space:nowrap}
+.gh-delta.up{background:#3f9b45;animation:gh-rise .8s ease-in forwards}
+.gh-delta.down{background:#d9483b;animation:gh-fall 1s ease-out forwards}
+@keyframes gh-rise{0%{transform:translateY(40px);opacity:0}25%{transform:translateY(30px);opacity:1}55%{transform:translateY(26px);opacity:1}100%{transform:translateY(-34px);opacity:0}}
+@keyframes gh-fall{0%{transform:translateY(-26px);opacity:0}20%{opacity:1}65%{transform:translateY(14px);opacity:1}100%{transform:translateY(36px);opacity:0}}
+.gh-sell{display:flex;flex-direction:column;align-items:stretch;gap:8px;align-self:stretch}
+/* Quantity stepper for giving, stashing and selling. */
+.gh-qty{display:flex;align-items:center;justify-content:center;gap:6px}
+.gh button.gh-qtybtn{min-width:36px;height:36px;padding:0 9px;border:2.5px solid var(--gk-ink);border-radius:999px;background:var(--gk-panel);font-size:15px}
+.gh button.gh-qtybtn:disabled{opacity:.4}
+.gh-qtyn{min-width:34px;text-align:center;font-size:20px;font-weight:900;color:var(--gk-ink)}
+.gh .gh-confirm .gh-qtyn{color:#fff}
+/* Inventory detail: nothing is squeezed; two main actions share a row. */
+.gh .gh-detail{gap:8px;padding:12px;overflow-y:auto;scrollbar-width:none}
+.gh .gh-detail>*{flex:0 0 auto}
+.gh .gh-detail .gh-art{width:72px;height:72px}
+.gh .gh-detail{position:relative}
+.gh button.gh-giftbtn{flex:0 0 auto;width:44px;height:44px;padding:0;border-radius:50%;border:2.5px solid var(--gk-ink);background:#ffc94d;display:grid;place-items:center}
+.gh button.gh-giftbtn:disabled{opacity:.45}
+.gh .gh-detail>button.gh-giftbtn.corner{position:absolute;top:10px;right:10px}
+.gh button.gh-giftbtn.start{align-self:flex-start}
+.gh .gh-detail>.gh-pill{align-self:stretch;min-height:46px;justify-content:center;gap:8px}
+.gh-price{display:inline-flex;align-items:center;gap:4px}
+.gh-price svg{display:block}
+.gh-hand:not([hidden]){display:flex;flex-direction:column;align-items:center}
+.gh-hand.gift{width:auto;height:auto;margin:30px 0 0 30px;background:none;border:0;padding:0}
+.gh-hand .gh-n{position:static;display:inline-block;min-width:22px;padding:0 6px;border:2px solid #2b2350;border-radius:999px;background:#fff7e6;color:#2b2350;font:900 13px/18px Nunito,sans-serif;text-align:center}

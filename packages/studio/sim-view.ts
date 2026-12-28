@@ -4,6 +4,7 @@ import {findRecipe} from '../core/builtin-effects.ts';
 import {mountHud} from '../runtime-phaser/game-hud.ts';
 import '../runtime-phaser/game-hud.css';
 import {taggedAt,isTagged} from '../core/tags.ts';
+import {createCursors} from '../runtime-phaser/cursors.ts';
 import {isWater} from '../core/fishing.ts';
 import {fishArt,fishDisplay} from '../core/fish-sprite.ts';
 import {createFishingFx} from './fishing-fx.ts';
@@ -327,7 +328,7 @@ export function simView(app:App):Node[]{
       if(!paused)parallels?.sync(game!.parallelPages(),now);
       if(!paused&&!eventRunning()&&!document.querySelector('dialog[open]')){const due=game!.poll();if(due.length)void handle(due);}
       if(!hud?.orderAgent()||paused||eventRunning()||menu.open)tip.hidden=true;
-      canvas.style.cursor=hud?.placingItem()?'crosshair':hud?.orderAgent()?'pointer':'';moveCam(seconds);draw(seconds,false);place();hud?.frame();
+      pointerLook();moveCam(seconds);draw(seconds,false);place();hud?.frame();
     }
     frame=requestAnimationFrame(loop);
   };
@@ -383,9 +384,41 @@ export function simView(app:App):Node[]{
     const art=taggedAt(doc.project,g.map,p);
     return usesOf(g.map.objects?.find(o=>o.id===art)??g.map.objects?.find(o=>key(o)===key(p))).map(a=>a.label).join(' · ');
   };
-  canvas.onpointerleave=()=>{tip.hidden=true;};
-  canvas.onpointermove=e=>{
+  // The cursor says what a click here will do.
+  const cursors=createCursors(action=>{const item=game?.rules.tools?.[action];return doc.project.economy?.items.find(i=>i.id===item)?.image;});
+  let hover:{cell:Point;x:number;y:number}|undefined,looked=0;
+  const whoAt=(x:number,y:number)=>game!.characters().filter(c=>!c.hidden).map(c=>({id:c.id,at:shown.get(c.id)??c}))
+    .filter(c=>Math.abs(x-c.at.x-.5)<.45&&y>c.at.y-.15&&y<c.at.y+1).sort((a,b)=>b.at.y-a.at.y)[0];
+  const look=():string=>{
     const g=game!;
+    if(hud?.gifting())return cursors('gift');
+    if(!hover||eventRunning()||menu.open||hud?.busy()||hud?.holding())return cursors('normal');
+    if(hud?.build?.placing())return cursors('normal','',hud.build.invalid());
+    if(hud?.placingItem())return cursors('normal');
+    const p=hover.cell,who=whoAt(hover.x,hover.y),site=g.buildAt(p),id=g.objectAt(p);
+    const art=taggedAt(doc.project,g.map,p),object=g.map.objects?.find(o=>o.id===art)??g.map.objects?.find(o=>key(o)===key(p));
+    if(!hud?.orderAgent())return cursors(who||site||id||usesOf(object).length||object?.type==='tag-banco'?'hand':'normal');
+    if(drag&&key(drag.a)!==key(drag.b))return cursors('area');
+    if(site||g.emptyPlot(p))return cursors('hand');
+    if(!id&&isWater(g.map,p))return cursors('tool','pescar');
+    const actions=(!g.placementAt(p)&&usesOf(object).length?usesOf(object):id?g.actionsAt(id):[]).map(a=>a.id);
+    const tool=actions.find(a=>g.rules.tools?.[a]);
+    if(tool)return cursors('tool',tool);
+    if(actions.length)return cursors('hand');
+    if(g.clearingCells(p,p).length)return cursors('tool','rocar');
+    if(g.preparationCells(p,p).length)return cursors('tool','preparar');
+    return cursors('normal','',!g.canWalk(p));
+  };
+  const pointerLook=()=>{
+    const now=performance.now();if(now-looked<80)return;looked=now;
+    const view=canvas.parentElement;if(!view)return;
+    canvas.style.cursor=look();
+    const gift=hud?.gifting();view.style.setProperty('--cur-normal',cursors(gift?'gift':'normal'));view.style.setProperty('--cur-hand',cursors(gift?'gift':'hand'));
+  };
+  canvas.onpointerleave=()=>{tip.hidden=true;over=undefined;hover=undefined;};
+  canvas.onpointermove=e=>{
+    const g=game!,edge=canvas.getBoundingClientRect(),size=edge.width/g.map.width;
+    hover={cell:cellAt(canvas,e,g.map),x:(e.clientX-edge.left)/size,y:(e.clientY-edge.top)/size};
     if(hud?.build?.placing()){tip.hidden=true;hud.build.hover(cellAt(canvas,e,g.map));draw();return;}
     over=cellAt(canvas,e,g.map);
     if(hud?.placingItem()){tip.hidden=true;draw();return;}
@@ -432,6 +465,8 @@ export function simView(app:App):Node[]{
         return;
       }
       const cells=g.areaCells(a,b),prepare=g.preparationCells(a,b);
+      const cut=g.clearingCells(a,b);
+      if(cut.length)options.push({label:'Roçar grama alta ('+cut.length+')',run:finish(()=>g.clearArea(ordering,a,b))});
       if(prepare.length)options.push({label:'Preparar solo ('+prepare.length+')',run:finish(()=>g.prepareArea(ordering,a,b))});
       // Multiple disconnected crops may be selected in the same dragged rectangle.
       const all=new Map<string,{id:string;action:string}>();
@@ -555,10 +590,11 @@ export function simView(app:App):Node[]{
       tools:Object.values(doc.rules.tools??{}),
       eat:(id,item)=>game!.eat(id,item),
       transfer:(from,moves)=>game!.transferItems(from,moves),sell:(from,item,count)=>game!.sellItem(from,item,count),
+      money:(currency,delta)=>sounds.play(`${currency==='shells'?'concha':'moeda'}-${delta>0?'ganha':'gasta'}`),
       usedIn:item=>doc.rules.objectTypes.filter(t=>t.interactions.some(a=>a.requires.some(r=>r.item===item))).map(t=>t.label),
       people:()=>{const g=game!,state=g.sim.state();return g.characters().filter(c=>!c.hidden&&(g.observer||c.id!==g.playerId)).map(c=>{
         const agent=state.agents[c.id],model=g.modelOf(c.id);
-        return {id:c.id,name:c.name,bag:bagOf(c.id),inventory:agent?.inventory,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,work:workOf(c),talks:!!g.talkTo(c.id)&&!(c.site&&c.progress&&!g.talkTo(c.id)?.important),important:!!g.talkTo(c.id)?.important,
+        return {id:c.id,name:c.name,bag:bagOf(c.id),inventory:agent?.inventory,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,work:workOf(c),talks:!!g.talkTo(c.id),important:!!g.talkTo(c.id)?.important,
           skills:Object.entries(agent?.skills??{}).map(([name,xp])=>({id:name,name,xp,level:skillLevel(xp)})),
           condition:g.sim.condition(c.id),missing:c.needs?.map(n=>itemName(n.item)),
           needs:doc.rules.attributes.map(a=>({name:a.id,value:agent?.attributes[a.id]??a.initial,max:a.max}))};});},

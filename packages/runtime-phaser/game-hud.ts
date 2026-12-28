@@ -32,6 +32,8 @@ export type HudHost={
   transfer:(from:Side,moves:Counts)=>void;sell:(from:Side,item:string,count:number)=>void;
   buy:(currency:string,offer:ShopOffer,to:Side)=>void;
   /** Passes items between a character's bag and the player's inventory. */
+  /** A currency went up or down: the HUD animates it and the host plays its sound. */
+  money?:(currency:string,delta:number)=>void;
   exchange?:(id:string,from:'bag'|'inventory',moves:Counts,gift?:boolean)=>void;
   lock?:(id:string,item:string,on:boolean)=>void;
   /** Tools can only go into a bag, never be given away. */
@@ -88,8 +90,62 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   let screen:Screen|undefined,person='',tab='all',sheetTab='profile',filter='all',side:Side='warehouse',bagSide:BagSide='bag',marked:Counts={},picked='',ordering='',focusKey='',notice='',scale=1;
   /** An item held out, waiting for the player to click who gets it. */
   let giving='',giveAmount=1,gift=false,wrapNext=false;
+  /** How many units the next sale moves in the shop; starts at 1 for each new choice. */
+  let qty=1,qtyKey='';
+  const units=(key:string,max:number)=>{if(key!==qtyKey){qtyKey=key;qty=1;}return qty=Math.max(1,Math.min(qty,max));};
+  let repeat=0;
+  const still=()=>{clearTimeout(repeat);repeat=0;};
+  const stepper=(key:string,max:number)=>{
+    if(max<2)return null;
+    const n=units(key,max),go=(to:number)=>{const next=Math.max(1,Math.min(to,max));if(next===qty)return false;qty=next;drawn='';render();return true;};
+    const step=(label:string,name:string,by:number)=>{
+      const b=button('gh-qtybtn',name,()=>{go(qty+by);},label);b.dataset.key='qty:'+name;b.disabled=by<0?n<=1:n>=max;
+      b.addEventListener('pointerdown',()=>{still();let wait=350;const tick=()=>{if(go(qty+by)){wait=Math.max(40,wait*.6);repeat=window.setTimeout(tick,wait);}};repeat=window.setTimeout(tick,wait);});
+      return b;};
+    const all=button('gh-qtybtn','Tudo',()=>{go(max);},'Tudo');all.dataset.key='qty:Tudo';all.disabled=n>=max;
+    return div('gh-qty',step('−','Menos um',-1),span('gh-qtyn',String(n)),step('+','Mais um',1),all);
+  };
+  /** Presenting is always this small round button with the parcel icon. */
+  const giftButton=(onclick:()=>void,cls='')=>button('gh-giftbtn'+cls,'Presentear',onclick,icon('gift',22));
+  /** A price shows the coin it is paid in. */
+  const money=(value:number)=>{const s=span('gh-price'),mark=span('');mark.innerHTML=host.economy.currencies[0]?.id==='shells'?shell:coin;s.append(mark,String(value));return s;};
+  const sellButton=(id:string,count:number,price:number)=>{
+    const n=units('item:'+id,count);
+    return button('gh-pill yellow',`Vender por ${n*price}`,()=>guard(()=>{host.sell('inventory',id,n);qtyKey='';}),'Vender ',money(n*price));
+  };
+  // Money counts up or down to its new value while a "+50" or "−50" goes to or from the counter.
+  type Purse={shown:number;from:number;value:number;start:number;text?:Text;pill?:HTMLElement;float?:HTMLElement;delta:number};
+  const purses=new Map<string,Purse>(),COUNT=700,TRAVEL=450;
+  const purse=(id:string,value:number)=>{
+    let p=purses.get(id);
+    if(!p){p={shown:value,from:value,value,start:0,delta:0};purses.set(id,p);return p;}
+    if(value===p.value)return p;
+    const delta=value-p.value,now=performance.now();
+    // Several sales in a row add up in one label.
+    p.delta=p.float?.isConnected&&Math.sign(p.delta)===Math.sign(delta)?p.delta+delta:delta;
+    p.from=p.shown;p.value=value;p.start=now+(delta>0?TRAVEL*.8:0);
+    p.float?.remove();
+    const float=span('gh-delta '+(delta>0?'up':'down'),(p.delta>0?'+':'−')+Math.abs(p.delta));
+    float.onanimationend=()=>float.remove();p.float=float;
+    host.money?.(id,delta);
+    return p;
+  };
+  const countMoney=()=>{
+    const now=performance.now();
+    for(const p of purses.values()){
+      // The label hangs from the counter, which is rebuilt on every render.
+      if(p.float&&p.pill&&!p.float.isConnected&&p.float.dataset.hung!=='1'){p.float.dataset.hung='1';stage.append(p.float);
+        const at=p.pill.getBoundingClientRect(),box=stage.getBoundingClientRect(),k=stage.offsetWidth/(box.width||1);
+        p.float.style.left=(at.left-box.left)*k+'px';p.float.style.top=(at.bottom-box.top)*k+4+'px';}
+      if(p.shown===p.value||now<p.start)continue;
+      const t=Math.min(1,(now-p.start)/COUNT);
+      p.shown=t===1?p.value:Math.round(p.from+(p.value-p.from)*t);
+      if(p.text)p.text.data=String(p.shown);
+      p.pill?.classList.toggle('counting',t<1);
+    }
+  };
   /** Holds the item out: a gift goes wrapped. */
-  const holdOut=(id:string,wrapped:boolean)=>{giving=id;gift=wrapped||wrapNext;wrapNext=false;giveAmount=1;placing='';screen=undefined;ordering='';host.release();render();};
+  const holdOut=(id:string,wrapped:boolean)=>{giving=id;gift=wrapped||wrapNext;wrapNext=false;giveAmount=qtyKey==='item:'+id?qty:1;qtyKey='';placing='';screen=undefined;ordering='';host.release();render();};
   let placing='',orderOptions:{label:string;run:()=>void}[]=[],orderStatus='';
   let restPick:(id:string)=>void=()=>{};
   const inHand=div('gh-hand');stage.append(inHand);
@@ -133,12 +189,25 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     return el('div',{className:'gh-grid',style:`gap:${gap}px`},...cells,...Array.from({length:empty},()=>span('gh-cell empty')));
   };
   const usage=(s:Side)=>`${slotsUsed(host.store()[s])}/${host.economy[s].slots}`;
-  /** Picking an item closes the window and leaves it in hand. */
-  const inventory=()=>windowBox('Inventário',
-    tabs(categories,tab,id=>{tab=id;picked='';}),
-    div('gh-left',div('gh-between',span('','Espaços'),span('',usage('inventory'))),bar(slotsUsed(host.store().inventory)/host.economy.inventory.slots),
-      grid('inventory',entries('inventory').map(([id,n])=>cell('inventory',id,n,()=>{picked=id;holdOut(id,false);},'')),10)),
-    div('gh-center',button('gh-link','Ir ao Armazém',()=>open('warehouse'),hint('Y','Ir ao Armazém'))));
+  /** First click picks an item and shows what can be done with it; a second click takes it in hand. */
+  const inventory=()=>{
+    const list=entries('inventory');
+    if(!list.some(([id])=>id===picked))picked='';
+    const it=picked?item(picked):undefined,count=host.store().inventory[picked]??0,used=it?host.usedIn(it.id):[];
+    return windowBox('Inventário',
+      tabs(categories,tab,id=>{tab=id;picked='';}),
+      div('gh-split',
+        div('gh-left',div('gh-between',span('','Espaços'),span('',usage('inventory'))),bar(slotsUsed(host.store().inventory)/host.economy.inventory.slots),
+          grid('inventory',list.map(([id,n])=>cell('inventory',id,n,()=>{if(picked===id){holdOut(id,false);return;}picked=id;render();},id===picked?' picked':'')),10)),
+        div('gh-detail',...(it?[itemArt(it.id,true),span('gh-name',it.name),
+          div('gh-line',`${count} unidades`),
+          stepper('item:'+it.id,count),
+          host.exchange?giftButton(()=>holdOut(it.id,true),' corner'):null,
+          host.canPlace&&it.placement?button('gh-pill yellow','Colocar no chão',()=>{placing=it.id;screen=undefined;ordering='';host.release();render();},icon('sprout',20),'Colocar no chão'):null,
+          it.price?sellButton(it.id,count,it.price):off(button('gh-pill yellow','Vender',()=>{})),
+          used.length?div('gh-line small','Usado em: '+used.join(', ')):null]:[span('gh-line',list.length?'Escolha um item.':'Nada aqui ainda.')]))),
+      div('gh-center',button('gh-link','Ir ao Armazém',()=>open('warehouse'),hint('Y','Ir ao Armazém'))));
+  };
   const mark=(from:Side,id:string)=>{
     if(side!==from){marked={};side=from;}
     if(marked[id])delete marked[id];else marked[id]=host.store()[from][id];
@@ -244,7 +313,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         const skill=p.skills.find(s=>s.id===id);
         return div('gh-skill',icon(draw,30,'var(--gk-good-dark)'),div('gh-grow',div('gh-between',span('',label),span('',`Nv ${skill?.level??0}`)),bar(((skill?.xp??0)%5)/5,10)));})),
       div('gh-col',div('gh-sub','Gostos'),div('gh-likes',...Array.from({length:4},()=>span('gh-like','?'))),
-        host.exchange?button('gh-pill yellow start','Dar presente',()=>{wrapNext=true;open('inventory');},icon('gift',24),'Dar presente'):off(button('gh-pill yellow start','Dar presente',()=>{},icon('gift',24),'Dar presente')),
+        host.exchange?giftButton(()=>{wrapNext=true;open('inventory');},' start'):off(giftButton(()=>{},' start')),
         div('gh-sub','Jeito'),div('gh-likes',span('gh-trait','?'),span('gh-trait','?'))));
     // Nobody has a history together yet: everyone starts as an acquaintance.
     const friends=()=>div('gh-col',div('gh-sub',`Com ${people_.toLowerCase()} · ${all.length-1}`),
@@ -273,7 +342,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       if(selling){
         const [id,n]=mine[chosen],it=item(id);
         return [itemArt(it.id,true),span('gh-name',it.name),div('gh-line',`${n} unidades · `,span('gh-dot'),String(it.price)),
-          button('gh-pill yellow','Vender 1',()=>guard(()=>host.sell('inventory',id,1)))];
+          div('gh-sell',stepper('item:'+id,n),sellButton(id,n,it.price!))];
       }
       const offer=deal.offers[chosen],it=item(offer.item),fits=(s:Side)=>(store[s][offer.item]??0)>0||slotsUsed(store[s])<host.economy[s].slots;
       const to:Side=fits('inventory')?'inventory':'warehouse';
@@ -337,7 +406,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(active&&layer.contains(active))focusKey=active.dataset.key??active.getAttribute('aria-label')??'';
     const speedButton=(name:'pause'|'play'|'fast',label:string,on:boolean,fn:()=>void)=>button('gh-speed'+(on?' on':''),label,()=>{fn();render();},icon(name,18));
     top.replaceChildren(
-      div('gh-money',...host.economy.currencies.map(c=>{const s=span('gh-coin');s.title=c.name;const mark=span('');if(c.id==='coins')mark.innerHTML=coin;else if(c.id==='shells')mark.innerHTML=shell;else mark.textContent=c.icon;s.append(mark,String(store.money[c.id]??0));return s;})),
+      div('gh-money',...host.economy.currencies.map(c=>{const s=span('gh-coin');s.title=c.name;const mark=span('');if(c.id==='coins')mark.innerHTML=coin;else if(c.id==='shells')mark.innerHTML=shell;else mark.textContent=c.icon;const p=purse(c.id,store.money[c.id]??0);p.text=document.createTextNode(String(p.shown));p.pill=s;s.append(mark,p.text);return s;})),
       div('gh-clock',span('',`Dia ${day} · ${time}`),
         speedButton('pause','Pausar',host.paused(),()=>host.togglePause()),
         speedButton('play','Velocidade normal',!host.paused()&&host.speed()===0,()=>host.setSpeed(0)),
@@ -347,7 +416,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       div('gh-group left',roundButton('people',people_,()=>open('people'),String(list.length)),roundButton('bag','Inventário',()=>open('inventory')),roundButton('map','Mapa',undefined)),
       div('gh-group right',roundButton('routines','Rotinas',undefined),roundButton('hammer','Construir',builder?()=>builder.open():undefined),roundButton('shop','Loja',host.economy.shop?()=>{shop=host.economy.shop;shopTab='buy';chosen=0;open('shop');}:undefined)));
     card.hidden=!selected||!!screen||!!ordering||!!giving;
-    inHand.hidden=!giving;if(giving)inHand.replaceChildren(...(gift?[span('gh-wrapped','🎁')]:[]),itemArt(giving),span('gh-n',String(giveAmount)));
+    inHand.hidden=!giving||gift&&giveAmount<2;inHand.classList.toggle('gift',gift);if(giving)inHand.replaceChildren(...(gift?[]:[itemArt(giving)]),...(giveAmount>1?[span('gh-n',String(giveAmount))]:[]));
     if(selected){
       const busy=(selected.progress??0)>0,best=[...selected.skills].sort((a,b)=>b.xp-a.xp)[0];
       card.replaceChildren(
@@ -359,7 +428,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         ...[...(selected.condition?.starving?['Com muita fome: não trabalha']:selected.condition?.hungry?['Está com fome']:[]),
           ...(selected.condition?.exhausted?['Exausto: precisa descansar']:selected.condition?.tired?['Está cansado']:[]),
           ...(selected.missing?.length?['Precisa de: '+selected.missing.join(', ')]:[])].map(text=>div('gh-line small',text)),
-        ...(selected.condition?.hungry&&host.exchange?[button('gh-pill yellow','Dar comida',()=>open('inventory'),icon('gift',20),'Dar comida')]:[]),
+        ...(selected.condition?.hungry&&host.exchange?[button('gh-pill yellow','Dar comida',()=>open('inventory'),'Dar comida')]:[]),
         div('gh-four gh-five',button('gh-act4 on','Ordem',()=>{ordering=selected.id;render();},icon('flag',26)),
           off(button('gh-act4','Rotina',()=>{},icon('calendar',26))),
           button('gh-act4','Ficha',()=>open('person',selected.id),icon('card',26)),
@@ -368,15 +437,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         div('gh-four gh-five caption',span('','Ordem')));
     }
     banner.hidden=confirm.hidden=!placing&&!giving&&(!ordering||!selected);
+    if(giving)banner.hidden=true;
     if(giving){
       const stop=()=>{giving='';render();};
-      const have=host.store().inventory[giving]??0,it=item(giving),count=(d:number)=>()=>{giveAmount=Math.max(1,Math.min(have,giveAmount+d));drawn='';render();};
-      banner.replaceChildren(...(gift?[span('gh-wrapped','🎁')]:[]),itemArt(giving),`${it.name} × ${giveAmount}`,
-        ...(have>1?[button('gh-pill','Menos um',count(-1),'−'),button('gh-pill','Mais um',count(1),'+')]:[]),
-        span('',gift?'Clique em quem vai receber o presente':host.canPlace&&it.placement?'Clique numa pessoa ou no chão':'Clique em quem vai receber'),
-        ...(host.exchange?[button('gh-pill'+(gift?' yellow':''),gift?'Desembrulhar':'Presentear',()=>{gift=!gift;drawn='';render();},icon('gift',18),gift?'Desembrulhar':'Presentear')]:[]),
-        ...(it.price&&!gift?[button('gh-pill','Vender 1',()=>guard(()=>{host.sell('inventory',it.id,1);if(!host.store().inventory[it.id])giving='';}),'Vender 1')]:[]),
-        button('gh-cancel keys-only','Cancelar',stop,icon('close',18)));
       confirm.replaceChildren(button('gh-ok','Cancelar',stop,icon('close',24,'#fff'),'Cancelar'));
     }else if(placing){
       banner.replaceChildren(itemArt(placing),item(placing).name,span('','Escolha um espaço livre no chão'),button('gh-cancel keys-only','Cancelar colocação',()=>{placing='';render();},icon('close',18)));
@@ -399,6 +462,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const marks=new Map<string,HTMLElement>();
   let wasBlocked=false;
   const frame=()=>{
+    countMoney();
     // A dialogue starting or ending changes what the HUD shows.
     if(host.blocked()!==wasBlocked){wasBlocked=!wasBlocked;render();return;}
     // Everything is drawn on a 1280×800 design and scaled.
@@ -471,7 +535,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(action==='up')steer(0,-1);else if(action==='down')steer(0,1);else if(action==='left')steer(-1,0);else if(action==='right')steer(1,0);
   };
     const abort=new AbortController();
+  addEventListener('pointerup',still,{signal:abort.signal});addEventListener('pointercancel',still,{signal:abort.signal});
   addEventListener('keydown',()=>{keyboard=true;},{signal:abort.signal,capture:true});
+  // Right click puts down what is in hand, or gives up the placement or order being chosen.
+  parent.addEventListener('contextmenu',e=>{
+    e.preventDefault();if(screen)return;
+    if(builder?.active())builder.close();else if(giving||placing||ordering)back();
+  },{signal:abort.signal});
   addEventListener('keyup',()=>{keyboard=false;},{signal:abort.signal});
   let controls=hudControls(),input=new Input(controls,{press,ignore:'input,select,textarea'});
   // The controller layout is only known once it connects.
@@ -490,6 +560,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     orderAgent:()=>ordering||undefined,
     chooseRest(run:(id:string)=>void){restPick=run;open('rest');},
     holding:()=>!!giving&&!screen,
+    gifting:()=>!!giving&&!screen&&gift,
     offer(to:string){
       const n=Math.max(1,Math.min(giveAmount,host.store().inventory[giving]??0));
       host.exchange!(to,'inventory',{[giving]:n},gift);giving='';giveAmount=1;render();

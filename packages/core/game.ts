@@ -44,11 +44,13 @@ export type Timer={id:string;remaining:number;every?:number;eventId:string};
 export type WorldChanges={/** Characters who stopped being controlled, or were taken over, and now live on another map. */moved:Record<string,string>;maps:Record<string,MapChanges>;behaviors:Record<string,Behavior>;frozen:string[];timers:Timer[];day:number;playerHidden:boolean};
 const noChanges=():WorldChanges=>({moved:{},maps:{},behaviors:{},frozen:[],timers:[],day:1,playerHidden:false});
 export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order';label:string}|{kind:'none';reason:string};
-export type GameSave={schemaVersion:1;orchard?:OrchardSave;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;orchard?:OrchardSave;cleared?:Record<string,number[]>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
   store?:Store;
   private planted:Placed[]=[];
+  /** Cells of each map where the ground cover was cut. */
+  private cleared:Record<string,number[]>={};
   private builds:Build[]=[];
   /** What each waiting site still lacks; refreshed every turn its builders are there. */
   private lacking=new Map<string,Counts>();private finished=false;
@@ -88,6 +90,7 @@ export class Game{
       this.changes={...noChanges(),...structuredClone(saved.world??{})};
       if(saved.schemaVersion!==1||!this.allMaps().some(m=>m.id===saved.mapId))throw Error('Save incompatível com este projeto.');
       this.mapId=saved.mapId;
+      this.cleared=structuredClone(saved.cleared??{});
       this.planted=placedSchema.parse(saved.placements??[]);
       const ids=new Set<string>(),cells=new Set<string>();
       for(const p of this.planted){
@@ -132,10 +135,15 @@ export class Game{
   private playable=new Map<string,{sign:string;scene:Scene}>();
   /** A map as it is now: what events changed, plus what its tagged art can be used for. */
   private changed(map:Scene):Scene{
-    const c=this.changes.maps[map.id],sign=JSON.stringify([c??null,this.changes.moved,this.playerId,this.planted.filter(p=>p.mapId===map.id).map(p=>[p.id,p.item,p.stage,!!p.remaining]),this.builds.filter(b=>b.mapId===map.id).map(b=>[b.id,b.done])]);
+    const c=this.changes.maps[map.id],sign=JSON.stringify([c??null,this.changes.moved,this.playerId,this.planted.filter(p=>p.mapId===map.id).map(p=>[p.id,p.item,p.stage,!!p.remaining]),this.cleared[map.id]?.length??0,this.builds.filter(b=>b.mapId===map.id).map(b=>[b.id,b.done])]);
     let hit=this.playable.get(map.id);
-    if(hit?.sign!==sign){hit={sign,scene:withTagged(this.project,withBuilds(withPlacements(this.edited(map),this.project.economy,this.planted),this.project.economy?.buildings??[],this.builds),new Set(c?.removed))};this.playable.set(map.id,hit);}
+    if(hit?.sign!==sign){hit={sign,scene:withTagged(this.project,withBuilds(withPlacements(this.uncovered(this.edited(map)),this.project.economy,this.planted),this.project.economy?.buildings??[],this.builds),new Set(c?.removed))};this.playable.set(map.id,hit);}
     return hit.scene;
+  }
+  private uncovered(map:Scene):Scene{
+    const cut=this.cleared[map.id];if(!cut?.length||!map.overlays)return map;
+    const overlays=[...map.overlays];for(const i of cut)overlays[i]='';
+    return {...map,overlays};
   }
   /** A map of the project with what events changed applied. */
   private edited(map:Scene):Scene{
@@ -263,7 +271,7 @@ export class Game{
     this.actorCell(id);this.sim.eat(id,item,def.eat);
   }
   lockItem(id:string,item:string,on:boolean){this.sim.lock(id,item,on?this.sim.agentState(id)?.inventory[item]??0:0);}
-  /** Ordinary transfers follow the rules policy; food may still be reserved manually. */
+  /** Food handed over is kept for the player; a `gift` is the character's to eat. */
   exchangeItems(id:string,from:'bag'|'inventory',moves:Counts,gift=false){
     const economy=this.project.economy,agent=this.sim.state().agents[id];
     if(!economy||!agent)throw Error('Este personagem não tem mochila.');
@@ -310,6 +318,8 @@ export class Game{
     this.remap();
   }
   /** A game without a controlled character: send someone walking to a cell. */
+  /** Whether a character could stand on this cell. */
+  canWalk(at:Point){const map=this.map;return validPoint(at,map.width,map.height)&&collisionOf(this.project,map,map.objects??[]).passable(at);}
   direct(id:string,to:Point){
     this.actorCell(id);this.sim.place(id,this.actorCell(id));
     this.sim.order({kind:'move',agentId:id,x:to.x,y:to.y,priority:100});
@@ -740,6 +750,8 @@ export class Game{
     const required=def.placement.requiresPlot,plot=this.fitsPlot(item,at)?this.emptyPlot(at):undefined;
     if(required&&!plot)throw Error('Prepare este solo antes de plantar.');
     if(this.doors().some(d=>key(d)===key(at)))throw Error('A porta precisa ficar livre.');
+    if(this.onPath(at))throw Error('Não dá para cavar no caminho.');
+    if(this.covered(at))throw Error('Roce a grama alta com a foice antes.');
     if(!this.clearGround(at,plot?plot.id:undefined))throw Error('Escolha um chão livre.');
     // What grows solid may not wall a door in either.
     const solid=def.placement.stages.some(s=>{const art=this.project.packs?.find(p=>p.id===s.pack)?.props.find(p=>p.id===s.prop),mode=art&&(art.collision??(art.ground||art.solid===false?'none':'base'));return mode==='base'||mode==='full';});
@@ -758,13 +770,35 @@ export class Game{
     const out:Point[]=[];for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)out.push({x,y});return out;
   }
   preparationCells(a:Point,b:Point){
-    return this.areaCells(a,b).filter(p=>this.groundMatches(p)&&this.clearGround(p));
+    return this.areaCells(a,b).filter(p=>this.groundMatches(p)&&this.clearGround(p)&&!this.covered(p)&&!this.onPath(p));
+  }
+  /** Tall grass and the like, still standing on this cell. */
+  private covered(at:Point){const map=this.map;return !!this.project.economy?.groundClearing?.materials.includes(map.overlays?.[at.y*map.width+at.x]??'');}
+  /** Nothing is dug where a path runs, painted by cells or drawn as a curve. */
+  private onPath(at:Point){
+    const map=this.map;
+    return /caminho|path/.test(map.overlays?.[at.y*map.width+at.x]??'')||(map.paths??[]).some(path=>curveSamples(path.points).some(([x,y])=>
+      Math.hypot(Math.max(at.x+.2-x,0,x-at.x-.8),Math.max(at.y+.2-y,0,y-at.y-.8))<path.width/2));
+  }
+  clearingCells(a:Point,b:Point){
+    return this.project.economy?.groundClearing?this.areaCells(a,b).filter(p=>this.covered(p)&&this.clearGround(p)&&!this.onPath(p)):[];
+  }
+  /** Orders the ground cover of the area to be cut, one cell at a time. */
+  clearArea(agentId:string,a:Point,b:Point){
+    this.actorCell(agentId);
+    const clearing=this.project.economy?.groundClearing,stage=clearing&&this.project.economy?.items.find(i=>i.id===clearing.item)?.placement?.stages[0];
+    if(!clearing||!stage?.removeOn)throw Error('Corte de mato não configurado.');
+    const cells=this.clearingCells(a,b);if(!cells.length)throw Error('Não há grama alta aqui.');
+    const placed=cells.map(at=>this.newPlaced(clearing.item,at));
+    this.changesOf();this.planted.push(...placed);this.remap();
+    for(const p of placed)this.sim.order({kind:'interact',agentId,objectId:p.id,interaction:stage.removeOn,priority:100});
+    this.attend(null);return placed.length;
   }
   prepareArea(agentId:string,a:Point,b:Point){
     this.actorCell(agentId);
     const prep=this.project.economy?.groundPreparation,stage=prep&&this.project.economy?.items.find(i=>i.id===prep.item)?.placement?.stages[0];
     if(!prep||!stage?.advanceOn)throw Error('Preparo de solo não configurado.');
-    const cells=this.preparationCells(a,b);if(!cells.length)throw Error('Selecione grama livre. Não se planta na areia.');
+    const cells=this.preparationCells(a,b);if(!cells.length)throw Error('Selecione grama livre, fora do caminho. Não se planta na areia.');
     const placed=cells.map(at=>this.newPlaced(prep.item,at));
     this.changesOf();this.planted.push(...placed);this.remap();
     for(const p of placed)this.sim.order({kind:'interact',agentId,objectId:p.id,interaction:stage.advanceOn,priority:100});
@@ -835,13 +869,16 @@ export class Game{
       const input=o.input,p=this.planted.find(p=>p.id===input.objectId&&p.mapId===this.mapId);
       const s=p&&stageOf(this.project.economy,p);
       if(!p||!s)continue;
-      if(input.interaction===s.removeOn){this.removePlaced(p);changed=true;}
+      if(input.interaction===s.removeOn){
+        if(p.item===this.project.economy?.groundClearing?.item){const map=this.allMaps().find(m=>m.id===p.mapId)!;(this.cleared[p.mapId]??=[]).push(p.y*map.width+p.x);}
+        this.removePlaced(p);changed=true;
+      }
       else if(input.interaction===s.advanceOn&&p.remaining===undefined){if(s.waitTicks===0)p.stage++;else p.remaining=s.waitTicks;changed=true;}
     }
-    const prep=this.project.economy?.groundPreparation;
-    if(prep){
+    const prep=this.project.economy?.groundPreparation,cut=this.project.economy?.groundClearing?.item;
+    if(prep||cut){
       const failed=new Set(this.sim.state().orders.flatMap(o=>(o.status==='failed'||o.status==='cancelled')&&o.input.kind==='interact'?[o.input.objectId]:[]));
-      const n=this.planted.length;this.planted=this.planted.filter(p=>!(p.mapId===this.mapId&&p.item===prep.item&&p.stage===0&&failed.has(p.id)));changed||=n!==this.planted.length;
+      const n=this.planted.length;this.planted=this.planted.filter(p=>!(p.mapId===this.mapId&&(p.item===prep?.item||p.item===cut)&&p.stage===0&&failed.has(p.id)));changed||=n!==this.planted.length;
     }
     if(changed)this.remap();
   }
@@ -1032,5 +1069,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,orchard:this.orchard.save(),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

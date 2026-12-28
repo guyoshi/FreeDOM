@@ -222,7 +222,11 @@ CRIADO / TESTAR: `economy.shop` (título, moeda e ofertas) define o que o ícone
 
 ## Dar itens e quantidades (padrão)
 
-- Inventário: clicar num item fecha a janela e fica na mão. Clicar numa pessoa = dar (comida fica com cadeado); clicar no chão = colocar. A barra do topo tem −/+, "Presentear" (embrulha; sem cadeado) e "Vender 1". Na mochila só há transferência, que conta como dar.
+- Inventário: o 1º clique seleciona e mostra à direita a quantidade (− n + e Tudo; segurar −/+ continua contando), o botão redondo de presente, "Colocar no chão" (quando dá) e "Vender" com o ícone e o valor em moeda.
+- Clicar de novo no mesmo item fecha a janela: o item vai no cursor; clicar numa pessoa entrega (comida fica com cadeado); clicar no chão coloca, se for o caso.
+- Presentear: botão redondo com o ícone de presente (padrão para todo lugar onde se presenteia). A janela fecha e o cursor vira um embrulho; clicar na pessoa presenteia (sem cadeado).
+- Não há barra de texto no topo com item na mão. Botão direito ou Esc cancelam.
+- Na mochila só há transferência, que conta como dar.
 - Fogueira: primeiro "Cozinhar" ou "Descansar"; Cozinhar abre "Receitas".
 - Ao marcar um item (mochila ou armazém): −/+, 1, Metade, Tudo.
 
@@ -235,3 +239,11 @@ CRIADO / TESTAR: `economy.shop` (título, moeda e ofertas) define o que o ícone
 
 ### Pomar e pesca variada
 A configuração autoral usa `configurar-frutas.bat`; consulte [Pomar da ilha](../examples/island/fruit-art/README.md). O núcleo controla maturação individual, save e colheita; a visualização do simulador usa o efeito de coleta existente, sem scripts por espécie.
+
+## Cursores, dinheiro, foice e caminho (padrão)
+
+CRIADO / TESTAR no Windows.
+
+- Cursor do jogo: luva; mão sobre o que se clica; a ferramenta da ação durante uma ordem; embrulho ao presentear; X vermelho onde não dá.
+- Ganhar ou gastar moedas e conchas anima o contador, com "+N"/"−N" e um som para cada caso.
+- `economy.groundClearing`: a grama alta é roçada com a foice antes de preparar o solo. Não se cava em caminho.

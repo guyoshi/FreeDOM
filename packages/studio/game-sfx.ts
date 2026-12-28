@@ -10,7 +10,9 @@ export const GAME_SOUNDS={
   machado:{src:file('machado'),volume:.7},picareta:{src:file('picareta'),volume:.55},enxada:{src:file('enxada'),volume:.65},
   regar:{src:file('regar'),volume:.45},martelo:{src:file('martelo'),volume:.6},cozinhar:{src:'audio/jogo/cozinhar.wav',volume:.6},comer:{src:'audio/jogo/comer.wav',volume:.6},trabalho:{src:file('trabalho'),volume:.4},
   'arvore-cai':{src:file('arvore-cai'),volume:.8},lancar:{src:file('lancar'),volume:.55},puxar:{src:file('puxar'),volume:.6},
-  escapou:{src:file('escapou'),volume:.5}
+  escapou:{src:file('escapou'),volume:.5},
+  'moeda-ganha':{src:file('moeda-ganha'),volume:.6},'moeda-gasta':{src:file('moeda-gasta'),volume:.6},
+  'concha-ganha':{src:file('concha-ganha'),volume:.6},'concha-gasta':{src:file('concha-gasta'),volume:.6}
 } as const;
 export type GameSound=keyof typeof GAME_SOUNDS;
 /** Interaction id to the sound of one stroke of that work. */

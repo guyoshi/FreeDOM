@@ -154,6 +154,8 @@ export function createBuildUi(d:Deps){
     /** The menu or the builder window is up: the island waits. */
     busy:()=>mode==='menu'||mode==='assign',
     placing:()=>mode==='placing',
+    /** The building cannot go where the pointer is. */
+    invalid:()=>mode==='placing'&&!!(notice||host.check(def()!.id,corner(def()!))),
     active:()=>mode!=='none',
     /** The site under the pointer shows its card; anywhere else hides it. */
     focus(id:string){focus=id;},

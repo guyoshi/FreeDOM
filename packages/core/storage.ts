@@ -17,6 +17,8 @@ export const economySchema=z.strictObject({
     /** A character may eat it from its bag, gaining these. */
     eat:z.array(z.strictObject({attribute:id,delta:z.number().int()})).max(10).optional(),placement:placementSchema.optional()})).max(1000),
   groundPreparation:z.strictObject({item:id,label:z.string().min(1).max(40),materials:z.array(z.string().min(1)).min(1).max(100)}).optional(),
+  /** Ground cover that has to be cut before digging; cutting uses the placement of `item`. */
+  groundClearing:z.strictObject({item:id,label:z.string().min(1).max(40),materials:z.array(z.string().min(1)).min(1).max(100)}).optional(),
   inventory:containerSchema,warehouse:containerSchema,
   buildings:z.array(buildingSchema).max(200).optional(),
   /** Old item id to the one that replaced it, so saved games keep what they had. */
