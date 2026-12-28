@@ -45,7 +45,8 @@ export function createCollectFx(look:(item:string)=>ItemLook,arrived:()=>void=()
       const moving=pieces.length>0||counter.owners().some(o=>counter.lines(o,now).length>0),was=dirty;dirty=moving;return moving||was;
     },
     clear(){pieces=[];counter.clear();flashes.clear();rise.clear();},
-    draw(canvas:HTMLCanvasElement,t:number,actors:readonly Actor[]){
+    /** `lift` raises the count above whatever sits over a character's head (name tag, balloon). */
+    draw(canvas:HTMLCanvasElement,t:number,actors:readonly Actor[],lift:(id:string)=>number=()=>0){
       const g=canvas.getContext('2d')!,now=performance.now();settle(now);g.save();
       for(const p of pieces){
         const age=now-p.start,a=actors.find(x=>x.id===p.owner);if(age<0||!a)continue;
@@ -62,7 +63,7 @@ export function createCollectFx(look:(item:string)=>ItemLook,arrived:()=>void=()
         for(const [index,line] of list.entries()){
           const id=owner+'/'+line.item,slot=list.length-1-index,from=rise.get(id),level=now-line.at<30||from===undefined?slot:from+(slot-from)*.25;
           rise.set(id,level);
-          const age=now-line.at,pop=age<140?1+.25*(1-age/140):1,y=a.y*t-t*.35-level*t*.6;
+          const age=now-line.at,pop=age<140?1+.25*(1-age/140):1,y=a.y*t-t*.35-lift(owner)-level*t*.6;
           g.globalAlpha=age>LINE_LIFE-400?(LINE_LIFE-age)/400:1;
           g.font=`900 ${t*.44*pop}px Nunito,system-ui`;
           const text='+'+line.count,icon=t*.55,x=(a.x+.5)*t-(g.measureText(text).width+icon)/2;

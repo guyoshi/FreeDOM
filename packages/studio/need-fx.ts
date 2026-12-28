@@ -6,12 +6,18 @@ type Actor={id:string;x:number;y:number};
 export const NEED_LIFE=3000;
 
 export function createNeedFx(look:(item:string)=>ItemLook){
-  const shown=new Map<string,{items:readonly {item:string;count:number}[];at:number}>(),images=new Map<string,HTMLImageElement>();
+  const shown=new Map<string,{items:readonly {item:string;count:number}[];at:number;held?:boolean}>(),images=new Map<string,HTMLImageElement>();
   let dirty=false;
   const imageOf=(src:string)=>{let im=images.get(src);if(!im){im=new Image();im.src=src;images.set(src,im);}return im.complete&&im.naturalWidth?im:undefined;};
-  const alive=(now:number)=>{for(const [owner,b] of shown)if(now-b.at>=NEED_LIFE)shown.delete(owner);return shown;};
+  const alive=(now:number)=>{for(const [owner,b] of shown)if(!b.held&&now-b.at>=NEED_LIFE)shown.delete(owner);return shown;};
   return {
     add(owner:string,items:readonly {item:string;count:number}[]){shown.set(owner,{items,at:performance.now()});},
+    /** Keeps the balloon up for as long as the character is waiting; pass nothing when it stops. */
+    hold(owner:string,items?:readonly {item:string;count:number}[]){
+      const b=shown.get(owner);
+      if(items)shown.set(owner,{items,at:b?.at??performance.now(),held:true});
+      else if(b?.held)shown.delete(owner);
+    },
     /** True while a balloon is up, plus one last frame to wipe it. */
     busy(){const moving=alive(performance.now()).size>0,was=dirty;dirty=moving;return moving||was;},
     clear(){shown.clear();},
@@ -21,10 +27,11 @@ export function createNeedFx(look:(item:string)=>ItemLook){
         const a=actors.find(x=>x.id===owner);if(!a)continue;
         const age=now-b.at,icon=t*.6,pad=t*.18;
         g.font=`900 ${t*.34}px Nunito,system-ui`;
-        const title='Falta',parts=b.items.map(i=>({...i,text:i.count>1?'×'+i.count:''}));
+        // Hunger and tiredness speak for themselves: only the icons.
+        const title=b.items.every(i=>i.item.startsWith('need:'))?'':'Falta',parts=b.items.map(i=>({...i,text:i.count>1?'×'+i.count:''}));
         const width=pad*2+g.measureText(title).width+parts.reduce((w,p)=>w+pad*.6+icon+(p.text?g.measureText(p.text).width:0),0);
         const height=icon+pad*1.4,cx=(a.x+.5)*t,x=Math.max(2,Math.min(canvas.width-width-2,cx-width/2)),y=Math.max(2,a.y*t-t*1.15-height),mid=y+height/2;
-        g.globalAlpha=age>NEED_LIFE-400?(NEED_LIFE-age)/400:1;
+        g.globalAlpha=!b.held&&age>NEED_LIFE-400?(NEED_LIFE-age)/400:1;
         // It keeps pulsing from its tip while it is up.
         const beat=Math.sin(now/175)**2;
         g.save();g.translate(cx,y+height);g.scale(1+beat*.14,1+beat*.14);g.translate(-cx,-(y+height));

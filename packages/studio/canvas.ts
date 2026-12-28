@@ -32,7 +32,7 @@ export function drawCharacter(g:CanvasRenderingContext2D,model:Character,x:numbe
   const w=f.w*model.scale,h=f.h*model.scale;
   g.drawImage(img,f.x,f.y,f.w,f.h,x-w*sprite.anchor.x,y-h*sprite.anchor.y,w,h);return true;
 }
-export type Actor={id:string;/** Blinking: just received something. */ flash?:boolean;name:string;x:number;y:number;progress?:number;label?:string;hidden?:boolean;angle?:number;scale?:number;facing?:'down'|'up'|'left'|'right';moving?:boolean;workVisual?:Interaction['workVisual'];workTarget?:Point};
+export type Actor={id:string;/** Blinking: just received something. */ flash?:boolean;name:string;x:number;y:number;progress?:number;label?:string;hidden?:boolean;angle?:number;scale?:number;facing?:'down'|'up'|'left'|'right';moving?:boolean;eating?:{progress:number;icon?:string;image?:string};workVisual?:Interaction['workVisual'];workTarget?:Point};
 export type PropFx={source:{pack:string;prop:string;x:number;y:number};direction:-1|1;started:number};
 export type DrawOptions={/** Footprints of work sites and of a building being placed. */ zones?:{x:number;y:number;w:number;h:number;kind:'ok'|'bad'|'site';icon:string;image?:string}[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string};
 export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,options:DrawOptions={}){
@@ -125,17 +125,33 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     if(e.flash)g.filter='brightness(1.9) saturate(1.3)';
     if(e.angle||e.scale){const x=(e.x+.5)*t,y=(e.y+.5)*t;g.translate(x,y);g.rotate((e.angle??0)*Math.PI/180);g.scale(e.scale??1,e.scale??1);g.translate(-x,-y);}
     figure();
+    if(e.eating){
+      // The food goes to the mouth in bites, getting smaller, with crumbs falling.
+      const bite=(performance.now()%500)/500,near=Math.sin(bite*Math.PI),size=t*.6*(1-e.eating.progress*.45);
+      const x=(e.x+.5)*t+t*(.36-.22*near),y=(e.y+.12)*t-t*.14*near,art=e.eating.image?packImage(e.eating.image):undefined;
+      if(art)g.drawImage(art,x-size/2,y-size/2,size,size*art.height/art.width);
+      else{g.fillStyle='#000';g.font=`${size}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(e.eating.icon??'🍴',x,y);}
+      g.fillStyle='#8a5a2b';
+      for(let i=0;i<3;i++){const fall=(bite+i/3)%1;g.globalAlpha=1-fall;g.fillRect(x-t*.1+i*t*.08,y+t*(.05+fall*.3),t*.04,t*.04);}
+      g.globalAlpha=1;
+    }
     if(e.workVisual&&e.workTarget){
       const dx=e.workTarget.x-e.x,dy=e.workTarget.y-e.y,len=Math.hypot(dx,dy)||1;
       const ux=dx/len,uy=dy/len,cx=(e.x+.5+ux*.38)*t,cy=(e.y+.3+uy*.3)*t;
       const phase=(performance.now()%600)/600,tool=packImage(e.workVisual.image);
-      if(tool){
+      const stir=e.workVisual.motion==='stir';
+      if(tool&&!stir){
         const w=t*.44,h=w*tool.height/tool.width;
         g.save();g.translate(cx,cy);if(ux<0)g.scale(-1,1);
         g.rotate(e.workVisual.motion==='strike'?-1.15+Math.sin(phase*Math.PI*2)*.9:.25+Math.sin(phase*Math.PI*2)*.12);g.drawImage(tool,-w/2,-h/2,w,h);g.restore();
       }
       const drops=e.workVisual.particles&&packImage(e.workVisual.particles);
-      if(drops){const w=t*.17,h=w*drops.height/drops.width;g.globalAlpha*=1-phase*.65;g.drawImage(drops,cx+ux*t*.23-w/2,cy+phase*t*.4+uy*t*.15,w,h);}
+      if(stir){
+        // The spoon goes round inside the pot and the steam rises from it.
+        const px=(e.workTarget.x+.5)*t,py=(e.workTarget.y+.3)*t,turn=phase*Math.PI*2;
+        if(tool){const w=t*.2,h=w*tool.height/tool.width;g.drawImage(tool,px+Math.cos(turn)*t*.16-w/2,py+Math.sin(turn)*t*.07-h*.75,w,h);}
+        if(drops)for(let i=0;i<3;i++){const rise=(performance.now()/900+i/3)%1,w=t*(.2+rise*.22);g.save();g.globalAlpha*=1-rise;g.drawImage(drops,px+Math.sin(rise*5+i*2)*t*.12-w/2,py-t*.3-rise*t*.8,w,w);g.restore();}
+      }else if(drops){const w=t*.17,h=w*drops.height/drops.width;g.globalAlpha*=1-phase*.65;g.drawImage(drops,cx+ux*t*.23-w/2,cy+phase*t*.4+uy*t*.15,w,h);}
     }
     g.restore();
     function figure(){
@@ -195,7 +211,8 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   }
   if(options.selection){
     const {a,b}=options.selection,x=Math.min(a.x,b.x)*t,y=Math.min(a.y,b.y)*t,w=(Math.abs(a.x-b.x)+1)*t,h=(Math.abs(a.y-b.y)+1)*t;
-    g.fillStyle='#a5e46b44';g.fillRect(x,y,w,h);g.strokeStyle='#e7ffab';g.lineWidth=2;g.strokeRect(x+1,y+1,w-2,h-2);
+    g.fillStyle='#ffd94d66';g.fillRect(x,y,w,h);g.strokeStyle='#211d3a';g.lineWidth=5;g.strokeRect(x+2,y+2,w-4,h-4);
+    g.strokeStyle='#ffd94d';g.lineWidth=3;g.setLineDash([10,6]);g.strokeRect(x+2,y+2,w-4,h-4);g.setLineDash([]);
   }
   g.lineWidth=1;
 }

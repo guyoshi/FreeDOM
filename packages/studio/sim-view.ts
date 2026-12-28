@@ -102,7 +102,8 @@ export function simView(app:App):Node[]{
   const shown=new Map<string,Glide&{facing:'down'|'up'|'left'|'right';until:number}>();
   const actors=(seconds:number)=>{
     const g=game!;
-    return g.characters().map(c=>{
+    return g.characters().map(({eating,...base})=>{
+      const c={...base,...(eating?{eating:{progress:eating.progress,icon:itemIcon(eating.item),image:itemView(eating.item).image}}:{})};
       // A hop lifts the drawing for a moment.
       const up=Math.max(0,(hops.get(c.id)??0)-performance.now()),lift=up?Math.sin(up/340*Math.PI)*.45:0;
       const acting=poses.get(c.id),pose=acting&&animationPose(acting.name,Math.min(1,(performance.now()-acting.start)/Math.max(1,acting.ms)));
@@ -116,22 +117,30 @@ export function simView(app:App):Node[]{
       // Keep the last walking direction between steps; standing, look where the game says.
       const now=performance.now();
       if(distance>0.01){at.until=now+150;if(Math.hypot(dx,dy)>0.01)at.facing=Math.abs(dx)>=Math.abs(dy)-.01?(dx>0?'right':'left'):(dy>0?'down':'up');}
-      const moving=now<at.until;if(!moving&&c.look)at.facing=c.look;
+      const moving=now<at.until;if(!moving&&c.look)at.facing=c.look;if(c.id===selected&&!moving)at.facing='down';
       const angling=game!.sim.fishing(c.id);
       if(angling){const dx=angling.water.x-c.x,dy=angling.water.y-c.y;at.facing=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');}
       if(c.workTarget){const dx=c.workTarget.x-c.x,dy=c.workTarget.y-c.y;at.facing=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');}
       return posed(at.x,at.y,at.facing,moving);
     });
   };
+  /** The area just dragged stays lit until its order is chosen or dropped. */
+  let area:{a:Point;b:Point}|undefined;
   let drawn='',drag:{a:Point;b:Point;pointer:number;agent:string}|undefined;
   const fx=createFishingFx();
   const sounds=createGameSfx();
   const loot=createCollectFx(id=>({icon:itemIcon(id),image:id==='peixe'?fishSprite:doc.project.economy?.items.find(i=>i.id===id)?.image}),()=>sounds.play('coletar'));
-  const need=createNeedFx(id=>({icon:itemIcon(id),image:doc.project.economy?.items.find(i=>i.id===id)?.image}));
+  const need=createNeedFx(id=>({icon:({'need:food':'🍔','need:tired':'💤','need:angry':'💢'} as Record<string,string>)[id]??itemIcon(id),image:doc.project.economy?.items.find(i=>i.id===id)?.image}));
+  /** Hunger and tiredness come before any other balloon. */
+  const alertOf=(id:string)=>{
+    const c=game!.sim.condition(id);if(!c)return undefined;
+    const icons=[...(c.hungry?['need:food']:[]),...(c.tired||c.resting?['need:tired']:[]),...(c.starving||c.exhausted?['need:angry']:[])];
+    return icons.length?icons.map(item=>({item,count:1})):undefined;
+  };
   const propFx:PropFx[]=[];
-  const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds).map(c=>loot.flash(c.id)?{...c,flash:true}:c),zones=hud?.build?.zones(),signature=JSON.stringify([g.mapId,list,drag?.a,drag?.b,zones]),busy=[fx.busy(g,list),loot.busy(),need.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
+  const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c),zones=hud?.build?.zones();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const signature=JSON.stringify([g.mapId,list,drag?.a,drag?.b,zones]),busy=[fx.busy(g,list),loot.busy(),need.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
     // The box keeps the map's own proportion, so tiles and characters are never stretched.
-    canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.maxHeight='calc(100dvh - 20px)';drawScene(canvas,doc.project,g.map,{actors:list,propFx,zones,selection:drag,names:!doc.project.economy,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});fx.draw(canvas,g,list);loot.draw(canvas,g.map.tileSize,list);need.draw(canvas,g.map.tileSize,list);};
+    canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.maxHeight='calc(100dvh - 20px)';drawScene(canvas,doc.project,g.map,{actors:list,propFx,zones,selection:drag??(area=hud?.orderAgent()?area:undefined),names:!doc.project.economy,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});fx.draw(canvas,g,list);/* Name tags and balloons are fixed-size on screen: the count goes above them. */const px=g.map.width*g.map.tileSize/(canvas.clientWidth||g.map.width*g.map.tileSize);loot.draw(canvas,g.map.tileSize,list,id=>doc.project.economy?(alertOf(id)?84:36)*px:0);need.draw(canvas,g.map.tileSize,list);};
   let ambient='';
   app.repaint=()=>draw();
   stage.head=(entityId,speaker)=>{
@@ -185,6 +194,7 @@ export function simView(app:App):Node[]{
       else if(e.type==='prop.transition'){propFx.push({source:e.source,direction:e.direction,started:performance.now()});sounds.play('arvore-cai');}
       else if(e.type==='map.entered'){loot.clear();need.clear();propFx.length=0;log.push('foi para '+e.mapId);}
       else if(e.type==='order.failed')log.push('não deu: '+e.reason);
+      else if(e.type==='cook.burnt'){sounds.play('escapou');log.push((names().get(e.entityId)??e.entityId)+' queimou o prato');}
       else if(e.type==='fish.missed'){fx.missed(e.entityId);sounds.play('escapou');log.push('o peixe escapou');}
     }
     if(canvas.isConnected)update();
@@ -197,6 +207,7 @@ export function simView(app:App):Node[]{
     const sim=game!.sim,orders=sim.state().orders;
     for(const c of game!.characters()){
       sounds.fishing(c.id,sim.fishing(c.id)?.phase);
+      if(c.eating){sounds.eat(c.id);continue;}
       if(sim.activity(c.id).state!=='working')continue;
       const input=orders.find(o=>o.status==='active'&&o.assignee===c.id)?.input;
       if(input?.kind==='interact')sounds.work(c.id,input.interaction);else if(input?.kind==='build')sounds.work(c.id,'construir');
@@ -264,7 +275,9 @@ export function simView(app:App):Node[]{
   addEventListener('keydown',e=>{if(canvas.isConnected)cam.keys.add(e.key.toLowerCase());},{signal:listeners.signal});
   addEventListener('keyup',e=>cam.keys.delete(e.key.toLowerCase()),{signal:listeners.signal});
   canvas.addEventListener('wheel',e=>{e.preventDefault();cam.tzoom*=e.deltaY<0?1.1:.9;clampCam();},{passive:false});
-  addEventListener('pointermove',e=>{cam.mx=e.clientX/innerWidth;cam.my=e.clientY/innerHeight;},{signal:listeners.signal});
+  // Edge scroll only over the map itself, so reaching for a HUD button does not move the camera.
+  addEventListener('pointermove',e=>{const map=e.target===canvas||e.target===canvas.parentElement;cam.mx=map?e.clientX/innerWidth:-1;cam.my=map?e.clientY/innerHeight:-1;},{signal:listeners.signal});
+  document.documentElement.addEventListener('pointerleave',()=>{cam.mx=cam.my=-1;},{signal:listeners.signal});
   const moveCam=(seconds:number)=>{
     if(paused||menu.open||drag)return;
     let dx=(cam.keys.has('d')||cam.keys.has('arrowright')?1:0)-(cam.keys.has('a')||cam.keys.has('arrowleft')?1:0);
@@ -326,7 +339,7 @@ export function simView(app:App):Node[]{
     bubble.style.left=canvas.offsetLeft+(who.x+.5)*cell+'px';bubble.style.top=canvas.offsetTop+(who.y+.25)*cell+'px';
   };
   const choose=(id:string)=>{
-    release();const g=game!;g.attend(id);
+    release();const g=game!;g.attend(id);const at=shown.get(id);if(at)at.facing='down';
     const card=h('div',{className:'npc-info'});card.hidden=true;
     bubble=h('div',{className:'npc-actions'},card,h('div',{},
       iconButton('open','Mochila',()=>{card.textContent='Mochila: '+(bagOf(id).map(i=>i.name+' ×'+i.count).join(', ')||'vazia');card.hidden=!card.hidden;}),
@@ -343,7 +356,7 @@ export function simView(app:App):Node[]{
     const g=game!,site=g.buildAt(p);
     if(site)return g.buildSites().find(s=>s.id===site)?.done?'':'🔨 Construir';
     const placed=g.placementAt(p);
-    if(placed)return g.placementActions(placed.id).map(a=>a.label).join(' · ')||(g.placementStatus(placed.id)??'');
+    if(placed)return g.placementActions(placed.id).some(a=>a.recipe)?'🍳 Cozinhar':g.placementActions(placed.id).map(a=>a.label).join(' · ')||(g.placementStatus(placed.id)??'');
     if(isWater(g.map,p))return '🎣 Pescar';
     const art=taggedAt(doc.project,g.map,p);
     return usesOf(g.map.objects?.find(o=>o.id===art)??g.map.objects?.find(o=>key(o)===key(p))).map(a=>a.label).join(' · ');
@@ -366,8 +379,27 @@ export function simView(app:App):Node[]{
     try{
       // A click on open water goes straight to fishing.
       if(single&&!id&&isWater(g.map,b)){release();g.fish(ordering,b);sounds.play('ordem');selected=ordering;log.push((names().get(ordering)??ordering)+' vai pescar');hud?.finishOrder();update();hud?.update();return;}
+      // Rocks, trees and other map objects, clicked on any cell their art covers.
+      if(single&&!g.placementAt(b)){
+        const art=taggedAt(doc.project,g.map,b),object=g.map.objects?.find(o=>o.id===art)??g.map.objects?.find(o=>key(o)===key(b)),uses=usesOf(object);
+        if(object&&uses.length){
+          const work=uses.map(use=>({label:use.label,run:finish(()=>{g.sim.order({kind:'interact',agentId:ordering,objectId:object.id,interaction:use.id,priority:100});g.attend(null);selected=ordering;log.push(use.label+'…');})}));
+          if(work.length===1){release();work[0].run();hud?.update();}else hud?.chooseOrderActions(work,'');
+          return;
+        }
+      }
       if(single&&id){
         const actions=g.actionsAt(id);
+        // A cooking station opens the recipe book.
+        if(hud&&actions.some(a=>a.recipe)){
+          const bag=g.sim.state().agents[ordering]?.inventory??{};
+          const order=(action:string)=>finish(()=>g.orderPlacement(ordering,id,action));
+          hud.cook({who:names().get(ordering)??ordering,slots:g.rules.recipeSlots??30,
+            recipes:actions.filter(a=>a.recipe).map(a=>({...itemView(a.gives[0]?.item??''),id:a.id,label:a.label,
+              needs:a.requires.map(r=>({...itemView(r.item),have:bag[r.item]??0,count:r.count})),run:order(a.id)})),
+            others:actions.filter(a=>!a.recipe).map(a=>({label:a.label,run:order(a.id)}))});
+          return;
+        }
         options.push(...actions.map(action=>({label:action.label,run:finish(()=>g.orderPlacement(ordering,id,action.id))})));
         const batch=g.batchTargets(id);if(batch.length>1)options.push({label:'Regar tudo ('+batch.length+')',run:finish(()=>g.orderBatch(ordering,batch))});
         hud?.chooseOrderActions(options,g.placementStatus(id)??(options.length?'':'Sem ações disponíveis'));
@@ -386,8 +418,9 @@ export function simView(app:App):Node[]{
   canvas.onpointercancel=()=>{drag=undefined;draw();};
   canvas.onpointerup=e=>{
     if(!drag||drag.pointer!==e.pointerId)return;
-    const {a,agent}=drag,b=cellAt(canvas,e,game!.map);drag=undefined;draw();
-    if(hud?.orderAgent()===agent)showActions(agent,a,b);
+    const {a,agent}=drag,b=cellAt(canvas,e,game!.map);drag=undefined;
+    if(hud?.orderAgent()===agent){area={a,b};showActions(agent,a,b);}
+    draw();
   };
   canvas.onpointerdown=e=>{
     tip.hidden=true;
@@ -417,10 +450,12 @@ export function simView(app:App):Node[]{
     // Tagged art is picked by any cell it covers, not only its base.
     // With a character picked, a click on water sends it fishing.
     const angler=g.attending??'';
-    if(!who&&angler&&(g.observer||angler!==g.playerId)&&isWater(g.map,p)){
+    if(!hud&&!who&&angler&&(g.observer||angler!==g.playerId)&&isWater(g.map,p)){
       release();try{g.fish(angler,p);sounds.play('ordem');selected=angler;log.push((names().get(angler)??angler)+' vai pescar');}catch(err){app.message(err);}
-      update();hud?.update();return;
+      update();return;
     }
+    // With an item in hand, a click on someone offers it; anywhere else it stays in hand.
+    if(hud?.holding()){if(who)hud.offer(who.id);update();return;}
     const art=taggedAt(doc.project,g.map,p),object=g.map.objects?.find(o=>o.id===art)??g.map.objects?.find(o=>key(o)===key(p));
     if(who&&(g.observer||who.id!==g.playerId)){selected=who.id;choose(who.id);}
     else{
@@ -429,12 +464,17 @@ export function simView(app:App):Node[]{
       if(who)selected=who.id;
       else if(object){
         target=object.id;
+        if(object.type==='tag-banco'&&!chosen&&!closing&&hud){
+          hud.chooseRest(id=>{g.sim.order({kind:'interact',agentId:id,objectId:object.id,interaction:'descansar',priority:100});sounds.play('ordem');log.push((names().get(id)??id)+' vai descansar');update();});
+          update();return;
+        }
         // Tagged art: the character picked goes and uses it.
         const use=isTagged(object)?g.rules.objectTypes.find(t=>t.id===object.type)?.interactions[0]:undefined;
-        if(use&&g.observer&&chosen){try{g.sim.order({kind:'interact',agentId:chosen,objectId:object.id,interaction:use.id,priority:100});log.push(use.label+'…');}catch(err){app.message(err);}}
+        if(!hud&&use&&g.observer&&chosen){try{g.sim.order({kind:'interact',agentId:chosen,objectId:object.id,interaction:use.id,priority:100});log.push(use.label+'…');}catch(err){app.message(err);}}
       }
-      // Without a controlled character, the one picked walks to where you click.
-      else if(g.observer){if(chosen){try{g.direct(chosen,p);}catch(err){app.message(err);}}}
+      // Without a controlled character, the one picked walks to where you click. With the HUD, orders
+      // are given only through "Ordem": a click outside just closes the card and keeps the tasks.
+      else if(g.observer){if(chosen&&!hud){try{g.direct(chosen,p);}catch(err){app.message(err);}}}
       else if(orders&&!closing){try{g.sim.order({kind:'move',agentId:selected,x:p.x,y:p.y,priority});}catch(err){app.message(err);}}
     }
     hud?.finishOrder();update();
@@ -471,12 +511,16 @@ export function simView(app:App):Node[]{
       return [...listed,...(listed.length?[...ruleSkills.filter(id=>id in names),'pesca']:[...ruleSkills,'pesca']).filter((id,i,all)=>all.indexOf(id)===i&&!listed.some(k=>k.id===id)).map(id=>({id,name:names[id]??id}))];
     })(),store:()=>game!.store!,
       exchange:(id,from,moves)=>game!.exchangeItems(id,from,moves),
+      ...(doc.rules.needs?{give:(id:string,item:string)=>game!.give(id,item),foods:(doc.project.economy?.items??[]).filter(i=>i.eat).map(i=>i.id)}:{}),
+      tools:Object.values(doc.rules.tools??{}),
+      eat:(id,item)=>game!.eat(id,item),
       transfer:(from,moves)=>game!.transferItems(from,moves),sell:(from,item,count)=>game!.sellItem(from,item,count),
       usedIn:item=>doc.rules.objectTypes.filter(t=>t.interactions.some(a=>a.requires.some(r=>r.item===item))).map(t=>t.label),
       people:()=>{const g=game!,state=g.sim.state();return g.characters().filter(c=>!c.hidden&&(g.observer||c.id!==g.playerId)).map(c=>{
         const agent=state.agents[c.id],model=g.modelOf(c.id);
         return {id:c.id,name:c.name,bag:bagOf(c.id),inventory:agent?.inventory,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,talks:!!g.talkTo(c.id),important:!!g.talkTo(c.id)?.important,
           skills:Object.entries(agent?.skills??{}).map(([name,xp])=>({id:name,name,xp,level:skillLevel(xp)})),
+          condition:g.sim.condition(c.id),missing:c.needs?.map(n=>itemName(n.item)),
           needs:doc.rules.attributes.map(a=>({name:a.id,value:agent?.attributes[a.id]??a.initial,max:a.max}))};});},
       anchor:id=>{const g=game!,who=shown.get(id),box=canvas.getBoundingClientRect(),frame=viewport.getBoundingClientRect();
         if(!who||!box.width)return;

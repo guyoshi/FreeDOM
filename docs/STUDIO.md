@@ -176,3 +176,36 @@ Para um novo tipo de coleta, emita o evento `items.collected`; não crie animaç
 - NPCs nunca teleportam ao andar: o desenho (`packages/studio/motion.ts`) acelera quando fica atrás da simulação. Só salta em troca de mapa ou deslocamento de mais de 5 casas.
 - A câmera para nas bordas do mapa; o zoom mínimo é o que preenche a tela.
 - Status: TESTAR no Windows.
+
+### Sem a ferramenta, o NPC vai e espera
+
+- Ele caminha até a tarefa, fica ao lado olhando para o jogador, com o balão "Falta" fixo. Ao receber a ferramenta, executa a tarefa.
+- Espera no mínimo 200 turnos (cerca de 1 min) e só desiste quando muito cansado (energia ≤ 100; `MIN_WAIT` e `TIRED_ENERGY` em `simulation.ts`). Uma nova ordem substitui a espera, e o objeto esperado fica livre para outro NPC.
+- Pelo botão Ordem, clicar em pedra, árvore ou outro objeto do mapa dá a ordem.
+- Materiais de receita em falta continuam recusando na hora.
+- Status: TESTAR no Windows.
+- Com o HUD, clicar fora do NPC só fecha o cartão; ordens saem apenas pelo botão Ordem, então a tarefa em curso não se perde.
+
+## Cozinha e livro de receitas (padrão)
+
+- Uma ação com `recipe:true` numa estação (hoje a fogueira) aparece no livro de receitas; `rules.recipeSlots` define os lugares (ilha: 30), os demais mostram "?". Descobrir receitas ainda não existe.
+- Pelo botão Ordem, clicar na fogueira abre o livro. Os ingredientes saem só da mochila do NPC; o armazém ainda não é usado. Faltando algo, ele espera ao lado com o balão dos ingredientes.
+- O nível de Culinária acelera o preparo. `burn` é a chance de queimar no nível 0 (menos 7 pontos por nível); queimando, sai `burnt`.
+- Instalador: `node examples/island/apply-cooking.ts <arquivo> --write` (faz backup). Nova receita: uma entrada em `RECIPES`.
+- Status: TESTAR no Windows.
+
+## Comida (padrão)
+
+- Item com `eat:[{attribute,delta}]` pode ser comido da mochila: Mochila do NPC → marcar o item → Comer. A refeição dura 8 passos; o NPC pausa as ordens, leva a comida à boca e recebe o efeito no fim.
+- Comer sozinho a partir da mochila não existe.
+- Ids unificados: `madeira`, `pedra`, `peixe`. `economy.aliases` converte saves antigos.
+
+## Necessidades (fome, cansaço, humor, confiança)
+
+Regra do jogo em `Projects/island-demo/docs/NECESSIDADES.md`; código em `core/needs.ts` e `rules.needs`. O que é comida vem de `eat` no item. Status: TESTAR no Windows.
+
+## Item na mão, seleção de área e projeto aberto
+
+- Clicar num item do inventário o deixa na mão; clicar num NPC oferece Dar de comer / Dar de presente / Guardar na mochila. Ferramentas vão direto para a mochila. Esc ou botão direito solta.
+- A área arrastada numa ordem fica destacada até a ordem ser dada ou cancelada.
+- Criar, abrir ou carregar o exemplo pergunta antes se quer salvar o projeto atual, quando ele foi alterado e não está ligado a um arquivo.

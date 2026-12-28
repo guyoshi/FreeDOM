@@ -14,7 +14,12 @@ export const BASE_TILESET:Tileset={
 export const LEGACY_TILE_INDEX:Record<string,number>={grass:0,sand:3,water:5,path:7,dirt:8,stone:9,tree:11,forest:11};
 export function ensureBaseTileset(project:Project):Project{
   // A project drawn with tileset packs does not get the built-in base back.
-  if(project.packs?.length&&!project.tilesets?.some(t=>t.id===BASE_TILESET_ID))return project;
+  if(project.packs?.length){
+    // The old built-in page is dropped where nothing is painted with it.
+    const ref=`ts-${BASE_TILESET_ID}-`,used=[project.scene,...project.maps??[]].some(s=>[s.tiles,s.details,s.above,...(s.customLayers??[]).map(l=>l.tiles)].some(l=>l?.some(t=>t.startsWith(ref)))||s.props?.some(p=>p.tileset===BASE_TILESET_ID));
+    if(!used&&project.tilesets)project.tilesets=project.tilesets.filter(t=>t.id!==BASE_TILESET_ID);
+    if(!project.tilesets?.some(t=>t.id===BASE_TILESET_ID))return project;
+  }
   project.tilesets??=[];
   if(!project.tilesets.some(t=>t.id===BASE_TILESET_ID))project.tilesets.unshift(structuredClone(BASE_TILESET));
   for(const scene of [project.scene,...project.maps??[]]){

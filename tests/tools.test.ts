@@ -18,12 +18,22 @@ test('tools start in the player inventory and the installer is idempotent',()=>{
   for(const t of ISLAND_TOOLS)assert.equal(g.store!.inventory[t.id],1);
   assert.deepEqual(addIslandTools(w),w);
 });
-test('without the tool the order is refused once; with it in the bag the work is done',()=>{
+const beside=(g:Game,id:string,cell:{x:number;y:number})=>{const c=g.characters().find(c=>c.id===id)!;return Math.abs(c.x-cell.x)+Math.abs(c.y-cell.y)<=3;};
+test('without the tool it walks to the task, waits there asking, and does it once the tool arrives',()=>{
   const w=make(),g=new Game(w.project,w.rules),tree=g.objectAt({x:10,y:6})!;
   g.orderPlacement('npc-1',tree,'cortavel');
-  const first=missing(run(g,20));assert.equal(first.length,1);assert.deepEqual(first[0].items,[{item:'machado',count:1}]);
-  assert.equal(g.sim.agentState('npc-1')!.inventory.madeira,undefined);
-  g.exchangeItems('npc-1','inventory',{machado:1});g.orderPlacement('npc-1',tree,'cortavel');
+  const first=missing(run(g,60));assert.equal(first.length,1);assert.deepEqual(first[0].items,[{item:'machado',count:1}]);
+  const there=g.characters().find(c=>c.id==='npc-1')!;
+  assert.ok(beside(g,'npc-1',{x:10,y:8}));assert.deepEqual(there.needs,[{item:'machado',count:1}]);assert.equal(there.look,'down');
+  run(g,30);const still=g.characters().find(c=>c.id==='npc-1')!;assert.deepEqual([still.x,still.y],[there.x,there.y]);
+  g.exchangeItems('npc-1','inventory',{machado:1});
   assert.equal(missing(run(g,200)).length,0);
   assert.equal(g.sim.agentState('npc-1')!.inventory.madeira,TREE_WOOD+STUMP_WOOD);
+});
+test('it gives up waiting only when very tired',()=>{
+  const w=make();w.rules.attributes=[{id:'energy',max:1000,initial:700,perTick:0}];const g=new Game(w.project,w.rules),tree=g.objectAt({x:10,y:6})!;
+  g.orderPlacement('npc-1',tree,'cortavel');
+  const open=()=>g.sim.state().orders.some(o=>o.status==='active'||o.status==='queued');
+  g.sim.changeAttribute('npc-1','energy',1000,false);run(g,150);assert.ok(open());
+  g.sim.changeAttribute('npc-1','energy',50,false);run(g,60);assert.ok(!open());
 });

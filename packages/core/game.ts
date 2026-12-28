@@ -71,6 +71,8 @@ export class Game{
     this.project=structuredClone(project);this.rules=withTagRules(structuredClone(rules));
     validatePlacements(this.project,this.rules);
     if(this.project.economy)this.store=saved?.store?storeSchema.parse(structuredClone(saved.store)):newStore(this.project.economy);
+    for(const counts of this.store?[this.store.inventory,this.store.warehouse]:[])for(const [old,now] of Object.entries(this.project.economy!.aliases??{}))
+      if(counts[old]){counts[now]=(counts[now]??0)+counts[old];delete counts[old];}
     const first=project.scene.entities.find(e=>e.id==='player')??project.scene.entities[0];
     if(!first)throw Error('Coloque um personagem no mapa inicial para jogar.');
     this.playerId=first.id;
@@ -222,6 +224,13 @@ export class Game{
     if(saved===undefined)for(const r of this.members(mapId))if(this.carried[r.id])sim.setAgent(r.id,this.carried[r.id]);
     return sim;}
   get sim(){return this.sims.get(this.mapId)!;}
+  /** Feeds or presents a character with something from the player's inventory. */
+  give(id:string,item:string){
+    const have=this.store?.inventory[item]??0;if(!have)throw Error('Você não tem esse item.');
+    if(Object.values(this.rules.tools??{}).includes(item))throw Error('Ferramentas vão pela Mochila.');
+    this.sim.give(id,item,this.project.economy?.items.find(i=>i.id===item)?.eat);
+    if(have===1)delete this.store!.inventory[item];else this.store!.inventory[item]=have-1;
+  }
   sellItem(from:Side,item:string,count:number){
     if(!this.project.economy)throw Error('Este projeto não tem inventário.');
     this.store=sell(this.store!,this.project.economy,from,item,count);
@@ -239,6 +248,12 @@ export class Game{
   transferItems(from:Side,moves:Counts){
     if(!this.project.economy)throw Error('Este projeto não tem inventário.');
     this.store=transfer(this.store!,this.project.economy,from,moves);
+  }
+  /** A character eats one item from its own bag; its orders wait meanwhile. */
+  eat(id:string,item:string){
+    const def=this.project.economy?.items.find(i=>i.id===item);
+    if(!def?.eat)throw Error('Isso não é comida.');
+    this.actorCell(id);this.sim.eat(id,item,def.eat);
   }
   exchangeItems(id:string,from:'bag'|'inventory',moves:Counts){
     const economy=this.project.economy,agent=this.sim.state().agents[id];
@@ -303,9 +318,9 @@ export class Game{
       const a=this.sim.activity(e.id),def=all.get(e.id),b=this.behaviorOf(e.id,def,values);
       // Who only watches turns to the player when close.
       const dx=player.x-e.x,dy=player.y-e.y,watching=!this.observer&&(e.id===this.attended||b?.type==='look'&&Math.max(Math.abs(dx),Math.abs(dy))<=(b.radius??3))&&(dx||dy);
-      return {id:e.id,name:def?.name??e.id,x:e.x,y:e.y,label:a.label,progress:a.progress,workVisual:a.visual,workTarget:a.target,hidden:e.id===this.playerId&&this.changes.playerHidden,
+      return {id:e.id,name:def?.name??e.id,x:e.x,y:e.y,label:a.label,progress:a.progress,needs:a.needs,eating:this.sim.eating(e.id),workVisual:a.visual,workTarget:a.target,hidden:e.id===this.playerId&&this.changes.playerHidden,
         stepMs:b&&b.type!=='fixed'&&b.type!=='look'?ticksPerStep(this.speedOf(e.id))*300:undefined,
-        look:watching?(Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down')) as Direction:this.faces.get(this.mapId+':'+e.id)};
+        look:a.needs?'down' as Direction:watching?(Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down')) as Direction:this.faces.get(this.mapId+':'+e.id)};
     });
   }
   /** Player position in tiles (cell units, top-left based), including the part of a step already walked. */
@@ -366,6 +381,7 @@ export class Game{
     for(const [id,me] of cells){
       const e=map.entities.find(x=>x.id===id);
       const behavior=e&&this.behaviorOf(id,e,values);
+      const state=this.sim.condition(id);if(state?.starving||state?.exhausted)continue;
       if(id===this.playerId&&!this.observer||id===this.attended||!e||!behavior||busy.has(id)||this.changes.frozen.includes('*')||this.changes.frozen.includes(id))continue;
       const mindKey=map.id+':'+id,mind=this.minds.get(mindKey)??newMind();this.minds.set(mindKey,mind);
       const occupied=new Set([...cells].filter(([other])=>other!==id).map(([,p])=>key(p)));
@@ -670,7 +686,7 @@ export class Game{
     const object=this.map.objects?.find(o=>o.id===id);
     return this.rules.objectTypes.find(t=>t.id===object?.type)?.interactions??[];
   }
-  private openOrder(id:string){return this.sim.state().orders.some(o=>(o.status==='active'||o.status==='queued')&&o.input.kind==='interact'&&o.input.objectId===id);}
+  private openOrder(id:string){return this.sim.state().orders.some(o=>(o.status==='active'||o.status==='queued')&&!o.waited&&!o.auto&&o.input.kind==='interact'&&o.input.objectId===id);}
   private clearGround(at:Point,except?:string){
     const map=this.map,c=collisionOf(this.project,map,map.objects??[]);
     const occupied=[...map.objects??[],...map.packProps??[],...map.links??[],...this.sim.state().world.entities];
@@ -821,7 +837,8 @@ export class Game{
     // Consumed runtime props need not accumulate in the save.
     if(c.addedProps)c.addedProps=c.addedProps.filter(p=>!used.includes('tag-p-'+p.id));
     this.remap();
-    for(const {notBefore,...input} of next)this.sim.order({kind:'interact',...input},notBefore);
+    // Whoever got too hungry or tired on the way simply does not follow up.
+    for(const {notBefore,...input} of next)try{this.sim.order({kind:'interact',...input},notBefore);}catch{/* refused */}
   }
   /** keep: map startup recipes replay on every entry and must not rewind a running clock. */
   setClock(enabled:boolean,hour:number,dayLengthMs:number,keep=false){

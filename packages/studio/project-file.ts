@@ -148,6 +148,15 @@ async function writeNow(text: string, force = false): Promise<boolean> {
   }
 }
 
+/** Stops writing into the linked file: the next project is a different one. */
+export async function unlinkProjectFile() {
+  await flushProjectFileSave();
+  handle = null;
+  knownText = '';
+  setState({status: 'unlinked'});
+  await storeHandle(null);
+}
+
 /** Debounced autosave into the linked file; browser autosave already happened. */
 export function scheduleProjectFileSave(text: string) {
   if (!handle || state.status === 'conflict') return;

@@ -8,7 +8,7 @@ export const GAME_SOUNDS={
   ordem:{src:file('ordem'),volume:.5},falta:{src:file('falta'),volume:.7},coletar:{src:file('coletar'),volume:.45},
   colocar:{src:file('colocar'),volume:.7},clique:{src:'audio/clique.ogg',volume:.5},
   machado:{src:file('machado'),volume:.7},picareta:{src:file('picareta'),volume:.55},enxada:{src:file('enxada'),volume:.65},
-  regar:{src:file('regar'),volume:.45},martelo:{src:file('martelo'),volume:.6},trabalho:{src:file('trabalho'),volume:.4},
+  regar:{src:file('regar'),volume:.45},martelo:{src:file('martelo'),volume:.6},cozinhar:{src:'audio/jogo/cozinhar.wav',volume:.6},comer:{src:'audio/jogo/comer.wav',volume:.6},trabalho:{src:file('trabalho'),volume:.4},
   'arvore-cai':{src:file('arvore-cai'),volume:.8},lancar:{src:file('lancar'),volume:.55},puxar:{src:file('puxar'),volume:.6},
   escapou:{src:file('escapou'),volume:.5}
 } as const;
@@ -32,7 +32,8 @@ export function createGameSfx(){
   return {
     play,
     /** Call while the game runs: who is working, and what each fishing character is doing. */
-    work(id:string,interaction:string){play(WORK_SOUNDS[interaction]??'trabalho',STROKE,'work:'+id);},
+    work(id:string,interaction:string){play(interaction.startsWith('receita-')?'cozinhar':WORK_SOUNDS[interaction]??'trabalho',STROKE,'work:'+id);},
+    eat(id:string){play('comer',500,'eat:'+id);},
     fishing(id:string,phase:string|undefined){
       if(phases.get(id)===phase)return;
       if(phase)phases.set(id,phase);else phases.delete(id);

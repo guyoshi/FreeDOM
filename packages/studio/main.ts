@@ -1,6 +1,7 @@
 import {validateWorkspace} from '../core/authoring.ts';
 import {validateProject} from '../core/model.ts';
 import {rulesSchema} from '../core/rules.ts';
+import {leaveProject} from './leave-project.ts';
 import {history,persist,example,checkRecipes,saveState,backupNow} from './store.ts';
 import type {Doc} from './store.ts';
 import {sceneView} from './scene-view.ts';
@@ -149,7 +150,11 @@ function applyProjectFileText(text:string,message:string){
   if(app.commit(d=>Object.assign(d,{project:w.project,rules:w.rules,recipes:checkRecipes(w.recipes),modules:w.modules})))app.message(message);
 }
 async function openLinkedProjectFile(){
-  try{const text=await openProjectFile();if(text!==null)applyProjectFileText(text,'Arquivo do projeto aberto. Edições salvam direto nele.');}
+  try{
+    const left=await leaveProject(false);if(left==='stay')return;
+    // The save window used up the click: the browser only opens a file from a fresh one.
+    if(left==='saved'){app.message('Projeto salvo. Clique em Abrir outra vez para escolher o outro.');return;}
+    const text=await openProjectFile();if(text!==null)applyProjectFileText(text,'Arquivo do projeto aberto. Edições salvam direto nele.');}
   catch(e){if(!(e instanceof DOMException&&e.name==='AbortError'))app.message(e);}
 }
 async function saveLinkedProjectFileAs(){

@@ -18,6 +18,10 @@ export function newGame(template:TemplateId,title:string,width=20,height=14,mobi
   const scene=w.project.scene,spec=gameTemplates.find(t=>t.id===template)!;
   w.project.systems=[...spec.systems];
   w.project.packs=[structuredClone(ILHA_BASE_PACK)];
+  // Ilha_Base is the only starting art: plain grass, no old base page.
+  delete w.project.tilesets;
+  scene.tiles=scene.tiles.map(()=>'');
+  scene.materials=scene.tiles.map(()=>'ilha:grama');
   scene.entities=[{id:'player',name:'Jogador',x:3,y:3}];
   // Every new game already talks, asks and answers.
   w.recipes=[

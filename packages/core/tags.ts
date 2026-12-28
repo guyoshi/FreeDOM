@@ -38,6 +38,9 @@ export function withTagRules(rules:Rules):Rules{
     types.push({id,label:tags.map(t=>t.label).join(' e '),
       interactions:tags.map(t=>({id:t.id,label:t.verb,work:t.work,requires:[],gives:[{item:t.item,count:t.count}],effects:[],cooldown:0,removes:true}))});
   }
+  // The built-in bench works in any project that places one.
+  if(!rules.objectTypes.some(t=>t.id==='tag-banco'))types.push({id:'tag-banco',label:'Banco',
+    interactions:[{id:'descansar',label:'Descansar',work:1,requires:[],gives:[],effects:[],cooldown:0}]});
   return {...rules,objectTypes:[...rules.objectTypes,...types]};
 }
 

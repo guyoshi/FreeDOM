@@ -2,7 +2,8 @@ import {gameTemplates,newGame} from '../core/new-game.ts';
 import type {TemplateId} from '../core/new-game.ts';
 import {h,iconButton} from './dom.ts';
 import {icon} from './icons.ts';
-import {history,openMap,example,backupNow} from './store.ts';
+import {history,openMap,example} from './store.ts';
+import {leaveProject} from './leave-project.ts';
 import type {App} from './main.ts';
 let chosen:TemplateId='blank',title='Meu novo jogo',mobile=false;
 export function startView(app:App):Node[]{
@@ -11,9 +12,9 @@ export function startView(app:App):Node[]{
     b.setAttribute('aria-pressed',String(chosen===t.id));return b;
   });
   const name=h('input',{id:'game-name',value:title,maxLength:100,oninput:()=>{title=name.value;}});
-  const create=()=>{
-    if(!confirm('Trocar o jogo aberto pelo novo? Exporte antes se quiser guardar (também dá para desfazer).'))return;
-    try{const w=newGame(chosen,title.trim()||'Meu novo jogo',20,14,mobile);backupNow();openMap(''); 
+  const create=async()=>{
+    if(await leaveProject(true)==='stay')return;
+    try{const w=newGame(chosen,title.trim()||'Meu novo jogo',20,14,mobile);openMap(''); 
       if(app.commit(d=>Object.assign(d,{project:w.project,rules:w.rules,recipes:w.recipes,modules:w.modules})))app.go('scene');
     }catch(e){app.message(e);}
   };
@@ -26,5 +27,5 @@ export function startView(app:App):Node[]{
       iconButton('map',history.current.project.title,()=>app.go('scene'),{},true),
       iconButton('open','Abrir arquivo do projeto',()=>app.openProjectFile(),{},true),
       iconButton('save','Salvar no arquivo do projeto',()=>app.saveProjectFileAs(),{},true),iconButton('import','Importar JSON',()=>document.getElementById('file')!.click(),{},true),
-      iconButton('farm','Carregar ilha de exemplo',()=>{if(confirm('Substituir o jogo aberto pela ilha de exemplo?')){backupNow();openMap('');if(app.commit(d=>Object.assign(d,example())))app.go('scene');}},{},true)))];
+      iconButton('farm','Carregar ilha de exemplo',async()=>{if(await leaveProject(true)==='stay')return;openMap('');if(app.commit(d=>Object.assign(d,example())))app.go('scene');},{},true)))];
 }

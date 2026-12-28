@@ -3,6 +3,7 @@
 import {beside} from './construction.ts';
 import type {Area} from './construction.ts';
 import {usesArtCollision} from './tags.ts';
+import {LOW,RESTED,addFeeling,addTrust,moodOf,spend,trustOf} from './needs.ts';
 import {BAG_SLOTS,CAST_TICKS,FISH_ITEM,FISH_SKILL,MAX_CASTS,REEL_TICKS,castTicks,catches} from './fishing.ts';
 import type {FishingPhase} from './fishing.ts';
 import * as z from 'zod';
@@ -22,7 +23,7 @@ import type {Stock} from './storage.ts';
 const counts=z.record(z.string(),z.number().int());
 const saveSchema=z.strictObject({
   schemaVersion:z.literal(2),world:z.unknown(),
-  agents:z.record(z.string(),z.strictObject({attributes:counts,inventory:counts,skills:counts,states:z.record(z.string(),z.string())})),
+  agents:z.record(z.string(),z.strictObject({attributes:counts,inventory:counts,skills:counts,states:z.record(z.string(),z.string()),eating:z.strictObject({item:z.string(),ticks:z.number().int().min(0),effects:z.array(z.strictObject({attribute:z.string(),delta:z.number().int()}))}).optional()})),
   cooldowns:counts,orders:z.array(orderSchema),nextSeq:z.number().int().min(1)
 });
 /** Older saves are upgraded in memory; the original is never modified. */
@@ -31,7 +32,9 @@ export function migrateSave(saved:unknown):unknown{
   if(!s||s.schemaVersion!==1||!s.agents)return saved;
   return {...s,schemaVersion:2,agents:Object.fromEntries(Object.entries(s.agents).map(([k,a])=>[k,{...a,states:{}}]))};
 }
-export type Agent={attributes:Record<string,number>;inventory:Record<string,number>;skills:Record<string,number>;states:Record<string,string>};
+export type Agent={attributes:Record<string,number>;inventory:Record<string,number>;skills:Record<string,number>;states:Record<string,string>;eating?:{item:string;ticks:number;effects:{attribute:string;delta:number}[]}};
+/** Ticks a meal takes. */
+export const EAT_TICKS=8;
 export type SimEvent=
   |{type:'order.done'|'order.failed';seq:number;reason:string}
   |{type:'region.entered';regionId:string;entityId:string;eventId?:string}
@@ -39,6 +42,7 @@ export type SimEvent=
   /** A character put something in its own bag; `at` is where it was picked up. */
   |{type:'items.collected';entityId:string;at:Point;items:{item:string;count:number}[]}
   |{type:'fish.missed';entityId:string}
+  |{type:'cook.burnt';entityId:string}
   /** Why an order was refused: what the character lacks. Shown as a balloon over its head. */
   |{type:'items.missing';entityId:string;items:{item:string;count:number}[]};
 export type SimSave=z.infer<typeof saveSchema>;
@@ -50,6 +54,10 @@ export type Sites={
   progress:(id:string)=>number;name:(id:string)=>string;visual?:Interaction['workVisual'];
 };
 const STUCK_LIMIT=20;
+/** Repeatable roll from 0 to 99 for one attempt. */
+const roll=(text:string)=>{let h=2166136261;for(const c of text)h=Math.imul(h^c.charCodeAt(0),16777619);h^=h>>>15;h=Math.imul(h,0x2c1b3c6d);h^=h>>>12;return (h>>>0)%100;};
+/** Waiting beside a task for what it needs: given up when this tired (energy), never before about a minute. */
+export const TIRED_ENERGY=100,MIN_WAIT=200,MAX_WAIT=400;
 export const skillLevel=(xp:number)=>Math.floor(xp/5);
 export class Simulation{
   readonly rules:Rules;
@@ -88,9 +96,61 @@ export class Simulation{
     return structuredClone({world:this.world.snapshot(),agents:this.agents,orders:this.queue.orders,cooldowns:this.cooldowns});
   }
   snapshot():SimSave{return structuredClone({schemaVersion:2 as const,world:this.world.snapshot(),agents:this.agents,cooldowns:this.cooldowns,orders:this.queue.orders,nextSeq:this.queue.nextSeq});}
+  private share(a:Agent,id:string){const r=this.rules.attributes.find(x=>x.id===id)!;return (a.attributes[id]??r.initial)/r.max;}
+  private isRest(input:OrderInput){const n=this.rules.needs;return !!n&&input.kind==='interact'&&input.interaction===n.rest.interaction;}
+  private slow(a:Agent){const n=this.rules.needs;return !!n&&(this.share(a,n.energy)<LOW||this.share(a,n.food)<LOW);}
+  /** Why this character will not take on work now. */
+  private refusal(a:Agent){return a.states.starving?'com muita fome. Dê comida primeiro.':a.states.exhausted?'exausto. Precisa descansar primeiro.':'';}
+  /** Needs, mood and trust of a character, for the screens. Shares go from 0 to 1. */
+  condition(id:string){
+    const n=this.rules.needs,a=this.agents[id];if(!n||!a)return undefined;
+    const energy=this.share(a,n.energy),food=this.share(a,n.food),o=this.queue.activeFor(id);
+    return {energy,food,mood:moodOf(a.attributes,energy,food)/1000,trust:trustOf(a.attributes)/1000,
+      hungry:food<LOW,tired:energy<LOW,starving:!!a.states.starving,exhausted:!!a.states.exhausted,resting:!!o&&this.isRest(o.input)&&o.progress>0};
+  }
+  /** A meal is eaten on the spot; anything else is a present. Both are remembered. The caller takes the item. */
+  give(id:string,item:string,meal?:{attribute:string;delta:number}[]){
+    const n=this.rules.needs,a=this.agents[id];if(!n||!a)throw Error('Este projeto não usa necessidades.');
+    if(meal){
+      if(a.eating)throw Error('Já está comendo.');
+      if(this.share(a,n.food)>.95)throw Error('Não está com fome agora.');
+      a.eating={item,ticks:0,effects:structuredClone(meal)};delete a.states.starving;addTrust(a.attributes,20);addFeeling(a.attributes,'cheer',80);
+    }else{addTrust(a.attributes,30);addFeeling(a.attributes,'cheer',200);}
+  }
+  /** One turn of hunger and tiredness. Working costs most, walking half, standing a quarter. */
+  private needsTick(){
+    const n=this.rules.needs!,tick=this.world.snapshot().tick;
+    const rule=(id:string)=>this.rules.attributes.find(r=>r.id===id)!,energy=rule(n.energy),food=rule(n.food);
+    const bench=(agentId:string)=>[...this.objects.values()].some(o=>o.type===n.rest.objectType&&(!this.queue.reservedBy(o.id)||this.queue.activeFor(agentId)?.input.kind==='interact'));
+    for(const [id,a] of Object.entries(this.agents)){
+      const change=(r:typeof energy,by:number)=>{a.attributes[r.id]=Math.max(0,Math.min(r.max,(a.attributes[r.id]??r.initial)+by));};
+      const o=this.queue.activeFor(id),resting=!!o&&this.isRest(o.input),working=!!o&&!resting&&o.progress>0,walking=!!o&&!resting&&!working&&!o.waited;
+      const trait=n.traits?.[id];
+      change(food,spend(tick,(trait?.food??100)/100)*food.perTick);
+      // The bar stops while the character is on the way to rest, so a far bench costs nothing.
+      if(!resting)change(energy,spend(tick,(working?1:walking?.5:.25)*(trait?.energy??100)/100)*energy.perTick);
+      // Exhausted with nowhere to sit: recovers slowly where it stands.
+      if(a.states.exhausted&&!resting&&!bench(id))change(energy,Math.ceil(energy.max/600));
+      for(const name of ['cheer','upset'] as const)if(a.attributes[name])a.attributes[name]--;
+      const stop=(state:'starving'|'exhausted',trust:number,upset:number)=>{
+        a.states[state]='1';addTrust(a.attributes,trust);addFeeling(a.attributes,'upset',upset);
+        for(const q of [...this.queue.orders])if((q.assignee??q.input.agentId)===id&&q.input.kind!=='move'&&!this.isRest(q.input))this.queue.cancel(q.seq);
+      };
+      if(this.share(a,n.food)<=0&&!a.states.starving&&!a.eating)stop('starving',-60,300);
+      if(a.states.starving&&this.share(a,n.food)>0)delete a.states.starving;
+      if(this.share(a,n.energy)<=0&&!a.states.exhausted)stop('exhausted',-60,400);
+      if(a.states.exhausted&&this.share(a,n.energy)>=LOW)delete a.states.exhausted;
+    }
+  }
   order(input:OrderInput,notBefore?:number):number{
     if(input.agentId&&!this.agents[input.agentId])throw Error('Unknown agent: '+input.agentId);
+    const worker=input.agentId?this.agents[input.agentId]:undefined;
+    if(worker&&input.kind!=='move'&&!this.isRest(input)&&this.refusal(worker))throw Error('Não vai agora: está '+this.refusal(worker));
+    // Being asked for something else ends a rest taken on its own.
+    if(worker)for(const o of [...this.queue.orders])if(o.auto&&(o.assignee??o.input.agentId)===input.agentId&&this.isRest(o.input)&&!worker.states.exhausted)this.queue.cancel(o.seq);
     if(input.kind==='interact'&&!this.interaction(input.objectId,input.interaction))throw Error('Unknown interaction: '+input.objectId+'.'+input.interaction);
+    // A new order replaces one the character was only waiting on, and frees the object for others.
+    for(const o of [...this.queue.orders])if(o.waited&&((o.assignee??o.input.agentId)===input.agentId&&input.agentId||o.input.kind==='interact'&&input.kind==='interact'&&o.input.objectId===input.objectId))this.queue.cancel(o.seq);
     return this.queue.add(input,false,notBefore).seq;
   }
   cancel(seq:number){return this.queue.cancel(seq);}
@@ -112,9 +172,15 @@ export class Simulation{
     return a.attributes[attribute]=Math.max(0,Math.min(rule.max,Math.round(relative?(a.attributes[attribute]??rule.initial)+value:value)));
   }
   /** What a character is doing now, for indicators. */
-  activity(agentId:string):{state:'idle'|'walking'|'working';progress:number;label:string;visual?:Interaction['workVisual'];target?:Point}{
+  activity(agentId:string):{state:'idle'|'walking'|'working';progress:number;label:string;visual?:Interaction['workVisual'];target?:Point;needs?:{item:string;count:number}[]}{
+    if(this.agents[agentId]?.eating)return {state:'working',progress:this.eating(agentId)!.progress,label:'Comendo'};
     const o=this.queue.activeFor(agentId);
-    if(!o)return {state:'idle',progress:0,label:''};
+    if(!o){const states=this.agents[agentId]?.states;return {state:'idle',progress:0,label:states?.starving?'Pedindo comida':states?.exhausted?'Exausto':''};}
+    if(this.isRest(o.input))return o.progress?{state:'idle',progress:this.share(this.agents[agentId],this.rules.needs!.energy),label:'Descansando'}:{state:'walking',progress:0,label:'Indo descansar'};
+    if(o.waited){
+      const needs=this.needsOf(this.agents[agentId],o);
+      if(needs.length)return {state:'idle',progress:0,label:this.toolOf(o)&&this.lacksTool(this.agents[agentId],this.toolOf(o))?'Esperando ferramenta':'Esperando ingredientes',needs};
+    }
     if(o.input.kind==='move')return {state:'walking',progress:0,label:'indo'};
     if(o.input.kind==='build'){
       const site=o.input.siteId,area=this.sites?.area(site),name=this.sites?.name(site)??'';
@@ -125,6 +191,22 @@ export class Simulation{
     if(o.input.kind==='fish')return o.progress?{state:'working',progress:Math.min(1,o.progress/castTicks(o.seq,o.completed,agentId)),label:'Pescando'}:{state:'walking',progress:0,label:'Indo pescar'};
     const a=this.interaction(o.input.objectId,o.input.interaction);
     return {state:o.progress?'working':'walking',progress:a?Math.min(1,o.progress/(a.work*10)):0,label:a?.label??'',...(o.progress&&a?.workVisual?{visual:a.workVisual,target:this.objects.get(o.input.objectId)}:{})};
+  }
+  /** The item leaves the bag now; its effects arrive when the meal ends. */
+  eat(agentId:string,item:string,effects:{attribute:string;delta:number}[]){
+    const a=this.agents[agentId];
+    if(!a||!(a.inventory[item]>0))throw Error('Este item não está na mochila.');
+    if(a.eating)throw Error('Já está comendo.');
+    if(a.inventory[item]===1)delete a.inventory[item];else a.inventory[item]--;
+    a.eating={item,ticks:0,effects:structuredClone(effects)};
+  }
+  eating(agentId:string){const e=this.agents[agentId]?.eating;return e&&{item:e.item,progress:e.ticks/EAT_TICKS};}
+  private chew(){
+    for(const a of Object.values(this.agents)){
+      if(!a.eating||++a.eating.ticks<EAT_TICKS)continue;
+      for(const e of a.eating.effects){const rule=this.rules.attributes.find(r=>r.id===e.attribute);if(rule)a.attributes[e.attribute]=Math.max(0,Math.min(rule.max,(a.attributes[e.attribute]??rule.initial)+e.delta));}
+      delete a.eating;
+    }
   }
   /** Where in the cast a fishing character is, for the animation. */
   fishing(agentId:string):FishingPhase|undefined{
@@ -163,19 +245,34 @@ export class Simulation{
   private paced(agentId:string):boolean{
     const e=this.project.scene.entities.find(x=>x.id===agentId);
     const speed=e?.speed??this.project.characters?.find(c=>c.id===e?.model)?.speed;
+    const agent=this.agents[agentId];
+    if(agent&&this.slow(agent)&&this.world.snapshot().tick%2===0)return false;
     if(speed===undefined)return true;
     const rate=Math.min(1,speed/TICKS_PER_SECOND),tick=this.world.snapshot().tick;
     return Math.floor((tick+1)*rate)>Math.floor(tick*rate);
   }
   /** The tool this work needs and the character does not carry. The shared stock does not count. */
   private lacksTool(a:Agent,interaction:string){const tool=this.rules.tools?.[interaction];return tool&&!a.inventory[tool]?tool:undefined;}
-  /** Drops every order of this character that needs the same tool, so it asks only once. */
-  private refuse(agentId:string,interaction:string,close:(o:Order,s:'failed',reason:string)=>void,events:SimEvent[]){
-    const tool=this.rules.tools![interaction],action=(o:Order)=>o.input.kind==='fish'?'pescar':o.input.kind==='interact'?o.input.interaction:'';
-    for(const o of this.queue.orders.filter(o=>(o.status==='active'||o.status==='queued')&&(o.assignee??o.input.agentId)===agentId&&this.rules.tools![action(o)]===tool))close(o,'failed','sem ferramenta');
-    events.push({type:'items.missing',entityId:agentId,items:[{item:tool,count:1}]});
+  private toolOf(o:Order){return o.input.kind==='fish'?'pescar':o.input.kind==='interact'?o.input.interaction:'';}
+  /** The tool, or for a recipe the ingredients, that keep this order from being done right now. */
+  private needsOf(a:Agent,o:Order):{item:string;count:number}[]{
+    if(o.input.kind!=='interact'&&o.input.kind!=='fish')return [];
+    const tool=this.lacksTool(a,this.toolOf(o));if(tool)return [{item:tool,count:1}];
+    if(o.input.kind!=='interact')return [];
+    const action=this.interaction(o.input.objectId,o.input.interaction);
+    return action?.recipe?action.requires.map(r=>({item:r.item,count:r.count-(a.inventory[r.item]??0)})).filter(r=>r.count>0):[];
   }
-  private has(a:Agent,i:Interaction){return i.requires.every(r=>(a.inventory[r.item]??0)+(this.stock?.count(r.item)??0)>=r.count);}
+  /** Standing beside the task: asks once, stays, and only leaves when too tired. */
+  private wait(o:Order,agent:Agent,needs:{item:string;count:number}[],close:(o:Order,s:'failed',reason:string)=>void,events:SimEvent[]){
+    o.progress=0;o.stuck=0;o.waited=(o.waited??0)+1;
+    if(o.waited===1)events.push({type:'items.missing',entityId:o.assignee!,items:needs});
+    const energy=agent.attributes.energy;
+    if(o.waited<MIN_WAIT||(energy===undefined?o.waited<MAX_WAIT:energy>TIRED_ENERGY))return;
+    // Orders waiting on the same thing go with it.
+    for(const other of this.queue.orders.filter(x=>x!==o&&x.status==='queued'&&(x.assignee??x.input.agentId)===o.assignee&&this.needsOf(agent,x).some(n=>n.item===needs[0].item)))close(other,'failed','cansado');
+    close(o,'failed','cansado');
+  }
+  private has(a:Agent,i:Interaction){return i.requires.every(r=>(a.inventory[r.item]??0)+(i.recipe?0:this.stock?.count(r.item)??0)>=r.count);}
   private autonomy(){
     // A self-assigned order whose object became busy is dropped, so another object can be chosen.
     for(const o of [...this.queue.orders])
@@ -184,7 +281,16 @@ export class Simulation{
       if(this.manual.has(agentId)||this.held.has(agentId)||this.queue.hasOpenFor(agentId))continue;
       const position=this.world.snapshot().entities.find(e=>e.id===agentId)!;
       const wants=[...this.rules.autonomy].sort((x,y)=>y.priority-x.priority);
+      const n=this.rules.needs;
+      if(n&&(a.states.exhausted||this.share(a,n.energy)<LOW)){
+        const distance=(o:Point)=>Math.abs(o.x-position.x)+Math.abs(o.y-position.y);
+        const bench=[...this.objects.values()].filter(o=>o.type===n.rest.objectType&&!this.queue.reservedBy(o.id)&&!this.queue.orders.some(q=>q.status==='queued'&&q.input.kind==='interact'&&q.input.objectId===o.id))
+          .sort((x,y)=>distance(x)-distance(y)||(x.id<y.id?-1:1))[0];
+        if(bench){this.queue.add({kind:'interact',agentId,objectId:bench.id,interaction:n.rest.interaction,priority:60},true);continue;}
+      }
       for(const rule of wants){
+        // With needs on, nobody feeds itself and rest is the bench above.
+        if(n&&(rule.attribute===n.food||rule.attribute===n.energy)||this.refusal(a))continue;
         if(a.attributes[rule.attribute]>=rule.below)continue;
         const distance=(o:Point)=>Math.abs(o.x-position.x)+Math.abs(o.y-position.y);
         const target=[...this.objects.values()]
@@ -200,8 +306,10 @@ export class Simulation{
     const events:SimEvent[]=[];
     const {width,height}=this.project.scene;
     for(const [id,n] of Object.entries(this.cooldowns))if(n<=1)delete this.cooldowns[id];else this.cooldowns[id]=n-1;
-    for(const a of Object.values(this.agents))for(const rule of this.rules.attributes)
+    const needs=this.rules.needs;if(needs)this.needsTick();
+    for(const a of Object.values(this.agents))for(const rule of this.rules.attributes)if(rule.id!==needs?.energy&&rule.id!==needs?.food)
       a.attributes[rule.id]=Math.max(0,Math.min(rule.max,(a.attributes[rule.id]??rule.initial)+rule.perTick));
+    this.chew();
     this.autonomy();
     this.queue.assign(Object.keys(this.agents),o=>o.input.kind!=='interact'||!this.cooldowns[o.input.objectId]);
     const close=(o:Order,status:'done'|'failed',reason='')=>{this.queue.finish(o,status,reason);events.push({type:status==='done'?'order.done':'order.failed',seq:o.seq,reason});};
@@ -209,14 +317,13 @@ export class Simulation{
     const moves:Command[]=[],walking:Order[]=[];
     const claimed=new Set<string>(),arrived=new Map<string,Order[]>();
     for(const agentId of Object.keys(this.agents).sort()){
-      const o=this.queue.activeFor(agentId);if(!o||this.held.has(agentId)||(o.notBefore!==undefined&&this.world.snapshot().tick<o.notBefore))continue;
+      const o=this.queue.activeFor(agentId);if(!o||this.held.has(agentId)||this.agents[agentId].eating||(o.notBefore!==undefined&&this.world.snapshot().tick<o.notBefore))continue;
       const me=before.find(e=>e.id===agentId)!,agent=this.agents[agentId];
       let goal:(p:Point)=>boolean;
       if(o.input.kind==='move'){
         const to=o.input;goal=p=>p.x===to.x&&p.y===to.y;
         if(to.x>=width||to.y>=height||this.blocked.has(key(to))){close(o,'failed','destination blocked');continue;}
       }else if(o.input.kind==='fish'){
-        if(this.lacksTool(agent,'pescar')){this.refuse(agentId,'pescar',close,events);continue;}
         const to=o.input;goal=p=>p.x===to.x&&p.y===to.y;
       }else if(o.input.kind==='build'){
         const area=this.sites?.area(o.input.siteId);
@@ -225,29 +332,33 @@ export class Simulation{
       }else{
         const target=this.objects.get(o.input.objectId),action=this.interaction(o.input.objectId,o.input.interaction);
         if(!target||!action){close(o,'failed','object no longer exists');continue;}
-        if(this.lacksTool(agent,action.id)){this.refuse(agentId,action.id,close,events);continue;}
-        if(!this.has(agent,action)){
+        if(!action.recipe&&!this.lacksTool(agent,action.id)&&!this.has(agent,action)){
           close(o,'failed','missing items');
           events.push({type:'items.missing',entityId:agentId,items:action.requires.map(r=>({item:r.item,count:r.count-(agent.inventory[r.item]??0)-(this.stock?.count(r.item)??0)})).filter(r=>r.count>0)});
           continue;
         }
         if(!action.requires.length&&action.gives.some(g=>!this.fits(agent,g.item)&&!this.stock?.accepts(g.item))){close(o,'failed','mochila cheia');continue;}
-        goal=p=>Math.abs(p.x-target.x)+Math.abs(p.y-target.y)===1;
+        // One sits on a bench; everything else is used from beside it.
+        const reach=this.isRest(o.input)?0:1;
+        goal=p=>Math.abs(p.x-target.x)+Math.abs(p.y-target.y)===reach;
       }
       // Route around other characters; if they seal every route, plan through them and wait.
       const occupied=new Set(this.blocked);for(const e of before)if(e.id!==agentId)occupied.add(key(e));
       const step=this.collision.canStep;
       const path=findPath(me,goal,width,height,occupied,step)??findPath(me,goal,width,height,this.blocked,step);
       if(path===null){close(o,'failed','unreachable');continue;}
+      const needs=this.needsOf(agent,o);
       if(path.length){
+        o.waited=undefined;
         if(!this.paced(agentId))continue;
         // Slow ground: leaving it takes every other tick.
         if(this.collision.slow(me.x,me.y)&&this.world.snapshot().tick%2===0)continue;
         if(!claimed.has(key(path[0]))){claimed.add(key(path[0]));moves.push({type:'move',entityId:agentId,to:path[0]});}
         walking.push(o);
       }else if(o.input.kind==='move')close(o,'done');
+      else if(needs.length)this.wait(o,agent,needs,close,events);
       else if(o.input.kind==='build'){o.stuck=0;const list=arrived.get(o.input.siteId)??[];list.push(o);arrived.set(o.input.siteId,list);}
-      else if(o.input.kind==='fish')this.fish(o,agent,close,events);
+      else if(o.input.kind==='fish'){o.waited=undefined;this.fish(o,agent,close,events);}
       else this.work(o,agent,this.interaction(o.input.objectId,o.input.interaction)!,o.input.objectId,o.input.repeat,close,events);
     }
     for(const [site,here] of arrived){
@@ -271,8 +382,20 @@ export class Simulation{
     return events;
   }
   private work(o:Order,agent:Agent,action:Interaction,objectId:string,repeat:number,close:(o:Order,s:'done')=>void,events:SimEvent[]){
+    o.waited=undefined;
+    const need=this.rules.needs;
+    if(need&&action.id===need.rest.interaction){
+      const r=this.rules.attributes.find(x=>x.id===need.energy)!;
+      o.progress=1;agent.attributes[r.id]=Math.min(r.max,(agent.attributes[r.id]??r.initial)+Math.ceil(r.max/200));
+      // Sent by the player, it sits for a while even if it was barely tired.
+      o.completed++;
+      if(this.share(agent,r.id)>=RESTED&&(o.auto||o.completed>=100)){delete agent.states.exhausted;close(o,'done');}
+      return;
+    }
     const xp=action.skill?agent.skills[action.skill]??0:0;
-    o.progress+=10+skillLevel(xp);
+    // Tired or hungry: half the pace.
+    const pace=10+skillLevel(xp)+(need&&trustOf(agent.attributes)>=800?2:0);
+    o.progress+=this.slow(agent)?Math.ceil(pace/2):pace;
     if(o.progress<action.work*10)return;
     for(const r of action.requires){
       // Own items first, the rest from the shared stock.
@@ -282,7 +405,9 @@ export class Simulation{
     }
     // What a character gathers stays with it; what a recipe produces goes to the shared stock.
     const got:{item:string;count:number}[]=[];
-    for(const g of action.gives){
+    const burnt=!!action.burn&&roll(o.seq+':'+o.completed+':'+o.assignee)<action.burn-skillLevel(xp)*7;
+    if(burnt)events.push({type:'cook.burnt',entityId:o.assignee!});
+    for(const g of burnt?action.burnt?[{item:action.burnt,count:1}]:[]:action.gives){
       const mine=action.givesTo==='agent'||action.givesTo!=='warehouse'&&!action.requires.length&&this.fits(agent,g.item);
       if(!mine&&this.stock?.accepts(g.item)){this.stock.add(g.item,g.count);continue;}
       agent.inventory[g.item]=(agent.inventory[g.item]??0)+g.count;got.push({item:g.item,count:g.count});
