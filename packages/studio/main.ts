@@ -4,7 +4,7 @@ import {rulesSchema} from '../core/rules.ts';
 import {history,persist,example,checkRecipes,saveState,backupNow} from './store.ts';
 import type {Doc} from './store.ts';
 import {sceneView} from './scene-view.ts';
-import {simView,stopSimulation} from './sim-view.ts';
+import {simView,stopSimulation,isPaused,setPaused} from './sim-view.ts';
 import {eventsView} from './events-view.ts';
 import {effectsView,stopEffectsView} from './effects-embed.ts';
 import {castView} from './cast-view.ts';
@@ -15,12 +15,13 @@ import {startView} from './start-view.ts';
 import {spritesView} from './sprites-embed.ts';
 import {onImageLoad} from './canvas.ts';
 import {h,iconButton} from './dom.ts';
+import {icon} from './icons.ts';
 import {ensureBaseTileset} from '../core/base-tileset.ts';
 import {checkExternalProjectFileChange,flushProjectFileSave,onProjectFileChange,openProjectFile,projectFileState,restoreProjectFile,saveProjectFileAs,scheduleProjectFileSave} from './project-file.ts';
 const views={start:startView,scene:sceneView,cast:castView,events:eventsView,systems:systemsView,art:artView,screens:uiView,play:simView,effects:effectsView,sprites:spritesView};
 export type Tab=keyof typeof views;
 let tab:Tab='scene';
-export type App={render():void;commit(change:(d:Doc)=>void):boolean;message(value:unknown):void;go(tab:Tab):void;openProjectFile():void;saveProjectFileAs():void;repaint?:()=>void};
+export type App={/** The standalone player: no editor around the game. */ player?:boolean;render():void;commit(change:(d:Doc)=>void):boolean;message(value:unknown):void;go(tab:Tab):void;openProjectFile():void;saveProjectFileAs():void;repaint?:()=>void};
 const by=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
 // Right-click belongs to the Studio, never to the browser menu.
 document.addEventListener('contextmenu',e=>e.preventDefault());
@@ -46,12 +47,30 @@ const app:App={
     // Keep the scroll position of side panels across redraws of the same tab.
     const scrolls=Array.from(by('view').querySelectorAll('.panel'),x=>x.scrollTop);
     by('view').className='view-'+tab;
+    // Testing shows only the game: everything around it is hidden by the stylesheet.
+    document.body.classList.toggle('playing',tab==='play');updateTestButton();
     by('view').replaceChildren(...views[tab](app));
     by('view').querySelectorAll('.panel').forEach((x,i)=>{x.scrollTop=scrolls[i]??0;});
+    by('view').querySelectorAll<HTMLElement>(':scope>.panel').forEach((panel,i)=>{
+      const saved=Number(localStorage.getItem('freedom:panel:'+tab+':'+i));
+      if(saved)panel.style.flexBasis=Math.max(150,Math.min(520,saved))+'px';
+      const handle=document.createElement('div');handle.className='panel-resizer';handle.title='Arraste para ajustar o painel';
+      const right=panel.nextElementSibling===null;
+      if(right)panel.before(handle);else panel.after(handle);
+      handle.onpointerdown=e=>{
+        e.preventDefault();const x0=e.clientX,w0=panel.offsetWidth;
+        const move=(m:PointerEvent)=>{
+          const w=Math.max(150,Math.min(520,w0+(right?x0-m.clientX:m.clientX-x0)));
+          panel.style.flexBasis=w+'px';localStorage.setItem('freedom:panel:'+tab+':'+i,String(Math.round(w)));
+        };
+        const up=()=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);};
+        addEventListener('pointermove',move);addEventListener('pointerup',up);
+      };
+    });
     by('game-title').textContent=history.current.project.title;
     updateSaveStatus();
     by<HTMLButtonElement>('undo').disabled=!history.canUndo;by<HTMLButtonElement>('redo').disabled=!history.canRedo;
-    for(const b of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-tab]')))b.setAttribute('aria-pressed',String(b.dataset.tab===tab));
+    for(const b of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-tab]')))b.setAttribute('aria-pressed',String(b.dataset.tab===tab&&b!==test));
   },
   openProjectFile(){void openLinkedProjectFile();},
   saveProjectFileAs(){void saveLinkedProjectFileAs();},
@@ -83,7 +102,36 @@ addEventListener('keydown',e=>{
 });
 const tabs:[Tab,string,string][]=[['scene','map','Mundo'],['cast','people','Personagens'],['events','book','História'],['systems','gear','Sistemas'],['screens','screens','Telas'],['art','art','Arte'],['effects','light','Efeitos'],['sprites','art','Sprites']];
 by('tabs').append(...tabs.map(([id,i,label])=>{const b=iconButton(i,label,()=>app.go(id),{},true);b.dataset.tab=id;return b;}));
-const test=iconButton('play','TESTAR',()=>{app.go('play');void document.documentElement.requestFullscreen?.().catch(()=>{});},{className:'go'},true);test.dataset.tab='play';
+// TESTAR turns into a red PARAR while the game runs; stopping goes back to where you were.
+let beforeTest:Tab='scene';
+const test=iconButton('play','TESTAR',()=>{
+  // A focused button would be "clicked" again by the game's Enter and Space keys.
+  test.blur();
+  if(tab==='play'){if(document.fullscreenElement)void document.exitFullscreen();app.go(beforeTest);return;}
+  beforeTest=tab;setPaused(false);app.go('play');void document.documentElement.requestFullscreen?.().catch(()=>{});
+},{className:'go'},true);test.dataset.tab='play';
+// Optional right-hand drawer while testing: the place for debug read-outs.
+const readDebug=()=>{try{return localStorage.getItem('freedom:debug')==='1';}catch{return false;}};
+const debug=iconButton('gear','Debug',()=>{debug.blur();setDebug(!document.body.classList.contains('debug-open'));},{className:'debug-toggle'},true);
+function setDebug(open:boolean){
+  document.body.classList.toggle('debug-open',open);debug.setAttribute('aria-pressed',String(open));
+  try{localStorage.setItem('freedom:debug',open?'1':'0');}catch{/* only a viewing preference */}
+}
+setDebug(readDebug());
+// Pause freezes the game and stays in the test; PARAR leaves it.
+const pause=iconButton('pause','Pausar',()=>{pause.blur();setPaused(!isPaused());updatePauseButton();},{className:'pause-toggle'});
+function updatePauseButton(){
+  const held=isPaused(),label=held?'Continuar':'Pausar';
+  pause.title=label;pause.setAttribute('aria-label',label);pause.setAttribute('aria-pressed',String(held));
+  pause.replaceChildren(icon(held?'play':'pause'));
+}
+function updateTestButton(){
+  updatePauseButton();
+  const playing=tab==='play',label=playing?'PARAR':'TESTAR';
+  if(test.title===label)return;
+  test.title=label;test.setAttribute('aria-label',label);test.className=playing?'stop':'go';
+  test.replaceChildren(icon(playing?'stop':'play'),h('span',{},label));
+}
 by('actions').append(h('span',{id:'save-status',className:'save-status',role:'status'}),
   iconButton('home','Início e novo jogo',()=>app.go('start')),
   iconButton('undo','Desfazer (Ctrl+Z)',()=>undo(),{id:'undo'}),
@@ -92,7 +140,7 @@ by('actions').append(h('span',{id:'save-status',className:'save-status',role:'st
   iconButton('save','Salvar no arquivo do projeto',()=>app.saveProjectFileAs()),
   iconButton('import','Importar JSON',()=>file.click()),
   iconButton('export','Exportar projeto completo',()=>{try{download(history.current.project.id+'.freedom.json',validateWorkspace({schemaVersion:1,...history.current}));}catch(e){app.message(e);}}),
-  test);
+  debug,pause,test);
 function applyProjectFileText(text:string,message:string){
   const value=JSON.parse(text);
   if(!(value?.project&&value?.modules))throw Error('Este arquivo não é um projeto completo do FreeDOM (.freedom.json).');

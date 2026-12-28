@@ -3,7 +3,7 @@ import type {EventPort} from '../core/events.ts';
 export type PreviewDialogue=Pick<EventPort,'showDialogue'|'chooseDialogue'|'showPopup'|'confirmPopup'|'showToast'>;
 /** What a screen that draws the map can do for real; otherwise it is only listed. */
 export type PreviewStage=Pick<EventPort,'moveTo'|'moveRoute'|'faceActor'|'jumpActor'|'teleportActor'|'transferPlayer'|'setCutscene'|'runExtension'|'clearExtensions'
-  |'worldValues'|'setVisible'|'createInScene'|'removeFromScene'|'emote'|'animateActor'|'showImage'|'clearImage'|'setHud'|'saveGame'|'changeItem'|'changeAttribute'|'startTimer'|'stopTimer'|'askInput'|'freezeNpcs'|'setBehavior'|'pushActor'>;
+  |'worldValues'|'setVisible'|'createInScene'|'removeFromScene'|'emote'|'animateActor'|'showImage'|'clearImage'|'setHud'|'saveGame'|'changeItem'|'openShop'|'changeAttribute'|'startTimer'|'stopTimer'|'askInput'|'freezeNpcs'|'setBehavior'|'pushActor'|'controlActor'>;
 export function previewPort(dialogue:PreviewDialogue,log:(line:string)=>void,stage:PreviewStage={}):EventPort{
   const note=async(text:string)=>log(text);
   return {
@@ -28,6 +28,7 @@ export function previewPort(dialogue:PreviewDialogue,log:(line:string)=>void,sta
     startTimer:(id,s)=>note(`temporizador ${id}: ${s}s`),stopTimer:id=>note('temporizador parado: '+id),
     askInput:async(title,_,kind,limits)=>{const answer=kind==='number'?String(limits.min??0):'Teste';await note(`pergunta: ${title} (respondido: ${answer})`);return answer;},
     freezeNpcs:(f,id)=>note(`${id??'NPCs'}: ${f?'parados':'liberados'}`),setBehavior:(id,b)=>note(`${id}: comportamento ${b?.type??'padrão'}`),
+    controlActor:id=>note('agora você controla '+id),
     pushActor:(t,s,c)=>note(`${s} empurra ${t} (${c})`),
     ...stage,
     setAmbientLight:c=>note('luz ambiente '+c),burstParticles:(e,n)=>note(`${n} partículas em ${e}`)

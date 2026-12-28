@@ -7,7 +7,7 @@ export type WorldHost={
   /** Side-by-side events may not push the player around. */
   parallel?:boolean;
 };
-export type WorldPort=Pick<EventPort,'worldValues'|'setVisible'|'createInScene'|'removeFromScene'|'changeItem'|'changeAttribute'|'startTimer'|'stopTimer'|'freezeNpcs'|'setBehavior'|'pushActor'>;
+export type WorldPort=Pick<EventPort,'worldValues'|'setVisible'|'createInScene'|'removeFromScene'|'changeItem'|'changeAttribute'|'startTimer'|'stopTimer'|'freezeNpcs'|'setBehavior'|'pushActor'|'controlActor'>;
 export function worldPort(game:Game,host:WorldHost):Required<WorldPort>{
   const done=async()=>{host.changed();};
   return {
@@ -21,6 +21,7 @@ export function worldPort(game:Game,host:WorldHost):Required<WorldPort>{
     stopTimer:async id=>game.stopTimer(id),
     freezeNpcs:async(frozen,id)=>game.freeze(frozen,id),
     setBehavior:(id,behavior)=>{game.setBehavior(id,behavior);return done();},
+    controlActor:async id=>{if(host.parallel)throw Error('Evento em paralelo não troca o controle.');game.control(id);host.changed();},
     pushActor:async(target,source,cells)=>{if(host.parallel&&target===game.playerId)throw Error('Evento em paralelo não move o jogador.');game.push(target,source,cells);host.changed();}
   };
 }

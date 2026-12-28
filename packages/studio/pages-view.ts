@@ -7,7 +7,7 @@ import {h,button,select,iconButton} from './dom.ts';
 import {nextId} from './scene-view.ts';
 import type {App} from './main.ts';
 type Set=(pages:Page[]|null)=>void;
-function conditionFields(c:Condition|undefined,set:(c:Condition|undefined)=>void):Node{
+export function conditionFields(c:Condition|undefined,set:(c:Condition|undefined)=>void):Node{
   if(c&&!('key'in c))return h('p',{className:'muted'},'Condição composta (feita pela IA). ',button('Remover',()=>set(undefined)));
   const value=(e:Event)=>(e.target as HTMLInputElement).value.trim();
   const parse=(text:string)=>text==='sim'?true:text==='nao'||text==='não'?false:text!==''&&Number.isFinite(Number(text))?Number(text):text;

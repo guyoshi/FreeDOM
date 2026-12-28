@@ -89,11 +89,34 @@ export function artView(app:App):Node[]{
   const add=h('div',{className:'panel'},h('h2',{},'Tilesets'),
     h('h3',{},'Pacote pronto (feito pela IA)'),h('p',{className:'muted'},'Selecione o tileset.json e todos os PNG: chão, caminhos, enfeites e objetos já entram configurados.'),
     iconButton('import','Importar pacote',()=>packInput.click(),{className:'go'},true),packInput,
-    ...(project.packs??[]).map(p=>h('p',{},p.name+': '+describePack(p))),
+    ...(project.packs??[]).map(p=>h('div',{className:'row'},h('span',{},p.name+': '+describePack(p)),
+      h('button',{type:'button',className:'danger',onclick:()=>{if(confirm('Remover o tileset "'+p.name+'" do projeto? Mapas que usam ele perdem esses materiais/objetos. Ctrl+Z desfaz.'))
+        app.commit(d=>{d.project.packs=(d.project.packs??[]).filter(x=>x.id!==p.id);});}},'Remover'))),
     h('h3',{},'PNG solto (configurar à mão)'),h('p',{className:'muted'},'Projeto sem pacote já vem com a Base do FreeDOM. Importe quantos PNG quiser e escolha qual usar na hora de pintar.'),
     h('label',{},'Tamanho do tile',size),iconButton('import','Importar tileset(s) PNG',()=>input.click(),{className:'go'},true),input,
     h('p',{className:'muted'},'Sprites e efeitos ficam nas abas próprias do Studio.'));
 
+  // Bulk passability, RPG Maker style: click cycles X (blocks) -> O (walk over) -> star (above, walk behind).
+  const bulkPanel=h('div',{className:'panel'},
+    h('h3',{},'Passagem em massa'),
+    h('div',{className:'bulk-grid'},...(project.packs??[]).flatMap(pack=>pack.props.map(def=>{
+      const mode=def.collision??(def.ground||def.solid===false?'none':'base');
+      const symbol=mode==='none'?'O':mode==='pass'||def.over?'☆':'X';
+      const image=pack.images.find(im=>im.id===def.image);
+      const thumb=h('span',{className:'thumb'});
+      if(image){const scale=Math.min(48/(def.w*pack.tileSize),48/(def.h*pack.tileSize));
+        thumb.style.backgroundImage='url('+image.src+')';
+        thumb.style.backgroundSize=(image.columns*pack.tileSize*scale)+'px auto';
+        thumb.style.backgroundPosition=(-def.x*pack.tileSize*scale+(48-def.w*pack.tileSize*scale)/2)+'px '+(-def.y*pack.tileSize*scale+(48-def.h*pack.tileSize*scale)/2)+'px';}
+      const setMode=(id:string)=>app.commit(d=>{const dd=d.project.packs!.find(p=>p.id===pack.id)!.props.find(x=>x.id===def.id)!;
+        dd.collision=id as typeof dd.collision;dd.over=id==='pass';dd.mask=undefined;});
+      return h('div',{className:'bulk-cell'},
+        h('button',{type:'button',className:'bulk-main',title:def.name,
+          onclick:()=>setMode(symbol==='X'?'none':symbol==='O'?'pass':'base')},
+          thumb,h('span',{className:'bulk-symbol'},symbol),h('span',{},def.name)),
+        h('div',{className:'row bulk-modes'},...([['base','Base'],['full','Inteiro'],['none','Nenhuma'],['pass','Libera']] as const).map(([id,label])=>
+          h('button',{type:'button','aria-pressed':String(mode===id),onclick:()=>setMode(id)},label))));
+    }))));
   // Object collision, defined once on the prop: mode + optional manual 4x4 mask.
   const propPanels=(project.packs??[]).flatMap(pack=>pack.props.map(def=>{
     const mode=def.collision??(def.ground||def.solid===false?'none':'base');
@@ -111,7 +134,7 @@ export function artView(app:App):Node[]{
         onclick:()=>setProp(d=>{d.collision=id;d.mask=undefined;})},label))),
       h('details',{},h('summary',{},'Máscara manual 4×4'),grid));
   }));
-  if(!set)return [add,...propPanels,h('div',{className:'stage'},h('p',{},'Sem tilesets.'))];
+  if(!set)return [add,bulkPanel,h('div',{className:'stage'},h('p',{},'Sem tilesets.'))];
   const change=(fn:(t:Tileset)=>void)=>app.commit(d=>{fn(d.project.tilesets!.find(t=>t.id===set.id)!);});
   const block=()=>Array.from({length:selection.w*selection.h},(_,i)=>selection.index+Math.floor(i/selection.w)*set.columns+i%selection.w);
   const props:TileProps=set.tiles[String(selection.index)]??{};
@@ -143,5 +166,5 @@ export function artView(app:App):Node[]{
   const stage=h('div',{className:'stage'},h('div',{className:'row'},h('input',{value:set.name,ariaLabel:'Nome da página',onchange:e=>{const name=(e.target as HTMLInputElement).value.trim();if(name)change(t=>{t.name=name;});}}),
     iconButton('trash','Remover página',()=>{if(set.id===BASE_TILESET_ID){app.message('A Base do FreeDOM faz parte do projeto e não é removida.');return;}if(used()){app.message('A página está em uso em algum mapa.');return;}app.commit(d=>{d.project.tilesets=d.project.tilesets!.filter(t=>t.id!==set.id);});})),
     tilePicker(app,project,()=>{}));
-  return [add,stage,side,...propPanels];
+  return [add,bulkPanel,stage,side];
 }

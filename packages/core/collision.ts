@@ -22,6 +22,10 @@ export function collisionOf(project:Project,scene:Scene=project.scene,solid:read
     const ref=scene.overlays?.[i]||scene.materials?.[i];if(!ref)continue;
     const [pack,id]=ref.split(':');if(packs.get(pack)?.materials.find(m=>m.id===id)?.blocked)masks[i]=FULL;
   }
+  // A hole (no ground of any kind) is never walkable; a path laid over it works as a bridge.
+  // A map with no ground at all is still a blank draft and stays open.
+  const floor=(i:number)=>!!(scene.tiles[i]||scene.materials?.[i]||scene.overlays?.[i]);
+  if([scene.tiles,scene.materials,scene.overlays].some(l=>l?.some(Boolean)))for(let i=0;i<size;i++)if(!floor(i))masks[i]=FULL;
   // Object collision: defined on the prop, inherited by the map. Base = lower half only, so you walk behind it.
   const BASE=0xff00;
   for(const p of scene.packProps??[]){

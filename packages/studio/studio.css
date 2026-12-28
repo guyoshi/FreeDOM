@@ -115,7 +115,7 @@ main{gap:10px;padding:10px}
 
 /* Play test: fullscreen 1080p frame */
 .play-viewport{align-items:center;justify-content:center;background:#0d0a1e}
-.play-viewport canvas{margin:auto;image-rendering:pixelated}
+.play-viewport canvas{margin:auto;image-rendering:auto}
 :fullscreen .play-stage{height:100dvh}
 :fullscreen .play-viewport{flex:1}
 :fullscreen main{padding:0}
@@ -175,3 +175,39 @@ button svg{width:17px;height:17px}
 .panel .maps-row .maps-more{flex:none;width:28px;padding:0;background:transparent;border-color:transparent}
 .maps-actions{display:flex;gap:6px;margin-top:6px}.panel .maps-actions button{flex:1;justify-content:center;padding:4px;font-size:12px}
 .panel .maps-actions button{white-space:nowrap;gap:4px}.maps-actions svg{width:14px;height:14px;flex:none}
+
+/* Testing: only the game on screen, plus the red PARAR button. */
+button.stop{background:#e0304f;border-color:#ff9aaa;color:#fff;box-shadow:0 4px 0 #8c1c30}
+body.playing header{position:fixed;top:8px;right:8px;z-index:20;padding:0;background:none;border:0;overflow:visible}
+header .debug-toggle,header .pause-toggle{display:none}
+body.playing header>:not(#actions),body.playing #actions>:not(.stop,.debug-toggle,.pause-toggle){display:none}
+body.playing header .debug-toggle,body.playing header .pause-toggle{display:inline-flex}
+body.playing main{padding:0;gap:0}
+body.playing #view .play-stage{gap:0;overflow:hidden}
+body.playing #view .play-stage>.tools,body.playing #view .play-stage>p.muted,body.playing #view .play-stage~.panel.debug{display:none}
+body.playing.debug-open #view .play-stage~.panel.debug{display:block;border-radius:0;border-width:0 0 0 2px;padding-top:60px}
+body.playing #view .play-viewport{border:0;border-radius:0;padding:0;background:#000}
+.bulk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}.bulk-cell{display:grid;justify-items:center;gap:2px;padding:8px 4px}.bulk-symbol{font-size:20px;font-weight:900;color:var(--gold)}
+.panel{resize:horizontal;min-width:180px;max-width:480px}.panel.side{min-width:150px;max-width:380px}
+.panel-resizer{flex:0 0 8px;cursor:col-resize;border-radius:4px;margin:0 -4px;z-index:5}.panel-resizer:hover{background:var(--gold)}
+.bulk-main{display:grid;justify-items:center;gap:2px;width:100%}.bulk-modes{flex-wrap:wrap;justify-content:center}.bulk-modes button{padding:2px 6px;font-size:11px;min-height:24px;min-width:0}
+
+.npc-actions{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;gap:3px;z-index:20}
+.npc-actions>div:last-child{display:flex;gap:4px}
+.npc-actions button svg{width:13px;height:13px}
+.npc-info{background:#211d3a;color:#fff;border-radius:6px;padding:2px 7px;font-size:11px;white-space:nowrap}
+.npc-actions button{border-radius:50%;width:24px;height:24px;min-width:0;min-height:0;padding:0;display:grid;place-items:center;background:#211d3a;color:#ffc94d;border:1px solid #ffc94d}
+
+/* Window to configure the event pages of one character or object. */
+.event-window{width:min(1280px,96vw);height:min(820px,92vh);max-width:none;max-height:none;margin:auto;padding:0;background:var(--panel);color:var(--text);border:2px solid var(--line);border-radius:16px}
+.event-window[open]{display:flex;flex-direction:column}
+.event-window::backdrop{background:#000a}
+.event-head{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+.event-head h2{margin:0}
+.event-body{flex:1;min-height:0;display:grid;grid-template-columns:190px minmax(0,1fr) 330px}
+.event-col{overflow:auto;padding:0 14px 14px;display:flex;flex-direction:column;gap:8px}
+.event-col+.event-col{border-left:1px solid var(--line)}
+.event-col>*{flex:none}
+.event-col label{display:grid;gap:4px}
+.event-col .item{justify-content:space-between}
+@media (max-width:900px){.event-body{display:block;overflow:auto}}

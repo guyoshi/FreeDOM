@@ -1,4 +1,5 @@
 /** Single authority for event schemas, descriptions, reference traversal and execution. */
+import type {Shop} from './storage.ts';
 import * as z from 'zod';
 import {effectSchemas,effectDescriptions} from './effects.ts';
 import type {EffectStep} from './effects.ts';
@@ -67,6 +68,9 @@ export interface EventPort {
   freezeNpcs?(frozen:boolean,entityId?:string,signal?:AbortSignal):Promise<void>;
   setBehavior?(entityId:string,behavior:Behavior|null,signal?:AbortSignal):Promise<void>;
   pushActor?(targetId:string,sourceId:string,cells:number,signal?:AbortSignal):Promise<void>;
+  controlActor?(entityId:string,signal?:AbortSignal):Promise<void>;
+  /** A real shop screen. False: this game cannot sell these, so the dialogue menu is used. */
+  openShop?(shop:Shop,signal?:AbortSignal):Promise<boolean>;
   /** Returns the new amount. */
   changeItem?(entityId:string|undefined,item:string,delta:number,signal?:AbortSignal):Promise<number>;
   changeAttribute?(entityId:string|undefined,attribute:string,value:number,relative:boolean,signal?:AbortSignal):Promise<number>;
@@ -184,7 +188,8 @@ const registry=Object.freeze({
   'quest.task':action(z.strictObject({action:z.literal('quest.task'),questId:identifier,taskId:identifier,done:z.boolean()}),'Mark a mission step: variable quest-<id>.<task>.',async(s,c)=>writeState(c,'quest-'+s.questId+'.'+s.taskId,s.done)),
   'quest.finish':action(z.strictObject({action:z.literal('quest.finish'),questId:identifier,title:nonempty,result:z.enum(['done','failed'])}),'End a mission as done or failed.',async(s,c)=>{writeState(c,'quest-'+s.questId,s.result);c.port.showToast?.((s.result==='done'?'Missão concluída: ':'Missão falhou: ')+fill(c,s.title),s.result==='done'?'success':'warning');}),
   'unlock.set':action(z.strictObject({action:z.literal('unlock.set'),unlockId:identifier,unlocked:z.boolean()}),'Unlock a feature: variable unlock-<id>, usable in page conditions.',async(s,c)=>writeState(c,'unlock-'+s.unlockId,s.unlocked)),
-  'shop.open':action(z.strictObject({action:z.literal('shop.open'),title:nonempty,currency:identifier,offers:z.array(z.strictObject({item:identifier,name:nonempty,price:amount,count:amount})).min(1).max(11)}),'Shop: buy with an inventory item used as money, until the player leaves.',async(s,c)=>{
+  'shop.open':action(z.strictObject({action:z.literal('shop.open'),title:nonempty,currency:identifier,offers:z.array(z.strictObject({item:identifier,name:nonempty,price:amount,count:amount})).min(1).max(11)}),'Shop. With project.economy (currency and items from it) it opens the shop screen; otherwise an inventory item is the money.',async(s,c)=>{
+    if(c.port.openShop&&await c.port.openShop({title:fill(c,s.title),currency:s.currency,offers:s.offers.map(o=>({...o,name:fill(c,o.name)}))},c.signal))return;
     let notice='';
     for(let turn=0;turn<200;turn++){
       const money=await c.port.changeItem!(undefined,s.currency,0,c.signal);
@@ -214,6 +219,7 @@ const registry=Object.freeze({
   },'askInput'),
   'npc.behavior':action(z.strictObject({action:z.literal('npc.behavior'),entityId:nonempty,behavior:z.enum(['default',...behaviorSchema.shape.type.options]),radius:z.number().int().min(1).max(20).optional()}),'Change how a character acts on its own (flee, follow, wander...); default restores it.',(s,c)=>c.port.setBehavior!(s.entityId,s.behavior==='default'?null:{type:s.behavior,...(s.radius?{radius:s.radius}:{})},c.signal),'setBehavior'),
   'npc.freeze':action(z.strictObject({action:z.literal('npc.freeze'),frozen:z.boolean(),entityId:nonempty.optional()}),'Pause or resume the autonomous behaviour of one NPC, or of all.',(s,c)=>c.port.freezeNpcs!(s.frozen,s.entityId,c.signal),'freezeNpcs'),
+  'control.set':action(z.strictObject({action:z.literal('control.set'),entityId:nonempty}),'Take control of another character of this map (games with a controlled character).',(s,c)=>c.port.controlActor!(s.entityId,c.signal),'controlActor'),
   'move.push':action(z.strictObject({action:z.literal('move.push'),targetId:nonempty,sourceId:nonempty,cells:z.number().int().min(1).max(10)}),'Push a character (or the player) away from another.',(s,c)=>c.port.pushActor!(s.targetId,s.sourceId,s.cells,c.signal),'pushActor')
 });
 type Registry=typeof registry;
@@ -225,7 +231,7 @@ const librarySchema=z.array(recipeHeader).max(500);
 export const actionCategories=['Diálogo','Mensagens','Movimento','Cena','Itens e progresso','Fluxo do evento','Variáveis','Câmera e cutscene','Luz e ambiente','Áudio','Sob medida','Outros'] as const;
 export type ActionCategory=typeof actionCategories[number];
 const groups:Record<string,ActionCategory>={dialogue:'Diálogo',popup:'Mensagens',toast:'Mensagens',event:'Fluxo do evento',wait:'Fluxo do evento',state:'Variáveis',
-  custom:'Sob medida',scene:'Cena',actor:'Cena',screen:'Cena',hud:'Cena',game:'Cena',item:'Itens e progresso',reward:'Itens e progresso',attribute:'Itens e progresso',quest:'Itens e progresso',unlock:'Itens e progresso',shop:'Itens e progresso',flow:'Fluxo do evento',random:'Variáveis',timer:'Fluxo do evento',input:'Mensagens',npc:'Movimento',material:'Luz e ambiente',move:'Movimento',map:'Movimento',cutscene:'Câmera e cutscene',camera:'Câmera e cutscene',transition:'Câmera e cutscene',lighting:'Luz e ambiente',daynight:'Luz e ambiente',weather:'Luz e ambiente',filter:'Luz e ambiente',fx:'Luz e ambiente',particles:'Luz e ambiente',audio:'Áudio'};
+  custom:'Sob medida',control:'Movimento',scene:'Cena',actor:'Cena',screen:'Cena',hud:'Cena',game:'Cena',item:'Itens e progresso',reward:'Itens e progresso',attribute:'Itens e progresso',quest:'Itens e progresso',unlock:'Itens e progresso',shop:'Itens e progresso',flow:'Fluxo do evento',random:'Variáveis',timer:'Fluxo do evento',input:'Mensagens',npc:'Movimento',material:'Luz e ambiente',move:'Movimento',map:'Movimento',cutscene:'Câmera e cutscene',camera:'Câmera e cutscene',transition:'Câmera e cutscene',lighting:'Luz e ambiente',daynight:'Luz e ambiente',weather:'Luz e ambiente',filter:'Luz e ambiente',fx:'Luz e ambiente',particles:'Luz e ambiente',audio:'Áudio'};
 export const categoryOf=(actionId:string):ActionCategory=>actionId==='scene.transition'?'Câmera e cutscene':groups[actionId.split('.')[0]]??'Outros';
 export function actionCatalogue(){
   return Object.entries(registry).map(([id,s])=>({id,category:categoryOf(id),description:s.description,schema:z.toJSONSchema(s.schema)}));

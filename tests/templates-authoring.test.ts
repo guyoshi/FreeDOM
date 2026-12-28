@@ -9,17 +9,17 @@ const pkg=()=>{const p=JSON.parse(readFileSync('examples/island/event-package.js
 const calls:string[]=[];
 const port:EventPort={showDialogue:async(s,t)=>{calls.push(s+':'+t);},focusCamera:async()=>{},resetCamera:async()=>{},wait:async()=>{}};
 test('templates bind per instance, local keys remain independent; localization fallback and preset',async()=>{
- const library=compileEventPackage(pkg(),['resident-a'],'en-GB');
+ const library=compileEventPackage(pkg(),['lina'],'en-GB');
  assert.equal(library.find(r=>r.id==='focus-lina')!.steps[0].action,'camera.focus');
- const r=new EventRunner();await r.run(library[0],port,['resident-a'],library.slice(1));
+ const r=new EventRunner();await r.run(library[0],port,['lina'],library.slice(1));
  assert.ok(calls.includes('Lina:Welcome to the island.'));assert.ok(calls.includes('Noah:Welcome to the island.'));
  assert.deepEqual(r.snapshot().values,[{key:'talk-lina--visited',value:true},{key:'talk-noah--visited',value:true}]);
- const fallback=compileEventPackage(pkg(),['resident-a'],'fr-FR');assert.ok(JSON.stringify(fallback).includes('Bem-vindo à ilha.'));
+ const fallback=compileEventPackage(pkg(),['lina'],'fr-FR');assert.ok(JSON.stringify(fallback).includes('Bem-vindo à ilha.'));
 });
 test('template validation rejects bad bindings and invalid entity refs before effects',()=>{
- const p=pkg();p.instances[0].args.speaker=9;assert.throws(()=>compileEventPackage(p,['resident-a']),/argument/);
+ const p=pkg();p.instances[0].args.speaker=9;assert.throws(()=>compileEventPackage(p,['lina']),/argument/);
  assert.throws(()=>compileEventPackage(pkg(),['wrong']),/Unknown entity/);
- const missing=pkg();missing.instances[0].args.extra=true;assert.throws(()=>compileEventPackage(missing,['resident-a']),/Unknown argument/);
+ const missing=pkg();missing.instances[0].args.extra=true;assert.throws(()=>compileEventPackage(missing,['lina']),/Unknown argument/);
 });
 test('compound branch with AND, OR, NOT and numeric comparison',async()=>{
  const root={id:'root',steps:[{action:'state.set',key:'xp',value:8},{action:'event.branch',condition:{op:'all',conditions:[{op:'gte',key:'xp',value:5},{op:'any',conditions:[{op:'not',condition:{op:'exists',key:'blocked'}},{op:'eq',key:'blocked',value:false}]}]},then:'good',else:'bad'}]};

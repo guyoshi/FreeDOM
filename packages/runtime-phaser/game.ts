@@ -1,4 +1,5 @@
 /** Plays the project open in the Studio with Phaser. Rules live in core/game.ts. */
+import {coverCrop} from '../core/cover.ts';
 import Phaser from 'phaser';
 import {Game,TICK_MS} from '../core/game.ts';
 import type {Direction,GameEvent,GameSave} from '../core/game.ts';
@@ -74,6 +75,7 @@ const overlays=screenEffects(()=>document.getElementById('game')!.querySelector(
 const cutscene=(on:boolean)=>{overlays.cutscene(on);document.getElementById('hud')!.style.visibility=on?'hidden':'';};
 class Play extends Phaser.Scene{
   private session!:Game;private runner=new EventRunner();private saved?:GameSave;
+  private chosen?:{id:string;menu:Phaser.GameObjects.Container};
   private actors=new Map<string,Actor>();private props:{image:Phaser.GameObjects.Image[];x:number;y:number;w:number;line:number}[]=[];
   private shade?:Phaser.GameObjects.Image;private cameraControl!:CameraController;private effects!:Effects;private visuals!:Visuals;private ambient='';private switching=false;
   private art=new Map<string,Phaser.GameObjects.GameObject[]>();private startup=false;private fresh=false;
@@ -89,6 +91,7 @@ class Play extends Phaser.Scene{
     for(const t of doc.project.tilesets??[])if(!this.textures.exists(t.id))this.load.spritesheet(t.id,t.image,{frameWidth:t.tileSize,frameHeight:t.tileSize});
     loadCharacters(this,doc.project.characters??[]);
     for(const pack of doc.project.packs??[])for(const i of pack.images)if(!this.textures.exists(packKey(pack.id,i.id)))this.load.image(packKey(pack.id,i.id),i.src);
+    for(const m of [doc.project.scene,...doc.project.maps??[]])if(m.background&&!this.textures.exists('bg:'+m.id))this.load.image('bg:'+m.id,m.background);
     for(const c of cues)if(!this.cache.audio.exists(c.id))this.load.audio(c.id,assetUrl(doc.project.id,'audio',c.file));
   }
   /** Screen position just above a character's head, for speech balloons. */
@@ -145,6 +148,12 @@ class Play extends Phaser.Scene{
     this.cameras.main.setBackgroundColor('#17142b');
     const lit=<T extends Phaser.GameObjects.GameObject>(o:T)=>this.effects.lightable(o);
     const image=(tileset:string,index:number,x:number,y:number,depth:number)=>lit(this.add.image(x*t,y*t,tileset,index).setOrigin(0).setDisplaySize(t,t).setDepth(depth));
+    // Behind the floor: holes are black, or show the map's background image.
+    lit(this.add.rectangle(0,0,map.width*t,map.height*t,0).setOrigin(0).setDepth(-12));
+    if(map.background&&this.textures.exists('bg:'+map.id)){
+      const source=this.textures.get('bg:'+map.id).getSourceImage(),c=coverCrop(source.width,source.height,map.width*t,map.height*t),zoom=map.width*t/c.w;
+      lit(this.add.image(-c.x*zoom,-c.y*zoom,'bg:'+map.id).setOrigin(0).setScale(zoom).setCrop(c.x,c.y,c.w,c.h).setDepth(-11));
+    }
     [map.tiles,map.details,map.above].forEach((layer,order)=>layer?.forEach((ref,i)=>{
       if(!ref)return;
       const x=i%map.width,y=Math.floor(i/map.width),r=parseRef(ref);
@@ -169,10 +178,17 @@ class Play extends Phaser.Scene{
     if(clock&&this.game.renderer.type===Phaser.WEBGL)this.effects.showHour(clock.hour);
     if(this.effects.stats.hour===undefined&&((map.light?.ambient??'#ffffff')!=='#ffffff'||map.light?.points.length))void this.light(map.light?.ambient??'#ffffff').catch(say);
     this.refresh();
-    this.cameraControl.follow(this.actors.get(this.session.playerId)!.body,1,.2);
-    if(controls.clickToMove)this.input.on('pointerdown',(pointer:Phaser.Input.Pointer)=>{
-      if(!pointer.leftButtonDown()||this.blocked())return;
+    this.home();
+    this.chosen=undefined;
+    this.input.on('pointerdown',(pointer:Phaser.Input.Pointer,over:unknown[])=>{
+      if(!pointer.leftButtonDown()||this.blocked()||over.length)return;
+      const who=this.characterAt(pointer.worldX,pointer.worldY);
+      if(who){this.walk=undefined;this.choose(who);return;}
+      const chosen=this.chosen?.id;this.dismiss();
       const cell={x:Math.floor(pointer.worldX/t),y:Math.floor(pointer.worldY/t)};
+      // Without a controlled character, the one picked walks to where you click.
+      if(this.session.observer){if(chosen){try{this.session.direct(chosen,cell);}catch(e){say(e);}}return;}
+      if(!controls.clickToMove)return;
       const route=this.session.route(cell);
       if(route)this.walk={...route,stuck:0};
     });
@@ -241,7 +257,7 @@ class Play extends Phaser.Scene{
     const opens=ui.screens.find(s=>s.kind==='menu'&&s.openWith===action);
     if(opens){this.openMenu(opens.id);return;}
     if((directions as string[]).includes(action)){this.walk=undefined;this.step(action as Direction);return;}
-    if(action==='interact'){this.walk=undefined;this.use();return;}
+    if(action==='interact'){if(!this.session.observer){this.walk=undefined;this.use();}return;}
     const custom=controls.actions.find(a=>a.id===action);
     if(custom?.eventId&&(custom.when??'press')==='press')void this.runEvent(custom.eventId);
     if(custom?.when==='hold')this.holds.set(action,this.time.now+600);
@@ -264,6 +280,33 @@ class Play extends Phaser.Scene{
     for(const [id,at] of this.holds)if(now>=at){this.holds.delete(id);const e=controls.actions.find(a=>a.id===id)?.eventId;if(e)void this.runEvent(e);}
   }
   private step(direction:Direction){this.session.facing=direction;}
+  /** The camera follows the avatar; in a simulation it stays on the middle of the map. */
+  private home(){
+    if(!this.session.observer){this.cameraControl.follow(this.actors.get(this.session.playerId)!.body,1,.2);return;}
+    const m=this.session.map;this.cameraControl.follow({x:m.width*m.tileSize/2,y:m.height*m.tileSize/2},1,1);
+  }
+  private characterAt(x:number,y:number){
+    const t=this.session.map.tileSize;
+    return [...this.actors].filter(([id,a])=>(this.session.observer||id!==this.session.playerId)&&a.body.visible&&Math.abs(x-a.body.x)<t*.45&&y>a.body.y-t*.65&&y<a.body.y+t*.5)
+      .sort((a,b)=>b[1].body.y-a[1].body.y)[0]?.[0];
+  }
+  private dismiss(){this.chosen?.menu.destroy();this.chosen=undefined;this.session.attend(null);this.refresh();}
+  /** The character waits, looking at the player, with two small buttons over its head. */
+  private choose(id:string){
+    this.dismiss();this.session.attend(id);this.refresh();
+    const t=this.session.map.tileSize,style={fontSize:'7px',color:'#ffc94d',resolution:screen.zoom*2};
+    const info=this.add.text(0,-t*.34,'',{...style,color:'#ffffff',backgroundColor:'#211d3a',padding:{x:3,y:2}}).setOrigin(.5).setVisible(false);
+    const button=(x:number,text:string,act:()=>void)=>{
+      const dot=this.add.circle(x,0,t*.14,0x211d3a).setStrokeStyle(1,0xffc94d).setInteractive({useHandCursor:true});
+      dot.on('pointerdown',()=>{if(!this.blocked())act();});
+      return [dot,this.add.text(x,0,text,style).setOrigin(.5)];
+    };
+    const show=(text:string)=>info.setText(text).setVisible(true);
+    const menu=this.add.container(0,0,[info,
+      ...button(-t*.18,'i',()=>{if(info.visible)info.setVisible(false);else show((this.session.characters().find(c=>c.id===id)?.name??id)+' · '+this.session.activityOf(id));}),
+      ...button(t*.18,'…',()=>{const talk=this.session.talkTo(id);if(talk)void this.runEvent(talk.eventId,talk.owner);else show('Sem diálogo.');})]).setDepth(1e6);
+    this.chosen={id,menu};
+  }
   /** Keys, stick and click-to-walk all become a direction for the free movement of the core. */
   private move(now:number,seconds:number){
     let vx=(input.isDown('right')?1:0)-(input.isDown('left')?1:0),vy=(input.isDown('down')?1:0)-(input.isDown('up')?1:0);
@@ -286,7 +329,7 @@ class Play extends Phaser.Scene{
   private animate(now:number){
     const t=this.session.map.tileSize;
     for(const [id,a] of this.actors){
-      if(id===this.session.playerId&&!this.runner.active){
+      if(id===this.session.playerId&&!this.session.observer&&!this.runner.active){
         a.facing=this.session.facing;
         const at=this.session.precise;a.body.setPosition((at.x+.5)*t,(at.y+.5)*t);
       }
@@ -297,6 +340,10 @@ class Play extends Phaser.Scene{
         a.art.setPosition(pose.dx*t,a.home.y+pose.dy*t).setAngle(pose.angle).setScale(a.home.sx*pose.scale,a.home.sy*pose.scale);
       }
       a.body.setDepth(a.body.y+t*.3);
+    }
+    if(this.chosen){
+      const a=this.actors.get(this.chosen.id);
+      if(a&&this.session.attending===this.chosen.id)this.chosen.menu.setPosition(a.body.x,a.body.y-t*.58);else this.dismiss();
     }
   }
   private use(){
@@ -338,7 +385,7 @@ class Play extends Phaser.Scene{
         const body=this.add.container(px,py,[this.add.ellipse(0,t*.3,t*.55,t*.2,0x211d3a,.35),this.effects.lightable(figure),name,label,bar]).setDepth(py+t*.3);
         a={body,label,name,bar,art:figure,home:{y:figure.y,sx:figure.scaleX,sy:figure.scaleY},look,x:c.x,y:c.y,facing:'down',until:0};this.actors.set(c.id,a);
         look?.show('idle','down');
-      }else if(c.id===this.session.playerId&&!this.runner.active){
+      }else if(c.id===this.session.playerId&&!this.session.observer&&!this.runner.active){
         // The player is placed every frame from its precise position.
         a.x=c.x;a.y=c.y;
       }else if(a.x!==c.x||a.y!==c.y){
@@ -403,6 +450,7 @@ class Play extends Phaser.Scene{
     return {
       ...movement,
       ...world,
+      controlActor:async(id,signal)=>{await world.controlActor(id,signal);this.walk=undefined;this.dismiss();this.home();},
       emote:(who,emote,ms,signal)=>{at(who);return overlays.emote(emotes[emote],()=>this.head(who),ms,signal);},
       animateActor:async(who,name,ms,signal)=>{
         at(who);this.poses.set(who,{name,start:this.time.now,ms});
@@ -419,7 +467,7 @@ class Play extends Phaser.Scene{
       confirmPopup:(title,text,yes,no,signal)=>dialogue.confirm(title,text,yes,no,signal),
       showToast:(text,style)=>toasts.show(text,style),
       focusCamera:(e,zoom,ms,signal)=>{const p=at(e);return this.cameraControl.focus(p.x,p.y,zoom,ms,signal);},
-      resetCamera:async()=>{this.cameraControl.follow(player(),1,.2);},
+      resetCamera:async()=>{this.home();},
       followCamera:async(e,zoom,lerp)=>{at(e);this.cameraControl.follow(this.actors.get(e)!.body,zoom,lerp);},
       stopCameraFollow:async()=>this.cameraControl.stop(),
       wait:(ms,signal)=>this.wait(ms,signal),

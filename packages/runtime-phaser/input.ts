@@ -1,12 +1,14 @@
 /** Turns keyboard, gamepad, mouse and touch into action presses. Plain browser APIs, no Phaser. */
 import type {Controls} from '../core/input.ts';
-import {actionsFor} from '../core/input.ts';
+import {actionsFor,padButton} from '../core/input.ts';
 const AXIS=.5;
+/** Which kind of device was used last, on <body data-device>: controller button hints only show for 'pad'. */
+export function useDevice(kind:'pad'|'keys'){if(typeof document!=='undefined'&&document.body.dataset.device!==kind)document.body.dataset.device=kind;}
 function padCodes():Set<string>{
   const codes=new Set<string>();
   for(const pad of navigator.getGamepads?.()??[]){
     if(!pad)continue;
-    pad.buttons.forEach((b,i)=>{if(b.pressed)codes.add('pad:b'+i);});
+    pad.buttons.forEach((b,i)=>{if(b.pressed)codes.add('pad:b'+padButton(pad.id,i));});
     pad.axes.forEach((v,i)=>{if(Math.abs(v)>AXIS&&i<4)codes.add(`pad:a${i}${v<0?'-':'+'}`);});
   }
   return codes;
@@ -22,6 +24,8 @@ export class Input{
   constructor(controls:Controls,options:InputOptions){
     this.controls=controls;this.options=options;
     const signal=this.off.signal,ignore=options.ignore??'input,select,textarea';
+    addEventListener('keydown',()=>useDevice('keys'),{signal,capture:true});
+    for(const type of ['pointerdown','pointermove'] as const)addEventListener(type,e=>{if(type==='pointerdown'||e.movementX||e.movementY)useDevice('keys');},{signal,capture:true});
     addEventListener('keydown',e=>{
       if(e.ctrlKey||e.metaKey||e.altKey||(e.target as HTMLElement).closest?.(ignore))return;
       const code='key:'+e.code;
@@ -36,7 +40,7 @@ export class Input{
     // Browsers only report a gamepad after one of its buttons is pressed; it has to be polled.
     const poll=()=>{
       const now=padCodes();
-      for(const c of now)if(!this.pads.has(c))this.set(c,true);
+      for(const c of now)if(!this.pads.has(c)){useDevice('pad');this.set(c,true);}
       for(const c of this.pads)if(!now.has(c))this.set(c,false);
       this.pads=now;this.frame=requestAnimationFrame(poll);
     };

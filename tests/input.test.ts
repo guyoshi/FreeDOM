@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {actionsFor,bindingLabel,conflicts,controlsOf,controlsSchema,topDownControls} from '../packages/core/input.ts';
+import {actionsFor,bindingLabel,conflicts,controlsOf,controlsSchema,padButton,topDownControls} from '../packages/core/input.ts';
 import {newGame} from '../packages/core/new-game.ts';
 import {validateProject} from '../packages/core/model.ts';
 import {editScene} from '../packages/core/scene-editor.ts';
@@ -29,4 +29,10 @@ test('click to walk routes around walls and stops beside a target',()=>{
   assert.equal(route.path.length,3);
   assert.equal(route.face,undefined);
   assert.equal(game.route({x:99,y:99}),null);
+});
+test('pad bindings follow the printed letter on Nintendo controllers',()=>{
+  const nintendo='Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)',xbox='Xbox 360 Controller (XInput STANDARD GAMEPAD)';
+  // Right button: A on Nintendo, B on Xbox.
+  assert.equal(padButton(nintendo,1),0);assert.equal(padButton(xbox,1),1);
+  assert.deepEqual([0,1,2,3,4,12].map(i=>padButton(nintendo,i)),[1,0,3,2,4,12]);
 });

@@ -31,6 +31,7 @@ export function systemsView(app:App):Node[]{
     h('label',{},h('span',{},'Cena inicial'),select(maps(project).map(m=>[m.id,m.id] as const),project.scene.id,v=>app.commit(d=>{
       const all=maps(d.project),start=all.find(m=>m.id===v)!;d.project.scene=start;d.project.maps=all.filter(m=>m.id!==v);
     }))),
+    h('label',{},h('span',{},'Modo de controle'),select([['avatar','Um personagem (RPG)'],['none','Todos: clico em quem quiser']] as const,settings.control??'avatar',v=>setSettings({control:v as 'avatar'|'none'}))),
     h('label',{},h('span',{},'Idioma padrão'),select([['pt-BR','Português (Brasil)'],['en-GB','English (UK)']] as const,settings.language,v=>setSettings({language:v as typeof settings.language}))),
     h('div',{className:'row'},number(settings.resolution.width,'Largura',v=>setSettings({resolution:{...settings.resolution,width:Math.max(320,v)}})),'×',number(settings.resolution.height,'Altura',v=>setSettings({resolution:{...settings.resolution,height:Math.max(240,v)}}))),
     h('label',{className:'switch'},h('input',{type:'checkbox',checked:settings.pixelArt,onchange:()=>setSettings({pixelArt:!settings.pixelArt})}),h('strong',{},'Pixel art'),h('small',{},settings.pixelArt?'sem suavizar pixels':'suavizar imagem')),

@@ -5,11 +5,11 @@ import {World} from '../packages/core/world.ts';
 import {Random} from '../packages/core/random.ts';
 import {validateProject} from '../packages/core/model.ts';
 const sample=()=>JSON.parse(readFileSync(new URL('../examples/island/project.json',import.meta.url),'utf8'));
-test('valid project and isolated snapshots',()=>{const p=sample();validateProject(p);const w=new World(p);p.scene.entities[0].x=0;const s=w.snapshot();s.entities[0].x=0;assert.equal(w.snapshot().entities[0].x,4);});
-test('move and serialized event',()=>{const w=new World(sample());assert.deepEqual(w.step([{type:'move',entityId:'resident-a',to:{x:4,y:5}}]),[{type:'entity.moved',entityId:'resident-a',from:{x:4,y:4},to:{x:4,y:5},tick:1}]);});
-test('blocks tree cells and disallows teleport',()=>{const p=sample();p.scene.entities[0].x=6;p.scene.entities[0].y=3;const w=new World(p);assert.deepEqual(w.step([{type:'move',entityId:'resident-a',to:{x:7,y:3}}]),[]);assert.deepEqual(w.step([{type:'move',entityId:'resident-a',to:{x:4,y:3}}]),[]);assert.equal(w.snapshot().entities[0].x,6);});
-test('save round trip, rejects incompatible save',()=>{const w=new World(sample());w.step([{type:'move',entityId:'resident-a',to:{x:4,y:5}}]);const s=JSON.parse(JSON.stringify(w.snapshot()));assert.deepEqual(new World(sample(),s).snapshot(),s);s.projectId='wrong';assert.throws(()=>new World(sample(),s));});
-test('invalid batch leaves previous state intact',()=>{const w=new World(sample());const s=w.snapshot();assert.throws(()=>w.step([{type:'move',entityId:'resident-a',to:{x:4,y:5}},{type:'move',entityId:'bad',to:{x:3,y:3}}]));assert.deepEqual(w.snapshot(),s);});
+test('valid project and isolated snapshots',()=>{const p=sample();validateProject(p);const w=new World(p);p.scene.entities[0].x=0;const s=w.snapshot();s.entities[0].x=0;assert.equal(w.snapshot().entities[0].x,3);});
+test('move and serialized event',()=>{const w=new World(sample());assert.deepEqual(w.step([{type:'move',entityId:'lina',to:{x:3,y:5}}]),[{type:'entity.moved',entityId:'lina',from:{x:3,y:4},to:{x:3,y:5},tick:1}]);});
+test('blocks tree cells and disallows teleport',()=>{const p=sample();p.scene.entities[0].x=6;p.scene.entities[0].y=3;const w=new World(p);assert.deepEqual(w.step([{type:'move',entityId:'lina',to:{x:7,y:3}}]),[]);assert.deepEqual(w.step([{type:'move',entityId:'lina',to:{x:4,y:3}}]),[]);assert.equal(w.snapshot().entities[0].x,6);});
+test('save round trip, rejects incompatible save',()=>{const w=new World(sample());w.step([{type:'move',entityId:'lina',to:{x:3,y:5}}]);const s=JSON.parse(JSON.stringify(w.snapshot()));assert.deepEqual(new World(sample(),s).snapshot(),s);s.projectId='wrong';assert.throws(()=>new World(sample(),s));});
+test('invalid batch leaves previous state intact',()=>{const w=new World(sample());const s=w.snapshot();assert.throws(()=>w.step([{type:'move',entityId:'lina',to:{x:3,y:5}},{type:'move',entityId:'bad',to:{x:3,y:3}}]));assert.deepEqual(w.snapshot(),s);});
 test('duplicate entities are invalid',()=>{const p=sample();p.scene.entities.push(p.scene.entities[0]);assert.throws(()=>validateProject(p));});
 test('seeded channels independent and reproducible',()=>{const a=new Random(42,'world'),b=new Random(42,'world'),c=new Random(42,'loot');const seq=(r:Random)=>Array.from({length:5},()=>r.nextUint32());const x=seq(a);assert.deepEqual(x,seq(b));assert.notDeepEqual(x,seq(c));});
 
@@ -20,11 +20,11 @@ test('event catalog validates and executes shared actions in order',async()=>{
   const recipe=JSON.parse(readFileSync(new URL('../examples/island/welcome-event.json',import.meta.url),'utf8'));
   const calls:string[]=[];
   const port:EventPort={showDialogue:async(s)=>{calls.push(s);},focusCamera:async(id)=>{calls.push(id);},resetCamera:async()=>{calls.push('reset');},wait:async()=>{calls.push('wait');}};
-  await new EventRunner().run(recipe,port,['resident-a','resident-b']);
-  assert.deepEqual(calls,['resident-a','Lina','resident-b','Noah','reset']);
-  assert.equal(new Set(actionCatalogue().map(a=>a.id)).size,72);
+  await new EventRunner().run(recipe,port,['lina','noah']);
+  assert.deepEqual(calls,['lina','Lina','noah','Noah','reset']);
+  assert.equal(new Set(actionCatalogue().map(a=>a.id)).size,73);
   assert.throws(()=>validateRecipe({id:'invalid',steps:[{action:'custom.script'}]}));
-  assert.throws(()=>validateRecipe(recipe,['resident-a']));
+  assert.throws(()=>validateRecipe(recipe,['lina']));
 });
 test('event validation is atomic and runner unlocks after error',async()=>{
  const runner=new EventRunner();let calls=0;
@@ -37,7 +37,7 @@ test('event validation is atomic and runner unlocks after error',async()=>{
 test('Zod rejects typos and bounds before running',()=>{
   const p=sample();p.scene.tileSize='48';assert.throws(()=>validateProject(p));
   assert.throws(()=>validateRecipe({id:'bad',steps:[{action:'camera.shake',durationMs:200,intensity:1}]}));
-  assert.throws(()=>validateRecipe({id:'bad',steps:[{action:'camera.focus',entityId:'resident-a',zoom:2,durationMs:200,zoon:3}]}));
+  assert.throws(()=>validateRecipe({id:'bad',steps:[{action:'camera.focus',entityId:'lina',zoom:2,durationMs:200,zoon:3}]}));
 });
 test('catalogue publishes machine-readable schemas from the same validator',()=>{
   const x=actionCatalogue().find(a=>a.id==='particles.burst')!;assert.equal(x.schema.type,'object');assert.ok(x.schema.properties);

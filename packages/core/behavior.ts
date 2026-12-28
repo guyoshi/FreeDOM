@@ -11,7 +11,7 @@ export const ticksPerStep=(tilesPerSecond=2)=>Math.max(1,Math.round(1000/300/til
 export type Mind={wait:number;goal?:Point;next:number;turns:number;clock:number};
 export const newMind=():Mind=>({wait:0,next:0,turns:0,clock:0});
 export type Senses={me:Point;home:Point;player:Point;collision:Collision;occupied:ReadonlySet<string>;width:number;height:number};
-const hash=(text:string)=>{let h=2166136261;for(const c of text)h=Math.imul(h^c.charCodeAt(0),16777619);return (h>>>0)/4294967296;};
+const hash=(text:string)=>{let h=2166136261;for(const c of text)h=Math.imul(h^c.charCodeAt(0),16777619);h^=h>>>16;h=Math.imul(h,0x85ebca6b);h^=h>>>13;h=Math.imul(h,0xc2b2ae35);h^=h>>>16;return (h>>>0)/4294967296;};
 /** The cell to step to on this tick, or undefined to stay. */
 export function think(id:string,b:Behavior,mind:Mind,s:Senses,speed?:number):Point|undefined{
   if(b.type==='fixed'||b.type==='look')return;

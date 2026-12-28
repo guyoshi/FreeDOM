@@ -45,7 +45,9 @@ export const materialSchema=z.strictObject({
   /** Laid over the ground (path, tall grass): has its own layer, so erasing it keeps the ground. */
   overlay:z.boolean().optional(),
   /** Soft feathered transition into neighbours (terrain). Walls/fixed elements: false, hard edge. */
-  soft:z.boolean().default(true)
+  soft:z.boolean().default(true),
+  /** Category for palette filters (terreno, agua, caminho...). Required when the AI authors a pack. */
+  category:z.string().min(1).max(40).optional()
 });
 /** A transparent object placed over the ground: tree, sign, cave mouth... */
 export const propDefSchema=z.strictObject({
@@ -64,7 +66,9 @@ export const propDefSchema=z.strictObject({
   collision:z.enum(['base','full','none','pass']).optional(),
   /** Manual 4x4 mask over the footprint cell; overrides the mode shape. */
   mask:int.min(0).max(65535).optional(),
-  frames:int.min(1).max(16).default(1),fps:z.number().min(0).max(30).default(0)
+  frames:int.min(1).max(16).default(1),fps:z.number().min(0).max(30).default(0),
+  /** Category for palette filters (arvore, pedra, casa...). Required when the AI authors a pack. */
+  category:z.string().min(1).max(40).optional()
 });
 export const tilesetPackSchema=z.strictObject({
   format:z.literal('freedom-tileset'),version:z.literal(1),

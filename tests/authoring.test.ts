@@ -62,7 +62,7 @@ test('characters can swap ends of a map without deadlock',()=>{
 });
 test('save/load continues identically',()=>{
   const p=load('project.json'),r=load('rules.json');
-  const a=new Simulation(p,r);a.order({kind:'interact',agentId:'resident-a',objectId:'bush-a',interaction:'harvest',repeat:3});run(a,17);
+  const a=new Simulation(p,r);a.order({kind:'interact',agentId:'lina',objectId:'bush-a',interaction:'harvest',repeat:3});run(a,17);
   const b=new Simulation(p,r,JSON.parse(JSON.stringify(a.snapshot())));
   run(a,300);run(b,300);assert.deepEqual(b.snapshot(),a.snapshot());
 });

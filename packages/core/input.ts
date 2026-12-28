@@ -25,6 +25,10 @@ export function topDownControls():Controls{
     a('menu','Menu','key:Tab','key:KeyM','pad:b9','touch:menu')
   ]};
 }
+/** Bindings name buttons by their printed letter: pad:b0 is A, b1 B, b2 X, b3 Y.
+ *  The browser numbers them by position (b0 bottom, b1 right), which matches Xbox; Nintendo pads print A/B and X/Y the other way round. */
+export const isNintendoPad=(id:string)=>/057e|nintendo|pro controller|joy-con/i.test(id);
+export const padButton=(id:string,position:number)=>isNintendoPad(id)&&position<4?position^1:position;
 export const controlsOf=(project:{controls?:Controls}):Controls=>structuredClone(project.controls??topDownControls());
 export const actionsFor=(controls:Controls,binding:string)=>controls.actions.filter(a=>a.bindings.includes(binding)).map(a=>a.id);
 export function conflicts(controls:Controls):{binding:string;names:string[]}[]{

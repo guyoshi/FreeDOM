@@ -1,4 +1,5 @@
 /** World editor: maps, layers, tile pages, stamps, collision, regions, links and light. */
+import {backgroundPanel} from './background-panel.ts';
 import {editMap} from '../core/scene-editor.ts';
 import type {SceneCommand} from '../core/scene-editor.ts';
 import {collisionOf} from '../core/collision.ts';
@@ -12,14 +13,15 @@ import {materialTile,propPlace,isOverlay,splitLayers} from '../core/tileset-pack
 import type {PropDef,TilesetPack,PropPlace} from '../core/tileset-pack.ts';
 import {icon} from './icons.ts';
 import {eventPicker} from './cast-view.ts';
+import {eventSection} from './event-window.ts';
 import {mapsPanel} from './maps-panel.ts';
 import {sfx,puffAt,sfxEnabled,setSfxEnabled} from './sfx.ts';
 import type {Sfx} from './sfx.ts';
 import type {App} from './main.ts';
-const tools=[['select','select','Seleção (mover/apagar)'],['paint','brush','Pincel'],['packprop','tree','Objeto (árvore, placa, pedra)'],['path','curve','Caminho em curva'],['fill','bucket','Preencher'],['auto','autotile','Autotile (bordas automáticas)'],['stamp','stamp','Carimbo grande (casa)'],['collision','collision','Colisão 4×4'],['entity','person','Personagem'],['object','packprop','Objeto'],['region','region','Região com evento'],['link','link','Passagem para outro mapa'],['light','light','Iluminação'],['shadow','occluder','Oclusor'],['unshadow','unoccluder','Remover oclusor'],['erase','erase','Apagar']] as const;
+const tools=[['select','select','Seleção (mover/apagar)'],['paint','brush','Pincel'],['packprop','tree','Objeto (árvore, placa, pedra)'],['path','curve','Caminho em curva'],['fill','bucket','Preencher'],['auto','autotile','Autotile (bordas automáticas)'],['stamp','stamp','Carimbo grande (casa)'],['collision','collision','Colisão 4×4'],['entity','person','Evento'],['object','packprop','Objeto'],['region','region','Região com evento'],['link','link','Passagem para outro mapa'],['light','light','Iluminação'],['shadow','occluder','Oclusor'],['unshadow','unoccluder','Remover oclusor'],['erase','erase','Apagar']] as const;
 type Tool=typeof tools[number][0];
-const modes={chao:['select','paint','path','fill','auto','erase'],objetos:['select','packprop','stamp','entity','object','collision','erase'],eventos:['select','region','link','light','shadow','unshadow','erase']} as const;
-const settings={mode:'chao' as keyof typeof modes,tool:'paint' as Tool,brush:'material' as 'material'|'decor'|'tile',decor:'',layer:'tiles' as string,color:'grass',useTileset:true,auto:0,blocked:true,whole:false,entity:'',name:'Novo morador',model:'',objectType:'',region:'area-1',eventId:'',toScene:'',toX:1,toY:1,radius:3,light:'#ffd37a',zoom:1,material:'',packProp:'',pathMaterial:'',pathWidth:1.6,show:true,ruler:localStorage.getItem('freedom:ruler')!=='off',grid:localStorage.getItem('freedom:grid')!=='off'};
+const modes={chao:['select','paint','path','fill','auto','erase'],objetos:['select','packprop','stamp','entity','object','collision','erase'],eventos:['select','entity','object','light','shadow','unshadow','erase'],areas:['select','region','link','erase']} as const;
+const settings={mode:'chao' as keyof typeof modes,tool:'paint' as Tool,brush:'material' as 'material'|'decor'|'tile',decor:'',layer:'tiles' as string,color:'grass',useTileset:true,auto:0,blocked:true,whole:false,entity:'',name:'Novo morador',model:'',objectType:'',region:'area-1',eventId:'',toScene:'',toX:1,toY:1,radius:3,light:'#ffd37a',zoom:1,material:'',packProp:'',pathMaterial:'',pathWidth:1.6,show:true,ruler:localStorage.getItem('freedom:ruler')!=='off',grid:localStorage.getItem('freedom:grid')!=='off',filter:'',eventLayer:'eventos',areaShape:'square' as 'square'|'polygon',cell:null as {x:number;y:number}|null,creating:false,dragEntity:'',dragObject:'',clipboard:null as {name:string;model?:string}|null,object:''};
 export function nextId(prefix:string,used:readonly string[]){let n=1;while(used.includes(`${prefix}-${n}`))n++;return `${prefix}-${n}`;}
 let fittedFor='';
 type Rect={x:number;y:number;w:number;h:number};
@@ -31,10 +33,10 @@ export function sceneView(app:App):Node[]{
   const doc=history.current,project=doc.project,s=scene(project),set=project.tilesets?.find(t=>t.id===selection.tileset)??project.tilesets?.[0];
   if(set)selection.tileset=set.id;else settings.useTileset=false;
   if(fittedFor!==s.id){fittedFor=s.id;settings.zoom=Math.max(.4,Math.min(1.6,Math.min(900/(s.width*s.tileSize),620/(s.height*s.tileSize))));}
-  const canvas=h('canvas');canvas.style.width=s.width*s.tileSize*settings.zoom+'px';
-  let preview:Project=project,start:{x:number;y:number}|null=null,last='',painting=true;
+  const canvas=h('canvas');canvas.style.cursor=settings.mode==='chao'||settings.mode==='eventos'||settings.mode==='areas'||settings.tool==='select'?'crosshair':settings.tool==='packprop'?'copy':settings.tool==='erase'?'cell':'none';canvas.style.width=s.width*s.tileSize*settings.zoom+'px';
+  let preview:Project=project,start:{x:number;y:number}|null=null,last='',painting=true,hover:{x:number;y:number}|null=null;
   const current=()=>scene(preview);
-  const draw=()=>drawScene(canvas,preview,current(),{actorsAlpha:settings.mode==='eventos'?undefined:.35,collision:settings.tool==='collision',occluders:settings.tool==='shadow'||settings.tool==='unshadow',regions:settings.mode==='eventos'&&settings.show,links:settings.mode==='eventos'&&settings.show,grid:settings.grid,lights:settings.tool==='light'});
+  const draw=()=>drawScene(canvas,preview,current(),{actorsAlpha:settings.mode==='eventos'?undefined:.35,collision:settings.tool==='collision',occluders:settings.tool==='shadow'||settings.tool==='unshadow',regions:(settings.mode==='eventos')&&settings.show,links:(settings.mode==='eventos')&&settings.show,grid:settings.grid,lights:settings.tool==='light'});
   const drawSelection=()=>{
     if(!selectionRect||settings.tool!=='select')return;
     const g=canvas.getContext('2d')!,t=s.tileSize,scale=canvas.width/(s.width*t);
@@ -50,6 +52,48 @@ export function sceneView(app:App):Node[]{
       g.strokeStyle='#ffc94dcc';g.lineWidth=settings.pathWidth*t;
       g.beginPath();pathDraft.forEach((p,i)=>i?g.lineTo(p.x*t,p.y*t):g.moveTo(p.x*t,p.y*t));g.stroke();
       g.fillStyle='#211d3a';for(const p of pathDraft){g.beginPath();g.arc(p.x*t,p.y*t,5,0,Math.PI*2);g.fill();}
+    }
+    if(settings.mode==='eventos'&&settings.entity){
+      const who=s.entities.find(x=>x.id===settings.entity);
+      if(who){const g=canvas.getContext('2d')!,t=s.tileSize,scale=canvas.width/(s.width*t);
+        g.setTransform(scale,0,0,scale,0,0);
+        g.strokeStyle='#ffc94d';g.lineWidth=3/scale;
+        g.strokeRect(who.x*t+2,who.y*t+2,t-4,t-4);
+        g.beginPath();g.moveTo((who.x+.5)*t,who.y*t-8);g.lineTo((who.x+.5)*t-6,who.y*t-16);g.lineTo((who.x+.5)*t+6,who.y*t-16);g.closePath();
+        g.fillStyle='#ffc94d';g.fill();}
+    }
+    if(settings.mode==='eventos'&&settings.cell&&!settings.entity){
+      const g=canvas.getContext('2d')!,t=s.tileSize,scale=canvas.width/(s.width*t);
+      g.setTransform(scale,0,0,scale,0,0);g.strokeStyle='#ffc94d';g.lineWidth=3/scale;
+      g.strokeRect(settings.cell.x*t+2,settings.cell.y*t+2,t-4,t-4);
+    }
+    if(areaDraft.length){
+      const g=canvas.getContext('2d')!,t=s.tileSize,scale=canvas.width/(s.width*t);
+      g.setTransform(scale,0,0,scale,0,0);g.strokeStyle='#ffc94d';g.lineWidth=2/scale;g.setLineDash([8/scale,5/scale]);
+      g.beginPath();areaDraft.forEach((pt,i)=>i?g.lineTo(pt.x*t,pt.y*t):g.moveTo(pt.x*t,pt.y*t));g.stroke();g.setLineDash([]);
+      g.fillStyle='#ffc94d';for(const pt of areaDraft){g.beginPath();g.arc(pt.x*t,pt.y*t,4,0,Math.PI*2);g.fill();}
+    }
+    if(hover&&!start){
+      const g=canvas.getContext('2d')!,t=s.tileSize,scale=canvas.width/(s.width*t);
+      g.setTransform(scale,0,0,scale,0,0);
+      if(settings.tool==='packprop'){
+        const found=props.find(x=>x.ref===settings.packProp);
+        const image=found?.pack.images.find(im=>im.id===found.def.image);
+        if(found&&image){
+          const img=new Image();img.src=image.src;
+          if(img.complete&&img.naturalWidth){g.globalAlpha=.55;const ts=found.pack.tileSize;
+            g.drawImage(img,found.def.x*ts,found.def.y*ts,found.def.w*ts,found.def.h*ts,(hover.x-Math.floor(found.def.w/2))*t,(hover.y-found.def.h+1)*t,found.def.w*t,found.def.h*t);g.globalAlpha=1;}
+        }
+        const fw=found?.def.footprint.w??1,fh=found?.def.footprint.h??1;
+        g.strokeStyle=propAt(hover.x,hover.y)?'#e0304f':'#3f9a55';g.lineWidth=2/scale;
+        g.strokeRect((hover.x-Math.floor(fw/2))*t+1,(hover.y-fh+1)*t+1,fw*t-2,fh*t-2);
+      }else if(settings.mode!=='chao'&&['paint','auto','erase','collision'].includes(settings.tool)){
+        g.strokeStyle='#ffffffcc';g.lineWidth=2/scale;g.beginPath();
+        g.arc((hover.x+.5)*t,(hover.y+.5)*t,t/2-2,0,Math.PI*2);g.stroke();
+        g.strokeStyle='#211d3a88';g.beginPath();g.arc((hover.x+.5)*t,(hover.y+.5)*t,t/2,0,Math.PI*2);g.stroke();
+      }else{
+        g.strokeStyle='#ffc94d';g.lineWidth=2/scale;g.strokeRect(hover.x*t+1,hover.y*t+1,t-2,t-2);
+      }
     }};
   app.repaint=drawAll;
   const paintTile=()=>settings.useTileset&&set?tileRef(set.id,selection.index):settings.color;
@@ -57,6 +101,14 @@ export function sceneView(app:App):Node[]{
   const materials=packs.flatMap(pack=>pack.materials.map(m=>({ref:pack.id+':'+m.id,pack,def:m})));
   const props=packs.flatMap(pack=>pack.props.map(d=>({ref:pack.id+':'+d.id,pack,def:d})));
   const propDef=(o:{pack:string;prop:string})=>props.find(x=>x.ref===o.pack+':'+o.prop)?.def;
+  const categories=[...new Set([...materials,...props].map(x=>x.def.category).filter(Boolean))] as string[];
+  const matches=(x:{pack:{id:string;name:string};def:{category?:string;name:string}})=>
+    !settings.filter||x.def.category===settings.filter||x.pack.id===settings.filter||x.def.name.toLowerCase().includes(settings.filter.toLowerCase());
+  const filterChips=()=>categories.length||packs.length>1?h('div',{className:'row'},
+    h('button',{type:'button','aria-pressed':String(!settings.filter),onclick:()=>{settings.filter='';app.render();}},'Tudo'),
+    ...categories.map(c=>h('button',{type:'button','aria-pressed':String(settings.filter===c),onclick:()=>{settings.filter=c;app.render();}},c)),
+    ...(packs.length>1?packs.map(pk=>h('button',{type:'button','aria-pressed':String(settings.filter===pk.id),onclick:()=>{settings.filter=pk.id;app.render();}},pk.name)):[]),
+    h('input',{placeholder:'buscar',value:settings.filter,onchange:e=>{settings.filter=(e.target as HTMLInputElement).value.trim();app.render();}})):null;
   if(!materials.some(x=>x.ref===settings.material))settings.material=materials[0]?.ref??'';
   if(!props.some(x=>x.ref===settings.decor&&x.def.ground))settings.decor=props.find(x=>x.def.ground)?.ref??'';
   if(!props.some(x=>x.ref===settings.packProp&&!x.def.ground))settings.packProp=props.find(x=>!x.def.ground)?.ref??'';
@@ -65,7 +117,7 @@ export function sceneView(app:App):Node[]{
   if(!materials.length&&settings.layer==='overlay')settings.layer='tiles';
   const onOverlay=settings.layer==='overlay';
   if(materials.length){
-    const fits=materials.filter(x=>isOverlay(x.def)===onOverlay);
+    const fits=materials.filter(x=>isOverlay(x.def)===onOverlay&&matches(x));
     if(!fits.some(x=>x.ref===settings.material))settings.material=(fits.find(x=>x.ref.endsWith(':caminho'))??fits[0])?.ref??'';
     if(onOverlay||(settings.layer==='tiles'&&(!set||settings.brush==='decor')))settings.brush='material';
     else if(settings.layer==='details'&&settings.decor&&(!set||settings.brush!=='tile'))settings.brush='decor';
@@ -144,7 +196,8 @@ export function sceneView(app:App):Node[]{
       case 'erase':return settings.layer==='tiles'?[{type:'erase',...at}]:[{type:'tile.paint',...at,layer,tile:''},{type:'erase',...at}];
       case 'entity':{
         const existing=m.entities.find(e=>e.id===settings.entity);
-        return [{type:'entity.place',...at,id:existing?.id??nextId('resident',maps(preview).flatMap(x=>x.entities.map(e=>e.id))),name:existing?.name??settings.name,...(!existing&&preview.characters?.some(c=>c.id===settings.model)?{model:settings.model}:{})}];
+        if(existing)return []; // selected character moves only by dragging, never by clicking elsewhere
+        return [{type:'entity.place',...at,id:nextId('resident',maps(preview).flatMap(x=>x.entities.map(e=>e.id))),name:settings.name,...(preview.characters?.some(c=>c.id===settings.model)?{model:settings.model}:{})}];
       }
       case 'object':{
         const type=settings.objectType||doc.rules.objectTypes[0]?.id;if(!type)throw Error('Crie um tipo de objeto em Sistemas');
@@ -255,12 +308,51 @@ export function sceneView(app:App):Node[]{
     sfx('pop');
     app.commit(d=>{const m=scene(d.project);m.packProps=[...(m.packProps??[]),{...o,id:newId,x:spot.x,y:spot.y}];});
   };
-  let dragProp='',scatter=false;
+  let dragProp='',scatter=false;let areaDraft:{x:number;y:number}[]=[];
+  const eventMenu=(e:MouseEvent,id:string)=>{
+    document.querySelector('.context-menu')?.remove();
+    const menu=h('div',{className:'context-menu'});menu.style.left=e.clientX+'px';menu.style.top=e.clientY+'px';
+    const item=(label:string,fn:()=>void,cls='')=>h('button',{type:'button',className:cls,onclick:()=>{menu.remove();fn();}},label);
+    const who=s.entities.find(x=>x.id===id);
+    menu.append(
+      item('Duplicar',()=>{if(!who)return;const spot=[[1,0],[0,1],[-1,0],[0,-1]].map(([dx,dy])=>({x:who.x+dx,y:who.y+dy})).find(c=>!s.entities.some(x=>x.x===c.x&&x.y===c.y));if(spot)app.commit(d=>{const m=scene(d.project);m.entities=[...m.entities,{...who,id:nextId(who.id,m.entities.map(x=>x.id)),x:spot.x,y:spot.y}];});}),
+      item('Copiar',()=>{if(who)settings.clipboard={name:who.name,model:who.model};}),
+      item('Recortar',()=>{if(who){settings.clipboard={name:who.name,model:who.model};app.commit(d=>{const m=scene(d.project);m.entities=m.entities.filter(x=>x.id!==id);});}}),
+      item('Apagar',()=>app.commit(d=>{const m=scene(d.project);m.entities=m.entities.filter(x=>x.id!==id);}),'danger'));
+    document.body.append(menu);
+    setTimeout(()=>document.addEventListener('click',()=>menu.remove(),{once:true}),0);
+  };
+  const pasteMenu=(e:MouseEvent,p:{x:number;y:number})=>{
+    if(!settings.clipboard)return;
+    document.querySelector('.context-menu')?.remove();
+    const menu=h('div',{className:'context-menu'});menu.style.left=e.clientX+'px';menu.style.top=e.clientY+'px';
+    const clip=settings.clipboard;
+    menu.append(h('button',{type:'button',onclick:()=>{menu.remove();app.commit(d=>{const m=scene(d.project);m.entities=[...m.entities,{id:nextId(clip.name.toLowerCase(),m.entities.map(x=>x.id)),name:clip.name,model:clip.model,x:p.x,y:p.y}];});}},'Colar aqui'));
+    document.body.append(menu);
+    setTimeout(()=>document.addEventListener('click',()=>menu.remove(),{once:true}),0);
+  };
   canvas.onkeydown=e=>{
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'){e.preventDefault();if(selectedProp)duplicateProp(selectedProp);return;}
+    if(settings.mode==='eventos'&&(e.key==='Delete'||e.key==='Backspace')&&settings.entity){
+      e.preventDefault();const id=settings.entity;settings.entity='';
+      app.commit(d=>{const m=scene(d.project);m.entities=m.entities.filter(x=>x.id!==id);});return;
+    }
     if(settings.tool==='packprop'&&(e.key==='Delete'||e.key==='Backspace')&&selectedProp){
       e.preventDefault();const id=selectedProp;selectedProp='';
       removeProp(id);return;
+    }
+    if(settings.tool==='region'&&settings.areaShape==='polygon'){
+      if(e.key==='Enter'&&areaDraft.length>=3){
+        const pts=areaDraft;areaDraft=[];
+        const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y);
+        const x=Math.max(0,Math.floor(Math.min(...xs))),y=Math.max(0,Math.floor(Math.min(...ys)));
+        const w=Math.min(s.width-x,Math.ceil(Math.max(...xs))-x),h=Math.min(s.height-y,Math.ceil(Math.max(...ys))-y);
+        app.commit(d=>{const m=scene(d.project);m.regions=[...(m.regions??[]).filter(r=>r.id!==settings.region),
+          {id:settings.region||'area-1',x,y,width:Math.max(1,w),height:Math.max(1,h),points:pts,...(settings.eventId?{eventId:settings.eventId}:{})}];});
+      }
+      if(e.key==='Escape'){areaDraft=[];drawAll();}
+      if(e.key==='Backspace'){e.preventDefault();areaDraft.pop();drawAll();}
+      return;
     }
     if(settings.tool==='path'){
       if(e.key==='Enter'){e.preventDefault();finishPath();}
@@ -280,13 +372,43 @@ export function sceneView(app:App):Node[]{
       {id:nextId('caminho',(m.paths??[]).map(p=>p.id)),material:settings.pathMaterial||settings.material,width:settings.pathWidth,points}];});
   };
   canvas.addEventListener('dblclick',()=>{if(settings.tool==='path')finishPath();});
-  canvas.onpointerdown=e=>{
+  canvas.onpointerdown=e=>{canvas.focus();
+    if(settings.tool==='region'&&settings.areaShape==='polygon'&&e.button===0){
+      const box=canvas.getBoundingClientRect();
+      areaDraft.push({x:(e.clientX-box.left)/box.width*s.width,y:(e.clientY-box.top)/box.height*s.height});
+      canvas.focus();drawAll();return;
+    }
     if(settings.tool==='path'&&e.button===0){
       const box=canvas.getBoundingClientRect();
       pathDraft.push({x:(e.clientX-box.left)/box.width*s.width,y:(e.clientY-box.top)/box.height*s.height});
       canvas.focus();drawAll();return;
     }
     canvas.setPointerCapture(e.pointerId);canvas.focus();const p=cellAt(canvas,e,s);start=p;last='';
+    if(e.button===0){const obj=s.objects?.find(x=>x.x===p.x&&x.y===p.y);
+      if(obj&&settings.mode!=='chao'){settings.object=obj.id;settings.dragObject=obj.id;settings.entity='';drawAll();return;}}
+    if(e.button===2){const obj=s.objects?.find(x=>x.x===p.x&&x.y===p.y);
+      if(obj){settings.object=obj.id;
+        document.querySelector('.context-menu')?.remove();
+        const menu=h('div',{className:'context-menu'});menu.style.left=e.clientX+'px';menu.style.top=e.clientY+'px';
+        const item=(label:string,fn:()=>void,cls='')=>h('button',{type:'button',className:cls,onclick:()=>{menu.remove();fn();}},label);
+        menu.append(
+          item('Duplicar',()=>app.commit(d=>{const m=scene(d.project);m.objects=[...(m.objects??[]),{...obj,id:nextId(obj.id,(m.objects??[]).map(x=>x.id)),x:obj.x+1}];})),
+          item('Apagar',()=>app.commit(d=>{const m=scene(d.project);m.objects=(m.objects??[]).filter(x=>x.id!==obj.id);}),'danger'));
+        document.body.append(menu);
+        setTimeout(()=>document.addEventListener('click',()=>menu.remove(),{once:true}),0);
+        start=null;app.render();return;}}
+    if(settings.mode==='eventos'&&e.button===2){
+      const who=s.entities.find(x=>x.x===p.x&&x.y===p.y);
+      if(who){settings.entity=who.id;eventMenu(e,who.id);}else pasteMenu(e,p);
+      start=null;return;
+    }
+    if(settings.mode==='eventos'&&e.button===0){
+      const who=s.entities.find(x=>x.x===p.x&&x.y===p.y);
+      if(who){settings.entity=who.id;settings.tool='entity';settings.dragEntity=who.id;settings.cell=null;settings.creating=false;start=p;canvas.focus();drawAll();return;}
+      const obj=s.objects?.find(x=>x.x===p.x&&x.y===p.y);
+      if(obj){settings.dragObject=obj.id;start=p;canvas.focus();drawAll();return;}
+      settings.entity='';settings.cell={x:p.x,y:p.y};settings.creating=false;settings.tool='entity';app.render();return;
+    }
     if(settings.tool==='select'){
       selectStart=p;moving=!!selectionRect&&insideRect(p,selectionRect);moveOrigin=selectionRect?{...selectionRect}:null;
       if(!moving)selectionRect=rectFrom(p,p);
@@ -303,8 +425,10 @@ export function sceneView(app:App):Node[]{
     painting=e.button!==2&&!(settings.tool==='collision'&&collisionOf(preview,current()).mask(p.x,p.y)&(1<<(p.sy*4+p.sx)));
     stroke(p);
   };
-  canvas.oncontextmenu=e=>e.preventDefault();
+  canvas.oncontextmenu=e=>e.preventDefault();canvas.onpointerleave=()=>{hover=null;drawAll();};
   canvas.onpointermove=e=>{
+    const hp=cellAt(canvas,e,s);
+    if(!hover||hover.x!==hp.x||hover.y!==hp.y){hover=hp;if(!start)drawAll();}
     if(!start)return;
     const p=cellAt(canvas,e,s);
     if(settings.tool==='select'&&selectStart){
@@ -315,6 +439,16 @@ export function sceneView(app:App):Node[]{
         moveSelection(moveOrigin,dx,dy);
       }else selectionRect=rectFrom(selectStart,p);
       drawAll();return;
+    }
+    if(settings.dragObject){
+      if(preview===project)preview=structuredClone(project);
+      const o=current().objects?.find(x=>x.id===settings.dragObject);if(o){o.x=p.x;o.y=p.y;drawAll();}
+      return;
+    }
+    if(settings.dragEntity){
+      if(preview===project)preview=structuredClone(project);
+      const o=current().entities.find(x=>x.id===settings.dragEntity);if(o){o.x=p.x;o.y=p.y;drawAll();}
+      return;
     }
     if(settings.tool==='packprop'){
       if(scatter)placeProp(p.x,p.y);
@@ -334,12 +468,17 @@ export function sceneView(app:App):Node[]{
       else app.render();
       return;
     }
-    dragProp='';scatter=false;
-    if(preview!==project)app.commit(d=>{d.project=preview;});
+    dragProp='';scatter=false;settings.dragEntity='';settings.dragObject='';
+    if(preview!==project)app.commit(d=>{d.project=preview;});else app.render();
   };
   drawAll();
   const run=(...c:SceneCommand[])=>app.commit(d=>{d.project=editMap(d.project,s.id,c);});
   const pick=(tool:Tool)=>{settings.tool=tool;app.render();};
+  const centerOn=(x:number,y:number)=>{
+    const cell=s.tileSize*settings.zoom;
+    viewport.scrollLeft=Math.max(0,x*cell-viewport.clientWidth/2+cell/2);
+    viewport.scrollTop=Math.max(0,y*cell-viewport.clientHeight/2+cell/2);
+  };
   const zoom=(factor:number)=>{settings.zoom=Math.max(.25,Math.min(4,settings.zoom*factor));canvas.style.width=s.width*s.tileSize*settings.zoom+'px';paintRulers();};
   const rulerTop=h('div',{className:'ruler ruler-top'}),rulerLeft=h('div',{className:'ruler ruler-left'});
   const paintRulers=()=>{
@@ -391,12 +530,12 @@ export function sceneView(app:App):Node[]{
   if(['paint','fill'].includes(settings.tool)||settings.tool==='stamp'){
     if(settings.tool!=='stamp'&&materials.length){
       const decor=props.filter(x=>x.def.ground);
-      if(settings.layer==='tiles'||onOverlay)options.push(h('h3',{},onOverlay?'Caminhos e coberturas':'Chão'),h('div',{className:'thumb-grid'},...materials.filter(x=>isOverlay(x.def)===onOverlay).map(x=>{
+      if(settings.layer==='tiles'||onOverlay)options.push(h('h3',{},onOverlay?'Caminhos e coberturas':'Chão'),h('div',{className:'thumb-grid'},...materials.filter(x=>isOverlay(x.def)===onOverlay&&matches(x)).map(x=>{
         const idx=materialTile(x.def,255,0),image=x.pack.images.find(i=>i.id===x.def.image);
         return thumbButton(thumbOf(x.pack,x.def.image,idx%(image?.columns??1),Math.floor(idx/(image?.columns??1)),1,1),x.def.name,
           settings.brush==='material'&&settings.material===x.ref,()=>{settings.brush='material';settings.material=x.ref;});})));
-      else if(settings.layer==='details'&&decor.length)options.push(h('h3',{},'Enfeites do chão'),h('div',{className:'thumb-grid'},...decor.map(x=>propButton(x,settings.brush==='decor'&&settings.decor===x.ref,()=>{settings.brush='decor';settings.decor=x.ref;}))),behaviour(settings.decor));
-      options.push(h('p',{className:'muted'},'Cada camada mostra só o que cabe nela; troque em Camadas, à esquerda. Borracha e botão direito apagam apenas a camada escolhida.'));
+      else if(settings.layer==='details'&&decor.length)options.push(h('h3',{},'Enfeites do chão'),h('div',{className:'thumb-grid'},...decor.filter(matches).map(x=>propButton(x,settings.brush==='decor'&&settings.decor===x.ref,()=>{settings.brush='decor';settings.decor=x.ref;}))),behaviour(settings.decor));
+      
     }
     if(set)options.push(tilePicker(app,project,()=>{settings.useTileset=true;settings.brush='tile';},true,false));
     else if(!materials.length)options.push(h('p',{className:'muted'},'Sem tilesets ainda.'),iconButton('art','Adicionar tileset',()=>app.go('art'),{},true));
@@ -404,8 +543,8 @@ export function sceneView(app:App):Node[]{
   if(settings.tool==='packprop'){
     const standing=props.filter(x=>!x.def.ground);
     if(!standing.length)options.push(h('p',{className:'muted'},'Nenhum objeto em pacote neste projeto.'));
-    else options.push(h('div',{className:'thumb-grid'},...standing.map(x=>propButton(x,settings.packProp===x.ref,()=>{settings.packProp=x.ref;}))),
-      h('p',{className:'muted'},'Clique onde o objeto fica em pé.'),behaviour(settings.packProp));
+    else options.push(h('div',{className:'thumb-grid'},...standing.filter(matches).map(x=>propButton(x,settings.packProp===x.ref,()=>{settings.packProp=x.ref;}))),
+      behaviour(settings.packProp));
   }
   if(settings.tool==='path'){
     const mats=(project.packs??[]).flatMap(pack=>pack.materials.map(m=>[pack.id+':'+m.id,m.name] as const));
@@ -416,23 +555,44 @@ export function sceneView(app:App):Node[]{
         const b=h('button',{type:'button',onclick:()=>{settings.pathMaterial=ref;app.render();}},name);
         b.setAttribute('aria-pressed',String(settings.pathMaterial===ref));return b;})),
       h('label',{},'Largura',width),
-      h('p',{className:'muted'},'Clique pontos no mapa para desenhar a curva. Enter ou clique duplo fecha, Backspace tira o último ponto, Esc cancela.'),
+      
       iconButton('play','Fechar caminho',finishPath,{},true),
       (s.paths?.length?iconButton('trash','Apagar último caminho',()=>{sfx('puff');app.commit(d=>{scene(d.project).paths=(scene(d.project).paths??[]).slice(0,-1);});},{className:'danger'},true):null));
   }
   if(settings.tool==='auto')options.push(set?.autotiles.length?h('div',{},select((project.tilesets??[]).map(t=>[t.id,t.name] as const),set.id,v=>{selection.tileset=v;settings.auto=0;app.render();}),h('div',{className:'row'},...set.autotiles.map((a,i)=>{
     const c=h('canvas',{width:32,height:32});drawTile(c.getContext('2d')!,set,autotileIndex(a.index,set.columns,15),0,0,32);
     const b=h('button',{type:'button',onclick:()=>{settings.auto=i;app.render();}},c,h('span',{},a.name));b.setAttribute('aria-pressed',String(settings.auto===i));return b;}))):h('p',{className:'muted'},'Nenhum autotile neste tileset.'));
-  if(settings.tool==='collision')options.push(h('p',{className:'muted'},'Objetos já nascem com colisão na base. Aqui é só exceção do mapa: arraste para pintar, botão direito apaga.'),
+  if(settings.tool==='collision')options.push(
     h('div',{className:'row'},h('button',{type:'button',ariaPressed:String(!settings.whole),onclick:()=>{settings.whole=false;app.render();}},'Quarto'),h('button',{type:'button',ariaPressed:String(settings.whole),onclick:()=>{settings.whole=true;app.render();}},'Tile inteiro')));
-  if(settings.tool==='entity')options.push(select([['','criar novo'],...s.entities.map(e=>[e.id,'mover '+e.name] as const)],settings.entity,v=>{settings.entity=v;app.render();}),
-    settings.entity?null:h('input',{value:settings.name,ariaLabel:'Nome',onchange:e=>{settings.name=(e.target as HTMLInputElement).value.trim()||'Novo morador';}}),
+  if(settings.mode==='eventos')options.push(select([['',''],...s.entities.map(e=>[e.id,e.name] as const)],settings.entity,v=>{
+    settings.entity=v;settings.cell=null;settings.creating=false;
+    const who=s.entities.find(e=>e.id===v);app.render();if(who)requestAnimationFrame(()=>centerOn(who.x,who.y));
+  }));
+  const selObject=s.objects?.find(o=>o.id===settings.object);
+  if(selObject)options.push(h('div',{className:'card'},h('h3',{},selObject.id),h('p',{},'Tipo: '+selObject.type),h('p',{},`Posição: ${selObject.x}, ${selObject.y}`),
+    h('button',{type:'button',className:'danger',onclick:()=>{settings.object='';app.commit(d=>{const m=scene(d.project);m.objects=(m.objects??[]).filter(x=>x.id!==selObject.id);});}},'Apagar objeto')));
+  // Event pages of what is selected, with the window to configure them.
+  if(settings.mode==='eventos'&&settings.entity&&s.entities.some(e=>e.id===settings.entity))options.push(eventSection(app,'entity',settings.entity));
+  else if(settings.mode!=='chao'&&selObject)options.push(eventSection(app,'object',selObject.id));
+  if(settings.tool==='entity'&&settings.cell&&!settings.entity&&!settings.creating)
+    options.push(h('button',{type:'button',className:'go',onclick:()=>{settings.creating=true;app.render();}},'Criar evento'));
+  else if(settings.tool==='entity'&&settings.creating)options.push(
+    h('input',{value:settings.name,ariaLabel:'Nome',onchange:e=>{settings.name=(e.target as HTMLInputElement).value.trim()||'Novo morador';}}),
+    settings.creating&&settings.cell?h('button',{type:'button',className:'go',onclick:()=>{
+      const cell=settings.cell!;settings.creating=false;settings.cell=null;
+      run({type:'entity.place',x:cell.x,y:cell.y,id:nextId('resident',maps(project).flatMap(x=>x.entities.map(e=>e.id))),name:settings.name});
+    }},'Colocar aqui'):null,
     !settings.entity&&project.characters?.length?select([['','sem modelo'],...project.characters.map(c=>[c.id,'modelo: '+c.name] as const)],settings.model,v=>{settings.model=v;}):null);
   if(settings.tool==='object')options.push(doc.rules.objectTypes.length?select(doc.rules.objectTypes.map(t=>[t.id,t.label] as const),settings.objectType||doc.rules.objectTypes[0].id,v=>{settings.objectType=v;}):iconButton('gear','Criar tipo de objeto',()=>app.go('systems'),{},true));
-  if(settings.tool==='region')options.push(h('label',{},'Nome da região',h('input',{value:settings.region,onchange:e=>{settings.region=(e.target as HTMLInputElement).value.trim();}})),h('label',{},'Ao entrar',select(events,settings.eventId,v=>{settings.eventId=v;})),eventPicker(app,settings.eventId,id=>{settings.eventId=id;app.render();}),h('p',{className:'muted'},'Arraste no mapa para marcar a área.'),
-    ...(s.regions??[]).map(r=>h('div',{className:'item'},`${r.id} · ${r.eventId??'sem evento'}`,iconButton('trash','Remover região',()=>run({type:'region.remove',id:r.id})))));
+  if(settings.tool==='region')options.push(h('div',{className:'row'},
+    h('button',{type:'button','aria-pressed':String(settings.areaShape==='square'),onclick:()=>{settings.areaShape='square';app.render();}},'Quadrado'),
+    h('button',{type:'button','aria-pressed':String(settings.areaShape==='polygon'),onclick:()=>{settings.areaShape='polygon';app.render();}},'Polígono')),
+    h('label',{},'Nome da região',h('input',{value:settings.region,onchange:e=>{settings.region=(e.target as HTMLInputElement).value.trim();}})),h('label',{},'Ao entrar',select(events,settings.eventId,v=>{settings.eventId=v;})),eventPicker(app,settings.eventId,id=>{settings.eventId=id;app.render();}),
+    ...(s.regions??[]).map(r=>h('div',{className:'item'},
+      h('button',{type:'button','aria-pressed':String(settings.region===r.id),onclick:()=>{settings.region=r.id;settings.eventId=r.eventId??'';app.render();}},`${r.id} · ${r.eventId??'sem evento'}`),
+      iconButton('trash','Remover região',()=>run({type:'region.remove',id:r.id})))));
   if(settings.tool==='link')options.push(h('label',{},'Vai para',select(maps(project).filter(m=>m.id!==s.id).map(m=>[m.id,m.id] as const),settings.toScene||maps(project).find(m=>m.id!==s.id)?.id||'',v=>{settings.toScene=v;})),
-    h('div',{className:'row'},'Chegada X',number(settings.toX,'Chegada X',n=>settings.toX=n),'Y',number(settings.toY,'Chegada Y',n=>settings.toY=n)),h('p',{className:'muted'},'Clique na célula que leva ao outro mapa.'));
+    h('div',{className:'row'},'Chegada X',number(settings.toX,'Chegada X',n=>settings.toX=n),'Y',number(settings.toY,'Chegada Y',n=>settings.toY=n)));
   if(settings.tool==='light'){
     const ambient=h('input',{type:'color',value:s.light?.ambient??'#ffffff',ariaLabel:'Luz ambiente',onchange:()=>run({type:'light.ambient',color:ambient.value})});
     const color=h('input',{type:'color',value:settings.light,ariaLabel:'Cor da luz',onchange:()=>{settings.light=color.value;}});
@@ -482,14 +642,27 @@ export function sceneView(app:App):Node[]{
       return row;
     });
   };
+  const eventLayerRows=()=>{
+    const layers=s.eventLayers?.length?s.eventLayers:[{id:'eventos',name:'Eventos'}];
+    return [...layers.map(l=>h('div',{className:'layer-row'},
+      h('button',{type:'button',className:'layer-name','aria-pressed':String(settings.eventLayer===l.id),
+        onclick:()=>{settings.eventLayer=l.id;app.render();}},l.name))),
+      iconButton('new','Nova camada de eventos',()=>{
+        const id=nextId('eventos',(s.eventLayers??[]).map(x=>x.id));settings.eventLayer=id;
+        app.commit(d=>{const m=scene(d.project);m.eventLayers=[...(m.eventLayers?.length?m.eventLayers:[{id:'eventos',name:'Eventos'}]),{id,name:'Eventos '+id.split('-')[1]}];});
+      },{},true)];
+  };
   const left=h('div',{className:'panel side'},mapsPanel(app,project,s),
-    h('h3',{},'Camadas'),...layerRows(),iconButton('new','Nova camada',()=>{
+    ...(settings.mode==='eventos'
+      ?[h('h3',{},'Camadas de eventos'),...eventLayerRows()]
+      :[h('h3',{},'Camadas'),...layerRows(),iconButton('new','Nova camada',()=>{
       const id=nextId('camada',[...(s.customLayers??[]).map(l=>l.id),'terreno','detalhes','objetos','acima']);
       settings.layer=id;
       app.commit(d=>{const m=scene(d.project);m.customLayers=[...(m.customLayers??[]),{id,name:'Camada '+id.split('-')[1],tiles:Array(m.width*m.height).fill('')}];
         m.layerOrder=[...(m.layerOrder??['terreno','detalhes','objetos','acima']),id];});
-    },{},true),
+    },{},true)]),
     h('h3',{},'Efeitos iniciais'),h('p',{},s.startEffectsId??'Nenhum'),iconButton('light','Efeitos no cenário',()=>app.go('effects'),{},true),s.startEffectsId?iconButton('trash','Desvincular efeitos',()=>run({type:'scene.effects.set',recipeId:null})):null,
+    ...backgroundPanel(s,run),
     h('h3',{},'Tamanho'),h('div',{className:'row'},width,'×',height,iconButton('save','Redimensionar',()=>run({type:'scene.resize',width:Number(width.value),height:Number(height.value),fill:''}))));
   const toolButton=([id,i,label]:typeof tools[number])=>{const b=iconButton(i,label,()=>pick(id));b.setAttribute('aria-pressed',String(settings.tool===id));return b;};
   const zoomLabel=h('span',{className:'zoom-label'},Math.round(settings.zoom*100)+'%');
@@ -505,7 +678,7 @@ export function sceneView(app:App):Node[]{
     h('label',{className:'row'},h('input',{type:'checkbox',checked:sfxEnabled(),onchange:e=>{setSfxEnabled((e.target as HTMLInputElement).checked);sfx('pop');}}),'Sons'),
     h('label',{className:'row'},h('input',{type:'checkbox',checked:settings.ruler,onchange:()=>{settings.ruler=!settings.ruler;localStorage.setItem('freedom:ruler',settings.ruler?'on':'off');paintRulers();}}),'Régua'),
     h('label',{className:'row'},h('input',{type:'checkbox',checked:settings.show,onchange:()=>{settings.show=!settings.show;app.render();}}),'Regiões e passagens'),h('label',{className:'row'},h('input',{type:'checkbox',checked:settings.grid,onchange:()=>{settings.grid=!settings.grid;localStorage.setItem('freedom:grid',settings.grid?'on':'off');app.render();}}),'Grades'));
-  const rail=h('div',{className:'mode-rail'},...([['chao','map','Terreno'],['objetos','stamp','Objetos'],['eventos','book','Eventos']] as const).map(([id,i,label])=>{
+  const rail=h('div',{className:'mode-rail'},...([['chao','map','Terreno'],['objetos','stamp','Objetos'],['eventos','book','Eventos'],['areas','region','Áreas']] as const).map(([id,i,label])=>{
     const b=h('button',{type:'button',className:'mode-button',title:label,onclick:()=>{settings.mode=id;settings.tool=modes[id][1] as Tool;app.render();}},icon(i),h('span',{},label));
     b.setAttribute('aria-pressed',String(settings.mode===id));return b;}));
   return [left,h('div',{className:'stage'},bar,h('div',{className:'map-area'},rail,viewport),status),h('div',{className:'panel inspector'},...options.filter((n):n is Node=>!!n))];

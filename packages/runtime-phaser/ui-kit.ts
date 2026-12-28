@@ -1,0 +1,74 @@
+/** FreeDOM UI kit: the pieces every game screen is made of (windows, tabs, buttons, bars, icons).
+ *  Plain DOM, no game rules. Colors come from the --gk-* variables in ui-kit.css. See docs/UI_KIT.md. */
+import './ui-kit.css';
+export type Props=Record<string,unknown>;
+export function el<K extends keyof HTMLElementTagNameMap>(tag:K,props:Props={},...children:(Node|string|null|undefined)[]):HTMLElementTagNameMap[K]{
+  const node=document.createElement(tag);
+  for(const [k,v] of Object.entries(props))if(k==='style')node.setAttribute('style',String(v));else (node as unknown as Props)[k]=v;
+  node.append(...children.filter((c):c is Node|string=>c!=null));
+  return node;
+}
+export const icons={
+  people:'<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 5a4 4 0 010 7M19 15c2 1 3 3 3 6"/>',
+  bag:'<path d="M6 9a6 6 0 0112 0v11H6zM9 4.5V3h6v1.5M9 14h6v6H9z"/>',
+  map:'<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/>',
+  routines:'<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
+  hammer:'<path d="M14 4l6 6-3 3-6-6zM12 9l-8 8 3 3 8-8"/>',
+  shop:'<path d="M5 8h14l-1 13H6zM9 8V6a3 3 0 016 0v2"/>',
+  flag:'<path d="M5 22V3M5 4h13l-3 4 3 4H5"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/>',
+  card:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2.5"/><path d="M5.5 16c.5-2 2-3 3.5-3s3 1 3.5 3M15 9h3M15 13h3"/>',
+  chat:'<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
+  happy:'<circle cx="12" cy="12" r="9"/><path d="M8 14c1 2 2.5 3 4 3s3-1 4-3M9 9h.01M15 9h.01"/>',
+  meh:'<circle cx="12" cy="12" r="9"/><path d="M8 15h8M9 9h.01M15 9h.01"/>',
+  sprout:'<path d="M12 21v-9M12 13C12 8 8 6 4 6c0 5 3 7 8 7zM12 11c0-4 3-7 8-7 0 5-3 7-8 7z"/>',
+  basket:'<path d="M3 10h18l-2 10H5zM8 10l3-6M16 10l-3-6"/>',
+  pick:'<path d="M4 8c5-5 11-5 16 0M12 5v3M12 8l-7 13"/>',
+  moon:'<path d="M20 14A8 8 0 1110 4a6 6 0 0010 10z"/>',
+  close:'<path d="M6 6l12 12M18 6L6 18"/>',check:'<path d="M4 13l5 5L20 6"/>',
+  pin:'<path d="M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+  gift:'<path d="M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7C8 7 7 3 9.5 3S12 7 12 7zM12 7c4 0 5-4 2.5-4S12 7 12 7z"/>',
+  heart:'<path d="M12 20s-8-5-8-11a4.5 4.5 0 018-2.5A4.5 4.5 0 0120 9c0 6-8 11-8 11z"/>',
+  pause:'<path d="M7 4h3v16H7zM14 4h3v16h-3z" fill="currentColor" stroke="none"/>',
+  play:'<path d="M7 4l13 8-13 8z" fill="currentColor" stroke="none"/>',
+  fast:'<path d="M3 5l9 7-9 7zM12 5l9 7-9 7z" fill="currentColor" stroke="none"/>',
+  right:'<path d="M4 12h16M14 6l6 6-6 6"/>',left:'<path d="M20 12H4M10 6l-6 6 6 6"/>'
+};
+export function icon(name:keyof typeof icons,size=24,color='var(--gk-ink)'){
+  const s=el('span',{className:'gh-icon',style:`width:${size}px;height:${size}px;color:${color}`});
+  s.innerHTML=`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
+  return s;
+}
+export const coin='<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ffc94d" stroke="#2b2250" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="#2b2250" stroke-width="2"/></svg>';
+export const shell='<svg width="22" height="22" viewBox="0 0 24 24"><path d="M12 21L3 10c0-4 4-7 9-7s9 3 9 7z" fill="#ff9db0" stroke="#2b2250" stroke-width="2" stroke-linejoin="round"/><path d="M12 21L7.5 6M12 21V3.5M12 21l4.5-15" fill="none" stroke="#2b2250" stroke-width="1.5"/></svg>';
+export const button=(className:string,label:string,onclick:()=>void,...children:(Node|string)[])=>{
+  const b=el('button',{type:'button',className,title:label,onclick},...(children.length?children:[label]));
+  b.setAttribute('aria-label',label);return b;
+};
+export const off=<T extends HTMLButtonElement>(b:T)=>{b.disabled=true;b.title+=' (em breve)';return b;};
+export const face=(p:{name:string;portrait?:string},size=52)=>el('span',{className:'gh-face',style:`width:${size}px;height:${size}px;`+(p.portrait?`background-image:url("${p.portrait}")`:'')},p.portrait?'':p.name[0]);
+export const bar=(value:number,height=8)=>el('div',{className:'gh-track',style:`height:${height}px`},el('div',{style:`width:${Math.round(Math.max(0,Math.min(1,value))*100)}%`}));
+export const div=(className:string,...children:(Node|string|null)[])=>el('div',{className},...children);
+export const span=(className:string,...children:(Node|string|null)[])=>el('span',{className},...children);
+export const chip=(t:string)=>span('gh-chip',t);
+export const hint=(key:string,text:string)=>span('gh-hint',span('gh-key',key),text);
+
+/** A dialog window: title, close button, content and a line for messages. */
+export function windowBox(title:string,onClose:()=>void,notice:string,...body:(Node|null)[]){
+  const box=div('gh-window',div('gh-head',div('gh-title',title),button('gh-x','Fechar',onClose,icon('close',22))),...body,el('p',{className:'gh-notice',role:'status'},notice));
+  box.setAttribute('role','dialog');return box;
+}
+/** A row of tabs; the chips name the controller buttons that switch them. */
+export const tabs=(list:[string,string][],current:string,pick:(id:string)=>void,left='L',right='R')=>
+  div('gh-tabs',chip(left),...list.map(([id,label])=>button('gh-tab'+(current===id?' on':''),label,()=>pick(id))),chip(right));
+/** Scales a stage drawn for width×height so it fits the parent; the edges stay on the edges. */
+export function fitStage(stage:HTMLElement,parent:HTMLElement,width=1280,height=800){
+  const w=parent.clientWidth,h=parent.clientHeight;if(!w||!h)return;
+  const scale=Math.min(w/width,h/height);
+  stage.style.width=w/scale+'px';stage.style.height=h/scale+'px';stage.style.transform=`scale(${scale})`;
+  return {scale,width:w/scale,height:h/scale};
+}
+export type Colors={ink?:string;panel?:string;accent?:string;good?:string;track?:string};
+/** Project colors over the kit's own. */
+export function applyColors(root:HTMLElement,colors:Colors={}){for(const [name,value] of Object.entries(colors))if(value)root.style.setProperty('--gk-'+name,value);}

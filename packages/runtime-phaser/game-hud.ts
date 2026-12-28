@@ -1,0 +1,336 @@
+/** On-screen HUD for life/management games: money, clock, characters, inventory and warehouse.
+ * Plain DOM over the game view. It only reads and calls the host; rules stay in core. */
+import type {Controls,Control} from '../core/input.ts';
+import {Input} from './input.ts';
+import type {Counts,Economy,Shop,ShopOffer,Side,Store} from '../core/storage.ts';
+import {slotsUsed,transfer} from '../core/storage.ts';
+
+import {applyColors,bar,button,chip,div,el,face,fitStage,hint,icon,icons,off,span,tabs as tabBar,windowBox as kitWindow} from './ui-kit.ts';
+import type {Colors} from './ui-kit.ts';
+import './game-hud.css';
+const coin='<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ffc94d" stroke="#2b2250" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="#2b2250" stroke-width="2"/></svg>';
+const shell='<svg width="22" height="22" viewBox="0 0 24 24"><path d="M12 21L3 10c0-4 4-7 9-7s9 3 9 7z" fill="#ff9db0" stroke="#2b2250" stroke-width="2" stroke-linejoin="round"/><path d="M12 21L7.5 6M12 21V3.5M12 21l4.5-15" fill="none" stroke="#2b2250" stroke-width="1.5"/></svg>';
+export type HudPerson={id:string;name:string;portrait?:string;activity:string;progress?:number;talks:boolean;
+  skills:{id:string;name:string;level:number;xp:number}[];needs:{name:string;value:number;max:number}[]};
+export type HudHost={
+  /** Project settings: colors, what the characters are called and which skills the sheet lists. */
+  colors?:Colors;peopleLabel?:string;skills:{id:string;name:string;icon?:string}[];
+  economy:Economy;store:()=>Store;
+  transfer:(from:Side,moves:Counts)=>void;sell:(from:Side,item:string,count:number)=>void;
+  buy:(currency:string,offer:ShopOffer,to:Side)=>void;
+  /** Where an item is used, if anywhere. */
+  usedIn:(item:string)=>string[];
+  people:()=>HudPerson[];
+  /** Top left of the cell a character is drawn on, and the cell size, inside the HUD's parent. */
+  anchor:(id:string)=>{x:number;y:number;cell:number}|undefined;
+  clock:()=>{day:number;hour:number};
+  paused:()=>boolean;togglePause:()=>void;speed:()=>number;setSpeed:(index:number)=>void;
+  /** The character picked on the map, if any. */
+  selected:()=>string|undefined;select:(id:string)=>void;release:()=>void;talk:(id:string)=>void;
+  openMenu:()=>void;error:(e:unknown)=>void;
+  /** Something else (a dialogue, a menu) has the screen. */
+  blocked:()=>boolean;
+};
+type Screen='inventory'|'warehouse'|'people'|'person'|'shop';
+const categories:[string,string][]=[['all','Tudo'],['crop','Colheitas'],['material','Materiais'],['crafted','Fabricados'],['seed','Sementes']];
+function hudControls():Controls{
+  const c=(id:string,...bindings:string[]):Control=>({id,name:id,bindings});
+  return {clickToMove:false,actions:[
+    c('select','pad:b0','key:Enter'),c('back','pad:b1','key:Escape','mouse:2'),
+    c('inventory','pad:b2','key:KeyI'),c('alt','pad:b3','key:KeyY'),
+    c('prev','pad:b4','key:KeyQ'),c('next','pad:b5','key:KeyR'),
+    c('less','pad:b6','key:Minus'),c('more','pad:b7','key:Equal'),
+    c('up','pad:b12','pad:a1-','key:ArrowUp'),c('down','pad:b13','pad:a1+','key:ArrowDown'),
+    c('left','pad:b14','pad:a0-','key:ArrowLeft'),c('right','pad:b15','pad:a0+','key:ArrowRight')
+  ]};
+}
+const mood=(p:HudPerson)=>p.needs.some(n=>n.value/n.max<.25)?'meh' as const:'happy' as const;
+
+export function mountHud(parent:HTMLElement,host:HudHost){
+  const root=div('gh'),tags=div('gh-tags'),stage=div('gh-stage');root.append(tags,stage);parent.append(root);
+  const top=div('gh-top'),bars=div('gh-bars'),card=div('gh-card'),banner=div('gh-banner'),confirm=div('gh-confirm'),layer=div('gh-layer');
+  stage.append(top,card,banner,confirm,bars,layer);
+  applyColors(root,host.colors);
+  const people_=host.peopleLabel??'Personagens';
+  const trades=host.skills.map(k=>[k.id,k.name,(k.icon&&k.icon in icons?k.icon:'sprout') as keyof typeof icons] as const);
+  let screen:Screen|undefined,person='',tab='all',sheetTab='profile',filter='all',side:Side='warehouse',marked:Counts={},picked='',ordering='',focusKey='',notice='',scale=1;
+  let shop:Shop|undefined,shopTab='buy',chosen=0,leftShop:(()=>void)|undefined;
+  const endShop=()=>{const done=leftShop;leftShop=undefined;shop=undefined;done?.();};
+  /** The shop is opened by a running event, so it does not count as blocking itself. */
+  const free=()=>screen==='shop'||!host.blocked();
+  const item=(id:string)=>host.economy.items.find(i=>i.id===id)??{id,name:id,icon:'📦',category:'other' as const,price:undefined};
+  const guard=(fn:()=>void)=>{try{notice='';fn();}catch(e){notice=e instanceof Error?e.message:String(e);}render();};
+  const open=(next:Screen,id='')=>{screen=next;person=id;tab='all';sheetTab='profile';filter='all';marked={};picked='';notice='';focusKey='';ordering='';render();};
+  const close=()=>{screen=undefined;notice='';render();endShop();};
+  const order=(id:string)=>{host.select(id);screen=undefined;ordering=id;render();};
+  const back=()=>{
+    if(screen){close();return true;}
+    if(ordering){ordering='';render();return true;}
+    if(host.selected()){host.release();render();return true;}
+    return false;
+  };
+  const windowBox=(title:string,...body:(Node|null)[])=>kitWindow(title,close,notice,...body);
+  const tabs=(list:[string,string][],current:string,set:(id:string)=>void)=>tabBar(list,current,id=>{set(id);render();});
+  const cell=(from:Side,id:string,count:number,onclick:()=>void,cls:string,tag='')=>{
+    const b=button('gh-cell'+cls,`${item(id).name} × ${count}`,onclick,span('gh-emoji',item(id).icon),span('gh-n',String(count)),...(tag?[span('gh-mark',tag)]:[]));
+    b.dataset.key=from+':'+id;return b;
+  };
+  const entries=(from:Side)=>Object.entries(host.store()[from]).filter(([id])=>tab==='all'||item(id).category===tab);
+  const grid=(from:Side,cells:HTMLElement[],gap:number)=>{
+    // At least four rows, as drawn; more free spaces scroll.
+    const free=Math.max(0,host.economy[from].slots-slotsUsed(host.store()[from])),empty=Math.min(free,Math.max(0,24-cells.length));
+    return el('div',{className:'gh-grid',style:`gap:${gap}px`},...cells,...Array.from({length:empty},()=>span('gh-cell empty')));
+  };
+  const usage=(s:Side)=>`${slotsUsed(host.store()[s])}/${host.economy[s].slots}`;
+  const inventory=()=>{
+    const list=entries('inventory');
+    if(!list.some(([id])=>id===picked))picked=list[0]?.[0]??'';
+    const it=picked?item(picked):undefined,count=host.store().inventory[picked]??0,used=it?host.usedIn(it.id):[];
+    return windowBox('Inventário',
+      tabs(categories,tab,id=>{tab=id;picked='';}),
+      div('gh-split',
+        div('gh-left',div('gh-between',span('','Espaços'),span('',usage('inventory'))),bar(slotsUsed(host.store().inventory)/host.economy.inventory.slots),
+          grid('inventory',list.map(([id,n])=>cell('inventory',id,n,()=>{picked=id;render();},id===picked?' picked':'')),10)),
+        div('gh-detail',...(it?[span('gh-emoji big',it.icon),span('gh-name',it.name),
+          div('gh-line',`${count} unidades`,...(it.price?[' · ',span('gh-dot'),String(it.price)]:[])),
+          it.price?button('gh-pill yellow','Vender',()=>guard(()=>host.sell('inventory',it.id,1))):off(button('gh-pill yellow','Vender',()=>{})),
+          off(button('gh-pill','Presentear',()=>{},icon('gift',20),'Presentear')),
+          used.length?div('gh-line small','Usado em: '+used.join(', ')):null]:[span('gh-line','Nada aqui ainda.')]))),
+      div('gh-center',button('gh-link','Ir ao Armazém',()=>open('warehouse'),hint('Y','Ir ao Armazém'))));
+  };
+  const mark=(from:Side,id:string)=>{
+    if(side!==from){marked={};side=from;}
+    if(marked[id])delete marked[id];else marked[id]=host.store()[from][id];
+    picked=id;notice='';render();
+  };
+  const step=(delta:number)=>{
+    if(screen!=='warehouse'||!marked[picked])return;
+    marked[picked]=Math.max(1,Math.min(host.store()[side][picked]??1,marked[picked]+delta));render();
+  };
+  const move=(from:Side=side)=>guard(()=>{
+    if(from!==side||!Object.keys(marked).length)throw Error('Marque pelo menos um item.');
+    host.transfer(side,marked);marked={};
+  });
+  const markAll=()=>{marked=Object.fromEntries(entries(side));render();};
+  const warehouse=()=>{
+    const store=host.store();
+    // Preview of how the slots will look after moving what is marked.
+    let preview:Store|undefined;
+    if(Object.keys(marked).length)try{preview=transfer(store,host.economy,side,marked);}catch(e){notice=(e as Error).message;}
+    const column=(s:Side,emoji:string,title:string)=>{
+      const after=preview&&slotsUsed(preview[s])>slotsUsed(store[s])?slotsUsed(preview[s]):0;
+      return div('gh-box',div('gh-boxhead',span('gh-emoji small',emoji),span('gh-boxtitle',title),span('gh-count',usage(s),after?span('gh-after',` → ${after}`):null)),
+        bar(slotsUsed(store[s])/host.economy[s].slots),
+        grid(s,entries(s).map(([id,n])=>{const on=side===s&&!!marked[id];return cell(s,id,n,()=>mark(s,id),(on?' on':'')+(on&&picked===id?' picked':''),on?'✓'+marked[id]:'');}),6));
+    };
+    const total=Object.values(marked).reduce((a,b)=>a+b,0);
+    const arrow=(from:Side,name:'right'|'left')=>button('gh-arrow'+(side===from&&total?' on':''),from==='warehouse'?'Levar para o Inventário':'Guardar no Armazém',()=>move(from),icon(name,22));
+    return windowBox('Armazém',
+      tabs(categories,tab,id=>{tab=id;marked={};}),
+      div('gh-columns',column('warehouse','📦','Armazém'),div('gh-arrows',arrow('warehouse','right'),span('gh-total',total?String(total):''),arrow('inventory','left')),column('inventory','🎒','Inventário')),
+      div('gh-hints',hint('A','Marcar'),
+        span('gh-hint',button('gh-key pad-only','Menos',()=>step(-1),'ZL'),button('gh-key keys-only','Menos',()=>step(-1),'−'),button('gh-key pad-only','Mais',()=>step(1),'ZR'),button('gh-key keys-only','Mais',()=>step(1),'+'),'Quantidade'),
+        button('gh-link','Marcar tudo',markAll,hint('Y','Marcar tudo')),
+        button('gh-link','Transferir',()=>move(),hint('X','Transferir'))));
+  };
+  const people=()=>{
+    const all=host.people(),busy=(p:HudPerson)=>p.progress!==undefined&&p.progress>0;
+    const list=all.filter(p=>filter==='all'||(filter==='busy')===busy(p));
+    return windowBox(`${people_} · ${all.length}`,
+      tabs([['all','Todos'],['busy','Trabalhando'],['free','Livres']],filter,id=>{filter=id;}),
+      div('gh-list',...list.map(p=>{
+        const row=div('gh-row',face(p),span('gh-who',p.name,icon(mood(p),20),p.talks?span('gh-badge',icon('chat',14)):null),icon(busy(p)?'sprout':'moon',24,'var(--gk-good-dark)'),
+          div('gh-doing',span('',p.activity),busy(p)?bar(p.progress!,7):null),
+          button('gh-square','Ver na ilha',()=>{screen=undefined;host.select(p.id);render();},icon('pin',22)),
+          button('gh-square','Dar ordem',()=>order(p.id),icon('flag',22)));
+        const sheetButton=row.firstElementChild as HTMLElement;sheetButton.setAttribute('role','button');sheetButton.tabIndex=0;sheetButton.onclick=()=>open('person',p.id);
+        return row;})));
+  };
+  const hearts=(n:number)=>span('gh-hearts',...Array.from({length:5},(_,i)=>span(i<n?'full':'',icon('heart',16))));
+  const sheet=()=>{
+    const all=host.people(),p=all.find(x=>x.id===person);if(!p)return people();
+    const profile=()=>div('gh-two',
+      div('gh-col',div('gh-sub','Habilidades'),...trades.map(([id,label,draw])=>{
+        const skill=p.skills.find(s=>s.id===id);
+        return div('gh-skill',icon(draw,30,'var(--gk-good-dark)'),div('gh-grow',div('gh-between',span('',label),span('',`Nv ${skill?.level??0}`)),bar(((skill?.xp??0)%5)/5,10)));})),
+      div('gh-col',div('gh-sub','Gostos'),div('gh-likes',...Array.from({length:4},()=>span('gh-like','?'))),
+        off(button('gh-pill yellow start','Dar presente',()=>{},icon('gift',24),'Dar presente')),
+        div('gh-sub','Jeito'),div('gh-likes',span('gh-trait','?'),span('gh-trait','?'))));
+    // Nobody has a history together yet: everyone starts as an acquaintance.
+    const friends=()=>div('gh-col',div('gh-sub',`Com ${people_.toLowerCase()} · ${all.length-1}`),
+      div('gh-list friends',...all.filter(x=>x.id!==p.id).map(x=>div('gh-row',face(x,46),span('gh-who',x.name),span('gh-relation','Conhecido'),span('gh-grow'),hearts(0)))));
+    const box=windowBox('',
+      tabs([['profile','Perfil'],['friends','Amizades']],sheetTab,id=>{sheetTab=id;}),
+      sheetTab==='profile'?profile():friends());
+    box.classList.add('gh-sheet');
+    box.querySelectorAll('.gh-tab').forEach((b,i)=>b.prepend(icon(i?'people':'user',20)));
+    box.querySelector('.gh-title')!.replaceChildren(face(p,88),div('gh-id',div('gh-nameline',p.name,icon(mood(p),26)),div('gh-line',icon('sprout',18,'var(--gk-good-dark)'),p.activity),div('gh-line small','Com você',hearts(0))));
+    return box;
+  };
+  const shopView=()=>{
+    const store=host.store(),deal=shop!,currency=host.economy.currencies.find(c=>c.id===deal.currency)!;
+    // Selling pays the first currency, so only shops that deal in it buy from the player.
+    const buysToo=host.economy.currencies[0].id===deal.currency;
+    if(!buysToo)shopTab='buy';
+    const money=store.money[deal.currency]??0,selling=shopTab==='sell';
+    const mine=Object.entries(store.inventory).filter(([id])=>item(id).price);
+    const total=selling?mine.length:deal.offers.length;chosen=Math.max(0,Math.min(chosen,total-1));
+    const cells=selling?mine.map(([id,n],i)=>cell('inventory',id,n,()=>{chosen=i;notice='';render();},i===chosen?' picked':''))
+      :deal.offers.map((o,i)=>{const b=button('gh-cell'+(i===chosen?' picked':''),`${o.name} — ${o.price}`,()=>{chosen=i;notice='';render();},span('gh-emoji',item(o.item).icon),span('gh-n',String(o.price)));b.dataset.key='offer:'+i;return b;});
+    const detail=():Node[]=>{
+      if(!total)return [span('gh-line','Nada para vender.')];
+      if(selling){
+        const [id,n]=mine[chosen],it=item(id);
+        return [span('gh-emoji big',it.icon),span('gh-name',it.name),div('gh-line',`${n} unidades · `,span('gh-dot'),String(it.price)),
+          button('gh-pill yellow','Vender 1',()=>guard(()=>host.sell('inventory',id,1)))];
+      }
+      const offer=deal.offers[chosen],it=item(offer.item),fits=(s:Side)=>(store[s][offer.item]??0)>0||slotsUsed(store[s])<host.economy[s].slots;
+      const to:Side=fits('inventory')?'inventory':'warehouse';
+      const pay=button('gh-pill yellow',to==='inventory'?'Comprar':'Comprar para o Armazém',()=>guard(()=>host.buy(deal.currency,offer,to)));
+      return [span('gh-emoji big',it.icon),span('gh-name',offer.name+(offer.count>1?' ×'+offer.count:'')),
+        div('gh-line',span('gh-dot'),`${offer.price} ${currency.name}`),
+        money<offer.price||!fits(to)?off(pay):pay,
+        div('gh-line small',money<offer.price?'Dinheiro insuficiente':`Você tem ${store.inventory[offer.item]??0} no Inventário`)];
+    };
+    return windowBox(deal.title,
+      buysToo?tabs([['buy','Comprar'],['sell','Vender']],shopTab,id=>{shopTab=id;chosen=0;notice='';}):null,
+      div('gh-split',
+        div('gh-left',div('gh-between',span('',currency.name),span('',String(money))),
+          el('div',{className:'gh-grid',style:'gap:10px'},...cells,...Array.from({length:Math.max(0,24-cells.length)},()=>span('gh-cell empty')))),
+        div('gh-detail',...detail())));
+  };
+  const roundButton=(name:keyof typeof icons,label:string,onclick:(()=>void)|undefined,badge='')=>{
+    const b=button('gh-round'+(badge?' wide':''),label,onclick??(()=>{}),icon(name),...(badge?[badge]:[]));
+    return onclick?b:off(b);
+  };
+  let drawn='',keyboard=false;
+  const render=()=>{
+    const {day,hour}=host.clock(),store=host.store(),list=host.people(),selected=list.find(p=>p.id===host.selected());
+    if(ordering&&ordering!==selected?.id)ordering='';
+    const time=`${String(Math.floor(hour)).padStart(2,'0')}:${String(Math.floor(hour%1*6)*10).padStart(2,'0')}`;
+    // Rebuild only on change, so clicks and focus are not lost every turn.
+    const state=JSON.stringify([shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,ordering,notice,store,day,time,host.paused(),host.speed(),selected?.id,selected?.activity,selected?.progress,
+      screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50))]):list.length]);
+    if(state===drawn)return;drawn=state;
+    const active=document.activeElement as HTMLElement|null;
+    if(active&&layer.contains(active))focusKey=active.dataset.key??active.getAttribute('aria-label')??'';
+    const speedButton=(name:'pause'|'play'|'fast',label:string,on:boolean,fn:()=>void)=>button('gh-speed'+(on?' on':''),label,()=>{fn();render();},icon(name,18));
+    top.replaceChildren(
+      div('gh-money',...host.economy.currencies.map(c=>{const s=span('gh-coin');s.title=c.name;const mark=span('');if(c.id==='coins')mark.innerHTML=coin;else if(c.id==='shells')mark.innerHTML=shell;else mark.textContent=c.icon;s.append(mark,String(store.money[c.id]??0));return s;})),
+      div('gh-clock',span('',`Dia ${day} · ${time}`),
+        speedButton('pause','Pausar',host.paused(),()=>host.togglePause()),
+        speedButton('play','Velocidade normal',!host.paused()&&host.speed()===0,()=>host.setSpeed(0)),
+        speedButton('fast','Velocidade rápida',!host.paused()&&host.speed()===1,()=>host.setSpeed(1))));
+    bars.className='gh-bars'+(ordering?' dim':'');
+    bars.replaceChildren(
+      div('gh-group left',roundButton('people',people_,()=>open('people'),String(list.length)),roundButton('bag','Inventário',()=>open('inventory')),roundButton('map','Mapa',undefined)),
+      div('gh-group right',roundButton('routines','Rotinas',undefined),roundButton('hammer','Construir',undefined),roundButton('shop','Loja',undefined)));
+    card.hidden=!selected||!!screen||!!ordering;
+    if(selected){
+      const busy=(selected.progress??0)>0,best=[...selected.skills].sort((a,b)=>b.xp-a.xp)[0];
+      card.replaceChildren(
+        div('gh-between',span('gh-cardname',selected.name,icon(mood(selected),24)),span('gh-level',icon(trades.find(t=>t[0]===best?.id)?.[2]??'sprout',22,'var(--gk-good-dark)'),String(best?.level??0))),
+        div('gh-activity',div('gh-row2',icon(busy?'sprout':'basket',30,'var(--gk-good-dark)'),span('gh-act',selected.activity)),bar(selected.progress??0)),
+        div('gh-four',button('gh-act4 on','Ordem',()=>{ordering=selected.id;render();},icon('flag',26)),
+          off(button('gh-act4','Rotina',()=>{},icon('calendar',26))),
+          button('gh-act4','Ficha',()=>open('person',selected.id),icon('card',26)),
+          selected.talks?button('gh-act4','Conversar',()=>host.talk(selected.id),icon('chat',26)):off(button('gh-act4','Conversar',()=>{},icon('chat',26)))),
+        div('gh-four caption',span('','Ordem')));
+    }
+    banner.hidden=confirm.hidden=!ordering||!selected;
+    if(selected&&ordering){
+      banner.replaceChildren(face(selected,40),selected.name,icon('flag',22),button('gh-cancel keys-only','Cancelar ordem',()=>{ordering='';render();},icon('close',18)));
+      confirm.replaceChildren(span('gh-ok',span('gh-key light','A'),icon('check',24,'#fff')),button('gh-ok','Cancelar ordem',()=>{ordering='';render();},span('gh-key light','B'),icon('close',24,'#fff')));
+    }
+    layer.hidden=!screen;
+    if(screen){
+      const box=screen==='shop'?shopView():screen==='inventory'?inventory():screen==='warehouse'?warehouse():screen==='people'?people():sheet();
+      layer.replaceChildren(box,button('gh-escape','Voltar',close,span('gh-key light','B'),icon('close',22,'#fff')));
+      const all=Array.from(layer.querySelectorAll<HTMLElement>('button:not(:disabled)'));
+      (all.find(b=>(b.dataset.key??b.getAttribute('aria-label'))===focusKey)??layer.querySelector<HTMLElement>('.gh-cell:not(.empty),.gh-face[role=button]')??all[0])?.focus({preventScroll:true,focusVisible:keyboard} as FocusOptions);
+    }else layer.replaceChildren();
+    frame();
+  };
+  /** Follows the characters: called every drawn frame. */
+  const marks=new Map<string,HTMLElement>();
+  const frame=()=>{
+    // Everything is drawn on a 1280×800 design and scaled.
+    const fit=fitStage(stage,parent);if(!fit)return;
+    const {scale}=fit,w=fit.width*scale,h=fit.height*scale;
+    const list=host.people(),selected=host.selected(),seen=new Set<string>();
+    for(const p of list){
+      const at=host.anchor(p.id);if(!at)continue;
+      seen.add(p.id);
+      let tag=marks.get(p.id);
+      if(!tag){tag=div('gh-tag');marks.set(p.id,tag);tags.append(tag);}
+      const kind=(p.id===selected?'sel':'')+(p.talks?'talk':'');
+      if(tag.dataset.kind!==kind+p.name){tag.dataset.kind=kind+p.name;tag.replaceChildren(div('gh-label',p.talks&&p.id!==selected?span('gh-badge big',icon('chat',18)):null,span('gh-tagname',p.name)),...(p.id===selected?[div('gh-ring')]:[]));}
+      tag.style.transform=`translate(${at.x+at.cell/2}px,${at.y}px)`;
+      tag.style.setProperty('--cell',at.cell+'px');tag.style.setProperty('--s',String(scale));
+      if(p.id===selected&&!card.hidden){
+        const x=(at.x+at.cell)/scale+18,y=at.y/scale-70,width=268;
+        card.style.left=Math.max(12,x+width>w/scale-12?at.x/scale-width-18:x)+'px';
+        card.style.top=Math.max(84,Math.min(h/scale-320,y))+'px';
+      }
+    }
+    for(const [id,tag] of marks)if(!seen.has(id)){tag.remove();marks.delete(id);}
+    tags.hidden=!!screen;
+  };
+  // Controller and arrows: jump to the nearest button in that direction.
+  const steer=(dx:number,dy:number)=>{
+    const all=Array.from(layer.querySelectorAll<HTMLElement>('button:not(:disabled)')),from=document.activeElement as HTMLElement;
+    if(!all.includes(from)){all[0]?.focus();return;}
+    const centre=(n:HTMLElement)=>{const r=n.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];},[x,y]=centre(from);
+    const next=all.map(n=>{const [a,b]=centre(n),along=(a-x)*dx+(b-y)*dy,across=Math.abs((a-x)*dy)+Math.abs((b-y)*dx);return {n,along,score:along+across*2};})
+      .filter(c=>c.along>4).sort((a,b)=>a.score-b.score)[0];
+    next?.n.focus();
+  };
+  const turnTab=(d:number)=>{
+    if(screen==='shop'){shopTab=shopTab==='buy'?'sell':'buy';chosen=0;notice='';render();return;}
+    if(screen==='inventory'||screen==='warehouse'){const at=categories.findIndex(c=>c[0]===tab);tab=categories[(at+d+categories.length)%categories.length][0];picked='';marked={};render();return;}
+    const list=host.people();if(!list.length)return;
+    const id=screen==='person'?person:host.selected(),at=list.findIndex(p=>p.id===id),next=list[(at+d+list.length)%list.length].id;
+    if(screen==='person'){person=next;render();}else if(!screen){host.select(next);render();}
+  };
+  const press=(action:string)=>{
+    if(!free())return;
+    if(action==='back'){back();return;}
+    if(screen==='shop'&&(action==='inventory'||action==='alt'))return;
+    if(action==='inventory'){if(screen==='warehouse')move();else if(screen==='inventory')close();else open('inventory');return;}
+    if(action==='alt'){
+      if(screen==='inventory')open('warehouse');
+      else if(screen==='warehouse')markAll();
+      else if(!screen&&host.selected()){ordering=host.selected()!;render();}
+      return;
+    }
+    if(action==='prev'||action==='next'){turnTab(action==='next'?1:-1);return;}
+    if(action==='less'||action==='more'){step(action==='more'?1:-1);return;}
+    if(!screen)return;
+    // Enter already clicks the focused button; only the controller needs it here.
+    if(action==='select'){if(!keyboard)(document.activeElement as HTMLElement|null)?.click();return;}
+    if(action==='up')steer(0,-1);else if(action==='down')steer(0,1);else if(action==='left')steer(-1,0);else if(action==='right')steer(1,0);
+  };
+    const abort=new AbortController();
+  addEventListener('keydown',()=>{keyboard=true;},{signal:abort.signal,capture:true});
+  addEventListener('keyup',()=>{keyboard=false;},{signal:abort.signal});
+  let controls=hudControls(),input=new Input(controls,{press,ignore:'input,select,textarea'});
+  // The controller layout is only known once it connects.
+  addEventListener('gamepadconnected',()=>{input.dispose();controls=hudControls();input=new Input(controls,{press,ignore:'input,select,textarea'});},{signal:abort.signal});
+  render();
+  return {
+    update:render,frame,
+    /** A HUD screen is open: the game behind it waits. */
+    busy:()=>!!screen,
+    /** True when the game view should leave this action to the HUD. */
+    takes:(action:string)=>free()&&(!!screen||action==='cancel'&&(!!ordering||!!host.selected())),
+    /** Resolves when the player leaves the shop. */
+    openShop(next:Shop,signal?:AbortSignal){
+      endShop();
+      return new Promise<void>(resolve=>{
+        leftShop=resolve;shop=next;shopTab='buy';chosen=0;open('shop');
+        signal?.addEventListener('abort',()=>{if(shop===next)close();},{once:true});
+      });
+    },
+    dispose(){endShop();abort.abort();input.dispose();root.remove();}
+  };
+}

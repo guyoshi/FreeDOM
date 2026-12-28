@@ -1,0 +1,64 @@
+/* FreeDOM UI kit. A project may override the --gk-* colors (project.hud.colors). */
+@font-face{font-family:Fredoka;font-weight:500;font-display:swap;src:url('./fonts/fredoka-latin-500-normal.woff2') format('woff2')}
+@font-face{font-family:Fredoka;font-weight:600;font-display:swap;src:url('./fonts/fredoka-latin-600-normal.woff2') format('woff2')}
+@font-face{font-family:Nunito;font-weight:600;font-display:swap;src:url('./fonts/nunito-latin-600-normal.woff2') format('woff2')}
+@font-face{font-family:Nunito;font-weight:700;font-display:swap;src:url('./fonts/nunito-latin-700-normal.woff2') format('woff2')}
+@font-face{font-family:Nunito;font-weight:800;font-display:swap;src:url('./fonts/nunito-latin-800-normal.woff2') format('woff2')}
+.gh{--gk-ink:#2b2250;--gk-panel:#fff7e6;--gk-accent:#ffc94d;--gk-good:#5aa83f;--gk-good-dark:#3f7d2f;--gk-track:#e8e0cc}
+.gh{position:absolute;inset:0;pointer-events:none;z-index:15;overflow:hidden;font-family:Nunito,system-ui,sans-serif;color:var(--gk-ink);text-align:left}
+.gh *{box-sizing:border-box}
+.gh [hidden]{display:none!important}
+.gh button{pointer-events:auto;cursor:pointer;margin:0;min-width:0;min-height:0;padding:0;color:var(--gk-ink);box-shadow:none;transform:none;font:800 16px Nunito,sans-serif;letter-spacing:0;text-transform:none;line-height:normal}
+.gh button:disabled{cursor:default;opacity:1;filter:none}
+.gh button:focus-visible,.gh .gh-face[role=button]:focus-visible{outline:3px solid #e0502f;outline-offset:2px}
+.gh svg{display:block}
+.gh-icon{display:inline-flex;flex:none}
+.gh-stage{position:absolute;left:0;top:0;transform-origin:0 0}
+.gh-between{display:flex;justify-content:space-between;align-items:center;gap:8px;font:800 14px Nunito,sans-serif}
+.gh-track{border-radius:99px;background:var(--gk-track);overflow:hidden;flex:none}
+.gh-track>div{height:100%;border-radius:99px;background:var(--gk-good)}
+.gh-key,.gh button.gh-key{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:28px;padding:0 7px;border:0;border-radius:99px;background:var(--gk-ink);color:#fff;font:800 14px Nunito,sans-serif}
+.gh-key.light{width:30px;height:30px;padding:0;background:#fff;color:var(--gk-ink);font-size:16px}
+.gh-face{display:flex;align-items:center;justify-content:center;flex:none;border-radius:50%;border:2px solid var(--gk-ink);background:#d9f0c8 center 30%/cover no-repeat;font:800 17px Nunito,sans-serif}
+.gh-layer{position:absolute;inset:0;background:rgba(33,29,58,.45);pointer-events:auto}
+.gh-window{position:absolute;left:50%;top:calc(50% - 300px);transform:translateX(-50%);width:900px;height:610px;padding:26px 30px;background:var(--gk-panel);border:3px solid var(--gk-ink);border-radius:26px;display:flex;flex-direction:column;gap:18px}
+.gh-head{display:flex;align-items:center;gap:18px}
+.gh-title{flex:1;display:flex;gap:18px;align-items:center;font:600 30px Fredoka,sans-serif}
+.gh .gh-x{width:48px;height:48px;flex:none;border-radius:50%;border:2px solid var(--gk-ink);background:#fff;display:flex;align-items:center;justify-content:center;align-self:flex-start}
+.gh .gh-escape{position:absolute;left:50%;top:calc(50% + 338px);transform:translateX(-50%);display:flex;gap:10px;align-items:center;padding:8px 18px;background:var(--gk-ink);border:0;border-radius:99px}
+.gh-tabs{display:flex;gap:10px;align-items:center}
+.gh-chip{padding:2px 9px;border-radius:8px;background:var(--gk-ink);color:#fff;font:800 13px Nunito,sans-serif}
+.gh .gh-tab{padding:8px 18px;border-radius:99px;border:2px solid var(--gk-ink);background:#fff}
+.gh .gh-tab.on{background:var(--gk-accent)}
+.gh-grid{display:grid;grid-template-columns:repeat(6,56px);grid-auto-rows:56px;justify-content:space-between;align-content:start;max-height:260px;overflow-y:auto;scrollbar-width:none;padding:8px 6px 4px;margin:-8px -6px -4px}
+.gh .gh-cell{position:relative;width:56px;height:56px;border-radius:12px;border:2px solid var(--gk-ink);background:#fff;display:flex;align-items:center;justify-content:center}
+.gh .gh-cell.on{background:#d9f0c8}
+.gh .gh-cell.picked{border:4px solid var(--gk-accent);box-shadow:0 0 0 3px var(--gk-ink)}
+.gh span.gh-cell.empty{display:block;border:2px dashed #b9b09a;background:none}
+.gh-emoji{font-size:28px;line-height:1.1}
+.gh-emoji.big{font-size:72px}
+.gh-emoji.small{font-size:26px}
+.gh-n{position:absolute;right:3px;bottom:1px;font:800 11px Nunito,sans-serif}
+.gh-mark{position:absolute;left:-6px;top:-8px;min-width:24px;height:22px;padding:0 4px;border-radius:99px;background:var(--gk-good-dark);color:#fff;font:800 12px Nunito,sans-serif;display:flex;align-items:center;justify-content:center}
+.gh-name{font:600 24px Fredoka,sans-serif}
+.gh-line{display:flex;gap:6px;align-items:center;font:800 15px Nunito,sans-serif}
+.gh-line.small{font-size:13px}
+.gh-dot{width:12px;height:12px;border-radius:50%;background:var(--gk-accent);border:2px solid var(--gk-ink)}
+.gh .gh-pill{display:flex;gap:8px;align-items:center;justify-content:center;align-self:stretch;padding:9px 20px;border-radius:99px;border:2px solid var(--gk-ink);background:#fff}
+.gh .gh-pill.yellow{background:var(--gk-accent)}
+.gh .gh-pill.start{align-self:flex-start}
+.gh-center{display:flex;justify-content:center}
+.gh-hint{display:flex;gap:7px;align-items:center;font:800 14px Nunito,sans-serif}
+.gh-hints{display:flex;gap:22px;justify-content:center;align-items:center}
+.gh-list{height:410px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--gk-ink) var(--gk-track);display:flex;flex-direction:column;gap:8px}
+.gh-list.friends{height:230px}
+.gh-row{flex:none;display:flex;gap:14px;align-items:center;padding:9px 14px;border-radius:16px;border:2px solid var(--gk-ink);background:#fff}
+.gh-row .gh-face[role=button]{cursor:pointer}
+.gh-grow{flex:1;display:flex;flex-direction:column;gap:5px}
+.gh-notice{margin:-10px 0;min-height:18px;color:#b3361a;font:800 14px Nunito,sans-serif;text-align:center}
+.gh button.on,.gh button[aria-pressed=true]{box-shadow:none;border-color:var(--gk-ink);color:var(--gk-ink)}
+.gh .gh-icon svg{width:100%;height:100%}
+body[data-device=pad] .gh .keys-only{display:none!important}
+.gh button.gh-key.keys-only{font-size:18px}
+/* Controller hints only show while a controller is in use. */
+body:not([data-device=pad]) .gh :is(.pad-only,.gh-key:not(.keys-only),.gh-chip,.gh-escape,.gh-confirm,.gh-hints>.gh-hint:first-child){display:none!important}

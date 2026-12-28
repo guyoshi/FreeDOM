@@ -1,1 +1,1 @@
-[{"type":"scene.edit","commands":[{"type":"entity.place","id":"resident-a","name":"Lina","x":4,"y":4}]},{"type":"module.select","id":"rex","enabled":true}]
+[{"type":"scene.edit","commands":[{"type":"entity.place","id":"lina","name":"Lina","x":4,"y":4}]},{"type":"module.select","id":"rex","enabled":true}]

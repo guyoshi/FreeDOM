@@ -4,6 +4,8 @@ import {tilesetSchema} from './tileset.ts';
 import {tilesetPackSchema} from './tileset-pack.ts';
 import {controlsSchema} from './input.ts';
 import {uiSchema} from './ui.ts';
+import {economySchema} from './storage.ts';
+import {hudSchema} from './hud.ts';
 import {behaviorSchema} from './behavior-schema.ts';
 import {pagesSchema} from './pages.ts';
 import {residentSchema,routineSchema} from './residents.ts';
@@ -15,7 +17,7 @@ export const pointSchema=z.strictObject({x:integer,y:integer});
 export const entitySchema=pointSchema.extend({id:identifier,name:z.string(),eventId:identifier.optional(),model:identifier.optional(),speed:speedSchema.optional(),behavior:behaviorSchema.optional(),pages:pagesSchema.optional()});
 /** Optional authoring layers: additive, so existing schemaVersion 1 projects stay valid. */
 export const objectSchema=pointSchema.extend({id:identifier,type:identifier,eventId:identifier.optional(),pages:pagesSchema.optional()});
-export const regionSchema=pointSchema.extend({id:identifier,width:integer.min(1),height:integer.min(1),eventId:identifier.optional()});
+export const regionSchema=pointSchema.extend({id:identifier,width:integer.min(1),height:integer.min(1),eventId:identifier.optional(),points:z.array(z.strictObject({x:z.number(),y:z.number()})).min(3).max(200).optional()});
 /** Multi-tile stamp (tree, house): sorted against characters by its base line. */
 export const propSchema=pointSchema.extend({id:identifier,tileset:identifier,index:integer.min(0),w:integer.min(1).max(32),h:integer.min(1).max(32),base:integer.min(0).max(32)});
 export const linkSchema=pointSchema.extend({id:identifier,toScene:identifier,toX:integer.min(0),toY:integer.min(0)});
@@ -28,12 +30,14 @@ export const sceneSchema=z.strictObject({
   occluders:z.array(pointSchema).max(1000000).optional(),
   blocked:z.array(pointSchema).max(1000000),entities:z.array(entitySchema).max(1000000),
   objects:z.array(objectSchema).max(100000).optional(),regions:z.array(regionSchema).max(10000).optional(),
-  details:layer.optional(),above:layer.optional(),customLayers:z.array(z.strictObject({id:identifier,name:z.string().max(60),tiles:layer})).max(32).optional(),layerOrder:z.array(identifier).max(40).optional(),hiddenLayers:z.array(identifier).max(40).optional(),
+  details:layer.optional(),above:layer.optional(),customLayers:z.array(z.strictObject({id:identifier,name:z.string().max(60),tiles:layer})).max(32).optional(),layerOrder:z.array(identifier).max(40).optional(),hiddenLayers:z.array(identifier).max(40).optional(),eventLayers:z.array(z.strictObject({id:identifier,name:z.string().max(60)})).max(32).optional(),
   /** Per-cell collision override for tile masks. */
   masks:z.array(pointSchema.extend({mask:integer.min(0).max(65535)})).max(100000).optional(),
   props:z.array(propSchema).max(10000).optional(),
   /** Editor folder of this map, such as "Vila/Casas". */
   folder:z.string().max(200).optional(),
+  /** Image shown where there is no ground (holes); black without one. */
+  background:z.string().startsWith('data:image/').max(3000000).optional(),
   /** Painted pack materials per cell: 'pack:material' or ''. */
   materials:z.array(z.string().max(90)).max(1000000).optional(),
   /** Materials laid over the ground (paths, tall grass), same format. */
@@ -49,14 +53,16 @@ export const platformsSchema=z.strictObject({mobile:z.boolean()});
 export const projectSettingsSchema=z.strictObject({
   language:z.enum(['pt-BR','en-GB']).default('pt-BR'),
   resolution:z.strictObject({width:integer.min(320).max(7680),height:integer.min(240).max(4320)}).default({width:1920,height:1080}),
-  pixelArt:z.boolean().default(true)
+  pixelArt:z.boolean().default(true),
+  /** 'none': pure simulation, nobody is steered and every character lives on its own. Absent: the first character is the player. */
+  control:z.enum(['avatar','none']).optional()
 });
 export const projectMetadataSchema=z.strictObject({
   author:z.string().max(120).default(''),version:z.string().max(40).default('0.1.0'),description:z.string().max(500).default('')
 });
 export const projectSchema=z.strictObject({/** Global NPCs with a daily schedule. */ residents:z.array(residentSchema).max(500).optional(),routine:routineSchema.optional(),platforms:platformsSchema.optional(),settings:projectSettingsSchema.optional(),metadata:projectMetadataSchema.optional(),schemaVersion:z.literal(1),id:identifier,title:z.string(),scene:sceneSchema,
   /** Other maps of the same game; `scene` is the starting one. */
-  maps:z.array(sceneSchema).max(200).optional(),mapFolders:z.array(z.string().max(200)).max(500).optional(),tilesets:z.array(tilesetSchema).max(64).optional(),packs:z.array(tilesetPackSchema).max(32).optional(),systems:z.array(identifier).max(32).optional(),controls:controlsSchema.optional(),ui:uiSchema.optional(),characters:z.array(characterSchema).max(200).optional()});
+  maps:z.array(sceneSchema).max(200).optional(),mapFolders:z.array(z.string().max(200)).max(500).optional(),tilesets:z.array(tilesetSchema).max(64).optional(),packs:z.array(tilesetPackSchema).max(32).optional(),systems:z.array(identifier).max(32).optional(),controls:controlsSchema.optional(),ui:uiSchema.optional(),/** Currencies, items, inventory and warehouse. */ economy:economySchema.optional(),hud:hudSchema.optional(),characters:z.array(characterSchema).max(200).optional()});
 export type Point=z.infer<typeof pointSchema>;
 export type Entity=z.infer<typeof entitySchema>;
 export type SceneObject=z.infer<typeof objectSchema>;
@@ -78,7 +84,15 @@ export const characterIds=(p:{scene:Scene;maps?:Scene[];residents?:{id:string}[]
 export const key=(p:Point)=>`${p.x},${p.y}`;
 /** Regions crossed into by one movement; the single definition of "entering". */
 export function enteredRegions(regions:readonly Region[],from:Point,to:Point):Region[]{
-  const inside=(r:Region,p:Point)=>p.x>=r.x&&p.y>=r.y&&p.x<r.x+r.width&&p.y<r.y+r.height;
+  const inside=(r:Region,p:Point)=>{
+    if(!r.points)return p.x>=r.x&&p.y>=r.y&&p.x<r.x+r.width&&p.y<r.y+r.height;
+    let inside=false;const pts=r.points;
+    for(let i=0,j=pts.length-1;i<pts.length;j=i++){
+      const a=pts[i],b=pts[j];
+      if((a.y>p.y+.5)!==(b.y>p.y+.5)&&p.x+.5<(b.x-a.x)*(p.y+.5-a.y)/(b.y-a.y)+a.x)inside=!inside;
+    }
+    return inside;
+  };
   return regions.filter(r=>inside(r,to)&&!inside(r,from));
 }
 export function validPoint(p:unknown,width:number,height:number):p is Point{

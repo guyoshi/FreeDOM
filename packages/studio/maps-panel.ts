@@ -49,9 +49,17 @@ export function mapsPanel(app:App,project:Project,current:Scene):HTMLElement{
     if(map.id===current.id)openMap(maps(project).find(x=>x.id!==map.id)!.id);
     app.commit(d=>{const rest=maps(d.project).filter(x=>x.id!==map.id);d.project.scene=rest[0];d.project.maps=rest.slice(1);});
   };
+  const duplicateMap=(map:Scene)=>{
+    let id=map.id+'-copia',n=2;const taken=new Set(maps(project).map(m=>m.id));
+    while(taken.has(id))id=map.id+'-copia-'+n++;
+    openMap(id);
+    app.commit(d=>{const copy=structuredClone(maps(d.project).find(x=>x.id===map.id)!);copy.id=id;
+      d.project.maps=[...d.project.maps??[],copy];});
+  };
   const move=(id:string,folder:string)=>{if(folder)setClosed(folder,false);app.commit(d=>moveMap(d.project,id,folder));};
   const mapActions=(e:MouseEvent,map:Scene)=>menu(e,[
     ['Renomear',()=>renameMap(map)],
+    ['Duplicar mapa',()=>duplicateMap(map)],
     ...folderList(project).filter(f=>f!==(map.folder??'')).map((f):Entry=>['Mover para '+f,()=>move(map.id,f)]),
     ...(map.folder?[['Tirar da pasta',()=>move(map.id,'')] as Entry]:[]),
     ['Mover para nova pasta…',()=>{const f=cleanFolder(prompt('Nome da pasta')??'');if(f)move(map.id,f);}],

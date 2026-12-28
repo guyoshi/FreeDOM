@@ -31,9 +31,10 @@ export const sceneCommandSchema=z.discriminatedUnion('type',[
   z.strictObject({type:z.literal('entity.place'),...at,id,name:z.string().min(1),model:id.optional()}),
   z.strictObject({type:z.literal('object.place'),...at,id,objectType:id}),
   z.strictObject({type:z.literal('erase'),...at}),
-  z.strictObject({type:z.literal('region.set'),...at,id,width:size,height:size,eventId:id.optional()}),
+  z.strictObject({type:z.literal('region.set'),...at,id,width:size,height:size,eventId:id.optional(),points:z.array(z.strictObject({x:z.number(),y:z.number()})).min(3).max(200).optional()}),
   z.strictObject({type:z.literal('region.remove'),id}),
   z.strictObject({type:z.literal('scene.effects.set'),recipeId:id.nullable()}),
+  z.strictObject({type:z.literal('scene.background'),image:z.string().max(3000000)}),
   z.strictObject({type:z.literal('scene.resize'),width:size,height:size,fill:z.union([id,z.literal('')])}),
 ]);
 export type SceneCommand=z.input<typeof sceneCommandSchema>;
@@ -144,6 +145,7 @@ function apply(p:Project,c:Parsed){
     }
     case 'region.remove':s.regions=(s.regions??[]).filter(q=>q.id!==c.id);break;
     case 'scene.effects.set':if(c.recipeId===null)delete s.startEffectsId;else s.startEffectsId=c.recipeId;break;
+    case 'scene.background':{if(c.image)s.background=c.image;else delete s.background;break;}
     case 'scene.resize':{
       const tiles:string[]=[];
       for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++)tiles.push(x<s.width&&y<s.height?s.tiles[y*s.width+x]:c.fill);

@@ -110,3 +110,19 @@ Prontos em todo projeto; ajuste na aba Telas (balão ou caixa, letras por segund
 ## ▶ Play (CRIADO, TESTAR no Windows)
 
 O botão **▶ Play** (aba Testar) abre o jogo: tela de carregamento (biblioteca, imagens e sons, mapa, efeitos iniciais) e só então a partida começa. O jogo desenha em 1920×1080 ajustado à janela; `project.display: "4k"` (ou `game.html?res=4k`) usa 3840×2160 com o mesmo enquadramento (20 blocos de 32 px na largura). HUD, avisos e diálogos são medidos em uma tela de 1920 px e acompanham o tamanho na tela (mínimo 60%). **Tela cheia** fica no topo. Regra em `packages/core/display.ts`.
+
+## Buracos e imagem de fundo
+
+Célula sem chão (sem tile, material nem caminho) não pode ser pisada; um caminho sobre o buraco funciona como ponte. Mapa sem nenhum chão é rascunho e continua livre. O buraco aparece preto ou com a imagem de fundo do mapa (Mundo › Imagem de fundo).
+
+## Testar e Parar
+
+TESTAR mostra só o jogo e vira PARAR, que volta à tela anterior. O botão II ao lado só pausa o jogo, sem sair do teste. O botão Debug abre o menu lateral direito (`.panel.debug` em `sim-view.ts`), onde entram os diagnósticos específicos.
+
+## Eventos pelo mapa (TESTAR)
+
+Na camada Eventos, clicar num personagem ou objeto mostra no painel direito quantas páginas de evento ele tem. **Configurar** abre a janela com as páginas (gatilho, condição, evento), os comandos da página e a lista de ações para adicionar. Vale a última página cuja condição for verdadeira.
+
+## Modo de controle (TESTAR)
+
+Sistemas → **Modo de controle**: **Um personagem (RPG)** (teclado, o personagem é seu) ou **Todos** (sem personagem fixo: clique em alguém para escolher e clique no chão para ele andar). O comando **Trocar quem você controla** (`control.set`) passa o controle a outro personagem no modo RPG.

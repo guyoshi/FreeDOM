@@ -1,4 +1,6 @@
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
+import {accepts,buy,newStore,sell,storeSchema,transfer} from './storage.ts';
+import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
 import {Simulation} from './simulation.ts';
 import {activeSlot,residentEntity,defaultRoutine} from './residents.ts';
 import type {Resident} from './residents.ts';
@@ -17,7 +19,7 @@ import {canStand} from './movement.ts';
 import {activePage} from './pages.ts';
 import type {ParallelPage} from './parallel.ts';
 import type {EventState,EventValue} from './events.ts';
-import {think,newMind,ticksPerStep} from './behavior.ts';
+import {think,newMind,ticksPerStep,behaviorNames} from './behavior.ts';
 import type {Mind,Behavior} from './behavior.ts';
 export type Direction='up'|'down'|'left'|'right';
 const delta:Record<Direction,Point>={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
@@ -27,13 +29,16 @@ export type GameEvent=SimEvent|{type:'region.entered';entityId:string;regionId:s
 export type MapChanges={off:string[];removed:string[];added:SceneSpec[];at:Record<string,Point>};
 export type SceneSpec={kind:'character'|'object';id:string;name?:string;model?:string;type?:string;eventId?:string;x:number;y:number};
 export type Timer={id:string;remaining:number;every?:number;eventId:string};
-export type WorldChanges={maps:Record<string,MapChanges>;behaviors:Record<string,Behavior>;frozen:string[];timers:Timer[];day:number;playerHidden:boolean};
-const noChanges=():WorldChanges=>({maps:{},behaviors:{},frozen:[],timers:[],day:1,playerHidden:false});
+export type WorldChanges={/** Characters who stopped being controlled, or were taken over, and now live on another map. */moved:Record<string,string>;maps:Record<string,MapChanges>;behaviors:Record<string,Behavior>;frozen:string[];timers:Timer[];day:number;playerHidden:boolean};
+const noChanges=():WorldChanges=>({moved:{},maps:{},behaviors:{},frozen:[],timers:[],day:1,playerHidden:false});
 export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order';label:string}|{kind:'none';reason:string};
-export type GameSave={schemaVersion:1;mapId:string;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;store?:Store;mapId:string;player?:string;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 export class Game{
+  /** Money, inventory and warehouse; only in projects with an economy. */
+  store?:Store;
   private project:Project;private rules:Rules;private sims=new Map<string,Simulation>();private crossing=false;private wading=false;
-  readonly playerId:string;
+  /** The controlled character (in a game without one, simply the first of the cast). */
+  playerId:string;
   /** Where the player is inside its cell, measured from the centre. */
   private offset={x:0,y:0,cell:''};private minds=new Map<string,Mind>();
   mapId:string;facing:Direction='down';
@@ -50,6 +55,7 @@ export class Game{
   private faces=new Map<string,Direction>();private touching?:{map:string;ids:Set<string>};private fired=new Set<string>();
   constructor(project:Project,rules:Rules,saved?:GameSave){
     this.project=structuredClone(project);this.rules=structuredClone(rules);
+    if(this.project.economy)this.store=saved?.store?storeSchema.parse(structuredClone(saved.store)):newStore(this.project.economy);
     const first=project.scene.entities.find(e=>e.id==='player')??project.scene.entities[0];
     if(!first)throw Error('Coloque um personagem no mapa inicial para jogar.');
     this.playerId=first.id;
@@ -61,6 +67,7 @@ export class Game{
       this.changes={...noChanges(),...structuredClone(saved.world??{})};
       if(saved.schemaVersion!==1||!this.allMaps().some(m=>m.id===saved.mapId))throw Error('Save incompatível com este projeto.');
       this.mapId=saved.mapId;
+      if(saved.player&&this.definition(saved.player))this.playerId=saved.player;
       const c=saved.clock;
       if(c){
         if(!Number.isFinite(c.hour)||c.hour<0||c.hour>=24||!(c.dayLengthMs>=1000)||typeof c.enabled!=='boolean')throw Error('Relógio inválido no save.');
@@ -87,16 +94,19 @@ export class Game{
   }
   /** A map of the project with what events changed applied. */
   private changed(map:Scene):Scene{
-    const c=this.changes.maps[map.id];if(!c)return map;
-    const gone=this.gone(map.id);
+    const moved=this.changes.moved,touched=Object.keys(moved).length>0;
+    const c=this.changes.maps[map.id];if(!c&&!touched)return map;
+    const gone=this.gone(map.id),added=c?.added??[];
+    const here=map.entities.filter(e=>(moved[e.id]??map.id)===map.id);
+    const arrived=Object.entries(moved).filter(([id,to])=>to===map.id&&!map.entities.some(e=>e.id===id)).map(([id])=>this.definition(id)).filter(e=>!!e);
     return {...map,
-      entities:[...map.entities,...c.added.filter(a=>a.kind==='character').map(a=>({id:a.id,name:a.name??a.id,x:a.x,y:a.y,...(a.model?{model:a.model}:{}),...(a.eventId?{eventId:a.eventId}:{})}))].filter(e=>e.id===this.playerId||!gone.has(e.id)),
-      objects:[...map.objects??[],...c.added.filter(a=>a.kind==='object').map(a=>({id:a.id,type:a.type!,x:a.x,y:a.y,...(a.eventId?{eventId:a.eventId}:{})}))].filter(o=>!gone.has(o.id))};
+      entities:[...here,...arrived,...added.filter(a=>a.kind==='character').map(a=>({id:a.id,name:a.name??a.id,x:a.x,y:a.y,...(a.model?{model:a.model}:{}),...(a.eventId?{eventId:a.eventId}:{})}))].filter(e=>e.id===this.playerId||!gone.has(e.id)),
+      objects:[...map.objects??[],...added.filter(a=>a.kind==='object').map(a=>({id:a.id,type:a.type!,x:a.x,y:a.y,...(a.eventId?{eventId:a.eventId}:{})}))].filter(o=>!gone.has(o.id))};
   }
   /** A saved map is brought up to date with who is there now. `fresh`: we are entering it. */
   private reconcile(mapId:string,saved:unknown,fresh:boolean){
     const changes=this.changes.maps[mapId];
-    if(!this.residents().length&&!changes)return saved;
+    if(!this.residents().length&&!changes&&!Object.keys(this.changes.moved).length)return saved;
     const data=structuredClone(saved) as SimSave,world=data.world as {entities:{id:string;x:number;y:number}[]};
     const map=this.changed(this.allMaps().find(m=>m.id===mapId)!);
     const wanted=this.members(mapId),ids=new Set(this.residents().map(r=>r.id)),keep=new Set(wanted.map(r=>r.id));
@@ -155,7 +165,7 @@ export class Game{
   /** The project as seen from one map; the player exists only on the map it is in. */
   private view(mapId:string,arrival?:Point):Project{
     const maps=this.allMaps(),scene=structuredClone(this.changed(maps.find(m=>m.id===mapId)!));
-    const player=this.project.scene.entities.find(e=>e.id===this.playerId)!;
+    const player=this.definition(this.playerId)!;
     if(mapId!==this.mapId)scene.entities=scene.entities.filter(e=>e.id!==this.playerId);
     else if(!scene.entities.some(e=>e.id===this.playerId)){
       const at=arrival??scene.links?.[0]??player;
@@ -169,14 +179,32 @@ export class Game{
     return {...this.project,residents:undefined,scene,maps:maps.filter(m=>m.id!==mapId)};
   }
   private build(mapId:string,saved?:unknown,arrival?:Point){const view=this.view(mapId,arrival),data=saved===undefined?undefined:this.reconcile(mapId,saved,false);
-    const sim=new Simulation(view,this.rules,data);sim.manual.add(this.playerId);
+    const sim=new Simulation(view,this.rules,data,this.stock());if(!this.observer)sim.manual.add(this.playerId);
     if(saved===undefined)for(const r of this.members(mapId))if(this.carried[r.id])sim.setAgent(r.id,this.carried[r.id]);
     return sim;}
   get sim(){return this.sims.get(this.mapId)!;}
+  sellItem(from:Side,item:string,count:number){
+    if(!this.project.economy)throw Error('Este projeto não tem inventário.');
+    this.store=sell(this.store!,this.project.economy,from,item,count);
+  }
+  private stock():Stock|undefined{
+    const e=this.project.economy;if(!e)return undefined;
+    return {count:item=>this.store!.warehouse[item]??0,accepts:item=>accepts(this.store!.warehouse,e.warehouse.slots,item),
+      add:(item,delta)=>{const w=this.store!.warehouse,n=(w[item]??0)+delta;if(n>0)w[item]=n;else delete w[item];}};
+  }
+  /** Player action: moves items between inventory and warehouse. */
+  buyItem(currency:string,offer:ShopOffer,to:Side){
+    if(!this.project.economy)throw Error('Este jogo não tem economia.');
+    this.store=buy(this.store!,this.project.economy,currency,offer,to);
+  }
+  transferItems(from:Side,moves:Counts){
+    if(!this.project.economy)throw Error('Este projeto não tem inventário.');
+    this.store=transfer(this.store!,this.project.economy,from,moves);
+  }
   /** The current map, including the global NPCs standing on it. */
   get map():Scene{
     const raw=this.allMaps().find(m=>m.id===this.mapId)!;
-    if(!this.here.size&&!this.changes.maps[raw.id])return raw;
+    if(!this.here.size&&!this.changes.maps[raw.id]&&!Object.keys(this.changes.moved).length)return raw;
     const map=this.changed(raw);
     if(!this.here.size)return map;
     if(this.shown?.id!==map.id)this.shown={...map,entities:[...map.entities,...this.residents().filter(r=>this.here.has(r.id)).map(r=>{
@@ -187,7 +215,29 @@ export class Game{
   /** Tiles per second: the instance wins over its model. */
   speedOf(id:string):number|undefined{const e=this.instance(id);return e?.speed??this.modelOf(id)?.speed;}
   modelOf(id:string){const model=this.instance(id)?.model;return this.project.characters?.find(c=>c.id===model);}
-  private instance(id:string):Scene['entities'][number]|undefined{return id===this.playerId?this.project.scene.entities.find(e=>e.id===id):this.map.entities.find(e=>e.id===id);}
+  private instance(id:string):Scene['entities'][number]|undefined{return id===this.playerId?this.definition(id):this.map.entities.find(e=>e.id===id);}
+  /** A character as written in the project, on whichever map it starts. */
+  private definition(id:string):Scene['entities'][number]|undefined{return this.allMaps().flatMap(m=>m.entities).find(e=>e.id===id);}
+  /** Takes over another character of this map. The one left behind stays where it is. */
+  control(id:string){
+    if(this.observer)throw Error('Este jogo não tem personagem fixo: clique em quem quiser.');
+    if(id===this.playerId)return;
+    this.actorCell(id);
+    if(this.residents().some(r=>r.id===id))throw Error('Um NPC global, que segue agenda, não pode ser controlado: '+id);
+    if(!this.definition(id))throw Error('Só dá para controlar personagens colocados no projeto: '+id);
+    const before=this.playerId;
+    // Both now belong to the map they are on, wherever they started.
+    this.changes.moved[before]=this.mapId;this.changes.moved[id]=this.mapId;
+    delete this.changesOf().at[before];delete this.changesOf().at[id];
+    this.playerId=id;this.attended=null;this.offset.cell='';this.facing=this.faces.get(this.mapId+':'+id)??'down';this.faces.delete(this.mapId+':'+id);
+    this.sim.manual.delete(before);this.sim.manual.add(id);this.sim.place(id,this.actorCell(id));
+    this.remap();
+  }
+  /** A game without a controlled character: send someone walking to a cell. */
+  direct(id:string,to:Point){
+    this.actorCell(id);this.sim.place(id,this.actorCell(id));
+    this.sim.order({kind:'move',agentId:id,x:to.x,y:to.y,priority:100});
+  }
   get position():Point{const e=this.sim.state().world.entities.find(x=>x.id===this.playerId)!;return {x:e.x,y:e.y};}
   characters(){
     const values=this.pageValues();
@@ -195,7 +245,7 @@ export class Game{
     return this.sim.state().world.entities.map(e=>{
       const a=this.sim.activity(e.id),def=all.get(e.id),b=this.behaviorOf(e.id,def,values);
       // Who only watches turns to the player when close.
-      const dx=player.x-e.x,dy=player.y-e.y,watching=b?.type==='look'&&Math.max(Math.abs(dx),Math.abs(dy))<=(b.radius??3)&&(dx||dy);
+      const dx=player.x-e.x,dy=player.y-e.y,watching=!this.observer&&(e.id===this.attended||b?.type==='look'&&Math.max(Math.abs(dx),Math.abs(dy))<=(b.radius??3))&&(dx||dy);
       return {id:e.id,name:def?.name??e.id,x:e.x,y:e.y,label:a.label,progress:a.progress,hidden:e.id===this.playerId&&this.changes.playerHidden,
         stepMs:b&&b.type!=='fixed'&&b.type!=='look'?ticksPerStep(this.speedOf(e.id))*300:undefined,
         look:watching?(Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down')) as Direction:this.faces.get(this.mapId+':'+e.id)};
@@ -209,7 +259,7 @@ export class Game{
   /** Free movement in any direction (vx, vy from -1 to 1) for `seconds`; the grid cell follows the centre. */
   walk(vx:number,vy:number,seconds:number,run=false):{moved:boolean;events:GameEvent[]}{
     const length=Math.hypot(vx,vy),events:GameEvent[]=[];
-    if(!length||!(seconds>0))return {moved:false,events};
+    if(this.observer||!length||!(seconds>0))return {moved:false,events};
     vx/=length;vy/=length;
     this.facing=Math.abs(vx)>Math.abs(vy)+.01?(vx<0?'left':'right'):Math.abs(vy)>Math.abs(vx)+.01?(vy<0?'up':'down'):
       this.facing===(vx<0?'left':'right')||this.facing===(vy<0?'up':'down')?this.facing:(vx<0?'left':'right');
@@ -259,7 +309,7 @@ export class Game{
     for(const [id,me] of cells){
       const e=map.entities.find(x=>x.id===id);
       const behavior=e&&this.behaviorOf(id,e,values);
-      if(id===this.playerId||!e||!behavior||busy.has(id)||this.changes.frozen.includes('*')||this.changes.frozen.includes(id))continue;
+      if(id===this.playerId&&!this.observer||id===this.attended||!e||!behavior||busy.has(id)||this.changes.frozen.includes('*')||this.changes.frozen.includes(id))continue;
       const mindKey=map.id+':'+id,mind=this.minds.get(mindKey)??newMind();this.minds.set(mindKey,mind);
       const occupied=new Set([...cells].filter(([other])=>other!==id).map(([,p])=>key(p)));
       for(const o of map.objects??[])occupied.add(key(o));
@@ -376,8 +426,33 @@ export class Game{
     }
     return {kind:'none',reason:'Nada para interagir aqui.'};
   }
+  private attended:string|null=null;
+  /** No steered character: the game is watched and directed, not walked. */
+  /** Days gone by since the game started. */
+  get day(){return this.changes.day;}
+  get observer(){return this.project.settings?.control==='none';}
+  get attending(){return this.attended;}
+  /** A character stops and looks at the player until released (null); then it carries on with what it was doing. */
+  attend(id:string|null){
+    if(id!==null){this.actorCell(id);if(id===this.playerId&&!this.observer)id=null;}
+    this.attended=id;this.hold();
+    // Without an avatar the character turns to the screen.
+    if(id)this.face(id,this.observer?'down':'player');
+  }
+  private hold(){this.sim.held.clear();if(this.attended)this.sim.held.add(this.attended);}
+  /** The dialogue a character offers when asked from a distance. */
+  talkTo(id:string):{eventId:string;owner:string}|undefined{
+    const def=this.map.entities.find(e=>e.id===id),page=def&&activePage(def,this.pageValues());
+    return page?.eventId&&page.trigger==='interact'?{eventId:page.eventId,owner:id}:undefined;
+  }
+  /** Short description of what a character is doing. */
+  activityOf(id:string):string{
+    const label=this.sim.activity(id).label;if(label)return label;
+    const b=this.behaviorOf(id,this.map.entities.find(e=>e.id===id),this.pageValues());
+    return behaviorNames[b?.type??'fixed'];
+  }
   tick():GameEvent[]{
-    this.idle();
+    this.idle();this.hold();
     const before=this.position,events:GameEvent[]=[...this.sim.tick()];
     if(this.clock?.enabled)this.clock.hour=advanceHour(this.clock.hour,TICK_MS,this.clock.dayLengthMs);
     else if(!this.clock)this.routineHour=advanceHour(this.routineHour,TICK_MS,(this.project.routine??defaultRoutine).dayLengthMs);
@@ -407,14 +482,14 @@ export class Game{
   /** Everyone on this map who can have pages, with where they are now. */
   private holders(){
     const cells=new Map(this.sim.state().world.entities.map(e=>[e.id,{x:e.x,y:e.y}]));
-    return [...this.map.entities.filter(e=>e.id!==this.playerId&&cells.has(e.id)).map(e=>({def:e,at:cells.get(e.id)!})),...(this.map.objects??[]).map(o=>({def:o,at:{x:o.x,y:o.y}}))];
+    return [...this.map.entities.filter(e=>(this.observer||e.id!==this.playerId)&&cells.has(e.id)).map(e=>({def:e,at:cells.get(e.id)!})),...(this.map.objects??[]).map(o=>({def:o,at:{x:o.x,y:o.y}}))];
   }
   /** "Touch" and "automatic" pages that have just become due. Call while no event is running. */
   poll():GameEvent[]{
     const values=this.pageValues(),me=this.position,near=new Set<string>(),events:GameEvent[]=[],first=this.touching?.map!==this.mapId;
     for(const {def,at} of this.holders()){
       const page=activePage(def,values),auto=this.mapId+':'+def.id+':'+(page&&def.pages?.indexOf(page));
-      if(Math.abs(at.x-me.x)+Math.abs(at.y-me.y)===1){
+      if(!this.observer&&Math.abs(at.x-me.x)+Math.abs(at.y-me.y)===1){
         near.add(def.id);
         if(!first&&!this.touching!.ids.has(def.id)&&page?.trigger==='touch'&&page.eventId)events.push({type:'event.trigger',eventId:page.eventId,owner:def.id,trigger:'touch'});
       }
@@ -509,7 +584,7 @@ export class Game{
   /** Frozen characters do not decide anything on their own either. */
   private idle(){
     const all=this.changes.frozen.includes('*');
-    for(const e of this.sim.state().world.entities)if(e.id!==this.playerId){
+    for(const e of this.sim.state().world.entities)if(e.id!==this.playerId||this.observer){
       if(all||this.changes.frozen.includes(e.id))this.sim.manual.add(e.id);else this.sim.manual.delete(e.id);
     }
   }
@@ -557,5 +632,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

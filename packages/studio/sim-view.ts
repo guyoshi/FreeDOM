@@ -1,7 +1,10 @@
 /** "Testar jogo": play with the keyboard, watch characters work, and optionally give orders. */
+import {mountHud} from '../runtime-phaser/game-hud.ts';
+import '../runtime-phaser/game-hud.css';
 import {Game} from '../core/game.ts';
 import type {GameEvent,GameSave} from '../core/game.ts';
 import {skillLevel} from '../core/simulation.ts';
+import {sellsFrom} from '../core/storage.ts';
 import {key} from '../core/model.ts';
 import {history,entityIds} from './store.ts';
 import {h,iconButton,select} from './dom.ts';
@@ -22,15 +25,21 @@ import {renderScreen} from '../runtime-phaser/ui.ts';
 import type {ButtonAction} from '../runtime-phaser/ui.ts';
 import {Input,dialogInput} from '../runtime-phaser/input.ts';
 import type {App} from './main.ts';
-const SAVE='freedom:studio:game:v1';
+let SAVE='freedom:studio:game:v1';
 let game:Game|null=null,built='',selected='',target='',timer=0,speed=300,priority=50,repeat=1,paused=false,pending='';
 const log:string[]=[];
 let input:Input|null=null,frame=0;
 let parallels:Parallels|undefined,overlays:ReturnType<typeof screenEffects>|undefined,stopStorm:(()=>void)|undefined;
 export const requestEvent=(id:string)=>{pending=id;};
-export function stopSimulation(){clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;stopStorm?.();stopStorm=undefined;}
+/** Pause from outside the simulation (the button beside PARAR): freezes without leaving the test. */
+let hud:ReturnType<typeof mountHud>|undefined;
+let applyPause:((value:boolean)=>void)|undefined;
+export const isPaused=()=>paused;
+export function setPaused(value:boolean){paused=value;applyPause?.(value);}
+export function stopSimulation(){clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;stopStorm?.();stopStorm=undefined;applyPause=undefined;hud?.dispose();hud=undefined;}
 export function simView(app:App):Node[]{
   stopSimulation();
+  if(app.player)SAVE='freedom:play:'+history.current.project.id;
   const doc=history.current,signature=JSON.stringify([doc.project,doc.rules]);
   const fresh=()=>{game=new Game(doc.project,doc.rules);built=signature;log.length=0;selected=game.playerId;resetEventState();};
   if(signature!==built||!game){try{game=null;fresh();}catch(e){app.message(e);return [h('div',{className:'panel'},h('p',{},'O teste não pôde começar.'),iconButton('back','Voltar ao mapa',()=>app.go('scene'),{},true))];}}
@@ -40,7 +49,11 @@ export function simView(app:App):Node[]{
   const effects=overlays=screenEffects(()=>canvas),hops=new Map<string,number>();
   const sleep=(ms:number,signal?:AbortSignal)=>new Promise<void>((resolve,reject)=>{
     signal?.throwIfAborted();
-    const stop=()=>{clearTimeout(t);reject(signal!.reason);},t=setTimeout(()=>{signal?.removeEventListener('abort',stop);resolve();},ms);
+    let left=ms,before=performance.now(),t=0;
+    const stop=()=>{clearTimeout(t);reject(signal!.reason);};
+    const tick=()=>{const now=performance.now();if(!paused)left-=now-before;before=now;
+      if(left>0)t=window.setTimeout(tick,Math.min(50,Math.max(1,left)));else{signal?.removeEventListener('abort',stop);resolve();}};
+    t=window.setTimeout(tick,Math.min(50,ms));
     signal?.addEventListener('abort',stop,{once:true});
   });
   const movement=(parallel:boolean)=>movementPort(game!,{parallel,sleep,changed:(id,jump)=>{if(jump)hops.set(id,performance.now()+340);else update();}});
@@ -65,25 +78,31 @@ export function simView(app:App):Node[]{
     await runner.run(recipe,port,entityIds(doc.project),doc.recipes.filter(r=>r!==recipe),{owner:page.owner,parallel:true});
   },e=>app.message(e));
   // What is on screen glides towards the simulation, so nobody jumps from cell to cell.
-  const shown=new Map<string,{x:number;y:number;map:string}>();
+  const shown=new Map<string,{x:number;y:number;map:string;facing:'down'|'up'|'left'|'right';until:number}>();
   const actors=(seconds:number)=>{
     const g=game!;
     return g.characters().map(c=>{
       // A hop lifts the drawing for a moment.
       const up=Math.max(0,(hops.get(c.id)??0)-performance.now()),lift=up?Math.sin(up/340*Math.PI)*.45:0;
       const acting=poses.get(c.id),pose=acting&&animationPose(acting.name,Math.min(1,(performance.now()-acting.start)/Math.max(1,acting.ms)));
-      const posed=(x:number,y:number)=>({...c,x:x+(pose?.dx??0),y:y-lift+(pose?.dy??0),angle:pose?.angle,scale:pose?.scale});
-      if(c.id===g.playerId&&!eventRunning()){const p=g.precise;shown.set(c.id,{...p,map:g.mapId});return posed(p.x,p.y);}
+      const posed=(x:number,y:number,facing:'down'|'up'|'left'|'right'='down',moving=false)=>({...c,x:x+(pose?.dx??0),y:y-lift+(pose?.dy??0),angle:pose?.angle,scale:pose?.scale,facing,moving});
+      if(c.id===g.playerId&&!g.observer&&!eventRunning()){const p=g.precise;shown.set(c.id,{...p,map:g.mapId,facing:'down',until:0});return posed(p.x,p.y);}
       let at=shown.get(c.id);
       const distance=at?Math.hypot(c.x-at.x,c.y-at.y):0;
-      if(!at||at.map!==g.mapId||distance>2){at={x:c.x,y:c.y,map:g.mapId};shown.set(c.id,at);}
+      if(!at||at.map!==g.mapId||distance>2){at={x:c.x,y:c.y,map:g.mapId,facing:'down',until:0};shown.set(c.id,at);}
       else if(distance){const step=Math.min(distance,seconds*1000/(eventRunning()?g.stepMs(c.id):(c.stepMs??g.stepMs(c.id))*speed/300));at.x+=(c.x-at.x)/distance*step;at.y+=(c.y-at.y)/distance*step;}
-      return posed(at.x,at.y);
+      const dx=c.x-at.x,dy=c.y-at.y;
+      // Keep the last walking direction between steps; standing, look where the game says.
+      const now=performance.now();
+      if(distance>0.01){at.until=now+90;if(Math.hypot(dx,dy)>0.01)at.facing=Math.abs(dx)>=Math.abs(dy)-.01?(dx>0?'right':'left'):(dy>0?'down':'up');}
+      const moving=now<at.until;if(!moving&&c.look)at.facing=c.look;
+      return posed(at.x,at.y,at.facing,moving);
     });
   };
   let drawn='';
   const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds),signature=JSON.stringify(list);if(!force&&signature===drawn)return;drawn=signature;
-    const res=projectSettings(doc.project).resolution;canvas.style.width='min(100%,calc((100dvh - 150px) * '+res.width+' / '+res.height+'))';canvas.style.maxHeight='calc(100dvh - 150px)';drawScene(canvas,doc.project,g.map,{actors:list,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});};
+    // The box keeps the map's own proportion, so tiles and characters are never stretched.
+    canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.maxHeight='calc(100dvh - 20px)';drawScene(canvas,doc.project,g.map,{actors:list,names:!doc.project.economy,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});};
   let ambient='';
   app.repaint=()=>draw();
   stage.head=(entityId,speaker)=>{
@@ -132,7 +151,8 @@ export function simView(app:App):Node[]{
     if(canvas.isConnected)update();
   };
   const menu=h('dialog',{className:'sim-menu ui-overlay'}) as HTMLDialogElement;
-  const step=async()=>{if(!eventRunning()&&!menu.open)try{await handle(game!.tick());}catch(e){app.message(e);}};
+  const step=async()=>{if(!eventRunning()&&!menu.open&&!paused&&!hud?.busy())try{
+    await handle(game!.tick());hud?.update();}catch(e){app.message(e);}};
   const act=async()=>{
     const result=game!.interact();
     if(result.kind==='event'){
@@ -157,18 +177,30 @@ export function simView(app:App):Node[]{
     menu.replaceChildren(view.root);if(!menu.open)menu.showModal();menu.querySelector('button')?.focus();
   };
   const pauseScreen=ui.screens.find(s=>s.kind==='menu'&&s.openWith==='menu');
+  const stopTest=()=>{stopSimulation();if(document.fullscreenElement)void document.exitFullscreen();app.go('scene');};
+  const openPause=()=>{paused=true;start();
+    if(pauseScreen){openMenu(pauseScreen.id);return;}
+    menu.replaceChildren(h('div',{className:'panel'},
+      h('h2',{},'Pausa'),
+      h('button',{type:'button',onclick:()=>{menu.close();paused=false;start();}},'Continuar'),
+      ...(app.player?[]:[h('button',{type:'button',className:'danger',onclick:()=>{menu.close();stopTest();}},'Sair do teste')])));
+    if(!menu.open)menu.showModal();menu.querySelector('button')?.focus();
+  };
+  document.addEventListener('fullscreenchange',()=>{
+    if(!document.fullscreenElement&&canvas.isConnected&&!menu.open)openPause();
+  });
   let last=0,cell='';
   const loop=(now:number)=>{
     const seconds=last?Math.min(.1,(now-last)/1000):0;last=now;
     if(canvas.isConnected&&!menu.open){
       const vx=(input?.isDown('right')?1:0)-(input?.isDown('left')?1:0),vy=(input?.isDown('down')?1:0)-(input?.isDown('up')?1:0);
-      if((vx||vy)&&!eventRunning()&&!document.querySelector('dialog[open]')){
+      if((vx||vy)&&!paused&&!eventRunning()&&!document.querySelector('dialog[open]')){
         try{const result=game!.walk(vx,vy,seconds,input?.isDown('run'));if(result.events.length)void handle(result.events);}catch(e){app.message(e);}
         const here=game!.mapId+game!.position.x+','+game!.position.y;if(here!==cell){cell=here;update();}
       }
       if(!paused)parallels?.sync(game!.parallelPages(),now);
-      if(!eventRunning()&&!document.querySelector('dialog[open]')){const due=game!.poll();if(due.length)void handle(due);}
-      draw(seconds,false);
+      if(!paused&&!eventRunning()&&!document.querySelector('dialog[open]')){const due=game!.poll();if(due.length)void handle(due);}
+      draw(seconds,false);place();hud?.frame();
     }
     frame=requestAnimationFrame(loop);
   };
@@ -179,21 +211,54 @@ export function simView(app:App):Node[]{
   const directions=['up','down','left','right'];
   input=new Input(controls,{ignore:'input,select,textarea',press:action=>{
     if(dialogInput(document.getElementById('dialogue') as HTMLDialogElement,action))return;
+    if(hud?.takes(action))return;
     if(menu.open){if(action==='cancel'||action==='menu')menu.close();else dialogInput(menu,action);return;}
-    if(action==='cancel'){if(eventRunning())cancelEvent();else if(pauseScreen)openMenu(pauseScreen.id);return;}
-    if(eventRunning())return;
+    if(action==='cancel'){if(eventRunning())cancelEvent();else openPause();return;}
+    if(paused||eventRunning())return;
     const opens=ui.screens.find(s=>s.kind==='menu'&&s.openWith===action);
     if(opens){openMenu(opens.id);return;}
     // Directions are read every frame by the loop.
     if(directions.includes(action))return;
-    if(action==='interact')void act();
+    if(action==='interact'){if(!game!.observer)void act();}
     else{const custom=controls.actions.find(x=>x.id===action);if(custom?.eventId&&custom.when!=='release')void run(custom.eventId);}
-  },release:action=>{const custom=controls.actions.find(x=>x.id===action);if(custom?.eventId&&custom.when==='release'&&!eventRunning())void run(custom.eventId);}});
-  // A click selects a character or object; with orders on, free ground orders a move.
+  },release:action=>{const custom=controls.actions.find(x=>x.id===action);if(!paused&&custom?.eventId&&custom.when==='release'&&!eventRunning())void run(custom.eventId);}});
+  // Small buttons over the head of the clicked character; clicking elsewhere lets it go on.
+  let bubble:HTMLElement|undefined;
+  const release=()=>{bubble?.remove();bubble=undefined;game!.attend(null);};
+  const place=()=>{
+    if(!bubble)return;
+    const g=game!,who=shown.get(g.attending??'');
+    if(!who){release();return;}
+    const cell=canvas.getBoundingClientRect().width/g.map.width;
+    bubble.style.left=canvas.offsetLeft+(who.x+.5)*cell+'px';bubble.style.top=canvas.offsetTop+(who.y+.25)*cell+'px';
+  };
+  const choose=(id:string)=>{
+    release();const g=game!;g.attend(id);
+    const card=h('div',{className:'npc-info'});card.hidden=true;
+    bubble=h('div',{className:'npc-actions'},card,h('div',{},
+      iconButton('info','Info',()=>{card.textContent=(names().get(id)??id)+' · '+g.activityOf(id);card.hidden=!card.hidden;}),
+      iconButton('book','Diálogo',()=>{const talk=g.talkTo(id);if(talk)void run(talk.eventId,talk.owner);else{card.textContent='Sem diálogo.';card.hidden=false;}})));
+    // With the HUD, the card on the left replaces the small buttons.
+    if(hud)bubble.style.display='none';
+    canvas.parentElement?.append(bubble);place();hud?.update();
+  };
   canvas.onpointerdown=e=>{
-    const g=game!,p=cellAt(canvas,e,g.map),who=g.characters().find(x=>key(x)===key(p)),object=g.map.objects?.find(o=>key(o)===key(p));
-    if(who)selected=who.id;else if(object)target=object.id;
-    else if(orders){try{g.sim.order({kind:'move',agentId:selected,x:p.x,y:p.y,priority});}catch(err){app.message(err);}}
+    const g=game!,p=cellAt(canvas,e,g.map),box=canvas.getBoundingClientRect(),cell=box.width/g.map.width;
+    const x=(e.clientX-box.left)/cell,y=(e.clientY-box.top)/cell;
+    // Hit test against what is drawn: the sprite is taller than its cell and may be mid-step.
+    const who=g.characters().filter(c=>!c.hidden).map(c=>({id:c.id,at:shown.get(c.id)??c}))
+      .filter(c=>Math.abs(x-c.at.x-.5)<.45&&y>c.at.y-.15&&y<c.at.y+1).sort((a,b)=>b.at.y-a.at.y)[0];
+    const object=g.map.objects?.find(o=>key(o)===key(p));
+    if(who&&(g.observer||who.id!==g.playerId)){selected=who.id;choose(who.id);}
+    else{
+      // A click that only closes the buttons gives no new order.
+      const closing=!!bubble,chosen=g.attending;release();
+      if(who)selected=who.id;
+      else if(object)target=object.id;
+      // Without a controlled character, the one picked walks to where you click.
+      else if(g.observer){if(chosen){try{g.direct(chosen,p);}catch(err){app.message(err);}}}
+      else if(orders&&!closing){try{g.sim.order({kind:'move',agentId:selected,x:p.x,y:p.y,priority});}catch(err){app.message(err);}}
+    }
     update();
   };
   const number=(value:number,label:string,max:number,set:(n:number)=>void)=>h('label',{className:'row'},label,h('input',{type:'number',min:'0',max:String(max),value:String(value),className:'short',onchange:e=>set(Math.max(0,Math.min(max,Math.trunc(Number((e.target as HTMLInputElement).value)||0))))}));
@@ -203,17 +268,48 @@ export function simView(app:App):Node[]{
     iconButton('restart','Reiniciar',()=>{fresh();app.render();}),
     iconButton('save','Salvar partida',()=>{try{localStorage.setItem(SAVE,JSON.stringify(game!.save(eventRunner().snapshot())));app.message('Partida salva.');}catch(e){app.message(e);}}),
     iconButton('open','Carregar partida',()=>{try{const raw=localStorage.getItem(SAVE);if(!raw)throw Error('Nenhum save.');const saved=JSON.parse(raw) as GameSave;game=new Game(doc.project,doc.rules,saved);restoreEventState(saved.events);app.render();app.message('Partida carregada.');}catch(e){app.message(e);}}),
-    iconButton('hand','Interagir (E)',()=>void act(),{},true),
+    ...(game!.observer?[]:[iconButton('hand','Interagir (E)',()=>void act(),{},true)]),
     ...(orders?[number(priority,'Prioridade',100,n=>priority=n),number(repeat,'Repetir',999,n=>repeat=Math.max(1,n))]:[]));
   for(const [kind,label] of [['save','Salvar partida'],['open','Carregar partida'],['restart','Reiniciar']] as const){
     const b=bar.querySelector<HTMLElement>(`[aria-label="${label}"],[title="${label}"]`);if(b)b.dataset.menu=kind==='open'?'load':kind;
   }
   if(pauseScreen)bar.append(iconButton('pause','Menu (Esc)',()=>openMenu(pauseScreen.id),{},true));
+  applyPause=value=>{if(value)parallels?.stop();start();};
   update();start();frame=requestAnimationFrame(loop);
   if(pending){const id=pending;pending='';queueMicrotask(()=>void run(id));}
   const viewport=h('div',{className:'viewport play-viewport'},canvas);
+  const economy=doc.project.economy;
+  if(economy){
+    const speeds=['300','80'];
+    const settings=doc.project.hud??{};
+    const ruleSkills=[...new Set(doc.rules.objectTypes.flatMap(t=>t.interactions.flatMap(a=>a.skill?[a.skill]:[])))];
+    hud=mountHud(viewport,{economy,colors:settings.colors,peopleLabel:settings.peopleLabel,skills:settings.skills??ruleSkills.map(id=>({id,name:id})),store:()=>game!.store!,
+      transfer:(from,moves)=>game!.transferItems(from,moves),sell:(from,item,count)=>game!.sellItem(from,item,count),
+      usedIn:item=>doc.rules.objectTypes.filter(t=>t.interactions.some(a=>a.requires.some(r=>r.item===item))).map(t=>t.label),
+      people:()=>{const g=game!,state=g.sim.state();return g.characters().filter(c=>!c.hidden&&(g.observer||c.id!==g.playerId)).map(c=>{
+        const agent=state.agents[c.id],model=g.modelOf(c.id);
+        return {id:c.id,name:c.name,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,talks:!!g.talkTo(c.id),
+          skills:Object.entries(agent?.skills??{}).map(([name,xp])=>({id:name,name,xp,level:skillLevel(xp)})),
+          needs:doc.rules.attributes.map(a=>({name:a.id,value:agent?.attributes[a.id]??a.initial,max:a.max}))};});},
+      anchor:id=>{const g=game!,who=shown.get(id),box=canvas.getBoundingClientRect(),frame=viewport.getBoundingClientRect();
+        if(!who||!box.width)return;
+        const cell=box.width/g.map.width;return {x:box.left-frame.left+who.x*cell,y:box.top-frame.top+who.y*cell,cell};},
+      clock:()=>({day:game!.day,hour:game!.hour}),
+      paused:()=>paused,togglePause:()=>{paused=!paused;start();},
+      speed:()=>speeds.indexOf(String(speed)),setSpeed:i=>{speed=Number(speeds[i]);paused=false;start();},
+      selected:()=>game!.attending??undefined,select:id=>{selected=id;choose(id);},release:()=>release(),
+      talk:id=>{const t=game!.talkTo(id);if(t)void run(t.eventId,t.owner);},
+      openMenu:openPause,error:e=>app.message(e),
+      buy:(currency,offer,to)=>game!.buyItem(currency,offer,to),
+      blocked:()=>menu.open||eventRunning()||!!document.querySelector('dialog[open]')});
+    // shop.open events use the same shop, money and containers as the HUD.
+    const screen=hud;
+    stage.actions.openShop=async(shop,signal)=>{if(!sellsFrom(economy,shop))return false;await screen.openShop(shop,signal);return true;};
+  }
+  // The dark margin around the map also counts as "outside".
+  viewport.addEventListener('pointerdown',e=>{if(e.target===viewport)release();});
   const startup=doc.recipes.find(r=>r.id===doc.project.scene.startEffectsId);
   if(startup?.steps.some(s=>s.action==='weather.set'&&s.weather==='rain'))
-    requestAnimationFrame(()=>{stopStorm=startStorm(viewport);});
-  return [h('div',{className:'stage play-stage'},bar,viewport,h('p',{className:'muted'},'Usa os controles definidos em Sistemas; duas direções juntas andam na diagonal, Esc pausa. Toque e clique para andar: no ▶ Play.'),logList,menu),h('div',{className:'panel'},info)];
+    requestAnimationFrame(()=>{stopStorm=startStorm(viewport,()=>paused);});
+  return [h('div',{className:'stage play-stage'},bar,viewport,h('p',{className:'muted'},'Usa os controles definidos em Sistemas; duas direções juntas andam na diagonal, Esc pausa. Toque e clique para andar: no ▶ Play.'),menu),h('div',{className:'panel debug'},h('h3',{},'Debug'),info,logList)];
 }

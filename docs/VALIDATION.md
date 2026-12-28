@@ -147,3 +147,50 @@ CRIADO. `npm test` 127/127, `tsc` e `vite build` sem erros; Chromium headless (T
 
 ## Bordas e grama da Ilha (27/12/2026)
 CRIADO. `terreno.png` refeito (grama, caminho e areia): textura sem emenda, bordas retas e suaves, cantos arredondados; sem espelhamento de tiles em `pack-ground.ts`. Imagem do mapa conferida em Chromium headless (desenho do chão). Originais em `*.antes-bordas-retas.*`. Grama central repintada sem linhas internas. TESTAR: Studio e player.
+
+## NPCs: caminhada, folhas e clique (27/12/2026)
+CRIADO. Passeio aleatório próprio do Studio removido (vale o comportamento do personagem); direção mantida entre passos; folhas da Ilha realinhadas; `attend`/`talkTo` no core; botões Info e Diálogo sobre o NPC. `npm test` 127/127 e `vite build` sem erros. Testar jogo conferido em Chromium headless. TESTAR: player (runtime Phaser), toque, Windows.
+
+## Modo simulação, sem personagem controlado (27/12/2026)
+
+- CRIADO: `settings.control: "none"` (opcional; ausente mantém o personagem controlado). A ilha usa esse modo: Lina, Noah e Mira são moradores autônomos.
+- TESTADO no Studio (navegador headless): os três andam, mostram os lados, e o clique na Lina abre Info e Diálogo. `npm test` 127/127 e `vite build` ok.
+- TESTAR: `packages/runtime-phaser/game.ts` (não há `game.html` no projeto para abrir o player).
+
+## HUD de jogo de gestão — etapa 1 (28/12/2026, Claude)
+
+**CRIADO.** Campo opcional `project.economy` (moedas, itens, Inventário e Armazém com limite de espaços), `core/storage.ts` (transferir e vender), estoque compartilhado na simulação (produção vai para o Armazém; receitas usam o que o morador tem e depois o Armazém), `GameSave.store`, e `runtime-phaser/game-hud.ts/.css` ligado ao **Testar jogo** só quando o projeto tem `economy`.
+
+Conferido: `tests/storage.test.ts`, `tsc` (restam só os erros antigos de `aria-pressed`), `vite build`, e Chromium headless (HUD principal, Inventário, Armazém com marcar e transferir, Moradores, Ficha, ordem, card, Esc).
+
+**TESTAR:** controle real (Switch e outros), tela de toque, vender pela tela, salvar/carregar com a HUD aberta, telas pequenas.
+
+**Falta:** Amizades, Loja, Mapa, Construir, Quem constrói, Obra, Rotinas, presentear, arrastar itens, cursor do controle no mapa, a HUD no runtime do ▶ Play.
+
+**Falhas anteriores a esta mudança:** 6 testes de `authoring`, `characters` e `core` falham porque `examples/island/project.json` não tem mais os personagens `resident-a`/`resident-b`.
+
+
+## HUD igual aos mockups, botões Nintendo e testes (28/12/2026, Claude)
+
+- CRIADO/TESTAR: HUD redesenhada a partir de `Projects/island-demo/hud-referencia/` (principal, ordem, ficha, amizades, inventário, moradores, armazém). Fontes Fredoka e Nunito incluídas em `packages/runtime-phaser/fonts/` (licença OFL).
+- Conferido por captura em 1280×800 no Chromium. Falta: controle real, toque, telas pequenas.
+- Ainda sem dados na engine (aparecem como "?" ou desativados): gostos, jeito, corações, relações. Sem tela: loja, mapa, construir, quem constrói, obra, rotinas. O modo ordem não destaca os alvos.
+- Engine: `pad:b0..b3` passam a significar os botões A, B, X, Y impressos no controle (troca automática em controles Nintendo, `padButton` em `core/input.ts`). CRIADO, com teste automático; TESTAR com controle real.
+- `npm test`: 142/142. Os 6 testes que falhavam usavam `resident-a`/`resident-b`; testes e eventos de `examples/island/` usam agora `lina`/`noah`.
+
+
+## Dicas de botões só com controle (28/12/2026, Claude)
+
+- CRIADO/TESTAR com controle real: `body[data-device]` (`runtime-phaser/input.ts`) indica o último dispositivo usado; a HUD só mostra A/B/X/Y/L/R/ZL/ZR com controle. Com mouse/teclado há botões − + e ✕ equivalentes.
+
+## Kit de interface e jogo fora do Studio (28/12/2026)
+
+- CRIADO e TESTAR: `ui-kit.ts`/`ui-kit.css`, `project.hud` (cores, nome dos personagens, habilidades), `play.html`.
+- Verificado em navegador headless 1280×800: HUD no Studio e em `play.html?projeto=...` sem erros de página; `npm test` 142/142; `vite build` gera `play.html`.
+- Não testado: `play.html` publicado fora do servidor de desenvolvimento, controle real, toque, telas pequenas.
+
+## Loja unificada com a economia (28/12/2026)
+
+- CRIADO e TESTAR: `shop.open` abre a loja da HUD quando o projeto tem `economy`.
+- Verificado em navegador headless (`play.html`, evento automático de teste): abrir, comprar, vender, fechar e o evento continuar; `npm test` 143/143.
+- Não testado: controle real, toque, compra para o Armazém com Inventário cheio na tela, carregar partida durante a loja.

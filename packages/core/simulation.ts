@@ -12,6 +12,7 @@ import {rulesSchema} from './rules.ts';
 import type {Rules,Interaction} from './rules.ts';
 import {TaskQueue,orderSchema} from './tasks.ts';
 import type {Order,OrderInput} from './tasks.ts';
+import type {Stock} from './storage.ts';
 const counts=z.record(z.string(),z.number().int());
 const saveSchema=z.strictObject({
   schemaVersion:z.literal(2),world:z.unknown(),
@@ -35,8 +36,11 @@ export class Simulation{
   readonly rules:Rules;
   private project:Project;private world:World;private queue:TaskQueue;
   private agents:Record<string,Agent>={};private cooldowns:Record<string,number>={};
-  private blocked:Set<string>;private collision:Collision;/** Player-controlled characters never decide on their own. */ readonly manual=new Set<string>();private objects:Map<string,SceneObject>;
-  constructor(project:unknown,rules:unknown,saved?:unknown){
+  private blocked:Set<string>;private collision:Collision;/** Player-controlled characters never decide on their own. */ readonly manual=new Set<string>();/** Waiting for someone: orders are kept and resume later. */ readonly held=new Set<string>();private objects:Map<string,SceneObject>;
+  /** Shared stock (a warehouse): what is produced goes there, and recipes may take from it. */
+  private stock?:Stock;
+  constructor(project:unknown,rules:unknown,saved?:unknown,stock?:Stock){
+    this.stock=stock;
     validateProject(project);
     this.project=structuredClone(project);this.rules=rulesSchema.parse(rules);
     const s=this.project.scene;
@@ -112,13 +116,13 @@ export class Simulation{
     const rate=Math.min(1,speed/TICKS_PER_SECOND),tick=this.world.snapshot().tick;
     return Math.floor((tick+1)*rate)>Math.floor(tick*rate);
   }
-  private has(a:Agent,i:Interaction){return i.requires.every(r=>(a.inventory[r.item]??0)>=r.count);}
+  private has(a:Agent,i:Interaction){return i.requires.every(r=>(a.inventory[r.item]??0)+(this.stock?.count(r.item)??0)>=r.count);}
   private autonomy(){
     // A self-assigned order whose object became busy is dropped, so another object can be chosen.
     for(const o of [...this.queue.orders])
       if(o.auto&&o.status==='queued'&&o.input.kind==='interact'&&(this.cooldowns[o.input.objectId]||this.queue.reservedBy(o.input.objectId)))this.queue.cancel(o.seq);
     for(const [agentId,a] of Object.entries(this.agents).sort(([x],[y])=>x<y?-1:1)){
-      if(this.manual.has(agentId)||this.queue.hasOpenFor(agentId))continue;
+      if(this.manual.has(agentId)||this.held.has(agentId)||this.queue.hasOpenFor(agentId))continue;
       const position=this.world.snapshot().entities.find(e=>e.id===agentId)!;
       const wants=[...this.rules.autonomy].sort((x,y)=>y.priority-x.priority);
       for(const rule of wants){
@@ -146,7 +150,7 @@ export class Simulation{
     const moves:Command[]=[],walking:Order[]=[];
     const claimed=new Set<string>();
     for(const agentId of Object.keys(this.agents).sort()){
-      const o=this.queue.activeFor(agentId);if(!o)continue;
+      const o=this.queue.activeFor(agentId);if(!o||this.held.has(agentId))continue;
       const me=before.find(e=>e.id===agentId)!,agent=this.agents[agentId];
       let goal:(p:Point)=>boolean;
       if(o.input.kind==='move'){
@@ -188,8 +192,13 @@ export class Simulation{
     const xp=action.skill?agent.skills[action.skill]??0:0;
     o.progress+=10+skillLevel(xp);
     if(o.progress<action.work*10)return;
-    for(const r of action.requires)agent.inventory[r.item]-=r.count;
-    for(const g of action.gives)agent.inventory[g.item]=(agent.inventory[g.item]??0)+g.count;
+    for(const r of action.requires){
+      // Own items first, the rest from the shared stock.
+      const own=Math.min(agent.inventory[r.item]??0,r.count);
+      if(own)agent.inventory[r.item]-=own;
+      if(r.count>own)this.stock!.add(r.item,own-r.count);
+    }
+    for(const g of action.gives)if(this.stock?.accepts(g.item))this.stock.add(g.item,g.count);else agent.inventory[g.item]=(agent.inventory[g.item]??0)+g.count;
     for(const e of action.effects){
       const max=this.rules.attributes.find(a=>a.id===e.attribute)!.max;
       agent.attributes[e.attribute]=Math.max(0,Math.min(max,agent.attributes[e.attribute]+e.delta));

@@ -23,17 +23,18 @@ export function drawTile(g:CanvasRenderingContext2D,set:Tileset,index:number,x:n
   const s=set.tileSize;g.drawImage(img,(index%set.columns)*s,Math.floor(index/set.columns)*s,s,s,x,y,size,size);
 }
 /** First idle frame of a model, with its feet at (x, y). False while the image is still loading. */
-export function drawCharacter(g:CanvasRenderingContext2D,model:Character,x:number,y:number):boolean{
-  const sprite=model.sprite,found=sprite&&clipFor(sprite,'idle','down');if(!sprite||!found)return false;
-  const img=imageOf(sprite),f=sprite.frames[found.clip.frames[0]];if(!img.complete||!img.naturalWidth)return false;
+export function drawCharacter(g:CanvasRenderingContext2D,model:Character,x:number,y:number,facing:'down'|'up'|'left'|'right'='down',moving=false):boolean{
+  const sprite=model.sprite,found=sprite&&clipFor(sprite,moving?'walk':'idle',facing);if(!sprite||!found)return false;
+  const frame=moving?found.clip.frames[Math.floor(performance.now()/1000*found.clip.fps)%found.clip.frames.length]:found.clip.frames[0];
+  const img=imageOf(sprite),f=sprite.frames[frame];if(!img.complete||!img.naturalWidth)return false;
   const w=f.w*model.scale,h=f.h*model.scale;
   g.drawImage(img,f.x,f.y,f.w,f.h,x-w*sprite.anchor.x,y-h*sprite.anchor.y,w,h);return true;
 }
-export type Actor={id:string;name:string;x:number;y:number;progress?:number;label?:string;hidden?:boolean;angle?:number;scale?:number};
-export type DrawOptions={actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string};
+export type Actor={id:string;name:string;x:number;y:number;progress?:number;label?:string;hidden?:boolean;angle?:number;scale?:number;facing?:'down'|'up'|'left'|'right';moving?:boolean};
+export type DrawOptions={/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string};
 export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,options:DrawOptions={}){
   const s=scene,t=s.tileSize;
-  const scale=Math.min(1,2048/(s.width*t),2048/(s.height*t)),w=Math.max(1,Math.ceil(s.width*t*scale)),height=Math.max(1,Math.ceil(s.height*t*scale));
+  const scale=Math.min(2,4096/(s.width*t),4096/(s.height*t)),w=Math.max(1,Math.ceil(s.width*t*scale)),height=Math.max(1,Math.ceil(s.height*t*scale));
   if(canvas.width!==w)canvas.width=w;if(canvas.height!==height)canvas.height=height;
   const g=canvas.getContext('2d')!;g.setTransform(w/(s.width*t),0,0,height/(s.height*t),0,0);g.imageSmoothingEnabled=false;g.textAlign='center';g.textBaseline='middle';g.lineWidth=1;
   const sets=new Map((project.tilesets??[]).map(x=>[x.id,x]));
@@ -104,8 +105,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     // Walking characters carry no model id, so it is looked up on the maps.
     const modelId=[s,project.scene,...project.maps??[]].flatMap(m=>m.entities).find(x=>x.id===e.id)?.model;
     const model=project.characters?.find(c=>c.id===modelId);
-    if(model&&drawCharacter(g,model,cx,(e.y+.84)*t)){
-      if(e.id===options.selected){g.strokeStyle='#ffc94d';g.lineWidth=3;g.beginPath();g.ellipse(cx,(e.y+.82)*t,t*.4,t*.16,0,0,Math.PI*2);g.stroke();g.lineWidth=1;}
+    if(model&&drawCharacter(g,model,cx,(e.y+1)*t,e.facing??'down',!!e.moving)){
       return;
     }
     g.beginPath();g.arc(cx,cy,t*.3,0,Math.PI*2);g.fillStyle='#ffd9b0';g.fill();
@@ -119,7 +119,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     g.globalCompositeOperation='multiply';g.drawImage(shade,0,0,s.width*t,s.height*t);g.globalCompositeOperation='source-over';
   }
   for(const e of actors){
-    label(e.name,(e.x+.5)*t,(e.y+1.05)*t);
+    if(options.names!==false)label(e.name,(e.x+.5)*t,(e.y-.18)*t);
     if(e.label){label(e.label,(e.x+.5)*t,(e.y-.3)*t);if(e.progress){g.fillStyle='#211d3a';g.fillRect((e.x+.1)*t,(e.y-.1)*t,t*.8,5);g.fillStyle='#4fd67a';g.fillRect((e.x+.1)*t,(e.y-.1)*t,t*.8*e.progress,5);}}
   }
   if(options.collision){
@@ -132,8 +132,10 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   }
   if(options.occluders){g.fillStyle='#7748b766';for(const p of s.occluders??s.tiles.flatMap((tile,i)=>tile==='tree'?[{x:i%s.width,y:Math.floor(i/s.width)}]:[]))g.fillRect(p.x*t,p.y*t,t,t);}
   if(options.regions)for(const r of s.regions??[]){
-    g.fillStyle='#ffc94d33';g.fillRect(r.x*t,r.y*t,r.width*t,r.height*t);
-    g.strokeStyle='#ffc94d';g.lineWidth=3;g.setLineDash([8,6]);g.strokeRect(r.x*t+1,r.y*t+1,r.width*t-2,r.height*t-2);g.setLineDash([]);
+    g.fillStyle='#ffc94d33';g.strokeStyle='#ffc94d';g.lineWidth=3;g.setLineDash([8,6]);
+    if(r.points){g.beginPath();r.points.forEach((pt,i)=>i?g.lineTo(pt.x*t,pt.y*t):g.moveTo(pt.x*t,pt.y*t));g.closePath();g.fill();g.stroke();}
+    else{g.fillRect(r.x*t,r.y*t,r.width*t,r.height*t);g.strokeRect(r.x*t+1,r.y*t+1,r.width*t-2,r.height*t-2);}
+    g.setLineDash([]);
     label(r.id,(r.x+r.width/2)*t,(r.y+.25)*t);
   }
   if(options.links)for(const l of s.links??[]){
@@ -143,7 +145,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
 }
 /** Ambient colour plus point lights, multiplied over the scene by both renderers. */
 export function lightMap(s:Scene,ambient:string){
-  const t=s.tileSize,shade=document.createElement('canvas');const scale=Math.min(1,2048/(s.width*t),2048/(s.height*t));shade.width=Math.ceil(s.width*t*scale);shade.height=Math.ceil(s.height*t*scale);
+  const t=s.tileSize,shade=document.createElement('canvas');const scale=Math.min(2,4096/(s.width*t),4096/(s.height*t));shade.width=Math.ceil(s.width*t*scale);shade.height=Math.ceil(s.height*t*scale);
   const c=shade.getContext('2d')!;c.setTransform(shade.width/(s.width*t),0,0,shade.height/(s.height*t),0,0);c.fillStyle=ambient;c.fillRect(0,0,s.width*t,s.height*t);c.globalCompositeOperation='lighter';
   for(const l of s.light?.points??[]){
     const x=(l.x+.5)*t,y=(l.y+.5)*t,glow=c.createRadialGradient(x,y,0,x,y,l.radius*t);

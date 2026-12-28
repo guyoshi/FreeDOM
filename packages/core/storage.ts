@@ -1,0 +1,62 @@
+/** Currencies, item catalogue and two containers with limited slots: the player's inventory and a
+ * shared warehouse. A slot holds one kind of item, whatever the amount. No DOM here. */
+import * as z from 'zod';
+const id=z.string().regex(/^[a-z][a-z0-9_-]*$/),amount=z.number().int().min(0).max(999999);
+const counts=z.record(id,amount);
+export const containerSchema=z.strictObject({slots:z.number().int().min(1).max(999),start:counts.optional()});
+export const economySchema=z.strictObject({
+  currencies:z.array(z.strictObject({id,name:z.string().min(1).max(30),icon:z.string().min(1).max(8),initial:amount})).max(4),
+  items:z.array(z.strictObject({id,name:z.string().min(1).max(40),icon:z.string().min(1).max(8),
+    category:z.enum(['crop','material','crafted','seed','other']),price:amount.optional()})).max(1000),
+  inventory:containerSchema,warehouse:containerSchema
+});
+export type Economy=z.infer<typeof economySchema>;
+export type Counts=Record<string,number>;
+export type Side='inventory'|'warehouse';
+export const storeSchema=z.strictObject({money:counts,inventory:counts,warehouse:counts});
+export type Store=z.infer<typeof storeSchema>;
+export const newStore=(e:Economy):Store=>({money:Object.fromEntries(e.currencies.map(c=>[c.id,c.initial])),
+  inventory:{...e.inventory.start},warehouse:{...e.warehouse.start}});
+export const slotsUsed=(c:Counts)=>Object.values(c).filter(n=>n>0).length;
+/** Whether this item can go in: it already has a slot, or there is a free one. */
+export const accepts=(c:Counts,slots:number,item:string)=>(c[item]??0)>0||slotsUsed(c)<slots;
+/** Moves several items at once. All or nothing: the original store is never changed. */
+export function transfer(store:Store,economy:Economy,from:Side,moves:Counts):Store{
+  const to:Side=from==='inventory'?'warehouse':'inventory',next=structuredClone(store);
+  for(const [item,n] of Object.entries(moves)){
+    if(!Number.isInteger(n)||n<1)throw Error('Quantidade inválida: '+item);
+    const have=next[from][item]??0;
+    if(n>have)throw Error('Não há essa quantidade de '+item+'.');
+    if(have===n)delete next[from][item];else next[from][item]=have-n;
+    if(!accepts(next[to],economy[to].slots,item))throw Error(to==='inventory'?'O Inventário está cheio.':'O Armazém está cheio.');
+    next[to][item]=(next[to][item]??0)+n;
+  }
+  return next;
+}
+/** Sells from either container; the first currency is the one earned. */
+export function sell(store:Store,economy:Economy,from:Side,item:string,n:number):Store{
+  const price=economy.items.find(i=>i.id===item)?.price,coin=economy.currencies[0]?.id;
+  if(!price||!coin)throw Error('Este item não pode ser vendido.');
+  if(!Number.isInteger(n)||n<1||n>(store[from][item]??0))throw Error('Quantidade inválida: '+item);
+  const next=structuredClone(store);
+  if(next[from][item]===n)delete next[from][item];else next[from][item]-=n;
+  next.money[coin]=(next.money[coin]??0)+price*n;
+  return next;
+}
+/** What a shop event offers: each purchase gives `count` of the item for `price`. */
+export type ShopOffer={item:string;name:string;price:number;count:number};
+export type Shop={title:string;currency:string;offers:ShopOffer[]};
+/** The project's catalogue and currencies cover this shop, so it can use the store. */
+export const sellsFrom=(e:Economy,shop:Shop)=>e.currencies.some(c=>c.id===shop.currency)&&shop.offers.every(o=>e.items.some(i=>i.id===o.item));
+/** Buys into a container. All or nothing: the original store is never changed. */
+export function buy(store:Store,economy:Economy,currency:string,offer:ShopOffer,to:Side='inventory'):Store{
+  const have=store.money[currency]??0;
+  if(have<offer.price)throw Error('Dinheiro insuficiente.');
+  if(!accepts(store[to],economy[to].slots,offer.item))throw Error(to==='inventory'?'O Inventário está cheio.':'O Armazém está cheio.');
+  const next=structuredClone(store);
+  next.money[currency]=have-offer.price;
+  if(offer.count)next[to][offer.item]=(next[to][offer.item]??0)+offer.count;
+  return next;
+}
+/** Shared stock a simulation may take from and put into. */
+export type Stock={count:(item:string)=>number;accepts:(item:string)=>boolean;add:(item:string,delta:number)=>void};

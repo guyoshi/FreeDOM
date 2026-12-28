@@ -78,7 +78,6 @@ Referência: editor de eventos (Game Event) do projeto Animals.
 - Cutscene: `cutscene.set` ligado → movimento/`camera.focus`/fala → `camera.reset` → `cutscene.set` desligado. Sempre devolver câmera e controle.
 - Partir dos modelos do editor: Conversa, Pergunta com escolha, Popup com confirmação, Alerta no topo, Aviso importante, Entregar recompensa, Cena com câmera, Câmera segue, Personagem vem falar, Cutscene curta.
 
-**Ainda não existe no FreeDOM** (não simular por fora): missões, loja, balões de emoção, imagem na tela, temporizadores.
 
 ## Gatilhos e páginas (personagens e objetos)
 `pages` no personagem/objeto (comando `event.pages`, ou Personagens e objetos no editor). Vale a **última** página cuja condição é verdadeira; sem `pages`, `eventId` é uma página de interação.
@@ -105,6 +104,7 @@ Cena: `scene.show/create/remove`, `actor.emote`, `actor.animate`, `screen.image/
 Itens e progresso: `item.give/take`, `reward.give`, `attribute.change/set`, `quest.start/task/finish`, `unlock.set`, `shop.open`.
 Lógica: `flow.repeat/random`, `random.number`, `state.math`, `timer.start/stop`, `input.text/number`, `npc.behavior`, `move.push`.
 
+- `shop.open`: se o projeto tem `economy` e `currency` é uma moeda dela e todos os itens estão no catálogo, abre a tela de loja da HUD (comprar; vender quando a moeda é a primeira), com o Inventário e o Armazém. Senão, menu de diálogo com um item do inventário como dinheiro.
 - Condições também leem `item-<id>`, `attr-<id>`, `game-hour`, `game-day`, `quest-<id>` e `unlock-<id>`.
 - Mudanças de cena, temporizadores, comportamento e pausa de NPCs são salvos com a partida.
 - Limites: itens e vida já alterados não voltam se o evento for cancelado; HUD escondida não é salva; `npc.freeze` para só o movimento autônomo.

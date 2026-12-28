@@ -31,6 +31,7 @@ test('studio export becomes a sprite, ignoring other clip names',()=>{
   assert.deepEqual(fromStudio(studio,png,16,8).animations.map(a=>a.id),['walk-down','idle-down']);
 });
 test('one model serves many instances; removal clears references; commands are atomic',()=>{
+  const before=structuredClone(project);
   const ids=project.scene.entities.map((e:{id:string})=>e.id);
   const next=editCharacters(project,[hero,...ids.map((entityId:string)=>({type:'character.assign',sceneId:project.scene.id,entityId,model:'ferreiro'})),
     {type:'character.assign',sceneId:project.scene.id,entityId:ids[0],speed:6}]);
@@ -39,7 +40,7 @@ test('one model serves many instances; removal clears references; commands are a
   if(ids[1])assert.equal(game.speedOf(ids[1]),2);
   assert.equal(editCharacters(next,[{type:'character.remove',id:'ferreiro'}]).scene.entities.some(e=>e.model),false);
   assert.throws(()=>editCharacters(project,[hero,{type:'character.assign',sceneId:project.scene.id,entityId:'ninguem',model:'ferreiro'}]));
-  assert.equal(project.characters,undefined);
+  assert.deepEqual(project,before);
 });
 test('a slower character walks fewer cells per tick, deterministically',()=>{
   const flat={schemaVersion:1,id:'t',title:'t',scene:{id:'m',width:20,height:1,tileSize:32,tiles:Array(20).fill('grass'),blocked:[],entities:[{id:'a',name:'A',x:0,y:0}]}};
