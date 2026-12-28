@@ -21,3 +21,5 @@ Sem nova dependência ou ação de evento: use as regras `Interaction` (`givesTo
 Próximos passos: teste visual no Windows com o mapa real; poses próprias de ferramentas para cada personagem; equipamento exigido e durabilidade; cansaço e habilidades específicas; equilíbrio de tempo/rendimento e respawn opcional de minérios; transferência entre mochila/estoque e receitas de construção. Hoje o XP já influencia a duração através da regra geral, sem exigência de equipamento ou cansaço. A raridade é representada pelo depósito especial, não por chance aleatória da rocha comum.
 
 Teste automatizado: `node --test tests/island-work.test.ts` (configuração idempotente, colisão, mineração, recompensa pessoal, preparo misto grama/areia, sementes, rega em lote, save, colheita por jogador e NPC).
+
+O corte de árvores e a continuação automática no toco foram implementados como extensão em [WOODCUTTING.md](WOODCUTTING.md). Use o mesmo motor de NPCs e recompensas pessoais.

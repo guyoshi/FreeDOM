@@ -28,10 +28,11 @@ import {think,newMind,ticksPerStep,behaviorNames} from './behavior.ts';
 import type {Mind,Behavior} from './behavior.ts';
 export type Direction='up'|'down'|'left'|'right';
 const delta:Record<Direction,Point>={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
-export type GameEvent=SimEvent|{type:'region.entered';entityId:string;regionId:string;eventId?:string}|{type:'map.entered';mapId:string}
+type SceneryProp=NonNullable<Scene['packProps']>[number];
+export type GameEvent=SimEvent|{type:'prop.transition';animation:'fall';source:SceneryProp;direction:-1|1}|{type:'region.entered';entityId:string;regionId:string;eventId?:string}|{type:'map.entered';mapId:string}
   |{type:'event.trigger';eventId:string;owner:string;trigger:'touch'|'auto'|'timer'};
 /** What events changed in a map: hidden or removed things, new ones, and where returning ones stood. */
-export type MapChanges={off:string[];removed:string[];added:SceneSpec[];at:Record<string,Point>};
+export type MapChanges={off:string[];removed:string[];added:SceneSpec[];addedProps?:SceneryProp[];at:Record<string,Point>};
 export type SceneSpec={kind:'character'|'object';id:string;name?:string;model?:string;type?:string;eventId?:string;x:number;y:number};
 export type Timer={id:string;remaining:number;every?:number;eventId:string};
 export type WorldChanges={/** Characters who stopped being controlled, or were taken over, and now live on another map. */moved:Record<string,string>;maps:Record<string,MapChanges>;behaviors:Record<string,Behavior>;frozen:string[];timers:Timer[];day:number;playerHidden:boolean};
@@ -128,6 +129,7 @@ export class Game{
     const here=map.entities.filter(e=>(moved[e.id]??map.id)===map.id);
     const arrived=Object.entries(moved).filter(([id,to])=>to===map.id&&!map.entities.some(e=>e.id===id)).map(([id])=>this.definition(id)).filter(e=>!!e);
     return {...map,
+      packProps:[...map.packProps??[],...c?.addedProps??[]],
       entities:[...here,...arrived,...added.filter(a=>a.kind==='character').map(a=>({id:a.id,name:a.name??a.id,x:a.x,y:a.y,...(a.model?{model:a.model}:{}),...(a.eventId?{eventId:a.eventId}:{})}))].filter(e=>e.id===this.playerId||!gone.has(e.id)),
       objects:[...map.objects??[],...added.filter(a=>a.kind==='object').map(a=>({id:a.id,type:a.type!,x:a.x,y:a.y,...(a.eventId?{eventId:a.eventId}:{})}))].filter(o=>!gone.has(o.id))};
   }
@@ -671,14 +673,32 @@ export class Game{
     }
     if(changed)this.remap();
   }
-  /** Art that was used up (a tree that was cut) leaves the map. */
+  /** Apply reusable scenery replacements exactly once after completed orders. */
   private takeUsed(events:GameEvent[]){
     const done=new Set(events.flatMap(e=>e.type==='order.done'?[e.seq]:[]));if(!done.size)return;
-    const used=this.sim.state().orders.flatMap(o=>{const input=o.input;return done.has(o.seq)&&input.kind==='interact'&&input.objectId.startsWith('tag-')&&this.actionsAt(input.objectId).some(a=>a.id===input.interaction&&a.removes)?[input.objectId]:[];});
+    const state=this.sim.state(),map=this.map,used:string[]=[],next:{agentId:string;objectId:string;interaction:string;priority:number;notBefore:number}[]=[];
+    for(const o of state.orders){
+      const input=o.input;if(!done.has(o.seq)||input.kind!=='interact'||!input.objectId.startsWith('tag-'))continue;
+      const action=this.actionsAt(input.objectId).find(a=>a.id===input.interaction&&a.removes);
+      if(!action)continue;
+      used.push(input.objectId);
+      const object=map.objects?.find(x=>x.id===input.objectId),replacement=action.replacement;
+      if(!object||!replacement)continue;
+      const c=this.changesOf();c.addedProps??=[];
+      let id='replacement-'+state.world.tick+'-'+o.seq;
+      while(map.packProps?.some(p=>p.id===id)||c.addedProps.some(p=>p.id===id)||c.removed.includes('tag-p-'+id))id+='-x';
+      c.addedProps.push({id,pack:replacement.pack,prop:replacement.prop,x:object.x,y:object.y});
+      const source=map.packProps?.find(p=>'tag-p-'+p.id===input.objectId),worker=state.world.entities.find(e=>e.id===o.assignee);
+      if(source&&replacement.animation)events.push({type:'prop.transition',animation:replacement.animation,source:{...source},direction:worker&&worker.x>object.x?-1:1});
+      if(o.assignee&&replacement.followUp)next.push({agentId:o.assignee,objectId:'tag-p-'+id,interaction:replacement.followUp,priority:input.priority,notBefore:state.world.tick+replacement.delayTicks});
+    }
     if(!used.length)return;
     const c=this.changesOf();c.removed.push(...used.filter(id=>!c.removed.includes(id)));
     this.planted=this.planted.filter(p=>p.mapId!==this.mapId||!used.includes('tag-p-'+p.id));
+    // Consumed runtime props need not accumulate in the save.
+    if(c.addedProps)c.addedProps=c.addedProps.filter(p=>!used.includes('tag-p-'+p.id));
     this.remap();
+    for(const {notBefore,...input} of next)this.sim.order({kind:'interact',...input},notBefore);
   }
   /** keep: map startup recipes replay on every entry and must not rewind a running clock. */
   setClock(enabled:boolean,hour:number,dayLengthMs:number,keep=false){

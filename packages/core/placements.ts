@@ -39,6 +39,12 @@ export function withPlacements(map:Scene,economy:Economy|undefined,placements:re
   return {...map,objects,packProps};
 }
 export function validatePlacements(project:Project,rules?:Rules){
+  if(rules)for(const type of rules.objectTypes)for(const action of type.interactions){
+    const r=action.replacement;if(!r)continue;
+    const def=project.packs?.find(p=>p.id===r.pack)?.props.find(p=>p.id===r.prop);
+    if(!def)throw Error('Arte de substituição ausente: '+r.pack+':'+r.prop);
+    if(r.followUp&&!rules.objectTypes.find(t=>t.id===def.interactionType)?.interactions.some(a=>a.id===r.followUp))throw Error('Continuação de substituição inválida: '+r.followUp);
+  }
   const items=project.economy?.items??[];
   const validPlot=(ref:{item:string;stage:number})=>!!items.find(i=>i.id===ref.item)?.placement?.stages[ref.stage];
   const prep=project.economy?.groundPreparation;

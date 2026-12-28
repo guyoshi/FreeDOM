@@ -10,14 +10,14 @@ export type OrderInput=z.input<typeof orderInputSchema>;
 export const orderSchema=z.strictObject({
   seq:int.min(1),input:orderInputSchema,auto:z.boolean(),
   status:z.enum(['queued','active','done','cancelled','failed']),
-  assignee:id.optional(),progress:int.min(0),completed:int.min(0),stuck:int.min(0),reason:z.string()
+  assignee:id.optional(),continuation:z.boolean().optional(),notBefore:int.min(0).optional(),progress:int.min(0),completed:int.min(0),stuck:int.min(0),reason:z.string()
 });
 export type Order=z.infer<typeof orderSchema>;
 export class TaskQueue{
   orders:Order[];nextSeq:number;
   constructor(orders:Order[]=[],nextSeq=1){this.orders=orders;this.nextSeq=nextSeq;}
-  add(input:OrderInput,auto=false):Order{
-    const o:Order={seq:this.nextSeq++,input:orderInputSchema.parse(input),auto,status:'queued',progress:0,completed:0,stuck:0,reason:''};
+  add(input:OrderInput,auto=false,notBefore?:number):Order{
+    const o:Order={seq:this.nextSeq++,input:orderInputSchema.parse(input),auto,...(notBefore===undefined?{}:{continuation:true,notBefore}),status:'queued',progress:0,completed:0,stuck:0,reason:''};
     this.orders.push(o);return o;
   }
   private open(o:Order){return o.status==='queued'||o.status==='active';}
@@ -35,7 +35,7 @@ export class TaskQueue{
   private release(o:Order){o.status='queued';o.assignee=undefined;o.progress=0;o.stuck=0;}
   /** Higher priority first, then age. Strictly higher priority preempts the current order. */
   assign(agentIds:readonly string[],available:(o:Order)=>boolean){
-    const queued=()=>this.orders.filter(o=>o.status==='queued').sort((a,b)=>b.input.priority-a.input.priority||a.seq-b.seq);
+    const queued=()=>this.orders.filter(o=>o.status==='queued').sort((a,b)=>b.input.priority-a.input.priority||Number(!!b.continuation)-Number(!!a.continuation)||a.seq-b.seq);
     for(const agent of [...agentIds].sort()){
       const current=this.activeFor(agent);
       const next=queued().find(o=>{
