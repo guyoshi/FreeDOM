@@ -2,7 +2,7 @@
 import * as z from 'zod';
 import type {Project,Scene,Point} from './model.ts';
 import {propBounds} from './tileset-pack.ts';
-const saveSchema=z.strictObject({tick:z.number().int().min(0),trees:z.record(z.string(),z.array(z.number().int().min(0)).max(32))});
+const saveSchema=z.strictObject({tick:z.number().int().min(0),trees:z.record(z.string(),z.array(z.number().int()).max(32))});
 export type OrchardSave=z.infer<typeof saveSchema>;
 type FruitVisual={i:number;x:number;y:number;size:number;image:string;ripe:boolean};
 /** Stable pseudo-random 0..1 from a string, so each tree and slot keeps its own rhythm. */

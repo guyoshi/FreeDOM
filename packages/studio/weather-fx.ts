@@ -2,7 +2,7 @@
  * Mudanças de tempo entram e saem em transição suave (intensidade 0→1). */
 import {loadAudioPrefs} from '../core/audio-prefs.ts';
 import {playerPrefs} from '../runtime-phaser/prefs.ts';
-export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky: how much the rain layer itself darkens (0 when the world is already tinted). */ options:{storm?:boolean;sky?:number}={}){
+export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky: how much the rain layer itself darkens (0 when the world is already tinted). */ options:{storm?:boolean;sky?:number;/** Seconds until the first thunder. */first?:number}={}){
   const fx=document.createElement('canvas');fx.className='weather-fx';
   host.append(fx);
   const g=fx.getContext('2d')!;
@@ -10,7 +10,7 @@ export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky
   let raf=0,alive=true,intensity=0,target=1;
   const rain=new Audio('audio/amb/chuva.ogg');rain.loop=true;rain.volume=0;
   rain.play().catch(()=>{});
-  let last=performance.now(),next=2+Math.random()*4,flash=0;
+  let last=performance.now(),next=options.first??2+Math.random()*4,flash=0;
   const sky=options.sky??1;
   const frame=(now:number)=>{
     if(!alive)return;

@@ -118,7 +118,7 @@ export function createBuildUi(d:Deps){
   const entries=(at:Building['category']):Entry[]=>[
     ...(host.pieces?.()??[]).filter(p=>at===(p.tab??(p.single?'fabricacao':'estruturas'))).map(p=>({key:'p:'+p.id,name:p.name,cost:p.cost,paidNow:true,go:()=>choosePiece(p),
       picture:()=>pieceArt(p),facts:[footprint(1,1),fact('Pronto na hora',glyph('now')),noBuilders()]})),
-    ...host.buildings().filter(b=>b.category===at).map(b=>({key:'b:'+b.id,name:b.name,cost:b.cost,paidNow:false,go:()=>choose(b),
+    ...host.buildings().filter(b=>b.category===at&&!b.shelter).map(b=>({key:'b:'+b.id,name:b.name,cost:b.cost,paidNow:false,go:()=>choose(b),
       picture:()=>host.art?.(b)?el('img',{className:'bh-art',src:host.art(b)!,alt:''}):span('bh-big',b.icon),
       facts:[footprint(b.w,b.h),fact('Tempo de obra: '+hoursText(b.hours),glyph('time'),hoursText(b.hours)),
         fact(`Até ${b.builders} construtores`,...(b.builders>3?[glyph('person'),'×'+b.builders]:Array.from({length:b.builders},()=>glyph('person'))))]}))];

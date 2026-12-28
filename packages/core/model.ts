@@ -70,6 +70,13 @@ export const projectSettingsSchema=z.strictObject({
   /** Day and night over the game view, and weather by chance. Absent: always a clear noon. */
   /** Raw material that grows back or is brought in by itself. */
   renewal:renewalSchema.optional(),
+  /** How a new game opens: how many of the cast are already there (drawn at random; the rest arrive later) and the shelter waiting for the first. */
+  start:z.strictObject({residents:z.number().int().min(1).max(50).optional(),
+    shelter:z.strictObject({building:z.string().min(1),x:z.number().int().min(0),y:z.number().int().min(0)}).optional(),
+    /** Opening scene: the boat sails from `from` to `shore`, the newcomer walks to `land`; at the camp they head to `walk`. */
+    intro:z.strictObject({boat:z.string().startsWith('data:image/png;base64,').max(100000),
+      from:z.strictObject({x:z.number(),y:z.number()}),shore:z.strictObject({x:z.number(),y:z.number()}),
+      land:z.strictObject({x:z.number(),y:z.number()}),walk:z.strictObject({x:z.number().int(),y:z.number().int()})}).optional()}).optional(),
   sky:z.strictObject({dayNight:z.boolean().default(true),
     weather:z.strictObject({periodHours:z.number().int().min(1).max(12).default(3),
       day:z.strictObject({rain:z.number().min(0).max(100),storm:z.number().min(0).max(100)}),

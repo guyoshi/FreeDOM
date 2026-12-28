@@ -53,7 +53,7 @@ export type Timer={id:string;remaining:number;every?:number;eventId:string};
 export type WorldChanges={/** Characters who stopped being controlled, or were taken over, and now live on another map. */moved:Record<string,string>;maps:Record<string,MapChanges>;behaviors:Record<string,Behavior>;frozen:string[];timers:Timer[];day:number;playerHidden:boolean};
 const noChanges=():WorldChanges=>({moved:{},maps:{},behaviors:{},frozen:[],timers:[],day:1,playerHidden:false});
 export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order';label:string}|{kind:'none';reason:string};
-export type GameSave={schemaVersion:1;houses?:Houses;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;away?:string[];houses?:Houses;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
   store?:Store;
@@ -70,6 +70,8 @@ export class Game{
   /** Player-chosen names, by character id; the authored name stays the default. */
   private names:Record<string,string>={};
   private builds:Build[]=[];
+  /** Characters of the cast who have not arrived on the island yet. */
+  private away:string[]=[];
   private houses=noHouses();
   /** What each waiting site still lacks; refreshed every turn its builders are there. */
   private lacking=new Map<string,Counts>();private finished=false;
@@ -91,7 +93,7 @@ export class Game{
   private lastHour=0;
   private orchard:Orchard;
   private faces=new Map<string,Direction>();private touching?:{map:string;ids:Set<string>};private fired=new Set<string>();
-  constructor(project:Project,rules:Rules,saved?:GameSave){
+  constructor(project:Project,rules:Rules,saved?:GameSave,random:()=>number=Math.random){
     this.project=structuredClone(project);this.rules=withTagRules(structuredClone(rules));
     this.orchard=new Orchard(this.project,saved?.orchard);
     validatePlacements(this.project,this.rules);
@@ -102,7 +104,22 @@ export class Game{
     this.playerId=first.id;
     this.mapId=project.scene.id;
     this.routineHour=(project.routine??defaultRoutine).startHour;
+    const start=project.settings?.start;
+    if(!saved&&start?.residents){
+      const cast=new Set((project.characters??[]).map(c=>c.id));
+      const pool=project.scene.entities.filter(e=>e.id!=='player'&&e.model&&cast.has(e.model)).map(e=>e.id);
+      while(pool.length>start.residents){const [out]=pool.splice(Math.floor(random()*pool.length),1);this.away.push(out);}
+      if(this.away.includes(this.playerId)&&pool[0])this.playerId=pool[0];
+    }
+    if(!saved&&start?.shelter){
+      const {building,x,y}=start.shelter;
+      if(!this.blueprint(building)?.shelter)throw Error('Abrigo inicial desconhecido: '+building);
+      this.builds.push({id:'abrigo-inicial',building,mapId:this.mapId,x,y,progress:1,total:1,paid:true,done:true});
+      const owner=project.scene.entities.find(e=>e.id!=='player'&&e.model&&!this.away.includes(e.id))?.id;
+      if(owner)this.houses.homes['abrigo-inicial']={...newHouse(),owner};
+    }
     if(saved){
+      this.away=[...saved.away??[]];
       if(typeof saved.hour==='number'&&saved.hour>=0&&saved.hour<24)this.routineHour=saved.hour;
       this.carried=structuredClone(saved.residents??{});
       for(const a of Object.values(this.carried))this.remapBag(a);
@@ -160,7 +177,7 @@ export class Game{
   private playable=new Map<string,{sign:string;scene:Scene}>();
   /** A map as it is now: what events changed, plus what its tagged art can be used for. */
   private changed(map:Scene):Scene{
-    const c=this.changes.maps[map.id],sign=JSON.stringify([c??null,this.changes.moved,this.playerId,this.planted.filter(p=>p.mapId===map.id).map(p=>[p.id,p.item,p.stage,!!p.remaining]),this.cleared[map.id]?.length??0,this.painted[map.id]??null,this.builds.filter(b=>b.mapId===map.id).map(b=>[b.id,b.done,this.houses.homes[b.id]?.decor])]);
+    const c=this.changes.maps[map.id],sign=JSON.stringify([this.away,c??null,this.changes.moved,this.playerId,this.planted.filter(p=>p.mapId===map.id).map(p=>[p.id,p.item,p.stage,!!p.remaining]),this.cleared[map.id]?.length??0,this.painted[map.id]??null,this.builds.filter(b=>b.mapId===map.id).map(b=>[b.id,b.done,this.houses.homes[b.id]?.decor])]);
     let hit=this.playable.get(map.id);
     if(hit?.sign!==sign){hit={sign,scene:withTagged(this.project,withBuilds(withPlacements(this.uncovered(this.edited(map)),this.project.economy,this.planted),this.project.economy?.buildings??[],this.builds,this.houses),new Set(c?.removed))};this.playable.set(map.id,hit);}
     return hit.scene;
@@ -185,7 +202,9 @@ export class Game{
   /** A map of the project with what events changed applied. */
   private edited(map:Scene):Scene{
     const moved=this.changes.moved,touched=Object.keys(moved).length>0;
-    const c=this.changes.maps[map.id];if(!c&&!touched)return map;
+    const c=this.changes.maps[map.id];
+    if(this.away.length)map={...map,entities:map.entities.filter(e=>!this.away.includes(e.id))};
+    if(!c&&!touched)return map;
     const gone=this.gone(map.id),added=c?.added??[];
     const here=map.entities.filter(e=>(moved[e.id]??map.id)===map.id);
     const arrived=Object.entries(moved).filter(([id,to])=>to===map.id&&!map.entities.some(e=>e.id===id)).map(([id])=>this.definition(id)).filter(e=>!!e);
@@ -288,8 +307,10 @@ export class Game{
     const homes:Record<string,string>={},type=this.rules.needs?.rest.objectType;if(!type)return homes;
     for(const b of this.builds){
       const owner=this.houses.homes[b.id]?.owner;
-      if(b.mapId!==mapId||!b.done||!owner||!this.blueprint(b.building)?.house)continue;
-      const id='casa-'+b.id;(view.scene.objects??=[]).push({id,type,x:b.x+HOUSE_PATH[0].x,y:b.y+HOUSE_PATH[0].y});homes[owner]=id;
+      const def=this.blueprint(b.building);
+      if(b.mapId!==mapId||!b.done||!owner||!def||!(def.house||def.shelter))continue;
+      const door=def.house?{x:b.x+HOUSE_PATH[0].x,y:b.y+HOUSE_PATH[0].y}:doorOf(this.areaOf(b));
+      const id='casa-'+b.id;(view.scene.objects??=[]).push({id,type,...door});homes[owner]=id;
     }
     return homes;
   }
@@ -815,6 +836,11 @@ export class Game{
   /** Finished houses on this map, with what was chosen for each. */
   houseList(){
     return this.builds.filter(b=>b.mapId===this.mapId&&b.done&&this.blueprint(b.building)?.house).map(b=>({id:b.id,x:b.x,y:b.y,house:this.houses.homes[b.id]??newHouse()}));
+  }
+  /** Shelters standing on this map, with the cell in front of each. */
+  shelterList(){
+    return this.builds.filter(b=>b.mapId===this.mapId&&b.done&&this.blueprint(b.building)?.shelter).map(b=>({id:b.id,door:doorOf(this.areaOf(b)),
+      name:this.blueprint(b.building)!.name,inside:this.blueprint(b.building)!.shelter!.inside,owner:this.houses.homes[b.id]?.owner}));
   }
   houseView(id:string){return {house:this.houses.homes[id]??newHouse(),stock:this.houses.stock,unlocked:this.houses.unlocked};}
   get houseStock(){return this.houses.stock;}
@@ -1381,5 +1407,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

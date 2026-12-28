@@ -37,6 +37,7 @@ import type {ActorAnimation} from '../core/event-world.ts';
 import {Parallels} from '../core/parallel.ts';
 import {screenEffects} from '../runtime-phaser/extensions.ts';
 import {startStorm} from './weather-fx.ts';
+import {introFrame} from './intro.ts';
 import {skyColor,isNight} from '../core/weather.ts';
 import {systemsOn} from './systems-view.ts';
 import {controlsOf} from '../core/input.ts';
@@ -49,6 +50,8 @@ import {playerPrefs} from '../runtime-phaser/prefs.ts';
 import {defaultUi} from '../core/ui.ts';
 import type {App} from './main.ts';
 let SAVE='freedom:studio:game:v1';
+/** The opening scene while it plays; survives the redraws of the screen. */
+let intro:{ms:number;camp:boolean}|undefined,stopIntroRain:(()=>void)|undefined;
 let game:Game|null=null,built='',selected='',target='',timer=0,speed=300,priority=50,repeat=1,paused=false,pending='';
 const log:string[]=[];
 let input:Input|null=null,frame=0;
@@ -60,13 +63,13 @@ let applyPause:((value:boolean)=>void)|undefined;
 let listeners:AbortController|undefined;
 export const isPaused=()=>paused;
 export function setPaused(value:boolean){paused=value;applyPause?.(value);}
-export function stopSimulation(){listeners?.abort();listeners=undefined;clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;stopStorm?.();stopStorm=undefined;applyPause=undefined;hud?.dispose();hud=undefined;stopMusic();}
+export function stopSimulation(){stopIntroRain?.();stopIntroRain=undefined;listeners?.abort();listeners=undefined;clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;stopStorm?.();stopStorm=undefined;applyPause=undefined;hud?.dispose();hud=undefined;stopMusic();}
 export function simView(app:App):Node[]{
   stopSimulation();
   if(app.player)SAVE='freedom:play:'+history.current.project.id;
   const doc=history.current,signature=JSON.stringify([doc.project,doc.rules]);
   playMusic(doc.project.settings?.music);
-  const fresh=()=>{game=new Game(doc.project,doc.rules);built=signature;log.length=0;selected=game.playerId;resetEventState();};
+  const fresh=()=>{game=new Game(doc.project,doc.rules);built=signature;log.length=0;selected=game.playerId;resetEventState();intro=doc.project.settings?.start?.intro?{ms:0,camp:false}:undefined;};
   if(signature!==built||!game){try{game=null;fresh();}catch(e){app.message(e);return [h('div',{className:'panel'},h('p',{},'O teste não pôde começar.'),iconButton('back','Voltar ao mapa',()=>app.go('scene'),{},true))];}}
   /* `canvas` is the box of the whole map (camera, pointer, anchors); `surface` only paints the part on screen. */
   const canvas=h('div',{className:'world'}),surface=h('canvas'),floor=h('canvas',{className:'ground'}),night=h('canvas',{className:'night'}),above=h('canvas',{className:'above'}),tip=h('div',{className:'order-tip',hidden:true}),info=h('div'),logList=h('ul',{className:'log'});
@@ -127,7 +130,13 @@ export function simView(app:App):Node[]{
     return {house:d.house,entering:d.entering,...m};
   };
   const actors=(seconds:number)=>{
-    const g=game!,houses=g.houseList();
+    const g=game!,houses=g.houseList(),plan=doc.project.settings?.start?.intro;
+    // Before the camp only the newcomer is shown, wherever the scene puts them.
+    if(intro&&!intro.camp&&plan){
+      const f=introFrame(plan,intro.ms);
+      return g.characters().filter(c=>c.id===g.playerId).map(({eating:_e,site:_s,product:_p,inside:_i,...c})=>
+        ({...c,x:f.actor.x,y:f.actor.y,facing:f.facing,moving:f.moving,label:'',progress:0,badge:undefined,needs:undefined}));
+    }
     return g.characters().map(({eating,site,product,inside,...base})=>{
       // Eating shows the food itself; a recipe shows the dish; a building carries its own bar.
       const c={...base,...(eating?{label:'',progress:0}:{}),...(product?{label:'',badge:{icon:itemIcon(product),image:itemView(product).image}}:{}),...(site?{label:'',progress:0}:{}),...(eating?{eating:{progress:eating.progress,icon:itemIcon(eating.item),image:itemView(eating.item).image}}:{})};
@@ -139,6 +148,13 @@ export function simView(app:App):Node[]{
       const posed=(x:number,y:number,facing:'down'|'up'|'left'|'right'='down',moving=false)=>({...c,x:x+(pose?.dx??0),y:y-lift+(pose?.dy??0),angle:pose?.angle,scale:pose?.scale,facing,moving});
       if(c.id===g.playerId&&!g.observer&&!eventRunning()){const p=g.precise;shown.set(c.id,{...startGlide(p.x,p.y,g.mapId),facing:'down',until:0});return posed(p.x,p.y);}
       const door=doorStep(c.id,inside),home=door&&houses.find(h=>h.id===door.house);
+      const tent=door&&!home?g.shelterList().find(t=>t.id===door.house):undefined;
+      if(door&&tent){
+        // Steps up into the flap and fades.
+        const x=tent.door.x,y=tent.door.y-door.into*.8;
+        shown.set(c.id,{...startGlide(x,y,g.mapId),facing:'down',until:0});
+        return {...posed(x,y,door.entering?'up':'down',door.into>0&&door.into<1),label:'',progress:0,badge:undefined,needs:undefined,alpha:door.alpha,hidden:door.entering&&door.done};
+      }
       if(door&&home){
         // From the cell outside the door to the middle of the doorway.
         const x=home.x+HOUSE_PATH[0].x+(DOOR_X-HOUSE_PATH[0].x)*Math.min(1,door.into*3),y=home.y+HOUSE_PATH[0].y-door.into*.73;
@@ -228,9 +244,9 @@ export function simView(app:App):Node[]{
     const held=hud?.placingItem();
     return held&&over&&game!.fitsPlot(held,over)?[{x:over.x,y:over.y,w:1,h:1,kind:'ok' as const,icon:itemIcon(held)}]:[];
   };
-  const draw=(seconds=0,force=true)=>{const view=frameView(),light=ambient||skyNow();rainNow();if(!view)return;const g=game!,list=actors(seconds).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,view,light,playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[fx.busy(g,list),loot.busy(),need.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
+  const draw=(seconds=0,force=true)=>{const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),light=sea?'#63708c':ambient||skyNow();if(!sea)rainNow();if(!view)return;const g=game!,list=actors(seconds).map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,view,light,playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[fx.busy(g,list),loot.busy(),need.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
     // The box keeps the map's own proportion, so tiles and characters are never stretched.
-    const over=drawScene(surface,doc.project,openGates(g.map,list),{layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:!doc.project.economy,selected,houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined});fx.draw(over,g,list);/* Name tags and balloons are fixed-size on screen: the count goes above them. */const px=g.map.width*g.map.tileSize/(canvas.clientWidth||g.map.width*g.map.tileSize);loot.draw(over,g.map.tileSize,list,id=>doc.project.economy?(alertOf(id)?84:36)*px:0);need.draw(over,g.map.tileSize,list,g.map.width*g.map.tileSize);};
+    const over=drawScene(surface,doc.project,openGates(g.map,list),{layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,extras:sea&&plan?[{image:plan.boat,x:sea.boat.x,y:sea.boat.y,w:2,h:3}]:undefined,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:!doc.project.economy,selected,houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined});fx.draw(over,g,list);/* Name tags and balloons are fixed-size on screen: the count goes above them. */const px=g.map.width*g.map.tileSize/(canvas.clientWidth||g.map.width*g.map.tileSize);loot.draw(over,g.map.tileSize,list,id=>doc.project.economy?(alertOf(id)?84:36)*px:0);need.draw(over,g.map.tileSize,list,g.map.width*g.map.tileSize);};
   let ambient='';
   app.repaint=()=>draw();
   canvas.append(floor,surface,night,above);
@@ -323,7 +339,7 @@ export function simView(app:App):Node[]{
     if(canvas.isConnected)update();
   };
   const menu=h('dialog',{className:'sim-menu ui-overlay'}) as HTMLDialogElement;
-  const step=async()=>{if(!eventRunning()&&!menu.open&&!paused&&!hud?.busy())try{
+  const step=async()=>{if(!(intro&&!intro.camp)&&!eventRunning()&&!menu.open&&!paused&&!hud?.busy())try{
     await handle(game!.tick());hud?.update();workSounds();}catch(e){app.message(e);}};
   /** Tool strokes and fishing, from what each character is doing this turn. */
   const workSounds=()=>{
@@ -430,6 +446,30 @@ export function simView(app:App):Node[]{
     canvas.style.transform=`translate(${cam.x}%,${cam.y}%) scale(${cam.zoom})`;
   };
   let last=0,cell='',warmed=0;
+  /* Opening scene: a black veil with a skip button over the view; the camera follows the newcomer. */
+  const veil=h('div',{className:'intro-layer',hidden:true});
+  const endIntro=()=>{intro=undefined;stopIntroRain?.();stopIntroRain=undefined;veil.remove();viewport.classList.remove('in-intro');cam.placed=false;shown.clear();};
+  const arrive=()=>{
+    const g=game!,at=doc.project.settings!.start!.intro!.walk;
+    intro!.camp=true;shown.clear();stopIntroRain?.();stopIntroRain=undefined;
+    try{g.sim.order({kind:'move',agentId:g.playerId,x:at.x,y:at.y,priority:60});}catch(e){app.message(e);}
+  };
+  const playIntro=(seconds:number)=>{
+    const plan=doc.project.settings?.start?.intro;if(!intro||!plan)return false;
+    veil.hidden=false;viewport.classList.toggle('in-intro',!paused);
+    if(!intro.camp&&!stopIntroRain&&viewport.isConnected)stopIntroRain=startStorm(viewport,()=>paused,{storm:true,sky:0,first:1.4});
+    if(!paused)intro.ms+=seconds*1000;
+    let f=introFrame(plan,intro.ms);
+    if(f.done){endIntro();return false;}
+    if(f.camp&&!intro.camp)arrive();
+    veil.style.backgroundColor='rgba(0,0,0,'+f.black.toFixed(3)+')';
+    placeCam();if(!cam.placed)return true;
+    const g=game!,at=intro.camp?shown.get(g.playerId)??g.position:{x:f.actor.x,y:f.actor.y-2};
+    cam.tzoom=TILE_START/tileAt1();clampCam();cam.zoom=cam.tzoom;
+    cam.tx=(.5-(at.x+.5)/g.map.width)*cam.zoom*100;cam.ty=(.5-(at.y+.5)/g.map.height)*cam.zoom*100;clampCam();cam.x=cam.tx;cam.y=cam.ty;
+    canvas.style.transform=`translate(${cam.x}%,${cam.y}%) scale(${cam.zoom})`;
+    return true;
+  };
   const loop=(now:number)=>{
     const seconds=last?Math.min(.1,(now-last)/1000):0;last=now;
     if(canvas.isConnected&&seen&&now-warmed>120){warmed=now;warmScene(doc.project,game!.map,seen);}
@@ -440,10 +480,10 @@ export function simView(app:App):Node[]{
         try{const result=game!.walk(vx,vy,seconds,input?.isDown('run'));if(result.events.length)void handle(result.events);}catch(e){app.message(e);}
         const here=game!.mapId+game!.position.x+','+game!.position.y;if(here!==cell){cell=here;update();}
       }
-      if(!paused)parallels?.sync(game!.parallelPages(),now);
-      if(!paused&&!eventRunning()&&!document.querySelector('dialog[open]')){const due=game!.poll();if(due.length)void handle(due);}
+      if(!paused&&!intro)parallels?.sync(game!.parallelPages(),now);
+      if(!paused&&!intro&&!eventRunning()&&!document.querySelector('dialog[open]')){const due=game!.poll();if(due.length)void handle(due);}
       if(!hud?.orderAgent()||paused||eventRunning()||menu.open)tip.hidden=true;
-      pointerLook();moveCam(seconds);draw(seconds,false);place();hud?.frame();
+      pointerLook();if(!playIntro(seconds))moveCam(seconds);draw(seconds,false);place();hud?.frame();
       padCursor.frame(seconds,!paused&&!eventRunning()&&!hud?.busy()&&!hud?.build?.placing(),look);
     }
     frame=requestAnimationFrame(loop);
@@ -614,9 +654,9 @@ export function simView(app:App):Node[]{
     const site=g.buildAt(p);
     if(site){
       const at=g.buildSites().find(s=>s.id===site)!,builder=hud?.orderAgent()??g.attending??'';
-      if(at.done){if(at.building.house&&builder&&g.houseView(site).house.owner===builder){release();try{g.goHome(builder);sounds.play('ordem');log.push((names().get(builder)??builder)+' vai para casa');}catch(err){app.message(err);}update();}else if(at.building.house){const house=g.houseView(site).house,asked=hud?.orderAgent();
+      if(at.done){if((at.building.house||at.building.shelter)&&builder&&g.houseView(site).house.owner===builder){release();try{g.goHome(builder);sounds.play('ordem');log.push((names().get(builder)??builder)+' vai para casa');}catch(err){app.message(err);}update();}else if(at.building.house){const house=g.houseView(site).house,asked=hud?.orderAgent();
         if(asked&&!house.owner&&!g.housed().includes(asked))hud!.offerHouse(site,asked);
-        else{if(asked)app.message(new Error(house.owner?'Esta casa já tem morador.':(names().get(asked)??asked)+' já tem casa.'));hud?.show('house',site);}}else if(at.building.opens)hud?.show(at.building.opens);return;}
+        else{if(asked)app.message(new Error(house.owner?'Esta casa já tem morador.':(names().get(asked)??asked)+' já tem casa.'));hud?.show('house',site);}}else if(at.building.shelter){release();hud?.show('shelter',site);}else if(at.building.opens)hud?.show(at.building.opens);return;}
       hud?.build?.focus(site);
       if(builder&&(g.observer||builder!==g.playerId)){
         release();try{g.assignBuilder(site,builder);sounds.play('ordem');log.push((names().get(builder)??builder)+' vai construir');}catch(err){app.message(err);}
@@ -685,7 +725,7 @@ export function simView(app:App):Node[]{
     iconButton('down','Avançar um turno',()=>void step()),select([['600','lento'],['300','normal'],['80','rápido']],String(speed),v=>{speed=Number(v);start();}),
     iconButton('restart','Reiniciar',()=>{fresh();app.render();}),
     iconButton('save','Salvar partida',()=>{try{localStorage.setItem(SAVE,JSON.stringify(game!.save(eventRunner().snapshot())));app.message('Partida salva.');}catch(e){app.message(e);}}),
-    iconButton('open','Carregar partida',()=>{try{const raw=localStorage.getItem(SAVE);if(!raw)throw Error('Nenhum save.');const saved=JSON.parse(raw) as GameSave;game=new Game(doc.project,doc.rules,saved);restoreEventState(saved.events);app.render();app.message('Partida carregada.');}catch(e){app.message(e);}}),
+    iconButton('open','Carregar partida',()=>{try{const raw=localStorage.getItem(SAVE);if(!raw)throw Error('Nenhum save.');const saved=JSON.parse(raw) as GameSave;game=new Game(doc.project,doc.rules,saved);restoreEventState(saved.events);intro=undefined;app.render();app.message('Partida carregada.');}catch(e){app.message(e);}}),
     ...(game!.observer?[]:[iconButton('hand','Interagir (E)',()=>void act(),{},true)]),
     ...(orders?[number(priority,'Prioridade',100,n=>priority=n),number(repeat,'Repetir',999,n=>repeat=Math.max(1,n))]:[]));
   for(const [kind,label] of [['save','Salvar partida'],['open','Carregar partida'],['restart','Reiniciar']] as const){
@@ -697,6 +737,7 @@ export function simView(app:App):Node[]{
   update();start();frame=requestAnimationFrame(loop);
   if(pending){const id=pending;pending='';queueMicrotask(()=>void run(id));}
   const viewport=h('div',{className:'viewport play-viewport'},canvas);
+  if(intro){const skip=h('button',{type:'button',onclick:()=>{if(!intro!.camp)arrive();endIntro();}},'Pular');veil.append(skip);viewport.append(veil);viewport.classList.add('in-intro');veil.hidden=false;}
   const economy=doc.project.economy;
   if(economy){
     const speeds=['300','80'];
@@ -743,6 +784,7 @@ export function simView(app:App):Node[]{
       menu:{save:()=>{try{saveNow();}catch(e){app.message(e);}},resume:()=>{paused=false;start();},
         exit:app.player?{label:'Sair para o início',run:()=>{if(confirm('Sair? O que não foi salvo se perde.'))location.reload();}}:{label:'Sair do teste',run:stopTest}},
       buy:(currency,offer,to)=>game!.buyItem(currency,offer,to),
+      shelter:id=>{const s=game!.shelterList().find(t=>t.id===id);return s&&{name:s.name,inside:s.inside,owner:game!.characters().find(c=>c.id===s.owner)?.name};},
       houses:{view:id=>game!.houseView(id),act:(id,action)=>{game!.houseAct(id,action);sounds.play('colocar');update();},
         stock:()=>game!.houseStock,buy:item=>{game!.buyForHouse(item);sounds.play('coletar');update();},demolish:id=>{game!.demolishHouse(id);sounds.play('colocar');update();},housed:()=>game!.housed(),low:id=>(game!.houseList().find(h=>h.id===id)?.y??0)>game!.map.height/2,
         coins:()=>game!.store?.money[economy.currencies[0]?.id??'']??0,people:()=>game!.characters().map(c=>({id:c.id,name:c.name}))},

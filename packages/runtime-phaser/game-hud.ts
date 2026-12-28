@@ -33,6 +33,8 @@ export type HudPerson={id:string;name:string;portrait?:string;activity:string;pr
 export type HudHost={
   /** Residents' houses: what each one looks like and holds. */
   houses?:HouseHost;
+  /** A tent or other one-resident shelter: its picture inside. */
+  shelter?:(id:string)=>{name:string;inside:string;owner?:string}|undefined;
   /** Project settings: colors, what the characters are called and which skills the sheet lists. */
   colors?:Colors;peopleLabel?:string;skills:{id:string;name:string;icon?:string}[];
   economy:Economy;store:()=>Store;
@@ -77,7 +79,7 @@ type BagSide='bag'|'inventory';
 /** The recipe book a cooking station opens: known recipes, and "?" up to the number of places. */
 export type CookBook={slots:number;recipes:{id:string;label:string;icon:string;image?:string;needs:{name:string;icon:string;image?:string;have:number;count:number}[];run:()=>void}[]};
 type Seed={name:string;icon:string;image?:string;count:number;run:()=>void};
-type Screen='room'|'house'|'keys'|'plant'|'cook'|'inventory'|'warehouse'|'people'|'person'|'bag'|'shop'|'pause'|'settings'|'rest';
+type Screen='room'|'house'|'keys'|'shelter'|'plant'|'cook'|'inventory'|'warehouse'|'people'|'person'|'bag'|'shop'|'pause'|'settings'|'rest';
 const categories:[string,string][]=[['all','Tudo'],['crop','Colheitas'],['material','Materiais'],['crafted','Fabricados'],['seed','Sementes'],['home','Casa']];
 const SHORTCUTS=['people','map','shop','build'];
 function hudControls():Controls{
@@ -329,6 +331,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       div('gh-hints',hint('A','Marcar'),span('gh-line small','Clique direito (Y): trancar'),button('gh-link','Marcar tudo',bagAll,hint('Y','Marcar tudo')),button('gh-link','Transferir',()=>bagMove(),hint('X','Transferir'))));
   };
   // Opened by clicking a free bench with nobody picked; the most tired come first.
+  const shelterView=()=>{const s=host.shelter?.(person);
+    return windowBox(s?.name??'Abrigo',div('gh-col',...(s?[el('img',{src:s.inside,alt:'Interior: '+s.name,style:'height:400px;object-fit:contain;image-rendering:pixelated;margin:0 auto;display:block'}),
+      el('p',{style:'text-align:center;margin:0'},s.owner?'Abrigo de '+s.owner:'Sem morador')]:[])));};
   const rest=()=>windowBox('Quem vai descansar?',
     div('gh-list',...[...host.people()].sort((a,b)=>(a.condition?.energy??1)-(b.condition?.energy??1)).map(p=>
       div('gh-row',face(p),span('gh-who',p.name,icon(mood(p),20)),div('gh-doing',span('',p.activity),bar(p.condition?.energy??1,8)),
@@ -494,10 +499,10 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       banner.replaceChildren(face(selected,40),selected.name,icon('flag',22),button('gh-cancel keys-only','Cancelar ordem',()=>{ordering='';orderOptions=[];orderStatus='';render();},icon('close',18)));
       confirm.replaceChildren(...(orderOptions.length||orderStatus?[...(orderStatus?[span('gh-grow',orderStatus)]:[]),...orderOptions.map(o=>button('gh-pill yellow',o.label,()=>guard(o.run),o.label))]:[span('gh-ok',span('gh-key light','A'),icon('check',24,'#fff'))]),button('gh-ok','Cancelar ordem',()=>{ordering='';orderOptions=[];orderStatus='';render();},span('gh-key light','B'),icon('close',24,'#fff')));
     }
-    layer.hidden=!screen;layer.classList.toggle('frosted',screen==='pause'||screen==='settings'||screen==='keys'||screen==='house'||screen==='room');
+    layer.hidden=!screen;layer.classList.toggle('frosted',screen==='shelter'||screen==='pause'||screen==='settings'||screen==='keys'||screen==='house'||screen==='room');
     decor.hidden=!decorating||!!screen;decor.classList.toggle('top',!!decorating&&!!host.houses?.low(decorating));decor.replaceChildren(...(decorating&&!screen&&host.houses?decorBar(host.houses,decorating,endDecor,()=>{drawn='';render();}):[]));
     if(screen){
-      const box=screen==='pause'&&host.menu?pauseWindow(host.menu,close,()=>open('settings'),notice):screen==='settings'?settingsWindow(close,render,notice,()=>open('keys')):screen==='house'&&host.houses?houseWindow(host.houses,person,close,()=>{drawn='';render();},where=>{if(where==='room'){openHouse();screen='room';drawn='';render();}else{const id=person;openHouse();screen=undefined;decorating=id;host.release();drawn='';render();}}):screen==='room'&&host.houses?roomWindow(host.houses,person,()=>{openHouse();screen='house';drawn='';render();},()=>{drawn='';render();}):screen==='keys'?keysWindow(()=>{cancelRebind();open('settings');},()=>{drawn='';render();},applyKeys):screen==='plant'?plantView():screen==='cook'?cookView():screen==='shop'?shopView():screen==='inventory'?inventory():screen==='warehouse'?warehouse():screen==='people'?people():screen==='bag'?bag():screen==='rest'?rest():sheet();
+      const box=screen==='pause'&&host.menu?pauseWindow(host.menu,close,()=>open('settings'),notice):screen==='settings'?settingsWindow(close,render,notice,()=>open('keys')):screen==='house'&&host.houses?houseWindow(host.houses,person,close,()=>{drawn='';render();},where=>{if(where==='room'){openHouse();screen='room';drawn='';render();}else{const id=person;openHouse();screen=undefined;decorating=id;host.release();drawn='';render();}}):screen==='room'&&host.houses?roomWindow(host.houses,person,()=>{openHouse();screen='house';drawn='';render();},()=>{drawn='';render();}):screen==='shelter'?shelterView():screen==='keys'?keysWindow(()=>{cancelRebind();open('settings');},()=>{drawn='';render();},applyKeys):screen==='plant'?plantView():screen==='cook'?cookView():screen==='shop'?shopView():screen==='inventory'?inventory():screen==='warehouse'?warehouse():screen==='people'?people():screen==='bag'?bag():screen==='rest'?rest():sheet();
       layer.replaceChildren(box,button('gh-escape','Voltar',close,span('gh-key light','B'),icon('close',22,'#fff')));
       const all=Array.from(layer.querySelectorAll<HTMLElement>('button:not(:disabled)'));
       (all.find(b=>(b.dataset.key??b.getAttribute('aria-label'))===focusKey)??layer.querySelector<HTMLElement>('.gh-cell:not(.empty),.gh-face[role=button]')??all[0])?.focus({preventScroll:true,focusVisible:keyboard} as FocusOptions);

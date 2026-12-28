@@ -22,7 +22,9 @@ export const buildingSchema=z.strictObject({
   /** Screen opened by clicking the finished building. */
   opens:z.enum(['warehouse']).optional(),
   /** A resident's house: drawn from its own choices, with a yard around it. */
-  house:z.literal(true).optional()
+  house:z.literal(true).optional(),
+  /** A one-resident shelter (a tent): its owner goes in through the front to rest; `inside` is the picture shown when clicked. Not offered in the build menu. */
+  shelter:z.strictObject({inside:z.string().startsWith('data:image/png;base64,').max(200000)}).optional()
 });
 export type Building=z.infer<typeof buildingSchema>;
 export const buildSchema=z.strictObject({
