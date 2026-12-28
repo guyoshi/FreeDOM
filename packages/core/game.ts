@@ -1,7 +1,7 @@
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
 import {accepts,buy,newStore,sell,storeSchema,transfer,exchange} from './storage.ts';
 import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
-import {areaCells,beside,buildSchema,missingFor,withBuilds,BUILD_RATES,BUILD_SKILL} from './construction.ts';
+import {areaCells,baseOf,buildSchema,doorOf,missingFor,withBuilds,BUILD_RATES,BUILD_SKILL} from './construction.ts';
 import type {Build,Building} from './construction.ts';
 import {curveSamples} from './organic-border.ts';
 import {hammerSprite} from './construction-art.ts';
@@ -538,11 +538,32 @@ export class Game{
   /** Turns one builder needs: the building's game hours at this game's day length. */
   private buildTurns(def:Building){const day=this.clock?.dayLengthMs??(this.project.routine??defaultRoutine).dayLengthMs;return Math.max(1,Math.round(def.hours/24*day/TICK_MS));}
   private areaOf(b:Build){const def=this.blueprint(b.building)!;return {x:b.x,y:b.y,w:def.w,h:def.h};}
+  private doors(){return this.builds.filter(b=>b.mapId===this.mapId).map(b=>doorOf(this.areaOf(b)));}
+  /** Whether someone can still walk to every one of these doors once `closed` cells are solid. */
+  private doorsOpen(doors:readonly Point[],closed:readonly Point[]){
+    const map=this.map,c=collisionOf(this.project,map,map.objects??[]),shut=new Set(closed.map(key));
+    const people=new Set(this.sim.state().world.entities.map(key));
+    return doors.every(door=>{
+      if(!validPoint(door,map.width,map.height)||shut.has(key(door))||!c.passable(door))return false;
+      if(!people.size)return true;
+      const seen=new Set([key(door)]),next:Point[]=[door];
+      for(let i=0;i<next.length;i++){
+        const at=next[i];if(people.has(key(at)))return true;
+        for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+          const to={x:at.x+dx,y:at.y+dy};
+          if(!seen.has(key(to))&&!shut.has(key(to))&&c.canStep(at,to)){seen.add(key(to));next.push(to);}
+        }
+      }
+      return false;
+    });
+  }
   /** Why this building cannot go with its top-left corner here; empty when it can. */
   buildProblem(building:string,at:Point):string{
     const def=this.blueprint(building),map=this.map;if(!def)return 'Construção desconhecida.';
     if(at.x<0||at.y<0||at.x+def.w>map.width||at.y+def.h>map.height)return 'Fora do mapa.';
-    const c=collisionOf(this.project,map,map.objects??[]),area={...at,w:def.w,h:def.h},cells=areaCells(area),wanted=new Set(cells.map(key));
+    const c=collisionOf(this.project,map,map.objects??[]),area={...at,w:def.w,h:def.h},cells=areaCells(baseOf(area)),wanted=new Set(cells.map(key));
+    // Nothing may stand anywhere under the drawing, but only the base needs clear ground.
+    const covered=new Set(areaCells(area).map(key));
     const solid=new Set(map.blocked.map(key));
     if(cells.some(p=>c.mask(p.x,p.y)!==0||c.slow(p.x,p.y)||solid.has(key(p))))return 'Tem um obstáculo aqui.';
     if(cells.some(p=>{const i=p.y*map.width+p.x;return !!(map.overlays?.[i]||map.details?.[i]||map.above?.[i]);}))return 'Limpe a grama alta e o caminho antes.';
@@ -551,13 +572,16 @@ export class Game{
     for(const p of map.packProps??[]){
       const art=packs.get(p.pack)?.props.find(d=>d.id===p.prop);
       const covers=art?footprintCells(art,p.x,p.y):[];
-      if(wanted.has(key(p))||covers.some(q=>wanted.has(key(q))))return 'Tem um objeto aqui.';
+      if(covered.has(key(p))||covers.some(q=>covered.has(key(q))))return 'Tem um objeto aqui.';
     }
-    if([...map.objects??[],...map.props??[],...map.links??[]].some(p=>wanted.has(key(p))))return 'Tem um objeto aqui.';
+    if(this.builds.some(b=>b.mapId===map.id&&areaCells(this.areaOf(b)).some(p=>covered.has(key(p)))))return 'Tem uma construção aqui.';
+    if([...map.objects??[],...map.props??[],...map.links??[]].some(p=>covered.has(key(p))))return 'Tem um objeto aqui.';
     if(this.sim.state().world.entities.some(e=>wanted.has(key(e))))return 'Tem alguém aqui.';
-    let open=false;
-    for(let y=at.y-1;y<=at.y+def.h&&!open;y++)for(let x=at.x-1;x<=at.x+def.w&&!open;x++)open=beside(area,{x,y})&&c.passable({x,y})&&!solid.has(key({x,y}));
-    return open?'':'Ninguém conseguiria chegar até a obra.';
+    const doors=this.doors();
+    if(doors.some(d=>covered.has(key(d))))return 'Aqui é a porta de outra construção.';
+    const door=doorOf(area);
+    if(!this.doorsOpen([door],cells))return 'A porta precisa ficar livre.';
+    return this.doorsOpen(doors,cells)?'':'Isso fecharia o caminho até outra porta.';
   }
   placeBuilding(building:string,at:Point):string{
     const problem=this.buildProblem(building,at);if(problem)throw Error(problem);
@@ -650,7 +674,7 @@ export class Game{
   private clearGround(at:Point,except?:string){
     const map=this.map,c=collisionOf(this.project,map,map.objects??[]);
     const occupied=[...map.objects??[],...map.packProps??[],...map.links??[],...this.sim.state().world.entities];
-    return validPoint(at,map.width,map.height)&&c.mask(at.x,at.y)===0&&!occupied.some(p=>key(p)===key(at)&&(!('id'in p)||p.id!==except))&&!this.planted.some(p=>p.mapId===map.id&&key(p)===key(at)&&p.id!==except);
+    return validPoint(at,map.width,map.height)&&c.mask(at.x,at.y)===0&&!this.doors().some(d=>key(d)===key(at))&&!occupied.some(p=>key(p)===key(at)&&(!('id'in p)||p.id!==except))&&!this.planted.some(p=>p.mapId===map.id&&key(p)===key(at)&&p.id!==except);
   }
   private groundMatches(at:Point){
     const map=this.map,prep=this.project.economy?.groundPreparation,i=at.y*map.width+at.x;
@@ -667,7 +691,11 @@ export class Game{
     if(!validPoint(at,map.width,map.height))throw Error('Escolha um ponto dentro do mapa.');
     const required=def.placement.requiresPlot,plot=required&&this.planted.find(p=>p.mapId===map.id&&key(p)===key(at)&&p.item===required.item&&p.stage===required.stage&&!p.remaining);
     if(required&&!plot)throw Error('Prepare este solo antes de plantar.');
+    if(this.doors().some(d=>key(d)===key(at)))throw Error('A porta precisa ficar livre.');
     if(!this.clearGround(at,plot?plot.id:undefined))throw Error('Escolha um chão livre.');
+    // What grows solid may not wall a door in either.
+    const solid=def.placement.stages.some(s=>{const art=this.project.packs?.find(p=>p.id===s.pack)?.props.find(p=>p.id===s.prop),mode=art&&(art.collision??(art.ground||art.solid===false?'none':'base'));return mode==='base'||mode==='full';});
+    if(solid&&!this.doorsOpen(this.doors(),[at]))throw Error('Isso fecharia o caminho até uma porta.');
     if(required&&!this.groundMatches(at))throw Error('Este terreno não aceita plantação.');
     const placed=this.newPlaced(item,at);
     this.changesOf();if(plot)this.planted=this.planted.filter(p=>p!==plot);

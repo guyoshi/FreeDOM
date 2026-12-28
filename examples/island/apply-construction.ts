@@ -10,6 +10,9 @@ export function addConstruction(input:unknown):Workspace{
   const w=validateWorkspace(structuredClone(input)),p=w.project,e=p.economy;
   if(!e)throw Error('O projeto não tem economia configurada.');
   p.packs??=[];if(!p.packs.some(q=>q.id===constructionPack.id))p.packs.push(parsePack(constructionPack));
+  // Projects set up before the roof became walk-behind keep the old two-row footprint.
+  const art=p.packs.find(q=>q.id===constructionPack.id)?.props.find(d=>d.id===warehouseBuilding.prop);
+  if(art)art.footprint={w:3,h:1};
   e.buildings??=[];
   if(!e.buildings.some(b=>b.id===warehouseBuilding.id)){
     e.buildings.push(structuredClone(warehouseBuilding));

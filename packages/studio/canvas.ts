@@ -114,7 +114,11 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   }
   for(const p of s.packProps??[]){
     const def=defOf(p);if(!def||def.ground)continue;
-    if(def.over)over.push(()=>drawPackProp(p));else standing.push({y:(p.y+1)*t,draw:()=>drawPackProp(p)});
+    if(def.over)over.push(()=>drawPackProp(p));else standing.push({y:(p.y+1)*t,draw(){
+      // A building turns see-through while someone is behind it.
+      const {left,top}=propBounds(def,p.x,p.y),hiding=def.category==='construcao'&&actors.some(a=>a.x+.5>left&&a.x+.5<left+def.w&&a.y+.5>top&&a.y+.5<p.y+1);
+      g.save();if(hiding)g.globalAlpha=.45;drawPackProp(p);g.restore();
+    }});
   }
   for(const e of actors)standing.push({y:(e.y+.5)*t,draw(){
     g.save();if((e as any).alpha!==undefined)g.globalAlpha=(e as any).alpha;

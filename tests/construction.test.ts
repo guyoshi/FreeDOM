@@ -27,3 +27,15 @@ test('a builder waits without materials, builds once it has them and the warehou
   assert.ok(new Game(w.project,w.rules,g.save()).buildSites()[0].done);
 });
 test('installing construction twice changes nothing',()=>{const w=make();assert.deepEqual(addConstruction(w),w);});
+
+test('the door stays free: nothing is built or planted there and it cannot be walled in',()=>{
+  const w=make(),g=new Game(w.project,w.rules),at=spot(g);g.placeBuilding('armazem',at);
+  const door={x:at.x+1,y:at.y+2};
+  assert.equal(g.buildProblem('armazem',{x:door.x-1,y:door.y}),'Aqui é a porta de outra construção.');
+  assert.ok(!g.preparationCells(door,door).length);
+});
+test('only the front row is solid; characters walk behind',()=>{
+  const w=make(),g=new Game(w.project,w.rules),at=spot(g);g.placeBuilding('armazem',at);
+  const here=(y:number)=>g.map.blocked.filter(p=>p.y===y&&p.x>=at.x&&p.x<at.x+3).length;
+  assert.equal(here(at.y),0);assert.equal(here(at.y+1),3);
+});

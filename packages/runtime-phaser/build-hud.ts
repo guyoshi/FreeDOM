@@ -1,5 +1,6 @@
 /** Construction screens of the HUD: the build menu, choosing the spot, who builds, and what each
  * site shows on the map. Plain DOM; every rule comes from the host. */
+import {baseOf} from '../core/construction.ts';
 import {button,div,el,face,icon,off,span} from './ui-kit.ts';
 import {BUILD_RATES,BUILD_SKILL} from '../core/construction.ts';
 import type {Building} from '../core/construction.ts';
@@ -161,7 +162,7 @@ export function createBuildUi(d:Deps){
     zones():Zone[]{
       const list:Zone[]=host.sites().filter(s=>!s.done).map(s=>({x:s.x,y:s.y,w:s.w,h:s.h,kind:'site',icon:s.team.length?'':'🏗️'}));
       const b=def();
-      if(mode==='placing'&&b){const at=corner(b);list.push({...at,w:b.w,h:b.h,kind:host.check(b.id,at)?'bad':'ok',icon:b.icon,image:host.art?.(b)});}
+      if(mode==='placing'&&b){const at=corner(b);list.push({...baseOf({...at,w:b.w,h:b.h}),kind:host.check(b.id,at)?'bad':'ok',icon:b.icon,image:host.art?.(b)});}
       return list;
     },
     /** A controller or key action while a build screen is up. True when it was used. */

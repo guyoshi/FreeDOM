@@ -31,18 +31,23 @@ export const BUILD_RATES=[1,.7,.5];
 export const BUILD_SKILL='construir';
 export type Area={x:number;y:number;w:number;h:number};
 export const areaCells=(a:Area):Point[]=>Array.from({length:a.w*a.h},(_,i)=>({x:a.x+i%a.w,y:a.y+Math.floor(i/a.w)}));
+/** The solid front part of a building's ground. The back rows are only roof and wall on screen:
+ * characters walk behind, and paths or grass may lie under them. */
+export const baseOf=(a:Area):Area=>{const back=Math.floor(a.h/2);return {x:a.x,y:a.y+back,w:a.w,h:a.h-back};};
+/** Where a building is entered: the cell right below the middle of its front. Always kept free. */
+export const doorOf=(a:Area):Point=>({x:a.x+Math.floor(a.w/2),y:a.y+a.h});
 /** A free cell touching a side of the area: where a builder stands. */
 export const beside=(a:Area,p:Point)=>Math.max(a.x-p.x,0,p.x-(a.x+a.w-1))+Math.max(a.y-p.y,0,p.y-(a.y+a.h-1))===1;
 export function missingFor(cost:Building['cost'],bags:readonly Record<string,number>[]):Record<string,number>{
   return Object.fromEntries(cost.map(c=>[c.item,c.count-bags.reduce((n,b)=>n+(b[c.item]??0),0)] as const).filter(x=>x[1]>0));
 }
-/** Sites and finished buildings are solid; finished ones also show their art. */
+/** The base of sites and finished buildings is solid; finished ones also show their art. */
 export function withBuilds(map:Scene,buildings:readonly Building[],builds:readonly Build[]):Scene{
   const here=builds.filter(b=>b.mapId===map.id);if(!here.length)return map;
   const blocked=[...map.blocked],packProps=[...map.packProps??[]],taken=new Set(blocked.map(p=>p.x+','+p.y));
   for(const b of here){
     const def=buildings.find(d=>d.id===b.building);if(!def)continue;
-    for(const c of areaCells({...b,w:def.w,h:def.h}))if(!taken.has(c.x+','+c.y))blocked.push(c);
+    for(const c of areaCells(baseOf({...b,w:def.w,h:def.h})))if(!taken.has(c.x+','+c.y))blocked.push(c);
     if(b.done)packProps.push({id:b.id,pack:def.pack,prop:def.prop,x:b.x+Math.floor(def.w/2),y:b.y+def.h-1});
   }
   return {...map,blocked,packProps};

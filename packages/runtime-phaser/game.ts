@@ -130,6 +130,7 @@ class Play extends Phaser.Scene{
       if(def.frames>1&&def.fps>0){let f=0;this.time.addEvent({delay:1000/def.fps,loop:true,callback:()=>{f=(f+1)%frames.length;image.setFrame(frames[f]).setDisplaySize(def.w*t,def.h*t);}});}
       // Tall standing objects behave like stamps: a character can walk behind them.
       this.art.set(p.id,[image]);
+      if(def.category==='construcao')this.props.push({image:[image],x:left,y:top,w:def.w,line});
     }
   }
   create(){
