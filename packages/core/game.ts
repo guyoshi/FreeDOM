@@ -813,7 +813,7 @@ export class Game{
     if(this.material(brush.material)?.deck)return this.bridgeProblem(brush,at);
     if(map.overlays?.[i]||this.onPath(at))return 'Já tem algo neste chão.';
     if(isWater(map,at))return 'Sobre a água só com uma ponte.';
-    if(!brush.on.includes(map.materials?.[i]??''))return 'Só dá sobre a grama do terreno.';
+    if(!brush.on.includes(map.materials?.[i]??''))return 'Este chão não aceita '+(brush.name??'isso').toLowerCase()+'.';
     // A path may run under a fence or gate; grass needs the cell to itself.
     const standing=this.plantedPiece(at),under=/caminho/.test(brush.material)&&!!standing&&this.project.economy!.items.find(p=>p.id===standing.item)!.piece!.shape!=='single';
     if(!under&&!this.clearGround(at))return 'Escolha um chão livre.';

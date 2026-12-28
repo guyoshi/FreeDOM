@@ -28,7 +28,7 @@ test('o terreno é fixo: nada sobre água ou areia, e Y não apaga o que é do m
   addIslandTerrain(e,w.project.packs);e.inventory.start!.pedra=10;
   const g=new Game(w.project,w.rules),{width,materials,overlays}=g.map,at=(i:number)=>({x:i%width,y:Math.floor(i/width)});
   for(const [i,m] of materials!.entries())if(m!=='ilha:grama'){
-    assert.ok(g.pieceProblem('piso-caminho',at(i)),m);assert.ok(g.pieceProblem('piso-grama-alta',at(i)),m);
+    if(m!=='ilha:areia')assert.ok(g.pieceProblem('piso-caminho',at(i)),m);assert.ok(g.pieceProblem('piso-grama-alta',at(i)),m);
   }
   const own=overlays!.findIndex(v=>v==='ilha:grama-alta');
   assert.equal(g.removePiece(at(own)),false);assert.equal(g.map.overlays![own],'ilha:grama-alta');

@@ -40,6 +40,25 @@ function scratchCanvas(index:number,width:number,height:number){
   const x=c.getContext('2d')!;x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='source-over';x.clearRect(0,0,width,height);x.imageSmoothingEnabled=false;
   return {c,x};
 }
+const isSand=(ref:string|undefined)=>!!ref&&/:(areia|sand)$/.test(ref);
+let grain:HTMLCanvasElement|undefined;
+/** Speckles of uneven strength, always the same ones. */
+function sandGrain(){
+  if(grain)return grain;
+  grain=document.createElement('canvas');grain.width=grain.height=96;
+  const x=grain.getContext('2d')!;let seed=7;const next=()=>(seed=(seed*48271)%2147483647)/2147483647;
+  for(let py=0;py<96;py+=3)for(let px=0;px<96;px+=3){x.fillStyle='rgba(0,0,0,'+(.2+.65*next()).toFixed(2)+')';x.fillRect(px,py,3,3);}
+  return grain;
+}
+/** Thins what was drawn on `c` where the ground is sand, easing in over about a cell. */
+function mixIntoSand(c:CanvasRenderingContext2D,ground:readonly string[],width:number,height:number,t:number){
+  const mask=scratchCanvas(4,width,height),pixels=mask.x.createImageData(width,height);
+  ground.forEach((ref,i)=>{if(isSand(ref))pixels.data[i*4+3]=255;});mask.x.putImageData(pixels,0,0);
+  const fade=scratchCanvas(5,width*t,height*t),x=fade.x;
+  x.imageSmoothingEnabled=true;x.drawImage(mask.c,0,0,width*t,height*t);
+  x.globalCompositeOperation='source-in';x.fillStyle=x.createPattern(sandGrain(),'repeat')!;x.fillRect(0,0,width*t,height*t);
+  c.save();c.globalCompositeOperation='destination-out';c.drawImage(fade.c,0,0,width*t,height*t);c.restore();
+}
 export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,imageOf:(src:string)=>CanvasImageSource|undefined,now:number,hidden:readonly string[]=[]){
   const t=s.tileSize;
   const drawTile=(src:string,columns:number,size:number,index:number,x:number,y:number)=>{
@@ -150,8 +169,12 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
       // With curves the whole material is one shape, drawn the first time it shows up.
       if(shaped.has(ref))return;shaped.add(ref);
       const fill=patternOf(ref);if(!fill)return;
-      g.save();traceLoops(g,outlines(s.width,s.height,(x,y)=>over[y*s.width+x]===ref,curvedOver.at,3),t);
-      feather(g,fill,t);g.fillStyle=fill;g.fill();g.restore();
+      const loops=outlines(s.width,s.height,(x,y)=>over[y*s.width+x]===ref,curvedOver.at,3);
+      const paint=(c:CanvasRenderingContext2D,f:CanvasPattern)=>{c.save();traceLoops(c,loops,t);feather(c,f,t);c.fillStyle=f;c.fill();c.restore();};
+      if(!over.some((o,i)=>o===ref&&isSand(grid[i]))){paint(g,fill);return;}
+      // On the beach the path mixes with the sand instead of covering it.
+      const w=s.width*t,h=s.height*t,layer=scratchCanvas(3,w,h),own=patternOf(ref,layer.x);if(!own){paint(g,fill);return;}
+      paint(layer.x,own);mixIntoSand(layer.x,grid,s.width,s.height,t);g.drawImage(layer.c,0,0,w,h);
     });
   // Bridges go over everything on the ground, painted paths and spline paths alike.
   const bridges=()=>{

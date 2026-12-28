@@ -277,7 +277,7 @@ Grade de ícones em cima, detalhes embaixo. Três posições fixas: espaço, tem
 
 Pintados arrastando no menu Construir (`economy.terrain`): Caminho (1 pedra por quadrado, aba Cercas e caminhos) e Grama alta (grátis, aba Decoração). Bordas suaves. Y remove e devolve o material; só remove o que o jogador pintou. O caminho passa sob cerca e portão.
 
-**Regra:** o terreno do mapa (areia, grama, rios, mar) é fixo. Pincéis só cobrem a grama do terreno (`on`). Sobre a água só se passa de ponte.
+**Regra:** o terreno do mapa (areia, grama, rios, mar) é fixo. Pincéis só cobrem os materiais listados em `on`: grama alta na grama; caminho na grama e na areia, onde fica meio transparente e granulado, misturado à areia. Sobre a água só se passa de ponte.
 
 ## Ponte
 
