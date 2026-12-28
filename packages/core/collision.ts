@@ -2,12 +2,12 @@
 import {key} from './model.ts';
 import {parseRef} from './tileset.ts';
 import {footprintCells} from './tileset-pack.ts';
+import {footBox,gridFoot} from './movement.ts';
 import type {Project,Scene,Point} from './model.ts';
 import type {TileProps} from './tileset.ts';
 export const FULL=0xffff;
-const CENTER=[5,6,9,10];
 export type Collision={mask(x:number,y:number):number;edges(x:number,y:number):number;slow(x:number,y:number):boolean;
-  passable(p:Point):boolean;canStep(from:Point,to:Point):boolean;boxFree(x0:number,y0:number,x1:number,y1:number):boolean};
+  passable(p:Point):boolean;canStep(from:Point,to:Point):boolean;canCross(from:Point,to:Point):boolean;boxFree(x0:number,y0:number,x1:number,y1:number):boolean};
 export function collisionOf(project:Project,scene:Scene=project.scene,solid:readonly Point[]=[]):Collision{
   const {width,height}=scene,size=width*height;
   const masks=new Uint16Array(size),edges=new Uint8Array(size),slow=new Uint8Array(size);
@@ -52,19 +52,12 @@ export function collisionOf(project:Project,scene:Scene=project.scene,solid:read
   const inside=(x:number,y:number)=>x>=0&&y>=0&&x<width&&y<height;
   const mask=(x:number,y:number)=>inside(x,y)?masks[y*width+x]:FULL;
   const edge=(x:number,y:number)=>inside(x,y)?edges[y*width+x]:0;
-  // A character needs at least half of the cell centre to stand on it.
-  const passable=(p:Point)=>inside(p.x,p.y)&&CENTER.filter(b=>mask(p.x,p.y)&(1<<b)).length<=2;
-  const canStep=(a:Point,b:Point)=>{
+  // Crossing the cell boundary for free motion: precise feet are checked separately.
+  const canCross=(a:Point,b:Point)=>{
     const dx=b.x-a.x,dy=b.y-a.y;
-    if(Math.abs(dx)+Math.abs(dy)!==1||!passable(b))return false;
+    if(Math.abs(dx)+Math.abs(dy)!==1||!inside(b.x,b.y))return false;
     const out=dy===-1?1:dx===1?2:dy===1?4:8,back=out===1?4:out===4?1:out===2?8:2;
-    if(edge(a.x,a.y)&out||edge(b.x,b.y)&back)return false;
-    // Some lane across the shared side must be open in both cells.
-    for(let i=0;i<4;i++){
-      const from=dx===1?i*4+3:dx===-1?i*4:dy===1?12+i:i,to=dx===1?i*4:dx===-1?i*4+3:dy===1?i:12+i;
-      if(!(mask(a.x,a.y)&(1<<from))&&!(mask(b.x,b.y)&(1<<to)))return true;
-    }
-    return false;
+    return !(edge(a.x,a.y)&out||edge(b.x,b.y)&back);
   };
   /** Free movement: every quarter touched by the box (in cell units) must be open. */
   const boxFree=(x0:number,y0:number,x1:number,y1:number)=>{
@@ -74,7 +67,17 @@ export function collisionOf(project:Project,scene:Scene=project.scene,solid:read
     }
     return true;
   };
-  return {mask,edges:edge,slow:(x,y)=>inside(x,y)&&!!slow[y*width+x],passable,canStep,boxFree};
+  // Grid movements use the same feet as free movement; cover the entire straight step,
+  // not just any open quarter on either side of the border.
+  const passable=(p:Point)=>inside(p.x,p.y)&&boxFree(...footBox(gridFoot(p)));
+  const canStep=(a:Point,b:Point)=>{
+    if(!canCross(a,b)||!passable(b))return false;
+    const u=footBox(gridFoot(a)),v=footBox(gridFoot(b));
+    // An actor authored inside an obstacle may leave it, but never enter a blocked destination.
+    if(!passable(a))return true;
+    return boxFree(Math.min(u[0],v[0]),Math.min(u[1],v[1]),Math.max(u[2],v[2]),Math.max(u[3],v[3]));
+  };
+  return {mask,edges:edge,canCross,slow:(x,y)=>inside(x,y)&&!!slow[y*width+x],passable,canStep,boxFree};
 }
 export const blockedKeys=(c:Collision,width:number,height:number)=>{
   const set=new Set<string>();

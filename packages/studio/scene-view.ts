@@ -9,7 +9,7 @@ import {history,scene,maps,openMap} from './store.ts';
 import {h,iconButton,select} from './dom.ts';
 import {drawScene,cellAt,tileColor,drawTile} from './canvas.ts';
 import {tilePicker,selection} from './art-view.ts';
-import {materialTile,propPlace,isOverlay,splitLayers} from '../core/tileset-pack.ts';
+import {materialTile,propPlace,isOverlay,splitLayers,propBounds} from '../core/tileset-pack.ts';
 import type {PropDef,TilesetPack,PropPlace} from '../core/tileset-pack.ts';
 import {icon} from './icons.ts';
 import {eventPicker,behaviorFields} from './cast-view.ts';
@@ -85,7 +85,7 @@ export function sceneView(app:App):Node[]{
         if(found&&image){
           const img=new Image();img.src=image.src;
           if(img.complete&&img.naturalWidth){g.globalAlpha=.55;const ts=found.pack.tileSize;
-            g.drawImage(img,found.def.x*ts,found.def.y*ts,found.def.w*ts,found.def.h*ts,(hover.x-Math.floor(found.def.w/2))*t,(hover.y-found.def.h+1)*t,found.def.w*t,found.def.h*t);g.globalAlpha=1;}
+            g.drawImage(img,found.def.x*ts,found.def.y*ts,found.def.w*ts,found.def.h*ts,propBounds(found.def,hover.x,hover.y).left*t,propBounds(found.def,hover.x,hover.y).top*t,found.def.w*t,found.def.h*t);g.globalAlpha=1;}
         }
         const fw=found?.def.footprint.w??1,fh=found?.def.footprint.h??1;
         g.strokeStyle=propAt(hover.x,hover.y)?'#e0304f':'#3f9a55';g.lineWidth=2/scale;

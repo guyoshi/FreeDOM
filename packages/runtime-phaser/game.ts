@@ -17,6 +17,7 @@ import type {Point} from '../core/model.ts';
 import {mobileEnabled} from '../core/model.ts';
 import {Input,dialogInput,touchPad} from './input.ts';
 import {parseRef} from '../core/tileset.ts';
+import {propBounds} from '../core/tileset-pack.ts';
 import {EventCancelled,EventRunner} from '../core/events.ts';
 import type {EventPort} from '../core/events.ts';
 import {history} from '../studio/store.ts';
@@ -99,7 +100,7 @@ class Play extends Phaser.Scene{
   private head(entityId:string){
     const a=this.actors.get(entityId);if(!a)return;
     const cam=this.cameras.main,canvas=this.game.canvas.getBoundingClientRect(),k=canvas.width/this.scale.width,t=this.session.map.tileSize;
-    const top=a.look?a.look.height-t*.34:t*.4;
+    const top=a.look?a.look.height:t*.6;
     const screenY=(y:number)=>canvas.top+(y-cam.worldView.y)*cam.zoom*k;
     // A balloon that has to open downwards also clears whoever stands just under the speaker.
     const under=[...this.actors.values()].filter(o=>Math.abs(o.body.x-a.body.x)<t*2&&o.body.y>=a.body.y&&o.body.y-a.body.y<t*2.5);
@@ -123,11 +124,10 @@ class Play extends Phaser.Scene{
       const pack=packs.get(p.pack),def=pack?.props.find(d=>d.id===p.prop);if(!pack||!def)continue;
       const key=packKey(pack.id,def.image),texture=this.textures.get(key),ts=pack.tileSize;
       const frames=Array.from({length:def.frames},(_,f)=>{const name=def.id+':'+f;if(!texture.has(name))texture.add(name,0,(def.x+f*def.w)*ts,def.y*ts,def.w*ts,def.h*ts);return name;});
-      const left=p.x-Math.floor(def.w/2),line=(p.y+1)*t,depth=def.ground?-8.5:def.over?OVER+3:line;
-      const image=lit(this.add.image(left*t,(p.y-def.h+1)*t,key,frames[0]).setOrigin(0).setDisplaySize(def.w*t,def.h*t).setDepth(depth));
+      const {left,top,bottom}=propBounds(def,p.x,p.y),line=bottom*t,depth=def.ground?-8.5:def.over?OVER+3:line;
+      const image=lit(this.add.image(left*t,top*t,key,frames[0]).setOrigin(0).setDisplaySize(def.w*t,def.h*t).setDepth(depth));
       if(def.frames>1&&def.fps>0){let f=0;this.time.addEvent({delay:1000/def.fps,loop:true,callback:()=>{f=(f+1)%frames.length;image.setFrame(frames[f]).setDisplaySize(def.w*t,def.h*t);}});}
       // Tall standing objects behave like stamps: a character can walk behind them.
-      if(!def.ground&&!def.over&&def.h>1)this.props.push({image:[image],x:left,y:p.y-def.h+1,w:def.w,line});
       this.art.set(p.id,[image]);
     }
   }
@@ -288,7 +288,7 @@ class Play extends Phaser.Scene{
   }
   private characterAt(x:number,y:number){
     const t=this.session.map.tileSize;
-    return [...this.actors].filter(([id,a])=>(this.session.observer||id!==this.session.playerId)&&a.body.visible&&Math.abs(x-a.body.x)<t*.45&&y>a.body.y-t*.65&&y<a.body.y+t*.5)
+    return [...this.actors].filter(([id,a])=>(this.session.observer||id!==this.session.playerId)&&a.body.visible&&Math.abs(x-a.body.x)<t*.45&&y>a.body.y-(a.look?.height??t*.6)&&y<a.body.y+t*.15)
       .sort((a,b)=>b[1].body.y-a[1].body.y)[0]?.[0];
   }
   private dismiss(){this.chosen?.menu.destroy();this.chosen=undefined;this.session.attend(null);this.refresh();}
@@ -340,11 +340,11 @@ class Play extends Phaser.Scene{
         const pose=animationPose(acting.name,Math.min(1,(now-acting.start)/Math.max(1,acting.ms)));
         a.art.setPosition(pose.dx*t,a.home.y+pose.dy*t).setAngle(pose.angle).setScale(a.home.sx*pose.scale,a.home.sy*pose.scale);
       }
-      a.body.setDepth(a.body.y+t*.3);
+      a.body.setDepth(a.body.y);
     }
     if(this.chosen){
       const a=this.actors.get(this.chosen.id);
-      if(a&&this.session.attending===this.chosen.id)this.chosen.menu.setPosition(a.body.x,a.body.y-t*.58);else this.dismiss();
+      if(a&&this.session.attending===this.chosen.id)this.chosen.menu.setPosition(a.body.x,a.body.y-(a.look?.height??t*.6)-t*.1);else this.dismiss();
     }
   }
   private use(){
@@ -377,13 +377,13 @@ class Play extends Phaser.Scene{
       const px=(c.x+.5)*t,py=(c.y+.5)*t;
       if(!a){
         const style={fontSize:'6px',color:'#ffffff',stroke:'#211d3a',strokeThickness:1.5,resolution:screen.zoom};
-        const model=this.session.modelOf(c.id),look=model&&createCharacter(this,model,t*.34);
-        const top=look?look.height-t*.34:t*.45;
-        const name=this.add.text(0,t*.5,c.name,style).setOrigin(.5),label=this.add.text(0,-top-t*.3,'',style).setOrigin(.5);
+        const model=this.session.modelOf(c.id),look=model&&createCharacter(this,model,0);
+        const top=look?look.height:t*.6;
+        const name=this.add.text(0,t*.18,c.name,style).setOrigin(.5),label=this.add.text(0,-top-t*.3,'',style).setOrigin(.5);
         const bar=this.add.rectangle(-t*.4,-top-t*.1,0,5,0x4fd67a).setOrigin(0,.5);
         const mine=c.id===this.session.playerId;
-        const figure=look?look.sprite:this.add.sprite(0,-t*.05,placeholder(this,'freedom:actor:'+(mine?'player':'other'),32,'#ffd9b0',mine?'#ffc94d':'#211d3a',true)).setDisplaySize(t*.6,t*.6);
-        const body=this.add.container(px,py,[this.add.ellipse(0,t*.3,t*.55,t*.2,0x211d3a,.35),this.effects.lightable(figure),name,label,bar]).setDepth(py+t*.3);
+        const figure=look?look.sprite:this.add.sprite(0,-t*.3,placeholder(this,'freedom:actor:'+(mine?'player':'other'),32,'#ffd9b0',mine?'#ffc94d':'#211d3a',true)).setDisplaySize(t*.6,t*.6);
+        const body=this.add.container(px,py,[this.add.ellipse(0,-t*.04,t*.44,t*.16,0x211d3a,.35),this.effects.lightable(figure),name,label,bar]).setDepth(py);
         a={body,label,name,bar,art:figure,home:{y:figure.y,sx:figure.scaleX,sy:figure.scaleY},look,x:c.x,y:c.y,facing:'down',until:0};this.actors.set(c.id,a);
         look?.show('idle','down');
       }else if(c.id===this.session.playerId&&!this.session.observer&&!this.runner.active){
@@ -406,7 +406,7 @@ class Play extends Phaser.Scene{
       a.label.setText(c.label);a.bar.width=t*.8*c.progress;
     }
     for(const p of this.props){
-      const hiding=list.some(c=>c.x+.5>p.x&&c.x+.5<p.x+p.w&&(c.y+.8)*t<p.line&&c.y+.5>p.y);
+      const hiding=list.some(c=>c.x+.5>p.x&&c.x+.5<p.x+p.w&&(c.y+.5)*t<p.line&&c.y+.5>p.y);
       for(const i of p.image)i.setAlpha(hiding?.55:1);
     }
   }

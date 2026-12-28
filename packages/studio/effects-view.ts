@@ -91,12 +91,12 @@ class Lab extends Phaser.Scene{
   const block=this.placeholder('freedom:preview:object','#a77b4c',false),person=this.placeholder('freedom:preview:person','#efc692',true);
   for(const o of (map.objects??[]).slice(0,2000))this.art.set(o.id,lit(this.add.image((o.x+.5)*t,(o.y+.5)*t,block).setDisplaySize(t*.7,t*.7).setDepth((o.y+.8)*t)));
   for(const e of map.entities.slice(0,2000)){
-   const model=project.characters?.find(m=>m.id===e.model),look=model&&createCharacter(this,model,t*.34);
+   const model=project.characters?.find(m=>m.id===e.model),look=model&&createCharacter(this,model,0);
    look?.show('idle','down');
-   const body=look?look.sprite:this.add.image(0,0,person).setDisplaySize(t*.56,t*.56);
+   const body=look?look.sprite:this.add.image(0,-t*.28,person).setDisplaySize(t*.56,t*.56);
    this.art.set(e.id,lit(body));
    const label=this.add.text(0,t*.28,e.name,{fontSize:'12px',color:'#ffffff',stroke:'#273a36',strokeThickness:3}).setOrigin(.5,0);
-   this.people.set(e.id,this.add.container((e.x+.5)*t,(e.y+.5)*t,[body,label]).setDepth((e.y+.8)*t));
+   this.people.set(e.id,this.add.container((e.x+.5)*t,(e.y+.5)*t,[body,label]).setDepth((e.y+.5)*t));
   }
   if(this.alternate)this.add.text(12,12,'Cena B · teste de transição',{fontSize:'14px',backgroundColor:'#142c31'}).setScrollFactor(0).setDepth(300);
   this.moveKeys=this.input.keyboard?.addKeys('W,A,S,D,UP,LEFT,DOWN,RIGHT') as Record<string,Phaser.Input.Keyboard.Key>|undefined;

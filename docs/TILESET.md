@@ -36,12 +36,18 @@ Grama, areia, caminho, água, pedra etc. são **materiais**, não tiles soltos.
 transparência, em camada própria sobre o chão.
 
 - Retângulo em tiles dentro da imagem, âncora na base central.
-- `footprint`: área de chão ocupada; só bloqueia se `solid` for verdadeiro.
+- `footprint`: área de chão ocupada; `collision: base` bloqueia a metade inferior, `full` toda a área, `none` deixa passar e `pass` abre o piso por baixo. Máscaras manuais 4×4 continuam disponíveis.
 - Posição: `ground` = enfeite no chão (pintado com o Pincel, sempre
   atravessável); padrão = em pé (o personagem passa por trás); `over` =
   sempre por cima. Editável no Studio, em **Comportamento**.
 - Ordenado contra personagens pela linha da base (passa atrás da copa,
   na frente do tronco); `over` força sempre por cima (telhado).
+- A arte é centralizada na área física do objeto, inclusive quando a copa tem
+  largura par e a base largura ímpar. O ponto do personagem representa os pés
+  (centro inferior); sua caixa física mede 0,44 × 0,18 tile, acima desse ponto.
+  Só os pés colidem: corpo e cabeça podem sobrepor a arte do cenário e outros
+  personagens. Movimento livre, caminhos de NPCs e ordenação visual usam a
+  mesma referência; o save preserva a posição fracionária do jogador.
 - `frames`/`fps` também valem aqui (fogueira, flores balançando).
 
 ## Caminhos em curva

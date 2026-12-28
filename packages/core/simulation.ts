@@ -7,6 +7,7 @@ import {key,validateProject,enteredRegions} from './model.ts';
 import type {Project,Point,SceneObject,WorldState,Command} from './model.ts';
 import {findPath} from './pathfinding.ts';
 import {collisionOf,blockedKeys} from './collision.ts';
+import {footBox} from './movement.ts';
 import type {Collision} from './collision.ts';
 import {rulesSchema} from './rules.ts';
 import type {Rules,Interaction} from './rules.ts';
@@ -101,9 +102,10 @@ export class Simulation{
     return {state:o.progress?'working':'walking',progress:a?Math.min(1,o.progress/(a.work*10)):0,label:a?.label??''};
   }
   /** Direct control (player input): cancels the character's orders and moves it to a free cell. */
-  place(agentId:string,to:Point):boolean{
+  place(agentId:string,to:Point,preciseFoot?:Point):boolean{
     const world=this.world.snapshot(),me=world.entities.find(e=>e.id===agentId);
-    if(!me||!this.collision.passable(to)||world.entities.some(e=>e.id!==agentId&&key(e)===key(to)))return false;
+    const safe=preciseFoot?Math.floor(preciseFoot.x)===to.x&&Math.floor(preciseFoot.y)===to.y&&this.collision.boxFree(...footBox(preciseFoot)):this.collision.passable(to);
+    if(!me||!safe||world.entities.some(e=>e.id!==agentId&&key(e)===key(to)))return false;
     for(const o of [...this.queue.orders])if((o.assignee??o.input.agentId)===agentId)this.queue.cancel(o.seq);
     me.x=to.x;me.y=to.y;
     this.world=new World({...this.project,scene:{...this.project.scene,blocked:[...new Map([...this.project.scene.blocked,...this.objects.values()].map(p=>[key(p),{x:p.x,y:p.y}])).values()]}},world);
