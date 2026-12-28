@@ -97,7 +97,7 @@ Referência: editor de eventos (Game Event) do projeto Animals.
 `move.to`, `move.route` (`up`, `down`, `left`, `right` e diagonais como `up-left`), `move.face`, `move.jump`, `move.teleport`, `map.transfer` (deve ser a última ação). `x`/`y` são em blocos. `wait: true` espera chegar.
 
 ## Efeitos sob medida
-Os comandos prontos servem para montar rápido; quando o pedido vai além deles (ex.: fade com metade da tela em preto e branco), escrever um arquivo em `packages/extensions/` (contrato em `types.ts`, exemplo `half-gray-fade.ts`) e chamar com `custom.run`; `custom.clear` remove. O efeito aparece sozinho no editor, com seus ajustes. Antes, combinar as ações existentes; o que for reutilizável e geral deve virar ação do catálogo.
+Os comandos prontos servem para montar rápido; quando o pedido vai além deles, escrever um arquivo em `packages/extensions/` (contrato em `types.ts`) e chamar com `custom.run`; `custom.clear` remove. O efeito aparece sozinho no editor, com seus ajustes. Antes, combinar as ações existentes; o que for reutilizável e geral deve virar ação do catálogo.
 
 
 ## Cena, itens e lógica extra (27/12/2026)

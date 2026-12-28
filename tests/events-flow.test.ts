@@ -8,7 +8,8 @@ import {movementPort} from '../packages/core/event-movement.ts';
 import {previewPort} from '../packages/studio/preview-port.ts';
 import {activePage} from '../packages/core/pages.ts';
 import {resolveParams} from '../packages/extensions/types.ts';
-import halfGray from '../packages/extensions/half-gray-fade.ts';
+import type {Extension} from '../packages/extensions/types.ts';
+const sample:Extension={name:'exemplo',title:'Exemplo',description:'',params:{side:'left',share:.5},async run(){}};
 const quiet={showDialogue:async()=>{}};
 const world=(pages:unknown)=>{
   const w=newGame('blank','E',12,10);
@@ -54,7 +55,7 @@ test('side by side runners do not undo each other',async()=>{
   assert.deepEqual([...runner.read().keys()].sort(),['a','b']);
 });
 test('custom effects validate their parameters',()=>{
-  assert.equal(resolveParams(halfGray,{side:'right'}).share,.5);
-  assert.throws(()=>resolveParams(halfGray,{share:'muito'}));
-  assert.throws(()=>resolveParams(halfGray,{other:1}));
+  assert.equal(resolveParams(sample,{side:'right'}).share,.5);
+  assert.throws(()=>resolveParams(sample,{share:'muito'}));
+  assert.throws(()=>resolveParams(sample,{other:1}));
 });

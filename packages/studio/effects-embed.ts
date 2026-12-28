@@ -83,7 +83,7 @@ export function effectsView(app:App):Node[]{
  const add=()=>{const id=free('efeito-'+(kind==='screen'?'tela':'acao'),used);
   const first:DraftStep=kind==='screen'?{action:'filter.set',filter:'vignette',strength:.4}:{action:'particles.burst',entityId:EFFECT_TARGET,count:20,color:'#ffe66b'};
   chosen=id;step=0;commit(d=>{d.recipes.push({id,steps:[first]});});};
- const ask=h('textarea',{rows:3,placeholder:kind==='screen'?'Ex.: metade da tela em preto e branco, sumindo aos poucos':'Ex.: folhas caindo em volta de quem colheu',ariaLabel:'Pedir para a IA'});
+ const ask=h('textarea',{rows:3,placeholder:kind==='screen'?'Ex.: entardecer alaranjado, escurecendo aos poucos':'Ex.: folhas caindo em volta de quem colheu',ariaLabel:'Pedir para a IA'});
  const copyAsk=async()=>{
   if(!ask.value.trim())return say('Escreva o que você quer primeiro.');
   const text=`No projeto FreeDOM "${doc.project.title}" (${doc.project.id}), crie um efeito de ${kind==='screen'?'tela':'ação'}: ${ask.value.trim()}\n`+
