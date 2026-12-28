@@ -2,6 +2,7 @@
 import {findRecipe} from '../core/builtin-effects.ts';
 import {mountHud} from '../runtime-phaser/game-hud.ts';
 import '../runtime-phaser/game-hud.css';
+import {taggedAt,isTagged} from '../core/tags.ts';
 import {Game} from '../core/game.ts';
 import type {GameEvent,GameSave} from '../core/game.ts';
 import {skillLevel} from '../core/simulation.ts';
@@ -126,7 +127,7 @@ export function simView(app:App):Node[]{
     const g=game!,state=g.sim.state();draw();
     logList.replaceChildren(...log.slice(-6).reverse().map(l=>h('li',{},l)));
     if(!state.agents[selected])selected=g.playerId;
-    const agent=state.agents[selected],object=g.map.objects?.find(o=>o.id===target),type=doc.rules.objectTypes.find(t=>t.id===object?.type);
+    const agent=state.agents[selected],object=g.map.objects?.find(o=>o.id===target),type=g.rules.objectTypes.find(t=>t.id===object?.type);
     const give=(fn:()=>void)=>{try{fn();update();}catch(e){app.message(e);}};
     info.replaceChildren(
       h('h2',{},`${names().get(selected)??''} · mapa ${g.mapId}`),h('p',{className:'muted'},`turno ${state.world.tick}`),
@@ -269,13 +270,19 @@ export function simView(app:App):Node[]{
     // Hit test against what is drawn: the sprite is taller than its cell and may be mid-step.
     const who=g.characters().filter(c=>!c.hidden).map(c=>({id:c.id,at:shown.get(c.id)??c}))
       .filter(c=>Math.abs(x-c.at.x-.5)<.45&&y>c.at.y-.15&&y<c.at.y+1).sort((a,b)=>b.at.y-a.at.y)[0];
-    const object=g.map.objects?.find(o=>key(o)===key(p));
+    // Tagged art is picked by any cell it covers, not only its base.
+    const art=taggedAt(doc.project,g.map,p),object=g.map.objects?.find(o=>o.id===art)??g.map.objects?.find(o=>key(o)===key(p));
     if(who&&(g.observer||who.id!==g.playerId)){selected=who.id;choose(who.id);}
     else{
       // A click that only closes the buttons gives no new order.
       const closing=!!bubble,chosen=g.attending;release();
       if(who)selected=who.id;
-      else if(object)target=object.id;
+      else if(object){
+        target=object.id;
+        // Tagged art: the character picked goes and uses it.
+        const use=isTagged(object)?g.rules.objectTypes.find(t=>t.id===object.type)?.interactions[0]:undefined;
+        if(use&&g.observer&&chosen){try{g.sim.order({kind:'interact',agentId:chosen,objectId:object.id,interaction:use.id,priority:100});log.push(use.label+'…');}catch(err){app.message(err);}}
+      }
       // Without a controlled character, the one picked walks to where you click.
       else if(g.observer){if(chosen){try{g.direct(chosen,p);}catch(err){app.message(err);}}}
       else if(orders&&!closing){try{g.sim.order({kind:'move',agentId:selected,x:p.x,y:p.y,priority});}catch(err){app.message(err);}}

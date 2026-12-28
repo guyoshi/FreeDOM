@@ -1,4 +1,5 @@
 /** Portable, JSON-serializable project data. No renderer imports. */
+import {isTagged} from './tags.ts';
 import * as z from 'zod';
 import {tilesetSchema} from './tileset.ts';
 import {tilesetPackSchema} from './tileset-pack.ts';
@@ -151,8 +152,8 @@ function validateScene(s:z.infer<typeof sceneSchema>){
   }
   const objectIds=new Set<string>(),objectCells=new Set<string>();
   for(const o of s.objects??[]){
-    if(!validPoint(o,width,height)||objectIds.has(o.id)||objectCells.has(key(o))||cells.has(key(o)))throw Error('Invalid/duplicate object: '+o.id);
-    objectIds.add(o.id);objectCells.add(key(o));
+    if(!validPoint(o,width,height)||objectIds.has(o.id)||!isTagged(o)&&(objectCells.has(key(o))||cells.has(key(o))))throw Error('Invalid/duplicate object: '+o.id);
+    objectIds.add(o.id);if(!isTagged(o))objectCells.add(key(o));
   }
   const regionIds=new Set<string>();
   for(const r of s.regions??[]){

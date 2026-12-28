@@ -8,7 +8,9 @@ export const tilePropsSchema=z.strictObject({
   edges:int.min(0).max(15).optional(),
   /** Always drawn above characters. */
   over:z.boolean().optional(),
-  tag:z.enum(['slow']).optional()
+  tag:z.enum(['slow']).optional(),
+  /** What the art can be used for (see tags.ts). */
+  tags:z.array(z.enum(['cortavel','mineravel','coletavel'])).max(8).optional()
 });
 export const tilesetSchema=z.strictObject({
   id:z.string().regex(/^[a-z][a-z0-9]{0,30}$/),name:z.string().min(1).max(60),

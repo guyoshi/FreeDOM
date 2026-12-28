@@ -5,7 +5,7 @@ const PAD=2;
 
 /** Closed outlines around the cells where `inside` is true, in tile units.
  * `smooth` 0 keeps the grid shape (barely rounded), 1 turns stairs into long curves. */
-export function outlines(width:number,height:number,inside:(x:number,y:number)=>boolean,smooth:number):Point2[][]{
+export function outlines(width:number,height:number,inside:(x:number,y:number)=>boolean,smooth:number,detail=1):Point2[][]{
   const at=(x:number,y:number)=>x>=-PAD&&y>=-PAD&&x<width+PAD&&y<height+PAD&&inside(Math.max(0,Math.min(width-1,x)),Math.max(0,Math.min(height-1,y)));
   // Directed sides between inside and outside cells; two cells touching by a corner give two exits.
   const next=new Map<string,Point2[]>();
@@ -23,6 +23,9 @@ export function outlines(width:number,height:number,inside:(x:number,y:number)=>
       const to=list.pop()!;if(!list.length)next.delete(key);
       points.push(to);key=to[0]+','+to[1];
     }
+    // More points per side make the rounding tighter, so thin shapes (paths) do not vanish.
+    if(detail>1)points=points.flatMap((p,i)=>{const b=points[(i+1)%points.length];
+      return Array.from({length:detail},(_,k):Point2=>[p[0]+(b[0]-p[0])*k/detail,p[1]+(b[1]-p[1])*k/detail]);});
     for(let pass=0;pass<passes;pass++)points=points.map((p,i)=>{
       const a=points[(i-1+points.length)%points.length],b=points[(i+1)%points.length];
       return [(a[0]+2*p[0]+b[0])/4,(a[1]+2*p[1]+b[1])/4];
@@ -44,4 +47,25 @@ export function nestingOrder(cells:readonly string[],width:number,height:number,
     return own?wet/own:0;
   };
   return [...land].sort((a,b)=>exposure(b)-exposure(a));
+}
+
+type XY={x:number;y:number};
+/** The same curve the renderer draws through the points of a path, as samples. */
+export function curveSamples(points:readonly XY[],steps=16):Point2[]{
+  const out:Point2[]=[];
+  for(let i=0;i<points.length-1;i++){
+    const p0=points[Math.max(0,i-1)],p1=points[i],p2=points[i+1],p3=points[Math.min(points.length-1,i+2)];
+    for(let k=0;k<=steps;k++){
+      const t=k/steps,u=1-t;
+      const at=(a:number,b:number,c:number,d:number)=>u*u*u*b+3*u*u*t*(b+(c-a)/6)+3*u*t*t*(c-(d-b)/6)+t*t*t*c;
+      out.push([at(p0.x,p1.x,p2.x,p3.x),at(p0.y,p1.y,p2.y,p3.y)]);
+    }
+  }
+  return out;
+}
+/** Path ends that touch no other path: these fade out instead of stopping short. */
+export function freeEnds(paths:readonly {width:number;points:readonly XY[]}[]):XY[]{
+  const curves=paths.map(p=>curveSamples(p.points));
+  return paths.flatMap((path,i)=>[path.points[0],path.points[path.points.length-1]].filter(end=>
+    !paths.some((other,j)=>j!==i&&curves[j].some(([x,y])=>Math.hypot(x-end.x,y-end.y)<=(other.width+path.width)/2))));
 }

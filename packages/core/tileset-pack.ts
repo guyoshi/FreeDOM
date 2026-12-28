@@ -67,6 +67,8 @@ export const propDefSchema=z.strictObject({
   /** Manual 4x4 mask over the footprint cell; overrides the mode shape. */
   mask:int.min(0).max(65535).optional(),
   frames:int.min(1).max(16).default(1),fps:z.number().min(0).max(30).default(0),
+  /** What it can be used for (see tags.ts). Absent: guessed from the name. */
+  tags:z.array(z.enum(['cortavel','mineravel','coletavel'])).max(8).optional(),
   /** Category for palette filters (arvore, pedra, casa...). Required when the AI authors a pack. */
   category:z.string().min(1).max(40).optional()
 });

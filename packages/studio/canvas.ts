@@ -1,4 +1,5 @@
 /** Shared 2D drawing for the world editor and the game test: layers, stamps, characters, light. */
+import {isTagged} from '../core/tags.ts';
 import {parseRef} from '../core/tileset.ts';
 import {collisionOf} from '../core/collision.ts';
 import type {Project,Point,Scene} from '../core/model.ts';
@@ -75,7 +76,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   // Everything standing on the ground is drawn back to front by the y of its feet.
   const standing:{y:number;draw():void}[]=[];
   const types=[...new Set((s.objects??[]).map(o=>o.type))].sort();
-  for(const o of s.objects??[])standing.push({y:(o.y+.8)*t,draw(){
+  for(const o of (s.objects??[]).filter(o=>!isTagged(o)))standing.push({y:(o.y+.8)*t,draw(){
     g.globalAlpha=options.cooling?.[o.id]?.5:1;
     g.fillStyle=objectColors[types.indexOf(o.type)%objectColors.length];g.strokeStyle='#211d3a';g.lineWidth=2;
     g.beginPath();g.roundRect(o.x*t+t*.18,o.y*t+t*.18,t*.64,t*.64,6);g.fill();g.stroke();g.lineWidth=1;g.globalAlpha=1;

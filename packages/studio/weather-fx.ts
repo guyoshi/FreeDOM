@@ -13,12 +13,12 @@ export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false){
   let last=performance.now();
   const frame=(now:number)=>{
     if(!alive)return;
-    const held=paused(),dt=held?0:Math.min(.05,(now-last)/1000);last=now;
+    const held=paused(),dt=held?0:Math.max(0,Math.min(.05,(now-last)/1000));last=now;
     // Transição de tempo: intensidade sobe/desce devagar (~3s).
     intensity+=Math.sign(target-intensity)*Math.min(Math.abs(target-intensity),dt/3);
     if(held!==rain.paused){if(held)rain.pause();else rain.play().catch(()=>{});}
     const volume=loadAudioPrefs(localStorage),prefs=playerPrefs();
-    rain.volume=.55*intensity*volume.master*volume.ambience;
+    rain.volume=Math.max(0,Math.min(1,.55*intensity*volume.master*volume.ambience));
     const w=fx.width=host.clientWidth,h=fx.height=host.clientHeight;
     g.clearRect(0,0,w,h);
     // Céu bem escuro de tempestade, proporcional à intensidade.

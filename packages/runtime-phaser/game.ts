@@ -17,6 +17,7 @@ import type {Point} from '../core/model.ts';
 import {mobileEnabled} from '../core/model.ts';
 import {Input,dialogInput,touchPad} from './input.ts';
 import {parseRef} from '../core/tileset.ts';
+import {isTagged,taggedAt} from '../core/tags.ts';
 import {propBounds} from '../core/tileset-pack.ts';
 import {EventCancelled,EventRunner} from '../core/events.ts';
 import type {EventPort} from '../core/events.ts';
@@ -84,7 +85,7 @@ class Play extends Phaser.Scene{
   constructor(key:string){super(key);}
   private walk?:{path:Point[];face?:Direction;stuck:number};private holds=new Map<string,number>();
   private items?:Record<string,number>;
-  private poses=new Map<string,{name:ActorAnimation;start:number;ms:number}>();private objectIds:string[]=[];private saveRequested=false;
+  private poses=new Map<string,{name:ActorAnimation;start:number;ms:number}>();private objectIds:string[]=[];private tagged=new Set<string>();private saveRequested=false;
   private parallels?:Parallels;private moved=new Set<string>();private booting=false;
   init(data:{saved?:GameSave;session?:Game;runner?:EventRunner}){this.fresh=!data.session;this.switching=false;this.startup=false;this.art=new Map();this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner(data.saved?.events);this.moved.clear();this.booting=false;this.actors=new Map();this.props=[];this.ambient='';this.shade=undefined;this.walk=undefined;this.holds.clear();this.items=undefined;this.poses.clear();this.objectIds=[];this.saveRequested=false;}
   preload(){
@@ -157,10 +158,13 @@ class Play extends Phaser.Scene{
     }
     [map.tiles,map.details,map.above].forEach((layer,order)=>layer?.forEach((ref,i)=>{
       if(!ref)return;
+      const first=this.children.length;
       const x=i%map.width,y=Math.floor(i/map.width),r=parseRef(ref);
       const depth=order===2||(r&&sets.get(r.tileset)?.tiles[String(r.index)]?.over)?OVER+order:order-10;
       if(r&&sets.has(r.tileset))image(r.tileset,r.index,x,y,depth);
       else lit(this.add.rectangle(x*t,y*t,t,t,hex(tileColor(ref))).setOrigin(0).setDepth(depth));
+      // A tagged tile can be taken from the map, so its picture has to be found again.
+      if(order&&r&&sets.get(r.tileset)?.tiles[String(r.index)]?.tags?.length)this.art.set('tag-t-'+(order===1?'details':'above')+'-'+i,[this.children.list[first] as Phaser.GameObjects.Image]);
     }));
     this.drawPacks(map,lit);
     // Y-sort: stamps and characters are ordered by the pixel row of their base.
@@ -188,7 +192,11 @@ class Play extends Phaser.Scene{
       const chosen=this.chosen?.id;this.dismiss();
       const cell={x:Math.floor(pointer.worldX/t),y:Math.floor(pointer.worldY/t)};
       // Without a controlled character, the one picked walks to where you click.
-      if(this.session.observer){if(chosen){try{this.session.direct(chosen,cell);}catch(e){say(e);}}return;}
+      if(this.session.observer){if(chosen){try{
+        const art=taggedAt(doc.project,this.session.map,cell),object=this.session.map.objects?.find(o=>o.id===art);
+        const action=object&&this.session.rules.objectTypes.find(k=>k.id===object.type)?.interactions[0];
+        if(object&&action){this.session.sim.order({kind:'interact',agentId:chosen,objectId:object.id,interaction:action.id,priority:100});say(action.label+'…');}else this.session.direct(chosen,cell);
+      }catch(e){say(e);}}return;}
       if(!controls.clickToMove)return;
       const route=this.session.route(cell);
       if(route)this.walk={...route,stuck:0};
@@ -207,7 +215,7 @@ class Play extends Phaser.Scene{
       }else void start().catch(failed);
     }
     scene=this;
-    this.time.addEvent({delay:TICK_MS,loop:true,callback:()=>{if(this.blocked())return;void this.handle(()=>this.session.tick()).then(()=>{const c=this.session.clock;if(c&&!this.switching&&this.game.renderer.type===Phaser.WEBGL)this.effects.showHour(c.hour);});}});
+    this.time.addEvent({delay:TICK_MS,loop:true,callback:()=>{if(this.blocked())return;void this.handle(()=>this.session.tick()).then(()=>{if(!this.switching)this.sweepTagged();const c=this.session.clock;if(c&&!this.switching&&this.game.renderer.type===Phaser.WEBGL)this.effects.showHour(c.hour);});}});
   }
   get moving(){return this.switching;}
   private blocked(){return !loading.done||this.booting||this.switching||this.runner.active||!!document.querySelector('dialog[open]');}
@@ -365,9 +373,20 @@ class Play extends Phaser.Scene{
   private drawObjects(){
     const t=this.session.map.tileSize,block=placeholder(this,'freedom:object',32,'#ffc94d','#211d3a',false);
     for(const id of this.objectIds){this.art.get(id)?.forEach(x=>x.destroy());this.art.delete(id);}
-    this.objectIds=(this.session.map.objects??[]).map(o=>{
+    // Tagged art is its own picture: no placeholder square on top of it.
+    this.tagged=new Set((this.session.map.objects??[]).filter(isTagged).map(o=>o.id));
+    this.objectIds=(this.session.map.objects??[]).filter(o=>!isTagged(o)).map(o=>{
       this.art.set(o.id,[this.effects.lightable(this.add.image((o.x+.5)*t,(o.y+.5)*t,block).setDisplaySize(t*.64,t*.64).setDepth((o.y+.8)*t))]);return o.id;
     });
+  }
+  /** Removes the picture of tagged art that was just cut, mined or collected. */
+  private sweepTagged(){
+    const now=new Set((this.session.map.objects??[]).filter(isTagged).map(o=>o.id));
+    for(const id of this.tagged)if(!now.has(id)){
+      const art=id.startsWith('tag-t-')?id:id.slice('tag-p-'.length);
+      this.art.get(art)?.forEach(x=>x.destroy());this.art.delete(art);
+    }
+    this.tagged=now;
   }
   private refresh(){
     const t=this.session.map.tileSize,list=this.session.characters(),present=new Set(list.map(c=>c.id));

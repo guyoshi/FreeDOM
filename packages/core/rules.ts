@@ -8,6 +8,8 @@ export const interactionSchema=z.strictObject({
   requires:z.array(stack).max(20).default([]),gives:z.array(stack).max(20).default([]),
   effects:z.array(z.strictObject({attribute:id,delta:int})).max(20).default([]),
   cooldown:int.min(0).max(100000).default(0),
+  /** The object is used up and leaves the map. */
+  removes:z.boolean().optional(),
   /** Character states changed on completion; an empty value clears the state. */
   sets:z.record(id,z.string().max(60)).optional(),
   /** Effect run on the character each time the action completes (fixed or project effect). */

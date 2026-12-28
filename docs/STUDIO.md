@@ -127,6 +127,15 @@ Na camada Eventos, clicar num personagem ou objeto mostra no painel direito quan
 
 Sistemas → **Modo de controle**: **Um personagem (RPG)** (teclado, o personagem é seu) ou **Todos** (sem personagem fixo: clique em alguém para escolher e clique no chão para ele andar). O comando **Trocar quem você controla** (`control.set`) passa o controle a outro personagem no modo RPG.
 
+## Etiquetas de tiles e objetos
+
+A etiqueta diz o que se pode fazer com uma arte colocada no mapa: **Cortável** (dá madeira), **Minerável** (pedra) ou **Coletável** (planta).
+
+- Em **Arte**, botão direito num objeto do pacote ou num tile (ou bloco selecionado) abre a lista de etiquetas.
+- Objetos de pacote sem escolha manual são etiquetados automaticamente pelo nome (árvore, pedra, flor...). Tiles de PNG precisam ser marcados. **Automático** desfaz a escolha manual.
+- Jogando: com o modo "Todos", clique no personagem e depois na árvore; no modo RPG, use a ação de interagir. A arte some e o item vai para o inventário.
+- O chão (camada base) nunca vira alvo. Ainda não há rebrota.
+
 ## Sistemas, Personagens e painel do mapa
 
 - Sistemas: menu lateral (Geral, Controles, Necessidades, Objetos e ações, Comportamento, Avançado).

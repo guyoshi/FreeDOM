@@ -10,9 +10,27 @@ import {packFromFiles,describePack,blobVariant} from '../core/tileset-pack.ts';
 import type {Project} from '../core/model.ts';
 import type {Tileset,TileProps} from '../core/tileset.ts';
 import type {App} from './main.ts';
+import {TILE_TAGS,propTags} from '../core/tags.ts';
+import type {TileTag} from '../core/tags.ts';
+/** Right-click menu with the tags of a tile or object. `reset` goes back to the automatic ones. */
+function tagMenu(e:MouseEvent,title:string,current:readonly TileTag[],save:(tags:TileTag[]|undefined)=>void){
+  e.preventDefault();document.querySelector('.tag-menu')?.remove();
+  const on=new Set(current);
+  const away=(ev:Event)=>{if(!menu.contains(ev.target as Node))close();};
+  const close=()=>{menu.remove();document.removeEventListener('pointerdown',away,true);};
+  const menu=h('div',{className:'tag-menu'},h('strong',{},title),
+    ...TILE_TAGS.map(t=>h('label',{},h('input',{type:'checkbox',checked:on.has(t.id),onchange:ev=>{
+      if((ev.target as HTMLInputElement).checked)on.add(t.id);else on.delete(t.id);
+      save(TILE_TAGS.map(x=>x.id).filter(id=>on.has(id)));}}),t.label+' ('+t.verb.toLowerCase()+')')),
+    h('button',{type:'button',onclick:()=>{close();save(undefined);}},'Automático'));
+  document.body.append(menu);
+  menu.style.left=Math.min(e.clientX,innerWidth-menu.offsetWidth-8)+'px';menu.style.top=Math.min(e.clientY,innerHeight-menu.offsetHeight-8)+'px';
+  document.addEventListener('pointerdown',away,true);
+}
+const tagNames=(tags:readonly TileTag[])=>TILE_TAGS.filter(t=>tags.includes(t.id)).map(t=>t.label).join(', ');
 /** Block picked in a tileset page; shared with the world editor. */
 export const selection={tileset:'',index:0,w:1,h:1};
-export function tilePicker(app:App,project:Project,picked:()=>void,active=true,showMask=true):HTMLElement{
+export function tilePicker(app:App,project:Project,picked:()=>void,active=true,showMask=true,menu?:(e:MouseEvent,index:number)=>void):HTMLElement{
   const set=project.tilesets!.find(t=>t.id===selection.tileset)??project.tilesets![0];
   const size=32,canvas=h('canvas',{className:'sheet',width:set.columns*size,height:set.rows*size});
   const paint=()=>{
@@ -22,6 +40,7 @@ export function tilePicker(app:App,project:Project,picked:()=>void,active=true,s
       const p=set.tiles[String(i)];
       if(showMask&&p?.mask){g.fillStyle='#e0304f99';for(let b=0;b<16;b++)if(p.mask&(1<<b))g.fillRect(x+(b%4)*8,y+Math.floor(b/4)*8,8,8);}
       if(showMask&&p?.over){g.fillStyle='#7ee0ff';g.fillRect(x+2,y+2,8,4);}
+      if(showMask&&p?.tags?.length){g.fillStyle='#ffc94d';g.beginPath();g.arc(x+size-6,y+6,4,0,Math.PI*2);g.fill();}
     }
     g.strokeStyle='#ffffff30';for(let i=0;i<=set.columns;i++){g.beginPath();g.moveTo(i*size,0);g.lineTo(i*size,canvas.height);g.stroke();}
     for(let i=0;i<=set.rows;i++){g.beginPath();g.moveTo(0,i*size);g.lineTo(canvas.width,i*size);g.stroke();}
@@ -35,7 +54,8 @@ export function tilePicker(app:App,project:Project,picked:()=>void,active=true,s
     selection.tileset=set.id;selection.index=Math.min(start.y,p.y)*set.columns+Math.min(start.x,p.x);
     selection.w=Math.abs(start.x-p.x)+1;selection.h=Math.abs(start.y-p.y)+1;active=true;paint();
   };
-  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);start=cell(e);drag(e);};
+  if(menu)canvas.oncontextmenu=e=>{const p=cell(e as PointerEvent);menu(e,p.y*set.columns+p.x);};
+  canvas.onpointerdown=e=>{if(e.button!==0)return;canvas.setPointerCapture(e.pointerId);start=cell(e);drag(e);};
   canvas.onpointermove=drag;
   canvas.onpointerup=()=>{if(!start)return;start=null;picked();app.render();};
   return h('div',{},h('div',{className:'row pages'},h('span',{className:'muted'},'Tileset:'),...project.tilesets!.map(t=>{
@@ -113,7 +133,7 @@ export function artView(app:App):Node[]{
 
   // Left: every object tile, name + mode icons; click an icon, it lights up.
   const modes=[['base','▄','Base'],['full','■','Inteiro'],['none','○','Nenhuma'],['pass','☆','Libera']] as const;
-  const leftPanel=h('div',{className:'panel art-left'},h('h3',{},'Objetos'),
+  const leftPanel=h('div',{className:'panel art-left'},h('h3',{},'Objetos'),h('p',{className:'muted'},'Botão direito: etiquetas (cortar, minerar, coletar).'),
     ...(project.packs??[]).flatMap(pack=>pack.props.map(def=>{
       const mode=def.collision??(def.ground||def.solid===false?'none':'base');
       const setMode=(id:string)=>app.commit(d=>{const dd=d.project.packs!.find(p=>p.id===pack.id)!.props.find(x=>x.id===def.id)!;
@@ -127,7 +147,9 @@ export function artView(app:App):Node[]{
         thumb.style.backgroundImage='url('+image.src+')';
         thumb.style.backgroundSize=Math.round(image.columns*pack.tileSize*scale)+'px auto';
         thumb.style.backgroundPosition=Math.round(-def.x*pack.tileSize*scale)+'px '+Math.round(-def.y*pack.tileSize*scale)+'px';}
-      return h('div',{className:'bulk-row'},thumb,
+      return h('div',{className:'bulk-row',title:'Botão direito: etiquetas'+(propTags(def).length?' ('+tagNames(propTags(def))+')':''),
+        oncontextmenu:(e:MouseEvent)=>tagMenu(e,def.name,propTags(def),tags=>app.commit(d=>{
+          const dd=d.project.packs!.find(p=>p.id===pack.id)!.props.find(x=>x.id===def.id)!;if(tags)dd.tags=tags;else delete dd.tags;}))},thumb,
         h('input',{className:'bulk-name bulk-edit',value:def.name,title:'Nome do objeto',
           onchange:e=>{const name=(e.target as HTMLInputElement).value.trim();if(name)app.commit(d=>{d.project.packs!.find(p=>p.id===pack.id)!.props.find(x=>x.id===def.id)!.name=name;});}}),
         h('div',{className:'bulk-modes'},...modes.map(([id,glyph,label])=>
@@ -184,6 +206,14 @@ export function artView(app:App):Node[]{
     },{},true),
     ...set.autotiles.map((a,i)=>h('div',{className:'item'},h('input',{value:a.name,ariaLabel:'Nome do autotile',onchange:e=>{const name=(e.target as HTMLInputElement).value.trim();if(name)change(t=>{t.autotiles[i].name=name;});}}),iconButton('trash','Remover autotile',()=>change(t=>{t.autotiles.splice(i,1);})))));
   const stage=h('div',{className:'stage'},h('div',{className:'row'},h('input',{value:set.name,ariaLabel:'Nome da página',onchange:e=>{const name=(e.target as HTMLInputElement).value.trim();if(name)change(t=>{t.name=name;});}})),
-    tilePicker(app,project,()=>{}));
+    tilePicker(app,project,()=>{},true,true,(e,index)=>{
+      // Right-clicking inside the selected block tags the whole block.
+      const chosen=block().includes(index)?block():[index];
+      tagMenu(e,chosen.length>1?chosen.length+' tiles':'Tile '+index,set.tiles[String(index)]?.tags??[],tags=>change(t=>{
+        for(const i of chosen){const next={...t.tiles[String(i)],tags:tags?.length?tags:undefined};
+          if(!next.tags)delete next.tags;
+          if(Object.keys(next).length)t.tiles[String(i)]=next;else delete t.tiles[String(i)];}
+      }));
+    }),h('p',{className:'muted'},'Botão direito num tile: etiquetas (o que dá para fazer com ele).'));
   return [h('div',{className:'art-layout'},leftPanel,middlePanel,add),stage,side];
 }

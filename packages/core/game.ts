@@ -17,6 +17,7 @@ export const TICK_MS=300;
 export type GameClock={hour:number;dayLengthMs:number;enabled:boolean};
 import {canStand} from './movement.ts';
 import {activePage} from './pages.ts';
+import {withTagged,withTagRules,isTagged} from './tags.ts';
 import type {ParallelPage} from './parallel.ts';
 import type {EventState,EventValue} from './events.ts';
 import {think,newMind,ticksPerStep,behaviorNames} from './behavior.ts';
@@ -36,7 +37,7 @@ export type GameSave={schemaVersion:1;store?:Store;mapId:string;player?:string;f
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
   store?:Store;
-  private project:Project;private rules:Rules;private sims=new Map<string,Simulation>();private crossing=false;private wading=false;
+  private project:Project;readonly rules:Rules;private sims=new Map<string,Simulation>();private crossing=false;private wading=false;
   /** The controlled character (in a game without one, simply the first of the cast). */
   playerId:string;
   /** Where the player is inside its cell, measured from the centre. */
@@ -54,7 +55,7 @@ export class Game{
   private lastHour=0;
   private faces=new Map<string,Direction>();private touching?:{map:string;ids:Set<string>};private fired=new Set<string>();
   constructor(project:Project,rules:Rules,saved?:GameSave){
-    this.project=structuredClone(project);this.rules=structuredClone(rules);
+    this.project=structuredClone(project);this.rules=withTagRules(structuredClone(rules));
     if(this.project.economy)this.store=saved?.store?storeSchema.parse(structuredClone(saved.store)):newStore(this.project.economy);
     const first=project.scene.entities.find(e=>e.id==='player')??project.scene.entities[0];
     if(!first)throw Error('Coloque um personagem no mapa inicial para jogar.');
@@ -97,8 +98,16 @@ export class Game{
       occupied.add(key(at));return residentEntity(r,slot,at);
     });
   }
-  /** A map of the project with what events changed applied. */
+  private playable=new Map<string,{sign:string;scene:Scene}>();
+  /** A map as it is now: what events changed, plus what its tagged art can be used for. */
   private changed(map:Scene):Scene{
+    const c=this.changes.maps[map.id],sign=JSON.stringify([c??null,this.changes.moved,this.playerId]);
+    let hit=this.playable.get(map.id);
+    if(hit?.sign!==sign){hit={sign,scene:withTagged(this.project,this.edited(map),new Set(c?.removed))};this.playable.set(map.id,hit);}
+    return hit.scene;
+  }
+  /** A map of the project with what events changed applied. */
+  private edited(map:Scene):Scene{
     const moved=this.changes.moved,touched=Object.keys(moved).length>0;
     const c=this.changes.maps[map.id];if(!c&&!touched)return map;
     const gone=this.gone(map.id),added=c?.added??[];
@@ -209,7 +218,7 @@ export class Game{
   /** The current map, including the global NPCs standing on it. */
   get map():Scene{
     const raw=this.allMaps().find(m=>m.id===this.mapId)!;
-    if(!this.here.size&&!this.changes.maps[raw.id]&&!Object.keys(this.changes.moved).length)return raw;
+    if(!this.here.size&&!this.changes.maps[raw.id]&&!Object.keys(this.changes.moved).length)return this.changed(raw);
     const map=this.changed(raw);
     if(!this.here.size)return map;
     if(this.shown?.id!==map.id)this.shown={...map,entities:[...map.entities,...this.residents().filter(r=>this.here.has(r.id)).map(r=>{
@@ -317,7 +326,7 @@ export class Game{
       if(id===this.playerId&&!this.observer||id===this.attended||!e||!behavior||busy.has(id)||this.changes.frozen.includes('*')||this.changes.frozen.includes(id))continue;
       const mindKey=map.id+':'+id,mind=this.minds.get(mindKey)??newMind();this.minds.set(mindKey,mind);
       const occupied=new Set([...cells].filter(([other])=>other!==id).map(([,p])=>key(p)));
-      for(const o of map.objects??[])occupied.add(key(o));
+      for(const o of map.objects??[])if(!isTagged(o))occupied.add(key(o));
       for(const l of map.links??[])occupied.add(key(l));
       const to=think(mindKey,behavior,mind,{me,home:{x:e.x,y:e.y},player,collision,occupied,width:map.width,height:map.height},this.speedOf(id));
       if(to&&this.sim.place(id,to)){cells.set(id,to);this.faces.delete(mindKey);}
@@ -459,6 +468,7 @@ export class Game{
   tick():GameEvent[]{
     this.idle();this.hold();
     const before=this.position,events:GameEvent[]=[...this.sim.tick()];
+    this.takeUsed(events);
     if(this.clock?.enabled)this.clock.hour=advanceHour(this.clock.hour,TICK_MS,this.clock.dayLengthMs);
     else if(!this.clock)this.routineHour=advanceHour(this.routineHour,TICK_MS,(this.project.routine??defaultRoutine).dayLengthMs);
     const hour=this.hour;
@@ -477,6 +487,14 @@ export class Game{
       if(link)events.push(...this.travel(link.toScene,{x:link.toX,y:link.toY}));
     }
     return events;
+  }
+  /** Art that was used up (a tree that was cut) leaves the map. */
+  private takeUsed(events:GameEvent[]){
+    const done=new Set(events.flatMap(e=>e.type==='order.done'?[e.seq]:[]));if(!done.size)return;
+    const used=this.sim.state().orders.flatMap(o=>done.has(o.seq)&&o.input.kind==='interact'&&o.input.objectId.startsWith('tag-')?[o.input.objectId]:[]);
+    if(!used.length)return;
+    const c=this.changesOf();c.removed.push(...used.filter(id=>!c.removed.includes(id)));
+    this.remap();
   }
   /** keep: map startup recipes replay on every entry and must not rewind a running clock. */
   setClock(enabled:boolean,hour:number,dayLengthMs:number,keep=false){
