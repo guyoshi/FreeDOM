@@ -1,0 +1,40 @@
+/** Fishing: which cells are water, where to stand, how long a cast takes and whether it catches.
+ * Only the character's level counts for now; season, hour, rod and fish kind come later. */
+import {Random} from './random.ts';
+import type {Point,Scene} from './model.ts';
+
+export const FISH_ITEM='peixe',FISH_SKILL='pesca',BAG_SLOTS=9,MAX_CASTS=5;
+/** Ticks: throwing the line and fighting the fish. The wait between them varies. */
+export const CAST_TICKS=8,REEL_TICKS=14;
+const WATER=/(^|:)(agua|água|rio|mar|lago|water)([-_].*)?$/i;
+
+export function isWater(scene:Scene,cell:Point):boolean{
+  if(cell.x<0||cell.y<0||cell.x>=scene.width||cell.y>=scene.height)return false;
+  const i=cell.y*scene.width+cell.x,over=scene.overlays?.[i];
+  // A path or bridge painted over the water covers it.
+  return over?WATER.test(over):WATER.test(scene.materials?.[i]||scene.tiles[i]||'');
+}
+
+/** Every place to stand next to water, best first: line closest to the clicked cell, then the shorter walk. */
+export function shores(scene:Scene,clicked:Point,from:Point,passable:(p:Point)=>boolean):{stand:Point;water:Point}[]{
+  const out:{stand:Point;water:Point;score:number}[]=[];
+  for(let y=0;y<scene.height;y++)for(let x=0;x<scene.width;x++){
+    if(!passable({x,y})||isWater(scene,{x,y}))continue;
+    for(const [dx,dy] of [[0,1],[1,0],[0,-1],[-1,0]]){
+      const water={x:x+dx,y:y+dy};if(!isWater(scene,water))continue;
+      // The line can be thrown up to two cells further out, straight ahead.
+      for(let k=1;k<3;k++){const next={x:x+dx*(k+1),y:y+dy*(k+1)};
+        if(isWater(scene,next)&&Math.abs(next.x-clicked.x)+Math.abs(next.y-clicked.y)<Math.abs(water.x-clicked.x)+Math.abs(water.y-clicked.y)){water.x=next.x;water.y=next.y;}else break;}
+      const near=Math.abs(water.x-clicked.x)+Math.abs(water.y-clicked.y);
+      out.push({stand:{x,y},water,score:near*1000+Math.abs(x-from.x)+Math.abs(y-from.y)});
+    }
+  }
+  return out.sort((a,b)=>a.score-b.score);
+}
+
+const roll=(seq:number,cast:number,agent:string,what:string)=>new Random(seq*1009+cast,what+':'+agent).nextUint32();
+export const waitTicks=(seq:number,cast:number,agent:string)=>6+roll(seq,cast,agent,'espera')%14;
+export const castTicks=(seq:number,cast:number,agent:string)=>CAST_TICKS+waitTicks(seq,cast,agent)+REEL_TICKS;
+export const catchChance=(level:number)=>Math.min(.92,.45+.08*level);
+export const catches=(seq:number,cast:number,agent:string,level:number)=>roll(seq,cast,agent,'pesca')%1000<catchChance(level)*1000;
+export type FishingPhase={phase:'cast'|'wait'|'reel';t:number;water:Point};

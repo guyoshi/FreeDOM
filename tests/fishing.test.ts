@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {newGame} from '../packages/core/new-game.ts';
+import {Game} from '../packages/core/game.ts';
+import {isWater} from '../packages/core/fishing.ts';
+
+const make=()=>{
+  const w=newGame('blank','Lago',16,8);w.project.scene.entities=w.project.scene.entities.filter(e=>e.id!=='npc-2');w.project.scene.entities.forEach(e=>delete e.behavior);
+  const materials=Array<string>(16*8).fill('ilha:areia');
+  for(let y=0;y<8;y++)for(let x=12;x<16;x++)materials[y*16+x]='ilha:agua';
+  w.project.scene.materials=materials;
+  w.project.scene.blocked=materials.flatMap((m,i)=>m==='ilha:agua'?[{x:i%16,y:Math.floor(i/16)}]:[]);
+  return w;
+};
+test('a click on water sends the character to the shore, where it fishes into its own bag',()=>{
+  const w=make(),g=new Game(w.project,w.rules),id=g.sim.state().world.entities[1].id;
+  assert.ok(isWater(g.map,{x:13,y:3}));
+  assert.throws(()=>g.fish(id,{x:1,y:1}),/água/);
+  g.fish(id,{x:13,y:3});
+  let got=0,missed=0;
+  for(let i=0;i<400&&!got;i++)for(const e of g.tick()){if(e.type==='item.gained')got+=e.count;if(e.type==='fish.missed')missed++;}
+  assert.ok(got===1||missed===5);
+  const me=g.sim.state().world.entities.find(e=>e.id===id)!;
+  assert.equal(me.x,11,'stands on the shore next to the water');
+  if(got){assert.equal(g.sim.state().agents[id].inventory.peixe,1);assert.equal(g.sim.state().agents[id].skills.pesca,1);}
+});
+test('the cast, the wait and the fight happen in order, and a full bag refuses the fish',()=>{
+  const w=make(),g=new Game(w.project,w.rules),id=g.sim.state().world.entities[1].id;
+  g.fish(id,{x:12,y:3});
+  const phases:string[]=[];
+  for(let i=0;i<200&&phases.at(-1)!=='reel';i++){g.tick();const f=g.sim.fishing(id);if(f&&phases.at(-1)!==f.phase)phases.push(f.phase);}
+  assert.deepEqual(phases,['cast','wait','reel']);
+  const full=new Game(w.project,w.rules);
+  for(let i=0;i<9;i++)full.sim.changeItem(id,'coisa-'+i,1);
+  full.fish(id,{x:12,y:3});
+  let reason='';for(let i=0;i<60&&!reason;i++)for(const e of full.tick())if(e.type==='order.failed')reason=e.reason;
+  assert.equal(reason,'mochila cheia');
+});
+test('the fish passes from the character to the player and back, within the slots',()=>{
+  const w=make();w.project.economy={currencies:[],items:[],inventory:{slots:1},warehouse:{slots:4}};
+  const g=new Game(w.project,w.rules),id=g.sim.state().world.entities[1].id;
+  g.sim.changeItem(id,'peixe',3);
+  g.exchangeItems(id,'bag',{peixe:2});
+  assert.equal(g.store!.inventory.peixe,2);assert.equal(g.sim.state().agents[id].inventory.peixe,1);
+  g.exchangeItems(id,'inventory',{peixe:1});
+  assert.equal(g.sim.state().agents[id].inventory.peixe,2);
+  g.sim.changeItem(id,'pedra',1);
+  assert.throws(()=>g.exchangeItems(id,'bag',{pedra:1}),/cheio/);
+  assert.equal(g.sim.state().agents[id].inventory.pedra,1,'a refused pass changes nothing');
+});

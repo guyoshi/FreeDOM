@@ -144,3 +144,13 @@ A etiqueta diz o que se pode fazer com uma arte colocada no mapa: **Cortável** 
 - `characters[].behavior` é o movimento padrão; o do mapa e o das páginas de evento têm prioridade.
 
 Estado: TESTAR (verificado em navegador automatizado).
+
+## Ordens, pesca e mochila
+
+Estado: CRIADO; testado por testes automáticos e em navegador sem GPU. TESTAR no PC do criador.
+
+- **Rótulo sob o cursor (regra geral):** ao dar uma Ordem, passar o mouse sobre algo que o personagem pode fazer mostra o nome da ação abaixo do cursor. A função é `actionAt` em `studio/sim-view.ts`; toda ordem nova deve acrescentar ali o seu rótulo. "Preparar terreno" (seleção de área) é a exceção e é feita à parte.
+- **Pesca:** com um personagem escolhido, um clique na água manda-o à margem alcançável mais próxima do ponto (`core/fishing.ts`, ordem `fish`). Ele lança, espera, briga com o peixe e, se pegar, o peixe vai para a mochila. Até 5 lançamentos por ordem.
+- **Aviso de coleta:** todo item que entra na mochila aparece flutuando sobre o personagem com "+N" (`studio/fishing-fx.ts`).
+- **Mochila:** 9 espaços por personagem. O que é coletado fica com ele; o que uma receita produz continua indo para o Armazém. O botão Mochila abre a mochila à esquerda e o Inventário do jogador à direita, com setas nos dois sentidos.
+- **Arte provisória:** o peixe é um SVG em `core/fish-sprite.ts`.

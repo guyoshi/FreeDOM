@@ -14,6 +14,8 @@ import {playerPrefs} from './prefs.ts';
 const coin='<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ffc94d" stroke="#2b2250" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="#2b2250" stroke-width="2"/></svg>';
 const shell='<svg width="22" height="22" viewBox="0 0 24 24"><path d="M12 21L3 10c0-4 4-7 9-7s9 3 9 7z" fill="#ff9db0" stroke="#2b2250" stroke-width="2" stroke-linejoin="round"/><path d="M12 21L7.5 6M12 21V3.5M12 21l4.5-15" fill="none" stroke="#2b2250" stroke-width="1.5"/></svg>';
 export type HudPerson={id:string;name:string;portrait?:string;activity:string;progress?:number;talks:boolean;important?:boolean;
+  /** What the character carries: nine spaces. */
+  bag?:{id:string;name:string;icon:string;image?:string;count:number}[];
   skills:{id:string;name:string;level:number;xp:number}[];needs:{name:string;value:number;max:number}[]};
 export type HudHost={
   /** Project settings: colors, what the characters are called and which skills the sheet lists. */
@@ -21,6 +23,8 @@ export type HudHost={
   economy:Economy;store:()=>Store;
   transfer:(from:Side,moves:Counts)=>void;sell:(from:Side,item:string,count:number)=>void;
   buy:(currency:string,offer:ShopOffer,to:Side)=>void;
+  /** Passes items between a character's bag and the player's inventory. */
+  exchange?:(id:string,from:'bag'|'inventory',moves:Counts)=>void;
   /** Where an item is used, if anywhere. */
   usedIn:(item:string)=>string[];
   /** Enable the shared map-placement mode. */
@@ -38,7 +42,8 @@ export type HudHost={
   /** Pause and settings; without it those screens are not offered. */
   menu?:MenuHost;
 };
-type Screen='inventory'|'warehouse'|'people'|'person'|'shop'|'pause'|'settings';
+type BagSide='bag'|'inventory';
+type Screen='inventory'|'warehouse'|'people'|'person'|'bag'|'shop'|'pause'|'settings';
 const categories:[string,string][]=[['all','Tudo'],['crop','Colheitas'],['material','Materiais'],['crafted','Fabricados'],['seed','Sementes']];
 function hudControls():Controls{
   const c=(id:string,...bindings:string[]):Control=>({id,name:id,bindings});
@@ -62,7 +67,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   applyColors(root,host.colors);
   const people_=host.peopleLabel??'Personagens';
   const trades=host.skills.map(k=>[k.id,k.name,(k.icon&&k.icon in icons?k.icon:'sprout') as keyof typeof icons] as const);
-  let screen:Screen|undefined,person='',tab='all',sheetTab='profile',filter='all',side:Side='warehouse',marked:Counts={},picked='',ordering='',focusKey='',notice='',scale=1;
+  let screen:Screen|undefined,person='',tab='all',sheetTab='profile',filter='all',side:Side='warehouse',bagSide:BagSide='bag',marked:Counts={},picked='',ordering='',focusKey='',notice='',scale=1;
   let placing='',orderOptions:{label:string;run:()=>void}[]=[],orderStatus='';
   let shop:Shop|undefined,shopTab='buy',chosen=0,leftShop:(()=>void)|undefined;
   const endShop=()=>{const done=leftShop;leftShop=undefined;shop=undefined;done?.();};
@@ -71,7 +76,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const item=(id:string)=>host.economy.items.find(i=>i.id===id)??{id,name:id,icon:'📦',category:'other' as const,price:undefined,image:undefined,placement:undefined};
   const itemArt=(id:string,big=false)=>{const it=item(id);return it.image?el('img',{className:'gh-item-art'+(big?' big':''),src:it.image,alt:it.name}):span('gh-emoji'+(big?' big':''),it.icon);};
   const guard=(fn:()=>void)=>{try{notice='';fn();}catch(e){notice=e instanceof Error?e.message:String(e);}render();};
-  const open=(next:Screen,id='')=>{screen=next;person=id;tab='all';sheetTab='profile';filter='all';marked={};picked='';notice='';focusKey='';ordering='';placing='';orderOptions=[];orderStatus='';render();};
+  const open=(next:Screen,id='')=>{screen=next;person=id;tab='all';sheetTab='profile';filter='all';marked={};bagSide='bag';picked='';notice='';focusKey='';ordering='';placing='';orderOptions=[];orderStatus='';render();};
   const close=()=>{
     // Settings goes back to the pause menu; leaving the pause menu lets the game run again.
     if(screen==='settings'){open('pause');return;}
@@ -121,6 +126,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     picked=id;notice='';render();
   };
   const step=(delta:number)=>{
+    if(screen==='bag'&&marked[picked]){marked[picked]=Math.max(1,Math.min(bagCounts(person)[bagSide][picked]??1,marked[picked]+delta));render();return;}
     if(screen!=='warehouse'||!marked[picked])return;
     marked[picked]=Math.max(1,Math.min(host.store()[side][picked]??1,marked[picked]+delta));render();
   };
@@ -162,6 +168,40 @@ export function mountHud(parent:HTMLElement,host:HudHost){
           button('gh-square','Dar ordem',()=>order(p.id),icon('flag',22)));
         const sheetButton=row.firstElementChild as HTMLElement;sheetButton.setAttribute('role','button');sheetButton.tabIndex=0;sheetButton.onclick=()=>open('person',p.id);
         return row;})));
+  };
+  // The character's bag on the left, the player's inventory on the right, like the warehouse.
+  const bagCounts=(who:string):Record<BagSide,Counts>=>({bag:Object.fromEntries((host.people().find(p=>p.id===who)?.bag??[]).map(i=>[i.id,i.count])),inventory:host.store().inventory});
+  const bagMark=(from:BagSide,id:string)=>{
+    if(bagSide!==from){marked={};bagSide=from;}
+    if(marked[id])delete marked[id];else marked[id]=bagCounts(person)[from][id];
+    picked=id;notice='';render();
+  };
+  const bagMove=(from:BagSide=bagSide)=>guard(()=>{
+    if(from!==bagSide||!Object.keys(marked).length)throw Error('Marque pelo menos um item.');
+    host.exchange!(person,from,marked);marked={};
+  });
+  const bagAll=()=>{marked={...bagCounts(person)[bagSide]};render();};
+  const bag=()=>{
+    const p=host.people().find(x=>x.id===person);if(!p)return people();
+    const counts=bagCounts(person),slots={bag:9,inventory:host.economy.inventory.slots};
+    const column=(s:BagSide,emoji:string,title:string,columns:number)=>{
+      const mine=Object.entries(counts[s]).filter(([,n])=>n>0);
+      const cells=mine.map(([id,n])=>{
+        const on=bagSide===s&&!!marked[id],own=p.bag?.find(i=>i.id===id);
+        const art=own?.image?el('img',{className:'gh-item-art',src:own.image,alt:own.name}):itemArt(id);
+        const b=button('gh-cell'+(on?' on':'')+(on&&picked===id?' picked':''),`${own?.name??item(id).name} × ${n}`,()=>bagMark(s,id),art,span('gh-n',String(n)),...(on?[span('gh-mark','✓'+marked[id])]:[]));
+        b.dataset.key=s+':'+id;return b;
+      });
+      const empty=Math.max(0,Math.min(slots[s],s==='bag'?9:24)-cells.length);
+      return div('gh-box',div('gh-boxhead',span('gh-emoji small',emoji),span('gh-boxtitle',title),span('gh-count',`${mine.length}/${slots[s]}`)),
+        bar(mine.length/slots[s]),
+        el('div',{className:'gh-grid',style:`gap:6px;grid-template-columns:repeat(${columns},56px);justify-content:center`},...cells,...Array.from({length:empty},()=>span('gh-cell empty'))));
+    };
+    const total=Object.values(marked).reduce((a,b)=>a+b,0);
+    const arrow=(from:BagSide,name:'right'|'left')=>button('gh-arrow'+(bagSide===from&&total?' on':''),from==='bag'?'Passar para o meu Inventário':'Entregar para '+p.name,()=>bagMove(from),icon(name,22));
+    return windowBox(`Mochila de ${p.name}`,
+      div('gh-columns',column('bag','🎒',p.name,3),div('gh-arrows',arrow('bag','right'),span('gh-total',total?String(total):''),arrow('inventory','left')),column('inventory','📦','Meu Inventário',6)),
+      div('gh-hints',hint('A','Marcar'),button('gh-link','Marcar tudo',bagAll,hint('Y','Marcar tudo')),button('gh-link','Transferir',()=>bagMove(),hint('X','Transferir'))));
   };
   const hearts=(n:number)=>span('gh-hearts',...Array.from({length:5},(_,i)=>span(i<n?'full':'',icon('heart',16))));
   const sheet=()=>{
@@ -226,9 +266,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(ordering&&ordering!==selected?.id){ordering='';orderOptions=[];orderStatus='';}
     const time=`${String(Math.floor(hour)).padStart(2,'0')}:${String(Math.floor(hour%1*6)*10).padStart(2,'0')}`;
     // Rebuild only on change, so clicks and focus are not lost every turn.
-    const state=JSON.stringify([shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,ordering,notice,store,day,time,host.paused(),host.speed(),selected?.id,selected?.important,selected?.activity,selected?.progress,
+    const state=JSON.stringify([shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,bagSide,ordering,notice,store,day,time,host.paused(),host.speed(),selected?.id,selected?.important,selected?.activity,selected?.progress,
       screen==='settings'?settingsState():'',playerPrefs().uiScale,
-      screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50))]):list.length]);
+      screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50))]):list.length,screen==='bag'?list.find(p=>p.id===person)?.bag:0]);
     if(state===drawn)return;drawn=state;
     const active=document.activeElement as HTMLElement|null;
     if(active&&layer.contains(active))focusKey=active.dataset.key??active.getAttribute('aria-label')??'';
@@ -249,11 +289,12 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       card.replaceChildren(
         div('gh-between',span('gh-cardname',selected.name,icon(mood(selected),24)),span('gh-level',icon(trades.find(t=>t[0]===best?.id)?.[2]??'sprout',22,'var(--gk-good-dark)'),String(best?.level??0))),
         div('gh-activity',div('gh-row2',icon(busy?'sprout':'basket',30,'var(--gk-good-dark)'),span('gh-act',selected.activity)),bar(selected.progress??0)),
-        div('gh-four',button('gh-act4 on','Ordem',()=>{ordering=selected.id;render();},icon('flag',26)),
+        div('gh-four gh-five',button('gh-act4 on','Ordem',()=>{ordering=selected.id;render();},icon('flag',26)),
           off(button('gh-act4','Rotina',()=>{},icon('calendar',26))),
           button('gh-act4','Ficha',()=>open('person',selected.id),icon('card',26)),
+          button('gh-act4','Mochila',()=>open('bag',selected.id),icon('bag',26)),
           selected.talks?button('gh-act4'+(selected.important?' important':''),selected.important?'Conversar (importante)':'Conversar',()=>host.talk(selected.id),icon('chat',26)):off(button('gh-act4','Conversar',()=>{},icon('chat',26)))),
-        div('gh-four caption',span('','Ordem')));
+        div('gh-four gh-five caption',span('','Ordem')));
     }
     banner.hidden=confirm.hidden=!placing&&(!ordering||!selected);
     if(placing){
@@ -266,7 +307,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     }
     layer.hidden=!screen;
     if(screen){
-      const box=screen==='pause'&&host.menu?pauseWindow(host.menu,close,()=>open('settings'),notice):screen==='settings'?settingsWindow(close,render,notice):screen==='shop'?shopView():screen==='inventory'?inventory():screen==='warehouse'?warehouse():screen==='people'?people():sheet();
+      const box=screen==='pause'&&host.menu?pauseWindow(host.menu,close,()=>open('settings'),notice):screen==='settings'?settingsWindow(close,render,notice):screen==='shop'?shopView():screen==='inventory'?inventory():screen==='warehouse'?warehouse():screen==='people'?people():screen==='bag'?bag():sheet();
       layer.replaceChildren(box,button('gh-escape','Voltar',close,span('gh-key light','B'),icon('close',22,'#fff')));
       const all=Array.from(layer.querySelectorAll<HTMLElement>('button:not(:disabled)'));
       (all.find(b=>(b.dataset.key??b.getAttribute('aria-label'))===focusKey)??layer.querySelector<HTMLElement>('.gh-cell:not(.empty),.gh-face[role=button]')??all[0])?.focus({preventScroll:true,focusVisible:keyboard} as FocusOptions);
@@ -311,6 +352,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(screen==='pause'||screen==='settings')return;
     if(screen==='shop'){shopTab=shopTab==='buy'?'sell':'buy';chosen=0;notice='';render();return;}
     if(screen==='inventory'||screen==='warehouse'){const at=categories.findIndex(c=>c[0]===tab);tab=categories[(at+d+categories.length)%categories.length][0];picked='';marked={};render();return;}
+    if(screen==='bag')return;
     const list=host.people();if(!list.length)return;
     const id=screen==='person'?person:host.selected(),at=list.findIndex(p=>p.id===id),next=list[(at+d+list.length)%list.length].id;
     if(screen==='person'){person=next;render();}else if(!screen){host.select(next);render();}
@@ -322,9 +364,10 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       if(screen==='settings'&&action==='alt'){resetSettings();render();}return;
     }
     if(screen==='shop'&&(action==='inventory'||action==='alt'))return;
-    if(action==='inventory'){if(screen==='warehouse')move();else if(screen==='inventory')close();else open('inventory');return;}
+    if(action==='inventory'){if(screen==='bag')bagMove();else if(screen==='warehouse')move();else if(screen==='inventory')close();else open('inventory');return;}
     if(action==='alt'){
-      if(screen==='inventory')open('warehouse');
+      if(screen==='bag')bagAll();
+      else if(screen==='inventory')open('warehouse');
       else if(screen==='warehouse')markAll();
       else if(!screen&&host.selected()){ordering=host.selected()!;render();}
       return;

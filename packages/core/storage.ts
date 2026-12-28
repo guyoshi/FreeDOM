@@ -34,6 +34,19 @@ export function transfer(store:Store,economy:Economy,from:Side,moves:Counts):Sto
   }
   return next;
 }
+/** Passes items between a character's bag and the player's inventory. All or nothing. */
+export function exchange(bag:Counts,inventory:Counts,slots:{bag:number;inventory:number},from:'bag'|'inventory',moves:Counts):{bag:Counts;inventory:Counts}{
+  const next={bag:{...bag},inventory:{...inventory}},to=from==='bag'?'inventory':'bag';
+  for(const [item,n] of Object.entries(moves)){
+    if(!Number.isInteger(n)||n<1)throw Error('Quantidade inválida: '+item);
+    const have=next[from][item]??0;
+    if(n>have)throw Error('Não há essa quantidade de '+item+'.');
+    if(have===n)delete next[from][item];else next[from][item]=have-n;
+    if(!accepts(next[to],slots[to],item))throw Error(to==='inventory'?'O Inventário está cheio.':'A mochila está cheia.');
+    next[to][item]=(next[to][item]??0)+n;
+  }
+  return next;
+}
 /** Sells from either container; the first currency is the one earned. */
 export function sell(store:Store,economy:Economy,from:Side,item:string,n:number):Store{
   const price=economy.items.find(i=>i.id===item)?.price,coin=economy.currencies[0]?.id;

@@ -13,7 +13,7 @@ test('transfers several items at once and respects the slot limit',()=>{
   assert.equal(slotsUsed(transfer(next,economy,'inventory',{berry:4}).inventory),1);
   assert.throws(()=>transfer(start,economy,'warehouse',{stone:3}));
 });
-test('residents deposit into the shared stock and take from it',()=>{
+test('gathered things stay in the bag; recipes use the bag and the shared stock',()=>{
   const project={schemaVersion:1,id:'p',title:'P',scene:{id:'m',width:4,height:2,tileSize:48,tiles:Array(8).fill('grass'),blocked:[],
     entities:[{id:'ana',name:'Ana',x:0,y:0}],objects:[{id:'bush',type:'bush',x:2,y:0},{id:'pot',type:'pot',x:0,y:1}]}};
   const rules={schemaVersion:1,attributes:[],autonomy:[],objectTypes:[
@@ -23,10 +23,10 @@ test('residents deposit into the shared stock and take from it',()=>{
   const sim=new Simulation(project,rules,undefined,{count:i=>shared[i]??0,accepts:()=>true,add:(i,d)=>{shared[i]=(shared[i]??0)+d;}});
   sim.order({kind:'interact',agentId:'ana',objectId:'bush',interaction:'pick'});
   for(let i=0;i<10;i++)sim.tick();
-  assert.equal(shared.berry,3);assert.deepEqual(sim.agentState('ana')!.inventory,{});
+  assert.equal(shared.berry,1);assert.deepEqual(sim.agentState('ana')!.inventory,{berry:2});
   sim.order({kind:'interact',agentId:'ana',objectId:'pot',interaction:'cook'});
   for(let i=0;i<10;i++)sim.tick();
-  assert.equal(shared.berry,0);
+  assert.equal(shared.berry,0);assert.equal(sim.agentState('ana')!.inventory.berry,0);
 });
 test('selling takes the items and pays the first currency',()=>{
   const e={...economy,items:[{id:'berry',name:'Fruta',icon:'🫐',category:'crop' as const,price:3}]};

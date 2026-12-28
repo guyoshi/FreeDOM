@@ -1,5 +1,5 @@
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
-import {accepts,buy,newStore,sell,storeSchema,transfer} from './storage.ts';
+import {accepts,buy,newStore,sell,storeSchema,transfer,exchange} from './storage.ts';
 import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
 import {Simulation} from './simulation.ts';
 import {activeSlot,residentEntity,defaultRoutine} from './residents.ts';
@@ -20,6 +20,7 @@ import {propBounds} from './tileset-pack.ts';
 import {placedSchema,stageOf,withPlacements,validatePlacements} from './placements.ts';
 import type {Placed} from './placements.ts';
 import {activePage} from './pages.ts';
+import {BAG_SLOTS,isWater,shores} from './fishing.ts';
 import {withTagged,withTagRules,isTagged} from './tags.ts';
 import type {ParallelPage} from './parallel.ts';
 import type {EventState,EventValue} from './events.ts';
@@ -228,6 +229,13 @@ export class Game{
     if(!this.project.economy)throw Error('Este projeto não tem inventário.');
     this.store=transfer(this.store!,this.project.economy,from,moves);
   }
+  exchangeItems(id:string,from:'bag'|'inventory',moves:Counts){
+    const economy=this.project.economy,agent=this.sim.state().agents[id];
+    if(!economy||!agent)throw Error('Este personagem não tem mochila.');
+    const next=exchange(agent.inventory,this.store!.inventory,{bag:BAG_SLOTS,inventory:economy.inventory.slots},from,moves);
+    for(const [item,n] of Object.entries(moves))this.sim.changeItem(id,item,from==='bag'?-n:n);
+    this.store={...this.store!,inventory:next.inventory};
+  }
   /** The current map, including the global NPCs standing on it. */
   get map():Scene{
     const raw=this.allMaps().find(m=>m.id===this.mapId)!;
@@ -264,6 +272,17 @@ export class Game{
   direct(id:string,to:Point){
     this.actorCell(id);this.sim.place(id,this.actorCell(id));
     this.sim.order({kind:'move',agentId:id,x:to.x,y:to.y,priority:100});
+  }
+  /** Sends a character to the shore closest to a water cell, to fish there. */
+  fish(id:string,cell:Point){
+    const map=this.map;if(!isWater(map,cell))throw Error('Ali não tem água.');
+    const me=this.actorCell(id),collision=collisionOf(this.project,map,map.objects??[]);
+    const taken=new Set(this.sim.state().world.entities.filter(e=>e.id!==id).map(key));
+    const spot=shores(map,cell,me,p=>collision.passable(p)&&!taken.has(key(p)))
+      .find(s=>findPath(me,p=>p.x===s.stand.x&&p.y===s.stand.y,map.width,map.height,new Set(),(a,b)=>collision.canStep(a,b))!==null);
+    if(!spot)throw Error('Não há margem alcançável para pescar ali.');
+    this.sim.place(id,me);
+    this.sim.order({kind:'fish',agentId:id,x:spot.stand.x,y:spot.stand.y,waterX:spot.water.x,waterY:spot.water.y,priority:100});
   }
   get position():Point{const e=this.sim.state().world.entities.find(x=>x.id===this.playerId)!;return {x:e.x,y:e.y};}
   characters(){
