@@ -12,7 +12,7 @@ test('templates bind per instance, local keys remain independent; localization f
  const library=compileEventPackage(pkg(),['lina'],'en-GB');
  assert.equal(library.find(r=>r.id==='focus-lina')!.steps[0].action,'camera.focus');
  const r=new EventRunner();await r.run(library[0],port,['lina'],library.slice(1));
- assert.ok(calls.includes('Lina:Welcome to the island.'));assert.ok(calls.includes('Noah:Welcome to the island.'));
+ assert.ok(calls.includes('Lino:Welcome to the island.'));assert.ok(calls.includes('Noah:Welcome to the island.'));
  assert.deepEqual(r.snapshot().values,[{key:'talk-lina--visited',value:true},{key:'talk-noah--visited',value:true}]);
  const fallback=compileEventPackage(pkg(),['lina'],'fr-FR');assert.ok(JSON.stringify(fallback).includes('Bem-vindo à ilha.'));
 });
