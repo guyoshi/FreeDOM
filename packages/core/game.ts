@@ -1,10 +1,14 @@
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
 import {accepts,buy,newStore,sell,storeSchema,transfer,exchange} from './storage.ts';
 import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
-import {Simulation} from './simulation.ts';
+import {areaCells,beside,buildSchema,missingFor,withBuilds,BUILD_RATES,BUILD_SKILL} from './construction.ts';
+import type {Build,Building} from './construction.ts';
+import {curveSamples} from './organic-border.ts';
+import {hammerSprite} from './construction-art.ts';
+import {Simulation,skillLevel} from './simulation.ts';
 import {activeSlot,residentEntity,defaultRoutine} from './residents.ts';
 import type {Resident} from './residents.ts';
-import type {Agent,SimSave} from './simulation.ts';
+import type {Agent,SimSave,Sites} from './simulation.ts';
 import type {SimEvent} from './simulation.ts';
 import {enteredRegions,key,validPoint} from './model.ts';
 import type {Project,Scene,Point} from './model.ts';
@@ -16,7 +20,7 @@ import {advanceHour} from './lighting.ts';
 export const TICK_MS=300;
 export type GameClock={hour:number;dayLengthMs:number;enabled:boolean};
 import {canStand} from './movement.ts';
-import {propBounds} from './tileset-pack.ts';
+import {propBounds,footprintCells} from './tileset-pack.ts';
 import {placedSchema,stageOf,withPlacements,validatePlacements} from './placements.ts';
 import type {Placed} from './placements.ts';
 import {activePage} from './pages.ts';
@@ -38,11 +42,14 @@ export type Timer={id:string;remaining:number;every?:number;eventId:string};
 export type WorldChanges={/** Characters who stopped being controlled, or were taken over, and now live on another map. */moved:Record<string,string>;maps:Record<string,MapChanges>;behaviors:Record<string,Behavior>;frozen:string[];timers:Timer[];day:number;playerHidden:boolean};
 const noChanges=():WorldChanges=>({moved:{},maps:{},behaviors:{},frozen:[],timers:[],day:1,playerHidden:false});
 export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order';label:string}|{kind:'none';reason:string};
-export type GameSave={schemaVersion:1;store?:Store;placements?:Placed[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
   store?:Store;
   private planted:Placed[]=[];
+  private builds:Build[]=[];
+  /** What each waiting site still lacks; refreshed every turn its builders are there. */
+  private lacking=new Map<string,Counts>();private finished=false;
   private project:Project;readonly rules:Rules;private sims=new Map<string,Simulation>();private crossing=false;private wading=false;
   /** The controlled character (in a game without one, simply the first of the cast). */
   playerId:string;
@@ -83,6 +90,8 @@ export class Game{
         if(!map||!validPoint(p,map.width,map.height)||!stage||(p.remaining!==undefined&&(!stage.advanceOn||p.remaining>(stage.waitTicks??0)))||ids.has(p.id)||cells.has(cell))throw Error('Item colocado inválido no save.');
         ids.add(p.id);cells.add(cell);
       }
+      this.builds=buildSchema.array().max(10000).parse(saved.builds??[]);
+      for(const b of this.builds)if(!this.blueprint(b.building)||!this.allMaps().some(m=>m.id===b.mapId))throw Error('Obra inválida no save.');
       if(saved.player&&this.definition(saved.player))this.playerId=saved.player;
       const c=saved.clock;
       if(c){
@@ -116,9 +125,9 @@ export class Game{
   private playable=new Map<string,{sign:string;scene:Scene}>();
   /** A map as it is now: what events changed, plus what its tagged art can be used for. */
   private changed(map:Scene):Scene{
-    const c=this.changes.maps[map.id],sign=JSON.stringify([c??null,this.changes.moved,this.playerId,this.planted.filter(p=>p.mapId===map.id).map(p=>[p.id,p.item,p.stage,!!p.remaining])]);
+    const c=this.changes.maps[map.id],sign=JSON.stringify([c??null,this.changes.moved,this.playerId,this.planted.filter(p=>p.mapId===map.id).map(p=>[p.id,p.item,p.stage,!!p.remaining]),this.builds.filter(b=>b.mapId===map.id).map(b=>[b.id,b.done])]);
     let hit=this.playable.get(map.id);
-    if(hit?.sign!==sign){hit={sign,scene:withTagged(this.project,withPlacements(this.edited(map),this.project.economy,this.planted),new Set(c?.removed))};this.playable.set(map.id,hit);}
+    if(hit?.sign!==sign){hit={sign,scene:withTagged(this.project,withBuilds(withPlacements(this.edited(map),this.project.economy,this.planted),this.project.economy?.buildings??[],this.builds),new Set(c?.removed))};this.playable.set(map.id,hit);}
     return hit.scene;
   }
   /** A map of the project with what events changed applied. */
@@ -209,7 +218,7 @@ export class Game{
     return {...this.project,residents:undefined,scene,maps:maps.filter(m=>m.id!==mapId)};
   }
   private build(mapId:string,saved?:unknown,arrival?:Point){const view=this.view(mapId,arrival),data=saved===undefined?undefined:this.reconcile(mapId,saved,false);
-    const sim=new Simulation(view,this.rules,data,this.stock());if(!this.observer)sim.manual.add(this.playerId);
+    const sim=new Simulation(view,this.rules,data,this.stock(),this.sites(mapId));if(!this.observer)sim.manual.add(this.playerId);
     if(saved===undefined)for(const r of this.members(mapId))if(this.carried[r.id])sim.setAgent(r.id,this.carried[r.id]);
     return sim;}
   get sim(){return this.sims.get(this.mapId)!;}
@@ -503,6 +512,7 @@ export class Game{
     this.idle();this.hold();
     const before=this.position,events:GameEvent[]=[...this.sim.tick()];
     this.advancePlacements(events);
+    if(this.finished){this.finished=false;this.remap();}
     this.takeUsed(events);
     if(this.clock?.enabled)this.clock.hour=advanceHour(this.clock.hour,TICK_MS,this.clock.dayLengthMs);
     else if(!this.clock)this.routineHour=advanceHour(this.routineHour,TICK_MS,(this.project.routine??defaultRoutine).dayLengthMs);
@@ -522,6 +532,91 @@ export class Game{
       if(link)events.push(...this.travel(link.toScene,{x:link.toX,y:link.toY}));
     }
     return events;
+  }
+  // ---- Construction
+  blueprint(id:string):Building|undefined{return this.project.economy?.buildings?.find(b=>b.id===id);}
+  /** Turns one builder needs: the building's game hours at this game's day length. */
+  private buildTurns(def:Building){const day=this.clock?.dayLengthMs??(this.project.routine??defaultRoutine).dayLengthMs;return Math.max(1,Math.round(def.hours/24*day/TICK_MS));}
+  private areaOf(b:Build){const def=this.blueprint(b.building)!;return {x:b.x,y:b.y,w:def.w,h:def.h};}
+  /** Why this building cannot go with its top-left corner here; empty when it can. */
+  buildProblem(building:string,at:Point):string{
+    const def=this.blueprint(building),map=this.map;if(!def)return 'Construção desconhecida.';
+    if(at.x<0||at.y<0||at.x+def.w>map.width||at.y+def.h>map.height)return 'Fora do mapa.';
+    const c=collisionOf(this.project,map,map.objects??[]),area={...at,w:def.w,h:def.h},cells=areaCells(area),wanted=new Set(cells.map(key));
+    const solid=new Set(map.blocked.map(key));
+    if(cells.some(p=>c.mask(p.x,p.y)!==0||c.slow(p.x,p.y)||solid.has(key(p))))return 'Tem um obstáculo aqui.';
+    if(cells.some(p=>{const i=p.y*map.width+p.x;return !!(map.overlays?.[i]||map.details?.[i]||map.above?.[i]);}))return 'Limpe a grama alta e o caminho antes.';
+    if((map.paths??[]).some(path=>curveSamples(path.points).some(([x,y])=>cells.some(p=>Math.hypot(Math.max(p.x-x,0,x-p.x-1),Math.max(p.y-y,0,y-p.y-1))<path.width/2))))return 'Tem um caminho aqui.';
+    const packs=new Map((this.project.packs??[]).map(p=>[p.id,p]));
+    for(const p of map.packProps??[]){
+      const art=packs.get(p.pack)?.props.find(d=>d.id===p.prop);
+      const covers=art?footprintCells(art,p.x,p.y):[];
+      if(wanted.has(key(p))||covers.some(q=>wanted.has(key(q))))return 'Tem um objeto aqui.';
+    }
+    if([...map.objects??[],...map.props??[],...map.links??[]].some(p=>wanted.has(key(p))))return 'Tem um objeto aqui.';
+    if(this.sim.state().world.entities.some(e=>wanted.has(key(e))))return 'Tem alguém aqui.';
+    let open=false;
+    for(let y=at.y-1;y<=at.y+def.h&&!open;y++)for(let x=at.x-1;x<=at.x+def.w&&!open;x++)open=beside(area,{x,y})&&c.passable({x,y})&&!solid.has(key({x,y}));
+    return open?'':'Ninguém conseguiria chegar até a obra.';
+  }
+  placeBuilding(building:string,at:Point):string{
+    const problem=this.buildProblem(building,at);if(problem)throw Error(problem);
+    const def=this.blueprint(building)!;
+    let n=1;while(this.builds.some(b=>b.id==='obra-'+n))n++;
+    const id='obra-'+n;
+    this.builds.push({id,building,mapId:this.mapId,x:at.x,y:at.y,progress:0,total:this.buildTurns(def)*10,paid:false,done:false});
+    this.remap();return id;
+  }
+  private builderOrders(site:string){return this.sim.state().orders.flatMap(o=>(o.status==='queued'||o.status==='active')&&o.input.kind==='build'&&o.input.siteId===site?[{seq:o.seq,id:o.input.agentId}]:[]);}
+  /** Sends one more character to a site. It drops what it was doing. */
+  assignBuilder(site:string,agentId:string){
+    const b=this.builds.find(b=>b.id===site&&b.mapId===this.mapId);if(!b||b.done)throw Error('Essa obra não existe mais.');
+    const def=this.blueprint(b.building)!,team=this.builderOrders(site);
+    if(team.some(o=>o.id===agentId))return;
+    if(team.length>=def.builders)throw Error(`${def.name} aceita ${def.builders} por vez.`);
+    for(const o of this.sim.state().orders)if((o.status==='queued'||o.status==='active')&&(o.assignee??o.input.agentId)===agentId)this.sim.cancel(o.seq);
+    this.sim.order({kind:'build',agentId,siteId:site,priority:100});
+    this.attend(null);
+  }
+  /** The site or building covering this cell of the current map. */
+  buildAt(at:Point):string|undefined{
+    return this.builds.find(b=>{if(b.mapId!==this.mapId)return false;const a=this.areaOf(b);return at.x>=a.x&&at.y>=a.y&&at.x<a.x+a.w&&at.y<a.y+a.h;})?.id;
+  }
+  /** Everything being built or built on this map, for the screen. */
+  buildSites(){
+    return this.builds.filter(b=>b.mapId===this.mapId).map(b=>{
+      const def=this.blueprint(b.building)!,team=b.done?[]:this.builderOrders(b.id).sort((x,y)=>x.seq-y.seq).map(o=>o.id);
+      const rate=team.slice(0,def.builders).reduce((n,_,i)=>n+BUILD_RATES[i],0)||1;
+      const day=this.clock?.dayLengthMs??(this.project.routine??defaultRoutine).dayLengthMs;
+      return {...this.areaOf(b),id:b.id,building:def,done:b.done,paid:b.paid,progress:b.progress/b.total,team,
+        hoursLeft:(b.total-b.progress)/(10*rate)*TICK_MS/day*24,missing:b.paid?{}:this.lacking.get(b.id)??{}};
+    });
+  }
+  private sites(mapId:string):Sites{
+    const find=(id:string)=>this.builds.find(b=>b.id===id&&b.mapId===mapId&&!b.done);
+    return {
+      area:id=>{const b=find(id);return b&&this.areaOf(b);},
+      progress:id=>{const b=find(id);return b?b.progress/b.total:0;},
+      name:id=>{const b=find(id);return b?this.blueprint(b.building)!.name:'';},
+      visual:{image:hammerSprite,motion:'strike'},
+      work:(id,arrived,team)=>{
+        const b=find(id)!,def=this.blueprint(b.building)!;
+        if(!b.paid){
+          const lack=missingFor(def.cost,team.map(t=>t.agent.inventory));
+          if(Object.keys(lack).length){this.lacking.set(id,lack);return 'missing';}
+          for(const c of def.cost){
+            let left=c.count;
+            for(const {agent} of team){const n=Math.min(left,agent.inventory[c.item]??0);if(n)agent.inventory[c.item]-=n;left-=n;}
+          }
+          b.paid=true;this.lacking.delete(id);
+        }
+        arrived.slice(0,def.builders).forEach(({agent},i)=>{b.progress+=10*BUILD_RATES[i]*(1+skillLevel(agent.skills[BUILD_SKILL]??0)/10);});
+        if(b.progress<b.total)return 'working';
+        b.progress=b.total;b.done=true;this.finished=true;
+        for(const {agent} of arrived)agent.skills[BUILD_SKILL]=(agent.skills[BUILD_SKILL]??0)+1;
+        return 'done';
+      }
+    };
   }
   /** The current item at this cell, including the medium tree's visible upper tiles. */
   placementAt(at:Point):Placed|undefined{
@@ -859,5 +954,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

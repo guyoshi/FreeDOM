@@ -1,0 +1,49 @@
+/** Buildings the player places as a work site and characters raise over time. Data only, no DOM.
+ * Materials come from the builders' own bags, pooled, and are taken when the work starts. */
+import * as z from 'zod';
+import type {Point,Scene} from './model.ts';
+const id=z.string().regex(/^[a-z][a-z0-9_-]*$/),int=z.number().int();
+export const buildingSchema=z.strictObject({
+  id,name:z.string().min(1).max(40),icon:z.string().min(1).max(8),
+  category:z.enum(['casas','producao','fabricacao','decoracao']),
+  /** Ground it takes, in cells. */
+  w:int.min(1).max(8),h:int.min(1).max(8),
+  cost:z.array(z.strictObject({item:id,count:int.min(1).max(999)})).max(8),
+  /** Game hours one builder needs. */
+  hours:z.number().min(.05).max(240),
+  /** How many can work at once. */
+  builders:int.min(1).max(3),
+  /** Pack prop drawn when it is ready. */
+  pack:id,prop:id,
+  /** Screen opened by clicking the finished building. */
+  opens:z.enum(['warehouse']).optional()
+});
+export type Building=z.infer<typeof buildingSchema>;
+export const buildSchema=z.strictObject({
+  id,building:id,mapId:id,x:int.min(0),y:int.min(0),
+  /** Work done and needed, in builder units (10 per turn for the first one). */
+  progress:z.number().min(0),total:z.number().min(1),
+  paid:z.boolean(),done:z.boolean()
+});
+export type Build=z.infer<typeof buildSchema>;
+/** First builder 100%, second 70%, third 50%. */
+export const BUILD_RATES=[1,.7,.5];
+export const BUILD_SKILL='construir';
+export type Area={x:number;y:number;w:number;h:number};
+export const areaCells=(a:Area):Point[]=>Array.from({length:a.w*a.h},(_,i)=>({x:a.x+i%a.w,y:a.y+Math.floor(i/a.w)}));
+/** A free cell touching a side of the area: where a builder stands. */
+export const beside=(a:Area,p:Point)=>Math.max(a.x-p.x,0,p.x-(a.x+a.w-1))+Math.max(a.y-p.y,0,p.y-(a.y+a.h-1))===1;
+export function missingFor(cost:Building['cost'],bags:readonly Record<string,number>[]):Record<string,number>{
+  return Object.fromEntries(cost.map(c=>[c.item,c.count-bags.reduce((n,b)=>n+(b[c.item]??0),0)] as const).filter(x=>x[1]>0));
+}
+/** Sites and finished buildings are solid; finished ones also show their art. */
+export function withBuilds(map:Scene,buildings:readonly Building[],builds:readonly Build[]):Scene{
+  const here=builds.filter(b=>b.mapId===map.id);if(!here.length)return map;
+  const blocked=[...map.blocked],packProps=[...map.packProps??[]],taken=new Set(blocked.map(p=>p.x+','+p.y));
+  for(const b of here){
+    const def=buildings.find(d=>d.id===b.building);if(!def)continue;
+    for(const c of areaCells({...b,w:def.w,h:def.h}))if(!taken.has(c.x+','+c.y))blocked.push(c);
+    if(b.done)packProps.push({id:b.id,pack:def.pack,prop:def.prop,x:b.x+Math.floor(def.w/2),y:b.y+def.h-1});
+  }
+  return {...map,blocked,packProps};
+}

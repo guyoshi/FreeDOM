@@ -8,6 +8,8 @@ import {slotsUsed,transfer} from '../core/storage.ts';
 import {applyColors,bar,button,chip,div,el,face,fitStage,hint,icon,icons,off,span,tabs as tabBar,windowBox as kitWindow} from './ui-kit.ts';
 import type {Colors} from './ui-kit.ts';
 import './game-hud.css';
+import {createBuildUi} from './build-hud.ts';
+import type {BuildHost} from './build-hud.ts';
 import {pauseWindow,settingsWindow,settingsState,resetSettings} from './game-menus.ts';
 import type {MenuHost} from './game-menus.ts';
 import {playerPrefs} from './prefs.ts';
@@ -27,6 +29,8 @@ export type HudHost={
   exchange?:(id:string,from:'bag'|'inventory',moves:Counts)=>void;
   /** Where an item is used, if anywhere. */
   usedIn:(item:string)=>string[];
+  /** Construction; without it the hammer button stays off. */
+  build?:BuildHost;
   /** Enable the shared map-placement mode. */
   canPlace?:boolean;
   people:()=>HudPerson[];
@@ -76,7 +80,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const item=(id:string)=>host.economy.items.find(i=>i.id===id)??{id,name:id,icon:'📦',category:'other' as const,price:undefined,image:undefined,placement:undefined};
   const itemArt=(id:string,big=false)=>{const it=item(id);return it.image?el('img',{className:'gh-item-art'+(big?' big':''),src:it.image,alt:it.name}):span('gh-emoji'+(big?' big':''),it.icon);};
   const guard=(fn:()=>void)=>{try{notice='';fn();}catch(e){notice=e instanceof Error?e.message:String(e);}render();};
-  const open=(next:Screen,id='')=>{screen=next;person=id;tab='all';sheetTab='profile';filter='all';marked={};bagSide='bag';picked='';notice='';focusKey='';ordering='';placing='';orderOptions=[];orderStatus='';render();};
+  const builder=host.build?createBuildUi({root,host:host.build,people:()=>host.people(),anchor:id=>host.anchor(id),error:e=>host.error(e),scale:()=>scale,
+    clear:()=>{if(screen)close();placing='';ordering='';orderOptions=[];orderStatus='';host.release();render();}}):undefined;
+  const open=(next:Screen,id='')=>{builder?.close();screen=next;person=id;tab='all';sheetTab='profile';filter='all';marked={};bagSide='bag';picked='';notice='';focusKey='';ordering='';placing='';orderOptions=[];orderStatus='';render();};
   const close=()=>{
     // Settings goes back to the pause menu; leaving the pause menu lets the game run again.
     if(screen==='settings'){open('pause');return;}
@@ -283,7 +289,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     bars.className='gh-bars'+(ordering?' dim':'');
     bars.replaceChildren(
       div('gh-group left',roundButton('people',people_,()=>open('people'),String(list.length)),roundButton('bag','Inventário',()=>open('inventory')),roundButton('map','Mapa',undefined)),
-      div('gh-group right',roundButton('routines','Rotinas',undefined),roundButton('hammer','Construir',undefined),roundButton('shop','Loja',undefined)));
+      div('gh-group right',roundButton('routines','Rotinas',undefined),roundButton('hammer','Construir',builder?()=>builder.open():undefined),roundButton('shop','Loja',undefined)));
     card.hidden=!selected||!!screen||!!ordering;
     if(selected){
       const busy=(selected.progress??0)>0,best=[...selected.skills].sort((a,b)=>b.xp-a.xp)[0];
@@ -320,7 +326,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const frame=()=>{
     // Everything is drawn on a 1280×800 design and scaled.
     const zoom=playerPrefs().uiScale/100,fit=fitStage(stage,parent,1280/zoom,800/zoom);if(!fit)return;
-    const {scale}=fit,w=fit.width*scale,h=fit.height*scale;
+    scale=fit.scale;const w=fit.width*scale,h=fit.height*scale;
+    builder?.frame(!!screen);bars.hidden=!!builder?.active();if(builder?.active())card.hidden=true;
     const list=host.people(),selected=host.selected(),seen=new Set<string>();
     for(const p of list){
       const at=host.anchor(p.id);if(!at)continue;
@@ -360,6 +367,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   };
   const press=(action:string)=>{
     if(!free())return;
+    if(builder?.press(action,keyboard))return;
+    if(!screen&&!keyboard&&action==='down'&&!host.selected()){builder?.open();return;}
     if(action==='back'){back();return;}
     if((screen==='pause'||screen==='settings')&&(action==='inventory'||action==='alt')){
       if(screen==='settings'&&action==='alt'){resetSettings();render();}return;
@@ -392,14 +401,15 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     /** Opens one of the fixed screens, or none (used by the Studio's previews). */
     show(next:Screen|undefined,id=''){if(next)open(next,id);else close();},
     /** A HUD screen is open: the game behind it waits. */
-    busy:()=>!!screen,
+    busy:()=>!!screen||!!builder?.busy(),
+    build:builder,
     placingItem:()=>placing||undefined,
     finishPlacement(){placing='';render();},
     orderAgent:()=>ordering||undefined,
     chooseOrderActions(options:{label:string;run:()=>void}[],status=''){orderOptions=options;orderStatus=status;drawn='';render();},
     finishOrder(){ordering='';orderOptions=[];orderStatus='';render();},
     /** True when the game view should leave this action to the HUD. */
-    takes:(action:string)=>free()&&(!!screen||action==='cancel'&&(!!placing||!!ordering||!!host.selected())),
+    takes:(action:string)=>free()&&(!!screen||!!builder?.active()||action==='cancel'&&(!!placing||!!ordering||!!host.selected())),
     /** Resolves when the player leaves the shop. */
     openShop(next:Shop,signal?:AbortSignal){
       endShop();
@@ -408,6 +418,6 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         signal?.addEventListener('abort',()=>{if(shop===next)close();},{once:true});
       });
     },
-    dispose(){endShop();abort.abort();input.dispose();root.remove();}
+    dispose(){builder?.dispose();endShop();abort.abort();input.dispose();root.remove();}
   };
 }

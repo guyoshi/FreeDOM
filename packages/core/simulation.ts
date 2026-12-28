@@ -36,7 +36,9 @@ export type SimEvent=
   |{type:'action.effect';effectId:string;entityId:string}
   /** A character put something in its own bag; `at` is where it was picked up. */
   |{type:'items.collected';entityId:string;at:Point;items:{item:string;count:number}[]}
-  |{type:'fish.missed';entityId:string};
+  |{type:'fish.missed';entityId:string}
+  /** Why an order was refused: what the character lacks. Shown as a balloon over its head. */
+  |{type:'items.missing';entityId:string;items:{item:string;count:number}[]};
 export type SimSave=z.infer<typeof saveSchema>;
 const STUCK_LIMIT=20;
 export const skillLevel=(xp:number)=>Math.floor(xp/5);
@@ -149,6 +151,14 @@ export class Simulation{
     const rate=Math.min(1,speed/TICKS_PER_SECOND),tick=this.world.snapshot().tick;
     return Math.floor((tick+1)*rate)>Math.floor(tick*rate);
   }
+  /** The tool this work needs and the character does not carry. The shared stock does not count. */
+  private lacksTool(a:Agent,interaction:string){const tool=this.rules.tools?.[interaction];return tool&&!a.inventory[tool]?tool:undefined;}
+  /** Drops every order of this character that needs the same tool, so it asks only once. */
+  private refuse(agentId:string,interaction:string,close:(o:Order,s:'failed',reason:string)=>void,events:SimEvent[]){
+    const tool=this.rules.tools![interaction],action=(o:Order)=>o.input.kind==='fish'?'pescar':o.input.kind==='interact'?o.input.interaction:'';
+    for(const o of this.queue.orders.filter(o=>(o.status==='active'||o.status==='queued')&&(o.assignee??o.input.agentId)===agentId&&this.rules.tools![action(o)]===tool))close(o,'failed','sem ferramenta');
+    events.push({type:'items.missing',entityId:agentId,items:[{item:tool,count:1}]});
+  }
   private has(a:Agent,i:Interaction){return i.requires.every(r=>(a.inventory[r.item]??0)+(this.stock?.count(r.item)??0)>=r.count);}
   private autonomy(){
     // A self-assigned order whose object became busy is dropped, so another object can be chosen.
@@ -162,7 +172,7 @@ export class Simulation{
         if(a.attributes[rule.attribute]>=rule.below)continue;
         const distance=(o:Point)=>Math.abs(o.x-position.x)+Math.abs(o.y-position.y);
         const target=[...this.objects.values()]
-          .filter(o=>o.type===rule.objectType&&!this.cooldowns[o.id]&&!this.queue.reservedBy(o.id)&&this.has(a,this.interaction(o.id,rule.interaction)!))
+          .filter(o=>o.type===rule.objectType&&!this.cooldowns[o.id]&&!this.queue.reservedBy(o.id)&&!this.lacksTool(a,rule.interaction)&&this.has(a,this.interaction(o.id,rule.interaction)!))
           .sort((x,y)=>distance(x)-distance(y)||(x.id<y.id?-1:1))[0];
         if(!target)continue;
         this.queue.add({kind:'interact',agentId,objectId:target.id,interaction:rule.interaction,priority:rule.priority},true);
@@ -190,11 +200,17 @@ export class Simulation{
         const to=o.input;goal=p=>p.x===to.x&&p.y===to.y;
         if(to.x>=width||to.y>=height||this.blocked.has(key(to))){close(o,'failed','destination blocked');continue;}
       }else if(o.input.kind==='fish'){
+        if(this.lacksTool(agent,'pescar')){this.refuse(agentId,'pescar',close,events);continue;}
         const to=o.input;goal=p=>p.x===to.x&&p.y===to.y;
       }else{
         const target=this.objects.get(o.input.objectId),action=this.interaction(o.input.objectId,o.input.interaction);
         if(!target||!action){close(o,'failed','object no longer exists');continue;}
-        if(!this.has(agent,action)){close(o,'failed','missing items');continue;}
+        if(this.lacksTool(agent,action.id)){this.refuse(agentId,action.id,close,events);continue;}
+        if(!this.has(agent,action)){
+          close(o,'failed','missing items');
+          events.push({type:'items.missing',entityId:agentId,items:action.requires.map(r=>({item:r.item,count:r.count-(agent.inventory[r.item]??0)-(this.stock?.count(r.item)??0)})).filter(r=>r.count>0)});
+          continue;
+        }
         if(!action.requires.length&&action.gives.some(g=>!this.fits(agent,g.item)&&!this.stock?.accepts(g.item))){close(o,'failed','mochila cheia');continue;}
         goal=p=>Math.abs(p.x-target.x)+Math.abs(p.y-target.y)===1;
       }

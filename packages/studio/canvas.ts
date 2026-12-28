@@ -34,7 +34,7 @@ export function drawCharacter(g:CanvasRenderingContext2D,model:Character,x:numbe
 }
 export type Actor={id:string;/** Blinking: just received something. */ flash?:boolean;name:string;x:number;y:number;progress?:number;label?:string;hidden?:boolean;angle?:number;scale?:number;facing?:'down'|'up'|'left'|'right';moving?:boolean;workVisual?:Interaction['workVisual'];workTarget?:Point};
 export type PropFx={source:{pack:string;prop:string;x:number;y:number};direction:-1|1;started:number};
-export type DrawOptions={propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string};
+export type DrawOptions={/** Footprints of work sites and of a building being placed. */ zones?:{x:number;y:number;w:number;h:number;kind:'ok'|'bad'|'site';icon:string;image?:string}[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string};
 export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,options:DrawOptions={}){
   const s=scene,t=s.tileSize;
   const scale=Math.min(2,4096/(s.width*t),4096/(s.height*t)),w=Math.max(1,Math.ceil(s.width*t*scale)),height=Math.max(1,Math.ceil(s.height*t*scale));
@@ -78,6 +78,19 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     }
   }
   if(options.grid){g.strokeStyle='#211d3a2e';for(let x=0;x<=s.width;x++){g.beginPath();g.moveTo(x*t,0);g.lineTo(x*t,s.height*t);g.stroke();}for(let y=0;y<=s.height;y++){g.beginPath();g.moveTo(0,y*t);g.lineTo(s.width*t,y*t);g.stroke();}}
+  for(const z of options.zones??[]){
+    const x=z.x*t+2,y=z.y*t+2,w=z.w*t-4,h=z.h*t-4;
+    g.save();g.fillStyle=z.kind==='ok'?'#4fd67a66':z.kind==='bad'?'#e5533f66':'#c99a5fb0';g.beginPath();g.roundRect(x,y,w,h,t*.25);g.fill();
+    g.lineWidth=Math.max(2,t*.08);g.strokeStyle=z.kind==='site'?'#6b4428':'#fff';if(z.kind!=='site')g.setLineDash([t*.22,t*.16]);g.stroke();
+    const art=z.image?packImage(z.image):undefined;
+    if(art){
+      // A faded preview standing on the footprint; red when it cannot go there.
+      const wide=z.w*t,tall=wide*art.naturalHeight/art.naturalWidth;
+      g.globalAlpha=.78;if(z.kind==='bad')g.filter='grayscale(1) sepia(1) hue-rotate(-50deg) saturate(7)';
+      g.drawImage(art,z.x*t,(z.y+z.h)*t-tall,wide,tall);
+    }else{g.font=`${t*.7}px system-ui`;g.fillStyle='#fff';g.fillText(z.icon,x+w/2,y+h/2);}
+    g.restore();
+  }
   const label=(text:string,cx:number,cy:number)=>{g.font=`700 ${Math.max(9,t*.28)}px Nunito,system-ui`;g.lineWidth=3;g.strokeStyle='#211d3a';g.fillStyle='#fff';g.strokeText(text,cx,cy);g.fillText(text,cx,cy);g.lineWidth=1;};
   const actors:Actor[]=(options.actors??s.entities as Actor[]).filter(a=>!a.hidden).map(a=>options.actorsAlpha!==undefined?{...a,alpha:options.actorsAlpha}:a);
   // Everything standing on the ground is drawn back to front by the y of its feet.

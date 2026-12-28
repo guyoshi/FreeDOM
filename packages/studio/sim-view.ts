@@ -16,6 +16,7 @@ import {history,entityIds} from './store.ts';
 import {EventRunner} from '../core/events.ts';
 import {h,iconButton,select} from './dom.ts';
 import {createCollectFx} from './collect-fx.ts';
+import {createNeedFx} from './need-fx.ts';
 import type {PropFx} from './canvas.ts';
 import {drawScene,cellAt} from './canvas.ts';
 import {playEvent,eventRunning,resetEventState,cancelEvent,stage,eventRunner,restoreEventState} from './preview.ts';
@@ -123,10 +124,11 @@ export function simView(app:App):Node[]{
   let drawn='',drag:{a:Point;b:Point;pointer:number;agent:string}|undefined;
   const fx=createFishingFx();
   const loot=createCollectFx(id=>({icon:itemIcon(id),image:id==='peixe'?fishSprite:doc.project.economy?.items.find(i=>i.id===id)?.image}));
+  const need=createNeedFx(id=>({icon:itemIcon(id),image:doc.project.economy?.items.find(i=>i.id===id)?.image}));
   const propFx:PropFx[]=[];
-  const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds).map(c=>loot.flash(c.id)?{...c,flash:true}:c),signature=JSON.stringify([g.mapId,list,drag?.a,drag?.b]),busy=[fx.busy(g,list),loot.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
+  const draw=(seconds=0,force=true)=>{const g=game!,list=actors(seconds).map(c=>loot.flash(c.id)?{...c,flash:true}:c),signature=JSON.stringify([g.mapId,list,drag?.a,drag?.b]),busy=[fx.busy(g,list),loot.busy(),need.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
     // The box keeps the map's own proportion, so tiles and characters are never stretched.
-    canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.maxHeight='calc(100dvh - 20px)';drawScene(canvas,doc.project,g.map,{actors:list,propFx,selection:drag,names:!doc.project.economy,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});fx.draw(canvas,g,list);loot.draw(canvas,g.map.tileSize,list);};
+    canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.maxHeight='calc(100dvh - 20px)';drawScene(canvas,doc.project,g.map,{actors:list,propFx,selection:drag,names:!doc.project.economy,selected,cooling:g.sim.state().cooldowns,lights:true,ambient:ambient||undefined});fx.draw(canvas,g,list);loot.draw(canvas,g.map.tileSize,list);need.draw(canvas,g.map.tileSize,list);};
   let ambient='';
   app.repaint=()=>draw();
   stage.head=(entityId,speaker)=>{
@@ -175,8 +177,9 @@ export function simView(app:App):Node[]{
       else if(e.type==='event.trigger')await run(e.eventId,e.owner);
       else if(e.type==='action.effect')void actionEffect(e.effectId,e.entityId);
       else if(e.type==='items.collected'){loot.add(e.entityId,e.at,e.items);log.push((names().get(e.entityId)??e.entityId)+' pegou '+e.items.map(i=>itemName(i.item)+' +'+i.count).join(', '));}
+      else if(e.type==='items.missing'){need.add(e.entityId,e.items);log.push((names().get(e.entityId)??e.entityId)+' precisa de '+e.items.map(i=>itemName(i.item)).join(', '));}
       else if(e.type==='prop.transition'){propFx.push({source:e.source,direction:e.direction,started:performance.now()});}
-      else if(e.type==='map.entered'){loot.clear();propFx.length=0;log.push('foi para '+e.mapId);}
+      else if(e.type==='map.entered'){loot.clear();need.clear();propFx.length=0;log.push('foi para '+e.mapId);}
       else if(e.type==='order.failed')log.push('não deu: '+e.reason);
       else if(e.type==='fish.missed'){fx.missed(e.entityId);log.push('o peixe escapou');}
     }

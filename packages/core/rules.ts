@@ -25,6 +25,8 @@ export const rulesSchema=z.strictObject({
   schemaVersion:z.literal(1),
   attributes:z.array(z.strictObject({id,max:int.min(1).max(100000),initial:int.min(0),perTick:int.min(-1000).max(1000)})).max(50).refine(unique,'Duplicate attribute'),
   objectTypes:z.array(z.strictObject({id,label:z.string().min(1),interactions:z.array(interactionSchema).max(20).refine(unique,'Duplicate interaction')})).max(500).refine(unique,'Duplicate object type'),
+  /** Item a character must carry in its own bag to do an interaction (by interaction id; fishing is "pescar"). */
+  tools:z.record(id,id).optional(),
   autonomy:z.array(z.strictObject({attribute:id,below:int,objectType:id,interaction:id,priority:int.min(0).max(100)})).max(100)
 }).superRefine((r,ctx)=>{
   const attributes=new Set(r.attributes.map(a=>a.id));

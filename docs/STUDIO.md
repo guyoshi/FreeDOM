@@ -159,3 +159,10 @@ Estado: CRIADO; testado por testes automáticos e em navegador sem GPU. TESTAR n
 
 Cada coisa coletada cai no chão, é sugada até o morador, que pisca, e sobe `+N` com o ícone do item. A contagem de um item soma enquanto está na tela (3 s); o último alterado fica junto da cabeça; depois que some, recomeça.
 Para um novo tipo de coleta, emita o evento `items.collected`; não crie animação própria. CRIADO; TESTAR no PC do criador.
+
+## Ferramentas e o balão "Falta" (padrão)
+
+- `rules.tools` liga o id de uma interação (pesca: `pescar`) ao item que o morador precisa ter na própria mochila. O estoque compartilhado não conta. A ferramenta não é consumida.
+- Sem ela, a simulação cancela as ordens daquele morador que dependem dela e emite `items.missing`; o balão sobre a cabeça (`packages/studio/need-fx.ts`) mostra o que falta. Falta de ingredientes (`requires`) usa o mesmo evento, inclusive para construção futura.
+- Ilha: machado (`cortavel`), picareta (`mineravel`), enxada (`preparar`), regador (`regar`), vara de pesca (`pescar`), um de cada no inventário inicial. Instalar em outro arquivo: `node examples/island/apply-tools.ts <arquivo.freedom.json> --write` (faz backup). Partida salva antes disso não ganha as ferramentas.
+- Testes: `tests/tools.test.ts`. CRIADO; TESTAR no Windows.
