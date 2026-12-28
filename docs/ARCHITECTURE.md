@@ -57,4 +57,5 @@ Mapa → Unity Tilemap/colliders; coordenadas e pivôs convertidos por adaptador
 
 - v0.8: core/lighting.ts (relógio matemático e DDA), runtime-phaser/day-clock.ts, audio-mixer.ts (serviços por Game), shaders.ts, scene-transition.ts, normal-textures.ts, scene-effects.ts e map-preview.ts. Projeto v1 ganha occluders e startEffectsId opcionais; Studio integra efeitos via iframe de mesma origem e histórico/validação de workspace.
 
+- Moradores que podem chegar: cadastro no Elenco com condição de desbloqueio configurável (casa vazia, item guardado, dia X, missão feita); regra de cada jogo fica nos dados, nada de regra da ilha no núcleo. Ver [RESIDENT_UNLOCKS.md](RESIDENT_UNLOCKS.md).
 - Colocação e estágios por interação: `packages/core/placements.ts`, catálogo de itens em `storage.ts`, `Game.placeItem/orderPlacement`, fila de simulação e `GameSave.placements`. Ver [CULTIVATION.md](CULTIVATION.md) (o conteúdo de ilha é configurado separadamente).
