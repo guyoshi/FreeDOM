@@ -48,7 +48,7 @@ export type Timer={id:string;remaining:number;every?:number;eventId:string};
 export type WorldChanges={/** Characters who stopped being controlled, or were taken over, and now live on another map. */moved:Record<string,string>;maps:Record<string,MapChanges>;behaviors:Record<string,Behavior>;frozen:string[];timers:Timer[];day:number;playerHidden:boolean};
 const noChanges=():WorldChanges=>({moved:{},maps:{},behaviors:{},frozen:[],timers:[],day:1,playerHidden:false});
 export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order';label:string}|{kind:'none';reason:string};
-export type GameSave={schemaVersion:1;houses?:Houses;bonds?:Bonds;known?:Record<string,string[]>;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;houses?:Houses;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
   store?:Store;
@@ -60,6 +60,8 @@ export class Game{
   private bonds:Bonds={};
   /** Items each character was already given as a present: that is how tastes are found out. */
   private gifted:Record<string,string[]>={};
+  /** Player-chosen names, by character id; the authored name stays the default. */
+  private names:Record<string,string>={};
   private builds:Build[]=[];
   private houses=noHouses();
   /** What each waiting site still lacks; refreshed every turn its builders are there. */
@@ -102,7 +104,7 @@ export class Game{
       this.mapId=saved.mapId;
       this.cleared=structuredClone(saved.cleared??{});
       this.painted=structuredClone(saved.painted??{});
-      this.bonds={...saved.bonds};this.gifted=structuredClone(saved.known??{});
+      this.bonds={...saved.bonds};this.gifted=structuredClone(saved.known??{});this.names=structuredClone(saved.names??{});
       this.planted=placedSchema.parse(saved.placements??[]);
       const ids=new Set<string>(),cells=new Set<string>();
       for(const p of this.planted){
@@ -390,6 +392,11 @@ export class Game{
     this.sim.order({kind:'fish',agentId:id,x:spot.stand.x,y:spot.stand.y,waterX:spot.water.x,waterY:spot.water.y,priority:100});
   }
   get position():Point{const e=this.sim.state().world.entities.find(x=>x.id===this.playerId)!;return {x:e.x,y:e.y};}
+  /** The player renames a resident; empty restores the authored default name. */
+  rename(id:string,name:string){
+    const clean=name.trim().slice(0,24);
+    if(clean)this.names[id]=clean;else delete this.names[id];
+  }
   characters(){
     const values=this.pageValues();
     const all=new Map([...this.allMaps().flatMap(m=>m.entities),...this.map.entities].map(e=>[e.id,e] as const)),player=this.position;
@@ -398,7 +405,7 @@ export class Game{
       // Who only watches turns to the player when close.
       const dx=player.x-e.x,dy=player.y-e.y,watching=!this.observer&&(e.id===this.attended||b?.type==='look'&&Math.max(Math.abs(dx),Math.abs(dy))<=(b.radius??3))&&(dx||dy);
       const spot=this.sim.restingAt(e.id),inside=spot&&spot===this.sim.homes[e.id]?spot.slice(5):undefined;
-      return {inside,id:e.id,name:def?.name??e.id,x:e.x,y:e.y,label:a.label,progress:a.progress,needs:a.needs,site:a.site,product:a.product,eating:this.sim.eating(e.id),workVisual:a.visual,workTarget:a.target,hidden:e.id===this.playerId&&this.changes.playerHidden,
+      return {inside,id:e.id,name:this.names[e.id]??def?.name??e.id,x:e.x,y:e.y,label:a.label,progress:a.progress,needs:a.needs,site:a.site,product:a.product,eating:this.sim.eating(e.id),workVisual:a.visual,workTarget:a.target,hidden:e.id===this.playerId&&this.changes.playerHidden,
         stepMs:b&&b.type!=='fixed'&&b.type!=='look'?ticksPerStep(this.speedOf(e.id))*300:undefined,
         look:a.needs?'down' as Direction:watching?(Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down')) as Direction:this.faces.get(this.mapId+':'+e.id)};
     });
@@ -1258,5 +1265,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

@@ -66,7 +66,7 @@ export type HudHost={
   profile?:(id:string)=>{about?:string;traits?:string[];tastes:{item:string;taste:'favorite'|'liked'|'neutral'|'disliked'}[]};
   bond?:(from:string,to:string)=>string;
   /** A present was just handed over. */
-  reacted?:(id:string,item:string)=>void;select:(id:string)=>void;release:()=>void;talk:(id:string)=>void;
+  reacted?:(id:string,item:string)=>void;rename?:(id:string,name:string)=>void;select:(id:string)=>void;release:()=>void;talk:(id:string)=>void;
   openMenu:()=>void;error:(e:unknown)=>void;
   /** Something else (a dialogue, a menu) has the screen. */
   blocked:()=>boolean;
@@ -97,6 +97,7 @@ const workRing=(work:NonNullable<HudPerson['work']>)=>span('gh-work',work.image?
 const mood=(p:HudPerson)=>(p.condition?p.condition.mood<.45:p.needs.some(n=>n.value/n.max<.25))?'meh' as const:'happy' as const;
 
 export function mountHud(parent:HTMLElement,host:HudHost){
+  const askRename=(id:string,current:string)=>{if(!host.rename)return;const next=prompt('Nome do morador',current);if(next!==null){host.rename(id,next);drawn='';render();}};
   const root=div('gh'),tags=div('gh-tags'),stage=div('gh-stage');root.append(tags,stage);parent.append(root);
   const top=div('gh-top'),bars=div('gh-bars'),card=div('gh-card'),banner=div('gh-banner'),confirm=div('gh-confirm'),layer=div('gh-layer');
   stage.append(top,card,banner,confirm,bars,layer);
@@ -357,7 +358,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       sheetTab==='profile'?profile():sheetTab==='bag'?bag():friends());
     box.classList.add('gh-sheet');
     box.querySelectorAll('.gh-tab').forEach((b,i)=>b.prepend(icon(i===2?'bag':i?'people':'user',20)));
-    box.querySelector('.gh-title')!.replaceChildren(face(p,88),div('gh-id',div('gh-nameline',p.name,icon(mood(p),26)),div('gh-line',icon('sprout',18,'var(--gk-good-dark)'),p.activity),div('gh-line small','Confiança',hearts(Math.round((p.condition?.trust??0)*5)))));
+    box.querySelector('.gh-title')!.replaceChildren(face(p,88),div('gh-id',div('gh-nameline',p.name,icon(mood(p),26),host.rename?button('gh-rename','Renomear',()=>askRename(p.id,p.name),'✎'):null),div('gh-line',icon('sprout',18,'var(--gk-good-dark)'),p.activity),div('gh-line small','Confiança',hearts(Math.round((p.condition?.trust??0)*5)))));
     return box;
   };
   const shopView=()=>{
@@ -464,7 +465,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(selected){
       const busy=(selected.progress??0)>0,best=[...selected.skills].sort((a,b)=>b.xp-a.xp)[0];
       card.replaceChildren(
-        div('gh-between',span('gh-cardname',selected.name,icon(mood(selected),24)),span('gh-level',icon(trades.find(t=>t[0]===best?.id)?.[2]??'sprout',22,'var(--gk-good-dark)'),String(best?.level??0))),
+        div('gh-between',span('gh-cardname',selected.name,icon(mood(selected),24),host.rename?button('gh-rename','Renomear',()=>askRename(selected.id,selected.name),'✎'):null),span('gh-level',icon(trades.find(t=>t[0]===best?.id)?.[2]??'sprout',22,'var(--gk-good-dark)'),String(best?.level??0))),
         div('gh-activity',div('gh-row2',icon(busy?'sprout':'basket',30,'var(--gk-good-dark)'),span('gh-act',selected.activity)),bar(selected.progress??0)),
         ...(selected.condition?[
           div('gh-between',span('','Fome'),div('gh-grow',bar(selected.condition.food,8))),

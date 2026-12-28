@@ -689,7 +689,7 @@ export function simView(app:App):Node[]{
         cam.tx=(.5-(who.x+.5)/g.map.width)*cam.tzoom*100;cam.ty=(.5-(who.y+.5)/g.map.height)*cam.tzoom*100;clampCam();},
       paused:()=>paused,togglePause:()=>{paused=!paused;start();},
       speed:()=>speeds.indexOf(String(speed)),setSpeed:i=>{speed=Number(speeds[i]);paused=false;start();},
-      selected:()=>game!.attending??undefined,select:id=>{selected=id;choose(id);},release:()=>release(),
+      selected:()=>game!.attending??undefined,rename:(id,name)=>{game!.rename(id,name);update();},select:id=>{selected=id;choose(id);},release:()=>release(),
       talk:id=>{const t=game!.talkTo(id);if(t)void run(t.eventId,t.owner);},
       openMenu:openPause,error:e=>app.message(e),
       menu:{save:()=>{try{saveNow();}catch(e){app.message(e);}},resume:()=>{paused=false;start();},
