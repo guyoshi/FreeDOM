@@ -170,3 +170,9 @@ Para um novo tipo de coleta, emita o evento `items.collected`; não crie animaç
 ## Sons do jogo (temporários)
 
 `packages/studio/game-sfx.ts` lista cada som e o volume; os arquivos sintetizados ficam em `public/audio/jogo/` (trocar o `.wav` mantendo o nome basta). Segue os volumes geral/efeitos do jogador e o liga/desliga de sons do editor. Tocam: ordem, falta de item, item coletado, golpe de cada ferramenta, martelo na obra, árvore caindo, lançar/puxar/peixe escapou, plantar/posicionar obra e clique nos botões. TESTAR no Windows.
+
+## Movimento desenhado e câmera (padrão)
+
+- NPCs nunca teleportam ao andar: o desenho (`packages/studio/motion.ts`) acelera quando fica atrás da simulação. Só salta em troca de mapa ou deslocamento de mais de 5 casas.
+- A câmera para nas bordas do mapa; o zoom mínimo é o que preenche a tela.
+- Status: TESTAR no Windows.

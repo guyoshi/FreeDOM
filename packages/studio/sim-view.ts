@@ -1,4 +1,5 @@
 /** "Testar jogo": play with the keyboard, watch characters work, and optionally give orders. */
+import {startGlide,jumps,glide,limitPan,type Glide} from './motion.ts';
 import {findRecipe} from '../core/builtin-effects.ts';
 import {mountHud} from '../runtime-phaser/game-hud.ts';
 import '../runtime-phaser/game-hud.css';
@@ -98,7 +99,7 @@ export function simView(app:App):Node[]{
     await runner.run(recipe,port,entityIds(doc.project),doc.recipes.filter(r=>r!==recipe),{owner:page.owner,parallel:true});
   },e=>app.message(e));
   // What is on screen glides towards the simulation, so nobody jumps from cell to cell.
-  const shown=new Map<string,{x:number;y:number;map:string;facing:'down'|'up'|'left'|'right';until:number}>();
+  const shown=new Map<string,Glide&{facing:'down'|'up'|'left'|'right';until:number}>();
   const actors=(seconds:number)=>{
     const g=game!;
     return g.characters().map(c=>{
@@ -106,15 +107,15 @@ export function simView(app:App):Node[]{
       const up=Math.max(0,(hops.get(c.id)??0)-performance.now()),lift=up?Math.sin(up/340*Math.PI)*.45:0;
       const acting=poses.get(c.id),pose=acting&&animationPose(acting.name,Math.min(1,(performance.now()-acting.start)/Math.max(1,acting.ms)));
       const posed=(x:number,y:number,facing:'down'|'up'|'left'|'right'='down',moving=false)=>({...c,x:x+(pose?.dx??0),y:y-lift+(pose?.dy??0),angle:pose?.angle,scale:pose?.scale,facing,moving});
-      if(c.id===g.playerId&&!g.observer&&!eventRunning()){const p=g.precise;shown.set(c.id,{...p,map:g.mapId,facing:'down',until:0});return posed(p.x,p.y);}
+      if(c.id===g.playerId&&!g.observer&&!eventRunning()){const p=g.precise;shown.set(c.id,{...startGlide(p.x,p.y,g.mapId),facing:'down',until:0});return posed(p.x,p.y);}
       let at=shown.get(c.id);
       const distance=at?Math.hypot(c.x-at.x,c.y-at.y):0;
-      if(!at||at.map!==g.mapId||distance>2){at={x:c.x,y:c.y,map:g.mapId,facing:'down',until:0};shown.set(c.id,at);}
-      else if(distance){const step=Math.min(distance,seconds*1000/(eventRunning()?g.stepMs(c.id):(c.stepMs??g.stepMs(c.id))*speed/300));at.x+=(c.x-at.x)/distance*step;at.y+=(c.y-at.y)/distance*step;}
+      if(!at||jumps(at,c.x,c.y,g.mapId)){at={...startGlide(c.x,c.y,g.mapId),facing:'down',until:0};shown.set(c.id,at);}
+      else glide(at,c.x,c.y,seconds,eventRunning()?g.stepMs(c.id):(c.stepMs??g.stepMs(c.id))*speed/300);
       const dx=c.x-at.x,dy=c.y-at.y;
       // Keep the last walking direction between steps; standing, look where the game says.
       const now=performance.now();
-      if(distance>0.01){at.until=now+90;if(Math.hypot(dx,dy)>0.01)at.facing=Math.abs(dx)>=Math.abs(dy)-.01?(dx>0?'right':'left'):(dy>0?'down':'up');}
+      if(distance>0.01){at.until=now+150;if(Math.hypot(dx,dy)>0.01)at.facing=Math.abs(dx)>=Math.abs(dy)-.01?(dx>0?'right':'left'):(dy>0?'down':'up');}
       const moving=now<at.until;if(!moving&&c.look)at.facing=c.look;
       const angling=game!.sim.fishing(c.id);
       if(angling){const dx=angling.water.x-c.x,dy=angling.water.y-c.y;at.facing=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');}
@@ -249,9 +250,17 @@ export function simView(app:App):Node[]{
   // Camera: close to the characters, zoom with limits, smooth pan by
   // screen edge, WASD/arrows or the right analog stick.
   const cam={x:0,y:0,zoom:1.55,tx:0,ty:0,tzoom:1.55,keys:new Set<string>(),mx:-1,my:-1};
-  const clampCam=()=>{cam.tzoom=Math.max(1,Math.min(2.6,cam.tzoom));
-    const mx=(cam.tzoom-1)*50,my=(cam.tzoom-1)*38;
-    cam.tx=Math.max(-mx,Math.min(mx,cam.tx));cam.ty=Math.max(-my,Math.min(my,cam.ty));};
+  // The view never leaves the map: zoom at least fills the screen, pan stops at the edges.
+  const pan=(x:number,y:number,zoom:number)=>{
+    const view=canvas.parentElement,w=canvas.offsetWidth,h=canvas.offsetHeight;
+    if(!view||!w||!h)return {x,y};
+    return {x:limitPan(x,view.clientWidth,canvas.offsetLeft,w,zoom),y:limitPan(y,view.clientHeight,canvas.offsetTop,h,zoom)};
+  };
+  const clampCam=()=>{
+    const view=canvas.parentElement,w=canvas.offsetWidth,h=canvas.offsetHeight;
+    const fill=view&&w&&h?Math.max(1,view.clientWidth/w,view.clientHeight/h):1;
+    cam.tzoom=Math.max(fill,Math.min(Math.max(fill,2.6),cam.tzoom));
+    const p=pan(cam.tx,cam.ty,cam.tzoom);cam.tx=p.x;cam.ty=p.y;};
   addEventListener('keydown',e=>{if(canvas.isConnected)cam.keys.add(e.key.toLowerCase());},{signal:listeners.signal});
   addEventListener('keyup',e=>cam.keys.delete(e.key.toLowerCase()),{signal:listeners.signal});
   canvas.addEventListener('wheel',e=>{e.preventDefault();cam.tzoom*=e.deltaY<0?1.1:.9;clampCam();},{passive:false});
@@ -267,6 +276,8 @@ export function simView(app:App):Node[]{
     cam.tx-=dx*55*seconds;cam.ty-=dy*42*seconds;clampCam();
     const k=1-Math.exp(-seconds*6);
     cam.x+=(cam.tx-cam.x)*k;cam.y+=(cam.ty-cam.y)*k;cam.zoom+=(cam.tzoom-cam.zoom)*k;
+    // While zooming the drawn zoom lags the target, so the drawn pan is limited too.
+    Object.assign(cam,pan(cam.x,cam.y,cam.zoom));
     canvas.style.transform=`translate(${cam.x}%,${cam.y}%) scale(${cam.zoom})`;
   };
   let last=0,cell='';
