@@ -3,6 +3,8 @@ import Phaser from 'phaser';
 import {loadCharacters,createCharacter} from '../runtime-phaser/characters.ts';
 import {Effects} from '../runtime-phaser/effects.ts';
 import {cancellable} from '../runtime-phaser/cancellable.ts';
+import {emotes,animationPose} from '../core/event-world.ts';
+import type {ActorAnimation} from '../core/event-world.ts';
 import {screenEffects} from '../runtime-phaser/extensions.ts';
 import {EventRunner} from '../core/events.ts';
 import type {EventPort,EventRecipe} from '../core/events.ts';
@@ -40,6 +42,19 @@ class Lab extends Phaser.Scene{
  private sample?:Phaser.GameObjects.Image;
  constructor(private alternate=false){super(alternate?'preview-b':'preview-a');}
  position(id:string){return this.people.get(id);}
+ head(id:string){
+  const p=this.people.get(id);if(!p)return;
+  const cam=this.cameras.main,box=this.game.canvas.getBoundingClientRect(),k=box.width/this.scale.width;
+  return {x:box.left+(p.x-cam.worldView.x)*cam.zoom*k,y:box.top+(p.y-project.scene.tileSize*.6-cam.worldView.y)*cam.zoom*k};
+ }
+ /** Same poses as the game, applied to the preview body. */
+ act(id:string,name:ActorAnimation,ms:number,signal?:AbortSignal){
+  const body=this.art.get(id) as Phaser.GameObjects.Sprite|undefined;if(!body||!this.people.has(id))throw Error('Alvo não encontrado: '+id);
+  const t=project.scene.tileSize,home={x:body.x,y:body.y,sx:body.scaleX,sy:body.scaleY},state={p:0};
+  let tween:Phaser.Tweens.Tween|undefined;
+  const reset=()=>{if(body.active)body.setPosition(home.x,home.y).setAngle(0).setScale(home.sx,home.sy);};
+  return cancellable(signal,done=>{tween=this.tweens.add({targets:state,p:1,duration:Math.max(1,ms),onUpdate:()=>{const pose=animationPose(name,state.p);body.setPosition(home.x+pose.dx*t,home.y+pose.dy*t).setAngle(pose.angle).setScale(home.sx*pose.scale,home.sy*pose.scale);},onComplete:()=>{reset();done();}});},()=>{tween?.stop();reset();});
+ }
  layers(){return {tiles:this.mapView.layerImages,stamps:this.mapView.stamps};}
  togglePan(){this.auto=!this.auto;if(this.auto){this.frameTimes=[];this.previousFrame=0;}return this.auto;}
  sampleMaterial(diffuse:HTMLImageElement,normal:HTMLImageElement){const key='freedom:preview:sample';this.sample?.destroy();if(this.textures.exists(key))this.textures.remove(key);this.textures.addImage(key,diffuse);attachNormal(this,key,normal);const camera=this.cameras.main;const scale=Math.min(1,128/Math.max(diffuse.width,diffuse.height));this.sample=this.fx.lightable(this.add.image(camera.midPoint.x,camera.midPoint.y,key).setScale(scale).setDepth(10));}
@@ -105,6 +120,8 @@ function port(s:Lab):EventPort{
  const v=s.fx.visuals;
  return {applyEffect:(e,signal)=>s.fx.apply(e,signal),setAmbientLight:c=>s.fx.ambient(c),
   shakeCamera:(ms,i,signal)=>v.shake(ms,i,signal),flashCamera:(ms,c,signal)=>v.flash(ms,c,signal),fadeCamera:(d,ms,c,signal)=>v.fade(d,ms,c,signal),
+  emote:(who,name,ms,signal)=>overlays.emote(emotes[name],()=>s.head(who),ms,signal),
+  animateActor:(who,name,ms,signal)=>s.act(who,name,ms,signal),
   burstParticles:(id,n,c,signal)=>{const p=s.position(id);if(!p)throw Error('Alvo não encontrado: '+id);return v.burst(p.x,p.y,n,c,signal);},
   runExtension:(name,p,signal)=>overlays.run(name,p,signal),clearExtensions:async()=>overlays.clear(),
   wait:(ms,signal)=>{let timer:Phaser.Time.TimerEvent|undefined;return cancellable(signal,done=>{timer=s.time.delayedCall(ms,done);},()=>timer?.remove(false));},

@@ -82,4 +82,8 @@ A partir de v0.8, a aba **Efeitos no cenário** abre o mesmo laboratório dentro
 Áudios e materiais (difusa + normal) ficam em `library/<id-do-projeto>/`, fora do Git. O laboratório grava e recarrega; o player pré-carrega os áudios. Funciona apenas com o servidor local (`dev`/`preview`), aceita até 12 MiB por arquivo, pede confirmação para substituir e não apaga (remova o arquivo na pasta). Um jogo exportado ainda precisa do próprio manifesto.
 
 ### Desempenho
-Preview usa pool de tiles na viewport (sem uma imagem/canvas gigante para o mapa) e limite de 2.000 entidades e 2.000 objetos provisórios. Editor Canvas2D limita dimensões a 2048 px para não esgotar memória; edição fina de mapas gigantes com zoom/chunks ainda necessária. Testes e comandos em PERFORMANCE.md. 
+Preview usa pool de tiles na viewport (sem uma imagem/canvas gigante para o mapa) e limite de 2.000 entidades e 2.000 objetos provisórios. Editor Canvas2D limita dimensões a 2048 px para não esgotar memória; edição fina de mapas gigantes com zoom/chunks ainda necessária. Testes e comandos em PERFORMANCE.md.
+
+## Efeitos de ação fixos (TESTAR)
+
+33 efeitos prontos em `core/builtin-effects.ts`, agrupados em Trabalho, Conquistas, Emoções e Estados. Rodam em quem usar o efeito (`fx-alvo`), por `effect.run` ou por uma ação de objeto. Não têm som próprio.

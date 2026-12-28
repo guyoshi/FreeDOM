@@ -322,7 +322,7 @@ body.playing #view .play-viewport{border:0;border-radius:0;padding:0;background:
 .fx-stage{border-radius:12px;overflow:hidden;background:#10282d;aspect-ratio:640/448;width:100%;max-width:calc((100vh - 400px)*1.43);min-width:320px;align-self:center;flex:none}
 .fx-stage canvas{width:100%!important;height:100%!important;display:block}
 .fx-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.fx-inline{display:flex;align-items:center;gap:6px}
-.fx-list{display:flex;flex-direction:column;gap:6px}
+.fx-list{display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow:auto;padding-right:4px}.fx-list>*{flex:none}.fx-group{font-weight:700;color:var(--gold);text-transform:uppercase;margin-top:6px}
 .fx-page button.fx-item{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px}.fx-page button.fx-item.on{border-color:var(--gold);background:#3b3470}
 .fx-item small{color:var(--muted)}.fx-page button.fx-new{border-style:dashed;background:none}
 .fx-ask,.fx-uses{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:10px}.fx-ask textarea{resize:vertical;width:100%}

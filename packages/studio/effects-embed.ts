@@ -14,30 +14,31 @@ import {h,button,select} from './dom.ts';
 import type {App} from './main.ts';
 
 type Kind='screen'|'action';
-const allowed=new Set([...Object.keys(effectSchemas),'lighting.ambient','camera.shake','camera.flash','transition.fade','particles.burst','wait','custom.run','custom.clear']);
+const allowed=new Set([...Object.keys(effectSchemas),'lighting.ambient','camera.shake','camera.flash','transition.fade','particles.burst','actor.emote','actor.animate','wait','custom.run','custom.clear']);
 const stepGroups:[string,[string,string][]][]=[
  ['Cor e luz',[['filter.set','Cor da tela'],['lighting.ambient','Luz ambiente'],['lighting.point','Ponto de luz'],['lighting.follow','Luz que segue'],['lighting.shadows','Sombras'],['lighting.remove','Apagar luz']]],
  ['Clima',[['weather.set','Clima'],['weather.lightning','Relâmpagos'],['daynight.set','Ciclo dia/noite']]],
  ['Câmera',[['camera.shake','Tremor'],['camera.flash','Clarão'],['transition.fade','Escurecer/clarear'],['scene.transition','Trocar de cena']]],
  ['Partículas',[['particles.burst','Partículas'],['material.set','Brilho/visual no alvo']]],
+ ['Personagem',[['actor.emote','Balão de emoção'],['actor.animate','Animação']]],
  ['Som',[['audio.play','Som'],['audio.stop','Parar som'],['audio.crossfade','Trocar música'],['audio.mix','Volume geral']]],
  ['Tempo',[['wait','Espera']]],
  ['Sob medida',[['custom.run','Sob medida'],['custom.clear','Limpar sob medida']]],
  ['Limpeza',[['fx.clear','Limpar tudo']]]
 ];
 const stepName=new Map(stepGroups.flatMap(g=>g[1]));
-const labels:Record<string,string>={targetId:'Em quem',entityId:'Em quem',material:'Visual',mask:'Onde',sync:'Seguir o tempo do jogo',cueId:'Arquivo de som',soundId:'Canal',bus:'Grupo',volume:'Volume',loop:'Repetir',lightId:'Nome da luz',x:'Posição X',y:'Posição Y',radius:'Alcance (px)',color:'Cor',intensity:'Intensidade',weather:'Tipo',filter:'Filtro',strength:'Força',count:'Quantidade',durationMs:'Duração (s)',direction:'Direção',enabled:'Ligado',dayLengthMs:'Um dia dura (s)',startHour:'Começa às (hora)',opacity:'Opacidade',style:'Estilo',sceneId:'Cena',offsetX:'Ajuste X',offsetY:'Ajuste Y',name:'Efeito sob medida'};
-const words:Record<string,string>={full:'Inteiro',top:'Parte de cima',bottom:'Parte de baixo',left:'Lado esquerdo',right:'Lado direito',none:'Nenhum',rain:'Chuva',snow:'Neve',dust:'Poeira',vignette:'Vinheta',grayscale:'Preto e branco',sepia:'Sépia',pixelate:'Pixelado',blur:'Desfoque',bloom:'Brilho difuso',barrel:'Lente curva',bokeh:'Bokeh',water:'Água',heat:'Calor',wind:'Vento',fog:'Névoa',crt:'TV antiga',dissolve:'Dissolver',glow:'Brilho',in:'Clarear',out:'Escurecer',music:'Música',ambience:'Ambiente',sfx:'Efeitos',voice:'Voz',master:'Geral',crossfade:'Mistura',fade:'Escurecer'};
+const labels:Record<string,string>={emote:'Emoção',animation:'Animação',targetId:'Em quem',entityId:'Em quem',material:'Visual',mask:'Onde',sync:'Seguir o tempo do jogo',cueId:'Arquivo de som',soundId:'Canal',bus:'Grupo',volume:'Volume',loop:'Repetir',lightId:'Nome da luz',x:'Posição X',y:'Posição Y',radius:'Alcance (px)',color:'Cor',intensity:'Intensidade',weather:'Tipo',filter:'Filtro',strength:'Força',count:'Quantidade',durationMs:'Duração (s)',direction:'Direção',enabled:'Ligado',dayLengthMs:'Um dia dura (s)',startHour:'Começa às (hora)',opacity:'Opacidade',style:'Estilo',sceneId:'Cena',offsetX:'Ajuste X',offsetY:'Ajuste Y',name:'Efeito sob medida'};
+const words:Record<string,string>={exclamation:'Exclamação',question:'Interrogação',dots:'Reticências',heart:'Coração',music:'Música',angry:'Raiva',sweat:'Gota de suor',sleep:'Sono',idea:'Ideia',happy:'Feliz',sad:'Triste',shake:'Tremer',bounce:'Pular',spin:'Girar',pulse:'Pulsar',fall:'Cair',march:'Marchar',glow:'Brilho',dissolve:'Dissolver',full:'Inteiro',top:'Parte de cima',bottom:'Parte de baixo',left:'Lado esquerdo',right:'Lado direito',none:'Nenhum',rain:'Chuva',snow:'Neve',dust:'Poeira',vignette:'Vinheta',grayscale:'Preto e branco',sepia:'Sépia',pixelate:'Pixelado',blur:'Desfoque',bloom:'Brilho difuso',barrel:'Lente curva',bokeh:'Bokeh',water:'Água',heat:'Calor',wind:'Vento',fog:'Névoa',crt:'TV antiga',in:'Clarear',out:'Escurecer',ambience:'Ambiente',sfx:'Efeitos',voice:'Voz',master:'Geral',crossfade:'Mistura',fade:'Escurecer'};
 
 let kind:Kind='screen',chosen='fx-tempestade',step=0,who='',preview:Preview|undefined,previewKey='',status='';
 export function stopEffectsView(){preview?.sleep();}
 
 const isEffect=(r:DraftRecipe)=>/^(fx|efeito)-/.test(r.id)||r.steps.length>0&&r.steps.every(s=>allowed.has(s.action))&&r.steps.some(s=>s.action!=='wait'&&s.action!=='custom.run');
 const kindOf=(steps:readonly DraftStep[]):Kind=>steps.some(s=>'entityId'in s||'targetId'in s)?'action':'screen';
-type Item={id:string;name:string;kind:Kind;fixed:boolean;steps:DraftStep[]};
+type Item={id:string;name:string;kind:Kind;fixed:boolean;group?:string;steps:DraftStep[]};
 function items(doc:Doc):Item[]{
- const own=doc.recipes.filter(isEffect).map(r=>({id:r.id,name:builtinEffects.find(e=>e.id===r.id)?.name??r.id,kind:kindOf(r.steps),fixed:false,steps:r.steps}));
- const fixed=builtinEffects.filter(e=>!own.some(o=>o.id===e.id)).map(e=>({id:e.id,name:e.name,kind:e.kind,fixed:true,steps:structuredClone(e.steps) as unknown as DraftStep[]}));
+ const own=doc.recipes.filter(isEffect).map(r=>({id:r.id,name:builtinEffects.find(e=>e.id===r.id)?.name??r.id,group:'Do projeto' as string|undefined,kind:kindOf(r.steps),fixed:false,steps:r.steps}));
+ const fixed=builtinEffects.filter(e=>!own.some(o=>o.id===e.id)).map(e=>({id:e.id,name:e.name,kind:e.kind,group:e.group,fixed:true,steps:structuredClone(e.steps) as unknown as DraftStep[]}));
  return [...fixed,...own];
 }
 const slug=(text:string)=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/^[^a-z]+|-+$/g,'');
@@ -117,8 +118,8 @@ export function effectsView(app:App):Node[]{
   h('p',{id:'metrics',className:'muted'}));
  const left=h('aside',{className:'fx-col'},
   h('h2',{},kind==='screen'?'Efeitos de tela':'Efeitos de ação'),
-  h('div',{className:'fx-list'},...list.map(e=>h('button',{type:'button',className:'fx-item'+(e.id===chosen?' on':''),onclick:()=>{chosen=e.id;step=0;app.render();}},
-   h('b',{},e.name),h('small',{},(e.fixed?'fixo':'do projeto')+' · '+e.steps.length+(e.steps.length>1?' passos':' passo'))))),
+  h('div',{className:'fx-list'},...[...new Set(list.map(e=>e.group))].flatMap(g=>[...(g&&kind==='action'?[h('small',{className:'fx-group'},g)]:[]),...list.filter(e=>e.group===g).map(e=>h('button',{type:'button',className:'fx-item'+(e.id===chosen?' on':''),onclick:()=>{chosen=e.id;step=0;app.render();}},
+   h('b',{},e.name),h('small',{},(e.fixed?'fixo':'do projeto')+' · '+e.steps.length+(e.steps.length>1?' passos':' passo'))))])),
   button('+ Novo efeito',add,{className:'fx-new'}),
   h('div',{className:'fx-ask'},h('strong',{},'Pedir para a IA'),ask,button('Copiar pedido para a IA',copyAsk),h('small',{className:'muted'},'A IA monta os passos. Se faltar um passo pronto, cria um "Sob medida".')),
   advanced);
