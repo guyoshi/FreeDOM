@@ -96,7 +96,7 @@ Editor (apoio, pode continuar em canvas):
 ## Separação motor × jogo (pedido do criador, 29/12/2026)
 
 1. Arte e áudio do jogo em `Projects/<id>/media/`, carregados por `/media/<id>/…` — CRIADO, TESTAR no PC.
-2. Arte desenhada em código (`island-base-pack.ts`, `construction-art.ts`, conferir peixes e tileset base) virar arquivos do projeto — FUTURO.
+2. Arte em código: peixes e armazém saíram do motor (o jogo já os guarda no `.freedom.json`; instaladores leem os PNGs de `examples/island`) — CRIADO, TESTAR no PC. Falta `island-base-pack.ts` (arte padrão de todo jogo novo): DECIDIR o que a demo mantém.
 3. Regras e nomes da ilha virarem configuração do jogo — FUTURO.
 4. Motor só com uma demo básica (rever `examples/island`, `.bat` e scripts da raiz) — FUTURO.
 

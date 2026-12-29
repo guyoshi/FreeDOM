@@ -102,6 +102,9 @@ export const projectSettingsSchema=z.strictObject({
   /** Trees (pack:prop) a storm may strike, and the chance of it in each storm after the first. */
   /** Campfires: which scenery (pack:prop) is one, how it looks in each state, and the pot in its three stages. */
   campfire:z.strictObject({props:z.array(z.string()).min(1).max(32),off:z.string(),embers:z.string(),lit:z.string(),pot:z.tuple([z.string(),z.string(),z.string()])}).optional(),
+  /** Bushes and the like: while the object of a `ready` piece recovers from use, it is drawn with
+   * `stages`, from just used to almost ready. */
+  regrow:z.array(z.strictObject({ready:z.string(),stages:z.array(z.string()).min(1).max(8)})).max(64).optional(),
   /** Food in the hand: the plate (pack:prop) goes under the items listed, whose pictures have none. */
   meal:z.strictObject({plate:z.string(),items:z.array(z.string()).max(200)}).optional(),
   /** Rod and float. Tip and grip are fractions of the rod picture, one per direction. */

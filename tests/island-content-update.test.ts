@@ -5,7 +5,7 @@ import {newGame} from '../packages/core/new-game.ts';
 import {Game} from '../packages/core/game.ts';
 import {FISH_DISHES} from '../examples/island/fish-cooking.ts';
 import {previewIslandUpdate} from '../examples/island/update-content.ts';
-import {constructionPack,legacyWarehouseSprite,warehouseSiteSprite} from '../packages/core/construction-art.ts';
+import {constructionPack,legacyWarehouseSprite,warehouseSiteSprite} from '../examples/island/construction-art.ts';
 const sample=JSON.parse(readFileSync(new URL('../examples/island/default-project.json',import.meta.url),'utf8'));
 const make=()=>{
   const w=newGame('blank','Ilha',20,14),m=w.project.scene;

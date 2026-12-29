@@ -462,6 +462,12 @@ export class Game{
   }
   /** A game without a controlled character: send someone walking to a cell. */
   /** Whether a character could stand on this cell. */
+  /** How much of its recovery a placed piece still has ahead: 1 just used, 0 ready. */
+  recovery(placement:string){
+    const id='tag-p-'+placement,left=this.sim.recovering(id);if(!left)return 0;
+    const type=this.rules.objectTypes.find(t=>t.id===this.map.objects?.find(o=>o.id===id)?.type);
+    return Math.min(1,left/Math.max(left,...(type?.interactions.map(i=>i.cooldown)??[])));
+  }
   /** Feet in the shallow sea at this cell. */
   inShallows(at:Point){return this.walls(this.map).wading(at.x,at.y);}
   canWalk(at:Point){const map=this.map;return validPoint(at,map.width,map.height)&&this.walls(map).passable(at);}
@@ -959,6 +965,11 @@ export class Game{
       if(f.young){
         // Built over: the tree tries again later, somewhere else.
         if(!stands(f.young.id)){if(rules.forest){done.add(f);continue;}delete f.young;f.day=day;continue;}
+        if(rule.stages&&day-f.young.day<rule.youngDays){
+          const steps=[rule.young,...rule.stages],ref=steps[Math.min(steps.length-1,Math.floor((day-f.young.day)*steps.length/rule.youngDays))];
+          const added=this.changes.maps[mapId]?.addedProps?.find(p=>p.id===f.young!.id),[pack,prop]=ref.split(':');
+          if(added&&(added.pack!==pack||added.prop!==prop)){added.pack=pack;added.prop=prop;changed=true;}
+        }
         if(day-f.young.day<rule.youngDays||!open(f.young.y*width+f.young.x))continue;
         drop(f.young.id);add(id,f.prop,f.young);done.add(f);continue;
       }

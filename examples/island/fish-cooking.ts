@@ -1,5 +1,5 @@
 /** Island content only: six dishes configured on the existing campfire recipe system. */
-import {fishItems} from '../../packages/core/fish-sprite.ts';
+import {fishItems} from './fish-items.ts';
 import {interactionSchema} from '../../packages/core/rules.ts';
 import type {Rules} from '../../packages/core/rules.ts';
 import type {Project} from '../../packages/core/model.ts';

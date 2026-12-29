@@ -4,7 +4,7 @@ import {resolve,dirname,basename,join} from 'node:path';
 import {pathToFileURL,fileURLToPath} from 'node:url';
 import {validateWorkspace} from '../../packages/core/authoring.ts';
 import type {Workspace} from '../../packages/core/authoring.ts';
-import {fishItems,fishArt} from '../../packages/core/fish-sprite.ts';
+import {fishItems,fishArt} from './fish-items.ts';
 export function addIslandFishArt(input:unknown):Workspace{
   const w=validateWorkspace(structuredClone(input)),e=w.project.economy;
   if(!e)throw Error('Este projeto não tem inventário.');

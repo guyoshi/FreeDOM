@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,mkdtempSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {fishArt,fishDisplay,fishItems,fishSprite} from '../packages/core/fish-sprite.ts';
+import {fishArt,fishDisplay,fishItems,fishSprite} from '../examples/island/fish-items.ts';
 import {addIslandFishArt,installFishFiles} from '../examples/island/apply-fish-art.ts';
 import {validateWorkspace} from '../packages/core/authoring.ts';
 const dir=new URL('../examples/island/fish-art/',import.meta.url);

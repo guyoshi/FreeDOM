@@ -7,7 +7,7 @@ import {rulesSchema,interactionSchema} from '../../packages/core/rules.ts';
 import {withTagRules} from '../../packages/core/tags.ts';
 import {addIslandWoodcutting} from './apply-woodcutting.ts';
 import {addIslandFishArt,installFishFiles} from './apply-fish-art.ts';
-import {fishItems} from '../../packages/core/fish-sprite.ts';
+import {fishItems} from './fish-items.ts';
 import {configureFishCooking,FISH_WEIGHTS} from './fish-cooking.ts';
 export {FISH_WEIGHTS} from './fish-cooking.ts';
 import type {PropDef,TilesetPack} from '../../packages/core/tileset-pack.ts';

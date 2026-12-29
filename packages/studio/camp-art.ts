@@ -31,3 +31,17 @@ export function rodArt(project:Project,load:(src:string)=>HTMLImageElement):()=>
     return {float,bite,rod:Object.fromEntries(sides as NonNullable<typeof sides[number]>[]) as unknown as RodArt['rod']};
   };
 }
+
+/** Draws what was just used (a picked bush) in the stage it has grown back to. */
+export function dressRegrow(map:Scene,project:Project,recovery:(placement:string)=>number):Scene{
+  const rules=project.settings?.regrow;if(!rules?.length||!map.packProps)return map;
+  let changed=false;
+  const packProps=map.packProps.map(p=>{
+    const rule=rules.find(r=>r.ready===p.pack+':'+p.prop),left=rule?recovery(p.id):0;
+    if(!rule||!left)return p;
+    changed=true;
+    const [pack,prop]=rule.stages[Math.min(rule.stages.length-1,Math.floor((1-left)*rule.stages.length))].split(':');
+    return {...p,pack,prop};
+  });
+  return changed?{...map,packProps}:map;
+}

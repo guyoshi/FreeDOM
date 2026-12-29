@@ -204,6 +204,8 @@ export class Simulation{
   halt?:(input:OrderInput)=>string|undefined;
   /** What a character is doing right now at a thing of the map. */
   workingOn(id:string){const o=this.queue.activeFor(id);return o&&o.progress>0&&o.input.kind==='interact'?o.input:undefined;}
+  /** Turns left before this object can be used again. */
+  recovering(objectId:string){return this.cooldowns[objectId]??0;}
   usedAt(x:number,y:number){return Object.keys(this.agents).some(id=>{const i=this.workingOn(id),t=i&&this.objects.get(i.objectId);return !!t&&t.x===x&&t.y===y;});}
   anyoneNear(x:number,y:number,reach:number){return this.world.snapshot().entities.some(e=>this.agents[e.id]&&Math.max(Math.abs(e.x-x),Math.abs(e.y-y))<=reach);}
   order(input:OrderInput,notBefore?:number):number{

@@ -11,7 +11,8 @@ export const renewalSchema=z.strictObject({
     /** Percent of mornings on which any turns up; 100 when left out. */ chance:z.number().int().min(1).max(100).optional()})).max(16).optional(),
   /** A felled tree of these kinds returns `days` later where it stood, or, if that spot was taken,
    * as a `young` one close by that is grown `youngDays` after. */
-  trees:z.array(z.strictObject({props:z.array(ref).min(1).max(32),young:ref,days:z.number().int().min(1).max(60),youngDays:z.number().int().min(1).max(60)})).max(16).optional(),
+  trees:z.array(z.strictObject({props:z.array(ref).min(1).max(32),young:ref,days:z.number().int().min(1).max(60),youngDays:z.number().int().min(1).max(60),
+    /** Looks between `young` and full grown, one after the other over `youngDays`. */ stages:z.array(ref).max(8).optional()})).max(16).optional(),
   /** A floor per group of tree kinds. With this, felled trees leave no stump and do not return on
    * their spot: when fewer than `base` + `perResident` × residents stand, young ones sprout at dawn
    * near the others, up to `perDay` per resident. */
@@ -28,7 +29,7 @@ export const felledSchema=z.array(z.strictObject({map:z.string(),x:z.number().in
   young:z.strictObject({id:z.string(),x:z.number().int().min(0),y:z.number().int().min(0),day:z.number().int().min(0)}).optional()})).max(10000);
 export type Felled=z.infer<typeof felledSchema>[number];
 /** Scenery that gives way to whatever is built on its cell. */
-export const yields=(rules:Renewal|undefined,p:{pack:string;prop:string})=>{const r=p.pack+':'+p.prop;return !!rules&&(!!rules.stumps?.includes(r)||!!rules.trees?.some(t=>t.young===r));};
+export const yields=(rules:Renewal|undefined,p:{pack:string;prop:string})=>{const r=p.pack+':'+p.prop;return !!rules&&(!!rules.stumps?.includes(r)||!!rules.trees?.some(t=>t.young===r||t.stages?.includes(r)));};
 export type Renewal=z.infer<typeof renewalSchema>;
 /** The moon is full one night in eight. */
 export const fullMoon=(day:number)=>day%8===4;

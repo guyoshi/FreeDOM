@@ -15,6 +15,7 @@ import {groundView,drawGroundFar,warmGround} from '../runtime-phaser/ground-cach
 import type {View} from '../runtime-phaser/ground-cache.ts';
 import {paintItem,forgetItems} from '../runtime-phaser/world-items.ts';
 import {setMediaGame} from '../runtime-phaser/game-media.ts';
+import {useGameItems} from '../core/fish-sprite.ts';
 import type {WorldDraw,WorldItem,Band} from '../runtime-phaser/world-items.ts';
 const tileColors:Record<string,string>={water:'#4fb0e0',sand:'#ecd59a',grass:'#8fd16f',path:'#d9b46b',tree:'#3f9a55',stone:'#9a97ad'};
 const objectColors=['#ff8a7a','#ffc94d','#b9a2ff','#7ee0ff','#c98f55','#f48fd0'];
@@ -107,7 +108,7 @@ export function warmScene(project:Project,s:Scene,view:View){
   return warmGround(project,s,src=>{const img=imageOf({image:src});return img.complete&&img.naturalWidth?img:undefined;},performance.now(),s.hiddenLayers??[],view);
 }
 export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,options:DrawOptions={}):HTMLCanvasElement{
-  setMediaGame(project.id);
+  setMediaGame(project.id);useGameItems(project.economy?.items);
   const s=scene,t=s.tileSize;
   const view=options.view;
   const scale=view?.scale??Math.min(2,4096/(s.width*t),4096/(s.height*t)),w=Math.max(1,Math.ceil((view?.w??s.width)*t*scale)),height=Math.max(1,Math.ceil((view?.h??s.height)*t*scale));

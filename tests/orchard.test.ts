@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {addIslandFruits} from '../examples/island/apply-fruits.ts';
 import {Game} from '../packages/core/game.ts';
 import {catchSpecies} from '../packages/core/fishing.ts';
-import {fishItems} from '../packages/core/fish-sprite.ts';
+import {fishItems} from '../examples/island/fish-items.ts';
 import {FISH_DISHES} from '../examples/island/fish-cooking.ts';
 import {newGame} from '../packages/core/new-game.ts';
 import {addIslandWoodcutting} from '../examples/island/apply-woodcutting.ts';

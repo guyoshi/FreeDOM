@@ -7,7 +7,7 @@ import {validateWorkspace} from '../../packages/core/authoring.ts';
 import type {Workspace} from '../../packages/core/authoring.ts';
 import {rulesSchema} from '../../packages/core/rules.ts';
 import type {Economy} from '../../packages/core/storage.ts';
-import {fishItems} from '../../packages/core/fish-sprite.ts';
+import {fishItems} from './fish-items.ts';
 const art=JSON.parse(readFileSync(fileURLToPath(new URL('./cook-art/art.json',import.meta.url)),'utf8'));
 type Item=Economy['items'][number];
 const ITEMS:Item[]=[

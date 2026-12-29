@@ -1,6 +1,6 @@
 /** Authoring update for island content. Explicit preview/apply shared by Studio and CLI. */
 import {validateWorkspace} from '../../packages/core/authoring.ts';
-import {upgradeConstructionArt} from '../../packages/core/construction-art.ts';
+import {upgradeConstructionArt} from './construction-art.ts';
 import {canConfigureFishCooking,configureFishCooking} from './fish-cooking.ts';
 import {parsePack} from '../../packages/core/tileset-pack.ts';
 import fences from './fence-art/tileset.json' with {type:'json'};
