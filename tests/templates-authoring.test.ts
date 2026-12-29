@@ -5,21 +5,21 @@ import {createWorkspace,editWorkspace,inspectWorkspace,authoringCatalogue} from 
 import {EventRunner,actionCatalogue} from '../packages/core/events.ts';
 import type {EventPort} from '../packages/core/events.ts';
 import {readFileSync} from 'node:fs';
-const pkg=()=>{const p=JSON.parse(readFileSync('examples/island/event-package.json','utf8'));return {...p,templates:[...cameraTemplates,...p.templates]};};
+const pkg=()=>{const p=JSON.parse(readFileSync('examples/demo/event-package.json','utf8'));return {...p,templates:[...cameraTemplates,...p.templates]};};
 const calls:string[]=[];
 const port:EventPort={showDialogue:async(s,t)=>{calls.push(s+':'+t);},focusCamera:async()=>{},resetCamera:async()=>{},wait:async()=>{}};
 test('templates bind per instance, local keys remain independent; localization fallback and preset',async()=>{
- const library=compileEventPackage(pkg(),['lina'],'en-GB');
- assert.equal(library.find(r=>r.id==='focus-lina')!.steps[0].action,'camera.focus');
- const r=new EventRunner();await r.run(library[0],port,['lina'],library.slice(1));
- assert.ok(calls.includes('Lino:Welcome to the island.'));assert.ok(calls.includes('Noah:Welcome to the island.'));
- assert.deepEqual(r.snapshot().values,[{key:'talk-lina--visited',value:true},{key:'talk-noah--visited',value:true}]);
- const fallback=compileEventPackage(pkg(),['lina'],'fr-FR');assert.ok(JSON.stringify(fallback).includes('Bem-vindo à ilha.'));
+ const library=compileEventPackage(pkg(),['ana'],'en-GB');
+ assert.equal(library.find(r=>r.id==='focus-ana')!.steps[0].action,'camera.focus');
+ const r=new EventRunner();await r.run(library[0],port,['ana'],library.slice(1));
+ assert.ok(calls.includes('Ana:Welcome to the demo.'));assert.ok(calls.includes('Bruno:Welcome to the demo.'));
+ assert.deepEqual(r.snapshot().values,[{key:'talk-ana--visited',value:true},{key:'talk-bruno--visited',value:true}]);
+ const fallback=compileEventPackage(pkg(),['ana'],'fr-FR');assert.ok(JSON.stringify(fallback).includes('Bem-vindo à demo.'));
 });
 test('template validation rejects bad bindings and invalid entity refs before effects',()=>{
- const p=pkg();p.instances[0].args.speaker=9;assert.throws(()=>compileEventPackage(p,['lina']),/argument/);
+ const p=pkg();p.instances[0].args.speaker=9;assert.throws(()=>compileEventPackage(p,['ana']),/argument/);
  assert.throws(()=>compileEventPackage(pkg(),['wrong']),/Unknown entity/);
- const missing=pkg();missing.instances[0].args.extra=true;assert.throws(()=>compileEventPackage(missing,['lina']),/Unknown argument/);
+ const missing=pkg();missing.instances[0].args.extra=true;assert.throws(()=>compileEventPackage(missing,['ana']),/Unknown argument/);
 });
 test('compound branch with AND, OR, NOT and numeric comparison',async()=>{
  const root={id:'root',steps:[{action:'state.set',key:'xp',value:8},{action:'event.branch',condition:{op:'all',conditions:[{op:'gte',key:'xp',value:5},{op:'any',conditions:[{op:'not',condition:{op:'exists',key:'blocked'}},{op:'eq',key:'blocked',value:false}]}]},then:'good',else:'bad'}]};

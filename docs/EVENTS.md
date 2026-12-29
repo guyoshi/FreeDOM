@@ -13,10 +13,10 @@ A fonte única das 15 ações disponíveis é packages/core/events.ts; npm run c
 
 A biblioteca é uma lista JSON de receitas. O runner recebe raiz e biblioteca. IDs únicos, referências existentes, entidades válidas, nenhuma recursão, máximo 32 níveis e 10.000 passos de expansão conservadora. Pré-valida todos os ramos, mesmo os não escolhidos, e as capacidades de runtime alcançáveis antes de efeitos. Variáveis são compartilhadas por um runner, alterações são confirmadas apenas ao sucesso da sequência. Cancelamento cooperativo: runner.cancel() envia AbortSignal e o lock permanece até o port.finish(). Demo cancela timers/tweens/modal e reseta efeitos transitórios, restaura câmera em falha/cancelamento. Não há rollback universal de efeitos externos ou iluminação. Não salvar durante eventos. Novo save da demo contém world + events + triggers; antigo save de mundo continua legível; reset reinicia os três.
 
-Exemplo funcional: examples/island/choice-event.json + examples/island/event-library.json. Use:
+Exemplo funcional: examples/demo/choice-event.json + examples/demo/event-library.json. Use:
 
 ```sh
-npm run validate-event -- examples/island/choice-event.json examples/island/project.json examples/island/event-library.json
+npm run validate-event -- examples/demo/choice-event.json examples/demo/project.json examples/demo/event-library.json
 ```
 
 O componente reutilizável DialogueView apresenta falas e escolhas para a demo; o runtime não cria HTML por conversa. ESC fecha falas comuns; escolhas exigem seleção. O core não importa DOM/Phaser.
@@ -27,7 +27,7 @@ Integração de sinais com sistemas de regiões, tempo, mudança de estado e sim
 
 ## Gatilhos v0.5
 
-TriggerDispatcher (packages/core/triggers.ts) recebe lista de gatilhos e biblioteca de receitas. Tipos interaction(targetId), region.enter(regionId, entityId opcional), signal(name), tick(tick exato). O emissor controla quando o sinal ocorre; não há polling nem scheduler aqui. Prioridade decrescente, desempate por ID, once persistido apenas após sucesso. Busy devolve status explícito (não enfileira); sistema chamador decide reenvio. Exemplo examples/island/triggers.json usa o botão Interagir. A integração completa de regiões/tempo será feita pelos módulos apropriados. npm run catalogue exporta também triggerSchema.
+TriggerDispatcher (packages/core/triggers.ts) recebe lista de gatilhos e biblioteca de receitas. Tipos interaction(targetId), region.enter(regionId, entityId opcional), signal(name), tick(tick exato). O emissor controla quando o sinal ocorre; não há polling nem scheduler aqui. Prioridade decrescente, desempate por ID, once persistido apenas após sucesso. Busy devolve status explícito (não enfileira); sistema chamador decide reenvio. Exemplo examples/demo/triggers.json usa o botão Interagir. A integração completa de regiões/tempo será feita pelos módulos apropriados. npm run catalogue exporta também triggerSchema.
 
 ## Câmera v0.5
 
@@ -44,7 +44,7 @@ Uma região com `eventId` vira um gatilho `region.enter` (`regionTriggers`, id `
 - event.branch: condição Zod composta (all/any/not/exists/eq/ne/gt/gte/lt/lte). Ausência de chave é false nos comparadores; comparação numérica exige dois números; not inverte subcondição. Limites de 256 nós/16 níveis de entrada; preflight valida ramos e referências. Editor de condições aninhadas integrado ao Studio.
 - packages/core/event-templates.ts: pacote JSON schemaVersion 1 com templates, instances, recipes e localization. Um template declara parâmetros tipados string/number/boolean (defaults opcionais), locals (nomes de estado por instância) e steps. {$param:"nome"} substitui argumento, {$local:"chave"} gera chave estável ID-da-instância--chave, {$text:"chave"} resolve locale e fallback. Sem eval/código arbitrário. Escopo é persistente por instância, não local transitório de cada chamada; argumentos são ligados na autoria/compilação e não dinamicamente durante a sequência. Valida tipos e receitas resultantes antes de execução.
 - Presets câmera focus/follow em cameraTemplates são templates comuns que chamam ações existentes. Não criar uma classe por preset.
-- `npm run compile:events -- examples/island/event-package.json examples/island/project.json en-GB` gera biblioteca JSON executável; use locale pt-BR/en-GB. A biblioteca resultante pode ser importada em Studio como lista de receitas. Preservar pacote autoral como fonte de verdade; não editar o resultado para corrigir lógica do template. Troca de idioma requer recompilar/recarregar receitas; não há runtime de tradução de UI inteira nem seletor visual de templates/localização nesta edição.
+- `npm run compile:events -- examples/demo/event-package.json examples/demo/project.json en-GB` gera biblioteca JSON executável; use locale pt-BR/en-GB. A biblioteca resultante pode ser importada em Studio como lista de receitas. Preservar pacote autoral como fonte de verdade; não editar o resultado para corrigir lógica do template. Troca de idioma requer recompilar/recarregar receitas; não há runtime de tradução de UI inteira nem seletor visual de templates/localização nesta edição.
 - A outra IA integrou region.enter através do TriggerDispatcher. Para sinais de simulação, usar contratos existentes e não duplicar motor. Testes cobrem escopos, fallback, condições e validação.
 
 ## Efeitos v0.7

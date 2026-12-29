@@ -1,0 +1,54 @@
+/** Someone of the cast who is not on the island yet comes by boat, camps by the beach and
+ *  leaves again unless given what they ask for. Data and pure rules; the view only draws. */
+import * as z from 'zod';
+const point=z.strictObject({x:z.number(),y:z.number()});
+const hour=z.number().min(0).lt(24),int=z.number().int().min(1),ref=z.string().regex(/^[\w-]+:[\w-]+$/);
+export const spotSchema=z.strictObject({id:z.string().min(1),/** Reachable before anyone has joined. */ early:z.boolean().optional(),
+  from:point,shore:point,land:point,camp:point});
+export const visitorsSchema=z.strictObject({
+  /** Day of the first boat. */ first:int.default(2),hour:hour.default(9),stayDays:int.default(3),leaveHour:hour.default(3),
+  /** Days until the next boat after someone leaves or joins. */ again:int.default(3),
+  tent:ref,fire:ref,boats:z.strictObject({up:ref,down:ref,left:ref,right:ref}),
+  /** What must be true for a boat to come; without it, nothing. */
+  needs:z.strictObject({emptyHouse:z.boolean().optional(),food:int.optional()}).optional(),
+  wishes:z.array(z.strictObject({item:z.string().min(1),count:int})).min(1).max(32),
+  spots:z.array(spotSchema).min(1).max(32)});
+export const visitSchema=z.strictObject({who:z.string(),spot:z.string(),day:int,wish:z.strictObject({item:z.string(),count:int})});
+export const visitsSchema=z.strictObject({now:visitSchema.optional(),next:int,joined:z.number().int().min(0)});
+export type Visitors=z.infer<typeof visitorsSchema>;
+export type VisitSpot=z.infer<typeof spotSchema>;
+export type Visit=z.infer<typeof visitSchema>;
+export type Visits=z.infer<typeof visitsSchema>;
+/** A boat may come from `hour` for three hours, so it is never seen arriving in the night. */
+export const visitDue=(rules:Visitors,state:Visits,day:number,now:number)=>!state.now&&day>=state.next&&now>=rules.hour&&now<rules.hour+3;
+export const visitOver=(rules:Visitors,visit:Visit,day:number,now:number)=>{
+  const last=visit.day+rules.stayDays;return day>last||day===last&&now>=rules.leaveHour;
+};
+/** The tent to the left of the newcomer and the fire to the right. */
+export function campProps(rules:Visitors,spot:VisitSpot){
+  const piece=(id:string,r:string,dx:number,dy:number)=>{const [pack,prop]=r.split(':');return {id,pack,prop,x:spot.camp.x+dx,y:spot.camp.y+dy};};
+  return [piece('visita-tenda',rules.tent,-3,-2),piece('visita-fogueira',rules.fire,1,-1)];
+}
+type Point={x:number;y:number};
+export type Facing='up'|'down'|'left'|'right';
+export const ARRIVAL={sail:6000,ashore:7800,camp:10000,dim:11000,clear:12000,end:15500};
+export const DEPARTURE={shore:4000,board:6000,end:12000};
+const mix=(a:Point,b:Point,t:number)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
+const clamp=(n:number)=>Math.max(0,Math.min(1,n));
+const toward=(a:Point,b:Point):Facing=>Math.abs(b.x-a.x)>Math.abs(b.y-a.y)?(b.x>a.x?'right':'left'):(b.y>a.y?'down':'up');
+/** The boat comes in, the newcomer steps ashore and walks up; the screen dips and the camp is there. */
+export function arrivalFrame(spot:VisitSpot,ms:number){
+  const camp=ms>=ARRIVAL.dim,sailed=1-(1-clamp(ms/ARRIVAL.sail))**2,bob=ms<ARRIVAL.sail?Math.sin(ms/260)*.08:0;
+  const boat=mix(spot.from,spot.shore,sailed);boat.y+=bob;
+  const inland=ms>=ARRIVAL.ashore,t=inland?clamp((ms-ARRIVAL.ashore)/(ARRIVAL.camp-ARRIVAL.ashore)):clamp((ms-ARRIVAL.sail)/(ARRIVAL.ashore-ARRIVAL.sail));
+  const actor=ms<ARRIVAL.sail?boat:inland?mix(spot.land,spot.camp,t):mix(spot.shore,spot.land,t);
+  const black=camp?1-clamp((ms-ARRIVAL.dim)/(ARRIVAL.clear-ARRIVAL.dim)):clamp((ms-ARRIVAL.camp)/(ARRIVAL.dim-ARRIVAL.camp));
+  return {camp,done:ms>=ARRIVAL.end,boat,actor,black,moving:ms>ARRIVAL.sail&&ms<ARRIVAL.camp,
+    facing:camp?'down' as Facing:toward(spot.shore,spot.camp),heading:toward(spot.from,spot.shore)};
+}
+/** Fire out and tent gone at once: the newcomer walks to the boat and sails away. */
+export function departureFrame(spot:VisitSpot,ms:number){
+  const sailing=ms>=DEPARTURE.board,boat=sailing?mix(spot.shore,spot.from,clamp((ms-DEPARTURE.board)/(DEPARTURE.end-DEPARTURE.board))**2):spot.shore;
+  const actor=sailing?boat:ms<DEPARTURE.shore?mix(spot.camp,spot.land,clamp(ms/DEPARTURE.shore)):mix(spot.land,spot.shore,clamp((ms-DEPARTURE.shore)/(DEPARTURE.board-DEPARTURE.shore)));
+  return {done:ms>=DEPARTURE.end,boat,actor,moving:!sailing,facing:toward(spot.camp,spot.shore),heading:sailing?toward(spot.shore,spot.from):toward(spot.from,spot.shore)};
+}

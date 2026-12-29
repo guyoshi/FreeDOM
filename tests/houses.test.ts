@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {actHouse as act,buyHouseItem as buy,houseCatalog,dropHouse,noHouses,newHouse,placeProblem,solidDecor,housesSchema,doorInside} from '../packages/core/houses.ts';
+import {actHouse as act,buyHouseItem as buy,houseCatalog,dropHouse,noHouses,newHouse,placeProblem,solidDecor,housesSchema,readHouses,houseBounds,roomAt,passagesOf,LEVELS,DOOR_IN} from '../packages/core/houses.ts';
 import type {Wallet,Houses,HouseAction} from '../packages/core/houses.ts';
-import rules from '../examples/island/game-rules.json' with {type:'json'};
 
-const island=houseCatalog(rules.houses);
-const actHouse=(h:Houses,id:string,a:HouseAction,w:Wallet)=>act(h,id,a,w,island);
-const buyHouseItem=(h:Houses,item:string,w:Wallet)=>buy(h,item,w,island);
+const priced=houseCatalog({prices:{'door:arco':40,'item:vaso':10,'item:bau':30},materials:{'wall:pedra':{item:'pedra',count:8}},
+  upgrades:[{coins:150,uses:{item:'madeira',count:20}}],stock:{bau:1}});
+const actHouse=(h:Houses,id:string,a:HouseAction,w:Wallet)=>act(h,id,a,w,priced);
+const buyHouseItem=(h:Houses,item:string,w:Wallet)=>buy(h,item,w,priced);
 
 const wallet=(coins=1000,materials:Record<string,number>={madeira:50,pedra:50}):Wallet&{left:()=>number}=>({
   coins:()=>coins,pay:n=>{coins-=n;},material:i=>materials[i]??0,spend:(i,n)=>{materials[i]-=n;},left:()=>coins});
@@ -26,10 +26,14 @@ test('the door stays free and some furniture needs the wall',()=>{
   assert.equal(placeProblem(house,'vaso',3,3),'A porta precisa ficar livre.');
   assert.equal(placeProblem(house,'vaso',2,1),'Aqui é a casa.');
   assert.equal(placeProblem(house,'vaso',0,0),'');
-  assert.equal(placeProblem(house,'fogao',0,2),'Tem que encostar na parede.');
-  assert.equal(placeProblem(house,'fogao',0,1),'');
-  assert.equal(placeProblem(house,'quadro',0,1),'Só na parede.');
-  const door=doorInside(1);assert.equal(placeProblem(house,'bau',door.x,door.y),'A porta precisa ficar livre.');
+  assert.equal(placeProblem(house,'fogao',7,9),'Tem que encostar na parede.');
+  assert.equal(placeProblem(house,'fogao',7,8),'');
+  assert.equal(placeProblem(house,'quadro',7,7),'');
+  assert.equal(placeProblem(house,'quadro',7,6),'');
+  assert.equal(placeProblem(house,'quadro',7,8),'Só na parede.');
+  assert.equal(placeProblem(house,'bau',DOOR_IN.x,DOOR_IN.y),'A passagem precisa ficar livre.');
+  assert.equal(placeProblem(house,'bau',10,9),'A passagem precisa ficar livre.');
+  assert.equal(placeProblem(house,'bau',0,8),'Fora do cômodo.');
 });
 test('each level has a limit of yard items and a removed one is kept',()=>{
   const h=noHouses(),w=wallet();
@@ -49,8 +53,8 @@ test('a resident has only one house',()=>{
   assert.equal(h.homes.a.owner,undefined);assert.equal(h.homes.b.owner,'lina');
 });
 test('a demolished house gives its things back and frees the resident',()=>{
-  const h=noHouses(island.stock),w=wallet();
-  actHouse(h,'a',{type:'owner',owner:'lina'},w);actHouse(h,'a',{type:'place',item:'bau',x:0,y:1},w);
+  const h=noHouses(priced.stock),w=wallet();
+  actHouse(h,'a',{type:'owner',owner:'lina'},w);actHouse(h,'a',{type:'place',item:'bau',x:7,y:9},w);
   dropHouse(h,'a');assert.equal(h.stock.bau,1);assert.deepEqual(h.homes,{});
   actHouse(h,'b',{type:'owner',owner:'lina'},w);
 });
@@ -59,4 +63,47 @@ test('a game that sets no prices charges nothing',()=>{
   act(h,'a',{type:'choose',part:'wall',id:'pedra'},broke);act(h,'a',{type:'color',part:'wallColor',id:'roxo'},broke);
   buy(h,'vaso',broke);act(h,'a',{type:'upgrade'},broke);
   assert.equal(h.homes.a.level,2);assert.equal(h.stock.vaso,1);
+});
+test('each level opens one room in its fixed place, all joined to the front door',()=>{
+  assert.equal(LEVELS.length,6);
+  LEVELS.forEach((level,n)=>{
+    assert.equal(level.rooms.length,n+2);
+    const reached=new Set([roomAt(n+1,DOOR_IN)]),open=passagesOf(n+1);
+    for(let i=0;i<open.length;i++)for(const p of open)if(p.rooms.some(r=>reached.has(r)))p.rooms.forEach(r=>reached.add(r));
+    assert.deepEqual([...reached].sort(),[...level.rooms].sort());
+  });
+  assert.deepEqual(houseBounds(1),{x:5,y:6,w:9,h:6});assert.deepEqual(houseBounds(6),{x:0,y:0,w:19,h:12});
+});
+test('a new house comes with furniture that can be moved and leaves with the house',()=>{
+  const h=noHouses(),w=wallet();
+  actHouse(h,'a',{type:'remove',inside:true,x:5,y:8},w);assert.equal(h.stock.cama_simples,1);
+  assert.equal(h.homes.a.furniture.length,4);
+  dropHouse(h,'a');assert.deepEqual(Object.values(h.stock).filter(n=>n>0),[]);
+});
+test('a house saved with a single room keeps its things in the main one',()=>{
+  const old={level:2,wall:'pedra',roof:'palha',door:'simples',window:'quadrada',yard:'terra',wallColor:'azul',roofColor:'amarelo',doorColor:'vermelho',windowColor:'creme',decor:[],
+    furniture:[{item:'cama_simples',x:0,y:1},{item:'quadro',x:1,y:0},{item:'bau',x:7,y:2}]};
+  const houses=readHouses({unlocked:[],stock:{},homes:{a:old}}),a=houses.homes.a;
+  assert.equal(a.level,3);assert.equal(a.wall,'pedra');
+  assert.deepEqual(a.furniture.slice(0,2),[{item:'cama_simples',x:5,y:8},{item:'quadro',x:6,y:7}]);
+  assert.deepEqual(houses.stock,{bau:1});
+  assert.equal(a.furniture.filter(s=>s.item==='chuveiro').length,1);
+  assert.deepEqual(readHouses(houses),houses);
+});
+test('furniture is moved, turned and stored; walls and floors are painted by cell or by room',()=>{
+  const h=noHouses({cadeira:1,tapete:2}),w=wallet(),act=(a:HouseAction)=>actHouse(h,'a',a,w);
+  act({type:'place',item:'cadeira',x:7,y:9});const house=h.homes.a,i=house.furniture.length-1;
+  act({type:'turn',index:i});assert.equal(house.furniture[i].dir,1);
+  act({type:'move',index:i,x:7,y:10});assert.equal(house.furniture[i].y,10);
+  assert.throws(()=>act({type:'move',index:i,x:5,y:8}),/Já tem algo/);
+  act({type:'store',index:i});assert.equal(h.stock.cadeira,1);
+  act({type:'place',item:'tapete',x:7,y:9});act({type:'place',item:'tapete',x:8,y:9});assert.equal(h.stock.tapete,0);
+  assert.throws(()=>act({type:'paint',surface:'wall',material:'listras',x:6,y:6}),/textura/);
+  act({type:'buyPaint',surface:'wall',material:'listras'});act({type:'buyPaint',surface:'wall',material:'listras'});act({type:'buyPaint',surface:'floor',material:'taco'});
+  assert.equal(w.left(),940);
+  act({type:'paint',surface:'wall',material:'listras',x:6,y:6});assert.deepEqual(house.walls,{'6,7':'listras'});
+  act({type:'paint',surface:'floor',material:'taco',x:6,y:9,all:true});assert.equal(Object.keys(house.floors!).length,24);
+  assert.throws(()=>act({type:'paint',surface:'floor',material:'taco',x:0,y:9}),/chão/);
+  act({type:'trim'});assert.equal(house.trim,false);
+  assert.deepEqual(housesSchema.parse(structuredClone(h)),h);
 });

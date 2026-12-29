@@ -21,3 +21,6 @@ library/
 
 # Projetos/jogos do criador: pasta padrão local, nunca misturar com o motor.
 /Projects/
+
+# Cópias de segurança locais, podem conter arte de jogos.
+/backups/

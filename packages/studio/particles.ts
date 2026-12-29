@@ -4,7 +4,7 @@
  *  Nearly everything is a function of time and place; only the dust remembers anything. */
 import {propBounds,propDrawBounds} from '../core/tileset-pack.ts';
 import {createWildlife} from '../core/wildlife.ts';
-import {hasNest} from '../core/nature.ts';
+import {hasNest,isAnthill,isBig,natureNames} from '../core/nature.ts';
 import type {Project,Scene} from '../core/model.ts';
 import type {WorldItem} from '../runtime-phaser/world-items.ts';
 import type {Pen} from '../runtime-phaser/pen.ts';
@@ -155,11 +155,11 @@ export function createParticles(){
       antsIn=Math.max(0,Math.min(1,antsIn+(s.stormComing?1:-1)*Math.max(0,Math.min(1,clock-antsAt))/8));antsAt=clock;
       const nature=s.project.settings?.nature;
       if(nature&&few){
-        const nest=s.sheet?.(nature.pack+':ninho-dois-ovos');
+        const names=natureNames(nature),nest=s.sheet?.(nature.pack+':'+names.nest);
         for(const p of s.map.packProps??[]){
           if(p.x<view.x-3||p.y<view.y-1||p.x>view.x+view.w+3||p.y>view.y+view.h+4)continue;
-          if(p.pack===nature.pack&&p.prop.startsWith('formiga-')){
-            const big=p.prop.startsWith('formiga-g');
+          if(p.pack===nature.pack&&isAnthill(names,p.prop)){
+            const big=isBig(names,p.prop);
             // Little dots going out and back along their own trails.
             for(let i=0;i<(big?14:5);i++){
               const a=hash(p.x,i,p.y)*Math.PI*2,far=.18+((clock*(.12+hash(i,p.x)*.1)+hash(i,p.y))%1)*(big?.75:.4),out=Math.sin(clock*.7+i)>0?far:(big?1:.65)-far;

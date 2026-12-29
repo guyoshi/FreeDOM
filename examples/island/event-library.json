@@ -1,5 +1,0 @@
-[
-  {"id":"accept-help","steps":[{"action":"state.set","key":"help-accepted","value":true},{"action":"dialogue.show","speaker":"Lino","text":"Obrigada! Vamos planejar as tarefas juntos."}]},
-  {"id":"decline-help","steps":[{"action":"state.set","key":"help-accepted","value":false},{"action":"dialogue.show","speaker":"Lino","text":"Tudo bem. Quando puder, fale comigo."}]},
-  {"id":"restore-camera","steps":[{"action":"camera.reset","durationMs":350}]}
-]

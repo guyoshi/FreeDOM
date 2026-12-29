@@ -5,7 +5,7 @@ import {Game,TICK_MS} from '../packages/core/game.ts';
 import {EventRunner,validateRecipe} from '../packages/core/events.ts';
 import type {EventPort,EventStep} from '../packages/core/events.ts';
 import {worldPort} from '../packages/core/event-world.ts';
-const json=(f:string)=>JSON.parse(readFileSync(new URL('../examples/island/'+f,import.meta.url),'utf8'));
+const json=(f:string)=>JSON.parse(readFileSync(new URL('../examples/demo/'+f,import.meta.url),'utf8'));
 function setup(){
   const project=json('project.json'),rules=json('rules.json');
   rules.attributes.push({id:'vida',max:10,initial:10,perTick:0});

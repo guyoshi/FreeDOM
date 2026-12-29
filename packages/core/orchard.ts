@@ -27,12 +27,14 @@ export class Orchard{
       return [{p,def,fruit:def.fruit,key:map.id+'/'+p.id}];
     });
   }
+  /** Trees there from the start open at different points of their cycle; one that grows later starts bare. */
   sync(maps:Scene[]){
+    const opening=this.state.tick===0;
     for(const map of maps){
       const entries=this.entries(map),active=new Set(entries.map(e=>e.key));
       for(const key of Object.keys(this.state.trees))if(key.startsWith(map.id+'/')&&!active.has(key))delete this.state.trees[key];
       const managed=!!this.project.settings?.harvest;
-      for(const e of entries)if(this.state.trees[e.key]?.length!==e.fruit.slots.length)this.state.trees[e.key]=e.fruit.slots.map((s,i)=>managed?NEVER:this.state.tick-Math.floor(jitter(e.key+':'+i)*(e.fruit.growTicks+e.fruit.ripenTicks+s.delay)));
+      for(const e of entries)if(this.state.trees[e.key]?.length!==e.fruit.slots.length)this.state.trees[e.key]=e.fruit.slots.map((s,i)=>managed?NEVER:!opening?this.state.tick:this.state.tick-Math.floor(jitter(e.key+':'+i)*(e.fruit.growTicks+e.fruit.ripenTicks+s.delay)));
     }
   }
   /** Grows fruit up to what the population needs: at dawn, or later in the day if it runs short and the day allows. */

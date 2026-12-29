@@ -3,7 +3,13 @@
 import * as z from 'zod';
 import {Random} from './random.ts';
 const id=z.string().min(1).max(64),ref=z.string().regex(/^[\w-]+:[\w-]+$/),int=z.number().int();
+/** Drawings of each piece inside the pack. A game with other names says so in `settings.nature.names`. */
+const defaultNames={nest:'ninho-dois-ovos',fallenNest:'ninho-cheio',emptyNest:'ninho-vazio',
+  hive:'colmeia-mel',pickedHive:'colmeia-colhida',fallenHive:'colmeia-caida',dryHive:'colmeia-seca',
+  anthill:'formiga-p',fedAnthill:'formiga-p-alimentado',bigAnthill:'formiga-g',baitAnthill:'formiga-g-iscas'};
+export type NatureNames=typeof defaultNames;
 export const natureSchema=z.strictObject({
+  names:z.strictObject(Object.fromEntries(Object.keys(defaultNames).map(k=>[k,id.optional()])) as Record<keyof NatureNames,z.ZodOptional<typeof id>>).optional(),
   /** Pack that holds the nest, hive and anthill pieces. */ pack:id,
   nests:z.strictObject({trees:z.array(ref).min(1),percent:int.min(1).max(100)}),
   hives:z.strictObject({trees:z.array(ref).min(1),count:int.min(1).max(40),
@@ -11,6 +17,7 @@ export const natureSchema=z.strictObject({
   anthills:z.strictObject({count:int.min(1).max(60),on:ref,smallDays:int.min(1).max(60),bigDays:int.min(1).max(60),respawnDays:int.min(1).max(60)})
 });
 export type NatureRules=z.infer<typeof natureSchema>;
+export const natureNames=(rules:Pick<NatureRules,'names'>|undefined):NatureNames=>({...defaultNames,...rules?.names});
 export const natureStateSchema=z.strictObject({
   day:int,seq:int,rained:int,
   /** By cell: the day a piece appeared or last changed. */ born:z.record(z.string(),int),
@@ -25,9 +32,9 @@ export const cellKey=(p:{x:number;y:number})=>p.x+','+p.y;
 const number=(text:string)=>new Random(0,text).nextUint32();
 /** The same trees keep their nests: no save needed for what is up there. */
 export const hasNest=(seed:string,tree:string,percent:number)=>number(seed+':nest:'+tree)%100<percent;
-export const isHive=(prop:string)=>prop==='colmeia-mel'||prop==='colmeia-colhida';
-export const isAnthill=(prop:string)=>prop.startsWith('formiga-');
-export const isBig=(prop:string)=>prop==='formiga-g'||prop==='formiga-g-iscas';
+export const isHive=(names:NatureNames,prop:string)=>prop===names.hive||prop===names.pickedHive;
+export const isAnthill=(names:NatureNames,prop:string)=>prop===names.anthill||prop===names.fedAnthill||isBig(names,prop);
+export const isBig=(names:NatureNames,prop:string)=>prop===names.bigAnthill||prop===names.baitAnthill;
 export function addPiece(state:NatureState,list:Piece[],rules:NatureRules,prop:string,at:{x:number;y:number},day:number){
   const piece={id:'nat-'+(++state.seq),pack:rules.pack,prop,x:at.x,y:at.y};
   list.push(piece);state.born[cellKey(at)]=day;delete state.picks[cellKey(at)];return piece;
@@ -48,40 +55,40 @@ function spread<T extends {x:number;y:number}>(seed:string,pool:T[],taken:{x:num
 }
 /** A new morning: things age, fill up again, leave, and new ones turn up. */
 export function natureDawn(seed:string,rules:NatureRules,state:NatureState,list:Piece[],day:number,ground:NatureGround):Piece[]{
-  state.day=day;
+  state.day=day;const names=natureNames(rules);
   const out:Piece[]=[];
   for(const p of list){
     if(p.pack!==rules.pack){out.push(p);continue;}
     const k=cellKey(p),age=day-(state.born[k]??=day);
-    if((p.prop==='ninho-vazio'||p.prop==='colmeia-seca')&&age>=1){forget(state,k);continue;}
-    if(p.prop==='colmeia-colhida'){
+    if((p.prop===names.emptyNest||p.prop===names.dryHive)&&age>=1){forget(state,k);continue;}
+    if(p.prop===names.pickedHive){
       const limit=rules.hives.picks+number(seed+':hive:'+k)%4;
       if((state.picks[k]??0)>=limit){forget(state,k);wait(state,'hive',day+rules.hives.respawnDays);continue;}
-      out.push({...p,prop:'colmeia-mel'});continue;
+      out.push({...p,prop:names.hive});continue;
     }
-    if(isAnthill(p.prop)){
-      if(p.prop==='formiga-p-alimentado'){state.born[k]=day;out.push({...p,prop:'formiga-g-iscas'});continue;}
-      if(age>=(isBig(p.prop)?rules.anthills.bigDays:rules.anthills.smallDays)){forget(state,k);wait(state,'ant',day+rules.anthills.respawnDays);continue;}
-      out.push(isBig(p.prop)?{...p,prop:'formiga-g-iscas'}:p);continue;
+    if(isAnthill(names,p.prop)){
+      if(p.prop===names.fedAnthill){state.born[k]=day;out.push({...p,prop:names.baitAnthill});continue;}
+      if(age>=(isBig(names,p.prop)?rules.anthills.bigDays:rules.anthills.smallDays)){forget(state,k);wait(state,'ant',day+rules.anthills.respawnDays);continue;}
+      out.push(isBig(names,p.prop)?{...p,prop:names.baitAnthill}:p);continue;
     }
     out.push(p);
   }
   state.waiting=state.waiting.filter(w=>w.day>day);
   const mine=out.filter(p=>p.pack===rules.pack),waiting=(kind:string)=>state.waiting.filter(w=>w.kind===kind).length;
-  const hives=mine.filter(p=>isHive(p.prop)),needHives=rules.hives.count-hives.length-waiting('hive');
+  const hives=mine.filter(p=>isHive(names,p.prop)),needHives=rules.hives.count-hives.length-waiting('hive');
   if(needHives>0)for(const spot of spread(seed+':hives:'+day,ground.hiveSpots(),hives,needHives,14)){
-    addPiece(state,out,rules,'colmeia-mel',spot,day);state.tree[cellKey(spot)]=spot.tree;
+    addPiece(state,out,rules,names.hive,spot,day);state.tree[cellKey(spot)]=spot.tree;
   }
-  const ants=mine.filter(p=>isAnthill(p.prop)),needAnts=rules.anthills.count-ants.length-waiting('ant');
-  if(needAnts>0)for(const spot of spread(seed+':ants:'+day,ground.antCells(),ants,needAnts,9))addPiece(state,out,rules,'formiga-p',spot,day);
+  const ants=mine.filter(p=>isAnthill(names,p.prop)),needAnts=rules.anthills.count-ants.length-waiting('ant');
+  if(needAnts>0)for(const spot of spread(seed+':ants:'+day,ground.antCells(),ants,needAnts,9))addPiece(state,out,rules,names.anthill,spot,day);
   return out;
 }
 /** Rain washes the small anthills away and brings the big ones back to small. */
 export function natureRain(rules:NatureRules,state:NatureState,list:Piece[],day:number):Piece[]{
-  state.rained=day;
+  state.rained=day;const names=natureNames(rules);
   return list.flatMap(p=>{
-    if(p.pack!==rules.pack||!isAnthill(p.prop))return [p];
-    if(isBig(p.prop)){state.born[cellKey(p)]=day;return [{...p,prop:'formiga-p'}];}
+    if(p.pack!==rules.pack||!isAnthill(names,p.prop))return [p];
+    if(isBig(names,p.prop)){state.born[cellKey(p)]=day;return [{...p,prop:names.anthill}];}
     forget(state,cellKey(p));wait(state,'ant',day+rules.anthills.respawnDays);return [];
   });
 }

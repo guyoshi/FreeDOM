@@ -13,6 +13,7 @@ import type {BuildHost} from './build-hud.ts';
 import {pauseWindow,settingsWindow,settingsState,resetSettings} from './game-menus.ts';
 import {houseWindow,houseState,openHouse,askOwner,roomWindow,decorBar,decorClick,heldItem,itemThumb} from './house-window.ts';
 import {ITEMS as HOUSE_ITEMS} from '../core/houses.ts';
+import {hasArt,artVersion} from './house-art.ts';
 import type {HouseHost} from './house-window.ts';
 import {keysWindow,keysState,switchTab,cancelRebind,resetKeys,rebinding} from './keys-window.ts';
 import {KEY_ACTIONS,bindingOf} from '../core/key-bindings.ts';
@@ -409,13 +410,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const buysToo=host.economy.currencies[0].id===deal.currency;
     if(!buysToo)shopTab='buy';
     if(shopTab==='home'&&host.houses){
-      const houses=host.houses,forSale=houses.catalog().items,pick=forSale[Math.max(0,Math.min(chosen,forSale.length-1))],have=houses.stock()[pick.id]??0,coins=store.money[deal.currency]??0;
+      const houses=host.houses,forSale=houses.catalog().items.filter(i=>!i.needsArt||hasArt(i.id)),pick=forSale[Math.max(0,Math.min(chosen,forSale.length-1))],have=houses.stock()[pick.id]??0,coins=store.money[deal.currency]??0;
       const pay=button('gh-pill yellow','Comprar',()=>guard(()=>houses.buy(pick.id)));
       return windowBox(deal.title,
         tabs([['buy','Comprar'],['sell','Vender'],['home','Casa']],shopTab,id=>{shopTab=id;chosen=0;notice='';}),
         div('gh-split',
           div('gh-left',div('gh-between',span('',currency.name),span('gh-price',coinOf(currency),String(coins))),
-            el('div',{className:'gh-grid',style:'gap:10px'},...forSale.map((i,n)=>{const b=button('gh-cell'+(i===pick?' picked':''),`${i.name} — ${i.price}`,()=>{chosen=n;notice='';render();},itemThumb(i.id),span('gh-n',String(i.price)));b.dataset.key='home:'+i.id;return b;}))),
+            el('div',{className:'gh-grid',style:'gap:10px;overflow-y:auto'},...forSale.map((i,n)=>{const b=button('gh-cell'+(i===pick?' picked':''),`${i.name} — ${i.price}`,()=>{chosen=n;notice='';render();},itemThumb(i.id),span('gh-n',String(i.price)));b.dataset.key='home:'+i.id;return b;}))),
           div('gh-detail',itemThumb(pick.id),span('gh-name',pick.name),div('gh-line',coinOf(currency),`${pick.price} ${currency.name}`),coins<pick.price?off(pay):pay,
             div('gh-line small',coins<pick.price?'Dinheiro insuficiente':`Você tem ${have} no Inventário`))));
     }
@@ -488,7 +489,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const time=`${String(Math.floor(hour)).padStart(2,'0')}:${String(Math.floor(hour%1*6)*10).padStart(2,'0')}`;
     // Rebuild only on change, so clicks and focus are not lost every turn.
     if(giving&&!store.inventory[giving])giving='';
-    const state=JSON.stringify([host.people().map(p=>p.points),person?host.training?.(person):0,screen==='map'?[mapView,host.map?.places().map(p=>p.id+p.x+','+p.y+p.name+p.detail)]:0,shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,bagSide,ordering,placing,orderOptions.map(o=>o.label),orderStatus,notice,store,day,time,host.paused(),host.speed(),selected?.id,selected?.important,selected?.activity,selected?.progress,selected?.missing,selected?.condition&&[Math.round(selected.condition.food*50),Math.round(selected.condition.energy*50),selected.condition.hungry,selected.condition.tired,selected.condition.starving,selected.condition.exhausted],
+    const state=JSON.stringify([screen==='shop'&&shopTab==='home'?artVersion:0,host.people().map(p=>p.points),person?host.training?.(person):0,screen==='map'?[mapView,host.map?.places().map(p=>p.id+p.x+','+p.y+p.name+p.detail)]:0,shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,bagSide,ordering,placing,orderOptions.map(o=>o.label),orderStatus,notice,store,day,time,host.paused(),host.speed(),selected?.id,selected?.important,selected?.activity,selected?.progress,selected?.missing,selected?.condition&&[Math.round(selected.condition.food*50),Math.round(selected.condition.energy*50),selected.condition.hungry,selected.condition.tired,selected.condition.starving,selected.condition.exhausted],
       screen==='settings'?settingsState():screen==='keys'?keysState():(screen==='house'||screen==='room'||decorating)&&host.houses?houseState(host.houses,person||decorating)+decorating:'',playerPrefs().uiScale,
       screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50)),p.inventory]):list.length,screen==='bag'?list.find(p=>p.id===person)?.bag:0,screen==='cook'?recipeId:'',marked,picked,giving,gift,giveAmount,screen==='bag'?list.find(p=>p.id===person)?.bag?.map(i=>i.locked):0]);
     if(state===drawn)return;drawn=state;
@@ -675,6 +676,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     offerHouse(site:string,agent:string){ordering='';orderOptions=[];orderStatus='';open('house',site);askOwner(agent);drawn='';render();},
     chooseRest(run:(id:string)=>void){restPick=run;open('rest');},
     holding:()=>!!giving&&!screen,
+    /** The item in the player's hand, and putting it away once something else took it. */
+    givingItem:()=>screen?'':giving,
+    emptyHand(){giving='';giveAmount=1;render();},
     gifting:()=>!!giving&&!screen&&gift,
     offer(to:string){
       const n=Math.max(1,Math.min(giveAmount,host.store().inventory[giving]??0));

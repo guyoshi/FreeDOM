@@ -5,7 +5,7 @@ import {removeTileset,tilesetUses} from '../packages/core/tileset-remove.ts';
 import {validateProject} from '../packages/core/model.ts';
 test('the engine base tileset cannot be removed; a removed pack erases its tiles',()=>{
   const project=newGame('blank','Teste').project;
-  assert.equal(project.packs![0].name,'Ilha_Base');
+  assert.equal(project.packs![0].name,'Sample');
   assert.throws(()=>removeTileset(project,'base'));
   project.packs!.push({...structuredClone(project.packs![0]),id:'extra',name:'Extra'});
   const size=project.scene.width*project.scene.height;

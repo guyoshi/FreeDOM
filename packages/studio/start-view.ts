@@ -27,5 +27,5 @@ export function startView(app:App):Node[]{
       iconButton('map',history.current.project.title,()=>app.go('scene'),{},true),
       iconButton('open','Abrir arquivo do projeto',()=>app.openProjectFile(),{},true),
       iconButton('save','Salvar no arquivo do projeto',()=>app.saveProjectFileAs(),{},true),iconButton('import','Importar JSON',()=>document.getElementById('file')!.click(),{},true),
-      iconButton('farm','Carregar ilha de exemplo',async()=>{if(await leaveProject(true)==='stay')return;openMap('');if(app.commit(d=>Object.assign(d,example())))app.go('scene');},{},true)))];
+      iconButton('farm','Carregar a demo',async()=>{if(await leaveProject(true)==='stay')return;openMap('');if(app.commit(d=>Object.assign(d,example())))app.go('scene');},{},true)))];
 }

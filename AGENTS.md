@@ -61,6 +61,10 @@ Logo oficial: monograma FD em docs/BRAND.md e public/brand/; abertura/carregamen
 
 - Organização da pasta do projeto (regra do criador, 28/12/2026): a raiz só tem o arquivo principal `<id>.freedom.json` e `README.md`. Backups/cópias antigas vão para `backups/`, documentos e referências para `docs/`, arte solta para `assets/`, pacotes de tileset em pasta própria (`tileset-<nome>/`). Nunca deixar vários `.freedom.json` soltos na raiz nem temporários (.crswap, .tmp); backup nasce direto em `backups/` e bagunça na raiz se organiza antes de entregar.
 
+## Arquivos .bat e temporários (regra do criador, 29/12/2026)
+- Na raiz do FreeDOM fica só `start.bat`. Todo outro `.bat` nasce em `tools/bat/` e começa com `cd /d "%~dp0..\.."`, para rodar a partir da raiz.
+- `.bat` ou script de uso único: avisar o criador, ao entregar, que pode ser apagado depois de rodar. Nada temporário na raiz; backups do motor vão para `backups/` (fora do Git).
+
 ## Lista de assets do jogo (regra obrigatória)
 Se o projeto tem `Projects/<id>/docs/ASSETS.md`, toda IA que criar, ligar no jogo, renomear, aprovar ou descartar um asset (arte, ícone, som, construção, personagem, item) atualiza esse arquivo no mesmo trabalho, inclusive o resumo. A tarefa não está concluída sem isso. Perguntas sobre "o que falta criar" são respondidas por ele, conferindo os arquivos reais.
 
@@ -76,4 +80,4 @@ Se o projeto tem `Projects/<id>/docs/ASSETS.md`, toda IA que criar, ligar no jog
 - Use daynight.set, lighting.follow, lighting.shadows, filter.set, scene.transition e audio.crossfade pelo catálogo; não desenvolver equivalentes por cena. Relógio de apresentação e mixer são compartilhados por game. Oclusores explícitos são uma camada separada de colisão. Sombras são aproximação de grade (não iluminação multilight fisicamente correta).
 - Normal maps: tools/sprites/normal_map.py, editor de sprites e preloadNormalTextures. Não reconstruir imagem protegida; manter a fonte e o atlas com o mesmo layout.
 - No Studio, salvar/vincular efeitos iniciais por receita; validar workspace, usar playSceneEffects após preload/interação. Transição deve ser última ação direta e apontar para cena já registrada. Não chamar runtime multi-mapas de editor de múltiplas cenas.
-- Benchmark: docs/PERFORMANCE.md, benchmark.bat e workflow benchmark.yml. Registrar métricas medidas, não prometer FPS de hardware não testado.
+- Benchmark: docs/PERFORMANCE.md, tools/bat/benchmark.bat e workflow benchmark.yml. Registrar métricas medidas, não prometer FPS de hardware não testado.

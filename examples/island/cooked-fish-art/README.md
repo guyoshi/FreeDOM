@@ -1,3 +1,0 @@
-# Peixes preparados na fogueira
-Seis receitas independentes: sardinha assada, pargo grelhado, carpa cozida, truta frita, atum grelhado e peixe-palhaço assado. Cada uma consome 1 peixe da própria espécie; rende 1 prato. Os PNGs de 48×48 são transparentes e identificam o prato na mochila e no livro. Não existem ingredientes adicionais. Sem risco de queimar nesta configuração inicial; o motor já suporta queimadura se o criador quiser.
-Peixe cru não tem efeito eat. Os pratos restauram fome conforme o atributo do projeto, e o NPC pode comê-los automaticamente da própria mochila. A receita usa a fogueira, panela, colher e vapor já existentes, sem criar um segundo motor de culinária.

@@ -3,8 +3,10 @@ import {felledSchema,happens,pickCells,yields,fullMoon} from './renewal.ts';
 import type {Felled} from './renewal.ts';
 import {accepts,buy,newStore,sell,storeSchema,transfer,exchange,remapItemCounts} from './storage.ts';
 import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
-import {actHouse,houseCatalog,housesSchema,itemOf,newHouse,noHouses,HOUSE_PATH,buyHouseItem,dropHouse} from './houses.ts';
+import {actHouse,houseCatalog,readHouses,itemOf,newHouse,noHouses,HOUSE_PATH,buyHouseItem,dropHouse} from './houses.ts';
 import type {HouseAction,Houses} from './houses.ts';
+import {campProps,visitDue,visitOver,visitsSchema} from './visit.ts';
+import type {Visitors,Visits} from './visit.ts';
 import {areaCells,baseOf,solidOf,buildSchema,doorOf,missingFor,withBuilds,BUILD_RATES,BUILD_SKILL} from './construction.ts';
 import type {Build,Building} from './construction.ts';
 import {curveSamples} from './organic-border.ts';
@@ -25,7 +27,7 @@ import type {Collision} from './collision.ts';
 import {weatherAt,isNight} from './weather.ts';
 import {newStorm,stormTick} from './lightning.ts';
 import type {StormState} from './lightning.ts';
-import {newNature,natureStateSchema,natureDawn,natureRain,addPiece,hasNest,isHive,wait,cellKey} from './nature.ts';
+import {newNature,natureStateSchema,natureDawn,natureRain,addPiece,hasNest,isHive,natureNames,wait,cellKey} from './nature.ts';
 import type {NatureState} from './nature.ts';
 import type {Weather} from './weather.ts';
 import {findPath} from './pathfinding.ts';
@@ -68,7 +70,7 @@ export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order'
 const isDish=(i:{id:string})=>i.id.startsWith('receita');
 /** How long a campfire glows after it goes out, in turns of the game. */
 const EMBER_BEATS=200;
-export type GameSave={schemaVersion:1;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;gathering?:GatherJobs;away?:string[];houses?:Houses;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;gathering?:GatherJobs;away?:string[];visits?:Visits;houses?:Houses;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 /** Scenery that counts as a flower or mushroom. */
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
@@ -90,6 +92,7 @@ export class Game{
   private builds:Build[]=[];
   /** Characters of the cast who have not arrived on the island yet. */
   private away:string[]=[];
+  private visits:Visits={next:2,joined:0};
   private gathering:GatherJobs={};
   private progress:Progress={xp:0,done:{}};
   private marks:{id:string;mapId:string;x:number;y:number}[]=[];
@@ -148,8 +151,10 @@ export class Game{
       const owner=project.scene.entities.find(e=>e.id!=='player'&&e.model&&!this.away.includes(e.id))?.id;
       if(owner)this.houses.homes['abrigo-inicial']={...newHouse(),owner};
     }
+    this.visits.next=project.settings?.visitors?.first??2;
     if(saved){
       this.away=[...saved.away??[]];
+      if(saved.visits)this.visits=visitsSchema.parse(saved.visits);
       this.gathering=gatherSchema.parse(saved.gathering??{});
       if(saved.progress)this.progress=progressSaveSchema.parse(saved.progress);
       this.marks=(saved.pins??[]).map(p=>({id:String(p.id),mapId:String(p.mapId),x:Math.trunc(p.x),y:Math.trunc(p.y)}));
@@ -173,7 +178,7 @@ export class Game{
         ids.add(p.id);cells.add(cell);
       }
       this.builds=buildSchema.array().max(10000).parse(saved.builds??[]);
-      if(saved.houses)this.houses=housesSchema.parse(structuredClone(saved.houses));
+      if(saved.houses)this.houses=readHouses(saved.houses);
       for(const b of this.builds)if(!this.blueprint(b.building)||!this.allMaps().some(m=>m.id===b.mapId))throw Error('Obra inválida no save.');
       if(saved.player&&this.definition(saved.player))this.playerId=saved.player;
       const c=saved.clock;
@@ -216,7 +221,7 @@ export class Game{
   private playable=new Map<string,{sign:string;scene:Scene}>();
   /** A map as it is now: what events changed, plus what its tagged art can be used for. */
   private changed(map:Scene):Scene{
-    const c=this.changes.maps[map.id],sign=JSON.stringify([this.away,c??null,this.changes.moved,this.playerId,this.planted.filter(p=>p.mapId===map.id).map(p=>[p.id,p.item,p.stage,!!p.remaining]),this.cleared[map.id]?.length??0,this.painted[map.id]??null,this.builds.filter(b=>b.mapId===map.id).map(b=>[b.id,b.done,this.houses.homes[b.id]?.decor])]);
+    const c=this.changes.maps[map.id],sign=JSON.stringify([this.away,this.visits.now??null,c??null,this.changes.moved,this.playerId,this.planted.filter(p=>p.mapId===map.id).map(p=>[p.id,p.item,p.stage,!!p.remaining]),this.cleared[map.id]?.length??0,this.painted[map.id]??null,this.builds.filter(b=>b.mapId===map.id).map(b=>[b.id,b.done,this.houses.homes[b.id]?.decor])]);
     let hit=this.playable.get(map.id);
     if(hit?.sign!==sign){hit={sign,scene:withTagged(this.project,withBuilds(withPlacements(this.uncovered(this.edited(map)),this.project.economy,this.planted),this.project.economy?.buildings??[],this.builds,this.houses),new Set(c?.removed))};this.playable.set(map.id,hit);}
     return hit.scene;
@@ -243,6 +248,8 @@ export class Game{
     const moved=this.changes.moved,touched=Object.keys(moved).length>0;
     const c=this.changes.maps[map.id];
     if(this.away.length)map={...map,entities:map.entities.filter(e=>!this.away.includes(e.id))};
+    const camp=map.id===this.project.scene.id?this.camp():[];
+    if(camp.length)map={...map,packProps:[...map.packProps??[],...camp]};
     if(!c&&!touched)return map;
     const gone=this.gone(map.id),added=c?.added??[];
     const here=map.entities.filter(e=>(moved[e.id]??map.id)===map.id);
@@ -251,6 +258,57 @@ export class Game{
       packProps:[...map.packProps??[],...c?.addedProps??[]],
       entities:[...here,...arrived,...added.filter(a=>a.kind==='character').map(a=>({id:a.id,name:a.name??a.id,x:a.x,y:a.y,...(a.model?{model:a.model}:{}),...(a.eventId?{eventId:a.eventId}:{})}))].filter(e=>e.id===this.playerId||!gone.has(e.id)),
       objects:[...map.objects??[],...added.filter(a=>a.kind==='object').map(a=>({id:a.id,type:a.type!,x:a.x,y:a.y,...(a.eventId?{eventId:a.eventId}:{})}))].filter(o=>!gone.has(o.id))};
+  }
+  /** Tent and fire of whoever is visiting. */
+  private camp(){
+    const rules=this.project.settings?.visitors,spot=this.visitSpot;
+    return rules&&spot?campProps(rules,spot):[];
+  }
+  /** The beach of the current visit, if there is one. */
+  get visitSpot(){const v=this.visits.now;return v?this.project.settings?.visitors?.spots.find(s=>s.id===v.spot):undefined;}
+  /** Who is camping by the beach, with what they ask for. */
+  get visitor(){
+    const v=this.visits.now,spot=this.visitSpot,who=v&&this.definition(v.who);
+    return v&&spot&&who?{id:v.who,name:this.names[v.who]??who.name??v.who,model:who.model,day:v.day,spot,wish:v.wish}:undefined;
+  }
+  /** A boat comes when one is due; whoever was not won over sails away. */
+  private visiting(){
+    const rules=this.project.settings?.visitors;if(!rules)return;
+    const state=this.visits,now=state.now;
+    if(now){
+      if(!visitOver(rules,now,this.day,this.hour))return;
+      state.now=undefined;state.next=this.day+rules.again;this.rebuild();return;
+    }
+    if(!this.away.length||!visitDue(rules,state,this.day,this.hour)||!this.welcomes(rules))return;
+    // Until the first newcomer joins, only the beaches of the first stretch of the island.
+    const early=rules.spots.filter(s=>s.early),spots=state.joined||!early.length?rules.spots:early;
+    const pick=(n:number,salt:string)=>{for(let i=0;i<n-1;i++)if(happens(this.project.id+':'+salt+':'+this.day+':'+i,Math.floor(100/(n-i))))return i;return n-1;};
+    state.now={who:this.away[pick(this.away.length,'visita')],spot:spots[pick(spots.length,'praia')].id,day:this.day,wish:{...rules.wishes[pick(rules.wishes.length,'pedido')]}};
+    this.rebuild();
+  }
+  private welcomes(rules:Visitors){
+    const needs=rules.needs;if(!needs)return true;
+    if(needs.emptyHouse&&!this.builds.some(b=>b.done&&this.blueprint(b.building)?.house&&!this.houses.homes[b.id]?.owner))return false;
+    if(needs.food){
+      const foods=new Set((this.project.economy?.items??[]).filter(i=>i.eat).map(i=>i.id));
+      if(Object.entries(this.store?.warehouse??{}).reduce((n,[id,count])=>n+(foods.has(id)?count:0),0)<needs.food)return false;
+    }
+    return true;
+  }
+  /** Hands the visitor what they ask for: they stay. */
+  welcomeVisitor(item:string){
+    const v=this.visits.now,spot=this.visitSpot;if(!v||!spot)throw Error('Ninguém está de visita.');
+    const name=this.project.economy?.items.find(i=>i.id===v.wish.item)?.name??v.wish.item;
+    const have=this.store?.inventory[item]??0;
+    if(item!==v.wish.item||have<v.wish.count)throw Error('Quer '+v.wish.count+' '+name+'.');
+    if(have===v.wish.count)delete this.store!.inventory[item];else this.store!.inventory[item]=have-v.wish.count;
+    this.changesOf(this.project.scene.id).at[v.who]={x:spot.camp.x,y:spot.camp.y};
+    this.away=this.away.filter(id=>id!==v.who);
+    this.visits={now:undefined,next:this.day+this.project.settings!.visitors!.again,joined:this.visits.joined+1};
+    this.rebuild();
+    // Off to the village, where the first camp is.
+    const walk=this.project.settings?.start?.intro?.walk;
+    if(walk&&this.mapId===this.project.scene.id)try{this.sim.order({kind:'move',agentId:v.who,x:walk.x,y:walk.y,priority:60});}catch{/* stays where it is */}
   }
   /** A saved map is brought up to date with who is there now. `fresh`: we are entering it. */
   private reconcile(mapId:string,saved:unknown,fresh:boolean){
@@ -768,10 +826,10 @@ export class Game{
   /** Fells a tree near a place: the closest one for the very first bolt, any one around later. */
   strike(near:Point):{source:SceneryProp;at:Point;direction:-1|1;/** Who was close enough to get a fright. */ scared:string[]}|undefined{
     const rules=this.project.settings?.lightning;if(!rules||!this.strikeDue)return;
-    const map=this.map,busy=new Set(this.sim.state().orders.flatMap(o=>o.input.kind==='interact'?[o.input.objectId]:[]));
+    const map=this.map,names=natureNames(this.project.settings?.nature),busy=new Set(this.sim.state().orders.flatMap(o=>o.input.kind==='interact'?[o.input.objectId]:[]));
     const trees=(map.packProps??[]).filter(p=>rules.props.includes(p.pack+':'+p.prop)&&
       // A tree holding a hive is spared: the hive would be left hanging in the air.
-      !(this.changesOf().addedProps??[]).some(h=>isHive(h.prop)&&h.x===p.x+1&&h.y===p.y+1)&&!busy.has('tag-p-'+p.id)&&Math.abs(p.x-near.x)<=14&&Math.abs(p.y-near.y)<=9)
+      !(this.changesOf().addedProps??[]).some(h=>isHive(names,h.prop)&&h.x===p.x+1&&h.y===p.y+1)&&!busy.has('tag-p-'+p.id)&&Math.abs(p.x-near.x)<=14&&Math.abs(p.y-near.y)<=9)
       .sort((a,b)=>Math.hypot(a.x-near.x,a.y-near.y)-Math.hypot(b.x-near.x,b.y-near.y));
     const start=this.storm.count===1?0:(this.storm.period*7919)%Math.max(1,trees.length);
     for(let i=0;i<trees.length;i++){
@@ -817,7 +875,7 @@ export class Game{
   }
   tick():GameEvent[]{
     this.orchard.tick();this.orchard.sync([this.map]);this.supplyFruit();
-    this.idle();this.hold();
+    this.visiting();this.idle();this.hold();
     const before=this.position,events:GameEvent[]=[...this.sim.tick()];
     this.advancePlacements(events);
     this.orchard.sync([this.map]);
@@ -1137,6 +1195,11 @@ export class Game{
   get houseCatalog(){return houseCatalog(this.project.settings?.houses);}
   houseView(id:string){return {house:this.houses.homes[id]??newHouse(),stock:this.houses.stock,unlocked:this.houses.unlocked};}
   get houseStock(){return this.houses.stock;}
+  /** Keeps a house as it is now; the returned call puts it and the house items back (decorating's cancel). */
+  houseSnapshot(id:string):()=>void{
+    const home=structuredClone(this.houses.homes[id]),stock={...this.houses.stock};
+    return ()=>{if(home)this.houses.homes[id]=home;else delete this.houses.homes[id];this.houses.stock=stock;};
+  }
   /** Residents who already have a house. */
   housed(){return Object.values(this.houses.homes).flatMap(h=>h.owner?[h.owner]:[]);}
   buyForHouse(item:string){
@@ -1256,7 +1319,7 @@ export class Game{
     // Walking right past a hive: now and then a sting.
     const tick=this.sim.state().world.tick;
     if(tick%10)return;
-    const hives=(this.changesOf().addedProps??[]).filter(p=>p.pack===rules.pack&&isHive(p.prop));
+    const names=natureNames(rules),hives=(this.changesOf().addedProps??[]).filter(p=>p.pack===rules.pack&&isHive(names,p.prop));
     for(const e of this.sim.state().world.entities){
       if(!this.sim.agentState(e.id)||!hives.some(h=>Math.max(Math.abs(h.x-e.x),Math.abs(h.y-e.y))<=1))continue;
       if(happens(this.project.id+':sting:'+tick+':'+e.id,4)){this.hurt(e.id,100);this.startle(e.id,events);events.push({type:'nature.sting',entityId:e.id});}
@@ -1280,21 +1343,21 @@ export class Game{
   /** What a finished order means for the living things. */
   private natureUsed(action:string,at:Point,source:SceneryProp|undefined,who:string|undefined,felled:boolean,events:GameEvent[]){
     const rules=this.natureRules();if(!rules||!who)return;
-    const state=this.nature,day=this.changes.day,k=cellKey(at),c=this.changesOf();c.addedProps??=[];
+    const names=natureNames(rules),state=this.nature,day=this.changes.day,k=cellKey(at),c=this.changesOf();c.addedProps??=[];
     const mine=source&&source.pack===rules.pack?source.prop:'';
     if(action==='colher-mel'){state.picks[k]=(state.picks[k]??0)+1;state.born[k]=day;this.hurt(who,300);this.startle(who,events);events.push({type:'nature.sting',entityId:who});}
-    else if(action==='recolher-mel'||mine==='ninho-cheio')state.born[k]=day;
+    else if(action==='recolher-mel'||mine===names.fallenNest)state.born[k]=day;
     else if(action==='destruir'){delete state.born[k];wait(state,'ant',day+rules.anthills.respawnDays);events.push({type:'nature.ants',at:{x:at.x,y:at.y}});this.flee(who,at,6);}
     else if(felled&&source){
       const map=this.map;
       if(rules.nests.trees.includes(source.pack+':'+source.prop)&&hasNest(this.project.id,source.id,rules.nests.percent)){
-        const spot=this.near(map,at);if(spot)addPiece(state,c.addedProps,rules,'ninho-cheio',spot,day);
+        const spot=this.near(map,at);if(spot)addPiece(state,c.addedProps,rules,names.fallenNest,spot,day);
       }
-      const hive=c.addedProps.find(p=>p.pack===rules.pack&&isHive(p.prop)&&state.tree[cellKey(p)]===source.id);
+      const hive=c.addedProps.find(p=>p.pack===rules.pack&&isHive(names,p.prop)&&state.tree[cellKey(p)]===source.id);
       if(hive){
-        const honey=hive.prop==='colmeia-mel';
+        const honey=hive.prop===names.hive;
         c.addedProps.splice(c.addedProps.indexOf(hive),1);delete state.tree[cellKey(hive)];
-        const spot=this.near(map,at);if(spot)addPiece(state,c.addedProps,rules,honey?'colmeia-caida':'colmeia-seca',spot,day);
+        const spot=this.near(map,at);if(spot)addPiece(state,c.addedProps,rules,honey?names.fallenHive:names.dryHive,spot,day);
         wait(state,'hive',day+rules.hives.respawnDays);this.hurt(who,400);
         this.startle(who,events);
         events.push({type:'nature.swarm',entityId:who,at:{x:at.x,y:at.y}});this.sim.scare(who,32);this.flee(who,at,22,3);
@@ -1330,6 +1393,7 @@ export class Game{
   fireState(x:number,y:number):'off'|'embers'|'lit'{
     const key=this.mapId+':'+x+','+y;
     if(this.map.weatherExposed!==false&&this.weather!=='clear'){this.lastLit.delete(key);return 'off';}
+    if(this.camp().some(p=>p.id==='visita-fogueira'&&p.x===x&&p.y===y))return 'lit';
     if(this.sim.usedAt(x,y)||this.dark(this.hour)&&this.sim.anyoneNear(x,y,8)){this.lastLit.set(key,this.beat);return 'lit';}
     const since=this.lastLit.get(key);
     return since!==undefined&&this.beat-since<EMBER_BEATS?'embers':'off';
@@ -1982,5 +2046,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp?{progress:structuredClone(this.progress)}:{}),...(Object.keys(this.gathering).length?{gathering:structuredClone(this.gathering)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp?{progress:structuredClone(this.progress)}:{}),...(Object.keys(this.gathering).length?{gathering:structuredClone(this.gathering)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

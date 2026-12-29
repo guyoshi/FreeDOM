@@ -25,7 +25,7 @@ A CLI é o primeiro acesso da IA. MCP futuro apenas expõe as mesmas funções, 
 | Contrato de eventos | docs/EVENTS.md |
 | Diagnóstico sprites | tools/sprites/walk_review.py |
 | Ações de evento | packages/core/events.ts e npm run catalogue |
-| Exemplo de conteúdo | examples/island/ |
+| Exemplo de conteúdo | examples/demo/ |
 | Execução visual | packages/runtime-phaser/main.ts |
 | Interface de autoria (Studio) | docs/STUDIO.md e packages/studio/ |
 | Comandos de cenário e undo | packages/core/scene-editor.ts e history.ts |

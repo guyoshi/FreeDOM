@@ -16,7 +16,7 @@ test('the material that touches water is drawn outside the inner one',()=>{
   assert.deepEqual(nestingOrder(cells,5,5,['g','s'],r=>r==='w'),['s','g']);
 });
 test('curve marks are set per cell and layer, and old borders convert to them',()=>{
-  const p=JSON.parse(readFileSync(new URL('../examples/island/project.json',import.meta.url),'utf8'));validateProject(p);
+  const p=JSON.parse(readFileSync(new URL('../examples/demo/project.json',import.meta.url),'utf8'));validateProject(p);
   const on=editMap(p,p.scene.id,[{type:'curve.set',x:1,y:1,smooth:.65}]);
   assert.deepEqual(on.scene.curves,[{x:1,y:1,smooth:.65}]);
   assert.equal(editMap(on,p.scene.id,[{type:'curve.set',x:1,y:1,smooth:null}]).scene.curves,undefined);

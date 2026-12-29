@@ -29,7 +29,7 @@ Decisão 27/12/2026: Phaser é o único runtime previsto nesta fase. Three.js n�
 - O adaptador retorna erro se uma capacidade não estiver disponível e o runner checa os métodos antes de iniciar uma sequência. Para validar uma receita e os IDs referenciados, usar npm run validate-event -- caminho.json caminho-do-projeto.json.
 
 ## Pipeline local
-Execute setup-sprites.bat no Windows (Python 3.12). A ferramenta aceita uma imagem RGB/RGBA e diretório novo:
+Execute tools/bat/setup-sprites.bat no Windows (Python 3.12). A ferramenta aceita uma imagem RGB/RGBA e diretório novo:
 ```
 .venv/Scripts/python.exe tools/sprites/pipeline.py entrada.png saida --cols 4 --rows 4 --background "#ff00ff"
 ```

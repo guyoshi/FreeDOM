@@ -153,7 +153,7 @@ Estado: CRIADO; testado por testes automáticos e em navegador sem GPU. TESTAR n
 - **Pesca:** com um personagem escolhido, um clique na água manda-o à margem alcançável mais próxima do ponto (`core/fishing.ts`, ordem `fish`). Ele lança, espera, briga com o peixe e, se pegar, o peixe vai para a mochila. Até 5 lançamentos por ordem.
 - **Aviso de coleta:** todo item que entra na mochila aparece flutuando sobre o personagem com "+N" (`studio/fishing-fx.ts`).
 - **Mochila:** 9 espaços por personagem. O que é coletado fica com ele; o que uma receita produz continua indo para o Armazém. O botão Mochila abre a mochila à esquerda e o Inventário do jogador à direita, com setas nos dois sentidos.
-- **Arte dos peixes:** o PNG da sardinha substitui o SVG provisório e mantém o ID `peixe`; cinco outras espécies estão disponíveis em [fish-art](../examples/island/fish-art/README.md). Com configurar-frutas.bat, o sistema captura as seis espécies pela tabela configurável de pesos; sem esse pacote, continua a captura padrão.
+- **Arte dos peixes:** o PNG da sardinha substitui o SVG provisório e mantém o ID `peixe`; cinco outras espécies estão disponíveis em [fish-art](../Projects/island-demo/ferramentas/fish-art/README.md). Com configurar-frutas.bat, o sistema captura as seis espécies pela tabela configurável de pesos; sem esse pacote, continua a captura padrão.
 
 ## Coleta (padrão para tudo que um morador pega)
 
@@ -164,7 +164,7 @@ Para um novo tipo de coleta, emita o evento `items.collected`; não crie animaç
 
 - `rules.tools` liga o id de uma interação (pesca: `pescar`) ao item que o morador precisa ter na própria mochila. O estoque compartilhado não conta. A ferramenta não é consumida.
 - Sem ela, a simulação cancela as ordens daquele morador que dependem dela e emite `items.missing`; o balão sobre a cabeça (`packages/studio/need-fx.ts`) mostra o que falta. Falta de ingredientes (`requires`) usa o mesmo evento, inclusive para construção futura.
-- Ilha: machado (`cortavel`), picareta (`mineravel`), enxada (`preparar`), regador (`regar`), vara de pesca (`pescar`), um de cada no inventário inicial. Instalar em outro arquivo: `node examples/island/apply-tools.ts <arquivo.freedom.json> --write` (faz backup). Partida salva antes disso não ganha as ferramentas.
+- Ilha: machado (`cortavel`), picareta (`mineravel`), enxada (`preparar`), regador (`regar`), vara de pesca (`pescar`), um de cada no inventário inicial. Instalar em outro arquivo: `node Projects/island-demo/ferramentas/apply-tools.ts <arquivo.freedom.json> --write` (faz backup). Partida salva antes disso não ganha as ferramentas.
 - Testes: `tests/tools.test.ts`. CRIADO; TESTAR no Windows.
 
 ## Sons do jogo (temporários)
@@ -191,7 +191,7 @@ Para um novo tipo de coleta, emita o evento `items.collected`; não crie animaç
 - Uma ação com `recipe:true` numa estação (hoje a fogueira) aparece no livro de receitas; `rules.recipeSlots` define os lugares (ilha: 30), os demais mostram "?". Descobrir receitas ainda não existe.
 - Pelo botão Ordem, clicar na fogueira abre o livro. Os ingredientes saem só da mochila do NPC; o armazém ainda não é usado. Faltando algo, ele espera ao lado com o balão dos ingredientes.
 - O nível de Culinária acelera o preparo. `burn` é a chance de queimar no nível 0 (menos 7 pontos por nível); queimando, sai `burnt`.
-- Instalador: `node examples/island/apply-cooking.ts <arquivo> --write` (faz backup). Nova receita: uma entrada em `RECIPES`.
+- Instalador: `node Projects/island-demo/ferramentas/apply-cooking.ts <arquivo> --write` (faz backup). Nova receita: uma entrada em `RECIPES`.
 - Status: TESTAR no Windows.
 
 ## Comida (padrão)
@@ -238,7 +238,7 @@ CRIADO / TESTAR: `economy.shop` (título, moeda e ofertas) define o que o ícone
 - Descanso: no banco e na fogueira.
 
 ### Pomar e pesca variada
-A configuração autoral usa `configurar-frutas.bat`; consulte [Pomar da ilha](../examples/island/fruit-art/README.md). O núcleo controla maturação individual, save e colheita; a visualização do simulador usa o efeito de coleta existente, sem scripts por espécie.
+A configuração autoral usa `configurar-frutas.bat`; consulte [Pomar da ilha](../Projects/island-demo/ferramentas/fruit-art/README.md). O núcleo controla maturação individual, save e colheita; a visualização do simulador usa o efeito de coleta existente, sem scripts por espécie.
 
 ## Cursores, dinheiro, foice e caminho (padrão)
 
@@ -281,7 +281,7 @@ Pintados arrastando no menu Construir (`economy.terrain`): Caminho (1 pedra por 
 
 ## Ponte
 
-Aba Cercas e caminhos, 2 madeiras por quadrado, só sobre o rio (não no mar), começando numa margem ou noutra ponte. Arrastar atravessa. Y remove (não com alguém em cima). Arte provisória em `examples/island/bridge-art.ts`.
+Aba Cercas e caminhos, 2 madeiras por quadrado, só sobre o rio (não no mar), começando numa margem ou noutra ponte. Arrastar atravessa. Y remove (não com alguém em cima). Arte provisória em `Projects/island-demo/ferramentas/bridge-art.ts`.
 
 ## Passos e sons de construção
 
@@ -297,11 +297,11 @@ Luzes à noite: pontos do mapa (`scene.light.points`), coisas com `effect:"fire"
 
 O jogo desenha só a área visível; o chão é guardado em blocos de 16×16 (`runtime-phaser/ground-cache.ts`). O zoom é limitado pelo tamanho do quadrado na tela (34 a 96 px).
 
-A ilha 128×128 é gerada por `node examples/island/map128.ts <projeto> --write` (faz backup; redesenha o mapa e descarta o que foi construído nele).
+A ilha 128×128 é gerada por `node Projects/island-demo/ferramentas/map128.ts <projeto> --write` (faz backup; redesenha o mapa e descarta o que foi construído nele).
 
 ## Material que se renova
 
-`project.settings.renewal` diz o que volta sozinho (`regrow`: enfeites do mapa retirados há N dias) e o que aparece a cada manhã (`drops`: quantidade por dia e máximo, sobre um material de chão; `chance` faz acontecer só em parte das manhãs, como o lixo na praia). `trees` faz a árvore derrubada voltar: o toco fica no chão sem bloquear e, dias depois, a árvore rebrota ali ou, se o lugar foi ocupado, nasce uma muda por perto. Tocos e mudas (`stumps`, `young`) saem quando se constrói em cima. Nada nasce sobre construção, quintal, caminho, plantação ou alguém. Regra em `packages/core/renewal.ts`; conteúdo da ilha em `examples/island/apply-renewal.ts` (arte provisória em `tide-art.json`).
+`project.settings.renewal` diz o que volta sozinho (`regrow`: enfeites do mapa retirados há N dias) e o que aparece a cada manhã (`drops`: quantidade por dia e máximo, sobre um material de chão; `chance` faz acontecer só em parte das manhãs, como o lixo na praia). `trees` faz a árvore derrubada voltar: o toco fica no chão sem bloquear e, dias depois, a árvore rebrota ali ou, se o lugar foi ocupado, nasce uma muda por perto. Tocos e mudas (`stumps`, `young`) saem quando se constrói em cima. Nada nasce sobre construção, quintal, caminho, plantação ou alguém. Regra em `packages/core/renewal.ts`; conteúdo da ilha em `Projects/island-demo/ferramentas/apply-renewal.ts` (arte provisória em `tide-art.json`).
 
 ## Desempenho
 

@@ -6,7 +6,7 @@ import {editCharacters} from '../packages/core/character-editor.ts';
 import {Game} from '../packages/core/game.ts';
 import {Simulation} from '../packages/core/simulation.ts';
 import {rulesSchema} from '../packages/core/rules.ts';
-const load=(n:string)=>JSON.parse(readFileSync(new URL('../examples/island/'+n,import.meta.url),'utf8'));
+const load=(n:string)=>JSON.parse(readFileSync(new URL('../examples/demo/'+n,import.meta.url),'utf8'));
 const project=load('project.json'),rules=rulesSchema.parse(load('rules.json'));
 const png='data:image/png;base64,AAAA';
 const hero={type:'character.put',character:{id:'ferreiro',name:'Ferreiro',speed:2}};

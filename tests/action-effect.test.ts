@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Simulation} from '../packages/core/simulation.ts';
-const json=(file:string)=>JSON.parse(readFileSync(new URL('../examples/island/'+file,import.meta.url),'utf8'));
+const json=(file:string)=>JSON.parse(readFileSync(new URL('../examples/demo/'+file,import.meta.url),'utf8'));
 test('an action with an effect reports it when it completes',()=>{
   const project=json('project.json'),rules=json('rules.json');
   const object=project.scene.objects[0],type=rules.objectTypes.find((t:{id:string})=>t.id===object.type),action=type.interactions[0];

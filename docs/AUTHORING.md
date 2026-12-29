@@ -4,7 +4,7 @@
 
 CLI `npm run author -- ...`:
 - catalogue: schemas de criação/documento/comandos.
-- create examples/island/create-project.json: criar novo projeto 2D; 3D rejeitado.
+- create examples/demo/create-project.json: criar novo projeto 2D; 3D rejeitado.
 - import caminho-do-mapa.json: obter workspace.
 - inspect workspace.json: dimensões, contagens, entidades, eventos, módulos e estado de seleção.
 - apply workspace.json comandos.json: dry-run atômico, retorna workspace novo, before/after, requestedModules. Não modifica fonte.

@@ -1,12 +1,10 @@
 /** The single editable document of the Studio, with undo and local autosave. */
-import projectExample from '../../examples/island/project.json';
-import rulesExample from '../../examples/island/rules.json';
-import welcome from '../../examples/island/welcome-event.json';
-import choice from '../../examples/island/choice-event.json';
-import library from '../../examples/island/event-library.json';
-import region from '../../examples/island/region-event.json';
-import starter from '../../examples/island/default-project.json';
-import {previewIslandUpdate} from '../../examples/island/update-content.ts';
+import demo from '../../examples/demo/project.json';
+import demoRules from '../../examples/demo/rules.json';
+import welcome from '../../examples/demo/welcome-event.json';
+import choice from '../../examples/demo/choice-event.json';
+import library from '../../examples/demo/event-library.json';
+import region from '../../examples/demo/region-event.json';
 import {validateProject,characterIds,projectSchema} from '../core/model.ts';
 import type {Project} from '../core/model.ts';
 import {rulesSchema} from '../core/rules.ts';
@@ -20,8 +18,8 @@ import {ensureBaseTileset} from '../core/base-tileset.ts';
 import type {SaveState} from './autosave.ts';
 export type Doc={project:Project;rules:Rules;recipes:DraftRecipe[];modules:Workspace['modules']};
 const KEY='freedom:studio:v1';
-/** What the Studio opens before the creator has a project of their own: a small island with Ilha_Base. */
-export const example=():Doc=>parseDoc(JSON.stringify(previewIslandUpdate(starter).workspace));
+/** What the Studio opens before the creator has a project of their own: the engine's small demo. */
+export const example=():Doc=>parseDoc(JSON.stringify({project:demo,rules:demoRules,recipes:[welcome,choice,...library,region],modules:defaultModuleSelection()}));
 export function checkRecipes(value:unknown):DraftRecipe[]{
   if(!Array.isArray(value)||!value.every(r=>r&&typeof r.id==='string'&&Array.isArray(r.steps)&&r.steps.every((s:unknown)=>s&&typeof(s as {action:unknown}).action==='string')))throw Error('Biblioteca de eventos inválida');
   return value;
@@ -32,17 +30,6 @@ function parseDoc(raw:string):Doc{
   return {project:ensureBaseTileset(saved.project),rules:rulesSchema.parse(saved.rules),recipes:checkRecipes(saved.recipes),modules:moduleSelectionSchema.parse(saved.modules??defaultModuleSelection())};
 }
 const autosave=new Autosave<Doc>(localStorage,KEY,parseDoc,doc=>JSON.stringify(doc));
-/** The first sample map (12x9, old base tiles) no longer exists: an autosave of it gives way to the new island. */
-function retireOldSample(){
-  try{
-    const raw=localStorage.getItem(KEY);if(!raw)return;
-    const p=JSON.parse(raw).project,old=projectExample;
-    if(p.id!==old.id||p.maps?.length||p.scene.materials?.some(Boolean)||p.scene.width!==old.scene.width||p.scene.height!==old.scene.height)return;
-    localStorage.setItem(KEY+':antigo',raw);
-    for(const k of [KEY,KEY+':backup',KEY+':meta'])(localStorage as Storage).removeItem(k);
-  }catch{/* unreadable saves are handled by the autosave itself */}
-}
-retireOldSample();
 export const history=new History<Doc>(autosave.load(example));
 /** Map being edited; falls back to the starting map when it no longer exists. */
 let mapId='';

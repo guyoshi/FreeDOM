@@ -98,6 +98,7 @@ Editor (apoio, pode continuar em canvas):
 1. Arte e áudio do jogo em `Projects/<id>/media/`, carregados por `/media/<id>/…` — CRIADO, TESTAR no PC.
 2. Arte em código: peixes e armazém saíram do motor (o jogo já os guarda no `.freedom.json`; instaladores leem os PNGs de `examples/island`) — CRIADO, TESTAR no PC. A `Ilha_Base` também saiu (jogo novo começa só com a Base de 32 tiles) — CRIADO, TESTAR no PC. A demo com alguns sprites fica para a etapa 4.
 3. Regras e nomes da ilha virarem configuração do jogo — CRIADO, TESTAR no PC. Preços e materiais das casas em `settings.houses` e a lista de flores/cogumelos em `settings.limits.flowerProps` (valores da ilha em `examples/island/game-rules.json`); sem eles, tudo é de graça. Mensagens do motor ficaram neutras. O botão "Atualizar conteúdo da ilha" e o exemplo da ilha saem na etapa 4.
-4. Motor só com uma demo básica (rever `examples/island`, `.bat` e scripts da raiz) — FUTURO.
+4. Motor só com uma demo básica — CRIADO, TESTAR no PC. A demo é `examples/demo`. O conteúdo da ilha saiu do motor em 29/12/2026 (foi para `Projects/island-demo`: `ferramentas/`, `tests/`, `docs/motor/`); o botão "Atualizar conteúdo da ilha" foi removido. Os testes que leem o jogo vão junto; rodar com `node --test Projects/island-demo/tests/*.test.ts`.
+5. Nomes de desenhos que estavam fixos no motor: ninhos, colmeias e formigueiros em `settings.nature.names` (opcional; sem ele valem os nomes atuais); o portão que abre é qualquer item com peça `gate` cujo pacote tenha o desenho `-h-aberto`/`-v-aberto` — CRIADO, TESTAR no PC.
 
 Só a etapa 1 foi autorizada.

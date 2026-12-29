@@ -6,7 +6,7 @@ import {History} from '../packages/core/history.ts';
 import {Simulation} from '../packages/core/simulation.ts';
 import {findPath} from '../packages/core/pathfinding.ts';
 import type {Project} from '../packages/core/model.ts';
-const load=(n:string)=>JSON.parse(readFileSync(new URL('../examples/island/'+n,import.meta.url),'utf8'));
+const load=(n:string)=>JSON.parse(readFileSync(new URL('../examples/demo/'+n,import.meta.url),'utf8'));
 const room=(extra:Partial<Project['scene']>={}):Project=>({schemaVersion:1,id:'room',title:'Room',scene:{id:'main',width:7,height:5,tileSize:32,tiles:Array(35).fill('grass'),blocked:[],entities:[{id:'ana',name:'Ana',x:0,y:0},{id:'bia',name:'Bia',x:0,y:4}],objects:[{id:'bush',type:'bush',x:5,y:2}],...extra}});
 const rules={schemaVersion:1,attributes:[{id:'food',max:100,initial:100,perTick:0}],objectTypes:[{id:'bush',label:'Bush',interactions:[{id:'harvest',label:'Harvest',work:3,skill:'gathering',gives:[{item:'berry',count:1}]},{id:'eat',label:'Eat',work:1,effects:[{attribute:'food',delta:50}]},{id:'sell',label:'Sell',work:1,requires:[{item:'berry',count:5}]}]}],autonomy:[{attribute:'food',below:40,objectType:'bush',interaction:'eat',priority:80}]};
 const run=(s:Simulation,n:number)=>Array.from({length:n},()=>s.tick()).flat();
@@ -62,7 +62,7 @@ test('characters can swap ends of a map without deadlock',()=>{
 });
 test('save/load continues identically',()=>{
   const p=load('project.json'),r=load('rules.json');
-  const a=new Simulation(p,r);a.order({kind:'interact',agentId:'lina',objectId:'bush-a',interaction:'harvest',repeat:3});run(a,17);
+  const a=new Simulation(p,r);a.order({kind:'interact',agentId:'ana',objectId:'bush-a',interaction:'harvest',repeat:3});run(a,17);
   const b=new Simulation(p,r,JSON.parse(JSON.stringify(a.snapshot())));
   run(a,300);run(b,300);assert.deepEqual(b.snapshot(),a.snapshot());
 });

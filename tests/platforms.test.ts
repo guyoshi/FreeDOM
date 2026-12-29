@@ -29,7 +29,7 @@ test('old projects without platforms stay valid and desktop-only; new games defa
 });
 
 test('creator game example has no mobile version and phone UI is conditional', () => {
-  const example = JSON.parse(readFileSync('examples/island/project.json', 'utf8'));
+  const example = JSON.parse(readFileSync('examples/demo/project.json', 'utf8'));
   assert.equal(example.platforms.mobile, false);
   const uiView = readFileSync('packages/studio/ui-view.ts', 'utf8');
   assert.match(uiView, /mobile\?frame\('Celular','ui-phone'\):null/);

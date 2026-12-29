@@ -1,0 +1,3 @@
+[
+  {"id":"help-on-interaction","when":{"type":"interaction","targetId":"ana"},"recipeId":"help-resident","once":false,"priority":0}
+]

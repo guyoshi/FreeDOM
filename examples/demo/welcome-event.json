@@ -1,0 +1,10 @@
+{
+  "id":"welcome",
+  "steps":[
+    {"action":"camera.focus","entityId":"ana","zoom":1.6,"durationMs":550},
+    {"action":"dialogue.show","speaker":"Ana","text":"Bem-vindo à demo. Podemos começar explorando o terreno."},
+    {"action":"camera.focus","entityId":"bruno","zoom":1.6,"durationMs":550},
+    {"action":"dialogue.show","speaker":"Bruno","text":"Vou ajudar a preparar tudo por aqui."},
+    {"action":"camera.reset","durationMs":550}
+  ]
+}

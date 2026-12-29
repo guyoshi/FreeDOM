@@ -238,10 +238,10 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   }
     function box(color:string){g.fillStyle=color;g.strokeStyle='#211d3a';g.lineWidth=2;g.beginPath();g.roundRect(t*.18,t*.18,t*.64,t*.64,6);g.fill();g.stroke();g.lineWidth=1;}
   }});
-  for(const e of options.extras??[])standing.push({y:(e.y-e.h/2+.5)*t,draw(){
+  for(const [n,e] of (options.extras??[]).entries())standing.push({y:(e.y-e.h/2+.5)*t,draw(){
     const img=imageOf({image:e.image});if(!img.complete||!img.naturalWidth)return;
     const x=(e.x+.5-e.w/2)*t,y=(e.y+.5-e.h/2)*t;
-    if(listed)list('standing',(e.y-e.h/2+.5)*t,{key:'x:'+e.image.slice(-40),x,y,w:e.w*t,h:e.h*t,picture:img});else g.drawImage(img,x,y,e.w*t,e.h*t);
+    if(listed)list('standing',(e.y-e.h/2+.5)*t,{key:'x:'+n+':'+e.image.slice(-40),x,y,w:e.w*t,h:e.h*t,picture:img});else g.drawImage(img,x,y,e.w*t,e.h*t);
   }});
   for(const p of s.props??[]){
     const set=sets.get(p.tileset);if(!set)continue;

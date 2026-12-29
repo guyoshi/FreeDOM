@@ -29,8 +29,8 @@ export function spriteStudioPlugin(){
     child.stdout.on('data',c=>{stdout+=c;if(stdout.length>32_000_000){child.kill();finalize(413,{ok:false,error:'Atlas muito grande.'});}});
     child.stderr.on('data',c=>{if(stderr.length<2000)stderr+=c;});
     child.stdin.on('error',()=>{});
-    child.on('error',()=>finalize(503,{ok:false,error:'Python indisponível. Execute setup-sprites.bat.'}));
-    child.on('close',code=>{if(done)return;try{const result=JSON.parse(stdout);finalize(code===0?200:400,result);}catch{finalize(503,{ok:false,error:'Pipeline indisponível. Execute setup-sprites.bat e tente novamente.',detail:stderr.slice(0,400)});}});
+    child.on('error',()=>finalize(503,{ok:false,error:'Python indisponível. Execute tools/bat/setup-sprites.bat.'}));
+    child.on('close',code=>{if(done)return;try{const result=JSON.parse(stdout);finalize(code===0?200:400,result);}catch{finalize(503,{ok:false,error:'Pipeline indisponível. Execute tools/bat/setup-sprites.bat e tente novamente.',detail:stderr.slice(0,400)});}});
     child.stdin.end(Buffer.concat(chunks));
    });
   });

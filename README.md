@@ -26,7 +26,7 @@ O protótipo usa arte geométrica provisória. Veja [motor de eventos](docs/EVEN
 
 ## Ferramentas locais de sprites
 
-Abra `setup-sprites.bat` para instalar Pillow e OpenCV em ambiente Python 3.12 isolado. O pipeline local está em `tools/sprites/pipeline.py`; a IA opera a ferramenta seguindo [bibliotecas](docs/LIBRARIES.md), sem créditos de geração para recorte, transparência e organização.
+Abra `tools/bat/setup-sprites.bat` para instalar Pillow e OpenCV em ambiente Python 3.12 isolado. O pipeline local está em `tools/sprites/pipeline.py`; a IA opera a ferramenta seguindo [bibliotecas](docs/LIBRARIES.md), sem créditos de geração para recorte, transparência e organização.
 
 ## Módulos e bibliotecas
 
@@ -40,7 +40,7 @@ Leia [AGENTS.md](AGENTS.md), [arquitetura](docs/ARCHITECTURE.md) e as skills em 
 npm run catalogue
 npm run modules
 npm run validate
-npm run validate-event -- examples/island/visual-event.json
+npm run validate-event -- examples/demo/visual-event.json
 npm test
 npm run build
 npm audit
@@ -50,7 +50,7 @@ npm audit
 
 - `packages/core/`: simulação, dados, validação, RNG e catálogo de ações.
 - `packages/runtime-phaser/`: adaptador de renderização e apresentação.
-- `examples/island/`: projeto e eventos de teste em JSON.
+- `examples/demo/`: a demo do motor (projeto pequeno e eventos) em JSON.
 - `tools/`: ferramentas de linha de comando.
 - `tests/`: testes sem Phaser.
 - `docs/`: arquitetura, requisitos, validação e roteiro.
@@ -67,8 +67,8 @@ Referências Phaser: `npm run phaser:references -- camera` pesquisa o índice; `
 
 - [Studio](studio.html): cenários, eventos, simulação e importação/exportação de workspace.
 - [Projetos e módulos](projects.html): criação, inspeção, seleção de módulos por projeto.
-- [Sprites e animações](sprites.html): processamento local (setup-sprites.bat), animações, QA e exportação/reabertura.
-- API: npm run author -- catalogue; templates: npm run compile:events -- examples/island/event-package.json. Leia docs/AUTHORING.md, docs/EVENTS.md, docs/SPRITE_STUDIO.md.
+- [Sprites e animações](sprites.html): processamento local (tools/bat/setup-sprites.bat), animações, QA e exportação/reabertura.
+- API: npm run author -- catalogue; templates: npm run compile:events -- examples/demo/event-package.json. Leia docs/AUTHORING.md, docs/EVENTS.md, docs/SPRITE_STUDIO.md.
 
 ## Estúdio de efeitos v0.7
 
@@ -76,32 +76,5 @@ Abra **Efeitos e áudio** para testar presets, clima, iluminação dinâmica, fi
 
 ## Efeitos avançados v0.8
 
-No Studio, abra **Efeitos no cenário** para pré-visualizar o mapa atual, editar a receita e opcionalmente vinculá-la como efeitos iniciais. Estúdio de sprites gera normal maps offline. Novo relógio de apresentação, luzes seguindo entidades, oclusores, shaders GLSL, transições e mixer global. Veja [EFFECTS.md](docs/EFFECTS.md) e [PERFORMANCE.md](docs/PERFORMANCE.md). Execute benchmark.bat no Windows para relatório local.
+No Studio, abra **Efeitos no cenário** para pré-visualizar o mapa atual, editar a receita e opcionalmente vinculá-la como efeitos iniciais. Estúdio de sprites gera normal maps offline. Novo relógio de apresentação, luzes seguindo entidades, oclusores, shaders GLSL, transições e mixer global. Veja [EFFECTS.md](docs/EFFECTS.md) e [PERFORMANCE.md](docs/PERFORMANCE.md). Execute tools/bat/benchmark.bat no Windows para relatório local.
 
-## Primeiro teste de cultivo na ilha
-
-Depois de atualizar, abra `configurar-cultivo.bat` para configurar seu jogo de ilha existente com três sementes, ordens de rega e duas etapas de crescimento. Feche o Studio antes; o script valida, confirma e salva um backup. Reinicie a partida para receber os itens iniciais. Ver [CULTIVATION.md](docs/CULTIVATION.md).
-
-## Mineração e horta da ilha
-
-Execute `configurar-trabalho-ilha.bat` depois de atualizar (Studio fechado) para adicionar ao seu projeto existente mineração, horta de morangos, preparo por seleção de área, rega em lote e mochila individual dos habitantes. O instalador valida e cria backup; reinicie a partida para receber as sementes. Consulte [Mineração e horta](docs/ISLAND_WORK.md) para controles, arte e configuração reutilizável.
-
-## Corte de árvores
-
-Execute `configurar-corte-arvores.bat` (Studio fechado) para habilitar corte com machado, queda, toco e segunda ordem automática; os dois rendimentos vão para o inventário do NPC. Consulte [Corte de árvores](docs/WOODCUTTING.md).
-
-## Sprites de peixes
-
-Seis espécies disponíveis em [fish-art](examples/island/fish-art/README.md). O peixe padrão passou a usar PNG; `configurar-peixes.bat` cadastra as espécies no projeto autoral com backup.
-
-## Horta: seis novos cultivos
-
-`configurar-horta.bat` configura trigo, cenoura, batata, tomate, alface e milho com arte individual de semente, broto, planta madura e colheita, além de foice para trigo. Veja [horta da ilha](examples/island/crop-art/README.md).
-
-## Pomar, pesca variada e alimentação autônoma
-
-Execute `configurar-frutas.bat` com o Studio fechado e selecione o projeto existente. A prévia valida antes de gravar, a confirmação cria backup em `backups/`. Seis frutas com PNGs independentes, árvores sem frutas embutidas, colheita renovável e seis peixes com chances distintas. Peixes crus, trigo cru, sementes e batata crua não são alimentos. Veja [Pomar da ilha](examples/island/fruit-art/README.md).
-
-## Atualização de construção e pratos de peixe
-
-Abra seu projeto no Studio, em Sistemas → Geral → Atualizar conteúdo da ilha. A prévia valida os dados e pede confirmação; o Studio preserva o mapa e permite desfazer. O armazém padrão recebe a nova arte, o canteiro usa um PNG de chão e cada peixe cru só vira alimento quando preparado na fogueira. Consulte examples/island/construction-art/README.md e examples/island/cooked-fish-art/README.md. Para automação, examples/island/apply-content-update.ts aceita o caminho do projeto e --write (cria backup).
