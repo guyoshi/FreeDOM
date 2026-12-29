@@ -75,3 +75,9 @@ test('commands: promote a character, edit from another map, validate places and 
   assert.throws(()=>validateProject({...p,residents:[{...p.residents![0],id:'extra'}]}),/Duplicate global/);
   assert.throws(()=>validateProject({...p,residents:[{...p.residents![0],schedule:[{hour:1,mapId:'nowhere',x:0,y:0}]}]}),/schedule place/);
 });
+test('a saved game keeps its hour even without scheduled residents',()=>{
+  const p={...project(),residents:undefined} as Project,g=new Game(p,rules);
+  for(let i=0;i<30;i++)g.tick();
+  const hour=g.hour;assert.notEqual(hour,8);
+  assert.equal(new Game(p,rules,structuredClone(g.save())).hour,hour);
+});
