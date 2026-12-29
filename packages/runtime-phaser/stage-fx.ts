@@ -61,7 +61,11 @@ export class SkyScene extends Phaser.Scene{
     this.light=this.add.rectangle(0,0,10,10,0xeef3ff,0).setOrigin(0,0).setDepth(2);
   }
   /** Each shower keeps its own state: one fades out while the next fades in. */
-  rain(source:object,state?:RainState){if(state&&state.intensity>0)this.sources.set(source,state);else this.sources.delete(source);}
+  rain(source:object,state?:RainState){
+    if(state&&state.intensity>0){this.sources.set(source,state);return;}
+    // Taken away before it had faded: a cut, so the drops already falling go too.
+    if(this.sources.delete(source)&&!state&&!this.sources.size)for(const e of [this.drops,this.splashes])e?.stop().killAll();
+  }
   flash(strength:number){
     if(!this.light)return;
     this.tweens.killTweensOf(this.light);this.light.setSize(this.scale.width,this.scale.height).setAlpha(strength);

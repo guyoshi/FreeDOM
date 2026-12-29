@@ -9,6 +9,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag:K,props:Props={},.
   return node;
 }
 export const icons={
+  book:'<path d="M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v14"/>',
   people:'<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 5a4 4 0 010 7M19 15c2 1 3 3 3 6"/>',
   bag:'<path d="M6 9a6 6 0 0112 0v11H6zM9 4.5V3h6v1.5M9 14h6v6H9z"/>',
   map:'<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/>',

@@ -340,3 +340,34 @@ body .gh .gh-confirm.gh-confirm.at{left:0;bottom:auto;transform:none;gap:8px;pad
 .gh-trade-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gh-trade-level{white-space:nowrap}
 .gh .gh-list,.gh .gh-recipes,.gh .gh-map-list,.gh .gh-house-panel,.gh .gh-detail{overflow-x:hidden}
+.gh-scene{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(20,26,40,.55);z-index:40;pointer-events:auto}
+.gh-scene-card{display:flex;flex-direction:column;align-items:center;gap:14px;max-width:560px;padding:22px 30px;border-radius:22px;background:#fff8e8;box-shadow:0 12px 40px rgba(0,0,0,.35);color:#4a3621}
+.gh-scene-cork{font-size:40px}
+.gh-scene-paper{margin:0;padding:16px 20px;border-radius:8px;background:#f4e3bd;font-size:20px;line-height:1.45;text-align:center;animation:gh-unroll .6s ease-out}
+.gh-scene-map{border:8px solid #f4e3bd;border-radius:8px;line-height:0;animation:gh-unroll .6s ease-out}
+.gh-scene-map canvas{image-rendering:pixelated;filter:sepia(.45)}
+.gh-chest{position:relative;width:144px;height:144px}
+.gh-chest span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.gh-chest canvas{width:96px;height:96px;image-rendering:pixelated}
+.gh-chest .hoe{font-size:56px;animation:gh-strike .5s ease-in 3 both,gh-gone .1s linear 1.5s forwards}
+.gh-chest .closed{opacity:0;animation:gh-rise .7s ease-out 1.5s forwards,gh-shake .12s linear 2.2s 4,gh-gone .1s linear 2.6s forwards}
+.gh-chest .open{opacity:0;animation:gh-shine .5s ease-out 2.6s forwards}
+.gh-scene-prizes{display:flex;gap:16px;flex-wrap:wrap;justify-content:center}
+.gh-scene-prize{display:flex;flex-direction:column;align-items:center;gap:4px;opacity:0;animation:gh-pop .35s ease-out forwards}
+.gh-scene.skip .gh-chest .hoe,.gh-scene.skip .gh-chest .closed{animation:none;opacity:0}
+.gh-scene.skip .gh-chest .open,.gh-scene.skip .gh-scene-prize{animation:none;opacity:1}
+@keyframes gh-unroll{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes gh-strike{0%{transform:rotate(-40deg)}60%{transform:rotate(30deg) translateY(14px)}100%{transform:rotate(-40deg)}}
+@keyframes gh-rise{from{opacity:0;transform:translateY(60px)}to{opacity:1;transform:translateY(0)}}
+@keyframes gh-shake{0%,100%{translate:0}25%{translate:-6px}75%{translate:6px}}
+@keyframes gh-gone{to{opacity:0}}
+@keyframes gh-shine{from{opacity:0;filter:drop-shadow(0 0 0 #ffd34d)}to{opacity:1;filter:drop-shadow(0 0 22px #ffd34d)}}
+@keyframes gh-pop{from{opacity:0;transform:translateY(-30px) scale(.4)}to{opacity:1;transform:none}}
+.gh-book{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:760px;max-height:460px;overflow:auto}
+.gh-book-entry{display:flex;gap:8px;align-items:center;padding:8px;border-radius:12px;background:rgba(0,0,0,.05);text-align:left}
+.gh-book-entry.unknown{opacity:.6}
+.gh-book-entry .gh-book-text{display:flex;flex-direction:column;gap:3px;min-width:0}
+.gh-book-needs{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}
+.gh-book-needs span{display:inline-flex;align-items:center;gap:2px}
+.gh-book-needs img{width:20px;height:20px}
+.gh-loved{color:#c0392b;font-size:13px}

@@ -14,3 +14,8 @@ test('rain and storm last at least half a game day',()=>{
 test('the same day and hour always give the same weather',()=>{
   assert.equal(weatherAt('ilha',3,7,rules),weatherAt('ilha',3,7,rules));
 });
+test('no rain before the first day it may fall, and from then on the usual draw',()=>{
+  const wet={...rules,from:2,day:{rain:100,storm:0},night:{rain:0,storm:100}};
+  for(let hour=0;hour<24;hour++){assert.equal(weatherAt('ilha',1,hour,wet),'clear');assert.notEqual(weatherAt('ilha',2,hour,wet),'clear');}
+  for(let hour=0;hour<24;hour++)assert.equal(weatherAt('ilha',5,hour,{...rules,from:2}),weatherAt('ilha',5,hour,rules));
+});

@@ -1,3 +1,4 @@
+import {bottleDue,bottleStateSchema,nextLetter,noBottle,type BottleNews,type BottleState,type Dug,type Opened,type Prize} from './bottle.ts';
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
 import {shelfOffers} from './shelf.ts';
 import {advance,available,everythingOpen,milestoneStateSchema,newMilestones,onSale,type Goal,type MilestoneState} from './milestones.ts';
@@ -45,6 +46,8 @@ export type GameClock={hour:number;dayLengthMs:number;enabled:boolean};
 import {canStand} from './movement.ts';
 import {Orchard} from './orchard.ts';
 import {affinity,tierOf,talk,levelOf as bondLevel,heartsOf,type Friendship} from './friendship.ts';
+import {pickTalk,told,fillTalk,type TalkPick,type TalkContext} from './dialogues.ts';
+import {pickScene,played,newLog,sceneLogSchema,type SceneLog} from './scenes.ts';
 import {bondOf,bondKey,withBond,tasteOf,presentOf} from './social.ts';
 import type {Bonds,BondId} from './social.ts';
 import type {OrchardSave} from './orchard.ts';
@@ -88,7 +91,8 @@ export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order'
 const isDish=(i:{id:string})=>i.id.startsWith('receita');
 /** How long a campfire glows after it goes out, in turns of the game. */
 const EMBER_BEATS=200;
-export type GameSave={schemaVersion:1;gatherings?:GatheringsSave;milestones?:MilestoneState;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;tasks?:Tasks;breaks?:Breaks;away?:string[];visits?:Visits;fog?:FogState;houses?:Houses;recycling?:Recycling;bonds?:Bonds;friends?:Record<string,Friendship>;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type Conversation={who:string;speaker:string;pick:TalkPick;values:Record<string,string|number|undefined>;text:string;choices:{id:string;text:string}[]};
+export type GameSave={schemaVersion:1;bottle?:BottleState;gatherings?:GatheringsSave;milestones?:MilestoneState;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;tasks?:Tasks;breaks?:Breaks;away?:string[];visits?:Visits;fog?:FogState;houses?:Houses;recycling?:Recycling;bonds?:Bonds;friends?:Record<string,Friendship>;scenes?:SceneLog;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 /** Scenery that counts as a flower or mushroom. */
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
@@ -102,7 +106,7 @@ export class Game{
   private taken:Record<string,number>={};
   private nature:NatureState=newNature();
   private felled:Felled[]=[];
-  private bonds:Bonds={};private friends:Record<string,Friendship>={};
+  private bonds:Bonds={};private friends:Record<string,Friendship>={};private sceneLog=newLog();private sceneClock=0;
   /** Items each character was already given as a present: that is how tastes are found out. */
   private gifted:Record<string,string[]>={};
   /** Player-chosen names, by character id; the authored name stays the default. */
@@ -193,9 +197,10 @@ export class Game{
       this.mapId=saved.mapId;
       this.cleared=structuredClone(saved.cleared??{});
       this.painted=structuredClone(saved.painted??{});this.taken={...saved.renewal};this.felled=felledSchema.parse(saved.felled??[]);
+      if(saved.bottle)this.bottle=bottleStateSchema.parse(structuredClone(saved.bottle));
       if(saved.storm)this.storm={...saved.storm};
       if(saved.nature)this.nature=natureStateSchema.parse(saved.nature);
-      this.bonds={...saved.bonds};this.friends=structuredClone(saved.friends??{});this.gifted=structuredClone(saved.known??{});this.names=structuredClone(saved.names??{});
+      this.bonds={...saved.bonds};this.friends=structuredClone(saved.friends??{});this.sceneLog=saved.scenes?sceneLogSchema.parse(saved.scenes):newLog();this.gifted=structuredClone(saved.known??{});this.names=structuredClone(saved.names??{});
       this.planted=placedSchema.parse(saved.placements??[]);
       const ids=new Set<string>(),cells=new Set<string>();
       for(const p of this.planted){
@@ -515,9 +520,85 @@ export class Game{
   /** Only one present a day each. */
   giftedToday(id:string){return this.sim.statesOf(id)?.g_day===String(this.changes.day);}
   /** The player sat down for a chat. */
-  talked(id:string){this.sim.setState(id,'f_day',String(this.changes.day));this.sim.day=this.changes.day;this.sim.earnTrust(id,'talk',5);
+  talked(id:string){this.cheerUp(id);this.sim.setState(id,'f_day',String(this.changes.day));this.sim.day=this.changes.day;this.sim.earnTrust(id,'talk',5);
     const s=this.sim.statesOf(id),day=String(this.changes.day);
     if(s&&s.k_day!==day){const talks=Number(s.k_talks??0)+1;this.sim.setState(id,'k_day',day);this.sim.setState(id,'k_talks',String(talks));}}
+  /** Talking to the sad one helps; talking to the other may get them to try again. */
+  private cheerUp(id:string){
+    if(this.sim.statesOf(id)?.s_sad)this.sim.setState(id,'s_sad','');
+    for(const r of this.characters()){const s=this.sim.statesOf(r.id);if(s?.s_sad&&s.s_with===id){
+      const key=this.pairKey(r.id,id),f=this.friends[key];if(f)this.friends[key]={...f,fight:this.changes.day-1};
+      this.sim.setState(r.id,'s_sad','');delete this.sceneLog.kinds.peace;delete this.sceneLog.pairs[key];}}
+  }
+  /** Today's conversation with choices, one a day each; nothing when only small talk is left. */
+  conversation(id:string):Conversation|undefined{
+    const trees=this.project.daily?.talks,s=this.sim.statesOf(id),day=this.changes.day;
+    if(!trees||!s||s.c_day===String(day))return;
+    const pick=pickTalk(trees,this.talkContext(id),s.c_seen??'');if(!pick)return;
+    const request=this.request(id),tree=pick.tree,item=tree.kind==='teach'?tree.item:request?.item;
+    const values={eu:this.residentName(id),outro:pick.other&&this.residentName(pick.other),item:item&&this.itemName(item),n:request?.count,motivo:this.moodReason(id)};
+    const answers=tree.answers.map((a,index)=>({id:String(index),text:fillTalk(a.text,values),effect:a.effect}))
+      .filter(a=>a.effect!=='deliver'||!!request&&request.have>=request.count);
+    return {who:id,speaker:values.eu,pick,values,text:fillTalk(tree.ask,values),choices:answers.map(a=>({id:a.id,text:a.text}))};
+  }
+  /** What the answer changes, and what comes back. `items` asks which one to take along. */
+  answerTalk(talk:Conversation,choice:string):{lines:string[];items?:{id:string;text:string}[];ask?:string}{
+    const id=talk.who,{tree,other}=talk.pick,answer=tree.answers[Number(choice)];if(!answer)return {lines:[]};
+    this.sim.setState(id,'c_day',String(this.changes.day));
+    this.sim.setState(id,'c_seen',told(this.sim.statesOf(id)?.c_seen??'',talk.pick,this.changes.day));
+    const lines=[answer.reply].flat().map(l=>fillTalk(l,talk.values));
+    switch(answer.effect){
+      case 'like':if(other){this.warm(id,other,5);}break;
+      case 'dislike':if(other){this.cool(id,other,3);}break;
+      case 'mediate':if(other){const key=this.pairKey(id,other),f=this.friends[key];if(f)this.friends[key]={...f,fight:this.changes.day-1};}break;
+      case 'side':if(other){this.cool(id,other,3);this.sim.feel(id,'cheer',50);}break;
+      case 'cheer':this.sim.feel(id,'cheer',50);break;
+      case 'deliver':this.deliverRequest(id);break;
+      case 'refuse':this.refuseRequest(id);break;
+      case 'pick':{
+        const tools=new Set(Object.values(this.rules.tools??{}));
+        const items=Object.entries(this.store?.inventory??{}).filter(([item,n])=>n>0&&!tools.has(item)).map(([item])=>({id:item,text:'[icon='+item+'] '+this.itemName(item)}));
+        return items.length?{lines:[],items,ask:fillTalk(tree.pick??'?',talk.values)}:{lines:['Sua mochila está vazia. Fica para outra hora.']};
+      }
+    }
+    return {lines};
+  }
+  /** Takes one of the player's things to the other one. True when it was welcome. */
+  runErrand(talk:Conversation,item:string){
+    const other=talk.pick.other,have=this.store?.inventory[item]??0;if(!other||!have)return false;
+    if(have===1)delete this.store!.inventory[item];else this.store!.inventory[item]=have-1;
+    const taste=presentOf(this.likesOf(other),this.project.daily?.gifts,item),welcome=taste!=='junk'&&taste!=='disliked';
+    if(welcome){
+      this.warm(talk.who,other,8);this.sim.feel(other,'cheer',50);this.sim.soothe(other);
+      // A present from a friend ends the quarrel.
+      const key=this.pairKey(talk.who,other),f=this.friends[key];if(f)this.friends[key]={...f,fight:undefined};
+      for(const x of [talk.who,other])if(this.sim.statesOf(x)?.s_sad)this.sim.setState(x,'s_sad','');
+    }else this.cool(talk.who,other,3);
+    this.daily?.express(other,welcome?'❤️':'💢');
+    return welcome;
+  }
+  private residentName(id:string){return this.characters().find(c=>c.id===id)?.name??id;}
+  private itemName(item:string){return this.project.economy?.items.find(i=>i.id===item)?.name??item;}
+  /** In its own words, what weighs on the mood today. */
+  private moodReason(id:string){
+    const says=this.project.daily?.routines[this.modelOf(id)?.id??id]?.mood?.says;
+    for(const cause of (this.sim.statesOf(id)?.m_on??'').split(',')){const line=says?.[cause as keyof typeof says];if(line)return line;}
+  }
+  private talkContext(id:string):TalkContext{
+    const model=(x:string)=>this.modelOf(x)?.id??x,day=this.changes.day,others=this.characters().map(c=>c.id).filter(x=>x!==id&&this.sim.statesOf(x));
+    const record=(x:string)=>this.friends[this.pairKey(id,x)];
+    const shown=new Set(this.characters().flatMap(c=>(this.sim.statesOf(c.id)?.c_seen??'').split(',').map(x=>x.split(':')[0])));
+    const untaught=(this.project.daily?.talks??[]).flatMap(t=>t.kind==='teach'&&t.item&&!shown.has(t.id)&&((this.store?.inventory[t.item]??0)+(this.store?.warehouse[t.item]??0))>0?[t.item]:[]);
+    return {who:model(id),day,hour:this.hour,untaught,request:!!this.request(id),reason:!!this.moodReason(id),
+      fight:others.find(x=>(record(x)?.fight??-9)>=day-1),
+      friends:others.filter(x=>['amigo','melhor-amigo'].includes(this.bond(model(id),model(x)).id)),
+      known:others.filter(x=>!!record(x))};
+  }
+  /** Friendship lost over something said. */
+  private cool(a:string,b:string,points:number){
+    this.warm(a,b,0);const key=this.pairKey(a,b),f=this.friends[key];
+    this.friends[key]={...f,points:Math.max(-100,f.points-points)};this.warm(a,b,0);
+  }
   /** When this one sleeps, and what time it is. */
   nightOf(id:string){const r=this.project.daily?.routines[this.modelOf(id)?.id??id];return r&&{wake:r.wake,sleep:r.sleep,late:r.lateBy??0,now:this.hour};}
   /** How this one is with people: a "?" until the player has seen it. */
@@ -582,9 +663,63 @@ export class Game{
     }
     return fight;
   }
+  /** Friendship won by something done together. */
+  private warm(a:string,b:string,points:number){
+    const key=this.pairKey(a,b),[x,y]=key.split('|'),f=this.friends[key]??{points:0};
+    this.friends[key]={...f,points:Math.min(100,f.points+points)};
+    const now=this.bond(x,y).id;
+    if(['conhecido','colega','amigo','melhor-amigo','desafeto'].includes(now)){
+      const taken=Object.entries(this.bonds).some(([k,v])=>{const [from,to]=k.split('>');return v==='melhor-amigo'&&(from===x||from===y)&&!(from===x&&to===y||from===y&&to===x);});
+      const level=bondLevel(this.friends[key].points,!taken);if(level!==now)this.setBond(x,y,level);
+    }
+  }
+  /** Turned down when making peace, for up to two days. */
+  isSad(id:string){const s=this.sim.statesOf(id)?.s_sad;return s!==undefined&&this.changes.day-Number(s)<2;}
+  /** At most a few times a game hour: does anything happen between two of them? */
+  private scenes(w:DailyWorld,roll=Math.random()){
+    const rules=this.project.daily?.scenes,daily=this.daily!;if(!rules||w.weather!=='clear'||!this.rules.needs)return;
+    const actor=new Map(w.actors.map(a=>[a.id,a])),people=w.actors.filter(a=>a.free&&!a.ordered&&daily.idle(a.id)&&this.sim.statesOf(a.id)&&!this.gatherings?.attending(a.id,this.now())).map(a=>a.id);
+    const model=(id:string)=>this.modelOf(id)?.id??id,level=(a:string,b:string)=>this.bond(model(a),model(b)).id;
+    const friend=(a:string,b:string)=>['amigo','melhor-amigo'].includes(level(a,b)),mate=(a:string,b:string)=>friend(a,b)||level(a,b)==='colega';
+    const condition=(id:string)=>this.sim.condition(id),upset=(id:string)=>(condition(id)?.mood??1)<.4;
+    const fought=(a:string,b:string)=>this.friends[this.pairKey(a,b)]?.fight;
+    const common=(a:string,b:string)=>{const p=this.likesOf(a)?.interests,q=this.likesOf(b)?.interests;return !!p&&!!q&&Object.keys(p).some(k=>p[k]>0&&(q[k]??0)>0);};
+    const liked=(a:string,b:string)=>Object.keys(this.sim.state().agents[a]?.inventory??{}).find(i=>['favorite','liked'].includes(tasteOf(this.likesOf(b),i)));
+    const scene=pickScene(rules,this.sceneLog,{day:w.day,hour:w.hour,people,pair:(a,b)=>this.pairKey(a,b),fits:(kind,a,b)=>{
+      if(Math.abs(actor.get(a)!.cell.x-actor.get(b)!.cell.x)+Math.abs(actor.get(a)!.cell.y-actor.get(b)!.cell.y)>30)return false;
+      if(kind==='peace')return fought(a,b)===w.day-1&&!this.isSad(a);
+      if(fought(a,b)===w.day||level(a,b)==='desafeto')return false;
+      switch(kind){
+        case 'food':return friend(a,b)&&!!this.sim.spareFood(a)&&(condition(b)?.food??1)<.35;
+        case 'gather':return mate(a,b);
+        case 'sit':return mate(a,b)&&common(a,b);
+        case 'show':return mate(a,b)&&!!liked(a,b);
+        case 'comfort':return friend(a,b)&&!upset(a)&&(upset(b)||this.isSad(b));
+        case 'teach':return !!this.sim.talents[a]&&this.sim.talents[a]!==this.sim.talents[b];
+        case 'story':return daily.atFire(a)&&daily.atFire(b);
+        default:return false;
+      }
+    }},roll);
+    if(!scene)return;
+    const {a,b}=scene,{kind,points,label,signs,then,items}=scene.scene,day=w.day;
+    daily.play(a,b,{label,signs,then,done:()=>{
+      played(this.sceneLog,day,kind,this.pairKey(a,b));
+      if(kind==='peace'){
+        // Not every hand held out is taken.
+        if(Math.random()<.6){this.warm(a,b,points);daily.express(b,'❤️');}
+        else{this.sim.setState(a,'s_sad',String(day));this.sim.setState(a,'s_with',b);daily.express(b,'💢');daily.express(a,'💔');}
+        return;
+      }
+      if(kind==='food'){const item=this.sim.spareFood(a);if(!item||!this.sim.pass(a,b,item))return;}
+      if(kind==='gather'&&items?.length&&this.store){const item=items[Math.floor(Math.random()*items.length)],n=1+Math.floor(Math.random()*3);this.store.inventory[item]=(this.store.inventory[item]??0)+n;}
+      if(kind==='comfort'){this.sim.setState(b,'s_sad','');this.sim.soothe(b);}
+      if(kind==='sit'||kind==='story')for(const id of [a,b])this.sim.feel(id,'cheer',50);
+      this.warm(a,b,points);
+    }});
+  }
   /** Days without a talk for someone who has no friend yet; 0 for everyone else. */
-  private aloneFor(id:string,states:Record<string,string>){
-    const others=this.residents();if(others.length<2)return 0;
+  private aloneFor(id:string,states:Record<string,string>,around:number){
+    if(around<2)return 0;
     if(states.f_day===undefined){this.sim.setState(id,'f_day',String(this.changes.day));return 0;}
     const me=this.modelOf(id)?.id??id;
     if(Object.entries(this.bonds).some(([k,v])=>k.startsWith(me+'>')&&(v==='amigo'||v==='melhor-amigo')))return 0;
@@ -655,9 +790,10 @@ export class Game{
     this.store={...this.store!,inventory:next.inventory};
     if(gift&&from==='inventory'){
       const item=Object.keys(moves)[0],taste=presentOf(this.likesOf(id),this.project.daily?.gifts,item);
-      if(this.rules.needs){this.sim.day=this.changes.day;this.sim.give(id,item,undefined,taste);this.sim.setState(id,'g_day',String(this.changes.day));
+      if(this.rules.needs){this.sim.day=this.changes.day;this.sim.give(id,item,undefined,taste);this.sim.setState(id,'g_day',String(this.changes.day));this.sim.setState(id,'s_sad','');
         if(taste==='junk'||taste==='disliked')this.daily?.express(id,'💢 Pra que você me deu isso?');else if(taste==='dull')this.daily?.express(id,'❓');}
       if(!this.gifted[id]?.includes(item))(this.gifted[id]??=[]).push(item);
+      if(taste==='favorite'||taste==='liked'){const recipe=this.sharesRecipe(id);if(recipe)this.daily?.express(id,'📖 Gostei tanto que vou te ensinar: '+recipe.label+'!');}
     }
   }
   /** The current map, including the global NPCs standing on it. */
@@ -887,6 +1023,7 @@ export class Game{
     this.daily.tick(going.length?{...world,actors:actors.filter(a=>!going.includes(a))}:world);
     this.gatherings?.gather({map,collision,occupied,actors:going,move:world.move,face:world.face});
     if(need)this.feelings(world,open);
+    if(need&&++this.sceneClock%40===0)this.scenes(world);
     for(const a of actors){if(this.daily.view(a.id)?.slow)this.sim.sleepy.add(a.id);else this.sim.sleepy.delete(a.id);}
   }
   /** Each one's mood after this turn: causes come and go, and it shows when it changes. */
@@ -902,7 +1039,7 @@ export class Game{
       const sheltered=daily.sheltered(a.id,a,w),next={...states};
       const mood=stepMood(next,{day:w.day,hour:w.hour,asleep,free:a.free,
         talent:working&&!!this.sim.talents[a.id]&&this.sim.doing.get(a.id)===this.sim.talents[a.id],
-        wet:working&&exposed&&w.weather!=='clear',storm:w.weather==='storm',sheltered,byFire:daily.atFire(a.id),rain:rules.mood?.rain??-50,alone:this.aloneFor(a.id,next)});
+        wet:working&&exposed&&w.weather!=='clear',storm:w.weather==='storm',sheltered,byFire:daily.atFire(a.id),rain:rules.mood?.rain??-50,alone:this.aloneFor(a.id,next,w.actors.length),sad:this.isSad(a.id)});
       for(const [k,v] of Object.entries(next))if(states[k]!==v)this.sim.setState(a.id,k,v);
       this.sim.moodShift.set(a.id,{shift:mood.shift,causes:mood.causes});
       const value=this.sim.moodNow(a.id),before=this.moods.get(a.id),says=rules.mood?.says??{};
@@ -1093,7 +1230,7 @@ export class Game{
   get weather():Weather{
     const rules=this.project.settings?.sky?.weather,sky=rules?weatherAt(this.project.id,this.day,this.hour,rules):'clear';
     // The rain bell turns a clear day into a rainy one.
-    return sky==='clear'&&this.store?.rainDay===this.changes.day?'rain':sky;
+    return sky==='clear'&&this.store?.rainDay===this.changes.day&&this.day>=(rules?.from??1)?'rain':sky;
   }
   /** True within the last hour before bad weather, and while it lasts. */
   get stormComing():boolean{
@@ -1189,6 +1326,7 @@ export class Game{
       const o=this.sim.state().orders.find(o=>o.seq===e.seq),id=o?.assignee??o?.input.agentId;
       if(o&&!o.auto&&id&&o.input.kind!=='move')this.daily.finished(id,this.map.entities.find(x=>x.id===id)?.model??id);
     }
+    if(this.bottle.map&&this.builtOver(this.bottle.map))this.unearth();
     this.routines();
     if(this.gatherings)for(const id of this.gatherings.tick(this.gatheringHost()))this.daily?.aside(id);
     this.behave();
@@ -1205,6 +1343,7 @@ export class Game{
   /** Night pieces appear when it gets dark and the ones left are washed away at dawn.
    * Everything else that was dropped stays in the save until someone takes it. */
   private nightfall(night:boolean){
+    if(!night)this.bottleDawn();
     const rules=this.project.settings?.renewal?.night;if(!rules)return;
     let changed=false;
     for(const raw of this.allMaps()){
@@ -1249,6 +1388,112 @@ export class Game{
       c.addedProps=c.addedProps.filter(x=>x!==p);store.money[money.currency]=(store.money[money.currency]??0)+money.amount;this.remap();return true;
     }
     return false;
+  }
+  // ---- The bottle from the sea and the map inside it
+  private bottle:BottleState=noBottle();
+  private bottleNews:BottleNews[]=[];
+  /** What happened with the bottle since the view last asked. */
+  takeBottleNews(){return this.bottleNews.splice(0);}
+  /** Where the bottle lies and where the pending chest is, for the view. */
+  get bottleState():Readonly<BottleState>{return this.bottle;}
+  /** Cells of a map where something can be left: open, out of the fog and with nothing on them. */
+  private freeGround(mapId:string,on:readonly string[]){
+    const raw=this.allMaps().find(m=>m.id===mapId)!,map=this.changed(raw),width=map.width,used=new Set<number>(),index=(p:Point)=>p.y*width+p.x;
+    for(const p of [...map.packProps??[],...map.objects??[],...map.entities,...this.planted.filter(p=>p.mapId===mapId),...(mapId===this.mapId?this.sim.state().world.entities:[])])used.add(index(p));
+    for(const b of this.builds)if(b.mapId===mapId)for(const cell of areaCells(this.areaOf(b)))used.add(index(cell));
+    for(const cell of Object.keys(this.painted[mapId]??{}))used.add(Number(cell));
+    const walls=this.walls(map),fogs=this.fogClosed(mapId).map(f=>fogGrid(f,width,map.height)),free:number[]=[];
+    for(let i=0;i<width*map.height;i++){const x=i%width,y=Math.floor(i/width);
+      if(lies(on,map.materials?.[i])&&!map.overlays?.[i]&&!used.has(i)&&walls.mask(x,y)===0&&!fogs.some(f=>inFog(f,x,y)))free.push(i);}
+    return {free,width};
+  }
+  /** At dawn: crabs take the bottle nobody fetched, or the next one arrives. */
+  private bottleDawn(){
+    const rules=this.project.settings?.bottles;if(!rules)return;
+    const [pack,prop]=rules.prop.split(':'),lying=this.bottle.at;
+    if(lying){
+      this.liftBottle(lying);
+      if(lying.mapId===this.mapId)this.buried.push({x:lying.x,y:lying.y,ref:rules.prop});
+      return;
+    }
+    if(!bottleDue(rules,this.bottle,this.changes.day))return;
+    const mapId=this.project.scene.id,{free,width}=this.freeGround(mapId,rules.on),[cell]=pickCells(this.project.id+':bottle:'+this.changes.day,free,1);
+    if(cell===undefined)return;
+    const at={mapId,x:cell%width,y:Math.floor(cell/width)};
+    (this.changesOf(mapId).addedProps??=[]).push({id:'bottle-'+this.changes.day,pack,prop,x:at.x,y:at.y});
+    this.bottle.at=at;this.bottle.day=this.changes.day;this.remap();
+    this.bottleNews.push({type:'arrived',first:!this.bottle.count});
+  }
+  private liftBottle(at:{mapId:string;x:number;y:number}){
+    const c=this.changesOf(at.mapId);c.addedProps=(c.addedProps??[]).filter(p=>!p.id.startsWith('bottle-'));this.bottle.at=undefined;this.remap();
+  }
+  /** Opens the bottle lying on this cell; undefined when there is none there. */
+  openBottle(cell:Point):Opened|undefined{
+    const rules=this.project.settings?.bottles,at=this.bottle.at;
+    if(!rules||!at||at.mapId!==this.mapId||at.x!==cell.x||at.y!==cell.y)return;
+    this.liftBottle(at);
+    const n=this.bottle.count,seed=this.project.id+':bottle:'+this.changes.day+':'+n;
+    if(!n||happens(seed,rules.mapChance)||!rules.letters.length){
+      const {free,width}=this.freeGround(at.mapId,rules.chest.on),start=this.project.scene.entities.find(e=>e.id===this.playerId)??at;
+      // The first chest is by the camp: a chest nobody can miss.
+      const near=free.filter(i=>Math.max(Math.abs(i%width-start.x),Math.abs(Math.floor(i/width)-start.y))<=rules.chest.near);
+      const [spot]=pickCells(seed+':chest',!n&&near.length?near:free,1);
+      if(spot!==undefined){this.bottle.count++;this.bottle.map={mapId:at.mapId,x:spot%width,y:Math.floor(spot/width)};return {type:'map'};}
+    }
+    const letter=nextLetter(rules,this.bottle);this.bottle.count++;
+    if(!letter)return {type:'letter',text:'O papel está em branco.'};
+    if(!this.bottle.read.includes(letter.id))this.bottle.read.push(letter.id);
+    const recipe=letter.recipe&&this.learnRecipe(letter.recipe)?letter.recipe:undefined;
+    return {type:'letter',text:letter.text,...(recipe?{recipe}:{})};
+  }
+  /** Writes a recipe in the book; false when it was already there or does not exist. */
+  learnRecipe(id:string){
+    const recipe=this.rules.pot?.recipes.find(r=>r.id===id),done=this.progress.done;
+    if(!recipe||recipe.known||done['prato:'+id]||done['receita:'+id])return false;
+    done['receita:'+id]=1;return true;
+  }
+  /** A resident who loved a present gives one of their own favourite recipes in return. */
+  private sharesRecipe(id:string){
+    const model=this.map.entities.find(e=>e.id===id)?.model??id;
+    return this.rules.pot?.recipes.find(r=>r.favoriteOf?.includes(model)&&this.learnRecipe(r.id));
+  }
+  /** Digging on the marked spot, or next to it. */
+  dig(cell:Point):Dug|undefined{
+    const map=this.bottle.map;
+    if(!map||map.mapId!==this.mapId||Math.max(Math.abs(map.x-cell.x),Math.abs(map.y-cell.y))>1)return;
+    const prize=this.takeChest();return prize?{type:'prize',prize}:{type:'full'};
+  }
+  private builtOver(map:{mapId:string;x:number;y:number}){
+    return this.builds.some(b=>b.mapId===map.mapId&&areaCells(this.areaOf(b)).some(c=>c.x===map.x&&c.y===map.y));
+  }
+  /** Building over the spot brings the chest up by itself. */
+  private unearth(){
+    if(this.bottle.map?.open)return;
+    const prize=this.takeChest();if(prize)this.bottleNews.push({type:'unearthed',prize});
+  }
+  /** The chest's contents go to the player; with no room for them it stays dug up, waiting. */
+  private takeChest():Prize|undefined{
+    const rules=this.project.settings?.bottles,map=this.bottle.map,store=this.store;if(!rules||!map||!store)return;
+    const seed=this.project.id+':chest:'+this.bottle.count,items:Record<string,number>={},chest=rules.chest;
+    if(chest.rare.length)items[chest.rare[pickCells(seed,chest.rare.map((_,i)=>i),1)[0]]]=1;
+    if(chest.exclusive&&happens(seed+':exclusive',chest.exclusive.chance))items[chest.exclusive.item]=(items[chest.exclusive.item]??0)+1;
+    const bag=store.inventory,fresh=Object.keys(items).filter(i=>!bag[i]).length;
+    if(fresh&&Object.keys(bag).length+fresh>this.inventorySlots()){map.open=true;return;}
+    for(const [item,n] of Object.entries(items))bag[item]=(bag[item]??0)+n;
+    for(const m of chest.money)store.money[m.currency]=(store.money[m.currency]??0)+m.amount;
+    this.bottle.map=undefined;
+    return {money:chest.money.map(m=>({...m})),items};
+  }
+  /** What the map shows around the pending chest; undefined from another map. */
+  bottlePicture(){
+    const spot=this.bottle.map;if(!spot||spot.mapId!==this.mapId)return;
+    const map=this.map,width=12,height=8,shift=(n:number,by:number)=>pickCells(this.project.id+':picture:'+this.bottle.count+':'+by,Array.from({length:by},(_,i)=>i),1)[0]+n;
+    const left=Math.max(0,Math.min(map.width-width,spot.x-shift(2,width-4))),top=Math.max(0,Math.min(map.height-height,spot.y-shift(2,height-4)));
+    const cells:('agua'|'terra'|'grama'|'grama-alta'|'areia'|'madeira')[]=[];
+    for(let y=top;y<top+height;y++)for(let x=left;x<left+width;x++){const kind=this.surfaceAt({x,y});cells.push(kind!=='madeira'&&/:(agua|rio|mar|lago|water)/.test(map.materials?.[y*map.width+x]??'')?'agua':kind);}
+    const props=(map.packProps??[]).filter(p=>p.x>=left&&p.x<left+width&&p.y>=top&&p.y<top+height&&!p.id.startsWith('night-')&&!p.id.startsWith('bottle-')&&!p.id.startsWith('drop-'))
+      .sort((a,b)=>a.y-b.y).map(p=>({ref:p.pack+':'+p.prop,x:p.x-left,y:p.y-top}));
+    return {width,height,cells,props,mark:{x:spot.x-left,y:spot.y-top}};
   }
   /** Cells that shine in the dark on the current map. */
   glows():{x:number;y:number;color:string;sparkle?:boolean}[]{
@@ -1780,7 +2025,7 @@ export class Game{
   /** The player has made this recipe, was given it from the start, or is testing with everything open. */
   knows(recipe:string){
     const pot=this.rules.pot;
-    return !!this.progress.done['prato:'+recipe]||!!pot&&(!!pot.allKnown||!!this.milestoneRules&&everythingOpen(this.milestoneRules,this.milestones)||pot.recipes.some(r=>r.id===recipe&&r.known));
+    return !!this.progress.done['prato:'+recipe]||!!this.progress.done['receita:'+recipe]||!!pot&&(!!pot.allKnown||!!this.milestoneRules&&everythingOpen(this.milestoneRules,this.milestones)||pot.recipes.some(r=>r.id===recipe&&r.known));
   }
   /** Finished dishes go in the book, and a made-up one brings a hint of what it lacked. */
   private taste(events:GameEvent[]){
@@ -2771,5 +3016,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();const gatherings=this.gatherings?.save();return {schemaVersion:1,...(gatherings?{gatherings}:{}),...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:structuredClone(this.fogState)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp?{progress:structuredClone(this.progress)}:{}),...(this.project.settings?.milestones?{milestones:structuredClone(this.milestones)}:{}),...(Object.keys(this.duties).length?{tasks:structuredClone(this.duties)}:{}),...(Object.keys(this.breaks).length?{breaks:structuredClone(this.breaks)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.friends).length?{friends:structuredClone(this.friends)}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{residents:structuredClone(this.carried)}:{}),/* An event's clock keeps its own hour. */...(this.clock?{}:{hour:this.hour}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();const gatherings=this.gatherings?.save();return {schemaVersion:1,...(gatherings?{gatherings}:{}),...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:structuredClone(this.fogState)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp||Object.keys(this.progress.done).length?{progress:structuredClone(this.progress)}:{}),...(this.project.settings?.bottles&&(this.bottle.day!==undefined||this.bottle.at||this.bottle.map)?{bottle:structuredClone(this.bottle)}:{}),...(this.project.settings?.milestones?{milestones:structuredClone(this.milestones)}:{}),...(Object.keys(this.duties).length?{tasks:structuredClone(this.duties)}:{}),...(Object.keys(this.breaks).length?{breaks:structuredClone(this.breaks)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.friends).length?{friends:structuredClone(this.friends)}:{}),...(this.sceneLog.day?{scenes:structuredClone(this.sceneLog)}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{residents:structuredClone(this.carried)}:{}),/* An event's clock keeps its own hour. */...(this.clock?{}:{hour:this.hour}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

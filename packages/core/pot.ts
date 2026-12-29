@@ -13,6 +13,7 @@ const recipeSchema=z.strictObject({
   work:int.min(1).max(10000),
   /** Chance of burning at skill level 0, only once the player has made it before. */ burn:int.min(0).max(100).optional(),
   /** Tab of the book. */ section:id.optional(),
+  /** Characters whose favourite dish this is. */ favoriteOf:z.array(id).max(60).optional(),
   /** Written in the book from the start; the others appear once made. */ known:z.literal(true).optional()
 });
 export const potSchema=z.strictObject({

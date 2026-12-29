@@ -5,7 +5,7 @@ import type {SunHours} from './lighting.ts';
 export type Weather='clear'|'rain'|'storm';
 /** Chances in percent; what is left over is a clear sky. */
 export type Chances={rain:number;storm:number};
-export type WeatherRules={periodHours:number;day:Chances;night:Chances};
+export type WeatherRules={periodHours:number;/** First day it may rain; before it the sky is always clear. */ from?:number;day:Chances;night:Chances};
 /** Rain or storm, once it starts, lasts at least half a game day. Scripted
     weather (effects, the opening storm) is separate and keeps its own timing. */
 export const MIN_WEATHER_HOURS=12;
@@ -17,6 +17,7 @@ function roll(text:string){
   return (h>>>0)/4294967296*100;
 }
 export function weatherAt(seed:string,day:number,hour:number,rules:WeatherRules):Weather{
+  if(day<(rules.from??1))return 'clear';
   const hours=weatherPeriodHours(rules),period=Math.floor(hour/hours),{rain,storm}=isNight(period*hours)?rules.night:rules.day,n=roll(seed+':'+day+':'+period);
   return n<storm?'storm':n<storm+rain?'rain':'clear';
 }

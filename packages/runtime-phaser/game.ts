@@ -319,7 +319,7 @@ class Play extends Phaser.Scene{
     const show=(text:string)=>info.setText(text).setVisible(true);
     const menu=this.add.container(0,0,[info,
       ...button(-t*.18,'i',()=>{if(info.visible)info.setVisible(false);else show((this.session.characters().find(c=>c.id===id)?.name??id)+' · '+this.session.activityOf(id));}),
-      ...button(t*.18,'…',()=>{const talk=this.session.talkTo(id);if(talk){this.session.talked(id);void this.runEvent(talk.eventId,talk.owner);}else show('Sem diálogo.');})]).setDepth(1e6);
+      ...button(t*.18,'…',()=>{const talk=this.session.talkTo(id);if(talk){this.session.talked(id);void this.talkWith(id,talk.eventId,talk.owner);}else show('Sem diálogo.');})]).setDepth(1e6);
     this.chosen={id,menu};
   }
   /** Keys, stick and click-to-walk all become a direction for the free movement of the core. */
@@ -365,7 +365,7 @@ class Play extends Phaser.Scene{
     const result=this.session.interact();
     // Whoever is spoken to turns to the player.
     if(result.kind==='event'&&this.session.characters().some(c=>c.id===result.owner)){this.session.face(result.owner,'player');this.refresh();}
-    if(result.kind==='event')void this.runEvent(result.eventId,result.owner);else say(result.kind==='order'?result.label+'…':result.reason);
+    if(result.kind==='event')void(result.owner&&this.session.talkTo(result.owner)?this.talkWith(result.owner,result.eventId,result.owner):this.runEvent(result.eventId,result.owner));else say(result.kind==='order'?result.label+'…':result.reason);
   }
   private async light(color:string){
     if(this.game.renderer.type===Phaser.WEBGL){this.ambient=color;await this.effects.ambient(color);return;}
@@ -543,6 +543,26 @@ class Play extends Phaser.Scene{
     const recipe=findRecipe(doc.recipes,id);if(!recipe)return say('Efeito não encontrado: '+id);
     try{await new EventRunner().run(recipe,this.port(true,()=>{}),this.ids(),doc.recipes.filter(r=>r!==recipe),{owner});}
     catch(e){if(!(e instanceof EventCancelled))say(e);}
+  }
+  /** The day's conversation with choices; without one, the resident's usual event. */
+  private async talkWith(id:string,eventId:string,owner:string){
+    if(this.runner.active||byId('dialogue').open)return;
+    const talk=this.session.conversation(id);if(!talk)return this.runEvent(eventId,owner);
+    try{
+      let out=this.session.answerTalk(talk,await dialogue.choose(talk.speaker,talk.text,talk.choices,undefined,id));
+      if(out.items){
+        // The whole backpack, a few things at a time.
+        let item='+',from=0;
+        while(item==='+'){
+          const more=out.items.length>6?[{id:'+',text:'Mais…'}]:[];
+          item=await dialogue.choose(talk.speaker,out.ask!,[...out.items.slice(from,from+6),...more,{id:'',text:'Deixa pra lá'}],undefined,id);
+          from=from+6<out.items.length?from+6:0;
+        }
+        out={lines:[!item?'Tudo bem, fica para depois.':this.session.runErrand(talk,item)?'Entregue! Deu certo.':'Hum... não caiu bem.']};
+      }
+      for(const line of out.lines)await dialogue.show(talk.speaker,line,undefined,id);
+    }catch(e){say(e);}
+    this.refresh();
   }
   private async runEvent(id:string,owner?:string,startup=false){
     const recipe=findRecipe(doc.recipes,id);if(!recipe||this.runner.active)return;

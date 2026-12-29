@@ -348,6 +348,12 @@ export class Simulation{
       return (a.attributes[r.id]??r.initial)<below;
     })?.id;
   }
+  /** A friend's company shortens a bad spell. */
+  soothe(id:string){const a=this.agents[id];if(a?.attributes.upset)a.attributes.upset=Math.floor(a.attributes.upset/4);}
+  /** A food this one could hand over: something beyond what is kept. */
+  spareFood(id:string){const n=this.rules.needs,a=this.agents[id];if(!n||!a)return;return this.meals(a,n.food).find(m=>m.free>0)?.item;}
+  pass(from:string,to:string,item:string){const a=this.agents[from],b=this.agents[to];if(!a||!b||!(a.inventory[item]>0))return false;
+    if(!--a.inventory[item])delete a.inventory[item];b.inventory[item]=(b.inventory[item]??0)+1;return true;}
   private meals(a:Agent,attribute:string){
     return Object.entries(a.inventory).filter(([item,n])=>n>0&&this.foods[item]?.some(e=>e.attribute===attribute&&e.delta>0))
       .map(([item,count])=>({item,free:count-(a.locked?.[item]??0),delta:this.foods[item].find(e=>e.attribute===attribute)!.delta}));

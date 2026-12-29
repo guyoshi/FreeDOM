@@ -10,6 +10,8 @@ import type {Direction} from './game.ts';
 import type {Collision} from './collision.ts';
 import type {Weather} from './weather.ts';
 import type {BondId} from './social.ts';
+import {scenesSchema} from './scenes.ts';
+import {talkTreeSchema} from './dialogues.ts';
 
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/),int=z.number().int(),hour=z.number().min(0).lt(24),line=z.string().min(1).max(60);
 /** How a place is found on a map. Any of the given ways counts. */
@@ -43,6 +45,8 @@ export const dailySchema=z.strictObject({places:z.record(id,placeSchema),routine
   nightRange:int.min(5).max(400).optional(),
   /** What people care about and talk about. */ topics:z.array(z.strictObject({id,label:z.string().min(1).max(30),icon:z.string().min(1).max(8)})).max(30).optional(),
   /** Pictures for the signs in balloons, by emoji. */ emotes:z.record(z.string().max(8),z.string().max(20000).regex(/^data:image\//)).optional(),
+  /** Conversations with choices, one a day each. */ talks:z.array(talkTreeSchema).max(2000).optional(),
+  /** Little things residents do for one another. */ scenes:scenesSchema.optional(),
   /** Presents nobody wants. */ gifts:z.strictObject({junk:z.array(id).max(60).optional(),dull:z.array(id).max(60).optional()}).optional(),
   /** What each one may ask the player for, and what it gives back. */
   requests:z.record(id,z.array(z.strictObject({item:id,count:int.min(1).max(99),money:int.min(1).optional(),reward:z.strictObject({item:id,count:int.min(1).max(99)}).optional()})).max(20)).optional(),
@@ -50,6 +54,7 @@ export const dailySchema=z.strictObject({places:z.record(id,placeSchema),routine
 export type Daily=z.infer<typeof dailySchema>;
 export type DailyRoutine=z.infer<typeof dailyRoutineSchema>;
 type Activity=z.infer<typeof activitySchema>;
+export type Play={label:string;signs:string[];then?:{at:string[];label:string};done():void};
 
 export type Balloon={kind:'dots'|'text'|'sleep';text?:string;/** Changes when a new balloon starts. */ seq:number;/** Said to someone: shows even over the work ring. */ talk?:boolean};
 /** How often two free characters look for each other, by bond. */
@@ -71,7 +76,7 @@ const WARM=4;
 const faceTo=(a:Point,b:Point):Direction=>Math.abs(b.x-a.x)>Math.abs(b.y-a.y)?(b.x<a.x?'left':'right'):(b.y<a.y?'up':'down');
 
 type Mind={clock:number;turns:number;asleep:boolean;act?:Activity;goal?:Point;target?:Point;path?:Point[];left?:number;half?:number;
-  balloon?:Balloon;balloonLeft:number;queued?:string;felt?:string;nagged?:number;chat?:Balloon;chatLeft?:number;label:string;inside?:string;meet?:string;talk?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number};
+  balloon?:Balloon;balloonLeft:number;queued?:string;felt?:string;nagged?:number;chat?:Balloon;chatLeft?:number;play?:Play;next?:Activity;label:string;inside?:string;meet?:string;talk?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number};
 export type DailyActor={id:string;/** Routine and bonds are by character. */ who:string;cell:Point;speed?:number;/** Walking skill: above 1 is faster. */ boost?:number;
   /** Has no order and may act on its own. */ free:boolean;/** Has an order from the player. */ ordered:boolean;
   /** Its own house; `comfort` is that of the bed in it, absent when there is none. */ home?:{cell:Point;building:string;comfort?:number}};
@@ -89,7 +94,7 @@ export type DailyWorld={hour:number;day:number;weather:Weather;map:Scene;collisi
   move(id:string,to:Point):boolean;face(id:string,dir:Direction):void;sleeping(id:string):void;woke(id:string,cost:'upset'|'sleepy'):void;cheer(id:string):void};
 
 export class DailyLife{
-  private minds=new Map<string,Mind>();private talks=new Map<string,{a:string;b:string;t:number;turns:number;said?:{topic:string;reaction:string}}>();private later:{at:number;id:string;text:string}[]=[];private crossed=new Map<string,number>();
+  private minds=new Map<string,Mind>();private talks=new Map<string,{a:string;b:string;t:number;turns:number;said?:{topic:string;reaction:string};play?:Play}>();private later:{at:number;id:string;text:string}[]=[];private crossed=new Map<string,number>();
   private met=new Map<string,number>();private n=0;private seq=0;
   private config:Daily;
   constructor(config:Daily){this.config=config;}
@@ -106,6 +111,11 @@ export class DailyLife{
   /** The hours this one spends in bed. */
   bedtime(who:string,hour:number,day:number){const r=this.config.routines[who];return !!r&&asleepAt(r,hour,who,day);}
   private say(m:Mind,kind:Balloon['kind'],ticks:number,text?:string){m.balloon={kind,seq:++this.seq,...(text?{text}:{})};m.balloonLeft=ticks;}
+  /** Up, with nothing on: could be asked into a scene. */
+  idle(k:string){const m=this.minds.get(k);return !!m&&!m.asleep&&!m.busy&&!m.talk&&!m.meet&&!m.inside&&!m.awake&&!m.next;}
+  /** `a` goes over to `b`, the signs are said in turn and `done` is told. Given up if either is called away. */
+  play(a:string,b:string,play:Play){const am=this.mind(a),bm=this.mind(b);this.drop(a,am);this.drop(b,bm);
+    am.meet=b;am.play=play;bm.act={label:'Esperando',at:[]};bm.left=Math.round(60*SECOND);bm.goal=undefined;}
   private drop(k:string,m:Mind){
     m.act=undefined;m.goal=m.target=undefined;m.path=undefined;m.left=undefined;m.meet=undefined;m.inside=undefined;m.label='';
     if(m.talk){const t=this.talks.get(m.talk);this.talks.delete(m.talk);if(t)for(const other of [t.a,t.b])if(other!==k){const o=this.mind(other);o.talk=undefined;o.balloon=undefined;o.act=undefined;}m.talk=undefined;m.balloon=undefined;}
@@ -234,7 +244,8 @@ export class DailyLife{
     let roll=hash(`${a.id}:act:${++m.turns}`)*total;
     let act=list.find(x=>(roll-=x.weight??1)<0)??list[0];
     const feeling=w.feeling?.(a.id),own=r.quirks;
-    if(feeling==='upset'&&own?.upset)act=own.upset;
+    if(m.next){act=m.next;m.next=undefined;}
+    else if(feeling==='upset'&&own?.upset)act=own.upset;
     else if(feeling==='content'&&own?.content&&hash(`${a.id}:quirk:${m.turns}`)<.5)act=own.content;
     // Only the upset keep to themselves: by the fire they sit away from the others.
     const apart=feeling==='upset'?act.apart??(act.at.some(p=>this.config.places[p]?.objectType==='campfire')?2:0):0;
@@ -324,10 +335,10 @@ export class DailyLife{
   private approach(a:DailyActor,r:DailyRoutine,m:Mind,w:DailyWorld){
     const other=w.actors.find(x=>x.id===m.meet),om=other&&this.minds.get(other.id);
     if(!other||!om||!other.free||other.ordered||om.asleep){m.meet=undefined;if(om)om.act=undefined;return;}
-    m.label='Indo conversar';
+    m.label=m.play?.label??'Indo conversar';
     if(Math.abs(a.cell.x-other.cell.x)+Math.abs(a.cell.y-other.cell.y)===1){
       const talk=a.id+'|'+other.id;
-      this.talks.set(talk,{a:a.id,b:other.id,t:0,turns:4+Math.floor(hash(talk+this.n)*5)});
+      this.talks.set(talk,{a:a.id,b:other.id,t:0,turns:m.play?.signs.length??4+Math.floor(hash(talk+this.n)*5),play:m.play});m.play=undefined;
       m.meet=undefined;m.talk=om.talk=talk;m.balloon=om.balloon=undefined;return;
     }
     const beside=[[0,1],[-1,0],[1,0],[0,-1]].map(([dx,dy])=>({x:other.cell.x+dx,y:other.cell.y+dy}))
@@ -339,10 +350,13 @@ export class DailyLife{
   private converse(a:DailyActor,m:Mind,w:DailyWorld){
     const t=this.talks.get(m.talk!),other=t&&w.actors.find(x=>x.id===(t.a===a.id?t.b:t.a));
     if(!t||!other||!other.free||other.ordered){this.drop(a.id,m);return;}
-    m.label='Conversando';w.face(a.id,faceTo(a.cell,other.cell));
+    m.label=t.play?.label??'Conversando';w.face(a.id,faceTo(a.cell,other.cell));
     if(a.id!==t.a)return;
     if(t.t%TURN===0){
       const turn=t.t/TURN;
+      if(turn>=t.turns&&t.play){const play=t.play;this.drop(a.id,m);
+        if(play.then)for(const id of [a.id,other.id])this.mind(id).next={label:play.then.label,at:play.then.at,stay:20};
+        play.done();return;}
       if(turn>=t.turns){this.drop(a.id,m);
         if(w.chatted?.(a.id,other.id)){this.sign(a.id,'💥');this.sign(other.id,'💢');}else{w.cheer(a.id);w.cheer(other.id);}
         return;}
@@ -350,6 +364,7 @@ export class DailyLife{
       listener.balloon=undefined;
       // In threes: an opening, a subject, and how it lands.
       const mine=turn%2?other:a,theirs=turn%2?a:other;
+      if(t.play){listener.balloon=undefined;this.say(turn%2?this.mind(t.b):this.mind(t.a),'text',TURN,t.play.signs[turn]);t.t++;return;}
       if(turn%3===1)t.said=this.subject(mine,theirs,w,m.talk+':'+turn);
       const sign=turn%3===1?t.said?.topic:turn%3===2?t.said?.reaction:undefined;
       this.say(speaker,sign?'text':'dots',TURN,sign);

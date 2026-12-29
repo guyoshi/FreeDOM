@@ -1,3 +1,4 @@
+import {bottlesSchema} from './bottle.ts';
 /** Portable, JSON-serializable project data. No renderer imports. */
 import {houseRulesSchema} from './houses.ts';
 import {migrateBorders} from './organic-border.ts';
@@ -118,6 +119,7 @@ export const projectSettingsSchema=z.strictObject({
   /** Campfires: which scenery (pack:prop) is one, how it looks in each state, and the pot in its three stages. */
   /** Gatherings the player schedules at a place (see gatherings.ts). */
   gatherings:gatheringsSchema.optional(),
+  /** Bottles washing ashore, with letters and maps to buried chests. */ bottles:bottlesSchema.optional(),
   campfire:z.strictObject({props:z.array(z.string()).min(1).max(32),off:z.string(),embers:z.string(),lit:z.string(),pot:z.tuple([z.string(),z.string(),z.string()])}).optional(),
   /** Bushes and the like: while the object of a `ready` piece recovers from use, it is drawn with
    * `stages`, from just used to almost ready. */
@@ -129,7 +131,7 @@ export const projectSettingsSchema=z.strictObject({
   lightning:z.strictObject({props:z.array(z.string()).min(1).max(32),chance:z.number().int().min(0).max(100).default(12),
     /** Scenery (pack:prop) left by the bolt: the charred stump instead of the cut one, and a scorch mark under it. */ stump:z.string().optional(),mark:z.string().optional()}).optional(),
   sky:z.strictObject({dayNight:z.boolean().default(true),/** Hour of sunrise and nightfall. */ dawn:z.number().min(3).max(9).optional(),dusk:z.number().min(16).max(22.5).optional(),
-    weather:z.strictObject({periodHours:z.number().int().min(1).max(12).default(3),
+    weather:z.strictObject({periodHours:z.number().int().min(1).max(12).default(3),/** First day it may rain. */ from:z.number().int().min(1).max(1000).optional(),
       day:z.strictObject({rain:z.number().min(0).max(100),storm:z.number().min(0).max(100)}),
       night:z.strictObject({rain:z.number().min(0).max(100),storm:z.number().min(0).max(100)})}).optional()}).optional(),
   music:z.strictObject({src:z.string().regex(/^audio\/[\w/-]+\.(m4a|mp3|ogg|wav)$/),volume:z.number().min(0).max(1).default(.6),crossfadeMs:z.number().int().min(0).max(30000).default(4000)}).optional()

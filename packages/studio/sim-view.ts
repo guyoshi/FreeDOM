@@ -401,7 +401,7 @@ export function simView(app:App):Node[]{
       return {x:w.x,y:w.y,crab:sheetOf(doc.project.settings?.shoreArt?.crab),image:set&&imageOf({image:set.src}),source:[(def?.x??0)*size,(def?.y??0)*size,size,size] as [number,number,number,number]};
     }));
   };
-  const draw=(seconds=0,force=true)=>{crabsAtDawn();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),/* The sea crossing happens at night; under the black fade the day is already there,
+  const draw=(seconds=0,force=true)=>{crabsAtDawn();bottleNews();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),/* The sea crossing happens at night; under the black fade the day is already there,
      so the camp fades in in daylight, at the game's morning hour. */light=intro&&!intro.camp?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow(); if(!sea)rainNow();if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?[Math.round(parseInt(light.slice(1,3),16)/32),Math.round(parseInt(light.slice(5,7),16)/16)]:'',playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
     repaint++;surfaceMark.reset();aboveMark.reset();
     const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[...plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected,held:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,sun:doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
@@ -752,7 +752,8 @@ export function simView(app:App):Node[]{
     veil.hidden=paused;viewport.classList.toggle('in-intro',!paused);
     if(!paused)intro.ms+=seconds*1000;
     // The storm dies down with the fade out and is gone, silent, before the camp fades in.
-    if(intro.ms>=INTRO.dim&&stopIntroRain){stopIntroRain();stopIntroRain=undefined;}
+    // The handle stays, so that arriving cuts whatever a slow machine has not faded yet.
+    if(intro.ms>=INTRO.dim)stopIntroRain?.();
     else if(!intro.camp&&intro.ms<INTRO.dim&&!stopIntroRain&&viewport.isConnected)stopIntroRain=startStorm(viewport,()=>paused,{storm:true,sky:0,first:1.4,screen:screenStage});
     let f=introFrame(plan,intro.ms);
     if(f.done){endIntro();return false;}
@@ -1005,6 +1006,59 @@ export function simView(app:App):Node[]{
   };
   /** What a station makes, and the words for it: a fire cooks, a bench or kiln makes things. */
   const station=(actions:readonly {id:string}[])=>actions.some(a=>a.id.startsWith('receita'))?{glyph:'🍳',verb:'Cozinhar',title:'Receitas'}:{glyph:'🛠️',verb:'Fabricar',title:'Fabricar'};
+  /** Names of the residents whose favourite this is, among those who are here. */
+  const lovers=(models:readonly string[])=>game!.characters().filter(c=>models.includes(game!.map.entities.find(e=>e.id===c.id)?.model??c.id)).map(c=>c.name);
+  const recipeBook=()=>{
+    const g=game!,pot=g.rules.pot;if(!pot)return;
+    return {sections:pot.sections??[],recipes:pot.recipes.map(r=>({...itemView(r.item),id:r.id,label:r.label,section:r.section,known:g.knows(r.id),loved:r.favoriteOf?lovers(r.favoriteOf):[],needs:r.needs.map(n=>({...itemView(n.item),count:n.count}))}))};
+  };
+  /** A piece of a pack on its own canvas. */
+  const pieceCanvas=(ref:string)=>{
+    const [packId,propId]=ref.split(':'),pack=doc.project.packs?.find(k=>k.id===packId),def=pack?.props.find(d=>d.id===propId),sheet=sheetOf(ref),size=pack?.tileSize??48;
+    if(!def||!sheet)return;
+    const c=document.createElement('canvas');c.width=def.w*size;c.height=def.h*size;
+    const draw=()=>c.getContext('2d')!.drawImage(sheet as CanvasImageSource,def.x*size,def.y*size,c.width,c.height,0,0,c.width,c.height);
+    if((sheet as HTMLImageElement).complete===false)(sheet as HTMLImageElement).addEventListener('load',draw,{once:true});else draw();
+    return c;
+  };
+  /** The "photo" of the place on the treasure map. */
+  const mapPicture=()=>{
+    const view=game!.bottlePicture();if(!view)return;
+    const size=40,c=document.createElement('canvas'),pen=c.getContext('2d')!,colors:Record<string,string>={agua:'#4f9fd1',areia:'#e8d39a',grama:'#7fb85a','grama-alta':'#6aa347',terra:'#b08a5e',madeira:'#9c6b3f'};
+    c.width=view.width*size;c.height=view.height*size;
+    view.cells.forEach((kind,i)=>{pen.fillStyle=colors[kind];pen.fillRect(i%view.width*size,Math.floor(i/view.width)*size,size,size);});
+    for(const p of view.props){const art=pieceCanvas(p.ref);if(!art)continue;const k=size/48,w=art.width*k,h=art.height*k;pen.drawImage(art,(p.x+.5)*size-w/2,(p.y+1)*size-h,w,h);}
+    pen.strokeStyle='#b4231f';pen.lineWidth=7;pen.lineCap='round';const x=view.mark.x*size,y=view.mark.y*size;
+    pen.beginPath();pen.moveTo(x+9,y+9);pen.lineTo(x+31,y+31);pen.moveTo(x+31,y+9);pen.lineTo(x+9,y+31);pen.stroke();
+    return c;
+  };
+  const showMap=()=>hud!.story({type:'map',picture:mapPicture()});
+  const showChest=(prize:{money:{currency:string;amount:number}[];items:Record<string,number>})=>{
+    const currency=(id:string)=>doc.project.economy?.currencies.find(c=>c.id===id);
+    const icon=(image:string|undefined,emoji:string)=>{if(!image)return document.createTextNode(emoji);const img=document.createElement('img');img.src=image;img.width=img.height=48;return img;};
+    hud!.story({type:'chest',closed:pieceCanvas('utilidades:bau-fechado'),open:pieceCanvas('utilidades:bau-aberto'),prizes:[
+      ...prize.money.map(m=>({node:icon(currency(m.currency)?.image,currency(m.currency)?.icon??'🪙'),label:'+'+m.amount})),
+      ...Object.entries(prize.items).map(([id,n])=>{const v=itemView(id);return {node:icon(v.image,v.icon),label:v.name+(n>1?' ×'+n:'')};})]});
+  };
+  /** A click on the bottle, or on the spot the map marks. */
+  const bottleClick=(p:Point)=>{
+    const g=game!,opened=g.openBottle(p);
+    if(opened){
+      sounds.play('concha-pegar');
+      if(opened.type==='map')showMap();else hud!.story({type:'letter',text:opened.text,learned:opened.recipe&&g.rules.pot?.recipes.find(r=>r.id===opened.recipe)?.label});
+      return true;
+    }
+    const dug=g.buildAt(p)?undefined:g.dig(p);if(!dug)return false;
+    if(dug.type==='full')hud!.story({type:'note',text:'O Inventário está cheio. O baú fica aberto esperando.'});else{sounds.play('coletar');showChest(dug.prize);}
+    return true;
+  };
+  const bottleNews=()=>{
+    for(const news of hud?game?.takeBottleNews()??[]:[]){
+      if(news.type==='unearthed'){showChest(news.prize);continue;}
+      sounds.play('concha-pegar');
+      if(news.first)hud!.story({type:'note',text:'🍾 Os caranguejos trouxeram uma garrafa até a areia. Clique nela antes que eles a levem de volta.'});else app.message('🍾 Uma garrafa chegou à praia.');
+    }
+  };
   const openBook=(ordering:string,id:string,actions:Game['rules']['objectTypes'][number]['interactions'],finish:(fn:()=>unknown)=>()=>void)=>{
     const g=game!,words=station(actions);
     // What the queue will already use is not there to be used again.
@@ -1018,7 +1072,7 @@ export function simView(app:App):Node[]{
       const of=new Map(pot!.recipes.map(r=>[r.id,r])),all=actions.filter(a=>a.recipe),known=[...all.filter(a=>of.has(a.id)&&g.knows(a.id)),...all.filter(a=>!of.has(a.id))],other='preparos',foods=potItems(pot!);
       return {next:make,slots:0,title:words.title,verb:words.verb,hidden:all.length-known.length,
         sections:[...pot!.sections??[],...(all.some(a=>!of.has(a.id))?[{id:other,label:'Preparos',icon:'🧂'}]:[])],
-        recipes:known.map(a=>({...itemView(a.gives[0]?.item??''),id:a.id,label:a.label,section:of.has(a.id)?of.get(a.id)!.section:other,needs:a.requires.map(need),run:order(a.id)})),
+        recipes:known.map(a=>({...itemView(a.gives[0]?.item??''),id:a.id,label:a.label,section:of.has(a.id)?of.get(a.id)!.section:other,needs:a.requires.map(need),run:order(a.id),loved:of.get(a.id)?.favoriteOf?lovers(of.get(a.id)!.favoriteOf!):[]})),
         pot:{max:pot!.max,items:Object.entries(bag).filter(([i,n])=>n>0&&foods.has(i)).map(([i,have])=>({...itemView(i),id:i,have})),
           mix:items=>{const m=g.mix(id,items);if(!m)return undefined;const out=m.interaction.gives[0];
             return {...(g.knows(m.key)?{dish:{...itemView(out.item),count:out.count}}:{}),needs:m.interaction.requires.map(need),run:times=>finish(()=>g.cook(ordering,id,items,times))()};}}};
@@ -1127,6 +1181,7 @@ export function simView(app:App):Node[]{
       if(home&&p.x>=home.x&&p.y>=home.y&&p.x<home.x+HOUSE_GROUND.w&&p.y<home.y+HOUSE_GROUND.h)hud!.decorClick(p.x-home.x,p.y-home.y);
       update();return;}
     if(hud?.build?.placing()){hud.build.click(p);canvas.setPointerCapture(e.pointerId);update();return;}
+    if(!hud?.holding()&&!hud?.placingItem()&&bottleClick(p)){update();hud?.update();draw();return;}
     if(!hud?.holding()&&!hud?.placingItem()&&g.pickMoney(p)){picked=true;update();hud?.update();draw();return;}
     const site=g.buildAt(p);
     if(site){
@@ -1258,12 +1313,12 @@ export function simView(app:App):Node[]{
       tools:Object.values(doc.rules.tools??{}),
       eat:(id,item)=>game!.eat(id,item),
       recycling:{view:site=>game!.recyclingView(site),put:(site,item,count)=>{game!.recycleItem(site,item,count);sounds.play('colocar');update();}},
-      transfer:(from,moves)=>game!.transferItems(from,moves),sell:(from,item,count)=>game!.sellItem(from,item,count),shopRoom:item=>game!.shopRoom(item),shopNow:shop=>game!.shopNow(shop),milestones:{view:()=>game!.milestoneView(),open:all=>game!.openEverything(all),seen:()=>game!.seenMilestone()},shelf:{offers:()=>game!.shelfOffers(hasArt),buy:id=>{game!.buyShelf(id,hasArt);sounds.play('coletar');update();}},
+      transfer:(from,moves)=>game!.transferItems(from,moves),sell:(from,item,count)=>game!.sellItem(from,item,count),shopRoom:item=>game!.shopRoom(item),shopNow:shop=>game!.shopNow(shop),milestones:{view:()=>game!.milestoneView(),open:all=>game!.openEverything(all),seen:()=>game!.seenMilestone()},recipes:recipeBook,bottleMap:()=>game!.bottleState.map&&!game!.bottleState.map.open?showMap:undefined,shelf:{offers:()=>game!.shelfOffers(hasArt),buy:id=>{game!.buyShelf(id,hasArt);sounds.play('coletar');update();}},
       money:(currency,delta)=>{const own=picked&&delta>0;picked=false;sounds.play(own?'concha-pegar':`${currency==='shells'?'concha':'moeda'}-${delta>0?'ganha':'gasta'}`);},
       usedIn:item=>doc.rules.objectTypes.filter(t=>t.interactions.some(a=>a.requires.some(r=>r.item===item))||!!doc.rules.pot?.stations[t.id]&&doc.rules.pot.recipes.some(r=>doc.rules.pot!.stations[t.id].includes(r.place)&&r.needs.some(n=>n.item===item))).map(t=>t.label),
       people:()=>{const g=game!,state=g.sim.state();return g.characters().filter(c=>!c.hidden&&(g.observer||c.id!==g.playerId)).map(c=>{
         const agent=state.agents[c.id],model=g.modelOf(c.id);
-        return {id:c.id,name:c.name,points:agent?.train?.points??0,bag:bagOf(c.id),inventory:agent?.inventory,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,work:workOf(c),talks:!!g.talkTo(c.id),gifted:g.giftedToday(c.id),night:g.nightOf(c.id),request:(r=>r&&{text:r.count+'× '+itemName(r.item),reward:r.prize?r.prizeCount+'× '+itemName(r.prize):r.money+' 🪙',have:r.have,ready:r.have>=r.count})(g.request(c.id)),important:!!g.talkTo(c.id)?.important||!!g.request(c.id),
+        return {id:c.id,name:c.name,points:agent?.train?.points??0,bag:bagOf(c.id),inventory:agent?.inventory,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,work:workOf(c),talks:!!g.talkTo(c.id),gifted:g.giftedToday(c.id),night:g.nightOf(c.id),request:(r=>r&&{text:r.count+'× '+itemName(r.item),reward:r.prize?r.prizeCount+'× '+itemName(r.prize):r.money+' 🪙',have:r.have,ready:r.have>=r.count})(g.request(c.id)),important:!!g.talkTo(c.id)?.important||!!g.request(c.id)||g.isSad(c.id),
           skills:(g.trainingOf(c.id)?.trades??[]).map(t=>({id:t.id,name:t.name,xp:t.level,level:t.level})),
           condition:g.sim.condition(c.id),tasks:tasksOf(c.id),slots:g.taskSlots,pause:{ready:g.wantsBreak(c.id),on:g.onBreak(c.id)},missing:c.needs?.map(n=>itemName(n.item)),
           needs:doc.rules.attributes.map(a=>({name:a.id,value:agent?.attributes[a.id]??a.initial,max:a.max}))};});},
