@@ -639,13 +639,19 @@ export class Simulation{
     const got:{item:string;count:number}[]=[];
     const burnt=!!action.burn&&roll(o.seq+':'+o.completed+':'+o.assignee)<action.burn-level*14;
     if(burnt)events.push({type:'cook.burnt',entityId:o.assignee!});
-    if(action.fruitHarvest){
+    /* Ripe fruit on a felled tree falls and is picked up with the wood, never lost:
+       bag first, shared stock when the bag has no room for a new kind. */
+    if(action.fruitHarvest||action.removes){
       const ripe=this.fruit?.(objectId,false)??[];
-      if(!ripe.length||!this.fits(agent,ripe[0].item)){close(o,'failed',ripe.length?'mochila cheia':'nenhuma fruta madura');return;}
-      const at=this.objects.get(objectId)!;
-      for(const fruit of this.fruit!(objectId,true)){
-        agent.inventory[fruit.item]=(agent.inventory[fruit.item]??0)+1;
-        events.push({type:'items.collected',entityId:o.assignee!,at:{x:at.x,y:at.y},from:fruit.from,items:[{item:fruit.item,count:1}]});
+      if(action.fruitHarvest&&(!ripe.length||!this.fits(agent,ripe[0].item))){close(o,'failed',ripe.length?'mochila cheia':'nenhuma fruta madura');return;}
+      if(ripe.length){
+        const at=this.objects.get(objectId)!;
+        for(const fruit of this.fruit!(objectId,true)){
+          if(this.fits(agent,fruit.item))agent.inventory[fruit.item]=(agent.inventory[fruit.item]??0)+1;
+          else if(this.stock?.accepts(fruit.item))this.stock.add(fruit.item,1);
+          else agent.inventory[fruit.item]=(agent.inventory[fruit.item]??0)+1;
+          events.push({type:'items.collected',entityId:o.assignee!,at:{x:at.x,y:at.y},from:fruit.from,items:[{item:fruit.item,count:1}]});
+        }
       }
     }
     for(const g of burnt?action.burnt?[{item:action.burnt,count:1}]:[]:action.gives){

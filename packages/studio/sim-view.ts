@@ -1003,8 +1003,12 @@ export function simView(app:App):Node[]{
     if(who)start(who);else{release();hud.choosePerson('Quem vai '+station(uses).verb.toLowerCase()+'?','Escolher',start);}
     return true;
   };
+  let lastPick:{who:string;at:string;when:number}|undefined;
   const showActions=(ordering:string,a:Point,b:Point)=>{
     const g=game!,single=key(a)===key(b),id=g.objectAt(b),options:OrderOption[]=[];
+    /* Double click on the same target: do its main action instead of asking again. */
+    const again=single&&lastPick?.who===ordering&&lastPick.at===key(b)&&performance.now()-lastPick.when<600;
+    lastPick=single?{who:ordering,at:key(b),when:performance.now()}:undefined;
     /** The picture of a choice: the tool that does it, or a basket for what is picked by hand. */
     const look=(use:string):Partial<OrderOption>=>{const tool=doc.rules.tools?.[use];return tool?{tool}:use==='coletavel'||use==='recolher'||use==='colher-fruta'?{glyph:'basket'}:{};};
     try{
@@ -1019,7 +1023,8 @@ export function simView(app:App):Node[]{
           // Offered only when there is something else of the same kind close by.
           for(const use of uses){const kind=gatherKind(use.id);
             if(kind?.keep&&g.gatherTargets(kind.id,at=>around(object,at)).length>1)work.push({...look(kind.uses[0]),loop:true,label:kind.keep,run:finish(()=>{g.orderGathering(ordering,kind.id,object.id);selected=ordering;log.push(kind.keep+'…');})});}
-          if(work.length===1){release();work[0].run();hud?.update();}else hud?.chooseOrderActions(work,'');
+          const main=work.find((w,i)=>!w.loop&&['cortavel','mineravel','coletavel','recolher'].includes(uses[i]?.id))??work.find(w=>!w.loop)??work[0];
+          if(work.length===1||again){release();(again?main:work[0]).run();hud?.update();}else hud?.chooseOrderActions(work,'');
           return;
         }
       }
@@ -1028,7 +1033,7 @@ export function simView(app:App):Node[]{
         if(hud&&actions.some(a=>a.recipe)){openBook(ordering,id,actions,finish);return;}
         options.push(...actions.map(action=>({...look(action.id),label:action.label,run:finish(()=>g.orderPlacement(ordering,id,action.id))})));
         const batch=g.batchTargets(id);if(batch.length>1)options.push({...look('regar'),count:batch.length,label:'Regar tudo',run:finish(()=>g.orderBatch(ordering,batch))});
-        hud?.chooseOrderActions(options,g.placementStatus(id)??(options.length?'':'Sem ações disponíveis'));
+        if(again&&options.length){release();options[0].run();hud?.update();}else hud?.chooseOrderActions(options,g.placementStatus(id)??(options.length?'':'Sem ações disponíveis'));
         return;
       }
       const cells=g.areaCells(a,b),prepare=g.preparationCells(a,b);
@@ -1042,7 +1047,7 @@ export function simView(app:App):Node[]{
       if(!single)for(const kind of GATHER_KINDS){const n=g.areaTargets(kind.id,a,b).length;
         if(n)options.push({...look(kind.uses[0]),count:n,label:kind.label,run:finish(()=>{g.orderArea(ordering,kind.id,a,b);selected=ordering;log.push(kind.label+'…');})});}
       if(single)options.push({glyph:'pin',label:'Ir até aqui',run:finish(()=>g.sendTo(ordering,b))});
-      hud?.chooseOrderActions(options,options.length?'':'Não há nada para fazer nesta área.');
+      if(again&&options.length){release();options[0].run();hud?.update();}else hud?.chooseOrderActions(options,options.length?'':'Não há nada para fazer nesta área.');
     }catch(err){app.message(err);}
   };
   canvas.onpointercancel=()=>{drag=undefined;draw();};
