@@ -13,6 +13,9 @@ import {mountHud} from '../runtime-phaser/game-hud.ts';
 import {icon as hudIcon} from '../runtime-phaser/ui-kit.ts';
 import '../runtime-phaser/game-hud.css';
 import {taggedAt,isTagged} from '../core/tags.ts';
+import {dateOf} from '../core/calendar.ts';
+import {placeButtons} from '../runtime-phaser/gathering-ui.ts';
+import {icon} from '../runtime-phaser/ui-kit.ts';
 import {GATHER_KINDS,gatherKind,around} from '../core/gather.ts';
 import type {CookBook,OrderOption} from '../runtime-phaser/game-hud.ts';
 import {createCursors} from '../runtime-phaser/cursors.ts';
@@ -897,8 +900,8 @@ export function simView(app:App):Node[]{
     else if(!paused){const custom=controls.actions.find(x=>x.id===action);if(custom?.eventId&&custom.when!=='release')void run(custom.eventId);}
   },release:action=>{const custom=controls.actions.find(x=>x.id===action);if(!paused&&custom?.eventId&&custom.when==='release'&&!eventRunning())void run(custom.eventId);}});
   // Small buttons over the head of the clicked character; clicking elsewhere lets it go on.
-  let bubble:HTMLElement|undefined,offScreen=0;
-  const release=()=>{bubble?.remove();bubble=undefined;game!.attend(null);};
+  let bubble:HTMLElement|undefined,offScreen=0,spotMenu:HTMLElement|undefined;
+  const release=()=>{spotMenu?.remove();spotMenu=undefined;bubble?.remove();bubble=undefined;game!.attend(null);};
   const place=()=>{
     if(!bubble)return;
     const g=game!,who=shown.get(g.attending??'');
@@ -1048,6 +1051,17 @@ export function simView(app:App):Node[]{
     return true;
   };
   let lastPick:{who:string;at:string;when:number}|undefined;
+  /** Over a place that takes gatherings: what it makes, and setting a date there. */
+  const spotButtons=(object:{id:string;x:number;y:number},place:string)=>{
+    const g=game!,uses=g.actionsAt(object.id),at={x:object.x,y:object.y},items:Parameters<typeof placeButtons>[0]=[];
+    if(uses.some(a=>a.recipe)){const words=station(uses);items.push({label:words.verb,icon:document.createTextNode(words.glyph),
+      run:()=>hud!.choosePerson('Quem vai '+words.verb.toLowerCase()+'?','Escolher',who=>{hud!.startOrder(who);area={a:at,b:at};openBook(who,object.id,uses,finish);})});}
+    items.push({label:g.gatheringView()?.next?'Mudar evento':'Criar evento',icon:icon('calendar',28),run:()=>hud!.newGathering({mapId:g.mapId,...at,place})});
+    spotMenu=placeButtons(items,()=>{spotMenu?.remove();spotMenu=undefined;});
+    const cell=canvas.getBoundingClientRect().width/g.map.width;
+    spotMenu.style.left=canvas.offsetLeft+(at.x+.5)*cell+'px';spotMenu.style.top=canvas.offsetTop+at.y*cell+'px';
+    canvas.parentElement?.append(spotMenu);
+  };
   const showActions=(ordering:string,a:Point,b:Point)=>{
     const g=game!,single=key(a)===key(b),id=g.objectAt(b),options:OrderOption[]=[];
     /* Double click on the same target: do its main action instead of asking again. */
@@ -1104,7 +1118,7 @@ export function simView(app:App):Node[]{
     draw();
   };
   canvas.onpointerdown=e=>{
-    tip.hidden=true;
+    tip.hidden=true;spotMenu?.remove();spotMenu=undefined;
     const g=game!,p=cellAt(canvas,e,g.map),box=canvas.getBoundingClientRect(),cell=box.width/g.map.width;
     if(e.button!==0||menuPaused||eventRunning()||menu.open||hud?.busy())return;
     const yard=hud?.decorating();
@@ -1180,6 +1194,8 @@ export function simView(app:App):Node[]{
       if(who)selected=who.id;
       else if(object){
         target=object.id;
+        const place=hud&&g.gatheringView()?.rules.places.find(x=>x.objectType===object.type);
+        if(place){spotButtons(object,place.id);update();return;}
         if(!paused&&restsOn(object)&&!chosen&&!closing&&hud){
           hud.chooseRest(id=>{g.useObject(id,object.id,'descansar');sounds.play('ordem');log.push((names().get(id)??id)+' vai descansar');update();});
           update();return;
@@ -1251,6 +1267,13 @@ export function simView(app:App):Node[]{
           skills:(g.trainingOf(c.id)?.trades??[]).map(t=>({id:t.id,name:t.name,xp:t.level,level:t.level})),
           condition:g.sim.condition(c.id),tasks:tasksOf(c.id),slots:g.taskSlots,pause:{ready:g.wantsBreak(c.id),on:g.onBreak(c.id)},missing:c.needs?.map(n=>itemName(n.item)),
           needs:doc.rules.attributes.map(a=>({name:a.id,value:agent?.attributes[a.id]??a.initial,max:a.max}))};});},
+      ...(doc.project.settings?.gatherings?{gatherings:{view:()=>game!.gatheringView(),
+        person:(id:string)=>({name:names().get(id)??id,portrait:game!.modelOf(id)?.portrait}),
+        date:(day:number)=>{const c=doc.project.settings?.calendar;if(!c)return {day,month:'Dia',label:'Dia '+day};const d=dateOf(c,day);return {day:d.day,month:d.monthName,label:d.label};},
+        plan:p=>{game!.planGathering(p);sounds.play('ordem');update();},
+        cancel:()=>{game!.cancelGathering();update();},
+        release:()=>{game!.releaseForGathering();sounds.play('ordem');update();},
+        show:()=>{const n=game!.gatheringView()?.next;if(n&&n.mapId===game!.mapId)lookAt(n.x,n.y);}}}:{}),
       tasks:{move:(who,id,to)=>{game!.moveTask(who,id,to);update();},cancel:(who,id)=>{game!.cancelTask(who,id);update();},
         pause:(who,on)=>{if(paused)return;if(on)game!.takeBreak(who);else game!.endBreak(who);sounds.play('ordem');update();},
         release:who=>{if(paused)return;game!.release(who);sounds.play('ordem');update();},

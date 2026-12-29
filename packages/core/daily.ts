@@ -108,6 +108,8 @@ export class DailyLife{
     m.act=undefined;m.goal=m.target=undefined;m.path=undefined;m.left=undefined;m.meet=undefined;m.inside=undefined;m.label='';
     if(m.talk){const t=this.talks.get(m.talk);this.talks.delete(m.talk);if(t)for(const other of [t.a,t.b])if(other!==k){const o=this.mind(other);o.talk=undefined;o.balloon=undefined;o.act=undefined;}m.talk=undefined;m.balloon=undefined;}
   }
+  /** Sets the routine aside while something else moves this one. */
+  aside(k:string){const m=this.mind(k);this.drop(k,m);m.balloon=undefined;m.queued=undefined;m.asleep=false;m.awake=false;m.slow=0;}
   /** A finished order: some look their work over before leaving. */
   finished(k:string,who:string){const r=this.config.routines[who];if(r?.checks){const m=this.mind(k);this.say(m,'text',10,r.checks);m.slow=m.slow??0;m.left=10;m.act={label:'Conferindo o serviço',at:[]};}}
   tick(w:DailyWorld){

@@ -54,6 +54,8 @@ import {activePage} from './pages.ts';
 import {BAG_SLOTS,areaAt,hotspots,isWater,shores} from './fishing.ts';
 import {withTagged,withTagRules,isTagged,taggedAt} from './tags.ts';
 import {GATHER_KINDS,GATHER_MAX,GATHER_RADIUS,around} from './gather.ts';
+import {Gatherings,gatheringsSchema,gatheringsSaveSchema} from './gatherings.ts';
+import type {GatheringHost,GatheringPlan,GatheringsSave} from './gatherings.ts';
 import {MAX_BATCH,TASK_SLOTS,tasksSchema,breaksSchema} from './duties.ts';
 import type {Task,Tasks,Breaks,TaskView} from './duties.ts';
 import {LOW,PECKISH} from './needs.ts';
@@ -85,7 +87,7 @@ export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order'
 const isDish=(i:{id:string})=>i.id.startsWith('receita');
 /** How long a campfire glows after it goes out, in turns of the game. */
 const EMBER_BEATS=200;
-export type GameSave={schemaVersion:1;milestones?:MilestoneState;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;tasks?:Tasks;breaks?:Breaks;away?:string[];visits?:Visits;fog?:FogState;houses?:Houses;recycling?:Recycling;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;gatherings?:GatheringsSave;milestones?:MilestoneState;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;tasks?:Tasks;breaks?:Breaks;away?:string[];visits?:Visits;fog?:FogState;houses?:Houses;recycling?:Recycling;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 /** Scenery that counts as a flower or mushroom. */
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
@@ -113,6 +115,7 @@ export class Game{
   private fogPending:{id:string;guest:string}[]=[];
   /** What the player asked of each resident, first to last, and who was let off for a while. */
   private duties:Tasks={};private breaks:Breaks={};
+  private gatherings?:Gatherings;
   private progress:Progress={xp:0,done:{}};
   private milestones:MilestoneState=newMilestones();private idleTicks=0;
   private marks:{id:string;mapId:string;x:number;y:number}[]=[];
@@ -219,6 +222,8 @@ export class Game{
       const p=this.position,foot={x:p.x+.5+off.x,y:p.y+.5+off.y},c=this.walls(this.map);
       if(canStand(c,foot,foot,[]))this.offset={...off,cell:this.mapId+':'+key(p)};
     }
+    const gathering=this.project.settings?.gatherings;
+    if(gathering&&this.project.daily)this.gatherings=new Gatherings(gatheringsSchema.parse(gathering),saved?.gatherings&&gatheringsSaveSchema.parse(saved.gatherings));
     if(this.project.daily){
       this.daily=new DailyLife(this.project.daily);
       if(!saved)for(const [pair,bond] of Object.entries(this.project.daily.bonds??{}))this.bonds[pair]=bond as BondId;
@@ -844,7 +849,13 @@ export class Game{
       hungry:id=>(this.sim.condition(id)?.food??1)<.25,
       person:id=>this.likesOf(id)};
     this.sim.day=this.changes.day;this.sim.asleep.clear();this.sim.cold.clear();
-    this.daily.tick(world);
+    // Who is free and has a gathering to be at leaves the routine for it.
+    // Set free by the player counts as free here, even with tasks waiting.
+    const going=actors.filter(a=>{const c=this.sim.condition(a.id);return this.gatherings?.attending(a.id,this.now())&&!this.atWork(a.id)&&!open.some(o=>(o.assignee??o.input.agentId)===a.id)
+      &&!c?.starving&&!c?.exhausted&&a.id!==this.attended&&!this.changes.frozen.includes('*')&&!this.changes.frozen.includes(a.id);});
+    for(const a of going)this.daily.aside(a.id);
+    this.daily.tick(going.length?{...world,actors:actors.filter(a=>!going.includes(a))}:world);
+    this.gatherings?.gather({map,collision,occupied,actors:going,move:world.move,face:world.face});
     if(need)this.feelings(world,open);
     for(const a of actors){if(this.daily.view(a.id)?.slow)this.sim.sleepy.add(a.id);else this.sim.sleepy.delete(a.id);}
   }
@@ -887,8 +898,38 @@ export class Game{
   private moods=new Map<string,number>();private moodCues:{id:string;whistle?:string}[]=[];
   /** Who just became content, for the sound of it. Each is given once. */
   takeMoodCues(){return this.moodCues.splice(0);}
+  private now(){return {day:this.changes.day,hour:this.hour};}
+  private gatheringPeople(){return this.characters().filter(c=>!c.hidden&&(this.observer||c.id!==this.playerId)).map(c=>c.id);}
+  /** Busy with something the player asked for and did not set aside. */
+  private atWork(id:string){return !!this.duties[id]?.length&&!this.breaks[id]||this.sim.state().orders.some(o=>(o.status==='queued'||o.status==='active')&&!o.auto&&(o.assignee??o.input.agentId)===id);}
+  private gatheringHost():GatheringHost{
+    const model=(id:string)=>this.map.entities.find(e=>e.id===id)?.model??id;
+    return {...this.now(),people:()=>this.gatheringPeople(),
+      traits:id=>this.likesOf(id)?.traits??[],mood:id=>this.rules.needs?this.sim.moodNow(id)/1000:1,
+      friends:(a,b)=>['amigo','melhor-amigo','familia','paixonite','namorado','casado'].includes(this.bond(model(a),model(b)).id),
+      working:id=>this.atWork(id),cheer:(id,n)=>this.sim.feel(id,'cheer',n),upset:(id,n)=>this.sim.feel(id,'upset',n)};
+  }
+  /** The scheduled gatherings as the screens show them; undefined in a game without them. */
+  gatheringView(){
+    const g=this.gatherings;if(!g)return;
+    const next=g.next,host=next&&this.gatheringHost();
+    return {rules:g.rules,...this.now(),firstDay:g.firstDay(this.changes.day),people:this.gatheringPeople(),
+      ...(next&&host?{next:{...next,phase:g.phase(host)!,working:g.coming().filter(id=>this.atWork(id))}}:{})};
+  }
+  planGathering(plan:Omit<GatheringPlan,'mapId'>){
+    const g=this.gatherings;if(!g)throw Error('Este jogo não tem eventos.');
+    const type=g.rules.places.find(p=>p.id===plan.place)?.objectType;
+    if(!this.map.objects?.some(o=>o.x===plan.x&&o.y===plan.y&&o.type===type))throw Error('Não há onde fazer o evento aqui.');
+    return g.plan(this.gatheringHost(),{...plan,mapId:g.next?.mapId??this.mapId});
+  }
+  cancelGathering(){this.gatherings?.cancel();}
+  /** Sets aside the tasks of everyone coming; they wait until the player says to go on. */
+  releaseForGathering(){for(const id of this.gatherings?.coming()??[])this.release(id);}
   /** Balloon over a character: its daily life, or the word it has before a job. */
   private balloonOf(id:string,e:{model?:string}|undefined,progress:number,label:string){
+    // At a gathering, or just invited to one: that comes first.
+    const gathered=this.gatherings?.balloon(id);if(gathered)return gathered;
+    if(this.gatherings?.attending(id,this.now()))return undefined;
     const view=this.daily?.view(id);
     const asks=this.project.daily?.routines[e?.model??id]?.asks;
     if(asks&&progress>0&&progress<.35){
@@ -1079,7 +1120,8 @@ export class Game{
   sleepless(id:string){return !!this.daily?.view(id)?.awake;}
   /** Short description of what a character is doing. */
   activityOf(id:string):string{
-    const label=this.sim.activity(id).label||this.daily?.view(id)?.label;if(label)return label;
+    const gathering=this.gatherings?.next;
+    const label=this.sim.activity(id).label||(gathering&&this.gatherings!.attending(id,this.now())?this.gatherings!.rules.places.find(p=>p.id===gathering.place)?.kinds.find(k=>k.id===gathering.kind)?.name:this.daily?.view(id)?.label);if(label)return label;
     const b=this.behaviorOf(id,this.map.entities.find(e=>e.id===id),this.pageValues());
     return behaviorNames[b?.type??'fixed'];
   }
@@ -1116,6 +1158,7 @@ export class Game{
       if(o&&!o.auto&&id&&o.input.kind!=='move')this.daily.finished(id,this.map.entities.find(x=>x.id===id)?.model??id);
     }
     this.routines();
+    if(this.gatherings)for(const id of this.gatherings.tick(this.gatheringHost()))this.daily?.aside(id);
     this.behave();
     this.liveDaily();
     const after=this.position;
@@ -1671,6 +1714,7 @@ export class Game{
     const key=this.mapId+':'+x+','+y;
     if(this.map.weatherExposed!==false&&this.weather!=='clear'){this.lastLit.delete(key);return 'off';}
     if(this.camp().some(p=>p.id==='visita-fogueira'&&p.x===x&&p.y===y))return 'lit';
+    const g=this.gatherings?.next;if(g?.started&&g.mapId===this.mapId&&g.x===x&&g.y===y)return 'lit';
     if(this.sim.usedAt(x,y)||this.dark(this.hour)&&this.sim.anyoneNear(x,y,8)){this.lastLit.set(key,this.beat);return 'lit';}
     const since=this.lastLit.get(key);
     return since!==undefined&&this.beat-since<EMBER_BEATS?'embers':'off';
@@ -2695,5 +2739,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:structuredClone(this.fogState)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp?{progress:structuredClone(this.progress)}:{}),...(this.project.settings?.milestones?{milestones:structuredClone(this.milestones)}:{}),...(Object.keys(this.duties).length?{tasks:structuredClone(this.duties)}:{}),...(Object.keys(this.breaks).length?{breaks:structuredClone(this.breaks)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{residents:structuredClone(this.carried)}:{}),/* An event's clock keeps its own hour. */...(this.clock?{}:{hour:this.hour}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();const gatherings=this.gatherings?.save();return {schemaVersion:1,...(gatherings?{gatherings}:{}),...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:structuredClone(this.fogState)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp?{progress:structuredClone(this.progress)}:{}),...(this.project.settings?.milestones?{milestones:structuredClone(this.milestones)}:{}),...(Object.keys(this.duties).length?{tasks:structuredClone(this.duties)}:{}),...(Object.keys(this.breaks).length?{breaks:structuredClone(this.breaks)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{residents:structuredClone(this.carried)}:{}),/* An event's clock keeps its own hour. */...(this.clock?{}:{hour:this.hour}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

@@ -20,6 +20,7 @@ import {validatePlacements} from './placements.ts';
 import {hudSchema} from './hud.ts';
 import {behaviorSchema} from './behavior-schema.ts';
 import {pagesSchema} from './pages.ts';
+import {gatheringsSchema} from './gatherings.ts';
 import {residentSchema,routineSchema} from './residents.ts';
 import {dailySchema} from './daily.ts';
 import {characterSchema,speedSchema,validateCharacter} from './characters.ts';
@@ -115,6 +116,8 @@ export const projectSettingsSchema=z.strictObject({
   fog:fogSchema.optional(),
   /** Trees (pack:prop) a storm may strike, and the chance of it in each storm after the first. */
   /** Campfires: which scenery (pack:prop) is one, how it looks in each state, and the pot in its three stages. */
+  /** Gatherings the player schedules at a place (see gatherings.ts). */
+  gatherings:gatheringsSchema.optional(),
   campfire:z.strictObject({props:z.array(z.string()).min(1).max(32),off:z.string(),embers:z.string(),lit:z.string(),pot:z.tuple([z.string(),z.string(),z.string()])}).optional(),
   /** Bushes and the like: while the object of a `ready` piece recovers from use, it is drawn with
    * `stages`, from just used to almost ready. */

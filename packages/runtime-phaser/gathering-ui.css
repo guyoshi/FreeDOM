@@ -1,0 +1,43 @@
+/* Scheduled gatherings: date under the clock, card, warning, window and the buttons over a place. */
+.gh .gv-chip{position:absolute;right:20px;top:86px;display:flex;gap:8px;align-items:center;padding:5px 18px;background:var(--gk-panel);border:3px solid var(--gk-ink);border-radius:999px;font:800 15px Nunito,sans-serif;pointer-events:auto}
+.gh .gv-chip.on{background:var(--gk-accent)}
+.gv-card{position:absolute;right:20px;top:134px;z-index:3;width:264px;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--gk-panel);border:3px solid var(--gk-ink);border-radius:18px;pointer-events:auto}
+.gv-title{display:flex;gap:8px;align-items:center;font:600 20px Fredoka,sans-serif}
+.gv-note{font:800 13px Nunito,sans-serif;text-align:center}
+.gv-row{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap}
+.gv-emoji{font-size:26px;line-height:1}
+.gv-emoji.small{font-size:18px}
+.gv-face{position:relative;display:inline-flex}
+.gv-mark{position:absolute;right:-5px;top:-5px;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border-radius:50%;color:#fff;font:800 11px Nunito,sans-serif;border:2px solid var(--gk-panel)}
+.gv-mark.yes{background:var(--gk-good-dark)}
+.gv-mark.no{background:#c0392b}
+.gv-mark.busy{background:var(--gk-ink)}
+.gh .gv-btn{flex:1;height:40px;display:flex;align-items:center;justify-content:center;background:#fff;border:2px solid var(--gk-ink);border-radius:10px}
+.gv-ask{font:800 14px Nunito,sans-serif}
+.gv-warning{position:absolute;left:50%;top:84px;transform:translateX(-50%);z-index:2;display:flex;gap:10px;align-items:center;padding:8px 14px 8px 20px;background:var(--gk-panel);border:3px solid var(--gk-ink);border-radius:999px;pointer-events:auto;white-space:nowrap}
+.gv-when{display:flex;flex-direction:column;align-items:flex-start;margin-right:6px}
+.gv-hour{font:600 22px Fredoka,sans-serif;min-width:92px;text-align:center}
+.gv-when .gv-hour{min-width:0}
+.gh .gv-release{width:52px;height:52px;margin-left:6px;display:flex;align-items:center;justify-content:center;border-radius:50%;border:3px solid var(--gk-ink);background:var(--gk-accent)}
+.gh .gv-round{width:38px;height:38px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid var(--gk-ink);background:#fff;font:800 18px Nunito,sans-serif}
+.gv-form{display:flex;flex-direction:column;gap:10px;width:440px}
+.gh .gv-kind{width:84px;height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:#fff;border:2px solid var(--gk-ink);border-radius:14px;font:800 12px Nunito,sans-serif}
+.gh .gv-kind.on,.gh .gv-day.on{background:var(--gk-accent);border-width:4px}
+.gv-month{font:800 15px Nunito,sans-serif;margin-right:8px}
+.gh .gv-day{width:38px;height:38px;background:#fff;border:2px solid var(--gk-ink);border-radius:10px;font:800 16px Nunito,sans-serif}
+.gh .gv-day.today{border-style:dashed}
+.gh .gv-day:disabled{opacity:.35}
+.gv-guests{border-top:2px dashed var(--gk-track);padding-top:10px;align-items:flex-start;column-gap:4px;max-height:160px;overflow-y:auto}
+.gh .gv-guest{position:relative;width:50px;padding:4px 0;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:2px solid transparent;border-radius:14px}
+.gh .gv-guest.on{background:var(--gk-accent);border-color:var(--gk-ink)}
+.gv-guest .gv-mark{right:-2px;top:-2px}
+.gv-guest .gh-face,.gv-all{width:40px!important;height:40px!important}
+.gv-all{display:flex;align-items:center;justify-content:center;border-radius:50%;background:#fff;border:2px solid var(--gk-ink)}
+.gv-name{font:800 11px Nunito,sans-serif}
+.gh .gv-ok{width:52px;height:52px;display:flex;align-items:center;justify-content:center;background:var(--gk-accent);border:3px solid var(--gk-ink);border-radius:16px}
+.gh .gv-ok:disabled{opacity:.4}
+.gv-pop{position:absolute;z-index:5;transform:translate(-50%,-100%);display:flex;gap:8px;padding:6px;background:#2b2250;border-radius:999px}
+.gv-pop .gv-pop-btn{width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;background:#fff;border:2px solid #2b2250;border-radius:50%;font-size:22px;--gk-ink:#2b2250}
+.gh-window:has(.gv-form){width:auto;height:auto;min-height:0;top:50%;transform:translate(-50%,-50%);padding:16px 20px;gap:10px}
+.gh-window:has(.gv-form) .gh-title{font-size:22px}
+.gh-window:has(.gv-form) .gh-x{width:38px;height:38px}
