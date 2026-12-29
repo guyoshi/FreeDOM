@@ -2441,8 +2441,8 @@ export class Game{
   collectionBook():CollectionEntry[]{
     this.seedCollection();
     const items=this.project.economy?.items??[],byId=new Map(items.map(i=>[i.id,i]));
-    const entry=(key:string,rest:Omit<CollectionEntry,'key'|'known'|'count'>):CollectionEntry=>{
-      const found=this.collection[key];return {key,...rest,known:!!found,count:found?.count??0};};
+    const entry=(key:string,rest:Omit<CollectionEntry,'key'|'known'|'count'|'number'>):CollectionEntry=>{
+      const found=this.collection[key];return {key,number:0,...rest,known:!!found,count:found?.count??0};};
     const itemEntries=items.filter(i=>!i.piece).map(i=>{
       const group=itemGroup(i);
       return entry('item:'+i.id,{tab:'items',group,name:i.name,type:itemType(group),
@@ -2464,7 +2464,10 @@ export class Game{
       entry(natureKey(pack,def.id),{tab:'nature',group,name:def.name,type:natureType(group),
         description:def.description??'Parte da natureza da ilha.',icon:group==='trees'?'🌳':group==='flowers'?'🌸':group==='mushrooms'?'🍄':'🐚',
         ref:pack+':'+def.id}));
-    return [...itemEntries,...recipes.values(),...nature];
+    // Number by catalog order inside each tab, then show alphabetically; filters keep the number.
+    const numbered=(list:CollectionEntry[])=>list.map((e,i)=>({...e,number:i+1}))
+      .sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+    return [...numbered(itemEntries),...numbered([...recipes.values()]),...numbered(nature)];
   }
   private get milestoneRules(){return this.project.settings?.milestones;}
   /** Counts what was done and moves on to the next milestone when its goals are met. */

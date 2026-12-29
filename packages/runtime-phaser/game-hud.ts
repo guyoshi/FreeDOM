@@ -5,7 +5,7 @@ import type {Controls,Control} from '../core/input.ts';
 import {Input} from './input.ts';
 import type {Counts,Economy,Shop,ShopOffer,Side,Store} from '../core/storage.ts';
 import type {MilestonesView} from '../core/milestones.ts';
-import {ITEM_GROUPS,NATURE_GROUPS,type CollectionEntry,type CollectionTab} from '../core/collection.ts';
+import {collectionNumber,ITEM_GROUPS,NATURE_GROUPS,type CollectionEntry,type CollectionTab} from '../core/collection.ts';
 import type {ShelfOffer} from '../core/shelf.ts';
 import {slotsUsed,transfer} from '../core/storage.ts';
 
@@ -350,10 +350,10 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       groups.length>1?div('gh-tabs',...groups.filter(([id])=>id==='all'||all.some(e=>e.tab===collectionTab&&e.group===id)).map(([id,label])=>filter(id,label))):null,
       div('gh-split gh-collection',
         div('gh-collection-grid',...shown.map(e=>{const b=button('gh-collection-cell'+(picked?.key===e.key?' picked':'')+(e.known?'':' unknown'),
-          e.known?e.name:'???',()=>{collectionPick=e.key;drawn='';render();},artOf(e));b.dataset.key='collection-entry:'+e.key;return b;}),
+          e.known?e.name:'???',()=>{collectionPick=e.key;drawn='';render();},artOf(e),span('gh-collection-num',collectionNumber(e.number)));b.dataset.key='collection-entry:'+e.key;return b;}),
           ...(shown.length?[]:[div('gh-line','Nada aqui ainda.')])),
         div('gh-detail gh-collection-detail',...(picked?[artOf(picked,true),
-          span('gh-name',picked.known?picked.name:'???'),span('gh-collection-type',picked.type),
+          span('gh-name',picked.known?picked.name:'???'),span('gh-collection-type','Nº '+collectionNumber(picked.number)+' · '+picked.type),
           div('gh-line small',picked.known?picked.description:'Ainda não descoberto.'),
           ...(picked.known&&picked.needs?.length?[div('gh-book-needs',...picked.needs.map(n=>{const x=span('',art(n),'×'+n.count);x.title=n.name;return x;}))]:[])]
           :[span('gh-line','Nada aqui ainda.')]))));

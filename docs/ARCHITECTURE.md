@@ -37,6 +37,7 @@ A CLI é o primeiro acesso da IA. MCP futuro apenas expõe as mesmas funções, 
 | Adaptador visual | packages/runtime-phaser/visuals.ts |
 | Tratamento de sprites | tools/sprites/pipeline.py |
 | Leases de recursos | packages/core/resources.ts |
+| Coleção (livro de descobertas) | docs/COLLECTION.md, packages/core/collection.ts |
 
 ## Formato universal v1 (protótipo)
 Uma cena ortogonal, tiles em ordem de linha, origem superior esquerda, x direita/y baixo, unidades lógicas inteiras em tiles; tileSize expressa pixels de apresentação. Colisão separada de terreno decorativo. IDs estáveis de projeto, cena e entidade. Estado salvo contém schemaVersion, projeto, cena, tick e entidades. Runtime atual aceita somente uma movimentação ortogonal por comando; pathfinding virá em módulo separado. Estados de produção não devem ser serializados como instâncias do Phaser.

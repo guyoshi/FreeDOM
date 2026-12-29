@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Game} from '../packages/core/game.ts';
-import {discoverIn,itemGroup,natureCatalog,natureKey} from '../packages/core/collection.ts';
+import {collectionNumber,discoverIn,itemGroup,natureCatalog,natureKey} from '../packages/core/collection.ts';
 import {KEY_ACTIONS} from '../packages/core/key-bindings.ts';
 
 const rules={schemaVersion:1 as const,attributes:[],autonomy:[],objectTypes:[]};
@@ -52,4 +52,13 @@ test('nature is discovered by the finished interaction, not by seeing or orderin
   assert.equal(entry('nature:isle:flor-azul').known,false,'the untouched flower stays a silhouette');
   const again=new Game(project() as never,rules,g.save());
   assert.equal(again.collectionBook().find(e=>e.key==='nature:isle:arvore')?.known,true,'discoveries survive the save');
+});
+
+test('entries are numbered by catalog order and shown alphabetically',()=>{
+  const g=new Game(project() as never,rules);
+  const items=g.collectionBook().filter(e=>e.tab==='items');
+  assert.deepEqual(items.map(e=>e.name),['Madeira','Morango','Pedra','Planta']);
+  assert.deepEqual(items.map(e=>collectionNumber(e.number)),['001','004','002','003']);
+  const nature=g.collectionBook().filter(e=>e.tab==='nature');
+  assert.equal(new Set(nature.map(e=>e.number)).size,nature.length);
 });

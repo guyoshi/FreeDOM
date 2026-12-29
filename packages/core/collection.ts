@@ -9,7 +9,7 @@ export const collectionSchema=z.record(z.string().min(1).max(160),
 export type CollectionState=z.infer<typeof collectionSchema>;
 export type CollectionTab='items'|'recipes'|'nature';
 export type CollectionEntry={
-  key:string;tab:CollectionTab;group:string;name:string;type:string;description:string;
+  key:string;/** Stable number inside its tab, by catalog order: shown as 001, 002… */ number:number;tab:CollectionTab;group:string;name:string;type:string;description:string;
   icon:string;image?:string;ref?:string;known:boolean;count:number;
   needs?:{id:string;name:string;icon:string;image?:string;count:number}[];
 };
@@ -63,3 +63,6 @@ export function natureCatalog(packs:readonly {id:string;props:readonly PropDef[]
   }
   return [...byKey.values()];
 }
+
+/** 001, 002… for the corner of each collection cell. */
+export const collectionNumber=(n:number)=>String(n).padStart(3,'0');

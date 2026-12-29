@@ -74,6 +74,9 @@ Logo oficial: monograma FD em docs/BRAND.md e public/brand/; abertura/carregamen
 - Na raiz do FreeDOM fica só `start.bat`. Todo outro `.bat` nasce em `tools/bat/` e começa com `cd /d "%~dp0..\.."`, para rodar a partir da raiz.
 - `.bat` ou script de uso único: avisar o criador, ao entregar, que pode ser apagado depois de rodar. Nada temporário na raiz; backups do motor vão para `backups/` (fora do Git).
 
+## Coleção automática (regra obrigatória)
+O livro de Coleção monta o catálogo sozinho dos dados do projeto: item novo em `economy.items`, receita nova na panela/interação e peça de natureza nova no pacote entram automaticamente, sem lista manual. Ao criar conteúdo, preencher `description` com uma linha curta e a `category`/nome que classifica (docs/COLLECTION.md). Item com `piece` e peça que não é natureza ficam fora de propósito.
+
 ## Lista de assets do jogo (regra obrigatória)
 Se o projeto tem `Projects/<id>/docs/ASSETS.md`, toda IA que criar, ligar no jogo, renomear, aprovar ou descartar um asset (arte, ícone, som, construção, personagem, item) atualiza esse arquivo no mesmo trabalho, inclusive o resumo. A tarefa não está concluída sem isso. Perguntas sobre "o que falta criar" são respondidas por ele, conferindo os arquivos reais.
 
