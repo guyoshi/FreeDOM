@@ -11,7 +11,7 @@ export const TRADES=[
   {id:'caminhada',name:'Caminhada',skills:[],xp:0},
 ] as const;
 export type TradeId=typeof TRADES[number]['id'];
-export const MAX_LEVEL=5,POINTS_PER_BAR=100,MAX_POINTS=100,BUILD_TICKS=20;
+export const MAX_LEVEL=5,POINTS_PER_BAR=100,BUILD_TICKS=20;
 /** Points in a trade to stand at each level. */
 export const LEVEL_POINTS=[0,100,250,450,700,1000];
 const PRACTICE=[0,0,20,60,150,300],WALK_PRACTICE=[0,0,200,600,1500,3000];
@@ -38,10 +38,11 @@ export function tradeView(t:Training|undefined,trade:string,talent?:string){
 }
 /** Experience for something done; the first time of each `key` counts double. Returns the bars it filled. */
 export function earn(t:Training,key:string,xp:number):number{
-  if(!xp||t.points>=MAX_POINTS)return 0;
+  if(!xp)return 0;
   if(!t.seen.includes(key)){t.seen.push(key);xp*=2;}
   t.xp+=xp;let filled=0;
-  while(t.points<MAX_POINTS&&t.xp>=barNeed(t.bars)){t.xp-=barNeed(t.bars);t.bars++;t.points=Math.min(MAX_POINTS,t.points+POINTS_PER_BAR);filled++;}
+  // Points pile up without a cap, in whole bars of 100; the unfinished bar stays as xp, not spendable yet.
+  while(t.xp>=barNeed(t.bars)){t.xp-=barNeed(t.bars);t.bars++;t.points+=POINTS_PER_BAR;filled++;}
   return filled;
 }
 /** Moves points from the pocket into a trade; returns how many went. */

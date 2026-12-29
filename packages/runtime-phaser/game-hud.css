@@ -256,6 +256,8 @@ body .gh .gh-confirm.gh-confirm.at{left:0;bottom:auto;transform:none;gap:8px;pad
 .gh-training{gap:3px;overflow:auto}
 .gh-points{font-weight:800;border-radius:10px;padding:2px 10px}
 .gh-points.ready{background:#ffc94d;animation:gh-pulse 1s ease-in-out infinite}
+.gh-xp-bar.full{animation:gh-bar-pulse 1s ease-in-out infinite}
+@keyframes gh-bar-pulse{50%{filter:brightness(1.25);transform:scaleY(1.35)}}
 .gh button.gh-trade{display:grid;grid-template-columns:1fr auto;gap:2px 8px;flex:none;text-align:left;font:inherit;font-size:13px;color:inherit;background:#fff;border:2px solid var(--gk-ink);border-radius:12px;min-height:38px;font-weight:700;box-sizing:border-box;line-height:1.2;padding:2px 10px 4px;touch-action:none;user-select:none}
 .gh button.gh-trade.open{cursor:pointer;border-color:#ffb52e}
 .gh-trade-level{font-size:12px;opacity:.75}

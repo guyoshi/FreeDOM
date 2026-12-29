@@ -617,9 +617,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       div('gh-money',...host.economy.currencies.map(c=>{const s=span('gh-coin');s.title=c.name;const mark=coinOf(c),p=purse(c.id,store.money[c.id]??0);p.text=document.createTextNode(String(p.shown));p.pill=s;s.append(mark,p.text);return s;})),
       div('gh-clock',(s=>{if(dateHint)s.title=dateHint;return s;})(span('',`${date??'Dia '+day} · ${time}${sky?' '+sky:''}`)),
         host.night&&(host.night.ready()||host.night.running())?speedButton('moon',host.night.running()?'Parar de pular a noite':'Pular a noite',host.night.running(),()=>host.night!.toggle()):null,
-        speedButton('pause','Pausar (P)',host.paused(),()=>host.togglePause()),
-        speedButton('play','Velocidade normal',!host.paused()&&host.speed()===0,()=>host.setSpeed(0)),
-        speedButton('fast','Velocidade rápida',!host.paused()&&host.speed()===1,()=>host.setSpeed(1))));
+        speedButton('pause','Pausar o tempo (Espaço)',host.paused(),()=>host.togglePause()),
+        speedButton('play','Tempo normal (1)',!host.paused()&&host.speed()===0,()=>host.setSpeed(0)),
+        speedButton('fast','Tempo rápido (2)',!host.paused()&&host.speed()===1,()=>host.setSpeed(1)),speedButton('fast','Tempo muito rápido (3)',!host.paused()&&host.speed()===2,()=>host.setSpeed(2))));
     // Everyone's queue at a glance, under the money, in the same pill as the ordering
     // banner: portrait, name, then the task balls side by side, first task first.
     // Horizontal on purpose, so fifteen residents stack in short rows. A + after the
@@ -738,9 +738,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const press=(action:string)=>{
     if(rebinding||!free())return;
     // Time: pause, normal, fast, and around again.
-    if(action==='speed'){
+    if(action==='speed'||action==='speed1'||action==='speed2'||action==='speed3'){
       if(screen==='pause'||screen==='settings'||screen==='keys')return;
-      if(host.paused())host.setSpeed(0);else if(host.speed()===0)host.setSpeed(1);else host.togglePause();
+      if(action==='speed')host.togglePause();else host.setSpeed(Number(action.slice(-1))-1);
       render();return;
     }
     if(action.startsWith('stick-')){if(!screen&&!builder?.active())return;action=action.slice(6);}
@@ -754,7 +754,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       if(action==='less'||action==='more'){mapView.zoom=Math.max(1,Math.min(4,mapView.zoom*(action==='more'?1.5:1/1.5)));drawn='';render();return;}
       if(action==='inventory'||action==='alt')return;
     }
-    if(action==='pause'){if(screen==='pause'||screen==='settings'||screen==='keys')return;host.togglePause();render();return;}
+    if(action==='pause'){if(screen==='pause'||screen==='settings'||screen==='keys')return;open('pause');render();return;}
     if(SHORTCUTS.includes(action)){
       if(screen===action||screen==='shop'&&action==='shop'){close();return;}
       if(screen||ordering||giving||placing)return;
@@ -829,6 +829,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     covering:()=>!!screen,
     /** Opens a resident's sheet, from the star beside them. */
     showPerson(id:string){open('person',id);},
+    /** Missing tool balloon: player inventory beside the resident's bag, to hand it over. */
+    showBag(id:string){open('bag',id);},
     /** Ordering a resident onto an empty house: ask before giving it, since it cannot be undone. */
     offerHouse(site:string,agent:string){ordering='';orderOptions=[];orderStatus='';open('house',site);askOwner(agent);drawn='';render();},
     chooseRest(run:(id:string)=>void){restPick=run;restText={title:'Quem vai descansar?',verb:'Descansar'};open('rest');},

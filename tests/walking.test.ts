@@ -8,6 +8,11 @@ test('a full bar gives 100 points and the next one asks for more',()=>{
   assert.equal(earn(t,'colher',10),1);
   assert.equal(t.points,100);assert.equal(barNeed(t.bars),180);
 });
+test('points pile up past 100 without stopping the xp',()=>{
+  const t=newTraining();t.points=500;
+  assert.ok(earn(t,'colher',1000)>1);
+  assert.ok(t.points>500,'a full pocket never blocks learning');
+});
 test('a level asks for points and for practice, and a talent gives the first one',()=>{
   const t=newTraining();t.points=300;
   assert.equal(levelOfTrade(t,'lenhador','lenhador'),1);

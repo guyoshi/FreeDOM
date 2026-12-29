@@ -24,7 +24,9 @@ export function createPour(host:{train:(id:string,trade:string,n:number)=>number
     row.querySelector<HTMLElement>('.gh-trade-fill')!.style.width=t.fill*100+'%';
     row.querySelector('.gh-trade-level')!.textContent=label(t);
     const pocket=document.querySelector('.gh-points');if(pocket)pocket.textContent=data.points+' pontos';
-    const xpFill=document.querySelector<HTMLElement>('.gh-xp-bar>div');if(xpFill)xpFill.style.width=Math.min(100,data.points)+'%';
+    const xpBar=document.querySelector<HTMLElement>('.gh-xp-bar'),xpFill=xpBar?.querySelector<HTMLElement>('div');
+    if(xpFill)xpFill.style.width=Math.min(100,data.points)+'%';
+    xpBar?.classList.toggle('full',data.points>=100);
   };
   const stop=()=>{
     if(!holding)return;holding=false;
@@ -60,7 +62,8 @@ export function trainingColumn(id:string,data:HudTraining,pour:Pour){
     if(!seen)localStorage.setItem('freedom:points-hint-v2',String(Date.now()));
     hint=Date.now()-(seen||Date.now())<6000;
   }
-  const xpBar=bar(Math.min(100,data.points)/100,10);xpBar.classList.add('gh-xp-bar');
+  // One bar of 100 only, however large the total beside it; a full bar pulses.
+  const xpBar=bar(Math.min(100,data.points)/100,10);xpBar.classList.add('gh-xp-bar');if(data.points>=100)xpBar.classList.add('full');
   return div('gh-col gh-training'+(hint?' first-points':''),
     div('gh-between',span('gh-sub','Experiência'),span('gh-points'+(data.points?' ready':''),data.points+' pontos')),
     xpBar,

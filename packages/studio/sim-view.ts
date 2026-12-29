@@ -351,12 +351,11 @@ export function simView(app:App):Node[]{
       else if(s.building.house||s.building.shelter||houses.has(s.id))out.push({id:s.id,kind:'house',...at,name:s.building.name+' '+ ++homes+work,detail:region(at.x,at.y),image});
     }
     for(const o of map.objects??[])if(o.type!=='tag-casa-cozinha'&&does(o.type,a=>a.startsWith('receita')))out.push({id:o.id,kind:'fire',x:o.x,y:o.y,name:'Fogueira',detail:region(o.x,o.y)});
+    for(const p of map.packProps??[])if(/pier|píer|cais|navio|naufr/i.test(p.prop))out.push({id:'barco:'+p.x+','+p.y,kind:'boat',x:p.x,y:p.y,name:/navio|naufr/i.test(p.prop)?'Navio naufragado':'Píer',detail:region(p.x,p.y)});
     for(const c of people)out.push({id:c.id,kind:'resident',x:c.x,y:c.y,name:c.name,detail:c.label||g.activityOf(c.id)||region(c.x,c.y),image:g.modelOf(c.id)?.portrait});
-    // Farm animals are not residents: chickens, cows and sheep the player keeps, never the talking neighbours.
-    const farm=/galinha|galo|pinto|vaca|boi|ovelha|carneiro|cabra|bode|pato|pata|cavalo|egua|égua|colmeia|apiario|apiário/i;
-    const farmName=(s:string)=>{const m=s.match(farm);return m?m[0][0].toUpperCase()+m[0].slice(1).toLowerCase():'Animal da fazenda';};
-    for(const o of map.objects??[])if(farm.test(o.type))out.push({id:'fazenda:'+o.id,kind:'farm',x:o.x,y:o.y,name:farmName(o.type),detail:region(o.x,o.y)});
-    for(const p of map.packProps??[])if(farm.test(p.prop))out.push({id:'fazenda:'+p.x+','+p.y,kind:'farm',x:p.x,y:p.y,name:farmName(p.prop),detail:region(p.x,p.y)});
+    const me=people.find(c=>c.id===g.attending)??people[0]??g.position;
+    g.gatherTargets('minerar').sort((a,b)=>Math.hypot(a.x-me.x,a.y-me.y)-Math.hypot(b.x-me.x,b.y-me.y)).slice(0,8)
+      .forEach(r=>out.push({id:r.id,kind:'rock',x:r.x,y:r.y,name:'Pedra',detail:region(r.x,r.y)}));
     g.pins().forEach((p,i)=>out.push({id:p.id,kind:'pin',x:p.x,y:p.y,name:'Alfinete '+(i+1),detail:region(p.x,p.y)}));
     // Nothing under fog is given away.
     return out.filter(p=>!g.foggy(Math.round(p.x),Math.round(p.y)));
@@ -720,7 +719,7 @@ export function simView(app:App):Node[]{
     cam.tzoom=TILE.start;camLook(cam,view,g.map,at.x+.5,at.y+.5,true);cam.placed=true;
   };
   const moveCam=(seconds:number)=>{
-    placeCam();const view=seeing();if(!view||!cam.placed||paused||menu.open||drag)return;
+    placeCam();const view=seeing();if(!view||!cam.placed||menu.open||drag)return; // Paused world, free camera.
     let dx=(cam.keys.has('d')||cam.keys.has('arrowright')?1:0)-(cam.keys.has('a')||cam.keys.has('arrowleft')?1:0);
     let dy=(cam.keys.has('s')||cam.keys.has('arrowdown')?1:0)-(cam.keys.has('w')||cam.keys.has('arrowup')?1:0);
     if(cam.mx>=0&&cam.mx<.04)dx-=1;if(cam.mx>.96)dx+=1;
@@ -849,7 +848,7 @@ export function simView(app:App):Node[]{
       if(!paused&&!intro)parallels?.sync(game!.parallelPages(),now);
       if(!paused&&!intro&&!eventRunning()&&!document.querySelector('dialog[open]')){const due=game!.poll();if(due.length)void handle(due);}
       if(!hud?.orderAgent()||paused||eventRunning()||menu.open)tip.hidden=true;
-      pointerLook();if(!playIntro(seconds))moveCam(seconds);playVisit(seconds);frameCam();fogFrame(now,seconds);clampFogCam();frameCam();draw(seconds,false);airFrame(seconds);effectFrame();atmosphere(seconds,now);present();place();hud?.frame();headFrame();
+      pointerLook();if(!playIntro(seconds))moveCam(seconds);playVisit(seconds);frameCam();frameCam();draw(seconds,false);airFrame(seconds);effectFrame();atmosphere(seconds,now);present();place();offScreenCheck(seconds);hud?.frame();headFrame();
       padCursor.frame(seconds,!paused&&!eventRunning()&&!hud?.busy()&&!hud?.build?.placing(),look);
     }
     frame=requestAnimationFrame(loop);
@@ -862,7 +861,7 @@ export function simView(app:App):Node[]{
     // on the camera being placed, the painted area or the world listing.
     const fogs=game!.fogClosed().map(f=>({id:f.id,grid:fogGrid(f,map.width,map.height),lift:0})),opening=fogScene?.reveal.fog;
     if(opening&&fogLift()<1)fogs.push({id:opening.id,grid:fogGrid(opening,map.width,map.height),lift:fogLift()});
-    screenStage.fog(fogs.length?{areas:fogs,tile:map.tileSize}:undefined);
+    screenStage.fog(undefined); // Fog is Claude's to build; my presentation/clamp removed.
     if(!view||!cam.placed||!seen)return;
     const area={x:seen.x,y:seen.y,w:seen.w,h:seen.h};
     for(const [name,layer,version] of [['ground',floor,floor.dataset.sign??''],['surface',surface,repaint],['night',night,night.dataset.sign??''],['above',above,repaint]] as const){
@@ -895,7 +894,7 @@ export function simView(app:App):Node[]{
     else{const custom=controls.actions.find(x=>x.id===action);if(custom?.eventId&&custom.when!=='release')void run(custom.eventId);}
   },release:action=>{const custom=controls.actions.find(x=>x.id===action);if(!paused&&custom?.eventId&&custom.when==='release'&&!eventRunning())void run(custom.eventId);}});
   // Small buttons over the head of the clicked character; clicking elsewhere lets it go on.
-  let bubble:HTMLElement|undefined;
+  let bubble:HTMLElement|undefined,offScreen=0;
   const release=()=>{bubble?.remove();bubble=undefined;game!.attend(null);};
   const place=()=>{
     if(!bubble)return;
@@ -903,6 +902,15 @@ export function simView(app:App):Node[]{
     if(!who){release();return;}
     const cell=canvas.getBoundingClientRect().width/g.map.width;
     bubble.style.left=canvas.offsetLeft+(who.x+.5)*cell+'px';bubble.style.top=canvas.offsetTop+(who.y+.25)*cell+'px';
+  };
+  /** Selected but off screen for a while: let go, routine and queued tasks carry on. */
+  const offScreenCheck=(seconds:number)=>{
+    const g=game!,id=g.attending,view=seeing(),at=id?shown.get(id):undefined;
+    if(!id||!view||!cam.placed||!at||intro||eventRunning()){offScreen=0;return;}
+    const box=mapBox(cam,view,g.map),x=box.left+(at.x+.5)*cam.zoom,y=box.top+(at.y+.5)*cam.zoom;
+    if(x>=0&&x<=view.w&&y>=0&&y<=view.h){offScreen=0;return;}
+    offScreen+=seconds;
+    if(offScreen>=3){offScreen=0;release();hud?.update();}
   };
   const choose=(id:string)=>{
     release();const g=game!;g.attend(id);const at=shown.get(id);if(at)at.facing='down';
@@ -1184,7 +1192,7 @@ export function simView(app:App):Node[]{
   update();start();frame=requestAnimationFrame(loop);
   if(pending){const id=pending;pending='';queueMicrotask(()=>void run(id));}
   const viewport=h('div',{className:'viewport play-viewport'},canvas);
-  const heads=createHeadLayer(viewport,id=>hud?.showPerson(id));
+  const heads=createHeadLayer(viewport,id=>{const c=game!.characters().find(x=>x.id===id);if(c?.needs?.length&&hud)hud.showBag(id);else hud?.showPerson(id);});
   // The game is drawn by Phaser only; the editors keep their own 2D drawing.
   try{
     const made=createMapStage(viewport,[{name:'ground',depth:bandDepth(0)},{name:'surface',depth:bandDepth(2.5)},{name:'night',blend:'multiply',depth:bandDepth(7)},{name:'air',depth:bandDepth(8)},{name:'above',depth:bandDepth(9)}],()=>{canvas.classList.add('on-stage');drawn='';});
@@ -1197,7 +1205,7 @@ export function simView(app:App):Node[]{
   if(intro){const skip=h('button',{type:'button',onclick:()=>{if(!intro!.camp)arrive();endIntro();}},'Pular');veil.append(skip);viewport.append(veil);viewport.classList.add('in-intro');veil.hidden=false;}
   const economy=doc.project.economy;
   if(economy){
-    const speeds=['300','80'];
+    const speeds=['300','80','30'];
     const settings=doc.project.hud??{};
     const ruleSkills=[...new Set(doc.rules.objectTypes.flatMap(t=>t.interactions.flatMap(a=>a.skill?[a.skill]:[])))];
     // Things gathered from the map are not in every catalogue; the screens still name and draw them.
