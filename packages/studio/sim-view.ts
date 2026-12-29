@@ -233,6 +233,8 @@ export function simView(app:App):Node[]{
   const sounds=createGameSfx();
   const loot=createCollectFx(id=>({icon:itemIcon(id),image:itemView(id).image}),()=>sounds.play('coletar'));
   const bolt=createBoltFx();
+  /** A little chime with each new heart, and whoever whistles does. */
+  const moods=()=>{for(const cue of game?.takeMoodCues()??[]){chime([880,1320,1760],.05);if(cue.whistle)sounds.tune(cue.whistle);}};
   const growth=createGrowthFx(()=>chime([1320],.05));
   const need=createNeedFx();
   /** What goes in the middle of the ring that fills while someone works. */
@@ -620,7 +622,7 @@ export function simView(app:App):Node[]{
     skipping=false;nightVeil.classList.remove('on');setTimeout(()=>{if(!skipping)nightVeil.remove();},500);hud?.update();
   };
   const step=async()=>{if(!skipping&&!(intro&&!intro.camp)&&visits.show?.kind!=='arrive'&&!eventRunning()&&!menu.open&&!paused&&!hud?.busy())try{
-    const here=()=>visits.watch(game!.visitor,id=>game!.characters().some(c=>c.id===id));here();await handle(game!.tick());here();lightning();hud?.update();workSounds();}catch(e){app.message(e);}};
+    const here=()=>visits.watch(game!.visitor,id=>game!.characters().some(c=>c.id===id));here();await handle(game!.tick());here();moods();lightning();hud?.update();workSounds();}catch(e){app.message(e);}};
   /** Tool strokes and fishing, from what each character is doing this turn. */
   const workSounds=()=>{
     const sim=game!.sim,orders=sim.state().orders;
@@ -1162,7 +1164,7 @@ export function simView(app:App):Node[]{
       tools:Object.values(doc.rules.tools??{}),
       eat:(id,item)=>game!.eat(id,item),
       recycling:{view:site=>game!.recyclingView(site),put:(site,item,count)=>{game!.recycleItem(site,item,count);sounds.play('colocar');update();}},
-      transfer:(from,moves)=>game!.transferItems(from,moves),sell:(from,item,count)=>game!.sellItem(from,item,count),
+      transfer:(from,moves)=>game!.transferItems(from,moves),sell:(from,item,count)=>game!.sellItem(from,item,count),shopRoom:item=>game!.shopRoom(item),shopNow:shop=>game!.shopNow(shop),milestones:{view:()=>game!.milestoneView(),open:all=>game!.openEverything(all)},
       money:(currency,delta)=>{const own=picked&&delta>0;picked=false;sounds.play(own?'concha-pegar':`${currency==='shells'?'concha':'moeda'}-${delta>0?'ganha':'gasta'}`);},
       usedIn:item=>doc.rules.objectTypes.filter(t=>t.interactions.some(a=>a.requires.some(r=>r.item===item))).map(t=>t.label),
       people:()=>{const g=game!,state=g.sim.state();return g.characters().filter(c=>!c.hidden&&(g.observer||c.id!==g.playerId)).map(c=>{
@@ -1208,7 +1210,7 @@ export function simView(app:App):Node[]{
       build:economy.buildings?.length||economy.items.some(i=>i.piece)?{
         ...fenceHost(),
         stock:(item,carried)=>{const g=game!,store=g.store!;return (store.inventory[item]??0)+(store.warehouse[item]??0)+(carried?Object.values(g.sim.state().agents).reduce((n,a)=>n+(a.inventory[item]??0),0):0);},
-        buildings:()=>economy.buildings??[],sites:()=>game!.buildSites(),
+        buildings:()=>(economy.buildings??[]).filter(b=>game!.unlockedBuilding(b.id)),sites:()=>game!.buildSites(),
         check:(id,at)=>game!.buildProblem(id,at),place:(id,at)=>{const site=game!.placeBuilding(id,at);sounds.play('colocar');update();return site;},
         assign:(site,ids)=>{const g=game!,now=g.buildSites().find(s=>s.id===site)?.team??[];
           release();for(const id of now)if(!ids.includes(id))g.dismissBuilder(site,id);

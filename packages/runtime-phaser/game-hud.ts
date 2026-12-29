@@ -3,6 +3,7 @@
 import type {Controls,Control} from '../core/input.ts';
 import {Input} from './input.ts';
 import type {Counts,Economy,Shop,ShopOffer,Side,Store} from '../core/storage.ts';
+import type {MilestonesView} from '../core/milestones.ts';
 import {slotsUsed,transfer} from '../core/storage.ts';
 
 import {applyColors,bar,button,chip,div,el,face,fitStage,hint,icon,icons,off,span,tabs as tabBar,windowBox as kitWindow} from './ui-kit.ts';
@@ -31,7 +32,7 @@ export type HudPerson={id:string;name:string;portrait?:string;activity:string;pr
   bag?:{id:string;name:string;icon:string;image?:string;count:number;locked?:number;/** Tools: 0 new, 1 worn out. */ wear?:number}[];
   inventory?:Counts;skills:{id:string;name:string;level:number;xp:number}[];needs:{name:string;value:number;max:number}[];
   /** Projects with needs on: shares from 0 to 1. */
-  condition?:{energy:number;food:number;mood:number;trust:number;hungry:boolean;tired:boolean;starving:boolean;exhausted:boolean;resting:boolean};
+  condition?:{energy:number;food:number;mood:number;trust:number;hungry:boolean;tired:boolean;starving:boolean;exhausted:boolean;resting:boolean;/** What is weighing on the mood, or lifting it. */ why?:string[]};
   /** Names of what the character lacks for its task. */
   missing?:string[];
   /** What the player asked for, first to last, and how many fit. */
@@ -49,7 +50,12 @@ export type HudHost={
   /** Project settings: colors, what the characters are called and which skills the sheet lists. */
   colors?:Colors;peopleLabel?:string;skills:{id:string;name:string;icon?:string}[];
   economy:Economy;store:()=>Store;
+  /** What the shop sells at this moment, and the story milestones. */
+  shopNow?:(shop:Shop)=>Shop;
+  milestones?:{view:()=>MilestonesView|undefined;open:(all:boolean)=>void};
   transfer:(from:Side,moves:Counts)=>void;sell:(from:Side,item:string,count:number)=>void;
+  /** How many the shop still takes of an item today, what its purse has left and whether it is the last one kept. */
+  shopRoom?:(item:string)=>{left:number;till?:number;daily?:number;last?:boolean};
   buy:(currency:string,offer:ShopOffer,to:Side)=>void;
   /** Passes items between a character's bag and the player's inventory. */
   /** A currency went up or down: the HUD animates it and the host plays its sound. */
@@ -106,7 +112,7 @@ export type OrderOption={label:string;run:()=>void;tool?:string;glyph?:'basket'|
 /** The recipe book a cooking station opens: known recipes, and "?" up to the number of places. */
 export type CookBook={title?:string;verb?:string;slots:number;recipes:{id:string;label:string;icon:string;image?:string;needs:{name:string;icon:string;image?:string;have:number;count:number}[];run:()=>void}[]};
 type Seed={name:string;icon:string;image?:string;count:number;run:()=>void};
-type Screen='room'|'house'|'keys'|'shelter'|'plant'|'cook'|'inventory'|'warehouse'|'people'|'person'|'bag'|'shop'|'pause'|'settings'|'rest'|'map'|'recycle';
+type Screen='marcos'|'room'|'house'|'keys'|'shelter'|'plant'|'cook'|'inventory'|'warehouse'|'people'|'person'|'bag'|'shop'|'pause'|'settings'|'rest'|'map'|'recycle';
 const categories:[string,string][]=[['all','Tudo'],['crop','Colheitas'],['material','Materiais'],['crafted','Fabricados'],['seed','Sementes'],['home','Casa']];
 const SHORTCUTS=['people','map','shop','build'];
 function hudControls():Controls{
@@ -122,7 +128,10 @@ function hudControls():Controls{
 }
 /** The speech balloon; important talk gets a small red dot. */
 const talkBadge=(p:HudPerson,size:number,cls='')=>span('gh-badge'+cls+(p.important?' important':''),icon('chat',size));
-const mood=(p:HudPerson)=>(p.condition?p.condition.mood<.45:p.needs.some(n=>n.value/n.max<.25))?'meh' as const:'happy' as const;
+/** The causes of the mood, as little pictures beside it. */
+const WHY:Record<string,string>={cold:'🥶',rain:'🌧️',overwork:'🔨',bed:'🛏️',talent:'⭐',fire:'🔥'};
+const why=(p:HudPerson)=>{const c=p.condition;if(!c)return '';return (c.mood>=.75?'❤️':c.mood<.4?'💢':'')+(c.why??[]).map(k=>WHY[k]??'').join('');};
+const mood=(p:HudPerson)=>(p.condition?p.condition.mood<.4:p.needs.some(n=>n.value/n.max<.25))?'meh' as const:'happy' as const;
 
 export function mountHud(parent:HTMLElement,host:HudHost){
   const askRename=(id:string,current:string)=>{if(!host.rename)return;const next=prompt('Nome do morador',current);if(next!==null){host.rename(id,next);drawn='';render();}};
@@ -159,7 +168,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   /** A price shows the coin it is paid in. */
   const money=(value:number)=>{const s=span('gh-price');s.append(coinOf(host.economy.currencies[0]),String(value));return s;};
   const sellButton=(id:string,count:number,price:number)=>{
-    const n=units('item:'+id,count);
+    const room=host.shopRoom?.(id),most=room?Math.min(count,room.left):count;
+    if(most<1){const why=room?.last?'🔒 É a última':room?.daily===0?'Limite de hoje':'Loja sem moedas hoje',b=button('gh-pill yellow',why,()=>{},why);b.disabled=true;return b;}
+    const n=units('item:'+id,most);
     return button('gh-pill yellow',`Vender por ${n*price}`,()=>guard(()=>{host.sell('inventory',id,n);qtyKey='';}),'Vender ',money(n*price));
   };
   // Money counts up or down to its new value while a "+50" or "−50" goes to or from the counter.
@@ -311,13 +322,14 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const column=(s:Side,emoji:string,title:string)=>{
       const after=preview&&slotsUsed(preview[s])>slotsUsed(store[s])?slotsUsed(preview[s]):0;
       return div('gh-box',div('gh-boxhead',span('gh-emoji small',emoji),span('gh-boxtitle',title),span('gh-count',usage(s),after?span('gh-after',` → ${after}`):null)),
-        bar(slotsUsed(store[s])/host.economy[s].slots),
+        bar(slotsUsed(store[s])/Math.max(1,host.economy[s].slots)),
         grid(s,entries(s).map(([id,n])=>{const on=side===s&&!!marked[id];return cell(s,id,n,()=>mark(s,id),(on?' on':'')+(on&&picked===id?' picked':''),on?'✓'+marked[id]:'');}),6));
     };
     const total=Object.values(marked).reduce((a,b)=>a+b,0);
     const arrow=(from:Side,name:'right'|'left')=>button('gh-arrow'+(side===from&&total?' on':''),from==='warehouse'?'Levar para o Inventário':'Guardar no Armazém',()=>move(from),icon(name,22));
     return windowBox('Armazém',
       tabs(categories,tab,id=>{tab=id;marked={};}),
+      host.economy.warehouse.slots?null:div('gh-line','Construa um baú para guardar coisas.'),
       div('gh-columns',column('warehouse','📦','Armazém'),div('gh-arrows',arrow('warehouse','right'),span('gh-total',total?String(total):''),arrow('inventory','left')),column('inventory','🎒','Inventário')),
       amount(host.store()[side][picked]??0),
       div('gh-hints',hint('A','Marcar'),
@@ -421,24 +433,38 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       sheetTab==='profile'?profile():sheetTab==='bag'?bag():friends());
     box.classList.add('gh-sheet');
     box.querySelectorAll('.gh-tab').forEach((b,i)=>b.prepend(icon(i===2?'bag':i?'people':'user',20)));
-    box.querySelector('.gh-title')!.replaceChildren(face(p,88),div('gh-id',div('gh-nameline',p.name,icon(mood(p),26),host.rename?button('gh-rename','Renomear',()=>askRename(p.id,p.name),'✎'):null),div('gh-line',icon('sprout',18,'var(--gk-good-dark)'),p.activity),div('gh-line small','Confiança',hearts(Math.round((p.condition?.trust??0)*5)))));
+    box.querySelector('.gh-title')!.replaceChildren(face(p,88),div('gh-id',div('gh-nameline',p.name,icon(mood(p),26),span('gh-why',why(p)),host.rename?button('gh-rename','Renomear',()=>askRename(p.id,p.name),'✎'):null),div('gh-line',icon('sprout',18,'var(--gk-good-dark)'),p.activity),div('gh-line small','Confiança',hearts(Math.round((p.condition?.trust??0)*5)))));
     return box;
   };
+  /** The story milestones: what each one asks, and the testing switch that leaves everything available. */
+  const marcosView=()=>{
+    const m=host.milestones!,view=m.view()!;
+    return windowBox('Marcos',
+      div('gh-between',span('gh-line',`Dia ${view.day} · marco ${view.reached} de ${view.list.length}`),
+        button('gh-pill'+(view.open?' yellow':''),'Tudo liberado (teste)',()=>{m.open(!view.open);render();},view.open?'Tudo liberado (teste): ligado':'Tudo liberado (teste): desligado')),
+      el('div',{style:'overflow-y:auto;display:flex;flex-direction:column;gap:8px'},...view.list.map((s,i)=>{
+        const next=i===view.reached;
+        return div('gh-box',div('gh-boxhead',span('gh-boxtitle',`${s.done?'✓ ':''}${i+1}. ${s.name}`),span('gh-count',s.done?'':s.soon?'em breve':s.day>view.day?`a partir do dia ${s.day}`:'')),
+          ...(next&&!s.soon?[...s.goals.map(g=>div('gh-line small',`${g.have>=g.count?'✓':'○'} ${g.label} (${g.have}/${g.count})${g.required?' · obrigatório':''}`)),
+            s.choose!==undefined?div('gh-line small',`Dos que não são obrigatórios, bastam ${s.choose}.`):null]:[]));
+      })));
+  };
   const shopView=()=>{
-    const store=host.store(),deal=shop!,currency=host.economy.currencies.find(c=>c.id===deal.currency)!;
+    const store=host.store(),deal=host.shopNow?.(shop!)??shop!,currency=host.economy.currencies.find(c=>c.id===deal.currency)!;
     // Selling pays the first currency, so only shops that deal in it buy from the player.
     const buysToo=host.economy.currencies[0].id===deal.currency;
     if(!buysToo)shopTab='buy';
     if(shopTab==='home'&&host.houses){
-      const houses=host.houses,forSale=houses.catalog().items.filter(i=>!i.needsArt||hasArt(i.id)),pick=forSale[Math.max(0,Math.min(chosen,forSale.length-1))],have=houses.stock()[pick.id]??0,coins=store.money[deal.currency]??0;
+      const houses=host.houses,forSale=houses.catalog().items.filter(i=>!i.locked&&(!i.needsArt||hasArt(i.id))),pick=forSale[Math.max(0,Math.min(chosen,forSale.length-1))],have=houses.stock()[pick.id]??0;
+      const paidIn=host.economy.currencies.find(c=>c.id===pick.currency)??currency,coins=store.money[paidIn.id]??0;
       const pay=button('gh-pill yellow','Comprar',()=>guard(()=>houses.buy(pick.id)));
       return windowBox(deal.title,
         tabs([['buy','Comprar'],['sell','Vender'],['home','Casa']],shopTab,id=>{shopTab=id;chosen=0;notice='';}),
         div('gh-split',
-          div('gh-left',div('gh-between',span('',currency.name),span('gh-price',coinOf(currency),String(coins))),
-            el('div',{className:'gh-grid',style:'gap:10px;overflow-y:auto'},...forSale.map((i,n)=>{const b=button('gh-cell'+(i===pick?' picked':''),`${i.name} — ${i.price}`,()=>{chosen=n;notice='';render();},itemThumb(i.id,0,i.place==='rug'),span('gh-n',String(i.price)));b.dataset.key='home:'+i.id;return b;}))),
-          div('gh-detail',itemThumb(pick.id,0,pick.place==='rug'),span('gh-name',pick.name),div('gh-line',coinOf(currency),`${pick.price} ${currency.name}`),coins<pick.price?off(pay):pay,
-            div('gh-line small',coins<pick.price?'Dinheiro insuficiente':`Você tem ${have} no Inventário`))));
+          div('gh-left',div('gh-between',span('',paidIn.name),span('gh-price',coinOf(paidIn),String(coins))),
+            el('div',{className:'gh-grid',style:'gap:10px;overflow-y:auto'},...forSale.map((i,n)=>{const b=button('gh-cell'+(i===pick?' picked':''),`${i.name} — ${i.price}`,()=>{chosen=n;notice='';render();},itemThumb(i.id,0,i.place==='rug'),span('gh-n',...(i.currency?[coinOf(host.economy.currencies.find(c=>c.id===i.currency))]:[]),String(i.price)));b.dataset.key='home:'+i.id;return b;}))),
+          div('gh-detail',itemThumb(pick.id,0,pick.place==='rug'),span('gh-name',pick.name),div('gh-line',coinOf(paidIn),`${pick.price} ${paidIn.name}`),coins<pick.price?off(pay):pay,
+            div('gh-line small',coins<pick.price?(pick.currency?paidIn.name+' insuficientes':'Dinheiro insuficiente'):`Você tem ${have} no Inventário`))));
     }
     const money=store.money[deal.currency]??0,selling=shopTab==='sell';
     const mine=Object.entries(store.inventory).filter(([id])=>item(id).price);
@@ -449,8 +475,10 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       if(!total)return [span('gh-line','Nada para vender.')];
       if(selling){
         const [id,n]=mine[chosen],it=item(id);
+        const room=host.shopRoom?.(id),most=room?Math.min(n,room.left):n;
+        const notes=[room?.last?'A última não se vende.':'',room?.daily!==undefined?`Hoje a Loja ainda compra ${room.daily}.`:'',room?.till!==undefined?`Caixa da Loja hoje: ${room.till}.`:''].filter(Boolean);
         return [itemArt(it.id,true),span('gh-name',it.name),div('gh-line',`${n} unidades · `,coinOf(currency),String(it.price)),
-          div('gh-sell',stepper('item:'+id,n),sellButton(id,n,it.price!))];
+          div('gh-sell',most>0?stepper('item:'+id,most):null,sellButton(id,n,it.price!)),...notes.map(t=>div('gh-line small',t))];
       }
       const offer=deal.offers[chosen],it=item(offer.item),fits=(s:Side)=>(store[s][offer.item]??0)>0||slotsUsed(store[s])<host.economy[s].slots;
       const to:Side=fits('inventory')?'inventory':'warehouse';
@@ -569,13 +597,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     bars.className='gh-bars'+(ordering?' dim':'');
     bars.replaceChildren(
       div('gh-group left',((b)=>{b.classList.toggle('gh-has-points',list.some(p=>p.points));return b;})(roundButton('people',people_,()=>open('people'),String(list.length))),roundButton('bag','Inventário',()=>open('inventory')),roundButton('map','Mapa',host.map?()=>open('map'):undefined)),
-      div('gh-group right',roundButton('routines','Rotinas',undefined),roundButton('hammer','Construir',builder?()=>builder.open():undefined),roundButton('shop','Loja',host.economy.shop?()=>{shop=host.economy.shop;shopTab='buy';chosen=0;open('shop');}:undefined)));
+      div('gh-group right',roundButton('routines','Rotinas',undefined),...(host.milestones?.view()?[roundButton('sprout','Marcos',()=>open('marcos'))]:[]),roundButton('hammer','Construir',builder?()=>builder.open():undefined),roundButton('shop','Loja',host.economy.shop?()=>{shop=host.economy.shop;shopTab='buy';chosen=0;open('shop');}:undefined)));
     card.hidden=!selected||!!screen||!!ordering||!!giving;
     inHand.hidden=!giving||gift&&giveAmount<2;inHand.classList.toggle('gift',gift);if(giving)inHand.replaceChildren(...(gift?[]:[itemArt(giving)]),...(giveAmount>1?[span('gh-n',String(giveAmount))]:[]));
     if(selected){
       const busy=(selected.progress??0)>0,best=[...selected.skills].sort((a,b)=>b.xp-a.xp)[0];
       card.replaceChildren(
-        div('gh-between',span('gh-cardname',selected.name,icon(mood(selected),24),host.rename?button('gh-rename','Renomear',()=>askRename(selected.id,selected.name),'✎'):null),span('gh-level',icon(trades.find(t=>t[0]===best?.id)?.[2]??'sprout',22,'var(--gk-good-dark)'),String(best?.level??0))),
+        div('gh-between',span('gh-cardname',selected.name,icon(mood(selected),24),span('gh-why',why(selected)),host.rename?button('gh-rename','Renomear',()=>askRename(selected.id,selected.name),'✎'):null),span('gh-level',icon(trades.find(t=>t[0]===best?.id)?.[2]??'sprout',22,'var(--gk-good-dark)'),String(best?.level??0))),
         ...(selected.tasks?.length?[div('gh-tasks',...selected.tasks.map((t,i)=>taskSlot(selected.id,t,!i,true)),
           ...Array.from({length:Math.max(0,(selected.slots??3)-selected.tasks.length)},(_,i)=>i?span('gh-task free'):button('gh-task add','Nova ordem',askMore,icon('plus',24))),
           (()=>{const at=selected.tasks!.findIndex(t=>t.id===taskPick);if(at<0)return null;
@@ -616,7 +644,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     layer.hidden=!screen;layer.classList.toggle('frosted',screen==='shelter'||screen==='pause'||screen==='settings'||screen==='keys'||screen==='house'||screen==='room');
     decor.hidden=!decorating||!!screen;decor.classList.toggle('top',!!decorating&&!!host.houses?.low(decorating));decor.replaceChildren(...(decorating&&!screen&&host.houses?decorBar(host.houses,decorating,endDecor,()=>{drawn='';render();}):[]));
     if(screen){
-      const box=screen==='map'&&host.map?mapWindow(host.map,close,()=>{drawn='';render();},notice):screen==='pause'&&host.menu?pauseWindow(host.menu,close,()=>open('settings'),notice):screen==='settings'?settingsWindow(close,render,notice,()=>open('keys')):screen==='house'&&host.houses?houseWindow(host.houses,person,close,()=>{drawn='';render();},where=>{if(where==='room'){openHouse();screen='room';drawn='';render();}else{const id=person;openHouse();screen=undefined;decorating=id;host.release();drawn='';render();}}):screen==='room'&&host.houses?roomWindow(host.houses,person,()=>{openHouse();screen='house';drawn='';render();},()=>{drawn='';render();}):screen==='shelter'?shelterView():screen==='keys'?keysWindow(()=>{cancelRebind();open('settings');},()=>{drawn='';render();},applyKeys):screen==='recycle'?recycleView():screen==='plant'?plantView():screen==='cook'?cookView():screen==='shop'?shopView():screen==='inventory'?inventory():screen==='warehouse'?warehouse():screen==='people'?people():screen==='bag'?bag():screen==='rest'?rest():sheet();
+      const box=screen==='map'&&host.map?mapWindow(host.map,close,()=>{drawn='';render();},notice):screen==='pause'&&host.menu?pauseWindow(host.menu,close,()=>open('settings'),notice):screen==='settings'?settingsWindow(close,render,notice,()=>open('keys')):screen==='house'&&host.houses?houseWindow(host.houses,person,close,()=>{drawn='';render();},where=>{if(where==='room'){openHouse();screen='room';drawn='';render();}else{const id=person;openHouse();screen=undefined;decorating=id;host.release();drawn='';render();}}):screen==='room'&&host.houses?roomWindow(host.houses,person,()=>{openHouse();screen='house';drawn='';render();},()=>{drawn='';render();}):screen==='shelter'?shelterView():screen==='keys'?keysWindow(()=>{cancelRebind();open('settings');},()=>{drawn='';render();},applyKeys):screen==='recycle'?recycleView():screen==='plant'?plantView():screen==='cook'?cookView():screen==='marcos'&&host.milestones?marcosView():screen==='shop'?shopView():screen==='inventory'?inventory():screen==='warehouse'?warehouse():screen==='people'?people():screen==='bag'?bag():screen==='rest'?rest():sheet();
       layer.replaceChildren(box,button('gh-escape','Voltar',close,span('gh-key light','B'),icon('close',22,'#fff')));
       const all=Array.from(layer.querySelectorAll<HTMLElement>('button:not(:disabled)'));
       (all.find(b=>(b.dataset.key??b.getAttribute('aria-label'))===focusKey)??layer.querySelector<HTMLElement>('.gh-cell:not(.empty),.gh-face[role=button]')??all[0])?.focus({preventScroll:true,focusVisible:keyboard} as FocusOptions);

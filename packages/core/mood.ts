@@ -1,0 +1,45 @@
+/** What moves the mood besides hunger, tiredness, gifts and the cold. It never touches trust.
+ * Counters live in the resident's `states`, so they survive saving. Pure rules; hours are game hours. */
+export const CONTENT=750,UPSET=400;
+/** The bad causes together never take more than this (the cold is apart). */
+const BAD_CAP=200;
+export type Cause='bed'|'rain'|'overwork'|'talent'|'fire';
+export type MoodEvent={cause:Cause;kind:'warn'|'start'|'end'};
+export type MoodInput={day:number;hour:number;asleep:boolean;free:boolean;
+  /** Working on the trade it is best at. */ talent:boolean;
+  /** Working out in the rain. */ wet:boolean;storm:boolean;
+  /** Under a roof or by a fire: dries off. */ sheltered:boolean;
+  /** Spending a free evening by the fire. */ byFire:boolean;
+  /** What rain does to this one; negative is dislike. */ rain:number};
+export type Mood={shift:number;causes:Cause[];events:MoodEvent[]};
+/** The mood change a night on a bed of this comfort leaves until noon. */
+export const bedShift=(comfort:number)=>comfort<=-100?-50:comfort<=0?0:comfort>=100?100:50;
+export function stepMood(s:Record<string,string>,i:MoodInput):Mood{
+  const num=(k:string)=>Number(s[k]??0),set=(k:string,v:number)=>{s[k]=String(Math.round(v*1000)/1000);};
+  const events:MoodEvent[]=[],was=new Set((s.m_on??'').split(',').filter(Boolean));
+  const dt=s.m_h===undefined?0:Math.min(1,(i.hour-num('m_h')+24)%24);set('m_h',i.hour);
+  if(s.m_day===undefined){set('m_day',i.day);}
+  else if(num('m_day')!==i.day){
+    // A day with under an hour to itself counts as one of only work.
+    set('m_streak',num('m_free')<1?num('m_streak')+1:0);set('m_day',i.day);set('m_free',0);set('m_wet',0);
+    if(num('m_streak')===2)events.push({cause:'overwork',kind:'warn'});
+  }
+  if(i.free&&!i.asleep){set('m_free',num('m_free')+dt);if(num('m_free')>=6)set('m_streak',0);}
+  if(i.sheltered)set('m_wet',0);
+  else if(i.wet){const before=num('m_wet');set('m_wet',before+dt);if(i.rain<0&&before<.5&&before+dt>=.5)events.push({cause:'rain',kind:'warn'});}
+  if(i.byFire)set('m_fire',i.day);
+  const values:[Cause,number][]=[
+    ['bed',i.hour<12&&!i.asleep?num('m_bed'):0],
+    ['rain',num('m_wet')>1?(i.storm&&i.rain<0?i.rain*2:i.rain):0],
+    ['overwork',-Math.min(100,Math.max(0,num('m_streak')-2)*50)],
+    ['talent',i.talent?50:0],
+    ['fire',s.m_fire!==undefined&&i.day-num('m_fire')<=1?50:0]];
+  let good=0,bad=0;const causes:Cause[]=[];
+  for(const [cause,v] of values){
+    if(!v){if(was.has(cause))events.push({cause,kind:'end'});continue;}
+    if(v>0)good+=v;else bad-=v;
+    causes.push(cause);if(!was.has(cause))events.push({cause,kind:'start'});
+  }
+  s.m_on=causes.join(',');
+  return {shift:good-Math.min(BAD_CAP,bad),causes,events};
+}

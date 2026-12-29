@@ -27,6 +27,9 @@ export const dailyRoutineSchema=z.strictObject({wake:hour,sleep:hour,/** Some ni
   rain:z.enum(['stay','home','watch']),rainSays:line.optional(),wakeSays:z.array(line).max(8).optional(),
   /** What an order costs while asleep: mood, or just slowness. */ woken:z.enum(['upset','sleepy']),
   /** Ground avoided while another way exists. */ avoid:id.optional(),/** Looks a finished job over before leaving. */ checks:line.optional(),
+  /** How this one feels and says things. */ mood:z.strictObject({/** What working in the rain does to it, on a mood of 0 to 1000. */ rain:int.min(-200).max(200).optional(),
+    /** Sound it whistles when content, under the game's media. */ whistle:z.string().max(120).optional(),
+    says:z.partialRecord(z.enum(['content','upset','bed','rain','rainSoon','rainEnd','overwork','overworkSoon','overworkEnd','talent','fire','cold']),line).optional()}).optional(),
   /** Balloon at the start of a job of this kind. */ asks:z.strictObject({interaction:id}).optional()});
 export const dailySchema=z.strictObject({places:z.record(id,placeSchema),routines:z.record(id,dailyRoutineSchema),
   /** At night nobody strays further than this from home, or from where they are: beds and campfires beyond it do not count. */
@@ -63,6 +66,7 @@ export type DailyActor={id:string;/** Routine and bonds are by character. */ who
 export type DailyWorld={hour:number;day:number;weather:Weather;map:Scene;collision:Collision;occupied:ReadonlySet<string>;actors:readonly DailyActor[];
   /** Things on the map anyone may sleep on, and how each is. Absent in a game without needs: people sleep where they stand. */ beds?():{cell:Point;comfort:number}[];
   /** Woke up on its own after sleeping on something. */ rested?(id:string,comfort:number):void;
+  /** Content and upset change who it talks to and where it sits. */ feeling?(id:string):'content'|'upset'|undefined;
   /** Whether the night is cold for this one. */ cold?(id:string,cold:boolean):void;
   /** Bedtime and nothing to sleep on. */ sleepless?(id:string):void;
   /** Cells of a place on this map. */ spots(place:string):Point[];bond(a:string,b:string):BondId;
@@ -74,6 +78,12 @@ export class DailyLife{
   private config:Daily;
   constructor(config:Daily){this.config=config;}
   private mind(k:string){let m=this.minds.get(k);if(!m)this.minds.set(k,m={clock:0,turns:0,asleep:false,balloonLeft:0,label:''});return m;}
+  /** A word over the head, for something it feels. */
+  express(k:string,text:string){const m=this.mind(k);if(!m.asleep)this.say(m,'text',12,text);}
+  /** Spending time at a campfire of its own choice. */
+  atFire(k:string){const m=this.minds.get(k);return !!m&&!m.asleep&&m.left!==undefined&&!!m.act?.at.some(p=>this.config.places[p]?.objectType==='campfire');}
+  /** Under its own roof or by a fire: warm, and dry. */
+  sheltered(k:string,a:DailyActor,w:DailyWorld){return !!this.minds.get(k)?.inside||this.warm(a,w)&&this.fires().length>0;}
   /** What the screen shows for a character. */
   view(k:string){const m=this.minds.get(k);return m&&{label:m.label,balloon:m.balloon,inside:m.inside,asleep:m.asleep,awake:!!m.awake,slow:!!m.slow};}
   has(who:string){return !!this.config.routines[who];}
@@ -193,7 +203,9 @@ export class DailyLife{
     const list=periodAt(r,w.hour).activities,total=list.reduce((s,x)=>s+(x.weight??1),0);
     let roll=hash(`${a.id}:act:${++m.turns}`)*total;
     const act=list.find(x=>(roll-=x.weight??1)<0)??list[0];
-    const spot=this.pick(a,m,w,act.at,act.apart??0);
+    // Only the upset keep to themselves: by the fire they sit away from the others.
+    const apart=w.feeling?.(a.id)==='upset'?act.apart??(act.at.some(p=>this.config.places[p]?.objectType==='campfire')?2:0):0;
+    const spot=this.pick(a,m,w,act.at,apart);
     let goal=spot?.cell;
     for(let i=0;!goal&&i<8;i++){
       const p={x:a.cell.x+Math.floor(hash(`${a.id}:x:${m.turns}:${i}`)*13)-6,y:a.cell.y+Math.floor(hash(`${a.id}:y:${m.turns}:${i}`)*13)-6};
@@ -224,7 +236,8 @@ export class DailyLife{
       if(a.id>=b.id||taken.has(a.id)||taken.has(b.id)||near(a.cell,b.cell)>30)continue;
       const pair=a.id+'|'+b.id;
       if(this.n-(this.met.get(pair)??-1e9)<300)continue;
-      const chance=Math.max(MEET[w.bond(a.who,b.who)],MEET[w.bond(b.who,a.who)]);
+      const eager=(x:DailyActor)=>{const f=w.feeling?.(x.id);return f==='content'?1.3:f==='upset'?.3:1;};
+      const chance=Math.max(MEET[w.bond(a.who,b.who)],MEET[w.bond(b.who,a.who)])*eager(a)*eager(b);
       // Passing close by is when most talks start.
       if(hash(pair+':'+this.n)>=chance*(near(a.cell,b.cell)<=4?.6:.15))continue;
       taken.add(a.id);taken.add(b.id);this.met.set(pair,this.n);

@@ -25,6 +25,8 @@ export const buildingSchema=z.strictObject({
   pack:id,prop:id,
   /** Screen opened by clicking the finished building. */
   opens:z.enum(['warehouse']).optional(),
+  /** A small store (a chest): so many places, instead of a whole warehouse. */
+  slots:int.min(1).max(999).optional(),
   /** Turns these items into others and into money by itself, one at a time, with nobody working there. */
   recycle:z.strictObject({
     /** Game hours each unit takes. */ hours:z.number().min(.01).max(48),

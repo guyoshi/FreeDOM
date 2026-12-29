@@ -1,7 +1,8 @@
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
+import {advance,available,everythingOpen,milestoneStateSchema,newMilestones,onSale,type Goal,type MilestoneState} from './milestones.ts';
 import {cellsNear,felledSchema,happens,lies,pickCells,yields,fullMoon} from './renewal.ts';
 import type {Felled} from './renewal.ts';
-import {accepts,buy,newStore,sell,storeSchema,transfer,exchange,remapItemCounts} from './storage.ts';
+import {accepts,buy,newStore,sellRoom,sellToday,storeSchema,transfer,exchange,remapItemCounts} from './storage.ts';
 import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
 import {actHouse,houseCatalog,readHouses,itemOf,newHouse,noHouses,HOUSE_PATH,buyHouseItem,dropHouse} from './houses.ts';
 import type {HouseAction,Houses} from './houses.ts';
@@ -27,6 +28,7 @@ import {fogGrid,fogStateSchema,inFog} from './fog.ts';
 import type {FogArea,FogState} from './fog.ts';
 import type {Collision} from './collision.ts';
 import {weatherAt,isNight} from './weather.ts';
+import {CONTENT,UPSET,bedShift,stepMood} from './mood.ts';
 import {dateOf} from './calendar.ts';
 import type {GameDate} from './calendar.ts';
 import {newStorm,stormTick} from './lightning.ts';
@@ -77,7 +79,7 @@ export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order'
 const isDish=(i:{id:string})=>i.id.startsWith('receita');
 /** How long a campfire glows after it goes out, in turns of the game. */
 const EMBER_BEATS=200;
-export type GameSave={schemaVersion:1;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;tasks?:Tasks;breaks?:Breaks;away?:string[];visits?:Visits;fog?:FogState;houses?:Houses;recycling?:Recycling;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;milestones?:MilestoneState;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;tasks?:Tasks;breaks?:Breaks;away?:string[];visits?:Visits;fog?:FogState;houses?:Houses;recycling?:Recycling;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 /** Scenery that counts as a flower or mushroom. */
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
@@ -106,6 +108,7 @@ export class Game{
   /** What the player asked of each resident, first to last, and who was let off for a while. */
   private duties:Tasks={};private breaks:Breaks={};
   private progress:Progress={xp:0,done:{}};
+  private milestones:MilestoneState=newMilestones();private idleTicks=0;
   private marks:{id:string;mapId:string;x:number;y:number}[]=[];
   private raised=new Set<string>();
   private recycling:Recycling={};
@@ -170,6 +173,7 @@ export class Game{
       if(saved.fog)this.fogState=fogStateSchema.parse(saved.fog);
       this.duties=tasksSchema.parse(saved.tasks??{});this.breaks=breaksSchema.parse(saved.breaks??{});
       if(saved.progress)this.progress=progressSaveSchema.parse(saved.progress);
+      if(saved.milestones)this.milestones=milestoneStateSchema.parse(structuredClone(saved.milestones));
       this.marks=(saved.pins??[]).map(p=>({id:String(p.id),mapId:String(p.mapId),x:Math.trunc(p.x),y:Math.trunc(p.y)}));
       if(typeof saved.hour==='number'&&saved.hour>=0&&saved.hour<24)this.routineHour=saved.hour;
       this.carried=structuredClone(saved.residents??{});
@@ -507,7 +511,24 @@ export class Game{
   }
   sellItem(from:Side,item:string,count:number){
     if(!this.project.economy)throw Error('Este projeto não tem inventário.');
-    this.store=sell(this.store!,this.stocked(),from,item,count);
+    const last=this.kept(item);
+    if(last!==undefined&&count>=last)throw Error('Esta é a sua última: não dá para vender.');
+    this.store=sellToday(this.store!,this.stocked(),from,item,count,this.changes.day,this.characters().length);
+  }
+  /** How many of a kept group the player owns, anywhere; nothing for items that may all be sold. */
+  private kept(item:string):number|undefined{
+    const items=this.project.economy?.items,group=items?.find(i=>i.id===item)?.keep;if(!group||!this.store)return;
+    const same=new Set(items!.filter(i=>i.keep===group).map(i=>i.id));
+    const bags=new Map<string,Record<string,number>>(Object.entries(this.carried).map(([id,a])=>[id,a.inventory??{}]));
+    for(const sim of this.sims.values())for(const [id,a] of Object.entries(sim.state().agents))bags.set(id,a.inventory??{});
+    return [this.store.inventory,this.store.warehouse,...bags.values()].reduce((n,c)=>n+Object.entries(c).reduce((m,[id,q])=>m+(same.has(id)?q:0),0),0);
+  }
+  /** What the shop screen shows about selling an item today. */
+  shopRoom(item:string):{left:number;till?:number;daily?:number;last?:boolean}{
+    if(!this.store||!this.project.economy)return {left:0};
+    const room=sellRoom(this.store,this.project.economy,item,this.changes.day,this.characters().length),owned=this.kept(item);
+    if(owned===undefined)return room;
+    return {...room,left:Math.max(0,Math.min(room.left,owned-1)),last:owned<=1};
   }
   private stock(mapId?:string):Stock|undefined{
     const e=this.project.economy;if(!e)return undefined;
@@ -758,15 +779,51 @@ export class Game{
       face:(id,dir)=>{this.faces.set(this.mapId+':'+id,dir);},
       sleeping:id=>{this.sim.asleep.add(id);if(need&&this.sim.agentState(id)){const rule=this.rules.attributes.find(r=>r.id===need.energy)!;this.sim.changeAttribute(id,need.energy,Math.ceil(rule.max/600)+1,true);}},
       ...(need?{beds:()=>{const beds=need.rest.beds??{[need.rest.objectType]:0};return (map.objects??[]).flatMap(o=>o.type in beds&&!o.id.startsWith('casa-')?[{cell:{x:o.x,y:o.y},comfort:beds[o.type]}]:[]);},
-        rested:(id:string,comfort:number)=>{if(comfort)this.sim.feel(id,comfort>0?'cheer':'upset',Math.abs(comfort));},
+        rested:(id:string,comfort:number)=>{const s=this.sim.agentState(id);if(s)this.sim.setState(id,'m_bed',String(bedShift(comfort)));},
         sleepless:(id:string)=>{if((this.sim.agentState(id)?.attributes.upset??0)<300)this.sim.feel(id,'upset',2);}}:{}),
       cold:(id,cold)=>{if(cold&&need)this.sim.cold.add(id);},
+      feeling:id=>{const m=this.moods.get(id);return m===undefined?undefined:m>=CONTENT?'content':m<UPSET?'upset':undefined;},
       woke:(id,cost)=>{if(cost==='upset')this.sim.feel(id,'upset',120);},
       cheer:id=>this.sim.feel(id,'cheer',60)};
     this.sim.asleep.clear();this.sim.cold.clear();
     this.daily.tick(world);
+    if(need)this.feelings(world,open);
     for(const a of actors){if(this.daily.view(a.id)?.slow)this.sim.sleepy.add(a.id);else this.sim.sleepy.delete(a.id);}
   }
+  /** Each one's mood after this turn: causes come and go, and it shows when it changes. */
+  private feelings(w:DailyWorld,open:readonly {status:string;progress:number;assignee?:string;input:{agentId?:string}}[]){
+    const daily=this.daily!,exposed=w.map.weatherExposed!==false;
+    for(const a of w.actors){
+      const states=this.sim.statesOf(a.id),rules=this.project.daily?.routines[a.who];if(!states||!rules)continue;
+      const asleep=!!daily.view(a.id)?.asleep,working=open.some(o=>o.status==='active'&&o.progress>0&&(o.assignee??o.input.agentId)===a.id);
+      const sheltered=daily.sheltered(a.id,a,w),next={...states};
+      const mood=stepMood(next,{day:w.day,hour:w.hour,asleep,free:a.free,
+        talent:working&&!!this.sim.talents[a.id]&&this.sim.doing.get(a.id)===this.sim.talents[a.id],
+        wet:working&&exposed&&w.weather!=='clear',storm:w.weather==='storm',sheltered,byFire:daily.atFire(a.id),rain:rules.mood?.rain??-50});
+      for(const [k,v] of Object.entries(next))if(states[k]!==v)this.sim.setState(a.id,k,v);
+      this.sim.moodShift.set(a.id,{shift:mood.shift,causes:mood.causes});
+      const value=this.sim.moodNow(a.id),before=this.moods.get(a.id),says=rules.mood?.says??{};
+      this.moods.set(a.id,value);
+      const word=(icon:string,key:keyof typeof says)=>daily.express(a.id,says[key]?icon+' '+says[key]:icon);
+      // Why, before how: the player gets to link one with the other.
+      for(const e of mood.events){
+        if(e.cause==='rain')word(e.kind==='end'?'☀️':'🌧️',e.kind==='warn'?'rainSoon':e.kind==='end'?'rainEnd':'rain');
+        else if(e.cause==='overwork')word(e.kind==='end'?'😌':'🔨',e.kind==='warn'?'overworkSoon':e.kind==='end'?'overworkEnd':'overwork');
+        else if(e.kind==='start'&&e.cause==='bed'&&mood.shift<0)word('🛏️','bed');
+        else if(e.kind==='start'&&(e.cause==='talent'||e.cause==='fire')&&says[e.cause])word(e.cause==='fire'?'🔥':'⭐',e.cause);
+      }
+      if(before===undefined||asleep)continue;
+      if(value>=CONTENT&&before<CONTENT){
+        word('❤️','content');
+        const now=w.day*24+w.hour,whistle=rules.mood?.whistle;
+        if(now-Number(states.m_whistled??-99)>=2){this.sim.setState(a.id,'m_whistled',String(now));this.moodCues.push({id:a.id,...(whistle?{whistle}:{})});}
+      }else if(value<UPSET&&before>=UPSET)word('💢','upset');
+    }
+    this.sim.doing.clear();
+  }
+  private moods=new Map<string,number>();private moodCues:{id:string;whistle?:string}[]=[];
+  /** Who just became content, for the sound of it. Each is given once. */
+  takeMoodCues(){return this.moodCues.splice(0);}
   /** Balloon over a character: its daily life, or the word it has before a job. */
   private balloonOf(id:string,e:{model?:string}|undefined,progress:number,label:string){
     const view=this.daily?.view(id);
@@ -971,6 +1028,8 @@ export class Game{
     this.liveNature(events);
     this.beat++;
     this.taskTick(events);
+    this.discover(events);
+    this.achieve(events);
     this.learn(events);
     if(this.clock?.enabled)this.clock.hour=advanceHour(this.clock.hour,TICK_MS,this.clock.dayLengthMs);
     else if(!this.clock)this.routineHour=advanceHour(this.routineHour,TICK_MS,(this.project.routine??defaultRoutine).dayLengthMs);
@@ -1024,7 +1083,10 @@ export class Game{
         const lying=(map.packProps??[]).filter(p=>p.pack===pack&&p.prop===prop).length,count=Math.min(rule.perNight*bright,rule.max*bright-lying);
         if(count<=0)continue;
         const free:number[]=[];for(let i=0;i<width*map.height;i++)if(lies(rule.on,map.materials?.[i])&&!map.overlays?.[i]&&!used.has(i)&&walls.mask(i%width,Math.floor(i/width))===0)free.push(i);
-        const seed=this.project.id+':'+raw.id+':night:'+this.changes.day+':'+n,cells=pickCells(seed,free,count);if(!cells.length)continue;
+        // Coins and shells are only left where the fog has opened, so they can be reached.
+        const fogs=rule.money?this.fogClosed(raw.id).map(f=>fogGrid(f,width,map.height)):[];
+        const open=fogs.length?free.filter(i=>!fogs.some(f=>inFog(f,i%width,Math.floor(i/width)))):free;
+        const seed=this.project.id+':'+raw.id+':night:'+this.changes.day+':'+n,cells=pickCells(seed,open,count);if(!cells.length)continue;
         const into=this.changes.maps[raw.id]??={off:[],removed:[],added:[],at:{}};
         cells.forEach((i,k)=>{used.add(i);(into.addedProps??=[]).push({id:'night-'+this.changes.day+'-'+n+'-'+k,pack,prop,x:i%width,y:Math.floor(i/width)});});
         changed=true;
@@ -1214,6 +1276,7 @@ export class Game{
   /** Why this building cannot go with its top-left corner here; empty when it can. */
   buildProblem(building:string,at:Point):string{
     const def=this.blueprint(building),map=this.map;if(!def)return 'Construção desconhecida.';
+    if(!this.unlockedBuilding(building))return `${def.name}: libera no marco ${this.milestoneRules!.buildings![building]}.`;
     if(def.max&&this.builds.filter(b=>b.building===building).length>=def.max)return `Limite de ${def.name}: ${def.max}.`;
     if(def.perResident&&this.builds.filter(b=>b.building===building).length>this.population())return `${def.name}: uma por morador. Espere chegar mais alguém.`;
     const most=this.project.settings?.limits?.buildings;if(most&&this.builds.length>=most)return `Limite de ${most} construções.`;
@@ -1284,7 +1347,11 @@ export class Game{
       name:this.blueprint(b.building)!.name,inside:this.blueprint(b.building)!.shelter!.inside,owner:this.houses.homes[b.id]?.owner}));
   }
   /** House models with this game's prices. */
-  get houseCatalog(){return houseCatalog(this.project.settings?.houses);}
+  get houseCatalog(){
+    const catalog=houseCatalog(this.project.settings?.houses),from=this.milestoneRules?.house;
+    return from?{...catalog,items:catalog.items.map(i=>available(this.milestoneRules,this.milestones,from[i.id])?i:{...i,locked:true})}:catalog;
+  }
+  private needMilestone(key:string){const from=this.milestoneRules?.house?.[key];if(!available(this.milestoneRules,this.milestones,from))throw Error('Libera no marco '+from+'.');}
   houseView(id:string){return {house:this.houses.homes[id]??newHouse(),stock:this.houses.stock,unlocked:this.houses.unlocked};}
   get houseStock(){return this.houses.stock;}
   /** Keeps a house as it is now; the returned call puts it and the house items back (decorating's cancel). */
@@ -1295,8 +1362,9 @@ export class Game{
   /** Residents who already have a house. */
   housed(){return Object.values(this.houses.homes).flatMap(h=>h.owner?[h.owner]:[]);}
   buyForHouse(item:string){
+    this.needMilestone(item);
     const store=this.store,currency=this.project.economy?.currencies[0]?.id;if(!store||!currency)throw Error('Este projeto não tem moedas.');
-    buyHouseItem(this.houses,item,{coins:()=>store.money[currency]??0,pay:n=>{store.money[currency]-=n;}},this.houseCatalog);
+    buyHouseItem(this.houses,item,{coins:c=>store.money[c??currency]??0,pay:(n,c)=>{store.money[c??currency]-=n;}},this.houseCatalog);
   }
   /** Removes a finished house. Its things are kept and half of what it cost to build comes back. */
   demolishHouse(id:string){
@@ -1311,17 +1379,19 @@ export class Game{
   houseAct(id:string,action:HouseAction){
     const b=this.builds.find(b=>b.id===id&&b.done),store=this.store,currency=this.project.economy?.currencies[0]?.id;
     if(!b||!this.blueprint(b.building)?.house||!store||!currency)throw Error('Essa casa não existe mais.');
+    if(action.type==='buy')this.needMilestone(action.item);
+    if(action.type==='buyPaint'&&!this.houses.unlocked.includes('paint:'+action.surface+':'+action.material))this.needMilestone(action.surface+':'+action.material);
     const catalog=this.houseCatalog,placing=action.type==='place'?itemOf(action.item,catalog.items):undefined;
     if(action.type==='place'&&placing?.solid&&placing.place==='yard'){
       const at={x:b.x+action.x,y:b.y+action.y};
       if(this.sim.state().world.entities.some(e=>e.x===at.x&&e.y===at.y))throw Error('Tem alguém aqui.');
     }
-    actHouse(this.houses,id,action,{coins:()=>store.money[currency]??0,pay:n=>{store.money[currency]-=n;},
+    actHouse(this.houses,id,action,{coins:c=>store.money[c??currency]??0,pay:(n,c)=>{store.money[c??currency]-=n;},
       material:item=>(store.inventory[item]??0)+(store.warehouse[item]??0),
       spend:(item,count)=>{const mine=Math.min(count,store.inventory[item]??0);store.inventory[item]=(store.inventory[item]??0)-mine;if(count>mine)store.warehouse[item]-=count-mine;}},catalog);
     this.remap();
   }
-  /** Used things go one by one through every recycling building; what comes out goes to the warehouse and the money to the till. */
+  /** Used things go one by one through every recycling building; what comes out goes to the warehouse (or the inventory) and the money to the till. */
   private recycle(events:GameEvent[]){
     const store=this.store;if(!store||!this.project.economy?.buildings?.some(b=>b.recycle))return;
     const done=new Set(events.flatMap(e=>e.type==='order.done'?[e.seq]:[]));
@@ -1338,9 +1408,10 @@ export class Game{
       job.progress=Math.min(1,job.progress+TICK_MS/(hour*rules.hours));
       if(job.progress<1)continue;
       // No room for what comes out: it waits, finished, until there is.
-      const after={...store.warehouse};
-      if(!rule.gives.every(g=>{const ok=accepts(after,this.warehouseSlots(),g.item);after[g.item]=(after[g.item]??0)+g.count;return ok;}))continue;
-      for(const g of rule.gives)store.warehouse[g.item]=(store.warehouse[g.item]??0)+g.count;
+      // A warehouse with no room (or not built yet) leaves it in the inventory.
+      const after={warehouse:{...store.warehouse},inventory:{...store.inventory}},room={warehouse:this.warehouseSlots(),inventory:this.project.economy!.inventory.slots};
+      if(!rule.gives.every(g=>{const side=(['warehouse','inventory'] as const).find(x=>accepts(after[x],room[x],g.item));if(side)after[side][g.item]=(after[side][g.item]??0)+g.count;return !!side;}))continue;
+      store.warehouse=after.warehouse;store.inventory=after.inventory;
       if(rule.money)store.money[rule.money.currency]=(store.money[rule.money.currency]??0)+rule.money.amount;
       job.progress=0;if(--job.queue[item]<=0)delete job.queue[item];
       if(!Object.keys(job.queue).length)delete this.recycling[site];
@@ -1446,11 +1517,11 @@ export class Game{
     if(state.day!==day){
       const map=this.map,c=this.changesOf(),free=this.freeCell(map);
       c.addedProps=natureDawn(this.project.id,rules,state,c.addedProps??[],day,{
-        hiveSpots:()=>(map.packProps??[]).flatMap(p=>{
+        hiveSpots:()=>!available(this.milestoneRules,this.milestones,this.milestoneRules?.nature?.hives)?[]:(map.packProps??[]).flatMap(p=>{
           if(!rules.hives.trees.includes(p.pack+':'+p.prop))return [];
           const at={x:p.x+1,y:p.y+1};return free(at)?[{...at,tree:p.id}]:[];
         }),
-        antCells:()=>{const out:Point[]=[];for(let y=2;y<map.height-2;y++)for(let x=2;x<map.width-2;x++)if(lies(rules.anthills.on,map.materials?.[y*map.width+x])&&free({x,y}))out.push({x,y});return out;}
+        antCells:()=>{const out:Point[]=[];if(!available(this.milestoneRules,this.milestones,this.milestoneRules?.nature?.anthills))return out;for(let y=2;y<map.height-2;y++)for(let x=2;x<map.width-2;x++)if(lies(rules.anthills.on,map.materials?.[y*map.width+x])&&free({x,y}))out.push({x,y});return out;}
       });
       this.remap();
     }
@@ -1796,8 +1867,10 @@ export class Game{
   }
   /** The shared stock's places: the project's number, once more for every warehouse built after the first. */
   warehouseSlots():number{
-    const base=this.project.economy?.warehouse.slots??0,built=this.builds.filter(b=>b.done&&this.blueprint(b.building)?.opens==='warehouse').length;
-    return base*Math.max(1,built);
+    const base=this.project.economy?.warehouse.slots??0,built=this.builds.filter(b=>b.done&&this.blueprint(b.building)?.opens==='warehouse').map(b=>this.blueprint(b.building)!);
+    // A project with chests has no storage until one of them, or a warehouse, is built.
+    if(!this.project.economy?.buildings?.some(b=>b.slots))return base*Math.max(1,built.length);
+    return built.reduce((n,def)=>n+(def.slots??base),0);
   }
   /** The economy as it stands now, for what moves things in and out of the stock. */
   private stocked(){const e=this.project.economy!;return {...e,warehouse:{...e.warehouse,slots:this.warehouseSlots()}};}
@@ -1833,6 +1906,66 @@ export class Game{
     const before=levelOf(rules,this.progress.xp);gain(rules,this.progress,kind,what);
     const after=levelOf(rules,this.progress.xp);return after>before?after:0;
   }
+  /** The first fish of each kind earns the reward the project sets for its rarity. */
+  private discover(events:GameEvent[]){
+    const rule=this.project.economy?.rewards?.firstCatch,store=this.store;if(!rule||!store)return;
+    const orders=this.sim.state().orders;
+    for(const e of events){
+      if(e.type!=='order.done')continue;
+      const o=orders.find(x=>x.seq===e.seq);if(o?.input.kind!=='fish')continue;
+      const who=o.assignee??o.input.agentId,caught=events.find(x=>x.type==='items.collected'&&x.entityId===who);
+      const id=caught?.type==='items.collected'?caught.items[0]?.item:undefined;
+      const def=id?this.project.economy!.items.find(i=>i.id===id):undefined;
+      if(!def||(store.caught??=[]).includes(def.id))continue;
+      store.caught.push(def.id);
+      store.money[rule.currency]=(store.money[rule.currency]??0)+rule[def.rarity??'comum'];
+    }
+  }
+  private get milestoneRules(){return this.project.settings?.milestones;}
+  /** Counts what was done and moves on to the next milestone when its goals are met. */
+  private achieve(events:GameEvent[]){
+    const rules=this.milestoneRules;if(!rules)return;
+    const state=this.milestones,done=events.flatMap(e=>e.type==='order.done'?[e.seq]:[]);
+    if(done.length){
+      const orders=this.sim.state().orders,tally=(name:string)=>{state.tally[name]=(state.tally[name]??0)+1;};
+      const foods=new Set((this.project.economy?.items??[]).filter(i=>i.eat).map(i=>i.id));
+      for(const seq of done){
+        const input=orders.find(x=>x.seq===seq)?.input;if(input?.kind!=='interact')continue;
+        if(input.interaction==='harvest'||input.interaction==='colher')tally('harvest');
+        const action=this.rules.objectTypes.flatMap(t=>t.interactions).find(i=>i.id===input.interaction),out=action?.recipe?action.gives[0]?.item:undefined;
+        if(out&&foods.has(out)){tally('dishes');if(!state.dishes.includes(out))state.dishes.push(out);}
+      }
+    }else if(!events.length&&++this.idleTicks%20)return;
+    advance(rules,state,g=>this.measure(g),this.changes.day);
+  }
+  private measure(goal:Goal):number{
+    const store=this.store,ids=new Set(goal.items??[]);
+    if(goal.kind==='built')return this.builds.filter(b=>b.done&&b.building===goal.of).length;
+    if(goal.kind==='residents')return this.characters().length;
+    if(goal.kind==='houses')return Object.values(this.houses.homes).filter(h=>h.level>=Number(goal.of??1)).length;
+    if(goal.kind==='species')return store?.caught?.length??0;
+    if(goal.kind==='dishes')return this.milestones.dishes.length;
+    if(goal.kind==='tally')return this.milestones.tally[goal.of??'']??0;
+    if(goal.kind==='placed')return this.planted.filter(p=>ids.has(p.item)).length;
+    return [store?.inventory??{},store?.warehouse??{}].reduce((n,c)=>n+Object.entries(c).reduce((m,[id,q])=>m+(ids.has(id)?q:0),0),0);
+  }
+  /** The milestones screen: each one with how far its goals are. */
+  milestoneView(){
+    const rules=this.milestoneRules;if(!rules)return;
+    const state=this.milestones,goal=(g:Goal,required:boolean)=>({label:g.label,have:Math.min(g.count,this.measure(g)),count:g.count,required});
+    return {reached:state.reached,open:everythingOpen(rules,state),day:this.changes.day,
+      list:rules.list.map((m,i)=>({name:m.name,day:m.day??0,soon:!!m.soon,done:i<state.reached,choose:m.choose,
+        goals:[...(m.required??[]).map(g=>goal(g,true)),...(m.optional??[]).map(g=>goal(g,false))]}))};
+  }
+  /** The testing switch: everything available, or only what was reached. */
+  openEverything(open:boolean){this.milestones.open=open;}
+  /** What the shop sells right now. */
+  shopNow<T extends {offers:{item:string}[]}>(shop:T):T{
+    const rules=this.milestoneRules;if(!rules)return shop;
+    const night=this.project.settings?.sky?isNight(this.hour,this.project.settings.sky):false,now={season:this.date?.season?.id,night,rain:this.weather!=='clear'};
+    return {...shop,offers:shop.offers.filter(o=>onSale(rules,this.milestones,o.item,now))};
+  }
+  unlockedBuilding(building:string){return available(this.milestoneRules,this.milestones,this.milestoneRules?.buildings?.[building]);}
   private learn(events:GameEvent[]){
     if(!this.project.settings?.progress)return;
     const orders=this.sim.state().orders;let reached=this.pendingLevel;this.pendingLevel=0;
@@ -2362,5 +2495,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:structuredClone(this.fogState)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp?{progress:structuredClone(this.progress)}:{}),...(Object.keys(this.duties).length?{tasks:structuredClone(this.duties)}:{}),...(Object.keys(this.breaks).length?{breaks:structuredClone(this.breaks)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{residents:structuredClone(this.carried)}:{}),/* An event's clock keeps its own hour. */...(this.clock?{}:{hour:this.hour}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:structuredClone(this.fogState)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp?{progress:structuredClone(this.progress)}:{}),...(this.project.settings?.milestones?{milestones:structuredClone(this.milestones)}:{}),...(Object.keys(this.duties).length?{tasks:structuredClone(this.duties)}:{}),...(Object.keys(this.breaks).length?{breaks:structuredClone(this.breaks)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{residents:structuredClone(this.carried)}:{}),/* An event's clock keeps its own hour. */...(this.clock?{}:{hour:this.hour}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

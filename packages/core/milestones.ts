@@ -1,0 +1,54 @@
+/** Story milestones: each one asks for a few things done and, once reached, unlocks buildings, shop offers and
+ *  things on the map. Pure data and rules (`settings.milestones`); the game feeds in what happened. */
+import * as z from 'zod';
+const id=z.string().min(1).max(80),text=z.string().min(1).max(160),int=z.number().int().min(0).max(1_000_000);
+const goal=z.strictObject({label:text,
+  /** What is counted: things built, people, items kept, things placed on the ground, a tally, houses at a level or kinds caught. */
+  kind:z.enum(['built','residents','stock','placed','tally','houses','species','dishes']),
+  count:int.min(1),/** Building for `built`, level for `houses`, tally name for `tally`. */ of:id.optional(),
+  /** Items counted together, for `stock` and `placed`. */ items:z.array(id).min(1).max(200).optional()});
+export type Goal=z.infer<typeof goal>;
+export const milestonesSchema=z.strictObject({
+  /** Testing: everything is available whatever was reached. The player may switch it in the game. */ open:z.boolean().optional(),
+  list:z.array(z.strictObject({name:text,
+    /** Not before this day of the game. */ day:int.optional(),required:z.array(goal).max(8).optional(),
+    optional:z.array(goal).max(8).optional(),/** How many of the optional ones are enough. */ choose:int.optional(),
+    /** Shown, but it cannot be reached yet. */ soon:z.boolean().optional()})).min(1).max(30),
+  /** The milestone (1 is the first) from which each thing is available; what is left out is always there. */
+  buildings:z.record(id,int).optional(),offers:z.record(id,int).optional(),house:z.record(id,int).optional(),
+  nature:z.strictObject({hives:int.optional(),anthills:int.optional()}).optional(),
+  /** Offers only sold at some moments: in these seasons, by day or night, or in the rain. */
+  when:z.record(id,z.strictObject({seasons:z.array(id).max(12).optional(),night:z.boolean().optional(),rain:z.boolean().optional()})).optional()
+});
+export type Milestones=z.infer<typeof milestonesSchema>;
+export const milestoneStateSchema=z.strictObject({reached:int.min(1),open:z.boolean().optional(),
+  tally:z.record(id,int),dishes:z.array(id).max(1000)});
+export type MilestoneState=z.infer<typeof milestoneStateSchema>;
+export const newMilestones=():MilestoneState=>({reached:1,tally:{},dishes:[]});
+export const everythingOpen=(rules:Milestones|undefined,state:MilestoneState)=>!rules||(state.open??rules.open??false);
+/** Whether something that starts at this milestone is available. */
+export const available=(rules:Milestones|undefined,state:MilestoneState,from:number|undefined)=>everythingOpen(rules,state)||!from||state.reached>=from;
+export type Moment={season?:string;night:boolean;rain:boolean};
+export function onSale(rules:Milestones|undefined,state:MilestoneState,item:string,now:Moment):boolean{
+  if(!rules||everythingOpen(rules,state))return true;
+  if(!available(rules,state,rules.offers?.[item]))return false;
+  const when=rules.when?.[item];if(!when)return true;
+  // Rain is one more chance for a seasonal thing, not one more condition.
+  if(when.rain&&now.rain)return true;
+  if(when.seasons&&!(now.season&&when.seasons.includes(now.season)))return false;
+  if(when.night!==undefined&&when.night!==now.night)return false;
+  return !when.rain||!!when.seasons;
+}
+/** Moves on while the next milestone is done; returns the names newly reached. */
+export function advance(rules:Milestones,state:MilestoneState,measure:(g:Goal)=>number,day:number):string[]{
+  const names:string[]=[],done=(g:Goal)=>measure(g)>=g.count;
+  for(let next=rules.list[state.reached];next&&!next.soon;next=rules.list[state.reached]){
+    const optional=next.optional??[],need=Math.min(next.choose??optional.length,optional.length);
+    if(day<(next.day??0)||!(next.required??[]).every(done)||optional.filter(done).length<need)break;
+    state.reached++;names.push(next.name);
+  }
+  return names;
+}
+/** What the milestones screen shows. */
+export type MilestonesView={reached:number;open:boolean;day:number;
+  list:{name:string;day:number;soon:boolean;done:boolean;choose?:number;goals:{label:string;have:number;count:number;required:boolean}[]}[]};

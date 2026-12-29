@@ -5,6 +5,7 @@ import {visitorsSchema} from './visit.ts';
 import {fogSchema} from './fog.ts';
 import {creatureSchema} from './wildlife.ts';
 import {natureSchema} from './nature.ts';
+import {milestonesSchema} from './milestones.ts';
 import {calendarSchema} from './calendar.ts';
 import {usesArtCollision} from './tags.ts';
 import * as z from 'zod';
@@ -89,6 +90,7 @@ export const projectSettingsSchema=z.strictObject({
   calendar:calendarSchema.optional(),
   houses:houseRulesSchema.optional(),
   nature:natureSchema.optional(),
+  milestones:milestonesSchema.optional(),
   /** Fruit supply that follows the population: without it every tree refills by itself. */
   harvest:z.strictObject({perResident:z.number().int().min(1).max(100),min:z.number().int().min(0).max(1000),perDay:z.number().int().min(1).max(100),
     perTree:z.number().int().min(1).max(32),restDays:z.number().min(0).max(60),nearRadius:z.number().int().min(1).max(500),nearShare:z.number().min(0).max(1)}).optional(),

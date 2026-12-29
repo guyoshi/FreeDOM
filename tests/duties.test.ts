@@ -85,7 +85,7 @@ test('the best bed free is taken, and how one wakes depends on it',()=>{
   const g=new Game(w.project,w.rules);run(g,120);assert.deepEqual(where(g),[14,2]);
   // A short night: down at 5 and up at 6.
   const mood=(comfort:number)=>{const q=make({hour:5,beds:{'tag-banco':comfort} as never});q.project.routine={startHour:5,dayLengthMs:24*60000};q.project.scene.entities[0]={id:'a',name:'A',x:10,y:4};
-    const n=new Game(q.project,q.rules);run(n,400,()=>n.hour>=6.05);const f=n.sim.state().agents.a.attributes;return (f.cheer??0)-(f.upset??0);};
+    const n=new Game(q.project,q.rules);run(n,400,()=>n.hour>=6.05);return Number(n.sim.state().agents.a.states.m_bed??0);};
   assert.ok(mood(-150)<0);assert.ok(mood(200)>0);
 });
 test('tired with nowhere to rest: takes no work until there is something',()=>{

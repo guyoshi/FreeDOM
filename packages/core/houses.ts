@@ -19,7 +19,7 @@ export const CHOICES:Record<'wall'|'roof'|'door'|'window'|'yard',Choice[]>={
   yard:[{id:'terra',name:'Terra'},{id:'pedras',name:'Pedras'}]
 };
 export const FREE_COLORS=3;
-export type Item={id:string;name:string;price?:number;w:number;h:number;place:'yard'|'floor'|'against'|'hang'|'rug';solid?:boolean;
+export type Item={id:string;name:string;price?:number;/** Not sold yet. */ locked?:boolean;/** Paid in this coin instead of the usual one. */ currency?:string;w:number;h:number;place:'yard'|'floor'|'against'|'hang'|'rug';solid?:boolean;
   /** Filters of the decorating screen. */ groups?:string[];/** Facings: 4 (front, right, back, left) or 2 (front, back). */ turns?:number;
   /** Listed only once its art file exists. */ needsArt?:boolean;
   /** Something to sleep on, and how it is: below 0 leaves one cross in the morning, above 0 glad. */ comfort?:number};
@@ -85,7 +85,7 @@ const itemSchema=z.strictObject({id:z.string().regex(/^[a-z0-9_]+$/).max(80),nam
   w:z.number().int().min(1).max(4),h:z.number().int().min(1).max(4),place:z.enum(['yard','floor','against','hang','rug']),
   /** Filters of the decorating screen. */ groups:z.array(z.enum(['Quarto','Sala','Cozinha','Banheiro','Enfeites'])).max(5).optional(),
   /** Something to sleep on: below 0 leaves one cross in the morning, above 0 glad. */ comfort:z.number().int().min(-1000).max(1000).optional(),
-  price:amount.optional(),/** Drawn facings, for things that turn. */ turns:z.union([z.literal(2),z.literal(4)]).optional()});
+  price:amount.optional(),currency:z.string().regex(/^[a-z0-9_-]+$/).max(80).optional(),/** Drawn facings, for things that turn. */ turns:z.union([z.literal(2),z.literal(4)]).optional()});
 /** A wall paper or floor of the game: a new one, or a basic one (same id) with another name or price.
  * Its picture is media/art/casas/parede_interna_<id>.png or piso_<id>.png; a new one is listed once that file exists. */
 const paintList=z.array(z.strictObject({id:z.string().regex(/^[a-z0-9_]+$/).max(40),name:z.string().min(1).max(80),price:amount.optional()}))
@@ -154,7 +154,7 @@ const BATH_KIT=[{item:'chuveiro',x:11,y:8},{item:'pia_banheiro',x:12,y:8},{item:
 const KIT=[...BATH_KIT,{item:'cama_simples',x:5,y:8},{item:'mesa_pequena',x:10,y:11}];
 export const newHouse=():House=>({level:1,plan:2,kit:KIT.map(s=>s.item),wall:'madeira',roof:'palha',door:'simples',window:'quadrada',yard:'terra',wallColor:'madeira',roofColor:'amarelo',doorColor:'vermelho',windowColor:'creme',decor:[],furniture:KIT.map(s=>({...s}))});
 /** Coins and materials of the game. */
-export type Wallet={coins:()=>number;pay:(coins:number)=>void;material:(item:string)=>number;spend:(item:string,count:number)=>void};
+export type Wallet={coins:(currency?:string)=>number;pay:(coins:number,currency?:string)=>void;material:(item:string)=>number;spend:(item:string,count:number)=>void};
 export type HouseAction=
   |{type:'owner';owner:string}|{type:'choose';part:keyof typeof CHOICES;id:string}
   |{type:'color';part:'wallColor'|'roofColor'|'doorColor'|'windowColor';id:string}
@@ -219,8 +219,9 @@ export function placeProblem(house:House,item:string,x:number,y:number,skip=-1,i
 }
 export function buyHouseItem(houses:Houses,item:string,wallet:Pick<Wallet,'coins'|'pay'>,catalog:HouseCatalog=houseCatalog()){
   const it=catalog.items.find(i=>i.id===item);if(!it)throw Error('Item desconhecido.');
-  if(wallet.coins()<it.price)throw Error(`Faltam ${it.price-wallet.coins()} moedas.`);
-  if(it.price)wallet.pay(it.price);houses.stock[item]=(houses.stock[item]??0)+1;
+  const have=wallet.coins(it.currency);
+  if(have<it.price)throw Error(`Faltam ${it.price-have} ${it.currency==='shells'?'conchas':'moedas'}.`);
+  if(it.price)wallet.pay(it.price,it.currency);houses.stock[item]=(houses.stock[item]??0)+1;
 }
 /** Takes a house down: its things go back to the player and whoever lived there has none. */
 export function dropHouse(houses:Houses,id:string){

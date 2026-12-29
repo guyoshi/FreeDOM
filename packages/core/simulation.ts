@@ -4,6 +4,7 @@ import {beside} from './construction.ts';
 import type {Taste} from './social.ts';
 import type {Area} from './construction.ts';
 import {usesArtCollision} from './tags.ts';
+import {CONTENT,UPSET} from './mood.ts';
 import {COLD,LOW,PECKISH,RESTED,addFeeling,addTrust,moodOf,spend,trustOf} from './needs.ts';
 import {BAG_SLOTS,biting,CAST_TICKS,FISH_SKILL,MAX_CASTS,REEL_TICKS,castTicks,catches,catchSpecies} from './fishing.ts';
 import type {FishingPhase,Surroundings} from './fishing.ts';
@@ -77,7 +78,7 @@ export class Simulation{
   readonly rules:Rules;
   private project:Project;private world:World;private queue:TaskQueue;
   private agents:Record<string,Agent>={};private cooldowns:Record<string,number>={};
-  private blocked:Set<string>;private collision:Collision;/** Player-controlled characters never decide on their own. */ readonly manual=new Set<string>();/** Asleep: hunger almost stops. */ readonly asleep=new Set<string>();/** Out in the night with no roof and no fire. */ readonly cold=new Set<string>();/** Just woken: walks slowly. */ readonly sleepy=new Set<string>();/** Waiting for someone: orders are kept and resume later. */ readonly held=new Set<string>();/** Has tasks from the player: works on without stopping to eat or rest. */ readonly onDuty=new Set<string>();private objects:Map<string,SceneObject>;
+  private blocked:Set<string>;private collision:Collision;/** Player-controlled characters never decide on their own. */ readonly manual=new Set<string>();/** Asleep: hunger almost stops. */ readonly asleep=new Set<string>();/** Out in the night with no roof and no fire. */ readonly cold=new Set<string>();/** What rain, work and nights add to or take from the mood. */ readonly moodShift=new Map<string,{shift:number;causes:readonly string[]}>();/** Trade each one worked at since last asked. */ readonly doing=new Map<string,string>();/** Just woken: walks slowly. */ readonly sleepy=new Set<string>();/** Waiting for someone: orders are kept and resume later. */ readonly held=new Set<string>();/** Has tasks from the player: works on without stopping to eat or rest. */ readonly onDuty=new Set<string>();private objects:Map<string,SceneObject>;
   /** Shared stock (a warehouse): what is produced goes there, and recipes may take from it. */
   private stock?:Stock;
   /** What each edible item restores; set by the game that owns the item list. */ foods:Record<string,{attribute:string;delta:number}[]>={};
@@ -142,12 +143,15 @@ export class Simulation{
   condition(id:string){
     const n=this.rules.needs,a=this.agents[id];if(!n||!a)return undefined;
     const energy=this.share(a,n.energy),food=this.share(a,n.food),o=this.queue.activeFor(id);
-    return {energy,food,mood:Math.max(0,moodOf(a.attributes,energy,food)-(this.cold.has(id)?COLD:0))/1000,trust:trustOf(a.attributes)/1000,
+    return {energy,food,mood:this.moodNow(id)/1000,why:[...(this.cold.has(id)?['cold']:[]),...this.moodShift.get(id)?.causes??[]],trust:trustOf(a.attributes)/1000,
       cold:this.cold.has(id),working:!!o&&!this.isRest(o.input)&&o.progress>0,
       hungry:food<LOW,tired:energy<LOW,starving:!!a.states.starving,exhausted:!!a.states.exhausted,resting:!!o&&this.isRest(o.input)&&o.progress>0,
       /* Tired with no bench, bed, campfire or home to rest in: the screens ask the player to build one. */
       nowhereToRest:energy<LOW&&!this.restPlaces(id).some(o=>this.freeToRest(o,id))};
   }
+  /** Mood from 0 to 1000, with everything that weighs on it. */
+  moodNow(id:string){const n=this.rules.needs,a=this.agents[id];if(!n||!a)return 0;
+    return Math.max(0,Math.min(1000,moodOf(a.attributes,this.share(a,n.energy),this.share(a,n.food))+(this.moodShift.get(id)?.shift??0)-(this.cold.has(id)?COLD:0)));}
   /** A passing feeling from daily life. */
   feel(id:string,name:'cheer'|'upset',n:number){const a=this.agents[id];if(a&&this.rules.needs)addFeeling(a.attributes,name,n);}
   /** A meal is eaten on the spot; anything else is a present. Both are remembered. The caller takes the item. */
@@ -175,7 +179,9 @@ export class Simulation{
       if(!resting)change(energy,spend(tick,(working?effort:walking?.5:.25)*(trait?.energy??100)/100)*energy.perTick);
       // Tired with nothing to rest on: stays on its feet and gets no better, only crosser, until there is something.
       if(this.homeless(id))a.attributes.upset=Math.max(a.attributes.upset??0,CROSS);
-      for(const name of ['cheer','upset'] as const)if(a.attributes[name])a.attributes[name]--;
+      // Good spirits last: a favourite present is felt for about eight minutes, a hurt for two.
+      if(a.attributes.cheer)a.attributes.cheer=Math.max(0,a.attributes.cheer-spend(tick,.25));
+      if(a.attributes.upset)a.attributes.upset--;
       const stop=(state:'starving'|'exhausted',trust:number,upset:number)=>{
         a.states[state]='1';addTrust(a.attributes,trust);addFeeling(a.attributes,'upset',upset);
         for(const q of [...this.queue.orders])if((q.assignee??q.input.agentId)===id&&q.input.kind!=='move'&&!this.isRest(q.input))this.queue.cancel(q.seq);
@@ -245,6 +251,8 @@ export class Simulation{
     return seq;
   }
   cancel(seq:number){return this.queue.cancel(seq);}
+  /** The resident's own flags, without copying the whole of it; read only. */
+  statesOf(id:string):Readonly<Record<string,string>>|undefined{return this.agents[id]?.states;}
   agentState(id:string):Agent|undefined{return this.agents[id]&&structuredClone(this.agents[id]);}
   /** Carries a character's inventory, needs and states across maps. */
   setAgent(id:string,agent:Agent){if(!this.agents[id])throw Error('Unknown agent: '+id);this.agents[id]=structuredClone(agent);}
@@ -390,6 +398,8 @@ export class Simulation{
     const speed=e?.speed??this.project.characters?.find(c=>c.id===e?.model)?.speed;
     const agent=this.agents[agentId];
     if(!this.running(agentId)&&(agent&&this.slow(agent)||this.sleepy.has(agentId))&&this.world.snapshot().tick%2===0)return false;
+    // The upset drag their feet a little.
+    if(!this.running(agentId)&&this.rules.needs&&this.moodNow(agentId)<UPSET&&this.world.snapshot().tick%4===1)return false;
     if(speed===undefined)return true;
     const rate=Math.min(1,speed*this.boost(agentId)/TICKS_PER_SECOND),tick=this.world.snapshot().tick;
     return Math.floor((tick+1)*rate)>Math.floor(tick*rate);
@@ -605,8 +615,9 @@ export class Simulation{
     // Work without a named skill that yields something is gathering.
     const trade=tradeOf(action.skill)??(!action.recipe&&action.gives.length?tradeOf('gathering'):undefined);
     const level=trade?this.level(o.assignee!,trade.id):0;
+    if(trade)this.doing.set(o.assignee!,trade.id);
     // Tired or hungry: half the pace.
-    const pace=Math.round(10*paceOf(level))+(need&&trustOf(agent.attributes)>=800?2:0);
+    const pace=Math.round(10*paceOf(level))+(need&&trustOf(agent.attributes)>=800?2:0)+(need&&this.moodNow(o.assignee!)>=CONTENT?1:0);
     const rate=this.worn(agent,action.id)?Math.ceil(pace*this.rules.wear!.pace/100):pace;
     o.progress+=this.slow(agent)?Math.ceil(rate/2):rate;
     if(o.progress<action.work*10)return;

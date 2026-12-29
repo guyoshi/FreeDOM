@@ -40,6 +40,12 @@ export function createGameSfx(){
   };
   return {
     play,
+    /** A resident's own tune, once and low. */
+    tune(src:string){
+      if(typeof Audio==='undefined'||!sfxEnabled())return;
+      const prefs=loadAudioPrefs(localStorage),sound=new Audio(mediaUrl(src));
+      sound.volume=.35*prefs.master*prefs.sfx;void sound.play().catch(()=>{});
+    },
     /** Call while the game runs: who is working, and what each fishing character is doing. */
     work(id:string,interaction:string){play(interaction.startsWith('receita-')?'cozinhar':WORK_SOUNDS[interaction]??'trabalho',STROKE,'work:'+id);},
     /** One footstep of a walking resident; `level` 0..1 is how close the player is looking. */

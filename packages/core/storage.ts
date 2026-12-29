@@ -6,7 +6,16 @@ import {placementSchema} from './placements.ts';
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/),amount=z.number().int().min(0).max(999999);
 const counts=z.record(id,amount);
 export const containerSchema=z.strictObject({slots:z.number().int().min(1).max(999),start:counts.optional()});
-const shopSchema=z.strictObject({title:z.string().min(1).max(40),currency:id,
+/** How rare an item is; the shop takes fewer of the rarer ones each day. */
+export const RARITIES=['comum','medio','raro','lendario'] as const;
+export type Rarity=typeof RARITIES[number];
+/** What the shop buys from the player in one day. */
+const limitsSchema=z.strictObject({
+  /** Money it spends on common and medium things, plus so much for each resident. */
+  till:z.strictObject({base:amount,perResident:amount}).optional(),
+  /** Units of one item, by its rarity; a rarity left out has no limit. */
+  daily:z.strictObject({comum:amount.optional(),medio:amount.optional(),raro:amount.optional(),lendario:amount.optional()}).optional()});
+const shopSchema=z.strictObject({title:z.string().min(1).max(40),currency:id,limits:limitsSchema.optional(),
   offers:z.array(z.strictObject({item:id,name:z.string().min(1).max(40),price:amount,count:amount})).max(60)});
 export const economySchema=z.strictObject({
   /** What the shop button of the HUD sells. */
@@ -15,7 +24,8 @@ export const economySchema=z.strictObject({
   items:z.array(z.strictObject({id,name:z.string().min(1).max(40),icon:z.string().min(1).max(8),
     /** Built straight from materials (fences, gates): never in the inventory, returns its cost when removed. */
   piece:z.strictObject({group:id,shape:z.enum(['fence','gate','single']),cost:z.array(z.strictObject({item:id,count:z.number().int().min(1).max(999)})).min(1).max(8),/** Tab of the build menu. */ tab:z.enum(['fabricacao','estruturas','decoracao']).optional()}).optional(),
-  category:z.enum(['crop','material','crafted','seed','tool','other']),price:amount.optional(),image:z.string().startsWith('data:image/png;base64,').max(200000).optional(),
+  category:z.enum(['crop','material','crafted','seed','tool','other']),price:amount.optional(),rarity:z.enum(RARITIES).optional(),
+    /** The last one of this group is never sold, wherever it is kept. */ keep:id.optional(),image:z.string().startsWith('data:image/png;base64,').max(200000).optional(),
     /** A character may eat it from its bag, gaining these. */
     eat:z.array(z.strictObject({attribute:id,delta:z.number().int()})).max(10).optional(),placement:placementSchema.optional()})).max(1000),
   groundPreparation:z.strictObject({item:id,label:z.string().min(1).max(40),materials:z.array(z.string().min(1)).min(1).max(100)}).optional(),
@@ -26,6 +36,8 @@ export const economySchema=z.strictObject({
   /** Used up by whoever waters a crop with it in the bag: the crop grows in `time` percent of the wait and yields `extra` percent more. */
   fertilizer:z.strictObject({item:id,time:z.number().int().min(1).max(100),extra:z.number().int().min(0).max(500)}).optional(),
   inventory:containerSchema,warehouse:containerSchema,
+  /** Given the first time each kind of fish is caught, by its rarity. */
+  rewards:z.strictObject({firstCatch:z.strictObject({currency:id,comum:amount,medio:amount,raro:amount,lendario:amount}).optional()}).optional(),
   buildings:z.array(buildingSchema).max(200).optional(),
   /** Ground the player paints in play (paths, tall grass), cell by cell. */
   terrain:z.array(z.strictObject({id,name:z.string().min(1).max(60),material:z.string().regex(/^[a-z][a-z0-9_-]*:[a-z][a-z0-9_-]*$/),tab:z.enum(['estruturas','decoracao']),
@@ -44,7 +56,10 @@ export function remapItemCounts(counts:Counts,aliases:Record<string,string>){
   }
 }
 export type Side='inventory'|'warehouse';
-export const storeSchema=z.strictObject({money:counts,inventory:counts,warehouse:counts});
+export const storeSchema=z.strictObject({money:counts,inventory:counts,warehouse:counts,
+  /** What the shop already bought on this day. */
+  today:z.strictObject({day:z.number().int(),spent:z.number().int().min(0),sold:counts}).optional(),
+  /** Kinds already caught once, so their first-time reward is not paid again. */ caught:z.array(id).optional()});
 export type Store=z.infer<typeof storeSchema>;
 export const newStore=(e:Economy):Store=>({money:Object.fromEntries(e.currencies.map(c=>[c.id,c.initial])),
   inventory:{...e.inventory.start},warehouse:{...e.warehouse.start}});
@@ -86,6 +101,30 @@ export function sell(store:Store,economy:Economy,from:Side,item:string,n:number)
   if(next[from][item]===n)delete next[from][item];else next[from][item]-=n;
   next.money[coin]=(next.money[coin]??0)+price*n;
   return next;
+}
+/** How many more of this item the shop takes on this day; Infinity when nothing limits it. */
+export function sellRoom(store:Store,economy:Economy,item:string,day:number,residents:number):{left:number;till?:number;daily?:number}{
+  const def=economy.items.find(i=>i.id===item),limits=economy.shop?.limits;
+  if(!def?.price||!limits)return {left:Infinity};
+  const today=store.today?.day===day?store.today:undefined,rarity=def.rarity??'comum',most=limits.daily?.[rarity];
+  const daily=most===undefined?undefined:Math.max(0,most-(today?.sold[item]??0));
+  const till=limits.till&&(rarity==='comum'||rarity==='medio')?Math.max(0,limits.till.base+limits.till.perResident*residents-(today?.spent??0)):undefined;
+  return {left:Math.min(daily??Infinity,till===undefined?Infinity:Math.floor(till/def.price)),till,daily};
+}
+/** Sells within the shop's limits for the day and notes what was bought. */
+export function sellToday(store:Store,economy:Economy,from:Side,item:string,n:number,day:number,residents:number):Store{
+  const room=sellRoom(store,economy,item,day,residents);
+  if(Number.isInteger(n)&&n>room.left){
+    if(room.daily===0)throw Error('A Loja já comprou o bastante disto hoje.');
+    if(room.left===0)throw Error('A Loja está sem moedas por hoje.');
+    throw Error('Hoje a Loja só compra mais '+room.left+'.');
+  }
+  const next=sell(store,economy,from,item,n),def=economy.items.find(i=>i.id===item)!;
+  if(!economy.shop?.limits)return next;
+  const today=next.today?.day===day?next.today:{day,spent:0,sold:{}},rarity=def.rarity??'comum';
+  today.sold[item]=(today.sold[item]??0)+n;
+  if(rarity==='comum'||rarity==='medio')today.spent+=def.price!*n;
+  next.today=today;return next;
 }
 /** What a shop event offers: each purchase gives `count` of the item for `price`. */
 export type ShopOffer={item:string;name:string;price:number;count:number};
