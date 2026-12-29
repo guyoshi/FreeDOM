@@ -2,7 +2,7 @@
 import * as z from 'zod';
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/),int=z.number().int();
 export const orderInputSchema=z.discriminatedUnion('kind',[
-  z.strictObject({kind:z.literal('move'),agentId:id,x:int.min(0),y:int.min(0),priority:int.min(0).max(100).default(50)}),
+  z.strictObject({kind:z.literal('move'),agentId:id,x:int.min(0),y:int.min(0),priority:int.min(0).max(100).default(50),/** Ticks to stay at the destination before the order ends (player's go-there orders). */linger:int.min(0).max(10000).optional()}),
   z.strictObject({kind:z.literal('build'),agentId:id,siteId:id,priority:int.min(0).max(100).default(50)}),
   z.strictObject({kind:z.literal('fish'),agentId:id,x:int.min(0),y:int.min(0),waterX:int.min(0),waterY:int.min(0),priority:int.min(0).max(100).default(50)}),
   z.strictObject({kind:z.literal('interact'),agentId:id.optional(),objectId:id,interaction:id,priority:int.min(0).max(100).default(50),repeat:int.min(1).max(999).default(1)})

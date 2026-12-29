@@ -12,7 +12,7 @@ import {areaCells,beside,baseOf,solidOf,buildSchema,recyclingSchema,doorOf,missi
 import type {Build,Building,Recycling} from './construction.ts';
 import {curveSamples} from './organic-border.ts';
 import {hammerSprite} from './construction-art.ts';
-import {Simulation} from './simulation.ts';
+import {Simulation,MOVE_LINGER_TICKS} from './simulation.ts';
 import {TRADES,barNeed,paceOf,pour,tradeView,newTraining} from './training.ts';
 import {activeSlot,residentEntity,defaultRoutine} from './residents.ts';
 import {DailyLife} from './daily.ts';
@@ -615,7 +615,7 @@ export class Game{
   canWalk(at:Point){const map=this.map;return validPoint(at,map.width,map.height)&&this.walls(map).passable(at);}
   direct(id:string,to:Point){
     this.actorCell(id);this.sim.place(id,this.actorCell(id));
-    this.sim.order({kind:'move',agentId:id,x:to.x,y:to.y,priority:100});
+    this.sim.order({kind:'move',agentId:id,x:to.x,y:to.y,priority:100,linger:MOVE_LINGER_TICKS});
   }
   private spotsOf?:{key:string;spots:Point[]};
   /** Where the fish are today on a map. */
@@ -2140,7 +2140,7 @@ export class Game{
       }else if(task.kind==='build'){
         if(!this.builds.some(b=>b.id===task.site&&!b.done))return 'terminou';
         task.seq=this.sim.order({kind:'build',agentId,siteId:task.site!,priority:100});
-      }else task.seq=this.sim.order({kind:'move',agentId,x:task.at.x,y:task.at.y,priority:100});
+      }else task.seq=this.sim.order({kind:'move',agentId,x:task.at.x,y:task.at.y,priority:100,linger:MOVE_LINGER_TICKS});
       return '';
     }catch(err){return (err as Error).message;}
   }

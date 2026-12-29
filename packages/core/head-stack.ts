@@ -8,7 +8,7 @@ export type HeadState={
   /** The catch got away. */ escaped?:boolean;
   work?:{progress:number;icon:string;image?:string};
   daily?:{kind:'dots'|'text'|'sleep';text?:string};
-  /** Could be talked to, with nothing pending. */ canTalk?:boolean;
+  /** Could be talked to, with nothing pending. Never a balloon by itself. */ canTalk?:boolean;
 };
 export type Bubble=
   |{kind:'alert'}|{kind:'emote';text:string}|{kind:'talk';important:boolean}
@@ -32,6 +32,5 @@ export function pickBubble(s:HeadState):Bubble|undefined{
     const face=s.daily.kind==='text'?emojiOf(s.daily.text??''):undefined;
     return face?{kind:'emoji',text:face}:{kind:'dots'};
   }
-  if(s.canTalk)return {kind:'talk',important:false};
   return undefined;
 }

@@ -74,7 +74,7 @@ import {defaultUi} from '../core/ui.ts';
 import type {App} from './main.ts';
 let SAVE='freedom:studio:game:v1';
 /** The opening scene while it plays; survives the redraws of the screen. */
-let intro:{ms:number;camp:boolean}|undefined,stopIntroRain:(()=>void)|undefined;
+let intro:{ms:number;camp:boolean}|undefined,stopIntroRain:((now?:boolean)=>void)|undefined;
 let game:Game|null=null,built='',selected='',target='',timer=0,speed=300,priority=50,repeat=1,paused=false,pending='';
 const log:string[]=[];
 let input:Input|null=null,frame=0;
@@ -86,7 +86,7 @@ let applyPause:((value:boolean)=>void)|undefined;
 let listeners:AbortController|undefined;
 export const isPaused=()=>paused;
 export function setPaused(value:boolean){paused=value;applyPause?.(value);}
-export function stopSimulation(){stopIntroRain?.();stopIntroRain=undefined;listeners?.abort();listeners=undefined;clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;stopStorm?.();stopStorm=undefined;applyPause=undefined;hud?.dispose();hud=undefined;stopMusic();}
+export function stopSimulation(){stopIntroRain?.(true);stopIntroRain=undefined;listeners?.abort();listeners=undefined;clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;stopStorm?.();stopStorm=undefined;applyPause=undefined;hud?.dispose();hud=undefined;stopMusic();}
 export function simView(app:App):Node[]{
   stopSimulation();
   if(app.player)SAVE='freedom:play:'+history.current.project.id;
@@ -143,6 +143,8 @@ export function simView(app:App):Node[]{
   },e=>app.message(e));
   // What is on screen glides towards the simulation, so nobody jumps from cell to cell.
   const shown=new Map<string,Glide&{facing:'down'|'up'|'left'|'right';until:number}>();
+  /** Who is speaking right now: stands still, facing the player, while the balloon is up. */
+  let talking:{id:string;at:number}|undefined;
   /** Footsteps are heard only near the middle of a zoomed-in view. */
   const earshot=(x:number,y:number)=>{
     const g=game!,cx=cam.x-.5,cy=cam.y-.5;
@@ -195,17 +197,19 @@ export function simView(app:App):Node[]{
         return {...posed(x,y,door.entering?'up':'down',door.into>0&&door.into<1),label:'',progress:0,badge:undefined,needs:undefined,alpha:door.alpha,clip,depth:home.y+HOUSE_PATH[0].y+.01,hidden:door.entering&&door.done};
       }
       let at=shown.get(c.id);
+      const speaking=talking?.id===c.id&&performance.now()-talking.at<300;
       const distance=at?Math.hypot(c.x-at.x,c.y-at.y):0;
       if(!at||jumps(at,c.x,c.y,g.mapId)){at={...startGlide(c.x,c.y,g.mapId),facing:'down',until:0};shown.set(c.id,at);}
-      else glide(at,c.x,c.y,seconds,eventRunning()?g.stepMs(c.id):(c.stepMs??g.stepMs(c.id))*speed/300);
+      else if(!speaking)glide(at,c.x,c.y,seconds,eventRunning()?g.stepMs(c.id):(c.stepMs??g.stepMs(c.id))*speed/300);
       const dx=c.x-at.x,dy=c.y-at.y;
       // Keep the last walking direction between steps; standing, look where the game says.
       const now=performance.now();
-      if(distance>0.01){at.until=now+150;if(Math.hypot(dx,dy)>0.01)at.facing=Math.abs(dx)>=Math.abs(dy)-.01?(dx>0?'right':'left'):(dy>0?'down':'up');}
-      const moving=now<at.until;if(!moving&&c.look)at.facing=c.look;if(c.id===selected&&!moving)at.facing='down';
+      if(speaking){at.until=0;at.facing='down';}
+      else if(distance>0.01){at.until=now+150;if(Math.hypot(dx,dy)>0.01)at.facing=Math.abs(dx)>=Math.abs(dy)-.01?(dx>0?'right':'left'):(dy>0?'down':'up');}
+      const moving=!speaking&&now<at.until;if(!moving&&c.look&&!speaking)at.facing=c.look;if((c.id===selected||speaking)&&!moving)at.facing='down';
       const angling=game!.sim.fishing(c.id);
-      if(angling){const dx=angling.water.x-c.x,dy=angling.water.y-c.y;at.facing=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');}
-      if(c.workTarget){const dx=c.workTarget.x-c.x,dy=c.workTarget.y-c.y;at.facing=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');}
+      if(angling&&!speaking){const dx=angling.water.x-c.x,dy=angling.water.y-c.y;at.facing=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');}
+      if(c.workTarget&&!speaking){const dx=c.workTarget.x-c.x,dy=c.workTarget.y-c.y;at.facing=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');}
       // In the shallow sea the water covers the feet.
       const feet={x:Math.round(at.x),y:Math.round(at.y)},wet=g.inShallows(feet);
       const lean=near&&!moving?{x:near.x*.3,y:near.y*(near.y>0?.6:.35)}:{x:0,y:0};
@@ -271,7 +275,7 @@ export function simView(app:App):Node[]{
     const g=game,art=doc.project.settings?.shoreArt,plan=doc.project.settings?.start?.intro;
     const critters=screenStage?.ready&&worldDraw?.active?[] as WorldItem[]:undefined;
     const pen=stagePen as Parameters<typeof particles.draw>[0];stagePen.begin();
-    particles.draw(pen,{critters,sheet:sheetOf,water:{foam:sheetOf(art?.foam),ripples:sheetOf(art?.ripples),spot:sheetOf(art?.spot)},spots:g.fishingSpots(),stormComing:!!intro||g.stormComing,afloat:[...plan&&g.mapId===doc.project.scene.id?[{...plan.shore,w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],project:doc.project,map:dressFires(landscape(),doc.project,(x,y)=>g.fireState(x,y)),actors:lastList,glows:g.glows(),/* The opening is a stormy night, whatever the game's sky says. */dark:!!intro||isNight(g.hour,doc.project.settings?.sky),weather:intro?'storm':g.weather,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);
+    particles.draw(pen,{critters,sheet:sheetOf,water:{foam:sheetOf(art?.foam),ripples:sheetOf(art?.ripples),spot:sheetOf(art?.spot)},spots:g.fishingSpots(),stormComing:(!!intro&&!intro.camp)||g.stormComing,afloat:[...plan&&g.mapId===doc.project.scene.id?[{...plan.shore,w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],project:doc.project,map:dressFires(landscape(),doc.project,(x,y)=>g.fireState(x,y)),actors:lastList,glows:g.glows(),/* The opening is a stormy night, whatever the game's sky says. */dark:(!!intro&&!intro.camp)||isNight(g.hour,doc.project.settings?.sky),weather:intro&&!intro.camp?'storm':g.weather,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);
     stagePen.end();
     screenStage?.world(critters??[],'critters');
   };
@@ -396,9 +400,10 @@ export function simView(app:App):Node[]{
       return {x:w.x,y:w.y,crab:sheetOf(doc.project.settings?.shoreArt?.crab),image:set&&imageOf({image:set.src}),source:[(def?.x??0)*size,(def?.y??0)*size,size,size] as [number,number,number,number]};
     }));
   };
-  const draw=(seconds=0,force=true)=>{crabsAtDawn();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),/* The whole opening, sea and camp, happens at night; afterwards the sky dawns into the game's hour. */light=intro?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow();if(!sea)rainNow();if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?Math.round(parseInt(light.slice(1,3),16)/32):'',playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
+  const draw=(seconds=0,force=true)=>{crabsAtDawn();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),/* The sea crossing happens at night; under the black fade the day is already there,
+     so the camp fades in in daylight, at the game's morning hour. */light=intro&&!intro.camp?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow(); if(!sea)rainNow();if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?Math.round(parseInt(light.slice(1,3),16)/32):'',playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
     repaint++;surfaceMark.reset();aboveMark.reset();
-    const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[...plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected,held:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,sun:doc.project.settings?.sky?.dayNight&&!intro?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
+    const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[...plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected,held:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,sun:doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
   let ambient='',repaint=0;
   const surfaceMark=watchPaint(surface),aboveMark=watchPaint(above);
   /** What happens to a character: the rod, the loot, the experience and the lightning. */
@@ -433,11 +438,13 @@ export function simView(app:App):Node[]{
   };
   const atmosphere=(seconds:number,now:number)=>{
     const g=game!,rules=doc.project.settings?.sky;
-    // The opening is a storm: no crickets and no music there.
-    const night=intro?0:rules?.dayNight?nightAmount(g.hour,rules):0;
-    screenStage?.vignette(playerPrefs().quality==='leve'?0:intro?1:night);
+    // The crossing is a storm: only the sea there. From the camp fade on it is day,
+    // so the nature sounds crossfade in under the music.
+    const crossing=!!intro&&!intro.camp,night=crossing?0:rules?.dayNight?nightAmount(g.hour,rules):0;
+    screenStage?.vignette(playerPrefs().quality==='leve'?0:crossing?1:night);
     listen(now);
-    ambience.update(seconds,soundscape(night,!intro&&g.weather!=='clear',intro?{sea:.6,river:0,fire:0}:near),paused);
+    // From the fade out on, the crossing goes silent: no sea, no storm leaking into the camp.
+    ambience.update(seconds,crossing?{music:0,crickets:0,nature:0,sea:intro!.ms>=INTRO.dim?0:.6,river:0,fire:0}:soundscape(night,g.weather!=='clear',near),paused);
   };
   const glyphs:Record<string,string>={'need:food':'🍔','need:tired':'💤','need:cold':'🥶','need:angry':'💢','need:bag':'🎒'};
   const artOf=(id:string)=>({icon:glyphs[id]??itemIcon(id),image:doc.project.economy?.items.find(i=>i.id===id)?.image});
@@ -510,6 +517,7 @@ export function simView(app:App):Node[]{
   };
   stage.head=(entityId,speaker)=>{
     const g=game!,who=actors(0).find(c=>entityId?c.id===entityId:c.name===speaker);
+    if(who)talking={id:who.id,at:performance.now()};
     if(!who||!canvas.isConnected)return;
     const box=canvas.getBoundingClientRect(),cell=box.width/g.map.width;
     return {x:box.left+(who.x+.5)*cell,y:box.top+who.y*cell};
@@ -718,18 +726,22 @@ export function simView(app:App):Node[]{
   let screenStage:MapStage|undefined,worldDraw:WorldDraw|undefined,listedRepaint=-1;
   /* Opening scene: a black veil with a skip button over the view; the camera follows the newcomer. */
   const veil=h('div',{className:'intro-layer',hidden:true});
-  const endIntro=()=>{intro=undefined;music();stopIntroRain?.();stopIntroRain=undefined;veil.remove();viewport.classList.remove('in-intro');cam.placed=false;shown.clear();};
+  const endIntro=()=>{intro=undefined;music();stopIntroRain?.(true);stopIntroRain=undefined;veil.remove();viewport.classList.remove('in-intro');cam.placed=false;shown.clear();};
   const arrive=()=>{
     const g=game!,at=doc.project.settings!.start!.intro!.walk;
-    intro!.camp=true;shown.clear();stopIntroRain?.();stopIntroRain=undefined;
+    intro!.camp=true;shown.clear();stopIntroRain?.(true);stopIntroRain=undefined;
+    // Still under the black veil: the sky becomes the game's morning at once, no dawn to watch.
+    sky='';skyAt=0;
     try{g.sim.order({kind:'move',agentId:g.playerId,x:at.x,y:at.y,priority:60});}catch(e){app.message(e);}
   };
   const playIntro=(seconds:number)=>{
     const plan=doc.project.settings?.start?.intro;if(!intro||!plan)return false;
     // Paused, the veil steps aside so the pause menu can be used.
     veil.hidden=paused;viewport.classList.toggle('in-intro',!paused);
-    if(!intro.camp&&!stopIntroRain&&viewport.isConnected)stopIntroRain=startStorm(viewport,()=>paused,{storm:true,sky:0,first:1.4,screen:screenStage});
     if(!paused)intro.ms+=seconds*1000;
+    // The storm dies down with the fade out and is gone, silent, before the camp fades in.
+    if(intro.ms>=INTRO.dim&&stopIntroRain){stopIntroRain();stopIntroRain=undefined;}
+    else if(!intro.camp&&intro.ms<INTRO.dim&&!stopIntroRain&&viewport.isConnected)stopIntroRain=startStorm(viewport,()=>paused,{storm:true,sky:0,first:1.4,screen:screenStage});
     let f=introFrame(plan,intro.ms);
     if(f.done){endIntro();return false;}
     if(f.camp&&!intro.camp)arrive();
@@ -804,6 +816,22 @@ export function simView(app:App):Node[]{
       }
     }
   };
+  /* The camera never advances above closed fog: its top edge stops at the fog front in the
+     column it is looking at (two tiles of fog stay in sight, so the edge is seen). The fog
+     scene itself and the opening are exempt, they travel to look at it. */
+  let fogFront:{key:string;top:number[]}={key:'',top:[]};
+  const clampFogCam=()=>{
+    if(intro||fogScene||!cam.placed)return;const view=seeing(),g=game!,closed=g.fogClosed();if(!view||!closed.length)return;
+    const key=g.mapId+':'+closed.map(f=>f.id).join('|');
+    if(fogFront.key!==key){
+      const {width,height}=g.map,grids=closed.map(f=>fogGrid(f,width,height)),top:number[]=[];
+      for(let x=0;x<width;x++){let y=0;while(y<height&&grids.some(gr=>inFog(gr,x,y)))y++;top.push(y);}
+      fogFront={key,top};
+    }
+    const front=fogFront.top[Math.max(0,Math.min(g.map.width-1,Math.floor(cam.tx)))]-2;
+    cam.ty=Math.max(cam.ty,front+view.h/2/cam.tzoom);
+    cam.y=Math.max(cam.y,front+view.h/2/cam.zoom);
+  };
   const loop=(now:number)=>{
     const seconds=last?Math.min(.1,(now-last)/1000):0;last=now;
     if(canvas.isConnected&&seen&&now-warmed>120){warmed=now;warmScene(doc.project,game!.map,seen);}
@@ -817,27 +845,29 @@ export function simView(app:App):Node[]{
       if(!paused&&!intro)parallels?.sync(game!.parallelPages(),now);
       if(!paused&&!intro&&!eventRunning()&&!document.querySelector('dialog[open]')){const due=game!.poll();if(due.length)void handle(due);}
       if(!hud?.orderAgent()||paused||eventRunning()||menu.open)tip.hidden=true;
-      pointerLook();if(!playIntro(seconds))moveCam(seconds);playVisit(seconds);frameCam();fogFrame(now,seconds);draw(seconds,false);airFrame(seconds);effectFrame();atmosphere(seconds,now);present();place();hud?.frame();headFrame();
+      pointerLook();if(!playIntro(seconds))moveCam(seconds);playVisit(seconds);frameCam();fogFrame(now,seconds);clampFogCam();frameCam();draw(seconds,false);airFrame(seconds);effectFrame();atmosphere(seconds,now);present();place();hud?.frame();headFrame();
       padCursor.frame(seconds,!paused&&!eventRunning()&&!hud?.busy()&&!hud?.build?.placing(),look);
     }
     frame=requestAnimationFrame(loop);
   };
   /** Hands what was painted to the Phaser screen. */
   const present=()=>{
-    const view=seeing();if(!screenStage?.ready||!view||!cam.placed||!seen)return;
-    const map=game!.map,area={x:seen.x,y:seen.y,w:seen.w,h:seen.h};
+    const view=seeing();if(!screenStage?.ready)return;
+    const map=game!.map;
+    // Closed fog is presented first and unconditionally, new game included: it never waits
+    // on the camera being placed, the painted area or the world listing.
+    const fogs=game!.fogClosed().map(f=>({id:f.id,grid:fogGrid(f,map.width,map.height),lift:0})),opening=fogScene?.reveal.fog;
+    if(opening&&fogLift()<1)fogs.push({id:opening.id,grid:fogGrid(opening,map.width,map.height),lift:fogLift()});
+    screenStage.fog(fogs.length?{areas:fogs,tile:map.tileSize}:undefined);
+    if(!view||!cam.placed||!seen)return;
+    const area={x:seen.x,y:seen.y,w:seen.w,h:seen.h};
     for(const [name,layer,version] of [['ground',floor,floor.dataset.sign??''],['surface',surface,repaint],['night',night,night.dataset.sign??''],['above',above,repaint]] as const){
       const on=layer.style.display!=='none'&&!(name==='surface'&&!surfaceMark.painted)&&!(name==='above'&&!aboveMark.painted);screenStage.show(name,on);
       // The area is the one the picture was painted for, kept until it is painted again.
       if(on){const key=version+':'+layer.width+'x'+layer.height;if(key!==sent[name]?.key)sent[name]={key,area};screenStage.paint(name,layer,sent[name].area,key);}
     }
-    if(worldDraw){
-      if(listedRepaint!==repaint){listedRepaint=repaint;screenStage.world(worldDraw.active?worldDraw.items:[]);screenStage.marks(worldDraw.active?worldDraw.marks:[]);screenStage.fires(worldDraw.active?worldDraw.fires:[]);screenStage.night(worldDraw.active?worldDraw.light:undefined);}
-      const fogs=game!.fogClosed().map(f=>({id:f.id,grid:fogGrid(f,map.width,map.height),lift:0})),opening=fogScene?.reveal.fog;
-      if(opening&&fogLift()<1)fogs.push({id:opening.id,grid:fogGrid(opening,map.width,map.height),lift:fogLift()});
-      screenStage.fog(fogs.length?{areas:fogs,tile:map.tileSize}:undefined);
-      screenStage.freeze(paused);
-    }
+    if(worldDraw&&listedRepaint!==repaint){listedRepaint=repaint;screenStage.world(worldDraw.active?worldDraw.items:[]);screenStage.marks(worldDraw.active?worldDraw.marks:[]);screenStage.fires(worldDraw.active?worldDraw.fires:[]);screenStage.night(worldDraw.active?worldDraw.light:undefined);}
+    screenStage.freeze(paused);
     screenStage.camera(mapBox(cam,view,map),view,map.width,map.tileSize);
   };
   const sent:Record<string,{key:string;area:{x:number;y:number;w:number;h:number}}>={};
@@ -1138,7 +1168,7 @@ export function simView(app:App):Node[]{
   const heads=createHeadLayer(viewport,id=>hud?.showPerson(id));
   // The game is drawn by Phaser only; the editors keep their own 2D drawing.
   try{
-    const made=createMapStage(viewport,[{name:'ground',depth:bandDepth(0)},{name:'surface',depth:bandDepth(5)},{name:'night',blend:'multiply',depth:bandDepth(7)},{name:'air',depth:bandDepth(8)},{name:'above',depth:bandDepth(9)}],()=>{canvas.classList.add('on-stage');drawn='';});
+    const made=createMapStage(viewport,[{name:'ground',depth:bandDepth(0)},{name:'surface',depth:bandDepth(2.5)},{name:'night',blend:'multiply',depth:bandDepth(7)},{name:'air',depth:bandDepth(8)},{name:'above',depth:bandDepth(9)}],()=>{canvas.classList.add('on-stage');drawn='';});
     screenStage=made;worldDraw=createWorldDraw();listeners.signal.addEventListener('abort',()=>made.destroy());
   }catch(e){console.error(e);app.message(new Error('O Phaser não abriu neste computador; o jogo precisa dele.'));}
   touchGestures(viewport,{target:canvas,

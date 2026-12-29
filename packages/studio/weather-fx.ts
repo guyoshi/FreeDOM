@@ -45,7 +45,7 @@ export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky
       if(next<=0){
         next=6+Math.random()*10;flash=prefs.weather==='reduced'?0:1;
         const thunder=new Audio('audio/trovao.wav');thunder.volume=Math.max(0,Math.min(1,1*volume.master*volume.ambience));
-        setTimeout(()=>{if(alive)thunder.play().catch(()=>{});},300+Math.random()*900);
+        setTimeout(()=>{if(alive&&target)thunder.play().catch(()=>{});},300+Math.random()*900);
       }
       if(flash>0){if(screen){screen.flash(.5*flash);flash=0;}else{g.fillStyle=`rgba(225,235,255,${.5*flash})`;g.fillRect(0,0,host.clientWidth,host.clientHeight);flash-=dt*4;}}
     }
@@ -54,5 +54,6 @@ export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky
   };
   raf=requestAnimationFrame(frame);
   // Parar também é transição: a chuva some aos poucos antes de remover.
-  return ()=>{target=0;};
+  // Com `now`, corta na hora (pular a cutscene cai claro e silencioso, sem vazar tempestade).
+  return (now?:boolean)=>{target=0;if(now&&alive){alive=false;cancelAnimationFrame(raf);rain.pause();screen?.rain(source);fx.remove();}};
 }

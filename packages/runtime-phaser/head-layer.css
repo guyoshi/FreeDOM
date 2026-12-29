@@ -19,7 +19,7 @@
 .hl-bubble.ring::after{display:none}
 .hl-bubble.ring img{width:28px;height:28px}
 .hl-bubble.ring .hl-emoji{font-size:24px}
-.hl-name{padding:2px 14px;border:3px solid var(--ink);border-radius:99px;background:#ffc94d;color:var(--ink);font:900 17px Nunito,system-ui,sans-serif}
+.hl-name{position:absolute;left:0;translate:-50% 0;scale:var(--hs);transform-origin:50% 0;white-space:nowrap;padding:2px 14px;border:3px solid var(--ink);border-radius:99px;background:#ffc94d;color:var(--ink);font:900 17px Nunito,system-ui,sans-serif}
 .hl button.hl-star{position:absolute;width:34px;height:34px;padding:0;display:grid;place-items:center;font-size:18px;line-height:1;background:#fff;border:3px solid var(--ink);border-radius:50%;scale:var(--hs);translate:-50% -50%;cursor:pointer;pointer-events:auto;animation:hl-twinkle 1.4s ease-in-out infinite}
 @keyframes hl-pop{from{scale:.6}}
 @keyframes hl-dot{0%,100%{opacity:.25}35%{opacity:1}}

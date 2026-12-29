@@ -214,8 +214,9 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     },
     fog(look){
       if(!scene||(!mist&&!look))return;
-      // Over the ground and its shadows, behind all that stands: trees outside the fog show whole in front of it.
-      if(!mist){mist=createFog(scene,bandDepth(2.9),bandDepth(5.5));mist.freeze(still);}
+      // Over the ground, the painted surface and everything standing under it, below the night
+      // and the marks: closed fog must always be seen, never hidden behind a layer.
+      if(!mist){mist=createFog(scene,bandDepth(6.5),bandDepth(6.6));mist.freeze(still);}
       mist.show(look);
       if(mist.turn!==veiled){veiled=mist.turn;for(const t of things.values())if(t.foot)veil(t);}
     },

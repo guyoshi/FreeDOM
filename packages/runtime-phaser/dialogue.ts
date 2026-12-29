@@ -102,8 +102,8 @@ export class DialogueView{
         d.classList.toggle('ui-balloon',!!at);
         if(at){
           // The balloon is zoomed with the HUD, so its own coordinates are divided by the same factor.
-          const s=Number(getComputedStyle(d).zoom)||1,w=d.offsetWidth*s,h=d.offsetHeight*s,left=Math.max(8,Math.min(innerWidth-w-8,at.x-w/2)),below=at.y-h-16<8;
-          d.style.left=left/s+'px';d.style.top=(below?Math.min(innerHeight-h-8,(at.below??at.y+64)+12):at.y-h-16)/s+'px';
+          const s=Number(getComputedStyle(d).zoom)||1,w=d.offsetWidth*s,h=d.offsetHeight*s,left=Math.max(8,Math.min(innerWidth-w-8,at.x-w/2)),below=at.y-h-44<8;
+          d.style.left=left/s+'px';d.style.top=(below?Math.min(innerHeight-h-8,(at.below??at.y+64)+12):at.y-h-44)/s+'px';
           d.classList.toggle('ui-below',below);d.style.setProperty('--tail',Math.max(20,Math.min(w/s-20,(at.x-left)/s))+'px');
         }else{d.style.left=d.style.top='';}
         placeFrame=requestAnimationFrame(place);

@@ -1,5 +1,6 @@
-/** The single pile over each character: "+N" on top, then one balloon or ring, then the name,
- *  and the star beside the body. It is DOM, so it keeps the same size on screen at any zoom. */
+/** The single pile over each character: "+N" on top, then one balloon or ring. The name
+ *  sits below the feet, so it never pushes the balloon up, and the star beside the body.
+ *  It is DOM, so it keeps the same size on screen at any zoom. */
 import './head-layer.css';
 
 export type HeadArt={icon:string;image?:string};
@@ -17,7 +18,8 @@ export function createHeadLayer(parent:HTMLElement,onStar:(id:string)=>void){
   const unit=(id:string)=>{
     let u=units.get(id);if(u)return u;
     const el=make('div','hl-unit'),stack=make('div','hl-stack'),gains=make('div','hl-gains'),bubble=make('div','hl-bubble'),name=make('div','hl-name');
-    el.dataset.who=id;stack.append(gains,bubble,name);el.append(stack);root.append(el);
+    bubble.hidden=true;name.hidden=true;
+    el.dataset.who=id;stack.append(gains,bubble);el.append(stack,name);root.append(el);
     units.set(id,u={el,stack,gains,bubble,name,sign:{bubble:'',gains:''}});return u;
   };
   return {
@@ -25,9 +27,10 @@ export function createHeadLayer(parent:HTMLElement,onStar:(id:string)=>void){
       root.style.setProperty('--hs',String(scale));
       const seen=new Set<string>();
       for(const h of heads){
-        seen.add(h.id);const u=unit(h.id),b=h.bubble;
+        seen.add(h.id);const u=unit(h.id),raw=h.bubble,b=raw&&(raw.dots||raw.alert||raw.icons?.length||raw.badge!==undefined||raw.progress!==undefined)?raw:undefined;
         u.el.style.transform=`translate(${Math.round(h.x)}px,${Math.round(h.top)}px)`;
         u.name.hidden=!h.name;if(h.name&&u.name.textContent!==h.name)u.name.textContent=h.name;
+        u.name.style.top=(h.feet-h.top+4)+'px';
         const sign=b?JSON.stringify({...b,progress:b.progress===undefined?undefined:true}):'';
         if(sign!==u.sign.bubble){
           u.sign.bubble=sign;u.bubble.hidden=!b;

@@ -9,9 +9,11 @@ test('day turns into night across dusk and back at dawn',()=>{
   assert.equal(nightAmount(21,sun),.5);assert.equal(nightAmount(5.5,sun),.5);
 });
 test('at night the music is off and the crickets sing, quieter under rain',()=>{
-  assert.deepEqual(soundscape(1,false,none),{music:0,crickets:1,...none});
+  assert.deepEqual(soundscape(1,false,none),{music:0,crickets:1,nature:0,...none});
   assert.equal(soundscape(1,true,none).crickets,.25);
   assert.equal(soundscape(0,false,none).music,1);
+  assert.equal(soundscape(0,false,none).nature,1);
+  assert.equal(soundscape(0,true,none).nature,.3);
 });
 test('shadows point west in the morning and east in the evening',()=>{
   assert.ok(sunShadow(7,sun).dx<0);assert.ok(sunShadow(20,sun).dx>0);assert.ok(sunShadow(13.25,sun).length<1.1);assert.equal(sunShadow(1,sun).dx,0);

@@ -6,8 +6,9 @@ export function nightAmount(hour:number,sun?:SunHours){
   return h<(dawn+dusk)/2?1-ramp(dawn):ramp(dusk);
 }
 export type Near={sea:number;river:number;fire:number};
-export type Soundscape={music:number;crickets:number}&Near;
-/** At night the music gives way to the crickets; rain hushes them. */
+export type Soundscape={music:number;crickets:number;nature:number}&Near;
+/** At night the music gives way to the crickets; rain hushes them. By day, nature sounds
+ *  (birds and leaves) sit under the music; rain hushes those too. */
 export function soundscape(night:number,raining:boolean,near:Near):Soundscape{
-  return {music:1-night,crickets:night*(raining?.25:1),...near};
+  return {music:1-night,crickets:night*(raining?.25:1),nature:(1-night)*(raining?.3:1),...near};
 }

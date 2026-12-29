@@ -74,6 +74,8 @@ export const skillLevel=(xp:number)=>Math.floor(xp/5);
 export const WALK_SKILL='caminhada',LONG_WALK=60;
 /** How cross one stays while there is nowhere to rest. */
 const CROSS=300;
+/** Ticks a character stays at the destination of a player's go-there order before returning to its routine (~5s at 300ms/tick). */
+export const MOVE_LINGER_TICKS=17;
 export class Simulation{
   readonly rules:Rules;
   private project:Project;private world:World;private queue:TaskQueue;
@@ -144,7 +146,7 @@ export class Simulation{
     const n=this.rules.needs,a=this.agents[id];if(!n||!a)return undefined;
     const energy=this.share(a,n.energy),food=this.share(a,n.food),o=this.queue.activeFor(id);
     return {energy,food,mood:this.moodNow(id)/1000,why:[...(this.cold.has(id)?['cold']:[]),...this.moodShift.get(id)?.causes??[]],trust:trustOf(a.attributes)/1000,
-      cold:this.cold.has(id),working:!!o&&!this.isRest(o.input)&&o.progress>0,
+      cold:this.cold.has(id),working:!!o&&!this.isRest(o.input)&&o.progress>0&&o.input.kind!=='move',
       hungry:food<LOW,tired:energy<LOW,starving:!!a.states.starving,exhausted:!!a.states.exhausted,resting:!!o&&this.isRest(o.input)&&o.progress>0,
       /* Tired with no bench, bed, campfire or home to rest in: the screens ask the player to build one. */
       nowhereToRest:energy<LOW&&!this.restPlaces(id).some(o=>this.freeToRest(o,id))};
@@ -170,7 +172,7 @@ export class Simulation{
     const rule=(id:string)=>this.rules.attributes.find(r=>r.id===id)!,energy=rule(n.energy),food=rule(n.food);
     for(const [id,a] of Object.entries(this.agents)){
       const change=(r:typeof energy,by:number)=>{a.attributes[r.id]=Math.max(0,Math.min(r.max,(a.attributes[r.id]??r.initial)+by));};
-      const o=this.queue.activeFor(id),resting=!!o&&this.isRest(o.input),working=!!o&&!resting&&o.progress>0,walking=!!o&&!resting&&!working&&!o.waited;
+      const o=this.queue.activeFor(id),resting=!!o&&this.isRest(o.input),working=!!o&&!resting&&o.progress>0&&o.input.kind!=='move',walking=!!o&&!resting&&!working&&!o.waited&&!(o.input.kind==='move'&&o.progress>0);
       const trait=n.traits?.[id];
       const effort=working?n.effort?.[o!.input.kind==='fish'?'pescar':o!.input.kind==='build'?'construir':o!.input.kind==='interact'?o!.input.interaction:'']??1:1;
       // Hard work also makes hungrier, a quarter as much as it tires.
@@ -244,6 +246,8 @@ export class Simulation{
     // Being asked for something else ends a rest taken on its own.
     if(worker)for(const o of [...this.queue.orders])if(o.auto&&(o.assignee??o.input.agentId)===input.agentId&&this.isRest(o.input)&&!worker.states.exhausted)this.queue.cancel(o.seq);
     if(input.kind==='interact'&&!this.interaction(input.objectId,input.interaction))throw Error('Unknown interaction: '+input.objectId+'.'+input.interaction);
+    // A new order interrupts staying at a go-there destination at once.
+    if(input.agentId)for(const o of [...this.queue.orders])if(o.status==='active'&&o.input.kind==='move'&&o.progress>0&&(o.assignee??o.input.agentId)===input.agentId)this.queue.cancel(o.seq);
     // A new order replaces one the character was only waiting on, and frees the object for others.
     for(const o of [...this.queue.orders])if(o.waited&&((o.assignee??o.input.agentId)===input.agentId&&input.agentId||o.input.kind==='interact'&&input.kind==='interact'&&o.input.objectId===input.objectId))this.queue.cancel(o.seq);
     const seq=this.queue.add(input,false,notBefore).seq;
@@ -284,7 +288,7 @@ export class Simulation{
         stored?'Sem caminho até o armazém':'Esperando ferramenta',needs:missing};
     }
     if(o.waited&&missing.length)return {state:'idle',progress:0,label:'Esperando ingredientes',needs:missing};
-    if(o.input.kind==='move')return {state:'walking',progress:0,label:'indo'};
+    if(o.input.kind==='move')return o.progress>0?{state:'idle',progress:0,label:'Ficando por aqui'}:{state:'walking',progress:0,label:'indo'};
     if(o.input.kind==='build'){
       const site=o.input.siteId,area=this.sites?.area(site),name=this.sites?.name(site)??'';
       if(!area)return {state:'idle',progress:0,label:''};
@@ -513,6 +517,8 @@ export class Simulation{
     for(const agentId of Object.keys(this.agents).sort()){
       const o=this.queue.activeFor(agentId);if(!o||this.held.has(agentId)||this.agents[agentId].eating||(o.notBefore!==undefined&&this.world.snapshot().tick<o.notBefore))continue;
       const me=before.find(e=>e.id===agentId)!,agent=this.agents[agentId];
+      // Staying at a go-there destination: counts down, urgent needs end it early.
+      if(o.input.kind==='move'&&o.progress>0){if(agent.states.starving||agent.states.exhausted||--o.progress<=0)close(o,'done');continue;}
       // Missing tool is noticed at once, not at the task: fetch it from the warehouse, or wait where it stands.
       const tool=this.toolOf(o)&&this.lacksTool(agent,this.toolOf(o));
       if(tool){
@@ -571,7 +577,7 @@ export class Simulation{
         if(this.collision.slow(me.x,me.y)&&this.world.snapshot().tick%2===0)continue;
         if(!claimed.has(key(path[0]))){claimed.add(key(path[0]));moves.push({type:'move',entityId:agentId,to:path[0]});}
         walking.push(o);
-      }else if(o.input.kind==='move')close(o,'done');
+      }else if(o.input.kind==='move'){if(o.input.linger)o.progress=o.input.linger;else close(o,'done');}
       else if(needs.length)this.wait(o,agent,needs,close,events);
       else if(o.input.kind==='build'){o.stuck=0;const list=arrived.get(o.input.siteId)??[];list.push(o);arrived.set(o.input.siteId,list);}
       else if(o.input.kind==='fish'){o.waited=undefined;this.fish(o,agent,close,events);}
@@ -594,7 +600,7 @@ export class Simulation{
       const m=moved.get(o.assignee!);
       if(m){
         o.stuck=0;
-        if(o.input.kind==='move'&&m.to.x===o.input.x&&m.to.y===o.input.y)close(o,'done');
+        if(o.input.kind==='move'&&m.to.x===o.input.x&&m.to.y===o.input.y){if(o.input.linger)o.progress=o.input.linger;else close(o,'done');}
       }else if(++o.stuck>=STUCK_LIMIT)close(o,'failed','path blocked');
     }
     for(const m of moved.values())for(const r of enteredRegions(this.project.scene.regions??[],m.from,m.to))
