@@ -17,8 +17,15 @@ export const tileTagIds=TILE_TAGS.map(t=>t.id) as [TileTag,...TileTag[]];
 /** Tags of a pack object: the ones set by hand, otherwise guessed from its name. */
 export function propTags(def:PropDef):readonly TileTag[]{
   if(def.tags)return def.tags;
-  const name=(def.id+' '+def.name+' '+(def.category??'')).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
-  return TILE_TAGS.filter(t=>t.guess.test(name)).slice(0,1).map(t=>t.id);
+  /* The piece itself decides, never its category: a rock filed under trees is still
+     mined with a pickaxe, not cut with an axe. Rock words win over tree words. */
+  const own=(def.id+' '+def.name).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+  const rock=TILE_TAGS.find(t=>t.id==='mineravel')!;
+  if(rock.guess.test(own))return ['mineravel'];
+  const found=TILE_TAGS.filter(t=>t.guess.test(own));
+  if(found.length)return found.slice(0,1).map(t=>t.id);
+  const category=(def.category??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+  return TILE_TAGS.filter(t=>t.guess.test(category)).slice(0,1).map(t=>t.id);
 }
 
 /** Objects created from tags are not solid by themselves: the art already says what blocks. */
@@ -89,5 +96,8 @@ export function withTagged(project:Project,map:Scene,gone:ReadonlySet<string>):S
 
 /** The tagged object whose art covers a cell (the front-most one). */
 export function taggedAt(project:Project,map:Scene,cell:{x:number;y:number}):string|undefined{
-  return pieces(project,map).filter(p=>cell.x+.5>=p.left&&cell.x+.5<p.left+p.w&&cell.y+.5>=p.top&&cell.y+.5<p.top+p.h).sort((a,b)=>b.y-a.y)[0]?.id;
+  /* What stands on the clicked cell wins over art merely covering it, so a rock at
+     the foot of a tree is mined, not cut through the canopy above it. */
+  return pieces(project,map).filter(p=>cell.x+.5>=p.left&&cell.x+.5<p.left+p.w&&cell.y+.5>=p.top&&cell.y+.5<p.top+p.h)
+    .sort((a,b)=>Number(b.x===cell.x&&b.y===cell.y)-Number(a.x===cell.x&&a.y===cell.y)||b.y-a.y)[0]?.id;
 }
