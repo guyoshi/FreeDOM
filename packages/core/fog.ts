@@ -39,6 +39,21 @@ export function fogGrid(fog:FogArea,w:number,h:number):FogGrid{
   const grid={w,h,cells};grids.set(fog,grid);return grid;
 }
 export const inFog=(grid:FogGrid,x:number,y:number)=>x>=0&&y>=0&&x<grid.w&&y<grid.h&&grid.cells[y*grid.w+x]===1;
+/** Southern edge of the fog hanging from the top of the map, per column: the first open row.
+ *  A column with no fog at the top is 0, so it holds nothing back. */
+export function fogFronts(grids:readonly FogGrid[],w:number,h:number):number[]{
+  const top:number[]=[];
+  for(let x=0;x<w;x++){let y=0;while(y<h&&grids.some(g=>inFog(g,x,y)))y++;top.push(y);}
+  return top;
+}
+/** How far north the camera may look, in tiles: its top edge stops two tiles into the fog front,
+ *  taking every column on screen into account, not only the one in the middle. A closed area
+ *  beside an open one still holds the camera back while it is in sight. */
+export function fogCameraTop(fronts:readonly number[],centreX:number,viewTiles:number):number{
+  const from=Math.max(0,Math.floor(centreX-viewTiles/2)),to=Math.min(fronts.length-1,Math.ceil(centreX+viewTiles/2));
+  let front=0;for(let x=from;x<=to;x++)front=Math.max(front,fronts[x]??0);
+  return front-2;
+}
 /** Closer than `reach` tiles to the fog, or in it. */
 export function nearFog(grid:FogGrid,x:number,y:number,reach:number){
   for(let dy=-reach;dy<=reach;dy++)for(let dx=-reach;dx<=reach;dx++)if(inFog(grid,x+dx,y+dy))return true;

@@ -48,7 +48,8 @@ export type MapStage={
 };
 type Picture={image:Phaser.GameObjects.Image;key:string;w:number;h:number;version:string|number;source:HTMLCanvasElement;area:Area;visible:boolean};
 
-type Thing={image:Phaser.GameObjects.Sprite;texture:string;frame:string;group:string;/** Its own alpha, and where it stands on the map when the fog may hide it. */ alpha:number;foot?:readonly [number,number]};
+type Thing={image:Phaser.GameObjects.Sprite;texture:string;frame:string;group:string;/** Its own alpha, and where it stands on the map when the fog may hide it. */ alpha:number;foot?:readonly [number,number];
+  /** Its depth among the bands, the y of its feet, and where its top is when it is a tree. */ depth:number;footY:number;canopy?:boolean;top?:readonly [number,number]};
 
 export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],onReady:()=>void):MapStage{
   const host=document.createElement('div');host.className='map-stage';parent.prepend(host);
@@ -104,8 +105,15 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     scale:{mode:Phaser.Scale.NONE},audio:{noAudio:true},
     // Mouse, touch, keys and controller are read by the page: the HUD on top is HTML.
     input:{keyboard:false,mouse:false,touch:false,gamepad:false},scene:MapScene});
-  /** Things under the fog are not seen; while it lifts they come out with it. */
-  const veil=(t:Thing)=>{const alpha=t.alpha*(1-(t.foot&&mist?mist.cover(...t.foot):0));t.image.setAlpha(alpha).setVisible(alpha>0);};
+  /** Things under the fog are not seen; while it lifts they come out with it. A tree rooted
+   *  outside the fog keeps its canopy over it where the canopy reaches in; rooted inside, it
+   *  is hidden like everything else. Away from the fog a tree keeps its ordinary depth, so
+   *  whoever stands in front of it still draws in front. */
+  const veil=(t:Thing)=>{
+    const cover=t.foot&&mist?mist.cover(...t.foot):0,alpha=t.alpha*(1-cover);
+    t.image.setAlpha(alpha).setVisible(alpha>0);
+    if(t.canopy)t.image.setDepth(mist&&cover<.5&&t.top&&mist.cover(...t.top)>.5?bandDepth(6.7)+t.footY:t.depth);
+  };
   let veiled=0;
   const sky=new SkyScene(),pens=new Map<string,StagePen>();
   let vignette:Phaser.Filters.Vignette|undefined,burning:Fires|undefined,dark:Night|undefined,mist:Fog|undefined;
@@ -161,7 +169,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
         const frame=item.crop?frameOf(sheet,item.crop):'__BASE';
         const id=group+'|'+item.key;
         let thing=things.get(id);
-        if(!thing){thing={image:scene!.add.sprite(0,0,texture,frame),texture,frame,group,alpha:1};things.set(id,thing);}
+        if(!thing){thing={image:scene!.add.sprite(0,0,texture,frame),texture,frame,group,alpha:1,depth:0,footY:0};things.set(id,thing);}
         const image=thing.image;
         if(item.play){
           const key=clipOf(texture,item.play);
@@ -169,8 +177,10 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
           Object.assign(thing,{texture,frame:''});
         }else if(thing.texture!==texture||thing.frame!==frame){image.anims.stop();image.setTexture(texture,frame);Object.assign(thing,{texture,frame});}
         const pivot=item.pivot??[item.x,item.y];
+        thing.depth=bands[item.band]*BAND+item.depth+order*1e-5;thing.footY=item.depth;thing.canopy=item.canopy;
+        thing.top=item.canopy?[item.x+item.w/2,item.y+item.h/4]:undefined;
         image.setOrigin((pivot[0]-item.x)/item.w,(pivot[1]-item.y)/item.h).setPosition(pivot[0],pivot[1]).setDisplaySize(item.w,item.h)
-          .setRotation(item.angle??0).setFlipX(!!item.flip).setDepth(bands[item.band]*BAND+item.depth+order*1e-5);
+          .setRotation(item.angle??0).setFlipX(!!item.flip).setDepth(thing.depth);
         thing.alpha=item.alpha??1;
         // The bands under the fog are covered by it; tiles over everything stand where they are.
         thing.foot=item.band==='standing'||item.band==='over'?[item.x+item.w/2,item.depth>0?item.depth-1:item.y+item.h/2]:undefined;
@@ -214,8 +224,9 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     },
     fog(look){
       if(!scene||(!mist&&!look))return;
-      // Over the ground, the painted surface and everything standing under it, below the night
-      // and the marks: closed fog must always be seen, never hidden behind a layer.
+      // Over the ground (0), the painted surface (2.5) and everything standing (3) or over (4),
+      // below the canopies rooted outside it (6.7), the night (7), the air (8) and the marks
+      // (8.5): closed fog must always be seen, never hidden behind a layer.
       if(!mist){mist=createFog(scene,bandDepth(6.5),bandDepth(6.6));mist.freeze(still);}
       mist.show(look);
       if(mist.turn!==veiled){veiled=mist.turn;for(const t of things.values())if(t.foot)veil(t);}

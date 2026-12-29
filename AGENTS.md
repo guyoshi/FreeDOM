@@ -9,6 +9,9 @@ Tudo do jogo fica na pasta do jogo (`Projects/<id>/`, ex.: arte, sons em `media/
 ## Assinatura nos commits (regra do criador, 29/12/2026)
 Toda IA assina o que publica no GitHub no fim da mensagem do commit: Oráculo/Muse usa `[Oráculo]`. Assim outra IA sabe quem fez cada modificação. Autor do commit continua sendo o criador.
 
+## Não editar arquivo por arquivo no PC em uso (regra do criador, 29/12/2026)
+Cada edição direta no PC do criador reinicia o jogo dele e ele não consegue continuar. Acumular as alterações, publicar no GitHub `guyoshi/FreeDOM`, avisar o que entrou; ele faz `git pull` no PC quando quiser. Docs/dados do jogo em `Projects/` ficam na pasta do jogo quando ele pedir registro local.
+
 ## Jogos Phaser (regra do criador)
 - O FreeDOM gera jogos Phaser. Tudo que o jogador vê ou ouve no jogo é programado para Phaser.
 - Antes de programar, aproveitar o que o Phaser e o FreeDOM já têm (mapa, câmera, sprites, animações, partículas, tweens, filtros, diálogos); sugerir ao criador recursos do Phaser que melhorem visual e som.

@@ -163,12 +163,14 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     if(listed){
       const turned=hit?{angle:Math.sin(performance.now()/38)*.022,pivot:[(left+dw/2)*t,(p.y+1)*t] as const}:{};
       const key='p:'+p.id+'@'+p.x+','+p.y,band:Band=def.ground?'flat':def.over?'over':'standing',depth=(p.y+1)*t;
+      // A tree rooted outside the fog keeps its canopy over it; rooted inside, the fog hides it.
+      const canopy=def.h>=2&&(!!def.tags?.includes('cortavel')||(def.category??'').toLowerCase().includes('rvore'));
       // Tall things throw a soft shadow that turns with the sun.
       const sun=options.sun;
       if(sun&&band==='standing'&&def.h>=2){const w=dw*t*.62*sun.length;list('flat',depth,{key:'sh:'+key,x:(left+dw/2)*t-w/2+sun.dx*w*.35,y:depth-t*.36,w,h:t*.46,picture:shadowArt(),alpha:alpha*sun.alpha*.8});}
-      list(band,depth,{key,x:left*t,y:top*t,w:dw*t,h:dh*t,picture:img,crop:[(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts],alpha,...turned});
+      list(band,depth,{key,x:left*t,y:top*t,w:dw*t,h:dh*t,picture:img,crop:[(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts],alpha,...canopy?{canopy}:{},...turned});
       (options.fruits?.[p.id]??[]).forEach((f,i)=>{const sprite=packImage(f.image);if(!sprite)return;const size=f.size*t,k=size/Math.max(sprite.width,sprite.height);
-        list(band,depth+.001,{key:key+':f'+i,x:f.x*t-sprite.width*k/2,y:f.y*t-sprite.height*k/2,w:sprite.width*k,h:sprite.height*k,picture:sprite,alpha,...turned});});
+        list(band,depth+.001,{key:key+':f'+i,x:f.x*t-sprite.width*k/2,y:f.y*t-sprite.height*k/2,w:sprite.width*k,h:sprite.height*k,picture:sprite,alpha,...canopy?{canopy}:{},...turned});});
       return;
     }
     g.save();g.globalAlpha=alpha;
@@ -407,7 +409,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const {left,bottom,w:dw,h:dh}=propDrawBounds(def,p.x,p.y),ts=pack.tileSize;
     if(listed){
       const px=(left+dw/2)*t,py=bottom*t;
-      list('over',py,{key:'fall:'+p.x+','+p.y,x:px-dw*t/2,y:py-dh*t,w:dw*t,h:dh*t,picture:img,crop:[def.x*ts,def.y*ts,def.w*ts,def.h*ts],alpha:q>.68?(1-q)/.32:1,angle:fx.direction*q*q*Math.PI*.47,pivot:[px,py]});
+      list('over',py,{key:'fall:'+p.x+','+p.y,x:px-dw*t/2,y:py-dh*t,w:dw*t,h:dh*t,picture:img,crop:[def.x*ts,def.y*ts,def.w*ts,def.h*ts],alpha:q>.68?(1-q)/.32:1,canopy:def.h>=2,angle:fx.direction*q*q*Math.PI*.47,pivot:[px,py]});
       continue;
     }
     g.save();g.translate((left+dw/2)*t,bottom*t);g.rotate(fx.direction*q*q*Math.PI*.47);

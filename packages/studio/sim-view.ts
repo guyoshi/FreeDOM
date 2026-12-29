@@ -2,7 +2,7 @@
 import {watchPaint} from './paint-watch.ts';
 import type {MapPlace} from '../runtime-phaser/map-window.ts';
 import {startGlide,jumps,glide,type Glide} from './motion.ts';
-import {fogGrid,inFog,nearFog} from '../core/fog.ts';
+import {fogGrid,fogFronts,fogCameraTop,inFog,nearFog} from '../core/fog.ts';
 import {createMapCamera,aim,lookAt as camLook,panBy,zoomAt,ease,mapBox,TILE} from '../runtime-phaser/map-camera.ts';
 import {createWorldDraw} from '../runtime-phaser/world-items.ts';
 import type {WorldDraw,WorldItem} from '../runtime-phaser/world-items.ts';
@@ -816,21 +816,18 @@ export function simView(app:App):Node[]{
       }
     }
   };
-  /* The camera never advances above closed fog: its top edge stops at the fog front in the
-     column it is looking at (two tiles of fog stay in sight, so the edge is seen). The fog
-     scene itself and the opening are exempt, they travel to look at it. */
+  /* The camera never advances above closed fog: its top edge stops at the fog front, taking
+     every column on screen into account (two tiles of fog stay in sight, so the edge is seen).
+     Looking only at the middle column let it slip north through an open area and then across
+     over a closed one beside it. The fog scene itself and the opening are exempt, they travel
+     to look at it. */
   let fogFront:{key:string;top:number[]}={key:'',top:[]};
   const clampFogCam=()=>{
     if(intro||fogScene||!cam.placed)return;const view=seeing(),g=game!,closed=g.fogClosed();if(!view||!closed.length)return;
     const key=g.mapId+':'+closed.map(f=>f.id).join('|');
-    if(fogFront.key!==key){
-      const {width,height}=g.map,grids=closed.map(f=>fogGrid(f,width,height)),top:number[]=[];
-      for(let x=0;x<width;x++){let y=0;while(y<height&&grids.some(gr=>inFog(gr,x,y)))y++;top.push(y);}
-      fogFront={key,top};
-    }
-    const front=fogFront.top[Math.max(0,Math.min(g.map.width-1,Math.floor(cam.tx)))]-2;
-    cam.ty=Math.max(cam.ty,front+view.h/2/cam.tzoom);
-    cam.y=Math.max(cam.y,front+view.h/2/cam.zoom);
+    if(fogFront.key!==key)fogFront={key,top:fogFronts(closed.map(f=>fogGrid(f,g.map.width,g.map.height)),g.map.width,g.map.height)};
+    cam.ty=Math.max(cam.ty,fogCameraTop(fogFront.top,cam.tx,view.w/cam.tzoom)+view.h/2/cam.tzoom);
+    cam.y=Math.max(cam.y,fogCameraTop(fogFront.top,cam.x,view.w/cam.zoom)+view.h/2/cam.zoom);
   };
   const loop=(now:number)=>{
     const seconds=last?Math.min(.1,(now-last)/1000):0;last=now;

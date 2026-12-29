@@ -69,7 +69,7 @@ export function createFog(scene:Phaser.Scene,depth:number,ahead:number):Fog{
     for(let i=0;i<b.front.length;i++){
       const f=b.front[i];if(!f){data[i*4+3]=0;continue;}
       const wave=moving?Math.sin((i%W)*.11+time*1.6)*.8+Math.sin(Math.floor(i/W)*.13-time*1.3)*.8:0;
-      data[i*4+3]=255*(moving?smooth((f+wave-run)/4)*rest:smooth((f-.2)/1.9));
+      data[i*4+3]=255*(moving?smooth((f+wave-run)/4)*rest:smooth(f/1.7));
     }
     b.texture.context.putImageData(b.pixels,0,0);b.texture.refresh();b.drawn=b.lift;
   };
