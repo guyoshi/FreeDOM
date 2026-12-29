@@ -64,6 +64,8 @@ const STUCK_LIMIT=20;
 const roll=(text:string)=>{let h=2166136261;for(const c of text)h=Math.imul(h^c.charCodeAt(0),16777619);h^=h>>>15;h=Math.imul(h,0x2c1b3c6d);h^=h>>>12;return (h>>>0)%100;};
 /** Waiting beside a task for what it needs: given up when this tired (energy), never before about a minute. */
 export const TIRED_ENERGY=100,MIN_WAIT=200,MAX_WAIT=400;
+/** How much faster one runs from bees. */
+export const RUN=1.9;
 export const skillLevel=(xp:number)=>Math.floor(xp/5);
 export const WALK_SKILL='caminhada',LONG_WALK=60;
 export class Simulation{
@@ -164,7 +166,11 @@ export class Simulation{
     }
   }
   /** How much faster than usual this character walks. */
-  boost(agentId:string):number{return walkBoost(this.level(agentId,WALK_SKILL));}
+  boost(agentId:string):number{return walkBoost(this.level(agentId,WALK_SKILL))*(this.running(agentId)?RUN:1);}
+  /** Until which turn each one is running for it. Lasts seconds, so it is not saved. */
+  private fright=new Map<string,number>();
+  scare(agentId:string,ticks:number){this.fright.set(agentId,this.world.snapshot().tick+ticks);}
+  running(agentId:string){const until=this.fright.get(agentId);return until!==undefined&&this.world.snapshot().tick<until;}
   /** What each resident is good at from the start. */ talents:Record<string,string>={};
   level(agentId:string,trade:string):number{return levelOfTrade(this.agents[agentId]?.train,trade,this.talents[agentId]);}
   private full:string[]=[];private gained:{entityId:string;at?:Point}[]=[];
@@ -340,7 +346,7 @@ export class Simulation{
     const e=this.project.scene.entities.find(x=>x.id===agentId);
     const speed=e?.speed??this.project.characters?.find(c=>c.id===e?.model)?.speed;
     const agent=this.agents[agentId];
-    if((agent&&this.slow(agent)||this.sleepy.has(agentId))&&this.world.snapshot().tick%2===0)return false;
+    if(!this.running(agentId)&&(agent&&this.slow(agent)||this.sleepy.has(agentId))&&this.world.snapshot().tick%2===0)return false;
     if(speed===undefined)return true;
     const rate=Math.min(1,speed*this.boost(agentId)/TICKS_PER_SECOND),tick=this.world.snapshot().tick;
     return Math.floor((tick+1)*rate)>Math.floor(tick*rate);

@@ -67,3 +67,10 @@ test('felling a tree drops its nest or its hive, and the bees chase whoever cut 
   for(let i=0;i<20;i++)events.push(...g.tick());
   assert.equal(here('ninho-cheio').length,1);
 });
+
+test('a frightened resident runs faster for a while',()=>{
+  const g=new Game(file.project,file.rules),who=g.characters().find(c=>!c.hidden)!.id,usual=g.sim.boost(who);
+  g.sim.scare(who,3);assert.ok(g.sim.boost(who)>usual*1.5);assert.ok(g.characters().find(c=>c.id===who)!.stepMs!>=300);
+  for(let i=0;i<4;i++)g.tick();
+  assert.ok(g.sim.boost(who)<usual*1.5);
+});

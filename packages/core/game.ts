@@ -55,7 +55,7 @@ import type {Mind,Behavior} from './behavior.ts';
 export type Direction='up'|'down'|'left'|'right';
 const delta:Record<Direction,Point>={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
 type SceneryProp=NonNullable<Scene['packProps']>[number];
-export type GameEvent=SimEvent|{type:'prop.transition';animation:'fall';source:SceneryProp;direction:-1|1}|{type:'nature.sting';entityId:string}|{type:'nature.swarm';entityId:string;at:Point}|{type:'nature.ants';at:Point}|{type:'nature.critter';at:Point}|{type:'region.entered';entityId:string;regionId:string;eventId?:string}|{type:'map.entered';mapId:string}
+export type GameEvent=SimEvent|{type:'prop.transition';animation:'fall';source:SceneryProp;direction:-1|1}|{type:'startle';entityId:string}|{type:'nature.sting';entityId:string}|{type:'nature.swarm';entityId:string;at:Point}|{type:'nature.ants';at:Point}|{type:'nature.critter';at:Point}|{type:'region.entered';entityId:string;regionId:string;eventId?:string}|{type:'map.entered';mapId:string}
   |{type:'event.trigger';eventId:string;owner:string;trigger:'touch'|'auto'|'timer'}|{type:'gather.ended';entityId:string;reason:string}|{type:'level.up';level:number};
 /** What events changed in a map: hidden or removed things, new ones, and where returning ones stood. */
 export type MapChanges={off:string[];removed:string[];added:SceneSpec[];addedProps?:SceneryProp[];at:Record<string,Point>};
@@ -482,7 +482,7 @@ export class Game{
       const spot=this.sim.restingAt(e.id),inside=spot&&spot===this.sim.homes[e.id]?spot.slice(5):undefined;
       const day=this.daily?.view(e.id),balloon=this.balloonOf(e.id,def,a.progress,a.label);
       return {balloon,inside:inside??day?.inside,id:e.id,name:this.names[e.id]??def?.name??e.id,x:e.x,y:e.y,label:a.label||day?.label||'',progress:a.progress,needs:a.needs,site:a.site,product:a.product,eating:this.sim.eating(e.id),workVisual:a.visual,workTarget:a.target,hidden:e.id===this.playerId&&this.changes.playerHidden,
-        stepMs:day||b&&b.type!=='fixed'&&b.type!=='look'?Math.round(ticksPerStep(this.speedOf(e.id))*300/this.sim.boost(e.id)):undefined,
+        stepMs:this.sim.running(e.id)?Math.max(TICK_MS,Math.round(ticksPerStep(this.speedOf(e.id))*300/this.sim.boost(e.id))):day||b&&b.type!=='fixed'&&b.type!=='look'?Math.round(ticksPerStep(this.speedOf(e.id))*300/this.sim.boost(e.id)):undefined,
         look:a.needs?'down' as Direction:watching?(Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down')) as Direction:this.faces.get(this.mapId+':'+e.id)};
     });
   }
@@ -735,7 +735,7 @@ export class Game{
   /** A bolt is due: whoever shows the game says where it is looking. */
   get strikeDue(){return this.storm.wait===0&&this.map.weatherExposed!==false;}
   /** Fells a tree near a place: the closest one for the very first bolt, any one around later. */
-  strike(near:Point):{source:SceneryProp;at:Point;direction:-1|1}|undefined{
+  strike(near:Point):{source:SceneryProp;at:Point;direction:-1|1;/** Who was close enough to get a fright. */ scared:string[]}|undefined{
     const rules=this.project.settings?.lightning;if(!rules||!this.strikeDue)return;
     const map=this.map,busy=new Set(this.sim.state().orders.flatMap(o=>o.input.kind==='interact'?[o.input.objectId]:[]));
     const trees=(map.packProps??[]).filter(p=>rules.props.includes(p.pack+':'+p.prop)&&
@@ -757,7 +757,8 @@ export class Game{
       this.planted=this.planted.filter(p=>p.mapId!==this.mapId||'tag-p-'+p.id!==id);
       delete this.storm.wait;
       this.remap();
-      return {source:{...source},at:{x:object.x,y:object.y},direction:near.x>object.x?-1:1};
+      const scared=this.sim.state().world.entities.filter(e=>this.sim.agentState(e.id)&&Math.max(Math.abs(e.x-object.x),Math.abs(e.y-object.y))<=6).map(e=>e.id);
+      return {source:{...source},at:{x:object.x,y:object.y},direction:near.x>object.x?-1:1,scared};
     }
   }
   get observer(){return this.project.settings?.control==='none';}
@@ -1217,20 +1218,22 @@ export class Game{
     const hives=(this.changesOf().addedProps??[]).filter(p=>p.pack===rules.pack&&isHive(p.prop));
     for(const e of this.sim.state().world.entities){
       if(!this.sim.agentState(e.id)||!hives.some(h=>Math.max(Math.abs(h.x-e.x),Math.abs(h.y-e.y))<=1))continue;
-      if(happens(this.project.id+':sting:'+tick+':'+e.id,4)){this.hurt(e.id,100);events.push({type:'nature.sting',entityId:e.id});}
+      if(happens(this.project.id+':sting:'+tick+':'+e.id,4)){this.hurt(e.id,100);this.startle(e.id,events);events.push({type:'nature.sting',entityId:e.id});}
     }
   }
+  /** Something gave this one a fright: a hop with "!" over the head. For any event that scares. */
+  private startle(id:string,events:GameEvent[]){events.push({type:'startle',entityId:id});}
   private hurt(id:string,energy:number){
     const n=this.rules.needs;if(!n||!this.sim.agentState(id))return;
     this.sim.changeAttribute(id,n.energy,-energy,true);this.sim.feel(id,'upset',4);
   }
   /** Runs away from a cell, as far as there is free ground to go. */
-  private flee(id:string,from:Point,far:number){
+  private flee(id:string,from:Point,far:number,wait=0){
     const me=this.sim.state().world.entities.find(e=>e.id===id);if(!me)return;
     const map=this.map,free=this.freeCell(map),sx=me.x>=from.x?1:-1,sy=me.y>=from.y?1:-1;
     for(let d=far;d>2;d--)for(const [dx,dy] of [[sx*d,sy*2],[sx*2,sy*d],[-sx*d,sy*2],[sx*2,-sy*d]]){
       const to={x:me.x+dx,y:me.y+dy};
-      if(free(to)){this.sim.order({kind:'move',agentId:id,x:to.x,y:to.y,priority:100});return;}
+      if(free(to)){this.sim.order({kind:'move',agentId:id,x:to.x,y:to.y,priority:100},wait?this.sim.state().world.tick+wait:undefined);return;}
     }
   }
   /** What a finished order means for the living things. */
@@ -1238,7 +1241,7 @@ export class Game{
     const rules=this.natureRules();if(!rules||!who)return;
     const state=this.nature,day=this.changes.day,k=cellKey(at),c=this.changesOf();c.addedProps??=[];
     const mine=source&&source.pack===rules.pack?source.prop:'';
-    if(action==='colher-mel'){state.picks[k]=(state.picks[k]??0)+1;state.born[k]=day;this.hurt(who,300);events.push({type:'nature.sting',entityId:who});}
+    if(action==='colher-mel'){state.picks[k]=(state.picks[k]??0)+1;state.born[k]=day;this.hurt(who,300);this.startle(who,events);events.push({type:'nature.sting',entityId:who});}
     else if(action==='recolher-mel'||mine==='ninho-cheio')state.born[k]=day;
     else if(action==='destruir'){delete state.born[k];wait(state,'ant',day+rules.anthills.respawnDays);events.push({type:'nature.ants',at:{x:at.x,y:at.y}});this.flee(who,at,6);}
     else if(felled&&source){
@@ -1252,7 +1255,8 @@ export class Game{
         c.addedProps.splice(c.addedProps.indexOf(hive),1);delete state.tree[cellKey(hive)];
         const spot=this.near(map,at);if(spot)addPiece(state,c.addedProps,rules,honey?'colmeia-caida':'colmeia-seca',spot,day);
         wait(state,'hive',day+rules.hives.respawnDays);this.hurt(who,400);
-        events.push({type:'nature.swarm',entityId:who,at:{x:at.x,y:at.y}});this.flee(who,at,12);
+        this.startle(who,events);
+        events.push({type:'nature.swarm',entityId:who,at:{x:at.x,y:at.y}});this.sim.scare(who,32);this.flee(who,at,22,3);
       }
     }else if(source?.prop==='tronco-oco')events.push({type:'nature.critter',at:{x:at.x,y:at.y}});
   }

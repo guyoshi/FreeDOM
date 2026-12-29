@@ -1,4 +1,4 @@
-/** Drawing-only movement of characters and camera limits. No DOM, so it can be tested. */
+/** Drawing-only movement of characters. No DOM, so it can be tested. */
 export type Glide={x:number;y:number;map:string;tx:number;ty:number;ms:number;speed:number};
 /** Only a real relocation (map change, event teleport) jumps; walking never does. */
 const SNAP=5;
@@ -14,12 +14,4 @@ export function glide(at:Glide,x:number,y:number,seconds:number,msPerCell:number
   if(!left)return;
   const step=Math.min(left,seconds*1000*at.speed);
   at.x+=(x-at.x)/left*step;at.y+=(y-at.y)/left*step;
-}
-/**
- * Camera pan, in % of the canvas, kept so the view never passes the map edges.
- * view = viewport size; offset and size = the unscaled canvas inside it; all in px.
- */
-export function limitPan(pan:number,view:number,offset:number,size:number,zoom:number){
-  const low=view-offset-size*(1+zoom)/2,high=size*(zoom-1)/2-offset,px=pan*size/100;
-  return (low>high?(low+high)/2:Math.max(low,Math.min(high,px)))*100/size;
 }

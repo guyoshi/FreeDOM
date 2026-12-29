@@ -1,6 +1,11 @@
 /** "Testar jogo": play with the keyboard, watch characters work, and optionally give orders. */
 import type {MapPlace} from '../runtime-phaser/map-window.ts';
-import {startGlide,jumps,glide,limitPan,type Glide} from './motion.ts';
+import {startGlide,jumps,glide,type Glide} from './motion.ts';
+import {createMapCamera,aim,lookAt as camLook,panBy,zoomAt,ease,mapBox,TILE} from '../runtime-phaser/map-camera.ts';
+import {createWorldDraw} from '../runtime-phaser/world-items.ts';
+import type {WorldDraw} from '../runtime-phaser/world-items.ts';
+import {bandDepth,createMapStage,type MapStage} from '../runtime-phaser/map-stage.ts';
+import {touchGestures,TAP_POINTER} from '../runtime-phaser/touch-gestures.ts';
 import {findRecipe} from '../core/builtin-effects.ts';
 import {mountHud} from '../runtime-phaser/game-hud.ts';
 import '../runtime-phaser/game-hud.css';
@@ -126,8 +131,8 @@ export function simView(app:App):Node[]{
   const shown=new Map<string,Glide&{facing:'down'|'up'|'left'|'right';until:number}>();
   /** Footsteps are heard only near the middle of a zoomed-in view. */
   const earshot=(x:number,y:number)=>{
-    const g=game!,cx=(.5-cam.x/(cam.zoom*100))*g.map.width-.5,cy=(.5-cam.y/(cam.zoom*100))*g.map.height-.5;
-    return Math.max(0,Math.min(1,(cam.zoom*(canvas.offsetWidth/g.map.width||28)-42)/16))*Math.max(0,1-Math.hypot(x-cx,y-cy)/7);
+    const g=game!,cx=cam.x-.5,cy=cam.y-.5;
+    return Math.max(0,Math.min(1,(cam.zoom-42)/16))*Math.max(0,1-Math.hypot(x-cx,y-cy)/7);
   };
   /** Residents crossing their doors, and those already inside. */
   const doors=new Map<string,{house:string;entering:boolean;start:number}>();
@@ -234,7 +239,7 @@ export function simView(app:App):Node[]{
     const passed=paused?0:airWait;airWait=0;
     if(playerPrefs().quality==='leve'){air.width=air.width;return;}
     const g=game,art=doc.project.settings?.shoreArt,plan=doc.project.settings?.start?.intro;
-    particles.draw(air,{sheet:sheetOf,water:{foam:sheetOf(art?.foam),ripples:sheetOf(art?.ripples),spot:sheetOf(art?.spot)},spots:g.fishingSpots(),stormComing:g.stormComing,afloat:plan&&g.mapId===doc.project.scene.id?[{...plan.shore,w:2,h:3}]:undefined,project:doc.project,map:g.map,actors:lastList,glows:g.glows(),dark:isNight(g.hour,doc.project.settings?.sky),weather:g.weather,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);;
+    repaintAir++;particles.draw(air,{sheet:sheetOf,water:{foam:sheetOf(art?.foam),ripples:sheetOf(art?.ripples),spot:sheetOf(art?.spot)},spots:g.fishingSpots(),stormComing:g.stormComing,afloat:plan&&g.mapId===doc.project.scene.id?[{...plan.shore,w:2,h:3}]:undefined,project:doc.project,map:g.map,actors:lastList,glows:g.glows(),dark:isNight(g.hour,doc.project.settings?.sky),weather:g.weather,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);;
   };
   const propFx:PropFx[]=[];
   let over:Point|undefined;
@@ -294,7 +299,7 @@ export function simView(app:App):Node[]{
     g.pins().forEach((p,i)=>out.push({id:p.id,kind:'pin',x:p.x,y:p.y,name:'Alfinete '+(i+1),detail:region(p.x,p.y)}));
     return out;
   };
-  const lookAt=(x:number,y:number)=>{const g=game!;cam.tx=(.5-(x+.5)/g.map.width)*cam.tzoom*100;cam.ty=(.5-(y+.5)/g.map.height)*cam.tzoom*100;clampCam();};
+  const lookAt=(x:number,y:number)=>camLook(cam,viewSize(),game!.map,x+.5,y+.5);
   const fenceHost=()=>({
     pieces:()=>[...game!.brushes().map(b=>{
       const [packId,name]=b.material.split(':'),pack=doc.project.packs?.find(q=>q.id===packId),material=pack?.materials.find(m=>m.id===name),image=pack?.images.find(q=>q.id===material?.image),cell=Number(material?.variants??0);
@@ -333,10 +338,10 @@ export function simView(app:App):Node[]{
     }));
   };
   const draw=(seconds=0,force=true)=>{crabsAtDawn();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),light=sea?'#63708c':ambient||skyNow();if(!sea)rainNow();if(!view)return;const g=game!,list=actors(seconds).map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,view,light,playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy(),need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
-    // The box keeps the map's own proportion, so tiles and characters are never stretched.
-    const over=drawScene(surface,doc.project,openGates(g.map,list),{layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:undefined,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:!doc.project.economy,selected,held:g.attending??undefined,houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined});fx.draw(over,g,list);/* Name tags and balloons are fixed-size on screen: the count goes above them. */const px=g.map.width*g.map.tileSize/(canvas.clientWidth||g.map.width*g.map.tileSize);loot.draw(over,g.map.tileSize,list,id=>doc.project.economy?(alertOf(id)?84:36)*px:0);growth.draw(over,g.map.tileSize,list);bolt.draw(over,g.map.tileSize);lastList=list;talk.draw(over,g.map.tileSize,list,g.map.width*g.map.tileSize);need.draw(over,g.map.tileSize,list,g.map.width*g.map.tileSize);};
-  let ambient='';
-  app.repaint=()=>draw();
+    repaint++;
+    const over=drawScene(surface,doc.project,openGates(g.map,list),{world:screenStage?.ready?worldDraw:undefined,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:undefined,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:!doc.project.economy,selected,held:g.attending??undefined,houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined});fx.draw(over,g,list);/* Name tags and balloons are fixed-size on screen: the count goes above them. */const px=g.map.width*g.map.tileSize/(canvas.clientWidth||g.map.width*g.map.tileSize);loot.draw(over,g.map.tileSize,list,id=>doc.project.economy?(alertOf(id)?84:36)*px:0);growth.draw(over,g.map.tileSize,list);bolt.draw(over,g.map.tileSize);lastList=list;talk.draw(over,g.map.tileSize,list,g.map.width*g.map.tileSize);need.draw(over,g.map.tileSize,list,g.map.width*g.map.tileSize);};
+  let ambient='',repaint=0,repaintAir=0;
+  app.repaint=()=>{draw();present();};
   canvas.append(floor,surface,night,air,above);
   /** The part of the map being painted, kept while the screen stays inside it so panning is cheap. */
   let seen:{x:number;y:number;w:number;h:number;scale:number;map:string}|undefined;
@@ -419,8 +424,9 @@ export function simView(app:App):Node[]{
       else if(e.type==='event.trigger')await run(e.eventId,e.owner);
       else if(e.type==='action.effect')void actionEffect(e.effectId,e.entityId);
       else if(e.type==='items.collected'){loot.add(e.entityId,e.at,e.items,e.from);for(const i of e.items)if(i.item==='pedra')particles.disturb(e.at.x,e.at.y,'pedra');else if(game!.map.objects&&doc.project.economy?.items.find(x=>x.id===i.item)?.category==='other')particles.disturb(e.at.x,e.at.y,'planta');log.push((names().get(e.entityId)??e.entityId)+' pegou '+e.items.map(i=>itemName(i.item)+' +'+i.count).join(', '));}
+      else if(e.type==='startle'){hops.set(e.entityId,performance.now()+340);particles.alarm(e.entityId);}
       else if(e.type==='nature.sting'){particles.swarm(e.entityId,2.5);sounds.play('escapou',600);app.message((names().get(e.entityId)??e.entityId)+' levou picada!');log.push('picada');}
-      else if(e.type==='nature.swarm'){particles.swarm(e.entityId,9);sounds.play('escapou');app.message('As abelhas estão atrás de '+(names().get(e.entityId)??e.entityId)+'!');log.push('colmeia caiu');}
+      else if(e.type==='nature.swarm'){const who=e.entityId;particles.chase(who,9.5,()=>{hops.set(who,performance.now()+340);sounds.play('escapou',600);});sounds.play('escapou');app.message('As abelhas estão atrás de '+(names().get(e.entityId)??e.entityId)+'!');log.push('colmeia caiu');}
       else if(e.type==='nature.ants'){particles.scatter(e.at.x,e.at.y);log.push('formigueiro destruído');}
       else if(e.type==='nature.critter')particles.disturb(e.at.x,e.at.y,'pedra');
       else if(e.type==='items.missing'){need.add(e.entityId,e.items);sounds.play('falta',400);log.push((names().get(e.entityId)??e.entityId)+' precisa de '+e.items.map(i=>itemName(i.item)).join(', '));}
@@ -447,6 +453,7 @@ export function simView(app:App):Node[]{
     const hit=game!.strike({x:seen.x+seen.w/2,y:seen.y+seen.h/2});if(!hit)return;
     propFx.push({source:hit.source,direction:hit.direction,started:performance.now()+160});
     bolt.strike(hit.at,canvas.parentElement);particles.disturb(hit.source.x,hit.source.y,'tree');sounds.play('arvore-cai');rumble('raio');
+    for(const id of hit.scared){hops.set(id,performance.now()+340);particles.alarm(id);}
     app.message('⚡ Um raio derrubou uma árvore!');update();
   };
   const step=async()=>{if(!(intro&&!intro.camp)&&!eventRunning()&&!menu.open&&!paused&&!hud?.busy())try{
@@ -508,54 +515,41 @@ export function simView(app:App):Node[]{
   addEventListener('blur',()=>{if(playerPrefs().pauseOnBlur&&canvas.isConnected&&!menu.open&&!paused&&!eventRunning())openPause();},{signal:listeners.signal});
 
   // Camera: close to the characters, zoom with limits, smooth pan by
-  // screen edge, WASD/arrows or the right analog stick.
-  const cam={x:0,y:0,zoom:1.55,tx:0,ty:0,tzoom:1.55,keys:new Set<string>(),mx:-1,my:-1,placed:false};
-  /** Zoom is limited by the size of a tile on screen, so it feels the same on any map size. */
-  const TILE_MIN=34,TILE_START=56,TILE_MAX=96;
-  const tileAt1=()=>canvas.offsetWidth/game!.map.width;
-  // The view never leaves the map: zoom at least fills the screen, pan stops at the edges.
-  const pan=(x:number,y:number,zoom:number)=>{
-    const view=canvas.parentElement,w=canvas.offsetWidth,h=canvas.offsetHeight;
-    if(!view||!w||!h)return {x,y};
-    return {x:limitPan(x,view.clientWidth,canvas.offsetLeft,w,zoom),y:limitPan(y,view.clientHeight,canvas.offsetTop,h,zoom)};
+  // screen edge, WASD/arrows, the right analog stick or a finger.
+  const cam=Object.assign(createMapCamera(),{keys:new Set<string>(),mx:-1,my:-1});
+  const viewSize=()=>({w:canvas.parentElement?.clientWidth??0,h:canvas.parentElement?.clientHeight??0});
+  const seeing=()=>{const view=viewSize();return view.w&&view.h?view:undefined;};
+  /** `.world` is the box of the whole map: the pointer and the HUD anchors are read from it. */
+  const frameCam=()=>{
+    const view=seeing();if(!view||!cam.placed)return;
+    const box=mapBox(cam,view,game!.map);
+    Object.assign(canvas.style,{left:box.left+'px',top:box.top+'px',width:box.width+'px',height:box.height+'px'});
   };
-  const clampCam=()=>{
-    const view=canvas.parentElement,w=canvas.offsetWidth,h=canvas.offsetHeight;
-    const fill=view&&w&&h?Math.max(1,view.clientWidth/w,view.clientHeight/h):1,base=w?tileAt1():0;
-    if(base){const least=Math.max(fill,TILE_MIN/base);cam.tzoom=Math.max(least,Math.min(Math.max(least,TILE_MAX/base),cam.tzoom));}
-    const p=pan(cam.tx,cam.ty,cam.tzoom);cam.tx=p.x;cam.ty=p.y;};
   addEventListener('keydown',e=>{if(canvas.isConnected)cam.keys.add(e.key.toLowerCase());},{signal:listeners.signal});
   addEventListener('keyup',e=>cam.keys.delete(e.key.toLowerCase()),{signal:listeners.signal});
-  canvas.addEventListener('wheel',e=>{e.preventDefault();cam.tzoom*=e.deltaY<0?1.1:.9;clampCam();},{passive:false});
+  canvas.addEventListener('wheel',e=>{e.preventDefault();const view=seeing();if(view){cam.tzoom*=e.deltaY<0?1.1:.9;aim(cam,view,game!.map);}},{passive:false});
   // Edge scroll only over the map itself, so reaching for a HUD button does not move the camera.
-  addEventListener('pointermove',e=>{const map=canvas.contains(e.target as Node)||e.target===canvas.parentElement;cam.mx=map?e.clientX/innerWidth:-1;cam.my=map?e.clientY/innerHeight:-1;},{signal:listeners.signal});
+  addEventListener('pointermove',e=>{if(e.pointerId===TAP_POINTER||e.pointerType==='touch')return;const map=canvas.contains(e.target as Node)||e.target===canvas.parentElement;cam.mx=map?e.clientX/innerWidth:-1;cam.my=map?e.clientY/innerHeight:-1;},{signal:listeners.signal});
   document.documentElement.addEventListener('pointerleave',()=>{cam.mx=cam.my=-1;},{signal:listeners.signal});
   /** The first look is at the people, not at the middle of the sea. */
   const placeCam=()=>{
-    const g=game!;canvas.style.width='min(100%,calc((100dvh - 20px) * '+g.map.width+' / '+g.map.height+'))';canvas.style.aspectRatio=g.map.width+' / '+g.map.height;
-    if(cam.placed||!canvas.offsetWidth)return;
-    const people=g.characters().filter(c=>!c.hidden);
+    const view=seeing();if(cam.placed||!view)return;
+    const g=game!,people=g.characters().filter(c=>!c.hidden);
     const at=g.observer&&people.length?{x:people.reduce((n,c)=>n+c.x,0)/people.length,y:people.reduce((n,c)=>n+c.y,0)/people.length}:g.position;
-    cam.tzoom=TILE_START/tileAt1();clampCam();cam.zoom=cam.tzoom;
-    cam.tx=(.5-(at.x+.5)/g.map.width)*cam.zoom*100;cam.ty=(.5-(at.y+.5)/g.map.height)*cam.zoom*100;clampCam();cam.x=cam.tx;cam.y=cam.ty;cam.placed=true;
-    canvas.style.transform=`translate(${cam.x}%,${cam.y}%) scale(${cam.zoom})`;
+    cam.tzoom=TILE.start;camLook(cam,view,g.map,at.x+.5,at.y+.5,true);cam.placed=true;
   };
   const moveCam=(seconds:number)=>{
-    placeCam();if(paused||menu.open||drag)return;
+    placeCam();const view=seeing();if(!view||!cam.placed||paused||menu.open||drag)return;
     let dx=(cam.keys.has('d')||cam.keys.has('arrowright')?1:0)-(cam.keys.has('a')||cam.keys.has('arrowleft')?1:0);
     let dy=(cam.keys.has('s')||cam.keys.has('arrowdown')?1:0)-(cam.keys.has('w')||cam.keys.has('arrowup')?1:0);
     if(cam.mx>=0&&cam.mx<.04)dx-=1;if(cam.mx>.96)dx+=1;
     if(cam.my>=0&&cam.my<.04)dy-=1;if(cam.my>.96)dy+=1;
     const pad=navigator.getGamepads?.()[0];
     if(pad){const ax=pad.axes[2]??0,ay=pad.axes[3]??0;if(Math.abs(ax)>.18)dx+=ax;if(Math.abs(ay)>.18)dy+=ay;}
-    const across=canvas.offsetWidth||1;cam.tx-=dx*850/across*100*seconds;cam.ty-=dy*700/(canvas.offsetHeight||1)*100*seconds;clampCam();
-    const k=1-Math.exp(-seconds*6);
-    cam.x+=(cam.tx-cam.x)*k;cam.y+=(cam.ty-cam.y)*k;cam.zoom+=(cam.tzoom-cam.zoom)*k;
-    // While zooming the drawn zoom lags the target, so the drawn pan is limited too.
-    Object.assign(cam,pan(cam.x,cam.y,cam.zoom));
-    canvas.style.transform=`translate(${cam.x}%,${cam.y}%) scale(${cam.zoom})`;
+    panBy(cam,view,game!.map,dx*850*seconds,dy*700*seconds);ease(cam,view,game!.map,seconds);
   };
   let last=0,cell='',warmed=0;
+  let screenStage:MapStage|undefined,worldDraw:WorldDraw|undefined,listedRepaint=-1;
   /* Opening scene: a black veil with a skip button over the view; the camera follows the newcomer. */
   const veil=h('div',{className:'intro-layer',hidden:true});
   const endIntro=()=>{intro=undefined;music();stopIntroRain?.();stopIntroRain=undefined;veil.remove();viewport.classList.remove('in-intro');cam.placed=false;shown.clear();};
@@ -577,9 +571,7 @@ export function simView(app:App):Node[]{
     veil.style.backgroundColor='rgba(0,0,0,'+f.black.toFixed(3)+')';
     placeCam();if(!cam.placed)return true;
     const g=game!,at=intro.camp?shown.get(g.playerId)??g.position:{x:f.actor.x,y:f.actor.y-2};
-    cam.tzoom=TILE_START/tileAt1();clampCam();cam.zoom=cam.tzoom;
-    cam.tx=(.5-(at.x+.5)/g.map.width)*cam.zoom*100;cam.ty=(.5-(at.y+.5)/g.map.height)*cam.zoom*100;clampCam();cam.x=cam.tx;cam.y=cam.ty;
-    canvas.style.transform=`translate(${cam.x}%,${cam.y}%) scale(${cam.zoom})`;
+    cam.tzoom=TILE.start;camLook(cam,viewSize(),g.map,at.x+.5,at.y+.5,true);
     return true;
   };
   const loop=(now:number)=>{
@@ -595,11 +587,31 @@ export function simView(app:App):Node[]{
       if(!paused&&!intro)parallels?.sync(game!.parallelPages(),now);
       if(!paused&&!intro&&!eventRunning()&&!document.querySelector('dialog[open]')){const due=game!.poll();if(due.length)void handle(due);}
       if(!hud?.orderAgent()||paused||eventRunning()||menu.open)tip.hidden=true;
-      pointerLook();if(!playIntro(seconds))moveCam(seconds);draw(seconds,false);airFrame(seconds);place();hud?.frame();
+      pointerLook();if(!playIntro(seconds))moveCam(seconds);frameCam();draw(seconds,false);airFrame(seconds);present();place();hud?.frame();
       padCursor.frame(seconds,!paused&&!eventRunning()&&!hud?.busy()&&!hud?.build?.placing(),look);
     }
     frame=requestAnimationFrame(loop);
   };
+  /** Hands what was painted to the Phaser screen. */
+  const present=()=>{
+    const view=seeing();if(!screenStage?.ready||!view||!cam.placed||!seen)return;
+    const map=game!.map,area={x:seen.x,y:seen.y,w:seen.w,h:seen.h};
+    for(const [name,layer,version] of [['ground',floor,floor.dataset.sign??''],['surface',surface,repaint],['night',night,night.dataset.sign??''],['air',air,repaintAir],['above',above,repaint]] as const){
+      const on=layer.style.display!=='none';screenStage.show(name,on);
+      // The area is the one the picture was painted for, kept until it is painted again.
+      if(on){const key=version+':'+layer.width+'x'+layer.height;if(key!==sent[name]?.key)sent[name]={key,area};screenStage.paint(name,layer,sent[name].area,key);}
+    }
+    if(worldDraw){
+      // Hand-drawn layers under and over what stands, then the things themselves.
+      for(const [name,layer] of [['under',worldDraw.under],['glow',worldDraw.glow]] as const){
+        const sign=worldDraw.active?layer.dataset.sign??'':'';screenStage.show(name,!!sign);
+        if(sign){if(sign!==sent[name]?.key)sent[name]={key:sign,area};screenStage.paint(name,layer,sent[name].area,sign);}
+      }
+      if(listedRepaint!==repaint){listedRepaint=repaint;screenStage.world(worldDraw.active?worldDraw.items:[]);}
+    }
+    screenStage.camera(mapBox(cam,view,map),view,map.width,map.tileSize);
+  };
+  const sent:Record<string,{key:string;area:{x:number;y:number;w:number;h:number}}>={};
   const start=()=>{clearInterval(timer);timer=paused?0:window.setInterval(()=>void step(),speed);};
   const playButton=()=>iconButton(paused?'play':'pause',paused?'Continuar':'Pausar',()=>{paused=!paused;start();app.render();});
   // Same action map as the game; the mouse selects on the map.
@@ -858,6 +870,17 @@ export function simView(app:App):Node[]{
   update();start();frame=requestAnimationFrame(loop);
   if(pending){const id=pending;pending='';queueMicrotask(()=>void run(id));}
   const viewport=h('div',{className:'viewport play-viewport'},canvas);
+  // ?vista=canvas shows the old 2D view, to compare while the drawing moves to Phaser.
+  if(new URLSearchParams(location.search).get('vista')!=='canvas'){
+    try{
+      const made=createMapStage(viewport,[{name:'ground',depth:bandDepth(0)},{name:'under',depth:bandDepth(2)},{name:'surface',depth:bandDepth(5)},{name:'glow',blend:'add',depth:bandDepth(6)},{name:'night',blend:'multiply',depth:bandDepth(7)},{name:'air',depth:bandDepth(8)},{name:'above',depth:bandDepth(9)}],()=>{canvas.classList.add('on-stage');drawn='';});
+      screenStage=made;worldDraw=createWorldDraw();listeners.signal.addEventListener('abort',()=>made.destroy());
+    }catch(e){console.warn('Phaser não abriu; usando o desenho 2D.',e);}
+  }
+  touchGestures(viewport,{target:canvas,
+    pan:(dx,dy)=>{const view=seeing();if(view){panBy(cam,view,game!.map,dx,dy);cam.x=cam.tx;cam.y=cam.ty;}},
+    pinch:(factor,x,y)=>{const view=seeing();if(view)zoomAt(cam,view,game!.map,factor,x,y);},
+    drags:()=>!!hud?.orderAgent()||!!hud?.build?.placing()},listeners.signal);
   if(intro){const skip=h('button',{type:'button',onclick:()=>{if(!intro!.camp)arrive();endIntro();}},'Pular');veil.append(skip);viewport.append(veil);viewport.classList.add('in-intro');veil.hidden=false;}
   const economy=doc.project.economy;
   if(economy){
@@ -895,9 +918,9 @@ export function simView(app:App):Node[]{
         const d=doors.get(id);if(!who||!box.width||d?.entering&&doorMotion(true,performance.now()-d.start).done)return;
         const cell=box.width/g.map.width;return {x:box.left-frame.left+who.x*cell,y:box.top-frame.top+who.y*cell,cell};},
       clock:()=>({day:game!.day,hour:game!.hour,sky:doc.project.settings?.sky?({clear:isNight(game!.hour,doc.project.settings.sky)?(game!.fullMoon?'🌕':'🌙'):'☀️',rain:'🌧️',storm:'⛈️'})[game!.weather]:undefined}),
-      zoom:by=>{cam.tzoom*=by>0?1.2:1/1.2;clampCam();},
+      zoom:by=>{const view=seeing();if(view){cam.tzoom*=by>0?1.2:1/1.2;aim(cam,view,game!.map);}},
       focus:id=>{const g=game!,who=g.characters().find(c=>c.id===id);if(!who)return;
-        cam.tx=(.5-(who.x+.5)/g.map.width)*cam.tzoom*100;cam.ty=(.5-(who.y+.5)/g.map.height)*cam.tzoom*100;clampCam();},
+        lookAt(who.x,who.y);},
       paused:()=>paused,togglePause:()=>{paused=!paused;start();},
       speed:()=>speeds.indexOf(String(speed)),setSpeed:i=>{speed=Number(speeds[i]);paused=false;start();},
       selected:()=>game!.attending??undefined,rename:(id,name)=>{game!.rename(id,name);update();},select:id=>{selected=id;choose(id);},release:()=>release(),

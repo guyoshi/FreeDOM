@@ -1,5 +1,6 @@
 /** Shared 2D drawing for the world editor and the game test: layers, stamps, characters, light. */
 import {houseParts} from '../runtime-phaser/house-art.ts';
+import {HOUSE_GROUND} from '../core/houses.ts';
 import {isTagged} from '../core/tags.ts';
 import {parseRef} from '../core/tileset.ts';
 import {collisionOf} from '../core/collision.ts';
@@ -12,6 +13,8 @@ import {propFrame,propBounds} from '../core/tileset-pack.ts';
 import {drawGround} from '../runtime-phaser/pack-ground.ts';
 import {groundView,drawGroundFar,warmGround} from '../runtime-phaser/ground-cache.ts';
 import type {View} from '../runtime-phaser/ground-cache.ts';
+import {paintItem,forgetItems} from '../runtime-phaser/world-items.ts';
+import type {WorldDraw,WorldItem,Band} from '../runtime-phaser/world-items.ts';
 const tileColors:Record<string,string>={water:'#4fb0e0',sand:'#ecd59a',grass:'#8fd16f',path:'#d9b46b',tree:'#3f9a55',stone:'#9a97ad'};
 const objectColors=['#ff8a7a','#ffc94d','#b9a2ff','#7ee0ff','#c98f55','#f48fd0'];
 export const tileColor=(tile:string)=>tileColors[tile]??'#77748c';
@@ -75,7 +78,7 @@ function bitten(food:{icon?:string;image?:string},bites:number){
   for(const [x,y] of [[88,26],[10,40],[62,4]].slice(0,bites))for(const [dx,dy,r] of [[0,0,17],[-9,15,10],[7,-13,10]]){c.beginPath();c.arc(x+dx,y+dy,r,0,Math.PI*2);c.fill();}
   meals.set(id!,out);return out;
 }
-export type DrawOptions={/** The character the player is holding, marked on the ground. */ held?:string;/** Loose pictures standing on the ground (w,h in cells; centred on x,y). */ extras?:{image:string;x:number;y:number;w:number;h:number}[];/** Residents' houses, with their choices. */ houses?:{x:number;y:number;house:import('../core/houses.ts').House;/** 0 closed, 1 half, 2 open. */door?:number}[];fruits?:ReturnType<import('../core/orchard.ts').Orchard['visuals']>;/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:{x:number;y:number;w:number;h:number;kind:'ok'|'bad'|'site';icon:string;image?:string}[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string;/** Draw only this part of the map: cells, and canvas pixels per map pixel. */ view?:View;/** Light and on-screen labels on their own canvases, stacked by the page (the GPU blends them). */ layers?:{light:HTMLCanvasElement;top:HTMLCanvasElement;ground?:HTMLCanvasElement};/** Zoomed far out: flat ground, no small scenery, no labels. */ far?:boolean;/** false: night without the pools of light. */ lamps?:boolean};
+export type DrawOptions={/** The Phaser screen: what stands on the map is listed here instead of painted. */ world?:WorldDraw;/** The character the player is holding, marked on the ground. */ held?:string;/** Loose pictures standing on the ground (w,h in cells; centred on x,y). */ extras?:{image:string;x:number;y:number;w:number;h:number}[];/** Residents' houses, with their choices. */ houses?:{x:number;y:number;house:import('../core/houses.ts').House;/** 0 closed, 1 half, 2 open. */door?:number}[];fruits?:ReturnType<import('../core/orchard.ts').Orchard['visuals']>;/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:{x:number;y:number;w:number;h:number;kind:'ok'|'bad'|'site';icon:string;image?:string}[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string;/** Draw only this part of the map: cells, and canvas pixels per map pixel. */ view?:View;/** Light and on-screen labels on their own canvases, stacked by the page (the GPU blends them). */ layers?:{light:HTMLCanvasElement;top:HTMLCanvasElement;ground?:HTMLCanvasElement};/** Zoomed far out: flat ground, no small scenery, no labels. */ far?:boolean;/** false: night without the pools of light. */ lamps?:boolean};
 /** Paints one piece of ground around the view ahead of the camera. */
 export function warmScene(project:Project,s:Scene,view:View){
   return warmGround(project,s,src=>{const img=imageOf({image:src});return img.complete&&img.naturalWidth?img:undefined;},performance.now(),s.hiddenLayers??[],view);
@@ -102,20 +105,37 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   const packImage=(src:string)=>{const img=imageOf({image:src});return img.complete&&img.naturalWidth?img:undefined;};
   // With its own canvas the ground stays on the video card and is repainted only when it changes.
   const floor=options.layers?.ground,split=!!floor&&!!view&&!options.far&&!s.tiles.some(Boolean);
-  if(floor)floor.style.display=split?'':'none';
+  // Tile layers drawn by hand sit between the things that stand: only the single picture keeps that order.
+  const world=options.world,listed=!!world&&split&&![s.details,s.above,...(s.customLayers??[]).map(l=>l.tiles)].some(l=>l?.some(Boolean));
+  if(world){world.active=listed;world.items.length=0;}
+  if(floor)floor.style.display=split&&!listed?'':'none';
+  const list=(band:Band,depth:number,item:Omit<WorldItem,'band'|'depth'>)=>world!.items.push({...item,band,depth});
+  /** Runs a piece of 2D drawing on the canvas of one thing. */
+  const own=(key:string,band:Band,depth:number,box:{x:number;y:number;w:number;h:number},version:string|number|undefined,draw:()=>void,more:Partial<WorldItem>={})=>{
+    const art=paintItem(world!,key,box,view!.scale,version,on=>{const back=g;g=on;draw();g=back;});
+    list(band,depth,{key,...box,...art,...more});
+  };
   const ground=view&&!options.far?groundView(project,s,packImage,performance.now(),s.hiddenLayers??[],view):undefined;
   if(options.far)drawGroundFar(g,project,s,packImage,s.hiddenLayers??[]);
   else if(ground&&!split)ground.paint(g);
   else if(!view)drawGround(g,project,s,packImage,performance.now(),s.hiddenLayers);
   // Flat decorations (flowers) lie on the floor, under everything that stands.
-  const drawPackProp=(p:{id:string;pack:string;prop:string;x:number;y:number})=>{
+  const drawPackProp=(p:{id:string;pack:string;prop:string;x:number;y:number},alpha=1)=>{
     const pack=packs.get(p.pack),base=pack?.props.find(d=>d.id===p.prop),working=base?.workingProp&&options.actors?.some(a=>a.workTarget?.x===p.x&&a.workTarget.y===p.y&&(a.progress??0)>=.45);
     const def=(working?pack?.props.find(d=>d.id===base?.workingProp):undefined)??base,image=pack?.images.find(im=>im.id===def?.image);
     if(!pack||!def||!image||options.far&&!def.solid)return;
     const img=packImage(image.src);if(!img)return;
     const ts=pack.tileSize,frame=propFrame(def,performance.now()),{left,top}=propBounds(def,p.x,p.y);
     const hit=options.actors?.find(a=>a.workVisual?.reaction==='shake'&&a.workTarget?.x===p.x&&a.workTarget.y===p.y);
-    g.save();
+    if(listed){
+      const turned=hit?{angle:Math.sin(performance.now()/38)*.022,pivot:[(left+def.w/2)*t,(p.y+1)*t] as const}:{};
+      const key='p:'+p.id+'@'+p.x+','+p.y,band:Band=def.ground?'flat':def.over?'over':'standing',depth=(p.y+1)*t;
+      list(band,depth,{key,x:left*t,y:top*t,w:def.w*t,h:def.h*t,picture:img,crop:[(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts],alpha,...turned});
+      (options.fruits?.[p.id]??[]).forEach((f,i)=>{const sprite=packImage(f.image);if(!sprite)return;const size=f.size*t,k=size/Math.max(sprite.width,sprite.height);
+        list(band,depth+.001,{key:key+':f'+i,x:f.x*t-sprite.width*k/2,y:f.y*t-sprite.height*k/2,w:sprite.width*k,h:sprite.height*k,picture:sprite,alpha,...turned});});
+      return;
+    }
+    g.save();g.globalAlpha=alpha;
     if(hit){const cx=(left+def.w/2)*t,cy=(p.y+1)*t;g.translate(cx,cy);g.rotate(Math.sin(performance.now()/38)*.022);g.translate(-cx,-cy);}
     g.drawImage(img,(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts,left*t,top*t,def.w*t,def.h*t);
     for(const f of options.fruits?.[p.id]??[]){const sprite=packImage(f.image);if(sprite){const size=f.size*t,k=size/Math.max(sprite.width,sprite.height);g.drawImage(sprite,f.x*t-sprite.width*k/2,f.y*t-sprite.height*k/2,sprite.width*k,sprite.height*k);}}
@@ -133,6 +153,16 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     }
   }
   if(options.grid&&!options.far){g.strokeStyle='#211d3a2e';for(let x=0;x<=s.width;x++){g.beginPath();g.moveTo(x*t,0);g.lineTo(x*t,s.height*t);g.stroke();}for(let y=0;y<=s.height;y++){g.beginPath();g.moveTo(0,y*t);g.lineTo(s.width*t,y*t);g.stroke();}}
+  // The ground of the houses and the marked areas lie under whatever stands.
+  let under:CanvasRenderingContext2D|undefined;
+  const marked=listed&&!!(options.zones?.length||options.houses?.length);
+  if(marked){
+    const u=world!.under;if(u.width!==canvas.width)u.width=canvas.width;if(u.height!==canvas.height)u.height=canvas.height;
+    under=u.getContext('2d')!;under.setTransform(1,0,0,1,0,0);under.clearRect(0,0,u.width,u.height);under.setTransform(g.getTransform());
+    under.imageSmoothingEnabled=false;under.textAlign='center';under.textBaseline='middle';under.lineWidth=1;
+  }
+  if(world)world.under.dataset.sign=marked?JSON.stringify([view,options.zones,(options.houses??[]).map(h=>[h.x,h.y,h.house])]):'';
+  const flat=g;if(under)g=under;
   for(const z of options.zones??[]){
     const x=z.x*t+2,y=z.y*t+2,w=z.w*t-4,h=z.h*t-4;
     const art=z.image?packImage(z.image):undefined;
@@ -148,41 +178,60 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     }else{g.font=`${t*.7}px system-ui`;g.fillStyle='#fff';g.fillText(z.icon,x+w/2,y+h/2);}
     g.restore();
   }
+  g=flat;
   const label=(text:string,cx:number,cy:number)=>{g.font=`700 ${Math.max(9,t*.28)}px Nunito,system-ui`;g.lineWidth=3;g.strokeStyle='#211d3a';g.fillStyle='#fff';g.strokeText(text,cx,cy);g.fillText(text,cx,cy);g.lineWidth=1;};
   const actors:Actor[]=(options.actors??s.entities as Actor[]).filter(a=>!a.hidden).map(a=>options.actorsAlpha!==undefined?{...a,alpha:options.actorsAlpha}:a);
   // Everything standing on the ground is drawn back to front by the y of its feet.
   const standing:{y:number;draw():void}[]=[];
-  for(const h of options.houses??[]){const parts=houseParts(h.house,h.x,h.y,t,h.door);parts.ground(g);for(const p of parts.standing)standing.push({y:p.y,draw(){p.draw(g);}});}
+  for(const h of options.houses??[]){const parts=houseParts(h.house,h.x,h.y,t,h.door);parts.ground(under??g);parts.standing.forEach((p,i)=>standing.push({y:p.y,draw(){
+    if(!listed)return p.draw(g);
+    const decor=i?h.house.decor[i-1]:undefined,box=decor?{x:(h.x+decor.x-.5)*t,y:(h.y+decor.y-1)*t,w:t*2,h:t*2.5}:{x:(h.x-1)*t,y:(h.y-2)*t,w:t*(HOUSE_GROUND.w+2),h:t*(HOUSE_GROUND.h+2)};
+    own('h:'+h.x+','+h.y+':'+i,'standing',p.y,box,JSON.stringify(decor??[h.house,h.door]),()=>p.draw(g));
+  }}));}
   const types=[...new Set((s.objects??[]).map(o=>o.type))].sort();
   for(const o of (s.objects??[]).filter(o=>!isTagged(o)&&!s.packProps?.some(p=>p.id===o.id)))standing.push({y:(o.y+.8)*t,draw(){
+    if(!listed)return paint();
+    if(seen(o.x,o.y))own('o:'+o.id,'standing',(o.y+.8)*t,{x:o.x*t,y:o.y*t,w:t,h:t},o.type+(options.cooling?.[o.id]?'-':''),paint);
+    function paint(){
     g.globalAlpha=options.cooling?.[o.id]?.5:1;
     g.fillStyle=objectColors[types.indexOf(o.type)%objectColors.length];g.strokeStyle='#211d3a';g.lineWidth=2;
     g.beginPath();g.roundRect(o.x*t+t*.18,o.y*t+t*.18,t*.64,t*.64,6);g.fill();g.stroke();g.lineWidth=1;g.globalAlpha=1;
-  }});
+  }}});
   for(const e of options.extras??[])standing.push({y:(e.y-e.h/2+.5)*t,draw(){
-    const img=imageOf({image:e.image});if(img.complete&&img.naturalWidth)g.drawImage(img,(e.x+.5-e.w/2)*t,(e.y+.5-e.h/2)*t,e.w*t,e.h*t);
+    const img=imageOf({image:e.image});if(!img.complete||!img.naturalWidth)return;
+    const x=(e.x+.5-e.w/2)*t,y=(e.y+.5-e.h/2)*t;
+    if(listed)list('standing',(e.y-e.h/2+.5)*t,{key:'x:'+e.image.slice(-40),x,y,w:e.w*t,h:e.h*t,picture:img});else g.drawImage(img,x,y,e.w*t,e.h*t);
   }});
   for(const p of s.props??[]){
     const set=sets.get(p.tileset);if(!set)continue;
     const line=(p.y+p.base)*t;
     standing.push({y:line,draw(){
+      const paint=()=>{
       // Fade a stamp while a character is hidden behind it.
       const hiding=actors.some(a=>a.x+.5>p.x&&a.x+.5<p.x+p.w&&(a.y+.5)*t<line&&a.y+.5>p.y);
       g.globalAlpha=hiding?.55:1;
       for(let dy=0;dy<p.h;dy++)for(let dx=0;dx<p.w;dx++)drawTile(g,set,p.index+dy*set.columns+dx,(p.x+dx)*t,(p.y+dy)*t,t);
       g.globalAlpha=1;
+      };
+      if(!listed)return paint();
+      own('s:'+p.tileset+':'+p.index+'@'+p.x+','+p.y,'standing',line,{x:p.x*t,y:p.y*t,w:p.w*t,h:p.h*t},String(actors.some(a=>a.x+.5>p.x&&a.x+.5<p.x+p.w&&(a.y+.5)*t<line&&a.y+.5>p.y)),paint);
     }});
   }
   for(const p of s.packProps??[]){
     const def=defOf(p);if(!def||def.ground||!seen(p.x,p.y))continue;
-    if(def.over)over.push(()=>drawPackProp(p));else standing.push({y:(p.y+1)*t,draw(){
+    if(def.over&&!listed)over.push(()=>drawPackProp(p));else standing.push({y:(p.y+1)*t,draw(){
       // A building turns see-through while someone is behind it.
       const {left,top}=propBounds(def,p.x,p.y),hiding=def.category==='construcao'&&actors.some(a=>a.x+.5>left&&a.x+.5<left+def.w&&a.y+.5>top&&a.y+.5<p.y+1);
-      g.save();if(hiding)g.globalAlpha=.45;drawPackProp(p);g.restore();
-      if(def.effect==='fire')drawFire(g,t,p,actors.find(a=>a.workVisual?.motion==='stir'&&a.workTarget?.x===p.x&&a.workTarget.y===p.y&&!a.moving),packImage);
+      drawPackProp(p,hiding?.45:1);
+      if(def.effect!=='fire')return;
+      const fire=()=>drawFire(g,t,p,actors.find(a=>a.workVisual?.motion==='stir'&&a.workTarget?.x===p.x&&a.workTarget.y===p.y&&!a.moving),packImage);
+      if(listed)own('fire:'+p.x+','+p.y,'standing',(p.y+1)*t+.002,{x:(p.x-.5)*t,y:(p.y-1.5)*t,w:t*2,h:t*2.8},undefined,fire);else fire();
     }});
   }
   for(const e of actors)standing.push({y:((e as {depth?:number}).depth??e.y+.5)*t,draw(){
+    if(!listed)return person();
+    if(seen(e.x,e.y,4))own('a:'+e.id,'standing',((e as {depth?:number}).depth??e.y+.5)*t,{x:(e.x-1.5)*t,y:(e.y-2.5)*t,w:t*4,h:t*4},undefined,person);
+    function person(){
     g.save();if((e as any).alpha!==undefined)g.globalAlpha=(e as any).alpha;
     if(e.clip){g.beginPath();g.rect(e.clip.x*t,e.clip.y*t,e.clip.w*t,e.clip.h*t);g.clip();}
     if(e.flash)g.filter='brightness(1.9) saturate(1.3)';
@@ -234,7 +283,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     }
     g.beginPath();g.arc(cx,cy,t*.3,0,Math.PI*2);g.fillStyle='#ffd9b0';g.fill();
     g.lineWidth=e.id===options.selected?4:2;g.strokeStyle=e.id===options.selected?'#ffc94d':'#211d3a';g.stroke();g.lineWidth=1;
-  }}});
+  }}}});
   standing.sort((a,b)=>a.y-b.y).forEach(x=>x.draw());
   // Scenery that has just been consumed tips around its original base and fades.
   for(const fx of options.propFx??[]){
@@ -242,6 +291,11 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const p=fx.source,pack=packs.get(p.pack),def=pack?.props.find(d=>d.id===p.prop),im=pack?.images.find(d=>d.id===def?.image);
     if(!pack||!def||!im)continue;const img=packImage(im.src);if(!img)continue;
     const {left,bottom}=propBounds(def,p.x,p.y),ts=pack.tileSize;
+    if(listed){
+      const px=(left+def.w/2)*t,py=bottom*t;
+      list('over',py,{key:'fall:'+p.x+','+p.y,x:px-def.w*t/2,y:py-def.h*t,w:def.w*t,h:def.h*t,picture:img,crop:[def.x*ts,def.y*ts,def.w*ts,def.h*ts],alpha:q>.68?(1-q)/.32:1,angle:fx.direction*q*q*Math.PI*.47,pivot:[px,py]});
+      continue;
+    }
     g.save();g.translate((left+def.w/2)*t,bottom*t);g.rotate(fx.direction*q*q*Math.PI*.47);
     g.globalAlpha=q>.68?(1-q)/.32:1;
     g.drawImage(img,def.x*ts,def.y*ts,def.w*ts,def.h*ts,-def.w*t/2,-def.h*t,def.w*t,def.h*t);g.restore();
@@ -250,6 +304,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   const ambient=options.ambient??(options.lights?s.light?.ambient:undefined);
   const night=ambient&&ambient.toLowerCase()!=='#ffffff'&&!options.far?ambient:undefined;
   let glow:{key:string;paint:(on:CanvasRenderingContext2D)=>void}|undefined;
+  let glowPaint:((on:CanvasRenderingContext2D)=>void)|undefined;
   if(night){
     const lamps=options.lamps===false?[]:lampsOf(project,s).filter(l=>seen(l.x,l.y,l.radius+1));
     const area={x:view?.x??0,y:view?.y??0,w:view?.w??s.width,h:view?.h??s.height};
@@ -258,11 +313,12 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const warmth=(on=g,blend:GlobalCompositeOperation=split?'source-atop':'lighter')=>{on.globalCompositeOperation=blend;
       for(const l of lamps){const x=(l.x+.5)*t,y=(l.y+.5)*t,r=l.radius*t*.55,warm=on.createRadialGradient(x,y,0,x,y,r),tint=(l as {tint?:string}).tint,hue=tint?[1,3,5].map(k=>parseInt(tint.slice(k,k+2),16)):null,rgb=hue?hue.map(v=>Math.round(v*255/Math.max(1,...hue))).join(','):'255,150,50';warm.addColorStop(0,'rgba('+rgb+','+((tint?.3:.22)*dark).toFixed(3)+')');warm.addColorStop(1,'rgba('+rgb+',0)');on.fillStyle=warm;on.fillRect(x-r,y-r,r*2,r*2);}
       on.globalCompositeOperation='source-over';};
-    if(split)glow={key:JSON.stringify([dark.toFixed(2),lamps.map(l=>[l.x,l.y,l.radius,l.color])]),paint:on=>warmth(on,'lighter')};
+    glowPaint=on=>warmth(on,'lighter');
+    if(split&&!listed)glow={key:JSON.stringify([dark.toFixed(2),lamps.map(l=>[l.x,l.y,l.radius,l.color])]),paint:on=>warmth(on,'lighter')};
     const layer=options.layers?.light;
     if(layer){
       // Redrawn only when the light itself changes, not every time somebody takes a step.
-      warmth();
+      if(!listed)warmth();
       const sign=JSON.stringify([night,area,lamps.map(l=>[l.x,l.y,l.radius,l.color])]);
       if(layer.dataset.sign!==sign){
         const shade=lightMap(s,night,lamps,area);layer.width=shade.width;layer.height=shade.height;layer.getContext('2d')!.drawImage(shade,0,0);layer.dataset.sign=sign;
@@ -273,7 +329,24 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       g.globalCompositeOperation='source-over';g.imageSmoothingEnabled=false;warmth();
     }
   }
-  if(split&&floor&&ground&&view){
+  if(world){
+    const on=world.glow;let sign='';
+    if(listed&&night&&view){
+      const lamps=options.lamps===false?[]:lampsOf(project,s).filter(l=>seen(l.x,l.y,l.radius+1));
+      sign=JSON.stringify([night,view.x,view.y,view.w,view.h,lamps.map(l=>[l.x,l.y,l.radius,l.color])]);
+      if(on.dataset.sign!==sign&&glowPaint){
+        // Light is soft: a quarter of the picture's pixels is enough.
+        on.width=Math.max(1,Math.ceil(canvas.width/4));on.height=Math.max(1,Math.ceil(canvas.height/4));
+        const c=on.getContext('2d')!;c.setTransform(on.width/(view.w*t),0,0,on.height/(view.h*t),-view.x*on.width/view.w,-view.y*on.height/view.h);glowPaint(c);
+      }
+    }
+    on.dataset.sign=sign;
+  }
+  if(listed&&ground){
+    for(const p of ground.pieces)list('ground',0,{key:'g:'+p.x+','+p.y,x:p.x,y:p.y,w:p.layer.width,h:p.layer.height,picture:p.layer,version:p.serial,keep:true});
+  }
+  if(listed)forgetItems(world!);
+  if(split&&!listed&&floor&&ground&&view){
     const sign=[canvas.width,canvas.height,view.x,view.y,view.w,view.h,ground.sign,glow?.key??''].join(';');
     if(floor.dataset.sign!==sign){
       floor.width=canvas.width;floor.height=canvas.height;floor.dataset.sign=sign;

@@ -1,0 +1,45 @@
+/** What stands on the map, listed for the Phaser screen instead of painted on one big picture.
+ *  The 2D scene drawing fills this; the screen keeps one object per key and sorts them by depth.
+ *  Positions and sizes are in map pixels. */
+export type Band='ground'|'flat'|'under'|'standing'|'over';
+export type WorldItem={key:string;band:Band;
+  /** Order inside the band: the y of the feet. */ depth:number;
+  x:number;y:number;w:number;h:number;
+  picture:HTMLImageElement|HTMLCanvasElement;
+  /** Piece of a sheet, in its pixels; the whole picture without it. */ crop?:readonly [number,number,number,number];
+  /** A canvas is uploaded again only when this changes. */ version?:string|number;
+  /** A canvas that comes back (a piece of ground, a water frame): its texture stays while the canvas does. */ keep?:boolean;
+  alpha?:number;
+  /** Turned round a point of the map, in radians. */ angle?:number;pivot?:readonly [number,number];
+};
+export type WorldDraw={
+  /** Filled by the drawing: false when the map has something only the 2D picture can show. */ active:boolean;
+  items:WorldItem[];
+  /** Ground of the houses and marked areas: under whatever stands. */ under:HTMLCanvasElement;
+  /** Warm light of lamps and fires, added over the scene at night. */ glow:HTMLCanvasElement;
+};
+export const createWorldDraw=():WorldDraw=>({active:false,items:[],under:document.createElement('canvas'),glow:document.createElement('canvas')});
+
+/** Canvases for what is still drawn by hand (characters, houses, fire), one per thing. */
+const kept=new WeakMap<WorldDraw,Map<string,{canvas:HTMLCanvasElement;version:string|number}>>();
+let painted=0;
+export function paintItem(world:WorldDraw,key:string,box:{x:number;y:number;w:number;h:number},scale:number,version:string|number|undefined,draw:(g:CanvasRenderingContext2D)=>void){
+  let cache=kept.get(world);if(!cache)kept.set(world,cache=new Map());
+  let entry=cache.get(key);if(!entry)cache.set(key,entry={canvas:document.createElement('canvas'),version:''});
+  const width=Math.max(1,Math.ceil(box.w*scale)),height=Math.max(1,Math.ceil(box.h*scale));
+  const next=version===undefined?++painted:version+'@'+width+'x'+height+':'+box.x+','+box.y;
+  if(entry.version!==next){
+    entry.version=next;const c=entry.canvas;
+    if(c.width!==width||c.height!==height){c.width=width;c.height=height;}
+    const g=c.getContext('2d')!;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,width,height);
+    g.setTransform(width/box.w,0,0,height/box.h,-box.x*width/box.w,-box.y*height/box.h);
+    g.imageSmoothingEnabled=false;g.textAlign='center';g.textBaseline='middle';g.lineWidth=1;draw(g);
+  }
+  return {picture:entry.canvas,version:entry.version};
+}
+/** Drops the canvases of things no longer listed. */
+export function forgetItems(world:WorldDraw){
+  const cache=kept.get(world);if(!cache)return;
+  const used=new Set(world.items.map(i=>i.picture));
+  for(const [key,entry] of cache)if(!used.has(entry.canvas))cache.delete(key);
+}
