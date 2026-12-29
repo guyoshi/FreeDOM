@@ -58,7 +58,7 @@ export const materialSchema=z.strictObject({
 });
 /** A transparent object placed over the ground: tree, sign, cave mouth... */
 export const propDefSchema=z.strictObject({
-  id,name:z.string().min(1).max(60),image:id,
+  id,name:z.string().min(1).max(60),image:id,/** One short line for the collection book. */ description:z.string().min(1).max(160).optional(),
   /** Rectangle in tiles inside the image. */
   x:int.min(0),y:int.min(0),w:int.min(1).max(16),h:int.min(1).max(16),
   /** Drawn this many times its tile size, growing from the base; footprint and reach stay the same. */

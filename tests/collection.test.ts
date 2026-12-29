@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Game} from '../packages/core/game.ts';
+import {discoverIn,itemGroup,natureCatalog,natureKey} from '../packages/core/collection.ts';
+import {KEY_ACTIONS} from '../packages/core/key-bindings.ts';
+
+const rules={schemaVersion:1 as const,attributes:[],autonomy:[],objectTypes:[]};
+const png='data:image/png;base64,AAAA';
+const prop=(id:string,extra={})=>({id,name:id,image:'img',x:0,y:0,w:1,h:1,footprint:{w:1,h:1},over:false,solid:true,frames:1,fps:0,...extra});
+const project=()=>({schemaVersion:1 as const,id:'p',title:'P',
+  settings:{language:'pt-BR' as const,resolution:{width:1280,height:720},pixelArt:true,control:'none' as const},
+  economy:{currencies:[{id:'coins',name:'Moedas',icon:'🪙',initial:0}],
+    items:[
+      {id:'madeira',name:'Madeira',icon:'🪵',category:'material' as const},
+      {id:'pedra',name:'Pedra',icon:'🪨',category:'material' as const},
+      {id:'planta',name:'Planta',icon:'🌿',category:'crop' as const},
+      {id:'morango',name:'Morango',icon:'🍓',category:'crop' as const,description:'Doce e vermelho.'}],
+    inventory:{slots:10,start:{morango:2}},warehouse:{slots:10}},
+  packs:[{format:'freedom-tileset' as const,version:1 as const,id:'isle',name:'Ilha',tileSize:32,character:{width:32,height:32},
+    images:[{id:'img',src:png,columns:4,rows:4}],materials:[],
+    props:[prop('arvore'),prop('jovem-arvore'),prop('flor-azul'),prop('cogumelo'),prop('concha'),prop('cerca')]}],
+  scene:{id:'a',width:8,height:5,tileSize:32,tiles:Array(40).fill('grass'),blocked:[],entities:[{id:'ana',name:'Ana',x:1,y:1}],
+    packProps:[{id:'t1',pack:'isle',prop:'arvore',x:4,y:2},{id:'f1',pack:'isle',prop:'flor-azul',x:6,y:2}]}});
+
+test('minerals leave plain materials, and young variants share one nature entry',()=>{
+  assert.equal(itemGroup({id:'pedra',name:'Pedra',category:'material'}),'minerals');
+  assert.equal(itemGroup({id:'madeira',name:'Madeira',category:'material'}),'material');
+  assert.equal(natureKey('isle','jovem-arvore'),natureKey('isle','arvore'));
+  const catalog=natureCatalog(project().packs as never);
+  assert.deepEqual(catalog.map(c=>c.def.id).sort(),['arvore','cogumelo','concha','flor-azul']);
+  assert.equal(KEY_ACTIONS.find(a=>a.id==='collection')?.key,'key:KeyB');
+});
+
+test('first find keeps its day and later finds only add to the count',()=>{
+  const state={};
+  assert.equal(discoverIn(state,'item:pedra',3,2),true);
+  assert.equal(discoverIn(state,'item:pedra',9),false);
+  assert.deepEqual(state,{'item:pedra':{count:3,day:3}});
+});
+
+test('nature is discovered by the finished interaction, not by seeing or ordering',()=>{
+  const g=new Game(project() as never,rules);
+  const entry=(key:string)=>g.collectionBook().find(e=>e.key===key)!;
+  assert.equal(entry('item:morango').known,true,'what starts in hand is already found');
+  assert.equal(entry('nature:isle:arvore').known,false);
+  assert.equal(entry('nature:isle:flor-azul').known,false);
+  g.sim.order({kind:'interact',agentId:'ana',objectId:'tag-p-t1',interaction:'cortavel',priority:100});
+  assert.equal(entry('nature:isle:arvore').known,false,'ordering alone discovers nothing');
+  for(let i=0;i<60;i++)g.tick();
+  assert.equal(entry('nature:isle:arvore').known,true);
+  assert.equal(entry('item:madeira').known,true);
+  assert.equal(entry('nature:isle:flor-azul').known,false,'the untouched flower stays a silhouette');
+  const again=new Game(project() as never,rules,g.save());
+  assert.equal(again.collectionBook().find(e=>e.key==='nature:isle:arvore')?.known,true,'discoveries survive the save');
+});

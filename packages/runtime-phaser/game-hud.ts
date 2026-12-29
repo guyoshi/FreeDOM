@@ -5,6 +5,7 @@ import type {Controls,Control} from '../core/input.ts';
 import {Input} from './input.ts';
 import type {Counts,Economy,Shop,ShopOffer,Side,Store} from '../core/storage.ts';
 import type {MilestonesView} from '../core/milestones.ts';
+import {ITEM_GROUPS,NATURE_GROUPS,type CollectionEntry,type CollectionTab} from '../core/collection.ts';
 import type {ShelfOffer} from '../core/shelf.ts';
 import {slotsUsed,transfer} from '../core/storage.ts';
 
@@ -66,6 +67,8 @@ export type HudHost={
   shelf?:{offers:()=>ShelfOffer[];buy:(id:string)=>void};
   /** The recipe book, to read at any time. */
   recipes?:()=>BookView|undefined;
+  /** The collection book: items, recipes and nature, found or still a silhouette. */
+  collection?:()=>CollectionEntry[];collectionStamp?:()=>string;
   /** The pending treasure map, when there is one: opens it again. */
   bottleMap?:()=>(()=>void)|undefined;
   transfer:(from:Side,moves:Counts)=>void;sell:(from:Side,item:string,count:number)=>void;
@@ -134,9 +137,9 @@ export type CookBook={title?:string;verb?:string;slots:number;recipes:{id:string
     mix:(items:string[])=>{/** Absent while the player has never made it. */ dish?:{name:string;icon:string;image?:string;count:number};needs:CookBook['recipes'][number]['needs'];run:(times:number)=>void}|undefined};
   /** The book as it stands after an order; with it the screen stays open while the resident has room for another task. */ next?:()=>CookBook};
 type Seed={name:string;icon:string;image?:string;count:number;run:()=>void};
-type Screen='marcos'|'room'|'house'|'keys'|'shelter'|'plant'|'cook'|'inventory'|'warehouse'|'people'|'person'|'bag'|'shop'|'pause'|'settings'|'rest'|'map'|'recycle'|'gathering'|'recipes';
+type Screen='marcos'|'room'|'house'|'keys'|'shelter'|'plant'|'cook'|'inventory'|'warehouse'|'people'|'person'|'bag'|'shop'|'pause'|'settings'|'rest'|'map'|'recycle'|'gathering'|'recipes'|'collection';
 const categories:[string,string][]=[['all','Tudo'],['crop','Colheitas'],['material','Materiais'],['crafted','Fabricados'],['seed','Sementes'],['home','Casa']];
-const SHORTCUTS=['people','map','shop','build'];
+const SHORTCUTS=['people','map','shop','build','collection'];
 function hudControls():Controls{
   const c=(id:string,...bindings:string[]):Control=>({id,name:id,bindings}),mine=playerPrefs().bindings;
   // Directions come before the shortcuts that share the d-pad, so opening a screen does not also move in it.
@@ -327,6 +330,33 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         div('gh-book-text',span('gh-name',r.known?r.label:'???'),
           ...(r.known?[div('gh-book-needs',...r.needs.map(n=>{const x=span('',art(n),'×'+n.count);x.title=n.name;return x;}))]:[]),
           ...(r.loved.length?[span('gh-loved','❤ '+r.loved.join(', '))]:[]))))));
+  };
+
+  let collectionTab:CollectionTab='items',collectionGroup='all',collectionPick='';
+  const collectionView=()=>{
+    const all=host.collection!(),known=all.filter(e=>e.known).length;
+    const groups=collectionTab==='items'?ITEM_GROUPS:collectionTab==='nature'?NATURE_GROUPS:[['all','Todas']] as [string,string][];
+    const shown=all.filter(e=>e.tab===collectionTab&&(collectionGroup==='all'||e.group===collectionGroup));
+    const picked=shown.find(e=>e.key===collectionPick)??shown.find(e=>e.known)??shown[0];
+    const tab=(id:CollectionTab,label:string,glyph:string)=>{const t=button('gh-pill gh-tab'+(collectionTab===id?' on':''),label,
+      ()=>{collectionTab=id;collectionGroup='all';collectionPick='';drawn='';render();},glyph);t.dataset.key='collection:'+id;return t;};
+    const filter=(id:string,label:string)=>{const t=button('gh-pill gh-tab small'+(collectionGroup===id?' on':''),label,
+      ()=>{collectionGroup=id;collectionPick='';drawn='';render();},label);t.dataset.key='collection-group:'+id;return t;};
+    const artOf=(e:CollectionEntry,big=false)=>span('gh-collection-art'+(big?' big':'')+(e.known?'':' unknown'),
+      e.image?el('img',{src:e.image,alt:''}):span('gh-emoji',e.icon),...(e.known?[]:[span('gh-collection-q','?')]));
+    return windowBox('Coleção',
+      div('gh-collection-progress',span('',`${known} de ${all.length} descobertos`),bar(all.length?known/all.length:0,10)),
+      div('gh-tabs',tab('items','Itens','🎒'),tab('recipes','Receitas','📖'),tab('nature','Natureza','🌿')),
+      groups.length>1?div('gh-tabs',...groups.filter(([id])=>id==='all'||all.some(e=>e.tab===collectionTab&&e.group===id)).map(([id,label])=>filter(id,label))):null,
+      div('gh-split gh-collection',
+        div('gh-collection-grid',...shown.map(e=>{const b=button('gh-collection-cell'+(picked?.key===e.key?' picked':'')+(e.known?'':' unknown'),
+          e.known?e.name:'???',()=>{collectionPick=e.key;drawn='';render();},artOf(e));b.dataset.key='collection-entry:'+e.key;return b;}),
+          ...(shown.length?[]:[div('gh-line','Nada aqui ainda.')])),
+        div('gh-detail gh-collection-detail',...(picked?[artOf(picked,true),
+          span('gh-name',picked.known?picked.name:'???'),span('gh-collection-type',picked.type),
+          div('gh-line small',picked.known?picked.description:'Ainda não descoberto.'),
+          ...(picked.known&&picked.needs?.length?[div('gh-book-needs',...picked.needs.map(n=>{const x=span('',art(n),'×'+n.count);x.title=n.name;return x;}))]:[])]
+          :[span('gh-line','Nada aqui ainda.')]))));
   };
   const tabs=(list:[string,string][],current:string,set:(id:string)=>void)=>tabBar(list,current,id=>{set(id);render();});
   const cell=(from:Side,id:string,count:number,onclick:()=>void,cls:string,tag='')=>{
@@ -715,7 +745,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if((giving||placing)&&!store.inventory[giving||placing])clearHand();
     // The date card's pencil asks for the window; once it is saved there is nothing left to show.
     if(gather?.editing())screen='gathering';else if(screen==='gathering')screen=undefined;
-    const state=JSON.stringify([gather?.key(),!!host.bottleMap?.(),screen==='recipes'?bookSection:'',screen==='shop'&&shopTab==='home'?artVersion:0,host.people().map(p=>p.points),person?host.training?.(person):0,screen==='map'?[mapView,host.map?.places().map(p=>p.id+p.x+','+p.y+p.name+p.detail)]:0,shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,bagSide,ordering,placing,orderOptions.map(o=>o.label),orderStatus,notice,store,day,date,time,host.night&&[host.night.ready(),host.night.running()],host.paused(),host.speed(),selected?.id,selected?.important,selected?.activity,Math.round((selected?.progress??0)*20),selected?.missing,taskPick,selected?.pause,selected?.tasks?.map(t=>({...t,progress:Math.round(t.progress*20)})),selected?.condition&&[Math.round(selected.condition.food*50),Math.round(selected.condition.energy*50),selected.condition.hungry,selected.condition.tired,selected.condition.starving,selected.condition.exhausted],
+    const state=JSON.stringify([gather?.key(),!!host.bottleMap?.(),screen==='recipes'?bookSection:'',screen==='collection'?[collectionTab,collectionGroup,collectionPick,host.collectionStamp?.()]:'',screen==='shop'&&shopTab==='home'?artVersion:0,host.people().map(p=>p.points),person?host.training?.(person):0,screen==='map'?[mapView,host.map?.places().map(p=>p.id+p.x+','+p.y+p.name+p.detail)]:0,shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,bagSide,ordering,placing,orderOptions.map(o=>o.label),orderStatus,notice,store,day,date,time,host.night&&[host.night.ready(),host.night.running()],host.paused(),host.speed(),selected?.id,selected?.important,selected?.activity,Math.round((selected?.progress??0)*20),selected?.missing,taskPick,selected?.pause,selected?.tasks?.map(t=>({...t,progress:Math.round(t.progress*20)})),selected?.condition&&[Math.round(selected.condition.food*50),Math.round(selected.condition.energy*50),selected.condition.hungry,selected.condition.tired,selected.condition.starving,selected.condition.exhausted],
       host.economy.currencies.map(c=>[c.id,c.image?.length??0]),screen==='settings'?settingsState():screen==='keys'?keysState():(screen==='house'||screen==='room'||decorating)&&host.houses?houseState(host.houses,person||decorating)+decorating:'',playerPrefs().uiScale,
       list.map(p=>[p.gifted,p.request,p.night&&Math.floor(p.night.now)]),
       list.map(p=>[p.id,p.name,p.portrait,p.tasks?.map(t=>[t.id,t.name,t.item,t.glyph,t.left,Math.round(t.progress*20),t.stuck,t.resting])]),screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50)),p.inventory,p.pause,p.tasks?.length]):list.length,screen==='bag'?list.find(p=>p.id===person)?.bag:0,screen==='cook'?recipeId:'',screen==='recycle'?[host.recycling?.view(person),qty]:0,marked,picked,giving,gift,giveAmount,screen==='bag'?list.find(p=>p.id===person)?.bag?.map(i=>i.locked):0]);
@@ -748,8 +778,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         ...(p.tasks!.length<(p.slots??3)?[off(button('gh-queue-add','Nova ordem para '+p.name,()=>order(p.id),icon('plus',22)),host.paused())]:[])))));
     bars.className='gh-bars'+(ordering?' dim':'');
     bars.replaceChildren(
-      div('gh-group left',((b)=>{b.classList.toggle('gh-has-points',list.some(p=>p.points));return b;})(roundButton('people',people_+' (N)',()=>open('people'),String(list.length))),roundButton('bag','Inventário (I)',()=>open('inventory')),roundButton('map','Mapa (M)',host.map?()=>open('map'):undefined)),
-      div('gh-group right',roundButton('hammer','Construir',builder?()=>builder.open():undefined),roundButton('shop','Loja (L)',host.economy.shop?()=>{shop=host.economy.shop;shopTab='buy';chosen=0;open('shop');}:undefined),...(host.milestones?.view()?[roundButton('sprout','Marcos',()=>open('marcos'))]:[]),...(host.recipes?.()?[roundButton('book','Livro de receitas',()=>open('recipes'))]:[]),...((see=>see?[roundButton('pin','Mapa do tesouro',see)]:[])(host.bottleMap?.())),roundButton('routines','Rotinas',undefined)));
+      div('gh-group left',((b)=>{b.classList.toggle('gh-has-points',list.some(p=>p.points));return b;})(roundButton('people',people_+' (N)',()=>open('people'),String(list.length))),roundButton('bag','Inventário (I)',()=>open('inventory')),roundButton('map','Mapa (M)',host.map?()=>open('map'):undefined),...(host.collection?[roundButton('book','Coleção (B)',()=>open('collection'))]:[])),
+      div('gh-group right',roundButton('hammer','Construir',builder?()=>builder.open():undefined),roundButton('shop','Loja (L)',host.economy.shop?()=>{shop=host.economy.shop;shopTab='buy';chosen=0;open('shop');}:undefined),...(host.milestones?.view()?[roundButton('sprout','Marcos',()=>open('marcos'))]:[]),...((see=>see?[roundButton('pin','Mapa do tesouro',see)]:[])(host.bottleMap?.())),roundButton('routines','Rotinas',undefined)));
     card.hidden=!selected||!!screen||!!ordering||!!giving;
     inHand.hidden=!giving||gift&&giveAmount<2;inHand.classList.toggle('gift',gift);if(giving)inHand.replaceChildren(...(gift?[]:[itemArt(giving)]),...(giveAmount>1?[span('gh-n',String(giveAmount))]:[]));
     const held=giving||placing,heldCount=held?store.inventory[held]??0:0;
@@ -802,7 +832,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     top.hidden=screen==='shelter';
     decor.hidden=!decorating||!!screen;decor.classList.toggle('top',!!decorating&&!!host.houses?.low(decorating));decor.replaceChildren(...(decorating&&!screen&&host.houses?decorBar(host.houses,decorating,endDecor,()=>{drawn='';render();}):[]));
     if(screen){
-      const box=screen==='recipes'&&host.recipes?.()?bookWindow():screen==='gathering'&&gather?gather.view(close,notice,guard):screen==='map'&&host.map?mapWindow(host.map,close,()=>{drawn='';render();},notice):screen==='pause'&&host.menu?pauseWindow({...host.menu,save:()=>{close();saveState.hidden=false;saveState.className='gh-save-state saving';saveState.title='Salvando';saveState.replaceChildren(icon('routines',22));requestAnimationFrame(()=>setTimeout(()=>{try{host.menu!.save();saveState.className='gh-save-state saved';saveState.title='Salvo';saveState.replaceChildren(icon('check',24,'#3fa85a'));setTimeout(()=>{saveState.hidden=true;},1600);}catch{saveState.hidden=true;}},450));}},close,()=>open('settings'),notice):screen==='settings'?settingsWindow(close,render,notice,()=>open('keys')):screen==='house'&&host.houses?houseWindow(host.houses,person,close,()=>{drawn='';render();},where=>{if(where==='room')fadeSwap(()=>{openHouse();screen='room';drawn='';render();});else fadeSwap(()=>{const id=person;openHouse();screen=undefined;decorating=id;host.interior?.(false);host.release();drawn='';render();});}):screen==='room'&&host.houses?roomWindow(host.houses,person,()=>fadeSwap(()=>{openHouse();screen='house';drawn='';render();}),()=>{drawn='';render();}):screen==='shelter'?shelterView():screen==='keys'?keysWindow(()=>{cancelRebind();open('settings');},()=>{drawn='';render();},applyKeys):screen==='recycle'?recycleView():screen==='plant'?plantView():screen==='cook'?cookView():screen==='marcos'&&host.milestones?marcosView():screen==='shop'?shopView():screen==='inventory'?inventory():screen==='warehouse'?warehouse():screen==='people'?people():screen==='bag'?bag():screen==='rest'?rest():sheet();
+      const box=screen==='collection'&&host.collection?collectionView():screen==='recipes'&&host.recipes?.()?bookWindow():screen==='gathering'&&gather?gather.view(close,notice,guard):screen==='map'&&host.map?mapWindow(host.map,close,()=>{drawn='';render();},notice):screen==='pause'&&host.menu?pauseWindow({...host.menu,save:()=>{close();saveState.hidden=false;saveState.className='gh-save-state saving';saveState.title='Salvando';saveState.replaceChildren(icon('routines',22));requestAnimationFrame(()=>setTimeout(()=>{try{host.menu!.save();saveState.className='gh-save-state saved';saveState.title='Salvo';saveState.replaceChildren(icon('check',24,'#3fa85a'));setTimeout(()=>{saveState.hidden=true;},1600);}catch{saveState.hidden=true;}},450));}},close,()=>open('settings'),notice):screen==='settings'?settingsWindow(close,render,notice,()=>open('keys')):screen==='house'&&host.houses?houseWindow(host.houses,person,close,()=>{drawn='';render();},where=>{if(where==='room')fadeSwap(()=>{openHouse();screen='room';drawn='';render();});else fadeSwap(()=>{const id=person;openHouse();screen=undefined;decorating=id;host.interior?.(false);host.release();drawn='';render();});}):screen==='room'&&host.houses?roomWindow(host.houses,person,()=>fadeSwap(()=>{openHouse();screen='house';drawn='';render();}),()=>{drawn='';render();}):screen==='shelter'?shelterView():screen==='keys'?keysWindow(()=>{cancelRebind();open('settings');},()=>{drawn='';render();},applyKeys):screen==='recycle'?recycleView():screen==='plant'?plantView():screen==='cook'?cookView():screen==='marcos'&&host.milestones?marcosView():screen==='shop'?shopView():screen==='inventory'?inventory():screen==='warehouse'?warehouse():screen==='people'?people():screen==='bag'?bag():screen==='rest'?rest():sheet();
       layer.replaceChildren(box,indoors(screen)?button('gh-leave','Sair',close,icon('close',20,'#fff'),'Sair'):button('gh-escape','Voltar',close,span('gh-key light','B'),icon('close',22,'#fff')));
       const all=Array.from(layer.querySelectorAll<HTMLElement>('button:not(:disabled)'));
       (all.find(b=>(b.dataset.key??b.getAttribute('aria-label'))===focusKey)??layer.querySelector<HTMLElement>('.gh-cell:not(.empty),.gh-face[role=button]')??all[0])?.focus({preventScroll:true,focusVisible:keyboard} as FocusOptions);
@@ -840,6 +870,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(screen==='keys'){switchTab();drawn='';render();return;}
     if(screen==='pause'||screen==='settings'||screen==='gathering')return;
     if(screen==='map'){const at=MAP_KINDS.findIndex(k=>k[0]===mapView.kind);mapView.kind=MAP_KINDS[(at+d+MAP_KINDS.length)%MAP_KINDS.length][0];mapView.pick='';drawn='';render();return;}
+    if(screen==='collection'){const list:CollectionTab[]=['items','recipes','nature'],at=list.indexOf(collectionTab);collectionTab=list[(at+d+list.length)%list.length];collectionGroup='all';collectionPick='';drawn='';render();return;}
     if(screen==='shop'){shopTab=shopTab==='buy'?'sell':'buy';chosen=0;notice='';render();return;}
     if(screen==='inventory'||screen==='warehouse'){const at=categories.findIndex(c=>c[0]===tab);tab=categories[(at+d+categories.length)%categories.length][0];picked='';marked={};render();return;}
     if(screen==='bag')return;
@@ -872,6 +903,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       if(screen||ordering||giving||placing)return;
       if(action==='people')open('people');
       else if(action==='map'&&host.map)open('map');
+      else if(action==='collection'&&host.collection)open('collection');
       else if(action==='build')builder?.open();
       else if(action==='shop'&&host.economy.shop){shop=host.economy.shop;shopTab='buy';chosen=0;open('shop');}
       return;

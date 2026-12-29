@@ -1021,6 +1021,18 @@ export function simView(app:App):Node[]{
     if((sheet as HTMLImageElement).complete===false)(sheet as HTMLImageElement).addEventListener('load',draw,{once:true});else draw();
     return c;
   };
+  /** Nature art for the book, cut once per piece and kept. */
+  const natureArt=new Map<string,string>();
+  const collectionBook=()=>game!.collectionBook().map(e=>{
+    if(e.tab==='nature'&&e.ref){
+      let image=natureArt.get(e.ref);
+      if(!image){const c=pieceCanvas(e.ref);if(c&&c.width){try{image=c.toDataURL();natureArt.set(e.ref,image);}catch{/* sheet not ready */}}}
+      return {...e,image};
+    }
+    const view=e.ref?itemView(e.ref):undefined;
+    return {...e,image:e.image??view?.image,icon:view?.icon??e.icon,
+      needs:e.needs?.map(n=>({...n,image:n.image??itemView(n.id).image}))};
+  });
   /** The "photo" of the place on the treasure map. */
   const mapPicture=()=>{
     const view=game!.bottlePicture();if(!view)return;
@@ -1313,7 +1325,7 @@ export function simView(app:App):Node[]{
       tools:Object.values(doc.rules.tools??{}),
       eat:(id,item)=>game!.eat(id,item),
       recycling:{view:site=>game!.recyclingView(site),put:(site,item,count)=>{game!.recycleItem(site,item,count);sounds.play('colocar');update();}},
-      transfer:(from,moves)=>game!.transferItems(from,moves),sell:(from,item,count)=>game!.sellItem(from,item,count),shopRoom:item=>game!.shopRoom(item),shopNow:shop=>game!.shopNow(shop),milestones:{view:()=>game!.milestoneView(),open:all=>game!.openEverything(all),seen:()=>game!.seenMilestone()},recipes:recipeBook,bottleMap:()=>game!.bottleState.map&&!game!.bottleState.map.open?showMap:undefined,shelf:{offers:()=>game!.shelfOffers(hasArt),buy:id=>{game!.buyShelf(id,hasArt);sounds.play('coletar');update();}},
+      transfer:(from,moves)=>game!.transferItems(from,moves),sell:(from,item,count)=>game!.sellItem(from,item,count),shopRoom:item=>game!.shopRoom(item),shopNow:shop=>game!.shopNow(shop),milestones:{view:()=>game!.milestoneView(),open:all=>game!.openEverything(all),seen:()=>game!.seenMilestone()},recipes:recipeBook,collection:collectionBook,collectionStamp:()=>game!.collectionStamp,bottleMap:()=>game!.bottleState.map&&!game!.bottleState.map.open?showMap:undefined,shelf:{offers:()=>game!.shelfOffers(hasArt),buy:id=>{game!.buyShelf(id,hasArt);sounds.play('coletar');update();}},
       money:(currency,delta)=>{const own=picked&&delta>0;picked=false;sounds.play(own?'concha-pegar':`${currency==='shells'?'concha':'moeda'}-${delta>0?'ganha':'gasta'}`);},
       usedIn:item=>doc.rules.objectTypes.filter(t=>t.interactions.some(a=>a.requires.some(r=>r.item===item))||!!doc.rules.pot?.stations[t.id]&&doc.rules.pot.recipes.some(r=>doc.rules.pot!.stations[t.id].includes(r.place)&&r.needs.some(n=>n.item===item))).map(t=>t.label),
       people:()=>{const g=game!,state=g.sim.state();return g.characters().filter(c=>!c.hidden&&(g.observer||c.id!==g.playerId)).map(c=>{

@@ -16,7 +16,8 @@ export const KEY_ACTIONS=[
   {id:'people',label:'Moradores',key:'key:KeyN',pad:'pad:b12'},
   {id:'map',label:'Mapa',key:'key:KeyM',pad:'pad:b14'},
   {id:'shop',label:'Loja',key:'key:KeyL',pad:'pad:b15'},
-  {id:'build',label:'Construir',key:'key:KeyC',pad:'pad:b13'}
+  {id:'build',label:'Construir',key:'key:KeyC',pad:'pad:b13'},
+  {id:'collection',label:'Coleção',key:'key:KeyB',pad:'pad:b8'}
 ] as const;
 export type KeyAction=typeof KEY_ACTIONS[number]['id'];
 export type Column='key'|'pad';

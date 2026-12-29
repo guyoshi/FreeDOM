@@ -26,7 +26,7 @@ export const economySchema=z.strictObject({
   /** What the shop button of the HUD sells. */
   shop:shopSchema.optional(),
   currencies:z.array(z.strictObject({id,name:z.string().min(1).max(30),icon:z.string().min(1).max(8),/** Drawn in place of the icon. */ image:z.string().startsWith('data:image/png;base64,').max(20000).optional(),initial:amount})).max(4),
-  items:z.array(z.strictObject({id,name:z.string().min(1).max(40),icon:z.string().min(1).max(8),
+  items:z.array(z.strictObject({id,name:z.string().min(1).max(40),icon:z.string().min(1).max(8),/** One short line for the collection book. */ description:z.string().min(1).max(160).optional(),
     /** Built straight from materials (fences, gates): never in the inventory, returns its cost when removed. */
   piece:z.strictObject({group:id,shape:z.enum(['fence','gate','single']),cost:z.array(z.strictObject({item:id,count:z.number().int().min(1).max(999)})).min(1).max(8),/** Tab of the build menu. */ tab:z.enum(['fabricacao','estruturas','decoracao']).optional()}).optional(),
   category:z.enum(['crop','material','crafted','seed','tool','other']),price:amount.optional(),rarity:z.enum(RARITIES).optional(),
