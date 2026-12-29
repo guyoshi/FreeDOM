@@ -1,7 +1,9 @@
 /** Fishing: which cells are water, where to stand, how long a cast takes and whether it catches.
- * Skill determines catch success; optional species weights determine what is caught. Season and habitat can be added later. */
+ * Skill determines catch success; species weights, water, month, hour and weather determine what is caught. */
 import {Random} from './random.ts';
 import type {Point,Scene} from './model.ts';
+import type {Waters} from './rules.ts';
+import type {Weather} from './weather.ts';
 
 export const FISH_ITEM='peixe',FISH_SKILL='pesca',BAG_SLOTS=9,MAX_CASTS=5;
 /** Ticks: throwing the line and fighting the fish. The wait between them varies. */
@@ -69,9 +71,17 @@ export function catchSpecies(seq:number,cast:number,agent:string,species?:readon
   for(const s of species){if(n<s.weight)return s.item;n-=s.weight;}
   return species[0].item;
 }
-/** Which lines of a catch table bite in this water at this hour. A map without named waters has them all. */
-export function biting<T extends {in?:string[];hours?:[number,number]}>(species:readonly T[]|undefined,water:string|undefined,hour:number){
+/** The named water a cell belongs to, if any. */
+export const areaAt=(waters:readonly Waters[]|undefined,map:string,cell:Point,material?:string)=>
+  waters?.find(w=>w.map===map&&cell.x>=w.x&&cell.y>=w.y&&cell.x<w.x+w.w&&cell.y<w.y+w.h&&(!w.in||!!material&&w.in.includes(material)))?.id;
+type Conditions={in?:string[];hours?:[number,number];areas?:string[];months?:number[];weather?:Weather[]};
+/** Where and when a line is thrown, besides the water and the hour. */
+export type Surroundings={area?:string;month?:number;weather?:Weather};
+/** Which lines of a catch table bite in this water at this hour. A map without named grounds has them all,
+ * but a fish of a named water only bites there; a game without calendar or weather ignores those conditions. */
+export function biting<T extends Conditions>(species:readonly T[]|undefined,water:string|undefined,hour:number,around:Surroundings={}){
   const now=([from,to]:[number,number])=>from<=to?hour>=from&&hour<to:hour>=from||hour<to;
-  return species?.filter(s=>(!s.in||!water||s.in.includes(water))&&(!s.hours||now(s.hours)));
+  return species?.filter(s=>(!s.in||!water||s.in.includes(water))&&(!s.hours||now(s.hours))&&(!s.areas||!!around.area&&s.areas.includes(around.area))
+    &&(!s.months||!around.month||s.months.includes(around.month))&&(!s.weather||!around.weather||s.weather.includes(around.weather)));
 }
 export type FishingPhase={phase:'cast'|'wait'|'reel';t:number;water:Point;item:string};

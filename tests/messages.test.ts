@@ -41,3 +41,14 @@ test('variables fill texts and every action belongs to a known group',async()=>{
   assert.deepEqual(log,['Ouro: 5 {nada}']);
   for(const a of actionCatalogue())assert.ok(actionCategories.includes(a.category)&&a.category!=='Outros',a.id);
 });
+import {iconOf} from '../packages/core/ui.ts';
+test('[icon=id] takes the place of one letter and finds the item picture',()=>{
+  const [page]=parseMarkup('Pegue o [icon=vara-de-pesca]![wait=x]');
+  assert.deepEqual(page.chars[8],{c:'\ufffc',icon:'vara-de-pesca'});assert.equal(page.chars.length,9+1+8);
+  assert.equal(parseMarkup('[highlight][icon=maca][/highlight]')[0].chars[0].fx,'highlight');
+  assert.equal(parseMarkup('[icon]')[0].chars.length,6);
+  assert.equal(revealDelays(page,10).length,page.chars.length);
+  const project={economy:{items:[{id:'maca',name:'Maçã',icon:'🍎',image:'data:image/png;base64,AA'},{id:'vara',name:'Vara',icon:'🎣'}]}};
+  assert.equal(iconOf(project,'maca')?.image,'data:image/png;base64,AA');assert.deepEqual(iconOf(project,'vara'),{name:'Vara',icon:'🎣',image:undefined});
+  assert.equal(iconOf(project,'nada'),undefined);assert.equal(iconOf({},'maca'),undefined);
+});

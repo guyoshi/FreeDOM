@@ -1,13 +1,16 @@
 import type {DialogueChoice,DialogueVariant} from '../core/events.ts';
 import {confirmIcons,defaultLook,defaultMessages,lookOf} from '../core/ui.ts';
-import type {Look,Messages,Speaker} from '../core/ui.ts';
+import type {Look,Messages,Speaker,TextIcon} from '../core/ui.ts';
 import {letterSound} from './letter-sound.ts';
 import {playerPrefs} from './prefs.ts';
 import {parseMarkup,revealDelays} from '../core/markup.ts';
+import type {Char} from '../core/markup.ts';
 export type DialogueOptions={
   /** The project's look and named styles. */
   messages:Messages;
   speaker?:(entityId:string|undefined,speaker:string,expression?:string)=>Speaker;
+  /** The picture for [icon=id]; without one the tag stays written, so the mistake is seen. */
+  icon?:(id:string)=>TextIcon|undefined;
   /** Where the speaker's head is on screen, when a balloon can be anchored. */
   anchor?:(entityId:string|undefined,speaker:string)=>{x:number;y:number;below?:number}|undefined;
 };
@@ -51,11 +54,14 @@ export class DialogueView{
     const undress=talk?dress(d,look,who,title):()=>{};
     return new Promise((resolve,reject)=>{
       let selected:string|undefined,typing=false,page=0,shown=0,typeFrame=0,placeFrame=0,started:number|undefined,times:number[]=[];
+      const pictures:Record<number,HTMLElement>[]=pages.map(()=>({}));
       // One span per run of equal effect, written part and still hidden part.
       const write=(n:number)=>{
         const chars=pages[page].chars,render=(target:HTMLElement,from:number,to:number)=>{
-          const nodes:HTMLSpanElement[]=[];
+          const nodes:HTMLElement[]=[];
           for(let i=from;i<to;i++){
+            // The same element moves from the hidden part to the written one, so pictures never blink.
+            if(chars[i].icon){nodes.push(pictures[page][i]??=textIcon(chars[i],this.options.icon));continue;}
             const fx=chars[i].fx??'',last=nodes[nodes.length-1];
             if(last&&last.dataset.fx===fx)last.textContent+=chars[i].c;
             else{const span=document.createElement('span');span.dataset.fx=fx;if(fx)span.className='ui-fx-'+fx;span.textContent=chars[i].c;nodes.push(span);}
@@ -118,7 +124,7 @@ export class DialogueView{
         actions.append(field);
       }
       for(const {id,text:label,role} of buttons){
-        const b=document.createElement('button');b.type='button';b.textContent=label;if(role==='continue'){b.textContent=confirmIcons[look.confirm];b.className='ui-continue-icon';b.setAttribute('aria-label','Continuar');b.title='Continuar';}else b.className='ui-choice-box';
+        const b=document.createElement('button');b.type='button';b.append(...labelNodes(label,this.options.icon));if(role==='continue'){b.textContent=confirmIcons[look.confirm];b.className='ui-continue-icon';b.setAttribute('aria-label','Continuar');b.title='Continuar';}else b.className='ui-choice-box';
         b.onclick=()=>{if(field&&!field.reportValidity())return;selected=field?field.value:id;d.close();};
         if(role==='continue')b.id='continue';else b.dataset.choice=id;
         if(role==='cancel')b.dataset.cancel='';
@@ -131,6 +137,18 @@ export class DialogueView{
       d.showModal();start();place();field?.focus();
     });
   }
+}
+/** A picture as tall as the text around it, named for screen readers. */
+function textIcon(char:Char,find:DialogueOptions['icon']):HTMLElement{
+  const found=find?.(char.icon!),fx=char.fx?' ui-fx-'+char.fx:'';
+  if(found?.image){const i=document.createElement('img');i.className='ui-icon'+fx;i.src=found.image;i.alt=i.title=found.name;i.draggable=false;return i;}
+  const s=document.createElement('span');s.className=(found?'ui-icon-emoji':'')+fx;s.textContent=found?.icon??`[icon=${char.icon}]`;
+  if(found){s.title=found.name;s.setAttribute('role','img');s.setAttribute('aria-label',found.name);}
+  return s;
+}
+/** Answers take pictures too, but no other tag. */
+function labelNodes(label:string,find:DialogueOptions['icon']):(Node|string)[]{
+  return label.split(/(\[icon=[a-z0-9_-]+\])/).filter(Boolean).map(part=>{const id=/^\[icon=([a-z0-9_-]+)\]$/.exec(part)?.[1];return id?textIcon({c:'',icon:id},find):part;});
 }
 const fonts:Record<Look['font'],string>={theme:'',system:'system-ui,sans-serif',serif:'Georgia,serif',mono:'ui-monospace,Consolas,monospace',
   round:'ui-rounded,"Nunito","Segoe UI",system-ui,sans-serif',hand:'"Comic Sans MS","Chalkboard SE",cursive'};

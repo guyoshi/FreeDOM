@@ -5,7 +5,7 @@ import Phaser from 'phaser';
 import {Game,TICK_MS} from '../core/game.ts';
 import type {Direction,GameEvent,GameSave} from '../core/game.ts';
 import {controlsOf} from '../core/input.ts';
-import {uiOf,speakerOf} from '../core/ui.ts';
+import {uiOf,speakerOf,iconOf} from '../core/ui.ts';
 import {renderScreen,applyTheme} from './ui.ts';
 import {drawGround} from './pack-ground.ts';
 import type {ButtonAction,UiData} from './ui.ts';
@@ -140,7 +140,7 @@ class Play extends Phaser.Scene{
   }
   create(){
     loading.step('Montando o mapa…',.85);
-    dialogue.configure({messages,speaker:(entityId,name,expression)=>speakerOf(doc.project,entityId,name,expression),
+    dialogue.configure({messages,speaker:(entityId,name,expression)=>speakerOf(doc.project,entityId,name,expression),icon:id=>iconOf(doc.project,id),
       anchor:(entityId,speaker)=>this.head(entityId??this.session.characters().find(c=>c.name===speaker)?.id??'')});
     try{this.session??=new Game(doc.project,doc.rules,this.saved);}catch(e){say(e);loading.fail(e);return;}
     this.session.variables=()=>this.runner.read();

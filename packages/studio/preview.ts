@@ -9,7 +9,7 @@ import {DialogueView} from '../runtime-phaser/dialogue.ts';
 import type {DraftRecipe} from '../core/event-editor.ts';
 import {toaster} from '../runtime-phaser/toast.ts';
 import {applyTheme} from '../runtime-phaser/ui.ts';
-import {uiOf,messagesOf,speakerOf} from '../core/ui.ts';
+import {uiOf,messagesOf,speakerOf,iconOf} from '../core/ui.ts';
 import type {Ui} from '../core/ui.ts';
 import '../runtime-phaser/ui.css';
 import {history} from './store.ts';
@@ -28,7 +28,7 @@ export const stage:{head?:Anchor;actions?:PreviewStage;finish?:()=>void}={};
 export function previewMessages(anchor:Anchor|undefined=stage.head,ui:Ui=uiOf(history.current.project)){
   const m=messagesOf(ui),element=document.getElementById('dialogue')!;
   applyTheme(element,ui.theme);applyTheme(toasts.root,ui.theme);toasts.configure(m);
-  dialogue.configure({messages:m,anchor,speaker:(entityId,name,expression)=>speakerOf(history.current.project,entityId,name,expression)});
+  dialogue.configure({messages:m,anchor,speaker:(entityId,name,expression)=>speakerOf(history.current.project,entityId,name,expression),icon:id=>iconOf(history.current.project,id)});
   return {dialogue,toasts};
 }
 const port=(log:(line:string)=>void):EventPort=>{

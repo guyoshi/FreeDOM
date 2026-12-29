@@ -90,6 +90,12 @@ export function speakerOf(project:{scene:MapLike;maps?:MapLike[];characters?:Cha
   if(!out.portrait&&sprite&&still)out.sheet={image:sprite.image,width:sprite.width,height:sprite.height,x:still.x,y:still.y,size:still.w};
   return out;
 }
+/** What [icon=id] shows in a text: the item's picture, or its emoji when it has none. */
+export type TextIcon={name:string;icon?:string;image?:string};
+export function iconOf(project:{economy?:{items:readonly {id:string;name:string;icon?:string;image?:string}[]}},id:string):TextIcon|undefined{
+  const item=project.economy?.items.find(i=>i.id===id);
+  return item&&(item.image||item.icon)?{name:item.name,icon:item.icon,image:item.image}:undefined;
+}
 export const uiSchema=z.strictObject({theme:themeSchema,screens:z.array(screenSchema).max(30),messages:messagesSchema.optional()}).superRefine((ui,ctx)=>{
   const fail=(message:string)=>ctx.addIssue({code:'custom',message});
   if(new Set(ui.screens.map(s=>s.id)).size!==ui.screens.length)fail('Tela repetida');

@@ -6,7 +6,7 @@ import type {Area} from './construction.ts';
 import {usesArtCollision} from './tags.ts';
 import {LOW,PECKISH,RESTED,addFeeling,addTrust,moodOf,spend,trustOf} from './needs.ts';
 import {BAG_SLOTS,biting,CAST_TICKS,FISH_SKILL,MAX_CASTS,REEL_TICKS,castTicks,catches,catchSpecies} from './fishing.ts';
-import type {FishingPhase} from './fishing.ts';
+import type {FishingPhase,Surroundings} from './fishing.ts';
 import * as z from 'zod';
 import {World} from './world.ts';
 import {TICKS_PER_SECOND} from './characters.ts';
@@ -334,12 +334,12 @@ export class Simulation{
     }
   }
   /** Whether a water cell has fish marked on it today; set by the game that knows the day. */ hotspot?:(water:Point)=>boolean;
-  /** What lives in a water cell and at what hour it bites; set by the game that knows the map and the clock. */ waters?:(water:Point)=>{water?:string;hour:number};
+  /** What lives in a water cell and at what hour it bites; set by the game that knows the map and the clock. */ waters?:(water:Point)=>{water?:string;hour:number}&Surroundings;
   /** The catch table of a cast: the marked places have their own. */
   private water(o:Order){
     const hot=o.input.kind==='fish'&&!!this.rules.fishingSpots&&!!this.hotspot?.({x:o.input.waterX,y:o.input.waterY});
     const all=hot?this.rules.fishingSpots!.species:this.rules.fishing,at=o.input.kind==='fish'?this.waters?.({x:o.input.waterX,y:o.input.waterY}):undefined;
-    return {hot,species:at?biting(all,at.water,at.hour):all};
+    return {hot,species:at?biting(all,at.water,at.hour,at):all};
   }
   /** What bites: bait in the bag gives a common catch a second try. */
   private bite(o:Order,agentId:string,species:Rules['fishing']){

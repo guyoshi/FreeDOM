@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newGame} from './fixtures/island-game.ts';
 import {Game} from '../packages/core/game.ts';
-import {isWater} from '../packages/core/fishing.ts';
+import {areaAt,biting,isWater} from '../packages/core/fishing.ts';
 
 const make=()=>{
   const w=newGame('blank','Lago',16,8);w.project.scene.entities=w.project.scene.entities.filter(e=>e.id!=='npc-2');w.project.scene.entities.forEach(e=>delete e.behavior);
@@ -47,4 +47,15 @@ test('the fish passes from the character to the player and back, within the slot
   g.sim.changeItem(id,'pedra',1);
   assert.throws(()=>g.exchangeItems(id,'bag',{pedra:1}),/cheio/);
   assert.equal(g.sim.state().agents[id].inventory.pedra,1,'a refused pass changes nothing');
+});
+test('a fish may ask for a named water, a month, an hour and a sky',()=>{
+  const waters=[{id:'lagoa',name:'Lagoa',map:'m',x:2,y:2,w:2,h:2},{id:'mar',name:'Mar',map:'m',in:['a:agua'],x:0,y:0,w:9,h:9}];
+  assert.equal(areaAt(waters,'m',{x:3,y:3},'a:agua'),'lagoa','the first of the list counts');
+  assert.equal(areaAt(waters,'m',{x:4,y:3},'a:agua'),'mar');
+  assert.equal(areaAt(waters,'m',{x:4,y:3},'a:rio'),undefined);assert.equal(areaAt(waters,'n',{x:3,y:3}),undefined);
+  const table=[{item:'x',weight:1},{item:'y',weight:1,areas:['mar'],months:[1,2],weather:['rain' as const]}];
+  const at=(around:object)=>biting(table,undefined,12,around)!.map(s=>s.item).join('');
+  assert.equal(at({area:'mar',month:2,weather:'rain'}),'xy');
+  for(const no of [{area:'lagoa',month:2,weather:'rain'},{area:'mar',month:3,weather:'rain'},{area:'mar',month:2,weather:'clear'},{month:2,weather:'rain'}])assert.equal(at(no),'x');
+  assert.equal(at({area:'mar'}),'xy','a game without calendar or weather ignores those conditions');
 });

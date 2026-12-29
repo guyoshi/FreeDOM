@@ -69,7 +69,7 @@ Referência: editor de eventos (Game Event) do projeto Animals.
 **Fala**
 - `entityId` prende o balão ao personagem; sem ele, usa o nome de quem fala.
 - Escolhas: de 2 a 5 opções (o formato aceita 12, o editor para em 5).
-- Tags: `[page]` nova página, `[wait=0.5]` pausa, `[speed=20]` letras por segundo, `[highlight]…[/highlight]`, `[shake]…[/shake]`. `{variavel}` mostra o valor guardado.
+- Tags: `[page]` nova página, `[wait=0.5]` pausa, `[speed=20]` letras por segundo, `[highlight]…[/highlight]`, `[shake]…[/shake]`, `[icon=id]` mostra a imagem de um item da economia (ou o emoji dele, sem imagem), também no texto das respostas; id que não existe fica escrito, para o erro aparecer. `{variavel}` mostra o valor guardado.
 - Nunca usar "NPC" ou texto provisório como nome visível.
 
 **Fluxo**

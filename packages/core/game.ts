@@ -48,7 +48,7 @@ import {propBounds,footprintCells} from './tileset-pack.ts';
 import {placedSchema,stageOf,withPlacements,validatePlacements} from './placements.ts';
 import type {Placed} from './placements.ts';
 import {activePage} from './pages.ts';
-import {BAG_SLOTS,hotspots,isWater,shores} from './fishing.ts';
+import {BAG_SLOTS,areaAt,hotspots,isWater,shores} from './fishing.ts';
 import {withTagged,withTagRules,isTagged,taggedAt} from './tags.ts';
 import {GATHER_KINDS,GATHER_RADIUS,around} from './gather.ts';
 import {TASK_SLOTS,tasksSchema,breaksSchema} from './duties.ts';
@@ -469,7 +469,8 @@ export class Game{
     const talents=this.project.settings?.training?.talents??{};
     sim.talents=Object.fromEntries(view.scene.entities.flatMap(e=>{const t=talents[e.model??e.id]??talents[e.id];return t?[[e.id,t]]:[];}));
     sim.hotspot=cell=>this.fishingSpots(mapId).some(p=>p.x===cell.x&&p.y===cell.y);
-    sim.waters=cell=>({water:view.scene.materials?.[cell.y*view.scene.width+cell.x],hour:this.hour});
+    sim.waters=cell=>{const water=view.scene.materials?.[cell.y*view.scene.width+cell.x],sky=this.project.settings?.sky?.weather;
+      return {water,hour:this.hour,area:areaAt(this.rules.waters,mapId,cell,water),month:this.date?.month,...(sky?{weather:this.weather}:{})};};
     sim.fruit=(id,commit)=>this.orchard.harvest(this.changed(this.allMaps().find(m=>m.id===mapId)!),id,commit);
     sim.foods=Object.fromEntries((this.project.economy?.items??[]).filter(i=>i.eat).map(i=>[i.id,i.eat!]));if(!this.observer)sim.manual.add(this.playerId);
     if(saved===undefined)for(const r of this.members(mapId))if(this.carried[r.id])sim.setAgent(r.id,this.carried[r.id]);

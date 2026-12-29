@@ -3,10 +3,17 @@ import * as z from 'zod';
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/),int=z.number().int();
 const unique=<T extends {id:string}>(list:T[])=>new Set(list.map(x=>x.id)).size===list.length;
 const stack=z.strictObject({item:id,count:int.min(1).max(9999)});
-/** One line of a catch table. Without `in` or `hours` it bites anywhere, at any time. */
+/** One line of a catch table. Without conditions it bites anywhere, at any time. */
 const speciesSchema=z.strictObject({item:id,weight:int.min(1).max(10000),
   /** Ground materials (`pack:material`) of the water it lives in. */ in:z.array(z.string().regex(/^[\w-]+:[\w-]+$/)).min(1).max(16).optional(),
-  /** Hours of the day it bites, [from, to); may cross midnight. */ hours:z.tuple([z.number().min(0).max(24),z.number().min(0).max(24)]).optional()});
+  /** Hours of the day it bites, [from, to); may cross midnight. */ hours:z.tuple([z.number().min(0).max(24),z.number().min(0).max(24)]).optional(),
+  /** Named waters (`rules.waters`) it lives in. */ areas:z.array(id).min(1).max(32).optional(),
+  /** Months of the project's calendar it shows up, from 1. */ months:z.array(int.min(1).max(24)).min(1).max(24).optional(),
+  /** Skies it bites under. */ weather:z.array(z.enum(['clear','rain','storm'])).min(1).max(3).optional()});
+/** A stretch of water with a name, so a fish may live in one lake and not in the other. */
+const watersSchema=z.strictObject({id,name:z.string().min(1).max(40),/** Map it is on. */ map:id,
+  /** Only cells of these ground materials; absent, any water inside the rectangle. */ in:z.array(z.string().regex(/^[\w-]+:[\w-]+$/)).min(1).max(16).optional(),
+  x:int.min(0),y:int.min(0),w:int.min(1),h:int.min(1)});
 export const interactionSchema=z.strictObject({
   id,label:z.string().min(1),work:int.min(1).max(10000),skill:id.optional(),
   requires:z.array(stack).max(20).default([]),gives:z.array(stack).max(20).default([]),
@@ -46,10 +53,12 @@ export const rulesSchema=z.strictObject({
   /** Tools wear out slowly and never break: after `uses` jobs the work goes at `pace` percent until mended for `repair` each. */
   wear:z.strictObject({uses:int.min(1).max(100000),pace:int.min(10).max(100),repair:stack}).optional(),
   /** Weighted species per cast; absent retains the original generic catch. */
-  fishing:z.array(speciesSchema).min(1).max(100).optional(),
+  fishing:z.array(speciesSchema).min(1).max(200).optional(),
+  /** Named waters of the maps. Where two overlap, the first of the list counts. A map may be named before it exists. */
+  waters:z.array(watersSchema).min(1).max(64).refine(unique,'Duplicate waters').optional(),
   /** Places marked on the water where a cast never comes up empty, with its own catch table. */
   bait:z.strictObject({item:id,/** Catches that a baited hook gets a second try at. */ common:z.array(id).min(1).max(32)}).optional(),
-  fishingSpots:z.strictObject({count:int.min(1).max(64),species:z.array(speciesSchema).min(1).max(100)}).optional(),
+  fishingSpots:z.strictObject({count:int.min(1).max(64),species:z.array(speciesSchema).min(1).max(200)}).optional(),
   /** Food transferred to the bag is available for autonomous consumption unless manually reserved. */
   freeBagFood:z.boolean().optional(),
   /** Turns on hunger, tiredness, mood and trust: which attributes they are, where to rest and what can be eaten. */
@@ -69,6 +78,8 @@ export const rulesSchema=z.strictObject({
     for(const e of i.effects)if(!attributes.has(e.attribute))fail('Unknown attribute: '+e.attribute);
     if(i.replacement&&(!i.removes||!t.id.startsWith('tag-')))fail('Replacement requires a consumed tagged prop: '+t.id+'.'+i.id);
   }
+  const waters=new Set((r.waters??[]).map(w=>w.id));
+  for(const s of [...r.fishing??[],...r.fishingSpots?.species??[]])for(const a of s.areas??[])if(!waters.has(a))fail(`Unknown waters: ${a} (${s.item})`);
   if(r.needs){
     for(const a of [r.needs.energy,r.needs.food])if(!attributes.has(a))fail('Unknown attribute: '+a);
     const rest=r.needs.rest;
@@ -82,4 +93,5 @@ export const rulesSchema=z.strictObject({
   }
 });
 export type Rules=z.infer<typeof rulesSchema>;
+export type Waters=z.infer<typeof watersSchema>;
 export type Interaction=z.infer<typeof interactionSchema>;
