@@ -2,7 +2,9 @@
  *  in map pixels. While the drawing moves to Phaser in stages, each layer still painted in 2D comes
  *  in as a picture; a native layer replaces its picture without touching the camera or the input. */
 import Phaser from 'phaser';
-import type {WorldItem,Band,Mark} from './world-items.ts';
+import type {WorldItem,Band,Mark,Fire,Light} from './world-items.ts';
+import {createNight,type Night} from './light-fx.ts';
+import {createFires,type Fires} from './fire-fx.ts';
 import {stagePen,SkyScene,type StagePen,type RainState} from './stage-fx.ts';
 import type {Picture as Art} from './pen.ts';
 
@@ -23,6 +25,10 @@ export type MapStage={
   world(items:readonly WorldItem[],group?:string):void;
   /** Names, balloons and bars, always readable over the night and the rain. */
   marks(marks:readonly Mark[]):void;
+  /** The fires burning on the map: flames, glow and smoke. */
+  fires(list:readonly Fire[]):void;
+  /** Darkness and lamp light; none by day. */
+  night(light:Light|undefined):void;
   /** Stops and resumes what the screen animates by itself. */
   freeze(still:boolean):void;
   /** Where effects draw: `air` over the night (fireflies, leaves), `fx` for what happens (loot, fishing, bolt). */
@@ -94,7 +100,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     // Mouse, touch, keys and controller are read by the page: the HUD on top is HTML.
     input:{keyboard:false,mouse:false,touch:false,gamepad:false},scene:MapScene});
   const sky=new SkyScene(),pens=new Map<string,StagePen>();
-  let vignette:Phaser.Filters.Vignette|undefined;
+  let vignette:Phaser.Filters.Vignette|undefined,burning:Fires|undefined,dark:Night|undefined;
   const fit=(p:Picture)=>p.image.setPosition(p.area.x*tile,p.area.y*tile).setDisplaySize(p.area.w*tile,p.area.h*tile).setVisible(p.visible);
   return {
     get ready(){return !!scene;},
@@ -183,7 +189,16 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     },
     freeze(value){
       if(still===value)return;still=value;
+      burning?.freeze(value);
       for(const t of things.values())if(value)t.image.anims.pause();else t.image.anims.resume();
+    },
+    night(light){
+      if(!scene||(!dark&&!light))return;
+      dark??=createNight(scene,{night:bandDepth(7),glow:bandDepth(6)});dark.show(light);
+    },
+    fires(list){
+      if(!scene||(!burning&&!list.length))return;
+      burning??=createFires(scene,bands.standing*BAND);burning.show(list);if(still)burning.freeze(true);
     },
     camera(box,view,mapTiles,tileSize){
       if(!scene||!view.w||!view.h||!box.width)return;
@@ -196,6 +211,6 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       const fine=Math.min(4,Math.max(1,Math.ceil(zoom*ratio*2)/2));
       if(fine!==sharp){sharp=fine;for(const s of signs.values())for(const o of s.box.list)if(o instanceof Phaser.GameObjects.Text)o.setResolution(fine);}
     },
-    destroy(){scene=undefined;pens.clear();pictures.clear();things.clear();sheets.clear();signs.clear();game.destroy(true);host.remove();}
+    destroy(){scene=undefined;burning=undefined;dark=undefined;pens.clear();pictures.clear();things.clear();sheets.clear();signs.clear();game.destroy(true);host.remove();}
   };
 }

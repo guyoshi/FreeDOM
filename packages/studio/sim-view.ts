@@ -361,9 +361,9 @@ export function simView(app:App):Node[]{
       return {x:w.x,y:w.y,crab:sheetOf(doc.project.settings?.shoreArt?.crab),image:set&&imageOf({image:set.src}),source:[(def?.x??0)*size,(def?.y??0)*size,size,size] as [number,number,number,number]};
     }));
   };
-  const draw=(seconds=0,force=true)=>{crabsAtDawn();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),/* The whole opening, sea and camp, happens at night; afterwards the sky dawns into the game's hour. */light=intro?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow();if(!sea)rainNow();if(!view)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,view,light,playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
+  const draw=(seconds=0,force=true)=>{crabsAtDawn();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),/* The whole opening, sea and camp, happens at night; afterwards the sky dawns into the game's hour. */light=intro?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow();if(!sea)rainNow();if(!view)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,view,light,playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
     repaint++;surfaceMark.reset();aboveMark.reset();
-    const over=drawScene(surface,doc.project,openGates(g.map,list),{world:screenStage?.ready?worldDraw:undefined,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:undefined,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:false,overheads:false,selected,held:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,sun:doc.project.settings?.sky?.dayNight&&!intro?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(!screenStage?.ready){const pen=canvasPen(over.getContext('2d')!),on=over.getContext('2d')!;on.save();actionFx(pen,list);on.restore();}talk.draw(over,g.map.tileSize);};
+    const over=drawScene(surface,doc.project,openGates(g.map,list),{world:screenStage?.ready?worldDraw:undefined,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:undefined,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:false,overheads:false,selected,held:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,sun:doc.project.settings?.sky?.dayNight&&!intro?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(!screenStage?.ready){const pen=canvasPen(over.getContext('2d')!),on=over.getContext('2d')!;on.save();actionFx(pen,list);on.restore();}if(screenStage?.ready&&worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
   let ambient='',repaint=0,repaintAir=0;
   const surfaceMark=watchPaint(surface),aboveMark=watchPaint(above);
   /** What happens to a character: the rod, the loot, the experience and the lightning. */
@@ -696,12 +696,7 @@ export function simView(app:App):Node[]{
       if(on){const key=version+':'+layer.width+'x'+layer.height;if(key!==sent[name]?.key)sent[name]={key,area};screenStage.paint(name,layer,sent[name].area,key);}
     }
     if(worldDraw){
-      // Hand-drawn layers under and over what stands, then the things themselves.
-      for(const [name,layer] of [['under',worldDraw.under],['glow',worldDraw.glow]] as const){
-        const sign=worldDraw.active?layer.dataset.sign??'':'';screenStage.show(name,!!sign);
-        if(sign){if(sign!==sent[name]?.key)sent[name]={key:sign,area};screenStage.paint(name,layer,sent[name].area,sign);}
-      }
-      if(listedRepaint!==repaint){listedRepaint=repaint;screenStage.world(worldDraw.active?worldDraw.items:[]);screenStage.marks(worldDraw.active?worldDraw.marks:[]);}
+      if(listedRepaint!==repaint){listedRepaint=repaint;screenStage.world(worldDraw.active?worldDraw.items:[]);screenStage.marks(worldDraw.active?worldDraw.marks:[]);screenStage.fires(worldDraw.active?worldDraw.fires:[]);screenStage.night(worldDraw.active?worldDraw.light:undefined);}
       screenStage.freeze(paused);
     }
     screenStage.camera(mapBox(cam,view,map),view,map.width,map.tileSize);
@@ -754,10 +749,11 @@ export function simView(app:App):Node[]{
     const g=game!,site=g.buildAt(p);
     if(site)return g.buildSites().find(s=>s.id===site)?.done?'':'🔨 Construir';
     const placed=g.placementAt(p);
-    if(placed)return g.placementActions(placed.id).some(a=>a.recipe)?'🍳 Cozinhar':g.placementActions(placed.id).map(a=>a.label).join(' · ')||(g.placementStatus(placed.id)??'');
+    if(placed)return g.placementActions(placed.id).some(a=>a.recipe)?station(g.placementActions(placed.id)).glyph+' '+station(g.placementActions(placed.id)).verb:g.placementActions(placed.id).map(a=>a.label).join(' · ')||(g.placementStatus(placed.id)??'');
     if(isWater(g.map,p))return '🎣 Pescar';
     const art=taggedAt(doc.project,g.map,p);
-    return usesOf(g.map.objects?.find(o=>o.id===art)??g.map.objects?.find(o=>key(o)===key(p))).map(a=>a.label).join(' · ');
+    const uses=usesOf(g.map.objects?.find(o=>o.id===art)??g.map.objects?.find(o=>key(o)===key(p)));
+    return uses.some(a=>a.recipe)?station(uses).glyph+' '+station(uses).verb:uses.map(a=>a.label).join(' · ');
   };
   // The cursor says what a click here will do.
   const cursors=createCursors(action=>{const item=game?.rules.tools?.[action];return doc.project.economy?.items.find(i=>i.id===item)?.image;});
@@ -806,6 +802,18 @@ export function simView(app:App):Node[]{
     tip.hidden=!label;tip.textContent=label;
     tip.style.left=e.clientX+'px';tip.style.top=e.clientY+24+'px';
   };
+  /** What a station makes, and the words for it: a fire cooks, a bench or kiln makes things. */
+  const station=(actions:readonly {id:string}[])=>actions.some(a=>a.id.startsWith('receita'))?{glyph:'🍳',verb:'Cozinhar',title:'Receitas'}:{glyph:'🛠️',verb:'Fabricar',title:'Fabricar'};
+  const openBook=(ordering:string,id:string,actions:Game['rules']['objectTypes'][number]['interactions'],finish:(fn:()=>unknown)=>()=>void)=>{
+    const g=game!,bag=g.sim.state().agents[ordering]?.inventory??{},words=station(actions);
+    const order=(action:string)=>finish(()=>g.orderPlacement(ordering,id,action));
+    const book=()=>hud!.cook({slots:actions.some(a=>a.id.startsWith('receita'))?g.rules.recipeSlots??30:actions.length,title:words.title,verb:words.verb,
+      recipes:actions.filter(a=>a.recipe).map(a=>({...itemView(a.gives[0]?.item??''),id:a.id,label:a.label,
+        needs:a.requires.map(r=>({...itemView(r.item),have:bag[r.item]??0,count:r.count})),run:order(a.id)}))});
+    // Making is chosen first; the station's other actions never sit inside the book.
+    const others=actions.filter(a=>!a.recipe).map(a=>({label:a.label,run:order(a.id)}));
+    if(others.length)hud!.chooseOrderActions([{label:words.verb,run:book},...others],'');else book();
+  };
   const showActions=(ordering:string,a:Point,b:Point)=>{
     const g=game!,single=key(a)===key(b),id=g.objectAt(b),options:OrderOption[]=[];
     /** The picture of a choice: the tool that does it, or a basket for what is picked by hand. */
@@ -818,6 +826,7 @@ export function simView(app:App):Node[]{
       if(single&&!g.placementAt(b)){
         const art=taggedAt(doc.project,g.map,b),object=g.map.objects?.find(o=>o.id===art)??g.map.objects?.find(o=>key(o)===key(b)),uses=usesOf(object);
         if(object&&uses.length){
+          if(hud&&uses.some(u=>u.recipe)){openBook(ordering,object.id,uses,finish);return;}
           const work:OrderOption[]=uses.map(use=>({...look(use.id),label:use.label,run:finish(()=>{g.sim.order({kind:'interact',agentId:ordering,objectId:object.id,interaction:use.id,priority:100});g.attend(null);selected=ordering;log.push(use.label+'…');})}));
           // Offered only when there is something else of the same kind close by.
           for(const use of uses){const kind=gatherKind(use.id);
@@ -828,18 +837,7 @@ export function simView(app:App):Node[]{
       }
       if(single&&id){
         const actions=g.actionsAt(id);
-        // A cooking station opens the recipe book.
-        if(hud&&actions.some(a=>a.recipe)){
-          const bag=g.sim.state().agents[ordering]?.inventory??{};
-          const order=(action:string)=>finish(()=>g.orderPlacement(ordering,id,action));
-          const book=()=>hud!.cook({slots:g.rules.recipeSlots??30,
-            recipes:actions.filter(a=>a.recipe).map(a=>({...itemView(a.gives[0]?.item??''),id:a.id,label:a.label,
-              needs:a.requires.map(r=>({...itemView(r.item),have:bag[r.item]??0,count:r.count})),run:order(a.id)}))});
-          // Cooking is chosen first; the station's other actions never sit inside the book.
-          const others=actions.filter(a=>!a.recipe).map(a=>({label:a.label,run:order(a.id)}));
-          if(others.length)hud.chooseOrderActions([{label:'Cozinhar',run:book},...others],'');else book();
-          return;
-        }
+        if(hud&&actions.some(a=>a.recipe)){openBook(ordering,id,actions,finish);return;}
         options.push(...actions.map(action=>({...look(action.id),label:action.label,run:finish(()=>g.orderPlacement(ordering,id,action.id))})));
         const batch=g.batchTargets(id);if(batch.length>1)options.push({...look('regar'),count:batch.length,label:'Regar tudo',run:finish(()=>g.orderBatch(ordering,batch))});
         hud?.chooseOrderActions(options,g.placementStatus(id)??(options.length?'':'Sem ações disponíveis'));
@@ -969,7 +967,7 @@ export function simView(app:App):Node[]{
   // ?vista=canvas shows the old 2D view, to compare while the drawing moves to Phaser.
   if(new URLSearchParams(location.search).get('vista')!=='canvas'){
     try{
-      const made=createMapStage(viewport,[{name:'ground',depth:bandDepth(0)},{name:'under',depth:bandDepth(2)},{name:'surface',depth:bandDepth(5)},{name:'glow',blend:'add',depth:bandDepth(6)},{name:'night',blend:'multiply',depth:bandDepth(7)},{name:'air',depth:bandDepth(8)},{name:'above',depth:bandDepth(9)}],()=>{canvas.classList.add('on-stage');drawn='';});
+      const made=createMapStage(viewport,[{name:'ground',depth:bandDepth(0)},{name:'surface',depth:bandDepth(5)},{name:'night',blend:'multiply',depth:bandDepth(7)},{name:'air',depth:bandDepth(8)},{name:'above',depth:bandDepth(9)}],()=>{canvas.classList.add('on-stage');drawn='';});
       screenStage=made;worldDraw=createWorldDraw();listeners.signal.addEventListener('abort',()=>made.destroy());
     }catch(e){console.warn('Phaser não abriu; usando o desenho 2D.',e);}
   }

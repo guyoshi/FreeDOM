@@ -58,15 +58,25 @@ Em cada etapa: conferir se outra IA mexeu nos arquivos, rodar `tsc`, testes e bu
 
 ## Etapa 7 — onde ainda há canvas (29/12/2026, revisão por código)
 Jogo (TESTAR no Studio e `play.html`):
-- Casas, fogo, ações dos moradores (comer, ferramenta) e caranguejos: pintados em 2D e entregues ao Phaser como textura ou camada. Candidatos a virar sprites e tweens.
-- Cor da noite e chão de casa/áreas marcadas: camadas 2D sobre a tela Phaser.
-- Mapas com camadas de tiles desenhadas à mão: desenho antigo inteiro.
 - Miniaturas da janela de casa e minimapa: apoio de interface.
 
 Editor (apoio, pode continuar em canvas):
 - Mapa (`scene-view.ts`) e Eventos (`events-view.ts`): usam `drawScene`; não têm chuva, partículas nem efeitos do jogo.
 - Efeitos (`effects-view.ts`): já usa Phaser, com o fundo pintado por `drawScene`.
 - Sprites, personagens e arte: edição de imagem.
+
+## Primeiro grupo da etapa 7 migrado (29/12/2026) — TESTAR no PC
+- Casas: cada peça (parede, janelas, porta, telhado, decoração, chão do quintal) é um sprite.
+- Fogo: partículas do Phaser (chama em duas cores e fumaça) e brilho com tween (`runtime-phaser/fire-fx.ts`); panela e colher são sprites.
+- Ações: prato, comida, migalhas, ferramenta, gotas e vapor são sprites.
+- Caranguejos da manhã: sprites.
+- Visto no navegador da nuvem (cena de teste, comparando com `?vista=canvas`), de dia e de noite. Não testado no PC: pausa com o fogo aceso, porta abrindo e cozinhar na fogueira em jogo.
+
+## Segundo grupo da etapa 7 migrado (29/12/2026) — TESTAR no PC
+- Noite: escuridão e luzes compostas pelo Phaser (`runtime-phaser/light-fx.ts`, textura dinâmica); brilho quente e luar são objetos com soma de cor.
+- Áreas marcadas, obras e prévia de construção: sprites.
+- Camadas de tiles desenhadas à mão: cada tile é um sprite; esses mapas não caem mais no desenho antigo.
+- Visto no navegador da nuvem, comparando com `?vista=canvas` (noite, dia, áreas marcadas e uma camada de detalhes de teste). Não testado: construir em jogo, mapa real com tiles desenhados à mão, desempenho.
 
 ## Problemas conhecidos (não são da migração)
 - `tests/renewal.test.ts` não termina com o código atual.

@@ -82,6 +82,8 @@ export const propDefSchema=z.strictObject({
   fruit:z.strictObject({item:id,green:z.string().startsWith('data:image/png;base64,').max(200000),ripe:z.string().startsWith('data:image/png;base64,').max(200000),
     size:z.number().min(.05).max(1),growTicks:int.min(1).max(100000),ripenTicks:int.min(1).max(100000),
     slots:z.array(z.strictObject({x:z.number().min(0).max(1),y:z.number().min(0).max(1),delay:int.min(0).max(100000)})).min(1).max(32)}).optional(),
+  /** Alternate same-pack art shown in the dark (a lantern that lights up). */
+  night:id.optional(),
   /** Alternate same-pack art used while working on this prop. */
   workingProp:id.optional(),
   /** Category for palette filters (arvore, pedra, casa...). Required when the AI authors a pack. */

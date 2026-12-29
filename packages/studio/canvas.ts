@@ -74,6 +74,21 @@ function drawFire(g:CanvasRenderingContext2D,t:number,p:{x:number;y:number},cook
   }
   g.restore();
 }
+/** Small pictures the Phaser screen reuses, painted once. */
+const stamps=new Map<string,HTMLCanvasElement>();
+function stamp(key:string,w:number,h:number,draw:(g:CanvasRenderingContext2D)=>void){
+  let c=stamps.get(key);if(c)return c;
+  c=document.createElement('canvas');c.width=Math.max(1,Math.ceil(w));c.height=Math.max(1,Math.ceil(h));draw(c.getContext('2d')!);stamps.set(key,c);return c;
+}
+/** The pot over a fire, seen from a bit above; `t` pixels per cell, the rim at (t*.32, t*.12). */
+const potArt=(t:number)=>stamp('pot:'+t,t*.64,t*.5,g=>{
+  const cx=t*.32,rim=t*.12;g.fillStyle='#3b3a46';g.strokeStyle='#1d1b26';g.lineWidth=Math.max(1,t*.045);
+  g.beginPath();g.moveTo(cx-t*.27,rim);g.bezierCurveTo(cx-t*.29,rim+t*.42,cx+t*.29,rim+t*.42,cx+t*.27,rim);g.closePath();g.fill();g.stroke();
+  g.beginPath();g.ellipse(cx,rim,t*.28,t*.09,0,0,Math.PI*2);g.fillStyle='#56545f';g.fill();g.stroke();
+  g.beginPath();g.ellipse(cx,rim,t*.21,t*.055,0,0,Math.PI*2);g.fillStyle='#c9732f';g.fill();
+});
+const plateArt=(t:number)=>stamp('plate:'+t,t*.76,t*.28,g=>{g.fillStyle='rgba(255,255,255,.95)';g.strokeStyle='#2d2350';g.lineWidth=t*.03;g.beginPath();g.ellipse(t*.38,t*.14,t*.36,t*.12,0,0,Math.PI*2);g.fill();g.stroke();});
+const crumbArt=()=>stamp('crumb',2,2,g=>{g.fillStyle='#8a5a2b';g.fillRect(0,0,2,2);});
 const meals=new Map<string,HTMLCanvasElement>();
 /** The food's picture with a number of bites taken out of it. */
 function bitten(food:{icon?:string;image?:string},bites:number){
@@ -100,21 +115,27 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   const seen=(x:number,y:number,margin=6)=>!view||x>view.x-margin&&x<view.x+view.w+margin&&y>view.y-margin&&y<view.y+view.h+margin;
   const sets=new Map((project.tilesets??[]).map(x=>[x.id,x]));
   const over:(()=>void)[]=[];
-  const layer=(refs:string[]|undefined,forceOver:boolean)=>refs?.forEach((ref,i)=>{
+  const floor=options.layers?.ground,world=options.world,listed=!!world&&!!floor&&!!view&&!options.far;
+  let layers=0;
+  const layer=(refs:string[]|undefined,forceOver:boolean,base=false)=>{const li=layers++;refs?.forEach((ref,i)=>{
     if(!ref||!seen(i%s.width,Math.floor(i/s.width),1))return;
     const x=(i%s.width)*t,y=Math.floor(i/s.width)*t,r=parseRef(ref),set=r&&sets.get(r.tileset);
     const paint=()=>{if(set&&r)drawTile(g,set,r.index,x,y,t);else{g.fillStyle=tileColor(ref);g.fillRect(x,y,t,t);}};
-    if(forceOver||(set&&r&&set.tiles[String(r.index)]?.over))over.push(paint);else paint();
-  });
+    const above=forceOver||!!(set&&r&&set.tiles[String(r.index)]?.over);
+    if(listed){
+      // On the Phaser screen every tile is a sprite; cells with the same tile share the picture.
+      const picture=stamp('tile:'+ref+':'+t+(set&&!imageOf({image:set.image}).complete?':wait':''),t,t,on=>{const back=g;g=on;g.translate(-x,-y);paint();g=back;});
+      world!.items.push({band:base?'ground':above?'over':'under',depth:-1000+li,key:'t:'+li+':'+i,x,y,w:t,h:t,picture,version:0,keep:true});
+    }else if(above)over.push(paint);else paint();
+  });};
   g.clearRect(0,0,s.width*t,s.height*t);
-  layer(s.tiles,false);
+  layer(s.tiles,false,true);
   const packs=new Map((project.packs??[]).map(p=>[p.id,p]));
   const packImage=(src:string)=>{const img=imageOf({image:src});return img.complete&&img.naturalWidth?img:undefined;};
   // With its own canvas the ground stays on the video card and is repainted only when it changes.
-  const floor=options.layers?.ground,split=!!floor&&!!view&&!options.far&&!s.tiles.some(Boolean);
+  const split=!!floor&&!!view&&!options.far&&(listed||!s.tiles.some(Boolean));
   // Tile layers drawn by hand sit between the things that stand: only the single picture keeps that order.
-  const world=options.world,listed=!!world&&split&&![s.details,s.above,...(s.customLayers??[]).map(l=>l.tiles)].some(l=>l?.some(Boolean));
-  if(world){world.active=listed;world.items.length=0;world.marks.length=0;}
+  if(world){world.active=listed;world.items.length=0;world.marks.length=0;world.fires.length=0;world.light=undefined;}
   if(floor)floor.style.display=split&&!listed?'':'none';
   const list=(band:Band,depth:number,item:Omit<WorldItem,'band'|'depth'>)=>world!.items.push({...item,band,depth});
   /** Runs a piece of 2D drawing on the canvas of one thing. */
@@ -129,7 +150,8 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   // Flat decorations (flowers) lie on the floor, under everything that stands.
   const drawPackProp=(p:{id:string;pack:string;prop:string;x:number;y:number},alpha=1)=>{
     const pack=packs.get(p.pack),base=pack?.props.find(d=>d.id===p.prop),working=base?.workingProp&&options.actors?.some(a=>a.workTarget?.x===p.x&&a.workTarget.y===p.y&&(a.progress??0)>=.45);
-    const def=(working?pack?.props.find(d=>d.id===base?.workingProp):undefined)??base,image=pack?.images.find(im=>im.id===def?.image);
+    const dim=options.ambient??(options.lights?s.light?.ambient:undefined),dark=!!base?.night&&!!dim&&!options.far&&parseInt(dim.slice(1,3),16)<150;
+    const def=(working?pack?.props.find(d=>d.id===base?.workingProp):dark?pack?.props.find(d=>d.id===base?.night):undefined)??base,image=pack?.images.find(im=>im.id===def?.image);
     if(!pack||!def||!image||options.far&&!def.solid)return;
     const img=packImage(image.src);if(!img)return;
     const ts=pack.tileSize,frame=propFrame(def,performance.now()),{left,top}=propBounds(def,p.x,p.y);
@@ -163,21 +185,13 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     }
   }
   if(options.grid&&!options.far){g.strokeStyle='#211d3a2e';for(let x=0;x<=s.width;x++){g.beginPath();g.moveTo(x*t,0);g.lineTo(x*t,s.height*t);g.stroke();}for(let y=0;y<=s.height;y++){g.beginPath();g.moveTo(0,y*t);g.lineTo(s.width*t,y*t);g.stroke();}}
-  // The ground of the houses and the marked areas lie under whatever stands.
-  let under:CanvasRenderingContext2D|undefined;
-  const marked=listed&&!!(options.zones?.length||options.houses?.length);
-  if(marked){
-    const u=world!.under;if(u.width!==canvas.width)u.width=canvas.width;if(u.height!==canvas.height)u.height=canvas.height;
-    under=u.getContext('2d')!;under.setTransform(1,0,0,1,0,0);under.clearRect(0,0,u.width,u.height);under.setTransform(g.getTransform());
-    under.imageSmoothingEnabled=false;under.textAlign='center';under.textBaseline='middle';under.lineWidth=1;
-  }
-  if(world)world.under.dataset.sign=marked?JSON.stringify([view,options.zones,(options.houses??[]).map(h=>[h.x,h.y,h.house])]):'';
-  const flat=g;if(under)g=under;
-  for(const z of options.zones??[]){
+  /* The marked areas lie under whatever stands. */
+  type Zone=NonNullable<DrawOptions['zones']>[number];
+  const drawZone=(z:Zone)=>{
     const x=z.x*t+2,y=z.y*t+2,w=z.w*t-4,h=z.h*t-4;
     const art=z.image?packImage(z.image):undefined;
     // Unfinished plots are actual scenery, not the selection overlay used to place a blueprint.
-    if(z.kind==='site'&&art){g.drawImage(art,z.x*t,z.y*t,z.w*t,z.h*t);continue;}
+    if(z.kind==='site'&&art){g.drawImage(art,z.x*t,z.y*t,z.w*t,z.h*t);return;}
     g.save();g.fillStyle=z.kind==='ok'?'#4fd67a66':z.kind==='bad'?'#e5533f66':'#c99a5fb0';g.beginPath();g.roundRect(x,y,w,h,t*.25);g.fill();
     g.lineWidth=Math.max(2,t*.08);g.strokeStyle=z.kind==='site'?'#6b4428':'#fff';if(z.kind!=='site')g.setLineDash([t*.22,t*.16]);g.stroke();
     if(art){
@@ -187,16 +201,25 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       g.drawImage(art,z.x*t,(z.y+z.h)*t-tall,wide,tall);
     }else{g.font=`${t*.7}px system-ui`;g.fillStyle='#fff';g.fillText(z.icon,x+w/2,y+h/2);}
     g.restore();
-  }
-  g=flat;
+  };
+  (options.zones??[]).forEach((z,i)=>{
+    if(!listed)return drawZone(z);
+    const art=z.image?packImage(z.image):undefined,up=art?Math.max(0,z.w*t*art.naturalHeight/art.naturalWidth-z.h*t):0;
+    const picture=stamp(['zone',z.kind,z.w,z.h,t,z.icon,art?z.image:''].join(':'),z.w*t,z.h*t+up,on=>{
+      const back=g;g=on;on.textAlign='center';on.textBaseline='middle';on.translate(-z.x*t,up-z.y*t);drawZone(z);g=back;
+    });
+    list('under',i,{key:'z:'+i,x:z.x*t,y:z.y*t-up,w:z.w*t,h:z.h*t+up,picture,version:0,keep:true});
+  });
   const label=(text:string,cx:number,cy:number)=>{g.font=`700 ${Math.max(9,t*.28)}px Nunito,system-ui`;g.lineWidth=3;g.strokeStyle='#211d3a';g.fillStyle='#fff';g.strokeText(text,cx,cy);g.fillText(text,cx,cy);g.lineWidth=1;};
   const actors:Actor[]=(options.actors??s.entities as Actor[]).filter(a=>!a.hidden).map(a=>options.actorsAlpha!==undefined?{...a,alpha:options.actorsAlpha}:a);
   // Everything standing on the ground is drawn back to front by the y of its feet.
   const standing:{y:number;draw():void}[]=[];
-  for(const h of options.houses??[]){const parts=houseParts(h.house,h.x,h.y,t,h.door);parts.ground(under??g);parts.standing.forEach((p,i)=>standing.push({y:p.y,draw(){
+  for(const h of options.houses??[]){const parts=houseParts(h.house,h.x,h.y,t,h.door),key='h:'+h.x+','+h.y;
+    /* On the Phaser screen each piece of the house is a sprite of its own. */
+    const sprites=(band:Band,depth:number,id:string,bits:ReturnType<typeof parts.floor>)=>bits.forEach((b,n)=>list(band,depth,{key:id+':'+n,x:b.x,y:b.y,w:b.w,h:b.h,picture:b.art,version:0,keep:true}));
+    if(listed)sprites('under',100,key+':f',parts.floor());else parts.ground(g);parts.standing.forEach((p,i)=>standing.push({y:p.y,draw(){
     if(!listed)return p.draw(g);
-    const decor=i?h.house.decor[i-1]:undefined,box=decor?{x:(h.x+decor.x-.5)*t,y:(h.y+decor.y-1)*t,w:t*2,h:t*2.5}:{x:(h.x-1)*t,y:(h.y-2)*t,w:t*(HOUSE_GROUND.w+2),h:t*(HOUSE_GROUND.h+2)};
-    own('h:'+h.x+','+h.y+':'+i,'standing',p.y,box,JSON.stringify(decor??[h.house,h.door]),()=>p.draw(g));
+    sprites('standing',p.y,key+':'+i,p.bits());
   }}));}
   const types=[...new Set((s.objects??[]).map(o=>o.type))].sort();
   for(const o of (s.objects??[]).filter(o=>!isTagged(o)&&!s.packProps?.some(p=>p.id===o.id)))standing.push({y:(o.y+.8)*t,draw(){
@@ -234,9 +257,44 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       const {left,top}=propBounds(def,p.x,p.y),hiding=def.category==='construcao'&&actors.some(a=>a.x+.5>left&&a.x+.5<left+def.w&&a.y+.5>top&&a.y+.5<p.y+1);
       drawPackProp(p,hiding?.45:1);
       if(def.effect!=='fire')return;
-      const fire=()=>drawFire(g,t,p,actors.find(a=>a.workVisual?.motion==='stir'&&a.workTarget?.x===p.x&&a.workTarget.y===p.y&&!a.moving),packImage);
-      if(listed)own('fire:'+p.x+','+p.y,'standing',(p.y+1)*t+.002,{x:(p.x-.5)*t,y:(p.y-1.5)*t,w:t*2,h:t*2.8},undefined,fire);else fire();
+      const cook=actors.find(a=>a.workVisual?.motion==='stir'&&a.workTarget?.x===p.x&&a.workTarget.y===p.y&&!a.moving);
+      if(listed)fireOnStage(p,cook);else drawFire(g,t,p,cook,packImage);
     }});
+  }
+  /** Flames and smoke are particles of the screen; the pot and the spoon are sprites. */
+  function fireOnStage(p:{x:number;y:number},cook:Actor|undefined){
+    const cx=(p.x+.5)*t,base=(p.y+.82)*t,depth=(p.y+1)*t+.002,rim=base-t*.6,key='fire:'+p.x+','+p.y;
+    world!.fires.push({key,x:cx,y:base,tile:t,depth,cooking:!!cook});
+    if(!cook)return;
+    list('standing',depth+.001,{key:key+':pot',x:cx-t*.32,y:rim-t*.12,w:t*.64,h:t*.5,picture:potArt(t),version:0,keep:true});
+    const spoon=cook.workVisual?.image&&packImage(cook.workVisual.image),turn=(performance.now()%900)/900*Math.PI*2;
+    if(spoon){const w=t*.2,h=w*spoon.height/spoon.width;list('standing',depth+.002,{key:key+':spoon',x:cx+Math.cos(turn)*t*.13-w/2,y:rim+Math.sin(turn)*t*.04-h*.8,w,h,picture:spoon});}
+  }
+  /** Eating and working, as sprites around the character (the same movements as `doing`). */
+  function doingOnStage(e:Actor,depth:number,alpha:number){
+    const key='do:'+e.id,add=(id:string,order:number,item:Omit<WorldItem,'key'|'band'|'depth'>)=>list('standing',depth+order,{...item,key:key+':'+id,alpha:(item.alpha??1)*alpha});
+    const kept={version:0,keep:true};
+    if(e.eating){
+      const bites=Math.min(3,Math.floor(e.eating.progress*4)),chomp=Math.abs(Math.sin(performance.now()/110)),size=t*.8*(1-bites*.12);
+      const x=(e.x+.5)*t,y=(e.y+.72)*t-t*.08*chomp;
+      add('plate',.001,{x:x-t*.38,y:(e.y+.72)*t+t*.04,w:t*.76,h:t*.28,picture:plateArt(t),...kept});
+      add('food',.002,{x:x-size/2,y:y-size/2,w:size,h:size,picture:bitten(e.eating,bites),...kept});
+      for(let i=0;i<4;i++){const fall=(performance.now()/420+i/4)%1;add('crumb'+i,.003,{x:x+(i-1.5)*t*.13,y:y+size*.3+fall*t*.3,w:t*.05,h:t*.05,picture:crumbArt(),alpha:1-fall,...kept});}
+    }
+    if(!e.workVisual||!e.workTarget)return;
+    const dx=e.workTarget.x-e.x,dy=e.workTarget.y-e.y,len=Math.hypot(dx,dy)||1;
+    const ux=dx/len,uy=dy/len,cx=(e.x+.5+ux*.38)*t,cy=(e.y+.3+uy*.3)*t;
+    const phase=(performance.now()%600)/600,tool=e.workVisual.image&&packImage(e.workVisual.image),stir=e.workVisual.motion==='stir';
+    if(tool&&!stir){
+      const w=t*.44,h=w*tool.height/tool.width,angle=e.workVisual.motion==='strike'?-1.15+Math.sin(phase*Math.PI*2)*.9:.25+Math.sin(phase*Math.PI*2)*.12;
+      add('tool',.004,{x:cx-w/2,y:cy-h/2,w,h,picture:tool,pivot:[cx,cy],flip:ux<0,angle:ux<0?-angle:angle});
+    }
+    const drops=e.workVisual.particles&&packImage(e.workVisual.particles);
+    if(stir&&!s.packProps?.some(p=>p.x===e.workTarget!.x&&p.y===e.workTarget!.y&&defOf(p)?.effect==='fire')){
+      const px=(e.workTarget.x+.5)*t,py=(e.workTarget.y+.3)*t,turn=phase*Math.PI*2;
+      if(tool){const w=t*.2,h=w*tool.height/tool.width;add('spoon',.005,{x:px+Math.cos(turn)*t*.16-w/2,y:py+Math.sin(turn)*t*.07-h*.75,w,h,picture:tool});}
+      if(drops)for(let i=0;i<3;i++){const rise=(performance.now()/900+i/3)%1,w=t*(.2+rise*.22);add('steam'+i,.006,{x:px+Math.sin(rise*5+i*2)*t*.12-w/2,y:py-t*.3-rise*t*.8,w,h:w,picture:drops,alpha:1-rise});}
+    }else if(drops&&!stir){const w=t*.17,h=w*drops.height/drops.width;add('drop',.005,{x:cx+ux*t*.23-w/2,y:cy+phase*t*.4+uy*t*.15,w,h,picture:drops,alpha:1-phase*.65});}
   }
   // Walking characters carry no model id, so it is looked up on the maps.
   const modelOf=(id:string)=>{const model=[s,project.scene,...project.maps??[]].flatMap(m=>m.entities).find(x=>x.id===id)?.model;return project.characters?.find(c=>c.id===model);};
@@ -266,7 +324,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       const frames=found.clip.frames.map(i=>{const f=sheet.frames[i];return [f.x,f.y,f.w,f.h] as const;});
       list('standing',depth,{key:'a:'+e.id,x,y,w,h,picture:img,crop,alpha,flash:!!e.flash,
         ...e.moving&&!cut&&frames.length>1?{play:{frames,fps:found.clip.fps}}:{},...e.angle?{angle:e.angle*Math.PI/180,pivot:[px,py] as const}:{}});
-      if(e.eating||(e.workVisual&&e.workTarget))own('afx:'+e.id,'standing',depth+.001,box,undefined,()=>{g.save();if(alpha!==undefined)g.globalAlpha=alpha;doing();g.restore();});
+      doingOnStage(e,depth,alpha??1);
     }
     function person(){
     g.save();if((e as any).alpha!==undefined)g.globalAlpha=(e as any).alpha;
@@ -343,7 +401,6 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   const ambient=options.ambient??(options.lights?s.light?.ambient:undefined);
   const night=ambient&&ambient.toLowerCase()!=='#ffffff'&&!options.far?ambient:undefined;
   let glow:{key:string;paint:(on:CanvasRenderingContext2D)=>void}|undefined;
-  let glowPaint:((on:CanvasRenderingContext2D)=>void)|undefined;
   if(night){
     const lamps=options.lamps===false?[]:lampsOf(project,s).filter(l=>seen(l.x,l.y,l.radius+1));
     const area={x:view?.x??0,y:view?.y??0,w:view?.w??s.width,h:view?.h??s.height};
@@ -356,12 +413,19 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       if(blend==='lighter'&&moon){on.fillStyle=`rgb(${Math.round(4*moon)},${Math.round(14*moon)},${Math.round(52*moon)})`;on.fillRect(0,0,s.width*t,s.height*t);}
       for(const l of lamps){const x=(l.x+.5)*t,y=(l.y+.5)*t,r=l.radius*t*.55,warm=on.createRadialGradient(x,y,0,x,y,r),tint=(l as {tint?:string}).tint,hue=tint?[1,3,5].map(k=>parseInt(tint.slice(k,k+2),16)):null,rgb=hue?hue.map(v=>Math.round(v*255/Math.max(1,...hue))).join(','):'255,150,50';warm.addColorStop(0,'rgba('+rgb+','+((tint?.3:.22)*dark).toFixed(3)+')');warm.addColorStop(1,'rgba('+rgb+',0)');on.fillStyle=warm;on.fillRect(x-r,y-r,r*2,r*2);}
       on.globalCompositeOperation='source-over';};
-    glowPaint=on=>warmth(on,'lighter');
+    if(listed&&view){
+      const sign=JSON.stringify([night,area,lamps.map(l=>[l.x,l.y,l.radius,l.color])]);
+      const moonlight=(Math.round(4*moon)<<16)|(Math.round(14*moon)<<8)|Math.round(52*moon);
+      world!.light={sign,tile:t,area,ambient:night,moon:moon?moonlight:undefined,lamps:lamps.map(l=>({x:l.x,y:l.y,radius:l.radius,color:l.color})),
+        warm:lamps.map(l=>{const tint=(l as {tint?:string}).tint,hue=tint?[1,3,5].map(k=>parseInt(tint.slice(k,k+2),16)):null,rgb=hue?hue.map(v=>Math.round(v*255/Math.max(1,...hue))):[255,150,50];
+          return {x:(l.x+.5)*t,y:(l.y+.5)*t,r:l.radius*t*.55,color:'#'+rgb.map(v=>v.toString(16).padStart(2,'0')).join(''),alpha:(tint?.3:.22)*dark};})};
+    }
     if(split&&!listed)glow={key:JSON.stringify([dark.toFixed(2),moon.toFixed(2),lamps.map(l=>[l.x,l.y,l.radius,l.color])]),paint:on=>warmth(on,'lighter')};
     const layer=options.layers?.light;
-    if(layer){
+    if(listed){/* The screen lights the map itself. */}
+    else if(layer){
       // Redrawn only when the light itself changes, not every time somebody takes a step.
-      if(!listed)warmth();
+      warmth();
       const sign=JSON.stringify([night,area,lamps.map(l=>[l.x,l.y,l.radius,l.color])]);
       if(layer.dataset.sign!==sign){
         const shade=lightMap(s,night,lamps,area);layer.width=shade.width;layer.height=shade.height;layer.getContext('2d')!.drawImage(shade,0,0);layer.dataset.sign=sign;
@@ -371,19 +435,6 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       g.globalCompositeOperation='multiply';g.imageSmoothingEnabled=true;g.drawImage(shade,area.x*t,area.y*t,area.w*t,area.h*t);
       g.globalCompositeOperation='source-over';g.imageSmoothingEnabled=false;warmth();
     }
-  }
-  if(world){
-    const on=world.glow;let sign='';
-    if(listed&&night&&view){
-      const lamps=options.lamps===false?[]:lampsOf(project,s).filter(l=>seen(l.x,l.y,l.radius+1));
-      sign=JSON.stringify([night,view.x,view.y,view.w,view.h,lamps.map(l=>[l.x,l.y,l.radius,l.color])]);
-      if(on.dataset.sign!==sign&&glowPaint){
-        // Light is soft: a quarter of the picture's pixels is enough.
-        on.width=Math.max(1,Math.ceil(canvas.width/4));on.height=Math.max(1,Math.ceil(canvas.height/4));
-        const c=on.getContext('2d')!;c.setTransform(on.width/(view.w*t),0,0,on.height/(view.h*t),-view.x*on.width/view.w,-view.y*on.height/view.h);glowPaint(c);
-      }
-    }
-    on.dataset.sign=sign;
   }
   if(listed&&ground){
     for(const p of ground.pieces)list('ground',0,{key:'g:'+p.x+','+p.y,x:p.x,y:p.y,w:p.layer.width,h:p.layer.height,picture:p.layer,version:p.serial,keep:true});
@@ -397,7 +448,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       ground.paint(under);glow?.paint(under);
     }
   }
-  if(options.layers){const show=night?'':'none';options.layers.light.style.display=show;options.layers.top.style.display=show;}
+  if(options.layers){const show=night?'':'none';options.layers.light.style.display=listed?'none':show;options.layers.top.style.display=show;}
   if(options.layers&&night){
     // Everything from here on is read, not lit: it goes above the light, with the same view.
     const top=options.layers.top;if(top.width!==canvas.width)top.width=canvas.width;if(top.height!==canvas.height)top.height=canvas.height;
@@ -458,7 +509,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
 /** Every light on a map: the ones placed by hand and the ones things give (fire, lamp posts). */
 export function lampsOf(project:Project,s:Scene){
   const packs=new Map((project.packs??[]).map(p=>[p.id,new Map(p.props.map(d=>[d.id,d]))]));
-  const lit=(s.packProps??[]).flatMap(p=>{const d=packs.get(p.pack)?.get(p.prop),radius=d?.glow??(d?.effect==='fire'?5:0);return radius?[{x:p.x,y:p.y-(d!.effect==='fire'||d!.ground?0:1),color:d!.glowColor??'#dcae72',radius,tint:d!.glowColor}]:[];});
+  const lit=(s.packProps??[]).flatMap(p=>{const own=packs.get(p.pack)?.get(p.prop),d=own?.night?packs.get(p.pack)?.get(own.night):own,radius=d?.glow??(d?.effect==='fire'?5:0);return radius?[{x:p.x,y:p.y-(d!.effect==='fire'||d!.ground?0:1),color:d!.glowColor??'#dcae72',radius,tint:d!.glowColor}]:[];});
   return [...s.light?.points??[],...lit];
 }
 /** Ambient colour plus point lights, multiplied over the scene by both renderers. */

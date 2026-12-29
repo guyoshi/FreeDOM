@@ -90,7 +90,7 @@ type BagSide='bag'|'inventory';
  * label is then only its hint. Without either it stays a written button. */
 export type OrderOption={label:string;run:()=>void;tool?:string;glyph?:'basket'|'pin'|'stop';count?:number;loop?:boolean};
 /** The recipe book a cooking station opens: known recipes, and "?" up to the number of places. */
-export type CookBook={slots:number;recipes:{id:string;label:string;icon:string;image?:string;needs:{name:string;icon:string;image?:string;have:number;count:number}[];run:()=>void}[]};
+export type CookBook={title?:string;verb?:string;slots:number;recipes:{id:string;label:string;icon:string;image?:string;needs:{name:string;icon:string;image?:string;have:number;count:number}[];run:()=>void}[]};
 type Seed={name:string;icon:string;image?:string;count:number;run:()=>void};
 type Screen='room'|'house'|'keys'|'shelter'|'plant'|'cook'|'inventory'|'warehouse'|'people'|'person'|'bag'|'shop'|'pause'|'settings'|'rest'|'map';
 const categories:[string,string][]=[['all','Tudo'],['crop','Colheitas'],['material','Materiais'],['crafted','Fabricados'],['seed','Sementes'],['home','Casa']];
@@ -472,11 +472,11 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       const c=button('gh-recipe'+(r===picked?' picked':''),r.label,()=>{recipeId=r.id;drawn='';render();},art(r),span('',r.label));
       c.dataset.key='recipe:'+r.id;return c;
     });
-    return windowBox('Receitas',
+    return windowBox(b.title??'Receitas',
       div('gh-recipes',...slots),
       div('gh-recipe-detail',...(picked?[span('gh-name',picked.label),
         ...picked.needs.map(n=>span('gh-need'+(n.have<n.count?' short':''),art(n),`${n.name} ${Math.min(n.have,n.count)}/${n.count}`)),
-        button('gh-pill yellow','Cozinhar',run(picked.run),'Cozinhar')]:[])));
+        button('gh-pill yellow',b.verb??'Cozinhar',run(picked.run),b.verb??'Cozinhar')]:[])));
   };
   let drawn='',keyboard=false;
   const pour=createPour({train:(id,trade,n)=>host.train?.(id,trade,n)??0,training:id=>host.training?.(id),done:()=>{drawn='';render();}});

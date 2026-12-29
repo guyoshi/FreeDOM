@@ -51,6 +51,11 @@ if(typeof Image!=='undefined')for(const name of [...Object.keys(stand),'porta_si
  * without that sheet the closed door is squeezed aside. */
 function doorArt(door:string,color:string,frame:number):HTMLCanvasElement{
   const closed=piece('porta_'+door,color);if(!frame)return closed;
+  // Kept, so the screen reuses one texture per door and frame.
+  const key='door:'+door+':'+color+':'+frame+':'+artVersion,kept=painted.get(key);if(kept)return kept;
+  const out=openDoor(door,color,frame,closed);painted.set(key,out);return out;
+}
+function openDoor(door:string,color:string,frame:number,closed:HTMLCanvasElement):HTMLCanvasElement{
   const name='porta_'+door+'_animacao';
   if(file(name)){const all=piece(name,color),w=all.width/3,c=sheet(w,all.height);c.getContext('2d')!.drawImage(all,w*frame,0,w,all.height,0,0,w,all.height);return c;}
   const c=sheet(closed.width,closed.height),g=c.getContext('2d')!,x=c.width*.15,y=c.height*.12,w=c.width*.7,h=c.height*.88;
@@ -70,23 +75,29 @@ export function piece(name:string,color?:string):HTMLCanvasElement{
   }
   painted.set(key,out);return out;
 }
+/** One piece of a house, placed: its picture and box in map pixels. */
+export type Bit={art:HTMLCanvasElement;x:number;y:number;w:number;h:number};
 /** Puts a piece with its bottom centred on the cell area, at `t` pixels per cell. */
-function place(g:CanvasRenderingContext2D,art:HTMLCanvasElement,x:number,y:number,w:number,h:number,t:number){
-  const wide=art.width*t/CELL,tall=art.height*t/CELL;g.drawImage(art,(x+w/2)*t-wide/2,(y+h)*t-tall,wide,tall);
+function place(art:HTMLCanvasElement,x:number,y:number,w:number,h:number,t:number):Bit{
+  const wide=art.width*t/CELL,tall=art.height*t/CELL;return {art,x:(x+w/2)*t-wide/2,y:(y+h)*t-tall,w:wide,h:tall};
 }
+const paint=(g:CanvasRenderingContext2D,bits:readonly Bit[])=>{for(const b of bits)g.drawImage(b.art,b.x,b.y,b.w,b.h);};
 /** A house on the map or in its screen, split so characters can walk around it. `x`,`y` in cells. */
 export function houseParts(house:House,x:number,y:number,t:number,door=0){
-  const ground=(g:CanvasRenderingContext2D)=>{for(let row=HOUSE_BODY.y+HOUSE_BODY.h;row<HOUSE_GROUND.h;row++)place(g,piece('chao_'+house.yard),x+DOOR_X,y+row,1,1,t);};
-  const body=(g:CanvasRenderingContext2D)=>{
+  const floor=()=>Array.from({length:HOUSE_GROUND.h-HOUSE_BODY.y-HOUSE_BODY.h},(_,i)=>place(piece('chao_'+house.yard),x+DOOR_X,y+HOUSE_BODY.y+HOUSE_BODY.h+i,1,1,t));
+  const body=()=>{
     const b=HOUSE_BODY,left=x+b.x,base=y+b.y+b.h;
-    place(g,piece('parede_'+house.wall,house.wallColor),left,y,b.w,b.h,t);
-    place(g,piece('janela_'+house.window,house.windowColor),left+.325,base-1.5,.85,.85,t);
-    place(g,piece('janela_'+house.window,house.windowColor),left+2.825,base-1.5,.85,.85,t);
-    place(g,doorArt(house.door,house.doorColor,door),x+DOOR_X,base-1.5,1,1.5,t);
-    place(g,piece('telhado_'+house.roof,house.roofColor),left,y,b.w,b.h,t);
+    return [
+      place(piece('parede_'+house.wall,house.wallColor),left,y,b.w,b.h,t),
+      place(piece('janela_'+house.window,house.windowColor),left+.325,base-1.5,.85,.85,t),
+      place(piece('janela_'+house.window,house.windowColor),left+2.825,base-1.5,.85,.85,t),
+      place(doorArt(house.door,house.doorColor,door),x+DOOR_X,base-1.5,1,1.5,t),
+      place(piece('telhado_'+house.roof,house.roofColor),left,y,b.w,b.h,t)
+    ];
   };
-  const standing=[{y:(y+HOUSE_BODY.h)*t,draw:body},...house.decor.map(s=>({y:(y+s.y+1)*t,draw:(g:CanvasRenderingContext2D)=>place(g,piece(s.item),x+s.x,y+s.y,1,1,t)}))];
-  return {ground,standing};
+  const part=(at:number,bits:()=>Bit[])=>({y:at,bits,draw:(g:CanvasRenderingContext2D)=>paint(g,bits())});
+  const standing=[part((y+HOUSE_BODY.h)*t,body),...house.decor.map(s=>part((y+s.y+1)*t,()=>[place(piece(s.item),x+s.x,y+s.y,1,1,t)]))];
+  return {floor,ground:(g:CanvasRenderingContext2D)=>paint(g,floor()),standing};
 }
 /** The house screen's pictures. Canvas sizes are cells × 48. */
 export function yardPicture(house:House,grass=true):HTMLCanvasElement{
@@ -97,10 +108,10 @@ export function yardPicture(house:House,grass=true):HTMLCanvasElement{
 export function roomPicture(house:House):HTMLCanvasElement{
   const {w,h}=LEVELS[house.level-1],c=sheet(w*CELL,(h+1)*CELL),g=c.getContext('2d')!;
   // Row 0 is the back wall; its art is two cells tall and tucks under the top edge.
-  for(let x=0;x<w;x++){for(let y=1;y<=h;y++)g.drawImage(piece('piso_madeira'),x*CELL,y*CELL,CELL,CELL);place(g,piece('parede_interna'),x,0,1,1,CELL);}
-  const door=doorInside(house.level);place(g,piece('porta_interna'),door.x,door.y,1,1,CELL);
+  for(let x=0;x<w;x++){for(let y=1;y<=h;y++)g.drawImage(piece('piso_madeira'),x*CELL,y*CELL,CELL,CELL);paint(g,[place(piece('parede_interna'),x,0,1,1,CELL)]);}
+  const door=doorInside(house.level);paint(g,[place(piece('porta_interna'),door.x,door.y,1,1,CELL)]);
   const order=[...house.furniture].sort((a,b)=>rank(a.item)-rank(b.item)||a.y-b.y);
-  for(const s of order){const i=itemOf(s.item)!;place(g,piece(s.item),s.x,s.y,i.w,i.h,CELL);}
+  for(const s of order){const i=itemOf(s.item)!;paint(g,[place(piece(s.item),s.x,s.y,i.w,i.h,CELL)]);}
   return c;
 }
 const rank=(id:string)=>{const p=itemOf(id)?.place;return p==='rug'?0:p==='hang'?1:2;};

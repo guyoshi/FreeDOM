@@ -20,13 +20,20 @@ export type Mark={key:string;/** Centre, and the top of the head. */x:number;y:n
   badge?:{icon:string;art?:HTMLImageElement};
   /** Round bar of a building site; `y` is its centre. */ radial?:number;
 };
+/** A burning fire, animated by the screen itself. `x`,`y` is its base, in map pixels. */
+export type Fire={key:string;x:number;y:number;tile:number;depth:number;/** With a pot on it: the steam rises from higher up. */ cooking:boolean};
+/** The night over the map. Lamps are in cells; the warm breaths, in map pixels. */
+export type Light={sign:string;tile:number;area:{x:number;y:number;w:number;h:number};ambient:string;
+  lamps:{x:number;y:number;radius:number;color:string}[];
+  warm:{x:number;y:number;r:number;color:string;alpha:number}[];
+  /** Breath of blue of a moonlit night. */ moon?:number;
+};
 export type WorldDraw={
   /** Filled by the drawing: false when the map has something only the 2D picture can show. */ active:boolean;
-  items:WorldItem[];marks:Mark[];
-  /** Ground of the houses and marked areas: under whatever stands. */ under:HTMLCanvasElement;
-  /** Warm light of lamps and fires, added over the scene at night. */ glow:HTMLCanvasElement;
+  items:WorldItem[];marks:Mark[];fires:Fire[];
+  /** Set only when it is dark. */ light?:Light;
 };
-export const createWorldDraw=():WorldDraw=>({active:false,items:[],marks:[],under:document.createElement('canvas'),glow:document.createElement('canvas')});
+export const createWorldDraw=():WorldDraw=>({active:false,items:[],marks:[],fires:[]});
 
 /** Canvases for what is still drawn by hand (characters, houses, fire), one per thing. */
 const kept=new WeakMap<WorldDraw,Map<string,{canvas:HTMLCanvasElement;version:string|number}>>();

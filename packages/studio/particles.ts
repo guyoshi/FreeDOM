@@ -97,7 +97,7 @@ export function createParticles(){
       for(const l of s.glows)halo(l.x+.5,l.y+.6,.95+.1*Math.sin(clock*1.7+l.x*7+l.y*3),l.color,.6);
       if(s.dark)for(const p of s.map.packProps??[]){
         if(p.x<view.x-4||p.y<view.y-4||p.x>view.x+view.w+4||p.y>view.y+view.h+4)continue;
-        const def=defs.get(p.pack+':'+p.prop);if(!def?.glow&&def?.effect!=='fire')continue;
+        const own=defs.get(p.pack+':'+p.prop),def=own?.night?defs.get(p.pack+':'+own.night):own;if(!def?.glow&&def?.effect!=='fire')continue;
         const flicker=Math.sin(clock*7+p.x*5)*.5+Math.sin(clock*11.3+p.y*3)*.5;
         halo(p.x+.5,p.y+(def.effect==='fire'?.5:-.4),(def.effect==='fire'?1.7:1.25)+flicker*.1,def.glowColor??'#ffb45e',.2+flicker*.05);
       }
