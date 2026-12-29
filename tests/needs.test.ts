@@ -72,3 +72,14 @@ test('the refusal of an exhausted character tells whether there is somewhere to 
   const some=new Simulation(project,rules(1500,3));ask(some)();run(some,6);
   assert.throws(ask(some),/Deixe descansar/);assert.equal(some.condition('ana')!.nowhereToRest,false);
 });
+
+test('a solid bench is still sat on: beside it first, then on it, recovering',()=>{
+  const solid=structuredClone(project);solid.scene.blocked=[{x:5,y:1}];
+  const s=new Simulation(solid,rules(1000,200));
+  s.order({kind:'interact',agentId:'ana',objectId:'banco-1',interaction:'descansar',priority:100});
+  run(s,30);
+  assert.deepEqual([where(s).x,where(s).y],[5,1]);
+  assert.equal(s.condition('ana')!.resting,true);
+  const before=s.condition('ana')!.energy;run(s,60);
+  assert.ok(s.condition('ana')!.energy>before);
+});

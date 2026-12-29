@@ -8,6 +8,7 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 /* Queues under the money: portrait, then task balls in a column, first on top. */
 .gh-queue{position:absolute;left:20px;top:82px;z-index:54;display:flex;flex-direction:column;gap:8px;pointer-events:auto}
 .gh-queue[hidden]{display:none}
+.gh-queue.ordering{top:146px}
 .gh-queue-row{display:flex;gap:8px;align-items:flex-start}
 .gh .gh-queue-face{width:48px;height:48px;padding:0;border:3px solid var(--gk-ink);border-radius:50%;background:var(--gk-panel);display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
 .gh-queue-face .gh-face{border:0}

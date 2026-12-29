@@ -2022,14 +2022,20 @@ export class Game{
   /** What a character has to do, first to last, for the screens. */
   tasksOf(agentId:string):TaskView[]{
     const list=this.duties[agentId]??[],c=this.sim.condition(agentId),resting=!!this.breaks[agentId];
-    return list.map((t,i)=>{
+    // Rest sent by the player is a task on the menu too, first while it lasts, even
+    // though it is not queued: it suspends the queue and the queue goes on after it.
+    const rest=this.rules.needs&&this.sim.state().orders.find(o=>(o.status==='active'||o.status==='queued')&&!o.auto&&(o.assignee??o.input.agentId)===agentId&&o.input.kind==='interact'&&o.input.interaction===this.rules.needs!.rest.interaction);
+    const seat=rest&&rest.input.kind==='interact'?this.map.objects?.find(o=>o.id===(rest.input as {objectId:string}).objectId):undefined;
+    const head:TaskView[]=rest?[{id:-rest.seq,action:this.rules.needs!.rest.interaction,left:1,now:true,resting:true,
+      area:seat?{x:seat.x,y:seat.y,w:1,h:1}:{x:0,y:0,w:1,h:1},progress:c?.energy??0}]:[];
+    return [...head,...list.map((t,i)=>{
       const mine=t.seq?this.sim.state().orders.find(o=>o.seq===t.seq):undefined,step=mine?.status==='active'?this.sim.activity(agentId).progress:0;
       const site=t.site&&this.builds.find(b=>b.id===t.site),left=t.list?.length??(t.kind==='gather'?undefined:1);
       const stuck=i?undefined:c?.starving?'food' as const:c?.exhausted?'sleep' as const:t.full!==undefined?'bag' as const:mine?.waited?'missing' as const:undefined;
-      return {id:t.id,action:t.action,...(t.item?{item:t.item}:{}),...(left===undefined?{}:{left}),now:i===0,area:{...t.area},
+      return {id:t.id,action:t.action,...(t.item?{item:t.item}:{}),...(left===undefined?{}:{left}),now:i===0&&!head.length,area:{...t.area},
         progress:site?site.progress/Math.max(1,site.total):t.total?Math.min(1,(t.total-(t.list?.length??1)+(t.storing?0:step))/t.total):step,
         ...(stuck?{stuck}:{}),...(i===0&&resting?{resting}:{}),...(t.storing?{storing:true}:{})};
-    });
+    })];
   }
   /** Who has a free place among their tasks. */
   get taskSlots(){return TASK_SLOTS;}
@@ -2077,6 +2083,8 @@ export class Game{
   /** Stops the step under way; the task starts it again when its turn comes. */
   private suspend(agentId:string){const task=this.duties[agentId]?.[0];if(!task?.seq)return;this.sim.cancel(task.seq);task.seq=0;delete task.storing;}
   cancelTask(agentId:string,id:number){
+    // The rest on the menu: cancelling it lets the queued tasks go on.
+    if(id<0){this.sim.cancel(-id);this.watch(agentId);return;}
     const task=this.duties[agentId]?.find(t=>t.id===id);if(!task)return;
     if(task===this.duties[agentId][0])this.suspend(agentId);
     this.dropTask(agentId,task);

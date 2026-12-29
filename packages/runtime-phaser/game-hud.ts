@@ -251,6 +251,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const paused=screen==='pause';screen=undefined;notice='';render();endShop();if(paused)host.menu?.resume();
   };
   const order=(id:string)=>{giving='';host.select(id);screen=undefined;ordering=id;render();};
+  /** Stopping choosing tasks goes back to nothing picked: no character card either. */
+  const stopOrdering=()=>{ordering='';orderOptions=[];orderStatus='';taskPick=0;host.tasks?.show('',undefined);host.release();render();};
   const back=()=>{
     if(screen==='keys'){cancelRebind();open('settings');return true;}
     if(screen){close();return true;}
@@ -259,7 +261,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(screen==='room'){openHouse();screen='house';render();return true;}
     if(placing){placing='';render();return true;}
     if(giving){giving='';render();return true;}
-    if(ordering){ordering='';orderOptions=[];orderStatus='';render();return true;}
+    if(ordering){stopOrdering();return true;}
     if(host.selected()){host.release();render();return true;}
     return false;
   };
@@ -599,7 +601,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     // A + under the balls queues one more; with the queue full the + is gone. A resident
     // with nothing left to do leaves the menu. No words: pictures and the X only.
     const queued=list.filter(p=>p.tasks?.length);
-    queue.hidden=!queued.length||!!screen||!!ordering||!!giving||!!placing;
+    queue.hidden=!queued.length||!!screen||!!giving||!!placing;queue.classList.toggle('ordering',!!ordering);
     queue.replaceChildren(...queued.map(p=>div('gh-queue-row',
       button('gh-queue-face',p.name,()=>{host.select(p.id);render();},face(p,44)),
       div('gh-queue-balls',
@@ -652,8 +654,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     }
     if(selected&&ordering){
       banner.replaceChildren(face(selected,40),selected.name,
-        ...(selected.tasks??[]).map((t,i)=>taskSlot(selected.id,t,!i,false)),(o=>span('gh-task next',o?.tool?itemArt(o.tool):icon(o?.glyph??'plus',20)))(orderOptions.length===1?orderOptions[0]:undefined),button('gh-cancel keys-only','Parar de escolher tarefas',()=>{ordering='';orderOptions=[];orderStatus='';render();},icon('close',18)));
-      confirm.replaceChildren(...(orderOptions.length||orderStatus?[...(orderStatus?[span('gh-grow',orderStatus)]:[]),...orderOptions.map(orderButton)]:[span('gh-ok',span('gh-key light','A'),icon('check',24,'#fff'))]),button('gh-ok','Parar de escolher tarefas',()=>{ordering='';orderOptions=[];orderStatus='';render();},span('gh-key light','B'),icon('close',24,'#fff')));
+        ...(selected.tasks??[]).map((t,i)=>taskSlot(selected.id,t,!i,false)),(o=>span('gh-task next',o?.tool?itemArt(o.tool):icon(o?.glyph??'plus',20)))(orderOptions.length===1?orderOptions[0]:undefined),button('gh-cancel keys-only','Parar de escolher tarefas',stopOrdering,icon('close',18)));
+      confirm.replaceChildren(...(orderOptions.length||orderStatus?[...(orderStatus?[span('gh-grow',orderStatus)]:[]),...orderOptions.map(orderButton)]:[span('gh-ok',span('gh-key light','A'),icon('check',24,'#fff'))]),button('gh-ok','Parar de escolher tarefas',stopOrdering,span('gh-key light','B'),icon('close',24,'#fff')));
     }
     layer.hidden=!screen;layer.classList.toggle('frosted',screen==='shelter'||screen==='pause'||screen==='settings'||screen==='keys'||screen==='house'||screen==='room');
     decor.hidden=!decorating||!!screen;decor.classList.toggle('top',!!decorating&&!!host.houses?.low(decorating));decor.replaceChildren(...(decorating&&!screen&&host.houses?decorBar(host.houses,decorating,endDecor,()=>{drawn='';render();}):[]));

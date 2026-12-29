@@ -560,9 +560,9 @@ export class Simulation{
           if(!this.fits(agent,ripe[0].item)){close(o,'failed','mochila cheia');continue;}
         }
         if(!action.requires.length&&action.gives.some(g=>!this.fits(agent,g.item)&&!this.stock?.accepts(g.item))){close(o,'failed','mochila cheia');continue;}
-        // One sits on a bench; everything else is used from beside it.
-        const reach=this.isRest(o.input)?0:1;
-        goal=p=>Math.abs(p.x-target.x)+Math.abs(p.y-target.y)===reach;
+        // Rest is reached from beside the bench, then sat on: the bench cell itself is
+        // solid, so walking straight onto it could never find a path.
+        goal=p=>this.isRest(o.input)?Math.abs(p.x-target.x)+Math.abs(p.y-target.y)<=1:Math.abs(p.x-target.x)+Math.abs(p.y-target.y)===1;
       }
       // Route around other characters; if they seal every route, plan through them and wait.
       const occupied=new Set(this.blocked);for(const e of before)if(e.id!==agentId)occupied.add(key(e));
@@ -611,6 +611,10 @@ export class Simulation{
     o.waited=undefined;
     const need=this.rules.needs;
     if(need&&action.id===need.rest.interaction){
+      // Sit on it: step onto the bench cell itself, solid or not, and stay there resting.
+      const seat=this.objects.get(objectId),me=this.world.snapshot().entities.find(e=>e.id===o.assignee);
+      if(seat&&me&&(me.x!==seat.x||me.y!==seat.y))this.world.relocate(o.assignee!,{x:seat.x,y:seat.y},
+        [...new Map([...this.project.scene.blocked,...[...this.objects.values()].filter(x=>!usesArtCollision(this.project.scene,x))].map(q=>[key(q),{x:q.x,y:q.y}])).values()]);
       const r=this.rules.attributes.find(x=>x.id===need.energy)!;
       o.progress=1;agent.attributes[r.id]=Math.min(r.max,(agent.attributes[r.id]??r.initial)+Math.ceil(r.max/200));
       // Sent by the player, it sits for a while even if it was barely tired.

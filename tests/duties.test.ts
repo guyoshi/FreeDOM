@@ -70,7 +70,7 @@ test('starving, it stops until fed and keeps the tasks; free, it looks for food 
 });
 test('sent to rest, it goes now and takes the tasks up again afterwards',()=>{
   const g=make({energy:800});g.useObject('a','pedra-4','bater');run(g,2);g.useObject('a','banco-1','descansar');
-  run(g,60,()=>!!g.sim.condition('a')!.resting);assert.deepEqual(where(g),[10,4]);assert.equal(ids(g).length,1);
+  run(g,60,()=>!!g.sim.condition('a')!.resting);assert.deepEqual(where(g),[10,4]);assert.equal(g.tasksOf('a')[0].action,'descansar');assert.equal(ids(g).length,2);
   run(g,400,()=>!ids(g).length);assert.deepEqual(ids(g),[]);
 });
 test('with nothing to sleep on it stays up and cross, and goes to bed as soon as there is something',()=>{

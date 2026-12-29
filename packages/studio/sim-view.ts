@@ -564,8 +564,8 @@ export function simView(app:App):Node[]{
     const t=shownTask&&game!.tasksOf(shownTask.who).find(t=>t.id===shownTask!.id);if(!t)return undefined;
     const {width,height}=game!.map,{x,y,w,h}=t.area;return {a:{x:Math.max(0,x),y:Math.max(0,y)},b:{x:Math.min(width,x+w)-1,y:Math.min(height,y+h)-1}};
   };
-  const TASK_GLYPH:Record<string,'basket'|'hammer'|'pin'|'gift'>={coletavel:'basket',recolher:'basket','colher-fruta':'basket',construir:'hammer',ir:'pin'};
-  const TASK_NAME:Record<string,string>={construir:'Construir',ir:'Ir até lá',pescar:'Pescar',rocar:'Roçar',preparar:'Preparar solo'};
+  const TASK_GLYPH:Record<string,'basket'|'hammer'|'pin'|'gift'|'moon'>={coletavel:'basket',recolher:'basket','colher-fruta':'basket',construir:'hammer',ir:'pin',descansar:'moon'};
+  const TASK_NAME:Record<string,string>={construir:'Construir',ir:'Ir até lá',pescar:'Pescar',rocar:'Roçar',preparar:'Preparar solo',descansar:'Descansar'};
   const tasksOf=(id:string)=>game!.tasksOf(id).map(t=>{
     const item=t.item??doc.rules.tools?.[t.action],name=TASK_NAME[t.action]??doc.rules.objectTypes.flatMap(x=>x.interactions).find(a=>a.id===t.action)?.label??game!.rules.objectTypes.flatMap(x=>x.interactions).find(a=>a.id===t.action)?.label??'Tarefa';
     return {id:t.id,name,...(item?{item}:{glyph:TASK_GLYPH[t.action]??'basket' as const}),left:t.left,progress:t.progress,stuck:t.stuck,resting:t.resting};});
