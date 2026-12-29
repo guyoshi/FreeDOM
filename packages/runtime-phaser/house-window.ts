@@ -2,7 +2,7 @@
  *  Everything placed comes from the house items the player holds. */
 import {button,div,span,windowBox} from './ui-kit.ts';
 import {yardPicture,roomPicture,roomView,piece,turned,rugArt,paintArt,hasArt,artVersion} from './house-art.ts';
-import {COLORS,FREE_COLORS,ITEMS,LEVELS,ROOMS,PAINTS,itemOf,placeProblem,furnitureAt,roomAt,wallRoom,paintAt} from '../core/houses.ts';
+import {COLORS,FREE_COLORS,LEVELS,ROOMS,PAINTS,itemOf,placeProblem,furnitureAt,roomAt,wallRoom,paintAt} from '../core/houses.ts';
 import type {House,HouseAction,HouseCatalog,Item,Surface} from '../core/houses.ts';
 export type HouseHost={/** House models with this game's prices. */ catalog:()=>HouseCatalog;view:(id:string)=>{house:House;stock:Record<string,number>;unlocked:string[]};act:(id:string,action:HouseAction)=>void;
   /** Keeps the house as it is; the returned call brings it back. */ snapshot:(id:string)=>()=>void;
@@ -18,20 +18,20 @@ const PARTS=[['wall','Parede'],['roof','Telhado'],['door','Porta'],['window','Ja
 const keyed=(b:HTMLButtonElement,key:string)=>{b.dataset.key=key;return b;};
 const opt=(key:string,label:string,on:boolean,run:()=>void,...body:(Node|string)[])=>keyed(button('gh-opt'+(on?' on':''),label,run,...(body.length?body:[label])),key);
 const attempt=(run:()=>void)=>{try{run();note='';}catch(e){note=e instanceof Error?e.message:String(e);}};
-export function itemThumb(id:string,dir=0){
+export function itemThumb(id:string,dir=0,rug=false){
   const thumb=document.createElement('canvas');thumb.width=thumb.height=48;
   // A rug shows as four joined cells.
-  if(itemOf(id)?.place==='rug'){const g=thumb.getContext('2d')!;for(const x of [0,1])for(const y of [0,1])g.drawImage(rugArt(id,(dx,dy)=>x+dx>=0&&x+dx<2&&y+dy>=0&&y+dy<2),x*24,y*24,24,24);return thumb;}
+  if(rug){const g=thumb.getContext('2d')!;for(const x of [0,1])for(const y of [0,1])g.drawImage(rugArt(id,(dx,dy)=>x+dx>=0&&x+dx<2&&y+dy>=0&&y+dy<2),x*24,y*24,24,24);return thumb;}
   const art=dir?turned(id,dir):piece(id);
   const k=48/Math.max(art.width,art.height);thumb.getContext('2d')!.drawImage(art,(48-art.width*k)/2,(48-art.height*k)/2,art.width*k,art.height*k);
   return thumb;
 }
 /** The house items held that go in one of these places. */
 function held(host:HouseHost,fits:(i:Item)=>boolean,redraw:()=>void){
-  const stock=host.stock(),list=ITEMS.filter(i=>fits(i)&&stock[i.id]>0);
+  const stock=host.stock(),list=host.catalog().items.filter(i=>fits(i)&&stock[i.id]>0);
   if(holding&&!list.some(i=>i.id===holding))holding='';
   if(!list.length)return div('gh-house-items',span('gh-house-note','Nada guardado. Compre na Loja, aba Casa.'));
-  return div('gh-house-items',...list.map(i=>keyed(button('gh-house-item'+(holding===i.id?' on':''),i.name,()=>{holding=holding===i.id?'':i.id;note='';redraw();},itemThumb(i.id),span('',i.name),span('gh-house-price','x'+stock[i.id])),'item'+i.id)));
+  return div('gh-house-items',...list.map(i=>keyed(button('gh-house-item'+(holding===i.id?' on':''),i.name,()=>{holding=holding===i.id?'':i.id;note='';redraw();},itemThumb(i.id,0,i.place==='rug'),span('',i.name),span('gh-house-price','x'+stock[i.id])),'item'+i.id)));
 }
 export function houseWindow(host:HouseHost,id:string,close:()=>void,redraw:()=>void,go:(where:'room'|'yard')=>void){
   const catalog=host.catalog(),{house,unlocked}=host.view(id),people=host.people(),owner=people.find(p=>p.id===house.owner);
@@ -92,7 +92,7 @@ const chosenPaint={wall:'liso',floor:'madeira'};
 let holdDir=0,picked=-1,moving=-1,drag:{index:number;x:number;y:number}|undefined;
 const drop=()=>{holding='';holdDir=0;picked=-1;moving=-1;drag=undefined;note='';};
 export function roomWindow(host:HouseHost,id:string,back:()=>void,redraw:()=>void){
-  const {house,unlocked}=host.view(id),catalog=host.catalog(),level=LEVELS[house.level-1],view=roomView(house),editing=!!restore;
+  const {house,unlocked}=host.view(id),catalog=host.catalog(),items=catalog.items,level=LEVELS[house.level-1],view=roomView(house),editing=!!restore;
   const act=(a:HouseAction,done?:()=>void)=>{attempt(()=>{host.act(id,a);done?.();});redraw();};
   const painting=editing&&tab!=='items';
   const paintCell=(x:number,y:number)=>{
@@ -108,17 +108,17 @@ export function roomWindow(host:HouseHost,id:string,back:()=>void,redraw:()=>voi
     if(painting){paintCell(x,y);return;}
     if(moving>=0){act({type:'move',index:moving,x,y},()=>{moving=-1;});return;}
     if(holding){act({type:'place',item:holding,x,y,dir:holdDir},()=>{if(!host.stock()[holding])holding='';});return;}
-    const found=furnitureAt(house,x,y);picked=found===picked?-1:found;note='';redraw();
+    const found=furnitureAt(house,x,y,items);picked=found===picked?-1:found;note='';redraw();
   };
   const grid=div('gh-house-grid',...Array.from({length:view.w*view.h},(_,n)=>{
     const x=view.x+n%view.w,y=view.y+Math.floor(n/view.w),inside=!!roomAt(house.level,{x,y})||!!wallRoom(house.level,x,y);
-    const state=editing&&!painting&&carried&&inside?placeProblem(house,carried,x,y,moving)?' bad':' ok':'';
+    const state=editing&&!painting&&carried&&inside?placeProblem(house,carried,x,y,moving,items)?' bad':' ok':'';
     const cell=keyed(button('gh-house-cell'+(inside?'':' out')+state,`Quadrado ${x+1}, ${y+1}`,()=>clickCell(x,y),''),'cell'+n);
     cell.onpointerdown=e=>{
       // Lets the cells under a held button hear it, for brushing with a finger too.
       cell.releasePointerCapture?.(e.pointerId);
       if(painting&&tool==='brush')paintCell(x,y);
-      else if(editing&&!painting&&!carried){const index=furnitureAt(house,x,y);drag=index<0?undefined:{index,x,y};if(drag)grid.parentElement?.querySelector('.gh-house-menu')?.setAttribute('hidden','');}
+      else if(editing&&!painting&&!carried){const index=furnitureAt(house,x,y,items);drag=index<0?undefined:{index,x,y};if(drag)grid.parentElement?.querySelector('.gh-house-menu')?.setAttribute('hidden','');}
     };
     cell.onpointerenter=e=>{if(painting&&tool==='brush'&&e.buttons&1)paintCell(x,y);};
     cell.onpointerup=()=>{
@@ -128,12 +128,12 @@ export function roomWindow(host:HouseHost,id:string,back:()=>void,redraw:()=>voi
     return cell;
   }));
   grid.style.gridTemplate=`repeat(${view.h},1fr)/repeat(${view.w},1fr)`;
-  const picture=roomPicture(house);picture.className='gh-house-picture';
+  const picture=roomPicture(house,-1,items);picture.className='gh-house-picture';
   const scale=Math.min(980/(view.w*48),(editing?360:500)/(view.h*48),1.9),board=div('gh-house-board',picture,grid);
   board.style.width=view.w*48*scale+'px';board.style.height=view.h*48*scale+'px';
-  const chosen=editing&&!painting&&!carried?house.furniture[picked]:undefined;
-  if(chosen){
-    const it=itemOf(chosen.item)!,menu=div('gh-house-menu',
+  const chosen=editing&&!painting&&!carried?house.furniture[picked]:undefined,chosenItem=chosen&&itemOf(chosen.item,items);
+  if(chosen&&chosenItem){
+    const it=chosenItem,menu=div('gh-house-menu',
       ...(it.turns?[iconButton('turn','turn','Girar',false,()=>act({type:'turn',index:picked}))]:[]),
       iconButton('move','move','Mover',false,()=>{moving=picked;picked=-1;redraw();}),
       iconButton('store','store','Guardar',false,()=>act({type:'store',index:picked},()=>{picked=-1;})));
@@ -151,11 +151,11 @@ export function roomWindow(host:HouseHost,id:string,back:()=>void,redraw:()=>voi
     ]:[iconButton('edit','edit','Decorar',false,()=>{restore=host.snapshot(id);drop();redraw();})]));
   const rows:HTMLElement[]=[actions];
   if(editing&&tab==='items'){
-    const turns=itemOf(holding)?.turns;
+    const turns=itemOf(holding,items)?.turns;
     rows.push(div('gh-house-bar',...FILTERS.map(f=>iconButton('f'+f,f,f,filter===f,()=>{filter=f;drop();redraw();})),
       ...(turns?[span('gh-house-gap'),iconButton('turnhold','turn','Girar (tecla R)',false,()=>{holdDir=(holdDir+4/turns)%4;redraw();})]:[])));
-    const stock=host.stock(),list=ITEMS.filter(i=>i.place!=='yard'&&stock[i.id]>0&&(filter==='Todos'||i.groups?.includes(filter)));
-    rows.push(div('gh-house-items',...(list.length?list.map(i=>keyed(button('gh-house-item'+(holding===i.id?' on':''),i.name,()=>{const same=holding===i.id;drop();holding=same?'':i.id;redraw();},itemThumb(i.id,holding===i.id?holdDir:0),span('gh-house-price','x'+stock[i.id])),'item'+i.id)):[span('gh-house-note','Nada guardado. Compre na Loja, aba Casa.')])));
+    const stock=host.stock(),list=items.filter(i=>i.place!=='yard'&&stock[i.id]>0&&(filter==='Todos'||i.groups?.includes(filter)));
+    rows.push(div('gh-house-items',...(list.length?list.map(i=>keyed(button('gh-house-item'+(holding===i.id?' on':''),i.name,()=>{const same=holding===i.id;drop();holding=same?'':i.id;redraw();},itemThumb(i.id,holding===i.id?holdDir:0,i.place==='rug'),span('gh-house-price','x'+stock[i.id])),'item'+i.id)):[span('gh-house-note','Nada guardado. Compre na Loja, aba Casa.')])));
   }else if(editing){
     const surface=tab as Surface;
     rows.push(div('gh-house-bar',
@@ -174,8 +174,8 @@ export function roomWindow(host:HouseHost,id:string,back:()=>void,redraw:()=>voi
       },thumb,...(price?[span('gh-house-price','🔒 '+price)]:[])),'paint'+p.id);
     })));
   }
-  const win=windowBox(`Dentro da casa · ${house.furniture.filter(s=>itemOf(s.item)?.place!=='rug').length}/${level.inside}`,()=>{restore=undefined;drop();back();},note,board,...rows);
-  win.onkeydown=e=>{const turns=itemOf(holding)?.turns;if((e.key==='r'||e.key==='R')&&turns){holdDir=(holdDir+4/turns)%4;redraw();}};
+  const win=windowBox(`Dentro da casa · ${house.furniture.filter(s=>itemOf(s.item,items)?.place!=='rug').length}/${level.inside}`,()=>{restore=undefined;drop();back();},note,board,...rows);
+  win.onkeydown=e=>{const turns=itemOf(holding,items)?.turns;if((e.key==='r'||e.key==='R')&&turns){holdDir=(holdDir+4/turns)%4;redraw();}};
   win.classList.add('gh-config','gh-housewin','gh-room');if(editing)win.classList.add('gh-editing');return win;
 }
 /** Decorating the yard: the map stays visible and the bar holds the things that go outside. */

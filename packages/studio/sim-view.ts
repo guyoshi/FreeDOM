@@ -220,8 +220,9 @@ export function simView(app:App):Node[]{
   const yardZones=()=>{
     const yard=hud?.decorating(),home=yard&&game!.houseList().find(h=>h.id===yard.house);if(!yard||!home)return [];
     if(!yard.holding)return [{x:home.x,y:home.y,w:HOUSE_GROUND.w,h:HOUSE_GROUND.h,kind:'ok' as const,icon:''}];
+    const items=game!.houseCatalog.items;
     return Array.from({length:HOUSE_GROUND.w*HOUSE_GROUND.h},(_,n)=>{const x=n%HOUSE_GROUND.w,y=Math.floor(n/HOUSE_GROUND.w);
-      return {x:home.x+x,y:home.y+y,w:1,h:1,kind:placeProblem(home.house,yard.holding,x,y)?'bad' as const:'ok' as const,icon:''};});
+      return {x:home.x+x,y:home.y+y,w:1,h:1,kind:placeProblem(home.house,yard.holding,x,y,-1,items)?'bad' as const:'ok' as const,icon:''};});
   };
   /** The area just dragged stays lit until its order is chosen or dropped. */
   let area:{a:Point;b:Point}|undefined;

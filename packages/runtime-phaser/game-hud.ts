@@ -12,7 +12,6 @@ import {createBuildUi} from './build-hud.ts';
 import type {BuildHost} from './build-hud.ts';
 import {pauseWindow,settingsWindow,settingsState,resetSettings} from './game-menus.ts';
 import {houseWindow,houseState,openHouse,askOwner,roomWindow,decorBar,decorClick,heldItem,itemThumb} from './house-window.ts';
-import {ITEMS as HOUSE_ITEMS} from '../core/houses.ts';
 import {hasArt,artVersion} from './house-art.ts';
 import type {HouseHost} from './house-window.ts';
 import {keysWindow,keysState,switchTab,cancelRebind,resetKeys,rebinding} from './keys-window.ts';
@@ -255,9 +254,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   /** First click picks an item and shows what can be done with it; a second click takes it in hand. */
   const inventory=()=>{
     const list=entries('inventory');
-    const homeStock=host.houses?.stock()??{},homeItems=tab==='all'||tab==='home'?HOUSE_ITEMS.filter(i=>homeStock[i.id]>0):[];
+    const homeStock=host.houses?.stock()??{},homeItems=tab==='all'||tab==='home'?(host.houses?.catalog().items??[]).filter(i=>homeStock[i.id]>0):[];
     const homePick=homeItems.find(i=>'home:'+i.id===picked);
-    const homeCells=homeItems.map(i=>{const b=button('gh-cell'+(picked==='home:'+i.id?' picked':''),`${i.name} × ${homeStock[i.id]}`,()=>{picked='home:'+i.id;render();},itemThumb(i.id),span('gh-n',String(homeStock[i.id])));b.dataset.key='home:'+i.id;return b;});
+    const homeCells=homeItems.map(i=>{const b=button('gh-cell'+(picked==='home:'+i.id?' picked':''),`${i.name} × ${homeStock[i.id]}`,()=>{picked='home:'+i.id;render();},itemThumb(i.id,0,i.place==='rug'),span('gh-n',String(homeStock[i.id])));b.dataset.key='home:'+i.id;return b;});
     if(!list.some(([id])=>id===picked)&&!picked.startsWith('home:'))picked='';
     const it=picked?item(picked):undefined,count=host.store().inventory[picked]??0,used=it?host.usedIn(it.id):[];
     return windowBox('Inventário',
@@ -265,7 +264,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       div('gh-split',
         div('gh-left',div('gh-between',span('','Espaços'),span(slotsUsed(host.store().inventory)>=host.economy.inventory.slots?'gh-full':'',usage('inventory'))),bar(slotsUsed(host.store().inventory)/host.economy.inventory.slots),
           grid('inventory',list.map(([id,n])=>cell('inventory',id,n,()=>{if(picked===id){holdOut(id,false);return;}picked=id;render();},id===picked?' picked':'')).concat(homeCells),10)),
-        div('gh-detail',...(homePick?[itemThumb(homePick.id),span('gh-name',homePick.name),div('gh-line',`${homeStock[homePick.id]} unidades`),
+        div('gh-detail',...(homePick?[itemThumb(homePick.id,0,homePick.place==='rug'),span('gh-name',homePick.name),div('gh-line',`${homeStock[homePick.id]} unidades`),
           div('gh-line small',homePick.place==='yard'?'Para usar: clique numa casa, Decorar fora.':'Para usar: clique numa casa, Entrar.')]:it?[itemArt(it.id,true),span('gh-name',it.name),
           div('gh-line',`${count} unidades`),
           stepper('item:'+it.id,count),
@@ -416,8 +415,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         tabs([['buy','Comprar'],['sell','Vender'],['home','Casa']],shopTab,id=>{shopTab=id;chosen=0;notice='';}),
         div('gh-split',
           div('gh-left',div('gh-between',span('',currency.name),span('gh-price',coinOf(currency),String(coins))),
-            el('div',{className:'gh-grid',style:'gap:10px;overflow-y:auto'},...forSale.map((i,n)=>{const b=button('gh-cell'+(i===pick?' picked':''),`${i.name} — ${i.price}`,()=>{chosen=n;notice='';render();},itemThumb(i.id),span('gh-n',String(i.price)));b.dataset.key='home:'+i.id;return b;}))),
-          div('gh-detail',itemThumb(pick.id),span('gh-name',pick.name),div('gh-line',coinOf(currency),`${pick.price} ${currency.name}`),coins<pick.price?off(pay):pay,
+            el('div',{className:'gh-grid',style:'gap:10px;overflow-y:auto'},...forSale.map((i,n)=>{const b=button('gh-cell'+(i===pick?' picked':''),`${i.name} — ${i.price}`,()=>{chosen=n;notice='';render();},itemThumb(i.id,0,i.place==='rug'),span('gh-n',String(i.price)));b.dataset.key='home:'+i.id;return b;}))),
+          div('gh-detail',itemThumb(pick.id,0,pick.place==='rug'),span('gh-name',pick.name),div('gh-line',coinOf(currency),`${pick.price} ${currency.name}`),coins<pick.price?off(pay):pay,
             div('gh-line small',coins<pick.price?'Dinheiro insuficiente':`Você tem ${have} no Inventário`))));
     }
     const money=store.money[deal.currency]??0,selling=shopTab==='sell';

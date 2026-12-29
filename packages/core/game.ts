@@ -178,7 +178,7 @@ export class Game{
         ids.add(p.id);cells.add(cell);
       }
       this.builds=buildSchema.array().max(10000).parse(saved.builds??[]);
-      if(saved.houses)this.houses=readHouses(saved.houses);
+      if(saved.houses)this.houses=readHouses(saved.houses,this.houseCatalog.items);
       for(const b of this.builds)if(!this.blueprint(b.building)||!this.allMaps().some(m=>m.id===b.mapId))throw Error('Obra inválida no save.');
       if(saved.player&&this.definition(saved.player))this.playerId=saved.player;
       const c=saved.clock;
@@ -223,7 +223,7 @@ export class Game{
   private changed(map:Scene):Scene{
     const c=this.changes.maps[map.id],sign=JSON.stringify([this.away,this.visits.now??null,c??null,this.changes.moved,this.playerId,this.planted.filter(p=>p.mapId===map.id).map(p=>[p.id,p.item,p.stage,!!p.remaining]),this.cleared[map.id]?.length??0,this.painted[map.id]??null,this.builds.filter(b=>b.mapId===map.id).map(b=>[b.id,b.done,this.houses.homes[b.id]?.decor])]);
     let hit=this.playable.get(map.id);
-    if(hit?.sign!==sign){hit={sign,scene:withTagged(this.project,withBuilds(withPlacements(this.uncovered(this.edited(map)),this.project.economy,this.planted),this.project.economy?.buildings??[],this.builds,this.houses),new Set(c?.removed))};this.playable.set(map.id,hit);}
+    if(hit?.sign!==sign){hit={sign,scene:withTagged(this.project,withBuilds(withPlacements(this.uncovered(this.edited(map)),this.project.economy,this.planted),this.project.economy?.buildings??[],this.builds,this.houses,this.houseCatalog.items),new Set(c?.removed))};this.playable.set(map.id,hit);}
     return hit.scene;
   }
   private uncovered(map:Scene):Scene{
@@ -1219,13 +1219,14 @@ export class Game{
   houseAct(id:string,action:HouseAction){
     const b=this.builds.find(b=>b.id===id&&b.done),store=this.store,currency=this.project.economy?.currencies[0]?.id;
     if(!b||!this.blueprint(b.building)?.house||!store||!currency)throw Error('Essa casa não existe mais.');
-    if(action.type==='place'&&itemOf(action.item)?.solid&&itemOf(action.item)?.place==='yard'){
+    const catalog=this.houseCatalog,placing=action.type==='place'?itemOf(action.item,catalog.items):undefined;
+    if(action.type==='place'&&placing?.solid&&placing.place==='yard'){
       const at={x:b.x+action.x,y:b.y+action.y};
       if(this.sim.state().world.entities.some(e=>e.x===at.x&&e.y===at.y))throw Error('Tem alguém aqui.');
     }
     actHouse(this.houses,id,action,{coins:()=>store.money[currency]??0,pay:n=>{store.money[currency]-=n;},
       material:item=>(store.inventory[item]??0)+(store.warehouse[item]??0),
-      spend:(item,count)=>{const mine=Math.min(count,store.inventory[item]??0);store.inventory[item]=(store.inventory[item]??0)-mine;if(count>mine)store.warehouse[item]-=count-mine;}},this.houseCatalog);
+      spend:(item,count)=>{const mine=Math.min(count,store.inventory[item]??0);store.inventory[item]=(store.inventory[item]??0)-mine;if(count>mine)store.warehouse[item]-=count-mine;}},catalog);
     this.remap();
   }
   /** Everything being built or built on this map, for the screen. */

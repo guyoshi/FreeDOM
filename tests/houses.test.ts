@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {actHouse as act,buyHouseItem as buy,houseCatalog,dropHouse,noHouses,newHouse,placeProblem,solidDecor,housesSchema,readHouses,houseBounds,roomAt,passagesOf,LEVELS,DOOR_IN} from '../packages/core/houses.ts';
+import {actHouse as act,buyHouseItem as buy,houseCatalog,houseRulesSchema,dropHouse,noHouses,newHouse,placeProblem,solidDecor,housesSchema,readHouses,houseBounds,roomAt,passagesOf,LEVELS,DOOR_IN} from '../packages/core/houses.ts';
 import type {Wallet,Houses,HouseAction} from '../packages/core/houses.ts';
 
 const priced=houseCatalog({prices:{'door:arco':40,'item:vaso':10,'item:bau':30},materials:{'wall:pedra':{item:'pedra',count:8}},
@@ -106,4 +106,17 @@ test('furniture is moved, turned and stored; walls and floors are painted by cel
   assert.throws(()=>act({type:'paint',surface:'floor',material:'taco',x:0,y:9}),/chão/);
   act({type:'trim'});assert.equal(house.trim,false);
   assert.deepEqual(housesSchema.parse(structuredClone(h)),h);
+});
+test('a game adds its own furniture and changes the basic one without touching the engine',()=>{
+  const catalog=houseCatalog({items:[{id:'sofa_teste',name:'Sofá',w:2,h:1,place:'floor',groups:['Sala'],price:50,turns:4},{id:'vaso',name:'Vasinho',w:1,h:1,place:'yard',price:3}]});
+  const sofa=catalog.items.find(i=>i.id==='sofa_teste')!,pots=catalog.items.filter(i=>i.id==='vaso');
+  assert.deepEqual([sofa.price,sofa.solid,sofa.needsArt],[50,true,true]);
+  assert.deepEqual(pots.map(i=>[i.name,i.price,i.needsArt]),[['Vasinho',3,undefined]]);
+  const h=noHouses({}),w=wallet(100);
+  buy(h,'sofa_teste',w,catalog);act(h,'a',{type:'place',item:'sofa_teste',x:7,y:9},w,catalog);
+  assert.ok(h.homes.a.furniture.some(s=>s.item==='sofa_teste'));
+  // Without the game's list the engine does not know the item, and taking it out of the list breaks nothing.
+  assert.equal(placeProblem(h.homes.a,'sofa_teste',7,9),'Item desconhecido.');
+  act(h,'a',{type:'remove',inside:true,x:7,y:9},w,houseCatalog());
+  assert.throws(()=>houseRulesSchema.parse({items:[sofa,sofa].map(({id,name,w,h,place})=>({id,name,w,h,place}))}));
 });

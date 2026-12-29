@@ -2,7 +2,7 @@
  * Walls, roof, door and window are light grey and take the chosen colour here. */
 import {mediaUrl,onMediaGame} from './game-media.ts';
 import {COLORS,HOUSE_BODY,DOOR_X,HOUSE_GROUND,LEVELS,ROOMS,THRESHOLD,DOOR_IN,PAINTS,itemOf,houseBounds,passagesOf,roomAt,paintAt} from '../core/houses.ts';
-import type {House,Surface} from '../core/houses.ts';
+import type {House,Item,Surface} from '../core/houses.ts';
 /** Art is drawn for 48px cells. */
 const CELL=48;
 const files=new Map<string,HTMLImageElement>(),painted=new Map<string,HTMLCanvasElement>();
@@ -163,7 +163,7 @@ export function turned(id:string,dir=0):HTMLCanvasElement{
 }
 /** Where the room picture starts on the grid, in cells; one row under it shows the way out. */
 export function roomView(house:House){const b=houseBounds(house.level);return {x:b.x,y:b.y,w:b.w,h:b.h+1};}
-export function roomPicture(house:House,skip=-1):HTMLCanvasElement{
+export function roomPicture(house:House,skip=-1,items?:readonly Item[]):HTMLCanvasElement{
   const b=roomView(house),c=sheet(b.w*CELL,b.h*CELL),g=c.getContext('2d')!;
   g.translate(-b.x*CELL,-b.y*CELL);
   const open=passagesOf(house.level),behind=open.some(p=>p.rooms.includes('back'));
@@ -192,13 +192,13 @@ export function roomPicture(house:House,skip=-1):HTMLCanvasElement{
   if(behind)for(const p of THRESHOLD){g.fillRect(p.x*CELL-4,p.y*CELL,8,CELL);g.fillRect((p.x+1)*CELL-4,p.y*CELL,8,CELL);}
   // The way out: the door and a path going down from it. Residents always leave this way.
   paint(g,[place(piece('chao_'+house.yard),DOOR_IN.x,DOOR_IN.y+1,1,1,CELL),place(piece('porta_interna'),DOOR_IN.x,DOOR_IN.y,1,1,CELL)]);
-  const rugs=new Set(house.furniture.flatMap((s,i)=>i!==skip&&itemOf(s.item)?.place==='rug'?[s.item+':'+s.x+','+s.y]:[]));
-  const order=house.furniture.map((s,i)=>({s,i})).filter(o=>o.i!==skip).sort((a,b)=>rank(a.s.item)-rank(b.s.item)||a.s.y-b.s.y);
+  const rugs=new Set(house.furniture.flatMap((s,i)=>i!==skip&&itemOf(s.item,items)?.place==='rug'?[s.item+':'+s.x+','+s.y]:[]));
+  const order=house.furniture.map((s,i)=>({s,i})).filter(o=>o.i!==skip).sort((a,b)=>rank(a.s.item,items)-rank(b.s.item,items)||a.s.y-b.s.y);
   for(const {s} of order){
-    const i=itemOf(s.item)!;
+    const i=itemOf(s.item,items);if(!i)continue;
     if(i.place==='rug')g.drawImage(rugArt(s.item,(dx,dy)=>rugs.has(s.item+':'+(s.x+dx)+','+(s.y+dy))),s.x*CELL,s.y*CELL);
     else paint(g,[place(turned(s.item,s.dir),s.x,s.y,i.w,i.h,CELL)]);
   }
   return c;
 }
-const rank=(id:string)=>{const p=itemOf(id)?.place;return p==='rug'?0:p==='hang'?1:2;};
+const rank=(id:string,items?:readonly Item[])=>{const p=itemOf(id,items)?.place;return p==='rug'?0:p==='hang'?1:2;};

@@ -2,7 +2,6 @@
  * The rules live in Projects/island-demo/docs/CASAS.md. */
 import * as z from 'zod';
 import type {Point} from './model.ts';
-import {FURNITURE} from './house-catalog.ts';
 /** Ground of a house on the map, and the cells its walls take (the row above is only roof). */
 export const HOUSE_GROUND={w:6,h:5},HOUSE_BODY={x:1,y:0,w:4,h:3},HOUSE_SOLID={x:1,y:1,w:4,h:2};
 /** Cells in front of the door, always free. */
@@ -23,6 +22,7 @@ export const FREE_COLORS=3;
 export type Item={id:string;name:string;price?:number;w:number;h:number;place:'yard'|'floor'|'against'|'hang'|'rug';solid?:boolean;
   /** Filters of the decorating screen. */ groups?:string[];/** Facings: 4 (front, right, back, left) or 2 (front, back). */ turns?:number;
   /** Listed only once its art file exists. */ needsArt?:boolean};
+/** The basic things every game has; each game adds its own in project.settings.houses.items. */
 export const ITEMS:Item[]=[
   {id:'vaso',name:'Vaso',w:1,h:1,place:'yard',solid:true},{id:'arbusto',name:'Arbusto',w:1,h:1,place:'yard',solid:true},
   {id:'banco',name:'Banco',w:1,h:1,place:'yard',solid:true},{id:'lanterna',name:'Lanterna',w:1,h:1,place:'yard',solid:true},
@@ -34,8 +34,7 @@ export const ITEMS:Item[]=[
   // Rugs are one cell each and join their neighbours of the same kind.
   {id:'tapete',name:'Tapete',w:1,h:1,place:'rug',groups:['Enfeites','Quarto','Sala']},
   {id:'vaso_sanitario',name:'Vaso sanitário',w:1,h:1,place:'floor',solid:true,groups:['Banheiro']},{id:'pia_banheiro',name:'Pia',w:1,h:1,place:'against',solid:true,groups:['Banheiro']},
-  {id:'chuveiro',name:'Chuveiro',w:1,h:1,place:'against',solid:true,groups:['Banheiro']},{id:'banheira',name:'Banheira',w:2,h:1,place:'floor',solid:true,groups:['Banheiro']},
-  ...FURNITURE.map(([id,name,w,h,place,groups,price,turns]):Item=>({id,name,w,h,place,groups,price,needsArt:true,...(turns?{turns}:{}),...(place==='floor'||place==='against'?{solid:true}:{})}))
+  {id:'chuveiro',name:'Chuveiro',w:1,h:1,place:'against',solid:true,groups:['Banheiro']},{id:'banheira',name:'Banheira',w:2,h:1,place:'floor',solid:true,groups:['Banheiro']}
 ];
 /** Wall papers and floors, painted cell by cell. The file is parede_interna[_id] or piso_[id]; the first of
  * each is what a room starts with. Those marked `needsArt` show up once their file exists. */
@@ -49,7 +48,7 @@ export const PAINTS={
 };
 export type Surface=keyof typeof PAINTS;
 export const paintAt=(house:House,surface:Surface,x:number,y:number,room:RoomId)=>(surface==='wall'?house.walls:house.floors)?.[x+','+y]??(room==='bath'?'azulejo':PAINTS[surface][0].id);
-export const itemOf=(id:string)=>ITEMS.find(i=>i.id===id);
+export const itemOf=(id:string,items:readonly Item[]=ITEMS)=>items.find(i=>i.id===id);
 /** The rooms of the biggest house, on one grid: each keeps its place at every level. `x`,`y` is its
  * first floor cell; the two rows above it are its back wall, so things hang low or high. */
 export const ROOMS={
@@ -79,8 +78,16 @@ export const THRESHOLD=[{x:8,y:6},{x:8,y:7}];
 export const DOOR_IN:Point={x:8,y:11};
 const amount=z.number().int().min(0).max(1000000);
 const useSchema=z.strictObject({item:z.string().min(1).max(80),count:z.number().int().min(1).max(100000)});
+/** A house item of the game: a new one, or a basic one (same id) with another name, size or price.
+ * Its picture is media/art/casas/<id>.png; a new item is sold only once that file exists. */
+const itemSchema=z.strictObject({id:z.string().regex(/^[a-z0-9_]+$/).max(80),name:z.string().min(1).max(80),
+  w:z.number().int().min(1).max(4),h:z.number().int().min(1).max(4),place:z.enum(['yard','floor','against','hang','rug']),
+  /** Filters of the decorating screen. */ groups:z.array(z.enum(['Quarto','Sala','Cozinha','Banheiro','Enfeites'])).max(5).optional(),
+  price:amount.optional(),/** Drawn facings, for things that turn. */ turns:z.union([z.literal(2),z.literal(4)]).optional()});
 /** What a game charges for its houses (project.settings.houses). Whatever it leaves out is free. */
 export const houseRulesSchema=z.strictObject({
+  /** The game's own furniture and yard things, besides the basic ones. */
+  items:z.array(itemSchema).max(2000).refine(l=>new Set(l.map(i=>i.id)).size===l.length,'Item da casa repetido.').optional(),
   /** Coins, by 'door:arco' (a model, unlocked once) or 'item:vaso' (each one bought). */
   prices:z.record(z.string(),amount).optional(),
   /** Material spent on each change to a model, by 'wall:pedra'. */
@@ -93,12 +100,17 @@ export const houseRulesSchema=z.strictObject({
   stock:z.record(z.string(),z.number().int().min(0).max(1000)).optional()
 });
 export type HouseRules=z.infer<typeof houseRulesSchema>;
-/** The engine's house models with the prices of one game. */
+/** The basic items with the game's own: the same id replaces the basic one. */
+export function houseItems(rules:HouseRules={}):Item[]{
+  const own=(rules.items??[]).map((i):Item=>({...i,...(i.place==='hang'||i.place==='rug'?{}:{solid:true}),...(itemOf(i.id)?{}:{needsArt:true})}));
+  return [...ITEMS.map(i=>own.find(o=>o.id===i.id)??i),...own.filter(o=>!itemOf(o.id))];
+}
+/** The engine's house models with the items and prices of one game. */
 export function houseCatalog(rules:HouseRules={}){
   const priced=(part:string,list:Choice[])=>list.map(c=>({...c,price:rules.prices?.[part+':'+c.id]??0,uses:rules.materials?.[part+':'+c.id]}));
   return {
     choices:Object.fromEntries(Object.entries(CHOICES).map(([part,list])=>[part,priced(part,list)])) as Record<keyof typeof CHOICES,Choice[]>,
-    items:ITEMS.map(i=>({...i,price:rules.prices?.['item:'+i.id]??i.price??0})),
+    items:houseItems(rules).map(i=>({...i,price:rules.prices?.['item:'+i.id]??i.price??0})),
     colorPrice:rules.colorPrice??0,
     /** A wall paper or floor is bought once; painting with it is free. What rooms start with costs nothing. */
     paintPrice:(surface:Surface,id:string)=>id===PAINTS[surface][0].id||id==='azulejo'?0:rules.prices?.['paint:'+surface+':'+id]??(PAINTS[surface].find(p=>p.id===id)?.needsArt?150:30),
@@ -159,14 +171,14 @@ export function wallRoom(level:number,x:number,y:number):RoomId|undefined{
   return LEVELS[level-1].rooms.find(r=>{const a=ROOMS[r];return x>=a.x&&x<a.x+a.w&&(y===a.y-1||y===a.y-2);});
 }
 /** The piece inside on this cell; what stands on a rug comes before the rug. */
-export function furnitureAt(house:House,x:number,y:number):number{
+export function furnitureAt(house:House,x:number,y:number,items:readonly Item[]=ITEMS):number{
   let found=-1;
-  house.furniture.forEach((s,i)=>{const it=itemOf(s.item);if(it&&cellsOf(it,s.x,s.y).some(p=>p.x===x&&p.y===y)&&(found<0||it.place!=='rug'))found=i;});
+  house.furniture.forEach((s,i)=>{const it=itemOf(s.item,items);if(it&&cellsOf(it,s.x,s.y).some(p=>p.x===x&&p.y===y)&&(found<0||it.place!=='rug'))found=i;});
   return found;
 }
 /** `skip` is the furniture being moved, which does not get in its own way. */
-export function placeProblem(house:House,item:string,x:number,y:number,skip=-1):string{
-  const it=itemOf(item);if(!it)return 'Item desconhecido.';
+export function placeProblem(house:House,item:string,x:number,y:number,skip=-1,items:readonly Item[]=ITEMS):string{
+  const it=itemOf(item,items);if(!it)return 'Item desconhecido.';
   const cells=cellsOf(it,x,y),yard=it.place==='yard',list=yard?house.decor:house.furniture,level=LEVELS[house.level-1];
   if(yard){
     if(cells.some(p=>p.x<0||p.y<0||p.x>=HOUSE_GROUND.w||p.y>=HOUSE_GROUND.h))return 'Fora do terreno.';
@@ -184,9 +196,9 @@ export function placeProblem(house:House,item:string,x:number,y:number,skip=-1):
       const free=freeCells(house.level);if(it.solid&&cells.some(p=>free.some(q=>same(p,q))))return 'A passagem precisa ficar livre.';
     }
   }
-  if(list.some((s,i)=>{if(!yard&&i===skip)return false;const o=itemOf(s.item);return !!o&&layer(o)===layer(it)&&cellsOf(o,s.x,s.y).some(q=>cells.some(p=>same(p,q)));}))return 'Já tem algo aqui.';
+  if(list.some((s,i)=>{if(!yard&&i===skip)return false;const o=itemOf(s.item,items);return !!o&&layer(o)===layer(it)&&cellsOf(o,s.x,s.y).some(q=>cells.some(p=>same(p,q)));}))return 'Já tem algo aqui.';
   // Rugs do not count towards the furniture limit.
-  if(skip<0&&it.place!=='rug'&&(yard?list.length:list.filter(s=>itemOf(s.item)?.place!=='rug').length)>=(yard?level.yard:level.inside))return yard?`Limite de enfeites (${level.yard}).`:`Limite de móveis (${level.inside}).`;
+  if(skip<0&&it.place!=='rug'&&(yard?list.length:list.filter(s=>itemOf(s.item,items)?.place!=='rug').length)>=(yard?level.yard:level.inside))return yard?`Limite de enfeites (${level.yard}).`:`Limite de móveis (${level.inside}).`;
   return '';
 }
 export function buyHouseItem(houses:Houses,item:string,wallet:Pick<Wallet,'coins'|'pay'>,catalog:HouseCatalog=houseCatalog()){
@@ -206,7 +218,7 @@ export function dropHouse(houses:Houses,id:string){
 const OLD_LEVEL=[1,3,6];
 /** Reads saved houses, moving those of the single-room plan to the fixed floor plan. Their room
  * becomes the main one; furniture that no longer has a place goes back to the player. */
-export function readHouses(saved:unknown):Houses{
+export function readHouses(saved:unknown,items:readonly Item[]=ITEMS):Houses{
   const houses=housesSchema.parse(structuredClone(saved));let rugs=false;
   for(const house of Object.values(houses.homes)){
     if(house.plan)continue;
@@ -216,8 +228,8 @@ export function readHouses(saved:unknown):Houses{
     house.plan=2;house.level=Math.min(OLD_LEVEL[house.level-1]??house.level,LEVELS.length);house.furniture=[];house.kit=BATH_KIT.map(s=>s.item);
     // The old grid had the wall in row 0; cells past the first room size have no counterpart.
     for(const s of old.flatMap(s=>s.item==='tapete'?[0,1,2,3].map(n=>({item:s.item,x:s.x+n%2,y:s.y+(n>>1)})):[s])){
-      const x=s.x+main.x,y=s.y+main.y-1,it=itemOf(s.item);
-      if(it&&s.x+it.w<=main.w&&s.y+it.h<=main.h+1&&!placeProblem(house,s.item,x,y))house.furniture.push({item:s.item,x,y});
+      const x=s.x+main.x,y=s.y+main.y-1,it=itemOf(s.item,items);
+      if(it&&s.x+it.w<=main.w&&s.y+it.h<=main.h+1&&!placeProblem(house,s.item,x,y,-1,items))house.furniture.push({item:s.item,x,y});
       else houses.stock[s.item]=(houses.stock[s.item]??0)+1;
     }
     house.furniture.push(...BATH_KIT.map(s=>({...s})));
@@ -226,7 +238,7 @@ export function readHouses(saved:unknown):Houses{
 }
 /** Applies one choice. Throws with the reason and changes nothing when it cannot be done. */
 export function actHouse(houses:Houses,id:string,action:HouseAction,wallet:Wallet,catalog:HouseCatalog=houseCatalog()){
-  const house=houses.homes[id]??newHouse();
+  const house=houses.homes[id]??newHouse(),items=catalog.items;
   const charge=(coins:number,uses?:{item:string;count:number})=>{
     if(wallet.coins()<coins)throw Error(`Faltam ${coins-wallet.coins()} moedas.`);
     if(uses&&wallet.material(uses.item)<uses.count)throw Error(`Faltam ${uses.count-wallet.material(uses.item)} de ${uses.item}.`);
@@ -249,17 +261,17 @@ export function actHouse(houses:Houses,id:string,action:HouseAction,wallet:Walle
     unlock('color:'+action.id,at<FREE_COLORS||['amarelo','vermelho'].includes(action.id)?0:catalog.colorPrice);
     house[action.part]=action.id;
   }else if(action.type==='place'){
-    const problem=placeProblem(house,action.item,action.x,action.y);if(problem)throw Error(problem);
-    const it=itemOf(action.item)!;
+    const problem=placeProblem(house,action.item,action.x,action.y,-1,items);if(problem)throw Error(problem);
+    const it=itemOf(action.item,items)!;
     if(!houses.stock[it.id])throw Error('Compre na Loja primeiro.');
     houses.stock[it.id]--;
     (it.place==='yard'?house.decor:house.furniture).push({item:it.id,x:action.x,y:action.y,...(action.dir&&it.turns?{dir:action.dir}:{})});
   }else if(action.type==='move'){
     const s=house.furniture[action.index];if(!s)return;
-    const problem=placeProblem(house,s.item,action.x,action.y,action.index);if(problem)throw Error(problem);
+    const problem=placeProblem(house,s.item,action.x,action.y,action.index,items);if(problem)throw Error(problem);
     s.x=action.x;s.y=action.y;
   }else if(action.type==='turn'){
-    const s=house.furniture[action.index],turns=s&&itemOf(s.item)?.turns;if(!turns)return;
+    const s=house.furniture[action.index],turns=s&&itemOf(s.item,items)?.turns;if(!turns)return;
     const dir=((s.dir??0)+4/turns)%4;if(dir)s.dir=dir;else delete s.dir;
   }else if(action.type==='store'){
     const [s]=house.furniture.splice(action.index,1);if(!s)return;
@@ -284,9 +296,9 @@ export function actHouse(houses:Houses,id:string,action:HouseAction,wallet:Walle
     buyHouseItem(houses,action.item,wallet,catalog);return;
   }else if(action.type==='remove'){
     const list=action.inside?house.furniture:house.decor;
-    const found=list.map((s,i)=>({s,i})).filter(({s})=>cellsOf(itemOf(s.item)!,s.x,s.y).some(p=>same(p,action)))
+    const found=list.map((s,i)=>({s,i})).filter(({s})=>{const it=itemOf(s.item,items);return !!it&&cellsOf(it,s.x,s.y).some(p=>same(p,action));})
       // The thing standing on a rug goes first.
-      .sort((a,b)=>Number(itemOf(a.s.item)!.place==='rug')-Number(itemOf(b.s.item)!.place==='rug'))[0];
+      .sort((a,b)=>Number(itemOf(a.s.item,items)!.place==='rug')-Number(itemOf(b.s.item,items)!.place==='rug'))[0];
     if(!found)return;
     list.splice(found.i,1);houses.stock[found.s.item]=(houses.stock[found.s.item]??0)+1;
   }else{
@@ -294,9 +306,9 @@ export function actHouse(houses:Houses,id:string,action:HouseAction,wallet:Walle
     charge(next.coins,next.uses);
     // Whatever stands where a new opening or wall passage appears is stored.
     house.level++;const free=freeCells(house.level);
-    house.furniture=house.furniture.filter(s=>{const it=itemOf(s.item)!;const hit=it.solid&&cellsOf(it,s.x,s.y).some(p=>free.some(q=>same(p,q)))||it.place==='hang'&&cellsOf(it,s.x,s.y).some(p=>isThreshold(house.level,p.x,p.y));if(hit)houses.stock[s.item]=(houses.stock[s.item]??0)+1;return !hit;});
+    house.furniture=house.furniture.filter(s=>{const it=itemOf(s.item,items);if(!it)return true;const hit=it.solid&&cellsOf(it,s.x,s.y).some(p=>free.some(q=>same(p,q)))||it.place==='hang'&&cellsOf(it,s.x,s.y).some(p=>isThreshold(house.level,p.x,p.y));if(hit)houses.stock[s.item]=(houses.stock[s.item]??0)+1;return !hit;});
   }
   houses.homes[id]=house;
 }
 /** Yard cells a house closes, relative to its ground. */
-export const solidDecor=(house:House|undefined):Point[]=>(house?.decor??[]).flatMap(s=>{const i=itemOf(s.item);return i?.solid?cellsOf(i,s.x,s.y):[];});
+export const solidDecor=(house:House|undefined,items:readonly Item[]=ITEMS):Point[]=>(house?.decor??[]).flatMap(s=>{const i=itemOf(s.item,items);return i?.solid?cellsOf(i,s.x,s.y):[];});
