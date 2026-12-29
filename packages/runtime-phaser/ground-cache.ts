@@ -73,7 +73,7 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
       const layer=document.createElement('canvas');layer.width=w*t;layer.height=h*t;
       const c=layer.getContext('2d')!;c.imageSmoothingEnabled=false;c.translate((left-cx*CHUNK)*t,(top-cy*CHUNK)*t);
       // One id for every piece: the path composer keeps a single working picture, not one per place.
-      drawGround(c,project,{...s,id:s.id+'#piece',width,height,materials,overlays,curves,paths},imageOf,now,hidden,{...whole,depth:deep});
+      drawGround(c,project,{...s,id:s.id+'#piece',width,height,materials,overlays,curves,paths},imageOf,now,hidden,{...whole,depth:deep,left,top});
       entry={layer,serial:++serial,bytes:layer.width*layer.height*4,used:0};held+=entry.bytes;
     }
     entry.used=draws;

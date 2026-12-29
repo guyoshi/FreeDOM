@@ -5,11 +5,11 @@ import type {Project,Scene} from '../core/model.ts';
 import {outlines,nestingOrder,freeEnds,curveSamples} from '../core/organic-border.ts';
 /** One full tile of a material as a repeatable canvas, kept per source image. */
 const swatches=new WeakMap<object,Map<string,HTMLCanvasElement>>();
-function swatch(img:CanvasImageSource,columns:number,size:number,index:number,t:number){
+function swatch(img:CanvasImageSource,columns:number,size:number,index:number,t:number,span=1){
   let byKey=swatches.get(img as object);if(!byKey)swatches.set(img as object,byKey=new Map());
-  let tile=byKey.get(index+':'+t);
-  if(!tile){tile=document.createElement('canvas');tile.width=tile.height=t;const c=tile.getContext('2d')!;c.imageSmoothingEnabled=false;
-    c.drawImage(img,(index%columns)*size,Math.floor(index/columns)*size,size,size,0,0,t,t);byKey.set(index+':'+t,tile);}
+  const key=index+':'+t+':'+span;let tile=byKey.get(key);
+  if(!tile){tile=document.createElement('canvas');tile.width=tile.height=t*span;const c=tile.getContext('2d')!;c.imageSmoothingEnabled=false;
+    c.drawImage(img,(index%columns)*size,Math.floor(index/columns)*size,size*span,size*span,0,0,t*span,t*span);byKey.set(key,tile);}
   return tile;
 }
 type Loops=ReturnType<typeof outlines>;
@@ -75,7 +75,7 @@ export function seaDepth(grid:ArrayLike<string>,width:number,height:number,water
 }
 /** Red, green, blue and strength over the sea, by distance from the beach: light and clear, then darker. */
 const SHADES=[[150,228,214,150],[150,228,214,150],[116,210,212,112],[86,185,208,66],[60,150,195,24],[30,100,160,0],[18,70,130,30],[14,56,112,62],[12,48,100,88],[10,42,92,104]] as const;
-export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,imageOf:(src:string)=>CanvasImageSource|undefined,now:number,hidden:readonly string[]=[],/** Facts about the whole map, when only a piece of it is being drawn. */ whole?:{organic:boolean;order:string[];depth?:ArrayLike<number>}){
+export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,imageOf:(src:string)=>CanvasImageSource|undefined,now:number,hidden:readonly string[]=[],/** Facts about the whole map, when only a piece of it is being drawn. */ whole?:{organic:boolean;order:string[];depth?:ArrayLike<number>;/** Where the piece begins on the map. */ left?:number;top?:number}){
   const t=s.tileSize;
   const drawTile=(src:string,columns:number,size:number,index:number,x:number,y:number)=>{
     const img=imageOf(src);if(img)g.drawImage(img,(index%columns)*size,Math.floor(index/columns)*size,size,size,x,y,t,t);
@@ -107,7 +107,12 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
   const patternOf=(ref:string,into=g)=>{
     const found=matOf(ref),image=found?.pack.images.find(im=>im.id===found.material.image),img=image&&imageOf(image.src);
     if(!found||!image||!img)return;
-    return into.createPattern(swatch(img,image.columns,found.pack.tileSize,materialTile(found.material,255,now),t),'repeat')??undefined;
+    const spread=found.material.spread;
+    if(!spread)return into.createPattern(swatch(img,image.columns,found.pack.tileSize,materialTile(found.material,255,now),t),'repeat')??undefined;
+    // Pieces of a big map start anywhere: the texture keeps counting from the corner of the whole map.
+    const pattern=into.createPattern(swatch(img,image.columns,found.pack.tileSize,spread.index,t,spread.size),'repeat')??undefined;
+    pattern?.setTransform(new DOMMatrix().translate(-((whole?.left??0)%spread.size)*t,-((whole?.top??0)%spread.size)*t));
+    return pattern;
   };
   if(organic){
     const W=s.width,H=s.height,w=W*t,h=H*t;

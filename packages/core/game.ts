@@ -1,5 +1,5 @@
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
-import {felledSchema,happens,pickCells,yields,fullMoon} from './renewal.ts';
+import {felledSchema,happens,lies,pickCells,yields,fullMoon} from './renewal.ts';
 import type {Felled} from './renewal.ts';
 import {accepts,buy,newStore,sell,storeSchema,transfer,exchange,remapItemCounts} from './storage.ts';
 import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
@@ -998,7 +998,7 @@ export class Game{
         const [pack,prop]=rule.prop.split(':'),bright=this.fullMoon?rule.fullMoon??1:1;
         const lying=(map.packProps??[]).filter(p=>p.pack===pack&&p.prop===prop).length,count=Math.min(rule.perNight*bright,rule.max*bright-lying);
         if(count<=0)continue;
-        const free:number[]=[];for(let i=0;i<width*map.height;i++)if(map.materials?.[i]===rule.on&&!map.overlays?.[i]&&!used.has(i)&&walls.mask(i%width,Math.floor(i/width))===0)free.push(i);
+        const free:number[]=[];for(let i=0;i<width*map.height;i++)if(lies(rule.on,map.materials?.[i])&&!map.overlays?.[i]&&!used.has(i)&&walls.mask(i%width,Math.floor(i/width))===0)free.push(i);
         const seed=this.project.id+':'+raw.id+':night:'+this.changes.day+':'+n,cells=pickCells(seed,free,count);if(!cells.length)continue;
         const into=this.changes.maps[raw.id]??={off:[],removed:[],added:[],at:{}};
         cells.forEach((i,k)=>{used.add(i);(into.addedProps??=[]).push({id:'night-'+this.changes.day+'-'+n+'-'+k,pack,prop,x:i%width,y:Math.floor(i/width)});});
@@ -1059,7 +1059,7 @@ export class Game{
       for(const [n,rule] of (rules.drops??[]).entries()){
         const [pack,prop]=rule.prop.split(':'),lying=(map.packProps??[]).filter(p=>p.pack===pack&&p.prop===prop).length,count=Math.min(rule.perDay,rule.max-lying);
         if(count<=0||!happens(this.project.id+':'+raw.id+':'+this.changes.day+':'+n,rule.chance))continue;
-        const free:number[]=[];for(let i=0;i<width*map.height;i++)if(map.materials?.[i]===rule.on&&!map.overlays?.[i]&&empty(i))free.push(i);
+        const free:number[]=[];for(let i=0;i<width*map.height;i++)if(lies(rule.on,map.materials?.[i])&&!map.overlays?.[i]&&empty(i))free.push(i);
         const cells=pickCells(this.project.id+':'+raw.id+':'+this.changes.day+':'+n,free,count);if(!cells.length)continue;
         const into=this.changes.maps[raw.id]??={off:[],removed:[],added:[],at:{}};into.addedProps??=[];
         cells.forEach((i,k)=>{used.add(i);into.addedProps!.push({id:'drop-'+this.changes.day+'-'+n+'-'+k,pack,prop,x:i%width,y:Math.floor(i/width)});});
@@ -1195,7 +1195,7 @@ export class Game{
     // Nothing may stand anywhere under the drawing, but only the base needs clear ground.
     const covered=new Set(areaCells(area).map(key));
     const solid=new Set(map.blocked.map(key));
-    if(cells.some(p=>c.mask(p.x,p.y)!==0||c.slow(p.x,p.y)||solid.has(key(p))))return 'Tem um obstáculo aqui.';
+    if(cells.some(p=>c.mask(p.x,p.y)!==0||c.wading(p.x,p.y)||solid.has(key(p))))return 'Tem um obstáculo aqui.';
     if(cells.some(p=>{const i=p.y*map.width+p.x;return !!(map.overlays?.[i]||map.details?.[i]||map.above?.[i]);}))return 'Limpe a grama alta e o caminho antes.';
     if((map.paths??[]).some(path=>curveSamples(path.points).some(([x,y])=>cells.some(p=>Math.hypot(Math.max(p.x-x,0,x-p.x-1),Math.max(p.y-y,0,y-p.y-1))<path.width/2))))return 'Tem um caminho aqui.';
     const packs=new Map((this.project.packs??[]).map(p=>[p.id,p]));
@@ -1415,7 +1415,7 @@ export class Game{
           if(!rules.hives.trees.includes(p.pack+':'+p.prop))return [];
           const at={x:p.x+1,y:p.y+1};return free(at)?[{...at,tree:p.id}]:[];
         }),
-        antCells:()=>{const out:Point[]=[];for(let y=2;y<map.height-2;y++)for(let x=2;x<map.width-2;x++)if(map.materials?.[y*map.width+x]===rules.anthills.on&&free({x,y}))out.push({x,y});return out;}
+        antCells:()=>{const out:Point[]=[];for(let y=2;y<map.height-2;y++)for(let x=2;x<map.width-2;x++)if(lies(rules.anthills.on,map.materials?.[y*map.width+x])&&free({x,y}))out.push({x,y});return out;}
       });
       this.remap();
     }
@@ -1520,6 +1520,12 @@ export class Game{
     const map=this.map,prep=this.project.economy?.groundPreparation,i=at.y*map.width+at.x;
     return !!prep&&validPoint(at,map.width,map.height)&&prep.materials.includes(map.overlays?.[i]||map.materials?.[i]||map.tiles[i]);
   }
+  /** Whether the ground here lets this item grow; things that are not plants go anywhere. */
+  private soilTakes(item:string,at:Point){
+    const soil=this.project.economy?.soils?.find(s=>s.material===this.map.materials?.[at.y*this.map.width+at.x]);
+    if(!soil||soil.plants.includes(item))return true;
+    return this.project.economy!.items.find(i=>i.id===item)?.category!=='seed'&&this.kindOf(item)!=='flowers';
+  }
   private newPlaced(item:string,at:Point):Placed{
     let id='placed-'+this.sim.state().world.tick+'-'+at.x+'-'+at.y+'-'+this.mapId;
     while(this.planted.some(p=>p.id===id)||this.known(id))id+='-x';
@@ -1533,13 +1539,14 @@ export class Game{
   /** Whether this item, from the inventory, can go into the hole at this cell. */
   fitsPlot(item:string,at:Point){
     const def=this.project.economy?.items.find(i=>i.id===item),plot=this.emptyPlot(at),need=def?.placement?.requiresPlot;
-    return !!plot&&!!def?.placement&&(need?need.item===plot.item&&need.stage===plot.stage:def.category==='seed');
+    return !!plot&&!!def?.placement&&this.soilTakes(item,at)&&(need?need.item===plot.item&&need.stage===plot.stage:def.category==='seed');
   }
   plantables(at:Point){return Object.entries(this.store?.inventory??{}).filter(([item,n])=>n>0&&this.fitsPlot(item,at)).map(([item,count])=>({item,count}));}
   placeItem(item:string,at:Point){
     const def=this.project.economy?.items.find(i=>i.id===item),store=this.store,map=this.map;
     if(!def?.placement||!store||(store.inventory[item]??0)<1)throw Error('Este item não está disponível para colocar.');
     if(!validPoint(at,map.width,map.height))throw Error('Escolha um ponto dentro do mapa.');
+    if(!this.soilTakes(item,at))throw Error('Isso não cresce neste chão.');
     // Sowing on prepared soil takes the soil's place, so it adds nothing.
     if(this.room(this.kindOf(item))<1&&!(this.fitsPlot(item,at)&&this.emptyPlot(at)))throw Error(this.full(this.kindOf(item)));
     const required=def.placement.requiresPlot,plot=this.fitsPlot(item,at)?this.emptyPlot(at):undefined;
@@ -1624,6 +1631,7 @@ export class Game{
     if(this.room(this.kindOf(item))<1)return this.full(this.kindOf(item));
     if(!validPoint(at,map.width,map.height))return 'Escolha um ponto dentro do mapa.';
     if(this.doors().some(d=>key(d)===key(at)))return 'A porta precisa ficar livre.';
+    if(!this.soilTakes(item,at))return 'Isso não cresce neste chão.';
     if(!this.clearGround(at))return 'Escolha um chão livre.';
     if(def.piece!.shape!=='gate'&&!this.doorsOpen(this.doors(),[at]))return 'Isso fecharia o caminho até uma porta.';
     return this.lackProblem(def.piece!.cost);
@@ -1700,7 +1708,8 @@ export class Game{
     if(this.material(over)?.deck)return 'madeira';
     if(this.onPath(at))return 'terra';
     if(over?.endsWith(':grama-alta'))return 'grama-alta';
-    return map.materials?.[i]?.endsWith(':areia')?'areia':'grama';
+    const ground=map.materials?.[i]??'';
+    return ground.endsWith(':areia')?'areia':/:(terra|lama|cascalho)/.test(ground)?'terra':'grama';
   }
   private onPath(at:Point){
     const map=this.map;
@@ -1725,7 +1734,7 @@ export class Game{
     this.actorCell(agentId);
     const prep=this.project.economy?.groundPreparation,stage=prep&&this.project.economy?.items.find(i=>i.id===prep.item)?.placement?.stages[0];
     if(!prep||!stage?.advanceOn)throw Error('Preparo de solo não configurado.');
-    const free=this.preparationCells(a,b);if(!free.length)throw Error('Selecione grama livre, fora do caminho. Não se planta na areia.');
+    const free=this.preparationCells(a,b);if(!free.length)throw Error('Selecione um chão livre que aceite plantação, fora do caminho.');
     const cells=free.slice(0,this.room('placed'));if(!cells.length)throw Error(this.full('placed'));
     const placed=cells.map(at=>this.newPlaced(prep.item,at));
     this.changesOf();this.giveWay(cells);this.planted.push(...placed);this.remap();

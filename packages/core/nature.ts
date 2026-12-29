@@ -14,7 +14,7 @@ export const natureSchema=z.strictObject({
   nests:z.strictObject({trees:z.array(ref).min(1),percent:int.min(1).max(100)}),
   hives:z.strictObject({trees:z.array(ref).min(1),count:int.min(1).max(40),
     /** Harvests a hive stands before the bees give up: from this many, up to three more. */ picks:int.min(1).max(60),respawnDays:int.min(1).max(60)}),
-  anthills:z.strictObject({count:int.min(1).max(60),on:ref,smallDays:int.min(1).max(60),bigDays:int.min(1).max(60),respawnDays:int.min(1).max(60)})
+  anthills:z.strictObject({count:int.min(1).max(60),on:z.union([ref,z.array(ref).min(1).max(20)]),smallDays:int.min(1).max(60),bigDays:int.min(1).max(60),respawnDays:int.min(1).max(60)})
 });
 export type NatureRules=z.infer<typeof natureSchema>;
 export const natureNames=(rules:Pick<NatureRules,'names'>|undefined):NatureNames=>({...defaultNames,...rules?.names});

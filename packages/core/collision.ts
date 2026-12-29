@@ -22,7 +22,9 @@ export function collisionOf(project:Project,scene:Scene=project.scene,solid:read
   // What is laid on top decides: a path over water is a crossing.
   for(let i=0;i<size;i++){
     const ref=scene.overlays?.[i]||scene.materials?.[i];if(!ref)continue;
-    const [pack,id]=ref.split(':');if(packs.get(pack)?.materials.find(m=>m.id===id)?.blocked)masks[i]=FULL;
+    const [pack,id]=ref.split(':'),m=packs.get(pack)?.materials.find(m=>m.id===id);if(m?.blocked)masks[i]=FULL;
+    // Bare ground such as mud holds the feet; whatever is laid over it is firm.
+    if(m?.slow&&!scene.overlays?.[i])slow[i]=1;
   }
   // The first strip of sea along the beach: feet may go in (slowly); nothing is ever built or left there.
   const boards=new Uint8Array(size),wade=new Uint8Array(size),sea=(i:number)=>{if(scene.overlays?.[i])return false;const [pack,id]=(scene.materials?.[i]??'').split(':'),m=packs.get(pack)?.materials.find(m=>m.id===id);return !!m?.blocked&&!m.fresh;};

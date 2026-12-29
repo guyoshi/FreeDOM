@@ -75,6 +75,10 @@ export function validatePlacements(project:Project,rules?:Rules){
   }
   const validPlot=(ref:{item:string;stage:number})=>!!items.find(i=>i.id===ref.item)?.placement?.stages[ref.stage];
   const prep=project.economy?.groundPreparation;
+  for(const s of project.economy?.soils??[]){
+    const [pack,material]=s.material.split(':');if(!project.packs?.find(p=>p.id===pack)?.materials.some(m=>m.id===material))throw Error('Chão inexistente em soils: '+s.material);
+    for(const item of s.plants)if(!items.some(i=>i.id===item))throw Error('Item inexistente em soils: '+item);
+  }
   if(prep&&(!items.find(i=>i.id===prep.item)?.placement?.stages[0]?.advanceOn))throw Error('Preparo de solo inválido.');
   for(const item of items)if(item.placement?.requiresPlot&&!validPlot(item.placement.requiresPlot))throw Error('Solo exigido inválido: '+item.id);
   for(const item of items)for(const [i,s] of (item.placement?.stages??[]).entries()){

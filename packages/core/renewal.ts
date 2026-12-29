@@ -3,11 +3,14 @@
 import * as z from 'zod';
 import {Random} from './random.ts';
 const ref=z.string().regex(/^[\w-]+:[\w-]+$/);
+/** One ground material, or several that count the same. */
+const ground=z.union([ref,z.array(ref).min(1).max(20)]);
+export const lies=(on:string|readonly string[],material:string|undefined)=>!!material&&(typeof on==='string'?on===material:on.includes(material));
 export const renewalSchema=z.strictObject({
   /** Scenery (pack:prop) that returns to its own spot `days` after being taken. */
   regrow:z.array(z.strictObject({props:z.array(ref).min(1).max(32),days:z.number().int().min(1).max(60)})).max(16).optional(),
   /** New pieces each day on cells of this ground material, never more than `max` lying around. */
-  drops:z.array(z.strictObject({prop:ref,on:ref,perDay:z.number().int().min(1).max(64),max:z.number().int().min(1).max(256),
+  drops:z.array(z.strictObject({prop:ref,on:ground,perDay:z.number().int().min(1).max(64),max:z.number().int().min(1).max(256),
     /** Percent of mornings on which any turns up; 100 when left out. */ chance:z.number().int().min(1).max(100).optional()})).max(16).optional(),
   /** A felled tree of these kinds returns `days` later where it stood, or, if that spot was taken,
    * as a `young` one close by that is grown `youngDays` after. */
@@ -18,7 +21,7 @@ export const renewalSchema=z.strictObject({
    * by where the map had one, always of that same kind, up to `perDay` per resident. */
   forest:z.array(z.strictObject({props:z.array(ref).min(1).max(32),base:z.number().int().min(0).max(5000),perResident:z.number().int().min(0).max(200),perDay:z.number().int().min(1).max(64)})).max(8).optional(),
   /** Pieces that show up at nightfall and are gone by morning if nobody took them. */
-  night:z.array(z.strictObject({prop:ref,on:ref,perNight:z.number().int().min(1).max(64),max:z.number().int().min(1).max(256),
+  night:z.array(z.strictObject({prop:ref,on:ground,perNight:z.number().int().min(1).max(64),max:z.number().int().min(1).max(256),
     /** Times as many under a full moon. */ fullMoon:z.number().int().min(1).max(8).optional(),/** Colour of its glow. */ glow:z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
     /** Worth money: it sparkles and the player takes it with a click. */ money:z.strictObject({currency:z.string().min(1).max(32),amount:z.number().int().min(1).max(100)}).optional(),
     /** The ones left at dawn are seen being buried by a crab. */ crab:z.boolean().optional()})).max(16).optional(),

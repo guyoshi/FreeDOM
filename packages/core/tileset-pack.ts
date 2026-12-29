@@ -48,6 +48,9 @@ export const materialSchema=z.strictObject({
   overlay:z.boolean().optional(),
   /** A crossing built over water (bridge): tile `variants` runs east-west, the next one north-south. */
   deck:z.boolean().optional(),
+  /** A larger piece of texture, `size` by `size` tiles from tile `index`, repeated where the ground is drawn as a
+   * shape instead of repeating one tile, so the pattern shows less. */
+  spread:z.strictObject({index:int.min(0),size:z.union([z.literal(2),z.literal(4),z.literal(8)])}).optional(),
   /** Soft feathered transition into neighbours (terrain). Walls/fixed elements: false, hard edge. */
   soft:z.boolean().default(true),
   /** Category for palette filters (terreno, agua, caminho...). Required when the AI authors a pack. */
@@ -194,6 +197,7 @@ export function validatePack(pack:TilesetPack):string[]{
     if(!image){errors.push(item.id+': imagem não existe: '+item.image);continue;}
     const total=image.columns*image.rows;
     if('on' in item&&item.on&&!pack.materials.some(m=>m.id===item.on))errors.push(item.id+': material de base não existe: '+item.on);
+    if('spread' in item&&item.spread&&(item.spread.index%image.columns+item.spread.size>image.columns||Math.floor(item.spread.index/image.columns)+item.spread.size>image.rows))errors.push(item.id+': a textura grande passa da imagem.');
     if('variants' in item&&item.variants+('deck' in item&&item.deck?2:47*item.frames)>total)
       errors.push(item.id+': variantes/quadros não cabem na imagem');
     if('x' in item&&(item.x+item.w*item.frames>image.columns||item.y+item.h>image.rows))

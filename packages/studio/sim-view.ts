@@ -303,7 +303,7 @@ export function simView(app:App):Node[]{
   const does=(type:string|undefined,test:(id:string)=>boolean)=>!!doc.rules.objectTypes.find(t=>t.id===type)?.interactions.some(a=>test(a.id));
   const mapGround=()=>{
     const g=game!,map=g.map,shut=g.fogClosed(),id=[g.mapId,map.objects?.length??0,...shut.map(f=>f.id)].join(':');if(chart?.key===id)return chart.value;
-    const water=/(agua|água|rio|mar|lago|water)([-_].*)?$/i,color=(m:string)=>/ponte|bridge/i.test(m)?'#a8743f':water.test(m)?(/rio/i.test(m)?'#63c5d6':'#3ba9bd'):/areia|sand/i.test(m)?'#ecd496':/caminho|path/i.test(m)?'#cfa66b':/grama|grass/i.test(m)?'#7eb854':'#8c9a84';
+    const water=/(agua|água|rio|mar|lago|water)([-_].*)?$/i,color=(m:string)=>/ponte|bridge/i.test(m)?'#a8743f':water.test(m)?(/rio/i.test(m)?'#63c5d6':'#3ba9bd'):/areia|sand/i.test(m)?'#ecd496':/caminho|path/i.test(m)?'#cfa66b':/grama-clara/i.test(m)?'#97c862':/grama|grass/i.test(m)?'#7eb854':/musgo|moss/i.test(m)?'#5b9150':/lama|mud/i.test(m)?'#8a7152':/terra|soil/i.test(m)?'#a5854f':/cascalho|gravel/i.test(m)?'#a9a698':'#8c9a84';
     const names=(i:number)=>map.overlays?.[i]||map.materials?.[i]||map.tiles[i]||'';
     let x0=map.width,y0=map.height,x1=0,y1=0;
     for(let y=0;y<map.height;y++)for(let x=0;x<map.width;x++){const m=map.materials?.[y*map.width+x]||map.tiles[y*map.width+x]||'';if(water.test(m))continue;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}

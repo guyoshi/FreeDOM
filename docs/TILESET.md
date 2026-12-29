@@ -24,7 +24,12 @@ Grama, areia, caminho, água, pedra etc. são **materiais**, não tiles soltos.
   areia sobre água com espuma, grama sobre terra).
 - `frames`/`fps`: terreno animado (água, espuma) cicla quadros depois das
   47 variantes.
-- `blocked`/`slow`: colisão e lentidão do material inteiro.
+- `blocked`/`slow`: colisão e lentidão do material inteiro. `slow` vale para
+  o chão descoberto: o que é colocado por cima (caminho) devolve o passo normal.
+- `spread: {index, size}`: textura grande que se repete a cada 2, 4 ou 8 tiles,
+  para o chão não parecer quadriculado. `index` é o primeiro tile dela na imagem.
+- O que pode ser plantado em cada chão fica no projeto, em `economy.soils`:
+  `{material, plants}`; só os itens de `plants` crescem ali (lista vazia: nada).
 - **Duas camadas:** chão (grama, areia, água) e sobre o chão (caminho, grama
   alta). `overlay: true` marca o segundo tipo (sem a marca: quem tem `on` ou
   id `caminho`/`path`). A borracha tira só a camada de cima; o que está por
