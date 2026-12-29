@@ -114,3 +114,9 @@ body:not([data-device=pad]) .gh :is(.pad-only,.gh-key:not(.keys-only),.gh-chip,.
 .gh-like .gh-taste.favorite{background:#ffc94d}
 .gh-likes .gh-trait{width:auto;padding:0 10px}
 .gh-about{margin:0;font:600 14px/1.35 Nunito,sans-serif;max-width:300px}
+
+.gh-night{position:relative;height:14px;margin:18px 8px 6px;border-radius:7px;background:#ffe39a}
+.gh-night i{position:absolute;top:0;bottom:0;background:#3b4a7a}
+.gh-night i.late{background:#8d97bd}
+.gh-night .mark{position:absolute;top:-17px;transform:translateX(-50%);font-size:13px}
+.gh-night .now{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1px;border-radius:2px;background:#e0503c}

@@ -509,7 +509,20 @@ export class Game{
   /** Only one present a day each. */
   giftedToday(id:string){return this.sim.statesOf(id)?.g_day===String(this.changes.day);}
   /** The player sat down for a chat. */
-  talked(id:string){this.sim.day=this.changes.day;this.sim.earnTrust(id,'talk',5);}
+  talked(id:string){this.sim.day=this.changes.day;this.sim.earnTrust(id,'talk',5);
+    const s=this.sim.statesOf(id),day=String(this.changes.day);
+    if(s&&s.k_day!==day){const talks=Number(s.k_talks??0)+1;this.sim.setState(id,'k_day',day);this.sim.setState(id,'k_talks',String(talks));}}
+  /** When this one sleeps, and what time it is. */
+  nightOf(id:string){const r=this.project.daily?.routines[this.modelOf(id)?.id??id];return r&&{wake:r.wake,sleep:r.sleep,late:r.lateBy??0,now:this.hour};}
+  /** How this one is with people: a "?" until the player has seen it. */
+  waysKnown(id:string){
+    const p=this.likesOf(id),s=this.sim.statesOf(id),talks=Number(s?.k_talks??0),out:string[]=[];
+    if(p?.sociable)out.push(talks?p.sociable>=4?'Sociável':p.sociable<=2?'Reservado':'Meio-termo com gente':'?');
+    if(p?.temper)out.push(talks>=3||s?.k_upset?p.temper>=4?'Pavio curto':p.temper<=2?'Calmo':'Paciência na média':'?');
+    const best=this.project.daily?.routines[this.modelOf(id)?.id??id]?.quirks?.best;
+    if(best)out.push('Rende mais: '+(s?.k_best?{morning:'de manhã',afternoon:'à tarde',night:'à noite'}[best]:'?'));
+    return out;
+  }
   /** What a resident is asking for right now. */
   request(id:string){
     const text=this.sim.statesOf(id)?.r;if(!text||!this.store)return;
@@ -827,7 +840,9 @@ export class Game{
       cold:(id,cold)=>{if(cold&&need)this.sim.cold.add(id);},
       feeling:id=>{const m=this.moods.get(id);return m===undefined?undefined:m>=CONTENT?'content':m<UPSET?'upset':undefined;},
       woke:(id,cost)=>{if(cost==='upset')this.sim.feel(id,'upset',120);},
-      cheer:id=>this.sim.feel(id,'cheer',60)};
+      cheer:id=>this.sim.feel(id,'cheer',60),
+      hungry:id=>(this.sim.condition(id)?.food??1)<.25,
+      person:id=>this.likesOf(id)};
     this.sim.day=this.changes.day;this.sim.asleep.clear();this.sim.cold.clear();
     this.daily.tick(world);
     if(need)this.feelings(world,open);
@@ -840,6 +855,9 @@ export class Game{
       const states=this.sim.statesOf(a.id),rules=this.project.daily?.routines[a.who];if(!states||!rules)continue;
       const asleep=!!daily.view(a.id)?.asleep,working=open.some(o=>o.status==='active'&&o.progress>0&&(o.assignee??o.input.agentId)===a.id);
       this.sim.noteDay(a.id,working);
+      const time=w.hour>=5&&w.hour<12?'morning':w.hour>=12&&w.hour<18?'afternoon':'night',own=rules.quirks;
+      this.sim.hourPace.set(a.id,own?.best===time?1:own?.worst===time?-1:0);
+      if(working&&own?.best===time&&states.k_best!=='1')this.sim.setState(a.id,'k_best','1');
       const sheltered=daily.sheltered(a.id,a,w),next={...states};
       const mood=stepMood(next,{day:w.day,hour:w.hour,asleep,free:a.free,
         talent:working&&!!this.sim.talents[a.id]&&this.sim.doing.get(a.id)===this.sim.talents[a.id],
@@ -858,10 +876,10 @@ export class Game{
       }
       if(before===undefined||asleep)continue;
       if(value>=CONTENT&&before<CONTENT){
-        word('❤️','content');
+        daily.express(a.id,says.content?'❤️ '+says.content:'❤️',rules.quirks?.first);
         const now=w.day*24+w.hour,whistle=rules.mood?.whistle;
         if(now-Number(states.m_whistled??-99)>=2){this.sim.setState(a.id,'m_whistled',String(now));this.moodCues.push({id:a.id,...(whistle?{whistle}:{})});}
-      }else if(value<UPSET&&before>=UPSET)word('💢','upset');
+      }else if(value<UPSET&&before>=UPSET){word('💢','upset');this.sim.setState(a.id,'k_upset','1');}
     }
     this.sim.doing.clear();
     this.ask(w);

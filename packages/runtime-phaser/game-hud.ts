@@ -27,7 +27,7 @@ import {MAP_KINDS,mapView,mapWindow} from './map-window.ts';
 import type {MapHost} from './map-window.ts';
 const coin='<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ffc94d" stroke="#2b2250" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="#2b2250" stroke-width="2"/></svg>';
 const shell='<svg width="22" height="22" viewBox="0 0 24 24"><path d="M12 21L3 10c0-4 4-7 9-7s9 3 9 7z" fill="#ff9db0" stroke="#2b2250" stroke-width="2" stroke-linejoin="round"/><path d="M12 21L7.5 6M12 21V3.5M12 21l4.5-15" fill="none" stroke="#2b2250" stroke-width="1.5"/></svg>';
-export type HudPerson={id:string;name:string;portrait?:string;activity:string;progress?:number;/** Points waiting to be spent. */ points?:number;
+export type HudPerson={night?:{wake:number;sleep:number;late:number;now:number};id:string;name:string;portrait?:string;activity:string;progress?:number;/** Points waiting to be spent. */ points?:number;
   /** Shown as a ring beside the name, in place of the talk balloon, until the work is done. */
   work?:{progress:number;icon:string;image?:string};talks:boolean;important?:boolean;/** Already had today's present. */ gifted?:boolean;
   /** What it is asking the player for. */ request?:{text:string;reward:string;have:number;ready:boolean};
@@ -99,7 +99,7 @@ export type HudHost={
   /** Who the character is and what the player already found out about their tastes. */
   /** Experience, points and trades of a resident, and pouring points into one; returns how many went. */
   training?:(id:string)=>HudTraining|undefined;train?:(id:string,trade:string,amount:number)=>number;
-  profile?:(id:string)=>{about?:string;traits?:string[];tastes:{item:string;taste:'favorite'|'liked'|'neutral'|'disliked'}[]};
+  profile?:(id:string)=>{about?:string;traits?:string[];ways?:string[];tastes:{item:string;taste:'favorite'|'liked'|'neutral'|'disliked'}[]};
   bond?:(from:string,to:string)=>string;
   /** A present was just handed over. */
   reacted?:(id:string,item:string)=>void;rename?:(id:string,name:string)=>void;select:(id:string)=>void;release:()=>void;talk:(id:string)=>void;
@@ -450,6 +450,16 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const hearts=(n:number)=>span('gh-hearts',...Array.from({length:5},(_,i)=>span(i<n?'full':'',icon('heart',16))));
   const asking=(p:HudPerson)=>p.request&&host.request?[div('gh-line',`❗ Pedido: ${p.request.text} (você tem ${p.request.have})`),div('gh-line small','Em troca: '+p.request.reward),
     div('gh-row2',(b=>p.request!.ready?b:off(b))(button('gh-pill yellow','Entregar',()=>guard(()=>host.request!(p.id,true)),'Entregar')),button('gh-pill','Recusar',()=>guard(()=>host.request!(p.id,false)),'Recusar'))]:[];
+  /** The day as a strip: dark is sleep, no words. */
+  const nightStrip=(n:NonNullable<HudPerson['night']>)=>{
+    const at=(h:number)=>(h%24)/24*100+'%';
+    const band=(from:number,to:number,cls:string):HTMLElement[]=>{if(from===to)return [];if(to<from)return [...band(from,24,cls),...band(0,to,cls)];
+      const b=el('i',{className:cls});b.style.left=from/24*100+'%';b.style.width=(to-from)/24*100+'%';return [b];};
+    const mark=(h:number,text:string,cls:string)=>{const m=span(cls,text);m.style.left=at(h);return m;};
+    const hhmm=(h:number)=>Math.floor(h)+'h'+(h%1?'30':'');
+    const strip=div('gh-night',...band(n.sleep,n.wake,''),...(n.late?band(n.sleep,(n.sleep+n.late)%24,'late'):[]),mark(n.wake,'☀️','mark'),mark(n.sleep,'🌙','mark'),mark(n.now,'','now'));
+    strip.title=`Acorda ${hhmm(n.wake)}, dorme ${hhmm(n.sleep)}`;return strip;
+  };
   const sheet=()=>{
     const all=host.people(),p=all.find(x=>x.id===person);if(!p)return people();
     const about=host.profile?.(p.id);
@@ -467,7 +477,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       div('gh-col',div('gh-sub','Gostos'),div('gh-likes',...likes()),
         host.exchange&&!p.gifted?giftButton(()=>{wrapNext=true;open('inventory');},' start'):off(giftButton(()=>{},' start')),
         ...(p.gifted?[div('gh-line small','🎁 Já ganhou presente hoje')]:[]),...asking(p),
-        div('gh-sub','Jeito'),div('gh-likes',...(about?.traits??['?']).map(t=>span('gh-trait',t))),...(about?.about?[el('p',{className:'gh-about'},about.about)]:[])));
+        div('gh-sub','Jeito'),div('gh-likes',...(about?.traits??['?']).map(t=>span('gh-trait',t))),...(about?.ways?.length?[div('gh-likes',...about.ways.map(t=>span('gh-trait',t)))]:[]),...(p.night?[div('gh-sub','Sono'),nightStrip(p.night)]:[]),...(about?.about?[el('p',{className:'gh-about'},about.about)]:[])));
     const friends=()=>div('gh-col',div('gh-sub',`Com ${people_.toLowerCase()} · ${all.length-1}`),
       div('gh-list friends',...all.filter(x=>x.id!==p.id).map(x=>div('gh-row',face(x,46),span('gh-who',x.name),span('gh-relation',host.bond?.(p.id,x.id)??'Conhecido'),span('gh-grow'),hearts(0)))));
     const bag=()=>div('gh-col',div('gh-sub','Inventário de '+p.name),grid('inventory',Object.entries(p.inventory??{}).filter(([,n])=>n>0).map(([id,n])=>cell('inventory',id,n,()=>{},'')),10),Object.values(p.inventory??{}).some(n=>n>0)?null:div('gh-line','Vazio'));
@@ -678,7 +688,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if((giving||placing)&&!store.inventory[giving||placing])clearHand();
     const state=JSON.stringify([screen==='shop'&&shopTab==='home'?artVersion:0,host.people().map(p=>p.points),person?host.training?.(person):0,screen==='map'?[mapView,host.map?.places().map(p=>p.id+p.x+','+p.y+p.name+p.detail)]:0,shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,bagSide,ordering,placing,orderOptions.map(o=>o.label),orderStatus,notice,store,day,date,time,host.night&&[host.night.ready(),host.night.running()],host.paused(),host.speed(),selected?.id,selected?.important,selected?.activity,Math.round((selected?.progress??0)*20),selected?.missing,taskPick,selected?.pause,selected?.tasks?.map(t=>({...t,progress:Math.round(t.progress*20)})),selected?.condition&&[Math.round(selected.condition.food*50),Math.round(selected.condition.energy*50),selected.condition.hungry,selected.condition.tired,selected.condition.starving,selected.condition.exhausted],
       host.economy.currencies.map(c=>[c.id,c.image?.length??0]),screen==='settings'?settingsState():screen==='keys'?keysState():(screen==='house'||screen==='room'||decorating)&&host.houses?houseState(host.houses,person||decorating)+decorating:'',playerPrefs().uiScale,
-      list.map(p=>[p.gifted,p.request]),
+      list.map(p=>[p.gifted,p.request,p.night&&Math.floor(p.night.now)]),
       list.map(p=>[p.id,p.name,p.portrait,p.tasks?.map(t=>[t.id,t.name,t.item,t.glyph,t.left,Math.round(t.progress*20),t.stuck,t.resting])]),screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50)),p.inventory,p.pause,p.tasks?.length]):list.length,screen==='bag'?list.find(p=>p.id===person)?.bag:0,screen==='cook'?recipeId:'',screen==='recycle'?[host.recycling?.view(person),qty]:0,marked,picked,giving,gift,giveAmount,screen==='bag'?list.find(p=>p.id===person)?.bag?.map(i=>i.locked):0]);
     if(state===drawn)return;drawn=state;
     const active=document.activeElement as HTMLElement|null;

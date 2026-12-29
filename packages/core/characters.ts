@@ -35,7 +35,9 @@ export const characterSchema=z.strictObject({id,name:z.string().min(1).max(100),
   behavior:behaviorSchema.optional(),
   /** Who this character is. Dialogue is written from it, so no two are alike. */
   profile:z.strictObject({about:z.string().min(1).max(600),traits:z.array(z.string().min(1).max(30)).min(1).max(4),
-    favorite:id,liked:z.array(id).max(4),disliked:id}).optional()});
+    favorite:id,liked:z.array(id).max(12),disliked:z.union([id,z.array(id).max(8)]),
+    /** -2 hates it, 2 loves it, by topic of daily.topics. */ interests:z.record(id,z.number().int().min(-2).max(2)).optional(),
+    sociable:z.number().int().min(1).max(5).optional(),temper:z.number().int().min(1).max(5).optional()}).optional()});
 export type Character=z.infer<typeof characterSchema>;
 export type Sprite=z.infer<typeof spriteSchema>;
 export type Clip=z.infer<typeof clipSchema>;

@@ -7,7 +7,7 @@ export type HeadState={
   /** What it was asked for and does not have. */ missing?:readonly string[];
   /** The catch got away. */ escaped?:boolean;
   work?:{progress:number;icon:string;image?:string};
-  daily?:{kind:'dots'|'text'|'sleep';text?:string};
+  daily?:{kind:'dots'|'text'|'sleep';text?:string;talk?:boolean};
   /** Could be talked to, with nothing pending. Never a balloon by itself. */ canTalk?:boolean;
 };
 export type Bubble=
@@ -26,7 +26,8 @@ export function pickBubble(s:HeadState):Bubble|undefined{
   if(s.need?.length)return {kind:'need',item:s.need[0]};
   if(s.missing?.length)return s.missing.includes('need:bag')?{kind:'full'}:s.missing.every(i=>i.startsWith('need:'))?{kind:'need',item:s.missing[0]}:{kind:'missing',items:s.missing.slice(0,3)};
   if(s.escaped)return {kind:'escaped'};
-  if(s.work)return {kind:'work',...s.work};
+  // Small talk shows for a moment over the work ring.
+  if(s.work&&!s.daily?.talk)return {kind:'work',...s.work};
   if(s.daily){
     if(s.daily.kind==='sleep')return {kind:'sleep'};
     const face=s.daily.kind==='text'?emojiOf(s.daily.text??''):undefined;

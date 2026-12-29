@@ -21,7 +21,13 @@ export const activitySchema=z.strictObject({label:z.string().min(1).max(60),
   weight:int.min(1).max(100).optional(),/** Seconds spent there. */ stay:int.min(3).max(600).optional(),
   /** Talks to what is there: balloons with dots. */ chat:z.boolean().optional(),/** Now and then says one of these. */ says:z.array(line).max(8).optional(),
   /** Gives up half way and goes somewhere else. */ fickle:z.boolean().optional(),/** Dozes off there. */ nap:z.boolean().optional(),
-  /** Stays this many tiles away from the place. */ apart:int.min(0).max(6).optional()});
+  /** Stays this many tiles away from the place. */ apart:int.min(0).max(6).optional(),
+  /** Turns its back on what it came to. */ back:z.boolean().optional(),/** Goes to stand by another resident instead of a place. */ seek:z.boolean().optional()});
+const period=z.enum(['morning','afternoon','night']);
+/** What sets one resident apart from the others. */
+export const quirksSchema=z.strictObject({/** Works a little faster then. */ best:period.optional(),/** And a little slower then. */ worst:period.optional(),
+  /** What it does when content, half of the time. */ content:activitySchema.optional(),/** What it does instead of the day when upset. */ upset:activitySchema.optional(),
+  /** Shown just before the happy word. */ first:line.optional(),/** Goes to whoever is hungry and says this. */ hungry:line.optional()});
 export const dailyRoutineSchema=z.strictObject({wake:hour,sleep:hour,/** Some nights bedtime is up to this many hours later. */ lateBy:z.number().min(0).max(3).optional(),
   periods:z.array(z.strictObject({from:hour,activities:z.array(activitySchema).min(1).max(12)})).min(1).max(12),
   rain:z.enum(['stay','home','watch']),rainSays:line.optional(),wakeSays:z.array(line).max(8).optional(),
@@ -30,10 +36,13 @@ export const dailyRoutineSchema=z.strictObject({wake:hour,sleep:hour,/** Some ni
   /** How this one feels and says things. */ mood:z.strictObject({/** What working in the rain does to it, on a mood of 0 to 1000. */ rain:int.min(-200).max(200).optional(),
     /** Sound it whistles when content, under the game's media. */ whistle:z.string().max(120).optional(),
     says:z.partialRecord(z.enum(['content','upset','bed','rain','rainSoon','rainEnd','overwork','overworkSoon','overworkEnd','talent','fire','cold']),line).optional()}).optional(),
+  quirks:quirksSchema.optional(),
   /** Balloon at the start of a job of this kind. */ asks:z.strictObject({interaction:id}).optional()});
 export const dailySchema=z.strictObject({places:z.record(id,placeSchema),routines:z.record(id,dailyRoutineSchema),
   /** At night nobody strays further than this from home, or from where they are: beds and campfires beyond it do not count. */
   nightRange:int.min(5).max(400).optional(),
+  /** What people care about and talk about. */ topics:z.array(z.strictObject({id,label:z.string().min(1).max(30),icon:z.string().min(1).max(8)})).max(30).optional(),
+  /** Pictures for the signs in balloons, by emoji. */ emotes:z.record(z.string().max(8),z.string().max(20000).regex(/^data:image\//)).optional(),
   /** Presents nobody wants. */ gifts:z.strictObject({junk:z.array(id).max(60).optional(),dull:z.array(id).max(60).optional()}).optional(),
   /** What each one may ask the player for, and what it gives back. */
   requests:z.record(id,z.array(z.strictObject({item:id,count:int.min(1).max(99),money:int.min(1).optional(),reward:z.strictObject({item:id,count:int.min(1).max(99)}).optional()})).max(20)).optional(),
@@ -42,7 +51,7 @@ export type Daily=z.infer<typeof dailySchema>;
 export type DailyRoutine=z.infer<typeof dailyRoutineSchema>;
 type Activity=z.infer<typeof activitySchema>;
 
-export type Balloon={kind:'dots'|'text'|'sleep';text?:string;/** Changes when a new balloon starts. */ seq:number};
+export type Balloon={kind:'dots'|'text'|'sleep';text?:string;/** Changes when a new balloon starts. */ seq:number;/** Said to someone: shows even over the work ring. */ talk?:boolean};
 /** How often two free characters look for each other, by bond. */
 const MEET:Record<BondId,number>={desafeto:0,rival:.08,conhecido:.25,colega:.4,mentor:.5,aprendiz:.5,amigo:.7,familia:.8,paixonite:.8,'melhor-amigo':.9,namorado:.9,casado:.9};
 const TURN=7,SECOND=1000/300;
@@ -62,7 +71,7 @@ const WARM=4;
 const faceTo=(a:Point,b:Point):Direction=>Math.abs(b.x-a.x)>Math.abs(b.y-a.y)?(b.x<a.x?'left':'right'):(b.y<a.y?'up':'down');
 
 type Mind={clock:number;turns:number;asleep:boolean;act?:Activity;goal?:Point;target?:Point;path?:Point[];left?:number;half?:number;
-  balloon?:Balloon;balloonLeft:number;label:string;inside?:string;meet?:string;talk?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number};
+  balloon?:Balloon;balloonLeft:number;queued?:string;felt?:string;nagged?:number;chat?:Balloon;chatLeft?:number;label:string;inside?:string;meet?:string;talk?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number};
 export type DailyActor={id:string;/** Routine and bonds are by character. */ who:string;cell:Point;speed?:number;/** Walking skill: above 1 is faster. */ boost?:number;
   /** Has no order and may act on its own. */ free:boolean;/** Has an order from the player. */ ordered:boolean;
   /** Its own house; `comfort` is that of the bed in it, absent when there is none. */ home?:{cell:Point;building:string;comfort?:number}};
@@ -70,25 +79,27 @@ export type DailyWorld={hour:number;day:number;weather:Weather;map:Scene;collisi
   /** Things on the map anyone may sleep on, and how each is. Absent in a game without needs: people sleep where they stand. */ beds?():{cell:Point;comfort:number}[];
   /** Woke up on its own after sleeping on something. */ rested?(id:string,comfort:number):void;
   /** Content and upset change who it talks to and where it sits. */ feeling?(id:string):'content'|'upset'|undefined;
+  /** Whether this one is going hungry. */ hungry?(id:string):boolean;
+  /** How sociable (1 to 5) and what it cares about. */ person?(id:string):{sociable?:number;interests?:Record<string,number>}|undefined;
   /** Whether the night is cold for this one. */ cold?(id:string,cold:boolean):void;
   /** Bedtime and nothing to sleep on. */ sleepless?(id:string):void;
   /** Cells of a place on this map. */ spots(place:string):Point[];bond(a:string,b:string):BondId;
   move(id:string,to:Point):boolean;face(id:string,dir:Direction):void;sleeping(id:string):void;woke(id:string,cost:'upset'|'sleepy'):void;cheer(id:string):void};
 
 export class DailyLife{
-  private minds=new Map<string,Mind>();private talks=new Map<string,{a:string;b:string;t:number;turns:number}>();
+  private minds=new Map<string,Mind>();private talks=new Map<string,{a:string;b:string;t:number;turns:number;said?:{topic:string;reaction:string}}>();private later:{at:number;id:string;text:string}[]=[];private crossed=new Map<string,number>();
   private met=new Map<string,number>();private n=0;private seq=0;
   private config:Daily;
   constructor(config:Daily){this.config=config;}
   private mind(k:string){let m=this.minds.get(k);if(!m)this.minds.set(k,m={clock:0,turns:0,asleep:false,balloonLeft:0,label:''});return m;}
   /** A word over the head, for something it feels. */
-  express(k:string,text:string){const m=this.mind(k);if(!m.asleep)this.say(m,'text',12,text);}
+  express(k:string,text:string,first?:string){const m=this.mind(k);if(m.asleep)return;this.say(m,'text',first?6:12,first??text);m.queued=first?text:undefined;}
   /** Spending time at a campfire of its own choice. */
   atFire(k:string){const m=this.minds.get(k);return !!m&&!m.asleep&&m.left!==undefined&&!!m.act?.at.some(p=>this.config.places[p]?.objectType==='campfire');}
   /** Under its own roof or by a fire: warm, and dry. */
   sheltered(k:string,a:DailyActor,w:DailyWorld){return !!this.minds.get(k)?.inside||this.warm(a,w)&&this.fires().length>0;}
   /** What the screen shows for a character. */
-  view(k:string){const m=this.minds.get(k);return m&&{label:m.label,balloon:m.balloon,inside:m.inside,asleep:m.asleep,awake:!!m.awake,slow:!!m.slow};}
+  view(k:string){const m=this.minds.get(k);return m&&{label:m.label,balloon:m.chat??m.balloon,inside:m.inside,asleep:m.asleep,awake:!!m.awake,slow:!!m.slow};}
   has(who:string){return !!this.config.routines[who];}
   /** The hours this one spends in bed. */
   bedtime(who:string,hour:number,day:number){const r=this.config.routines[who];return !!r&&asleepAt(r,hour,who,day);}
@@ -104,7 +115,8 @@ export class DailyLife{
     for(const a of w.actors){
       const r=this.config.routines[a.who];if(!r)continue;
       const m=this.mind(a.id);
-      if(m.balloon&&m.balloonLeft>0&&--m.balloonLeft===0)m.balloon=undefined;
+      if(m.chat&&--m.chatLeft!<=0)m.chat=undefined;
+      if(m.balloon&&m.balloonLeft>0&&--m.balloonLeft===0){m.balloon=undefined;if(m.queued){this.say(m,'text',12,m.queued);m.queued=undefined;}}
       // Out at night, away from a roof and from any fire: cold, whatever it is doing.
       w.cold?.(a.id,asleepAt(r,w.hour,a.who,w.day)&&!this.warm(a,w));
       if(a.ordered){
@@ -130,7 +142,9 @@ export class DailyLife{
       if(m.meet){this.approach(a,r,m,w);continue;}
       this.live(a,r,m,w);
     }
+    this.later=this.later.filter(x=>{if(x.at>this.n)return true;this.sign(x.id,x.text);return false;});
     this.encounters(w);
+    this.passing(w);
   }
   private night(a:DailyActor,r:DailyRoutine,m:Mind,w:DailyWorld){
     if(!m.asleep){
@@ -202,13 +216,26 @@ export class DailyLife{
       }
     }
   }
+  /** The nearest other resident around that is up. */
+  private other(a:DailyActor,w:DailyWorld,want:(o:DailyActor)=>boolean=()=>true){
+    return w.actors.filter(o=>o.id!==a.id&&!this.minds.get(o.id)?.asleep&&this.inRange(a,o.cell)&&want(o)).sort((x,y)=>near(a.cell,x.cell)-near(a.cell,y.cell))[0];
+  }
+  /** A free cell next to someone that can be walked to. */
+  private beside(a:DailyActor,w:DailyWorld,target:Point){
+    return [[-1,0],[1,0],[0,1],[0,-1]].map(([dx,dy])=>({x:target.x+dx,y:target.y+dy}))
+      .find(p=>p.x>=0&&p.y>=0&&p.x<w.map.width&&p.y<w.map.height&&(key(p)===key(a.cell)||w.collision.passable(p)&&!w.occupied.has(key(p))&&!!findPath(a.cell,q=>q.x===p.x&&q.y===p.y,w.map.width,w.map.height,w.occupied,w.collision.canStep,true)));
+  }
   private choose(a:DailyActor,r:DailyRoutine,m:Mind,w:DailyWorld){
     const list=periodAt(r,w.hour).activities,total=list.reduce((s,x)=>s+(x.weight??1),0);
     let roll=hash(`${a.id}:act:${++m.turns}`)*total;
-    const act=list.find(x=>(roll-=x.weight??1)<0)??list[0];
+    let act=list.find(x=>(roll-=x.weight??1)<0)??list[0];
+    const feeling=w.feeling?.(a.id),own=r.quirks;
+    if(feeling==='upset'&&own?.upset)act=own.upset;
+    else if(feeling==='content'&&own?.content&&hash(`${a.id}:quirk:${m.turns}`)<.5)act=own.content;
     // Only the upset keep to themselves: by the fire they sit away from the others.
-    const apart=w.feeling?.(a.id)==='upset'?act.apart??(act.at.some(p=>this.config.places[p]?.objectType==='campfire')?2:0):0;
-    const spot=this.pick(a,m,w,act.at,apart);
+    const apart=feeling==='upset'?act.apart??(act.at.some(p=>this.config.places[p]?.objectType==='campfire')?2:0):0;
+    const who=act.seek?this.other(a,w):undefined,side=who&&this.beside(a,w,who.cell);
+    const spot=side?{cell:side,target:who!.cell}:this.pick(a,m,w,act.at,apart);
     let goal=spot?.cell;
     for(let i=0;!goal&&i<8;i++){
       const p={x:a.cell.x+Math.floor(hash(`${a.id}:x:${m.turns}:${i}`)*13)-6,y:a.cell.y+Math.floor(hash(`${a.id}:y:${m.turns}:${i}`)*13)-6};
@@ -217,6 +244,14 @@ export class DailyLife{
     m.act=act;m.goal=goal??a.cell;m.target=spot?.target;m.path=undefined;m.left=undefined;m.half=undefined;
   }
   private live(a:DailyActor,r:DailyRoutine,m:Mind,w:DailyWorld){
+    // A change of heart is acted on at once.
+    const feeling=w.feeling?.(a.id);
+    if(feeling!==m.felt){m.felt=feeling;if(r.quirks?.content||r.quirks?.upset)m.act=undefined;}
+    if(r.quirks?.hungry&&this.n-(m.nagged??-1e9)>Math.round(240*SECOND)){
+      const who=this.other(a,w,o=>!!w.hungry?.(o.id));
+      if(who){m.nagged=this.n;const cell=this.beside(a,w,who.cell);
+        if(cell){m.act={label:'Vendo quem está com fome',at:[],stay:8,says:[r.quirks.hungry]};m.goal=cell;m.target=who.cell;m.path=undefined;m.left=undefined;m.half=undefined;}}
+    }
     if(!m.act)this.choose(a,r,m,w);
     const act=m.act!;m.label=act.label;
     if(m.left===undefined){
@@ -224,12 +259,45 @@ export class DailyLife{
       if(act.fickle&&m.path){m.half??=Math.floor(m.path.length/2);if(m.path.length>3&&m.path.length<=m.half){this.say(m,'text',8,'Ah, mudei de ideia!');m.act=undefined;return;}}
       if(!there)return;
       m.left=Math.round((act.stay??12)*SECOND);
-      if(m.target)w.face(a.id,faceTo(a.cell,m.target));
+      if(m.target)w.face(a.id,act.back?faceTo(m.target,a.cell):faceTo(a.cell,m.target));
       if(act.nap)this.say(m,'sleep',m.left);
       else if(act.says?.length)this.say(m,'text',10,act.says[Math.floor(hash(a.id+':say:'+m.turns)*act.says.length)]);
     }
     if(act.chat&&!m.balloon&&m.left%(TURN+4)===0)this.say(m,'dots',TURN);
     if(--m.left<=0){m.act=undefined;m.balloon=undefined;}
+  }
+  /** A sign said to someone, over the head for a moment. */
+  private sign(id:string,text:string){const m=this.mind(id);if(!m.asleep){m.chat={kind:'text',text,seq:++this.seq,talk:true};m.chatLeft=TURN;}}
+  private sociable(w:DailyWorld,a:DailyActor){return w.person?.(a.id)?.sociable??3;}
+  /** What `a` brings up, and how `b` takes it: the weather and the belly come first, then what `a` cares about. */
+  private subject(a:DailyActor,b:DailyActor,w:DailyWorld,seed:string):{topic:string;reaction:string}|undefined{
+    if(w.weather!=='clear')return {topic:'🌧️',reaction:'❓'};
+    if(w.hungry?.(a.id))return {topic:'🍽️',reaction:'😢'};
+    const topics=this.config.topics??[],mine=w.person?.(a.id)?.interests??{};
+    const list=topics.filter(t=>mine[t.id]),total=list.reduce((s,t)=>s+Math.abs(mine[t.id]),0);
+    let roll=hash(seed)*total;const t=list.find(x=>(roll-=Math.abs(mine[x.id]))<0);if(!t)return;
+    const theirs=w.person?.(b.id)?.interests?.[t.id]??0;
+    return {topic:t.icon,reaction:theirs>=2?'❤️':theirs===1?'😊':theirs<=-2?'💢':'❓'};
+  }
+  /** Side by side at work, or crossing paths: a few signs, and nobody stops. */
+  private passing(w:DailyWorld){
+    if(this.n%20)return;
+    const up=w.actors.filter(a=>{const m=this.minds.get(a.id);return !!this.config.routines[a.who]&&!!m&&!m.asleep&&!m.talk&&!m.meet&&!m.inside&&!m.chat&&!m.balloon;});
+    const taken=new Set<string>(),working=(a:DailyActor)=>a.ordered||!a.free;
+    for(const a of up)for(const b of up){
+      if(a.id>=b.id||taken.has(a.id)||taken.has(b.id))continue;
+      const far=Math.abs(a.cell.x-b.cell.x)+Math.abs(a.cell.y-b.cell.y),together=working(a)||working(b);
+      if(far>(together?6:3))continue;
+      const pair=a.id+'|'+b.id;
+      if(this.n-(this.crossed.get(pair)??-1e9)<(together?1500:600))continue;
+      if([w.bond?.(a.who,b.who),w.bond?.(b.who,a.who)].includes('desafeto'))continue;
+      const [from,to]=this.sociable(w,a)>=this.sociable(w,b)?[a,b]:[b,a];
+      if(hash(pair+':side:'+this.n)>=.12*this.sociable(w,from))continue;
+      this.crossed.set(pair,this.n);taken.add(a.id);taken.add(b.id);
+      const said=together?this.subject(from,to,w,pair+':'+this.n):undefined;
+      if(said){this.sign(from.id,said.topic);this.later.push({at:this.n+TURN,id:to.id,text:said.reaction});}
+      else{this.sign(from.id,'👋');this.later.push({at:this.n+TURN,id:to.id,text:'👋'});}
+    }
   }
   private encounters(w:DailyWorld){
     if(this.n%20)return;
@@ -240,7 +308,7 @@ export class DailyLife{
       const pair=a.id+'|'+b.id;
       if(this.n-(this.met.get(pair)??-1e9)<300)continue;
       const eager=(x:DailyActor)=>{const f=w.feeling?.(x.id);return f==='content'?1.3:f==='upset'?.3:1;};
-      const chance=Math.max(MEET[w.bond(a.who,b.who)],MEET[w.bond(b.who,a.who)])*eager(a)*eager(b);
+      const chance=Math.max(MEET[w.bond(a.who,b.who)],MEET[w.bond(b.who,a.who)])*eager(a)*eager(b)*(this.sociable(w,a)+this.sociable(w,b))/6;
       // Passing close by is when most talks start.
       if(hash(pair+':'+this.n)>=chance*(near(a.cell,b.cell)<=4?.6:.15))continue;
       taken.add(a.id);taken.add(b.id);this.met.set(pair,this.n);
@@ -272,7 +340,12 @@ export class DailyLife{
       const turn=t.t/TURN;
       if(turn>=t.turns){this.drop(a.id,m);w.cheer(a.id);w.cheer(other.id);return;}
       const speaker=this.mind(turn%2?t.b:t.a),listener=this.mind(turn%2?t.a:t.b);
-      listener.balloon=undefined;this.say(speaker,'dots',TURN);
+      listener.balloon=undefined;
+      // In threes: an opening, a subject, and how it lands.
+      const mine=turn%2?other:a,theirs=turn%2?a:other;
+      if(turn%3===1)t.said=this.subject(mine,theirs,w,m.talk+':'+turn);
+      const sign=turn%3===1?t.said?.topic:turn%3===2?t.said?.reaction:undefined;
+      this.say(speaker,sign?'text':'dots',TURN,sign);
     }
     t.t++;
   }

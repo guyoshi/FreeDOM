@@ -25,7 +25,7 @@ export function withBond(bonds:Bonds,from:string,to:string,id:BondId):Bonds{
   return next;
 }
 export type Taste='favorite'|'liked'|'neutral'|'disliked';
-export type Likes={favorite:string;liked:string[];disliked:string};
+export type Likes={favorite:string;liked:string[];disliked:string|string[]};
 /** How a present goes down: what a resident likes wins over the groups everyone turns down. */
 export type Present=Taste|'junk'|'dull';
 export const presentOf=(likes:Likes|undefined,groups:{junk?:readonly string[];dull?:readonly string[]}|undefined,item:string):Present=>{
@@ -33,5 +33,5 @@ export const presentOf=(likes:Likes|undefined,groups:{junk?:readonly string[];du
   return groups?.junk?.includes(item)?'junk':groups?.dull?.includes(item)?'dull':'neutral';
 };
 export const tasteOf=(likes:Likes|undefined,item:string):Taste=>
-  !likes?'neutral':likes.favorite===item?'favorite':likes.liked.includes(item)?'liked':likes.disliked===item?'disliked':'neutral';
+  !likes?'neutral':likes.favorite===item?'favorite':likes.liked.includes(item)?'liked':[likes.disliked].flat().includes(item)?'disliked':'neutral';
 export const TASTE_REACTION:Record<Taste,string>={favorite:'amou',liked:'gostou',neutral:'aceitou',disliked:'não gostou'};

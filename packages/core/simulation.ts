@@ -85,7 +85,7 @@ export class Simulation{
   readonly rules:Rules;
   private project:Project;private world:World;private queue:TaskQueue;
   private agents:Record<string,Agent>={};private cooldowns:Record<string,number>={};
-  private blocked:Set<string>;private collision:Collision;/** Player-controlled characters never decide on their own. */ readonly manual=new Set<string>();/** Asleep: hunger almost stops. */ readonly asleep=new Set<string>();/** Out in the night with no roof and no fire. */ readonly cold=new Set<string>();/** What rain, work and nights add to or take from the mood. */ readonly moodShift=new Map<string,{shift:number;causes:readonly string[]}>();/** Trade each one worked at since last asked. */ readonly doing=new Map<string,string>();/** Just woken: walks slowly. */ readonly sleepy=new Set<string>();/** Waiting for someone: orders are kept and resume later. */ readonly held=new Set<string>();/** Has tasks from the player: works on without stopping to eat or rest. */ readonly onDuty=new Set<string>();private objects:Map<string,SceneObject>;
+  private blocked:Set<string>;private collision:Collision;/** Player-controlled characters never decide on their own. */ readonly manual=new Set<string>();/** Asleep: hunger almost stops. */ readonly asleep=new Set<string>();/** Out in the night with no roof and no fire. */ readonly cold=new Set<string>();/** What rain, work and nights add to or take from the mood. */ readonly moodShift=new Map<string,{shift:number;causes:readonly string[]}>();/** Trade each one worked at since last asked. */ readonly doing=new Map<string,string>();/** Better or worse at this time of day: tenths of pace. */ readonly hourPace=new Map<string,number>();/** Just woken: walks slowly. */ readonly sleepy=new Set<string>();/** Waiting for someone: orders are kept and resume later. */ readonly held=new Set<string>();/** Has tasks from the player: works on without stopping to eat or rest. */ readonly onDuty=new Set<string>();private objects:Map<string,SceneObject>;
   /** Shared stock (a warehouse): what is produced goes there, and recipes may take from it. */
   private stock?:Stock;
   /** What an item costs and feeds, for free mixes; set by the game that owns the item list. */ worth:Worth=()=>({price:0,food:0});
@@ -650,7 +650,7 @@ export class Simulation{
     const level=trade?this.level(o.assignee!,trade.id):0;
     if(trade)this.doing.set(o.assignee!,trade.id);
     // Tired or hungry: half the pace.
-    const pace=Math.round(10*paceOf(level))+(need&&trustOf(agent.attributes)>=800?2:0)+(need&&this.moodNow(o.assignee!)>=CONTENT?1:0);
+    const pace=Math.round(10*paceOf(level))+(need&&trustOf(agent.attributes)>=800?2:0)+(need&&this.moodNow(o.assignee!)>=CONTENT?1:0)+(need?this.hourPace.get(o.assignee!)??0:0);
     const rate=this.worn(agent,action.id)?Math.ceil(pace*this.rules.wear!.pace/100):pace;
     o.progress+=this.slow(agent)?Math.ceil(rate/2):rate;
     if(o.progress<action.work*10)return;
