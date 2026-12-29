@@ -766,8 +766,8 @@ export class Game{
       const e=map.entities.find(x=>x.id===id);if(!e||!this.livesByRoutine(id,e))return [];
       const mine=open.filter(o=>(o.assignee??o.input.agentId)===id),c=this.sim.condition(id);
       const home=this.sim.homes[id],spot=home?map.objects?.find(o=>o.id===home)??this.builds.filter(b=>'casa-'+b.id===home).map(b=>this.blueprint(b.building)?.house?{x:b.x+HOUSE_PATH[0].x,y:b.y+HOUSE_PATH[0].y}:doorOf(this.areaOf(b)))[0]:undefined;
-      return [{id,who:e.model??id,cell,speed:this.speedOf(id),boost:this.sim.boost(id),ordered:mine.some(o=>!o.auto),
-        free:!mine.length&&!c?.starving&&!c?.exhausted&&id!==this.attended&&!this.changes.frozen.includes('*')&&!this.changes.frozen.includes(id),
+      return [{id,who:e.model??id,cell,speed:this.speedOf(id),boost:this.sim.boost(id),ordered:mine.some(o=>!o.auto)||!!this.duties[id]?.length,
+        free:!mine.length&&!this.duties[id]?.length&&!c?.starving&&!c?.exhausted&&id!==this.attended&&!this.changes.frozen.includes('*')&&!this.changes.frozen.includes(id),
         ...(home&&spot?{home:{cell:{x:spot.x,y:spot.y},building:home.slice(5),...this.bedIn(home.slice(5))}}:{})}];
     });
     let spots=this.spotCache.get(map);if(!spots)this.spotCache.set(map,spots=new Map());
