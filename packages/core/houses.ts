@@ -21,13 +21,14 @@ export const CHOICES:Record<'wall'|'roof'|'door'|'window'|'yard',Choice[]>={
 export const FREE_COLORS=3;
 export type Item={id:string;name:string;price?:number;w:number;h:number;place:'yard'|'floor'|'against'|'hang'|'rug';solid?:boolean;
   /** Filters of the decorating screen. */ groups?:string[];/** Facings: 4 (front, right, back, left) or 2 (front, back). */ turns?:number;
-  /** Listed only once its art file exists. */ needsArt?:boolean};
+  /** Listed only once its art file exists. */ needsArt?:boolean;
+  /** Something to sleep on, and how it is: below 0 leaves one cross in the morning, above 0 glad. */ comfort?:number};
 /** The basic things every game has; each game adds its own in project.settings.houses.items. */
 export const ITEMS:Item[]=[
   {id:'vaso',name:'Vaso',w:1,h:1,place:'yard',solid:true},{id:'arbusto',name:'Arbusto',w:1,h:1,place:'yard',solid:true},
   {id:'banco',name:'Banco',w:1,h:1,place:'yard',solid:true},{id:'lanterna',name:'Lanterna',w:1,h:1,place:'yard',solid:true},
   {id:'correio',name:'Correio',w:1,h:1,place:'yard',solid:true},
-  {id:'cama_simples',name:'Cama',w:1,h:2,place:'floor',solid:true,groups:['Quarto']},{id:'mesa_pequena',name:'Mesa',w:1,h:1,place:'floor',solid:true,groups:['Sala','Cozinha']},
+  {id:'cama_simples',name:'Cama',comfort:150,w:1,h:2,place:'floor',solid:true,groups:['Quarto']},{id:'mesa_pequena',name:'Mesa',w:1,h:1,place:'floor',solid:true,groups:['Sala','Cozinha']},
   {id:'cadeira',name:'Cadeira',w:1,h:1,place:'floor',solid:true,groups:['Sala','Cozinha'],turns:4},{id:'bau',name:'Baú',w:1,h:1,place:'floor',solid:true,groups:['Quarto','Sala']},
   {id:'fogao',name:'Fogão a lenha',w:1,h:1,place:'against',solid:true,groups:['Cozinha']},{id:'armario',name:'Armário',w:2,h:1,place:'against',solid:true,groups:['Quarto','Cozinha']},
   {id:'quadro',name:'Quadro',w:1,h:1,place:'hang',groups:['Enfeites']},
@@ -83,6 +84,7 @@ const useSchema=z.strictObject({item:z.string().min(1).max(80),count:z.number().
 const itemSchema=z.strictObject({id:z.string().regex(/^[a-z0-9_]+$/).max(80),name:z.string().min(1).max(80),
   w:z.number().int().min(1).max(4),h:z.number().int().min(1).max(4),place:z.enum(['yard','floor','against','hang','rug']),
   /** Filters of the decorating screen. */ groups:z.array(z.enum(['Quarto','Sala','Cozinha','Banheiro','Enfeites'])).max(5).optional(),
+  /** Something to sleep on: below 0 leaves one cross in the morning, above 0 glad. */ comfort:z.number().int().min(-1000).max(1000).optional(),
   price:amount.optional(),/** Drawn facings, for things that turn. */ turns:z.union([z.literal(2),z.literal(4)]).optional()});
 /** A wall paper or floor of the game: a new one, or a basic one (same id) with another name or price.
  * Its picture is media/art/casas/parede_interna_<id>.png or piso_<id>.png; a new one is listed once that file exists. */

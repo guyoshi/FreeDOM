@@ -33,7 +33,14 @@ export type HudPerson={id:string;name:string;portrait?:string;activity:string;pr
   /** Projects with needs on: shares from 0 to 1. */
   condition?:{energy:number;food:number;mood:number;trust:number;hungry:boolean;tired:boolean;starving:boolean;exhausted:boolean;resting:boolean};
   /** Names of what the character lacks for its task. */
-  missing?:string[]};
+  missing?:string[];
+  /** What the player asked for, first to last, and how many fit. */
+  tasks?:HudTask[];slots?:number;
+  /** Letting it stop to eat or rest: worth offering now, or already on. */
+  pause?:{ready:boolean;on:boolean}};
+export type HudTask={id:number;name:string;/** Item whose picture stands for it, or a drawn icon. */ item?:string;glyph?:keyof typeof icons;
+  /** Pieces left; absent in an open-ended job. */ left?:number;progress:number;stuck?:'bag'|'food'|'sleep'|'missing';resting?:boolean};
+const STUCK={bag:['🎒','Mochila cheia'],food:['🍞','Com fome'],sleep:['💤','Precisa descansar'],missing:['❗','Falta algo']} as const;
 export type HudHost={
   /** Residents' houses: what each one looks like and holds. */
   houses?:HouseHost;
@@ -63,6 +70,8 @@ export type HudHost={
   /** Enable the shared map-placement mode. */
   canPlace?:boolean;
   people:()=>HudPerson[];
+  /** The tasks of a character: do one first, move it, cancel it, let the character stop for a while, and show where one is. */
+  tasks?:{move:(who:string,task:number,to:number)=>void;cancel:(who:string,task:number)=>void;pause:(who:string,on:boolean)=>void;/** Free until told to go on. */ release:(who:string)=>void;show:(who:string,task:number|undefined)=>void};
   /** Top left of the cell a character is drawn on, and the cell size, inside the HUD's parent. */
   anchor:(id:string)=>{x:number;y:number;cell:number}|undefined;
   clock:()=>{day:number;hour:number;sky?:string;/** Date on the game's calendar, and a line more about it (season, year). */ date?:string;dateHint?:string};
@@ -318,12 +327,19 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   };
   const people=()=>{
     const all=host.people(),busy=(p:HudPerson)=>p.progress!==undefined&&p.progress>0;
-    const list=all.filter(p=>filter==='all'||(filter==='busy')===busy(p));
+    const list=all.filter(p=>filter==='all'||(filter==='busy')===busy(p)),paused=(p:HudPerson)=>!!p.pause?.on;
+    const working=all.filter(p=>p.tasks?.length&&!paused(p)),waiting=all.filter(p=>p.tasks?.length&&paused(p));
+    // One that cannot go on yet does not keep the others from it.
+    const each=(who:HudPerson[],run:(id:string)=>void)=>guard(()=>{let failed:unknown;for(const p of who)try{run(p.id);}catch(e){failed=e;}if(failed)throw failed;});
+    const allButton=(name:string,glyph:'pause'|'play',who:HudPerson[],run:(id:string)=>void)=>{const b=button('gh-square',name,()=>each(who,run),icon(glyph,22));b.disabled=!who.length;return b;};
+    const need=(emoji:string,name:string,value:number)=>{const n=span('gh-mini',emoji,bar(value,7));n.title=name+' '+Math.round(value*100)+'%';n.classList.toggle('low',value<.25);return n;};
     return windowBox(`${people_} · ${all.length}`,
       tabs([['all','Todos'],['busy','Trabalhando'],['free','Livres']],filter,id=>{filter=id;}),
+      host.tasks?div('gh-all',allButton('Liberar todos','pause',working,id=>host.tasks!.release(id)),allButton('Todos continuam as tarefas','play',waiting,id=>host.tasks!.pause(id,false))):null,
       div('gh-list',...list.map(p=>{
         const row=div('gh-row',face(p),span('gh-who',p.name,icon(mood(p),20),p.talks?talkBadge(p,14):null),icon(busy(p)?'sprout':'moon',24,'var(--gk-good-dark)'),
-          div('gh-doing',span('',p.activity),busy(p)?bar(p.progress!,7):null),
+          div('gh-doing',span('',p.activity),p.condition?div('gh-needs',need('🍞','Fome',p.condition.food),need('💤','Energia',p.condition.energy)):null),
+          !host.tasks||!p.tasks?.length?null:paused(p)?button('gh-square on','Continuar as tarefas de '+p.name,()=>guard(()=>host.tasks!.pause(p.id,false)),icon('play',22)):button('gh-square','Liberar '+p.name,()=>guard(()=>host.tasks!.release(p.id)),icon('pause',22)),
           button('gh-square','Ver no mapa',()=>{screen=undefined;host.select(p.id);render();},icon('pin',22)),
           button('gh-square','Dar ordem',()=>order(p.id),icon('flag',22)));
         const sheetButton=row.firstElementChild as HTMLElement;sheetButton.setAttribute('role','button');sheetButton.tabIndex=0;sheetButton.onclick=()=>open('person',p.id);
@@ -502,17 +518,43 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   };
   let drawn='',keyboard=false;
   const pour=createPour({train:(id,trade,n)=>host.train?.(id,trade,n)??0,training:id=>host.training?.(id),done:()=>{drawn='';render();}});
+  /** The task whose buttons are open, and the one being pressed or dragged. */
+  let taskPick=0,taskPress:{who:string;id:number;x:number;y:number;moved:boolean;el:HTMLElement}|undefined;
+  const pickTask=(who:string,id:number)=>{taskPick=id;host.tasks?.show(who,id||undefined);drawn='';render();};
+  /** One task as a round (being done) or a square (waiting) with its picture. */
+  const taskSlot=(who:string,t:HudTask,first:boolean,active:boolean)=>{
+    const why=first&&t.stuck?STUCK[t.stuck]:undefined,mark=why?.[0]??(t.resting&&first?'⏸':t.left===undefined?'↻':t.left>1?String(t.left):'');
+    const b=button('gh-task'+(first?' now':'')+(why?' stuck':'')+(taskPick===t.id&&active?' picked':''),t.name+(t.left&&t.left>1?` (${t.left})`:'')+(why?': '+why[1]:''),()=>{},
+      span('gh-task-art',t.item?itemArt(t.item):icon(t.glyph??'check',26,'var(--gk-good-dark)')),...(mark?[span('gh-badge',mark)]:[]));
+    b.dataset.task=String(t.id);if(first)b.style.setProperty('--p',String(t.progress));
+    if(!active){b.disabled=true;return b;}
+    // Enter or a controller; the pointer is followed below, since the card may be rebuilt under it.
+    b.onclick=e=>{if(e.detail===0)pickTask(who,taskPick===t.id?0:t.id);};
+    b.addEventListener('pointerdown',e=>{if(e.button)return;e.preventDefault();taskPress={who,id:t.id,x:e.clientX,y:e.clientY,moved:false,el:b};});
+    return b;
+  };
+  const askMore=()=>{if((host.people().find(p=>p.id===host.selected())?.tasks?.length??0)>=(host.people()[0]?.slots??3)){shake();return;}ordering=host.selected()!;taskPick=0;render();};
+  const shake=()=>{for(const n of Array.from(root.querySelectorAll('.gh-task')))n.animate([0,-5,5,-4,4,0].map(x=>({translate:x+'px 0'})),{duration:400});};
+  const dropTask=(e:PointerEvent)=>{
+    const press=taskPress;if(!press)return;taskPress=undefined;press.el.style.translate='';press.el.classList.remove('dragged');
+    if(!press.moved){pickTask(press.who,taskPick===press.id?0:press.id);return;}
+    const slots=Array.from(card.querySelectorAll<HTMLElement>('.gh-task[data-task]')),centre=(n:HTMLElement)=>{const r=n.getBoundingClientRect();return r.left+r.width/2;};
+    const to=slots.filter(n=>n!==press.el&&centre(n)<e.clientX).length;
+    guard(()=>host.tasks!.move(press.who,press.id,to));drawn='';render();
+  };
   const render=()=>{
+    if(taskPress)return;
     // While points are going in, the bar is redrawn in place: rebuilding the screen would let go of the button.
     if(pour.active())return;
     const {day,hour,sky,date,dateHint}=host.clock(),store=host.store(),list=host.people(),/* A dialogue has the screen: the character's card steps aside. */selected=host.blocked()&&screen!=='shop'?undefined:list.find(p=>p.id===host.selected());
+    if(taskPick&&!selected?.tasks?.some(t=>t.id===taskPick)){taskPick=0;host.tasks?.show('',undefined);}
     if(ordering&&ordering!==selected?.id){ordering='';orderOptions=[];orderStatus='';}
     const time=`${String(Math.floor(hour)).padStart(2,'0')}:${String(Math.floor(hour%1*6)*10).padStart(2,'0')}`;
     // Rebuild only on change, so clicks and focus are not lost every turn.
     if(giving&&!store.inventory[giving])giving='';
-    const state=JSON.stringify([screen==='shop'&&shopTab==='home'?artVersion:0,host.people().map(p=>p.points),person?host.training?.(person):0,screen==='map'?[mapView,host.map?.places().map(p=>p.id+p.x+','+p.y+p.name+p.detail)]:0,shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,bagSide,ordering,placing,orderOptions.map(o=>o.label),orderStatus,notice,store,day,date,time,host.night&&[host.night.ready(),host.night.running()],host.paused(),host.speed(),selected?.id,selected?.important,selected?.activity,selected?.progress,selected?.missing,selected?.condition&&[Math.round(selected.condition.food*50),Math.round(selected.condition.energy*50),selected.condition.hungry,selected.condition.tired,selected.condition.starving,selected.condition.exhausted],
+    const state=JSON.stringify([screen==='shop'&&shopTab==='home'?artVersion:0,host.people().map(p=>p.points),person?host.training?.(person):0,screen==='map'?[mapView,host.map?.places().map(p=>p.id+p.x+','+p.y+p.name+p.detail)]:0,shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,bagSide,ordering,placing,orderOptions.map(o=>o.label),orderStatus,notice,store,day,date,time,host.night&&[host.night.ready(),host.night.running()],host.paused(),host.speed(),selected?.id,selected?.important,selected?.activity,Math.round((selected?.progress??0)*20),selected?.missing,taskPick,selected?.pause,selected?.tasks?.map(t=>({...t,progress:Math.round(t.progress*20)})),selected?.condition&&[Math.round(selected.condition.food*50),Math.round(selected.condition.energy*50),selected.condition.hungry,selected.condition.tired,selected.condition.starving,selected.condition.exhausted],
       screen==='settings'?settingsState():screen==='keys'?keysState():(screen==='house'||screen==='room'||decorating)&&host.houses?houseState(host.houses,person||decorating)+decorating:'',playerPrefs().uiScale,
-      screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50)),p.inventory]):list.length,screen==='bag'?list.find(p=>p.id===person)?.bag:0,screen==='cook'?recipeId:'',screen==='recycle'?[host.recycling?.view(person),qty]:0,marked,picked,giving,gift,giveAmount,screen==='bag'?list.find(p=>p.id===person)?.bag?.map(i=>i.locked):0]);
+      screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50)),p.inventory,p.pause,p.tasks?.length]):list.length,screen==='bag'?list.find(p=>p.id===person)?.bag:0,screen==='cook'?recipeId:'',screen==='recycle'?[host.recycling?.view(person),qty]:0,marked,picked,giving,gift,giveAmount,screen==='bag'?list.find(p=>p.id===person)?.bag?.map(i=>i.locked):0]);
     if(state===drawn)return;drawn=state;
     const active=document.activeElement as HTMLElement|null;
     if(active&&layer.contains(active))focusKey=active.dataset.key??active.getAttribute('aria-label')??'';
@@ -534,7 +576,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       const busy=(selected.progress??0)>0,best=[...selected.skills].sort((a,b)=>b.xp-a.xp)[0];
       card.replaceChildren(
         div('gh-between',span('gh-cardname',selected.name,icon(mood(selected),24),host.rename?button('gh-rename','Renomear',()=>askRename(selected.id,selected.name),'✎'):null),span('gh-level',icon(trades.find(t=>t[0]===best?.id)?.[2]??'sprout',22,'var(--gk-good-dark)'),String(best?.level??0))),
-        div('gh-activity',div('gh-row2',icon(busy?'sprout':'basket',30,'var(--gk-good-dark)'),span('gh-act',selected.activity)),bar(selected.progress??0)),
+        ...(selected.tasks?.length?[div('gh-tasks',...selected.tasks.map((t,i)=>taskSlot(selected.id,t,!i,true)),
+          ...Array.from({length:Math.max(0,(selected.slots??3)-selected.tasks.length)},(_,i)=>i?span('gh-task free'):button('gh-task add','Nova ordem',askMore,icon('plus',24))),
+          (()=>{const at=selected.tasks!.findIndex(t=>t.id===taskPick);if(at<0)return null;
+            const run=(fn:()=>void)=>()=>{guard(fn);pickTask(selected.id,0);};
+            const pop=div('gh-task-pop',at?button('gh-task-act go','Fazer agora',run(()=>host.tasks!.move(selected.id,taskPick,0)),icon('bolt',22)):null,
+              button('gh-task-act no','Cancelar tarefa',run(()=>host.tasks!.cancel(selected.id,taskPick)),icon('close',22,'#c0392b')));
+            pop.style.setProperty('--at',String(at));return pop;})())]:[div('gh-row2',div('gh-activity gh-grow',div('gh-row2',icon(busy?'sprout':'basket',30,'var(--gk-good-dark)'),span('gh-act',selected.activity)),bar(selected.progress??0)),button('gh-task add','Nova ordem',askMore,icon('plus',24)))]),
         ...(selected.condition?[
           div('gh-between',span('','Fome'),div('gh-grow',bar(selected.condition.food,8))),
           div('gh-between',span('','Energia'),div('gh-grow',bar(selected.condition.energy,8)))]:[]),
@@ -542,12 +590,14 @@ export function mountHud(parent:HTMLElement,host:HudHost){
           ...(selected.condition?.exhausted?['Exausto: precisa descansar']:selected.condition?.tired?['Está cansado']:[]),
           ...(selected.missing?.length?['Precisa de: '+selected.missing.join(', ')]:[])].map(text=>div('gh-line small',text)),
         ...(selected.condition?.hungry&&host.exchange?[button('gh-pill yellow','Dar comida',()=>open('inventory'),'Dar comida')]:[]),
-        div('gh-four gh-five',button('gh-act4 on','Ordem',()=>{ordering=selected.id;render();},icon('flag',26)),
+        ...(selected.pause&&(selected.pause.on||selected.pause.ready)&&selected.tasks?.length?[(on=>{
+          const hungry=selected.condition?.hungry,name=on?'Continuar as tarefas':hungry?'Deixar comer':'Deixar descansar';
+          return button('gh-pill yellow',name,()=>guard(()=>host.tasks!.pause(selected.id,!on)),on?icon('play',18):hungry?'🍞':'💤',' '+name);})(selected.pause.on)]:[]),
+        div('gh-four',
           off(button('gh-act4','Rotina',()=>{},icon('calendar',26))),
           button('gh-act4','Ficha',()=>open('person',selected.id),icon('card',26)),
           button('gh-act4','Mochila',()=>open('bag',selected.id),icon('bag',26)),
-          selected.talks?button('gh-act4'+(selected.important?' important':''),selected.important?'Conversar (importante)':'Conversar',()=>{const id=selected.id;host.release();host.talk(id);},icon('chat',26)):off(button('gh-act4','Conversar',()=>{},icon('chat',26)))),
-        div('gh-four gh-five caption',span('','Ordem')));
+          selected.talks?button('gh-act4'+(selected.important?' important':''),selected.important?'Conversar (importante)':'Conversar',()=>{const id=selected.id;host.release();host.talk(id);},icon('chat',26)):off(button('gh-act4','Conversar',()=>{},icon('chat',26)))));
     }
     banner.hidden=confirm.hidden=!placing&&!giving&&(!ordering||!selected);
     if(giving)banner.hidden=true;
@@ -559,7 +609,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       confirm.replaceChildren(button('gh-ok','Cancelar colocação',()=>{placing='';render();},icon('close',24,'#fff'),'Cancelar'));
     }
     if(selected&&ordering){
-      banner.replaceChildren(face(selected,40),selected.name,icon('flag',22),button('gh-cancel keys-only','Cancelar ordem',()=>{ordering='';orderOptions=[];orderStatus='';render();},icon('close',18)));
+      banner.replaceChildren(face(selected,40),selected.name,
+        ...(selected.tasks??[]).map((t,i)=>taskSlot(selected.id,t,!i,false)),(o=>span('gh-task next',o?.tool?itemArt(o.tool):icon(o?.glyph??'plus',20)))(orderOptions.length===1?orderOptions[0]:undefined),button('gh-cancel keys-only','Cancelar ordem',()=>{ordering='';orderOptions=[];orderStatus='';render();},icon('close',18)));
       confirm.replaceChildren(...(orderOptions.length||orderStatus?[...(orderStatus?[span('gh-grow',orderStatus)]:[]),...orderOptions.map(orderButton)]:[span('gh-ok',span('gh-key light','A'),icon('check',24,'#fff'))]),button('gh-ok','Cancelar ordem',()=>{ordering='';orderOptions=[];orderStatus='';render();},span('gh-key light','B'),icon('close',24,'#fff')));
     }
     layer.hidden=!screen;layer.classList.toggle('frosted',screen==='shelter'||screen==='pause'||screen==='settings'||screen==='keys'||screen==='house'||screen==='room');
@@ -651,7 +702,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       }
       else if(screen==='inventory')open('warehouse');
       else if(screen==='warehouse')markAll();
-      else if(!screen&&host.selected()){ordering=host.selected()!;render();}
+      else if(!screen&&host.selected())askMore();
       return;
     }
     if(action==='prev'||action==='next'){turnTab(action==='next'?1:-1);return;}
@@ -662,6 +713,10 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(action==='up')steer(0,-1);else if(action==='down')steer(0,1);else if(action==='left')steer(-1,0);else if(action==='right')steer(1,0);
   };
     const abort=new AbortController();
+  addEventListener('pointermove',e=>{const p=taskPress;if(!p)return;const x=e.clientX-p.x;
+    if(!p.moved&&Math.hypot(x,e.clientY-p.y)<8)return;p.moved=true;p.el.classList.add('dragged');p.el.style.translate=x/scale+'px 0';},{signal:abort.signal});
+  addEventListener('pointerup',dropTask,{signal:abort.signal});
+  addEventListener('pointercancel',()=>{if(!taskPress)return;taskPress.el.style.translate='';taskPress=undefined;drawn='';render();},{signal:abort.signal});
   addEventListener('pointerup',still,{signal:abort.signal});addEventListener('pointercancel',still,{signal:abort.signal});
   addEventListener('keydown',()=>{keyboard=true;},{signal:abort.signal,capture:true});
   // Right click puts down what is in hand, or gives up the placement or order being chosen.

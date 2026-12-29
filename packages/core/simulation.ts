@@ -71,11 +71,13 @@ export const TIRED_ENERGY=100,MIN_WAIT=200,MAX_WAIT=400;
 export const RUN=1.9;
 export const skillLevel=(xp:number)=>Math.floor(xp/5);
 export const WALK_SKILL='caminhada',LONG_WALK=60;
+/** How cross one stays while there is nowhere to rest. */
+const CROSS=300;
 export class Simulation{
   readonly rules:Rules;
   private project:Project;private world:World;private queue:TaskQueue;
   private agents:Record<string,Agent>={};private cooldowns:Record<string,number>={};
-  private blocked:Set<string>;private collision:Collision;/** Player-controlled characters never decide on their own. */ readonly manual=new Set<string>();/** Asleep: hunger almost stops. */ readonly asleep=new Set<string>();/** Just woken: walks slowly. */ readonly sleepy=new Set<string>();/** Waiting for someone: orders are kept and resume later. */ readonly held=new Set<string>();private objects:Map<string,SceneObject>;
+  private blocked:Set<string>;private collision:Collision;/** Player-controlled characters never decide on their own. */ readonly manual=new Set<string>();/** Asleep: hunger almost stops. */ readonly asleep=new Set<string>();/** Just woken: walks slowly. */ readonly sleepy=new Set<string>();/** Waiting for someone: orders are kept and resume later. */ readonly held=new Set<string>();/** Has tasks from the player: works on without stopping to eat or rest. */ readonly onDuty=new Set<string>();private objects:Map<string,SceneObject>;
   /** Shared stock (a warehouse): what is produced goes there, and recipes may take from it. */
   private stock?:Stock;
   /** What each edible item restores; set by the game that owns the item list. */ foods:Record<string,{attribute:string;delta:number}[]>={};
@@ -120,13 +122,18 @@ export class Simulation{
   /** Benches, and anything else that offers the rest action (the campfire). */
   private restSpot(o:{type:string}){const n=this.rules.needs!;return o.type===n.rest.objectType||!!this.rules.objectTypes.find(t=>t.id===o.type)?.interactions.some(i=>i.id===n.rest.interaction);}
   private slow(a:Agent){const n=this.rules.needs;return !!n&&(this.share(a,n.energy)<LOW||this.share(a,n.food)<LOW);}
-  /** Why this character will not take on work now. */
-  private refusal(id:string){
-    const a=this.agents[id];if(a.states.starving)return 'com muita fome. Dê comida primeiro.';if(!a.states.exhausted)return '';
+  /** Why this character will not take on work now; empty when it will. */
+  refusal(id:string){
+    const a=this.agents[id];if(a.states.starving)return 'com muita fome. Dê comida primeiro.';
+    if(!a.states.exhausted)return this.homeless(id)?'cansado e sem lugar para descansar. Construa um banco ou uma cama.':'';
     const places=this.rules.needs?this.restPlaces(id):[];
     return !places.length?'exausto e sem lugar para descansar. Construa um banco ou uma cama.':
       places.some(o=>this.freeToRest(o,id))?'exausto. Deixe descansar primeiro.':'exausto, e os lugares de descanso estão ocupados.';
   }
+  /** Tired, and there is nothing at all on the map for it to rest on. */
+  private homeless(id:string){const n=this.rules.needs;return !!n&&this.share(this.agents[id],n.energy)<LOW&&!this.restPlaces(id).length;}
+  /** There is something it may rest on, taken or not. */
+  canRest(id:string){return !this.rules.needs||this.restPlaces(id).length>0;}
   /** Where this character may rest, taken or not. */
   private restPlaces(id:string){return [...this.objects.values()].filter(o=>this.restSpot(o)&&this.open(o,id));}
   /** Nobody else is on it or on the way to it. */
@@ -156,7 +163,6 @@ export class Simulation{
   private needsTick(){
     const n=this.rules.needs!,tick=this.world.snapshot().tick;
     const rule=(id:string)=>this.rules.attributes.find(r=>r.id===id)!,energy=rule(n.energy),food=rule(n.food);
-    const bench=(agentId:string)=>[...this.objects.values()].some(o=>this.restSpot(o)&&this.open(o,agentId)&&(!this.queue.reservedBy(o.id)||this.queue.activeFor(agentId)?.input.kind==='interact'));
     for(const [id,a] of Object.entries(this.agents)){
       const change=(r:typeof energy,by:number)=>{a.attributes[r.id]=Math.max(0,Math.min(r.max,(a.attributes[r.id]??r.initial)+by));};
       const o=this.queue.activeFor(id),resting=!!o&&this.isRest(o.input),working=!!o&&!resting&&o.progress>0,walking=!!o&&!resting&&!working&&!o.waited;
@@ -166,8 +172,8 @@ export class Simulation{
       change(food,spend(tick,(trait?.food??100)/100*(this.asleep.has(id)?.25:1)*(1+Math.max(0,effort-1)*.25))*food.perTick);
       // The bar stops while the character is on the way to rest, so a far bench costs nothing.
       if(!resting)change(energy,spend(tick,(working?effort:walking?.5:.25)*(trait?.energy??100)/100)*energy.perTick);
-      // Exhausted with nowhere to sit: recovers slowly where it stands.
-      if(a.states.exhausted&&!resting&&!bench(id))change(energy,Math.ceil(energy.max/600));
+      // Tired with nothing to rest on: stays on its feet and gets no better, only crosser, until there is something.
+      if(this.homeless(id))a.attributes.upset=Math.max(a.attributes.upset??0,CROSS);
       for(const name of ['cheer','upset'] as const)if(a.attributes[name])a.attributes[name]--;
       const stop=(state:'starving'|'exhausted',trust:number,upset:number)=>{
         a.states[state]='1';addTrust(a.attributes,trust);addFeeling(a.attributes,'upset',upset);
@@ -307,11 +313,13 @@ export class Simulation{
     return Object.entries(a.inventory).filter(([item,n])=>n>0&&this.foods[item]?.some(e=>e.attribute===attribute&&e.delta>0))
       .map(([item,count])=>({item,free:count-(a.locked?.[item]??0),delta:this.foods[item].find(e=>e.attribute===attribute)!.delta}));
   }
-  /** A hungry character eats its own free food, the simplest first. */
+  /** Doing what the player asked. Seeing to its needs waits until that is over. */
+  private atWork(id:string){return this.onDuty.has(id)||this.queue.orders.some(o=>!o.auto&&(o.status==='active'||o.status==='queued')&&(o.assignee??o.input.agentId)===id&&o.input.kind!=='move'&&!this.isRest(o.input));}
+  /** A hungry character eats its own free food, the simplest first; never in the middle of a task. */
   private snack(){
     for(const [agentId,a] of Object.entries(this.agents)){
       this.clampLocks(a);
-      if(a.eating||this.manual.has(agentId)||this.held.has(agentId))continue;
+      if(a.eating||this.manual.has(agentId)||this.held.has(agentId)||this.atWork(agentId))continue;
       const need=this.appetite(a);if(!need)continue;
       const meal=this.meals(a,need).filter(m=>m.free>0).sort((x,y)=>x.delta-y.delta||(x.item<y.item?-1:1))[0];
       if(meal)this.eat(agentId,meal.item,this.foods[meal.item]);
@@ -449,17 +457,17 @@ export class Simulation{
     for(const o of [...this.queue.orders])
       if(o.auto&&o.status==='queued'&&o.input.kind==='interact'&&(this.cooldowns[o.input.objectId]||this.queue.reservedBy(o.input.objectId)))this.queue.cancel(o.seq);
     for(const [agentId,a] of Object.entries(this.agents).sort(([x],[y])=>x<y?-1:1)){
-      if(this.manual.has(agentId)||this.held.has(agentId)||this.queue.hasOpenFor(agentId))continue;
+      if(this.manual.has(agentId)||this.held.has(agentId)||this.onDuty.has(agentId)||this.queue.hasOpenFor(agentId))continue;
       const position=this.world.snapshot().entities.find(e=>e.id===agentId)!;
       const wants=[...this.rules.autonomy].sort((x,y)=>y.priority-x.priority);
       const n=this.rules.needs;
       if(n&&(a.states.exhausted||this.share(a,n.energy)<LOW)){
         const distance=(o:Point)=>Math.abs(o.x-position.x)+Math.abs(o.y-position.y);
         const bench=[...this.objects.values()].filter(o=>this.restSpot(o)&&this.open(o,agentId)&&!this.queue.reservedBy(o.id)&&!this.queue.orders.some(q=>q.status==='queued'&&q.input.kind==='interact'&&q.input.objectId===o.id))
-          .sort((x,y)=>Number(y.id===this.homes[agentId])-Number(x.id===this.homes[agentId])||distance(x)-distance(y)||(x.id<y.id?-1:1))[0];
+          .sort((x,y)=>distance(x)-distance(y)||(x.id<y.id?-1:1))[0];
         if(bench){this.queue.add({kind:'interact',agentId,objectId:bench.id,interaction:n.rest.interaction,priority:60},true);continue;}
       }
-      if(n&&!a.eating&&!this.asleep.has(agentId)&&!this.refusal(agentId)&&this.share(a,n.food)<PECKISH&&!this.meals(a,n.food).some(m=>m.free>0)&&this.forage(agentId,a,position,n.food))continue;
+      if(n&&!a.eating&&!this.asleep.has(agentId)&&!a.states.exhausted&&this.share(a,n.food)<PECKISH&&!this.meals(a,n.food).some(m=>m.free>0)&&this.forage(agentId,a,position,n.food))continue;
       for(const rule of wants){
         // Food is foraged above and rest is the bench.
         if(n&&(rule.attribute===n.food||rule.attribute===n.energy)||this.refusal(agentId))continue;

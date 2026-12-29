@@ -3,6 +3,9 @@
 ## Propósito
 O usuário dirige a criação; a IA programa apenas o que ainda não é possível montar com ferramentas. O criador não deve precisar escrever código. Foco humano: cenário, narrativa, eventos, arte, personagens e regras de design.
 
+## Onde cada coisa mora (regra do criador, 29/12/2026)
+Tudo do jogo fica na pasta do jogo (`Projects/<id>/`, ex.: arte, sons em `media/`, docs, o `.freedom.json`). Tudo público da engine fica no FreeDOM (`packages/`, `public/`, `docs/`). Não misturar: som/arte de um jogo específico nunca vai para `public/` da engine, e sistema reutilizável nunca nasce dentro da pasta de um jogo.
+
 ## Assinatura nos commits (regra do criador, 29/12/2026)
 Toda IA assina o que publica no GitHub no fim da mensagem do commit: Oráculo/Muse usa `[Oráculo]`. Assim outra IA sabe quem fez cada modificação. Autor do commit continua sendo o criador.
 

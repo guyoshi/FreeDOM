@@ -67,7 +67,7 @@ test('each character can get tired and hungry at its own pace',()=>{
 test('the refusal of an exhausted character tells whether there is somewhere to rest',()=>{
   const ask=(s:Simulation)=>()=>s.order({kind:'interact',agentId:'ana',objectId:'pedra',interaction:'mine',priority:100});
   const bare=structuredClone(project);bare.scene.objects=bare.scene.objects.filter(o=>o.id==='pedra');
-  const none=new Simulation(bare,rules(1500,3));ask(none)();run(none,6);
+  const none=new Simulation(bare,rules(1500,3));run(none,1);
   assert.throws(ask(none),/sem lugar para descansar/);assert.equal(none.condition('ana')!.nowhereToRest,true);
   const some=new Simulation(project,rules(1500,3));ask(some)();run(some,6);
   assert.throws(ask(some),/Deixe descansar/);assert.equal(some.condition('ana')!.nowhereToRest,false);

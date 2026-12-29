@@ -25,6 +25,28 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh .gh-act4{height:52px;border-radius:12px;border:2px solid var(--gk-ink);background:#fff;display:flex;align-items:center;justify-content:center}
 .gh .gh-act4.on{background:var(--gk-accent)}
 .gh-four.caption{margin-top:-4px;text-align:center;font:800 14px Nunito,sans-serif}
+.gh .gh-row2>.gh-task.add{width:52px;height:52px}
+/* What a resident was asked to do: the first one round, with a ring that fills; the others square. */
+.gh-tasks{position:relative;display:flex;gap:12px;align-items:center;height:66px}
+.gh .gh-task{position:relative;flex:none;width:58px;height:58px;padding:0;box-sizing:border-box;display:flex;align-items:center;justify-content:center;background:#fff;border:2px solid var(--gk-ink);border-radius:14px;touch-action:none}
+.gh .gh-task.now{--p:0;width:66px;height:66px;border-radius:50%;background:radial-gradient(closest-side,#fff 74%,transparent 76%),conic-gradient(#3fa85a calc(var(--p) * 1turn),#e4ded0 0)}
+.gh .gh-task.stuck{border-color:#e7433a;background:radial-gradient(closest-side,#fff 74%,#e7433a 76%)}
+.gh .gh-task.add,.gh .gh-task.free,.gh .gh-task.next{border-style:dashed;background:#efe6cf}
+.gh .gh-task.picked{box-shadow:0 0 0 4px var(--gk-accent)}
+.gh .gh-task.dragged{z-index:3;opacity:.85}
+.gh .gh-task:disabled{opacity:1}
+.gh-task-art{display:flex;pointer-events:none}
+.gh .gh-task .gh-item-art{width:34px;height:34px}
+.gh-task-pop{position:absolute;z-index:4;top:70px;left:calc(33px + var(--at) * 74px);transform:translateX(-50%);display:flex;gap:6px;padding:5px;background:var(--gk-ink);border-radius:999px}
+.gh .gh-task-act{width:42px;height:42px;padding:0;border:0;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.gh .gh-task-act.go{background:var(--gk-accent)}
+.gh .gh-banner .gh-task{width:40px;height:40px;border-radius:11px}
+.gh .gh-banner .gh-task.now{width:44px;height:44px;border-radius:50%}
+.gh .gh-banner .gh-task .gh-item-art{width:24px;height:24px}
+/* Something it badly wants to say. */
+.gh .gh-act4.important{background:var(--gk-accent);animation:gh-call 1.4s ease-in-out infinite}
+.gh .gh-act4.important::after{width:14px;height:14px}
+@keyframes gh-call{50%{box-shadow:0 0 0 4px #ffe58a}}
 .gh-banner{position:absolute;left:20px;top:80px;display:flex;gap:12px;align-items:center;padding:5px 18px 5px 6px;background:var(--gk-accent);border:3px solid var(--gk-ink);border-radius:999px;font:600 20px Fredoka,sans-serif}
 .gh-confirm{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);z-index:2;width:200px;display:flex;justify-content:center;gap:30px;padding:8px 0;background:var(--gk-ink);border-radius:999px;pointer-events:auto}
 .gh-ok{display:flex;gap:8px;align-items:center}
@@ -49,6 +71,14 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh-badge{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:none;border-radius:50%;border:2px solid var(--gk-ink);background:var(--gk-accent)}
 .gh-badge.big{width:28px;height:28px}
 .gh-doing{flex:1;display:flex;flex-direction:column;gap:4px;font:800 15px Nunito,sans-serif}
+.gh-who .gh-badge{position:static}
+.gh-needs{display:flex;gap:12px}
+.gh-mini{display:flex;flex:1;gap:5px;align-items:center;font-size:13px}
+.gh-mini .gh-track{flex:1}
+.gh-mini.low .gh-track>div{background:#e7433a}
+.gh-all{display:flex;gap:8px;justify-content:flex-end;margin:8px 0}
+.gh .gh-square.on{background:var(--gk-accent)}
+.gh .gh-square:disabled{opacity:.4}
 .gh .gh-square{width:44px;height:44px;flex:none;border-radius:12px;border:2px solid var(--gk-ink);background:#fff;display:flex;align-items:center;justify-content:center}
 .gh-id{display:flex;flex-direction:column;gap:3px}
 .gh-nameline{display:flex;gap:8px;align-items:center;font:600 28px Fredoka,sans-serif}

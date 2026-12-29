@@ -244,6 +244,8 @@ export function simView(app:App):Node[]{
   /** Hunger and tiredness come before any other balloon. */
   const alertOf=(id:string)=>{
     const c=game!.sim.condition(id);if(!c)return undefined;
+    // No bed, no bench: on its feet all night, and cross about it.
+    if(game!.sleepless(id))return ['need:angry','need:tired'].map(item=>({item,count:1}));
     const icons=[...(c.starving||c.exhausted?['need:angry']:[]),...(c.hungry?['need:food']:[]),...(c.tired||c.resting?['need:tired']:[])];
     return icons.length?icons.map(item=>({item,count:1})):undefined;
   };
@@ -394,7 +396,7 @@ export function simView(app:App):Node[]{
   };
   const draw=(seconds=0,force=true)=>{crabsAtDawn();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),/* The whole opening, sea and camp, happens at night; afterwards the sky dawns into the game's hour. */light=intro?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow();if(!sea)rainNow();if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?Math.round(parseInt(light.slice(1,3),16)/32):'',playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
     repaint++;surfaceMark.reset();aboveMark.reset();
-    const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[...plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:false,overheads:false,selected,held:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,sun:doc.project.settings?.sky?.dayNight&&!intro?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
+    const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[...plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected,held:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,sun:doc.project.settings?.sky?.dayNight&&!intro?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
   let ambient='',repaint=0;
   const surfaceMark=watchPaint(surface),aboveMark=watchPaint(above);
   /** What happens to a character: the rod, the loot, the experience and the lightning. */
@@ -546,6 +548,17 @@ export function simView(app:App):Node[]{
   const itemName=(id:string)=>{const entry=authoredItem(id);return (entry?fishDisplay(entry).name:fishArt(id)?.name)??({madeira:'Madeira',pedra:'Pedra',planta:'Planta'} as Record<string,string>)[id]??id;};
   const itemIcon=(id:string)=>authoredItem(id)?.icon??fishArt(id)?.icon??({madeira:'🪵',pedra:'🪨',planta:'🌿'} as Record<string,string>)[id]??'📦';
   const itemView=(id:string)=>({name:itemName(id),icon:itemIcon(id),image:authoredItem(id)?.image??fishArt(id)?.image});
+  /** The task being looked at in the card: its place lights up on the map. */
+  let shownTask:{who:string;id:number}|undefined;
+  const taskBox=()=>{
+    const t=shownTask&&game!.tasksOf(shownTask.who).find(t=>t.id===shownTask!.id);if(!t)return undefined;
+    const {width,height}=game!.map,{x,y,w,h}=t.area;return {a:{x:Math.max(0,x),y:Math.max(0,y)},b:{x:Math.min(width,x+w)-1,y:Math.min(height,y+h)-1}};
+  };
+  const TASK_GLYPH:Record<string,'basket'|'hammer'|'pin'|'gift'>={coletavel:'basket',recolher:'basket','colher-fruta':'basket',construir:'hammer',ir:'pin'};
+  const TASK_NAME:Record<string,string>={construir:'Construir',ir:'Ir até lá',pescar:'Pescar',rocar:'Roçar',preparar:'Preparar solo'};
+  const tasksOf=(id:string)=>game!.tasksOf(id).map(t=>{
+    const item=t.item??doc.rules.tools?.[t.action],name=TASK_NAME[t.action]??doc.rules.objectTypes.flatMap(x=>x.interactions).find(a=>a.id===t.action)?.label??game!.rules.objectTypes.flatMap(x=>x.interactions).find(a=>a.id===t.action)?.label??'Tarefa';
+    return {id:t.id,name,...(item?{item}:{glyph:TASK_GLYPH[t.action]??'basket' as const}),left:t.left,progress:t.progress,stuck:t.stuck,resting:t.resting};});
   const bagOf=(id:string)=>Object.entries(game!.sim.state().agents[id]?.inventory??{}).filter(x=>x[1]>0)
     .map(([item,count])=>({id:item,...itemView(item),wear:game!.sim.wearOf(id)[item],locked:game!.sim.state().agents[id]?.locked?.[item]??0,count}));
   const handle=async(events:GameEvent[])=>{
@@ -889,6 +902,8 @@ export function simView(app:App):Node[]{
   const whoAt=(x:number,y:number)=>game!.characters().filter(c=>!c.hidden&&!c.inside).map(c=>({id:c.id,at:shown.get(c.id)??c}))
     .filter(c=>Math.abs(x-c.at.x-.5)<.45&&y>c.at.y-.15&&y<c.at.y+1).sort((a,b)=>b.at.y-a.at.y)[0];
   const padCursor=createPadCursor(canvas);listeners.signal.addEventListener('abort',()=>padCursor.dispose());
+  /** Something to rest or sleep on: a bench, a sleeping bag. */
+  const restsOn=(o?:{type:string})=>!!o&&(o.type==='tag-banco'||o.type in (game!.rules.needs?.rest.beds??{}));
   const look=():string=>{
     const g=game!;
     if(hud?.gifting())return cursors('gift');
@@ -897,7 +912,7 @@ export function simView(app:App):Node[]{
     if(hud?.placingItem())return cursors('normal');
     const p=hover.cell,who=whoAt(hover.x,hover.y),site=g.buildAt(p),id=g.objectAt(p);
     const art=taggedAt(doc.project,g.map,p),object=g.map.objects?.find(o=>o.id===art)??g.map.objects?.find(o=>key(o)===key(p));
-    if(!hud?.orderAgent())return cursors(who||site||id||usesOf(object).length||object?.type==='tag-banco'?'hand':'normal');
+    if(!hud?.orderAgent())return cursors(who||site||id||usesOf(object).length||restsOn(object)?'hand':'normal');
     if(drag&&key(drag.a)!==key(drag.b))return cursors('area');
     if(site||g.emptyPlot(p))return cursors('hand');
     if(!id&&isWater(g.map,p))return cursors('tool','pescar');
@@ -971,7 +986,7 @@ export function simView(app:App):Node[]{
         const art=taggedAt(doc.project,g.map,b),object=g.map.objects?.find(o=>o.id===art)??g.map.objects?.find(o=>key(o)===key(b)),uses=usesOf(object);
         if(object&&uses.length){
           if(hud&&uses.some(u=>u.recipe)){openBook(ordering,object.id,uses,finish);return;}
-          const work:OrderOption[]=uses.map(use=>({...look(use.id),label:use.label,run:finish(()=>{g.sim.order({kind:'interact',agentId:ordering,objectId:object.id,interaction:use.id,priority:100});g.attend(null);selected=ordering;log.push(use.label+'…');})}));
+          const work:OrderOption[]=uses.map(use=>({...look(use.id),label:use.label,run:finish(()=>{g.useObject(ordering,object.id,use.id);selected=ordering;log.push(use.label+'…');})}));
           // Offered only when there is something else of the same kind close by.
           for(const use of uses){const kind=gatherKind(use.id);
             if(kind?.keep&&g.gatherTargets(kind.id,at=>around(object,at)).length>1)work.push({...look(kind.uses[0]),loop:true,label:kind.keep,run:finish(()=>{g.orderGathering(ordering,kind.id,object.id);selected=ordering;log.push(kind.keep+'…');})});}
@@ -997,8 +1012,7 @@ export function simView(app:App):Node[]{
       if(all.size)options.push({...look('regar'),count:all.size,label:'Regar tudo',run:finish(()=>g.orderBatch(ordering,[...all.values()]))});
       if(!single)for(const kind of GATHER_KINDS){const n=g.areaTargets(kind.id,a,b).length;
         if(n)options.push({...look(kind.uses[0]),count:n,label:kind.label,run:finish(()=>{g.orderArea(ordering,kind.id,a,b);selected=ordering;log.push(kind.label+'…');})});}
-      if(g.gatheringBy(ordering))options.push({glyph:'stop',label:'Parar tarefa',run:finish(()=>g.stopGathering(ordering))});
-      if(single)options.push({glyph:'pin',label:'Ir até aqui',run:finish(()=>{g.direct(ordering,b);g.attend(null);})});
+      if(single)options.push({glyph:'pin',label:'Ir até aqui',run:finish(()=>g.sendTo(ordering,b))});
       hud?.chooseOrderActions(options,options.length?'':'Não há nada para fazer nesta área.');
     }catch(err){app.message(err);}
   };
@@ -1086,8 +1100,8 @@ export function simView(app:App):Node[]{
       if(who)selected=who.id;
       else if(object){
         target=object.id;
-        if(object.type==='tag-banco'&&!chosen&&!closing&&hud){
-          hud.chooseRest(id=>{g.sim.order({kind:'interact',agentId:id,objectId:object.id,interaction:'descansar',priority:100});sounds.play('ordem');log.push((names().get(id)??id)+' vai descansar');update();});
+        if(restsOn(object)&&!chosen&&!closing&&hud){
+          hud.chooseRest(id=>{g.useObject(id,object.id,'descansar');sounds.play('ordem');log.push((names().get(id)??id)+' vai descansar');update();});
           update();return;
         }
         // Tagged art: the character picked goes and uses it.
@@ -1155,8 +1169,12 @@ export function simView(app:App):Node[]{
         const agent=state.agents[c.id],model=g.modelOf(c.id);
         return {id:c.id,name:c.name,points:agent?.train?.points??0,bag:bagOf(c.id),inventory:agent?.inventory,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,work:workOf(c),talks:!!g.talkTo(c.id),important:!!g.talkTo(c.id)?.important,
           skills:(g.trainingOf(c.id)?.trades??[]).map(t=>({id:t.id,name:t.name,xp:t.level,level:t.level})),
-          condition:g.sim.condition(c.id),missing:c.needs?.map(n=>itemName(n.item)),
+          condition:g.sim.condition(c.id),tasks:tasksOf(c.id),slots:g.taskSlots,pause:{ready:g.wantsBreak(c.id),on:g.onBreak(c.id)},missing:c.needs?.map(n=>itemName(n.item)),
           needs:doc.rules.attributes.map(a=>({name:a.id,value:agent?.attributes[a.id]??a.initial,max:a.max}))};});},
+      tasks:{move:(who,id,to)=>{game!.moveTask(who,id,to);update();},cancel:(who,id)=>{game!.cancelTask(who,id);update();},
+        pause:(who,on)=>{if(on)game!.takeBreak(who);else game!.endBreak(who);sounds.play('ordem');update();},
+        release:who=>{game!.release(who);sounds.play('ordem');update();},
+        show:(who,id)=>{shownTask=id===undefined?undefined:{who,id};draw();}},
       hovered:()=>hover&&whoAt(hover.x,hover.y)?.id,
       training:id=>game!.trainingOf(id),train:(id,trade,n)=>game!.train(id,trade,n),
       profile:id=>{const p=game!.likesOf(id);return {about:p?.about,traits:p?.traits,tastes:game!.tastesKnown(id)};},
@@ -1193,7 +1211,7 @@ export function simView(app:App):Node[]{
         buildings:()=>economy.buildings??[],sites:()=>game!.buildSites(),
         check:(id,at)=>game!.buildProblem(id,at),place:(id,at)=>{const site=game!.placeBuilding(id,at);sounds.play('colocar');update();return site;},
         assign:(site,ids)=>{const g=game!,now=g.buildSites().find(s=>s.id===site)?.team??[];
-          release();for(const o of g.sim.state().orders)if((o.status==='queued'||o.status==='active')&&o.input.kind==='build'&&o.input.siteId===site&&!ids.includes(o.input.agentId))g.sim.cancel(o.seq);
+          release();for(const id of now)if(!ids.includes(id))g.dismissBuilder(site,id);
           for(const id of ids)if(!now.includes(id))g.assignBuilder(site,id);
           update();},
         item:itemView,

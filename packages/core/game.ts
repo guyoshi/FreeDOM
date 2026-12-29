@@ -7,7 +7,7 @@ import {actHouse,houseCatalog,readHouses,itemOf,newHouse,noHouses,HOUSE_PATH,buy
 import type {HouseAction,Houses} from './houses.ts';
 import {campProps,visitDue,visitOver,visitsSchema} from './visit.ts';
 import type {Visitors,Visits} from './visit.ts';
-import {areaCells,baseOf,solidOf,buildSchema,recyclingSchema,doorOf,missingFor,withBuilds,BUILD_RATES,BUILD_SKILL} from './construction.ts';
+import {areaCells,beside,baseOf,solidOf,buildSchema,recyclingSchema,doorOf,missingFor,withBuilds,BUILD_RATES,BUILD_SKILL} from './construction.ts';
 import type {Build,Building,Recycling} from './construction.ts';
 import {curveSamples} from './organic-border.ts';
 import {hammerSprite} from './construction-art.ts';
@@ -50,10 +50,13 @@ import type {Placed} from './placements.ts';
 import {activePage} from './pages.ts';
 import {BAG_SLOTS,hotspots,isWater,shores} from './fishing.ts';
 import {withTagged,withTagRules,isTagged,taggedAt} from './tags.ts';
-import {GATHER_KINDS,gatherSchema,around} from './gather.ts';
+import {GATHER_KINDS,GATHER_RADIUS,around} from './gather.ts';
+import {TASK_SLOTS,tasksSchema,breaksSchema} from './duties.ts';
+import type {Task,Tasks,Breaks,TaskView} from './duties.ts';
+import {LOW,PECKISH} from './needs.ts';
 import {gain,levelOf,progressSaveSchema} from './progress.ts';
 import type {Progress} from './progress.ts';
-import type {GatherJobs,GatherKind} from './gather.ts';
+import type {GatherKind} from './gather.ts';
 import type {ParallelPage} from './parallel.ts';
 import type {EventState,EventValue} from './events.ts';
 import {think,newMind,ticksPerStep,behaviorNames} from './behavior.ts';
@@ -74,7 +77,7 @@ export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order'
 const isDish=(i:{id:string})=>i.id.startsWith('receita');
 /** How long a campfire glows after it goes out, in turns of the game. */
 const EMBER_BEATS=200;
-export type GameSave={schemaVersion:1;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;gathering?:GatherJobs;away?:string[];visits?:Visits;fog?:FogState;houses?:Houses;recycling?:Recycling;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;tasks?:Tasks;breaks?:Breaks;away?:string[];visits?:Visits;fog?:FogState;houses?:Houses;recycling?:Recycling;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 /** Scenery that counts as a flower or mushroom. */
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
@@ -100,7 +103,8 @@ export class Game{
   private fogState:FogState={};
   /** Areas that just opened and whose little scene has not played yet this session, and who had just arrived. */
   private fogPending:{id:string;guest:string}[]=[];
-  private gathering:GatherJobs={};
+  /** What the player asked of each resident, first to last, and who was let off for a while. */
+  private duties:Tasks={};private breaks:Breaks={};
   private progress:Progress={xp:0,done:{}};
   private marks:{id:string;mapId:string;x:number;y:number}[]=[];
   private raised=new Set<string>();
@@ -164,7 +168,7 @@ export class Game{
       this.away=[...saved.away??[]];
       if(saved.visits)this.visits=visitsSchema.parse(saved.visits);
       if(saved.fog)this.fogState=fogStateSchema.parse(saved.fog);
-      this.gathering=gatherSchema.parse(saved.gathering??{});
+      this.duties=tasksSchema.parse(saved.tasks??{});this.breaks=breaksSchema.parse(saved.breaks??{});
       if(saved.progress)this.progress=progressSaveSchema.parse(saved.progress);
       this.marks=(saved.pins??[]).map(p=>({id:String(p.id),mapId:String(p.mapId),x:Math.trunc(p.x),y:Math.trunc(p.y)}));
       if(typeof saved.hour==='number'&&saved.hour>=0&&saved.hour<24)this.routineHour=saved.hour;
@@ -486,7 +490,7 @@ export class Game{
     return homes;
   }
   /** Sends a resident into its own house to rest. */
-  goHome(id:string){const home=this.sim.homes[id],n=this.rules.needs;if(!home||!n)throw Error('Este morador não tem casa.');this.sim.order({kind:'interact',agentId:id,objectId:home,interaction:n.rest.interaction,priority:100});}
+  goHome(id:string){const home=this.sim.homes[id],n=this.rules.needs;if(!home||!n)throw Error('Este morador não tem casa.');this.suspend(id);this.sim.order({kind:'interact',agentId:id,objectId:home,interaction:n.rest.interaction,priority:100});}
   get sim(){return this.sims.get(this.mapId)!;}
   likesOf(id:string){return this.modelOf(id)?.profile;}
   /** Tastes the player has found out, by item. */
@@ -601,16 +605,19 @@ export class Game{
   }
   /** Sends a character to the shore closest to a water cell, to fish there. */
   fish(id:string,cell:Point){
-    const map=this.map;if(!isWater(map,cell))throw Error('Ali não tem água.');
     // A click beside the marker means the marker.
     cell=this.fishingSpots().find(p=>Math.abs(p.x-cell.x)<=1&&Math.abs(p.y-cell.y)<=1)??cell;
+    this.shoreFor(id,cell);
+    this.addTask(id,{kind:'fish',action:'pescar',at:{x:cell.x,y:cell.y},area:{x:cell.x,y:cell.y,w:1,h:1},total:1});
+  }
+  private shoreFor(id:string,cell:Point){
+    const map=this.map;if(!isWater(map,cell))throw Error('Ali não tem água.');
     const me=this.actorCell(id),collision=this.walls(map);
     const taken=new Set(this.sim.state().world.entities.filter(e=>e.id!==id).map(key));
     const spot=shores(map,cell,me,p=>collision.passable(p)&&!taken.has(key(p)),p=>collision.deck(p.x,p.y))
       .find(s=>findPath(me,p=>p.x===s.stand.x&&p.y===s.stand.y,map.width,map.height,new Set(),(a,b)=>collision.canStep(a,b))!==null);
     if(!spot)throw Error('Não há margem alcançável para pescar ali.');
-    this.sim.place(id,me);
-    this.sim.order({kind:'fish',agentId:id,x:spot.stand.x,y:spot.stand.y,waterX:spot.water.x,waterY:spot.water.y,priority:100});
+    return spot;
   }
   get position():Point{const e=this.sim.state().world.entities.find(x=>x.id===this.playerId)!;return {x:e.x,y:e.y};}
   /** The player renames a resident; empty restores the authored default name. */
@@ -719,6 +726,12 @@ export class Game{
       if([[0,1],[1,0],[-1,0],[0,-1],[0,2],[2,0],[-2,0],[0,-2]].some(([dx,dy])=>validPoint({x:p.x+dx,y:p.y+dy},w,map.height)&&isWater(map,{x:p.x+dx,y:p.y+dy})))out.push(p);});
     return out;
   }
+  /** The best bed in someone's house or tent, if it has any. */
+  private bedIn(building:string):{comfort?:number}{
+    const b=this.builds.find(b=>b.id===building),shelter=b&&this.blueprint(b.building)?.shelter;if(shelter)return {comfort:shelter.comfort??0};
+    const items=this.houseCatalog.items,beds=(this.houses.homes[building]?.furniture??[]).flatMap(i=>{const c=itemOf(i.item,items)?.comfort;return c===undefined?[]:[c];});
+    return beds.length?{comfort:Math.max(...beds)}:{};
+  }
   private liveDaily(){
     if(!this.daily)return;
     const map=this.map,collision=this.walls(map),state=this.sim.state();
@@ -733,7 +746,7 @@ export class Game{
       const home=this.sim.homes[id],spot=home?map.objects?.find(o=>o.id===home)??this.builds.filter(b=>'casa-'+b.id===home).map(b=>this.blueprint(b.building)?.house?{x:b.x+HOUSE_PATH[0].x,y:b.y+HOUSE_PATH[0].y}:doorOf(this.areaOf(b)))[0]:undefined;
       return [{id,who:e.model??id,cell,speed:this.speedOf(id),boost:this.sim.boost(id),ordered:mine.some(o=>!o.auto),
         free:!mine.length&&!c?.starving&&!c?.exhausted&&id!==this.attended&&!this.changes.frozen.includes('*')&&!this.changes.frozen.includes(id),
-        ...(home&&spot?{home:{cell:{x:spot.x,y:spot.y},building:home.slice(5)}}:{})}];
+        ...(home&&spot?{home:{cell:{x:spot.x,y:spot.y},building:home.slice(5),...this.bedIn(home.slice(5))}}:{})}];
     });
     let spots=this.spotCache.get(map);if(!spots)this.spotCache.set(map,spots=new Map());
     const need=this.rules.needs;
@@ -743,6 +756,9 @@ export class Game{
       move:(id,to)=>{const from=cells.get(id)!;if(!this.sim.place(id,to))return false;occupied.delete(key(from));occupied.add(key(to));cells.get(id)!.x=to.x;cells.get(id)!.y=to.y;this.faces.delete(this.mapId+':'+id);return true;},
       face:(id,dir)=>{this.faces.set(this.mapId+':'+id,dir);},
       sleeping:id=>{this.sim.asleep.add(id);if(need&&this.sim.agentState(id)){const rule=this.rules.attributes.find(r=>r.id===need.energy)!;this.sim.changeAttribute(id,need.energy,Math.ceil(rule.max/600)+1,true);}},
+      ...(need?{beds:()=>{const beds=need.rest.beds??{[need.rest.objectType]:0};return (map.objects??[]).flatMap(o=>o.type in beds&&!o.id.startsWith('casa-')?[{cell:{x:o.x,y:o.y},comfort:beds[o.type]}]:[]);},
+        rested:(id:string,comfort:number)=>{if(comfort)this.sim.feel(id,comfort>0?'cheer':'upset',Math.abs(comfort));},
+        sleepless:(id:string)=>{if((this.sim.agentState(id)?.attributes.upset??0)<300)this.sim.feel(id,'upset',2);}}:{}),
       woke:(id,cost)=>{if(cost==='upset')this.sim.feel(id,'upset',120);},
       cheer:id=>this.sim.feel(id,'cheer',60)};
     this.sim.asleep.clear();
@@ -877,7 +893,7 @@ export class Game{
   get nightSkippable():boolean{
     if(!this.daily||!this.dark(this.hour))return false;
     const map=this.map,people=this.sim.state().world.entities.filter(e=>{const def=map.entities.find(x=>x.id===e.id);return !!def&&this.livesByRoutine(e.id,def);});
-    return people.length>0&&people.every(e=>this.daily!.view(e.id)?.asleep);
+    return people.length>0&&people.every(e=>{const v=this.daily!.view(e.id);return v?.asleep||v?.awake;});
   }
   get weather():Weather{const rules=this.project.settings?.sky?.weather;return rules?weatherAt(this.project.id,this.day,this.hour,rules):'clear';}
   /** True within the last hour before bad weather, and while it lasts. */
@@ -933,6 +949,8 @@ export class Game{
     const def=this.map.entities.find(e=>e.id===id),page=def&&activePage(def,this.pageValues());
     return page?.eventId&&page.trigger==='interact'?{eventId:page.eventId,owner:id,...(page.important?{important:true}:{})}:undefined;
   }
+  /** Up at night for want of somewhere to sleep. */
+  sleepless(id:string){return !!this.daily?.view(id)?.awake;}
   /** Short description of what a character is doing. */
   activityOf(id:string):string{
     const label=this.sim.activity(id).label||this.daily?.view(id)?.label;if(label)return label;
@@ -950,7 +968,7 @@ export class Game{
     this.recycle(events);
     this.liveNature(events);
     this.beat++;
-    this.gatherTick(events);
+    this.taskTick(events);
     this.learn(events);
     if(this.clock?.enabled)this.clock.hour=advanceHour(this.clock.hour,TICK_MS,this.clock.dayLengthMs);
     else if(!this.clock)this.routineHour=advanceHour(this.routineHour,TICK_MS,(this.project.routine??defaultRoutine).dayLengthMs);
@@ -1230,16 +1248,23 @@ export class Game{
     this.builds.push({id,building,mapId:this.mapId,x:at.x,y:at.y,progress:0,total:this.buildTurns(def)*10,paid:false,done:false});
     this.remap();return id;
   }
-  private builderOrders(site:string){return this.sim.state().orders.flatMap(o=>(o.status==='queued'||o.status==='active')&&o.input.kind==='build'&&o.input.siteId===site?[{seq:o.seq,id:o.input.agentId}]:[]);}
-  /** Sends one more character to a site. It drops what it was doing. */
+  /** Who was asked to build here, first to last: at it now or with it waiting among their tasks. */
+  private builderOrders(site:string){
+    const asked=Object.entries(this.duties).flatMap(([id,list])=>list.filter(t=>t.kind==='build'&&t.site===site).map(t=>({seq:t.id,id})));
+    const direct=this.sim.state().orders.flatMap(o=>(o.status==='queued'||o.status==='active')&&o.input.kind==='build'&&o.input.siteId===site&&!asked.some(a=>a.id===o.input.agentId)?[{seq:o.seq,id:o.input.agentId}]:[]);
+    return [...asked,...direct];
+  }
+  /** Asks one more character to work on a site. */
   assignBuilder(site:string,agentId:string){
     const b=this.builds.find(b=>b.id===site&&b.mapId===this.mapId);if(!b||b.done)throw Error('Essa obra não existe mais.');
     const def=this.blueprint(b.building)!,team=this.builderOrders(site);
     if(team.some(o=>o.id===agentId))return;
     if(team.length>=def.builders)throw Error(`${def.name} aceita ${def.builders} por vez.`);
-    for(const o of this.sim.state().orders)if((o.status==='queued'||o.status==='active')&&(o.assignee??o.input.agentId)===agentId)this.sim.cancel(o.seq);
-    this.sim.order({kind:'build',agentId,siteId:site,priority:100});
-    this.attend(null);
+    this.addTask(agentId,{kind:'build',action:'construir',site,at:{x:b.x,y:b.y},area:this.areaOf(b),total:1});
+  }
+  /** Takes a character off a site. */
+  dismissBuilder(site:string,agentId:string){
+    const task=this.duties[agentId]?.find(t=>t.kind==='build'&&t.site===site);if(task)this.cancelTask(agentId,task.id);
   }
   /** The site or building covering this cell of the current map. */
   buildAt(at:Point):string|undefined{
@@ -1513,7 +1538,7 @@ export class Game{
     const object=this.map.objects?.find(o=>o.id===id);
     return this.rules.objectTypes.find(t=>t.id===object?.type)?.interactions??[];
   }
-  private openOrder(id:string){return this.sim.state().orders.some(o=>(o.status==='active'||o.status==='queued')&&!o.waited&&!o.auto&&o.input.kind==='interact'&&o.input.objectId===id);}
+  private openOrder(id:string){return this.pending().has(id)||this.sim.state().orders.some(o=>(o.status==='active'||o.status==='queued')&&!o.waited&&!o.auto&&o.input.kind==='interact'&&o.input.objectId===id);}
   private clearGround(at:Point,except?:string){
     const map=this.map,c=this.walls(map);
     // Nothing else is built or left on a bridge.
@@ -1730,30 +1755,40 @@ export class Game{
     this.actorCell(agentId);
     const clearing=this.project.economy?.groundClearing,stage=clearing&&this.project.economy?.items.find(i=>i.id===clearing.item)?.placement?.stages[0];
     if(!clearing||!stage?.removeOn)throw Error('Corte de mato não configurado.');
+    this.roomForTask(agentId);
     const cells=this.clearingCells(a,b);if(!cells.length)throw Error('Não há grama alta aqui.');
     const placed=cells.map(at=>this.newPlaced(clearing.item,at));
     this.changesOf();this.giveWay(cells);this.planted.push(...placed);this.remap();
-    for(const p of placed)this.sim.order({kind:'interact',agentId,objectId:p.id,interaction:stage.removeOn,priority:100});
-    this.attend(null);return placed.length;
+    this.addSteps(agentId,'rocar',placed.map(p=>({id:p.id,action:stage.removeOn!})),cells);return placed.length;
   }
   prepareArea(agentId:string,a:Point,b:Point){
     this.actorCell(agentId);
     const prep=this.project.economy?.groundPreparation,stage=prep&&this.project.economy?.items.find(i=>i.id===prep.item)?.placement?.stages[0];
     if(!prep||!stage?.advanceOn)throw Error('Preparo de solo não configurado.');
+    this.roomForTask(agentId);
     const free=this.preparationCells(a,b);if(!free.length)throw Error('Selecione um chão livre que aceite plantação, fora do caminho.');
     const cells=free.slice(0,this.room('placed'));if(!cells.length)throw Error(this.full('placed'));
     const placed=cells.map(at=>this.newPlaced(prep.item,at));
     this.changesOf();this.giveWay(cells);this.planted.push(...placed);this.remap();
-    for(const p of placed)this.sim.order({kind:'interact',agentId,objectId:p.id,interaction:stage.advanceOn,priority:100});
-    this.attend(null);return placed.length;
+    this.addSteps(agentId,'preparar',placed.map(p=>({id:p.id,action:stage.advanceOn!})),cells);return placed.length;
   }
   orderPlacement(agentId:string,id:string,interaction:string){
     this.actorCell(agentId);
     if(!this.actionsAt(id).some(a=>a.id===interaction))throw Error('Esta ação não está disponível agora.');
     if(this.actionsAt(id).some(a=>a.id===interaction&&a.fruitHarvest)&&!this.orchard.harvest(this.map,id,false).length)throw Error('Ainda não há frutas maduras nesta árvore.');
     if(this.openOrder(id))throw Error('Já existe uma ordem para este item.');
-    this.sim.order({kind:'interact',agentId,objectId:id,interaction,priority:100});
-    this.attend(null);
+    this.useObject(agentId,id,interaction);
+  }
+  /** One use of a thing on the map. Resting is not a task: it goes at once, and the tasks go on afterwards. */
+  useObject(agentId:string,id:string,interaction:string){
+    this.actorCell(agentId);
+    if(interaction===this.rules.needs?.rest.interaction){
+      this.suspend(agentId);this.sim.order({kind:'interact',agentId,objectId:id,interaction,priority:100});this.attend(null);return;
+    }
+    const at=this.planted.find(p=>p.id===id&&p.mapId===this.mapId)??this.map.objects?.find(o=>o.id===id);
+    if(!at)throw Error('Isso não está mais aqui.');
+    const action=this.actionsAt(id).find(a=>a.id===interaction);
+    this.addSteps(agentId,interaction,[{id,action:interaction}],[at],action?.recipe?action.gives[0]?.item:undefined);
   }
   /** The shared stock's places: the project's number, once more for every warehouse built after the first. */
   warehouseSlots():number{
@@ -1817,14 +1852,14 @@ export class Game{
   }
   /** Scenery of this map that takes this kind of work and has no order yet. Fruit trees and
    * what the player planted are never swept up in bulk. */
-  gatherTargets(kind:GatherKind,within:(at:Point)=>boolean=()=>true):{id:string;interaction:string;x:number;y:number}[]{
+  gatherTargets(kind:GatherKind,within:(at:Point)=>boolean=()=>true,mine?:Task):{id:string;interaction:string;x:number;y:number}[]{
     const uses:readonly string[]=GATHER_KINDS.find(k=>k.id===kind)!.uses;
-    const planted=new Set(this.planted.filter(p=>p.mapId===this.mapId).flatMap(p=>[p.id,'tag-p-'+p.id]));
+    const planted=new Set(this.planted.filter(p=>p.mapId===this.mapId).flatMap(p=>[p.id,'tag-p-'+p.id])),pending=this.pending(mine);
     const work=new Map(this.rules.objectTypes.map(t=>[t.id,t.interactions.find(i=>uses.includes(i.id))?.id]));
     const busy=new Set(this.sim.state().orders.flatMap(o=>(o.status==='active'||o.status==='queued')&&!o.waited&&!o.auto&&o.input.kind==='interact'?[o.input.objectId]:[]));
     return (this.map.objects??[]).flatMap(o=>{
       const interaction=work.get(o.type);
-      return interaction&&o.id.startsWith('tag-')&&!o.type.startsWith('tag-pomar')&&!planted.has(o.id)&&within(o)&&!busy.has(o.id)?[{id:o.id,interaction,x:o.x,y:o.y}]:[];
+      return interaction&&o.id.startsWith('tag-')&&!o.type.startsWith('tag-pomar')&&!planted.has(o.id)&&within(o)&&!busy.has(o.id)&&!pending.has(o.id)?[{id:o.id,interaction,x:o.x,y:o.y}]:[];
     });
   }
   areaTargets(kind:GatherKind,a:Point,b:Point){const cells=new Set(this.areaCells(a,b).map(key));return this.gatherTargets(kind,at=>cells.has(key(at)));}
@@ -1832,59 +1867,205 @@ export class Game{
   orderArea(agentId:string,kind:GatherKind,a:Point,b:Point):number{
     this.actorCell(agentId);const list=this.areaTargets(kind,a,b);
     if(!list.length)throw Error('Não há nada disso na área.');
-    this.gathering[agentId]={mapId:this.mapId,kind,x:a.x,y:a.y,list:list.map(t=>t.id),seq:0,target:'',skip:[]};
-    this.startJob(agentId);return list.length;
+    this.addTask(agentId,{kind:'gather',action:GATHER_KINDS.find(k=>k.id===kind)!.uses[0],gather:kind,at:{x:a.x,y:a.y},list:list.map(t=>({id:t.id,action:t.interaction})),
+      area:{x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(a.x-b.x)+1,h:Math.abs(a.y-b.y)+1},total:list.length});
+    return list.length;
   }
   /** Keeps taking the nearest piece around where this one stands, until told or unable to go on. */
   orderGathering(agentId:string,kind:GatherKind,objectId:string){
     this.actorCell(agentId);const first=this.gatherTargets(kind).find(t=>t.id===objectId);
     if(!first||!GATHER_KINDS.find(k=>k.id===kind)!.keep)throw Error('Não dá para fazer disso uma tarefa.');
-    this.gathering[agentId]={mapId:this.mapId,kind,x:first.x,y:first.y,seq:0,target:'',skip:[]};
-    this.startJob(agentId,objectId);
+    this.addTask(agentId,{kind:'gather',action:first.interaction,gather:kind,at:{x:first.x,y:first.y},total:0,
+      area:{x:first.x-GATHER_RADIUS,y:first.y-GATHER_RADIUS,w:GATHER_RADIUS*2+1,h:GATHER_RADIUS*2+1}},objectId);
   }
-  gatheringBy(agentId:string){return this.gathering[agentId]?.kind;}
-  stopGathering(agentId:string){
-    const job=this.gathering[agentId];if(!job)return;
-    delete this.gathering[agentId];this.sim.cancel(job.seq);
+  gatheringBy(agentId:string){return this.duties[agentId]?.[0]?.gather;}
+  stopGathering(agentId:string){const task=this.duties[agentId]?.[0];if(task?.gather)this.cancelTask(agentId,task.id);}
+  /** Sends a character walking somewhere, after what it already has to do. */
+  sendTo(agentId:string,to:Point){this.actorCell(agentId);this.addTask(agentId,{kind:'move',action:'ir',at:{x:to.x,y:to.y},area:{x:to.x,y:to.y,w:1,h:1},total:1});}
+  /** What a character has to do, first to last, for the screens. */
+  tasksOf(agentId:string):TaskView[]{
+    const list=this.duties[agentId]??[],c=this.sim.condition(agentId),resting=!!this.breaks[agentId];
+    return list.map((t,i)=>{
+      const mine=t.seq?this.sim.state().orders.find(o=>o.seq===t.seq):undefined,step=mine?.status==='active'?this.sim.activity(agentId).progress:0;
+      const site=t.site&&this.builds.find(b=>b.id===t.site),left=t.list?.length??(t.kind==='gather'?undefined:1);
+      const stuck=i?undefined:c?.starving?'food' as const:c?.exhausted?'sleep' as const:t.full!==undefined?'bag' as const:mine?.waited?'missing' as const:undefined;
+      return {id:t.id,action:t.action,...(t.item?{item:t.item}:{}),...(left===undefined?{}:{left}),now:i===0,area:{...t.area},
+        progress:site?site.progress/Math.max(1,site.total):t.total?Math.min(1,(t.total-(t.list?.length??1)+(t.storing?0:step))/t.total):step,
+        ...(stuck?{stuck}:{}),...(i===0&&resting?{resting}:{}),...(t.storing?{storing:true}:{})};
+    });
   }
-  private startJob(agentId:string,first?:string){
-    // A new job replaces what the player had asked of this character before.
-    for(const o of this.sim.state().orders)if((o.status==='queued'||o.status==='active')&&!o.auto&&(o.assignee??o.input.agentId)===agentId)this.sim.cancel(o.seq);
-    this.attend(null);
-    const problem=this.gatherNext(agentId,first);
-    if(problem){delete this.gathering[agentId];throw Error(problem);}
+  /** Who has a free place among their tasks. */
+  get taskSlots(){return TASK_SLOTS;}
+  private roomForTask(agentId:string){
+    if((this.duties[agentId]?.length??0)>=TASK_SLOTS)throw Error('A fila de tarefas está cheia.');
+    const no=this.sim.refusal(agentId);if(no)throw Error('Não vai agora: está '+no);
   }
-  /** Orders the next piece; answers why the job is over when there is none. */
-  private gatherNext(agentId:string,first?:string):string{
-    const job=this.gathering[agentId]!,me=this.sim.state().world.entities.find(e=>e.id===agentId);
-    if(!me)return 'não está aqui';
-    const state=this.sim.condition(agentId);
-    if(state?.tired)return 'está cansado';
-    if(state?.hungry)return 'está com fome';
-    const wanted=job.list&&new Set(job.list),skip=new Set(job.skip);
-    const far=(t:Point)=>Math.abs(t.x-me.x)+Math.abs(t.y-me.y);
-    const next=this.gatherTargets(job.kind,at=>!!wanted||around(job,at)).filter(t=>(!wanted||wanted.has(t.id))&&!skip.has(t.id))
-      .sort((p,q)=>Number(q.id===first)-Number(p.id===first)||far(p)-far(q)||(p.id<q.id?-1:1))[0];
-    if(!next)return job.list?'terminou a área':'não há mais nada por perto';
-    try{job.seq=this.sim.order({kind:'interact',agentId,objectId:next.id,interaction:next.interaction,priority:100});job.target=next.id;}
-    catch(err){return (err as Error).message;}
-    return '';
+  private addSteps(agentId:string,action:string,list:{id:string;action:string}[],cells:readonly Point[],item?:string){
+    const xs=cells.map(p=>p.x),ys=cells.map(p=>p.y),x=Math.min(...xs),y=Math.min(...ys);
+    this.addTask(agentId,{kind:'steps',action,list,...(item?{item}:{}),at:{x:cells[0].x,y:cells[0].y},area:{x,y,w:Math.max(...xs)-x+1,h:Math.max(...ys)-y+1},total:list.length});
   }
-  private gatherTick(events:GameEvent[]){
-    for(const [agentId,job] of Object.entries(this.gathering)){
-      if(job.mapId!==this.mapId)continue;
-      const orders=this.sim.state().orders,mine=orders.find(o=>o.seq===job.seq);
-      const end=(reason:string)=>{delete this.gathering[agentId];if(reason)events.push({type:'gather.ended',entityId:agentId,reason});};
-      // Asked to do something else: the job is dropped and that order goes ahead.
-      if(orders.some(o=>o.seq!==job.seq&&!o.auto&&(o.status==='queued'||o.status==='active')&&(o.assignee??o.input.agentId)===agentId)){this.stopGathering(agentId);continue;}
-      if(mine&&(mine.status==='queued'||mine.status==='active'))continue;
-      if(mine?.status==='cancelled'){const s=this.sim.condition(agentId);end(s?.exhausted?'está exausto':s?.starving?'está faminto':'');continue;}
-      if(mine?.status==='failed'){
-        if(mine.reason==='mochila cheia'){end('a mochila encheu');continue;}
-        if(mine.reason==='cansado'){end('faltou ferramenta');continue;}
-        job.skip.push(job.target);
+  /** A new task goes to the end of the list; the first one starts at once. */
+  private addTask(agentId:string,part:Omit<Task,'id'|'mapId'|'seq'|'target'|'skip'>,first?:string){
+    this.actorCell(agentId);this.roomForTask(agentId);
+    const list=this.duties[agentId]??=[],id=Math.max(0,...Object.values(this.duties).flat().map(t=>t.id))+1;
+    const task:Task={...part,id,mapId:this.mapId,seq:0,target:'',skip:[]};list.push(task);
+    if(this.breaks[agentId]?.held)delete this.breaks[agentId];
+    if(list.length===1&&!this.breaks[agentId]){
+      const problem=this.nextStep(agentId,task,first);
+      if(problem){this.dropTask(agentId,task);throw Error(problem);}
+    }
+    this.watch(agentId);this.attend(null);
+  }
+  private watch(agentId:string){
+    const task=this.duties[agentId]?.[0];
+    // Nowhere to put things: lives on meanwhile, and may eat some of it.
+    if(task&&!this.breaks[agentId]&&task.full===undefined)this.sim.onDuty.add(agentId);else this.sim.onDuty.delete(agentId);
+  }
+  /** Things some task still has to get to. What someone only waits beside is free for others. */
+  private pending(except?:Task):Set<string>{
+    const out=new Set<string>();if(!Object.keys(this.duties).length)return out;
+    const waiting=new Set(this.sim.state().orders.flatMap(o=>o.waited&&o.status==='active'?[o.seq]:[]));
+    for(const t of Object.values(this.duties).flat())if(t!==except&&t.mapId===this.mapId)for(const x of t.list??[])if(!(x.id===t.target&&waiting.has(t.seq)))out.add(x.id);
+    return out;
+  }
+  private dropTask(agentId:string,task:Task){
+    const list=this.duties[agentId];if(!list)return;
+    list.splice(list.indexOf(task),1);if(!list.length){delete this.duties[agentId];delete this.breaks[agentId];}
+    // Ground marked to be dug or cut and never reached goes back to what it was.
+    const marks=[this.project.economy?.groundPreparation?.item,this.project.economy?.groundClearing?.item],left=new Set(task.list?.map(t=>t.id)),n=this.planted.length;
+    if(left.size)this.planted=this.planted.filter(p=>!(left.has(p.id)&&p.stage===0&&marks.includes(p.item)));
+    if(n!==this.planted.length)this.remap();
+    this.watch(agentId);
+  }
+  /** Stops the step under way; the task starts it again when its turn comes. */
+  private suspend(agentId:string){const task=this.duties[agentId]?.[0];if(!task?.seq)return;this.sim.cancel(task.seq);task.seq=0;delete task.storing;}
+  cancelTask(agentId:string,id:number){
+    const task=this.duties[agentId]?.find(t=>t.id===id);if(!task)return;
+    if(task===this.duties[agentId][0])this.suspend(agentId);
+    this.dropTask(agentId,task);
+  }
+  /** Puts a task in another place of the list; the first one is done now. */
+  moveTask(agentId:string,id:number,to:number){
+    const list=this.duties[agentId],from=list?.findIndex(t=>t.id===id)??-1;if(from<0)return;
+    to=Math.max(0,Math.min(list.length-1,to));if(to===from)return;
+    if(!to||!from)this.suspend(agentId);
+    list.splice(to,0,...list.splice(from,1));this.watch(agentId);
+  }
+  /** Lets a character see to its needs: the tasks wait and go on by themselves once it is well. */
+  /** Sets a character free: the tasks are kept and wait until the player says to go on, or gives a new one. */
+  release(agentId:string){
+    if(!this.duties[agentId]?.length)return;
+    this.suspend(agentId);this.breaks[agentId]={night:!!this.breaks[agentId]?.night,held:true};this.watch(agentId);
+  }
+  released(agentId:string){return !!this.breaks[agentId]?.held;}
+  takeBreak(agentId:string){
+    if(!this.duties[agentId]?.length||this.breaks[agentId])return;
+    const c=this.sim.condition(agentId),night=this.inBedHours(agentId);
+    if(!c?.hungry&&!this.sim.canRest(agentId))throw Error('Não há lugar para descansar. Construa um banco ou uma cama.');
+    this.suspend(agentId);this.breaks[agentId]={night};this.watch(agentId);this.attend(null);
+  }
+  endBreak(agentId:string){
+    if(!this.breaks[agentId])return;
+    // Still too weak: it goes on by itself once it is well.
+    delete this.breaks[agentId].held;
+    const no=this.sim.refusal(agentId);if(no)throw Error('Não vai agora: está '+no);
+    delete this.breaks[agentId];this.watch(agentId);
+  }
+  onBreak(agentId:string){return !!this.breaks[agentId];}
+  /** Whether a pause would do this one good now. */
+  wantsBreak(agentId:string){const c=this.sim.condition(agentId);return !!this.duties[agentId]?.length&&!!c&&(c.hungry||c.tired||this.inBedHours(agentId));}
+  private inBedHours(agentId:string){const e=this.map.entities.find(e=>e.id===agentId);return !!e&&!!this.daily?.bedtime(e.model??agentId,this.hour,this.day);}
+  /** Orders the next piece of a task; answers why the task is over when there is none. */
+  private nextStep(agentId:string,task:Task,first?:string):string{
+    const me=this.sim.state().world.entities.find(e=>e.id===agentId);if(!me)return 'não está aqui';
+    const go=(id:string,interaction:string)=>{task.seq=this.sim.order({kind:'interact',agentId,objectId:id,interaction,priority:100});task.target=id;return '';};
+    try{
+      if(task.kind==='gather'){
+        const wanted=task.list&&new Set(task.list.map(t=>t.id)),skip=new Set(task.skip),far=(t:Point)=>Math.abs(t.x-me.x)+Math.abs(t.y-me.y);
+        const found=this.gatherTargets(task.gather!,at=>!!wanted||around(task.at,at),task).filter(t=>(!wanted||wanted.has(t.id))&&!skip.has(t.id))
+          .sort((p,q)=>Number(q.id===first)-Number(p.id===first)||far(p)-far(q)||(p.id<q.id?-1:1));
+        if(task.list){const there=new Set(found.map(t=>t.id));task.list=task.list.filter(t=>there.has(t.id));}
+        return found[0]?go(found[0].id,found[0].interaction):task.list?'terminou a área':'não há mais nada por perto';
       }
-      const over=this.gatherNext(agentId);if(over)end(over);
+      if(task.kind==='steps'){
+        let problem='terminou';
+        while(task.list!.length){
+          const t=task.list![0];
+          if(this.actionsAt(t.id).some(a=>a.id===t.action)&&!this.sim.state().orders.some(o=>(o.status==='active'||o.status==='queued')&&!o.waited&&!o.auto&&o.input.kind==='interact'&&o.input.objectId===t.id))
+            try{return go(t.id,t.action);}catch(err){problem=(err as Error).message;}
+          task.list!.shift();
+        }
+        return problem;
+      }
+      if(task.kind==='fish'){
+        const spot=this.shoreFor(agentId,task.at);
+        task.seq=this.sim.order({kind:'fish',agentId,x:spot.stand.x,y:spot.stand.y,waterX:spot.water.x,waterY:spot.water.y,priority:100});
+      }else if(task.kind==='build'){
+        if(!this.builds.some(b=>b.id===task.site&&!b.done))return 'terminou';
+        task.seq=this.sim.order({kind:'build',agentId,siteId:task.site!,priority:100});
+      }else task.seq=this.sim.order({kind:'move',agentId,x:task.at.x,y:task.at.y,priority:100});
+      return '';
+    }catch(err){return (err as Error).message;}
+  }
+  /** Walks to the nearest warehouse with a full bag. False when there is none to reach or it takes nothing. */
+  private goStore(agentId:string,task:Task):boolean{
+    const stock=this.stock(),areas=stock?.spots?.()??[],me=this.actorCell(agentId),map=this.map,walls=this.walls(map);
+    if(!areas.length||!this.storable(agentId).length)return false;
+    const path=findPath(me,p=>areas.some(a=>beside(a,p)),map.width,map.height,new Set(),(a,b)=>walls.canStep(a,b));
+    if(!path)return false;
+    const to=path.at(-1)??me;task.storing=true;
+    task.seq=this.sim.order({kind:'move',agentId,x:to.x,y:to.y,priority:100});return true;
+  }
+  /** What leaves the bag at the warehouse: never tools or what the player keeps there. Food only if nothing else can go. */
+  private storable(agentId:string):[string,number][]{
+    const a=this.sim.state().agents[agentId],stock=this.stock();if(!a||!stock)return [];
+    const tools=new Set(Object.values(this.rules.tools??{})),items=this.project.economy!.items;
+    const all=Object.entries(a.inventory).map(([item,n]):[string,number]=>[item,n-(a.locked?.[item]??0)]).filter(([item,n])=>n>0&&!tools.has(item)&&stock.accepts(item));
+    const goods=all.filter(([item])=>!items.find(i=>i.id===item)?.eat);
+    return goods.length?goods:all;
+  }
+  private bagRoom(agentId:string){return Object.values(this.sim.state().agents[agentId]?.inventory??{}).filter(n=>n>0).length<BAG_SLOTS;}
+  private taskTick(events:GameEvent[]){
+    for(const [agentId,list] of Object.entries(this.duties)){
+      const task=list[0];if(task.mapId!==this.mapId||!this.sim.agentState(agentId))continue;
+      const orders=this.sim.state().orders,c=this.sim.condition(agentId),open=(o:(typeof orders)[number])=>o.status==='queued'||o.status==='active';
+      const own=orders.filter(o=>open(o)&&o.seq!==task.seq&&(o.assignee??o.input.agentId)===agentId);
+      // At the end of its strength it goes to rest, as anyone would; what was asked is kept for later.
+      if(c?.exhausted)this.breaks[agentId]??={night:false};
+      const pause=this.breaks[agentId];
+      if(pause){
+        if(pause.held||c&&(c.exhausted||c.starving||c.food<PECKISH||c.energy<LOW)||own.length||this.sim.eating(agentId)||pause.night&&this.inBedHours(agentId)){this.suspend(agentId);this.watch(agentId);continue;}
+        delete this.breaks[agentId];
+      }
+      this.watch(agentId);
+      const mine=task.seq?orders.find(o=>o.seq===task.seq):undefined;
+      if(mine&&open(mine))continue;
+      if(c?.starving){task.seq=0;continue;}
+      const end=(reason='')=>{this.dropTask(agentId,task);if(reason&&task.gather)events.push({type:'gather.ended',entityId:agentId,reason});};
+      const drop=()=>{if(task.list)task.list=task.list.filter(t=>t.id!==task.target);else task.skip.push(task.target);};
+      if(mine){
+        task.seq=0;
+        if(task.storing){
+          delete task.storing;
+          const at=this.sim.state().world.entities.find(e=>e.id===agentId)!,stock=this.stock()!;
+          if(stock.spots!().some(a=>beside(a,at)))for(const [item,n] of this.storable(agentId)){stock.add(item,n);this.sim.changeItem(agentId,item,-n);}
+          if(!this.bagRoom(agentId))task.full=this.beat;
+        }else if(mine.status==='failed'&&mine.reason==='mochila cheia'){if(!this.goStore(agentId,task))task.full=this.beat;}
+        else if(mine.status==='failed'&&mine.reason==='cansado'&&task.gather){end('faltou ferramenta');continue;}
+        else if(mine.status==='done'||mine.status==='failed'){
+          if(task.kind!=='gather'&&task.kind!=='steps'){end();continue;}
+          drop();
+        }
+      }
+      if(task.seq)continue;
+      if(task.full!==undefined){
+        // Full with nowhere to leave it: looks again now and then, or as soon as there is room.
+        if(this.bagRoom(agentId))delete task.full;
+        else{if((this.beat-task.full)%40===39&&this.goStore(agentId,task))delete task.full;this.watch(agentId);continue;}
+      }
+      // Whatever else it was sent to do goes first: a bench, its house, a fright.
+      if(own.some(o=>!o.auto))continue;
+      const over=this.nextStep(agentId,task);if(over)end(over);
     }
   }
   /** The connected crop patch, or an explicitly selected rectangle, filtered to actionable plants. */
@@ -1904,11 +2085,12 @@ export class Game{
     return list.filter(p=>stageOf(this.project.economy,p)?.batchAction===stage.batchAction&&this.placementActions(p.id).some(x=>x.id===stage.batchAction)&&!this.openOrder(p.id)).map(p=>({id:p.id,action:stage.batchAction!}));
   }
   orderBatch(agentId:string,targets:readonly {id:string;action:string}[]){
-    this.actorCell(agentId);let count=0;
+    this.actorCell(agentId);const list:{id:string;action:string}[]=[];
     for(const target of targets){if(this.openOrder(target.id)||!this.actionsAt(target.id).some(x=>x.id===target.action))continue;
-      this.sim.order({kind:'interact',agentId,objectId:target.id,interaction:target.action,priority:100});count++;}
-    if(!count)throw Error('Nenhuma planta disponível para esta ação.');
-    this.attend(null);return count;
+      list.push({...target});}
+    if(!list.length)throw Error('Nenhuma planta disponível para esta ação.');
+    const cells=new Set(list.map(t=>t.id));
+    this.addSteps(agentId,list[0].action,list,this.planted.filter(p=>cells.has(p.id)));return list.length;
   }
   private removePlaced(p:Placed){
     const s=stageOf(this.project.economy,p),restore=s?.restorePlot;
@@ -1977,7 +2159,7 @@ export class Game{
     const prep=this.project.economy?.groundPreparation,cut=this.project.economy?.groundClearing?.item;
     if(prep||cut){
       const failed=new Set(this.sim.state().orders.flatMap(o=>(o.status==='failed'||o.status==='cancelled')&&o.input.kind==='interact'?[o.input.objectId]:[]));
-      const n=this.planted.length;this.planted=this.planted.filter(p=>!(p.mapId===this.mapId&&(p.item===prep?.item||p.item===cut)&&p.stage===0&&failed.has(p.id)));changed||=n!==this.planted.length;
+      const wanted=this.pending(),n=this.planted.length;this.planted=this.planted.filter(p=>!(p.mapId===this.mapId&&(p.item===prep?.item||p.item===cut)&&p.stage===0&&failed.has(p.id)&&!wanted.has(p.id)));changed||=n!==this.planted.length;
     }
     if(changed)this.remap();
   }
@@ -2012,9 +2194,9 @@ export class Game{
     this.remap();
     // Whoever got too hungry or tired on the way simply does not follow up.
     for(const {notBefore,after,...input} of next)try{
-      const seq=this.sim.order({kind:'interact',...input},notBefore),job=this.gathering[input.agentId];
-      // A job waits for the second half of the piece it was on.
-      if(job?.seq===after)job.seq=seq;
+      const seq=this.sim.order({kind:'interact',...input},notBefore),task=this.duties[input.agentId]?.[0];
+      // A task waits for the second half of the piece it was on.
+      if(task?.seq===after){task.seq=seq;const own=task.list?.find(t=>t.id===task.target);task.target=input.objectId;if(own){own.id=input.objectId;own.action=input.interaction;}}
     }catch{/* refused */}
   }
   /** keep: map startup recipes replay on every entry and must not rewind a running clock. */
@@ -2176,5 +2358,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:structuredClone(this.fogState)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp?{progress:structuredClone(this.progress)}:{}),...(Object.keys(this.gathering).length?{gathering:structuredClone(this.gathering)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{residents:structuredClone(this.carried)}:{}),/* An event's clock keeps its own hour. */...(this.clock?{}:{hour:this.hour}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:structuredClone(this.fogState)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp?{progress:structuredClone(this.progress)}:{}),...(Object.keys(this.duties).length?{tasks:structuredClone(this.duties)}:{}),...(Object.keys(this.breaks).length?{breaks:structuredClone(this.breaks)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{residents:structuredClone(this.carried)}:{}),/* An event's clock keeps its own hour. */...(this.clock?{}:{hour:this.hour}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

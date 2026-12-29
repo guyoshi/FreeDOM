@@ -53,7 +53,9 @@ export const rulesSchema=z.strictObject({
   /** Food transferred to the bag is available for autonomous consumption unless manually reserved. */
   freeBagFood:z.boolean().optional(),
   /** Turns on hunger, tiredness, mood and trust: which attributes they are, where to rest and what can be eaten. */
-  needs:z.strictObject({energy:id,food:id,rest:z.strictObject({objectType:id,interaction:id}),
+  needs:z.strictObject({energy:id,food:id,rest:z.strictObject({objectType:id,interaction:id,
+      /** How each thing on the map is to sleep on, by object type: below 0 leaves one cross in the morning, above 0 glad. Only these are slept on. */
+      beds:z.record(id,int.min(-1000).max(1000)).optional()}),
     /** How fast each character gets hungry and tired, in percent of normal (by entity id). */
     traits:z.record(z.string(),z.strictObject({energy:int.min(10).max(400).optional(),food:int.min(10).max(400).optional()})).optional(),
     /** How tiring each kind of work is (by interaction id, plus 'pescar' and 'construir'): 1 is light. It also makes hungrier. */

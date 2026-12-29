@@ -52,10 +52,14 @@ const near=(a:Point,b:Point)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y));
 const faceTo=(a:Point,b:Point):Direction=>Math.abs(b.x-a.x)>Math.abs(b.y-a.y)?(b.x<a.x?'left':'right'):(b.y<a.y?'up':'down');
 
 type Mind={clock:number;turns:number;asleep:boolean;act?:Activity;goal?:Point;target?:Point;path?:Point[];left?:number;half?:number;
-  balloon?:Balloon;balloonLeft:number;label:string;inside?:string;meet?:string;talk?:string;rainy?:boolean;busy?:boolean;slow?:number};
+  balloon?:Balloon;balloonLeft:number;label:string;inside?:string;meet?:string;talk?:string;/** Night with no bed: up and cross. */ awake?:boolean;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number};
 export type DailyActor={id:string;/** Routine and bonds are by character. */ who:string;cell:Point;speed?:number;/** Walking skill: above 1 is faster. */ boost?:number;
-  /** Has no order and may act on its own. */ free:boolean;/** Has an order from the player. */ ordered:boolean;home?:{cell:Point;building:string}};
+  /** Has no order and may act on its own. */ free:boolean;/** Has an order from the player. */ ordered:boolean;
+  /** Its own house; `comfort` is that of the bed in it, absent when there is none. */ home?:{cell:Point;building:string;comfort?:number}};
 export type DailyWorld={hour:number;day:number;weather:Weather;map:Scene;collision:Collision;occupied:ReadonlySet<string>;actors:readonly DailyActor[];
+  /** Things on the map anyone may sleep on, and how each is. Absent in a game without needs: people sleep where they stand. */ beds?():{cell:Point;comfort:number}[];
+  /** Woke up on its own after sleeping on something. */ rested?(id:string,comfort:number):void;
+  /** Bedtime and nothing to sleep on. */ sleepless?(id:string):void;
   /** Cells of a place on this map. */ spots(place:string):Point[];bond(a:string,b:string):BondId;
   move(id:string,to:Point):boolean;face(id:string,dir:Direction):void;sleeping(id:string):void;woke(id:string,cost:'upset'|'sleepy'):void;cheer(id:string):void};
 
@@ -66,8 +70,10 @@ export class DailyLife{
   constructor(config:Daily){this.config=config;}
   private mind(k:string){let m=this.minds.get(k);if(!m)this.minds.set(k,m={clock:0,turns:0,asleep:false,balloonLeft:0,label:''});return m;}
   /** What the screen shows for a character. */
-  view(k:string){const m=this.minds.get(k);return m&&{label:m.label,balloon:m.balloon,inside:m.inside,asleep:m.asleep,slow:!!m.slow};}
+  view(k:string){const m=this.minds.get(k);return m&&{label:m.label,balloon:m.balloon,inside:m.inside,asleep:m.asleep,awake:!!m.awake,slow:!!m.slow};}
   has(who:string){return !!this.config.routines[who];}
+  /** The hours this one spends in bed. */
+  bedtime(who:string,hour:number,day:number){const r=this.config.routines[who];return !!r&&asleepAt(r,hour,who,day);}
   private say(m:Mind,kind:Balloon['kind'],ticks:number,text?:string){m.balloon={kind,seq:++this.seq,...(text?{text}:{})};m.balloonLeft=ticks;}
   private drop(k:string,m:Mind){
     m.act=undefined;m.goal=m.target=undefined;m.path=undefined;m.left=undefined;m.meet=undefined;m.inside=undefined;m.label='';
@@ -88,9 +94,10 @@ export class DailyLife{
         continue;
       }
       m.busy=false;if(m.slow)m.slow--;
+      if(m.awake&&!asleepAt(r,w.hour,a.who,w.day)){m.awake=false;m.label='';}
       if(!a.free){this.drop(a.id,m);m.balloon=undefined;m.asleep=false;continue;}
       if(asleepAt(r,w.hour,a.who,w.day)){this.night(a,r,m,w);continue;}
-      if(m.asleep){m.asleep=false;this.drop(a.id,m);m.balloon=undefined;if(r.wakeSays?.length)this.say(m,'text',10,r.wakeSays[Math.floor(hash(a.id+this.n)*r.wakeSays.length)]);}
+      if(m.asleep){m.asleep=false;this.drop(a.id,m);m.balloon=undefined;if(m.comfort!==undefined)w.rested?.(a.id,m.comfort);if(r.wakeSays?.length)this.say(m,'text',10,r.wakeSays[Math.floor(hash(a.id+this.n)*r.wakeSays.length)]);}
       if(w.weather!=='clear'&&r.rain!=='stay'){
         if(!m.rainy){m.rainy=true;this.drop(a.id,m);if(r.rainSays)this.say(m,'text',10,r.rainSays);
           if(r.rain==='watch'){m.act={label:'Olhando a chuva',at:[]};m.left=Math.round(20*SECOND);}}
@@ -108,14 +115,29 @@ export class DailyLife{
   private night(a:DailyActor,r:DailyRoutine,m:Mind,w:DailyWorld){
     if(!m.asleep){
       if(m.talk||m.meet||m.act){this.drop(a.id,m);m.balloon=undefined;}
+      if(!m.goal){
+        if(m.awake&&m.look!&&m.look!-->0){w.sleepless?.(a.id);return;}
+        const bed=this.bed(a,w);
+        if(!bed){m.awake=true;m.look=20;m.label='Sem lugar para dormir';w.sleepless?.(a.id);return;}
+        m.awake=false;m.goal=bed.cell;m.comfort=bed.comfort;m.path=undefined;
+      }
       m.label='Indo dormir';
-      if(!m.goal){const bench=this.pick(a,m,w,['bench'],0);m.goal=a.home?.cell??bench?.cell??a.cell;m.path=undefined;}
       if(!this.walk(a,r,m,w,m.goal))return;
-      m.asleep=true;m.goal=undefined;if(a.home)m.inside=a.home.building;
+      // Somebody else lay down there first: looks for another.
+      if(w.beds&&key(a.cell)!==key(m.goal)){m.goal=undefined;return;}
+      m.asleep=true;if(a.home&&key(m.goal)===key(a.home.cell))m.inside=a.home.building;m.goal=undefined;
     }
     m.label=m.inside?'Dormindo em casa':'Dormindo';
     if(!m.balloon||m.balloon.kind!=='sleep')this.say(m,'sleep',0);
     w.sleeping(a.id);
+  }
+  /** Its own bed at home, or else the best thing free on the map; without needs, the ground where it stands. */
+  private bed(a:DailyActor,w:DailyWorld):{cell:Point;comfort?:number}|undefined{
+    if(!w.beds)return {cell:a.home?.cell??a.cell};
+    const reach=(p:Point)=>key(p)===key(a.cell)||!!findPath(a.cell,q=>q.x===p.x&&q.y===p.y,w.map.width,w.map.height,w.occupied,w.collision.canStep,true);
+    if(a.home?.comfort!==undefined&&reach(a.home.cell))return {cell:a.home.cell,comfort:a.home.comfort};
+    return w.beds().filter(b=>key(b.cell)===key(a.cell)||!w.occupied.has(key(b.cell))&&w.collision.passable(b.cell))
+      .sort((x,y)=>y.comfort-x.comfort||near(a.cell,x.cell)-near(a.cell,y.cell)).find(b=>reach(b.cell));
   }
   /** One step towards `goal`; true once there, or when it cannot be reached. */
   private walk(a:DailyActor,r:DailyRoutine,m:Mind,w:DailyWorld,goal:Point):boolean{

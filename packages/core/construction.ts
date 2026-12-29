@@ -35,7 +35,7 @@ export const buildingSchema=z.strictObject({
   /** A resident's house: drawn from its own choices, with a yard around it. */
   house:z.literal(true).optional(),
   /** A one-resident shelter (a tent): its owner goes in through the front to rest; `inside` is the picture shown when clicked. Not offered in the build menu. */
-  shelter:z.strictObject({inside:z.string().startsWith('data:image/png;base64,').max(200000)}).optional()
+  shelter:z.strictObject({inside:z.string().startsWith('data:image/png;base64,').max(200000),/** How it is to sleep in, as in the rules' beds. */ comfort:z.number().int().min(-1000).max(1000).optional()}).optional()
 });
 export type Building=z.infer<typeof buildingSchema>;
 export const buildSchema=z.strictObject({
