@@ -29,7 +29,7 @@ Ler antes de continuar a migração. Atualizar este arquivo ao terminar cada pas
 - [x] 3. Personagens: moradores, animais, animações, balões, barras e seleção. (TESTAR)
 - [x] 4. Atmosfera: dia/noite, luzes, chuva/tempestade e sombras. (TESTAR)
 - [x] 5. Efeitos: coleta, pesca, evolução, partículas e raio melhorado. (TESTAR)
-- [ ] 6. (em andamento) Fechamento: comparar lado a lado, medir no mapa 192×192, corrigir e só então retirar o canvas.
+- [ ] 6. (canvas do jogo retirado; falta testar no PC) Fechamento: comparar lado a lado, medir no mapa 192×192, corrigir e só então retirar o canvas.
 - [x] 7. Editor: regra "FreeDOM gera jogos Phaser" no `AGENTS.md`; revisar o que no editor ainda desenha o jogo em canvas.
 
 Em cada etapa: conferir se outra IA mexeu nos arquivos, rodar `tsc`, testes e build, e testar no editor (TESTAR) e no play.html.
@@ -86,3 +86,9 @@ Editor (apoio, pode continuar em canvas):
 
 - Retângulo de seleção, carimbos de tileset e objetos simples do mapa agora são sprites.
 - Comparado na nuvem com `?vista=canvas`: seleção e carimbo iguais. Objetos simples não vistos rodando.
+
+## Vista 2D do jogo removida (29/12/2026, a pedido do criador)
+
+- O jogo é desenhado só pelo Phaser; `?vista=canvas` e a reserva para quando o Phaser não abre deixaram de existir. Trechos acima que citam comparar com a vista antiga são histórico.
+- Os editores continuam usando o desenho 2D (`drawScene`).
+- Cópia anterior: `backups/sim-view.antes-remover-2d.ts.txt`. TESTAR no PC.

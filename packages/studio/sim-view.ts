@@ -56,7 +56,6 @@ import {skyColor,isNight} from '../core/weather.ts';
 import {sunShadow} from '../core/lighting.ts';
 import {createTalkFx} from './talk-fx.ts';
 import {createParticles} from './particles.ts';
-import {canvasPen} from '../runtime-phaser/pen.ts';
 import {createAmbience} from './ambience.ts';
 import {nightAmount,soundscape} from '../core/soundscape.ts';
 import {systemsOn} from './systems-view.ts';
@@ -249,20 +248,13 @@ export function simView(app:App):Node[]{
     airWait+=seconds;if(airWait<1/32||!seen||!game)return;
     const passed=paused?0:airWait;airWait=0;
     const stagePen=screenStage?.ready?screenStage.pen('air'):undefined;
-    if(playerPrefs().quality==='leve'){air.width=air.width;stagePen?.begin();stagePen?.end();screenStage?.world([],'critters');return;}
+    if(!stagePen)return;
+    if(playerPrefs().quality==='leve'){stagePen.begin();stagePen.end();screenStage?.world([],'critters');return;}
     const g=game,art=doc.project.settings?.shoreArt,plan=doc.project.settings?.start?.intro;
     const critters=screenStage?.ready&&worldDraw?.active?[] as WorldItem[]:undefined;
-    // On the Phaser screen the particles are its own objects; the 2D view paints them on a canvas.
-    let pen=stagePen as Parameters<typeof particles.draw>[0]|undefined;
-    if(pen)stagePen!.begin();
-    else{
-      const width=Math.round(seen.w*g.map.tileSize*seen.scale),height=Math.round(seen.h*g.map.tileSize*seen.scale);
-      if(air.width!==width||air.height!==height){air.width=width;air.height=height;}
-      const on=air.getContext('2d')!;on.setTransform(1,0,0,1,0,0);on.clearRect(0,0,width,height);
-      on.setTransform(seen.scale,0,0,seen.scale,-seen.x*g.map.tileSize*seen.scale,-seen.y*g.map.tileSize*seen.scale);pen=canvasPen(on);repaintAir++;
-    }
+    const pen=stagePen as Parameters<typeof particles.draw>[0];stagePen.begin();
     particles.draw(pen,{critters,sheet:sheetOf,water:{foam:sheetOf(art?.foam),ripples:sheetOf(art?.ripples),spot:sheetOf(art?.spot)},spots:g.fishingSpots(),stormComing:!!intro||g.stormComing,afloat:plan&&g.mapId===doc.project.scene.id?[{...plan.shore,w:2,h:3}]:undefined,project:doc.project,map:g.map,actors:lastList,glows:g.glows(),/* The opening is a stormy night, whatever the game's sky says. */dark:!!intro||isNight(g.hour,doc.project.settings?.sky),weather:intro?'storm':g.weather,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);
-    stagePen?.end();
+    stagePen.end();
     screenStage?.world(critters??[],'critters');
   };
   const propFx:PropFx[]=[];
@@ -361,10 +353,10 @@ export function simView(app:App):Node[]{
       return {x:w.x,y:w.y,crab:sheetOf(doc.project.settings?.shoreArt?.crab),image:set&&imageOf({image:set.src}),source:[(def?.x??0)*size,(def?.y??0)*size,size,size] as [number,number,number,number]};
     }));
   };
-  const draw=(seconds=0,force=true)=>{crabsAtDawn();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),/* The whole opening, sea and camp, happens at night; afterwards the sky dawns into the game's hour. */light=intro?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow();if(!sea)rainNow();if(!view)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,view,light,playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
+  const draw=(seconds=0,force=true)=>{crabsAtDawn();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),/* The whole opening, sea and camp, happens at night; afterwards the sky dawns into the game's hour. */light=intro?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow();if(!sea)rainNow();if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,view,light,playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
     repaint++;surfaceMark.reset();aboveMark.reset();
-    const over=drawScene(surface,doc.project,openGates(g.map,list),{world:screenStage?.ready?worldDraw:undefined,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:undefined,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:false,overheads:false,selected,held:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,sun:doc.project.settings?.sky?.dayNight&&!intro?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(!screenStage?.ready){const pen=canvasPen(over.getContext('2d')!),on=over.getContext('2d')!;on.save();actionFx(pen,list);on.restore();}if(screenStage?.ready&&worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
-  let ambient='',repaint=0,repaintAir=0;
+    const over=drawScene(surface,doc.project,openGates(g.map,list),{world:worldDraw,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:undefined,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:false,overheads:false,selected,held:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,sun:doc.project.settings?.sky?.dayNight&&!intro?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
+  let ambient='',repaint=0;
   const surfaceMark=watchPaint(surface),aboveMark=watchPaint(above);
   /** What happens to a character: the rod, the loot, the experience and the lightning. */
   const actionFx=(pen:Parameters<typeof bolt.draw>[0],list:Parameters<typeof loot.draw>[2])=>{
@@ -690,7 +682,7 @@ export function simView(app:App):Node[]{
   const present=()=>{
     const view=seeing();if(!screenStage?.ready||!view||!cam.placed||!seen)return;
     const map=game!.map,area={x:seen.x,y:seen.y,w:seen.w,h:seen.h};
-    for(const [name,layer,version] of [['ground',floor,floor.dataset.sign??''],['surface',surface,repaint],['night',night,night.dataset.sign??''],['air',air,repaintAir],['above',above,repaint]] as const){
+    for(const [name,layer,version] of [['ground',floor,floor.dataset.sign??''],['surface',surface,repaint],['night',night,night.dataset.sign??''],['above',above,repaint]] as const){
       const on=layer.style.display!=='none'&&!(name==='surface'&&!surfaceMark.painted)&&!(name==='above'&&!aboveMark.painted);screenStage.show(name,on);
       // The area is the one the picture was painted for, kept until it is painted again.
       if(on){const key=version+':'+layer.width+'x'+layer.height;if(key!==sent[name]?.key)sent[name]={key,area};screenStage.paint(name,layer,sent[name].area,key);}
@@ -964,13 +956,11 @@ export function simView(app:App):Node[]{
   if(pending){const id=pending;pending='';queueMicrotask(()=>void run(id));}
   const viewport=h('div',{className:'viewport play-viewport'},canvas);
   const heads=createHeadLayer(viewport,id=>hud?.showPerson(id));
-  // ?vista=canvas shows the old 2D view, to compare while the drawing moves to Phaser.
-  if(new URLSearchParams(location.search).get('vista')!=='canvas'){
-    try{
-      const made=createMapStage(viewport,[{name:'ground',depth:bandDepth(0)},{name:'surface',depth:bandDepth(5)},{name:'night',blend:'multiply',depth:bandDepth(7)},{name:'air',depth:bandDepth(8)},{name:'above',depth:bandDepth(9)}],()=>{canvas.classList.add('on-stage');drawn='';});
-      screenStage=made;worldDraw=createWorldDraw();listeners.signal.addEventListener('abort',()=>made.destroy());
-    }catch(e){console.warn('Phaser não abriu; usando o desenho 2D.',e);}
-  }
+  // The game is drawn by Phaser only; the editors keep their own 2D drawing.
+  try{
+    const made=createMapStage(viewport,[{name:'ground',depth:bandDepth(0)},{name:'surface',depth:bandDepth(5)},{name:'night',blend:'multiply',depth:bandDepth(7)},{name:'air',depth:bandDepth(8)},{name:'above',depth:bandDepth(9)}],()=>{canvas.classList.add('on-stage');drawn='';});
+    screenStage=made;worldDraw=createWorldDraw();listeners.signal.addEventListener('abort',()=>made.destroy());
+  }catch(e){console.error(e);app.message(new Error('O Phaser não abriu neste computador; o jogo precisa dele.'));}
   touchGestures(viewport,{target:canvas,
     pan:(dx,dy)=>{const view=seeing();if(view){panBy(cam,view,game!.map,dx,dy);cam.x=cam.tx;cam.y=cam.ty;}},
     pinch:(factor,x,y)=>{const view=seeing();if(view)zoomAt(cam,view,game!.map,factor,x,y);},
