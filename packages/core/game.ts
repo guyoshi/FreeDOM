@@ -3,7 +3,7 @@ import {felledSchema,happens,pickCells,yields,fullMoon} from './renewal.ts';
 import type {Felled} from './renewal.ts';
 import {accepts,buy,newStore,sell,storeSchema,transfer,exchange,remapItemCounts} from './storage.ts';
 import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
-import {actHouse,housesSchema,itemOf,newHouse,noHouses,HOUSE_PATH,buyHouseItem,dropHouse} from './houses.ts';
+import {actHouse,houseCatalog,housesSchema,itemOf,newHouse,noHouses,HOUSE_PATH,buyHouseItem,dropHouse} from './houses.ts';
 import type {HouseAction,Houses} from './houses.ts';
 import {areaCells,baseOf,solidOf,buildSchema,doorOf,missingFor,withBuilds,BUILD_RATES,BUILD_SKILL} from './construction.ts';
 import type {Build,Building} from './construction.ts';
@@ -70,7 +70,6 @@ const isDish=(i:{id:string})=>i.id.startsWith('receita');
 const EMBER_BEATS=200;
 export type GameSave={schemaVersion:1;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;gathering?:GatherJobs;away?:string[];houses?:Houses;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 /** Scenery that counts as a flower or mushroom. */
-const FLOWERY=/^(flores-decorativas|cogumelos):|^ilha:(flores|flores-campo|cogumelos|cogumelos-vermelhos)$/;
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
   store?:Store;
@@ -121,6 +120,7 @@ export class Game{
   private faces=new Map<string,Direction>();private touching?:{map:string;ids:Set<string>};private fired=new Set<string>();
   constructor(project:Project,rules:Rules,saved?:GameSave,random:()=>number=Math.random){
     this.project=structuredClone(project);this.rules=withTagRules(structuredClone(rules));
+    this.houses=noHouses(this.houseCatalog.stock);
     // A house has its own stove: what a fire cooks can be cooked indoors.
     const rest=this.rules.objectTypes.find(t=>t.id===this.rules.needs?.rest.objectType);
     const dishes=[...new Map(this.rules.objectTypes.filter(t=>t.id!=='tag-casa-cozinha').flatMap(t=>t.interactions.filter(isDish)).map(i=>[i.id,i])).values()];
@@ -1074,7 +1074,7 @@ export class Game{
     const def=this.blueprint(building),map=this.map;if(!def)return 'Construção desconhecida.';
     if(def.max&&this.builds.filter(b=>b.building===building).length>=def.max)return `Limite de ${def.name}: ${def.max}.`;
     if(def.perResident&&this.builds.filter(b=>b.building===building).length>this.population())return `${def.name}: uma por morador. Espere chegar mais alguém.`;
-    const most=this.project.settings?.limits?.buildings;if(most&&this.builds.length>=most)return `A ilha chegou ao limite de ${most} construções.`;
+    const most=this.project.settings?.limits?.buildings;if(most&&this.builds.length>=most)return `Limite de ${most} construções.`;
     if(at.x<0||at.y<0||at.x+def.w>map.width||at.y+def.h>map.height)return 'Fora do mapa.';
     const c=this.walls(map),area={...at,w:def.w,h:def.h},cells=areaCells(solidOf(def,area)),wanted=new Set(cells.map(key));
     // Nothing may stand anywhere under the drawing, but only the base needs clear ground.
@@ -1133,13 +1133,15 @@ export class Game{
     return this.builds.filter(b=>b.mapId===this.mapId&&b.done&&this.blueprint(b.building)?.shelter).map(b=>({id:b.id,door:doorOf(this.areaOf(b)),
       name:this.blueprint(b.building)!.name,inside:this.blueprint(b.building)!.shelter!.inside,owner:this.houses.homes[b.id]?.owner}));
   }
+  /** House models with this game's prices. */
+  get houseCatalog(){return houseCatalog(this.project.settings?.houses);}
   houseView(id:string){return {house:this.houses.homes[id]??newHouse(),stock:this.houses.stock,unlocked:this.houses.unlocked};}
   get houseStock(){return this.houses.stock;}
   /** Residents who already have a house. */
   housed(){return Object.values(this.houses.homes).flatMap(h=>h.owner?[h.owner]:[]);}
   buyForHouse(item:string){
     const store=this.store,currency=this.project.economy?.currencies[0]?.id;if(!store||!currency)throw Error('Este projeto não tem moedas.');
-    buyHouseItem(this.houses,item,{coins:()=>store.money[currency]??0,pay:n=>{store.money[currency]-=n;}});
+    buyHouseItem(this.houses,item,{coins:()=>store.money[currency]??0,pay:n=>{store.money[currency]-=n;}},this.houseCatalog);
   }
   /** Removes a finished house. Its things are kept and half of what it cost to build comes back. */
   demolishHouse(id:string){
@@ -1160,7 +1162,7 @@ export class Game{
     }
     actHouse(this.houses,id,action,{coins:()=>store.money[currency]??0,pay:n=>{store.money[currency]-=n;},
       material:item=>(store.inventory[item]??0)+(store.warehouse[item]??0),
-      spend:(item,count)=>{const mine=Math.min(count,store.inventory[item]??0);store.inventory[item]=(store.inventory[item]??0)-mine;if(count>mine)store.warehouse[item]-=count-mine;}});
+      spend:(item,count)=>{const mine=Math.min(count,store.inventory[item]??0);store.inventory[item]=(store.inventory[item]??0)-mine;if(count>mine)store.warehouse[item]-=count-mine;}},this.houseCatalog);
     this.remap();
   }
   /** Everything being built or built on this map, for the screen. */
@@ -1376,7 +1378,7 @@ export class Game{
     if(required&&!plot)throw Error('Prepare este solo antes de plantar.');
     if(this.doors().some(d=>key(d)===key(at)))throw Error('A porta precisa ficar livre.');
     if(this.onPath(at))throw Error('Não dá para cavar no caminho.');
-    if(this.covered(at))throw Error('Roce a grama alta com a foice antes.');
+    if(this.covered(at))throw Error('Roce a grama alta antes.');
     if(!this.clearGround(at,plot?plot.id:undefined))throw Error('Escolha um chão livre.');
     // What grows solid may not wall a door in either.
     const solid=def.placement.stages.some(s=>{const art=this.project.packs?.find(p=>p.id===s.pack)?.props.find(p=>p.id===s.prop),mode=art&&(art.collision??(art.ground||art.solid===false?'none':'base'));return mode==='base'||mode==='full';});
@@ -1496,17 +1498,20 @@ export class Game{
     const limits=this.project.settings?.limits,whole=!!(limits?.flowers||limits?.fences);
     if(kind==='painted')return whole?(this.map.overlays??[]).filter(Boolean).length:Object.values(this.painted).reduce((n,cells)=>n+Object.keys(cells).length,0);
     if(!whole)return kind==='placed'?this.planted.length:0;
-    if(kind==='flowers')return (this.map.packProps??[]).filter(p=>FLOWERY.test(p.pack+':'+p.prop)).length;
+    if(kind==='flowers')return (this.map.packProps??[]).filter(p=>this.flowery(p.pack,p.prop)).length;
     const fence=this.planted.filter(p=>this.project.economy?.items.find(i=>i.id===p.item)?.piece?.group==='cercado').length;
     if(kind==='fences')return fence;
     const flowers=this.planted.filter(p=>this.kindOf(p.item)==='flowers').length;
     return this.planted.length-fence-flowers;
   }
+  private flowery(pack:string,prop:string){
+    return !!this.project.settings?.limits?.flowerProps?.some(p=>p===pack+':'+prop||p===pack+':*');
+  }
   /** Which ceiling a thing put down counts against. */
   private kindOf(item:string):'placed'|'flowers'|'fences'{
     const limits=this.project.settings?.limits,def=this.project.economy?.items.find(i=>i.id===item);
     if(limits?.fences&&def?.piece?.group==='cercado')return 'fences';
-    if(limits?.flowers&&def?.placement?.stages.some(s=>FLOWERY.test(s.pack+':'+s.prop)))return 'flowers';
+    if(limits?.flowers&&def?.placement?.stages.some(s=>this.flowery(s.pack,s.prop)))return 'flowers';
     return 'placed';
   }
   private full(kind:'placed'|'painted'|'flowers'|'fences'){

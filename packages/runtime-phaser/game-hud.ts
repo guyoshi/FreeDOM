@@ -319,7 +319,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       div('gh-list',...list.map(p=>{
         const row=div('gh-row',face(p),span('gh-who',p.name,icon(mood(p),20),p.talks?talkBadge(p,14):null),icon(busy(p)?'sprout':'moon',24,'var(--gk-good-dark)'),
           div('gh-doing',span('',p.activity),busy(p)?bar(p.progress!,7):null),
-          button('gh-square','Ver na ilha',()=>{screen=undefined;host.select(p.id);render();},icon('pin',22)),
+          button('gh-square','Ver no mapa',()=>{screen=undefined;host.select(p.id);render();},icon('pin',22)),
           button('gh-square','Dar ordem',()=>order(p.id),icon('flag',22)));
         const sheetButton=row.firstElementChild as HTMLElement;sheetButton.setAttribute('role','button');sheetButton.tabIndex=0;sheetButton.onclick=()=>open('person',p.id);
         return row;})));
@@ -409,13 +409,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const buysToo=host.economy.currencies[0].id===deal.currency;
     if(!buysToo)shopTab='buy';
     if(shopTab==='home'&&host.houses){
-      const houses=host.houses,pick=HOUSE_ITEMS[Math.max(0,Math.min(chosen,HOUSE_ITEMS.length-1))],have=houses.stock()[pick.id]??0,coins=store.money[deal.currency]??0;
+      const houses=host.houses,forSale=houses.catalog().items,pick=forSale[Math.max(0,Math.min(chosen,forSale.length-1))],have=houses.stock()[pick.id]??0,coins=store.money[deal.currency]??0;
       const pay=button('gh-pill yellow','Comprar',()=>guard(()=>houses.buy(pick.id)));
       return windowBox(deal.title,
         tabs([['buy','Comprar'],['sell','Vender'],['home','Casa']],shopTab,id=>{shopTab=id;chosen=0;notice='';}),
         div('gh-split',
           div('gh-left',div('gh-between',span('',currency.name),span('gh-price',coinOf(currency),String(coins))),
-            el('div',{className:'gh-grid',style:'gap:10px'},...HOUSE_ITEMS.map((i,n)=>{const b=button('gh-cell'+(i===pick?' picked':''),`${i.name} — ${i.price}`,()=>{chosen=n;notice='';render();},itemThumb(i.id),span('gh-n',String(i.price)));b.dataset.key='home:'+i.id;return b;}))),
+            el('div',{className:'gh-grid',style:'gap:10px'},...forSale.map((i,n)=>{const b=button('gh-cell'+(i===pick?' picked':''),`${i.name} — ${i.price}`,()=>{chosen=n;notice='';render();},itemThumb(i.id),span('gh-n',String(i.price)));b.dataset.key='home:'+i.id;return b;}))),
           div('gh-detail',itemThumb(pick.id),span('gh-name',pick.name),div('gh-line',coinOf(currency),`${pick.price} ${currency.name}`),coins<pick.price?off(pay):pay,
             div('gh-line small',coins<pick.price?'Dinheiro insuficiente':`Você tem ${have} no Inventário`))));
     }

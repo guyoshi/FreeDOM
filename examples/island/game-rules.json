@@ -1,0 +1,15 @@
+{
+  "houses": {
+    "prices": {
+      "door:arco": 40, "window:redonda": 40, "yard:pedras": 30,
+      "item:vaso": 10, "item:arbusto": 8, "item:banco": 25, "item:lanterna": 20, "item:correio": 15,
+      "item:cama_simples": 60, "item:mesa_pequena": 35, "item:cadeira": 20, "item:bau": 30,
+      "item:fogao": 80, "item:armario": 70, "item:quadro": 30, "item:tapete": 35
+    },
+    "materials": {"wall:pedra": {"item": "pedra", "count": 8}, "roof:madeira": {"item": "madeira", "count": 6}},
+    "colorPrice": 20,
+    "upgrades": [{"coins": 150, "uses": {"item": "madeira", "count": 20}}, {"coins": 300, "uses": {"item": "pedra", "count": 20}}],
+    "stock": {"cama_simples": 1, "mesa_pequena": 1, "cadeira": 1, "bau": 1}
+  },
+  "flowerProps": ["flores-decorativas:*", "cogumelos:*", "ilha:flores", "ilha:flores-campo", "ilha:cogumelos", "ilha:cogumelos-vermelhos"]
+}

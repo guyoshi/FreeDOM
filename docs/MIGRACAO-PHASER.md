@@ -97,7 +97,7 @@ Editor (apoio, pode continuar em canvas):
 
 1. Arte e áudio do jogo em `Projects/<id>/media/`, carregados por `/media/<id>/…` — CRIADO, TESTAR no PC.
 2. Arte em código: peixes e armazém saíram do motor (o jogo já os guarda no `.freedom.json`; instaladores leem os PNGs de `examples/island`) — CRIADO, TESTAR no PC. A `Ilha_Base` também saiu (jogo novo começa só com a Base de 32 tiles) — CRIADO, TESTAR no PC. A demo com alguns sprites fica para a etapa 4.
-3. Regras e nomes da ilha virarem configuração do jogo — FUTURO.
+3. Regras e nomes da ilha virarem configuração do jogo — CRIADO, TESTAR no PC. Preços e materiais das casas em `settings.houses` e a lista de flores/cogumelos em `settings.limits.flowerProps` (valores da ilha em `examples/island/game-rules.json`); sem eles, tudo é de graça. Mensagens do motor ficaram neutras. O botão "Atualizar conteúdo da ilha" e o exemplo da ilha saem na etapa 4.
 4. Motor só com uma demo básica (rever `examples/island`, `.bat` e scripts da raiz) — FUTURO.
 
 Só a etapa 1 foi autorizada.

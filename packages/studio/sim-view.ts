@@ -537,7 +537,7 @@ export function simView(app:App):Node[]{
       else if(e.type==='order.failed'){log.push('não deu: '+e.reason);
         const order=e.reason==='mochila cheia'?game!.sim.state().orders.find(o=>o.seq===e.seq):undefined,who=order?.assignee??order?.input.agentId;
         if(who){need.add(who,[{item:'need:bag',count:1}]);sounds.play('falta',400);}}
-      else if(e.type==='level.up')log.push('A ilha chegou ao nível '+e.level);
+      else if(e.type==='level.up')log.push('Chegou ao nível '+e.level);
       else if(e.type==='gather.ended'){const line=(names().get(e.entityId)??e.entityId)+' parou: '+e.reason;log.push(line);app.message(line);}
       else if(e.type==='cook.burnt'){sounds.play('escapou');log.push((names().get(e.entityId)??e.entityId)+' queimou o prato');}
       else if(e.type==='fish.missed'){fx.missed(e.entityId);sounds.play('escapou');log.push('o peixe escapou');}
@@ -985,7 +985,7 @@ export function simView(app:App):Node[]{
     const settings=doc.project.hud??{};
     const ruleSkills=[...new Set(doc.rules.objectTypes.flatMap(t=>t.interactions.flatMap(a=>a.skill?[a.skill]:[])))];
     // Things gathered from the map are not in every catalogue; the screens still name and draw them.
-    const found=[['peixe','Sardinha','🐟'],['madeira','Madeira','🪵'],['pedra','Pedra','🪨'],['planta','Planta','🌿']].filter(([id])=>!economy.items.some(i=>i.id===id))
+    const found=[['peixe','Peixe','🐟'],['madeira','Madeira','🪵'],['pedra','Pedra','🪨'],['planta','Planta','🌿']].filter(([id])=>!economy.items.some(i=>i.id===id))
       .map(([id,name,icon])=>({id,name,icon,category:'material' as const,image:fishArt(id)?.image}));
     hud=mountHud(viewport,{map:{ground:mapGround,places:mapPlaces,
         go:p=>{lookAt(p.x,p.y);if(p.kind==='resident'){selected=p.id;choose(p.id);}},
@@ -1030,7 +1030,7 @@ export function simView(app:App):Node[]{
         exit:app.player?{label:'Sair para o início',run:()=>{if(confirm('Sair? O que não foi salvo se perde.'))location.reload();}}:{label:'Sair do teste',run:stopTest}},
       buy:(currency,offer,to)=>game!.buyItem(currency,offer,to),
       shelter:id=>{const s=game!.shelterList().find(t=>t.id===id);return s&&{name:s.name,inside:s.inside,owner:game!.characters().find(c=>c.id===s.owner)?.name};},
-      houses:{view:id=>game!.houseView(id),act:(id,action)=>{game!.houseAct(id,action);sounds.play('colocar');update();},
+      houses:{catalog:()=>game!.houseCatalog,view:id=>game!.houseView(id),act:(id,action)=>{game!.houseAct(id,action);sounds.play('colocar');update();},
         stock:()=>game!.houseStock,buy:item=>{game!.buyForHouse(item);sounds.play('coletar');update();},demolish:id=>{game!.demolishHouse(id);sounds.play('colocar');update();},housed:()=>game!.housed(),low:id=>(game!.houseList().find(h=>h.id===id)?.y??0)>game!.map.height/2,
         coins:()=>game!.store?.money[economy.currencies[0]?.id??'']??0,people:()=>game!.characters().map(c=>({id:c.id,name:c.name}))},
       build:economy.buildings?.length||economy.items.some(i=>i.piece)?{

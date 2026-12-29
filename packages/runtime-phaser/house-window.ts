@@ -2,9 +2,9 @@
  *  Everything placed comes from the house items the player holds. */
 import {button,div,span,windowBox} from './ui-kit.ts';
 import {yardPicture,roomPicture,piece,artVersion} from './house-art.ts';
-import {CHOICES,COLORS,FREE_COLORS,COLOR_PRICE,ITEMS,LEVELS,itemOf,placeProblem} from '../core/houses.ts';
-import type {House,HouseAction,Item} from '../core/houses.ts';
-export type HouseHost={view:(id:string)=>{house:House;stock:Record<string,number>;unlocked:string[]};act:(id:string,action:HouseAction)=>void;
+import {COLORS,FREE_COLORS,ITEMS,LEVELS,itemOf,placeProblem} from '../core/houses.ts';
+import type {House,HouseAction,HouseCatalog,Item} from '../core/houses.ts';
+export type HouseHost={/** House models with this game's prices. */ catalog:()=>HouseCatalog;view:(id:string)=>{house:House;stock:Record<string,number>;unlocked:string[]};act:(id:string,action:HouseAction)=>void;
   /** House items held, by id. */ stock:()=>Record<string,number>;buy:(item:string)=>void;demolish:(id:string)=>void;
   coins:()=>number;people:()=>{id:string;name:string}[];/** Who already has a house. */ housed:()=>string[];/** In the lower half of the map, where the decoration bar would cover it. */ low:(id:string)=>boolean};
 let part:'wall'|'roof'|'door'|'window'|'yard'='wall',holding='',note='',ask:''|'who'|'demolish'='',chosen='';
@@ -30,7 +30,7 @@ function held(host:HouseHost,fits:(i:Item)=>boolean,redraw:()=>void){
   return div('gh-house-items',...list.map(i=>keyed(button('gh-house-item'+(holding===i.id?' on':''),i.name,()=>{holding=holding===i.id?'':i.id;note='';redraw();},itemThumb(i.id),span('',i.name),span('gh-house-price','x'+stock[i.id])),'item'+i.id)));
 }
 export function houseWindow(host:HouseHost,id:string,close:()=>void,redraw:()=>void,go:(where:'room'|'yard')=>void){
-  const {house,unlocked}=host.view(id),people=host.people(),owner=people.find(p=>p.id===house.owner);
+  const catalog=host.catalog(),{house,unlocked}=host.view(id),people=host.people(),owner=people.find(p=>p.id===house.owner);
   const act=(a:HouseAction)=>{attempt(()=>host.act(id,a));redraw();};
   const back=()=>{ask='';chosen='';redraw();};
   let panel:Node[];
@@ -46,24 +46,25 @@ export function houseWindow(host:HouseHost,id:string,close:()=>void,redraw:()=>v
   }else{
     const colorPart=part==='yard'?undefined:(part+'Color') as 'wallColor'|'roofColor'|'doorColor'|'windowColor';
     const swatch=(name:string,hex:string,at:number)=>{
-      const locked=at>=FREE_COLORS&&!['amarelo','vermelho'].includes(name)&&!unlocked.includes('color:'+name);
-      const b=opt('color'+name,`Cor ${name}${locked?`, ${COLOR_PRICE} moedas`:''}`,house[colorPart!]===name,()=>act({type:'color',part:colorPart!,id:name}),locked?'🔒':'');
+      const locked=catalog.colorPrice>0&&at>=FREE_COLORS&&!['amarelo','vermelho'].includes(name)&&!unlocked.includes('color:'+name);
+      const b=opt('color'+name,`Cor ${name}${locked?`, ${catalog.colorPrice} moedas`:''}`,house[colorPart!]===name,()=>act({type:'color',part:colorPart!,id:name}),locked?'🔒':'');
       b.classList.add('gh-swatch');b.style.background=hex;return b;
     };
     panel=[
       div('gh-opts',...PARTS.map(([k,label])=>opt('part'+k,label,part===k,()=>{part=k;note='';redraw();}))),
-      div('gh-opts',...CHOICES[part].map(c=>{const cost=c.uses?` · ${c.uses.count} ${c.uses.item}`:c.price&&!unlocked.includes(part+':'+c.id)?` · ${c.price} moedas`:'';
+      div('gh-opts',...catalog.choices[part].map(c=>{const cost=c.uses?` · ${c.uses.count} ${c.uses.item}`:c.price&&!unlocked.includes(part+':'+c.id)?` · ${c.price} moedas`:'';
         return opt(part+c.id,c.name+cost,house[part]===c.id,()=>act({type:'choose',part,id:c.id}));})),
-      ...(colorPart?[div('gh-opts',...COLORS.map(([n,h],at)=>swatch(n,h,at))),span('gh-house-note',`Cor com cadeado: ${COLOR_PRICE} moedas, uma vez só.`)]:[]),
+      ...(colorPart?[div('gh-opts',...COLORS.map(([n,h],at)=>swatch(n,h,at))),...(catalog.colorPrice?[span('gh-house-note',`Cor com cadeado: ${catalog.colorPrice} moedas, uma vez só.`)]:[])]:[]),
       div('gh-house-go',opt('enter','Entrar',true,()=>go('room')),opt('yard','Decorar fora',true,()=>go('yard')))];
   }
-  const next=LEVELS[house.level] as {coins:number;uses:{item:string;count:number}}|undefined;
+  const next=catalog.upgrade(house.level);
+  const cost=next?[next.coins?`${next.coins} moedas`:'',next.uses?`${next.uses.count} ${next.uses.item}`:''].filter(Boolean).join(' e '):'';
   const picture=yardPicture(house);picture.className='gh-house-view';
   const win=windowBox(owner?'Casa de '+owner.name:'Casa sem morador',close,note,
     div('gh-house',picture,div('gh-house-panel',...panel)),
     div('gh-house-foot',
       owner?span('gh-house-note','Morador: '+owner.name):ask==='who'?span(''):opt('owner','Escolher morador',false,()=>{ask='who';chosen='';redraw();}),
-      next?opt('upgrade','Melhorar casa',false,()=>act({type:'upgrade'}),`Melhorar · ${next.coins} moedas e ${next.uses.count} ${next.uses.item}`):span('gh-house-note','Nível máximo'),
+      next?opt('upgrade','Melhorar casa',false,()=>act({type:'upgrade'}),cost?'Melhorar · '+cost:'Melhorar'):span('gh-house-note','Nível máximo'),
       opt('demolish','Demolir',false,()=>{ask='demolish';redraw();})));
   win.classList.add('gh-config','gh-housewin');return win;
 }

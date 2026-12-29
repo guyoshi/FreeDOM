@@ -1,4 +1,5 @@
 /** Portable, JSON-serializable project data. No renderer imports. */
+import {houseRulesSchema} from './houses.ts';
 import {migrateBorders} from './organic-border.ts';
 import {creatureSchema} from './wildlife.ts';
 import {natureSchema} from './nature.ts';
@@ -79,7 +80,9 @@ export const projectSettingsSchema=z.strictObject({
   training:z.strictObject({talents:z.record(z.string(),z.string())}).optional(),
   /** Ceilings on what the player may set up, so a save never grows heavy. */
   limits:z.strictObject({buildings:z.number().int().min(1).max(1000),placed:z.number().int().min(1).max(20000),painted:z.number().int().min(1).max(100000),
-    /** Own ceilings; when given, what the map already holds counts too. */ flowers:z.number().int().min(1).max(20000).optional(),fences:z.number().int().min(1).max(20000).optional()}).optional(),
+    /** Own ceilings; when given, what the map already holds counts too. */ flowers:z.number().int().min(1).max(20000).optional(),fences:z.number().int().min(1).max(20000).optional(),
+    /** Which pack props count as "flowers": 'pack:prop', or 'pack:*' for a whole pack. */ flowerProps:z.array(z.string().min(1).max(120)).max(200).optional()}).optional(),
+  houses:houseRulesSchema.optional(),
   nature:natureSchema.optional(),
   /** Fruit supply that follows the population: without it every tree refills by itself. */
   harvest:z.strictObject({perResident:z.number().int().min(1).max(100),min:z.number().int().min(0).max(1000),perDay:z.number().int().min(1).max(100),
