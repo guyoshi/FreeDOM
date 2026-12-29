@@ -1,5 +1,5 @@
 /** The single pile over each character: "+N" on top, then one balloon or ring. The name
- *  sits below the feet, so it never pushes the balloon up, and the star beside the body.
+ *  sits below the feet, so it never pushes the balloon up, with the level-up star at its left.
  *  It is DOM, so it keeps the same size on screen at any zoom. */
 import './head-layer.css';
 
@@ -13,14 +13,14 @@ const art=(a:HeadArt)=>{if(!a.image)return make('span','hl-emoji',a.icon);const 
 
 export function createHeadLayer(parent:HTMLElement,onStar:(id:string)=>void){
   const root=make('div','hl');parent.append(root);
-  type Unit={el:HTMLElement;stack:HTMLElement;gains:HTMLElement;bubble:HTMLElement;name:HTMLElement;star?:HTMLButtonElement;sign:{bubble:string;gains:string}};
+  type Unit={el:HTMLElement;stack:HTMLElement;gains:HTMLElement;bubble:HTMLElement;name:HTMLElement;label:HTMLElement;star?:HTMLButtonElement;sign:{bubble:string;gains:string}};
   const units=new Map<string,Unit>();
   const unit=(id:string)=>{
     let u=units.get(id);if(u)return u;
-    const el=make('div','hl-unit'),stack=make('div','hl-stack'),gains=make('div','hl-gains'),bubble=make('div','hl-bubble'),name=make('div','hl-name');
+    const el=make('div','hl-unit'),stack=make('div','hl-stack'),gains=make('div','hl-gains'),bubble=make('div','hl-bubble'),name=make('div','hl-name'),label=make('span','');name.append(label);
     bubble.hidden=true;name.hidden=true;
     el.dataset.who=id;stack.append(gains,bubble);el.append(stack,name);root.append(el);
-    units.set(id,u={el,stack,gains,bubble,name,sign:{bubble:'',gains:''}});return u;
+    units.set(id,u={el,stack,gains,bubble,name,label,sign:{bubble:'',gains:''}});return u;
   };
   return {
     update(heads:readonly Head[],scale:number){
@@ -29,7 +29,7 @@ export function createHeadLayer(parent:HTMLElement,onStar:(id:string)=>void){
       for(const h of heads){
         seen.add(h.id);const u=unit(h.id),raw=h.bubble,b=raw&&(raw.dots||raw.alert||raw.icons?.length||raw.badge!==undefined||raw.progress!==undefined)?raw:undefined;
         u.el.style.transform=`translate(${Math.round(h.x)}px,${Math.round(h.top)}px)`;
-        u.name.hidden=!h.name;if(h.name&&u.name.textContent!==h.name)u.name.textContent=h.name;
+        u.name.hidden=!h.name;if(h.name&&u.label.textContent!==h.name)u.label.textContent=h.name;
         u.name.style.top=(h.feet-h.top+4)+'px';
         const sign=b?JSON.stringify({...b,progress:b.progress===undefined?undefined:true}):'';
         if(sign!==u.sign.bubble){
@@ -42,11 +42,8 @@ export function createHeadLayer(parent:HTMLElement,onStar:(id:string)=>void){
         if(b?.progress!==undefined)u.bubble.style.setProperty('--p',String(b.progress));
         const gains=h.gains.map(g=>g.key+g.text).join();
         if(gains!==u.sign.gains){u.sign.gains=gains;u.gains.replaceChildren(...h.gains.map(g=>{const line=make('div','hl-gain',g.text);line.append(art(g.art));return line;}));}
-        if(h.star&&!u.star){u.star=make('button','hl-star','⭐') as HTMLButtonElement;u.star.type='button';u.star.onclick=()=>onStar(h.id);u.el.append(u.star);}
-        if(u.star){
-          u.star.hidden=!h.star;if(h.star)u.star.ariaLabel=u.star.title=h.star;
-          u.star.style.left=h.cell*.5+12*scale+'px';u.star.style.top=(h.feet-h.top)*.55+'px';
-        }
+        if(h.star&&!u.star){u.star=make('button','hl-star','⭐') as HTMLButtonElement;u.star.type='button';u.star.onclick=()=>onStar(h.id);u.name.prepend(u.star);}
+        if(u.star){u.star.hidden=!h.star;if(h.star)u.star.ariaLabel=u.star.title=h.star;}
       }
       for(const [id,u] of units)if(!seen.has(id)){u.el.remove();units.delete(id);}
     },

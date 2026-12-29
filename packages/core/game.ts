@@ -52,7 +52,7 @@ import type {Placed} from './placements.ts';
 import {activePage} from './pages.ts';
 import {BAG_SLOTS,areaAt,hotspots,isWater,shores} from './fishing.ts';
 import {withTagged,withTagRules,isTagged,taggedAt} from './tags.ts';
-import {GATHER_KINDS,GATHER_RADIUS,around} from './gather.ts';
+import {GATHER_KINDS,GATHER_MAX,GATHER_RADIUS,around} from './gather.ts';
 import {TASK_SLOTS,tasksSchema,breaksSchema} from './duties.ts';
 import type {Task,Tasks,Breaks,TaskView} from './duties.ts';
 import {LOW,PECKISH} from './needs.ts';
@@ -2012,7 +2012,7 @@ export class Game{
   orderGathering(agentId:string,kind:GatherKind,objectId:string){
     this.actorCell(agentId);const first=this.gatherTargets(kind).find(t=>t.id===objectId);
     if(!first||!GATHER_KINDS.find(k=>k.id===kind)!.keep)throw Error('Não dá para fazer disso uma tarefa.');
-    this.addTask(agentId,{kind:'gather',action:first.interaction,gather:kind,at:{x:first.x,y:first.y},total:0,
+    this.addTask(agentId,{kind:'gather',action:first.interaction,gather:kind,at:{x:first.x,y:first.y},total:GATHER_MAX,
       area:{x:first.x-GATHER_RADIUS,y:first.y-GATHER_RADIUS,w:GATHER_RADIUS*2+1,h:GATHER_RADIUS*2+1}},objectId);
   }
   gatheringBy(agentId:string){return this.duties[agentId]?.[0]?.gather;}
@@ -2118,6 +2118,7 @@ export class Game{
     const go=(id:string,interaction:string)=>{task.seq=this.sim.order({kind:'interact',agentId,objectId:id,interaction,priority:100});task.target=id;return '';};
     try{
       if(task.kind==='gather'){
+        if(!task.list&&task.skip.length>=GATHER_MAX)return 'terminou por aqui';
         const wanted=task.list&&new Set(task.list.map(t=>t.id)),skip=new Set(task.skip),far=(t:Point)=>Math.abs(t.x-me.x)+Math.abs(t.y-me.y);
         const found=this.gatherTargets(task.gather!,at=>!!wanted||around(task.at,at),task).filter(t=>(!wanted||wanted.has(t.id))&&!skip.has(t.id))
           .sort((p,q)=>Number(q.id===first)-Number(p.id===first)||far(p)-far(q)||(p.id<q.id?-1:1));

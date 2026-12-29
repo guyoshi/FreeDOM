@@ -623,7 +623,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
           return button('gh-pill yellow',name,()=>guard(()=>host.tasks!.pause(selected.id,!on)),on?icon('play',18):hungry?'🍞':'💤',' '+name);})(selected.pause.on)]:[]),
         div('gh-four',
           off(button('gh-act4','Rotina',()=>{},icon('calendar',26))),
-          button('gh-act4','Ficha',()=>open('person',selected.id),icon('card',26)),
+          button('gh-act4'+(selected.points?' important':''),selected.points?'Ficha (pontos para gastar)':'Ficha',()=>open('person',selected.id),icon('card',26)),
           button('gh-act4','Mochila',()=>open('bag',selected.id),icon('bag',26)),
           selected.talks?button('gh-act4'+(selected.important?' important':''),selected.important?'Conversar (importante)':'Conversar',()=>{const id=selected.id;host.release();host.talk(id);},icon('chat',26)):off(button('gh-act4','Conversar',()=>{},icon('chat',26)))));
     }

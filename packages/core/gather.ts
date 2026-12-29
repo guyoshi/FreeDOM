@@ -1,6 +1,8 @@
 /** Gathering jobs: scenery taken one piece at a time, from a marked list or from around a spot.
  * Pure data and choices; the game turns each step into a normal order. */
-export const GATHER_RADIUS=12;
+export const GATHER_RADIUS=6;
+/** One around order takes at most this many targets, then stops on its own. */
+export const GATHER_MAX=10;
 export const GATHER_KINDS=[
   {id:'coletar',label:'Coletar tudo',keep:'Coletar ao redor',uses:['coletavel','recolher']},
   /** Around the spot only, within GATHER_RADIUS: never the whole forest on its own. */

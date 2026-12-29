@@ -478,7 +478,7 @@ export function simView(app:App):Node[]{
       const guest=c.id===g.visitor?.id&&!visits.show?g.visitor:undefined;
       const points=g.sim.state().agents[c.id]?.train?.points,name=names().get(c.id)??c.name;
       list.push({id:c.id,x,feet,top:feet-tall*cell,cell,name:prefs.showNames||c.id===chosen||c.id===hovered?name:undefined,bubble:guest?{icons:[artOf(guest.wish.item)],badge:'?' as const}:bubble&&bubbleView(bubble),
-        gains:loot.lines(c.id).map(l=>({key:l.item,text:'+'+l.count,art:artOf(l.item)})),star:hud&&points&&(g.observer||c.id!==g.playerId)?name+': pontos para gastar':undefined});
+        gains:loot.lines(c.id).map(l=>({key:l.item,text:'+'+l.count,art:artOf(l.item)})),star:hud&&points&&c.id===hovered&&(g.observer||c.id!==g.playerId)?name+': pontos para gastar':undefined});
     }
     heads.update(list,Math.max(.6,Math.min(frame.width/1280,frame.height/800))*prefs.uiScale/100);
   };

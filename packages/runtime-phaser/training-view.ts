@@ -51,7 +51,10 @@ export function createPour(host:{train:(id:string,trade:string,n:number)=>number
   };
 }
 export function trainingColumn(id:string,data:HudTraining,pour:Pour){
-  return div('gh-col gh-training',
+  // First time with points to spend: the open trades pulse once, no tutorial text.
+  const hint=!!data.points&&typeof localStorage!=='undefined'&&!localStorage.getItem('freedom:points-hint');
+  if(hint)localStorage.setItem('freedom:points-hint','1');
+  return div('gh-col gh-training'+(hint?' first-points':''),
     div('gh-between',span('gh-sub','Experiência'),span('gh-points'+(data.points?' ready':''),data.points+' pontos')),
     bar(data.xp/data.need,10),
     ...data.trades.map(t=>{
