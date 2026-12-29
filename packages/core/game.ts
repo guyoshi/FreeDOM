@@ -239,6 +239,13 @@ export class Game{
     for(const f of this.fogClosed(mapId)){const {cells}=fogGrid(f,w,h);for(let i=0;i<cells.length;i++)if(cells[i])out.set(i,{x:i%w,y:Math.floor(i/w)});}
     return [...out.values()];
   }
+  /** The map with its closed fog as solid ground, over piers, bridges and collision exceptions too.
+   *  Whoever the author left inside keeps the cell and may walk out. */
+  private underFog(scene:Scene):Scene{
+    const fog=this.fogCells(scene.id,scene.width,scene.height);if(!fog.length)return scene;
+    const held=new Set(scene.entities.map(key)),closed=fog.filter(c=>!held.has(key(c))),keys=new Set(closed.map(key));
+    return {...scene,blocked:[...scene.blocked.filter(b=>!keys.has(key(b))),...closed],...(scene.masks?{masks:scene.masks.filter(m=>!keys.has(key(m)))}:{})};
+  }
   private solids=new WeakMap<Scene,Collision>();
   private fogSolids=new WeakMap<Scene,{sign:string;walls:Collision}>();
   /** Collision of a map as it stands. A changed map is a new object, so this never goes stale. */
@@ -246,7 +253,7 @@ export class Game{
     const sign=this.fogClosed(map.id).map(f=>f.id).join('|');
     if(sign){
       let c=this.fogSolids.get(map);
-      if(c?.sign!==sign)this.fogSolids.set(map,c={sign,walls:collisionOf(this.project,map,[...(map.objects??[]),...this.fogCells(map.id,map.width,map.height)])});
+      if(c?.sign!==sign)this.fogSolids.set(map,c={sign,walls:collisionOf(this.project,this.underFog(map),map.objects??[])});
       return c!.walls;
     }
     let c=this.solids.get(map);if(!c)this.solids.set(map,c=collisionOf(this.project,map,map.objects??[]));return c;
@@ -420,9 +427,7 @@ export class Game{
   private allMaps(){return [this.project.scene,...this.project.maps??[]];}
   /** The project as seen from one map; the player exists only on the map it is in. */
   private view(mapId:string,arrival?:Point):Project{
-    const maps=this.allMaps(),scene=structuredClone(this.changed(maps.find(m=>m.id===mapId)!));
-    // Closed fog is solid ground for the simulation: no orders or paths lead inside.
-    if(this.fogClosed(mapId).length){/* Whoever the author left inside keeps the cell and may walk out. */const shut=new Set([...scene.blocked,...scene.entities].map(key));scene.blocked=[...scene.blocked,...this.fogCells(mapId,scene.width,scene.height).filter(c=>!shut.has(key(c)))];}
+    const maps=this.allMaps(),/* Closed fog is solid ground for the simulation: no orders or paths lead inside. */scene=this.underFog(structuredClone(this.changed(maps.find(m=>m.id===mapId)!)));
     const player=this.definition(this.playerId)!;
     if(mapId!==this.mapId)scene.entities=scene.entities.filter(e=>e.id!==this.playerId);
     else if(!scene.entities.some(e=>e.id===this.playerId)){
@@ -1198,6 +1203,7 @@ export class Game{
     if(cells.some(p=>c.mask(p.x,p.y)!==0||c.wading(p.x,p.y)||solid.has(key(p))))return 'Tem um obstáculo aqui.';
     if(cells.some(p=>{const i=p.y*map.width+p.x;return !!(map.overlays?.[i]||map.details?.[i]||map.above?.[i]);}))return 'Limpe a grama alta e o caminho antes.';
     if((map.paths??[]).some(path=>curveSamples(path.points).some(([x,y])=>cells.some(p=>Math.hypot(Math.max(p.x-x,0,x-p.x-1),Math.max(p.y-y,0,y-p.y-1))<path.width/2))))return 'Tem um caminho aqui.';
+    if(areaCells(area).some(p=>this.foggy(p.x,p.y)))return 'Tem névoa aqui.';
     const packs=new Map((this.project.packs??[]).map(p=>[p.id,p]));
     const giving=new Set<string>();
     for(const p of map.packProps??[]){

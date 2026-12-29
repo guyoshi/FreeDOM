@@ -60,6 +60,8 @@ export function collisionOf(project:Project,scene:Scene=project.scene,solid:read
       if(x<width&&y<height)add(y*width+x,props(p.tileset,p.index+dy*columns+dx));
     }
   }
+  // A closed cell stays closed even where boards pass over it.
+  for(const b of scene.blocked)boards[b.y*width+b.x]=0;
   for(const b of [...scene.blocked,...solid.filter(o=>!usesArtCollision(scene,o))]){masks[b.y*width+b.x]=FULL;wade[b.y*width+b.x]=0;}
   // Map exception wins over everything inherited: paint or erase collision per cell.
   for(const o of scene.masks??[]){masks[o.y*width+o.x]=o.mask;wade[o.y*width+o.x]=0;}

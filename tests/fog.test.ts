@@ -31,3 +31,7 @@ test('cells already blocked in the map may lie under the fog',()=>{
   const w=make();w.project.scene.blocked=[{x:3,y:1},{x:4,y:10}];
   assert.doesNotThrow(()=>new Game(w.project,w.rules));
 });
+test('no collision exception opens a way into the fog',()=>{
+  const w=make();w.project.scene.masks=[{x:10,y:2,mask:0}];
+  assert.equal(new Game(w.project,w.rules).canWalk({x:10,y:2}),false);
+});
