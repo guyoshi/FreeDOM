@@ -561,7 +561,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     b.addEventListener('pointerdown',e=>{if(e.button)return;e.preventDefault();taskPress={who,id:t.id,x:e.clientX,y:e.clientY,moved:false,el:b};});
     return b;
   };
-  const askMore=()=>{if((host.people().find(p=>p.id===host.selected())?.tasks?.length??0)>=(host.people()[0]?.slots??3)){shake();return;}ordering=host.selected()!;taskPick=0;render();};
+  const askMore=()=>{const who=host.people().find(p=>p.id===host.selected());if(!who||(who.tasks?.length??0)>=(who.slots??3)){shake();return;}ordering=who.id;taskPick=0;render();};
   const shake=()=>{for(const n of Array.from(root.querySelectorAll('.gh-task')))n.animate([0,-5,5,-4,4,0].map(x=>({translate:x+'px 0'})),{duration:400});};
   const dropTask=(e:PointerEvent)=>{
     const press=taskPress;if(!press)return;taskPress=undefined;press.el.style.translate='';press.el.classList.remove('dragged');
@@ -638,8 +638,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     }
     if(selected&&ordering){
       banner.replaceChildren(face(selected,40),selected.name,
-        ...(selected.tasks??[]).map((t,i)=>taskSlot(selected.id,t,!i,false)),(o=>span('gh-task next',o?.tool?itemArt(o.tool):icon(o?.glyph??'plus',20)))(orderOptions.length===1?orderOptions[0]:undefined),button('gh-cancel keys-only','Cancelar ordem',()=>{ordering='';orderOptions=[];orderStatus='';render();},icon('close',18)));
-      confirm.replaceChildren(...(orderOptions.length||orderStatus?[...(orderStatus?[span('gh-grow',orderStatus)]:[]),...orderOptions.map(orderButton)]:[span('gh-ok',span('gh-key light','A'),icon('check',24,'#fff'))]),button('gh-ok','Cancelar ordem',()=>{ordering='';orderOptions=[];orderStatus='';render();},span('gh-key light','B'),icon('close',24,'#fff')));
+        ...(selected.tasks??[]).map((t,i)=>taskSlot(selected.id,t,!i,false)),(o=>span('gh-task next',o?.tool?itemArt(o.tool):icon(o?.glyph??'plus',20)))(orderOptions.length===1?orderOptions[0]:undefined),button('gh-cancel keys-only','Parar de escolher tarefas',()=>{ordering='';orderOptions=[];orderStatus='';render();},icon('close',18)));
+      confirm.replaceChildren(...(orderOptions.length||orderStatus?[...(orderStatus?[span('gh-grow',orderStatus)]:[]),...orderOptions.map(orderButton)]:[span('gh-ok',span('gh-key light','A'),icon('check',24,'#fff'))]),button('gh-ok','Parar de escolher tarefas',()=>{ordering='';orderOptions=[];orderStatus='';render();},span('gh-key light','B'),icon('close',24,'#fff')));
     }
     layer.hidden=!screen;layer.classList.toggle('frosted',screen==='shelter'||screen==='pause'||screen==='settings'||screen==='keys'||screen==='house'||screen==='room');
     decor.hidden=!decorating||!!screen;decor.classList.toggle('top',!!decorating&&!!host.houses?.low(decorating));decor.replaceChildren(...(decorating&&!screen&&host.houses?decorBar(host.houses,decorating,endDecor,()=>{drawn='';render();}):[]));
@@ -796,7 +796,14 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     plant(next:Seed[]){seeds=next;screen='plant';notice='';focusKey='';drawn='';render();},
     cook(next:CookBook){orderOptions=[];orderStatus='';book=next;recipeId=next.recipes[0]?.id??'';screen='cook';notice='';focusKey='';drawn='';render();},
     chooseOrderActions(options:OrderOption[],status=''){orderOptions=options;orderStatus=status;drawn='';render();},
-    finishOrder(){ordering='';orderOptions=[];orderStatus='';render();},
+    /** An order was just given: keep choosing places until the queue is full, so the next
+     *  click queues the next task without pressing + again. Right click or Esc stops
+     *  choosing and keeps what is already queued. */
+    finishOrder(){
+      const who=host.people().find(p=>p.id===ordering);
+      if(!who||(who.tasks?.length??0)>=(who.slots??3))ordering='';else host.select(ordering);
+      orderOptions=[];orderStatus='';render();
+    },
     /** True when the game view should leave this action to the HUD. */
     takes:(action:string)=>free()&&(!!screen||!!builder?.active()||action==='cancel'&&(!!placing||!!ordering||!!host.selected())),
     /** Resolves when the player leaves the shop. */
