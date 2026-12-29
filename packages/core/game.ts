@@ -23,6 +23,8 @@ import {enteredRegions,key,validPoint} from './model.ts';
 import type {Project,Scene,Point} from './model.ts';
 import type {Rules} from './rules.ts';
 import {collisionOf} from './collision.ts';
+import {fogCells,fogStateSchema} from './fog.ts';
+import type {FogState} from './fog.ts';
 import type {Collision} from './collision.ts';
 import {weatherAt,isNight} from './weather.ts';
 import {newStorm,stormTick} from './lightning.ts';
@@ -70,7 +72,7 @@ export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order'
 const isDish=(i:{id:string})=>i.id.startsWith('receita');
 /** How long a campfire glows after it goes out, in turns of the game. */
 const EMBER_BEATS=200;
-export type GameSave={schemaVersion:1;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;gathering?:GatherJobs;away?:string[];visits?:Visits;houses?:Houses;recycling?:Recycling;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;gathering?:GatherJobs;away?:string[];visits?:Visits;fog?:FogState;houses?:Houses;recycling?:Recycling;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 /** Scenery that counts as a flower or mushroom. */
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
@@ -93,6 +95,9 @@ export class Game{
   /** Characters of the cast who have not arrived on the island yet. */
   private away:string[]=[];
   private visits:Visits={next:2,joined:0};
+  private fogState:FogState={};
+  /** The fog just lifted and its little scene has not played yet this session. */
+  private fogRevealPending=false;
   private gathering:GatherJobs={};
   private progress:Progress={xp:0,done:{}};
   private marks:{id:string;mapId:string;x:number;y:number}[]=[];
@@ -156,6 +161,7 @@ export class Game{
     if(saved){
       this.away=[...saved.away??[]];
       if(saved.visits)this.visits=visitsSchema.parse(saved.visits);
+      if(saved.fog)this.fogState=fogStateSchema.parse(saved.fog);
       this.gathering=gatherSchema.parse(saved.gathering??{});
       if(saved.progress)this.progress=progressSaveSchema.parse(saved.progress);
       this.marks=(saved.pins??[]).map(p=>({id:String(p.id),mapId:String(p.mapId),x:Math.trunc(p.x),y:Math.trunc(p.y)}));
@@ -204,9 +210,25 @@ export class Game{
     this.lastHour=this.hour;
     this.orchard.sync(this.allMaps().map(m=>this.changed(m)));this.supplyFruit();
   }
+  /** Fog over part of a map (settings.fog): closed until enough newcomers join, then open for good. */
+  get fog(){
+    const fog=this.project.settings?.fog;if(!fog)return undefined;
+    const open=!!this.fogState.revealed||this.visits.joined>=fog.joined;
+    return {...fog,map:fog.map??this.project.scene.id,open,warned:!!this.fogState.warned,revealPending:this.fogRevealPending};
+  }
+  /** The first resident has said the fog is too strong; never again. */
+  markFogWarned(){this.fogState.warned=true;}
+  /** Takes the one-off "fog lifted" scene; the save already remembers it happened. */
+  consumeFogReveal(){const pending=this.fogRevealPending;this.fogRevealPending=false;return pending;}
+  private fogClosedOn(mapId:string){const fog=this.fog;return fog&&!fog.open&&fog.map===mapId?fog:undefined;}
   private solids=new WeakMap<Scene,Collision>();
+  private fogSolids=new WeakMap<Scene,Collision>();
   /** Collision of a map as it stands. A changed map is a new object, so this never goes stale. */
-  private walls(map:Scene){let c=this.solids.get(map);if(!c)this.solids.set(map,c=collisionOf(this.project,map,map.objects??[]));return c;}
+  private walls(map:Scene){
+    const fog=this.fogClosedOn(map.id);
+    if(fog){let c=this.fogSolids.get(map);if(!c)this.fogSolids.set(map,c=collisionOf(this.project,map,[...(map.objects??[]),...fogCells(fog,map.width,map.height)]));return c;}
+    let c=this.solids.get(map);if(!c)this.solids.set(map,c=collisionOf(this.project,map,map.objects??[]));return c;
+  }
   /** Hour of day that schedules follow. */
   get hour(){return this.clock?this.clock.hour:this.routineHour;}
   private residents():Resident[]{return this.project.residents??[];}
@@ -307,6 +329,8 @@ export class Game{
     this.changesOf(this.project.scene.id).at[v.who]={x:spot.camp.x,y:spot.camp.y};
     this.away=this.away.filter(id=>id!==v.who);
     this.visits={now:undefined,next:this.day+this.project.settings!.visitors!.again,joined:this.visits.joined+1};
+    const fog=this.project.settings?.fog;
+    if(fog&&!this.fogState.revealed&&this.visits.joined>=fog.joined){this.fogState.revealed=true;this.fogRevealPending=true;}
     this.rebuild();
     // Off to the village, where the first camp is.
     const walk=this.project.settings?.start?.intro?.walk;
@@ -374,6 +398,8 @@ export class Game{
   /** The project as seen from one map; the player exists only on the map it is in. */
   private view(mapId:string,arrival?:Point):Project{
     const maps=this.allMaps(),scene=structuredClone(this.changed(maps.find(m=>m.id===mapId)!));
+    // Closed fog is solid ground for the simulation: no orders or paths lead inside.
+    const fog=this.fogClosedOn(mapId);if(fog)scene.blocked=[...scene.blocked,...fogCells(fog,scene.width,scene.height)];
     const player=this.definition(this.playerId)!;
     if(mapId!==this.mapId)scene.entities=scene.entities.filter(e=>e.id!==this.playerId);
     else if(!scene.entities.some(e=>e.id===this.playerId)){
@@ -392,7 +418,7 @@ export class Game{
     remapItemCounts(a.inventory,aliases);if(a.locked)remapItemCounts(a.locked,aliases);
   }
   private build(mapId:string,saved?:unknown,arrival?:Point){const view=this.view(mapId,arrival),homes=this.addHomes(mapId,view),data=saved===undefined?undefined:this.reconcile(mapId,saved,false);
-    const sim=new Simulation(view,this.rules,data,this.stock(),this.sites(mapId));
+    const sim=new Simulation(view,this.rules,data,this.stock(mapId),this.sites(mapId));
     sim.homes=homes;
     const open=()=>view.scene.weatherExposed!==false&&this.weather!=='clear';
     const rained=(i:Parameters<NonNullable<Simulation['halt']>>[0])=>i.kind==='interact'&&i.interaction.startsWith('receita')&&!i.objectId.startsWith('casa-')&&open();
@@ -450,10 +476,11 @@ export class Game{
     if(!this.project.economy)throw Error('Este projeto não tem inventário.');
     this.store=sell(this.store!,this.stocked(),from,item,count);
   }
-  private stock():Stock|undefined{
+  private stock(mapId?:string):Stock|undefined{
     const e=this.project.economy;if(!e)return undefined;
     return {count:item=>this.store!.warehouse[item]??0,accepts:item=>accepts(this.store!.warehouse,this.warehouseSlots(),item),
-      add:(item,delta)=>{const w=this.store!.warehouse,n=(w[item]??0)+delta;if(n>0)w[item]=n;else delete w[item];}};
+      add:(item,delta)=>{const w=this.store!.warehouse,n=(w[item]??0)+delta;if(n>0)w[item]=n;else delete w[item];},
+      spot:()=>{const b=this.builds.find(x=>x.done&&x.mapId===(mapId??this.mapId)&&this.blueprint(x.building)?.opens==='warehouse');return b?this.areaOf(b):undefined;}};
   }
   /** Player action: moves items between inventory and warehouse. */
   buyItem(currency:string,offer:ShopOffer,to:Side){
@@ -2106,5 +2133,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp?{progress:structuredClone(this.progress)}:{}),...(Object.keys(this.gathering).length?{gathering:structuredClone(this.gathering)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:{...this.fogState}}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp?{progress:structuredClone(this.progress)}:{}),...(Object.keys(this.gathering).length?{gathering:structuredClone(this.gathering)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

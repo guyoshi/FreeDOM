@@ -2,7 +2,7 @@
  *  Everything placed comes from the house items the player holds. */
 import {button,div,span,windowBox} from './ui-kit.ts';
 import {yardPicture,roomPicture,roomView,piece,turned,rugArt,paintArt,hasArt,artVersion} from './house-art.ts';
-import {COLORS,FREE_COLORS,LEVELS,ROOMS,PAINTS,itemOf,placeProblem,furnitureAt,roomAt,wallRoom,paintAt} from '../core/houses.ts';
+import {COLORS,FREE_COLORS,LEVELS,ROOMS,itemOf,placeProblem,furnitureAt,roomAt,wallRoom,paintAt} from '../core/houses.ts';
 import type {House,HouseAction,HouseCatalog,Item,Surface} from '../core/houses.ts';
 export type HouseHost={/** House models with this game's prices. */ catalog:()=>HouseCatalog;view:(id:string)=>{house:House;stock:Record<string,number>;unlocked:string[]};act:(id:string,action:HouseAction)=>void;
   /** Keeps the house as it is; the returned call brings it back. */ snapshot:(id:string)=>()=>void;
@@ -163,7 +163,7 @@ export function roomWindow(host:HouseHost,id:string,back:()=>void,redraw:()=>voi
       iconButton('bucket','bucket','Balde: cômodo todo',tool==='bucket',()=>{tool='bucket';redraw();}),
       iconButton('pick','pick','Conta-gotas',tool==='pick',()=>{tool='pick';redraw();}),
       ...(surface==='wall'?[span('gh-house-gap'),iconButton('trim','trim',house.trim===false?'Friso entre cores: desligado':'Friso entre cores: ligado',house.trim!==false,()=>act({type:'trim'}))]:[])));
-    rows.push(div('gh-house-items',...PAINTS[surface].filter(p=>!p.needsArt||hasArt(p.file)).map(p=>{
+    rows.push(div('gh-house-items',...catalog.paints[surface].filter(p=>!p.needsArt||hasArt(p.file)).map(p=>{
       const art=paintArt(surface,p.id),thumb=document.createElement('canvas');thumb.width=thumb.height=48;
       thumb.getContext('2d')!.drawImage(art,0,surface==='wall'?art.height-48:0,48,48,0,0,48,48);
       // A texture not bought yet shows its price; the click buys it.

@@ -101,4 +101,6 @@ export function buy(store:Store,economy:Economy,currency:string,offer:ShopOffer,
   return next;
 }
 /** Shared stock a simulation may take from and put into. */
-export type Stock={count:(item:string)=>number;accepts:(item:string)=>boolean;add:(item:string,delta:number)=>void};
+export type Stock={count:(item:string)=>number;accepts:(item:string)=>boolean;add:(item:string,delta:number)=>void;
+  /** Where the warehouse stands on this map, so a resident can walk there and fetch a tool. */
+  spot?:()=>{x:number;y:number;w:number;h:number}|undefined};

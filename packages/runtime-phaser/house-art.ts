@@ -1,7 +1,7 @@
 /** Draws houses from the pieces in Projects/<id>/media/art/casas/. A piece without its file is drawn as a plain stand-in.
  * Walls, roof, door and window are light grey and take the chosen colour here. */
 import {mediaUrl,onMediaGame} from './game-media.ts';
-import {COLORS,HOUSE_BODY,DOOR_X,HOUSE_GROUND,LEVELS,ROOMS,THRESHOLD,DOOR_IN,PAINTS,itemOf,houseBounds,passagesOf,roomAt,paintAt} from '../core/houses.ts';
+import {COLORS,HOUSE_BODY,DOOR_X,HOUSE_GROUND,LEVELS,ROOMS,THRESHOLD,DOOR_IN,paintFile,itemOf,houseBounds,passagesOf,roomAt,paintAt} from '../core/houses.ts';
 import type {House,Item,Surface} from '../core/houses.ts';
 /** Art is drawn for 48px cells. */
 const CELL=48;
@@ -131,7 +131,8 @@ function pattern(name:string,w:number,h:number):HTMLCanvasElement{
 /** The wooden base of the wall art: the same under every paper, so papers meet without a step. */
 const BASE=67;
 export function paintArt(surface:Surface,id:string):HTMLCanvasElement{
-  const name=PAINTS[surface].find(p=>p.id===id)?.file??PAINTS[surface][0].file;
+  // A paint with neither its file nor a stand-in looks like the plain one.
+  const own=paintFile(surface,id),name=file(own)||id in LOOKS?own:surface==='wall'?'parede_interna':'piso_madeira';
   if(name==='parede_interna'||name==='piso_madeira'||name==='piso_azulejo')return piece(name);
   const key='paint:'+name+':'+artVersion,kept=painted.get(key);if(kept)return kept;
   const wall=surface==='wall',c=sheet(48,wall?96:48),g=c.getContext('2d')!;

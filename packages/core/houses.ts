@@ -36,15 +36,15 @@ export const ITEMS:Item[]=[
   {id:'vaso_sanitario',name:'Vaso sanitário',w:1,h:1,place:'floor',solid:true,groups:['Banheiro']},{id:'pia_banheiro',name:'Pia',w:1,h:1,place:'against',solid:true,groups:['Banheiro']},
   {id:'chuveiro',name:'Chuveiro',w:1,h:1,place:'against',solid:true,groups:['Banheiro']},{id:'banheira',name:'Banheira',w:2,h:1,place:'floor',solid:true,groups:['Banheiro']}
 ];
-/** Wall papers and floors, painted cell by cell. The file is parede_interna[_id] or piso_[id]; the first of
- * each is what a room starts with. Those marked `needsArt` show up once their file exists. */
-export type Paint={id:string;name:string;file:string;needsArt?:boolean};
-const paints=(prefix:string,first:string,normal:string[],rare:string[]):Paint[]=>[
-  ...[first,...normal].map(id=>({id,name:id.replaceAll('_',' '),file:id==='liso'?prefix:prefix+'_'+id})),
-  ...rare.map(id=>({id,name:id.replaceAll('_',' '),file:prefix+'_'+id,needsArt:true}))];
+/** Wall papers and floors, painted cell by cell; the first of each is what a room starts with. These are
+ * the basic ones: each game adds its own in project.settings.houses.paints. */
+export type Paint={id:string;name:string;file:string;price?:number;/** Listed only once its art file exists. */ needsArt?:boolean};
+/** Art file of a paint: parede_interna[_id] or piso_[id]. */
+export const paintFile=(surface:'wall'|'floor',id:string)=>surface==='floor'?'piso_'+id:id==='liso'?'parede_interna':'parede_interna_'+id;
+const paints=(surface:'wall'|'floor',ids:string[]):Paint[]=>ids.map(id=>({id,name:id.replaceAll('_',' '),file:paintFile(surface,id)}));
 export const PAINTS={
-  wall:paints('parede_interna','liso',['tabuas','reboco_branco','tijolo','pedra','bambu','listras','floral','xadrez','verde','azulejo'],['noite','fundo_do_mar','floresta','mapa_nautico','conchas','cristal','cogumelos','vitral','nuvens','dourada']),
-  floor:paints('piso','madeira',['madeira_clara','madeira_escura','taco','pedra','ladrilho','terracota','xadrez','esteira','carpete','azulejo'],['areia','agua','grama','cristal','mosaico','estrelas','cogumelos','conves','nuvem','dourado'])
+  wall:paints('wall',['liso','tabuas','reboco_branco','tijolo','pedra','bambu','listras','floral','xadrez','verde','azulejo']),
+  floor:paints('floor',['madeira','madeira_clara','madeira_escura','taco','pedra','ladrilho','terracota','xadrez','esteira','carpete','azulejo'])
 };
 export type Surface=keyof typeof PAINTS;
 export const paintAt=(house:House,surface:Surface,x:number,y:number,room:RoomId)=>(surface==='wall'?house.walls:house.floors)?.[x+','+y]??(room==='bath'?'azulejo':PAINTS[surface][0].id);
@@ -84,11 +84,17 @@ const itemSchema=z.strictObject({id:z.string().regex(/^[a-z0-9_]+$/).max(80),nam
   w:z.number().int().min(1).max(4),h:z.number().int().min(1).max(4),place:z.enum(['yard','floor','against','hang','rug']),
   /** Filters of the decorating screen. */ groups:z.array(z.enum(['Quarto','Sala','Cozinha','Banheiro','Enfeites'])).max(5).optional(),
   price:amount.optional(),/** Drawn facings, for things that turn. */ turns:z.union([z.literal(2),z.literal(4)]).optional()});
+/** A wall paper or floor of the game: a new one, or a basic one (same id) with another name or price.
+ * Its picture is media/art/casas/parede_interna_<id>.png or piso_<id>.png; a new one is listed once that file exists. */
+const paintList=z.array(z.strictObject({id:z.string().regex(/^[a-z0-9_]+$/).max(40),name:z.string().min(1).max(80),price:amount.optional()}))
+  .max(500).refine(l=>new Set(l.map(p=>p.id)).size===l.length,'Textura da casa repetida.').optional();
 /** What a game charges for its houses (project.settings.houses). Whatever it leaves out is free. */
 export const houseRulesSchema=z.strictObject({
   /** The game's own furniture and yard things, besides the basic ones. */
   items:z.array(itemSchema).max(2000).refine(l=>new Set(l.map(i=>i.id)).size===l.length,'Item da casa repetido.').optional(),
-  /** Coins, by 'door:arco' (a model, unlocked once) or 'item:vaso' (each one bought). */
+  /** The game's own wall papers and floors, besides the basic ones. */
+  paints:z.strictObject({wall:paintList,floor:paintList}).optional(),
+  /** Coins, by 'door:arco' or 'paint:wall:tijolo' (unlocked once) or 'item:vaso' (each one bought). */
   prices:z.record(z.string(),amount).optional(),
   /** Material spent on each change to a model, by 'wall:pedra'. */
   materials:z.record(z.string(),useSchema).optional(),
@@ -105,15 +111,23 @@ export function houseItems(rules:HouseRules={}):Item[]{
   const own=(rules.items??[]).map((i):Item=>({...i,...(i.place==='hang'||i.place==='rug'?{}:{solid:true}),...(itemOf(i.id)?{}:{needsArt:true})}));
   return [...ITEMS.map(i=>own.find(o=>o.id===i.id)??i),...own.filter(o=>!itemOf(o.id))];
 }
-/** The engine's house models with the items and prices of one game. */
+/** The basic wall papers or floors with the game's own: the same id replaces the basic one. */
+export function housePaints(surface:Surface,rules:HouseRules={}):Paint[]{
+  const basic:Paint[]=PAINTS[surface],known=(id:string)=>basic.some(p=>p.id===id);
+  const own=(rules.paints?.[surface]??[]).map((p):Paint=>({...p,file:paintFile(surface,p.id),...(known(p.id)?{}:{needsArt:true})}));
+  return [...basic.map(p=>own.find(o=>o.id===p.id)??p),...own.filter(o=>!known(o.id))];
+}
+/** The engine's house models with the items, paints and prices of one game. */
 export function houseCatalog(rules:HouseRules={}){
   const priced=(part:string,list:Choice[])=>list.map(c=>({...c,price:rules.prices?.[part+':'+c.id]??0,uses:rules.materials?.[part+':'+c.id]}));
+  const paints={wall:housePaints('wall',rules),floor:housePaints('floor',rules)};
   return {
+    paints,
     choices:Object.fromEntries(Object.entries(CHOICES).map(([part,list])=>[part,priced(part,list)])) as Record<keyof typeof CHOICES,Choice[]>,
     items:houseItems(rules).map(i=>({...i,price:rules.prices?.['item:'+i.id]??i.price??0})),
     colorPrice:rules.colorPrice??0,
     /** A wall paper or floor is bought once; painting with it is free. What rooms start with costs nothing. */
-    paintPrice:(surface:Surface,id:string)=>id===PAINTS[surface][0].id||id==='azulejo'?0:rules.prices?.['paint:'+surface+':'+id]??(PAINTS[surface].find(p=>p.id===id)?.needsArt?150:30),
+    paintPrice:(surface:Surface,id:string)=>id===PAINTS[surface][0].id||id==='azulejo'?0:rules.prices?.['paint:'+surface+':'+id]??paints[surface].find(p=>p.id===id)?.price??0,
     /** What it takes to leave this level; nothing when it is the last one. */
     upgrade:(level:number):{coins:number;uses?:Use}|undefined=>level<LEVELS.length?rules.upgrades?.[level-1]??{coins:0}:undefined,
     stock:rules.stock??{}
@@ -278,7 +292,7 @@ export function actHouse(houses:Houses,id:string,action:HouseAction,wallet:Walle
     houses.stock[s.item]=(houses.stock[s.item]??0)+1;
   }else if(action.type==='paint'){
     const {surface,x,y}=action;
-    if(!PAINTS[surface].some(p=>p.id===action.material))throw Error('Opção desconhecida.');
+    if(!catalog.paints[surface].some(p=>p.id===action.material))throw Error('Opção desconhecida.');
     if(catalog.paintPrice(surface,action.material)&&!houses.unlocked.includes('paint:'+surface+':'+action.material))throw Error('Compre a textura primeiro.');
     const room=surface==='wall'?wallRoom(house.level,x,y):roomAt(house.level,{x,y});
     if(!room)throw Error(surface==='wall'?'Clique numa parede.':'Clique no chão.');
@@ -288,7 +302,7 @@ export function actHouse(houses:Houses,id:string,action:HouseAction,wallet:Walle
     for(const c of cells)if(surface!=='wall'||wallRoom(house.level,c.x,c.y))map[c.x+','+c.y]=action.material;
     if(surface==='wall')house.walls=map;else house.floors=map;
   }else if(action.type==='buyPaint'){
-    if(!PAINTS[action.surface].some(p=>p.id===action.material))throw Error('Opção desconhecida.');
+    if(!catalog.paints[action.surface].some(p=>p.id===action.material))throw Error('Opção desconhecida.');
     unlock('paint:'+action.surface+':'+action.material,catalog.paintPrice(action.surface,action.material));
   }else if(action.type==='trim'){
     if(house.trim===false)delete house.trim;else house.trim=false;

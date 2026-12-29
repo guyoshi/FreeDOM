@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {actHouse as act,buyHouseItem as buy,houseCatalog,houseRulesSchema,dropHouse,noHouses,newHouse,placeProblem,solidDecor,housesSchema,readHouses,houseBounds,roomAt,passagesOf,LEVELS,DOOR_IN} from '../packages/core/houses.ts';
 import type {Wallet,Houses,HouseAction} from '../packages/core/houses.ts';
 
-const priced=houseCatalog({prices:{'door:arco':40,'item:vaso':10,'item:bau':30},materials:{'wall:pedra':{item:'pedra',count:8}},
+const priced=houseCatalog({prices:{'door:arco':40,'item:vaso':10,'item:bau':30,'paint:wall:listras':30,'paint:floor:taco':30},materials:{'wall:pedra':{item:'pedra',count:8}},
   upgrades:[{coins:150,uses:{item:'madeira',count:20}}],stock:{bau:1}});
 const actHouse=(h:Houses,id:string,a:HouseAction,w:Wallet)=>act(h,id,a,w,priced);
 const buyHouseItem=(h:Houses,item:string,w:Wallet)=>buy(h,item,w,priced);
@@ -119,4 +119,14 @@ test('a game adds its own furniture and changes the basic one without touching t
   assert.equal(placeProblem(h.homes.a,'sofa_teste',7,9),'Item desconhecido.');
   act(h,'a',{type:'remove',inside:true,x:7,y:9},w,houseCatalog());
   assert.throws(()=>houseRulesSchema.parse({items:[sofa,sofa].map(({id,name,w,h,place})=>({id,name,w,h,place}))}));
+});
+test('a game adds its own wall papers and floors; without prices they are free',()=>{
+  const rules=houseRulesSchema.parse({paints:{wall:[{id:'papel_teste',name:'Papel',price:80},{id:'tijolo',name:'Tijolinho',price:5}]}}),catalog=houseCatalog(rules);
+  assert.deepEqual(catalog.paints.wall.filter(p=>['papel_teste','tijolo'].includes(p.id)).map(p=>[p.name,p.file,p.needsArt]),[['Tijolinho','parede_interna_tijolo',undefined],['Papel','parede_interna_papel_teste',true]]);
+  assert.deepEqual([catalog.paintPrice('wall','papel_teste'),catalog.paintPrice('wall','tijolo'),catalog.paintPrice('floor','taco')],[80,5,0]);
+  const h=noHouses(),w=wallet(100),paint={type:'paint',surface:'wall',material:'papel_teste',x:6,y:6} as const;
+  assert.throws(()=>act(h,'a',paint,w,catalog),/Compre a textura/);
+  act(h,'a',{type:'buyPaint',surface:'wall',material:'papel_teste'},w,catalog);act(h,'a',paint,w,catalog);
+  assert.equal(w.left(),20);assert.deepEqual(h.homes.a.walls,{'6,7':'papel_teste'});
+  assert.throws(()=>act(noHouses(),'a',paint,w,houseCatalog()),/desconhecida/);
 });

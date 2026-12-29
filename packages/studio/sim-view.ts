@@ -710,6 +710,35 @@ export function simView(app:App):Node[]{
     placeCam();if(!cam.placed)return;
     cam.tzoom=TILE.start;camLook(cam,viewSize(),game!.map,f.actor.x+.5,f.actor.y+.5,true);
   };
+  /* Fog over part of the map (settings.fog): drawn soft over the closed area, one warning
+     on first coming near, and a short scene when it lifts. Clicking skips the scene. */
+  const fogEl=h('div',{className:'sim-fog'}),fogSay=h('div',{className:'sim-fog-say',hidden:true});
+  let fogScene:{at:number;from:{x:number;y:number;zoom:number}}|undefined,fogSayUntil=0;
+  const fogFrame=(now:number)=>{
+    const g=game!,fog=g.fog,view=viewSize();
+    if(!fog||fog.map!==g.mapId||!view.w){fogEl.remove();fogSay.hidden=true;return;}
+    if(!fogEl.isConnected)viewport.append(fogEl,fogSay);
+    const box=mapBox(cam,view,g.map),cell=box.width/g.map.width;
+    Object.assign(fogEl.style,{left:box.left+fog.x*cell+'px',top:box.top+fog.y*cell+'px',width:fog.w*cell+'px',height:fog.h*cell+'px'});
+    const say=(text:string,ms:number)=>{fogSay.textContent=text;fogSay.hidden=false;fogSayUntil=now+ms;};
+    if(now>fogSayUntil)fogSay.hidden=true;
+    if(fog.revealPending&&!fogScene&&g.consumeFogReveal())fogScene={at:now,from:{x:cam.tx,y:cam.ty,zoom:cam.tzoom}};
+    fogEl.style.pointerEvents=fogScene?'auto':'none';
+    if(fogScene){
+      const t=(now-fogScene.at)/1000,cx=fog.x+fog.w/2,cy=fog.y+fog.h;
+      if(t<1.6){camLook(cam,view,g.map,cx,cy);fogEl.style.opacity='1';}
+      else if(t<3.8){camLook(cam,view,g.map,cx,cy);fogEl.style.opacity=String(Math.max(0,1-(t-1.6)/2.2));if(t>2.2&&fogSay.hidden)say(fog.reveal,3200);}
+      else if(t<5.4){fogEl.style.opacity='0';cam.tzoom=fogScene.from.zoom;camLook(cam,view,g.map,fogScene.from.x,fogScene.from.y);}
+      else{fogScene=undefined;fogEl.style.opacity='0';}
+      return;
+    }
+    fogEl.style.opacity=fog.open?'0':'1';
+    if(!fog.open&&!fog.warned&&!paused){
+      const p=g.position,near=p.x>=fog.x-3&&p.x<fog.x+fog.w+3&&p.y>=fog.y-3&&p.y<fog.y+fog.h+3;
+      if(near){g.markFogWarned();say(fog.warn,4500);}
+    }
+  };
+  fogEl.addEventListener('pointerdown',()=>{if(fogScene){fogScene=undefined;fogEl.style.opacity='0';}});
   const loop=(now:number)=>{
     const seconds=last?Math.min(.1,(now-last)/1000):0;last=now;
     if(canvas.isConnected&&seen&&now-warmed>120){warmed=now;warmScene(doc.project,game!.map,seen);}
@@ -723,7 +752,7 @@ export function simView(app:App):Node[]{
       if(!paused&&!intro)parallels?.sync(game!.parallelPages(),now);
       if(!paused&&!intro&&!eventRunning()&&!document.querySelector('dialog[open]')){const due=game!.poll();if(due.length)void handle(due);}
       if(!hud?.orderAgent()||paused||eventRunning()||menu.open)tip.hidden=true;
-      pointerLook();if(!playIntro(seconds))moveCam(seconds);playVisit(seconds);frameCam();draw(seconds,false);airFrame(seconds);effectFrame();atmosphere(seconds,now);present();place();hud?.frame();headFrame();
+      pointerLook();if(!playIntro(seconds))moveCam(seconds);playVisit(seconds);frameCam();fogFrame(now);draw(seconds,false);airFrame(seconds);effectFrame();atmosphere(seconds,now);present();place();hud?.frame();headFrame();
       padCursor.frame(seconds,!paused&&!eventRunning()&&!hud?.busy()&&!hud?.build?.placing(),look);
     }
     frame=requestAnimationFrame(loop);

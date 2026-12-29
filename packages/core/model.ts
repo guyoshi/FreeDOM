@@ -2,6 +2,7 @@
 import {houseRulesSchema} from './houses.ts';
 import {migrateBorders} from './organic-border.ts';
 import {visitorsSchema} from './visit.ts';
+import {fogSchema} from './fog.ts';
 import {creatureSchema} from './wildlife.ts';
 import {natureSchema} from './nature.ts';
 import {usesArtCollision} from './tags.ts';
@@ -105,6 +106,8 @@ export const projectSettingsSchema=z.strictObject({
       land:z.strictObject({x:z.number(),y:z.number()}),walk:z.strictObject({x:z.number().int(),y:z.number().int()})}).optional()}).optional(),
   /** Newcomers who come by boat (see visit.ts). */
   visitors:visitorsSchema.optional(),
+  /** Fog over part of a map, lifted when enough newcomers join (see fog.ts). */
+  fog:fogSchema.optional(),
   /** Trees (pack:prop) a storm may strike, and the chance of it in each storm after the first. */
   /** Campfires: which scenery (pack:prop) is one, how it looks in each state, and the pot in its three stages. */
   campfire:z.strictObject({props:z.array(z.string()).min(1).max(32),off:z.string(),embers:z.string(),lit:z.string(),pot:z.tuple([z.string(),z.string(),z.string()])}).optional(),

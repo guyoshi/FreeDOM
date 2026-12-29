@@ -250,10 +250,12 @@ export class Simulation{
     const o=this.queue.activeFor(agentId);
     if(!o){const states=this.agents[agentId]?.states;return {state:'idle',progress:0,label:states?.starving?'Pedindo comida':states?.exhausted?(this.condition(agentId)?.nowhereToRest?'Exausto, sem lugar para descansar':'Exausto'):''};}
     if(this.isRest(o.input))return o.progress?{state:'idle',progress:this.share(this.agents[agentId],this.rules.needs!.energy),label:'Descansando'}:{state:'walking',progress:0,label:'Indo descansar'};
-    if(o.waited){
-      const needs=this.needsOf(this.agents[agentId],o);
-      if(needs.length)return {state:'idle',progress:0,label:this.toolOf(o)&&this.lacksTool(this.agents[agentId],this.toolOf(o))?'Esperando ferramenta':'Esperando ingredientes',needs};
+    const missing=this.needsOf(this.agents[agentId],o),tool=this.toolOf(o)&&this.lacksTool(this.agents[agentId],this.toolOf(o));
+    if(tool&&missing.length){
+      const fetching=(this.stock?.count(tool)??0)>0&&!!this.stock?.spot?.();
+      return {state:fetching?'walking':'idle',progress:0,label:fetching?'Buscando ferramenta no armazém':'Esperando ferramenta',needs:missing};
     }
+    if(o.waited&&missing.length)return {state:'idle',progress:0,label:'Esperando ingredientes',needs:missing};
     if(o.input.kind==='move')return {state:'walking',progress:0,label:'indo'};
     if(o.input.kind==='build'){
       const site=o.input.siteId,area=this.sites?.area(site),name=this.sites?.name(site)??'';
@@ -403,6 +405,8 @@ export class Simulation{
   private wait(o:Order,agent:Agent,needs:{item:string;count:number}[],close:(o:Order,s:'failed',reason:string)=>void,events:SimEvent[]){
     o.progress=0;o.stuck=0;o.waited=(o.waited??0)+1;
     if(o.waited===1)events.push({type:'items.missing',entityId:o.assignee!,items:needs});
+    // Missing tool with none in the warehouse: stays put with the balloon up; the player decides.
+    if(needs.length===1&&Object.values(this.rules.tools??{}).includes(needs[0].item))return;
     const energy=agent.attributes.energy;
     if(o.waited<MIN_WAIT||(energy===undefined?o.waited<MAX_WAIT:energy>TIRED_ENERGY))return;
     // Orders waiting on the same thing go with it.
@@ -475,6 +479,18 @@ export class Simulation{
     for(const agentId of Object.keys(this.agents).sort()){
       const o=this.queue.activeFor(agentId);if(!o||this.held.has(agentId)||this.agents[agentId].eating||(o.notBefore!==undefined&&this.world.snapshot().tick<o.notBefore))continue;
       const me=before.find(e=>e.id===agentId)!,agent=this.agents[agentId];
+      // Missing tool is noticed at once, not at the task: fetch it from the warehouse, or wait where it stands.
+      const tool=this.toolOf(o)&&this.lacksTool(agent,this.toolOf(o));
+      if(tool){
+        const area=this.stock?.spot?.();
+        if(area&&(this.stock?.count(tool)??0)>0&&this.fits(agent,tool)){
+          if(beside(area,me)){this.stock!.add(tool,-1);agent.inventory[tool]=(agent.inventory[tool]??0)+1;o.waited=undefined;continue;}
+          const path=findPath(me,p=>beside(area,p),width,height,new Set([...this.blocked,...before.filter(e=>e.id!==agentId).map(key)]),this.collision.canStep)
+            ??findPath(me,p=>beside(area,p),width,height,this.blocked,this.collision.canStep);
+          if(path?.length){o.waited=undefined;if(this.paced(agentId)&&!claimed.has(key(path[0]))){claimed.add(key(path[0]));moves.push({type:'move',entityId:agentId,to:path[0]});walking.push(o);}continue;}
+        }
+        this.wait(o,agent,[{item:tool,count:1}],close,events);continue;
+      }
       let goal:(p:Point)=>boolean;
       const stop=this.halt?.(o.input);if(stop){close(o,'failed',stop);continue;}
       if(o.input.kind==='move'){
