@@ -103,7 +103,7 @@ body:not([data-device=pad]) .gh :is(.pad-only,.gh-key:not(.keys-only),.gh-chip,.
 .gh-price svg{display:block}
 .gh-cur{display:inline-flex;align-items:center}
 .gh-cur svg{display:block}
-.gh-cur img{display:block;width:26px;height:26px;margin:-3px 0}
+.gh-cur img{display:block;width:26px;height:26px;margin:-3px 0;object-fit:contain;image-rendering:pixelated}
 .gh-hand:not([hidden]){display:flex;flex-direction:column;align-items:center}
 .gh-hand.gift{width:auto;height:auto;margin:30px 0 0 30px;background:none;border:0;padding:0}
 .gh-hand .gh-n{position:static;display:inline-block;min-width:22px;padding:0 6px;border:2px solid #2b2350;border-radius:999px;background:#fff7e6;color:#2b2350;font:900 13px/18px Nunito,sans-serif;text-align:center}

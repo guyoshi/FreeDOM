@@ -165,7 +165,12 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const giftButton=(onclick:()=>void,cls='')=>button('gh-giftbtn'+cls,'Presentear',onclick,icon('gift',22));
   /** The project's own art for a currency; without it, the drawn coin or shell. */
   const coinOf=(c:{id:string;name:string;icon:string;image?:string}|undefined)=>{const mark=span('gh-cur');
-    if(c?.image)mark.append(el('img',{src:c.image,alt:c.name,draggable:false}));else if(c?.id==='shells')mark.innerHTML=shell;else if(c?.id==='coins')mark.innerHTML=coin;else mark.textContent=c?.icon??'';
+    // The project's own currency art wins everywhere, the top HUD included; the
+    // drawn coin/shell is only for projects that brought no picture of their own.
+    if(c?.image){const img=el('img',{src:c.image,alt:c.name,draggable:false,className:'gh-cur-art'});
+      img.onerror=()=>{mark.replaceChildren();mark.innerHTML=c.id==='shells'?shell:c.id==='coins'?coin:'';if(!mark.innerHTML)mark.textContent=c.icon;};
+      mark.append(img);}
+    else if(c?.id==='shells')mark.innerHTML=shell;else if(c?.id==='coins')mark.innerHTML=coin;else mark.textContent=c?.icon??'';
     return mark;};
   /** A price shows the coin it is paid in. */
   const money=(value:number)=>{const s=span('gh-price');s.append(coinOf(host.economy.currencies[0]),String(value));return s;};
@@ -599,7 +604,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     // Rebuild only on change, so clicks and focus are not lost every turn.
     if(giving&&!store.inventory[giving])giving='';
     const state=JSON.stringify([screen==='shop'&&shopTab==='home'?artVersion:0,host.people().map(p=>p.points),person?host.training?.(person):0,screen==='map'?[mapView,host.map?.places().map(p=>p.id+p.x+','+p.y+p.name+p.detail)]:0,shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,bagSide,ordering,placing,orderOptions.map(o=>o.label),orderStatus,notice,store,day,date,time,host.night&&[host.night.ready(),host.night.running()],host.paused(),host.speed(),selected?.id,selected?.important,selected?.activity,Math.round((selected?.progress??0)*20),selected?.missing,taskPick,selected?.pause,selected?.tasks?.map(t=>({...t,progress:Math.round(t.progress*20)})),selected?.condition&&[Math.round(selected.condition.food*50),Math.round(selected.condition.energy*50),selected.condition.hungry,selected.condition.tired,selected.condition.starving,selected.condition.exhausted],
-      screen==='settings'?settingsState():screen==='keys'?keysState():(screen==='house'||screen==='room'||decorating)&&host.houses?houseState(host.houses,person||decorating)+decorating:'',playerPrefs().uiScale,
+      host.economy.currencies.map(c=>[c.id,c.image?.length??0]),screen==='settings'?settingsState():screen==='keys'?keysState():(screen==='house'||screen==='room'||decorating)&&host.houses?houseState(host.houses,person||decorating)+decorating:'',playerPrefs().uiScale,
       list.map(p=>[p.id,p.name,p.portrait,p.tasks?.map(t=>[t.id,t.name,t.item,t.glyph,t.left,Math.round(t.progress*20),t.stuck,t.resting])]),screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50)),p.inventory,p.pause,p.tasks?.length]):list.length,screen==='bag'?list.find(p=>p.id===person)?.bag:0,screen==='cook'?recipeId:'',screen==='recycle'?[host.recycling?.view(person),qty]:0,marked,picked,giving,gift,giveAmount,screen==='bag'?list.find(p=>p.id===person)?.bag?.map(i=>i.locked):0]);
     if(state===drawn)return;drawn=state;
     const active=document.activeElement as HTMLElement|null;
