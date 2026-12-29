@@ -4,7 +4,7 @@ import {beside} from './construction.ts';
 import type {Taste} from './social.ts';
 import type {Area} from './construction.ts';
 import {usesArtCollision} from './tags.ts';
-import {LOW,PECKISH,RESTED,addFeeling,addTrust,moodOf,spend,trustOf} from './needs.ts';
+import {COLD,LOW,PECKISH,RESTED,addFeeling,addTrust,moodOf,spend,trustOf} from './needs.ts';
 import {BAG_SLOTS,biting,CAST_TICKS,FISH_SKILL,MAX_CASTS,REEL_TICKS,castTicks,catches,catchSpecies} from './fishing.ts';
 import type {FishingPhase,Surroundings} from './fishing.ts';
 import * as z from 'zod';
@@ -77,7 +77,7 @@ export class Simulation{
   readonly rules:Rules;
   private project:Project;private world:World;private queue:TaskQueue;
   private agents:Record<string,Agent>={};private cooldowns:Record<string,number>={};
-  private blocked:Set<string>;private collision:Collision;/** Player-controlled characters never decide on their own. */ readonly manual=new Set<string>();/** Asleep: hunger almost stops. */ readonly asleep=new Set<string>();/** Just woken: walks slowly. */ readonly sleepy=new Set<string>();/** Waiting for someone: orders are kept and resume later. */ readonly held=new Set<string>();/** Has tasks from the player: works on without stopping to eat or rest. */ readonly onDuty=new Set<string>();private objects:Map<string,SceneObject>;
+  private blocked:Set<string>;private collision:Collision;/** Player-controlled characters never decide on their own. */ readonly manual=new Set<string>();/** Asleep: hunger almost stops. */ readonly asleep=new Set<string>();/** Out in the night with no roof and no fire. */ readonly cold=new Set<string>();/** Just woken: walks slowly. */ readonly sleepy=new Set<string>();/** Waiting for someone: orders are kept and resume later. */ readonly held=new Set<string>();/** Has tasks from the player: works on without stopping to eat or rest. */ readonly onDuty=new Set<string>();private objects:Map<string,SceneObject>;
   /** Shared stock (a warehouse): what is produced goes there, and recipes may take from it. */
   private stock?:Stock;
   /** What each edible item restores; set by the game that owns the item list. */ foods:Record<string,{attribute:string;delta:number}[]>={};
@@ -142,7 +142,8 @@ export class Simulation{
   condition(id:string){
     const n=this.rules.needs,a=this.agents[id];if(!n||!a)return undefined;
     const energy=this.share(a,n.energy),food=this.share(a,n.food),o=this.queue.activeFor(id);
-    return {energy,food,mood:moodOf(a.attributes,energy,food)/1000,trust:trustOf(a.attributes)/1000,
+    return {energy,food,mood:Math.max(0,moodOf(a.attributes,energy,food)-(this.cold.has(id)?COLD:0))/1000,trust:trustOf(a.attributes)/1000,
+      cold:this.cold.has(id),working:!!o&&!this.isRest(o.input)&&o.progress>0,
       hungry:food<LOW,tired:energy<LOW,starving:!!a.states.starving,exhausted:!!a.states.exhausted,resting:!!o&&this.isRest(o.input)&&o.progress>0,
       /* Tired with no bench, bed, campfire or home to rest in: the screens ask the player to build one. */
       nowhereToRest:energy<LOW&&!this.restPlaces(id).some(o=>this.freeToRest(o,id))};
@@ -179,9 +180,9 @@ export class Simulation{
         a.states[state]='1';addTrust(a.attributes,trust);addFeeling(a.attributes,'upset',upset);
         for(const q of [...this.queue.orders])if((q.assignee??q.input.agentId)===id&&q.input.kind!=='move'&&!this.isRest(q.input))this.queue.cancel(q.seq);
       };
-      if(this.share(a,n.food)<=0&&!a.states.starving&&!a.eating)stop('starving',-60,300);
+      if(this.share(a,n.food)<=0&&!a.states.starving&&!a.eating)stop('starving',this.atWork(id)?-60:0,300);
       if(a.states.starving&&this.share(a,n.food)>0)delete a.states.starving;
-      if(this.share(a,n.energy)<=0&&!a.states.exhausted)stop('exhausted',-60,400);
+      if(this.share(a,n.energy)<=0&&!a.states.exhausted)stop('exhausted',this.atWork(id)?-60:0,400);
       if(a.states.exhausted&&this.share(a,n.energy)>=LOW)delete a.states.exhausted;
     }
   }

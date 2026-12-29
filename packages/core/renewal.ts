@@ -11,7 +11,10 @@ export const renewalSchema=z.strictObject({
   regrow:z.array(z.strictObject({props:z.array(ref).min(1).max(32),days:z.number().int().min(1).max(60)})).max(16).optional(),
   /** New pieces each day on cells of this ground material, never more than `max` lying around. */
   drops:z.array(z.strictObject({prop:ref,on:ground,perDay:z.number().int().min(1).max(64),max:z.number().int().min(1).max(256),
-    /** Percent of mornings on which any turns up; 100 when left out. */ chance:z.number().int().min(1).max(100).optional()})).max(16).optional(),
+    /** Percent of mornings on which any turns up; 100 when left out. */ chance:z.number().int().min(1).max(100).optional(),
+    /** Only on cells this close to one of these pieces of scenery: cones under pines, shoots by the bamboo. */
+    near:z.strictObject({props:z.array(ref).min(1).max(32),radius:z.number().int().min(1).max(8)}).optional(),
+    /** Months of the project's calendar it turns up, from 1. */ months:z.array(z.number().int().min(1).max(24)).min(1).max(24).optional()})).max(64).optional(),
   /** A felled tree of these kinds returns `days` later where it stood, or, if that spot was taken,
    * as a `young` one close by that is grown `youngDays` after. */
   trees:z.array(z.strictObject({props:z.array(ref).min(1).max(32),young:ref,days:z.number().int().min(1).max(60),youngDays:z.number().int().min(1).max(60),
@@ -39,6 +42,12 @@ export const fullMoon=(day:number)=>day%8===4;
 /** Same seed, same spots: a reloaded day is not a new roll. */
 /** Whether an occasional drop happens today. Same seed, same answer. */
 export const happens=(seed:string,chance=100)=>new Random(0,seed+':chance').nextUint32()%100<chance;
+/** Cells within `radius` of any of these points, as indexes of the map. */
+export function cellsNear(points:readonly {x:number;y:number}[],radius:number,width:number,height:number):Set<number>{
+  const out=new Set<number>();
+  for(const p of points)for(let y=Math.max(0,p.y-radius);y<=Math.min(height-1,p.y+radius);y++)for(let x=Math.max(0,p.x-radius);x<=Math.min(width-1,p.x+radius);x++)out.add(y*width+x);
+  return out;
+}
 export function pickCells(seed:string,free:readonly number[],count:number):number[]{
   const stream=new Random(0,seed),pool=[...free],out:number[]=[];
   while(out.length<count&&pool.length){const i=stream.nextUint32()%pool.length;out.push(pool[i]);pool[i]=pool[pool.length-1];pool.pop();}

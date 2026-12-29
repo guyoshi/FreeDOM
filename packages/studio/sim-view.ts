@@ -245,8 +245,8 @@ export function simView(app:App):Node[]{
   const alertOf=(id:string)=>{
     const c=game!.sim.condition(id);if(!c)return undefined;
     // No bed, no bench: on its feet all night, and cross about it.
-    if(game!.sleepless(id))return ['need:angry','need:tired'].map(item=>({item,count:1}));
-    const icons=[...(c.starving||c.exhausted?['need:angry']:[]),...(c.hungry?['need:food']:[]),...(c.tired||c.resting?['need:tired']:[])];
+    if(game!.sleepless(id))return ['need:angry',...(c.cold?['need:cold']:[]),'need:tired'].map(item=>({item,count:1}));
+    const icons=[...(c.starving||c.exhausted?['need:angry']:[]),...(c.hungry?['need:food']:[]),...(c.cold&&!c.working?['need:cold']:[]),...(c.tired||c.resting?['need:tired']:[])];
     return icons.length?icons.map(item=>({item,count:1})):undefined;
   };
   const talk=createTalkFx();
@@ -437,7 +437,7 @@ export function simView(app:App):Node[]{
     listen(now);
     ambience.update(seconds,soundscape(night,!intro&&g.weather!=='clear',intro?{sea:.6,river:0,fire:0}:near),paused);
   };
-  const glyphs:Record<string,string>={'need:food':'🍔','need:tired':'💤','need:angry':'💢','need:bag':'🎒'};
+  const glyphs:Record<string,string>={'need:food':'🍔','need:tired':'💤','need:cold':'🥶','need:angry':'💢','need:bag':'🎒'};
   const artOf=(id:string)=>({icon:glyphs[id]??itemIcon(id),image:doc.project.economy?.items.find(i=>i.id===id)?.image});
   const bubbleView=(b:Bubble):HeadBubble=>{
     switch(b.kind){

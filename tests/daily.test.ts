@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newGame} from './fixtures/island-game.ts';
+import {withTagRules} from '../packages/core/tags.ts';
 import {Game} from '../packages/core/game.ts';
 import {asleepAt,periodAt} from '../packages/core/daily.ts';
 import type {DailyRoutine} from '../packages/core/daily.ts';
@@ -86,4 +87,34 @@ test('they come out of the house again once the rain stops',async()=>{
     spots:()=>[],bond:()=>undefined,move:()=>true,face(){},sleeping(){},woke(){},cheer(){}}) as never;
   life.tick(world('rain'));assert.equal(life.view('a')!.inside,'casa');
   life.tick(world('clear'));assert.equal(life.view('a')!.inside,undefined);
+});
+
+const night=(extra:{type:string;x:number;y:number}[],range?:number)=>{
+  const w=newGame('blank','Vila',60,14);
+  w.project.scene.entities=[{id:'a',name:'A',x:2,y:2}];
+  w.project.scene.objects=extra.map((o,i)=>({id:'o'+i,...o}));
+  w.project.settings={...w.project.settings,control:'none'} as typeof w.project.settings;
+  w.project.routine={startHour:23,dayLengthMs:24*60*60000};
+  w.project.daily={places:{banco:{objectType:'tag-banco'},fogueira:{objectType:'campfire'}},routines:{a:routine()},...(range?{nightRange:range}:{})};
+  const rules=withTagRules({schemaVersion:1,attributes:[{id:'energy',max:1000,initial:1000,perTick:-1},{id:'food',max:2000,initial:2000,perTick:-1}],
+    objectTypes:[{id:'tag-banco',label:'Banco',interactions:[{id:'descansar',label:'Descansar',work:1,requires:[],gives:[],effects:[],cooldown:0}]},{id:'campfire',label:'Fogueira',interactions:[]}],
+    autonomy:[],needs:{energy:'energy',food:'food',rest:{objectType:'tag-banco',interaction:'descansar',beds:{'tag-banco':-150}}}});
+  return new Game(w.project,rules);
+};
+test('a night without roof or fire is cold, takes mood and never trust',()=>{
+  const g=night([{type:'tag-banco',x:8,y:2}]);const before=g.sim.condition('a')!;run(g,100);
+  const c=g.sim.condition('a')!;assert.ok(c.cold);assert.equal(c.trust,before.trust);assert.ok(c.mood<before.mood);
+  assert.match(g.characters()[0].label,/com frio/);
+});
+test('by the campfire the night is warm, and the bench beside it is chosen',()=>{
+  const g=night([{type:'tag-banco',x:8,y:2},{type:'tag-banco',x:20,y:5},{type:'campfire',x:22,y:5}]);run(g,300);
+  const a=g.characters()[0];assert.deepEqual([a.x,a.y],[20,5]);assert.ok(!g.sim.condition('a')!.cold);
+});
+test('a bed and a fire far away draw nobody at night',()=>{
+  const g=night([{type:'tag-banco',x:50,y:2},{type:'campfire',x:52,y:2}],20);run(g,300);
+  const a=g.characters()[0];assert.ok(a.x<20,'stays around: '+a.x);assert.ok(g.sim.condition('a')!.cold);
+});
+test('without a bed they wait the night by a campfire close enough',()=>{
+  const g=night([{type:'campfire',x:14,y:5}]);run(g,300);
+  const a=g.characters()[0];assert.ok(Math.max(Math.abs(a.x-14),Math.abs(a.y-5))<=1);assert.ok(!g.sim.condition('a')!.cold);
 });

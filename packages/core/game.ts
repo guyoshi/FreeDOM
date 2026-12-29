@@ -1,5 +1,5 @@
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
-import {felledSchema,happens,lies,pickCells,yields,fullMoon} from './renewal.ts';
+import {cellsNear,felledSchema,happens,lies,pickCells,yields,fullMoon} from './renewal.ts';
 import type {Felled} from './renewal.ts';
 import {accepts,buy,newStore,sell,storeSchema,transfer,exchange,remapItemCounts} from './storage.ts';
 import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
@@ -760,9 +760,10 @@ export class Game{
       ...(need?{beds:()=>{const beds=need.rest.beds??{[need.rest.objectType]:0};return (map.objects??[]).flatMap(o=>o.type in beds&&!o.id.startsWith('casa-')?[{cell:{x:o.x,y:o.y},comfort:beds[o.type]}]:[]);},
         rested:(id:string,comfort:number)=>{if(comfort)this.sim.feel(id,comfort>0?'cheer':'upset',Math.abs(comfort));},
         sleepless:(id:string)=>{if((this.sim.agentState(id)?.attributes.upset??0)<300)this.sim.feel(id,'upset',2);}}:{}),
+      cold:(id,cold)=>{if(cold&&need)this.sim.cold.add(id);},
       woke:(id,cost)=>{if(cost==='upset')this.sim.feel(id,'upset',120);},
       cheer:id=>this.sim.feel(id,'cheer',60)};
-    this.sim.asleep.clear();
+    this.sim.asleep.clear();this.sim.cold.clear();
     this.daily.tick(world);
     for(const a of actors){if(this.daily.view(a.id)?.slow)this.sim.sleepy.add(a.id);else this.sim.sleepy.delete(a.id);}
   }
@@ -1083,7 +1084,9 @@ export class Game{
       for(const [n,rule] of (rules.drops??[]).entries()){
         const [pack,prop]=rule.prop.split(':'),lying=(map.packProps??[]).filter(p=>p.pack===pack&&p.prop===prop).length,count=Math.min(rule.perDay,rule.max-lying);
         if(count<=0||!happens(this.project.id+':'+raw.id+':'+this.changes.day+':'+n,rule.chance))continue;
-        const free:number[]=[];for(let i=0;i<width*map.height;i++)if(lies(rule.on,map.materials?.[i])&&!map.overlays?.[i]&&empty(i))free.push(i);
+        const month=this.date?.month;if(rule.months&&month&&!rule.months.includes(month))continue;
+        const beside=rule.near&&cellsNear((map.packProps??[]).filter(p=>rule.near!.props.includes(p.pack+':'+p.prop)),rule.near.radius,width,map.height);
+        const free:number[]=[];for(let i=0;i<width*map.height;i++)if((!beside||beside.has(i))&&lies(rule.on,map.materials?.[i])&&!map.overlays?.[i]&&empty(i))free.push(i);
         const cells=pickCells(this.project.id+':'+raw.id+':'+this.changes.day+':'+n,free,count);if(!cells.length)continue;
         const into=this.changes.maps[raw.id]??={off:[],removed:[],added:[],at:{}};into.addedProps??=[];
         cells.forEach((i,k)=>{used.add(i);into.addedProps!.push({id:'drop-'+this.changes.day+'-'+n+'-'+k,pack,prop,x:i%width,y:Math.floor(i/width)});});

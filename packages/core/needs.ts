@@ -15,6 +15,8 @@ export const addTrust=(a:Attributes,n:number)=>{a.trust=clamp(trustOf(a)+n);};
 /** 'cheer' (gifts, food) and 'upset' (pushed too far) are passing feelings that fade with time. */
 export const addFeeling=(a:Attributes,name:'cheer'|'upset',n:number)=>{a[name]=clamp((a[name]??0)+n);};
 /** Mood from 0 to 1000: what happens to the character, on top of how much it trusts the player. */
+/** What a night in the cold takes from the mood; it never touches trust. */
+export const COLD=200;
 export function moodOf(a:Attributes,energy:number,food:number):number{
   const lack=(share:number)=>share<LOW?(LOW-share)/LOW:0;
   return clamp(650+(trustOf(a)-TRUST_START)*.3+(a.cheer??0)-(a.upset??0)-lack(energy)*250-lack(food)*350);

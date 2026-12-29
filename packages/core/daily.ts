@@ -29,6 +29,8 @@ export const dailyRoutineSchema=z.strictObject({wake:hour,sleep:hour,/** Some ni
   /** Ground avoided while another way exists. */ avoid:id.optional(),/** Looks a finished job over before leaving. */ checks:line.optional(),
   /** Balloon at the start of a job of this kind. */ asks:z.strictObject({interaction:id}).optional()});
 export const dailySchema=z.strictObject({places:z.record(id,placeSchema),routines:z.record(id,dailyRoutineSchema),
+  /** At night nobody strays further than this from home, or from where they are: beds and campfires beyond it do not count. */
+  nightRange:int.min(5).max(400).optional(),
   /** Bonds of a new game, "from>to". */ bonds:z.record(z.string().regex(/^[a-z][a-z0-9_-]*>[a-z][a-z0-9_-]*$/),id).optional()});
 export type Daily=z.infer<typeof dailySchema>;
 export type DailyRoutine=z.infer<typeof dailyRoutineSchema>;
@@ -49,16 +51,19 @@ export function periodAt(r:DailyRoutine,h:number){
 }
 const hash=(text:string)=>{let h=2166136261;for(const c of text)h=Math.imul(h^c.charCodeAt(0),16777619);h^=h>>>16;h=Math.imul(h,0x85ebca6b);h^=h>>>13;h=Math.imul(h,0xc2b2ae35);h^=h>>>16;return (h>>>0)/4294967296;};
 const near=(a:Point,b:Point)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y));
+/** How close to a campfire keeps a character warm. */
+const WARM=4;
 const faceTo=(a:Point,b:Point):Direction=>Math.abs(b.x-a.x)>Math.abs(b.y-a.y)?(b.x<a.x?'left':'right'):(b.y<a.y?'up':'down');
 
 type Mind={clock:number;turns:number;asleep:boolean;act?:Activity;goal?:Point;target?:Point;path?:Point[];left?:number;half?:number;
-  balloon?:Balloon;balloonLeft:number;label:string;inside?:string;meet?:string;talk?:string;/** Night with no bed: up and cross. */ awake?:boolean;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number};
+  balloon?:Balloon;balloonLeft:number;label:string;inside?:string;meet?:string;talk?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number};
 export type DailyActor={id:string;/** Routine and bonds are by character. */ who:string;cell:Point;speed?:number;/** Walking skill: above 1 is faster. */ boost?:number;
   /** Has no order and may act on its own. */ free:boolean;/** Has an order from the player. */ ordered:boolean;
   /** Its own house; `comfort` is that of the bed in it, absent when there is none. */ home?:{cell:Point;building:string;comfort?:number}};
 export type DailyWorld={hour:number;day:number;weather:Weather;map:Scene;collision:Collision;occupied:ReadonlySet<string>;actors:readonly DailyActor[];
   /** Things on the map anyone may sleep on, and how each is. Absent in a game without needs: people sleep where they stand. */ beds?():{cell:Point;comfort:number}[];
   /** Woke up on its own after sleeping on something. */ rested?(id:string,comfort:number):void;
+  /** Whether the night is cold for this one. */ cold?(id:string,cold:boolean):void;
   /** Bedtime and nothing to sleep on. */ sleepless?(id:string):void;
   /** Cells of a place on this map. */ spots(place:string):Point[];bond(a:string,b:string):BondId;
   move(id:string,to:Point):boolean;face(id:string,dir:Direction):void;sleeping(id:string):void;woke(id:string,cost:'upset'|'sleepy'):void;cheer(id:string):void};
@@ -87,6 +92,8 @@ export class DailyLife{
       const r=this.config.routines[a.who];if(!r)continue;
       const m=this.mind(a.id);
       if(m.balloon&&m.balloonLeft>0&&--m.balloonLeft===0)m.balloon=undefined;
+      // Out at night, away from a roof and from any fire: cold, whatever it is doing.
+      w.cold?.(a.id,asleepAt(r,w.hour,a.who,w.day)&&!this.warm(a,w));
       if(a.ordered){
         if(m.asleep){m.asleep=false;m.balloon=undefined;w.woke(a.id,r.woken);if(r.woken==='sleepy')m.slow=200;}
         if(!m.busy){this.drop(a.id,m);m.balloon=undefined;m.busy=true;}
@@ -96,7 +103,7 @@ export class DailyLife{
       m.busy=false;if(m.slow)m.slow--;
       if(m.awake&&!asleepAt(r,w.hour,a.who,w.day)){m.awake=false;m.label='';}
       if(!a.free){this.drop(a.id,m);m.balloon=undefined;m.asleep=false;continue;}
-      if(asleepAt(r,w.hour,a.who,w.day)){this.night(a,r,m,w);continue;}
+      if(asleepAt(r,w.hour,a.who,w.day)){this.night(a,r,m,w);if(!this.warm(a,w))m.label+=' com frio';continue;}
       if(m.asleep){m.asleep=false;this.drop(a.id,m);m.balloon=undefined;if(m.comfort!==undefined)w.rested?.(a.id,m.comfort);if(r.wakeSays?.length)this.say(m,'text',10,r.wakeSays[Math.floor(hash(a.id+this.n)*r.wakeSays.length)]);}
       if(w.weather!=='clear'&&r.rain!=='stay'){
         if(!m.rainy){m.rainy=true;this.drop(a.id,m);if(r.rainSays)this.say(m,'text',10,r.rainSays);
@@ -116,10 +123,10 @@ export class DailyLife{
     if(!m.asleep){
       if(m.talk||m.meet||m.act){this.drop(a.id,m);m.balloon=undefined;}
       if(!m.goal){
-        if(m.awake&&m.look!&&m.look!-->0){w.sleepless?.(a.id);return;}
+        if(m.awake&&m.look!&&m.look!-->0){w.sleepless?.(a.id);if(m.wait&&this.walk(a,r,m,w,m.wait))m.wait=undefined;return;}
         const bed=this.bed(a,w);
-        if(!bed){m.awake=true;m.look=20;m.label='Sem lugar para dormir';w.sleepless?.(a.id);return;}
-        m.awake=false;m.goal=bed.cell;m.comfort=bed.comfort;m.path=undefined;
+        if(!bed){if(!m.awake)m.wait=this.shelter(a,m,w);m.awake=true;m.look=20;m.label='Sem lugar para dormir';w.sleepless?.(a.id);return;}
+        m.awake=false;m.wait=undefined;m.goal=bed.cell;m.comfort=bed.comfort;m.path=undefined;
       }
       m.label='Indo dormir';
       if(!this.walk(a,r,m,w,m.goal))return;
@@ -131,13 +138,21 @@ export class DailyLife{
     if(!m.balloon||m.balloon.kind!=='sleep')this.say(m,'sleep',0);
     w.sleeping(a.id);
   }
-  /** Its own bed at home, or else the best thing free on the map; without needs, the ground where it stands. */
+  /** Home is what a night is measured from; without one, where the character is. */
+  private inRange(a:DailyActor,p:Point){return near(a.home?.cell??a.cell,p)<=(this.config.nightRange??30);}
+  private fires(){return Object.entries(this.config.places).filter(([,p])=>p.objectType==='campfire').map(([name])=>name);}
+  private byFire(w:DailyWorld,p:Point){return this.fires().some(name=>w.spots(name).some(f=>near(p,f)<=WARM));}
+  /** Where to wait out a night without a bed: by a campfire close enough, else at home, else right here. */
+  private shelter(a:DailyActor,m:Mind,w:DailyWorld):Point|undefined{return this.pick(a,m,w,this.fires(),0)?.cell??a.home?.cell;}
+  /** Under its own roof or by a fire. In a project without campfires there is no cold. */
+  private warm(a:DailyActor,w:DailyWorld){return !this.fires().length||!!a.home&&near(a.cell,a.home.cell)===0||this.byFire(w,a.cell);}
+  /** Its own bed at home, or else the best thing free within reach of the night; without needs, the ground where it stands. */
   private bed(a:DailyActor,w:DailyWorld):{cell:Point;comfort?:number}|undefined{
     if(!w.beds)return {cell:a.home?.cell??a.cell};
     const reach=(p:Point)=>key(p)===key(a.cell)||!!findPath(a.cell,q=>q.x===p.x&&q.y===p.y,w.map.width,w.map.height,w.occupied,w.collision.canStep,true);
     if(a.home?.comfort!==undefined&&reach(a.home.cell))return {cell:a.home.cell,comfort:a.home.comfort};
-    return w.beds().filter(b=>key(b.cell)===key(a.cell)||!w.occupied.has(key(b.cell))&&w.collision.passable(b.cell))
-      .sort((x,y)=>y.comfort-x.comfort||near(a.cell,x.cell)-near(a.cell,y.cell)).find(b=>reach(b.cell));
+    return w.beds().filter(b=>this.inRange(a,b.cell)).filter(b=>key(b.cell)===key(a.cell)||!w.occupied.has(key(b.cell))&&w.collision.passable(b.cell))
+      .sort((x,y)=>y.comfort-x.comfort||Number(this.byFire(w,y.cell))-Number(this.byFire(w,x.cell))||near(a.cell,x.cell)-near(a.cell,y.cell)).find(b=>reach(b.cell));
   }
   /** One step towards `goal`; true once there, or when it cannot be reached. */
   private walk(a:DailyActor,r:DailyRoutine,m:Mind,w:DailyWorld,goal:Point):boolean{
@@ -162,7 +177,9 @@ export class DailyLife{
   /** A cell to stand on for the first of these places that exists on the map. */
   private pick(a:DailyActor,m:Mind,w:DailyWorld,places:readonly string[],apart:number):{cell:Point;target:Point}|undefined{
     for(const place of places){
-      const targets=w.spots(place).sort((x,y)=>near(a.cell,x)-near(a.cell,y)).slice(0,4);
+      // A campfire only draws those who live, or are, close to it.
+      const fire=this.config.places[place]?.objectType==='campfire';
+      const targets=w.spots(place).filter(p=>!fire||this.inRange(a,p)).sort((x,y)=>near(a.cell,x)-near(a.cell,y)).slice(0,4);
       const start=Math.floor(hash(`${a.id}:${place}:${m.turns}`)*targets.length);
       for(let i=0;i<targets.length;i++){
         const target=targets[(start+i)%targets.length],d=1+apart;
