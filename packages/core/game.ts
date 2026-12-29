@@ -23,10 +23,12 @@ import {enteredRegions,key,validPoint} from './model.ts';
 import type {Project,Scene,Point} from './model.ts';
 import type {Rules} from './rules.ts';
 import {collisionOf} from './collision.ts';
-import {fogCells,fogStateSchema} from './fog.ts';
-import type {FogState} from './fog.ts';
+import {fogGrid,fogStateSchema,inFog} from './fog.ts';
+import type {FogArea,FogState} from './fog.ts';
 import type {Collision} from './collision.ts';
 import {weatherAt,isNight} from './weather.ts';
+import {dateOf} from './calendar.ts';
+import type {GameDate} from './calendar.ts';
 import {newStorm,stormTick} from './lightning.ts';
 import type {StormState} from './lightning.ts';
 import {newNature,natureStateSchema,natureDawn,natureRain,addPiece,hasNest,isHive,natureNames,wait,cellKey} from './nature.ts';
@@ -96,8 +98,8 @@ export class Game{
   private away:string[]=[];
   private visits:Visits={next:2,joined:0};
   private fogState:FogState={};
-  /** The fog just lifted and its little scene has not played yet this session. */
-  private fogRevealPending=false;
+  /** Areas that just opened and whose little scene has not played yet this session, and who had just arrived. */
+  private fogPending:{id:string;guest:string}[]=[];
   private gathering:GatherJobs={};
   private progress:Progress={xp:0,done:{}};
   private marks:{id:string;mapId:string;x:number;y:number}[]=[];
@@ -210,23 +212,43 @@ export class Game{
     this.lastHour=this.hour;
     this.orchard.sync(this.allMaps().map(m=>this.changed(m)));this.supplyFruit();
   }
-  /** Fog over part of a map (settings.fog): closed until enough newcomers join, then open for good. */
-  get fog(){
-    const fog=this.project.settings?.fog;if(!fog)return undefined;
-    const open=!!this.fogState.revealed||this.visits.joined>=fog.joined;
-    return {...fog,map:fog.map??this.project.scene.id,open,warned:!!this.fogState.warned,revealPending:this.fogRevealPending};
+  /** Fog over parts of a map (settings.fog): each closed until enough newcomers join, then open for good. */
+  fogClosed(mapId=this.mapId):FogArea[]{
+    return (this.project.settings?.fog??[]).filter(f=>(f.map??this.project.scene.id)===mapId&&!this.fogState.revealed?.includes(f.id)&&this.visits.joined<f.joined);
   }
-  /** The first resident has said the fog is too strong; never again. */
-  markFogWarned(){this.fogState.warned=true;}
-  /** Takes the one-off "fog lifted" scene; the save already remembers it happened. */
-  consumeFogReveal(){const pending=this.fogRevealPending;this.fogRevealPending=false;return pending;}
-  private fogClosedOn(mapId:string){const fog=this.fog;return fog&&!fog.open&&fog.map===mapId?fog:undefined;}
+  /** The cell is under closed fog on the map being watched. */
+  foggy(x:number,y:number){const {width,height}=this.map;return this.fogClosed().some(f=>inFog(fogGrid(f,width,height),x,y));}
+  /** Someone came near this fog for the first time: what they say about it, only once. */
+  warnFog(fog:FogArea,who:string){
+    if(this.fogState.warned?.includes(fog.id))return undefined;
+    (this.fogState.warned??=[]).push(fog.id);return {who,text:fog.says?.[this.modelOf(who)?.id??'']?.warn??fog.warn};
+  }
+  fogWarned(fog:FogArea){return !!this.fogState.warned?.includes(fog.id);}
+  /** Takes the next one-off "fog lifted" scene of this map; the save already remembers it happened.
+   *  Someone who already lived here speaks, and not the one who spoke last time if there is another. */
+  takeFogReveal():{fog:FogArea;who?:string;text:string}|undefined{
+    const at=this.fogPending.findIndex(p=>{const f=this.project.settings?.fog?.find(x=>x.id===p.id);return f&&(f.map??this.project.scene.id)===this.mapId;});if(at<0)return undefined;
+    const [{id,guest}]=this.fogPending.splice(at,1),fog=this.project.settings!.fog!.find(f=>f.id===id)!;
+    const here=this.characters().filter(c=>c.id!==guest),spoke=this.fogState.spoke??[];
+    const who=(here.find(c=>!spoke.includes(c.id))??here[0])?.id;
+    if(who)this.fogState.spoke=[...spoke.filter(x=>x!==who),who];
+    return {fog,who,text:who&&fog.says?.[this.modelOf(who)?.id??'']?.reveal||fog.reveal};
+  }
+  private fogCells(mapId:string,w:number,h:number){
+    const out=new Map<number,Point>();
+    for(const f of this.fogClosed(mapId)){const {cells}=fogGrid(f,w,h);for(let i=0;i<cells.length;i++)if(cells[i])out.set(i,{x:i%w,y:Math.floor(i/w)});}
+    return [...out.values()];
+  }
   private solids=new WeakMap<Scene,Collision>();
-  private fogSolids=new WeakMap<Scene,Collision>();
+  private fogSolids=new WeakMap<Scene,{sign:string;walls:Collision}>();
   /** Collision of a map as it stands. A changed map is a new object, so this never goes stale. */
   private walls(map:Scene){
-    const fog=this.fogClosedOn(map.id);
-    if(fog){let c=this.fogSolids.get(map);if(!c)this.fogSolids.set(map,c=collisionOf(this.project,map,[...(map.objects??[]),...fogCells(fog,map.width,map.height)]));return c;}
+    const sign=this.fogClosed(map.id).map(f=>f.id).join('|');
+    if(sign){
+      let c=this.fogSolids.get(map);
+      if(c?.sign!==sign)this.fogSolids.set(map,c={sign,walls:collisionOf(this.project,map,[...(map.objects??[]),...this.fogCells(map.id,map.width,map.height)])});
+      return c!.walls;
+    }
     let c=this.solids.get(map);if(!c)this.solids.set(map,c=collisionOf(this.project,map,map.objects??[]));return c;
   }
   /** Hour of day that schedules follow. */
@@ -329,8 +351,9 @@ export class Game{
     this.changesOf(this.project.scene.id).at[v.who]={x:spot.camp.x,y:spot.camp.y};
     this.away=this.away.filter(id=>id!==v.who);
     this.visits={now:undefined,next:this.day+this.project.settings!.visitors!.again,joined:this.visits.joined+1};
-    const fog=this.project.settings?.fog;
-    if(fog&&!this.fogState.revealed&&this.visits.joined>=fog.joined){this.fogState.revealed=true;this.fogRevealPending=true;}
+    for(const fog of this.project.settings?.fog??[])if(this.visits.joined>=fog.joined&&!this.fogState.revealed?.includes(fog.id)){
+      (this.fogState.revealed??=[]).push(fog.id);this.fogPending.push({id:fog.id,guest:v.who});
+    }
     this.rebuild();
     // Off to the village, where the first camp is.
     const walk=this.project.settings?.start?.intro?.walk;
@@ -399,7 +422,7 @@ export class Game{
   private view(mapId:string,arrival?:Point):Project{
     const maps=this.allMaps(),scene=structuredClone(this.changed(maps.find(m=>m.id===mapId)!));
     // Closed fog is solid ground for the simulation: no orders or paths lead inside.
-    const fog=this.fogClosedOn(mapId);if(fog)scene.blocked=[...scene.blocked,...fogCells(fog,scene.width,scene.height)];
+    if(this.fogClosed(mapId).length){/* Whoever the author left inside keeps the cell and may walk out. */const shut=new Set([...scene.blocked,...scene.entities].map(key));scene.blocked=[...scene.blocked,...this.fogCells(mapId,scene.width,scene.height).filter(c=>!shut.has(key(c)))];}
     const player=this.definition(this.playerId)!;
     if(mapId!==this.mapId)scene.entities=scene.entities.filter(e=>e.id!==this.playerId);
     else if(!scene.entities.some(e=>e.id===this.playerId)){
@@ -480,7 +503,7 @@ export class Game{
     const e=this.project.economy;if(!e)return undefined;
     return {count:item=>this.store!.warehouse[item]??0,accepts:item=>accepts(this.store!.warehouse,this.warehouseSlots(),item),
       add:(item,delta)=>{const w=this.store!.warehouse,n=(w[item]??0)+delta;if(n>0)w[item]=n;else delete w[item];},
-      spot:()=>{const b=this.builds.find(x=>x.done&&x.mapId===(mapId??this.mapId)&&this.blueprint(x.building)?.opens==='warehouse');return b?this.areaOf(b):undefined;}};
+      spots:()=>this.builds.filter(x=>x.done&&x.mapId===(mapId??this.mapId)&&this.blueprint(x.building)?.opens==='warehouse').map(b=>this.areaOf(b))};
   }
   /** Player action: moves items between inventory and warehouse. */
   buyItem(currency:string,offer:ShopOffer,to:Side){
@@ -843,6 +866,14 @@ export class Game{
   /** No steered character: the game is watched and directed, not walked. */
   /** Days gone by since the game started. */
   get day(){return this.changes.day;}
+  /** Today on the project's calendar, if it has one. */
+  get date():GameDate|undefined{const c=this.project.settings?.calendar;return c&&dateOf(c,this.day);}
+  /** It is dark and everyone who keeps hours is in bed: nothing is lost by hurrying the clock. */
+  get nightSkippable():boolean{
+    if(!this.daily||!this.dark(this.hour))return false;
+    const map=this.map,people=this.sim.state().world.entities.filter(e=>{const def=map.entities.find(x=>x.id===e.id);return !!def&&this.livesByRoutine(e.id,def);});
+    return people.length>0&&people.every(e=>this.daily!.view(e.id)?.asleep);
+  }
   get weather():Weather{const rules=this.project.settings?.sky?.weather;return rules?weatherAt(this.project.id,this.day,this.hour,rules):'clear';}
   /** True within the last hour before bad weather, and while it lasts. */
   get stormComing():boolean{
@@ -1059,7 +1090,7 @@ export class Game{
           const added=this.changes.maps[mapId]?.addedProps?.find(p=>p.id===f.young!.id),[pack,prop]=ref.split(':');
           if(added&&(added.pack!==pack||added.prop!==prop)){added.pack=pack;added.prop=prop;changed=true;}
         }
-        if(day-f.young.day<rule.youngDays||!open(f.young.y*width+f.young.x))continue;
+        if(day-f.young.day<rule.youngDays||used.has(f.young.y*width+f.young.x))continue;
         drop(f.young.id);add(id,f.prop,f.young);done.add(f);continue;
       }
       // A forest floor replaces coming back on the spot; stumps from older saves go away.
@@ -1096,10 +1127,9 @@ export class Game{
       const coming=this.felled.filter(f=>f.map===raw.id&&f.young&&group.props.includes(f.prop)).length;
       let need=Math.min(group.base+group.perResident*residents-standing.length-coming,group.perDay*Math.max(1,residents));
       if(need<=0)continue;
-      const ground=new Set(native.map(p=>map.materials?.[p.y*width+p.x]));
       const free=(x:number,y:number)=>{
         const i=y*width+x;
-        return x>0&&y>0&&x<width-1&&y<height-1&&!this.onPath({x,y})&&ground.has(map.materials?.[i])&&!map.overlays?.[i]&&[i,i-1,i+1,i-width,i+width].every(empty)
+        return x>0&&y>0&&x<width-1&&y<height-1&&!this.onPath({x,y})&&!map.overlays?.[i]&&[i,i-1,i+1,i-width,i+width].every(empty)
           &&!builds.some(a=>x>=a.x-3&&x<a.x+a.w+3&&y>=a.y-3&&y<a.y+a.h+3);
       };
       const seed=this.project.id+':'+raw.id+':broto:'+day+':'+g;
@@ -1109,20 +1139,16 @@ export class Game{
         ((this.changes.maps[raw.id]??={off:[],removed:[],added:[],at:{}}).addedProps??=[]).push({id:young.id,pack,prop:name,x:young.x,y:young.y});
         this.felled.push({map:raw.id,x:young.x,y:young.y,prop,day,stump:'',young});used.add(i);need--;changed=true;
       };
-      // Near the trees that are left, of the same kind.
-      for(const [k,p] of pickCells(seed,standing.map((_,i)=>i),need*4).map(i=>standing[i]).entries()){
+      // Always by where the map itself had one, and of that kind, so each region keeps its own trees
+      // even after the whole island is cut. The places left bare come first; what the player planted
+      // never spreads.
+      const left=new Set(standing.map(p=>p.id)),order=pickCells(seed,native.map((_,i)=>i),native.length).map(i=>native[i]);
+      order.sort((a,b)=>Number(left.has(a.id))-Number(left.has(b.id)));
+      for(const reach of [4,10])for(const [k,p] of order.entries()){
         if(need<=0)break;
-        const ring:number[]=[];
-        for(let y=p.y-4;y<=p.y+4;y++)for(let x=p.x-4;x<=p.x+4;x++)if(Math.max(Math.abs(x-p.x),Math.abs(y-p.y))>1&&free(x,y))ring.push(y*width+x);
-        const [spot]=pickCells(seed+':'+k,ring,1);if(spot!==undefined)plant(spot,ref(p));
-      }
-      // None left to seed from: anywhere this group used to grow.
-      if(need>0){
-        const open:number[]=[];for(let y=1;y<height-1;y++)for(let x=1;x<width-1;x++)if(free(x,y))open.push(y*width+x);
-        for(const [k,i] of pickCells(seed+':solto',open,need*3).entries()){
-          if(need<=0)break;
-          if(free(i%width,Math.floor(i/width)))plant(i,ref(native[k%native.length]));
-        }
+        const ring:number[]=[],ground=map.materials?.[p.y*width+p.x];
+        for(let y=p.y-reach;y<=p.y+reach;y++)for(let x=p.x-reach;x<=p.x+reach;x++)if(free(x,y)&&map.materials?.[y*width+x]===ground)ring.push(y*width+x);
+        const [spot]=pickCells(seed+':'+reach+':'+k,ring,1);if(spot!==undefined)plant(spot,ref(p));
       }
     }
     return changed;
@@ -1625,9 +1651,11 @@ export class Game{
   }
   /** Rectangle selection is normalized and bounded. Skip invalid tiles instead of changing terrain. */
   areaCells(a:Point,b:Point):Point[]{
+    // Nothing is offered or ordered under closed fog.
+    const fogs=this.fogClosed().map(f=>fogGrid(f,this.map.width,this.map.height));
     const map=this.map,x0=Math.max(0,Math.min(a.x,b.x)),x1=Math.min(map.width-1,Math.max(a.x,b.x)),y0=Math.max(0,Math.min(a.y,b.y)),y1=Math.min(map.height-1,Math.max(a.y,b.y));
     if(![x0,x1,y0,y1].every(Number.isInteger)||(x1-x0+1)*(y1-y0+1)>256)throw Error('Selecione até 256 espaços por ordem.');
-    const out:Point[]=[];for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)out.push({x,y});return out;
+    const out:Point[]=[];for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if(!fogs.some(f=>inFog(f,x,y)))out.push({x,y});return out;
   }
   /** How many more of this kind fit on the island. */
   private room(kind:'placed'|'painted'|'flowers'|'fences'){
@@ -2133,5 +2161,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:{...this.fogState}}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp?{progress:structuredClone(this.progress)}:{}),...(Object.keys(this.gathering).length?{gathering:structuredClone(this.gathering)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:structuredClone(this.fogState)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp?{progress:structuredClone(this.progress)}:{}),...(Object.keys(this.gathering).length?{gathering:structuredClone(this.gathering)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{residents:structuredClone(this.carried)}:{}),/* An event's clock keeps its own hour. */...(this.clock?{}:{hour:this.hour}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

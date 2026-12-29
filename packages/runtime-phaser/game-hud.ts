@@ -65,7 +65,9 @@ export type HudHost={
   people:()=>HudPerson[];
   /** Top left of the cell a character is drawn on, and the cell size, inside the HUD's parent. */
   anchor:(id:string)=>{x:number;y:number;cell:number}|undefined;
-  clock:()=>{day:number;hour:number;sky?:string};
+  clock:()=>{day:number;hour:number;sky?:string;/** Date on the game's calendar, and a line more about it (season, year). */ date?:string;dateHint?:string};
+  /** Hurries through the night. Ready only while everyone sleeps; asking again while it runs stops it. */
+  night?:{ready:()=>boolean;running:()=>boolean;toggle:()=>void};
   /** Camera: one step closer or further, and go to a resident. */
   zoom?:(step:number)=>void;focus?:(id:string)=>void;
   paused:()=>boolean;togglePause:()=>void;speed:()=>number;setSpeed:(index:number)=>void;
@@ -503,21 +505,22 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const render=()=>{
     // While points are going in, the bar is redrawn in place: rebuilding the screen would let go of the button.
     if(pour.active())return;
-    const {day,hour,sky}=host.clock(),store=host.store(),list=host.people(),/* A dialogue has the screen: the character's card steps aside. */selected=host.blocked()&&screen!=='shop'?undefined:list.find(p=>p.id===host.selected());
+    const {day,hour,sky,date,dateHint}=host.clock(),store=host.store(),list=host.people(),/* A dialogue has the screen: the character's card steps aside. */selected=host.blocked()&&screen!=='shop'?undefined:list.find(p=>p.id===host.selected());
     if(ordering&&ordering!==selected?.id){ordering='';orderOptions=[];orderStatus='';}
     const time=`${String(Math.floor(hour)).padStart(2,'0')}:${String(Math.floor(hour%1*6)*10).padStart(2,'0')}`;
     // Rebuild only on change, so clicks and focus are not lost every turn.
     if(giving&&!store.inventory[giving])giving='';
-    const state=JSON.stringify([screen==='shop'&&shopTab==='home'?artVersion:0,host.people().map(p=>p.points),person?host.training?.(person):0,screen==='map'?[mapView,host.map?.places().map(p=>p.id+p.x+','+p.y+p.name+p.detail)]:0,shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,bagSide,ordering,placing,orderOptions.map(o=>o.label),orderStatus,notice,store,day,time,host.paused(),host.speed(),selected?.id,selected?.important,selected?.activity,selected?.progress,selected?.missing,selected?.condition&&[Math.round(selected.condition.food*50),Math.round(selected.condition.energy*50),selected.condition.hungry,selected.condition.tired,selected.condition.starving,selected.condition.exhausted],
+    const state=JSON.stringify([screen==='shop'&&shopTab==='home'?artVersion:0,host.people().map(p=>p.points),person?host.training?.(person):0,screen==='map'?[mapView,host.map?.places().map(p=>p.id+p.x+','+p.y+p.name+p.detail)]:0,shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,bagSide,ordering,placing,orderOptions.map(o=>o.label),orderStatus,notice,store,day,date,time,host.night&&[host.night.ready(),host.night.running()],host.paused(),host.speed(),selected?.id,selected?.important,selected?.activity,selected?.progress,selected?.missing,selected?.condition&&[Math.round(selected.condition.food*50),Math.round(selected.condition.energy*50),selected.condition.hungry,selected.condition.tired,selected.condition.starving,selected.condition.exhausted],
       screen==='settings'?settingsState():screen==='keys'?keysState():(screen==='house'||screen==='room'||decorating)&&host.houses?houseState(host.houses,person||decorating)+decorating:'',playerPrefs().uiScale,
       screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50)),p.inventory]):list.length,screen==='bag'?list.find(p=>p.id===person)?.bag:0,screen==='cook'?recipeId:'',screen==='recycle'?[host.recycling?.view(person),qty]:0,marked,picked,giving,gift,giveAmount,screen==='bag'?list.find(p=>p.id===person)?.bag?.map(i=>i.locked):0]);
     if(state===drawn)return;drawn=state;
     const active=document.activeElement as HTMLElement|null;
     if(active&&layer.contains(active))focusKey=active.dataset.key??active.getAttribute('aria-label')??'';
-    const speedButton=(name:'pause'|'play'|'fast',label:string,on:boolean,fn:()=>void)=>button('gh-speed'+(on?' on':''),label,()=>{fn();render();},icon(name,18));
+    const speedButton=(name:'pause'|'play'|'fast'|'moon',label:string,on:boolean,fn:()=>void)=>button('gh-speed'+(on?' on':''),label,()=>{fn();render();},icon(name,18));
     top.replaceChildren(
       div('gh-money',...host.economy.currencies.map(c=>{const s=span('gh-coin');s.title=c.name;const mark=coinOf(c),p=purse(c.id,store.money[c.id]??0);p.text=document.createTextNode(String(p.shown));p.pill=s;s.append(mark,p.text);return s;})),
-      div('gh-clock',span('',`Dia ${day} · ${time}${sky?' '+sky:''}`),
+      div('gh-clock',(s=>{if(dateHint)s.title=dateHint;return s;})(span('',`${date??'Dia '+day} · ${time}${sky?' '+sky:''}`)),
+        host.night&&(host.night.ready()||host.night.running())?speedButton('moon',host.night.running()?'Parar de pular a noite':'Pular a noite',host.night.running(),()=>host.night!.toggle()):null,
         speedButton('pause','Pausar',host.paused(),()=>host.togglePause()),
         speedButton('play','Velocidade normal',!host.paused()&&host.speed()===0,()=>host.setSpeed(0)),
         speedButton('fast','Velocidade rápida',!host.paused()&&host.speed()===1,()=>host.setSpeed(1))));

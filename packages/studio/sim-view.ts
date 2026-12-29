@@ -2,6 +2,7 @@
 import {watchPaint} from './paint-watch.ts';
 import type {MapPlace} from '../runtime-phaser/map-window.ts';
 import {startGlide,jumps,glide,type Glide} from './motion.ts';
+import {fogGrid,inFog,nearFog} from '../core/fog.ts';
 import {createMapCamera,aim,lookAt as camLook,panBy,zoomAt,ease,mapBox,TILE} from '../runtime-phaser/map-camera.ts';
 import {createWorldDraw} from '../runtime-phaser/world-items.ts';
 import type {WorldDraw,WorldItem} from '../runtime-phaser/world-items.ts';
@@ -301,7 +302,7 @@ export function simView(app:App):Node[]{
   let chart:{key:string;value:{image:HTMLCanvasElement;x:number;y:number;w:number;h:number}}|undefined;
   const does=(type:string|undefined,test:(id:string)=>boolean)=>!!doc.rules.objectTypes.find(t=>t.id===type)?.interactions.some(a=>test(a.id));
   const mapGround=()=>{
-    const g=game!,map=g.map,id=g.mapId+':'+(map.objects?.length??0);if(chart?.key===id)return chart.value;
+    const g=game!,map=g.map,shut=g.fogClosed(),id=[g.mapId,map.objects?.length??0,...shut.map(f=>f.id)].join(':');if(chart?.key===id)return chart.value;
     const water=/(agua|água|rio|mar|lago|water)([-_].*)?$/i,color=(m:string)=>/ponte|bridge/i.test(m)?'#a8743f':water.test(m)?(/rio/i.test(m)?'#63c5d6':'#3ba9bd'):/areia|sand/i.test(m)?'#ecd496':/caminho|path/i.test(m)?'#cfa66b':/grama|grass/i.test(m)?'#7eb854':'#8c9a84';
     const names=(i:number)=>map.overlays?.[i]||map.materials?.[i]||map.tiles[i]||'';
     let x0=map.width,y0=map.height,x1=0,y1=0;
@@ -314,6 +315,17 @@ export function simView(app:App):Node[]{
     for(const o of map.objects??[]){
       const tree=does(o.type,a=>a==='cortavel'),rock=does(o.type,a=>a==='mineravel');if(!tree&&!rock)continue;
       c.fillStyle=tree?'#3e7a3a':'#8c8c96';c.beginPath();c.arc((o.x-x0+.5)*k,(o.y-y0+.5)*k,k*(tree?1.3:1),0,Math.PI*2);c.fill();
+    }
+    // What is still under fog is not on the map either: one bank of cloud over the hidden land and the sea around it.
+    if(shut.length){
+      const grids=shut.map(f=>fogGrid(f,map.width,map.height)),fog=(x:number,y:number)=>grids.some(f=>inFog(f,x,y)),bank=new Set<number>(),R=7;
+      for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if(!water.test(map.materials?.[y*map.width+x]||map.tiles[y*map.width+x]||'')&&fog(x,y))
+        for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++)if(dx*dx+dy*dy<=R*R&&fog(x+dx,y+dy))bank.add((y+dy)*map.width+x+dx);
+      for(const [tone,size,drop] of [['#c3d0e2',1.5,.7],['#e4ebf5',1.35,0]] as const){
+        c.fillStyle=tone;for(const i of bank){const x=i%map.width-x0,y=Math.floor(i/map.width)-y0;c.beginPath();c.arc((x+.5)*k,(y+.5+drop)*k,k*(size+((x*7+y*13)%5)*.12),0,Math.PI*2);c.fill();}
+      }
+      c.fillStyle='rgba(255,255,255,.7)';
+      for(let y=2;y<h;y+=7)for(let x=(y%4)*3;x<w;x+=13)if([-4,0,4].every(d=>bank.has((y+y0)*map.width+x+x0+d)))for(const [dx,dy,r] of [[-1.6,.3,1.1],[0,-.3,1.6],[1.7,.3,1.2]]){c.beginPath();c.arc((x+dx)*k,(y+dy)*k,r*k,0,Math.PI*2);c.fill();}
     }
     chart={key:id,value:{image,x:x0,y:y0,w,h}};return chart.value;
   };
@@ -336,7 +348,8 @@ export function simView(app:App):Node[]{
     g.gatherTargets('minerar').sort((a,b)=>Math.hypot(a.x-me.x,a.y-me.y)-Math.hypot(b.x-me.x,b.y-me.y)).slice(0,8)
       .forEach(r=>out.push({id:r.id,kind:'rock',x:r.x,y:r.y,name:'Pedra',detail:region(r.x,r.y)}));
     g.pins().forEach((p,i)=>out.push({id:p.id,kind:'pin',x:p.x,y:p.y,name:'Alfinete '+(i+1),detail:region(p.x,p.y)}));
-    return out;
+    // Nothing under fog is given away.
+    return out.filter(p=>!g.foggy(Math.round(p.x),Math.round(p.y)));
   };
   const lookAt=(x:number,y:number)=>camLook(cam,viewSize(),game!.map,x+.5,y+.5);
   const fenceHost=()=>({
@@ -574,7 +587,26 @@ export function simView(app:App):Node[]{
     for(const id of hit.scared){hops.set(id,performance.now()+340);alarm(id);}
     app.message('⚡ Um raio derrubou uma árvore!');update();
   };
-  const step=async()=>{if(!(intro&&!intro.camp)&&visits.show?.kind!=='arrive'&&!eventRunning()&&!menu.open&&!paused&&!hud?.busy())try{
+  /** The night goes by in a few seconds: real turns, many per frame, until someone wakes or the day breaks. */
+  let skipping=false;const nightVeil=h('div',{className:'night-veil',onclick:()=>{skipping=false;}});let nightShown=0;
+  const skipNight=async()=>{
+    if(skipping){skipping=false;return;}
+    const g=game!;if(paused||eventRunning()||menu.open||!g.nightSkippable)return;
+    skipping=true;viewport.append(nightVeil);requestAnimationFrame(()=>nightVeil.classList.add('on'));hud?.update();
+    try{
+      while(skipping&&game===g&&canvas.isConnected&&!paused&&!menu.open&&!eventRunning()&&g.nightSkippable){
+        const events:GameEvent[]=[],until=performance.now()+30;
+        // An event stops the rush at once, so it plays at the hour it happened.
+        do events.push(...g.tick());while(performance.now()<until&&g.nightSkippable&&!events.some(e=>e.type==='event.trigger'||e.type==='region.entered'));
+        if(events.length)await handle(events);
+        // The clock is redrawn now and then: its buttons must hold still long enough to be pressed.
+        if(performance.now()-nightShown>400){nightShown=performance.now();hud?.update();}
+        await new Promise(done=>setTimeout(done,16));
+      }
+    }catch(e){app.message(e);}
+    skipping=false;nightVeil.classList.remove('on');setTimeout(()=>{if(!skipping)nightVeil.remove();},500);hud?.update();
+  };
+  const step=async()=>{if(!skipping&&!(intro&&!intro.camp)&&visits.show?.kind!=='arrive'&&!eventRunning()&&!menu.open&&!paused&&!hud?.busy())try{
     const here=()=>visits.watch(game!.visitor,id=>game!.characters().some(c=>c.id===id));here();await handle(game!.tick());here();lightning();hud?.update();workSounds();}catch(e){app.message(e);}};
   /** Tool strokes and fishing, from what each character is doing this turn. */
   const workSounds=()=>{
@@ -710,35 +742,53 @@ export function simView(app:App):Node[]{
     placeCam();if(!cam.placed)return;
     cam.tzoom=TILE.start;camLook(cam,viewSize(),game!.map,f.actor.x+.5,f.actor.y+.5,true);
   };
-  /* Fog over part of the map (settings.fog): drawn soft over the closed area, one warning
-     on first coming near, and a short scene when it lifts. Clicking skips the scene. */
-  const fogEl=h('div',{className:'sim-fog'}),fogSay=h('div',{className:'sim-fog-say',hidden:true});
-  let fogScene:{at:number;from:{x:number;y:number;zoom:number}}|undefined,fogSayUntil=0;
-  const fogFrame=(now:number)=>{
-    const g=game!,fog=g.fog,view=viewSize();
-    if(!fog||fog.map!==g.mapId||!view.w){fogEl.remove();fogSay.hidden=true;return;}
-    if(!fogEl.isConnected)viewport.append(fogEl,fogSay);
-    const box=mapBox(cam,view,g.map),cell=box.width/g.map.width;
-    Object.assign(fogEl.style,{left:box.left+fog.x*cell+'px',top:box.top+fog.y*cell+'px',width:fog.w*cell+'px',height:fog.h*cell+'px'});
-    const say=(text:string,ms:number)=>{fogSay.textContent=text;fogSay.hidden=false;fogSayUntil=now+ms;};
+  /* Fog over parts of the map (settings.fog): Phaser draws it; here, one warning on first coming
+     near each and a short scene when one lifts. Clicking anywhere skips the scene. */
+  const fogSay=h('div',{className:'sim-fog-say',hidden:true}),fogVeil=h('div',{className:'intro-layer'},h('button',{type:'button'},'Pular'));
+  type FogReveal=NonNullable<ReturnType<Game['takeFogReveal']>>;
+  let fogScene:{at:number;said:boolean;from:{x:number;y:number;zoom:number};reveal:FogReveal}|undefined,fogSayUntil=0,fogLooked=0;
+  const FOG={arrive:1.5,lift:4.6,say:2.4,back:7.4,end:8.6};
+  const endFogScene=(snap:boolean)=>{
+    if(!fogScene)return;const {from}=fogScene;fogScene=undefined;fogVeil.remove();viewport.classList.remove('in-intro');
+    cam.tzoom=from.zoom;camLook(cam,viewSize(),game!.map,from.x,from.y,snap);
+  };
+  fogVeil.addEventListener('click',()=>{endFogScene(true);fogSay.hidden=true;});
+  const fogLift=()=>fogScene?Math.max(0,Math.min(1,(fogScene.at-FOG.arrive)/FOG.lift)):1;
+  const fogFrame=(now:number,seconds:number)=>{
+    const g=game!,view=viewSize();
+    if(!doc.project.settings?.fog||!view.w)return;
+    if(fogScene&&(fogScene.reveal.fog.map??doc.project.scene.id)!==g.mapId){fogScene=undefined;fogVeil.remove();viewport.classList.remove('in-intro');fogSay.hidden=true;}
+    if(!fogSay.isConnected)viewport.append(fogSay);
+    const say=(who:string|undefined,text:string,ms:number)=>{
+      const person=who?g.characters().find(c=>c.id===who):undefined,face=who&&g.modelOf(who)?.portrait;
+      fogSay.replaceChildren(...face?[h('img',{src:face,alt:''})]:[],h('div',{},...person?[h('b',{},person.name)]:[],h('span',{},text)));
+      fogSay.hidden=false;fogSayUntil=now+ms;
+    };
     if(now>fogSayUntil)fogSay.hidden=true;
-    if(fog.revealPending&&!fogScene&&g.consumeFogReveal())fogScene={at:now,from:{x:cam.tx,y:cam.ty,zoom:cam.tzoom}};
-    fogEl.style.pointerEvents=fogScene?'auto':'none';
+    if(!fogScene&&!paused){const reveal=g.takeFogReveal();if(reveal)fogScene={at:0,said:false,from:{x:cam.tx,y:cam.ty,zoom:cam.tzoom},reveal};}
     if(fogScene){
-      const t=(now-fogScene.at)/1000,cx=fog.x+fog.w/2,cy=fog.y+fog.h;
-      if(t<1.6){camLook(cam,view,g.map,cx,cy);fogEl.style.opacity='1';}
-      else if(t<3.8){camLook(cam,view,g.map,cx,cy);fogEl.style.opacity=String(Math.max(0,1-(t-1.6)/2.2));if(t>2.2&&fogSay.hidden)say(fog.reveal,3200);}
-      else if(t<5.4){fogEl.style.opacity='0';cam.tzoom=fogScene.from.zoom;camLook(cam,view,g.map,fogScene.from.x,fogScene.from.y);}
-      else{fogScene=undefined;fogEl.style.opacity='0';}
+      // Paused, the veil steps aside so the pause menu can be used.
+      if(!fogVeil.isConnected)viewport.append(fogVeil);
+      fogVeil.hidden=paused;viewport.classList.toggle('in-intro',!paused);
+      if(!paused)fogScene.at+=seconds;
+      const {at:t,from,reveal}=fogScene,path=reveal.fog.look??[reveal.fog.area[0]];
+      if(t<FOG.back){
+        const k=fogLift()*(path.length-1),i=Math.min(path.length-1,Math.floor(k)),a=path[i],b=path[i+1]??a;
+        cam.tzoom=Math.min(from.zoom,TILE.start);camLook(cam,view,g.map,a.x+(b.x-a.x)*(k-i),a.y+(b.y-a.y)*(k-i));
+      }else{cam.tzoom=from.zoom;camLook(cam,view,g.map,from.x,from.y);}
+      if(!fogScene.said&&t>FOG.say){fogScene.said=true;say(reveal.who,reveal.text,5400);}
+      if(t>=FOG.end)endFogScene(false);
       return;
     }
-    fogEl.style.opacity=fog.open?'0':'1';
-    if(!fog.open&&!fog.warned&&!paused){
-      const p=g.position,near=p.x>=fog.x-3&&p.x<fog.x+fog.w+3&&p.y>=fog.y-3&&p.y<fog.y+fog.h+3;
-      if(near){g.markFogWarned();say(fog.warn,4500);}
+    if(!paused&&!intro&&now-fogLooked>400){
+      fogLooked=now;
+      for(const fog of g.fogClosed()){
+        if(g.fogWarned(fog))continue;
+        const grid=fogGrid(fog,g.map.width,g.map.height),near=g.characters().find(p=>!p.hidden&&nearFog(grid,Math.round(p.x),Math.round(p.y),3)),said=near&&g.warnFog(fog,near.id);
+        if(said){say(said.who,said.text,5000);break;}
+      }
     }
   };
-  fogEl.addEventListener('pointerdown',()=>{if(fogScene){fogScene=undefined;fogEl.style.opacity='0';}});
   const loop=(now:number)=>{
     const seconds=last?Math.min(.1,(now-last)/1000):0;last=now;
     if(canvas.isConnected&&seen&&now-warmed>120){warmed=now;warmScene(doc.project,game!.map,seen);}
@@ -752,7 +802,7 @@ export function simView(app:App):Node[]{
       if(!paused&&!intro)parallels?.sync(game!.parallelPages(),now);
       if(!paused&&!intro&&!eventRunning()&&!document.querySelector('dialog[open]')){const due=game!.poll();if(due.length)void handle(due);}
       if(!hud?.orderAgent()||paused||eventRunning()||menu.open)tip.hidden=true;
-      pointerLook();if(!playIntro(seconds))moveCam(seconds);playVisit(seconds);frameCam();fogFrame(now);draw(seconds,false);airFrame(seconds);effectFrame();atmosphere(seconds,now);present();place();hud?.frame();headFrame();
+      pointerLook();if(!playIntro(seconds))moveCam(seconds);playVisit(seconds);frameCam();fogFrame(now,seconds);draw(seconds,false);airFrame(seconds);effectFrame();atmosphere(seconds,now);present();place();hud?.frame();headFrame();
       padCursor.frame(seconds,!paused&&!eventRunning()&&!hud?.busy()&&!hud?.build?.placing(),look);
     }
     frame=requestAnimationFrame(loop);
@@ -768,6 +818,9 @@ export function simView(app:App):Node[]{
     }
     if(worldDraw){
       if(listedRepaint!==repaint){listedRepaint=repaint;screenStage.world(worldDraw.active?worldDraw.items:[]);screenStage.marks(worldDraw.active?worldDraw.marks:[]);screenStage.fires(worldDraw.active?worldDraw.fires:[]);screenStage.night(worldDraw.active?worldDraw.light:undefined);}
+      const fogs=game!.fogClosed().map(f=>({id:f.id,grid:fogGrid(f,map.width,map.height),lift:0})),opening=fogScene?.reveal.fog;
+      if(opening&&fogLift()<1)fogs.push({id:opening.id,grid:fogGrid(opening,map.width,map.height),lift:fogLift()});
+      screenStage.fog(fogs.length?{areas:fogs,tile:map.tileSize}:undefined);
       screenStage.freeze(paused);
     }
     screenStage.camera(mapBox(cam,view,map),view,map.width,map.tileSize);
@@ -1113,7 +1166,8 @@ export function simView(app:App):Node[]{
         // No name over someone who is behind a closed door.
         const d=doors.get(id);if(!who||!box.width||d?.entering&&doorMotion(true,performance.now()-d.start).done)return;
         const cell=box.width/g.map.width;return {x:box.left-frame.left+who.x*cell,y:box.top-frame.top+who.y*cell,cell};},
-      clock:()=>({day:game!.day,hour:game!.hour,sky:doc.project.settings?.sky?({clear:isNight(game!.hour,doc.project.settings.sky)?(game!.fullMoon?'🌕':'🌙'):'☀️',rain:'🌧️',storm:'⛈️'})[game!.weather]:undefined}),
+      night:{ready:()=>!paused&&game!.nightSkippable,running:()=>skipping,toggle:()=>void skipNight()},
+      clock:()=>({day:game!.day,hour:game!.hour,date:game!.date?.label,dateHint:game!.date&&[game!.date.season?.name,'ano '+game!.date.year].filter(Boolean).join(', '),sky:doc.project.settings?.sky?({clear:isNight(game!.hour,doc.project.settings.sky)?(game!.fullMoon?'🌕':'🌙'):'☀️',rain:'🌧️',storm:'⛈️'})[game!.weather]:undefined}),
       zoom:by=>{const view=seeing();if(view){cam.tzoom*=by>0?1.2:1/1.2;aim(cam,view,game!.map);}},
       focus:id=>{const g=game!,who=g.characters().find(c=>c.id===id);if(!who)return;
         lookAt(who.x,who.y);},

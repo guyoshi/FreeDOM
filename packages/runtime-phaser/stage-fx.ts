@@ -4,7 +4,7 @@ import Phaser from 'phaser';
 import {colorOf,type Pen,type Picture} from './pen.ts';
 
 export type StagePen=Pen&{begin():void;end():void};
-export function stagePen(scene:Phaser.Scene,depth:number,texture:(picture:Picture)=>string,frame:(key:string,crop:readonly [number,number,number,number])=>string):StagePen{
+export function stagePen(scene:Phaser.Scene,depth:number,texture:(picture:Picture)=>string,frame:(key:string,crop:readonly [number,number,number,number])=>string,/** Nothing is drawn there: the fog covers it. */ hidden:(x:number,y:number)=>boolean=()=>false):StagePen{
   const shapes=scene.add.graphics().setDepth(depth+.2);
   const pool=<T extends Phaser.GameObjects.GameObject&Phaser.GameObjects.Components.Visible>(make:()=>T)=>{
     const all:T[]=[];let used=0;
@@ -23,18 +23,18 @@ export function stagePen(scene:Phaser.Scene,depth:number,texture:(picture:Pictur
   return {
     begin(){shapes.clear();glows.begin();images.begin();texts.begin();},
     end(){glows.end();images.end();texts.end();},
-    dot(x,y,r,color,alpha=1){fill(color,alpha);shapes.fillRect(x-r,y-r,r*2,r*2);},
-    glow(x,y,r,color,alpha=1){glows.next().setPosition(x,y).setDisplaySize(r*2,r*2).setTint(colorOf(color).rgb).setAlpha(Math.max(0,Math.min(1,alpha)));},
-    oval(x,y,rx,ry,turn,color,alpha=1){fill(color,alpha);shapes.save();shapes.translateCanvas(x,y);if(turn)shapes.rotateCanvas(turn);shapes.fillEllipse(0,0,rx*2,ry*2,12);shapes.restore();},
-    ring(x,y,rx,ry,color,width,alpha=1){stroke(color,width,alpha);shapes.strokeEllipse(x,y,rx*2,ry*2,24);},
-    line(points,color,width,alpha=1){stroke(color,width,alpha);path(points);shapes.strokePath();},
-    poly(points,color,alpha=1){fill(color,alpha);path(points);shapes.closePath();shapes.fillPath();},
+    dot(x,y,r,color,alpha=1){if(hidden(x,y))return;fill(color,alpha);shapes.fillRect(x-r,y-r,r*2,r*2);},
+    glow(x,y,r,color,alpha=1){if(hidden(x,y))return;glows.next().setPosition(x,y).setDisplaySize(r*2,r*2).setTint(colorOf(color).rgb).setAlpha(Math.max(0,Math.min(1,alpha)));},
+    oval(x,y,rx,ry,turn,color,alpha=1){if(hidden(x,y))return;fill(color,alpha);shapes.save();shapes.translateCanvas(x,y);if(turn)shapes.rotateCanvas(turn);shapes.fillEllipse(0,0,rx*2,ry*2,12);shapes.restore();},
+    ring(x,y,rx,ry,color,width,alpha=1){if(hidden(x,y))return;stroke(color,width,alpha);shapes.strokeEllipse(x,y,rx*2,ry*2,24);},
+    line(points,color,width,alpha=1){if(points.length&&hidden(...points[0]))return;stroke(color,width,alpha);path(points);shapes.strokePath();},
+    poly(points,color,alpha=1){if(points.length&&hidden(...points[0]))return;fill(color,alpha);path(points);shapes.closePath();shapes.fillPath();},
     image(picture,crop,x,y,w,h,alpha=1,angle=0,flip=false){
-      if(!picture.width||!picture.height)return;
+      if(!picture.width||!picture.height||hidden(x+w/2,y+h/2))return;
       const key=texture(picture);
       images.next().setTexture(key,crop?frame(key,crop):'__BASE').setPosition(x+w/2,y+h/2).setDisplaySize(w,h).setAlpha(Math.max(0,Math.min(1,alpha))).setRotation(angle).setFlipX(flip);
     },
-    text(text,x,y,size,alpha=1){texts.next().setText(text).setFontSize(size).setPosition(x,y).setAlpha(Math.max(0,Math.min(1,alpha)));}
+    text(text,x,y,size,alpha=1){if(hidden(x,y))return;texts.next().setText(text).setFontSize(size).setPosition(x,y).setAlpha(Math.max(0,Math.min(1,alpha)));}
   };
 }
 

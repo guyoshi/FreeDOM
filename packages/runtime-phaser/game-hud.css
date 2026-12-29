@@ -8,6 +8,8 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh-clock{position:absolute;right:20px;top:18px;display:flex;gap:14px;align-items:center;padding:6px 8px 6px 20px;background:var(--gk-panel);border:3px solid var(--gk-ink);border-radius:999px;font:800 18px Nunito,sans-serif;white-space:nowrap;pointer-events:auto}
 .gh .gh-speed{width:44px;height:44px;border-radius:50%;border:2px solid var(--gk-ink);background:#fff;display:flex;align-items:center;justify-content:center}
 .gh .gh-speed.on{background:var(--gk-accent)}
+/* The date changes width: the numbers keep still. */
+.gh-clock>span{font-variant-numeric:tabular-nums}
 .gh-group{position:absolute;bottom:18px;display:flex;gap:12px}
 .gh-group.left{left:20px}.gh-group.right{right:20px}
 .gh .gh-round{height:60px;width:60px;display:flex;gap:10px;align-items:center;justify-content:center;border-radius:999px;border:3px solid var(--gk-ink);background:var(--gk-panel);font-size:17px}

@@ -5,6 +5,7 @@ import Phaser from 'phaser';
 import type {WorldItem,Band,Mark,Fire,Light} from './world-items.ts';
 import {createNight,type Night} from './light-fx.ts';
 import {createFires,type Fires} from './fire-fx.ts';
+import {createFog,type Fog,type FogLook} from './fog-fx.ts';
 import {stagePen,SkyScene,type StagePen,type RainState} from './stage-fx.ts';
 import type {Picture as Art} from './pen.ts';
 
@@ -29,6 +30,8 @@ export type MapStage={
   fires(list:readonly Fire[]):void;
   /** Darkness and lamp light; none by day. */
   night(light:Light|undefined):void;
+  /** Fog over the closed parts of the map; none when all is open. What stands under it is not seen. */
+  fog(look:FogLook|undefined):void;
   /** Stops and resumes what the screen animates by itself. */
   freeze(still:boolean):void;
   /** Where effects draw: `air` over the night (fireflies, leaves), `fx` for what happens (loot, fishing, bolt). */
@@ -45,12 +48,14 @@ export type MapStage={
 };
 type Picture={image:Phaser.GameObjects.Image;key:string;w:number;h:number;version:string|number;source:HTMLCanvasElement;area:Area;visible:boolean};
 
+type Thing={image:Phaser.GameObjects.Sprite;texture:string;frame:string;group:string;/** Its own alpha, and where it stands on the map when the fog may hide it. */ alpha:number;foot?:readonly [number,number]};
+
 export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],onReady:()=>void):MapStage{
   const host=document.createElement('div');host.className='map-stage';parent.prepend(host);
   const pictures=new Map<string,Picture>(),hidden=new Set<string>();
   let scene:Phaser.Scene|undefined,tile=32,count=0;
   /** One object per thing on the map, and one texture per sheet or canvas. */
-  const things=new Map<string,{image:Phaser.GameObjects.Sprite;texture:string;frame:string;group:string}>();
+  const things=new Map<string,Thing>();
   const signs=new Map<string,{box:Phaser.GameObjects.Container;sign:string}>();
   let sharp=1,still=false;
   const sheets=new Map<HTMLImageElement|HTMLCanvasElement,{key:string;w:number;h:number;version:string|number|undefined;users:Set<string>;keep:boolean}>();
@@ -99,8 +104,11 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     scale:{mode:Phaser.Scale.NONE},audio:{noAudio:true},
     // Mouse, touch, keys and controller are read by the page: the HUD on top is HTML.
     input:{keyboard:false,mouse:false,touch:false,gamepad:false},scene:MapScene});
+  /** Things under the fog are not seen; while it lifts they come out with it. */
+  const veil=(t:Thing)=>{const alpha=t.alpha*(1-(t.foot&&mist?mist.cover(...t.foot):0));t.image.setAlpha(alpha).setVisible(alpha>0);};
+  let veiled=0;
   const sky=new SkyScene(),pens=new Map<string,StagePen>();
-  let vignette:Phaser.Filters.Vignette|undefined,burning:Fires|undefined,dark:Night|undefined;
+  let vignette:Phaser.Filters.Vignette|undefined,burning:Fires|undefined,dark:Night|undefined,mist:Fog|undefined;
   const fit=(p:Picture)=>p.image.setPosition(p.area.x*tile,p.area.y*tile).setDisplaySize(p.area.w*tile,p.area.h*tile).setVisible(p.visible);
   return {
     get ready(){return !!scene;},
@@ -109,7 +117,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       let p=pens.get(layer);
       if(!p){
         const group='pen-'+layer;
-        p=stagePen(scene,bandDepth(layer==='air'?8:8.7),(picture:Art)=>textureOf({picture,keep:true} as WorldItem,group),(key,crop)=>frameOf(scene!.textures.get(key),crop));
+        p=stagePen(scene,bandDepth(layer==='air'?8:8.7),(picture:Art)=>textureOf({picture,keep:true} as WorldItem,group),(key,crop)=>frameOf(scene!.textures.get(key),crop),(x,y)=>!!mist&&mist.cover(x,y)>.5);
         pens.set(layer,p);
       }
       return p;
@@ -153,7 +161,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
         const frame=item.crop?frameOf(sheet,item.crop):'__BASE';
         const id=group+'|'+item.key;
         let thing=things.get(id);
-        if(!thing){thing={image:scene!.add.sprite(0,0,texture,frame),texture,frame,group};things.set(id,thing);}
+        if(!thing){thing={image:scene!.add.sprite(0,0,texture,frame),texture,frame,group,alpha:1};things.set(id,thing);}
         const image=thing.image;
         if(item.play){
           const key=clipOf(texture,item.play);
@@ -162,7 +170,11 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
         }else if(thing.texture!==texture||thing.frame!==frame){image.anims.stop();image.setTexture(texture,frame);Object.assign(thing,{texture,frame});}
         const pivot=item.pivot??[item.x,item.y];
         image.setOrigin((pivot[0]-item.x)/item.w,(pivot[1]-item.y)/item.h).setPosition(pivot[0],pivot[1]).setDisplaySize(item.w,item.h)
-          .setRotation(item.angle??0).setAlpha(item.alpha??1).setFlipX(!!item.flip).setDepth(bands[item.band]*BAND+item.depth+order*1e-5);
+          .setRotation(item.angle??0).setFlipX(!!item.flip).setDepth(bands[item.band]*BAND+item.depth+order*1e-5);
+        thing.alpha=item.alpha??1;
+        // The bands under the fog are covered by it; tiles over everything stand where they are.
+        thing.foot=item.band==='standing'||item.band==='over'?[item.x+item.w/2,item.depth>0?item.depth-1:item.y+item.h/2]:undefined;
+        veil(thing);
         if(item.flash)image.setTint(0x777766).setTintMode(Phaser.TintModes.ADD);else if(image.tintMode===Phaser.TintModes.ADD)image.clearTint();
         listed.add(id);
       });
@@ -189,12 +201,23 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     },
     freeze(value){
       if(still===value)return;still=value;
-      burning?.freeze(value);
+      burning?.freeze(value);mist?.freeze(value);
       for(const t of things.values())if(value)t.image.anims.pause();else t.image.anims.resume();
     },
     night(light){
       if(!scene||(!dark&&!light))return;
-      dark??=createNight(scene,{night:bandDepth(7),glow:bandDepth(6)});dark.show(light);
+      dark??=createNight(scene,{night:bandDepth(7),glow:bandDepth(6)});
+      // Lamps under the fog show through it in the dark, but not by day.
+      const day=light&&[1,3,5].every(i=>parseInt(light.ambient.slice(i,i+2),16)>110);
+      const clear=(x:number,y:number)=>mist!.cover(x,y)<.5;
+      dark.show(light&&day&&mist?{...light,sign:light.sign+':'+mist.turn,lamps:light.lamps.filter(l=>clear((l.x+.5)*light.tile,(l.y+.5)*light.tile)),warm:light.warm.filter(l=>clear(l.x,l.y))}:light);
+    },
+    fog(look){
+      if(!scene||(!mist&&!look))return;
+      // Over the ground and its shadows, behind all that stands: trees outside the fog show whole in front of it.
+      if(!mist){mist=createFog(scene,bandDepth(2.9),bandDepth(5.5));mist.freeze(still);}
+      mist.show(look);
+      if(mist.turn!==veiled){veiled=mist.turn;for(const t of things.values())if(t.foot)veil(t);}
     },
     fires(list){
       if(!scene||(!burning&&!list.length))return;
@@ -211,6 +234,6 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       const fine=Math.min(4,Math.max(1,Math.ceil(zoom*ratio*2)/2));
       if(fine!==sharp){sharp=fine;for(const s of signs.values())for(const o of s.box.list)if(o instanceof Phaser.GameObjects.Text)o.setResolution(fine);}
     },
-    destroy(){scene=undefined;burning=undefined;dark=undefined;pens.clear();pictures.clear();things.clear();sheets.clear();signs.clear();game.destroy(true);host.remove();}
+    destroy(){scene=undefined;burning=undefined;dark=undefined;mist=undefined;pens.clear();pictures.clear();things.clear();sheets.clear();signs.clear();game.destroy(true);host.remove();}
   };
 }

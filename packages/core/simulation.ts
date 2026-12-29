@@ -61,6 +61,8 @@ export type Sites={
   progress:(id:string)=>number;name:(id:string)=>string;visual?:Interaction['workVisual'];
 };
 const STUCK_LIMIT=20;
+/** Turns before looking again for a way to the warehouse. */
+const LOOK_AGAIN=40;
 /** Repeatable roll from 0 to 99 for one attempt. */
 const roll=(text:string)=>{let h=2166136261;for(const c of text)h=Math.imul(h^c.charCodeAt(0),16777619);h^=h>>>15;h=Math.imul(h,0x2c1b3c6d);h^=h>>>12;return (h>>>0)%100;};
 /** Waiting beside a task for what it needs: given up when this tired (energy), never before about a minute. */
@@ -119,7 +121,16 @@ export class Simulation{
   private restSpot(o:{type:string}){const n=this.rules.needs!;return o.type===n.rest.objectType||!!this.rules.objectTypes.find(t=>t.id===o.type)?.interactions.some(i=>i.id===n.rest.interaction);}
   private slow(a:Agent){const n=this.rules.needs;return !!n&&(this.share(a,n.energy)<LOW||this.share(a,n.food)<LOW);}
   /** Why this character will not take on work now. */
-  private refusal(a:Agent){return a.states.starving?'com muita fome. Dê comida primeiro.':a.states.exhausted?'exausto e sem lugar para descansar. Construa um banco ou uma cama.':'';}
+  private refusal(id:string){
+    const a=this.agents[id];if(a.states.starving)return 'com muita fome. Dê comida primeiro.';if(!a.states.exhausted)return '';
+    const places=this.rules.needs?this.restPlaces(id):[];
+    return !places.length?'exausto e sem lugar para descansar. Construa um banco ou uma cama.':
+      places.some(o=>this.freeToRest(o,id))?'exausto. Deixe descansar primeiro.':'exausto, e os lugares de descanso estão ocupados.';
+  }
+  /** Where this character may rest, taken or not. */
+  private restPlaces(id:string){return [...this.objects.values()].filter(o=>this.restSpot(o)&&this.open(o,id));}
+  /** Nobody else is on it or on the way to it. */
+  private freeToRest(o:{id:string},id:string){const by=this.queue.reservedBy(o.id);return !by||by.assignee===id;}
   /** Needs, mood and trust of a character, for the screens. Shares go from 0 to 1. */
   condition(id:string){
     const n=this.rules.needs,a=this.agents[id];if(!n||!a)return undefined;
@@ -127,7 +138,7 @@ export class Simulation{
     return {energy,food,mood:moodOf(a.attributes,energy,food)/1000,trust:trustOf(a.attributes)/1000,
       hungry:food<LOW,tired:energy<LOW,starving:!!a.states.starving,exhausted:!!a.states.exhausted,resting:!!o&&this.isRest(o.input)&&o.progress>0,
       /* Tired with no bench, bed, campfire or home to rest in: the screens ask the player to build one. */
-      nowhereToRest:energy<LOW&&![...this.objects.values()].some(x=>this.restSpot(x)&&this.open(x,id)&&!this.queue.reservedBy(x.id))};
+      nowhereToRest:energy<LOW&&!this.restPlaces(id).some(o=>this.freeToRest(o,id))};
   }
   /** A passing feeling from daily life. */
   feel(id:string,name:'cheer'|'upset',n:number){const a=this.agents[id];if(a&&this.rules.needs)addFeeling(a.attributes,name,n);}
@@ -215,7 +226,7 @@ export class Simulation{
     if(this.gate)input=this.gate(input);
     if(input.agentId&&!this.agents[input.agentId])throw Error('Unknown agent: '+input.agentId);
     const worker=input.agentId?this.agents[input.agentId]:undefined;
-    if(worker&&input.kind!=='move'&&!this.isRest(input)&&this.refusal(worker))throw Error('Não vai agora: está '+this.refusal(worker));
+    if(worker&&input.kind!=='move'&&!this.isRest(input)&&this.refusal(input.agentId!))throw Error('Não vai agora: está '+this.refusal(input.agentId!));
     if(input.kind==='interact'&&input.agentId&&!this.open({id:input.objectId},input.agentId))throw Error('Esta não é a casa dele.');
     // Being asked for something else ends a rest taken on its own.
     if(worker)for(const o of [...this.queue.orders])if(o.auto&&(o.assignee??o.input.agentId)===input.agentId&&this.isRest(o.input)&&!worker.states.exhausted)this.queue.cancel(o.seq);
@@ -252,8 +263,10 @@ export class Simulation{
     if(this.isRest(o.input))return o.progress?{state:'idle',progress:this.share(this.agents[agentId],this.rules.needs!.energy),label:'Descansando'}:{state:'walking',progress:0,label:'Indo descansar'};
     const missing=this.needsOf(this.agents[agentId],o),tool=this.toolOf(o)&&this.lacksTool(this.agents[agentId],this.toolOf(o));
     if(tool&&missing.length){
-      const fetching=(this.stock?.count(tool)??0)>0&&!!this.stock?.spot?.();
-      return {state:fetching?'walking':'idle',progress:0,label:fetching?'Buscando ferramenta no armazém':'Esperando ferramenta',needs:missing};
+      const stored=(this.stock?.count(tool)??0)>0&&!!this.stock?.spots?.().length,full=stored&&!this.fits(this.agents[agentId],tool);
+      const fetching=stored&&!full&&!this.cutOff.has(agentId);
+      return {state:fetching?'walking':'idle',progress:0,label:fetching?'Buscando ferramenta no armazém':full?'Mochila cheia, sem espaço para a ferramenta':
+        stored?'Sem caminho até o armazém':'Esperando ferramenta',needs:missing};
     }
     if(o.waited&&missing.length)return {state:'idle',progress:0,label:'Esperando ingredientes',needs:missing};
     if(o.input.kind==='move')return {state:'walking',progress:0,label:'indo'};
@@ -446,10 +459,10 @@ export class Simulation{
           .sort((x,y)=>Number(y.id===this.homes[agentId])-Number(x.id===this.homes[agentId])||distance(x)-distance(y)||(x.id<y.id?-1:1))[0];
         if(bench){this.queue.add({kind:'interact',agentId,objectId:bench.id,interaction:n.rest.interaction,priority:60},true);continue;}
       }
-      if(n&&!a.eating&&!this.asleep.has(agentId)&&!this.refusal(a)&&this.share(a,n.food)<PECKISH&&!this.meals(a,n.food).some(m=>m.free>0)&&this.forage(agentId,a,position,n.food))continue;
+      if(n&&!a.eating&&!this.asleep.has(agentId)&&!this.refusal(agentId)&&this.share(a,n.food)<PECKISH&&!this.meals(a,n.food).some(m=>m.free>0)&&this.forage(agentId,a,position,n.food))continue;
       for(const rule of wants){
         // Food is foraged above and rest is the bench.
-        if(n&&(rule.attribute===n.food||rule.attribute===n.energy)||this.refusal(a))continue;
+        if(n&&(rule.attribute===n.food||rule.attribute===n.energy)||this.refusal(agentId))continue;
         if(a.attributes[rule.attribute]>=rule.below)continue;
         const distance=(o:Point)=>Math.abs(o.x-position.x)+Math.abs(o.y-position.y);
         const target=[...this.objects.values()]
@@ -461,6 +474,8 @@ export class Simulation{
       }
     }
   }
+  /** Who found no way to a warehouse, and the turn to look again. */
+  private cutOff=new Map<string,number>();
   tick():SimEvent[]{
     const events:SimEvent[]=[];
     const {width,height}=this.project.scene;
@@ -482,12 +497,15 @@ export class Simulation{
       // Missing tool is noticed at once, not at the task: fetch it from the warehouse, or wait where it stands.
       const tool=this.toolOf(o)&&this.lacksTool(agent,this.toolOf(o));
       if(tool){
-        const area=this.stock?.spot?.();
-        if(area&&(this.stock?.count(tool)??0)>0&&this.fits(agent,tool)){
-          if(beside(area,me)){this.stock!.add(tool,-1);agent.inventory[tool]=(agent.inventory[tool]??0)+1;o.waited=undefined;continue;}
-          const path=findPath(me,p=>beside(area,p),width,height,new Set([...this.blocked,...before.filter(e=>e.id!==agentId).map(key)]),this.collision.canStep)
-            ??findPath(me,p=>beside(area,p),width,height,this.blocked,this.collision.canStep);
+        const areas=this.stock?.spots?.()??[],near=(p:Point)=>areas.some(a=>beside(a,p)),now=this.world.snapshot().tick;
+        // With no way to any warehouse, looks again only now and then: a failed search walks the whole map.
+        if(areas.length&&(this.stock?.count(tool)??0)>0&&this.fits(agent,tool)&&(this.cutOff.get(agentId)??0)<=now){
+          this.cutOff.delete(agentId);
+          if(near(me)){this.stock!.add(tool,-1);agent.inventory[tool]=(agent.inventory[tool]??0)+1;o.waited=undefined;continue;}
+          const path=findPath(me,near,width,height,new Set([...this.blocked,...before.filter(e=>e.id!==agentId).map(key)]),this.collision.canStep)
+            ??findPath(me,near,width,height,this.blocked,this.collision.canStep);
           if(path?.length){o.waited=undefined;if(this.paced(agentId)&&!claimed.has(key(path[0]))){claimed.add(key(path[0]));moves.push({type:'move',entityId:agentId,to:path[0]});walking.push(o);}continue;}
+          this.cutOff.set(agentId,now+LOOK_AGAIN);
         }
         this.wait(o,agent,[{item:tool,count:1}],close,events);continue;
       }

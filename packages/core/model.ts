@@ -5,6 +5,7 @@ import {visitorsSchema} from './visit.ts';
 import {fogSchema} from './fog.ts';
 import {creatureSchema} from './wildlife.ts';
 import {natureSchema} from './nature.ts';
+import {calendarSchema} from './calendar.ts';
 import {usesArtCollision} from './tags.ts';
 import * as z from 'zod';
 import {progressSchema} from './progress.ts';
@@ -84,6 +85,8 @@ export const projectSettingsSchema=z.strictObject({
   limits:z.strictObject({buildings:z.number().int().min(1).max(1000),placed:z.number().int().min(1).max(20000),painted:z.number().int().min(1).max(100000),
     /** Own ceilings; when given, what the map already holds counts too. */ flowers:z.number().int().min(1).max(20000).optional(),fences:z.number().int().min(1).max(20000).optional(),
     /** Which pack props count as "flowers": 'pack:prop', or 'pack:*' for a whole pack. */ flowerProps:z.array(z.string().min(1).max(120)).max(200).optional()}).optional(),
+  /** Names of the months, their length and the seasons. Absent: days are only counted. */
+  calendar:calendarSchema.optional(),
   houses:houseRulesSchema.optional(),
   nature:natureSchema.optional(),
   /** Fruit supply that follows the population: without it every tree refills by itself. */
@@ -106,7 +109,7 @@ export const projectSettingsSchema=z.strictObject({
       land:z.strictObject({x:z.number(),y:z.number()}),walk:z.strictObject({x:z.number().int(),y:z.number().int()})}).optional()}).optional(),
   /** Newcomers who come by boat (see visit.ts). */
   visitors:visitorsSchema.optional(),
-  /** Fog over part of a map, lifted when enough newcomers join (see fog.ts). */
+  /** Fog over parts of a map, each lifted when enough newcomers join (see fog.ts). */
   fog:fogSchema.optional(),
   /** Trees (pack:prop) a storm may strike, and the chance of it in each storm after the first. */
   /** Campfires: which scenery (pack:prop) is one, how it looks in each state, and the pot in its three stages. */

@@ -273,14 +273,18 @@ body.playing #view .play-viewport{border:0;border-radius:0;padding:0;background:
 .map-wrap .world{position:relative;flex:none}
 .map-wrap .world>canvas{position:absolute;margin:0;max-width:none;box-shadow:none}
 /* Opening scene: only the world, the rain and the veil. */
-.play-viewport.in-intro>:not(.world):not(.map-stage):not(.weather-fx):not(.intro-layer){visibility:hidden!important}
+.play-viewport.in-intro>:not(.world):not(.map-stage):not(.weather-fx):not(.intro-layer):not(.sim-fog-say){visibility:hidden!important}
 .intro-layer{position:absolute;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:flex-end;padding:24px}
 .intro-layer[hidden]{display:none}
 .intro-layer button{opacity:.75}
+.night-veil{position:absolute;inset:0;z-index:14;background:#0b0a24;opacity:0;transition:opacity .45s;pointer-events:none}/* A click anywhere stops the rush. */
+.night-veil.on{opacity:.86;pointer-events:auto}
 /* The layers of the view stack among themselves: they never cover the buttons around it. */
 .play-viewport{isolation:isolate}
 /* The map box is absolute, so the view keeps its own height; on narrow screens the page does not give it one. */
-/* Fog over the closed part of the map: thick in the middle, dissolving at the edges. */
-.sim-fog{position:absolute;pointer-events:none;z-index:6;background:radial-gradient(ellipse at 50% 40%,rgba(238,242,248,.97) 55%,rgba(238,242,248,.88) 78%,rgba(238,242,248,0) 100%);transition:opacity .3s}
-.sim-fog-say{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);z-index:7;max-width:min(560px,86%);padding:12px 18px;border-radius:16px;background:rgba(24,20,38,.88);color:#fff7e8;font-size:18px;text-align:center;pointer-events:none}
+/* What a resident says about the fog; the fog itself is drawn by Phaser (fog-fx.ts). */
+.sim-fog-say{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);z-index:7;display:flex;align-items:center;gap:14px;max-width:min(620px,88%);padding:12px 20px;border-radius:16px;background:rgba(24,20,38,.88);color:#fff7e8;font-size:18px;line-height:1.35;pointer-events:none}
+.sim-fog-say[hidden]{display:none}
+.sim-fog-say img{width:64px;height:64px;object-fit:contain;flex:none}
+.sim-fog-say b{display:block;font-size:15px;color:#ffd98a}
 .play-viewport{touch-action:none}@media(max-width:980px){.play-viewport{min-height:70vh}body.playing #view .play-viewport{height:100dvh;max-height:none}}

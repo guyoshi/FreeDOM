@@ -15,7 +15,7 @@ export const renewalSchema=z.strictObject({
     /** Looks between `young` and full grown, one after the other over `youngDays`. */ stages:z.array(ref).max(8).optional()})).max(16).optional(),
   /** A floor per group of tree kinds. With this, felled trees leave no stump and do not return on
    * their spot: when fewer than `base` + `perResident` × residents stand, young ones sprout at dawn
-   * near the others, up to `perDay` per resident. */
+   * by where the map had one, always of that same kind, up to `perDay` per resident. */
   forest:z.array(z.strictObject({props:z.array(ref).min(1).max(32),base:z.number().int().min(0).max(5000),perResident:z.number().int().min(0).max(200),perDay:z.number().int().min(1).max(64)})).max(8).optional(),
   /** Pieces that show up at nightfall and are gone by morning if nobody took them. */
   night:z.array(z.strictObject({prop:ref,on:ref,perNight:z.number().int().min(1).max(64),max:z.number().int().min(1).max(256),

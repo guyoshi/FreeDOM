@@ -1,5 +1,6 @@
 /** Screens gallery: every screen of the game previewed without playing. Screens are built by AI/CLI;
  * the widget editor stays available as an advanced mode. */
+import {dateOf} from '../core/calendar.ts';
 import {anchors,animations,editUi,themes,uiOf,defaultUi,messagesOf,stylesOf,lookOf,defaultStyles,confirmIcons} from '../core/ui.ts';
 import type {Look,MessageStyle} from '../core/ui.ts';
 import {voices} from '../core/characters.ts';
@@ -43,7 +44,7 @@ function hudPreview(app:App,which:string):HTMLElement{
     const mounted=mountHud(box,{economy,colors:settings.colors,peopleLabel:settings.peopleLabel,skills:settings.skills??[],store:()=>store,
       transfer:(from,moves)=>{store=transfer(store,economy,from,moves);},sell:(from,item,count)=>{store=sell(store,economy,from,item,count);},
       buy:(currency,offer,to)=>{store=buy(store,economy,currency,offer,to);},usedIn:()=>[],people:()=>people,anchor:()=>undefined,
-      clock:()=>({day:1,hour:8}),paused:()=>paused,togglePause:()=>{paused=!paused;},speed:()=>speed,setSpeed:i=>{speed=i;},
+      clock:()=>({day:1,hour:8,date:project.settings?.calendar&&dateOf(project.settings.calendar,1).label}),paused:()=>paused,togglePause:()=>{paused=!paused;},speed:()=>speed,setSpeed:i=>{speed=i;},
       selected:()=>selected,select:id=>{selected=id;},release:()=>{selected=undefined;},talk:()=>app.message('No jogo, começa a conversa.'),
       openMenu:()=>{},error:e=>app.message(e),blocked:()=>false,
       menu:{save:()=>app.message('No jogo, salva a partida.'),resume:()=>{},exit:{label:'Sair para o início',run:()=>app.message('No jogo, sai da partida.')}}});
