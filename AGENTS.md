@@ -3,6 +3,9 @@
 ## Propósito
 O usuário dirige a criação; a IA programa apenas o que ainda não é possível montar com ferramentas. O criador não deve precisar escrever código. Foco humano: cenário, narrativa, eventos, arte, personagens e regras de design.
 
+## Assinatura nos commits (regra do criador, 29/12/2026)
+Toda IA assina o que publica no GitHub no fim da mensagem do commit: Oráculo/Muse usa `[Oráculo]`. Assim outra IA sabe quem fez cada modificação. Autor do commit continua sendo o criador.
+
 ## Jogos Phaser (regra do criador)
 - O FreeDOM gera jogos Phaser. Tudo que o jogador vê ou ouve no jogo é programado para Phaser.
 - Antes de programar, aproveitar o que o Phaser e o FreeDOM já têm (mapa, câmera, sprites, animações, partículas, tweens, filtros, diálogos); sugerir ao criador recursos do Phaser que melhorem visual e som.
