@@ -27,7 +27,7 @@ import {collisionOf} from './collision.ts';
 import {fogGrid,fogStateSchema,inFog} from './fog.ts';
 import type {FogArea,FogState} from './fog.ts';
 import type {Collision} from './collision.ts';
-import {weatherAt,isNight} from './weather.ts';
+import {weatherAt,weatherPeriodHours,isNight} from './weather.ts';
 import {CONTENT,UPSET,bedShift,stepMood} from './mood.ts';
 import {dateOf} from './calendar.ts';
 import type {GameDate} from './calendar.ts';
@@ -1036,7 +1036,7 @@ export class Game{
     const hour=this.hour;
     if(hour<this.lastHour){this.changes.day++;this.renew();}
     const rules=this.project.settings?.lightning,sky=this.project.settings?.sky?.weather;
-    if(rules&&sky)stormTick(this.storm,this.weather==='storm',this.day*Math.ceil(24/sky.periodHours)+Math.floor(hour/sky.periodHours),this.project.id,rules.chance);
+    if(rules&&sky)stormTick(this.storm,this.weather==='storm',this.day*Math.ceil(24/weatherPeriodHours(sky))+Math.floor(hour/weatherPeriodHours(sky)),this.project.id,rules.chance);
     if(this.dark(hour)!==this.dark(this.lastHour))this.nightfall(this.dark(hour));
     this.lastHour=hour;
     for(const t of [...this.changes.timers]){
@@ -2202,7 +2202,7 @@ export class Game{
           if(stock.spots!().some(a=>beside(a,at)))for(const [item,n] of this.storable(agentId)){stock.add(item,n);this.sim.changeItem(agentId,item,-n);}
           if(!this.bagRoom(agentId))task.full=this.beat;
         }else if(mine.status==='failed'&&mine.reason==='mochila cheia'){if(!this.goStore(agentId,task))task.full=this.beat;}
-        else if(mine.status==='failed'&&mine.reason==='cansado'&&task.gather){end('faltou ferramenta');continue;}
+        else if(mine.status==='failed'&&mine.reason==='espera esgotada'){end(task.gather?'faltou ferramenta':'');continue;}
         else if(mine.status==='done'||mine.status==='failed'){
           if(task.kind!=='gather'&&task.kind!=='steps'){end();continue;}
           drop();

@@ -98,3 +98,12 @@ test('set free, it keeps its tasks until told to go on or given another',()=>{
   const again=new Game(g.project,g.rules,g.save());assert.ok(again.released('a'));again.endBreak('a');run(again,400,()=>!ids(again).length);assert.deepEqual(ids(again),[]);
   g.useObject('a','pedra-4','bater');assert.ok(!g.onBreak('a'));run(g,500,()=>!ids(g).length);assert.deepEqual(ids(g),[]);
 });
+test('a task blocked without its tool expires and the next task starts',()=>{
+  const g=make();g.sim.rules.tools={bater:'martelo'};
+  g.useObject('a','pedra-4','bater');g.useObject('a','arbusto','pegar');
+  const [first,second]=ids(g);
+  run(g,99);assert.deepEqual(ids(g),[first,second]);
+  assert.equal(g.tasksOf('a')[0].stuck,'missing');
+  run(g,30,()=>ids(g).length<2);assert.deepEqual(ids(g),[second]);
+  run(g,200,()=>!ids(g).length);assert.deepEqual(ids(g),[]);
+});

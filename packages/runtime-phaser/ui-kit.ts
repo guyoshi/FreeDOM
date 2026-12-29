@@ -37,6 +37,7 @@ export const icons={
   play:'<path d="M7 4l13 8-13 8z" fill="currentColor" stroke="none"/>',
   bolt:'<path d="M13 2L4 14h7l-1 8 10-13h-7z" fill="currentColor" stroke="none"/>',plus:'<path d="M12 5v14M5 12h14"/>',
   fast:'<path d="M3 5l9 7-9 7zM12 5l9 7-9 7z" fill="currentColor" stroke="none"/>',
+  fastest:'<path d="M1 5l7 7-7 7zM8.5 5l7 7-7 7zM16 5l7 7-7 7z" fill="currentColor" stroke="none"/>',
   right:'<path d="M4 12h16M14 6l6 6-6 6"/>',left:'<path d="M20 12H4M10 6l-6 6 6 6"/>'
 };
 export function icon(name:keyof typeof icons,size=24,color='var(--gk-ink)'){
@@ -50,7 +51,8 @@ export const button=(className:string,label:string,onclick:()=>void,...children:
   const b=el('button',{type:'button',className,title:label,onclick},...(children.length?children:[label]));
   b.setAttribute('aria-label',label);return b;
 };
-export const off=<T extends HTMLButtonElement>(b:T)=>{b.disabled=true;b.title+=' (em breve)';return b;};
+/** `when` given: disabled only then (e.g. time paused), no "em breve" added. */
+export const off=<T extends HTMLButtonElement>(b:T,when?:boolean)=>{if(when===undefined){b.disabled=true;b.title+=' (em breve)';}else if(when)b.disabled=true;return b;};
 export const face=(p:{name:string;portrait?:string},size=52)=>el('span',{className:'gh-face',style:`width:${size}px;height:${size}px;`+(p.portrait?`background-image:url("${p.portrait}")`:'')},p.portrait?'':p.name[0]);
 export const bar=(value:number,height=8)=>el('div',{className:'gh-track',style:`height:${height}px`},el('div',{style:`width:${Math.round(Math.max(0,Math.min(1,value))*100)}%`}));
 export const div=(className:string,...children:(Node|string|null)[])=>el('div',{className},...children);

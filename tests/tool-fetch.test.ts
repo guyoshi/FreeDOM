@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Simulation} from '../packages/core/simulation.ts';
+import {Simulation,BLOCKED_WAIT_TICKS} from '../packages/core/simulation.ts';
 import {withTagRules} from '../packages/core/tags.ts';
 import {BAG_SLOTS} from '../packages/core/fishing.ts';
 import type {Stock} from '../packages/core/storage.ts';
@@ -34,7 +34,7 @@ test('with one warehouse closed off it uses the one it can reach',()=>{
 test('with no way to the warehouse it says so, searches only now and then and takes another order',()=>{
   const {stock}=store(1,{x:9,y:1,w:1,h:1});let asked=0;const spots=stock.spots!;stock.spots=()=>{asked++;return spots();};
   const s=new Simulation(project(true),rules(),undefined,stock);
-  mine(s);const events=run(s,100);
+  mine(s);const events=run(s,BLOCKED_WAIT_TICKS-1);
   assert.equal(events.filter(e=>e.type==='items.missing').length,1);
   assert.equal(s.activity('ana').label,'Sem caminho até o armazém');assert.equal(s.activity('ana').state,'idle');
   assert.ok(asked>0);
@@ -48,8 +48,17 @@ test('a full bag is said, and making room lets it go on',()=>{
   s.changeItem('ana','item-0',-1);run(s,60);
   assert.equal(items.picareta,0);assert.equal(s.state().orders[0].status,'done');
 });
-test('without the tool anywhere it waits, and works once it gets one',()=>{
+test('without the tool anywhere it waits with the balloon, and works once it gets one in time',()=>{
   const {stock}=store(0),s=new Simulation(project(),rules(),undefined,stock);
-  mine(s);run(s,300);assert.equal(s.activity('ana').label,'Esperando ferramenta');
+  mine(s);run(s,BLOCKED_WAIT_TICKS-1);assert.equal(s.activity('ana').label,'Esperando ferramenta');
   s.changeItem('ana','picareta',1);run(s,60);assert.equal(s.state().orders[0].status,'done');
+});
+test('a blocked order expires after the wait and the next order goes on',()=>{
+  const {stock}=store(0),s=new Simulation(project(),rules(),undefined,stock);
+  mine(s);s.order({kind:'move',agentId:'ana',x:2,y:0,priority:100});
+  run(s,BLOCKED_WAIT_TICKS-1);assert.equal(s.state().orders[0].status,'active');
+  run(s,1);assert.equal(s.state().orders[0].status,'failed');
+  assert.equal(s.state().orders[0].reason,'espera esgotada');
+  run(s,20);assert.deepEqual([s.state().world.entities[0].x,s.state().world.entities[0].y],[2,0]);
+  assert.equal(s.state().orders[1].status,'done');
 });

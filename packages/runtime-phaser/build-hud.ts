@@ -30,6 +30,8 @@ export type BuildHost={
   buildings:()=>Building[];sites:()=>BuildSite[];
   check:(building:string,at:Cell)=>string;place:(building:string,at:Cell)=>string;
   assign:(site:string,ids:string[])=>void;
+  /** Time paused: placing stays the player's, calling builders waits. */
+  paused?:()=>boolean;
   item:(id:string)=>{name:string;icon:string;image?:string};
   /** Picture of the finished building, when it has one of its own. */
   art?:(building:Building)=>string|undefined;
@@ -98,7 +100,7 @@ export function createBuildUi(d:Deps){
     catch(e){notice=e instanceof Error?e.message:String(e);drawn='';render();}
   };
   const start=()=>{
-    if(!picked.length)return;
+    if(!picked.length||host.paused?.())return;
     try{host.assign(assigning,picked);close();}catch(e){notice=e instanceof Error?e.message:String(e);drawn='';render();}
   };
   const toggle=(id:string)=>{
@@ -191,14 +193,14 @@ export function createBuildUi(d:Deps){
           span('bh-skill',icon('hammer',18,'var(--gk-good-dark)'),String(p.skills.find(k=>k.id===BUILD_SKILL)?.level??0)),span('bh-check',on?'✓':''));
         row.dataset.key=p.id;return row;})),
       notice?div('bh-lack',notice):null,
-      picked.length?go:off(go)),
-      div('bh-confirm pad-only',pill('Começar obra','A','check',start),pill('Fechar','B','close',close))];
+      picked.length?off(go,host.paused?.()):off(go)),
+      div('bh-confirm pad-only',off(pill('Começar obra','A','check',start),host.paused?.()),pill('Fechar','B','close',close))];
   };
   const render=()=>{
     layer.dataset.mode=mode;
     if(mode==='none'){if(drawn){drawn='';panels.replaceChildren();}return;}
     const b=def();
-    const state=JSON.stringify([mode,tab,chosen,piece,cursor.y<(host.origin()?.height??0)*.45,assigning,picked,notice,mode==='placing'&&b?host.check(b.id,corner(b)):'',mode==='assign'?d.people().map(p=>[p.id,p.activity,p.progress,p.bag,p.inventory]):0,mode==='menu'?entries(tab).map(e=>e.cost.map(c=>owned(c.item,e))):0]);
+    const state=JSON.stringify([mode,tab,chosen,piece,cursor.y<(host.origin()?.height??0)*.45,assigning,picked,notice,mode==='placing'&&b?host.check(b.id,corner(b)):'',host.paused?.(),mode==='assign'?d.people().map(p=>[p.id,p.activity,p.progress,p.bag,p.inventory]):0,mode==='menu'?entries(tab).map(e=>e.cost.map(c=>owned(c.item,e))):0]);
     if(state===drawn)return;drawn=state;
     const active=document.activeElement as HTMLElement|null,key=active&&panels.contains(active)?active.dataset.key??active.getAttribute('aria-label'):'';
     panels.replaceChildren(...(mode==='menu'?menu():mode==='placing'?placing():mode==='piece'?laying():assign()));

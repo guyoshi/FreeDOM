@@ -66,8 +66,10 @@ const STUCK_LIMIT=20;
 const LOOK_AGAIN=40;
 /** Repeatable roll from 0 to 99 for one attempt. */
 const roll=(text:string)=>{let h=2166136261;for(const c of text)h=Math.imul(h^c.charCodeAt(0),16777619);h^=h>>>15;h=Math.imul(h,0x2c1b3c6d);h^=h>>>12;return (h>>>0)%100;};
-/** Waiting beside a task for what it needs: given up when this tired (energy), never before about a minute. */
-export const TIRED_ENERGY=100,MIN_WAIT=200,MAX_WAIT=400;
+/** Blocked waiting for a tool or ingredients: 100 ticks, 30s at the normal
+    300ms tick, for the player to bring what is missing. Then the order expires
+    and the next task (or the routine) takes over. */
+export const BLOCKED_WAIT_TICKS=100;
 /** How much faster one runs from bees. */
 export const RUN=1.9;
 export const skillLevel=(xp:number)=>Math.floor(xp/5);
@@ -437,17 +439,14 @@ export class Simulation{
     const action=this.interaction(o.input.objectId,o.input.interaction);
     return action?.recipe?action.requires.map(r=>({item:r.item,count:r.count-(a.inventory[r.item]??0)})).filter(r=>r.count>0):[];
   }
-  /** Standing beside the task: asks once, stays, and only leaves when too tired. */
+  /** Blocked: balloon up for BLOCKED_WAIT_TICKS, then the order expires. */
   private wait(o:Order,agent:Agent,needs:{item:string;count:number}[],close:(o:Order,s:'failed',reason:string)=>void,events:SimEvent[]){
     o.progress=0;o.stuck=0;o.waited=(o.waited??0)+1;
     if(o.waited===1)events.push({type:'items.missing',entityId:o.assignee!,items:needs});
-    // Missing tool with none in the warehouse: stays put with the balloon up; the player decides.
-    if(needs.length===1&&Object.values(this.rules.tools??{}).includes(needs[0].item))return;
-    const energy=agent.attributes.energy;
-    if(o.waited<MIN_WAIT||(energy===undefined?o.waited<MAX_WAIT:energy>TIRED_ENERGY))return;
-    // Orders waiting on the same thing go with it.
-    for(const other of this.queue.orders.filter(x=>x!==o&&x.status==='queued'&&(x.assignee??x.input.agentId)===o.assignee&&this.needsOf(agent,x).some(n=>n.item===needs[0].item)))close(other,'failed','cansado');
-    close(o,'failed','cansado');
+    if(o.waited<BLOCKED_WAIT_TICKS)return;
+    // Queued orders waiting on the same thing expire with it.
+    for(const other of this.queue.orders.filter(x=>x!==o&&x.status==='queued'&&(x.assignee??x.input.agentId)===o.assignee&&this.needsOf(agent,x).some(n=>n.item===needs[0].item)))close(other,'failed','espera esgotada');
+    close(o,'failed','espera esgotada');
   }
   private has(a:Agent,i:Interaction){return this.costOf(a,i).every(r=>(a.inventory[r.item]??0)+(i.recipe?0:this.stock?.count(r.item)??0)>=r.count);}
   /** Goes to the nearest thing that gives food for free: ripe fruit, a bush, a ready crop. The snack follows. */

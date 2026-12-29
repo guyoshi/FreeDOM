@@ -6,6 +6,10 @@ export type Weather='clear'|'rain'|'storm';
 /** Chances in percent; what is left over is a clear sky. */
 export type Chances={rain:number;storm:number};
 export type WeatherRules={periodHours:number;day:Chances;night:Chances};
+/** Rain or storm, once it starts, lasts at least half a game day. Scripted
+    weather (effects, the opening storm) is separate and keeps its own timing. */
+export const MIN_WEATHER_HOURS=12;
+export const weatherPeriodHours=(rules:WeatherRules)=>Math.max(rules.periodHours,MIN_WEATHER_HOURS);
 export const isNight=(hour:number,sun?:SunHours)=>hour<(sun?.dawn??6)||hour>=(sun?.dusk??19);
 function roll(text:string){
   let h=2166136261;for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),16777619);
@@ -13,7 +17,7 @@ function roll(text:string){
   return (h>>>0)/4294967296*100;
 }
 export function weatherAt(seed:string,day:number,hour:number,rules:WeatherRules):Weather{
-  const period=Math.floor(hour/rules.periodHours),{rain,storm}=isNight(period*rules.periodHours)?rules.night:rules.day,n=roll(seed+':'+day+':'+period);
+  const hours=weatherPeriodHours(rules),period=Math.floor(hour/hours),{rain,storm}=isNight(period*hours)?rules.night:rules.day,n=roll(seed+':'+day+':'+period);
   return n<storm?'storm':n<storm+rain?'rain':'clear';
 }
 const tints:Record<Weather,[number,number,number]>={clear:[1,1,1],rain:[.74,.79,.88],storm:[.52,.57,.72]};

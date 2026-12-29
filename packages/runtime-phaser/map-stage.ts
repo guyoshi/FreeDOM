@@ -122,6 +122,11 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
   let dusk=0;
   const shade=(t:Thing)=>{
     if(t.flash){t.image.setTint(0x777766).setTintMode(Phaser.TintModes.ADD);return;}
+    /* clearTint alone leaves the ADD mode behind, and adding white paints the
+       sprite solid pale blue/white for good. Always restore multiply first,
+       so the end (or interruption) of a flash returns the original colours,
+       at any game speed. */
+    t.image.setTintMode(Phaser.TintModes.MULTIPLY);
     if(!t.dusk||!dusk){t.image.clearTint();return;}
     const mix=(to:[number,number,number])=>{const c=to.map(v=>Math.round(255+(v-255)*dusk));return (c[0]<<16)|(c[1]<<8)|c[2];};
     const body=mix([199,155,132]);
