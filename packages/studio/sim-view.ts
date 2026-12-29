@@ -351,11 +351,12 @@ export function simView(app:App):Node[]{
       else if(s.building.house||s.building.shelter||houses.has(s.id))out.push({id:s.id,kind:'house',...at,name:s.building.name+' '+ ++homes+work,detail:region(at.x,at.y),image});
     }
     for(const o of map.objects??[])if(o.type!=='tag-casa-cozinha'&&does(o.type,a=>a.startsWith('receita')))out.push({id:o.id,kind:'fire',x:o.x,y:o.y,name:'Fogueira',detail:region(o.x,o.y)});
-    for(const p of map.packProps??[])if(/pier|píer|cais|navio|naufr/i.test(p.prop))out.push({id:'barco:'+p.x+','+p.y,kind:'boat',x:p.x,y:p.y,name:/navio|naufr/i.test(p.prop)?'Navio naufragado':'Píer',detail:region(p.x,p.y)});
     for(const c of people)out.push({id:c.id,kind:'resident',x:c.x,y:c.y,name:c.name,detail:c.label||g.activityOf(c.id)||region(c.x,c.y),image:g.modelOf(c.id)?.portrait});
-    const me=people.find(c=>c.id===g.attending)??people[0]??g.position;
-    g.gatherTargets('minerar').sort((a,b)=>Math.hypot(a.x-me.x,a.y-me.y)-Math.hypot(b.x-me.x,b.y-me.y)).slice(0,8)
-      .forEach(r=>out.push({id:r.id,kind:'rock',x:r.x,y:r.y,name:'Pedra',detail:region(r.x,r.y)}));
+    // Farm animals are not residents: chickens, cows and sheep the player keeps, never the talking neighbours.
+    const farm=/galinha|galo|pinto|vaca|boi|ovelha|carneiro|cabra|bode|pato|pata|cavalo|egua|égua|colmeia|apiario|apiário/i;
+    const farmName=(s:string)=>{const m=s.match(farm);return m?m[0][0].toUpperCase()+m[0].slice(1).toLowerCase():'Animal da fazenda';};
+    for(const o of map.objects??[])if(farm.test(o.type))out.push({id:'fazenda:'+o.id,kind:'farm',x:o.x,y:o.y,name:farmName(o.type),detail:region(o.x,o.y)});
+    for(const p of map.packProps??[])if(farm.test(p.prop))out.push({id:'fazenda:'+p.x+','+p.y,kind:'farm',x:p.x,y:p.y,name:farmName(p.prop),detail:region(p.x,p.y)});
     g.pins().forEach((p,i)=>out.push({id:p.id,kind:'pin',x:p.x,y:p.y,name:'Alfinete '+(i+1),detail:region(p.x,p.y)}));
     // Nothing under fog is given away.
     return out.filter(p=>!g.foggy(Math.round(p.x),Math.round(p.y)));

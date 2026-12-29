@@ -2,7 +2,7 @@
  * The host says what is where; this only draws the screen. */
 import {button,div,el,span,windowBox} from './ui-kit.ts';
 
-export type MapKind='warehouse'|'house'|'fire'|'boat'|'resident'|'rock'|'pin';
+export type MapKind='warehouse'|'house'|'fire'|'resident'|'farm'|'pin';
 export type MapPlace={id:string;kind:MapKind;x:number;y:number;name:string;detail:string;image?:string;note?:string};
 export type MapHost={
   /** The ground as a picture, one point per cell or more, and the part of the map it covers. */
@@ -13,7 +13,7 @@ export type MapHost={
   mark:(at?:{x:number;y:number})=>void;unmark:(id:string)=>void;
 };
 export const MAP_KINDS:[MapKind,string,string][]=[['warehouse','Armazéns','📦'],['house','Casas e tendas','🏠'],['fire','Fogueiras','🔥'],
-  ['boat','Barcos e píer','⚓'],['resident','Moradores','🐾'],['rock','Pedras','🪨'],['pin','Meus alfinetes','📍']];
+  ['resident','Moradores','🐾'],['farm','Animais da fazenda','🐔'],['pin','Meus alfinetes','📍']];
 export const mapView={kind:'warehouse' as MapKind,pick:'',zoom:1};
 const W=604,H=510;
 export function mapWindow(host:MapHost,close:()=>void,render:()=>void,notice:string){
@@ -33,8 +33,8 @@ export function mapWindow(host:MapHost,close:()=>void,render:()=>void,notice:str
   const go=()=>{if(picked){host.go(picked);close();}};
   let n=0;
   for(const p of places){
-    // Every building and resident is always on the map; rocks and pins only when asked for.
-    if((p.kind==='rock'||p.kind==='pin')&&p.kind!==mapView.kind)continue;
+    // Every building, resident and farm animal is always on the map; pins only when asked for.
+    if(p.kind==='pin'&&p.kind!==mapView.kind)continue;
     let x=ox+(p.x-g.x+.5)*scale,y=oy+(p.y-g.y+.5)*scale;if(x<0||y<0||x>W||y>H)continue;
     // A pin at the very edge stays whole.
     x=Math.max(28,Math.min(W-28,x));y=Math.max(28,Math.min(H-28,y));
