@@ -2,7 +2,7 @@
  * Mudanças de tempo entram e saem em transição suave (intensidade 0→1). */
 import {loadAudioPrefs} from '../core/audio-prefs.ts';
 import {playerPrefs} from '../runtime-phaser/prefs.ts';
-export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky: how much the rain layer itself darkens (0 when the world is already tinted). */ options:{storm?:boolean;sky?:number;/** The Phaser screen: rain and flash happen there, with its particles. */ screen?:{rain(source:object,state?:{intensity:number;storm:boolean;sky:number;reduced:boolean;paused:boolean}):void;flash(strength:number):void};/** Seconds until the first thunder. */first?:number}={}){
+export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky: how much the rain layer itself darkens (0 when the world is already tinted). */ options:{storm?:boolean;sky?:number;/** The Phaser screen: rain and flash happen there, with its particles. */ screen?:{rain(source:object,state?:{intensity:number;storm:boolean;sky:number;reduced:boolean;paused:boolean}):void;flash(strength:number):void};/** Seconds until the first thunder. */first?:number;/** Heard through walls: 1 outside, lower inside a house or shelter. */muffle?:()=>number}={}){
   const fx=document.createElement('canvas');fx.className='weather-fx';
   const screen=options.screen,source={};
   if(!screen)host.append(fx);
@@ -20,7 +20,8 @@ export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky
     intensity+=Math.sign(target-intensity)*Math.min(Math.abs(target-intensity),dt/3);
     if(held!==rain.paused){if(held)rain.pause();else rain.play().catch(()=>{});}
     const volume=loadAudioPrefs(localStorage),prefs=playerPrefs();
-    rain.volume=Math.max(0,Math.min(1,.8*intensity*volume.master*volume.ambience));
+    const muffle=options.muffle?.()??1;
+    rain.volume=Math.max(0,Math.min(1,.8*intensity*muffle*volume.master*volume.ambience));
     if(screen){
       screen.rain(source,{intensity,storm:!!options.storm,sky:options.sky??1,reduced:prefs.weather==='reduced',paused:held});
     }else{
@@ -44,7 +45,7 @@ export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky
       next-=dt;
       if(next<=0){
         next=6+Math.random()*10;flash=prefs.weather==='reduced'?0:1;
-        const thunder=new Audio('audio/trovao.wav');thunder.volume=Math.max(0,Math.min(1,1*volume.master*volume.ambience));
+        const thunder=new Audio('audio/trovao.wav');thunder.volume=Math.max(0,Math.min(1,muffle*volume.master*volume.ambience));
         setTimeout(()=>{if(alive&&target)thunder.play().catch(()=>{});},300+Math.random()*900);
       }
       if(flash>0){if(screen){screen.flash(.5*flash);flash=0;}else{g.fillStyle=`rgba(225,235,255,${.5*flash})`;g.fillRect(0,0,host.clientWidth,host.clientHeight);flash-=dt*4;}}

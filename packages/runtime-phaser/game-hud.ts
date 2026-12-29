@@ -47,6 +47,8 @@ export type HudHost={
   houses?:HouseHost;
   /** A tent or other one-resident shelter: its picture inside. */
   shelter?:(id:string)=>{name:string;inside:string;owner?:string}|undefined;
+  /** The player stepped inside a house or shelter, or back out: sound follows. */
+  interior?:(inside:boolean)=>void;
   /** Project settings: colors, what the characters are called and which skills the sheet lists. */
   colors?:Colors;peopleLabel?:string;skills:{id:string;name:string;icon?:string}[];
   economy:Economy;store:()=>Store;
@@ -136,8 +138,8 @@ const mood=(p:HudPerson)=>(p.condition?p.condition.mood<.4:p.needs.some(n=>n.val
 export function mountHud(parent:HTMLElement,host:HudHost){
   const askRename=(id:string,current:string)=>{if(!host.rename)return;const next=prompt('Nome do morador',current);if(next!==null){host.rename(id,next);drawn='';render();}};
   const root=div('gh'),stage=div('gh-stage');root.append(stage);parent.append(root);
-  const top=div('gh-top'),queue=div('gh-queue'),bars=div('gh-bars'),card=div('gh-card'),banner=div('gh-banner'),confirm=div('gh-confirm'),layer=div('gh-layer');
-  stage.append(top,queue,card,banner,confirm,bars,layer);
+  const top=div('gh-top'),queue=div('gh-queue'),bars=div('gh-bars'),card=div('gh-card'),banner=div('gh-banner'),confirm=div('gh-confirm'),layer=div('gh-layer'),veil=div('gh-fade');
+  stage.append(top,queue,card,banner,confirm,bars,layer,veil);
   applyColors(root,host.colors);
   const people_=host.peopleLabel??'Personagens';
   const trades=host.skills.map(k=>[k.id,k.name,(k.icon&&k.icon in icons?k.icon:'sprout') as keyof typeof icons] as const);
@@ -244,11 +246,23 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const guard=(fn:()=>void)=>{let failed:unknown;try{notice='';fn();}catch(e){failed=e;notice=e instanceof Error?e.message:String(e);}render();if(failed)full(failed);};
   const builder=host.build?createBuildUi({root,host:host.build,people:()=>host.people(),anchor:id=>host.anchor(id),error:e=>host.error(e),scale:()=>scale,held:a=>input.isDown(a),
     clear:()=>{if(screen)close();placing='';giving='';ordering='';orderOptions=[];orderStatus='';host.release();render();}}):undefined;
-  const open=(next:Screen,id='')=>{if(next==='house')openHouse();decorating='';builder?.close();screen=next;person=id;tab='all';sheetTab='profile';filter='all';marked={};bagSide='bag';picked='';notice='';focusKey='';ordering='';placing='';giving='';orderOptions=[];orderStatus='';render();};
+  /** Inside a house or shelter: dark all round, nothing of the outside showing. */
+  const indoors=(s:Screen|undefined)=>s==='house'||s==='room'||s==='shelter';
+  let fading=false;
+  /** Fade out, swap what is on screen under the black, fade back in. */
+  const fadeSwap=(swap:()=>void)=>{if(fading)return;fading=true;veil.classList.add('on');
+    window.setTimeout(()=>{swap();veil.classList.remove('on');window.setTimeout(()=>{fading=false;},360);},360);};
+  const openNow=(next:Screen,id='')=>{if(next==='house')openHouse();decorating='';builder?.close();screen=next;person=id;tab='all';sheetTab='profile';filter='all';marked={};bagSide='bag';picked='';notice='';focusKey='';ordering='';placing='';giving='';orderOptions=[];orderStatus='';host.interior?.(indoors(next));render();};
+  const open=(next:Screen,id='')=>{if(indoors(next)&&!indoors(screen))fadeSwap(()=>openNow(next,id));else openNow(next,id);};
+  const closeNow=()=>{
+    const paused=screen==='pause';screen=undefined;notice='';host.interior?.(false);render();endShop();if(paused)host.menu?.resume();
+  };
   const close=()=>{
     // Settings goes back to the pause menu; leaving the pause menu lets the game run again.
     if(screen==='settings'){open('pause');return;}
-    const paused=screen==='pause';screen=undefined;notice='';render();endShop();if(paused)host.menu?.resume();
+    // Leaving an interior fades back out to where the player was.
+    if(indoors(screen)){fadeSwap(closeNow);return;}
+    closeNow();
   };
   const order=(id:string)=>{giving='';host.select(id);screen=undefined;ordering=id;render();};
   /** Stopping choosing tasks goes back to nothing picked: no character card either. */
@@ -403,8 +417,10 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   };
   // Opened by clicking a free bench with nobody picked; the most tired come first.
   const shelterView=()=>{const s=host.shelter?.(person);
-    return windowBox(s?.name??'Abrigo',div('gh-col',...(s?[el('img',{src:s.inside,alt:'Interior: '+s.name,style:'height:400px;object-fit:contain;image-rendering:pixelated;margin:0 auto;display:block'}),
-      el('p',{style:'text-align:center;margin:0'},s.owner?'Abrigo de '+s.owner:'Sem morador')]:[])));};
+    // Small in the middle of the dark, at a size the picture stays sharp at.
+    const box=windowBox(s?.name??'Abrigo',div('gh-col gh-shelter',...(s?[el('img',{src:s.inside,alt:'Interior: '+s.name,className:'gh-shelter-pic'}),
+      el('p',{style:'text-align:center;margin:0'},s.owner?'Abrigo de '+s.owner:'Sem morador')]:[])));
+    box.classList.add('gh-interior','gh-shelterwin');return box;};
   const rest=()=>windowBox(restText.title,
     div('gh-list',...[...host.people()].sort((a,b)=>(a.condition?.energy??1)-(b.condition?.energy??1)).map(p=>
       div('gh-row',face(p),span('gh-who',p.name,icon(mood(p),20)),div('gh-doing',span('',p.activity),bar(p.condition?.energy??1,8)),
@@ -657,11 +673,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         ...(selected.tasks??[]).map((t,i)=>taskSlot(selected.id,t,!i,false)),(o=>span('gh-task next',o?.tool?itemArt(o.tool):icon(o?.glyph??'plus',20)))(orderOptions.length===1?orderOptions[0]:undefined),button('gh-cancel keys-only','Parar de escolher tarefas',stopOrdering,icon('close',18)));
       confirm.replaceChildren(...(orderOptions.length||orderStatus?[...(orderStatus?[span('gh-grow',orderStatus)]:[]),...orderOptions.map(orderButton)]:[span('gh-ok',span('gh-key light','A'),icon('check',24,'#fff'))]),button('gh-ok','Parar de escolher tarefas',stopOrdering,span('gh-key light','B'),icon('close',24,'#fff')));
     }
-    layer.hidden=!screen;layer.classList.toggle('frosted',screen==='shelter'||screen==='pause'||screen==='settings'||screen==='keys'||screen==='house'||screen==='room');
+    layer.hidden=!screen;layer.classList.toggle('frosted',screen==='pause'||screen==='settings'||screen==='keys');layer.classList.toggle('interior',indoors(screen));
+    // A shelter keeps only the essential: no bars, money or clock. A house keeps its bars, for furniture.
+    top.hidden=screen==='shelter';
     decor.hidden=!decorating||!!screen;decor.classList.toggle('top',!!decorating&&!!host.houses?.low(decorating));decor.replaceChildren(...(decorating&&!screen&&host.houses?decorBar(host.houses,decorating,endDecor,()=>{drawn='';render();}):[]));
     if(screen){
-      const box=screen==='map'&&host.map?mapWindow(host.map,close,()=>{drawn='';render();},notice):screen==='pause'&&host.menu?pauseWindow(host.menu,close,()=>open('settings'),notice):screen==='settings'?settingsWindow(close,render,notice,()=>open('keys')):screen==='house'&&host.houses?houseWindow(host.houses,person,close,()=>{drawn='';render();},where=>{if(where==='room'){openHouse();screen='room';drawn='';render();}else{const id=person;openHouse();screen=undefined;decorating=id;host.release();drawn='';render();}}):screen==='room'&&host.houses?roomWindow(host.houses,person,()=>{openHouse();screen='house';drawn='';render();},()=>{drawn='';render();}):screen==='shelter'?shelterView():screen==='keys'?keysWindow(()=>{cancelRebind();open('settings');},()=>{drawn='';render();},applyKeys):screen==='recycle'?recycleView():screen==='plant'?plantView():screen==='cook'?cookView():screen==='marcos'&&host.milestones?marcosView():screen==='shop'?shopView():screen==='inventory'?inventory():screen==='warehouse'?warehouse():screen==='people'?people():screen==='bag'?bag():screen==='rest'?rest():sheet();
-      layer.replaceChildren(box,button('gh-escape','Voltar',close,span('gh-key light','B'),icon('close',22,'#fff')));
+      const box=screen==='map'&&host.map?mapWindow(host.map,close,()=>{drawn='';render();},notice):screen==='pause'&&host.menu?pauseWindow(host.menu,close,()=>open('settings'),notice):screen==='settings'?settingsWindow(close,render,notice,()=>open('keys')):screen==='house'&&host.houses?houseWindow(host.houses,person,close,()=>{drawn='';render();},where=>{if(where==='room')fadeSwap(()=>{openHouse();screen='room';drawn='';render();});else fadeSwap(()=>{const id=person;openHouse();screen=undefined;decorating=id;host.interior?.(false);host.release();drawn='';render();});}):screen==='room'&&host.houses?roomWindow(host.houses,person,()=>fadeSwap(()=>{openHouse();screen='house';drawn='';render();}),()=>{drawn='';render();}):screen==='shelter'?shelterView():screen==='keys'?keysWindow(()=>{cancelRebind();open('settings');},()=>{drawn='';render();},applyKeys):screen==='recycle'?recycleView():screen==='plant'?plantView():screen==='cook'?cookView():screen==='marcos'&&host.milestones?marcosView():screen==='shop'?shopView():screen==='inventory'?inventory():screen==='warehouse'?warehouse():screen==='people'?people():screen==='bag'?bag():screen==='rest'?rest():sheet();
+      layer.replaceChildren(box,indoors(screen)?button('gh-leave','Sair',close,icon('close',20,'#fff'),'Sair'):button('gh-escape','Voltar',close,span('gh-key light','B'),icon('close',22,'#fff')));
       const all=Array.from(layer.querySelectorAll<HTMLElement>('button:not(:disabled)'));
       (all.find(b=>(b.dataset.key??b.getAttribute('aria-label'))===focusKey)??layer.querySelector<HTMLElement>('.gh-cell:not(.empty),.gh-face[role=button]')??all[0])?.focus({preventScroll:true,focusVisible:keyboard} as FocusOptions);
     }else layer.replaceChildren();
@@ -677,7 +695,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const zoom=playerPrefs().uiScale/100,fit=fitStage(stage,parent,1280/zoom,800/zoom);if(!fit)return;
     scale=fit.scale;const w=fit.width*scale,h=fit.height*scale;
     placeTools();
-    builder?.frame(!!screen);bars.hidden=!!builder?.active()||!!decorating;if(builder?.active())card.hidden=true;
+    builder?.frame(!!screen);bars.hidden=!!builder?.active()||!!decorating||screen==='shelter';if(builder?.active())card.hidden=true;
     const selected=host.selected(),at=selected&&!card.hidden?host.anchor(selected):undefined;
     if(at){
         const x=(at.x+at.cell)/scale+44,y=at.y/scale-70,width=268;

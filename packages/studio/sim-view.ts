@@ -421,6 +421,8 @@ export function simView(app:App):Node[]{
     pen.begin();actionFx(pen,lastList);pen.end();
   };
   const ambience=createAmbience();
+  /** Inside a house or shelter: music right down, rain muffled, outside shut out. */
+  let inside=false;
   /** Night, crickets, sea, river and fire, as heard from where the camera is. */
   let near={sea:0,river:0,fire:0},listened=-1e9;
   const listen=(now:number)=>{
@@ -444,7 +446,7 @@ export function simView(app:App):Node[]{
     screenStage?.vignette(playerPrefs().quality==='leve'?0:crossing?1:night);
     listen(now);
     // From the fade out on, the crossing goes silent: no sea, no storm leaking into the camp.
-    ambience.update(seconds,crossing?{music:0,crickets:0,nature:0,sea:intro!.ms>=INTRO.dim?0:.6,river:0,fire:0}:soundscape(night,g.weather!=='clear',near),paused);
+    ambience.update(seconds,crossing?{music:0,crickets:0,nature:0,sea:intro!.ms>=INTRO.dim?0:.6,river:0,fire:0}:soundscape(night,g.weather!=='clear',near,inside),paused);
   };
   const glyphs:Record<string,string>={'need:food':'🍔','need:tired':'💤','need:cold':'🥶','need:angry':'💢','need:bag':'🎒'};
   const artOf=(id:string)=>({icon:glyphs[id]??itemIcon(id),image:doc.project.economy?.items.find(i=>i.id===id)?.image});
@@ -513,7 +515,7 @@ export function simView(app:App):Node[]{
   };
   const rainNow=()=>{
     const weather=game!.weather,want=weather==='clear'?'':weather;if(!doc.project.settings?.sky?.weather||want===storm||!canvas.parentElement)return;
-    stopStorm?.();storm=want;stopStorm=want?startStorm(canvas.parentElement,()=>paused,{storm:want==='storm',sky:0,screen:screenStage}):undefined;
+    stopStorm?.();storm=want;stopStorm=want?startStorm(canvas.parentElement,()=>paused,{storm:want==='storm',sky:0,screen:screenStage,muffle:()=>inside?.3:1}):undefined;
   };
   stage.head=(entityId,speaker)=>{
     const g=game!,who=actors(0).find(c=>entityId?c.id===entityId:c.name===speaker);
@@ -1234,6 +1236,7 @@ export function simView(app:App):Node[]{
         restart:()=>{if(confirm('Recomeçar do início? O que não foi salvo se perde.')){fresh();paused=false;app.render();}},
         exit:app.player?{label:'Sair para o início',run:()=>{if(confirm('Sair? O que não foi salvo se perde.'))location.reload();}}:{label:'Sair do teste',run:stopTest}},
       buy:(currency,offer,to)=>game!.buyItem(currency,offer,to),
+      interior:(on:boolean)=>{inside=on;},
       shelter:id=>{const s=game!.shelterList().find(t=>t.id===id);return s&&{name:s.name,inside:s.inside,owner:game!.characters().find(c=>c.id===s.owner)?.name};},
       houses:{catalog:()=>game!.houseCatalog,view:id=>game!.houseView(id),act:(id,action)=>{game!.houseAct(id,action);sounds.play('colocar');update();},
         snapshot:id=>{const back=game!.houseSnapshot(id);return ()=>{back();update();};},

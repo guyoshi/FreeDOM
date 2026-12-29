@@ -18,3 +18,6 @@ test('at night the music is off and the crickets sing, quieter under rain',()=>{
 test('shadows point west in the morning and east in the evening',()=>{
   assert.ok(sunShadow(7,sun).dx<0);assert.ok(sunShadow(20,sun).dx>0);assert.ok(sunShadow(13.25,sun).length<1.1);assert.equal(sunShadow(1,sun).dx,0);
 });
+test('inside, the music drops right down and the outside is shut out',()=>{
+  assert.deepEqual(soundscape(0,true,{sea:1,river:1,fire:1},true),{music:.22,crickets:0,nature:0,sea:0,river:0,fire:0});
+});
