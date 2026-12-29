@@ -1,9 +1,7 @@
-/** Balloons of daily life (talking dots, a short line, sleeping) and the crabs of the morning. */
-type Balloon={kind:'dots'|'text'|'sleep';text?:string;seq:number};
-type Actor={id:string;x:number;y:number;hidden?:boolean;balloon?:Balloon;needs?:unknown};
+/** The crabs of the morning. Balloons are in the pile over each head. */
 
 export function createTalkFx(){
-  const since=new Map<string,{seq:number;at:number}>();let dirty=false,moving=false;
+  let dirty=false,moving=false;
   let crabs:{x:number;y:number;image?:CanvasImageSource&{width:number};source:[number,number,number,number];crab?:HTMLImageElement;at:number;side:number}[]=[];
   return {
     /** A crab comes out of the sand next to each piece and takes it under. */
@@ -12,31 +10,11 @@ export function createTalkFx(){
     },
     /** True while something here is animating, plus one last frame to wipe it. */
     busy(){const was=dirty;dirty=moving;return moving||was||crabs.length>0;},
-    draw(canvas:HTMLCanvasElement,t:number,actors:readonly Actor[],/** Width of the map in map pixels. */ wide=canvas.width){
+    draw(canvas:HTMLCanvasElement,t:number){
       const g=canvas.getContext('2d')!,now=performance.now();g.save();
       moving=crabs.length>0;
       crabs=crabs.filter(c=>now-c.at<CRAB_MS);
       for(const c of crabs)drawCrab(g,t,c,Math.max(0,now-c.at)/CRAB_MS);
-      g.textBaseline='middle';g.textAlign='center';
-      for(const a of actors){
-        const b=a.balloon;if(!b||a.hidden||a.needs){since.delete(a.id);continue;}
-        let start=since.get(a.id);if(!start||start.seq!==b.seq)since.set(a.id,start={seq:b.seq,at:now});
-        const age=now-start.at;moving=true;
-        g.font=`900 ${t*.3}px Nunito,system-ui`;
-        const text=b.kind==='text'?b.text??'':b.kind==='sleep'?'💤':'';
-        const height=t*.55,width=b.kind==='dots'?t*.95:Math.max(t*.7,g.measureText(text).width+t*.35);
-        const cx=(a.x+.5)*t,x=Math.max(2,Math.min(wide-width-2,cx-width/2)),y=Math.max(2,a.y*t-t*1.2-height),mid=y+height/2;
-        g.fillStyle='#fff8e7';g.strokeStyle='#211d3a';g.lineWidth=2.5;
-        g.beginPath();g.roundRect(x,y,width,height,height/2.4);g.fill();g.stroke();
-        g.beginPath();g.moveTo(cx-t*.1,y+height);g.lineTo(cx,y+height+t*.15);g.lineTo(cx+t*.1,y+height);g.fill();g.stroke();
-        g.fillRect(cx-t*.1+1,y+height-3,t*.2-2,4);
-        g.fillStyle='#211d3a';
-        if(b.kind==='dots'){
-          // One dot after the other, then again.
-          const count=1+Math.floor(age/350)%3;
-          for(let i=0;i<count;i++){g.beginPath();g.arc(x+width/2+(i-1)*t*.22,mid,t*.065,0,Math.PI*2);g.fill();}
-        }else g.fillText(text,x+width/2,mid);
-      }
       g.restore();
     }
   };

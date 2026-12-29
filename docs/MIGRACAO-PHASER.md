@@ -8,13 +8,16 @@ Ler antes de continuar a migração. Atualizar este arquivo ao terminar cada pas
 
 ## Onde parou (29/12/2026)
 - Etapa 0 feita (ponto de retorno no GitHub, `guyoshi/FreeDOM` 376730d).
-- Etapas 1 e 2 CRIADAS, falta TESTAR no PC real. Ainda não enviadas ao GitHub.
-- Próxima: etapa 3 (não autorizada ainda).
+- Etapas 1 a 5 CRIADAS, falta TESTAR no PC real. Ainda não enviadas ao GitHub.
+- Etapa 6 em andamento: comparação e medição feitas; falta medir com placa de vídeo e retirar o canvas (depois do teste no PC do criador).
 
 ## Como está agora
 - `map-stage.ts` (runtime-phaser): tela Phaser. Chão (em blocos), objetos, construções, plantações e casas são objetos do Phaser ordenados pela linha dos pés.
-- `world-items.ts`: lista do que está no mapa, preenchida por `drawScene` (`canvas.ts`). Personagens, casas e fogo ainda são desenhados em 2D, um canvas por coisa (etapas 3 e 5).
-- Ainda em 2D, como camadas: chão de casa/áreas marcadas, balões, textos, efeitos, noite, luz das lamparinas e partículas.
+- `world-items.ts`: lista do que está no mapa, preenchida por `drawScene` (`canvas.ts`). Moradores são sprites com animação do Phaser; animais são sprites ordenados com o mundo; nomes, balões e barras são objetos do Phaser (`MapStage.marks`). Casas, fogo, o que o morador faz (comer, ferramenta) e os caranguejos ainda são desenhados em 2D.
+- `stage-fx.ts` e `pen.ts` (runtime-phaser): efeitos, partículas e brilhos no Phaser; chuva com emissor de partículas, clarão, tremor e vinheta. Sem a tela Phaser, o mesmo código desenha no canvas.
+- `soundscape.ts` (core) e `ambience.ts` (studio): à noite a música sai e entram os grilos (crossfade de 8 s); mar, rio e fogueira pelo volume conforme a distância. O som segue em HTMLAudio (sem estéreo).
+- `sunShadow` (`lighting.ts`): sombras mudam de direção e tamanho com a hora.
+- Ainda em 2D, como camadas: chão de casa/áreas marcadas e a cor da noite.
 - Mapa com camadas de tiles desenhadas à mão (detalhes/acima) usa o desenho antigo inteiro.
 - `map-camera.ts`: câmera. `touch-gestures.ts`: toque. O canvas antigo fica transparente por cima e recebe os cliques.
 - `?vista=canvas` abre a vista antiga, para comparar.
@@ -23,18 +26,47 @@ Ler antes de continuar a migração. Atualizar este arquivo ao terminar cada pas
 - [x] 0. Ponto de retorno e manter a vista atual.
 - [x] 1. Base: vista Phaser no editor e no play.html, câmera, zoom, mouse, toque e controle. (TESTAR)
 - [x] 2. Mundo: chão, caminhos, bordas, água, objetos, construções, plantações e profundidade como objetos do Phaser. (TESTAR)
-- [ ] 3. Personagens: moradores, animais, animações, balões, barras e seleção.
-- [ ] 4. Atmosfera: dia/noite, luzes, chuva/tempestade e sombras.
-- [ ] 5. Efeitos: coleta, pesca, evolução, partículas e raio melhorado.
-- [ ] 6. Fechamento: comparar lado a lado, medir no mapa 192×192, corrigir e só então retirar o canvas.
-- [ ] 7. Editor: regra "FreeDOM gera jogos Phaser" no `AGENTS.md`; revisar o que no editor ainda desenha o jogo em canvas.
+- [x] 3. Personagens: moradores, animais, animações, balões, barras e seleção. (TESTAR)
+- [x] 4. Atmosfera: dia/noite, luzes, chuva/tempestade e sombras. (TESTAR)
+- [x] 5. Efeitos: coleta, pesca, evolução, partículas e raio melhorado. (TESTAR)
+- [ ] 6. (em andamento) Fechamento: comparar lado a lado, medir no mapa 192×192, corrigir e só então retirar o canvas.
+- [x] 7. Editor: regra "FreeDOM gera jogos Phaser" no `AGENTS.md`; revisar o que no editor ainda desenha o jogo em canvas.
 
 Em cada etapa: conferir se outra IA mexeu nos arquivos, rodar `tsc`, testes e build, e testar no editor (TESTAR) e no play.html.
 
-## Falta testar das etapas 1 e 2 (no PC do criador)
+## Sugestões com recursos do Phaser (só com aprovação do criador)
+- Etapa 4: chuva, folhas e vaga-lumes com partículas do Phaser; filtros na noite (vinheta, brilho nos lampiões, cor por horário).
+- Etapa 5: raio com tremor e clarão de câmera; coleta com tweens.
+- Som posicional (fogueira, mar, animais).
+
+## Falta testar das etapas 1 a 3 (no PC do criador)
+- Moradores andando, comendo, trabalhando, entrando em casa; balões, barras e animais atrás das árvores.
 - Árvore balançando e caindo ao cortar, portão abrindo, plantação crescendo, desempenho.
 - Controle real (ZL/ZR, analógico, cursor), tela de toque real e desempenho.
 - Cena de chegada, colocar construção e marcar área na vista Phaser.
+
+## Falta testar das etapas 4 e 5
+- Visto no navegador (Chromium sem placa de vídeo): noite com vinheta, chuva, raio, coleta, e volumes do crossfade música/grilos.
+- TESTAR: ouvir o crossfade e os sons de mar, rio e fogueira; sombras ao longo do dia; vaga-lumes e brilho das lamparinas; água com chuva e peixes; pesca; brilho de evolução; tremor do raio; desempenho.
+- Fora do que foi feito: som de animais.
+
+## Etapa 6 — comparação e medição (29/12/2026)
+- Ilha 192×192, 1280×720, Chromium sem placa de vídeo. As duas vistas mostram a mesma cena de dia, na água, afastada e na noite com chuva.
+- A vista Phaser reenviava as camadas `surface` e `above`, vazias, a cada quadro. Corrigido com `paint-watch.ts`: parado, o código caiu de 28 para 8 ms por quadro (vista antiga: 4 ms).
+- O desenho em si só pode ser medido com placa de vídeo: sem ela o WebGL é emulado e a vista Phaser fica em cerca de 18 quadros/s contra 60 da antiga.
+- Antes de retirar o canvas: criador comparar no PC (`play.html` e `play.html?vista=canvas`). Ainda dependem do desenho antigo: mapas com camadas de tiles desenhadas à mão e o caso de o Phaser não abrir.
+
+## Etapa 7 — onde ainda há canvas (29/12/2026, revisão por código)
+Jogo (TESTAR no Studio e `play.html`):
+- Casas, fogo, ações dos moradores (comer, ferramenta) e caranguejos: pintados em 2D e entregues ao Phaser como textura ou camada. Candidatos a virar sprites e tweens.
+- Cor da noite e chão de casa/áreas marcadas: camadas 2D sobre a tela Phaser.
+- Mapas com camadas de tiles desenhadas à mão: desenho antigo inteiro.
+- Miniaturas da janela de casa e minimapa: apoio de interface.
+
+Editor (apoio, pode continuar em canvas):
+- Mapa (`scene-view.ts`) e Eventos (`events-view.ts`): usam `drawScene`; não têm chuva, partículas nem efeitos do jogo.
+- Efeitos (`effects-view.ts`): já usa Phaser, com o fundo pintado por `drawScene`.
+- Sprites, personagens e arte: edição de imagem.
 
 ## Problemas conhecidos (não são da migração)
 - `tests/renewal.test.ts` não termina com o código atual.

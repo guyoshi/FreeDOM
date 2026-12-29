@@ -40,6 +40,13 @@ export function drawCharacter(g:CanvasRenderingContext2D,model:Character,x:numbe
 }
 export type Actor={id:string;/** Blinking: just received something. */ flash?:boolean;name:string;x:number;y:number;progress?:number;label?:string;hidden?:boolean;angle?:number;scale?:number;facing?:'down'|'up'|'left'|'right';moving?:boolean;/** Only this part is seen, in cells: someone inside a doorway. */ clip?:{x:number;y:number;w:number;h:number};/** Shown instead of the label's text. */ badge?:{icon:string;image?:string};eating?:{progress:number;icon?:string;image?:string};workVisual?:Interaction['workVisual'];workTarget?:Point};
 export type PropFx={source:{pack:string;prop:string;x:number;y:number};direction:-1|1;started:number};
+/** The patch of shade under a figure and the lit ground under the one being held, painted once. */
+function flatArt(w:number,h:number,paint:(g:CanvasRenderingContext2D)=>void){
+  let art:HTMLCanvasElement|undefined;
+  return ()=>{if(!art){art=document.createElement('canvas');art.width=w;art.height=h;paint(art.getContext('2d')!);}return art;};
+}
+const shadowArt=flatArt(88,32,g=>{g.fillStyle='#211d3a55';g.beginPath();g.ellipse(44,16,44,16,0,0,Math.PI*2);g.fill();});
+const heldArt=flatArt(196,92,g=>{g.beginPath();g.ellipse(98,46,88,36,0,0,Math.PI*2);g.fillStyle='rgba(255,224,110,.55)';g.fill();g.lineWidth=18;g.strokeStyle='#211d3a99';g.stroke();g.lineWidth=10;g.strokeStyle='#ffd23f';g.stroke();});
 /** Flames over a fire; while someone cooks on it, a pot between the flames and the smoke. */
 function drawFire(g:CanvasRenderingContext2D,t:number,p:{x:number;y:number},cook:Actor|undefined,image:(src:string)=>HTMLImageElement|undefined){
   const now=performance.now(),cx=(p.x+.5)*t,base=(p.y+.82)*t;
@@ -78,7 +85,7 @@ function bitten(food:{icon?:string;image?:string},bites:number){
   for(const [x,y] of [[88,26],[10,40],[62,4]].slice(0,bites))for(const [dx,dy,r] of [[0,0,17],[-9,15,10],[7,-13,10]]){c.beginPath();c.arc(x+dx,y+dy,r,0,Math.PI*2);c.fill();}
   meals.set(id!,out);return out;
 }
-export type DrawOptions={/** The Phaser screen: what stands on the map is listed here instead of painted. */ world?:WorldDraw;/** The character the player is holding, marked on the ground. */ held?:string;/** Loose pictures standing on the ground (w,h in cells; centred on x,y). */ extras?:{image:string;x:number;y:number;w:number;h:number}[];/** Residents' houses, with their choices. */ houses?:{x:number;y:number;house:import('../core/houses.ts').House;/** 0 closed, 1 half, 2 open. */door?:number}[];fruits?:ReturnType<import('../core/orchard.ts').Orchard['visuals']>;/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:{x:number;y:number;w:number;h:number;kind:'ok'|'bad'|'site';icon:string;image?:string}[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string;/** Draw only this part of the map: cells, and canvas pixels per map pixel. */ view?:View;/** Light and on-screen labels on their own canvases, stacked by the page (the GPU blends them). */ layers?:{light:HTMLCanvasElement;top:HTMLCanvasElement;ground?:HTMLCanvasElement};/** Zoomed far out: flat ground, no small scenery, no labels. */ far?:boolean;/** false: night without the pools of light. */ lamps?:boolean};
+export type DrawOptions={/** The Phaser screen: what stands on the map is listed here instead of painted. */ world?:WorldDraw;/** The character the player is holding, marked on the ground. */ held?:string;/** Where the sun throws the shadows. */ sun?:{dx:number;length:number;alpha:number};/** False when names, balloons and bars over heads are drawn elsewhere. */ overheads?:boolean;/** Loose pictures standing on the ground (w,h in cells; centred on x,y). */ extras?:{image:string;x:number;y:number;w:number;h:number}[];/** Residents' houses, with their choices. */ houses?:{x:number;y:number;house:import('../core/houses.ts').House;/** 0 closed, 1 half, 2 open. */door?:number}[];fruits?:ReturnType<import('../core/orchard.ts').Orchard['visuals']>;/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:{x:number;y:number;w:number;h:number;kind:'ok'|'bad'|'site';icon:string;image?:string}[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string;/** Draw only this part of the map: cells, and canvas pixels per map pixel. */ view?:View;/** Light and on-screen labels on their own canvases, stacked by the page (the GPU blends them). */ layers?:{light:HTMLCanvasElement;top:HTMLCanvasElement;ground?:HTMLCanvasElement};/** Zoomed far out: flat ground, no small scenery, no labels. */ far?:boolean;/** false: night without the pools of light. */ lamps?:boolean};
 /** Paints one piece of ground around the view ahead of the camera. */
 export function warmScene(project:Project,s:Scene,view:View){
   return warmGround(project,s,src=>{const img=imageOf({image:src});return img.complete&&img.naturalWidth?img:undefined;},performance.now(),s.hiddenLayers??[],view);
@@ -107,7 +114,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   const floor=options.layers?.ground,split=!!floor&&!!view&&!options.far&&!s.tiles.some(Boolean);
   // Tile layers drawn by hand sit between the things that stand: only the single picture keeps that order.
   const world=options.world,listed=!!world&&split&&![s.details,s.above,...(s.customLayers??[]).map(l=>l.tiles)].some(l=>l?.some(Boolean));
-  if(world){world.active=listed;world.items.length=0;}
+  if(world){world.active=listed;world.items.length=0;world.marks.length=0;}
   if(floor)floor.style.display=split&&!listed?'':'none';
   const list=(band:Band,depth:number,item:Omit<WorldItem,'band'|'depth'>)=>world!.items.push({...item,band,depth});
   /** Runs a piece of 2D drawing on the canvas of one thing. */
@@ -130,6 +137,9 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     if(listed){
       const turned=hit?{angle:Math.sin(performance.now()/38)*.022,pivot:[(left+def.w/2)*t,(p.y+1)*t] as const}:{};
       const key='p:'+p.id+'@'+p.x+','+p.y,band:Band=def.ground?'flat':def.over?'over':'standing',depth=(p.y+1)*t;
+      // Tall things throw a soft shadow that turns with the sun.
+      const sun=options.sun;
+      if(sun&&band==='standing'&&def.h>=2){const w=def.w*t*.62*sun.length;list('flat',depth,{key:'sh:'+key,x:(left+def.w/2)*t-w/2+sun.dx*w*.35,y:depth-t*.36,w,h:t*.46,picture:shadowArt(),alpha:alpha*sun.alpha*.8});}
       list(band,depth,{key,x:left*t,y:top*t,w:def.w*t,h:def.h*t,picture:img,crop:[(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts],alpha,...turned});
       (options.fruits?.[p.id]??[]).forEach((f,i)=>{const sprite=packImage(f.image);if(!sprite)return;const size=f.size*t,k=size/Math.max(sprite.width,sprite.height);
         list(band,depth+.001,{key:key+':f'+i,x:f.x*t-sprite.width*k/2,y:f.y*t-sprite.height*k/2,w:sprite.width*k,h:sprite.height*k,picture:sprite,alpha,...turned});});
@@ -228,15 +238,46 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       if(listed)own('fire:'+p.x+','+p.y,'standing',(p.y+1)*t+.002,{x:(p.x-.5)*t,y:(p.y-1.5)*t,w:t*2,h:t*2.8},undefined,fire);else fire();
     }});
   }
+  // Walking characters carry no model id, so it is looked up on the maps.
+  const modelOf=(id:string)=>{const model=[s,project.scene,...project.maps??[]].flatMap(m=>m.entities).find(x=>x.id===id)?.model;return project.characters?.find(c=>c.id===model);};
   for(const e of actors)standing.push({y:((e as {depth?:number}).depth??e.y+.5)*t,draw(){
     if(!listed)return person();
-    if(seen(e.x,e.y,4))own('a:'+e.id,'standing',((e as {depth?:number}).depth??e.y+.5)*t,{x:(e.x-1.5)*t,y:(e.y-2.5)*t,w:t*4,h:t*4},undefined,person);
+    if(seen(e.x,e.y,4))sprite();
+    /** The figure is a Phaser sprite of its own sheet; only what it is doing is still painted. */
+    function sprite(){
+      const depth=((e as {depth?:number}).depth??e.y+.5)*t,box={x:(e.x-1.5)*t,y:(e.y-2.5)*t,w:t*4,h:t*4};
+      const model=modelOf(e.id),sheet=model?.sprite,found=sheet&&clipFor(sheet,e.moving?'walk':'idle',e.facing??'down'),img=sheet&&imageOf(sheet);
+      // Without art (or before it loads) the whole figure is painted as before.
+      if(!model||!sheet||!found||!img?.complete||!img.naturalWidth)return own('a:'+e.id,'standing',depth,box,undefined,person);
+      const px=(e.x+.5)*t,py=(e.y+.5)*t,first=sheet.frames[found.clip.frames[0]],size=e.scale??1,alpha=(e as {alpha?:number}).alpha;
+      let w=first.w*model.scale*size,h=first.h*model.scale*size,x=px-w*sheet.anchor.x,y=py-h*sheet.anchor.y;
+      let crop:[number,number,number,number]=[first.x,first.y,first.w,first.h],cut=false;
+      if(e.clip){
+        // Only part of the figure shows (going through a door, into the water).
+        const l=Math.max(x,e.clip.x*t),r=Math.min(x+w,(e.clip.x+e.clip.w)*t),u=Math.max(y,e.clip.y*t),d=Math.min(y+h,(e.clip.y+e.clip.h)*t);
+        if(r<=l||d<=u)return;
+        const kx=first.w/w,ky=first.h/h;crop=[first.x+Math.round((l-x)*kx),first.y+Math.round((u-y)*ky),Math.max(1,Math.round((r-l)*kx)),Math.max(1,Math.round((d-u)*ky))];
+        x=l;y=u;w=r-l;h=d-u;cut=true;
+      }else{
+        if(e.id===options.held)list('standing',depth-.002,{key:'ah:'+e.id,x:px-t*.49,y:(e.y+.45)*t-t*.23,w:t*.98,h:t*.46,picture:heldArt(),alpha});
+        const sun=options.sun,wide=t*.44*size*(sun?.length??1);
+        list('standing',depth-.001,{key:'as:'+e.id,x:px-wide/2+(sun?.dx??0)*wide*.3,y:py-t*.04*size-t*.08*size,w:wide,h:t*.16*size,picture:shadowArt(),alpha:(alpha??1)*(sun?.alpha??1)});
+      }
+      const frames=found.clip.frames.map(i=>{const f=sheet.frames[i];return [f.x,f.y,f.w,f.h] as const;});
+      list('standing',depth,{key:'a:'+e.id,x,y,w,h,picture:img,crop,alpha,flash:!!e.flash,
+        ...e.moving&&!cut&&frames.length>1?{play:{frames,fps:found.clip.fps}}:{},...e.angle?{angle:e.angle*Math.PI/180,pivot:[px,py] as const}:{}});
+      if(e.eating||(e.workVisual&&e.workTarget))own('afx:'+e.id,'standing',depth+.001,box,undefined,()=>{g.save();if(alpha!==undefined)g.globalAlpha=alpha;doing();g.restore();});
+    }
     function person(){
     g.save();if((e as any).alpha!==undefined)g.globalAlpha=(e as any).alpha;
     if(e.clip){g.beginPath();g.rect(e.clip.x*t,e.clip.y*t,e.clip.w*t,e.clip.h*t);g.clip();}
     if(e.flash)g.filter='brightness(1.9) saturate(1.3)';
     if(e.angle||e.scale){const x=(e.x+.5)*t,y=(e.y+.5)*t;g.translate(x,y);g.rotate((e.angle??0)*Math.PI/180);g.scale(e.scale??1,e.scale??1);g.translate(-x,-y);}
     figure();
+    doing();
+    g.restore();
+    }
+    function doing(){
     if(e.eating){
       // The food is held in front of the body and loses a piece at each bite.
       const bites=Math.min(3,Math.floor(e.eating.progress*4)),chomp=Math.abs(Math.sin(performance.now()/110)),size=t*.8*(1-bites*.12);
@@ -266,24 +307,22 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
         if(drops)for(let i=0;i<3;i++){const rise=(performance.now()/900+i/3)%1,w=t*(.2+rise*.22);g.save();g.globalAlpha*=1-rise;g.drawImage(drops,px+Math.sin(rise*5+i*2)*t*.12-w/2,py-t*.3-rise*t*.8,w,w);g.restore();}
       }else if(drops&&!stir){const w=t*.17,h=w*drops.height/drops.width;g.globalAlpha*=1-phase*.65;g.drawImage(drops,cx+ux*t*.23-w/2,cy+phase*t*.4+uy*t*.15,w,h);}
     }
-    g.restore();
+    }
     function figure(){
     const cx=(e.x+.5)*t,cy=(e.y+.2)*t;
-    // The one the player holds stands on a lit patch of ground, drawn under the figure.
+    // The selected one has a ring at its feet, drawn under the figure.
     if(e.id===options.held){
       g.beginPath();g.ellipse(cx,(e.y+.45)*t,t*.44,t*.18,0,0,Math.PI*2);
-      g.fillStyle='rgba(255,224,110,.55)';g.fill();g.lineWidth=t*.09;g.strokeStyle='#211d3a99';g.stroke();g.lineWidth=t*.05;g.strokeStyle='#ffd23f';g.stroke();g.lineWidth=1;
+      g.lineWidth=t*.11;g.strokeStyle='#211d3a99';g.stroke();g.lineWidth=t*.05;g.strokeStyle='#ffc94d';g.lineWidth=t*.07;g.stroke();g.lineWidth=1;
     }
     g.fillStyle='#211d3a55';g.beginPath();g.ellipse(cx,(e.y+.46)*t,t*.22,t*.08,0,0,Math.PI*2);g.fill();
-    // Walking characters carry no model id, so it is looked up on the maps.
-    const modelId=[s,project.scene,...project.maps??[]].flatMap(m=>m.entities).find(x=>x.id===e.id)?.model;
-    const model=project.characters?.find(c=>c.id===modelId);
+    const model=modelOf(e.id);
     if(model&&drawCharacter(g,model,cx,(e.y+.5)*t,e.facing??'down',!!e.moving)){
       return;
     }
     g.beginPath();g.arc(cx,cy,t*.3,0,Math.PI*2);g.fillStyle='#ffd9b0';g.fill();
     g.lineWidth=e.id===options.selected?4:2;g.strokeStyle=e.id===options.selected?'#ffc94d':'#211d3a';g.stroke();g.lineWidth=1;
-  }}}});
+  }}});
   standing.sort((a,b)=>a.y-b.y).forEach(x=>x.draw());
   // Scenery that has just been consumed tips around its original base and fades.
   for(const fx of options.propFx??[]){
@@ -310,11 +349,15 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const area={x:view?.x??0,y:view?.y??0,w:view?.w??s.width,h:view?.h??s.height};
     // A warm breath around each flame and lamp; stronger the darker it is.
     const dark=1-parseInt(night.slice(1,3),16)/255;
+    /* Moonlight: multiplying alone leaves grass a dark green, so a dark blue night also adds a breath of blue. */
+    const blue=(parseInt(night.slice(5,7),16)-parseInt(night.slice(1,3),16))/255,moon=Math.max(0,Math.min(1,blue/.22))*Math.max(0,Math.min(1,(dark-.35)/.3));
     const warmth=(on=g,blend:GlobalCompositeOperation=split?'source-atop':'lighter')=>{on.globalCompositeOperation=blend;
+      // Only adding: painted on top, a flat colour would cover the picture.
+      if(blend==='lighter'&&moon){on.fillStyle=`rgb(${Math.round(4*moon)},${Math.round(14*moon)},${Math.round(52*moon)})`;on.fillRect(0,0,s.width*t,s.height*t);}
       for(const l of lamps){const x=(l.x+.5)*t,y=(l.y+.5)*t,r=l.radius*t*.55,warm=on.createRadialGradient(x,y,0,x,y,r),tint=(l as {tint?:string}).tint,hue=tint?[1,3,5].map(k=>parseInt(tint.slice(k,k+2),16)):null,rgb=hue?hue.map(v=>Math.round(v*255/Math.max(1,...hue))).join(','):'255,150,50';warm.addColorStop(0,'rgba('+rgb+','+((tint?.3:.22)*dark).toFixed(3)+')');warm.addColorStop(1,'rgba('+rgb+',0)');on.fillStyle=warm;on.fillRect(x-r,y-r,r*2,r*2);}
       on.globalCompositeOperation='source-over';};
     glowPaint=on=>warmth(on,'lighter');
-    if(split&&!listed)glow={key:JSON.stringify([dark.toFixed(2),lamps.map(l=>[l.x,l.y,l.radius,l.color])]),paint:on=>warmth(on,'lighter')};
+    if(split&&!listed)glow={key:JSON.stringify([dark.toFixed(2),moon.toFixed(2),lamps.map(l=>[l.x,l.y,l.radius,l.color])]),paint:on=>warmth(on,'lighter')};
     const layer=options.layers?.light;
     if(layer){
       // Redrawn only when the light itself changes, not every time somebody takes a step.
@@ -361,10 +404,14 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const above=top.getContext('2d')!;above.setTransform(1,0,0,1,0,0);above.clearRect(0,0,top.width,top.height);above.setTransform(g.getTransform());
     above.imageSmoothingEnabled=false;above.textAlign='center';above.textBaseline='middle';above.lineWidth=1;g=above;
   }
-  for(const e of actors){
-    const modelId=[s,project.scene,...project.maps??[]].flatMap(m=>m.entities).find(x=>x.id===e.id)?.model;
-    const model=project.characters?.find(c=>c.id===modelId),sprite=model?.sprite;
+  for(const e of options.overheads===false?[]:actors){
+    const model=modelOf(e.id),sprite=model?.sprite;
     const top=(e.y+.5)*t-(sprite&&model?sprite.frames[0].h*sprite.anchor.y*model.scale:t*.6);
+    if(listed){
+      const name=options.names!==false&&!options.far?e.name:undefined,badge=e.badge&&!options.far?{icon:e.badge.icon,art:e.badge.image?packImage(e.badge.image):undefined}:undefined;
+      if(seen(e.x,e.y,4)&&(name||badge||e.label))world!.marks.push({key:'m:'+e.id,x:(e.x+.5)*t,y:top,tile:t,name,badge,label:e.label||undefined,progress:e.label||e.badge?e.progress:undefined});
+      continue;
+    }
     if(options.names!==false&&!options.far)label(e.name,(e.x+.5)*t,top-t*.12);
     if(e.badge&&!options.far){
       const x=(e.x+.5)*t,y=top-t*.52,art=e.badge.image?packImage(e.badge.image):undefined;
@@ -374,6 +421,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     if(e.label||e.badge){if(e.label)label(e.label,(e.x+.5)*t,top-t*.38);if(e.progress){g.fillStyle='#211d3a';g.fillRect((e.x+.1)*t,top-t*.25,t*.8,5);g.fillStyle='#4fd67a';g.fillRect((e.x+.1)*t,top-t*.25,t*.8*e.progress,5);}}
   }
   for(const bar of options.bars??[]){
+    if(listed){world!.marks.push({key:'bar:'+bar.x+','+bar.y,x:bar.x*t,y:bar.y*t-t*.15,tile:t,radial:bar.progress});continue;}
     const x=bar.x*t,y=bar.y*t-t*.15,r=t*.32;g.save();g.textAlign='center';g.textBaseline='middle';
     g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fillStyle='#fff8e7';g.fill();g.lineWidth=t*.11;g.strokeStyle='#211d3a';g.stroke();
     g.beginPath();g.arc(x,y,r,-Math.PI/2,-Math.PI/2+Math.PI*2*bar.progress);g.lineWidth=t*.08;g.strokeStyle='#4fd67a';g.stroke();

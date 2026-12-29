@@ -146,7 +146,7 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
       const shape=new Set(order.slice(level)),fill=patternOf(ref);if(!fill)return;
       const loops=outlines(W,H,(x,y)=>shape.has(grid[y*W+x]),curved.at);
       g.save();traceLoops(g,loops,t);feather(g,fill,t);
-      if(level===0&&sea){foam(loops);traceLoops(g,loops,t);}
+      if(level===0&&sea&&(!project.settings?.shoreArt||project.settings.shoreArt.foam)){foam(loops);traceLoops(g,loops,t);}
       g.fillStyle=fill;g.fill();g.restore();
     });
   }

@@ -2,7 +2,9 @@
  *  in map pixels. While the drawing moves to Phaser in stages, each layer still painted in 2D comes
  *  in as a picture; a native layer replaces its picture without touching the camera or the input. */
 import Phaser from 'phaser';
-import type {WorldItem,Band} from './world-items.ts';
+import type {WorldItem,Band,Mark} from './world-items.ts';
+import {stagePen,SkyScene,type StagePen,type RainState} from './stage-fx.ts';
+import type {Picture as Art} from './pen.ts';
 
 export type StageLayer={name:string;blend?:'multiply'|'add';/** Where it sits among the bands of the world. */ depth?:number};
 /** Room between bands for the y of every thing inside one. */
@@ -18,7 +20,19 @@ export type MapStage={
   paint(name:string,picture:HTMLCanvasElement,area:Area,version:string|number):void;
   show(name:string,visible:boolean):void;
   /** Everything standing on the map; what is not listed any more leaves the screen. */
-  world(items:readonly WorldItem[]):void;
+  world(items:readonly WorldItem[],group?:string):void;
+  /** Names, balloons and bars, always readable over the night and the rain. */
+  marks(marks:readonly Mark[]):void;
+  /** Stops and resumes what the screen animates by itself. */
+  freeze(still:boolean):void;
+  /** Where effects draw: `air` over the night (fireflies, leaves), `fx` for what happens (loot, fishing, bolt). */
+  pen(layer:'air'|'fx'):StagePen|undefined;
+  /** A shower, with how strong it is now; without a state it is over. */
+  rain(source:object,state?:RainState):void;
+  flash(strength:number):void;
+  shake(strength:number):void;
+  /** 0 by day, 1 in the dead of night: the edges of the screen close in. */
+  vignette(amount:number):void;
   /** Places the camera: `box` is where the whole map sits on the view, in CSS pixels. */
   camera(box:{left:number;top:number;width:number},view:{w:number;h:number},mapTiles:number,tileSize:number):void;
   destroy():void;
@@ -30,14 +44,47 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
   const pictures=new Map<string,Picture>(),hidden=new Set<string>();
   let scene:Phaser.Scene|undefined,tile=32,count=0;
   /** One object per thing on the map, and one texture per sheet or canvas. */
-  const things=new Map<string,{image:Phaser.GameObjects.Image;texture:string;frame:string}>();
-  const sheets=new Map<HTMLImageElement|HTMLCanvasElement,{key:string;w:number;h:number;version:string|number|undefined;users:number;keep:boolean}>();
-  const textureOf=(item:WorldItem)=>{
+  const things=new Map<string,{image:Phaser.GameObjects.Sprite;texture:string;frame:string;group:string}>();
+  const signs=new Map<string,{box:Phaser.GameObjects.Container;sign:string}>();
+  let sharp=1,still=false;
+  const sheets=new Map<HTMLImageElement|HTMLCanvasElement,{key:string;w:number;h:number;version:string|number|undefined;users:Set<string>;keep:boolean}>();
+  const textureOf=(item:WorldItem,group:string)=>{
     const source=item.picture;let t=sheets.get(source);
     if(t&&(t.w!==source.width||t.h!==source.height)){scene!.textures.remove(t.key);sheets.delete(source);t=undefined;}
-    if(!t){t={key:'thing-'+(++count),w:source.width,h:source.height,version:item.version,users:0,keep:!!item.keep};scene!.textures.addImage(t.key,source as HTMLImageElement);sheets.set(source,t);}
+    if(!t){t={key:'thing-'+(++count),w:source.width,h:source.height,version:item.version,users:new Set(),keep:!!item.keep};scene!.textures.addImage(t.key,source as HTMLImageElement);sheets.set(source,t);}
     else if(t.version!==item.version){t.version=item.version;scene!.textures.get(t.key).source[0].update();}
-    t.users++;return t.key;
+    t.users.add(group);return t.key;
+  };
+  const frameOf=(sheet:Phaser.Textures.Texture,crop:readonly [number,number,number,number])=>{
+    const name=crop.join();if(!sheet.has(name))sheet.add(name,0,...crop as [number,number,number,number]);return name;
+  };
+  const clipOf=(texture:string,play:NonNullable<WorldItem['play']>)=>{
+    const sheet=scene!.textures.get(texture),frames=play.frames.map(f=>frameOf(sheet,f)),key=texture+':'+play.fps+':'+frames.join(';');
+    if(!scene!.anims.exists(key))scene!.anims.create({key,frames:frames.map(frame=>({key:texture,frame})),frameRate:play.fps,repeat:-1});
+    return key;
+  };
+  /** Text stays sharp however close the camera is. */
+  const words=(text:string,y:number,size:number,stroke:boolean)=>scene!.add.text(0,y,text,{fontFamily:'Nunito, system-ui',fontSize:size+'px',fontStyle:'bold',color:stroke?'#ffffff':'#211d3a',
+    ...stroke?{stroke:'#211d3a',strokeThickness:3}:{}}).setOrigin(.5,.5).setResolution(sharp);
+  const sign=(m:Mark)=>{
+    const t=m.tile,size=Math.round(Math.max(9,t*.28)),parts:Phaser.GameObjects.GameObject[]=[],g=scene!.add.graphics();parts.push(g);
+    if(m.radial!==undefined){
+      const r=t*.32;g.fillStyle(0xfff8e7).fillCircle(0,0,r).lineStyle(t*.11,0x211d3a).strokeCircle(0,0,r);
+      g.lineStyle(t*.08,0x4fd67a).beginPath().arc(0,0,r,-Math.PI/2,-Math.PI/2+Math.PI*2*m.radial).strokePath();
+      parts.push(words('🔨',1,Math.round(r*1.05),false));
+    }
+    if(m.name)parts.push(words(m.name,-t*.12,size,true));
+    if(m.badge){
+      const y=-t*.52;g.fillStyle(0xffffff).fillCircle(0,y,t*.27).lineStyle(2,0x211d3a).strokeCircle(0,y,t*.27);
+      const art=m.badge.art;
+      if(art?.complete&&art.naturalWidth){
+        const key=textureOf({picture:art} as WorldItem,'marks');
+        parts.push(scene!.add.image(0,y,key).setDisplaySize(t*.38,t*.38));
+      }else parts.push(words(m.badge.icon,y,Math.round(t*.34),false));
+    }
+    if(m.label)parts.push(words(m.label,-t*.38,size,true));
+    if(m.progress)g.fillStyle(0x211d3a).fillRect(-t*.4,-t*.25,t*.8,5).fillStyle(0x4fd67a).fillRect(-t*.4,-t*.25,t*.8*m.progress,5);
+    return scene!.add.container(0,0,parts).setDepth(bandDepth(8.5));
   };
   class MapScene extends Phaser.Scene{
     create(){scene=this;this.cameras.main.setOrigin(0,0);onReady();}
@@ -46,9 +93,29 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     scale:{mode:Phaser.Scale.NONE},audio:{noAudio:true},
     // Mouse, touch, keys and controller are read by the page: the HUD on top is HTML.
     input:{keyboard:false,mouse:false,touch:false,gamepad:false},scene:MapScene});
+  const sky=new SkyScene(),pens=new Map<string,StagePen>();
+  let vignette:Phaser.Filters.Vignette|undefined;
   const fit=(p:Picture)=>p.image.setPosition(p.area.x*tile,p.area.y*tile).setDisplaySize(p.area.w*tile,p.area.h*tile).setVisible(p.visible);
   return {
     get ready(){return !!scene;},
+    pen(layer){
+      if(!scene)return;
+      let p=pens.get(layer);
+      if(!p){
+        const group='pen-'+layer;
+        p=stagePen(scene,bandDepth(layer==='air'?8:8.7),(picture:Art)=>textureOf({picture,keep:true} as WorldItem,group),(key,crop)=>frameOf(scene!.textures.get(key),crop));
+        pens.set(layer,p);
+      }
+      return p;
+    },
+    rain(source,state){if(!scene)return;if(!game.scene.getScene('sky'))game.scene.add('sky',sky,true);sky.rain(source,state);},
+    flash(strength){sky.flash(strength);},
+    shake(strength){scene?.cameras.main.shake(600,strength);},
+    vignette(amount){
+      if(!scene||game.renderer.type!==Phaser.WEBGL)return;
+      vignette??=scene.cameras.main.filters.external.addVignette(.5,.5,.9,0,0x060c2c);
+      vignette.strength=.35*amount;vignette.active=amount>0;
+    },
     paint(name,source,area,version){
       if(!scene||!source.width||!source.height)return;
       let p=pictures.get(name);
@@ -70,27 +137,53 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       if(visible)hidden.delete(name);else hidden.add(name);
       const p=pictures.get(name);if(p&&p.visible!==visible){p.visible=visible;p.image.setVisible(visible);}
     },
-    world(items){
+    world(items,group='world'){
       if(!scene)return;
       const listed=new Set<string>();
-      for(const t of sheets.values())t.users=0;
+      for(const t of sheets.values())t.users.delete(group);
       items.forEach((item,order)=>{
         if(!item.picture.width||!item.picture.height)return;
-        const texture=textureOf(item),sheet=scene!.textures.get(texture);
-        const frame=item.crop?item.crop.join():'__BASE';
-        if(item.crop&&!sheet.has(frame))sheet.add(frame,0,...item.crop as [number,number,number,number]);
-        let thing=things.get(item.key);
-        if(!thing){thing={image:scene!.add.image(0,0,texture,frame),texture,frame};things.set(item.key,thing);}
-        else if(thing.texture!==texture||thing.frame!==frame){thing.image.setTexture(texture,frame);Object.assign(thing,{texture,frame});}
+        const texture=textureOf(item,group),sheet=scene!.textures.get(texture);
+        const frame=item.crop?frameOf(sheet,item.crop):'__BASE';
+        const id=group+'|'+item.key;
+        let thing=things.get(id);
+        if(!thing){thing={image:scene!.add.sprite(0,0,texture,frame),texture,frame,group};things.set(id,thing);}
+        const image=thing.image;
+        if(item.play){
+          const key=clipOf(texture,item.play);
+          if(image.anims.getName()!==key||!image.anims.isPlaying){image.play(key);if(still)image.anims.pause();}
+          Object.assign(thing,{texture,frame:''});
+        }else if(thing.texture!==texture||thing.frame!==frame){image.anims.stop();image.setTexture(texture,frame);Object.assign(thing,{texture,frame});}
         const pivot=item.pivot??[item.x,item.y];
-        thing.image.setOrigin((pivot[0]-item.x)/item.w,(pivot[1]-item.y)/item.h).setPosition(pivot[0],pivot[1]).setDisplaySize(item.w,item.h)
-          .setRotation(item.angle??0).setAlpha(item.alpha??1).setDepth(bands[item.band]*BAND+item.depth+order*1e-5);
-        listed.add(item.key);
+        image.setOrigin((pivot[0]-item.x)/item.w,(pivot[1]-item.y)/item.h).setPosition(pivot[0],pivot[1]).setDisplaySize(item.w,item.h)
+          .setRotation(item.angle??0).setAlpha(item.alpha??1).setFlipX(!!item.flip).setDepth(bands[item.band]*BAND+item.depth+order*1e-5);
+        if(item.flash)image.setTint(0x777766).setTintMode(Phaser.TintModes.ADD);else if(image.tintMode===Phaser.TintModes.ADD)image.clearTint();
+        listed.add(id);
       });
-      for(const [key,thing] of things)if(!listed.has(key)){thing.image.destroy();things.delete(key);}
+      for(const [id,thing] of things)if(thing.group===group&&!listed.has(id)){thing.image.destroy();things.delete(id);}
       // Sheets stay (they come back when the view does), and so do kept canvases until whoever
       // painted them empties them; the other canvases that left take their texture.
-      for(const [source,t] of sheets)if(!t.users&&source instanceof HTMLCanvasElement&&(!t.keep||!source.width)){scene.textures.remove(t.key);sheets.delete(source);}
+      for(const [source,t] of sheets)if(!t.users.size&&source instanceof HTMLCanvasElement&&(!t.keep||!source.width)){scene.textures.remove(t.key);sheets.delete(source);}
+    },
+    marks(list){
+      if(!scene)return;
+      const listed=new Set<string>();
+      for(const m of list){
+        listed.add(m.key);
+        const state=JSON.stringify([m.tile,m.name,m.label,m.progress,m.radial,m.badge?.icon,m.badge?.art?.complete&&m.badge.art.src.slice(-48)]);
+        let s=signs.get(m.key);
+        if(!s||s.sign!==state){
+          const grown=!!m.badge&&!s;s?.box.destroy();s={box:sign(m),sign:state};signs.set(m.key,s);
+          // A new balloon pops up instead of appearing from nothing.
+          if(grown){s.box.setScale(.3);scene.tweens.add({targets:s.box,scale:1,duration:220,ease:'Back.easeOut'});}
+        }
+        s.box.setPosition(m.x,m.y);
+      }
+      for(const [key,s] of signs)if(!listed.has(key)){s.box.destroy();signs.delete(key);}
+    },
+    freeze(value){
+      if(still===value)return;still=value;
+      for(const t of things.values())if(value)t.image.anims.pause();else t.image.anims.resume();
     },
     camera(box,view,mapTiles,tileSize){
       if(!scene||!view.w||!view.h||!box.width)return;
@@ -100,7 +193,9 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       if(game.scale.width!==w||game.scale.height!==h)game.scale.resize(w,h);
       const zoom=box.width/(mapTiles*tileSize),camera=scene.cameras.main;
       camera.setViewport(0,0,w,h).setZoom(zoom*ratio).setScroll(-box.left/zoom,-box.top/zoom);
+      const fine=Math.min(4,Math.max(1,Math.ceil(zoom*ratio*2)/2));
+      if(fine!==sharp){sharp=fine;for(const s of signs.values())for(const o of s.box.list)if(o instanceof Phaser.GameObjects.Text)o.setResolution(fine);}
     },
-    destroy(){scene=undefined;pictures.clear();things.clear();sheets.clear();game.destroy(true);host.remove();}
+    destroy(){scene=undefined;pens.clear();pictures.clear();things.clear();sheets.clear();signs.clear();game.destroy(true);host.remove();}
   };
 }

@@ -108,12 +108,11 @@ function hudControls():Controls{
 }
 /** The speech balloon; important talk gets a small red dot. */
 const talkBadge=(p:HudPerson,size:number,cls='')=>span('gh-badge'+cls+(p.important?' important':''),icon('chat',size));
-const workRing=(work:NonNullable<HudPerson['work']>)=>span('gh-work',work.image?el('img',{src:work.image,alt:''}):span('',work.icon));
 const mood=(p:HudPerson)=>(p.condition?p.condition.mood<.45:p.needs.some(n=>n.value/n.max<.25))?'meh' as const:'happy' as const;
 
 export function mountHud(parent:HTMLElement,host:HudHost){
   const askRename=(id:string,current:string)=>{if(!host.rename)return;const next=prompt('Nome do morador',current);if(next!==null){host.rename(id,next);drawn='';render();}};
-  const root=div('gh'),tags=div('gh-tags'),stage=div('gh-stage');root.append(tags,stage);parent.append(root);
+  const root=div('gh'),stage=div('gh-stage');root.append(stage);parent.append(root);
   const top=div('gh-top'),bars=div('gh-bars'),card=div('gh-card'),banner=div('gh-banner'),confirm=div('gh-confirm'),layer=div('gh-layer');
   stage.append(top,card,banner,confirm,bars,layer);
   applyColors(root,host.colors);
@@ -139,8 +138,12 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   };
   /** Presenting is always this small round button with the parcel icon. */
   const giftButton=(onclick:()=>void,cls='')=>button('gh-giftbtn'+cls,'Presentear',onclick,icon('gift',22));
+  /** The project's own art for a currency; without it, the drawn coin or shell. */
+  const coinOf=(c:{id:string;name:string;icon:string;image?:string}|undefined)=>{const mark=span('gh-cur');
+    if(c?.image)mark.append(el('img',{src:c.image,alt:c.name,draggable:false}));else if(c?.id==='shells')mark.innerHTML=shell;else if(c?.id==='coins')mark.innerHTML=coin;else mark.textContent=c?.icon??'';
+    return mark;};
   /** A price shows the coin it is paid in. */
-  const money=(value:number)=>{const s=span('gh-price'),mark=span('');mark.innerHTML=host.economy.currencies[0]?.id==='shells'?shell:coin;s.append(mark,String(value));return s;};
+  const money=(value:number)=>{const s=span('gh-price');s.append(coinOf(host.economy.currencies[0]),String(value));return s;};
   const sellButton=(id:string,count:number,price:number)=>{
     const n=units('item:'+id,count);
     return button('gh-pill yellow',`Vender por ${n*price}`,()=>guard(()=>{host.sell('inventory',id,n);qtyKey='';}),'Vender ',money(n*price));
@@ -411,9 +414,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       return windowBox(deal.title,
         tabs([['buy','Comprar'],['sell','Vender'],['home','Casa']],shopTab,id=>{shopTab=id;chosen=0;notice='';}),
         div('gh-split',
-          div('gh-left',div('gh-between',span('',currency.name),span('',String(coins))),
+          div('gh-left',div('gh-between',span('',currency.name),span('gh-price',coinOf(currency),String(coins))),
             el('div',{className:'gh-grid',style:'gap:10px'},...HOUSE_ITEMS.map((i,n)=>{const b=button('gh-cell'+(i===pick?' picked':''),`${i.name} — ${i.price}`,()=>{chosen=n;notice='';render();},itemThumb(i.id),span('gh-n',String(i.price)));b.dataset.key='home:'+i.id;return b;}))),
-          div('gh-detail',itemThumb(pick.id),span('gh-name',pick.name),div('gh-line',span('gh-dot'),`${pick.price} ${currency.name}`),coins<pick.price?off(pay):pay,
+          div('gh-detail',itemThumb(pick.id),span('gh-name',pick.name),div('gh-line',coinOf(currency),`${pick.price} ${currency.name}`),coins<pick.price?off(pay):pay,
             div('gh-line small',coins<pick.price?'Dinheiro insuficiente':`Você tem ${have} no Inventário`))));
     }
     const money=store.money[deal.currency]??0,selling=shopTab==='sell';
@@ -425,21 +428,21 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       if(!total)return [span('gh-line','Nada para vender.')];
       if(selling){
         const [id,n]=mine[chosen],it=item(id);
-        return [itemArt(it.id,true),span('gh-name',it.name),div('gh-line',`${n} unidades · `,span('gh-dot'),String(it.price)),
+        return [itemArt(it.id,true),span('gh-name',it.name),div('gh-line',`${n} unidades · `,coinOf(currency),String(it.price)),
           div('gh-sell',stepper('item:'+id,n),sellButton(id,n,it.price!))];
       }
       const offer=deal.offers[chosen],it=item(offer.item),fits=(s:Side)=>(store[s][offer.item]??0)>0||slotsUsed(store[s])<host.economy[s].slots;
       const to:Side=fits('inventory')?'inventory':'warehouse';
       const pay=button('gh-pill yellow',to==='inventory'?'Comprar':'Comprar para o Armazém',()=>guard(()=>host.buy(deal.currency,offer,to)));
       return [itemArt(it.id,true),span('gh-name',offer.name+(offer.count>1?' ×'+offer.count:'')),
-        div('gh-line',span('gh-dot'),`${offer.price} ${currency.name}`),
+        div('gh-line',coinOf(currency),`${offer.price} ${currency.name}`),
         money<offer.price||!fits(to)?off(pay):pay,
         div('gh-line small',money<offer.price?'Dinheiro insuficiente':`Você tem ${store.inventory[offer.item]??0} no Inventário`)];
     };
     return windowBox(deal.title,
       buysToo?tabs([['buy','Comprar'],['sell','Vender'],...(host.houses?[['home','Casa'] as [string,string]]:[])],shopTab,id=>{shopTab=id;chosen=0;notice='';}):null,
       div('gh-split',
-        div('gh-left',div('gh-between',span('',currency.name),span('',String(money))),
+        div('gh-left',div('gh-between',span('',currency.name),span('gh-price',coinOf(currency),String(money))),
           el('div',{className:'gh-grid',style:'gap:10px'},...cells,...Array.from({length:Math.max(0,24-cells.length)},()=>span('gh-cell empty')))),
         div('gh-detail',...detail())));
   };
@@ -493,7 +496,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(active&&layer.contains(active))focusKey=active.dataset.key??active.getAttribute('aria-label')??'';
     const speedButton=(name:'pause'|'play'|'fast',label:string,on:boolean,fn:()=>void)=>button('gh-speed'+(on?' on':''),label,()=>{fn();render();},icon(name,18));
     top.replaceChildren(
-      div('gh-money',...host.economy.currencies.map(c=>{const s=span('gh-coin');s.title=c.name;const mark=span('');if(c.id==='coins')mark.innerHTML=coin;else if(c.id==='shells')mark.innerHTML=shell;else mark.textContent=c.icon;const p=purse(c.id,store.money[c.id]??0);p.text=document.createTextNode(String(p.shown));p.pill=s;s.append(mark,p.text);return s;})),
+      div('gh-money',...host.economy.currencies.map(c=>{const s=span('gh-coin');s.title=c.name;const mark=coinOf(c),p=purse(c.id,store.money[c.id]??0);p.text=document.createTextNode(String(p.shown));p.pill=s;s.append(mark,p.text);return s;})),
       div('gh-clock',span('',`Dia ${day} · ${time}${sky?' '+sky:''}`),
         speedButton('pause','Pausar',host.paused(),()=>host.togglePause()),
         speedButton('play','Velocidade normal',!host.paused()&&host.speed()===0,()=>host.setSpeed(0)),
@@ -546,8 +549,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     }else layer.replaceChildren();
     frame();
   };
-  /** Follows the characters: called every drawn frame. */
-  const marks=new Map<string,HTMLElement>();
+  /** Follows the selected character: called every drawn frame. */
   let wasBlocked=false;
   const frame=()=>{
     countMoney();
@@ -558,31 +560,12 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     scale=fit.scale;const w=fit.width*scale,h=fit.height*scale;
     placeTools();
     builder?.frame(!!screen);bars.hidden=!!builder?.active()||!!decorating;if(builder?.active())card.hidden=true;
-    const list=host.people(),selected=host.selected(),seen=new Set<string>(),{showNames}=playerPrefs(),hovered=host.hovered?.();
-    for(const p of list){
-      const at=host.anchor(p.id);if(!at)continue;
-      seen.add(p.id);
-      let tag=marks.get(p.id);
-      if(!tag){tag=div('gh-tag');marks.set(p.id,tag);tags.append(tag);}
-      const kind=(p.id===selected?'sel':'')+(p.talks?'talk':'')+(p.important?'!':'')+(p.work?'work'+(p.work.image??p.work.icon):'');
-      if(tag.dataset.kind!==kind+p.name){tag.dataset.kind=kind+p.name;tag.replaceChildren(div('gh-label',p.work?workRing(p.work):p.talks&&p.id!==selected?talkBadge(p,18,' big'):null,span('gh-tagname',p.name),p.id===selected?span('gh-pointer'):null));}
-      // The star sits beside the head, never in place of a balloon.
-      let star=tag.querySelector<HTMLButtonElement>('.gh-star');
-      if(p.points&&!star){star=button('gh-star',`${p.name}: pontos para gastar`,()=>open('person',p.id),'⭐');tag.append(star);}
-      else if(!p.points)star?.remove();
-      // Balloons and alerts stay; the name waits for the pointer or a selection.
-      tag.classList.toggle('named',showNames||p.id===selected||p.id===hovered);
-      if(p.work)tag.querySelector<HTMLElement>('.gh-work')?.style.setProperty('--p',String(p.work.progress));
-      tag.style.transform=`translate(${at.x+at.cell/2}px,${at.y}px)`;
-      tag.style.setProperty('--cell',at.cell+'px');tag.style.setProperty('--s',String(scale));
-      if(p.id===selected&&!card.hidden){
-        const x=(at.x+at.cell)/scale+18,y=at.y/scale-70,width=268;
-        card.style.left=Math.max(12,x+width>w/scale-12?at.x/scale-width-18:x)+'px';
+    const selected=host.selected(),at=selected&&!card.hidden?host.anchor(selected):undefined;
+    if(at){
+        const x=(at.x+at.cell)/scale+44,y=at.y/scale-70,width=268;
+        card.style.left=Math.max(12,x+width>w/scale-12?at.x/scale-width-44:x)+'px';
         card.style.top=Math.max(84,Math.min(h/scale-320,y))+'px';
-      }
     }
-    for(const [id,tag] of marks)if(!seen.has(id)){tag.remove();marks.delete(id);}
-    tags.hidden=!!screen;
   };
   // Controller and arrows: jump to the nearest button in that direction.
   const steer=(dx:number,dy:number)=>{
@@ -684,6 +667,10 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     giving:()=>giving||undefined,
     finishPlacement(){placing='';giving='';render();},
     orderAgent:()=>ordering||undefined,
+    /** A window covers the map: nothing should float over it. */
+    covering:()=>!!screen,
+    /** Opens a resident's sheet, from the star beside them. */
+    showPerson(id:string){open('person',id);},
     /** Ordering a resident onto an empty house: ask before giving it, since it cannot be undone. */
     offerHouse(site:string,agent:string){ordering='';orderOptions=[];orderStatus='';open('house',site);askOwner(agent);drawn='';render();},
     chooseRest(run:(id:string)=>void){restPick=run;open('rest');},

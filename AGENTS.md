@@ -3,6 +3,12 @@
 ## Propósito
 O usuário dirige a criação; a IA programa apenas o que ainda não é possível montar com ferramentas. O criador não deve precisar escrever código. Foco humano: cenário, narrativa, eventos, arte, personagens e regras de design.
 
+## Jogos Phaser (regra do criador)
+- O FreeDOM gera jogos Phaser. Tudo que o jogador vê ou ouve no jogo é programado para Phaser.
+- Antes de programar, aproveitar o que o Phaser e o FreeDOM já têm (mapa, câmera, sprites, animações, partículas, tweens, filtros, diálogos); sugerir ao criador recursos do Phaser que melhorem visual e som.
+- Canvas 2D é só apoio: ferramentas do editor (pintar mapa, editar sprites, miniaturas), texturas entregues ao Phaser e painéis da interface. Não criar recurso de jogo desenhado só em canvas.
+- Testar no jogo (TESTAR no Studio e `play.html`), que usa a mesma tela Phaser. O que ainda falta migrar: `docs/MIGRACAO-PHASER.md`.
+
 ## Roteamento mínimo
 1. Ler README.md, docs/ARCHITECTURE.md e docs/ROADMAP.md.
 2. Identificar o domínio no índice em docs/ARCHITECTURE.md.

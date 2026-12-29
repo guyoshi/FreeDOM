@@ -1,16 +1,24 @@
 /** Deterministic presentation clock and grid-ray shadow geometry; no renderer dependencies. */
 export type Vec={x:number;y:number};
 const wrap=(n:number,m:number)=>((n%m)+m)%m;
-const stops:[number,string][]=[[0,'#354667'],[5,'#465472'],[7,'#e8b58c'],[10,'#ffffff'],[16,'#ffffff'],[19,'#efa477'],[21,'#455477'],[24,'#354667']];
+const stops:[number,string][]=[[0,'#102660'],[5,'#22387c'],[7,'#e8b58c'],[10,'#ffffff'],[16,'#ffffff'],[19,'#efa477'],[21,'#263d82'],[24,'#102660']];
 /** When the sun comes up and goes down; without it, the classic 6h and 19h. */
 export type SunHours={dawn?:number;dusk?:number};
 export function daylight(hour:number,sun?:SunHours):string{
  const h=wrap(hour,24),d=sun?.dawn,k=sun?.dusk;
- const set:[number,string][]|undefined=d===undefined||k===undefined?undefined:[[0,'#354667'],[d-.75,'#465472'],[d+.75,'#e8b58c'],[d+3,'#ffffff'],[k-3,'#ffffff'],[k-.75,'#efa477'],[k+.75,'#455477'],[24,'#354667']];
+ const set:[number,string][]|undefined=d===undefined||k===undefined?undefined:[[0,'#102660'],[d-.75,'#22387c'],[d+.75,'#e8b58c'],[d+3,'#ffffff'],[k-3,'#ffffff'],[k-.75,'#efa477'],[k+.75,'#263d82'],[24,'#102660']];
  const list=set??stops;let i=0;while(i<list.length-2&&h>=list[i+1][0])i++;
  const [a,c1]=list[i],[b,c2]=list[i+1],f=(h-a)/(b-a);
  const channels=[1,3,5].map(k=>Math.round(parseInt(c1.slice(k,k+2),16)*(1-f)+parseInt(c2.slice(k,k+2),16)*f).toString(16).padStart(2,'0'));
  return '#'+channels.join('');
+}
+/** Where shadows fall: long to the west in the morning, short at noon, long to the east at the
+ *  end of the day, and faint at night. `dx` from -1 to 1, `length` and `alpha` multiply the base shadow. */
+export function sunShadow(hour:number,sun?:SunHours){
+ const dawn=sun?.dawn??6,dusk=sun?.dusk??19,f=(Math.round(wrap(hour,24)*4)/4-dawn)/(dusk-dawn);
+ if(f<0||f>1)return {dx:0,length:1,alpha:.45};
+ const dx=2*f-1;
+ return {dx,length:1+Math.abs(dx)*.8,alpha:1-Math.abs(dx)*.3};
 }
 export function advanceHour(hour:number,deltaMs:number,dayLengthMs:number){return wrap(hour+Math.max(0,deltaMs)/dayLengthMs*24,24);}
 export class OccluderGrid{

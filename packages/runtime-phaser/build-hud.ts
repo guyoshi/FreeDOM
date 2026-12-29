@@ -20,7 +20,7 @@ export type BuildPiece={id:string;name:string;
   /** Which tab lists it, when the shape alone does not say. */
   tab?:'fabricacao'|'estruturas'|'decoracao';cost:{item:string;count:number}[];
   /** Cell of the piece's sheet shown on its card. */
-  art?:{src:string;x:number;y:number;columns:number;rows:number}};
+  art?:{src:string;x:number;y:number;w?:number;h?:number;columns:number;rows:number}};
 export type BuildHost={
   pieces?:()=>BuildPiece[];
   checkPiece?:(piece:string,at:Cell)=>string;placePiece?:(piece:string,at:Cell)=>void;
@@ -83,7 +83,9 @@ export function createBuildUi(d:Deps){
     drawn='';render();
   };
   const pieceArt=(p:BuildPiece)=>{const a=p.art;if(!a)return span('bh-big','🚧');const s=span('bh-piece');
-    s.setAttribute('style',`background-image:url(${a.src});background-size:${a.columns*100}% ${a.rows*100}%;background-position:${a.x/(a.columns-1)*100}% ${a.y/(a.rows-1)*100}%`);return s;};
+    // A tall or wide piece covers more than one cell of its sheet: show all of it, in its own proportion.
+    const w=a.w??1,h=a.h??1,at=(v:number,all:number)=>all>0?v/all*100:0;
+    s.setAttribute('style',`background-image:url(${a.src});background-size:${a.columns/w*100}% ${a.rows/h*100}%;background-position:${at(a.x,a.columns-w)}% ${at(a.y,a.rows-h)}%${w===h?'':`;width:auto;aspect-ratio:${w}/${h}`}`);return s;};
   const openMenu=()=>{d.clear();mode='menu';notice='';drawn='';
     // Open on a tab that has something to build.
     if(!entries(tab).length)tab=CATEGORIES.find(([id])=>entries(id).length)?.[0]??tab;

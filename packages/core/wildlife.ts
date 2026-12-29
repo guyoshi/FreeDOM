@@ -164,7 +164,7 @@ export function createWildlife(){
       }
       bursts=bursts.filter(b=>s.time-b.at>=0&&s.time-b.at<BURST);
       for(const [n,b] of bursts.entries()){
-        const k=kinds.find(x=>x.id===b.id);if(!k)continue;
+        const k=kinds.find(x=>x.id===b.id);if(!k||(s.raining&&!k.rain))continue;
         const age=s.time-b.at,up=SHY[k.behavior]?.up??0,turn=b.seed*Math.PI*2,dx=Math.cos(turn)*(up>.5?1.4:1),dy=Math.sin(turn)*.6;
         out.push({kind:k.id,key:'burst:'+n,x:b.x+dx*age,y:b.y+dy*age,lift:up>.5?.3+age*.8:k.behavior==='hop'?Math.abs(Math.sin(age*5))*.4:0,
           frame:frame(k,true,s.time,b.seed),flip:dx<0,alpha:Math.min(1,(BURST-age)/1.2),size:k.size});

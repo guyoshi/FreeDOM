@@ -1,0 +1,13 @@
+/** What the world sounds like at a given moment: pure levels from 0 to 1. */
+import type {SunHours} from './lighting.ts';
+/** 0 by day, 1 by night, with half an hour of each side of dusk and dawn to cross over. */
+export function nightAmount(hour:number,sun?:SunHours){
+  const h=((hour%24)+24)%24,dawn=sun?.dawn??6,dusk=sun?.dusk??19,ramp=(at:number)=>Math.max(0,Math.min(1,h-at+.5));
+  return h<(dawn+dusk)/2?1-ramp(dawn):ramp(dusk);
+}
+export type Near={sea:number;river:number;fire:number};
+export type Soundscape={music:number;crickets:number}&Near;
+/** At night the music gives way to the crickets; rain hushes them. */
+export function soundscape(night:number,raining:boolean,near:Near):Soundscape{
+  return {music:1-night,crickets:night*(raining?.25:1),...near};
+}

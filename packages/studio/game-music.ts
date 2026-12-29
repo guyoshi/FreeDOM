@@ -2,7 +2,9 @@
 import {loadAudioPrefs} from '../core/audio-prefs.ts';
 
 export type MusicTrack={src:string;volume:number;crossfadeMs:number};
-let track:MusicTrack|undefined,voices:HTMLAudioElement[]=[],timer:ReturnType<typeof setInterval>|undefined,stopping:ReturnType<typeof setTimeout>|undefined;
+let track:MusicTrack|undefined,voices:HTMLAudioElement[]=[],timer:ReturnType<typeof setInterval>|undefined,stopping:ReturnType<typeof setTimeout>|undefined,dim=1;
+/** How much of the music is heard: the night turns it off and the morning brings it back. */
+export function setMusicLevel(value:number){dim=Math.max(0,Math.min(1,value));}
 
 /** Equal-power fade at both ends of a pass, so the overlap of two passes keeps the same loudness. */
 export function fadeGain(at:number,length:number,fade:number){
@@ -14,11 +16,13 @@ function tick(){
   if(!track)return;
   const fade=track.crossfadeMs/1000;
   voices=voices.filter(v=>!v.ended);
+  // Silent means stopped: the track carries on from here in the morning.
+  if(dim<=0){for(const v of voices)v.pause();return;}
   const last=voices.at(-1);
   if(!last||voices.length<2&&last.duration>0&&last.duration-last.currentTime<=fade){
     const next=new Audio(track.src);next.volume=0;voices.push(next);
   }
-  const prefs=loadAudioPrefs(localStorage),level=track.volume*prefs.master*prefs.music;
+  const prefs=loadAudioPrefs(localStorage),level=track.volume*prefs.master*prefs.music*dim;
   for(const v of voices){
     v.volume=level*fadeGain(v.currentTime,v.duration,fade);
     // Browsers refuse sound before the first click: try again on the next tick.

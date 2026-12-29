@@ -6,6 +6,8 @@ import {propBounds} from '../core/tileset-pack.ts';
 import {createWildlife} from '../core/wildlife.ts';
 import {hasNest} from '../core/nature.ts';
 import type {Project,Scene} from '../core/model.ts';
+import type {WorldItem} from '../runtime-phaser/world-items.ts';
+import type {Pen} from '../runtime-phaser/pen.ts';
 
 export type Glow={x:number;y:number;color:string;sparkle?:boolean};
 /** A horizontal strip of frames. */
@@ -18,7 +20,8 @@ export type AirState={
   /** Where the fish are today. */ spots?:readonly {x:number;y:number}[];
   /** Sheet of an animal named in the settings. */ sheet?:(ref:string)=>Strip|undefined;
   /** Things standing in the water (boats), in cells. */ stormComing?:boolean;afloat?:readonly {x:number;y:number;w:number;h:number}[];
-  /** Visible part, in cells, and canvas pixels per map pixel. */ view:{x:number;y:number;w:number;h:number;scale:number};
+  /** The Phaser screen: animals are listed here, to stand among the things, instead of painted. */ critters?:WorldItem[];
+  /** Visible part, in cells, and canvas pixels per map pixel (used by the 2D view). */ view:{x:number;y:number;w:number;h:number;scale:number};
 };
 /** Seconds that trees go on dripping after the rain. */
 const DRIP=30;
@@ -37,58 +40,50 @@ export function createParticles(){
   /** How far into the hole the ants are, from 0 (out) to 1. */
   let antsIn=0,antsAt=0;
   /** Bees after someone, and ants running from a broken mound. */
-  const alarms=new Map<string,number>(),swarms=new Map<string,number>(),chases=new Map<string,{from:number;until:number;x:number;y:number;dx:number;dy:number;stung:number;sting:()=>void}>(),broken:{x:number;y:number;at:number}[]=[];
+  const swarms=new Map<string,number>(),chases=new Map<string,{from:number;until:number;x:number;y:number;dx:number;dy:number;stung:number;sting:()=>void}>(),broken:{x:number;y:number;at:number}[]=[];
   return {
     swarm(id:string,seconds=8){swarms.set(id,clock+seconds);},
     /** The swarm runs after someone: falls behind, darts in and stings, over and over. */
     chase(id:string,seconds:number,sting:()=>void){swarms.delete(id);chases.set(id,{from:clock,until:clock+seconds,x:NaN,y:0,dx:1,dy:0,stung:0,sting});},
-    /** "!" over someone's head for a moment. */
-    alarm(id:string){alarms.set(id,clock+.9);},
     scatter(x:number,y:number){broken.push({x,y,at:clock});},
     /** A tree came down, a rock broke or a plant was cut: sometimes someone was living there. */
     disturb(x:number,y:number,what:string){
       let luck=hash(x,y,clock);
       for(const h of hiding[what]??[]){if(luck<h.chance){wild.startle(x,y,h.come,clock);return;}luck-=h.chance;}
     },
-    draw(canvas:HTMLCanvasElement,s:AirState,seconds:number){
+    draw(pen:Pen,s:AirState,seconds:number){
       clock+=seconds;
       const raining=s.weather!=='clear';
       if(wet&&!raining)drips=clock+DRIP;
       wet=raining;
-      const t=s.map.tileSize,{view}=s,width=Math.round(view.w*t*view.scale),height=Math.round(view.h*t*view.scale);
-      if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
-      const g=canvas.getContext('2d')!;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,width,height);
-      g.setTransform(view.scale,0,0,view.scale,-view.x*t*view.scale,-view.y*t*view.scale);
-      const dot=(x:number,y:number,r:number,color:string,alpha:number)=>{g.globalAlpha=Math.max(0,Math.min(1,alpha));g.fillStyle=color;g.fillRect((x-r)*t,(y-r)*t,r*2*t,r*2*t);};
-      const halo=(x:number,y:number,r:number,color:string,alpha:number)=>{
-        const light=g.createRadialGradient(x*t,y*t,0,x*t,y*t,r*t);light.addColorStop(0,color);light.addColorStop(1,color+'00');
-        g.globalAlpha=Math.max(0,Math.min(1,alpha));g.fillStyle=light;g.fillRect((x-r)*t,(y-r)*t,r*2*t,r*2*t);
-      };
-      const petal=(x:number,y:number,r:number,turn:number,color:string,alpha:number)=>{
-        g.globalAlpha=Math.max(0,Math.min(1,alpha));g.fillStyle=color;g.beginPath();g.ellipse(x*t,y*t,r*t,r*t*.5,turn,0,Math.PI*2);g.fill();
-      };
+      const t=s.map.tileSize,{view}=s;
+      // Positions are given in cells and handed to the pen in map pixels.
+      const dot=(x:number,y:number,r:number,color:string,alpha:number)=>pen.dot(x*t,y*t,r*t,color,alpha);
+      const halo=(x:number,y:number,r:number,color:string,alpha:number)=>pen.glow(x*t,y*t,r*t,color,alpha);
+      const petal=(x:number,y:number,r:number,turn:number,color:string,alpha:number)=>pen.oval(x*t,y*t,r*t,r*t*.5,turn,color,alpha);
       // Zoomed far out there would be thousands of specks nobody can see.
       const few=view.w*view.h<=2200;
       const defs=new Map((s.project.packs??[]).flatMap(k=>k.props.map(d=>[k.id+':'+d.id,d] as const)));
-      if(few&&s.water)drawWater(g,s,defs,clock);
+      if(few&&s.water)drawWater(pen,s,defs,clock,raining);
       const spot=s.water?.spot;
       if(few&&spot?.complete&&spot.naturalWidth){
-        const size=spot.height,smoothing=g.imageSmoothingEnabled;g.imageSmoothingEnabled=false;g.globalAlpha=s.dark?.7:1;
+        const size=spot.height;
         for(const p of s.spots??[])if(p.x>=view.x-1&&p.y>=view.y-1&&p.x<=view.x+view.w&&p.y<=view.y+view.h)
-          g.drawImage(spot,(Math.floor(clock*6+hash(p.x,p.y)*6)%(spot.naturalWidth/size))*size,0,size,size,(p.x-.15)*t,(p.y-.15)*t,t*1.3,t*1.3);
-        g.imageSmoothingEnabled=smoothing;g.globalAlpha=1;
+          pen.image(spot as HTMLImageElement,[(Math.floor(clock*6+hash(p.x,p.y)*6)%(spot.naturalWidth/size))*size,0,size,size],(p.x-.15)*t,(p.y-.15)*t,t*1.3,t*1.3,s.dark?.7:1);
       }
       const animals=few?s.project.settings?.wildlife:undefined;
       if(animals){
-        const smoothing=g.imageSmoothingEnabled;g.imageSmoothingEnabled=false;
         const sheets=new Map(animals.map(k=>[k.id,k.sheet?s.sheet?.(k.sheet):undefined] as const));
         for(const c of wild.list(animals,{map:s.map,view,time:clock,dark:s.dark,raining,actors:s.actors})){
           const strip=sheets.get(c.kind);if(!strip?.complete||!strip.naturalWidth)continue;
           const size=strip.height,w=c.size*t;
-          g.save();g.globalAlpha=c.alpha*(s.dark?.6:1);g.translate(c.x*t,(c.y-c.lift)*t);if(c.flip)g.scale(-1,1);
-          g.drawImage(strip,c.frame*size,0,size,size,-w/2,-w*.82,w,w);g.restore();
+          if(s.critters){
+            s.critters.push({key:c.kind+':'+c.key,band:c.lift>.25?'over':'standing',depth:c.y*t,x:c.x*t-w/2,y:(c.y-c.lift)*t-w*.82,w,h:w,
+              picture:strip as HTMLImageElement,crop:[c.frame*size,0,size,size],alpha:c.alpha,flip:c.flip});
+            continue;
+          }
+          pen.image(strip as HTMLImageElement,[c.frame*size,0,size,size],c.x*t-w/2,(c.y-c.lift)*t-w*.82,w,w,c.alpha*(s.dark?.6:1),0,c.flip);
         }
-        g.imageSmoothingEnabled=smoothing;g.globalAlpha=1;
       }
       // Groves: the same fireflies, in the same corners, every clear night.
       if(few&&s.dark&&!raining)for(const grove of s.project.settings?.fireflyGroves??[]){
@@ -100,6 +95,12 @@ export function createParticles(){
         }
       }
       for(const l of s.glows)halo(l.x+.5,l.y+.6,.95+.1*Math.sin(clock*1.7+l.x*7+l.y*3),l.color,.6);
+      if(s.dark)for(const p of s.map.packProps??[]){
+        if(p.x<view.x-4||p.y<view.y-4||p.x>view.x+view.w+4||p.y>view.y+view.h+4)continue;
+        const def=defs.get(p.pack+':'+p.prop);if(!def?.glow&&def?.effect!=='fire')continue;
+        const flicker=Math.sin(clock*7+p.x*5)*.5+Math.sin(clock*11.3+p.y*3)*.5;
+        halo(p.x+.5,p.y+(def.effect==='fire'?.5:-.4),(def.effect==='fire'?1.7:1.25)+flicker*.1,def.glowColor??'#ffb45e',.2+flicker*.05);
+      }
       const rules=few?s.project.settings?.particles??[]:[];
       const byProp=new Map<string,string[]>();
       for(const r of rules)for(const ref of r.props)byProp.set(ref,[...byProp.get(ref)??[],r.kind]);
@@ -143,12 +144,14 @@ export function createParticles(){
             const fade=Math.min(1,(drips-clock)/8);
             for(let i=0;i<4;i++){
               const life=(clock*.9+hash(i,p.x,p.y))%1,x=cx+(hash(p.x,i,p.y)-.5)*def.w*.75,y=cy+life*life*(ground-cy);
-              if(life<.9){g.globalAlpha=fade*.85;g.fillStyle='#bfe4ff';g.fillRect(x*t,y*t,t*.035,t*.11);}
-              else{g.globalAlpha=fade*(1-life)*8;g.strokeStyle='#bfe4ff';g.lineWidth=t*.025;g.beginPath();g.ellipse(x*t,ground*t,(life-.9)*t*1.4,(life-.9)*t*.5,0,0,Math.PI*2);g.stroke();}
+              if(life<.9)pen.line([[x*t,y*t],[x*t,(y+.11)*t]],'#bfe4ff',t*.035,fade*.85);
+              else pen.ring(x*t,ground*t,(life-.9)*t*1.4,(life-.9)*t*.5,'#bfe4ff',t*.025,fade*(1-life)*8);
             }
           }
         }
       }
+      // Arriving in the middle of the rain, they are already inside.
+      if(raining&&!antsAt)antsIn=1;
       antsIn=Math.max(0,Math.min(1,antsIn+(s.stormComing?1:-1)*Math.max(0,Math.min(1,clock-antsAt))/8));antsAt=clock;
       const nature=s.project.settings?.nature;
       if(nature&&few){
@@ -168,8 +171,7 @@ export function createParticles(){
           }else if(nest?.complete&&nest.naturalWidth&&nature.nests.trees.includes(p.pack+':'+p.prop)&&hasNest(s.project.id,p.id,nature.nests.percent)){
             const def=defs.get(p.pack+':'+p.prop);if(!def)continue;
             const {left,top}=propBounds(def,p.x,p.y);
-            g.globalAlpha=s.dark?.6:1;g.imageSmoothingEnabled=false;
-            g.drawImage(nest,0,0,nest.height,nest.height,(left+def.w*.5-.3)*t,(top+def.h*.22)*t,t*.7,t*.7);
+            pen.image(nest as HTMLImageElement,[0,0,nest.height,nest.height],(left+def.w*.5-.3)*t,(top+def.h*.22)*t,t*.7,t*.7,s.dark?.6:1);
           }
         }
       }
@@ -197,12 +199,6 @@ export function createParticles(){
           dot(x,y,.035,'#ffd21f',1);dot(x+.03,y,.022,'#2a1c05',1);
         }
       }
-      for(const [id,until] of alarms){
-        const a=s.actors.find(x=>x.id===id);
-        if(clock>until||!a){alarms.delete(id);continue;}
-        g.globalAlpha=1;g.fillStyle='#fff';g.beginPath();g.arc((a.x+.5)*t,(a.y-.75)*t,.24*t,0,Math.PI*2);g.fill();
-        g.fillStyle='#d0261c';g.font=`bold ${Math.round(.4*t)}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText('!',(a.x+.5)*t,(a.y-.73)*t);
-      }
       while(broken.length&&clock-broken[0].at>2.5)broken.shift();
       for(const b of broken){
         const life=(clock-b.at)/2.5;
@@ -222,21 +218,25 @@ export function createParticles(){
       for(const l of s.glows)if(l.sparkle)for(const [n,[dx,dy]] of [[.2,.45],[.8,.35],[.6,.85]].entries()){
         const phase=(clock/1.1+n/3+(l.x*7+l.y*3)%10/10)%1,size=Math.max(0,Math.sin(phase*Math.PI*2))*t*.13;if(size<=0)continue;
         const x=(l.x+dx)*t,y=(l.y+dy)*t;
-        g.globalAlpha=1;g.fillStyle='#fff6b8';g.beginPath();
-        for(let i=0;i<8;i++){const a=i*Math.PI/4,r=i%2?size*.28:size;g.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r);}
-        g.fill();
+        pen.poly(Array.from({length:8},(_,i)=>{const a=i*Math.PI/4,r=i%2?size*.28:size;return [x+Math.cos(a)*r,y+Math.sin(a)*r] as const;}),'#fff6b8',1);
       }
-      g.globalAlpha=1;
     }
   };
 }
 
 const FRAMES=6;
+let glintArt:HTMLCanvasElement|undefined;
+const glint=()=>{
+  if(glintArt)return glintArt;
+  const c=glintArt=document.createElement('canvas');c.width=56;c.height=16;
+  const g=c.getContext('2d')!;g.strokeStyle='#a9dcff';g.lineWidth=3;g.lineCap='round';
+  g.beginPath();g.moveTo(3,10);g.quadraticCurveTo(14,3,26,9);g.quadraticCurveTo(38,14,52,6);g.stroke();
+  return c;
+};
 /** Foam where the sea meets sand and, now and then, a ring on open water. Nothing is kept: both follow the clock. */
-function drawWater(g:CanvasRenderingContext2D,s:AirState,defs:ReadonlyMap<string,Parameters<typeof propBounds>[0]>,clock:number){
+function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof propBounds>[0]>,clock:number,raining:boolean){
   const {map,view}=s,t=map.tileSize,materials=map.materials;if(!materials)return;
   const ready=(i?:Strip)=>i&&i.complete&&i.naturalWidth?i:undefined,foam=ready(s.water?.foam),ripples=ready(s.water?.ripples);
-  if(!foam&&!ripples)return;
   const is=(x:number,y:number,name:string)=>x>=0&&y>=0&&x<map.width&&y<map.height&&!!materials[y*map.width+x]?.endsWith(name);
   const x0=Math.max(0,Math.floor(view.x)-1),y0=Math.max(0,Math.floor(view.y)-1),x1=Math.min(map.width,Math.ceil(view.x+view.w)+1),y1=Math.min(map.height,Math.ceil(view.y+view.h)+1);
   const taken=new Set<number>(),take=(left:number,top:number,w:number,h:number)=>{for(let y=Math.floor(top);y<top+h;y++)for(let x=Math.floor(left);x<left+w;x++)taken.add(y*map.width+x);};
@@ -246,10 +246,8 @@ function drawWater(g:CanvasRenderingContext2D,s:AirState,defs:ReadonlyMap<string
     const {left,top}=propBounds(def,p.x,p.y);take(left,top,def.w,def.h);
   }
   for(const b of s.afloat??[])take(b.x,b.y,b.w,b.h);
-  const smooth=g.imageSmoothingEnabled;g.imageSmoothingEnabled=false;g.globalAlpha=s.dark?.4:.9;
   const stamp=(strip:Strip,frame:number,x:number,y:number,turn:number)=>{
-    const size=strip.height;g.save();g.translate(x*t,y*t);if(turn)g.rotate(turn);
-    g.drawImage(strip,frame*size,0,size,size,-t/2,-t/2,t,t);g.restore();
+    const size=strip.height;pen.image(strip as HTMLImageElement,[frame*size,0,size,size],x*t-t/2,y*t-t/2,t,t,s.dark?.4:.9,turn);
   };
   for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
     const sea=is(x,y,':agua');
@@ -262,10 +260,27 @@ function drawWater(g:CanvasRenderingContext2D,s:AirState,defs:ReadonlyMap<string
       const frame=Math.floor(clock*4+(x+y)*.7)%FRAMES;
       stamp(foam,frame,x+.5+dx*.4,y+.5+dy*.4,turn);
     }
+    // Quiet glints of a lighter blue come and go on the water, drifting a little.
+    if(!shore&&!ripples&&hash(x,y,5)<.07){
+      const h=hash(x,y),light=Math.sin(clock*.9+h*40);
+      if(light>0){
+        const gx=(x+.5+Math.sin(clock*.5+h*9)*.18)*t,gy=(y+.3+hash(y,x)*.4)*t,art=glint();
+        if(s.critters)s.critters.push({key:'glint:'+x+','+y,band:'ground',depth:1,x:gx-t*.35,y:gy-t*.1,w:t*.7,h:t*.2,picture:art,alpha:light*.8});
+        else pen.image(art,undefined,gx-t*.35,gy-t*.1,t*.7,t*.2,light*(s.dark?.3:.8));
+      }
+    }
     if(!shore&&ripples&&hash(x,y,3)<.07){
       const beat=Math.floor(clock*6+hash(x,y)*24)%24;
       if(beat<FRAMES)stamp(ripples,beat,x+.5,y+.5,0);
     }
+    // Rain rings the water; on a quiet day a fish stirs it now and then.
+    const often=raining?.3:.012;
+    if(!shore&&hash(x,y,11)<often){
+      const span=raining?.9:4,turn=clock/span+hash(x,y,13),round=Math.floor(turn),life=(turn-round)*(raining?1:2.2);
+      if(life<1){
+        const cx=(x+.2+hash(round,x,y)*.6)*t,cy=(y+.2+hash(y,round,x)*.6)*t,r=t*(.06+life*(raining?.22:.42));
+        pen.ring(cx,cy,r,r*.45,'#cfeaff',t*.025,(1-life)*(s.dark?.35:.75));
+      }
+    }
   }
-  g.imageSmoothingEnabled=smooth;g.globalAlpha=1;
 }

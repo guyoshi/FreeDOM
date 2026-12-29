@@ -1,9 +1,10 @@
 /** "Testar jogo": play with the keyboard, watch characters work, and optionally give orders. */
+import {watchPaint} from './paint-watch.ts';
 import type {MapPlace} from '../runtime-phaser/map-window.ts';
 import {startGlide,jumps,glide,type Glide} from './motion.ts';
 import {createMapCamera,aim,lookAt as camLook,panBy,zoomAt,ease,mapBox,TILE} from '../runtime-phaser/map-camera.ts';
 import {createWorldDraw} from '../runtime-phaser/world-items.ts';
-import type {WorldDraw} from '../runtime-phaser/world-items.ts';
+import type {WorldDraw,WorldItem} from '../runtime-phaser/world-items.ts';
 import {bandDepth,createMapStage,type MapStage} from '../runtime-phaser/map-stage.ts';
 import {touchGestures,TAP_POINTER} from '../runtime-phaser/touch-gestures.ts';
 import {findRecipe} from '../core/builtin-effects.ts';
@@ -34,6 +35,8 @@ import {createGrowthFx} from './growth-fx.ts';
 import {createBoltFx} from './storm-fx.ts';
 import {chime} from '../runtime-phaser/training-view.ts';
 import {createNeedFx} from './need-fx.ts';
+import {createHeadLayer,type Head,type HeadBubble} from '../runtime-phaser/head-layer.ts';
+import {pickBubble,type Bubble} from '../core/head-stack.ts';
 import {createGameSfx} from './game-sfx.ts';
 import type {PropFx} from './canvas.ts';
 import {drawScene,cellAt,warmScene,imageOf} from './canvas.ts';
@@ -50,8 +53,12 @@ import {screenEffects} from '../runtime-phaser/extensions.ts';
 import {startStorm} from './weather-fx.ts';
 import {introFrame,INTRO} from './intro.ts';
 import {skyColor,isNight} from '../core/weather.ts';
+import {sunShadow} from '../core/lighting.ts';
 import {createTalkFx} from './talk-fx.ts';
 import {createParticles} from './particles.ts';
+import {canvasPen} from '../runtime-phaser/pen.ts';
+import {createAmbience} from './ambience.ts';
+import {nightAmount,soundscape} from '../core/soundscape.ts';
 import {systemsOn} from './systems-view.ts';
 import {controlsOf} from '../core/input.ts';
 import {projectSettings} from '../core/model.ts';
@@ -104,10 +111,12 @@ export function simView(app:App):Node[]{
   const movement=(parallel:boolean)=>movementPort(game!,{parallel,sleep,changed:(id,jump)=>{if(jump)hops.set(id,performance.now()+340);else update();}});
   const world=(parallel:boolean)=>worldPort(game!,{parallel,changed:()=>update()});
   const poses=new Map<string,{name:ActorAnimation;start:number;ms:number}>();
+  /** Emotes asked by events and who is startled: both show in the pile over the head. */
+  const acting=new Map<string,{text:string}>(),scared=new Map<string,number>(),alarm=(id:string)=>scared.set(id,performance.now()+900);
   let saveRequested=false;
   const saveNow=()=>{localStorage.setItem(SAVE,JSON.stringify(game!.save(eventRunner().snapshot())));app.message('Partida salva.');};
   stage.actions={...movement(false),...world(false),
-    emote:(who,emote,ms,signal)=>{game!.actorCell(who);return effects.emote(emotes[emote],()=>stage.head?.(who,''),ms,signal);},
+    emote:async(who,emote,ms,signal)=>{game!.actorCell(who);const shown={text:emotes[emote]};acting.set(who,shown);try{await sleep(ms,signal);}finally{if(acting.get(who)===shown)acting.delete(who);}},
     animateActor:async(who,name,ms,signal)=>{game!.actorCell(who);poses.set(who,{name,start:performance.now(),ms});try{await sleep(ms,signal);}finally{poses.delete(who);}},
     showImage:async(id,source,position,width)=>effects.image(id,source,position,width),clearImage:async id=>effects.clearImage(id),
     saveGame:async()=>{saveRequested=true;},
@@ -212,7 +221,7 @@ export function simView(app:App):Node[]{
   const loot=createCollectFx(id=>({icon:itemIcon(id),image:itemView(id).image}),()=>sounds.play('coletar'));
   const bolt=createBoltFx();
   const growth=createGrowthFx(()=>chime([1320],.05));
-  const need=createNeedFx(id=>({icon:({'need:food':'🍔','need:tired':'💤','need:angry':'💢','need:bag':'🎒'} as Record<string,string>)[id]??itemIcon(id),image:doc.project.economy?.items.find(i=>i.id===id)?.image}));
+  const need=createNeedFx();
   /** What goes in the middle of the ring that fills while someone works. */
   const workOf=(c:ReturnType<Game['characters']>[number])=>{
     if(!c.progress||c.eating||c.site||c.needs)return undefined;
@@ -222,12 +231,14 @@ export function simView(app:App):Node[]{
   /** Hunger and tiredness come before any other balloon. */
   const alertOf=(id:string)=>{
     const c=game!.sim.condition(id);if(!c)return undefined;
-    const icons=[...(c.hungry?['need:food']:[]),...(c.tired||c.resting?['need:tired']:[]),...(c.starving||c.exhausted?['need:angry']:[])];
+    const icons=[...(c.starving||c.exhausted?['need:angry']:[]),...(c.hungry?['need:food']:[]),...(c.tired||c.resting?['need:tired']:[])];
     return icons.length?icons.map(item=>({item,count:1})):undefined;
   };
   const talk=createTalkFx();
   const particles=createParticles();
   let lastList:readonly {id:string;x:number;y:number;moving?:boolean;hidden?:boolean}[]=[],airWait=0;
+  /** Characters as last drawn, for the piles over their heads. */
+  let lastRaw:ReturnType<Game['characters']>=[];
   /** The sheet of a pack prop named in the settings. */
   const sheetOf=(ref?:string)=>{
     const [packId,propId]=ref?.split(':')??[],pack=doc.project.packs?.find(k=>k.id===packId),def=pack?.props.find(d=>d.id===propId),set=pack?.images.find(i=>i.id===def?.image);
@@ -237,9 +248,22 @@ export function simView(app:App):Node[]{
   const airFrame=(seconds:number)=>{
     airWait+=seconds;if(airWait<1/32||!seen||!game)return;
     const passed=paused?0:airWait;airWait=0;
-    if(playerPrefs().quality==='leve'){air.width=air.width;return;}
+    const stagePen=screenStage?.ready?screenStage.pen('air'):undefined;
+    if(playerPrefs().quality==='leve'){air.width=air.width;stagePen?.begin();stagePen?.end();screenStage?.world([],'critters');return;}
     const g=game,art=doc.project.settings?.shoreArt,plan=doc.project.settings?.start?.intro;
-    repaintAir++;particles.draw(air,{sheet:sheetOf,water:{foam:sheetOf(art?.foam),ripples:sheetOf(art?.ripples),spot:sheetOf(art?.spot)},spots:g.fishingSpots(),stormComing:g.stormComing,afloat:plan&&g.mapId===doc.project.scene.id?[{...plan.shore,w:2,h:3}]:undefined,project:doc.project,map:g.map,actors:lastList,glows:g.glows(),dark:isNight(g.hour,doc.project.settings?.sky),weather:g.weather,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);;
+    const critters=screenStage?.ready&&worldDraw?.active?[] as WorldItem[]:undefined;
+    // On the Phaser screen the particles are its own objects; the 2D view paints them on a canvas.
+    let pen=stagePen as Parameters<typeof particles.draw>[0]|undefined;
+    if(pen)stagePen!.begin();
+    else{
+      const width=Math.round(seen.w*g.map.tileSize*seen.scale),height=Math.round(seen.h*g.map.tileSize*seen.scale);
+      if(air.width!==width||air.height!==height){air.width=width;air.height=height;}
+      const on=air.getContext('2d')!;on.setTransform(1,0,0,1,0,0);on.clearRect(0,0,width,height);
+      on.setTransform(seen.scale,0,0,seen.scale,-seen.x*g.map.tileSize*seen.scale,-seen.y*g.map.tileSize*seen.scale);pen=canvasPen(on);repaintAir++;
+    }
+    particles.draw(pen,{critters,sheet:sheetOf,water:{foam:sheetOf(art?.foam),ripples:sheetOf(art?.ripples),spot:sheetOf(art?.spot)},spots:g.fishingSpots(),stormComing:!!intro||g.stormComing,afloat:plan&&g.mapId===doc.project.scene.id?[{...plan.shore,w:2,h:3}]:undefined,project:doc.project,map:g.map,actors:lastList,glows:g.glows(),/* The opening is a stormy night, whatever the game's sky says. */dark:!!intro||isNight(g.hour,doc.project.settings?.sky),weather:intro?'storm':g.weather,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);
+    stagePen?.end();
+    screenStage?.world(critters??[],'critters');
   };
   const propFx:PropFx[]=[];
   let over:Point|undefined;
@@ -307,7 +331,7 @@ export function simView(app:App):Node[]{
     }),...game!.pieces().map(i=>{
       const s=i.placement!.stages[0],gate=i.piece!.shape==='gate',pack=doc.project.packs?.find(q=>q.id===s.pack);
       const single=i.piece!.shape==='single',prop=pack?.props.find(q=>q.id===(single?s.prop:s.prop+(gate?'-h':'-10'))),image=pack?.images.find(q=>q.id===prop?.image);
-      return {id:i.id,name:i.name,single,tab:i.piece!.tab,cost:i.piece!.cost,art:prop&&image?{src:image.src,x:prop.x,y:prop.y,columns:image.columns,rows:image.rows}:undefined};
+      return {id:i.id,name:i.name,single,tab:i.piece!.tab,cost:i.piece!.cost,art:prop&&image?{src:image.src,x:prop.x,y:prop.y,w:prop.w,h:prop.h,columns:image.columns,rows:image.rows}:undefined};
     })],
     checkPiece:(id:string,at:Point)=>game!.pieceProblem(id,at),
     placePiece:(id:string,at:Point)=>{game!.placePiece(id,at);
@@ -337,10 +361,79 @@ export function simView(app:App):Node[]{
       return {x:w.x,y:w.y,crab:sheetOf(doc.project.settings?.shoreArt?.crab),image:set&&imageOf({image:set.src}),source:[(def?.x??0)*size,(def?.y??0)*size,size,size] as [number,number,number,number]};
     }));
   };
-  const draw=(seconds=0,force=true)=>{crabsAtDawn();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),light=sea?'#63708c':ambient||skyNow();if(!sea)rainNow();if(!view)return;const g=game!,list=actors(seconds).map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,view,light,playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy(),need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
-    repaint++;
-    const over=drawScene(surface,doc.project,openGates(g.map,list),{world:screenStage?.ready?worldDraw:undefined,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:undefined,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:!doc.project.economy,selected,held:g.attending??undefined,houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined});fx.draw(over,g,list);/* Name tags and balloons are fixed-size on screen: the count goes above them. */const px=g.map.width*g.map.tileSize/(canvas.clientWidth||g.map.width*g.map.tileSize);loot.draw(over,g.map.tileSize,list,id=>doc.project.economy?(alertOf(id)?84:36)*px:0);growth.draw(over,g.map.tileSize,list);bolt.draw(over,g.map.tileSize);lastList=list;talk.draw(over,g.map.tileSize,list,g.map.width*g.map.tileSize);need.draw(over,g.map.tileSize,list,g.map.width*g.map.tileSize);};
+  const draw=(seconds=0,force=true)=>{crabsAtDawn();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),/* The whole opening, sea and camp, happens at night; afterwards the sky dawns into the game's hour. */light=intro?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow();if(!sea)rainNow();if(!view)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,view,light,playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual)&&!propFx.length)return;drawn=signature;
+    repaint++;surfaceMark.reset();aboveMark.reset();
+    const over=drawScene(surface,doc.project,openGates(g.map,list),{world:screenStage?.ready?worldDraw:undefined,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:undefined,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:false,overheads:false,selected,held:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,sun:doc.project.settings?.sky?.dayNight&&!intro?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(!screenStage?.ready){const pen=canvasPen(over.getContext('2d')!),on=over.getContext('2d')!;on.save();actionFx(pen,list);on.restore();}talk.draw(over,g.map.tileSize);};
   let ambient='',repaint=0,repaintAir=0;
+  const surfaceMark=watchPaint(surface),aboveMark=watchPaint(above);
+  /** What happens to a character: the rod, the loot, the experience and the lightning. */
+  const actionFx=(pen:Parameters<typeof bolt.draw>[0],list:Parameters<typeof loot.draw>[2])=>{
+    const g=game!;fx.draw(pen,g,list);loot.draw(pen,g.map.tileSize,list);growth.draw(pen,g.map.tileSize,list);bolt.draw(pen,g.map.tileSize);
+  };
+  /** On the Phaser screen they move every frame without the scene being painted again. */
+  const effectFrame=()=>{
+    const pen=screenStage?.ready?screenStage.pen('fx'):undefined;if(!pen)return;
+    pen.begin();actionFx(pen,lastList);pen.end();
+  };
+  const ambience=createAmbience();
+  /** Night, crickets, sea, river and fire, as heard from where the camera is. */
+  let near={sea:0,river:0,fire:0},listened=-1e9;
+  const listen=(now:number)=>{
+    const g=game!,map=g.map;if(now-listened<400)return;listened=now;
+    const cx=Math.round(cam.x-.5),cy=Math.round(cam.y-.5),closeness=Math.max(.35,Math.min(1,(cam.zoom-16)/40));
+    const level=(x:number,y:number,reach:number)=>Math.max(0,1-Math.hypot(x-cx,y-cy)/reach)*closeness;
+    near={sea:0,river:0,fire:0};
+    for(let y=Math.max(0,cy-11);y<=Math.min(map.height-1,cy+11);y++)for(let x=Math.max(0,cx-11);x<=Math.min(map.width-1,cx+11);x++){
+      const material=map.materials?.[y*map.width+x];
+      if(material?.endsWith(':agua'))near.sea=Math.max(near.sea,level(x,y,12));
+      else if(material?.endsWith(':rio'))near.river=Math.max(near.river,level(x,y,10));
+    }
+    const fires=new Set((doc.project.packs??[]).flatMap(k=>k.props.filter(d=>d.effect==='fire').map(d=>k.id+':'+d.id)));
+    for(const p of map.packProps??[])if(fires.has(p.pack+':'+p.prop))near.fire=Math.max(near.fire,level(p.x,p.y,8));
+  };
+  const atmosphere=(seconds:number,now:number)=>{
+    const g=game!,rules=doc.project.settings?.sky;
+    // The opening is a storm: no crickets and no music there.
+    const night=intro?0:rules?.dayNight?nightAmount(g.hour,rules):0;
+    screenStage?.vignette(playerPrefs().quality==='leve'?0:intro?1:night);
+    listen(now);
+    ambience.update(seconds,soundscape(night,!intro&&g.weather!=='clear',intro?{sea:.6,river:0,fire:0}:near),paused);
+  };
+  const glyphs:Record<string,string>={'need:food':'🍔','need:tired':'💤','need:angry':'💢','need:bag':'🎒'};
+  const artOf=(id:string)=>({icon:glyphs[id]??itemIcon(id),image:doc.project.economy?.items.find(i=>i.id===id)?.image});
+  const bubbleView=(b:Bubble):HeadBubble=>{
+    switch(b.kind){
+      case 'alert':return {alert:true};
+      case 'talk':return {icons:[{icon:'💬'}],...b.important?{badge:'' as const}:{}};
+      case 'need':return {icons:[artOf(b.item)]};
+      case 'missing':return {icons:b.items.map(artOf),badge:'?'};
+      case 'full':return {icons:[artOf('need:bag')],badge:'✕'};
+      case 'escaped':return {icons:[{icon:'🐟'}],badge:'✕'};
+      case 'work':return {icons:[{icon:b.icon,image:b.image}],progress:b.progress};
+      case 'sleep':return {icons:[{icon:'💤'}]};
+      case 'dots':return {dots:true};
+      default:return {icons:[{icon:b.text}]};
+    }
+  };
+  /** One pile per character, placed again every frame so it follows the camera. */
+  const headFrame=()=>{
+    const g=game!,box=canvas.getBoundingClientRect(),frame=viewport.getBoundingClientRect();
+    heads.hide(!!hud?.covering());if(!box.width||!frame.width)return;
+    const cell=box.width/g.map.width,t=g.map.tileSize,prefs=playerPrefs(),now=performance.now();
+    const hovered=hover&&whoAt(hover.x,hover.y)?.id,chosen=g.attending??(hud?undefined:selected),list:Head[]=[];
+    for(const c of lastRaw){
+      if(c.hidden)continue;
+      const model=g.modelOf(c.id),sprite=model?.sprite,tall=sprite&&model?sprite.frames[0].h*sprite.anchor.y*model.scale/t:.6;
+      const x=box.left-frame.left+(c.x+.5)*cell,feet=box.top-frame.top+(c.y+.5)*cell,talk=g.talkTo(c.id),fish=g.sim.fishing(c.id);
+      if((scared.get(c.id)??0)<=now)scared.delete(c.id);
+      const bubble=pickBubble({scared:scared.has(c.id)||fish?.phase==='reel',emote:acting.get(c.id)?.text,wantsTalk:!!talk?.important,canTalk:!!talk,
+        need:alertOf(c.id)?.map(n=>n.item),missing:(c.needs??need.current(c.id))?.map(n=>n.item),escaped:fx.escaped(c.id),work:workOf(c),daily:c.balloon});
+      const points=g.sim.state().agents[c.id]?.train?.points,name=names().get(c.id)??c.name;
+      list.push({id:c.id,x,feet,top:feet-tall*cell,cell,name:prefs.showNames||c.id===chosen||c.id===hovered?name:undefined,bubble:bubble&&bubbleView(bubble),
+        gains:loot.lines(c.id).map(l=>({key:l.item,text:'+'+l.count,art:artOf(l.item)})),star:hud&&points&&(g.observer||c.id!==g.playerId)?name+': pontos para gastar':undefined});
+    }
+    heads.update(list,Math.max(.6,Math.min(frame.width/1280,frame.height/800))*prefs.uiScale/100);
+  };
   app.repaint=()=>{draw();present();};
   canvas.append(floor,surface,night,air,above);
   /** The part of the map being painted, kept while the screen stays inside it so panning is cheap. */
@@ -372,7 +465,7 @@ export function simView(app:App):Node[]{
   };
   const rainNow=()=>{
     const weather=game!.weather,want=weather==='clear'?'':weather;if(!doc.project.settings?.sky?.weather||want===storm||!canvas.parentElement)return;
-    stopStorm?.();storm=want;stopStorm=want?startStorm(canvas.parentElement,()=>paused,{storm:want==='storm',sky:0}):undefined;
+    stopStorm?.();storm=want;stopStorm=want?startStorm(canvas.parentElement,()=>paused,{storm:want==='storm',sky:0,screen:screenStage}):undefined;
   };
   stage.head=(entityId,speaker)=>{
     const g=game!,who=actors(0).find(c=>entityId?c.id===entityId:c.name===speaker);
@@ -424,7 +517,7 @@ export function simView(app:App):Node[]{
       else if(e.type==='event.trigger')await run(e.eventId,e.owner);
       else if(e.type==='action.effect')void actionEffect(e.effectId,e.entityId);
       else if(e.type==='items.collected'){loot.add(e.entityId,e.at,e.items,e.from);for(const i of e.items)if(i.item==='pedra')particles.disturb(e.at.x,e.at.y,'pedra');else if(game!.map.objects&&doc.project.economy?.items.find(x=>x.id===i.item)?.category==='other')particles.disturb(e.at.x,e.at.y,'planta');log.push((names().get(e.entityId)??e.entityId)+' pegou '+e.items.map(i=>itemName(i.item)+' +'+i.count).join(', '));}
-      else if(e.type==='startle'){hops.set(e.entityId,performance.now()+340);particles.alarm(e.entityId);}
+      else if(e.type==='startle'){hops.set(e.entityId,performance.now()+340);alarm(e.entityId);}
       else if(e.type==='nature.sting'){particles.swarm(e.entityId,2.5);sounds.play('escapou',600);app.message((names().get(e.entityId)??e.entityId)+' levou picada!');log.push('picada');}
       else if(e.type==='nature.swarm'){const who=e.entityId;particles.chase(who,9.5,()=>{hops.set(who,performance.now()+340);sounds.play('escapou',600);});sounds.play('escapou');app.message('As abelhas estão atrás de '+(names().get(e.entityId)??e.entityId)+'!');log.push('colmeia caiu');}
       else if(e.type==='nature.ants'){particles.scatter(e.at.x,e.at.y);log.push('formigueiro destruído');}
@@ -452,8 +545,8 @@ export function simView(app:App):Node[]{
     if(!seen||!game!.strikeDue)return;
     const hit=game!.strike({x:seen.x+seen.w/2,y:seen.y+seen.h/2});if(!hit)return;
     propFx.push({source:hit.source,direction:hit.direction,started:performance.now()+160});
-    bolt.strike(hit.at,canvas.parentElement);particles.disturb(hit.source.x,hit.source.y,'tree');sounds.play('arvore-cai');rumble('raio');
-    for(const id of hit.scared){hops.set(id,performance.now()+340);particles.alarm(id);}
+    bolt.strike(hit.at,canvas.parentElement,screenStage?.ready?screenStage:undefined);particles.disturb(hit.source.x,hit.source.y,'tree');sounds.play('arvore-cai');rumble('raio');
+    for(const id of hit.scared){hops.set(id,performance.now()+340);alarm(id);}
     app.message('⚡ Um raio derrubou uma árvore!');update();
   };
   const step=async()=>{if(!(intro&&!intro.camp)&&!eventRunning()&&!menu.open&&!paused&&!hud?.busy())try{
@@ -509,6 +602,7 @@ export function simView(app:App):Node[]{
     if(!menu.open)menu.showModal();menu.querySelector('button')?.focus();
   };
   listeners=new AbortController();
+  listeners.signal.addEventListener('abort',()=>ambience.stop());
   document.addEventListener('fullscreenchange',()=>{
     if(!document.fullscreenElement&&canvas.isConnected&&!menu.open)openPause();
   },{signal:listeners.signal});
@@ -562,7 +656,7 @@ export function simView(app:App):Node[]{
     const plan=doc.project.settings?.start?.intro;if(!intro||!plan)return false;
     // Paused, the veil steps aside so the pause menu can be used.
     veil.hidden=paused;viewport.classList.toggle('in-intro',!paused);
-    if(!intro.camp&&!stopIntroRain&&viewport.isConnected)stopIntroRain=startStorm(viewport,()=>paused,{storm:true,sky:0,first:1.4});
+    if(!intro.camp&&!stopIntroRain&&viewport.isConnected)stopIntroRain=startStorm(viewport,()=>paused,{storm:true,sky:0,first:1.4,screen:screenStage});
     if(!paused)intro.ms+=seconds*1000;
     let f=introFrame(plan,intro.ms);
     if(f.done){endIntro();return false;}
@@ -587,7 +681,7 @@ export function simView(app:App):Node[]{
       if(!paused&&!intro)parallels?.sync(game!.parallelPages(),now);
       if(!paused&&!intro&&!eventRunning()&&!document.querySelector('dialog[open]')){const due=game!.poll();if(due.length)void handle(due);}
       if(!hud?.orderAgent()||paused||eventRunning()||menu.open)tip.hidden=true;
-      pointerLook();if(!playIntro(seconds))moveCam(seconds);frameCam();draw(seconds,false);airFrame(seconds);present();place();hud?.frame();
+      pointerLook();if(!playIntro(seconds))moveCam(seconds);frameCam();draw(seconds,false);airFrame(seconds);effectFrame();atmosphere(seconds,now);present();place();hud?.frame();headFrame();
       padCursor.frame(seconds,!paused&&!eventRunning()&&!hud?.busy()&&!hud?.build?.placing(),look);
     }
     frame=requestAnimationFrame(loop);
@@ -597,7 +691,7 @@ export function simView(app:App):Node[]{
     const view=seeing();if(!screenStage?.ready||!view||!cam.placed||!seen)return;
     const map=game!.map,area={x:seen.x,y:seen.y,w:seen.w,h:seen.h};
     for(const [name,layer,version] of [['ground',floor,floor.dataset.sign??''],['surface',surface,repaint],['night',night,night.dataset.sign??''],['air',air,repaintAir],['above',above,repaint]] as const){
-      const on=layer.style.display!=='none';screenStage.show(name,on);
+      const on=layer.style.display!=='none'&&!(name==='surface'&&!surfaceMark.painted)&&!(name==='above'&&!aboveMark.painted);screenStage.show(name,on);
       // The area is the one the picture was painted for, kept until it is painted again.
       if(on){const key=version+':'+layer.width+'x'+layer.height;if(key!==sent[name]?.key)sent[name]={key,area};screenStage.paint(name,layer,sent[name].area,key);}
     }
@@ -607,7 +701,8 @@ export function simView(app:App):Node[]{
         const sign=worldDraw.active?layer.dataset.sign??'':'';screenStage.show(name,!!sign);
         if(sign){if(sign!==sent[name]?.key)sent[name]={key:sign,area};screenStage.paint(name,layer,sent[name].area,sign);}
       }
-      if(listedRepaint!==repaint){listedRepaint=repaint;screenStage.world(worldDraw.active?worldDraw.items:[]);}
+      if(listedRepaint!==repaint){listedRepaint=repaint;screenStage.world(worldDraw.active?worldDraw.items:[]);screenStage.marks(worldDraw.active?worldDraw.marks:[]);}
+      screenStage.freeze(paused);
     }
     screenStage.camera(mapBox(cam,view,map),view,map.width,map.tileSize);
   };
@@ -870,6 +965,7 @@ export function simView(app:App):Node[]{
   update();start();frame=requestAnimationFrame(loop);
   if(pending){const id=pending;pending='';queueMicrotask(()=>void run(id));}
   const viewport=h('div',{className:'viewport play-viewport'},canvas);
+  const heads=createHeadLayer(viewport,id=>hud?.showPerson(id));
   // ?vista=canvas shows the old 2D view, to compare while the drawing moves to Phaser.
   if(new URLSearchParams(location.search).get('vista')!=='canvas'){
     try{

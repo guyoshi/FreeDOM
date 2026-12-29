@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {nightAmount,soundscape} from '../packages/core/soundscape.ts';
+import {sunShadow} from '../packages/core/lighting.ts';
+
+const sun={dawn:5.5,dusk:21},none={sea:0,river:0,fire:0};
+test('day turns into night across dusk and back at dawn',()=>{
+  assert.equal(nightAmount(12,sun),0);assert.equal(nightAmount(23,sun),1);assert.equal(nightAmount(2,sun),1);
+  assert.equal(nightAmount(21,sun),.5);assert.equal(nightAmount(5.5,sun),.5);
+});
+test('at night the music is off and the crickets sing, quieter under rain',()=>{
+  assert.deepEqual(soundscape(1,false,none),{music:0,crickets:1,...none});
+  assert.equal(soundscape(1,true,none).crickets,.25);
+  assert.equal(soundscape(0,false,none).music,1);
+});
+test('shadows point west in the morning and east in the evening',()=>{
+  assert.ok(sunShadow(7,sun).dx<0);assert.ok(sunShadow(20,sun).dx>0);assert.ok(sunShadow(13.25,sun).length<1.1);assert.equal(sunShadow(1,sun).dx,0);
+});

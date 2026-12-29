@@ -1,0 +1,82 @@
+/** Effects of the Phaser screen: pooled objects for the pen, rain with particle emitters,
+ *  lightning flash and camera shake, and the night vignette. */
+import Phaser from 'phaser';
+import {colorOf,type Pen,type Picture} from './pen.ts';
+
+export type StagePen=Pen&{begin():void;end():void};
+export function stagePen(scene:Phaser.Scene,depth:number,texture:(picture:Picture)=>string,frame:(key:string,crop:readonly [number,number,number,number])=>string):StagePen{
+  const shapes=scene.add.graphics().setDepth(depth+.2);
+  const pool=<T extends Phaser.GameObjects.GameObject&Phaser.GameObjects.Components.Visible>(make:()=>T)=>{
+    const all:T[]=[];let used=0;
+    return {next(){const o=all[used]??(all[used]=make());used++;o.setVisible(true);return o;},begin(){used=0;},end(){for(let i=used;i<all.length;i++)all[i].setVisible(false);}};
+  };
+  if(!scene.textures.exists('soft-light')){
+    const c=scene.textures.createCanvas('soft-light',64,64)!,light=c.context.createRadialGradient(32,32,0,32,32,32);
+    light.addColorStop(0,'#ffffffff');light.addColorStop(1,'#ffffff00');c.context.fillStyle=light;c.context.fillRect(0,0,64,64);c.refresh();
+  }
+  const glows=pool(()=>scene.add.image(0,0,'soft-light').setDepth(depth+.1).setBlendMode(Phaser.BlendModes.ADD));
+  const images=pool(()=>scene.add.image(0,0,'soft-light').setDepth(depth+.3));
+  const texts=pool(()=>scene.add.text(0,0,'',{fontFamily:'system-ui',color:'#ffffff'}).setOrigin(.5,.5).setDepth(depth+.4).setResolution(2));
+  const fill=(color:string,alpha:number)=>{const c=colorOf(color);shapes.fillStyle(c.rgb,Math.max(0,Math.min(1,alpha*c.alpha)));};
+  const stroke=(color:string,width:number,alpha:number)=>{const c=colorOf(color);shapes.lineStyle(width,c.rgb,Math.max(0,Math.min(1,alpha*c.alpha)));};
+  const path=(points:readonly (readonly [number,number])[])=>{shapes.beginPath();points.forEach(([x,y],i)=>i?shapes.lineTo(x,y):shapes.moveTo(x,y));};
+  return {
+    begin(){shapes.clear();glows.begin();images.begin();texts.begin();},
+    end(){glows.end();images.end();texts.end();},
+    dot(x,y,r,color,alpha=1){fill(color,alpha);shapes.fillRect(x-r,y-r,r*2,r*2);},
+    glow(x,y,r,color,alpha=1){glows.next().setPosition(x,y).setDisplaySize(r*2,r*2).setTint(colorOf(color).rgb).setAlpha(Math.max(0,Math.min(1,alpha)));},
+    oval(x,y,rx,ry,turn,color,alpha=1){fill(color,alpha);shapes.save();shapes.translateCanvas(x,y);if(turn)shapes.rotateCanvas(turn);shapes.fillEllipse(0,0,rx*2,ry*2,12);shapes.restore();},
+    ring(x,y,rx,ry,color,width,alpha=1){stroke(color,width,alpha);shapes.strokeEllipse(x,y,rx*2,ry*2,24);},
+    line(points,color,width,alpha=1){stroke(color,width,alpha);path(points);shapes.strokePath();},
+    poly(points,color,alpha=1){fill(color,alpha);path(points);shapes.closePath();shapes.fillPath();},
+    image(picture,crop,x,y,w,h,alpha=1,angle=0,flip=false){
+      if(!picture.width||!picture.height)return;
+      const key=texture(picture);
+      images.next().setTexture(key,crop?frame(key,crop):'__BASE').setPosition(x+w/2,y+h/2).setDisplaySize(w,h).setAlpha(Math.max(0,Math.min(1,alpha))).setRotation(angle).setFlipX(flip);
+    },
+    text(text,x,y,size,alpha=1){texts.next().setText(text).setFontSize(size).setPosition(x,y).setAlpha(Math.max(0,Math.min(1,alpha)));}
+  };
+}
+
+/** `sky` is how much the rain itself darkens the screen (0 when the world is already tinted). */
+export type RainState={intensity:number;storm:boolean;sky:number;reduced:boolean;paused:boolean};
+/** Screen space above the map: it does not move with the camera. */
+export class SkyScene extends Phaser.Scene{
+  private sources=new Map<object,RainState>();
+  private drops?:Phaser.GameObjects.Particles.ParticleEmitter;
+  private splashes?:Phaser.GameObjects.Particles.ParticleEmitter;
+  private dark?:Phaser.GameObjects.Rectangle;
+  private light?:Phaser.GameObjects.Rectangle;
+  constructor(){super('sky');}
+  create(){
+    const art=(key:string,w:number,h:number,draw:(g:CanvasRenderingContext2D)=>void)=>{const c=this.textures.createCanvas(key,w,h)!;draw(c.context);c.refresh();};
+    art('rain-drop',8,28,g=>{g.strokeStyle='#bed7ff';g.lineWidth=1.8;g.beginPath();g.moveTo(6,1);g.lineTo(2,27);g.stroke();});
+    art('rain-splash',24,10,g=>{g.strokeStyle='#cfe4ff';g.lineWidth=1.5;g.beginPath();g.ellipse(12,5,10,3.5,0,0,Math.PI*2);g.stroke();});
+    this.dark=this.add.rectangle(0,0,10,10,0x131b30,0).setOrigin(0,0);
+    const across={onEmit:()=>Math.random()*this.scale.width*1.15};
+    this.drops=this.add.particles(0,0,'rain-drop',{x:across,y:-30,speedY:{min:750,max:1150},speedX:{min:-170,max:-120},
+      lifespan:{onEmit:()=>(this.scale.height+60)/900*1000},alpha:.65,frequency:30,quantity:0,emitting:false});
+    this.splashes=this.add.particles(0,0,'rain-splash',{x:across,y:{onEmit:()=>Math.random()*this.scale.height},
+      lifespan:260,scale:{start:.2,end:1},alpha:{start:.6,end:0},frequency:30,quantity:0,emitting:false});
+    this.light=this.add.rectangle(0,0,10,10,0xeef3ff,0).setOrigin(0,0).setDepth(2);
+  }
+  /** Each shower keeps its own state: one fades out while the next fades in. */
+  rain(source:object,state?:RainState){if(state&&state.intensity>0)this.sources.set(source,state);else this.sources.delete(source);}
+  flash(strength:number){
+    if(!this.light)return;
+    this.tweens.killTweensOf(this.light);this.light.setSize(this.scale.width,this.scale.height).setAlpha(strength);
+    this.tweens.add({targets:this.light,alpha:0,duration:520,ease:'Cubic.easeIn'});
+  }
+  update(){
+    const {drops,splashes,dark}=this;if(!drops||!splashes||!dark)return;
+    let intensity=0,sky=0,reduced=false,storm=false,paused=false;
+    for(const s of this.sources.values()){intensity=Math.max(intensity,s.intensity);sky=Math.max(sky,s.sky*s.intensity);reduced=s.reduced;storm||=s.storm;paused=s.paused;}
+    dark.setSize(this.scale.width,this.scale.height).setAlpha(.55*sky);
+    if(paused){drops.pause();splashes.pause();return;}
+    drops.resume();splashes.resume();
+    // Drops per burst, scaled with the width of the screen.
+    const amount=intensity*(storm?15:8)*(reduced?.3:1)*Math.min(1.6,this.scale.width/1280),count=Math.round(amount);
+    if(count){drops.setQuantity(count);splashes.setQuantity(Math.ceil(count/5));drops.emitting||(drops.start(),splashes.start());}
+    else if(drops.emitting){drops.stop();splashes.stop();}
+  }
+}

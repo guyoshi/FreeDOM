@@ -62,15 +62,6 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh-like{width:52px;height:64px;border-radius:14px;border:2px dashed var(--gk-ink);background:#efe6cf;display:flex;align-items:center;justify-content:center;font:600 30px Fredoka,sans-serif}
 .gh-trait{padding:4px 12px;border-radius:99px;background:#fff;border:2px solid var(--gk-ink);font:800 14px Nunito,sans-serif}
 .gh-relation{padding:3px 12px;border-radius:99px;background:var(--gk-track);font:800 13px Nunito,sans-serif}
-.gh-tags{position:absolute;inset:0}
-.gh-tag{position:absolute;left:0;top:0;width:0;height:0}
-.gh-label{position:absolute;bottom:calc(var(--cell) * .46);left:0;transform:translateX(-50%) scale(var(--s));transform-origin:50% 100%;display:flex;gap:6px;align-items:center;white-space:nowrap}
-.gh-work{--p:0;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(closest-side,#fff8e7 76%,transparent 78% 100%),conic-gradient(#3fc56b calc(var(--p) * 1turn),#d9d2c0 0);box-shadow:0 0 0 2.5px #211d3a}
-.gh-work img{width:24px;height:24px;object-fit:contain}
-.gh-tag:not(.named) .gh-tagname{display:none}
-.gh-tagname{font:800 21px Nunito,sans-serif;color:#fff;text-shadow:-2px 0 #211d3a,2px 0 #211d3a,0 -2px #211d3a,0 2px #211d3a,-1px -1px #211d3a,1px 1px #211d3a,1px -1px #211d3a,-1px 1px #211d3a}
-.gh-pointer{position:absolute;left:50%;bottom:-16px;width:18px;height:13px;margin-left:-9px;background:var(--gk-accent);clip-path:polygon(0 0,100% 0,50% 100%);filter:drop-shadow(0 0 1px #211d3a) drop-shadow(0 0 1px #211d3a) drop-shadow(0 2px 0 #211d3a);animation:gh-point 1s ease-in-out infinite}
-@keyframes gh-point{50%{translate:0 -5px}}
 /* The Studio styles every button and its drawings: undo that inside the HUD. */
 .gh button.gh-speed.on,.gh button.gh-tab.on,.gh button.gh-act4.on{background:var(--gk-accent)}
 .gh-sheet .gh-face{width:88px!important;height:88px!important}
@@ -219,7 +210,5 @@ body .gh .gh-confirm.gh-confirm.at{left:0;bottom:auto;transform:none;gap:8px;pad
 @keyframes gh-shake{0%,100%{transform:translateX(-2px)}50%{transform:translateX(2px)}}
 @keyframes gh-pulse{50%{transform:scale(1.08)}}
 /* A resident with points to spend. */
-.gh-star{position:absolute;left:calc(var(--cell) * .22);bottom:calc(var(--cell) * .1);width:26px;height:26px;padding:0;transform:scale(var(--s));font-size:15px;line-height:1;background:#ffc94d;border:2px solid var(--gk-ink);border-radius:50%;cursor:pointer;pointer-events:auto;animation:gh-twinkle 1.4s ease-in-out infinite}
-@keyframes gh-twinkle{50%{filter:brightness(1.25);box-shadow:0 0 8px 3px #ffe58a}}
 .gh-has-points{position:relative}
 .gh-has-points::after{content:'⭐';position:absolute;right:-4px;top:-6px;font-size:18px}

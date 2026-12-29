@@ -10,15 +10,23 @@ export type WorldItem={key:string;band:Band;
   /** A canvas is uploaded again only when this changes. */ version?:string|number;
   /** A canvas that comes back (a piece of ground, a water frame): its texture stays while the canvas does. */ keep?:boolean;
   alpha?:number;
+  /** Frames of the same sheet that the screen plays by itself. */ play?:{frames:readonly (readonly [number,number,number,number])[];fps:number};
+  flip?:boolean;/** Lit up for a moment. */ flash?:boolean;
   /** Turned round a point of the map, in radians. */ angle?:number;pivot?:readonly [number,number];
+};
+/** What is read rather than seen, over a character or a building site. Positions in map pixels. */
+export type Mark={key:string;/** Centre, and the top of the head. */x:number;y:number;tile:number;
+  name?:string;label?:string;progress?:number;
+  badge?:{icon:string;art?:HTMLImageElement};
+  /** Round bar of a building site; `y` is its centre. */ radial?:number;
 };
 export type WorldDraw={
   /** Filled by the drawing: false when the map has something only the 2D picture can show. */ active:boolean;
-  items:WorldItem[];
+  items:WorldItem[];marks:Mark[];
   /** Ground of the houses and marked areas: under whatever stands. */ under:HTMLCanvasElement;
   /** Warm light of lamps and fires, added over the scene at night. */ glow:HTMLCanvasElement;
 };
-export const createWorldDraw=():WorldDraw=>({active:false,items:[],under:document.createElement('canvas'),glow:document.createElement('canvas')});
+export const createWorldDraw=():WorldDraw=>({active:false,items:[],marks:[],under:document.createElement('canvas'),glow:document.createElement('canvas')});
 
 /** Canvases for what is still drawn by hand (characters, houses, fire), one per thing. */
 const kept=new WeakMap<WorldDraw,Map<string,{canvas:HTMLCanvasElement;version:string|number}>>();
