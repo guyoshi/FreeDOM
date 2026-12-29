@@ -319,7 +319,7 @@ class Play extends Phaser.Scene{
     const show=(text:string)=>info.setText(text).setVisible(true);
     const menu=this.add.container(0,0,[info,
       ...button(-t*.18,'i',()=>{if(info.visible)info.setVisible(false);else show((this.session.characters().find(c=>c.id===id)?.name??id)+' · '+this.session.activityOf(id));}),
-      ...button(t*.18,'…',()=>{const talk=this.session.talkTo(id);if(talk)void this.runEvent(talk.eventId,talk.owner);else show('Sem diálogo.');})]).setDepth(1e6);
+      ...button(t*.18,'…',()=>{const talk=this.session.talkTo(id);if(talk){this.session.talked(id);void this.runEvent(talk.eventId,talk.owner);}else show('Sem diálogo.');})]).setDepth(1e6);
     this.chosen={id,menu};
   }
   /** Keys, stick and click-to-walk all become a direction for the free movement of the core. */

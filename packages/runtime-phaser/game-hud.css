@@ -18,6 +18,8 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh-queue-task{position:relative;width:40px;height:40px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;background:#fff;border:2px solid var(--gk-ink);border-radius:11px}
 .gh-queue-task.now{width:44px;height:44px;border-radius:50%;border-color:#3fa85a;box-shadow:0 0 0 3px #3fa85a44}
 .gh-queue-task.stuck{border-color:#e7433a}
+.gh-queue-task.free{background:transparent;border-style:dashed;opacity:.55}
+.gh-cook-queue{display:flex;gap:12px;align-items:center;justify-content:center;min-height:50px}
 .gh-queue-art{display:flex;pointer-events:none}
 .gh-queue-art .gh-item-art{width:26px;height:26px}
 .gh-queue-n{position:absolute;left:-4px;bottom:-4px;min-width:18px;height:18px;padding:0 3px;box-sizing:border-box;border-radius:9px;background:var(--gk-ink);color:#fff;font:900 12px/18px Nunito,sans-serif;text-align:center}
@@ -157,6 +159,10 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh .gh-recipe.picked{background:var(--gk-accent)}
 .gh .gh-recipes .gh-item-art{width:40px;height:40px}
 .gh-recipe-detail{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:14px;font:800 15px Nunito,sans-serif}
+.gh .gh-recipes.wide{grid-template-columns:repeat(8,1fr);grid-auto-rows:minmax(74px,auto)}
+.gh .gh-potslot{position:relative;width:52px;height:52px;padding:0;border:2px dashed var(--gk-ink);border-radius:14px;background:#fff;display:inline-flex;align-items:center;justify-content:center;font:600 22px Fredoka,sans-serif;color:var(--gk-ink)}
+.gh .gh-potslot.out{width:64px;height:64px;border-style:solid;background:var(--gk-accent)}
+.gh .gh-potslot .gh-item-art{width:36px;height:36px}
 .gh-need{display:inline-flex;align-items:center;gap:5px}
 .gh-need.short{color:#c0392b}
 .gh-need .gh-item-art{width:26px;height:26px}

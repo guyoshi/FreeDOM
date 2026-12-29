@@ -1,7 +1,8 @@
 /** Deterministic tick simulation: attributes, inventory, skills, movement and orders.
  * World stays the only authority over positions. */
 import {beside} from './construction.ts';
-import type {Taste} from './social.ts';
+import type {Present} from './social.ts';
+import {earnTrust,noteDay} from './trust.ts';
 import type {Area} from './construction.ts';
 import {usesArtCollision} from './tags.ts';
 import {CONTENT,UPSET} from './mood.ts';
@@ -18,6 +19,8 @@ import {collisionOf,blockedKeys} from './collision.ts';
 import {footBox} from './movement.ts';
 import type {Collision} from './collision.ts';
 import {rulesSchema} from './rules.ts';
+import {interactionOf,mixItems} from './pot.ts';
+import type {Worth} from './pot.ts';
 import type {Rules,Interaction} from './rules.ts';
 import {TaskQueue,orderSchema} from './tasks.ts';
 import type {Order,OrderInput} from './tasks.ts';
@@ -85,6 +88,9 @@ export class Simulation{
   private blocked:Set<string>;private collision:Collision;/** Player-controlled characters never decide on their own. */ readonly manual=new Set<string>();/** Asleep: hunger almost stops. */ readonly asleep=new Set<string>();/** Out in the night with no roof and no fire. */ readonly cold=new Set<string>();/** What rain, work and nights add to or take from the mood. */ readonly moodShift=new Map<string,{shift:number;causes:readonly string[]}>();/** Trade each one worked at since last asked. */ readonly doing=new Map<string,string>();/** Just woken: walks slowly. */ readonly sleepy=new Set<string>();/** Waiting for someone: orders are kept and resume later. */ readonly held=new Set<string>();/** Has tasks from the player: works on without stopping to eat or rest. */ readonly onDuty=new Set<string>();private objects:Map<string,SceneObject>;
   /** Shared stock (a warehouse): what is produced goes there, and recipes may take from it. */
   private stock?:Stock;
+  /** What an item costs and feeds, for free mixes; set by the game that owns the item list. */ worth:Worth=()=>({price:0,food:0});
+  /** Has the player made this recipe before? The first time never burns. */ made:(recipe:string)=>boolean=()=>true;
+  private actions=new Map<string,Interaction>();
   /** What each edible item restores; set by the game that owns the item list. */ foods:Record<string,{attribute:string;delta:number}[]>={};
   /** Renewable prop harvest owned by the session; commit only after bag capacity is confirmed. */
   fruit?: (id:string,commit:boolean)=>{item:string;from:Point}[];
@@ -112,7 +118,11 @@ export class Simulation{
   }
   private type(o:SceneObject){return this.rules.objectTypes.find(t=>t.id===o.type);}
   private interaction(objectId:string,interaction:string):Interaction|undefined{
-    const o=this.objects.get(objectId);return o&&this.type(o)?.interactions.find(i=>i.id===interaction);
+    const o=this.objects.get(objectId);if(!o)return;
+    if(!this.rules.pot)return this.type(o)?.interactions.find(i=>i.id===interaction);
+    const at=o.type+' '+interaction;let found=this.actions.get(at);
+    if(!found){found=interactionOf(this.rules,o.type,interaction,this.worth);if(found)this.actions.set(at,found);}
+    return found;
   }
   state():{world:WorldState;agents:Record<string,Agent>;orders:Order[];cooldowns:Record<string,number>}{
     return structuredClone({world:this.world.snapshot(),agents:this.agents,orders:this.queue.orders,cooldowns:this.cooldowns});
@@ -156,17 +166,31 @@ export class Simulation{
   /** Mood from 0 to 1000, with everything that weighs on it. */
   moodNow(id:string){const n=this.rules.needs,a=this.agents[id];if(!n||!a)return 0;
     return Math.max(0,Math.min(1000,moodOf(a.attributes,this.share(a,n.energy),this.share(a,n.food))+(this.moodShift.get(id)?.shift??0)-(this.cold.has(id)?COLD:0)));}
+  /** The day on the calendar, for what counts once a day. */ day=1;
+  earnTrust(id:string,key:string,points:number){const a=this.agents[id];return a&&this.rules.needs?earnTrust(a.states,a.attributes,this.day,key,points):0;}
+  /** What the end of the day will be judged by. */
+  noteDay(id:string,working:boolean){const a=this.agents[id],n=this.rules.needs;if(a&&n)noteDay(a.states,a.attributes,this.day,{hungry:this.share(a,n.food)<LOW,limit:!!a.states.starving||!!a.states.exhausted,working});}
+  /** Trust that counts apart from the daily ceiling. */
+  bonusTrust(id:string,points:number){const a=this.agents[id];if(a&&this.rules.needs)addTrust(a.attributes,points);}
   /** A passing feeling from daily life. */
   feel(id:string,name:'cheer'|'upset',n:number){const a=this.agents[id];if(a&&this.rules.needs)addFeeling(a.attributes,name,n);}
   /** A meal is eaten on the spot; anything else is a present. Both are remembered. The caller takes the item. */
-  give(id:string,item:string,meal?:{attribute:string;delta:number}[],taste:Taste='neutral'){
+  give(id:string,item:string,meal?:{attribute:string;delta:number}[],taste:Present='neutral'){
     const n=this.rules.needs,a=this.agents[id];if(!n||!a)throw Error('Este projeto não usa necessidades.');
     if(meal){
       if(a.eating)throw Error('Já está comendo.');
       if(this.share(a,n.food)>.95)throw Error('Não está com fome agora.');
-      a.eating={item,ticks:0,effects:structuredClone(meal)};delete a.states.starving;addTrust(a.attributes,20);addFeeling(a.attributes,'cheer',80);
-    }else if(taste==='disliked'){addFeeling(a.attributes,'upset',80);}
-    else{const more=taste==='favorite'?2:1;addTrust(a.attributes,30*more);addFeeling(a.attributes,'cheer',taste==='neutral'?120:200*more);}
+      // Rescuing someone who is starving counts; feeding is otherwise just care.
+      if(a.states.starving)earnTrust(a.states,a.attributes,this.day,'meal',20);
+      a.eating={item,ticks:0,effects:structuredClone(meal)};delete a.states.starving;addFeeling(a.attributes,'cheer',80);
+    }else if(taste==='disliked'||taste==='junk'){addFeeling(a.attributes,'upset',200);}
+    else if(taste==='dull'){addFeeling(a.attributes,'upset',60);}
+    else{earnTrust(a.states,a.attributes,this.day,'gift',{favorite:20,liked:15,neutral:5}[taste]);addFeeling(a.attributes,'cheer',{favorite:400,liked:200,neutral:120}[taste]);}
+  }
+  /** Pot recipes without a number of their own tire as "cozinhar". */
+  private effortOf(input:OrderInput){
+    const effort=this.rules.needs?.effort,kind=input.kind==='fish'?'pescar':input.kind==='build'?'construir':input.kind==='interact'?input.interaction:'';
+    return effort?.[kind]??(this.rules.pot&&(mixItems(kind)||this.rules.pot.recipes.some(r=>r.id===kind))?effort?.cozinhar:undefined)??1;
   }
   /** One turn of hunger and tiredness. Working costs most, walking half, standing a quarter. */
   private needsTick(){
@@ -176,7 +200,7 @@ export class Simulation{
       const change=(r:typeof energy,by:number)=>{a.attributes[r.id]=Math.max(0,Math.min(r.max,(a.attributes[r.id]??r.initial)+by));};
       const o=this.queue.activeFor(id),resting=!!o&&this.isRest(o.input),working=!!o&&!resting&&o.progress>0&&o.input.kind!=='move',walking=!!o&&!resting&&!working&&!o.waited&&!(o.input.kind==='move'&&o.progress>0);
       const trait=n.traits?.[id];
-      const effort=working?n.effort?.[o!.input.kind==='fish'?'pescar':o!.input.kind==='build'?'construir':o!.input.kind==='interact'?o!.input.interaction:'']??1:1;
+      const effort=working?this.effortOf(o!.input):1;
       // Hard work also makes hungrier, a quarter as much as it tires.
       change(food,spend(tick,(trait?.food??100)/100*(this.asleep.has(id)?.25:1)*(1+Math.max(0,effort-1)*.25))*food.perTick);
       // The bar stops while the character is on the way to rest, so a far bench costs nothing.
@@ -298,8 +322,8 @@ export class Simulation{
       return {state:'working',progress:this.sites!.progress(site),label:'Construindo '+name,site:{x:area.x,y:area.y,w:area.w,h:area.h},...(this.sites!.visual?{visual:this.sites!.visual,target:{x:area.x+(area.w-1)/2,y:area.y+(area.h-1)/2}}:{})};
     }
     if(o.input.kind==='fish')return o.progress?{state:'working',progress:Math.min(1,o.progress/castTicks(o.seq,o.completed,agentId)),label:'Pescando'}:{state:'walking',progress:0,label:'Indo pescar'};
-    const a=this.interaction(o.input.objectId,o.input.interaction);
-    return {state:o.progress?'working':'walking',progress:a?Math.min(1,o.progress/(a.work*10)):0,label:a?.label??'',...(a?.recipe?{product:a.gives[0]?.item}:{}),...(o.progress&&a?.workVisual?{visual:a.workVisual,target:this.objects.get(o.input.objectId)}:{})};
+    const a=this.interaction(o.input.objectId,o.input.interaction),hidden=!!mixItems(o.input.interaction)&&!!a&&!this.made(a.id);
+    return {state:o.progress?'working':'walking',progress:a?Math.min(1,o.progress/(a.work*10)):0,label:hidden?'Cozinhando':a?.label??'',...(a?.recipe&&!hidden?{product:a.gives[0]?.item}:{}),...(o.progress&&a?.workVisual?{visual:a.workVisual,target:this.objects.get(o.input.objectId)}:{})};
   }
   /** The item leaves the bag now; its effects arrive when the meal ends. */
   eat(agentId:string,item:string,effects:{attribute:string;delta:number}[]){
@@ -640,7 +664,7 @@ export class Simulation{
     this.toolUse(o.assignee!,agent,action.id,events);
     // What a character gathers stays with it; what a recipe produces goes to the shared stock.
     const got:{item:string;count:number}[]=[];
-    const burnt=!!action.burn&&roll(o.seq+':'+o.completed+':'+o.assignee)<action.burn-level*14;
+    const burnt=!!action.burn&&this.made(action.id)&&roll(o.seq+':'+o.completed+':'+o.assignee)<action.burn-level*14;
     if(burnt)events.push({type:'cook.burnt',entityId:o.assignee!});
     /* Ripe fruit on a felled tree falls and is picked up with the wood, never lost:
        bag first, shared stock when the bag has no room for a new kind. */
@@ -679,7 +703,7 @@ export class Simulation{
       agent.attributes[e.attribute]=Math.max(0,Math.min(max,agent.attributes[e.attribute]+e.delta));
     }
     if(trade){
-      this.practise(o.assignee!,trade.id,o.input.kind==='interact'?o.input.interaction:trade.id,trade.xp,this.objects.get(objectId));
+      this.practise(o.assignee!,trade.id,o.input.kind==='interact'?action.id:trade.id,trade.xp,this.objects.get(objectId));
     }
     for(const [name,value] of Object.entries(action.sets??{}))if(value)agent.states[name]=value;else delete agent.states[name];
     if(action.cooldown)this.cooldowns[objectId]=action.cooldown;

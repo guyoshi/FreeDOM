@@ -6,7 +6,7 @@ const goal=z.strictObject({label:text,
   /** What is counted: things built, people, items kept, things placed on the ground, a tally, houses at a level or kinds caught. */
   kind:z.enum(['built','residents','stock','placed','tally','houses','species','dishes']),
   count:int.min(1),/** Building for `built`, level for `houses`, tally name for `tally`. */ of:id.optional(),
-  /** Items counted together, for `stock` and `placed`. */ items:z.array(id).min(1).max(200).optional()});
+  /** Items counted together, for `stock` and `placed`. */ items:z.array(id).min(1).max(1000).optional()});
 export type Goal=z.infer<typeof goal>;
 export const milestonesSchema=z.strictObject({
   /** Testing: everything is available whatever was reached. The player may switch it in the game. */ open:z.boolean().optional(),
@@ -22,7 +22,7 @@ export const milestonesSchema=z.strictObject({
 });
 export type Milestones=z.infer<typeof milestonesSchema>;
 export const milestoneStateSchema=z.strictObject({reached:int.min(1),open:z.boolean().optional(),
-  tally:z.record(id,int),dishes:z.array(id).max(1000)});
+  tally:z.record(id,int),dishes:z.array(id).max(1000),/** Reached and not shown to the player yet. */ news:int.optional()});
 export type MilestoneState=z.infer<typeof milestoneStateSchema>;
 export const newMilestones=():MilestoneState=>({reached:1,tally:{},dishes:[]});
 export const everythingOpen=(rules:Milestones|undefined,state:MilestoneState)=>!rules||(state.open??rules.open??false);
@@ -50,5 +50,5 @@ export function advance(rules:Milestones,state:MilestoneState,measure:(g:Goal)=>
   return names;
 }
 /** What the milestones screen shows. */
-export type MilestonesView={reached:number;open:boolean;day:number;
+export type MilestonesView={news?:{name:string;unlocked:string[]};reached:number;open:boolean;day:number;
   list:{name:string;day:number;soon:boolean;done:boolean;choose?:number;goals:{label:string;have:number;count:number;required:boolean}[]}[]};

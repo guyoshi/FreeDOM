@@ -3,6 +3,8 @@
 import * as z from 'zod';
 /** Tasks a resident can hold at once. */
 export const TASK_SLOTS=3;
+/** How many times one task may make the same recipe. */
+export const MAX_BATCH=99;
 const int=z.number().int(),cell=int.min(0);
 export const taskSchema=z.strictObject({
   id:int.min(1),mapId:z.string(),

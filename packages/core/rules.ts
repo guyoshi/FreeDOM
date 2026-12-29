@@ -1,5 +1,6 @@
 /** Data contract for simulation rules. The engine has no game-specific attributes, items or jobs. */
 import * as z from 'zod';
+import {potSchema} from './pot.ts';
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/),int=z.number().int();
 const unique=<T extends {id:string}>(list:T[])=>new Set(list.map(x=>x.id)).size===list.length;
 const stack=z.strictObject({item:id,count:int.min(1).max(9999)});
@@ -48,6 +49,8 @@ export const rulesSchema=z.strictObject({
   objectTypes:z.array(z.strictObject({id,label:z.string().min(1),interactions:z.array(interactionSchema).max(20).refine(unique,'Duplicate interaction')})).max(500).refine(unique,'Duplicate object type'),
   /** Places in the recipe book; those without a known recipe show as "?". */
   recipeSlots:int.min(1).max(200).optional(),
+  /** Cooking by choosing ingredients: recipes, stand-ins and what a mix that is no recipe turns into. */
+  pot:potSchema.optional(),
   /** Item a character must carry in its own bag to do an interaction (by interaction id; fishing is "pescar"). */
   tools:z.record(id,id).optional(),
   /** Tools wear out slowly and never break: after `uses` jobs the work goes at `pace` percent until mended for `repair` each. */
@@ -80,6 +83,7 @@ export const rulesSchema=z.strictObject({
   }
   const waters=new Set((r.waters??[]).map(w=>w.id));
   for(const s of [...r.fishing??[],...r.fishingSpots?.species??[]])for(const a of s.areas??[])if(!waters.has(a))fail(`Unknown waters: ${a} (${s.item})`);
+  for(const s of Object.keys(r.pot?.stations??{}))if(!r.objectTypes.some(t=>t.id===s)&&s!=='tag-casa-cozinha')fail('Unknown pot station: '+s);
   if(r.needs){
     for(const a of [r.needs.energy,r.needs.food])if(!attributes.has(a))fail('Unknown attribute: '+a);
     const rest=r.needs.rest;

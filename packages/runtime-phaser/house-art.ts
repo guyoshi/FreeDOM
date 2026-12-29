@@ -55,10 +55,12 @@ const stand:Record<string,[number,number,Draw]>={
 };
 // Ask for every file at the start, so a newly picked option never shows its stand-in first.
 // Ask for the art as soon as the game is known, from that game's folder.
-onMediaGame(()=>{files.clear();painted.clear();artVersion++;if(typeof Image!=='undefined')for(const name of [...Object.keys(stand),'porta_simples_animacao','porta_arco_animacao'])file(name);});
+onMediaGame(()=>{files.clear();painted.clear();artVersion++;if(typeof Image!=='undefined')for(const name of Object.keys(stand))file(name);});
 /** The door at a frame: 0 closed, 1 half open, 2 open. Frames sit side by side in porta_*_animacao.png;
  * without that sheet the closed door is squeezed aside. */
 function doorArt(door:string,color:string,frame:number):HTMLCanvasElement{
+  // Asking for the sheet while the door is shut has it ready by the time it opens.
+  file('porta_'+door+'_animacao');
   const closed=piece('porta_'+door,color);if(!frame)return closed;
   // Kept, so the screen reuses one texture per door and frame.
   const key='door:'+door+':'+color+':'+frame+':'+artVersion,kept=painted.get(key);if(kept)return kept;

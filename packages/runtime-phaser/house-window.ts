@@ -2,7 +2,7 @@
  *  Everything placed comes from the house items the player holds. */
 import {button,div,span,windowBox} from './ui-kit.ts';
 import {yardPicture,roomPicture,roomView,piece,turned,rugArt,paintArt,hasArt,artVersion} from './house-art.ts';
-import {COLORS,FREE_COLORS,LEVELS,ROOMS,itemOf,placeProblem,furnitureAt,roomAt,wallRoom,paintAt} from '../core/houses.ts';
+import {COLORS,FREE_COLORS,LEVELS,ROOMS,itemOf,modelFile,placeProblem,furnitureAt,roomAt,wallRoom,paintAt} from '../core/houses.ts';
 import type {House,HouseAction,HouseCatalog,Item,Surface} from '../core/houses.ts';
 export type HouseHost={/** House models with this game's prices. */ catalog:()=>HouseCatalog;view:(id:string)=>{house:House;stock:Record<string,number>;unlocked:string[]};act:(id:string,action:HouseAction)=>void;
   /** Keeps the house as it is; the returned call brings it back. */ snapshot:(id:string)=>()=>void;
@@ -56,7 +56,7 @@ export function houseWindow(host:HouseHost,id:string,close:()=>void,redraw:()=>v
     };
     panel=[
       div('gh-opts',...PARTS.map(([k,label])=>opt('part'+k,label,part===k,()=>{part=k;note='';redraw();}))),
-      div('gh-opts',...catalog.choices[part].map(c=>{const cost=c.uses?` · ${c.uses.count} ${c.uses.item}`:c.price&&!unlocked.includes(part+':'+c.id)?` · ${c.price} moedas`:'';
+      div('gh-opts',...catalog.choices[part].filter(c=>!c.needsArt||hasArt(modelFile(part,c.id))).map(c=>{const cost=c.uses?` · ${c.uses.count} ${c.uses.item}`:c.price&&!unlocked.includes(part+':'+c.id)?` · ${c.price} moedas`:'';
         return opt(part+c.id,c.name+cost,house[part]===c.id,()=>act({type:'choose',part,id:c.id}));})),
       ...(colorPart?[div('gh-opts',...COLORS.map(([n,h],at)=>swatch(n,h,at))),...(catalog.colorPrice?[span('gh-house-note',`Cor com cadeado: ${catalog.colorPrice} moedas, uma vez só.`)]:[])]:[]),
       div('gh-house-go',opt('enter','Entrar',true,()=>go('room')),opt('yard','Decorar fora',true,()=>go('yard')))];

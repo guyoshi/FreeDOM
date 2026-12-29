@@ -1,4 +1,5 @@
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
+import {shelfOffers} from './shelf.ts';
 import {advance,available,everythingOpen,milestoneStateSchema,newMilestones,onSale,type Goal,type MilestoneState} from './milestones.ts';
 import {cellsNear,felledSchema,happens,lies,pickCells,yields,fullMoon} from './renewal.ts';
 import type {Felled} from './renewal.ts';
@@ -43,7 +44,7 @@ export const TICK_MS=300;
 export type GameClock={hour:number;dayLengthMs:number;enabled:boolean};
 import {canStand} from './movement.ts';
 import {Orchard} from './orchard.ts';
-import {bondOf,bondKey,withBond,tasteOf} from './social.ts';
+import {bondOf,bondKey,withBond,tasteOf,presentOf} from './social.ts';
 import type {Bonds,BondId} from './social.ts';
 import type {OrchardSave} from './orchard.ts';
 import {propBounds,footprintCells} from './tileset-pack.ts';
@@ -53,10 +54,11 @@ import {activePage} from './pages.ts';
 import {BAG_SLOTS,areaAt,hotspots,isWater,shores} from './fishing.ts';
 import {withTagged,withTagRules,isTagged,taggedAt} from './tags.ts';
 import {GATHER_KINDS,GATHER_MAX,GATHER_RADIUS,around} from './gather.ts';
-import {TASK_SLOTS,tasksSchema,breaksSchema} from './duties.ts';
+import {MAX_BATCH,TASK_SLOTS,tasksSchema,breaksSchema} from './duties.ts';
 import type {Task,Tasks,Breaks,TaskView} from './duties.ts';
 import {LOW,PECKISH} from './needs.ts';
 import {gain,levelOf,progressSaveSchema} from './progress.ts';
+import {interactionsOf,mixId,mixItems,resolveMix} from './pot.ts';
 import type {Progress} from './progress.ts';
 import type {GatherKind} from './gather.ts';
 import type {ParallelPage} from './parallel.ts';
@@ -67,7 +69,11 @@ export type Direction='up'|'down'|'left'|'right';
 const delta:Record<Direction,Point>={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
 type SceneryProp=NonNullable<Scene['packProps']>[number];
 export type GameEvent=SimEvent|{type:'prop.transition';animation:'fall';source:SceneryProp;direction:-1|1}|{type:'startle';entityId:string}|{type:'nature.sting';entityId:string}|{type:'nature.swarm';entityId:string;at:Point}|{type:'nature.ants';at:Point}|{type:'nature.critter';at:Point}|{type:'region.entered';entityId:string;regionId:string;eventId?:string}|{type:'map.entered';mapId:string}
-  |{type:'event.trigger';eventId:string;owner:string;trigger:'touch'|'auto'|'timer'}|{type:'gather.ended';entityId:string;reason:string}|{type:'level.up';level:number};
+  |{type:'event.trigger';eventId:string;owner:string;trigger:'touch'|'auto'|'timer'}|{type:'gather.ended';entityId:string;reason:string}|{type:'level.up';level:number}
+  /** A dish made for the first time. */
+  |{type:'recipe.learned';entityId:string;recipe:string}
+  /** A mix that was nearly a recipe: the thing it lacked, or the kind of station it needs. */
+  |{type:'recipe.hint';entityId:string;item?:string;place?:string};
 /** What events changed in a map: hidden or removed things, new ones, and where returning ones stood. */
 export type MapChanges={off:string[];removed:string[];added:SceneSpec[];addedProps?:SceneryProp[];at:Record<string,Point>};
 export type SceneSpec={kind:'character'|'object';id:string;name?:string;model?:string;type?:string;eventId?:string;x:number;y:number};
@@ -142,7 +148,7 @@ export class Game{
     // A house has its own stove: what a fire cooks can be cooked indoors.
     const rest=this.rules.objectTypes.find(t=>t.id===this.rules.needs?.rest.objectType);
     const dishes=[...new Map(this.rules.objectTypes.filter(t=>t.id!=='tag-casa-cozinha').flatMap(t=>t.interactions.filter(isDish)).map(i=>[i.id,i])).values()];
-    if(rest&&dishes.length&&!this.rules.objectTypes.some(t=>t.id==='tag-casa-cozinha'))this.rules.objectTypes.push({...rest,id:'tag-casa-cozinha',label:'Casa',interactions:[...rest.interactions,...dishes]});
+    if(rest&&(dishes.length||this.rules.pot?.stations['tag-casa-cozinha'])&&!this.rules.objectTypes.some(t=>t.id==='tag-casa-cozinha'))this.rules.objectTypes.push({...rest,id:'tag-casa-cozinha',label:'Casa',interactions:[...rest.interactions,...dishes]});
     this.orchard=new Orchard(this.project,saved?.orchard);
     validatePlacements(this.project,this.rules);
     if(this.project.economy)this.store=saved?.store?storeSchema.parse(structuredClone(saved.store)):newStore(this.project.economy);
@@ -476,7 +482,7 @@ export class Game{
     sim.waters=cell=>{const water=view.scene.materials?.[cell.y*view.scene.width+cell.x],sky=this.project.settings?.sky?.weather;
       return {water,hour:this.hour,area:areaAt(this.rules.waters,mapId,cell,water),month:this.date?.month,...(sky?{weather:this.weather}:{})};};
     sim.fruit=(id,commit)=>this.orchard.harvest(this.changed(this.allMaps().find(m=>m.id===mapId)!),id,commit);
-    sim.foods=Object.fromEntries((this.project.economy?.items??[]).filter(i=>i.eat).map(i=>[i.id,i.eat!]));if(!this.observer)sim.manual.add(this.playerId);
+    sim.foods=Object.fromEntries((this.project.economy?.items??[]).filter(i=>i.eat).map(i=>[i.id,i.eat!]));sim.worth=this.worth;sim.made=recipe=>!this.rules.pot||!!this.progress.done['prato:'+recipe];if(!this.observer)sim.manual.add(this.playerId);
     if(saved===undefined)for(const r of this.members(mapId))if(this.carried[r.id])sim.setAgent(r.id,this.carried[r.id]);
     if(saved!==undefined&&Object.keys(this.project.economy?.aliases??{}).length)for(const [id,a] of Object.entries(sim.state().agents)){
       this.remapBag(a);sim.setAgent(id,a);
@@ -499,7 +505,42 @@ export class Game{
   get sim(){return this.sims.get(this.mapId)!;}
   likesOf(id:string){return this.modelOf(id)?.profile;}
   /** Tastes the player has found out, by item. */
-  tastesKnown(id:string){return (this.gifted[id]??[]).map(item=>({item,taste:tasteOf(this.likesOf(id),item)}));}
+  tastesKnown(id:string){return (this.gifted[id]??[]).map(item=>{const taste=presentOf(this.likesOf(id),this.project.daily?.gifts,item);return {item,taste:taste==='junk'||taste==='dull'?'disliked' as const:taste};});}
+  /** Only one present a day each. */
+  giftedToday(id:string){return this.sim.statesOf(id)?.g_day===String(this.changes.day);}
+  /** The player sat down for a chat. */
+  talked(id:string){this.sim.day=this.changes.day;this.sim.earnTrust(id,'talk',5);}
+  /** What a resident is asking for right now. */
+  request(id:string){
+    const text=this.sim.statesOf(id)?.r;if(!text||!this.store)return;
+    const [item,count,money,prize,prizes]=text.split('|'),have=(this.store.inventory[item]??0)+(this.store.warehouse[item]??0);
+    return {item,count:Number(count),money:Number(money),prize:prize||undefined,prizeCount:Number(prizes),have};
+  }
+  deliverRequest(id:string){
+    const r=this.request(id);if(!r)throw Error('Não há pedido.');if(r.have<r.count)throw Error('Ainda falta: '+r.have+' de '+r.count+'.');
+    let left=r.count;
+    for(const bag of [this.store!.inventory,this.store!.warehouse]){const n=Math.min(left,bag[r.item]??0);if(!n)continue;left-=n;if((bag[r.item]-=n)<=0)delete bag[r.item];}
+    const coin=this.project.economy!.currencies[0]?.id;
+    if(r.money&&coin)this.store!.money[coin]=(this.store!.money[coin]??0)+r.money;
+    if(r.prize){const bag=this.store!.inventory,full=!bag[r.prize]&&Object.keys(bag).length>=this.inventorySlots(),into=full?this.store!.warehouse:bag;into[r.prize]=(into[r.prize]??0)+r.prizeCount;}
+    this.sim.setState(id,'r','');this.sim.bonusTrust(id,10);this.sim.feel(id,'cheer',100);this.daily?.express(id,'❤️ Era isso mesmo!');
+  }
+  /** No harm done; this one only asks again three days from now. */
+  refuseRequest(id:string){if(!this.request(id))return;this.sim.setState(id,'r','');this.sim.setState(id,'r_next',String(this.changes.day+3));}
+  /** One new request a day on the island, three open at most. */
+  private ask(w:DailyWorld){
+    const lists=this.project.daily?.requests;if(!lists||!this.store||w.hour<8)return;
+    const all=w.actors.map(a=>({a,s:this.sim.statesOf(a.id)??{},list:lists[a.who]??[]}));
+    if(all.some(x=>x.s.r_made===String(w.day))||all.filter(x=>x.s.r).length>=3)return;
+    const open=all.filter(x=>x.list.length&&!x.s.r&&Number(x.s.r_next??0)<=w.day&&!this.daily!.view(x.a.id)?.asleep);if(!open.length)return;
+    const who=open[w.day%open.length],turn=Number(who.s.r_turn??0),q=who.list[turn%who.list.length];
+    // The treat is one of the two on offer, known before the player says yes.
+    const prize=q.reward&&(!q.money||(turn+w.day)%2)?q.reward:undefined;
+    this.sim.setState(who.a.id,'r',[q.item,q.count,prize?0:q.money??0,prize?.item??'',prize?.count??0].join('|'));
+    this.sim.setState(who.a.id,'r_made',String(w.day));this.sim.setState(who.a.id,'r_turn',String(turn+1));
+    const name=this.project.economy?.items.find(i=>i.id===q.item)?.name??q.item;
+    this.daily!.express(who.a.id,('❗ Me arruma '+q.count+' de '+name+'?').slice(0,60));
+  }
   bond(from:string,to:string){return bondOf(this.bonds[bondKey(from,to)]);}
   setBond(from:string,to:string,id:BondId){this.bonds=withBond(this.bonds,from,to,id);}
   /** Feeds or presents a character with something from the player's inventory. */
@@ -556,7 +597,8 @@ export class Game{
   exchangeItems(id:string,from:'bag'|'inventory',moves:Counts,gift=false){
     const economy=this.project.economy,agent=this.sim.state().agents[id];
     if(!economy||!agent)throw Error('Este personagem não tem mochila.');
-    const next=exchange(agent.inventory,this.store!.inventory,{bag:BAG_SLOTS,inventory:economy.inventory.slots},from,moves);
+    if(gift&&from==='inventory'&&this.rules.needs&&this.giftedToday(id)){this.daily?.express(id,'🥰 Guarda pra amanhã!');throw Error('Já ganhou um presente hoje.');}
+    const next=exchange(agent.inventory,this.store!.inventory,{bag:BAG_SLOTS,inventory:this.inventorySlots()},from,moves);
     for(const [item,n] of Object.entries(moves)){
       const kept=agent.locked?.[item]??0,food=!!economy.items.find(i=>i.id===item)?.eat;
       this.sim.changeItem(id,item,from==='bag'?-n:n);
@@ -565,8 +607,9 @@ export class Game{
     }
     this.store={...this.store!,inventory:next.inventory};
     if(gift&&from==='inventory'){
-      const item=Object.keys(moves)[0],taste=tasteOf(this.likesOf(id),item);
-      if(this.rules.needs)this.sim.give(id,item,undefined,taste);
+      const item=Object.keys(moves)[0],taste=presentOf(this.likesOf(id),this.project.daily?.gifts,item);
+      if(this.rules.needs){this.sim.day=this.changes.day;this.sim.give(id,item,undefined,taste);this.sim.setState(id,'g_day',String(this.changes.day));
+        if(taste==='junk'||taste==='disliked')this.daily?.express(id,'💢 Pra que você me deu isso?');else if(taste==='dull')this.daily?.express(id,'❓');}
       if(!this.gifted[id]?.includes(item))(this.gifted[id]??=[]).push(item);
     }
   }
@@ -779,13 +822,13 @@ export class Game{
       face:(id,dir)=>{this.faces.set(this.mapId+':'+id,dir);},
       sleeping:id=>{this.sim.asleep.add(id);if(need&&this.sim.agentState(id)){const rule=this.rules.attributes.find(r=>r.id===need.energy)!;this.sim.changeAttribute(id,need.energy,Math.ceil(rule.max/600)+1,true);}},
       ...(need?{beds:()=>{const beds=need.rest.beds??{[need.rest.objectType]:0};return (map.objects??[]).flatMap(o=>o.type in beds&&!o.id.startsWith('casa-')?[{cell:{x:o.x,y:o.y},comfort:beds[o.type]}]:[]);},
-        rested:(id:string,comfort:number)=>{const s=this.sim.agentState(id);if(s)this.sim.setState(id,'m_bed',String(bedShift(comfort)));},
+        rested:(id:string,comfort:number)=>{const s=this.sim.agentState(id);if(s){this.sim.day=this.changes.day;this.sim.setState(id,'m_bed',String(bedShift(comfort)));this.sim.earnTrust(id,'sleep',comfort>0?15:comfort>-100?10:0);}},
         sleepless:(id:string)=>{if((this.sim.agentState(id)?.attributes.upset??0)<300)this.sim.feel(id,'upset',2);}}:{}),
       cold:(id,cold)=>{if(cold&&need)this.sim.cold.add(id);},
       feeling:id=>{const m=this.moods.get(id);return m===undefined?undefined:m>=CONTENT?'content':m<UPSET?'upset':undefined;},
       woke:(id,cost)=>{if(cost==='upset')this.sim.feel(id,'upset',120);},
       cheer:id=>this.sim.feel(id,'cheer',60)};
-    this.sim.asleep.clear();this.sim.cold.clear();
+    this.sim.day=this.changes.day;this.sim.asleep.clear();this.sim.cold.clear();
     this.daily.tick(world);
     if(need)this.feelings(world,open);
     for(const a of actors){if(this.daily.view(a.id)?.slow)this.sim.sleepy.add(a.id);else this.sim.sleepy.delete(a.id);}
@@ -796,6 +839,7 @@ export class Game{
     for(const a of w.actors){
       const states=this.sim.statesOf(a.id),rules=this.project.daily?.routines[a.who];if(!states||!rules)continue;
       const asleep=!!daily.view(a.id)?.asleep,working=open.some(o=>o.status==='active'&&o.progress>0&&(o.assignee??o.input.agentId)===a.id);
+      this.sim.noteDay(a.id,working);
       const sheltered=daily.sheltered(a.id,a,w),next={...states};
       const mood=stepMood(next,{day:w.day,hour:w.hour,asleep,free:a.free,
         talent:working&&!!this.sim.talents[a.id]&&this.sim.doing.get(a.id)===this.sim.talents[a.id],
@@ -820,6 +864,7 @@ export class Game{
       }else if(value<UPSET&&before>=UPSET)word('💢','upset');
     }
     this.sim.doing.clear();
+    this.ask(w);
   }
   private moods=new Map<string,number>();private moodCues:{id:string;whistle?:string}[]=[];
   /** Who just became content, for the sound of it. Each is given once. */
@@ -954,7 +999,11 @@ export class Game{
     const map=this.map,people=this.sim.state().world.entities.filter(e=>{const def=map.entities.find(x=>x.id===e.id);return !!def&&this.livesByRoutine(e.id,def);});
     return people.length>0&&people.every(e=>{const v=this.daily!.view(e.id);return v?.asleep||v?.awake;});
   }
-  get weather():Weather{const rules=this.project.settings?.sky?.weather;return rules?weatherAt(this.project.id,this.day,this.hour,rules):'clear';}
+  get weather():Weather{
+    const rules=this.project.settings?.sky?.weather,sky=rules?weatherAt(this.project.id,this.day,this.hour,rules):'clear';
+    // The rain bell turns a clear day into a rainy one.
+    return sky==='clear'&&this.store?.rainDay===this.changes.day?'rain':sky;
+  }
   /** True within the last hour before bad weather, and while it lasts. */
   get stormComing():boolean{
     const rules=this.project.settings?.sky?.weather;if(!rules)return false;
@@ -1030,7 +1079,7 @@ export class Game{
     this.taskTick(events);
     this.discover(events);
     this.achieve(events);
-    this.learn(events);
+    this.taste(events);this.learn(events);
     if(this.clock?.enabled)this.clock.hour=advanceHour(this.clock.hour,TICK_MS,this.clock.dayLengthMs);
     else if(!this.clock)this.routineHour=advanceHour(this.routineHour,TICK_MS,(this.project.routine??defaultRoutine).dayLengthMs);
     const hour=this.hour;
@@ -1409,7 +1458,7 @@ export class Game{
       if(job.progress<1)continue;
       // No room for what comes out: it waits, finished, until there is.
       // A warehouse with no room (or not built yet) leaves it in the inventory.
-      const after={warehouse:{...store.warehouse},inventory:{...store.inventory}},room={warehouse:this.warehouseSlots(),inventory:this.project.economy!.inventory.slots};
+      const after={warehouse:{...store.warehouse},inventory:{...store.inventory}},room={warehouse:this.warehouseSlots(),inventory:this.inventorySlots()};
       if(!rule.gives.every(g=>{const side=(['warehouse','inventory'] as const).find(x=>accepts(after[x],room[x],g.item));if(side)after[side][g.item]=(after[side][g.item]??0)+g.count;return !!side;}))continue;
       store.warehouse=after.warehouse;store.inventory=after.inventory;
       if(rule.money)store.money[rule.money.currency]=(store.money[rule.money.currency]??0)+rule.money.amount;
@@ -1486,7 +1535,7 @@ export class Game{
   placementActions(id:string){
     const p=this.planted.find(p=>p.id===id&&p.mapId===this.mapId),stage=p&&stageOf(this.project.economy,p);
     if(!stage?.objectType)return [];
-    return (this.rules.objectTypes.find(t=>t.id===stage.objectType)?.interactions??[]).filter(a=>!(p?.remaining||stage.autoAdvance)||a.id!==stage.advanceOn);
+    return interactionsOf(this.rules,stage.objectType).filter(a=>!(p?.remaining||stage.autoAdvance)||a.id!==stage.advanceOn);
   }
   placementStatus(id:string){
     const p=this.planted.find(p=>p.id===id&&p.mapId===this.mapId);
@@ -1611,9 +1660,58 @@ export class Game{
   actionsAt(id:string){
     if(this.planted.some(p=>p.id===id&&p.mapId===this.mapId))return this.placementActions(id);
     const object=this.map.objects?.find(o=>o.id===id);
-    return this.rules.objectTypes.find(t=>t.id===object?.type)?.interactions??[];
+    return interactionsOf(this.rules,object?.type);
   }
-  private openOrder(id:string){return this.pending().has(id)||this.sim.state().orders.some(o=>(o.status==='active'||o.status==='queued')&&!o.waited&&!o.auto&&o.input.kind==='interact'&&o.input.objectId===id);}
+  private typeOf(id:string){
+    const p=this.planted.find(p=>p.id===id&&p.mapId===this.mapId);
+    return p?stageOf(this.project.economy,p)?.objectType:this.map.objects?.find(o=>o.id===id)?.type;
+  }
+  /** What an item costs and feeds. */
+  private worth=(id:string)=>{
+    const item=this.project.economy?.items.find(i=>i.id===id),food=this.rules.needs?.food;
+    return {price:item?.price??0,food:(item?.eat??[]).reduce((n,e)=>n+(food===undefined||e.attribute===food?Math.max(0,e.delta):0),0)};
+  };
+  /** One action by name, a free mix of ingredients included. */
+  actionAt(id:string,interaction:string){
+    const items=mixItems(interaction);if(!items)return this.actionsAt(id).find(a=>a.id===interaction);
+    return this.mix(id,items)?.interaction;
+  }
+  /** What these ingredients make at this station. */
+  mix(id:string,items:readonly string[]){const type=this.typeOf(id);return type===undefined?undefined:resolveMix(this.rules,type,items,this.worth);}
+  /** Sends someone to put these ingredients in the pot, once or several times over. */
+  cook(agentId:string,id:string,items:readonly string[],times=1){
+    if(!this.mix(id,items))throw Error('Ponha na panela algo que se coma.');
+    this.orderPlacement(agentId,id,mixId(items),times);
+  }
+  /** The player has made this recipe, was given it from the start, or is testing with everything open. */
+  knows(recipe:string){
+    const pot=this.rules.pot;
+    return !!this.progress.done['prato:'+recipe]||!!pot&&(!!pot.allKnown||!!this.milestoneRules&&everythingOpen(this.milestoneRules,this.milestones)||pot.recipes.some(r=>r.id===recipe&&r.known));
+  }
+  /** Finished dishes go in the book, and a made-up one brings a hint of what it lacked. */
+  private taste(events:GameEvent[]){
+    if(!this.rules.pot)return;
+    const orders=this.sim.state().orders;
+    for(const e of [...events]){
+      if(e.type!=='order.done')continue;
+      const o=orders.find(x=>x.seq===e.seq),who=o?.assignee??o?.input.agentId;if(!o||!who||o.input.kind!=='interact')continue;
+      const items=mixItems(o.input.interaction),mix=items&&this.mix(o.input.objectId,items);
+      const key=mix?mix.key:this.rules.pot.recipes.find(r=>o.input.kind==='interact'&&r.id===o.input.interaction)?.id;if(!key)continue;
+      const fresh=!this.progress.done['prato:'+key]&&!this.rules.pot.recipes.some(r=>r.id===key&&r.known);this.progress.done['prato:'+key]=(this.progress.done['prato:'+key]??0)+1;
+      if(fresh&&mix?.kind!=='improvised')events.push({type:'recipe.learned',entityId:who,recipe:key});
+      if(mix?.missing||mix?.elsewhere)events.push({type:'recipe.hint',entityId:who,...(mix.missing?{item:mix.missing}:{}),...(mix.elsewhere?{place:mix.elsewhere}:{})});
+    }
+  }
+  /** What the recipes in someone's queue still have to use up. */
+  reserved(agentId:string):Record<string,number>{
+    const out:Record<string,number>={};
+    for(const t of this.duties[agentId]??[])if(t.kind==='steps'&&t.mapId===this.mapId)for(const s of t.list??[]){
+      const a=this.actionAt(s.id,s.action);if(a?.recipe)for(const r of a.requires)out[r.item]=(out[r.item]??0)+r.count;
+    }
+    return out;
+  }
+  /** Something still to be done there; what `by` itself has queued does not count when given. */
+  private openOrder(id:string,by?:string){return this.pending(undefined,by).has(id)||this.sim.state().orders.some(o=>(!by||(o.assignee??o.input.agentId)!==by)&&(o.status==='active'||o.status==='queued')&&!o.waited&&!o.auto&&o.input.kind==='interact'&&o.input.objectId===id);}
   private clearGround(at:Point,except?:string){
     const map=this.map,c=this.walls(map);
     // Nothing else is built or left on a bridge.
@@ -1720,7 +1818,7 @@ export class Game{
   private refund(cost:{item:string;count:number}[]){
     const store=this.store!,economy=this.project.economy!,inventory={...store.inventory},warehouse={...store.warehouse};
     for(const c of cost){
-      const side=accepts(inventory,economy.inventory.slots,c.item)?inventory:accepts(warehouse,this.warehouseSlots(),c.item)?warehouse:undefined;
+      const side=accepts(inventory,this.inventorySlots(),c.item)?inventory:accepts(warehouse,this.warehouseSlots(),c.item)?warehouse:undefined;
       if(!side)throw Error('Sem espaço para devolver o material.');
       side[c.item]=(side[c.item]??0)+c.count;
     }
@@ -1847,23 +1945,27 @@ export class Game{
     this.changesOf();this.giveWay(cells);this.planted.push(...placed);this.remap();
     this.addSteps(agentId,'preparar',placed.map(p=>({id:p.id,action:stage.advanceOn!})),cells);return placed.length;
   }
-  orderPlacement(agentId:string,id:string,interaction:string){
+  /** `times` makes the same recipe that many times in one task. */
+  orderPlacement(agentId:string,id:string,interaction:string,times=1){
     this.actorCell(agentId);
-    if(!this.actionsAt(id).some(a=>a.id===interaction))throw Error('Esta ação não está disponível agora.');
+    const action=this.actionAt(id,interaction);
+    if(!action)throw Error('Esta ação não está disponível agora.');
     if(this.actionsAt(id).some(a=>a.id===interaction&&a.fruitHarvest)&&!this.orchard.harvest(this.map,id,false).length)throw Error('Ainda não há frutas maduras nesta árvore.');
-    if(this.openOrder(id))throw Error('Já existe uma ordem para este item.');
-    this.useObject(agentId,id,interaction);
+    // Recipes queue up one after the other at the same station, for the same resident.
+    if(this.openOrder(id,action.recipe?agentId:undefined))throw Error('Já existe uma ordem para este item.');
+    this.useObject(agentId,id,interaction,times);
   }
   /** One use of a thing on the map. Resting is not a task: it goes at once, and the tasks go on afterwards. */
-  useObject(agentId:string,id:string,interaction:string){
+  useObject(agentId:string,id:string,interaction:string,times=1){
     this.actorCell(agentId);
     if(interaction===this.rules.needs?.rest.interaction){
       this.suspend(agentId);this.sim.order({kind:'interact',agentId,objectId:id,interaction,priority:100});this.attend(null);return;
     }
     const at=this.planted.find(p=>p.id===id&&p.mapId===this.mapId)??this.map.objects?.find(o=>o.id===id);
     if(!at)throw Error('Isso não está mais aqui.');
-    const action=this.actionsAt(id).find(a=>a.id===interaction);
-    this.addSteps(agentId,interaction,[{id,action:interaction}],[at],action?.recipe?action.gives[0]?.item:undefined);
+    const action=this.actionAt(id,interaction);
+    const count=action?.recipe?Math.max(1,Math.min(MAX_BATCH,Math.floor(times)||1)):1;
+    this.addSteps(agentId,interaction,Array.from({length:count},()=>({id,action:interaction})),[at],action?.recipe&&(!mixItems(interaction)||this.knows(this.mix(id,mixItems(interaction)!)!.key))?action.gives[0]?.item:undefined);
   }
   /** The shared stock's places: the project's number, once more for every warehouse built after the first. */
   warehouseSlots():number{
@@ -1873,7 +1975,31 @@ export class Game{
     return built.reduce((n,def)=>n+(def.slots??base),0);
   }
   /** The economy as it stands now, for what moves things in and out of the stock. */
-  private stocked(){const e=this.project.economy!;return {...e,warehouse:{...e.warehouse,slots:this.warehouseSlots()}};}
+  private stocked(){const e=this.project.economy!;return {...e,inventory:{...e.inventory,slots:this.inventorySlots()},warehouse:{...e.warehouse,slots:this.warehouseSlots()}};}
+  /** Places in the inventory, counting the pockets bought. */
+  inventorySlots():number{
+    const e=this.project.economy;if(!e)return 0;
+    const more=(e.shop?.shelf?.upgrades??[]).reduce((n,u)=>n+(u.kind==='pockets'?(u.add??0)*(this.store?.upgrades?.[u.id]??0):0),0);
+    return e.inventory.slots+more;
+  }
+  /** What the shelf of the rare currency holds now. */
+  shelfOffers(drawn:(id:string)=>boolean=()=>false){
+    if(!this.project.economy||!this.store)return [];
+    return shelfOffers(this.project.economy,this.store,this.houseCatalog.items,{day:this.changes.day,fullMoon:this.fullMoon,storm:this.weather==='storm',drawn,
+      available:from=>available(this.milestoneRules,this.milestones,from)});
+  }
+  buyShelf(id:string,drawn?:(id:string)=>boolean){
+    const store=this.store,shelf=this.project.economy?.shop?.shelf,offer=this.shelfOffers(drawn).find(o=>o.id===id);
+    if(!store||!shelf||!offer)throw Error('Essa oferta não está na prateleira.');
+    if(offer.off)throw Error(offer.off+'.');
+    const have=store.money[shelf.currency]??0,name=this.project.economy!.currencies.find(c=>c.id===shelf.currency)?.name??shelf.currency;
+    if(have<offer.price)throw Error(`Faltam ${offer.price-have} ${name.toLowerCase()}.`);
+    store.money[shelf.currency]=have-offer.price;
+    const upgrade=shelf.upgrades.find(u=>u.id===id);
+    if(offer.item)this.houses.stock[offer.item]=(this.houses.stock[offer.item]??0)+1;
+    else if(upgrade?.kind==='rain')store.rainDay=this.changes.day+1;
+    else (store.upgrades??={})[id]=(store.upgrades?.[id]??0)+1;
+  }
   /** What a resident has learnt, for the sheet. */
   trainingOf(id:string){
     const agent=this.sim.state().agents[id];if(!agent)return;
@@ -1932,11 +2058,14 @@ export class Game{
       for(const seq of done){
         const input=orders.find(x=>x.seq===seq)?.input;if(input?.kind!=='interact')continue;
         if(input.interaction==='harvest'||input.interaction==='colher')tally('harvest');
-        const action=this.rules.objectTypes.flatMap(t=>t.interactions).find(i=>i.id===input.interaction),out=action?.recipe?action.gives[0]?.item:undefined;
-        if(out&&foods.has(out)){tally('dishes');if(!state.dishes.includes(out))state.dishes.push(out);}
+        const items=mixItems(input.interaction),mix=items&&this.mix(input.objectId,items);
+        const action=mix?.interaction??this.actionAt(input.objectId,input.interaction)??this.rules.objectTypes.flatMap(t=>t.interactions).find(i=>i.id===input.interaction),out=action?.recipe?action.gives[0]?.item:undefined;
+        // A made-up dish counts once, however rich it came out.
+        const dish=mix?.kind==='improvised'?mix.key:out;
+        if(out&&dish&&foods.has(out)){tally('dishes');if(!state.dishes.includes(dish))state.dishes.push(dish);}
       }
     }else if(!events.length&&++this.idleTicks%20)return;
-    advance(rules,state,g=>this.measure(g),this.changes.day);
+    if(advance(rules,state,g=>this.measure(g),this.changes.day).length)state.news=state.reached;
   }
   private measure(goal:Goal):number{
     const store=this.store,ids=new Set(goal.items??[]);
@@ -1953,19 +2082,38 @@ export class Game{
   milestoneView(){
     const rules=this.milestoneRules;if(!rules)return;
     const state=this.milestones,goal=(g:Goal,required:boolean)=>({label:g.label,have:Math.min(g.count,this.measure(g)),count:g.count,required});
-    return {reached:state.reached,open:everythingOpen(rules,state),day:this.changes.day,
+    return {news:state.news?{name:rules.list[state.news-1]?.name??'',unlocked:this.unlockedAt(state.news)}:undefined,reached:state.reached,open:everythingOpen(rules,state),day:this.changes.day,
       list:rules.list.map((m,i)=>({name:m.name,day:m.day??0,soon:!!m.soon,done:i<state.reached,choose:m.choose,
         goals:[...(m.required??[]).map(g=>goal(g,true)),...(m.optional??[]).map(g=>goal(g,false))]}))};
   }
+  private unlockedAt(n:number):string[]{
+    const rules=this.milestoneRules!,out:string[]=[],of=(map:Record<string,number>|undefined)=>Object.entries(map??{}).filter(([,from])=>from===n).map(([id])=>id);
+    const buildings=of(rules.buildings).map(id=>this.blueprint(id)?.name??id);
+    if(buildings.length)out.push('Construções: '+buildings.join(', '));
+    const offers=of(rules.offers).map(id=>this.project.economy?.shop?.offers.find(o=>o.item===id)?.name??id);
+    if(offers.length)out.push('Na Loja: '+offers.join(', '));
+    const house=of(rules.house).length;if(house)out.push(`Casa: ${house} móveis, paredes e pisos`);
+    if(this.project.economy?.shop?.shelf?.from===n)out.push('Prateleira das conchas');
+    if(rules.nature?.anthills===n)out.push('Formigueiros pelo chão');
+    if(rules.nature?.hives===n)out.push('Colmeias nas árvores');
+    return out;
+  }
+  seenMilestone(){delete this.milestones.news;}
   /** The testing switch: everything available, or only what was reached. */
   openEverything(open:boolean){this.milestones.open=open;}
   /** What the shop sells right now. */
   shopNow<T extends {offers:{item:string}[]}>(shop:T):T{
     const rules=this.milestoneRules;if(!rules)return shop;
     const night=this.project.settings?.sky?isNight(this.hour,this.project.settings.sky):false,now={season:this.date?.season?.id,night,rain:this.weather!=='clear'};
-    return {...shop,offers:shop.offers.filter(o=>onSale(rules,this.milestones,o.item,now))};
+    const offers=shop.offers.filter(o=>onSale(rules,this.milestones,o.item,now));
+    if(everythingOpen(rules,this.milestones))return {...shop,offers};
+    // What is only here for a while says so.
+    const mark=(item:string)=>{const w=rules.when?.[item];return w?.night?' 🌙':w?.rain&&now.rain?' 🌧️':'';};
+    return {...shop,offers:offers.map(o=>({...o,name:(o as {name?:string}).name+mark(o.item)}))};
   }
   unlockedBuilding(building:string){return available(this.milestoneRules,this.milestones,this.milestoneRules?.buildings?.[building]);}
+  /** The recipe or made-up dish a free mix stands for. */
+  private dishOf(objectId:string,interaction:string){const items=mixItems(interaction);return items&&this.mix(objectId,items)?.key;}
   private learn(events:GameEvent[]){
     if(!this.project.settings?.progress)return;
     const orders=this.sim.state().orders;let reached=this.pendingLevel;this.pendingLevel=0;
@@ -1973,7 +2121,11 @@ export class Game{
       if(e.type!=='order.done')continue;
       const o=orders.find(x=>x.seq===e.seq);if(!o)continue;
       let level=0;
-      if(o.input.kind==='interact')level=this.credit(o.input.interaction);
+      if(o.input.kind==='interact'){
+        const own=o.input.interaction,kind=this.dishOf(o.input.objectId,own)??own,actions=this.project.settings.progress.actions;
+        // Each new dish is a first time of its own.
+        level=!actions[kind]&&(kind!==own||this.rules.pot?.recipes.some(r=>r.id===kind))?this.credit('cozinhar',kind):this.credit(kind);
+      }
       else if(o.input.kind==='fish'){
         // Each new species is a first time of its own.
         const who=o.assignee??o.input.agentId,caught=events.find(x=>x.type==='items.collected'&&x.entityId===who);
@@ -2065,10 +2217,10 @@ export class Game{
     if(task&&!this.breaks[agentId]&&task.full===undefined)this.sim.onDuty.add(agentId);else this.sim.onDuty.delete(agentId);
   }
   /** Things some task still has to get to. What someone only waits beside is free for others. */
-  private pending(except?:Task):Set<string>{
+  private pending(except?:Task,by?:string):Set<string>{
     const out=new Set<string>();if(!Object.keys(this.duties).length)return out;
     const waiting=new Set(this.sim.state().orders.flatMap(o=>o.waited&&o.status==='active'?[o.seq]:[]));
-    for(const t of Object.values(this.duties).flat())if(t!==except&&t.mapId===this.mapId)for(const x of t.list??[])if(!(x.id===t.target&&waiting.has(t.seq)))out.add(x.id);
+    for(const [who,list] of Object.entries(this.duties))if(who!==by)for(const t of list)if(t!==except&&t.mapId===this.mapId)for(const x of t.list??[])if(!(x.id===t.target&&waiting.has(t.seq)))out.add(x.id);
     return out;
   }
   private dropTask(agentId:string,task:Task){
@@ -2141,8 +2293,10 @@ export class Game{
       if(task.kind==='steps'){
         let problem='terminou';
         while(task.list!.length){
-          const t=task.list![0];
-          if(this.actionsAt(t.id).some(a=>a.id===t.action)&&!this.sim.state().orders.some(o=>(o.status==='active'||o.status==='queued')&&!o.waited&&!o.auto&&o.input.kind==='interact'&&o.input.objectId===t.id))
+          const t=task.list![0],action=this.actionAt(t.id,t.action);
+          // Out of ingredients halfway through a batch: enough for now, the next task goes on.
+          if(action?.recipe&&task.list!.length<task.total){const bag=this.sim.state().agents[agentId]?.inventory??{};if(action.requires.some(r=>(bag[r.item]??0)<r.count))return 'faltaram ingredientes';}
+          if(action&&!this.sim.state().orders.some(o=>(o.status==='active'||o.status==='queued')&&!o.waited&&!o.auto&&o.input.kind==='interact'&&o.input.objectId===t.id))
             try{return go(t.id,t.action);}catch(err){problem=(err as Error).message;}
           task.list!.shift();
         }
@@ -2170,8 +2324,9 @@ export class Game{
   /** What leaves the bag at the warehouse: never tools or what the player keeps there. Food only if nothing else can go. */
   private storable(agentId:string):[string,number][]{
     const a=this.sim.state().agents[agentId],stock=this.stock();if(!a||!stock)return [];
-    const tools=new Set(Object.values(this.rules.tools??{})),items=this.project.economy!.items;
-    const all=Object.entries(a.inventory).map(([item,n]):[string,number]=>[item,n-(a.locked?.[item]??0)]).filter(([item,n])=>n>0&&!tools.has(item)&&stock.accepts(item));
+    const tools=new Set(Object.values(this.rules.tools??{})),items=this.project.economy!.items,used=this.reserved(agentId);
+    // What the queued recipes will use stays in the bag too.
+    const all=Object.entries(a.inventory).map(([item,n]):[string,number]=>[item,n-Math.max(a.locked?.[item]??0,used[item]??0)]).filter(([item,n])=>n>0&&!tools.has(item)&&stock.accepts(item));
     const goods=all.filter(([item])=>!items.find(i=>i.id===item)?.eat);
     return goods.length?goods:all;
   }
@@ -2193,7 +2348,7 @@ export class Game{
       if(mine&&open(mine))continue;
       if(c?.starving){task.seq=0;continue;}
       const end=(reason='')=>{this.dropTask(agentId,task);if(reason&&task.gather)events.push({type:'gather.ended',entityId:agentId,reason});};
-      const drop=()=>{if(task.list)task.list=task.list.filter(t=>t.id!==task.target);else task.skip.push(task.target);};
+      const drop=()=>{if(task.kind==='steps'){const at=task.list!.findIndex(t=>t.id===task.target);if(at>=0)task.list!.splice(at,1);}else if(task.list)task.list=task.list.filter(t=>t.id!==task.target);else task.skip.push(task.target);};
       if(mine){
         task.seq=0;
         if(task.storing){
@@ -2254,7 +2409,7 @@ export class Game{
     const action=this.placementActions(p.id).find(x=>x.id===stage.playerAction);
     if(!action||action.id!==stage.removeOn||action.requires.length)return false;
     const next={...store.inventory};
-    for(const g of action.gives){if(!accepts(next,economy.inventory.slots,g.item))throw Error('O inventário está cheio.');next[g.item]=(next[g.item]??0)+g.count+(p.rich?Math.ceil(g.count*(economy.fertilizer?.extra??0)/100):0);}
+    for(const g of action.gives){if(!accepts(next,this.inventorySlots(),g.item))throw Error('O inventário está cheio.');next[g.item]=(next[g.item]??0)+g.count+(p.rich?Math.ceil(g.count*(economy.fertilizer?.extra??0)/100):0);}
     store.inventory=next;this.removePlaced(p);this.remap();return true;
   }
   private advancePlacements(events:GameEvent[]){

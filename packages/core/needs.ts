@@ -6,7 +6,7 @@ export const LOW=.25;
 export const PECKISH=.4;
 /** Rest ends at this share; an exhausted character takes orders again above LOW. */
 export const RESTED=.9;
-export const TRUST_START=500,SCALE=1000;
+export const TRUST_START=200,SCALE=1000;
 /** Spreads a rate below one point per turn evenly over the turns (rate 0.5 = every other one). */
 export const spend=(tick:number,rate:number)=>Math.floor((tick+1)*rate)-Math.floor(tick*rate);
 const clamp=(n:number)=>Math.max(0,Math.min(SCALE,Math.round(n)));
@@ -19,5 +19,5 @@ export const addFeeling=(a:Attributes,name:'cheer'|'upset',n:number)=>{a[name]=c
 export const COLD=200;
 export function moodOf(a:Attributes,energy:number,food:number):number{
   const lack=(share:number)=>share<LOW?(LOW-share)/LOW:0;
-  return clamp(650+(trustOf(a)-TRUST_START)*.3+(a.cheer??0)-(a.upset??0)-lack(energy)*250-lack(food)*350);
+  return clamp(650+(trustOf(a)-TRUST_START)*.15+(a.cheer??0)-(a.upset??0)-lack(energy)*250-lack(food)*350);
 }

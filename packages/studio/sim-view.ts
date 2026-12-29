@@ -14,7 +14,7 @@ import {icon as hudIcon} from '../runtime-phaser/ui-kit.ts';
 import '../runtime-phaser/game-hud.css';
 import {taggedAt,isTagged} from '../core/tags.ts';
 import {GATHER_KINDS,gatherKind,around} from '../core/gather.ts';
-import type {OrderOption} from '../runtime-phaser/game-hud.ts';
+import type {CookBook,OrderOption} from '../runtime-phaser/game-hud.ts';
 import {createCursors} from '../runtime-phaser/cursors.ts';
 import {createPadCursor} from '../runtime-phaser/pad-cursor.ts';
 import {playMusic,stopMusic} from './game-music.ts';
@@ -24,6 +24,7 @@ import {isWater} from '../core/fishing.ts';
 import {fishArt,fishDisplay} from '../core/fish-sprite.ts';
 import {createFishingFx} from './fishing-fx.ts';
 import {dressFires,dressRegrow,propArt,rodArt} from './camp-art.ts';
+import {interactionsOf,mixItems,potItems} from '../core/pot.ts';
 import {Game} from '../core/game.ts';
 import type {GameEvent,GameSave} from '../core/game.ts';
 import {TRADES,levelOfTrade} from '../core/training.ts';
@@ -44,7 +45,7 @@ import {createGameSfx} from './game-sfx.ts';
 import type {PropFx} from './canvas.ts';
 import {drawScene,cellAt,warmScene,imageOf} from './canvas.ts';
 import {setMediaGame} from '../runtime-phaser/game-media.ts';
-import {yardPicture,artVersion} from '../runtime-phaser/house-art.ts';
+import {yardPicture,artVersion,hasArt} from '../runtime-phaser/house-art.ts';
 import {newHouse,placeProblem,HOUSE_GROUND,HOUSE_PATH,DOOR_X} from '../core/houses.ts';
 import {doorMotion} from '../runtime-phaser/door-motion.ts';
 import {playEvent,eventRunning,resetEventState,cancelEvent,stage,eventRunner,restoreEventState} from './preview.ts';
@@ -309,7 +310,7 @@ export function simView(app:App):Node[]{
     return t.url;
   };
   let chart:{key:string;value:{image:HTMLCanvasElement;x:number;y:number;w:number;h:number}}|undefined;
-  const does=(type:string|undefined,test:(id:string)=>boolean)=>!!doc.rules.objectTypes.find(t=>t.id===type)?.interactions.some(a=>test(a.id));
+  const does=(type:string|undefined,test:(id:string)=>boolean)=>interactionsOf(doc.rules,type).some(a=>test(a.id));
   const mapGround=()=>{
     const g=game!,map=g.map,shut=g.fogClosed(),id=[g.mapId,map.objects?.length??0,...shut.map(f=>f.id)].join(':');if(chart?.key===id)return chart.value;
     const water=/(agua|água|rio|mar|lago|water)([-_].*)?$/i,color=(m:string)=>/ponte|bridge/i.test(m)?'#a8743f':water.test(m)?(/rio/i.test(m)?'#63c5d6':'#3ba9bd'):/areia|sand/i.test(m)?'#ecd496':/caminho|path/i.test(m)?'#cfa66b':/grama-clara/i.test(m)?'#97c862':/grama|grass/i.test(m)?'#7eb854':/musgo|moss/i.test(m)?'#5b9150':/lama|mud/i.test(m)?'#8a7152':/terra|soil/i.test(m)?'#a5854f':/cascalho|gravel/i.test(m)?'#a9a698':'#8c9a84';
@@ -472,7 +473,7 @@ export function simView(app:App):Node[]{
       const model=g.modelOf(c.id),sprite=model?.sprite,tall=sprite&&model?sprite.frames[0].h*sprite.anchor.y*model.scale/t:.6;
       const x=box.left-frame.left+(c.x+.5)*cell,feet=box.top-frame.top+(c.y+.5)*cell,talk=g.talkTo(c.id),fish=g.sim.fishing(c.id);
       if((scared.get(c.id)??0)<=now)scared.delete(c.id);
-      const bubble=pickBubble({scared:scared.has(c.id)||fish?.phase==='reel',emote:acting.get(c.id)?.text,wantsTalk:!!talk?.important,canTalk:!!talk,
+      const bubble=pickBubble({scared:scared.has(c.id)||fish?.phase==='reel',emote:acting.get(c.id)?.text,wantsTalk:!!talk?.important||!!talk&&!!g.request(c.id),canTalk:!!talk,
         need:alertOf(c.id)?.map(n=>n.item),missing:(c.needs??need.current(c.id))?.map(n=>n.item),escaped:fx.escaped(c.id),work:workOf(c),daily:c.balloon});
       const guest=c.id===g.visitor?.id&&!visits.show?g.visitor:undefined;
       const points=g.sim.state().agents[c.id]?.train?.points,name=names().get(c.id)??c.name;
@@ -566,7 +567,7 @@ export function simView(app:App):Node[]{
   const TASK_GLYPH:Record<string,'basket'|'hammer'|'pin'|'gift'|'moon'>={coletavel:'basket',recolher:'basket','colher-fruta':'basket',construir:'hammer',ir:'pin',descansar:'moon'};
   const TASK_NAME:Record<string,string>={construir:'Construir',ir:'Ir até lá',pescar:'Pescar',rocar:'Roçar',preparar:'Preparar solo',descansar:'Descansar'};
   const tasksOf=(id:string)=>game!.tasksOf(id).map(t=>{
-    const item=t.item??doc.rules.tools?.[t.action],name=TASK_NAME[t.action]??doc.rules.objectTypes.flatMap(x=>x.interactions).find(a=>a.id===t.action)?.label??game!.rules.objectTypes.flatMap(x=>x.interactions).find(a=>a.id===t.action)?.label??'Tarefa';
+    const item=t.item??doc.rules.tools?.[t.action],name=TASK_NAME[t.action]??doc.rules.objectTypes.flatMap(x=>x.interactions).find(a=>a.id===t.action)?.label??game!.rules.objectTypes.flatMap(x=>x.interactions).find(a=>a.id===t.action)?.label??game!.rules.pot?.recipes.find(r=>r.id===t.action)?.label??(mixItems(t.action)?t.item?itemName(t.item):'Cozinhar':'Tarefa');
     return {id:t.id,name,...(item?{item}:{glyph:TASK_GLYPH[t.action]??'basket' as const}),left:t.left,progress:t.progress,stuck:t.stuck,resting:t.resting};});
   const bagOf=(id:string)=>Object.entries(game!.sim.state().agents[id]?.inventory??{}).filter(x=>x[1]>0)
     .map(([item,count])=>({id:item,...itemView(item),wear:game!.sim.wearOf(id)[item],locked:game!.sim.state().agents[id]?.locked?.[item]??0,count}));
@@ -591,6 +592,12 @@ export function simView(app:App):Node[]{
       else if(e.type==='order.failed'){log.push('não deu: '+e.reason);
         const order=e.reason==='mochila cheia'?game!.sim.state().orders.find(o=>o.seq===e.seq):undefined,who=order?.assignee??order?.input.agentId;
         if(who){need.add(who,[{item:'need:bag',count:1}]);sounds.play('falta',400);}}
+      else if(e.type==='recipe.learned')log.push('Receita nova: '+(game!.rules.pot?.recipes.find(r=>r.id===e.recipe)?.label??e.recipe));
+      else if(e.type==='recipe.hint'){
+        // The balloon shows the thing it lacked.
+        if(e.item){need.add(e.entityId,[{item:e.item,count:1}]);log.push((names().get(e.entityId)??e.entityId)+': com '+itemName(e.item)+', isto ficava ótimo');}
+        else log.push((names().get(e.entityId)??e.entityId)+': isto virava um prato na '+(game!.rules.objectTypes.find(t=>t.id===Object.entries(game!.rules.pot!.stations).find(([,places])=>places.includes(e.place!))?.[0])?.label??'outra estação'));
+      }
       else if(e.type==='level.up')log.push('Chegou ao nível '+e.level);
       else if(e.type==='gather.ended'){const line=(names().get(e.entityId)??e.entityId)+' parou: '+e.reason;log.push(line);app.message(line);}
       else if(e.type==='tool.worn'){const text=(names().get(e.entityId)??e.entityId)+' precisa consertar: '+itemName(e.item).toLowerCase();log.push(text);app.message(text);}
@@ -844,7 +851,7 @@ export function simView(app:App):Node[]{
       if(!paused&&!intro)parallels?.sync(game!.parallelPages(),now);
       if(!paused&&!intro&&!eventRunning()&&!document.querySelector('dialog[open]')){const due=game!.poll();if(due.length)void handle(due);}
       if(!hud?.orderAgent()||paused||eventRunning()||menu.open)tip.hidden=true;
-      pointerLook();if(!playIntro(seconds))moveCam(seconds);playVisit(seconds);frameCam();frameCam();draw(seconds,false);airFrame(seconds);effectFrame();atmosphere(seconds,now);present();place();offScreenCheck(seconds);hud?.frame();headFrame();
+      pointerLook();if(!playIntro(seconds))moveCam(seconds);playVisit(seconds);fogFrame(now,seconds);clampFogCam();frameCam();draw(seconds,false);airFrame(seconds);effectFrame();atmosphere(seconds,now);present();place();offScreenCheck(seconds);hud?.frame();headFrame();
       padCursor.frame(seconds,!menuPaused&&!eventRunning()&&!hud?.busy()&&!hud?.build?.placing(),look);
     }
     frame=requestAnimationFrame(loop);
@@ -857,7 +864,7 @@ export function simView(app:App):Node[]{
     // on the camera being placed, the painted area or the world listing.
     const fogs=game!.fogClosed().map(f=>({id:f.id,grid:fogGrid(f,map.width,map.height),lift:0})),opening=fogScene?.reveal.fog;
     if(opening&&fogLift()<1)fogs.push({id:opening.id,grid:fogGrid(opening,map.width,map.height),lift:fogLift()});
-    screenStage.fog(undefined); // Fog is Claude's to build; my presentation/clamp removed.
+    screenStage.fog(fogs.length?{areas:fogs,tile:map.tileSize}:undefined);
     if(!view||!cam.placed||!seen)return;
     const area={x:seen.x,y:seen.y,w:seen.w,h:seen.h};
     for(const [name,layer,version] of [['ground',floor,floor.dataset.sign??''],['surface',surface,repaint],['night',night,night.dataset.sign??''],['above',above,repaint]] as const){
@@ -914,13 +921,13 @@ export function simView(app:App):Node[]{
     bubble=h('div',{className:'npc-actions'},card,h('div',{},
       iconButton('open','Mochila',()=>{card.textContent='Mochila: '+(bagOf(id).map(i=>i.name+' ×'+i.count).join(', ')||'vazia');card.hidden=!card.hidden;}),
       iconButton('info','Info',()=>{card.textContent=(names().get(id)??id)+' · '+g.activityOf(id);card.hidden=!card.hidden;}),
-      iconButton('book','Diálogo',()=>{const talk=g.talkTo(id);if(talk)void run(talk.eventId,talk.owner);else{card.textContent='Sem diálogo.';card.hidden=false;}})));
+      iconButton('book','Diálogo',()=>{const talk=g.talkTo(id);if(talk){g.talked(id);void run(talk.eventId,talk.owner);}else{card.textContent='Sem diálogo.';card.hidden=false;}})));
     // With the HUD, the card on the left replaces the small buttons.
     if(hud)bubble.style.display='none';
     canvas.parentElement?.append(bubble);place();hud?.update();
   };
   // While an order is being given, the cursor says what a click on water will do.
-  const usesOf=(object:{type:string}|undefined)=>object?game!.rules.objectTypes.find(t=>t.id===object.type)?.interactions??[]:[];
+  const usesOf=(object:{type:string}|undefined)=>object?interactionsOf(game!.rules,object.type):[];
   /** Watering and removing a plant are symbols, never written options. */
   const actionGlyph=(id:string,label='')=>{const said=(id+' '+label).toLowerCase();
     return /regar/.test(said)?'water' as const:/(remover|arrancar)/.test(said)&&/planta/.test(said)?'remove-plant' as const:undefined;};
@@ -996,14 +1003,30 @@ export function simView(app:App):Node[]{
   /** What a station makes, and the words for it: a fire cooks, a bench or kiln makes things. */
   const station=(actions:readonly {id:string}[])=>actions.some(a=>a.id.startsWith('receita'))?{glyph:'🍳',verb:'Cozinhar',title:'Receitas'}:{glyph:'🛠️',verb:'Fabricar',title:'Fabricar'};
   const openBook=(ordering:string,id:string,actions:Game['rules']['objectTypes'][number]['interactions'],finish:(fn:()=>unknown)=>()=>void)=>{
-    const g=game!,bag=g.sim.state().agents[ordering]?.inventory??{},words=station(actions);
-    const order=(action:string)=>finish(()=>g.orderPlacement(ordering,id,action));
-    const book=()=>hud!.cook({slots:actions.some(a=>a.id.startsWith('receita'))?g.rules.recipeSlots??30:actions.length,title:words.title,verb:words.verb,
+    const g=game!,words=station(actions);
+    // What the queue will already use is not there to be used again.
+    let bag:Record<string,number>={};
+    const count=()=>{const used=g.reserved(ordering);bag=Object.fromEntries(Object.entries(g.sim.state().agents[ordering]?.inventory??{}).map(([i,n])=>[i,Math.max(0,n-(used[i]??0))]));};
+    const order=(action:string)=>(times=1)=>finish(()=>g.orderPlacement(ordering,id,action,times))();
+    const need=(r:{item:string;count:number})=>({...itemView(r.item),have:bag[r.item]??0,count:r.count}),pot=g.rules.pot;
+    // A pot: ingredients are chosen freely, and the book fills up with what has been made.
+    const cooks=pot&&actions.some(a=>pot.recipes.some(r=>r.id===a.id));
+    const free=():CookBook=>{
+      const of=new Map(pot!.recipes.map(r=>[r.id,r])),all=actions.filter(a=>a.recipe),known=[...all.filter(a=>of.has(a.id)&&g.knows(a.id)),...all.filter(a=>!of.has(a.id))],other='preparos',foods=potItems(pot!);
+      return {next:make,slots:0,title:words.title,verb:words.verb,hidden:all.length-known.length,
+        sections:[...pot!.sections??[],...(all.some(a=>!of.has(a.id))?[{id:other,label:'Preparos',icon:'🧂'}]:[])],
+        recipes:known.map(a=>({...itemView(a.gives[0]?.item??''),id:a.id,label:a.label,section:of.has(a.id)?of.get(a.id)!.section:other,needs:a.requires.map(need),run:order(a.id)})),
+        pot:{max:pot!.max,items:Object.entries(bag).filter(([i,n])=>n>0&&foods.has(i)).map(([i,have])=>({...itemView(i),id:i,have})),
+          mix:items=>{const m=g.mix(id,items);if(!m)return undefined;const out=m.interaction.gives[0];
+            return {...(g.knows(m.key)?{dish:{...itemView(out.item),count:out.count}}:{}),needs:m.interaction.requires.map(need),run:times=>finish(()=>g.cook(ordering,id,items,times))()};}}};
+    };
+    const make=():CookBook=>{count();return cooks?free():{next:make,slots:actions.some(a=>a.id.startsWith('receita'))?g.rules.recipeSlots??30:actions.length,title:words.title,verb:words.verb,
       recipes:actions.filter(a=>a.recipe).map(a=>({...itemView(a.gives[0]?.item??''),id:a.id,label:a.label,
-        needs:a.requires.map(r=>({...itemView(r.item),have:bag[r.item]??0,count:r.count})),run:order(a.id)}))});
+        needs:a.requires.map(r=>({...itemView(r.item),have:bag[r.item]??0,count:r.count})),run:order(a.id)}))};};
+    const book=()=>hud!.cook(make());
     // Making is chosen first; the station's other actions never sit inside the book.
     const worn=g.sim.mendable(ordering);
-    const others=actions.filter(a=>!a.recipe&&(!a.repairs||worn.length)).map((a):OrderOption=>({label:a.label,run:order(a.id),...(a.repairs?{tool:worn[0],count:worn.length}:{})}));
+    const others=actions.filter(a=>!a.recipe&&(!a.repairs||worn.length)).map((a):OrderOption=>({label:a.label,run:()=>order(a.id)(),...(a.repairs?{tool:worn[0],count:worn.length}:{})}));
     if(others.length)hud!.chooseOrderActions([{label:words.verb,run:book,...(others.every(o=>o.tool)?{glyph:'hammer' as const}:{})},...others],'');else book();
   };
   /* Time paused: the player still clicks, buys and enters houses, but no new
@@ -1213,18 +1236,18 @@ export function simView(app:App):Node[]{
         go:p=>{lookAt(p.x,p.y);if(p.kind==='resident'){selected=p.id;choose(p.id);}},
         mark:at=>{const g=game!,view=canvas.parentElement!.getBoundingClientRect(),box=canvas.getBoundingClientRect(),cell=box.width/g.map.width;
           try{g.pin(at??{x:Math.floor((view.left+view.width/2-box.left)/cell),y:Math.floor((view.top+view.height/2-box.top)/cell)});}catch(e){app.message(e);}},
-        unmark:id=>game!.unpin(id)},economy:{...economy,warehouse:{...economy.warehouse,get slots(){return game!.warehouseSlots();}},items:[...economy.items.map(fishDisplay),...found]},canPlace:true,colors:settings.colors,peopleLabel:settings.peopleLabel,skills:TRADES.map(t=>({id:t.id,name:t.name})),store:()=>game!.store!,
+        unmark:id=>game!.unpin(id)},economy:{...economy,inventory:{...economy.inventory,get slots(){return game!.inventorySlots();}},warehouse:{...economy.warehouse,get slots(){return game!.warehouseSlots();}},items:[...economy.items.map(fishDisplay),...found]},canPlace:true,colors:settings.colors,peopleLabel:settings.peopleLabel,skills:TRADES.map(t=>({id:t.id,name:t.name})),store:()=>game!.store!,
       exchange:(id,from,moves,gift)=>game!.exchangeItems(id,from,moves,gift),
       lock:(id,item,on)=>game!.lockItem(id,item,on),
       tools:Object.values(doc.rules.tools??{}),
       eat:(id,item)=>game!.eat(id,item),
       recycling:{view:site=>game!.recyclingView(site),put:(site,item,count)=>{game!.recycleItem(site,item,count);sounds.play('colocar');update();}},
-      transfer:(from,moves)=>game!.transferItems(from,moves),sell:(from,item,count)=>game!.sellItem(from,item,count),shopRoom:item=>game!.shopRoom(item),shopNow:shop=>game!.shopNow(shop),milestones:{view:()=>game!.milestoneView(),open:all=>game!.openEverything(all)},
+      transfer:(from,moves)=>game!.transferItems(from,moves),sell:(from,item,count)=>game!.sellItem(from,item,count),shopRoom:item=>game!.shopRoom(item),shopNow:shop=>game!.shopNow(shop),milestones:{view:()=>game!.milestoneView(),open:all=>game!.openEverything(all),seen:()=>game!.seenMilestone()},shelf:{offers:()=>game!.shelfOffers(hasArt),buy:id=>{game!.buyShelf(id,hasArt);sounds.play('coletar');update();}},
       money:(currency,delta)=>{const own=picked&&delta>0;picked=false;sounds.play(own?'concha-pegar':`${currency==='shells'?'concha':'moeda'}-${delta>0?'ganha':'gasta'}`);},
-      usedIn:item=>doc.rules.objectTypes.filter(t=>t.interactions.some(a=>a.requires.some(r=>r.item===item))).map(t=>t.label),
+      usedIn:item=>doc.rules.objectTypes.filter(t=>t.interactions.some(a=>a.requires.some(r=>r.item===item))||!!doc.rules.pot?.stations[t.id]&&doc.rules.pot.recipes.some(r=>doc.rules.pot!.stations[t.id].includes(r.place)&&r.needs.some(n=>n.item===item))).map(t=>t.label),
       people:()=>{const g=game!,state=g.sim.state();return g.characters().filter(c=>!c.hidden&&(g.observer||c.id!==g.playerId)).map(c=>{
         const agent=state.agents[c.id],model=g.modelOf(c.id);
-        return {id:c.id,name:c.name,points:agent?.train?.points??0,bag:bagOf(c.id),inventory:agent?.inventory,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,work:workOf(c),talks:!!g.talkTo(c.id),important:!!g.talkTo(c.id)?.important,
+        return {id:c.id,name:c.name,points:agent?.train?.points??0,bag:bagOf(c.id),inventory:agent?.inventory,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,work:workOf(c),talks:!!g.talkTo(c.id),gifted:g.giftedToday(c.id),request:(r=>r&&{text:r.count+'× '+itemName(r.item),reward:r.prize?r.prizeCount+'× '+itemName(r.prize):r.money+' 🪙',have:r.have,ready:r.have>=r.count})(g.request(c.id)),important:!!g.talkTo(c.id)?.important||!!g.request(c.id),
           skills:(g.trainingOf(c.id)?.trades??[]).map(t=>({id:t.id,name:t.name,xp:t.level,level:t.level})),
           condition:g.sim.condition(c.id),tasks:tasksOf(c.id),slots:g.taskSlots,pause:{ready:g.wantsBreak(c.id),on:g.onBreak(c.id)},missing:c.needs?.map(n=>itemName(n.item)),
           needs:doc.rules.attributes.map(a=>({name:a.id,value:agent?.attributes[a.id]??a.initial,max:a.max}))};});},
@@ -1249,7 +1272,8 @@ export function simView(app:App):Node[]{
       paused:()=>timePaused,togglePause:()=>{timePaused=!timePaused;paused=timePaused||menuPaused;start();},
       speed:()=>speeds.indexOf(String(speed)),setSpeed:i=>{speed=Number(speeds[i]);timePaused=false;paused=menuPaused;start();},
       selected:()=>game!.attending??undefined,rename:(id,name)=>{game!.rename(id,name);update();},select:id=>{selected=id;choose(id);},release:()=>release(),
-      talk:id=>{const t=game!.talkTo(id);if(t)void run(t.eventId,t.owner);},
+      talk:id=>{const t=game!.talkTo(id);if(t){game!.talked(id);void run(t.eventId,t.owner);}},
+      request:(id,deliver)=>{if(deliver)game!.deliverRequest(id);else game!.refuseRequest(id);update();},
       openMenu:openPause,
       areaBox:()=>{const g=game!,box=canvas.getBoundingClientRect(),frame=viewport.getBoundingClientRect();if(!area||!box.width)return;
         const cell=box.width/g.map.width,{a,b}=area;return {x:box.left-frame.left+Math.min(a.x,b.x)*cell,y:box.top-frame.top+Math.min(a.y,b.y)*cell,w:(Math.abs(a.x-b.x)+1)*cell,h:(Math.abs(a.y-b.y)+1)*cell};},error:e=>{app.message(e);hud?.refused(e);},

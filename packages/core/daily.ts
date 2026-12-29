@@ -34,6 +34,9 @@ export const dailyRoutineSchema=z.strictObject({wake:hour,sleep:hour,/** Some ni
 export const dailySchema=z.strictObject({places:z.record(id,placeSchema),routines:z.record(id,dailyRoutineSchema),
   /** At night nobody strays further than this from home, or from where they are: beds and campfires beyond it do not count. */
   nightRange:int.min(5).max(400).optional(),
+  /** Presents nobody wants. */ gifts:z.strictObject({junk:z.array(id).max(60).optional(),dull:z.array(id).max(60).optional()}).optional(),
+  /** What each one may ask the player for, and what it gives back. */
+  requests:z.record(id,z.array(z.strictObject({item:id,count:int.min(1).max(99),money:int.min(1).optional(),reward:z.strictObject({item:id,count:int.min(1).max(99)}).optional()})).max(20)).optional(),
   /** Bonds of a new game, "from>to". */ bonds:z.record(z.string().regex(/^[a-z][a-z0-9_-]*>[a-z][a-z0-9_-]*$/),id).optional()});
 export type Daily=z.infer<typeof dailySchema>;
 export type DailyRoutine=z.infer<typeof dailyRoutineSchema>;

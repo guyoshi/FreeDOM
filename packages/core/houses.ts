@@ -9,15 +9,19 @@ export const HOUSE_PATH:Point[]=[{x:3,y:3},{x:3,y:4},{x:2,y:3},{x:2,y:4}];
 /** Left edge of the door, centred on the walls, so it sits between two cells. */
 export const DOOR_X=2.5;
 export const COLORS=[['madeira','#c98d5a'],['creme','#f2dfb3'],['branco','#f7f5ef'],['vermelho','#d4604e'],['laranja','#e8964a'],['amarelo','#eec85a'],['verde','#7fae62'],['azul','#6f9fd0'],['roxo','#9a7cc0'],['cinza','#a9a6ad']] as const;
-type Choice={id:string;name:string;/** Coins to unlock the model once, for every house. */price?:number;/** Material spent each time a house changes to it. */uses?:Use};
+type Choice={id:string;name:string;/** Listed only once its art file exists. */needsArt?:boolean;/** Coins to unlock the model once, for every house. */price?:number;/** Material spent each time a house changes to it. */uses?:Use};
 type Use={item:string;count:number};
-export const CHOICES:Record<'wall'|'roof'|'door'|'window'|'yard',Choice[]>={
+export type HousePart='wall'|'roof'|'door'|'window'|'yard';
+/** The basic models of the outside; each game adds its own in project.settings.houses.models. */
+export const CHOICES:Record<HousePart,Choice[]>={
   wall:[{id:'madeira',name:'Madeira'},{id:'pedra',name:'Pedra'}],
   roof:[{id:'palha',name:'Palha'},{id:'madeira',name:'Madeira'}],
   door:[{id:'simples',name:'Simples'},{id:'arco',name:'Arco'}],
   window:[{id:'quadrada',name:'Quadrada'},{id:'redonda',name:'Redonda'}],
   yard:[{id:'terra',name:'Terra'},{id:'pedras',name:'Pedras'}]
 };
+/** Art file of a model: parede_[id], telhado_[id], porta_[id], janela_[id] or chao_[id]. */
+export const modelFile=(part:HousePart,id:string)=>({wall:'parede_',roof:'telhado_',door:'porta_',window:'janela_',yard:'chao_'})[part]+id;
 export const FREE_COLORS=3;
 export type Item={id:string;name:string;price?:number;/** Not sold yet. */ locked?:boolean;/** Paid in this coin instead of the usual one. */ currency?:string;w:number;h:number;place:'yard'|'floor'|'against'|'hang'|'rug';solid?:boolean;
   /** Filters of the decorating screen. */ groups?:string[];/** Facings: 4 (front, right, back, left) or 2 (front, back). */ turns?:number;
@@ -90,12 +94,19 @@ const itemSchema=z.strictObject({id:z.string().regex(/^[a-z0-9_]+$/).max(80),nam
  * Its picture is media/art/casas/parede_interna_<id>.png or piso_<id>.png; a new one is listed once that file exists. */
 const paintList=z.array(z.strictObject({id:z.string().regex(/^[a-z0-9_]+$/).max(40),name:z.string().min(1).max(80),price:amount.optional()}))
   .max(500).refine(l=>new Set(l.map(p=>p.id)).size===l.length,'Textura da casa repetida.').optional();
+/** An outside model of the game: a new one, or a basic one (same id) with another name or price.
+ * Its picture is media/art/casas/<modelFile>.png, light grey for the parts that take a colour; a door also has
+ * porta_<id>_animacao.png (closed, half open, open). A new one is listed once its file exists. */
+const modelList=z.array(z.strictObject({id:z.string().regex(/^[a-z0-9_]+$/).max(40),name:z.string().min(1).max(80),price:amount.optional()}))
+  .max(100).refine(l=>new Set(l.map(m=>m.id)).size===l.length,'Modelo da casa repetido.').optional();
 /** What a game charges for its houses (project.settings.houses). Whatever it leaves out is free. */
 export const houseRulesSchema=z.strictObject({
   /** The game's own furniture and yard things, besides the basic ones. */
   items:z.array(itemSchema).max(2000).refine(l=>new Set(l.map(i=>i.id)).size===l.length,'Item da casa repetido.').optional(),
   /** The game's own wall papers and floors, besides the basic ones. */
   paints:z.strictObject({wall:paintList,floor:paintList}).optional(),
+  /** The game's own walls, roofs, doors, windows and entrance grounds, besides the basic ones. */
+  models:z.strictObject({wall:modelList,roof:modelList,door:modelList,window:modelList,yard:modelList}).optional(),
   /** Coins, by 'door:arco' or 'paint:wall:tijolo' (unlocked once) or 'item:vaso' (each one bought). */
   prices:z.record(z.string(),amount).optional(),
   /** Material spent on each change to a model, by 'wall:pedra'. */
@@ -119,13 +130,19 @@ export function housePaints(surface:Surface,rules:HouseRules={}):Paint[]{
   const own=(rules.paints?.[surface]??[]).map((p):Paint=>({...p,file:paintFile(surface,p.id),...(known(p.id)?{}:{needsArt:true})}));
   return [...basic.map(p=>own.find(o=>o.id===p.id)??p),...own.filter(o=>!known(o.id))];
 }
+/** The basic models of one part with the game's own: the same id replaces the basic one. */
+export function houseModels(part:HousePart,rules:HouseRules={}):Choice[]{
+  const basic=CHOICES[part],known=(id:string)=>basic.some(c=>c.id===id);
+  const own=(rules.models?.[part]??[]).map((m):Choice=>({...m,...(known(m.id)?{}:{needsArt:true})}));
+  return [...basic.map(c=>own.find(o=>o.id===c.id)??c),...own.filter(o=>!known(o.id))];
+}
 /** The engine's house models with the items, paints and prices of one game. */
 export function houseCatalog(rules:HouseRules={}){
-  const priced=(part:string,list:Choice[])=>list.map(c=>({...c,price:rules.prices?.[part+':'+c.id]??0,uses:rules.materials?.[part+':'+c.id]}));
+  const priced=(part:string,list:Choice[])=>list.map(c=>({...c,price:rules.prices?.[part+':'+c.id]??c.price??0,uses:rules.materials?.[part+':'+c.id]}));
   const paints={wall:housePaints('wall',rules),floor:housePaints('floor',rules)};
   return {
     paints,
-    choices:Object.fromEntries(Object.entries(CHOICES).map(([part,list])=>[part,priced(part,list)])) as Record<keyof typeof CHOICES,Choice[]>,
+    choices:Object.fromEntries((Object.keys(CHOICES) as HousePart[]).map(part=>[part,priced(part,houseModels(part,rules))])) as Record<HousePart,Choice[]>,
     items:houseItems(rules).map(i=>({...i,price:rules.prices?.['item:'+i.id]??i.price??0})),
     colorPrice:rules.colorPrice??0,
     /** A wall paper or floor is bought once; painting with it is free. What rooms start with costs nothing. */

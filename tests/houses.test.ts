@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {actHouse as act,buyHouseItem as buy,houseCatalog,houseRulesSchema,dropHouse,noHouses,newHouse,placeProblem,solidDecor,housesSchema,readHouses,houseBounds,roomAt,passagesOf,LEVELS,DOOR_IN} from '../packages/core/houses.ts';
+import {actHouse as act,buyHouseItem as buy,houseCatalog,houseRulesSchema,modelFile,dropHouse,noHouses,newHouse,placeProblem,solidDecor,housesSchema,readHouses,houseBounds,roomAt,passagesOf,LEVELS,DOOR_IN} from '../packages/core/houses.ts';
 import type {Wallet,Houses,HouseAction} from '../packages/core/houses.ts';
 
 const priced=houseCatalog({prices:{'door:arco':40,'item:vaso':10,'item:bau':30,'paint:wall:listras':30,'paint:floor:taco':30},materials:{'wall:pedra':{item:'pedra',count:8}},
@@ -129,4 +129,15 @@ test('a game adds its own wall papers and floors; without prices they are free',
   act(h,'a',{type:'buyPaint',surface:'wall',material:'papel_teste'},w,catalog);act(h,'a',paint,w,catalog);
   assert.equal(w.left(),20);assert.deepEqual(h.homes.a.walls,{'6,7':'papel_teste'});
   assert.throws(()=>act(noHouses(),'a',paint,w,houseCatalog()),/desconhecida/);
+});
+test('a game adds its own outside models; a new one waits for its art and is bought or built like the basic ones',()=>{
+  const rules=houseRulesSchema.parse({models:{wall:[{id:'tijolo',name:'Tijolo'}],door:[{id:'vidro',name:'Com vidro',price:40},{id:'arco',name:'Arco grande'}]},
+    materials:{'wall:tijolo':{item:'pedra',count:3}}}),catalog=houseCatalog(rules),h=noHouses(),w=wallet();
+  assert.deepEqual(catalog.choices.door.map(c=>[c.id,c.name,!!c.needsArt]),[['simples','Simples',false],['arco','Arco grande',false],['vidro','Com vidro',true]]);
+  assert.equal(modelFile('door','vidro'),'porta_vidro');
+  act(h,'a',{type:'choose',part:'door',id:'vidro'},w,catalog);act(h,'b',{type:'choose',part:'door',id:'vidro'},w,catalog);
+  act(h,'a',{type:'choose',part:'wall',id:'tijolo'},w,catalog);
+  assert.equal(w.left(),960);assert.equal(w.material('pedra'),47);assert.equal(h.homes.a.wall,'tijolo');
+  assert.throws(()=>act(h,'a',{type:'choose',part:'wall',id:'tijolo'},w,houseCatalog()),/desconhecida/);
+  assert.throws(()=>houseRulesSchema.parse({models:{wall:[{id:'x',name:'X'},{id:'x',name:'Y'}]}}),/repetido/);
 });
