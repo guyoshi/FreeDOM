@@ -80,6 +80,8 @@ export type DailyWorld={hour:number;day:number;weather:Weather;map:Scene;collisi
   /** Woke up on its own after sleeping on something. */ rested?(id:string,comfort:number):void;
   /** Content and upset change who it talks to and where it sits. */ feeling?(id:string):'content'|'upset'|undefined;
   /** Whether this one is going hungry. */ hungry?(id:string):boolean;
+  /** Two of them talked: true when it ends in a fight. */ chatted?(a:string,b:string):boolean;
+  /** Fell out today: not talking until tomorrow. */ sore?(a:string,b:string):boolean;
   /** How sociable (1 to 5) and what it cares about. */ person?(id:string):{sociable?:number;interests?:Record<string,number>}|undefined;
   /** Whether the night is cold for this one. */ cold?(id:string,cold:boolean):void;
   /** Bedtime and nothing to sleep on. */ sleepless?(id:string):void;
@@ -292,12 +294,13 @@ export class DailyLife{
       if(far>(together?6:3))continue;
       const pair=a.id+'|'+b.id;
       if(this.n-(this.crossed.get(pair)??-1e9)<(together?1500:600))continue;
-      if([w.bond?.(a.who,b.who),w.bond?.(b.who,a.who)].includes('desafeto'))continue;
+      if([w.bond?.(a.who,b.who),w.bond?.(b.who,a.who)].includes('desafeto')||w.sore?.(a.id,b.id))continue;
       const [from,to]=this.sociable(w,a)>=this.sociable(w,b)?[a,b]:[b,a];
       if(hash(pair+':side:'+this.n)>=.12*this.sociable(w,from))continue;
       this.crossed.set(pair,this.n);taken.add(a.id);taken.add(b.id);
       const said=together?this.subject(from,to,w,pair+':'+this.n):undefined;
-      if(said){this.sign(from.id,said.topic);this.later.push({at:this.n+TURN,id:to.id,text:said.reaction});}
+      if(said&&w.chatted?.(from.id,to.id)){this.sign(from.id,'💥');this.later.push({at:this.n+TURN,id:to.id,text:'💢'});}
+      else if(said){this.sign(from.id,said.topic);this.later.push({at:this.n+TURN,id:to.id,text:said.reaction});}
       else{this.sign(from.id,'👋');this.later.push({at:this.n+TURN,id:to.id,text:'👋'});}
     }
   }
@@ -308,7 +311,7 @@ export class DailyLife{
     for(const a of free)for(const b of free){
       if(a.id>=b.id||taken.has(a.id)||taken.has(b.id)||near(a.cell,b.cell)>30)continue;
       const pair=a.id+'|'+b.id;
-      if(this.n-(this.met.get(pair)??-1e9)<300)continue;
+      if(this.n-(this.met.get(pair)??-1e9)<300||w.sore?.(a.id,b.id))continue;
       const eager=(x:DailyActor)=>{const f=w.feeling?.(x.id);return f==='content'?1.3:f==='upset'?.3:1;};
       const chance=Math.max(MEET[w.bond(a.who,b.who)],MEET[w.bond(b.who,a.who)])*eager(a)*eager(b)*(this.sociable(w,a)+this.sociable(w,b))/6;
       // Passing close by is when most talks start.
@@ -340,7 +343,9 @@ export class DailyLife{
     if(a.id!==t.a)return;
     if(t.t%TURN===0){
       const turn=t.t/TURN;
-      if(turn>=t.turns){this.drop(a.id,m);w.cheer(a.id);w.cheer(other.id);return;}
+      if(turn>=t.turns){this.drop(a.id,m);
+        if(w.chatted?.(a.id,other.id)){this.sign(a.id,'💥');this.sign(other.id,'💢');}else{w.cheer(a.id);w.cheer(other.id);}
+        return;}
       const speaker=this.mind(turn%2?t.b:t.a),listener=this.mind(turn%2?t.a:t.b);
       listener.balloon=undefined;
       // In threes: an opening, a subject, and how it lands.

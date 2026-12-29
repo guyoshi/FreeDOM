@@ -42,6 +42,8 @@ export type GatheringHost={
   traits(id:string):readonly string[];/** Share from 0 to 1. */ mood(id:string):number;friends(a:string,b:string):boolean;
   /** Has a task going on that the player did not set aside. */ working(id:string):boolean;
   cheer(id:string,n:number):void;upset(id:string,n:number):void;
+  /** Two who were there together; true when they ended up fighting. */
+  mingle(a:string,b:string):boolean;
 };
 export type GatheringWorld={map:Scene;collision:Collision;occupied:Set<string>;
   actors:{id:string;cell:Point;speed?:number;boost?:number}[];
@@ -111,7 +113,11 @@ export class Gatherings{
     const now=at(host.day,host.hour),start=at(n.day,n.hour),mood=this.rules.mood;
     if(now<start)return [];
     if(now>=start+this.rules.length){
-      for(const who of n.present??[])host.cheer(who,mood.went);
+      const present=n.present??[];
+      for(const who of present)host.cheer(who,mood.went);
+      // Time together: each pair there gets one more talk, and some still fall out.
+      for(let i=0;i<present.length;i++)for(let j=i+1;j<present.length;j++)if(host.mingle(present[i],present[j]))
+        for(const who of [present[i],present[j]])this.balloons.set(who,{kind:'text',text:'💥',seq:--this.seq,left:REPLY*2});
       // Never started (the clock jumped over it): it simply did not happen.
       if(n.started)this.state.last=n.day;
       delete this.state.next;this.walking.clear();return [];

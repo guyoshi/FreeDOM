@@ -48,5 +48,6 @@ test('reúne quem aceitou, e o próximo só 3 dias depois',()=>{
   run(g,1.5);
   assert.equal(g.gatheringView()!.next,undefined);
   assert.equal(g.gatheringView()!.firstDay,4);
+  assert.ok(g.friendship('a','b')!==0,'time together counts for their friendship');
   assert.throws(()=>plan(g,2,20,['a']),/cedo/);
 });

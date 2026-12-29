@@ -1281,7 +1281,7 @@ export function simView(app:App):Node[]{
       hovered:()=>hover&&whoAt(hover.x,hover.y)?.id,
       training:id=>game!.trainingOf(id),train:(id,trade,n)=>game!.train(id,trade,n),
       profile:id=>{const p=game!.likesOf(id);return {about:p?.about,traits:p?.traits,ways:game!.waysKnown(id),tastes:game!.tastesKnown(id)};},
-      bond:(from,to)=>game!.bond(from,to).label,
+      bond:(from,to)=>game!.bond(from,to).label,friendHearts:(from,to)=>game!.heartsBetween(from,to),
       reacted:(id,item)=>{const t=game!.tastesKnown(id).find(k=>k.item===item);rumble('presente');app.message(`${names().get(id)??id} ${TASTE_REACTION[t?.taste??'neutral']}: ${itemName(item)}.`);},
       anchor:id=>{const g=game!,who=shown.get(id),box=canvas.getBoundingClientRect(),frame=viewport.getBoundingClientRect();
         // No name over someone who is behind a closed door.

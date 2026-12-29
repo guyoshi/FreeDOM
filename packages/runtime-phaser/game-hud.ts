@@ -104,7 +104,7 @@ export type HudHost={
   /** Experience, points and trades of a resident, and pouring points into one; returns how many went. */
   training?:(id:string)=>HudTraining|undefined;train?:(id:string,trade:string,amount:number)=>number;
   profile?:(id:string)=>{about?:string;traits?:string[];ways?:string[];tastes:{item:string;taste:'favorite'|'liked'|'neutral'|'disliked'}[]};
-  bond?:(from:string,to:string)=>string;
+  bond?:(from:string,to:string)=>string;friendHearts?:(from:string,to:string)=>number;
   /** A present was just handed over. */
   reacted?:(id:string,item:string)=>void;rename?:(id:string,name:string)=>void;select:(id:string)=>void;release:()=>void;talk:(id:string)=>void;
   openMenu:()=>void;error:(e:unknown)=>void;
@@ -146,7 +146,7 @@ function hudControls():Controls{
 /** The speech balloon; important talk gets a small red dot. */
 const talkBadge=(p:HudPerson,size:number,cls='')=>span('gh-badge'+cls+(p.important?' important':''),icon('chat',size));
 /** The causes of the mood, as little pictures beside it. */
-const WHY:Record<string,string>={cold:'🥶',rain:'🌧️',overwork:'🔨',bed:'🛏️',talent:'⭐',fire:'🔥'};
+const WHY:Record<string,string>={cold:'🥶',rain:'🌧️',overwork:'🔨',bed:'🛏️',talent:'⭐',fire:'🔥',lonely:'😢'};
 const why=(p:HudPerson)=>{const c=p.condition;if(!c)return '';return (c.mood>=.75?'❤️':c.mood<.4?'💢':'')+(c.why??[]).map(k=>WHY[k]??'').join('');};
 const mood=(p:HudPerson)=>(p.condition?p.condition.mood<.4:p.needs.some(n=>n.value/n.max<.25))?'meh' as const:'happy' as const;
 
@@ -484,7 +484,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         ...(p.gifted?[div('gh-line small','🎁 Já ganhou presente hoje')]:[]),...asking(p),
         div('gh-sub','Jeito'),div('gh-likes',...(about?.traits??['?']).map(t=>span('gh-trait',t))),...(about?.ways?.length?[div('gh-likes',...about.ways.map(t=>span('gh-trait',t)))]:[]),...(p.night?[div('gh-sub','Sono'),nightStrip(p.night)]:[]),...(about?.about?[el('p',{className:'gh-about'},about.about)]:[])));
     const friends=()=>div('gh-col',div('gh-sub',`Com ${people_.toLowerCase()} · ${all.length-1}`),
-      div('gh-list friends',...all.filter(x=>x.id!==p.id).map(x=>div('gh-row',face(x,46),span('gh-who',x.name),span('gh-relation',host.bond?.(p.id,x.id)??'Conhecido'),span('gh-grow'),hearts(0)))));
+      div('gh-list friends',...all.filter(x=>x.id!==p.id).map(x=>div('gh-row',face(x,46),span('gh-who',x.name),span('gh-relation',host.bond?.(p.id,x.id)??'Conhecido'),span('gh-grow'),hearts(host.friendHearts?.(p.id,x.id)??0)))));
     const bag=()=>div('gh-col',div('gh-sub','Inventário de '+p.name),grid('inventory',Object.entries(p.inventory??{}).filter(([,n])=>n>0).map(([id,n])=>cell('inventory',id,n,()=>{},'')),10),Object.values(p.inventory??{}).some(n=>n>0)?null:div('gh-line','Vazio'));
     const box=windowBox('',
       tabs([['profile','Perfil'],['friends','Amizades'],['bag','Inventário']],sheetTab,id=>{sheetTab=id;}),
@@ -598,10 +598,12 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const cookView=()=>{
     const b=book!,again=()=>{drawn='';render();},ready=(r:CookBook['recipes'][number])=>r.needs.every(n=>n.have>=n.count);
     const shown=b.recipes.filter(r=>!section||(section==='ready'?ready(r):r.section===section)),picked=shown.find(r=>r.id===recipeId)??shown[0];
-    const needs=(list:CookBook['recipes'][number]['needs'],times=1)=>list.map(n=>span('gh-need'+(n.have<n.count*times?' short':''),art(n),`${n.name} ${Math.min(n.have,n.count*times)}/${n.count*times}`));
+    const needs=(list:CookBook['recipes'][number]['needs'],times=1,named=true)=>list.map(n=>span('gh-need'+(n.have<n.count*times?' short':''),art(n),`${named?n.name+' ':''}${Math.min(n.have,n.count*times)}/${n.count*times}`));
     const most=(list:CookBook['recipes'][number]['needs'])=>list.length?Math.max(1,Math.min(99,...list.map(n=>Math.floor(n.have/n.count)))):1;
     const tab=(key:string,label:string,glyph:string,on:boolean,go:()=>void)=>{const t=button('gh-pill gh-tab'+(on?' on':''),label,()=>{go();again();},glyph);t.dataset.key='cook:'+key;return t;};
     const pages=b.pot?div('gh-tabs',tab('pot','Panela','🍲',cookTab==='pot',()=>{cookTab='pot';}),tab('book','Receitas','📖',cookTab==='book',()=>{cookTab='book';})):null;
+    /** As tall as what is in it; the tabs and the queue share one row. */
+    const cookBox=(title:string,...body:(Node|null)[])=>{const line=[pages,cookQueue(b)].filter(n=>!!n),box=windowBox(title,line.length?div('gh-cook-top',...line):null,...body);box.classList.add('gh-cook');return box;};
     // While there is room in the queue the next one is chosen right here, with what is left.
     const run=(fn:(times:number)=>void,times:number)=>()=>{
       try{notice='';fn(times);qtyKey='';if(ordering&&b.next){book=b.next();inPot=[];}else screen=undefined;}
@@ -612,13 +614,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       const pot=b.pot,chosen=inPot.map(id=>pot.items.find(i=>i.id===id)).filter(i=>!!i),made=chosen.length?pot.mix(chosen.map(i=>i.id)):undefined;
       const key='pot:'+chosen.map(i=>i.id).join('+'),max=made?most(made.needs):1,times=made?units(key,max):1;
       const toggle=(id:string)=>()=>{inPot=inPot.includes(id)?inPot.filter(i=>i!==id):inPot.length<pot.max?[...inPot,id]:inPot;again();};
-      return windowBox(b.verb??'Cozinhar',cookQueue(b),pages,
+      return cookBox(b.verb??'Cozinhar',
         pot.items.length?div('gh-recipes wide',...pot.items.map(i=>{
           const c=button('gh-recipe'+(inPot.includes(i.id)?' picked':''),i.name,toggle(i.id),art(i),span('',`${i.name} × ${i.have}`));c.dataset.key='pot:'+i.id;return c;
         })):div('gh-line','Não há comida na mochila.'),
         div('gh-recipe-detail',...Array.from({length:pot.max},(_,n)=>{const i=chosen[n];if(!i)return span('gh-potslot','+');const s=button('gh-potslot','Tirar '+i.name,toggle(i.id),art(i));s.dataset.key='slot:'+i.id;return s;}),
           icon('right',22),made?.dish?span('gh-potslot out',art(made.dish),...(made.dish.count*times>1?[span('gh-n',String(made.dish.count*times))]:[])):span('gh-potslot out',made?'?':'')),
-        div('gh-recipe-detail',...(made?[...(made.dish?[span('gh-name',made.dish.name)]:[]),...needs(made.needs,times),stepper(key,max),off(button('gh-pill yellow',b.verb??'Cozinhar',run(made.run,times),b.verb??'Cozinhar'),host.paused())]:[])));
+        div('gh-cook-do',...(made?[div('gh-cook-what',...(made.dish?[span('gh-name',made.dish.name)]:[]),...needs(made.needs,times,false)),stepper(key,max),off(button('gh-pill yellow',b.verb??'Cozinhar',run(made.run,times),b.verb??'Cozinhar'),host.paused())]:[])));
     }
     const filters=b.sections?div('gh-tabs',tab('all','Todas','📖',!section,()=>{section='';}),tab('ready','Posso fazer agora','✅',section==='ready',()=>{section='ready';}),
       ...b.sections.filter(s=>b.recipes.some(r=>r.section===s.id)).map(s=>tab(s.id,s.label,s.icon,section===s.id,()=>{section=s.id;}))):null;
@@ -629,11 +631,10 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       c.dataset.key='recipe:'+r.id;return c;
     });
     const key='recipe:'+(picked?.id??''),max=picked?most(picked.needs):1,times=picked?units(key,max):1;
-    return windowBox(b.title??'Receitas',cookQueue(b),pages,filters,
+    return cookBox(b.title??'Receitas',filters,
       slots.length?div('gh-recipes'+(b.pot?' wide':''),...slots):div('gh-line','Nada aqui por enquanto.'),
       b.hidden?div('gh-line',`❓ ${b.hidden}`):null,
-      div('gh-recipe-detail',...(picked?[span('gh-name',picked.label),
-        ...needs(picked.needs,times),stepper(key,max),
+      div('gh-cook-do',...(picked?[div('gh-cook-what',span('gh-name',picked.label),...needs(picked.needs,times)),stepper(key,max),
         off(button('gh-pill yellow',b.verb??'Cozinhar',run(picked.run,times),b.verb??'Cozinhar'),host.paused())]:[])));
   };
   /** What can be recycled on the left; what the chosen one becomes on the right; what is going through at the bottom. */

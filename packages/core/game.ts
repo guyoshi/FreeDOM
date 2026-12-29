@@ -44,6 +44,7 @@ export const TICK_MS=300;
 export type GameClock={hour:number;dayLengthMs:number;enabled:boolean};
 import {canStand} from './movement.ts';
 import {Orchard} from './orchard.ts';
+import {affinity,tierOf,talk,levelOf as bondLevel,heartsOf,type Friendship} from './friendship.ts';
 import {bondOf,bondKey,withBond,tasteOf,presentOf} from './social.ts';
 import type {Bonds,BondId} from './social.ts';
 import type {OrchardSave} from './orchard.ts';
@@ -87,7 +88,7 @@ export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order'
 const isDish=(i:{id:string})=>i.id.startsWith('receita');
 /** How long a campfire glows after it goes out, in turns of the game. */
 const EMBER_BEATS=200;
-export type GameSave={schemaVersion:1;gatherings?:GatheringsSave;milestones?:MilestoneState;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;tasks?:Tasks;breaks?:Breaks;away?:string[];visits?:Visits;fog?:FogState;houses?:Houses;recycling?:Recycling;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;gatherings?:GatheringsSave;milestones?:MilestoneState;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;tasks?:Tasks;breaks?:Breaks;away?:string[];visits?:Visits;fog?:FogState;houses?:Houses;recycling?:Recycling;bonds?:Bonds;friends?:Record<string,Friendship>;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 /** Scenery that counts as a flower or mushroom. */
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
@@ -101,7 +102,7 @@ export class Game{
   private taken:Record<string,number>={};
   private nature:NatureState=newNature();
   private felled:Felled[]=[];
-  private bonds:Bonds={};
+  private bonds:Bonds={};private friends:Record<string,Friendship>={};
   /** Items each character was already given as a present: that is how tastes are found out. */
   private gifted:Record<string,string[]>={};
   /** Player-chosen names, by character id; the authored name stays the default. */
@@ -194,7 +195,7 @@ export class Game{
       this.painted=structuredClone(saved.painted??{});this.taken={...saved.renewal};this.felled=felledSchema.parse(saved.felled??[]);
       if(saved.storm)this.storm={...saved.storm};
       if(saved.nature)this.nature=natureStateSchema.parse(saved.nature);
-      this.bonds={...saved.bonds};this.gifted=structuredClone(saved.known??{});this.names=structuredClone(saved.names??{});
+      this.bonds={...saved.bonds};this.friends=structuredClone(saved.friends??{});this.gifted=structuredClone(saved.known??{});this.names=structuredClone(saved.names??{});
       this.planted=placedSchema.parse(saved.placements??[]);
       const ids=new Set<string>(),cells=new Set<string>();
       for(const p of this.planted){
@@ -514,7 +515,7 @@ export class Game{
   /** Only one present a day each. */
   giftedToday(id:string){return this.sim.statesOf(id)?.g_day===String(this.changes.day);}
   /** The player sat down for a chat. */
-  talked(id:string){this.sim.day=this.changes.day;this.sim.earnTrust(id,'talk',5);
+  talked(id:string){this.sim.setState(id,'f_day',String(this.changes.day));this.sim.day=this.changes.day;this.sim.earnTrust(id,'talk',5);
     const s=this.sim.statesOf(id),day=String(this.changes.day);
     if(s&&s.k_day!==day){const talks=Number(s.k_talks??0)+1;this.sim.setState(id,'k_day',day);this.sim.setState(id,'k_talks',String(talks));}}
   /** When this one sleeps, and what time it is. */
@@ -561,6 +562,34 @@ export class Game{
   }
   bond(from:string,to:string){return bondOf(this.bonds[bondKey(from,to)]);}
   setBond(from:string,to:string,id:BondId){this.bonds=withBond(this.bonds,from,to,id);}
+  private pairKey(a:string,b:string){const x=this.modelOf(a)?.id??a,y=this.modelOf(b)?.id??b;return x<y?x+'|'+y:y+'|'+x;}
+  /** Points between two residents, -100 to 100. */
+  friendship(a:string,b:string){return this.friends[this.pairKey(a,b)]?.points??0;}
+  heartsBetween(a:string,b:string){return heartsOf(this.friendship(a,b));}
+  /** Two residents had a talk. True when it ended in a fight. */
+  chatted(a:string,b:string,roll=Math.random(),event=false){
+    const key=this.pairKey(a,b),[x,y]=key.split('|'),p=this.likesOf(a),q=this.likesOf(b),day=this.changes.day;
+    const cross=[a,b].some(id=>(this.sim.condition(id)?.mood??1)<.4)?1.5:1,fuse=Math.max(p?.temper??1,q?.temper??1)>=4?1.3:1;
+    const {next,fight}=talk(this.friends[key],day,tierOf(affinity(p?.interests,q?.interests)),cross*fuse,roll,event);
+    this.friends[key]=next;
+    for(const id of [a,b])if(this.sim.statesOf(id))this.sim.setState(id,'f_day',String(day));
+    if(fight)for(const id of [a,b])this.sim.feel(id,'upset',150);
+    const now=this.bond(x,y).id;
+    // Bonds given by hand (mentor, family...) are left alone.
+    if(['conhecido','colega','amigo','melhor-amigo','desafeto'].includes(now)){
+      const taken=Object.entries(this.bonds).some(([k,v])=>{const [from,to]=k.split('>');return v==='melhor-amigo'&&(from===x||from===y)&&!(from===x&&to===y||from===y&&to===x);});
+      const level=bondLevel(next.points,!taken);if(level!==now)this.setBond(x,y,level);
+    }
+    return fight;
+  }
+  /** Days without a talk for someone who has no friend yet; 0 for everyone else. */
+  private aloneFor(id:string,states:Record<string,string>){
+    const others=this.residents();if(others.length<2)return 0;
+    if(states.f_day===undefined){this.sim.setState(id,'f_day',String(this.changes.day));return 0;}
+    const me=this.modelOf(id)?.id??id;
+    if(Object.entries(this.bonds).some(([k,v])=>k.startsWith(me+'>')&&(v==='amigo'||v==='melhor-amigo')))return 0;
+    return this.changes.day-Number(states.f_day);
+  }
   /** Feeds or presents a character with something from the player's inventory. */
   give(id:string,item:string){
     const have=this.store?.inventory[item]??0;if(!have)throw Error('Você não tem esse item.');
@@ -847,7 +876,8 @@ export class Game{
       woke:(id,cost)=>{if(cost==='upset')this.sim.feel(id,'upset',120);},
       cheer:id=>this.sim.feel(id,'cheer',60),
       hungry:id=>(this.sim.condition(id)?.food??1)<.25,
-      person:id=>this.likesOf(id)};
+      person:id=>this.likesOf(id),
+      chatted:(a,b)=>this.chatted(a,b),sore:(a,b)=>this.friends[this.pairKey(a,b)]?.fight===this.changes.day};
     this.sim.day=this.changes.day;this.sim.asleep.clear();this.sim.cold.clear();
     // Who is free and has a gathering to be at leaves the routine for it.
     // Set free by the player counts as free here, even with tasks waiting.
@@ -872,7 +902,7 @@ export class Game{
       const sheltered=daily.sheltered(a.id,a,w),next={...states};
       const mood=stepMood(next,{day:w.day,hour:w.hour,asleep,free:a.free,
         talent:working&&!!this.sim.talents[a.id]&&this.sim.doing.get(a.id)===this.sim.talents[a.id],
-        wet:working&&exposed&&w.weather!=='clear',storm:w.weather==='storm',sheltered,byFire:daily.atFire(a.id),rain:rules.mood?.rain??-50});
+        wet:working&&exposed&&w.weather!=='clear',storm:w.weather==='storm',sheltered,byFire:daily.atFire(a.id),rain:rules.mood?.rain??-50,alone:this.aloneFor(a.id,next)});
       for(const [k,v] of Object.entries(next))if(states[k]!==v)this.sim.setState(a.id,k,v);
       this.sim.moodShift.set(a.id,{shift:mood.shift,causes:mood.causes});
       const value=this.sim.moodNow(a.id),before=this.moods.get(a.id),says=rules.mood?.says??{};
@@ -882,6 +912,7 @@ export class Game{
       for(const e of mood.events){
         if(e.cause==='rain')word(e.kind==='end'?'☀️':'🌧️',e.kind==='warn'?'rainSoon':e.kind==='end'?'rainEnd':'rain');
         else if(e.cause==='overwork')word(e.kind==='end'?'😌':'🔨',e.kind==='warn'?'overworkSoon':e.kind==='end'?'overworkEnd':'overwork');
+        else if(e.kind==='start'&&e.cause==='lonely')daily.express(a.id,'😢');
         else if(e.kind==='start'&&e.cause==='bed'&&mood.shift<0)word('🛏️','bed');
         else if(e.kind==='start'&&(e.cause==='talent'||e.cause==='fire')&&says[e.cause])word(e.cause==='fire'?'🔥':'⭐',e.cause);
       }
@@ -907,7 +938,8 @@ export class Game{
     return {...this.now(),people:()=>this.gatheringPeople(),
       traits:id=>this.likesOf(id)?.traits??[],mood:id=>this.rules.needs?this.sim.moodNow(id)/1000:1,
       friends:(a,b)=>['amigo','melhor-amigo','familia','paixonite','namorado','casado'].includes(this.bond(model(a),model(b)).id),
-      working:id=>this.atWork(id),cheer:(id,n)=>this.sim.feel(id,'cheer',n),upset:(id,n)=>this.sim.feel(id,'upset',n)};
+      working:id=>this.atWork(id),cheer:(id,n)=>this.sim.feel(id,'cheer',n),upset:(id,n)=>this.sim.feel(id,'upset',n),
+      mingle:(a,b)=>this.chatted(a,b,Math.random(),true)};
   }
   /** The scheduled gatherings as the screens show them; undefined in a game without them. */
   gatheringView(){
@@ -2739,5 +2771,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();const gatherings=this.gatherings?.save();return {schemaVersion:1,...(gatherings?{gatherings}:{}),...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:structuredClone(this.fogState)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp?{progress:structuredClone(this.progress)}:{}),...(this.project.settings?.milestones?{milestones:structuredClone(this.milestones)}:{}),...(Object.keys(this.duties).length?{tasks:structuredClone(this.duties)}:{}),...(Object.keys(this.breaks).length?{breaks:structuredClone(this.breaks)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{residents:structuredClone(this.carried)}:{}),/* An event's clock keeps its own hour. */...(this.clock?{}:{hour:this.hour}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();const gatherings=this.gatherings?.save();return {schemaVersion:1,...(gatherings?{gatherings}:{}),...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:structuredClone(this.fogState)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp?{progress:structuredClone(this.progress)}:{}),...(this.project.settings?.milestones?{milestones:structuredClone(this.milestones)}:{}),...(Object.keys(this.duties).length?{tasks:structuredClone(this.duties)}:{}),...(Object.keys(this.breaks).length?{breaks:structuredClone(this.breaks)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.friends).length?{friends:structuredClone(this.friends)}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{residents:structuredClone(this.carried)}:{}),/* An event's clock keeps its own hour. */...(this.clock?{}:{hour:this.hour}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }
