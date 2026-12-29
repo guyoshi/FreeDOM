@@ -9,7 +9,7 @@ import {clipFor} from '../core/characters.ts';
 import type {Interaction} from '../core/rules.ts';
 import type {Character} from '../core/characters.ts';
 import type {Tileset} from '../core/tileset.ts';
-import {propFrame,propBounds} from '../core/tileset-pack.ts';
+import {propFrame,propBounds,propDrawBounds} from '../core/tileset-pack.ts';
 import {drawGround} from '../runtime-phaser/pack-ground.ts';
 import {groundView,drawGroundFar,warmGround} from '../runtime-phaser/ground-cache.ts';
 import type {View} from '../runtime-phaser/ground-cache.ts';
@@ -131,6 +131,8 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       world!.items.push({band:base?'ground':above?'over':'under',depth:-1000+li,key:'t:'+li+':'+i,x,y,w:t,h:t,picture,version:0,keep:true});
     }else if(above)over.push(paint);else paint();
   });};
+  // Emptied before the first tile layer: resetting later threw the base ground away (black map).
+  if(world){world.active=listed;world.items.length=0;world.marks.length=0;world.fires.length=0;world.light=undefined;}
   g.clearRect(0,0,s.width*t,s.height*t);
   layer(s.tiles,false,true);
   const packs=new Map((project.packs??[]).map(p=>[p.id,p]));
@@ -138,7 +140,6 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   // With its own canvas the ground stays on the video card and is repainted only when it changes.
   const split=!!floor&&!!view&&!options.far&&(listed||!s.tiles.some(Boolean));
   // Tile layers drawn by hand sit between the things that stand: only the single picture keeps that order.
-  if(world){world.active=listed;world.items.length=0;world.marks.length=0;world.fires.length=0;world.light=undefined;}
   if(floor)floor.style.display=split&&!listed?'':'none';
   const list=(band:Band,depth:number,item:Omit<WorldItem,'band'|'depth'>)=>world!.items.push({...item,band,depth});
   /** Runs a piece of 2D drawing on the canvas of one thing. */
@@ -157,22 +158,22 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const def=(working?pack?.props.find(d=>d.id===base?.workingProp):dark?pack?.props.find(d=>d.id===base?.night):undefined)??base,image=pack?.images.find(im=>im.id===def?.image);
     if(!pack||!def||!image||options.far&&!def.solid)return;
     const img=packImage(image.src);if(!img)return;
-    const ts=pack.tileSize,frame=propFrame(def,performance.now()),{left,top}=propBounds(def,p.x,p.y);
+    const ts=pack.tileSize,frame=propFrame(def,performance.now()),{left,top,w:dw,h:dh}=propDrawBounds(def,p.x,p.y);
     const hit=options.actors?.find(a=>a.workVisual?.reaction==='shake'&&a.workTarget?.x===p.x&&a.workTarget.y===p.y);
     if(listed){
-      const turned=hit?{angle:Math.sin(performance.now()/38)*.022,pivot:[(left+def.w/2)*t,(p.y+1)*t] as const}:{};
+      const turned=hit?{angle:Math.sin(performance.now()/38)*.022,pivot:[(left+dw/2)*t,(p.y+1)*t] as const}:{};
       const key='p:'+p.id+'@'+p.x+','+p.y,band:Band=def.ground?'flat':def.over?'over':'standing',depth=(p.y+1)*t;
       // Tall things throw a soft shadow that turns with the sun.
       const sun=options.sun;
-      if(sun&&band==='standing'&&def.h>=2){const w=def.w*t*.62*sun.length;list('flat',depth,{key:'sh:'+key,x:(left+def.w/2)*t-w/2+sun.dx*w*.35,y:depth-t*.36,w,h:t*.46,picture:shadowArt(),alpha:alpha*sun.alpha*.8});}
-      list(band,depth,{key,x:left*t,y:top*t,w:def.w*t,h:def.h*t,picture:img,crop:[(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts],alpha,...turned});
+      if(sun&&band==='standing'&&def.h>=2){const w=dw*t*.62*sun.length;list('flat',depth,{key:'sh:'+key,x:(left+dw/2)*t-w/2+sun.dx*w*.35,y:depth-t*.36,w,h:t*.46,picture:shadowArt(),alpha:alpha*sun.alpha*.8});}
+      list(band,depth,{key,x:left*t,y:top*t,w:dw*t,h:dh*t,picture:img,crop:[(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts],alpha,...turned});
       (options.fruits?.[p.id]??[]).forEach((f,i)=>{const sprite=packImage(f.image);if(!sprite)return;const size=f.size*t,k=size/Math.max(sprite.width,sprite.height);
         list(band,depth+.001,{key:key+':f'+i,x:f.x*t-sprite.width*k/2,y:f.y*t-sprite.height*k/2,w:sprite.width*k,h:sprite.height*k,picture:sprite,alpha,...turned});});
       return;
     }
     g.save();g.globalAlpha=alpha;
-    if(hit){const cx=(left+def.w/2)*t,cy=(p.y+1)*t;g.translate(cx,cy);g.rotate(Math.sin(performance.now()/38)*.022);g.translate(-cx,-cy);}
-    g.drawImage(img,(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts,left*t,top*t,def.w*t,def.h*t);
+    if(hit){const cx=(left+dw/2)*t,cy=(p.y+1)*t;g.translate(cx,cy);g.rotate(Math.sin(performance.now()/38)*.022);g.translate(-cx,-cy);}
+    g.drawImage(img,(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts,left*t,top*t,dw*t,dh*t);
     for(const f of options.fruits?.[p.id]??[]){const sprite=packImage(f.image);if(sprite){const size=f.size*t,k=size/Math.max(sprite.width,sprite.height);g.drawImage(sprite,f.x*t-sprite.width*k/2,f.y*t-sprite.height*k/2,sprite.width*k,sprite.height*k);}}
     g.restore();
   };
@@ -403,15 +404,15 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const q=Math.max(0,Math.min(1,(performance.now()-fx.started)/650));if(q>=1)continue;
     const p=fx.source,pack=packs.get(p.pack),def=pack?.props.find(d=>d.id===p.prop),im=pack?.images.find(d=>d.id===def?.image);
     if(!pack||!def||!im)continue;const img=packImage(im.src);if(!img)continue;
-    const {left,bottom}=propBounds(def,p.x,p.y),ts=pack.tileSize;
+    const {left,bottom,w:dw,h:dh}=propDrawBounds(def,p.x,p.y),ts=pack.tileSize;
     if(listed){
-      const px=(left+def.w/2)*t,py=bottom*t;
-      list('over',py,{key:'fall:'+p.x+','+p.y,x:px-def.w*t/2,y:py-def.h*t,w:def.w*t,h:def.h*t,picture:img,crop:[def.x*ts,def.y*ts,def.w*ts,def.h*ts],alpha:q>.68?(1-q)/.32:1,angle:fx.direction*q*q*Math.PI*.47,pivot:[px,py]});
+      const px=(left+dw/2)*t,py=bottom*t;
+      list('over',py,{key:'fall:'+p.x+','+p.y,x:px-dw*t/2,y:py-dh*t,w:dw*t,h:dh*t,picture:img,crop:[def.x*ts,def.y*ts,def.w*ts,def.h*ts],alpha:q>.68?(1-q)/.32:1,angle:fx.direction*q*q*Math.PI*.47,pivot:[px,py]});
       continue;
     }
-    g.save();g.translate((left+def.w/2)*t,bottom*t);g.rotate(fx.direction*q*q*Math.PI*.47);
+    g.save();g.translate((left+dw/2)*t,bottom*t);g.rotate(fx.direction*q*q*Math.PI*.47);
     g.globalAlpha=q>.68?(1-q)/.32:1;
-    g.drawImage(img,def.x*ts,def.y*ts,def.w*ts,def.h*ts,-def.w*t/2,-def.h*t,def.w*t,def.h*t);g.restore();
+    g.drawImage(img,def.x*ts,def.y*ts,def.w*ts,def.h*ts,-dw*t/2,-dh*t,dw*t,dh*t);g.restore();
   }
   over.forEach(f=>f());
   const ambient=options.ambient??(options.lights?s.light?.ambient:undefined);

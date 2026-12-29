@@ -2,9 +2,8 @@
 import type {Project} from './model.ts';
 import {parseRef} from './tileset.ts';
 import {BASE_TILESET_ID} from './base-tileset.ts';
-import {ILHA_BASE_ID} from './island-base-pack.ts';
 /** Tilesets that ship with FreeDOM and stay in the project. */
-export const isDefaultTileset=(id:string)=>id===BASE_TILESET_ID||id===ILHA_BASE_ID;
+export const isDefaultTileset=(id:string)=>id===BASE_TILESET_ID;
 /** Painted cells and placed objects of every map that use the pack or PNG page. With erase, clears them. */
 export function tilesetUses(project:Project,id:string,erase=false):number{
   let count=0;

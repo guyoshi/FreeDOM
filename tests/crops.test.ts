@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,mkdtempSync,writeFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {newGame} from '../packages/core/new-game.ts';
+import {newGame} from './fixtures/island-game.ts';
 import {Game} from '../packages/core/game.ts';
 import {addIslandWork} from '../examples/island/apply-work.ts';
 import {addIslandTools} from '../examples/island/apply-tools.ts';

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newGame} from '../packages/core/new-game.ts';
+import {newGame} from './fixtures/island-game.ts';
 import {eventUses,linkEvent,setUse,unlinkEvent} from '../packages/core/event-links.ts';
 import {validateProject} from '../packages/core/model.ts';
 test('linking, changing and unlinking the event of a character',()=>{

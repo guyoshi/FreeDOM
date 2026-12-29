@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newGame} from '../packages/core/new-game.ts';
+import {newGame} from './fixtures/island-game.ts';
 import {removeTileset,tilesetUses} from '../packages/core/tileset-remove.ts';
 import {validateProject} from '../packages/core/model.ts';
-test('a new game ships with Ilha_Base, which cannot be removed; others erase their tiles',()=>{
+test('the engine base tileset cannot be removed; a removed pack erases its tiles',()=>{
   const project=newGame('blank','Teste').project;
   assert.equal(project.packs![0].name,'Ilha_Base');
-  assert.throws(()=>removeTileset(project,'ilha'));
+  assert.throws(()=>removeTileset(project,'base'));
   project.packs!.push({...structuredClone(project.packs![0]),id:'extra',name:'Extra'});
   const size=project.scene.width*project.scene.height;
   project.scene.materials=Array(size).fill('');project.scene.materials[0]='extra:grama';project.scene.materials[1]='ilha:grama';

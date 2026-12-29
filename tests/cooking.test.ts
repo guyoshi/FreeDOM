@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newGame} from '../packages/core/new-game.ts';
+import {newGame} from './fixtures/island-game.ts';
 import {Game} from '../packages/core/game.ts';
 import {addIslandWoodcutting} from '../examples/island/apply-woodcutting.ts';
 import {addIslandTools} from '../examples/island/apply-tools.ts';

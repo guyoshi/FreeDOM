@@ -2,7 +2,6 @@
 import {tilesetSchema} from '../core/tileset.ts';
 import {history} from './store.ts';
 import {isDefaultTileset,tilesetUses,removeTileset} from '../core/tileset-remove.ts';
-import {ILHA_BASE_ID,ILHA_BASE_PACK} from '../core/island-base-pack.ts';
 import {h,iconButton,select} from './dom.ts';
 import {drawTile,imageOf} from './canvas.ts';
 import {parseRef} from '../core/tileset.ts';
@@ -122,7 +121,7 @@ export function artView(app:App):Node[]{
       app.message('"'+pack.name+'" importado: '+describePack(pack)+'.');
     }catch(e){app.message(e);}
   };
-  const listed=[...(project.packs??[]).map(p=>({id:p.id,name:p.id===ILHA_BASE_ID?ILHA_BASE_PACK.name:p.name,info:describePack(p)})),
+  const listed=[...(project.packs??[]).map(p=>({id:p.id,name:p.name,info:describePack(p)})),
     ...sets.map(t=>({id:t.id,name:t.name,info:'PNG · '+t.columns*t.rows+' tiles de '+t.tileSize+' px'}))]
     .sort((a,b)=>Number(isDefaultTileset(b.id))-Number(isDefaultTileset(a.id)));
   const add=h('div',{className:'panel'},h('h2',{},'Tilesets'),

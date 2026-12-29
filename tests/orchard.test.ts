@@ -6,7 +6,7 @@ import {Game} from '../packages/core/game.ts';
 import {catchSpecies} from '../packages/core/fishing.ts';
 import {fishItems} from '../examples/island/fish-items.ts';
 import {FISH_DISHES} from '../examples/island/fish-cooking.ts';
-import {newGame} from '../packages/core/new-game.ts';
+import {newGame} from './fixtures/island-game.ts';
 import {addIslandWoodcutting} from '../examples/island/apply-woodcutting.ts';
 import {GROWTH_TICKS} from '../examples/island/apply-cultivation.ts';
 const sample=JSON.parse(readFileSync(new URL('../examples/island/default-project.json',import.meta.url),'utf8'));

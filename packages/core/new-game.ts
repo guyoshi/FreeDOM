@@ -1,7 +1,6 @@
 /** Starting points for a new top-down game: plain data, everything can be changed afterwards. */
 import {createWorkspace,validateWorkspace} from './authoring.ts';
 import type {Workspace} from './authoring.ts';
-import {ILHA_BASE_PACK} from './island-base-pack.ts';
 export const gameTemplates=[
   {id:'blank',title:'Em branco',description:'Mapa e eventos',systems:['dialogue']},
   {id:'rpg',title:'RPG',description:'Personagens e itens',systems:['dialogue','inventory','actions']},
@@ -14,14 +13,9 @@ export function slug(text:string){
   return /^[a-z]/.test(s)?s:'jogo-'+(s||'novo');
 }
 export function newGame(template:TemplateId,title:string,width=20,height=14,mobile=false):Workspace{
-  const w=createWorkspace({id:slug(title),title,width,height,tileSize:32,mobile});
+  const w=createWorkspace({id:slug(title),title,width,height,tileSize:32,mobile,fill:'grass'});
   const scene=w.project.scene,spec=gameTemplates.find(t=>t.id===template)!;
   w.project.systems=[...spec.systems];
-  w.project.packs=[structuredClone(ILHA_BASE_PACK)];
-  // Ilha_Base is the only starting art: plain grass, no old base page.
-  delete w.project.tilesets;
-  scene.tiles=scene.tiles.map(()=>'');
-  scene.materials=scene.tiles.map(()=>'ilha:grama');
   scene.entities=[{id:'player',name:'Jogador',x:3,y:3}];
   // Every new game already talks, asks and answers.
   w.recipes=[

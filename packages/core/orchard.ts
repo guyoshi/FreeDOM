@@ -1,7 +1,7 @@
 /** Renewable, individually timed resource slots. No rendering, species or island-specific rules. */
 import * as z from 'zod';
 import type {Project,Scene,Point} from './model.ts';
-import {propBounds} from './tileset-pack.ts';
+import {propDrawBounds} from './tileset-pack.ts';
 const saveSchema=z.strictObject({tick:z.number().int().min(0),trees:z.record(z.string(),z.array(z.number().int()).max(32)),
   /** Managed supply only: the day being served, fruit already grown in it and when each picked tree may bear again. */
   period:z.number().int().optional(),grown:z.number().int().min(0).optional(),rest:z.record(z.string(),z.number().int()).optional()});
@@ -64,12 +64,12 @@ export class Orchard{
     }
   }
   private slots(e:ReturnType<Orchard['entries']>[number]){
-    const born=this.state.trees[e.key],b=propBounds(e.def,e.p.x,e.p.y);
+    const born=this.state.trees[e.key],b=propDrawBounds(e.def,e.p.x,e.p.y);
     return e.fruit.slots.flatMap((s,i)=>{
       const age=this.state.tick-(born?.[i]??this.state.tick)-s.delay-e.fruit.growTicks;
       if(age<0)return [];
       const ripe=age>=e.fruit.ripenTicks;
-      return [{i,x:b.left+s.x*e.def.w,y:b.top+s.y*e.def.h,ripe,size:e.fruit.size*(ripe?1:.64),image:ripe?e.fruit.ripe:e.fruit.green}];
+      return [{i,x:b.left+s.x*b.w,y:b.top+s.y*b.h,ripe,size:e.fruit.size*(e.def.scale??1)*(ripe?1:.64),image:ripe?e.fruit.ripe:e.fruit.green}];
     });
   }
   visuals(map:Scene):Record<string,FruitVisual[]>{

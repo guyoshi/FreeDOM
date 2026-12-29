@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {mobileEnabled, validateProject} from '../packages/core/model.ts';
 import {createWorkspace, editWorkspace, inspectWorkspace} from '../packages/core/authoring.ts';
-import {newGame} from '../packages/core/new-game.ts';
+import {newGame} from './fixtures/island-game.ts';
 
 test('mobile version is opt-in project configuration, off by default', () => {
   const desktop = createWorkspace({id: 'desktop-game', title: 'Desktop', width: 8, height: 8});

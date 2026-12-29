@@ -58,6 +58,8 @@ export const propDefSchema=z.strictObject({
   id,name:z.string().min(1).max(60),image:id,
   /** Rectangle in tiles inside the image. */
   x:int.min(0),y:int.min(0),w:int.min(1).max(16),h:int.min(1).max(16),
+  /** Drawn this many times its tile size, growing from the base; footprint and reach stay the same. */
+  scale:z.number().min(.5).max(3).optional(),
   /** Ground footprint in tiles, from the bottom-centre anchor. */
   footprint:z.strictObject({w:int.min(1).max(16),h:int.min(1).max(16)}),
   /** Part of the art, in tiles from its top left corner, that can be walked on over water (a pier). */
@@ -163,6 +165,11 @@ export const propPlace=(def:PropDef):PropPlace=>def.ground?'chao':def.over?'acim
 export function propBounds(def:PropDef,x:number,y:number){
   const center=x-Math.floor(def.footprint.w/2)+def.footprint.w/2;
   return {left:center-def.w/2,top:y-def.h+1,bottom:y+1};
+}
+/** Where the art is drawn, in tiles: propBounds grown by the prop's scale around its bottom centre. */
+export function propDrawBounds(def:PropDef,x:number,y:number){
+  const b=propBounds(def,x,y),s=def.scale??1,w=def.w*s,h=def.h*s;
+  return {left:b.left+(def.w-w)/2,top:b.bottom-h,bottom:b.bottom,w,h};
 }
 /** Cells blocked by a solid object standing at (x,y): footprint from its base. */
 export function footprintCells(def:PropDef,x:number,y:number):{x:number;y:number}[]{

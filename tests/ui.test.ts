@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {defaultUi,editUi,themes,uiSchema} from '../packages/core/ui.ts';
-import {newGame} from '../packages/core/new-game.ts';
+import {newGame} from './fixtures/island-game.ts';
 import {validateProject} from '../packages/core/model.ts';
 test('default UI and themes are valid and fit in a project',()=>{
   const ui=uiSchema.parse(defaultUi());

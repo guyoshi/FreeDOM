@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newGame,slug,gameTemplates} from '../packages/core/new-game.ts';
+import {newGame,slug,gameTemplates} from './fixtures/island-game.ts';
 import {editScene,editMap} from '../packages/core/scene-editor.ts';
 import {collisionOf} from '../packages/core/collision.ts';
 import {findPath} from '../packages/core/pathfinding.ts';

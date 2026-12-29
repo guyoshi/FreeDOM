@@ -2,7 +2,7 @@
  *  drops after rain, dust under walking feet and the glow of night pieces. Drawn on their own layer,
  *  so the scene underneath is not repainted for them. Which scenery gives off what is project data.
  *  Nearly everything is a function of time and place; only the dust remembers anything. */
-import {propBounds} from '../core/tileset-pack.ts';
+import {propBounds,propDrawBounds} from '../core/tileset-pack.ts';
 import {createWildlife} from '../core/wildlife.ts';
 import {hasNest} from '../core/nature.ts';
 import type {Project,Scene} from '../core/model.ts';
@@ -108,7 +108,7 @@ export function createParticles(){
         if(p.x<view.x-2||p.y<view.y-2||p.x>view.x+view.w+2||p.y>view.y+view.h+4)continue;
         const ref=p.pack+':'+p.prop,def=defs.get(ref);if(!def)continue;
         const kinds=byProp.get(ref)??byProp.get(p.pack+':*')??[],seed=hash(p.x,p.y);
-        const {left,top}=propBounds(def,p.x,p.y),cx=left+def.w/2,cy=top+def.h*.35,ground=top+def.h-.15;
+        const {left,top,w:dw,h:dh}=propDrawBounds(def,p.x,p.y),cx=left+dw/2,cy=top+dh*.35,ground=top+dh-.15;
         if(def.effect==='fire')for(let i=0;i<7;i++){
           const life=(clock/1.4+i/7+seed)%1,x=p.x+.5+Math.sin(life*7+i*2.4)*.22*life+(hash(i,p.x)-.5)*.3,y=p.y+.6-life*1.5;
           halo(x,y,.09,'#ffb347',(1-life)*.7);dot(x,y,.022,i%3?'#ffd166':'#ff7b29',1-life);
@@ -120,7 +120,7 @@ export function createParticles(){
             for(let i=0;i<(petals?9:2);i++){
               const span=petals?5:7,turn=clock/span+hash(p.x,p.y,i),life=turn%1;
               if(!petals&&hash(Math.floor(turn),p.x+i,p.y)>.65)continue;
-              const x=cx+(hash(i,p.y,p.x)-.5)*def.w*.8+Math.sin(life*9+i)*.18+life*.5,y=cy+(hash(p.y,i)-.5)*.5+life*(ground-cy);
+              const x=cx+(hash(i,p.y,p.x)-.5)*dw*.8+Math.sin(life*9+i)*.18+life*.5,y=cy+(hash(p.y,i)-.5)*.5+life*(ground-cy);
               const color=petals?(i%3?'#ff9ec7':'#ffc4dd'):(s.dark?['#3f6b33','#5c6b2a']:['#6fae3f','#b9b23a'])[i%2];
               petal(x,y,petals?.085:.12,life*8+i,color,life>.85?(1-life)/.15:1);
             }
@@ -143,7 +143,7 @@ export function createParticles(){
             if(clock>=drips)continue;
             const fade=Math.min(1,(drips-clock)/8);
             for(let i=0;i<4;i++){
-              const life=(clock*.9+hash(i,p.x,p.y))%1,x=cx+(hash(p.x,i,p.y)-.5)*def.w*.75,y=cy+life*life*(ground-cy);
+              const life=(clock*.9+hash(i,p.x,p.y))%1,x=cx+(hash(p.x,i,p.y)-.5)*dw*.75,y=cy+life*life*(ground-cy);
               if(life<.9)pen.line([[x*t,y*t],[x*t,(y+.11)*t]],'#bfe4ff',t*.035,fade*.85);
               else pen.ring(x*t,ground*t,(life-.9)*t*1.4,(life-.9)*t*.5,'#bfe4ff',t*.025,fade*(1-life)*8);
             }
@@ -170,8 +170,8 @@ export function createParticles(){
             }
           }else if(nest?.complete&&nest.naturalWidth&&nature.nests.trees.includes(p.pack+':'+p.prop)&&hasNest(s.project.id,p.id,nature.nests.percent)){
             const def=defs.get(p.pack+':'+p.prop);if(!def)continue;
-            const {left,top}=propBounds(def,p.x,p.y);
-            pen.image(nest as HTMLImageElement,[0,0,nest.height,nest.height],(left+def.w*.5-.3)*t,(top+def.h*.22)*t,t*.7,t*.7,s.dark?.6:1);
+            const {left,top,w:nw,h:nh}=propDrawBounds(def,p.x,p.y);
+            pen.image(nest as HTMLImageElement,[0,0,nest.height,nest.height],(left+nw*.5-.3)*t,(top+nh*.22)*t,t*.7,t*.7,s.dark?.6:1);
           }
         }
       }

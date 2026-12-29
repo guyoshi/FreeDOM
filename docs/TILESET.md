@@ -101,10 +101,10 @@ arquivo. No Studio: **Arte → Importar pacote**, selecionando todos juntos.
 
 ## Lista de tilesets na tela Arte (Estado: TESTAR)
 
-- **Ilha_Base** (pacote `ilha`) vem com a FreeDOM: entra em todo jogo novo e não pode ser removido.
+- Jogo novo começa só com a **Base** da FreeDOM (32 tiles), que não pode ser removida. A `Ilha_Base` saiu do motor: é arte do jogo da ilha (embutida no projeto; cópia em `Projects/island-demo/assets/ilha-base.freedom-tileset.json`, importável).
 - **Importar pacote** e **Importar PNG** ficam lado a lado; o tamanho do tile é perguntado ao importar o PNG.
 - Os outros tilesets saem pelo ✕. Se estiverem em uso, o Studio pede confirmação e apaga os tiles e objetos que os usam, em todos os mapas. É um passo de desfazer.
-- Regra em `packages/core/tileset-remove.ts`; dados do pacote em `packages/core/island-base-pack.ts`.
+- Regra em `packages/core/tileset-remove.ts`.
 
 ## Terreno curvo, praia e rio (TESTAR)
 
