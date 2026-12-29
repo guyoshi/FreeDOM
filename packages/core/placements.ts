@@ -11,6 +11,9 @@ export const placementSchema=z.strictObject({
   stages:z.array(z.strictObject({
     pack:id,prop:id,objectType:id.optional(),
     advanceOn:id.optional(),waitTicks:z.number().int().min(0).max(1000000).optional(),
+    /** The same wait in game days, the readable way to pace a plant: 2 is two days,
+     * 0.5 half a day. Converted with the project's day length; waitTicks wins if both. */
+    waitDays:z.number().min(0).max(3650).optional(),
     /** Start the timer without an interaction, or when the simulation weather matches. */
     autoAdvance:z.boolean().optional(),advanceOnWeather:z.array(z.enum(['clear','rain','storm'])).min(1).max(3).optional(),
     removeOn:id.optional(),
@@ -31,6 +34,9 @@ export const placedSchema=z.array(z.strictObject({
 })).max(100000);
 export type Placed=z.infer<typeof placedSchema>[number];
 export type Placement=z.infer<typeof placementSchema>;
+/** A stage's wait in simulation ticks, from waitTicks or waitDays. */
+export const stageWaitTicks=(s:{waitTicks?:number;waitDays?:number},dayTicks:number)=>
+  s.waitTicks??(s.waitDays===undefined?undefined:s.waitDays>0?Math.max(1,Math.round(s.waitDays*dayTicks)):0);
 export const stageOf=(economy:Economy|undefined,p:Placed)=>economy?.items.find(i=>i.id===p.item)?.placement?.stages[p.stage];
 /** Which drawing a fence or gate uses, from the neighbours of the same group: N=1, E=2, S=4, W=8. */
 export function pieceProp(economy:Economy,p:Placed,here:readonly Placed[],base:string){
@@ -89,8 +95,8 @@ export function validatePlacements(project:Project,rules?:Rules){
     if(s.waitingProp&&!project.packs?.find(p=>p.id===s.pack)?.props.some(p=>p.id===s.waitingProp))throw Error('Arte de crescimento ausente');
     if(s.restorePlot&&!validPlot(s.restorePlot))throw Error('Solo restaurado inválido');
     if(!def)throw Error('Arte de colocação ausente: '+s.pack+':'+s.prop);
-    if((s.advanceOn||s.autoAdvance||s.advanceOnWeather)&&(s.waitTicks===undefined||i===item.placement!.stages.length-1))throw Error('Próxima etapa de colocação inválida: '+item.id);
-    if((s.autoAdvance||s.advanceOnWeather)&&!(s.waitTicks!>0))throw Error('Transição automática requer tempo positivo: '+item.id);
+    if((s.advanceOn||s.autoAdvance||s.advanceOnWeather)&&((s.waitTicks===undefined&&s.waitDays===undefined)||i===item.placement!.stages.length-1))throw Error('Próxima etapa de colocação inválida: '+item.id);
+    if((s.autoAdvance||s.advanceOnWeather)&&!(s.waitTicks!==undefined?s.waitTicks>0:(s.waitDays??0)>0))throw Error('Transição automática requer tempo positivo: '+item.id);
     if((s.advanceOn||s.removeOn||s.playerAction||s.batchAction)&&!s.objectType)throw Error('Interação de colocação sem tipo: '+item.id);
     if(rules&&s.objectType){
       const type=rules.objectTypes.find(t=>t.id===s.objectType);

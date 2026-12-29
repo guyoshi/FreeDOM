@@ -9,8 +9,9 @@ export const KEY_ACTIONS=[
   {id:'less',label:'Afastar / menos',key:'key:Minus',pad:'pad:b6'},
   {id:'more',label:'Aproximar / mais',key:'key:Equal',pad:'pad:b7'},
   {id:'speed',label:'Pausa / normal / rápido',key:'key:Space',pad:'pad:b10'},
-  {id:'people',label:'Moradores',key:'key:KeyP',pad:'pad:b12'},
-  {id:'map',label:'Mapa',key:'key:KeyN',pad:'pad:b14'},
+  {id:'pause',label:'Pausar',key:'key:KeyP',pad:'pad:b11'},
+  {id:'people',label:'Moradores',key:'key:KeyN',pad:'pad:b12'},
+  {id:'map',label:'Mapa',key:'key:KeyM',pad:'pad:b14'},
   {id:'shop',label:'Loja',key:'key:KeyL',pad:'pad:b15'},
   {id:'build',label:'Construir',key:'key:KeyC',pad:'pad:b13'}
 ] as const;
@@ -19,7 +20,7 @@ export type Column='key'|'pad';
 /** Only what the player changed. */
 export type Bindings=Record<string,{key?:string;pad?:string}>;
 /** Keys that stay with the camera and the menu. */
-export const FIXED_KEYS=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Escape','Tab','KeyM'].map(k=>'key:'+k);
+export const FIXED_KEYS=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Escape','Tab'].map(k=>'key:'+k);
 export const bindingOf=(bindings:Bindings,id:KeyAction,column:Column):string=>bindings[id]?.[column]??KEY_ACTIONS.find(a=>a.id===id)![column];
 /** Gives `code` to the action; whoever had it receives the old one, so nothing is ever doubled. */
 export function rebind(bindings:Bindings,id:KeyAction,column:Column,code:string):Bindings{

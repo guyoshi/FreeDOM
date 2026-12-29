@@ -10,6 +10,7 @@ import {applyColors,bar,button,chip,div,el,face,fitStage,hint,icon,icons,off,spa
 import type {Colors} from './ui-kit.ts';
 import './game-hud.css';
 import {createBuildUi} from './build-hud.ts';
+import {handLeft} from './hand.ts';
 import type {BuildHost} from './build-hud.ts';
 import {pauseWindow,settingsWindow,settingsState,resetSettings} from './game-menus.ts';
 import {houseWindow,houseState,openHouse,askOwner,roomWindow,decorBar,decorClick,heldItem,itemThumb} from './house-window.ts';
@@ -110,7 +111,7 @@ export type RecycleView={items:{item:string;gives:{item:string;count:number}[];m
 type BagSide='bag'|'inventory';
 /** A choice for the marked spot. With a tool picture or a glyph it becomes a round button; the
  * label is then only its hint. Without either it stays a written button. */
-export type OrderOption={label:string;run:()=>void;tool?:string;glyph?:'basket'|'pin'|'stop'|'hammer';count?:number;loop?:boolean};
+export type OrderOption={label:string;run:()=>void;tool?:string;glyph?:'basket'|'pin'|'stop'|'hammer'|'water'|'remove-plant';count?:number;loop?:boolean};
 /** The recipe book a cooking station opens: known recipes, and "?" up to the number of places. */
 export type CookBook={title?:string;verb?:string;slots:number;recipes:{id:string;label:string;icon:string;image?:string;needs:{name:string;icon:string;image?:string;have:number;count:number}[];run:()=>void}[]};
 type Seed={name:string;icon:string;image?:string;count:number;run:()=>void};
@@ -214,12 +215,17 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   /** Holds the item out: a gift goes wrapped. */
   const holdOut=(id:string,wrapped:boolean)=>{giving=id;gift=wrapped||wrapNext;wrapNext=false;giveAmount=qtyKey==='item:'+id?qty:1;qtyKey='';placing='';screen=undefined;ordering='';host.release();render();};
   let placing='',orderOptions:OrderOption[]=[],orderStatus='';
+  /** Puts the held item away: right click, Esc, or the slot itself. */
+  const clearHand=()=>{giving='';placing='';gift=false;giveAmount=1;};
   let restPick:(id:string)=>void=()=>{},restText={title:'Quem vai descansar?',verb:'Descansar'};
   /** The house whose yard is being decorated on the map. */
   let decorating='';
   const decor=div('gh-decor');decor.hidden=true;stage.append(decor);
   const endDecor=()=>{decorating='';openHouse();render();};
   const inHand=div('gh-hand');stage.append(inHand);
+  /* The held item also sits fixed at the left, above the bottom-left buttons,
+     with how many the player still has; clicking it puts the item away. */
+  const handSlot=button('gh-hand-slot','Item na mão',()=>{clearHand();render();});handSlot.hidden=true;stage.append(handSlot);
   parent.addEventListener('pointermove',e=>{const box=stage.getBoundingClientRect();if(!box.width)return;
     const k=stage.offsetWidth/box.width;inHand.style.left=(e.clientX-box.left)*k+'px';inHand.style.top=(e.clientY-box.top)*k+'px';});
   let shop:Shop|undefined,shopTab='buy',chosen=0,leftShop:(()=>void)|undefined;
@@ -231,7 +237,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const orderButton=(o:OrderOption)=>{
     if(!o.tool&&!o.glyph)return button('gh-pill yellow',o.label,()=>guard(o.run),o.label);
     const hint=o.count?`${o.label} (${o.count})`:o.label;
-    const b=button('gh-tool',hint,()=>guard(o.run),o.tool?itemArt(o.tool):icon(o.glyph!,28),
+    const b=button('gh-tool',hint,()=>guard(o.run),o.tool?itemArt(o.tool):icon(o.glyph!,28,o.glyph==='water'?'#2470a0':o.glyph==='remove-plant'?'#c0392b':'var(--gk-ink)'),
       ...(o.count?[span('gh-badge',String(o.count))]:[]),...(o.loop?[span('gh-badge loop','↻')]:[]));
     b.removeAttribute('title');b.dataset.hint=hint;return b;
   };
@@ -250,14 +256,14 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     root.querySelector<HTMLElement>('[aria-label="Inventário"]')?.animate([0,-7,7,-6,6,-3,0].map(x=>({translate:x+'px 0',background:x?'#f6c6c0':''})),{duration:600});};
   const guard=(fn:()=>void)=>{let failed:unknown;try{notice='';fn();}catch(e){failed=e;notice=e instanceof Error?e.message:String(e);}render();if(failed)full(failed);};
   const builder=host.build?createBuildUi({root,host:host.build,people:()=>host.people(),anchor:id=>host.anchor(id),error:e=>host.error(e),scale:()=>scale,held:a=>input.isDown(a),
-    clear:()=>{if(screen)close();placing='';giving='';ordering='';orderOptions=[];orderStatus='';host.release();render();}}):undefined;
+    clear:()=>{if(screen)close();clearHand();ordering='';orderOptions=[];orderStatus='';host.release();render();}}):undefined;
   /** Inside a house or shelter: dark all round, nothing of the outside showing. */
   const indoors=(s:Screen|undefined)=>s==='house'||s==='room'||s==='shelter';
   let fading=false;
   /** Fade out, swap what is on screen under the black, fade back in. */
   const fadeSwap=(swap:()=>void)=>{if(fading)return;fading=true;veil.classList.add('on');
     window.setTimeout(()=>{swap();veil.classList.remove('on');window.setTimeout(()=>{fading=false;},360);},360);};
-  const openNow=(next:Screen,id='')=>{if(next==='house')openHouse();decorating='';builder?.close();screen=next;person=id;tab='all';sheetTab='profile';filter='all';marked={};bagSide='bag';picked='';notice='';focusKey='';ordering='';placing='';giving='';orderOptions=[];orderStatus='';host.interior?.(indoors(next));render();};
+  const openNow=(next:Screen,id='')=>{if(next==='house')openHouse();decorating='';builder?.close();screen=next;person=id;tab='all';sheetTab='profile';filter='all';marked={};bagSide='bag';picked='';notice='';focusKey='';ordering='';clearHand();orderOptions=[];orderStatus='';host.interior?.(indoors(next));render();};
   const open=(next:Screen,id='')=>{if(indoors(next)&&!indoors(screen))fadeSwap(()=>openNow(next,id));else openNow(next,id);};
   const closeNow=()=>{
     const paused=screen==='pause';screen=undefined;notice='';host.interior?.(false);render();endShop();if(paused)host.menu?.resume();
@@ -269,17 +275,14 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(indoors(screen)){fadeSwap(closeNow);return;}
     closeNow();
   };
-  const order=(id:string)=>{giving='';host.select(id);screen=undefined;ordering=id;render();};
+  const order=(id:string)=>{clearHand();host.select(id);screen=undefined;ordering=id;render();};
   /** Stopping choosing tasks goes back to nothing picked: no character card either. */
   const stopOrdering=()=>{ordering='';orderOptions=[];orderStatus='';taskPick=0;host.tasks?.show('',undefined);host.release();render();};
   const back=()=>{
     if(screen==='keys'){cancelRebind();open('settings');return true;}
     if(screen){close();return true;}
-    if(giving){giving='';render();return true;}
+    if(giving||placing){clearHand();render();return true;}
     if(decorating){endDecor();return true;}
-    if(screen==='room'){openHouse();screen='house';render();return true;}
-    if(placing){placing='';render();return true;}
-    if(giving){giving='';render();return true;}
     if(ordering){stopOrdering();return true;}
     if(host.selected()){host.release();render();return true;}
     return false;
@@ -315,7 +318,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
           div('gh-line',`${count} unidades`),
           stepper('item:'+it.id,count),
           host.exchange?giftButton(()=>holdOut(it.id,true),' corner'):null,
-          host.canPlace&&it.placement?button('gh-pill yellow','Colocar no chão',()=>{placing=it.id;screen=undefined;ordering='';host.release();render();},icon('sprout',20),'Colocar no chão'):null,
+          host.canPlace&&it.placement?button('gh-pill yellow','Colocar no chão',()=>{placing=it.id;giving=it.id;gift=false;giveAmount=1;screen=undefined;ordering='';host.release();render();},icon('sprout',20),'Colocar no chão'):null,
           it.price?sellButton(it.id,count,it.price):off(button('gh-pill yellow','Vender',()=>{})),
           used.length?div('gh-line small','Usado em: '+used.join(', ')):null]:[span('gh-line',list.length?'Escolha um item.':'Nada aqui ainda.')]))),
       div('gh-center',button('gh-link','Ir ao Armazém',()=>open('warehouse'),hint('Y','Ir ao Armazém'))));
@@ -602,7 +605,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(ordering&&ordering!==selected?.id){ordering='';orderOptions=[];orderStatus='';}
     const time=`${String(Math.floor(hour)).padStart(2,'0')}:${String(Math.floor(hour%1*6)*10).padStart(2,'0')}`;
     // Rebuild only on change, so clicks and focus are not lost every turn.
-    if(giving&&!store.inventory[giving])giving='';
+    if((giving||placing)&&!store.inventory[giving||placing])clearHand();
     const state=JSON.stringify([screen==='shop'&&shopTab==='home'?artVersion:0,host.people().map(p=>p.points),person?host.training?.(person):0,screen==='map'?[mapView,host.map?.places().map(p=>p.id+p.x+','+p.y+p.name+p.detail)]:0,shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,bagSide,ordering,placing,orderOptions.map(o=>o.label),orderStatus,notice,store,day,date,time,host.night&&[host.night.ready(),host.night.running()],host.paused(),host.speed(),selected?.id,selected?.important,selected?.activity,Math.round((selected?.progress??0)*20),selected?.missing,taskPick,selected?.pause,selected?.tasks?.map(t=>({...t,progress:Math.round(t.progress*20)})),selected?.condition&&[Math.round(selected.condition.food*50),Math.round(selected.condition.energy*50),selected.condition.hungry,selected.condition.tired,selected.condition.starving,selected.condition.exhausted],
       host.economy.currencies.map(c=>[c.id,c.image?.length??0]),screen==='settings'?settingsState():screen==='keys'?keysState():(screen==='house'||screen==='room'||decorating)&&host.houses?houseState(host.houses,person||decorating)+decorating:'',playerPrefs().uiScale,
       list.map(p=>[p.id,p.name,p.portrait,p.tasks?.map(t=>[t.id,t.name,t.item,t.glyph,t.left,Math.round(t.progress*20),t.stuck,t.resting])]),screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50)),p.inventory,p.pause,p.tasks?.length]):list.length,screen==='bag'?list.find(p=>p.id===person)?.bag:0,screen==='cook'?recipeId:'',screen==='recycle'?[host.recycling?.view(person),qty]:0,marked,picked,giving,gift,giveAmount,screen==='bag'?list.find(p=>p.id===person)?.bag?.map(i=>i.locked):0]);
@@ -614,7 +617,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       div('gh-money',...host.economy.currencies.map(c=>{const s=span('gh-coin');s.title=c.name;const mark=coinOf(c),p=purse(c.id,store.money[c.id]??0);p.text=document.createTextNode(String(p.shown));p.pill=s;s.append(mark,p.text);return s;})),
       div('gh-clock',(s=>{if(dateHint)s.title=dateHint;return s;})(span('',`${date??'Dia '+day} · ${time}${sky?' '+sky:''}`)),
         host.night&&(host.night.ready()||host.night.running())?speedButton('moon',host.night.running()?'Parar de pular a noite':'Pular a noite',host.night.running(),()=>host.night!.toggle()):null,
-        speedButton('pause','Pausar',host.paused(),()=>host.togglePause()),
+        speedButton('pause','Pausar (P)',host.paused(),()=>host.togglePause()),
         speedButton('play','Velocidade normal',!host.paused()&&host.speed()===0,()=>host.setSpeed(0)),
         speedButton('fast','Velocidade rápida',!host.paused()&&host.speed()===1,()=>host.setSpeed(1))));
     // Everyone's queue at a glance, under the money, in the same pill as the ordering
@@ -634,10 +637,14 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         ...(p.tasks!.length<(p.slots??3)?[button('gh-queue-add','Nova ordem para '+p.name,()=>order(p.id),icon('plus',22))]:[])))));
     bars.className='gh-bars'+(ordering?' dim':'');
     bars.replaceChildren(
-      div('gh-group left',((b)=>{b.classList.toggle('gh-has-points',list.some(p=>p.points));return b;})(roundButton('people',people_,()=>open('people'),String(list.length))),roundButton('bag','Inventário',()=>open('inventory')),roundButton('map','Mapa',host.map?()=>open('map'):undefined)),
-      div('gh-group right',roundButton('hammer','Construir',builder?()=>builder.open():undefined),roundButton('shop','Loja',host.economy.shop?()=>{shop=host.economy.shop;shopTab='buy';chosen=0;open('shop');}:undefined),...(host.milestones?.view()?[roundButton('sprout','Marcos',()=>open('marcos'))]:[]),roundButton('routines','Rotinas',undefined)));
+      div('gh-group left',((b)=>{b.classList.toggle('gh-has-points',list.some(p=>p.points));return b;})(roundButton('people',people_+' (N)',()=>open('people'),String(list.length))),roundButton('bag','Inventário (I)',()=>open('inventory')),roundButton('map','Mapa (M)',host.map?()=>open('map'):undefined)),
+      div('gh-group right',roundButton('hammer','Construir',builder?()=>builder.open():undefined),roundButton('shop','Loja (L)',host.economy.shop?()=>{shop=host.economy.shop;shopTab='buy';chosen=0;open('shop');}:undefined),...(host.milestones?.view()?[roundButton('sprout','Marcos',()=>open('marcos'))]:[]),roundButton('routines','Rotinas',undefined)));
     card.hidden=!selected||!!screen||!!ordering||!!giving;
     inHand.hidden=!giving||gift&&giveAmount<2;inHand.classList.toggle('gift',gift);if(giving)inHand.replaceChildren(...(gift?[]:[itemArt(giving)]),...(giveAmount>1?[span('gh-n',String(giveAmount))]:[]));
+    const held=giving||placing,heldCount=held?store.inventory[held]??0:0;
+    handSlot.hidden=!held||!!screen||!heldCount;
+    if(!handSlot.hidden){const label=`${item(held).name} × ${heldCount} na mão — clique para guardar`;handSlot.title=label;handSlot.setAttribute('aria-label',label);
+      handSlot.replaceChildren(itemArt(held),span('gh-hand-n',String(heldCount)));}
     if(selected){
       const busy=(selected.progress??0)>0,best=[...selected.skills].sort((a,b)=>b.xp-a.xp)[0];
       card.replaceChildren(
@@ -666,13 +673,12 @@ export function mountHud(parent:HTMLElement,host:HudHost){
           selected.talks?button('gh-act4'+(selected.important?' important':''),selected.important?'Conversar (importante)':'Conversar',()=>{const id=selected.id;host.release();host.talk(id);},icon('chat',26)):off(button('gh-act4','Conversar',()=>{},icon('chat',26)))));
     }
     banner.hidden=confirm.hidden=!placing&&!giving&&(!ordering||!selected);
-    if(giving)banner.hidden=true;
-    if(giving){
-      const stop=()=>{giving='';render();};
-      confirm.replaceChildren(button('gh-ok','Cancelar',stop,icon('close',24,'#fff'),'Cancelar'));
-    }else if(placing){
-      banner.replaceChildren(itemArt(placing),item(placing).name,span('','Escolha um espaço livre no chão'),button('gh-cancel keys-only','Cancelar colocação',()=>{placing='';render();},icon('close',18)));
-      confirm.replaceChildren(button('gh-ok','Cancelar colocação',()=>{placing='';render();},icon('close',24,'#fff'),'Cancelar'));
+    if(giving&&!placing)banner.hidden=true;
+    if(placing){
+      banner.replaceChildren(itemArt(placing),item(placing).name,span('','Escolha um espaço livre no chão'),button('gh-cancel keys-only','Cancelar colocação',()=>{clearHand();render();},icon('close',18)));
+      confirm.replaceChildren(button('gh-ok','Cancelar colocação',()=>{clearHand();render();},icon('close',24,'#fff'),'Cancelar'));
+    }else if(giving){
+      confirm.replaceChildren(button('gh-ok','Cancelar',()=>{clearHand();render();},icon('close',24,'#fff'),'Cancelar'));
     }
     if(selected&&ordering){
       banner.replaceChildren(face(selected,40),selected.name,
@@ -748,7 +754,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       if(action==='less'||action==='more'){mapView.zoom=Math.max(1,Math.min(4,mapView.zoom*(action==='more'?1.5:1/1.5)));drawn='';render();return;}
       if(action==='inventory'||action==='alt')return;
     }
+    if(action==='pause'){if(screen==='pause'||screen==='settings'||screen==='keys')return;host.togglePause();render();return;}
     if(SHORTCUTS.includes(action)){
+      if(screen===action||screen==='shop'&&action==='shop'){close();return;}
       if(screen||ordering||giving||placing)return;
       if(action==='people')open('people');
       else if(action==='map'&&host.map)open('map');
@@ -805,13 +813,17 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     show(next:Screen|undefined,id=''){if(next)open(next,id);else close();},
     /** A HUD screen is open: the game behind it waits. */
     busy:()=>!!screen||!!builder?.busy(),
+    /** The shop screen is up, even when an event opened it and waits for it. */
+    shopping:()=>screen==='shop',
     build:builder,
     /** Yard decoration on the map: which house, and what is in hand. */
     decorating:()=>decorating&&!screen?{house:decorating,holding:heldItem()}:undefined,
     decorClick(x:number,y:number){if(decorating&&host.houses){decorClick(host.houses,decorating,x,y);drawn='';render();}},
     placingItem:()=>placing||(giving&&!gift&&host.canPlace&&item(giving).placement?giving:undefined),
     giving:()=>giving||undefined,
-    finishPlacement(){placing='';giving='';render();},
+    /** One was just planted or set down: the rest stays in hand for the next click. */
+    finishPlacement(){const held=placing||giving,left=held?handLeft(held,host.store().inventory,giveAmount):undefined;
+      if(left)giveAmount=left.amount;else clearHand();render();},
     orderAgent:()=>ordering||undefined,
     /** A window covers the map: nothing should float over it. */
     covering:()=>!!screen,
@@ -827,11 +839,19 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     holding:()=>!!giving&&!screen,
     /** The item in the player's hand, and putting it away once something else took it. */
     givingItem:()=>screen?'':giving,
-    emptyHand(){giving='';giveAmount=1;render();},
+    emptyHand(){clearHand();render();},
+    /** Takes an item in hand (a seed just chosen for a hole stays ready for the next ones). */
+    holdItem(id:string){qtyKey='';if(handLeft(id,host.store().inventory))holdOut(id,false);else{clearHand();render();}},
+    /** Something else consumed from the hand (a visitor's wish): the rest stays. */
+    usedHand(){const left=giving?handLeft(giving,host.store().inventory,giveAmount):undefined;
+      if(left)giveAmount=left.amount;else clearHand();render();},
     gifting:()=>!!giving&&!screen&&gift,
     offer(to:string){
-      const n=Math.max(1,Math.min(giveAmount,host.store().inventory[giving]??0));
-      host.exchange!(to,'inventory',{[giving]:n},gift);if(gift)host.reacted?.(to,giving);giving='';giveAmount=1;render();
+      const held=giving,n=Math.max(1,Math.min(giveAmount,host.store().inventory[held]??0));
+      host.exchange!(to,'inventory',{[held]:n},gift);if(gift)host.reacted?.(to,held);
+      /* The rest stays in hand: the next click gives again, until it runs out. */
+      const left=handLeft(held,host.store().inventory,giveAmount);
+      if(left)giveAmount=left.amount;else clearHand();render();
     },
     plant(next:Seed[]){seeds=next;screen='plant';notice='';focusKey='';drawn='';render();},
     cook(next:CookBook){orderOptions=[];orderStatus='';book=next;recipeId=next.recipes[0]?.id??'';screen='cook';notice='';focusKey='';drawn='';render();},

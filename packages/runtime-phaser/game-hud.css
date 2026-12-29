@@ -301,3 +301,24 @@ body .gh .gh-confirm.gh-confirm.at{left:0;bottom:auto;transform:none;gap:8px;pad
 @keyframes gh-save-spin{to{transform:rotate(360deg)}}
 @keyframes gh-save-in{from{opacity:0;transform:translateY(8px)}}
 @keyframes gh-save-pop{40%{transform:scale(1.18)}}
+
+/* The item in hand, fixed at the left above the bottom-left buttons, with how
+   many the player still has. Clicking it puts the item away, like right click. */
+.gh .gh-hand-slot{position:absolute;left:20px;bottom:92px;z-index:54;width:64px;height:64px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--gk-panel);border:3px solid var(--gk-ink);border-radius:18px;box-shadow:0 4px 0 #2b225033;cursor:pointer;pointer-events:auto}
+.gh .gh-hand-slot[hidden]{display:none}
+.gh .gh-hand-slot:hover{background:var(--gk-accent)}
+.gh .gh-hand-slot .gh-item-art{width:44px;height:44px}
+.gh .gh-hand-slot .gh-emoji{font-size:36px}
+.gh-hand-n{position:absolute;right:-7px;bottom:-7px;min-width:26px;height:26px;padding:0 6px;box-sizing:border-box;border-radius:13px;background:var(--gk-ink);color:#fff;border:2px solid #fff;font:900 15px/22px Nunito,sans-serif;text-align:center}
+
+/* Small HUD panels scroll without showing a scrollbar, sideways or down:
+   the wheel, touch and the controller still move them. The sheet's
+   Experiência column in particular never scrolls sideways. */
+.gh .gh-training,.gh .gh-list,.gh .gh-settings,.gh .gh-house-panel,.gh .gh-recipes,.gh .gh-map-list,.gh .gh-grid,.gh .gh-detail,.gh .gh-room .gh-house-items,.gh .bh-cards,.gh .bh-list{scrollbar-width:none}
+.gh .gh-training::-webkit-scrollbar,.gh .gh-list::-webkit-scrollbar,.gh .gh-settings::-webkit-scrollbar,.gh .gh-house-panel::-webkit-scrollbar,.gh .gh-recipes::-webkit-scrollbar,.gh .gh-map-list::-webkit-scrollbar,.gh .gh-grid::-webkit-scrollbar,.gh .gh-detail::-webkit-scrollbar,.gh .gh-room .gh-house-items::-webkit-scrollbar,.gh .bh-cards::-webkit-scrollbar,.gh .bh-list::-webkit-scrollbar{display:none;width:0;height:0}
+.gh-training{overflow-x:hidden;overflow-y:auto;min-width:0;padding-right:2px}
+.gh-sheet .gh-two>*{min-width:0}
+.gh button.gh-trade{width:100%;min-width:0;grid-template-columns:minmax(0,1fr) auto}
+.gh-trade-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gh-trade-level{white-space:nowrap}
+.gh .gh-list,.gh .gh-recipes,.gh .gh-map-list,.gh .gh-house-panel,.gh .gh-detail{overflow-x:hidden}

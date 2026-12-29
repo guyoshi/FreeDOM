@@ -22,6 +22,8 @@ export const icons={
   happy:'<circle cx="12" cy="12" r="9"/><path d="M8 14c1 2 2.5 3 4 3s3-1 4-3M9 9h.01M15 9h.01"/>',
   meh:'<circle cx="12" cy="12" r="9"/><path d="M8 15h8M9 9h.01M15 9h.01"/>',
   sprout:'<path d="M12 21v-9M12 13C12 8 8 6 4 6c0 5 3 7 8 7zM12 11c0-4 3-7 8-7 0 5-3 7-8 7z"/>',
+  water:'<path d="M10 9h7l-1 10H11z"/><path d="M10 11L5 6"/><path d="M3 4l4 1-1 4z"/><path d="M17 11c2.5.5 3.5 2.5 2.5 5"/><path d="M10 9c0-3 7-3 7 0"/><path d="M5 13v.01M8 16v.01M4 17v.01"/>',
+  'remove-plant':'<path d="M11 21v-8"/><path d="M11 14c0-3.5-2.5-5.5-6-5.5 0 3.5 2.5 5.5 6 5.5z"/><path d="M11 12c0-3 2-5 5.5-5 0 3.5-2 5-5.5 5z"/><path d="M16.5 2.5l5 5M21.5 2.5l-5 5"/>',
   basket:'<path d="M3 10h18l-2 10H5zM8 10l3-6M16 10l-3-6"/>',
   pick:'<path d="M4 8c5-5 11-5 16 0M12 5v3M12 8l-7 13"/>',
   moon:'<path d="M20 14A8 8 0 1110 4a6 6 0 0010 10z"/>',

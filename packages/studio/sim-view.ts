@@ -10,6 +10,7 @@ import {bandDepth,createMapStage,type MapStage} from '../runtime-phaser/map-stag
 import {touchGestures,TAP_POINTER} from '../runtime-phaser/touch-gestures.ts';
 import {findRecipe} from '../core/builtin-effects.ts';
 import {mountHud} from '../runtime-phaser/game-hud.ts';
+import {icon as hudIcon} from '../runtime-phaser/ui-kit.ts';
 import '../runtime-phaser/game-hud.css';
 import {taggedAt,isTagged} from '../core/tags.ts';
 import {GATHER_KINDS,gatherKind,around} from '../core/gather.ts';
@@ -616,10 +617,10 @@ export function simView(app:App):Node[]{
   let skipping=false;const nightVeil=h('div',{className:'night-veil',onclick:()=>{skipping=false;}});let nightShown=0;
   const skipNight=async()=>{
     if(skipping){skipping=false;return;}
-    const g=game!;if(paused||eventRunning()||menu.open||!g.nightSkippable)return;
+    const g=game!;if(paused||eventRunning()||!g.nightSkippable)return;
     skipping=true;viewport.append(nightVeil);requestAnimationFrame(()=>nightVeil.classList.add('on'));hud?.update();
     try{
-      while(skipping&&game===g&&canvas.isConnected&&!paused&&!menu.open&&!eventRunning()&&g.nightSkippable){
+      while(skipping&&game===g&&canvas.isConnected&&!paused&&!eventRunning()&&g.nightSkippable){
         const events:GameEvent[]=[],until=performance.now()+30;
         // An event stops the rush at once, so it plays at the hour it happened.
         do events.push(...g.tick());while(performance.now()<until&&g.nightSkippable&&!events.some(e=>e.type==='event.trigger'||e.type==='region.entered'));
@@ -631,7 +632,10 @@ export function simView(app:App):Node[]{
     }catch(e){app.message(e);}
     skipping=false;nightVeil.classList.remove('on');setTimeout(()=>{if(!skipping)nightVeil.remove();},500);hud?.update();
   };
-  const step=async()=>{if(!skipping&&!(intro&&!intro.camp)&&visits.show?.kind!=='arrive'&&!eventRunning()&&!menu.open&&!paused&&!hud?.busy())try{
+  /* Menus do not pause: inventory, shop, house and build screens keep time running.
+     Only the explicit pause stops it; dialogue keeps its rule, except an event
+     waiting on the shop screen, which is a market visit. */
+  const step=async()=>{if(!skipping&&!(intro&&!intro.camp)&&visits.show?.kind!=='arrive'&&(!eventRunning()||hud?.shopping())&&!paused)try{
     const here=()=>visits.watch(game!.visitor,id=>game!.characters().some(c=>c.id===id));here();await handle(game!.tick());here();moods();lightning();hud?.update();workSounds();}catch(e){app.message(e);}};
   /** Tool strokes and fishing, from what each character is doing this turn. */
   const workSounds=()=>{
@@ -835,7 +839,7 @@ export function simView(app:App):Node[]{
     const seconds=last?Math.min(.1,(now-last)/1000):0;last=now;
     if(canvas.isConnected&&seen&&now-warmed>120){warmed=now;warmScene(doc.project,game!.map,seen);}
     if(menu.open||!canvas.isConnected)padCursor.frame(0,false,look);
-    if(canvas.isConnected&&!menu.open){
+    if(canvas.isConnected){
       const vx=(input?.isDown('right')?1:0)-(input?.isDown('left')?1:0),vy=(input?.isDown('down')?1:0)-(input?.isDown('up')?1:0);
       if((vx||vy)&&!paused&&!hud?.busy()&&!hud?.placingItem()&&!hud?.build?.active()&&!eventRunning()&&!document.querySelector('dialog[open]')){
         try{const result=game!.walk(vx,vy,seconds,input?.isDown('run'));if(result.events.length)void handle(result.events);}catch(e){app.message(e);}
@@ -912,6 +916,9 @@ export function simView(app:App):Node[]{
   };
   // While an order is being given, the cursor says what a click on water will do.
   const usesOf=(object:{type:string}|undefined)=>object?game!.rules.objectTypes.find(t=>t.id===object.type)?.interactions??[]:[];
+  /** Watering and removing a plant are symbols, never written options. */
+  const actionGlyph=(id:string,label='')=>{const said=(id+' '+label).toLowerCase();
+    return /regar/.test(said)?'water' as const:/(remover|arrancar)/.test(said)&&/planta/.test(said)?'remove-plant' as const:undefined;};
   /** What the character being ordered could do at this cell. A new kind of order adds its label here. */
   const actionAt=(p:{x:number;y:number}):string=>{
     const g=game!,site=g.buildAt(p);
@@ -970,10 +977,15 @@ export function simView(app:App):Node[]{
     if(hud?.placingItem()){tip.hidden=true;draw();return;}
     hud?.build?.focus(g.buildAt(cellAt(canvas,e,g.map))??'');
     if(drag&&drag.pointer===e.pointerId){tip.hidden=true;const at=cellAt(canvas,e,g.map);/* Area orders stop at 10x10: the frame simply stops growing. */drag.b={x:drag.a.x+Math.max(-9,Math.min(9,at.x-drag.a.x)),y:drag.a.y+Math.max(-9,Math.min(9,at.y-drag.a.y))};draw();return;}
-    const who=hud?hud.orderAgent():g.attending??undefined;
-    const label=!who||!g.observer&&who===g.playerId||paused||eventRunning()||menu.open||hud?.busy()?'':actionAt(cellAt(canvas,e,g.map));
+    const who=hud?hud.orderAgent():g.attending??undefined,cell=cellAt(canvas,e,g.map);
+    const canOrder=!!who&&(g.observer||who!==g.playerId)&&!paused&&!eventRunning()&&!menu.open&&!hud?.busy();
+    const placed=canOrder?g.placementAt(cell):undefined;
+    const watering=!!placed&&g.placementActions(placed.id).some(a=>actionGlyph(a.id,a.label)==='water');
+    const label=canOrder&&!watering?actionAt(cell):'';
     if(!tip.isConnected)canvas.parentElement?.append(tip);
-    tip.hidden=!label;tip.textContent=label;
+    tip.classList.toggle('icon-only',watering);
+    if(watering)tip.replaceChildren(hudIcon('water',26,'#2470a0'));else tip.textContent=label;
+    tip.hidden=!label&&!watering;
     tip.style.left=e.clientX+'px';tip.style.top=e.clientY+24+'px';
   };
   /** What a station makes, and the words for it: a fire cooks, a bench or kiln makes things. */
@@ -1012,7 +1024,8 @@ export function simView(app:App):Node[]{
     const again=single&&lastPick?.who===ordering&&lastPick.at===key(b)&&performance.now()-lastPick.when<600;
     lastPick=single?{who:ordering,at:key(b),when:performance.now()}:undefined;
     /** The picture of a choice: the tool that does it, or a basket for what is picked by hand. */
-    const look=(use:string):Partial<OrderOption>=>{const tool=doc.rules.tools?.[use];return tool?{tool}:use==='coletavel'||use==='recolher'||use==='colher-fruta'?{glyph:'basket'}:{};};
+    const look=(use:string,label=''):Partial<OrderOption>=>{const glyph=actionGlyph(use,label),tool=doc.rules.tools?.[use];
+      return glyph?{glyph}:tool?{tool}:use==='coletavel'||use==='recolher'||use==='colher-fruta'?{glyph:'basket'}:{};};
     try{
       // A click on open water goes straight to fishing.
       if(single&&!id&&isWater(g.map,b)){release();g.fish(ordering,b);sounds.play('ordem');selected=ordering;log.push((names().get(ordering)??ordering)+' vai pescar');hud?.finishOrder();update();hud?.update();return;}
@@ -1021,7 +1034,7 @@ export function simView(app:App):Node[]{
         const art=taggedAt(doc.project,g.map,b),object=g.map.objects?.find(o=>o.id===art)??g.map.objects?.find(o=>key(o)===key(b)),uses=usesOf(object);
         if(object&&uses.length){
           if(hud&&uses.some(u=>u.recipe)){openBook(ordering,object.id,uses,finish);return;}
-          const work:OrderOption[]=uses.map(use=>({...look(use.id),label:use.label,run:finish(()=>{g.useObject(ordering,object.id,use.id);selected=ordering;log.push(use.label+'…');})}));
+          const work:OrderOption[]=uses.map(use=>({...look(use.id,use.label),label:use.label,run:finish(()=>{g.useObject(ordering,object.id,use.id);selected=ordering;log.push(use.label+'…');})}));
           // Offered only when there is something else of the same kind close by.
           for(const use of uses){const kind=gatherKind(use.id);
             if(kind?.keep&&g.gatherTargets(kind.id,at=>around(object,at)).length>1)work.push({...look(kind.uses[0]),loop:true,label:kind.keep,run:finish(()=>{g.orderGathering(ordering,kind.id,object.id);selected=ordering;log.push(kind.keep+'…');})});}
@@ -1033,9 +1046,9 @@ export function simView(app:App):Node[]{
       if(single&&id){
         const actions=g.actionsAt(id);
         if(hud&&actions.some(a=>a.recipe)){openBook(ordering,id,actions,finish);return;}
-        options.push(...actions.map(action=>({...look(action.id),label:action.label,run:finish(()=>g.orderPlacement(ordering,id,action.id))})));
+        options.push(...actions.map(action=>({...look(action.id,action.label),label:action.label,run:finish(()=>g.orderPlacement(ordering,id,action.id))})));
         const batch=g.batchTargets(id);if(batch.length>1)options.push({...look('regar'),count:batch.length,label:'Regar tudo',run:finish(()=>g.orderBatch(ordering,batch))});
-        if(again&&options.length){release();options[0].run();hud?.update();}else hud?.chooseOrderActions(options,g.placementStatus(id)??(options.length?'':'Sem ações disponíveis'));
+        if(again&&options.length){release();options[0].run();hud?.update();}else hud?.chooseOrderActions(options,options.length?'':g.placementStatus(id)??'Sem ações disponíveis');
         return;
       }
       const cells=g.areaCells(a,b),prepare=g.preparationCells(a,b);
@@ -1091,7 +1104,7 @@ export function simView(app:App):Node[]{
         const item=hud?.givingItem();
         try{
           if(!item)app.message(guest.name+' quer '+guest.wish.count+' × '+(doc.project.economy?.items.find(i=>i.id===guest.wish.item)?.name??guest.wish.item)+'.');
-          else{g.welcomeVisitor(item);hud!.emptyHand();sounds.play('ordem');app.message(guest.name+' vai ficar na ilha!');}
+          else{g.welcomeVisitor(item);hud!.usedHand();sounds.play('ordem');app.message(guest.name+' vai ficar na ilha!');}
         }catch(err){app.message(err);}
         update();hud?.update();draw();return;
       }
@@ -1118,7 +1131,8 @@ export function simView(app:App):Node[]{
     if(hud&&!who&&g.emptyPlot(p)){
       const seeds=g.plantables(p);
       if(!seeds.length){app.message('Você não tem sementes para plantar.');return;}
-      hud.plant(seeds.map(x=>({...itemView(x.item),count:x.count,run:()=>{g.placeItem(x.item,p);sounds.play('colocar');update();}})));
+      /* The seed chosen here stays in hand, so the next holes plant with a plain click. */
+      hud.plant(seeds.map(x=>({...itemView(x.item),count:x.count,run:()=>{g.placeItem(x.item,p);sounds.play('colocar');hud!.holdItem(x.item);update();}})));
       return;
     }
     // Tagged art is picked by any cell it covers, not only its base.

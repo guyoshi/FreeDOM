@@ -47,7 +47,7 @@ import {bondOf,bondKey,withBond,tasteOf} from './social.ts';
 import type {Bonds,BondId} from './social.ts';
 import type {OrchardSave} from './orchard.ts';
 import {propBounds,footprintCells} from './tileset-pack.ts';
-import {placedSchema,stageOf,withPlacements,validatePlacements} from './placements.ts';
+import {placedSchema,stageOf,stageWaitTicks,withPlacements,validatePlacements} from './placements.ts';
 import type {Placed} from './placements.ts';
 import {activePage} from './pages.ts';
 import {BAG_SLOTS,areaAt,hotspots,isWater,shores} from './fishing.ts';
@@ -191,7 +191,7 @@ export class Game{
       for(const p of this.planted){
         const map=this.allMaps().find(m=>m.id===p.mapId),cell=p.mapId+':'+key(p);
         const stage=stageOf(this.project.economy,p);
-        if(!map||!validPoint(p,map.width,map.height)||!stage||(p.remaining!==undefined&&(!(stage.advanceOn||stage.autoAdvance||stage.advanceOnWeather)||p.remaining>(stage.waitTicks??0)))||ids.has(p.id)||cells.has(cell))throw Error('Item colocado inválido no save.');
+        if(!map||!validPoint(p,map.width,map.height)||!stage||(p.remaining!==undefined&&(!(stage.advanceOn||stage.autoAdvance||stage.advanceOnWeather)||p.remaining>(stageWaitTicks(stage,Math.round((saved.clock?.dayLengthMs??(this.project.routine??defaultRoutine).dayLengthMs)/TICK_MS))??0)))||ids.has(p.id)||cells.has(cell))throw Error('Item colocado inválido no save.');
         ids.add(p.id);cells.add(cell);
       }
       this.builds=buildSchema.array().max(10000).parse(saved.builds??[]);
@@ -2262,9 +2262,9 @@ export class Game{
     /* An empty hole nobody plants in settles back to plain ground after one game day.
        Only the prepared plot itself expires; a plant in it is a different placed item. */
     const prepItem=this.project.economy?.groundPreparation?.item;
+    const dayTicks=Math.round((this.clock?.dayLengthMs??(this.project.routine??defaultRoutine).dayLengthMs)/TICK_MS);
     if(prepItem){
       const last=(this.project.economy?.items.find(i=>i.id===prepItem)?.placement?.stages.length??0)-1;
-      const dayTicks=Math.round((this.clock?.dayLengthMs??(this.project.routine??defaultRoutine).dayLengthMs)/TICK_MS);
       const before=this.planted.length;
       this.planted=this.planted.filter(p=>{
         if(p.item!==prepItem||p.stage!==last||p.remaining||this.openOrder(p.id))return true;
@@ -2303,7 +2303,7 @@ export class Game{
         this.removePlaced(p);changed=true;
       }
       else if(input.interaction===s.advanceOn&&p.remaining===undefined){
-        const feed=this.project.economy?.fertilizer,who=o.assignee??o.input.agentId;let wait=s.waitTicks;
+        const feed=this.project.economy?.fertilizer,who=o.assignee??o.input.agentId;let wait=stageWaitTicks(s,dayTicks);
         if(feed&&wait&&this.project.economy?.items.find(i=>i.id===p.item)?.category==='seed'&&who&&this.sim.state().agents[who]?.inventory[feed.item]&&!p.rich){this.sim.changeItem(who,feed.item,-1);p.rich=true;}
         if(feed&&wait&&p.rich)wait=Math.max(1,Math.round(wait*feed.time/100));
         if(!wait)p.stage++;else p.remaining=wait;changed=true;}
@@ -2315,7 +2315,7 @@ export class Game{
       if(p.remaining!==undefined)continue;
       const s=stageOf(this.project.economy,p);
       if(!s||!(s.autoAdvance||exposed.has(p.mapId)&&s.advanceOnWeather?.includes(weather)))continue;
-      p.remaining=s.waitTicks!;changed=true;
+      p.remaining=stageWaitTicks(s,dayTicks)!;changed=true;
       // Rain/automatic growth replaces outstanding orders for this trigger only; other orders survive.
       const sim=this.sims.get(p.mapId);
       if(s.advanceOn&&sim)for(const o of sim.state().orders)if((o.status==='queued'||o.status==='active')&&o.input.kind==='interact'&&o.input.objectId===p.id&&o.input.interaction===s.advanceOn)sim.cancel(o.seq);

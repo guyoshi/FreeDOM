@@ -269,6 +269,7 @@ body.playing #view .play-viewport{border:0;border-radius:0;padding:0;background:
 
 .play-viewport{overflow:hidden}
 .order-tip{position:fixed;z-index:50;transform:translateX(-50%);pointer-events:none;background:#fff8e8;color:#2b2250;border:2px solid #2b2250;border-radius:999px;padding:4px 12px;font-weight:800;font-size:14px;white-space:nowrap}
+.order-tip.icon-only{display:flex;padding:6px;border-radius:50%}
 .order-tip[hidden]{display:none}
 .map-wrap .world{position:relative;flex:none}
 .map-wrap .world>canvas{position:absolute;margin:0;max-width:none;box-shadow:none}

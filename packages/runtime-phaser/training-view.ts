@@ -24,6 +24,7 @@ export function createPour(host:{train:(id:string,trade:string,n:number)=>number
     row.querySelector<HTMLElement>('.gh-trade-fill')!.style.width=t.fill*100+'%';
     row.querySelector('.gh-trade-level')!.textContent=label(t);
     const pocket=document.querySelector('.gh-points');if(pocket)pocket.textContent=data.points+' pontos';
+    const xpFill=document.querySelector<HTMLElement>('.gh-xp-bar>div');if(xpFill)xpFill.style.width=Math.min(100,data.points)+'%';
   };
   const stop=()=>{
     if(!holding)return;holding=false;
@@ -52,11 +53,17 @@ export function createPour(host:{train:(id:string,trade:string,n:number)=>number
 }
 export function trainingColumn(id:string,data:HudTraining,pour:Pour){
   // First time with points to spend: the open trades pulse once, no tutorial text.
-  const hint=!!data.points&&typeof localStorage!=='undefined'&&!localStorage.getItem('freedom:points-hint');
-  if(hint)localStorage.setItem('freedom:points-hint','1');
+  // Keep the hint alive for a few seconds of re-renders, instead of consuming it on the first paint.
+  let hint=false;
+  if(data.points&&typeof localStorage!=='undefined'){
+    const seen=Number(localStorage.getItem('freedom:points-hint-v2')||0);
+    if(!seen)localStorage.setItem('freedom:points-hint-v2',String(Date.now()));
+    hint=Date.now()-(seen||Date.now())<6000;
+  }
+  const xpBar=bar(Math.min(100,data.points)/100,10);xpBar.classList.add('gh-xp-bar');
   return div('gh-col gh-training'+(hint?' first-points':''),
     div('gh-between',span('gh-sub','Experiência'),span('gh-points'+(data.points?' ready':''),data.points+' pontos')),
-    bar(data.xp/data.need,10),
+    xpBar,
     ...data.trades.map(t=>{
       const fill=el('i',{className:'gh-trade-fill'});fill.style.width=t.fill*100+'%';
       const row=button('gh-trade'+(data.points&&t.room?' open':''),t.name,()=>{},
