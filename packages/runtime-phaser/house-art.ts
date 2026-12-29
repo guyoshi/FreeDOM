@@ -1,5 +1,6 @@
-/** Draws houses from the pieces in public/art/casas/. A piece without its file is drawn as a plain stand-in.
+/** Draws houses from the pieces in Projects/<id>/media/art/casas/. A piece without its file is drawn as a plain stand-in.
  * Walls, roof, door and window are light grey and take the chosen colour here. */
+import {mediaUrl,onMediaGame} from './game-media.ts';
 import {COLORS,HOUSE_BODY,DOOR_X,HOUSE_GROUND,LEVELS,itemOf,doorInside} from '../core/houses.ts';
 import type {House} from '../core/houses.ts';
 /** Art is drawn for 48px cells. */
@@ -9,7 +10,7 @@ const files=new Map<string,HTMLImageElement>(),painted=new Map<string,HTMLCanvas
 export let artVersion=0;
 function file(name:string){
   let img=files.get(name);
-  if(!img){img=new Image();img.onload=()=>{painted.clear();artVersion++;};img.src='/art/casas/'+name+'.png';files.set(name,img);}
+  if(!img){img=new Image();img.onload=()=>{painted.clear();artVersion++;};img.src=mediaUrl('art/casas/'+name+'.png');files.set(name,img);}
   return img.complete&&img.naturalWidth?img:undefined;
 }
 const sheet=(w:number,h:number)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
@@ -46,7 +47,8 @@ const stand:Record<string,[number,number,Draw]>={
   tapete:[96,96,g=>{rect(g,4,8,88,80,'#d4604e',14);rect(g,16,20,64,56,'#f2dfb3',8);}]
 };
 // Ask for every file at the start, so a newly picked option never shows its stand-in first.
-if(typeof Image!=='undefined')for(const name of [...Object.keys(stand),'porta_simples_animacao','porta_arco_animacao'])file(name);
+// Ask for the art as soon as the game is known, from that game's folder.
+onMediaGame(()=>{files.clear();painted.clear();artVersion++;if(typeof Image!=='undefined')for(const name of [...Object.keys(stand),'porta_simples_animacao','porta_arco_animacao'])file(name);});
 /** The door at a frame: 0 closed, 1 half open, 2 open. Frames sit side by side in porta_*_animacao.png;
  * without that sheet the closed door is squeezed aside. */
 function doorArt(door:string,color:string,frame:number):HTMLCanvasElement{

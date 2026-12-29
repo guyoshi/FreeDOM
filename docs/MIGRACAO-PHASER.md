@@ -92,3 +92,12 @@ Editor (apoio, pode continuar em canvas):
 - O jogo é desenhado só pelo Phaser; `?vista=canvas` e a reserva para quando o Phaser não abre deixaram de existir. Trechos acima que citam comparar com a vista antiga são histórico.
 - Os editores continuam usando o desenho 2D (`drawScene`).
 - Cópia anterior: `backups/sim-view.antes-remover-2d.ts.txt`. TESTAR no PC.
+
+## Separação motor × jogo (pedido do criador, 29/12/2026)
+
+1. Arte e áudio do jogo em `Projects/<id>/media/`, carregados por `/media/<id>/…` — CRIADO, TESTAR no PC.
+2. Arte desenhada em código (`island-base-pack.ts`, `construction-art.ts`, conferir peixes e tileset base) virar arquivos do projeto — FUTURO.
+3. Regras e nomes da ilha virarem configuração do jogo — FUTURO.
+4. Motor só com uma demo básica (rever `examples/island`, `.bat` e scripts da raiz) — FUTURO.
+
+Só a etapa 1 foi autorizada.

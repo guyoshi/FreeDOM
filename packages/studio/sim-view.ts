@@ -21,6 +21,7 @@ import {TASTE_REACTION} from '../core/social.ts';
 import {isWater} from '../core/fishing.ts';
 import {fishArt,fishDisplay} from '../core/fish-sprite.ts';
 import {createFishingFx} from './fishing-fx.ts';
+import {dressFires,propArt,rodArt} from './camp-art.ts';
 import {Game} from '../core/game.ts';
 import type {GameEvent,GameSave} from '../core/game.ts';
 import {TRADES,levelOfTrade} from '../core/training.ts';
@@ -40,6 +41,7 @@ import {pickBubble,type Bubble} from '../core/head-stack.ts';
 import {createGameSfx} from './game-sfx.ts';
 import type {PropFx} from './canvas.ts';
 import {drawScene,cellAt,warmScene,imageOf} from './canvas.ts';
+import {setMediaGame} from '../runtime-phaser/game-media.ts';
 import {yardPicture,artVersion} from '../runtime-phaser/house-art.ts';
 import {newHouse,placeProblem,HOUSE_GROUND,HOUSE_PATH,DOOR_X} from '../core/houses.ts';
 import {doorMotion} from '../runtime-phaser/door-motion.ts';
@@ -87,6 +89,7 @@ export function simView(app:App):Node[]{
   stopSimulation();
   if(app.player)SAVE='freedom:play:'+history.current.project.id;
   const doc=history.current,signature=JSON.stringify([doc.project,doc.rules]);
+  setMediaGame(doc.project.id);
   const fresh=()=>{game=new Game(doc.project,doc.rules);built=signature;log.length=0;selected=game.playerId;resetEventState();intro=doc.project.settings?.start?.intro?{ms:0,camp:false}:undefined;};
   if(signature!==built||!game){try{game=null;fresh();}catch(e){app.message(e);return [h('div',{className:'panel'},h('p',{},'O teste não pôde começar.'),iconButton('back','Voltar ao mapa',()=>app.go('scene'),{},true))];}}
   // The opening scene has only the storm: the music comes in once the camp has faded in.
@@ -162,7 +165,8 @@ export function simView(app:App):Node[]{
     }
     return g.characters().map(({eating,site,product,inside,...base})=>{
       // Eating shows the food itself; a recipe shows the dish; a building carries its own bar.
-      const c={...base,...(eating?{label:'',progress:0}:{}),...(product?{label:'',badge:{icon:itemIcon(product),image:itemView(product).image}}:{}),...(site?{label:'',progress:0}:{}),...(eating?{eating:{progress:eating.progress,icon:itemIcon(eating.item),image:itemView(eating.item).image}}:{})};
+      const meal=doc.project.settings?.meal,dish=eating&&meal?.items.includes(eating.item)?propArt(doc.project,meal.plate)?.src:undefined;
+      const c={...base,...(eating?{label:'',progress:0}:{}),...(product?{label:'',badge:{icon:itemIcon(product),image:itemView(product).image}}:{}),...(site?{label:'',progress:0}:{}),...(eating?{eating:{progress:eating.progress,icon:itemIcon(eating.item),image:itemView(eating.item).image,plate:dish}}:{})};
       // A hop lifts the drawing for a moment.
       const up=Math.max(0,(hops.get(c.id)??0)-performance.now()),lift=up?Math.sin(up/340*Math.PI)*.45:0;
       const acting=poses.get(c.id),pose=acting&&animationPose(acting.name,Math.min(1,(performance.now()-acting.start)/Math.max(1,acting.ms)));
@@ -198,9 +202,12 @@ export function simView(app:App):Node[]{
       const angling=game!.sim.fishing(c.id);
       if(angling){const dx=angling.water.x-c.x,dy=angling.water.y-c.y;at.facing=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');}
       if(c.workTarget){const dx=c.workTarget.x-c.x,dy=c.workTarget.y-c.y;at.facing=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');}
+      // In the shallow sea the water covers the feet.
+      const feet={x:Math.round(at.x),y:Math.round(at.y)},wet=g.inShallows(feet);
       const lean=near&&!moving?{x:near.x*.3,y:near.y*(near.y>0?.6:.35)}:{x:0,y:0};
       if(moving&&!paused)sounds.step(c.id,g.surfaceAt({x:Math.round(at.x),y:Math.round(at.y)}),earshot(at.x,at.y));
-      return posed(at.x+lean.x,at.y+lean.y,at.facing,moving);
+      const x=at.x+lean.x,y=at.y+lean.y;
+      return {...posed(x,y,at.facing,moving),...(wet?{clip:{x:x-2,y:y-3,w:5,h:3.78}}:{})};
     });
   };
   /** Door frame of each house with someone crossing it. */
@@ -215,7 +222,8 @@ export function simView(app:App):Node[]{
   /** The area just dragged stays lit until its order is chosen or dropped. */
   let area:{a:Point;b:Point}|undefined;
   let drawn='',drag:{a:Point;b:Point;pointer:number;agent:string}|undefined;
-  const fx=createFishingFx();
+  const rodImages=new Map<string,HTMLImageElement>();
+  const fx=createFishingFx(rodArt(doc.project,src=>{let img=rodImages.get(src);if(!img){img=new Image();img.src=src;rodImages.set(src,img);}return img;}));
   const sounds=createGameSfx();
   const loot=createCollectFx(id=>({icon:itemIcon(id),image:itemView(id).image}),()=>sounds.play('coletar'));
   const bolt=createBoltFx();
@@ -253,7 +261,7 @@ export function simView(app:App):Node[]{
     const g=game,art=doc.project.settings?.shoreArt,plan=doc.project.settings?.start?.intro;
     const critters=screenStage?.ready&&worldDraw?.active?[] as WorldItem[]:undefined;
     const pen=stagePen as Parameters<typeof particles.draw>[0];stagePen.begin();
-    particles.draw(pen,{critters,sheet:sheetOf,water:{foam:sheetOf(art?.foam),ripples:sheetOf(art?.ripples),spot:sheetOf(art?.spot)},spots:g.fishingSpots(),stormComing:!!intro||g.stormComing,afloat:plan&&g.mapId===doc.project.scene.id?[{...plan.shore,w:2,h:3}]:undefined,project:doc.project,map:g.map,actors:lastList,glows:g.glows(),/* The opening is a stormy night, whatever the game's sky says. */dark:!!intro||isNight(g.hour,doc.project.settings?.sky),weather:intro?'storm':g.weather,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);
+    particles.draw(pen,{critters,sheet:sheetOf,water:{foam:sheetOf(art?.foam),ripples:sheetOf(art?.ripples),spot:sheetOf(art?.spot)},spots:g.fishingSpots(),stormComing:!!intro||g.stormComing,afloat:plan&&g.mapId===doc.project.scene.id?[{...plan.shore,w:2,h:3}]:undefined,project:doc.project,map:dressFires(g.map,doc.project,(x,y)=>g.fireState(x,y)),actors:lastList,glows:g.glows(),/* The opening is a stormy night, whatever the game's sky says. */dark:!!intro||isNight(g.hour,doc.project.settings?.sky),weather:intro?'storm':g.weather,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);
     stagePen.end();
     screenStage?.world(critters??[],'critters');
   };
@@ -306,7 +314,7 @@ export function simView(app:App):Node[]{
       if(s.building.opens==='warehouse')out.push({id:s.id,kind:'warehouse',...at,name:s.building.name+' '+ ++stores+work,detail:region(at.x,at.y),image,...(s.done?{note:full}:{})});
       else if(s.building.house||s.building.shelter||houses.has(s.id))out.push({id:s.id,kind:'house',...at,name:s.building.name+' '+ ++homes+work,detail:region(at.x,at.y),image});
     }
-    for(const o of map.objects??[])if(does(o.type,a=>a.startsWith('receita')))out.push({id:o.id,kind:'fire',x:o.x,y:o.y,name:'Fogueira',detail:region(o.x,o.y)});
+    for(const o of map.objects??[])if(o.type!=='tag-casa-cozinha'&&does(o.type,a=>a.startsWith('receita')))out.push({id:o.id,kind:'fire',x:o.x,y:o.y,name:'Fogueira',detail:region(o.x,o.y)});
     for(const p of map.packProps??[])if(/pier|píer|cais|navio|naufr/i.test(p.prop))out.push({id:'barco:'+p.x+','+p.y,kind:'boat',x:p.x,y:p.y,name:/navio|naufr/i.test(p.prop)?'Navio naufragado':'Píer',detail:region(p.x,p.y)});
     for(const c of people)out.push({id:c.id,kind:'resident',x:c.x,y:c.y,name:c.name,detail:c.label||g.activityOf(c.id)||region(c.x,c.y),image:g.modelOf(c.id)?.portrait});
     const me=people.find(c=>c.id===g.attending)??people[0]??g.position;
@@ -355,12 +363,17 @@ export function simView(app:App):Node[]{
   };
   const draw=(seconds=0,force=true)=>{crabsAtDawn();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),/* The whole opening, sea and camp, happens at night; afterwards the sky dawns into the game's hour. */light=intro?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow();if(!sea)rainNow();if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,view,light,playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
     repaint++;surfaceMark.reset();aboveMark.reset();
-    const over=drawScene(surface,doc.project,openGates(g.map,list),{world:worldDraw,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:undefined,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:false,overheads:false,selected,held:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,sun:doc.project.settings?.sky?.dayNight&&!intro?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
+    const over=drawScene(surface,doc.project,dressFires(openGates(g.map,list),doc.project,(x,y)=>g.fireState(x,y)),{world:worldDraw,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:undefined,propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:false,overheads:false,selected,held:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,sun:doc.project.settings?.sky?.dayNight&&!intro?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
   let ambient='',repaint=0;
   const surfaceMark=watchPaint(surface),aboveMark=watchPaint(above);
   /** What happens to a character: the rod, the loot, the experience and the lightning. */
   const actionFx=(pen:Parameters<typeof bolt.draw>[0],list:Parameters<typeof loot.draw>[2])=>{
-    const g=game!;fx.draw(pen,g,list);loot.draw(pen,g.map.tileSize,list);growth.draw(pen,g.map.tileSize,list);bolt.draw(pen,g.map.tileSize);
+    const g=game!;
+    for(const a of list)if(g.inShallows({x:Math.round(a.x),y:Math.round(a.y)})){
+      const t=g.map.tileSize,k=(performance.now()/1100)%1,x=(a.x+.5)*t,y=(a.y+.78)*t;
+      pen.ring(x,y,t*.24,t*.07,'#ffffff',1.5,.75);pen.ring(x,y,t*(.24+k*.2),t*(.07+k*.06),'#e7f8ff',1,.6*(1-k));
+    }
+    fx.draw(pen,g,list);loot.draw(pen,g.map.tileSize,list);growth.draw(pen,g.map.tileSize,list);bolt.draw(pen,g.map.tileSize);
   };
   /** On the Phaser screen they move every frame without the scene being painted again. */
   const effectFrame=()=>{
@@ -381,7 +394,7 @@ export function simView(app:App):Node[]{
       else if(material?.endsWith(':rio'))near.river=Math.max(near.river,level(x,y,10));
     }
     const fires=new Set((doc.project.packs??[]).flatMap(k=>k.props.filter(d=>d.effect==='fire').map(d=>k.id+':'+d.id)));
-    for(const p of map.packProps??[])if(fires.has(p.pack+':'+p.prop))near.fire=Math.max(near.fire,level(p.x,p.y,8));
+    for(const p of dressFires(map,doc.project,(x,y)=>g.fireState(x,y)).packProps??[])if(fires.has(p.pack+':'+p.prop))near.fire=Math.max(near.fire,level(p.x,p.y,8)*(p.prop===doc.project.settings?.campfire?.embers.split(':')[1]?.4:1));
   };
   const atmosphere=(seconds:number,now:number)=>{
     const g=game!,rules=doc.project.settings?.sky;

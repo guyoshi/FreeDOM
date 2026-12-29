@@ -40,12 +40,14 @@ export function hotspots(scene:Scene,day:number,count:number):Point[]{
 }
 
 /** Every place to stand next to water, best first: line closest to the clicked cell, then the shorter walk. */
-export function shores(scene:Scene,clicked:Point,from:Point,passable:(p:Point)=>boolean):{stand:Point;water:Point}[]{
+export function shores(scene:Scene,clicked:Point,from:Point,passable:(p:Point)=>boolean,
+  /** Boards over water (the fishing pier), where one may stand. */ deck:(p:Point)=>boolean=()=>false):{stand:Point;water:Point}[]{
   const out:{stand:Point;water:Point;score:number}[]=[];
   for(let y=0;y<scene.height;y++)for(let x=0;x<scene.width;x++){
-    if(!passable({x,y})||isWater(scene,{x,y}))continue;
+    // In the water only where one already is (wading) or on the pier: nobody walks into the sea to fish.
+    if(!passable({x,y})||isWater(scene,{x,y})&&!deck({x,y})&&!(x===from.x&&y===from.y))continue;
     for(const [dx,dy] of [[0,1],[1,0],[0,-1],[-1,0]]){
-      const water={x:x+dx,y:y+dy};if(!isWater(scene,water))continue;
+      const water={x:x+dx,y:y+dy};if(!isWater(scene,water)||deck(water))continue;
       // The line can be thrown up to two cells further out, straight ahead.
       for(let k=1;k<3;k++){const next={x:x+dx*(k+1),y:y+dy*(k+1)};
         if(isWater(scene,next)&&Math.abs(next.x-clicked.x)+Math.abs(next.y-clicked.y)<Math.abs(water.x-clicked.x)+Math.abs(water.y-clicked.y)){water.x=next.x;water.y=next.y;}else break;}

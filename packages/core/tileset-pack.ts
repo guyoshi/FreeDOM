@@ -60,6 +60,8 @@ export const propDefSchema=z.strictObject({
   x:int.min(0),y:int.min(0),w:int.min(1).max(16),h:int.min(1).max(16),
   /** Ground footprint in tiles, from the bottom-centre anchor. */
   footprint:z.strictObject({w:int.min(1).max(16),h:int.min(1).max(16)}),
+  /** Part of the art, in tiles from its top left corner, that can be walked on over water (a pier). */
+  walk:z.strictObject({x:int.min(0).max(16),y:int.min(0).max(16),w:int.min(1).max(16),h:int.min(1).max(16)}).optional(),
   /** Living detail drawn by the engine over the art: flames and smoke. */
   effect:z.enum(['fire']).optional(),/** Light it gives at night: radius in cells. */ glow:z.number().positive().max(16).optional(),
   /** Colour of that light; warm lamp light when left out. */ glowColor:z.string().regex(/^#[0-9a-f]{6}$/i).optional(),

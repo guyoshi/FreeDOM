@@ -1,6 +1,7 @@
 /** Background music of a project: one track that repeats, each pass fading into the next. */
 import {loadAudioPrefs} from '../core/audio-prefs.ts';
 
+import {mediaUrl} from '../runtime-phaser/game-media.ts';
 export type MusicTrack={src:string;volume:number;crossfadeMs:number};
 let track:MusicTrack|undefined,voices:HTMLAudioElement[]=[],timer:ReturnType<typeof setInterval>|undefined,stopping:ReturnType<typeof setTimeout>|undefined,dim=1;
 /** How much of the music is heard: the night turns it off and the morning brings it back. */
@@ -20,7 +21,7 @@ function tick(){
   if(dim<=0){for(const v of voices)v.pause();return;}
   const last=voices.at(-1);
   if(!last||voices.length<2&&last.duration>0&&last.duration-last.currentTime<=fade){
-    const next=new Audio(track.src);next.volume=0;voices.push(next);
+    const next=new Audio(mediaUrl(track.src));next.volume=0;voices.push(next);
   }
   const prefs=loadAudioPrefs(localStorage),level=track.volume*prefs.master*prefs.music*dim;
   for(const v of voices){

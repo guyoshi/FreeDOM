@@ -57,6 +57,7 @@ Logo oficial: monograma FD em docs/BRAND.md e public/brand/; abertura/carregamen
 
 ## Projetos do criador
 - Pasta padrão local: `Projects/<id-do-jogo>/` dentro da pasta do FreeDOM, ignorada pelo Git (`/Projects/` no .gitignore). Jogos, assets e arquivos `.freedom.json` do criador vivem aí, nunca misturados ao código do motor nem commitados no repositório do FreeDOM.
+- Arte e áudio de um jogo vão em `Projects/<id-do-jogo>/media/` (ex.: `media/art/casas/`, `media/audio/jogo/`, `media/audio/musica/`). O motor os pede em `/media/<id>/…` (`packages/runtime-phaser/game-media.ts`); o que o jogo não tem vem de `public/`. Nunca colocar em `public/` arte ou som de um jogo do criador.
 
 - Organização da pasta do projeto (regra do criador, 28/12/2026): a raiz só tem o arquivo principal `<id>.freedom.json` e `README.md`. Backups/cópias antigas vão para `backups/`, documentos e referências para `docs/`, arte solta para `assets/`, pacotes de tileset em pasta própria (`tileset-<nome>/`). Nunca deixar vários `.freedom.json` soltos na raiz nem temporários (.crswap, .tmp); backup nasce direto em `backups/` e bagunça na raiz se organiza antes de entregar.
 

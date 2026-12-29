@@ -169,7 +169,7 @@ Para um novo tipo de coleta, emita o evento `items.collected`; não crie animaç
 
 ## Sons do jogo (temporários)
 
-`packages/studio/game-sfx.ts` lista cada som e o volume; os arquivos sintetizados ficam em `public/audio/jogo/` (trocar o `.wav` mantendo o nome basta). Segue os volumes geral/efeitos do jogador e o liga/desliga de sons do editor. Tocam: ordem, falta de item, item coletado, golpe de cada ferramenta, martelo na obra, árvore caindo, lançar/puxar/peixe escapou, plantar/posicionar obra e clique nos botões. TESTAR no Windows.
+`packages/studio/game-sfx.ts` lista cada som e o volume; os arquivos sintetizados ficam em `Projects/<id>/media/audio/jogo/` (trocar o `.wav` mantendo o nome basta). Segue os volumes geral/efeitos do jogador e o liga/desliga de sons do editor. Tocam: ordem, falta de item, item coletado, golpe de cada ferramenta, martelo na obra, árvore caindo, lançar/puxar/peixe escapou, plantar/posicionar obra e clique nos botões. TESTAR no Windows.
 
 ## Movimento desenhado e câmera (padrão)
 
@@ -267,7 +267,7 @@ Construída em Construir → Produção (4 madeiras + 3 pedras), não é item de
 
 ## Música de fundo
 
-`settings.music` no projeto: arquivo em `public/audio`, volume e `crossfadeMs`. Repete com crossfade no TESTAR e no Play; o volume segue Configurações → Música.
+`settings.music` no projeto: arquivo em `Projects/<id>/media/audio` (ou em `public/audio`, se for da biblioteca do motor), volume e `crossfadeMs`. Repete com crossfade no TESTAR e no Play; o volume segue Configurações → Música.
 
 ## Menu Construir
 
@@ -285,7 +285,7 @@ Aba Cercas e caminhos, 2 madeiras por quadrado, só sobre o rio (não no mar), c
 
 ## Passos e sons de construção
 
-Passos dos moradores variam com o piso (terra, grama, grama alta, areia, madeira) e só se ouvem com zoom e perto do centro da tela. Sons próprios para pôr caminho, grama e ponte, e para apagar. Arquivos temporários em `public/audio/jogo`.
+Passos dos moradores variam com o piso (terra, grama, grama alta, areia, madeira) e só se ouvem com zoom e perto do centro da tela. Sons próprios para pôr caminho, grama e ponte, e para apagar. Arquivos temporários em `Projects/<id>/media/audio/jogo`.
 
 ## Dia, noite e clima
 

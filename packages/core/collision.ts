@@ -8,6 +8,7 @@ import type {Project,Scene,Point} from './model.ts';
 import type {TileProps} from './tileset.ts';
 export const FULL=0xffff;
 export type Collision={mask(x:number,y:number):number;edges(x:number,y:number):number;slow(x:number,y:number):boolean;
+  /** Feet in the shallow sea; boards one can walk on over the water. */ wading(x:number,y:number):boolean;deck(x:number,y:number):boolean;
   passable(p:Point):boolean;canStep(from:Point,to:Point):boolean;canCross(from:Point,to:Point):boolean;boxFree(x0:number,y0:number,x1:number,y1:number):boolean};
 export function collisionOf(project:Project,scene:Scene=project.scene,solid:readonly Point[]=[]):Collision{
   const {width,height}=scene,size=width*height;
@@ -23,6 +24,13 @@ export function collisionOf(project:Project,scene:Scene=project.scene,solid:read
     const ref=scene.overlays?.[i]||scene.materials?.[i];if(!ref)continue;
     const [pack,id]=ref.split(':');if(packs.get(pack)?.materials.find(m=>m.id===id)?.blocked)masks[i]=FULL;
   }
+  // The first strip of sea along the beach: feet may go in (slowly); nothing is ever built or left there.
+  const boards=new Uint8Array(size),wade=new Uint8Array(size),sea=(i:number)=>{if(scene.overlays?.[i])return false;const [pack,id]=(scene.materials?.[i]??'').split(':'),m=packs.get(pack)?.materials.find(m=>m.id===id);return !!m?.blocked&&!m.fresh;};
+  const dry=(i:number)=>{const ref=scene.overlays?.[i]||scene.materials?.[i];if(!ref)return false;const [pack,id]=ref.split(':');return !packs.get(pack)?.materials.find(m=>m.id===id)?.blocked;};
+  for(let i=0;i<size;i++)if(sea(i)){
+    const x=i%width,y=Math.floor(i/width);
+    if([[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>x+dx>=0&&y+dy>=0&&x+dx<width&&y+dy<height&&dry((y+dy)*width+x+dx))){wade[i]=1;slow[i]=1;}
+  }
   // A hole (no ground of any kind) is never walkable; a path laid over it works as a bridge.
   // A map with no ground at all is still a blank draft and stays open.
   const floor=(i:number)=>!!(scene.tiles[i]||scene.materials?.[i]||scene.overlays?.[i]);
@@ -32,10 +40,13 @@ export function collisionOf(project:Project,scene:Scene=project.scene,solid:read
   for(const p of scene.packProps??[]){
     const def=packs.get(p.pack)?.props.find(d=>d.id===p.prop);if(!def)continue;
     const mode=def.collision??(def.ground||def.solid===false?'none':'base');
+    if(def.walk){const left=p.x-Math.floor(def.footprint.w/2),top=p.y-def.h+1;
+      for(let y=top+def.walk.y;y<top+def.walk.y+def.walk.h;y++)for(let x=left+def.walk.x;x<left+def.walk.x+def.walk.w;x++)if(x>=0&&y>=0&&x<width&&y<height)boards[y*width+x]=1;}
     if(mode==='none')continue;
     const shape=def.mask??(mode==='full'||mode==='pass'?FULL:BASE);
     for(const c of footprintCells(def,p.x,p.y))if(c.x>=0&&c.y>=0&&c.x<width&&c.y<height){
       const i=c.y*width+c.x;
+      wade[i]=0;
       // pass (vitória-régia, ponte) clears what is under it; the rest adds.
       masks[i]=mode==='pass'?masks[i]&~shape:masks[i]|shape;
     }
@@ -47,9 +58,9 @@ export function collisionOf(project:Project,scene:Scene=project.scene,solid:read
       if(x<width&&y<height)add(y*width+x,props(p.tileset,p.index+dy*columns+dx));
     }
   }
-  for(const b of [...scene.blocked,...solid.filter(o=>!usesArtCollision(scene,o))])masks[b.y*width+b.x]=FULL;
+  for(const b of [...scene.blocked,...solid.filter(o=>!usesArtCollision(scene,o))]){masks[b.y*width+b.x]=FULL;wade[b.y*width+b.x]=0;}
   // Map exception wins over everything inherited: paint or erase collision per cell.
-  for(const o of scene.masks??[])masks[o.y*width+o.x]=o.mask;
+  for(const o of scene.masks??[]){masks[o.y*width+o.x]=o.mask;wade[o.y*width+o.x]=0;}
   const inside=(x:number,y:number)=>x>=0&&y>=0&&x<width&&y<height;
   const mask=(x:number,y:number)=>inside(x,y)?masks[y*width+x]:FULL;
   const edge=(x:number,y:number)=>inside(x,y)?edges[y*width+x]:0;
@@ -64,7 +75,7 @@ export function collisionOf(project:Project,scene:Scene=project.scene,solid:read
   const boxFree=(x0:number,y0:number,x1:number,y1:number)=>{
     for(let sy=Math.floor(y0*4);sy<=Math.floor(y1*4-1e-9);sy++)for(let sx=Math.floor(x0*4);sx<=Math.floor(x1*4-1e-9);sx++){
       const x=Math.floor(sx/4),y=Math.floor(sy/4);
-      if(sx<0||sy<0||mask(x,y)&(1<<((sy-y*4)*4+(sx-x*4))))return false;
+      if(sx<0||sy<0||!(inside(x,y)&&(wade[y*width+x]||boards[y*width+x]))&&mask(x,y)&(1<<((sy-y*4)*4+(sx-x*4))))return false;
     }
     return true;
   };
@@ -78,7 +89,7 @@ export function collisionOf(project:Project,scene:Scene=project.scene,solid:read
     if(!passable(a))return true;
     return boxFree(Math.min(u[0],v[0]),Math.min(u[1],v[1]),Math.max(u[2],v[2]),Math.max(u[3],v[3]));
   };
-  return {mask,edges:edge,canCross,slow:(x,y)=>inside(x,y)&&!!slow[y*width+x],passable,canStep,boxFree};
+  return {mask,edges:edge,canCross,slow:(x,y)=>inside(x,y)&&!!slow[y*width+x]&&!boards[y*width+x],wading:(x,y)=>inside(x,y)&&!!wade[y*width+x]&&!boards[y*width+x],deck:(x,y)=>inside(x,y)&&!!boards[y*width+x],passable,canStep,boxFree};
 }
 export const blockedKeys=(c:Collision,width:number,height:number)=>{
   const set=new Set<string>();

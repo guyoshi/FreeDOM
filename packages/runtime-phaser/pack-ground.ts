@@ -59,7 +59,23 @@ function mixIntoSand(c:CanvasRenderingContext2D,ground:readonly string[],width:n
   x.globalCompositeOperation='source-in';x.fillStyle=x.createPattern(sandGrain(),'repeat')!;x.fillRect(0,0,width*t,height*t);
   c.save();c.globalCompositeOperation='destination-out';c.drawImage(fade.c,0,0,width*t,height*t);c.restore();
 }
-export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,imageOf:(src:string)=>CanvasImageSource|undefined,now:number,hidden:readonly string[]=[],/** Facts about the whole map, when only a piece of it is being drawn. */ whole?:{organic:boolean;order:string[]}){
+/** For every cell, how many steps it is from dry ground (0 on land), up to DEEP. */
+export const DEEP=9;
+export function seaDepth(grid:ArrayLike<string>,width:number,height:number,water:(ref:string)=>boolean):Uint8Array{
+  const out=new Uint8Array(width*height).fill(DEEP),queue:number[]=[];
+  for(let i=0;i<out.length;i++)if(grid[i]&&!water(grid[i])){out[i]=0;queue.push(i);}
+  for(let n=0;n<queue.length;n++){
+    const i=queue[n],x=i%width,y=(i-x)/width,next=out[i]+1;if(next>=DEEP)continue;
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      const nx=x+dx,ny=y+dy,j=ny*width+nx;
+      if(nx>=0&&ny>=0&&nx<width&&ny<height&&out[j]>next){out[j]=next;queue.push(j);}
+    }
+  }
+  return out;
+}
+/** Red, green, blue and strength over the sea, by distance from the beach: light and clear, then darker. */
+const SHADES=[[150,228,214,150],[150,228,214,150],[116,210,212,112],[86,185,208,66],[60,150,195,24],[30,100,160,0],[18,70,130,30],[14,56,112,62],[12,48,100,88],[10,42,92,104]] as const;
+export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,imageOf:(src:string)=>CanvasImageSource|undefined,now:number,hidden:readonly string[]=[],/** Facts about the whole map, when only a piece of it is being drawn. */ whole?:{organic:boolean;order:string[];depth?:ArrayLike<number>}){
   const t=s.tileSize;
   const drawTile=(src:string,columns:number,size:number,index:number,x:number,y:number)=>{
     const img=imageOf(src);if(img)g.drawImage(img,(index%columns)*size,Math.floor(index/columns)*size,size,size,x,y,t,t);
@@ -111,6 +127,17 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
       if(isWater(ref))paintMaterial(sea??ref,255,x*t,y*t);
       else if(base&&[-1,0,1].some(dy=>[-1,0,1].some(dx=>kindAt(x+dx,y+dy))))paintMaterial(base,255,x*t,y*t);
     });
+    // The sea is clear by the beach and gets darker further out.
+    if(sea){
+      const depth=whole?.depth??seaDepth(grid,W,H,isWater);
+      const mask=scratchCanvas(6,W,H),pixels=mask.x.createImageData(W,H);
+      for(let i=0;i<W*H;i++)pixels.data.set(SHADES[depth[i]??DEEP],i*4);
+      mask.x.putImageData(pixels,0,0);
+      const layer=scratchCanvas(7,w,h),x=layer.x;
+      x.imageSmoothingEnabled=true;x.drawImage(mask.c,0,0,w,h);
+      // Only over the sea's own cells and the shore under the curves, never past the painted map.
+      g.drawImage(layer.c,0,0,w,h);
+    }
     // River: its own water, fading into the sea over a few cells.
     if(sea&&river){
       const mask=scratchCanvas(0,W,H),pixels=mask.x.createImageData(W,H);

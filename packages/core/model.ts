@@ -100,6 +100,12 @@ export const projectSettingsSchema=z.strictObject({
       from:z.strictObject({x:z.number(),y:z.number()}),shore:z.strictObject({x:z.number(),y:z.number()}),
       land:z.strictObject({x:z.number(),y:z.number()}),walk:z.strictObject({x:z.number().int(),y:z.number().int()})}).optional()}).optional(),
   /** Trees (pack:prop) a storm may strike, and the chance of it in each storm after the first. */
+  /** Campfires: which scenery (pack:prop) is one, how it looks in each state, and the pot in its three stages. */
+  campfire:z.strictObject({props:z.array(z.string()).min(1).max(32),off:z.string(),embers:z.string(),lit:z.string(),pot:z.tuple([z.string(),z.string(),z.string()])}).optional(),
+  /** Food in the hand: the plate (pack:prop) goes under the items listed, whose pictures have none. */
+  meal:z.strictObject({plate:z.string(),items:z.array(z.string()).max(200)}).optional(),
+  /** Rod and float. Tip and grip are fractions of the rod picture, one per direction. */
+  fishing:z.strictObject({rod:z.record(z.enum(['up','down','left','right']),z.strictObject({art:z.string(),tip:z.tuple([z.number(),z.number()]),grip:z.tuple([z.number(),z.number()])})),float:z.string(),bite:z.string()}).optional(),
   lightning:z.strictObject({props:z.array(z.string()).min(1).max(32),chance:z.number().int().min(0).max(100).default(12),
     /** Scenery (pack:prop) left by the bolt: the charred stump instead of the cut one, and a scorch mark under it. */ stump:z.string().optional(),mark:z.string().optional()}).optional(),
   sky:z.strictObject({dayNight:z.boolean().default(true),/** Hour of sunrise and nightfall. */ dawn:z.number().min(3).max(9).optional(),dusk:z.number().min(16).max(22.5).optional(),

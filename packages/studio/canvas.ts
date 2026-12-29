@@ -14,6 +14,7 @@ import {drawGround} from '../runtime-phaser/pack-ground.ts';
 import {groundView,drawGroundFar,warmGround} from '../runtime-phaser/ground-cache.ts';
 import type {View} from '../runtime-phaser/ground-cache.ts';
 import {paintItem,forgetItems} from '../runtime-phaser/world-items.ts';
+import {setMediaGame} from '../runtime-phaser/game-media.ts';
 import type {WorldDraw,WorldItem,Band} from '../runtime-phaser/world-items.ts';
 const tileColors:Record<string,string>={water:'#4fb0e0',sand:'#ecd59a',grass:'#8fd16f',path:'#d9b46b',tree:'#3f9a55',stone:'#9a97ad'};
 const objectColors=['#ff8a7a','#ffc94d','#b9a2ff','#7ee0ff','#c98f55','#f48fd0'];
@@ -38,7 +39,8 @@ export function drawCharacter(g:CanvasRenderingContext2D,model:Character,x:numbe
   const w=f.w*model.scale,h=f.h*model.scale;
   g.drawImage(img,f.x,f.y,f.w,f.h,x-w*sprite.anchor.x,y-h*sprite.anchor.y,w,h);return true;
 }
-export type Actor={id:string;/** Blinking: just received something. */ flash?:boolean;name:string;x:number;y:number;progress?:number;label?:string;hidden?:boolean;angle?:number;scale?:number;facing?:'down'|'up'|'left'|'right';moving?:boolean;/** Only this part is seen, in cells: someone inside a doorway. */ clip?:{x:number;y:number;w:number;h:number};/** Shown instead of the label's text. */ badge?:{icon:string;image?:string};eating?:{progress:number;icon?:string;image?:string};workVisual?:Interaction['workVisual'];workTarget?:Point};
+import {propArt} from './camp-art.ts';
+export type Actor={id:string;/** Blinking: just received something. */ flash?:boolean;name:string;x:number;y:number;progress?:number;label?:string;hidden?:boolean;angle?:number;scale?:number;facing?:'down'|'up'|'left'|'right';moving?:boolean;/** Only this part is seen, in cells: someone inside a doorway. */ clip?:{x:number;y:number;w:number;h:number};/** Shown instead of the label's text. */ badge?:{icon:string;image?:string};eating?:{progress:number;icon?:string;image?:string;/** Picture of the plate under the food. */ plate?:string};workVisual?:Interaction['workVisual'];workTarget?:Point};
 export type PropFx={source:{pack:string;prop:string;x:number;y:number};direction:-1|1;started:number};
 /** The patch of shade under a figure and the lit ground under the one being held, painted once. */
 function flatArt(w:number,h:number,paint:(g:CanvasRenderingContext2D)=>void){
@@ -87,7 +89,6 @@ const potArt=(t:number)=>stamp('pot:'+t,t*.64,t*.5,g=>{
   g.beginPath();g.ellipse(cx,rim,t*.28,t*.09,0,0,Math.PI*2);g.fillStyle='#56545f';g.fill();g.stroke();
   g.beginPath();g.ellipse(cx,rim,t*.21,t*.055,0,0,Math.PI*2);g.fillStyle='#c9732f';g.fill();
 });
-const plateArt=(t:number)=>stamp('plate:'+t,t*.76,t*.28,g=>{g.fillStyle='rgba(255,255,255,.95)';g.strokeStyle='#2d2350';g.lineWidth=t*.03;g.beginPath();g.ellipse(t*.38,t*.14,t*.36,t*.12,0,0,Math.PI*2);g.fill();g.stroke();});
 const crumbArt=()=>stamp('crumb',2,2,g=>{g.fillStyle='#8a5a2b';g.fillRect(0,0,2,2);});
 const meals=new Map<string,HTMLCanvasElement>();
 /** The food's picture with a number of bites taken out of it. */
@@ -106,6 +107,7 @@ export function warmScene(project:Project,s:Scene,view:View){
   return warmGround(project,s,src=>{const img=imageOf({image:src});return img.complete&&img.naturalWidth?img:undefined;},performance.now(),s.hiddenLayers??[],view);
 }
 export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,options:DrawOptions={}):HTMLCanvasElement{
+  setMediaGame(project.id);
   const s=scene,t=s.tileSize;
   const view=options.view;
   const scale=view?.scale??Math.min(2,4096/(s.width*t),4096/(s.height*t)),w=Math.max(1,Math.ceil((view?.w??s.width)*t*scale)),height=Math.max(1,Math.ceil((view?.h??s.height)*t*scale));
@@ -268,15 +270,19 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       drawPackProp(p,hiding?.45:1);
       if(def.effect!=='fire')return;
       const cook=actors.find(a=>a.workVisual?.motion==='stir'&&a.workTarget?.x===p.x&&a.workTarget.y===p.y&&!a.moving);
-      if(listed)fireOnStage(p,cook);else drawFire(g,t,p,cook,packImage);
+      const sprite=def.frames>1;
+      if(listed)fireOnStage(p,cook,sprite);else if(!sprite)drawFire(g,t,p,cook,packImage);
     }});
   }
   /** Flames and smoke are particles of the screen; the pot and the spoon are sprites. */
-  function fireOnStage(p:{x:number;y:number},cook:Actor|undefined){
+  function fireOnStage(p:{x:number;y:number},cook:Actor|undefined,sprite:boolean){
     const cx=(p.x+.5)*t,base=(p.y+.82)*t,depth=(p.y+1)*t+.002,rim=base-t*.6,key='fire:'+p.x+','+p.y;
-    world!.fires.push({key,x:cx,y:base,tile:t,depth,cooking:!!cook});
+    world!.fires.push({key,x:cx,y:base,tile:t,depth,cooking:!!cook,sprite});
     if(!cook)return;
-    list('standing',depth+.001,{key:key+':pot',x:cx-t*.32,y:rim-t*.12,w:t*.64,h:t*.5,picture:potArt(t),version:0,keep:true});
+    // The pot shows up empty, takes the food, then boils.
+    const stage=(cook.progress??0)<.15?0:(cook.progress??0)<.45?1:2,pot=propArt(project,project.settings?.campfire?.pot[stage]),img=pot&&packImage(pot.src);
+    if(pot&&img){const [bx,by,bw,bh]=pot.box,size=t*.78;list('standing',depth+.001,{key:key+':pot',x:cx-size/2,y:base-size*1.04,w:size,h:size,picture:img,crop:[bx+propFrame(pot.def,performance.now())*bw,by,bw,bh]});}
+    else list('standing',depth+.001,{key:key+':pot',x:cx-t*.32,y:rim-t*.12,w:t*.64,h:t*.5,picture:potArt(t),version:0,keep:true});
     const spoon=cook.workVisual?.image&&packImage(cook.workVisual.image),turn=(performance.now()%900)/900*Math.PI*2;
     if(spoon){const w=t*.2,h=w*spoon.height/spoon.width;list('standing',depth+.002,{key:key+':spoon',x:cx+Math.cos(turn)*t*.13-w/2,y:rim+Math.sin(turn)*t*.04-h*.8,w,h,picture:spoon});}
   }
@@ -286,8 +292,8 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const kept={version:0,keep:true};
     if(e.eating){
       const bites=Math.min(3,Math.floor(e.eating.progress*4)),chomp=Math.abs(Math.sin(performance.now()/110)),size=t*.8*(1-bites*.12);
-      const x=(e.x+.5)*t,y=(e.y+.72)*t-t*.08*chomp;
-      add('plate',.001,{x:x-t*.38,y:(e.y+.72)*t+t*.04,w:t*.76,h:t*.28,picture:plateArt(t),...kept});
+      const x=(e.x+.5)*t,y=(e.y+.62)*t-t*.06*chomp,plate=e.eating.plate?packImage(e.eating.plate):undefined;
+      if(plate)add('plate',.001,{x:x-t*.42,y:(e.y+.62)*t-t*.3,w:t*.84,h:t*.84,picture:plate,...kept});
       add('food',.002,{x:x-size/2,y:y-size/2,w:size,h:size,picture:bitten(e.eating,bites),...kept});
       for(let i=0;i<4;i++){const fall=(performance.now()/420+i/4)%1;add('crumb'+i,.003,{x:x+(i-1.5)*t*.13,y:y+size*.3+fall*t*.3,w:t*.05,h:t*.05,picture:crumbArt(),alpha:1-fall,...kept});}
     }
@@ -349,9 +355,8 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     if(e.eating){
       // The food is held in front of the body and loses a piece at each bite.
       const bites=Math.min(3,Math.floor(e.eating.progress*4)),chomp=Math.abs(Math.sin(performance.now()/110)),size=t*.8*(1-bites*.12);
-      const x=(e.x+.5)*t,y=(e.y+.72)*t-t*.08*chomp;
-      // A plate under it, so it reads as food and not as clothing.
-      g.fillStyle='rgba(255,255,255,.95)';g.strokeStyle='#2d2350';g.lineWidth=t*.03;g.beginPath();g.ellipse(x,(e.y+.72)*t+t*.18,t*.36,t*.12,0,0,Math.PI*2);g.fill();g.stroke();g.lineWidth=1;
+      const x=(e.x+.5)*t,y=(e.y+.62)*t-t*.06*chomp,plate=e.eating.plate?packImage(e.eating.plate):undefined;
+      if(plate)g.drawImage(plate,x-t*.42,(e.y+.62)*t-t*.3,t*.84,t*.84);
       g.drawImage(bitten(e.eating,bites),x-size/2,y-size/2,size,size);
       g.fillStyle='#8a5a2b';
       for(let i=0;i<4;i++){const fall=(performance.now()/420+i/4)%1;g.globalAlpha=1-fall;g.fillRect(x+(i-1.5)*t*.13,y+size*.3+fall*t*.3,t*.05,t*.05);}

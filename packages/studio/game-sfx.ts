@@ -1,8 +1,9 @@
 /** Sounds of the game itself. The files are temporary (synthesized): replace a .wav in
- *  public/audio/jogo keeping its name, or point the line here to another file. */
+ *  Projects/<id>/media/audio/jogo keeping its name, or point the line here to another file. */
 import {loadAudioPrefs} from '../core/audio-prefs.ts';
 import {sfxEnabled} from './sfx.ts';
 import {rumble} from '../runtime-phaser/rumble.ts';
+import {mediaUrl} from '../runtime-phaser/game-media.ts';
 
 const file=(name:string)=>'audio/jogo/'+name+'.wav';
 export const GAME_SOUNDS={
@@ -32,7 +33,7 @@ export function createGameSfx(){
     const now=performance.now();if(now-(last.get(key)??-gap)<gap)return;last.set(key,now);
     rumble(name);
     if(typeof Audio==='undefined'||!sfxEnabled())return;
-    const prefs=loadAudioPrefs(localStorage),sound=new Audio(GAME_SOUNDS[name].src);
+    const prefs=loadAudioPrefs(localStorage),sound=new Audio(mediaUrl(GAME_SOUNDS[name].src));
     sound.volume=GAME_SOUNDS[name].volume*prefs.master*prefs.sfx*level;
     // Browsers refuse sound before the first click; that is not an error of the game.
     void sound.play().catch(()=>{});

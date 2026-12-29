@@ -64,6 +64,10 @@ export type Timer={id:string;remaining:number;every?:number;eventId:string};
 export type WorldChanges={/** Characters who stopped being controlled, or were taken over, and now live on another map. */moved:Record<string,string>;maps:Record<string,MapChanges>;behaviors:Record<string,Behavior>;frozen:string[];timers:Timer[];day:number;playerHidden:boolean};
 const noChanges=():WorldChanges=>({moved:{},maps:{},behaviors:{},frozen:[],timers:[],day:1,playerHidden:false});
 export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order';label:string}|{kind:'none';reason:string};
+/** A recipe of the cooking fire (benches and kilns use other ids). */
+const isDish=(i:{id:string})=>i.id.startsWith('receita');
+/** How long a campfire glows after it goes out, in turns of the game. */
+const EMBER_BEATS=200;
 export type GameSave={schemaVersion:1;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;gathering?:GatherJobs;away?:string[];houses?:Houses;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 /** Scenery that counts as a flower or mushroom. */
 const FLOWERY=/^(flores-decorativas|cogumelos):|^ilha:(flores|flores-campo|cogumelos|cogumelos-vermelhos)$/;
@@ -117,6 +121,10 @@ export class Game{
   private faces=new Map<string,Direction>();private touching?:{map:string;ids:Set<string>};private fired=new Set<string>();
   constructor(project:Project,rules:Rules,saved?:GameSave,random:()=>number=Math.random){
     this.project=structuredClone(project);this.rules=withTagRules(structuredClone(rules));
+    // A house has its own stove: what a fire cooks can be cooked indoors.
+    const rest=this.rules.objectTypes.find(t=>t.id===this.rules.needs?.rest.objectType);
+    const dishes=[...new Map(this.rules.objectTypes.filter(t=>t.id!=='tag-casa-cozinha').flatMap(t=>t.interactions.filter(isDish)).map(i=>[i.id,i])).values()];
+    if(rest&&dishes.length&&!this.rules.objectTypes.some(t=>t.id==='tag-casa-cozinha'))this.rules.objectTypes.push({...rest,id:'tag-casa-cozinha',label:'Casa',interactions:[...rest.interactions,...dishes]});
     this.orchard=new Orchard(this.project,saved?.orchard);
     validatePlacements(this.project,this.rules);
     if(this.project.economy)this.store=saved?.store?storeSchema.parse(structuredClone(saved.store)):newStore(this.project.economy);
@@ -326,6 +334,20 @@ export class Game{
   private build(mapId:string,saved?:unknown,arrival?:Point){const view=this.view(mapId,arrival),homes=this.addHomes(mapId,view),data=saved===undefined?undefined:this.reconcile(mapId,saved,false);
     const sim=new Simulation(view,this.rules,data,this.stock(),this.sites(mapId));
     sim.homes=homes;
+    const open=()=>view.scene.weatherExposed!==false&&this.weather!=='clear';
+    const rained=(i:Parameters<NonNullable<Simulation['halt']>>[0])=>i.kind==='interact'&&i.interaction.startsWith('receita')&&!i.objectId.startsWith('casa-')&&open();
+    sim.gate=i=>{
+      if(i.kind==='fish'){
+        const dx=i.waterX-i.x,dy=i.waterY-i.y,far=Math.abs(dx)+Math.abs(dy),step={x:i.x+Math.sign(dx),y:i.y+Math.sign(dy)};
+        if(dx&&dy||!far||far>3||!isWater(view.scene,step))throw Error('Chegue mais perto da água para pescar.');
+        return i;
+      }
+      if(!rained(i)||i.kind!=='interact')return i;
+      const home=i.agentId?sim.homes[i.agentId]:undefined;
+      if(home&&view.scene.objects?.some(o=>o.id===home&&o.type==='tag-casa-cozinha'))return {...i,objectId:home};
+      throw Error('Chove: a fogueira está apagada. Só dá para cozinhar dentro de uma casa.');
+    };
+    sim.halt=i=>rained(i)?'a chuva apagou a fogueira':undefined;
     const talents=this.project.settings?.training?.talents??{};
     sim.talents=Object.fromEntries(view.scene.entities.flatMap(e=>{const t=talents[e.model??e.id]??talents[e.id];return t?[[e.id,t]]:[];}));
     sim.hotspot=cell=>this.fishingSpots(mapId).some(p=>p.x===cell.x&&p.y===cell.y);
@@ -344,7 +366,7 @@ export class Game{
       const def=this.blueprint(b.building);
       if(b.mapId!==mapId||!b.done||!owner||!def||!(def.house||def.shelter))continue;
       const door=def.house?{x:b.x+HOUSE_PATH[0].x,y:b.y+HOUSE_PATH[0].y}:doorOf(this.areaOf(b));
-      const id='casa-'+b.id;(view.scene.objects??=[]).push({id,type,...door});homes[owner]=id;
+      const id='casa-'+b.id;(view.scene.objects??=[]).push({id,type:def.house&&this.rules.objectTypes.some(t=>t.id==='tag-casa-cozinha')?'tag-casa-cozinha':type,...door});homes[owner]=id;
     }
     return homes;
   }
@@ -440,6 +462,8 @@ export class Game{
   }
   /** A game without a controlled character: send someone walking to a cell. */
   /** Whether a character could stand on this cell. */
+  /** Feet in the shallow sea at this cell. */
+  inShallows(at:Point){return this.walls(this.map).wading(at.x,at.y);}
   canWalk(at:Point){const map=this.map;return validPoint(at,map.width,map.height)&&this.walls(map).passable(at);}
   direct(id:string,to:Point){
     this.actorCell(id);this.sim.place(id,this.actorCell(id));
@@ -460,7 +484,7 @@ export class Game{
     cell=this.fishingSpots().find(p=>Math.abs(p.x-cell.x)<=1&&Math.abs(p.y-cell.y)<=1)??cell;
     const me=this.actorCell(id),collision=this.walls(map);
     const taken=new Set(this.sim.state().world.entities.filter(e=>e.id!==id).map(key));
-    const spot=shores(map,cell,me,p=>collision.passable(p)&&!taken.has(key(p)))
+    const spot=shores(map,cell,me,p=>collision.passable(p)&&!taken.has(key(p)),p=>collision.deck(p.x,p.y))
       .find(s=>findPath(me,p=>p.x===s.stand.x&&p.y===s.stand.y,map.width,map.height,new Set(),(a,b)=>collision.canStep(a,b))!==null);
     if(!spot)throw Error('Não há margem alcançável para pescar ali.');
     this.sim.place(id,me);
@@ -479,9 +503,10 @@ export class Game{
       const a=this.sim.activity(e.id),def=all.get(e.id),b=this.behaviorOf(e.id,def,values);
       // Who only watches turns to the player when close.
       const dx=player.x-e.x,dy=player.y-e.y,watching=!this.observer&&(e.id===this.attended||b?.type==='look'&&Math.max(Math.abs(dx),Math.abs(dy))<=(b.radius??3))&&(dx||dy);
-      const spot=this.sim.restingAt(e.id),inside=spot&&spot===this.sim.homes[e.id]?spot.slice(5):undefined;
+      const doing=this.sim.workingOn(e.id),kitchen=doing&&doing.objectId===this.sim.homes[e.id]&&doing.interaction.startsWith('receita')?doing.objectId.slice(5):undefined;
+      const spot=this.sim.restingAt(e.id),inside=spot&&spot===this.sim.homes[e.id]?spot.slice(5):kitchen;
       const day=this.daily?.view(e.id),balloon=this.balloonOf(e.id,def,a.progress,a.label);
-      return {balloon,inside:inside??day?.inside,id:e.id,name:this.names[e.id]??def?.name??e.id,x:e.x,y:e.y,label:a.label||day?.label||'',progress:a.progress,needs:a.needs,site:a.site,product:a.product,eating:this.sim.eating(e.id),workVisual:a.visual,workTarget:a.target,hidden:e.id===this.playerId&&this.changes.playerHidden,
+      return {balloon,inside:inside??day?.inside,id:e.id,name:this.names[e.id]??def?.name??e.id,x:e.x,y:e.y,label:a.label||day?.label||'',progress:a.progress,needs:a.needs,site:a.site,product:a.product,eating:this.sim.eating(e.id),workVisual:kitchen?undefined:a.visual,workTarget:kitchen?undefined:a.target,hidden:e.id===this.playerId&&this.changes.playerHidden,
         stepMs:this.sim.running(e.id)?Math.max(TICK_MS,Math.round(ticksPerStep(this.speedOf(e.id))*300/this.sim.boost(e.id))):day||b&&b.type!=='fixed'&&b.type!=='look'?Math.round(ticksPerStep(this.speedOf(e.id))*300/this.sim.boost(e.id)):undefined,
         look:a.needs?'down' as Direction:watching?(Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down')) as Direction:this.faces.get(this.mapId+':'+e.id)};
     });
@@ -793,6 +818,7 @@ export class Game{
     if(this.finished){this.finished=false;this.remap();}
     this.takeUsed(events);
     this.liveNature(events);
+    this.beat++;
     this.gatherTick(events);
     this.learn(events);
     if(this.clock?.enabled)this.clock.hour=advanceHour(this.clock.hour,TICK_MS,this.clock.dayLengthMs);
@@ -1283,6 +1309,17 @@ export class Game{
       ticksPerDay:(this.clock?.dayLengthMs??(this.project.routine??defaultRoutine).dayLengthMs)/TICK_MS,
       maps:()=>this.allMaps().map(m=>this.changed(m)),
       anchors:map=>[...this.builds.filter(b=>b.mapId===map),...shelter&&map===this.project.scene.id?[shelter]:[]]});
+  }
+  private beat=0;
+  private lastLit=new Map<string,number>();
+  /** A campfire on the current map: lit while someone uses it, or at night with someone around;
+   * embers for a while afterwards; out in the rain. */
+  fireState(x:number,y:number):'off'|'embers'|'lit'{
+    const key=this.mapId+':'+x+','+y;
+    if(this.map.weatherExposed!==false&&this.weather!=='clear'){this.lastLit.delete(key);return 'off';}
+    if(this.sim.usedAt(x,y)||this.dark(this.hour)&&this.sim.anyoneNear(x,y,8)){this.lastLit.set(key,this.beat);return 'lit';}
+    const since=this.lastLit.get(key);
+    return since!==undefined&&this.beat-since<EMBER_BEATS?'embers':'off';
   }
   actionsAt(id:string){
     if(this.planted.some(p=>p.id===id&&p.mapId===this.mapId))return this.placementActions(id);

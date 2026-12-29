@@ -25,21 +25,21 @@ export function createFires(scene:Phaser.Scene,depth:number):Fires{
       x:{min:-t*spread,max:t*spread},speedY:{min:-t*rise,max:-t*rise*.5},speedX:{min:-t*.05,max:t*.05},lifespan:{min:life*.6,max:life},frequency:34,
       scale:{start:size*wide,end:size*.06},alpha:{start:1,end:.5},color
     });
-    const flame=tongue(.17,.85,520,.42,[0xff7a12,0xe8481a,0xb82e10]).setDepth(at+.0004),heart=tongue(.08,.55,360,.28,[0xffe68a,0xffc21f,0xff8a18]).setDepth(at+.0005);
+    const flames=f.sprite?[]:[tongue(.17,.85,520,.42,[0xff7a12,0xe8481a,0xb82e10]).setDepth(at+.0004),tongue(.08,.55,360,.28,[0xffe68a,0xffc21f,0xff8a18]).setDepth(at+.0005)];
     const smoke=scene.add.particles(f.x,f.y-t*(f.cooking?.8:.5),DOT,{
       x:{min:-t*.08,max:t*.08},speedY:{min:-t*.65,max:-t*.4},speedX:{min:-t*.12,max:t*.12},lifespan:1700,frequency:f.cooking?260:380,
       scale:{start:size*.2,end:size*.55},alpha:{start:f.cooking?.6:.45,end:0},tint:0xebebf0
     }).setDepth(at+.003);
     // Already burning when it comes into view.
-    flame.fastForward(600);heart.fastForward(400);smoke.fastForward(1700);
-    return {parts:[glow,flame,heart,smoke],pulse,sign:''};
+    flames.forEach(p=>p.fastForward(600));smoke.fastForward(1700);
+    return {parts:[glow,...flames,smoke],pulse,sign:''};
   };
   return {
     show(list){
       const listed=new Set<string>();
       for(const f of list){
         listed.add(f.key);
-        const sign=[f.x,f.y,f.tile,f.cooking].join();let b=lit.get(f.key);
+        const sign=[f.x,f.y,f.tile,f.cooking,f.sprite].join();let b=lit.get(f.key);
         if(b&&b.sign===sign)continue;
         if(b)put(b);
         b=light(f);b.sign=sign;lit.set(f.key,b);

@@ -198,7 +198,16 @@ export class Simulation{
     const tiles=Math.round(Math.hypot(to.x-me.x,to.y-me.y));
     if(tiles>LONG_WALK){this.far=this.far.filter(f=>f.entityId!==id);this.far.push({entityId:id,tiles});}
   }
+  /** Set by the game: may send an order somewhere else, or refuse it (rain over an open fire). */
+  gate?:(input:OrderInput)=>OrderInput;
+  /** Set by the game: why an order already given can no longer be done. */
+  halt?:(input:OrderInput)=>string|undefined;
+  /** What a character is doing right now at a thing of the map. */
+  workingOn(id:string){const o=this.queue.activeFor(id);return o&&o.progress>0&&o.input.kind==='interact'?o.input:undefined;}
+  usedAt(x:number,y:number){return Object.keys(this.agents).some(id=>{const i=this.workingOn(id),t=i&&this.objects.get(i.objectId);return !!t&&t.x===x&&t.y===y;});}
+  anyoneNear(x:number,y:number,reach:number){return this.world.snapshot().entities.some(e=>this.agents[e.id]&&Math.max(Math.abs(e.x-x),Math.abs(e.y-y))<=reach);}
   order(input:OrderInput,notBefore?:number):number{
+    if(this.gate)input=this.gate(input);
     if(input.agentId&&!this.agents[input.agentId])throw Error('Unknown agent: '+input.agentId);
     const worker=input.agentId?this.agents[input.agentId]:undefined;
     if(worker&&input.kind!=='move'&&!this.isRest(input)&&this.refusal(worker))throw Error('Não vai agora: está '+this.refusal(worker));
@@ -439,6 +448,7 @@ export class Simulation{
       const o=this.queue.activeFor(agentId);if(!o||this.held.has(agentId)||this.agents[agentId].eating||(o.notBefore!==undefined&&this.world.snapshot().tick<o.notBefore))continue;
       const me=before.find(e=>e.id===agentId)!,agent=this.agents[agentId];
       let goal:(p:Point)=>boolean;
+      const stop=this.halt?.(o.input);if(stop){close(o,'failed',stop);continue;}
       if(o.input.kind==='move'){
         const to=o.input;goal=p=>p.x===to.x&&p.y===to.y;
         if(to.x>=width||to.y>=height||this.blocked.has(key(to))){close(o,'failed','destination blocked');continue;}

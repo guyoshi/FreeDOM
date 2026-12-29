@@ -1,6 +1,6 @@
 /** Big maps: the ground is painted in square pieces, only the ones on screen, and kept until
  * what is in them changes. Drawing cost and memory follow the screen, not the map. */
-import {drawGround} from './pack-ground.ts';
+import {drawGround,seaDepth} from './pack-ground.ts';
 import {nestingOrder} from '../core/organic-border.ts';
 import type {Project,Scene} from '../core/model.ts';
 export type View={x:number;y:number;w:number;h:number;scale:number};
@@ -24,6 +24,15 @@ function oneBeat(project:Project){
   out=speeds.some(fps=>fps!==beat)?{...project,packs:project.packs!.map(p=>({...p,materials:p.materials.map(m=>m.frames>1&&m.fps>0?{...m,fps:beat}:m)}))}:project;
   stepped.set(project,out);return out;
 }
+const depths=new WeakMap<object,Uint8Array>();
+function depthOf(project:Project,s:Scene){
+  const grid=s.materials??[];let found=depths.get(grid);
+  if(!found){
+    const blocked=new Set((project.packs??[]).flatMap(p=>p.materials.filter(m=>m.blocked).map(m=>p.id+':'+m.id)));
+    depths.set(grid,found=seaDepth(grid,s.width,s.height,ref=>blocked.has(ref)));
+  }
+  return found;
+}
 function about(project:Project,s:Scene){
   const grid=s.materials??[];let found=facts.get(grid);
   if(found)return found;
@@ -41,12 +50,14 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
   const project=oneBeat(source);
   const t=s.tileSize,whole=about(project,s);
   const loaded=(project.packs??[]).reduce((n,p)=>n+p.images.filter(i=>imageOf(i.src)).length,0);
+  const depth=depthOf(project,s);
   const frames=new Map((project.packs??[]).flatMap(p=>p.materials.filter(m=>m.frames>1&&m.fps>0).map(m=>[p.id+':'+m.id,Math.floor(now/1000*m.fps)%m.frames] as const)));
   return (cx:number,cy:number)=>{
     const left=Math.max(0,cx*CHUNK-MARGIN),top=Math.max(0,cy*CHUNK-MARGIN),right=Math.min(s.width,(cx+1)*CHUNK+MARGIN),bottom=Math.min(s.height,(cy+1)*CHUNK+MARGIN);
     const width=right-left,height=bottom-top;
     const crop=(layer:string[]|undefined)=>{if(!layer)return undefined;const out:string[]=[];for(let y=top;y<bottom;y++)for(let x=left;x<right;x++)out.push(layer[y*s.width+x]??'');return out;};
     const materials=crop(s.materials),overlays=crop(s.overlays);
+    const deep:number[]=[];for(let y=top;y<bottom;y++)for(let x=left;x<right;x++)deep.push(depth[y*s.width+x]);
     const inside=(p:{x:number;y:number})=>p.x>=left&&p.y>=top&&p.x<right&&p.y<bottom;
     const curves=(s.curves??[]).filter(inside).map(c=>({...c,x:c.x-left,y:c.y-top}));
     // Only the paths that come near this piece; the others would cost a picture for nothing.
@@ -56,13 +67,13 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
     }).map(p=>({...p,points:p.points.map(q=>({...q,x:q.x-left,y:q.y-top}))}));
     const moving=[...new Set([...materials??[],...overlays??[]])].filter(ref=>frames.has(ref)).map(ref=>ref+'='+frames.get(ref)).join();
     const w=Math.min(CHUNK,s.width-cx*CHUNK),h=Math.min(CHUNK,s.height-cy*CHUNK);
-    const slot=[s.id,w,h,left-cx*CHUNK,top-cy*CHUNK,width,height,moving,loaded,hidden.join(),materials?.join(),overlays?.join(),JSON.stringify(curves),JSON.stringify(paths)].join(';');
+    const slot=[s.id,w,h,left-cx*CHUNK,top-cy*CHUNK,width,height,moving,loaded,hidden.join(),deep.join(''),materials?.join(),overlays?.join(),JSON.stringify(curves),JSON.stringify(paths)].join(';');
     let entry=cache.get(slot);const painted=!entry;
     if(!entry){
       const layer=document.createElement('canvas');layer.width=w*t;layer.height=h*t;
       const c=layer.getContext('2d')!;c.imageSmoothingEnabled=false;c.translate((left-cx*CHUNK)*t,(top-cy*CHUNK)*t);
       // One id for every piece: the path composer keeps a single working picture, not one per place.
-      drawGround(c,project,{...s,id:s.id+'#piece',width,height,materials,overlays,curves,paths},imageOf,now,hidden,whole);
+      drawGround(c,project,{...s,id:s.id+'#piece',width,height,materials,overlays,curves,paths},imageOf,now,hidden,{...whole,depth:deep});
       entry={layer,serial:++serial,bytes:layer.width*layer.height*4,used:0};held+=entry.bytes;
     }
     entry.used=draws;

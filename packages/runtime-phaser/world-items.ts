@@ -21,7 +21,7 @@ export type Mark={key:string;/** Centre, and the top of the head. */x:number;y:n
   /** Round bar of a building site; `y` is its centre. */ radial?:number;
 };
 /** A burning fire, animated by the screen itself. `x`,`y` is its base, in map pixels. */
-export type Fire={key:string;x:number;y:number;tile:number;depth:number;/** With a pot on it: the steam rises from higher up. */ cooking:boolean};
+export type Fire={key:string;x:number;y:number;tile:number;depth:number;/** With a pot on it: the steam rises from higher up. */ cooking:boolean;/** The flames are in the picture: only smoke and glow are added. */ sprite?:boolean};
 /** The night over the map. Lamps are in cells; the warm breaths, in map pixels. */
 export type Light={sign:string;tile:number;area:{x:number;y:number;w:number;h:number};ambient:string;
   lamps:{x:number;y:number;radius:number;color:string}[];
