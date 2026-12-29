@@ -969,7 +969,7 @@ export function simView(app:App):Node[]{
     over=cellAt(canvas,e,g.map);
     if(hud?.placingItem()){tip.hidden=true;draw();return;}
     hud?.build?.focus(g.buildAt(cellAt(canvas,e,g.map))??'');
-    if(drag&&drag.pointer===e.pointerId){tip.hidden=true;drag.b=cellAt(canvas,e,g.map);draw();return;}
+    if(drag&&drag.pointer===e.pointerId){tip.hidden=true;const at=cellAt(canvas,e,g.map);/* Area orders stop at 10x10: the frame simply stops growing. */drag.b={x:drag.a.x+Math.max(-9,Math.min(9,at.x-drag.a.x)),y:drag.a.y+Math.max(-9,Math.min(9,at.y-drag.a.y))};draw();return;}
     const who=hud?hud.orderAgent():g.attending??undefined;
     const label=!who||!g.observer&&who===g.playerId||paused||eventRunning()||menu.open||hud?.busy()?'':actionAt(cellAt(canvas,e,g.map));
     if(!tip.isConnected)canvas.parentElement?.append(tip);
@@ -1056,7 +1056,7 @@ export function simView(app:App):Node[]{
   canvas.onpointerup=e=>{
     hud?.build?.endDrag();
     if(!drag||drag.pointer!==e.pointerId)return;
-    const {a,agent}=drag,b=cellAt(canvas,e,game!.map);drag=undefined;
+    const {a,agent}=drag,at=cellAt(canvas,e,game!.map),b={x:a.x+Math.max(-9,Math.min(9,at.x-a.x)),y:a.y+Math.max(-9,Math.min(9,at.y-a.y))};drag=undefined;
     if(hud?.orderAgent()===agent){area={a,b};showActions(agent,a,b);}
     draw();
   };

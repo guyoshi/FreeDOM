@@ -26,7 +26,8 @@ export const placementSchema=z.strictObject({
 export const placedSchema=z.array(z.strictObject({
   id,mapId:id,item:id,x:z.number().int().min(0),y:z.number().int().min(0),
   stage:z.number().int().min(0),remaining:z.number().int().min(1).optional(),
-  /** Grown with fertilizer: the harvest is bigger. */ rich:z.literal(true).optional()
+  /** Grown with fertilizer: the harvest is bigger. */ rich:z.literal(true).optional(),
+  /** Ticks an empty prepared plot has sat unplanted. */ idle:z.number().int().min(0).optional()
 })).max(100000);
 export type Placed=z.infer<typeof placedSchema>[number];
 export type Placement=z.infer<typeof placementSchema>;

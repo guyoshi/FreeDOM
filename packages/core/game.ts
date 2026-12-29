@@ -1768,7 +1768,7 @@ export class Game{
     // Nothing is offered or ordered under closed fog.
     const fogs=this.fogClosed().map(f=>fogGrid(f,this.map.width,this.map.height));
     const map=this.map,x0=Math.max(0,Math.min(a.x,b.x)),x1=Math.min(map.width-1,Math.max(a.x,b.x)),y0=Math.max(0,Math.min(a.y,b.y)),y1=Math.min(map.height-1,Math.max(a.y,b.y));
-    if(![x0,x1,y0,y1].every(Number.isInteger)||(x1-x0+1)*(y1-y0+1)>256)throw Error('Selecione até 256 espaços por ordem.');
+    if(![x0,x1,y0,y1].every(Number.isInteger)||(x1-x0+1)*(y1-y0+1)>100)throw Error('Selecione até 100 espaços por ordem.');
     const out:Point[]=[];for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if(!fogs.some(f=>inFog(f,x,y)))out.push({x,y});return out;
   }
   /** How many more of this kind fit on the island. */
@@ -2259,6 +2259,19 @@ export class Game{
   }
   private advancePlacements(events:GameEvent[]){
     let changed=false;
+    /* An empty hole nobody plants in settles back to plain ground after one game day.
+       Only the prepared plot itself expires; a plant in it is a different placed item. */
+    const prepItem=this.project.economy?.groundPreparation?.item;
+    if(prepItem){
+      const last=(this.project.economy?.items.find(i=>i.id===prepItem)?.placement?.stages.length??0)-1;
+      const dayTicks=Math.round((this.clock?.dayLengthMs??(this.project.routine??defaultRoutine).dayLengthMs)/TICK_MS);
+      const before=this.planted.length;
+      this.planted=this.planted.filter(p=>{
+        if(p.item!==prepItem||p.stage!==last||p.remaining||this.openOrder(p.id))return true;
+        p.idle=(p.idle??0)+1;return p.idle<dayTicks;
+      });
+      if(this.planted.length!==before){changed=true;this.remap();}
+    }
     // Timers advance only on simulation ticks, including while looking at another map.
     for(const p of this.planted){
       if(p.remaining===undefined)continue;
