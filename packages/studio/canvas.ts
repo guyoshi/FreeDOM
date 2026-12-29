@@ -224,12 +224,16 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   const types=[...new Set((s.objects??[]).map(o=>o.type))].sort();
   for(const o of (s.objects??[]).filter(o=>!isTagged(o)&&!s.packProps?.some(p=>p.id===o.id)))standing.push({y:(o.y+.8)*t,draw(){
     if(!listed)return paint();
-    if(seen(o.x,o.y))own('o:'+o.id,'standing',(o.y+.8)*t,{x:o.x*t,y:o.y*t,w:t,h:t},o.type+(options.cooling?.[o.id]?'-':''),paint);
+    if(!seen(o.x,o.y))return;
+    const color=objectColors[types.indexOf(o.type)%objectColors.length]!,cooling=!!options.cooling?.[o.id];
+    list('standing',(o.y+.8)*t,{key:'o:'+o.id,x:o.x*t,y:o.y*t,w:t,h:t,version:0,keep:true,alpha:cooling?.5:1,
+      picture:stamp('obj:'+color+':'+t,t,t,on=>{const back=g;g=on;box(color);g=back;})});
     function paint(){
     g.globalAlpha=options.cooling?.[o.id]?.5:1;
-    g.fillStyle=objectColors[types.indexOf(o.type)%objectColors.length];g.strokeStyle='#211d3a';g.lineWidth=2;
-    g.beginPath();g.roundRect(o.x*t+t*.18,o.y*t+t*.18,t*.64,t*.64,6);g.fill();g.stroke();g.lineWidth=1;g.globalAlpha=1;
-  }}});
+    g.save();g.translate(o.x*t,o.y*t);box(objectColors[types.indexOf(o.type)%objectColors.length]!);g.restore();g.globalAlpha=1;
+  }
+    function box(color:string){g.fillStyle=color;g.strokeStyle='#211d3a';g.lineWidth=2;g.beginPath();g.roundRect(t*.18,t*.18,t*.64,t*.64,6);g.fill();g.stroke();g.lineWidth=1;}
+  }});
   for(const e of options.extras??[])standing.push({y:(e.y-e.h/2+.5)*t,draw(){
     const img=imageOf({image:e.image});if(!img.complete||!img.naturalWidth)return;
     const x=(e.x+.5-e.w/2)*t,y=(e.y+.5-e.h/2)*t;
@@ -247,7 +251,13 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       g.globalAlpha=1;
       };
       if(!listed)return paint();
-      own('s:'+p.tileset+':'+p.index+'@'+p.x+','+p.y,'standing',line,{x:p.x*t,y:p.y*t,w:p.w*t,h:p.h*t},String(actors.some(a=>a.x+.5>p.x&&a.x+.5<p.x+p.w&&(a.y+.5)*t<line&&a.y+.5>p.y)),paint);
+      // Each cell of the stamp is a sprite; cells with the same tile share the picture.
+      const alpha=actors.some(a=>a.x+.5>p.x&&a.x+.5<p.x+p.w&&(a.y+.5)*t<line&&a.y+.5>p.y)?.55:1,image=imageOf({image:set.image});
+      for(let dy=0;dy<p.h;dy++)for(let dx=0;dx<p.w;dx++){
+        const index=p.index+dy*set.columns+dx;
+        list('standing',line,{key:'s:'+p.tileset+':'+p.index+'@'+p.x+','+p.y+':'+dx+','+dy,x:(p.x+dx)*t,y:(p.y+dy)*t,w:t,h:t,alpha,version:0,keep:true,
+          picture:stamp('set:'+p.tileset+':'+index+':'+t+(image.complete?'':':wait'),t,t,on=>drawTile(on,set,index,0,0,t))});
+      }
     }});
   }
   for(const p of s.packProps??[]){
@@ -499,8 +509,12 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   }
   if(options.selection){
     const {a,b}=options.selection,x=Math.min(a.x,b.x)*t,y=Math.min(a.y,b.y)*t,w=(Math.abs(a.x-b.x)+1)*t,h=(Math.abs(a.y-b.y)+1)*t;
-    g.fillStyle='#ffd94d66';g.fillRect(x,y,w,h);g.strokeStyle='#211d3a';g.lineWidth=5;g.strokeRect(x+2,y+2,w-4,h-4);
-    g.strokeStyle='#ffd94d';g.lineWidth=3;g.setLineDash([10,6]);g.strokeRect(x+2,y+2,w-4,h-4);g.setLineDash([]);
+    const frame=()=>{
+      g.fillStyle='#ffd94d66';g.fillRect(x,y,w,h);g.strokeStyle='#211d3a';g.lineWidth=5;g.strokeRect(x+2,y+2,w-4,h-4);
+      g.strokeStyle='#ffd94d';g.lineWidth=3;g.setLineDash([10,6]);g.strokeRect(x+2,y+2,w-4,h-4);g.setLineDash([]);
+    };
+    if(!listed)frame();
+    else list('over',1e7,{key:'sel',x,y,w,h,version:0,keep:true,picture:stamp('sel:'+w+'x'+h,w,h,on=>{const back=g;g=on;on.translate(-x,-y);frame();g=back;})});
   }
   g.lineWidth=1;
   /* Where anything else that must stay bright is drawn. */

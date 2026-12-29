@@ -54,7 +54,7 @@ Em cada etapa: conferir se outra IA mexeu nos arquivos, rodar `tsc`, testes e bu
 - Ilha 192×192, 1280×720, Chromium sem placa de vídeo. As duas vistas mostram a mesma cena de dia, na água, afastada e na noite com chuva.
 - A vista Phaser reenviava as camadas `surface` e `above`, vazias, a cada quadro. Corrigido com `paint-watch.ts`: parado, o código caiu de 28 para 8 ms por quadro (vista antiga: 4 ms).
 - O desenho em si só pode ser medido com placa de vídeo: sem ela o WebGL é emulado e a vista Phaser fica em cerca de 18 quadros/s contra 60 da antiga.
-- Antes de retirar o canvas: criador comparar no PC (`play.html` e `play.html?vista=canvas`). Ainda dependem do desenho antigo: mapas com camadas de tiles desenhadas à mão e o caso de o Phaser não abrir.
+- Antes de retirar o canvas: criador comparar no PC (`play.html` e `play.html?vista=canvas`). O desenho antigo ainda é usado quando o Phaser não abre (as camadas de tiles já viraram sprites em 29/12/2026; testar num mapa real).
 
 ## Etapa 7 — onde ainda há canvas (29/12/2026, revisão por código)
 Jogo (TESTAR no Studio e `play.html`):
@@ -81,3 +81,8 @@ Editor (apoio, pode continuar em canvas):
 ## Problemas conhecidos (não são da migração)
 - `tests/renewal.test.ts` não termina com o código atual.
 - 2 testes de `tests/orchard.test.ts` falham.
+
+## Sobras da pintura por cima (29/12/2026) — TESTAR no PC
+
+- Retângulo de seleção, carimbos de tileset e objetos simples do mapa agora são sprites.
+- Comparado na nuvem com `?vista=canvas`: seleção e carimbo iguais. Objetos simples não vistos rodando.

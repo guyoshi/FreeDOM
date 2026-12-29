@@ -750,7 +750,9 @@ export class Game{
       if(!object||!stump)continue;
       const c=this.changesOf();c.addedProps??=[];
       let added='struck-'+this.day+'-'+this.storm.count;while(c.addedProps.some(p=>p.id===added))added+='-x';
-      c.addedProps.push({id:added,pack:stump.pack,prop:stump.prop,x:object.x,y:object.y});
+      const [burntPack,burntProp]=rules.stump?.split(':')??[stump.pack,stump.prop];
+      if(rules.mark){const [pack,prop]=rules.mark.split(':');c.addedProps.push({id:added+'-mark',pack,prop,x:object.x,y:object.y});}
+      c.addedProps.push({id:added,pack:burntPack,prop:burntProp,x:object.x,y:object.y});
       const kind=source.pack+':'+source.prop,renewal=this.project.settings?.renewal;
       if(!renewal?.forest&&renewal?.trees?.some(t=>t.props.includes(kind)))this.felled.push({map:this.mapId,x:object.x,y:object.y,prop:kind,day:this.changes.day,stump:added});
       c.removed.push(id);

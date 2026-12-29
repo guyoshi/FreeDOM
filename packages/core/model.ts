@@ -100,7 +100,8 @@ export const projectSettingsSchema=z.strictObject({
       from:z.strictObject({x:z.number(),y:z.number()}),shore:z.strictObject({x:z.number(),y:z.number()}),
       land:z.strictObject({x:z.number(),y:z.number()}),walk:z.strictObject({x:z.number().int(),y:z.number().int()})}).optional()}).optional(),
   /** Trees (pack:prop) a storm may strike, and the chance of it in each storm after the first. */
-  lightning:z.strictObject({props:z.array(z.string()).min(1).max(32),chance:z.number().int().min(0).max(100).default(12)}).optional(),
+  lightning:z.strictObject({props:z.array(z.string()).min(1).max(32),chance:z.number().int().min(0).max(100).default(12),
+    /** Scenery (pack:prop) left by the bolt: the charred stump instead of the cut one, and a scorch mark under it. */ stump:z.string().optional(),mark:z.string().optional()}).optional(),
   sky:z.strictObject({dayNight:z.boolean().default(true),/** Hour of sunrise and nightfall. */ dawn:z.number().min(3).max(9).optional(),dusk:z.number().min(16).max(22.5).optional(),
     weather:z.strictObject({periodHours:z.number().int().min(1).max(12).default(3),
       day:z.strictObject({rain:z.number().min(0).max(100),storm:z.number().min(0).max(100)}),
