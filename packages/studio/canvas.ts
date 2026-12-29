@@ -168,9 +168,9 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       // Tall things throw a soft shadow that turns with the sun.
       const sun=options.sun;
       if(sun&&band==='standing'&&def.h>=2){const w=dw*t*.62*sun.length;list('flat',depth,{key:'sh:'+key,x:(left+dw/2)*t-w/2+sun.dx*w*.35,y:depth-t*.36,w,h:t*.46,picture:shadowArt(),alpha:alpha*sun.alpha*.8});}
-      list(band,depth,{key,x:left*t,y:top*t,w:dw*t,h:dh*t,picture:img,crop:[(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts],alpha,...canopy?{canopy}:{},...turned});
+      list(band,depth,{key,x:left*t,y:top*t,w:dw*t,h:dh*t,picture:img,crop:[(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts],alpha,...canopy?{canopy,dusk:'canopy' as const}:band==='standing'?{dusk:'body' as const}:{},...turned});
       (options.fruits?.[p.id]??[]).forEach((f,i)=>{const sprite=packImage(f.image);if(!sprite)return;const size=f.size*t,k=size/Math.max(sprite.width,sprite.height);
-        list(band,depth+.001,{key:key+':f'+i,x:f.x*t-sprite.width*k/2,y:f.y*t-sprite.height*k/2,w:sprite.width*k,h:sprite.height*k,picture:sprite,alpha,...canopy?{canopy}:{},...turned});});
+        list(band,depth+.001,{key:key+':f'+i,x:f.x*t-sprite.width*k/2,y:f.y*t-sprite.height*k/2,w:sprite.width*k,h:sprite.height*k,picture:sprite,alpha,...canopy?{canopy,dusk:'canopy' as const}:{},...turned});});
       return;
     }
     g.save();g.globalAlpha=alpha;
@@ -342,7 +342,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
         list('standing',depth-.001,{key:'as:'+e.id,x:px-wide/2+(sun?.dx??0)*wide*.3,y:py-t*.04*size-t*.08*size,w:wide,h:t*.16*size,picture:shadowArt(),alpha:(alpha??1)*(sun?.alpha??1)});
       }
       const frames=found.clip.frames.map(i=>{const f=sheet.frames[i];return [f.x,f.y,f.w,f.h] as const;});
-      list('standing',depth,{key:'a:'+e.id,x,y,w,h,picture:img,crop,alpha,flash:!!e.flash,
+      list('standing',depth,{key:'a:'+e.id,x,y,w,h,picture:img,crop,alpha,flash:!!e.flash,dusk:'body',
         ...e.moving&&!cut&&frames.length>1?{play:{frames,fps:found.clip.fps}}:{},...e.angle?{angle:e.angle*Math.PI/180,pivot:[px,py] as const}:{}});
       doingOnStage(e,depth,alpha??1);
     }

@@ -49,7 +49,7 @@ export type MapStage={
 type Picture={image:Phaser.GameObjects.Image;key:string;w:number;h:number;version:string|number;source:HTMLCanvasElement;area:Area;visible:boolean};
 
 type Thing={image:Phaser.GameObjects.Sprite;texture:string;frame:string;group:string;/** Its own alpha, and where it stands on the map when the fog may hide it. */ alpha:number;foot?:readonly [number,number];
-  /** Its depth among the bands, the y of its feet, and where its top is when it is a tree. */ depth:number;footY:number;canopy?:boolean;top?:readonly [number,number]};
+  /** Its depth among the bands, the y of its feet, and where its top is when it is a tree. */ depth:number;footY:number;canopy?:boolean;top?:readonly [number,number];dusk?:'body'|'canopy';flash?:boolean};
 
 export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],onReady:()=>void):MapStage{
   const host=document.createElement('div');host.className='map-stage';parent.prepend(host);
@@ -115,6 +115,19 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     if(t.canopy)t.image.setDepth(mist&&cover<.5&&t.top&&mist.cover(...t.top)>.5?bandDepth(6.7)+t.footY:t.depth);
   };
   let veiled=0;
+  /* Dusk on the sprites themselves, over and above the ambient colour that already tints
+   * the ground: bodies and trunks darken a little, a canopy keeps the last light on top
+   * (gradient tint, lighter above, darker below). Warm ambient means dusk; the blue of
+   * night gives none, so night stays exactly as it was. */
+  let dusk=0;
+  const shade=(t:Thing)=>{
+    if(t.flash){t.image.setTint(0x777766).setTintMode(Phaser.TintModes.ADD);return;}
+    if(!t.dusk||!dusk){t.image.clearTint();return;}
+    const mix=(to:[number,number,number])=>{const c=to.map(v=>Math.round(255+(v-255)*dusk));return (c[0]<<16)|(c[1]<<8)|c[2];};
+    const body=mix([199,155,132]);
+    if(t.dusk==='canopy'){const top=mix([232,201,168]);t.image.setTint(top,top,body,body);}
+    else t.image.setTint(body);
+  };
   const sky=new SkyScene(),pens=new Map<string,StagePen>();
   let vignette:Phaser.Filters.Vignette|undefined,burning:Fires|undefined,dark:Night|undefined,mist:Fog|undefined;
   const fit=(p:Picture)=>p.image.setPosition(p.area.x*tile,p.area.y*tile).setDisplaySize(p.area.w*tile,p.area.h*tile).setVisible(p.visible);
@@ -181,11 +194,11 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
         thing.top=item.canopy?[item.x+item.w/2,item.y+item.h/4]:undefined;
         image.setOrigin((pivot[0]-item.x)/item.w,(pivot[1]-item.y)/item.h).setPosition(pivot[0],pivot[1]).setDisplaySize(item.w,item.h)
           .setRotation(item.angle??0).setFlipX(!!item.flip).setDepth(thing.depth);
-        thing.alpha=item.alpha??1;
+        thing.alpha=item.alpha??1;thing.dusk=item.dusk;thing.flash=item.flash;
         // The bands under the fog are covered by it; tiles over everything stand where they are.
         thing.foot=item.band==='standing'||item.band==='over'?[item.x+item.w/2,item.depth>0?item.depth-1:item.y+item.h/2]:undefined;
         veil(thing);
-        if(item.flash)image.setTint(0x777766).setTintMode(Phaser.TintModes.ADD);else if(image.tintMode===Phaser.TintModes.ADD)image.clearTint();
+        shade(thing);
         listed.add(id);
       });
       for(const [id,thing] of things)if(thing.group===group&&!listed.has(id)){thing.image.destroy();things.delete(id);}
@@ -215,6 +228,9 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       for(const t of things.values())if(value)t.image.anims.pause();else t.image.anims.resume();
     },
     night(light){
+      const warm=light?[1,3,5].map(i=>parseInt(light.ambient.slice(i,i+2),16)):undefined;
+      const next=warm?Math.max(0,Math.min(1,((warm[0]-warm[2])-40)/90))*Math.max(0,Math.min(1,(warm[0]-110)/80)):0;
+      if(Math.abs(next-dusk)>.02){dusk=next;for(const t of things.values())shade(t);}
       if(!scene||(!dark&&!light))return;
       dark??=createNight(scene,{night:bandDepth(7),glow:bandDepth(6)});
       // Lamps under the fog show through it in the dark, but not by day.

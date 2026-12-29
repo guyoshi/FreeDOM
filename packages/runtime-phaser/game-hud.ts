@@ -136,8 +136,8 @@ const mood=(p:HudPerson)=>(p.condition?p.condition.mood<.4:p.needs.some(n=>n.val
 export function mountHud(parent:HTMLElement,host:HudHost){
   const askRename=(id:string,current:string)=>{if(!host.rename)return;const next=prompt('Nome do morador',current);if(next!==null){host.rename(id,next);drawn='';render();}};
   const root=div('gh'),stage=div('gh-stage');root.append(stage);parent.append(root);
-  const top=div('gh-top'),bars=div('gh-bars'),card=div('gh-card'),banner=div('gh-banner'),confirm=div('gh-confirm'),layer=div('gh-layer');
-  stage.append(top,card,banner,confirm,bars,layer);
+  const top=div('gh-top'),queue=div('gh-queue'),bars=div('gh-bars'),card=div('gh-card'),banner=div('gh-banner'),confirm=div('gh-confirm'),layer=div('gh-layer');
+  stage.append(top,queue,card,banner,confirm,bars,layer);
   applyColors(root,host.colors);
   const people_=host.peopleLabel??'Personagens';
   const trades=host.skills.map(k=>[k.id,k.name,(k.icon&&k.icon in icons?k.icon:'sprout') as keyof typeof icons] as const);
@@ -582,7 +582,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(giving&&!store.inventory[giving])giving='';
     const state=JSON.stringify([screen==='shop'&&shopTab==='home'?artVersion:0,host.people().map(p=>p.points),person?host.training?.(person):0,screen==='map'?[mapView,host.map?.places().map(p=>p.id+p.x+','+p.y+p.name+p.detail)]:0,shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,bagSide,ordering,placing,orderOptions.map(o=>o.label),orderStatus,notice,store,day,date,time,host.night&&[host.night.ready(),host.night.running()],host.paused(),host.speed(),selected?.id,selected?.important,selected?.activity,Math.round((selected?.progress??0)*20),selected?.missing,taskPick,selected?.pause,selected?.tasks?.map(t=>({...t,progress:Math.round(t.progress*20)})),selected?.condition&&[Math.round(selected.condition.food*50),Math.round(selected.condition.energy*50),selected.condition.hungry,selected.condition.tired,selected.condition.starving,selected.condition.exhausted],
       screen==='settings'?settingsState():screen==='keys'?keysState():(screen==='house'||screen==='room'||decorating)&&host.houses?houseState(host.houses,person||decorating)+decorating:'',playerPrefs().uiScale,
-      screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50)),p.inventory,p.pause,p.tasks?.length]):list.length,screen==='bag'?list.find(p=>p.id===person)?.bag:0,screen==='cook'?recipeId:'',screen==='recycle'?[host.recycling?.view(person),qty]:0,marked,picked,giving,gift,giveAmount,screen==='bag'?list.find(p=>p.id===person)?.bag?.map(i=>i.locked):0]);
+      list.map(p=>[p.id,p.name,p.portrait,p.tasks?.map(t=>[t.id,t.name,t.item,t.glyph,t.left,Math.round(t.progress*20),t.stuck,t.resting])]),screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50)),p.inventory,p.pause,p.tasks?.length]):list.length,screen==='bag'?list.find(p=>p.id===person)?.bag:0,screen==='cook'?recipeId:'',screen==='recycle'?[host.recycling?.view(person),qty]:0,marked,picked,giving,gift,giveAmount,screen==='bag'?list.find(p=>p.id===person)?.bag?.map(i=>i.locked):0]);
     if(state===drawn)return;drawn=state;
     const active=document.activeElement as HTMLElement|null;
     if(active&&layer.contains(active))focusKey=active.dataset.key??active.getAttribute('aria-label')??'';
@@ -594,6 +594,20 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         speedButton('pause','Pausar',host.paused(),()=>host.togglePause()),
         speedButton('play','Velocidade normal',!host.paused()&&host.speed()===0,()=>host.setSpeed(0)),
         speedButton('fast','Velocidade rápida',!host.paused()&&host.speed()===1,()=>host.setSpeed(1))));
+    // Everyone's queue at a glance, under the money: portrait on the left, task balls
+    // beside it in a column, first task on top; when it ends the ones below move up.
+    // A + under the balls queues one more; with the queue full the + is gone. A resident
+    // with nothing left to do leaves the menu. No words: pictures and the X only.
+    const queued=list.filter(p=>p.tasks?.length);
+    queue.hidden=!queued.length||!!screen||!!ordering||!!giving||!!placing;
+    queue.replaceChildren(...queued.map(p=>div('gh-queue-row',
+      button('gh-queue-face',p.name,()=>{host.select(p.id);render();},face(p,44)),
+      div('gh-queue-balls',
+        ...p.tasks!.map((t,i)=>div('gh-queue-task'+(i?'':' now')+(t.stuck&&!i?' stuck':''),
+          span('gh-queue-art',t.item?itemArt(t.item):icon(t.glyph??'check',24,'var(--gk-good-dark)')),
+          ...(t.left&&t.left>1?[span('gh-queue-n',String(t.left))]:[]),
+          button('gh-queue-x','Cancelar: '+t.name,()=>guard(()=>host.tasks!.cancel(p.id,t.id)),icon('close',12,'#c0392b')))),
+        ...(p.tasks!.length<(p.slots??3)?[button('gh-queue-add','Nova ordem para '+p.name,()=>order(p.id),icon('plus',22))]:[])))));
     bars.className='gh-bars'+(ordering?' dim':'');
     bars.replaceChildren(
       div('gh-group left',((b)=>{b.classList.toggle('gh-has-points',list.some(p=>p.points));return b;})(roundButton('people',people_,()=>open('people'),String(list.length))),roundButton('bag','Inventário',()=>open('inventory')),roundButton('map','Mapa',host.map?()=>open('map'):undefined)),

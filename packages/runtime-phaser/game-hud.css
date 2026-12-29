@@ -5,6 +5,23 @@ body.playing:has(.gh) header:hover{opacity:1}
 body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:not([hidden])) header{display:none}
 .gh-money{position:absolute;left:20px;top:18px;display:flex;gap:34px;padding:10px 20px;background:var(--gk-panel);border:3px solid var(--gk-ink);border-radius:999px;font:800 18px Nunito,sans-serif;pointer-events:auto}
 .gh-coin{display:flex;gap:8px;align-items:center}
+/* Queues under the money: portrait, then task balls in a column, first on top. */
+.gh-queue{position:absolute;left:20px;top:82px;z-index:54;display:flex;flex-direction:column;gap:8px;pointer-events:auto}
+.gh-queue[hidden]{display:none}
+.gh-queue-row{display:flex;gap:8px;align-items:flex-start}
+.gh .gh-queue-face{width:48px;height:48px;padding:0;border:3px solid var(--gk-ink);border-radius:50%;background:var(--gk-panel);display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+.gh-queue-face .gh-face{border:0}
+.gh-queue-balls{display:flex;flex-direction:column;gap:5px}
+.gh-queue-task{position:relative;width:44px;height:44px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;background:#fff;border:3px solid var(--gk-ink);border-radius:50%}
+.gh-queue-task.now{border-color:#3fa85a;box-shadow:0 0 0 3px #3fa85a44}
+.gh-queue-task.stuck{border-color:#e7433a}
+.gh-queue-art{display:flex;pointer-events:none}
+.gh-queue-art .gh-item-art{width:26px;height:26px}
+.gh-queue-n{position:absolute;left:-4px;bottom:-4px;min-width:18px;height:18px;padding:0 3px;box-sizing:border-box;border-radius:9px;background:var(--gk-ink);color:#fff;font:900 12px/18px Nunito,sans-serif;text-align:center}
+.gh .gh-queue-x{position:absolute;right:-7px;top:-7px;width:20px;height:20px;padding:0;border:2px solid var(--gk-ink);border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.gh .gh-queue-x:hover{background:#f6c6c0}
+.gh .gh-queue-add{width:44px;height:44px;padding:0;border:3px dashed var(--gk-ink);border-radius:50%;background:#efe6cf;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.gh .gh-queue-add:hover{background:var(--gk-accent)}
 .gh-clock{position:absolute;right:20px;top:18px;display:flex;gap:14px;align-items:center;padding:6px 8px 6px 20px;background:var(--gk-panel);border:3px solid var(--gk-ink);border-radius:999px;font:800 18px Nunito,sans-serif;white-space:nowrap;pointer-events:auto}
 .gh .gh-speed{width:44px;height:44px;border-radius:50%;border:2px solid var(--gk-ink);background:#fff;display:flex;align-items:center;justify-content:center}
 .gh .gh-speed.on{background:var(--gk-accent)}

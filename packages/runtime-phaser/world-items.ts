@@ -12,6 +12,7 @@ export type WorldItem={key:string;band:Band;
   alpha?:number;
   /** Frames of the same sheet that the screen plays by itself. */ play?:{frames:readonly (readonly [number,number,number,number])[];fps:number};
   flip?:boolean;/** Lit up for a moment. */ flash?:boolean;
+  /** Extra dusk shading on the sprite itself: a body darkens, a tree canopy keeps the last light on top. */ dusk?:'body'|'canopy';
   /** Tall scenery (a tree): rooted outside closed fog, its top draws over the fog where the
    *  canopy reaches into it; rooted inside, the fog hides it like everything else. */ canopy?:boolean;
   /** Turned round a point of the map, in radians. */ angle?:number;pivot?:readonly [number,number];
