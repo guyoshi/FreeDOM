@@ -25,7 +25,8 @@ export const placementSchema=z.strictObject({
 });
 export const placedSchema=z.array(z.strictObject({
   id,mapId:id,item:id,x:z.number().int().min(0),y:z.number().int().min(0),
-  stage:z.number().int().min(0),remaining:z.number().int().min(1).optional()
+  stage:z.number().int().min(0),remaining:z.number().int().min(1).optional(),
+  /** Grown with fertilizer: the harvest is bigger. */ rich:z.literal(true).optional()
 })).max(100000);
 export type Placed=z.infer<typeof placedSchema>[number];
 export type Placement=z.infer<typeof placementSchema>;
@@ -62,7 +63,16 @@ export function validatePlacements(project:Project,rules?:Rules){
     if(!items.some(i=>i.id===def.fruit!.item))throw Error('Item de recurso renovável ausente: '+def.fruit.item);
     if(rules&&!rules.objectTypes.find(t=>t.id===def.interactionType)?.interactions.some(a=>a.fruitHarvest))throw Error('Interação de colheita ausente: '+pack.id+':'+def.id);
   }
-  if(rules&&project.economy)for(const f of rules.fishing??[])if(!items.some(i=>i.id===f.item))throw Error('Peixe do catálogo ausente: '+f.item);
+  if(rules&&project.economy)for(const f of [...rules.fishing??[],...rules.fishingSpots?.species??[]])if(!items.some(i=>i.id===f.item))throw Error('Peixe do catálogo ausente: '+f.item);
+  if(project.economy){
+    const need=(where:string,...ids:(string|undefined)[])=>{for(const id of ids)if(id&&!items.some(i=>i.id===id))throw Error('Item ausente em '+where+': '+id);};
+    need('adubo',project.economy.fertilizer?.item);need('desgaste',rules?.wear?.repair.item);
+    for(const b of project.economy.buildings??[])for(const r of b.recycle?.items??[]){
+      need(b.name,r.item,...r.gives.map(g=>g.item));
+      if(r.money&&!project.economy.currencies.some(c=>c.id===r.money!.currency))throw Error('Moeda ausente em '+b.name+': '+r.money.currency);
+    }
+    for(const t of rules?.objectTypes??[])for(const a of t.interactions)need(t.label,...(a.finds??[]).map(f=>f.item));
+  }
   const validPlot=(ref:{item:string;stage:number})=>!!items.find(i=>i.id===ref.item)?.placement?.stages[ref.stage];
   const prep=project.economy?.groundPreparation;
   if(prep&&(!items.find(i=>i.id===prep.item)?.placement?.stages[0]?.advanceOn))throw Error('Preparo de solo inválido.');

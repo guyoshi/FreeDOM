@@ -21,6 +21,8 @@ export const economySchema=z.strictObject({
   groundPreparation:z.strictObject({item:id,label:z.string().min(1).max(40),materials:z.array(z.string().min(1)).min(1).max(100)}).optional(),
   /** Ground cover that has to be cut before digging; cutting uses the placement of `item`. */
   groundClearing:z.strictObject({item:id,label:z.string().min(1).max(40),materials:z.array(z.string().min(1)).min(1).max(100)}).optional(),
+  /** Used up by whoever waters a crop with it in the bag: the crop grows in `time` percent of the wait and yields `extra` percent more. */
+  fertilizer:z.strictObject({item:id,time:z.number().int().min(1).max(100),extra:z.number().int().min(0).max(500)}).optional(),
   inventory:containerSchema,warehouse:containerSchema,
   buildings:z.array(buildingSchema).max(200).optional(),
   /** Ground the player paints in play (paths, tall grass), cell by cell. */

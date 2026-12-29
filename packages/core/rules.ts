@@ -3,11 +3,19 @@ import * as z from 'zod';
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/),int=z.number().int();
 const unique=<T extends {id:string}>(list:T[])=>new Set(list.map(x=>x.id)).size===list.length;
 const stack=z.strictObject({item:id,count:int.min(1).max(9999)});
+/** One line of a catch table. Without `in` or `hours` it bites anywhere, at any time. */
+const speciesSchema=z.strictObject({item:id,weight:int.min(1).max(10000),
+  /** Ground materials (`pack:material`) of the water it lives in. */ in:z.array(z.string().regex(/^[\w-]+:[\w-]+$/)).min(1).max(16).optional(),
+  /** Hours of the day it bites, [from, to); may cross midnight. */ hours:z.tuple([z.number().min(0).max(24),z.number().min(0).max(24)]).optional()});
 export const interactionSchema=z.strictObject({
   id,label:z.string().min(1),work:int.min(1).max(10000),skill:id.optional(),
   requires:z.array(stack).max(20).default([]),gives:z.array(stack).max(20).default([]),
   /** Keep rewards on the worker instead of depositing automatically in shared stock. */
   givesTo:z.enum(['agent','warehouse']).optional(),
+  /** What may also turn up now and then: each one is rolled on its own, in percent. Skipped when the bag is full. */
+  finds:z.array(z.strictObject({item:id,count:int.min(1).max(999),chance:int.min(1).max(100)})).max(12).optional(),
+  /** Mends every worn tool in the worker's bag at once; the price comes from `rules.wear`. */
+  repairs:z.literal(true).optional(),
   effects:z.array(z.strictObject({attribute:id,delta:int})).max(20).default([]),
   cooldown:int.min(0).max(100000).default(0),
   /** The object is used up and leaves the map. */
@@ -35,11 +43,13 @@ export const rulesSchema=z.strictObject({
   recipeSlots:int.min(1).max(200).optional(),
   /** Item a character must carry in its own bag to do an interaction (by interaction id; fishing is "pescar"). */
   tools:z.record(id,id).optional(),
+  /** Tools wear out slowly and never break: after `uses` jobs the work goes at `pace` percent until mended for `repair` each. */
+  wear:z.strictObject({uses:int.min(1).max(100000),pace:int.min(10).max(100),repair:stack}).optional(),
   /** Weighted species per cast; absent retains the original generic catch. */
-  fishing:z.array(z.strictObject({item:id,weight:int.min(1).max(10000)})).min(1).max(100).optional(),
+  fishing:z.array(speciesSchema).min(1).max(100).optional(),
   /** Places marked on the water where a cast never comes up empty, with its own catch table. */
   bait:z.strictObject({item:id,/** Catches that a baited hook gets a second try at. */ common:z.array(id).min(1).max(32)}).optional(),
-  fishingSpots:z.strictObject({count:int.min(1).max(64),species:z.array(z.strictObject({item:id,weight:int.min(1).max(10000)})).min(1).max(100)}).optional(),
+  fishingSpots:z.strictObject({count:int.min(1).max(64),species:z.array(speciesSchema).min(1).max(100)}).optional(),
   /** Food transferred to the bag is available for autonomous consumption unless manually reserved. */
   freeBagFood:z.boolean().optional(),
   /** Turns on hunger, tiredness, mood and trust: which attributes they are, where to rest and what can be eaten. */

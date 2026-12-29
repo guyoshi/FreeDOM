@@ -7,8 +7,8 @@ import {actHouse,houseCatalog,readHouses,itemOf,newHouse,noHouses,HOUSE_PATH,buy
 import type {HouseAction,Houses} from './houses.ts';
 import {campProps,visitDue,visitOver,visitsSchema} from './visit.ts';
 import type {Visitors,Visits} from './visit.ts';
-import {areaCells,baseOf,solidOf,buildSchema,doorOf,missingFor,withBuilds,BUILD_RATES,BUILD_SKILL} from './construction.ts';
-import type {Build,Building} from './construction.ts';
+import {areaCells,baseOf,solidOf,buildSchema,recyclingSchema,doorOf,missingFor,withBuilds,BUILD_RATES,BUILD_SKILL} from './construction.ts';
+import type {Build,Building,Recycling} from './construction.ts';
 import {curveSamples} from './organic-border.ts';
 import {hammerSprite} from './construction-art.ts';
 import {Simulation} from './simulation.ts';
@@ -70,7 +70,7 @@ export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order'
 const isDish=(i:{id:string})=>i.id.startsWith('receita');
 /** How long a campfire glows after it goes out, in turns of the game. */
 const EMBER_BEATS=200;
-export type GameSave={schemaVersion:1;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;gathering?:GatherJobs;away?:string[];visits?:Visits;houses?:Houses;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;gathering?:GatherJobs;away?:string[];visits?:Visits;houses?:Houses;recycling?:Recycling;bonds?:Bonds;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 /** Scenery that counts as a flower or mushroom. */
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
@@ -97,6 +97,7 @@ export class Game{
   private progress:Progress={xp:0,done:{}};
   private marks:{id:string;mapId:string;x:number;y:number}[]=[];
   private raised=new Set<string>();
+  private recycling:Recycling={};
   /** A level reached between turns, told on the next one. */
   private pendingLevel=0;
   private houses=noHouses();
@@ -179,6 +180,7 @@ export class Game{
       }
       this.builds=buildSchema.array().max(10000).parse(saved.builds??[]);
       if(saved.houses)this.houses=readHouses(saved.houses,this.houseCatalog.items);
+      if(saved.recycling)this.recycling=recyclingSchema.parse(saved.recycling);
       for(const b of this.builds)if(!this.blueprint(b.building)||!this.allMaps().some(m=>m.id===b.mapId))throw Error('Obra inválida no save.');
       if(saved.player&&this.definition(saved.player))this.playerId=saved.player;
       const c=saved.clock;
@@ -409,6 +411,7 @@ export class Game{
     const talents=this.project.settings?.training?.talents??{};
     sim.talents=Object.fromEntries(view.scene.entities.flatMap(e=>{const t=talents[e.model??e.id]??talents[e.id];return t?[[e.id,t]]:[];}));
     sim.hotspot=cell=>this.fishingSpots(mapId).some(p=>p.x===cell.x&&p.y===cell.y);
+    sim.waters=cell=>({water:view.scene.materials?.[cell.y*view.scene.width+cell.x],hour:this.hour});
     sim.fruit=(id,commit)=>this.orchard.harvest(this.changed(this.allMaps().find(m=>m.id===mapId)!),id,commit);
     sim.foods=Object.fromEntries((this.project.economy?.items??[]).filter(i=>i.eat).map(i=>[i.id,i.eat!]));if(!this.observer)sim.manual.add(this.playerId);
     if(saved===undefined)for(const r of this.members(mapId))if(this.carried[r.id])sim.setAgent(r.id,this.carried[r.id]);
@@ -881,6 +884,7 @@ export class Game{
     this.orchard.sync([this.map]);
     if(this.finished){this.finished=false;this.remap();}
     this.takeUsed(events);
+    this.recycle(events);
     this.liveNature(events);
     this.beat++;
     this.gatherTick(events);
@@ -1229,6 +1233,52 @@ export class Game{
       spend:(item,count)=>{const mine=Math.min(count,store.inventory[item]??0);store.inventory[item]=(store.inventory[item]??0)-mine;if(count>mine)store.warehouse[item]-=count-mine;}},catalog);
     this.remap();
   }
+  /** Used things go one by one through every recycling building; what comes out goes to the warehouse and the money to the till. */
+  private recycle(events:GameEvent[]){
+    const store=this.store;if(!store||!this.project.economy?.buildings?.some(b=>b.recycle))return;
+    const done=new Set(events.flatMap(e=>e.type==='order.done'?[e.seq]:[]));
+    if(done.size)for(const o of this.sim.state().orders){
+      const input=o.input,who=o.assignee??o.input.agentId;if(!done.has(o.seq)||input.kind!=='interact'||!input.objectId.startsWith('tag-p-')||!who)continue;
+      const site=input.objectId.slice(6),rules=this.recycler(site);if(!rules)continue;
+      const bag=this.sim.state().agents[who]?.inventory??{};
+      for(const i of rules.items)if(!i.byHand&&bag[i.item]>0){this.queueWaste(site,i.item,bag[i.item]);this.sim.changeItem(who,i.item,-bag[i.item]);}
+    }
+    const hour=(this.clock?.dayLengthMs??(this.project.routine??defaultRoutine).dayLengthMs)/24;
+    for(const [site,job] of Object.entries(this.recycling)){
+      const rules=this.recycler(site),item=Object.keys(job.queue)[0],rule=rules?.items.find(i=>i.item===item);
+      if(!rules||!rule){if(item)delete job.queue[item];if(!rules||!Object.keys(job.queue).length)delete this.recycling[site];continue;}
+      job.progress=Math.min(1,job.progress+TICK_MS/(hour*rules.hours));
+      if(job.progress<1)continue;
+      // No room for what comes out: it waits, finished, until there is.
+      const after={...store.warehouse};
+      if(!rule.gives.every(g=>{const ok=accepts(after,this.warehouseSlots(),g.item);after[g.item]=(after[g.item]??0)+g.count;return ok;}))continue;
+      for(const g of rule.gives)store.warehouse[g.item]=(store.warehouse[g.item]??0)+g.count;
+      if(rule.money)store.money[rule.money.currency]=(store.money[rule.money.currency]??0)+rule.money.amount;
+      job.progress=0;if(--job.queue[item]<=0)delete job.queue[item];
+      if(!Object.keys(job.queue).length)delete this.recycling[site];
+    }
+  }
+  private recycler(site:string){const b=this.builds.find(b=>b.id===site&&b.done);return b&&this.blueprint(b.building)?.recycle;}
+  private queueWaste(site:string,item:string,count:number){const job=this.recycling[site]??={queue:{},progress:0};job.queue[item]=(job.queue[item]??0)+count;}
+  /** Whether a resident has anything to leave there. */
+  hasWaste(site:string,agentId:string){const bag=this.sim.state().agents[agentId]?.inventory??{};return !!this.recycler(site)?.items.some(i=>!i.byHand&&bag[i.item]>0);}
+  /** The recycling screen: what can go in, what is waiting and how far the current piece is. */
+  recyclingView(site:string){
+    const rules=this.recycler(site),store=this.store;if(!rules||!store)return undefined;
+    const job=this.recycling[site],now=job&&Object.keys(job.queue)[0];
+    return {items:rules.items.map(i=>({...i,have:(store.inventory[i.item]??0)+(store.warehouse[i.item]??0),waiting:job?.queue[i.item]??0})),
+      now,progress:job?.progress??0,full:!!job&&job.progress>=1};
+  }
+  /** Puts items in, from the inventory first and then the warehouse. */
+  recycleItem(site:string,item:string,count:number){
+    const rules=this.recycler(site),store=this.store;
+    if(!rules?.items.some(i=>i.item===item)||!store)throw Error('Isto não pode ser reciclado.');
+    const own=store.inventory[item]??0,kept=store.warehouse[item]??0;
+    if(!Number.isInteger(count)||count<1||count>own+kept)throw Error('Quantidade inválida: '+item);
+    const mine=Math.min(count,own);
+    for(const [side,n] of [['inventory',mine],['warehouse',count-mine]] as const)if(n){if(store[side][item]===n)delete store[side][item];else store[side][item]-=n;}
+    this.queueWaste(site,item,count);
+  }
   /** Everything being built or built on this map, for the screen. */
   buildSites(){
     return this.builds.filter(b=>b.mapId===this.mapId).map(b=>{
@@ -1381,7 +1431,7 @@ export class Game{
   private supplyFruit(){
     if(!this.project.settings?.harvest)return;
     const dawn=this.project.settings.sky?.dawn??6,shelter=this.project.settings.start?.shelter;
-    this.orchard.supply({residents:this.population(),
+    this.orchard.supply({residents:this.population(),planted:id=>this.planted.some(p=>p.id===id),
       period:Math.floor((this.day*24+this.hour-dawn)/24),
       ticksPerDay:(this.clock?.dayLengthMs??(this.project.routine??defaultRoutine).dayLengthMs)/TICK_MS,
       maps:()=>this.allMaps().map(m=>this.changed(m)),
@@ -1792,7 +1842,7 @@ export class Game{
   }
   private removePlaced(p:Placed){
     const s=stageOf(this.project.economy,p),restore=s?.restorePlot;
-    if(restore){p.item=restore.item;p.stage=restore.stage;delete p.remaining;}
+    if(restore){p.item=restore.item;p.stage=restore.stage;delete p.remaining;delete p.rich;}
     else this.planted=this.planted.filter(x=>x!==p);
   }
   playerCollect(at:Point):boolean{
@@ -1801,7 +1851,7 @@ export class Game{
     const action=this.placementActions(p.id).find(x=>x.id===stage.playerAction);
     if(!action||action.id!==stage.removeOn||action.requires.length)return false;
     const next={...store.inventory};
-    for(const g of action.gives){if(!accepts(next,economy.inventory.slots,g.item))throw Error('O inventário está cheio.');next[g.item]=(next[g.item]??0)+g.count;}
+    for(const g of action.gives){if(!accepts(next,economy.inventory.slots,g.item))throw Error('O inventário está cheio.');next[g.item]=(next[g.item]??0)+g.count+(p.rich?Math.ceil(g.count*(economy.fertilizer?.extra??0)/100):0);}
     store.inventory=next;this.removePlaced(p);this.remap();return true;
   }
   private advancePlacements(events:GameEvent[]){
@@ -1825,13 +1875,22 @@ export class Game{
       const s=p&&stageOf(this.project.economy,p);
       if(!p||!s)continue;
       if(input.interaction===s.removeOn){
+        const bonus=p.rich&&this.project.economy?.fertilizer?.extra,who=o.assignee??o.input.agentId;
+        if(bonus&&who)for(const g of this.rules.objectTypes.find(t=>t.id===s.objectType)?.interactions.find(a=>a.id===input.interaction)?.gives??[]){
+          const count=Math.ceil(g.count*bonus/100);this.sim.changeItem(who,g.item,count);
+          events.push({type:'items.collected',entityId:who,at:{x:p.x,y:p.y},items:[{item:g.item,count}]});
+        }
         if(p.item===this.project.economy?.groundClearing?.item){const map=this.allMaps().find(m=>m.id===p.mapId)!;const cell=p.y*map.width+p.x;
           // Grass the player planted costs nothing, so cutting it yields nothing either.
           if(this.painted[p.mapId]?.[cell]){delete this.painted[p.mapId][cell];this.planted=this.planted.filter(x=>x!==p);changed=true;continue;}
           (this.cleared[p.mapId]??=[]).push(cell);}
         this.removePlaced(p);changed=true;
       }
-      else if(input.interaction===s.advanceOn&&p.remaining===undefined){if(s.waitTicks===0)p.stage++;else p.remaining=s.waitTicks;changed=true;}
+      else if(input.interaction===s.advanceOn&&p.remaining===undefined){
+        const feed=this.project.economy?.fertilizer,who=o.assignee??o.input.agentId;let wait=s.waitTicks;
+        if(feed&&wait&&this.project.economy?.items.find(i=>i.id===p.item)?.category==='seed'&&who&&this.sim.state().agents[who]?.inventory[feed.item]&&!p.rich){this.sim.changeItem(who,feed.item,-1);p.rich=true;}
+        if(feed&&wait&&p.rich)wait=Math.max(1,Math.round(wait*feed.time/100));
+        if(!wait)p.stage++;else p.remaining=wait;changed=true;}
     }
     // A configured stage starts once, using the same persisted growth timer as manual work.
     // Weather is simulation state, not the presentation particles. Covered maps stay dry.
@@ -2047,5 +2106,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp?{progress:structuredClone(this.progress)}:{}),...(Object.keys(this.gathering).length?{gathering:structuredClone(this.gathering)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();return {schemaVersion:1,...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp?{progress:structuredClone(this.progress)}:{}),...(Object.keys(this.gathering).length?{gathering:structuredClone(this.gathering)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{hour:this.hour,residents:structuredClone(this.carried)}:{}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

@@ -69,4 +69,9 @@ export function catchSpecies(seq:number,cast:number,agent:string,species?:readon
   for(const s of species){if(n<s.weight)return s.item;n-=s.weight;}
   return species[0].item;
 }
+/** Which lines of a catch table bite in this water at this hour. A map without named waters has them all. */
+export function biting<T extends {in?:string[];hours?:[number,number]}>(species:readonly T[]|undefined,water:string|undefined,hour:number){
+  const now=([from,to]:[number,number])=>from<=to?hour>=from&&hour<to:hour>=from||hour<to;
+  return species?.filter(s=>(!s.in||!water||s.in.includes(water))&&(!s.hours||now(s.hours)));
+}
 export type FishingPhase={phase:'cast'|'wait'|'reel';t:number;water:Point;item:string};

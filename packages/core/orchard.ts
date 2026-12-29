@@ -8,7 +8,8 @@ const saveSchema=z.strictObject({tick:z.number().int().min(0),trees:z.record(z.s
 /** A slot with no fruit coming: the managed supply has not picked it. */
 const NEVER=Number.MAX_SAFE_INTEGER;
 /** Everything the managed supply needs to know about the island now. */
-export type Supply={residents:number;/** Counts dawns. */ period:number;ticksPerDay:number;maps:()=>Scene[];anchors:(map:string)=>readonly Point[]};
+export type Supply={residents:number;/** Counts dawns. */ period:number;ticksPerDay:number;maps:()=>Scene[];anchors:(map:string)=>readonly Point[];
+  /** A tree the player planted: it bears before the wild ones close to home. */ planted?:(id:string)=>boolean};
 export type OrchardSave=z.infer<typeof saveSchema>;
 type FruitVisual={i:number;x:number;y:number;size:number;image:string;ripe:boolean};
 /** Stable pseudo-random 0..1 from a string, so each tree and slot keeps its own rhythm. */
@@ -53,7 +54,7 @@ export class Orchard{
     const free=maps.flatMap(map=>{
       const anchors=s.anchors(map.id);
       return this.entries(map).filter(e=>!rest[e.key]&&this.state.trees[e.key]?.every(t=>t===NEVER)).map(e=>({...e,
-        near:anchors.some(a=>Math.max(Math.abs(a.x-e.p.x),Math.abs(a.y-e.p.y))<=rule.nearRadius),order:jitter(e.key+'@'+s.period)}));
+        near:anchors.some(a=>Math.max(Math.abs(a.x-e.p.x),Math.abs(a.y-e.p.y))<=rule.nearRadius),order:jitter(e.key+'@'+s.period)-(s.planted?.(e.p.id)?1:0)}));
     }).sort((a,b)=>a.order-b.order||(a.key<b.key?-1:1));
     const near=free.filter(e=>e.near),far=free.filter(e=>!e.near);
     const picked=near.splice(0,Math.ceil(want*rule.nearShare/rule.perTree));

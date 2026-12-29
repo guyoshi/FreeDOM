@@ -379,7 +379,7 @@ export function simView(app:App):Node[]{
       return {x:w.x,y:w.y,crab:sheetOf(doc.project.settings?.shoreArt?.crab),image:set&&imageOf({image:set.src}),source:[(def?.x??0)*size,(def?.y??0)*size,size,size] as [number,number,number,number]};
     }));
   };
-  const draw=(seconds=0,force=true)=>{crabsAtDawn();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),/* The whole opening, sea and camp, happens at night; afterwards the sky dawns into the game's hour. */light=intro?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow();if(!sea)rainNow();if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,light,playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
+  const draw=(seconds=0,force=true)=>{crabsAtDawn();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),/* The whole opening, sea and camp, happens at night; afterwards the sky dawns into the game's hour. */light=intro?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow();if(!sea)rainNow();if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?Math.round(parseInt(light.slice(1,3),16)/32):'',playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
     repaint++;surfaceMark.reset();aboveMark.reset();
     const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[...plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined),names:false,overheads:false,selected,held:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,sun:doc.project.settings?.sky?.dayNight&&!intro?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
   let ambient='',repaint=0;
@@ -534,7 +534,7 @@ export function simView(app:App):Node[]{
   const itemIcon=(id:string)=>authoredItem(id)?.icon??fishArt(id)?.icon??({madeira:'🪵',pedra:'🪨',planta:'🌿'} as Record<string,string>)[id]??'📦';
   const itemView=(id:string)=>({name:itemName(id),icon:itemIcon(id),image:authoredItem(id)?.image??fishArt(id)?.image});
   const bagOf=(id:string)=>Object.entries(game!.sim.state().agents[id]?.inventory??{}).filter(x=>x[1]>0)
-    .map(([item,count])=>({id:item,...itemView(item),locked:game!.sim.state().agents[id]?.locked?.[item]??0,count}));
+    .map(([item,count])=>({id:item,...itemView(item),wear:game!.sim.wearOf(id)[item],locked:game!.sim.state().agents[id]?.locked?.[item]??0,count}));
   const handle=async(events:GameEvent[])=>{
     for(const e of events){
       if(e.type==='region.entered'){log.push(`entrou em ${e.regionId}`);if(e.eventId)await run(e.eventId,e.regionId);}
@@ -558,6 +558,7 @@ export function simView(app:App):Node[]{
         if(who){need.add(who,[{item:'need:bag',count:1}]);sounds.play('falta',400);}}
       else if(e.type==='level.up')log.push('Chegou ao nível '+e.level);
       else if(e.type==='gather.ended'){const line=(names().get(e.entityId)??e.entityId)+' parou: '+e.reason;log.push(line);app.message(line);}
+      else if(e.type==='tool.worn'){const text=(names().get(e.entityId)??e.entityId)+' precisa consertar: '+itemName(e.item).toLowerCase();log.push(text);app.message(text);}
       else if(e.type==='cook.burnt'){sounds.play('escapou');log.push((names().get(e.entityId)??e.entityId)+' queimou o prato');}
       else if(e.type==='fish.missed'){fx.missed(e.entityId);sounds.play('escapou');log.push('o peixe escapou');}
     }
@@ -788,7 +789,11 @@ export function simView(app:App):Node[]{
   /** What the character being ordered could do at this cell. A new kind of order adds its label here. */
   const actionAt=(p:{x:number;y:number}):string=>{
     const g=game!,site=g.buildAt(p);
-    if(site)return g.buildSites().find(s=>s.id===site)?.done?'':'🔨 Construir';
+    if(site){
+      const at=g.buildSites().find(s=>s.id===site);if(!at?.done)return '🔨 Construir';
+      const uses=g.actionsAt('tag-p-'+site);
+      return at.building.recycle?'♻️ Reciclar':uses.some(a=>a.recipe)?station(uses).glyph+' '+station(uses).verb:'';
+    }
     const placed=g.placementAt(p);
     if(placed)return g.placementActions(placed.id).some(a=>a.recipe)?station(g.placementActions(placed.id)).glyph+' '+station(g.placementActions(placed.id)).verb:g.placementActions(placed.id).map(a=>a.label).join(' · ')||(g.placementStatus(placed.id)??'');
     if(isWater(g.map,p))return '🎣 Pescar';
@@ -852,14 +857,30 @@ export function simView(app:App):Node[]{
       recipes:actions.filter(a=>a.recipe).map(a=>({...itemView(a.gives[0]?.item??''),id:a.id,label:a.label,
         needs:a.requires.map(r=>({...itemView(r.item),have:bag[r.item]??0,count:r.count})),run:order(a.id)}))});
     // Making is chosen first; the station's other actions never sit inside the book.
-    const others=actions.filter(a=>!a.recipe).map(a=>({label:a.label,run:order(a.id)}));
-    if(others.length)hud!.chooseOrderActions([{label:words.verb,run:book},...others],'');else book();
+    const worn=g.sim.mendable(ordering);
+    const others=actions.filter(a=>!a.recipe&&(!a.repairs||worn.length)).map((a):OrderOption=>({label:a.label,run:order(a.id),...(a.repairs?{tool:worn[0],count:worn.length}:{})}));
+    if(others.length)hud!.chooseOrderActions([{label:words.verb,run:book,...(others.every(o=>o.tool)?{glyph:'hammer' as const}:{})},...others],'');else book();
+  };
+  const finish=(fn:()=>unknown)=>()=>{fn();sounds.play('ordem');hud?.finishOrder();update();};
+  /** A finished bench, kiln or recycling centre was clicked: true when there was something to do there. */
+  const useBuilding=(site:string,at:ReturnType<Game['buildSites']>[number],cell:Point,who:string):boolean=>{
+    const g=game!,id='tag-p-'+site,uses=g.actionsAt(id);if(!hud)return false;
+    if(at.building.recycle){
+      // A resident with rubbish in the bag takes it there; otherwise the player opens it.
+      const leave=uses.find(a=>!a.recipe);
+      if(who&&leave&&g.hasWaste(site,who)){release();try{finish(()=>g.orderPlacement(who,id,leave.id))();selected=who;log.push((names().get(who)??who)+' vai levar o lixo');}catch(err){app.message(err);}}
+      else{release();hud.show('recycle',site);}
+      return true;
+    }
+    if(!uses.some(a=>a.recipe))return false;
+    const start=(person:string)=>{hud!.startOrder(person);area={a:cell,b:cell};openBook(person,id,uses,finish);};
+    if(who)start(who);else{release();hud.choosePerson('Quem vai '+station(uses).verb.toLowerCase()+'?','Escolher',start);}
+    return true;
   };
   const showActions=(ordering:string,a:Point,b:Point)=>{
     const g=game!,single=key(a)===key(b),id=g.objectAt(b),options:OrderOption[]=[];
     /** The picture of a choice: the tool that does it, or a basket for what is picked by hand. */
     const look=(use:string):Partial<OrderOption>=>{const tool=doc.rules.tools?.[use];return tool?{tool}:use==='coletavel'||use==='recolher'||use==='colher-fruta'?{glyph:'basket'}:{};};
-    const finish=(fn:()=>unknown)=>()=>{fn();sounds.play('ordem');hud?.finishOrder();update();};
     try{
       // A click on open water goes straight to fishing.
       if(single&&!id&&isWater(g.map,b)){release();g.fish(ordering,b);sounds.play('ordem');selected=ordering;log.push((names().get(ordering)??ordering)+' vai pescar');hud?.finishOrder();update();hud?.update();return;}
@@ -923,7 +944,7 @@ export function simView(app:App):Node[]{
       const at=g.buildSites().find(s=>s.id===site)!,builder=hud?.orderAgent()??g.attending??'';
       if(at.done){if((at.building.house||at.building.shelter)&&builder&&g.houseView(site).house.owner===builder){release();try{g.goHome(builder);sounds.play('ordem');log.push((names().get(builder)??builder)+' vai para casa');}catch(err){app.message(err);}update();}else if(at.building.house){const house=g.houseView(site).house,asked=hud?.orderAgent();
         if(asked&&!house.owner)hud!.offerHouse(site,asked);
-        else{if(asked&&house.owner)app.message(new Error('Esta casa já tem morador.'));hud?.show('house',site);}}else if(at.building.shelter){release();hud?.show('shelter',site);}else if(at.building.opens)hud?.show(at.building.opens);return;}
+        else{if(asked&&house.owner)app.message(new Error('Esta casa já tem morador.'));hud?.show('house',site);}}else if(at.building.shelter){release();hud?.show('shelter',site);}else if(at.building.opens)hud?.show(at.building.opens);else if(useBuilding(site,at,p,builder&&(g.observer||builder!==g.playerId)?builder:'')){update();hud?.update();draw();}return;}
       hud?.build?.focus(site);
       if(builder&&(g.observer||builder!==g.playerId)){
         release();try{g.assignBuilder(site,builder);sounds.play('ordem');log.push((names().get(builder)??builder)+' vai construir');}catch(err){app.message(err);}
@@ -1044,6 +1065,7 @@ export function simView(app:App):Node[]{
       lock:(id,item,on)=>game!.lockItem(id,item,on),
       tools:Object.values(doc.rules.tools??{}),
       eat:(id,item)=>game!.eat(id,item),
+      recycling:{view:site=>game!.recyclingView(site),put:(site,item,count)=>{game!.recycleItem(site,item,count);sounds.play('colocar');update();}},
       transfer:(from,moves)=>game!.transferItems(from,moves),sell:(from,item,count)=>game!.sellItem(from,item,count),
       money:(currency,delta)=>{const own=picked&&delta>0;picked=false;sounds.play(own?'concha-pegar':`${currency==='shells'?'concha':'moeda'}-${delta>0?'ganha':'gasta'}`);},
       usedIn:item=>doc.rules.objectTypes.filter(t=>t.interactions.some(a=>a.requires.some(r=>r.item===item))).map(t=>t.label),

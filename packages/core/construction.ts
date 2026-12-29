@@ -25,6 +25,13 @@ export const buildingSchema=z.strictObject({
   pack:id,prop:id,
   /** Screen opened by clicking the finished building. */
   opens:z.enum(['warehouse']).optional(),
+  /** Turns these items into others and into money by itself, one at a time, with nobody working there. */
+  recycle:z.strictObject({
+    /** Game hours each unit takes. */ hours:z.number().min(.01).max(48),
+    items:z.array(z.strictObject({item:id,gives:z.array(z.strictObject({item:id,count:int.min(1).max(99)})).max(4),
+      money:z.strictObject({currency:id,amount:int.min(1).max(999)}).optional(),
+      /** Only the player puts it in; a resident sent there keeps it. */ byHand:z.literal(true).optional()})).min(1).max(100)
+  }).optional(),
   /** A resident's house: drawn from its own choices, with a yard around it. */
   house:z.literal(true).optional(),
   /** A one-resident shelter (a tent): its owner goes in through the front to rest; `inside` is the picture shown when clicked. Not offered in the build menu. */
@@ -37,6 +44,9 @@ export const buildSchema=z.strictObject({
   progress:z.number().min(0),total:z.number().min(1),
   paid:z.boolean(),done:z.boolean()
 });
+/** What each recycling building still has to go through, by site. */
+export const recyclingSchema=z.record(z.string(),z.strictObject({queue:z.record(id,int.min(1).max(999999)),progress:z.number().min(0)}));
+export type Recycling=z.infer<typeof recyclingSchema>;
 export type Build=z.infer<typeof buildSchema>;
 /** First builder 100%, second 70%, third 50%. */
 export const BUILD_RATES=[1,.7,.5];
