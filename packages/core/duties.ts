@@ -12,6 +12,8 @@ export const taskSchema=z.strictObject({
   /** What a task of a single recipe makes. */ item:z.string().optional(),
   /** What it covers on the map. */ area:z.strictObject({x:int,y:int,w:int.min(1),h:int.min(1)}),
   gather:z.enum(['coletar','cortar','minerar']).optional(),
+  /** The piece the player pointed at first: always reached, however far; the radius is for the rest. */
+  first:z.string().optional(),
   /** What is left to do. Absent in an open-ended job: whatever is around the start. */
   list:z.array(z.strictObject({id:z.string(),action:z.string()})).optional(),
   at:z.strictObject({x:cell,y:cell}),site:z.string().optional(),

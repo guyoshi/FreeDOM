@@ -2012,7 +2012,7 @@ export class Game{
   orderGathering(agentId:string,kind:GatherKind,objectId:string){
     this.actorCell(agentId);const first=this.gatherTargets(kind).find(t=>t.id===objectId);
     if(!first||!GATHER_KINDS.find(k=>k.id===kind)!.keep)throw Error('Não dá para fazer disso uma tarefa.');
-    this.addTask(agentId,{kind:'gather',action:first.interaction,gather:kind,at:{x:first.x,y:first.y},total:GATHER_MAX,
+    this.addTask(agentId,{kind:'gather',action:first.interaction,gather:kind,first:objectId,at:{x:first.x,y:first.y},total:GATHER_MAX,
       area:{x:first.x-GATHER_RADIUS,y:first.y-GATHER_RADIUS,w:GATHER_RADIUS*2+1,h:GATHER_RADIUS*2+1}},objectId);
   }
   gatheringBy(agentId:string){return this.duties[agentId]?.[0]?.gather;}
@@ -2128,9 +2128,14 @@ export class Game{
       if(task.kind==='gather'){
         if(!task.list&&task.skip.length>=GATHER_MAX)return 'terminou por aqui';
         const wanted=task.list&&new Set(task.list.map(t=>t.id)),skip=new Set(task.skip),far=(t:Point)=>Math.abs(t.x-me.x)+Math.abs(t.y-me.y);
+        // The piece pointed at first is always reached, however far the resident stands:
+        // the radius only limits the pieces taken after it, around that first spot.
+        const pointed=first??(task.first&&!skip.has(task.first)?task.first:undefined);
         const found=this.gatherTargets(task.gather!,at=>!!wanted||around(task.at,at),task).filter(t=>(!wanted||wanted.has(t.id))&&!skip.has(t.id))
-          .sort((p,q)=>Number(q.id===first)-Number(p.id===first)||far(p)-far(q)||(p.id<q.id?-1:1));
+          .sort((p,q)=>Number(q.id===pointed)-Number(p.id===pointed)||far(p)-far(q)||(p.id<q.id?-1:1));
         if(task.list){const there=new Set(found.map(t=>t.id));task.list=task.list.filter(t=>there.has(t.id));}
+        // Pointed first but filtered out (busy or pending elsewhere): go to it anyway.
+        if(pointed&&!found.some(t=>t.id===pointed)){const direct=this.gatherTargets(task.gather!,()=>true).find(t=>t.id===pointed);if(direct)found.unshift(direct);}
         return found[0]?go(found[0].id,found[0].interaction):task.list?'terminou a área':'não há mais nada por perto';
       }
       if(task.kind==='steps'){
