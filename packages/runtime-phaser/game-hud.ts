@@ -612,14 +612,15 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         speedButton('pause','Pausar',host.paused(),()=>host.togglePause()),
         speedButton('play','Velocidade normal',!host.paused()&&host.speed()===0,()=>host.setSpeed(0)),
         speedButton('fast','Velocidade rápida',!host.paused()&&host.speed()===1,()=>host.setSpeed(1))));
-    // Everyone's queue at a glance, under the money: portrait on the left, task balls
-    // beside it in a column, first task on top; when it ends the ones below move up.
-    // A + under the balls queues one more; with the queue full the + is gone. A resident
-    // with nothing left to do leaves the menu. No words: pictures and the X only.
-    const queued=list.filter(p=>p.tasks?.length);
+    // Everyone's queue at a glance, under the money, in the same pill as the ordering
+    // banner: portrait, name, then the task balls side by side, first task first.
+    // Horizontal on purpose, so fifteen residents stack in short rows. A + after the
+    // balls queues one more; with the queue full the + is gone. A resident with
+    // nothing left to do leaves the menu and the rows below move up.
+    const queued=list.filter(p=>p.tasks?.length&&p.id!==ordering);
     queue.hidden=!queued.length||!!screen||!!giving||!!placing;queue.classList.toggle('ordering',!!ordering);
     queue.replaceChildren(...queued.map(p=>div('gh-queue-row',
-      button('gh-queue-face',p.name,()=>{host.select(p.id);render();},face(p,44)),
+      button('gh-queue-face',p.name,()=>{host.select(p.id);render();},face(p,36)),span('gh-queue-name',p.name),
       div('gh-queue-balls',
         ...p.tasks!.map((t,i)=>div('gh-queue-task'+(i?'':' now')+(t.stuck&&!i?' stuck':''),
           span('gh-queue-art',t.item?itemArt(t.item):icon(t.glyph??'check',24,'var(--gk-good-dark)')),
@@ -629,7 +630,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     bars.className='gh-bars'+(ordering?' dim':'');
     bars.replaceChildren(
       div('gh-group left',((b)=>{b.classList.toggle('gh-has-points',list.some(p=>p.points));return b;})(roundButton('people',people_,()=>open('people'),String(list.length))),roundButton('bag','Inventário',()=>open('inventory')),roundButton('map','Mapa',host.map?()=>open('map'):undefined)),
-      div('gh-group right',roundButton('routines','Rotinas',undefined),...(host.milestones?.view()?[roundButton('sprout','Marcos',()=>open('marcos'))]:[]),roundButton('hammer','Construir',builder?()=>builder.open():undefined),roundButton('shop','Loja',host.economy.shop?()=>{shop=host.economy.shop;shopTab='buy';chosen=0;open('shop');}:undefined)));
+      div('gh-group right',roundButton('hammer','Construir',builder?()=>builder.open():undefined),roundButton('shop','Loja',host.economy.shop?()=>{shop=host.economy.shop;shopTab='buy';chosen=0;open('shop');}:undefined),...(host.milestones?.view()?[roundButton('sprout','Marcos',()=>open('marcos'))]:[]),roundButton('routines','Rotinas',undefined)));
     card.hidden=!selected||!!screen||!!ordering||!!giving;
     inHand.hidden=!giving||gift&&giveAmount<2;inHand.classList.toggle('gift',gift);if(giving)inHand.replaceChildren(...(gift?[]:[itemArt(giving)]),...(giveAmount>1?[span('gh-n',String(giveAmount))]:[]));
     if(selected){
