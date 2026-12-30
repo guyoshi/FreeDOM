@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {newGame,ILHA_PACK} from './fixtures/island-game.ts';
 import {Game} from '../packages/core/game.ts';
+import {projectSchema} from '../packages/core/model.ts';
 
 /** Tiny playable island with the same art-pack triggers as the full game. */
 function make(){
@@ -20,6 +21,8 @@ function make(){
     buildings:[{id:'lixeira',name:'Lixeira',icon:'🗑️',category:'estruturas',w:1,h:1,max:10,cost:[],hours:0.1,builders:1,pack:'ilha',prop:image},
       {id:'reciclagem',name:'Reciclagem',icon:'♻️',category:'producao',w:3,h:2,max:1,cost:[],hours:0.1,builders:1,pack:'ilha',prop:image,
         recycle:{hours:0.25,items:[]}}]};
+  const report=projectSchema.safeParse(p);
+  if(!report.success)throw Error('Fixture inválido: '+JSON.stringify(report.error.issues.map(i=>({path:i.path,message:i.message}))));
   return w;
 }
 
