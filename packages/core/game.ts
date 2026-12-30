@@ -1360,6 +1360,7 @@ export class Game{
   activityOf(id:string):string{
     const gathering=this.gatherings?.next;
     const label=this.sim.activity(id).label||(gathering&&this.gatherings!.attending(id,this.now())?this.gatherings!.rules.places.find(p=>p.id===gathering.place)?.kinds.find(k=>k.id===gathering.kind)?.name:this.daily?.view(id)?.label);if(label)return label;
+    if(this.waste.bags[id])return this.waste.routes[id]?'Levando o saco à reciclagem':'Com um saco de lixo cheio';
     const b=this.behaviorOf(id,this.map.entities.find(e=>e.id===id),this.pageValues());
     return behaviorNames[b?.type??'fixed'];
   }
