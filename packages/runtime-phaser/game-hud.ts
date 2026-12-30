@@ -34,7 +34,7 @@ const shell='<svg width="22" height="22" viewBox="0 0 24 24"><path d="M12 21L3 1
 export type HudPerson={night?:{wake:number;sleep:number;late:number;now:number};id:string;name:string;portrait?:string;activity:string;progress?:number;/** Points waiting to be spent. */ points?:number;
   /** Shown as a ring beside the name, in place of the talk balloon, until the work is done. */
   work?:{progress:number;icon:string;image?:string};talks:boolean;important?:boolean;/** Already had today's present. */ gifted?:boolean;
-  /** What it is asking the player for. */ request?:{text:string;reward:string;have:number;ready:boolean};
+  /** What it is asking the player for. */ request?:{text:string;reward:string;have:number;ready:boolean;item?:string;count?:number;prize?:string;prizeCount?:number;money?:number};
   /** What the character carries: nine spaces. */
   bag?:{id:string;name:string;icon:string;image?:string;count:number;locked?:number;/** Tools: 0 new, 1 worn out. */ wear?:number}[];
   inventory?:Counts;skills:{id:string;name:string;level:number;xp:number}[];needs:{name:string;value:number;max:number}[];
@@ -158,9 +158,10 @@ function hudControls():Controls{
 /** The speech balloon; important talk gets a small red dot. */
 const talkBadge=(p:HudPerson,size:number,cls='')=>span('gh-badge'+cls+(p.important?' important':''),icon('chat',size));
 /** The causes of the mood, as little pictures beside it. */
-const WHY:Record<string,string>={cold:'🥶',rain:'🌧️',overwork:'🔨',bed:'🛏️',talent:'⭐',fire:'🔥',lonely:'😢',sad:'💔'};
-const why=(p:HudPerson)=>{const c=p.condition;if(!c)return '';return (c.mood>=.75?'❤️':c.mood<.4?'💢':'')+(c.why??[]).map(k=>WHY[k]??'').join('');};
-const mood=(p:HudPerson)=>(p.condition?p.condition.mood<.4:p.needs.some(n=>n.value/n.max<.25))?'meh' as const:'happy' as const;
+const WHY:Record<string,[keyof typeof icons,string]>={cold:['snow','Com frio'],rain:['rain','Chuva'],overwork:['hammer','Trabalho demais'],bed:['bed','Sem cama'],talent:['star','Talento'],fire:['flame','Fogueira'],lonely:['lonely','Solidão'],sad:['broken-heart','Triste']};
+const whyIcon=(p:HudPerson,size=22)=>{const hit=(p.condition?.why??[]).map(k=>WHY[k]).find(Boolean);if(!hit)return null;const n=span('gh-why',icon(hit[0],size));n.title=hit[1];return n;};
+const mood=(p:HudPerson)=>{const m=p.condition?.mood??(p.needs.some(n=>n.value/n.max<.25)?.35:.6);return m>=.75?'great' as const:m>=.5?'happy' as const:m>=.3?'meh' as const:'sad' as const;};
+const moodIcon=(p:HudPerson,size=24)=>{const m=mood(p),n=span('gh-mood',icon(m,size));n.title={great:'Humor ótimo',happy:'Humor bem',meh:'Humor mais ou menos',sad:'Humor mal'}[m];return n;};
 
 export function mountHud(parent:HTMLElement,host:HudHost){
   const askRename=(id:string,current:string)=>{if(!host.rename)return;const next=prompt('Nome do morador',current);if(next!==null){host.rename(id,next);drawn='';render();}};
@@ -169,7 +170,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   stage.append(top,queue,card,banner,confirm,bars,layer,veil,saveState);
   applyColors(root,host.colors);
   const people_=host.peopleLabel??'Personagens';
-  const trades=host.skills.map(k=>[k.id,k.name,(k.icon&&k.icon in icons?k.icon:'sprout') as keyof typeof icons] as const);
+  const TRADE_ICON:Record<string,keyof typeof icons>={agricultura:'sprout',coleta:'basket',lenhador:'axe',mineracao:'pick',pesca:'fish',culinaria:'pot',construir:'hammer',caminhada:'boot'};
+  const trades=host.skills.map(k=>[k.id,k.name,(k.icon&&k.icon in icons?k.icon:TRADE_ICON[k.id]??'sprout') as keyof typeof icons] as const);
   let screen:Screen|undefined,person='',tab='all',sheetTab='profile',filter='all',side:Side='warehouse',bagSide:BagSide='bag',marked:Counts={},picked='',ordering='',focusKey='',notice='',scale=1;
   /** An item held out, waiting for the player to click who gets it. */
   let giving='',giveAmount=1,gift=false,wrapNext=false;
@@ -467,7 +469,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       tabs([['all','Todos'],['busy','Trabalhando'],['free','Livres']],filter,id=>{filter=id;}),
       host.tasks?div('gh-all',allButton('Liberar todos','pause',working,id=>host.tasks!.release(id)),allButton('Todos continuam as tarefas','play',waiting,id=>host.tasks!.pause(id,false))):null,
       div('gh-list',...list.map(p=>{
-        const row=div('gh-row',face(p),span('gh-who',p.name,icon(mood(p),20),p.talks?talkBadge(p,14):null,p.gifted?span('gh-why','🎁'):null,p.request?span('gh-why','❗'):null),icon(busy(p)?'sprout':'moon',24,'var(--gk-good-dark)'),
+        const row=div('gh-row',face(p),span('gh-who',p.name,moodIcon(p,20),whyIcon(p,18),p.talks?talkBadge(p,14):null,p.gifted?span('gh-why',icon('gift',18)):null,p.request?span('gh-why gh-alert','!'):null),icon(busy(p)?'sprout':'moon',24,'var(--gk-good-dark)'),
           div('gh-doing',span('',p.activity),p.condition?div('gh-needs',need('🍞','Fome',p.condition.food),need('💤','Energia',p.condition.energy)):null),
           !host.tasks||!p.tasks?.length?null:paused(p)?off(button('gh-square on','Continuar as tarefas de '+p.name,()=>guard(()=>host.tasks!.pause(p.id,false)),icon('play',22)),host.paused()):off(button('gh-square','Liberar '+p.name,()=>guard(()=>host.tasks!.release(p.id)),icon('pause',22)),host.paused()),
           button('gh-square','Ver no mapa',()=>{screen=undefined;host.select(p.id);render();},icon('pin',22)),
@@ -525,11 +527,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     box.classList.add('gh-interior','gh-shelterwin');return box;};
   const rest=()=>windowBox(restText.title,
     div('gh-list',...[...host.people()].sort((a,b)=>(a.condition?.energy??1)-(b.condition?.energy??1)).map(p=>
-      div('gh-row',face(p),span('gh-who',p.name,icon(mood(p),20)),div('gh-doing',span('',p.activity),bar(p.condition?.energy??1,8)),
+      div('gh-row',face(p),span('gh-who',p.name,moodIcon(p,20),whyIcon(p,18)),div('gh-doing',span('',p.activity),bar(p.condition?.energy??1,8)),
         off(button('gh-pill yellow','Mandar '+p.name,()=>{close();guard(()=>restPick(p.id));},restText.verb),host.paused())))));
   const hearts=(n:number)=>span('gh-hearts',...Array.from({length:5},(_,i)=>span(i<n?'full':'',icon('heart',16))));
-  const asking=(p:HudPerson)=>p.request&&host.request?[div('gh-line',`❗ Pedido: ${p.request.text} (você tem ${p.request.have})`),div('gh-line small','Em troca: '+p.request.reward),
-    div('gh-row2',(b=>p.request!.ready?b:off(b))(button('gh-pill yellow','Entregar',()=>guard(()=>host.request!(p.id,true)),'Entregar')),button('gh-pill','Recusar',()=>guard(()=>host.request!(p.id,false)),'Recusar'))]:[];
+  const asking=(p:HudPerson)=>{const r=p.request;if(!r||!host.request)return[];
+    const side=(id:string|undefined,count:number|undefined,label:string,have?:number)=>{const n=div('gh-ask-side',id?itemArt(id,true):span('gh-emoji big','🪙'),span('gh-ask-n',String(count??1)),have!==undefined?span('gh-ask-have'+(have>=(count??1)?' ok':''),`${have}/${count??1}`):null);n.title=label;return n;};
+    return [div('gh-ask',side(r.item,r.count,r.text,r.have),icon('right',30,'#3fa85a'),side(r.prize,r.prizeCount??r.money,r.reward)),
+    div('gh-row2',(b=>r.ready?b:off(b))(button('gh-pill yellow gh-grow','Entregar',()=>guard(()=>host.request!(p.id,true)),'Entregar')),button('gh-pill gh-grow','Recusar',()=>guard(()=>host.request!(p.id,false)),'Recusar'))];};
   /** The day as a strip: dark is sleep, no words. */
   const nightStrip=(n:NonNullable<HudPerson['night']>)=>{
     const at=(h:number)=>(h%24)/24*100+'%';
@@ -566,7 +570,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       sheetTab==='profile'?profile():sheetTab==='bag'?bag():friends());
     box.classList.add('gh-sheet');
     box.querySelectorAll('.gh-tab').forEach((b,i)=>b.prepend(icon(i===2?'bag':i?'people':'user',20)));
-    box.querySelector('.gh-title')!.replaceChildren(face(p,88),div('gh-id',div('gh-nameline',p.name,icon(mood(p),26),span('gh-why',why(p)),host.rename?button('gh-rename','Renomear',()=>askRename(p.id,p.name),'✎'):null),div('gh-line',icon('sprout',18,'var(--gk-good-dark)'),p.activity),div('gh-line small','Confiança',hearts(Math.round((p.condition?.trust??0)*5)))));
+    box.querySelector('.gh-title')!.replaceChildren(face(p,88),div('gh-id',div('gh-nameline',p.name,host.rename?button('gh-rename','Renomear',()=>askRename(p.id,p.name),icon('pencil',18)):null,moodIcon(p,26),whyIcon(p,24)),div('gh-line',icon('sprout',18,'var(--gk-good-dark)'),p.activity),div('gh-line small','Confiança',hearts(Math.round((p.condition?.trust??0)*5)))));
     return box;
   };
   /** The story milestones: what each one asks, and the testing switch that leaves everything available. */
@@ -813,7 +817,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(selected){
       const busy=(selected.progress??0)>0,best=[...selected.skills].sort((a,b)=>b.xp-a.xp)[0];
       card.replaceChildren(
-        div('gh-between',span('gh-cardname',selected.name,icon(mood(selected),24),span('gh-why',why(selected)),host.rename?button('gh-rename','Renomear',()=>askRename(selected.id,selected.name),'✎'):null,host.follow?(on=>button('gh-rename'+(on?' gh-following':''),on?'Parar de seguir':'Seguir com a câmera',()=>{host.follow!.toggle(selected.id);drawn='';render();},'🎥'))(host.follow.on(selected.id)):null),span('gh-level',icon(trades.find(t=>t[0]===best?.id)?.[2]??'sprout',22,'var(--gk-good-dark)'),String(best?.level??0))),
+        div('gh-cardhead',span('gh-cardface',face(selected,58),selected.important?span('gh-alert-badge','!'):null),div('gh-cardid',span('gh-cardname',selected.name,host.rename?button('gh-rename','Renomear',()=>askRename(selected.id,selected.name),icon('pencil',17)):null),span('gh-cardmood',moodIcon(selected,24),whyIcon(selected,22))),div('gh-cardright',host.follow?(on=>button('gh-rename gh-follow'+(on?' gh-following':''),on?'Parar de seguir':'Seguir com a câmera',()=>{host.follow!.toggle(selected.id);drawn='';render();},icon('target',20)))(host.follow.on(selected.id)):null,span('gh-level',icon(trades.find(t=>t[0]===best?.id)?.[2]??'sprout',22,'var(--gk-good-dark)'),String(best?.level??0)))),
         ...(selected.tasks?.length?[div('gh-tasks',...selected.tasks.map((t,i)=>taskSlot(selected.id,t,!i,true)),
           ...Array.from({length:Math.max(0,(selected.slots??3)-selected.tasks.length)},(_,i)=>i?span('gh-task free'):off(button('gh-task add','Nova ordem',askMore,icon('plus',24)),host.paused())),
           (()=>{const at=selected.tasks!.findIndex(t=>t.id===taskPick);if(at<0)return null;
@@ -822,8 +826,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
               button('gh-task-act no','Cancelar tarefa',run(()=>host.tasks!.cancel(selected.id,taskPick)),icon('close',22,'#c0392b')));
             pop.style.setProperty('--at',String(at));return pop;})())]:[div('gh-row2',div('gh-activity gh-grow',div('gh-row2',icon(busy?'sprout':'basket',30,'var(--gk-good-dark)'),span('gh-act',selected.activity)),bar(selected.progress??0)),off(button('gh-task add','Nova ordem',askMore,icon('plus',24)),host.paused()))]),
         ...(selected.condition?[
-          div('gh-between',span('','Fome'),div('gh-grow',bar(selected.condition.food,8))),
-          div('gh-between',span('','Energia'),div('gh-grow',bar(selected.condition.energy,8)))]:[]),
+          div('gh-between gh-need',span('gh-need-icon',icon('bolt',20,'#d99a16')),div('gh-grow',bar(selected.condition.energy,8))),
+          div('gh-between gh-need',span('gh-need-icon',icon('bread',20,'#b5793a')),div('gh-grow',bar(selected.condition.food,8)))]:[]),
         ...[...(selected.condition?.starving?['Com muita fome: não trabalha']:selected.condition?.hungry?['Está com fome']:[]),
           ...(selected.condition?.exhausted?['Exausto: precisa descansar']:selected.condition?.tired?['Está cansado']:[]),
           ...(selected.missing?.length?['Precisa de: '+selected.missing.join(', ')]:[])].map(text=>div('gh-line small',text)),
@@ -833,10 +837,10 @@ export function mountHud(parent:HTMLElement,host:HudHost){
           const hungry=selected.condition?.hungry,name=on?'Continuar as tarefas':hungry?'Deixar comer':'Deixar descansar';
           return off(button('gh-pill yellow',name,()=>guard(()=>host.tasks!.pause(selected.id,!on)),on?icon('play',18):hungry?'🍞':'💤',' '+name),host.paused());})(selected.pause.on)]:[]),
         div('gh-four',
-          off(button('gh-act4','Rotina',()=>{},icon('calendar',26))),
+          selected.talks?button('gh-act4'+(selected.important?' important':''),selected.important?'Conversar (importante)':'Conversar',()=>{const id=selected.id;host.release();host.talk(id);},icon('chat',26)):off(button('gh-act4','Conversar',()=>{},icon('chat',26))),
           button('gh-act4'+(selected.points?' important':''),selected.points?'Ficha (pontos para gastar)':'Ficha',()=>open('person',selected.id),icon('card',26)),
           button('gh-act4','Mochila',()=>open('bag',selected.id),icon('bag',26)),
-          selected.talks?button('gh-act4'+(selected.important?' important':''),selected.important?'Conversar (importante)':'Conversar',()=>{const id=selected.id;host.release();host.talk(id);},icon('chat',26)):off(button('gh-act4','Conversar',()=>{},icon('chat',26)))));
+          off(button('gh-act4','Tarefas',()=>{},icon('routines',26)))));
     }
     banner.hidden=confirm.hidden=!placing&&!giving&&(!ordering||!selected);
     if(giving&&!placing)banner.hidden=true;
