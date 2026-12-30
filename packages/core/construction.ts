@@ -68,14 +68,16 @@ export function missingFor(cost:Building['cost'],bags:readonly Record<string,num
 /** The base of sites and finished buildings is solid; finished ones also show their art. */
 /** The solid cells of a building standing on `area`. */
 export const solidOf=(def:{house?:true},area:Area):Area=>def.house?{x:area.x+HOUSE_SOLID.x,y:area.y+HOUSE_SOLID.y,w:HOUSE_SOLID.w,h:HOUSE_SOLID.h}:baseOf(area);
-export function withBuilds(map:Scene,buildings:readonly Building[],builds:readonly Build[],houses?:Houses,items?:readonly Item[]):Scene{
+export function withBuilds(map:Scene,buildings:readonly Building[],builds:readonly Build[],houses?:Houses,items?:readonly Item[],binFill?:Readonly<Record<string,number>>,binCapacity=5):Scene{
   const here=builds.filter(b=>b.mapId===map.id);if(!here.length)return map;
   const blocked=[...map.blocked],packProps=[...map.packProps??[]],taken=new Set(blocked.map(p=>p.x+','+p.y));
   for(const b of here){
     const def=buildings.find(d=>d.id===b.building);if(!def)continue;
     const yard=def.house&&b.done?solidDecor(houses?.homes[b.id],items).map(p=>({x:b.x+p.x,y:b.y+p.y})):[];
     for(const c of [...areaCells(solidOf(def,{...b,w:def.w,h:def.h})),...yard])if(!taken.has(c.x+','+c.y))blocked.push(c);
-    if(b.done&&!def.house)packProps.push({id:b.id,pack:def.pack,prop:def.prop,x:b.x+Math.floor(def.w/2),y:b.y+def.h-1});
+    if(b.done&&!def.house)packProps.push({id:b.id,pack:def.pack,
+      prop:def.id==='lixeira'?(binFill?.[b.id]>=binCapacity?'lixeira-cheia':binFill?.[b.id]>0?'lixeira-aberta':def.prop):def.prop,
+      x:b.x+Math.floor(def.w/2),y:b.y+def.h-1});
   }
   return {...map,blocked,packProps};
 }
