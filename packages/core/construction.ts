@@ -76,7 +76,7 @@ export function withBuilds(map:Scene,buildings:readonly Building[],builds:readon
     const yard=def.house&&b.done?solidDecor(houses?.homes[b.id],items).map(p=>({x:b.x+p.x,y:b.y+p.y})):[];
     for(const c of [...areaCells(solidOf(def,{...b,w:def.w,h:def.h})),...yard])if(!taken.has(c.x+','+c.y))blocked.push(c);
     if(b.done&&!def.house)packProps.push({id:b.id,pack:def.pack,
-      prop:def.id==='lixeira'?(binFill?.[b.id]>=binCapacity?'lixeira-cheia':binFill?.[b.id]>0?'lixeira-aberta':def.prop):def.prop,
+      prop:def.id==='lixeira'?((binFill?.[b.id]??0)>=binCapacity?'lixeira-cheia':(binFill?.[b.id]??0)>0?'lixeira-aberta':def.prop):def.prop,
       x:b.x+Math.floor(def.w/2),y:b.y+def.h-1});
   }
   return {...map,blocked,packProps};
