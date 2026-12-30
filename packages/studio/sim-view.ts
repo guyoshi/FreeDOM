@@ -79,7 +79,7 @@ import {createAmbience} from './ambience.ts';
 import {nightAmount,soundscape} from '../core/soundscape.ts';
 import {systemsOn} from './systems-view.ts';
 import {controlsOf} from '../core/input.ts';
-import {musicForMap,projectSettings} from '../core/model.ts';
+import {musicForMap,musicForTitle,projectSettings} from '../core/model.ts';
 import {uiOf} from '../core/ui.ts';
 import {renderScreen} from '../runtime-phaser/ui.ts';
 import type {ButtonAction} from '../runtime-phaser/ui.ts';
@@ -129,7 +129,7 @@ export function simView(app:App):Node[]{
   if(starting&&(!app.player||again))bootScreen=showLoading();
   const preloaded=starting?preload(doc.project,[doc.project,doc.rules,doc.recipes],bootScreen?.step??(()=>{})):undefined;
   // The opening scene has only the storm: the music comes in once the camp has faded in.
-  const music=()=>playMusic(titleUp?musicForMap(doc.project,game!.mapId):intro&&intro.ms<INTRO.clear?undefined:musicForMap(doc.project,game!.mapId));
+  const music=()=>playMusic(titleUp?musicForTitle(doc.project,game!.mapId):intro&&intro.ms<INTRO.clear?undefined:musicForMap(doc.project,game!.mapId));
   if(!booting)music();
   /* `canvas` is the box of the whole map (camera, pointer, anchors); `surface` only paints the part on screen. */
   const canvas=h('div',{className:'world'}),surface=h('canvas'),floor=h('canvas',{className:'ground'}),night=h('canvas',{className:'night'}),above=h('canvas',{className:'above'}),air=h('canvas',{className:'air'}),tip=h('div',{className:'order-tip',hidden:true}),info=h('div'),logList=h('ul',{className:'log'});

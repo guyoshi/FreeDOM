@@ -168,7 +168,9 @@ export const projectSettingsSchema=z.strictObject({
     /** Logo text; absent uses the project title. */ name:z.string().min(1).max(60).optional(),
     /** How many of the cast wander the little scene. */ residents:z.number().int().min(0).max(12).optional(),
     /** Centre of the little scene, in cells; absent uses the arrival camp or the map centre. */
-    at:z.strictObject({x:z.number().int().min(0),y:z.number().int().min(0)}).optional()}).optional()
+    at:z.strictObject({x:z.number().int().min(0),y:z.number().int().min(0)}).optional(),
+    /** The title's own looping track; absent plays the starting map's music. */
+    music:musicTrackSchema.optional()}).optional()
 });
 export const projectMetadataSchema=z.strictObject({
   author:z.string().max(120).default(''),version:z.string().max(40).default('0.1.0'),description:z.string().max(500).default('')
@@ -188,6 +190,8 @@ export type ProjectMetadata=z.infer<typeof projectMetadataSchema>;
 export type MusicTrack=z.infer<typeof musicTrackSchema>;
 /** The track for a map: its library choice, else the project background music. */
 export const musicForMap=(project:{settings?:ProjectSettings;scene:Scene;maps?:Scene[]},mapId:string):MusicTrack|undefined=>{const scene=[project.scene,...project.maps??[]].find(m=>m.id===mapId);return (scene?.music?project.settings?.musicLibrary?.[scene.music]:undefined)??project.settings?.music;};
+/** The track for the title screen: its own, else the starting map's music. */
+export const musicForTitle=(project:{settings?:ProjectSettings;scene:Scene;maps?:Scene[]},mapId:string):MusicTrack|undefined=>project.settings?.title?.music??musicForMap(project,mapId);
 export const projectSettings=(project:{settings?:ProjectSettings}):ProjectSettings=>projectSettingsSchema.parse(project.settings??{});
 export const projectMetadata=(project:{metadata?:ProjectMetadata}):ProjectMetadata=>projectMetadataSchema.parse(project.metadata??{});
 /** Single authority for "does this game have a mobile version?" (default: no). */

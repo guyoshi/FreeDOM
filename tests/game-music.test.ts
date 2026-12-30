@@ -32,11 +32,19 @@ test('crossfade zero: uma voz só em loop, sem segunda passada',t=>{
 });
 
 test('biblioteca de música: mapa escolhe a faixa, sem escolha vale a do projeto',async()=>{
-  const {musicForMap,projectSettingsSchema,sceneSchema}=await import('../packages/core/model.ts');
+  const {musicForMap,musicForTitle,projectSettingsSchema,sceneSchema}=await import('../packages/core/model.ts');
   const settings=projectSettingsSchema.parse({music:{src:'audio/musica/brisa.ogg',volume:.3,crossfadeMs:0},musicLibrary:{gelo:{src:'audio/musica/terra-gelada.ogg',volume:.3,crossfadeMs:0}}});
   const scene=(id:string,music?:string)=>sceneSchema.parse({id,...(music?{music}:{}),width:1,height:1,tileSize:48,tiles:[''],blocked:[],entities:[]});
   const project={settings,scene:scene('ilha'),maps:[scene('gelo','gelo'),scene('casa')]};
   assert.equal(musicForMap(project,'gelo')?.src,'audio/musica/terra-gelada.ogg');
   assert.equal(musicForMap(project,'gelo')?.crossfadeMs,0);
   assert.equal(musicForMap(project,'casa')?.src,'audio/musica/brisa.ogg');
+  // Sem faixa própria, o título toca a música do mapa inicial.
+  assert.equal(musicForTitle(project,'ilha')?.src,'audio/musica/brisa.ogg');
+  const titled={...project,settings:projectSettingsSchema.parse({music:settings.music,
+    title:{name:'Tidepaws',music:{src:'audio/musica/tidepaws-titulo.ogg',volume:.25,crossfadeMs:3000}}})};
+  assert.equal(musicForTitle(titled,'ilha')?.src,'audio/musica/tidepaws-titulo.ogg');
+  assert.equal(musicForTitle(titled,'ilha')?.volume,.25);
+  assert.equal(musicForTitle(titled,'ilha')?.crossfadeMs,3000);
+  assert.equal(musicForMap(titled,'ilha')?.src,'audio/musica/brisa.ogg','a faixa do título não vaza pro jogo');
 });

@@ -26,7 +26,9 @@ nunca salvam, envelhecem, recebem ordem nem mexem no jogo atrás. Com
   controles), sobre o título.
 
 Setas sobem e descem no menu; o botão principal já vem focado. A música do
-projeto toca no título e entrega para a abertura na transição.
+título (`settings.title.music`) toca em loop atrás da ilhazinha e entrega
+para a abertura na transição; sem faixa própria, toca a música do mapa
+inicial.
 
 ## Configuração (`settings.title`, opcional)
 
@@ -40,6 +42,10 @@ Sem nada no projeto, o título aparece com o nome do projeto. Para ajustar:
 - `name` — texto do logo (padrão: título do projeto).
 - `residents` — quantos do elenco passeiam (0–12, padrão 5).
 - `at` — centro do recorte em células (padrão: acampamento de chegada).
+- `music` — faixa do título, no mesmo formato de `settings.music`
+  (`src` em `media/audio/…`, `volume`, `crossfadeMs` do loop; `0` repete
+  direto). O volume segue Configurações → Música, e o arquivo entra no
+  carregamento da tela de loading como qualquer outro som do projeto.
 
 ## Onde vive
 
