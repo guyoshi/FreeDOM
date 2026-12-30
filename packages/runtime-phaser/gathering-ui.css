@@ -1,4 +1,5 @@
 /* Scheduled gatherings: date under the clock, card, warning, window and the buttons over a place. */
+.gv-card,.gv-card *,.gv-warning,.gv-warning *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .gh .gv-chip{position:absolute;right:20px;top:86px;display:flex;gap:8px;align-items:center;padding:5px 18px;background:var(--gk-panel);border:3px solid var(--gk-ink);border-radius:999px;font:800 15px Nunito,sans-serif;pointer-events:auto}
 .gh .gv-chip.on{background:var(--gk-accent)}
 .gv-card{position:absolute;right:20px;top:134px;z-index:3;width:264px;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--gk-panel);border:3px solid var(--gk-ink);border-radius:18px;pointer-events:auto}

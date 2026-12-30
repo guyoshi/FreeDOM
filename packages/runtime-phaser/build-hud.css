@@ -1,4 +1,6 @@
 /* Designed on the same 1280×800 base as the rest of the HUD; --k is that scale. */
+.bh,.bh *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.bh input,.bh textarea,.bh [contenteditable="true"]{-webkit-user-select:text;user-select:text}
 .bh{position:absolute;inset:0;pointer-events:none;z-index:4;color:#2b2250;--k:1;--under:0px}
 /* The Studio test keeps its own buttons at the bottom centre; panels stay above them. */
 .play-viewport .bh{--under:58px}

@@ -13,6 +13,7 @@ import {mountHud} from '../runtime-phaser/game-hud.ts';
 import {icon as hudIcon} from '../runtime-phaser/ui-kit.ts';
 import '../runtime-phaser/game-hud.css';
 import {taggedAt,isTagged} from '../core/tags.ts';
+import {clipFor} from '../core/characters.ts';
 import {dateOf} from '../core/calendar.ts';
 import {placeButtons} from '../runtime-phaser/gathering-ui.ts';
 import {icon} from '../runtime-phaser/ui-kit.ts';
@@ -1469,7 +1470,12 @@ export function simView(app:App):Node[]{
         exit:app.player?{label:'Sair para o início',run:()=>{if(confirm('Sair? O que não foi salvo se perde.'))location.reload();}}:{label:'Sair do teste',run:stopTest}},
       buy:(currency,offer,to)=>game!.buyItem(currency,offer,to),
       interior:(on:boolean)=>{inside=on;},
-      shelter:id=>{const s=game!.shelterList().find(t=>t.id===id);return s&&{name:s.name,inside:s.inside,owner:game!.characters().find(c=>c.id===s.owner)?.name};},
+      shelter:id=>{const g=game!,s=g.shelterList().find(t=>t.id===id);if(!s)return undefined;
+        const occupants=g.characters().filter(c=>c.inside===id).map(c=>{const model=g.modelOf(c.id),sprite=model?.sprite;
+          const picked=sprite&&clipFor(sprite,c.actionMotion==='sleep'?'sleep':c.actionMotion==='sit'?'sit':'idle','down');
+          const frame=picked&&sprite?.frames[picked.clip.frames[0]];
+          return {name:c.name,portrait:model?.portrait,...(sprite&&frame?{sprite:{image:sprite.image,width:sprite.width,height:sprite.height,frame,flip:picked.flip}}:{})};});
+        return {name:s.name,inside:s.inside,owner:g.characters().find(c=>c.id===s.owner)?.name,occupants};},
       houses:{catalog:()=>game!.houseCatalog,view:id=>game!.houseView(id),act:(id,action)=>{game!.houseAct(id,action);sounds.play('colocar');update();const owner=game!.takeHouseCutscene();if(owner)void houseCutscene(owner);},
         snapshot:id=>{const back=game!.houseSnapshot(id);return ()=>{back();update();};},
         stock:()=>game!.houseStock,buy:item=>{game!.buyForHouse(item);sounds.play('coletar');update();},demolish:id=>{game!.demolishHouse(id);sounds.play('colocar');update();},housed:()=>game!.housed(),low:id=>(game!.houseList().find(h=>h.id===id)?.y??0)>game!.map.height/2,
