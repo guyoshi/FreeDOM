@@ -43,7 +43,7 @@ import {CameraController} from './camera.ts';
 import {cancellable} from './cancellable.ts';
 const screen=displayOf(new URLSearchParams(location.search).get('res')??((history.current.project.settings?.resolution.width??0)>=3840?'4k':'1080p'));
 import {movementPort} from '../core/event-movement.ts';
-import {worldPort,emotes,animationPose} from '../core/event-world.ts';
+import {worldPort,emotes,animationPose,actorSpriteMotion} from '../core/event-world.ts';
 import type {ActorAnimation} from '../core/event-world.ts';
 import {Parallels} from '../core/parallel.ts';
 import type {ParallelPage} from '../core/parallel.ts';
@@ -342,14 +342,15 @@ class Play extends Phaser.Scene{
     void this.handle(()=>result.events);
   }
   private animate(now:number){
-    const t=this.session.map.tileSize;
+    const t=this.session.map.tileSize,actions=new Map(this.session.characters().map(c=>[c.id,c.actionMotion]));
     for(const [id,a] of this.actors){
       if(id===this.session.playerId&&!this.session.observer&&!this.runner.active){
         a.facing=this.session.facing;
         const at=this.session.precise;a.body.setPosition((at.x+.5)*t,(at.y+.5)*t);
       }
       const acting=this.poses.get(id);
-      a.look?.show(now<a.until||acting?.name==='march'?'walk':'idle',a.facing);
+      const motion=actorSpriteMotion(acting?.name)??actions.get(id),moving=now<a.until||acting?.name==='march';
+      a.look?.show(moving?(motion==='tired'?'tired':'walk'):(motion==='tired'?'sad':motion??'idle'),a.facing);
       if(acting){
         const pose=animationPose(acting.name,Math.min(1,(now-acting.start)/Math.max(1,acting.ms)));
         a.art.setPosition(pose.dx*t,a.home.y+pose.dy*t).setAngle(pose.angle).setScale(a.home.sx*pose.scale,a.home.sy*pose.scale);

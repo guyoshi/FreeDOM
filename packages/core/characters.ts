@@ -6,8 +6,9 @@ const id=z.string().regex(/^[a-z][a-z0-9_-]*$/).max(100);
 const unit=z.number().min(0).max(1);
 export const directions=['down','left','right','up'] as const;
 export type Facing=typeof directions[number];
-export type Motion='idle'|'walk';
-export const clipSchema=z.strictObject({id:z.string().regex(/^(idle|walk)-(down|up|left|right)$/),frames:z.array(int.min(0)).min(1).max(64),fps:z.number().min(1).max(60)});
+export const motions=['idle','walk','work','collect','sleep','eat','celebrate','sit','tired','sad','carry','wave','fish','talk','surprise'] as const;
+export type Motion=typeof motions[number];
+export const clipSchema=z.strictObject({id:z.string().regex(/^(idle|walk|work|collect|sleep|eat|celebrate|sit|tired|sad|carry|wave|fish|talk|surprise)-(down|up|left|right)$/),frames:z.array(int.min(0)).min(1).max(64),fps:z.number().min(1).max(60)});
 const picture=z.string().regex(/^data:image\/(png|webp);base64,[A-Za-z0-9+/=]+$/).max(2_800_000);
 export const spriteSchema=z.strictObject({
   image:picture,
@@ -17,7 +18,7 @@ export const spriteSchema=z.strictObject({
   frames:z.array(z.strictObject({x:int.min(0),y:int.min(0),w:int.min(1).max(1024),h:int.min(1).max(1024)})).min(1).max(1024),
   /** Where the feet are inside a frame (0..1). */
   anchor:z.strictObject({x:unit,y:unit}),
-  animations:z.array(clipSchema).max(8)
+  animations:z.array(clipSchema).max(64)
 });
 /** Sound of the letters while a line is written; synthesised, no files. */
 export const voices=['none','soft','blip','retro','type'] as const;
@@ -94,6 +95,11 @@ export function fromStudio(json:unknown,image:string,width:number,height:number)
 /** The clip to show, with sensible fallbacks: a missing side is mirrored from the opposite one. */
 export function clipFor(sprite:Sprite,motion:Motion,facing:Facing):{clip:Clip;flip:boolean}|undefined{
   const find=(m:Motion,d:Facing)=>sprite.animations.find(a=>a.id===m+'-'+d);
+  if(motion!=='idle'&&motion!=='walk'){
+    const action=find(motion,facing)??find(motion,'down');
+    if(action)return {clip:action,flip:false};
+    return clipFor(sprite,motion==='tired'?'walk':'idle',facing);
+  }
   const mirror=facing==='left'?'right':facing==='right'?'left':undefined;
   const still=(c?:Clip)=>c&&{id:'idle-'+facing,frames:[c.frames[0]],fps:1};
   const own=find(motion,facing)??(motion==='idle'?still(find('walk',facing)):find('idle',facing));

@@ -48,3 +48,13 @@ test('a slower character walks fewer cells per tick, deterministically',()=>{
   assert.equal(walk(flat),10);
   assert.equal(walk(editCharacters(flat as never,[{type:'character.put',character:{id:'lento',name:'Lento',speed:1}},{type:'character.assign',sceneId:'m',entityId:'a',model:'lento'}])),3);
 });
+
+
+test('resident action clips preserve explicit direction and fall back safely',()=>{
+  const s=slice('grid4',png,64,64);
+  s.animations.push({id:'work-up',frames:[12,13],fps:6},{id:'sleep-down',frames:[0,1],fps:2});
+  assert.equal(clipFor(s,'work','up')!.clip.id,'work-up');
+  assert.equal(clipFor(s,'sleep','right')!.clip.id,'sleep-down');
+  assert.equal(clipFor(s,'collect','left')!.clip.id,'idle-left');
+  assert.equal(clipFor(s,'tired','right')!.clip.id,'walk-right');
+});
