@@ -128,3 +128,17 @@ câmera; o brilho da água é do chão e não muda regra de jogo.
   casa nova, cartão-postal da ilha e congelar a tela numa transição. No
   mapa, serviria pra foto do mapa sem redesenhar tudo — mas a tela de Mapa
   já desenha do dado, então CaptureFrame vale mais pro save e pra foto.
+## Vagalumes e pólen na GPU
+
+Vagalumes só em noite de céu limpo: chuva e tempestade apagam, e eles só
+voltam depois que a chuva visual termina de sumir da tela, acendendo devagar.
+O brilho é verde em camadas (halo verde fundo, luz verde viva e núcleo menta),
+não amarelo.
+
+Vagalumes e pólen são vida ambiente pura, ninguém clica, coleta ou passa na
+frente deles, então na tela Phaser eles vivem em grupos `SpriteGPULayer`
+(`pen.ambient` em `packages/runtime-phaser/stage-fx.ts`), povoados uma vez por
+mapa e animados pelo shader: um desenho por grupo, sem trabalho por frame.
+Morador, árvore, casa e tudo coletável ou clicável continua sprite normal, com
+clique e profundidade próprios. Sem WebGL, os mesmos pontinhos são desenhados
+à mão pelo caminho antigo.

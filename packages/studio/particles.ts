@@ -9,7 +9,7 @@ import {hasNest,isAnthill,isBig,natureNames} from '../core/nature.ts';
 import {puddleCell} from '../core/weather.ts';
 import type {Project,Scene} from '../core/model.ts';
 import type {WorldItem} from '../runtime-phaser/world-items.ts';
-import type {Pen} from '../runtime-phaser/pen.ts';
+import type {AmbientSpeck,Pen} from '../runtime-phaser/pen.ts';
 
 export type Glow={x:number;y:number;color:string;sparkle?:boolean};
 /** A horizontal strip of frames. */
@@ -33,6 +33,14 @@ const DRIP=30;
 export const DRIP_SHARE=.4;
 /** Stable per tree, so the same trees drip after every rain. */
 export const dripsAfterRain=(x:number,y:number)=>hash(x,y,53)<DRIP_SHARE;
+/** Fireflies are green, not yellow: a deep green halo, a bright green body of light and a mint core. */
+export const FIREFLY={outer:'#1fe35c',mid:'#5cff78',core:'#dcffe4'} as const;
+/** Rain on screen fades for about three seconds after the sky turns clear; fireflies wait for it to be gone,
+ *  then come back slowly. In rain or storm the target is zero at once. */
+export function fireflyGlowStep(current:number,dark:boolean,weather:string,drySeconds:number,seconds:number){
+  const target=dark&&weather==='clear'&&drySeconds>=3?1:0,step=Math.max(0,seconds)/(target>current?1.8:.45);
+  return target>current?Math.min(target,current+step):Math.max(target,current-step);
+}
 /** Small pictures for what lies on the ground or the water, under whoever walks. */
 const drawn=new Map<string,HTMLCanvasElement>();
 function art(name:'print'|'puddle'|'leaf'|'surf'){
@@ -86,7 +94,7 @@ function coastOf(map:Scene){
 const hash=(a:number,b:number,c=0)=>{const n=Math.sin(a*127.1+b*311.7+c*74.7)*43758.5453;return n-Math.floor(n);};
 
 export function createParticles(){
-  let clock=0,drips=0,wet=false;
+  let clock=0,drips=0,wet=false,dry=3,fireflyLight=0;
   const wild=createWildlife();
   /** What may come out of what is felled, by what it gave. */
   const hiding:Record<string,{chance:number;come:string[]}[]>={
@@ -127,7 +135,8 @@ export function createParticles(){
       clock+=seconds;
       const raining=s.weather!=='clear';
       if(wet&&!raining)drips=clock+DRIP;
-      wet=raining;
+      wet=raining;dry=raining?0:dry+seconds;
+      fireflyLight=fireflyGlowStep(fireflyLight,s.dark,s.weather,dry,seconds);
       const t=s.map.tileSize,{view}=s;
       // Positions are given in cells and handed to the pen in map pixels.
       const dot=(x:number,y:number,r:number,color:string,alpha:number)=>pen.dot(x*t,y*t,r*t,color,alpha);
@@ -165,13 +174,55 @@ export function createParticles(){
           pen.image(strip as HTMLImageElement,[c.frame*size,0,size,size],c.x*t-w/2,(c.y-c.lift)*t-w*.82,w,w,c.alpha*(s.dark?.6:1),0,c.flip);
         }
       }
+      /* Fireflies and pollen are pure ambient life: nobody clicks, collects or stands in
+         front of them, so on the Phaser screen they live in SpriteGPULayer groups,
+         populated once per map and animated by the shader. Everything interactive keeps
+         its own sprite. Without a GPU layer the same specks are drawn by hand below. */
+      const rules=few?s.project.settings?.particles??[]:[];
+      const byProp=new Map<string,string[]>();
+      for(const r of rules)for(const ref of r.props)byProp.set(ref,[...byProp.get(ref)??[],r.kind]);
+      const kindsOf=(pack:string,prop:string)=>byProp.get(pack+':'+prop)??byProp.get(pack+':*')??[];
+      const ambientProps=few?(s.map.packProps??[]).filter(q=>kindsOf(q.pack,q.prop).some(k=>k==='fireflies'||k==='pollen')):[];
+      let ambientHash=ambientProps.length*2654435761>>>0;
+      for(const q of ambientProps)ambientHash=(ambientHash^((q.x*73856093)^(q.y*19349663)^((q.pack+':'+q.prop).length*83492791)))>>>0;
+      const ambientKey=s.map.id+':'+t+':'+ambientHash+':'+JSON.stringify(s.project.settings?.fireflyGroves??[])+':'+JSON.stringify(rules);
+      const fireflySpecks=(x:number,y:number,seed:number):AmbientSpeck[]=>{
+        const period=3+seed*3,phase=seed,drift={driftX:1.6*t,driftY:t,period,phase,pulse:.85};
+        return [
+          {x:x*t,y:y*t,size:.92*t,color:FIREFLY.outer,alpha:.34,shape:'soft',...drift},
+          {x:x*t,y:y*t,size:.46*t,color:FIREFLY.mid,alpha:.68,shape:'soft',...drift},
+          {x:x*t,y:y*t,size:.07*t,color:FIREFLY.core,alpha:1,shape:'dot',...drift}];
+      };
+      const gpuFireflies=!!pen.ambient&&few&&pen.ambient('fireflies',ambientKey,()=>{
+        const specks:AmbientSpeck[]=[];
+        for(const grove of s.project.settings?.fireflyGroves??[])for(let i=0;i<grove.count;i++){
+          const far=Math.sqrt(hash(i,grove.x,1))*grove.radius,turn=hash(i,grove.y,2)*Math.PI*2;
+          specks.push(...fireflySpecks(grove.x+.5+Math.cos(turn)*far,grove.y+.5+Math.sin(turn)*far,hash(i,grove.x+grove.y,7)));
+        }
+        for(const q of ambientProps){
+          if(!kindsOf(q.pack,q.prop).includes('fireflies'))continue;
+          const seed=hash(q.x,q.y);if(seed>.25)continue;
+          for(let i=0;i<(seed>.12?2:1);i++)specks.push(...fireflySpecks(q.x+.5,q.y,hash(q.x+i,q.y,11)));
+        }
+        return specks;
+      },fireflyLight,'add');
+      const gpuPollen=!!pen.ambient&&few&&pen.ambient('pollen',ambientKey,()=>{
+        const specks:AmbientSpeck[]=[];
+        for(const q of ambientProps){
+          if(!kindsOf(q.pack,q.prop).includes('pollen'))continue;
+          const seed=hash(q.x,q.y);
+          for(let i=0;i<3;i++)specks.push({x:(q.x+.5+(hash(i,q.x,q.y)-.5)*.7)*t,y:(q.y+.2+(hash(q.y,i,q.x)-.5)*.5)*t,
+            size:.07*t,color:'#fff2a8',alpha:.8,shape:'dot',driftX:.9*t,driftY:.6*t,period:4+seed*3+i,phase:hash(i,q.y,13),pulse:.55});
+        }
+        return specks;
+      },s.dark||raining?0:1,'normal');
       // Groves: the same fireflies, in the same corners, every clear night.
-      if(few&&s.dark&&!raining)for(const grove of s.project.settings?.fireflyGroves??[]){
+      if(!gpuFireflies&&few&&s.dark&&!raining&&fireflyLight>.01)for(const grove of s.project.settings?.fireflyGroves??[]){
         if(grove.x+grove.radius+2<view.x||grove.y+grove.radius+2<view.y||grove.x-grove.radius-2>view.x+view.w||grove.y-grove.radius-2>view.y+view.h)continue;
         for(let i=0;i<grove.count;i++){
           const far=Math.sqrt(hash(i,grove.x,1))*grove.radius,turn=hash(i,grove.y,2)*Math.PI*2,a=clock*(.3+hash(i,3)*.4)+i;
           const x=grove.x+.5+Math.cos(turn)*far+Math.sin(a)*.8+Math.sin(a*2.7)*.25,y=grove.y+.5+Math.sin(turn)*far+Math.cos(a*.8)*.5,blink=Math.max(0,Math.sin(clock*1.6+i*2.4));
-          halo(x,y,.3,'#d9ff6b',.15+blink*.65);dot(x,y,.034,'#f7ffb0',.4+blink*.6);
+          halo(x,y,.46,FIREFLY.outer,(.04+.3*blink)*fireflyLight);halo(x,y,.23,FIREFLY.mid,(.1+.58*blink)*fireflyLight);dot(x,y,.032,FIREFLY.core,(.3+.7*blink)*fireflyLight);
         }
       }
       for(const l of s.glows)halo(l.x+.5,l.y+.6,.95+.1*Math.sin(clock*1.7+l.x*7+l.y*3),l.color,.6);
@@ -181,9 +232,6 @@ export function createParticles(){
         const flicker=Math.sin(clock*7+p.x*5)*.5+Math.sin(clock*11.3+p.y*3)*.5;
         halo(p.x+.5,p.y+(def.effect==='fire'?.5:-.4),(def.effect==='fire'?1.7:1.25)+flicker*.1,def.glowColor??'#ffb45e',.2+flicker*.05);
       }
-      const rules=few?s.project.settings?.particles??[]:[];
-      const byProp=new Map<string,string[]>();
-      for(const r of rules)for(const ref of r.props)byProp.set(ref,[...byProp.get(ref)??[],r.kind]);
       for(const p of few?s.map.packProps??[]:[]){
         if(p.x<view.x-2||p.y<view.y-2||p.x>view.x+view.w+2||p.y>view.y+view.h+4)continue;
         const ref=p.pack+':'+p.prop,def=defs.get(ref);if(!def)continue;
@@ -206,14 +254,14 @@ export function createParticles(){
               petal(x,y,(petals?.085:.12)*(.75+.25*Math.abs(Math.sin(life*14+i))),life*8+i+Math.sin(life*11)*.8,color,life>.85?(1-life)/.15:1);
             }
           }else if(kind==='pollen'){
-            if(s.dark||raining)continue;
+            if(gpuPollen||s.dark||raining)continue;
             for(let i=0;i<3;i++){const a=clock*.35+seed*9+i*2.1;dot(p.x+.5+Math.sin(a)*.45,p.y+.35+Math.cos(a*1.3+i)*.3-((clock*.08+i/3)%1)*.3,.034,'#fff2a8',.45+.35*Math.sin(a*2.2));}
           }else if(kind==='fireflies'){
             // Away from the groves they are few: one or two, here and there.
-            if(!s.dark||raining||seed>.25)continue;
+            if(gpuFireflies||!s.dark||raining||fireflyLight<=.01||seed>.25)continue;
             for(let i=0;i<(seed>.12?2:1);i++){
               const a=clock*.5+seed*40+i*3.3,x=p.x+.5+Math.sin(a)*.9+Math.sin(a*2.7)*.3,y=p.y+Math.cos(a*.8)*.6+Math.sin(a*3.1)*.18,blink=Math.max(0,Math.sin(clock*1.9+seed*20+i*2));
-              halo(x,y,.3,'#d9ff6b',.2+blink*.6);dot(x,y,.034,'#f7ffb0',.45+blink*.55);
+              halo(x,y,.46,FIREFLY.outer,(.04+.3*blink)*fireflyLight);halo(x,y,.23,FIREFLY.mid,(.1+.58*blink)*fireflyLight);dot(x,y,.032,FIREFLY.core,(.3+.7*blink)*fireflyLight);
             }
           }else if(kind==='spores'){
             for(let i=0;i<4;i++){
@@ -491,4 +539,4 @@ function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof 
     }
   }
 }
-
+
