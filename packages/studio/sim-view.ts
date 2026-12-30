@@ -518,7 +518,7 @@ export function simView(app:App):Node[]{
     const g=game!,box=canvas.getBoundingClientRect(),frame=viewport.getBoundingClientRect();
     heads.hide(!!hud?.covering());if(!box.width||!frame.width)return;
     const cell=box.width/g.map.width,t=g.map.tileSize,prefs=playerPrefs(),now=performance.now();
-    const hovered=hover&&whoAt(hover.x,hover.y)?.id,chosen=intro&&!intro.camp?undefined:g.attending??(hud?undefined:selected),list:Head[]=[];
+    const hovered=intro&&!intro.camp?undefined:hover&&whoAt(hover.x,hover.y)?.id,chosen=intro&&!intro.camp?undefined:g.attending??(hud?undefined:selected),list:Head[]=[];
     const colour=(part:'hover'|'selected'|'bottle')=>parseInt(lit(part).slice(1),16);
     /* The thing under the pointer and the one whose order buttons are open. */
     const thingKey=(id?:string)=>{const p=id?g.map.packProps?.find(q=>q.id===id):undefined;return p?'p:'+p.id+'@'+p.x+','+p.y:undefined;};
@@ -843,7 +843,7 @@ export function simView(app:App):Node[]{
   let screenStage:MapStage|undefined,worldDraw:WorldDraw|undefined,listedRepaint=-1;
   /* Opening scene: a black veil with a skip button over the view; the camera follows the newcomer. */
   const veil=h('div',{className:'intro-layer',hidden:true});
-  const endIntro=()=>{intro=undefined;music();stopIntroRain?.(true);stopIntroRain=undefined;veil.remove();viewport.classList.remove('in-intro');cam.placed=false;shown.clear();if(game){selected=game.playerId;choose(selected);}};
+  const endIntro=()=>{intro=undefined;music();stopIntroRain?.(true);stopIntroRain=undefined;veil.remove();viewport.classList.remove('in-intro');cam.placed=false;shown.clear();/* On the island at last: the newcomer is selected, card open, talk lit. */if(game){selected=game.playerId;choose(game.playerId);hud?.update();}};
   const arrive=()=>{
     const g=game!,at=doc.project.settings!.start!.intro!.walk;
     intro!.camp=true;shown.clear();stopIntroRain?.(true);stopIntroRain=undefined;
