@@ -33,6 +33,7 @@ import type {GameEvent,GameSave} from '../core/game.ts';
 import {TRADES,levelOfTrade} from '../core/training.ts';
 import {sellsFrom} from '../core/storage.ts';
 import {key} from '../core/model.ts';
+import type {Goal} from '../core/milestones.ts';
 import type {Point} from '../core/model.ts';
 import {history,entityIds} from './store.ts';
 import {EventRunner} from '../core/events.ts';
@@ -497,6 +498,13 @@ export function simView(app:App):Node[]{
       default:return {icons:[{icon:b.text,image:doc.project.daily?.emotes?.[b.text.replace('\uFE0F','')]}]};
     }
   };
+  /** Over the visitor's head: the item they ask for, or the mission they want and how far it goes. */
+  const guestBubble=(guest:{wish?:{item:string};mission?:Goal}):HeadBubble|undefined=>{
+    if(guest.wish)return {icons:[artOf(guest.wish.item)],badge:'?' as const};
+    const goal=guest.mission,m=game!.visitorMission();if(!goal||!m)return undefined;
+    const art=goal.icon?{icon:goal.icon,image:doc.project.daily?.emotes?.[goal.icon]}:goal.items?.[0]?artOf(goal.items[0]):{icon:'❗'};
+    return {icons:[art],badge:(m.done?'!':'?') as '!'|'?',...(m.done?{}:{progress:m.have/m.count})};
+  };
   /** One pile per character, placed again every frame so it follows the camera. */
   const headFrame=()=>{
     const g=game!,box=canvas.getBoundingClientRect(),frame=viewport.getBoundingClientRect();
@@ -525,7 +533,7 @@ export function simView(app:App):Node[]{
       const dozing=prefs.quality!=='leve'&&(bubble?.kind==='sleep'||bubble?.kind==='need'&&bubble.item==='need:tired');
       if(dozing)sleepers.add(c.id);else sleepers.delete(c.id);
       const points=g.sim.state().agents[c.id]?.train?.points,name=names().get(c.id)??c.name;
-      list.push({id:c.id,x,feet,top:feet-tall*cell,cell,name:prefs.showNames||c.id===chosen||c.id===hovered?name:undefined,bubble:guest?{icons:[artOf(guest.wish.item)],badge:'?' as const}:bubble&&!dozing?bubbleView(bubble):undefined,
+      list.push({id:c.id,x,feet,top:feet-tall*cell,cell,name:prefs.showNames||c.id===chosen||c.id===hovered?name:undefined,bubble:guest?guestBubble(guest):bubble&&!dozing?bubbleView(bubble):undefined,
         gains:loot.lines(c.id).map(l=>({key:l.item,text:'+'+l.count,art:artOf(l.item)})),star:hud&&points&&c.id===hovered&&(g.observer||c.id!==g.playerId)?name+': pontos para gastar':undefined});
     }
     heads.update(list,Math.max(.6,Math.min(frame.width/1280,frame.height/800))*prefs.uiScale/100);
@@ -1297,10 +1305,11 @@ export function simView(app:App):Node[]{
     if(guest&&g.mapId===doc.project.scene.id){
       const x=(e.clientX-box.left)/cell-.5-guest.spot.camp.x,y=(e.clientY-box.top)/cell-guest.spot.camp.y;
       if(Math.abs(x)<.6&&y>-.4&&y<1.1){
-        const item=hud?.givingItem();
+        const item=hud?.givingItem(),wish=guest.wish,mission=g.visitorMission();
         try{
-          if(!item)app.message(guest.name+' quer '+guest.wish.count+' × '+(doc.project.economy?.items.find(i=>i.id===guest.wish.item)?.name??guest.wish.item)+'.');
-          else{g.welcomeVisitor(item);hud!.usedHand();sounds.play('ordem');app.message(guest.name+' vai ficar na ilha!');}
+          if(wish&&!item)app.message(guest.name+' quer '+wish.count+' × '+(doc.project.economy?.items.find(i=>i.id===wish.item)?.name??wish.item)+'.');
+          else if(mission&&!mission.done)app.message(guest.name+' pede: '+mission.label+' ('+mission.have+'/'+mission.count+')');
+          else{g.welcomeVisitor(item||undefined);if(wish)hud!.usedHand();sounds.play('ordem');app.message(guest.name+' vai ficar na ilha!');}
         }catch(err){app.message(err);}
         update();hud?.update();draw();return;
       }

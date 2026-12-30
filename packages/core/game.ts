@@ -9,7 +9,7 @@ import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
 import {actHouse,houseCatalog,readHouses,itemOf,newHouse,noHouses,HOUSE_PATH,buyHouseItem,dropHouse} from './houses.ts';
 import type {HouseAction,Houses} from './houses.ts';
 import {wasteSchema,noWaste,distance,isHomeBin,binKey,homeBinContent,installWaste,type Waste} from './waste.ts';
-import {campProps,visitDue,visitOver,visitsSchema} from './visit.ts';
+import {campProps,visitAsk,visitAsks,visitDue,visitOver,visitsSchema} from './visit.ts';
 import type {Visitors,Visits} from './visit.ts';
 import {areaCells,beside,baseOf,solidOf,buildSchema,recyclingSchema,doorOf,missingFor,withBuilds,BUILD_RATES,BUILD_SKILL} from './construction.ts';
 import type {Build,Building,Recycling} from './construction.ts';
@@ -360,10 +360,17 @@ export class Game{
   }
   /** The beach of the current visit, if there is one. */
   get visitSpot(){const v=this.visits.now;return v?this.project.settings?.visitors?.spots.find(s=>s.id===v.spot):undefined;}
-  /** Who is camping by the beach, with what they ask for. */
+  /** Who is camping by the beach, with what they ask for: an item or a mission. */
   get visitor(){
     const v=this.visits.now,spot=this.visitSpot,who=v&&this.definition(v.who);
-    return v&&spot&&who?{id:v.who,name:this.names[v.who]??who.name??v.who,model:who.model,day:v.day,spot,wish:v.wish}:undefined;
+    return v&&spot&&who?{id:v.who,name:this.names[v.who]??who.name??v.who,model:who.model,day:v.day,spot,
+      ...(v.wish?{wish:v.wish}:{}),...(v.mission?{mission:v.mission}:{})}:undefined;
+  }
+  /** How far the mission asked by the visitor goes: what the balloon ring and the invitation use. */
+  visitorMission(){
+    const mission=this.visits.now?.mission;if(!mission)return;
+    const have=this.measure(mission);
+    return {label:mission.label,have:Math.min(have,mission.count),count:mission.count,done:have>=mission.count};
   }
   /** A boat comes when one is due; whoever was not won over sails away. */
   private visiting(){
@@ -373,12 +380,13 @@ export class Game{
       if(!visitOver(rules,now,this.day,this.hour))return;
       state.now=undefined;state.next=this.day+rules.again;this.rebuild();return;
     }
-    if(!this.away.length||!visitDue(rules,state,this.day,this.hour)||!state.promised&&!this.welcomes(rules))return;
+    const asks=visitAsks(rules);
+    if(!asks||!this.away.length||!visitDue(rules,state,this.day,this.hour)||!state.promised&&!this.welcomes(rules))return;
     // Until the first newcomer joins, only the beaches of the first stretch of the island.
     const early=rules.spots.filter(s=>s.early),spots=state.joined||!early.length?rules.spots:early;
     const pick=(n:number,salt:string)=>{for(let i=0;i<n-1;i++)if(happens(this.project.id+':'+salt+':'+this.day+':'+i,Math.floor(100/(n-i))))return i;return n-1;};
     const promised=state.promised&&this.away.includes(state.promised)?state.promised:undefined;delete state.promised;
-    state.now={who:promised??this.away[pick(this.away.length,'visita')],spot:spots[pick(spots.length,'praia')].id,day:this.day,wish:{...rules.wishes[pick(rules.wishes.length,'pedido')]}};
+    state.now={who:promised??this.away[pick(this.away.length,'visita')],spot:spots[pick(spots.length,'praia')].id,day:this.day,...visitAsk(rules,pick(asks,'pedido'))};
     this.rebuild();
   }
   private welcomes(rules:Visitors){
@@ -390,13 +398,19 @@ export class Game{
     }
     return true;
   }
-  /** Hands the visitor what they ask for: they stay. */
-  welcomeVisitor(item:string){
+  /** Hands the visitor what they ask for, or shows the mission done: they stay. */
+  welcomeVisitor(item?:string){
     const v=this.visits.now,spot=this.visitSpot;if(!v||!spot)throw Error('Ninguém está de visita.');
-    const name=this.project.economy?.items.find(i=>i.id===v.wish.item)?.name??v.wish.item;
-    const have=this.store?.inventory[item]??0;
-    if(item!==v.wish.item||have<v.wish.count)throw Error('Quer '+v.wish.count+' '+name+'.');
-    if(have===v.wish.count)delete this.store!.inventory[item];else this.store!.inventory[item]=have-v.wish.count;
+    const wish=v.wish;
+    if(wish){
+      const name=this.project.economy?.items.find(i=>i.id===wish.item)?.name??wish.item;
+      const have=this.store?.inventory[item??'']??0;
+      if(item!==wish.item||have<wish.count)throw Error('Quer '+wish.count+' '+name+'.');
+      if(have===wish.count)delete this.store!.inventory[wish.item];else this.store!.inventory[wish.item]=have-wish.count;
+    }else if(v.mission){
+      const have=this.measure(v.mission);
+      if(have<v.mission.count)throw Error(v.mission.label+': '+have+' de '+v.mission.count+'.');
+    }
     this.changesOf(this.project.scene.id).at[v.who]={x:spot.camp.x,y:spot.camp.y};
     this.away=this.away.filter(id=>id!==v.who);
     this.visits={now:undefined,next:this.day+this.project.settings!.visitors!.again,joined:this.visits.joined+1};

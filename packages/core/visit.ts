@@ -1,8 +1,12 @@
 /** Someone of the cast who is not on the island yet comes by boat, camps by the beach and
- *  leaves again unless given what they ask for. Data and pure rules; the view only draws. */
+ *  leaves again unless given what they ask for: an item or a small mission done there.
+ *  Data and pure rules; the view only draws. */
 import * as z from 'zod';
+import {goalSchema} from './milestones.ts';
+import type {Goal} from './milestones.ts';
 const point=z.strictObject({x:z.number(),y:z.number()});
 const hour=z.number().min(0).lt(24),int=z.number().int().min(1),ref=z.string().regex(/^[\w-]+:[\w-]+$/);
+const wishSchema=z.strictObject({item:z.string().min(1),count:int});
 export const spotSchema=z.strictObject({id:z.string().min(1),/** Reachable before anyone has joined. */ early:z.boolean().optional(),
   from:point,shore:point,land:point,camp:point});
 export const visitorsSchema=z.strictObject({
@@ -11,14 +15,28 @@ export const visitorsSchema=z.strictObject({
   tent:ref,fire:ref,boats:z.strictObject({up:ref,down:ref,left:ref,right:ref}),
   /** What must be true for a boat to come; without it, nothing. */
   needs:z.strictObject({emptyHouse:z.boolean().optional(),food:int.optional()}).optional(),
-  wishes:z.array(z.strictObject({item:z.string().min(1),count:int})).min(1).max(32),
-  spots:z.array(spotSchema).min(1).max(32)});
-export const visitSchema=z.strictObject({who:z.string(),spot:z.string(),day:int,wish:z.strictObject({item:z.string(),count:int})});
+  /** What the boat may ask for: an item to hand over, or a mission done on the island. */
+  wishes:z.array(wishSchema).max(32).optional(),missions:z.array(goalSchema).max(32).optional(),
+  spots:z.array(spotSchema).min(1).max(32)})
+  .refine(r=>!!(r.wishes?.length||r.missions?.length),{message:'O visitante precisa pedir um item ou uma missão.'});
+export const visitSchema=z.strictObject({who:z.string(),spot:z.string(),day:int,
+  /** One of the two is asked, never both. */ wish:wishSchema.optional(),mission:goalSchema.optional()})
+  .refine(v=>!!v.wish!==!!v.mission,{message:'A visita pede um item ou uma missão, não os dois.'});
 export const visitsSchema=z.strictObject({now:visitSchema.optional(),/** Announced by a note: comes on the next boat. */ promised:z.string().optional(),next:int,joined:z.number().int().min(0)});
 export type Visitors=z.infer<typeof visitorsSchema>;
 export type VisitSpot=z.infer<typeof spotSchema>;
+export type Wish=z.infer<typeof wishSchema>;
 export type Visit=z.infer<typeof visitSchema>;
 export type Visits=z.infer<typeof visitsSchema>;
+/** How many things the boat may ask for: item wishes and missions together. */
+export const visitAsks=(rules:Visitors)=>(rules.wishes?.length??0)+(rules.missions?.length??0);
+/** What is asked today, by draw: a wish item or a mission. */
+export function visitAsk(rules:Visitors,draw:number):{wish?:Wish;mission?:Goal}{
+  const wishes=rules.wishes??[];
+  if(draw>=0&&draw<wishes.length)return {wish:{...wishes[draw]}};
+  const mission=rules.missions?.[draw-wishes.length];
+  return mission?{mission:structuredClone(mission)}:{};
+}
 /** A boat may come from `hour` for three hours, so it is never seen arriving in the night. */
 export const visitDue=(rules:Visitors,state:Visits,day:number,now:number)=>!state.now&&day>=state.next&&now>=rules.hour&&now<rules.hour+3;
 export const visitOver=(rules:Visitors,visit:Visit,day:number,now:number)=>{

@@ -2,17 +2,19 @@
  *  things on the map. Pure data and rules (`settings.milestones`); the game feeds in what happened. */
 import * as z from 'zod';
 const id=z.string().min(1).max(80),text=z.string().min(1).max(160),int=z.number().int().min(0).max(1_000_000);
-const goal=z.strictObject({label:text,
+export const goalSchema=z.strictObject({label:text,
   /** What is counted: things built, people, items kept, things placed on the ground, a tally, houses at a level or kinds caught. */
   kind:z.enum(['built','residents','stock','placed','tally','houses','species','dishes']),
   count:int.min(1),/** Building for `built`, level for `houses`, tally name for `tally`. */ of:id.optional(),
-  /** Items counted together, for `stock` and `placed`. */ items:z.array(id).min(1).max(1000).optional()});
-export type Goal=z.infer<typeof goal>;
+  /** Items counted together, for `stock` and `placed`. */ items:z.array(id).min(1).max(1000).optional(),
+  /** Picture of the goal in a balloon, an emoji the game draws with its own art (daily.emotes). */
+  icon:z.string().min(1).max(8).optional()});
+export type Goal=z.infer<typeof goalSchema>;
 export const milestonesSchema=z.strictObject({
   /** Testing: everything is available whatever was reached. The player may switch it in the game. */ open:z.boolean().optional(),
   list:z.array(z.strictObject({name:text,
-    /** Not before this day of the game. */ day:int.optional(),required:z.array(goal).max(8).optional(),
-    optional:z.array(goal).max(8).optional(),/** How many of the optional ones are enough. */ choose:int.optional(),
+    /** Not before this day of the game. */ day:int.optional(),required:z.array(goalSchema).max(8).optional(),
+    optional:z.array(goalSchema).max(8).optional(),/** How many of the optional ones are enough. */ choose:int.optional(),
     /** Shown, but it cannot be reached yet. */ soon:z.boolean().optional()})).min(1).max(30),
   /** The milestone (1 is the first) from which each thing is available; what is left out is always there. */
   buildings:z.record(id,int).optional(),offers:z.record(id,int).optional(),house:z.record(id,int).optional(),
