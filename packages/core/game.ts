@@ -73,6 +73,7 @@ import type {GatherKind} from './gather.ts';
 import type {ParallelPage} from './parallel.ts';
 import type {EventState,EventValue} from './events.ts';
 import {think,newMind,ticksPerStep,behaviorNames} from './behavior.ts';
+import {RunLog} from './run-log.ts';
 import type {Mind,Behavior} from './behavior.ts';
 export type Direction='up'|'down'|'left'|'right';
 const delta:Record<Direction,Point>={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
@@ -159,9 +160,10 @@ export class Game{
   private lastHour=0;
   private daily?:DailyLife;
   private orchard:Orchard;
+  run!:RunLog;private runTick=0;
   private faces=new Map<string,Direction>();private touching?:{map:string;ids:Set<string>};private fired=new Set<string>();
   constructor(project:Project,rules:Rules,saved?:GameSave,random:()=>number=Math.random){
-    this.project=structuredClone(project);
+    this.project=structuredClone(project);this.run=new RunLog(project.id);
     const prepared=structuredClone(rules);
     installWaste(this.project,prepared);
     this.rules=withTagRules(prepared);
@@ -251,6 +253,8 @@ export class Game{
       if(!saved)for(const [pair,bond] of Object.entries(this.project.daily.bonds??{}))this.bonds[pair]=bond as BondId;
     }
     this.lastHour=this.hour;
+    this.run.record({day:this.day,hour:this.hour,tick:0,actor:'world',kind:saved?'run.loaded':'run.started',label:this.project.title,mapId:this.mapId,data:{player:this.playerId,residents:this.characters().map(c=>({id:c.id,name:c.name}))}});
+    this.logActivities();
     this.orchard.sync(this.allMaps().map(m=>this.changed(m)));this.supplyFruit();
   }
   /** Fog over parts of a map (settings.fog): each closed until enough newcomers join, then open for good. */
@@ -556,7 +560,7 @@ export class Game{
   /** Only one present a day each. */
   giftedToday(id:string){return this.sim.statesOf(id)?.g_day===String(this.changes.day);}
   /** The player sat down for a chat. */
-  talked(id:string){this.seeImportantTalk(id);this.cheerUp(id);this.sim.setState(id,'f_day',String(this.changes.day));this.sim.day=this.changes.day;this.sim.earnTrust(id,'talk',5);
+  talked(id:string){this.recordPlayerAction('talk',this.residentName(id),{target:id});this.seeImportantTalk(id);this.cheerUp(id);this.sim.setState(id,'f_day',String(this.changes.day));this.sim.day=this.changes.day;this.sim.earnTrust(id,'talk',5);
     const s=this.sim.statesOf(id),day=String(this.changes.day);
     if(s&&s.k_day!==day){const talks=Number(s.k_talks??0)+1;this.sim.setState(id,'k_day',day);this.sim.setState(id,'k_talks',String(talks));}}
   /** Talking to the sad one helps; talking to the other may get them to try again. */
@@ -659,10 +663,10 @@ export class Game{
     const coin=this.project.economy!.currencies[0]?.id;
     if(r.money&&coin)this.store!.money[coin]=(this.store!.money[coin]??0)+r.money;
     if(r.prize){const bag=this.store!.inventory,full=!bag[r.prize]&&Object.keys(bag).length>=this.inventorySlots(),into=full?this.store!.warehouse:bag;into[r.prize]=(into[r.prize]??0)+r.prizeCount;}
-    this.sim.setState(id,'r','');this.sim.bonusTrust(id,10);this.sim.feel(id,'cheer',100);this.daily?.express(id,'❤️ Era isso mesmo!');
+    this.sim.setState(id,'r','');this.recordPlayerAction('request.deliver',this.residentName(id),{target:id,item:r.item,count:r.count,prize:r.prize});this.sim.bonusTrust(id,10);this.sim.feel(id,'cheer',100);this.daily?.express(id,'❤️ Era isso mesmo!');
   }
   /** No harm done; this one only asks again three days from now. */
-  refuseRequest(id:string){if(!this.request(id))return;this.sim.setState(id,'r','');this.sim.setState(id,'r_next',String(this.changes.day+3));}
+  refuseRequest(id:string){if(!this.request(id))return;this.recordPlayerAction('request.refuse',this.residentName(id),{target:id});this.sim.setState(id,'r','');this.sim.setState(id,'r_next',String(this.changes.day+3));}
   /** A content resident sometimes has something for the player: one a day on the island, each one every few days. */
   private offerPresent(w:DailyWorld){
     const lists=this.project.daily?.presents;if(!lists||!this.store||w.hour<8)return;
@@ -787,13 +791,13 @@ export class Game{
     const have=this.store?.inventory[item]??0;if(!have)throw Error('Você não tem esse item.');
     if(Object.values(this.rules.tools??{}).includes(item))throw Error('Ferramentas vão pela Mochila.');
     this.sim.give(id,item,this.project.economy?.items.find(i=>i.id===item)?.eat);
-    if(have===1)delete this.store!.inventory[item];else this.store!.inventory[item]=have-1;
+    if(have===1)delete this.store!.inventory[item];else this.store!.inventory[item]=have-1;this.recordPlayerAction('give',this.itemName(item),{target:id,item});
   }
   sellItem(from:Side,item:string,count:number){
     if(!this.project.economy)throw Error('Este projeto não tem inventário.');
     const last=this.kept(item);
     if(last!==undefined&&count>=last)throw Error('Esta é a sua última: não dá para vender.');
-    this.store=sellToday(this.store!,this.stocked(),from,item,count,this.changes.day,this.characters().length);
+    this.store=sellToday(this.store!,this.stocked(),from,item,count,this.changes.day,this.characters().length);this.recordPlayerAction('sell',this.itemName(item),{from,item,count});
   }
   /** How many of a kept group the player owns, anywhere; nothing for items that may all be sold. */
   private kept(item:string):number|undefined{
@@ -819,7 +823,7 @@ export class Game{
   /** Player action: moves items between inventory and warehouse. */
   buyItem(currency:string,offer:ShopOffer,to:Side){
     if(!this.project.economy)throw Error('Este jogo não tem economia.');
-    this.store=buy(this.store!,this.stocked(),currency,offer,to);
+    this.store=buy(this.store!,this.stocked(),currency,offer,to);this.recordPlayerAction('buy',undefined,{currency,offer:offer as unknown as Record<string,unknown>,to});
   }
   transferItems(from:Side,moves:Counts){
     if(!this.project.economy)throw Error('Este projeto não tem inventário.');
@@ -949,7 +953,7 @@ export class Game{
   /** The player renames a resident; empty restores the authored default name. */
   rename(id:string,name:string){
     const clean=name.trim().slice(0,24);
-    if(clean)this.names[id]=clean;else delete this.names[id];
+    if(clean)this.names[id]=clean;else delete this.names[id];this.recordPlayerAction('rename',clean||undefined,{target:id});
   }
   characters(){
     const values=this.pageValues();
@@ -1397,6 +1401,18 @@ export class Game{
     const b=this.behaviorOf(id,this.map.entities.find(e=>e.id===id),this.pageValues());
     return behaviorNames[b?.type??'fixed'];
   }
+  /** Structured log of this play session, for AI/gameplay review (docs/RUN_LOG.md). */
+  runLog(){return this.run;}
+  recordPlayerAction(kind:string,label?:string,data?:Record<string,unknown>){
+    const p=this.position;
+    this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'player',who:this.playerId,kind:'player.'+kind,...(label?{label}:{}),mapId:this.mapId,x:p.x,y:p.y,...(data?{data}:{})});
+  }
+  private logActivities(){
+    for(const c of this.characters()){
+      if(c.id===this.playerId&&!this.observer)continue;
+      this.run.activity({day:this.day,hour:this.hour,tick:this.runTick,actor:'resident',who:c.id,name:c.name,label:c.label||this.activityOf(c.id),mapId:this.mapId,x:c.x,y:c.y});
+    }
+  }
   tick():GameEvent[]{
     this.orchard.tick();this.orchard.sync([this.map]);this.supplyFruit();
     this.visiting();this.idle();this.hold();
@@ -1440,6 +1456,9 @@ export class Game{
       const link=this.map.links?.find(l=>key(l)===key(after));
       if(link)events.push(...this.travel(link.toScene,{x:link.toX,y:link.toY}));
     }
+    this.runTick++;
+    for(const e of events)this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'world',kind:'game.'+e.type,mapId:this.mapId,data:e as unknown as Record<string,unknown>});
+    this.logActivities();
     return events;
   }
   private dark(hour:number){return isNight(hour,this.project.settings?.sky);}

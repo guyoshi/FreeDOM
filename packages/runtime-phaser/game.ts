@@ -1,5 +1,6 @@
 /** Plays the project open in the Studio with Phaser. Rules live in core/game.ts. */
 import {findRecipe} from '../core/builtin-effects.ts';
+import {stashRunLog,downloadRunLog,runLogKey} from './run-log-export.ts';
 import {coverCrop} from '../core/cover.ts';
 import Phaser from 'phaser';
 import {Game,TICK_MS} from '../core/game.ts';
@@ -77,7 +78,7 @@ function placeholder(scene:Phaser.Scene,key:string,size:number,fill:string,strok
 const overlays=screenEffects(()=>document.getElementById('game')!.querySelector('canvas')!);
 const cutscene=(on:boolean)=>{overlays.cutscene(on);document.getElementById('hud')!.style.visibility=on?'hidden':'';};
 class Play extends Phaser.Scene{
-  private session!:Game;private runner=new EventRunner();private saved?:GameSave;
+  session!:Game;private runner=new EventRunner();private saved?:GameSave;
   private chosen?:{id:string;menu:Phaser.GameObjects.Container};
   private actors=new Map<string,Actor>();private props:{image:Phaser.GameObjects.Image[];x:number;y:number;w:number;line:number}[]=[];
   private shade?:Phaser.GameObjects.Image;private cameraControl!:CameraController;private effects!:Effects;private visuals!:Visuals;private ambient='';private switching=false;
@@ -611,7 +612,7 @@ class Play extends Phaser.Scene{
     try{await this.runner.run(recipe,port,this.ids(),doc.recipes.filter(r=>r!==recipe),{owner});}
     catch(e){say(e instanceof EventCancelled?'Evento cancelado.':e);}
     this.startup=false;
-    if(this.saveRequested){this.saveRequested=false;try{localStorage.setItem(SAVE,JSON.stringify(this.session.save(this.runner.snapshot())));say('Jogo salvo.','success');}catch(e){say(e);}}
+    if(this.saveRequested){this.saveRequested=false;try{localStorage.setItem(SAVE,JSON.stringify(this.session.save(this.runner.snapshot())));stashRunLog(this.session);say('Jogo salvo.','success');}catch(e){say(e);}}
     if(transition)await this.goTo(transition.duration,transition.style);
   }
 }
@@ -634,11 +635,11 @@ if(pauseScreen){
   b.onclick=()=>{b.blur();scene.openMenu(pauseScreen.id);};document.getElementById('save')!.before(b);
 }
 const busy=()=>loading.done&&!!scene.scene&&scene.scene.isActive()&&!scene.moving&&!byId('dialogue').open;
-document.getElementById('save')!.onclick=()=>{try{localStorage.setItem(SAVE,JSON.stringify((scene as unknown as {session:Game}).session.save((scene as unknown as {runner:EventRunner}).runner.snapshot())));say('Partida salva.','success');}catch(e){say(e);}};
+document.getElementById('save')!.onclick=()=>{try{localStorage.setItem(SAVE,JSON.stringify((scene as unknown as {session:Game}).session.save((scene as unknown as {runner:EventRunner}).runner.snapshot())));stashRunLog(scene.session);say('Partida salva.','success');}catch(e){say(e);}};
 document.getElementById('load')!.onclick=()=>{if(!busy())return;try{const raw=localStorage.getItem(SAVE);if(!raw)throw Error('Nenhum save.');const saved=JSON.parse(raw) as GameSave;new Game(doc.project,doc.rules,saved);byId('pause').close();scene.scene.restart({saved});say('Partida carregada.','success');}catch(e){say(e);}};
 document.getElementById('restart')!.onclick=()=>{if(busy()){byId('pause').close();scene.scene.restart({});}};
 
-Object.assign(window,{freedomState:()=>scene.inspect()});
+Object.assign(window,{freedomState:()=>scene.inspect(),freedomRunLog:()=>scene.session.runLog().toJSON(),freedomRunLogJSONL:()=>scene.session.runLog().toJSONL(),freedomDownloadRunLog:()=>downloadRunLog(scene.session),freedomRunLogKey:runLogKey(doc.project.id)});
 // Player volume: stored in this browser and applied on top of the recipe mix.
 const prefs=loadAudioPrefs(localStorage),busNames={master:'Geral',music:'Música',ambience:'Ambiente',sfx:'Efeitos',voice:'Voz'};
 for(const bus of ['master',...buses] as const){
