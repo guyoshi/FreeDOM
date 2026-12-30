@@ -26,8 +26,10 @@ export type ToastStyle=typeof toastStyles[number];
 export type DialogueChoice=z.infer<typeof choiceSchema>;
 const stateSchema=z.strictObject({schemaVersion:z.literal(1),values:z.array(z.strictObject({key:identifier,value:scalarSchema})).max(10000).refine(a=>new Set(a.map(x=>x.key)).size===a.length,'Duplicate state key')});
 export type EventState=z.infer<typeof stateSchema>;
-export type EventOutcome='completed'|'cancelled'|'failed';
+export type EventOutcome='completed'|'cancelled'|'failed'|'skipped';
 export class EventCancelled extends Error{constructor(){super('Event cancelled');this.name='EventCancelled';}}
+/** Player fast-forwarded a skippable cutscene: the event ends cleanly, keeping the state it wrote. */
+export class EventSkipped extends Error{constructor(){super('Event skipped');this.name='EventSkipped';}}
 export interface EventPort {
   showDialogue(speaker:string,text:string,signal?:AbortSignal,entityId?:string,variant?:DialogueVariant):Promise<void>;
   chooseDialogue?(speaker:string,text:string,choices:readonly DialogueChoice[],signal?:AbortSignal,entityId?:string,variant?:DialogueVariant):Promise<string>;
@@ -227,8 +229,8 @@ const registry=Object.freeze({
 });
 type Registry=typeof registry;
 export type EventStep=z.infer<Registry[keyof Registry]['schema']>;
-export type EventRecipe={id:string;steps:EventStep[]};
-const recipeHeader=z.strictObject({id:identifier,steps:z.array(z.unknown()).max(100)});
+export type EventRecipe={id:string;steps:EventStep[];/** The player may skip it (a short cutscene). */skippable?:boolean};
+const recipeHeader=z.strictObject({id:identifier,steps:z.array(z.unknown()).max(100),skippable:z.boolean().optional()});
 const librarySchema=z.array(recipeHeader).max(500);
 /** Menu groups, in the order every editor shows them (same pattern as the Animals event editor). */
 export const actionCategories=['Diálogo','Mensagens','Movimento','Cena','Itens e progresso','Fluxo do evento','Variáveis','Câmera e cutscene','Luz e ambiente','Áudio','Sob medida','Outros'] as const;
@@ -319,6 +321,8 @@ export function validateRecipe(value:unknown,entityIds?:readonly string[],librar
 export class EventRunner{
   private running=false;
   private controller?:AbortController;
+  private skipping=false;
+  private skippable=false;
   private values:Map<string,EventValue>;
   constructor(saved:unknown={schemaVersion:1,values:[]}){
     this.values=new Map(stateSchema.parse(saved).values.map(x=>[x.key,x.value]));
@@ -329,10 +333,15 @@ export class EventRunner{
   read():ReadonlyMap<string,EventValue>{return this.values;}
   get active(){return this.running;}
   cancel():boolean{if(!this.controller||this.controller.signal.aborted)return false;this.controller.abort(new EventCancelled());return true;}
+  /** Can this running event be skipped right now (a skippable cutscene, not yet skipped)? */
+  get canSkip(){return this.running&&this.skippable&&!this.skipping&&!!this.controller&&!this.controller.signal.aborted;}
+  /** Fast-forward a skippable cutscene: it ends as completed (state kept) and the adapter cleans the screen. */
+  skip():boolean{if(!this.canSkip)return false;this.skipping=true;this.controller!.abort(new EventSkipped());return true;}
   snapshot():EventState{return {schemaVersion:1,values:[...this.values].map(([key,value])=>({key,value}))};}
   async run(recipe:unknown,port:EventPort,entityIds?:readonly string[],library:unknown=[],options:{owner?:string;parallel?:boolean}={}){
     if(this.running)throw Error('Event already running');
     const {root,recipes}=prepare(structuredClone(recipe),entityIds,structuredClone(library),port);
+    this.skipping=false;this.skippable=!!recipes.get(root)?.skippable;
     if(options.parallel){
       const seen=new Set<string>(),check=(id:string)=>{if(seen.has(id))return;seen.add(id);for(const s of recipes.get(id)!.steps){
         if(!parallelSafe(s.action))throw Error('Ação não permitida em evento paralelo: '+s.action);
@@ -354,12 +363,17 @@ export class EventRunner{
     try{
       await invoke(root,owner);signal.throwIfAborted();
       outcome='completed';
-    }catch(error){outcome=signal.aborted?'cancelled':'failed';throw signal.aborted?signal.reason:error;}
+    }catch(error){
+      // Skipping ends cleanly: the adapter restores the screen and the state written so far is kept.
+      const skipped=signal.aborted&&signal.reason instanceof EventSkipped;
+      outcome=skipped?'skipped':signal.aborted?'cancelled':'failed';
+      if(!skipped)throw signal.aborted?signal.reason:error;
+    }
     finally{
       // Keep input locked until adapter cleanup completes. Ports must respect AbortSignal.
       this.controller=undefined;
-      try{await port.finish?.(outcome);if(outcome==='completed')values.commit(this.values);}
-      finally{this.running=false;}
+      try{await port.finish?.(outcome);if(outcome==='completed'||outcome==='skipped')values.commit(this.values);}
+      finally{this.running=false;this.skipping=false;this.skippable=false;}
     }
   }
 }

@@ -1,7 +1,7 @@
 /** Recipe-library editing shared by the Studio and agents. Semantics stay in events.ts. */
 import {actionCatalogue,validateRecipe} from './events.ts';
 export type DraftStep={action:string}&Record<string,unknown>;
-export type DraftRecipe={id:string;steps:DraftStep[]};
+export type DraftRecipe={id:string;steps:DraftStep[];skippable?:boolean};
 type Json={type?:string;const?:unknown;enum?:unknown[];minimum?:number;properties?:Record<string,Json>;required?:string[]};
 export const referenceFields=['recipeId','then','else','effectId'] as const;
 /** A valid starting step for any catalogue action, derived from its schema. */

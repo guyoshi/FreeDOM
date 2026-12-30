@@ -137,6 +137,8 @@ export class Game{
   /** A level reached between turns, told on the next one. */
   private pendingLevel=0;
   private houses=noHouses();
+  /** When a resident just got a house: who it is, for the adapter's short scene. Cleared when taken. */
+  private houseCutscene?:string;
   /** What each waiting site still lacks; refreshed every turn its builders are there. */
   private lacking=new Map<string,Counts>();private finished=false;
   private project:Project;readonly rules:Rules;private sims=new Map<string,Simulation>();private crossing=false;private wading=false;
@@ -1900,8 +1902,12 @@ export class Game{
     actHouse(this.houses,id,action,{coins:c=>store.money[c??currency]??0,pay:(n,c)=>{store.money[c??currency]-=n;},
       material:item=>(store.inventory[item]??0)+(store.warehouse[item]??0),
       spend:(item,count)=>{const mine=Math.min(count,store.inventory[item]??0);store.inventory[item]=(store.inventory[item]??0)-mine;if(count>mine)store.warehouse[item]-=count-mine;}},catalog);
+    // A resident just got this house: the adapter plays the short "new house" scene, once.
+    if(action.type==='owner'&&action.owner)this.houseCutscene=action.owner;
     this.remap();
   }
+  /** Who just moved into a house (or got one), for the short "new house" scene; cleared once taken. */
+  takeHouseCutscene():string|undefined{const owner=this.houseCutscene;this.houseCutscene=undefined;return owner;}
 
   /** A resident chooses the bin of their own house when nearby, otherwise a close outdoor
    * bin. If there is no usable bin, real, pickable litter appears on a free ground cell. */

@@ -100,10 +100,14 @@ export function createParticles(){
   const swarms=new Map<string,number>(),chases=new Map<string,{from:number;until:number;x:number;y:number;dx:number;dy:number;stung:number;sting:()=>void}>(),broken:{x:number;y:number;at:number}[]=[];
   /** Stars and hearts that rise over somebody for a moment. */
   const bursts:{id:string;kind:'stars'|'hearts';at:number}[]=[];
+  /** Colourful bits thrown up over somebody (the new-house celebration). */
+  const confetti:{id:string;color:string;count:number;at:number}[]=[];
   return {
     /** A trunk hits the ground: dust and splinters all along it. */
     thud(x:number,y:number,side:number,delay:number){thuds.push({x,y,side,at:clock+delay});},
     burst(id:string,kind:'stars'|'hearts'){bursts.push({id,kind,at:clock});},
+    /** A burst of small coloured bits springing up and fluttering down over a character. */
+    confetti(id:string,color:string,count:number){confetti.push({id,color,count,at:clock});},
     swarm(id:string,seconds=8){swarms.set(id,clock+seconds);},
     /** The swarm runs after someone: falls behind, darts in and stings, over and over. */
     chase(id:string,seconds:number,sting:()=>void){swarms.delete(id);chases.set(id,{from:clock,until:clock+seconds,x:NaN,y:0,dx:1,dy:0,stung:0,sting});},
@@ -330,6 +334,19 @@ export function createParticles(){
         }
       }
       while(thuds.length&&clock-thuds[0]!.at>1.1)thuds.shift();
+      for(let n=confetti.length-1;n>=0;n--){
+        const c=confetti[n]!,age=(clock-c.at)/1.9,a=s.actors.find(x=>x.id===c.id);
+        if(age>=1){confetti.splice(n,1);continue;}
+        if(!a||a.hidden)continue;
+        const alpha=age<.75?1:(1-age)/.25;
+        for(let i=0;i<c.count;i++){
+          // Each bit springs out with its own sideways push and height, then flutters back down.
+          const seed=hash(i,c.at,c.count*7),dir=(hash(i,c.at,3)-.5)*2.4,up=.7+hash(i,c.at,5)*.9;
+          const x=a.x+.5+dir*age*.85+Math.sin(age*9+i+seed*6)*.09,y=a.y-.15-up*age+2.1*age*age;
+          const tw=.55+.45*Math.abs(Math.sin(age*11+i+seed*5));
+          dot(x,y,.045+.03*seed,c.color,alpha*tw);
+        }
+      }
       for(const h of thuds){
         const age=(clock-h.at)/1.1;if(age<0||age>=1)continue;
         for(let i=0;i<22;i++){

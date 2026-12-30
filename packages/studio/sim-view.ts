@@ -136,7 +136,14 @@ export function simView(app:App):Node[]{
       if(sceneId!==game!.mapId)game!.travelTo(sceneId,{x,y});else await movement(false).teleportActor(game!.playerId,x,y);
       update();
     },
-    setCutscene:async on=>effects.cutscene(on),runExtension:(name,params,signal)=>effects.run(name,params,signal),clearExtensions:async()=>effects.clear()};
+    setCutscene:async on=>effects.cutscene(on),runExtension:(name,params,signal)=>effects.run(name,params,signal),clearExtensions:async()=>effects.clear(),
+    // Cutscene camera: look at a resident (gliding), follow one, or come back to normal.
+    focusCamera:async(entityId,zoom)=>{const g=game!,who=g.characters().find(c=>c.id===entityId),view=seeing();if(!who||!view||!cam.placed)return;eventCam={x:who.x+.5,y:who.y+.5,zoom};followed='';cam.tzoom=Math.min(TILE.max,TILE.start*zoom);camLook(cam,view,g.map,who.x+.5,who.y+.5);},
+    resetCamera:async()=>{eventCam=undefined;followed='';const view=seeing(),g=game!;if(!view||!cam.placed)return;const people=g.characters().filter(c=>!c.hidden),at=g.observer&&people.length?{x:people.reduce((n,c)=>n+c.x,0)/people.length,y:people.reduce((n,c)=>n+c.y,0)/people.length}:g.position;cam.tzoom=TILE.start;camLook(cam,view,g.map,at.x+.5,at.y+.5);},
+    followCamera:async(entityId,zoom)=>{eventCam=undefined;followed=entityId;const view=seeing();if(view&&cam.placed)cam.tzoom=Math.min(TILE.max,TILE.start*zoom);},
+    stopCameraFollow:async()=>{followed='';},
+    // Coloured bits over a resident (particles.burst): each colour fires at once, so several steps make confetti.
+    burstParticles:async(who,count,color)=>{particles.confetti(who,color,Math.min(28,Math.max(6,Math.round(count))));}};
   stage.finish=()=>effects.cutscene(false);
   actionEffect=async(id,owner)=>{
     const recipe=findRecipe(doc.recipes,id);if(!recipe)return app.message('Efeito não encontrado: '+id);
@@ -588,13 +595,27 @@ export function simView(app:App):Node[]{
   };
   const run=async(eventId:string,owner?:string)=>{
     if(!eventId||eventRunning())return;
+    const recipe=doc.recipes.find(r=>r.id===eventId),skippable=!!recipe?.skippable;
+    let skip:HTMLElement|undefined;
+    // A skippable cutscene (like the new house) offers a "Pular": click anywhere on the corner layer to end it at once.
+    if(skippable){skip=h('div',{className:'intro-layer'},h('button',{type:'button'},'Pular'));skip.addEventListener('click',()=>{eventRunner().skip();});viewport.append(skip);}
     try{await playEvent(eventId,doc.recipes,entityIds(doc.project),line=>{
       // Ambient light is shown on the test screen; other camera effects are listed.
       const light=/^luz ambiente (#\w+)/.exec(line);if(light){ambient=light[1];draw();}
       log.push(line);
     },owner);}catch(e){app.message(e);}
+    finally{skip?.remove();}
     if(saveRequested){saveRequested=false;try{saveNow();}catch(e){app.message(e);}}
     if(canvas.isConnected)update();
+  };
+  /** A resident just got a house: close the window and play their short celebration, with the cutscene's tune. */
+  const houseCutscene=async(owner:string)=>{
+    const id=doc.recipes.some(r=>r.id==='casa-nova-'+owner)?'casa-nova-'+owner:doc.recipes.some(r=>r.id==='casa-nova')?'casa-nova':undefined;
+    if(!id)return;
+    const tune=doc.project.settings?.cutsceneMusic;
+    hud?.show(undefined);
+    if(tune)playMusic(tune);
+    try{await run(id,owner);}finally{if(tune)music();}
   };
   const authoredItem=(id:string)=>doc.project.economy?.items.find(i=>i.id===id);
   const itemName=(id:string)=>{const entry=authoredItem(id);return (entry?fishDisplay(entry).name:fishArt(id)?.name)??({madeira:'Madeira',pedra:'Pedra',planta:'Planta'} as Record<string,string>)[id]??id;};
@@ -752,6 +773,8 @@ export function simView(app:App):Node[]{
   // Camera: close to the characters, zoom with limits, smooth pan by
   // screen edge, WASD/arrows, the right analog stick or a finger.
   const cam=Object.assign(createMapCamera(),{keys:new Set<string>(),mx:-1,my:-1});
+  /** While a cutscene drives the camera, the player's panning waits and the view glides to the target. */
+  let eventCam:{x:number;y:number;zoom:number}|undefined;
   const viewSize=()=>({w:canvas.parentElement?.clientWidth??0,h:canvas.parentElement?.clientHeight??0});
   const seeing=()=>{const view=viewSize();return view.w&&view.h?view:undefined;};
   /** `.world` is the box of the whole map: the pointer and the HUD anchors are read from it. */
@@ -777,6 +800,7 @@ export function simView(app:App):Node[]{
   let followed='';
   const moveCam=(seconds:number)=>{
     placeCam();const view=seeing();if(!view||!cam.placed||menu.open||drag||hud?.covering())return; // A menu on screen owns the arrows: camera stays put. Paused world, free camera.
+    if(eventCam){ease(cam,view,game!.map,seconds);return;}
     let dx=(cam.keys.has('d')||cam.keys.has('arrowright')?1:0)-(cam.keys.has('a')||cam.keys.has('arrowleft')?1:0);
     let dy=(cam.keys.has('s')||cam.keys.has('arrowdown')?1:0)-(cam.keys.has('w')||cam.keys.has('arrowup')?1:0);
     if(cam.mx>=0&&cam.mx<.04)dx-=1;if(cam.mx>.96)dx+=1;
@@ -1432,7 +1456,7 @@ export function simView(app:App):Node[]{
       buy:(currency,offer,to)=>game!.buyItem(currency,offer,to),
       interior:(on:boolean)=>{inside=on;},
       shelter:id=>{const s=game!.shelterList().find(t=>t.id===id);return s&&{name:s.name,inside:s.inside,owner:game!.characters().find(c=>c.id===s.owner)?.name};},
-      houses:{catalog:()=>game!.houseCatalog,view:id=>game!.houseView(id),act:(id,action)=>{game!.houseAct(id,action);sounds.play('colocar');update();},
+      houses:{catalog:()=>game!.houseCatalog,view:id=>game!.houseView(id),act:(id,action)=>{game!.houseAct(id,action);sounds.play('colocar');update();const owner=game!.takeHouseCutscene();if(owner)void houseCutscene(owner);},
         snapshot:id=>{const back=game!.houseSnapshot(id);return ()=>{back();update();};},
         stock:()=>game!.houseStock,buy:item=>{game!.buyForHouse(item);sounds.play('coletar');update();},demolish:id=>{game!.demolishHouse(id);sounds.play('colocar');update();},housed:()=>game!.housed(),low:id=>(game!.houseList().find(h=>h.id===id)?.y??0)>game!.map.height/2,
         coins:()=>game!.store?.money[economy.currencies[0]?.id??'']??0,people:()=>game!.characters().map(c=>({id:c.id,name:c.name}))},

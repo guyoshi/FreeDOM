@@ -71,6 +71,8 @@ export const sceneSchema=z.strictObject({
 });
 /** Additive: absent means a PC-only game. */
 export const platformsSchema=z.strictObject({mobile:z.boolean()});
+/** A music track of the project's media (audio/*): used for the background loop and short cutscene tunes. */
+const musicTrackSchema=z.strictObject({src:z.string().regex(/^audio\/[\w/-]+\.(m4a|mp3|ogg|wav)$/),volume:z.number().min(0).max(1).default(.6),crossfadeMs:z.number().int().min(0).max(30000).default(4000)});
 /** Project settings edited in Sistemas → Projeto. Additive; absent uses defaults. */
 export const projectSettingsSchema=z.strictObject({
   language:z.enum(['pt-BR','en-GB']).default('pt-BR'),
@@ -144,7 +146,9 @@ export const projectSettingsSchema=z.strictObject({
     weather:z.strictObject({periodHours:z.number().int().min(1).max(12).default(3),/** First day it may rain. */ from:z.number().int().min(1).max(1000).optional(),
       day:z.strictObject({rain:z.number().min(0).max(100),storm:z.number().min(0).max(100),cloudy:z.number().min(0).max(100).optional()}),
       night:z.strictObject({rain:z.number().min(0).max(100),storm:z.number().min(0).max(100),cloudy:z.number().min(0).max(100).optional()})}).optional()}).optional(),
-  music:z.strictObject({src:z.string().regex(/^audio\/[\w/-]+\.(m4a|mp3|ogg|wav)$/),volume:z.number().min(0).max(1).default(.6),crossfadeMs:z.number().int().min(0).max(30000).default(4000)}).optional()
+  music:musicTrackSchema.optional(),
+  /** Short tune of a cutscene the player may skip (the new-house celebration). Absent: the background music carries on. */
+  cutsceneMusic:musicTrackSchema.optional()
 });
 export const projectMetadataSchema=z.strictObject({
   author:z.string().max(120).default(''),version:z.string().max(40).default('0.1.0'),description:z.string().max(500).default('')
