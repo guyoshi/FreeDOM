@@ -19,6 +19,9 @@ export const buildingSchema=z.strictObject({
   hours:z.number().min(.05).max(240),
   /** How many can work at once. */
   builders:int.min(1).max(3),
+  /** How many must be there together before the work moves at all. Organic gate: a big station
+   * waits for a bigger community instead of a level lock. Defaults to 1. */
+  minBuilders:int.min(1).max(3).optional(),
   /** Optional transparent ground art for the unfinished site, drawn within the plan footprint. */
   siteImage:z.string().startsWith('data:image/png;base64,').max(200000).optional(),
   /** Pack prop drawn when it is ready. */

@@ -2071,7 +2071,7 @@ export class Game{
       const rate=team.slice(0,def.builders).reduce((n,_,i)=>n+BUILD_RATES[i],0)||1;
       const day=this.clock?.dayLengthMs??(this.project.routine??defaultRoutine).dayLengthMs;
       return {...this.areaOf(b),id:b.id,building:def,done:b.done,paid:b.paid,progress:b.progress/b.total,team,
-        hoursLeft:(b.total-b.progress)/(10*rate)*TICK_MS/day*24,missing:b.paid?{}:this.lacking.get(b.id)??{}};
+        hoursLeft:(b.total-b.progress)/(10*rate)*TICK_MS/day*24,needBuilders:Math.max(0,(def.minBuilders??1)-team.length),missing:b.paid?{}:this.lacking.get(b.id)??{}};
     });
   }
   private sites(mapId:string):Sites{
@@ -2083,6 +2083,8 @@ export class Game{
       visual:{image:hammerSprite,motion:'strike'},
       work:(id,arrived,team)=>{
         const b=find(id)!,def=this.blueprint(b.building)!;
+        /* Too few hands together: the site waits, unpaid, until the team is whole. */
+        if(arrived.length<(def.minBuilders??1))return 'missing';
         if(!b.paid){
           const lack=missingFor(def.cost,team.map(t=>t.agent.inventory));
           if(Object.keys(lack).length){this.lacking.set(id,lack);return 'missing';}

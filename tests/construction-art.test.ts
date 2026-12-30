@@ -6,10 +6,10 @@ import type {Building} from '../packages/core/construction.ts';
    the drawing rises above the plan, only the base row blocks, the door cell in front
    of the middle stays free for the resident who works there. */
 const stations:Building[]=[
- {id:'forja',name:'Forja',icon:'⚒️',category:'fabricacao',w:3,h:1,cost:[{item:'pedra',count:15},{item:'barra-ferro',count:5},{item:'carvao',count:5}],hours:2,builders:2,pack:'utilidades',prop:'forja'},
- {id:'serraria',name:'Serraria',icon:'🪚',category:'fabricacao',w:3,h:1,cost:[{item:'madeira',count:12},{item:'pedra',count:4}],hours:1.5,builders:2,pack:'utilidades',prop:'serraria'},
- {id:'tear',name:'Tear',icon:'🧵',category:'fabricacao',w:2,h:1,cost:[{item:'madeira',count:8},{item:'fibra',count:4}],hours:1,builders:1,pack:'utilidades',prop:'tear'},
- {id:'moinho',name:'Moinho',icon:'🌾',category:'fabricacao',w:3,h:1,cost:[{item:'pedra',count:10},{item:'madeira',count:6}],hours:2,builders:2,pack:'utilidades',prop:'moinho'}
+ {id:'forja',name:'Forja',icon:'⚒️',category:'fabricacao',w:3,h:1,cost:[{item:'pedra',count:15},{item:'barra-ferro',count:5},{item:'carvao',count:5}],hours:2,builders:3,minBuilders:3,pack:'utilidades',prop:'forja'},
+ {id:'serraria',name:'Serraria',icon:'🪚',category:'fabricacao',w:3,h:1,cost:[{item:'madeira',count:12},{item:'pedra',count:4}],hours:1.5,builders:1,minBuilders:1,pack:'utilidades',prop:'serraria'},
+ {id:'tear',name:'Tear',icon:'🧵',category:'fabricacao',w:2,h:1,cost:[{item:'madeira',count:8},{item:'fibra',count:4}],hours:1,builders:3,minBuilders:3,pack:'utilidades',prop:'tear'},
+ {id:'moinho',name:'Moinho',icon:'🌾',category:'fabricacao',w:3,h:1,cost:[{item:'pedra',count:10},{item:'madeira',count:6}],hours:2,builders:2,minBuilders:2,pack:'utilidades',prop:'moinho'}
 ];
 const art=(id:string,w:number,h:number)=>({id,w,h,footprint:{w,h:1},solid:true,collision:'base',interactionType:'tag-'+id});
 const packs=[{id:'utilidades',props:[art('forja',3,2),art('serraria',3,2),art('tear',2,2),art('moinho',3,4)]}];
@@ -37,4 +37,10 @@ test('arte fora de escala ou sem estação é recusada',()=>{
   assert.match(buildingArtProblems([stations[2]],noStation,types).join(' '),/tipo de trabalho/);
   assert.match(buildingArtProblems([stations[3]],packs,[]).join(' '),/^$/);
   assert.match(buildingArtProblems([stations[3]],[{id:'utilidades',props:[]}],types).join(' '),/não existe/);
+});
+
+test('progressão orgânica: construtores juntos por estação',()=>{
+  const min=Object.fromEntries(stations.map(s=>[s.id,s.minBuilders]));
+  assert.deepEqual(min,{forja:3,serraria:1,tear:3,moinho:2});
+  for(const s of stations)assert.ok((s.minBuilders??1)<=s.builders,s.name);
 });

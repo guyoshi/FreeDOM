@@ -125,7 +125,7 @@ export function createBuildUi(d:Deps){
     ...host.buildings().filter(b=>b.category===at&&!b.shelter).map(b=>({key:'b:'+b.id,name:b.name,cost:b.cost,paidNow:false,go:()=>choose(b),
       picture:()=>host.art?.(b)?el('img',{className:'bh-art',src:host.art(b)!,alt:''}):span('bh-big',b.icon),
       facts:[footprint(b.w,b.h),fact('Tempo de obra: '+hoursText(b.hours),glyph('time'),hoursText(b.hours)),
-        fact(`Até ${b.builders} construtores`,...(b.builders>3?[glyph('person'),'×'+b.builders]:Array.from({length:b.builders},()=>glyph('person'))))]}))];
+        fact(b.minBuilders&&b.minBuilders>1?`${b.minBuilders} construtores juntos`:`Até ${b.builders} construtores`,...Array.from({length:b.builders},()=>glyph('person')))]}))];
   /** A piece is paid from the inventory and warehouse; a building also from the builders' bags. */
   const owned=(item:string,e:Entry)=>host.stock?.(item,!e.paidNow)??0;
   const missing=(e:Entry)=>e.cost.some(c=>owned(c.item,e)<c.count);
