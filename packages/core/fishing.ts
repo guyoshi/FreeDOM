@@ -76,6 +76,11 @@ export function weighJunk<T extends {item:string;weight:number;junk?:true}>(spec
   if(!species||percent>=100)return species;
   return species.map(s=>(s.junk?{...s,weight:Math.max(1,Math.round(s.weight*percent/100))}:s) as T);
 }
+/** The lines picked by `pick` weigh `percent` of what they weighed (worded as a share: 50 halves, 125 a quarter more). */
+export function weighSome<T extends {item:string;weight:number}>(species:T[]|undefined,percent:number,pick:(s:T)=>boolean):T[]|undefined{
+  if(!species||percent===100)return species;
+  return species.map(s=>pick(s)?{...s,weight:Math.max(1,Math.round(s.weight*percent/100))}:s);
+}
 /** The named water a cell belongs to, if any. */
 export const areaAt=(waters:readonly Waters[]|undefined,map:string,cell:Point,material?:string)=>
   waters?.find(w=>w.map===map&&cell.x>=w.x&&cell.y>=w.y&&cell.x<w.x+w.w&&cell.y<w.y+w.h&&(!w.in||!!material&&w.in.includes(material)))?.id;

@@ -7,7 +7,7 @@ import type {Area} from './construction.ts';
 import {usesArtCollision} from './tags.ts';
 import {CONTENT,UPSET} from './mood.ts';
 import {COLD,LOW,PECKISH,RESTED,addFeeling,addTrust,moodOf,spend,trustOf} from './needs.ts';
-import {BAG_SLOTS,biting,CAST_TICKS,FISH_SKILL,MAX_CASTS,REEL_TICKS,castTicks,catches,catchSpecies,weighJunk} from './fishing.ts';
+import {BAG_SLOTS,biting,CAST_TICKS,FISH_SKILL,MAX_CASTS,REEL_TICKS,castTicks,catches,catchSpecies,weighJunk,weighSome} from './fishing.ts';
 import type {FishingPhase,Surroundings} from './fishing.ts';
 import * as z from 'zod';
 import {World} from './world.ts';
@@ -70,7 +70,7 @@ const STUCK_LIMIT=20;
 /** Turns before looking again for a way to the warehouse. */
 const LOOK_AGAIN=40;
 /** Repeatable roll from 0 to 99 for one attempt. */
-const roll=(text:string)=>{let h=2166136261;for(const c of text)h=Math.imul(h^c.charCodeAt(0),16777619);h^=h>>>15;h=Math.imul(h,0x2c1b3c6d);h^=h>>>12;return (h>>>0)%100;};
+export const roll=(text:string)=>{let h=2166136261;for(const c of text)h=Math.imul(h^c.charCodeAt(0),16777619);h^=h>>>15;h=Math.imul(h,0x2c1b3c6d);h^=h>>>12;return (h>>>0)%100;};
 /** Blocked waiting for a tool or ingredients: 100 ticks, 30s at the normal
     300ms tick, for the player to bring what is missing. Then the order expires
     and the next task (or the routine) takes over. */
@@ -408,9 +408,10 @@ export class Simulation{
     for(const rarity of lure.rarities){const best=species?.filter(s=>this.rarityOf?.(s.item)===rarity);if(best?.length)return best;}
     return;
   }
-  /** What bites: bait in the bag gives a common catch a second try; a better rod makes junk lighter. */
+  /** What bites: bait in the bag gives a common catch a second try; a better rod makes junk lighter and rare fish likelier. */
   private bite(o:Order,agentId:string,species:Rules['fishing']){
-    const a=this.agents[agentId],lighter=weighJunk(species,a?this.bestStep(a,'pescar')?.trash:undefined);
+    const a=this.agents[agentId],step=a?this.bestStep(a,'pescar'):undefined;
+    const light=weighJunk(species,step?.trash),lighter=step?.rare?weighSome(light,step.rare,s=>['raro','lendario'].includes(this.rarityOf?.(s.item)??'')):light;
     const best=this.lured(agentId,lighter);if(best)return catchSpecies(o.seq,o.completed,agentId,best);
     const item=catchSpecies(o.seq,o.completed,agentId,lighter),bait=this.rules.bait;
     return bait&&a?.inventory[bait.item]&&bait.common.includes(item)?catchSpecies(o.seq+7919,o.completed,agentId,lighter):item;

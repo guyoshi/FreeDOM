@@ -15,7 +15,8 @@ import {areaCells,beside,baseOf,solidOf,buildSchema,recyclingSchema,doorOf,missi
 import type {Build,Building,Recycling} from './construction.ts';
 import {curveSamples} from './organic-border.ts';
 import {hammerSprite} from './construction-art.ts';
-import {Simulation,MOVE_LINGER_TICKS} from './simulation.ts';
+import {Simulation,MOVE_LINGER_TICKS,roll} from './simulation.ts';
+import {findChance} from './rules.ts';
 import {TRADES,barNeed,paceOf,pour,tradeView,newTraining} from './training.ts';
 import {pendingChoices,chooseAbility,chosenAbilities} from './abilities.ts';
 import {activeSlot,residentEntity,defaultRoutine} from './residents.ts';
@@ -3612,6 +3613,7 @@ export class Game{
           if(this.painted[p.mapId]?.[cell]){delete this.painted[p.mapId][cell];this.planted=this.planted.filter(x=>x!==p);changed=true;continue;}
           (this.cleared[p.mapId]??=[]).push(cell);}
         this.removePlaced(p);changed=true;
+        if(who&&this.spreadSteps(who,p,input.interaction,dayTicks,events))changed=true;
       }
       else if(input.interaction===s.advanceOn&&p.remaining===undefined){
         const feed=this.project.economy?.fertilizer,who=o.assignee??o.input.agentId;let wait=stageWaitTicks(s,dayTicks);
@@ -3627,7 +3629,8 @@ export class Game{
         if(!wait)p.stage++;else p.remaining=wait;changed=true;
         // The watering can's gift: one watering also pays for the next watering the plant asks for.
         const waters=who?this.sim.toolStepOf(who,input.interaction)?.waters??1:1;
-        if(waters>1){p.soaked=input.interaction;if(!wait)this.soakAhead(p,dayTicks);}}
+        if(waters>1){p.soaked=input.interaction;if(!wait)this.soakAhead(p,dayTicks);}
+        if(who&&this.spreadSteps(who,p,input.interaction,dayTicks,events))changed=true;}
     }
     // A configured stage starts once, using the same persisted growth timer as manual work.
     // Weather is simulation state, not the presentation particles. Covered maps stay dry.
@@ -3648,6 +3651,34 @@ export class Game{
       const wanted=this.pending(),n=this.planted.length;this.planted=this.planted.filter(p=>!(p.mapId===this.mapId&&(p.item===prep?.item||p.item===cut)&&p.stage===0&&failed.has(p.id)&&!wanted.has(p.id)));changed||=n!==this.planted.length;
     }
     if(changed)this.remap();
+  }
+  /** A tool that works several cells at once: the next steps of the same task go together with this one. */
+  private spreadSteps(who:string,from:Placed,action:string,dayTicks:number,events:GameEvent[]){
+    const step=this.sim.toolStepOf(who,action),left=(step?.spread??1)-1;
+    if(left<1)return false;
+    const task=this.duties[who]?.find(t=>t.kind==='steps'&&t.list?.some(x=>x.id===from.id));if(!task?.list)return false;
+    let done=0;
+    for(const x of [...task.list]){
+      if(done>=left)break;
+      if(x.action!==action||x.id===from.id||x.id===task.target)continue;
+      const p=this.planted.find(q=>q.id===x.id&&q.mapId===this.mapId);if(!p||p.remaining!==undefined)continue;
+      const s=stageOf(this.project.economy,p);if(!s)continue;
+      if(action===s.advanceOn){const wait=stageWaitTicks(s,dayTicks);if(wait)p.remaining=wait;else p.stage++;}
+      else if(action===s.removeOn){
+        const sim=this.sims.get(p.mapId);
+        if(sim)for(const o of sim.state().orders)if(o.input.kind==='interact'&&o.input.objectId===p.id&&o.input.interaction===action&&(o.status==='queued'||o.status==='active'))sim.cancel(o.seq);
+        const a=this.rules.objectTypes.find(t=>t.id===s.objectType)?.interactions.find(i=>i.id===action),got:{item:string;count:number}[]=[];
+        for(const [n,f] of (a?.finds??[]).entries())if(roll('spread:'+p.id+':'+n+':'+this.changes.day)<findChance(f.chance,step))try{this.sim.changeItem(who,f.item,f.count);got.push({item:f.item,count:f.count});}catch{/* mochila cheia */}
+        for(const g of a?.gives??[])try{this.sim.changeItem(who,g.item,g.count);got.push({item:g.item,count:g.count});}catch{/* mochila cheia */}
+        if(got.length)events.push({type:'items.collected',entityId:who,at:{x:p.x,y:p.y},items:got});
+        if(p.item===this.project.economy?.groundClearing?.item){const map=this.allMaps().find(m=>m.id===p.mapId)!;const cell=p.y*map.width+p.x;
+          if(this.painted[p.mapId]?.[cell]){delete this.painted[p.mapId][cell];this.planted=this.planted.filter(q=>q!==p);}
+          else(this.cleared[p.mapId]??=[]).push(cell);}
+        this.removePlaced(p);
+      }else continue;
+      task.list=task.list.filter(t=>t.id!==x.id);done++;
+    }
+    return done>0;
   }
   /** The watering already paid for: when the stage that just came asks for the same watering, its wait starts by itself. */
   private soakAhead(p:Placed,dayTicks:number){
@@ -3675,6 +3706,17 @@ export class Game{
       while(map.packProps?.some(p=>p.id===id)||c.addedProps.some(p=>p.id===id)||c.removed.includes('tag-p-'+id))id+='-x';
       const source=map.packProps?.find(p=>'tag-p-'+p.id===input.objectId),worker=state.world.entities.find(e=>e.id===o.assignee);
       const kind=source&&source.pack+':'+source.prop;
+      // A felling tool that leaves no stump: the tree falls whole and its stump wood comes along.
+      if(o.assignee&&this.sim.toolStepOf(o.assignee,input.interaction)?.noStump){
+        const stump=this.project.packs?.find(q=>q.id===replacement.pack)?.props.find(d=>d.id===replacement.prop);
+        const follow=stump?.interactionType?this.rules.objectTypes.find(t=>t.id===stump.interactionType)?.interactions.find(i=>i.id===replacement.followUp):undefined;
+        const got:{item:string;count:number}[]=[];
+        for(const g of follow?.gives??[])try{this.sim.changeItem(o.assignee,g.item,g.count);got.push({item:g.item,count:g.count});}catch{/* mochila cheia: o toco some junto */}
+        if(got.length)events.push({type:'items.collected',entityId:o.assignee,at:{x:object.x,y:object.y},items:got});
+        if(source&&!this.project.settings?.renewal?.forest&&this.project.settings?.renewal?.trees?.some(t=>t.props.includes(kind!)))this.felled.push({map:this.mapId,x:object.x,y:object.y,prop:kind!,day:this.changes.day,stump:id});
+        if(source&&replacement.animation)events.push({type:'prop.transition',animation:replacement.animation,source:{...source},direction:worker&&worker.x>object.x?-1:1});
+        continue;
+      }
       c.addedProps.push({id,pack:replacement.pack,prop:replacement.prop,x:object.x,y:object.y});
       // With a forest floor a felled tree never comes back on its spot, so there is nothing to remember.
       if(source&&!this.project.settings?.renewal?.forest&&this.project.settings?.renewal?.trees?.some(t=>t.props.includes(kind!)))this.felled.push({map:this.mapId,x:object.x,y:object.y,prop:kind!,day:this.changes.day,stump:id});
