@@ -7,12 +7,12 @@ import type {Building} from '../packages/core/construction.ts';
    of the middle stays free for the resident who works there. */
 const stations:Building[]=[
  {id:'forja',name:'Forja',icon:'⚒️',category:'fabricacao',w:3,h:1,cost:[{item:'pedra',count:15},{item:'barra-ferro',count:5},{item:'carvao',count:5}],hours:2,builders:3,minBuilders:3,pack:'utilidades',prop:'forja'},
- {id:'serraria',name:'Serraria',icon:'🪚',category:'fabricacao',w:3,h:1,cost:[{item:'madeira',count:12},{item:'pedra',count:4}],hours:1.5,builders:1,minBuilders:1,pack:'utilidades',prop:'serraria'},
- {id:'tear',name:'Tear',icon:'🧵',category:'fabricacao',w:2,h:1,cost:[{item:'madeira',count:8},{item:'fibra',count:4}],hours:1,builders:3,minBuilders:3,pack:'utilidades',prop:'tear'},
+ {id:'serraria',name:'Serraria',icon:'🪚',category:'fabricacao',w:4,h:1,cost:[{item:'madeira',count:12},{item:'pedra',count:4}],hours:1.5,builders:1,minBuilders:1,pack:'utilidades',prop:'serraria'},
+ {id:'tear',name:'Tear',icon:'🧵',category:'fabricacao',w:3,h:1,cost:[{item:'madeira',count:8},{item:'fibra',count:4}],hours:1,builders:3,minBuilders:3,pack:'utilidades',prop:'tear'},
  {id:'moinho',name:'Moinho',icon:'🌾',category:'fabricacao',w:3,h:1,cost:[{item:'pedra',count:10},{item:'madeira',count:6}],hours:2,builders:2,minBuilders:2,pack:'utilidades',prop:'moinho'}
 ];
 const art=(id:string,w:number,h:number)=>({id,w,h,footprint:{w,h:1},solid:true,collision:'base',interactionType:'tag-'+id});
-const packs=[{id:'utilidades',props:[art('forja',3,2),art('serraria',3,2),art('tear',2,2),art('moinho',3,4)]}];
+const packs=[{id:'utilidades',props:[art('forja',3,3),art('serraria',4,3),art('tear',3,3),art('moinho',3,4)]}];
 const types=stations.map(s=>({id:'tag-'+s.id}));
 
 test('forja, serraria, tear e moinho: escala, base sólida e porta livre',()=>{
@@ -33,7 +33,7 @@ test('forja, serraria, tear e moinho: escala, base sólida e porta livre',()=>{
 test('arte fora de escala ou sem estação é recusada',()=>{
   const wrong=[{id:'utilidades',props:[{...art('forja',2,2),footprint:{w:2,h:1}}]}];
   assert.match(buildingArtProblems([stations[0]],wrong,types).join(' '),/largura|pegada/);
-  const noStation=[{id:'utilidades',props:[{...art('tear',2,2),interactionType:undefined}]}];
+  const noStation=[{id:'utilidades',props:[{...art('tear',3,3),interactionType:undefined}]}];
   assert.match(buildingArtProblems([stations[2]],noStation,types).join(' '),/tipo de trabalho/);
   assert.match(buildingArtProblems([stations[3]],packs,[]).join(' '),/^$/);
   assert.match(buildingArtProblems([stations[3]],[{id:'utilidades',props:[]}],types).join(' '),/não existe/);

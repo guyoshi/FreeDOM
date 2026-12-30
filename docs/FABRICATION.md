@@ -18,13 +18,13 @@ cobrar material. A tela de construir mostra as pessoinhas.
 | Tear | 8 madeira + 4 fibra | 3 | corda, tecido | semana 1-2, 3-4 moradores |
 | Forja | 15 pedra + 5 barra-ferro + 5 carvão | 3 | barra de ferro, ferramenta de ferro, conserto | semana 2-3, 4-6 moradores |
 
-Pegada: serraria, moinho e forja 3x1; tear 2x1. Só a linha da base bloqueia, desenho sobe acima do
+Pegada pela arte real (tile 48): serraria 4x1, moinho, tear e forja 3x1. Só a linha da base bloqueia, desenho sobe acima do
 plano, porta na frente do meio livre. `buildingArtProblems` recusa arte fora dessa escala.
 
 ## Artes do jogo
 
 As artes moram no jogo, não na engine: repositório `guyoshi/ilha-jogo`, pasta `assets/utilidades`
-(`forja.png`, `serraria.png`, `moinho.png` conferidos em 30/12/2026). Importar como props
+(`forja.png`, `serraria.png`, `moinho.png` e `tear.png` conferidos em 30/12/2026; as quatro já importadas no projeto da ilha nesse dia). Importar como props
 `forja`/`serraria`/`tear`/`moinho` no pack `utilidades`, `footprint` igual ao terreno, `solid:true`,
 `collision:'base'`, `interactionType` `tag-forja`/`tag-serraria`/`tag-tear`/`tag-moinho`, e cadastrar
 as quatro em `economy.buildings` com os custos e `minBuilders` acima. Não duplicar o que outra IA já
