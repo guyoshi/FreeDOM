@@ -6,8 +6,8 @@ O usuário dirige a criação; a IA programa apenas o que ainda não é possíve
 ## Onde cada coisa mora (regra do criador, 29/12/2026)
 Tudo do jogo fica na pasta do jogo (`Projects/<id>/`, ex.: arte, sons em `media/`, docs, o `.freedom.json`). Tudo público da engine fica no FreeDOM (`packages/`, `public/`, `docs/`). Não misturar: som/arte de um jogo específico nunca vai para `public/` da engine, e sistema reutilizável nunca nasce dentro da pasta de um jogo.
 
-## Assinatura nos commits (regra do criador, 29/12/2026)
-Toda IA assina o que publica no GitHub no fim da mensagem do commit: Oráculo/Muse usa `[Oráculo]`. Assim outra IA sabe quem fez cada modificação. Autor do commit continua sendo o criador.
+## Assinatura nos commits (regra do criador, 29/12/2026; ajustada em 30/12)
+Toda IA assina o que publica no GitHub no fim da mensagem do commit com o próprio nome: este Cline assina `[Grok]`; o MUSE assina `[Oráculo]`. Assim outra IA sabe quem fez cada modificação. Autor do commit continua sendo o criador.
 
 ## Não editar arquivo por arquivo no PC em uso (regra do criador, 29/12/2026)
 Cada edição direta no PC do criador reinicia o jogo dele e ele não consegue continuar. Acumular as alterações, publicar no GitHub `guyoshi/FreeDOM`, avisar o que entrou; ele faz `git pull` no PC quando quiser. Docs/dados do jogo em `Projects/` ficam na pasta do jogo quando ele pedir registro local.
