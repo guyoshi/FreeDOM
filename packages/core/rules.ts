@@ -50,7 +50,7 @@ export const interactionSchema=z.strictObject({
 export const rulesSchema=z.strictObject({
   schemaVersion:z.literal(1),
   attributes:z.array(z.strictObject({id,max:int.min(1).max(100000),initial:int.min(0),perTick:int.min(-1000).max(1000)})).max(50).refine(unique,'Duplicate attribute'),
-  objectTypes:z.array(z.strictObject({id,label:z.string().min(1),interactions:z.array(interactionSchema).max(20).refine(unique,'Duplicate interaction')})).max(500).refine(unique,'Duplicate object type'),
+  objectTypes:z.array(z.strictObject({id,label:z.string().min(1),interactions:z.array(interactionSchema).max(40).refine(unique,'Duplicate interaction')})).max(500).refine(unique,'Duplicate object type'),
   /** Places in the recipe book; those without a known recipe show as "?". */
   recipeSlots:int.min(1).max(200).optional(),
   /** Cooking by choosing ingredients: recipes, stand-ins and what a mix that is no recipe turns into. */
@@ -70,7 +70,9 @@ export const rulesSchema=z.strictObject({
     /** Gift of the step: how many cells or plants of the same task one job covers at once, side by side (2 is a pair). */
     spread:int.min(1).max(8).optional(),
     /** Gift of the step: fells without leaving a stump, and the stump's own wood comes along. */
-    noStump:z.literal(true).optional()})).min(1).max(8)).optional(),
+    noStump:z.literal(true).optional(),
+    /** The tool never wears out and is never mended. */
+    everlasting:z.literal(true).optional()})).min(1).max(8)).optional(),
   /** Tools wear out slowly and never break: after `uses` jobs the work goes at `pace` percent until mended for `repair` each. */
   wear:z.strictObject({uses:int.min(1).max(100000),pace:int.min(10).max(100),repair:stack.extend({coins:int.min(0).max(100000).optional()})}).optional(),
   /** Weighted species per cast; absent retains the original generic catch. */
@@ -120,7 +122,7 @@ export const rulesSchema=z.strictObject({
 });
 export type Rules=z.infer<typeof rulesSchema>;
 /** One step of a tool: the item, plus how fast it works, how many uses it lasts, what mending it asks for and its gift (extra finds, waterings, less junk); absent values come from `rules.wear`. */
-export type ToolStep={item:string;speed?:number;uses?:number;repair?:{item:string;count:number;coins?:number};finds?:number;waters?:number;trash?:number;rare?:number;spread?:number;noStump?:true};
+export type ToolStep={item:string;speed?:number;uses?:number;repair?:{item:string;count:number;coins?:number};finds?:number;waters?:number;trash?:number;rare?:number;spread?:number;noStump?:true;everlasting?:true};
 /** Chance of an extra find with the step's gift: the plain chance raised by `finds` percent, never above all. */
 export const findChance=(chance:number,step?:ToolStep)=>Math.min(100,chance*(step?.finds??100)/100);
 /** All steps of a work's tool, from the basic one (in `tools`) up; without extra levels it is just the basic tool. */

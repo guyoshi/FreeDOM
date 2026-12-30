@@ -494,7 +494,7 @@ export class Simulation{
     return steps[need-1].item;
   }
   private toolUse(id:string,a:Agent,interaction:string,events:SimEvent[]){
-    const rule=this.rules.wear,step=this.bestStep(a,interaction);if(!rule||!step)return;
+    const rule=this.rules.wear,step=this.bestStep(a,interaction);if(!rule||!step||step.everlasting)return;
     const uses=step.uses??rule.uses,before=a.wear?.[step.item]??0;if(before>=uses)return;
     (a.wear??={})[step.item]=before+1;
     if(before+1===uses)events.push({type:'tool.worn',entityId:id,item:step.item});
@@ -503,7 +503,7 @@ export class Simulation{
   wearOf(id:string):Record<string,number>{
     const a=this.agents[id],rule=this.rules.wear;if(!a||!rule)return {};
     const out:Record<string,number>={};
-    for(const inter of Object.keys(this.rules.tools??{}))for(const s of this.stepsOf(inter))if(a.inventory[s.item]&&out[s.item]===undefined)out[s.item]=(a.wear?.[s.item]??0)/(s.uses??rule.uses);
+    for(const inter of Object.keys(this.rules.tools??{}))for(const s of this.stepsOf(inter))if(a.inventory[s.item]&&!s.everlasting&&out[s.item]===undefined)out[s.item]=(a.wear?.[s.item]??0)/(s.uses??rule.uses);
     return out;
   }
   /** The worn tools this character could have mended now. */
@@ -512,11 +512,11 @@ export class Simulation{
   wearCounts(id:string):Record<string,number>{return {...(this.agents[id]?.wear??{})};}
   /** Mends the given tools of a character at once: their wear goes back to new. */
   mendTools(id:string,tools:readonly string[]){const a=this.agents[id];if(a?.wear)for(const t of tools)delete a.wear[t];}
-  private worn(a:Agent,interaction:string){const rule=this.rules.wear,step=this.bestStep(a,interaction);return !!rule&&!!step&&(a.wear?.[step.item]??0)>=(step.uses??rule.uses);}
+  private worn(a:Agent,interaction:string){const rule=this.rules.wear,step=this.bestStep(a,interaction);return !!rule&&!!step&&!step.everlasting&&(a.wear?.[step.item]??0)>=(step.uses??rule.uses);}
   /** Tools worth mending: past half of their life. */
   private toMend(a:Agent){const rule=this.rules.wear;if(!rule)return [];
     const out=new Set<string>();
-    for(const inter of Object.keys(this.rules.tools??{}))for(const s of this.stepsOf(inter))if(a.inventory[s.item]&&(a.wear?.[s.item]??0)*2>=(s.uses??rule.uses))out.add(s.item);
+    for(const inter of Object.keys(this.rules.tools??{}))for(const s of this.stepsOf(inter))if(a.inventory[s.item]&&!s.everlasting&&(a.wear?.[s.item]??0)*2>=(s.uses??rule.uses))out.add(s.item);
     return [...out];
   }
   /** What this action takes from this character; mending costs as much as there is to mend. */
