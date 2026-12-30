@@ -34,6 +34,7 @@ const shell='<svg width="22" height="22" viewBox="0 0 24 24"><path d="M12 21L3 1
 export type HudPerson={night?:{wake:number;sleep:number;late:number;now:number};id:string;name:string;portrait?:string;activity:string;progress?:number;/** Points waiting to be spent. */ points?:number;
   /** Shown as a ring beside the name, in place of the talk balloon, until the work is done. */
   work?:{progress:number;icon:string;image?:string};talks:boolean;important?:boolean;/** Already had today's present. */ gifted?:boolean;
+  /** Coins of their own, given by the player, and their way with money. */ purse?:number;purseProfile?:string;
   /** What it is asking the player for. */ request?:{text:string;reward:string;have:number;ready:boolean;item?:string;count?:number;prize?:string;prizeCount?:number;money?:number};
   /** What the character carries: nine spaces. */
   bag?:{id:string;name:string;icon:string;image?:string;count:number;locked?:number;/** Tools: 0 new, 1 worn out. */ wear?:number}[];
@@ -83,6 +84,8 @@ export type HudHost={
   /** A currency went up or down: the HUD animates it and the host plays its sound. */
   money?:(currency:string,delta:number)=>void;
   exchange?:(id:string,from:'bag'|'inventory',moves:Counts,gift?:boolean)=>void;
+  /** Hands a resident some of the player's coins: money of their own. */
+  giveMoney?:(id:string,amount:number)=>void;
   /** Hands over what was asked for, or says no. */ request?:(id:string,deliver:boolean)=>void;
   lock?:(id:string,item:string,on:boolean)=>void;
   /** Tools can only go into a bag, never be given away. */
@@ -119,7 +122,7 @@ export type HudHost={
   profile?:(id:string)=>{about?:string;traits?:string[];ways?:string[];tastes:{item:string;taste:'favorite'|'liked'|'neutral'|'disliked'}[]};
   bond?:(from:string,to:string)=>string;friendHearts?:(from:string,to:string)=>number;
   /** A present was just handed over. */
-  reacted?:(id:string,item:string)=>void;rename?:(id:string,name:string)=>void;select:(id:string)=>void;release:()=>void;talk:(id:string)=>void;
+  reacted?:(id:string,item:string)=>void;/** Coins were just handed over to a resident. */ gaveMoney?:(id:string,amount:number)=>void;rename?:(id:string,name:string)=>void;select:(id:string)=>void;release:()=>void;talk:(id:string)=>void;
   openMenu:()=>void;error:(e:unknown)=>void;
   /** Where the marked cells are on screen, to put the choices beside them. */
   areaBox?:()=>{x:number;y:number;w:number;h:number}|undefined;
@@ -206,6 +209,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     return mark;};
   /** A price shows the coin it is paid in. */
   const money=(value:number)=>{const s=span('gh-price');s.append(coinOf(host.economy.currencies[0]),String(value));return s;};
+  /** Coins of their own, beside the resident: the picture says what it is. */
+  const purseTag=(p:HudPerson)=>{if(p.purse===undefined)return null;const n=span('gh-why gh-purse',coinOf(host.economy.currencies[0]),String(p.purse));
+    n.title=(p.purseProfile?p.purseProfile+' · ':'')+'Dinheiro dele: '+p.purse;return n;};
   const sellButton=(id:string,count:number,price:number)=>{
     const room=host.shopRoom?.(id),most=room?Math.min(count,room.left):count;
     if(most<1){const why=room?.last?'🔒 É a última':room?.daily===0?'Limite de hoje':'Loja sem moedas hoje',b=button('gh-pill yellow',why,()=>{},why);b.disabled=true;return b;}
@@ -404,20 +410,30 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const recipient=giftTo?host.people().find(p=>p.id===giftTo):undefined;
     if(giftTo&&!recipient){giftTo='';giftPick='';}
     const list=entries('inventory');
+    const coin=host.economy.currencies[0],coins=host.store().money[coin?.id??'']??0;
     const homeStock=host.houses?.stock()??{},homeItems=tab==='all'||tab==='home'?(host.houses?.catalog().items??[]).filter(i=>homeStock[i.id]>0):[];
     const homePick=homeItems.find(i=>'home:'+i.id===picked);
     const homeCells=homeItems.map(i=>{const b=button('gh-cell'+(picked==='home:'+i.id?' picked':''),`${i.name} × ${homeStock[i.id]}`,()=>{picked='home:'+i.id;render();},itemThumb(i.id,0,i.place==='rug'),span('gh-n',String(homeStock[i.id])));b.dataset.key='home:'+i.id;return b;});
     if(!list.some(([id])=>id===picked)&&!picked.startsWith('home:'))picked='';
+    // Money goes as a present too: one tile, with the coins the player has.
+    const moneyCell=recipient&&host.giveMoney&&coin?button('gh-cell'+(giftPick==='money'?' picked':''),'Dinheiro',()=>{picked='';giftPick='money';render();},coinOf(coin),span('gh-n',String(coins))):null;
     const it=picked?item(picked):undefined,count=host.store().inventory[picked]??0,used=it?host.usedIn(it.id):[];
     return windowBox(recipient?`Presentear ${recipient.name}`:'Inventário',
       tabs(categories,tab,id=>{tab=id;picked='';giftPick='';}),
       div('gh-split',
         div('gh-left',div('gh-between',span('','Espaços'),span(slotsUsed(host.store().inventory)>=host.economy.inventory.slots?'gh-full':'',usage('inventory'))),bar(slotsUsed(host.store().inventory)/host.economy.inventory.slots),
-          grid('inventory',list.map(([id,n])=>cell('inventory',id,n,()=>{if(recipient){picked=id;giftPick=id;render();return;}if(picked===id){holdOut(id,false);return;}picked=id;render();},id===picked?' picked':'')).concat(recipient?[]:homeCells),10)),
+          grid('inventory',[...(moneyCell?[moneyCell]:[]),...list.map(([id,n])=>cell('inventory',id,n,()=>{if(recipient){picked=id;giftPick=id;render();return;}if(picked===id){holdOut(id,false);return;}picked=id;render();},id===picked?' picked':'')),...(recipient?[]:homeCells)],10)),
         div('gh-detail',...(recipient&&it&&giftPick===it.id?[itemArt(it.id,true),span('gh-name',it.name),
           div('gh-line',`Presentear ${recipient.name} com isso?`),
           div('gh-row2',button('gh-pill yellow gh-grow','Presentear '+recipient.name+' com '+it.name,()=>{const to=recipient.id,held=it.id;guard(()=>{host.exchange!(to,'inventory',{[held]:1},true);host.reacted?.(to,held);giftTo='';giftPick='';open('person',to);});},icon('check',20),' Sim'),
             button('gh-pill gh-grow','Cancelar',()=>{giftPick='';render();},icon('close',20),' Cancelar'))]
+          :recipient&&giftPick==='money'&&host.giveMoney?(()=>{
+            if(!coin||coins<1)return [span('gh-coins-big',coinOf(coin)),span('gh-name',coin?.name??'Moedas'),div('gh-line','Sem moedas para dar.')];
+            const n=units('money:'+recipient.id,coins);
+            return [span('gh-coins-big',coinOf(coin)),span('gh-name',coin.name),div('gh-line',`Dar quanto a ${recipient.name}?`),stepper('money:'+recipient.id,coins),
+              div('gh-row2',button('gh-pill yellow gh-grow',`Dar ${n}`,()=>{const to=recipient.id;guard(()=>{host.giveMoney!(to,n);host.gaveMoney?.(to,n);giftTo='';giftPick='';open('person',to);});},icon('check',20),` Dar ${n}`),
+                button('gh-pill gh-grow','Cancelar',()=>{giftPick='';render();},icon('close',20),' Cancelar'))];
+          })()
           :recipient?[span('gh-line',list.length?'Escolha um presente.':'Nada aqui ainda.')]
           :homePick?[itemThumb(homePick.id,0,homePick.place==='rug'),span('gh-name',homePick.name),div('gh-line',`${homeStock[homePick.id]} unidades`),
           div('gh-line small',homePick.place==='yard'?'Para usar: clique numa casa, Decorar fora.':'Para usar: clique numa casa, Entrar.')]:it?[itemArt(it.id,true),span('gh-name',it.name),
@@ -479,7 +495,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       tabs([['all','Todos'],['busy','Trabalhando'],['free','Livres']],filter,id=>{filter=id;}),
       host.tasks?div('gh-all',allButton('Liberar todos','pause',working,id=>host.tasks!.release(id)),allButton('Todos continuam as tarefas','play',waiting,id=>host.tasks!.pause(id,false))):null,
       div('gh-list',...list.map(p=>{
-        const row=div('gh-row',face(p),span('gh-who',p.name,moodIcon(p,20),whyIcon(p,18),p.talks?talkBadge(p,14):null,p.gifted?span('gh-why',icon('gift',18)):null,p.request?span('gh-why gh-alert','!'):null),icon(busy(p)?'sprout':'moon',24,'var(--gk-good-dark)'),
+        const row=div('gh-row',face(p),span('gh-who',p.name,moodIcon(p,20),whyIcon(p,18),p.talks?talkBadge(p,14):null,p.gifted?span('gh-why',icon('gift',18)):null,p.request?span('gh-why gh-alert','!'):null,purseTag(p)),icon(busy(p)?'sprout':'moon',24,'var(--gk-good-dark)'),
           div('gh-doing',span('',p.activity),p.condition?div('gh-needs',need('🍞','Fome',p.condition.food),need('💤','Energia',p.condition.energy)):null),
           !host.tasks||!p.tasks?.length?null:paused(p)?off(button('gh-square on','Continuar as tarefas de '+p.name,()=>guard(()=>host.tasks!.pause(p.id,false)),icon('play',22)),host.paused()):off(button('gh-square','Liberar '+p.name,()=>guard(()=>host.tasks!.release(p.id)),icon('pause',22)),host.paused()),
           button('gh-square','Ver no mapa',()=>{screen=undefined;host.select(p.id);render();},icon('pin',22)),
@@ -593,7 +609,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       sheetTab==='profile'?profile():sheetTab==='bag'?bag():friends());
     box.classList.add('gh-sheet');
     box.querySelectorAll('.gh-tab').forEach((b,i)=>b.prepend(icon(i===2?'bag':i?'people':'user',20)));
-    box.querySelector('.gh-title')!.replaceChildren(face(p,88),div('gh-id',div('gh-nameline',p.name,host.rename?button('gh-rename','Renomear',()=>askRename(p.id,p.name),icon('pencil',18)):null,moodIcon(p,26),whyIcon(p,24)),div('gh-line',icon('sprout',18,'var(--gk-good-dark)'),p.activity),div('gh-line small','Confiança',hearts(Math.round((p.condition?.trust??0)*5)))));
+    box.querySelector('.gh-title')!.replaceChildren(face(p,88),div('gh-id',div('gh-nameline',p.name,host.rename?button('gh-rename','Renomear',()=>askRename(p.id,p.name),icon('pencil',18)):null,moodIcon(p,26),whyIcon(p,24)),div('gh-line',icon('sprout',18,'var(--gk-good-dark)'),p.activity),
+      div('gh-line',coinOf(host.economy.currencies[0]),String(p.purse??0),p.purseProfile?span('gh-line small',' · '+p.purseProfile):null),div('gh-line small','Confiança',hearts(Math.round((p.condition?.trust??0)*5)))));
     return box;
   };
   /** The story milestones: what each one asks, and the testing switch that leaves everything available. */
@@ -799,7 +816,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(gather?.editing())screen='gathering';else if(screen==='gathering')screen=undefined;
     const state=JSON.stringify([gather?.key(),!!host.bottleMap?.(),screen==='recipes'?bookSection:'',screen==='collection'?[collectionTab,collectionGroup,collectionPick,host.collectionStamp?.()]:'',screen==='shop'&&shopTab==='home'?artVersion:0,host.people().map(p=>p.points),person?host.training?.(person):0,screen==='map'?[mapView,host.map?.places().map(p=>p.id+p.x+','+p.y+p.name+p.detail)]:0,shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,bagSide,ordering,placing,orderOptions.map(o=>o.label),orderStatus,notice,store,day,date,time,host.night&&[host.night.ready(),host.night.running()],host.paused(),host.speed(),selected?.id,selected?.important,selected?.activity,Math.round((selected?.progress??0)*20),selected?.missing,taskPick,selected?.pause,selected?.tasks?.map(t=>({...t,progress:Math.round(t.progress*20)})),selected?.condition&&[Math.round(selected.condition.food*50),Math.round(selected.condition.energy*50),selected.condition.hungry,selected.condition.tired,selected.condition.starving,selected.condition.exhausted],
       host.economy.currencies.map(c=>[c.id,c.image?.length??0]),screen==='settings'?settingsState():screen==='keys'?keysState():(screen==='house'||screen==='room'||decorating)&&host.houses?houseState(host.houses,person||decorating)+decorating:'',playerPrefs().uiScale,
-      list.map(p=>[p.gifted,p.request,p.night&&Math.floor(p.night.now)]),
+      list.map(p=>[p.gifted,p.request,p.purse,p.night&&Math.floor(p.night.now)]),
       list.map(p=>[p.id,p.name,p.portrait,p.tasks?.map(t=>[t.id,t.name,t.item,t.glyph,t.left,Math.round(t.progress*20),t.stuck,t.resting])]),screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50)),p.inventory,p.pause,p.tasks?.length]):list.length,screen==='bag'?list.find(p=>p.id===person)?.bag:0,screen==='cook'?recipeId:'',screen==='recycle'?[host.recycling?.view(person),qty]:0,marked,picked,giving,gift,giveAmount,giftTo,giftPick,screen==='bag'?list.find(p=>p.id===person)?.bag?.map(i=>i.locked):0]);
     if(state===drawn)return;drawn=state;
     const active=document.activeElement as HTMLElement|null;

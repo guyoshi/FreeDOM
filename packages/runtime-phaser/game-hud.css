@@ -428,6 +428,14 @@ body .gh .gh-confirm.gh-confirm.at{left:0;bottom:auto;transform:none;gap:8px;pad
 .gh-cardname{flex:1;min-width:0;gap:6px}
 .gh .gh-rename{width:32px;height:32px;flex:none;border-radius:50%;border:2px solid var(--gk-ink);background:#fff;display:flex;align-items:center;justify-content:center;padding:0}
 .gh-mood,.gh-why{display:inline-flex;align-items:center}
+/* The resident's own coins, beside the name: a small coin and the amount. */
+.gh-purse{display:inline-flex;align-items:center;gap:3px;font:800 13px Nunito,sans-serif}
+.gh-purse .gh-cur img{width:18px;height:18px;margin:0}
+.gh-purse .gh-cur svg{width:18px;height:18px}
+/* Giving money: the coin takes the place of the item's picture. */
+.gh-coins-big{display:flex;align-items:center;justify-content:center;height:104px}
+.gh-coins-big .gh-cur img{width:72px;height:72px;margin:0}
+.gh-coins-big .gh-cur svg{width:72px;height:72px}
 .gh-alert{color:#e7433a;font-weight:900}
 .gh-need{gap:8px}.gh-need-icon{display:flex}
 .gh-ask{display:flex;align-items:center;justify-content:center;gap:18px;padding:8px 4px}

@@ -52,6 +52,7 @@ import {pickTalk,told,fillTalk,type TalkPick,type TalkContext} from './dialogues
 import {pickScene,played,newLog,sceneLogSchema,type SceneLog} from './scenes.ts';
 import {bondOf,bondKey,withBond,tasteOf,presentOf} from './social.ts';
 import type {Bonds,BondId} from './social.ts';
+import {purseProfile,pursesSchema,type PurseProfile} from './pockets.ts';
 import type {OrchardSave} from './orchard.ts';
 import {propBounds,footprintCells} from './tileset-pack.ts';
 import {placedSchema,stageOf,stageWaitTicks,withPlacements,validatePlacements} from './placements.ts';
@@ -101,7 +102,7 @@ const isDish=(i:{id:string})=>i.id.startsWith('receita');
 const EMBER_BEATS=200;
 const PRESENT_EVERY=3;
 export type Conversation={who:string;speaker:string;pick:TalkPick;values:Record<string,string|number|undefined>;text:string;choices:{id:string;text:string}[]};
-export type GameSave={schemaVersion:1;bottle?:BottleState;gatherings?:GatheringsSave;milestones?:MilestoneState;firstSteps?:FirstStepsState;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;collection?:CollectionState;tasks?:Tasks;breaks?:Breaks;away?:string[];visits?:Visits;fog?:FogState;houses?:Houses;recycling?:Recycling;waste?:Waste;bonds?:Bonds;friends?:Record<string,Friendship>;scenes?:SceneLog;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;bottle?:BottleState;gatherings?:GatheringsSave;milestones?:MilestoneState;firstSteps?:FirstStepsState;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;collection?:CollectionState;tasks?:Tasks;breaks?:Breaks;away?:string[];visits?:Visits;fog?:FogState;houses?:Houses;recycling?:Recycling;waste?:Waste;bonds?:Bonds;friends?:Record<string,Friendship>;scenes?:SceneLog;known?:Record<string,string[]>;names?:Record<string,string>;/** Coins each resident keeps for personal tastes. */ purses?:Record<string,number>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 /** Scenery that counts as a flower or mushroom. */
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
@@ -118,6 +119,8 @@ export class Game{
   private bonds:Bonds={};private friends:Record<string,Friendship>={};private sceneLog=newLog();private sceneClock=0;
   /** Items each character was already given as a present: that is how tastes are found out. */
   private gifted:Record<string,string[]>={};
+  /** Money the player handed to each resident: theirs, for personal tastes, not the community's. */
+  private purses:Record<string,number>={};
   /** Player-chosen names, by character id; the authored name stays the default. */
   private names:Record<string,string>={};
   private builds:Build[]=[];
@@ -225,7 +228,7 @@ export class Game{
       if(saved.bottle)this.bottle=bottleStateSchema.parse(structuredClone(saved.bottle));
       if(saved.storm)this.storm={...saved.storm};
       if(saved.nature)this.nature=natureStateSchema.parse(saved.nature);
-      this.bonds={...saved.bonds};this.friends=structuredClone(saved.friends??{});this.sceneLog=saved.scenes?sceneLogSchema.parse(saved.scenes):newLog();this.gifted=structuredClone(saved.known??{});this.names=structuredClone(saved.names??{});
+      this.bonds={...saved.bonds};this.friends=structuredClone(saved.friends??{});this.sceneLog=saved.scenes?sceneLogSchema.parse(saved.scenes):newLog();this.gifted=structuredClone(saved.known??{});this.names=structuredClone(saved.names??{});this.purses=pursesSchema.parse(saved.purses??{});
       this.planted=placedSchema.parse(saved.placements??[]);
       const ids=new Set<string>(),cells=new Set<string>();
       for(const p of this.planted){
@@ -872,6 +875,22 @@ export class Game{
       if(!this.gifted[id]?.includes(item))(this.gifted[id]??=[]).push(item);
       if(taste==='favorite'||taste==='liked'){const recipe=this.sharesRecipe(id);if(recipe)this.daily?.express(id,'📖 Gostei tanto que vou te ensinar: '+recipe.label+'!');}
     }
+  }
+  /** Coins of their own that a resident keeps; a present from the player, not the community's money. */
+  purseOf(id:string){return this.purses[id]??0;}
+  /** A resident's way with money: chosen in the project, or settled by the character. */
+  purseProfileOf(id:string):PurseProfile{return purseProfile(this.modelOf(id)?.id??id,this.likesOf(id)?.purse);}
+  /** Coins the player hands to a resident, theirs to spend on personal tastes. Counts as the day's present. */
+  giveMoney(id:string,amount:number){
+    const coin=this.project.economy?.currencies[0]?.id;
+    if(!coin||!this.store)throw Error('Este projeto não tem dinheiro.');
+    if(!this.sim.state().agents[id])throw Error('Este personagem não está por aqui.');
+    if(!Number.isInteger(amount)||amount<1)throw Error('Quantia inválida.');
+    const have=this.store.money[coin]??0;if(have<amount)throw Error('Você não tem tudo isso.');
+    if(this.rules.needs&&this.giftedToday(id)){this.daily?.express(id,'🥰 Guarda pra amanhã!');throw Error('Já ganhou um presente hoje.');}
+    this.store.money[coin]=have-amount;this.purses[id]=(this.purses[id]??0)+amount;
+    if(this.rules.needs){this.sim.day=this.changes.day;this.sim.earnTrust(id,'gift',5);this.sim.feel(id,'cheer',120);this.sim.setState(id,'g_day',String(this.changes.day));}
+    this.recordPlayerAction('gift.money',this.residentName(id),{target:id,amount});
   }
   /** The player's own tools in the inventory worn enough to mend: past half of their life. */
   playerWorn():string[]{
@@ -3639,5 +3658,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();const gatherings=this.gatherings?.save();return {schemaVersion:1,...(gatherings?{gatherings}:{}),...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:structuredClone(this.fogState)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp||Object.keys(this.progress.done).length?{progress:structuredClone(this.progress)}:{}),...(Object.keys(this.collection).length?{collection:structuredClone(this.collection)}:{}),...(this.project.settings?.bottles&&(this.bottle.day!==undefined||this.bottle.at||this.bottle.map)?{bottle:structuredClone(this.bottle)}:{}),...(this.project.settings?.milestones?{milestones:structuredClone(this.milestones)}:{}),...(Object.keys(this.firstSteps.learnt).length?{firstSteps:structuredClone(this.firstSteps)}:{}),...(Object.keys(this.duties).length?{tasks:structuredClone(this.duties)}:{}),...(Object.keys(this.breaks).length?{breaks:structuredClone(this.breaks)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(this.project.settings?.waste?{waste:structuredClone(this.waste)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.friends).length?{friends:structuredClone(this.friends)}:{}),...(this.sceneLog.day?{scenes:structuredClone(this.sceneLog)}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{residents:structuredClone(this.carried)}:{}),/* An event's clock keeps its own hour. */...(this.clock?{}:{hour:this.hour}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();const gatherings=this.gatherings?.save();return {schemaVersion:1,...(gatherings?{gatherings}:{}),...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:structuredClone(this.fogState)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp||Object.keys(this.progress.done).length?{progress:structuredClone(this.progress)}:{}),...(Object.keys(this.collection).length?{collection:structuredClone(this.collection)}:{}),...(this.project.settings?.bottles&&(this.bottle.day!==undefined||this.bottle.at||this.bottle.map)?{bottle:structuredClone(this.bottle)}:{}),...(this.project.settings?.milestones?{milestones:structuredClone(this.milestones)}:{}),...(Object.keys(this.firstSteps.learnt).length?{firstSteps:structuredClone(this.firstSteps)}:{}),...(Object.keys(this.duties).length?{tasks:structuredClone(this.duties)}:{}),...(Object.keys(this.breaks).length?{breaks:structuredClone(this.breaks)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(this.project.settings?.waste?{waste:structuredClone(this.waste)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.friends).length?{friends:structuredClone(this.friends)}:{}),...(this.sceneLog.day?{scenes:structuredClone(this.sceneLog)}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.purses).length?{purses:structuredClone(this.purses)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{residents:structuredClone(this.carried)}:{}),/* An event's clock keeps its own hour. */...(this.clock?{}:{hour:this.hour}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

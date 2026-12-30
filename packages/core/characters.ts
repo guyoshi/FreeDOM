@@ -1,6 +1,7 @@
 /** Character models: one definition of look and speed, reused by every instance on the maps. No renderer imports. */
 import * as z from 'zod';
 import {behaviorSchema} from './behavior-schema.ts';
+import {PURSE_PROFILES} from './pockets.ts';
 const int=z.number().int();
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/).max(100);
 const unit=z.number().min(0).max(1);
@@ -38,7 +39,8 @@ export const characterSchema=z.strictObject({id,name:z.string().min(1).max(100),
   profile:z.strictObject({about:z.string().min(1).max(600),traits:z.array(z.string().min(1).max(30)).min(1).max(4),
     favorite:id,liked:z.array(id).max(12),disliked:z.union([id,z.array(id).max(8)]),
     /** -2 hates it, 2 loves it, by topic of daily.topics. */ interests:z.record(id,z.number().int().min(-2).max(2)).optional(),
-    sociable:z.number().int().min(1).max(5).optional(),/** Weather this one likes, from the resident sheets. */ climate:z.enum(['frio','calor','chuva','ameno']).optional(),temper:z.number().int().min(1).max(5).optional()}).optional()});
+    sociable:z.number().int().min(1).max(5).optional(),/** Weather this one likes, from the resident sheets. */ climate:z.enum(['frio','calor','chuva','ameno']).optional(),temper:z.number().int().min(1).max(5).optional(),
+    /** How this one deals with its own money; left out, the character settles it (most are balanced). */ purse:z.enum(PURSE_PROFILES).optional()}).optional()});
 export type Character=z.infer<typeof characterSchema>;
 export type Sprite=z.infer<typeof spriteSchema>;
 export type Clip=z.infer<typeof clipSchema>;

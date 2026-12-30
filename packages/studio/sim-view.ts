@@ -25,6 +25,7 @@ import {createPadCursor} from '../runtime-phaser/pad-cursor.ts';
 import {playMusic,stopMusic} from './game-music.ts';
 import {rumble} from '../runtime-phaser/rumble.ts';
 import {TASTE_REACTION} from '../core/social.ts';
+import {PURSE_LABELS} from '../core/pockets.ts';
 import {isWater} from '../core/fishing.ts';
 import {fishArt,fishDisplay} from '../core/fish-sprite.ts';
 import {createFishingFx} from './fishing-fx.ts';
@@ -1492,6 +1493,7 @@ export function simView(app:App):Node[]{
           try{g.pin(at??{x:Math.floor((view.left+view.width/2-box.left)/cell),y:Math.floor((view.top+view.height/2-box.top)/cell)});}catch(e){app.message(e);}},
         unmark:id=>game!.unpin(id)},economy:{...economy,inventory:{...economy.inventory,get slots(){return game!.inventorySlots();}},warehouse:{...economy.warehouse,get slots(){return game!.warehouseSlots();}},items:[...economy.items.map(fishDisplay),...found]},canPlace:true,colors:settings.colors,peopleLabel:settings.peopleLabel,skills:TRADES.map(t=>({id:t.id,name:t.name})),store:()=>game!.store!,
       exchange:(id,from,moves,gift)=>game!.exchangeItems(id,from,moves,gift),
+      giveMoney:(id,amount)=>game!.giveMoney(id,amount),
       lock:(id,item,on)=>game!.lockItem(id,item,on),
       tools:Object.values(doc.rules.tools??{}),
       eat:(id,item)=>game!.eat(id,item),
@@ -1502,7 +1504,7 @@ export function simView(app:App):Node[]{
       usedIn:item=>doc.rules.objectTypes.filter(t=>t.interactions.some(a=>a.requires.some(r=>r.item===item))||!!doc.rules.pot?.stations[t.id]&&doc.rules.pot.recipes.some(r=>doc.rules.pot!.stations[t.id].includes(r.place)&&r.needs.some(n=>n.item===item))).map(t=>t.label),
       people:()=>{const g=game!,state=g.sim.state();return g.characters().filter(c=>!c.hidden&&(g.observer||c.id!==g.playerId)).map(c=>{
         const agent=state.agents[c.id],model=g.modelOf(c.id);
-        return {id:c.id,name:c.name,points:agent?.train?.points??0,bag:bagOf(c.id),inventory:agent?.inventory,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,work:workOf(c),talks:!!g.talkTo(c.id),gifted:g.giftedToday(c.id),night:g.nightOf(c.id),request:(r=>r&&{text:r.count+'× '+itemName(r.item),reward:r.prize?r.prizeCount+'× '+itemName(r.prize):r.money+' moedas',have:r.have,ready:r.have>=r.count,item:r.item,count:r.count,prize:r.prize,prizeCount:r.prizeCount,money:r.money})(g.request(c.id)),important:!!g.talkTo(c.id)?.important||!!g.request(c.id)||g.isSad(c.id),
+        return {id:c.id,name:c.name,points:agent?.train?.points??0,bag:bagOf(c.id),inventory:agent?.inventory,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,work:workOf(c),talks:!!g.talkTo(c.id),gifted:g.giftedToday(c.id),purse:g.purseOf(c.id),purseProfile:PURSE_LABELS[g.purseProfileOf(c.id)],night:g.nightOf(c.id),request:(r=>r&&{text:r.count+'× '+itemName(r.item),reward:r.prize?r.prizeCount+'× '+itemName(r.prize):r.money+' moedas',have:r.have,ready:r.have>=r.count,item:r.item,count:r.count,prize:r.prize,prizeCount:r.prizeCount,money:r.money})(g.request(c.id)),important:!!g.talkTo(c.id)?.important||!!g.request(c.id)||g.isSad(c.id),
           skills:(g.trainingOf(c.id)?.trades??[]).map(t=>({id:t.id,name:t.name,xp:t.level,level:t.level})),
           condition:g.sim.condition(c.id),tasks:tasksOf(c.id),slots:g.taskSlotsOf(c.id),bagSlots:9+g.sim.mods(c.id).bag,pause:{ready:g.wantsBreak(c.id),on:g.onBreak(c.id)},missing:c.needs?.map(n=>itemName(n.item)),
           needs:doc.rules.attributes.map(a=>({name:a.id,value:agent?.attributes[a.id]??a.initial,max:a.max}))};});},
@@ -1522,6 +1524,7 @@ export function simView(app:App):Node[]{
       profile:id=>{const p=game!.likesOf(id);return {about:p?.about,traits:p?.traits,ways:game!.waysKnown(id),tastes:game!.tastesKnown(id)};},
       bond:(from,to)=>game!.bond(from,to).label,friendHearts:(from,to)=>game!.heartsBetween(from,to),
       reacted:(id,item)=>{const t=game!.tastesKnown(id).find(k=>k.item===item);rumble('presente');app.message(`${names().get(id)??id} ${TASTE_REACTION[t?.taste??'neutral']}: ${itemName(item)}.`);},
+      gaveMoney:(id,amount)=>{rumble('presente');app.message(`${names().get(id)??id} guardou ${amount} ${amount===1?'moeda':'moedas'}.`);update();},
       anchor:id=>{const g=game!,who=shown.get(id),box=canvas.getBoundingClientRect(),frame=viewport.getBoundingClientRect();
         // No name over someone who is behind a closed door.
         const d=doors.get(id);if(!who||!box.width||d?.entering&&doorMotion(true,performance.now()-d.start).done)return;
