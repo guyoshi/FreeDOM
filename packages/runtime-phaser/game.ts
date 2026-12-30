@@ -587,6 +587,7 @@ class Play extends Phaser.Scene{
     if(gift){try{await dialogue.show(gift.speaker,gift.line,undefined,id);}catch(e){say(e);}this.refresh();return;}
     const talk=this.session.conversation(id);if(!talk)return this.runEvent(eventId,owner);
     try{
+      if(!talk.choices.length){this.session.answerTalk(talk,'');await dialogue.show(talk.speaker,talk.text,undefined,id);this.refresh();return;}
       let out=this.session.answerTalk(talk,await dialogue.choose(talk.speaker,talk.text,talk.choices,undefined,id));
       if(out.items){
         // The whole backpack, a few things at a time.
