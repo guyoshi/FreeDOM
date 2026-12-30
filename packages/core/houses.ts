@@ -21,6 +21,9 @@ export const CHOICES:Record<HousePart,Choice[]>={
   window:[{id:'quadrada',name:'Quadrada'},{id:'redonda',name:'Redonda'}],
   yard:[{id:'terra',name:'Terra'},{id:'pedras',name:'Pedras'}]
 };
+/** Facade extras (art in media/art/casas/<id>.png), drawn over the wall when picked. */
+export const EXTRAS=[{id:'chamine',name:'Chaminé'},{id:'toldo',name:'Toldo'},{id:'varandinha',name:'Varandinha'},{id:'lampiao_parede',name:'Lampião de parede'},{id:'guirlanda',name:'Guirlanda'}] as const;
+export type ExtraId=typeof EXTRAS[number]['id'];
 /** Art file of a model: parede_[id], telhado_[id], porta_[id], janela_[id] or chao_[id]. */
 export const modelFile=(part:HousePart,id:string)=>({wall:'parede_',roof:'telhado_',door:'porta_',window:'janela_',yard:'chao_'})[part]+id;
 export const FREE_COLORS=3;
@@ -164,6 +167,8 @@ const houseSchema=z.strictObject({owner:z.string().optional(),level:z.number().i
   decor:z.array(spot).max(40),furniture:z.array(spot).max(400),
   /** Fullness at the coordinate of each household bin. Older saves have none. */
   binWaste:z.record(z.string().regex(/^[0-9]+,[0-9]+$/),z.number().int().min(0).max(1000)).optional(),
+  /** Facade extras picked (see EXTRAS): chaminé, toldo, varandinha, lampião de parede, guirlanda. */
+  extras:z.array(z.string().regex(/^[a-z0-9_]+$/).max(30)).max(8).optional(),
   /** Cells painted differently from the room's start; `trim` draws a strip between two wall papers. */ walls:painted,floors:painted,trim:z.boolean().optional()});
 export const housesSchema=z.strictObject({unlocked:z.array(z.string()).max(200),stock:z.record(z.string(),z.number().int().min(0)),homes:z.record(z.string(),houseSchema)});
 export type House=z.infer<typeof houseSchema>;
@@ -176,7 +181,7 @@ export const newHouse=():House=>({level:1,plan:2,kit:KIT.map(s=>s.item),wall:'ma
 /** Coins and materials of the game. */
 export type Wallet={coins:(currency?:string)=>number;pay:(coins:number,currency?:string)=>void;material:(item:string)=>number;spend:(item:string,count:number)=>void};
 export type HouseAction=
-  |{type:'owner';owner:string}|{type:'choose';part:keyof typeof CHOICES;id:string}
+  |{type:'owner';owner:string}|{type:'choose';part:keyof typeof CHOICES;id:string}|{type:'extra';id:string}
   |{type:'color';part:'wallColor'|'roofColor'|'doorColor'|'windowColor';id:string}
   |{type:'buy';item:string}
   |{type:'place';item:string;x:number;y:number;dir?:number}|{type:'remove';inside:boolean;x:number;y:number}|{type:'upgrade'}
@@ -294,6 +299,10 @@ export function actHouse(houses:Houses,id:string,action:HouseAction,wallet:Walle
     if(house[action.part]===c.id)return;
     unlock(action.part+':'+c.id,c.price??0);if(c.uses)charge(0,c.uses);
     house[action.part]=c.id;
+  }else if(action.type==='extra'){
+    const e=EXTRAS.find(x=>x.id===action.id);if(!e)throw Error('Opção desconhecida.');
+    const list=house.extras??[];
+    house.extras=list.includes(e.id)?list.filter(x=>x!==e.id):[...list,e.id];
   }else if(action.type==='color'){
     const at=COLORS.findIndex(c=>c[0]===action.id);if(at<0)throw Error('Cor desconhecida.');
     unlock('color:'+action.id,at<FREE_COLORS||['amarelo','vermelho'].includes(action.id)?0:catalog.colorPrice);

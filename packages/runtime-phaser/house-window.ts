@@ -2,7 +2,7 @@
  *  Everything placed comes from the house items the player holds. */
 import {button,div,el,span,windowBox} from './ui-kit.ts';
 import {yardPicture,roomPicture,roomView,piece,turned,rugArt,paintArt,hasArt,artVersion} from './house-art.ts';
-import {COLORS,FREE_COLORS,LEVELS,ROOMS,itemOf,modelFile,placeProblem,furnitureAt,roomAt,wallRoom,paintAt} from '../core/houses.ts';
+import {COLORS,EXTRAS,FREE_COLORS,LEVELS,ROOMS,itemOf,modelFile,placeProblem,furnitureAt,roomAt,wallRoom,paintAt} from '../core/houses.ts';
 import type {House,HouseAction,HouseCatalog,Item,Surface} from '../core/houses.ts';
 import {isHomeBin,homeBinContent} from '../core/waste.ts';
 export type HouseOccupant={id:string;name:string;asleep?:boolean;portrait?:string;sprite?:{image:string;width:number;height:number;frame:{x:number;y:number;w:number;h:number};flip?:boolean}};
@@ -56,8 +56,10 @@ export function houseWindow(host:HouseHost,id:string,close:()=>void,redraw:()=>v
       const b=opt('color'+name,`Cor ${name}${locked?`, ${catalog.colorPrice} moedas`:''}`,house[colorPart!]===name,()=>act({type:'color',part:colorPart!,id:name}),locked?'🔒':'');
       b.classList.add('gh-swatch');b.style.background=hex;return b;
     };
+    const extraList=EXTRAS.filter(e=>hasArt(e.id));
     panel=[
       div('gh-opts',...PARTS.map(([k,label])=>opt('part'+k,label,part===k,()=>{part=k;note='';redraw();}))),
+      ...(extraList.length?[div('gh-opts',...extraList.map(e=>opt('extra'+e.id,e.name,(house.extras??[]).includes(e.id),()=>act({type:'extra',id:e.id}))))]:[]),
       div('gh-opts',...catalog.choices[part].filter(c=>!c.needsArt||hasArt(modelFile(part,c.id))).map(c=>{const cost=c.uses?` · ${c.uses.count} ${c.uses.item}`:c.price&&!unlocked.includes(part+':'+c.id)?` · ${c.price} moedas`:'';
         return opt(part+c.id,c.name+cost,house[part]===c.id,()=>act({type:'choose',part,id:c.id}));})),
       ...(colorPart?[div('gh-opts',...COLORS.map(([n,h],at)=>swatch(n,h,at))),...(catalog.colorPrice?[span('gh-house-note',`Cor com cadeado: ${catalog.colorPrice} moedas, uma vez só.`)]:[])]:[]),

@@ -6,6 +6,8 @@ import type {House,Item,Surface} from '../core/houses.ts';
 import {isHomeBin,homeBinContent} from '../core/waste.ts';
 /** Art is drawn for 48px cells. */
 const CELL=48;
+/** Facade pieces that may carry a coloured <name>_detalhe layer over the tinted base; door sheets and masks never do. */
+const FACADE=/^(parede|telhado|porta|janela)_(?!.*_(animacao|entrada)$)/;
 const files=new Map<string,HTMLImageElement>(),painted=new Map<string,HTMLCanvasElement>();
 /** Grows as files arrive, so screens know to draw again. */
 export let artVersion=0;
@@ -96,6 +98,9 @@ export function piece(name:string,color?:string):HTMLCanvasElement{
     g.globalCompositeOperation='multiply';g.fillStyle=COLORS.find(c=>c[0]===color)?.[1]??'#fff';g.fillRect(0,0,out.width,out.height);
     g.globalCompositeOperation='destination-in';g.drawImage(shape,0,0);
   }
+  // Fixed colours of an exotic facade (coral, vitral) live in a <name>_detalhe file drawn over the tinted base.
+  const detail=FACADE.test(name)?file(name+'_detalhe'):undefined;
+  if(detail){g.globalCompositeOperation='source-over';g.drawImage(detail,0,0,out.width,out.height);}
   painted.set(key,out);return out;
 }
 /** One piece of a house, placed: its picture and box in map pixels. */
@@ -105,9 +110,21 @@ function place(art:HTMLCanvasElement,x:number,y:number,w:number,h:number,t:numbe
   const wide=art.width*t/CELL,tall=art.height*t/CELL;return {art,x:(x+w/2)*t-wide/2,y:(y+h)*t-tall,w:wide,h:tall};
 }
 const paint=(g:CanvasRenderingContext2D,bits:readonly Bit[])=>{for(const b of bits)g.drawImage(b.art,b.x,b.y,b.w,b.h);};
+/** Where each facade extra sits inside the 192x192 wall/roof art, in that art's pixels. */
+const EXTRA_AT:Record<string,[number,number,number,number]>={chamine:[122,2,48,72],toldo:[60,84,72,40],varandinha:[0,144,192,48],lampiao_parede:[122,78,40,40],guirlanda:[76,112,40,40]};
 /** A house on the map or in its screen, split so characters can walk around it. `x`,`y` in cells. */
 export function houseParts(house:House,x:number,y:number,t:number,door=0){
   const floor=()=>Array.from({length:HOUSE_GROUND.h-HOUSE_BODY.y-HOUSE_BODY.h},(_,i)=>place(piece('chao_'+house.yard),x+DOOR_X,y+HOUSE_BODY.y+HOUSE_BODY.h+i,1,1,t));
+  /** Facade extras picked, on the same 192x192 box as the wall art; only drawn once their file exists. */
+  const extras=()=>{
+    const b=HOUSE_BODY,left=x+b.x,k=t/CELL,wall=piece('parede_'+house.wall),w=wall.width*k,h=wall.height*k;
+    const originX=(left+b.w/2)*t-w/2,originY=(y+b.h)*t-h;
+    return (house.extras??[]).flatMap(id=>{
+      const at=EXTRA_AT[id];if(!at||!file(id))return [];
+      const [ax,ay,aw,ah]=at;
+      return [{art:piece(id),x:originX+ax*k,y:originY+ay*k,w:aw*k,h:ah*k}];
+    });
+  };
   const body=()=>{
     const b=HOUSE_BODY,left=x+b.x,base=y+b.y+b.h;
     return [
@@ -115,7 +132,8 @@ export function houseParts(house:House,x:number,y:number,t:number,door=0){
       place(piece('janela_'+house.window,house.windowColor),left+.325,base-1.5,.85,.85,t),
       place(piece('janela_'+house.window,house.windowColor),left+2.825,base-1.5,.85,.85,t),
       place(doorArt(house.door,house.doorColor,door),x+DOOR_X,base-1.5,1,1.5,t),
-      place(piece('telhado_'+house.roof,house.roofColor),left,y,b.w,b.h,t)
+      place(piece('telhado_'+house.roof,house.roofColor),left,y,b.w,b.h,t),
+      ...extras()
     ];
   };
   const part=(at:number,bits:()=>Bit[])=>({y:at,bits,draw:(g:CanvasRenderingContext2D)=>paint(g,bits())});
