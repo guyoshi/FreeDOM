@@ -7,6 +7,7 @@ import {createMapCamera,glideZoom,lookAt as camLook,panBy,zoomAt,ease,mapBox,TIL
 import {createWorldDraw} from '../runtime-phaser/world-items.ts';
 import type {WorldDraw,WorldItem} from '../runtime-phaser/world-items.ts';
 import {bandDepth,createMapStage,type MapStage} from '../runtime-phaser/map-stage.ts';
+import {captureMark} from '../runtime-phaser/capture-frame.ts';
 import {touchGestures,TAP_POINTER} from '../runtime-phaser/touch-gestures.ts';
 import {findRecipe} from '../core/builtin-effects.ts';
 import {mountHud} from '../runtime-phaser/game-hud.ts';
@@ -128,7 +129,7 @@ export function simView(app:App):Node[]{
   /** Emotes asked by events and who is startled: both show in the pile over the head. */
   const acting=new Map<string,{text:string}>(),scared=new Map<string,number>(),alarm=(id:string)=>scared.set(id,performance.now()+900);
   let saveRequested=false;
-  const saveNow=()=>{localStorage.setItem(SAVE,JSON.stringify(game!.save(eventRunner().snapshot())));app.message('Partida salva.');};
+  const saveNow=()=>{localStorage.setItem(SAVE,JSON.stringify(game!.save(eventRunner().snapshot())));app.message('Partida salva.');void saveThumbnail();};
   stage.actions={...movement(false),...world(false),
     emote:async(who,emote,ms,signal)=>{game!.actorCell(who);const shown={text:emotes[emote]};acting.set(who,shown);try{await sleep(ms,signal);}finally{if(acting.get(who)===shown)acting.delete(who);}},
     animateActor:async(who,name,ms,signal)=>{game!.actorCell(who);poses.set(who,{name,start:performance.now(),ms});try{await sleep(ms,signal);}finally{poses.delete(who);}},
@@ -420,9 +421,9 @@ export function simView(app:App):Node[]{
   const arriveIn=()=>{const id=game!.mapId;if(id===areaShown)return;const first=!areaShown;areaShown=id;if(first||!playerPrefs().motion||!canvas.parentElement)return;
     const veil=document.createElement('div');veil.className='area-fade';canvas.parentElement.append(veil);window.setTimeout(()=>veil.remove(),600);};
   const draw=(seconds=0,force=true)=>{arriveIn();crabsAtDawn();bottleNews();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),/* The sea crossing happens at night; under the black fade the day is already there,
-     so the camp fades in in daylight, at the game's morning hour. */light=intro&&!intro.camp?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow(); if(!sea)rainNow();if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?[Math.round(parseInt(light.slice(1,3),16)/32),Math.round(parseInt(light.slice(5,7),16)/16)]:'',playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,breeze(view,g.weather),Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>900)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
+     so the camp fades in in daylight, at the game's morning hour. */light=capturingPhoto?'#ffffff':intro&&!intro.camp?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow(); if(!sea)rainNow();if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=capturingPhoto?[]:[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?[Math.round(parseInt(light.slice(1,3),16)/32),Math.round(parseInt(light.slice(5,7),16)/16)]:'',playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,breeze(view,g.weather),Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>900)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
     repaint++;surfaceMark.reset();aboveMark.reset();
-    const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[...plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected,held:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,wind:windOf(g.weather),sun:doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
+    const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[...plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],propFx,zones,bars,fruits,selection:capturingPhoto?undefined:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected:capturingPhoto?undefined:selected,held:capturingPhoto?undefined:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,wind:windOf(g.weather),sun:doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
   let ambient='',repaint=0;
   /** The wind comes with the weather: none on a clear day. */
   const windOf=(weather:string)=>weather==='clear'?0:weather==='storm'?1:.6;
@@ -550,7 +551,13 @@ export function simView(app:App):Node[]{
   canvas.append(floor,surface,night,air,above);
   /** The part of the map being painted, kept while the screen stays inside it so panning is cheap. */
   let seen:{x:number;y:number;w:number;h:number;scale:number;map:string}|undefined;
+  /** While a CaptureFrame photo is being taken the loop stands still and the painted
+   *  area is the photographed one, wherever on the map it lies. */
+  let capturingPhoto=false,captureView:typeof seen;
   const frameView=()=>{
+    if(captureView){seen=captureView;const map=game!.map;
+      for(const layer of [floor,surface,night,air,above])Object.assign(layer.style,{left:seen.x/map.width*100+'%',top:seen.y/map.height*100+'%',width:seen.w/map.width*100+'%',height:seen.h/map.height*100+'%'});
+      return seen;}
     const map=game!.map,parent=canvas.parentElement;if(!parent)return;
     const box=canvas.getBoundingClientRect(),vp=parent.getBoundingClientRect(),cell=box.width/map.width;if(!cell)return;
     const left=Math.max(0,Math.floor((vp.left-box.left)/cell)),top=Math.max(0,Math.floor((vp.top-box.top)/cell));
@@ -941,6 +948,7 @@ export function simView(app:App):Node[]{
     cam.y=Math.max(cam.y,fogCameraTop(fogFront.top,cam.x,view.w/cam.zoom)+view.h/2/cam.zoom);
   };
   const loop=(now:number)=>{
+    if(capturingPhoto){last=now;frame=requestAnimationFrame(loop);return;}
     const seconds=last?Math.min(.1,(now-last)/1000):0;last=now;
     if(canvas.isConnected&&seen&&now-warmed>120){warmed=now;warmScene(doc.project,game!.map,seen);}
     if(menu.open||!canvas.isConnected)padCursor.frame(0,false,look);
@@ -1131,8 +1139,8 @@ export function simView(app:App):Node[]{
     return {...e,image:e.image??view?.image,icon:view?.icon??e.icon,
       needs:e.needs?.map(n=>({...n,image:n.image??itemView(n.id).image}))};
   });
-  /** The "photo" of the place on the treasure map. */
-  const mapPicture=()=>{
+  /** The drawn fallback for the treasure map, when CaptureFrame cannot run (no WebGL). */
+  const drawnMapPicture=()=>{
     const view=game!.bottlePicture();if(!view)return;
     const size=40,c=document.createElement('canvas'),pen=c.getContext('2d')!,colors:Record<string,string>={agua:'#4f9fd1',areia:'#e8d39a',grama:'#7fb85a','grama-alta':'#6aa347',terra:'#b08a5e',madeira:'#9c6b3f'};
     c.width=view.width*size;c.height=view.height*size;
@@ -1142,7 +1150,33 @@ export function simView(app:App):Node[]{
     pen.beginPath();pen.moveTo(x+9,y+9);pen.lineTo(x+31,y+31);pen.moveTo(x+31,y+9);pen.lineTo(x+9,y+31);pen.stroke();
     return c;
   };
-  const showMap=()=>hud!.story({type:'map',picture:mapPicture()});
+  /** The bottle map as a real CaptureFrame photo of the place, repainted for the
+   *  photographed area first so it works with the chest far off screen. The red X
+   *  is drawn on the photo; the parchment sepia is the card's own filter. */
+  const capturedMapPicture=async()=>{
+    const view=game!.bottlePicture();if(!view||!screenStage?.ready)return undefined;
+    const area={x:view.left,y:view.top,w:view.width,h:view.height};
+    capturingPhoto=true;captureView={...area,scale:1,map:game!.mapId};seen=captureView;drawn='';
+    try{
+      draw();present();
+      const photo=await screenStage.capture(area,480,320);if(!photo)return undefined;
+      const pen=photo.getContext('2d')!,at=captureMark(area,view.mark,480,320);
+      pen.strokeStyle='#b4231f';pen.lineWidth=7;pen.lineCap='round';
+      pen.beginPath();pen.moveTo(at.x-11,at.y-11);pen.lineTo(at.x+11,at.y+11);
+      pen.moveTo(at.x+11,at.y-11);pen.lineTo(at.x-11,at.y+11);pen.stroke();
+      return photo;
+    }catch{return undefined;}
+    finally{captureView=undefined;seen=undefined;drawn='';capturingPhoto=false;draw();present();}
+  };
+  const showMap=()=>{void capturedMapPicture().then(picture=>hud!.story({type:'map',picture:picture??drawnMapPicture()}));};
+  /** Save thumbnail for a future load screen: the visible frame, centre-cropped,
+   *  kept beside the save itself so an old save simply has none. */
+  const saveThumbnail=async()=>{
+    try{
+      const photo=await screenStage?.captureVisible(320,180);
+      if(photo)localStorage.setItem(SAVE+':thumb',photo.toDataURL('image/webp',.72));
+    }catch{/* a thumbnail never blocks saving */}
+  };
   const showChest=(prize:{money:{currency:string;amount:number}[];items:Record<string,number>})=>{
     const currency=(id:string)=>doc.project.economy?.currencies.find(c=>c.id===id);
     const icon=(image:string|undefined,emoji:string)=>{if(!image)return document.createTextNode(emoji);const img=document.createElement('img');img.src=image;img.width=img.height=48;return img;};
@@ -1389,7 +1423,7 @@ export function simView(app:App):Node[]{
     iconButton('screens','Tela cheia 1080p',()=>{if(document.fullscreenElement)void document.exitFullscreen();else void document.documentElement.requestFullscreen();}, {},true),playButton(),
     iconButton('down','Avançar um turno',()=>void step()),select([['600','lento'],['300','normal'],['80','rápido']],String(speed),v=>{speed=Number(v);start();}),
     iconButton('restart','Reiniciar',()=>{fresh();app.render();}),
-    iconButton('save','Salvar partida',()=>{try{localStorage.setItem(SAVE,JSON.stringify(game!.save(eventRunner().snapshot())));app.message('Partida salva.');}catch(e){app.message(e);}}),
+    iconButton('save','Salvar partida',()=>{try{saveNow();}catch(e){app.message(e);}}),
     iconButton('open','Carregar partida',()=>{try{const raw=localStorage.getItem(SAVE);if(!raw)throw Error('Nenhum save.');const saved=JSON.parse(raw) as GameSave;game=new Game(doc.project,doc.rules,saved);restoreEventState(saved.events);intro=undefined;visits.reset();app.render();app.message('Partida carregada.');}catch(e){app.message(e);}}),
     ...(game!.observer?[]:[iconButton('hand','Interagir (E)',()=>void act(),{},true)]),
     ...(orders?[number(priority,'Prioridade',100,n=>priority=n),number(repeat,'Repetir',999,n=>repeat=Math.max(1,n))]:[]));

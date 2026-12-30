@@ -1726,7 +1726,7 @@ export class Game{
     for(let y=top;y<top+height;y++)for(let x=left;x<left+width;x++){const kind=this.surfaceAt({x,y});cells.push(kind!=='madeira'&&/:(agua|rio|mar|lago|water)/.test(map.materials?.[y*map.width+x]??'')?'agua':kind);}
     const props=(map.packProps??[]).filter(p=>p.x>=left&&p.x<left+width&&p.y>=top&&p.y<top+height&&!p.id.startsWith('night-')&&!p.id.startsWith('bottle-')&&!p.id.startsWith('drop-'))
       .sort((a,b)=>a.y-b.y).map(p=>({ref:p.pack+':'+p.prop,x:p.x-left,y:p.y-top}));
-    return {width,height,cells,props,mark:{x:spot.x-left,y:spot.y-top}};
+    return {left,top,width,height,cells,props,mark:{x:spot.x-left,y:spot.y-top}};
   }
   /** Cells that shine in the dark on the current map. */
   glows():{x:number;y:number;color:string;sparkle?:boolean}[]{

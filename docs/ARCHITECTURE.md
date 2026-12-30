@@ -43,6 +43,7 @@ A CLI é o primeiro acesso da IA. MCP futuro apenas expõe as mesmas funções, 
 | Rotinas diárias e bloco produtivo | docs/DAILY_ROUTINES.md, packages/core/daily.ts |
 | Habilidades permanentes (níveis 2 e 4) | docs/ABILITIES.md, packages/core/abilities.ts |
 | Clima, estações e onda de calor | docs/WEATHER.md, packages/core/weather.ts |
+| Fotos do mapa e miniatura do save | docs/CAPTURE.md, packages/runtime-phaser/capture-frame.ts |
 | Natureza: ninhos, colmeias, formigueiros | docs/NATURE.md, packages/core/nature.ts |
 | Nadar (planejado) | docs/SWIMMING.md, packages/core/daily.ts |
 

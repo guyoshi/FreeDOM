@@ -117,17 +117,16 @@ espelha a mesma forma):
 Qualidade leve e movimento/clima reduzido continuam desligando o grade da
 câmera; o brilho da água é do chão e não muda regra de jogo.
 
-## RenderTexture e CaptureFrame: onde entrariam (ainda não)
+## RenderTexture (ainda não) e CaptureFrame (aplicado)
 
 - **RenderTexture** desenha uma vez numa textura e reusa: sombra parada de
-  casa/árvore grande, interior parado atrás dos móveis, rastro de vagalume
-  desvanecendo e a foto do mapa. Hoje o chão já faz isso em pedaços com
-  cache (`ground-cache.ts`), então o ganho seria em sombra e interior, não
-  no chão.
-- **CaptureFrame** captura a tela como imagem: miniatura do save, foto da
-  casa nova, cartão-postal da ilha e congelar a tela numa transição. No
-  mapa, serviria pra foto do mapa sem redesenhar tudo — mas a tela de Mapa
-  já desenha do dado, então CaptureFrame vale mais pro save e pra foto.
+  casa/árvore grande, interior parado atrás dos móveis e rastro de vagalume
+  desvanecendo. Hoje o chão já faz isso em pedaços com cache
+  (`ground-cache.ts`), então o ganho seria em sombra e interior, não no chão.
+- **CaptureFrame** entrou como base de foto do palco: o mapa da garrafa é
+  foto real do lugar (limpa de névoa e noite, X por cima) e salvar guarda uma
+  miniatura do quadro visível ao lado do save, para uma tela de carregar
+  futura. Detalhe em `docs/CAPTURE.md`.
 ## Vagalumes e pólen na GPU
 
 Vagalumes só em noite de céu limpo: chuva e tempestade apagam, e eles só

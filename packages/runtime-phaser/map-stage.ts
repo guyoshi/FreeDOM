@@ -13,6 +13,7 @@ import type {LightGrade} from '../core/lighting.ts';
 import {customFilter} from './shaders.ts';
 import {attachNormal} from './normal-textures.ts';
 import type {Picture as Art} from './pen.ts';
+import {areaCapturePlan,visibleCapturePlan,type CapturePlan} from './capture-frame.ts';
 
 export type StageLayer={name:string;blend?:'multiply'|'add';/** Where it sits among the bands of the world. */ depth?:number};
 /** Room between bands for the y of every thing inside one. */
@@ -56,6 +57,12 @@ export type MapStage={
   grade(look:LightGrade,normalTest?:boolean):void;
   /** Places the camera: `box` is where the whole map sits on the view, in CSS pixels. */
   camera(box:{left:number;top:number;width:number},view:{w:number;h:number},mapTiles:number,tileSize:number):void;
+  /** A CaptureFrame photo of one map area, clean of fog, night, marks and outlines:
+   *  the bottle's treasure map. Undefined without WebGL; the caller repaints the area first. */
+  capture(area:Area,outW:number,outH:number):Promise<HTMLCanvasElement|undefined>;
+  /** A CaptureFrame photo of what is on screen now, centre-cropped: the save thumbnail.
+   *  The HTML HUD is never in it. Undefined without WebGL. */
+  captureVisible(outW:number,outH:number):Promise<HTMLCanvasElement|undefined>;
   destroy():void;
 };
 type Picture={image:Phaser.GameObjects.Image;key:string;w:number;h:number;version:string|number;source:HTMLCanvasElement;area:Area;visible:boolean};
@@ -202,6 +209,65 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     }else fireLight?.setVisible(false);
   };
   const fit=(p:Picture)=>p.image.setPosition(p.area.x*tile,p.area.y*tile).setDisplaySize(p.area.w*tile,p.area.h*tile).setVisible(p.visible);
+  /* CaptureFrame photos. One reusable capture object, shown for a single render at a depth
+     chosen by the caller: below the fog and the night for a clean map picture, above them
+     (but below the marks) for a thumbnail of the moment. Captures queue, because an area
+     capture borrows the camera and must give it back exactly as it found it. */
+  let captureObject:Phaser.GameObjects.CaptureFrame|undefined,capturing=false;
+  let captureQueue:Promise<unknown>=Promise.resolve();
+  const CAPTURE_KEY='freedom-capture-frame';
+  const takePhoto=(plan:CapturePlan,clean:boolean)=>new Promise<HTMLCanvasElement|undefined>(resolve=>{
+    if(!scene||game.renderer.type!==Phaser.WEBGL)return resolve(undefined);
+    const camera=scene.cameras.main;
+    const before={scrollX:camera.scrollX,scrollY:camera.scrollY,zoom:camera.zoom,
+      x:camera.x,y:camera.y,width:camera.width,height:camera.height,force:camera.forceComposite};
+    const oldHighlights=highlights;
+    let done=false;
+    const finish=(canvas?:HTMLCanvasElement)=>{
+      if(done)return;done=true;
+      captureObject?.setVisible(false);
+      camera.setViewport(before.x,before.y,before.width,before.height).setZoom(before.zoom)
+        .setScroll(before.scrollX,before.scrollY).setForceComposite(before.force);
+      if(clean&&oldHighlights.length){highlights=oldHighlights;highlighted=JSON.stringify(oldHighlights);
+        for(const [id,t] of things)light(id,t.image);}
+      capturing=false;resolve(canvas);
+    };
+    try{
+      capturing=true;
+      if(clean&&oldHighlights.length){highlights=[];highlighted='[]';for(const [id,t] of things)light(id,t.image);}
+      captureObject??=scene.add.captureFrame(CAPTURE_KEY);
+      captureObject.setDepth(bandDepth(clean?6.4:8.4)).setVisible(true);
+      camera.setForceComposite(true);
+      if(plan.zoom!==undefined)camera.setViewport(0,0,game.scale.width,game.scale.height)
+        .setZoom(plan.zoom).setScroll(plan.scrollX!,plan.scrollY!);
+      const rendered=()=>{
+        window.clearTimeout(timer);
+        try{
+          const key='freedom-capture-out-'+(++count);
+          const out=scene!.textures.addDynamicTexture(key,plan.out.w,plan.out.h);
+          if(!out)return finish(undefined);
+          const scaleX=plan.out.w/plan.crop.w,scaleY=plan.out.h/plan.crop.h;
+          out.stamp(CAPTURE_KEY,undefined,-plan.crop.x*scaleX,-plan.crop.y*scaleY,
+            {originX:0,originY:0,scaleX,scaleY});
+          out.render();
+          out.snapshot(image=>{
+            scene!.textures.remove(key);
+            if(!(image instanceof HTMLImageElement)||!image.naturalWidth)return finish(undefined);
+            const canvas=document.createElement('canvas');canvas.width=plan.out.w;canvas.height=plan.out.h;
+            canvas.getContext('2d')!.drawImage(image,0,0,plan.out.w,plan.out.h);
+            finish(canvas);
+          });
+        }catch{finish(undefined);}
+      };
+      const timer=window.setTimeout(()=>{game.events.off(Phaser.Core.Events.POST_RENDER,rendered);finish(undefined);},600);
+      game.events.once(Phaser.Core.Events.POST_RENDER,rendered);
+    }catch{finish(undefined);}
+  });
+  const queuePhoto=(make:()=>Promise<HTMLCanvasElement|undefined>)=>{
+    const run=captureQueue.then(make,make);
+    captureQueue=run.catch(()=>undefined);
+    return run;
+  };
   return {
     get ready(){return !!scene;},
     pen(layer){
@@ -350,7 +416,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       lastFires=list;burning??=createFires(scene,bands.standing*BAND);burning.show(list,map);if(still)burning.freeze(true);
     },
     camera(box,view,mapTiles,tileSize){
-      if(!scene||!view.w||!view.h||!box.width)return;
+      if(!scene||capturing||!view.w||!view.h||!box.width)return;
       if(tile!==tileSize){tile=tileSize;pictures.forEach(fit);}
       // Real screen pixels, so the picture stays sharp on a scaled Windows screen.
       const ratio=Math.min(2,devicePixelRatio||1),w=Math.round(view.w*ratio),h=Math.round(view.h*ratio);
@@ -360,6 +426,18 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       const fine=Math.min(4,Math.max(1,Math.ceil(zoom*ratio*2)/2));
       if(fine!==sharp){sharp=fine;for(const s of signs.values())for(const o of s.box.list)if(o instanceof Phaser.GameObjects.Text)o.setResolution(fine);}
     },
-    destroy(){scene=undefined;glows=undefined;bloom=gradient=heatFx=undefined;gradeKind='';normalLit='';fireLight=undefined;normalDone.clear();lastFires=[];highlighted='[]';highlights=[];burning=undefined;dark=undefined;mist=undefined;pens.clear();pictures.clear();things.clear();sheets.clear();signs.clear();game.destroy(true);host.remove();}
+    capture(area,outW,outH){
+      return queuePhoto(()=>{
+        const plan=scene&&areaCapturePlan(area,tile,game.scale.width,game.scale.height,outW,outH);
+        return plan?takePhoto(plan,true):Promise.resolve(undefined);
+      });
+    },
+    captureVisible(outW,outH){
+      return queuePhoto(()=>{
+        const plan=scene&&visibleCapturePlan(game.scale.width,game.scale.height,outW,outH);
+        return plan?takePhoto(plan,false):Promise.resolve(undefined);
+      });
+    },
+    destroy(){scene=undefined;captureObject=undefined;capturing=false;glows=undefined;bloom=gradient=heatFx=undefined;gradeKind='';normalLit='';fireLight=undefined;normalDone.clear();lastFires=[];highlighted='[]';highlights=[];burning=undefined;dark=undefined;mist=undefined;pens.clear();pictures.clear();things.clear();sheets.clear();signs.clear();game.destroy(true);host.remove();}
   };
 }
