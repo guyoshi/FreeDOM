@@ -481,7 +481,7 @@ export function simView(app:App):Node[]{
     screenStage?.vignette(playerPrefs().quality==='leve'?0:crossing?1:night);
     listen(now);
     // From the fade out on, the crossing goes silent: no sea, no storm leaking into the camp.
-    ambience.update(seconds,crossing?{music:0,crickets:0,nature:0,sea:intro!.ms>=INTRO.dim?0:.6,river:0,fire:0}:soundscape(night,g.weather!=='clear',near,inside),paused&&!menuPaused,menuPaused?.4:1);
+    ambience.update(seconds,crossing?{music:0,crickets:0,nature:0,sea:intro!.ms>=INTRO.dim?0:.6,river:0,fire:0}:soundscape(night,g.weather!=='clear',near,inside),paused&&!menuPaused,menuPaused?.28:1,menuPaused&&inside?.12:menuPaused?.25:inside?.18:1);
   };
   const glyphs:Record<string,string>={'need:food':'🍔','need:tired':'💤','need:cold':'🥶','need:angry':'💢','need:bag':'🎒'};
   const artOf=(id:string)=>({icon:glyphs[id]??itemIcon(id),image:doc.project.economy?.items.find(i=>i.id===id)?.image});
@@ -571,7 +571,7 @@ export function simView(app:App):Node[]{
   };
   const rainNow=()=>{
     const weather=game!.weather,want=weather==='clear'?'':weather;if(!doc.project.settings?.sky?.weather||want===storm||!canvas.parentElement)return;
-    stopStorm?.();storm=want;stopStorm=want?startStorm(canvas.parentElement,()=>paused,{storm:want==='storm',sky:0,screen:screenStage,muffle:()=>menuPaused?.4:inside?.3:1}):undefined;
+    stopStorm?.();storm=want;stopStorm=want?startStorm(canvas.parentElement,()=>paused,{storm:want==='storm',sky:0,screen:screenStage,muffle:()=>menuPaused&&inside?.16:menuPaused?.28:inside?.22:1,audibleWhenPaused:()=>menuPaused}):undefined;
   };
   stage.head=(entityId,speaker)=>{
     const g=game!,who=actors(0).find(c=>entityId?c.id===entityId:c.name===speaker);

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {nightAmount,soundscape} from '../packages/core/soundscape.ts';
 import {sunShadow} from '../packages/core/lighting.ts';
+import {muffleCutoff} from '../packages/studio/muffled-audio.ts';
 
 const sun={dawn:5.5,dusk:21},none={sea:0,river:0,fire:0};
 test('day turns into night across dusk and back at dawn',()=>{
@@ -20,4 +21,12 @@ test('shadows point west in the morning and east in the evening',()=>{
 });
 test('inside, the music drops right down and the outside is shut out',()=>{
   assert.deepEqual(soundscape(0,true,{sea:1,river:1,fire:1},true),{music:.22,crickets:0,nature:0,sea:0,river:0,fire:0});
+});
+
+test('muffling is a low-pass slide: pause and indoors lose the bright top',()=>{
+  assert.equal(muffleCutoff(1),18000);
+  assert.ok(muffleCutoff(.25)>700&&muffleCutoff(.25)<1100,'pause near 900 Hz');
+  assert.ok(muffleCutoff(.18)<muffleCutoff(.25),'inside a house is duller than pause');
+  assert.ok(muffleCutoff(.12)<muffleCutoff(.18),'pause inside is dullest');
+  assert.equal(muffleCutoff(0),320);assert.equal(muffleCutoff(2),18000);
 });

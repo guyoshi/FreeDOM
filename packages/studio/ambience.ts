@@ -3,6 +3,7 @@
 import {loadAudioPrefs} from '../core/audio-prefs.ts';
 import type {Soundscape} from '../core/soundscape.ts';
 import {fadeGain,setMusicLevel} from './game-music.ts';
+import {routeMuffled,setMuffle} from './muffled-audio.ts';
 
 const LOOPS={crickets:{src:'audio/amb/grilos.ogg',volume:.7},nature:{src:'audio/amb/floresta-dia.ogg',volume:.32},sea:{src:'audio/amb/mar.ogg',volume:.5},river:{src:'audio/amb/rio.ogg',volume:.45},fire:{src:'audio/amb/fogueira.ogg',volume:.55}} as const;
 /** Seconds each pass of a loop fades into the next, so the join is never heard. */
@@ -16,11 +17,13 @@ export function createAmbience(){
   const move=(from:number,to:number,step:number)=>from+Math.sign(to-from)*Math.min(Math.abs(to-from),step);
   const hush=()=>{for(const list of voices.values())for(const v of list)v.pause();};
   return {
-    /** `muffle` below 1 keeps the world audible in the background, half-muffled
-     * under the pause menu, instead of hushing it like the time pause does. */
-    update(seconds:number,target:Soundscape,paused=false,muffle=1){
+    /** `muffle` below 1 keeps the world audible in the background, muffled
+     * under the pause menu, instead of hushing it like the time pause does.
+     * `clarity` drives the low-pass filter: 1 open air, lower behind walls. */
+    update(seconds:number,target:Soundscape,paused=false,muffle=1,clarity=1){
       if(typeof Audio==='undefined')return;
       if(paused){hush();return;}
+      setMuffle(clarity);
       muffled=first?muffle:move(muffled,muffle,seconds*2);
       // A game that opens at night starts at night, without playing the day first.
       music=first?target.music:move(music,target.music,seconds/NIGHTFALL);
@@ -33,7 +36,7 @@ export function createAmbience(){
         if(volume<=.001){for(const v of list)v.pause();voices.set(id,list);continue;}
         // Two passes overlap at the join, each fading out as the next fades in.
         const last=list.at(-1);
-        if(!last||list.length<2&&last.duration>0&&last.duration-last.currentTime<=LOOP_FADE){const next=new Audio(LOOPS[id].src);next.volume=0;list.push(next);}
+        if(!last||list.length<2&&last.duration>0&&last.duration-last.currentTime<=LOOP_FADE){const next=new Audio(LOOPS[id].src);routeMuffled(next);next.volume=0;list.push(next);}
         voices.set(id,list);
         for(const v of list){
           v.volume=volume*fadeGain(v.currentTime,v.duration,LOOP_FADE);
@@ -43,6 +46,6 @@ export function createAmbience(){
       }
       first=false;
     },
-    stop(){hush();setMusicLevel(1);}
+    stop(){hush();setMusicLevel(1);setMuffle(1);}
   };
 }

@@ -2,14 +2,15 @@
  * Mudanças de tempo entram e saem em transição suave (intensidade 0→1). */
 import {loadAudioPrefs} from '../core/audio-prefs.ts';
 import {playerPrefs} from '../runtime-phaser/prefs.ts';
-export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky: how much the rain layer itself darkens (0 when the world is already tinted). */ options:{storm?:boolean;sky?:number;/** The Phaser screen: rain and flash happen there, with its particles. */ screen?:{rain(source:object,state?:{intensity:number;storm:boolean;sky:number;reduced:boolean;paused:boolean}):void;flash(strength:number):void};/** Seconds until the first thunder. */first?:number;/** Heard through walls: 1 outside, lower inside a house or shelter. */muffle?:()=>number}={}){
+import {routeMuffled} from './muffled-audio.ts';
+export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky: how much the rain layer itself darkens (0 when the world is already tinted). */ options:{storm?:boolean;sky?:number;/** The Phaser screen: rain and flash happen there, with its particles. */ screen?:{rain(source:object,state?:{intensity:number;storm:boolean;sky:number;reduced:boolean;paused:boolean}):void;flash(strength:number):void};/** Seconds until the first thunder. */first?:number;/** Heard through walls: 1 outside, lower inside a house or shelter. */muffle?:()=>number;/** Menu pause: the rain keeps sounding, muffled, while the world holds still. */audibleWhenPaused?:()=>boolean}={}){
   const fx=document.createElement('canvas');fx.className='weather-fx';
   const screen=options.screen,source={};
   if(!screen)host.append(fx);
   const g=fx.getContext('2d')!;
   const drops=Array.from({length:options.storm?460:260},()=>({x:Math.random(),y:Math.random(),v:.6+Math.random()*.55}));
   let raf=0,alive=true,intensity=0,target=1;
-  const rain=new Audio('audio/amb/chuva.ogg');rain.loop=true;rain.volume=0;
+  const rain=new Audio('audio/amb/chuva.ogg');routeMuffled(rain);rain.loop=true;rain.volume=0;
   rain.play().catch(()=>{});
   let last=performance.now(),next=options.first??2+Math.random()*4,flash=0;
   const sky=options.sky??1;
@@ -18,7 +19,8 @@ export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky
     const held=paused(),dt=held?0:Math.max(0,Math.min(.05,(now-last)/1000));last=now;
     // Transição de tempo: intensidade sobe/desce devagar (~3s).
     intensity+=Math.sign(target-intensity)*Math.min(Math.abs(target-intensity),dt/3);
-    if(held!==rain.paused){if(held)rain.pause();else rain.play().catch(()=>{});}
+    const audible=!held||!!options.audibleWhenPaused?.();
+    if(audible===rain.paused){if(audible)rain.play().catch(()=>{});else rain.pause();}
     const volume=loadAudioPrefs(localStorage),prefs=playerPrefs();
     const muffle=options.muffle?.()??1;
     rain.volume=Math.max(0,Math.min(1,.8*intensity*muffle*volume.master*volume.ambience));
@@ -45,7 +47,7 @@ export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky
       next-=dt;
       if(next<=0){
         next=6+Math.random()*10;flash=prefs.weather==='reduced'?0:1;
-        const thunder=new Audio('audio/trovao.wav');thunder.volume=Math.max(0,Math.min(1,muffle*volume.master*volume.ambience));
+        const thunder=new Audio('audio/trovao.wav');routeMuffled(thunder);thunder.volume=Math.max(0,Math.min(1,muffle*volume.master*volume.ambience));
         setTimeout(()=>{if(alive&&target)thunder.play().catch(()=>{});},300+Math.random()*900);
       }
       if(flash>0){if(screen){screen.flash(.5*flash);flash=0;}else{g.fillStyle=`rgba(225,235,255,${.5*flash})`;g.fillRect(0,0,host.clientWidth,host.clientHeight);flash-=dt*4;}}
