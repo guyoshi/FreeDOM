@@ -81,3 +81,32 @@ export function withBuilds(map:Scene,buildings:readonly Building[],builds:readon
   }
   return {...map,blocked,packProps};
 }
+
+/** Cross-checks buildable art against its ground plan, so a new station cannot enter a
+ * project at the wrong scale or with collision that disagrees with the building.
+ * The drawing may rise above the plan (walk behind the top); its width and footprint
+ * must match the ground it takes, the base must be solid, and a fabrication building
+ * must point at a real work type. Houses draw from their own choices and are skipped. */
+export function buildingArtProblems(
+  buildings:readonly Building[],
+  packs:readonly {id:string;props:readonly {id:string;w:number;h:number;footprint:{w:number;h:number};solid?:boolean;collision?:string;interactionType?:string}[]}[],
+  objectTypes:readonly {id:string}[]=[]
+):string[]{
+  const problems:string[]=[];
+  for(const def of buildings){
+    if(def.house)continue;
+    const pack=packs.find(p=>p.id===def.pack),prop=pack?.props.find(p=>p.id===def.prop);
+    if(!prop){problems.push(`${def.name}: arte ${def.pack}/${def.prop} não existe.`);continue;}
+    if(prop.w!==def.w)problems.push(`${def.name}: arte com ${prop.w} de largura para terreno de ${def.w}.`);
+    if(prop.footprint.w!==def.w||prop.footprint.h!==def.h)
+      problems.push(`${def.name}: pegada ${prop.footprint.w}x${prop.footprint.h} para terreno ${def.w}x${def.h}.`);
+    if(prop.solid===false||prop.collision==='none'||prop.collision==='pass')
+      problems.push(`${def.name}: a base precisa bloquear a passagem.`);
+    if(def.category==='fabricacao'){
+      if(!prop.interactionType)problems.push(`${def.name}: sem tipo de trabalho ligado à arte.`);
+      else if(objectTypes.length&&!objectTypes.some(t=>t.id===prop.interactionType))
+        problems.push(`${def.name}: tipo de trabalho ${prop.interactionType} não existe.`);
+    }
+  }
+  return problems;
+}
