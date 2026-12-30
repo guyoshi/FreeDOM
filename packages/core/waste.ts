@@ -30,3 +30,40 @@ export const distance=(a:{x:number;y:number},b:{x:number;y:number})=>Math.max(Ma
 export const isHomeBin=(item:string)=>/^lixeira_(madeira|bambu|concha|cristal|cogumelo|nautico|coral|dourado)$/.test(item);
 export const binKey=(x:number,y:number)=>x+','+y;
 export const homeBinContent=(h:{binWaste?:Record<string,number>},x:number,y:number)=>h.binWaste?.[binKey(x,y)]??0;
+
+/** Built-in waste capability for a game already containing rubbish art, outdoor
+ * bins and recycling. No second island-specific engine and no migration of an
+ * eleven-megabyte world file: install the optional configuration in memory. */
+import type {Project} from './model.ts';
+import type {Rules} from './rules.ts';
+export function installWaste(project:Project,rules:Rules):void{
+  const settings=project.settings,buildings=project.economy?.buildings,pack=project.packs?.find(p=>p.id==='detritos');
+  if(!settings?.houses||!buildings?.some(b=>b.id==='lixeira')||!pack)return;
+  settings.waste??={
+    capacity:5,radius:6,homeRadius:7,
+    litter:['detritos:casca','detritos:embalagem','detritos:espinha','detritos:papel'],
+    storm:['mare:garrafa','mare:lata','detritos:papel'],stormCount:3,bag:'saco-lixo'
+  };
+  const names=[['madeira','Madeira',90],['bambu','Bambu',105],['concha','Conchas',25],
+    ['cristal','Cristal',35],['cogumelo','Cogumelo',30],['nautico','Náutica',125],
+    ['coral','Coral',35],['dourado','Dourada',150]] as const;
+  const items=settings.houses.items??=[];
+  for(const [id,name,price] of names){
+    const key='lixeira_'+id;if(items.some(x=>x.id===key))continue;
+    items.push({id:key,name:'Lixeira '+name,w:1,h:1,place:'floor',groups:['Cozinha','Banheiro'],price,
+      ...(['concha','cristal','cogumelo','coral'].includes(id)?{currency:'shells'}:{})});
+  }
+  settings.houses.items=items;
+  if(!project.economy!.items.some(i=>i.id==='saco-lixo'))
+    project.economy!.items.push({id:'saco-lixo',name:'Saco de lixo',icon:'🗑️',category:'other',price:0,rarity:'comum'});
+  const recycler=buildings.find(b=>b.id==='reciclagem')?.recycle;
+  if(recycler&&!recycler.items.some(i=>i.item==='saco-lixo'))
+    recycler.items.push({item:'saco-lixo',gives:[{item:'adubo',count:1}],money:{currency:'coins',amount:10}});
+  for(const prop of pack.props)prop.interactionType??='tag-lixo';
+  if(!rules.objectTypes.some(x=>x.id==='tag-lixo'))rules.objectTypes.push({
+    id:'tag-lixo',label:'Resíduo no chão',interactions:[{
+      id:'recolher',label:'Recolher lixo',work:4,requires:[],
+      gives:[{item:'saco-lixo',count:1}],givesTo:'agent',effects:[],cooldown:0,removes:true
+    }]
+  });
+}
