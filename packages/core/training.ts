@@ -8,7 +8,7 @@ export const TRADES=[
   {id:'pesca',name:'Pesca',skills:['pesca'],xp:20},
   {id:'culinaria',name:'Culinária',skills:['cooking'],xp:20},
   {id:'construir',name:'Construção',skills:['construir'],xp:20},
-  {id:'caminhada',name:'Caminhada',skills:[],xp:0},
+  {id:'caminhada',name:'Exploração',skills:[],xp:0},
 ] as const;
 export type TradeId=typeof TRADES[number]['id'];
 export const MAX_LEVEL=5,POINTS_PER_BAR=100,BUILD_TICKS=20;
