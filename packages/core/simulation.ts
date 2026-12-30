@@ -91,6 +91,8 @@ export class Simulation{
   /** Shared stock (a warehouse): what is produced goes there, and recipes may take from it. */
   private stock?:Stock;
   /** What an item costs and feeds, for free mixes; set by the game that owns the item list. */ worth:Worth=()=>({price:0,food:0});
+  /** Coins for a work (mending), paid by the game that owns the money; absent when the game has no coins. */
+  wallet?:{coins:()=>number;pay:(coins:number)=>void};
   /** Has the player made this recipe before? The first time never burns. */ made:(recipe:string)=>boolean=()=>true;
   private actions=new Map<string,Interaction>();
   /** What each edible item restores; set by the game that owns the item list. */ foods:Record<string,{attribute:string;delta:number}[]>={};
@@ -498,7 +500,9 @@ export class Simulation{
     for(const other of this.queue.orders.filter(x=>x!==o&&x.status==='queued'&&(x.assignee??x.input.agentId)===o.assignee&&this.needsOf(agent,x).some(n=>n.item===needs[0].item)))close(other,'failed','espera esgotada');
     close(o,'failed','espera esgotada');
   }
-  private has(a:Agent,i:Interaction){return this.costOf(a,i).every(r=>(a.inventory[r.item]??0)+(i.recipe?0:this.stock?.count(r.item)??0)>=r.count);}
+  /** Coins a mending asks for: per tool mended, when the game's wear says so. */
+  private mendCoins(a:Agent,i:Interaction){const c=this.rules.wear?.repair.coins??0;return c&&i.repairs?c*this.toMend(a).length:0;}
+  private has(a:Agent,i:Interaction){const coins=this.mendCoins(a,i);return this.costOf(a,i).every(r=>(a.inventory[r.item]??0)+(i.recipe?0:this.stock?.count(r.item)??0)>=r.count)&&(!coins||(this.wallet?.coins()??0)>=coins);}
   /** Goes to the nearest thing that gives food for free: ripe fruit, a bush, a ready crop. The snack follows. */
   private forage(agentId:string,a:Agent,from:Point,food:string){
     const feeds=(item:string)=>!!this.foods[item]?.some(e=>e.attribute===food&&e.delta>0);
@@ -686,7 +690,7 @@ export class Simulation{
       if(own)agent.inventory[r.item]-=own;
       if(r.count>own)this.stock!.add(r.item,own-r.count);
     }
-    if(action.repairs)for(const tool of this.toMend(agent))delete agent.wear![tool];
+    if(action.repairs){const mended=this.toMend(agent),coins=this.mendCoins(agent,action);for(const tool of mended)delete agent.wear![tool];if(coins)this.wallet?.pay(coins);}
     this.toolUse(o.assignee!,agent,action.id,events);
     // What a character gathers stays with it; what a recipe produces goes to the shared stock.
     const got:{item:string;count:number}[]=[];

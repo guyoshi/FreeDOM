@@ -54,7 +54,7 @@ export const rulesSchema=z.strictObject({
   /** Item a character must carry in its own bag to do an interaction (by interaction id; fishing is "pescar"). */
   tools:z.record(id,id).optional(),
   /** Tools wear out slowly and never break: after `uses` jobs the work goes at `pace` percent until mended for `repair` each. */
-  wear:z.strictObject({uses:int.min(1).max(100000),pace:int.min(10).max(100),repair:stack}).optional(),
+  wear:z.strictObject({uses:int.min(1).max(100000),pace:int.min(10).max(100),repair:stack.extend({coins:int.min(0).max(100000).optional()})}).optional(),
   /** Weighted species per cast; absent retains the original generic catch. */
   fishing:z.array(speciesSchema).min(1).max(200).optional(),
   /** Named waters of the maps. Where two overlap, the first of the list counts. A map may be named before it exists. */

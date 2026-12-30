@@ -543,6 +543,8 @@ export class Game{
       return {water,hour:this.hour,area:areaAt(this.rules.waters,mapId,cell,water),month:this.date?.month,...(sky?{weather:this.weather}:{})};};
     sim.fruit=(id,commit)=>this.harvestFruit(mapId,id,commit);
     sim.foods=Object.fromEntries((this.project.economy?.items??[]).filter(i=>i.eat).map(i=>[i.id,i.eat!]));sim.worth=this.worth;sim.made=recipe=>!this.rules.pot||!!this.progress.done['prato:'+recipe];if(!this.observer)sim.manual.add(this.playerId);
+    const coin=this.project.economy?.currencies[0]?.id;
+    if(coin)sim.wallet={coins:()=>this.store?.money[coin]??0,pay:n=>{if(this.store)this.store.money[coin]-=n;}};
     if(saved===undefined)for(const r of this.members(mapId))if(this.carried[r.id])sim.setAgent(r.id,this.carried[r.id]);
     if(saved!==undefined&&Object.keys(this.project.economy?.aliases??{}).length)for(const [id,a] of Object.entries(sim.state().agents)){
       this.remapBag(a);sim.setAgent(id,a);
@@ -879,9 +881,12 @@ export class Game{
     const worn=this.playerWorn();if(!worn.length)throw Error('Nada para consertar.');
     const item=rule.repair.item,count=worn.length*rule.repair.count,have=(store.inventory[item]??0)+(store.warehouse[item]??0);
     if(have<count)throw Error('Falta '+(this.project.economy?.items.find(i=>i.id===item)?.name??item)+'.');
+    const coins=(rule.repair.coins??0)*worn.length,coin=this.project.economy?.currencies[0]?.id;
+    if(coins&&coin&&(store.money[coin]??0)<coins)throw Error(`Faltam ${coins-(store.money[coin]??0)} moedas.`);
     const own=Math.min(count,store.inventory[item]??0);
     if(own){if(store.inventory[item]===own)delete store.inventory[item];else store.inventory[item]-=own;}
     if(count-own){if(store.warehouse[item]===count-own)delete store.warehouse[item];else store.warehouse[item]-=count-own;}
+    if(coins&&coin)store.money[coin]-=coins;
     this.sim.mendTools(this.playerId,worn);
     this.recordPlayerAction('repair',undefined,{tools:worn,item,count});
     return worn;

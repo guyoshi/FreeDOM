@@ -1230,7 +1230,7 @@ export function simView(app:App):Node[]{
     const others=actions.filter(a=>!a.recipe&&(!a.repairs||worn.length)).map((a):OrderOption=>({label:a.label,run:()=>order(a.id)(),...(a.repairs?{tool:worn[0],count:worn.length}:{})}));
     // The player's own worn tools, mended right here: the same repair, paid by the player's inventory and warehouse.
     const mine=actions.some(a=>a.repairs)?g.playerWorn():[];
-    const own:OrderOption[]=mine.length?[{label:'Consertar as minhas',tool:mine[0],count:mine.length,run:finish(()=>{const done=g.repairPlayerTools();sounds.play('ordem');log.push('Consertou '+done.map(t=>itemName(t).toLowerCase()).join(', '));})}]:[];
+    const own:OrderOption[]=mine.length?[{label:'Consertar as minhas',glyph:'hammer',count:mine.length,run:finish(()=>{const done=g.repairPlayerTools();sounds.play('ordem');log.push('Consertou '+done.map(t=>itemName(t).toLowerCase()).join(', '));})}]:[];
     const all=[...others,...own];
     if(all.length)hud!.chooseOrderActions([{label:words.verb,run:book,...(all.every(o=>o.tool)?{glyph:'hammer' as const}:{})},...all],'');else book();
   };
