@@ -16,9 +16,9 @@ const make=(visitors:object,start=8)=>{
   w.project.scene.entities=[
     {id:'player',name:'Jogador',x:2,y:2},
     {id:'lina',name:'Lina',model:'lina',x:4,y:4},
-    {id:'noah',name:'Noah',model:'noah',x:5,y:4},
+    {id:'noah',name:'Conélio',model:'noah',x:5,y:4},
     {id:'mira',name:'Mira',model:'mira',x:6,y:4}];
-  w.project.characters=[{id:'lina',name:'Lina',speed:5,scale:1},{id:'noah',name:'Noah',speed:5,scale:1},{id:'mira',name:'Mira',speed:5,scale:1}] as never;
+  w.project.characters=[{id:'lina',name:'Lina',speed:5,scale:1},{id:'noah',name:'Conélio',speed:5,scale:1},{id:'mira',name:'Mira',speed:5,scale:1}] as never;
   w.project.settings={...w.project.settings,control:'none',start:{residents:1},visitors:{...base,...visitors}} as typeof w.project.settings;
   w.project.routine={startHour:start,dayLengthMs:DAY};
   const g=new Game(w.project,w.rules,undefined,()=>0);
