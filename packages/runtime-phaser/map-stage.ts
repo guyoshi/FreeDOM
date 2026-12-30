@@ -9,6 +9,9 @@ import {createFog,type Fog,type FogLook} from './fog-fx.ts';
 import {stagePen,SkyScene,type StagePen,type RainState} from './stage-fx.ts';
 import {createGlows,highlightOf,type Glows,type Highlight} from './glow-fx.ts';
 import {playerPrefs} from './prefs.ts';
+import type {LightGrade} from '../core/lighting.ts';
+import {customFilter} from './shaders.ts';
+import {attachNormal} from './normal-textures.ts';
 import type {Picture as Art} from './pen.ts';
 
 export type StageLayer={name:string;blend?:'multiply'|'add';/** Where it sits among the bands of the world. */ depth?:number};
@@ -48,6 +51,9 @@ export type MapStage={
   highlight(rules:readonly Highlight[]):void;
   /** 0 by day, 1 in the dead of night: the edges of the screen close in. */
   vignette(amount:number):void;
+  /** Camera grade: selective bloom, GradientMap ramp and weak heat shimmer.
+   *  `normalTest` lights one resident with a generated normal map near a fire. */
+  grade(look:LightGrade,normalTest?:boolean):void;
   /** Places the camera: `box` is where the whole map sits on the view, in CSS pixels. */
   camera(box:{left:number;top:number;width:number},view:{w:number;h:number},mapTiles:number,tileSize:number):void;
   destroy():void;
@@ -149,6 +155,52 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
   };
   const sky=new SkyScene(),pens=new Map<string,StagePen>();
   let vignette:Phaser.Filters.Vignette|undefined,burning:Fires|undefined,dark:Night|undefined,mist:Fog|undefined;
+  let bloom:Phaser.Filters.ParallelFilters|undefined,gradient:Phaser.Filters.GradientMap|undefined,heatFx:Phaser.Filters.Controller|undefined,gradeKind='';
+  let lastFires:readonly Fire[]=[],normalLit='',fireLight:Phaser.GameObjects.Light|undefined;
+  const normalDone=new Set<string>();
+  /* GradientMap ramps: shadows take the mood colour, highlights stay warm/bright.
+     Alpha is low, so this tints by brightness instead of repainting the art. */
+  const ramps:Record<string,[number,number,number][]>={
+    night:[[0x0a1230,0,0],[0x2a3a6e,.35,.45],[0x8fa3cc,.7,.75],[0xffe2b0,1,1]],
+    dusk:[[0x2a1a3a,0,0],[0x7a4a5e,.35,.45],[0xe8a56d,.7,.75],[0xfff0c8,1,1]],
+    heat:[[0x4a3a1a,0,0],[0xa88a4a,.35,.45],[0xf2d98a,.7,.75],[0xfffbe8,1,1]]};
+  /* A bevel normal from the sprite's own alpha, for the one-resident test:
+     the side facing a fire catches its light, the other side falls off. */
+  const bevelNormal=(source:HTMLImageElement|HTMLCanvasElement)=>{
+    const w=source.width,h=source.height,c=document.createElement('canvas');c.width=w;c.height=h;
+    const g=c.getContext('2d')!;g.drawImage(source,0,0);
+    let data:ImageData;try{data=g.getImageData(0,0,w,h);}catch{return undefined;}
+    const alpha=(x:number,y:number)=>x<0||y<0||x>=w||y>=h?0:data.data[(y*w+x)*4+3]/255;
+    const out=g.createImageData(w,h);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const dx=alpha(x-2,y)-alpha(x+2,y),dy=alpha(x,y-2)-alpha(x,y+2),i=(y*w+x)*4;
+      out.data[i]=128+dx*90;out.data[i+1]=128+dy*90;out.data[i+2]=255;out.data[i+3]=255;
+    }
+    g.putImageData(out,0,0);return c;
+  };
+  const lightOneResident=(on:boolean)=>{
+    if(!scene||game.renderer.type!==Phaser.WEBGL)return;
+    if(!on){if(normalLit){things.get(normalLit)?.image.setLighting(false);normalLit='';}fireLight?.setVisible(false);return;}
+    // The first resident on screen is the test subject, nobody else changes.
+    const entry=[...things].find(([id,t])=>id.startsWith('world|a:')&&t.image.visible);
+    if(!entry)return;
+    const [id,thing]=entry;
+    if(normalLit&&normalLit!==id)things.get(normalLit)?.image.setLighting(false);
+    if(!normalDone.has(thing.texture)){
+      normalDone.add(thing.texture);
+      const source=scene.textures.get(thing.texture).getSourceImage() as HTMLImageElement|HTMLCanvasElement;
+      const normal=source?.width?bevelNormal(source):undefined;
+      if(normal&&!scene.textures.get(thing.texture).dataSource.length){try{attachNormal(scene,thing.texture,normal);}catch{/* size mismatch: skip the test */}}
+    }
+    if(!scene.textures.get(thing.texture).dataSource.length)return;
+    scene.lights.enable();scene.lights.setAmbientColor(0xffffff);
+    thing.image.setLighting(true);normalLit=id;
+    const fire=lastFires[0];
+    if(fire){
+      fireLight??=scene.lights.addLight(0,0,260,0xffb36b,1.1);
+      fireLight.setVisible(true).setPosition((fire.x+.5)*fire.tile,(fire.y+.5)*fire.tile);
+    }else fireLight?.setVisible(false);
+  };
   const fit=(p:Picture)=>p.image.setPosition(p.area.x*tile,p.area.y*tile).setDisplaySize(p.area.w*tile,p.area.h*tile).setVisible(p.visible);
   return {
     get ready(){return !!scene;},
@@ -177,6 +229,24 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       if(!scene||game.renderer.type!==Phaser.WEBGL)return;
       vignette??=scene.cameras.main.filters.external.addVignette(.5,.5,.9,0,0x060c2c);
       vignette.strength=.35*amount;vignette.active=amount>0;
+    },
+    grade(look,normalTest){
+      if(!scene||game.renderer.type!==Phaser.WEBGL)return;
+      const list=scene.cameras.main.filters.external;
+      if(look.grade!=='none'&&look.gradeAmount>0){
+        gradient??=list.addGradientMap({alpha:0,dither:true});
+        if(gradeKind!==look.grade){gradeKind=look.grade;const bands=ramps[look.grade];gradient.ramp.setBands(bands.map(([color,start],i)=>({colorStart:color,colorEnd:bands[i+1]?.[0]??color,start,end:bands[i+1]?.[1]??1})));}
+        gradient.alpha=look.gradeAmount;gradient.active=true;
+      }else if(gradient)gradient.active=false;
+      if(look.bloom>0){
+        if(!bloom){bloom=list.addParallelFilters();bloom.top.addThreshold(.72,1);bloom.top.addBlur(0,2,2,1.1);bloom.blend.blendMode=Phaser.BlendModes.ADD;}
+        bloom.blend.amount=look.bloom;bloom.active=true;
+      }else if(bloom)bloom.active=false;
+      if(look.shimmer>0){
+        heatFx??=list.add(customFilter(scene,scene.cameras.main,'heat',look.shimmer));
+        (heatFx as unknown as {strength:number}).strength=look.shimmer;heatFx.active=true;
+      }else if(heatFx)heatFx.active=false;
+      lightOneResident(!!normalTest&&(look.grade==='night'||look.grade==='dusk'));
     },
     paint(name,source,area,version){
       if(!scene||!source.width||!source.height)return;
@@ -277,7 +347,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     },
     fires(list,map){
       if(!scene||(!burning&&!list.length))return;
-      burning??=createFires(scene,bands.standing*BAND);burning.show(list,map);if(still)burning.freeze(true);
+      lastFires=list;burning??=createFires(scene,bands.standing*BAND);burning.show(list,map);if(still)burning.freeze(true);
     },
     camera(box,view,mapTiles,tileSize){
       if(!scene||!view.w||!view.h||!box.width)return;
@@ -290,6 +360,6 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       const fine=Math.min(4,Math.max(1,Math.ceil(zoom*ratio*2)/2));
       if(fine!==sharp){sharp=fine;for(const s of signs.values())for(const o of s.box.list)if(o instanceof Phaser.GameObjects.Text)o.setResolution(fine);}
     },
-    destroy(){scene=undefined;glows=undefined;highlighted='[]';highlights=[];burning=undefined;dark=undefined;mist=undefined;pens.clear();pictures.clear();things.clear();sheets.clear();signs.clear();game.destroy(true);host.remove();}
+    destroy(){scene=undefined;glows=undefined;bloom=gradient=heatFx=undefined;gradeKind='';normalLit='';fireLight=undefined;normalDone.clear();lastFires=[];highlighted='[]';highlights=[];burning=undefined;dark=undefined;mist=undefined;pens.clear();pictures.clear();things.clear();sheets.clear();signs.clear();game.destroy(true);host.remove();}
   };
 }

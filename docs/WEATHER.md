@@ -76,3 +76,25 @@ por um bônus escondido.
 um pouco ao se acomodar, e necessidade crítica interrompe sozinha). No calor, o
 desenho é o morador preferir sombra/água nesse bloco e o jogador mandar trabalho
 pesado cedo ou no fim do dia; não há trava nova.
+
+## Céu da onda de calor e grade de iluminação
+
+Na onda de calor o céu fica **amarelado pálido** (`skyColor(..., heat)`),
+mais forte no começo da tarde e sumindo até a noite; chuva e nublado cancelam
+junto com a onda. Por cima da iluminação que já existia, a câmera do Phaser
+ganha um grade (`lightGrade` em `packages/core/lighting.ts`, aplicado em
+`map-stage.ts`):
+
+- **Bloom seletivo fraco** à noite e no entardecer (limiar alto, só fogueira,
+  lampião, vagalume e cogumelo brilhante ganham halo; de dia fica desligado
+  pra pixel art continuar nítida);
+- **GradientMap** com rampa por hora: noite azulada nas sombras e quente nas
+  luzes, entardecer dourado, calor amarelo pálido, sempre com alpha baixo;
+- **Ondas de calor fracas**: o shader `heat` que já existia, força máxima
+  0,16 no pico da tarde, desligado com movimento reduzido ou clima reduzido;
+- **Normal map de teste**: um morador (o primeiro na tela) ganha normal map
+  gerado do alfa do próprio sprite e `setLighting(true)` ao entardecer/noite,
+  com luz quente na fogueira mais próxima, pra julgar o relevo antes de
+  espalhar pros outros. Ambiente branco: longe do fogo ele não muda.
+
+Qualidade leve desliga o grade inteiro. Nada disso muda regra de jogo.
