@@ -71,6 +71,11 @@ export function catchSpecies(seq:number,cast:number,agent:string,species?:readon
   for(const s of species){if(n<s.weight)return s.item;n-=s.weight;}
   return species[0].item;
 }
+/** Junk catches (an old boot, a tyre) made lighter by `percent`; the rest of the table stays as it is. */
+export function weighJunk<T extends {item:string;weight:number;junk?:true}>(species:T[]|undefined,percent=100):T[]|undefined{
+  if(!species||percent>=100)return species;
+  return species.map(s=>(s.junk?{...s,weight:Math.max(1,Math.round(s.weight*percent/100))}:s) as T);
+}
 /** The named water a cell belongs to, if any. */
 export const areaAt=(waters:readonly Waters[]|undefined,map:string,cell:Point,material?:string)=>
   waters?.find(w=>w.map===map&&cell.x>=w.x&&cell.y>=w.y&&cell.x<w.x+w.w&&cell.y<w.y+w.h&&(!w.in||!!material&&w.in.includes(material)))?.id;

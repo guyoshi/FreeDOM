@@ -3419,6 +3419,8 @@ export class Game{
       const solid=prop&&!prop.ground&&(prop.mask!==undefined?prop.mask!==0:prop.collision?['base','full'].includes(prop.collision):prop.solid);
       if(solid&&sim?.state().world.entities.some(e=>key(e)===key(p))){p.remaining=1;continue;}
       delete p.remaining;p.stage++;changed=true;
+      // A watering that counts twice carries on into the next stage that asks for the same watering.
+      if(this.soakAhead(p,dayTicks))changed=true;
     }
     const done=new Set(events.flatMap(e=>e.type==='order.done'?[e.seq]:[]));
     for(const o of this.sim.state().orders){
@@ -3442,7 +3444,10 @@ export class Game{
         const feed=this.project.economy?.fertilizer,who=o.assignee??o.input.agentId;let wait=stageWaitTicks(s,dayTicks);
         if(feed&&wait&&this.project.economy?.items.find(i=>i.id===p.item)?.category==='seed'&&who&&this.sim.state().agents[who]?.inventory[feed.item]&&!p.rich){this.sim.changeItem(who,feed.item,-1);p.rich=true;}
         if(feed&&wait&&p.rich)wait=Math.max(1,Math.round(wait*feed.time/100));
-        if(!wait)p.stage++;else p.remaining=wait;changed=true;}
+        if(!wait)p.stage++;else p.remaining=wait;changed=true;
+        // The watering can's gift: one watering also pays for the next watering the plant asks for.
+        const waters=who?this.sim.toolStepOf(who,input.interaction)?.waters??1:1;
+        if(waters>1){p.soaked=input.interaction;if(!wait)this.soakAhead(p,dayTicks);}}
     }
     // A configured stage starts once, using the same persisted growth timer as manual work.
     // Weather is simulation state, not the presentation particles. Covered maps stay dry.
@@ -3462,6 +3467,15 @@ export class Game{
       const wanted=this.pending(),n=this.planted.length;this.planted=this.planted.filter(p=>!(p.mapId===this.mapId&&(p.item===prep?.item||p.item===cut)&&p.stage===0&&failed.has(p.id)&&!wanted.has(p.id)));changed||=n!==this.planted.length;
     }
     if(changed)this.remap();
+  }
+  /** The watering already paid for: when the stage that just came asks for the same watering, its wait starts by itself. */
+  private soakAhead(p:Placed,dayTicks:number){
+    const paid=p.soaked;delete p.soaked;if(!paid)return false;
+    for(;;){
+      const s=stageOf(this.project.economy,p);if(s?.advanceOn!==paid)return true;
+      const wait=stageWaitTicks(s,dayTicks);if(wait){p.remaining=wait;return true;}
+      p.stage++;
+    }
   }
   /** Apply reusable scenery replacements exactly once after completed orders. */
   private takeUsed(events:GameEvent[]){

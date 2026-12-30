@@ -7,7 +7,7 @@ import type {Area} from './construction.ts';
 import {usesArtCollision} from './tags.ts';
 import {CONTENT,UPSET} from './mood.ts';
 import {COLD,LOW,PECKISH,RESTED,addFeeling,addTrust,moodOf,spend,trustOf} from './needs.ts';
-import {BAG_SLOTS,biting,CAST_TICKS,FISH_SKILL,MAX_CASTS,REEL_TICKS,castTicks,catches,catchSpecies} from './fishing.ts';
+import {BAG_SLOTS,biting,CAST_TICKS,FISH_SKILL,MAX_CASTS,REEL_TICKS,castTicks,catches,catchSpecies,weighJunk} from './fishing.ts';
 import type {FishingPhase,Surroundings} from './fishing.ts';
 import * as z from 'zod';
 import {World} from './world.ts';
@@ -18,7 +18,7 @@ import {findPath} from './pathfinding.ts';
 import {collisionOf,blockedKeys} from './collision.ts';
 import {footBox} from './movement.ts';
 import type {Collision} from './collision.ts';
-import {rulesSchema,toolSteps} from './rules.ts';
+import {findChance,rulesSchema,toolSteps} from './rules.ts';
 import {interactionOf,mixItems} from './pot.ts';
 import type {Worth} from './pot.ts';
 import type {Rules,Interaction} from './rules.ts';
@@ -402,11 +402,12 @@ export class Simulation{
     for(const rarity of lure.rarities){const best=species?.filter(s=>this.rarityOf?.(s.item)===rarity);if(best?.length)return best;}
     return;
   }
-  /** What bites: bait in the bag gives a common catch a second try. */
+  /** What bites: bait in the bag gives a common catch a second try; a better rod makes junk lighter. */
   private bite(o:Order,agentId:string,species:Rules['fishing']){
-    const best=this.lured(agentId,species);if(best)return catchSpecies(o.seq,o.completed,agentId,best);
-    const item=catchSpecies(o.seq,o.completed,agentId,species),bait=this.rules.bait;
-    return bait&&this.agents[agentId]?.inventory[bait.item]&&bait.common.includes(item)?catchSpecies(o.seq+7919,o.completed,agentId,species):item;
+    const a=this.agents[agentId],lighter=weighJunk(species,a?this.bestStep(a,'pescar')?.trash:undefined);
+    const best=this.lured(agentId,lighter);if(best)return catchSpecies(o.seq,o.completed,agentId,best);
+    const item=catchSpecies(o.seq,o.completed,agentId,lighter),bait=this.rules.bait;
+    return bait&&a?.inventory[bait.item]&&bait.common.includes(item)?catchSpecies(o.seq+7919,o.completed,agentId,lighter):item;
   }
   /** Where in the cast a fishing character is, for the animation. */
   fishing(agentId:string):FishingPhase|undefined{
@@ -463,6 +464,8 @@ export class Simulation{
   private stepsOf(interaction:string){return toolSteps(this.rules,interaction);}
   /** The best step this character carries for the work: the highest one present in its bag. */
   private bestStep(a:Agent,interaction:string){const steps=this.stepsOf(interaction);for(let i=steps.length-1;i>=0;i--)if(a.inventory[steps[i].item])return steps[i];return undefined;}
+  /** The step of the tool a character would work with now, with its gifts; absent when the work needs no tool. */
+  toolStepOf(id:string,interaction:string){const a=this.agents[id];return a?this.bestStep(a,interaction):undefined;}
   /** The step of a tool item (for its uses and repair cost). */
   private stepOf(item:string){for(const inter of Object.keys(this.rules.tools??{})){const s=this.stepsOf(inter).find(x=>x.item===item);if(s)return s;}return undefined;}
   private lacksTool(a:Agent,interaction:string){const steps=this.stepsOf(interaction);return steps.length&&!this.bestStep(a,interaction)?steps[0].item:undefined;}
@@ -742,7 +745,7 @@ export class Simulation{
     if(got[0]&&roll('extra:'+o.seq+':'+o.completed+':'+o.assignee)<(action.recipe?(trade?mods.extra[trade.id]??0:0):extraChance(level)+(trade?mods.extra[trade.id]??0:0))){
       agent.inventory[got[0].item]++;got[0]={...got[0],count:got[0].count+1};
     }
-    for(const [n,f] of (action.finds??[]).entries())if(this.fits(agent,f.item)&&roll('find:'+n+':'+objectId+':'+o.seq+':'+o.completed)<f.chance){
+    for(const [n,f] of (action.finds??[]).entries())if(this.fits(agent,f.item)&&roll('find:'+n+':'+objectId+':'+o.seq+':'+o.completed)<findChance(f.chance,step)){
       agent.inventory[f.item]=(agent.inventory[f.item]??0)+f.count;got.push({item:f.item,count:f.count});
     }
     if(got.length){const at=this.objects.get(objectId)!;events.push({type:'items.collected',entityId:o.assignee!,at:{x:at.x,y:at.y},items:got});}

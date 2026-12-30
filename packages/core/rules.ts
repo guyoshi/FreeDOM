@@ -6,6 +6,8 @@ const unique=<T extends {id:string}>(list:T[])=>new Set(list.map(x=>x.id)).size=
 const stack=z.strictObject({item:id,count:int.min(1).max(9999)});
 /** One line of a catch table. Without conditions it bites anywhere, at any time. */
 const speciesSchema=z.strictObject({item:id,weight:int.min(1).max(10000),
+  /** Junk catch, like an old boot or a tyre: a better tool's `trash` percent makes it lighter. */
+  junk:z.literal(true).optional(),
   /** Ground materials (`pack:material`) of the water it lives in. */ in:z.array(z.string().regex(/^[\w-]+:[\w-]+$/)).min(1).max(16).optional(),
   /** Hours of the day it bites, [from, to); may cross midnight. */ hours:z.tuple([z.number().min(0).max(24),z.number().min(0).max(24)]).optional(),
   /** Named waters (`rules.waters`) it lives in. */ areas:z.array(id).min(1).max(32).optional(),
@@ -54,7 +56,13 @@ export const rulesSchema=z.strictObject({
   /** Item a character must carry in its own bag to do an interaction (by interaction id; fishing is "pescar"). */
   tools:z.record(id,id).optional(),
   /** Higher steps of a tool by work, rising above the basic one in `tools`: the item, how fast it works, how many uses it lasts and what mending it asks for. Absent values come from `rules.wear`. */
-  toolLevels:z.record(id,z.array(z.strictObject({item:id,speed:int.min(1).max(500).optional(),uses:int.min(1).max(100000).optional(),repair:stack.extend({coins:int.min(0).max(100000).optional()}).optional()})).min(1).max(8)).optional(),
+  toolLevels:z.record(id,z.array(z.strictObject({item:id,speed:int.min(1).max(500).optional(),uses:int.min(1).max(100000).optional(),repair:stack.extend({coins:int.min(0).max(100000).optional()}).optional(),
+    /** Gift of the step: percent on the chance of each extra find of the work (100 leaves it as it is). */
+    finds:int.min(100).max(400).optional(),
+    /** Gift of the step: how many waterings one watering counts for (1 is one). */
+    waters:int.min(1).max(4).optional(),
+    /** Gift of the step: percent on the weight of junk catches, like old boots and tyres (100 leaves it as it is). */
+    trash:int.min(0).max(100).optional()})).min(1).max(8)).optional(),
   /** Tools wear out slowly and never break: after `uses` jobs the work goes at `pace` percent until mended for `repair` each. */
   wear:z.strictObject({uses:int.min(1).max(100000),pace:int.min(10).max(100),repair:stack.extend({coins:int.min(0).max(100000).optional()})}).optional(),
   /** Weighted species per cast; absent retains the original generic catch. */
@@ -103,8 +111,10 @@ export const rulesSchema=z.strictObject({
   }
 });
 export type Rules=z.infer<typeof rulesSchema>;
-/** One step of a tool: the item, plus how fast it works, how many uses it lasts and what mending it asks for; absent values come from `rules.wear`. */
-export type ToolStep={item:string;speed?:number;uses?:number;repair?:{item:string;count:number;coins?:number}};
+/** One step of a tool: the item, plus how fast it works, how many uses it lasts, what mending it asks for and its gift (extra finds, waterings, less junk); absent values come from `rules.wear`. */
+export type ToolStep={item:string;speed?:number;uses?:number;repair?:{item:string;count:number;coins?:number};finds?:number;waters?:number;trash?:number};
+/** Chance of an extra find with the step's gift: the plain chance raised by `finds` percent, never above all. */
+export const findChance=(chance:number,step?:ToolStep)=>Math.min(100,chance*(step?.finds??100)/100);
 /** All steps of a work's tool, from the basic one (in `tools`) up; without extra levels it is just the basic tool. */
 export const toolSteps=(rules:Rules,interaction:string):ToolStep[]=>{
   const basic=rules.tools?.[interaction],extra=rules.toolLevels?.[interaction]??[];
