@@ -1,5 +1,5 @@
 /** Editor feedback sounds, synthesized with WebAudio (no audio files). */
-export type Sfx='earth'|'pop'|'puff';
+export type Sfx='earth'|'pop'|'puff'|'start';
 const KEY='freedom:sfx';
 let context:AudioContext|null=null,noise:AudioBuffer|null=null;
 const lastAt:Partial<Record<Sfx,number>>={};
@@ -33,6 +33,12 @@ export function sfx(kind:Sfx){
     burst(c,at,'lowpass',900*v,300,.22,.004,.09);
     burst(c,at+.035,'bandpass',650*v,400,.12,.003,.06);
   }else if(kind==='pop')tone(c,at,330*v,720*v,.12,.09);
+  else if(kind==='start'){ // title start: two warm notes over a soft wave, ~0.7s
+    burst(c,at,'bandpass',500,1400,.05,.12,.6);
+    tone(c,at,659.25,659.25,.11,.45);
+    tone(c,at+.1,987.77,987.77,.1,.55);
+    tone(c,at+.1,1975.5,1975.5,.025,.3);
+  }
   else burst(c,at,'bandpass',1800*v,280,.16,.03,.24);
 }
 
