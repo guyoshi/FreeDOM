@@ -19,3 +19,14 @@ test('a música recomeça por cima de si mesma antes de acabar',t=>{
   stopMusic();playMusic(track);t.mock.timers.tick(100);assert.equal(made.length,2);
   stopMusic();t.mock.timers.tick(100);assert.ok(made.every(v=>v.paused));
 });
+test('crossfade zero: uma voz só em loop, sem segunda passada',t=>{
+  t.mock.timers.enable({apis:['setInterval','setTimeout']});
+  const made:Fake[]=[];
+  class Fake{duration=186;currentTime=0;volume=1;paused=true;ended=false;loop=false;constructor(){made.push(this);}play(){this.paused=false;return Promise.resolve();}pause(){this.paused=true;}}
+  Object.assign(globalThis,{Audio:Fake,localStorage:{getItem:()=>null}});
+  playMusic({src:'audio/x.ogg',volume:.3,crossfadeMs:0});
+  assert.equal(made.length,1);assert.equal(made[0].loop,true);assert.equal(made[0].volume,.3);
+  made[0].currentTime=185.9;t.mock.timers.tick(1000);
+  assert.equal(made.length,1);
+  stopMusic();t.mock.timers.tick(100);
+});

@@ -1,4 +1,5 @@
-/** Background music of a project: one track that repeats, each pass fading into the next. */
+/** Background music of a project: one track that repeats, each pass fading into the next,
+ *  or looping seamlessly with no crossfade when crossfadeMs is 0. */
 import {loadAudioPrefs} from '../core/audio-prefs.ts';
 
 import {mediaUrl} from '../runtime-phaser/game-media.ts';
@@ -22,7 +23,7 @@ function tick(){
   if(dim<=0){for(const v of voices)v.pause();return;}
   const last=voices.at(-1);
   if(!last||voices.length<2&&last.duration>0&&last.duration-last.currentTime<=fade){
-    const next=new Audio(mediaUrl(track.src));routeMuffled(next);next.volume=0;voices.push(next);
+    const next=new Audio(mediaUrl(track.src));routeMuffled(next);next.volume=0;next.loop=fade<=0;voices.push(next);
   }
   const prefs=loadAudioPrefs(localStorage),level=track.volume*prefs.master*prefs.music*dim;
   for(const v of voices){
