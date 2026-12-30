@@ -30,3 +30,6 @@ Uma atividade pode ter `produce: {item, count, uses?, stockBelow?}`:
 
 Os horários, lugares, itens e personalidades são dado do jogo em `project.daily`;
 a engine só conhece o tronco comum acima.
+
+- `swim: true`: rotina de nadar planejada — por ora margem da água, peso 3× em
+  onda de calor (docs/SWIMMING.md).

@@ -31,7 +31,10 @@ export const activitySchema=z.strictObject({label:z.string().min(1).max(60),
   produce:z.strictObject({item:id,count:int.min(1).max(9),uses:z.strictObject({item:id,count:int.min(1).max(99)}).optional(),stockBelow:int.min(1).max(999).optional()}).optional(),
   /** Label used when the productive block becomes plain life (already done, upset, stock full). */ instead:z.string().min(1).max(60).optional(),
   /** Day theme: themed activities in one period share one choice for the whole day, never yesterday's. */ theme:id.optional(),
-  /** A meal or rest block: settling there recovers a little, on top of critical needs. */ meal:z.boolean().optional(),rest:z.boolean().optional()});
+  /** A meal or rest block: settling there recovers a little, on top of critical needs. */ meal:z.boolean().optional(),rest:z.boolean().optional(),
+  /** Planned swimming: for now the resident goes to the shore and stays at the water's edge.
+      Entering the water (swim state, depth, exit, wet/slow, art) is future work, docs/SWIMMING.md.
+      In a heat wave this choice weighs three times as much. */ swim:z.boolean().optional()});
 const period=z.enum(['morning','afternoon','night']);
 /** What sets one resident apart from the others. */
 export const quirksSchema=z.strictObject({/** Works a little faster then. */ best:period.optional(),/** And a little slower then. */ worst:period.optional(),
@@ -42,9 +45,9 @@ export const dailyRoutineSchema=z.strictObject({wake:hour,sleep:hour,/** Some ni
   rain:z.enum(['stay','home','watch']),rainSays:line.optional(),wakeSays:z.array(line).max(8).optional(),
   /** What an order costs while asleep: mood, or just slowness. */ woken:z.enum(['upset','sleepy']),
   /** Ground avoided while another way exists. */ avoid:id.optional(),/** Looks a finished job over before leaving. */ checks:line.optional(),
-  /** How this one feels and says things. */ mood:z.strictObject({/** What working in the rain does to it, on a mood of 0 to 1000. */ rain:int.min(-200).max(200).optional(),
+  /** How this one feels and says things. */ mood:z.strictObject({/** What working in the rain does to it, on a mood of 0 to 1000. */ rain:int.min(-200).max(200).optional(),/** Heat wave in the sun; absent: profile climate decides. */ heat:int.min(-200).max(200).optional(),
     /** Sound it whistles when content, under the game's media. */ whistle:z.string().max(120).optional(),
-    says:z.partialRecord(z.enum(['content','upset','bed','rain','rainSoon','rainEnd','overwork','overworkSoon','overworkEnd','talent','fire','cold']),line).optional()}).optional(),
+    says:z.partialRecord(z.enum(['content','upset','bed','rain','rainSoon','rainEnd','overwork','overworkSoon','overworkEnd','talent','fire','cold','heat']),line).optional()}).optional(),
   quirks:quirksSchema.optional(),
   /** Balloon at the start of a job of this kind. */ asks:z.strictObject({interaction:id}).optional()});
 export const dailySchema=z.strictObject({places:z.record(id,placeSchema),routines:z.record(id,dailyRoutineSchema),
@@ -91,7 +94,7 @@ type Mind={clock:number;turns:number;asleep:boolean;act?:Activity;goal?:Point;ta
 export type DailyActor={id:string;/** Routine and bonds are by character. */ who:string;cell:Point;speed?:number;/** Walking skill: above 1 is faster. */ boost?:number;
   /** Has no order and may act on its own. */ free:boolean;/** Has an order from the player. */ ordered:boolean;
   /** Its own house; `comfort` is that of the bed in it, absent when there is none. */ home?:{cell:Point;building:string;comfort?:number}};
-export type DailyWorld={hour:number;day:number;weather:Weather;map:Scene;collision:Collision;occupied:ReadonlySet<string>;actors:readonly DailyActor[];
+export type DailyWorld={hour:number;day:number;weather:Weather;/** Heat wave today: swimming and shade weigh more. */ heat?:boolean;map:Scene;collision:Collision;occupied:ReadonlySet<string>;actors:readonly DailyActor[];
   /** Things on the map anyone may sleep on, and how each is. Absent in a game without needs: people sleep where they stand. */ beds?():{cell:Point;comfort:number}[];
   /** Woke up on its own after sleeping on something. */ rested?(id:string,comfort:number):void;
   /** Content and upset change who it talks to and where it sits. */ feeling?(id:string):'content'|'upset'|undefined;
@@ -269,9 +272,9 @@ export class DailyLife{
     // At most one productive block a day; upset or full stock turns it into plain life.
     const canWork=(x:Activity)=>!x.produce||(m.producedDay!==w.day&&feeling!=='upset'&&!(x.produce.stockBelow!==undefined&&(w.stock?.(x.produce.item)??0)>=x.produce.stockBelow));
     if(list.some(x=>!canWork(x))&&list.some(canWork))list=list.filter(canWork);
-    const total=list.reduce((s,x)=>s+(x.weight??1),0);
+    const weightOf=(x:Activity)=>(x.weight??1)*(w.heat&&x.swim?3:1),total=list.reduce((s,x)=>s+weightOf(x),0);
     let roll=hash(`${a.id}:act:${++m.turns}`)*total;
-    let act=list.find(x=>(roll-=x.weight??1)<0)??list[0];
+    let act=list.find(x=>(roll-=weightOf(x))<0)??list[0];
     if(!canWork(act))act={...act,label:act.instead??'Folga',produce:undefined};
     if(m.next){act=m.next;m.next=undefined;}
     else if(feeling==='upset'&&own?.upset)act=own.upset;

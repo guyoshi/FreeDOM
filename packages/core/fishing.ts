@@ -64,7 +64,7 @@ const roll=(seq:number,cast:number,agent:string,what:string)=>new Random(seq*100
 export const waitTicks=(seq:number,cast:number,agent:string)=>6+roll(seq,cast,agent,'espera')%14;
 export const castTicks=(seq:number,cast:number,agent:string)=>CAST_TICKS+waitTicks(seq,cast,agent)+REEL_TICKS;
 export const catchChance=(level:number)=>Math.min(.92,.45+.08*level);
-export const catches=(seq:number,cast:number,agent:string,level:number)=>roll(seq,cast,agent,'pesca')%1000<catchChance(level)*1000;
+export const catches=(seq:number,cast:number,agent:string,level:number,bonus=0)=>roll(seq,cast,agent,'pesca')%1000<Math.max(.05,Math.min(.97,catchChance(level)+bonus))*1000;
 export function catchSpecies(seq:number,cast:number,agent:string,species?:readonly {item:string;weight:number}[]){
   if(!species?.length)return FISH_ITEM;
   let n=roll(seq,cast,agent,'especie')%species.reduce((sum,s)=>sum+s.weight,0);

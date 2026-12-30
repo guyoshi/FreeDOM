@@ -158,7 +158,7 @@ function hudControls():Controls{
 /** The speech balloon; important talk gets a small red dot. */
 const talkBadge=(p:HudPerson,size:number,cls='')=>span('gh-badge'+cls+(p.important?' important':''),icon('chat',size));
 /** The causes of the mood, as little pictures beside it. */
-const WHY:Record<string,[keyof typeof icons,string]>={cold:['snow','Com frio'],rain:['rain','Chuva'],overwork:['hammer','Trabalho demais'],bed:['bed','Sem cama'],talent:['star','Talento'],fire:['flame','Fogueira'],lonely:['lonely','Solidão'],sad:['broken-heart','Triste']};
+const WHY:Record<string,[keyof typeof icons,string]>={cold:['snow','Com frio'],rain:['rain','Chuva'],overwork:['hammer','Trabalho demais'],bed:['bed','Sem cama'],talent:['star','Talento'],fire:['flame','Fogueira'],lonely:['lonely','Solidão'],sad:['broken-heart','Triste'],heat:['sun','Calor']};
 const whyIcon=(p:HudPerson,size=22)=>{const hit=(p.condition?.why??[]).map(k=>WHY[k]).find(Boolean);if(!hit)return null;const n=span('gh-why',icon(hit[0],size));n.title=hit[1];return n;};
 const mood=(p:HudPerson)=>{const m=p.condition?.mood??(p.needs.some(n=>n.value/n.max<.25)?.35:.6);return m>=.75?'great' as const:m>=.5?'happy' as const:m>=.3?'meh' as const:'sad' as const;};
 const moodIcon=(p:HudPerson,size=24)=>{const m=mood(p),n=span('gh-mood',icon(m,size));n.title={great:'Humor ótimo',happy:'Humor bem',meh:'Humor mais ou menos',sad:'Humor mal'}[m];return n;};

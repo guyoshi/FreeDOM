@@ -31,3 +31,12 @@ test('the bed is felt until noon, and the bad causes have a ceiling',()=>{
   const all:Record<string,string>={m_bed:'-50',m_streak:'9',m_day:'1',m_wet:'3'};
   assert.equal(stepMood(all,input({wet:true,storm:true})).shift,-200);
 });
+
+test('heat wave in the sun: lovers gain, others lose, shade clears it',()=>{
+  const s:Record<string,string>={};
+  const hot=stepMood(s,input({hour:13,heatSun:true,heat:50}));
+  assert.equal(hot.shift,50);assert.ok(hot.causes.includes('heat'));
+  assert.equal(stepMood(s,input({hour:13,heatSun:true,heat:-75})).shift,-75);
+  const shade=stepMood(s,input({hour:14,heatSun:false,heat:-75}));
+  assert.equal(shade.shift,0);assert.ok(shade.events.some(e=>e.cause==='heat'&&e.kind==='end'));
+});

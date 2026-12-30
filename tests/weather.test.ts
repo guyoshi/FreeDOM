@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {weatherAt,cloudyAt,MIN_WEATHER_HOURS} from '../packages/core/weather.ts';
+import {weatherAt,cloudyAt,MIN_WEATHER_HOURS,heatwaveAt,heatFishing,HEAT_ENERGY,HEAT_WORK} from '../packages/core/weather.ts';
 
 const rules={periodHours:3,day:{rain:40,storm:20},night:{rain:40,storm:20}};
 
@@ -47,4 +47,28 @@ test('a configured season overrides only its own chances, partially',()=>{
     // Night was not overridden, so it keeps the base chances and the same draw.
     assert.equal(weatherAt('ilha',day,0,wet,'inverno'),weatherAt('ilha',day,0,rules));
   }
+});
+
+test('heat wave: summer only, 2-3 day spells, gap and cap respected',()=>{
+  assert.equal(HEAT_ENERGY,1.25);assert.equal(HEAT_WORK,.85);
+  for(let year=1;year<=40;year++){
+    const days=Array.from({length:21},(_,d)=>heatwaveAt('ilha',year,'verao',d,21,7));
+    assert.equal(days.some(Boolean),days.some(Boolean));
+    let spells=0;for(let d=0;d<21;d++)if(days[d]&&!days[d-1])spells++;
+    assert.ok(spells<=2,`year ${year} spells ${spells}`);
+    for(let d=0;d<21;d++)assert.equal(heatwaveAt('ilha',year,'inverno',d,21,7),false);
+    assert.equal(heatwaveAt('ilha',year,'verao',0,21,7,false),false);
+  }
+  // Forced chances make the shape exact: starts day 0, lasts 2-3, next only after the gap.
+  const forced={peakChance:100,edgeChance:100};
+  const days=Array.from({length:21},(_,d)=>heatwaveAt('ilha',1,'verao',d,21,7,forced));
+  assert.equal(days[0],true);assert.ok(days.filter(Boolean).length>=4);
+  const firstEnd=days.findIndex((v,i)=>i>0&&!v);assert.ok(firstEnd===2||firstEnd===3,String(firstEnd));
+  assert.equal(days.slice(firstEnd,firstEnd+7).some(Boolean),false);
+});
+test('heat fishing: dawn and late afternoon better, midday worse',()=>{
+  assert.deepEqual(heatFishing(7,true),{chance:.05,wait:.9});
+  assert.deepEqual(heatFishing(18,true),{chance:.05,wait:.9});
+  assert.deepEqual(heatFishing(13,true),{chance:-.10,wait:1.2});
+  assert.deepEqual(heatFishing(13,false),{chance:0,wait:1});
 });

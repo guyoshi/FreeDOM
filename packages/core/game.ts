@@ -30,7 +30,7 @@ import {collisionOf} from './collision.ts';
 import {fogGrid,fogStateSchema,inFog} from './fog.ts';
 import type {FogArea,FogState} from './fog.ts';
 import type {Collision} from './collision.ts';
-import {weatherAt,cloudyAt,weatherPeriodHours,isNight,puddleCell} from './weather.ts';
+import {weatherAt,cloudyAt,weatherPeriodHours,isNight,puddleCell,heatwaveAt,heatSunHour,HEAT_WORK} from './weather.ts';
 import {CONTENT,UPSET,bedShift,stepMood} from './mood.ts';
 import {dateOf} from './calendar.ts';
 import type {GameDate} from './calendar.ts';
@@ -40,7 +40,7 @@ import {newNature,natureStateSchema,natureDawn,natureRain,addPiece,hasNest,isHiv
 import type {NatureState} from './nature.ts';
 import type {Weather} from './weather.ts';
 import {findPath} from './pathfinding.ts';
-import {advanceHour} from './lighting.ts';
+import {advanceHour,sunShadow} from './lighting.ts';
 /** Game time advanced by one simulation tick; the player ticks every TICK_MS. */
 export const TICK_MS=300;
 export type GameClock={hour:number;dayLengthMs:number;enabled:boolean};
@@ -1086,7 +1086,7 @@ export class Game{
     });
     let spots=this.spotCache.get(map);if(!spots)this.spotCache.set(map,spots=new Map());
     const need=this.rules.needs;
-    const world:DailyWorld={hour:this.hour,day:this.changes.day,weather:this.weather,map,collision,occupied,actors,
+    const world:DailyWorld={hour:this.hour,day:this.changes.day,weather:this.weather,heat:this.heatwave,map,collision,occupied,actors,
       spots:name=>{let list=spots.get(name);if(!list)spots.set(name,list=this.placeSpots(name,map));return [...list];},
       bond:(a,b)=>this.bond(a,b).id,
       move:(id,to)=>{const from=cells.get(id)!;if(!this.sim.place(id,to))return false;occupied.delete(key(from));occupied.add(key(to));cells.get(id)!.x=to.x;cells.get(id)!.y=to.y;this.faces.delete(this.mapId+':'+id);return true;},
@@ -1139,7 +1139,9 @@ export class Game{
       const sheltered=daily.sheltered(a.id,a,w),next={...states};
       const mood=stepMood(next,{day:w.day,hour:w.hour,asleep,free:a.free,
         talent:working&&!!this.sim.talents[a.id]&&this.sim.doing.get(a.id)===this.sim.talents[a.id],
-        wet:working&&exposed&&w.weather!=='clear',storm:w.weather==='storm',sheltered,byFire:daily.atFire(a.id),rain:rules.mood?.rain??-50,alone:this.aloneFor(a.id,next,w.actors.length),sad:this.isSad(a.id)});
+        wet:working&&exposed&&w.weather!=='clear',storm:w.weather==='storm',sheltered,byFire:daily.atFire(a.id),rain:rules.mood?.rain??-50,
+        heatSun:exposed&&this.sim.heatExposed.has(a.id)&&!sheltered,
+        heat:rules.mood?.heat??(this.likesOf(a.id)?.climate==='calor'?50:this.likesOf(a.id)?.climate==='frio'?-75:-25),alone:this.aloneFor(a.id,next,w.actors.length),sad:this.isSad(a.id)});
       for(const [k,v] of Object.entries(next))if(states[k]!==v)this.sim.setState(a.id,k,v);
       this.sim.moodShift.set(a.id,{shift:mood.shift,causes:mood.causes});
       const value=this.sim.moodNow(a.id),before=this.moods.get(a.id),says=rules.mood?.says??{};
@@ -1148,6 +1150,7 @@ export class Game{
       // Why, before how: the player gets to link one with the other.
       for(const e of mood.events){
         if(e.cause==='rain')word(e.kind==='end'?'☀️':'🌧️',e.kind==='warn'?'rainSoon':e.kind==='end'?'rainEnd':'rain');
+        else if(e.cause==='heat'&&e.kind==='start')word('☀️','heat');
         else if(e.cause==='overwork')word(e.kind==='end'?'😌':'🔨',e.kind==='warn'?'overworkSoon':e.kind==='end'?'overworkEnd':'overwork');
         else if(e.kind==='start'&&e.cause==='lonely')daily.express(a.id,'😢');
         else if(e.kind==='start'&&e.cause==='bed'&&mood.shift<0)word('🛏️','bed');
@@ -1339,6 +1342,43 @@ export class Game{
     const rules=this.project.settings?.sky?.weather;
     return !!rules&&this.weather==='clear'&&cloudyAt(this.project.id,this.day,this.hour,rules,this.seasonOf(this.day));
   }
+  /** Heat wave today: a clear-sky layer over the summer season. Rain cancels it. */
+  get heatwave():boolean{
+    const cal=this.project.settings?.calendar,rules=this.project.settings?.sky?.weather;
+    if(!cal?.seasons?.length||!rules||rules.heat===false||this.weather!=='clear'||this.cloudy)return false;
+    const date=this.date,season=date?.season?.id;if(!date||!season)return false;
+    const seasons=[...cal.seasons].sort((a,b)=>a.from-b.from),at=seasons.findIndex(x=>x.id===season);
+    const start=seasons[at].from,next=seasons[(at+1)%seasons.length].from;
+    const months=(next-start+cal.months.length)%cal.months.length||cal.months.length;
+    const monthIndex=(date.month-start+cal.months.length)%cal.months.length;
+    return heatwaveAt(this.project.id,date.year,season,monthIndex*cal.daysPerMonth+date.day-1,months*cal.daysPerMonth,cal.daysPerMonth,rules.heat);
+  }
+  /** Logical shade, cheap: a tall prop or finished building within 3 cells towards the sun,
+      on the side the drawn shadow falls from. No ray tracing, no per-frame grid. */
+  private inShade(at:Point):boolean{
+    const dx=sunShadow(this.hour,this.project.settings?.sky).dx,map=this.map;
+    const toward=dx<-.15?1:dx>.15?-1:0;
+    const tall=(x:number,y:number)=>x>=0&&y>=0&&x<map.width&&y<map.height&&((map.packProps??[]).some(pr=>{
+      if(Math.abs(pr.x-x)>1||pr.y!==y)return false;
+      const def=this.project.packs?.find(q=>q.id===pr.pack)?.props.find(d=>d.id===pr.prop);
+      return !!def&&!def.ground&&(def.h>=2||/arvore|árvore|casa|tree|house/.test(def.category??def.id));})
+      ||this.builds.some(b=>b.done&&b.mapId===this.mapId&&x>=b.x&&x<b.x+(this.blueprint(b.building)?.w??0)&&y>=b.y&&y<b.y+(this.blueprint(b.building)?.h??0)));
+    for(let d=1;d<=3;d++)for(const dy of[-1,0,1]){
+      if(toward&&tall(at.x+toward*d,at.y+dy))return true;
+      if(!toward&&tall(at.x+d,at.y+dy)||!toward&&tall(at.x-d,at.y+dy))return true;
+    }
+    return false;
+  }
+  /** Who is under the heat-wave sun right now; shade, roof, inside and water all count as relief. */
+  private refreshHeat(){
+    const on=this.heatwave&&heatSunHour(this.hour,this.project.settings?.sky?.weather?.heat)&&this.map.weatherExposed!==false;
+    this.sim.heat=this.heatwave;this.sim.heatHour=this.hour;this.sim.heatExposed.clear();
+    if(!on)return;
+    for(const e of this.sim.state().world.entities){
+      if(this.daily?.view(e.id)?.inside||this.inShallows(e)||isWater(this.map,e)||this.inShade(e))continue;
+      this.sim.heatExposed.add(e.id);
+    }
+  }
   /** True within the last hour before bad weather, and while it lasts. */
   get stormComing():boolean{
     const rules=this.project.settings?.sky?.weather;if(!rules)return false;
@@ -1434,7 +1474,7 @@ export class Game{
   tick():GameEvent[]{
     this.orchard.tick();this.orchard.sync([this.map]);this.supplyFruit();
     this.visiting();this.idle();this.hold();
-    const before=this.position,events:GameEvent[]=[...this.sim.tick()];
+    const before=this.position;this.refreshHeat();const events:GameEvent[]=[...this.sim.tick()];
     this.advancePlacements(events);
     this.orchard.sync([this.map]);
     if(this.finished){this.finished=false;this.remap();}
@@ -2145,7 +2185,7 @@ export class Game{
           }
           b.paid=true;this.lacking.delete(id);
         }
-        arrived.slice(0,def.builders).forEach((w,i)=>{b.progress+=10*BUILD_RATES[i]*paceOf(this.sim.level(w.id,BUILD_SKILL));this.sim.building(w.id);});
+        arrived.slice(0,def.builders).forEach((w,i)=>{b.progress+=10*BUILD_RATES[i]*paceOf(this.sim.level(w.id,BUILD_SKILL))*(this.sim.heatExposed.has(w.id)?HEAT_WORK:1);this.sim.building(w.id);});
         if(b.progress<b.total)return 'working';
         b.progress=b.total;b.done=true;this.finished=true;
         for(const w of arrived.slice(0,def.builders))this.sim.built(w.id,'obra:'+b.building);

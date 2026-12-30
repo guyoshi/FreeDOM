@@ -38,3 +38,41 @@ Nenhuma estação tem clima próprio: não há onda de calor, frio, neve nem efe
 novo ligado à estação. O gancho só muda **com que frequência** o céu que já existe
 (limpo, nublado, chuva, tempestade) acontece em cada estação. Programar um clima
 de estação de verdade é trabalho futuro, a pedido do criador.
+
+## Onda de calor (aplicada)
+
+Camada sobre céu limpo, não um céu novo: chuva, tempestade ou nublado cancelam.
+Padrão aprovado, configurável em `settings.sky.weather.heat` (`false` desliga):
+estação `verao`/`summer`, mês do meio 8% de começar por dia, pontas 3%, duração
+2–3 dias, intervalo mínimo 7 dias, no máximo 2 por verão. Sol forte das 10h às 17h.
+
+Efeitos no sol (fora de sombra, telhado, interior e água):
+
+- energia cai **25% mais rápido**;
+- trabalho **15% mais lento**, inclusive obra;
+- humor: quem tem `profile.climate: "calor"` ganha +50, `"frio"` perde 75, os
+  outros perdem 25 (a rotina pode sobrescrever com `mood.heat`);
+- pesca: 5h–9h e 17h–20h +5 pontos de chance e espera 10% menor; 10h–17h
+  −10 pontos e espera 20% maior;
+- rotina `swim: true` pesa 3× mais (ver docs/SWIMMING.md).
+
+**Sombra:** já existia desenhada (`sunShadow`: longa a oeste de manhã, curta ao
+meio-dia, longa a leste no fim do dia). Agora existe também sombra lógica barata:
+prop alto (árvore/casa, arte com 2+ tiles) ou construção pronta a até 3 células
+na direção do sol alivia o calor. Sem ray tracing nem grade por frame; custo é
+uma varredura pequena por morador por tick. A sombra desenhada continua a mesma.
+
+**Terra seca e planta murcha: ainda não.** Hoje não há umidade do solo no
+código: regar inicia o temporizador de crescimento do estágio
+(`advanceOn: regar` + `waitDays`), e acelerar esse temporizador no calor faria a
+planta crescer mais rápido, o contrário de secar. "Seca 2× mais rápido" exige
+estado de umidade por canteiro (molhado → seco em X, calor X/2), arte de terra
+seca/molhada e de planta murcha, e regra de recuperação ao regar no dia
+seguinte. Recomendação: fazer junto, como um sistema só, e murcha sem morrer —
+punição recuperável. Até lá, regar cedo continua valendo pelo ritmo do dia, não
+por um bônus escondido.
+
+**Folga ao meio-dia:** já existe como bloco de rotina (`meal`/`rest` recuperam
+um pouco ao se acomodar, e necessidade crítica interrompe sozinha). No calor, o
+desenho é o morador preferir sombra/água nesse bloco e o jogador mandar trabalho
+pesado cedo ou no fim do dia; não há trava nova.

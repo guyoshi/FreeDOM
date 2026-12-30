@@ -3,12 +3,12 @@
 export const CONTENT=750,UPSET=400;
 /** The bad causes together never take more than this (the cold is apart). */
 const BAD_CAP=200;
-export type Cause='bed'|'rain'|'overwork'|'talent'|'fire'|'lonely'|'sad';
+export type Cause='bed'|'rain'|'overwork'|'talent'|'fire'|'lonely'|'sad'|'heat';
 export type MoodEvent={cause:Cause;kind:'warn'|'start'|'end'};
 export type MoodInput={day:number;hour:number;asleep:boolean;free:boolean;
   /** Working on the trade it is best at. */ talent:boolean;
   /** Working out in the rain. */ wet:boolean;storm:boolean;
-  /** Under a roof or by a fire: dries off. */ sheltered:boolean;
+  /** Under a roof or by a fire: dries off. */ sheltered:boolean;/** In a heat wave under the sun; `heat` is this one's feeling about it. */ heatSun?:boolean;heat?:number;
   /** Spending a free evening by the fire. */ byFire:boolean;
   /** What rain does to this one; negative is dislike. */ rain:number;
   /** Days without a talk, for someone who has no friend yet. */ alone?:number;
@@ -33,6 +33,7 @@ export function stepMood(s:Record<string,string>,i:MoodInput):Mood{
   const values:[Cause,number][]=[
     ['bed',i.hour<12&&!i.asleep?num('m_bed'):0],
     ['rain',num('m_wet')>1?(i.storm&&i.rain<0?i.rain*2:i.rain):0],
+    ['heat',i.heatSun?(i.heat??-25):0],
     ['overwork',-Math.min(100,Math.max(0,num('m_streak')-2)*50)],
     ['talent',i.talent?50:0],
     ['fire',s.m_fire!==undefined&&i.day-num('m_fire')<=1?50:0],

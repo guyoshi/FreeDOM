@@ -7,7 +7,9 @@ export type Weather='clear'|'rain'|'storm';
 export type Chances={rain:number;storm:number;/** Overcast: only the look of the sky; nothing gets wet. */ cloudy?:number};
 /** The sky as drawn. */
 export type Sky=Weather|'cloudy';
+export type HeatRules={/** Season ids that can have a heat wave. Default: verao/summer. */ seasons?:string[];peakChance?:number;edgeChance?:number;minDays?:number;maxDays?:number;gapDays?:number;maxPerSeason?:number;fromHour?:number;toHour?:number};
 export type WeatherRules={periodHours:number;/** First day it may rain; before it the sky is always clear. */ from?:number;day:Chances;night:Chances;
+  /** Heat-wave layer over a clear sky. Absent: the approved summer defaults; false turns it off. */ heat?:HeatRules|false;
   /** Seasonal hook, by calendar season id: partial chances that override day/night while that season lasts.
       Absent or empty (the default) changes nothing: the draw is exactly the unseasoned one. This only
       retunes how often the existing sky happens; no season brings a weather of its own yet. */
@@ -49,3 +51,26 @@ export function skyColor(hour:number,weather:Sky='clear',sun?:SunHours){
 /** Puddle cells are stable by place: the same low spots fill every rain. Shared by the
  * world drawing (rings only there and on open water) and the wet footstep sound. */
 export const puddleCell=(x:number,y:number)=>{const n=Math.sin(x*127.1+y*311.7+41*74.7)*43758.5453;return n-Math.floor(n)<.02;};
+
+/** Approved heat-wave defaults: one, sometimes two, per summer; never routine. */
+export const HEAT_DEFAULTS={seasons:['verao','summer'],peakChance:8,edgeChance:3,minDays:2,maxDays:3,gapDays:7,maxPerSeason:2,fromHour:10,toHour:17} as const;
+export const HEAT_ENERGY=1.25,HEAT_WORK=.85;
+/** Deterministic schedule inside one season. `dayIndex` is 0-based within the season. */
+export function heatwaveAt(seed:string,year:number,season:string|undefined,dayIndex:number,seasonDays:number,daysPerMonth:number,rules?:HeatRules|false):boolean{
+  if(rules===false||!season)return false;
+  const r={...HEAT_DEFAULTS,...rules,seasons:(rules?.seasons??HEAT_DEFAULTS.seasons) as readonly string[]};if(!r.seasons.includes(season)||dayIndex<0||dayIndex>=seasonDays)return false;
+  let waves=0,next=0;
+  for(let start=0;start<=dayIndex&&waves<r.maxPerSeason;start++){
+    if(start<next)continue;
+    const month=Math.floor(start/Math.max(1,daysPerMonth)),months=Math.max(1,Math.ceil(seasonDays/Math.max(1,daysPerMonth)));
+    const chance=months>=3&&month>0&&month<months-1?r.peakChance:r.edgeChance;
+    if(roll(`${seed}:heat:${year}:${season}:${start}`)>=chance)continue;
+    const span=Math.max(0,r.maxDays-r.minDays),days=r.minDays+(span?Math.floor(roll(`${seed}:heat-days:${year}:${season}:${start}`)/100*(span+1)):0);
+    if(dayIndex>=start&&dayIndex<start+days)return true;
+    waves++;next=start+days+r.gapDays;start=next-1;
+  }
+  return false;
+}
+export const heatSunHour=(hour:number,rules?:HeatRules|false)=>rules!==false&&hour>=(rules?.fromHour??HEAT_DEFAULTS.fromHour)&&hour<(rules?.toHour??HEAT_DEFAULTS.toHour);
+/** Fishing in a heat wave: dawn and late afternoon bite a little better, midday worse. */
+export function heatFishing(hour:number,heat:boolean){return !heat?{chance:0,wait:1}:hour>=5&&hour<9||hour>=17&&hour<20?{chance:.05,wait:.9}:hour>=10&&hour<17?{chance:-.10,wait:1.2}:{chance:0,wait:1};}

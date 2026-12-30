@@ -26,6 +26,7 @@ export const icons={
   sad:'<circle cx="12" cy="12" r="9"/><path d="M8 16.5c1-1.8 2.4-2.7 4-2.7s3 .9 4 2.7M9 9h.01M15 9h.01"/>',
   pencil:'<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 013 3L8 19zM14.5 6.5l3 3"/>',
   target:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.5 4.5l2 2M17.5 17.5l2 2M19.5 4.5l-2 2M6.5 17.5l-2 2"/>',
   snow:'<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M12 3l-2 2.5M12 3l2 2.5M12 21l-2-2.5M12 21l2-2.5"/>',
   rain:'<path d="M7 15a5 5 0 111-9.8A6 6 0 0119.5 8 4.5 4.5 0 0118 15zM8 18l-1 3M12.5 18l-1 3M17 18l-1 3"/>',
   bed:'<path d="M3 18v-8M3 14h18v4M3 16h18M6 14v-2h6v2"/>',

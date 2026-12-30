@@ -26,6 +26,7 @@ import {TaskQueue,orderSchema} from './tasks.ts';
 import type {Order,OrderInput} from './tasks.ts';
 import type {Stock} from './storage.ts';
 import {BUILD_TICKS,earn,extraChance,levelOfTrade,newTraining,paceOf,tradeOf,walkBoost} from './training.ts';
+import {HEAT_ENERGY,HEAT_WORK,heatFishing} from './weather.ts';
 import type {Training} from './training.ts';
 const counts=z.record(z.string(),z.number().int());
 const saveSchema=z.strictObject({
@@ -85,7 +86,7 @@ export class Simulation{
   readonly rules:Rules;
   private project:Project;private world:World;private queue:TaskQueue;
   private agents:Record<string,Agent>={};private cooldowns:Record<string,number>={};
-  private blocked:Set<string>;private collision:Collision;/** Player-controlled characters never decide on their own. */ readonly manual=new Set<string>();/** Asleep: hunger almost stops. */ readonly asleep=new Set<string>();/** Out in the night with no roof and no fire. */ readonly cold=new Set<string>();/** What rain, work and nights add to or take from the mood. */ readonly moodShift=new Map<string,{shift:number;causes:readonly string[]}>();/** Trade each one worked at since last asked. */ readonly doing=new Map<string,string>();/** Better or worse at this time of day: tenths of pace. */ readonly hourPace=new Map<string,number>();/** Just woken: walks slowly. */ readonly sleepy=new Set<string>();/** Waiting for someone: orders are kept and resume later. */ readonly held=new Set<string>();/** Has tasks from the player: works on without stopping to eat or rest. */ readonly onDuty=new Set<string>();private objects:Map<string,SceneObject>;
+  private blocked:Set<string>;private collision:Collision;/** Player-controlled characters never decide on their own. */ readonly manual=new Set<string>();/** Asleep: hunger almost stops. */ readonly asleep=new Set<string>();/** Out in the night with no roof and no fire. */ readonly cold=new Set<string>();/** In a heat wave, outdoors and in the sun (not shade, roof or water); set by the game. */ readonly heatExposed=new Set<string>();/** Heat wave today and the hour, for fishing; set by the game. */ heat=false;heatHour=12;/** What rain, work and nights add to or take from the mood. */ readonly moodShift=new Map<string,{shift:number;causes:readonly string[]}>();/** Trade each one worked at since last asked. */ readonly doing=new Map<string,string>();/** Better or worse at this time of day: tenths of pace. */ readonly hourPace=new Map<string,number>();/** Just woken: walks slowly. */ readonly sleepy=new Set<string>();/** Waiting for someone: orders are kept and resume later. */ readonly held=new Set<string>();/** Has tasks from the player: works on without stopping to eat or rest. */ readonly onDuty=new Set<string>();private objects:Map<string,SceneObject>;
   /** Shared stock (a warehouse): what is produced goes there, and recipes may take from it. */
   private stock?:Stock;
   /** What an item costs and feeds, for free mixes; set by the game that owns the item list. */ worth:Worth=()=>({price:0,food:0});
@@ -204,7 +205,7 @@ export class Simulation{
       // Hard work also makes hungrier, a quarter as much as it tires.
       change(food,spend(tick,(trait?.food??100)/100*(this.asleep.has(id)?.25:1)*(1+Math.max(0,effort-1)*.25))*food.perTick);
       // The bar stops while the character is on the way to rest, so a far bench costs nothing.
-      if(!resting)change(energy,spend(tick,(working?effort:walking?.5:.25)*(trait?.energy??100)/100)*energy.perTick);
+      if(!resting)change(energy,spend(tick,(working?effort:walking?.5:.25)*(trait?.energy??100)/100*(this.heatExposed.has(id)&&!this.asleep.has(id)?HEAT_ENERGY:1))*energy.perTick);
       // Tired with nothing to rest on: stays on its feet and gets no better, only crosser, until there is something.
       if(this.homeless(id))a.attributes.upset=Math.max(a.attributes.upset??0,CROSS);
       // Good spirits last: a favourite present is felt for about eight minutes, a hurt for two.
@@ -405,22 +406,23 @@ export class Simulation{
   /** Where in the cast a fishing character is, for the animation. */
   fishing(agentId:string):FishingPhase|undefined{
     const o=this.queue.activeFor(agentId);if(!o||o.input.kind!=='fish'||!o.progress)return undefined;
-    const item=this.bite(o,agentId,this.water(o).species),water={x:o.input.waterX,y:o.input.waterY},total=castTicks(o.seq,o.completed,agentId),p=o.progress;
+    const item=this.bite(o,agentId,this.water(o).species),water={x:o.input.waterX,y:o.input.waterY},total=this.castTotal(o,agentId),p=o.progress;
     if(p<=CAST_TICKS)return {phase:'cast',t:p/CAST_TICKS,water,item};
     if(p<=total-REEL_TICKS)return {phase:'wait',t:(p-CAST_TICKS)/(total-REEL_TICKS-CAST_TICKS),water,item};
     return {phase:'reel',t:(p-(total-REEL_TICKS))/REEL_TICKS,water,item};
   }
+  private castTotal(o:Order,id:string){const base=castTicks(o.seq,o.completed,id),wait=Math.max(1,Math.round((base-CAST_TICKS-REEL_TICKS)*heatFishing(this.heatHour,this.heat).wait));return CAST_TICKS+wait+REEL_TICKS;}
   /** A character's own bag holds nine kinds of item. */
   private fits(a:Agent,item:string){return (a.inventory[item]??0)>0||Object.values(a.inventory).filter(n=>n>0).length<BAG_SLOTS;}
   private fish(o:Order,agent:Agent,close:(o:Order,s:'done'|'failed',reason?:string)=>void,events:SimEvent[]){
     const id=o.assignee!,{hot,species}=this.water(o),item=this.bite(o,id,species);
     if(!this.fits(agent,item)){close(o,'failed','mochila cheia');return;}
     // A worn rod loses a beat now and then.
-    if(this.worn(agent,'pescar')&&o.progress<castTicks(o.seq,o.completed,id)-REEL_TICKS-1&&o.progress>CAST_TICKS&&this.world.snapshot().tick%10*10>=this.rules.wear!.pace)return;
-    if(++o.progress<castTicks(o.seq,o.completed,id))return;
+    if(this.worn(agent,'pescar')&&o.progress<this.castTotal(o,id)-REEL_TICKS-1&&o.progress>CAST_TICKS&&this.world.snapshot().tick%10*10>=this.rules.wear!.pace)return;
+    if(++o.progress<this.castTotal(o,id))return;
     this.toolUse(id,agent,'pescar',events);
 
-    if(hot&&!this.slippery?.(item)||catches(o.seq,o.completed,id,this.level(id,FISH_SKILL)*2)){
+    if(hot&&!this.slippery?.(item)||catches(o.seq,o.completed,id,this.level(id,FISH_SKILL)*2,heatFishing(this.heatHour,this.heat).chance)){
       const bait=this.lured(id,species)?this.rules.lure!.item:this.rules.bait?.item;if(bait&&agent.inventory[bait])agent.inventory[bait]--;
       agent.inventory[item]=(agent.inventory[item]??0)+1;this.practise(id,FISH_SKILL,'pescar:'+item,20);
       const input=o.input as {waterX:number;waterY:number};
@@ -668,7 +670,7 @@ export class Simulation{
     if(trade)this.doing.set(o.assignee!,trade.id);
     // Tired or hungry: half the pace.
     const pace=Math.round(10*paceOf(level))+(need&&trustOf(agent.attributes)>=800?2:0)+(need&&this.moodNow(o.assignee!)>=CONTENT?1:0)+(need?this.hourPace.get(o.assignee!)??0:0);
-    const rate=this.worn(agent,action.id)?Math.ceil(pace*this.rules.wear!.pace/100):pace;
+    const rate=Math.max(1,Math.round((this.worn(agent,action.id)?Math.ceil(pace*this.rules.wear!.pace/100):pace)*(this.heatExposed.has(o.assignee!)?HEAT_WORK:1)));
     o.progress+=this.slow(agent)?Math.ceil(rate/2):rate;
     if(o.progress<action.work*10)return;
     for(const r of this.costOf(agent,action)){
