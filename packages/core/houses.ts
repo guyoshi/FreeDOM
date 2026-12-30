@@ -2,6 +2,7 @@
  * The rules live in Projects/island-demo/docs/CASAS.md. */
 import * as z from 'zod';
 import type {Point} from './model.ts';
+import {isHomeBin,binKey,homeBinContent} from './waste.ts';
 /** Ground of a house on the map, and the cells its walls take (the row above is only roof). */
 export const HOUSE_GROUND={w:6,h:5},HOUSE_BODY={x:1,y:0,w:4,h:3},HOUSE_SOLID={x:1,y:1,w:4,h:2};
 /** Cells in front of the door, always free. */
@@ -161,6 +162,8 @@ const houseSchema=z.strictObject({owner:z.string().optional(),level:z.number().i
   wall:z.string(),roof:z.string(),door:z.string(),window:z.string(),yard:z.string(),
   wallColor:z.string(),roofColor:z.string(),doorColor:z.string(),windowColor:z.string(),
   decor:z.array(spot).max(40),furniture:z.array(spot).max(400),
+  /** Fullness at the coordinate of each household bin. Older saves have none. */
+  binWaste:z.record(z.string().regex(/^[0-9]+,[0-9]+$/),z.number().int().min(0).max(1000)).optional(),
   /** Cells painted differently from the room's start; `trim` draws a strip between two wall papers. */ walls:painted,floors:painted,trim:z.boolean().optional()});
 export const housesSchema=z.strictObject({unlocked:z.array(z.string()).max(200),stock:z.record(z.string(),z.number().int().min(0)),homes:z.record(z.string(),houseSchema)});
 export type House=z.infer<typeof houseSchema>;
@@ -178,7 +181,7 @@ export type HouseAction=
   |{type:'buy';item:string}
   |{type:'place';item:string;x:number;y:number;dir?:number}|{type:'remove';inside:boolean;x:number;y:number}|{type:'upgrade'}
   /** Inside: `index` is the piece's place in house.furniture. */
-  |{type:'move';index:number;x:number;y:number}|{type:'turn';index:number}|{type:'store';index:number}
+  |{type:'move';index:number;x:number;y:number}|{type:'turn';index:number}|{type:'store';index:number}|{type:'emptyBin';index:number}
   /** `x`,`y` is the cell: a floor cell, or the wall row above a room. `all` paints the whole room. */
   |{type:'paint';surface:Surface;material:string;x:number;y:number;all?:boolean}|{type:'trim'}|{type:'buyPaint';surface:Surface;material:string};
 const cellsOf=(i:Item,x:number,y:number)=>Array.from({length:i.w*i.h},(_,n)=>({x:x+n%i.w,y:y+Math.floor(n/i.w)}));
@@ -243,6 +246,7 @@ export function buyHouseItem(houses:Houses,item:string,wallet:Pick<Wallet,'coins
 /** Takes a house down: its things go back to the player and whoever lived there has none. */
 export function dropHouse(houses:Houses,id:string){
   const house=houses.homes[id];if(!house)return;
+  if(house.furniture.some(s=>isHomeBin(s.item)&&homeBinContent(house,s.x,s.y)>0))throw Error('Esvazie as lixeiras antes de demolir a casa.');
   for(const s of [...house.decor,...house.furniture])houses.stock[s.item]=(houses.stock[s.item]??0)+1;
   // What came with the house leaves with it, wherever it is now.
   for(const item of house.kit??[])if(houses.stock[item])houses.stock[item]--;
@@ -302,14 +306,20 @@ export function actHouse(houses:Houses,id:string,action:HouseAction,wallet:Walle
     (it.place==='yard'?house.decor:house.furniture).push({item:it.id,x:action.x,y:action.y,...(action.dir&&it.turns?{dir:action.dir}:{})});
   }else if(action.type==='move'){
     const s=house.furniture[action.index];if(!s)return;
+    if(isHomeBin(s.item)&&homeBinContent(house,s.x,s.y)>0)throw Error('Retire o saco de lixo antes de mover a lixeira.');
     const problem=placeProblem(house,s.item,action.x,action.y,action.index,items);if(problem)throw Error(problem);
     s.x=action.x;s.y=action.y;
   }else if(action.type==='turn'){
     const s=house.furniture[action.index],turns=s&&itemOf(s.item,items)?.turns;if(!turns)return;
     const dir=((s.dir??0)+4/turns)%4;if(dir)s.dir=dir;else delete s.dir;
   }else if(action.type==='store'){
-    const [s]=house.furniture.splice(action.index,1);if(!s)return;
+    const s=house.furniture[action.index];if(!s)return;
+    if(isHomeBin(s.item)&&homeBinContent(house,s.x,s.y)>0)throw Error('Retire o saco antes de guardar a lixeira.');
+    house.furniture.splice(action.index,1);
     houses.stock[s.item]=(houses.stock[s.item]??0)+1;
+  }else if(action.type==='emptyBin'){
+    // The game hands the sealed bag to the player. Never destroy its contents here.
+    return;
   }else if(action.type==='paint'){
     const {surface,x,y}=action;
     if(!catalog.paints[surface].some(p=>p.id===action.material))throw Error('Opção desconhecida.');
@@ -334,12 +344,14 @@ export function actHouse(houses:Houses,id:string,action:HouseAction,wallet:Walle
       // The thing standing on a rug goes first.
       .sort((a,b)=>Number(itemOf(a.s.item,items)!.place==='rug')-Number(itemOf(b.s.item,items)!.place==='rug'))[0];
     if(!found)return;
+    if(isHomeBin(found.s.item)&&homeBinContent(house,found.s.x,found.s.y)>0)throw Error('Retire o saco antes de remover a lixeira.');
     list.splice(found.i,1);houses.stock[found.s.item]=(houses.stock[found.s.item]??0)+1;
   }else{
     const next=catalog.upgrade(house.level);if(!next)throw Error('A casa já está no nível máximo.');
     charge(next.coins,next.uses);
     // Whatever stands where a new opening or wall passage appears is stored.
     house.level++;const free=freeCells(house.level);
+    if(house.furniture.some(s=>isHomeBin(s.item)&&homeBinContent(house,s.x,s.y)>0&&free.some(p=>same(p,s))))throw Error('Esvazie a lixeira antes de melhorar a casa.');
     house.furniture=house.furniture.filter(s=>{const it=itemOf(s.item,items);if(!it)return true;const hit=it.solid&&cellsOf(it,s.x,s.y).some(p=>free.some(q=>same(p,q)))||it.place==='hang'&&cellsOf(it,s.x,s.y).some(p=>isThreshold(house.level,p.x,p.y));if(hit)houses.stock[s.item]=(houses.stock[s.item]??0)+1;return !hit;});
   }
   houses.homes[id]=house;
