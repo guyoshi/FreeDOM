@@ -7,7 +7,7 @@ const scalar=z.union([z.string().max(4096),z.number().finite(),z.boolean()]);
 const parameter=z.strictObject({name:id,type:z.enum(['string','number','boolean']),default:scalar.optional()});
 const templateSchema=z.strictObject({id,parameters:z.array(parameter).max(50),locals:z.array(id).max(100).default([]),steps:z.array(z.json()).max(100)});
 const instanceSchema=z.strictObject({id,templateId:id,args:z.record(id,scalar).default({})});
-const recipeSchema=z.strictObject({id,steps:z.array(z.json()).max(100)});
+const recipeSchema=z.strictObject({id,steps:z.array(z.json()).max(100),skippable:z.boolean().optional()});
 const locale=z.string().regex(/^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/).max(24);
 export const eventPackageSchema=z.strictObject({
  schemaVersion:z.literal(1),templates:z.array(templateSchema).max(100),instances:z.array(instanceSchema).max(500),
@@ -51,7 +51,7 @@ export function compileEventPackage(raw:unknown,entityIds?:readonly string[],lan
   }
   return value;
  }
- const result:unknown[]=pack.recipes.map(r=>({id:r.id,steps:substitute(r.steps,new Map(),new Set(),r.id)}));
+ const result:unknown[]=pack.recipes.map(r=>({id:r.id,steps:substitute(r.steps,new Map(),new Set(),r.id),...(r.skippable===undefined?{}:{skippable:r.skippable})}));
  for(const instance of pack.instances){
   const t=pack.templates.find(x=>x.id===instance.templateId);if(!t)throw Error('Unknown template: '+instance.templateId);
   const params=new Map<string,EventValue>();

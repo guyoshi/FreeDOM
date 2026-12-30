@@ -12,7 +12,7 @@ export const triggerSchema=z.strictObject({id,when:match,recipeId:id,once:z.bool
 export type Trigger=z.infer<typeof triggerSchema>;
 export type TriggerSignal=z.infer<typeof match>;
 const triggerList=z.array(triggerSchema).max(500).refine(a=>new Set(a.map(t=>t.id)).size===a.length,'Duplicate trigger ID');
-const recipeList=z.array(z.strictObject({id,steps:z.array(z.unknown())})).max(500).refine(a=>new Set(a.map(r=>r.id)).size===a.length,'Duplicate recipe ID');
+const recipeList=z.array(z.strictObject({id,steps:z.array(z.unknown()),skippable:z.boolean().optional()})).max(500).refine(a=>new Set(a.map(r=>r.id)).size===a.length,'Duplicate recipe ID');
 const savedSchema=z.strictObject({schemaVersion:z.literal(1),completed:z.array(id).max(500).refine(a=>new Set(a).size===a.length)});
 /** Scene regions with an eventId are authoring shorthand for region.enter triggers. */
 export function regionTriggers(regions:readonly {id:string;eventId?:string}[]):Trigger[]{
