@@ -19,7 +19,9 @@ export const practiceNeeded=(trade:string,level:number)=>(trade==='caminhada'?WA
 /** Experience that fills the resident's next bar. */
 export const barNeed=(bars:number)=>150+30*bars;
 /** `done` counts the work of each trade: actions, ticks on a building site, tiles walked. */
-export type Training={xp:number;bars:number;points:number;spent:Record<string,number>;done:Record<string,number>;seen:string[]};
+export type Training={xp:number;bars:number;points:number;spent:Record<string,number>;done:Record<string,number>;seen:string[];
+  /** Permanent ability choices by trade, at levels 2 and 4. Absent in old saves. */
+  abilities?:Record<string,{2?:string;4?:string}>};
 export const newTraining=():Training=>({xp:0,bars:0,points:0,spent:{},done:{},seen:[]});
 export const tradeOf=(skill:string|undefined)=>TRADES.find(t=>(t.skills as readonly string[]).includes(skill??''));
 const practice=(t:Training|undefined,trade:string)=>trade==='construir'?Math.floor((t?.done.construir??0)/BUILD_TICKS):t?.done[trade]??0;

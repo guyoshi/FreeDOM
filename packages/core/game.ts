@@ -17,6 +17,7 @@ import {curveSamples} from './organic-border.ts';
 import {hammerSprite} from './construction-art.ts';
 import {Simulation,MOVE_LINGER_TICKS} from './simulation.ts';
 import {TRADES,barNeed,paceOf,pour,tradeView,newTraining} from './training.ts';
+import {pendingChoices,chooseAbility,chosenAbilities} from './abilities.ts';
 import {activeSlot,residentEntity,defaultRoutine} from './residents.ts';
 import {DailyLife} from './daily.ts';
 import type {DailyWorld} from './daily.ts';
@@ -1082,7 +1083,13 @@ export class Game{
       const home=this.sim.homes[id],spot=home?map.objects?.find(o=>o.id===home)??this.builds.filter(b=>'casa-'+b.id===home).map(b=>this.blueprint(b.building)?.house?{x:b.x+HOUSE_PATH[0].x,y:b.y+HOUSE_PATH[0].y}:doorOf(this.areaOf(b)))[0]:undefined;
       return [{id,who:e.model??id,cell,speed:this.speedOf(id),boost:this.sim.boost(id),ordered:mine.some(o=>!o.auto)||!!this.duties[id]?.length,
         free:!mine.length&&!this.duties[id]?.length&&!c?.starving&&!c?.exhausted&&id!==this.attended&&!this.changes.frozen.includes('*')&&!this.changes.frozen.includes(id),
-        ...(home&&spot?{home:{cell:{x:spot.x,y:spot.y},building:home.slice(5),...this.bedIn(home.slice(5))}}:{})}];
+        ...(home&&spot?{home:{cell:{x:spot.x,y:spot.y},building:home.slice(5),...this.bedIn(home.slice(5))}}:{}),
+        base:spot?{x:spot.x,y:spot.y}
+          :this.builds.filter(x=>x.mapId===map.id&&x.done&&this.blueprint(x.building)?.shelter&&this.houses.homes[x.id]?.owner===id)
+              .map(x=>doorOf(this.areaOf(x)))[0]
+          ??(map.objects??[]).filter(o=>o.type==='campfire')
+              .sort((x,y)=>Math.max(Math.abs(x.x-cell.x),Math.abs(x.y-cell.y))-Math.max(Math.abs(y.x-cell.x),Math.abs(y.y-cell.y)))[0]
+          ??cell}];
     });
     let spots=this.spotCache.get(map);if(!spots)this.spotCache.set(map,spots=new Map());
     const need=this.rules.needs;
@@ -2185,7 +2192,7 @@ export class Game{
           }
           b.paid=true;this.lacking.delete(id);
         }
-        arrived.slice(0,def.builders).forEach((w,i)=>{b.progress+=10*BUILD_RATES[i]*paceOf(this.sim.level(w.id,BUILD_SKILL))*(this.sim.heatExposed.has(w.id)?HEAT_WORK:1);this.sim.building(w.id);});
+        arrived.slice(0,def.builders).forEach((w,i)=>{b.progress+=10*BUILD_RATES[i]*(paceOf(this.sim.level(w.id,BUILD_SKILL))+(this.sim.mods(w.id).pace[BUILD_SKILL]??0)/10+(this.sim.mods(w.id).pace['*']??0)/10)*(this.sim.heatExposed.has(w.id)?HEAT_WORK:1);this.sim.building(w.id);});
         if(b.progress<b.total)return 'working';
         b.progress=b.total;b.done=true;this.finished=true;
         for(const w of arrived.slice(0,def.builders))this.sim.built(w.id,'obra:'+b.building);
@@ -2732,7 +2739,10 @@ export class Game{
   trainingOf(id:string){
     const agent=this.sim.state().agents[id];if(!agent)return;
     const t=agent.train??newTraining(),talent=this.sim.talents[id];
-    return {xp:t.xp,need:barNeed(t.bars),points:t.points,trades:TRADES.map(k=>({id:k.id,name:k.name,...tradeView(t,k.id,talent)}))};
+    return {xp:t.xp,need:barNeed(t.bars),points:t.points,trades:TRADES.map(k=>({id:k.id,name:k.name,...tradeView(t,k.id,talent)})),
+      abilities:chosenAbilities(t).map(a=>({id:a.id,name:a.name,detail:a.detail})),
+      choices:pendingChoices(t,talent).map(c=>({trade:c.trade,tradeName:c.tradeName,level:c.level,
+        options:c.options.map(o=>({id:o.id,name:o.name,detail:o.detail}))}))};
   }
   /** Pours some of a resident's points into one trade; returns how many went. */
   train(id:string,trade:string,amount:number):number{
@@ -2741,6 +2751,15 @@ export class Game{
     if(n)this.sim.setAgent(id,next);
     return n;
   }
+  /** Confirms a permanent ability choice; false when it is not pending. No redistribution. */
+  chooseAbility(id:string,trade:string,level:2|4,ability:string):boolean{
+    const agent=this.sim.state().agents[id];if(!agent?.train)return false;
+    const next=structuredClone(agent),ok=chooseAbility(next.train!,trade,level,ability,this.sim.talents[id]);
+    if(ok)this.sim.setAgent(id,next);
+    return ok;
+  }
+  /** Task-queue spaces of a resident, with the Trabalhador nato ability. */
+  taskSlotsOf(id:string){return TASK_SLOTS+this.sim.mods(id).queue;}
   /** The player's own marks on the map. */
   pins(){return this.marks.filter(p=>p.mapId===this.mapId).map(p=>({...p}));}
   pin(at:Point){
@@ -3029,7 +3048,7 @@ export class Game{
   /** Who has a free place among their tasks. */
   get taskSlots(){return TASK_SLOTS;}
   private roomForTask(agentId:string){
-    if((this.duties[agentId]?.length??0)>=TASK_SLOTS)throw Error('A fila de tarefas está cheia.');
+    if((this.duties[agentId]?.length??0)>=this.taskSlotsOf(agentId))throw Error('A fila de tarefas está cheia.');
     const no=this.sim.refusal(agentId);if(no)throw Error('Não vai agora: está '+no);
   }
   private addSteps(agentId:string,action:string,list:{id:string;action:string}[],cells:readonly Point[],item?:string){

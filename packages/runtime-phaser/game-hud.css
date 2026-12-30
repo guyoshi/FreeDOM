@@ -457,3 +457,19 @@ body .gh .gh-confirm.gh-confirm.at{left:0;bottom:auto;transform:none;gap:8px;pad
 .gh-sheet .gh-ask-side .gh-item-art{width:54px;height:54px}
 .gh-sheet .gh-about{max-width:none}
 .gh-sheet .gh-notice:empty{display:none}
+
+/* Permanent ability choice, inside the sheet's Experiência column: same
+   window, same column width, two options side by side, nothing wider. */
+.gh-ability-choice{display:flex;flex-direction:column;gap:6px;min-width:0}
+.gh-ability-perm{font-size:12px;font-weight:800;opacity:.65;text-transform:uppercase;letter-spacing:.06em}
+.gh-ability-options{display:flex;gap:8px;min-width:0}
+.gh button.gh-ability{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-align:left;
+  font:inherit;color:inherit;background:#fff;border:2px solid var(--gk-ink);border-radius:12px;padding:8px 10px;cursor:pointer;box-sizing:border-box}
+.gh button.gh-ability.picked{border-color:#ffb52e;box-shadow:0 0 0 3px #ffc94d88;background:#fff6d8}
+.gh-ability-name{font-weight:800;font-size:14px;line-height:1.15}
+.gh-ability-detail{font-size:12px;line-height:1.25;opacity:.75}
+.gh-ability-confirm{display:flex;flex-direction:column;gap:6px;min-width:0}
+.gh-ability-confirm[hidden]{display:none}
+.gh-ability-what{font-size:13px;font-weight:700}
+.gh-ability-owned{display:flex;flex-wrap:wrap;gap:5px;min-width:0}
+.gh-ability-chip{font-size:12px;font-weight:800;background:#e7f3df;border:2px solid var(--gk-ink);border-radius:99px;padding:1px 9px}

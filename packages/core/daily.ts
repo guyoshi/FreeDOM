@@ -53,6 +53,9 @@ export const dailyRoutineSchema=z.strictObject({wake:hour,sleep:hour,/** Some ni
 export const dailySchema=z.strictObject({places:z.record(id,placeSchema),routines:z.record(id,dailyRoutineSchema),
   /** At night nobody strays further than this from home, or from where they are: beds and campfires beyond it do not count. */
   nightRange:int.min(5).max(400).optional(),
+  /** Routine radius around the resident's base (house, shelter or bed, campfire,
+   * else where they stand): routine places beyond it are not chosen. Player
+   * orders are not limited by it. Default 48. */ routineRange:int.min(5).max(400).optional(),
   /** What people care about and talk about. */ topics:z.array(z.strictObject({id,label:z.string().min(1).max(30),icon:z.string().min(1).max(8)})).max(30).optional(),
   /** Pictures for the signs in balloons, by emoji. */ emotes:z.record(z.string().max(8),z.string().max(20000).regex(/^data:image\//)).optional(),
   /** What a content resident may give the player; `todos` serves whoever has no list. */
@@ -93,7 +96,9 @@ type Mind={clock:number;turns:number;asleep:boolean;act?:Activity;goal?:Point;ta
   balloon?:Balloon;balloonLeft:number;queued?:string;felt?:string;nagged?:number;chat?:Balloon;chatLeft?:number;/** Tick of the next dotted balloon while chatting to scenery. */ chatAt?:number;play?:Play;next?:Activity;label:string;inside?:string;meet?:string;talk?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number;producedDay?:number;periodFrom?:number;cared?:string};
 export type DailyActor={id:string;/** Routine and bonds are by character. */ who:string;cell:Point;speed?:number;/** Walking skill: above 1 is faster. */ boost?:number;
   /** Has no order and may act on its own. */ free:boolean;/** Has an order from the player. */ ordered:boolean;
-  /** Its own house; `comfort` is that of the bed in it, absent when there is none. */ home?:{cell:Point;building:string;comfort?:number}};
+  /** Its own house; `comfort` is that of the bed in it, absent when there is none. */ home?:{cell:Point;building:string;comfort?:number};
+  /** Routine anchor when there is no house: shelter or bed, else campfire, else where they stand. */
+  base?:Point};
 export type DailyWorld={hour:number;day:number;weather:Weather;/** Heat wave today: swimming and shade weigh more. */ heat?:boolean;map:Scene;collision:Collision;occupied:ReadonlySet<string>;actors:readonly DailyActor[];
   /** Things on the map anyone may sleep on, and how each is. Absent in a game without needs: people sleep where they stand. */ beds?():{cell:Point;comfort:number}[];
   /** Woke up on its own after sleeping on something. */ rested?(id:string,comfort:number):void;
@@ -198,6 +203,9 @@ export class DailyLife{
   }
   /** Home is what a night is measured from; without one, where the character is. */
   private inRange(a:DailyActor,p:Point){return near(a.home?.cell??a.cell,p)<=(this.config.nightRange??30);}
+  /** The base a routine is measured from: house, shelter or bed, campfire, else here. */
+  private anchor(a:DailyActor){return a.home?.cell??a.base??a.cell;}
+  private inRoutine(a:DailyActor,p:Point){return near(this.anchor(a),p)<=(this.config.routineRange??48);}
   private fires(){return Object.entries(this.config.places).filter(([,p])=>p.objectType==='campfire').map(([name])=>name);}
   private byFire(w:DailyWorld,p:Point){return this.fires().some(name=>w.spots(name).some(f=>near(p,f)<=WARM));}
   /** Where to wait out a night without a bed: by a campfire close enough, else at home, else right here. */
@@ -239,7 +247,7 @@ export class DailyLife{
     for(const place of places){
       // A campfire only draws those who live, or are, close to it.
       const fire=this.config.places[place]?.objectType==='campfire';
-      const targets=w.spots(place).filter(p=>!fire||this.inRange(a,p)).sort((x,y)=>near(a.cell,x)-near(a.cell,y)).slice(0,4);
+      const targets=w.spots(place).filter(p=>this.inRoutine(a,p)&&(!fire||this.inRange(a,p))).sort((x,y)=>near(a.cell,x)-near(a.cell,y)).slice(0,4);
       const start=Math.floor(hash(`${a.id}:${place}:${m.turns}`)*targets.length);
       for(let i=0;i<targets.length;i++){
         const target=targets[(start+i)%targets.length],d=1+apart;
@@ -251,7 +259,7 @@ export class DailyLife{
   }
   /** The nearest other resident around that is up. */
   private other(a:DailyActor,w:DailyWorld,want:(o:DailyActor)=>boolean=()=>true){
-    return w.actors.filter(o=>o.id!==a.id&&!this.minds.get(o.id)?.asleep&&this.inRange(a,o.cell)&&want(o)).sort((x,y)=>near(a.cell,x.cell)-near(a.cell,y.cell))[0];
+    return w.actors.filter(o=>o.id!==a.id&&!this.minds.get(o.id)?.asleep&&this.inRoutine(a,o.cell)&&want(o)).sort((x,y)=>near(a.cell,x.cell)-near(a.cell,y.cell))[0];
   }
   /** A free cell next to someone that can be walked to; chatting keeps to the sides. */
   private beside(a:DailyActor,w:DailyWorld,target:Point,besideOnly=false){
@@ -284,9 +292,11 @@ export class DailyLife{
     const who=act.seek?this.other(a,w):undefined,side=who&&this.beside(a,w,who.cell,!!act.chat);
     const spot=side?{cell:side,target:who!.cell}:this.pick(a,m,w,act.at,apart,!!act.chat);
     let goal=spot?.cell;
+    // A productive block whose place is outside the routine radius becomes plain life near base.
+    if(!spot&&act.produce)act={...act,label:act.instead??'Folga',produce:undefined};
     for(let i=0;!goal&&i<8;i++){
       const p={x:a.cell.x+Math.floor(hash(`${a.id}:x:${m.turns}:${i}`)*13)-6,y:a.cell.y+Math.floor(hash(`${a.id}:y:${m.turns}:${i}`)*13)-6};
-      if(p.x>=0&&p.y>=0&&p.x<w.map.width&&p.y<w.map.height&&w.collision.passable(p)&&!w.occupied.has(key(p)))goal=p;
+      if(p.x>=0&&p.y>=0&&p.x<w.map.width&&p.y<w.map.height&&this.inRoutine(a,p)&&w.collision.passable(p)&&!w.occupied.has(key(p)))goal=p;
     }
     m.act=act;m.goal=goal??a.cell;m.target=spot?.target;m.path=undefined;m.left=undefined;m.half=undefined;
   }

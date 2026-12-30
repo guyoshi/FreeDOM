@@ -3,7 +3,10 @@ import {bar,button,div,el,span} from './ui-kit.ts';
 import {loadAudioPrefs} from '../core/audio-prefs.ts';
 
 export type HudTrade={id:string;name:string;level:number;max:boolean;talent:boolean;fill:number;size:number;room:number;missing:number};
-export type HudTraining={xp:number;need:number;points:number;trades:HudTrade[]};
+export type HudAbility={id:string;name:string;detail:string};
+export type HudChoice={trade:string;tradeName:string;level:2|4;options:HudAbility[]};
+export type HudTraining={xp:number;need:number;points:number;trades:HudTrade[];
+  abilities?:HudAbility[];choices?:HudChoice[]};
 export type Pour={start:(id:string,trade:string)=>void;stop:()=>void;active:()=>boolean};
 const STEP=2,EVERY=30;
 /** The pitch follows how full the bar is, not how long the button has been down. */
@@ -53,7 +56,11 @@ export function createPour(host:{train:(id:string,trade:string,n:number)=>number
     },
   };
 }
-export function trainingColumn(id:string,data:HudTraining,pour:Pour){
+export function trainingColumn(id:string,data:HudTraining,pour:Pour,
+  choose?:(id:string,trade:string,level:2|4,ability:string)=>boolean,refresh?:()=>void){
+  // A pending permanent choice: two options side by side inside the sheet's
+  // own column width, then an explicit irreversible confirmation.
+  let picked='';
   // First time with points to spend: the open trades pulse once, no tutorial text.
   // Keep the hint alive for a few seconds of re-renders, instead of consuming it on the first paint.
   let hint=false;
@@ -64,9 +71,27 @@ export function trainingColumn(id:string,data:HudTraining,pour:Pour){
   }
   // One bar of 100 only, however large the total beside it; a full bar pulses.
   const xpBar=bar(Math.min(100,data.points)/100,10);xpBar.classList.add('gh-xp-bar');if(data.points>=100)xpBar.classList.add('full');
+  const choice=data.choices?.[0];
+  const choiceBox=choice&&choose?div('gh-ability-choice',
+    div('gh-between',span('gh-sub',`${choice.tradeName} · Nv ${choice.level}`),span('gh-ability-perm','Permanente')),
+    div('gh-ability-options',...choice.options.map(o=>{
+      const b=button('gh-ability'+(picked===o.id?' picked':''),o.name,()=>{
+        picked=o.id;
+        document.querySelectorAll('.gh-ability').forEach(e=>e.classList.toggle('picked',e===b));
+        const box=document.querySelector('.gh-ability-confirm');if(box)box.removeAttribute('hidden');
+        const what=document.querySelector('.gh-ability-what');if(what)what.textContent=o.name+' para sempre, sem redistribuição.';
+      },span('gh-ability-name',o.name),span('gh-ability-detail',o.detail));
+      b.dataset.key='ability:'+o.id;return b;})),
+    div('gh-ability-confirm',span('gh-ability-what',''),
+      div('gh-row2',button('gh-pill yellow gh-grow','Confirmar',()=>{if(picked&&choose(id,choice.trade,choice.level,picked))refresh?.();},'Confirmar'),
+        button('gh-pill gh-grow','Adiar',()=>{picked='';document.querySelectorAll('.gh-ability.picked').forEach(e=>e.classList.remove('picked'));
+          document.querySelector('.gh-ability-confirm')?.setAttribute('hidden','');},'Adiar')))):null;
+  if(choiceBox)choiceBox.querySelector('.gh-ability-confirm')?.setAttribute('hidden','');
+  const owned=data.abilities?.length?div('gh-ability-owned',...data.abilities.map(a=>{
+    const n=span('gh-ability-chip',a.name);n.title=a.detail;return n;})):null;
   return div('gh-col gh-training'+(hint?' first-points':''),
     div('gh-between',span('gh-sub','Experiência'),span('gh-points'+(data.points?' ready':''),data.points+' pontos')),
-    xpBar,
+    xpBar,choiceBox,owned,
     ...data.trades.map(t=>{
       const fill=el('i',{className:'gh-trade-fill'});fill.style.width=t.fill*100+'%';
       const row=button('gh-trade'+(data.points&&t.room?' open':''),t.name,()=>{},

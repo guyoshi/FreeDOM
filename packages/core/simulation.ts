@@ -28,10 +28,11 @@ import type {Stock} from './storage.ts';
 import {BUILD_TICKS,earn,extraChance,levelOfTrade,newTraining,paceOf,tradeOf,walkBoost} from './training.ts';
 import {HEAT_ENERGY,HEAT_WORK,heatFishing} from './weather.ts';
 import type {Training} from './training.ts';
+import {abilityMods} from './abilities.ts';
 const counts=z.record(z.string(),z.number().int());
 const saveSchema=z.strictObject({
   schemaVersion:z.literal(2),world:z.unknown(),
-  agents:z.record(z.string(),z.strictObject({attributes:counts,inventory:counts,skills:counts,train:z.strictObject({xp:z.number().int().min(0),bars:z.number().int().min(0),points:z.number().int().min(0),spent:counts,done:counts,seen:z.array(z.string())}).optional(),states:z.record(z.string(),z.string()),locked:counts.optional(),wear:counts.optional(),eating:z.strictObject({item:z.string(),ticks:z.number().int().min(0),effects:z.array(z.strictObject({attribute:z.string(),delta:z.number().int()}))}).optional()})),
+  agents:z.record(z.string(),z.strictObject({attributes:counts,inventory:counts,skills:counts,train:z.strictObject({xp:z.number().int().min(0),bars:z.number().int().min(0),points:z.number().int().min(0),spent:counts,done:counts,seen:z.array(z.string()),abilities:z.record(z.string(),z.strictObject({'2':z.string().optional(),'4':z.string().optional()})).optional()}).optional(),states:z.record(z.string(),z.string()),locked:counts.optional(),wear:counts.optional(),eating:z.strictObject({item:z.string(),ticks:z.number().int().min(0),effects:z.array(z.strictObject({attribute:z.string(),delta:z.number().int()}))}).optional()})),
   cooldowns:counts,orders:z.array(orderSchema),nextSeq:z.number().int().min(1)
 });
 /** Older saves are upgraded in memory; the original is never modified. */
@@ -222,7 +223,9 @@ export class Simulation{
     }
   }
   /** How much faster than usual this character walks. */
-  boost(agentId:string):number{return walkBoost(this.level(agentId,WALK_SKILL))*(this.running(agentId)?RUN:1);}
+  boost(agentId:string):number{return (walkBoost(this.level(agentId,WALK_SKILL))+abilityMods(this.agents[agentId]?.train).walk)*(this.running(agentId)?RUN:1);}
+  /** Permanent ability effects of a resident. */
+  mods(agentId:string){return abilityMods(this.agents[agentId]?.train);}
   /** Until which turn each one is running for it. Lasts seconds, so it is not saved. */
   private fright=new Map<string,number>();
   scare(agentId:string,ticks:number){this.fright.set(agentId,this.world.snapshot().tick+ticks);}
@@ -413,7 +416,7 @@ export class Simulation{
   }
   private castTotal(o:Order,id:string){const base=castTicks(o.seq,o.completed,id),wait=Math.max(1,Math.round((base-CAST_TICKS-REEL_TICKS)*heatFishing(this.heatHour,this.heat).wait));return CAST_TICKS+wait+REEL_TICKS;}
   /** A character's own bag holds nine kinds of item. */
-  private fits(a:Agent,item:string){return (a.inventory[item]??0)>0||Object.values(a.inventory).filter(n=>n>0).length<BAG_SLOTS;}
+  private fits(a:Agent,item:string){return (a.inventory[item]??0)>0||Object.values(a.inventory).filter(n=>n>0).length<BAG_SLOTS+abilityMods(a.train).bag;}
   private fish(o:Order,agent:Agent,close:(o:Order,s:'done'|'failed',reason?:string)=>void,events:SimEvent[]){
     const id=o.assignee!,{hot,species}=this.water(o),item=this.bite(o,id,species);
     if(!this.fits(agent,item)){close(o,'failed','mochila cheia');return;}
@@ -669,7 +672,7 @@ export class Simulation{
     const level=trade?this.level(o.assignee!,trade.id):0;
     if(trade)this.doing.set(o.assignee!,trade.id);
     // Tired or hungry: half the pace.
-    const pace=Math.round(10*paceOf(level))+(need&&trustOf(agent.attributes)>=800?2:0)+(need&&this.moodNow(o.assignee!)>=CONTENT?1:0)+(need?this.hourPace.get(o.assignee!)??0:0);
+    const mods=abilityMods(agent.train),pace=Math.round(10*paceOf(level))+(trade?(mods.pace[trade.id]??0)+(mods.pace['*']??0):0)+(need&&trustOf(agent.attributes)>=800?2:0)+(need&&this.moodNow(o.assignee!)>=CONTENT?1:0)+(need?this.hourPace.get(o.assignee!)??0:0);
     const rate=Math.max(1,Math.round((this.worn(agent,action.id)?Math.ceil(pace*this.rules.wear!.pace/100):pace)*(this.heatExposed.has(o.assignee!)?HEAT_WORK:1)));
     o.progress+=this.slow(agent)?Math.ceil(rate/2):rate;
     if(o.progress<action.work*10)return;
@@ -683,7 +686,7 @@ export class Simulation{
     this.toolUse(o.assignee!,agent,action.id,events);
     // What a character gathers stays with it; what a recipe produces goes to the shared stock.
     const got:{item:string;count:number}[]=[];
-    const burnt=!!action.burn&&this.made(action.id)&&roll(o.seq+':'+o.completed+':'+o.assignee)<action.burn-level*14;
+    const burnt=!!action.burn&&this.made(action.id)&&roll(o.seq+':'+o.completed+':'+o.assignee)<action.burn-level*14-mods.burn;
     if(burnt)events.push({type:'cook.burnt',entityId:o.assignee!});
     /* Ripe fruit on a felled tree falls and is picked up with the wood, never lost:
        bag first, shared stock when the bag has no room for a new kind. */
@@ -710,7 +713,7 @@ export class Simulation{
     // A dish cooked on order stays kept until the player frees it.
     if(action.recipe&&!burnt&&!this.rules.freeBagFood)for(const g of got)if(this.foods[g.item])this.lock(o.assignee!,g.item,(agent.locked?.[g.item]??0)+g.count);
     // A skilled hand now and then brings one more.
-    if(!action.recipe&&got[0]&&roll('extra:'+o.seq+':'+o.completed+':'+o.assignee)<extraChance(level)){
+    if(got[0]&&roll('extra:'+o.seq+':'+o.completed+':'+o.assignee)<(action.recipe?(trade?mods.extra[trade.id]??0:0):extraChance(level)+(trade?mods.extra[trade.id]??0:0))){
       agent.inventory[got[0].item]++;got[0]={...got[0],count:got[0].count+1};
     }
     for(const [n,f] of (action.finds??[]).entries())if(this.fits(agent,f.item)&&roll('find:'+n+':'+objectId+':'+o.seq+':'+o.completed)<f.chance){

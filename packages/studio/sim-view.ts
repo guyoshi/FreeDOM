@@ -1428,7 +1428,7 @@ export function simView(app:App):Node[]{
         const agent=state.agents[c.id],model=g.modelOf(c.id);
         return {id:c.id,name:c.name,points:agent?.train?.points??0,bag:bagOf(c.id),inventory:agent?.inventory,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,work:workOf(c),talks:!!g.talkTo(c.id),gifted:g.giftedToday(c.id),night:g.nightOf(c.id),request:(r=>r&&{text:r.count+'× '+itemName(r.item),reward:r.prize?r.prizeCount+'× '+itemName(r.prize):r.money+' moedas',have:r.have,ready:r.have>=r.count,item:r.item,count:r.count,prize:r.prize,prizeCount:r.prizeCount,money:r.money})(g.request(c.id)),important:!!g.talkTo(c.id)?.important||!!g.request(c.id)||g.isSad(c.id),
           skills:(g.trainingOf(c.id)?.trades??[]).map(t=>({id:t.id,name:t.name,xp:t.level,level:t.level})),
-          condition:g.sim.condition(c.id),tasks:tasksOf(c.id),slots:g.taskSlots,pause:{ready:g.wantsBreak(c.id),on:g.onBreak(c.id)},missing:c.needs?.map(n=>itemName(n.item)),
+          condition:g.sim.condition(c.id),tasks:tasksOf(c.id),slots:g.taskSlotsOf(c.id),bagSlots:9+g.sim.mods(c.id).bag,pause:{ready:g.wantsBreak(c.id),on:g.onBreak(c.id)},missing:c.needs?.map(n=>itemName(n.item)),
           needs:doc.rules.attributes.map(a=>({name:a.id,value:agent?.attributes[a.id]??a.initial,max:a.max}))};});},
       ...(doc.project.settings?.gatherings?{gatherings:{view:()=>game!.gatheringView(),
         person:(id:string)=>({name:names().get(id)??id,portrait:game!.modelOf(id)?.portrait}),
@@ -1442,7 +1442,7 @@ export function simView(app:App):Node[]{
         release:who=>{if(paused)return;game!.release(who);sounds.play('ordem');update();},
         show:(who,id)=>{shownTask=id===undefined?undefined:{who,id};draw();}},
       hovered:()=>hover&&whoAt(hover.x,hover.y)?.id,
-      training:id=>game!.trainingOf(id),train:(id,trade,n)=>game!.train(id,trade,n),
+      training:id=>game!.trainingOf(id),train:(id,trade,n)=>game!.train(id,trade,n),chooseAbility:(id,trade,level,ability)=>{const ok=game!.chooseAbility(id,trade,level,ability);if(ok)update();return ok;},
       profile:id=>{const p=game!.likesOf(id);return {about:p?.about,traits:p?.traits,ways:game!.waysKnown(id),tastes:game!.tastesKnown(id)};},
       bond:(from,to)=>game!.bond(from,to).label,friendHearts:(from,to)=>game!.heartsBetween(from,to),
       reacted:(id,item)=>{const t=game!.tastesKnown(id).find(k=>k.item===item);rumble('presente');app.message(`${names().get(id)??id} ${TASTE_REACTION[t?.taste??'neutral']}: ${itemName(item)}.`);},
