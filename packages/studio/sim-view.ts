@@ -1476,7 +1476,11 @@ export function simView(app:App):Node[]{
           const frame=picked&&sprite?.frames[picked.clip.frames[0]];
           return {name:c.name,portrait:model?.portrait,...(sprite&&frame?{sprite:{image:sprite.image,width:sprite.width,height:sprite.height,frame,flip:picked.flip}}:{})};});
         return {name:s.name,inside:s.inside,owner:g.characters().find(c=>c.id===s.owner)?.name,occupants};},
-      houses:{catalog:()=>game!.houseCatalog,view:id=>game!.houseView(id),act:(id,action)=>{game!.houseAct(id,action);sounds.play('colocar');update();const owner=game!.takeHouseCutscene();if(owner)void houseCutscene(owner);},
+      houses:{catalog:()=>game!.houseCatalog,view:id=>{const g=game!,occupants=g.characters().filter(c=>c.inside===id).map(c=>{const model=g.modelOf(c.id),sprite=model?.sprite;
+          const picked=sprite&&clipFor(sprite,c.actionMotion==='sleep'?'sleep':c.actionMotion==='sit'?'sit':'idle','down');
+          const frame=picked&&sprite?.frames[picked.clip.frames[0]];
+          return {name:c.name,portrait:model?.portrait,...(sprite&&frame?{sprite:{image:sprite.image,width:sprite.width,height:sprite.height,frame,flip:picked.flip}}:{})};});
+        return {...g.houseView(id),occupants};},act:(id,action)=>{game!.houseAct(id,action);sounds.play('colocar');update();const owner=game!.takeHouseCutscene();if(owner)void houseCutscene(owner);},
         snapshot:id=>{const back=game!.houseSnapshot(id);return ()=>{back();update();};},
         stock:()=>game!.houseStock,buy:item=>{game!.buyForHouse(item);sounds.play('coletar');update();},demolish:id=>{game!.demolishHouse(id);sounds.play('colocar');update();},housed:()=>game!.housed(),low:id=>(game!.houseList().find(h=>h.id===id)?.y??0)>game!.map.height/2,
         coins:()=>game!.store?.money[economy.currencies[0]?.id??'']??0,people:()=>game!.characters().map(c=>({id:c.id,name:c.name}))},

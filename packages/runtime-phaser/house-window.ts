@@ -1,16 +1,17 @@
 /** The house screens: its look, the room inside, and the bar used to decorate the yard on the map.
  *  Everything placed comes from the house items the player holds. */
-import {button,div,span,windowBox} from './ui-kit.ts';
+import {button,div,el,span,windowBox} from './ui-kit.ts';
 import {yardPicture,roomPicture,roomView,piece,turned,rugArt,paintArt,hasArt,artVersion} from './house-art.ts';
 import {COLORS,FREE_COLORS,LEVELS,ROOMS,itemOf,modelFile,placeProblem,furnitureAt,roomAt,wallRoom,paintAt} from '../core/houses.ts';
 import type {House,HouseAction,HouseCatalog,Item,Surface} from '../core/houses.ts';
 import {isHomeBin,homeBinContent} from '../core/waste.ts';
-export type HouseHost={/** House models with this game's prices. */ catalog:()=>HouseCatalog;view:(id:string)=>{house:House;stock:Record<string,number>;unlocked:string[]};act:(id:string,action:HouseAction)=>void;
+export type HouseOccupant={name:string;portrait?:string;sprite?:{image:string;width:number;height:number;frame:{x:number;y:number;w:number;h:number};flip?:boolean}};
+export type HouseHost={/** House models with this game's prices. */ catalog:()=>HouseCatalog;view:(id:string)=>{house:House;stock:Record<string,number>;unlocked:string[];occupants?:HouseOccupant[]};act:(id:string,action:HouseAction)=>void;
   /** Keeps the house as it is; the returned call brings it back. */ snapshot:(id:string)=>()=>void;
   /** House items held, by id. */ stock:()=>Record<string,number>;buy:(item:string)=>void;demolish:(id:string)=>void;
   coins:()=>number;people:()=>{id:string;name:string}[];/** Who already has a house. */ housed:()=>string[];/** In the lower half of the map, where the decoration bar would cover it. */ low:(id:string)=>boolean};
 let part:'wall'|'roof'|'door'|'window'|'yard'='wall',holding='',note='',ask:''|'who'|'demolish'='',chosen='';
-export const houseState=(host:HouseHost,id:string)=>JSON.stringify([part,holding,note,ask,chosen,!!restore,tab,filter,tool,chosenPaint,holdDir,picked,moving,artVersion,host.coins(),host.view(id)]);
+export const houseState=(host:HouseHost,id:string)=>{const v=host.view(id);return JSON.stringify([part,holding,note,ask,chosen,!!restore,tab,filter,tool,chosenPaint,holdDir,picked,moving,artVersion,host.coins(),v.house,v.stock,v.unlocked,(v.occupants??[]).map(o=>[o.name,o.sprite?.frame,o.sprite?.flip])]);};
 export const openHouse=()=>{part='wall';holding='';note='';ask='';chosen='';restore=undefined;tab='items';filter='Todos';tool='brush';holdDir=0;picked=-1;moving=-1;};
 /** Opens straight on the question "give it to this resident?". */
 export const askOwner=(id:string)=>{openHouse();ask='who';chosen=id;};
@@ -94,7 +95,7 @@ const chosenPaint={wall:'liso',floor:'madeira'};
 let holdDir=0,picked=-1,moving=-1,drag:{index:number;x:number;y:number}|undefined;
 const drop=()=>{holding='';holdDir=0;picked=-1;moving=-1;drag=undefined;note='';};
 export function roomWindow(host:HouseHost,id:string,back:()=>void,redraw:()=>void){
-  const {house,unlocked}=host.view(id),catalog=host.catalog(),items=catalog.items,level=LEVELS[house.level-1],view=roomView(house),editing=!!restore;
+  const {house,unlocked,occupants}=host.view(id),catalog=host.catalog(),items=catalog.items,level=LEVELS[house.level-1],view=roomView(house),editing=!!restore;
   const act=(a:HouseAction,done?:()=>void)=>{attempt(()=>{host.act(id,a);done?.();});redraw();};
   const painting=editing&&tab!=='items';
   const paintCell=(x:number,y:number)=>{
@@ -133,6 +134,15 @@ export function roomWindow(host:HouseHost,id:string,back:()=>void,redraw:()=>voi
   const picture=roomPicture(house,-1,items,editing&&!painting?(moving>=0?moving:picked):-1);picture.className='gh-house-picture';
   const scale=Math.min(980/(view.w*48),(editing?360:500)/(view.h*48),1.9),board=div('gh-house-board',picture,grid);
   board.style.width=view.w*48*scale+'px';board.style.height=view.h*48*scale+'px';
+  // Whoever is really inside the house stands in the room, like in a tent;
+  // leaving takes them out on the next render, back to the world outside.
+  (occupants??[]).forEach((o,i,all)=>{
+    const left=`calc(50% + ${(i-(all.length-1)/2)*76}px)`;
+    if(o.sprite){const f=o.sprite.frame,h=132,w=Math.max(44,Math.round(h*f.w/f.h)),k=h/f.h;
+      board.append(el('div',{className:'gh-shelter-occupant',title:o.name,role:'img','aria-label':o.name,style:`left:${left};width:${w}px;height:${h}px;background-image:url(${o.sprite.image});background-size:${o.sprite.width*k}px ${o.sprite.height*k}px;background-position:${-f.x*k}px ${-f.y*k}px;transform:translateX(-50%)${o.sprite.flip?' scaleX(-1)':''}`}));}
+    else board.append(o.portrait?el('img',{src:o.portrait,alt:o.name,title:o.name,className:'gh-shelter-occupant portrait',style:`left:${left}`})
+      :el('span',{className:'gh-shelter-occupant name',style:`left:${left}`},o.name));
+  });
   const chosen=editing&&!painting&&!carried?house.furniture[picked]:undefined,chosenItem=chosen&&itemOf(chosen.item,items);
   if(chosen&&chosenItem){
     const it=chosenItem,filled=isHomeBin(chosen.item)?homeBinContent(house,chosen.x,chosen.y):0,menu=div('gh-house-menu',
