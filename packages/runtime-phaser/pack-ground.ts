@@ -3,6 +3,7 @@
 import {materialTile,neighbourMask,underlay} from '../core/tileset-pack.ts';
 import type {Project,Scene} from '../core/model.ts';
 import {outlines,nestingOrder,freeEnds,curveSamples} from '../core/organic-border.ts';
+import {waterGlint} from '../core/noise.ts';
 /** One full tile of a material as a repeatable canvas, kept per source image. */
 const swatches=new WeakMap<object,Map<string,HTMLCanvasElement>>();
 function swatch(img:CanvasImageSource,columns:number,size:number,index:number,t:number,span=1){
@@ -160,6 +161,22 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
         layer.x.globalCompositeOperation='destination-in';layer.x.imageSmoothingEnabled=true;layer.x.drawImage(mask.c,0,0,w,h);
         g.drawImage(layer.c,0,0,w,h);
       }
+    }
+    /* Weak noise glints on the water only: sparse light dashes that drift
+       with the water beat. Land shapes are painted over this, so nothing
+       glints on dry ground. World coordinates keep pieces seamless. */
+    {
+      const phase=Math.floor(now/800)%8,ox=whole?.left??0,oy=whole?.top??0;
+      g.save();g.fillStyle='#ffffff';
+      for(const cell of cells){
+        if(!isWater(cell.ref))continue;
+        const x=cell.i%W,y=Math.floor(cell.i/W),glint=waterGlint(x+ox,y+oy,phase);
+        if(!glint)continue;
+        g.globalAlpha=.16*glint;
+        const dash=t*(.3+.35*glint);
+        g.fillRect((x+.5)*t-dash/2,(y+.42+.16*glint)*t,dash,Math.max(2,t*.05));
+      }
+      g.restore();
     }
     /** Sea foam along the coast, kept away from river water. */
     const foam=(loops:Loops)=>{

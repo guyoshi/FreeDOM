@@ -42,10 +42,18 @@ export function cloudyAt(seed:string,day:number,hour:number,rules:WeatherRules,s
 }
 const tints:Record<Sky,[number,number,number]>={clear:[1,1,1],cloudy:[.8,.83,.9],rain:[.74,.79,.88],storm:[.52,.57,.72]};
 /** Colour multiplied over the world for an hour and a weather. */
-export function skyColor(hour:number,weather:Sky='clear',sun?:SunHours){
+export function skyColor(hour:number,weather:Sky='clear',sun?:SunHours,heat=false){
   // Nights stay readable: every hour is lifted a little towards white.
   const c='#'+[1,3,5].map(k=>{const v=parseInt(daylight(hour,sun).slice(k,k+2),16);return Math.round(v+(255-v)*.2).toString(16).padStart(2,'0');}).join(''),tint=tints[weather];
-  return '#'+[1,3,5].map((k,i)=>Math.round(parseInt(c.slice(k,k+2),16)*tint[i]).toString(16).padStart(2,'0')).join('');
+  const base=[1,3,5].map((k,i)=>parseInt(c.slice(k,k+2),16)*tint[i]);
+  // Heat-wave sky: pale yellow, strongest early afternoon, gone by evening.
+  // Only over a clear sky; rain and cloud already cancel the wave.
+  if(heat&&weather==='clear'){
+    const f=Math.max(0,Math.min(1,(hour-9.5)/2.5))*Math.max(0,Math.min(1,(18-hour)/2));
+    const yellow=[1,.93,.7];
+    for(let i=0;i<3;i++)base[i]*=1+(yellow[i]-1)*f;
+  }
+  return '#'+base.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('');
 }
 
 /** Puddle cells are stable by place: the same low spots fill every rain. Shared by the

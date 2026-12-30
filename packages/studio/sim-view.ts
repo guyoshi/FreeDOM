@@ -66,7 +66,7 @@ import {sfx} from './sfx.ts';
 import {introFrame,INTRO} from './intro.ts';
 import {createVisitScene} from './visit-scene.ts';
 import {skyColor,isNight} from '../core/weather.ts';
-import {sunShadow} from '../core/lighting.ts';
+import {sunShadow,lightGrade} from '../core/lighting.ts';
 import {createTalkFx} from './talk-fx.ts';
 import {createParticles} from './particles.ts';
 import {createAmbience} from './ambience.ts';
@@ -479,6 +479,11 @@ export function simView(app:App):Node[]{
     // so the nature sounds crossfade in under the music.
     const crossing=!!intro&&!intro.camp,night=crossing?0:rules?.dayNight?nightAmount(g.hour,rules):0;
     screenStage?.vignette(playerPrefs().quality==='leve'?0:crossing?1:night);
+    /* Camera grade over the existing light: bloom + GradientMap at dusk/night,
+       pale yellow + weak shimmer in a heat wave. Light quality turns it all off. */
+    const prefs=playerPrefs(),look=prefs.quality==='leve'||crossing||inside?{bloom:0,grade:'none' as const,gradeAmount:0,shimmer:0}
+      :lightGrade(rules?.dayNight?g.hour:12,{heat:g.heatwave&&g.map.weatherExposed!==false,sun:rules});
+    screenStage?.grade(prefs.motion&&prefs.weather!=='reduced'?look:{...look,shimmer:0},prefs.quality!=='leve');
     listen(now);
     // From the fade out on, the crossing goes silent: no sea, no storm leaking into the camp.
     ambience.update(seconds,crossing?{music:0,crickets:0,nature:0,sea:intro!.ms>=INTRO.dim?0:.6,river:0,fire:0}:soundscape(night,g.weather!=='clear',near,inside),paused&&!menuPaused,menuPaused?.28:1,menuPaused&&inside?.12:menuPaused?.25:inside?.18:1);
@@ -563,7 +568,7 @@ export function simView(app:App):Node[]{
   const overcast=()=>game!.cloudy?'cloudy' as const:game!.weather;
   const skyNow=()=>{
     const rules=doc.project.settings?.sky;if(!rules)return '';
-    const target=rules.dayNight?skyColor(game!.hour,overcast(),rules):skyColor(12,overcast(),rules),now=performance.now();
+    const target=rules.dayNight?skyColor(game!.hour,overcast(),rules,game!.heatwave):skyColor(12,overcast(),rules,game!.heatwave),now=performance.now();
     if(!sky){sky=target;skyAt=now;}
     else if(now-skyAt>150){
       const step=Math.min(1,(now-skyAt)/2500);skyAt=now;
@@ -1476,12 +1481,12 @@ export function simView(app:App):Node[]{
         const occupants=g.characters().filter(c=>c.inside===id).map(c=>{const model=g.modelOf(c.id),sprite=model?.sprite;
           const picked=sprite&&clipFor(sprite,c.actionMotion==='sleep'?'sleep':c.actionMotion==='sit'?'sit':'idle','down');
           const frame=picked&&sprite?.frames[picked.clip.frames[0]];
-          return {name:c.name,portrait:model?.portrait,...(sprite&&frame?{sprite:{image:sprite.image,width:sprite.width,height:sprite.height,frame,flip:picked.flip}}:{})};});
+          return {id:c.id,name:c.name,asleep:c.actionMotion==='sleep',portrait:model?.portrait,...(sprite&&frame?{sprite:{image:sprite.image,width:sprite.width,height:sprite.height,frame,flip:picked.flip}}:{})};});
         return {name:s.name,inside:s.inside,owner:g.characters().find(c=>c.id===s.owner)?.name,occupants};},
       houses:{catalog:()=>game!.houseCatalog,view:id=>{const g=game!,occupants=g.characters().filter(c=>c.inside===id).map(c=>{const model=g.modelOf(c.id),sprite=model?.sprite;
           const picked=sprite&&clipFor(sprite,c.actionMotion==='sleep'?'sleep':c.actionMotion==='sit'?'sit':'idle','down');
           const frame=picked&&sprite?.frames[picked.clip.frames[0]];
-          return {name:c.name,portrait:model?.portrait,...(sprite&&frame?{sprite:{image:sprite.image,width:sprite.width,height:sprite.height,frame,flip:picked.flip}}:{})};});
+          return {id:c.id,name:c.name,asleep:c.actionMotion==='sleep',portrait:model?.portrait,...(sprite&&frame?{sprite:{image:sprite.image,width:sprite.width,height:sprite.height,frame,flip:picked.flip}}:{})};});
         return {...g.houseView(id),occupants};},act:(id,action)=>{game!.houseAct(id,action);sounds.play('colocar');update();const owner=game!.takeHouseCutscene();if(owner)void houseCutscene(owner);},
         snapshot:id=>{const back=game!.houseSnapshot(id);return ()=>{back();update();};},
         stock:()=>game!.houseStock,buy:item=>{game!.buyForHouse(item);sounds.play('coletar');update();},demolish:id=>{game!.demolishHouse(id);sounds.play('colocar');update();},housed:()=>game!.housed(),low:id=>(game!.houseList().find(h=>h.id===id)?.y??0)>game!.map.height/2,

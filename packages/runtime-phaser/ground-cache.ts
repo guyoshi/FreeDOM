@@ -66,8 +66,11 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
       return Math.max(...xs)>=left-reach&&Math.min(...xs)<=right+reach&&Math.max(...ys)>=top-reach&&Math.min(...ys)<=bottom+reach;
     }).map(p=>({...p,points:p.points.map(q=>({...q,x:q.x-left,y:q.y-top}))}));
     const moving=[...new Set([...materials??[],...overlays??[]])].filter(ref=>frames.has(ref)).map(ref=>ref+'='+frames.get(ref)).join();
+    // Water glints drift on their own beat; only pieces with water repaint for it.
+    const blocked=new Set((project.packs??[]).flatMap(p=>p.materials.filter(m=>m.blocked).map(m=>p.id+':'+m.id)));
+    const glint=(materials??[]).some(ref=>blocked.has(ref))?Math.floor(now/800)%8:0;
     const w=Math.min(CHUNK,s.width-cx*CHUNK),h=Math.min(CHUNK,s.height-cy*CHUNK);
-    const slot=[s.id,w,h,left-cx*CHUNK,top-cy*CHUNK,width,height,moving,loaded,hidden.join(),deep.join(''),materials?.join(),overlays?.join(),JSON.stringify(curves),JSON.stringify(paths)].join(';');
+    const slot=[s.id,w,h,left-cx*CHUNK,top-cy*CHUNK,width,height,moving,glint,loaded,hidden.join(),deep.join(''),materials?.join(),overlays?.join(),JSON.stringify(curves),JSON.stringify(paths)].join(';');
     let entry=cache.get(slot);const painted=!entry;
     if(!entry){
       const layer=document.createElement('canvas');layer.width=w*t;layer.height=h*t;

@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceHour,daylight,OccluderGrid,sceneOccluders,shadowWedges} from '../packages/core/lighting.ts';
+import {advanceHour,daylight,lightGrade,OccluderGrid,sceneOccluders,shadowWedges} from '../packages/core/lighting.ts';
+import {skyColor} from '../packages/core/weather.ts';
 import {editScene} from '../packages/core/scene-editor.ts';
 import {benchmarkProject} from '../packages/core/benchmark-map.ts';
 import {validateRecipe} from '../packages/core/events.ts';
@@ -32,4 +33,20 @@ test('scene startup effect binding survives workspace export and refuses a missi
  assert.equal(validateWorkspace(JSON.parse(JSON.stringify(next))).project.scene.startEffectsId,'fx');
  assert.throws(()=>validateWorkspace({...next,recipes:[]}),/Missing scene startup/);
  assert.throws(()=>validateWorkspace({...next,recipes:[{id:'fx',steps:[{action:'dialogue.show',speaker:'A',text:'Hi'}]}]}),/presentation actions/);
+});
+
+test('camera grade: bloom and ramp at night and dusk, off in plain daylight',()=>{
+ const noon=lightGrade(12);assert.equal(noon.grade,'none');assert.equal(noon.bloom,0);assert.equal(noon.shimmer,0);
+ const night=lightGrade(23);assert.equal(night.grade,'night');assert.ok(night.bloom>.4&&night.gradeAmount>0);
+ const dusk=lightGrade(18);assert.equal(dusk.grade,'dusk');assert.ok(dusk.bloom>0&&dusk.bloom<night.bloom);
+});
+test('heat-wave sky is pale yellow with weak shimmer, gone by evening and in rain',()=>{
+ const hot=lightGrade(13,{heat:true});assert.equal(hot.grade,'heat');assert.ok(hot.shimmer>0&&hot.shimmer<=.16);
+ assert.equal(lightGrade(20,{heat:true}).shimmer,0);
+ const plain=skyColor(13,'clear'),yellow=skyColor(13,'clear',undefined,true);
+ assert.notEqual(yellow,plain);
+ const [r,g,b]=[1,3,5].map(k=>parseInt(yellow.slice(k,k+2),16));
+ assert.ok(r>=g&&g>b,'yellow: red and green over blue');
+ assert.equal(skyColor(13,'rain',undefined,true),skyColor(13,'rain'));
+ assert.equal(skyColor(23,'clear',undefined,true),skyColor(23,'clear'));
 });

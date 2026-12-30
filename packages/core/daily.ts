@@ -93,13 +93,15 @@ const WARM=4;
 const faceTo=(a:Point,b:Point):Direction=>Math.abs(b.x-a.x)>Math.abs(b.y-a.y)?(b.x<a.x?'left':'right'):(b.y<a.y?'up':'down');
 
 type Mind={clock:number;turns:number;asleep:boolean;act?:Activity;goal?:Point;target?:Point;path?:Point[];left?:number;half?:number;
-  balloon?:Balloon;balloonLeft:number;queued?:string;felt?:string;nagged?:number;chat?:Balloon;chatLeft?:number;/** Tick of the next dotted balloon while chatting to scenery. */ chatAt?:number;play?:Play;next?:Activity;label:string;inside?:string;meet?:string;talk?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number;producedDay?:number;periodFrom?:number;cared?:string};
+  balloon?:Balloon;balloonLeft:number;queued?:string;felt?:string;nagged?:number;chat?:Balloon;chatLeft?:number;/** Tick of the next dotted balloon while chatting to scenery. */ chatAt?:number;play?:Play;next?:Activity;label:string;inside?:string;meet?:string;talk?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number;producedDay?:number;periodFrom?:number;cared?:string;seen?:boolean;upDay?:boolean};
 export type DailyActor={id:string;/** Routine and bonds are by character. */ who:string;cell:Point;speed?:number;/** Walking skill: above 1 is faster. */ boost?:number;
   /** Has no order and may act on its own. */ free:boolean;/** Has an order from the player. */ ordered:boolean;
   /** Its own house; `comfort` is that of the bed in it, absent when there is none. */ home?:{cell:Point;building:string;comfort?:number};
   /** Routine anchor when there is no house: shelter or bed, else campfire, else where they stand. */
   base?:Point};
-export type DailyWorld={hour:number;day:number;weather:Weather;/** Heat wave today: swimming and shade weigh more. */ heat?:boolean;map:Scene;collision:Collision;occupied:ReadonlySet<string>;actors:readonly DailyActor[];
+export type DailyWorld={hour:number;day:number;weather:Weather;/** Heat wave today: swimming and shade weigh more. */ heat?:boolean;
+  /** Real milliseconds in a game day, for the walking budget of a period. Default: 24 minutes. */ dayLengthMs?:number;
+  map:Scene;collision:Collision;occupied:ReadonlySet<string>;actors:readonly DailyActor[];
   /** Things on the map anyone may sleep on, and how each is. Absent in a game without needs: people sleep where they stand. */ beds?():{cell:Point;comfort:number}[];
   /** Woke up on its own after sleeping on something. */ rested?(id:string,comfort:number):void;
   /** Content and upset change who it talks to and where it sits. */ feeling?(id:string):'content'|'upset'|undefined;
@@ -162,9 +164,11 @@ export class DailyLife{
         continue;
       }
       m.busy=false;if(m.slow)m.slow--;
+      if(!m.seen){m.seen=true;/* A game that starts in the morning starts awake: a late riser does not go straight to bed, only at night, tired, or a routine nap. */ if(w.hour>=6&&w.hour<12&&w.hour<r.wake)m.upDay=true;}
+      if(m.upDay&&!asleepAt(r,w.hour,a.who,w.day))m.upDay=false;
       if(m.awake&&!asleepAt(r,w.hour,a.who,w.day)){m.awake=false;m.label='';}
       if(!a.free){this.drop(a.id,m);m.balloon=undefined;m.asleep=false;continue;}
-      if(asleepAt(r,w.hour,a.who,w.day)){this.night(a,r,m,w);if(!this.warm(a,w))m.label+=' com frio';continue;}
+      if(asleepAt(r,w.hour,a.who,w.day)&&!m.upDay){this.night(a,r,m,w);if(!this.warm(a,w))m.label+=' com frio';continue;}
       if(m.asleep){m.asleep=false;this.drop(a.id,m);m.balloon=undefined;if(m.comfort!==undefined)w.rested?.(a.id,m.comfort);if(r.wakeSays?.length)this.say(m,'text',10,r.wakeSays[Math.floor(hash(a.id+this.n)*r.wakeSays.length)]);}
       if(w.weather!=='clear'&&r.rain!=='stay'){
         if(!m.rainy){m.rainy=true;this.drop(a.id,m);if(r.rainSays)this.say(m,'text',10,r.rainSays);
@@ -243,7 +247,7 @@ export class DailyLife{
   /** A cell to stand on for the first of these places that exists on the map.
    * `besideOnly` (chatting to it) keeps to its left or right on the same row: above
    * hides behind it, below hides it, and either way the talk cannot be seen. */
-  private pick(a:DailyActor,m:Mind,w:DailyWorld,places:readonly string[],apart:number,besideOnly=false):{cell:Point;target:Point}|undefined{
+  private pick(a:DailyActor,m:Mind,w:DailyWorld,places:readonly string[],apart:number,besideOnly=false):{cell:Point;target:Point;steps:number}|undefined{
     for(const place of places){
       // A campfire only draws those who live, or are, close to it.
       const fire=this.config.places[place]?.objectType==='campfire';
@@ -253,7 +257,8 @@ export class DailyLife{
         const target=targets[(start+i)%targets.length],d=1+apart;
         const sides=(besideOnly?[[-d,0],[d,0]]:[[0,d],[-d,0],[d,0],[0,-d],[-d,d],[d,d]]).map(([dx,dy])=>({x:target.x+dx,y:target.y+dy}));
         const cell=[...(apart||besideOnly?[]:[target]),...sides].find(p=>p.x>=0&&p.y>=0&&p.x<w.map.width&&p.y<w.map.height&&w.collision.passable(p)&&!w.occupied.has(key(p)));
-        if(cell&&(key(cell)===key(a.cell)||findPath(a.cell,p=>p.x===cell.x&&p.y===cell.y,w.map.width,w.map.height,w.occupied,w.collision.canStep,true)))return {cell,target};
+        if(cell){const path=key(cell)===key(a.cell)?[]:findPath(a.cell,p=>p.x===cell.x&&p.y===cell.y,w.map.width,w.map.height,w.occupied,w.collision.canStep,true);
+          if(path)return {cell,target,steps:path.length};}
       }
     }
   }
@@ -262,9 +267,15 @@ export class DailyLife{
     return w.actors.filter(o=>o.id!==a.id&&!this.minds.get(o.id)?.asleep&&this.inRoutine(a,o.cell)&&want(o)).sort((x,y)=>near(a.cell,x.cell)-near(a.cell,y.cell))[0];
   }
   /** A free cell next to someone that can be walked to; chatting keeps to the sides. */
-  private beside(a:DailyActor,w:DailyWorld,target:Point,besideOnly=false){
-    return (besideOnly?[[-1,0],[1,0]]:[[-1,0],[1,0],[0,1],[0,-1]]).map(([dx,dy])=>({x:target.x+dx,y:target.y+dy}))
-      .find(p=>p.x>=0&&p.y>=0&&p.x<w.map.width&&p.y<w.map.height&&(key(p)===key(a.cell)||w.collision.passable(p)&&!w.occupied.has(key(p))&&!!findPath(a.cell,q=>q.x===p.x&&q.y===p.y,w.map.width,w.map.height,w.occupied,w.collision.canStep,true)));
+  private beside(a:DailyActor,w:DailyWorld,target:Point,besideOnly=false):{cell:Point;steps:number}|undefined{
+    for(const [dx,dy] of besideOnly?[[-1,0],[1,0]]:[[-1,0],[1,0],[0,1],[0,-1]]){
+      const p={x:target.x+dx,y:target.y+dy};
+      if(p.x<0||p.y<0||p.x>=w.map.width||p.y>=w.map.height)continue;
+      if(key(p)===key(a.cell))return {cell:p,steps:0};
+      if(!w.collision.passable(p)||w.occupied.has(key(p)))continue;
+      const path=findPath(a.cell,q=>q.x===p.x&&q.y===p.y,w.map.width,w.map.height,w.occupied,w.collision.canStep,true);
+      if(path)return {cell:p,steps:path.length};
+    }
   }
   private choose(a:DailyActor,r:DailyRoutine,m:Mind,w:DailyWorld){
     const period=periodAt(r,w.hour);m.periodFrom=period.from;
@@ -277,23 +288,57 @@ export class DailyLife{
       let theme=raw(1);for(let day=2;day<=w.day;day++){const next=raw(day);theme=next===theme?themes[(themes.indexOf(next)+1)%themes.length]:next;}
       list=list.filter(x=>!x.theme||x.theme===theme);
     }
-    // At most one productive block a day; upset or full stock turns it into plain life.
-    const canWork=(x:Activity)=>!x.produce||(m.producedDay!==w.day&&feeling!=='upset'&&!(x.produce.stockBelow!==undefined&&(w.stock?.(x.produce.item)??0)>=x.produce.stockBelow));
+    // At most one productive block a day; upset, full stock or a missing
+    // ingredient (`uses`, checked now, not on arrival) turns it into plain life.
+    const canWork=(x:Activity)=>!x.produce||(m.producedDay!==w.day&&feeling!=='upset'
+      &&!(x.produce.stockBelow!==undefined&&(w.stock?.(x.produce.item)??0)>=x.produce.stockBelow)
+      &&(!x.produce.uses||(w.stock?.(x.produce.uses.item)??0)>=x.produce.uses.count));
     if(list.some(x=>!canWork(x))&&list.some(canWork))list=list.filter(canWork);
-    const weightOf=(x:Activity)=>(x.weight??1)*(w.heat&&x.swim?3:1),total=list.reduce((s,x)=>s+weightOf(x),0);
-    let roll=hash(`${a.id}:act:${++m.turns}`)*total;
-    let act=list.find(x=>(roll-=weightOf(x))<0)??list[0];
-    if(!canWork(act))act={...act,label:act.instead??'Folga',produce:undefined};
-    if(m.next){act=m.next;m.next=undefined;}
-    else if(feeling==='upset'&&own?.upset)act=own.upset;
-    else if(feeling==='content'&&own?.content&&hash(`${a.id}:quirk:${m.turns}`)<.5)act=own.content;
+    ++m.turns;
+    // Walking budget: real seconds left in this period (and before bedtime).
+    const secPerHour=(w.dayLengthMs??24*60000)/24/1000;
+    const froms=[...new Set(r.periods.map(p=>p.from))].sort((x,y)=>x-y);
+    const nextFrom=froms.find(f=>f>w.hour)??froms[0]+24;
+    const toBed=(bedtime(r,a.who,w.day)-w.hour+24)%24;
+    const leftSec=Math.max(0,Math.min(nextFrom-w.hour,toBed||24))*secPerHour;
     // Only the upset keep to themselves: by the fire they sit away from the others.
-    const apart=feeling==='upset'?act.apart??(act.at.some(p=>this.config.places[p]?.objectType==='campfire')?2:0):0;
-    const who=act.seek?this.other(a,w):undefined,side=who&&this.beside(a,w,who.cell,!!act.chat);
-    const spot=side?{cell:side,target:who!.cell}:this.pick(a,m,w,act.at,apart,!!act.chat);
+    const apartOf=(x:Activity)=>feeling==='upset'?x.apart??(x.at.some(p=>this.config.places[p]?.objectType==='campfire')?2:0):0;
+    type Spot={cell:Point;target:Point;steps:number};
+    const spotOf=(x:Activity):Spot|undefined=>{
+      if(x.seek){const who=this.other(a,w),side=who&&this.beside(a,w,who.cell,!!x.chat);
+        return side?{cell:side.cell,target:who!.cell,steps:side.steps}:undefined;}
+      return x.at.length?this.pick(a,m,w,x.at,apartOf(x),!!x.chat):undefined;
+    };
+    // An activity only enters the draw with a place that exists, inside the
+    // routine radius, reachable by a real path, and near enough that the walk
+    // fits the period and the stay: nobody crosses the island for ten seconds,
+    // and a productive block must still finish before the period turns.
+    const evaluate=(x:Activity):{act:Activity;spot?:Spot;steps:number}|undefined=>{
+      if(!x.at.length&&!x.seek)return {act:x,steps:0};
+      const spot=spotOf(x);if(!spot)return undefined;
+      const walk=spot.steps*ticksPerStep(a.speed)*.3/(a.boost??1),stay=x.stay??12;
+      if(walk>30+2*stay)return undefined;
+      if(walk+(x.produce&&canWork(x)?stay:Math.min(stay,10))>leftSec)return undefined;
+      return {act:x,spot,steps:spot.steps};
+    };
+    // No reachable place: plain life near base, with an honest label.
+    const plain=(x:Activity):Activity=>({...x,label:x.instead??(x.produce?'Folga':'Passeando perto da base'),
+      at:[],seek:undefined,produce:undefined,meal:undefined,rest:undefined,chat:undefined,swim:undefined});
+    const candidates=list.map(evaluate).filter((c):c is NonNullable<typeof c>=>!!c);
+    // Distance weighs against a place: near the base wins over far away.
+    const weightOf=(c:{act:Activity;steps:number})=>(c.act.weight??1)*(w.heat&&c.act.swim?3:1)/(1+c.steps/12);
+    let chosen:{act:Activity;spot?:Spot;steps:number}|undefined;
+    if(candidates.length){
+      let roll=hash(`${a.id}:act:${m.turns}`)*candidates.reduce((s,c)=>s+weightOf(c),0);
+      chosen=candidates.find(c=>(roll-=weightOf(c))<0)??candidates[0];
+    }
+    let act=chosen?.act??plain(list[0]),spot=chosen?.spot;
+    if(!canWork(act))act={...act,label:act.instead??'Folga',produce:undefined};
+    const override=m.next??(feeling==='upset'?own?.upset:feeling==='content'&&own?.content&&hash(`${a.id}:quirk:${m.turns}`)<.5?own.content:undefined);
+    if(override){m.next=undefined;const got=evaluate(override);
+      act=got?.act??plain(override);spot=got?.spot;
+      if(!canWork(act))act={...act,label:act.instead??'Folga',produce:undefined};}
     let goal=spot?.cell;
-    // A productive block whose place is outside the routine radius becomes plain life near base.
-    if(!spot&&act.produce)act={...act,label:act.instead??'Folga',produce:undefined};
     for(let i=0;!goal&&i<8;i++){
       const p={x:a.cell.x+Math.floor(hash(`${a.id}:x:${m.turns}:${i}`)*13)-6,y:a.cell.y+Math.floor(hash(`${a.id}:y:${m.turns}:${i}`)*13)-6};
       if(p.x>=0&&p.y>=0&&p.x<w.map.width&&p.y<w.map.height&&this.inRoutine(a,p)&&w.collision.passable(p)&&!w.occupied.has(key(p)))goal=p;
@@ -306,8 +351,8 @@ export class DailyLife{
     if(feeling!==m.felt){m.felt=feeling;if(r.quirks?.content||r.quirks?.upset)m.act=undefined;}
     if(r.quirks?.hungry&&this.n-(m.nagged??-1e9)>Math.round(240*SECOND)){
       const who=this.other(a,w,o=>!!w.hungry?.(o.id));
-      if(who){m.nagged=this.n;const cell=this.beside(a,w,who.cell);
-        if(cell){m.act={label:'Vendo quem está com fome',at:[],stay:8,says:[r.quirks.hungry]};m.goal=cell;m.target=who.cell;m.path=undefined;m.left=undefined;m.half=undefined;}}
+      if(who){m.nagged=this.n;const side=this.beside(a,w,who.cell);
+        if(side){m.act={label:'Vendo quem está com fome',at:[],stay:8,says:[r.quirks.hungry]};m.goal=side.cell;m.target=who.cell;m.path=undefined;m.left=undefined;m.half=undefined;}}
     }
     // Late for a block: skip it and enter the current one, never catch up.
     if(m.act&&m.periodFrom!==undefined&&periodAt(r,w.hour).from!==m.periodFrom){m.act=undefined;m.goal=m.target=undefined;m.path=undefined;m.left=undefined;m.chatAt=undefined;}

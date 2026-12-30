@@ -5,11 +5,11 @@ import {yardPicture,roomPicture,roomView,piece,turned,rugArt,paintArt,hasArt,art
 import {COLORS,FREE_COLORS,LEVELS,ROOMS,itemOf,modelFile,placeProblem,furnitureAt,roomAt,wallRoom,paintAt} from '../core/houses.ts';
 import type {House,HouseAction,HouseCatalog,Item,Surface} from '../core/houses.ts';
 import {isHomeBin,homeBinContent} from '../core/waste.ts';
-export type HouseOccupant={name:string;portrait?:string;sprite?:{image:string;width:number;height:number;frame:{x:number;y:number;w:number;h:number};flip?:boolean}};
+export type HouseOccupant={id:string;name:string;asleep?:boolean;portrait?:string;sprite?:{image:string;width:number;height:number;frame:{x:number;y:number;w:number;h:number};flip?:boolean}};
 export type HouseHost={/** House models with this game's prices. */ catalog:()=>HouseCatalog;view:(id:string)=>{house:House;stock:Record<string,number>;unlocked:string[];occupants?:HouseOccupant[]};act:(id:string,action:HouseAction)=>void;
   /** Keeps the house as it is; the returned call brings it back. */ snapshot:(id:string)=>()=>void;
   /** House items held, by id. */ stock:()=>Record<string,number>;buy:(item:string)=>void;demolish:(id:string)=>void;
-  coins:()=>number;people:()=>{id:string;name:string}[];/** Who already has a house. */ housed:()=>string[];/** In the lower half of the map, where the decoration bar would cover it. */ low:(id:string)=>boolean};
+  coins:()=>number;pickResident?:(id:string)=>void;people:()=>{id:string;name:string}[];/** Who already has a house. */ housed:()=>string[];/** In the lower half of the map, where the decoration bar would cover it. */ low:(id:string)=>boolean};
 let part:'wall'|'roof'|'door'|'window'|'yard'='wall',holding='',note='',ask:''|'who'|'demolish'='',chosen='';
 export const houseState=(host:HouseHost,id:string)=>{const v=host.view(id);return JSON.stringify([part,holding,note,ask,chosen,!!restore,tab,filter,tool,chosenPaint,holdDir,picked,moving,artVersion,host.coins(),v.house,v.stock,v.unlocked,(v.occupants??[]).map(o=>[o.name,o.sprite?.frame,o.sprite?.flip])]);};
 export const openHouse=()=>{part='wall';holding='';note='';ask='';chosen='';restore=undefined;tab='items';filter='Todos';tool='brush';holdDir=0;picked=-1;moving=-1;};
@@ -137,11 +137,10 @@ export function roomWindow(host:HouseHost,id:string,back:()=>void,redraw:()=>voi
   // Whoever is really inside the house stands in the room, like in a tent;
   // leaving takes them out on the next render, back to the world outside.
   (occupants??[]).forEach((o,i,all)=>{
-    const left=`calc(50% + ${(i-(all.length-1)/2)*76}px)`;
-    if(o.sprite){const f=o.sprite.frame,h=132,w=Math.max(44,Math.round(h*f.w/f.h)),k=h/f.h;
-      board.append(el('div',{className:'gh-shelter-occupant',title:o.name,role:'img','aria-label':o.name,style:`left:${left};width:${w}px;height:${h}px;background-image:url(${o.sprite.image});background-size:${o.sprite.width*k}px ${o.sprite.height*k}px;background-position:${-f.x*k}px ${-f.y*k}px;transform:translateX(-50%)${o.sprite.flip?' scaleX(-1)':''}`}));}
-    else board.append(o.portrait?el('img',{src:o.portrait,alt:o.name,title:o.name,className:'gh-shelter-occupant portrait',style:`left:${left}`})
-      :el('span',{className:'gh-shelter-occupant name',style:`left:${left}`},o.name));
+    const left=`calc(50% + ${(i-(all.length-1)/2)*64}px)`,pick=()=>host.pickResident?.(o.id);
+    if(o.sprite){const f=o.sprite.frame,h=o.asleep?72:88,w=Math.max(36,Math.round(h*f.w/f.h)),k=h/f.h;
+      const b=button('gh-shelter-occupant'+(o.asleep?' asleep':''),o.name,pick,el('span',{className:'gh-occupant-art',style:`width:${w}px;height:${h}px;background-image:url(${o.sprite.image});background-size:${o.sprite.width*k}px ${o.sprite.height*k}px;background-position:${-f.x*k}px ${-f.y*k}px;transform:${o.sprite.flip?'scaleX(-1)':'none'}`}));b.style.left=left;board.append(b);}
+    else{const b=button('gh-shelter-occupant'+(o.asleep?' asleep':''),o.name,pick,o.portrait?el('img',{src:o.portrait,alt:o.name,className:'gh-occupant-art portrait'}):span('',o.name));b.style.left=left;board.append(b);}
   });
   const chosen=editing&&!painting&&!carried?house.furniture[picked]:undefined,chosenItem=chosen&&itemOf(chosen.item,items);
   if(chosen&&chosenItem){

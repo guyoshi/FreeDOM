@@ -191,3 +191,43 @@ test('late for a block skips to the current period, meal and rest care once',asy
   assert.equal(life.view('noah')!.label,'Almoçando','does not finish the missed block first');
   assert.deepEqual(cared,['meal']);
 });
+
+test('routine only draws places that exist, are reachable and fit the walk',async()=>{
+  const {DailyLife}=await import('../packages/core/daily.ts');
+  const world=(activities:unknown[],spots:Record<string,{x:number;y:number}[]>,hour=8,stock:Record<string,number>={},id='lino')=>{
+    const cell={x:2,y:10};
+    const life=new DailyLife({places:{rio:{shore:true},banco:{objectType:'tag-banco'},serraria:{building:'serraria'}},
+      routines:{lina:routine({periods:[{from:6,activities:activities as never},{from:12,activities:[{label:'Almoço',at:['banco'],stay:5}]}]})}} as never);
+    const w={hour,day:1,weather:'clear',map:{width:80,height:20},occupied:new Set<string>(),
+      collision:{passable:()=>true,canStep:()=>true},actors:[{id,who:'lina',cell,speed:2,free:true,ordered:false}],
+      spots:(name:string)=>spots[name]??[],bond:()=>'conhecido',stock:(item:string)=>stock[item]??0,produce:()=>true,
+      move:(_id:string,to:{x:number;y:number})=>{cell.x=to.x;cell.y=to.y;return true;},face(){},sleeping(){},woke(){},cheer(){}} as never;
+    life.tick(w);return life.view(id)!.label;
+  };
+  // River far outside the routine radius never wins, however heavy its weight.
+  assert.equal(world([{label:'No rio',at:['rio'],stay:30,weight:100},{label:'No banco',at:['banco'],stay:30}],
+    {rio:[{x:70,y:10}],banco:[{x:5,y:10}]}),'No banco');
+  // A building that is not finished yet has no spot: it is not drawn.
+  assert.equal(world([{label:'Na serraria',at:['serraria'],stay:30,weight:100},{label:'No banco',at:['banco'],stay:30}],
+    {serraria:[],banco:[{x:5,y:10}]}),'No banco');
+  assert.equal(world([{label:'Na serraria',at:['serraria'],stay:30}],{serraria:[{x:6,y:10}]}),'Na serraria');
+  // Nothing reachable: honest stroll near base, not the missing place's label.
+  assert.equal(world([{label:'Na serraria',at:['serraria'],stay:30}],{serraria:[]}),'Passeando perto da base');
+  // End of the period: no time to walk far and still do something there.
+  assert.equal(world([{label:'No rio',at:['rio'],stay:30,weight:100},{label:'No banco',at:['banco'],stay:5}],
+    {rio:[{x:30,y:10}],banco:[{x:4,y:10}]},11.85),'No banco');
+  // Missing ingredient is checked before choosing, not on arrival.
+  assert.equal(world([{label:'Fazendo corda',at:['serraria'],stay:30,weight:100,produce:{item:'corda',count:1,uses:{item:'fibra',count:2}},instead:'Folga'},
+    {label:'No banco',at:['banco'],stay:30}],{serraria:[{x:6,y:10}],banco:[{x:5,y:10}]},8,{fibra:0}),'No banco');
+  assert.equal(world([{label:'Fazendo corda',at:['serraria'],stay:30,produce:{item:'corda',count:1,uses:{item:'fibra',count:2}},instead:'Folga'}],
+    {serraria:[{x:6,y:10}]},8,{fibra:2}),'Fazendo corda');
+  // Equal weight: the place near the base wins most draws over the far one.
+  let near=0;for(let i=0;i<40;i++)
+    if(world([{label:'No rio',at:['rio'],stay:60},{label:'No banco',at:['banco'],stay:60}],
+      {rio:[{x:40,y:10}],banco:[{x:4,y:10}]},8,{},'m'+i)==='No banco')near++;
+  assert.ok(near>25,'near wins most: '+near+'/40');
+});
+test('a morning start does not send a late riser straight to bed',()=>{
+  const g=make(8,{wake:9,sleep:1,periods:[{from:6,activities:[{label:'Passeando',at:[]}]}]});
+  run(g,200);assert.ok(g.characters().every(c=>c.balloon?.kind!=='sleep'));assert.ok(!/Dormindo|Indo dormir/.test(g.characters()[0].label));
+});
