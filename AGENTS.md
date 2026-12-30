@@ -35,6 +35,9 @@ Todo personagem criado ou editado por uma IA precisa sair com `profile` preenchi
 - `favorite`, `liked` e `disliked`: ids que existem em `economy.items`.
 Cada personagem é excêntrico e diferente dos outros (rabugento, lunático, animado…): não repetir personalidade, manias, favorito nem o que menos gosta. Catálogo e gostos: `Projects/island-demo/docs/CATALOGO.md`.
 
+### Conjunto completo de sprites de moradores (regra do criador, 30/12/2026)
+Ao receber um pedido para criar um morador novo, entregar automaticamente todo o conjunto visual já existente nos moradores de referência do jogo, sem exigir pedidos separados. Conferir os PNGs/atlas e o catálogo `Projects/<id>/docs/ASSETS.md` antes de gerar. Para island-demo o conjunto mínimo inclui retrato, caminhada/parado em quatro direções, trabalho (golpe, mão vazia para ferramenta sobreposta), coleta (abaixar/levantar), dormir, comer, acenar/comemorar, sentar e tristeza/cansaço; incluir também as poses auxiliares adotadas no catálogo vigente. Preservar proporção, escala, paleta, roupa, pivô, transparência e anatomia da espécie. Ferramentas, itens, pratos e efeitos como Zzz são camadas reutilizáveis, não cópias para cada combinação. Arte nova só é integrada depois de validação visual e técnica e aprovação; atualizar o inventário de assets e não declarar animações integradas/testadas se apenas o PNG existir.
+
 ## Proibições arquiteturais
 - Não escrever uma versão de câmera, diálogo, modal, movimentação, tarefa, evento ou transição para cada cena.
 - Não usar código personalizado em um evento para contornar o catálogo. Novas capacidades entram no módulo reutilizável. Efeito visual pedido que o catálogo não faz: módulo em packages/extensions (docs/EVENTS.md, "Efeitos sob medida"), chamado por `custom.run`.
