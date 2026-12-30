@@ -9,7 +9,8 @@ export type HouseOccupant={id:string;name:string;asleep?:boolean;portrait?:strin
 export type HouseHost={/** House models with this game's prices. */ catalog:()=>HouseCatalog;view:(id:string)=>{house:House;stock:Record<string,number>;unlocked:string[];occupants?:HouseOccupant[]};act:(id:string,action:HouseAction)=>void;
   /** Keeps the house as it is; the returned call brings it back. */ snapshot:(id:string)=>()=>void;
   /** House items held, by id. */ stock:()=>Record<string,number>;buy:(item:string)=>void;demolish:(id:string)=>void;
-  coins:()=>number;pickResident?:(id:string)=>void;people:()=>{id:string;name:string}[];/** Who already has a house. */ housed:()=>string[];/** In the lower half of the map, where the decoration bar would cover it. */ low:(id:string)=>boolean};
+  coins:()=>number;pickResident?:(id:string)=>void;people:()=>{id:string;name:string}[];/** Who already has a house. */ housed:()=>string[];/** In the lower half of the map, where the decoration bar would cover it. */ low:(id:string)=>boolean;
+  /** Whether the player has already got this material at least once: models made of it only show up then. */ knows?:(item:string)=>boolean};
 let part:'wall'|'roof'|'door'|'window'|'yard'='wall',holding='',note='',ask:''|'who'|'demolish'='',chosen='';
 export const houseState=(host:HouseHost,id:string)=>{const v=host.view(id);return JSON.stringify([part,holding,note,ask,chosen,!!restore,tab,filter,tool,chosenPaint,holdDir,picked,moving,artVersion,host.coins(),v.house,v.stock,v.unlocked,(v.occupants??[]).map(o=>[o.name,o.sprite?.frame,o.sprite?.flip])]);};
 export const openHouse=()=>{part='wall';holding='';note='';ask='';chosen='';restore=undefined;tab='items';filter='Todos';tool='brush';holdDir=0;picked=-1;moving=-1;};
@@ -60,13 +61,13 @@ export function houseWindow(host:HouseHost,id:string,close:()=>void,redraw:()=>v
     panel=[
       div('gh-opts',...PARTS.map(([k,label])=>opt('part'+k,label,part===k,()=>{part=k;note='';redraw();}))),
       ...(extraList.length?[div('gh-opts',...extraList.map(e=>opt('extra'+e.id,e.name,(house.extras??[]).includes(e.id),()=>act({type:'extra',id:e.id}))))]:[]),
-      div('gh-opts',...catalog.choices[part].filter(c=>!c.needsArt||hasArt(modelFile(part,c.id))).map(c=>{const cost=c.uses?` · ${c.uses.count} ${c.uses.item}`:c.price&&!unlocked.includes(part+':'+c.id)?` · ${c.price} moedas`:'';
+      div('gh-opts',...catalog.choices[part].filter(c=>(!c.needsArt||hasArt(modelFile(part,c.id)))&&!(c.uses&&host.knows&&!host.knows(c.uses.item))).map(c=>{const cost=c.uses?` · ${c.uses.count} ${c.uses.item}`:c.price&&!unlocked.includes(part+':'+c.id)?` · ${c.price} moedas`:'';
         return opt(part+c.id,c.name+cost,house[part]===c.id,()=>act({type:'choose',part,id:c.id}));})),
       ...(colorPart?[div('gh-opts',...COLORS.map(([n,h],at)=>swatch(n,h,at))),...(catalog.colorPrice?[span('gh-house-note',`Cor com cadeado: ${catalog.colorPrice} moedas, uma vez só.`)]:[])]:[]),
       div('gh-house-go',opt('enter','Entrar',true,()=>go('room')),opt('yard','Decorar fora',true,()=>go('yard')))];
   }
   const next=catalog.upgrade(house.level);
-  const cost=next?[next.coins?`${next.coins} moedas`:'',next.uses?`${next.uses.count} ${next.uses.item}`:''].filter(Boolean).join(' e '):'';
+  const cost=next?[next.coins?`${next.coins} moedas`:'',next.uses?`${next.uses.count} ${next.uses.item}`:'',next.trust?`${next.trust} corações de confiança`:''].filter(Boolean).join(' e '):'';
   const picture=yardPicture(house);picture.className='gh-house-view';
   const win=windowBox(owner?'Casa de '+owner.name:'Casa sem morador',close,note,
     div('gh-house',picture,div('gh-house-panel',...panel)),

@@ -62,6 +62,10 @@ export const dailySchema=z.strictObject({places:z.record(id,placeSchema),routine
   presents:z.record(id,z.array(z.strictObject({item:id,count:int.min(1).max(99)})).min(1).max(30)).optional(),
   /** How each one hands it over, in turns; {item} is the present. */
   presentSays:z.record(id,z.array(z.string().min(1).max(200)).min(1).max(12)).optional(),
+  /** A personal present for each new heart of trust with a resident, once each; `heart` is 1 to 5. */
+  heartGifts:z.record(id,z.array(z.strictObject({heart:int.min(1).max(5),item:id,count:int.min(1).max(99)})).max(5)).optional(),
+  /** What each one says while handing over the present of a new heart; {item} is the present. */
+  heartSays:z.record(id,z.string().min(1).max(200)).optional(),
   /** Conversations with choices, one a day each. */ talks:z.array(talkTreeSchema).max(2000).optional(),
   /** Little things residents do for one another. */ scenes:scenesSchema.optional(),
   /** Presents nobody wants. */ gifts:z.strictObject({junk:z.array(id).max(60).optional(),dull:z.array(id).max(60).optional()}).optional(),

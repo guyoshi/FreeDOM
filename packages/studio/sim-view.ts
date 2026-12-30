@@ -1580,7 +1580,7 @@ export function simView(app:App):Node[]{
         return {...g.houseView(id),occupants};},act:(id,action)=>{game!.houseAct(id,action);sounds.play('colocar');update();const owner=game!.takeHouseCutscene();if(owner)void houseCutscene(owner);},
         snapshot:id=>{const back=game!.houseSnapshot(id);return ()=>{back();update();};},
         stock:()=>game!.houseStock,buy:item=>{game!.buyForHouse(item);sounds.play('coletar');update();},demolish:id=>{game!.demolishHouse(id);sounds.play('colocar');update();},housed:()=>game!.housed(),low:id=>(game!.houseList().find(h=>h.id===id)?.y??0)>game!.map.height/2,
-        coins:()=>game!.store?.money[economy.currencies[0]?.id??'']??0,people:()=>game!.characters().map(c=>({id:c.id,name:c.name}))},
+        coins:()=>game!.store?.money[economy.currencies[0]?.id??'']??0,people:()=>game!.characters().map(c=>({id:c.id,name:c.name})),knows:item=>game!.knownItem(item)},
       build:economy.buildings?.length||economy.items.some(i=>i.piece)?{
         ...fenceHost(),
         stock:(item,carried)=>{const g=game!,store=g.store!;return (store.inventory[item]??0)+(store.warehouse[item]??0)+(carried?Object.values(g.sim.state().agents).reduce((n,a)=>n+(a.inventory[item]??0),0):0);},

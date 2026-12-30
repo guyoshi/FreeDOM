@@ -117,8 +117,8 @@ export const houseRulesSchema=z.strictObject({
   materials:z.record(z.string(),useSchema).optional(),
   /** Coins to unlock each colour beyond the free ones. */
   colorPrice:amount.optional(),
-  /** Cost of each level after the first, in order. */
-  upgrades:z.array(z.strictObject({coins:amount,uses:useSchema.optional()})).max(8).optional(),
+  /** Cost of each level after the first, in order. `trust`: hearts of trust with the owner the player needs (1 to 5). */
+  upgrades:z.array(z.strictObject({coins:amount,uses:useSchema.optional(),trust:z.number().int().min(1).max(5).optional()})).max(8).optional(),
   /** House items a new game starts with. */
   stock:z.record(z.string(),z.number().int().min(0).max(1000)).optional()
 });
@@ -152,7 +152,7 @@ export function houseCatalog(rules:HouseRules={}){
     /** A wall paper or floor is bought once; painting with it is free. What rooms start with costs nothing. */
     paintPrice:(surface:Surface,id:string)=>id===PAINTS[surface][0].id||id==='azulejo'?0:rules.prices?.['paint:'+surface+':'+id]??paints[surface].find(p=>p.id===id)?.price??0,
     /** What it takes to leave this level; nothing when it is the last one. */
-    upgrade:(level:number):{coins:number;uses?:Use}|undefined=>level<LEVELS.length?rules.upgrades?.[level-1]??{coins:0}:undefined,
+    upgrade:(level:number):{coins:number;uses?:Use;trust?:number}|undefined=>level<LEVELS.length?rules.upgrades?.[level-1]??{coins:0}:undefined,
     stock:rules.stock??{}
   };
 }
@@ -178,8 +178,9 @@ export const noHouses=(stock:Record<string,number>={}):Houses=>({unlocked:[],sto
 const BATH_KIT=[{item:'chuveiro',x:11,y:8},{item:'pia_banheiro',x:12,y:8},{item:'vaso_sanitario',x:13,y:8}];
 const KIT=[...BATH_KIT,{item:'cama_simples',x:5,y:8},{item:'mesa_pequena',x:10,y:11}];
 export const newHouse=():House=>({level:1,plan:2,kit:KIT.map(s=>s.item),wall:'madeira',roof:'palha',door:'simples',window:'quadrada',yard:'terra',wallColor:'madeira',roofColor:'amarelo',doorColor:'vermelho',windowColor:'creme',decor:[],furniture:KIT.map(s=>({...s}))});
-/** Coins and materials of the game. */
-export type Wallet={coins:(currency?:string)=>number;pay:(coins:number,currency?:string)=>void;material:(item:string)=>number;spend:(item:string,count:number)=>void};
+/** Coins and materials of the game; `knows` tells whether the player ever got a material, `heart` the
+ * hearts of trust with a resident (0 to 5). Games may leave them out. */
+export type Wallet={coins:(currency?:string)=>number;pay:(coins:number,currency?:string)=>void;material:(item:string)=>number;spend:(item:string,count:number)=>void;knows?:(item:string)=>boolean;heart?:(resident:string)=>number};
 export type HouseAction=
   |{type:'owner';owner:string}|{type:'choose';part:keyof typeof CHOICES;id:string}|{type:'extra';id:string}
   |{type:'color';part:'wallColor'|'roofColor'|'doorColor'|'windowColor';id:string}
@@ -297,6 +298,8 @@ export function actHouse(houses:Houses,id:string,action:HouseAction,wallet:Walle
   }else if(action.type==='choose'){
     const c=catalog.choices[action.part].find(c=>c.id===action.id);if(!c)throw Error('Opção desconhecida.');
     if(house[action.part]===c.id)return;
+    // A model made of a material only shows up once the player has got that material for the first time.
+    if(c.uses&&wallet.knows&&!wallet.knows(c.uses.item))throw Error('Ainda não conseguiu '+c.uses.item+'.');
     unlock(action.part+':'+c.id,c.price??0);if(c.uses)charge(0,c.uses);
     house[action.part]=c.id;
   }else if(action.type==='extra'){
@@ -357,6 +360,12 @@ export function actHouse(houses:Houses,id:string,action:HouseAction,wallet:Walle
     list.splice(found.i,1);houses.stock[found.s.item]=(houses.stock[found.s.item]??0)+1;
   }else{
     const next=catalog.upgrade(house.level);if(!next)throw Error('A casa já está no nível máximo.');
+    // A better house asks for the resident's trust as well.
+    if(next.trust){
+      if(!house.owner)throw Error('A casa precisa de um morador para melhorar.');
+      const hearts=wallet.heart?.(house.owner)??0;
+      if(hearts<next.trust)throw Error(`Falta amizade: ${hearts} de ${next.trust} corações.`);
+    }
     // Check the bin before charging; a refused upgrade must not take money or resources.
     const free=freeCells(house.level+1);
     if(house.furniture.some(s=>isHomeBin(s.item)&&homeBinContent(house,s.x,s.y)>0&&free.some(p=>same(p,s))))throw Error('Esvazie a lixeira antes de melhorar a casa.');

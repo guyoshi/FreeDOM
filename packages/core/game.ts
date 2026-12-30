@@ -699,14 +699,35 @@ export class Game{
     this.sim.setState(who.a.id,'p',gift.item+'|'+gift.count);this.sim.setState(who.a.id,'p_made',String(w.day));
     this.daily!.express(who.a.id,'🎁 Tenho uma coisa pra você!');
   }
+  /** A resident whose trust reached a new heart hands over its own present, once for each heart. */
+  private heartGift(w:DailyWorld){
+    const lists=this.project.daily?.heartGifts;if(!lists||!this.store)return;
+    for(const a of w.actors){
+      const list=lists[a.who];if(!list?.length||this.daily!.view(a.id)?.asleep)continue;
+      const s=this.sim.statesOf(a.id)??{};if(s.p)continue;
+      const hearts=this.trustHearts(a.id),given=Number(s.h_g??0);
+      const next=list.filter(g=>g.heart>given&&g.heart<=hearts).sort((x,y)=>x.heart-y.heart)[0];if(!next)continue;
+      this.sim.setState(a.id,'p',next.item+'|'+(next.count??1));this.sim.setState(a.id,'p_heart',String(next.heart));
+      this.daily!.express(a.id,'🎁');
+    }
+  }
+  /** Hearts of trust between the player and a resident, from 0 to 5. */
+  trustHearts(id:string){return Math.round((this.sim.condition(id)?.trust??0)*5);}
+  /** Whether the community has already got this item at least once. */
+  knownItem(item:string){return !!this.collection['item:'+item];}
   /** Hands over what is waiting; returns what the resident says with it. */
   takePresent(id:string):{speaker:string;line:string}|undefined{
     const s=this.sim.statesOf(id);if(!s?.p||!this.store)return;
     const [item,n]=s.p.split('|'),count=Number(n),bag=this.store.inventory,full=!bag[item]&&Object.keys(bag).length>=this.inventorySlots(),into=full?this.store.warehouse:bag;
     into[item]=(into[item]??0)+count;
-    this.sim.setState(id,'p','');this.sim.setState(id,'p_day',String(this.changes.day));this.sim.setState(id,'p_turn',String(Number(s.p_turn??0)+1));
-    const all=this.project.daily?.presentSays,says=all?.[this.modelOf(id)?.id??id]??all?.todos??['Tenho uma coisa pra te dar: {item}.'];
-    const line=says[Number(s.p_turn??0)%says.length].replace('{item}','[icon='+item+'] '+count+' × '+this.itemName(item));
+    // The present of a new heart is remembered apart from the everyday one.
+    const heart=s.p_heart;this.sim.setState(id,'p','');
+    if(heart){this.sim.setState(id,'h_g',heart);this.sim.setState(id,'p_heart','');}
+    else{this.sim.setState(id,'p_day',String(this.changes.day));this.sim.setState(id,'p_turn',String(Number(s.p_turn??0)+1));}
+    const model=this.modelOf(id)?.id??id,gave='[icon='+item+'] '+count+' × '+this.itemName(item);
+    const heartLine=heart?this.project.daily?.heartSays?.[model]:undefined;
+    const all=this.project.daily?.presentSays,says=all?.[model]??all?.todos??['Tenho uma coisa pra te dar: {item}.'];
+    const line=(heartLine??says[Number(s.p_turn??0)%says.length]).replace('{item}',gave);
     return {speaker:this.residentName(id),line:line+(full?' Guardei no Armazém.':'')};
   }
   /** One new request a day on the island, three open at most. */
@@ -1368,7 +1389,7 @@ export class Game{
       }else if(value<UPSET&&before>=UPSET){word('💢','upset');this.sim.setState(a.id,'k_upset','1');}
     }
     this.sim.doing.clear();
-    this.ask(w);this.offerPresent(w);
+    this.heartGift(w);this.ask(w);this.offerPresent(w);
   }
   private moods=new Map<string,number>();private moodCues:{id:string;whistle?:string}[]=[];
   /** Who just became content, for the sound of it. Each is given once. */
@@ -2260,7 +2281,8 @@ export class Game{
     }
     actHouse(this.houses,id,action,{coins:c=>store.money[c??currency]??0,pay:(n,c)=>{store.money[c??currency]-=n;},
       material:item=>(store.inventory[item]??0)+(store.warehouse[item]??0),
-      spend:(item,count)=>{const mine=Math.min(count,store.inventory[item]??0);store.inventory[item]=(store.inventory[item]??0)-mine;if(count>mine)store.warehouse[item]-=count-mine;}},catalog);
+      spend:(item,count)=>{const mine=Math.min(count,store.inventory[item]??0);store.inventory[item]=(store.inventory[item]??0)-mine;if(count>mine)store.warehouse[item]-=count-mine;},
+      knows:item=>this.knownItem(item),heart:resident=>this.trustHearts(resident)},catalog);
     // A resident just got this house: the adapter plays the short "new house" scene, once.
     if(action.type==='owner'&&action.owner)this.houseCutscene=action.owner;
     this.remap();
