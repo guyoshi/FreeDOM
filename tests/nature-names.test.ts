@@ -14,3 +14,20 @@ test('a game names its own hives and anthills',()=>{
 test('without names the usual ones apply',()=>{
   assert.deepEqual(natureDawn('s',natureSchema.parse(base),newNature(),[],1,ground).map(p=>p.prop).sort(),['colmeia-mel','formiga-p']);
 });
+test('a hive hangs in its tree, and a fallen dry hive never fills and vanishes after a long while',()=>{
+  const rules=natureSchema.parse(base),state=newNature();
+  let list=natureDawn('s',rules,state,[],1,ground);
+  const hive=list.find(p=>p.prop==='colmeia-mel')!;
+  assert.equal(hive.x,1);assert.equal(hive.y,1);assert.ok((hive.dy??0)<-1,'hanging in the canopy, not on the ground');
+  assert.equal(state.tree['1,1'],'a');
+  // Tree felled with honey: fallen hive keeps its honey until picked, then dry, never refills.
+  list=list.map(p=>p===hive?{id:p.id,pack:p.pack,prop:'colmeia-caida',x:2,y:2}:p);state.born['2,2']=2;delete state.tree['1,1'];
+  list=natureDawn('s',rules,state,list,3,ground);
+  assert.ok(list.some(p=>p.prop==='colmeia-caida'),'honey stays on the ground');
+  list=list.map(p=>p.prop==='colmeia-caida'?{...p,prop:'colmeia-seca'}:p);state.born['2,2']=3;
+  for(let day=4;day<=9;day++){list=natureDawn('s',rules,state,list,day,ground);
+    assert.ok(!list.some(p=>p.prop==='colmeia-mel'&&p.x===2),'dry hive never fills again');
+    assert.ok(list.some(p=>p.prop==='colmeia-seca'),'still there after a while');}
+  list=natureDawn('s',rules,state,list,10,ground);
+  assert.ok(!list.some(p=>p.prop==='colmeia-seca'),'gone after a long while');
+});

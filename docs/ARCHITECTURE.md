@@ -42,6 +42,7 @@ A CLI é o primeiro acesso da IA. MCP futuro apenas expõe as mesmas funções, 
 | Primeiros passos orgânicos | docs/FIRST_STEPS.md, packages/core/first-steps.ts |
 | Rotinas diárias e bloco produtivo | docs/DAILY_ROUTINES.md, packages/core/daily.ts |
 | Clima, estações e onda de calor | docs/WEATHER.md, packages/core/weather.ts |
+| Natureza: ninhos, colmeias, formigueiros | docs/NATURE.md, packages/core/nature.ts |
 | Nadar (planejado) | docs/SWIMMING.md, packages/core/daily.ts |
 
 ## Formato universal v1 (protótipo)

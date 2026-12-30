@@ -157,13 +157,13 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   else if(ground&&!split)ground.paint(g);
   else if(!view)drawGround(g,project,s,packImage,performance.now(),s.hiddenLayers);
   // Flat decorations (flowers) lie on the floor, under everything that stands.
-  const drawPackProp=(p:{id:string;pack:string;prop:string;x:number;y:number},alpha=1)=>{
+  const drawPackProp=(p:{id:string;pack:string;prop:string;x:number;y:number;dx?:number;dy?:number},alpha=1)=>{
     const pack=packs.get(p.pack),base=pack?.props.find(d=>d.id===p.prop),working=base?.workingProp&&options.actors?.some(a=>a.workTarget?.x===p.x&&a.workTarget.y===p.y&&(a.progress??0)>=.45);
     const dim=options.ambient??(options.lights?s.light?.ambient:undefined),dark=!!base?.night&&!!dim&&!options.far&&parseInt(dim.slice(1,3),16)<150;
     const def=(working?pack?.props.find(d=>d.id===base?.workingProp):dark?pack?.props.find(d=>d.id===base?.night):undefined)??base,image=pack?.images.find(im=>im.id===def?.image);
     if(!pack||!def||!image||options.far&&!def.solid)return;
     const img=packImage(image.src);if(!img)return;
-    const ts=pack.tileSize,frame=propFrame(def,performance.now()),{left,top,w:dw,h:dh}=propDrawBounds(def,p.x,p.y);
+    const ts=pack.tileSize,frame=propFrame(def,performance.now()),{left,top,w:dw,h:dh}=propDrawBounds(def,p.x+(p.dx??0),p.y+(p.dy??0));
     const hit=options.actors?.find(a=>a.workVisual?.reaction==='shake'&&a.workTarget?.x===p.x&&a.workTarget.y===p.y);
     if(listed){
       // Tall grass leans in the breeze and is pushed about by whoever goes through it.
@@ -178,7 +178,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       const rides=def.float&&options.wind!==undefined,bob=rides?Math.sin(now/700+p.x*1.7)*(.035+options.wind!*.05)*t:0;
       if(rides)bend+=Math.sin(now/940+p.y)*(.012+options.wind!*.025);
       const turned=bend?{angle:bend,pivot:[(left+dw/2)*t,(p.y+(rides?.5:1))*t] as const}:{};
-      const key='p:'+p.id+'@'+p.x+','+p.y,band:Band=def.ground?'flat':def.over?'over':'standing',depth=(p.y+1)*t;
+      const key='p:'+p.id+'@'+p.x+','+p.y+','+(p.dx??0)+','+(p.dy??0),band:Band=def.ground?'flat':def.over||p.dy!==undefined?'over':'standing',depth=(p.y+(p.dy??0)+1)*t;
       // A tree rooted outside the fog keeps its canopy over it; rooted inside, the fog hides it.
       const canopy=tree;
       // Tall things throw a soft shadow that turns with the sun.

@@ -36,7 +36,7 @@ import {dateOf} from './calendar.ts';
 import type {GameDate} from './calendar.ts';
 import {newStorm,stormTick} from './lightning.ts';
 import type {StormState} from './lightning.ts';
-import {newNature,natureStateSchema,natureDawn,natureRain,addPiece,hasNest,isHive,natureNames,wait,cellKey,antTrails as planAntTrails,claimAntTrail} from './nature.ts';
+import {newNature,natureStateSchema,natureDawn,natureRain,addPiece,hasNest,isHive,natureNames,wait,cellKey,HIVE_HANG,antTrails as planAntTrails,claimAntTrail} from './nature.ts';
 import type {NatureState} from './nature.ts';
 import type {Weather} from './weather.ts';
 import {findPath} from './pathfinding.ts';
@@ -79,7 +79,7 @@ import type {Mind,Behavior} from './behavior.ts';
 export type Direction='up'|'down'|'left'|'right';
 const delta:Record<Direction,Point>={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
 type SceneryProp=NonNullable<Scene['packProps']>[number];
-export type GameEvent=SimEvent|{type:'prop.transition';animation:'fall';source:SceneryProp;direction:-1|1}|{type:'startle';entityId:string}|{type:'nature.sting';entityId:string}|{type:'nature.swarm';entityId:string;at:Point}|{type:'nature.ants';at:Point}|{type:'nature.critter';at:Point}|{type:'region.entered';entityId:string;regionId:string;eventId?:string}|{type:'map.entered';mapId:string}
+export type GameEvent=SimEvent|{type:'prop.transition';animation:'fall';source:SceneryProp;direction:-1|1}|{type:'startle';entityId:string}|{type:'nature.sting';entityId:string}|{type:'nature.swarm';entityId:string;at:Point;/** True while the hive still hangs in its tree: the bees chase, then go home. False once the tree fell: they chase, then leave for good. */returns?:boolean}|{type:'nature.ants';at:Point}|{type:'nature.critter';at:Point}|{type:'region.entered';entityId:string;regionId:string;eventId?:string}|{type:'map.entered';mapId:string}
   |{type:'event.trigger';eventId:string;owner:string;trigger:'touch'|'auto'|'timer'}|{type:'gather.ended';entityId:string;reason:string}|{type:'level.up';level:number}
   /** A dish made for the first time. */
   |{type:'recipe.learned';entityId:string;recipe:string}
@@ -1394,7 +1394,7 @@ export class Game{
     const map=this.map,names=natureNames(this.project.settings?.nature),busy=new Set(this.sim.state().orders.flatMap(o=>o.input.kind==='interact'?[o.input.objectId]:[]));
     const trees=(map.packProps??[]).filter(p=>rules.props.includes(p.pack+':'+p.prop)&&
       // A tree holding a hive is spared: the hive would be left hanging in the air.
-      !(this.changesOf().addedProps??[]).some(h=>isHive(names,h.prop)&&h.x===p.x+1&&h.y===p.y+1)&&!busy.has('tag-p-'+p.id)&&Math.abs(p.x-near.x)<=14&&Math.abs(p.y-near.y)<=9)
+      !(this.changesOf().addedProps??[]).some(h=>isHive(names,h.prop)&&h.x===p.x&&h.y===p.y)&&!busy.has('tag-p-'+p.id)&&Math.abs(p.x-near.x)<=14&&Math.abs(p.y-near.y)<=9)
       .sort((a,b)=>Math.hypot(a.x-near.x,a.y-near.y)-Math.hypot(b.x-near.x,b.y-near.y));
     const start=this.storm.count===1?0:(this.storm.period*7919)%Math.max(1,trees.length);
     for(let i=0;i<trees.length;i++){
@@ -2233,13 +2233,16 @@ export class Game{
   private liveNature(events:GameEvent[]){
     const rules=this.natureRules();if(!rules)return;
     const day=this.changes.day,state=this.nature;
+    // Saves from before hives hung in the canopy: lift each hive onto its tree.
+    {const names=natureNames(rules),trees=new Map((this.map.packProps??[]).map(p=>[p.id,p]));
+     for(const h of this.changesOf().addedProps??[]){if(h.pack!==rules.pack||!isHive(names,h.prop))continue;
+       const tree=trees.get(state.tree[cellKey(h)]??'');if(tree&&(h.x!==tree.x||h.y!==tree.y||h.dx===undefined)){delete state.tree[cellKey(h)];h.x=tree.x;h.y=tree.y;h.dx=HIVE_HANG.dx;h.dy=HIVE_HANG.dy;state.tree[cellKey(h)]=tree.id;this.remap();}}}
     if(state.day!==day){
       const map=this.map,c=this.changesOf(),free=this.freeCell(map);
       c.addedProps=natureDawn(this.project.id,rules,state,c.addedProps??[],day,{
-        hiveSpots:()=>!available(this.milestoneRules,this.milestones,this.milestoneRules?.nature?.hives)?[]:(map.packProps??[]).flatMap(p=>{
-          if(!rules.hives.trees.includes(p.pack+':'+p.prop))return [];
-          const at={x:p.x+1,y:p.y+1};return free(at)?[{...at,tree:p.id}]:[];
-        }),
+        hiveSpots:()=>{if(!available(this.milestoneRules,this.milestones,this.milestoneRules?.nature?.hives))return [];
+          const taken=new Set(Object.values(state.tree));
+          return (map.packProps??[]).filter(p=>rules.hives.trees.includes(p.pack+':'+p.prop)&&!taken.has(p.id)).map(p=>({x:p.x,y:p.y,tree:p.id}));},
         antCells:()=>{const out:Point[]=[];if(!available(this.milestoneRules,this.milestones,this.milestoneRules?.nature?.anthills))return out;for(let y=2;y<map.height-2;y++)for(let x=2;x<map.width-2;x++)if(lies(rules.anthills.on,map.materials?.[y*map.width+x])&&free({x,y}))out.push({x,y});return out;}
       });
       this.remap();
@@ -2274,7 +2277,7 @@ export class Game{
     const rules=this.natureRules();if(!rules||!who)return;
     const names=natureNames(rules),state=this.nature,day=this.changes.day,k=cellKey(at),c=this.changesOf();c.addedProps??=[];
     const mine=source&&source.pack===rules.pack?source.prop:'';
-    if(action==='colher-mel'){state.picks[k]=(state.picks[k]??0)+1;state.born[k]=day;this.hurt(who,300);this.startle(who,events);events.push({type:'nature.sting',entityId:who});}
+    if(action==='colher-mel'){state.picks[k]=(state.picks[k]??0)+1;state.born[k]=day;this.hurt(who,300);this.startle(who,events);events.push({type:'nature.swarm',entityId:who,at:{x:at.x,y:at.y},returns:true});this.flee(who,at,10,3);}
     else if(action==='recolher-mel'||mine===names.fallenNest)state.born[k]=day;
     else if(action==='destruir'){delete state.born[k];wait(state,'ant',day+rules.anthills.respawnDays);events.push({type:'nature.ants',at:{x:at.x,y:at.y}});this.flee(who,at,6);}
     else if(felled&&source){
@@ -2289,7 +2292,7 @@ export class Game{
         const spot=this.near(map,at);if(spot)addPiece(state,c.addedProps,rules,honey?names.fallenHive:names.dryHive,spot,day);
         wait(state,'hive',day+rules.hives.respawnDays);this.hurt(who,400);
         this.startle(who,events);
-        events.push({type:'nature.swarm',entityId:who,at:{x:at.x,y:at.y}});this.sim.scare(who,32);this.flee(who,at,22,3);
+        events.push({type:'nature.swarm',entityId:who,at:{x:at.x,y:at.y},returns:false});this.sim.scare(who,32);this.flee(who,at,22,3);
       }
     }else if(source?.prop==='tronco-oco')events.push({type:'nature.critter',at:{x:at.x,y:at.y}});
   }

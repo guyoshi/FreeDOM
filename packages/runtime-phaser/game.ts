@@ -132,7 +132,7 @@ class Play extends Phaser.Scene{
       const pack=packs.get(p.pack),def=pack?.props.find(d=>d.id===p.prop);if(!pack||!def)continue;
       const key=packKey(pack.id,def.image),texture=this.textures.get(key),ts=pack.tileSize;
       const frames=Array.from({length:def.frames},(_,f)=>{const name=def.id+':'+f;if(!texture.has(name))texture.add(name,0,(def.x+f*def.w)*ts,def.y*ts,def.w*ts,def.h*ts);return name;});
-      const {left,top,bottom,w:dw,h:dh}=propDrawBounds(def,p.x,p.y),line=bottom*t,depth=def.ground?-8.5:def.over?OVER+3:line;
+      const {left,top,bottom,w:dw,h:dh}=propDrawBounds(def,p.x+(p.dx??0),p.y+(p.dy??0)),line=bottom*t,depth=def.ground?-8.5:def.over||p.dy!==undefined?OVER+3:line;
       const image=lit(this.add.image(left*t,top*t,key,frames[0]).setOrigin(0).setDisplaySize(dw*t,dh*t).setDepth(depth));
       if(def.frames>1&&def.fps>0){let f=0;this.time.addEvent({delay:1000/def.fps,loop:true,callback:()=>{f=(f+1)%frames.length;image.setFrame(frames[f]).setDisplaySize(dw*t,dh*t);}});}
       // Tall standing objects behave like stamps: a character can walk behind them.

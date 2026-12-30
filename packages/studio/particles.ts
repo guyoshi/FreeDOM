@@ -102,7 +102,7 @@ export function createParticles(){
   /** How far into the hole the ants are, from 0 (out) to 1. */
   let antsIn=0,antsAt=0;
   /** Bees after someone, and ants running from a broken mound. */
-  const swarms=new Map<string,number>(),chases=new Map<string,{from:number;until:number;x:number;y:number;dx:number;dy:number;stung:number;sting:()=>void}>(),broken:{x:number;y:number;at:number}[]=[];
+  const swarms=new Map<string,number>(),chases=new Map<string,{from:number;until:number;x:number;y:number;dx:number;dy:number;stung:number;sting:()=>void;home?:{x:number;y:number}}>(),broken:{x:number;y:number;at:number}[]=[];
   /** Stars and hearts that rise over somebody for a moment. */
   const bursts:{id:string;kind:'stars'|'hearts';at:number}[]=[];
   /** Colourful bits thrown up over somebody (the new-house celebration). */
@@ -115,7 +115,8 @@ export function createParticles(){
     confetti(id:string,color:string,count:number){confetti.push({id,color,count,at:clock});},
     swarm(id:string,seconds=8){swarms.set(id,clock+seconds);},
     /** The swarm runs after someone: falls behind, darts in and stings, over and over. */
-    chase(id:string,seconds:number,sting:()=>void){swarms.delete(id);chases.set(id,{from:clock,until:clock+seconds,x:NaN,y:0,dx:1,dy:0,stung:0,sting});},
+    /** With a home (hive still in its tree) the bees fly back to it afterwards; without one they scatter and leave for good. */
+    chase(id:string,seconds:number,sting:()=>void,home?:{x:number;y:number}){swarms.delete(id);chases.set(id,{from:clock,until:clock+seconds,x:NaN,y:0,dx:1,dy:0,stung:0,sting,home});},
     scatter(x:number,y:number){broken.push({x,y,at:clock});},
     /** A tree came down, a rock broke or a plant was cut: sometimes someone was living there. */
     disturb(x:number,y:number,what:string){
@@ -265,18 +266,23 @@ export function createParticles(){
       }
       for(const [id,c] of chases){
         const a=s.actors.find(x=>x.id===id);
-        if(clock>c.until||!a){chases.delete(id);continue;}
-        const mx=a.x-c.x,my=a.y-c.y,far=Math.hypot(mx,my);
-        if(far>.01&&far<2){c.dx=mx/far;c.dy=my/far;}
-        c.x=a.x;c.y=a.y;
-        // A moment of surprise, then rounds: lagging behind for most of it, a quick dart at the end.
+        // After the chase: back to the hive if it still hangs in its tree, otherwise scatter and leave.
+        const leaving=(clock-c.until)/1.8;
+        if(leaving>=1||!a&&leaving<0){chases.delete(id);continue;}
+        if(a&&leaving<0){const mx=a.x-c.x,my=a.y-c.y,far=Math.hypot(mx,my);
+          if(far>.01&&far<2){c.dx=mx/far;c.dy=my/far;}
+          c.x=a.x;c.y=a.y;}
         const age=clock-c.from,round=Math.max(0,age-.9)/1.4,part=round%1;
         const lag=age<.9?1.3:part<.72?1.7*Math.sin(part/.72*Math.PI/2):1.7*(1-(part-.72)/.28);
-        if(Math.floor(round)>c.stung){c.stung=Math.floor(round);c.sting();}
+        if(leaving<0&&Math.floor(round)>c.stung){c.stung=Math.floor(round);c.sting();}
+        const ease=leaving<=0?0:leaving*leaving*(3-2*leaving);
         for(let i=0;i<14;i++){
-          const turn=clock*(5+hash(i,1)*4)+i*2.3,r=.2+hash(i,2)*.35,back=lag*(.7+hash(i,3)*.6),
-            x=a.x+.5-c.dx*back+Math.cos(turn)*r,y=a.y+.2-c.dy*back+Math.sin(turn*1.7)*r*.6;
-          dot(x,y,.035,'#ffd21f',1);dot(x+.03,y,.022,'#2a1c05',1);
+          const turn=clock*(5+hash(i,1)*4)+i*2.3,r=.2+hash(i,2)*.35,back=lag*(.7+hash(i,3)*.6);
+          let x=c.x+.5-c.dx*back+Math.cos(turn)*r,y=c.y+.2-c.dy*back+Math.sin(turn*1.7)*r*.6;
+          if(leaving>0){const tx=c.home?c.home.x+Math.cos(turn)*r*.4:x+(hash(i,7)-.5)*7,ty=c.home?c.home.y+Math.sin(turn*1.7)*r*.3:y-2.5-hash(i,8)*2;
+            x+=(tx-x)*ease;y+=(ty-y)*ease;}
+          const alpha=leaving>0&&!c.home?1-leaving:1;
+          dot(x,y,.035,'#ffd21f',alpha);dot(x+.03,y,.022,'#2a1c05',alpha);
         }
       }
       while(broken.length&&clock-broken[0].at>2.5)broken.shift();
@@ -485,3 +491,4 @@ function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof 
     }
   }
 }
+

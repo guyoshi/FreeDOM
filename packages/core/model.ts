@@ -67,7 +67,7 @@ export const sceneSchema=z.strictObject({
   curves:z.array(pointSchema.extend({smooth:z.number().min(0).max(1),layer:z.literal('overlay').optional()})).max(200000).optional(),
   /** Old formats, converted to `curves` on load. */
   straight:z.array(pointSchema).max(100000).optional(),borders:z.record(z.string().max(90),z.strictObject({smooth:z.number().min(0).max(1),foam:z.boolean()})).optional(),
-  packProps:z.array(pointSchema.extend({id:identifier,pack:identifier,prop:identifier})).max(10000).optional(),
+  packProps:z.array(pointSchema.extend({id:identifier,pack:identifier,prop:identifier,/** Visual offset in tiles from the cell (a hive hanging in a canopy); the cell stays the anchor. */dx:z.number().min(-4).max(4).optional(),dy:z.number().min(-4).max(4).optional()})).max(10000).optional(),
   /** Organic spline paths/rivers drawn over terrain, in tile coordinates. */
   paths:z.array(z.strictObject({id:identifier,material:z.string().max(90),width:z.number().min(.2).max(8),
     points:z.array(z.strictObject({x:z.number(),y:z.number()})).min(2).max(500)})).max(1000).optional(),links:z.array(linkSchema).max(1000).optional(),light:lightSchema.optional()

@@ -51,7 +51,7 @@ export function withTagRules(rules:Rules):Rules{
   return {...rules,objectTypes:[...rules.objectTypes,...types]};
 }
 
-type Piece={id:string;tags:readonly TileTag[];type?:string;x:number;y:number;left:number;top:number;w:number;h:number;drop:()=>void};
+type Piece={id:string;tags:readonly TileTag[];type?:string;x:number;y:number;left:number;top:number;w:number;h:number;lift?:boolean;drop:()=>void};
 /** Every tagged piece of art on a map, with the cell it stands on and the cells it covers. */
 function pieces(project:Project,map:Scene):Piece[]{
   const out:Piece[]=[];
@@ -61,8 +61,8 @@ function pieces(project:Project,map:Scene):Piece[]{
   for(const p of map.packProps??[]){
     const def=packs.get(p.pack)?.props.find(d=>d.id===p.prop);if(!def)continue;
     const tags=propTags(def);if(!tags.length&&!def.interactionType)continue;
-    const bounds=propBounds(def,p.x,p.y);
-    out.push({id:'tag-p-'+p.id,tags,type:def.interactionType,x:p.x,y:p.y,left:bounds.left,top:inside(bounds.top),w:def.w,h:def.h,
+    const bounds=propBounds(def,p.x+(p.dx??0),p.y+(p.dy??0));
+    out.push({id:'tag-p-'+p.id,tags,type:def.interactionType,x:p.x,y:p.y,left:bounds.left,top:inside(bounds.top),w:def.w,h:def.h,lift:p.dy!==undefined,
       drop:()=>{map.packProps=map.packProps!.filter(o=>o.id!==p.id);}});
   }
   for(const p of map.props??[]){
@@ -99,5 +99,6 @@ export function taggedAt(project:Project,map:Scene,cell:{x:number;y:number}):str
   /* What stands on the clicked cell wins over art merely covering it, so a rock at
      the foot of a tree is mined, not cut through the canopy above it. */
   return pieces(project,map).filter(p=>cell.x+.5>=p.left&&cell.x+.5<p.left+p.w&&cell.y+.5>=p.top&&cell.y+.5<p.top+p.h)
-    .sort((a,b)=>Number(b.x===cell.x&&b.y===cell.y)-Number(a.x===cell.x&&a.y===cell.y)||b.y-a.y)[0]?.id;
+    /* Hanging art (a hive in the canopy) wins its own cell; the trunk cell below still belongs to the tree. */
+    .sort((a,b)=>Number(!!b.lift)-Number(!!a.lift)||Number(b.x===cell.x&&b.y===cell.y)-Number(a.x===cell.x&&a.y===cell.y)||b.y-a.y)[0]?.id;
 }

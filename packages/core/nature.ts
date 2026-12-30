@@ -32,7 +32,9 @@ export const natureStateSchema=z.strictObject({
 });
 export type NatureState=z.infer<typeof natureStateSchema>;
 export const newNature=():NatureState=>({day:-1,seq:0,rained:-1,born:{},picks:{},tree:{},waiting:[]});
-export type Piece={id:string;pack:string;prop:string;x:number;y:number};
+export type Piece={id:string;pack:string;prop:string;x:number;y:number;dx?:number;dy?:number};
+/** A hive hangs in the canopy, offset from the tree cell it is anchored to: never on the ground beside it. */
+export const HIVE_HANG={dx:.55,dy:-1.35} as const;
 export const cellKey=(p:{x:number;y:number})=>p.x+','+p.y;
 const number=(text:string)=>new Random(0,text).nextUint32();
 /** The same trees keep their nests: no save needed for what is up there. */
@@ -40,14 +42,14 @@ export const hasNest=(seed:string,tree:string,percent:number)=>number(seed+':nes
 export const isHive=(names:NatureNames,prop:string)=>prop===names.hive||prop===names.pickedHive;
 export const isAnthill=(names:NatureNames,prop:string)=>prop===names.anthill||prop===names.fedAnthill||isBig(names,prop);
 export const isBig=(names:NatureNames,prop:string)=>prop===names.bigAnthill||prop===names.baitAnthill;
-export function addPiece(state:NatureState,list:Piece[],rules:NatureRules,prop:string,at:{x:number;y:number},day:number){
-  const piece={id:'nat-'+(++state.seq),pack:rules.pack,prop,x:at.x,y:at.y};
+export function addPiece(state:NatureState,list:Piece[],rules:NatureRules,prop:string,at:{x:number;y:number;dx?:number;dy?:number},day:number){
+  const piece={id:'nat-'+(++state.seq),pack:rules.pack,prop,x:at.x,y:at.y,...(at.dx!==undefined?{dx:at.dx}:{}),...(at.dy!==undefined?{dy:at.dy}:{})};
   list.push(piece);state.born[cellKey(at)]=day;delete state.picks[cellKey(at)];return piece;
 }
 const forget=(state:NatureState,k:string)=>{delete state.born[k];delete state.picks[k];delete state.tree[k];};
 export const wait=(state:NatureState,kind:'hive'|'ant',day:number)=>{state.waiting.push({kind,day});};
 export type NatureGround={
-  /** Trees a hive can hang from, with a free cell beside each. */ hiveSpots:()=>{x:number;y:number;tree:string}[];
+  /** Trees a hive can hang from; the spot is the tree cell itself. */ hiveSpots:()=>{x:number;y:number;tree:string}[];
   /** Free cells of the anthill ground. */ antCells:()=>{x:number;y:number}[];
 };
 function spread<T extends {x:number;y:number}>(seed:string,pool:T[],taken:{x:number;y:number}[],count:number,gap:number):T[]{
@@ -65,7 +67,9 @@ export function natureDawn(seed:string,rules:NatureRules,state:NatureState,list:
   for(const p of list){
     if(p.pack!==rules.pack){out.push(p);continue;}
     const k=cellKey(p),age=day-(state.born[k]??=day);
-    if((p.prop===names.emptyNest||p.prop===names.dryHive)&&age>=1){forget(state,k);continue;}
+    if(p.prop===names.emptyNest&&age>=1){forget(state,k);continue;}
+    // A fallen hive whose honey was taken never fills again: it dries out and only vanishes after a long while.
+    if(p.prop===names.dryHive&&age>=7){forget(state,k);continue;}
     if(p.prop===names.pickedHive){
       const limit=rules.hives.picks+number(seed+':hive:'+k)%4;
       if((state.picks[k]??0)>=limit){forget(state,k);wait(state,'hive',day+rules.hives.respawnDays);continue;}
@@ -82,7 +86,7 @@ export function natureDawn(seed:string,rules:NatureRules,state:NatureState,list:
   const mine=out.filter(p=>p.pack===rules.pack),waiting=(kind:string)=>state.waiting.filter(w=>w.kind===kind).length;
   const hives=mine.filter(p=>isHive(names,p.prop)),needHives=rules.hives.count-hives.length-waiting('hive');
   if(needHives>0)for(const spot of spread(seed+':hives:'+day,ground.hiveSpots(),hives,needHives,14)){
-    addPiece(state,out,rules,names.hive,spot,day);state.tree[cellKey(spot)]=spot.tree;
+    addPiece(state,out,rules,names.hive,{...spot,...HIVE_HANG},day);state.tree[cellKey(spot)]=spot.tree;
   }
   const ants=mine.filter(p=>isAnthill(names,p.prop)),needAnts=rules.anthills.count-ants.length-waiting('ant');
   if(needAnts>0)for(const spot of spread(seed+':ants:'+day,ground.antCells(),ants,needAnts,9))addPiece(state,out,rules,names.anthill,spot,day);
