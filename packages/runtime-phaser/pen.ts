@@ -1,7 +1,17 @@
 /** A small set of shapes that effects draw with, in map pixels. The Phaser screen keeps real
  *  objects for them (stage-fx.ts); the old 2D view paints them on a canvas. */
 export type Picture=HTMLImageElement|HTMLCanvasElement;
+/** One speck of ambient life (a firefly halo, a grain of pollen): nobody clicks, collects or
+ *  stands in front of it, so the Phaser screen may keep thousands of them in one GPU layer,
+ *  animated by the shader. Position and size in map pixels; it drifts and pulses on its own. */
+export type AmbientSpeck={x:number;y:number;size:number;color:string;alpha:number;shape:'soft'|'dot';
+  driftX:number;driftY:number;/** Seconds for one drift there and back. */ period:number;/** 0 to 1, where in its cycle it starts. */ phase:number;
+  /** How much of its alpha comes and goes, 0 (steady) to 1 (blinks out). */ pulse:number};
 export type Pen={
+  /** Hand a whole group of ambient specks to the GPU layer, rebuilt only when `key` changes;
+   *  `build` runs then, not every frame. `alpha` fades the whole group (rain, daylight).
+   *  Returns false where there is no GPU layer, and the caller draws the specks itself. */
+  ambient?(group:string,key:string,build:()=>readonly AmbientSpeck[],alpha:number,blend?:'add'|'normal'):boolean;
   dot(x:number,y:number,r:number,color:string,alpha?:number):void;
   /** Soft light, added to what is under it on the Phaser screen. */
   glow(x:number,y:number,r:number,color:string,alpha?:number):void;

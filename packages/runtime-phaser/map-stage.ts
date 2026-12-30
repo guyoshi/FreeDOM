@@ -219,7 +219,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       if(!scene||(!on&&!game.scene.getScene('sky')))return;
       if(!game.scene.getScene('sky'))game.scene.add('sky',sky,true);sky.haze(on,still,light);
     },
-    flash(strength){sky.flash(strength);},
+    flash(strength){if(scene&&!game.scene.getScene('sky'))game.scene.add('sky',sky,true);sky.flash(strength);},
     shake(strength,ms=600){scene?.cameras.main.shake(ms,strength);},
     highlight(rules){
       const next=JSON.stringify(rules);if(!scene||next===highlighted||game.renderer.type!==Phaser.WEBGL)return;

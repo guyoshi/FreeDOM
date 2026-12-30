@@ -1,7 +1,7 @@
 /** Effects of the Phaser screen: pooled objects for the pen, rain with particle emitters,
  *  lightning flash and camera shake, and the night vignette. */
 import Phaser from 'phaser';
-import {colorOf,type Pen,type Picture} from './pen.ts';
+import {colorOf,type AmbientSpeck,type Pen,type Picture} from './pen.ts';
 import {art as fogArt} from './fog-fx.ts';
 
 export type StagePen=Pen&{begin():void;end():void};
@@ -15,6 +15,40 @@ export function stagePen(scene:Phaser.Scene,depth:number,texture:(picture:Pictur
     const c=scene.textures.createCanvas('soft-light',64,64)!,light=c.context.createRadialGradient(32,32,0,32,32,32);
     light.addColorStop(0,'#ffffffff');light.addColorStop(1,'#ffffff00');c.context.fillStyle=light;c.context.fillRect(0,0,64,64);c.refresh();
   }
+  /* Ambient specks (fireflies, pollen) in one SpriteGPULayer per group: populated once,
+     then the shader drifts and pulses them, so a grove of fireflies costs one draw call
+     and no per-frame work. Only what nobody interacts with goes here; residents, trees
+     and anything collectable keep their own sprite, click and depth. WebGL only. */
+  const gpu=scene.game.renderer.type===Phaser.WEBGL;
+  if(gpu&&!scene.textures.exists('ambient-specks')){
+    const c=scene.textures.createCanvas('ambient-specks',128,64)!,g=c.context;
+    const soft=g.createRadialGradient(32,32,0,32,32,32);
+    soft.addColorStop(0,'#ffffffff');soft.addColorStop(.22,'#ffffff8c');soft.addColorStop(.55,'#ffffff2e');soft.addColorStop(1,'#ffffff00');
+    g.fillStyle=soft;g.fillRect(0,0,64,64);
+    g.fillStyle='#ffffff';g.beginPath();g.arc(96,32,30,0,Math.PI*2);g.fill();
+    c.refresh();c.add('soft',0,0,0,64,64);c.add('dot',0,64,0,64,64);
+  }
+  const ambientLayers=new Map<string,{key:string;layer:Phaser.GameObjects.SpriteGPULayer}>();
+  const ambient=(group:string,key:string,build:()=>readonly AmbientSpeck[],alpha:number,blend:'add'|'normal'='add')=>{
+    if(!gpu)return false;
+    let held=ambientLayers.get(group);
+    if(!held||held.key!==key){
+      const specks=build().slice(0,12000);
+      held?.layer.destroy();
+      const layer=scene.add.spriteGPULayer('ambient-specks',Math.max(1,specks.length)).setDepth(depth+.05)
+        .setBlendMode(blend==='add'?Phaser.BlendModes.ADD:Phaser.BlendModes.NORMAL);
+      for(const s of specks){
+        const drift=(base:number,amount:number)=>({base:base-amount/2,amplitude:amount,duration:s.period*1000,delay:s.phase*s.period*1000,ease:'Sine.easeInOut',yoyo:true,loop:true});
+        const tint=colorOf(s.color).rgb,scale=s.size/64;
+        layer.addMember({frame:s.shape,x:drift(s.x,s.driftX),y:drift(s.y,s.driftY),scaleX:scale,scaleY:scale,
+          alpha:{base:s.alpha*(1-s.pulse),amplitude:s.alpha*s.pulse,duration:s.period*700,delay:s.phase*s.period*700,ease:'Sine.easeInOut',yoyo:true,loop:true},
+          tintBlend:1,tintBottomLeft:tint,tintTopLeft:tint,tintBottomRight:tint,tintTopRight:tint});
+      }
+      held={key,layer};ambientLayers.set(group,held);
+    }
+    held.layer.setAlpha(Math.max(0,Math.min(1,alpha))).setVisible(alpha>.01);
+    return true;
+  };
   const glows=pool(()=>scene.add.image(0,0,'soft-light').setDepth(depth+.1).setBlendMode(Phaser.BlendModes.ADD));
   const images=pool(()=>scene.add.image(0,0,'soft-light').setDepth(depth+.3));
   const texts=pool(()=>scene.add.text(0,0,'',{fontFamily:'system-ui',color:'#ffffff'}).setOrigin(.5,.5).setDepth(depth+.4).setResolution(2));
@@ -22,7 +56,8 @@ export function stagePen(scene:Phaser.Scene,depth:number,texture:(picture:Pictur
   const stroke=(color:string,width:number,alpha:number)=>{const c=colorOf(color);shapes.lineStyle(width,c.rgb,Math.max(0,Math.min(1,alpha*c.alpha)));};
   const path=(points:readonly (readonly [number,number])[])=>{shapes.beginPath();points.forEach(([x,y],i)=>i?shapes.lineTo(x,y):shapes.moveTo(x,y));};
   return {
-    begin(){shapes.clear();glows.begin();images.begin();texts.begin();},
+    ambient,
+    begin(){shapes.clear();glows.begin();images.begin();texts.begin();for(const held of ambientLayers.values())held.layer.setVisible(false);},
     end(){glows.end();images.end();texts.end();},
     dot(x,y,r,color,alpha=1){if(hidden(x,y))return;fill(color,alpha);shapes.fillRect(x-r,y-r,r*2,r*2);},
     glow(x,y,r,color,alpha=1){if(hidden(x,y))return;glows.next().setPosition(x,y).setDisplaySize(r*2,r*2).setTint(colorOf(color).rgb).setAlpha(Math.max(0,Math.min(1,alpha)));},
@@ -52,6 +87,7 @@ export class SkyScene extends Phaser.Scene{
   private veil?:Phaser.GameObjects.Rectangle;
   private mist:Phaser.GameObjects.Image[]=[];
   private cloud={target:0,now:0,time:0,still:false,light:false};
+  private pendingFlash=0;
   constructor(){super('sky');}
   create(){
     const art=(key:string,w:number,h:number,draw:(g:CanvasRenderingContext2D)=>void)=>{const c=this.textures.createCanvas(key,w,h)!;draw(c.context);c.refresh();};
@@ -64,6 +100,7 @@ export class SkyScene extends Phaser.Scene{
     fogArt(this);
     this.veil=this.add.rectangle(0,0,10,10,0xdbe2ec,0).setOrigin(0,0);
     this.mist=Array.from({length:14},()=>this.add.image(0,0,'fog-puff').setTint(0xeef2f8).setVisible(false));
+    if(this.pendingFlash){const strength=this.pendingFlash;this.pendingFlash=0;this.flash(strength);}
   }
   /** `on` under an overcast sky; `light` keeps only the veil, `still` holds the clouds. It comes and goes slowly. */
   haze(on:boolean,still=false,light=false){this.cloud.target=on?1:0;this.cloud.still=still;this.cloud.light=light;}
@@ -85,9 +122,14 @@ export class SkyScene extends Phaser.Scene{
     if(this.sources.delete(source)&&!state&&!this.sources.size)this.drops?.stop().killAll();
   }
   flash(strength:number){
-    if(!this.light)return;
+    if(!this.light){this.pendingFlash=Math.max(this.pendingFlash,strength);return;}
     this.tweens.killTweensOf(this.light);this.light.setSize(this.scale.width,this.scale.height).setAlpha(strength);
-    this.tweens.add({targets:this.light,alpha:0,duration:520,ease:'Cubic.easeIn'});
+    // Two pulses, like real lightning: bright, dip, bright again, then fade.
+    this.tweens.chain({targets:this.light,tweens:[
+      {alpha:strength*.15,duration:90,ease:'Cubic.easeOut'},
+      {alpha:strength*.8,duration:70,ease:'Cubic.easeIn'},
+      {alpha:0,duration:420,ease:'Cubic.easeIn'}
+    ]});
   }
   update(_time?:number,delta=16){
     this.drift(delta);

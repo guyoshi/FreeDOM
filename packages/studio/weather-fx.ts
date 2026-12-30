@@ -48,9 +48,9 @@ export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky
       if(next<=0){
         next=6+Math.random()*10;flash=prefs.weather==='reduced'?0:1;
         const thunder=new Audio('audio/trovao.wav');routeMuffled(thunder);thunder.volume=Math.max(0,Math.min(1,muffle*volume.master*volume.ambience));
-        setTimeout(()=>{if(alive&&target)thunder.play().catch(()=>{});},300+Math.random()*900);
+        setTimeout(()=>{if(alive&&target)thunder.play().catch(()=>{});},650+Math.random()*650);
       }
-      if(flash>0){if(screen){screen.flash(.5*flash);flash=0;}else{g.fillStyle=`rgba(225,235,255,${.5*flash})`;g.fillRect(0,0,host.clientWidth,host.clientHeight);flash-=dt*4;}}
+      if(flash>0){if(screen){screen.flash(.85*flash);flash=0;}else{const age=1-flash,pulse=age<.18?.85:age<.3?.15:age<.45?.65:Math.max(0,.65-(age-.45)*1.4);g.fillStyle=`rgba(238,243,255,${pulse})`;g.fillRect(0,0,host.clientWidth,host.clientHeight);flash-=dt*1.6;if(flash<0)flash=0;}}
     }
     if(target===0&&intensity<=0){alive=false;cancelAnimationFrame(raf);rain.pause();screen?.rain(source);fx.remove();return;}
     raf=requestAnimationFrame(frame);

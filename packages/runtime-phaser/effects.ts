@@ -79,7 +79,7 @@ export class Effects {
   if(s.thunderIn!==undefined&&(s.thunderIn-=delta)<=0){s.thunderIn=undefined;this.thunder();}
   if((s.wait-=delta)>0)return;
   s.wait=(s.min+Math.random()*Math.max(0,s.max-s.min))*1000;s.thunderIn=650;
-  if(playerPrefs().motion)this.scene.cameras.main.flash(180,238,244,255);
+  if(playerPrefs().motion){const cam=this.scene.cameras.main;cam.flash(110,238,244,255);this.scene.time.delayedCall(150,()=>{if(playerPrefs().motion)cam.flash(300,238,244,255);});}
  }
  private thunder(){
   const sound=new Audio('audio/trovao.ogg'),mix=this.mixer.preferences;

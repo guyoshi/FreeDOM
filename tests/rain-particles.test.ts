@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DRIP_SHARE,dripsAfterRain} from '../packages/studio/particles.ts';
+import {DRIP_SHARE,dripsAfterRain,FIREFLY,fireflyGlowStep} from '../packages/studio/particles.ts';
 import {puddleCell} from '../packages/core/weather.ts';
 import {readFileSync} from 'node:fs';
 
@@ -17,4 +17,17 @@ test('rain rings stay on water and puddles, never screen-wide on land',()=>{
   assert.ok(!sky.includes('rain-splash'));
   let puddles=0;for(let y=0;y<100;y++)for(let x=0;x<100;x++)if(puddleCell(x,y))puddles++;
   assert.ok(puddles>100&&puddles<300,`${puddles}`);assert.equal(puddleCell(3,4),puddleCell(3,4));
+});
+
+test('fireflies are green, wait for the rain to leave the screen, and live in a GPU layer',()=>{
+  assert.deepEqual(FIREFLY,{outer:'#1fe35c',mid:'#5cff78',core:'#dcffe4'});
+  assert.equal(fireflyGlowStep(1,true,'storm',0,1)<1,true);
+  assert.equal(fireflyGlowStep(0,true,'clear',2,1),0);
+  assert.ok(fireflyGlowStep(0,true,'clear',3,1)>0);
+  const stage=readFileSync(new URL('../packages/runtime-phaser/stage-fx.ts',import.meta.url),'utf8');
+  const particles=readFileSync(new URL('../packages/studio/particles.ts',import.meta.url),'utf8');
+  assert.ok(stage.includes('spriteGPULayer'));
+  assert.ok(particles.includes("pen.ambient('fireflies'"));
+  assert.ok(particles.includes("pen.ambient('pollen'"));
+  assert.ok(!particles.includes('#d9ff6b'));
 });
