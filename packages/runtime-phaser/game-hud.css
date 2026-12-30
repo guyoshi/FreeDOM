@@ -21,7 +21,7 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh-queue-task.free{background:transparent;border-style:dashed;opacity:.55}
 .gh-cook-queue{display:flex;gap:12px;align-items:center;min-height:46px;margin-left:auto}
 .gh-cook-top{display:flex;gap:12px;align-items:center}
-.gh-window.gh-cook{width:750px;height:auto;max-height:600px;box-sizing:border-box;top:calc(50% - 270px);gap:12px;padding:18px 24px}
+.gh-window.gh-cook{width:750px;height:auto;max-height:min(600px,calc(100% - 24px));box-sizing:border-box;gap:12px;padding:18px 24px}
 .gh-cook>.gh-tabs{gap:6px}
 .gh-cook>.gh-tabs .gh-pill{flex:1;min-width:0;padding-left:0;padding-right:0}
 .gh-cook-do{display:flex;align-items:center;gap:14px;min-height:46px;font:800 15px Nunito,sans-serif}
@@ -83,7 +83,7 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh-confirm{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);z-index:2;width:200px;display:flex;justify-content:center;gap:30px;padding:8px 0;background:var(--gk-ink);border-radius:999px;pointer-events:auto}
 .gh-ok{display:flex;gap:8px;align-items:center}
 .gh button.gh-ok,.gh button.gh-link{border:0;background:none}
-.gh-window.gh-sheet{width:800px;height:590px;top:calc(50% - 288px)}
+.gh-window.gh-sheet{width:800px;height:590px}
 .gh-split{display:flex;gap:20px;flex:1;min-height:0}
 .gh-left{width:440px;display:flex;flex-direction:column;gap:12px;min-height:0}
 .gh-detail{flex:1;height:342px;border-radius:18px;border:2px solid var(--gk-ink);background:#fff;padding:16px;display:flex;flex-direction:column;align-items:center;gap:12px}
@@ -140,10 +140,10 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh .important{position:relative}
 .gh .important::after{content:'';position:absolute;right:-5px;top:-5px;width:11px;height:11px;border-radius:50%;background:#e5362b;border:2px solid #fff}
 /* Pausa e Configurações */
-.gh-window.gh-pause{width:420px;height:470px;top:calc(50% - 235px)}
+.gh-window.gh-pause{width:420px;height:470px}
 .gh-menu{display:flex;flex-direction:column;gap:14px}
 .gh .gh-menu .gh-pill{font-size:20px;padding:14px}
-.gh-window.gh-config{width:1000px;height:680px;top:calc(50% - 340px);gap:10px}
+.gh-window.gh-config{width:1000px;height:680px;gap:10px}
 .gh-window.gh-config+.gh-escape{display:none}
 .gh-settings{display:flex;gap:18px;min-height:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;padding:6px}
 .gh-setcol{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px}
@@ -177,7 +177,7 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh-need.short{color:#c0392b}
 .gh-need .gh-item-art{width:26px;height:26px}
 .gh-layer.frosted{background:rgba(33,29,58,.28);backdrop-filter:blur(9px) saturate(1.15);-webkit-backdrop-filter:blur(9px) saturate(1.15)}
-.gh-window.gh-config.gh-keys{width:900px;height:620px;top:calc(50% - 310px)}
+.gh-window.gh-config.gh-keys{width:900px;height:620px}
 .gh-keys .gh-tabs{justify-content:center}
 .gh-sticks{display:flex;align-items:center;gap:10px;font:800 15px Nunito,sans-serif}
 .gh-keyrow{display:grid;grid-template-columns:1fr 140px;gap:8px;align-items:center;padding:4px 10px;min-height:42px;flex:none;border:2px solid var(--gk-ink);border-radius:14px;background:#fff8e7;font:800 14px Nunito,sans-serif}
@@ -197,7 +197,7 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 body:not([data-device=pad]) .gh .gh-confirm.gh-confirm:has(.gh-pill,.gh-grow,.gh-tool):not([hidden]){display:flex!important}
 .gh-wrapped{font-size:30px}
 .gh-recipes.plant{grid-auto-rows:minmax(96px,auto)}
-.gh-window.gh-config.gh-housewin{width:1100px;height:720px;top:calc(50% - 360px)}
+.gh-window.gh-config.gh-housewin{width:1100px;height:720px}
 .gh-housewin .gh-tabs{justify-content:center}
 .gh-house{display:flex;gap:18px;min-height:0;flex:1}
 .gh-house-board{position:relative;flex:none;align-self:center;margin-inline:auto;border:3px solid var(--gk-ink);border-radius:8px}
@@ -308,7 +308,7 @@ body .gh .gh-confirm.gh-confirm.at{left:0;bottom:auto;transform:none;gap:8px;pad
 .gh-layer.interior{background:#141126}
 .gh .gh-leave{position:absolute;right:22px;top:18px;display:flex;gap:8px;align-items:center;padding:10px 20px;background:var(--gk-ink);color:#fff;border:3px solid #fff3;border-radius:99px;font:800 17px Nunito,sans-serif;cursor:pointer;z-index:5}
 .gh .gh-leave:hover{background:#3a2f66}
-.gh-window.gh-shelterwin{width:560px;height:520px;top:calc(50% - 260px);background:transparent;border:0;border-radius:0}
+.gh-window.gh-shelterwin{width:560px;height:520px;background:transparent;border:0;border-radius:0}
 .gh-shelterwin .gh-title{color:#fff7e6}
 .gh-shelterwin .gh-x{display:none}
 .gh-shelter{align-items:center;justify-content:center;flex:1;color:#fff7e6}
@@ -484,3 +484,12 @@ body .gh .gh-confirm.gh-confirm.at{left:0;bottom:auto;transform:none;gap:8px;pad
 .gh-ability-what{font-size:13px;font-weight:700}
 .gh-ability-owned{display:flex;flex-wrap:wrap;gap:5px;min-width:0}
 .gh-ability-chip{font-size:12px;font-weight:800;background:#e7f3df;border:2px solid var(--gk-ink);border-radius:99px;padding:1px 9px}
+
+/* Every window stays whole on screen, however short the viewport: centred
+   for real, never taller/wider than the stage, and the middle scrolls
+   inside (settings, keys, lists) instead of pushing the top off-screen.
+   The doubled class outranks the per-window size rules above and the
+   title-screen rule, which used to lose to .gh-config.gh-keys. */
+.gh .gh-window.gh-window{top:50%;transform:translate(-50%,-50%);max-width:calc(100% - 24px);max-height:calc(100% - 24px)}
+.gh .gh-window>.gh-head,.gh .gh-window>.gh-tabs,.gh .gh-window>.gh-setfoot,.gh .gh-window>.gh-notice{flex:none}
+.gh .gh-window>.gh-settings,.gh .gh-window>.gh-list,.gh .gh-window>.gh-grid,.gh .gh-window>.gh-recipes{flex:1 1 auto;min-height:0}
