@@ -942,7 +942,9 @@ export class Game{
       const doing=this.sim.workingOn(e.id),kitchen=doing&&doing.objectId===this.sim.homes[e.id]&&doing.interaction.startsWith('receita')?doing.objectId.slice(5):undefined;
       const spot=this.sim.restingAt(e.id),inside=spot&&spot===this.sim.homes[e.id]?spot.slice(5):kitchen;
       const day=this.daily?.view(e.id),balloon=this.balloonOf(e.id,def,a.progress,a.label);
-      return {balloon,inside:inside??day?.inside,id:e.id,name:this.names[e.id]??def?.name??e.id,x:e.x,y:e.y,label:a.label||day?.label||'',progress:a.progress,needs:a.needs,site:a.site,product:a.product,eating:this.sim.eating(e.id),workVisual:kitchen?undefined:a.visual,workTarget:kitchen?undefined:a.target,hidden:e.id===this.playerId&&this.changes.playerHidden,
+      const condition=this.sim.condition(e.id),active=a.state==='working';
+      const actionMotion:import('./characters.ts').Motion|undefined=this.sim.asleep.has(e.id)||balloon?.kind==='sleep'?'sleep':this.sim.eating(e.id)?'eat':active&&a.label==='Pescando'?'fish':active&&(a.visual?.motion==='strike'||a.site)?'work':active&&!a.product&&!a.visual?.motion?'collect':spot||a.label==='Descansando'?'sit':condition?.tired||this.isSad(e.id)||(condition?.mood??1)<.25?'tired':undefined;
+      return {actionMotion,balloon,inside:inside??day?.inside,id:e.id,name:this.names[e.id]??def?.name??e.id,x:e.x,y:e.y,label:a.label||day?.label||'',progress:a.progress,needs:a.needs,site:a.site,product:a.product,eating:this.sim.eating(e.id),workVisual:kitchen?undefined:a.visual,workTarget:kitchen?undefined:a.target,hidden:e.id===this.playerId&&this.changes.playerHidden,
         stepMs:this.sim.running(e.id)?Math.max(TICK_MS,Math.round(ticksPerStep(this.speedOf(e.id))*300/this.sim.boost(e.id))):day||b&&b.type!=='fixed'&&b.type!=='look'?Math.round(ticksPerStep(this.speedOf(e.id))*300/this.sim.boost(e.id)):undefined,
         look:a.needs?'down' as Direction:watching?(Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down')) as Direction:this.faces.get(this.mapId+':'+e.id)};
     });
