@@ -9,9 +9,9 @@ export const KEY_ACTIONS=[
   {id:'less',label:'Afastar / menos',key:'key:Minus',pad:'pad:b6'},
   {id:'more',label:'Aproximar / mais',key:'key:Equal',pad:'pad:b7'},
   {id:'speed',label:'Pausar / continuar o tempo',key:'key:Space',pad:'pad:b10'},
-  {id:'speed1',label:'Tempo normal',key:'key:Digit1',pad:'pad:b10'},
-  {id:'speed2',label:'Tempo rápido',key:'key:Digit2',pad:'pad:b10'},
-  {id:'speed3',label:'Tempo muito rápido',key:'key:Digit3',pad:'pad:b10'},
+  {id:'speed1',label:'Tempo normal',key:'key:Digit1',pad:'pad:b9'},
+  {id:'speed2',label:'Tempo rápido',key:'key:Digit2',pad:'pad:b16'},
+  {id:'speed3',label:'Tempo muito rápido',key:'key:Digit3',pad:'pad:b17'},
   {id:'pause',label:'Menu de pausa',key:'key:KeyP',pad:'pad:b11'},
   {id:'people',label:'Moradores',key:'key:KeyN',pad:'pad:b12'},
   {id:'map',label:'Mapa',key:'key:KeyM',pad:'pad:b14'},
@@ -43,7 +43,7 @@ export function cleanBindings(raw:unknown):Bindings{
   return out;
 }
 const keys:Record<string,string>={Space:'Espaço',Enter:'Enter',Escape:'Esc',Minus:'−',Equal:'=',ShiftLeft:'Shift',ShiftRight:'Shift dir.',ControlLeft:'Ctrl',ControlRight:'Ctrl dir.',Backspace:'Apagar',Comma:',',Period:'.'};
-const buttons=['A','B','X','Y','L','R','ZL','ZR','−','+','L3','R3','Direcional ↑','Direcional ↓','Direcional ←','Direcional →'];
+const buttons=['A','B','X','Y','L','R','ZL','ZR','−','+','L3','R3','Direcional ↑','Direcional ↓','Direcional ←','Direcional →','Home','Captura'];
 export function codeLabel(code:string):string{
   const [device,value]=code.split(':');
   if(device==='pad')return buttons[Number(value.slice(1))]??value;

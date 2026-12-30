@@ -12,7 +12,13 @@ export type AbilityMods={/** Pace points per trade (10 = base pace before level)
   /** Cooking burn chance points removed. */ burn:number;
   /** Extra bag spaces. */ bag:number;
   /** Extra task-queue spaces. */ queue:number;
-  /** Walking speed share added. */ walk:number};
+  /** Walking speed share added. */ walk:number;
+  /** Extra pace only on shared work (a building site with company). */ team:number;
+  /** Chance, in a hundred, of recovering one common material. */ salvage:number;
+  /** Percent off the material and coin cost of mending tools, capped. */ repair:number;
+  /** Extra prepared plots per preparing action. */ garden:number;
+  /** Tends the planted area on its own: waters and harvests when free. */ gardenCare:number;
+  /** Catch chance points added while fishing. */ catchFish:number};
 export type Ability={id:string;name:string;detail:string;mods:Partial<Omit<AbilityMods,'pace'|'extra'>>&
   {pace?:Record<string,number>;extra?:Record<string,number>}};
 export type Branch={basic:Ability;evolution:Ability};
@@ -21,8 +27,8 @@ const extra=(trade:string,n:number)=>({extra:{[trade]:n}});
 /** Two branches per trade. Numbers are a first cut, to tune by playing. */
 export const ABILITIES:Record<string,[Branch,Branch]> = {
   agricultura:[
-    {basic:{id:'horta-organizada',name:'Horta organizada',detail:'Trabalha na horta um pouco mais rápido.',mods:pace('agricultura',1)},
-     evolution:{id:'cuidador-da-horta',name:'Cuidador da horta',detail:'Trabalha na horta ainda mais rápido.',mods:pace('agricultura',1)}},
+    {basic:{id:'horta-organizada',name:'Horta organizada',detail:'Prepara dois quadrados de solo de uma vez.',mods:{garden:1}},
+     evolution:{id:'cuidador-da-horta',name:'Cuidador da horta',detail:'Cuida da horta sozinho quando está livre: rega e colhe o que está maduro.',mods:{gardenCare:1}}},
     {basic:{id:'colheita-cuidadosa',name:'Colheita cuidadosa',detail:'Às vezes colhe um item a mais.',mods:extra('agricultura',10)},
      evolution:{id:'colheita-especializada',name:'Colheita especializada',detail:'Colhe um item a mais com mais frequência.',mods:extra('agricultura',10)}}],
   coleta:[
@@ -43,8 +49,8 @@ export const ABILITIES:Record<string,[Branch,Branch]> = {
   pesca:[
     {basic:{id:'pescador-paciente',name:'Pescador paciente',detail:'Pesca um pouco mais rápido.',mods:pace('pesca',1)},
      evolution:{id:'pescador-nato',name:'Pescador nato',detail:'Pesca ainda mais rápido.',mods:pace('pesca',1)}},
-    {basic:{id:'maos-firmes',name:'Mãos firmes',detail:'Às vezes pesca um item a mais.',mods:extra('pesca',10)},
-     evolution:{id:'maos-de-pescador',name:'Mãos de pescador',detail:'Pesca um item a mais com mais frequência.',mods:extra('pesca',10)}}],
+    {basic:{id:'maos-firmes',name:'Mãos firmes',detail:'O peixe escapa menos.',mods:{catchFish:10}},
+     evolution:{id:'maos-de-pescador',name:'Mãos de pescador',detail:'O peixe escapa ainda menos e às vezes vem um a mais.',mods:{catchFish:10,extra:{pesca:10}}}}],
   culinaria:[
     {basic:{id:'cozinheiro-atento',name:'Cozinheiro atento',detail:'Queima comida com menos frequência.',mods:{burn:20}},
      evolution:{id:'cozinheiro-experiente',name:'Cozinheiro experiente',detail:'Queima comida ainda menos.',mods:{burn:20}}},
@@ -52,9 +58,9 @@ export const ABILITIES:Record<string,[Branch,Branch]> = {
      evolution:{id:'preparo-caprichado',name:'Preparo caprichado',detail:'Rende uma porção a mais com mais frequência.',mods:extra('culinaria',10)}}],
   construir:[
     {basic:{id:'construtor-resistente',name:'Construtor resistente',detail:'Constrói um pouco mais rápido.',mods:pace('construir',1)},
-     evolution:{id:'aproveitamento',name:'Aproveitamento',detail:'Constrói ainda mais rápido.',mods:pace('construir',1)}},
-    {basic:{id:'trabalhador-em-equipe',name:'Trabalhador em equipe',detail:'Ajuda mais nas obras com outros.',mods:pace('construir',1)},
-     evolution:{id:'especialista-em-reparos',name:'Especialista em reparos',detail:'Constrói ainda mais rápido.',mods:pace('construir',1)}}],
+     evolution:{id:'aproveitamento',name:'Aproveitamento',detail:'Às vezes recupera um material comum da obra ou da receita.',mods:{salvage:25}}},
+    {basic:{id:'trabalhador-em-equipe',name:'Trabalhador em equipe',detail:'Ajuda mais nas obras com outros. Sozinho, não muda nada.',mods:{team:2}},
+     evolution:{id:'especialista-em-reparos',name:'Especialista em reparos',detail:'Conserta ferramentas gastando menos material e moedas.',mods:{repair:50}}}],
   caminhada:[
     {basic:{id:'passo-firme',name:'Passo firme',detail:'Anda um pouco mais rápido.',mods:{walk:.06}},
      evolution:{id:'caminhante',name:'Caminhante',detail:'Anda ainda mais rápido.',mods:{walk:.06}}},
@@ -90,11 +96,13 @@ export function chooseAbility(t:Training,trade:string,level:2|4,id:string,talent
 export const chosenAbilities=(t:Training|undefined):Ability[]=>
   Object.values(t?.abilities??{}).flatMap(c=>[c[2],c[4]]).flatMap(id=>id&&abilityOf(id)?[abilityOf(id)!]:[]);
 export function abilityMods(t:Training|undefined):AbilityMods{
-  const mods:AbilityMods={pace:{},extra:{},burn:0,bag:0,queue:0,walk:0};
+  const mods:AbilityMods={pace:{},extra:{},burn:0,bag:0,queue:0,walk:0,team:0,salvage:0,repair:0,garden:0,gardenCare:0,catchFish:0};
   for(const a of chosenAbilities(t)){
     for(const [k,n] of Object.entries(a.mods.pace??{}))mods.pace[k]=(mods.pace[k]??0)+n;
     for(const [k,n] of Object.entries(a.mods.extra??{}))mods.extra[k]=(mods.extra[k]??0)+n;
     mods.burn+=a.mods.burn??0;mods.bag+=a.mods.bag??0;mods.queue+=a.mods.queue??0;mods.walk+=a.mods.walk??0;
+    mods.team+=a.mods.team??0;mods.salvage+=a.mods.salvage??0;mods.repair=Math.min(50,mods.repair+(a.mods.repair??0));
+    mods.garden+=a.mods.garden??0;mods.gardenCare+=a.mods.gardenCare??0;mods.catchFish+=a.mods.catchFish??0;
   }
   return mods;
 }

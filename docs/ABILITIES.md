@@ -52,3 +52,37 @@ alcançável, vira passeio ou folga perto da base, com rótulo honesto.
 
 Os pontos de relação (-100 a 100) são controle interno. O jogador vê só o
 rótulo (Desafeto, Conhecido, Colega, Amigo, Melhor amigo) e os corações.
+
+## Efeitos reais (auditoria 30/12/2026)
+
+Cada habilidade faz o que o nome diz, no sistema real:
+
+- **Horta organizada**: preparar solo prepara também o próximo quadrado
+  selecionado da mesma tarefa, na mesma ação.
+- **Cuidador da horta**: livre, sem ordem e fora de necessidade crítica,
+  rega e colhe plantações maduras dentro do raio da rotina. A escolha do
+  jogador é a autorização; ordem do jogador interrompe.
+- **Trabalhador nato**: +1 espaço na fila; o save aceita a fila expandida
+  (o esquema não limita mais em 3).
+- **Pescador paciente / nato**: a espera da pescaria encurta. **Mãos firmes /
+  de pescador**: o peixe escapa menos, e às vezes vem um a mais.
+- **Trabalhador em equipe**: ritmo extra só em obra com companhia; sozinho
+  não muda nada.
+- **Aproveitamento**: chance de recuperar um material comum da obra ou da
+  receita. **Especialista em reparos**: conserto com metade do material
+  (nunca zero) e metade das moedas.
+
+Níveis 1, 3 e 5 seguem automáticos pelo bônus da profissão (ritmo, item
+extra, caminhada). Escolhas dos níveis 2 e 4 são permanentes, podem ser
+adiadas e chegam retroativas em ordem para saves antigos.
+
+## Ritmo rumo às ~50 horas
+
+Conta atual, sem ajuste arbitrário: 8 áreas × 1.000 pontos = 80 barras de
+100. A barra custa `150 + 30 × barras já cheias`, total de **106.800 XP**
+para maximizar o primeiro morador (menos talento inicial). A 15 XP médios
+por ação são ~7.120 ações, ou ~142 ações por hora em 50 h — um ciclo de
+~25 s por ação contando caminhada. É plausível, mas **não medido em
+partida**: a prática exigida (300 ações por área no nível 5, 3.000 passos
+em Exploração) não é o gargalo, o XP é. Ajustar só depois de medir partidas
+reais (HT09 do planejamento do jogo), sem multiplicador no chute.

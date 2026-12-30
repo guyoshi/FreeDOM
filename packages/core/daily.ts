@@ -73,6 +73,12 @@ export type DailyRoutine=z.infer<typeof dailyRoutineSchema>;
 type Activity=z.infer<typeof activitySchema>;
 export type Play={label:string;signs:string[];then?:{at:string[];label:string};done():void};
 
+export type Meeting={a:string;b:string;place:string;target:Point;cells:Record<string,Point>;day:number;phase:'go'|'talk';until:number};
+export const dailyStateSchema=z.strictObject({
+  produced:z.record(id,int.min(1)).default({}),market:z.record(id,int.min(1)).default({}),
+  meetings:z.array(z.strictObject({a:id,b:id,place:id,target:z.strictObject({x:int,y:int}),
+    cells:z.record(id,z.strictObject({x:int,y:int})),day:int.min(1),phase:z.enum(['go','talk']),until:z.number().min(0).lt(48)})).max(64).default([])});
+export type DailyState=z.infer<typeof dailyStateSchema>;
 export type Balloon={kind:'dots'|'text'|'sleep';text?:string;/** Changes when a new balloon starts. */ seq:number;/** Said to someone: shows even over the work ring. */ talk?:boolean};
 /** How often two free characters look for each other, by bond. */
 const MEET:Record<BondId,number>={desafeto:0,rival:.08,conhecido:.25,colega:.4,mentor:.5,aprendiz:.5,amigo:.7,familia:.8,paixonite:.8,'melhor-amigo':.9,namorado:.9,casado:.9};
@@ -93,7 +99,7 @@ const WARM=4;
 const faceTo=(a:Point,b:Point):Direction=>Math.abs(b.x-a.x)>Math.abs(b.y-a.y)?(b.x<a.x?'left':'right'):(b.y<a.y?'up':'down');
 
 type Mind={clock:number;turns:number;asleep:boolean;act?:Activity;goal?:Point;target?:Point;path?:Point[];left?:number;half?:number;
-  balloon?:Balloon;balloonLeft:number;queued?:string;felt?:string;nagged?:number;chat?:Balloon;chatLeft?:number;/** Tick of the next dotted balloon while chatting to scenery. */ chatAt?:number;play?:Play;next?:Activity;label:string;inside?:string;meet?:string;talk?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number;producedDay?:number;periodFrom?:number;/** Market being walked to, and the day of the last visit: at most one a day. */ market?:{site:string};marketDay?:number;cared?:string;seen?:boolean;upDay?:boolean};
+  balloon?:Balloon;balloonLeft:number;queued?:string;felt?:string;nagged?:number;chat?:Balloon;chatLeft?:number;/** Tick of the next dotted balloon while chatting to scenery. */ chatAt?:number;play?:Play;next?:Activity;label:string;inside?:string;meet?:string;talk?:string;meeting?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number;producedDay?:number;periodFrom?:number;/** Market being walked to, and the day of the last visit: at most one a day. */ market?:{site:string};marketDay?:number;cared?:string;seen?:boolean;upDay?:boolean};
 export type DailyActor={id:string;/** Routine and bonds are by character. */ who:string;cell:Point;speed?:number;/** Walking skill: above 1 is faster. */ boost?:number;
   /** Has no order and may act on its own. */ free:boolean;/** Has an order from the player. */ ordered:boolean;
   /** Its own house; `comfort` is that of the bed in it, absent when there is none. */ home?:{cell:Point;building:string;comfort?:number};
@@ -113,6 +119,8 @@ export type DailyWorld={hour:number;day:number;weather:Weather;/** Heat wave tod
   /** Bedtime and nothing to sleep on. */ sleepless?(id:string):void;
   /** Cells of a place on this map. */ spots(place:string):Point[];bond(a:string,b:string):BondId;
   stock?(item:string):number;
+  /** Stock minus what queued work reserved: productive blocks spend only this. */
+  available?(item:string):number;
   produce?(id:string,work:NonNullable<Activity['produce']>):boolean;
   care?(id:string,kind:'meal'|'rest'):void;
   /** A market this one may stroll to in free time, and where to stand. The game
@@ -125,7 +133,7 @@ export type DailyWorld={hour:number;day:number;weather:Weather;/** Heat wave tod
 
 export class DailyLife{
   private minds=new Map<string,Mind>();private talks=new Map<string,{a:string;b:string;t:number;turns:number;said?:{topic:string;reaction:string};play?:Play}>();private later:{at:number;id:string;text:string}[]=[];private crossed=new Map<string,number>();
-  private met=new Map<string,number>();private n=0;private seq=0;
+  private met=new Map<string,number>();private n=0;private seq=0;private meetings=new Map<string,Meeting>();
   private config:Daily;
   constructor(config:Daily){this.config=config;}
   private mind(k:string){let m=this.minds.get(k);if(!m)this.minds.set(k,m={clock:0,turns:0,asleep:false,balloonLeft:0,label:''});return m;}
@@ -138,15 +146,27 @@ export class DailyLife{
   /** What the screen shows for a character. */
   view(k:string){const m=this.minds.get(k);return m&&{label:m.label,balloon:m.chat??m.balloon,inside:m.inside,asleep:m.asleep,awake:!!m.awake,slow:!!m.slow};}
   has(who:string){return !!this.config.routines[who];}
+  /** What must survive saving: the day each one already produced, and planned meetings. */
+  save():DailyState{const produced:Record<string,number>={},market:Record<string,number>={};
+    for(const [k,m] of this.minds){if(m.producedDay)produced[k]=m.producedDay;if(m.marketDay)market[k]=m.marketDay;}
+    return {produced,market,meetings:[...this.meetings.values()].map(m=>structuredClone(m))};}
+  restore(state:DailyState|undefined){if(!state)return;
+    for(const [k,day] of Object.entries(state.produced))this.mind(k).producedDay=day;
+    for(const [k,day] of Object.entries(state.market??{}))this.mind(k).marketDay=day;
+    for(const m of state.meetings){this.meetings.set(m.a+'|'+m.b,structuredClone(m));
+      this.mind(m.a).meeting=m.a+'|'+m.b;this.mind(m.b).meeting=m.a+'|'+m.b;}}
+  /** Planned meetings under way (RD09), for screens and tests. */
+  planned(){return [...this.meetings.values()].map(m=>({a:m.a,b:m.b,place:m.place,phase:m.phase}));}
   /** The hours this one spends in bed. */
   bedtime(who:string,hour:number,day:number){const r=this.config.routines[who];return !!r&&asleepAt(r,hour,who,day);}
   private say(m:Mind,kind:Balloon['kind'],ticks:number,text?:string){m.balloon={kind,seq:++this.seq,...(text?{text}:{})};m.balloonLeft=ticks;}
   /** Up, with nothing on: could be asked into a scene. */
-  idle(k:string){const m=this.minds.get(k);return !!m&&!m.asleep&&!m.busy&&!m.talk&&!m.meet&&!m.inside&&!m.awake&&!m.next;}
+  idle(k:string){const m=this.minds.get(k);return !!m&&!m.asleep&&!m.busy&&!m.talk&&!m.meet&&!m.meeting&&!m.inside&&!m.awake&&!m.next;}
   /** `a` goes over to `b`, the signs are said in turn and `done` is told. Given up if either is called away. */
   play(a:string,b:string,play:Play){const am=this.mind(a),bm=this.mind(b);this.drop(a,am);this.drop(b,bm);
     am.meet=b;am.play=play;bm.act={label:'Esperando',at:[]};bm.left=Math.round(60*SECOND);bm.goal=undefined;}
   private drop(k:string,m:Mind){
+    if(m.meeting)this.cancelMeeting(m.meeting);
     m.act=undefined;m.goal=m.target=undefined;m.path=undefined;m.left=undefined;m.chatAt=undefined;m.meet=undefined;m.inside=undefined;m.market=undefined;m.label='';
     if(m.talk){const t=this.talks.get(m.talk);this.talks.delete(m.talk);if(t)for(const other of [t.a,t.b])if(other!==k){const o=this.mind(other);o.talk=undefined;o.balloon=undefined;o.act=undefined;}m.talk=undefined;m.balloon=undefined;}
   }
@@ -185,10 +205,12 @@ export class DailyLife{
       }else m.rainy=false;
       m.inside=undefined;
       if(m.talk){this.converse(a,m,w);continue;}
+      if(m.meeting&&this.meetingTick(a,r,m,w))continue;
       if(m.meet){this.approach(a,r,m,w);continue;}
       this.live(a,r,m,w);
     }
     this.later=this.later.filter(x=>{if(x.at>this.n)return true;this.sign(x.id,x.text);return false;});
+    this.planMeetings(w);
     this.encounters(w);
     this.passing(w);
   }
@@ -273,10 +295,10 @@ export class DailyLife{
     return w.actors.filter(o=>o.id!==a.id&&!this.minds.get(o.id)?.asleep&&this.inRoutine(a,o.cell)&&want(o)).sort((x,y)=>near(a.cell,x.cell)-near(a.cell,y.cell))[0];
   }
   /** A free cell next to someone that can be walked to; chatting keeps to the sides. */
-  private beside(a:DailyActor,w:DailyWorld,target:Point,besideOnly=false):{cell:Point;steps:number}|undefined{
+  private beside(a:DailyActor,w:DailyWorld,target:Point,besideOnly=false,avoid?:Point):{cell:Point;steps:number}|undefined{
     for(const [dx,dy] of besideOnly?[[-1,0],[1,0]]:[[-1,0],[1,0],[0,1],[0,-1]]){
       const p={x:target.x+dx,y:target.y+dy};
-      if(p.x<0||p.y<0||p.x>=w.map.width||p.y>=w.map.height)continue;
+      if(p.x<0||p.y<0||p.x>=w.map.width||p.y>=w.map.height||avoid&&key(p)===key(avoid))continue;
       if(key(p)===key(a.cell))return {cell:p,steps:0};
       if(!w.collision.passable(p)||w.occupied.has(key(p)))continue;
       const path=findPath(a.cell,q=>q.x===p.x&&q.y===p.y,w.map.width,w.map.height,w.occupied,w.collision.canStep,true);
@@ -298,7 +320,7 @@ export class DailyLife{
     // ingredient (`uses`, checked now, not on arrival) turns it into plain life.
     const canWork=(x:Activity)=>!x.produce||(m.producedDay!==w.day&&feeling!=='upset'
       &&!(x.produce.stockBelow!==undefined&&(w.stock?.(x.produce.item)??0)>=x.produce.stockBelow)
-      &&(!x.produce.uses||(w.stock?.(x.produce.uses.item)??0)>=x.produce.uses.count));
+      &&(!x.produce.uses||((w.available??w.stock)?.(x.produce.uses.item)??0)>=x.produce.uses.count));
     if(list.some(x=>!canWork(x))&&list.some(canWork))list=list.filter(canWork);
     ++m.turns;
     // Walking budget: real seconds left in this period (and before bedtime).
@@ -441,9 +463,84 @@ export class DailyLife{
       else{this.sign(from.id,'👋');this.later.push({at:this.n+TURN,id:to.id,text:'👋'});}
     }
   }
+  private cancelMeeting(pair:string){
+    const meeting=this.meetings.get(pair);if(!meeting)return;
+    this.meetings.delete(pair);
+    for(const id of [meeting.a,meeting.b]){const m=this.mind(id);if(m.meeting===pair){m.meeting=undefined;m.act=undefined;m.goal=m.target=undefined;m.path=undefined;m.left=undefined;}}
+  }
+  /** RD09: a planned meeting is one shared commitment. Both walk to a real
+   * place; an order, a critical need, sleep, rain they dislike or the end of
+   * the window cancels it for both, with no penalty and no catch-up. */
+  private meetingTick(a:DailyActor,r:DailyRoutine,m:Mind,w:DailyWorld):boolean{
+    const meeting=m.meeting&&this.meetings.get(m.meeting);
+    if(!meeting){m.meeting=undefined;return false;}
+    const otherId=meeting.a===a.id?meeting.b:meeting.a;
+    const other=w.actors.find(x=>x.id===otherId),om=other&&this.minds.get(otherId);
+    if(meeting.day!==w.day||w.hour>=meeting.until||(w.weather!=='clear'&&r.rain!=='stay')){this.cancelMeeting(m.meeting!);return false;}
+    if(!other||!om)return true; // on another map: the commitment waits, it does not vanish
+    if(!other.free||other.ordered||om.asleep){this.cancelMeeting(m.meeting!);return false;}
+    if(meeting.phase==='talk'){
+      if(!m.talk){this.cancelMeeting(m.meeting!);return false;}
+      return false; // converse() drives it
+    }
+    m.label='Indo ao encontro';
+    const cell=meeting.cells[a.id];
+    if(!cell||this.walk(a,r,m,w,cell)&&key(a.cell)!==key(cell)){this.cancelMeeting(m.meeting!);return false;}
+    const otherCell=meeting.cells[otherId];
+    if(key(a.cell)===key(cell)&&otherCell&&key(other.cell)===key(otherCell)){
+      meeting.phase='talk';
+      const talk=a.id+'|'+otherId;
+      this.talks.set(talk,{a:meeting.a,b:meeting.b,t:0,turns:6});
+      m.talk=om.talk=talk;m.balloon=om.balloon=undefined;m.act=om.act=undefined;
+      return false;
+    }
+    m.act={label:'Esperando no encontro',at:[]};m.left=undefined;
+    return true;
+  }
+  private planMeetings(w:DailyWorld){
+    if(this.n%20)return;
+    const free=w.actors.filter(a=>{const r=this.config.routines[a.who],m=this.minds.get(a.id);
+      return !!r&&a.free&&!a.ordered&&!!m&&!m.asleep&&!m.talk&&!m.meet&&!m.meeting&&!m.inside
+        &&!asleepAt(r,w.hour,a.who,w.day)&&!(w.weather!=='clear'&&r.rain!=='stay')&&!w.hungry?.(a.id);});
+    const taken=new Set<string>();
+    for(const a of free)for(const b of free){
+      if(a.id>=b.id||taken.has(a.id)||taken.has(b.id))continue;
+      const pair=a.id+'|'+b.id;
+      if(this.meetings.has(pair)||w.sore?.(a.id,b.id))continue;
+      const bond=[w.bond(a.who,b.who),w.bond(b.who,a.who)];
+      const chance=Math.max(...bond.map(x=>({desafeto:0,rival:0,conhecido:.08,colega:.2,mentor:.3,aprendiz:.3,amigo:.5,familia:.7,paixonite:.6,'melhor-amigo':.8,namorado:.8,casado:.8}[x])));
+      if(!chance)continue;
+      // One roll per pair and period of the day: refusing or missing it does not retry all day.
+      const period=Math.floor(w.hour/6);
+      if(hash(`meet:${pair}:${w.day}:${period}`)>=chance)continue;
+      // Both must accept: feeling and sociability, never forced.
+      const accepts=(x:DailyActor)=>{const f=w.feeling?.(x.id);
+        return hash(`accept:${x.id}:${pair}:${w.day}:${period}`)<(f==='upset'?.1:f==='content'?.95:.7)*Math.min(1,this.sociable(w,x)/3);};
+      if(!accepts(a)||!accepts(b))continue;
+      // A real place both can reach inside their routine radius.
+      let best:{place:string;target:Point;cells:Record<string,Point>;far:number}|undefined;
+      for(const place of Object.keys(this.config.places)){
+        for(const target of w.spots(place).slice(0,6)){
+          if(!this.inRoutine(a,target)||!this.inRoutine(b,target))continue;
+          const ca=this.beside(a,w,target),cb=ca&&this.beside(b,w,target,false,ca.cell);
+          if(!ca||!cb||key(ca.cell)===key(cb.cell))continue;
+          const far=ca.steps+cb.steps;
+          // The walk there and back must fit before either bedtime.
+          const secPerHour=(w.dayLengthMs??24*60000)/24/1000;
+          const left=Math.min(...[a,b].map(x=>{const r=this.config.routines[x.who];return ((bedtime(r,x.who,w.day)-w.hour+24)%24)*secPerHour;}));
+          if(far*ticksPerStep(a.speed)*.3>left)continue;
+          if(!best||far<best.far)best={place,target,cells:{[a.id]:ca.cell,[b.id]:cb.cell},far};
+        }
+      }
+      if(!best)continue;
+      const meeting:Meeting={a:a.id,b:b.id,place:best.place,target:best.target,cells:best.cells,day:w.day,phase:'go',until:Math.min(24,(period+1)*6+2)};
+      this.meetings.set(pair,meeting);
+      for(const x of [a,b]){const m=this.mind(x.id);this.drop(x.id,m);m.meeting=pair;taken.add(x.id);}
+    }
+  }
   private encounters(w:DailyWorld){
     if(this.n%20)return;
-    const free=w.actors.filter(a=>{const r=this.config.routines[a.who],m=this.minds.get(a.id);return !!r&&a.free&&!a.ordered&&!!m&&!m.asleep&&!m.talk&&!m.meet&&!m.inside&&!asleepAt(r,w.hour,a.who,w.day)&&!(w.weather!=='clear'&&r.rain!=='stay');});
+    const free=w.actors.filter(a=>{const r=this.config.routines[a.who],m=this.minds.get(a.id);return !!r&&a.free&&!a.ordered&&!!m&&!m.asleep&&!m.talk&&!m.meet&&!m.meeting&&!m.inside&&!asleepAt(r,w.hour,a.who,w.day)&&!(w.weather!=='clear'&&r.rain!=='stay');});
     const taken=new Set<string>();
     for(const a of free)for(const b of free){
       if(a.id>=b.id||taken.has(a.id)||taken.has(b.id)||near(a.cell,b.cell)>30)continue;

@@ -26,7 +26,9 @@ export const taskSchema=z.strictObject({
   /** Nowhere to put what it carries: tries again from this beat. */ full:int.optional()
 });
 export type Task=z.infer<typeof taskSchema>;
-export const tasksSchema=z.record(z.string(),z.array(taskSchema).max(TASK_SLOTS));
+/** The save accepts an expanded queue (Trabalhador nato and friends): the
+ * runtime limit is per resident, the schema only keeps the file sane. */
+export const tasksSchema=z.record(z.string(),z.array(taskSchema).max(TASK_SLOTS+5));
 /** Who was let off to eat, rest or sleep; the tasks wait and go on afterwards. */
 export const breaksSchema=z.record(z.string(),z.strictObject({/** Lasts until morning. */ night:z.boolean(),/** Set free by the player: lasts until told to go on. */ held:z.boolean().optional()}));
 export type Tasks=z.infer<typeof tasksSchema>;

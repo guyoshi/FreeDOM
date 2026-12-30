@@ -16,14 +16,19 @@ Uma atividade pode ter `produce: {item, count, uses?, stockBelow?}`:
 - `stockBelow` evita empilhar: estoque cheio transforma o bloco em vida comum,
   com o rótulo de `instead`;
 - humor baixo também troca o bloco produtivo por folga;
-- cada produção entra no log da run como `resident.produce`, com hora do jogo.
+- cada produção entra no log da run como `resident.produce`, com hora do jogo;
+- `uses` nunca gasta o que as receitas da fila reservaram;
+- o dia já produzido e os encontros combinados vivem no save
+  (`dailyState`): recarregar não repete produção nem apaga compromisso.
 
 ## Tema do dia, refeição e folga
 
 - `theme` em atividades do mesmo período: uma escolha vale o dia inteiro e nunca
   repete o tema de ontem (ex.: dia de pesca, dia de panela).
-- `meal: true` e `rest: true`: ao se acomodar no bloco, recupera um pouco de
-  comida/energia, além das necessidades críticas que já interrompem sozinhas.
+- `meal: true`: ao se acomodar, come comida de verdade da própria mochila
+  (a que não está reservada). Sem comida, nada recupera — não existe
+  saciedade artificial. `rest: true` é vida comum: energia volta no banco,
+  na cama e no sono, pelos sistemas de necessidade reais.
 - Conversar com cenário (`chat: true`) acontece ao lado do alvo, na mesma linha,
   de perfil, com balão de pontinhos — nunca em cima nem embaixo, para os dois
   ficarem visíveis.
@@ -33,3 +38,14 @@ a engine só conhece o tronco comum acima.
 
 - `swim: true`: rotina de nadar planejada — por ora margem da água, peso 3× em
   onda de calor (docs/SWIMMING.md).
+
+## Encontros combinados (RD09)
+
+Além das conversas espontâneas ao cruzar (RD08), dois moradores livres e
+com afinidade podem combinar um encontro: um único compromisso, num lugar
+real que os dois alcançam dentro do raio da rotina, com aceite dos dois
+(humor e sociabilidade pesam; desafeto nunca). Os dois caminham até lá e
+conversam pelo sistema social existente. Ordem do jogador, necessidade
+crítica, sono, chuva que a ficha evita ou o fim da janela cancela para os
+dois, sem penalidade e sem recuperar depois. O compromisso persiste no
+save e espera se um dos dois estiver em outro mapa; expira no dia seguinte.

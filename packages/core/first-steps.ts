@@ -12,9 +12,27 @@ export const firstStepsSchema=z.strictObject({
   bench:z.string().min(1).max(80).optional(),made:z.string().min(1).max(80).optional(),
   /** Building whose option means "the island can grow" for N08. */ house:z.string().min(1).max(80).optional()});
 export type FirstStepsRules=z.infer<typeof firstStepsSchema>;
-export const firstStepsStateSchema=z.strictObject({learnt:z.partialRecord(z.enum(FIRST_STEPS),z.number().int().min(1))});
+/** Sub-steps of discoveries that take more than one act: N05 bench built and
+ * something made at it; N06 planted, watered (by hand or rain) and harvested
+ * ripe; N08 growth discovered and the first house ready. */
+export const FIRST_STEP_PARTS=['bench','madeAtBench','cropPlant','cropWater','cropHarvest','houseSeen','houseDone'] as const;
+export type FirstStepPart=typeof FIRST_STEP_PARTS[number];
+export const firstStepsStateSchema=z.strictObject({
+  learnt:z.partialRecord(z.enum(FIRST_STEPS),z.number().int().min(1)),
+  parts:z.partialRecord(z.enum(FIRST_STEP_PARTS),z.number().int().min(1)).optional()});
 export type FirstStepsState=z.infer<typeof firstStepsStateSchema>;
-export const newFirstSteps=():FirstStepsState=>({learnt:{}});
+export const newFirstSteps=():FirstStepsState=>({learnt:{},parts:{}});
+const PARTS_OF:Partial<Record<FirstStep,FirstStepPart[]>>={
+  N05:['bench','madeAtBench'],N06:['cropPlant','cropWater','cropHarvest'],N08:['houseSeen','houseDone']};
+/** Records one sub-step once; the discovery is learnt when its parts are all in, in any order. */
+export function learnFirstStepPart(state:FirstStepsState,part:FirstStepPart,day:number):boolean{
+  state.parts??={};
+  if(state.parts[part])return false;
+  state.parts[part]=Math.max(1,day);
+  for(const [step,parts] of Object.entries(PARTS_OF))
+    if(parts!.every(p=>state.parts![p]))learnFirstStep(state,step as FirstStep,day);
+  return true;
+}
 /** One short contextual suggestion, icon first. Shown only where the player asks
  * (the milestones screen), never as a permanent arrow or a wall of text. */
 export const FIRST_STEP_HINTS:Record<FirstStep,{icon:string;text:string}>={

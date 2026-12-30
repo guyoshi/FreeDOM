@@ -269,7 +269,7 @@ export class Simulation{
   recovering(objectId:string){return this.cooldowns[objectId]??0;}
   usedAt(x:number,y:number){return Object.keys(this.agents).some(id=>{const i=this.workingOn(id),t=i&&this.objects.get(i.objectId);return !!t&&t.x===x&&t.y===y;});}
   anyoneNear(x:number,y:number,reach:number){return this.world.snapshot().entities.some(e=>this.agents[e.id]&&Math.max(Math.abs(e.x-x),Math.abs(e.y-y))<=reach);}
-  order(input:OrderInput,notBefore?:number):number{
+  order(input:OrderInput,notBefore?:number,auto=false):number{
     if(this.gate)input=this.gate(input);
     if(input.agentId&&!this.agents[input.agentId])throw Error('Unknown agent: '+input.agentId);
     const worker=input.agentId?this.agents[input.agentId]:undefined;
@@ -282,7 +282,7 @@ export class Simulation{
     if(input.agentId)for(const o of [...this.queue.orders])if(o.status==='active'&&o.input.kind==='move'&&o.progress>0&&(o.assignee??o.input.agentId)===input.agentId)this.queue.cancel(o.seq);
     // A new order replaces one the character was only waiting on, and frees the object for others.
     for(const o of [...this.queue.orders])if(o.waited&&((o.assignee??o.input.agentId)===input.agentId&&input.agentId||o.input.kind==='interact'&&input.kind==='interact'&&o.input.objectId===input.objectId))this.queue.cancel(o.seq);
-    const seq=this.queue.add(input,false,notBefore).seq;
+    const seq=this.queue.add(input,auto,notBefore).seq;
     this.warnFar(input);
     return seq;
   }
@@ -358,6 +358,11 @@ export class Simulation{
   soothe(id:string){const a=this.agents[id];if(a?.attributes.upset)a.attributes.upset=Math.floor(a.attributes.upset/4);}
   /** A food this one could hand over: something beyond what is kept. */
   spareFood(id:string){const n=this.rules.needs,a=this.agents[id];if(!n||!a)return;return this.meals(a,n.food).find(m=>m.free>0)?.item;}
+  /** A routine meal: eats real free food from the bag, or nothing. No food, no recovery. */
+  eatSpare(id:string):boolean{const n=this.rules.needs,a=this.agents[id];
+    if(!n||!a||a.eating||this.share(a,n.food)>=.8)return false;
+    const item=this.spareFood(id);if(!item)return false;
+    this.eat(id,item,this.foods[item]);return true;}
   pass(from:string,to:string,item:string){const a=this.agents[from],b=this.agents[to];if(!a||!b||!(a.inventory[item]>0))return false;
     if(!--a.inventory[item])delete a.inventory[item];b.inventory[item]=(b.inventory[item]??0)+1;return true;}
   private meals(a:Agent,attribute:string){
@@ -417,7 +422,10 @@ export class Simulation{
     if(p<=total-REEL_TICKS)return {phase:'wait',t:(p-CAST_TICKS)/(total-REEL_TICKS-CAST_TICKS),water,item};
     return {phase:'reel',t:(p-(total-REEL_TICKS))/REEL_TICKS,water,item};
   }
-  private castTotal(o:Order,id:string){const base=castTicks(o.seq,o.completed,id),wait=Math.max(1,Math.round((base-CAST_TICKS-REEL_TICKS)*heatFishing(this.heatHour,this.heat).wait));return CAST_TICKS+wait+REEL_TICKS;}
+  private castTotal(o:Order,id:string){const base=castTicks(o.seq,o.completed,id),wait=Math.max(1,Math.round((base-CAST_TICKS-REEL_TICKS)*heatFishing(this.heatHour,this.heat).wait));
+    // Pescador paciente (pace) and the trade level shorten the wait, never the cast or the reel.
+    const pace=(abilityMods(this.agents[id]?.train).pace.pesca??0)+this.level(id,FISH_SKILL);
+    return CAST_TICKS+Math.max(1,Math.round(wait*10/(10+pace)))+REEL_TICKS;}
   /** A character's own bag holds nine kinds of item. */
   private fits(a:Agent,item:string){return (a.inventory[item]??0)>0||Object.values(a.inventory).filter(n=>n>0).length<BAG_SLOTS+abilityMods(a.train).bag;}
   private fish(o:Order,agent:Agent,close:(o:Order,s:'done'|'failed',reason?:string)=>void,events:SimEvent[]){
@@ -428,11 +436,13 @@ export class Simulation{
     if(++o.progress<this.castTotal(o,id))return;
     this.toolUse(id,agent,'pescar',events);
 
-    if(hot&&!this.slippery?.(item)||catches(o.seq,o.completed,id,this.level(id,FISH_SKILL)*2,heatFishing(this.heatHour,this.heat).chance)){
+    if(hot&&!this.slippery?.(item)||catches(o.seq,o.completed,id,this.level(id,FISH_SKILL)*2,heatFishing(this.heatHour,this.heat).chance+abilityMods(agent.train).catchFish/100)){
       const bait=this.lured(id,species)?this.rules.lure!.item:this.rules.bait?.item;if(bait&&agent.inventory[bait])agent.inventory[bait]--;
-      agent.inventory[item]=(agent.inventory[item]??0)+1;this.practise(id,FISH_SKILL,'pescar:'+item,20);
+      // Mãos de pescador: now and then a second one comes with it.
+      const extra=roll('extra-fish:'+o.seq+':'+o.completed+':'+id)<(abilityMods(agent.train).extra.pesca??0)?1:0;
+      agent.inventory[item]=(agent.inventory[item]??0)+1+extra;this.practise(id,FISH_SKILL,'pescar:'+item,20);
       const input=o.input as {waterX:number;waterY:number};
-      events.push({type:'items.collected',entityId:id,at:{x:input.waterX,y:input.waterY},items:[{item,count:1}]});close(o,'done');return;
+      events.push({type:'items.collected',entityId:id,at:{x:input.waterX,y:input.waterY},items:[{item,count:1+extra}]});close(o,'done');return;
     }
     events.push({type:'fish.missed',entityId:id,...(hot?{item}:{})});o.completed++;o.progress=0;
     if(o.completed>=MAX_CASTS)close(o,'failed','os peixes escaparam');
@@ -499,7 +509,10 @@ export class Simulation{
   private costOf(a:Agent,i:Interaction){
     if(!i.repairs)return i.requires;
     const rule=this.rules.wear!,cost:Record<string,number>={};
-    for(const t of this.toMend(a)){const rep=this.stepOf(t)?.repair,item=rep?.item??rule.repair.item,count=rep?.count??rule.repair.count;cost[item]=(cost[item]??0)+count;}
+    // Especialista em reparos: cheaper mending, but never free of material.
+    const off=abilityMods(a.train).repair;
+    for(const t of this.toMend(a)){const rep=this.stepOf(t)?.repair,item=rep?.item??rule.repair.item,count=rep?.count??rule.repair.count;
+      cost[item]=(cost[item]??0)+Math.max(1,Math.ceil(count*(100-off)/100));}
     return [...i.requires,...Object.entries(cost).map(([item,count])=>({item,count}))];
   }
   private toolOf(o:Order){return o.input.kind==='fish'?'pescar':o.input.kind==='interact'?o.input.interaction:'';}
@@ -521,7 +534,8 @@ export class Simulation{
     close(o,'failed','espera esgotada');
   }
   /** Coins a mending asks for: per tool mended, when the game's wear says so. */
-  private mendCoins(a:Agent,i:Interaction){const rule=this.rules.wear;if(!rule||!i.repairs)return 0;let coins=0;for(const t of this.toMend(a))coins+=this.stepOf(t)?.repair?.coins??rule.repair.coins??0;return coins;}
+  private mendCoins(a:Agent,i:Interaction){const rule=this.rules.wear;if(!rule||!i.repairs)return 0;let coins=0;for(const t of this.toMend(a))coins+=this.stepOf(t)?.repair?.coins??rule.repair.coins??0;
+    return Math.floor(coins*(100-abilityMods(a.train).repair)/100);}
   private has(a:Agent,i:Interaction){const coins=this.mendCoins(a,i);return this.costOf(a,i).every(r=>(a.inventory[r.item]??0)+(i.recipe?0:this.stock?.count(r.item)??0)>=r.count)&&(!coins||(this.wallet?.coins()??0)>=coins);}
   /** Goes to the nearest thing that gives food for free: ripe fruit, a bush, a ready crop. The snack follows. */
   private forage(agentId:string,a:Agent,from:Point,food:string){
@@ -705,12 +719,16 @@ export class Simulation{
     const rate=Math.max(1,Math.round((this.worn(agent,action.id)?Math.ceil(faster*this.rules.wear!.pace/100):faster)*(this.heatExposed.has(o.assignee!)?HEAT_WORK:1)));
     o.progress+=this.slow(agent)?Math.ceil(rate/2):rate;
     if(o.progress<action.work*10)return;
-    for(const r of this.costOf(agent,action)){
+    const paid=this.costOf(agent,action);
+    for(const r of paid){
       // Own items first, the rest from the shared stock.
       const own=Math.min(agent.inventory[r.item]??0,r.count);
       if(own)agent.inventory[r.item]-=own;
       if(r.count>own)this.stock!.add(r.item,own-r.count);
     }
+    // Aproveitamento: sometimes one common material comes back from the work.
+    if(action.recipe&&paid.length&&roll('salvage:'+o.seq+':'+o.completed+':'+o.assignee)<mods.salvage)
+      agent.inventory[paid[0].item]=(agent.inventory[paid[0].item]??0)+1;
     if(action.repairs){const mended=this.toMend(agent),coins=this.mendCoins(agent,action);for(const tool of mended)delete agent.wear![tool];if(coins)this.wallet?.pay(coins);}
     this.toolUse(o.assignee!,agent,action.id,events);
     // What a character gathers stays with it; what a recipe produces goes to the shared stock.
