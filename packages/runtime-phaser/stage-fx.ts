@@ -87,6 +87,7 @@ export class SkyScene extends Phaser.Scene{
   private veil?:Phaser.GameObjects.Rectangle;
   private mist:Phaser.GameObjects.Image[]=[];
   private cloud={target:0,now:0,time:0,still:false,light:false};
+  private pendingFlash=0;
   constructor(){super('sky');}
   create(){
     const art=(key:string,w:number,h:number,draw:(g:CanvasRenderingContext2D)=>void)=>{const c=this.textures.createCanvas(key,w,h)!;draw(c.context);c.refresh();};
@@ -99,6 +100,7 @@ export class SkyScene extends Phaser.Scene{
     fogArt(this);
     this.veil=this.add.rectangle(0,0,10,10,0xdbe2ec,0).setOrigin(0,0);
     this.mist=Array.from({length:14},()=>this.add.image(0,0,'fog-puff').setTint(0xeef2f8).setVisible(false));
+    if(this.pendingFlash){const strength=this.pendingFlash;this.pendingFlash=0;this.flash(strength);}
   }
   /** `on` under an overcast sky; `light` keeps only the veil, `still` holds the clouds. It comes and goes slowly. */
   haze(on:boolean,still=false,light=false){this.cloud.target=on?1:0;this.cloud.still=still;this.cloud.light=light;}
@@ -120,9 +122,14 @@ export class SkyScene extends Phaser.Scene{
     if(this.sources.delete(source)&&!state&&!this.sources.size)this.drops?.stop().killAll();
   }
   flash(strength:number){
-    if(!this.light)return;
+    if(!this.light){this.pendingFlash=Math.max(this.pendingFlash,strength);return;}
     this.tweens.killTweensOf(this.light);this.light.setSize(this.scale.width,this.scale.height).setAlpha(strength);
-    this.tweens.add({targets:this.light,alpha:0,duration:520,ease:'Cubic.easeIn'});
+    // Two pulses, like real lightning: bright, dip, bright again, then fade.
+    this.tweens.chain({targets:this.light,tweens:[
+      {alpha:strength*.15,duration:90,ease:'Cubic.easeOut'},
+      {alpha:strength*.8,duration:70,ease:'Cubic.easeIn'},
+      {alpha:0,duration:420,ease:'Cubic.easeIn'}
+    ]});
   }
   update(_time?:number,delta=16){
     this.drift(delta);
