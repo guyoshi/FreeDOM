@@ -19,3 +19,14 @@ test('talking clears that important talk, a new important talk still alerts',()=
   const fresh=new Game(project('talk-novo') as never,rules,g.save());
   assert.equal(fresh.talkTo('lino')?.important,true,'a different important talk alerts again');
 });
+
+test('arrival greeting is lit first, once, and never late in an old save',()=>{
+  const p=project('talk-lino') as never as {settings:Record<string,unknown>};
+  (p.settings as {start:unknown}).start={greeting:{lino:'chegada-lino'}};
+  const g=new Game(p as never,rules);
+  assert.deepEqual(g.talkTo('lino'),{eventId:'chegada-lino',owner:'lino',important:true});
+  g.talked('lino');
+  assert.equal(g.talkTo('lino')?.eventId,'talk-lino','common talk takes over after the greeting');
+  const again=new Game(p as never,rules,g.save());
+  assert.equal(again.talkTo('lino')?.eventId,'talk-lino','greeting seen survives the save');
+});

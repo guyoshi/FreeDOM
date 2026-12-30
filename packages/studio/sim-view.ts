@@ -54,7 +54,7 @@ import {setMediaGame} from '../runtime-phaser/game-media.ts';
 import {yardPicture,artVersion,hasArt} from '../runtime-phaser/house-art.ts';
 import {newHouse,placeProblem,HOUSE_GROUND,HOUSE_PATH,DOOR_X} from '../core/houses.ts';
 import {doorMotion} from '../runtime-phaser/door-motion.ts';
-import {playEvent,eventRunning,resetEventState,cancelEvent,stage,eventRunner,restoreEventState} from './preview.ts';
+import {playEvent,eventRunning,resetEventState,cancelEvent,stage,eventRunner,restoreEventState,previewMessages} from './preview.ts';
 import {previewPort} from './preview-port.ts';
 import {movementPort} from '../core/event-movement.ts';
 import {worldPort,emotes,animationPose,actorSpriteMotion} from '../core/event-world.ts';
@@ -423,7 +423,7 @@ export function simView(app:App):Node[]{
   const draw=(seconds=0,force=true)=>{arriveIn();crabsAtDawn();bottleNews();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),/* The sea crossing happens at night; under the black fade the day is already there,
      so the camp fades in in daylight, at the game's morning hour. */light=capturingPhoto?'#ffffff':intro&&!intro.camp?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow(); if(!sea)rainNow();if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=capturingPhoto?[]:[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?[Math.round(parseInt(light.slice(1,3),16)/32),Math.round(parseInt(light.slice(5,7),16)/16)]:'',playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,breeze(view,g.weather),Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>900)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
     repaint++;surfaceMark.reset();aboveMark.reset();
-    const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[...plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],propFx,zones,bars,fruits,selection:capturingPhoto?undefined:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected:capturingPhoto?undefined:selected,held:capturingPhoto?undefined:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,wind:windOf(g.weather),sun:doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
+    const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[...plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],propFx,zones,bars,fruits,selection:capturingPhoto?undefined:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected:capturingPhoto||(intro&&!intro.camp)?undefined:selected,held:capturingPhoto||(intro&&!intro.camp)?undefined:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,wind:windOf(g.weather),sun:doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
   let ambient='',repaint=0;
   /** The wind comes with the weather: none on a clear day. */
   const windOf=(weather:string)=>weather==='clear'?0:weather==='storm'?1:.6;
@@ -518,7 +518,7 @@ export function simView(app:App):Node[]{
     const g=game!,box=canvas.getBoundingClientRect(),frame=viewport.getBoundingClientRect();
     heads.hide(!!hud?.covering());if(!box.width||!frame.width)return;
     const cell=box.width/g.map.width,t=g.map.tileSize,prefs=playerPrefs(),now=performance.now();
-    const hovered=hover&&whoAt(hover.x,hover.y)?.id,chosen=g.attending??(hud?undefined:selected),list:Head[]=[];
+    const hovered=intro&&!intro.camp?undefined:hover&&whoAt(hover.x,hover.y)?.id,chosen=intro&&!intro.camp?undefined:g.attending??(hud?undefined:selected),list:Head[]=[];
     const colour=(part:'hover'|'selected'|'bottle')=>parseInt(lit(part).slice(1),16);
     /* The thing under the pointer and the one whose order buttons are open. */
     const thingKey=(id?:string)=>{const p=id?g.map.packProps?.find(q=>q.id===id):undefined;return p?'p:'+p.id+'@'+p.x+','+p.y:undefined;};
@@ -843,7 +843,7 @@ export function simView(app:App):Node[]{
   let screenStage:MapStage|undefined,worldDraw:WorldDraw|undefined,listedRepaint=-1;
   /* Opening scene: a black veil with a skip button over the view; the camera follows the newcomer. */
   const veil=h('div',{className:'intro-layer',hidden:true});
-  const endIntro=()=>{intro=undefined;music();stopIntroRain?.(true);stopIntroRain=undefined;veil.remove();viewport.classList.remove('in-intro');cam.placed=false;shown.clear();};
+  const endIntro=()=>{intro=undefined;music();stopIntroRain?.(true);stopIntroRain=undefined;veil.remove();viewport.classList.remove('in-intro');cam.placed=false;shown.clear();/* On the island at last: the newcomer is selected, card open, talk lit. */if(game){selected=game.playerId;choose(game.playerId);hud?.update();}};
   const arrive=()=>{
     const g=game!,at=doc.project.settings!.start!.intro!.walk;
     intro!.camp=true;shown.clear();stopIntroRain?.(true);stopIntroRain=undefined;
@@ -1025,13 +1025,44 @@ export function simView(app:App):Node[]{
     offScreen+=seconds;
     if(offScreen>=3){offScreen=0;release();hud?.update();}
   };
+  /** Conversar: an arrival greeting or authored event first; otherwise the day's
+   * conversation with choices, a loose line shown on its own. */
+  const talkWith=async(id:string)=>{
+    const g=game!,t=g.talkTo(id);if(!t||eventRunning())return;
+    const greeting=t.important&&doc.project.settings?.start?.greeting?.[g.modelOf(id)?.id??id]===t.eventId;
+    g.talked(id);
+    if(greeting){await run(t.eventId,t.owner);hud?.update();return;}
+    const gift=g.takePresent(id),{dialogue}=previewMessages();
+    try{
+      if(gift)await dialogue.show(gift.speaker,gift.line,undefined,id);
+      else{
+        const talk=g.conversation(id);
+        if(!talk){await run(t.eventId,t.owner);}
+        else if(!talk.choices.length){g.answerTalk(talk,'');await dialogue.show(talk.speaker,talk.text,undefined,id);}
+        else{
+          let out=g.answerTalk(talk,await dialogue.choose(talk.speaker,talk.text,talk.choices,undefined,id));
+          if(out.items){
+            let item='+',from=0;
+            while(item==='+'){
+              const more=out.items.length>6?[{id:'+',text:'Mais…'}]:[];
+              item=await dialogue.choose(talk.speaker,out.ask!,[...out.items.slice(from,from+6),...more,{id:'',text:'Deixa pra lá'}],undefined,id);
+              from=from+6<out.items.length?from+6:0;
+            }
+            out={lines:[!item?'Tudo bem, fica para depois.':g.runErrand(talk,item)?'Entregue! Deu certo.':'Hum... não caiu bem.']};
+          }
+          for(const line of out.lines)await dialogue.show(talk.speaker,line,undefined,id);
+        }
+      }
+    }catch(e){app.message(e);}
+    update();hud?.update();
+  };
   const choose=(id:string)=>{
     release();const g=game!;g.attend(id);const at=shown.get(id);if(at)at.facing='down';
     const card=h('div',{className:'npc-info'});card.hidden=true;
     bubble=h('div',{className:'npc-actions'},card,h('div',{},
       iconButton('open','Mochila',()=>{card.textContent='Mochila: '+(bagOf(id).map(i=>i.name+' ×'+i.count).join(', ')||'vazia');card.hidden=!card.hidden;}),
       iconButton('info','Info',()=>{card.textContent=(names().get(id)??id)+' · '+g.activityOf(id);card.hidden=!card.hidden;}),
-      iconButton('book','Diálogo',()=>{const talk=g.talkTo(id);if(talk){g.talked(id);void run(talk.eventId,talk.owner);}else{card.textContent='Sem diálogo.';card.hidden=false;}})));
+      iconButton('book','Diálogo',()=>{void talkWith(id);})))
     // With the HUD, the card on the left replaces the small buttons.
     if(hud)bubble.style.display='none';
     canvas.parentElement?.append(bubble);place();hud?.update();
@@ -1505,7 +1536,7 @@ export function simView(app:App):Node[]{
       paused:()=>timePaused,togglePause:()=>{timePaused=!timePaused;paused=timePaused||menuPaused;start();},
       speed:()=>speeds.indexOf(String(speed)),setSpeed:i=>{speed=Number(speeds[i]);timePaused=false;paused=menuPaused;start();},
       selected:()=>game!.attending??undefined,rename:(id,name)=>{game!.rename(id,name);update();},select:id=>{selected=id;choose(id);},release:()=>release(),
-      talk:id=>{const t=game!.talkTo(id);if(t){game!.talked(id);void run(t.eventId,t.owner);}},
+      talk:id=>{void talkWith(id);},
       request:(id,deliver)=>{if(deliver)game!.deliverRequest(id);else game!.refuseRequest(id);update();},
       openMenu:openPause,
       areaBox:()=>{const g=game!,box=canvas.getBoundingClientRect(),frame=viewport.getBoundingClientRect();if(!area||!box.width)return;
