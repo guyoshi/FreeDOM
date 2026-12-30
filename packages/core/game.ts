@@ -75,6 +75,8 @@ import type {ParallelPage} from './parallel.ts';
 import type {EventState,EventValue} from './events.ts';
 import {think,newMind,ticksPerStep,behaviorNames} from './behavior.ts';
 import {RunLog} from './run-log.ts';
+import {ACTIVITY_PRIORITY,ActivityLabels,ambienceLabel,sightingLabel,type ActivityCandidate} from './activity-label.ts';
+import {createWildlife} from './wildlife.ts';
 import {firstStepsStateSchema,learnFirstStep,newFirstSteps,nextFirstStep,requestsIntroduced,type FirstStep,type FirstStepsState} from './first-steps.ts';
 import type {Mind,Behavior} from './behavior.ts';
 export type Direction='up'|'down'|'left'|'right';
@@ -162,6 +164,9 @@ export class Game{
   private changes:WorldChanges=noChanges();
   private lastHour=0;
   private daily?:DailyLife;
+  /** The one line shown for each resident, held steady between ticks. */
+  private activityLabels=new ActivityLabels();private wildlife=createWildlife();
+  private activityCache=new Map<string,{tick:number;list:ActivityCandidate[]}>();
   private orchard:Orchard;
   run!:RunLog;private runTick=0;
   private faces=new Map<string,Direction>();private touching?:{map:string;ids:Set<string>};private fired=new Set<string>();
@@ -991,7 +996,7 @@ export class Game{
       const day=this.daily?.view(e.id),balloon=this.balloonOf(e.id,def,a.progress,a.label);
       const condition=this.sim.condition(e.id),active=a.state==='working';
       const actionMotion:import('./characters.ts').Motion|undefined=this.sim.asleep.has(e.id)||balloon?.kind==='sleep'?'sleep':this.sim.eating(e.id)?'eat':active&&a.label==='Pescando'?'fish':active&&(a.visual?.motion==='strike'||a.site)?'work':active&&!a.product&&!a.visual?.motion?'collect':spot||a.label==='Descansando'?'sit':condition?.tired||this.isSad(e.id)||(condition?.mood??1)<.25?'tired':undefined;
-      return {actionMotion,balloon,inside:inside??day?.inside,id:e.id,name:this.names[e.id]??def?.name??e.id,x:e.x,y:e.y,label:a.label||day?.label||'',progress:a.progress,needs:a.needs,site:a.site,product:a.product,eating:this.sim.eating(e.id),workVisual:kitchen?undefined:a.visual,workTarget:kitchen?undefined:a.target,hidden:e.id===this.playerId&&this.changes.playerHidden,
+      return {actionMotion,balloon,inside:inside??day?.inside,id:e.id,name:this.names[e.id]??def?.name??e.id,x:e.x,y:e.y,label:this.activityOf(e.id),progress:a.progress,needs:a.needs,site:a.site,product:a.product,eating:this.sim.eating(e.id),workVisual:kitchen?undefined:a.visual,workTarget:kitchen?undefined:a.target,hidden:e.id===this.playerId&&this.changes.playerHidden,
         stepMs:this.sim.running(e.id)?Math.max(TICK_MS,Math.round(ticksPerStep(this.speedOf(e.id))*300/this.sim.boost(e.id))):day||b&&b.type!=='fixed'&&b.type!=='look'?Math.round(ticksPerStep(this.speedOf(e.id))*300/this.sim.boost(e.id)):undefined,
         look:a.needs?'down' as Direction:watching?(Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down')) as Direction:this.faces.get(this.mapId+':'+e.id)};
     });
@@ -1478,13 +1483,72 @@ export class Game{
   }
   /** Up at night for want of somewhere to sleep. */
   sleepless(id:string){return !!this.daily?.view(id)?.awake;}
-  /** Short description of what a character is doing. */
-  activityOf(id:string):string{
+  /** Everything that could honestly be said about what a character is doing
+   * right now, each with its priority (docs/ACTIVITY_LABEL.md). New systems
+   * offer a candidate here instead of fighting over the one shown line. */
+  activityCandidates(id:string):ActivityCandidate[]{
+    const P=ACTIVITY_PRIORITY,out:ActivityCandidate[]=[];
+    const me=this.sim.state().world.entities.find(e=>e.id===id);
+    const sim=this.sim.activity(id),day=this.daily?.view(id);
+    if(sim.label){
+      const urgent=/Pedindo comida|Exausto/.test(sim.label),errand=/ferramenta|ingredientes|Mochila cheia|Sem caminho/.test(sim.label);
+      out.push({id:'sim:'+sim.label,label:sim.label==='indo'?'Indo a algum lugar':sim.label,
+        priority:urgent?P.urgent:errand?P.errand:P.order});
+    }
     const gathering=this.gatherings?.next;
-    const label=this.sim.activity(id).label||(gathering&&this.gatherings!.attending(id,this.now())?this.gatherings!.rules.places.find(p=>p.id===gathering.place)?.kinds.find(k=>k.id===gathering.kind)?.name:this.daily?.view(id)?.label);if(label)return label;
-    if(this.waste.bags[id])return this.waste.routes[id]?'Levando o saco à reciclagem':'Com um saco de lixo cheio';
+    if(gathering&&this.gatherings!.attending(id,this.now())){
+      const name=this.gatherings!.rules.places.find(p=>p.id===gathering.place)?.kinds.find(k=>k.id===gathering.kind)?.name;
+      if(name)out.push({id:'gathering:'+gathering.kind,label:name,priority:P.social});
+    }
+    if(day?.label){
+      // Talking and scenes name the other one when they are right there;
+      // a pair that fell out today reads as falling out, not chatting.
+      const other=me&&this.sim.state().world.entities.find(e=>e.id!==id&&Math.abs(e.x-me.x)+Math.abs(e.y-me.y)<=2);
+      const otherName=other?(this.names[other.id]??this.map.entities.find(e=>e.id===other.id)?.name??other.id):undefined;
+      const sore=other&&this.friends[this.pairKey(id,other.id)]?.fight===this.changes.day;
+      const social=/Conversando|Indo conversar|Esperando para conversar/.test(day.label);
+      out.push({id:'daily:'+day.label,label:sore&&otherName?'De mal com '+otherName
+        :social&&otherName&&day.label==='Conversando'?'Conversando com '+otherName:day.label,
+        priority:day.awake?P.urgent:social||sore?P.social:P.routine});
+    }
+    if(this.waste.bags[id])out.push({id:'waste',label:this.waste.routes[id]?'Levando o saco à reciclagem':'Com um saco de lixo cheio',priority:P.errand});
+    // Sighting and ambience only speak when nothing stronger is going on:
+    // they replace 'Anda ao acaso', never the routine or an order.
+    if(me&&!out.some(c=>c.priority>=ACTIVITY_PRIORITY.errand)){
+      // A small animal close by, from the same deterministic wildlife the
+      // screen draws: a butterfly or a bird they can actually see.
+      const kinds=this.project.settings?.wildlife;
+      if(kinds?.length){
+        const critters=this.wildlife.list(kinds,{map:this.map,view:{x:me.x-4,y:me.y-4,w:9,h:9},
+          time:this.runTick*TICK_MS/1000,dark:this.dark(this.hour),raining:this.weather!=='clear',
+          actors:this.sim.state().world.entities});
+        const near=critters.filter(c=>Math.hypot(c.x-me.x-.5,c.y-me.y-.5)<=3.5)
+          .sort((a,b)=>Math.hypot(a.x-me.x,b.y-me.y)-Math.hypot(b.x-me.x,b.y-me.y))[0];
+        const kind=near&&kinds.find(k=>k.id===near.kind);
+        if(kind)out.push({id:'sighting:'+kind.id,label:sightingLabel(kind),priority:P.sighting});
+      }
+      // The place itself: sea, flowers, shade, fire, rain, stars.
+      const map=this.map,props=(map.packProps??[]).filter(q=>Math.max(Math.abs(q.x-me.x),Math.abs(q.y-me.y))<=2);
+      const has=(words:string[])=>props.some(q=>words.some(w=>q.prop.includes(w)));
+      let nearWater=false;
+      for(let y=me.y-2;y<=me.y+2&&!nearWater;y++)for(let x=me.x-2;x<=me.x+2;x++)
+        if(x>=0&&y>=0&&x<map.width&&y<map.height&&isWater(map,{x,y})){nearWater=true;break;}
+      const ambience=ambienceLabel(id,this.runTick,{hour:this.hour,weather:this.weather,dark:this.dark(this.hour),
+        nearWater,nearFlowers:has(['flor','flower']),nearTree:has(['arvore','tree','pinheiro','palmeira']),
+        nearFire:has(['fogueira','campfire'])||(map.objects??[]).some(o=>o.type==='campfire'&&Math.max(Math.abs(o.x-me.x),Math.abs(o.y-me.y))<=2),
+        heat:this.heatwave});
+      if(ambience)out.push({id:'ambience:'+ambience,label:ambience,priority:P.ambience});
+    }
     const b=this.behaviorOf(id,this.map.entities.find(e=>e.id===id),this.pageValues());
-    return behaviorNames[b?.type??'fixed'];
+    out.push({id:'idle:'+(b?.type??'fixed'),label:behaviorNames[b?.type??'fixed'],priority:P.idle});
+    return out;
+  }
+  /** Short description of what a character is doing: the strongest candidate,
+   * held steady for a few seconds so it does not flicker (activity-label.ts). */
+  activityOf(id:string):string{
+    let cached=this.activityCache.get(id);
+    if(cached?.tick!==this.runTick)this.activityCache.set(id,cached={tick:this.runTick,list:this.activityCandidates(id)});
+    return this.activityLabels.label(id,cached.list,this.runTick);
   }
   /** Structured log of this play session, for AI/gameplay review (docs/RUN_LOG.md). */
   runLog(){return this.run;}
