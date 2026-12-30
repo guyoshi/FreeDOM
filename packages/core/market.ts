@@ -17,7 +17,13 @@ export const marketProductSchema=z.strictObject({
   cost:int.min(0).max(999999).optional(),
   use:z.enum(MARKET_USES),
   /** Most of these the shelf holds at once. */
-  capacity:int.min(1).max(999).optional()
+  capacity:int.min(1).max(999).optional(),
+  /** Seasons (calendar season ids) it is offered in; absent: all year. In
+   * season it is a little cheaper; out of season it is not offered at all. */
+  seasons:z.array(id).min(1).max(12).optional(),
+  /** Chance, in percent, of being in the rotating assortment each rotation.
+   * Absent or 100: always offered (the staples). */
+  chance:z.number().min(0).max(100).optional()
 });
 export type MarketProduct=z.infer<typeof marketProductSchema>;
 export const marketSchema=z.strictObject({
@@ -25,6 +31,15 @@ export const marketSchema=z.strictObject({
   currency:id.optional(),
   /** Opening hours, game hours; absent: always open while residents are up. */
   from:z.number().min(0).lt(24).optional(),to:z.number().min(0).lt(24).optional(),
+  /** Days each rotating assortment lasts. Default 1. */
+  rotationDays:int.min(1).max(30).optional(),
+  /** Most rotating (chance < 100) products offered at once. Absent: no cap. */
+  slots:int.min(0).max(60).optional(),
+  /** Price drift per game year, in percent: inflation. Default 0. */
+  inflation:z.number().min(-50).max(200).optional(),
+  /** How far a day's price may wander from the base, in percent. Default 0:
+   * prices only move when the game asks them to. */
+  swing:z.number().min(0).max(90).optional(),
   products:z.array(marketProductSchema).min(1).max(60)
 });
 export type Market=z.infer<typeof marketSchema>;
@@ -62,3 +77,47 @@ export function pickMarket(choices:readonly MarketChoice[],roll:number):MarketPr
 /** The mood a market gives, positive only: stocked and open is already good,
  * having been today is better. Never negative, whatever the purse holds. */
 export const marketMood=(stocked:boolean,visitedToday:boolean)=>visitedToday?50:stocked?25:0;
+
+/** One product as offered today: today's price and wholesale cost, and
+ * whether it is in today's assortment at all. */
+export type MarketOffer={product:MarketProduct;price:number;cost?:number;available:boolean};
+/** Rarer goods wander more and sit a little dearer; common goods stay put. */
+const RARITY_FACTOR:Record<string,number>={comum:1,medio:1.15,raro:1.4,lendario:2};
+const roll01=(seed:string)=>{let h=2166136261;for(let i=0;i<seed.length;i++)h=Math.imul(h^seed.charCodeAt(i),16777619);
+  h^=h>>>13;h=Math.imul(h,0x5bd1e995);h^=h>>>15;return (h>>>0)/4294967296;};
+/** Today's assortment and prices, deterministic from the day: the same day
+ * always offers the same shelf at the same prices, in the screen, in the
+ * resident's choice and after a reload. Staples (no `chance`, or 100) are
+ * always there; rotating goods come and go by chance and season, at most
+ * `slots` of them. Prices wander by `swing`, sit cheaper in their season,
+ * dearer the rarer the item, and drift with yearly `inflation`. */
+export function marketOffer(m:Market,ctx:{day:number;season?:string;seed?:string;
+  yearDays?:number;rarity?:(item:string)=>string|undefined}):MarketOffer[]{
+  const day=Math.max(1,Math.floor(ctx.day)),period=Math.floor((day-1)/(m.rotationDays??1)),
+    seed=ctx.seed??'market',swing=(m.swing??0)/100,
+    years=(day-1)/Math.max(1,ctx.yearDays??84),drift=Math.pow(1+(m.inflation??0)/100,years);
+  const offers=m.products.map(product=>{
+    const inSeason=!product.seasons||!ctx.season||product.seasons.includes(ctx.season),
+      chance=product.chance??100,
+      rotating=chance<100,
+      picked=!rotating||roll01(`${seed}:pick:${period}:${product.item}`)*100<chance,
+      rarity=RARITY_FACTOR[ctx.rarity?.(product.item)??'comum']??1,
+      wander=1+(roll01(`${seed}:price:${day}:${product.item}`)*2-1)*swing,
+      seasonFactor=product.seasons&&ctx.season&&inSeason?.9:1,
+      factor=drift*rarity*wander*seasonFactor;
+    return {product,available:inSeason&&picked,
+      price:Math.max(0,Math.round(product.price*factor)),
+      ...(product.cost===undefined?{}:{cost:Math.max(0,Math.round(product.cost*factor))}),
+      rotating,rank:roll01(`${seed}:rank:${period}:${product.item}`)};
+  });
+  if(m.slots!==undefined){
+    const rotating=offers.filter(o=>o.available&&o.rotating).sort((a,b)=>a.rank-b.rank);
+    for(const o of rotating.slice(m.slots))o.available=false;
+  }
+  return offers.map(({rotating:_,rank:__, ...o})=>o);
+}
+/** The market as it trades today: only the offered products, at today's
+ * prices. What `marketChoices` and the till should see. */
+export const marketToday=(m:Market,offers:readonly MarketOffer[]):Market=>
+  ({...m,products:offers.filter(o=>o.available).map(o=>({...o.product,price:o.price,
+    ...(o.cost===undefined?{}:{cost:o.cost})}))});

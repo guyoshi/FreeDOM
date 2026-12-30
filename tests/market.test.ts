@@ -160,3 +160,41 @@ test('no path to the market means no visit and no charge',()=>{
   for(let i=0;i<900;i++)g.tick();
   assert.equal(g.purseOf('a'),500);assert.equal(shelf(g,'pirulito'),5);
 });
+
+test('rotating assortment: staples stay, rotating goods come and go, slots cap them',async()=>{
+  const {marketOffer,marketToday}=await import('../packages/core/market.ts');
+  const m:Market={rotationDays:2,slots:2,products:[
+    {item:'pirulito',price:30,cost:10,use:'hand'},
+    ...['a','b','c','d','e','f'].map(item=>({item,price:20,cost:8,use:'eat' as const,chance:80}))]};
+  const days=new Set<string>();
+  for(let day=1;day<=28;day++){
+    const offers=marketOffer(m,{day,seed:'ilha:mercado-1'});
+    assert.ok(offers[0].available,'o básico está sempre');
+    assert.ok(offers.filter(o=>o.available).length<=3,'no máximo 2 rotativos');
+    assert.deepEqual(marketOffer(m,{day,seed:'ilha:mercado-1'}),offers,'mesmo dia, mesma prateleira');
+    days.add(offers.filter(o=>o.available).map(o=>o.product.item).join(','));
+  }
+  assert.ok(days.size>3,'o sortimento muda de verdade: '+[...days].join(' | '));
+  assert.ok(marketToday(m,marketOffer(m,{day:1,seed:'x'})).products.every(p=>p.item==='pirulito'||'abcde f'.includes(p.item)));
+});
+
+test('prices wander with swing, season, rarity and inflation, never below zero',async()=>{
+  const {marketOffer}=await import('../packages/core/market.ts');
+  const m:Market={swing:20,inflation:10,products:[
+    {item:'suco',price:100,cost:40,use:'drink',seasons:['verao']},
+    {item:'caderninho',price:100,cost:40,use:'keep'}]};
+  const summer=marketOffer(m,{day:1,season:'verao',seed:'s',rarity:()=>undefined});
+  const winter=marketOffer(m,{day:1,season:'inverno',seed:'s',rarity:()=>undefined});
+  assert.ok(summer[0].available&&!winter[0].available,'fora de época não se oferece');
+  assert.ok(summer[0].price<100,'na época sai mais barato');
+  const prices=new Set<number>();
+  for(let day=1;day<=30;day++)prices.add(marketOffer(m,{day,season:'verao',seed:'s'})[1].price);
+  assert.ok(prices.size>5,'o preço passeia dia a dia');
+  const year1=marketOffer(m,{day:1,seed:'s',swing:0} as never)[1].price;
+  const plain:Market={inflation:10,products:m.products};
+  assert.equal(marketOffer(plain,{day:1,seed:'s'})[1].price,100);
+  assert.ok(marketOffer(plain,{day:85,seed:'s',yearDays:84})[1].price>=110,'um ano depois, inflação');
+  const rare=marketOffer(plain,{day:1,seed:'s',rarity:()=>'lendario'})[1].price;
+  assert.equal(rare,200,'raridade encarece');
+  assert.ok(year1>0);
+});

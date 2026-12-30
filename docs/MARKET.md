@@ -57,6 +57,27 @@ configura produtos, preços e arte no prédio (`economy.buildings[].market`).
    {"item":"caderninho","price":80,"cost":35,"use":"keep","capacity":2}]}}
 ```
 
+## Sortimento rotativo e preço que varia
+
+Nem sempre tem tudo, e o preço não é fixo:
+
+- **Básicos**: produto sem `chance` (ou `chance:100`) está sempre no
+  sortimento. É o pirulito, o biscoito, o suco, o bombom e o caderninho.
+- **Rotativos**: `chance` é a porcentagem de entrar no sortimento a cada
+  rotação (`rotationDays`, padrão 1 dia), no máximo `slots` rotativos de
+  cada vez. Itens comuns do dia a dia entram assim: um dia tem milho
+  assado e salada, outro dia tem chá e massa da casa.
+- **Época**: `seasons` lista as estações em que o produto aparece; fora
+  delas não se oferece, e dentro sai cerca de 10% mais barato.
+- **Preço do dia**: o preço base passeia até `swing`% para cima ou para
+  baixo, sobe com a raridade do item (comum ×1, médio ×1,15, raro ×1,4,
+  lendário ×2) e deriva com `inflation`% por ano do jogo. O custo de
+  atacado acompanha o mesmo fator. Tudo determinístico pelo dia: a tela,
+  a escolha do morador e o recarregar do save veem o mesmo preço.
+- Abastecer no atacado só do que está no sortimento de hoje; do estoque
+  da comunidade pode entrar qualquer dia. O que já está na prateleira e
+  saiu do sortimento espera na prateleira até voltar.
+
 Expansão futura é só dado: pipoca, pão doce, espetinho, sorvete, chá,
 flores, revistas e objetos entram como produtos novos, sem código novo.
 
@@ -71,6 +92,7 @@ Implementado e testado (`tests/market.test.ts`): escolha, abastecer/tirar,
 compra na chegada, sem dinheiro, prateleira vazia, mochila cheia,
 cancelamento por ordem, prioridade de refeição, vários moradores disputando
 o último, sem caminho, uma visita por dia, save/load e save antigo, humor só
-positivo. Depende de arte do jogo: prédio e ícones dos produtos (outra IA);
-sem arte, o prédio usa a arte configurada no projeto e os itens mostram o
-ícone do catálogo.
+positivo. Arte do jogo integrada: prédio `mercado` no pack de utilidades e ícones
+dos cinco produtos básicos no catálogo de itens (sprites em
+`assets/mercado/` do repositório do jogo). Sortimento rotativo e preço
+variável testados em `tests/market.test.ts`.

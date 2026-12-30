@@ -53,7 +53,7 @@ import {pickScene,played,newLog,sceneLogSchema,type SceneLog} from './scenes.ts'
 import {bondOf,bondKey,withBond,tasteOf,presentOf} from './social.ts';
 import type {Bonds,BondId} from './social.ts';
 import {purseProfile,pursesSchema,PURSE_SHARE,type PurseProfile} from './pockets.ts';
-import {marketChoices,pickMarket,marketOpen,marketMood,type Market} from './market.ts';
+import {marketChoices,pickMarket,marketOpen,marketMood,marketOffer,marketToday,type Market} from './market.ts';
 import type {OrchardSave} from './orchard.ts';
 import {propBounds,footprintCells} from './tileset-pack.ts';
 import {placedSchema,stageOf,stageWaitTicks,withPlacements,validatePlacements} from './placements.ts';
@@ -699,35 +699,14 @@ export class Game{
     this.sim.setState(who.a.id,'p',gift.item+'|'+gift.count);this.sim.setState(who.a.id,'p_made',String(w.day));
     this.daily!.express(who.a.id,'🎁 Tenho uma coisa pra você!');
   }
-  /** A resident whose trust reached a new heart hands over its own present, once for each heart. */
-  private heartGift(w:DailyWorld){
-    const lists=this.project.daily?.heartGifts;if(!lists||!this.store)return;
-    for(const a of w.actors){
-      const list=lists[a.who];if(!list?.length||this.daily!.view(a.id)?.asleep)continue;
-      const s=this.sim.statesOf(a.id)??{};if(s.p)continue;
-      const hearts=this.trustHearts(a.id),given=Number(s.h_g??0);
-      const next=list.filter(g=>g.heart>given&&g.heart<=hearts).sort((x,y)=>x.heart-y.heart)[0];if(!next)continue;
-      this.sim.setState(a.id,'p',next.item+'|'+(next.count??1));this.sim.setState(a.id,'p_heart',String(next.heart));
-      this.daily!.express(a.id,'🎁');
-    }
-  }
-  /** Hearts of trust between the player and a resident, from 0 to 5. */
-  trustHearts(id:string){return Math.round((this.sim.condition(id)?.trust??0)*5);}
-  /** Whether the community has already got this item at least once. */
-  knownItem(item:string){return !!this.collection['item:'+item];}
   /** Hands over what is waiting; returns what the resident says with it. */
   takePresent(id:string):{speaker:string;line:string}|undefined{
     const s=this.sim.statesOf(id);if(!s?.p||!this.store)return;
     const [item,n]=s.p.split('|'),count=Number(n),bag=this.store.inventory,full=!bag[item]&&Object.keys(bag).length>=this.inventorySlots(),into=full?this.store.warehouse:bag;
     into[item]=(into[item]??0)+count;
-    // The present of a new heart is remembered apart from the everyday one.
-    const heart=s.p_heart;this.sim.setState(id,'p','');
-    if(heart){this.sim.setState(id,'h_g',heart);this.sim.setState(id,'p_heart','');}
-    else{this.sim.setState(id,'p_day',String(this.changes.day));this.sim.setState(id,'p_turn',String(Number(s.p_turn??0)+1));}
-    const model=this.modelOf(id)?.id??id,gave='[icon='+item+'] '+count+' × '+this.itemName(item);
-    const heartLine=heart?this.project.daily?.heartSays?.[model]:undefined;
-    const all=this.project.daily?.presentSays,says=all?.[model]??all?.todos??['Tenho uma coisa pra te dar: {item}.'];
-    const line=(heartLine??says[Number(s.p_turn??0)%says.length]).replace('{item}',gave);
+    this.sim.setState(id,'p','');this.sim.setState(id,'p_day',String(this.changes.day));this.sim.setState(id,'p_turn',String(Number(s.p_turn??0)+1));
+    const all=this.project.daily?.presentSays,says=all?.[this.modelOf(id)?.id??id]??all?.todos??['Tenho uma coisa pra te dar: {item}.'];
+    const line=says[Number(s.p_turn??0)%says.length].replace('{item}','[icon='+item+'] '+count+' × '+this.itemName(item));
     return {speaker:this.residentName(id),line:line+(full?' Guardei no Armazém.':'')};
   }
   /** One new request a day on the island, three open at most. */
@@ -921,14 +900,24 @@ export class Game{
   private marketOf(site:string){const b=this.builds.find(x=>x.id===site&&x.done),market=b&&this.blueprint(b.building)?.market;
     return b&&market?{build:b,def:this.blueprint(b.building)!,market}:undefined;}
   private marketCurrency(market:Market){return market.currency??this.project.economy?.currencies[0]?.id;}
+  /** Today's assortment and prices at one market: rotating goods come and
+   * go, prices wander with season, rarity and inflation (market.ts). */
+  private marketOffers(site:string,market:Market){
+    const cal=this.project.settings?.calendar,rarity=new Map((this.project.economy?.items??[]).map(i=>[i.id,i.rarity]));
+    return marketOffer(market,{day:this.changes.day,season:this.seasonOf(this.changes.day),
+      seed:this.project.id+':'+site,yearDays:cal?cal.months.length*cal.daysPerMonth:84,
+      rarity:item=>rarity.get(item)});
+  }
   /** The market screen: shelf, prices, and what stocking one more would take. */
   marketView(site:string){
     const found=this.marketOf(site),store=this.store;if(!found||!store)return undefined;
     const shelf=store.market?.[site]??{},currency=this.marketCurrency(found.market);
+    const offers=new Map(this.marketOffers(site,found.market).map(o=>[o.product.item,o]));
     return {name:found.def.name,currency,coins:currency?store.money[currency]??0:0,open:marketOpen(found.market,this.hour),
-      products:found.market.products.map(pr=>({item:pr.item,price:pr.price,cost:pr.cost,use:pr.use,
+      products:found.market.products.map(pr=>{const o=offers.get(pr.item);
+        return {item:pr.item,price:o?.price??pr.price,basePrice:pr.price,cost:o?.cost,available:o?.available??true,use:pr.use,
         capacity:pr.capacity??99,stock:shelf[pr.item]??0,
-        have:(store.inventory[pr.item]??0)+(store.warehouse[pr.item]??0)}))};
+        have:(store.inventory[pr.item]??0)+(store.warehouse[pr.item]??0)};})};
   }
   /** Stocks the shelf: from the inventory and warehouse first, then bought
    * wholesale with the community's money at the product's `cost`. All or
@@ -940,8 +929,10 @@ export class Game{
     const shelf=(store.market??={})[site]??={},room=(pr.capacity??99)-(shelf[item]??0);
     if(count>room)throw Error(room>0?'A prateleira só cabe mais '+room+'.':'A prateleira está cheia.');
     const have=(store.inventory[item]??0)+(store.warehouse[item]??0),own=Math.min(count,have),bought=count-own;
-    const currency=this.marketCurrency(found.market),spent=bought*(pr.cost??0);
-    if(bought&&pr.cost===undefined)throw Error('Faltam '+(bought)+' de '+this.itemName(item)+'.');
+    const offer=this.marketOffers(site,found.market).find(o=>o.product.item===item);
+    const currency=this.marketCurrency(found.market),spent=bought*(offer?.cost??0);
+    if(bought&&!offer?.available)throw Error('Hoje não tem '+this.itemName(item)+' no atacado. Volta outro dia.');
+    if(bought&&offer?.cost===undefined)throw Error('Faltam '+(bought)+' de '+this.itemName(item)+'.');
     if(spent&&(!currency||(store.money[currency]??0)<spent))throw Error('Faltam moedas para abastecer.');
     let left=own;
     for(const side of ['inventory','warehouse'] as const){const n=Math.min(left,store[side][item]??0);
@@ -979,7 +970,7 @@ export class Game{
   }
   /** A stocked, open market anywhere on this map lifts everyone a little. */
   private marketStocked(){return this.marketSites().some(s=>marketOpen(s.market,this.hour)
-    &&Object.values(this.store?.market?.[s.site]??{}).some(n=>n>0));}
+    &&this.marketOffers(s.site,s.market).some(o=>o.available&&(this.store?.market?.[s.site]?.[o.product.item]??0)>0));}
   /** Arrival at the market: one purchase at most, rechecked here so a shelf
    * emptied by someone else on the way is a social stroll, never a charge.
    * The purse pays the community till; the two never mix the other way. */
@@ -992,13 +983,14 @@ export class Game{
     const hungry=1-(this.sim.condition(id)?.food??1);
     const bagRoom=(item:string)=>(agent.inventory[item]??0)>0
       ||Object.values(agent.inventory).filter(n=>n>0).length<BAG_SLOTS+this.sim.mods(id).bag;
-    const choices=marketChoices(found.market,shelf,purse,
+    const today=marketToday(found.market,this.marketOffers(site,found.market));
+    const choices=marketChoices(today,shelf,purse,
       {taste,hungry,share:PURSE_SHARE[this.purseProfileOf(id)],bagRoom});
     const roll=new Random(this.changes.day*9176+Math.round(this.hour*4),'buy:'+id+':'+site).nextUint32()/4294967296;
     const pr=pickMarket(choices,roll);
     if(!pr){
       const reason=!Object.values(shelf).some(n=>n>0)?'prateleira-vazia'
-        :!found.market.products.some(x=>(shelf[x.item]??0)>0&&x.price<=purse)?'sem-dinheiro':'sem-espaco-ou-gosto';
+        :!today.products.some(x=>(shelf[x.item]??0)>0&&x.price<=purse)?'sem-dinheiro':'sem-espaco-ou-gosto';
       this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'resident',who:id,kind:'resident.market',
         label:found.def.name,mapId:this.mapId,data:{site,bought:false,reason,purse}});
       return {bought:false,reason};
@@ -1389,7 +1381,7 @@ export class Game{
       }else if(value<UPSET&&before>=UPSET){word('💢','upset');this.sim.setState(a.id,'k_upset','1');}
     }
     this.sim.doing.clear();
-    this.heartGift(w);this.ask(w);this.offerPresent(w);
+    this.ask(w);this.offerPresent(w);
   }
   private moods=new Map<string,number>();private moodCues:{id:string;whistle?:string}[]=[];
   /** Who just became content, for the sound of it. Each is given once. */
@@ -2281,8 +2273,7 @@ export class Game{
     }
     actHouse(this.houses,id,action,{coins:c=>store.money[c??currency]??0,pay:(n,c)=>{store.money[c??currency]-=n;},
       material:item=>(store.inventory[item]??0)+(store.warehouse[item]??0),
-      spend:(item,count)=>{const mine=Math.min(count,store.inventory[item]??0);store.inventory[item]=(store.inventory[item]??0)-mine;if(count>mine)store.warehouse[item]-=count-mine;},
-      knows:item=>this.knownItem(item),heart:resident=>this.trustHearts(resident)},catalog);
+      spend:(item,count)=>{const mine=Math.min(count,store.inventory[item]??0);store.inventory[item]=(store.inventory[item]??0)-mine;if(count>mine)store.warehouse[item]-=count-mine;}},catalog);
     // A resident just got this house: the adapter plays the short "new house" scene, once.
     if(action.type==='owner'&&action.owner)this.houseCutscene=action.owner;
     this.remap();
