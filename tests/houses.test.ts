@@ -141,3 +141,14 @@ test('a game adds its own outside models; a new one waits for its art and is bou
   assert.throws(()=>act(h,'a',{type:'choose',part:'wall',id:'tijolo'},w,houseCatalog()),/desconhecida/);
   assert.throws(()=>houseRulesSchema.parse({models:{wall:[{id:'x',name:'X'},{id:'x',name:'Y'}]}}),/repetido/);
 });
+test('facade extras toggle on and off and keep the house valid',()=>{
+  const h=noHouses(),w=wallet();
+  actHouse(h,'a',{type:'extra',id:'chamine'},w);
+  assert.deepEqual(h.homes.a.extras,['chamine']);
+  actHouse(h,'a',{type:'extra',id:'toldo'},w);
+  assert.deepEqual(h.homes.a.extras,['chamine','toldo']);
+  actHouse(h,'a',{type:'extra',id:'chamine'},w);
+  assert.deepEqual(h.homes.a.extras,['toldo']);
+  assert.throws(()=>actHouse(h,'a',{type:'extra',id:'torre'},w),/desconhecida/);
+  housesSchema.parse(h);
+});
