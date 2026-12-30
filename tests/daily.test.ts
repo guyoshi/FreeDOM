@@ -139,3 +139,55 @@ test('chatting to a tree happens beside it, in profile, with a dotted balloon',a
   assert.ok(dots>10,'dotted balloon while talking: '+dots);
   assert.ok(!talkedFromAboveOrBelow,'the balloon only shows beside the tree');
 });
+
+test('one small productive block a day, at a real place, then plain life',async()=>{
+  const {DailyLife}=await import('../packages/core/daily.ts');
+  const made:string[]=[];
+  const life=new DailyLife({places:{pomar:{art:'macieira'}},routines:{lina:routine({periods:[{from:0,activities:[
+    {label:'Colhendo fruta',at:['pomar'],stay:3,produce:{item:'maca',count:2,stockBelow:10},instead:'Passeando pelo pomar'}]}]})}});
+  const cell={x:4,y:5};
+  const world={hour:10,day:1,weather:'clear',map:{width:12,height:12},occupied:new Set<string>(),
+    collision:{passable:()=>true,canStep:()=>true},actors:[{id:'lino',who:'lina',cell,speed:2,free:true,ordered:false}],
+    spots:()=>[ {x:5,y:5}],bond:()=>'conhecido',stock:()=>0,produce:(_id:string,w:{item:string})=>{made.push(w.item);return true;},
+    move:(_id:string,to:{x:number;y:number})=>{cell.x=to.x;cell.y=to.y;return true;},face(){},sleeping(){},woke(){},cheer(){}} as never;
+  for(let i=0;i<300;i++)life.tick(world);
+  assert.deepEqual(made,['maca'],'produces once, not on every repeat of the block');
+  assert.equal(life.view('lino')!.label,'Passeando pelo pomar');
+});
+
+test('day theme is one choice all day and never yesterday theme',async()=>{
+  const {DailyLife}=await import('../packages/core/daily.ts');
+  const labels=new Set<string>();let previous='';
+  for(let day=1;day<=6;day++){
+    const life=new DailyLife({places:{praia:{shore:true},fogueira:{objectType:'campfire'}},routines:{dora:routine({periods:[{from:0,activities:[
+      {label:'Pescando',at:['praia'],stay:30,theme:'pesca',produce:{item:'peixe',count:1}},
+      {label:'Cozinhando',at:['fogueira'],stay:30,theme:'panela',produce:{item:'prato',count:1}}]}]})}});
+    const cell={x:2,y:2};
+    const world={hour:8,day,weather:'clear',map:{width:12,height:12},occupied:new Set<string>(),
+      collision:{passable:()=>true,canStep:()=>true},actors:[{id:'dora',who:'dora',cell,speed:2,free:true,ordered:false}],
+      spots:()=>[ {x:3,y:2}],bond:()=>'conhecido',stock:()=>0,produce:()=>true,
+      move:(_id:string,to:{x:number;y:number})=>{cell.x=to.x;cell.y=to.y;return true;},face(){},sleeping(){},woke(){},cheer(){}} as never;
+    life.tick(world);const label=life.view('dora')!.label;
+    if(day>1)assert.notEqual(label,previous,'theme changes from yesterday');
+    previous=label;labels.add(label);
+  }
+  assert.ok(labels.has('Pescando')&&labels.has('Cozinhando'),'both themes happen across days');
+});
+
+test('late for a block skips to the current period, meal and rest care once',async()=>{
+  const {DailyLife}=await import('../packages/core/daily.ts');
+  const cared:string[]=[];
+  const life=new DailyLife({places:{banco:{objectType:'tag-banco'}},routines:{noah:routine({periods:[
+    {from:5,activities:[{label:'Na horta',at:['banco'],stay:600}]},
+    {from:12,activities:[{label:'Almoçando',at:['banco'],stay:30,meal:true}]}]})}});
+  const cell={x:9,y:4};
+  const world=(hour:number)=>({hour,day:1,weather:'clear',map:{width:12,height:12},occupied:new Set<string>(),
+    collision:{passable:()=>true,canStep:()=>true},actors:[{id:'noah',who:'noah',cell,speed:2,free:true,ordered:false}],
+    spots:()=>[ {x:10,y:4}],bond:()=>'conhecido',care:(_id:string,k:string)=>cared.push(k),
+    move:(_id:string,to:{x:number;y:number})=>{cell.x=to.x;cell.y=to.y;return true;},face(){},sleeping(){},woke(){},cheer(){}}) as never;
+  for(let i=0;i<20;i++)life.tick(world(11));
+  assert.equal(life.view('noah')!.label,'Na horta');
+  for(let i=0;i<20;i++)life.tick(world(12));
+  assert.equal(life.view('noah')!.label,'Almoçando','does not finish the missed block first');
+  assert.deepEqual(cared,['meal']);
+});

@@ -1101,6 +1101,18 @@ export class Game{
       cheer:id=>this.sim.feel(id,'cheer',60),
       hungry:id=>(this.sim.condition(id)?.food??1)<.25,
       person:id=>this.likesOf(id),
+      stock:item=>(this.store?.inventory[item]??0)+(this.store?.warehouse[item]??0),
+      produce:(id,work)=>{
+        if(!this.store||!this.project.economy?.items.some(i=>i.id===work.item))return false;
+        if(work.stockBelow!==undefined&&(this.store.inventory[work.item]??0)+(this.store.warehouse[work.item]??0)>=work.stockBelow)return false;
+        if(work.uses&&(this.store.inventory[work.uses.item]??0)+(this.store.warehouse[work.uses.item]??0)<work.uses.count)return false;
+        const side=accepts(this.store.warehouse,this.warehouseSlots(),work.item)?this.store.warehouse:accepts(this.store.inventory,this.inventorySlots(),work.item)?this.store.inventory:undefined;
+        if(!side)return false;
+        if(work.uses){let left=work.uses.count;for(const bag of [this.store.warehouse,this.store.inventory]){const n=Math.min(left,bag[work.uses.item]??0);if(n){bag[work.uses.item]-=n;if(!bag[work.uses.item])delete bag[work.uses.item];left-=n;}}}
+        side[work.item]=(side[work.item]??0)+work.count;
+        const cell=cells.get(id);this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'resident',who:id,kind:'resident.produce',label:this.itemName(work.item),mapId:this.mapId,x:cell?.x,y:cell?.y,data:{item:work.item,count:work.count,...(work.uses?{uses:work.uses}:{})}});
+        return true;},
+      care:(id,kind)=>{const n=this.rules.needs;if(!n)return;const attr=kind==='meal'?n.food:n.energy,rule=this.rules.attributes.find(r=>r.id===attr);if(rule)this.sim.changeAttribute(id,attr,Math.ceil(rule.max/20),true);},
       chatted:(a,b)=>this.chatted(a,b),sore:(a,b)=>this.friends[this.pairKey(a,b)]?.fight===this.changes.day};
     this.sim.day=this.changes.day;this.sim.asleep.clear();this.sim.cold.clear();
     // Who is free and has a gathering to be at leaves the routine for it.

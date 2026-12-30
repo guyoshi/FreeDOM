@@ -25,7 +25,13 @@ export const activitySchema=z.strictObject({label:z.string().min(1).max(60),
    * visible): balloons with dots. */ chat:z.boolean().optional(),/** Now and then says one of these. */ says:z.array(line).max(8).optional(),
   /** Gives up half way and goes somewhere else. */ fickle:z.boolean().optional(),/** Dozes off there. */ nap:z.boolean().optional(),
   /** Stays this many tiles away from the place. */ apart:int.min(0).max(6).optional(),
-  /** Turns its back on what it came to. */ back:z.boolean().optional(),/** Goes to stand by another resident instead of a place. */ seek:z.boolean().optional()});
+  /** Turns its back on what it came to. */ back:z.boolean().optional(),/** Goes to stand by another resident instead of a place. */ seek:z.boolean().optional(),
+  /** One small productive block a day: on finishing at a real place, this lands in shared stock.
+   * `uses` is spent from stock; `stockBelow` keeps it from piling up. Never automation. */
+  produce:z.strictObject({item:id,count:int.min(1).max(9),uses:z.strictObject({item:id,count:int.min(1).max(99)}).optional(),stockBelow:int.min(1).max(999).optional()}).optional(),
+  /** Label used when the productive block becomes plain life (already done, upset, stock full). */ instead:z.string().min(1).max(60).optional(),
+  /** Day theme: themed activities in one period share one choice for the whole day, never yesterday's. */ theme:id.optional(),
+  /** A meal or rest block: settling there recovers a little, on top of critical needs. */ meal:z.boolean().optional(),rest:z.boolean().optional()});
 const period=z.enum(['morning','afternoon','night']);
 /** What sets one resident apart from the others. */
 export const quirksSchema=z.strictObject({/** Works a little faster then. */ best:period.optional(),/** And a little slower then. */ worst:period.optional(),
@@ -81,7 +87,7 @@ const WARM=4;
 const faceTo=(a:Point,b:Point):Direction=>Math.abs(b.x-a.x)>Math.abs(b.y-a.y)?(b.x<a.x?'left':'right'):(b.y<a.y?'up':'down');
 
 type Mind={clock:number;turns:number;asleep:boolean;act?:Activity;goal?:Point;target?:Point;path?:Point[];left?:number;half?:number;
-  balloon?:Balloon;balloonLeft:number;queued?:string;felt?:string;nagged?:number;chat?:Balloon;chatLeft?:number;/** Tick of the next dotted balloon while chatting to scenery. */ chatAt?:number;play?:Play;next?:Activity;label:string;inside?:string;meet?:string;talk?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number};
+  balloon?:Balloon;balloonLeft:number;queued?:string;felt?:string;nagged?:number;chat?:Balloon;chatLeft?:number;/** Tick of the next dotted balloon while chatting to scenery. */ chatAt?:number;play?:Play;next?:Activity;label:string;inside?:string;meet?:string;talk?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number;producedDay?:number;periodFrom?:number;cared?:string};
 export type DailyActor={id:string;/** Routine and bonds are by character. */ who:string;cell:Point;speed?:number;/** Walking skill: above 1 is faster. */ boost?:number;
   /** Has no order and may act on its own. */ free:boolean;/** Has an order from the player. */ ordered:boolean;
   /** Its own house; `comfort` is that of the bed in it, absent when there is none. */ home?:{cell:Point;building:string;comfort?:number}};
@@ -96,6 +102,9 @@ export type DailyWorld={hour:number;day:number;weather:Weather;map:Scene;collisi
   /** Whether the night is cold for this one. */ cold?(id:string,cold:boolean):void;
   /** Bedtime and nothing to sleep on. */ sleepless?(id:string):void;
   /** Cells of a place on this map. */ spots(place:string):Point[];bond(a:string,b:string):BondId;
+  stock?(item:string):number;
+  produce?(id:string,work:NonNullable<Activity['produce']>):boolean;
+  care?(id:string,kind:'meal'|'rest'):void;
   move(id:string,to:Point):boolean;face(id:string,dir:Direction):void;sleeping(id:string):void;woke(id:string,cost:'upset'|'sleepy'):void;cheer(id:string):void};
 
 export class DailyLife{
@@ -247,10 +256,23 @@ export class DailyLife{
       .find(p=>p.x>=0&&p.y>=0&&p.x<w.map.width&&p.y<w.map.height&&(key(p)===key(a.cell)||w.collision.passable(p)&&!w.occupied.has(key(p))&&!!findPath(a.cell,q=>q.x===p.x&&q.y===p.y,w.map.width,w.map.height,w.occupied,w.collision.canStep,true)));
   }
   private choose(a:DailyActor,r:DailyRoutine,m:Mind,w:DailyWorld){
-    const list=periodAt(r,w.hour).activities,total=list.reduce((s,x)=>s+(x.weight??1),0);
+    const period=periodAt(r,w.hour);m.periodFrom=period.from;
+    let list=period.activities;
+    const feeling=w.feeling?.(a.id),own=r.quirks;
+    // Day theme: one choice for the whole day in this period, never yesterday's theme.
+    const themes=[...new Set(list.map(x=>x.theme).filter(Boolean))] as string[];
+    if(themes.length>1){
+      const raw=(day:number)=>themes[Math.floor(hash(`${a.who}:theme:${period.from}:${day}`)*themes.length)];
+      let theme=raw(1);for(let day=2;day<=w.day;day++){const next=raw(day);theme=next===theme?themes[(themes.indexOf(next)+1)%themes.length]:next;}
+      list=list.filter(x=>!x.theme||x.theme===theme);
+    }
+    // At most one productive block a day; upset or full stock turns it into plain life.
+    const canWork=(x:Activity)=>!x.produce||(m.producedDay!==w.day&&feeling!=='upset'&&!(x.produce.stockBelow!==undefined&&(w.stock?.(x.produce.item)??0)>=x.produce.stockBelow));
+    if(list.some(x=>!canWork(x))&&list.some(canWork))list=list.filter(canWork);
+    const total=list.reduce((s,x)=>s+(x.weight??1),0);
     let roll=hash(`${a.id}:act:${++m.turns}`)*total;
     let act=list.find(x=>(roll-=x.weight??1)<0)??list[0];
-    const feeling=w.feeling?.(a.id),own=r.quirks;
+    if(!canWork(act))act={...act,label:act.instead??'Folga',produce:undefined};
     if(m.next){act=m.next;m.next=undefined;}
     else if(feeling==='upset'&&own?.upset)act=own.upset;
     else if(feeling==='content'&&own?.content&&hash(`${a.id}:quirk:${m.turns}`)<.5)act=own.content;
@@ -274,6 +296,8 @@ export class DailyLife{
       if(who){m.nagged=this.n;const cell=this.beside(a,w,who.cell);
         if(cell){m.act={label:'Vendo quem está com fome',at:[],stay:8,says:[r.quirks.hungry]};m.goal=cell;m.target=who.cell;m.path=undefined;m.left=undefined;m.half=undefined;}}
     }
+    // Late for a block: skip it and enter the current one, never catch up.
+    if(m.act&&m.periodFrom!==undefined&&periodAt(r,w.hour).from!==m.periodFrom){m.act=undefined;m.goal=m.target=undefined;m.path=undefined;m.left=undefined;m.chatAt=undefined;}
     if(!m.act)this.choose(a,r,m,w);
     const act=m.act!;m.label=act.label;
     if(m.left===undefined){
@@ -285,6 +309,8 @@ export class DailyLife{
       if(act.chat&&m.target&&!(a.cell.y===m.target.y&&Math.abs(a.cell.x-m.target.x)===(act.apart??0)+1)){m.act=undefined;m.goal=m.target=undefined;m.path=undefined;return;}
       m.left=Math.round((act.stay??12)*SECOND);
       if(m.target)w.face(a.id,act.back?faceTo(m.target,a.cell):faceTo(a.cell,m.target));
+      const careKey=m.turns+':'+act.label;
+      if((act.meal||act.rest)&&m.cared!==careKey){m.cared=careKey;w.care?.(a.id,act.meal?'meal':'rest');}
       if(act.nap)this.say(m,'sleep',m.left);
       else if(act.says?.length)this.say(m,'text',10,act.says[Math.floor(hash(a.id+':say:'+m.turns)*act.says.length)]);
       // Dotted balloon from the moment he settles beside it (after any opening line).
@@ -295,7 +321,10 @@ export class DailyLife{
       w.face(a.id,act.back?faceTo(m.target,a.cell):faceTo(a.cell,m.target));
       if(!m.balloon&&this.n>=(m.chatAt??0)){this.say(m,'dots',TURN);m.chatAt=this.n+TURN+4;}
     }
-    if(--m.left<=0){m.act=undefined;m.balloon=undefined;m.chatAt=undefined;}
+    if(--m.left<=0){
+      // Productive only at a real place that exists, once a day, small yield to shared stock.
+      if(act.produce&&m.target&&m.producedDay!==w.day&&w.produce?.(a.id,act.produce))m.producedDay=w.day;
+      m.act=undefined;m.balloon=undefined;m.chatAt=undefined;}
   }
   /** A sign said to someone, over the head for a moment. */
   private sign(id:string,text:string){const m=this.mind(id);if(!m.asleep){m.chat={kind:'text',text,seq:++this.seq,talk:true};m.chatLeft=TURN;}}
