@@ -32,6 +32,14 @@ test('the bed is felt until noon, and the bad causes have a ceiling',()=>{
   assert.equal(stepMood(all,input({wet:true,storm:true})).shift,-200);
 });
 
+test('a decorated home or a piece of their taste lifts the mood, positive only',()=>{
+  const s:Record<string,string>={};
+  const dec=stepMood(s,input({hour:13,decor:25}));
+  assert.equal(dec.shift,25);assert.ok(dec.causes.includes('decor'));
+  assert.equal(stepMood(s,input({hour:13,decor:50})).shift,50);
+  const gone=stepMood(s,input({hour:13,decor:0}));
+  assert.equal(gone.shift,0);assert.ok(!gone.causes.includes('decor'));assert.ok(gone.events.some(e=>e.cause==='decor'&&e.kind==='end'));
+});
 test('heat wave in the sun: lovers gain, others lose, shade clears it',()=>{
   const s:Record<string,string>={};
   const hot=stepMood(s,input({hour:13,heatSun:true,heat:50}));

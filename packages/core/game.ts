@@ -1098,6 +1098,14 @@ export class Game{
     const items=this.houseCatalog.items,beds=(this.houses.homes[building]?.furniture??[]).flatMap(i=>{const c=itemOf(i.item,items)?.comfort;return c===undefined?[]:[c];});
     return beds.length?{comfort:Math.max(...beds)}:{};
   }
+  /** The mood a resident's own home gives: a piece of their taste (favorite +50, liked +25) or a well-decorated room (8+ pieces, +25), capped at +50. */
+  private homeDecor(id:string):number{
+    const home=Object.values(this.houses.homes).find(h=>h.owner===id);if(!home)return 0;
+    const likes=this.likesOf(id),gifts=this.project.daily?.gifts;
+    let taste=0;
+    for(const s of home.furniture){const t=presentOf(likes,gifts,s.item);if(t==='favorite'){taste=50;break;}if(t==='liked')taste=Math.max(taste,25);}
+    return Math.min(50,taste+(home.furniture.length>=8?25:0));
+  }
   private liveDaily(){
     if(!this.daily)return;
     const map=this.map,collision=this.walls(map),state=this.sim.state();
@@ -1178,7 +1186,7 @@ export class Game{
         talent:working&&!!this.sim.talents[a.id]&&this.sim.doing.get(a.id)===this.sim.talents[a.id],
         wet:working&&exposed&&w.weather!=='clear',storm:w.weather==='storm',sheltered,byFire:daily.atFire(a.id),rain:rules.mood?.rain??-50,
         heatSun:exposed&&this.sim.heatExposed.has(a.id)&&!sheltered,
-        heat:rules.mood?.heat??(this.likesOf(a.id)?.climate==='calor'?50:this.likesOf(a.id)?.climate==='frio'?-75:-25),alone:this.aloneFor(a.id,next,w.actors.length),sad:this.isSad(a.id)});
+        heat:rules.mood?.heat??(this.likesOf(a.id)?.climate==='calor'?50:this.likesOf(a.id)?.climate==='frio'?-75:-25),alone:this.aloneFor(a.id,next,w.actors.length),sad:this.isSad(a.id),decor:this.homeDecor(a.id)});
       for(const [k,v] of Object.entries(next))if(states[k]!==v)this.sim.setState(a.id,k,v);
       this.sim.moodShift.set(a.id,{shift:mood.shift,causes:mood.causes});
       const value=this.sim.moodNow(a.id),before=this.moods.get(a.id),says=rules.mood?.says??{};
