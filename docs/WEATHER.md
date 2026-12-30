@@ -76,10 +76,3 @@ por um bônus escondido.
 um pouco ao se acomodar, e necessidade crítica interrompe sozinha). No calor, o
 desenho é o morador preferir sombra/água nesse bloco e o jogador mandar trabalho
 pesado cedo ou no fim do dia; não há trava nova.
-
-## Vagalumes
-
-Só em noite de céu limpo: chuva e tempestade apagam na hora, e eles só voltam
-depois que a chuva visual termina de sumir da tela, acendendo devagar. O brilho
-é verde em camadas (halo verde fundo, luz verde viva e núcleo menta) sobre a
-camada aditiva do Phaser, não amarelo.

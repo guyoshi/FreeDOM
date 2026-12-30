@@ -93,7 +93,7 @@ const WARM=4;
 const faceTo=(a:Point,b:Point):Direction=>Math.abs(b.x-a.x)>Math.abs(b.y-a.y)?(b.x<a.x?'left':'right'):(b.y<a.y?'up':'down');
 
 type Mind={clock:number;turns:number;asleep:boolean;act?:Activity;goal?:Point;target?:Point;path?:Point[];left?:number;half?:number;
-  balloon?:Balloon;balloonLeft:number;queued?:string;felt?:string;nagged?:number;chat?:Balloon;chatLeft?:number;/** Tick of the next dotted balloon while chatting to scenery. */ chatAt?:number;play?:Play;next?:Activity;label:string;inside?:string;meet?:string;talk?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number;producedDay?:number;periodFrom?:number;cared?:string};
+  balloon?:Balloon;balloonLeft:number;queued?:string;felt?:string;nagged?:number;chat?:Balloon;chatLeft?:number;/** Tick of the next dotted balloon while chatting to scenery. */ chatAt?:number;play?:Play;next?:Activity;label:string;inside?:string;meet?:string;talk?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number;producedDay?:number;periodFrom?:number;cared?:string;seen?:boolean;upDay?:boolean};
 export type DailyActor={id:string;/** Routine and bonds are by character. */ who:string;cell:Point;speed?:number;/** Walking skill: above 1 is faster. */ boost?:number;
   /** Has no order and may act on its own. */ free:boolean;/** Has an order from the player. */ ordered:boolean;
   /** Its own house; `comfort` is that of the bed in it, absent when there is none. */ home?:{cell:Point;building:string;comfort?:number};
@@ -164,9 +164,11 @@ export class DailyLife{
         continue;
       }
       m.busy=false;if(m.slow)m.slow--;
+      if(!m.seen){m.seen=true;/* A game that starts in the morning starts awake: a late riser does not go straight to bed, only at night, tired, or a routine nap. */ if(w.hour>=6&&w.hour<12&&w.hour<r.wake)m.upDay=true;}
+      if(m.upDay&&!asleepAt(r,w.hour,a.who,w.day))m.upDay=false;
       if(m.awake&&!asleepAt(r,w.hour,a.who,w.day)){m.awake=false;m.label='';}
       if(!a.free){this.drop(a.id,m);m.balloon=undefined;m.asleep=false;continue;}
-      if(asleepAt(r,w.hour,a.who,w.day)){this.night(a,r,m,w);if(!this.warm(a,w))m.label+=' com frio';continue;}
+      if(asleepAt(r,w.hour,a.who,w.day)&&!m.upDay){this.night(a,r,m,w);if(!this.warm(a,w))m.label+=' com frio';continue;}
       if(m.asleep){m.asleep=false;this.drop(a.id,m);m.balloon=undefined;if(m.comfort!==undefined)w.rested?.(a.id,m.comfort);if(r.wakeSays?.length)this.say(m,'text',10,r.wakeSays[Math.floor(hash(a.id+this.n)*r.wakeSays.length)]);}
       if(w.weather!=='clear'&&r.rain!=='stay'){
         if(!m.rainy){m.rainy=true;this.drop(a.id,m);if(r.rainSays)this.say(m,'text',10,r.rainSays);

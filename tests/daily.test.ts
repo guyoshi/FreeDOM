@@ -227,3 +227,7 @@ test('routine only draws places that exist, are reachable and fit the walk',asyn
       {rio:[{x:40,y:10}],banco:[{x:4,y:10}]},8,{},'m'+i)==='No banco')near++;
   assert.ok(near>25,'near wins most: '+near+'/40');
 });
+test('a morning start does not send a late riser straight to bed',()=>{
+  const g=make(8,{wake:9,sleep:1,periods:[{from:6,activities:[{label:'Passeando',at:[]}]}]});
+  run(g,200);assert.ok(g.characters().every(c=>c.balloon?.kind!=='sleep'));assert.ok(!/Dormindo|Indo dormir/.test(g.characters()[0].label));
+});
