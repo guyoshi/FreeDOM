@@ -471,6 +471,10 @@ export class Simulation{
   }
   /** The worn tools this character could have mended now. */
   mendable(id:string){const a=this.agents[id];return a?this.toMend(a):[];}
+  /** Wear of each tool a character has used, by tool id (0 new, up to `uses`), even one no longer in the bag. */
+  wearCounts(id:string):Record<string,number>{return {...(this.agents[id]?.wear??{})};}
+  /** Mends the given tools of a character at once: their wear goes back to new. */
+  mendTools(id:string,tools:readonly string[]){const a=this.agents[id];if(a?.wear)for(const t of tools)delete a.wear[t];}
   private worn(a:Agent,interaction:string){const rule=this.rules.wear,tool=this.rules.tools?.[interaction];return !!rule&&!!tool&&(a.wear?.[tool]??0)>=rule.uses;}
   /** Tools worth mending: past half of their life. */
   private toMend(a:Agent){const rule=this.rules.wear;return rule?[...new Set(Object.values(this.rules.tools??{}))].filter(t=>a.inventory[t]&&(a.wear?.[t]??0)*2>=rule.uses):[];}

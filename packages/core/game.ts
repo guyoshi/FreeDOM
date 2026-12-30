@@ -862,6 +862,25 @@ export class Game{
       if(taste==='favorite'||taste==='liked'){const recipe=this.sharesRecipe(id);if(recipe)this.daily?.express(id,'📖 Gostei tanto que vou te ensinar: '+recipe.label+'!');}
     }
   }
+  /** The player's own tools in the inventory worn enough to mend: past half of their life. */
+  playerWorn():string[]{
+    const rule=this.rules.wear,bag=this.store?.inventory;if(!rule||!bag)return [];
+    const wear=this.sim.wearCounts(this.playerId);
+    return [...new Set(Object.values(this.rules.tools??{}))].filter(t=>(bag[t]??0)>0&&(wear[t]??0)*2>=rule.uses);
+  }
+  /** Mends every worn tool of the player's inventory at once, paid from the inventory first and then the warehouse. */
+  repairPlayerTools():string[]{
+    const rule=this.rules.wear,store=this.store;if(!rule||!store)throw Error('Não há o que consertar.');
+    const worn=this.playerWorn();if(!worn.length)throw Error('Nada para consertar.');
+    const item=rule.repair.item,count=worn.length*rule.repair.count,have=(store.inventory[item]??0)+(store.warehouse[item]??0);
+    if(have<count)throw Error('Falta '+(this.project.economy?.items.find(i=>i.id===item)?.name??item)+'.');
+    const own=Math.min(count,store.inventory[item]??0);
+    if(own){if(store.inventory[item]===own)delete store.inventory[item];else store.inventory[item]-=own;}
+    if(count-own){if(store.warehouse[item]===count-own)delete store.warehouse[item];else store.warehouse[item]-=count-own;}
+    this.sim.mendTools(this.playerId,worn);
+    this.recordPlayerAction('repair',undefined,{tools:worn,item,count});
+    return worn;
+  }
   /** The current map, including the global NPCs standing on it. */
   get map():Scene{
     const raw=this.allMaps().find(m=>m.id===this.mapId)!;

@@ -1194,7 +1194,11 @@ export function simView(app:App):Node[]{
     // Making is chosen first; the station's other actions never sit inside the book.
     const worn=g.sim.mendable(ordering);
     const others=actions.filter(a=>!a.recipe&&(!a.repairs||worn.length)).map((a):OrderOption=>({label:a.label,run:()=>order(a.id)(),...(a.repairs?{tool:worn[0],count:worn.length}:{})}));
-    if(others.length)hud!.chooseOrderActions([{label:words.verb,run:book,...(others.every(o=>o.tool)?{glyph:'hammer' as const}:{})},...others],'');else book();
+    // The player's own worn tools, mended right here: the same repair, paid by the player's inventory and warehouse.
+    const mine=actions.some(a=>a.repairs)?g.playerWorn():[];
+    const own:OrderOption[]=mine.length?[{label:'Consertar as minhas',tool:mine[0],count:mine.length,run:finish(()=>{const done=g.repairPlayerTools();sounds.play('ordem');log.push('Consertou '+done.map(t=>itemName(t).toLowerCase()).join(', '));})}]:[];
+    const all=[...others,...own];
+    if(all.length)hud!.chooseOrderActions([{label:words.verb,run:book,...(all.every(o=>o.tool)?{glyph:'hammer' as const}:{})},...all],'');else book();
   };
   /* Time paused: the player still clicks, buys and enters houses, but no new
      order reaches a resident until time runs again. */
