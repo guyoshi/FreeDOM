@@ -48,3 +48,12 @@ Atualização 27/12/2026, v0.8.0 (pré-alpha de fundação). Este documento e VA
 ## Próxima ação concreta
 
 Etapas 2–4 têm uma primeira entrega funcional testável, com contratos documentados; a outra IA pode continuar usando essas bases. Não chamar de editor completo ou engine 1.0. Próximo foco: validar com o criador o fluxo sprite → entidade → player; depois etapa 9 (input/UI/acessibilidade). A etapa 10 foi antecipada e ampliada a v0.8; consultar gates restantes em EFFECTS.md e PERFORMANCE.md. Etapas 5–8 aguardam validação do criador (ver STUDIO.md); coordenar por branches e preservar módulos alheios. Não iniciar 3D.
+
+## Proposta de extensão — logística e intenção de tarefas (30/12/2026)
+
+Solicitada para avaliação pelo criador, sem autorização de implementação nesta etapa. O depósito autônomo é uma direção aprovada para Ilha; transportador especializado, baús de coleta, carrinho e extensão geral dos balões de intenção aguardam definição e decisão.
+
+- Evoluir o motor existente de ordens e inventários com uma capacidade reutilizável de logística: origem/destino, transferência física, capacidade, reservas, prioridade, pathfinding, cancelamento e retomada; múltiplos pontos de coleta e armazéns alcançáveis, sem duplicar inventário nem teletransportar itens.
+- A configuração de profissão, baús de coleta e eventual carrinho pertence ao jogo da Ilha. Ver [ROTINAS](https://github.com/guyoshi/ilha-jogo/blob/main/docs/ROTINAS.md), [HUD](https://github.com/guyoshi/ilha-jogo/blob/main/docs/HUD.md) e planejamento.
+- Reutilizar o sistema vigente de balões de personagem para indicar intenção de deslocamento (ex.: destino Armazém, pesca, ferramenta); arbitragem de prioridades sobre o mesmo balão, com alertas e conversas acima da intenção. Não implementar renderer paralelo nem sobrepor avisos.
+- Antes de programar, revisar módulos existentes, definir contratos, testes de capacidade/reservas/save e validar visualmente em partida com vários moradores. Não considerar esta proposta como etapa concluída ou autorização para expandir escopo.
