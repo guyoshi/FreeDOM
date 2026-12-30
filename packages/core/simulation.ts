@@ -312,7 +312,8 @@ export class Simulation{
     const o=this.queue.activeFor(agentId);
     if(!o){const states=this.agents[agentId]?.states;return {state:'idle',progress:0,label:states?.starving?'Pedindo comida':states?.exhausted?(this.condition(agentId)?.nowhereToRest?'Exausto, sem lugar para descansar':'Exausto'):''};}
     if(this.isRest(o.input))return o.progress?{state:'idle',progress:this.share(this.agents[agentId],this.rules.needs!.energy),label:'Descansando'}:{state:'walking',progress:0,label:'Indo descansar'};
-    const missing=this.needsOf(this.agents[agentId],o),tool=this.toolOf(o)&&this.lacksTool(this.agents[agentId],this.toolOf(o));
+    const want=this.toolOf(o),from=o.input.kind==='interact'?this.interaction(o.input.objectId,o.input.interaction)?.toolFrom:undefined;
+    const missing=this.needsOf(this.agents[agentId],o),tool=want&&this.lacksTool(this.agents[agentId],want,from);
     if(tool&&missing.length){
       const stored=(this.stock?.count(tool)??0)>0&&!!this.stock?.spots?.().length,full=stored&&!this.fits(this.agents[agentId],tool);
       const fetching=stored&&!full&&!this.cutOff.has(agentId);
@@ -478,7 +479,19 @@ export class Simulation{
   toolStepOf(id:string,interaction:string){const a=this.agents[id];return a?this.bestStep(a,interaction):undefined;}
   /** The step of a tool item (for its uses and repair cost). */
   private stepOf(item:string){for(const inter of Object.keys(this.rules.tools??{})){const s=this.stepsOf(inter).find(x=>x.item===item);if(s)return s;}return undefined;}
-  private lacksTool(a:Agent,interaction:string){const steps=this.stepsOf(interaction);return steps.length&&!this.bestStep(a,interaction)?steps[0].item:undefined;}
+  /** Which step of the work's tool the character carries, counting from 1; 0 when it carries none. */
+  private stepAt(a:Agent,interaction:string){
+    const steps=this.stepsOf(interaction);
+    for(let i=steps.length-1;i>=0;i--)if(a.inventory[steps[i].item])return i+1;
+    return 0;
+  }
+  /** The tool this work asks for and the character does not carry: the basic one, or from `from` up (1 is the basic tool). */
+  private lacksTool(a:Agent,interaction:string,from=1){
+    const steps=this.stepsOf(interaction);if(!steps.length)return;
+    const need=Math.min(Math.max(1,from),steps.length);
+    if(this.stepAt(a,interaction)>=need)return;
+    return steps[need-1].item;
+  }
   private toolUse(id:string,a:Agent,interaction:string,events:SimEvent[]){
     const rule=this.rules.wear,step=this.bestStep(a,interaction);if(!rule||!step)return;
     const uses=step.uses??rule.uses,before=a.wear?.[step.item]??0;if(before>=uses)return;
@@ -519,9 +532,9 @@ export class Simulation{
   /** The tool, or for a recipe the ingredients, that keep this order from being done right now. */
   private needsOf(a:Agent,o:Order):{item:string;count:number}[]{
     if(o.input.kind!=='interact'&&o.input.kind!=='fish')return [];
-    const tool=this.lacksTool(a,this.toolOf(o));if(tool)return [{item:tool,count:1}];
+    const action=o.input.kind==='interact'?this.interaction(o.input.objectId,o.input.interaction):undefined;
+    const tool=this.lacksTool(a,this.toolOf(o),action?.toolFrom);if(tool)return [{item:tool,count:1}];
     if(o.input.kind!=='interact')return [];
-    const action=this.interaction(o.input.objectId,o.input.interaction);
     return action?.recipe?action.requires.map(r=>({item:r.item,count:r.count-(a.inventory[r.item]??0)})).filter(r=>r.count>0):[];
   }
   /** Blocked: balloon up for BLOCKED_WAIT_TICKS, then the order expires. */
@@ -545,7 +558,7 @@ export class Simulation{
     for(const o of found){
       if(this.cooldowns[o.id]||!this.open(o,agentId)||this.queue.reservedBy(o.id)||this.queue.orders.some(q=>q.status==='queued'&&q.input.kind==='interact'&&q.input.objectId===o.id))continue;
       const action=this.type(o)?.interactions.find(i=>{
-        if(i.recipe||i.requires.length||this.lacksTool(a,i.id))return false;
+        if(i.recipe||i.requires.length||this.lacksTool(a,i.id,i.toolFrom))return false;
         const got=i.fruitHarvest?this.fruit?.(o.id,false)??[]:i.gives;
         return got.some(g=>feeds(g.item)&&this.fits(a,g.item));
       });
@@ -576,7 +589,7 @@ export class Simulation{
         if(a.attributes[rule.attribute]>=rule.below)continue;
         const distance=(o:Point)=>Math.abs(o.x-position.x)+Math.abs(o.y-position.y);
         const target=[...this.objects.values()]
-          .filter(o=>o.type===rule.objectType&&!this.cooldowns[o.id]&&!this.queue.reservedBy(o.id)&&!this.lacksTool(a,rule.interaction)&&this.has(a,this.interaction(o.id,rule.interaction)!))
+          .filter(o=>o.type===rule.objectType&&!this.cooldowns[o.id]&&!this.queue.reservedBy(o.id)&&!this.lacksTool(a,rule.interaction,this.interaction(o.id,rule.interaction)?.toolFrom)&&this.has(a,this.interaction(o.id,rule.interaction)!))
           .sort((x,y)=>distance(x)-distance(y)||(x.id<y.id?-1:1))[0];
         if(!target)continue;
         this.queue.add({kind:'interact',agentId,objectId:target.id,interaction:rule.interaction,priority:rule.priority},true);
@@ -607,7 +620,8 @@ export class Simulation{
       // Staying at a go-there destination: counts down, urgent needs end it early.
       if(o.input.kind==='move'&&o.progress>0){if(agent.states.starving||agent.states.exhausted||--o.progress<=0)close(o,'done');continue;}
       // Missing tool is noticed at once, not at the task: fetch it from the warehouse, or wait where it stands.
-      const tool=this.toolOf(o)&&this.lacksTool(agent,this.toolOf(o));
+      const want=this.toolOf(o),from=o.input.kind==='interact'?this.interaction(o.input.objectId,o.input.interaction)?.toolFrom:undefined;
+      const tool=want&&this.lacksTool(agent,want,from);
       if(tool){
         const areas=this.stock?.spots?.()??[],near=(p:Point)=>areas.some(a=>beside(a,p)),now=this.world.snapshot().tick;
         // With no way to any warehouse, looks again only now and then: a failed search walks the whole map.
@@ -635,7 +649,7 @@ export class Simulation{
       }else{
         const target=this.objects.get(o.input.objectId),action=this.interaction(o.input.objectId,o.input.interaction);
         if(!target||!action){close(o,'failed','object no longer exists');continue;}
-        if(!action.recipe&&!this.lacksTool(agent,action.id)&&!this.has(agent,action)){
+        if(!action.recipe&&!this.lacksTool(agent,action.id,action.toolFrom)&&!this.has(agent,action)){
           close(o,'failed','missing items');
           events.push({type:'items.missing',entityId:agentId,items:this.costOf(agent,action).map(r=>({item:r.item,count:r.count-(agent.inventory[r.item]??0)-(this.stock?.count(r.item)??0)})).filter(r=>r.count>0)});
           continue;

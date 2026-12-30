@@ -19,6 +19,8 @@ const watersSchema=z.strictObject({id,name:z.string().min(1).max(40),/** Map it 
   x:int.min(0),y:int.min(0),w:int.min(1),h:int.min(1)});
 export const interactionSchema=z.strictObject({
   id,label:z.string().min(1),work:int.min(1).max(10000),skill:id.optional(),
+  /** Lowest step of the tool that does this work: 1 is the basic tool of `rules.tools`, 2 the first of `toolLevels`, and so on. */
+  toolFrom:int.min(1).max(8).optional(),
   requires:z.array(stack).max(20).default([]),gives:z.array(stack).max(20).default([]),
   /** Keep rewards on the worker instead of depositing automatically in shared stock. */
   givesTo:z.enum(['agent','warehouse']).optional(),
