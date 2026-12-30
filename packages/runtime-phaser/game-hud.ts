@@ -67,7 +67,7 @@ export type HudHost={
   economy:Economy;store:()=>Store;
   /** What the shop sells at this moment, and the story milestones. */
   shopNow?:(shop:Shop)=>Shop;
-  milestones?:{view:()=>MilestonesView|undefined;open:(all:boolean)=>void;seen:()=>void};
+  milestones?:{view:()=>MilestonesView|undefined;open:(all:boolean)=>void;seen:()=>void;hint?:()=>{icon:string;text:string}|undefined;note?:(id:string)=>void};
   shelf?:{offers:()=>ShelfOffer[];buy:(id:string)=>void};
   /** The recipe book, to read at any time. */
   recipes?:()=>BookView|undefined;
@@ -306,7 +306,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const fadeSwap=(swap:()=>void)=>{if(fading)return;if(!playerPrefs().motion){swap();return;}fading=true;veil.classList.add('on');
     window.setTimeout(()=>{swap();veil.classList.remove('on');window.setTimeout(()=>{fading=false;},360);},360);};
   const gather=host.gatherings&&createGatheringUi(host.gatherings,()=>{drawn='';render();});
-  const openNow=(next:Screen,id='')=>{gather?.close();if(next==='pause')host.menu?.pause?.();if(next==='house')openHouse();decorating='';builder?.close();screen=next;person=id;tab='all';sheetTab='profile';filter='all';marked={};bagSide='bag';picked='';notice='';focusKey='';ordering='';clearHand();orderOptions=[];orderStatus='';host.interior?.(indoors(next));render();};
+  const openNow=(next:Screen,id='')=>{if(next==='bag'||next==='inventory')host.milestones?.note?.('N03');if(next==='marcos')host.milestones?.note?.('N08');gather?.close();if(next==='pause')host.menu?.pause?.();if(next==='house')openHouse();decorating='';builder?.close();screen=next;person=id;tab='all';sheetTab='profile';filter='all';marked={};bagSide='bag';picked='';notice='';focusKey='';ordering='';clearHand();orderOptions=[];orderStatus='';host.interior?.(indoors(next));render();};
   const open=(next:Screen,id='')=>{if(indoors(next)&&!indoors(screen))fadeSwap(()=>openNow(next,id));else openNow(next,id);};
   /** The window leaving the screen slides away on its own, already out of reach. */
   const leaveWindow=()=>{const box=layer.querySelector<HTMLElement>(':scope>.gh-window');if(!box||!playerPrefs().motion||indoors(screen))return;
@@ -585,8 +585,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   };
   /** The story milestones: what each one asks, and the testing switch that leaves everything available. */
   const marcosView=()=>{
-    const m=host.milestones!,view=m.view()!;
+    const m=host.milestones!,view=m.view()!,hint=m.hint?.();
     return windowBox('Marcos',
+      hint?div('gh-box',div('gh-boxhead',span('gh-emoji',hint.icon),span('gh-boxtitle',hint.text))):null,
       view.news?div('gh-box',div('gh-boxhead',span('gh-emoji','🎉'),span('gh-boxtitle','Marco alcançado: '+view.news.name)),...view.news.unlocked.map(t=>div('gh-line small',t)),
         button('gh-pill yellow','Continuar',()=>{m.seen();render();},'Continuar')):null,
       div('gh-between',span('gh-line',`Dia ${view.day} · marco ${view.reached} de ${view.list.length}`),
