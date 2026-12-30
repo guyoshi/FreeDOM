@@ -576,7 +576,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       div('gh-list friends',...all.filter(x=>x.id!==p.id).map(x=>div('gh-row',face(x,46),span('gh-who',x.name),span('gh-relation',host.bond?.(p.id,x.id)??'Conhecido'),span('gh-grow'),hearts(host.friendHearts?.(p.id,x.id)??0)))));
     const bag=()=>div('gh-col',div('gh-sub','Inventário de '+p.name),grid('inventory',Object.entries(p.inventory??{}).filter(([,n])=>n>0).map(([id,n])=>cell('inventory',id,n,()=>{},'')),10),Object.values(p.inventory??{}).some(n=>n>0)?null:div('gh-line','Vazio'));
     const box=windowBox('',
-      tabs([['profile','Perfil'],['friends','Amizades'],['bag','Inventário']],sheetTab,id=>{sheetTab=id;}),
+      tabs([['profile','Perfil'],['friends','Relacionamentos'],['bag','Inventário']],sheetTab,id=>{sheetTab=id;}),
       sheetTab==='profile'?profile():sheetTab==='bag'?bag():friends());
     box.classList.add('gh-sheet');
     box.querySelectorAll('.gh-tab').forEach((b,i)=>b.prepend(icon(i===2?'bag':i?'people':'user',20)));
