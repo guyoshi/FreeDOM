@@ -93,7 +93,7 @@ const WARM=4;
 const faceTo=(a:Point,b:Point):Direction=>Math.abs(b.x-a.x)>Math.abs(b.y-a.y)?(b.x<a.x?'left':'right'):(b.y<a.y?'up':'down');
 
 type Mind={clock:number;turns:number;asleep:boolean;act?:Activity;goal?:Point;target?:Point;path?:Point[];left?:number;half?:number;
-  balloon?:Balloon;balloonLeft:number;queued?:string;felt?:string;nagged?:number;chat?:Balloon;chatLeft?:number;/** Tick of the next dotted balloon while chatting to scenery. */ chatAt?:number;play?:Play;next?:Activity;label:string;inside?:string;meet?:string;talk?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number;producedDay?:number;periodFrom?:number;cared?:string;seen?:boolean;upDay?:boolean};
+  balloon?:Balloon;balloonLeft:number;queued?:string;felt?:string;nagged?:number;chat?:Balloon;chatLeft?:number;/** Tick of the next dotted balloon while chatting to scenery. */ chatAt?:number;play?:Play;next?:Activity;label:string;inside?:string;meet?:string;talk?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number;producedDay?:number;periodFrom?:number;/** Market being walked to, and the day of the last visit: at most one a day. */ market?:{site:string};marketDay?:number;cared?:string;seen?:boolean;upDay?:boolean};
 export type DailyActor={id:string;/** Routine and bonds are by character. */ who:string;cell:Point;speed?:number;/** Walking skill: above 1 is faster. */ boost?:number;
   /** Has no order and may act on its own. */ free:boolean;/** Has an order from the player. */ ordered:boolean;
   /** Its own house; `comfort` is that of the bed in it, absent when there is none. */ home?:{cell:Point;building:string;comfort?:number};
@@ -115,6 +115,12 @@ export type DailyWorld={hour:number;day:number;weather:Weather;/** Heat wave tod
   stock?(item:string):number;
   produce?(id:string,work:NonNullable<Activity['produce']>):boolean;
   care?(id:string,kind:'meal'|'rest'):void;
+  /** A market this one may stroll to in free time, and where to stand. The game
+   * decides opening hours and whether today is a shopping day. */
+  market?(id:string):{site:string;cell:Point;label:string}|undefined;
+  /** Arrived at the market: buy now, or just enjoy being there. Never called
+   * when an order, a need or the night called them away on the way. */
+  bought?(id:string,site:string):void;
   move(id:string,to:Point):boolean;face(id:string,dir:Direction):void;sleeping(id:string):void;woke(id:string,cost:'upset'|'sleepy'):void;cheer(id:string):void};
 
 export class DailyLife{
@@ -141,7 +147,7 @@ export class DailyLife{
   play(a:string,b:string,play:Play){const am=this.mind(a),bm=this.mind(b);this.drop(a,am);this.drop(b,bm);
     am.meet=b;am.play=play;bm.act={label:'Esperando',at:[]};bm.left=Math.round(60*SECOND);bm.goal=undefined;}
   private drop(k:string,m:Mind){
-    m.act=undefined;m.goal=m.target=undefined;m.path=undefined;m.left=undefined;m.chatAt=undefined;m.meet=undefined;m.inside=undefined;m.label='';
+    m.act=undefined;m.goal=m.target=undefined;m.path=undefined;m.left=undefined;m.chatAt=undefined;m.meet=undefined;m.inside=undefined;m.market=undefined;m.label='';
     if(m.talk){const t=this.talks.get(m.talk);this.talks.delete(m.talk);if(t)for(const other of [t.a,t.b])if(other!==k){const o=this.mind(other);o.talk=undefined;o.balloon=undefined;o.act=undefined;}m.talk=undefined;m.balloon=undefined;}
   }
   /** Sets the routine aside while something else moves this one. */
@@ -339,6 +345,20 @@ export class DailyLife{
       act=got?.act??plain(override);spot=got?.spot;
       if(!canWork(act))act={...act,label:act.instead??'Folga',produce:undefined};}
     let goal=spot?.cell;
+    // A stroll to the market only ever replaces plain leisure: never work,
+    // a meal, rest, a nap or a chat, and at most once a day.
+    const leisure=!act.produce&&!act.meal&&!act.rest&&!act.nap&&!act.chat&&!act.seek;
+    if(leisure&&m.marketDay!==w.day){
+      const shop=w.market?.(a.id);
+      if(shop&&this.inRoutine(a,shop.cell)){
+        const path=key(shop.cell)===key(a.cell)?[]:findPath(a.cell,q=>q.x===shop.cell.x&&q.y===shop.cell.y,w.map.width,w.map.height,w.occupied,w.collision.canStep,true);
+        const walk=(path?.length??Infinity)*ticksPerStep(a.speed)*.3/(a.boost??1);
+        if(path&&walk<=30+32&&walk+10<=leftSec){
+          act={label:shop.label,at:[],stay:16};goal=shop.cell;spot=undefined;
+          m.market={site:shop.site};m.marketDay=w.day;m.target=undefined;
+        }
+      }
+    }
     for(let i=0;!goal&&i<8;i++){
       const p={x:a.cell.x+Math.floor(hash(`${a.id}:x:${m.turns}:${i}`)*13)-6,y:a.cell.y+Math.floor(hash(`${a.id}:y:${m.turns}:${i}`)*13)-6};
       if(p.x>=0&&p.y>=0&&p.x<w.map.width&&p.y<w.map.height&&this.inRoutine(a,p)&&w.collision.passable(p)&&!w.occupied.has(key(p)))goal=p;
@@ -355,7 +375,7 @@ export class DailyLife{
         if(side){m.act={label:'Vendo quem está com fome',at:[],stay:8,says:[r.quirks.hungry]};m.goal=side.cell;m.target=who.cell;m.path=undefined;m.left=undefined;m.half=undefined;}}
     }
     // Late for a block: skip it and enter the current one, never catch up.
-    if(m.act&&m.periodFrom!==undefined&&periodAt(r,w.hour).from!==m.periodFrom){m.act=undefined;m.goal=m.target=undefined;m.path=undefined;m.left=undefined;m.chatAt=undefined;}
+    if(m.act&&m.periodFrom!==undefined&&periodAt(r,w.hour).from!==m.periodFrom){m.act=undefined;m.goal=m.target=undefined;m.path=undefined;m.left=undefined;m.chatAt=undefined;m.market=undefined;}
     if(!m.act)this.choose(a,r,m,w);
     const act=m.act!;m.label=act.label;
     if(m.left===undefined){
@@ -366,6 +386,9 @@ export class DailyLife{
       // was taken on the way, pick again instead of talking from above or below it.
       if(act.chat&&m.target&&!(a.cell.y===m.target.y&&Math.abs(a.cell.x-m.target.x)===(act.apart??0)+1)){m.act=undefined;m.goal=m.target=undefined;m.path=undefined;return;}
       m.left=Math.round((act.stay??12)*SECOND);
+      // Buying happens on arrival, and only really there: a market that
+      // turned unreachable on the way is a stroll, with nothing charged.
+      if(m.market){const site=m.market.site;m.market=undefined;if(key(a.cell)===key(m.goal!))w.bought?.(a.id,site);}
       if(m.target)w.face(a.id,act.back?faceTo(m.target,a.cell):faceTo(a.cell,m.target));
       const careKey=m.turns+':'+act.label;
       if((act.meal||act.rest)&&m.cared!==careKey){m.cared=careKey;w.care?.(a.id,act.meal?'meal':'rest');}

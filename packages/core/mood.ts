@@ -3,7 +3,7 @@
 export const CONTENT=750,UPSET=400;
 /** The bad causes together never take more than this (the cold is apart). */
 const BAD_CAP=200;
-export type Cause='bed'|'rain'|'overwork'|'talent'|'fire'|'lonely'|'sad'|'heat'|'decor';
+export type Cause='bed'|'rain'|'overwork'|'talent'|'fire'|'lonely'|'sad'|'heat'|'decor'|'market';
 export type MoodEvent={cause:Cause;kind:'warn'|'start'|'end'};
 export type MoodInput={day:number;hour:number;asleep:boolean;free:boolean;
   /** Working on the trade it is best at. */ talent:boolean;
@@ -13,7 +13,8 @@ export type MoodInput={day:number;hour:number;asleep:boolean;free:boolean;
   /** What rain does to this one; negative is dislike. */ rain:number;
   /** Days without a talk, for someone who has no friend yet. */ alone?:number;
   /** A gift of peace was turned down. */ sad?:boolean;
-  /** The resident's own home: something to their taste or a well-decorated room (positive only). */ decor?:number};
+  /** The resident's own home: something to their taste or a well-decorated room (positive only). */ decor?:number;
+  /** A stocked market to stroll to, or a visit today: positive only, never a lack. */ market?:number};
 export type Mood={shift:number;causes:Cause[];events:MoodEvent[]};
 /** The mood change a night on a bed of this comfort leaves until noon. */
 export const bedShift=(comfort:number)=>comfort<=-100?-50:comfort<=0?0:comfort>=100?100:50;
@@ -34,6 +35,7 @@ export function stepMood(s:Record<string,string>,i:MoodInput):Mood{
   const values:[Cause,number][]=[
     ['bed',i.hour<12&&!i.asleep?num('m_bed'):0],
     ['decor',i.decor??0],
+    ['market',Math.max(0,i.market??0)],
     ['rain',num('m_wet')>1?(i.storm&&i.rain<0?i.rain*2:i.rain):0],
     ['heat',i.heatSun?(i.heat??-25):0],
     ['overwork',-Math.min(100,Math.max(0,num('m_streak')-2)*50)],
