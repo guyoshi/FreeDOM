@@ -6,9 +6,9 @@ export const wasteRulesSchema=z.strictObject({
   radius:z.number().int().min(1).max(30).default(6),
   homeRadius:z.number().int().min(1).max(30).default(7),
   /** Waste pile visible on the floor, pack:prop. */
-  litter:z.array(z.string().regex(/^[\\w-]+:[\\w-]+$/)).min(1).max(30),
+  litter:z.array(z.string().regex(/^[a-zA-Z0-9_-]+:[a-zA-Z0-9_-]+$/)).min(1).max(30),
   /** What can wash ashore during a storm. */
-  storm:z.array(z.string().regex(/^[\\w-]+:[\\w-]+$/)).min(1).max(20),
+  storm:z.array(z.string().regex(/^[a-zA-Z0-9_-]+:[a-zA-Z0-9_-]+$/)).min(1).max(20),
   stormCount:z.number().int().min(1).max(20).default(3),
   /** A recyclable bag recognized by a recycling building. */
   bag:z.string().regex(/^[a-z][a-z0-9-]*$/).default('saco-lixo')
