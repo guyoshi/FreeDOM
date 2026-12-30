@@ -12,6 +12,7 @@ import {usesArtCollision} from './tags.ts';
 import * as z from 'zod';
 import {progressSchema} from './progress.ts';
 import {renewalSchema} from './renewal.ts';
+import {wasteRulesSchema} from './waste.ts';
 import {tilesetSchema} from './tileset.ts';
 import {tilesetPackSchema} from './tileset-pack.ts';
 import {controlsSchema} from './input.ts';
@@ -81,6 +82,8 @@ export const projectSettingsSchema=z.strictObject({
   /** Day and night over the game view, and weather by chance. Absent: always a clear noon. */
   /** Raw material that grows back or is brought in by itself. */
   renewal:renewalSchema.optional(),
+  /** Optional reusable rubbish system; no effect in games without it. */
+  waste:wasteRulesSchema.optional(),
   progress:progressSchema.optional(),
   /** The trade each character already knows a little, by character or model id. */
   training:z.strictObject({talents:z.record(z.string(),z.string())}).optional(),
