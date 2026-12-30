@@ -493,6 +493,7 @@ export function simView(app:App):Node[]{
       case 'missing':return {icons:b.items.map(artOf),badge:'?'};
       case 'full':return {icons:[artOf('need:bag')],badge:'✕'};
       case 'escaped':return {icons:[{icon:'🐟'}],badge:'✕'};
+      case 'worn':return {icons:b.items.map(artOf),badge:'!'};
       case 'work':return {icons:[{icon:b.icon,image:b.image}],progress:b.progress};
       case 'sleep':return {icons:[{icon:'💤'}]};
       case 'dots':return {dots:true};
@@ -527,8 +528,9 @@ export function simView(app:App):Node[]{
       const model=g.modelOf(c.id),sprite=model?.sprite,tall=sprite&&model?sprite.frames[0].h*sprite.anchor.y*model.scale/t:.6;
       const x=box.left-frame.left+(c.x+.5)*cell,feet=box.top-frame.top+(c.y+.5)*cell,talk=g.talkTo(c.id),fish=g.sim.fishing(c.id);
       if((scared.get(c.id)??0)<=now)scared.delete(c.id);
+      const wear=c.id===g.playerId?{}:g.sim.wearOf(c.id),worn=Object.keys(wear).filter(t=>wear[t]>=1);
       const bubble=pickBubble({scared:scared.has(c.id)||fish?.phase==='reel',emote:acting.get(c.id)?.text,wantsTalk:!!talk?.important||!!talk&&!!g.request(c.id),canTalk:!!talk,
-        need:alertOf(c.id)?.map(n=>n.item),missing:(c.needs??need.current(c.id))?.map(n=>n.item),escaped:fx.escaped(c.id),work:workOf(c),daily:c.balloon});
+        need:alertOf(c.id)?.map(n=>n.item),missing:(c.needs??need.current(c.id))?.map(n=>n.item),escaped:fx.escaped(c.id),worn,work:workOf(c),daily:c.balloon});
       const guest=c.id===g.visitor?.id&&!visits.show?g.visitor:undefined;
       // Sleep and tiredness show as letters rising, not as a balloon (the light mode has no particles).
       const dozing=prefs.quality!=='leve'&&(bubble?.kind==='sleep'||bubble?.kind==='need'&&bubble.item==='need:tired');

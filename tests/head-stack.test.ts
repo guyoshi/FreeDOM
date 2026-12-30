@@ -14,6 +14,17 @@ test('only one balloon: startle, talk, need or missing, work ring, then dots and
   assert.equal(pickBubble({canTalk:true}),undefined,'being able to talk is no balloon by itself');
   assert.equal(pickBubble({}),undefined);
 });
+test('a worn tool is a notice: over the work ring, below alert, talk, need, missing and escaped',()=>{
+  const worn=['picareta'];
+  assert.equal(pickBubble({worn,work})?.kind,'worn');
+  assert.equal(pickBubble({worn,work,daily:{kind:'dots'}})?.kind,'worn');
+  assert.equal(pickBubble({worn,work,escaped:true})?.kind,'escaped');
+  assert.equal(pickBubble({worn,work,missing:['machado']})?.kind,'missing');
+  assert.equal(pickBubble({worn,work,need:['need:food']})?.kind,'need');
+  assert.equal(pickBubble({worn,work,wantsTalk:true})?.kind,'talk');
+  assert.equal(pickBubble({worn,work,scared:true})?.kind,'alert');
+  assert.deepEqual(pickBubble({worn:['machado','picareta']}),{kind:'worn',items:['machado','picareta']});
+});
 test('phrases become pictures and a full bag is an icon',()=>{
   assert.deepEqual(pickBubble({daily:{kind:'text',text:'Bom dia! 🌞'}}),{kind:'emoji',text:'🌞'});
   assert.equal(pickBubble({daily:{kind:'text',text:'Bom dia!'}})?.kind,'dots');
