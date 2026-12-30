@@ -11,7 +11,7 @@ const NEVER=Number.MAX_SAFE_INTEGER;
 export type Supply={residents:number;/** Counts dawns. */ period:number;ticksPerDay:number;maps:()=>Scene[];anchors:(map:string)=>readonly Point[];
   /** A tree the player planted: it bears before the wild ones close to home. */ planted?:(id:string)=>boolean};
 export type OrchardSave=z.infer<typeof saveSchema>;
-type FruitVisual={i:number;x:number;y:number;size:number;image:string;ripe:boolean};
+type FruitVisual={i:number;x:number;y:number;size:number;image:string;ripe:boolean;/** Optional rarity accent set by the game. */ golden?:boolean};
 /** Stable pseudo-random 0..1 from a string, so each tree and slot keeps its own rhythm. */
 const jitter=(seed:string)=>{let h=2166136261;for(let i=0;i<seed.length;i++){h^=seed.charCodeAt(i);h=Math.imul(h,16777619);}return ((h>>>0)%1000)/1000;};
 export class Orchard{
