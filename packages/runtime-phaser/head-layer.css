@@ -1,3 +1,4 @@
+.hl,.hl *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .hl{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:2;--hs:1;--ink:#2b2350}
 .hl[hidden],.hl [hidden]{display:none!important}
 .hl-unit{position:absolute;left:0;top:0;width:0;height:0}

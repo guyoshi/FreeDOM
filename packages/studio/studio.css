@@ -2,6 +2,9 @@
 :root{--bg:#211d3a;--bar:#17142b;--panel:#2b2650;--line:#47406f;--btn:#342e5c;--edge:#524a85;--drop:#15122a;--gold:#ffc94d;--green:#4fd67a;--muted:#bdb6e0;--text:#f6f3ff}
 html,body{height:100%}
 body{margin:0;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:14px Nunito,system-ui,sans-serif}
+/* Playing is not editing: no text selection anywhere in the game. Fields keep it. */
+body.playing,body.playing *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body.playing input,body.playing textarea,body.playing select,body.playing [contenteditable="true"]{-webkit-user-select:text;user-select:text}
 h1,h2,h3,button,.button,summary,#speaker{font-family:Fredoka,'Trebuchet MS',system-ui,sans-serif;font-weight:600}
 h2{font-size:16px;margin:4px 0 8px;color:var(--gold)}h3{font-size:14px;margin:14px 0 6px;color:var(--gold)}
 header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:8px 14px 12px;background:var(--bar)}
