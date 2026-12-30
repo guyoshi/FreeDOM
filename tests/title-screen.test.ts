@@ -1,0 +1,70 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {titlePlan,titleStep} from '../packages/core/title-screen.ts';
+import {projectSettingsSchema,type Project} from '../packages/core/model.ts';
+
+const seeded=(seed=7)=>()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;};
+const project=():Project=>{
+  const width=40,height=30;
+  const materials=Array.from({length:width*height},(_,i)=>{
+    const x=i%width,y=Math.floor(i/width);
+    return x<3||y>=height-3?'ilha:agua':'ilha:grama';
+  });
+  return {schemaVersion:1,id:'ilha',title:'Tidepaws',
+    settings:{title:{enabled:true,residents:4},start:{intro:{boat:'data:image/png;base64,x',
+      from:{x:1,y:27},shore:{x:8,y:24},land:{x:9,y:23},walk:{x:14,y:18}}}},
+    scene:{id:'main',width,height,tileSize:48,tiles:Array(width*height).fill(''),
+      materials,blocked:[{x:14,y:18}],entities:[]},
+    characters:['lino','conelio','mira','dora','violeta','bruno'].map(id=>({id,name:id,
+      speed:5,scale:1,sprite:{image:'data:image/png;base64,x',width:48,height:48,
+        anchor:{x:.5,y:1},frames:[{x:0,y:0,w:48,h:48}],clips:{}}}))} as unknown as Project;
+};
+
+test('the little island clones the camp crop with a random cast on dry ground',()=>{
+  const plan=titlePlan(project(),seeded());
+  assert.equal(plan.agents.length,4);
+  assert.ok(plan.view.x<=14&&14<plan.view.x+plan.view.w&&plan.view.y<=18&&18<plan.view.y+plan.view.h,
+    'the crop holds the arrival camp');
+  for(const a of plan.agents)assert.ok(plan.walkable(Math.round(a.x),Math.round(a.y)),a.id+' starts walkable');
+  assert.equal(plan.scene.entities.length,4,'the clone carries the cast for the shared drawing');
+  assert.ok(plan.scene.entities.every(e=>e.model),'each clone entity points at its model');
+  assert.ok(plan.boat,'the boat waits on the shore of the little scene');
+});
+
+test('the cast strolls, meets and chats without leaving the little scene',()=>{
+  const plan=titlePlan(project(),seeded(11)),rand=seeded(23);
+  let moved=false,chatted=false;
+  for(let t=0;t<600;t++){
+    titleStep(plan,.1,t*100,rand);
+    moved||=plan.agents.some(a=>a.moving);
+    chatted||=plan.agents.some(a=>a.chat);
+    for(const a of plan.agents){
+      assert.ok(a.x>=plan.view.x&&a.x<plan.view.x+plan.view.w&&a.y>=plan.view.y&&a.y<plan.view.y+plan.view.h,
+        a.id+' stays in the scene');
+      if(a.chat)assert.equal(plan.agents.find(b=>b.id===a.chat!.with)?.chat?.with,a.id,'chat is mutual');
+    }
+  }
+  assert.ok(moved,'someone strolls');
+  assert.ok(chatted,'someone stops to chat');
+});
+
+test('settings.title is additive and can turn the screen off',()=>{
+  assert.equal(projectSettingsSchema.parse({}).title,undefined);
+  assert.equal(projectSettingsSchema.parse({title:{enabled:false}}).title?.enabled,false);
+  assert.equal(projectSettingsSchema.parse({title:{name:'Tidepaws',residents:5}}).title?.name,'Tidepaws');
+});
+
+test('a starting game waits paused behind the title until a choice',()=>{
+  const sim=readFileSync(new URL('../packages/studio/sim-view.ts',import.meta.url),'utf8');
+  const title=readFileSync(new URL('../packages/studio/title-screen.ts',import.meta.url),'utf8');
+  assert.match(sim,/let titleUp=starting&&!skipTitle&&doc\.project\.settings\?\.title\?\.enabled!==false;/);
+  assert.match(sim,/if\(titleUp\)\{menuPaused=true;paused=true;\}/);
+  assert.match(sim,/if\(titleUp\)return true;/,'the opening waits behind the title');
+  assert.match(sim,/skipTitle=true;bootAgain=true;/,'Continuar loads without showing the title again');
+  assert.match(sim,/mountTitle\(viewport,\{project:doc\.project,hasSave:!!localStorage\.getItem\(SAVE\)/);
+  assert.match(title,/button\('Continuar'/);
+  assert.match(title,/button\('Novo jogo'/);
+  assert.match(title,/button\('Opções'/);
+  assert.match(title,/root\.classList\.add\('leaving'\)/,'entering the game is a transition, not a cut');
+});

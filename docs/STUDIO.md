@@ -18,7 +18,7 @@ Contratos: `core/tileset.ts`, `core/collision.ts` (única autoridade de colisão
 - Todo projeto já nasce com a **Base do FreeDOM** (32 tiles 48×48: grama, areia, água, caminho, floresta, pedra etc.) embutida no arquivo; grama/areia/água não são cores chapadas. Projeto antigo com tiles nomeados (`grass`, `sand`, `water`, `path`, `tree`, `stone`) é migrado para a base ao abrir. Projeto com pacote de tileset (ver TILESET.md) não usa a Base; a ilha já não a tem.
 - Importar tileset adiciona páginas ao lado da base, quantas quiser (vários PNG de uma vez em Arte). Na hora de pintar, o seletor **Tileset:** mostra qual está ativo e só a paleta dele aparece, para não confundir.
 - Editor de mapa com régua numerada nos dois eixos (liga/desliga na barra de status, preferência lembrada) e zoom −/%/+ na barra de ferramentas e na barra de status, além de Ctrl+roda.
-- **Sistemas → Projeto:** nome do jogo, cena inicial, idioma padrão (pt-BR/en-GB), resolução (padrão 1920×1080), pixel art e, recolhido em Publicação, autor/versão/descrição. Plataformas (PC/celular) ficam logo abaixo. Recomendação: só isso na tela principal; ícone/logo, tela de título e créditos entram quando houver publicação de verdade.
+- **Sistemas → Projeto:** nome do jogo, cena inicial, idioma padrão (pt-BR/en-GB), resolução (padrão 1920×1080), pixel art e, recolhido em Publicação, autor/versão/descrição. Plataformas (PC/celular) ficam logo abaixo. Recomendação: só isso na tela principal; ícone/logo e créditos entram quando houver publicação de verdade; a tela de título já existe (docs/TITLE.md, `settings.title`).
 
 ## Atalhos, seleção e tile em branco
 

@@ -161,7 +161,14 @@ export const projectSettingsSchema=z.strictObject({
   /** Named tracks a map can choose with scene.music; unused tracks simply wait in the library. */
   musicLibrary:z.record(identifier,musicTrackSchema).optional(),
   /** Short tune of a cutscene the player may skip (the new-house celebration). Absent: the background music carries on. */
-  cutsceneMusic:musicTrackSchema.optional()
+  cutsceneMusic:musicTrackSchema.optional(),
+  /** Title screen over a small living clone of the starting scene (docs/TITLE.md).
+      Absent: shown with the project title; `enabled:false` goes straight into the game. */
+  title:z.strictObject({enabled:z.boolean().default(true),
+    /** Logo text; absent uses the project title. */ name:z.string().min(1).max(60).optional(),
+    /** How many of the cast wander the little scene. */ residents:z.number().int().min(0).max(12).optional(),
+    /** Centre of the little scene, in cells; absent uses the arrival camp or the map centre. */
+    at:z.strictObject({x:z.number().int().min(0),y:z.number().int().min(0)}).optional()}).optional()
 });
 export const projectMetadataSchema=z.strictObject({
   author:z.string().max(120).default(''),version:z.string().max(40).default('0.1.0'),description:z.string().max(500).default('')

@@ -67,6 +67,9 @@ import {createMistTrail} from './mist-fx.ts';
 import {sfx} from './sfx.ts';
 import {introFrame,INTRO} from './intro.ts';
 import {showLoading,preload,settle} from './preload.ts';
+import {mountTitle} from './title-screen.ts';
+import {settingsWindow} from '../runtime-phaser/game-menus.ts';
+import {keysWindow} from '../runtime-phaser/keys-window.ts';
 import {createVisitScene} from './visit-scene.ts';
 import {skyColor,isNight} from '../core/weather.ts';
 import {sunShadow,lightGrade} from '../core/lighting.ts';
@@ -99,10 +102,13 @@ let listeners:AbortController|undefined;
 /** A starting game waits behind the loading screen: opening scene, clock, storm and
  *  sounds only begin once assets are decoded and the first frames are warm. */
 let booting=false,bootAgain=false,bootToken=0,bootDone:Promise<void>|undefined,bootScreen:ReturnType<typeof showLoading>|undefined;
+/* The title screen holds a starting game paused behind its little island;
+   choosing Continuar loads the save without showing it again. */
+let skipTitle=false,titleShowing=false,titleScreen:ReturnType<typeof mountTitle>|undefined;
 export const whenBooted=()=>bootDone??Promise.resolve();
 export const isPaused=()=>paused;
 export function setPaused(value:boolean){timePaused=value;paused=timePaused||menuPaused;applyPause?.(paused);}
-export function stopSimulation(){bootToken++;booting=false;bootScreen?.hide();bootScreen=undefined;stopIntroRain?.(true);stopIntroRain=undefined;listeners?.abort();listeners=undefined;clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;stopStorm?.();stopStorm=undefined;applyPause=undefined;hud?.dispose();hud=undefined;stopMusic();}
+export function stopSimulation(){titleScreen?.dispose();titleScreen=undefined;titleShowing=false;bootToken++;booting=false;bootScreen?.hide();bootScreen=undefined;stopIntroRain?.(true);stopIntroRain=undefined;listeners?.abort();listeners=undefined;clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;stopStorm?.();stopStorm=undefined;applyPause=undefined;hud?.dispose();hud=undefined;stopMusic();}
 export function simView(app:App):Node[]{
   stopSimulation();
   if(app.player)SAVE='freedom:play:'+history.current.project.id;
@@ -112,6 +118,8 @@ export function simView(app:App):Node[]{
   const fresh=()=>{visits.reset();game=new Game(doc.project,doc.rules);built=signature;log.length=0;selected=game.playerId;resetEventState();intro=doc.project.settings?.start?.intro?{ms:0,camp:false}:undefined;};
   const again=bootAgain;bootAgain=false;
   const starting=signature!==built||!game||again;
+  let titleUp=starting&&!skipTitle&&doc.project.settings?.title?.enabled!==false;skipTitle=false;
+  titleShowing=titleUp;if(titleUp){menuPaused=true;paused=true;}
   if(signature!==built||!game){try{game=null;fresh();}catch(e){app.message(e);return [h('div',{className:'panel'},h('p',{},'O teste não pôde começar.'),iconButton('back','Voltar ao mapa',()=>app.go('scene'),{},true))];}}
   /* The loading screen is the barrier of a starting game. The player already shows
      its own on the first mount and waits on whenBooted(); a restart or a loaded save
@@ -121,7 +129,7 @@ export function simView(app:App):Node[]{
   if(starting&&(!app.player||again))bootScreen=showLoading();
   const preloaded=starting?preload(doc.project,[doc.project,doc.rules,doc.recipes],bootScreen?.step??(()=>{})):undefined;
   // The opening scene has only the storm: the music comes in once the camp has faded in.
-  const music=()=>playMusic(intro&&intro.ms<INTRO.clear?undefined:musicForMap(doc.project,game!.mapId));
+  const music=()=>playMusic(titleUp?musicForMap(doc.project,game!.mapId):intro&&intro.ms<INTRO.clear?undefined:musicForMap(doc.project,game!.mapId));
   if(!booting)music();
   /* `canvas` is the box of the whole map (camera, pointer, anchors); `surface` only paints the part on screen. */
   const canvas=h('div',{className:'world'}),surface=h('canvas'),floor=h('canvas',{className:'ground'}),night=h('canvas',{className:'night'}),above=h('canvas',{className:'above'}),air=h('canvas',{className:'air'}),tip=h('div',{className:'order-tip',hidden:true}),info=h('div'),logList=h('ul',{className:'log'});
@@ -144,7 +152,8 @@ export function simView(app:App):Node[]{
   /** Emotes asked by events and who is startled: both show in the pile over the head. */
   const acting=new Map<string,{text:string}>(),scared=new Map<string,number>(),alarm=(id:string)=>scared.set(id,performance.now()+900);
   let saveRequested=false;
-  const saveNow=()=>{localStorage.setItem(SAVE,JSON.stringify(game!.save(eventRunner().snapshot())));app.message('Partida salva.');void saveThumbnail();};
+  const saveNow=()=>{if(titleShowing)return;localStorage.setItem(SAVE,JSON.stringify(game!.save(eventRunner().snapshot())));app.message('Partida salva.');void saveThumbnail();};
+  const loadSave=()=>{const raw=localStorage.getItem(SAVE);if(!raw)throw Error('Nenhum save.');const saved=JSON.parse(raw) as GameSave;game=new Game(doc.project,doc.rules,saved);restoreEventState(saved.events);intro=undefined;visits.reset();skipTitle=true;bootAgain=true;app.render();app.message('Partida carregada.');};
   stage.actions={...movement(false),...world(false),
     emote:async(who,emote,ms,signal)=>{game!.actorCell(who);const shown={text:emotes[emote]};acting.set(who,shown);try{await sleep(ms,signal);}finally{if(acting.get(who)===shown)acting.delete(who);}},
     animateActor:async(who,name,ms,signal)=>{game!.actorCell(who);poses.set(who,{name,start:performance.now(),ms});try{await sleep(ms,signal);}finally{poses.delete(who);}},
@@ -436,7 +445,7 @@ export function simView(app:App):Node[]{
   const arriveIn=()=>{const id=game!.mapId;if(id===areaShown)return;const first=!areaShown;areaShown=id;if(first||!playerPrefs().motion||!canvas.parentElement)return;
     const veil=document.createElement('div');veil.className='area-fade';canvas.parentElement.append(veil);window.setTimeout(()=>veil.remove(),600);};
   const draw=(seconds=0,force=true)=>{arriveIn();crabsAtDawn();bottleNews();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),/* The sea crossing happens at night; under the black fade the day is already there,
-     so the camp fades in in daylight, at the game's morning hour. */light=capturingPhoto?'#ffffff':intro&&!intro.camp?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow(); if(!sea&&!booting)rainNow();if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=capturingPhoto?[]:[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?[Math.round(parseInt(light.slice(1,3),16)/32),Math.round(parseInt(light.slice(5,7),16)/16)]:'',playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,breeze(view,g.weather),Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>900)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
+     so the camp fades in in daylight, at the game's morning hour. */light=capturingPhoto?'#ffffff':intro&&!intro.camp?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow(); if(!sea&&!booting&&!titleUp)rainNow();if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=capturingPhoto?[]:[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?[Math.round(parseInt(light.slice(1,3),16)/32),Math.round(parseInt(light.slice(5,7),16)/16)]:'',playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,breeze(view,g.weather),Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>900)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
     repaint++;surfaceMark.reset();aboveMark.reset();
     const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[...plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],propFx,zones,bars,fruits,selection:capturingPhoto?undefined:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected:capturingPhoto||(intro&&!intro.camp)?undefined:selected,held:capturingPhoto||(intro&&!intro.camp)?undefined:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,wind:windOf(g.weather),sun:doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
   let ambient='',repaint=0;
@@ -867,6 +876,7 @@ export function simView(app:App):Node[]{
     try{g.sim.order({kind:'move',agentId:g.playerId,x:at.x,y:at.y,priority:60});}catch(e){app.message(e);}
   };
   const playIntro=(seconds:number)=>{
+    if(titleUp)return true;
     const plan=doc.project.settings?.start?.intro;if(!intro||!plan)return false;
     // Paused, the veil steps aside so the pause menu can be used.
     veil.hidden=paused;viewport.classList.toggle('in-intro',!paused);
@@ -1008,6 +1018,7 @@ export function simView(app:App):Node[]{
   const controls=controlsOf(doc.project);
   const directions=['up','down','left','right'];
   input=new Input(controls,{ignore:'input,select,textarea',press:action=>{
+    if(titleUp)return;
     if(dialogInput(document.getElementById('dialogue') as HTMLDialogElement,action))return;
     if(hud?.takes(action))return;
     if(menu.open){if(action==='cancel'||action==='menu')menu.close();else dialogInput(menu,action);return;}
@@ -1471,7 +1482,7 @@ export function simView(app:App):Node[]{
     iconButton('down','Avançar um turno',()=>void step()),select([['600','lento'],['300','normal'],['80','rápido']],String(speed),v=>{speed=Number(v);start();}),
     iconButton('restart','Reiniciar',()=>{bootAgain=true;fresh();app.render();}),
     iconButton('save','Salvar partida',()=>{try{saveNow();}catch(e){app.message(e);}}),
-    iconButton('open','Carregar partida',()=>{try{const raw=localStorage.getItem(SAVE);if(!raw)throw Error('Nenhum save.');const saved=JSON.parse(raw) as GameSave;game=new Game(doc.project,doc.rules,saved);restoreEventState(saved.events);intro=undefined;visits.reset();bootAgain=true;app.render();app.message('Partida carregada.');}catch(e){app.message(e);}}),
+    iconButton('open','Carregar partida',()=>{try{loadSave();}catch(e){app.message(e);}}),
     ...(game!.observer?[]:[iconButton('hand','Interagir (E)',()=>void act(),{},true)]),
     ...(orders?[number(priority,'Prioridade',100,n=>priority=n),number(repeat,'Repetir',999,n=>repeat=Math.max(1,n))]:[]));
   for(const [kind,label] of [['save','Salvar partida'],['open','Carregar partida'],['restart','Reiniciar']] as const){
@@ -1603,9 +1614,18 @@ export function simView(app:App):Node[]{
   }
   // The dark margin around the map also counts as "outside".
   viewport.addEventListener('pointerdown',e=>{if(e.target===viewport)release();});
-  viewport.addEventListener('click',e=>{const b=(e.target as Element).closest?.('button');if(!b)return;
-    // Starting from the title gets its own little chime instead of the plain click.
-    if(b.classList.contains('title-btn')&&/Continuar|Novo jogo/.test(b.textContent??''))sfx('start');else sounds.play('clique');},true);
+  viewport.addEventListener('click',e=>{if((e.target as Element).closest?.('button'))sounds.play('clique');},true);
+  if(titleUp){
+    const enter=()=>{titleUp=false;titleShowing=false;titleScreen=undefined;menuPaused=false;paused=timePaused;start();music();hud?.update();};
+    titleScreen=mountTitle(viewport,{project:doc.project,hasSave:!!localStorage.getItem(SAVE),
+      onContinue:()=>{sfx('start');try{const raw=localStorage.getItem(SAVE);if(!raw)throw Error('Nenhum save.');JSON.parse(raw);}catch(e){app.message(e);return;}
+        void titleScreen!.leave().then(()=>{titleUp=false;titleShowing=false;titleScreen=undefined;try{loadSave();}catch(e){app.message(e);enter();}});},
+      onNew:()=>{if(localStorage.getItem(SAVE)&&!confirm('Começar um jogo novo? O save atual fica guardado até você salvar por cima.'))return;
+        sfx('start');void titleScreen!.leave().then(enter);},
+      onOptions:host=>{const close=()=>{host.hidden=true;host.replaceChildren();};
+        const draw=()=>host.replaceChildren(settingsWindow(close,draw,'',()=>host.replaceChildren(keysWindow(draw,draw,()=>{}))));
+        draw();}});
+  }
   /* Lift the barrier only when everything is decoded and the first frames, where
      ground chunks paint and textures reach the video card, happened behind the
      screen. A stuck asset or a missing Phaser never traps the player outside. */
