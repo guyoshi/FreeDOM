@@ -2,7 +2,7 @@
 import Phaser from 'phaser';
 import {registerSpriteAnimations} from './sprite-animations.ts';
 import {attachNormal} from './normal-textures.ts';
-import {clipFor} from '../core/characters.ts';
+import {clipFor,motions} from '../core/characters.ts';
 import type {Character,Facing,Motion} from '../core/characters.ts';
 const keyOf=(c:Character)=>'character:'+c.id;
 const normalOf=(c:Character)=>'character-normal:'+c.id;
@@ -20,7 +20,7 @@ export function createCharacter(scene:Phaser.Scene,c:Character,feetY:number):Cha
   const animations=registerSpriteAnimations(scene,key,{
     manifest:{schemaVersion:1,frameWidth:data.frames[0].w,frameHeight:data.frames[0].h,anchor:data.anchor,frames:data.frames.map((atlasRect,sourceIndex)=>({sourceIndex,atlasRect}))},
     // Fallback clips (a side without its own animation) are registered too.
-    animations:(['idle','walk'] as const).flatMap(m=>(['down','left','right','up'] as const).map(d=>{
+    animations:motions.flatMap(m=>(['down','left','right','up'] as const).map(d=>{
       const found=clipFor(data,m,d);return {id:m+'-'+d,frames:found?.clip.frames??[0],fps:found?.clip.fps??1,loop:true,anchor:data.anchor};
     }))
   });
