@@ -4,6 +4,7 @@ import {button,div,span,windowBox} from './ui-kit.ts';
 import {yardPicture,roomPicture,roomView,piece,turned,rugArt,paintArt,hasArt,artVersion} from './house-art.ts';
 import {COLORS,FREE_COLORS,LEVELS,ROOMS,itemOf,modelFile,placeProblem,furnitureAt,roomAt,wallRoom,paintAt} from '../core/houses.ts';
 import type {House,HouseAction,HouseCatalog,Item,Surface} from '../core/houses.ts';
+import {isHomeBin,homeBinContent} from '../core/waste.ts';
 export type HouseHost={/** House models with this game's prices. */ catalog:()=>HouseCatalog;view:(id:string)=>{house:House;stock:Record<string,number>;unlocked:string[]};act:(id:string,action:HouseAction)=>void;
   /** Keeps the house as it is; the returned call brings it back. */ snapshot:(id:string)=>()=>void;
   /** House items held, by id. */ stock:()=>Record<string,number>;buy:(item:string)=>void;demolish:(id:string)=>void;
@@ -77,6 +78,7 @@ export function houseWindow(host:HouseHost,id:string,close:()=>void,redraw:()=>v
 const svg=(d:string)=>'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
 const ICONS={
   edit:'<path d="M4 20l4-1L20 7l-3-3L5 16zM14 7l3 3"/>',ok:'<path d="M4 12l5 6L20 6"/>',cancel:'<path d="M5 5l14 14M19 5L5 19"/>',
+  empty:'<path d="M3 6h18M8 6V3h8v3M5 6l1 14h12l1-14M10 10v7M14 10v7"/>',
   turn:'<path d="M21 12a9 9 0 11-3-6.7M21 3v6h-6"/>',move:'<path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/>',store:'<path d="M3 8h18v13H3zM2 3h20v5H2zM10 12h4"/>',
   items:'<path d="M5 11V7a3 3 0 013-3h8a3 3 0 013 3v4M3 11h3v4h12v-4h3v7H3zM6 18v3M18 18v3"/>',wall:'<path d="M3 4h18v16H3zM3 9h18M3 15h18M9 4v5M15 9v6M9 15v5"/>',floor:'<path d="M2 18L7 6h10l5 12zM12 6v12M4.5 12h15"/>',
   brush:'<path d="M14 3l7 7-8 8-4-4zM8 15c-3 0-4 2-4 5-1 1-2 1-2 1 4 2 9 1 9-3z"/>',bucket:'<path d="M11 2l9 9-8 8a2 2 0 01-3 0l-6-6a2 2 0 010-3l6-6-2-2zM6 11h11l-6-6zM20 14s3 3 3 5a3 3 0 01-6 0c0-2 3-5 3-5z"/>',pick:'<path d="M20 2a3 3 0 00-4 0l-3 3-2-2-2 2 2 2-8 8v3l-2 3 1 1 3-2h3l8-8 2 2 2-2-2-2 3-3a3 3 0 000-4z"/>',trim:'<path d="M3 4h18v16H3zM12 4v16M15 8h3M15 12h3M15 16h3"/>',
@@ -133,7 +135,8 @@ export function roomWindow(host:HouseHost,id:string,back:()=>void,redraw:()=>voi
   board.style.width=view.w*48*scale+'px';board.style.height=view.h*48*scale+'px';
   const chosen=editing&&!painting&&!carried?house.furniture[picked]:undefined,chosenItem=chosen&&itemOf(chosen.item,items);
   if(chosen&&chosenItem){
-    const it=chosenItem,menu=div('gh-house-menu',
+    const it=chosenItem,filled=isHomeBin(chosen.item)?homeBinContent(house,chosen.x,chosen.y):0,menu=div('gh-house-menu',
+      ...(filled?[iconButton('empty','empty',`Retirar saco (${filled})`,false,()=>act({type:'emptyBin',index:picked}))]:[]),
       ...(it.turns?[iconButton('turn','turn','Girar',false,()=>act({type:'turn',index:picked}))]:[]),
       iconButton('move','move','Mover',false,()=>{moving=picked;picked=-1;redraw();}),
       iconButton('store','store','Guardar',false,()=>act({type:'store',index:picked},()=>{picked=-1;})));
