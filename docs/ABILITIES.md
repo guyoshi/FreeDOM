@@ -37,6 +37,17 @@ onde ele está. Configurável em `daily.routineRange` (padrão 48).
 Lugar de rotina fora do raio não é escolhido: bloco produtivo vira folga
 perto da base. Ordem do jogador não tem esse limite.
 
+A escolha é feita antes do sorteio, não depois: só entra atividade com
+lugar que existe de verdade (construção pronta, plantação, objeto, terreno),
+dentro do raio, alcançável por caminho real e perto o bastante para a
+caminhada caber no tempo que resta do período e no tempo de permanência —
+ninguém atravessa a ilha por dez segundos, e bloco produtivo precisa
+terminar antes do período virar. O peso cai com a distância, então lugar
+perto da base ganha do longe: vila perto do rio, da pedreira ou do pântano
+entra na rotina, longe não entra. Ingrediente do bloco produtivo (`uses`)
+é conferido na escolha, junto do estoque cheio, não na chegada. Sem lugar
+alcançável, vira passeio ou folga perto da base, com rótulo honesto.
+
 ## Relacionamentos
 
 Os pontos de relação (-100 a 100) são controle interno. O jogador vê só o
