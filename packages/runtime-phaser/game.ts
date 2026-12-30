@@ -81,14 +81,15 @@ class Play extends Phaser.Scene{
   private chosen?:{id:string;menu:Phaser.GameObjects.Container};
   private actors=new Map<string,Actor>();private props:{image:Phaser.GameObjects.Image[];x:number;y:number;w:number;line:number}[]=[];
   private shade?:Phaser.GameObjects.Image;private cameraControl!:CameraController;private effects!:Effects;private visuals!:Visuals;private ambient='';private switching=false;
-  private fruitSprites=new Map<string,Phaser.GameObjects.Image>();private ants?:Phaser.GameObjects.Graphics;
+  private fruitSprites=new Map<string,Phaser.GameObjects.Image>();private ants?:Phaser.GameObjects.Graphics;private goldGlow?:Phaser.GameObjects.Graphics;
+  private lastAntSync=-Infinity;private cachedAntTrails:ReturnType<Game['antTrails']>=[];
   private art=new Map<string,Phaser.GameObjects.GameObject[]>();private startup=false;private fresh=false;
   constructor(key:string){super(key);}
   private walk?:{path:Point[];face?:Direction;stuck:number};private holds=new Map<string,number>();
   private items?:Record<string,number>;
   private poses=new Map<string,{name:ActorAnimation;start:number;ms:number}>();private objectIds:string[]=[];private tagged=new Set<string>();private saveRequested=false;
   private parallels?:Parallels;private moved=new Set<string>();private booting=false;
-  init(data:{saved?:GameSave;session?:Game;runner?:EventRunner}){this.fresh=!data.session;this.switching=false;this.startup=false;this.art=new Map();this.fruitSprites=new Map();this.ants=undefined;this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner(data.saved?.events);this.moved.clear();this.booting=false;this.actors=new Map();this.props=[];this.ambient='';this.shade=undefined;this.walk=undefined;this.holds.clear();this.items=undefined;this.poses.clear();this.objectIds=[];this.saveRequested=false;}
+  init(data:{saved?:GameSave;session?:Game;runner?:EventRunner}){this.fresh=!data.session;this.switching=false;this.startup=false;this.art=new Map();this.fruitSprites=new Map();this.ants=undefined;this.goldGlow=undefined;this.lastAntSync=-Infinity;this.cachedAntTrails=[];this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner(data.saved?.events);this.moved.clear();this.booting=false;this.actors=new Map();this.props=[];this.ambient='';this.shade=undefined;this.walk=undefined;this.holds.clear();this.items=undefined;this.poses.clear();this.objectIds=[];this.saveRequested=false;}
   preload(){
     this.load.on('progress',(value:number)=>loading.step('Carregando imagens e sons…',.1+value*.7));
     this.load.on('loaderror',(file:{key:string})=>say('Não foi possível carregar: '+file.key,'error'));
@@ -157,6 +158,7 @@ class Play extends Phaser.Scene{
     const lit=<T extends Phaser.GameObjects.GameObject>(o:T)=>this.effects.lightable(o);
     // Shared Phaser overlay for moving ant trails and the rare fruit halo.
     this.ants=this.add.graphics().setDepth(-3);
+    this.goldGlow=this.add.graphics().setDepth(500000);
     const image=(tileset:string,index:number,x:number,y:number,depth:number)=>lit(this.add.image(x*t,y*t,tileset,index).setOrigin(0).setDisplaySize(t,t).setDepth(depth));
     // Behind the floor: holes are black, or show the map's background image.
     lit(this.add.rectangle(0,0,map.width*t,map.height*t,0).setOrigin(0).setDepth(-12));
@@ -419,9 +421,10 @@ class Play extends Phaser.Scene{
   /** Phaser-only presentation: small moving ants point towards the tree, not a HUD arrow. */
   private drawAntTrails(now:number){
     const graphics=this.ants;if(!graphics)return;
-    graphics.clear();
+    graphics.clear();this.goldGlow?.clear();
+    if(now-this.lastAntSync>=400){this.cachedAntTrails=this.session.antTrails();this.lastAntSync=now;}
     const tile=this.session.map.tileSize;
-    for(const trail of this.session.antTrails()){
+    for(const trail of this.cachedAntTrails){
       const x0=(trail.from.x+.5)*tile,y0=(trail.from.y+.5)*tile;
       const x1=(trail.to.x+.5)*tile,y1=(trail.to.y+.5)*tile;
       const dx=x1-x0,dy=y1-y0,len=Math.hypot(dx,dy);
@@ -437,8 +440,8 @@ class Play extends Phaser.Scene{
     for(const fruit of this.fruitSprites.values())if(fruit.getData('golden')){
       const pulse=.5+.5*Math.sin(now/270),radius=Math.max(4,fruit.displayWidth*.55);
       fruit.setAlpha(.85+.15*pulse);
-      graphics.lineStyle(Math.max(1,tile*.034),0xffed86,.3+.35*pulse);
-      graphics.strokeCircle(fruit.x,fruit.y,radius+tile*.035*pulse);
+      this.goldGlow?.lineStyle(Math.max(1,tile*.034),0xffed86,.3+.35*pulse);
+      this.goldGlow?.strokeCircle(fruit.x,fruit.y,radius+tile*.035*pulse);
     }
   }
   private refresh(){
