@@ -175,6 +175,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   let screen:Screen|undefined,person='',tab='all',sheetTab='profile',filter='all',side:Side='warehouse',bagSide:BagSide='bag',marked:Counts={},picked='',ordering='',focusKey='',notice='',scale=1;
   /** An item held out, waiting for the player to click who gets it. */
   let giving='',giveAmount=1,gift=false,wrapNext=false;
+  /** Presenting from a resident's sheet: who receives it, and the item awaiting the check. */
+  let giftTo='',giftPick='';
   /** How many units the next sale moves in the shop; starts at 1 for each new choice. */
   let qty=1,qtyKey='';
   const units=(key:string,max:number)=>{if(key!==qtyKey){qtyKey=key;qty=1;}return qty=Math.max(1,Math.min(qty,max));};
@@ -306,7 +308,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const fadeSwap=(swap:()=>void)=>{if(fading)return;if(!playerPrefs().motion){swap();return;}fading=true;veil.classList.add('on');
     window.setTimeout(()=>{swap();veil.classList.remove('on');window.setTimeout(()=>{fading=false;},360);},360);};
   const gather=host.gatherings&&createGatheringUi(host.gatherings,()=>{drawn='';render();});
-  const openNow=(next:Screen,id='')=>{if(next==='bag'||next==='inventory')host.milestones?.note?.('N03');if(next==='marcos')host.milestones?.note?.('N08');gather?.close();if(next==='pause')host.menu?.pause?.();if(next==='house')openHouse();decorating='';builder?.close();screen=next;person=id;tab='all';sheetTab='profile';filter='all';marked={};bagSide='bag';picked='';notice='';focusKey='';ordering='';clearHand();orderOptions=[];orderStatus='';host.interior?.(indoors(next));render();};
+  const openNow=(next:Screen,id='')=>{if(next!=='inventory'){giftTo='';giftPick='';}if(next==='bag'||next==='inventory')host.milestones?.note?.('N03');if(next==='marcos')host.milestones?.note?.('N08');gather?.close();if(next==='pause')host.menu?.pause?.();if(next==='house')openHouse();decorating='';builder?.close();screen=next;person=id;tab='all';sheetTab='profile';filter='all';marked={};bagSide='bag';picked='';notice='';focusKey='';ordering='';clearHand();orderOptions=[];orderStatus='';host.interior?.(indoors(next));render();};
   const open=(next:Screen,id='')=>{if(indoors(next)&&!indoors(screen))fadeSwap(()=>openNow(next,id));else openNow(next,id);};
   /** The window leaving the screen slides away on its own, already out of reach. */
   const leaveWindow=()=>{const box=layer.querySelector<HTMLElement>(':scope>.gh-window');if(!box||!playerPrefs().motion||indoors(screen))return;
@@ -315,7 +317,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   let shown:Screen|undefined;
   const closeNow=()=>{
     leaveWindow();if(screen)host.menuSound?.(false);
-    gather?.close();const paused=screen==='pause';screen=undefined;notice='';host.interior?.(false);render();endShop();if(paused)host.menu?.resume();
+    gather?.close();giftTo='';giftPick='';const paused=screen==='pause';screen=undefined;notice='';host.interior?.(false);render();endShop();if(paused)host.menu?.resume();
   };
   const close=()=>{
     // Settings goes back to the pause menu; leaving the pause menu lets the game run again.
@@ -398,18 +400,25 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const usage=(s:Side)=>`${slotsUsed(host.store()[s])}/${host.economy[s].slots}`;
   /** First click picks an item and shows what can be done with it; a second click takes it in hand. */
   const inventory=()=>{
+    const recipient=giftTo?host.people().find(p=>p.id===giftTo):undefined;
+    if(giftTo&&!recipient){giftTo='';giftPick='';}
     const list=entries('inventory');
     const homeStock=host.houses?.stock()??{},homeItems=tab==='all'||tab==='home'?(host.houses?.catalog().items??[]).filter(i=>homeStock[i.id]>0):[];
     const homePick=homeItems.find(i=>'home:'+i.id===picked);
     const homeCells=homeItems.map(i=>{const b=button('gh-cell'+(picked==='home:'+i.id?' picked':''),`${i.name} × ${homeStock[i.id]}`,()=>{picked='home:'+i.id;render();},itemThumb(i.id,0,i.place==='rug'),span('gh-n',String(homeStock[i.id])));b.dataset.key='home:'+i.id;return b;});
     if(!list.some(([id])=>id===picked)&&!picked.startsWith('home:'))picked='';
     const it=picked?item(picked):undefined,count=host.store().inventory[picked]??0,used=it?host.usedIn(it.id):[];
-    return windowBox('Inventário',
-      tabs(categories,tab,id=>{tab=id;picked='';}),
+    return windowBox(recipient?`Presentear ${recipient.name}`:'Inventário',
+      tabs(categories,tab,id=>{tab=id;picked='';giftPick='';}),
       div('gh-split',
         div('gh-left',div('gh-between',span('','Espaços'),span(slotsUsed(host.store().inventory)>=host.economy.inventory.slots?'gh-full':'',usage('inventory'))),bar(slotsUsed(host.store().inventory)/host.economy.inventory.slots),
-          grid('inventory',list.map(([id,n])=>cell('inventory',id,n,()=>{if(picked===id){holdOut(id,false);return;}picked=id;render();},id===picked?' picked':'')).concat(homeCells),10)),
-        div('gh-detail',...(homePick?[itemThumb(homePick.id,0,homePick.place==='rug'),span('gh-name',homePick.name),div('gh-line',`${homeStock[homePick.id]} unidades`),
+          grid('inventory',list.map(([id,n])=>cell('inventory',id,n,()=>{if(recipient){picked=id;giftPick=id;render();return;}if(picked===id){holdOut(id,false);return;}picked=id;render();},id===picked?' picked':'')).concat(recipient?[]:homeCells),10)),
+        div('gh-detail',...(recipient&&it&&giftPick===it.id?[itemArt(it.id,true),span('gh-name',it.name),
+          div('gh-line',`Presentear ${recipient.name} com isso?`),
+          div('gh-row2',button('gh-pill yellow gh-grow','Presentear '+recipient.name+' com '+it.name,()=>{const to=recipient.id,held=it.id;guard(()=>{host.exchange!(to,'inventory',{[held]:1},true);host.reacted?.(to,held);giftTo='';giftPick='';open('person',to);});},icon('check',20),' Sim'),
+            button('gh-pill gh-grow','Cancelar',()=>{giftPick='';render();},icon('close',20),' Cancelar'))]
+          :recipient?[span('gh-line',list.length?'Escolha um presente.':'Nada aqui ainda.')]
+          :homePick?[itemThumb(homePick.id,0,homePick.place==='rug'),span('gh-name',homePick.name),div('gh-line',`${homeStock[homePick.id]} unidades`),
           div('gh-line small',homePick.place==='yard'?'Para usar: clique numa casa, Decorar fora.':'Para usar: clique numa casa, Entrar.')]:it?[itemArt(it.id,true),span('gh-name',it.name),
           div('gh-line',`${count} unidades`),
           stepper('item:'+it.id,count),
@@ -569,7 +578,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         const skill=p.skills.find(s=>s.id===id);
         return div('gh-skill',icon(draw,30,'var(--gk-good-dark)'),div('gh-grow',div('gh-between',span('',label),span('',`Nv ${skill?.level??0}`)),bar(((skill?.xp??0)%5)/5,10)));})),
       div('gh-col',div('gh-sub','Gostos'),div('gh-likes',...likes()),
-        host.exchange&&!p.gifted?giftButton(()=>{wrapNext=true;open('inventory');},' start'):off(giftButton(()=>{},' start')),
+        host.exchange&&!p.gifted?giftButton(()=>{giftTo=p.id;giftPick='';open('inventory');},' start'):off(giftButton(()=>{},' start')),
         ...(p.gifted?[div('gh-line small','🎁 Já ganhou presente hoje')]:[]),...asking(p),
         div('gh-sub','Jeito'),div('gh-likes',...(about?.traits??['?']).map(t=>span('gh-trait',t))),...(about?.ways?.length?[div('gh-likes',...about.ways.map(t=>span('gh-trait',t)))]:[]),...(p.night?[div('gh-sub','Sono'),nightStrip(p.night)]:[]),...(about?.about?[el('p',{className:'gh-about'},about.about)]:[])));
     const friends=()=>div('gh-col',div('gh-sub',`Com ${people_.toLowerCase()} · ${all.length-1}`),
@@ -787,7 +796,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const state=JSON.stringify([gather?.key(),!!host.bottleMap?.(),screen==='recipes'?bookSection:'',screen==='collection'?[collectionTab,collectionGroup,collectionPick,host.collectionStamp?.()]:'',screen==='shop'&&shopTab==='home'?artVersion:0,host.people().map(p=>p.points),person?host.training?.(person):0,screen==='map'?[mapView,host.map?.places().map(p=>p.id+p.x+','+p.y+p.name+p.detail)]:0,shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,bagSide,ordering,placing,orderOptions.map(o=>o.label),orderStatus,notice,store,day,date,time,host.night&&[host.night.ready(),host.night.running()],host.paused(),host.speed(),selected?.id,selected?.important,selected?.activity,Math.round((selected?.progress??0)*20),selected?.missing,taskPick,selected?.pause,selected?.tasks?.map(t=>({...t,progress:Math.round(t.progress*20)})),selected?.condition&&[Math.round(selected.condition.food*50),Math.round(selected.condition.energy*50),selected.condition.hungry,selected.condition.tired,selected.condition.starving,selected.condition.exhausted],
       host.economy.currencies.map(c=>[c.id,c.image?.length??0]),screen==='settings'?settingsState():screen==='keys'?keysState():(screen==='house'||screen==='room'||decorating)&&host.houses?houseState(host.houses,person||decorating)+decorating:'',playerPrefs().uiScale,
       list.map(p=>[p.gifted,p.request,p.night&&Math.floor(p.night.now)]),
-      list.map(p=>[p.id,p.name,p.portrait,p.tasks?.map(t=>[t.id,t.name,t.item,t.glyph,t.left,Math.round(t.progress*20),t.stuck,t.resting])]),screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50)),p.inventory,p.pause,p.tasks?.length]):list.length,screen==='bag'?list.find(p=>p.id===person)?.bag:0,screen==='cook'?recipeId:'',screen==='recycle'?[host.recycling?.view(person),qty]:0,marked,picked,giving,gift,giveAmount,screen==='bag'?list.find(p=>p.id===person)?.bag?.map(i=>i.locked):0]);
+      list.map(p=>[p.id,p.name,p.portrait,p.tasks?.map(t=>[t.id,t.name,t.item,t.glyph,t.left,Math.round(t.progress*20),t.stuck,t.resting])]),screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50)),p.inventory,p.pause,p.tasks?.length]):list.length,screen==='bag'?list.find(p=>p.id===person)?.bag:0,screen==='cook'?recipeId:'',screen==='recycle'?[host.recycling?.view(person),qty]:0,marked,picked,giving,gift,giveAmount,giftTo,giftPick,screen==='bag'?list.find(p=>p.id===person)?.bag?.map(i=>i.locked):0]);
     if(state===drawn)return;drawn=state;
     const active=document.activeElement as HTMLElement|null;
     if(active&&layer.contains(active))focusKey=active.dataset.key??active.getAttribute('aria-label')??'';
