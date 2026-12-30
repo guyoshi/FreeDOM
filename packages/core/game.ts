@@ -571,7 +571,7 @@ export class Game{
   /** Only one present a day each. */
   giftedToday(id:string){return this.sim.statesOf(id)?.g_day===String(this.changes.day);}
   /** The player sat down for a chat. */
-  talked(id:string){this.recordPlayerAction('talk',this.residentName(id),{target:id});this.seeImportantTalk(id);this.cheerUp(id);this.sim.setState(id,'f_day',String(this.changes.day));this.sim.day=this.changes.day;this.sim.earnTrust(id,'talk',5);
+  talked(id:string){this.recordPlayerAction('talk',this.residentName(id),{target:id});if(this.greetingOf(id))this.sim.setState(id,'g_seen','1');this.seeImportantTalk(id);this.cheerUp(id);this.sim.setState(id,'f_day',String(this.changes.day));this.sim.day=this.changes.day;this.sim.earnTrust(id,'talk',5);
     const s=this.sim.statesOf(id),day=String(this.changes.day);
     if(s&&s.k_day!==day){const talks=Number(s.k_talks??0)+1;this.sim.setState(id,'k_day',day);this.sim.setState(id,'k_talks',String(talks));}}
   /** Talking to the sad one helps; talking to the other may get them to try again. */
@@ -1479,8 +1479,18 @@ export class Game{
     const seen=(this.sim.statesOf(id)?.t_seen??'').split(',').filter(Boolean),mark=this.talkMark(page);
     if(!seen.includes(mark))this.sim.setState(id,'t_seen',[...seen,mark].slice(-20).join(','));
   }
+  /** The arrival presentation still waiting: only the first resident, only
+   * until first talked to; an old save that already talked never gets it late. */
+  greetingOf(id:string):string|undefined{
+    if(id!==this.playerId)return undefined;
+    const g=this.project.settings?.start?.greeting,event=g?.[this.modelOf(id)?.id??'']??g?.[id];
+    const s=this.sim.statesOf(id);
+    return event&&!s?.g_seen&&!s?.f_day?event:undefined;
+  }
   /** The dialogue a character offers when asked from a distance. */
   talkTo(id:string):{eventId:string;owner:string;important?:boolean}|undefined{
+    const greeting=this.greetingOf(id);
+    if(greeting)return {eventId:greeting,owner:id,important:true};
     const def=this.map.entities.find(e=>e.id===id),page=def&&activePage(def,this.pageValues());
     if(!page?.eventId||page.trigger!=='interact')return undefined;
     const seen=(this.sim.statesOf(id)?.t_seen??'').split(',').includes(this.talkMark(page));

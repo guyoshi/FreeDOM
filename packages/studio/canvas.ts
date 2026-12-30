@@ -1,7 +1,7 @@
 /** Shared 2D drawing for the world editor and the game test: layers, stamps, characters, light. */
 import {swing} from './tool-swing.ts';
 import {houseParts} from '../runtime-phaser/house-art.ts';
-import {HOUSE_GROUND} from '../core/houses.ts';
+import {HOUSE_GROUND,HOUSE_BODY} from '../core/houses.ts';
 import {isTagged} from '../core/tags.ts';
 import {parseRef} from '../core/tileset.ts';
 import {collisionOf} from '../core/collision.ts';
@@ -237,6 +237,11 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   // Everything standing on the ground is drawn back to front by the y of its feet.
   const standing:{y:number;draw():void}[]=[];
   for(const h of options.houses??[]){const parts=houseParts(h.house,h.x,h.y,t,h.door),key='h:'+h.x+','+h.y;
+    /* The house throws the same soft ellipse as a tree, turning with the sun. */
+    const sun=options.sun;
+    if(sun){const w=HOUSE_GROUND.w*t*.72*sun.length,depth=(h.y+HOUSE_BODY.y+HOUSE_BODY.h)*t;
+      if(listed)list('flat',depth,{key:'sh:'+key,x:(h.x+HOUSE_GROUND.w/2)*t-w/2+sun.dx*w*.35,y:depth-t*.42,w,h:t*.62,picture:shadowArt(),alpha:sun.alpha*.8});
+      else{g.save();g.globalAlpha=sun.alpha*.8;g.drawImage(shadowArt(),(h.x+HOUSE_GROUND.w/2)*t-w/2+sun.dx*w*.35,depth-t*.42,w,t*.62);g.restore();}}
     /* On the Phaser screen each piece of the house is a sprite of its own. */
     const sprites=(band:Band,depth:number,id:string,bits:ReturnType<typeof parts.floor>)=>bits.forEach((b,n)=>list(band,depth,{key:id+':'+n,x:b.x,y:b.y,w:b.w,h:b.h,picture:b.art,version:0,keep:true}));
     if(listed)sprites('under',100,key+':f',parts.floor());else parts.ground(g);parts.standing.forEach((p,i)=>standing.push({y:p.y,draw(){

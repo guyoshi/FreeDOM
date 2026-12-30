@@ -123,6 +123,7 @@ export const projectSettingsSchema=z.strictObject({
   fireflyGroves:z.array(z.strictObject({x:z.number().int().min(0),y:z.number().int().min(0),radius:z.number().min(1).max(30),count:z.number().int().min(1).max(200)})).max(8).optional(),
   /** How a new game opens: how many of the cast are already there (drawn at random; the rest arrive later) and the shelter waiting for the first. */
   start:z.strictObject({residents:z.number().int().min(1).max(50).optional(),
+    /** Arrival presentation by resident model: event offered, lit, until first talked to. */ greeting:z.record(identifier,identifier).optional(),
     shelter:z.strictObject({building:z.string().min(1),x:z.number().int().min(0),y:z.number().int().min(0)}).optional(),
     /** Opening scene: the boat sails from `from` to `shore`, the newcomer walks to `land`; at the camp they head to `walk`. */
     intro:z.strictObject({boat:z.string().startsWith('data:image/png;base64,').max(100000),
