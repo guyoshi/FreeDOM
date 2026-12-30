@@ -36,7 +36,7 @@ import {dateOf} from './calendar.ts';
 import type {GameDate} from './calendar.ts';
 import {newStorm,stormTick} from './lightning.ts';
 import type {StormState} from './lightning.ts';
-import {newNature,natureStateSchema,natureDawn,natureRain,addPiece,hasNest,isHive,natureNames,wait,cellKey} from './nature.ts';
+import {newNature,natureStateSchema,natureDawn,natureRain,addPiece,hasNest,isHive,natureNames,wait,cellKey,antTrails as planAntTrails,claimAntTrail} from './nature.ts';
 import type {NatureState} from './nature.ts';
 import type {Weather} from './weather.ts';
 import {findPath} from './pathfinding.ts';
@@ -512,7 +512,7 @@ export class Game{
     sim.shoal=cell=>{const s=this.shoalsAt(mapId);return s?.spots.some(p=>p.x===cell.x&&p.y===cell.y)?s.rare:undefined;};
     sim.waters=cell=>{const water=view.scene.materials?.[cell.y*view.scene.width+cell.x],sky=this.project.settings?.sky?.weather;
       return {water,hour:this.hour,area:areaAt(this.rules.waters,mapId,cell,water),month:this.date?.month,...(sky?{weather:this.weather}:{})};};
-    sim.fruit=(id,commit)=>this.orchard.harvest(this.changed(this.allMaps().find(m=>m.id===mapId)!),id,commit);
+    sim.fruit=(id,commit)=>this.harvestFruit(mapId,id,commit);
     sim.foods=Object.fromEntries((this.project.economy?.items??[]).filter(i=>i.eat).map(i=>[i.id,i.eat!]));sim.worth=this.worth;sim.made=recipe=>!this.rules.pot||!!this.progress.done['prato:'+recipe];if(!this.observer)sim.manual.add(this.playerId);
     if(saved===undefined)for(const r of this.members(mapId))if(this.carried[r.id])sim.setAgent(r.id,this.carried[r.id]);
     if(saved!==undefined&&Object.keys(this.project.economy?.aliases??{}).length)for(const [id,a] of Object.entries(sim.state().agents)){
@@ -2179,7 +2179,40 @@ export class Game{
     const p=this.placementAt(at);if(p)return p.id;
     return taggedAt(this.project,this.map,at)??this.map.objects?.find(o=>key(o)===key(at))?.id;
   }
-  fruits(){return this.orchard.visuals(this.map);}
+  /** One short-lived trail per empty large anthill, always towards an existing fruit tree.
+   * If there is no nearby ripe tree, ants offer no misleading clue: bait returns at dawn. */
+  antTrails(){
+    const rules=this.natureRules();
+    if(!rules?.anthills.trail)return [];
+    const map=this.map,fruit=this.orchard.visuals(map);
+    const trees=(map.packProps??[]).filter(p=>{
+      const def=this.project.packs?.find(pack=>pack.id===p.pack)?.props.find(def=>def.id===p.prop);
+      return !!def?.fruit&&!!fruit[p.id]?.some(slot=>slot.ripe);
+    }).map(p=>({id:p.id,x:p.x,y:p.y}));
+    return planAntTrails(this.project.id,rules,this.nature,map.packProps??[],trees);
+  }
+  /** An ordinary bait or a single golden substitute for one ripe fruit.
+   * The reward is only claimed on a committed harvest, and survives save/load. */
+  private harvestFruit(mapId:string,id:string,commit:boolean){
+    const map=this.changed(this.allMaps().find(m=>m.id===mapId)!);
+    const treeId=id.startsWith('tag-p-')?id.slice(6):id;
+    const rule=this.natureRules()?.anthills.trail;
+    const trail=mapId===this.mapId&&rule?this.antTrails().find(t=>t.tree===treeId):undefined;
+    const fruit=this.orchard.harvest(map,id,commit);
+    if(!trail||!rule||!fruit.length)return fruit;
+    if(trail.golden)fruit[0]={...fruit[0],item:rule.goldenItem};
+    else fruit.push({item:rule.baitItem,from:{...fruit[0].from}});
+    if(commit)claimAntTrail(this.nature,trail);
+    return fruit;
+  }
+  fruits(){
+    const visual=this.orchard.visuals(this.map);
+    for(const trail of this.antTrails())if(trail.golden){
+      const ripe=visual[trail.tree]?.find(slot=>slot.ripe);
+      if(ripe)ripe.golden=true;
+    }
+    return visual;
+  }
   /** Feeds the managed fruit supply with how many live here and where they live. */
   /** How many live on the island: the characters placed on its maps and the scheduled ones. */
   private population(){
