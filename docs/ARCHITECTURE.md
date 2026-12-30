@@ -47,6 +47,7 @@ A CLI é o primeiro acesso da IA. MCP futuro apenas expõe as mesmas funções, 
 | Fotos do mapa e miniatura do save | docs/CAPTURE.md, packages/runtime-phaser/capture-frame.ts |
 | O que o morador está fazendo | docs/ACTIVITY_LABEL.md, packages/core/activity-label.ts |
 | Diálogos e primeiro contato | docs/DIALOGUES.md, packages/core/dialogues.ts |
+| Tela de loading (barreira da abertura) | packages/studio/preload.ts, packages/studio/sim-view.ts (`whenBooted`) |
 | Natureza: ninhos, colmeias, formigueiros | docs/NATURE.md, packages/core/nature.ts |
 | Nadar (planejado) | docs/SWIMMING.md, packages/core/daily.ts |
 

@@ -1,10 +1,10 @@
 /** play.html: runs a .freedom.json outside the Studio, with the same play view as TESTAR. */
 import {validateWorkspace} from '../core/authoring.ts';
 import {history,checkRecipes} from './store.ts';
-import {simView,stopSimulation} from './sim-view.ts';
+import {simView,stopSimulation,whenBooted} from './sim-view.ts';
 import {onImageLoad} from './canvas.ts';
 import {h} from './dom.ts';
-import {showLoading,preload,settle} from './preload.ts';
+import {showLoading,preload} from './preload.ts';
 import type {App} from './main.ts';
 const view=document.getElementById('view')!,message=document.getElementById('message')!;
 document.addEventListener('contextmenu',e=>e.preventDefault());
@@ -26,7 +26,8 @@ async function start(text:string){
   await preload(w.project,[w.project,w.rules,w.recipes],screen.step);
   screen.step('Montando o mapa…',.95);
   document.body.classList.add('playing');app.render();
-  await settle();screen.finish();screen=undefined;
+  // The scene itself waits behind this screen until its first frames are warm.
+  await whenBooted();screen.finish();screen=undefined;
 }
 /** A file next to the page: ?projeto=pasta/jogo.freedom.json, or jogo.freedom.json by default. */
 async function boot(){
