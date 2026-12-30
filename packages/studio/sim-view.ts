@@ -1603,7 +1603,9 @@ export function simView(app:App):Node[]{
   }
   // The dark margin around the map also counts as "outside".
   viewport.addEventListener('pointerdown',e=>{if(e.target===viewport)release();});
-  viewport.addEventListener('click',e=>{if((e.target as Element).closest?.('button'))sounds.play('clique');},true);
+  viewport.addEventListener('click',e=>{const b=(e.target as Element).closest?.('button');if(!b)return;
+    // Starting from the title gets its own little chime instead of the plain click.
+    if(b.classList.contains('title-btn')&&/Continuar|Novo jogo/.test(b.textContent??''))sfx('start');else sounds.play('clique');},true);
   /* Lift the barrier only when everything is decoded and the first frames, where
      ground chunks paint and textures reach the video card, happened behind the
      screen. A stuck asset or a missing Phaser never traps the player outside. */
