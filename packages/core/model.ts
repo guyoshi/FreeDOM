@@ -150,7 +150,10 @@ export const projectSettingsSchema=z.strictObject({
   sky:z.strictObject({dayNight:z.boolean().default(true),/** Hour of sunrise and nightfall. */ dawn:z.number().min(3).max(9).optional(),dusk:z.number().min(16).max(22.5).optional(),
     weather:z.strictObject({periodHours:z.number().int().min(1).max(12).default(3),/** First day it may rain. */ from:z.number().int().min(1).max(1000).optional(),
       day:z.strictObject({rain:z.number().min(0).max(100),storm:z.number().min(0).max(100),cloudy:z.number().min(0).max(100).optional()}),
-      night:z.strictObject({rain:z.number().min(0).max(100),storm:z.number().min(0).max(100),cloudy:z.number().min(0).max(100).optional()})}).optional()}).optional(),
+      night:z.strictObject({rain:z.number().min(0).max(100),storm:z.number().min(0).max(100),cloudy:z.number().min(0).max(100).optional()}),
+      /** Seasonal hook (docs/WEATHER.md): by calendar season id, partial chances overriding day/night.
+          Absent or empty: weather ignores the season, exactly as before. No season has weather of its own yet. */
+      seasons:z.record(identifier,z.strictObject({day:z.strictObject({rain:z.number().min(0).max(100).optional(),storm:z.number().min(0).max(100).optional(),cloudy:z.number().min(0).max(100).optional()}).optional(),night:z.strictObject({rain:z.number().min(0).max(100).optional(),storm:z.number().min(0).max(100).optional(),cloudy:z.number().min(0).max(100).optional()}).optional()})).optional()}).optional()}).optional(),
   music:musicTrackSchema.optional(),
   /** Named tracks a map can choose with scene.music; unused tracks simply wait in the library. */
   musicLibrary:z.record(identifier,musicTrackSchema).optional(),

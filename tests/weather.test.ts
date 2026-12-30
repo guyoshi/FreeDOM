@@ -29,3 +29,22 @@ test('overcast is dry, has its own chance and leaves rain on the same days',()=>
   }
   assert.ok(grey>50&&grey<130,String(grey));
 });
+test('seasonal hook empty or absent leaves the draw exactly as before',()=>{
+  const empty={...rules,seasons:{}},other={...rules,seasons:{inverno:{day:{rain:100}}}};
+  for(let day=1;day<=120;day++)for(const hour of [0,12]){
+    assert.equal(weatherAt('ilha',day,hour,empty,'verao'),weatherAt('ilha',day,hour,rules));
+    assert.equal(weatherAt('ilha',day,hour,other,'verao'),weatherAt('ilha',day,hour,rules));
+    assert.equal(weatherAt('ilha',day,hour,other),weatherAt('ilha',day,hour,rules));
+    assert.equal(cloudyAt('ilha',day,hour,empty,'verao'),cloudyAt('ilha',day,hour,rules));
+  }
+});
+test('a configured season overrides only its own chances, partially',()=>{
+  const wet={...rules,seasons:{inverno:{day:{rain:100,storm:0}},verao:{day:{rain:0,storm:0,cloudy:100}}}};
+  for(let day=1;day<=30;day++){
+    assert.equal(weatherAt('ilha',day,12,wet,'inverno'),'rain');
+    assert.equal(weatherAt('ilha',day,12,wet,'verao'),'clear');
+    assert.equal(cloudyAt('ilha',day,12,wet,'verao'),true);
+    // Night was not overridden, so it keeps the base chances and the same draw.
+    assert.equal(weatherAt('ilha',day,0,wet,'inverno'),weatherAt('ilha',day,0,rules));
+  }
+});

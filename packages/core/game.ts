@@ -1321,6 +1321,8 @@ export class Game{
   get day(){return this.changes.day;}
   /** Today on the project's calendar, if it has one. */
   get date():GameDate|undefined{const c=this.project.settings?.calendar;return c&&dateOf(c,this.day);}
+  /** Season id of a given day, for the seasonal weather hook; undefined without a calendar or seasons. */
+  private seasonOf(day:number){const c=this.project.settings?.calendar;return c?dateOf(c,day).season?.id:undefined;}
   /** It is dark and everyone who keeps hours is in bed: nothing is lost by hurrying the clock. */
   get nightSkippable():boolean{
     if(!this.daily||!this.dark(this.hour))return false;
@@ -1328,21 +1330,21 @@ export class Game{
     return people.length>0&&people.every(e=>{const v=this.daily!.view(e.id);return v?.asleep||v?.awake;});
   }
   get weather():Weather{
-    const rules=this.project.settings?.sky?.weather,sky=rules?weatherAt(this.project.id,this.day,this.hour,rules):'clear';
+    const rules=this.project.settings?.sky?.weather,sky=rules?weatherAt(this.project.id,this.day,this.hour,rules,this.seasonOf(this.day)):'clear';
     // The rain bell turns a clear day into a rainy one.
     return sky==='clear'&&this.store?.rainDay===this.changes.day&&this.day>=(rules?.from??1)?'rain':sky;
   }
   /** Overcast and dry: the sky greys and a thin mist hangs over the view. */
   get cloudy():boolean{
     const rules=this.project.settings?.sky?.weather;
-    return !!rules&&this.weather==='clear'&&cloudyAt(this.project.id,this.day,this.hour,rules);
+    return !!rules&&this.weather==='clear'&&cloudyAt(this.project.id,this.day,this.hour,rules,this.seasonOf(this.day));
   }
   /** True within the last hour before bad weather, and while it lasts. */
   get stormComing():boolean{
     const rules=this.project.settings?.sky?.weather;if(!rules)return false;
     if(this.weather!=='clear')return true;
     const hour=Math.floor(this.hour)+1;
-    return weatherAt(this.project.id,this.day+(hour>=24?1:0),hour%24,rules)!=='clear';
+    const day=this.day+(hour>=24?1:0);return weatherAt(this.project.id,day,hour%24,rules,this.seasonOf(day))!=='clear';
   }
   /** A bolt is due: whoever shows the game says where it is looking. */
   get strikeDue(){return this.storm.wait===0&&this.map.weatherExposed!==false;}

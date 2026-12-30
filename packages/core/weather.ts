@@ -7,7 +7,11 @@ export type Weather='clear'|'rain'|'storm';
 export type Chances={rain:number;storm:number;/** Overcast: only the look of the sky; nothing gets wet. */ cloudy?:number};
 /** The sky as drawn. */
 export type Sky=Weather|'cloudy';
-export type WeatherRules={periodHours:number;/** First day it may rain; before it the sky is always clear. */ from?:number;day:Chances;night:Chances};
+export type WeatherRules={periodHours:number;/** First day it may rain; before it the sky is always clear. */ from?:number;day:Chances;night:Chances;
+  /** Seasonal hook, by calendar season id: partial chances that override day/night while that season lasts.
+      Absent or empty (the default) changes nothing: the draw is exactly the unseasoned one. This only
+      retunes how often the existing sky happens; no season brings a weather of its own yet. */
+  seasons?:Record<string,{day?:Partial<Chances>;night?:Partial<Chances>}>};
 /** Rain or storm, once it starts, lasts at least half a game day. Scripted
     weather (effects, the opening storm) is separate and keeps its own timing. */
 export const MIN_WEATHER_HOURS=12;
@@ -18,15 +22,20 @@ function roll(text:string){
   h^=h>>>15;h=Math.imul(h,2246822507);h^=h>>>13;
   return (h>>>0)/4294967296*100;
 }
-export function weatherAt(seed:string,day:number,hour:number,rules:WeatherRules):Weather{
+/** The chances in force for a stretch: the season's partial override over the base, when one is configured. */
+export function chancesFor(rules:WeatherRules,night:boolean,season?:string):Chances{
+  const base=night?rules.night:rules.day,over=season?rules.seasons?.[season]?.[night?'night':'day']:undefined;
+  return over?{...base,...over}:base;
+}
+export function weatherAt(seed:string,day:number,hour:number,rules:WeatherRules,season?:string):Weather{
   if(day<(rules.from??1))return 'clear';
-  const hours=weatherPeriodHours(rules),period=Math.floor(hour/hours),{rain,storm}=isNight(period*hours)?rules.night:rules.day,n=roll(seed+':'+day+':'+period);
+  const hours=weatherPeriodHours(rules),period=Math.floor(hour/hours),{rain,storm}=chancesFor(rules,isNight(period*hours),season),n=roll(seed+':'+day+':'+period);
   return n<storm?'storm':n<storm+rain?'rain':'clear';
 }
 /** A dry stretch under clouds. It takes its share from what rain and storm leave, so they fall on the same days as before. */
-export function cloudyAt(seed:string,day:number,hour:number,rules:WeatherRules):boolean{
+export function cloudyAt(seed:string,day:number,hour:number,rules:WeatherRules,season?:string):boolean{
   if(day<(rules.from??1))return false;
-  const hours=weatherPeriodHours(rules),period=Math.floor(hour/hours),{rain,storm,cloudy=0}=isNight(period*hours)?rules.night:rules.day,n=roll(seed+':'+day+':'+period);
+  const hours=weatherPeriodHours(rules),period=Math.floor(hour/hours),{rain,storm,cloudy=0}=chancesFor(rules,isNight(period*hours),season),n=roll(seed+':'+day+':'+period);
   return n>=storm+rain&&n<storm+rain+cloudy;
 }
 const tints:Record<Sky,[number,number,number]>={clear:[1,1,1],cloudy:[.8,.83,.9],rain:[.74,.79,.88],storm:[.52,.57,.72]};
