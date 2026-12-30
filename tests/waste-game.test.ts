@@ -20,7 +20,7 @@ function make(){
     inventory:{slots:15},warehouse:{slots:50},
     buildings:[{id:'lixeira',name:'Lixeira',icon:'🗑️',category:'estruturas',w:1,h:1,max:10,cost:[],hours:0.1,builders:1,pack:'ilha',prop:image},
       {id:'reciclagem',name:'Reciclagem',icon:'♻️',category:'producao',w:3,h:2,max:1,cost:[],hours:0.1,builders:1,pack:'ilha',prop:image,
-        recycle:{hours:0.25,items:[]}}]};
+        recycle:{hours:0.25,items:[{item:'saco-lixo',gives:[{item:'adubo',count:1}]}]}}]};
   const report=projectSchema.safeParse(p);
   if(!report.success)throw Error('Fixture inválido: '+JSON.stringify(report.error.issues.map(i=>({path:i.path,message:i.message}))));
   return w;
