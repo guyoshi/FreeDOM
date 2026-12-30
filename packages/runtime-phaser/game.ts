@@ -82,7 +82,7 @@ class Play extends Phaser.Scene{
   private actors=new Map<string,Actor>();private props:{image:Phaser.GameObjects.Image[];x:number;y:number;w:number;line:number}[]=[];
   private shade?:Phaser.GameObjects.Image;private cameraControl!:CameraController;private effects!:Effects;private visuals!:Visuals;private ambient='';private switching=false;
   private fruitSprites=new Map<string,Phaser.GameObjects.Image>();private ants?:Phaser.GameObjects.Graphics;private goldGlow?:Phaser.GameObjects.Graphics;
-  private lastAntSync=-Infinity;private cachedAntTrails:ReturnType<Game['antTrails']>=[];
+  private lastAntSync=-Infinity;private cachedAntTrails:ReturnType<Game['antTrails']> = [];
   private art=new Map<string,Phaser.GameObjects.GameObject[]>();private startup=false;private fresh=false;
   constructor(key:string){super(key);}
   private walk?:{path:Point[];face?:Direction;stuck:number};private holds=new Map<string,number>();
