@@ -278,6 +278,10 @@ body.playing #view .play-viewport{border:0;border-radius:0;padding:0;background:
 .intro-layer{position:absolute;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:flex-end;padding:24px}
 .intro-layer[hidden]{display:none}
 .intro-layer button{opacity:.75}
+/* Film bars: thin, only while a cutscene holds the screen; gone with control. */
+.intro-layer::before,.intro-layer::after{content:'';position:absolute;left:0;right:0;height:clamp(14px,4.5%,36px);background:#000;pointer-events:none;z-index:1}
+.intro-layer::before{top:0}.intro-layer::after{bottom:0}
+.intro-layer button{position:relative;z-index:2;margin-bottom:clamp(14px,4.5%,36px)}
 .night-veil{position:absolute;inset:0;z-index:14;background:#0b0a24;opacity:0;transition:opacity .45s;pointer-events:none}/* A click anywhere stops the rush. */
 .night-veil.on{opacity:.86;pointer-events:auto}
 /* The layers of the view stack among themselves: they never cover the buttons around it. */

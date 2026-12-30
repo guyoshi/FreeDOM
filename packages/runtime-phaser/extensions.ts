@@ -52,10 +52,11 @@ export function screenEffects(view:()=>Element){
     },
     clearImage(id?:string){root?.querySelectorAll<HTMLElement>('[data-image]').forEach(e=>{if(!id||e.dataset.image===id)e.remove();});},
     cutscene(enabled:boolean){
-      if(!enabled){bars?.remove();bars=undefined;return;}
+      if(!enabled){const old=bars;bars=undefined;if(old){old.style.borderBlockWidth='0';setTimeout(()=>old.remove(),460);}return;}
       if(bars)return;
       bars=document.createElement('div');bars.className='cutscene-bars';
-      bars.style.cssText='position:absolute;inset:0;border-block:clamp(20px,9%,70px) solid #000';host().append(bars);
+      bars.style.cssText='position:absolute;inset:0;border-block:0 solid #000;transition:border-block-width .45s ease;pointer-events:none';host().append(bars);
+      requestAnimationFrame(()=>{if(bars)bars.style.borderBlockWidth='clamp(14px,4.5%,36px)';});
     },
     dispose(){cancelAnimationFrame(frame);root?.remove();root=bars=undefined;}
   };

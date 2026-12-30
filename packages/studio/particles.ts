@@ -28,6 +28,10 @@ export type AirState={
 };
 /** Seconds that trees go on dripping after the rain. */
 const DRIP=30;
+/** Share of trees that drip after rain: some, never the whole wood at once. */
+export const DRIP_SHARE=.4;
+/** Stable per tree, so the same trees drip after every rain. */
+export const dripsAfterRain=(x:number,y:number)=>hash(x,y,53)<DRIP_SHARE;
 /** Small pictures for what lies on the ground or the water, under whoever walks. */
 const drawn=new Map<string,HTMLCanvasElement>();
 function art(name:'print'|'puddle'|'leaf'|'surf'){
@@ -185,6 +189,7 @@ export function createParticles(){
         }
         for(const kind of kinds){
           if(kind==='leaves'||kind==='petals'){
+            if(kind==='leaves'&&raining)continue;
             const petals=kind==='petals';
             // Trees shed now and then; petals never stop.
             for(let i=0;i<(petals?9:3);i++){
@@ -210,7 +215,7 @@ export function createParticles(){
               if(s.dark)halo(x,y,.11,'#8ff5e0',alpha*.6);dot(x,y,.02,'#d5fff4',alpha);
             }
           }else if(kind==='drops'){
-            if(clock>=drips)continue;
+            if(clock>=drips||!dripsAfterRain(p.x,p.y))continue;
             const fade=Math.min(1,(drips-clock)/8);
             for(let i=0;i<4;i++){
               const life=(clock*.9+hash(i,p.x,p.y))%1,x=cx+(hash(p.x,i,p.y)-.5)*dw*.75,y=cy+life*life*(ground-cy);
