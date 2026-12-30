@@ -15,7 +15,7 @@ function make(){
   p.packs!.push(detritos);
   p.settings!.houses={items:[]};
   const image=source.props[0].id;
-  p.economy={currencies:[{id:'coins',name:'Moedas',symbol:'M'}],
+  p.economy={currencies:[{id:'coins',name:'Moedas',icon:'🪙',initial:0}],
     items:[{id:'adubo',name:'Adubo',icon:'🌿',category:'material',price:1}],
     inventory:{slots:15},warehouse:{slots:50},
     buildings:[{id:'lixeira',name:'Lixeira',icon:'🗑️',category:'estruturas',w:1,h:1,max:10,cost:[],hours:0.1,builders:1,pack:'ilha',prop:image},
