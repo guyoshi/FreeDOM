@@ -14,7 +14,10 @@ export const natureSchema=z.strictObject({
   nests:z.strictObject({trees:z.array(ref).min(1),percent:int.min(1).max(100)}),
   hives:z.strictObject({trees:z.array(ref).min(1),count:int.min(1).max(40),
     /** Harvests a hive stands before the bees give up: from this many, up to three more. */ picks:int.min(1).max(60),respawnDays:int.min(1).max(60)}),
-  anthills:z.strictObject({count:int.min(1).max(60),on:z.union([ref,z.array(ref).min(1).max(20)]),smallDays:int.min(1).max(60),bigDays:int.min(1).max(60),respawnDays:int.min(1).max(60)})
+  anthills:z.strictObject({count:int.min(1).max(60),on:z.union([ref,z.array(ref).min(1).max(20)]),smallDays:int.min(1).max(60),bigDays:int.min(1).max(60),respawnDays:int.min(1).max(60),
+    /** Optional ant trail towards a nearby fruit tree, with a rare bonus fruit. */
+    trail:z.strictObject({radius:int.min(1).max(64),goldenPercent:int.min(0).max(100),
+      baitItem:id,goldenItem:id}).optional()})
 });
 export type NatureRules=z.infer<typeof natureSchema>;
 export const natureNames=(rules:Pick<NatureRules,'names'>|undefined):NatureNames=>({...defaultNames,...rules?.names});
@@ -23,7 +26,9 @@ export const natureStateSchema=z.strictObject({
   /** By cell: the day a piece appeared or last changed. */ born:z.record(z.string(),int),
   /** By cell: how often a hive was harvested. */ picks:z.record(z.string(),int),
   /** By cell of a hive: the tree it hangs from. */ tree:z.record(z.string(),z.string()),
-  waiting:z.array(z.strictObject({kind:z.enum(['hive','ant']),day:int}))
+  waiting:z.array(z.strictObject({kind:z.enum(['hive','ant']),day:int})),
+  /** Consumed trail rewards, keyed by anthill and by tree, for the current day. Old saves omit this. */
+  trailClaims:z.record(z.string(),int).optional()
 });
 export type NatureState=z.infer<typeof natureStateSchema>;
 export const newNature=():NatureState=>({day:-1,seq:0,rained:-1,born:{},picks:{},tree:{},waiting:[]});
@@ -91,4 +96,31 @@ export function natureRain(rules:NatureRules,state:NatureState,list:Piece[],day:
     if(isBig(names,p.prop)){state.born[cellKey(p)]=day;return [{...p,prop:names.anthill}];}
     forget(state,cellKey(p));wait(state,'ant',day+rules.anthills.respawnDays);return [];
   });
+}
+
+/** A big anthill whose bait was collected can point to one *ripe* fruit tree.
+ * Rules are data-driven: only games opting in get trails or special fruit.
+ * An anthill and a tree each yield at most one trail reward per day. */
+export type AntTrail={anthill:string;tree:string;from:{x:number;y:number};to:{x:number;y:number};golden:boolean};
+export function antTrails(seed:string,rules:NatureRules,state:NatureState,pieces:readonly Piece[],
+    trees:readonly {id:string;x:number;y:number}[]):AntTrail[]{
+  const rule=rules.anthills.trail;if(!rule)return [];
+  const names=natureNames(rules),used=new Set<string>(),trails:AntTrail[]=[];
+  const ants=pieces.filter(p=>p.pack===rules.pack&&p.prop===names.bigAnthill).sort((a,b)=>a.id.localeCompare(b.id));
+  for(const a of ants){
+    if(state.trailClaims?.['ant:'+a.id]===state.day)continue;
+    const candidates=trees.filter(t=>{
+      const distance=Math.abs(t.x-a.x)+Math.abs(t.y-a.y);
+      return distance>0&&distance<=rule.radius&&!used.has(t.id)&&state.trailClaims?.['tree:'+t.id]!==state.day;
+    }).sort((x,y)=>(Math.abs(x.x-a.x)+Math.abs(x.y-a.y))-(Math.abs(y.x-a.x)+Math.abs(y.y-a.y))||x.id.localeCompare(y.id));
+    const tree=candidates[0];if(!tree)continue;
+    used.add(tree.id);
+    trails.push({anthill:a.id,tree:tree.id,from:{x:a.x,y:a.y},to:{x:tree.x,y:tree.y},
+      golden:number(seed+':ant-trail:'+state.day+':'+a.id+':'+tree.id)%100<rule.goldenPercent});
+  }
+  return trails;
+}
+export function claimAntTrail(state:NatureState,trail:AntTrail){
+  const claims=state.trailClaims??={};
+  claims['ant:'+trail.anthill]=state.day;claims['tree:'+trail.tree]=state.day;
 }
