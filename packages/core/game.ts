@@ -8,7 +8,7 @@ import {accepts,buy,newStore,sellRoom,sellToday,storeSchema,transfer,exchange,re
 import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
 import {actHouse,houseCatalog,readHouses,itemOf,newHouse,noHouses,HOUSE_PATH,buyHouseItem,dropHouse} from './houses.ts';
 import type {HouseAction,Houses} from './houses.ts';
-import {wasteSchema,noWaste,distance,isHomeBin,binKey,homeBinContent,type Waste} from './waste.ts';
+import {wasteSchema,noWaste,distance,isHomeBin,binKey,homeBinContent,installWaste,type Waste} from './waste.ts';
 import {campProps,visitDue,visitOver,visitsSchema} from './visit.ts';
 import type {Visitors,Visits} from './visit.ts';
 import {areaCells,beside,baseOf,solidOf,buildSchema,recyclingSchema,doorOf,missingFor,withBuilds,BUILD_RATES,BUILD_SKILL} from './construction.ts';
@@ -159,7 +159,10 @@ export class Game{
   private orchard:Orchard;
   private faces=new Map<string,Direction>();private touching?:{map:string;ids:Set<string>};private fired=new Set<string>();
   constructor(project:Project,rules:Rules,saved?:GameSave,random:()=>number=Math.random){
-    this.project=structuredClone(project);this.rules=withTagRules(structuredClone(rules));
+    this.project=structuredClone(project);
+    const prepared=structuredClone(rules);
+    installWaste(this.project,prepared);
+    this.rules=withTagRules(prepared);
     this.houses=noHouses(this.houseCatalog.stock);
     // A house has its own stove: what a fire cooks can be cooked indoors.
     const rest=this.rules.objectTypes.find(t=>t.id===this.rules.needs?.rest.objectType);
