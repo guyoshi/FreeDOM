@@ -4,7 +4,9 @@ import {loadAudioPrefs,saveAudioPrefs,fullVolume} from '../core/audio-prefs.ts';
 import {defaultPlayerPrefs} from '../core/player-prefs.ts';
 import {playerPrefs,setPlayerPrefs} from './prefs.ts';
 /** What the running game offers in the pause menu. */
-export type MenuHost={save:()=>void;resume:()=>void;restart?:()=>void;exit:{label:string;run:()=>void}};
+/** `pause` fires when the pause menu opens, however it was opened (P, Esc or button):
+ * the game itself stops then, not just the screen. `resume` fires when it closes. */
+export type MenuHost={save:()=>void;pause?:()=>void;resume:()=>void;restart?:()=>void;exit:{label:string;run:()=>void}};
 const storage=()=>{try{return localStorage;}catch{return undefined;}};
 export const settingsState=()=>JSON.stringify([playerPrefs(),loadAudioPrefs(storage()),typeof document!=='undefined'&&!!document.fullscreenElement]);
 export function pauseWindow(host:MenuHost,close:()=>void,settings:()=>void,notice:string){

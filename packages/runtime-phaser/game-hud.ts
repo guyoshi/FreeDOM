@@ -304,7 +304,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const fadeSwap=(swap:()=>void)=>{if(fading)return;if(!playerPrefs().motion){swap();return;}fading=true;veil.classList.add('on');
     window.setTimeout(()=>{swap();veil.classList.remove('on');window.setTimeout(()=>{fading=false;},360);},360);};
   const gather=host.gatherings&&createGatheringUi(host.gatherings,()=>{drawn='';render();});
-  const openNow=(next:Screen,id='')=>{gather?.close();if(next==='house')openHouse();decorating='';builder?.close();screen=next;person=id;tab='all';sheetTab='profile';filter='all';marked={};bagSide='bag';picked='';notice='';focusKey='';ordering='';clearHand();orderOptions=[];orderStatus='';host.interior?.(indoors(next));render();};
+  const openNow=(next:Screen,id='')=>{gather?.close();if(next==='pause')host.menu?.pause?.();if(next==='house')openHouse();decorating='';builder?.close();screen=next;person=id;tab='all';sheetTab='profile';filter='all';marked={};bagSide='bag';picked='';notice='';focusKey='';ordering='';clearHand();orderOptions=[];orderStatus='';host.interior?.(indoors(next));render();};
   const open=(next:Screen,id='')=>{if(indoors(next)&&!indoors(screen))fadeSwap(()=>openNow(next,id));else openNow(next,id);};
   /** The window leaving the screen slides away on its own, already out of reach. */
   const leaveWindow=()=>{const box=layer.querySelector<HTMLElement>(':scope>.gh-window');if(!box||!playerPrefs().motion||indoors(screen))return;
@@ -924,7 +924,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       if(action==='less'||action==='more'){mapView.zoom=Math.max(1,Math.min(4,mapView.zoom*(action==='more'?1.5:1/1.5)));drawn='';render();return;}
       if(action==='inventory'||action==='alt')return;
     }
-    if(action==='pause'){if(screen==='pause'||screen==='settings'||screen==='keys')return;open('pause');render();return;}
+    if(action==='pause'){if(screen==='settings'||screen==='keys')return;if(screen==='pause'){close();return;}open('pause');render();return;}
     if(SHORTCUTS.includes(action)){
       if(screen===action||screen==='shop'&&action==='shop'){close();return;}
       if(screen||ordering||giving||placing)return;

@@ -11,7 +11,7 @@ test('only one balloon: startle, talk, need or missing, work ring, then dots and
   assert.equal(pickBubble({missing:['machado'],work})?.kind,'missing');
   assert.equal(pickBubble({work,daily:{kind:'dots'},canTalk:true})?.kind,'work');
   assert.equal(pickBubble({daily:{kind:'sleep'},canTalk:true})?.kind,'sleep');
-  assert.deepEqual(pickBubble({canTalk:true}),{kind:'talk',important:false});
+  assert.equal(pickBubble({canTalk:true}),undefined,'being able to talk is no balloon by itself');
   assert.equal(pickBubble({}),undefined);
 });
 test('phrases become pictures and a full bag is an icon',()=>{

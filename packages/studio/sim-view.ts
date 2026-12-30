@@ -472,7 +472,7 @@ export function simView(app:App):Node[]{
     screenStage?.vignette(playerPrefs().quality==='leve'?0:crossing?1:night);
     listen(now);
     // From the fade out on, the crossing goes silent: no sea, no storm leaking into the camp.
-    ambience.update(seconds,crossing?{music:0,crickets:0,nature:0,sea:intro!.ms>=INTRO.dim?0:.6,river:0,fire:0}:soundscape(night,g.weather!=='clear',near,inside),paused);
+    ambience.update(seconds,crossing?{music:0,crickets:0,nature:0,sea:intro!.ms>=INTRO.dim?0:.6,river:0,fire:0}:soundscape(night,g.weather!=='clear',near,inside),paused&&!menuPaused,menuPaused?.4:1);
   };
   const glyphs:Record<string,string>={'need:food':'🍔','need:tired':'💤','need:cold':'🥶','need:angry':'💢','need:bag':'🎒'};
   const artOf=(id:string)=>({icon:glyphs[id]??itemIcon(id),image:doc.project.economy?.items.find(i=>i.id===id)?.image});
@@ -555,7 +555,7 @@ export function simView(app:App):Node[]{
   };
   const rainNow=()=>{
     const weather=game!.weather,want=weather==='clear'?'':weather;if(!doc.project.settings?.sky?.weather||want===storm||!canvas.parentElement)return;
-    stopStorm?.();storm=want;stopStorm=want?startStorm(canvas.parentElement,()=>paused,{storm:want==='storm',sky:0,screen:screenStage,muffle:()=>inside?.3:1}):undefined;
+    stopStorm?.();storm=want;stopStorm=want?startStorm(canvas.parentElement,()=>paused,{storm:want==='storm',sky:0,screen:screenStage,muffle:()=>menuPaused?.4:inside?.3:1}):undefined;
   };
   stage.head=(entityId,speaker)=>{
     const g=game!,who=actors(0).find(c=>entityId?c.id===entityId:c.name===speaker);
@@ -762,7 +762,7 @@ export function simView(app:App):Node[]{
   };
   addEventListener('keydown',e=>{if(canvas.isConnected)cam.keys.add(e.key.toLowerCase());},{signal:listeners.signal});
   addEventListener('keyup',e=>cam.keys.delete(e.key.toLowerCase()),{signal:listeners.signal});
-  canvas.addEventListener('wheel',e=>{e.preventDefault();const view=seeing();const box=canvas.parentElement!.getBoundingClientRect();if(view)glideZoom(cam,view,game!.map,e.deltaY<0?1.1:.9,e.clientX-box.left,e.clientY-box.top);},{passive:false});
+  canvas.addEventListener('wheel',e=>{e.preventDefault();if(menu.open||hud?.covering())return;const view=seeing();const box=canvas.parentElement!.getBoundingClientRect();if(view)glideZoom(cam,view,game!.map,e.deltaY<0?1.1:.9,e.clientX-box.left,e.clientY-box.top);},{passive:false});
   // Edge scroll only over the map itself, so reaching for a HUD button does not move the camera.
   addEventListener('pointermove',e=>{if(e.pointerId===TAP_POINTER||e.pointerType==='touch')return;const map=canvas.contains(e.target as Node)||e.target===canvas.parentElement;cam.mx=map?e.clientX/innerWidth:-1;cam.my=map?e.clientY/innerHeight:-1;},{signal:listeners.signal});
   document.documentElement.addEventListener('pointerleave',()=>{cam.mx=cam.my=-1;},{signal:listeners.signal});
@@ -776,7 +776,7 @@ export function simView(app:App):Node[]{
   /** The resident the camera goes along with, until the player moves it. */
   let followed='';
   const moveCam=(seconds:number)=>{
-    placeCam();const view=seeing();if(!view||!cam.placed||menu.open||drag)return; // Paused world, free camera.
+    placeCam();const view=seeing();if(!view||!cam.placed||menu.open||drag||hud?.covering())return; // A menu on screen owns the arrows: camera stays put. Paused world, free camera.
     let dx=(cam.keys.has('d')||cam.keys.has('arrowright')?1:0)-(cam.keys.has('a')||cam.keys.has('arrowleft')?1:0);
     let dy=(cam.keys.has('s')||cam.keys.has('arrowdown')?1:0)-(cam.keys.has('w')||cam.keys.has('arrowup')?1:0);
     if(cam.mx>=0&&cam.mx<.04)dx-=1;if(cam.mx>.96)dx+=1;
@@ -1426,7 +1426,7 @@ export function simView(app:App):Node[]{
       openMenu:openPause,
       areaBox:()=>{const g=game!,box=canvas.getBoundingClientRect(),frame=viewport.getBoundingClientRect();if(!area||!box.width)return;
         const cell=box.width/g.map.width,{a,b}=area;return {x:box.left-frame.left+Math.min(a.x,b.x)*cell,y:box.top-frame.top+Math.min(a.y,b.y)*cell,w:(Math.abs(a.x-b.x)+1)*cell,h:(Math.abs(a.y-b.y)+1)*cell};},error:e=>{app.message(e);hud?.refused(e);},
-      menu:{save:()=>{try{saveNow();}catch(e){app.message(e);}},resume:()=>{menuPaused=false;paused=timePaused;start();},
+      menu:{save:()=>{try{saveNow();}catch(e){app.message(e);}},pause:()=>{menuPaused=true;paused=true;start();},resume:()=>{menuPaused=false;paused=timePaused;start();},
         restart:()=>{if(confirm('Recomeçar do início? O que não foi salvo se perde.')){fresh();menuPaused=false;timePaused=false;paused=false;app.render();}},
         exit:app.player?{label:'Sair para o início',run:()=>{if(confirm('Sair? O que não foi salvo se perde.'))location.reload();}}:{label:'Sair do teste',run:stopTest}},
       buy:(currency,offer,to)=>game!.buyItem(currency,offer,to),

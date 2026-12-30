@@ -45,4 +45,8 @@ Não descoberto aparece como sombra com `?` e nome `???`. Descobre na primeira
 interação concluída (coletar, cortar, colher, pescar, fabricar, pegar na praia),
 inclusive feita por morador sozinho na rotina. Ver ou mandar a ordem não descobre.
 O estado salvo guarda contagem e dia da primeira vez; save antigo já entra com o
-que está no inventário, armazém, mochilas, peixes pegos e receitas conhecidas.
+que está no inventário, armazém, mochilas e peixes pegos. Receita só desbloqueia
+depois de feita a primeira vez, na Coleção e na panela: receita marcada como
+conhecida no projeto, tudo aberto para teste e dica aprendida em carta, presente
+ou loja não desbloqueiam. Save antigo mantém só as receitas com prato feito
+registrado; as demais voltam a ser sombra com `?`.

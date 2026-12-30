@@ -12,21 +12,24 @@ type Loop=keyof typeof LOOPS;
 const NIGHTFALL=8,NEARBY=1.5;
 export function createAmbience(){
   const voices=new Map<Loop,HTMLAudioElement[]>(),level:Record<Loop,number>={crickets:0,nature:0,sea:0,river:0,fire:0};
-  let music=1,first=true;
+  let music=1,first=true,muffled=1;
   const move=(from:number,to:number,step:number)=>from+Math.sign(to-from)*Math.min(Math.abs(to-from),step);
   const hush=()=>{for(const list of voices.values())for(const v of list)v.pause();};
   return {
-    update(seconds:number,target:Soundscape,paused=false){
+    /** `muffle` below 1 keeps the world audible in the background, half-muffled
+     * under the pause menu, instead of hushing it like the time pause does. */
+    update(seconds:number,target:Soundscape,paused=false,muffle=1){
       if(typeof Audio==='undefined')return;
       if(paused){hush();return;}
+      muffled=first?muffle:move(muffled,muffle,seconds*2);
       // A game that opens at night starts at night, without playing the day first.
       music=first?target.music:move(music,target.music,seconds/NIGHTFALL);
-      setMusicLevel(music);
+      setMusicLevel(music*muffled);
       const prefs=loadAudioPrefs(localStorage);
       for(const id of Object.keys(LOOPS) as Loop[]){
         level[id]=first?target[id]:move(level[id],target[id],seconds/(id==='crickets'||id==='nature'?NIGHTFALL:NEARBY));
         let list=(voices.get(id)??[]).filter(v=>!v.ended);
-        const volume=Math.max(0,Math.min(1,LOOPS[id].volume*level[id]*prefs.master*prefs.ambience));
+        const volume=Math.max(0,Math.min(1,LOOPS[id].volume*level[id]*muffled*prefs.master*prefs.ambience));
         if(volume<=.001){for(const v of list)v.pause();voices.set(id,list);continue;}
         // Two passes overlap at the join, each fading out as the next fades in.
         const last=list.at(-1);

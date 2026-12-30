@@ -540,7 +540,7 @@ export class Game{
   /** Only one present a day each. */
   giftedToday(id:string){return this.sim.statesOf(id)?.g_day===String(this.changes.day);}
   /** The player sat down for a chat. */
-  talked(id:string){this.cheerUp(id);this.sim.setState(id,'f_day',String(this.changes.day));this.sim.day=this.changes.day;this.sim.earnTrust(id,'talk',5);
+  talked(id:string){this.seeImportantTalk(id);this.cheerUp(id);this.sim.setState(id,'f_day',String(this.changes.day));this.sim.day=this.changes.day;this.sim.earnTrust(id,'talk',5);
     const s=this.sim.statesOf(id),day=String(this.changes.day);
     if(s&&s.k_day!==day){const talks=Number(s.k_talks??0)+1;this.sim.setState(id,'k_day',day);this.sim.setState(id,'k_talks',String(talks));}}
   /** Talking to the sad one helps; talking to the other may get them to try again. */
@@ -1349,10 +1349,27 @@ export class Game{
     if(id)this.face(id,this.observer?'down':'player');
   }
   private hold(){this.sim.held.clear();if(this.attended)this.sim.held.add(this.attended);}
+  /** One important talk, by its event and the condition that raised it: the same
+   * talk seen again stays seen, a different important talk still alerts. */
+  private talkMark(page:{eventId?:string;condition?:unknown}){
+    const text=page.eventId+'|'+JSON.stringify(page.condition??null);let hash=0;
+    for(let i=0;i<text.length;i++)hash=(hash*31+text.charCodeAt(i))>>>0;
+    return page.eventId+':'+hash.toString(36);
+  }
+  /** Talking clears the red dot of that talk only. Requests and sadness keep
+   * their own alert until they are dealt with, so nothing new is hidden. */
+  private seeImportantTalk(id:string){
+    const def=this.map.entities.find(e=>e.id===id),page=def&&activePage(def,this.pageValues());
+    if(!page?.important||!page.eventId||page.trigger!=='interact')return;
+    const seen=(this.sim.statesOf(id)?.t_seen??'').split(',').filter(Boolean),mark=this.talkMark(page);
+    if(!seen.includes(mark))this.sim.setState(id,'t_seen',[...seen,mark].slice(-20).join(','));
+  }
   /** The dialogue a character offers when asked from a distance. */
   talkTo(id:string):{eventId:string;owner:string;important?:boolean}|undefined{
     const def=this.map.entities.find(e=>e.id===id),page=def&&activePage(def,this.pageValues());
-    return page?.eventId&&page.trigger==='interact'?{eventId:page.eventId,owner:id,...(page.important?{important:true}:{})}:undefined;
+    if(!page?.eventId||page.trigger!=='interact')return undefined;
+    const seen=(this.sim.statesOf(id)?.t_seen??'').split(',').includes(this.talkMark(page));
+    return {eventId:page.eventId,owner:id,...(page.important&&!seen?{important:true}:{})};
   }
   /** Up at night for want of somewhere to sleep. */
   sleepless(id:string){return !!this.daily?.view(id)?.awake;}
@@ -1531,10 +1548,11 @@ export class Game{
     this.visits.promised=who;this.visits.next=this.day+1;
     return rules.messages[model(who)]+' — '+(this.names[who]??this.definition(who)?.name??who);
   }
-  /** Writes a recipe in the book; false when it was already there or does not exist. */
+  /** Records a recipe hint learnt from a letter, gift or shop. It does not unlock
+   * the recipe in the book or the pot: only making it once does that. */
   learnRecipe(id:string){
     const recipe=this.rules.pot?.recipes.find(r=>r.id===id),done=this.progress.done;
-    if(!recipe||recipe.known||done['prato:'+id]||done['receita:'+id])return false;
+    if(!recipe||done['prato:'+id]||done['receita:'+id])return false;
     done['receita:'+id]=1;return true;
   }
   /** A resident who loved a present gives one of their own favourite recipes in return. */
@@ -2270,10 +2288,12 @@ export class Game{
     if(!this.mix(id,items))throw Error('Ponha na panela algo que se coma.');
     this.orderPlacement(agentId,id,mixId(items),times);
   }
-  /** The player has made this recipe, was given it from the start, or is testing with everything open. */
+  /** A recipe unlocks only once it has actually been made. Being written in the
+   * project as known, allKnown, everything-open testing, or learnt from a letter,
+   * gift or shop is only a hint: the book and the pot keep it a silhouette until
+   * the first finished dish (`prato:` in the save). */
   knows(recipe:string){
-    const pot=this.rules.pot;
-    return !!this.progress.done['prato:'+recipe]||!!this.progress.done['receita:'+recipe]||!!pot&&(!!pot.allKnown||!!this.milestoneRules&&everythingOpen(this.milestoneRules,this.milestones)||pot.recipes.some(r=>r.id===recipe&&r.known));
+    return !!this.progress.done['prato:'+recipe];
   }
   /** Finished dishes go in the book, and a made-up one brings a hint of what it lacked. */
   private taste(events:GameEvent[]){
@@ -2284,7 +2304,7 @@ export class Game{
       const o=orders.find(x=>x.seq===e.seq),who=o?.assignee??o?.input.agentId;if(!o||!who||o.input.kind!=='interact')continue;
       const items=mixItems(o.input.interaction),mix=items&&this.mix(o.input.objectId,items);
       const key=mix?mix.key:this.rules.pot.recipes.find(r=>o.input.kind==='interact'&&r.id===o.input.interaction)?.id;if(!key)continue;
-      const fresh=!this.progress.done['prato:'+key]&&!this.rules.pot.recipes.some(r=>r.id===key&&r.known);this.progress.done['prato:'+key]=(this.progress.done['prato:'+key]??0)+1;
+      const fresh=!this.progress.done['prato:'+key];this.progress.done['prato:'+key]=(this.progress.done['prato:'+key]??0)+1;
       if(fresh&&mix?.kind!=='improvised')events.push({type:'recipe.learned',entityId:who,recipe:key});
       if(mix?.missing||mix?.elsewhere)events.push({type:'recipe.hint',entityId:who,...(mix.missing?{item:mix.missing}:{}),...(mix.elsewhere?{place:mix.elsewhere}:{})});
     }
@@ -2602,7 +2622,7 @@ export class Game{
     const pot=this.rules.pot,done=this.progress.done;if(!pot)return;
     this.seedCollection();
     const here=new Set([...(this.map.objects??[]).map(o=>o.type),...this.planted.filter(p=>p.mapId===this.mapId).map(p=>this.typeOf(p.id))].flatMap(t=>pot.stations[t??'']??[]));
-    const pool=pot.recipes.filter(r=>!r.known&&!done['prato:'+r.id]&&!done['receita:'+r.id]&&here.has(r.place)&&r.needs.every(n=>this.collection['item:'+n.item]));
+    const pool=pot.recipes.filter(r=>!done['prato:'+r.id]&&!done['receita:'+r.id]&&here.has(r.place)&&r.needs.every(n=>this.collection['item:'+n.item]));
     return pool[pickCells(this.project.id+':secret:'+weekOf(this.changes.day),pool.map((_,i)=>i),1)[0]];
   }
   /** What a resident has learnt, for the sheet. */
@@ -2662,8 +2682,13 @@ export class Game{
     for(const bag of bags)for(const [item,n] of Object.entries(bag))if(n>0&&!this.collection['item:'+item])this.found('item:'+item,n);
     for(const item of this.store?.caught??[])if(!this.collection['item:'+item])this.found('item:'+item);
     for(const key of Object.keys(this.progress.done)){
-      if(key.startsWith('prato:')||key.startsWith('receita:')){const id=key.slice(key.indexOf(':')+1);if(!this.collection['recipe:'+id])this.found('recipe:'+id,this.progress.done[key]);}
+      // Only a dish actually made unlocks its recipe; `receita:` is just a hint learnt.
+      if(key.startsWith('prato:')){const id=key.slice(key.indexOf(':')+1);if(!this.collection['recipe:'+id])this.found('recipe:'+id,this.progress.done[key]);}
     }
+    // Old saves may carry pot recipes seeded as found before they were ever made
+    // (known/allKnown in the project, or a learnt hint). Without a made dish, relock.
+    for(const r of this.rules.pot?.recipes??[])
+      if(!this.progress.done['prato:'+r.id])delete this.collection['recipe:'+r.id];
     for(const p of this.planted){
       const stage=stageOf(this.project.economy,p);
       if(stage&&(p.stage>0||(this.project.economy?.items.find(i=>i.id===p.item)?.placement?.stages.length??1)===1)){
@@ -2710,15 +2735,15 @@ export class Game{
         description:i.description??'Guardado na coleção da comunidade.',icon:i.icon,image:i.image,ref:i.id});
     });
     const recipes=new Map<string,CollectionEntry>();
-    const addRecipe=(id:string,label:string,item:string,needs:{item:string;count:number}[])=>{
+    const addRecipe=(id:string,label:string,item:string,needs:{item:string;count:number}[],potRecipe=false)=>{
       if(recipes.has(id))return;
-      const out=byId.get(item),known=this.knows(id)||!!this.collection['recipe:'+id];
+      const out=byId.get(item),known=potRecipe?this.knows(id):!!this.collection['recipe:'+id];
       const e=entry('recipe:'+id,{tab:'recipes',group:'recipes',name:label,type:'Receita',
         description:out?.description??'Uma receita da comunidade.',icon:out?.icon??'📖',image:out?.image,ref:item,
         needs:needs.map(n=>({id:n.item,name:byId.get(n.item)?.name??n.item,icon:byId.get(n.item)?.icon??'📦',image:byId.get(n.item)?.image,count:n.count}))});
       e.known=known;if(known&&!e.count)e.count=1;recipes.set(id,e);
     };
-    for(const r of this.rules.pot?.recipes??[])addRecipe(r.id,r.label,r.item,r.needs);
+    for(const r of this.rules.pot?.recipes??[])addRecipe(r.id,r.label,r.item,r.needs,true);
     for(const type of this.rules.objectTypes)for(const a of type.interactions)if(a.recipe&&a.gives[0])
       addRecipe(a.id,a.label,a.gives[0].item,a.requires);
     const nature=natureCatalog(this.project.packs??[]).map(({pack,def,group})=>

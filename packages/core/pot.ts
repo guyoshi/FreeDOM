@@ -14,7 +14,8 @@ const recipeSchema=z.strictObject({
   /** Chance of burning at skill level 0, only once the player has made it before. */ burn:int.min(0).max(100).optional(),
   /** Tab of the book. */ section:id.optional(),
   /** Characters whose favourite dish this is. */ favoriteOf:z.array(id).max(60).optional(),
-  /** Written in the book from the start; the others appear once made. */ known:z.literal(true).optional()
+  /** Legacy project flag, kept so old projects still load. It no longer unlocks
+   * the recipe: every recipe appears in the book only once it has been made. */ known:z.literal(true).optional()
 });
 export const potSchema=z.strictObject({
   /** Most different ingredients at once. */ max:int.min(1).max(12),
@@ -22,7 +23,8 @@ export const potSchema=z.strictObject({
   skill:id.optional(),burnt:id.optional(),
   workVisual:z.strictObject({motion:z.enum(['strike','pour','stir']).optional(),reaction:z.enum(['shake']).optional(),image:png.optional(),particles:png.optional()}).optional(),
   sections:z.array(z.strictObject({id,label:z.string().min(1).max(60),icon:z.string().min(1).max(8)})).max(24).optional(),
-  /** Shows every recipe from the start, for testing a project. */ allKnown:z.boolean().optional(),
+  /** Legacy project flag, kept so old projects still load. It no longer shows
+   * recipes from the start: each one unlocks only once it has been made. */ allKnown:z.boolean().optional(),
   recipes:z.array(recipeSchema).max(1000).refine(l=>new Set(l.map(r=>r.id)).size===l.length,'Duplicate recipe'),
   /** Things of a kind: any of them does for another where the recipe allows it. */
   groups:z.array(z.array(id).min(2).max(60)).max(60).default([]),

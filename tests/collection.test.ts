@@ -62,3 +62,28 @@ test('entries are numbered by catalog order and shown alphabetically',()=>{
   const nature=g.collectionBook().filter(e=>e.tab==='nature');
   assert.equal(new Set(nature.map(e=>e.number)).size,nature.length);
 });
+
+test('recipes unlock only once made, however the project or an old save marked them',()=>{
+  const potRules={schemaVersion:1 as const,attributes:[],autonomy:[],
+    objectTypes:[{id:'fire',label:'Fire',interactions:[]}],
+    pot:{max:3,stations:{fire:['fire']},allKnown:true,groups:[],extras:[],improvised:[],improvisedWork:30,
+      recipes:[{id:'cook-soup',label:'Soup',item:'morango',place:'fire',needs:[{item:'planta',count:1}],work:10,known:true as const},
+               {id:'cook-stew',label:'Stew',item:'pedra',place:'fire',needs:[{item:'planta',count:1}],work:10}]}};
+  const fresh=new Game(project() as never,potRules as never);
+  assert.equal(fresh.knows('cook-soup'),false,'known/allKnown in the project does not unlock');
+  assert.equal(fresh.collectionBook().find(e=>e.key==='recipe:cook-soup')?.known,false);
+  // A hint learnt from a letter, gift or shop is not making the dish.
+  assert.equal(fresh.learnRecipe('cook-soup'),true);
+  assert.equal(fresh.knows('cook-soup'),false,'a learnt hint does not unlock');
+  assert.equal(fresh.collectionBook().find(e=>e.key==='recipe:cook-soup')?.known,false);
+  // Old save: a recipe seeded as found and a learnt hint, but no dish made, relocks;
+  // a recipe with a made dish recorded stays unlocked.
+  const save={...fresh.save(),progress:{xp:0,done:{'receita:cook-soup':1,'prato:cook-stew':2}},
+    collection:{'recipe:cook-soup':{count:1,day:1},'recipe:cook-stew':{count:2,day:1}}};
+  const old=new Game(project() as never,potRules as never,save as never);
+  assert.equal(old.knows('cook-soup'),false);
+  assert.equal(old.collectionBook().find(e=>e.key==='recipe:cook-soup')?.known,false,'old seeded find relocks');
+  assert.equal(old.knows('cook-stew'),true,'a made dish stays unlocked');
+  assert.equal(old.collectionBook().find(e=>e.key==='recipe:cook-stew')?.known,true);
+  assert.equal(old.save().collection?.['recipe:cook-soup'],undefined,'relocked recipe leaves the save');
+});
