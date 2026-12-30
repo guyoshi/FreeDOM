@@ -54,7 +54,7 @@ import {doorMotion} from '../runtime-phaser/door-motion.ts';
 import {playEvent,eventRunning,resetEventState,cancelEvent,stage,eventRunner,restoreEventState} from './preview.ts';
 import {previewPort} from './preview-port.ts';
 import {movementPort} from '../core/event-movement.ts';
-import {worldPort,emotes,animationPose} from '../core/event-world.ts';
+import {worldPort,emotes,animationPose,actorSpriteMotion} from '../core/event-world.ts';
 import type {ActorAnimation} from '../core/event-world.ts';
 import {Parallels} from '../core/parallel.ts';
 import {screenEffects} from '../runtime-phaser/extensions.ts';
@@ -185,7 +185,7 @@ export function simView(app:App):Node[]{
       const acting=poses.get(c.id),pose=acting&&animationPose(acting.name,Math.min(1,(performance.now()-acting.start)/Math.max(1,acting.ms)));
       // Cooking is done right up against the fire, from whichever side.
       const near=c.workVisual?.motion==='stir'&&c.workTarget?{x:Math.sign(c.workTarget.x-c.x),y:Math.sign(c.workTarget.y-c.y)}:undefined;
-      const posed=(x:number,y:number,facing:'down'|'up'|'left'|'right'='down',moving=false)=>({...c,x:x+(pose?.dx??0),y:y-lift+(pose?.dy??0),angle:pose?.angle,scale:pose?.scale,facing,moving});
+      const posed=(x:number,y:number,facing:'down'|'up'|'left'|'right'='down',moving=false)=>({...c,actionMotion:actorSpriteMotion(acting?.name)??c.actionMotion,x:x+(pose?.dx??0),y:y-lift+(pose?.dy??0),angle:pose?.angle,scale:pose?.scale,facing,moving});
       if(c.id===g.playerId&&!g.observer&&!eventRunning()){const p=g.precise;shown.set(c.id,{...startGlide(p.x,p.y,g.mapId),facing:'down',until:0});return posed(p.x,p.y);}
       const door=doorStep(c.id,inside),home=door&&houses.find(h=>h.id===door.house);
       const tent=door&&!home?g.shelterList().find(t=>t.id===door.house):undefined;
@@ -267,7 +267,7 @@ export function simView(app:App):Node[]{
   };
   const talk=createTalkFx();
   const particles=createParticles();
-  let lastList:readonly {id:string;x:number;y:number;moving?:boolean;hidden?:boolean}[]=[],airWait=0;
+  let lastList:readonly {id:string;x:number;y:number;moving?:boolean;hidden?:boolean;facing?:'up'|'down'|'left'|'right'}[]=[],airWait=0;
   /** Characters as last drawn, for the piles over their heads. */
   let lastRaw:ReturnType<Game['characters']>=[];
   /** The sheet of a pack prop named in the settings. */
