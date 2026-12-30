@@ -442,9 +442,12 @@ export class Simulation{
       const bait=this.lured(id,species)?this.rules.lure!.item:this.rules.bait?.item;if(bait&&agent.inventory[bait])agent.inventory[bait]--;
       // Mãos de pescador: now and then a second one comes with it.
       const extra=roll('extra-fish:'+o.seq+':'+o.completed+':'+id)<(abilityMods(agent.train).extra.pesca??0)?1:0;
-      agent.inventory[item]=(agent.inventory[item]??0)+1+extra;this.practise(id,FISH_SKILL,'pescar:'+item,20);
+      // A rod's gift: the catch may come doubled, but a legendary one never does.
+      const rod=this.bestStep(agent,'pescar'),twin=rod?.double&&this.rarityOf?.(item)!=='lendario'&&roll('twins:'+o.seq+':'+o.completed+':'+id)<rod.double?1:0;
+      const count=1+extra+twin;
+      agent.inventory[item]=(agent.inventory[item]??0)+count;this.practise(id,FISH_SKILL,'pescar:'+item,20);
       const input=o.input as {waterX:number;waterY:number};
-      events.push({type:'items.collected',entityId:id,at:{x:input.waterX,y:input.waterY},items:[{item,count:1+extra}]});close(o,'done');return;
+      events.push({type:'items.collected',entityId:id,at:{x:input.waterX,y:input.waterY},items:[{item,count}]});close(o,'done');return;
     }
     events.push({type:'fish.missed',entityId:id,...(hot?{item}:{})});o.completed++;o.progress=0;
     if(o.completed>=MAX_CASTS)close(o,'failed','os peixes escaparam');
@@ -780,6 +783,12 @@ export class Simulation{
     }
     for(const [n,f] of (action.finds??[]).entries())if(this.fits(agent,f.item)&&roll('find:'+n+':'+objectId+':'+o.seq+':'+o.completed)<findChance(f.chance,step)){
       agent.inventory[f.item]=(agent.inventory[f.item]??0)+f.count;got.push({item:f.item,count:f.count});
+    }
+    // The tool's own gift: extra goods on every job, and now and then a gem.
+    for(const g of step?.bonus??[])if(this.fits(agent,g.item)){agent.inventory[g.item]=(agent.inventory[g.item]??0)+g.count;got.push({item:g.item,count:g.count});}
+    if(step?.gems&&roll('gem:'+objectId+':'+o.seq+':'+o.completed)<step.gems.chance){
+      const gem=step.gems.items[roll('gem-pick:'+objectId+':'+o.seq+':'+o.completed)%step.gems.items.length];
+      if(this.fits(agent,gem)){agent.inventory[gem]=(agent.inventory[gem]??0)+1;got.push({item:gem,count:1});}
     }
     if(got.length){const at=this.objects.get(objectId)!;events.push({type:'items.collected',entityId:o.assignee!,at:{x:at.x,y:at.y},items:got});}
     for(const e of action.effects){

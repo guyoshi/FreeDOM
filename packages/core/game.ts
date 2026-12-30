@@ -2781,6 +2781,8 @@ export class Game{
     if(solid&&!this.doorsOpen(this.doors(),[at]))throw Error('Isso fecharia o caminho até uma porta.');
     if(required&&!this.groundMatches(at))throw Error('Este terreno não aceita plantação.');
     const placed=this.newPlaced(item,at);
+    // A fertilized plot passes its richness on to what is planted there.
+    if(plot?.rich&&required)placed.rich=true;
     // Sowing counts every time; setting something up (a campfire) is worth it once, per the rules.
     this.pendingLevel=this.credit(def.category==='seed'?'plantar':'montar',item)||this.pendingLevel;
     if(def.category==='seed')this.learnPart('cropPlant');
@@ -3649,6 +3651,8 @@ export class Game{
         if(feed&&wait&&this.project.economy?.items.find(i=>i.id===p.item)?.category==='seed'&&who&&this.sim.state().agents[who]?.inventory[feed.item]&&!p.rich){this.sim.changeItem(who,feed.item,-1);p.rich=true;}
         if(feed&&wait&&p.rich)wait=Math.max(1,Math.round(wait*feed.time/100));
         if(!wait)p.stage++;else p.remaining=wait;changed=true;
+        // A tool that enriches: the soil left behind is already fertilized.
+        if(who&&this.sim.toolStepOf(who,input.interaction)?.enriches)p.rich=true;
         // The watering can's gift: one watering also pays for the next watering the plant asks for.
         const waters=who?this.sim.toolStepOf(who,input.interaction)?.waters??1:1;
         if(waters>1){p.soaked=input.interaction;if(!wait)this.soakAhead(p,dayTicks);}
@@ -3685,7 +3689,7 @@ export class Game{
       if(x.action!==action||x.id===from.id||x.id===task.target)continue;
       const p=this.planted.find(q=>q.id===x.id&&q.mapId===this.mapId);if(!p||p.remaining!==undefined)continue;
       const s=stageOf(this.project.economy,p);if(!s)continue;
-      if(action===s.advanceOn){const wait=stageWaitTicks(s,dayTicks);if(wait)p.remaining=wait;else p.stage++;}
+      if(action===s.advanceOn){const wait=stageWaitTicks(s,dayTicks);if(wait)p.remaining=wait;else p.stage++;if(step?.enriches)p.rich=true;}
       else if(action===s.removeOn){
         const sim=this.sims.get(p.mapId);
         if(sim)for(const o of sim.state().orders)if(o.input.kind==='interact'&&o.input.objectId===p.id&&o.input.interaction===action&&(o.status==='queued'||o.status==='active'))sim.cancel(o.seq);

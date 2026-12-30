@@ -68,7 +68,15 @@ export const rulesSchema=z.strictObject({
     /** Gift of the step: percent on the weight of rare and legendary catches (125 is a quarter more). */
     rare:int.min(100).max(400).optional(),
     /** Gift of the step: how many cells or plants of the same task one job covers at once, side by side (2 is a pair). */
-    spread:int.min(1).max(8).optional(),
+    spread:int.min(1).max(16).optional(),
+    /** Gift of the step: now and then a gem of this list turns up on any work; one is picked by the roll. */
+    gems:z.strictObject({chance:int.min(1).max(100),items:z.array(id).min(1).max(8)}).optional(),
+    /** Gift of the step: these come along on every completed job, besides what the work itself gives. */
+    bonus:z.array(stack).max(4).optional(),
+    /** Gift of the step: percent chance that a catch comes doubled; a legendary one never doubles. */
+    double:int.min(1).max(100).optional(),
+    /** Gift of the step: the soil this tool prepares is already fertilized. */
+    enriches:z.literal(true).optional(),
     /** Gift of the step: fells without leaving a stump, and the stump's own wood comes along. */
     noStump:z.literal(true).optional(),
     /** The tool never wears out and is never mended. */
@@ -122,7 +130,7 @@ export const rulesSchema=z.strictObject({
 });
 export type Rules=z.infer<typeof rulesSchema>;
 /** One step of a tool: the item, plus how fast it works, how many uses it lasts, what mending it asks for and its gift (extra finds, waterings, less junk); absent values come from `rules.wear`. */
-export type ToolStep={item:string;speed?:number;uses?:number;repair?:{item:string;count:number;coins?:number};finds?:number;waters?:number;trash?:number;rare?:number;spread?:number;noStump?:true;everlasting?:true};
+export type ToolStep={item:string;speed?:number;uses?:number;repair?:{item:string;count:number;coins?:number};finds?:number;waters?:number;trash?:number;rare?:number;spread?:number;noStump?:true;everlasting?:true;gems?:{chance:number;items:string[]};bonus?:{item:string;count:number}[];double?:number;enriches?:true};
 /** Chance of an extra find with the step's gift: the plain chance raised by `finds` percent, never above all. */
 export const findChance=(chance:number,step?:ToolStep)=>Math.min(100,chance*(step?.finds??100)/100);
 /** All steps of a work's tool, from the basic one (in `tools`) up; without extra levels it is just the basic tool. */
