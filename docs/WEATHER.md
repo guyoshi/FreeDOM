@@ -98,3 +98,33 @@ ganha um grade (`lightGrade` em `packages/core/lighting.ts`, aplicado em
   espalhar pros outros. Ambiente branco: longe do fogo ele não muda.
 
 Qualidade leve desliga o grade inteiro. Nada disso muda regra de jogo.
+
+## Noise fraco na água e no calor (aplicado)
+
+Noise é textura viva gerada por conta, sem arte nova: manchas suaves que
+derivam devagar. Entrou fraco, só apresentação (`packages/core/noise.ts`,
+determinístico e testável; o shader em `packages/runtime-phaser/shaders.ts`
+espelha a mesma forma):
+
+- **Água:** brilhinhos esparsos só nas células de água do chão orgânico,
+  alpha máximo 0,16, derivando no ritmo da água (fase de 800ms). Terra não
+  brilha: as formas de terra são pintadas por cima. Só pedaço de chão com
+  água repinta pela fase; o resto continua em cache.
+- **Calor:** a tremulação da onda de calor deixou de ser faixa de seno e
+  virou deslocamento por noise subindo, força máxima continua 0,16.
+- **Névoa de efeito** também usa noise em vez de seno, mesmo teto de antes.
+
+Qualidade leve e movimento/clima reduzido continuam desligando o grade da
+câmera; o brilho da água é do chão e não muda regra de jogo.
+
+## RenderTexture e CaptureFrame: onde entrariam (ainda não)
+
+- **RenderTexture** desenha uma vez numa textura e reusa: sombra parada de
+  casa/árvore grande, interior parado atrás dos móveis, rastro de vagalume
+  desvanecendo e a foto do mapa. Hoje o chão já faz isso em pedaços com
+  cache (`ground-cache.ts`), então o ganho seria em sombra e interior, não
+  no chão.
+- **CaptureFrame** captura a tela como imagem: miniatura do save, foto da
+  casa nova, cartão-postal da ilha e congelar a tela numa transição. No
+  mapa, serviria pra foto do mapa sem redesenhar tudo — mas a tela de Mapa
+  já desenha do dado, então CaptureFrame vale mais pro save e pra foto.
