@@ -52,7 +52,8 @@ import {pickTalk,told,fillTalk,type TalkPick,type TalkContext} from './dialogues
 import {pickScene,played,newLog,sceneLogSchema,type SceneLog} from './scenes.ts';
 import {bondOf,bondKey,withBond,tasteOf,presentOf} from './social.ts';
 import type {Bonds,BondId} from './social.ts';
-import {purseProfile,pursesSchema,type PurseProfile} from './pockets.ts';
+import {purseProfile,pursesSchema,PURSE_SHARE,type PurseProfile} from './pockets.ts';
+import {marketChoices,pickMarket,marketOpen,marketMood,type Market} from './market.ts';
 import type {OrchardSave} from './orchard.ts';
 import {propBounds,footprintCells} from './tileset-pack.ts';
 import {placedSchema,stageOf,stageWaitTicks,withPlacements,validatePlacements} from './placements.ts';
@@ -892,6 +893,109 @@ export class Game{
     if(this.rules.needs){this.sim.day=this.changes.day;this.sim.earnTrust(id,'gift',5);this.sim.feel(id,'cheer',120);this.sim.setState(id,'g_day',String(this.changes.day));}
     this.recordPlayerAction('gift.money',this.residentName(id),{target:id,amount});
   }
+  /** Finished markets on this map, with their shelf. */
+  private marketSites(){return this.builds.filter(b=>b.done&&b.mapId===this.mapId&&this.blueprint(b.building)?.market)
+    .map(b=>({site:b.id,build:b,def:this.blueprint(b.building)!,market:this.blueprint(b.building)!.market!}));}
+  private marketOf(site:string){const b=this.builds.find(x=>x.id===site&&x.done),market=b&&this.blueprint(b.building)?.market;
+    return b&&market?{build:b,def:this.blueprint(b.building)!,market}:undefined;}
+  private marketCurrency(market:Market){return market.currency??this.project.economy?.currencies[0]?.id;}
+  /** The market screen: shelf, prices, and what stocking one more would take. */
+  marketView(site:string){
+    const found=this.marketOf(site),store=this.store;if(!found||!store)return undefined;
+    const shelf=store.market?.[site]??{},currency=this.marketCurrency(found.market);
+    return {name:found.def.name,currency,coins:currency?store.money[currency]??0:0,open:marketOpen(found.market,this.hour),
+      products:found.market.products.map(pr=>({item:pr.item,price:pr.price,cost:pr.cost,use:pr.use,
+        capacity:pr.capacity??99,stock:shelf[pr.item]??0,
+        have:(store.inventory[pr.item]??0)+(store.warehouse[pr.item]??0)}))};
+  }
+  /** Stocks the shelf: from the inventory and warehouse first, then bought
+   * wholesale with the community's money at the product's `cost`. All or
+   * nothing; residents' purses are never touched here. */
+  stockMarket(site:string,item:string,count:number){
+    const found=this.marketOf(site),store=this.store,pr=found?.market.products.find(x=>x.item===item);
+    if(!found||!store||!pr)throw Error('Isto não se vende aqui.');
+    if(!Number.isInteger(count)||count<1)throw Error('Quantidade inválida: '+item);
+    const shelf=(store.market??={})[site]??={},room=(pr.capacity??99)-(shelf[item]??0);
+    if(count>room)throw Error(room>0?'A prateleira só cabe mais '+room+'.':'A prateleira está cheia.');
+    const have=(store.inventory[item]??0)+(store.warehouse[item]??0),own=Math.min(count,have),bought=count-own;
+    const currency=this.marketCurrency(found.market),spent=bought*(pr.cost??0);
+    if(bought&&pr.cost===undefined)throw Error('Faltam '+(bought)+' de '+this.itemName(item)+'.');
+    if(spent&&(!currency||(store.money[currency]??0)<spent))throw Error('Faltam moedas para abastecer.');
+    let left=own;
+    for(const side of ['inventory','warehouse'] as const){const n=Math.min(left,store[side][item]??0);
+      if(n){if(store[side][item]===n)delete store[side][item];else store[side][item]-=n;left-=n;}}
+    if(spent&&currency)store.money[currency]-=spent;
+    (store.market[site]??={})[item]=(shelf[item]??0)+count;
+    this.recordPlayerAction('market.stock',this.itemName(item),{site,item,count,bought,spent});
+    return {own,bought,spent};
+  }
+  /** Takes shelf stock back to the warehouse (or the inventory). */
+  unstockMarket(site:string,item:string,count:number){
+    const found=this.marketOf(site),store=this.store;
+    if(!found||!store||!found.market.products.some(x=>x.item===item))throw Error('Isto não se vende aqui.');
+    const shelf=store.market?.[site]??{};
+    if(!Number.isInteger(count)||count<1||count>(shelf[item]??0))throw Error('Quantidade inválida: '+item);
+    const side=accepts(store.warehouse,this.warehouseSlots(),item)?store.warehouse
+      :accepts(store.inventory,this.inventorySlots(),item)?store.inventory:undefined;
+    if(!side)throw Error('O Armazém está cheio.');
+    if(shelf[item]===count)delete shelf[item];else shelf[item]-=count;
+    side[item]=(side[item]??0)+count;
+    this.recordPlayerAction('market.unstock',this.itemName(item),{site,item,count});
+  }
+  /** Where a resident may stroll to shop today, if anywhere: an open market
+   * on this map, on a day this one feels like it. Empty shelves and empty
+   * purses still get the stroll; buying is decided on arrival. */
+  private marketSpot(id:string){
+    const sites=this.marketSites().filter(s=>marketOpen(s.market,this.hour));
+    if(!sites.length)return undefined;
+    const roll=new Random(this.changes.day*1000003+id.length,'market:'+id).nextUint32()/4294967296;
+    if(roll>.75)return undefined;
+    const s=sites[Math.floor(roll*100)%sites.length],area=this.areaOf(s.build),door=doorOf(area);
+    const cells=[door,{x:door.x-1,y:door.y},{x:door.x+1,y:door.y},{x:area.x-1,y:area.y+area.h-1},{x:area.x+area.w,y:area.y+area.h-1}];
+    const cell=cells.find(c=>c.x>=0&&c.y>=0&&c.x<this.map.width&&c.y<this.map.height&&!this.map.blocked.some(p=>p.x===c.x&&p.y===c.y));
+    return cell?{site:s.site,cell,label:'Passeando no '+s.def.name.toLowerCase()}:undefined;
+  }
+  /** A stocked, open market anywhere on this map lifts everyone a little. */
+  private marketStocked(){return this.marketSites().some(s=>marketOpen(s.market,this.hour)
+    &&Object.values(this.store?.market?.[s.site]??{}).some(n=>n>0));}
+  /** Arrival at the market: one purchase at most, rechecked here so a shelf
+   * emptied by someone else on the way is a social stroll, never a charge.
+   * The purse pays the community till; the two never mix the other way. */
+  buyAtMarket(id:string,site:string):{bought:boolean;item?:string;price?:number;reason?:string}{
+    const found=this.marketOf(site),store=this.store,agent=this.sim.state().agents[id];
+    if(!found||!store||!agent)return {bought:false,reason:'sem-mercado'};
+    this.sim.setState(id,'mkt_day',String(this.changes.day));
+    const shelf=store.market?.[site]??{},purse=this.purseOf(id);
+    const taste=(item:string)=>({favorite:2,liked:1,neutral:0,disliked:-1})[tasteOf(this.likesOf(id),item)];
+    const hungry=1-(this.sim.condition(id)?.food??1);
+    const bagRoom=(item:string)=>(agent.inventory[item]??0)>0
+      ||Object.values(agent.inventory).filter(n=>n>0).length<BAG_SLOTS+this.sim.mods(id).bag;
+    const choices=marketChoices(found.market,shelf,purse,
+      {taste,hungry,share:PURSE_SHARE[this.purseProfileOf(id)],bagRoom});
+    const roll=new Random(this.changes.day*9176+Math.round(this.hour*4),'buy:'+id+':'+site).nextUint32()/4294967296;
+    const pr=pickMarket(choices,roll);
+    if(!pr){
+      const reason=!Object.values(shelf).some(n=>n>0)?'prateleira-vazia'
+        :!found.market.products.some(x=>(shelf[x.item]??0)>0&&x.price<=purse)?'sem-dinheiro':'sem-espaco-ou-gosto';
+      this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'resident',who:id,kind:'resident.market',
+        label:found.def.name,mapId:this.mapId,data:{site,bought:false,reason,purse}});
+      return {bought:false,reason};
+    }
+    const currency=this.marketCurrency(found.market);
+    this.purses[id]=purse-pr.price;
+    if(currency)store.money[currency]=(store.money[currency]??0)+pr.price;
+    if(shelf[pr.item]===1)delete shelf[pr.item];else shelf[pr.item]--;
+    const def=this.project.economy?.items.find(i=>i.id===pr.item);
+    if((pr.use==='eat'||pr.use==='drink')&&def?.eat&&!this.sim.eating(id)){
+      this.sim.changeItem(id,pr.item,1);this.sim.eat(id,pr.item,def.eat);
+    }else this.sim.changeItem(id,pr.item,1);
+    this.found('item:'+pr.item);
+    if(this.rules.needs)this.sim.feel(id,'cheer',80);
+    this.daily?.express(id,'🛍️ '+this.itemName(pr.item)+'!');
+    this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'resident',who:id,kind:'resident.market',
+      label:this.itemName(pr.item),mapId:this.mapId,data:{site,bought:true,item:pr.item,price:pr.price,use:pr.use,purse:this.purses[id]}});
+    return {bought:true,item:pr.item,price:pr.price};
+  }
   /** The player's own tools in the inventory worn enough to mend: past half of their life. */
   playerWorn():string[]{
     const rule=this.rules.wear,bag=this.store?.inventory;if(!rule||!bag)return [];
@@ -1181,7 +1285,8 @@ export class Game{
         const cell=cells.get(id);this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'resident',who:id,kind:'resident.produce',label:this.itemName(work.item),mapId:this.mapId,x:cell?.x,y:cell?.y,data:{item:work.item,count:work.count,...(work.uses?{uses:work.uses}:{})}});
         return true;},
       care:(id,kind)=>{const n=this.rules.needs;if(!n)return;const attr=kind==='meal'?n.food:n.energy,rule=this.rules.attributes.find(r=>r.id===attr);if(rule)this.sim.changeAttribute(id,attr,Math.ceil(rule.max/20),true);},
-      chatted:(a,b)=>this.chatted(a,b),sore:(a,b)=>this.friends[this.pairKey(a,b)]?.fight===this.changes.day};
+      chatted:(a,b)=>this.chatted(a,b),sore:(a,b)=>this.friends[this.pairKey(a,b)]?.fight===this.changes.day,
+      market:id=>this.marketSpot(id),bought:(id,site)=>{this.buyAtMarket(id,site);}};
     this.sim.day=this.changes.day;this.sim.asleep.clear();this.sim.cold.clear();
     // Who is free and has a gathering to be at leaves the routine for it.
     // Set free by the player counts as free here, even with tasks waiting.
@@ -1209,7 +1314,7 @@ export class Game{
         talent:working&&!!this.sim.talents[a.id]&&this.sim.doing.get(a.id)===this.sim.talents[a.id],
         wet:working&&exposed&&w.weather!=='clear',storm:w.weather==='storm',sheltered,byFire:daily.atFire(a.id),rain:rules.mood?.rain??-50,
         heatSun:exposed&&this.sim.heatExposed.has(a.id)&&!sheltered,
-        heat:rules.mood?.heat??(this.likesOf(a.id)?.climate==='calor'?50:this.likesOf(a.id)?.climate==='frio'?-75:-25),alone:this.aloneFor(a.id,next,w.actors.length),sad:this.isSad(a.id),decor:this.homeDecor(a.id)});
+        heat:rules.mood?.heat??(this.likesOf(a.id)?.climate==='calor'?50:this.likesOf(a.id)?.climate==='frio'?-75:-25),alone:this.aloneFor(a.id,next,w.actors.length),sad:this.isSad(a.id),decor:this.homeDecor(a.id),market:marketMood(this.marketStocked(),states.mkt_day===String(w.day))});
       for(const [k,v] of Object.entries(next))if(states[k]!==v)this.sim.setState(a.id,k,v);
       this.sim.moodShift.set(a.id,{shift:mood.shift,causes:mood.causes});
       const value=this.sim.moodNow(a.id),before=this.moods.get(a.id),says=rules.mood?.says??{};

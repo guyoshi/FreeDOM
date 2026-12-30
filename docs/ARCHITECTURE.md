@@ -41,6 +41,7 @@ A CLI é o primeiro acesso da IA. MCP futuro apenas expõe as mesmas funções, 
 | Log da run (IA/jogabilidade) | docs/RUN_LOG.md, packages/core/run-log.ts |
 | Primeiros passos orgânicos | docs/FIRST_STEPS.md, packages/core/first-steps.ts |
 | Rotinas diárias e bloco produtivo | docs/DAILY_ROUTINES.md, packages/core/daily.ts |
+| Mercado dos moradores | docs/MARKET.md, packages/core/market.ts |
 | Habilidades permanentes (níveis 2 e 4) | docs/ABILITIES.md, packages/core/abilities.ts |
 | Clima, estações e onda de calor | docs/WEATHER.md, packages/core/weather.ts |
 | Fotos do mapa e miniatura do save | docs/CAPTURE.md, packages/runtime-phaser/capture-frame.ts |

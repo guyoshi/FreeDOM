@@ -1079,7 +1079,7 @@ export function simView(app:App):Node[]{
     if(site){
       const at=g.buildSites().find(s=>s.id===site);if(!at?.done)return '🔨 Construir';
       const uses=g.actionsAt('tag-p-'+site);
-      return at.building.recycle?'♻️ Reciclar':uses.some(a=>a.recipe)?station(uses).glyph+' '+station(uses).verb:'';
+      return at.building.market?'🛍️ '+at.building.name:at.building.recycle?'♻️ Reciclar':uses.some(a=>a.recipe)?station(uses).glyph+' '+station(uses).verb:'';
     }
     const placed=g.placementAt(p);
     if(placed)return g.placementActions(placed.id).some(a=>a.recipe)?station(g.placementActions(placed.id)).glyph+' '+station(g.placementActions(placed.id)).verb:g.placementActions(placed.id).map(a=>a.label).join(' · ')||(g.placementStatus(placed.id)??'');
@@ -1272,6 +1272,7 @@ export function simView(app:App):Node[]{
   /** A finished bench, kiln or recycling centre was clicked: true when there was something to do there. */
   const useBuilding=(site:string,at:ReturnType<Game['buildSites']>[number],cell:Point,who:string):boolean=>{
     const g=game!,id='tag-p-'+site,uses=g.actionsAt(id);if(!hud)return false;
+    if(at.building.market){release();hud.show('market',site);return true;}
     if(at.building.recycle){
       // A resident with rubbish in the bag takes it there; otherwise the player opens it.
       const leave=uses.find(a=>!a.recipe);
@@ -1498,6 +1499,9 @@ export function simView(app:App):Node[]{
       tools:Object.values(doc.rules.tools??{}),
       eat:(id,item)=>game!.eat(id,item),
       recycling:{view:site=>game!.recyclingView(site),put:(site,item,count)=>{game!.recycleItem(site,item,count);sounds.play('colocar');update();}},
+      market:{view:site=>game!.marketView(site),
+        stock:(site,item,count)=>{game!.stockMarket(site,item,count);sounds.play('colocar');update();},
+        unstock:(site,item,count)=>{game!.unstockMarket(site,item,count);sounds.play('colocar');update();}},
       transfer:(from,moves)=>game!.transferItems(from,moves),sell:(from,item,count)=>game!.sellItem(from,item,count),shopRoom:item=>game!.shopRoom(item),shopNow:shop=>game!.shopNow(shop),milestones:{view:()=>game!.milestoneView(),open:all=>game!.openEverything(all),seen:()=>game!.seenMilestone(),hint:()=>game!.firstStepHint(),note:id=>game!.noteFirstStep(id as never)},recipes:recipeBook,collection:collectionBook,collectionStamp:()=>game!.collectionStamp,bottleMap:()=>game!.bottleState.map&&!game!.bottleState.map.open?showMap:undefined,shelf:{offers:()=>game!.shelfOffers(hasArt),buy:id=>{const told=game!.buyShelf(id,hasArt);sounds.play('coletar');update();
         if(told.map)showMap();else if(told.recipe)hud!.story({type:'letter',text:'Uma receita secreta, guardada entre duas conchas.',learned:game!.rules.pot?.recipes.find(r=>r.id===told.recipe)?.label});}},
       money:(currency,delta)=>{const own=picked&&delta>0;picked=false;sounds.play(own?'concha-pegar':`${currency==='shells'?'concha':'moeda'}-${delta>0?'ganha':'gasta'}`);},

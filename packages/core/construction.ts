@@ -4,6 +4,7 @@ import * as z from 'zod';
 import {HOUSE_SOLID,solidDecor} from './houses.ts';
 import type {Houses,Item} from './houses.ts';
 import type {Point,Scene} from './model.ts';
+import {marketSchema} from './market.ts';
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/),int=z.number().int();
 export const buildingSchema=z.strictObject({
   id,name:z.string().min(1).max(40),icon:z.string().min(1).max(8),
@@ -38,6 +39,8 @@ export const buildingSchema=z.strictObject({
       /** Only the player puts it in; a resident sent there keeps it. */ byHand:z.literal(true).optional()})).min(1).max(100)
   }).optional(),
   /** A resident's house: drawn from its own choices, with a yard around it. */
+  /** A market residents shop at for themselves, stocked by the player (docs/MARKET.md). */
+  market:marketSchema.optional(),
   house:z.literal(true).optional(),
   /** A one-resident shelter (a tent): its owner goes in through the front to rest; `inside` is the picture shown when clicked. Not offered in the build menu. */
   shelter:z.strictObject({inside:z.string().startsWith('data:image/png;base64,').max(200000),/** How it is to sleep in, as in the rules' beds. */ comfort:z.number().int().min(-1000).max(1000).optional()}).optional()

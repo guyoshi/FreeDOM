@@ -3,6 +3,7 @@
 import {buildingSchema} from './construction.ts';
 import * as z from 'zod';
 import {placementSchema} from './placements.ts';
+import {marketStockSchema} from './market.ts';
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/),amount=z.number().int().min(0).max(999999);
 const counts=z.record(id,amount);
 export const containerSchema=z.strictObject({slots:z.number().int().min(1).max(999),start:counts.optional()});
@@ -66,6 +67,8 @@ export const storeSchema=z.strictObject({money:counts,inventory:counts,warehouse
   /** What the shop already bought on this day. */
   today:z.strictObject({day:z.number().int(),spent:z.number().int().min(0),sold:counts}).optional(),
   /** Kinds already caught once, so their first-time reward is not paid again. */ caught:z.array(id).optional(),
+  /** What is on each market's shelf, by building site (docs/MARKET.md). */
+  market:marketStockSchema.optional(),
   upgrades:counts.optional(),/** Week each once-a-week offer was last bought. */ weekly:counts.optional(),/** The day the rain bell brings rain. */ rainDay:z.number().int().optional()});
 export type Store=z.infer<typeof storeSchema>;
 export const newStore=(e:Economy):Store=>({money:Object.fromEntries(e.currencies.map(c=>[c.id,c.initial])),
