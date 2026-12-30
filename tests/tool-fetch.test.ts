@@ -19,6 +19,14 @@ const store=(count:number,...spots:{x:number;y:number;w:number;h:number}[])=>{
 const mine=(s:Simulation)=>s.order({kind:'interact',agentId:'ana',objectId:'pedra',interaction:'mine',priority:100});
 const run=(s:Simulation,n:number)=>Array.from({length:n},()=>s.tick()).flat();
 
+test('with a better tool in the bag the better one is used, with its own uses',()=>{
+  const r=rules() as any;r.wear={uses:60,pace:50,repair:{item:'madeira',count:1}};r.toolLevels={mine:[{item:'picareta-ferro',uses:3}]};
+  const s=new Simulation(project(),r,undefined);s.changeItem('ana','picareta',1);s.changeItem('ana','picareta-ferro',1);
+  mine(s);run(s,40);
+  assert.equal(s.state().orders[0].status,'done');
+  assert.equal(s.state().agents.ana.wear?.['picareta-ferro']??0,1);
+  assert.equal(s.state().agents.ana.wear?.['picareta']??0,0);
+});
 test('fetches the tool from the nearest warehouse and does the task',()=>{
   const {items,stock}=store(1,{x:11,y:0,w:1,h:1},{x:7,y:0,w:1,h:1}),s=new Simulation(project(),rules(),undefined,stock);
   mine(s);let far=0;

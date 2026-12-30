@@ -53,6 +53,8 @@ export const rulesSchema=z.strictObject({
   pot:potSchema.optional(),
   /** Item a character must carry in its own bag to do an interaction (by interaction id; fishing is "pescar"). */
   tools:z.record(id,id).optional(),
+  /** Higher steps of a tool by work, rising above the basic one in `tools`: the item, how fast it works, how many uses it lasts and what mending it asks for. Absent values come from `rules.wear`. */
+  toolLevels:z.record(id,z.array(z.strictObject({item:id,speed:int.min(1).max(500).optional(),uses:int.min(1).max(100000).optional(),repair:stack.extend({coins:int.min(0).max(100000).optional()}).optional()})).min(1).max(8)).optional(),
   /** Tools wear out slowly and never break: after `uses` jobs the work goes at `pace` percent until mended for `repair` each. */
   wear:z.strictObject({uses:int.min(1).max(100000),pace:int.min(10).max(100),repair:stack.extend({coins:int.min(0).max(100000).optional()})}).optional(),
   /** Weighted species per cast; absent retains the original generic catch. */
@@ -101,5 +103,12 @@ export const rulesSchema=z.strictObject({
   }
 });
 export type Rules=z.infer<typeof rulesSchema>;
+/** One step of a tool: the item, plus how fast it works, how many uses it lasts and what mending it asks for; absent values come from `rules.wear`. */
+export type ToolStep={item:string;speed?:number;uses?:number;repair?:{item:string;count:number;coins?:number}};
+/** All steps of a work's tool, from the basic one (in `tools`) up; without extra levels it is just the basic tool. */
+export const toolSteps=(rules:Rules,interaction:string):ToolStep[]=>{
+  const basic=rules.tools?.[interaction],extra=rules.toolLevels?.[interaction]??[];
+  return basic?[{item:basic},...extra]:[...extra];
+};
 export type Waters=z.infer<typeof watersSchema>;
 export type Interaction=z.infer<typeof interactionSchema>;

@@ -18,7 +18,7 @@ import {findPath} from './pathfinding.ts';
 import {collisionOf,blockedKeys} from './collision.ts';
 import {footBox} from './movement.ts';
 import type {Collision} from './collision.ts';
-import {rulesSchema} from './rules.ts';
+import {rulesSchema,toolSteps} from './rules.ts';
 import {interactionOf,mixItems} from './pot.ts';
 import type {Worth} from './pot.ts';
 import type {Rules,Interaction} from './rules.ts';
@@ -459,17 +459,25 @@ export class Simulation{
     return Math.floor((tick+1)*rate)>Math.floor(tick*rate);
   }
   /** The tool this work needs and the character does not carry. The shared stock does not count. */
-  private lacksTool(a:Agent,interaction:string){const tool=this.rules.tools?.[interaction];return tool&&!a.inventory[tool]?tool:undefined;}
+  /** All steps of a work's tool (basic first); empty when the work needs no tool. */
+  private stepsOf(interaction:string){return toolSteps(this.rules,interaction);}
+  /** The best step this character carries for the work: the highest one present in its bag. */
+  private bestStep(a:Agent,interaction:string){const steps=this.stepsOf(interaction);for(let i=steps.length-1;i>=0;i--)if(a.inventory[steps[i].item])return steps[i];return undefined;}
+  /** The step of a tool item (for its uses and repair cost). */
+  private stepOf(item:string){for(const inter of Object.keys(this.rules.tools??{})){const s=this.stepsOf(inter).find(x=>x.item===item);if(s)return s;}return undefined;}
+  private lacksTool(a:Agent,interaction:string){const steps=this.stepsOf(interaction);return steps.length&&!this.bestStep(a,interaction)?steps[0].item:undefined;}
   private toolUse(id:string,a:Agent,interaction:string,events:SimEvent[]){
-    const rule=this.rules.wear,tool=this.rules.tools?.[interaction];if(!rule||!tool||!a.inventory[tool])return;
-    const before=a.wear?.[tool]??0;if(before>=rule.uses)return;
-    (a.wear??={})[tool]=before+1;
-    if(before+1===rule.uses)events.push({type:'tool.worn',entityId:id,item:tool});
+    const rule=this.rules.wear,step=this.bestStep(a,interaction);if(!rule||!step)return;
+    const uses=step.uses??rule.uses,before=a.wear?.[step.item]??0;if(before>=uses)return;
+    (a.wear??={})[step.item]=before+1;
+    if(before+1===uses)events.push({type:'tool.worn',entityId:id,item:step.item});
   }
   /** Wear of each tool a character carries, from 0 (new) to 1 (worn out). */
   wearOf(id:string):Record<string,number>{
     const a=this.agents[id],rule=this.rules.wear;if(!a||!rule)return {};
-    return Object.fromEntries([...new Set(Object.values(this.rules.tools??{}))].filter(t=>a.inventory[t]).map(t=>[t,(a.wear?.[t]??0)/rule.uses]));
+    const out:Record<string,number>={};
+    for(const inter of Object.keys(this.rules.tools??{}))for(const s of this.stepsOf(inter))if(a.inventory[s.item]&&out[s.item]===undefined)out[s.item]=(a.wear?.[s.item]??0)/(s.uses??rule.uses);
+    return out;
   }
   /** The worn tools this character could have mended now. */
   mendable(id:string){const a=this.agents[id];return a?this.toMend(a):[];}
@@ -477,11 +485,20 @@ export class Simulation{
   wearCounts(id:string):Record<string,number>{return {...(this.agents[id]?.wear??{})};}
   /** Mends the given tools of a character at once: their wear goes back to new. */
   mendTools(id:string,tools:readonly string[]){const a=this.agents[id];if(a?.wear)for(const t of tools)delete a.wear[t];}
-  private worn(a:Agent,interaction:string){const rule=this.rules.wear,tool=this.rules.tools?.[interaction];return !!rule&&!!tool&&(a.wear?.[tool]??0)>=rule.uses;}
+  private worn(a:Agent,interaction:string){const rule=this.rules.wear,step=this.bestStep(a,interaction);return !!rule&&!!step&&(a.wear?.[step.item]??0)>=(step.uses??rule.uses);}
   /** Tools worth mending: past half of their life. */
-  private toMend(a:Agent){const rule=this.rules.wear;return rule?[...new Set(Object.values(this.rules.tools??{}))].filter(t=>a.inventory[t]&&(a.wear?.[t]??0)*2>=rule.uses):[];}
+  private toMend(a:Agent){const rule=this.rules.wear;if(!rule)return [];
+    const out=new Set<string>();
+    for(const inter of Object.keys(this.rules.tools??{}))for(const s of this.stepsOf(inter))if(a.inventory[s.item]&&(a.wear?.[s.item]??0)*2>=(s.uses??rule.uses))out.add(s.item);
+    return [...out];
+  }
   /** What this action takes from this character; mending costs as much as there is to mend. */
-  private costOf(a:Agent,i:Interaction){const n=i.repairs?this.toMend(a).length:0;return n?[...i.requires,{item:this.rules.wear!.repair.item,count:n*this.rules.wear!.repair.count}]:i.requires;}
+  private costOf(a:Agent,i:Interaction){
+    if(!i.repairs)return i.requires;
+    const rule=this.rules.wear!,cost:Record<string,number>={};
+    for(const t of this.toMend(a)){const rep=this.stepOf(t)?.repair,item=rep?.item??rule.repair.item,count=rep?.count??rule.repair.count;cost[item]=(cost[item]??0)+count;}
+    return [...i.requires,...Object.entries(cost).map(([item,count])=>({item,count}))];
+  }
   private toolOf(o:Order){return o.input.kind==='fish'?'pescar':o.input.kind==='interact'?o.input.interaction:'';}
   /** The tool, or for a recipe the ingredients, that keep this order from being done right now. */
   private needsOf(a:Agent,o:Order):{item:string;count:number}[]{
@@ -501,7 +518,7 @@ export class Simulation{
     close(o,'failed','espera esgotada');
   }
   /** Coins a mending asks for: per tool mended, when the game's wear says so. */
-  private mendCoins(a:Agent,i:Interaction){const c=this.rules.wear?.repair.coins??0;return c&&i.repairs?c*this.toMend(a).length:0;}
+  private mendCoins(a:Agent,i:Interaction){const rule=this.rules.wear;if(!rule||!i.repairs)return 0;let coins=0;for(const t of this.toMend(a))coins+=this.stepOf(t)?.repair?.coins??rule.repair.coins??0;return coins;}
   private has(a:Agent,i:Interaction){const coins=this.mendCoins(a,i);return this.costOf(a,i).every(r=>(a.inventory[r.item]??0)+(i.recipe?0:this.stock?.count(r.item)??0)>=r.count)&&(!coins||(this.wallet?.coins()??0)>=coins);}
   /** Goes to the nearest thing that gives food for free: ripe fruit, a bush, a ready crop. The snack follows. */
   private forage(agentId:string,a:Agent,from:Point,food:string){
@@ -681,7 +698,8 @@ export class Simulation{
     if(trade)this.doing.set(o.assignee!,trade.id);
     // Tired or hungry: half the pace.
     const mods=abilityMods(agent.train),pace=Math.round(10*paceOf(level))+(trade?(mods.pace[trade.id]??0)+(mods.pace['*']??0):0)+(need&&trustOf(agent.attributes)>=800?2:0)+(need&&this.moodNow(o.assignee!)>=CONTENT?1:0)+(need?this.hourPace.get(o.assignee!)??0:0);
-    const rate=Math.max(1,Math.round((this.worn(agent,action.id)?Math.ceil(pace*this.rules.wear!.pace/100):pace)*(this.heatExposed.has(o.assignee!)?HEAT_WORK:1)));
+    const step=this.bestStep(agent,action.id),faster=step?.speed?pace*step.speed/100:pace;
+    const rate=Math.max(1,Math.round((this.worn(agent,action.id)?Math.ceil(faster*this.rules.wear!.pace/100):faster)*(this.heatExposed.has(o.assignee!)?HEAT_WORK:1)));
     o.progress+=this.slow(agent)?Math.ceil(rate/2):rate;
     if(o.progress<action.work*10)return;
     for(const r of this.costOf(agent,action)){
