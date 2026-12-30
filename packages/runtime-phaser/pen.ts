@@ -20,7 +20,7 @@ export function canvasPen(g:CanvasRenderingContext2D):Pen{
   const path=(points:readonly (readonly [number,number])[])=>{g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));};
   return {
     dot(x,y,r,color,alpha=1){g.globalAlpha=clamp(alpha);g.fillStyle=color;g.fillRect(x-r,y-r,r*2,r*2);},
-    glow(x,y,r,color,alpha=1){const light=g.createRadialGradient(x,y,0,x,y,r);light.addColorStop(0,color.slice(0,7));light.addColorStop(1,color.slice(0,7)+'00');g.globalAlpha=clamp(alpha);g.fillStyle=light;g.fillRect(x-r,y-r,r*2,r*2);},
+    glow(x,y,r,color,alpha=1){const light=g.createRadialGradient(x,y,0,x,y,r);light.addColorStop(0,color.slice(0,7));light.addColorStop(.22,color.slice(0,7)+'8c');light.addColorStop(.55,color.slice(0,7)+'2e');light.addColorStop(1,color.slice(0,7)+'00');g.globalAlpha=clamp(alpha);g.fillStyle=light;g.fillRect(x-r,y-r,r*2,r*2);},
     oval(x,y,rx,ry,turn,color,alpha=1){g.globalAlpha=clamp(alpha);g.fillStyle=color;g.beginPath();g.ellipse(x,y,Math.max(0,rx),Math.max(0,ry),turn,0,Math.PI*2);g.fill();},
     ring(x,y,rx,ry,color,width,alpha=1){g.globalAlpha=clamp(alpha);g.strokeStyle=color;g.lineWidth=width;g.beginPath();g.ellipse(x,y,Math.max(0,rx),Math.max(0,ry),0,0,Math.PI*2);g.stroke();},
     line(points,color,width,alpha=1){g.globalAlpha=clamp(alpha);g.strokeStyle=color;g.lineWidth=width;g.lineCap='round';g.lineJoin='round';path(points);g.stroke();},

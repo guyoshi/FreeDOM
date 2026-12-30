@@ -13,7 +13,7 @@ export function stagePen(scene:Phaser.Scene,depth:number,texture:(picture:Pictur
   };
   if(!scene.textures.exists('soft-light')){
     const c=scene.textures.createCanvas('soft-light',64,64)!,light=c.context.createRadialGradient(32,32,0,32,32,32);
-    light.addColorStop(0,'#ffffffff');light.addColorStop(1,'#ffffff00');c.context.fillStyle=light;c.context.fillRect(0,0,64,64);c.refresh();
+    light.addColorStop(0,'#ffffffff');light.addColorStop(.22,'#ffffff8c');light.addColorStop(.55,'#ffffff2e');light.addColorStop(1,'#ffffff00');c.context.fillStyle=light;c.context.fillRect(0,0,64,64);c.refresh();
   }
   const glows=pool(()=>scene.add.image(0,0,'soft-light').setDepth(depth+.1).setBlendMode(Phaser.BlendModes.ADD));
   const images=pool(()=>scene.add.image(0,0,'soft-light').setDepth(depth+.3));
