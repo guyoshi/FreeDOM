@@ -55,7 +55,7 @@ export type HudHost={
   /** Residents' houses: what each one looks like and holds. */
   houses?:HouseHost;
   /** A tent or other one-resident shelter: its picture inside. */
-  shelter?:(id:string)=>{name:string;inside:string;owner?:string}|undefined;
+  shelter?:(id:string)=>{name:string;inside:string;owner?:string;occupants?:{name:string;portrait?:string;sprite?:{image:string;width:number;height:number;frame:{x:number;y:number;w:number;h:number};flip?:boolean}}[]}|undefined;
   /** The camera going along with one resident, switched on their card. */
   follow?:{on:(id:string)=>boolean;toggle:(id:string)=>void};
   /** A window opened or closed. */
@@ -522,7 +522,17 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   // Opened by clicking a free bench with nobody picked; the most tired come first.
   const shelterView=()=>{const s=host.shelter?.(person);
     // Small in the middle of the dark, at a size the picture stays sharp at.
-    const box=windowBox(s?.name??'Abrigo',div('gh-col gh-shelter',...(s?[el('img',{src:s.inside,alt:'Interior: '+s.name,className:'gh-shelter-pic'}),
+    // Whoever is really inside stands in the picture; leaving takes them out
+    // on the next render, back to the world outside.
+    const occupant=(o:NonNullable<NonNullable<typeof s>['occupants']>[number],i:number,all:number)=>{
+      const left=`calc(50% + ${(i-(all-1)/2)*76}px)`;
+      if(o.sprite){const f=o.sprite.frame,h=132,w=Math.max(44,Math.round(h*f.w/f.h)),k=h/f.h;
+        return el('div',{className:'gh-shelter-occupant',title:o.name,role:'img','aria-label':o.name,style:`left:${left};width:${w}px;height:${h}px;background-image:url(${o.sprite.image});background-size:${o.sprite.width*k}px ${o.sprite.height*k}px;background-position:${-f.x*k}px ${-f.y*k}px;transform:translateX(-50%)${o.sprite.flip?' scaleX(-1)':''}`});}
+      return o.portrait?el('img',{src:o.portrait,alt:o.name,title:o.name,className:'gh-shelter-occupant portrait',style:`left:${left}`})
+        :el('span',{className:'gh-shelter-occupant name',style:`left:${left}`},o.name);
+    };
+    const box=windowBox(s?.name??'Abrigo',div('gh-col gh-shelter',...(s?[div('gh-shelter-stage',el('img',{src:s.inside,alt:'Interior: '+s.name,className:'gh-shelter-pic'}),
+        ...(s.occupants??[]).map((o,i,all)=>occupant(o,i,all.length))),
       el('p',{style:'text-align:center;margin:0'},s.owner?'Abrigo de '+s.owner:'Sem morador')]:[])));
     box.classList.add('gh-interior','gh-shelterwin');return box;};
   const rest=()=>windowBox(restText.title,
