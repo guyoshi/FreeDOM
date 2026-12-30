@@ -893,9 +893,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     builder?.frame(!!screen);bars.hidden=!!builder?.active()||!!decorating||screen==='shelter';if(builder?.active())card.hidden=true;
     const selected=host.selected(),at=selected&&!card.hidden?host.anchor(selected):undefined;
     if(at){
-        const x=(at.x+at.cell)/scale+44,y=at.y/scale-70,width=268;
-        card.style.left=Math.max(12,x+width>w/scale-12?at.x/scale-width-44:x)+'px';
-        card.style.top=Math.max(84,Math.min(h/scale-320,y))+'px';
+        // Measure the real card: it grew taller than the old fixed 320 guess, so
+        // clamping by that guess pushed its bottom buttons off the screen.
+        // Keep the whole card on stage, above the bottom HUD row (78px + margin).
+        const x=(at.x+at.cell)/scale+44,y=at.y/scale-70,width=card.offsetWidth||300,height=card.offsetHeight||320;
+        const stageW=w/scale,stageH=h/scale;
+        card.style.left=Math.min(Math.max(12,x+width>stageW-12?at.x/scale-width-44:x),Math.max(12,stageW-width-12))+'px';
+        card.style.top=Math.min(Math.max(84,y),Math.max(84,stageH-90-height))+'px';
     }
   };
   // Controller and arrows: jump to the nearest button in that direction.

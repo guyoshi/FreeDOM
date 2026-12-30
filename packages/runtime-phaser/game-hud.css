@@ -418,7 +418,7 @@ body .gh .gh-confirm.gh-confirm.at{left:0;bottom:auto;transform:none;gap:8px;pad
 
 .gh-fly-coin{position:absolute;z-index:95;pointer-events:none}
 .gh .gh-rename.gh-following{background:var(--gk-accent)}
-.gh-card{width:300px}
+.gh-card{width:300px;box-sizing:border-box;z-index:56;max-height:calc(100% - 174px);overflow-y:auto;scrollbar-width:none}.gh-card::-webkit-scrollbar{display:none}
 .gh-cardhead{display:flex;gap:8px;align-items:center}
 .gh-cardface{position:relative;flex:none;display:flex}
 .gh-alert-badge{position:absolute;right:-4px;top:-4px;width:20px;height:20px;border-radius:50%;background:#e7433a;color:#fff;border:2px solid var(--gk-ink);display:flex;align-items:center;justify-content:center;font:800 14px Nunito,sans-serif}
