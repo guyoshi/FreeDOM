@@ -36,3 +36,7 @@ export function skyColor(hour:number,weather:Sky='clear',sun?:SunHours){
   const c='#'+[1,3,5].map(k=>{const v=parseInt(daylight(hour,sun).slice(k,k+2),16);return Math.round(v+(255-v)*.2).toString(16).padStart(2,'0');}).join(''),tint=tints[weather];
   return '#'+[1,3,5].map((k,i)=>Math.round(parseInt(c.slice(k,k+2),16)*tint[i]).toString(16).padStart(2,'0')).join('');
 }
+
+/** Puddle cells are stable by place: the same low spots fill every rain. Shared by the
+ * world drawing (rings only there and on open water) and the wet footstep sound. */
+export const puddleCell=(x:number,y:number)=>{const n=Math.sin(x*127.1+y*311.7+41*74.7)*43758.5453;return n-Math.floor(n)<.02;};

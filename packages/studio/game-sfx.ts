@@ -4,6 +4,7 @@ import {loadAudioPrefs} from '../core/audio-prefs.ts';
 import {sfxEnabled} from './sfx.ts';
 import {rumble} from '../runtime-phaser/rumble.ts';
 import {mediaUrl} from '../runtime-phaser/game-media.ts';
+import {PASSO_AGUA} from './passo-agua.ts';
 
 const file=(name:string)=>'audio/jogo/'+name+'.wav';
 export const GAME_SOUNDS={
@@ -12,7 +13,9 @@ export const GAME_SOUNDS={
   'por-caminho':{src:file('por-caminho'),volume:.6},'por-grama':{src:file('por-grama'),volume:.55},
   // Footsteps stay quiet: they are scaled again by how close the camera is.
   'passo-terra':{src:file('passo-terra'),volume:.3},'passo-grama':{src:file('passo-grama'),volume:.26},'passo-grama-alta':{src:file('passo-grama-alta'),volume:.26},
-  'passo-areia':{src:file('passo-areia'),volume:.26},'passo-madeira':{src:file('passo-madeira'),volume:.32},clique:{src:'audio/clique.ogg',volume:.5},
+  'passo-areia':{src:file('passo-areia'),volume:.26},'passo-madeira':{src:file('passo-madeira'),volume:.32},
+  // Real CC0 recording (Breviceps, Freesound 450621), kept very low: a wet foot, not a splash.
+  'passo-agua':{src:PASSO_AGUA,volume:.12},clique:{src:'audio/clique.ogg',volume:.5},
   machado:{src:file('machado'),volume:.7},picareta:{src:file('picareta'),volume:.55},enxada:{src:file('enxada'),volume:.65},
   regar:{src:file('regar'),volume:.45},martelo:{src:file('martelo'),volume:.6},cozinhar:{src:'audio/jogo/cozinhar.wav',volume:.6},comer:{src:'audio/jogo/comer.wav',volume:.6},trabalho:{src:file('trabalho'),volume:.4},
   'arvore-cai':{src:file('arvore-cai'),volume:.8},lancar:{src:file('lancar'),volume:.55},puxar:{src:file('puxar'),volume:.6},
@@ -51,7 +54,7 @@ export function createGameSfx(){
     /** Call while the game runs: who is working, and what each fishing character is doing. */
     work(id:string,interaction:string){play(interaction.startsWith('receita-')?'cozinhar':WORK_SOUNDS[interaction]??'trabalho',STROKE,'work:'+id);},
     /** One footstep of a walking resident; `level` 0..1 is how close the player is looking. */
-    step(id:string,surface:'terra'|'grama'|'grama-alta'|'areia'|'madeira',level:number){if(level>.02)play(('passo-'+surface) as GameSound,300,'step:'+id,Math.min(1,level));},
+    step(id:string,surface:'terra'|'grama'|'grama-alta'|'areia'|'madeira'|'agua',level:number){if(level>.02)play(('passo-'+surface) as GameSound,300,'step:'+id,Math.min(1,level));},
     eat(id:string){play('comer',500,'eat:'+id);},
     fishing(id:string,phase:string|undefined){
       if(phases.get(id)===phase)return;

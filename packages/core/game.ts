@@ -30,7 +30,7 @@ import {collisionOf} from './collision.ts';
 import {fogGrid,fogStateSchema,inFog} from './fog.ts';
 import type {FogArea,FogState} from './fog.ts';
 import type {Collision} from './collision.ts';
-import {weatherAt,cloudyAt,weatherPeriodHours,isNight} from './weather.ts';
+import {weatherAt,cloudyAt,weatherPeriodHours,isNight,puddleCell} from './weather.ts';
 import {CONTENT,UPSET,bedShift,stepMood} from './mood.ts';
 import {dateOf} from './calendar.ts';
 import type {GameDate} from './calendar.ts';
@@ -74,7 +74,7 @@ import type {ParallelPage} from './parallel.ts';
 import type {EventState,EventValue} from './events.ts';
 import {think,newMind,ticksPerStep,behaviorNames} from './behavior.ts';
 import {RunLog} from './run-log.ts';
-import {firstStepsStateSchema,learnFirstStep,newFirstSteps,nextFirstStep,type FirstStep,type FirstStepsState} from './first-steps.ts';
+import {firstStepsStateSchema,learnFirstStep,newFirstSteps,nextFirstStep,requestsIntroduced,type FirstStep,type FirstStepsState} from './first-steps.ts';
 import type {Mind,Behavior} from './behavior.ts';
 export type Direction='up'|'down'|'left'|'right';
 const delta:Record<Direction,Point>={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
@@ -655,6 +655,7 @@ export class Game{
   }
   /** What a resident is asking for right now. */
   request(id:string){
+    if(this.firstStepsOn&&!requestsIntroduced(this.firstSteps))return;
     const text=this.sim.statesOf(id)?.r;if(!text||!this.store)return;
     const [item,count,money,prize,prizes]=text.split('|'),have=(this.store.inventory[item]??0)+(this.store.warehouse[item]??0);
     return {item,count:Number(count),money:Number(money),prize:prize||undefined,prizeCount:Number(prizes),have};
@@ -693,7 +694,7 @@ export class Game{
   }
   /** One new request a day on the island, three open at most. */
   private ask(w:DailyWorld){
-    const lists=this.project.daily?.requests;if(!lists||!this.store||w.hour<8)return;
+    const lists=this.project.daily?.requests;if(!lists||!this.store||w.hour<8||this.firstStepsOn&&!requestsIntroduced(this.firstSteps))return;
     const all=w.actors.map(a=>({a,s:this.sim.statesOf(a.id)??{},list:lists[a.who]??[]}));
     if(all.some(x=>x.s.r_made===String(w.day))||all.filter(x=>x.s.r).length>=3)return;
     const open=all.filter(x=>x.list.length&&!x.s.r&&Number(x.s.r_next??0)<=w.day&&!this.daily!.view(x.a.id)?.asleep);if(!open.length)return;
@@ -2558,9 +2559,10 @@ export class Game{
   private covered(at:Point){const map=this.map;return !!this.project.economy?.groundClearing?.materials.includes(map.overlays?.[at.y*map.width+at.x]??'');}
   /** Nothing is dug where a path runs, painted by cells or drawn as a curve. */
   /** What a foot lands on in this cell. */
-  surfaceAt(at:Point):'terra'|'grama'|'grama-alta'|'areia'|'madeira'{
+  surfaceAt(at:Point):'terra'|'grama'|'grama-alta'|'areia'|'madeira'|'agua'{
     const map=this.map,i=at.y*map.width+at.x,over=map.overlays?.[i];
     if(this.material(over)?.deck)return 'madeira';
+    if(this.inShallows(at)||/:(agua|rio|mar|lago|water|poca|poça)$/.test(map.materials?.[i]??'')||this.weather!=='clear'&&puddleCell(at.x,at.y)&&/:(grama|grama-clara|musgo-escuro|terra|terra-agulhas|cascalho)$/.test(map.materials?.[i]??''))return 'agua';
     if(this.onPath(at))return 'terra';
     if(over?.endsWith(':grama-alta'))return 'grama-alta';
     const ground=map.materials?.[i]??'';

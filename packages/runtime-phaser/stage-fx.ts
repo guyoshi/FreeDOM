@@ -41,11 +41,11 @@ export function stagePen(scene:Phaser.Scene,depth:number,texture:(picture:Pictur
 
 /** `sky` is how much the rain itself darkens the screen (0 when the world is already tinted). */
 export type RainState={intensity:number;storm:boolean;sky:number;reduced:boolean;paused:boolean};
-/** Screen space above the map: it does not move with the camera. */
+/** Screen space above the map: it does not move with the camera. Rain marks are not
+ * drawn here: rings belong only on water and puddles, in the world layer (particles). */
 export class SkyScene extends Phaser.Scene{
   private sources=new Map<object,RainState>();
   private drops?:Phaser.GameObjects.Particles.ParticleEmitter;
-  private splashes?:Phaser.GameObjects.Particles.ParticleEmitter;
   private dark?:Phaser.GameObjects.Rectangle;
   private light?:Phaser.GameObjects.Rectangle;
   /** Mist of an overcast sky: a pale veil and a few wide clouds drifting across. */
@@ -56,13 +56,10 @@ export class SkyScene extends Phaser.Scene{
   create(){
     const art=(key:string,w:number,h:number,draw:(g:CanvasRenderingContext2D)=>void)=>{const c=this.textures.createCanvas(key,w,h)!;draw(c.context);c.refresh();};
     art('rain-drop',8,28,g=>{g.strokeStyle='#bed7ff';g.lineWidth=1.8;g.beginPath();g.moveTo(6,1);g.lineTo(2,27);g.stroke();});
-    art('rain-splash',24,10,g=>{g.strokeStyle='#cfe4ff';g.lineWidth=1.5;g.beginPath();g.ellipse(12,5,10,3.5,0,0,Math.PI*2);g.stroke();});
     this.dark=this.add.rectangle(0,0,10,10,0x131b30,0).setOrigin(0,0);
     const across={onEmit:()=>Math.random()*this.scale.width*1.15};
     this.drops=this.add.particles(0,0,'rain-drop',{x:across,y:-30,speedY:{min:750,max:1150},speedX:{min:-170,max:-120},
       lifespan:{onEmit:()=>(this.scale.height+60)/900*1000},alpha:.65,frequency:30,quantity:0,emitting:false});
-    this.splashes=this.add.particles(0,0,'rain-splash',{x:across,y:{onEmit:()=>Math.random()*this.scale.height},
-      lifespan:260,scale:{start:.2,end:1},alpha:{start:.6,end:0},frequency:30,quantity:0,emitting:false});
     this.light=this.add.rectangle(0,0,10,10,0xeef3ff,0).setOrigin(0,0).setDepth(2);
     fogArt(this);
     this.veil=this.add.rectangle(0,0,10,10,0xdbe2ec,0).setOrigin(0,0);
@@ -85,7 +82,7 @@ export class SkyScene extends Phaser.Scene{
   rain(source:object,state?:RainState){
     if(state&&state.intensity>0){this.sources.set(source,state);return;}
     // Taken away before it had faded: a cut, so the drops already falling go too.
-    if(this.sources.delete(source)&&!state&&!this.sources.size)for(const e of [this.drops,this.splashes])e?.stop().killAll();
+    if(this.sources.delete(source)&&!state&&!this.sources.size)this.drops?.stop().killAll();
   }
   flash(strength:number){
     if(!this.light)return;
@@ -94,15 +91,15 @@ export class SkyScene extends Phaser.Scene{
   }
   update(_time?:number,delta=16){
     this.drift(delta);
-    const {drops,splashes,dark}=this;if(!drops||!splashes||!dark)return;
+    const {drops,dark}=this;if(!drops||!dark)return;
     let intensity=0,sky=0,reduced=false,storm=false,paused=false;
     for(const s of this.sources.values()){intensity=Math.max(intensity,s.intensity);sky=Math.max(sky,s.sky*s.intensity);reduced=s.reduced;storm||=s.storm;paused=s.paused;}
     dark.setSize(this.scale.width,this.scale.height).setAlpha(.55*sky);
-    if(paused){drops.pause();splashes.pause();return;}
-    drops.resume();splashes.resume();
+    if(paused){drops.pause();return;}
+    drops.resume();
     // Drops per burst, scaled with the width of the screen.
     const amount=intensity*(storm?15:8)*(reduced?.3:1)*Math.min(1.6,this.scale.width/1280),count=Math.round(amount);
-    if(count){drops.setQuantity(count);splashes.setQuantity(Math.ceil(count/5));drops.emitting||(drops.start(),splashes.start());}
-    else if(drops.emitting){drops.stop();splashes.stop();}
+    if(count){drops.setQuantity(count);drops.emitting||drops.start();}
+    else if(drops.emitting)drops.stop();
   }
 }

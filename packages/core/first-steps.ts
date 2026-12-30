@@ -34,3 +34,8 @@ export function learnFirstStep(state:FirstStepsState,id:FirstStep,day:number):bo
 export function nextFirstStep(state:FirstStepsState):{id:FirstStep;icon:string;text:string}|undefined{
   const id=FIRST_STEPS.find(s=>!state.learnt[s]);return id?{id,...FIRST_STEP_HINTS[id]}:undefined;
 }
+
+/** Resident exchange requests arrive mid-route, once the player already knows how to
+ * select someone, give an order, use the bag and gather wood and stone (N01-N04).
+ * Before that they are only noise; nothing else is blocked by waiting. */
+export const requestsIntroduced=(state:FirstStepsState)=>['N01','N02','N03','N04'].every(id=>state.learnt[id as FirstStep]);

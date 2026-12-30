@@ -6,6 +6,7 @@ import {propBounds,propDrawBounds} from '../core/tileset-pack.ts';
 import {createWildlife} from '../core/wildlife.ts';
 import {outlines} from '../core/organic-border.ts';
 import {hasNest,isAnthill,isBig,natureNames} from '../core/nature.ts';
+import {puddleCell} from '../core/weather.ts';
 import type {Project,Scene} from '../core/model.ts';
 import type {WorldItem} from '../runtime-phaser/world-items.ts';
 import type {Pen} from '../runtime-phaser/pen.ts';
@@ -389,7 +390,7 @@ export function createParticles(){
       // Puddles fill while it rains and dry slowly afterwards.
       soak=Math.max(0,Math.min(1,soak+(raining?seconds/40:-seconds/100)));
       if(soak>0&&outside&&few&&s.critters)for(let y=Math.max(0,Math.floor(view.y)-1);y<Math.min(s.map.height,view.y+view.h+1);y++)for(let x=Math.max(0,Math.floor(view.x)-1);x<Math.min(s.map.width,view.x+view.w+1);x++){
-        if(hash(x,y,41)>=.02||!/:(grama|grama-clara|musgo-escuro|terra|terra-agulhas|cascalho)$/.test(kindAt(x,y)))continue;
+        if(!puddleCell(x,y)||!/:(grama|grama-clara|musgo-escuro|terra|terra-agulhas|cascalho)$/.test(kindAt(x,y)))continue;
         // The shallow ones show later and dry first.
         const depth=Math.max(0,Math.min(1,(soak-hash(x,y,43)*.5)*2));if(!depth)continue;
         const size=t*(.55+hash(x,y,47)*.55)*(.5+depth*.5),cx=(x+.3+hash(y,x,5)*.4)*t,cy=(y+.3+hash(x,y,6)*.4)*t;
