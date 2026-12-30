@@ -17,3 +17,4 @@ jobs:
       - run: node --test tests/waste*.test.ts
       - run: npm run build
 # Targeted verification after fixing smoke test fixtures
+# Verify carrying bags to a completed recycler
