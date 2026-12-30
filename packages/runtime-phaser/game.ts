@@ -81,14 +81,14 @@ class Play extends Phaser.Scene{
   private chosen?:{id:string;menu:Phaser.GameObjects.Container};
   private actors=new Map<string,Actor>();private props:{image:Phaser.GameObjects.Image[];x:number;y:number;w:number;line:number}[]=[];
   private shade?:Phaser.GameObjects.Image;private cameraControl!:CameraController;private effects!:Effects;private visuals!:Visuals;private ambient='';private switching=false;
-  private fruitSprites=new Map<string,Phaser.GameObjects.Image>();
+  private fruitSprites=new Map<string,Phaser.GameObjects.Image>();private ants?:Phaser.GameObjects.Graphics;
   private art=new Map<string,Phaser.GameObjects.GameObject[]>();private startup=false;private fresh=false;
   constructor(key:string){super(key);}
   private walk?:{path:Point[];face?:Direction;stuck:number};private holds=new Map<string,number>();
   private items?:Record<string,number>;
   private poses=new Map<string,{name:ActorAnimation;start:number;ms:number}>();private objectIds:string[]=[];private tagged=new Set<string>();private saveRequested=false;
   private parallels?:Parallels;private moved=new Set<string>();private booting=false;
-  init(data:{saved?:GameSave;session?:Game;runner?:EventRunner}){this.fresh=!data.session;this.switching=false;this.startup=false;this.art=new Map();this.fruitSprites=new Map();this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner(data.saved?.events);this.moved.clear();this.booting=false;this.actors=new Map();this.props=[];this.ambient='';this.shade=undefined;this.walk=undefined;this.holds.clear();this.items=undefined;this.poses.clear();this.objectIds=[];this.saveRequested=false;}
+  init(data:{saved?:GameSave;session?:Game;runner?:EventRunner}){this.fresh=!data.session;this.switching=false;this.startup=false;this.art=new Map();this.fruitSprites=new Map();this.ants=undefined;this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner(data.saved?.events);this.moved.clear();this.booting=false;this.actors=new Map();this.props=[];this.ambient='';this.shade=undefined;this.walk=undefined;this.holds.clear();this.items=undefined;this.poses.clear();this.objectIds=[];this.saveRequested=false;}
   preload(){
     this.load.on('progress',(value:number)=>loading.step('Carregando imagens e sons…',.1+value*.7));
     this.load.on('loaderror',(file:{key:string})=>say('Não foi possível carregar: '+file.key,'error'));
@@ -155,6 +155,8 @@ class Play extends Phaser.Scene{
     // Opaque background: during a crossfade the incoming map must fully cover the outgoing one.
     this.cameras.main.setBackgroundColor('#17142b');
     const lit=<T extends Phaser.GameObjects.GameObject>(o:T)=>this.effects.lightable(o);
+    // Shared Phaser overlay for moving ant trails and the rare fruit halo.
+    this.ants=this.add.graphics().setDepth(-3);
     const image=(tileset:string,index:number,x:number,y:number,depth:number)=>lit(this.add.image(x*t,y*t,tileset,index).setOrigin(0).setDisplaySize(t,t).setDepth(depth));
     // Behind the floor: holes are black, or show the map's background image.
     lit(this.add.rectangle(0,0,map.width*t,map.height*t,0).setOrigin(0).setDepth(-12));
@@ -287,6 +289,7 @@ class Play extends Phaser.Scene{
     this.drawUi();
     if(!this.blocked())this.move(now,this.game.loop.delta/1000);
     this.animate(now);
+    this.drawAntTrails(now);
     // Parallel pages keep going during dialogues, but stop behind menus and between maps.
     if(!this.switching&&!byId('pause').open)this.parallels?.sync(this.session.parallelPages(),now);
     if(this.blocked())return;
@@ -407,9 +410,36 @@ class Play extends Phaser.Scene{
         if(!image){image=this.effects.lightable(this.add.image(f.x*t,f.y*t,key));this.fruitSprites.set(id,image);}
         else image.setTexture(key);
         image.setPosition(f.x*t,f.y*t).setDisplaySize(f.size*t,f.size*t).setDepth((p.y+1)*t+.01);
+        image.setData('golden',!!f.golden);
+        if(f.golden)image.setTint(0xffd34f);else image.clearTint().setAlpha(1);
       }
     }
     for(const [id,image] of this.fruitSprites)if(!keep.has(id)){image.destroy();this.fruitSprites.delete(id);}
+  }
+  /** Phaser-only presentation: small moving ants point towards the tree, not a HUD arrow. */
+  private drawAntTrails(now:number){
+    const graphics=this.ants;if(!graphics)return;
+    graphics.clear();
+    const tile=this.session.map.tileSize;
+    for(const trail of this.session.antTrails()){
+      const x0=(trail.from.x+.5)*tile,y0=(trail.from.y+.5)*tile;
+      const x1=(trail.to.x+.5)*tile,y1=(trail.to.y+.5)*tile;
+      const dx=x1-x0,dy=y1-y0,len=Math.hypot(dx,dy);
+      if(len<tile/2)continue;
+      const count=Math.max(2,Math.min(100,Math.floor(len/(tile*.17))));
+      graphics.fillStyle(0x30221c,.9);
+      for(let i=0;i<count;i++){
+        const fraction=((i/count+now/8500)%1),bend=Math.sin(fraction*Math.PI*4)*tile*.035;
+        const x=x0+dx*fraction-dy/len*bend,y=y0+dy*fraction+dx/len*bend;
+        graphics.fillCircle(x,y,Math.max(1,tile*.029));
+      }
+    }
+    for(const fruit of this.fruitSprites.values())if(fruit.getData('golden')){
+      const pulse=.5+.5*Math.sin(now/270),radius=Math.max(4,fruit.displayWidth*.55);
+      fruit.setAlpha(.85+.15*pulse);
+      graphics.lineStyle(Math.max(1,tile*.034),0xffed86,.3+.35*pulse);
+      graphics.strokeCircle(fruit.x,fruit.y,radius+tile*.035*pulse);
+    }
   }
   private refresh(){
     this.refreshFruit();
