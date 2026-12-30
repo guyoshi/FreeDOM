@@ -75,7 +75,8 @@ Referência: editor de eventos (Game Event) do projeto Animals.
 **Fluxo**
 - IDs de eventos são estáveis; não renomear o que já está em save.
 - Trechos repetidos viram um evento próprio, chamado por `event.call`.
-- Cutscene: `cutscene.set` ligado → movimento/`camera.focus`/fala → `camera.reset` → `cutscene.set` desligado. Sempre devolver câmera e controle. Toda cutscene (abertura inicial, chegada, névoa e `cutscene.set`) mostra barras finas de filme em cima e embaixo, só enquanto a cena segura a tela; ao devolver o controle, as barras somem. Barras finas, sem roubar tela nem cobrir fala ou botão de pular.
+- Cutscene: `cutscene.set` ligado → movimento/`camera.focus`/fala → `camera.reset` → `cutscene.set` desligado. Sempre devolver câmera e controle.
+- Cutscene que dá para pular: marque a receita com `skippable: true`. Quem roda mostra **Pular** e chama `EventRunner.skip()`; a receita termina como `skipped` (o estado escrito até ali é mantido) e o adaptador limpa a tela (câmera, barras, HUD). `canSkip` diz se dá para pular agora. Não confundir com `cancel()` (ESC), que desfaz o estado. Toda cutscene (abertura inicial, chegada, névoa e `cutscene.set`) mostra barras finas de filme em cima e embaixo, só enquanto a cena segura a tela; ao devolver o controle, as barras somem. Barras finas, sem roubar tela nem cobrir fala ou botão de pular.
 - Partir dos modelos do editor: Conversa, Pergunta com escolha, Popup com confirmação, Alerta no topo, Aviso importante, Entregar recompensa, Cena com câmera, Câmera segue, Personagem vem falar, Cutscene curta.
 
 

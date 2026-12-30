@@ -59,3 +59,29 @@ test('trigger dispatch prioritizes, persists once, and validates all recipe refe
  await restored.dispatch({type:'interaction',targetId:'a'},new EventRunner(),port(calls));assert.deepEqual(calls,['a:one','a:two','a:two']);
  assert.throws(()=>new TriggerDispatcher([{...triggers[0],recipeId:'bad'}],recipes),/Missing trigger recipe/);
 });
+
+test('a skippable cutscene skips cleanly: ends as skipped, keeps the state it wrote, holds lock for cleanup',async()=>{
+ const runner=new EventRunner();const calls:string[]=[];let entered!:()=>void;
+ const started=new Promise<void>(r=>entered=r);
+ const p=port(calls);
+ p.wait=async(_ms,signal)=>new Promise<void>((_r,reject)=>{entered();signal!.addEventListener('abort',()=>reject(signal!.reason),{once:true});});
+ p.finish=outcome=>{calls.push(outcome);assert.equal(runner.active,true);};
+ const pending=runner.run({id:'casa-nova',skippable:true,steps:[{action:'state.set',key:'saw',value:true},{action:'wait',durationMs:1000},{action:'dialogue.show',speaker:'a',text:'b'}]},p);
+ await started;
+ assert.equal(runner.canSkip,true);
+ assert.equal(runner.skip(),true);
+ assert.equal(runner.skip(),false);
+ await pending;
+ assert.deepEqual(calls,['skipped']);
+ assert.equal(runner.active,false);
+ assert.deepEqual(runner.snapshot().values,[{key:'saw',value:true}]);
+});
+test('an event that is not skippable cannot be skipped',async()=>{
+ const runner=new EventRunner();const calls:string[]=[];let entered!:()=>void;
+ const started=new Promise<void>(r=>entered=r);
+ const p=port(calls);p.wait=async(_ms,signal)=>new Promise<void>((_r,reject)=>{entered();signal!.addEventListener('abort',()=>reject(signal!.reason),{once:true});});
+ const pending=runner.run({id:'plain',steps:[{action:'wait',durationMs:1000}]},p);
+ await started;assert.equal(runner.canSkip,false);assert.equal(runner.skip(),false);
+ assert.equal(runner.cancel(),true);await assert.rejects(pending,EventCancelled);
+});
+

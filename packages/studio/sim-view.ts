@@ -604,7 +604,12 @@ export function simView(app:App):Node[]{
       const light=/^luz ambiente (#\w+)/.exec(line);if(light){ambient=light[1];draw();}
       log.push(line);
     },owner);}catch(e){app.message(e);}
-    finally{skip?.remove();}
+    finally{
+      skip?.remove();
+      // If the scene was skipped, the recipe never reached camera.reset / cutscene off: put the screen back.
+      effects.cutscene(false);
+      if(eventCam){eventCam=undefined;followed='';const view=seeing(),g=game;if(g&&view&&cam.placed){const people=g.characters().filter(c=>!c.hidden),at=g.observer&&people.length?{x:people.reduce((n,c)=>n+c.x,0)/people.length,y:people.reduce((n,c)=>n+c.y,0)/people.length}:g.position;cam.tzoom=TILE.start;camLook(cam,view,g.map,at.x+.5,at.y+.5);}}
+    }
     if(saveRequested){saveRequested=false;try{saveNow();}catch(e){app.message(e);}}
     if(canvas.isConnected)update();
   };
