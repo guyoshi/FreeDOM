@@ -3,6 +3,7 @@
 import {mediaUrl,onMediaGame} from './game-media.ts';
 import {COLORS,HOUSE_BODY,DOOR_X,HOUSE_GROUND,LEVELS,ROOMS,THRESHOLD,DOOR_IN,paintFile,itemOf,houseBounds,passagesOf,roomAt,paintAt} from '../core/houses.ts';
 import type {House,Item,Surface} from '../core/houses.ts';
+import {isHomeBin,homeBinContent} from '../core/waste.ts';
 /** Art is drawn for 48px cells. */
 const CELL=48;
 const files=new Map<string,HTMLImageElement>(),painted=new Map<string,HTMLCanvasElement>();
@@ -10,7 +11,7 @@ const files=new Map<string,HTMLImageElement>(),painted=new Map<string,HTMLCanvas
 export let artVersion=0;
 function file(name:string){
   let img=files.get(name);
-  if(!img){img=new Image();img.onload=()=>{painted.clear();artVersion++;};img.src=mediaUrl('art/casas/'+name+'.png');files.set(name,img);}
+  if(!img){img=new Image();img.onload=()=>{painted.clear();artVersion++;};img.src=mediaUrl('art/casas/'+name+(name==='lixeiras_domesticas_atlas'?'.svg':'.png'));files.set(name,img);}
   return img.complete&&img.naturalWidth?img:undefined;
 }
 /** Resolves when every file asked for so far has arrived or failed. */
@@ -74,12 +75,21 @@ function openDoor(door:string,color:string,frame:number,closed:HTMLCanvasElement
   const c=sheet(closed.width,closed.height),g=c.getContext('2d')!,x=c.width*.15,y=c.height*.12,w=c.width*.7,h=c.height*.88;
   g.drawImage(closed,0,0);g.fillStyle='#2a1d22';g.fillRect(x,y,w,h);g.drawImage(closed,x,y,w,h,x,y,w*(frame===1?.55:.18),h);return c;
 }
+/** Eight house styles, each with empty, open and full states in one 48px atlas. */
+const BIN_THEMES=['madeira','bambu','concha','cristal','cogumelo','nautico','coral','dourado'];
+function binFrame(name:string):{col:number;row:number}|undefined{
+  const match=/^lixeira_(madeira|bambu|concha|cristal|cogumelo|nautico|coral|dourado)(?:_(aberta|cheia))?$/.exec(name);
+  if(!match)return;
+  return {col:BIN_THEMES.indexOf(match[1]),row:match[2]==='cheia'?2:match[2]==='aberta'?1:0};
+}
 export function piece(name:string,color?:string):HTMLCanvasElement{
-  const img=file(name),key=name+':'+(color??'')+':'+(img?1:0);
+  const bin=binFrame(name),img=file(bin?'lixeiras_domesticas_atlas':name),key=name+':'+(color??'')+':'+(img?1:0);
   let out=painted.get(key);if(out)return out;
   const [w,h,draw]=stand[name]??[48,48,(g:CanvasRenderingContext2D)=>rect(g,4,4,40,40,'#ccc')];
-  out=sheet(img?.naturalWidth??w,img?.naturalHeight??h);
-  const g=out.getContext('2d')!;if(img)g.drawImage(img,0,0);else draw(g);
+  out=sheet(bin?48:img?.naturalWidth??w,bin?48:img?.naturalHeight??h);
+  const g=out.getContext('2d')!;g.imageSmoothingEnabled=false;
+  if(img&&bin)g.drawImage(img,bin.col*48,bin.row*48,48,48,0,0,48,48);
+  else if(img)g.drawImage(img,0,0);else draw(g);
   if(color){
     // Multiplying fills the empty parts too: cut the result back to the drawing's own shape.
     const shape=sheet(out.width,out.height);shape.getContext('2d')!.drawImage(out,0,0);
@@ -156,7 +166,7 @@ export function rugArt(id:string,has:(dx:number,dy:number)=>boolean):HTMLCanvasE
   return c;
 }
 /** Whether there is something to show for a piece: its file, or a stand-in of the engine's own. */
-export const hasArt=(id:string)=>!!file(id)||id in stand;
+export const hasArt=(id:string)=>binFrame(id)?!!file('lixeiras_domesticas_atlas'):!!file(id)||id in stand;
 /** The piece facing a way: 0 front, 1 right, 2 back, 3 left (the right side mirrored). */
 export function turned(id:string,dir=0):HTMLCanvasElement{
   const front=piece(id);if(!dir)return front;
@@ -206,7 +216,9 @@ export function roomPicture(house:House,skip=-1,items?:readonly Item[],lit=-1):H
     // Drawn three times over, so the light reads on any floor.
     for(let pass=at===lit?3:1;pass>0;pass--){
     if(i.place==='rug')g.drawImage(rugArt(s.item,(dx,dy)=>rugs.has(s.item+':'+(s.x+dx)+','+(s.y+dy))),s.x*CELL,s.y*CELL);
-    else paint(g,[place(turned(s.item,s.dir),s.x,s.y,i.w,i.h,CELL)]);
+    else {const fill=isHomeBin(s.item)?homeBinContent(house,s.x,s.y):0;
+      const image=isHomeBin(s.item)?s.item+(fill>=5?'_cheia':fill>0?'_aberta':''):s.item;
+      paint(g,[place(turned(image,s.dir),s.x,s.y,i.w,i.h,CELL)]);}
     }
     g.restore();
   }
