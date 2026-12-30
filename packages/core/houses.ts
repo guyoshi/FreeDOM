@@ -350,8 +350,9 @@ export function actHouse(houses:Houses,id:string,action:HouseAction,wallet:Walle
     const next=catalog.upgrade(house.level);if(!next)throw Error('A casa já está no nível máximo.');
     charge(next.coins,next.uses);
     // Whatever stands where a new opening or wall passage appears is stored.
-    house.level++;const free=freeCells(house.level);
+    const free=freeCells(house.level+1);
     if(house.furniture.some(s=>isHomeBin(s.item)&&homeBinContent(house,s.x,s.y)>0&&free.some(p=>same(p,s))))throw Error('Esvazie a lixeira antes de melhorar a casa.');
+    house.level++;
     house.furniture=house.furniture.filter(s=>{const it=itemOf(s.item,items);if(!it)return true;const hit=it.solid&&cellsOf(it,s.x,s.y).some(p=>free.some(q=>same(p,q)))||it.place==='hang'&&cellsOf(it,s.x,s.y).some(p=>isThreshold(house.level,p.x,p.y));if(hit)houses.stock[s.item]=(houses.stock[s.item]??0)+1;return !hit;});
   }
   houses.homes[id]=house;
