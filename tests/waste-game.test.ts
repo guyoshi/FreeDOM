@@ -51,3 +51,23 @@ test('one storm drops extra persistent rubbish on beach sand, never twice per in
   for(let n=0;n<10;n++)g.tick();
   assert.equal(count(),3);
 });
+
+test('a nearby outdoor bin fills, the resident holds the sealed bag, then walks to recycling',()=>{
+  const w=make(),first=new Game(w.project,w.rules),who='npc-1';
+  const position=first.sim.state().world.entities.find(e=>e.id===who)!;
+  const snapshot=first.save(),mapId=w.project.scene.id;
+  snapshot.builds=[{id:'bin-1',building:'lixeira',mapId,x:position.x+2,y:position.y+1,progress:1,total:1,paid:true,done:true}];
+  const g=new Game(w.project,w.rules,snapshot);
+  g.sim.manual.add(who); // prevent autonomous errands from moving the resident away
+  for(let n=0;n<5;n++){
+    g.sim.changeItem(who,'berry',1);g.sim.eat(who,'berry',[{attribute:'food',delta:100}]);
+    for(let i=0;i<35;i++)g.tick();
+  }
+  assert.equal(g.wasteView().bags[who],1,'keeps a full bag without a centre');
+  assert.equal(g.wasteView().bins['bin-1'],0,'empty bin after taking out the bag');
+  const withCentre=g.save();
+  withCentre.builds!.push({id:'recycler-1',building:'reciclagem',mapId,x:13,y:6,progress:1,total:1,paid:true,done:true});
+  const next=new Game(w.project,w.rules,withCentre);
+  for(let i=0;i<900&&next.wasteView().bags[who];i++)next.tick();
+  assert.equal(next.wasteView().bags[who]??0,0,'delivered bag after building a recycling centre');
+});
