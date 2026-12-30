@@ -73,7 +73,7 @@ import {createAmbience} from './ambience.ts';
 import {nightAmount,soundscape} from '../core/soundscape.ts';
 import {systemsOn} from './systems-view.ts';
 import {controlsOf} from '../core/input.ts';
-import {projectSettings} from '../core/model.ts';
+import {musicForMap,projectSettings} from '../core/model.ts';
 import {uiOf} from '../core/ui.ts';
 import {renderScreen} from '../runtime-phaser/ui.ts';
 import type {ButtonAction} from '../runtime-phaser/ui.ts';
@@ -105,7 +105,7 @@ export function simView(app:App):Node[]{
   const fresh=()=>{visits.reset();game=new Game(doc.project,doc.rules);built=signature;log.length=0;selected=game.playerId;resetEventState();intro=doc.project.settings?.start?.intro?{ms:0,camp:false}:undefined;};
   if(signature!==built||!game){try{game=null;fresh();}catch(e){app.message(e);return [h('div',{className:'panel'},h('p',{},'O teste não pôde começar.'),iconButton('back','Voltar ao mapa',()=>app.go('scene'),{},true))];}}
   // The opening scene has only the storm: the music comes in once the camp has faded in.
-  const music=()=>playMusic(intro&&intro.ms<INTRO.clear?undefined:doc.project.settings?.music);
+  const music=()=>playMusic(intro&&intro.ms<INTRO.clear?undefined:musicForMap(doc.project,game!.mapId));
   music();
   /* `canvas` is the box of the whole map (camera, pointer, anchors); `surface` only paints the part on screen. */
   const canvas=h('div',{className:'world'}),surface=h('canvas'),floor=h('canvas',{className:'ground'}),night=h('canvas',{className:'night'}),above=h('canvas',{className:'above'}),air=h('canvas',{className:'air'}),tip=h('div',{className:'order-tip',hidden:true}),info=h('div'),logList=h('ul',{className:'log'});
@@ -661,7 +661,7 @@ export function simView(app:App):Node[]{
       else if(e.type==='nature.critter')particles.disturb(e.at.x,e.at.y,'pedra');
       else if(e.type==='items.missing'){need.add(e.entityId,e.items);sounds.play('falta',400);log.push((names().get(e.entityId)??e.entityId)+' precisa de '+e.items.map(i=>itemName(i.item)).join(', '));}
       else if(e.type==='prop.transition'){propFx.push({source:e.source,direction:e.direction,started:performance.now()});particles.disturb(e.source.x,e.source.y,'tree');particles.thud(e.source.x,e.source.y,e.direction,.54);sounds.play('arvore-cai');treeLands(e.source);}
-      else if(e.type==='map.entered'){loot.clear();growth.clear();bolt.clear();need.clear();propFx.length=0;log.push('foi para '+e.mapId);}
+      else if(e.type==='map.entered'){music();loot.clear();growth.clear();bolt.clear();need.clear();propFx.length=0;log.push('foi para '+e.mapId);}
       // One game hour is one real minute, and a resident covers about 1.8 cells a second.
       else if(e.type==='walk.long'){const hours=Math.max(.5,Math.round(e.tiles/108*2)/2);app.message(`${names().get(e.entityId)??e.entityId} vai longe: cerca de ${String(hours).replace('.',',')}h de caminhada só de ida.`);}
       else if(e.type==='train.xp')growth.add(e.entityId,e.at);

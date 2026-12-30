@@ -30,3 +30,13 @@ test('crossfade zero: uma voz só em loop, sem segunda passada',t=>{
   assert.equal(made.length,1);
   stopMusic();t.mock.timers.tick(100);
 });
+
+test('biblioteca de música: mapa escolhe a faixa, sem escolha vale a do projeto',async()=>{
+  const {musicForMap,projectSettingsSchema,sceneSchema}=await import('../packages/core/model.ts');
+  const settings=projectSettingsSchema.parse({music:{src:'audio/musica/brisa.ogg',volume:.3,crossfadeMs:0},musicLibrary:{gelo:{src:'audio/musica/terra-gelada.ogg',volume:.3,crossfadeMs:0}}});
+  const scene=(id:string,music?:string)=>sceneSchema.parse({id,...(music?{music}:{}),width:1,height:1,tileSize:48,tiles:[''],blocked:[],entities:[]});
+  const project={settings,scene:scene('ilha'),maps:[scene('gelo','gelo'),scene('casa')]};
+  assert.equal(musicForMap(project,'gelo')?.src,'audio/musica/terra-gelada.ogg');
+  assert.equal(musicForMap(project,'gelo')?.crossfadeMs,0);
+  assert.equal(musicForMap(project,'casa')?.src,'audio/musica/brisa.ogg');
+});

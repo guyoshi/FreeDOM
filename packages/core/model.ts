@@ -44,7 +44,9 @@ const layer=z.array(z.union([identifier,z.literal('')])).max(1000000);
 export const sceneSchema=z.strictObject({
   /** False for indoor/covered maps, which do not receive weather-driven growth. */
   weatherExposed:z.boolean().optional(),
-  id:identifier,startEffectsId:identifier.optional(),width:integer.min(1).max(1000000),height:integer.min(1).max(1000000),
+  id:identifier,startEffectsId:identifier.optional(),
+  /** Key in settings.musicLibrary for this map; absent uses settings.music. */
+  music:identifier.optional(),width:integer.min(1).max(1000000),height:integer.min(1).max(1000000),
   tileSize:integer.min(1).max(512),tiles:z.array(z.union([identifier,z.literal('')])).max(1000000),
   occluders:z.array(pointSchema).max(1000000).optional(),
   blocked:z.array(pointSchema).max(1000000),entities:z.array(entitySchema).max(1000000),
@@ -150,6 +152,8 @@ export const projectSettingsSchema=z.strictObject({
       day:z.strictObject({rain:z.number().min(0).max(100),storm:z.number().min(0).max(100),cloudy:z.number().min(0).max(100).optional()}),
       night:z.strictObject({rain:z.number().min(0).max(100),storm:z.number().min(0).max(100),cloudy:z.number().min(0).max(100).optional()})}).optional()}).optional(),
   music:musicTrackSchema.optional(),
+  /** Named tracks a map can choose with scene.music; unused tracks simply wait in the library. */
+  musicLibrary:z.record(identifier,musicTrackSchema).optional(),
   /** Short tune of a cutscene the player may skip (the new-house celebration). Absent: the background music carries on. */
   cutsceneMusic:musicTrackSchema.optional()
 });
@@ -168,6 +172,9 @@ export type Project=z.infer<typeof projectSchema>;
 export type Platforms=z.infer<typeof platformsSchema>;
 export type ProjectSettings=z.infer<typeof projectSettingsSchema>;
 export type ProjectMetadata=z.infer<typeof projectMetadataSchema>;
+export type MusicTrack=z.infer<typeof musicTrackSchema>;
+/** The track for a map: its library choice, else the project background music. */
+export const musicForMap=(project:{settings?:ProjectSettings;scene:Scene;maps?:Scene[]},mapId:string):MusicTrack|undefined=>{const scene=[project.scene,...project.maps??[]].find(m=>m.id===mapId);return (scene?.music?project.settings?.musicLibrary?.[scene.music]:undefined)??project.settings?.music;};
 export const projectSettings=(project:{settings?:ProjectSettings}):ProjectSettings=>projectSettingsSchema.parse(project.settings??{});
 export const projectMetadata=(project:{metadata?:ProjectMetadata}):ProjectMetadata=>projectMetadataSchema.parse(project.metadata??{});
 /** Single authority for "does this game have a mobile version?" (default: no). */
