@@ -7,7 +7,7 @@ import type {Pen} from '../runtime-phaser/pen.ts';
 type Actor={id:string;x:number;y:number};
 export type ItemLook={icon:string;image?:string};
 type Piece={owner:string;item:string;count:number;from:Point;origin?:Point;i:number;start:number};
-const DROP=300,REST=560,ARRIVE=920,GAP=130,FLASH=240,MAX_PIECES=10;
+const DROP=300,REST=720,ARRIVE=1080,GAP=130,FLASH=240,MAX_PIECES=10;
 
 export function createCollectFx(look:(item:string)=>ItemLook,arrived:()=>void=()=>{},/** A colour for things worth noticing, like a rare find. */shine:(item:string)=>string|undefined=()=>undefined){
   const counter=createCounter(),images=new Map<string,HTMLImageElement>(),flashes=new Map<string,number>();
@@ -57,7 +57,11 @@ export function createCollectFx(look:(item:string)=>ItemLook,arrived:()=>void=()
         let x=gx,y=gy,size=t*.5;
         if(age<DROP){const q=age/DROP;x=(p.from.x+.5)*t+(gx-(p.from.x+.5)*t)*q;y=gy-Math.sin(q*Math.PI)*t*.55-(1-q)*t*.3;if(p.origin){x=p.origin.x*t+(gx-p.origin.x*t)*q;y=p.origin.y*t+(gy-p.origin.y*t)*q*q;}}
         else if(age>REST){const q=((age-REST)/(ARRIVE-REST))**2;x=gx+((a.x+.5)*t-gx)*q;/* A leap into the bag, not a straight pull. */y=gy+((a.y+.45)*t-gy)*q-Math.sin((age-REST)/(ARRIVE-REST)*Math.PI)*t*.6;size*=1-q*.5;}
-        if(age>=DROP&&age<=REST)pen.oval(gx,gy+size*.4,size*.35,size*.12,0,'#211d3a',.25);
+        if(age>=DROP&&age<=REST){
+          pen.oval(gx,gy+size*.4,size*.35,size*.12,0,'#211d3a',.25);
+          // It bounces twice, lower each time, before going to the bag.
+          const q=(age-DROP)/(REST-DROP)/.8;if(q<1)y-=Math.abs(Math.sin(q*Math.PI*2))*(1-q)*t*.3;
+        }
         // A short trail while it is pulled in.
         if(age>REST)for(const k of [.25,.5]){const q=((age-REST)/(ARRIVE-REST))**2*(1-k);pen.glow(gx+((a.x+.5)*t-gx)*q,gy+((a.y+.45)*t-gy)*q-Math.sin(Math.sqrt(q)*Math.PI)*t*.6,size*.4,'#fff3a6',.5-k*.6);}
         const colour=shine(p.item);

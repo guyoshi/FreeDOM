@@ -139,8 +139,8 @@ export const projectSettingsSchema=z.strictObject({
     /** Scenery (pack:prop) left by the bolt: the charred stump instead of the cut one, and a scorch mark under it. */ stump:z.string().optional(),mark:z.string().optional()}).optional(),
   sky:z.strictObject({dayNight:z.boolean().default(true),/** Hour of sunrise and nightfall. */ dawn:z.number().min(3).max(9).optional(),dusk:z.number().min(16).max(22.5).optional(),
     weather:z.strictObject({periodHours:z.number().int().min(1).max(12).default(3),/** First day it may rain. */ from:z.number().int().min(1).max(1000).optional(),
-      day:z.strictObject({rain:z.number().min(0).max(100),storm:z.number().min(0).max(100)}),
-      night:z.strictObject({rain:z.number().min(0).max(100),storm:z.number().min(0).max(100)})}).optional()}).optional(),
+      day:z.strictObject({rain:z.number().min(0).max(100),storm:z.number().min(0).max(100),cloudy:z.number().min(0).max(100).optional()}),
+      night:z.strictObject({rain:z.number().min(0).max(100),storm:z.number().min(0).max(100),cloudy:z.number().min(0).max(100).optional()})}).optional()}).optional(),
   music:z.strictObject({src:z.string().regex(/^audio\/[\w/-]+\.(m4a|mp3|ogg|wav)$/),volume:z.number().min(0).max(1).default(.6),crossfadeMs:z.number().int().min(0).max(30000).default(4000)}).optional()
 });
 export const projectMetadataSchema=z.strictObject({

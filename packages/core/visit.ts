@@ -14,7 +14,7 @@ export const visitorsSchema=z.strictObject({
   wishes:z.array(z.strictObject({item:z.string().min(1),count:int})).min(1).max(32),
   spots:z.array(spotSchema).min(1).max(32)});
 export const visitSchema=z.strictObject({who:z.string(),spot:z.string(),day:int,wish:z.strictObject({item:z.string(),count:int})});
-export const visitsSchema=z.strictObject({now:visitSchema.optional(),next:int,joined:z.number().int().min(0)});
+export const visitsSchema=z.strictObject({now:visitSchema.optional(),/** Announced by a note: comes on the next boat. */ promised:z.string().optional(),next:int,joined:z.number().int().min(0)});
 export type Visitors=z.infer<typeof visitorsSchema>;
 export type VisitSpot=z.infer<typeof spotSchema>;
 export type Visit=z.infer<typeof visitSchema>;

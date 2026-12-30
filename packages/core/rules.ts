@@ -60,6 +60,7 @@ export const rulesSchema=z.strictObject({
   /** Named waters of the maps. Where two overlap, the first of the list counts. A map may be named before it exists. */
   waters:z.array(watersSchema).min(1).max(64).refine(unique,'Duplicate waters').optional(),
   /** Places marked on the water where a cast never comes up empty, with its own catch table. */
+  /** Better bait: the next catch is of the first of these rarities that bites there. Used up by the catch. */ lure:z.strictObject({item:id,rarities:z.array(z.string().min(1).max(40)).min(1).max(8)}).optional(),
   bait:z.strictObject({item:id,/** Catches that a baited hook gets a second try at. */ common:z.array(id).min(1).max(32)}).optional(),
   fishingSpots:z.strictObject({count:int.min(1).max(64),species:z.array(speciesSchema).min(1).max(200),
     /** Rare shoals: for some hours, a few of today's places where a fish of these rarities may bite have it bite `boost` times as often. */

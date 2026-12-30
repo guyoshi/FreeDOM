@@ -4,6 +4,7 @@ import {history,checkRecipes} from './store.ts';
 import {simView,stopSimulation} from './sim-view.ts';
 import {onImageLoad} from './canvas.ts';
 import {h} from './dom.ts';
+import {showLoading,preload,settle} from './preload.ts';
 import type {App} from './main.ts';
 const view=document.getElementById('view')!,message=document.getElementById('message')!;
 document.addEventListener('contextmenu',e=>e.preventDefault());
@@ -15,26 +16,34 @@ const app:App={
 };
 onImageLoad(()=>app.repaint?.());
 setInterval(()=>app.repaint?.(),250);
-function start(text:string){
+let screen:ReturnType<typeof showLoading>|undefined;
+async function start(text:string){
+  screen??=showLoading();
   const w=validateWorkspace(JSON.parse(text));
   // Only in memory: playing never changes the Studio's work.
   history.commit({project:w.project,rules:w.rules,recipes:checkRecipes(w.recipes),modules:w.modules});
-  document.title=w.project.title;document.body.classList.add('playing');app.render();
+  document.title=w.project.title;
+  await preload(w.project,[w.project,w.rules,w.recipes],screen.step);
+  screen.step('Montando o mapa…',.95);
+  document.body.classList.add('playing');app.render();
+  await settle();screen.finish();screen=undefined;
 }
 /** A file next to the page: ?projeto=pasta/jogo.freedom.json, or jogo.freedom.json by default. */
 async function boot(){
+  screen=showLoading();
   const asked=new URLSearchParams(location.search).get('projeto');
   const url=new URL(asked??'jogo.freedom.json',location.href);
   if(url.origin!==location.origin)throw Error('O projeto precisa estar neste mesmo endereço.');
   const response=await fetch(url);
   const text=response.ok?await response.text():'';
-  if(text.trimStart().startsWith('{'))start(text);
+  if(text.trimStart().startsWith('{'))await start(text);
   else if(asked)throw Error('Projeto não encontrado: '+asked);
   else chooser();
 }
 function chooser(){
+  screen?.hide();screen=undefined;
   const input=h('input',{type:'file',accept:'.json'});
-  input.onchange=async()=>{const f=input.files?.[0];if(!f)return;try{start(await f.text());}catch(e){app.message(e);}};
+  input.onchange=async()=>{const f=input.files?.[0];if(!f)return;try{await start(await f.text());}catch(e){screen?.hide();screen=undefined;app.message(e);}};
   view.replaceChildren(h('div',{className:'panel'},h('h2',{},'Abrir jogo'),h('p',{},'Escolha o arquivo .freedom.json do jogo.'),input));
 }
 void boot().catch(e=>{app.message(e);chooser();});

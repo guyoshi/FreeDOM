@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {weatherAt,MIN_WEATHER_HOURS} from '../packages/core/weather.ts';
+import {weatherAt,cloudyAt,MIN_WEATHER_HOURS} from '../packages/core/weather.ts';
 
 const rules={periodHours:3,day:{rain:40,storm:20},night:{rain:40,storm:20}};
 
@@ -18,4 +18,14 @@ test('no rain before the first day it may fall, and from then on the usual draw'
   const wet={...rules,from:2,day:{rain:100,storm:0},night:{rain:0,storm:100}};
   for(let hour=0;hour<24;hour++){assert.equal(weatherAt('ilha',1,hour,wet),'clear');assert.notEqual(weatherAt('ilha',2,hour,wet),'clear');}
   for(let hour=0;hour<24;hour++)assert.equal(weatherAt('ilha',5,hour,{...rules,from:2}),weatherAt('ilha',5,hour,rules));
+});
+test('overcast is dry, has its own chance and leaves rain on the same days',()=>{
+  const half={periodHours:3,day:{rain:20,storm:10,cloudy:30},night:{rain:20,storm:10,cloudy:30}},dry={periodHours:3,day:{rain:20,storm:10},night:{rain:20,storm:10}};
+  let grey=0;
+  for(let day=1;day<=300;day++){
+    assert.equal(weatherAt('ilha',day,0,half),weatherAt('ilha',day,0,dry));
+    assert.equal(cloudyAt('ilha',day,0,dry),false);
+    if(cloudyAt('ilha',day,0,half)){grey++;assert.equal(weatherAt('ilha',day,0,half),'clear');}
+  }
+  assert.ok(grey>50&&grey<130,String(grey));
 });

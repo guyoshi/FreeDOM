@@ -4,7 +4,9 @@ import {daylight} from './lighting.ts';
 import type {SunHours} from './lighting.ts';
 export type Weather='clear'|'rain'|'storm';
 /** Chances in percent; what is left over is a clear sky. */
-export type Chances={rain:number;storm:number};
+export type Chances={rain:number;storm:number;/** Overcast: only the look of the sky; nothing gets wet. */ cloudy?:number};
+/** The sky as drawn. */
+export type Sky=Weather|'cloudy';
 export type WeatherRules={periodHours:number;/** First day it may rain; before it the sky is always clear. */ from?:number;day:Chances;night:Chances};
 /** Rain or storm, once it starts, lasts at least half a game day. Scripted
     weather (effects, the opening storm) is separate and keeps its own timing. */
@@ -21,9 +23,15 @@ export function weatherAt(seed:string,day:number,hour:number,rules:WeatherRules)
   const hours=weatherPeriodHours(rules),period=Math.floor(hour/hours),{rain,storm}=isNight(period*hours)?rules.night:rules.day,n=roll(seed+':'+day+':'+period);
   return n<storm?'storm':n<storm+rain?'rain':'clear';
 }
-const tints:Record<Weather,[number,number,number]>={clear:[1,1,1],rain:[.74,.79,.88],storm:[.52,.57,.72]};
+/** A dry stretch under clouds. It takes its share from what rain and storm leave, so they fall on the same days as before. */
+export function cloudyAt(seed:string,day:number,hour:number,rules:WeatherRules):boolean{
+  if(day<(rules.from??1))return false;
+  const hours=weatherPeriodHours(rules),period=Math.floor(hour/hours),{rain,storm,cloudy=0}=isNight(period*hours)?rules.night:rules.day,n=roll(seed+':'+day+':'+period);
+  return n>=storm+rain&&n<storm+rain+cloudy;
+}
+const tints:Record<Sky,[number,number,number]>={clear:[1,1,1],cloudy:[.8,.83,.9],rain:[.74,.79,.88],storm:[.52,.57,.72]};
 /** Colour multiplied over the world for an hour and a weather. */
-export function skyColor(hour:number,weather:Weather='clear',sun?:SunHours){
+export function skyColor(hour:number,weather:Sky='clear',sun?:SunHours){
   // Nights stay readable: every hour is lifted a little towards white.
   const c='#'+[1,3,5].map(k=>{const v=parseInt(daylight(hour,sun).slice(k,k+2),16);return Math.round(v+(255-v)*.2).toString(16).padStart(2,'0');}).join(''),tint=tints[weather];
   return '#'+[1,3,5].map((k,i)=>Math.round(parseInt(c.slice(k,k+2),16)*tint[i]).toString(16).padStart(2,'0')).join('');

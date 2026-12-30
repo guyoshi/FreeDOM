@@ -59,6 +59,7 @@ import type {ActorAnimation} from '../core/event-world.ts';
 import {Parallels} from '../core/parallel.ts';
 import {screenEffects} from '../runtime-phaser/extensions.ts';
 import {startStorm} from './weather-fx.ts';
+import {createMistTrail} from './mist-fx.ts';
 import {sfx} from './sfx.ts';
 import {introFrame,INTRO} from './intro.ts';
 import {createVisitScene} from './visit-scene.ts';
@@ -410,18 +411,32 @@ export function simView(app:App):Node[]{
   const arriveIn=()=>{const id=game!.mapId;if(id===areaShown)return;const first=!areaShown;areaShown=id;if(first||!playerPrefs().motion||!canvas.parentElement)return;
     const veil=document.createElement('div');veil.className='area-fade';canvas.parentElement.append(veil);window.setTimeout(()=>veil.remove(),600);};
   const draw=(seconds=0,force=true)=>{arriveIn();crabsAtDawn();bottleNews();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),/* The sea crossing happens at night; under the black fade the day is already there,
-     so the camp fades in in daylight, at the game's morning hour. */light=intro&&!intro.camp?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow(); if(!sea)rainNow();if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?[Math.round(parseInt(light.slice(1,3),16)/32),Math.round(parseInt(light.slice(5,7),16)/16)]:'',playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
+     so the camp fades in in daylight, at the game's morning hour. */light=intro&&!intro.camp?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow(); if(!sea)rainNow();if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?[Math.round(parseInt(light.slice(1,3),16)/32),Math.round(parseInt(light.slice(5,7),16)/16)]:'',playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,breeze(view,g.weather),Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>900)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
     repaint++;surfaceMark.reset();aboveMark.reset();
-    const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[...plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected,held:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,sun:doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
+    const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[...plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected,held:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,wind:windOf(g.weather),sun:doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
   let ambient='',repaint=0;
+  /** The wind comes with the weather: none on a clear day. */
+  const windOf=(weather:string)=>weather==='clear'?0:weather==='storm'?1:.6;
+  let moverPacks:unknown,movers=new Map<string,'sway'|'tree'|'float'>();
+  /** Changes a dozen times a second while something in view is moving by itself. */
+  const breeze=(view:{x:number;y:number;w:number;h:number},weather:string)=>{
+    const packs=doc.project.packs;
+    if(packs!==moverPacks){moverPacks=packs;movers=new Map();for(const k of packs??[])for(const d of k.props){const kind=d.float?'float':d.sway?'sway':d.h>=2&&(d.tags?.includes('cortavel')||(d.category??'').toLowerCase().includes('rvore'))?'tree':undefined;if(kind)movers.set(k.id+':'+d.id,kind);}}
+    const wind=windOf(weather),moving=(game!.map.packProps??[]).some(p=>{
+      if(p.x<view.x-2||p.y<view.y-2||p.x>view.x+view.w+2||p.y>view.y+view.h+3)return false;
+      const kind=movers.get(p.pack+':'+p.prop);return !!kind&&(kind!=='tree'||wind>0);});
+    return moving||guestBoat()?Math.floor(performance.now()/80):0;
+  };
   const surfaceMark=watchPaint(surface),aboveMark=watchPaint(above);
   /** What happens to a character: the rod, the loot, the experience and the lightning. */
+  const mistTrail=createMistTrail();
   const actionFx=(pen:Parameters<typeof bolt.draw>[0],list:Parameters<typeof loot.draw>[2])=>{
     const g=game!;
     for(const a of list)if(g.inShallows({x:Math.round(a.x),y:Math.round(a.y)})){
       const t=g.map.tileSize,k=(performance.now()/1100)%1,x=(a.x+.5)*t,y=(a.y+.78)*t;
       pen.ring(x,y,t*.24,t*.07,'#ffffff',1.5,.75);pen.ring(x,y,t*(.24+k*.2),t*(.07+k*.06),'#e7f8ff',1,.6*(1-k));
     }
+    mistTrail.draw(pen,list,g.map.tileSize,g.cloudy&&g.map.weatherExposed!==false&&playerPrefs().weather!=='reduced');
     fx.draw(pen,g,list);loot.draw(pen,g.map.tileSize,list);growth.draw(pen,g.map.tileSize,list);bolt.draw(pen,g.map.tileSize);
   };
   /** On the Phaser screen they move every frame without the scene being painted again. */
@@ -449,6 +464,8 @@ export function simView(app:App):Node[]{
   };
   const atmosphere=(seconds:number,now:number)=>{
     const g=game!,rules=doc.project.settings?.sky;
+    // Under cover or in the sea crossing there is no sky to cloud over.
+    screenStage?.haze(g.cloudy&&g.map.weatherExposed!==false&&!inside&&!(intro&&!intro.camp),playerPrefs().quality==='leve'||playerPrefs().weather==='reduced');
     // The crossing is a storm: only the sea there. From the camp fade on it is day,
     // so the nature sounds crossfade in under the music.
     const crossing=!!intro&&!intro.camp,night=crossing?0:rules?.dayNight?nightAmount(g.hour,rules):0;
@@ -525,9 +542,10 @@ export function simView(app:App):Node[]{
   };
   /* The sky: daylight by the game clock, darker under rain; it changes gradually. */
   let sky='',skyAt=0,storm='' as '' |'rain'|'storm';
+  const overcast=()=>game!.cloudy?'cloudy' as const:game!.weather;
   const skyNow=()=>{
     const rules=doc.project.settings?.sky;if(!rules)return '';
-    const target=rules.dayNight?skyColor(game!.hour,game!.weather,rules):skyColor(12,game!.weather,rules),now=performance.now();
+    const target=rules.dayNight?skyColor(game!.hour,overcast(),rules):skyColor(12,overcast(),rules),now=performance.now();
     if(!sky){sky=target;skyAt=now;}
     else if(now-skyAt>150){
       const step=Math.min(1,(now-skyAt)/2500);skyAt=now;
@@ -607,7 +625,7 @@ export function simView(app:App):Node[]{
       else if(e.type==='nature.ants'){particles.scatter(e.at.x,e.at.y);log.push('formigueiro destruído');}
       else if(e.type==='nature.critter')particles.disturb(e.at.x,e.at.y,'pedra');
       else if(e.type==='items.missing'){need.add(e.entityId,e.items);sounds.play('falta',400);log.push((names().get(e.entityId)??e.entityId)+' precisa de '+e.items.map(i=>itemName(i.item)).join(', '));}
-      else if(e.type==='prop.transition'){propFx.push({source:e.source,direction:e.direction,started:performance.now()});particles.disturb(e.source.x,e.source.y,'tree');sounds.play('arvore-cai');treeLands(e.source);}
+      else if(e.type==='prop.transition'){propFx.push({source:e.source,direction:e.direction,started:performance.now()});particles.disturb(e.source.x,e.source.y,'tree');particles.thud(e.source.x,e.source.y,e.direction,.54);sounds.play('arvore-cai');treeLands(e.source);}
       else if(e.type==='map.entered'){loot.clear();growth.clear();bolt.clear();need.clear();propFx.length=0;log.push('foi para '+e.mapId);}
       // One game hour is one real minute, and a resident covers about 1.8 cells a second.
       else if(e.type==='walk.long'){const hours=Math.max(.5,Math.round(e.tiles/108*2)/2);app.message(`${names().get(e.entityId)??e.entityId} vai longe: cerca de ${String(hours).replace('.',',')}h de caminhada só de ida.`);}
@@ -634,7 +652,7 @@ export function simView(app:App):Node[]{
   /** The ground trembles as the trunk lands, only for a tree in view. */
   const treeLands=(at:Point)=>{
     const force=doc.project.settings?.camera?.fallShake;if(!force||!playerPrefs().motion)return;
-    setTimeout(()=>{if(seen&&!paused&&canvas.isConnected&&at.x>=seen.x&&at.y>=seen.y&&at.x<=seen.x+seen.w&&at.y<=seen.y+seen.h)screenStage?.shake(force,260);},560);
+    setTimeout(()=>{if(seen&&!paused&&canvas.isConnected&&at.x>=seen.x&&at.y>=seen.y&&at.x<=seen.x+seen.w&&at.y<=seen.y+seen.h)screenStage?.shake(force,260);},540);
   };
   const menu=h('dialog',{className:'sim-menu ui-overlay'}) as HTMLDialogElement;
   /** The bolt falls where the player is looking. */
@@ -642,7 +660,7 @@ export function simView(app:App):Node[]{
     if(!seen||!game!.strikeDue)return;
     const hit=game!.strike({x:seen.x+seen.w/2,y:seen.y+seen.h/2});if(!hit)return;
     propFx.push({source:hit.source,direction:hit.direction,started:performance.now()+160});
-    bolt.strike(hit.at,canvas.parentElement,screenStage?.ready?screenStage:undefined);particles.disturb(hit.source.x,hit.source.y,'tree');sounds.play('arvore-cai');rumble('raio');
+    bolt.strike(hit.at,canvas.parentElement,screenStage?.ready?screenStage:undefined);particles.disturb(hit.source.x,hit.source.y,'tree');particles.thud(hit.source.x,hit.source.y,hit.direction,.7);sounds.play('arvore-cai');rumble('raio');
     for(const id of hit.scared){hops.set(id,performance.now()+340);alarm(id);}
     app.message('⚡ Um raio derrubou uma árvore!');update();
   };
@@ -911,7 +929,7 @@ export function simView(app:App):Node[]{
       // The area is the one the picture was painted for, kept until it is painted again.
       if(on){const key=version+':'+layer.width+'x'+layer.height;if(key!==sent[name]?.key)sent[name]={key,area};screenStage.paint(name,layer,sent[name].area,key);}
     }
-    if(worldDraw&&listedRepaint!==repaint){listedRepaint=repaint;screenStage.world(worldDraw.active?worldDraw.items:[]);screenStage.marks(worldDraw.active?worldDraw.marks:[]);screenStage.fires(worldDraw.active?worldDraw.fires:[]);screenStage.night(worldDraw.active?worldDraw.light:undefined);}
+    if(worldDraw&&listedRepaint!==repaint){listedRepaint=repaint;screenStage.world(worldDraw.active?worldDraw.items:[]);screenStage.marks(worldDraw.active?worldDraw.marks:[]);screenStage.fires(worldDraw.active?worldDraw.fires:[],worldDraw.map);screenStage.night(worldDraw.active?worldDraw.light:undefined);}
     screenStage.freeze(paused);
     screenStage.camera(mapBox(cam,view,map),view,map.width,map.tileSize);
   };
@@ -1363,7 +1381,8 @@ export function simView(app:App):Node[]{
       tools:Object.values(doc.rules.tools??{}),
       eat:(id,item)=>game!.eat(id,item),
       recycling:{view:site=>game!.recyclingView(site),put:(site,item,count)=>{game!.recycleItem(site,item,count);sounds.play('colocar');update();}},
-      transfer:(from,moves)=>game!.transferItems(from,moves),sell:(from,item,count)=>game!.sellItem(from,item,count),shopRoom:item=>game!.shopRoom(item),shopNow:shop=>game!.shopNow(shop),milestones:{view:()=>game!.milestoneView(),open:all=>game!.openEverything(all),seen:()=>game!.seenMilestone()},recipes:recipeBook,collection:collectionBook,collectionStamp:()=>game!.collectionStamp,bottleMap:()=>game!.bottleState.map&&!game!.bottleState.map.open?showMap:undefined,shelf:{offers:()=>game!.shelfOffers(hasArt),buy:id=>{game!.buyShelf(id,hasArt);sounds.play('coletar');update();}},
+      transfer:(from,moves)=>game!.transferItems(from,moves),sell:(from,item,count)=>game!.sellItem(from,item,count),shopRoom:item=>game!.shopRoom(item),shopNow:shop=>game!.shopNow(shop),milestones:{view:()=>game!.milestoneView(),open:all=>game!.openEverything(all),seen:()=>game!.seenMilestone()},recipes:recipeBook,collection:collectionBook,collectionStamp:()=>game!.collectionStamp,bottleMap:()=>game!.bottleState.map&&!game!.bottleState.map.open?showMap:undefined,shelf:{offers:()=>game!.shelfOffers(hasArt),buy:id=>{const told=game!.buyShelf(id,hasArt);sounds.play('coletar');update();
+        if(told.map)showMap();else if(told.recipe)hud!.story({type:'letter',text:'Uma receita secreta, guardada entre duas conchas.',learned:game!.rules.pot?.recipes.find(r=>r.id===told.recipe)?.label});}},
       money:(currency,delta)=>{const own=picked&&delta>0;picked=false;sounds.play(own?'concha-pegar':`${currency==='shells'?'concha':'moeda'}-${delta>0?'ganha':'gasta'}`);},
       usedIn:item=>doc.rules.objectTypes.filter(t=>t.interactions.some(a=>a.requires.some(r=>r.item===item))||!!doc.rules.pot?.stations[t.id]&&doc.rules.pot.recipes.some(r=>doc.rules.pot!.stations[t.id].includes(r.place)&&r.needs.some(n=>n.item===item))).map(t=>t.label),
       people:()=>{const g=game!,state=g.sim.state();return g.characters().filter(c=>!c.hidden&&(g.observer||c.id!==g.playerId)).map(c=>{
@@ -1393,7 +1412,7 @@ export function simView(app:App):Node[]{
         const d=doors.get(id);if(!who||!box.width||d?.entering&&doorMotion(true,performance.now()-d.start).done)return;
         const cell=box.width/g.map.width;return {x:box.left-frame.left+who.x*cell,y:box.top-frame.top+who.y*cell,cell};},
       night:{ready:()=>!paused&&game!.nightSkippable,running:()=>skipping,toggle:()=>void skipNight()},
-      clock:()=>({day:game!.day,hour:game!.hour,date:game!.date?.label,dateHint:game!.date&&[game!.date.season?.name,'ano '+game!.date.year].filter(Boolean).join(', '),sky:doc.project.settings?.sky?({clear:isNight(game!.hour,doc.project.settings.sky)?(game!.fullMoon?'🌕':'🌙'):'☀️',rain:'🌧️',storm:'⛈️'})[game!.weather]:undefined}),
+      clock:()=>({day:game!.day,hour:game!.hour,date:game!.date?.label,dateHint:game!.date&&[game!.date.season?.name,'ano '+game!.date.year].filter(Boolean).join(', '),sky:doc.project.settings?.sky?({clear:isNight(game!.hour,doc.project.settings.sky)?(game!.fullMoon?'🌕':'🌙'):'☀️',cloudy:'☁️',rain:'🌧️',storm:'⛈️'})[game!.cloudy?'cloudy':game!.weather]:undefined}),
       zoom:by=>{const view=seeing();if(view)glideZoom(cam,view,game!.map,by>0?1.2:1/1.2);},
       follow:{on:id=>followed===id,toggle:id=>{followed=followed===id?'':id;}},
       menuSound:open=>sfx(open?'pop':'puff'),

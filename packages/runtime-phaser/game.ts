@@ -547,6 +547,9 @@ class Play extends Phaser.Scene{
   /** The day's conversation with choices; without one, the resident's usual event. */
   private async talkWith(id:string,eventId:string,owner:string){
     if(this.runner.active||byId('dialogue').open)return;
+    // Something waiting for the player comes first; the talk stays for the next time.
+    const gift=this.session.takePresent(id);
+    if(gift){try{await dialogue.show(gift.speaker,gift.line,undefined,id);}catch(e){say(e);}this.refresh();return;}
     const talk=this.session.conversation(id);if(!talk)return this.runEvent(eventId,owner);
     try{
       let out=this.session.answerTalk(talk,await dialogue.choose(talk.speaker,talk.text,talk.choices,undefined,id));

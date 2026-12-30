@@ -13,7 +13,7 @@ export const creatureSchema=z.strictObject({
   move:frames.default([0]),rest:frames.default([0]),fps:z.number().min(1).max(30).default(8),
   /** Width on screen, in cells. */ size:z.number().min(.1).max(4).default(.5),
   /** Where homes are: scenery, or a kind of ground. */
-  near:z.array(ref).max(64).optional(),ground:z.enum(['shallow','fresh','bank','shore','sand']).optional(),
+  near:z.array(ref).max(64).optional(),ground:z.enum(['shallow','fresh','bank','shore','sand','wet']).optional(),
   /** Share of the possible homes that are taken. */ density:z.number().min(0).max(1),
   perHome:z.number().int().min(1).max(12).default(1),
   /** Scenery that bees also visit. */ visits:z.array(ref).max(64).optional(),
@@ -42,6 +42,8 @@ const SHY:Partial<Record<Creature['behavior'],{near:number;far:number;up:number}
   bird:{near:1.8,far:1.5,up:3},flit:{near:1.3,far:1.6,up:1.4},hive:{near:1.3,far:1.5,up:1.2},hover:{near:1.3,far:1.8,up:.8},
   bask:{near:1.8,far:2.8,up:0},hop:{near:1.5,far:1.8,up:.5},walk:{near:1.5,far:2,up:0},gull:{near:2.2,far:3,up:2.5},
 };
+/** Share of the birds that do not mind people. */
+const BOLD=.5;
 /** Seconds that a startled animal stays away. */
 const AWAY=6,BURST=4;
 
@@ -67,6 +69,13 @@ export function createWildlife(){
   const sides=[[1,0],[-1,0],[0,1],[0,-1]] as const;
   const fits=(map:CreatureMap,ground:NonNullable<Creature['ground']>,x:number,y:number)=>{
     if(map.overlays?.[y*map.width+x])return false;
+    // Swamp mud, or any land a few steps from a river or lake: the trees there count too.
+    if(ground==='wet'){
+      if(water(map,x,y))return false;
+      if(is(map,x,y,'lama'))return true;
+      for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++)if(is(map,x+i,y+j,'rio'))return true;
+      return false;
+    }
     if(ground==='sand')return is(map,x,y,'areia');
     if(ground==='shallow')return water(map,x,y)&&sides.some(([a,b])=>x+a>=0&&y+b>=0&&x+a<map.width&&y+b<map.height&&!water(map,x+a,y+b));
     if(ground==='fresh')return is(map,x,y,'rio');
@@ -105,6 +114,16 @@ export function createWildlife(){
       const w=wander(4+h*3,.65,stop,.7);
       return {...base,...w.at,x:w.at.x+(w.moving?Math.sin(t*7+h*9)*.15:0),lift:w.lift+.2,flip:w.flip,frame:frame(k,w.moving,t,h)};
     }
+    if(k.behavior==='bird'){
+      // Sits in a crown and, now and then, flies over to another tree nearby.
+      const spots=around(s.map,k.id,k.near??[],home.x-6,home.y-6,home.x+6,home.y+6).sort((a,b)=>a.y-b.y||a.x-b.x);
+      const perch=(i:number)=>{const p=spots[Math.floor(hash(i,h*97)*spots.length)]??home;
+        return {x:p.x+.5+(hash(i,n,h)-.5)*.6,y:p.y+.9,up:1.4+hash(i,h*53)*.6};};
+      const period=10+h*9,turn=t/period+h,i=Math.floor(turn),from=perch(i-1),to=perch(i);
+      const dist=Math.hypot(to.x-from.x,to.y-from.y),travel=Math.min(2.4,.8+dist*.2)/period,life=turn-i,moving=life<travel,p=smooth(life/travel);
+      const at=mix(from,to,p),lift=from.up+(to.up-from.up)*p+(moving?Math.sin(p*Math.PI)*.8:0);
+      return {...base,...at,lift,flip:to.x<from.x,frame:frame(k,moving,t,h)};
+    }
     if(k.behavior==='hover'){
       const w=wander(2.2+h*2,.35,nearby(1.8),0);
       return {...base,...w.at,lift:.4+Math.sin(t*5+h*9)*.06,flip:w.flip,frame:frame(k,true,t,h)};
@@ -133,6 +152,8 @@ export function createWildlife(){
   /** Runs from whoever comes close, then finds its way back to where it would have been. */
   function flee(k:Creature,c:Critter,s:WildState):Critter{
     const shy=SHY[k.behavior];if(!shy)return c;
+    // Some birds are used to people and stay where they are.
+    if(k.behavior==='bird'&&hash(salt(c.key),5)<BOLD)return c;
     let from=scared.get(c.key),since=from?s.time-from.at:Infinity;
     if(since<0||since>AWAY){
       const who=s.actors?.find(a=>!a.hidden&&Math.hypot(a.x+.5-c.x,a.y+.8-c.y)<shy.near);
@@ -165,6 +186,8 @@ export function createWildlife(){
       bursts=bursts.filter(b=>s.time-b.at>=0&&s.time-b.at<BURST);
       for(const [n,b] of bursts.entries()){
         const k=kinds.find(x=>x.id===b.id);if(!k||(s.raining&&!k.rain))continue;
+        // A tree felled far from water has no frog in it.
+        if(k.ground==='wet'&&!fits(map,'wet',Math.floor(b.x),Math.floor(b.y)))continue;
         const age=s.time-b.at,up=SHY[k.behavior]?.up??0,turn=b.seed*Math.PI*2,dx=Math.cos(turn)*(up>.5?1.4:1),dy=Math.sin(turn)*.6;
         out.push({kind:k.id,key:'burst:'+n,x:b.x+dx*age,y:b.y+dy*age,lift:up>.5?.3+age*.8:k.behavior==='hop'?Math.abs(Math.sin(age*5))*.4:0,
           frame:frame(k,true,s.time,b.seed),flip:dx<0,alpha:Math.min(1,(BURST-age)/1.2),size:k.size});

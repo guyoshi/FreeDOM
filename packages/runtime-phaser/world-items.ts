@@ -12,6 +12,7 @@ export type WorldItem={key:string;band:Band;
   alpha?:number;
   /** Frames of the same sheet that the screen plays by itself. */ play?:{frames:readonly (readonly [number,number,number,number])[];fps:number};
   flip?:boolean;/** Lit up for a moment. */ flash?:boolean;
+  /** Orange of a fire close by in the dark, 0 to 1. */ warmth?:number;
   /** Extra dusk shading on the sprite itself: a body darkens, a tree canopy keeps the last light on top. */ dusk?:'body'|'canopy';
   /** Tall scenery (a tree): rooted outside closed fog, its top draws over the fog where the
    *  canopy reaches into it; rooted inside, the fog hides it like everything else. */ canopy?:boolean;
@@ -28,12 +29,12 @@ export type Fire={key:string;x:number;y:number;tile:number;depth:number;/** With
 /** The night over the map. Lamps are in cells; the warm breaths, in map pixels. */
 export type Light={sign:string;tile:number;area:{x:number;y:number;w:number;h:number};ambient:string;
   lamps:{x:number;y:number;radius:number;color:string}[];
-  warm:{x:number;y:number;r:number;color:string;alpha:number}[];
+  warm:{x:number;y:number;r:number;color:string;alpha:number;/** A flame: its light on the ground trembles. */ flicker?:boolean}[];
   /** Breath of blue of a moonlit night. */ moon?:number;
 };
 export type WorldDraw={
   /** Filled by the drawing: false when the map has something only the 2D picture can show. */ active:boolean;
-  items:WorldItem[];marks:Mark[];fires:Fire[];
+  items:WorldItem[];marks:Mark[];fires:Fire[];/** Which map is listed. */ map?:string;
   /** Set only when it is dark. */ light?:Light;
 };
 export const createWorldDraw=():WorldDraw=>({active:false,items:[],marks:[],fires:[]});

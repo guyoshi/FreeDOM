@@ -19,8 +19,9 @@ const shopSchema=z.strictObject({title:z.string().min(1).max(40),currency:id,lim
   /** A shelf paid in another currency: upgrades plus a few furniture offers each week. */
   shelf:z.strictObject({currency:id,/** Milestone it opens at. */ from:amount.optional(),weekly:amount,
     upgrades:z.array(z.strictObject({id,name:z.string().min(1).max(40),detail:z.string().min(1).max(160),
-      /** `pockets` adds places to the inventory; `rain` makes it rain the next day. */ kind:z.enum(['pockets','rain']),
-      add:amount.optional(),prices:z.array(amount).min(1).max(10),from:amount.optional()})).max(10)}).optional(),
+      /** `pockets` adds places to the inventory; `rain` makes it rain the next day; `item` gives one of `item`; `recipe` teaches a dish the player could already cook; `map` marks a buried chest. */ kind:z.enum(['pockets','rain','item','recipe','map']),
+      add:amount.optional(),item:id.optional(),/** Drawn when it gives no item with a picture. */ icon:z.string().min(1).max(8).optional(),/** Sold once a week. */ weekly:z.boolean().optional(),prices:z.array(amount).min(1).max(10),from:amount.optional()}).refine(u=>u.kind!=='item'||!!u.item,'item missing')).max(20),
+    /** One piece a week out of these, whatever coin it usually costs. */ rare:z.strictObject({price:amount,from:amount.optional(),items:z.array(id).min(1).max(200)}).optional()}).optional(),
   offers:z.array(z.strictObject({item:id,name:z.string().min(1).max(40),price:amount,count:amount})).max(60)});
 export const economySchema=z.strictObject({
   /** What the shop button of the HUD sells. */
@@ -65,7 +66,7 @@ export const storeSchema=z.strictObject({money:counts,inventory:counts,warehouse
   /** What the shop already bought on this day. */
   today:z.strictObject({day:z.number().int(),spent:z.number().int().min(0),sold:counts}).optional(),
   /** Kinds already caught once, so their first-time reward is not paid again. */ caught:z.array(id).optional(),
-  upgrades:counts.optional(),/** The day the rain bell brings rain. */ rainDay:z.number().int().optional()});
+  upgrades:counts.optional(),/** Week each once-a-week offer was last bought. */ weekly:counts.optional(),/** The day the rain bell brings rain. */ rainDay:z.number().int().optional()});
 export type Store=z.infer<typeof storeSchema>;
 export const newStore=(e:Economy):Store=>({money:Object.fromEntries(e.currencies.map(c=>[c.id,c.initial])),
   inventory:{...e.inventory.start},warehouse:{...e.warehouse.start}});

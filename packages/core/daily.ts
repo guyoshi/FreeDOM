@@ -45,6 +45,10 @@ export const dailySchema=z.strictObject({places:z.record(id,placeSchema),routine
   nightRange:int.min(5).max(400).optional(),
   /** What people care about and talk about. */ topics:z.array(z.strictObject({id,label:z.string().min(1).max(30),icon:z.string().min(1).max(8)})).max(30).optional(),
   /** Pictures for the signs in balloons, by emoji. */ emotes:z.record(z.string().max(8),z.string().max(20000).regex(/^data:image\//)).optional(),
+  /** What a content resident may give the player; `todos` serves whoever has no list. */
+  presents:z.record(id,z.array(z.strictObject({item:id,count:int.min(1).max(99)})).min(1).max(30)).optional(),
+  /** How each one hands it over, in turns; {item} is the present. */
+  presentSays:z.record(id,z.array(z.string().min(1).max(200)).min(1).max(12)).optional(),
   /** Conversations with choices, one a day each. */ talks:z.array(talkTreeSchema).max(2000).optional(),
   /** Little things residents do for one another. */ scenes:scenesSchema.optional(),
   /** Presents nobody wants. */ gifts:z.strictObject({junk:z.array(id).max(60).optional(),dull:z.array(id).max(60).optional()}).optional(),

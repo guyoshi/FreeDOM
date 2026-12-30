@@ -61,3 +61,33 @@ test('fishing places are water by a bank, far apart, the same all day and new th
   assert.notDeepEqual(hotspots(scene,4,4),today);
   for(const a of today)for(const b of today)if(a!==b)assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>=14);
 });
+
+test('a bird sits in a crown and flies to another tree now and then',()=>{
+  const trees={...map,packProps:[{pack:'n',prop:'arvore',x:40,y:20},{pack:'n',prop:'arvore',x:43,y:22}]},wild=createWildlife(),seen=new Set<number>();
+  let last:{x:number;y:number}|undefined;
+  for(let t=0;t<200;t+=1/32){
+    const c=wild.list([kinds[2]],state(t,undefined,{map:trees}))[0];
+    assert.ok(c.lift>1,'stays up');
+    if(last)assert.ok(Math.hypot(c.x-last.x,c.y-last.y)<.6);
+    last=c;seen.add(Math.round(c.x/3));
+  }
+  assert.ok(seen.size>1,'visits both');
+});
+
+test('frogs live by fresh water and do not come out of dry trees',()=>{
+  const frog=[kind({id:'sapo',behavior:'hop',ground:'wet',density:1})],wild=createWildlife();
+  assert.ok(wild.list(frog,state(1,{x:0,y:0,w:4,h:4})).length);
+  assert.equal(wild.list(frog,state(1,{x:40,y:40,w:4,h:4})).length,0);
+  wild.startle(45,45,['sapo'],2);
+  assert.equal(wild.list(frog,state(3,{x:40,y:40,w:4,h:4})).length,0);
+});
+
+test('some birds stay in the tree when someone walks up, others fly',()=>{
+  const trees={...map,packProps:Array.from({length:40},(_,i)=>({pack:'n',prop:'arvore',x:(i%8)*5+2,y:Math.floor(i/8)*9+2}))};
+  const wild=createWildlife(),all={x:0,y:0,w:59,h:59},birds=[kinds[2]];
+  const before=wild.list(birds,state(5,all,{map:trees}));
+  wild.list(birds,state(5,all,{map:trees,actors:before.map(c=>({x:c.x-.5,y:c.y-.8}))}));
+  const after=new Map(wild.list(birds,state(8,all,{map:trees,actors:[]})).map(c=>[c.key,c])),calm=createWildlife().list(birds,state(8,all,{map:trees}));
+  const flew=calm.filter(c=>after.get(c.key)!.lift-c.lift>2).length;
+  assert.ok(flew>5&&flew<35,String(flew));
+});

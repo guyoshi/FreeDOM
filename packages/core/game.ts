@@ -1,6 +1,6 @@
 import {bottleDue,bottleStateSchema,nextLetter,noBottle,type BottleNews,type BottleState,type Dug,type Opened,type Prize} from './bottle.ts';
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
-import {shelfOffers} from './shelf.ts';
+import {shelfOffers,weekOf} from './shelf.ts';
 import {advance,available,everythingOpen,milestoneStateSchema,newMilestones,onSale,type Goal,type MilestoneState} from './milestones.ts';
 import {cellsNear,felledSchema,happens,lies,pickCells,yields,fullMoon} from './renewal.ts';
 import type {Felled} from './renewal.ts';
@@ -29,7 +29,7 @@ import {collisionOf} from './collision.ts';
 import {fogGrid,fogStateSchema,inFog} from './fog.ts';
 import type {FogArea,FogState} from './fog.ts';
 import type {Collision} from './collision.ts';
-import {weatherAt,weatherPeriodHours,isNight} from './weather.ts';
+import {weatherAt,cloudyAt,weatherPeriodHours,isNight} from './weather.ts';
 import {CONTENT,UPSET,bedShift,stepMood} from './mood.ts';
 import {dateOf} from './calendar.ts';
 import type {GameDate} from './calendar.ts';
@@ -93,6 +93,7 @@ export type Interaction={kind:'event';eventId:string;owner:string}|{kind:'order'
 const isDish=(i:{id:string})=>i.id.startsWith('receita');
 /** How long a campfire glows after it goes out, in turns of the game. */
 const EMBER_BEATS=200;
+const PRESENT_EVERY=3;
 export type Conversation={who:string;speaker:string;pick:TalkPick;values:Record<string,string|number|undefined>;text:string;choices:{id:string;text:string}[]};
 export type GameSave={schemaVersion:1;bottle?:BottleState;gatherings?:GatheringsSave;milestones?:MilestoneState;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;collection?:CollectionState;tasks?:Tasks;breaks?:Breaks;away?:string[];visits?:Visits;fog?:FogState;houses?:Houses;recycling?:Recycling;bonds?:Bonds;friends?:Record<string,Friendship>;scenes?:SceneLog;known?:Record<string,string[]>;names?:Record<string,string>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 /** Scenery that counts as a flower or mushroom. */
@@ -363,11 +364,12 @@ export class Game{
       if(!visitOver(rules,now,this.day,this.hour))return;
       state.now=undefined;state.next=this.day+rules.again;this.rebuild();return;
     }
-    if(!this.away.length||!visitDue(rules,state,this.day,this.hour)||!this.welcomes(rules))return;
+    if(!this.away.length||!visitDue(rules,state,this.day,this.hour)||!state.promised&&!this.welcomes(rules))return;
     // Until the first newcomer joins, only the beaches of the first stretch of the island.
     const early=rules.spots.filter(s=>s.early),spots=state.joined||!early.length?rules.spots:early;
     const pick=(n:number,salt:string)=>{for(let i=0;i<n-1;i++)if(happens(this.project.id+':'+salt+':'+this.day+':'+i,Math.floor(100/(n-i))))return i;return n-1;};
-    state.now={who:this.away[pick(this.away.length,'visita')],spot:spots[pick(spots.length,'praia')].id,day:this.day,wish:{...rules.wishes[pick(rules.wishes.length,'pedido')]}};
+    const promised=state.promised&&this.away.includes(state.promised)?state.promised:undefined;delete state.promised;
+    state.now={who:promised??this.away[pick(this.away.length,'visita')],spot:spots[pick(spots.length,'praia')].id,day:this.day,wish:{...rules.wishes[pick(rules.wishes.length,'pedido')]}};
     this.rebuild();
   }
   private welcomes(rules:Visitors){
@@ -498,6 +500,8 @@ export class Game{
     sim.hotspot=cell=>this.fishingSpots(mapId).some(p=>p.x===cell.x&&p.y===cell.y);
     const escapes=this.rules.fishingSpots?.escapes,slippery=new Set(escapes?(this.project.economy?.items??[]).filter(i=>i.rarity&&escapes.includes(i.rarity)).map(i=>i.id):[]);
     sim.slippery=item=>slippery.has(item);
+    const rarity=new Map((this.project.economy?.items??[]).map(i=>[i.id,i.rarity]));
+    sim.rarityOf=item=>rarity.get(item);
     sim.shoal=cell=>{const s=this.shoalsAt(mapId);return s?.spots.some(p=>p.x===cell.x&&p.y===cell.y)?s.rare:undefined;};
     sim.waters=cell=>{const water=view.scene.materials?.[cell.y*view.scene.width+cell.x],sky=this.project.settings?.sky?.weather;
       return {water,hour:this.hour,area:areaAt(this.rules.waters,mapId,cell,water),month:this.date?.month,...(sky?{weather:this.weather}:{})};};
@@ -636,6 +640,27 @@ export class Game{
   }
   /** No harm done; this one only asks again three days from now. */
   refuseRequest(id:string){if(!this.request(id))return;this.sim.setState(id,'r','');this.sim.setState(id,'r_next',String(this.changes.day+3));}
+  /** A content resident sometimes has something for the player: one a day on the island, each one every few days. */
+  private offerPresent(w:DailyWorld){
+    const lists=this.project.daily?.presents;if(!lists||!this.store||w.hour<8)return;
+    const all=w.actors.map(a=>({a,s:this.sim.statesOf(a.id)??{}}));
+    if(all.some(x=>x.s.p_made===String(w.day)||x.s.p))return;
+    const open=all.filter(x=>(this.sim.condition(x.a.id)?.mood??0)>=CONTENT/1000&&w.day-Number(x.s.p_day??-PRESENT_EVERY)>=PRESENT_EVERY&&!this.daily!.view(x.a.id)?.asleep&&(lists[x.a.who]??lists.todos));
+    if(!open.length)return;
+    const who=open[w.day%open.length],list=lists[who.a.who]??lists.todos,gift=list[(w.day+Number(who.s.p_turn??0))%list.length];
+    this.sim.setState(who.a.id,'p',gift.item+'|'+gift.count);this.sim.setState(who.a.id,'p_made',String(w.day));
+    this.daily!.express(who.a.id,'🎁 Tenho uma coisa pra você!');
+  }
+  /** Hands over what is waiting; returns what the resident says with it. */
+  takePresent(id:string):{speaker:string;line:string}|undefined{
+    const s=this.sim.statesOf(id);if(!s?.p||!this.store)return;
+    const [item,n]=s.p.split('|'),count=Number(n),bag=this.store.inventory,full=!bag[item]&&Object.keys(bag).length>=this.inventorySlots(),into=full?this.store.warehouse:bag;
+    into[item]=(into[item]??0)+count;
+    this.sim.setState(id,'p','');this.sim.setState(id,'p_day',String(this.changes.day));this.sim.setState(id,'p_turn',String(Number(s.p_turn??0)+1));
+    const all=this.project.daily?.presentSays,says=all?.[this.modelOf(id)?.id??id]??all?.todos??['Tenho uma coisa pra te dar: {item}.'];
+    const line=says[Number(s.p_turn??0)%says.length].replace('{item}','[icon='+item+'] '+count+' × '+this.itemName(item));
+    return {speaker:this.residentName(id),line:line+(full?' Guardei no Armazém.':'')};
+  }
   /** One new request a day on the island, three open at most. */
   private ask(w:DailyWorld){
     const lists=this.project.daily?.requests;if(!lists||!this.store||w.hour<8)return;
@@ -1091,7 +1116,7 @@ export class Game{
       }else if(value<UPSET&&before>=UPSET){word('💢','upset');this.sim.setState(a.id,'k_upset','1');}
     }
     this.sim.doing.clear();
-    this.ask(w);
+    this.ask(w);this.offerPresent(w);
   }
   private moods=new Map<string,number>();private moodCues:{id:string;whistle?:string}[]=[];
   /** Who just became content, for the sound of it. Each is given once. */
@@ -1261,6 +1286,11 @@ export class Game{
     const rules=this.project.settings?.sky?.weather,sky=rules?weatherAt(this.project.id,this.day,this.hour,rules):'clear';
     // The rain bell turns a clear day into a rainy one.
     return sky==='clear'&&this.store?.rainDay===this.changes.day&&this.day>=(rules?.from??1)?'rain':sky;
+  }
+  /** Overcast and dry: the sky greys and a thin mist hangs over the view. */
+  get cloudy():boolean{
+    const rules=this.project.settings?.sky?.weather;
+    return !!rules&&this.weather==='clear'&&cloudyAt(this.project.id,this.day,this.hour,rules);
   }
   /** True within the last hour before bad weather, and while it lasts. */
   get stormComing():boolean{
@@ -1463,6 +1493,8 @@ export class Game{
     if(!rules||!at||at.mapId!==this.mapId||at.x!==cell.x||at.y!==cell.y)return;
     this.liftBottle(at);
     const n=this.bottle.count,seed=this.project.id+':bottle:'+this.changes.day+':'+n;
+    const note=n?this.newcomerNote(seed):undefined;
+    if(note){this.bottle.count++;return {type:'letter',text:note};}
     if(!n||happens(seed,rules.mapChance)||!rules.letters.length){
       const {free,width}=this.freeGround(at.mapId,rules.chest.on),start=this.project.scene.entities.find(e=>e.id===this.playerId)??at;
       // The first chest is by the camp: a chest nobody can miss.
@@ -1475,6 +1507,18 @@ export class Game{
     if(!this.bottle.read.includes(letter.id))this.bottle.read.push(letter.id);
     const recipe=letter.recipe&&this.learnRecipe(letter.recipe)?letter.recipe:undefined;
     return {type:'letter',text:letter.text,...(recipe?{recipe}:{})};
+  }
+  /** A note from someone who has not arrived yet; they come by boat the next day. Only when a
+   *  newcomer could be received, and once for each. */
+  private newcomerNote(seed:string):string|undefined{
+    const rules=this.project.settings?.bottles?.newcomers,visitors=this.project.settings?.visitors;
+    if(!rules||!visitors||this.visits.now||this.visits.promised||!happens(seed+':newcomer',rules.chance)||!this.welcomes(visitors))return;
+    const model=(who:string)=>this.definition(who)?.model??who;
+    const waiting=this.away.filter(who=>rules.messages[model(who)]&&!this.bottle.read.includes('de:'+who));
+    const [i]=pickCells(seed+':who',waiting.map((_,i)=>i),1);if(i===undefined)return;
+    const who=waiting[i];this.bottle.read.push('de:'+who);
+    this.visits.promised=who;this.visits.next=this.day+1;
+    return rules.messages[model(who)]+' — '+(this.names[who]??this.definition(who)?.name??who);
   }
   /** Writes a recipe in the book; false when it was already there or does not exist. */
   learnRecipe(id:string){
@@ -1493,6 +1537,16 @@ export class Game{
     if(!map||map.mapId!==this.mapId||Math.max(Math.abs(map.x-cell.x),Math.abs(map.y-cell.y))>1)return;
     const prize=this.takeChest();return prize?{type:'prize',prize}:{type:'full'};
   }
+  private mapBlocked(){
+    if(!this.project.settings?.bottles)return 'Não há mapas aqui';
+    return this.bottle.map?'Já há um baú esperando':this.bottle.at?'Abra antes a garrafa que está na praia':undefined;
+  }
+  /** The bought map: a chest of its own, somewhere open on the main map. */
+  private buryChest(){
+    const rules=this.project.settings!.bottles!,mapId=this.project.scene.id,{free,width}=this.freeGround(mapId,rules.chest.on);
+    const [cell]=pickCells(this.project.id+':bought:'+this.changes.day,free,1);if(cell===undefined)throw Error('Não há onde enterrar um baú agora.');
+    this.bottle.map={mapId,x:cell%width,y:Math.floor(cell/width),bought:true};
+  }
   private builtOver(map:{mapId:string;x:number;y:number}){
     return this.builds.some(b=>b.mapId===map.mapId&&areaCells(this.areaOf(b)).some(c=>c.x===map.x&&c.y===map.y));
   }
@@ -1504,8 +1558,8 @@ export class Game{
   /** The chest's contents go to the player; with no room for them it stays dug up, waiting. */
   private takeChest():Prize|undefined{
     const rules=this.project.settings?.bottles,map=this.bottle.map,store=this.store;if(!rules||!map||!store)return;
-    const seed=this.project.id+':chest:'+this.bottle.count,items:Record<string,number>={},chest=rules.chest;
-    if(chest.rare.length)items[chest.rare[pickCells(seed,chest.rare.map((_,i)=>i),1)[0]]]=1;
+    const seed=this.project.id+':chest:'+(map.bought?map.x+','+map.y:this.bottle.count),items:Record<string,number>={},chest=map.bought&&rules.bought||{...rules.chest,pick:1};
+    for(const i of pickCells(seed,chest.rare.map((_,i)=>i),Math.min(chest.pick,chest.rare.length)))items[chest.rare[i]]=1;
     if(chest.exclusive&&happens(seed+':exclusive',chest.exclusive.chance))items[chest.exclusive.item]=(items[chest.exclusive.item]??0)+1;
     const bag=store.inventory,fresh=Object.keys(items).filter(i=>!bag[i]).length;
     if(fresh&&Object.keys(bag).length+fresh>this.inventorySlots()){map.open=true;return;}
@@ -2355,19 +2409,37 @@ export class Game{
   shelfOffers(drawn:(id:string)=>boolean=()=>false){
     if(!this.project.economy||!this.store)return [];
     return shelfOffers(this.project.economy,this.store,this.houseCatalog.items,{day:this.changes.day,fullMoon:this.fullMoon,storm:this.weather==='storm',drawn,
+      blocked:kind=>kind==='map'?this.mapBlocked():kind==='recipe'&&!this.secretRecipe()?'Nada novo por agora: descubra mais ingredientes':undefined,
       available:from=>available(this.milestoneRules,this.milestones,from)});
   }
-  buyShelf(id:string,drawn?:(id:string)=>boolean){
+  /** Pays for an offer and hands it over; tells what was learnt or marked, for the screen. */
+  buyShelf(id:string,drawn?:(id:string)=>boolean):{recipe?:string;map?:true}{
     const store=this.store,shelf=this.project.economy?.shop?.shelf,offer=this.shelfOffers(drawn).find(o=>o.id===id);
     if(!store||!shelf||!offer)throw Error('Essa oferta não está na prateleira.');
     if(offer.off)throw Error(offer.off+'.');
     const have=store.money[shelf.currency]??0,name=this.project.economy!.currencies.find(c=>c.id===shelf.currency)?.name??shelf.currency;
     if(have<offer.price)throw Error(`Faltam ${offer.price-have} ${name.toLowerCase()}.`);
+    const upgrade=shelf.upgrades.find(u=>u.id===id),told:{recipe?:string;map?:true}={};
+    // Whatever cannot be handed over throws before anything is paid.
+    if(upgrade?.kind==='item'){
+      const item=upgrade.item!;if(!store.inventory[item]&&Object.values(store.inventory).filter(n=>n>0).length>=this.inventorySlots())throw Error('O Inventário está cheio.');
+      store.inventory[item]=(store.inventory[item]??0)+1;
+    }else if(upgrade?.kind==='recipe'){told.recipe=this.secretRecipe()!.id;this.learnRecipe(told.recipe);}
+    else if(upgrade?.kind==='map'){this.buryChest();told.map=true;}
+    if(upgrade?.weekly)(store.weekly??={})[id]=weekOf(this.changes.day);
     store.money[shelf.currency]=have-offer.price;
-    const upgrade=shelf.upgrades.find(u=>u.id===id);
     if(offer.item)this.houses.stock[offer.item]=(this.houses.stock[offer.item]??0)+1;
     else if(upgrade?.kind==='rain')store.rainDay=this.changes.day+1;
-    else (store.upgrades??={})[id]=(store.upgrades?.[id]??0)+1;
+    else if(upgrade?.kind==='pockets')(store.upgrades??={})[id]=(store.upgrades?.[id]??0)+1;
+    return told;
+  }
+  /** A dish not in the book yet whose place stands on the island and whose ingredients were all found before. */
+  private secretRecipe(){
+    const pot=this.rules.pot,done=this.progress.done;if(!pot)return;
+    this.seedCollection();
+    const here=new Set([...(this.map.objects??[]).map(o=>o.type),...this.planted.filter(p=>p.mapId===this.mapId).map(p=>this.typeOf(p.id))].flatMap(t=>pot.stations[t??'']??[]));
+    const pool=pot.recipes.filter(r=>!r.known&&!done['prato:'+r.id]&&!done['receita:'+r.id]&&here.has(r.place)&&r.needs.every(n=>this.collection['item:'+n.item]));
+    return pool[pickCells(this.project.id+':secret:'+weekOf(this.changes.day),pool.map((_,i)=>i),1)[0]];
   }
   /** What a resident has learnt, for the sheet. */
   trainingOf(id:string){

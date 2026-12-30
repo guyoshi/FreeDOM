@@ -380,6 +380,7 @@ export class Simulation{
   }
   /** Whether a water cell has fish marked on it today; set by the game that knows the day. */ hotspot?:(water:Point)=>boolean;
   /** Whether this catch may get away even at a marked place. */ slippery?:(item:string)=>boolean;
+  /** How rare a catch is, for the better bait. */ rarityOf?:(item:string)=>string|undefined;
   /** What bites more often in a water cell because a rare shoal is passing there. */ shoal?:(water:Point)=>ReadonlySet<string>|undefined;
   /** What lives in a water cell and at what hour it bites; set by the game that knows the map and the clock. */ waters?:(water:Point)=>{water?:string;hour:number}&Surroundings;
   /** The catch table of a cast: the marked places have their own. */
@@ -389,8 +390,15 @@ export class Simulation{
     const species=at?biting(all,at.water,at.hour,at):all,rare=hot&&o.input.kind==='fish'?this.shoal?.({x:o.input.waterX,y:o.input.waterY}):undefined,boost=this.rules.fishingSpots?.shoals?.boost??1;
     return {hot,species:rare?species?.map(s=>rare.has(s.item)?{...s,weight:s.weight*boost}:s):species};
   }
+  /** What a better bait in the bag brings up here; nothing without one, or where nothing rare enough bites. */
+  private lured(agentId:string,species:Rules['fishing']){
+    const lure=this.rules.lure;if(!lure||!this.agents[agentId]?.inventory[lure.item])return;
+    for(const rarity of lure.rarities){const best=species?.filter(s=>this.rarityOf?.(s.item)===rarity);if(best?.length)return best;}
+    return;
+  }
   /** What bites: bait in the bag gives a common catch a second try. */
   private bite(o:Order,agentId:string,species:Rules['fishing']){
+    const best=this.lured(agentId,species);if(best)return catchSpecies(o.seq,o.completed,agentId,best);
     const item=catchSpecies(o.seq,o.completed,agentId,species),bait=this.rules.bait;
     return bait&&this.agents[agentId]?.inventory[bait.item]&&bait.common.includes(item)?catchSpecies(o.seq+7919,o.completed,agentId,species):item;
   }
@@ -413,7 +421,7 @@ export class Simulation{
     this.toolUse(id,agent,'pescar',events);
 
     if(hot&&!this.slippery?.(item)||catches(o.seq,o.completed,id,this.level(id,FISH_SKILL)*2)){
-      const bait=this.rules.bait?.item;if(bait&&agent.inventory[bait])agent.inventory[bait]--;
+      const bait=this.lured(id,species)?this.rules.lure!.item:this.rules.bait?.item;if(bait&&agent.inventory[bait])agent.inventory[bait]--;
       agent.inventory[item]=(agent.inventory[item]??0)+1;this.practise(id,FISH_SKILL,'pescar:'+item,20);
       const input=o.input as {waterX:number;waterY:number};
       events.push({type:'items.collected',entityId:id,at:{x:input.waterX,y:input.waterY},items:[{item,count:1}]});close(o,'done');return;

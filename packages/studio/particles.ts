@@ -4,6 +4,7 @@
  *  Nearly everything is a function of time and place; only the dust remembers anything. */
 import {propBounds,propDrawBounds} from '../core/tileset-pack.ts';
 import {createWildlife} from '../core/wildlife.ts';
+import {outlines} from '../core/organic-border.ts';
 import {hasNest,isAnthill,isBig,natureNames} from '../core/nature.ts';
 import type {Project,Scene} from '../core/model.ts';
 import type {WorldItem} from '../runtime-phaser/world-items.ts';
@@ -27,6 +28,56 @@ export type AirState={
 };
 /** Seconds that trees go on dripping after the rain. */
 const DRIP=30;
+/** Small pictures for what lies on the ground or the water, under whoever walks. */
+const drawn=new Map<string,HTMLCanvasElement>();
+function art(name:'print'|'puddle'|'leaf'|'surf'){
+  let c=drawn.get(name);if(c)return c;
+  c=document.createElement('canvas');[c.width,c.height]=name==='print'?[10,16]:name==='puddle'?[64,32]:name==='leaf'?[16,10]:[64,14];
+  const g=c.getContext('2d')!,oval=(x:number,y:number,rx:number,ry:number,color:string)=>{g.fillStyle=color;g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fill();};
+  if(name==='print'){oval(5,6,3.5,5,'#7a5c34');oval(5,13,2.6,2.4,'#7a5c34');}
+  else if(name==='puddle'){oval(30,17,28,12,'#3f6f8fb0');oval(44,14,17,10,'#3f6f8fb0');oval(28,16,22,9,'#6fa9cc90');g.strokeStyle='#d8f2ffaa';g.lineWidth=2;g.beginPath();g.moveTo(14,14);g.quadraticCurveTo(22,8,34,9);g.stroke();}
+  else if(name==='leaf'){oval(8,5,7,3.6,'#7fb547');g.strokeStyle='#3f6b2a';g.lineWidth=1;g.beginPath();g.moveTo(1,5);g.lineTo(15,5);g.stroke();}
+  else{g.lineCap='round';for(const [y,width,color] of [[5,4,'#ffffffe0'],[11,2,'#dff4ff90']] as const){g.strokeStyle=color;g.lineWidth=width;g.beginPath();g.moveTo(2,y);for(let x=2;x<=62;x+=10)g.quadraticCurveTo(x+5,y+(x%20<10?-3:3),Math.min(62,x+10),y);g.stroke();}}
+  drawn.set(name,c);return c;
+}
+/** Something flat on the map, turned round its middle. Position and size in map pixels. */
+const lay=(into:WorldItem[],key:string,name:Parameters<typeof art>[0],x:number,y:number,w:number,h:number,alpha:number,angle=0,depth=2)=>
+  into.push({key,band:'ground',depth,x:x-w/2,y:y-h/2,w,h,picture:art(name),alpha,...angle?{angle,pivot:[x,y] as const}:{}});
+/** For every river cell, the next one on the way to the sea. -1 where there is no way (a lake). */
+const currents=new WeakMap<object,Int32Array>();
+function currentOf(map:Scene){
+  const materials=map.materials!;let next=currents.get(materials);if(next)return next;
+  currents.set(materials,next=new Int32Array(materials.length).fill(-1));
+  const {width,height}=map,around=(i:number)=>[i%width?i-1:-1,i%width<width-1?i+1:-1,i>=width?i-width:-1,i<width*(height-1)?i+width:-1].filter(n=>n>=0);
+  const queue:number[]=[];
+  for(let i=0;i<materials.length;i++)if(materials[i]?.endsWith(':rio')){const mouth=around(i).find(n=>materials[n]?.endsWith(':agua'));if(mouth!==undefined){next[i]=mouth;queue.push(i);}}
+  for(let q=0;q<queue.length;q++){const i=queue[q]!;for(const n of around(i))if(next[n]===-1&&materials[n]?.endsWith(':rio')){next[n]=i;queue.push(n);}}
+  return next;
+}
+/** The beach line as the ground draws it (curves included): short pieces, by cell, each facing the sea. */
+type Surf={x:number;y:number;length:number;angle:number;nx:number;ny:number};
+const coasts=new WeakMap<object,Map<number,Surf[]>>();
+function coastOf(map:Scene){
+  const materials=map.materials!;let cells=coasts.get(materials);if(cells)return cells;
+  coasts.set(materials,cells=new Map());
+  const {width,height}=map,curve=new Map((map.curves??[]).filter(q=>q.layer===undefined).map(q=>[q.x+','+q.y,q.smooth]));
+  const at=(x:number,y:number)=>x>=0&&y>=0&&x<width&&y<height?materials[Math.floor(y)*width+Math.floor(x)]??'':'';
+  const sea=(x:number,y:number)=>at(x,y).endsWith(':agua');
+  for(const loop of outlines(width,height,(x,y)=>!sea(x,y),(x,y)=>curve.get(x+','+y)??0)){
+    const mid=(i:number)=>{const a=loop[i%loop.length]!,b=loop[(i+1)%loop.length]!;return [(a[0]+b[0])/2,(a[1]+b[1])/2] as const;};
+    for(let i=0;i<loop.length;i++){
+      const [ax,ay]=mid(i),[bx,by]=mid(i+1),x=(ax+bx)/2,y=(ay+by)/2,length=Math.hypot(bx-ax,by-ay);
+      if(x<0||y<0||x>=width||y>=height||length<.05)continue;
+      let nx=-(by-ay)/length,ny=(bx-ax)/length;
+      if(!sea(x+nx*.7,y+ny*.7)){nx=-nx;ny=-ny;}
+      if(!sea(x+nx*.7,y+ny*.7)||![.4,1.1].some(d=>at(x-nx*d,y-ny*d).endsWith(':areia')))continue;
+      // The piece reads left to right with the water below it.
+      const key=Math.floor(y)*width+Math.floor(x),list=cells.get(key)??[];
+      list.push({x,y,length,angle:Math.atan2(-nx,ny),nx,ny});cells.set(key,list);
+    }
+  }
+  return cells;
+}
 const hash=(a:number,b:number,c=0)=>{const n=Math.sin(a*127.1+b*311.7+c*74.7)*43758.5453;return n-Math.floor(n);};
 
 export function createParticles(){
@@ -39,6 +90,10 @@ export function createParticles(){
     planta:[{chance:.2,come:['borboleta','borboleta']},{chance:.1,come:['sapo']},{chance:.1,come:['joaninha']}],
   };
   const dust:{x:number;y:number;at:number;seed:number}[]=[],stepped=new Map<string,number>();
+  /** Footprints in the sand, splashes at the water's edge, and how soaked the ground is. */
+  const prints:{x:number;y:number;angle:number;at:number;lasts:number;n:number}[]=[],paced=new Map<string,{at:number;x:number;y:number;foot:number}>(),splashes:{x:number;y:number;at:number}[]=[];
+  const thuds:{x:number;y:number;side:number;at:number}[]=[];
+  let soak=0,stepNumber=0;
   /** How far into the hole the ants are, from 0 (out) to 1. */
   let antsIn=0,antsAt=0;
   /** Bees after someone, and ants running from a broken mound. */
@@ -46,6 +101,8 @@ export function createParticles(){
   /** Stars and hearts that rise over somebody for a moment. */
   const bursts:{id:string;kind:'stars'|'hearts';at:number}[]=[];
   return {
+    /** A trunk hits the ground: dust and splinters all along it. */
+    thud(x:number,y:number,side:number,delay:number){thuds.push({x,y,side,at:clock+delay});},
     burst(id:string,kind:'stars'|'hearts'){bursts.push({id,kind,at:clock});},
     swarm(id:string,seconds=8){swarms.set(id,clock+seconds);},
     /** The swarm runs after someone: falls behind, darts in and stings, over and over. */
@@ -238,7 +295,9 @@ export function createParticles(){
         const soil=kind==='soil',dust=kind==='dust';
         for(let i=0;i<(soil||dust?11:9);i++){
           const side=(hash(stroke,i,w.x)-.5)*(dust?1.1:1.5),up=dust?.2+hash(i,stroke,w.y)*.3:.55+hash(i,stroke,w.y)*.8;
-          const px=x+side*life,py=y-up*life+(dust?.2:1.4)*life*life,alpha=1-life*life;
+          let px=x+side*life,py=y-up*life+(dust?.2:1.4)*life*life;const alpha=1-life*life;
+          // Chips, clods and sparks hit the ground and bounce.
+          const floor=y+.34;if(!dust&&kind!=='fibers'&&py>floor)py=floor-(py-floor)*.5;
           if(kind==='sparks'){
             const tail=Math.max(0,life-.09);
             if(s.dark)halo(px,py,.13,'#ffb347',alpha*.6);
@@ -270,6 +329,51 @@ export function createParticles(){
           pen.poly(shape,b.kind==='stars'?'#ffe45e':'#ff6b8f',alpha);
         }
       }
+      while(thuds.length&&clock-thuds[0]!.at>1.1)thuds.shift();
+      for(const h of thuds){
+        const age=(clock-h.at)/1.1;if(age<0||age>=1)continue;
+        for(let i=0;i<22;i++){
+          const along=h.x+.5+h.side*(.3+hash(i,h.x)*2.2),x=along+(hash(i,h.y)-.5)*age*1.2,base=h.y+.85+(hash(h.x,i)-.5)*.3;
+          if(i%3)dot(x,base-age*.5*hash(i,i),.07+age*.14,'#cdb996',(1-age)*.6);
+          else petal(x,base-Math.abs(Math.sin(age*Math.PI*2))*(1-age)*(.4+hash(i,h.y,3)*.5),.09,age*12+i,['#c99254','#8d5f31'][i%2]!,1-age*age);
+        }
+      }
+      const materials=s.map.materials,outside=s.map.weatherExposed!==false;
+      const kindAt=(x:number,y:number)=>materials&&x>=0&&y>=0&&x<s.map.width&&y<s.map.height?materials[y*s.map.width+x]??'':'';
+      const wetAt=(x:number,y:number)=>[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>/:(agua|rio)$/.test(kindAt(x+a!,y+b!)));
+      // Footprints in the sand, and a splash for whoever walks along the water's edge.
+      for(const a of s.actors){
+        if(!a.moving||a.hidden)continue;
+        const last=paced.get(a.id);if(last&&clock-last.at<.2)continue;
+        const x=Math.round(a.x),y=Math.round(a.y),foot=1-(last?.foot??0);
+        paced.set(a.id,{at:clock,x:a.x,y:a.y,foot});
+        if(!kindAt(x,y).endsWith(':areia'))continue;
+        const dx=last?a.x-last.x:0,dy=last?a.y-last.y:1,far=Math.hypot(dx,dy);if(far<.02||far>1.5)continue;
+        const edge=wetAt(x,y),off=(foot?.11:-.11)/far;
+        prints.push({x:a.x+.5-dy*off,y:a.y+.92+dx*off*.6,angle:Math.atan2(dx,-dy),at:clock,lasts:edge?2.8:16,n:stepNumber++});
+        if(edge)splashes.push({x:a.x+.5,y:a.y+.92,at:clock});
+      }
+      while(prints.length>240||prints.length&&clock-prints[0]!.at>16)prints.shift();
+      while(splashes.length&&clock-splashes[0]!.at>.6)splashes.shift();
+      if(s.critters)for(const p of prints){
+        const age=clock-p.at;if(age>=p.lasts)continue;
+        lay(s.critters,'print:'+p.n,'print',p.x*t,p.y*t,t*.14,t*.22,.5*Math.min(1,(p.lasts-age)/(p.lasts*.3)),p.angle);
+      }
+      for(const p of splashes){
+        const life=(clock-p.at)/.6;
+        pen.ring(p.x*t,p.y*t,t*(.1+life*.35),t*(.04+life*.14),'#e7f8ff',t*.03,1-life);
+        for(let i=0;i<5;i++)dot(p.x+(i-2)*.09*(1+life),p.y-Math.sin(life*Math.PI)*(.12+hash(i,p.at)*.18),.03*(1-life*.6),'#e7f8ff',1-life);
+      }
+      // Puddles fill while it rains and dry slowly afterwards.
+      soak=Math.max(0,Math.min(1,soak+(raining?seconds/40:-seconds/100)));
+      if(soak>0&&outside&&few&&s.critters)for(let y=Math.max(0,Math.floor(view.y)-1);y<Math.min(s.map.height,view.y+view.h+1);y++)for(let x=Math.max(0,Math.floor(view.x)-1);x<Math.min(s.map.width,view.x+view.w+1);x++){
+        if(hash(x,y,41)>=.02||!/:(grama|grama-clara|musgo-escuro|terra|terra-agulhas|cascalho)$/.test(kindAt(x,y)))continue;
+        // The shallow ones show later and dry first.
+        const depth=Math.max(0,Math.min(1,(soak-hash(x,y,43)*.5)*2));if(!depth)continue;
+        const size=t*(.55+hash(x,y,47)*.55)*(.5+depth*.5),cx=(x+.3+hash(y,x,5)*.4)*t,cy=(y+.3+hash(x,y,6)*.4)*t;
+        lay(s.critters,'puddle:'+x+','+y,'puddle',cx,cy,size,size*.5,Math.min(1,depth*1.5)*(s.dark?.6:.9));
+        if(raining){const life=(clock*1.3+hash(x,y,7))%1;pen.ring(cx+(hash(Math.floor(clock*1.3+hash(x,y,7)),x)-.5)*size*.5,cy,size*.3*life,size*.14*life,'#e7f8ff',t*.02,1-life);}
+      }
       // Dust kicked up on earth and sand, one puff every few steps.
       for(const a of s.actors){
         if(!a.moving||a.hidden||raining||clock-(stepped.get(a.id)??-1)<.22)continue;
@@ -291,14 +395,6 @@ export function createParticles(){
 }
 
 const FRAMES=6;
-let glintArt:HTMLCanvasElement|undefined;
-const glint=()=>{
-  if(glintArt)return glintArt;
-  const c=glintArt=document.createElement('canvas');c.width=56;c.height=16;
-  const g=c.getContext('2d')!;g.strokeStyle='#a9dcff';g.lineWidth=3;g.lineCap='round';
-  g.beginPath();g.moveTo(3,10);g.quadraticCurveTo(14,3,26,9);g.quadraticCurveTo(38,14,52,6);g.stroke();
-  return c;
-};
 /** Foam where the sea meets sand and, now and then, a ring on open water. Nothing is kept: both follow the clock. */
 function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof propBounds>[0]>,clock:number,raining:boolean){
   const {map,view}=s,t=map.tileSize,materials=map.materials;if(!materials)return;
@@ -312,9 +408,18 @@ function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof 
     const {left,top}=propBounds(def,p.x,p.y);take(left,top,def.w,def.h);
   }
   for(const b of s.afloat??[])take(b.x,b.y,b.w,b.h);
+  const flow=s.critters?currentOf(map):undefined;
   const stamp=(strip:Strip,frame:number,x:number,y:number,turn:number)=>{
     const size=strip.height;pen.image(strip as HTMLImageElement,[frame*size,0,size,size],x*t-t/2,y*t-t/2,t,t,s.dark?.4:.9,turn);
   };
+  // Without a foam picture, the sea still rolls in and out along the sand.
+  if(!foam&&s.critters){
+    const coast=coastOf(map);
+    for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)for(const [n,c] of (coast.get(y*map.width+x)??[]).entries()){
+      const roll=.5+.5*Math.sin(clock*1.4+(c.x+c.y)*.35),off=.24-roll*.22;
+      lay(s.critters,'surf:'+x+','+y+':'+n,'surf',(c.x+c.nx*off)*t,(c.y+c.ny*off)*t,c.length*t*1.3,t*.2,(.45+roll*.55)*(s.dark?.8:1),c.angle,3);
+    }
+  }
   for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
     const sea=is(x,y,':agua');
     if((!sea&&!is(x,y,':rio'))||taken.has(y*map.width+x)||map.overlays?.[y*map.width+x])continue;
@@ -326,14 +431,21 @@ function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof 
       const frame=Math.floor(clock*4+(x+y)*.7)%FRAMES;
       stamp(foam,frame,x+.5+dx*.4,y+.5+dy*.4,turn);
     }
-    // Quiet glints of a lighter blue come and go on the water, drifting a little.
-    if(!shore&&!ripples&&hash(x,y,5)<.07){
-      const h=hash(x,y),light=Math.sin(clock*.9+h*40);
-      if(light>0){
-        const gx=(x+.5+Math.sin(clock*.5+h*9)*.18)*t,gy=(y+.3+hash(y,x)*.4)*t,art=glint();
-        if(s.critters)s.critters.push({key:'glint:'+x+','+y,band:'ground',depth:1,x:gx-t*.35,y:gy-t*.1,w:t*.7,h:t*.2,picture:art,alpha:light*.8});
-        else pen.image(art,undefined,gx-t*.35,gy-t*.1,t*.7,t*.2,light*(s.dark?.3:.8));
-      }
+    // Low waves come and go: rocking on the sea, running with the current on the river.
+    if(!shore&&!ripples&&s.critters&&hash(x,y,5)<.2){
+      const h=hash(x,y),span=2.6+h*2,life=(clock/span+h*7)%1,swell=Math.sin(life*Math.PI);
+      let to=-1;
+      if(!sea&&flow){let at=y*map.width+x;for(let i=0;i<6&&flow[at]!>=0&&materials[at]?.endsWith(':rio');i++)to=at=flow[at]!;}
+      const dx=to<0?1:(to%map.width)-x,dy=to<0?0:Math.floor(to/map.width)-y,far=Math.hypot(dx,dy)||1,fx=dx/far,fy=dy/far;
+      const move=(life-.5)*(sea?.35:.9);
+      lay(s.critters,'wave:'+x+','+y,'surf',(x+.5+fx*move)*t,(y+.3+hash(y,x)*.4+fy*move)*t,t*(.45+swell*.35),t*.14,swell*(s.dark?.45:.65),to<0?0:Math.atan2(fy,fx),1);
+    }
+    // Leaves on the river ride the current down to the sea.
+    if(!sea&&flow&&s.critters&&hash(x,y,23)<.075){
+      const run=(clock*.3+hash(x,y,29)*5)%5;let at=y*map.width+x,done=0;
+      while(done<Math.floor(run)&&flow[at]!>=0&&materials[at]?.endsWith(':rio')){at=flow[at]!;done++;}
+      const to=flow[at]!,part=run%1,ax=at%map.width,ay=Math.floor(at/map.width),bx=to<0?ax:to%map.width,by=to<0?ay:Math.floor(to/map.width);
+      if(materials[at]?.endsWith(':rio'))lay(s.critters,'drift:'+x+','+y,'leaf',(ax+(bx-ax)*part+.5+Math.sin(clock+x)*.08)*t,(ay+(by-ay)*part+.5+Math.sin(clock*1.7+y)*.05)*t,t*.4,t*.25,Math.min(1,run,5-run)*(s.dark?.85:1),Math.sin(clock*.8+x+y),4);
     }
     if(!shore&&ripples&&hash(x,y,3)<.07){
       const beat=Math.floor(clock*6+hash(x,y)*24)%24;

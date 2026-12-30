@@ -29,7 +29,7 @@ export type MapStage={
   /** Names, balloons and bars, always readable over the night and the rain. */
   marks(marks:readonly Mark[]):void;
   /** The fires burning on the map: flames, glow and smoke. */
-  fires(list:readonly Fire[]):void;
+  fires(list:readonly Fire[],map?:string):void;
   /** Darkness and lamp light; none by day. */
   night(light:Light|undefined):void;
   /** Fog over the closed parts of the map; none when all is open. What stands under it is not seen. */
@@ -40,6 +40,8 @@ export type MapStage={
   pen(layer:'air'|'fx'):StagePen|undefined;
   /** A shower, with how strong it is now; without a state it is over. */
   rain(source:object,state?:RainState):void;
+  /** The mist of an overcast sky over the whole view. */
+  haze(on:boolean,light?:boolean):void;
   flash(strength:number):void;
   shake(strength:number,ms?:number):void;
   /** Outlines the listed things; what leaves the list goes back to normal. */
@@ -52,7 +54,7 @@ export type MapStage={
 };
 type Picture={image:Phaser.GameObjects.Image;key:string;w:number;h:number;version:string|number;source:HTMLCanvasElement;area:Area;visible:boolean};
 
-type Thing={image:Phaser.GameObjects.Sprite;texture:string;frame:string;group:string;/** Its own alpha, and where it stands on the map when the fog may hide it. */ alpha:number;foot?:readonly [number,number];
+type Thing={image:Phaser.GameObjects.Sprite;texture:string;frame:string;group:string;/** Its own alpha, and where it stands on the map when the fog may hide it. */ alpha:number;foot?:readonly [number,number];/** Orange from a fire close by. */ warmth?:number;
   /** Its depth among the bands, the y of its feet, and where its top is when it is a tree. */ depth:number;footY:number;canopy?:boolean;top?:readonly [number,number];dusk?:'body'|'canopy';flash?:boolean};
 
 export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],onReady:()=>void):MapStage{
@@ -138,6 +140,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
        so the end (or interruption) of a flash returns the original colours,
        at any game speed. */
     t.image.setTintMode(Phaser.TintModes.MULTIPLY);
+    if(t.warmth){const c=[255,168,96].map(v=>Math.round(255+(v-255)*t.warmth!));t.image.setTint((c[0]<<16)|(c[1]<<8)|c[2]);return;}
     if(!t.dusk||!dusk){t.image.clearTint();return;}
     const mix=(to:[number,number,number])=>{const c=to.map(v=>Math.round(255+(v-255)*dusk));return (c[0]<<16)|(c[1]<<8)|c[2];};
     const body=mix([199,155,132]);
@@ -160,6 +163,10 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       return p;
     },
     rain(source,state){if(!scene)return;if(!game.scene.getScene('sky'))game.scene.add('sky',sky,true);sky.rain(source,state);},
+    haze(on,light){
+      if(!scene||(!on&&!game.scene.getScene('sky')))return;
+      if(!game.scene.getScene('sky'))game.scene.add('sky',sky,true);sky.haze(on,still,light);
+    },
     flash(strength){sky.flash(strength);},
     shake(strength,ms=600){scene?.cameras.main.shake(ms,strength);},
     highlight(rules){
@@ -214,7 +221,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
         thing.top=item.canopy?[item.x+item.w/2,item.y+item.h/4]:undefined;
         image.setOrigin((pivot[0]-item.x)/item.w,(pivot[1]-item.y)/item.h).setPosition(pivot[0],pivot[1]).setDisplaySize(item.w,item.h)
           .setRotation(item.angle??0).setFlipX(!!item.flip).setDepth(thing.depth);
-        thing.alpha=item.alpha??1;thing.dusk=item.dusk;thing.flash=item.flash;
+        thing.alpha=item.alpha??1;thing.dusk=item.dusk;thing.flash=item.flash;thing.warmth=item.warmth;
         // The bands under the fog are covered by it; tiles over everything stand where they are.
         thing.foot=item.band==='standing'||item.band==='over'?[item.x+item.w/2,item.depth>0?item.depth-1:item.y+item.h/2]:undefined;
         veil(thing);
@@ -245,7 +252,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     },
     freeze(value){
       if(still===value)return;still=value;
-      burning?.freeze(value);mist?.freeze(value);glows?.freeze(value);
+      burning?.freeze(value);dark?.freeze(value);mist?.freeze(value);glows?.freeze(value);
       for(const t of things.values())if(value)t.image.anims.pause();else t.image.anims.resume();
     },
     night(light){
@@ -253,7 +260,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       const next=warm?Math.max(0,Math.min(1,((warm[0]-warm[2])-40)/90))*Math.max(0,Math.min(1,(warm[0]-110)/80)):0;
       if(Math.abs(next-dusk)>.02){dusk=next;for(const t of things.values())shade(t);}
       if(!scene||(!dark&&!light))return;
-      dark??=createNight(scene,{night:bandDepth(7),glow:bandDepth(6)});
+      if(!dark){dark=createNight(scene,{night:bandDepth(7),glow:bandDepth(6)});dark.freeze(still);}
       // Lamps under the fog show through it in the dark, but not by day.
       const day=light&&[1,3,5].every(i=>parseInt(light.ambient.slice(i,i+2),16)>110);
       const clear=(x:number,y:number)=>mist!.cover(x,y)<.5;
@@ -268,9 +275,9 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       mist.show(look);
       if(mist.turn!==veiled){veiled=mist.turn;for(const t of things.values())if(t.foot)veil(t);}
     },
-    fires(list){
+    fires(list,map){
       if(!scene||(!burning&&!list.length))return;
-      burning??=createFires(scene,bands.standing*BAND);burning.show(list);if(still)burning.freeze(true);
+      burning??=createFires(scene,bands.standing*BAND);burning.show(list,map);if(still)burning.freeze(true);
     },
     camera(box,view,mapTiles,tileSize){
       if(!scene||!view.w||!view.h||!box.width)return;

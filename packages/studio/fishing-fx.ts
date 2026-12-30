@@ -51,7 +51,9 @@ export function createFishingFx(art?:()=>RodArt|undefined){
         const pull=f.phase==='reel'?f.t*.8:0,hookX=wx+(cx-wx)*pull+(f.phase==='reel'?Math.sin(now/70)*u*.08:0),hookY=wy+(cy+u*.45-wy)*pull;
         const endX=tipX+(hookX-tipX)*cast,endY=tipY+(hookY-tipY)*cast-Math.sin(cast*Math.PI)*u*.8;
         const bob=f.phase==='wait'?Math.sin(now/260)*u*.03:f.phase==='reel'?Math.sin(now/60)*u*.09:0;
-        pen.line(curve(tipX,tipY+sag,(tipX+endX)/2,(tipY+endY)/2+(f.phase==='reel'?0:u*.18),endX,endY+bob),'#ffffff',1,.8);
+        // Slack and drifting while waiting; bowing from side to side and trembling while the fish pulls.
+        const bowX=f.phase==='reel'?Math.sin(now/85)*u*.18:Math.sin(now/650)*u*.08,bowY=f.phase==='reel'?Math.sin(now/55)*u*.07:u*.18+Math.sin(now/430)*u*.03;
+        pen.line(curve(tipX,tipY+sag,(tipX+endX)/2+(cast===1?bowX:0),(tipY+endY)/2+bowY,endX,endY+bob),'#ffffff',1,.8);
         if(cast===1){
           // Ripples around the float, and splashes while reeling.
           const r=(now/900)%1;

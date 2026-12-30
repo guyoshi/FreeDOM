@@ -14,7 +14,8 @@ const PUFF=128,BODY=0xe9eff7,SHADE=0xc9d5e6,/** Pixels of the body per tile. */ 
 /** The same puffs every time, without touching the dice of the game. */
 const dice=(n:number)=>{const v=Math.sin(n*127.1+311.7)*43758.5453;return v-Math.floor(v);};
 const clamp=(n:number)=>Math.max(0,Math.min(1,n)),smooth=(n:number)=>{const k=clamp(n);return k*k*(3-2*k);};
-function art(scene:Phaser.Scene){
+/** The soft round cloud every fog is made of. */
+export function art(scene:Phaser.Scene){
   if(scene.textures.exists('fog-puff'))return;
   const puff=scene.textures.createCanvas('fog-puff',PUFF,PUFF)!,soft=puff.context.createRadialGradient(PUFF/2,PUFF/2,0,PUFF/2,PUFF/2,PUFF/2);
   soft.addColorStop(0,'rgba(255,255,255,1)');soft.addColorStop(.45,'rgba(255,255,255,.85)');soft.addColorStop(.75,'rgba(255,255,255,.3)');soft.addColorStop(1,'rgba(255,255,255,0)');

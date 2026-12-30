@@ -1,0 +1,7 @@
+.game-loading{position:fixed;inset:0;z-index:9999;display:grid;place-content:center;justify-items:center;gap:22px;background:radial-gradient(720px 520px at 50% 42%,#241d4d 0,#100d24 62%);color:#bdb6e0;transition:opacity .3s}
+.game-loading img{width:min(440px,78vw);height:auto}
+.game-loading i{display:block;width:min(260px,62vw);height:8px;border-radius:99px;background:#ffffff1f;overflow:hidden}
+.game-loading b{display:block;height:100%;width:0;background:linear-gradient(90deg,#4338ca,#7c3aed,#db2777,#ff7a59);transition:width .2s}
+.game-loading p{margin:0;font:700 13px Nunito,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase}
+.game-loading.done{opacity:0;pointer-events:none}
+.game-loading[hidden]{display:none}

@@ -2,6 +2,7 @@
  *  lightning flash and camera shake, and the night vignette. */
 import Phaser from 'phaser';
 import {colorOf,type Pen,type Picture} from './pen.ts';
+import {art as fogArt} from './fog-fx.ts';
 
 export type StagePen=Pen&{begin():void;end():void};
 export function stagePen(scene:Phaser.Scene,depth:number,texture:(picture:Picture)=>string,frame:(key:string,crop:readonly [number,number,number,number])=>string,/** Nothing is drawn there: the fog covers it. */ hidden:(x:number,y:number)=>boolean=()=>false):StagePen{
@@ -47,6 +48,10 @@ export class SkyScene extends Phaser.Scene{
   private splashes?:Phaser.GameObjects.Particles.ParticleEmitter;
   private dark?:Phaser.GameObjects.Rectangle;
   private light?:Phaser.GameObjects.Rectangle;
+  /** Mist of an overcast sky: a pale veil and a few wide clouds drifting across. */
+  private veil?:Phaser.GameObjects.Rectangle;
+  private mist:Phaser.GameObjects.Image[]=[];
+  private cloud={target:0,now:0,time:0,still:false,light:false};
   constructor(){super('sky');}
   create(){
     const art=(key:string,w:number,h:number,draw:(g:CanvasRenderingContext2D)=>void)=>{const c=this.textures.createCanvas(key,w,h)!;draw(c.context);c.refresh();};
@@ -59,6 +64,22 @@ export class SkyScene extends Phaser.Scene{
     this.splashes=this.add.particles(0,0,'rain-splash',{x:across,y:{onEmit:()=>Math.random()*this.scale.height},
       lifespan:260,scale:{start:.2,end:1},alpha:{start:.6,end:0},frequency:30,quantity:0,emitting:false});
     this.light=this.add.rectangle(0,0,10,10,0xeef3ff,0).setOrigin(0,0).setDepth(2);
+    fogArt(this);
+    this.veil=this.add.rectangle(0,0,10,10,0xdbe2ec,0).setOrigin(0,0);
+    this.mist=Array.from({length:14},()=>this.add.image(0,0,'fog-puff').setTint(0xeef2f8).setVisible(false));
+  }
+  /** `on` under an overcast sky; `light` keeps only the veil, `still` holds the clouds. It comes and goes slowly. */
+  haze(on:boolean,still=false,light=false){this.cloud.target=on?1:0;this.cloud.still=still;this.cloud.light=light;}
+  private drift(ms:number){
+    const c=this.cloud,{veil}=this;if(!veil||(!c.target&&!c.now))return;
+    const step=Math.min(ms,100)/3000;c.now=c.target>c.now?Math.min(c.target,c.now+step):Math.max(c.target,c.now-step);
+    if(!c.still)c.time+=Math.min(ms,100)/1000;
+    const w=this.scale.width,h=this.scale.height;veil.setSize(w,h).setAlpha(.2*c.now);
+    this.mist.forEach((p,i)=>{
+      // Spread by the golden ratio, so they never line up.
+      const size=w*(.34+(i*.37%1)*.3),x=((i*.618%1)*(w+size)+c.time*(9+(i%5)*3))%(w+size)-size/2,y=(i*.381%1)*h+Math.sin(c.time*.12+i)*h*.04;
+      p.setVisible(!c.light&&c.now>0).setPosition(x,y).setDisplaySize(size,size*.6).setAlpha(.26*c.now);
+    });
   }
   /** Each shower keeps its own state: one fades out while the next fades in. */
   rain(source:object,state?:RainState){
@@ -71,7 +92,8 @@ export class SkyScene extends Phaser.Scene{
     this.tweens.killTweensOf(this.light);this.light.setSize(this.scale.width,this.scale.height).setAlpha(strength);
     this.tweens.add({targets:this.light,alpha:0,duration:520,ease:'Cubic.easeIn'});
   }
-  update(){
+  update(_time?:number,delta=16){
+    this.drift(delta);
     const {drops,splashes,dark}=this;if(!drops||!splashes||!dark)return;
     let intensity=0,sky=0,reduced=false,storm=false,paused=false;
     for(const s of this.sources.values()){intensity=Math.max(intensity,s.intensity);sky=Math.max(sky,s.sky*s.intensity);reduced=s.reduced;storm||=s.storm;paused=s.paused;}

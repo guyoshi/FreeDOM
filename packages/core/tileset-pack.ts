@@ -83,6 +83,11 @@ export const propDefSchema=z.strictObject({
   frames:int.min(1).max(16).default(1),fps:z.number().min(0).max(30).default(0),
   /** What it can be used for (see tags.ts). Absent: guessed from the name. */
   tags:z.array(z.enum(['cortavel','mineravel','coletavel'])).max(8).optional(),
+  /** Leans in the breeze and is pushed about by whoever walks through it (tall grass). */
+  /** `true` is tall grass; a number from 0 to 1 is how much a bush gives way. */
+  sway:z.union([z.boolean(),z.number().min(0).max(1)]).optional(),
+  /** Stands on water and rides the waves (boats). */
+  float:z.boolean().optional(),
   /** Explicit reusable work type; overrides tag guessing. */
   interactionType:id.refine(v=>v.startsWith('tag-'),'Expected a tagged interaction type').optional(),
   /** Independently regrowing harvest on the canopy. Positions are normalized within the sprite. */

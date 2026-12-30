@@ -13,6 +13,8 @@ function file(name:string){
   if(!img){img=new Image();img.onload=()=>{painted.clear();artVersion++;};img.src=mediaUrl('art/casas/'+name+'.png');files.set(name,img);}
   return img.complete&&img.naturalWidth?img:undefined;
 }
+/** Resolves when every file asked for so far has arrived or failed. */
+export const houseArtReady=()=>Promise.all([...files.values()].map(img=>img.decode().catch(()=>{})));
 const sheet=(w:number,h:number)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
 type Draw=(g:CanvasRenderingContext2D)=>void;
 const rect=(g:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,fill:string,r=6)=>{g.fillStyle=fill;g.strokeStyle='#3a2f3f';g.lineWidth=2;g.beginPath();g.roundRect(x+1,y+1,w-2,h-2,r);g.fill();g.stroke();};

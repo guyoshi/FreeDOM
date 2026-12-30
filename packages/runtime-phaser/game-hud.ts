@@ -594,7 +594,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(shopTab==='shells'&&shelf.length){
       const rare=host.economy.currencies.find(c=>c.id===host.economy.shop?.shelf?.currency)??currency,have=store.money[rare.id]??0;
       chosen=Math.max(0,Math.min(chosen,shelf.length-1));const pick=shelf[chosen],pay=button('gh-pill yellow','Comprar',()=>guard(()=>host.shelf!.buy(pick.id)));
-      const art=(o:ShelfOffer)=>o.item?itemThumb(o.item,0,host.houses?.catalog().items.find(i=>i.id===o.item)?.place==='rug'):span('gh-emoji',o.id==='sino'?'🔔':'🎒');
+      const art=(o:ShelfOffer)=>o.item?itemThumb(o.item,0,host.houses?.catalog().items.find(i=>i.id===o.item)?.place==='rug'):o.gives&&item(o.gives).image?el('img',{className:'gh-item-art',src:item(o.gives).image!,alt:''}):span('gh-emoji',o.icon??'🎒');
       return windowBox(deal.title,tabs(tabList,shopTab,id=>{shopTab=id;chosen=0;notice='';}),
         div('gh-split',
           div('gh-left',div('gh-between',span('',rare.name),span('gh-price',coinOf(rare),String(have))),
