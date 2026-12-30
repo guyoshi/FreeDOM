@@ -97,9 +97,16 @@ export const projectSettingsSchema=z.strictObject({
   harvest:z.strictObject({perResident:z.number().int().min(1).max(100),min:z.number().int().min(0).max(1000),perDay:z.number().int().min(1).max(100),
     perTree:z.number().int().min(1).max(32),restDays:z.number().min(0).max(60),nearRadius:z.number().int().min(1).max(500),nearShare:z.number().min(0).max(1)}).optional(),
   /** Pack props (pack:prop) with the sheets of things the game animates on its own. */
-  shoreArt:z.strictObject({foam:z.string().optional(),ripples:z.string().optional(),crab:z.string().optional(),spot:z.string().optional()}).optional(),
+  shoreArt:z.strictObject({foam:z.string().optional(),ripples:z.string().optional(),crab:z.string().optional(),spot:z.string().optional(),
+    /** Rings spreading on the water over a rare shoal (`fishingSpots.shoals`): how strong, from 0 to 1. */ spotRipples:z.number().min(0).max(1).optional()}).optional(),
+  /** Camera of the game view. `fallShake`: how much the ground trembles when a felled tree lands on screen (share of the view). */
+  camera:z.strictObject({fallShake:z.number().min(0).max(.03).optional()}).optional(),
   /** Which scenery (pack:prop, or pack:* for all of a pack) gives off which ambient particles. Fires spark by themselves. */
   particles:z.array(z.strictObject({kind:z.enum(['leaves','petals','pollen','fireflies','spores','drops']),props:z.array(z.string().regex(/^[\w-]+:([\w-]+|\*)$/)).min(1).max(64)})).max(16).optional(),
+  /** Bits that fly off the thing being worked on, by interaction id; 'name*' takes every id that starts so, and 'construir' is building. */
+  /** Colours of the outlines round residents and the bottle, and of the shine of a rare find. */
+  highlight:z.strictObject({hover:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),selected:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),bottle:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),rare:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional()}).optional(),
+  workParticles:z.array(z.strictObject({kind:z.enum(['chips','sparks','soil','fibers','drops','steam','dust']),interactions:z.array(z.string().min(1).max(64)).min(1).max(64)})).max(8).optional(),
   /** Small animals seen around the map (see wildlife.ts). */
   wildlife:z.array(creatureSchema).max(24).optional(),
   /** Places where many fireflies gather every clear night. */

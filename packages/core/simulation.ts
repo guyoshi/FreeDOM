@@ -51,7 +51,7 @@ export type SimEvent=
   |{type:'train.xp';entityId:string;at?:Point}
   /** A character put something in its own bag; `at` is where it was picked up. */
   |{type:'items.collected';entityId:string;at:Point;items:{item:string;count:number}[];from?:Point}
-  |{type:'fish.missed';entityId:string}
+  |{type:'fish.missed';entityId:string;/** The fish that got away from a marked place. */ item?:string}
   |{type:'cook.burnt';entityId:string}
   |{type:'tool.worn';entityId:string;item:string}
   /** Why an order was refused: what the character lacks. Shown as a balloon over its head. */
@@ -379,12 +379,15 @@ export class Simulation{
     }
   }
   /** Whether a water cell has fish marked on it today; set by the game that knows the day. */ hotspot?:(water:Point)=>boolean;
+  /** Whether this catch may get away even at a marked place. */ slippery?:(item:string)=>boolean;
+  /** What bites more often in a water cell because a rare shoal is passing there. */ shoal?:(water:Point)=>ReadonlySet<string>|undefined;
   /** What lives in a water cell and at what hour it bites; set by the game that knows the map and the clock. */ waters?:(water:Point)=>{water?:string;hour:number}&Surroundings;
   /** The catch table of a cast: the marked places have their own. */
   private water(o:Order){
     const hot=o.input.kind==='fish'&&!!this.rules.fishingSpots&&!!this.hotspot?.({x:o.input.waterX,y:o.input.waterY});
     const all=hot?this.rules.fishingSpots!.species:this.rules.fishing,at=o.input.kind==='fish'?this.waters?.({x:o.input.waterX,y:o.input.waterY}):undefined;
-    return {hot,species:at?biting(all,at.water,at.hour,at):all};
+    const species=at?biting(all,at.water,at.hour,at):all,rare=hot&&o.input.kind==='fish'?this.shoal?.({x:o.input.waterX,y:o.input.waterY}):undefined,boost=this.rules.fishingSpots?.shoals?.boost??1;
+    return {hot,species:rare?species?.map(s=>rare.has(s.item)?{...s,weight:s.weight*boost}:s):species};
   }
   /** What bites: bait in the bag gives a common catch a second try. */
   private bite(o:Order,agentId:string,species:Rules['fishing']){
@@ -409,13 +412,13 @@ export class Simulation{
     if(++o.progress<castTicks(o.seq,o.completed,id))return;
     this.toolUse(id,agent,'pescar',events);
 
-    if(hot||catches(o.seq,o.completed,id,this.level(id,FISH_SKILL)*2)){
+    if(hot&&!this.slippery?.(item)||catches(o.seq,o.completed,id,this.level(id,FISH_SKILL)*2)){
       const bait=this.rules.bait?.item;if(bait&&agent.inventory[bait])agent.inventory[bait]--;
       agent.inventory[item]=(agent.inventory[item]??0)+1;this.practise(id,FISH_SKILL,'pescar:'+item,20);
       const input=o.input as {waterX:number;waterY:number};
       events.push({type:'items.collected',entityId:id,at:{x:input.waterX,y:input.waterY},items:[{item,count:1}]});close(o,'done');return;
     }
-    events.push({type:'fish.missed',entityId:id});o.completed++;o.progress=0;
+    events.push({type:'fish.missed',entityId:id,...(hot?{item}:{})});o.completed++;o.progress=0;
     if(o.completed>=MAX_CASTS)close(o,'failed','os peixes escaparam');
   }
   /** Direct control (player input): cancels the character's orders and moves it to a free cell. */

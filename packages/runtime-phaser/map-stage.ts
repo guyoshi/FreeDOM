@@ -7,6 +7,8 @@ import {createNight,type Night} from './light-fx.ts';
 import {createFires,type Fires} from './fire-fx.ts';
 import {createFog,type Fog,type FogLook} from './fog-fx.ts';
 import {stagePen,SkyScene,type StagePen,type RainState} from './stage-fx.ts';
+import {createGlows,highlightOf,type Glows,type Highlight} from './glow-fx.ts';
+import {playerPrefs} from './prefs.ts';
 import type {Picture as Art} from './pen.ts';
 
 export type StageLayer={name:string;blend?:'multiply'|'add';/** Where it sits among the bands of the world. */ depth?:number};
@@ -39,7 +41,9 @@ export type MapStage={
   /** A shower, with how strong it is now; without a state it is over. */
   rain(source:object,state?:RainState):void;
   flash(strength:number):void;
-  shake(strength:number):void;
+  shake(strength:number,ms?:number):void;
+  /** Outlines the listed things; what leaves the list goes back to normal. */
+  highlight(rules:readonly Highlight[]):void;
   /** 0 by day, 1 in the dead of night: the edges of the screen close in. */
   vignette(amount:number):void;
   /** Places the camera: `box` is where the whole map sits on the view, in CSS pixels. */
@@ -58,6 +62,13 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
   /** One object per thing on the map, and one texture per sheet or canvas. */
   const things=new Map<string,Thing>();
   const signs=new Map<string,{box:Phaser.GameObjects.Container;sign:string}>();
+  let glows:Glows|undefined,highlights:readonly Highlight[]=[],highlighted='[]';
+  /** The lighter picture quality leaves the outlines out. */
+  const light=(id:string,image:Phaser.GameObjects.Sprite)=>{
+    const rule=playerPrefs().quality==='leve'?undefined:highlightOf(highlights,id.slice(id.indexOf('|')+1));
+    if(rule)glows??=createGlows(scene!);
+    glows?.set(image,rule);
+  };
   let sharp=1,still=false;
   const sheets=new Map<HTMLImageElement|HTMLCanvasElement,{key:string;w:number;h:number;version:string|number|undefined;users:Set<string>;keep:boolean}>();
   const textureOf=(item:WorldItem,group:string)=>{
@@ -150,7 +161,11 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     },
     rain(source,state){if(!scene)return;if(!game.scene.getScene('sky'))game.scene.add('sky',sky,true);sky.rain(source,state);},
     flash(strength){sky.flash(strength);},
-    shake(strength){scene?.cameras.main.shake(600,strength);},
+    shake(strength,ms=600){scene?.cameras.main.shake(ms,strength);},
+    highlight(rules){
+      const next=JSON.stringify(rules);if(!scene||next===highlighted||game.renderer.type!==Phaser.WEBGL)return;
+      highlighted=next;highlights=rules;for(const [id,t] of things)light(id,t.image);
+    },
     vignette(amount){
       if(!scene||game.renderer.type!==Phaser.WEBGL)return;
       vignette??=scene.cameras.main.filters.external.addVignette(.5,.5,.9,0,0x060c2c);
@@ -204,6 +219,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
         thing.foot=item.band==='standing'||item.band==='over'?[item.x+item.w/2,item.depth>0?item.depth-1:item.y+item.h/2]:undefined;
         veil(thing);
         shade(thing);
+        light(id,image);
         listed.add(id);
       });
       for(const [id,thing] of things)if(thing.group===group&&!listed.has(id)){thing.image.destroy();things.delete(id);}
@@ -229,7 +245,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     },
     freeze(value){
       if(still===value)return;still=value;
-      burning?.freeze(value);mist?.freeze(value);
+      burning?.freeze(value);mist?.freeze(value);glows?.freeze(value);
       for(const t of things.values())if(value)t.image.anims.pause();else t.image.anims.resume();
     },
     night(light){
@@ -267,6 +283,6 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       const fine=Math.min(4,Math.max(1,Math.ceil(zoom*ratio*2)/2));
       if(fine!==sharp){sharp=fine;for(const s of signs.values())for(const o of s.box.list)if(o instanceof Phaser.GameObjects.Text)o.setResolution(fine);}
     },
-    destroy(){scene=undefined;burning=undefined;dark=undefined;mist=undefined;pens.clear();pictures.clear();things.clear();sheets.clear();signs.clear();game.destroy(true);host.remove();}
+    destroy(){scene=undefined;glows=undefined;highlighted='[]';highlights=[];burning=undefined;dark=undefined;mist=undefined;pens.clear();pictures.clear();things.clear();sheets.clear();signs.clear();game.destroy(true);host.remove();}
   };
 }

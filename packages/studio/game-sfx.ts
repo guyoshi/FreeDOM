@@ -34,7 +34,9 @@ export function createGameSfx(){
     rumble(name);
     if(typeof Audio==='undefined'||!sfxEnabled())return;
     const prefs=loadAudioPrefs(localStorage),sound=new Audio(mediaUrl(GAME_SOUNDS[name].src));
-    sound.volume=GAME_SOUNDS[name].volume*prefs.master*prefs.sfx*level;
+    sound.volume=GAME_SOUNDS[name].volume*prefs.master*prefs.sfx*level*(.88+Math.random()*.12);
+    // Each time a little higher or lower, so strokes and steps do not sound stamped.
+    sound.preservesPitch=false;sound.playbackRate=.92+Math.random()*.16;
     // Browsers refuse sound before the first click; that is not an error of the game.
     void sound.play().catch(()=>{});
   };

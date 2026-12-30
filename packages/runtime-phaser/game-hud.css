@@ -392,3 +392,23 @@ body .gh .gh-confirm.gh-confirm.at{left:0;bottom:auto;transform:none;gap:8px;pad
 .gh-collection-art.big .gh-collection-q{font-size:30px;right:2px;top:-4px}
 .gh-collection-type{font:800 13px Nunito,sans-serif;opacity:.65;text-transform:uppercase;letter-spacing:.06em}
 .gh-collection-num{position:absolute;left:3px;bottom:1px;font:800 8px Nunito,sans-serif;opacity:.55;pointer-events:none}
+/* Light round what is chosen in the menus. */
+.gh .gh-cell.picked,.gh .gh-recipe.picked,.gh .gh-collection-cell.picked,.gh button.gh-house-item.on{filter:drop-shadow(0 0 3px var(--gk-accent)) drop-shadow(0 0 7px var(--gk-accent))}
+
+/* Windows slide and pop in and out; buttons answer the mouse. Off with the motion preference. */
+.gh-window.gh-in{animation:gh-window-in .22s cubic-bezier(.2,1.4,.4,1) backwards}
+@keyframes gh-window-in{from{opacity:0;translate:0 26px;scale:.92}}
+.gh-ghost{position:absolute;inset:0;z-index:40;pointer-events:none;animation:gh-window-out .17s ease-in forwards}
+.gh .gh-ghost *{pointer-events:none!important}
+@keyframes gh-window-out{to{opacity:0;translate:0 22px}}
+.gh.gh-motion button{transition:scale .1s ease-out}
+.gh.gh-motion button:not(:disabled):hover{scale:1.06}
+.gh.gh-motion button:not(:disabled):active{scale:.93}
+.click-ripple{position:fixed;z-index:14;width:44px;height:26px;margin:-13px 0 0 -22px;border:3px solid #fff;border-radius:50%;box-shadow:0 0 4px #0006;pointer-events:none;animation:click-ripple .4s ease-out forwards}
+@keyframes click-ripple{from{scale:.25;opacity:.95}to{scale:1.15;opacity:0}}
+.area-fade{position:absolute;inset:0;z-index:14;background:#000;pointer-events:none;animation:area-fade .55s ease-in forwards}
+@keyframes area-fade{to{opacity:0}}
+@media(prefers-reduced-motion:reduce){.gh-window.gh-in,.click-ripple,.area-fade,.gh-ghost{animation:none}.click-ripple,.area-fade,.gh-ghost{display:none}.gh.gh-motion button{transition:none;scale:none!important}}
+
+.gh-fly-coin{position:absolute;z-index:95;pointer-events:none}
+.gh .gh-rename.gh-following{background:var(--gk-accent)}

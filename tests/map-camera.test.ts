@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createMapCamera,lookAt,panBy,zoomAt,ease,mapBox,TILE} from '../packages/runtime-phaser/map-camera.ts';
+import {createMapCamera,lookAt,panBy,zoomAt,glideZoom,ease,mapBox,TILE} from '../packages/runtime-phaser/map-camera.ts';
 
 const map={width:192,height:192};
 const covers=(box:{left:number;top:number;width:number;height:number},view:{w:number;h:number})=>
@@ -26,4 +26,12 @@ test('the zoom keeps a readable tile size and a pinch holds the point between th
   const after=under(300,200);assert.ok(Math.hypot(after.x-before.x,after.y-before.y)<1e-6);
   zoomAt(cam,view,map,100,0,0);assert.equal(cam.zoom,TILE.max);
   zoomAt(cam,view,map,.001,0,0);assert.equal(cam.zoom,TILE.min);
+});
+test('the wheel zoom glides, holding what is under the pointer all the way',()=>{
+  const view={w:1280,h:720},cam=createMapCamera();lookAt(cam,view,map,96,96,true);
+  const under=()=>{const b=mapBox(cam,view,map);return {x:(300-b.left)/cam.zoom,y:(200-b.top)/cam.zoom};};
+  const before=under(),start=cam.zoom;glideZoom(cam,view,map,1.1,300,200);glideZoom(cam,view,map,1.1,300,200);
+  assert.equal(cam.zoom,start);
+  for(let i=0;i<120;i++){const was=cam.zoom;ease(cam,view,map,1/60);assert.ok(cam.zoom>=was);const now=under();assert.ok(Math.hypot(now.x-before.x,now.y-before.y)<1e-6);}
+  assert.ok(Math.abs(cam.zoom-start*1.21)<.01);
 });

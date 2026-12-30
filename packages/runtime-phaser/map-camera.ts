@@ -30,10 +30,17 @@ export function zoomAt(c:MapCamera,view:Size,map:MapSize,factor:number,sx:number
   lookAt(c,view,map,c.x+dx/c.zoom-dx/zoom,c.y+dy/c.zoom-dy/zoom);
   c.tzoom=zoom;aim(c,view,map);c.x=c.tx;c.y=c.ty;c.zoom=c.tzoom;
 }
+/** The same for the wheel, but gliding: only the target changes and `ease` takes the view there. */
+export function glideZoom(c:MapCamera,view:Size,map:MapSize,factor:number,sx=view.w/2,sy=view.h/2){
+  const from=c.tzoom,zoom=limitZoom(from*factor,view,map),dx=sx-view.w/2,dy=sy-view.h/2;
+  c.tzoom=zoom;c.tx+=dx/from-dx/zoom;c.ty+=dy/from-dy/zoom;aim(c,view,map);
+}
 /** Smooth approach to the target; while zooming the drawn position is limited too. */
 export function ease(c:MapCamera,view:Size,map:MapSize,seconds:number){
   const k=1-Math.exp(-seconds*6);
-  c.x+=(c.tx-c.x)*k;c.y+=(c.ty-c.y)*k;c.zoom+=(c.tzoom-c.zoom)*k;
+  c.x+=(c.tx-c.x)*k;c.y+=(c.ty-c.y)*k;
+  // Tiles across the view, not the zoom itself, go straight to the target: what is under the pointer stays there.
+  c.zoom=1/(1/c.zoom+(1/c.tzoom-1/c.zoom)*k);
   c.x=inside(c.x,view.w,map.width,c.zoom);c.y=inside(c.y,view.h,map.height,c.zoom);
 }
 /** Where the whole map sits on the view, in view pixels. */

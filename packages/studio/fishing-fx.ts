@@ -55,6 +55,8 @@ export function createFishingFx(art?:()=>RodArt|undefined){
         if(cast===1){
           // Ripples around the float, and splashes while reeling.
           const r=(now/900)%1;
+          // The float hits the water: a crown of drops.
+          if(f.phase==='wait'&&f.t<.22){const k=f.t/.22;for(let i=0;i<12;i++){const a=i/12*Math.PI*2,far=u*(.1+k*.45);pen.dot(hookX+Math.cos(a)*far,hookY+Math.sin(a)*far*.4-Math.sin(k*Math.PI)*u*(.35+(i%3)*.12),u*.05*(1-k*.6),'#e7f8ff');}}
           pen.ring(hookX,hookY,u*(.12+r*.28),u*(.05+r*.12),'#ffffff',1,.7*(1-r));
           if(f.phase==='reel')for(let i=0;i<10;i++){const k=(now/300+i/10)%1,dx=(i-4.5)*u*.07;pen.dot(hookX+dx*k*2,hookY-Math.sin(k*Math.PI)*u*(.3+(i%3)*.08),u*.035*(1-k),'#e7f8ff');}
         }

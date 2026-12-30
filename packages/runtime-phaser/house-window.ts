@@ -128,7 +128,7 @@ export function roomWindow(host:HouseHost,id:string,back:()=>void,redraw:()=>voi
     return cell;
   }));
   grid.style.gridTemplate=`repeat(${view.h},1fr)/repeat(${view.w},1fr)`;
-  const picture=roomPicture(house,-1,items);picture.className='gh-house-picture';
+  const picture=roomPicture(house,-1,items,editing&&!painting?(moving>=0?moving:picked):-1);picture.className='gh-house-picture';
   const scale=Math.min(980/(view.w*48),(editing?360:500)/(view.h*48),1.9),board=div('gh-house-board',picture,grid);
   board.style.width=view.w*48*scale+'px';board.style.height=view.h*48*scale+'px';
   const chosen=editing&&!painting&&!carried?house.furniture[picked]:undefined,chosenItem=chosen&&itemOf(chosen.item,items);

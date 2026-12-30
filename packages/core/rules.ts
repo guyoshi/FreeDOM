@@ -41,7 +41,7 @@ export const interactionSchema=z.strictObject({
   /** Collect only ripe slots of a renewable prop, rather than a fixed reward. */
   fruitHarvest:z.literal(true).optional(),
   /** Optional reusable work animation: a handheld sprite and falling particles. */
-  workVisual:z.strictObject({motion:z.enum(['strike','pour','stir']).optional(),reaction:z.enum(['shake']).optional(),image:z.string().startsWith('data:image/png;base64,').max(200000).optional(),particles:z.string().startsWith('data:image/png;base64,').max(200000).optional()}).optional()
+  workVisual:z.strictObject({motion:z.enum(['strike','pour','stir']).optional(),/** Where the hand holds the picture, as shares of its width and height. */grip:z.tuple([z.number().min(0).max(1),z.number().min(0).max(1)]).optional(),reaction:z.enum(['shake']).optional(),image:z.string().startsWith('data:image/png;base64,').max(200000).optional(),particles:z.string().startsWith('data:image/png;base64,').max(200000).optional()}).optional()
 });
 export const rulesSchema=z.strictObject({
   schemaVersion:z.literal(1),
@@ -61,7 +61,10 @@ export const rulesSchema=z.strictObject({
   waters:z.array(watersSchema).min(1).max(64).refine(unique,'Duplicate waters').optional(),
   /** Places marked on the water where a cast never comes up empty, with its own catch table. */
   bait:z.strictObject({item:id,/** Catches that a baited hook gets a second try at. */ common:z.array(id).min(1).max(32)}).optional(),
-  fishingSpots:z.strictObject({count:int.min(1).max(64),species:z.array(speciesSchema).min(1).max(200)}).optional(),
+  fishingSpots:z.strictObject({count:int.min(1).max(64),species:z.array(speciesSchema).min(1).max(200),
+    /** Rare shoals: for some hours, a few of today's places where a fish of these rarities may bite have it bite `boost` times as often. */
+    shoals:z.strictObject({min:int.min(0).max(16),max:int.min(1).max(16),hours:int.min(1).max(24),boost:int.min(1).max(50),/** How many stretches in a hundred have a shoal; absent, all. */ chance:int.min(0).max(100).optional(),rarities:z.array(z.string().min(1).max(40)).min(1).max(8)}).refine(s=>s.min<=s.max,'min above max').optional(),
+    /** Rarities that may still get away at a marked place, by the fishing level of who fishes; the others never do there. */ escapes:z.array(z.string().min(1).max(40)).min(1).max(8).optional()}).optional(),
   /** Food transferred to the bag is available for autonomous consumption unless manually reserved. */
   freeBagFood:z.boolean().optional(),
   /** Turns on hunger, tiredness, mood and trust: which attributes they are, where to rest and what can be eaten. */

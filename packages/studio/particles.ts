@@ -15,9 +15,11 @@ type Strip=CanvasImageSource&{complete:boolean;naturalWidth:number;height:number
 type Walker={id:string;x:number;y:number;moving?:boolean;hidden?:boolean};
 export type AirState={
   project:Project;map:Scene;actors:readonly Walker[];glows:readonly Glow[];
+  /** Who is striking something this turn, and what flies off it. */ work?:readonly {x:number;y:number;facing?:string;kind:'chips'|'sparks'|'soil'|'fibers'|'drops'|'steam'|'dust'}[];
+  /** Characters asleep or worn out: letters rise from them instead of a balloon. */ sleepers?:readonly string[];
   dark:boolean;weather:string;surfaceAt:(p:{x:number;y:number})=>string;
   water?:{foam?:Strip;ripples?:Strip;spot?:Strip};
-  /** Where the fish are today. */ spots?:readonly {x:number;y:number}[];
+  /** Where the fish are today, and which of them have rings on the water, how strong (0 to 1). */ spots?:readonly {x:number;y:number}[];rippling?:readonly {x:number;y:number}[];spotRipples?:number;
   /** Sheet of an animal named in the settings. */ sheet?:(ref:string)=>Strip|undefined;
   /** Things standing in the water (boats), in cells. */ stormComing?:boolean;afloat?:readonly {x:number;y:number;w:number;h:number}[];
   /** The Phaser screen: animals are listed here, to stand among the things, instead of painted. */ critters?:WorldItem[];
@@ -41,7 +43,10 @@ export function createParticles(){
   let antsIn=0,antsAt=0;
   /** Bees after someone, and ants running from a broken mound. */
   const swarms=new Map<string,number>(),chases=new Map<string,{from:number;until:number;x:number;y:number;dx:number;dy:number;stung:number;sting:()=>void}>(),broken:{x:number;y:number;at:number}[]=[];
+  /** Stars and hearts that rise over somebody for a moment. */
+  const bursts:{id:string;kind:'stars'|'hearts';at:number}[]=[];
   return {
+    burst(id:string,kind:'stars'|'hearts'){bursts.push({id,kind,at:clock});},
     swarm(id:string,seconds=8){swarms.set(id,clock+seconds);},
     /** The swarm runs after someone: falls behind, darts in and stings, over and over. */
     chase(id:string,seconds:number,sting:()=>void){swarms.delete(id);chases.set(id,{from:clock,until:clock+seconds,x:NaN,y:0,dx:1,dy:0,stung:0,sting});},
@@ -65,6 +70,14 @@ export function createParticles(){
       const few=view.w*view.h<=2200;
       const defs=new Map((s.project.packs??[]).flatMap(k=>k.props.map(d=>[k.id+':'+d.id,d] as const)));
       if(few&&s.water)drawWater(pen,s,defs,clock,raining);
+      if(few&&s.spotRipples)for(const p of s.rippling??[]){
+        if(p.x<view.x-2||p.y<view.y-2||p.x>view.x+view.w+1||p.y>view.y+view.h+1)continue;
+        // Three rings, one after the other, wide and flat as seen from above; each spot at its own beat.
+        for(let i=0;i<3;i++){
+          const q=(clock/2.6+hash(p.x,p.y,9)+i/3)%1,fade=Math.min(1,q*5)*(1-q);
+          pen.ring((p.x+.5)*t,(p.y+.5)*t,t*(.2+q*.95),t*(.12+q*.57),'#e8f7ff',t*.05,fade*s.spotRipples*(s.dark?.55:.85));
+        }
+      }
       const spot=s.water?.spot;
       if(few&&spot?.complete&&spot.naturalWidth){
         const size=spot.height;
@@ -117,12 +130,12 @@ export function createParticles(){
           if(kind==='leaves'||kind==='petals'){
             const petals=kind==='petals';
             // Trees shed now and then; petals never stop.
-            for(let i=0;i<(petals?9:2);i++){
+            for(let i=0;i<(petals?9:3);i++){
               const span=petals?5:7,turn=clock/span+hash(p.x,p.y,i),life=turn%1;
-              if(!petals&&hash(Math.floor(turn),p.x+i,p.y)>.65)continue;
+              if(!petals&&hash(Math.floor(turn),p.x+i,p.y)>.8)continue;
               const x=cx+(hash(i,p.y,p.x)-.5)*dw*.8+Math.sin(life*9+i)*.18+life*.5,y=cy+(hash(p.y,i)-.5)*.5+life*(ground-cy);
               const color=petals?(i%3?'#ff9ec7':'#ffc4dd'):(s.dark?['#3f6b33','#5c6b2a']:['#6fae3f','#b9b23a'])[i%2];
-              petal(x,y,petals?.085:.12,life*8+i,color,life>.85?(1-life)/.15:1);
+              petal(x,y,(petals?.085:.12)*(.75+.25*Math.abs(Math.sin(life*14+i))),life*8+i+Math.sin(life*11)*.8,color,life>.85?(1-life)/.15:1);
             }
           }else if(kind==='pollen'){
             if(s.dark||raining)continue;
@@ -203,6 +216,59 @@ export function createParticles(){
       for(const b of broken){
         const life=(clock-b.at)/2.5;
         for(let i=0;i<30;i++){const a=hash(i,b.x,b.y)*Math.PI*2,far=life*(.5+hash(i,b.y)*1.6);dot(b.x+.5+Math.cos(a)*far+Math.sin(clock*12+i)*.03,b.y+.7+Math.sin(a)*far*.6,.024,'#2a120c',1-life);}
+      }
+      // What flies off the work, thrown out at the moment the tool lands.
+      for(const w of s.work??[]){
+        const dx=w.facing==='left'?-1:w.facing==='right'?1:0,dy=w.facing==='up'?-1:w.facing==='down'?1:0;
+        const x=w.x+.5+dx*.65,y=w.y+.55+dy*.5,kind=w.kind;
+        if(kind==='steam'){
+          for(let i=0;i<5;i++){const life=(clock/1.6+i/5+hash(w.x,i))%1;dot(x+Math.sin(life*5+i*2)*.14,y-.3-life*.9,.07+life*.1,'#f2f2f6',Math.sin(life*Math.PI)*.45);}
+          continue;
+        }
+        if(kind==='drops'){
+          for(let i=0;i<10;i++){const life=(clock*1.6+i/10)%1,side=(hash(i,w.x,w.y)-.5)*.5,px=x-dx*.25*(1-life)+side*life,py=y-.45+life*life*.75;
+            if(life<.85)pen.line([[px*t,py*t],[px*t,(py+.08)*t]],'#8fd0ff',t*.04,.95);
+            else pen.ring(px*t,(y+.3)*t,(life-.8)*t*.8,(life-.8)*t*.32,'#cfe9ff',t*.025,(1-life)*6);}
+          continue;
+        }
+        // Same beat as the swing of the tool.
+        const now=performance.now()/600,stroke=Math.floor(now-.62),life=(now-.62-stroke)/.75;
+        if(life>=1)continue;
+        if(kind==='sparks'&&life<.18)halo(x,y,.4,'#fff1b0',1-life/.18);
+        const soil=kind==='soil',dust=kind==='dust';
+        for(let i=0;i<(soil||dust?11:9);i++){
+          const side=(hash(stroke,i,w.x)-.5)*(dust?1.1:1.5),up=dust?.2+hash(i,stroke,w.y)*.3:.55+hash(i,stroke,w.y)*.8;
+          const px=x+side*life,py=y-up*life+(dust?.2:1.4)*life*life,alpha=1-life*life;
+          if(kind==='sparks'){
+            const tail=Math.max(0,life-.09);
+            if(s.dark)halo(px,py,.13,'#ffb347',alpha*.6);
+            pen.line([[(x+side*tail)*t,(y-up*tail+1.4*tail*tail)*t],[px*t,py*t]],i%3?'#ffe27a':'#ff9a2e',t*.035,alpha);
+          }else if(dust)dot(px,py,.05+life*.07,'#cdb996',(1-life)*.65);
+          else if(soil){dot(px,py,.028+hash(i,w.y)*.035,['#7a5230','#946a41','#5c3d24'][i%3]!,alpha);}
+          else if(kind==='fibers'){const turn=life*9+i,l=.07;pen.line([[(px-Math.cos(turn)*l)*t,(py-Math.sin(turn)*l)*t],[(px+Math.cos(turn)*l)*t,(py+Math.sin(turn)*l)*t]],['#9ccc55','#c9d96a','#6fa83c'][i%3]!,t*.03,alpha);}
+          else petal(px,py,.085,life*10+i,['#c99254','#e3b878','#8d5f31'][i%3]!,alpha);
+        }
+      }
+      // Letters rising from whoever sleeps, one after the other.
+      for(const id of s.sleepers??[]){
+        const a=s.actors.find(x=>x.id===id);if(!a||a.hidden)continue;
+        for(let i=0;i<3;i++){
+          const life=(clock/2.4+i/3+hash(a.x,a.y))%1,size=.07+life*.1,x=a.x+.62+life*.45+Math.sin(life*6)*.07,y=a.y-.25-life*.9,alpha=Math.min(1,life*5)*(1-life*life);
+          const z=[[x*t,y*t],[(x+size)*t,y*t],[x*t,(y+size)*t],[(x+size)*t,(y+size)*t]] as [number,number][];
+          pen.line(z,'#2b2250',t*.075,alpha);pen.line(z,'#ffffff',t*.035,alpha);
+        }
+      }
+      for(let n=bursts.length-1;n>=0;n--){
+        const b=bursts[n]!,age=(clock-b.at)/1.5,a=s.actors.find(x=>x.id===b.id);
+        if(age>=1){bursts.splice(n,1);continue;}
+        if(!a||a.hidden)continue;
+        for(let i=0;i<7;i++){
+          const life=age*1.35-i*.05;if(life<=0||life>=1)continue;
+          const x=(a.x+.5+(hash(i,b.at)-.5)*1.2*Math.sqrt(life))*t,y=(a.y-.1-life*(.6+hash(b.at,i)*.7))*t,size=t*(.11+hash(i,i,b.at)*.06)*Math.min(1,life*6),alpha=1-life**3;
+          const shape=b.kind==='stars'?Array.from({length:8},(_,k)=>{const q=k*Math.PI/4,r=k%2?size*.38:size*1.15;return [x+Math.cos(q)*r,y+Math.sin(q)*r] as const;})
+            :Array.from({length:14},(_,k)=>{const q=k/14*Math.PI*2;return [x+size*Math.sin(q)**3,y-size*(13*Math.cos(q)-5*Math.cos(2*q)-2*Math.cos(3*q)-Math.cos(4*q))/16] as const;});
+          pen.poly(shape,b.kind==='stars'?'#ffe45e':'#ff6b8f',alpha);
+        }
       }
       // Dust kicked up on earth and sand, one puff every few steps.
       for(const a of s.actors){

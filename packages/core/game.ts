@@ -55,7 +55,8 @@ import {propBounds,footprintCells} from './tileset-pack.ts';
 import {placedSchema,stageOf,stageWaitTicks,withPlacements,validatePlacements} from './placements.ts';
 import type {Placed} from './placements.ts';
 import {activePage} from './pages.ts';
-import {BAG_SLOTS,areaAt,hotspots,isWater,shores} from './fishing.ts';
+import {Random} from './random.ts';
+import {BAG_SLOTS,areaAt,biting,hotspots,isWater,shores} from './fishing.ts';
 import {withTagged,withTagRules,isTagged,taggedAt} from './tags.ts';
 import {GATHER_KINDS,GATHER_MAX,GATHER_RADIUS,around} from './gather.ts';
 import {Gatherings,gatheringsSchema,gatheringsSaveSchema} from './gatherings.ts';
@@ -495,6 +496,9 @@ export class Game{
     const talents=this.project.settings?.training?.talents??{};
     sim.talents=Object.fromEntries(view.scene.entities.flatMap(e=>{const t=talents[e.model??e.id]??talents[e.id];return t?[[e.id,t]]:[];}));
     sim.hotspot=cell=>this.fishingSpots(mapId).some(p=>p.x===cell.x&&p.y===cell.y);
+    const escapes=this.rules.fishingSpots?.escapes,slippery=new Set(escapes?(this.project.economy?.items??[]).filter(i=>i.rarity&&escapes.includes(i.rarity)).map(i=>i.id):[]);
+    sim.slippery=item=>slippery.has(item);
+    sim.shoal=cell=>{const s=this.shoalsAt(mapId);return s?.spots.some(p=>p.x===cell.x&&p.y===cell.y)?s.rare:undefined;};
     sim.waters=cell=>{const water=view.scene.materials?.[cell.y*view.scene.width+cell.x],sky=this.project.settings?.sky?.weather;
       return {water,hour:this.hour,area:areaAt(this.rules.waters,mapId,cell,water),month:this.date?.month,...(sky?{weather:this.weather}:{})};};
     sim.fruit=(id,commit)=>this.orchard.harvest(this.changed(this.allMaps().find(m=>m.id===mapId)!),id,commit);
@@ -855,6 +859,27 @@ export class Game{
     const key=mapId+':'+this.day;
     if(this.spotsOf?.key!==key){const map=this.allMaps().find(m=>m.id===mapId);this.spotsOf={key,spots:map?hotspots(map,this.day,count):[]};}
     return this.spotsOf.spots;
+  }
+  private shoalsOf?:{key:string;spots:Point[];rare:Set<string>};
+  /** The rare shoals of the moment. Drawn from the day and the hour alone, so they are the same after loading a save. */
+  shoals(mapId=this.mapId):Point[]{return this.shoalsAt(mapId)?.spots??[];}
+  private shoalsAt(mapId:string){
+    const spots=this.rules.fishingSpots,rules=spots?.shoals;if(!spots||!rules)return;
+    const sky=this.project.settings?.sky?.weather,weather=sky?this.weather:undefined,hour=this.hour;
+    const now={month:this.date?.month,...(weather?{weather}:{})},part=Math.floor(hour/rules.hours);
+    // A quarter of an hour is fine enough for the hours a fish keeps.
+    const key=[mapId,this.day,Math.floor(hour*4),weather].join(':');
+    if(this.shoalsOf?.key!==key){
+      const map=this.allMaps().find(m=>m.id===mapId),seed=this.project.id+':cardume:'+mapId+':'+this.day+':'+part;
+      const rare=new Set((this.project.economy?.items??[]).filter(i=>i.rarity&&rules.rarities.includes(i.rarity)).map(i=>i.id));
+      const good=!map?[]:this.fishingSpots(mapId).filter(p=>{
+        const water=map.materials?.[p.y*map.width+p.x];
+        return biting(spots.species,water,hour,{area:areaAt(this.rules.waters,mapId,p,water),...now})!.some(s=>rare.has(s.item));
+      });
+      const random=new Random(this.day*7919+part,seed),count=random.nextUint32()%100>=(rules.chance??100)?0:rules.min+random.nextUint32()%(rules.max-rules.min+1);
+      this.shoalsOf={key,rare,spots:pickCells(seed,good.map((_,i)=>i),Math.min(count,good.length)).map(i=>good[i])};
+    }
+    return this.shoalsOf;
   }
   /** Sends a character to the shore closest to a water cell, to fish there. */
   fish(id:string,cell:Point){

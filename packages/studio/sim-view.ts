@@ -3,7 +3,7 @@ import {watchPaint} from './paint-watch.ts';
 import type {MapPlace} from '../runtime-phaser/map-window.ts';
 import {startGlide,jumps,glide,type Glide} from './motion.ts';
 import {fogGrid,fogFronts,fogCameraTop,inFog,nearFog} from '../core/fog.ts';
-import {createMapCamera,aim,lookAt as camLook,panBy,zoomAt,ease,mapBox,TILE} from '../runtime-phaser/map-camera.ts';
+import {createMapCamera,glideZoom,lookAt as camLook,panBy,zoomAt,ease,mapBox,TILE} from '../runtime-phaser/map-camera.ts';
 import {createWorldDraw} from '../runtime-phaser/world-items.ts';
 import type {WorldDraw,WorldItem} from '../runtime-phaser/world-items.ts';
 import {bandDepth,createMapStage,type MapStage} from '../runtime-phaser/map-stage.ts';
@@ -59,6 +59,7 @@ import type {ActorAnimation} from '../core/event-world.ts';
 import {Parallels} from '../core/parallel.ts';
 import {screenEffects} from '../runtime-phaser/extensions.ts';
 import {startStorm} from './weather-fx.ts';
+import {sfx} from './sfx.ts';
 import {introFrame,INTRO} from './intro.ts';
 import {createVisitScene} from './visit-scene.ts';
 import {skyColor,isNight} from '../core/weather.ts';
@@ -240,10 +241,13 @@ export function simView(app:App):Node[]{
   const rodImages=new Map<string,HTMLImageElement>();
   const fx=createFishingFx(rodArt(doc.project,src=>{let img=rodImages.get(src);if(!img){img=new Image();img.src=src;rodImages.set(src,img);}return img;}));
   const sounds=createGameSfx();
-  const loot=createCollectFx(id=>({icon:itemIcon(id),image:itemView(id).image}),()=>sounds.play('coletar'));
+  /** Outline and shine colours; the project may choose its own in settings.highlight. */
+  const lit=(part:'hover'|'selected'|'bottle'|'rare')=>doc.project.settings?.highlight?.[part]??{hover:'#ffffff',selected:'#ffd34d',bottle:'#7fe3ff',rare:'#ffd34d'}[part];
+  const loot=createCollectFx(id=>({icon:itemIcon(id),image:itemView(id).image}),()=>sounds.play('coletar'),
+    id=>{const r=doc.project.economy?.items.find(i=>i.id===id)?.rarity;return r==='raro'||r==='lendario'?lit('rare'):undefined;});
   const bolt=createBoltFx();
   /** A little chime with each new heart, and whoever whistles does. */
-  const moods=()=>{for(const cue of game?.takeMoodCues()??[]){chime([880,1320,1760],.05);if(cue.whistle)sounds.tune(cue.whistle);}};
+  const moods=()=>{for(const cue of game?.takeMoodCues()??[]){particles.burst(cue.id,'hearts');chime([880,1320,1760],.05);if(cue.whistle)sounds.tune(cue.whistle);}};
   const growth=createGrowthFx(()=>chime([1320],.05));
   const need=createNeedFx();
   /** What goes in the middle of the ring that fills while someone works. */
@@ -280,7 +284,7 @@ export function simView(app:App):Node[]{
     const g=game,art=doc.project.settings?.shoreArt,plan=doc.project.settings?.start?.intro;
     const critters=screenStage?.ready&&worldDraw?.active?[] as WorldItem[]:undefined;
     const pen=stagePen as Parameters<typeof particles.draw>[0];stagePen.begin();
-    particles.draw(pen,{critters,sheet:sheetOf,water:{foam:sheetOf(art?.foam),ripples:sheetOf(art?.ripples),spot:sheetOf(art?.spot)},spots:g.fishingSpots(),stormComing:(!!intro&&!intro.camp)||g.stormComing,afloat:[...plan&&g.mapId===doc.project.scene.id?[{...plan.shore,w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],project:doc.project,map:dressFires(landscape(),doc.project,(x,y)=>g.fireState(x,y)),actors:lastList,glows:g.glows(),/* The opening is a stormy night, whatever the game's sky says. */dark:(!!intro&&!intro.camp)||isNight(g.hour,doc.project.settings?.sky),weather:intro&&!intro.camp?'storm':g.weather,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);
+    particles.draw(pen,{critters,sheet:sheetOf,water:{foam:sheetOf(art?.foam),ripples:sheetOf(art?.ripples),spot:sheetOf(art?.spot)},spots:g.fishingSpots(),spotRipples:art?.spotRipples,rippling:art?.spotRipples?g.shoals():[],stormComing:(!!intro&&!intro.camp)||g.stormComing,afloat:[...plan&&g.mapId===doc.project.scene.id?[{...plan.shore,w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],project:doc.project,map:dressFires(landscape(),doc.project,(x,y)=>g.fireState(x,y)),actors:lastList,work:lastList.flatMap(c=>{const kind=striking.get(c.id);return kind&&!c.moving?[{x:c.x,y:c.y,facing:c.facing,kind}]:[];}),glows:g.glows(),sleepers:[...sleepers],/* The opening is a stormy night, whatever the game's sky says. */dark:(!!intro&&!intro.camp)||isNight(g.hour,doc.project.settings?.sky),weather:intro&&!intro.camp?'storm':g.weather,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);
     stagePen.end();
     screenStage?.world(critters??[],'critters');
   };
@@ -401,7 +405,11 @@ export function simView(app:App):Node[]{
       return {x:w.x,y:w.y,crab:sheetOf(doc.project.settings?.shoreArt?.crab),image:set&&imageOf({image:set.src}),source:[(def?.x??0)*size,(def?.y??0)*size,size,size] as [number,number,number,number]};
     }));
   };
-  const draw=(seconds=0,force=true)=>{crabsAtDawn();bottleNews();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),/* The sea crossing happens at night; under the black fade the day is already there,
+  /** The area on screen; arriving in another one comes up from black. */
+  let areaShown='';
+  const arriveIn=()=>{const id=game!.mapId;if(id===areaShown)return;const first=!areaShown;areaShown=id;if(first||!playerPrefs().motion||!canvas.parentElement)return;
+    const veil=document.createElement('div');veil.className='area-fade';canvas.parentElement.append(veil);window.setTimeout(()=>veil.remove(),600);};
+  const draw=(seconds=0,force=true)=>{arriveIn();crabsAtDawn();bottleNews();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),/* The sea crossing happens at night; under the black fade the day is already there,
      so the camp fades in in daylight, at the game's morning hour. */light=intro&&!intro.camp?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow(); if(!sea)rainNow();if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?[Math.round(parseInt(light.slice(1,3),16)/32),Math.round(parseInt(light.slice(5,7),16)/16)]:'',playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>650)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
     repaint++;surfaceMark.reset();aboveMark.reset();
     const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[...plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],propFx,zones,bars,fruits,selection:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected,held:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,sun:doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
@@ -471,6 +479,16 @@ export function simView(app:App):Node[]{
     heads.hide(!!hud?.covering());if(!box.width||!frame.width)return;
     const cell=box.width/g.map.width,t=g.map.tileSize,prefs=playerPrefs(),now=performance.now();
     const hovered=hover&&whoAt(hover.x,hover.y)?.id,chosen=g.attending??(hud?undefined:selected),list:Head[]=[];
+    const colour=(part:'hover'|'selected'|'bottle')=>parseInt(lit(part).slice(1),16);
+    /* The thing under the pointer and the one whose order buttons are open. */
+    const thingKey=(id?:string)=>{const p=id?g.map.packProps?.find(q=>q.id===id):undefined;return p?'p:'+p.id+'@'+p.x+','+p.y:undefined;};
+    const pointed=hover&&!hovered&&!menu.open&&!hud?.build?.placing()?thingKey(taggedAt(doc.project,g.map,hover.cell)??g.objectAt(hover.cell)??undefined):undefined,aimed=bubble?thingKey(target):undefined;
+    screenStage?.highlight([
+      ...(aimed?[{match:aimed,color:colour('selected')}]:[]),
+      ...(pointed&&pointed!==aimed?[{match:pointed,color:colour('hover')}]:[]),
+      ...(chosen?[{match:'a:'+chosen,color:colour('selected')}]:[]),
+      ...(hovered&&hovered!==chosen?[{match:'a:'+hovered,color:colour('hover')}]:[]),
+      {match:'p:bottle-',prefix:true,color:colour('bottle'),pulse:prefs.motion,strength:5}]);
     for(const c of lastRaw){
       if(c.hidden)continue;
       const model=g.modelOf(c.id),sprite=model?.sprite,tall=sprite&&model?sprite.frames[0].h*sprite.anchor.y*model.scale/t:.6;
@@ -479,8 +497,11 @@ export function simView(app:App):Node[]{
       const bubble=pickBubble({scared:scared.has(c.id)||fish?.phase==='reel',emote:acting.get(c.id)?.text,wantsTalk:!!talk?.important||!!talk&&!!g.request(c.id),canTalk:!!talk,
         need:alertOf(c.id)?.map(n=>n.item),missing:(c.needs??need.current(c.id))?.map(n=>n.item),escaped:fx.escaped(c.id),work:workOf(c),daily:c.balloon});
       const guest=c.id===g.visitor?.id&&!visits.show?g.visitor:undefined;
+      // Sleep and tiredness show as letters rising, not as a balloon (the light mode has no particles).
+      const dozing=prefs.quality!=='leve'&&(bubble?.kind==='sleep'||bubble?.kind==='need'&&bubble.item==='need:tired');
+      if(dozing)sleepers.add(c.id);else sleepers.delete(c.id);
       const points=g.sim.state().agents[c.id]?.train?.points,name=names().get(c.id)??c.name;
-      list.push({id:c.id,x,feet,top:feet-tall*cell,cell,name:prefs.showNames||c.id===chosen||c.id===hovered?name:undefined,bubble:guest?{icons:[artOf(guest.wish.item)],badge:'?' as const}:bubble&&bubbleView(bubble),
+      list.push({id:c.id,x,feet,top:feet-tall*cell,cell,name:prefs.showNames||c.id===chosen||c.id===hovered?name:undefined,bubble:guest?{icons:[artOf(guest.wish.item)],badge:'?' as const}:bubble&&!dozing?bubbleView(bubble):undefined,
         gains:loot.lines(c.id).map(l=>({key:l.item,text:'+'+l.count,art:artOf(l.item)})),star:hud&&points&&c.id===hovered&&(g.observer||c.id!==g.playerId)?name+': pontos para gastar':undefined});
     }
     heads.update(list,Math.max(.6,Math.min(frame.width/1280,frame.height/800))*prefs.uiScale/100);
@@ -579,14 +600,14 @@ export function simView(app:App):Node[]{
       if(e.type==='region.entered'){log.push(`entrou em ${e.regionId}`);if(e.eventId)await run(e.eventId,e.regionId);}
       else if(e.type==='event.trigger')await run(e.eventId,e.owner);
       else if(e.type==='action.effect')void actionEffect(e.effectId,e.entityId);
-      else if(e.type==='items.collected'){loot.add(e.entityId,e.at,e.items,e.from);for(const i of e.items)if(i.item==='pedra')particles.disturb(e.at.x,e.at.y,'pedra');else if(game!.map.objects&&doc.project.economy?.items.find(x=>x.id===i.item)?.category==='other')particles.disturb(e.at.x,e.at.y,'planta');log.push((names().get(e.entityId)??e.entityId)+' pegou '+e.items.map(i=>itemName(i.item)+' +'+i.count).join(', '));}
+      else if(e.type==='items.collected'){loot.add(e.entityId,e.at,e.items,e.from);if(e.items.some(i=>['raro','lendario'].includes(doc.project.economy?.items.find(x=>x.id===i.item)?.rarity??'')))particles.burst(e.entityId,'stars');for(const i of e.items)if(i.item==='pedra')particles.disturb(e.at.x,e.at.y,'pedra');else if(game!.map.objects&&doc.project.economy?.items.find(x=>x.id===i.item)?.category==='other')particles.disturb(e.at.x,e.at.y,'planta');log.push((names().get(e.entityId)??e.entityId)+' pegou '+e.items.map(i=>itemName(i.item)+' +'+i.count).join(', '));}
       else if(e.type==='startle'){hops.set(e.entityId,performance.now()+340);alarm(e.entityId);}
       else if(e.type==='nature.sting'){particles.swarm(e.entityId,2.5);sounds.play('escapou',600);app.message((names().get(e.entityId)??e.entityId)+' levou picada!');log.push('picada');}
       else if(e.type==='nature.swarm'){const who=e.entityId;particles.chase(who,9.5,()=>{hops.set(who,performance.now()+340);sounds.play('escapou',600);});sounds.play('escapou');app.message('As abelhas estão atrás de '+(names().get(e.entityId)??e.entityId)+'!');log.push('colmeia caiu');}
       else if(e.type==='nature.ants'){particles.scatter(e.at.x,e.at.y);log.push('formigueiro destruído');}
       else if(e.type==='nature.critter')particles.disturb(e.at.x,e.at.y,'pedra');
       else if(e.type==='items.missing'){need.add(e.entityId,e.items);sounds.play('falta',400);log.push((names().get(e.entityId)??e.entityId)+' precisa de '+e.items.map(i=>itemName(i.item)).join(', '));}
-      else if(e.type==='prop.transition'){propFx.push({source:e.source,direction:e.direction,started:performance.now()});particles.disturb(e.source.x,e.source.y,'tree');sounds.play('arvore-cai');}
+      else if(e.type==='prop.transition'){propFx.push({source:e.source,direction:e.direction,started:performance.now()});particles.disturb(e.source.x,e.source.y,'tree');sounds.play('arvore-cai');treeLands(e.source);}
       else if(e.type==='map.entered'){loot.clear();growth.clear();bolt.clear();need.clear();propFx.length=0;log.push('foi para '+e.mapId);}
       // One game hour is one real minute, and a resident covers about 1.8 cells a second.
       else if(e.type==='walk.long'){const hours=Math.max(.5,Math.round(e.tiles/108*2)/2);app.message(`${names().get(e.entityId)??e.entityId} vai longe: cerca de ${String(hours).replace('.',',')}h de caminhada só de ida.`);}
@@ -595,7 +616,7 @@ export function simView(app:App):Node[]{
       else if(e.type==='order.failed'){log.push('não deu: '+e.reason);
         const order=e.reason==='mochila cheia'?game!.sim.state().orders.find(o=>o.seq===e.seq):undefined,who=order?.assignee??order?.input.agentId;
         if(who){need.add(who,[{item:'need:bag',count:1}]);sounds.play('falta',400);}}
-      else if(e.type==='recipe.learned')log.push('Receita nova: '+(game!.rules.pot?.recipes.find(r=>r.id===e.recipe)?.label??e.recipe));
+      else if(e.type==='recipe.learned')particles.burst(e.entityId,'stars'),log.push('Receita nova: '+(game!.rules.pot?.recipes.find(r=>r.id===e.recipe)?.label??e.recipe));
       else if(e.type==='recipe.hint'){
         // The balloon shows the thing it lacked.
         if(e.item){need.add(e.entityId,[{item:e.item,count:1}]);log.push((names().get(e.entityId)??e.entityId)+': com '+itemName(e.item)+', isto ficava ótimo');}
@@ -605,9 +626,15 @@ export function simView(app:App):Node[]{
       else if(e.type==='gather.ended'){const line=(names().get(e.entityId)??e.entityId)+' parou: '+e.reason;log.push(line);app.message(line);}
       else if(e.type==='tool.worn'){const text=(names().get(e.entityId)??e.entityId)+' precisa consertar: '+itemName(e.item).toLowerCase();log.push(text);app.message(text);}
       else if(e.type==='cook.burnt'){sounds.play('escapou');log.push((names().get(e.entityId)??e.entityId)+' queimou o prato');}
-      else if(e.type==='fish.missed'){fx.missed(e.entityId);sounds.play('escapou');log.push('o peixe escapou');}
+      else if(e.type==='fish.missed'){fx.missed(e.entityId);sounds.play('escapou');
+        const text=e.item?itemName(e.item)+' escapou de '+(names().get(e.entityId)??e.entityId):'o peixe escapou';log.push(text);if(e.item)app.message(text);}
     }
     if(canvas.isConnected)update();
+  };
+  /** The ground trembles as the trunk lands, only for a tree in view. */
+  const treeLands=(at:Point)=>{
+    const force=doc.project.settings?.camera?.fallShake;if(!force||!playerPrefs().motion)return;
+    setTimeout(()=>{if(seen&&!paused&&canvas.isConnected&&at.x>=seen.x&&at.y>=seen.y&&at.x<=seen.x+seen.w&&at.y<=seen.y+seen.h)screenStage?.shake(force,260);},560);
   };
   const menu=h('dialog',{className:'sim-menu ui-overlay'}) as HTMLDialogElement;
   /** The bolt falls where the player is looking. */
@@ -643,14 +670,18 @@ export function simView(app:App):Node[]{
      waiting on the shop screen, which is a market visit. */
   const step=async()=>{if(!skipping&&!(intro&&!intro.camp)&&visits.show?.kind!=='arrive'&&(!eventRunning()||hud?.shopping())&&!paused)try{
     const here=()=>visits.watch(game!.visitor,id=>game!.characters().some(c=>c.id===id));here();await handle(game!.tick());here();moods();lightning();hud?.update();workSounds();}catch(e){app.message(e);}};
+  /** Who has chips or sparks flying this turn. */
+  const striking=new Map<string,NonNullable<NonNullable<NonNullable<Parameters<typeof particles.draw>[1]['work']>[number]>['kind']>>(),sleepers=new Set<string>();
   /** Tool strokes and fishing, from what each character is doing this turn. */
   const workSounds=()=>{
     const sim=game!.sim,orders=sim.state().orders;
+    striking.clear();
     for(const c of game!.characters()){
       sounds.fishing(c.id,sim.fishing(c.id)?.phase);
       if(c.eating){sounds.eat(c.id);continue;}
       if(sim.activity(c.id).state!=='working')continue;
       const input=orders.find(o=>o.status==='active'&&o.assignee===c.id)?.input;
+      const doing=input?.kind==='interact'?input.interaction:input?.kind==='build'?'construir':undefined,bits=doing?doc.project.settings?.workParticles?.find(r=>r.interactions.some(i=>i.endsWith('*')?doing.startsWith(i.slice(0,-1)):i===doing))?.kind:undefined;if(bits)striking.set(c.id,bits);
       if(input?.kind==='interact')sounds.work(c.id,input.interaction);else if(input?.kind==='build')sounds.work(c.id,'construir');
     }
   };
@@ -713,7 +744,7 @@ export function simView(app:App):Node[]{
   };
   addEventListener('keydown',e=>{if(canvas.isConnected)cam.keys.add(e.key.toLowerCase());},{signal:listeners.signal});
   addEventListener('keyup',e=>cam.keys.delete(e.key.toLowerCase()),{signal:listeners.signal});
-  canvas.addEventListener('wheel',e=>{e.preventDefault();const view=seeing();if(view){cam.tzoom*=e.deltaY<0?1.1:.9;aim(cam,view,game!.map);}},{passive:false});
+  canvas.addEventListener('wheel',e=>{e.preventDefault();const view=seeing();const box=canvas.parentElement!.getBoundingClientRect();if(view)glideZoom(cam,view,game!.map,e.deltaY<0?1.1:.9,e.clientX-box.left,e.clientY-box.top);},{passive:false});
   // Edge scroll only over the map itself, so reaching for a HUD button does not move the camera.
   addEventListener('pointermove',e=>{if(e.pointerId===TAP_POINTER||e.pointerType==='touch')return;const map=canvas.contains(e.target as Node)||e.target===canvas.parentElement;cam.mx=map?e.clientX/innerWidth:-1;cam.my=map?e.clientY/innerHeight:-1;},{signal:listeners.signal});
   document.documentElement.addEventListener('pointerleave',()=>{cam.mx=cam.my=-1;},{signal:listeners.signal});
@@ -724,6 +755,8 @@ export function simView(app:App):Node[]{
     const at=g.observer&&people.length?{x:people.reduce((n,c)=>n+c.x,0)/people.length,y:people.reduce((n,c)=>n+c.y,0)/people.length}:g.position;
     cam.tzoom=TILE.start;camLook(cam,view,g.map,at.x+.5,at.y+.5,true);cam.placed=true;
   };
+  /** The resident the camera goes along with, until the player moves it. */
+  let followed='';
   const moveCam=(seconds:number)=>{
     placeCam();const view=seeing();if(!view||!cam.placed||menu.open||drag)return; // Paused world, free camera.
     let dx=(cam.keys.has('d')||cam.keys.has('arrowright')?1:0)-(cam.keys.has('a')||cam.keys.has('arrowleft')?1:0);
@@ -732,6 +765,8 @@ export function simView(app:App):Node[]{
     if(cam.my>=0&&cam.my<.04)dy-=1;if(cam.my>.96)dy+=1;
     const pad=navigator.getGamepads?.()[0];
     if(pad){const ax=pad.axes[2]??0,ay=pad.axes[3]??0;if(Math.abs(ax)>.18)dx+=ax;if(Math.abs(ay)>.18)dy+=ay;}
+    if(dx||dy)followed='';
+    if(followed){const who=lastList.find(c=>c.id===followed);if(who)lookAt(who.x,who.y);}
     panBy(cam,view,game!.map,dx*850*seconds,dy*700*seconds);ease(cam,view,game!.map,seconds);
   };
   let last=0,cell='',warmed=0;
@@ -1183,10 +1218,13 @@ export function simView(app:App):Node[]{
     if(hud?.orderAgent()===agent){area={a,b};showActions(agent,a,b);}
     draw();
   };
+  /** A ring where the ground was clicked. */
+  const ripple=(x:number,y:number)=>{if(!playerPrefs().motion)return;const ring=document.createElement('div');ring.className='click-ripple';ring.style.left=x+'px';ring.style.top=y+'px';document.body.append(ring);window.setTimeout(()=>ring.remove(),450);};
   canvas.onpointerdown=e=>{
     tip.hidden=true;spotMenu?.remove();spotMenu=undefined;
     const g=game!,p=cellAt(canvas,e,g.map),box=canvas.getBoundingClientRect(),cell=box.width/g.map.width;
     if(e.button!==0||menuPaused||eventRunning()||menu.open||hud?.busy())return;
+    ripple(e.clientX,e.clientY);
     const yard=hud?.decorating();
     if(yard){const home=g.houseList().find(h=>h.id===yard.house);
       // Clicks outside the house's ground do nothing while decorating it.
@@ -1303,7 +1341,7 @@ export function simView(app:App):Node[]{
     screenStage=made;worldDraw=createWorldDraw();listeners.signal.addEventListener('abort',()=>made.destroy());
   }catch(e){console.error(e);app.message(new Error('O Phaser não abriu neste computador; o jogo precisa dele.'));}
   touchGestures(viewport,{target:canvas,
-    pan:(dx,dy)=>{const view=seeing();if(view){panBy(cam,view,game!.map,dx,dy);cam.x=cam.tx;cam.y=cam.ty;}},
+    pan:(dx,dy)=>{const view=seeing();if(view){followed='';panBy(cam,view,game!.map,dx,dy);cam.x=cam.tx;cam.y=cam.ty;}},
     pinch:(factor,x,y)=>{const view=seeing();if(view)zoomAt(cam,view,game!.map,factor,x,y);},
     drags:()=>!!hud?.orderAgent()||!!hud?.build?.placing()},listeners.signal);
   if(intro){const skip=h('button',{type:'button',onclick:()=>{if(!intro!.camp)arrive();endIntro();}},'Pular');veil.append(skip);viewport.append(veil);viewport.classList.add('in-intro');veil.hidden=false;}
@@ -1316,7 +1354,7 @@ export function simView(app:App):Node[]{
     const found=[['peixe','Peixe','🐟'],['madeira','Madeira','🪵'],['pedra','Pedra','🪨'],['planta','Planta','🌿']].filter(([id])=>!economy.items.some(i=>i.id===id))
       .map(([id,name,icon])=>({id,name,icon,category:'material' as const,image:fishArt(id)?.image}));
     hud=mountHud(viewport,{map:{ground:mapGround,places:mapPlaces,
-        go:p=>{lookAt(p.x,p.y);if(p.kind==='resident'){selected=p.id;choose(p.id);}},
+        go:p=>{followed='';lookAt(p.x,p.y);if(p.kind==='resident'){selected=p.id;choose(p.id);}},
         mark:at=>{const g=game!,view=canvas.parentElement!.getBoundingClientRect(),box=canvas.getBoundingClientRect(),cell=box.width/g.map.width;
           try{g.pin(at??{x:Math.floor((view.left+view.width/2-box.left)/cell),y:Math.floor((view.top+view.height/2-box.top)/cell)});}catch(e){app.message(e);}},
         unmark:id=>game!.unpin(id)},economy:{...economy,inventory:{...economy.inventory,get slots(){return game!.inventorySlots();}},warehouse:{...economy.warehouse,get slots(){return game!.warehouseSlots();}},items:[...economy.items.map(fishDisplay),...found]},canPlace:true,colors:settings.colors,peopleLabel:settings.peopleLabel,skills:TRADES.map(t=>({id:t.id,name:t.name})),store:()=>game!.store!,
@@ -1356,8 +1394,10 @@ export function simView(app:App):Node[]{
         const cell=box.width/g.map.width;return {x:box.left-frame.left+who.x*cell,y:box.top-frame.top+who.y*cell,cell};},
       night:{ready:()=>!paused&&game!.nightSkippable,running:()=>skipping,toggle:()=>void skipNight()},
       clock:()=>({day:game!.day,hour:game!.hour,date:game!.date?.label,dateHint:game!.date&&[game!.date.season?.name,'ano '+game!.date.year].filter(Boolean).join(', '),sky:doc.project.settings?.sky?({clear:isNight(game!.hour,doc.project.settings.sky)?(game!.fullMoon?'🌕':'🌙'):'☀️',rain:'🌧️',storm:'⛈️'})[game!.weather]:undefined}),
-      zoom:by=>{const view=seeing();if(view){cam.tzoom*=by>0?1.2:1/1.2;aim(cam,view,game!.map);}},
-      focus:id=>{const g=game!,who=g.characters().find(c=>c.id===id);if(!who)return;
+      zoom:by=>{const view=seeing();if(view)glideZoom(cam,view,game!.map,by>0?1.2:1/1.2);},
+      follow:{on:id=>followed===id,toggle:id=>{followed=followed===id?'':id;}},
+      menuSound:open=>sfx(open?'pop':'puff'),
+      focus:id=>{const g=game!,who=g.characters().find(c=>c.id===id);if(!who)return;followed=followed===id?followed:'';
         lookAt(who.x,who.y);},
       paused:()=>timePaused,togglePause:()=>{timePaused=!timePaused;paused=timePaused||menuPaused;start();},
       speed:()=>speeds.indexOf(String(speed)),setSpeed:i=>{speed=Number(speeds[i]);timePaused=false;paused=menuPaused;start();},

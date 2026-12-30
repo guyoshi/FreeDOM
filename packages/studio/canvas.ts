@@ -1,4 +1,5 @@
 /** Shared 2D drawing for the world editor and the game test: layers, stamps, characters, light. */
+import {swing} from './tool-swing.ts';
 import {houseParts} from '../runtime-phaser/house-art.ts';
 import {HOUSE_GROUND} from '../core/houses.ts';
 import {isTagged} from '../core/tags.ts';
@@ -307,7 +308,12 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const phase=(performance.now()%600)/600,tool=e.workVisual.image&&packImage(e.workVisual.image),stir=e.workVisual.motion==='stir';
     if(tool&&!stir){
       const w=t*.44,h=w*tool.height/tool.width,angle=e.workVisual.motion==='strike'?-1.15+Math.sin(phase*Math.PI*2)*.9:.25+Math.sin(phase*Math.PI*2)*.12;
-      add('tool',.004,{x:cx-w/2,y:cy-h/2,w,h,picture:tool,pivot:[cx,cy],flip:ux<0,angle:ux<0?-angle:angle});
+      if(e.workVisual.motion==='strike'){
+        // Held by the handle, at the hand; behind the body when striking away from the camera.
+        const [gx,gy]=e.workVisual.grip??[.15,.85],left=ux<0,big=t*.56,bh=big*tool.height/tool.width;
+        const hx=(e.x+.5+(left?-.16:.16))*t,hy=(e.y+.38)*t,rest=Math.atan2((.5-gy)*bh,(.5-gx)*big),turn=swing(performance.now()).aim*Math.PI/180-rest;
+        add('tool',uy<-.5?-.0005:.004,{x:hx-(left?1-gx:gx)*big,y:hy-gy*bh,w:big,h:bh,picture:tool,pivot:[hx,hy],flip:left,angle:left?-turn:turn});
+      }else add('tool',.004,{x:cx-w/2,y:cy-h/2,w,h,picture:tool,pivot:[cx,cy],flip:ux<0,angle:ux<0?-angle:angle});
     }
     const drops=e.workVisual.particles&&packImage(e.workVisual.particles);
     if(stir&&!s.packProps?.some(p=>p.x===e.workTarget!.x&&p.y===e.workTarget!.y&&defOf(p)?.effect==='fire')){
@@ -341,9 +347,15 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
         const sun=options.sun,wide=t*.44*size*(sun?.length??1);
         list('standing',depth-.001,{key:'as:'+e.id,x:px-wide/2+(sun?.dx??0)*wide*.3,y:py-t*.04*size-t*.08*size,w:wide,h:t*.16*size,picture:shadowArt(),alpha:(alpha??1)*(sun?.alpha??1)});
       }
+      // The body goes with the blow: leans into it and squashes, feet where they are.
+      let tilt=e.angle??0;
+      if(!cut&&!e.moving&&e.workVisual?.motion==='strike'&&e.workTarget){
+        const s=swing(performance.now()),wide=w*(1+.08*s.squash),tall=h*(1-.11*s.squash);
+        tilt+=s.lean*(e.workTarget.x<e.x?-1:1);w=wide;h=tall;x=px-w*sheet.anchor.x;y=py-h*sheet.anchor.y;
+      }
       const frames=found.clip.frames.map(i=>{const f=sheet.frames[i];return [f.x,f.y,f.w,f.h] as const;});
       list('standing',depth,{key:'a:'+e.id,x,y,w,h,picture:img,crop,alpha,flash:!!e.flash,dusk:'body',
-        ...e.moving&&!cut&&frames.length>1?{play:{frames,fps:found.clip.fps}}:{},...e.angle?{angle:e.angle*Math.PI/180,pivot:[px,py] as const}:{}});
+        ...e.moving&&!cut&&frames.length>1?{play:{frames,fps:found.clip.fps}}:{},...tilt?{angle:tilt*Math.PI/180,pivot:[px,py] as const}:{}});
       doingOnStage(e,depth,alpha??1);
     }
     function person(){

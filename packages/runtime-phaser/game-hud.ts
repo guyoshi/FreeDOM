@@ -56,6 +56,10 @@ export type HudHost={
   houses?:HouseHost;
   /** A tent or other one-resident shelter: its picture inside. */
   shelter?:(id:string)=>{name:string;inside:string;owner?:string}|undefined;
+  /** The camera going along with one resident, switched on their card. */
+  follow?:{on:(id:string)=>boolean;toggle:(id:string)=>void};
+  /** A window opened or closed. */
+  menuSound?:(open:boolean)=>void;
   /** The player stepped inside a house or shelter, or back out: sound follows. */
   interior?:(inside:boolean)=>void;
   /** Project settings: colors, what the characters are called and which skills the sheet lists. */
@@ -220,11 +224,25 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     host.money?.(id,delta);
     return p;
   };
+  /** Where the player last pressed: coins earned leave from there. */
+  let pressed={x:0,y:0};
+  addEventListener('pointerdown',e=>{pressed={x:e.clientX,y:e.clientY};},true);
+  const flyCoins=(pill:HTMLElement,delta:number)=>{
+    const mark=pill.firstElementChild;if(delta<=0||!mark||!playerPrefs().motion||!pressed.x)return;
+    const box=stage.getBoundingClientRect(),k=stage.offsetWidth/(box.width||1),to=mark.getBoundingClientRect();
+    const x=(pressed.x-box.left)*k,y=(pressed.y-box.top)*k,dx=(to.left-box.left)*k-x,dy=(to.top-box.top)*k-y;
+    for(let i=0;i<Math.min(8,2+Math.floor(delta/50));i++){
+      const coin=span('gh-fly-coin',mark.cloneNode(true) as HTMLElement);coin.style.left=x+'px';coin.style.top=y+'px';stage.append(coin);
+      const sx=(Math.random()-.5)*90,sy=-30-Math.random()*60;
+      coin.animate([{translate:'0 0',opacity:0},{translate:`${sx}px ${sy}px`,opacity:1,offset:.3},{translate:`${dx}px ${dy}px`,opacity:1}],{duration:TRAVEL+i*45,easing:'ease-in',fill:'backwards'}).onfinish=()=>coin.remove();
+      window.setTimeout(()=>coin.remove(),TRAVEL+i*45+200);
+    }
+  };
   const countMoney=()=>{
     const now=performance.now();
     for(const p of purses.values()){
       // The label hangs from the counter, which is rebuilt on every render.
-      if(p.float&&p.pill&&!p.float.isConnected&&p.float.dataset.hung!=='1'){p.float.dataset.hung='1';stage.append(p.float);
+      if(p.float&&p.pill&&!p.float.isConnected&&p.float.dataset.hung!=='1'){p.float.dataset.hung='1';stage.append(p.float);flyCoins(p.pill,p.delta);
         const at=p.pill.getBoundingClientRect(),box=stage.getBoundingClientRect(),k=stage.offsetWidth/(box.width||1);
         p.float.style.left=(at.left-box.left)*k+'px';p.float.style.top=(at.bottom-box.top)*k+4+'px';}
       if(p.shown===p.value||now<p.start)continue;
@@ -283,12 +301,18 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const indoors=(s:Screen|undefined)=>s==='house'||s==='room'||s==='shelter';
   let fading=false;
   /** Fade out, swap what is on screen under the black, fade back in. */
-  const fadeSwap=(swap:()=>void)=>{if(fading)return;fading=true;veil.classList.add('on');
+  const fadeSwap=(swap:()=>void)=>{if(fading)return;if(!playerPrefs().motion){swap();return;}fading=true;veil.classList.add('on');
     window.setTimeout(()=>{swap();veil.classList.remove('on');window.setTimeout(()=>{fading=false;},360);},360);};
   const gather=host.gatherings&&createGatheringUi(host.gatherings,()=>{drawn='';render();});
   const openNow=(next:Screen,id='')=>{gather?.close();if(next==='house')openHouse();decorating='';builder?.close();screen=next;person=id;tab='all';sheetTab='profile';filter='all';marked={};bagSide='bag';picked='';notice='';focusKey='';ordering='';clearHand();orderOptions=[];orderStatus='';host.interior?.(indoors(next));render();};
   const open=(next:Screen,id='')=>{if(indoors(next)&&!indoors(screen))fadeSwap(()=>openNow(next,id));else openNow(next,id);};
+  /** The window leaving the screen slides away on its own, already out of reach. */
+  const leaveWindow=()=>{const box=layer.querySelector<HTMLElement>(':scope>.gh-window');if(!box||!playerPrefs().motion||indoors(screen))return;
+    const ghost=div('gh-ghost',box);ghost.inert=true;stage.append(ghost);window.setTimeout(()=>ghost.remove(),180);};
+  /** The screen already on show: only a new one comes in with the slide. */
+  let shown:Screen|undefined;
   const closeNow=()=>{
+    leaveWindow();if(screen)host.menuSound?.(false);
     gather?.close();const paused=screen==='pause';screen=undefined;notice='';host.interior?.(false);render();endShop();if(paused)host.menu?.resume();
   };
   const close=()=>{
@@ -789,7 +813,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(selected){
       const busy=(selected.progress??0)>0,best=[...selected.skills].sort((a,b)=>b.xp-a.xp)[0];
       card.replaceChildren(
-        div('gh-between',span('gh-cardname',selected.name,icon(mood(selected),24),span('gh-why',why(selected)),host.rename?button('gh-rename','Renomear',()=>askRename(selected.id,selected.name),'✎'):null),span('gh-level',icon(trades.find(t=>t[0]===best?.id)?.[2]??'sprout',22,'var(--gk-good-dark)'),String(best?.level??0))),
+        div('gh-between',span('gh-cardname',selected.name,icon(mood(selected),24),span('gh-why',why(selected)),host.rename?button('gh-rename','Renomear',()=>askRename(selected.id,selected.name),'✎'):null,host.follow?(on=>button('gh-rename'+(on?' gh-following':''),on?'Parar de seguir':'Seguir com a câmera',()=>{host.follow!.toggle(selected.id);drawn='';render();},'🎥'))(host.follow.on(selected.id)):null),span('gh-level',icon(trades.find(t=>t[0]===best?.id)?.[2]??'sprout',22,'var(--gk-good-dark)'),String(best?.level??0))),
         ...(selected.tasks?.length?[div('gh-tasks',...selected.tasks.map((t,i)=>taskSlot(selected.id,t,!i,true)),
           ...Array.from({length:Math.max(0,(selected.slots??3)-selected.tasks.length)},(_,i)=>i?span('gh-task free'):off(button('gh-task add','Nova ordem',askMore,icon('plus',24)),host.paused())),
           (()=>{const at=selected.tasks!.findIndex(t=>t.id===taskPick);if(at<0)return null;
@@ -833,10 +857,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     decor.hidden=!decorating||!!screen;decor.classList.toggle('top',!!decorating&&!!host.houses?.low(decorating));decor.replaceChildren(...(decorating&&!screen&&host.houses?decorBar(host.houses,decorating,endDecor,()=>{drawn='';render();}):[]));
     if(screen){
       const box=screen==='collection'&&host.collection?collectionView():screen==='recipes'&&host.recipes?.()?bookWindow():screen==='gathering'&&gather?gather.view(close,notice,guard):screen==='map'&&host.map?mapWindow(host.map,close,()=>{drawn='';render();},notice):screen==='pause'&&host.menu?pauseWindow({...host.menu,save:()=>{close();saveState.hidden=false;saveState.className='gh-save-state saving';saveState.title='Salvando';saveState.replaceChildren(icon('routines',22));requestAnimationFrame(()=>setTimeout(()=>{try{host.menu!.save();saveState.className='gh-save-state saved';saveState.title='Salvo';saveState.replaceChildren(icon('check',24,'#3fa85a'));setTimeout(()=>{saveState.hidden=true;},1600);}catch{saveState.hidden=true;}},450));}},close,()=>open('settings'),notice):screen==='settings'?settingsWindow(close,render,notice,()=>open('keys')):screen==='house'&&host.houses?houseWindow(host.houses,person,close,()=>{drawn='';render();},where=>{if(where==='room')fadeSwap(()=>{openHouse();screen='room';drawn='';render();});else fadeSwap(()=>{const id=person;openHouse();screen=undefined;decorating=id;host.interior?.(false);host.release();drawn='';render();});}):screen==='room'&&host.houses?roomWindow(host.houses,person,()=>fadeSwap(()=>{openHouse();screen='house';drawn='';render();}),()=>{drawn='';render();}):screen==='shelter'?shelterView():screen==='keys'?keysWindow(()=>{cancelRebind();open('settings');},()=>{drawn='';render();},applyKeys):screen==='recycle'?recycleView():screen==='plant'?plantView():screen==='cook'?cookView():screen==='marcos'&&host.milestones?marcosView():screen==='shop'?shopView():screen==='inventory'?inventory():screen==='warehouse'?warehouse():screen==='people'?people():screen==='bag'?bag():screen==='rest'?rest():sheet();
+      if(screen!==shown)host.menuSound?.(true);
+      if(screen!==shown&&playerPrefs().motion&&box)(box as HTMLElement).classList.add('gh-in');
       layer.replaceChildren(box,indoors(screen)?button('gh-leave','Sair',close,icon('close',20,'#fff'),'Sair'):button('gh-escape','Voltar',close,span('gh-key light','B'),icon('close',22,'#fff')));
       const all=Array.from(layer.querySelectorAll<HTMLElement>('button:not(:disabled)'));
       (all.find(b=>(b.dataset.key??b.getAttribute('aria-label'))===focusKey)??layer.querySelector<HTMLElement>('.gh-cell:not(.empty),.gh-face[role=button]')??all[0])?.focus({preventScroll:true,focusVisible:keyboard} as FocusOptions);
     }else layer.replaceChildren();
+    shown=screen;root.classList.toggle('gh-motion',playerPrefs().motion);
     frame();
   };
   /** Follows the selected character: called every drawn frame. */

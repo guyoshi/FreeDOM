@@ -166,7 +166,8 @@ export function turned(id:string,dir=0):HTMLCanvasElement{
 }
 /** Where the room picture starts on the grid, in cells; one row under it shows the way out. */
 export function roomView(house:House){const b=houseBounds(house.level);return {x:b.x,y:b.y,w:b.w,h:b.h+1};}
-export function roomPicture(house:House,skip=-1,items?:readonly Item[]):HTMLCanvasElement{
+/** `lit` is the piece being chosen or moved: it gets a light round it. */
+export function roomPicture(house:House,skip=-1,items?:readonly Item[],lit=-1):HTMLCanvasElement{
   const b=roomView(house),c=sheet(b.w*CELL,b.h*CELL),g=c.getContext('2d')!;
   g.translate(-b.x*CELL,-b.y*CELL);
   const open=passagesOf(house.level),behind=open.some(p=>p.rooms.includes('back'));
@@ -197,10 +198,15 @@ export function roomPicture(house:House,skip=-1,items?:readonly Item[]):HTMLCanv
   paint(g,[place(piece('chao_'+house.yard),DOOR_IN.x,DOOR_IN.y+1,1,1,CELL),place(piece('porta_interna'),DOOR_IN.x,DOOR_IN.y,1,1,CELL)]);
   const rugs=new Set(house.furniture.flatMap((s,i)=>i!==skip&&itemOf(s.item,items)?.place==='rug'?[s.item+':'+s.x+','+s.y]:[]));
   const order=house.furniture.map((s,i)=>({s,i})).filter(o=>o.i!==skip).sort((a,b)=>rank(a.s.item,items)-rank(b.s.item,items)||a.s.y-b.s.y);
-  for(const {s} of order){
+  for(const {s,i:at} of order){
     const i=itemOf(s.item,items);if(!i)continue;
+    g.save();if(at===lit){g.shadowColor='#ffd34d';g.shadowBlur=14;}
+    // Drawn three times over, so the light reads on any floor.
+    for(let pass=at===lit?3:1;pass>0;pass--){
     if(i.place==='rug')g.drawImage(rugArt(s.item,(dx,dy)=>rugs.has(s.item+':'+(s.x+dx)+','+(s.y+dy))),s.x*CELL,s.y*CELL);
     else paint(g,[place(turned(s.item,s.dir),s.x,s.y,i.w,i.h,CELL)]);
+    }
+    g.restore();
   }
   return c;
 }
