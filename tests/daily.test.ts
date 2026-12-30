@@ -118,3 +118,24 @@ test('without a bed they wait the night by a campfire close enough',()=>{
   const g=night([{type:'campfire',x:14,y:5}]);run(g,300);
   const a=g.characters()[0];assert.ok(Math.max(Math.abs(a.x-14),Math.abs(a.y-5))<=1);assert.ok(!g.sim.condition('a')!.cold);
 });
+
+test('chatting to a tree happens beside it, in profile, with a dotted balloon',async()=>{
+  const {DailyLife}=await import('../packages/core/daily.ts');
+  const tree={x:5,y:5},cell={x:5,y:8};let facing='';
+  const life=new DailyLife({places:{arvore:{art:'arvore'}},routines:{lina:routine({periods:[{from:0,activities:[{label:'Conversando com as árvores',at:['arvore'],chat:true,stay:30}]}]})}});
+  const world={hour:7,day:1,weather:'clear',map:{width:12,height:12},occupied:new Set<string>(),
+    collision:{passable:(p:{x:number;y:number})=>!(p.x===tree.x&&p.y===tree.y),canStep:()=>true},
+    actors:[{id:'lino',who:'lina',cell,speed:2,free:true,ordered:false}],
+    spots:()=>[tree],bond:()=>'conhecido',
+    move:(_id:string,to:{x:number;y:number})=>{cell.x=to.x;cell.y=to.y;return true;},
+    face:(_id:string,dir:string)=>{facing=dir;},sleeping(){},woke(){},cheer(){}} as never;
+  let dots=0,talkedFromAboveOrBelow=false;
+  for(let i=0;i<160;i++){life.tick(world);
+    if(life.view('lino')?.balloon?.kind==='dots'){dots++;
+      if(!(cell.y===tree.y&&Math.abs(cell.x-tree.x)===1))talkedFromAboveOrBelow=true;}}
+  assert.equal(cell.y,tree.y,'same row as the tree, never above or below it');
+  assert.equal(Math.abs(cell.x-tree.x),1,'right beside the trunk');
+  assert.equal(facing,cell.x<tree.x?'right':'left','in profile, facing the tree');
+  assert.ok(dots>10,'dotted balloon while talking: '+dots);
+  assert.ok(!talkedFromAboveOrBelow,'the balloon only shows beside the tree');
+});

@@ -21,7 +21,8 @@ export const placeSchema=z.strictObject({/** Art on the map whose pack:prop id m
 export const activitySchema=z.strictObject({label:z.string().min(1).max(60),
   /** Places in order of preference; without any on the map, the character strolls. */ at:z.array(id).max(6),
   weight:int.min(1).max(100).optional(),/** Seconds spent there. */ stay:int.min(3).max(600).optional(),
-  /** Talks to what is there: balloons with dots. */ chat:z.boolean().optional(),/** Now and then says one of these. */ says:z.array(line).max(8).optional(),
+  /** Talks to what is there, standing beside it (never above or below, so both stay
+   * visible): balloons with dots. */ chat:z.boolean().optional(),/** Now and then says one of these. */ says:z.array(line).max(8).optional(),
   /** Gives up half way and goes somewhere else. */ fickle:z.boolean().optional(),/** Dozes off there. */ nap:z.boolean().optional(),
   /** Stays this many tiles away from the place. */ apart:int.min(0).max(6).optional(),
   /** Turns its back on what it came to. */ back:z.boolean().optional(),/** Goes to stand by another resident instead of a place. */ seek:z.boolean().optional()});
@@ -80,7 +81,7 @@ const WARM=4;
 const faceTo=(a:Point,b:Point):Direction=>Math.abs(b.x-a.x)>Math.abs(b.y-a.y)?(b.x<a.x?'left':'right'):(b.y<a.y?'up':'down');
 
 type Mind={clock:number;turns:number;asleep:boolean;act?:Activity;goal?:Point;target?:Point;path?:Point[];left?:number;half?:number;
-  balloon?:Balloon;balloonLeft:number;queued?:string;felt?:string;nagged?:number;chat?:Balloon;chatLeft?:number;play?:Play;next?:Activity;label:string;inside?:string;meet?:string;talk?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number};
+  balloon?:Balloon;balloonLeft:number;queued?:string;felt?:string;nagged?:number;chat?:Balloon;chatLeft?:number;/** Tick of the next dotted balloon while chatting to scenery. */ chatAt?:number;play?:Play;next?:Activity;label:string;inside?:string;meet?:string;talk?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number};
 export type DailyActor={id:string;/** Routine and bonds are by character. */ who:string;cell:Point;speed?:number;/** Walking skill: above 1 is faster. */ boost?:number;
   /** Has no order and may act on its own. */ free:boolean;/** Has an order from the player. */ ordered:boolean;
   /** Its own house; `comfort` is that of the bed in it, absent when there is none. */ home?:{cell:Point;building:string;comfort?:number}};
@@ -121,7 +122,7 @@ export class DailyLife{
   play(a:string,b:string,play:Play){const am=this.mind(a),bm=this.mind(b);this.drop(a,am);this.drop(b,bm);
     am.meet=b;am.play=play;bm.act={label:'Esperando',at:[]};bm.left=Math.round(60*SECOND);bm.goal=undefined;}
   private drop(k:string,m:Mind){
-    m.act=undefined;m.goal=m.target=undefined;m.path=undefined;m.left=undefined;m.meet=undefined;m.inside=undefined;m.label='';
+    m.act=undefined;m.goal=m.target=undefined;m.path=undefined;m.left=undefined;m.chatAt=undefined;m.meet=undefined;m.inside=undefined;m.label='';
     if(m.talk){const t=this.talks.get(m.talk);this.talks.delete(m.talk);if(t)for(const other of [t.a,t.b])if(other!==k){const o=this.mind(other);o.talk=undefined;o.balloon=undefined;o.act=undefined;}m.talk=undefined;m.balloon=undefined;}
   }
   /** Sets the routine aside while something else moves this one. */
@@ -219,8 +220,10 @@ export class DailyLife{
     if(w.move(a.id,m.path![0])){m.clock=Math.min(every,m.clock-every);m.path!.shift();}else m.path=undefined;
     return false;
   }
-  /** A cell to stand on for the first of these places that exists on the map. */
-  private pick(a:DailyActor,m:Mind,w:DailyWorld,places:readonly string[],apart:number):{cell:Point;target:Point}|undefined{
+  /** A cell to stand on for the first of these places that exists on the map.
+   * `besideOnly` (chatting to it) keeps to its left or right on the same row: above
+   * hides behind it, below hides it, and either way the talk cannot be seen. */
+  private pick(a:DailyActor,m:Mind,w:DailyWorld,places:readonly string[],apart:number,besideOnly=false):{cell:Point;target:Point}|undefined{
     for(const place of places){
       // A campfire only draws those who live, or are, close to it.
       const fire=this.config.places[place]?.objectType==='campfire';
@@ -228,8 +231,8 @@ export class DailyLife{
       const start=Math.floor(hash(`${a.id}:${place}:${m.turns}`)*targets.length);
       for(let i=0;i<targets.length;i++){
         const target=targets[(start+i)%targets.length],d=1+apart;
-        const sides=[[0,d],[-d,0],[d,0],[0,-d],[-d,d],[d,d]].map(([dx,dy])=>({x:target.x+dx,y:target.y+dy}));
-        const cell=[...(apart?[]:[target]),...sides].find(p=>p.x>=0&&p.y>=0&&p.x<w.map.width&&p.y<w.map.height&&w.collision.passable(p)&&!w.occupied.has(key(p)));
+        const sides=(besideOnly?[[-d,0],[d,0]]:[[0,d],[-d,0],[d,0],[0,-d],[-d,d],[d,d]]).map(([dx,dy])=>({x:target.x+dx,y:target.y+dy}));
+        const cell=[...(apart||besideOnly?[]:[target]),...sides].find(p=>p.x>=0&&p.y>=0&&p.x<w.map.width&&p.y<w.map.height&&w.collision.passable(p)&&!w.occupied.has(key(p)));
         if(cell&&(key(cell)===key(a.cell)||findPath(a.cell,p=>p.x===cell.x&&p.y===cell.y,w.map.width,w.map.height,w.occupied,w.collision.canStep,true)))return {cell,target};
       }
     }
@@ -238,9 +241,9 @@ export class DailyLife{
   private other(a:DailyActor,w:DailyWorld,want:(o:DailyActor)=>boolean=()=>true){
     return w.actors.filter(o=>o.id!==a.id&&!this.minds.get(o.id)?.asleep&&this.inRange(a,o.cell)&&want(o)).sort((x,y)=>near(a.cell,x.cell)-near(a.cell,y.cell))[0];
   }
-  /** A free cell next to someone that can be walked to. */
-  private beside(a:DailyActor,w:DailyWorld,target:Point){
-    return [[-1,0],[1,0],[0,1],[0,-1]].map(([dx,dy])=>({x:target.x+dx,y:target.y+dy}))
+  /** A free cell next to someone that can be walked to; chatting keeps to the sides. */
+  private beside(a:DailyActor,w:DailyWorld,target:Point,besideOnly=false){
+    return (besideOnly?[[-1,0],[1,0]]:[[-1,0],[1,0],[0,1],[0,-1]]).map(([dx,dy])=>({x:target.x+dx,y:target.y+dy}))
       .find(p=>p.x>=0&&p.y>=0&&p.x<w.map.width&&p.y<w.map.height&&(key(p)===key(a.cell)||w.collision.passable(p)&&!w.occupied.has(key(p))&&!!findPath(a.cell,q=>q.x===p.x&&q.y===p.y,w.map.width,w.map.height,w.occupied,w.collision.canStep,true)));
   }
   private choose(a:DailyActor,r:DailyRoutine,m:Mind,w:DailyWorld){
@@ -253,8 +256,8 @@ export class DailyLife{
     else if(feeling==='content'&&own?.content&&hash(`${a.id}:quirk:${m.turns}`)<.5)act=own.content;
     // Only the upset keep to themselves: by the fire they sit away from the others.
     const apart=feeling==='upset'?act.apart??(act.at.some(p=>this.config.places[p]?.objectType==='campfire')?2:0):0;
-    const who=act.seek?this.other(a,w):undefined,side=who&&this.beside(a,w,who.cell);
-    const spot=side?{cell:side,target:who!.cell}:this.pick(a,m,w,act.at,apart);
+    const who=act.seek?this.other(a,w):undefined,side=who&&this.beside(a,w,who.cell,!!act.chat);
+    const spot=side?{cell:side,target:who!.cell}:this.pick(a,m,w,act.at,apart,!!act.chat);
     let goal=spot?.cell;
     for(let i=0;!goal&&i<8;i++){
       const p={x:a.cell.x+Math.floor(hash(`${a.id}:x:${m.turns}:${i}`)*13)-6,y:a.cell.y+Math.floor(hash(`${a.id}:y:${m.turns}:${i}`)*13)-6};
@@ -277,13 +280,22 @@ export class DailyLife{
       const there=this.walk(a,r,m,w,m.goal!);
       if(act.fickle&&m.path){m.half??=Math.floor(m.path.length/2);if(m.path.length>3&&m.path.length<=m.half){this.say(m,'text',8,'Ah, mudei de ideia!');m.act=undefined;return;}}
       if(!there)return;
+      // Chatting only counts beside the thing talked to, on its row: if the side cell
+      // was taken on the way, pick again instead of talking from above or below it.
+      if(act.chat&&m.target&&!(a.cell.y===m.target.y&&Math.abs(a.cell.x-m.target.x)===(act.apart??0)+1)){m.act=undefined;m.goal=m.target=undefined;m.path=undefined;return;}
       m.left=Math.round((act.stay??12)*SECOND);
       if(m.target)w.face(a.id,act.back?faceTo(m.target,a.cell):faceTo(a.cell,m.target));
       if(act.nap)this.say(m,'sleep',m.left);
       else if(act.says?.length)this.say(m,'text',10,act.says[Math.floor(hash(a.id+':say:'+m.turns)*act.says.length)]);
+      // Dotted balloon from the moment he settles beside it (after any opening line).
+      if(act.chat&&m.target)m.chatAt=this.n+(act.says?.length?10:0);
     }
-    if(act.chat&&!m.balloon&&m.left%(TURN+4)===0)this.say(m,'dots',TURN);
-    if(--m.left<=0){m.act=undefined;m.balloon=undefined;}
+    if(act.chat&&m.target){
+      // Keep facing it in profile while the talk goes on.
+      w.face(a.id,act.back?faceTo(m.target,a.cell):faceTo(a.cell,m.target));
+      if(!m.balloon&&this.n>=(m.chatAt??0)){this.say(m,'dots',TURN);m.chatAt=this.n+TURN+4;}
+    }
+    if(--m.left<=0){m.act=undefined;m.balloon=undefined;m.chatAt=undefined;}
   }
   /** A sign said to someone, over the head for a moment. */
   private sign(id:string,text:string){const m=this.mind(id);if(!m.asleep){m.chat={kind:'text',text,seq:++this.seq,talk:true};m.chatLeft=TURN;}}
