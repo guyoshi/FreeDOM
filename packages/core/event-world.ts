@@ -26,8 +26,9 @@ export function worldPort(game:Game,host:WorldHost):Required<WorldPort>{
   };
 }
 /** Little acting animations, computed the same way by the game and the Studio. `t` goes from 0 to 1. */
-export const actorAnimations=['shake','bounce','spin','pulse','fall','march'] as const;
+export const actorAnimations=['shake','bounce','spin','pulse','fall','march','wave','celebrate','carry','talk','surprise'] as const;
 export type ActorAnimation=typeof actorAnimations[number];
+export const actorSpriteMotion=(name:ActorAnimation|undefined):import('./characters.ts').Motion|undefined=>name==='bounce'?'celebrate':name==='wave'||name==='celebrate'||name==='carry'||name==='talk'||name==='surprise'?name:undefined;
 export function animationPose(name:ActorAnimation,t:number){
   const pose={dx:0,dy:0,scale:1,angle:0};
   if(name==='shake')pose.dx=Math.sin(t*Math.PI*14)*.09;
