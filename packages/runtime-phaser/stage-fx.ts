@@ -4,6 +4,7 @@ import Phaser from 'phaser';
 import {colorOf,type AmbientSpeck,type Pen,type Picture} from './pen.ts';
 import {art as fogArt} from './fog-fx.ts';
 import {METEOR_COLORS} from '../core/weather.ts';
+import {rainbowArcs} from '../core/rainbow.ts';
 
 export type StagePen=Pen&{begin():void;end():void};
 export function stagePen(scene:Phaser.Scene,depth:number,texture:(picture:Picture)=>string,frame:(key:string,crop:readonly [number,number,number,number])=>string,/** Nothing is drawn there: the fog covers it. */ hidden:(x:number,y:number)=>boolean=()=>false):StagePen{
@@ -127,10 +128,10 @@ export class SkyScene extends Phaser.Scene{
     const g=this.rainbowGfx;if(!g)return;
     this.tweens.killTweensOf(g);
     if(!on){g.setAlpha(0).setVisible(false);return;}
-    const w=this.scale.width,h=this.scale.height,cx=w/2,cy=h*1.08,r=Math.min(w,h)*.6,bands=['#ff5a5a','#ff9a3c','#ffe24a','#5ad46a','#4aa8ff','#5f6dff','#b06cff'];
+    const {cx,cy,arcs}=rainbowArcs(this.scale.width,this.scale.height);
     g.clear();g.setVisible(true).setAlpha(0);
-    bands.forEach((color,i)=>{g.lineStyle(r*.042,parseInt(color.slice(1),16),.6);g.beginPath();g.arc(cx,cy,r-i*r*.045,Math.PI,Math.PI*2,false);g.strokePath();});
-    this.tweens.chain({targets:g,tweens:[{alpha:.55,duration:900,ease:'Sine.easeOut'},{alpha:.55,duration:4000},{alpha:0,duration:1800,ease:'Sine.easeIn'}],onComplete:()=>g.setVisible(false).clear()});
+    for(const arc of arcs){g.lineStyle(arc.width,parseInt(arc.color.slice(1),16),arc.alpha);g.beginPath();g.arc(cx,cy,arc.radius,Math.PI,Math.PI*2,false);g.strokePath();}
+    this.tweens.chain({targets:g,tweens:[{alpha:.95,duration:900,ease:'Sine.easeOut'},{alpha:.95,duration:4000},{alpha:0,duration:1800,ease:'Sine.easeIn'}],onComplete:()=>g.setVisible(false).clear()});
   }
   private spawnMeteor(){
     const sl=this.scale.height/720,big=Math.random()<.07,total=METEOR_COLORS.reduce((n,c)=>n+c.weight,0);

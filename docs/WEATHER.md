@@ -198,8 +198,15 @@ A chuva só aparece em **céu limpo e à noite**; chuva, nuvem ou dia cancelam. 
 
 Depois de uma chuva de dia, em cerca de **1 fim de chuva em 3** (`RAINBOW_CHANCE=33`,
 `rainbowAfterRain` em `packages/core/weather.ts`, mesmo sorteio repetível do clima), a tela mostra um
-arco-íris: sete faixas coloridas em arco, desenhadas na tela Phaser (`SkyScene.rainbow`), que acendem
-devagar, ficam alguns segundos e somem. Só de dia e só ao terminar a chuva; nova chuva cancela.
+arco-íris dissolvido no céu, de ponta a ponta da tela: dezenas de arcos finos com as cores
+interpoladas e alpha que some nas duas bordas da faixa (mais um arco secundário quase apagado, cores
+invertidas), geometria compartilhada em `packages/core/rainbow.ts` entre a tela Phaser
+(`SkyScene.rainbow`) e o título. Acende devagar, fica alguns segundos e some. Só de dia e só ao
+terminar a chuva; nova chuva cancela. As gotas que a árvore molhada solta depois da chuva nascem na
+parte de baixo da copa do próprio sprite (máscara alfa da arte, em cache), nunca dos cantos vazios
+do retângulo da árvore. O amanhecer tem identidade própria — rosa claro e dourado pálido, sem o
+vermelho vivo do entardecer (que também ficou um pouco mais suave) — e a noite fechada é um pouco
+mais clara, ainda ardósia e só levemente azul.
 
 ## Luz do sol baixo, sombras e nuvens (aplicado)
 

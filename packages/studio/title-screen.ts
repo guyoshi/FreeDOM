@@ -8,6 +8,7 @@ import {LOADING_REVEAL_EVENT} from '../core/loading.ts';
 import {skyColor} from '../core/weather.ts';
 import {windAt,windAnswer,windRulesOf} from '../core/wind.ts';
 import {sunShadow,lampFlicker} from '../core/lighting.ts';
+import {rainbowArcs} from '../core/rainbow.ts';
 import {drawScene,imageOf,type Actor} from './canvas.ts';
 import {createParticles} from './particles.ts';
 import {canvasPen} from '../runtime-phaser/pen.ts';
@@ -180,11 +181,10 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     }
     if(sky.rainbow>.02&&!still){
       /* A rainbow lingering right after the title rain passes. */
-      g.save();g.globalAlpha=.5*sky.rainbow;g.lineCap='round';
-      const cx=W*.68,cy=H*1.02,r=Math.min(W,H)*.72;
-      ['#ff5a5a','#ff9a3c','#ffe24a','#5ad46a','#4aa8ff','#5f6dff','#b06cff'].forEach((color,i)=>{
-        g.strokeStyle=color;g.lineWidth=r*.035;
-        g.beginPath();g.arc(cx,cy,r-i*r*.04,Math.PI,Math.PI*2);g.stroke();});
+      g.save();g.globalAlpha=sky.rainbow;g.lineCap='round';
+      const {cx,cy,arcs}=rainbowArcs(W,H);
+      for(const arc of arcs){g.globalAlpha=sky.rainbow*arc.alpha;g.strokeStyle=arc.color;g.lineWidth=arc.width;
+        g.beginPath();g.arc(cx,cy,arc.radius,Math.PI,Math.PI*2);g.stroke();}
       g.restore();
     }
     if(sky.meteors>.02&&!still){

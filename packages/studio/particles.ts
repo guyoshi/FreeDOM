@@ -18,7 +18,7 @@ import type {AmbientSpeck,Pen} from '../runtime-phaser/pen.ts';
 
 export type Glow={x:number;y:number;color:string;sparkle?:boolean};
 /** A horizontal strip of frames. */
-type Strip=CanvasImageSource&{complete:boolean;naturalWidth:number;height:number};
+type Strip=CanvasImageSource&{complete:boolean;naturalWidth:number;naturalHeight?:number;height:number};
 type Walker={id:string;x:number;y:number;moving?:boolean;hidden?:boolean};
 export type AirState={
   project:Project;map:Scene;actors:readonly Walker[];glows:readonly Glow[];
@@ -69,6 +69,59 @@ export function natureSpeedFactor(tickMs:number,calm=false){
 /** Rain falls only a little faster with the game speed, and never denser. */
 export function rainSpeedFactor(tickMs:number,calm=false){
   return Math.min(1.5,1+(natureSpeedFactor(tickMs,calm)-1)*.25);
+}
+/** A point on a sprite, normalised 0..1 across its drawn box. */
+export type DripPoint={x:number;y:number};
+/** Where drops may be born on a wet tree: the underside of the crown in
+ *  the sprite itself, never the empty corners of its rectangle. For each
+ *  sampled column of the alpha mask, the bottom of the topmost solid run
+ *  (the canopy) is a birth point, as long as it ends well above the
+ *  ground; columns where crown and trunk merge into one run to the foot
+ *  give nothing, so no drop is born in mid-air beside the tree. */
+export function dripPointsFromAlpha(alpha:ArrayLike<number>,width:number,height:number,threshold=24):DripPoint[]{
+  const points:DripPoint[]=[];
+  if(!(width>0&&height>0))return points;
+  const step=Math.max(1,Math.floor(width/48));
+  for(let x=0;x<width;x+=step){
+    let top=-1;
+    for(let y=0;y<height;y++){
+      const solid=(alpha[y*width+x]??0)>threshold;
+      if(solid&&top<0)top=y;
+      if(!solid&&top>=0){
+        const bottom=y-1;
+        if(bottom-top>=height*.03&&bottom>height*.06&&bottom<height*.84)
+          points.push({x:(x+.5)/width,y:(bottom+.5)/height});
+        break;
+      }
+    }
+  }
+  return points;
+}
+/** No readable art: the lower rim of a crown ellipse, still never the
+ *  corners of the box. */
+export function fallbackDripPoints():DripPoint[]{
+  return Array.from({length:17},(_,i)=>{
+    const f=i/16,dx=(f-.5)*1.7;
+    return {x:.5+dx*.44,y:.34+Math.sqrt(Math.max(0,1-dx*dx))*.3};
+  });
+}
+const dripMasks=new WeakMap<object,DripPoint[]>();
+/** Crown underside of a prop's own art, read once and kept per image. */
+function dripPointsOf(strip:Strip|undefined):DripPoint[]{
+  if(!strip?.complete||!strip.naturalWidth)return fallbackDripPoints();
+  const held=dripMasks.get(strip);if(held)return held;
+  let points=fallbackDripPoints();
+  try{
+    const w=Math.min(96,strip.naturalWidth),h=Math.max(1,Math.round(w*(strip.naturalHeight||strip.height||strip.naturalWidth)/strip.naturalWidth));
+    const c=document.createElement('canvas');c.width=w;c.height=h;
+    const g=c.getContext('2d',{willReadFrequently:true});
+    if(g){g.drawImage(strip as CanvasImageSource,0,0,w,h);
+      const data=g.getImageData(0,0,w,h).data,alpha=new Uint8ClampedArray(w*h);
+      for(let i=0;i<w*h;i++)alpha[i]=data[i*4+3];
+      const found=dripPointsFromAlpha(alpha,w,h);
+      if(found.length>=3)points=found;}
+  }catch{/* tainted canvas: the ellipse rim stands in */}
+  dripMasks.set(strip,points);return points;
 }
 /** Seconds that trees go on dripping after the rain. */
 const DRIP=30;
@@ -527,9 +580,15 @@ export function createParticles(){
             }
           }else if(kind==='drops'){
             if(clock>=drips||!dripsAfterRain(p.x,p.y))continue;
-            const fade=Math.min(1,(drips-clock)/8);
+            const fade=Math.min(1,(drips-clock)/8),points=dripPointsOf(petalArt);
             for(let i=0;i<4;i++){
-              const life=(clock*.9+hash(i,p.x,p.y))%1,x=cx+(hash(p.x,i,p.y)-.5)*dw*.75,y=cy+life*life*(ground-cy);
+              /* Born on the crown underside of the tree's own sprite and
+               * falling from there, never from the empty corners of the
+               * rectangle around it. */
+              const point=points[Math.floor(hash(p.x,i,p.y)*points.length)%points.length]!;
+              const life=(clock*.9+hash(i,p.x,p.y))%1,x=left+point.x*dw,start=top+point.y*dh;
+              if(start>=ground)continue;
+              const y=start+life*life*(ground-start);
               if(life<.9)pen.line([[x*t,y*t],[x*t,(y+.11)*t]],'#bfe4ff',t*.035,fade*.85);
               else pen.ring(x*t,ground*t,(life-.9)*t*1.4,(life-.9)*t*.5,'#bfe4ff',t*.025,fade*(1-life)*8);
             }

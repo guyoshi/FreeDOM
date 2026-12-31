@@ -10,14 +10,17 @@ const wrap=(n:number,m:number)=>((n%m)+m)%m;
  * high at the peak so water and wet sand burn red while green and blue fall
  * away; that contrast is what silhouettes residents, trees and houses. */
 /* The red peak is a plateau, not a point: it holds from about 18.9 to
- * 19.55 (and mirrors at dawn), so the silhouettes stay up long enough to
- * be noticed before the purple closes into night. */
-const stops:[number,string][]=[[0,'#111826'],[5,'#1a2338'],[5.55,'#3d2b4f'],[6,'#e8482e'],[6.45,'#f2603a'],[7,'#f2a56b'],[10,'#ffffff'],[15.5,'#ffffff'],[17.5,'#ffd9ae'],[18.35,'#ff9a52'],[18.9,'#f04428'],[19.55,'#d93a2c'],[20.15,'#9c3a54'],[20.75,'#372a4e'],[21.25,'#1d273d'],[24,'#111826']];
+ * 19.55, so the silhouettes stay up long enough to be noticed before the
+ * purple closes into night. Dawn does not mirror it: morning comes up in
+ * pale rose and gold, never the vivid red of the evening, so sunrise
+ * never reads as sunset run backwards. Night sits a little lighter than
+ * it did, still slate and only slightly blue. */
+const stops:[number,string][]=[[0,'#182233'],[5,'#232d40'],[5.55,'#4a3554'],[6,'#d98a7a'],[6.45,'#eeb08a'],[7,'#f6c79b'],[10,'#ffffff'],[15.5,'#ffffff'],[17.5,'#ffd9ae'],[18.35,'#f7a05c'],[18.9,'#e85a3c'],[19.55,'#dc4a34'],[20.15,'#9c4458'],[20.75,'#3d3054'],[21.25,'#283243'],[24,'#182233']];
 /** When the sun comes up and goes down; without it, the classic 6h and 19h. */
 export type SunHours={dawn?:number;dusk?:number};
 export function daylight(hour:number,sun?:SunHours):string{
  const h=wrap(hour,24),d=sun?.dawn,k=sun?.dusk;
- const set:[number,string][]|undefined=d===undefined||k===undefined?undefined:[[0,'#111826'],[d-.75,'#1a2338'],[d-.45,'#3d2b4f'],[d,'#e8482e'],[d+.45,'#f2603a'],[d+1,'#f2a56b'],[d+3,'#ffffff'],[k-3.5,'#ffffff'],[k-1.75,'#ffd9ae'],[k-.9,'#ff9a52'],[k-.35,'#f04428'],[k+.3,'#d93a2c'],[k+.9,'#9c3a54'],[k+1.5,'#372a4e'],[k+2,'#1d273d'],[24,'#111826']];
+ const set:[number,string][]|undefined=d===undefined||k===undefined?undefined:[[0,'#182233'],[d-.75,'#232d40'],[d-.45,'#4a3554'],[d,'#d98a7a'],[d+.45,'#eeb08a'],[d+1,'#f6c79b'],[d+3,'#ffffff'],[k-3.5,'#ffffff'],[k-1.75,'#ffd9ae'],[k-.9,'#f7a05c'],[k-.35,'#e85a3c'],[k+.3,'#dc4a34'],[k+.9,'#9c4458'],[k+1.5,'#3d3054'],[k+2,'#283243'],[24,'#182233']];
  const list=set??stops;let i=0;while(i<list.length-2&&h>=list[i+1][0])i++;
  const [a,c1]=list[i],[b,c2]=list[i+1],f=(h-a)/(b-a);
  const channels=[1,3,5].map(k=>Math.round(parseInt(c1.slice(k,k+2),16)*(1-f)+parseInt(c2.slice(k,k+2),16)*f).toString(16).padStart(2,'0'));

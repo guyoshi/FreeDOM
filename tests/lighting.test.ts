@@ -13,21 +13,23 @@ test('night is much darker and only slightly blue, in game and title alike',()=>
  const rgb=(c:string)=>[1,3,5].map(k=>parseInt(c.slice(k,k+2),16));
  for(const hour of [0,2,5,21.5,23]){
   const [r,g,b]=rgb(skyColor(hour,'clear'));
-  assert.ok(b<72&&r<40&&g<52,`hour ${hour} stays dark: ${skyColor(hour,'clear')}`);
+  assert.ok(b<82&&r<48&&g<60,`hour ${hour} stays dark: ${skyColor(hour,'clear')}`);
   assert.ok(b-r<32,`hour ${hour} is only slightly blue: ${skyColor(hour,'clear')}`);
  }
  assert.equal(skyColor(12,'clear'),'#ffffff','midday unchanged');
+ const midnight=rgb(skyColor(0,'clear'));
+ assert.ok(midnight[0]+midnight[1]+midnight[2]>17+24+38,'midnight a little lighter than the old #111826');
  const dusk=rgb(skyColor(18.75,'clear'));assert.ok(dusk[0]>dusk[2],'sunset stays warm');
 });
 test('sunset peaks vivid red, silhouettes what stands, then purple into the same dark night',()=>{
  const rgb=(c:string)=>[1,3,5].map(k=>parseInt(c.slice(k,k+2),16));
  const peak=rgb(skyColor(19.15,'clear'));
- assert.ok(peak[0]>230&&peak[1]<95&&peak[2]<70,'vivid red peak: '+skyColor(19.15,'clear'));
- assert.ok(peak[0]-peak[2]>170,'red far over blue at the peak');
+ assert.ok(peak[0]>225&&peak[1]>70&&peak[1]<105&&peak[2]<75,'warm red peak, a little softer than it was: '+skyColor(19.15,'clear'));
+ assert.ok(peak[0]-peak[2]>150&&peak[0]-peak[2]<185,'red over blue, toned down: '+(peak[0]-peak[2]));
  // Golden -> orange -> red peak -> purple -> night, gradual, no jump.
  const hours=[17.5,18.35,18.9,19.55,20.15,20.75,21.25];
  const spread=hours.map(h=>{const c=rgb(skyColor(h,'clear'));return c[0]-c[2];});
- assert.ok(spread[2]===Math.max(...spread)&&spread[3]>160,'red-over-blue plateaus at sunset: '+spread);
+ assert.ok(spread[2]===Math.max(...spread)&&spread[3]>140,'red-over-blue plateaus at sunset: '+spread);
  for(let i=1;i<hours.length;i++){
   const a=rgb(skyColor(hours[i-1],'clear')),b=rgb(skyColor(hours[i],'clear'));
   assert.ok(Math.max(...a.map((v,j)=>Math.abs(v-b[j])))<120,'no colour jump '+hours[i-1]+'->'+hours[i]);
@@ -36,12 +38,12 @@ test('sunset peaks vivid red, silhouettes what stands, then purple into the same
  assert.ok(purple[2]>purple[1]&&purple[0]>purple[2],'dark purple after the peak: '+skyColor(20.15,'clear'));
  // The peak is a plateau, held long enough to notice before night.
  for(const hour of [18.9,19.15,19.55])
-  assert.ok(duskSilhouette(skyColor(hour,'clear'))>.95,'full silhouette held at '+hour);
+  assert.ok(duskSilhouette(skyColor(hour,'clear'))>.9,'near-full silhouette held at '+hour);
  // Silhouette strength follows the ambient: none golden/night, full at peak.
  assert.equal(duskSilhouette(skyColor(12,'clear')),0);
  assert.ok(duskSilhouette(skyColor(17.5,'clear'))<.1,'golden hour barely silhouettes');
  assert.ok(duskSilhouette(skyColor(18.4,'clear'))>.25,'orange already darkens bodies');
- assert.equal(duskSilhouette(skyColor(19.15,'clear')),1,'full silhouette at the red peak');
+ assert.ok(duskSilhouette(skyColor(19.15,'clear'))>.9,'near-full silhouette at the softer red peak');
  assert.ok(duskSilhouette(skyColor(20.15,'clear'))<.3,'purple lets the silhouette go');
  assert.equal(duskSilhouette(skyColor(23,'clear')),0,'night keeps its own look');
  // Almost black, but visible: a white sprite part under body tint + peak
@@ -69,11 +71,18 @@ test('sunset peaks vivid red, silhouettes what stands, then purple into the same
  assert.ok(ambientDarkness(skyColor(19.15,'clear'))>.4,'half dark at the peak despite the red channel');
  assert.equal(ambientDarkness('#ffffff'),0);
  assert.ok(ambientDarkness(skyColor(23,'clear'))>.8,'night still dark');
- // Dawn mirrors dusk through the same stops; a project sun moves the peak.
+ // Dawn has its own identity: pale rose and gold, never the evening red,
+ // so sunrise does not read as sunset run backwards. A project sun still
+ // moves the dusk peak.
  const dawn=rgb(skyColor(6.2,'clear'));
- assert.ok(dawn[0]>220&&dawn[0]-dawn[2]>160,'dawn peaks red too: '+skyColor(6.2,'clear'));
- assert.equal(duskSilhouette(skyColor(6.2,'clear')),1,'dawn holds its red plateau too');
- assert.equal(duskSilhouette(skyColor(20.9,'clear',{dawn:5.5,dusk:21})),1,'custom dusk moves the red peak');
+ assert.ok(dawn[0]-dawn[2]<110,'dawn stays pale: '+skyColor(6.2,'clear'));
+ assert.ok(dawn[0]-dawn[2]<peak[0]-peak[2]-60,'dawn visibly less red than dusk');
+ assert.ok(duskSilhouette(skyColor(6.2,'clear'))<.45,'no hard silhouette at dawn');
+ for(const hour of [5.8,6,6.45,7]){
+  const c=rgb(skyColor(hour,'clear'));
+  assert.ok(c[0]-c[2]<130,`morning ${hour} never turns vivid red: ${skyColor(hour,'clear')}`);
+ }
+ assert.ok(duskSilhouette(skyColor(20.9,'clear',{dawn:5.5,dusk:21}))>.9,'custom dusk moves the red peak');
  // The dusk grade owns the peak; night grade only closes after the purple.
  assert.equal(lightGrade(19.15).grade,'dusk');
  assert.ok(lightGrade(19.15).gradeAmount>.4,'strong red ramp at the peak');
