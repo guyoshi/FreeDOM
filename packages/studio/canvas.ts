@@ -253,16 +253,26 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       const key='p:'+p.id+'@'+p.x+','+p.y+','+(p.dx??0)+','+(p.dy??0),band:Band=def.ground?'flat':def.over||p.dy!==undefined?'over':'standing',depth=(p.y+(p.dy??0)+1)*t;
       // A tree rooted outside the fog keeps its canopy over it; rooted inside, the fog hides it.
       const canopy=tree;
-      // Tall things throw a soft shadow that turns with the sun.
-      const sun=options.sun;
-      if(sun&&band==='standing'&&def.h>=2){const w=dw*t*.62*sun.length;list('flat',depth,{key:'sh:'+key,x:(left+dw/2)*t-w/2+sun.dx*w*.35,y:depth-t*.36,w,h:t*.46,picture:shadowArt(),alpha:alpha*sun.alpha*.8});}
-      list(band,depth,{key,x:left*t,y:top*t+bob,w:dw*t,h:dh*t,picture:img,crop:[(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts],alpha:nightImg?alpha*(1-lit):alpha,...canopy?{canopy,dusk:'canopy' as const}:band==='standing'?{dusk:'body' as const}:{},...turned});
+      // Tall things throw a soft shadow that turns with the sun; its reach follows the height of the
+      // prop (a low tree stays short, a tall one goes farther) and is capped so nothing throws a giant smear.
+      const sun=options.sun,tall=band==='standing'&&!def.float&&def.h>=2,reach=Math.min(2.4,.55+def.h*.22);
+      if(tall){
+        // A short soft contact shadow at the foot, always there: the sun shadow on the ground turns with the sun.
+        const cw=dw*t*.74,ch=t*.17;
+        list('flat',depth-.0005,{key:'ct:'+key,x:(left+dw/2)*t-cw/2,y:depth-ch*.62,w:cw,h:ch,picture:shadowArt(),alpha:alpha*.26});
+        if(sun){const w=dw*t*.62*sun.length*reach;list('flat',depth,{key:'sh:'+key,x:(left+dw/2)*t-w/2+sun.dx*w*.35,y:depth-t*.36,w,h:t*.46,picture:shadowArt(),alpha:alpha*sun.alpha*.8});}
+      }
+      // Warm light of a fire close by touches the small things beside it; trees keep their own silhouette.
+      const warm=band==='standing'&&!tree?byFire(p.x,p.y):0;
+      list(band,depth,{key,x:left*t,y:top*t+bob,w:dw*t,h:dh*t,picture:img,crop:[(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts],alpha:nightImg?alpha*(1-lit):alpha,...canopy?{canopy,dusk:'canopy' as const}:band==='standing'?{dusk:'body' as const}:{},...turned,...warm>0?{warmth:warm}:{}});
       if(nightDef&&nightImg&&lit>.01)list(band,depth+.0005,{key:key+':night',x:left*t,y:top*t+bob,w:dw*t,h:dh*t,picture:nightImg,crop:[(nightDef.x+propFrame(nightDef,now)*nightDef.w)*ts,nightDef.y*ts,nightDef.w*ts,nightDef.h*ts],alpha:alpha*lit,...turned});
       if(sunk!==undefined&&!options.far){const hgt=dh*t*sunk;list(band,depth+.002,{key:key+':water',x:left*t,y:(top+dh)*t-hgt,w:dw*t,h:hgt,picture:waterlineArt(),alpha});}
       (options.fruits?.[p.id]??[]).forEach((f,i)=>{const sprite=packImage(f.image);if(!sprite)return;const size=f.size*t,k=size/Math.max(sprite.width,sprite.height);
         list(band,depth+.001,{key:key+':f'+i,x:f.x*t-sprite.width*k/2,y:f.y*t-sprite.height*k/2,w:sprite.width*k,h:sprite.height*k,picture:sprite,alpha,...canopy?{canopy,dusk:'canopy' as const}:{},...turned});});
       return;
     }
+    // The same short contact shadow as on the Phaser screen, painted under the standing prop.
+    if(!def.ground&&!def.over&&!def.float&&def.h>=2&&p.dy===undefined){const cw=dw*t*.74,ch=t*.17,foot=(p.y+1)*t;g.save();g.globalAlpha=alpha*.26;g.drawImage(shadowArt(),(left+dw/2)*t-cw/2,foot-ch*.62,cw,ch);g.restore();}
     g.save();g.globalAlpha=nightImg?alpha*(1-lit):alpha;
     if(!def.ground)spriteShade(tree);
     if(hit){const cx=(left+dw/2)*t,cy=(p.y+1)*t;g.translate(cx,cy);g.rotate(Math.sin(performance.now()/38)*.022);g.translate(-cx,-cy);}
@@ -360,7 +370,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       if(listed)list('flat',depth,{key:'sh:'+key,x:(h.x+HOUSE_GROUND.w/2)*t-w/2+sun.dx*w*.35,y:depth-t*.42,w,h:t*.62,picture:shadowArt(),alpha:sun.alpha*.8});
       else{g.save();g.globalAlpha=sun.alpha*.8;g.drawImage(shadowArt(),(h.x+HOUSE_GROUND.w/2)*t-w/2+sun.dx*w*.35,depth-t*.42,w,t*.62);g.restore();}}
     /* On the Phaser screen each piece of the house is a sprite of its own. */
-    const sprites=(band:Band,depth:number,id:string,bits:ReturnType<typeof parts.floor>)=>bits.forEach((b,n)=>list(band,depth,{key:id+':'+n,x:b.x,y:b.y,w:b.w,h:b.h,picture:b.art,version:0,keep:true,...band==='standing'?{dusk:'body' as const}:{}}));
+    const sprites=(band:Band,depth:number,id:string,bits:ReturnType<typeof parts.floor>)=>bits.forEach((b,n)=>list(band,depth,{key:id+':'+n,x:b.x,y:b.y,w:b.w,h:b.h,picture:b.art,version:0,keep:true,...band==='standing'?{dusk:b.dusk??'body' as const}:{}}));
     if(listed)sprites('under',100,key+':f',parts.floor());else parts.ground(g);parts.standing.forEach((p,i)=>standing.push({y:p.y,draw(){
     if(!listed){g.save();spriteShade();p.draw(g);g.restore();return;}
     sprites('standing',p.y,key+':'+i,p.bits());

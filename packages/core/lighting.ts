@@ -65,6 +65,38 @@ export function sunShadow(hour:number,sun?:SunHours){
  const dx=2*f-1;
  return {dx,length:1+Math.abs(dx)*.8,alpha:1-Math.abs(dx)*.3};
 }
+/** Height of the sun over the horizon: 0 at its rise and set, 1 at noon, 0 through the night. */
+export function sunHeight(hour:number,sun?:SunHours){
+ const h=wrap(hour,24),dawn=sun?.dawn??6,dusk=sun?.dusk??19;
+ return h<=dawn||h>=dusk?0:Math.sin((h-dawn)/(dusk-dawn)*Math.PI);
+}
+/** Warm rim of the low sun on the edges turned to it: which side is lit (+1 the right/east in the
+ *  morning, -1 the left/west in the evening) and how strong. Zero at noon and at night, and almost
+ *  none in rain or storm, where a warm rim would not make sense; fades in after dawn and out after
+ *  the sunset peak. Pure numbers: the Phaser screen and the 2D drawing only apply them. */
+export function sunRim(hour:number,options:{sun?:SunHours;sky?:string}={}){
+ const h=wrap(hour,24),dawn=options.sun?.dawn??6,dusk=options.sun?.dusk??19;
+ const morning=smooth(dawn-.15,dawn+.4,h)*(1-smooth(dawn+2.4,dawn+3.4,h));
+ const evening=smooth(dusk-2.8,dusk-1.8,h)*(1-smooth(dusk+.2,dusk+.6,h));
+ const sky=options.sky??'clear',clear=sky==='clear'?1:sky==='cloudy'?.25:sky==='rain'?.12:.04;
+ const strength=clamp01(Math.max(morning,evening))*clear;
+ return strength<.03?{side:0,strength:0}:{side:morning>=evening?1:-1,strength};
+}
+/** Colour of the sunlit edge at a rim strength: warm and bright, mixed from white so a weak rim
+ *  barely touches the art (it is a multiply tint on the sprite, never a painted neon outline). */
+export function sunRimTint(strength:number){const f=clamp01(strength);return [255,228,184].map(v=>Math.round(255+(v-255)*f)) as [number,number,number];}
+/** How dark the drifting cloud shadows are (0 none): only under a sunlit sky with clouds, strongest
+ *  in a storm, fading as the sun drops and gone at night. Never a rule: just how much to dim. */
+export function cloudShade(hour:number,sky:string,sun?:SunHours){
+ const weight=sky==='cloudy'?.5:sky==='rain'?.75:sky==='storm'?1:0;
+ return clamp01(weight*Math.min(1,sunHeight(hour,sun)*1.6));
+}
+/** A lighthouse beam turning with the clock: where it points (radians) and how bright. A generic
+ *  preset for a lighthouse prop; no map uses it yet and nothing turns it on by itself. */
+export function beamSweep(nowMs:number,options:{periodMs?:number;strength?:number}={}){
+ const period=Math.max(1000,options.periodMs??9000);
+ return {angle:wrap(nowMs/period,1)*Math.PI*2,strength:clamp01(options.strength??1)};
+}
 export function advanceHour(hour:number,deltaMs:number,dayLengthMs:number){return wrap(hour+Math.max(0,deltaMs)/dayLengthMs*24,24);}
 /** How strongly lamp posts and lanterns are lit, 0 by day to 1 at night. They
  *  fade in across dusk and back out across dawn, never switching in one frame. */
@@ -179,10 +211,11 @@ export function sceneOccluders(scene:{width:number;height:number;tileSize:number
  *  wave, a weak heat shimmer. Pure numbers; the Phaser stage only applies them.
  *  Bloom is strongest at night, softer at dusk, off in plain daylight so pixel
  *  art stays crisp. The heat grade is a pale yellow sky, never a strong filter. */
-export type LightGrade={bloom:number;grade:'none'|'night'|'dusk'|'heat';gradeAmount:number;shimmer:number};
+export type LightGrade={bloom:number;grade:'none'|'night'|'dusk'|'heat';gradeAmount:number;shimmer:number;
+ /** Warm rim of the low sun on the edges turned to it: which side (+1 right/east, -1 left/west) and how strong (0 none). */rim:{side:number;strength:number}};
 const clamp01=(n:number)=>Math.max(0,Math.min(1,n));
 const smooth=(a:number,b:number,x:number)=>{const f=clamp01((x-a)/(b-a));return f*f*(3-2*f);};
-export function lightGrade(hour:number,options:{heat?:boolean;sun?:SunHours}={}):LightGrade{
+export function lightGrade(hour:number,options:{heat?:boolean;sun?:SunHours;sky?:string}={}):LightGrade{
  const h=wrap(hour,24),dawn=options.sun?.dawn??6,dusk=options.sun?.dusk??19;
  /* Night only closes after the red peak and the purple: the dusk grade owns
     the whole sunset, it does not hand over to night mid-peak. */
@@ -190,9 +223,11 @@ export function lightGrade(hour:number,options:{heat?:boolean;sun?:SunHours}={})
  const duskGlow=Math.max(1-Math.abs(h-(dusk+.1))/2,1-Math.abs(h-(dawn+.3))/1.7,0)*(1-night);
  // Heat peaks early afternoon and is gone by evening; shimmer stays weak.
  const heat=options.heat?smooth(9.5,12,h)*(1-smooth(16,18,h)):0;
- if(heat>.25&&night<.5)return {bloom:.18*heat,grade:'heat',gradeAmount:.38*heat,shimmer:.16*heat};
- if(duskGlow>.35)return {bloom:.45*duskGlow,grade:'dusk',gradeAmount:.5*duskGlow,shimmer:0};
- if(night>.08)return {bloom:.55*night,grade:'night',gradeAmount:.34*night,shimmer:0};
- if(duskGlow>.08)return {bloom:.45*duskGlow,grade:'dusk',gradeAmount:.5*duskGlow,shimmer:0};
- return {bloom:0,grade:'none',gradeAmount:0,shimmer:0};
+ // The warm rim of the low sun rides along with every grade: the screen puts it on canopies and roofs.
+ const rim=sunRim(h,{sun:options.sun,sky:options.sky});
+ if(heat>.25&&night<.5)return {bloom:.18*heat,grade:'heat',gradeAmount:.38*heat,shimmer:.16*heat,rim};
+ if(duskGlow>.35)return {bloom:.45*duskGlow,grade:'dusk',gradeAmount:.5*duskGlow,shimmer:0,rim};
+ if(night>.08)return {bloom:.55*night,grade:'night',gradeAmount:.34*night,shimmer:0,rim};
+ if(duskGlow>.08)return {bloom:.45*duskGlow,grade:'dusk',gradeAmount:.5*duskGlow,shimmer:0,rim};
+ return {bloom:0,grade:'none',gradeAmount:0,shimmer:0,rim};
 }

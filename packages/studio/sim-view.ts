@@ -84,7 +84,7 @@ import {settingsWindow} from '../runtime-phaser/game-menus.ts';
 import {keysWindow} from '../runtime-phaser/keys-window.ts';
 import {createVisitScene} from './visit-scene.ts';
 import {skyColor,isNight,rainbowAfterRain} from '../core/weather.ts';
-import {sunShadow,lightGrade,lampLevel,fireflyLevel,heldLampStrength} from '../core/lighting.ts';
+import {sunShadow,lightGrade,lampLevel,fireflyLevel,heldLampStrength,cloudShade} from '../core/lighting.ts';
 import {windAnswer,windRulesOf} from '../core/wind.ts';
 import {createTalkFx} from './talk-fx.ts';
 import {createParticles} from './particles.ts';
@@ -725,16 +725,21 @@ export function simView(app:App):Node[]{
     screenStage?.haze(g.cloudy&&g.map.weatherExposed!==false&&!inside&&!(intro&&!intro.camp),playerPrefs().quality==='leve'||playerPrefs().weather==='reduced');
     // One shared wind for everything on screen (docs/WIND.md): the clouds drift and the rain slants the way it blows.
     const air=g.windAt(cam.x,cam.y);
-    screenStage?.wind(air?air.x:1,air?air.speed:0);
+    screenStage?.wind(air?air.x:1,air?air.speed:0,air?air.y:0);
     // The crossing is a storm: only the sea there. From the camp fade on it is day,
     // so the nature sounds crossfade in under the music.
     const crossing=!!intro&&!intro.camp,night=crossing?0:rules?.dayNight?nightAmount(g.hour,rules):0;
     screenStage?.vignette(playerPrefs().quality==='leve'?0:crossing?1:night);
+    /* The sky as drawn: overcast and dry is cloudy, the rainy bell already falls as rain. */
+    const sky=g.weather==='clear'&&g.cloudy?'cloudy':g.weather,hourNow=rules?.dayNight?g.hour:12;
     /* Camera grade over the existing light: bloom + GradientMap at dusk/night,
-       pale yellow + weak shimmer in a heat wave. Light quality turns it all off. */
-    const prefs=playerPrefs(),look=prefs.quality==='leve'||crossing||inside?{bloom:0,grade:'none' as const,gradeAmount:0,shimmer:0}
-      :lightGrade(rules?.dayNight?g.hour:12,{heat:g.heatwave&&g.map.weatherExposed!==false,sun:rules});
+       pale yellow + weak shimmer in a heat wave, and the warm rim of the low sun. Light quality turns it all off. */
+    const prefs=playerPrefs(),look=prefs.quality==='leve'||crossing||inside?{bloom:0,grade:'none' as const,gradeAmount:0,shimmer:0,rim:{side:0,strength:0}}
+      :lightGrade(hourNow,{heat:g.heatwave&&g.map.weatherExposed!==false,sun:rules,sky});
     screenStage?.grade(prefs.motion&&prefs.weather!=='reduced'?look:{...look,shimmer:0},prefs.quality!=='leve');
+    /* Slow cloud shadows over the land: only under a clouded sun, never indoors, in the crossing or in light quality. */
+    const shadeOn=prefs.quality==='leve'||crossing||inside||g.map.weatherExposed===false?0:cloudShade(hourNow,sky,rules);
+    screenStage?.cloudShadows(shadeOn>.01?{strength:shadeOn}:undefined);
     listen(now);
     // From the fade out on, the crossing goes silent: no sea, no storm leaking into the camp.
     /* The shower's own track breaks the night silence on purpose, once per night;

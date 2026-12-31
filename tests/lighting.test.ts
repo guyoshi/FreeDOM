@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {advanceHour,daylight,lightGrade,lampLevel,fireflyLevel,lampFlicker,LAMP_FLICKER_PATTERN,OccluderGrid,sceneOccluders,shadowWedges,duskSilhouette,duskTints,duskSpriteShade,ambientDarkness} from '../packages/core/lighting.ts';
+import {advanceHour,daylight,lightGrade,lampLevel,fireflyLevel,lampFlicker,LAMP_FLICKER_PATTERN,OccluderGrid,sceneOccluders,shadowWedges,duskSilhouette,duskTints,duskSpriteShade,ambientDarkness,sunHeight,sunRim,sunRimTint,cloudShade,beamSweep} from '../packages/core/lighting.ts';
 import {skyColor} from '../packages/core/weather.ts';
 import {editScene} from '../packages/core/scene-editor.ts';
 import {benchmarkProject} from '../packages/core/benchmark-map.ts';
@@ -151,4 +151,45 @@ test('the faulty-lamp blink is rare, short and follows the asked pattern',()=>{
  }
  assert.ok(blinked/total<.12,'only a small chance per lamp window: '+blinked+'/'+total);
  assert.ok(blinked>0,'some lamp does blink eventually');
+});
+test('the sun is high at noon and down at night',()=>{
+ assert.ok(sunHeight(12)>.99);assert.ok(sunHeight(9)>.5&&sunHeight(9)<.95);
+ assert.equal(sunHeight(3),0);assert.equal(sunHeight(22),0);assert.equal(sunHeight(6),0,'at its rise the sun is on the horizon');
+ assert.ok(sunHeight(7,{dawn:7,dusk:20})>0&&sunHeight(6,{dawn:7,dusk:20})===0,'custom hours move with it');
+});
+test('the low sun rim: lit side follows the sun, strong at sunset, absent at noon and in rain',()=>{
+ const evening=sunRim(18.3),morning=sunRim(6.9),noon=sunRim(12),night=sunRim(23);
+ assert.equal(evening.side,-1,'the evening sun lights the west (left) side');
+ assert.equal(morning.side,1,'the morning sun lights the east (right) side');
+ assert.ok(evening.strength>.6,'golden hour to the red peak keeps a strong rim');
+ assert.ok(noon.strength===0&&noon.side===0,'no rim at noon');
+ assert.ok(night.strength===0,'no rim at night');
+ for(const hour of [6.2,7,17.5,18.9,19.1]){
+   const clear=sunRim(hour).strength;assert.ok(sunRim(hour,{sky:'cloudy'}).strength<=clear*.3,'cloudy softens it, hour '+hour);
+   assert.ok(sunRim(hour,{sky:'rain'}).strength<=clear*.15,'rain has almost none');
+   assert.ok(sunRim(hour,{sky:'storm'}).strength<=clear*.06,'a storm has none');
+ }
+ // The tint only ever dims, never brightens above white: a multiply tint, not a painted glow.
+ for(const k of [0,.5,1])for(const c of sunRimTint(k))assert.ok(c>=0&&c<=255);
+ assert.ok(sunRim(19.15).strength>.4,'the red peak keeps its rim');
+ assert.ok(sunRim(20.5).strength===0,'the rim is gone once the purple closes');
+});
+test('light grade carries the rim along with the hour and the sky',()=>{
+ assert.equal(lightGrade(12).rim.strength,0);
+ assert.equal(lightGrade(19.15).rim.side,-1);
+ assert.ok(lightGrade(19.15).rim.strength>.4);
+ assert.ok(lightGrade(19.15,{sky:'storm'}).rim.strength<.05);
+ assert.equal(lightGrade(6.6).rim.side,1);
+});
+test('cloud shadows: only under a sunlit clouded sky, strongest in a storm, gone at night',()=>{
+ assert.equal(cloudShade(12,'clear'),0);
+ assert.ok(cloudShade(12,'cloudy')>0&&cloudShade(12,'rain')>cloudShade(12,'cloudy')&&cloudShade(12,'storm')>cloudShade(12,'rain'));
+ assert.ok(cloudShade(12,'storm')>.8);
+ assert.equal(cloudShade(23,'storm'),0,'no sun, no shadow of clouds');
+ assert.ok(cloudShade(6.1,'storm')<cloudShade(12,'storm'),'fades as the sun drops');
+});
+test('the lighthouse beam preset turns steadily with the clock',()=>{
+ const a=beamSweep(0),b=beamSweep(2250),c=beamSweep(9000);
+ assert.ok(Math.abs(a.angle)<1e-9&&Math.abs(b.angle-Math.PI/2)<1e-9&&Math.abs(c.angle-Math.PI*2)<1e-9);
+ assert.equal(a.strength,1);assert.equal(beamSweep(0,{strength:2}).strength,1);
 });

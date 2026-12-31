@@ -12,7 +12,7 @@ import {playerPrefs} from './prefs.ts';
 import {perf} from '../core/perf.ts';
 import {BALLOON_IN_MS,BALLOON_OUT_MS} from '../core/balloons.ts';
 import {balloonReduced} from './balloon-motion.ts';
-import {duskSilhouette,duskTints,type LightGrade} from '../core/lighting.ts';
+import {duskSilhouette,duskTints,sunRimTint,type LightGrade} from '../core/lighting.ts';
 import {customFilter} from './shaders.ts';
 import {attachNormal} from './normal-textures.ts';
 import type {Picture as Art} from './pen.ts';
@@ -52,8 +52,13 @@ export type MapStage={
   rain(source:object,state?:RainState):void;
   /** The mist of an overcast sky over the whole view. */
   haze(on:boolean,light?:boolean):void;
-  /** Shared wind (docs/WIND.md) for the drifting clouds and the slant of the rain; `x` is the screen direction. */
-  wind(x:number,speed:number):void;
+  /** Shared wind (docs/WIND.md) for the drifting clouds, the slant of the rain and the cloud shadows:
+   *  `x`,`y` the world direction, `speed` 0 calm to 1 gale. */
+  wind(x:number,speed:number,y?:number):void;
+  /** Slow cloud shadows drifting over the land, dimming ground and scenery alike (docs/WEATHER.md).
+   *  `strength` 0..1 from the sky and the sun's height; without a look the shadows leave. Never indoors:
+   *  the caller simply does not send them there. */
+  cloudShadows(look:{strength:number}|undefined):void;
   /** Falling stars of the shower (chuva de estrelas), across the whole view. */
   meteors(on:boolean):void;
   /** A rainbow arc after a daytime rain; it fades by itself after a few seconds. */
@@ -82,7 +87,7 @@ export type MapStage={
 type Picture={image:Phaser.GameObjects.Image;key:string;w:number;h:number;version:string|number;source:HTMLCanvasElement;area:Area;visible:boolean};
 
 type Thing={image:Phaser.GameObjects.Sprite;texture:string;frame:string;group:string;/** Its own alpha, and where it stands on the map when the fog may hide it. */ alpha:number;foot?:readonly [number,number];/** Orange from a fire close by. */ warmth?:number;
-  /** Its depth among the bands, the y of its feet, and where its top is when it is a tree. */ depth:number;footY:number;canopy?:boolean;top?:readonly [number,number];dusk?:'body'|'canopy';flash?:boolean;
+  /** Its depth among the bands, the y of its feet, and where its top is when it is a tree. */ depth:number;footY:number;canopy?:boolean;top?:readonly [number,number];dusk?:'body'|'canopy'|'roof';flash?:boolean;
   /** What the sprite was last told: the list is handed over again many times a second, and
    *  setting a value that is already there is work for nothing. */
   told?:{ox:number;oy:number;x:number;y:number;w:number;h:number;angle:number;flip:boolean;depth:number;alpha:number;visible:boolean;tint:string}};
@@ -102,6 +107,32 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     glows?.set(image,rule);
   };
   let sharp=1,still=false,resting=false;
+  /** Cloud shadows drifting over the land: one soft tiled mask over the whole map, multiplied over the
+   *  ground and the scenery alike. Positioned in the world, so panning never drags the pattern along. */
+  let clouds:Phaser.GameObjects.TileSprite|undefined,cloudLook=0,cloudMap=0,cloudDriftX=0,cloudDriftY=0,cloudAir={x:1,y:0,speed:0};
+  const CLOUD_KEY='freedom-cloud-shade',CLOUD_SCALE=3;
+  const cloudMask=(scene:Phaser.Scene)=>{
+    if(scene.textures.exists(CLOUD_KEY))return;
+    const c=scene.textures.createCanvas(CLOUD_KEY,512,512)!,g=c.context,h=(n:number)=>{const v=Math.sin(n*127.1+311.7)*43758.5453;return v-Math.floor(v);};
+    g.fillStyle='#ffffff';g.fillRect(0,0,512,512);
+    // Multi-lobed, irregular patches: each one is a handful of overlapping soft discs, never a plain oval.
+    for(let i=0;i<7;i++){
+      const cx=74+h(i*3+1)*364,cy=74+h(i*5+2)*364,r=42+h(i*7+3)*54;
+      for(let j=0;j<6;j++){
+        const a=h(i*11+j)*Math.PI*2,d=h(i*13+j)*r*.75,rr=r*(.5+h(i*17+j)*.55),x=cx+Math.cos(a)*d,y=cy+Math.sin(a)*d;
+        const grd=g.createRadialGradient(x,y,0,x,y,rr);
+        grd.addColorStop(0,'rgba(38,46,66,.62)');grd.addColorStop(.5,'rgba(38,46,66,.4)');grd.addColorStop(1,'rgba(38,46,66,0)');
+        g.fillStyle=grd;g.beginPath();g.arc(x,y,rr,0,Math.PI*2);g.fill();
+      }
+    }
+    c.refresh();
+  };
+  const tickClouds=(delta:number)=>{
+    if(!clouds||still||cloudLook<=.01)return;
+    const dt=Math.min(.05,delta/1000),move=cloudAir.speed*tile*.45*dt;
+    cloudDriftX+=cloudAir.x*move;cloudDriftY+=cloudAir.y*move;
+    clouds.tilePositionX=cloudDriftX/CLOUD_SCALE;clouds.tilePositionY=cloudDriftY/CLOUD_SCALE;
+  };
   const sheets=new Map<HTMLImageElement|HTMLCanvasElement,{key:string;w:number;h:number;version:string|number|undefined;users:Set<string>;keep:boolean}>();
   const textureOf=(item:WorldItem,group:string)=>{
     const source=item.picture;let t=sheets.get(source);
@@ -142,7 +173,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     return scene!.add.container(0,0,parts).setDepth(bandDepth(8.5));
   };
   class MapScene extends Phaser.Scene{
-    create(){scene=this;this.cameras.main.setOrigin(0,0);onReady();}
+    create(){scene=this;this.cameras.main.setOrigin(0,0);this.events.on('update',(_time:number,delta:number)=>tickClouds(delta));onReady();}
   }
   const game=new Phaser.Game({type:Phaser.AUTO,parent:host,width:2,height:2,transparent:true,banner:false,autoFocus:false,
     scale:{mode:Phaser.Scale.NONE},audio:{noAudio:true},
@@ -165,7 +196,9 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
    * against the burning water and sand, with a floor of colour left so they stay
    * readable; a canopy keeps a red rim of last light on top (gradient tint).
    * Strength and tints come from the core, shared with every consumer. */
-  let dusk=0;
+  let dusk=0,rim:{side:number;strength:number}={side:0,strength:0};
+  const pack=(c:readonly number[])=>(c[0]!<<16)|(c[1]!<<8)|c[2]!;
+  const mixRgb=(a:readonly number[],b:readonly number[],f:number)=>a.map((v,i)=>Math.round(v+(b[i]!-v)*f));
   const shade=(t:Thing)=>{
     // The tint is remembered by its name: saying the same colour again is work for nothing.
     const told=t.told,same=(key:string)=>{if(!told)return true;if(told.tint===key)return false;told.tint=key;return true;};
@@ -176,10 +209,23 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
        at any game speed. */
     if(t.warmth){const c=[255,168,96].map(v=>Math.round(255+(v-255)*t.warmth!)),colour=(c[0]<<16)|(c[1]<<8)|c[2];
       if(!same('warm'+colour))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(colour);return;}
-    if(!t.dusk||!dusk){if(!same('none'))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY);t.image.clearTint();return;}
-    const pack=(c:[number,number,number])=>(c[0]<<16)|(c[1]<<8)|c[2],tints=duskTints(dusk),body=pack(tints.body);
-    if(t.dusk==='canopy'){const top=pack(tints.canopyTop);if(!same('canopy'+top+'.'+body))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(top,top,body,body);}
-    else{if(!same('body'+body))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(body);}
+    /* Low sun rim (docs/WEATHER.md): the edge turned to the sun keeps warm light while the far side
+       falls into the dusk. Only canopies and roofs carry it, and only while sunRim is up (morning and
+       sunset, hardly anything in rain). It is the canopy's own gradient tint, moved onto the lit side:
+       never a neon outline, and in plain daylight it stays a soft warm/cool split. */
+    const edged=t.dusk==='canopy'||t.dusk==='roof',k=edged?rim.strength:0;
+    if(!t.dusk||(!dusk&&k<=.03)){if(!same('none'))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY);t.image.clearTint();return;}
+    const tints=duskTints(dusk),body=dusk?tints.body:[255,255,255],top=dusk?tints.canopyTop:[255,255,255];
+    if(edged&&k>.03){
+      const rimCol=dusk?mixRgb(tints.canopyTop,[236,118,72],k*.6):sunRimTint(k),farTint=dusk?mixRgb(tints.body,[36,24,28],k*.5):[210,220,238];
+      const lit=mixRgb(body,rimCol,k),far=mixRgb(body,farTint,k),farTop=mixRgb(top,farTint,k*.6),side=mixRgb(far,lit,.5);
+      const corners=(rim.side>0?[farTop,lit,far,side]:[lit,farTop,side,far]).map(pack),key='rim'+(rim.side>0?'r':'l')+corners.join('.');
+      if(!same(key))return;
+      t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(corners[0]!,corners[1]!,corners[2]!,corners[3]!);
+      return;
+    }
+    if(edged){const topC=pack(tints.canopyTop),bodyC=pack(body);if(!same('canopy'+topC+'.'+bodyC))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(topC,topC,bodyC,bodyC);}
+    else{const bodyC=pack(body);if(!same('body'+bodyC))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(bodyC);}
   };
   const sky=new SkyScene(),pens=new Map<string,StagePen>();
   let vignette:Phaser.Filters.Vignette|undefined,burning:Fires|undefined,dark:Night|undefined,mist:Fog|undefined;
@@ -303,7 +349,24 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     },
     rain(source,state){if(!scene)return;if(!game.scene.getScene('sky'))game.scene.add('sky',sky,true);sky.rain(source,state);},
     /** Shared wind for the drifting clouds and the slant of the rain (docs/WIND.md); `x` is the screen direction. */
-    wind(x,speed){if(!scene||(!speed&&!game.scene.getScene('sky')))return;if(!game.scene.getScene('sky'))game.scene.add('sky',sky,true);sky.windAt(x,speed);},
+    wind(x,speed,y=0){
+      cloudAir={x,y,speed:Math.max(0,Math.min(1,speed))};
+      if(!scene||(!speed&&!game.scene.getScene('sky')))return;
+      if(!game.scene.getScene('sky'))game.scene.add('sky',sky,true);
+      sky.windAt(x,speed);
+    },
+    cloudShadows(look){
+      cloudLook=Math.max(0,Math.min(1,look?.strength??0));
+      if(!scene)return;
+      if(cloudLook<=.01){clouds?.setVisible(false);return;}
+      if(!clouds){
+        cloudMask(scene);
+        clouds=scene.add.tileSprite(0,0,Math.max(1,cloudMap),Math.max(1,cloudMap),CLOUD_KEY).setOrigin(0,0)
+          .setDepth(bandDepth(6.2)).setBlendMode(Phaser.BlendModes.MULTIPLY).setTileScale(CLOUD_SCALE,CLOUD_SCALE);
+      }
+      if(cloudMap&&(clouds.width!==cloudMap||clouds.height!==cloudMap))clouds.setSize(cloudMap,cloudMap);
+      clouds.setVisible(true).setAlpha(.22*cloudLook);
+    },
     haze(on,light){
       if(!scene||(!on&&!game.scene.getScene('sky')))return;
       if(!game.scene.getScene('sky'))game.scene.add('sky',sky,true);sky.haze(on,still,light);
@@ -337,6 +400,9 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
         heatFx??=list.add(customFilter(scene,scene.cameras.main,'heat',look.shimmer));
         (heatFx as unknown as {strength:number}).strength=look.shimmer;heatFx.active=true;
       }else if(heatFx)heatFx.active=false;
+      // The rim of the low sun on canopies and roofs: reshade only when it really moves.
+      const next=look.rim??{side:0,strength:0};
+      if(next.side!==rim.side||Math.abs(next.strength-rim.strength)>.02){rim=next;for(const t of things.values())if(t.dusk==='canopy'||t.dusk==='roof')shade(t);}
       lightOneResident(!!normalTest&&(look.grade==='night'||look.grade==='dusk'));
     },
     paint(name,source,area,version){
@@ -470,6 +536,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     camera(box,view,mapTiles,tileSize){
       if(!scene||capturing||!view.w||!view.h||!box.width)return;
       if(tile!==tileSize){tile=tileSize;pictures.forEach(fit);}
+      if(mapTiles*tileSize!==cloudMap)cloudMap=mapTiles*tileSize;
       // Real screen pixels, so the picture stays sharp on a scaled Windows screen.
       const ratio=Math.min(2,devicePixelRatio||1),w=Math.round(view.w*ratio),h=Math.round(view.h*ratio);
       if(game.scale.width!==w||game.scale.height!==h)game.scale.resize(w,h);
@@ -491,6 +558,6 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       });
     },
     stats(){return {textures:scene?Object.keys(scene.textures.list).length:0,things:things.size,sheets:sheets.size};},
-    destroy(){scene=undefined;captureObject=undefined;capturing=false;glows=undefined;bloom=gradient=heatFx=undefined;gradeKind='';normalLit='';fireLight=undefined;normalDone.clear();lastFires=[];highlighted='[]';highlights=[];burning=undefined;dark=undefined;mist=undefined;pens.clear();pictures.clear();things.clear();sheets.clear();signs.clear();game.destroy(true);host.remove();}
+    destroy(){scene=undefined;captureObject=undefined;capturing=false;glows=undefined;bloom=gradient=heatFx=undefined;gradeKind='';normalLit='';fireLight=undefined;normalDone.clear();lastFires=[];highlighted='[]';highlights=[];burning=undefined;dark=undefined;mist=undefined;clouds=undefined;cloudLook=0;cloudMap=0;cloudDriftX=0;cloudDriftY=0;rim={side:0,strength:0};pens.clear();pictures.clear();things.clear();sheets.clear();signs.clear();game.destroy(true);host.remove();}
   };
 }

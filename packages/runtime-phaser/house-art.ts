@@ -104,10 +104,10 @@ export function piece(name:string,color?:string):HTMLCanvasElement{
   painted.set(key,out);return out;
 }
 /** One piece of a house, placed: its picture and box in map pixels. */
-export type Bit={art:HTMLCanvasElement;x:number;y:number;w:number;h:number};
+export type Bit={art:HTMLCanvasElement;x:number;y:number;w:number;h:number;/** The roof piece catches the low sun's warm rim (dusk 'roof'). */dusk?:'roof'};
 /** Puts a piece with its bottom centred on the cell area, at `t` pixels per cell. */
-function place(art:HTMLCanvasElement,x:number,y:number,w:number,h:number,t:number):Bit{
-  const wide=art.width*t/CELL,tall=art.height*t/CELL;return {art,x:(x+w/2)*t-wide/2,y:(y+h)*t-tall,w:wide,h:tall};
+function place(art:HTMLCanvasElement,x:number,y:number,w:number,h:number,t:number,dusk?:'roof'):Bit{
+  const wide=art.width*t/CELL,tall=art.height*t/CELL;return {art,x:(x+w/2)*t-wide/2,y:(y+h)*t-tall,w:wide,h:tall,...dusk?{dusk}:{}};
 }
 const paint=(g:CanvasRenderingContext2D,bits:readonly Bit[])=>{for(const b of bits)g.drawImage(b.art,b.x,b.y,b.w,b.h);};
 /** Where each facade extra sits inside the 192x192 wall/roof art, in that art's pixels. */
@@ -132,7 +132,7 @@ export function houseParts(house:House,x:number,y:number,t:number,door=0){
       place(piece('janela_'+house.window,house.windowColor),left+.325,base-1.5,.85,.85,t),
       place(piece('janela_'+house.window,house.windowColor),left+2.825,base-1.5,.85,.85,t),
       place(doorArt(house.door,house.doorColor,door),x+DOOR_X,base-1.5,1,1.5,t),
-      place(piece('telhado_'+house.roof,house.roofColor),left,y,b.w,b.h,t),
+      place(piece('telhado_'+house.roof,house.roofColor),left,y,b.w,b.h,t,'roof'),
       ...extras()
     ];
   };
