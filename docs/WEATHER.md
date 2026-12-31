@@ -305,6 +305,11 @@ Sempre em cima do vento compartilhado (docs/WIND.md); nada aqui cria item, recur
 - **Pétalas por espécie:** a pétala que cai de uma árvore florida usa a cor média da própria arte
   daquela espécie (`averageColour` em `studio/particles.ts`), calculada uma vez e guardada — nunca
   mais um rosa fixo para todas. Folhas e pétalas seguem o vento de antes.
+- **Folhas em rajadas raras:** cada árvore solta folhas só em cerca de 20% do seu próprio ciclo
+  (`leafBurst` em `studio/particles.ts`): uma rajada curta de duas folhas, de uns 4 a 6 segundos,
+  e depois uma pausa de 14 a 22 segundos sem soltar nada. As fases diferem por árvore, então a
+  qualquer momento só umas 20% das árvores estão soltando — nunca a mata inteira ao mesmo tempo.
+  Pétalas de árvore florida continuam caindo como antes; chuva continua apagando as folhas.
 - **Orvalho:** `dewLevel(hour,sun)` em `core/weather.ts` diz quanto orvalho há (forte ao amanhecer,
   some conforme a manhã esquenta; chuva lava, nublado mantém mais suave). A camada de ar desenha
   pontinhos claros e trêmulos em parte da grama e das flores (`AirState.dew`, vindo do jogo).

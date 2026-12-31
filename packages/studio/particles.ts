@@ -117,6 +117,18 @@ function coastOf(map:Scene){
   return cells;
 }
 const hash=(a:number,b:number,c=0)=>{const n=Math.sin(a*127.1+b*311.7+c*74.7)*43758.5453;return n-Math.floor(n);};
+/** Share of each tree's own cycle spent shedding leaves. The rest is a real
+ *  pause: a short burst now and then, never every tree shedding all the time.
+ *  Phases differ by tree, so only about this share of trees is active at once. */
+export const LEAF_BURST_SHARE=.2;
+/** Where a tree is in its leaf burst, 0..1, or null while it is pausing.
+ *  Each tree has its own 18-28s cycle and phase; the burst is the first
+ *  fifth of it (about 4-6s), followed by a 14-22s pause. */
+export function leafBurst(x:number,y:number,clock:number){
+  const period=18+hash(x,y,71)*10;
+  const phase=((clock/period+hash(x,y,73))%1+1)%1;
+  return phase<LEAF_BURST_SHARE?phase/LEAF_BURST_SHARE:null;
+}
 /** Average colour of a sprite, for the soft reflection smudges on the water: computed once per image
  *  and kept, so a reflection costs the same as any other speck. Tainted or empty art gives a calm green. */
 const tints=new WeakMap<object,string>();
@@ -436,17 +448,28 @@ export function createParticles(){
           if(kind==='leaves'||kind==='petals'){
             if(kind==='leaves'&&raining)continue;
             const petals=kind==='petals';
-            // Trees shed now and then; petals never stop.
-            for(let i=0;i<(petals?9:3);i++){
-              const span=petals?5:7,turn=clock/span+hash(p.x,p.y,i),life=turn%1;
-              if(!petals&&hash(Math.floor(turn),p.x+i,p.y)>.8)continue;
+            // Petals never stop. Leaves come in a short burst on about a
+            // fifth of each tree's own cycle, then the tree pauses: at any
+            // moment only about 20% of trees are shedding, not all of them.
+            const burst=petals?null:leafBurst(p.x,p.y,clock);
+            for(let i=0;i<(petals?9:2);i++){
+              let life:number,alpha=1;
+              if(petals){const turn=clock/5+hash(p.x,p.y,i);life=turn%1;alpha=life>.85?(1-life)/.15:1;}
+              else{
+                if(burst===null)break;
+                // Two leaves, loosened one after the other inside the burst,
+                // fading in as they leave the canopy and out as they land.
+                life=(burst-i*.1)/.9;
+                if(life<0||life>1)continue;
+                alpha=Math.min(1,life/.08,(1-life)/.15);
+              }
               // The shared wind carries them its own way, each leaf with a little turbulence of its own;
               // without a wind field they drift to the right as before.
               const sway=Math.sin(life*9+i)*.18*(1+(air?air.speed*1.2:0)),driftX=air?air.x*(.25+air.speed*1.25):.5,driftY=air?air.y*air.speed*.3:0;
               const x=cx+(hash(i,p.y,p.x)-.5)*dw*.8+sway+life*driftX,y=cy+(hash(p.y,i)-.5)*.5+life*(ground-cy+driftY);
               // Petals take the colour of the species they fall from (its own art), never a random pink.
               const color=petals?petalColour:(s.dark?['#3f6b33','#5c6b2a']:['#6fae3f','#b9b23a'])[i%2];
-              petal(x,y,(petals?.085:.12)*(.75+.25*Math.abs(Math.sin(life*14+i))),life*8+i+Math.sin(life*11)*.8,color,life>.85?(1-life)/.15:1);
+              petal(x,y,(petals?.085:.12)*(.75+.25*Math.abs(Math.sin(life*14+i))),life*8+i+Math.sin(life*11)*.8,color,alpha);
             }
           }else if(kind==='pollen'){
             if(gpuPollen||s.dark||raining)continue;
