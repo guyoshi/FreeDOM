@@ -237,6 +237,7 @@ export class DailyLife{
          ease. Whoever is asleep, busy with an order or in the middle of a talk
          keeps it for the next quiet tick of the same night. */
       const moonLine=r.mood?.says?.moon;
+      if(process.env.DEBUG_MOON&&w.moon)console.log('MOON',a.who,w.hour,'line?',!!moonLine,'said',m.moonSaid,'key',nightKey,'free',a.free,'ord',a.ordered,'asleep',!!m.asleep,'talk',!!m.talk,'meet',!!m.meet,'meeting',!!m.meeting,'chat',!!m.chat,'queued',!!m.queued);
       if(w.moon&&moonLine&&m.moonSaid!==nightKey&&a.free&&!a.ordered&&!m.asleep&&!m.talk&&!m.meet&&!m.meeting&&!m.chat&&!m.queued){
         m.moonSaid=nightKey;this.say(m,'text',20,moonLine,true);
       }
@@ -277,7 +278,8 @@ export class DailyLife{
   }
   private night(a:DailyActor,r:DailyRoutine,m:Mind,w:DailyWorld){
     if(!m.asleep){
-      if(m.talk||m.meet||m.act){this.drop(a.id,m);m.balloon=undefined;}
+      /* The whole phrase in the balloon (the moon comment, the cold line) finishes while going to bed. */
+      if(m.talk||m.meet||m.act){this.drop(a.id,m);if(!m.balloon?.words)m.balloon=undefined;}
       if(!m.goal){
         if(m.awake&&m.look!&&m.look!-->0){w.sleepless?.(a.id);if(m.wait&&this.walk(a,r,m,w,m.wait))m.wait=undefined;return;}
         const bed=this.bed(a,w);
