@@ -34,7 +34,13 @@ export const economySchema=z.strictObject({
   category:z.enum(['crop','material','crafted','seed','tool','other']),price:amount.optional(),rarity:z.enum(RARITIES).optional(),
     /** The last one of this group is never sold, wherever it is kept. */ keep:id.optional(),image:z.string().startsWith('data:image/png;base64,').max(200000).optional(),
     /** A character may eat it from its bag, gaining these. */
-    eat:z.array(z.strictObject({attribute:id,delta:z.number().int()})).max(10).optional(),placement:placementSchema.optional()})).max(1000),
+    eat:z.array(z.strictObject({attribute:id,delta:z.number().int()})).max(10).optional(),placement:placementSchema.optional(),
+    /** Carried light: whoever keeps it in the bag holds it up at night, outdoors and awake,
+     *  and it lights a few cells around them with a gentle pulse (core/lighting.ts).
+     *  `faultSays` is one line per character model for the rare fault blink; `faultSay`
+     *  is the short generic line for whoever has none of their own yet. */
+    heldLight:z.strictObject({radius:z.number().positive().max(8),color:z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+      faultSay:z.string().min(1).max(90).optional(),faultSays:z.record(id,z.string().min(1).max(90)).optional()}).optional()})).max(1000),
   groundPreparation:z.strictObject({item:id,label:z.string().min(1).max(40),materials:z.array(z.string().min(1)).min(1).max(100)}).optional(),
   /** Ground where not everything grows: only these items may be planted there (none, when empty). Things that are not plants are not affected. */
   soils:z.array(z.strictObject({material:z.string().regex(/^[a-z][a-z0-9_-]*:[a-z][a-z0-9_-]*$/),plants:z.array(id).max(100)})).max(20).optional(),

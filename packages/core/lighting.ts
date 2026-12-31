@@ -52,6 +52,45 @@ export function lampFlicker(key:string,nowMs:number){
  if(at>=LAMP_FLICKER_PATTERN.length*.11)return 1;
  return LAMP_FLICKER_PATTERN[Math.floor(at/.11)]==='1'?1:.08;
 }
+/** A light someone carries (a lantern in the hand): it breathes slowly, two
+ *  waves out of step like a flame, never blinking hard. Strength multiplier
+ *  stays in a gentle band; reduced motion keeps it perfectly steady. */
+export function heldLightPulse(nowMs:number,phase=0,reduced=false){
+ if(reduced)return 1;
+ return 1+Math.sin(nowMs/900+phase)*.055+Math.sin(nowMs/370+phase*2.3)*.035;
+}
+/** The rare held-lantern fault Gui asked for: steady, then this long uneven
+ *  blink repeating for a while before it settles. Zeros are truly dark. */
+export const HELD_LAMP_PATTERN='11111111101010101100010010010000001001000101011';
+/** One bit of the fault pattern, 110ms each, repeating until the fault ends. */
+export const HELD_LAMP_BIT_MS=110;
+export type HeldLampFault={/** Stable id of this fault, for saying one line per fault. */id:string;
+ /** Milliseconds since the fault began, in presentation time. */elapsedMs:number};
+/** Whether this carrier's lantern faults tonight, and where in the fault we
+ *  are. Deterministic per carrier and night (about one night in twelve, once,
+ *  for a fraction of a game hour), so a reloaded save sees the same event at
+ *  the same hour instead of rolling again. `dayLengthMs` turns game hours
+ *  into the milliseconds the pattern is timed in. */
+export function heldLampFault(key:string,day:number,hour:number,sun?:SunHours,dayLengthMs=24*60000):HeldLampFault|undefined{
+ const dawn=sun?.dawn??6,dusk=sun?.dusk??19,night=hour<12?day-1:day;
+ if(lampHash(key+':held:'+night)>.085)return undefined;
+ const span=wrap(dawn-dusk,24)-1.2;if(span<=0)return undefined;
+ const start=dusk+.6+lampHash(key+':held-at:'+night)*span;
+ const into=wrap(hour-start,24),length=.3;
+ if(into>=length)return undefined;
+ return {id:key+':'+night,elapsedMs:into/24*dayLengthMs};
+}
+/** Strength of a carried light right now: the gentle pulse, or the fault
+ *  pattern while it lasts. Reduced motion or weather turns the blink into a
+ *  soft weakening, never a flash. */
+export function heldLampStrength(key:string,day:number,hour:number,nowMs:number,
+ options:{sun?:SunHours;dayLengthMs?:number;reduced?:boolean}={}){
+ const fault=heldLampFault(key,day,hour,options.sun,options.dayLengthMs);
+ if(!fault)return heldLightPulse(nowMs,lampHash(key)*6.28,options.reduced);
+ if(options.reduced)return .62+.18*Math.sin(fault.elapsedMs/700);
+ const bit=Math.floor(fault.elapsedMs/HELD_LAMP_BIT_MS)%HELD_LAMP_PATTERN.length;
+ return HELD_LAMP_PATTERN[bit]==='1'?heldLightPulse(nowMs,lampHash(key)*6.28):0;
+}
 export class OccluderGrid{
  private readonly occupied:Set<number>;
  readonly width:number;readonly height:number;readonly tileSize:number;

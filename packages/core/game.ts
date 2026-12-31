@@ -43,7 +43,7 @@ import {newNature,natureStateSchema,natureDawn,natureRain,addPiece,hasNest,isHiv
 import type {NatureState} from './nature.ts';
 import type {Weather} from './weather.ts';
 import {findPath} from './pathfinding.ts';
-import {advanceHour,sunShadow} from './lighting.ts';
+import {advanceHour,sunShadow,lampLevel,heldLampFault} from './lighting.ts';
 /** Game time advanced by one simulation tick; the player ticks every TICK_MS. */
 export const TICK_MS=300;
 export type GameClock={hour:number;dayLengthMs:number;enabled:boolean};
@@ -109,7 +109,7 @@ const PRESENT_EVERY=3;
 export type Conversation={who:string;speaker:string;pick:TalkPick;values:Record<string,string|number|undefined>;text:string;choices:{id:string;text:string}[]};
 /** A tent being packed into its owner's bag, or pitched out of it: the adapter animates it shrinking to (or growing from) the character. */
 export type TentFx={kind:'pack'|'pitch';owner:string;build:string;pack:string;prop:string;at:Point;w:number;h:number};
-export type GameSave={schemaVersion:1;bottle?:BottleState;gatherings?:GatheringsSave;milestones?:MilestoneState;firstSteps?:FirstStepsState;dailyState?:DailyState;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;collection?:CollectionState;tasks?:Tasks;breaks?:Breaks;away?:string[];visits?:Visits;fog?:FogState;houses?:Houses;recycling?:Recycling;waste?:Waste;bonds?:Bonds;friends?:Record<string,Friendship>;scenes?:SceneLog;known?:Record<string,string[]>;names?:Record<string,string>;/** Coins each resident keeps for personal tastes. */ purses?:Record<string,number>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;farmAnimals?:FarmAnimal[];cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;bottle?:BottleState;gatherings?:GatheringsSave;milestones?:MilestoneState;firstSteps?:FirstStepsState;dailyState?:DailyState;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;collection?:CollectionState;tasks?:Tasks;breaks?:Breaks;away?:string[];visits?:Visits;fog?:FogState;houses?:Houses;recycling?:Recycling;waste?:Waste;bonds?:Bonds;friends?:Record<string,Friendship>;scenes?:SceneLog;known?:Record<string,string[]>;names?:Record<string,string>;/** Held-lantern faults already commented on, so one fault gets one line even after a reload. */ heldLampSaid?:string[];/** Coins each resident keeps for personal tastes. */ purses?:Record<string,number>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;farmAnimals?:FarmAnimal[];cleared?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 /** Scenery that counts as a flower or mushroom. */
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
@@ -130,6 +130,8 @@ export class Game{
   private purses:Record<string,number>={};
   /** Player-chosen names, by character id; the authored name stays the default. */
   private names:Record<string,string>={};
+  /** Faults of a carried light already commented on (ids from heldLampFault). */
+  private heldLampSaid=new Set<string>();
   private builds:Build[]=[];
   /** Characters of the cast who have not arrived on the island yet. */
   private away:string[]=[];
@@ -225,6 +227,7 @@ export class Game{
       this.away=[...saved.away??[]];
       if(saved.visits)this.visits=visitsSchema.parse(saved.visits);
       if(saved.fog)this.fogState=fogStateSchema.parse(saved.fog);
+      this.heldLampSaid=new Set((saved.heldLampSaid??[]).filter(x=>typeof x==='string').slice(-64));
       this.duties=tasksSchema.parse(saved.tasks??{});this.breaks=breaksSchema.parse(saved.breaks??{});
       if(saved.progress)this.progress=progressSaveSchema.parse(saved.progress);
       if(saved.collection)this.collection=collectionSchema.parse(structuredClone(saved.collection));
@@ -1248,6 +1251,25 @@ export class Game{
     }
   }
 
+  /** The carried light this character is holding up right now, if any: an item
+   *  with `heldLight` in the bag, lamps lit (the same lampLevel fade as the
+   *  lamp posts), awake and outdoors. A work tool or a meal has the hands
+   *  first; the lantern comes back when the task ends and it is still night.
+   *  Presentation (pulse, fault blink) is the adapter's, from core/lighting. */
+  heldLightOf(id:string,model:string|undefined,inside:string|undefined,busyHands:boolean){
+    const items=(this.project.economy?.items??[]).filter(i=>i.heldLight);
+    if(!items.length||inside||busyHands||this.sim.asleep.has(id))return undefined;
+    if(this.daily?.view(id)?.asleep)return undefined;
+    const fade=lampLevel(this.hour,this.project.settings?.sky);
+    if(fade<=.05)return undefined;
+    const bag=this.sim.agentState(id)?.inventory??{};
+    const item=items.find(i=>(bag[i.id]??0)>0);if(!item?.heldLight)return undefined;
+    const fault=heldLampFault(id,this.changes.day,this.hour,this.project.settings?.sky,
+      this.clock?.dayLengthMs??(this.project.routine??defaultRoutine).dayLengthMs);
+    return {item:item.id,icon:item.icon,image:item.image,radius:item.heldLight.radius,
+      color:item.heldLight.color??'#ffd28b',fade,fault:fault?.id,
+      say:item.heldLight.faultSays?.[model??id]??item.heldLight.faultSay};
+  }
   characters(){
     const values=this.pageValues();
     const all=new Map([...this.allMaps().flatMap(m=>m.entities),...this.map.entities].map(e=>[e.id,e] as const)),player=this.position;
@@ -1260,7 +1282,9 @@ export class Game{
       const day=this.daily?.view(e.id),balloon=this.balloonOf(e.id,def,a.progress,a.label);
       const condition=this.sim.condition(e.id),active=a.state==='working';
       const actionMotion:import('./characters.ts').Motion|undefined=this.sim.asleep.has(e.id)||balloon?.kind==='sleep'?'sleep':this.sim.eating(e.id)?'eat':active&&a.label==='Pescando'?'fish':active&&(a.visual?.motion==='strike'||a.site)?'work':active&&!a.product&&!a.visual?.motion?'collect':spot||a.label==='Descansando'?'sit':condition?.tired||this.isSad(e.id)||(condition?.mood??1)<.25?'tired':undefined;
-      return {actionMotion,balloon,inside:inside??day?.inside,id:e.id,name:this.names[e.id]??def?.name??e.id,x:e.x,y:e.y,label:this.activityOf(e.id),progress:a.progress,needs:a.needs,site:a.site,product:a.product,eating:this.sim.eating(e.id),workVisual:kitchen?undefined:a.visual,workTarget:kitchen?undefined:a.target,hidden:e.id===this.playerId&&this.changes.playerHidden,
+      const heldLight=this.heldLightOf(e.id,def?.model,inside??day?.inside,
+        !!this.sim.eating(e.id)||!!a.product||!!a.site||!!(a.visual&&!kitchen));
+      return {actionMotion,balloon,heldLight,inside:inside??day?.inside,id:e.id,name:this.names[e.id]??def?.name??e.id,x:e.x,y:e.y,label:this.activityOf(e.id),progress:a.progress,needs:a.needs,site:a.site,product:a.product,eating:this.sim.eating(e.id),workVisual:kitchen?undefined:a.visual,workTarget:kitchen?undefined:a.target,hidden:e.id===this.playerId&&this.changes.playerHidden,
         stepMs:this.sim.running(e.id)?Math.max(TICK_MS,Math.round(ticksPerStep(this.speedOf(e.id))*300/this.sim.boost(e.id))):day||b&&b.type!=='fixed'&&b.type!=='look'?Math.round(ticksPerStep(this.speedOf(e.id))*300/this.sim.boost(e.id)):undefined,
         look:a.needs?'down' as Direction:watching?(Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down')) as Direction:this.faces.get(this.mapId+':'+e.id)};
     });
@@ -1914,6 +1938,7 @@ export class Game{
     if(this.gatherings)for(const id of this.gatherings.tick(this.gatheringHost()))this.daily?.aside(id);
     this.behave();
     this.liveDaily();
+    this.heldLampTalk();
     this.wasteTick(events);
     const after=this.position;
     if(key(before)!==key(after)){
@@ -1924,6 +1949,20 @@ export class Game{
     for(const e of events)this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'world',kind:'game.'+e.type,mapId:this.mapId,data:e as unknown as Record<string,unknown>});
     this.logActivities();
     return events;
+  }
+  /** One line per held-lantern fault, from whoever is holding it, in a head
+   *  balloon. Never over another balloon or a gathering, and it stops no
+   *  order: if the moment is busy the line waits while the fault lasts. */
+  private heldLampTalk(){
+    if(!this.daily)return;
+    for(const c of this.characters()){
+      const held=c.heldLight;
+      if(!held?.fault||!held.say||this.heldLampSaid.has(held.fault))continue;
+      if(c.balloon||this.gatherings?.attending(c.id,this.now()))continue;
+      this.heldLampSaid.add(held.fault);
+      if(this.heldLampSaid.size>64)this.heldLampSaid=new Set([...this.heldLampSaid].slice(-64));
+      this.daily.express(c.id,held.say);
+    }
   }
   private dark(hour:number){return isNight(hour,this.project.settings?.sky);}
   get fullMoon(){return fullMoon(this.changes.day);}
@@ -4135,5 +4174,5 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  save(events?:EventState):GameSave{this.stash();const gatherings=this.gatherings?.save();return {schemaVersion:1,...(gatherings?{gatherings}:{}),...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:structuredClone(this.fogState)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp||Object.keys(this.progress.done).length?{progress:structuredClone(this.progress)}:{}),...(Object.keys(this.collection).length?{collection:structuredClone(this.collection)}:{}),...(this.project.settings?.bottles&&(this.bottle.day!==undefined||this.bottle.at||this.bottle.map)?{bottle:structuredClone(this.bottle)}:{}),...(this.project.settings?.milestones?{milestones:structuredClone(this.milestones)}:{}),...(Object.keys(this.firstSteps.learnt).length||Object.keys(this.firstSteps.parts??{}).length?{firstSteps:structuredClone(this.firstSteps)}:{}),...(this.daily&&(Object.keys(this.daily.save().produced).length||Object.keys(this.daily.save().camps).length||this.daily.save().meetings.length)?{dailyState:this.daily.save()}:{}),...(Object.keys(this.duties).length?{tasks:structuredClone(this.duties)}:{}),...(Object.keys(this.breaks).length?{breaks:structuredClone(this.breaks)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(this.project.settings?.waste?{waste:structuredClone(this.waste)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.friends).length?{friends:structuredClone(this.friends)}:{}),...(this.sceneLog.day?{scenes:structuredClone(this.sceneLog)}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.purses).length?{purses:structuredClone(this.purses)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.farm.length?{farmAnimals:structuredClone(this.farm)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{residents:structuredClone(this.carried)}:{}),/* An event's clock keeps its own hour. */...(this.clock?{}:{hour:this.hour}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();const gatherings=this.gatherings?.save();return {schemaVersion:1,...(gatherings?{gatherings}:{}),...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:structuredClone(this.fogState)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp||Object.keys(this.progress.done).length?{progress:structuredClone(this.progress)}:{}),...(Object.keys(this.collection).length?{collection:structuredClone(this.collection)}:{}),...(this.project.settings?.bottles&&(this.bottle.day!==undefined||this.bottle.at||this.bottle.map)?{bottle:structuredClone(this.bottle)}:{}),...(this.project.settings?.milestones?{milestones:structuredClone(this.milestones)}:{}),...(Object.keys(this.firstSteps.learnt).length||Object.keys(this.firstSteps.parts??{}).length?{firstSteps:structuredClone(this.firstSteps)}:{}),...(this.daily&&(Object.keys(this.daily.save().produced).length||Object.keys(this.daily.save().camps).length||this.daily.save().meetings.length)?{dailyState:this.daily.save()}:{}),...(Object.keys(this.duties).length?{tasks:structuredClone(this.duties)}:{}),...(Object.keys(this.breaks).length?{breaks:structuredClone(this.breaks)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(this.project.settings?.waste?{waste:structuredClone(this.waste)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.friends).length?{friends:structuredClone(this.friends)}:{}),...(this.sceneLog.day?{scenes:structuredClone(this.sceneLog)}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.purses).length?{purses:structuredClone(this.purses)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),...(this.heldLampSaid.size?{heldLampSaid:[...this.heldLampSaid].slice(-64)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.farm.length?{farmAnimals:structuredClone(this.farm)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{residents:structuredClone(this.carried)}:{}),/* An event's clock keeps its own hour. */...(this.clock?{}:{hour:this.hour}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

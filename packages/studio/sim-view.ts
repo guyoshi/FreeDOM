@@ -76,7 +76,7 @@ import {settingsWindow} from '../runtime-phaser/game-menus.ts';
 import {keysWindow} from '../runtime-phaser/keys-window.ts';
 import {createVisitScene} from './visit-scene.ts';
 import {skyColor,isNight} from '../core/weather.ts';
-import {sunShadow,lightGrade,lampLevel,fireflyLevel} from '../core/lighting.ts';
+import {sunShadow,lightGrade,lampLevel,fireflyLevel,heldLampStrength} from '../core/lighting.ts';
 import {createTalkFx} from './talk-fx.ts';
 import {createParticles} from './particles.ts';
 import {createAmbience} from './ambience.ts';
@@ -216,13 +216,20 @@ export function simView(app:App):Node[]{
     if(intro&&!intro.camp&&plan){
       const f=introFrame(plan,intro.ms);
       return g.characters().filter(c=>c.id===g.playerId).map(({eating:_e,site:_s,product:_p,inside:_i,...c})=>
-        ({...c,x:f.actor.x,y:f.actor.y,facing:f.facing,moving:f.moving,label:'',progress:0,badge:undefined,needs:undefined}));
+        ({...c,x:f.actor.x,y:f.actor.y,facing:f.facing,moving:f.moving,label:'',progress:0,badge:undefined,needs:undefined,heldLight:undefined}));
     }
     const rules=doc.project.settings?.visitors,guest=rules&&g.mapId===doc.project.scene.id?visits.view(rules,g.visitor):undefined;
     const others=g.characters().map(({eating,site,product,inside,...base})=>{
       // Eating shows the food itself; a recipe shows the dish; a building carries its own bar.
       const meal=doc.project.settings?.meal,dish=eating&&meal?.items.includes(eating.item)?propArt(doc.project,meal.plate)?.src:undefined;
       const c={...base,...(eating?{label:'',progress:0}:{}),...(product?{label:'',badge:{icon:itemIcon(product),image:itemView(product).image}}:{}),...(site?{label:'',progress:0}:{}),...(eating?{eating:{progress:eating.progress,icon:itemIcon(eating.item),image:itemView(eating.item).image,plate:dish}}:{})};
+      // A carried lantern: gentle pulse, rare fault blink; reduced motion or
+      // weather softens both, and the light quality keeps the pool of light
+      // without the extra warm halo.
+      if(c.heldLight){const prefs=playerPrefs(),held=c.heldLight;
+        (c as {heldLight?:unknown}).heldLight={...held,halo:prefs.quality!=='leve',
+          strength:held.fade*heldLampStrength(c.id,g.day,g.hour,performance.now(),
+            {sun:doc.project.settings?.sky,reduced:!prefs.motion||prefs.weather==='reduced'})};}
       // A hop lifts the drawing for a moment.
       const up=Math.max(0,(hops.get(c.id)??0)-performance.now()),lift=up?Math.sin(up/340*Math.PI)*.45:0;
       const acting=poses.get(c.id),pose=acting&&animationPose(acting.name,Math.min(1,(performance.now()-acting.start)/Math.max(1,acting.ms)));
@@ -236,7 +243,7 @@ export function simView(app:App):Node[]{
         // Steps up into the flap and fades.
         const x=tent.door.x,y=tent.door.y-door.into*.8;
         shown.set(c.id,{...startGlide(x,y,g.mapId),facing:'down',until:0});
-        return {...posed(x,y,door.entering?'up':'down',door.into>0&&door.into<1),label:'',progress:0,badge:undefined,needs:undefined,alpha:door.alpha,hidden:door.entering&&door.done};
+        return {...posed(x,y,door.entering?'up':'down',door.into>0&&door.into<1),label:'',progress:0,badge:undefined,needs:undefined,heldLight:undefined,alpha:door.alpha,hidden:door.entering&&door.done};
       }
       if(door&&home){
         // From the cell outside the door to the middle of the doorway.
@@ -244,7 +251,7 @@ export function simView(app:App):Node[]{
         // Past the sill only what shows through the opening is drawn (the mask of the door art).
         const clip=y<home.y+2.5?{x:home.x+DOOR_X+11/48,y:home.y+3-62/48,w:27/48,h:62/48}:undefined;
         shown.set(c.id,{...startGlide(x,y,g.mapId),facing:'down',until:0});
-        return {...posed(x,y,door.entering?'up':'down',door.into>0&&door.into<1),label:'',progress:0,badge:undefined,needs:undefined,alpha:door.alpha,clip,depth:home.y+HOUSE_PATH[0].y+.01,hidden:door.entering&&door.done};
+        return {...posed(x,y,door.entering?'up':'down',door.into>0&&door.into<1),label:'',progress:0,badge:undefined,needs:undefined,heldLight:undefined,alpha:door.alpha,clip,depth:home.y+HOUSE_PATH[0].y+.01,hidden:door.entering&&door.done};
       }
       let at=shown.get(c.id);
       const speaking=talking?.id===c.id&&performance.now()-talking.at<300;

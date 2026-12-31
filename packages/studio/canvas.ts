@@ -68,7 +68,11 @@ export function drawCharacter(g:CanvasRenderingContext2D,model:Character,x:numbe
   g.drawImage(img,f.x,f.y,f.w,f.h,x-w*sprite.anchor.x,y-h*sprite.anchor.y,w,h);return true;
 }
 import {propArt} from './camp-art.ts';
-export type Actor={id:string;actionMotion?:Motion;/** Blinking: just received something. */ flash?:boolean;name:string;x:number;y:number;progress?:number;label?:string;hidden?:boolean;angle?:number;scale?:number;facing?:'down'|'up'|'left'|'right';moving?:boolean;/** Only this part is seen, in cells: someone inside a doorway. */ clip?:{x:number;y:number;w:number;h:number};/** Shown instead of the label's text. */ badge?:{icon:string;image?:string};eating?:{progress:number;icon?:string;image?:string;/** Picture of the plate under the food. */ plate?:string};workVisual?:Interaction['workVisual'];workTarget?:Point};
+export type Actor={id:string;actionMotion?:Motion;/** Blinking: just received something. */ flash?:boolean;name:string;x:number;y:number;progress?:number;label?:string;hidden?:boolean;angle?:number;scale?:number;facing?:'down'|'up'|'left'|'right';moving?:boolean;/** Only this part is seen, in cells: someone inside a doorway. */ clip?:{x:number;y:number;w:number;h:number};/** Shown instead of the label's text. */ badge?:{icon:string;image?:string};eating?:{progress:number;icon?:string;image?:string;/** Picture of the plate under the food. */ plate?:string};workVisual?:Interaction['workVisual'];workTarget?:Point;
+  /** A light held up beside the body at night; strength already carries the
+   *  dusk fade, the gentle pulse and the rare fault blink. `halo:false` is
+   *  the light quality: the pool of light stays, the warm breath goes. */
+  heldLight?:{icon:string;image?:string;radius:number;color:string;strength?:number;halo?:boolean}};
 export type PropFx={source:{pack:string;prop:string;x:number;y:number};direction:-1|1;started:number;
   /** A tent packing into its owner's bag (shrinking towards them) or pitching out of it (growing from them). Absent: scenery falling. */
   kind?:'pack'|'pitch';owner?:string;/** The standing tent being pitched, hidden while it grows. */ id?:string};
@@ -375,6 +379,16 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   function doingOnStage(e:Actor,depth:number,alpha:number){
     const key='do:'+e.id,add=(id:string,order:number,item:Omit<WorldItem,'key'|'band'|'depth'>)=>list('standing',depth+order,{...item,key:key+':'+id,alpha:(item.alpha??1)*alpha});
     const kept={version:0,keep:true};
+    if(e.heldLight){
+      // Held beside the body, swinging a little while walking; dark glass
+      // while the fault has it out, never invisible in the hand.
+      const side=e.facing==='left'?-1:1,sway=e.moving?Math.sin(performance.now()/280)*.035:0;
+      const x=(e.x+.5+side*.36+sway)*t,y=(e.y+.34+Math.abs(sway)*.6)*t,size=t*.42;
+      const img=e.heldLight.image?packImage(e.heldLight.image):undefined;
+      const picture=img??bitten({icon:e.heldLight.icon},0);
+      add('held-light',.004,{x:x-size/2,y:y-size/2,w:size,h:size,picture,
+        alpha:.55+.45*Math.min(1,e.heldLight.strength??1),angle:sway*2.4,pivot:[x,y-t*.2],...kept});
+    }
     if(e.eating){
       const bites=Math.min(3,Math.floor(e.eating.progress*4)),chomp=Math.abs(Math.sin(performance.now()/110)),size=t*.8*(1-bites*.12);
       const x=(e.x+.5)*t,y=(e.y+.62)*t-t*.06*chomp,plate=e.eating.plate?packImage(e.eating.plate):undefined;
@@ -451,6 +465,14 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     g.restore();
     }
     function doing(){
+    if(e.heldLight){
+      const side=e.facing==='left'?-1:1,sway=e.moving?Math.sin(performance.now()/280)*.035:0;
+      const x=(e.x+.5+side*.36+sway)*t,y=(e.y+.34+Math.abs(sway)*.6)*t,size=t*.42;
+      const img=e.heldLight.image?packImage(e.heldLight.image):undefined;
+      g.save();g.globalAlpha*=.55+.45*Math.min(1,e.heldLight.strength??1);
+      g.translate(x,y);g.rotate(sway*2.4);
+      g.drawImage(img??bitten({icon:e.heldLight.icon},0),-size/2,-size/2,size,size);g.restore();
+    }
     if(e.eating){
       // The food is held in front of the body and loses a piece at each bite.
       const bites=Math.min(3,Math.floor(e.eating.progress*4)),chomp=Math.abs(Math.sin(performance.now()/110)),size=t*.8*(1-bites*.12);
@@ -531,8 +553,14 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   const night=ambient&&ambient.toLowerCase()!=='#ffffff'&&!options.far?ambient:undefined;
   let glow:{key:string;paint:(on:CanvasRenderingContext2D)=>void}|undefined;
   if(night){
-    const lampFade=Math.max(0,Math.min(1,options.lampLevel??1)),lamps=(options.lamps===false?[]:lampsOf(project,options.indexed?{...s,packProps:nearProps}:s).filter(l=>seen(l.x,l.y,l.radius+1)))
-      .map(l=>({...l,strength:(l as {fire?:boolean}).fire?1:lampFade*(options.lampBlink===false?1:lampFlicker((l as {key?:string}).key??l.x+','+l.y,performance.now()))}))
+    const lampFade=Math.max(0,Math.min(1,options.lampLevel??1)),lamps=[...(options.lamps===false?[]:lampsOf(project,options.indexed?{...s,packProps:nearProps}:s).filter(l=>seen(l.x,l.y,l.radius+1)))
+      .map(l=>({...l,strength:(l as {fire?:boolean}).fire?1:lampFade*(options.lampBlink===false?1:lampFlicker((l as {key?:string}).key??l.x+','+l.y,performance.now()))})),
+      /* A lantern in the hand is one more warm light, moving with its carrier;
+         its strength already carries fade, pulse and the rare fault. */
+      ...(options.lamps===false?[]:actors.filter(e=>e.heldLight&&!e.hidden&&seen(e.x,e.y,e.heldLight.radius+1))
+        .map(e=>({key:'held:'+e.id,x:e.x+(e.facing==='left'?-.36:.36),y:e.y-.16,color:e.heldLight!.color,
+          radius:e.heldLight!.radius,tint:e.heldLight!.color,fire:false,halo:e.heldLight!.halo,
+          strength:Math.max(0,Math.min(1.15,e.heldLight!.strength??1))})))]
       .filter(l=>l.strength>.01);
     const area={x:view?.x??0,y:view?.y??0,w:view?.w??s.width,h:view?.h??s.height};
     // A warm breath around each flame and lamp; stronger the darker it is.
@@ -542,14 +570,14 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const warmth=(on=g,blend:GlobalCompositeOperation=split?'source-atop':'lighter')=>{on.globalCompositeOperation=blend;
       // Only adding: painted on top, a flat colour would cover the picture.
       if(blend==='lighter'&&moon){on.fillStyle=`rgb(${Math.round(4*moon)},${Math.round(14*moon)},${Math.round(52*moon)})`;on.fillRect(0,0,s.width*t,s.height*t);}
-      for(const l of lamps){const x=(l.x+.5)*t,y=(l.y+.5)*t,r=l.radius*t*.55,warm=on.createRadialGradient(x,y,0,x,y,r),tint=(l as {tint?:string}).tint,hue=tint?[1,3,5].map(k=>parseInt(tint.slice(k,k+2),16)):null,rgb=hue?hue.map(v=>Math.round(v*255/Math.max(1,...hue))).join(','):'255,150,50';warm.addColorStop(0,'rgba('+rgb+','+((tint?.3:.22)*dark*((l as {strength?:number}).strength??1)).toFixed(3)+')');warm.addColorStop(1,'rgba('+rgb+',0)');on.fillStyle=warm;on.fillRect(x-r,y-r,r*2,r*2);}
+      for(const l of lamps){if((l as {halo?:boolean}).halo===false)continue;const x=(l.x+.5)*t,y=(l.y+.5)*t,r=l.radius*t*.55,warm=on.createRadialGradient(x,y,0,x,y,r),tint=(l as {tint?:string}).tint,hue=tint?[1,3,5].map(k=>parseInt(tint.slice(k,k+2),16)):null,rgb=hue?hue.map(v=>Math.round(v*255/Math.max(1,...hue))).join(','):'255,150,50';warm.addColorStop(0,'rgba('+rgb+','+((tint?.3:.22)*dark*((l as {strength?:number}).strength??1)).toFixed(3)+')');warm.addColorStop(1,'rgba('+rgb+',0)');on.fillStyle=warm;on.fillRect(x-r,y-r,r*2,r*2);}
       on.globalCompositeOperation='source-over';};
     if(listed&&view){
       const sign=JSON.stringify([night,area,lamps.map(l=>[l.x,l.y,l.radius,l.color,Math.round(l.strength*20)])]);
       const moonlight=(Math.round(4*moon)<<16)|(Math.round(14*moon)<<8)|Math.round(52*moon);
       world!.light={sign,tile:t,area,ambient:night,moon:moon?moonlight:undefined,lamps:lamps.map(l=>({x:l.x,y:l.y,radius:l.radius,color:l.color,strength:l.strength})),
-        warm:lamps.map(l=>{const flicker=!!(l as {fire?:boolean}).fire,tint=(l as {tint?:string}).tint,hue=tint?[1,3,5].map(k=>parseInt(tint.slice(k,k+2),16)):null,rgb=hue?hue.map(v=>Math.round(v*255/Math.max(1,...hue))):[255,150,50];
-          return {x:(l.x+.5)*t,y:(l.y+.5)*t,r:l.radius*t*.55,color:'#'+rgb.map(v=>v.toString(16).padStart(2,'0')).join(''),alpha:(tint?.3:.22)*dark,flicker};})};
+        warm:lamps.filter(l=>(l as {halo?:boolean}).halo!==false).map(l=>{const flicker=!!(l as {fire?:boolean}).fire,tint=(l as {tint?:string}).tint,hue=tint?[1,3,5].map(k=>parseInt(tint.slice(k,k+2),16)):null,rgb=hue?hue.map(v=>Math.round(v*255/Math.max(1,...hue))):[255,150,50];
+          return {x:(l.x+.5)*t,y:(l.y+.5)*t,r:l.radius*t*.55,color:'#'+rgb.map(v=>v.toString(16).padStart(2,'0')).join(''),alpha:(tint?.3:.22)*dark*Math.min(1,l.strength),flicker};})};
     }
     if(split&&!listed)glow={key:JSON.stringify([dark.toFixed(2),moon.toFixed(2),lamps.map(l=>[l.x,l.y,l.radius,l.color,Math.round(l.strength*20)])]),paint:on=>warmth(on,'lighter')};
     const layer=options.layers?.light;
