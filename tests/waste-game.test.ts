@@ -88,4 +88,3 @@ test('a full bag remembers what went into it and the centre sorts it by content'
   for(let i=0;i<1500&&adubo()===before;i++)g.tick();
   assert.equal(adubo()-before,3,'organic content sorted into fertiliser');
 });
-
