@@ -236,7 +236,9 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const tree=isTreeProp(def);
     // A prop standing in the water that does not float or serve as a walkable pier (the wreck) is sunk:
     // its lower part is veiled by water, and the waterline rises a little with the tide.
-    const sunk=!def.float&&!def.walk&&isWaterRef(s.materials?.[p.y*s.width+p.x])?waterline(tideNow(performance.now(),tidePeriodMs(project.settings?.shoreArt))):undefined;
+    // Flat things lying on the water (lily pads, water flowers) and anything drawn above are not sunk: only
+    // a standing prop rooted in the water gets the veil (the wreck, a post), or a dark box would cover the plant.
+    const sunk=!def.ground&&!def.over&&!def.float&&!def.walk&&isWaterRef(s.materials?.[p.y*s.width+p.x])?waterline(tideNow(performance.now(),tidePeriodMs(project.settings?.shoreArt))):undefined;
     const hit=options.actors?.find(a=>a.workVisual?.reaction==='shake'&&a.workTarget?.x===p.x&&a.workTarget.y===p.y);
     if(listed){
       // Tall grass leans in the breeze and is pushed about by whoever goes through it.
@@ -285,7 +287,17 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
         if(split===undefined){list(band,depth+depthOff,{key:key+suffix,x:left*t,y:top*t+bob,w:dw*t,h:dh*t,picture,crop:[...crop],alpha,...extra,...turned});return;}
         const frac=(split-top)/dh,sy=Math.max(1,Math.min(crop[3]-1,Math.round(crop[3]*frac))),uh=dh*t*frac;
         list(band,depth+depthOff,{key:key+suffix+':base',x:left*t,y:top*t+bob+uh,w:dw*t,h:dh*t-uh,picture,crop:[crop[0],crop[1]+sy,crop[2],crop[3]-sy],alpha,...extra,canopy:false,dusk:'body',...turned});
-        list(band,depth+depthOff+.0004,{key:key+suffix+':copa',x:left*t,y:top*t+bob,w:dw*t,h:uh,picture,crop:[crop[0],crop[1],crop[2],sy],alpha,...extra,canopy:true,overFog:true,...turned});
+        /* The canopy rises over the fog; its lowest rows melt into the mist in a few soft steps, instead of
+           ending in a straight cut at the fog line (creator's note, 31/12/2026). Only trees at the fog front
+           get these strips, so the cost stays on a handful of trees. */
+        const edge=Math.min(sy,Math.max(2,Math.round(ts*1.2))),step=Math.max(1,Math.round(edge/4)),fade=Math.min(sy,step*4),solid=sy-fade;
+        if(solid>0)list(band,depth+depthOff+.0004,{key:key+suffix+':copa',x:left*t,y:top*t+bob,w:dw*t,h:dh*t*(solid/crop[3]),picture,crop:[crop[0],crop[1],crop[2],solid],alpha,...extra,canopy:true,overFog:true,...turned});
+        const mistSteps=[.78,.5,.28,.12];
+        for(let k=0;k<mistSteps.length;k++){
+          const from=solid+k*step,to=k===mistSteps.length-1?sy:Math.min(sy,from+step);
+          if(to<=from)continue;
+          list(band,depth+depthOff+.0004,{key:key+suffix+':nevoa'+k,x:left*t,y:top*t+bob+dh*t*(from/crop[3]),w:dw*t,h:dh*t*((to-from)/crop[3]),picture,crop:[crop[0],crop[1]+from,crop[2],to-from],alpha:alpha*mistSteps[k],...extra,canopy:true,overFog:true,...turned});
+        }
       };
       emit('',img,[(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts],nightImg?alpha*(1-lit):alpha,0,{...canopy?{canopy,dusk:'canopy' as const}:band==='standing'?{dusk:'body' as const}:{},...warm>0?{warmth:warm}:{}});
       if(nightDef&&nightImg&&lit>.01)emit(':night',nightImg,[(nightDef.x+propFrame(nightDef,now)*nightDef.w)*ts,nightDef.y*ts,nightDef.w*ts,nightDef.h*ts],alpha*lit,.0005);

@@ -258,8 +258,15 @@ Código: `packages/core/sea.ts` (números puros) e `packages/core/noise.ts` (`wa
   como rastros curtos e quebrados só nas células de água vizinhas. O brilho de sol do dia é o glint
   que já existia (mais forte no mar cristalino). Nada de luz de janela ou porta.
 - **Correnteza, espuma e obstáculos:** as ondas, folhas na correnteza e espuma da praia continuam;
-  a água que toca pedra, poste ou qualquer prop dentro dela ganha um arco de espuma suave onde se
-  encontram, e ondas baixas ficam um pouco mais densas e fortes com a ressaca.
+  a água que toca pedra, poste ou prop **realmente dentro dela** ganha um arco de espuma suave onde
+  se encontram (`wetTaken`: junco na margem, pedra ou árvore da beira não contam), e ondas baixas
+  ficam um pouco mais densas e fortes com a ressaca. **Revisão do criador (31/12/2026):** ondas
+  baixas, folhas e manchas de reflexo só são desenhadas quando o desenho inteiro cabe na água
+  (centro e pontas em célula molhada) — antes a onda vizinha à margem vazava para a lama/areia e o
+  reflexo encostava no barranco.
+- **Linha d'água (props afundados):** o véu azul da linha d'água (naufrágio, poste) agora vale só
+  para prop **de pé** com a raiz na água (`!ground && !over && !float && !walk`); antes ele também
+  cobria a vitória-régia e a ninfeia-florida, que ficavam com uma caixa azul-escura embaixo.
 - **Ressaca marítima:** em chuva (fraca) e tempestade (cheia) a rebentação fica mais intensa:
   espuma segmentada mais alta na areia, borrifos acima da crista e ondas mais fortes. Entra e sai
   suave (a meta `surfTarget` é amaciada em ~2,5 s no emissor). Não muda colisão, maré, detritos nem
@@ -278,6 +285,18 @@ Código: `packages/core/sea.ts` (números puros) e `packages/core/noise.ts` (`wa
   bioluminescente (esse segue no planejamento).
 - **Chuva de estrelas:** revisada — as ondulações coloridas continuam presas às células de água e o
   vento novo não as desvia (só a inclinação da chuva e os elementos voadores seguem o vento).
+
+## Ajustes da revisão do criador (31/12/2026) — névoa e grama
+
+- **Copa na névoa com transição suave** (`studio/canvas.ts`, `emit`): a árvore na frente da névoa
+  continua dividida em base (sob a névoa) e copa (por cima), mas a copa não termina mais em corte
+  reto: as últimas ~1,2 célula da copa são desenhadas em quatro faixas com alpha decrescente
+  (0,78 → 0,50 → 0,28 → 0,12), então ela dissolve na neblina. Só árvores na frente da névoa recebem
+  as faixas; o resto fica como era.
+- **Emenda entre gramas mais suave** (`runtime-phaser/pack-ground.ts`, `feather`): o aro das formas
+  de terreno passou de 4 traços (até 0,44 célula) para 9 traços finos que completam uma curva suave
+  até 0,66 célula, com o alpha acumulado calculado passo a passo. Vale para todo material de chão em
+  forma orgânica (grama ↔ grama clara, areia, terra), o que suaviza a passagem entre os dois verdes.
 
 ## Partículas e vegetação (Fase D — parte aplicada)
 
