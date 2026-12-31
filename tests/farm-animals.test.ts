@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';import test from 'node:test';
 import {DEFAULT_FARM_SPECIES,farmFrame,farmSpeciesSchema,recolorFarmPixels,rollFarmIdentity} from '../packages/core/farm-animals.ts';
 import {Game} from '../packages/core/game.ts';import {newGame} from './fixtures/island-game.ts';
 import {projectSchema} from '../packages/core/model.ts';
-const project=(farmAnimals?:unknown)=>{const w=newGame('blank','Fazenda',20,20),p=structuredClone(w.project);p.scene.entities=p.scene.entities.slice(0,1).map(e=>({...e,x:19,y:19}));p.routine={startHour:8,dayLengthMs:24000};p.settings={...p.settings,...(farmAnimals?{farmAnimals}:{})};
+const project=(farmAnimals?:unknown)=>{const w=newGame('blank','Fazenda',20,20),p=structuredClone(w.project);p.scene.entities=p.scene.entities.slice(0,1).map(e=>({...e,x:19,y:19}));p.routine={startHour:8,dayLengthMs:24000};p.settings={...p.settings,...(farmAnimals?{farmAnimals}:{})} as typeof p.settings;
   return {p:projectSchema.parse(p),rules:w.rules};};
 const make=(farmAnimals?:unknown,save?:unknown)=>{const {p,rules}=project(farmAnimals);return new Game(p,rules,save as never);};
 const seq=(...xs:number[])=>{let i=0;return ()=>xs[Math.min(i++,xs.length-1)];};

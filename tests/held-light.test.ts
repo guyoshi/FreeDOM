@@ -123,7 +123,7 @@ test('one line per fault, her own words, and an old save still loads',()=>{
   assert.ok(at);
   const {w,g}=make(at!.hour);
   const save=g.save();
-  save.world.day=at!.day;save.hour=at!.hour;
+  save.world!.day=at!.day;save.hour=at!.hour;
   delete save.heldLampSaid; // an old save, from before the lantern existed
   const again=new Game(w.project,w.rules,save);
   again.sim.changeItem('ana','lampeao',1);

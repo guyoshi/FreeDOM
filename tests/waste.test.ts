@@ -38,19 +38,19 @@ test('waste pack only activates for a game with existing bins and rubbish art',(
   const w=newGame('blank','Clean island'),project=w.project,rules=w.rules;
   installWaste(project,rules);
   assert.equal(project.settings?.waste,undefined);
-  assert.equal(project.settings?.houses?.items.some(x=>x.id==='lixeira_madeira')??false,false);
+  assert.equal(project.settings?.houses?.items?.some(x=>x.id==='lixeira_madeira')??false,false);
   // A project with the necessary content receives one reusable set of rules.
-  project.economy={currencies:[{id:'coins',name:'Moedas',symbol:'M'}],items:[],inventory:{slots:15},warehouse:{slots:15},
+  project.economy={currencies:[{id:'coins',name:'Moedas',symbol:'M'} as never],items:[],inventory:{slots:15},warehouse:{slots:15},
     buildings:[{id:'lixeira',name:'Lixeira',icon:'🗑️',category:'estruturas',w:1,h:1,max:10,cost:[],hours:1,builders:1,pack:'ilha',prop:'arvore'}]};
   const pack=project.packs![0];pack.id='detritos';
   project.settings!.houses={items:[]};
   installWaste(project,rules);
-  assert.equal(project.settings?.waste?.capacity,5);
-  assert.equal(project.settings?.houses?.items.filter(x=>x.id.startsWith('lixeira_')).length,8);
+  assert.equal((project.settings?.waste as {capacity?:number}|undefined)?.capacity,5);
+  assert.equal(project.settings?.houses?.items?.filter(x=>x.id.startsWith('lixeira_')).length,8);
   assert.equal(rules.objectTypes.filter(x=>x.id==='tag-lixo').length,1);
-  assert.equal(project.economy.items.some(x=>x.id==='saco-lixo'),true);
+  assert.equal(project.economy!.items.some(x=>x.id==='saco-lixo'),true);
   installWaste(project,rules);
-  assert.equal(project.settings?.houses?.items.filter(x=>x.id.startsWith('lixeira_')).length,8);
+  assert.equal(project.settings?.houses?.items?.filter(x=>x.id.startsWith('lixeira_')).length,8);
 });
 
 test('a bag knows what it is made of and sorts into fertiliser, fibre and coins',()=>{
@@ -63,5 +63,5 @@ test('a bag knows what it is made of and sorts into fertiliser, fibre and coins'
   // 5 organic → 3 fertiliser, 2 paper → 1 fibre, 3 packaging → 3 coins.
   assert.deepEqual(contentYield({organico:5,fibra:2,resto:3}),{gives:[{item:'adubo',count:3},{item:'fibra',count:1}],money:3});
   // A configured sorting is respected.
-  assert.deepEqual(contentYield({organico:4},{organico:{item:'adubo',per:4}}),{gives:[{item:'adubo',count:1}],money:0});
+  assert.deepEqual(contentYield({organico:4},{organico:{item:'adubo',per:4}} as never),{gives:[{item:'adubo',count:1}],money:0});
 });

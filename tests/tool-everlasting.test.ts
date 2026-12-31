@@ -23,7 +23,7 @@ test('a tool that never wears out is never marked as worn nor asks for mending',
 });
 
 test('a common tool of the same work still wears out as always',()=>{
-  const r=rules();r.toolLevels.mine=[{item:'picareta-ferro',uses:2}];
+  const r=rules();r.toolLevels!.mine=[{item:'picareta-ferro',uses:2}];
   const s=new Simulation(project(),r,undefined);
   s.changeItem('ana','picareta-ferro',1);
   s.order({kind:'interact',agentId:'ana',objectId:'pedra',interaction:'mine',priority:100});

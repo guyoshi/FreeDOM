@@ -10,7 +10,7 @@ const make=(extra:object={},start=18)=>{
   const w=newGame('blank','Vila',20,14);
   w.project.scene.entities=[{id:'a',name:'A',x:2,y:2},{id:'b',name:'B',x:16,y:10},{id:'c',name:'C',x:4,y:10}];
   w.project.scene.objects=[{id:'fogo',type:'campfire',x:10,y:6}];
-  w.project.settings={...w.project.settings,control:'none',gatherings:{...rules,...extra}} as typeof w.project.settings;
+  w.project.settings={...w.project.settings,control:'none',gatherings:{...rules,...extra}} as unknown as typeof w.project.settings;
   w.project.routine={startHour:start,dayLengthMs:DAY};
   const routine={wake:6,sleep:23,rain:'stay' as const,woken:'upset' as const,periods:[{from:6,activities:[{label:'Passeando',at:[]}]}]};
   w.project.daily={places:{},routines:{a:routine,b:routine,c:routine}};

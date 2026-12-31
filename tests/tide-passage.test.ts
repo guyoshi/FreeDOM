@@ -29,10 +29,10 @@ test('a tidal passage is open at low tide and closed when the sea rises',()=>{
 test('the game opens the passage in the afternoon low tide and closes it at night',()=>{
   const p=mangrove();
   const g=new Game(p,{schemaVersion:1,attributes:[{id:'energy',max:100,initial:100,perTick:-1}],objectTypes:[],autonomy:[]} as never);
-  g.routineHour=2;
+  (g as unknown as {routineHour:number}).routineHour=2;
   assert.ok(!g.canWalk({x:5,y:3}),'de madrugada a maré cobre a passagem');
-  g.routineHour=14;
+  (g as unknown as {routineHour:number}).routineHour=14;
   assert.ok(g.canWalk({x:5,y:3}),'à tarde, maré baixa, a passagem abre');
-  g.routineHour=20;
+  (g as unknown as {routineHour:number}).routineHour=20;
   assert.ok(!g.canWalk({x:5,y:3}),'à noite fecha de novo');
 });

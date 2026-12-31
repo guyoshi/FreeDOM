@@ -30,7 +30,7 @@ test('every new game has characters that move, talk and ask on their own',()=>{
     const before=at(),seen={'npc-1':false,'npc-2':false};
     for(let i=0;i<120;i++){g.tick();const now=at();for(const id of ['npc-1','npc-2'] as const)if(now[id]!==before[id])seen[id]=true;}
     assert.deepEqual(seen,{'npc-1':true,'npc-2':true},t.id);
-    assert.equal(w.recipes[0].steps[0].action,'dialogue.choose');
+    assert.equal((w.recipes[0].steps[0] as {action?:string}).action,'dialogue.choose');
     assert.equal(g.sim.state().orders.length,0,'behaviour creates no orders');
   }
 });

@@ -81,7 +81,7 @@ test('RD09: a planned meeting walks both to a real place and talks',()=>{
 test('RD09: an order cancels the meeting for both, and it survives save/restore',()=>{
   const cells={a:{x:5,y:10},b:{x:25,y:10}};
   const life=new DailyLife({places:{fogueira:{objectType:'campfire'}},routines:{a:routine(),b:routine()}});
-  life.restore({produced:{a:1},meetings:[{a:'a',b:'b',place:'fogueira',target:{x:15,y:10},
+  life.restore({produced:{a:1},market:{},coldSaid:{},moonSaid:{},camps:{},meetings:[{a:'a',b:'b',place:'fogueira',target:{x:15,y:10},
     cells:{a:{x:14,y:10},b:{x:16,y:10}},day:1,phase:'go',until:20}]});
   assert.equal(life.planned().length,1);
   const again=new DailyLife({places:{fogueira:{objectType:'campfire'}},routines:{a:routine(),b:routine()}});

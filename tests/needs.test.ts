@@ -74,7 +74,7 @@ test('the refusal of an exhausted character tells whether there is somewhere to 
 });
 
 test('a solid bench is still sat on: beside it first, then on it, recovering',()=>{
-  const solid=structuredClone(project);solid.scene.blocked=[{x:5,y:1}];
+  const solid=structuredClone(project);solid.scene.blocked=[{x:5,y:1}] as never;
   const s=new Simulation(solid,rules(1000,200));
   s.order({kind:'interact',agentId:'ana',objectId:'banco-1',interaction:'descansar',priority:100});
   run(s,30);

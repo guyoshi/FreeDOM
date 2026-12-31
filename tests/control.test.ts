@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Game} from '../packages/core/game.ts';
+import type {Rules} from '../packages/core/rules.ts';
 
-const rules={schemaVersion:1,attributes:[],autonomy:[],objectTypes:[]};
+const rules:Rules={schemaVersion:1,attributes:[],autonomy:[],objectTypes:[]};
 const map=(id:string,entities:{id:string;name:string;x:number;y:number}[])=>({id,width:6,height:4,tileSize:32,tiles:Array(24).fill('grass'),blocked:[],entities});
 const project=(control?:'none')=>({schemaVersion:1 as const,id:'p',title:'P',...(control?{settings:{language:'pt-BR' as const,resolution:{width:1280,height:720},pixelArt:true,control}}:{}),
   scene:map('a',[{id:'player',name:'Herói',x:1,y:1},{id:'ana',name:'Ana',x:3,y:1}]),maps:[map('b',[])]});

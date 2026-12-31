@@ -179,7 +179,7 @@ export class Game{
   private tentFx:TentFx[]=[];
   /** What each waiting site still lacks; refreshed every turn its builders are there. */
   private lacking=new Map<string,Counts>();private finished=false;
-  private project:Project;readonly rules:Rules;private sims=new Map<string,Simulation>();private crossing=false;private wading=false;
+  readonly project:Project;readonly rules:Rules;private sims=new Map<string,Simulation>();private crossing=false;private wading=false;
   /** The controlled character (in a game without one, simply the first of the cast). */
   playerId:string;
   /** Where the player is inside its cell, measured from the centre. */

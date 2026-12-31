@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Game,TICK_MS} from '../packages/core/game.ts';
 import {ResidentFocus,ALERT_HOLD_SECONDS} from '../packages/core/selection.ts';
+import type {Rules} from '../packages/core/rules.ts';
 
-const rules={schemaVersion:1,attributes:[],autonomy:[],objectTypes:[]};
+const rules:Rules={schemaVersion:1,attributes:[],autonomy:[],objectTypes:[]};
 const project=()=>({schemaVersion:1 as const,id:'p',title:'P',
   settings:{language:'pt-BR' as const,resolution:{width:1280,height:720},pixelArt:true,control:'none' as const},
   scene:{id:'a',width:8,height:5,tileSize:32,tiles:Array(40).fill('grass'),blocked:[],

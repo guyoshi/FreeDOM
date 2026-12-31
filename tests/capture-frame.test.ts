@@ -12,7 +12,7 @@ test('area capture frames the bottle map area and crops it back out',()=>{
   assert.ok(Math.abs(plan.crop.w-1620)<1e-9);
   assert.ok(Math.abs(plan.crop.x-150)<1e-9);
   assert.equal(plan.crop.y,0);
-  assert.ok(Math.abs(plan.scrollY-90*48)<1e-9);
+  assert.ok(Math.abs(plan.scrollY!-90*48)<1e-9);
   assert.deepEqual(plan.out,{w:480,h:320});
   assert.equal(areaCapturePlan({x:0,y:0,w:0,h:8},48,1920,1080,480,320),undefined);
 });

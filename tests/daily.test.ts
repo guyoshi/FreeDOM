@@ -258,7 +258,8 @@ test('the cold line is said once a night, asleep outside, and never repeats afte
   const g=night([{type:'tag-banco',x:8,y:2}],undefined,23,{mood:{says:{cold:line}}});
   const said=new Set<number>();let sleptThrough=true;
   run(g,300,()=>{const c=g.characters()[0];
-    if(c.balloon?.words){said.add(c.balloon.seq);assert.equal(c.balloon.text,line);
+    const b=c.balloon as {words?:string;seq:number;text?:string}|undefined;
+    if(b?.words){said.add(b.seq);assert.equal(b.text,line);
       if(c.actionMotion!=='sleep')sleptThrough=false;}});
   assert.equal(said.size,1,'one cold balloon the whole night');
   assert.ok(sleptThrough,'a mumble: never woke them');
@@ -266,7 +267,7 @@ test('the cold line is said once a night, asleep outside, and never repeats afte
   assert.ok(g.sim.condition('a')!.cold,'still cold, so the snowflake is back too');
   const again=new Game(g.project,g.rules,g.save());
   let repeated=false;
-  run(again,300,()=>{if(again.characters()[0].balloon?.words)repeated=true;});
+  run(again,300,()=>{if((again.characters()[0].balloon as {words?:string}|undefined)?.words)repeated=true;});
   assert.ok(!repeated,'a reload the same night does not repeat it');
 });
 test('the cold line waits out an order and comes back the next night',async()=>{
