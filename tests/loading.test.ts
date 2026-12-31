@@ -1,12 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {loadingMessage,loadingProgress} from '../packages/core/loading.ts';
+import {projectSettingsSchema} from '../packages/core/model.ts';
 const sim=readFileSync(new URL('../packages/studio/sim-view.ts',import.meta.url),'utf8');
 const player=readFileSync(new URL('../packages/studio/player.ts',import.meta.url),'utf8');
 test('a starting game waits behind the loading screen in TESTAR and in the player',()=>{
   // The barrier is raised for a fresh game, a restart and a loaded save.
   assert.match(sim,/const starting=signature!==built\|\|!game\|\|again;/);
-  assert.match(sim,/if\(starting&&\(!app\.player\|\|again\)\)bootScreen=showLoading\(\);/);
+  assert.match(sim,/if\(starting&&\(!app\.player\|\|again\)\)bootScreen=showLoading\(doc\.project\);/);
   assert.equal(sim.match(/bootAgain=true/g)?.length,3,'restart, menu restart and load raise the barrier again');
   // Assets decode and the first frames warm up before the barrier lifts.
   assert.match(sim,/const preloaded=starting\?preload\(doc\.project/);
@@ -29,4 +31,46 @@ test('a starting game waits behind the loading screen in TESTAR and in the playe
   assert.match(css,/transition:opacity \.45s ease/);
   assert.match(sim,/const startWithLoading=async/,'iniciar shows the same loading screen');
   assert.match(sim,/titleScreen\?\.dispose\(\);enter\(\);draw\(\);await settle\(30\);screen\.finish\(\);/);
+});
+
+test('the boat sails by the real progress and only finish docks it',()=>{
+  // The bands the screen speaks, edge by edge.
+  assert.equal(loadingMessage(0),'Carregando as artes');
+  assert.equal(loadingMessage(.21),'Carregando as artes');
+  assert.equal(loadingMessage(.22),'Carregando os cenários');
+  assert.equal(loadingMessage(.64),'Carregando os cenários');
+  assert.equal(loadingMessage(.65),'Preparando os moradores');
+  assert.equal(loadingMessage(.89),'Preparando os moradores');
+  assert.equal(loadingMessage(.9),'Últimos ajustes');
+  assert.equal(loadingMessage(.99),'Últimos ajustes');
+  assert.equal(loadingMessage(1),'Chegamos à ilha!');
+  // No step claims the whole way; 100% belongs to finish() alone.
+  assert.equal(loadingProgress(0),0);
+  assert.equal(loadingProgress(.6),.6);
+  assert.equal(loadingProgress(1),.99);
+  assert.equal(loadingProgress(2),.99);
+  assert.equal(loadingProgress(-1),0);
+  assert.equal(loadingProgress(Number.NaN),0);
+  assert.equal(loadingProgress(.6,true),1);
+  // The screen is the game's, with its own art and the title's logo; the
+  // FreeDOM opening screen stays out of it.
+  const preload=readFileSync(new URL('../packages/studio/preload.ts',import.meta.url),'utf8');
+  assert.match(preload,/settings\?\.loading\?\.\[key\]/);
+  assert.match(preload,/settings\?\.title\?\.logo/);
+  assert.doesNotMatch(preload,/freedom-logo/);
+  assert.match(preload,/prefers-reduced-motion: reduce/);
+  assert.match(preload,/playerPrefs\(\)\.motion/);
+  // Every road into the game shows the same screen, with the project.
+  const sim=readFileSync(new URL('../packages/studio/sim-view.ts',import.meta.url),'utf8');
+  assert.equal(sim.match(/showLoading\(doc\.project\)/g)?.length,3,'abertura, pular história e iniciar do título');
+  const player=readFileSync(new URL('../packages/studio/player.ts',import.meta.url),'utf8');
+  assert.match(player,/screen\.project\(w\.project\)/,'o player entrega o projeto quando o lê');
+});
+
+test('settings.loading is optional game art, never required',()=>{
+  assert.equal(projectSettingsSchema.parse({}).loading,undefined);
+  const parsed=projectSettingsSchema.parse({loading:{boat:'art/loading/boat.png',terrain:'art/loading/terrain.png'}});
+  assert.equal(parsed.loading?.boat,'art/loading/boat.png');
+  assert.equal(parsed.loading?.palm,undefined,'cada arte é opcional, a reserva desenhada cobre a falta');
+  assert.throws(()=>projectSettingsSchema.parse({loading:{barco:'x.png'}}),'chave fora do combinado não entra');
 });

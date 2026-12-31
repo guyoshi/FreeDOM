@@ -176,7 +176,19 @@ export const projectSettingsSchema=z.strictObject({
     /** Centre of the little scene, in cells; absent uses the arrival camp or the map centre. */
     at:z.strictObject({x:z.number().int().min(0),y:z.number().int().min(0)}).optional(),
     /** The title's own looping track; absent plays the starting map's music. */
-    music:musicTrackSchema.optional()}).optional()
+    music:musicTrackSchema.optional()}).optional(),
+  /** The game's loading screen: a boat sailing to the island as the preload
+      advances (docs/TITLE.md). Each picture is a media path of the game
+      (art/loading/boat.png) or a data URL; any of them absent, or a file
+      that fails, falls back to a drawn sea, island and boat and never
+      blocks. `terrain` is the tile atlas the sea, sand and grass are cut
+      from. The logo is the title's own (`title.logo`), the name its reserve. */
+  loading:z.strictObject({
+    boat:z.string().min(1).max(2000000).optional(),
+    terrain:z.string().min(1).max(2000000).optional(),
+    palm:z.string().min(1).max(2000000).optional(),
+    tree:z.string().min(1).max(2000000).optional(),
+    shell:z.string().min(1).max(2000000).optional()}).optional()
 });
 export const projectMetadataSchema=z.strictObject({
   author:z.string().max(120).default(''),version:z.string().max(40).default('0.1.0'),description:z.string().max(500).default('')

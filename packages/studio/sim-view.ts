@@ -128,7 +128,7 @@ export function simView(app:App):Node[]{
      shows this one. Assets start fetching now, while the screen mounts. */
   booting=starting;
   const token=++bootToken;
-  if(starting&&(!app.player||again))bootScreen=showLoading();
+  if(starting&&(!app.player||again))bootScreen=showLoading(doc.project);
   const preloaded=starting?preload(doc.project,[doc.project,doc.rules,doc.recipes],bootScreen?.step??(()=>{})):undefined;
   // The opening scene has only the storm: the music comes in once the camp has faded in.
   const music=()=>playMusic(titleUp?musicForTitle(doc.project,game!.mapId):intro&&intro.ms<INTRO.clear?undefined:musicForMap(doc.project,game!.mapId));
@@ -1535,7 +1535,7 @@ export function simView(app:App):Node[]{
     const skip=h('button',{type:'button',onclick:async()=>{if(skippingIntro||!intro)return;skippingIntro=true;
       /* Pular história: the loading screen fades in over the storm, the camp
          scene warms up behind it, then it fades out — nothing hitches. */
-      const screen=showLoading();screen.step('Carregando…',.6);
+      const screen=showLoading(doc.project);screen.step('Carregando…',.6);
       await new Promise(done=>setTimeout(done,450));
       if(intro&&!intro.camp)arrive();if(intro)endIntro();
       draw();await settle(30);screen.finish();}},'Pular');
@@ -1654,7 +1654,7 @@ export function simView(app:App):Node[]{
     const enter=()=>{titleUp=false;titleShowing=false;titleScreen=undefined;menuPaused=false;paused=timePaused;screenStage?.rest(false);drawn='';start();music();hud?.update();};
     /* Iniciar: the same loading screen, fading in over the title and out over
        the warmed-up game scene, so the first frames never hitch. */
-    const startWithLoading=async()=>{const screen=showLoading();screen.step('Carregando…',.6);
+    const startWithLoading=async()=>{const screen=showLoading(doc.project);screen.step('Carregando…',.6);
       await new Promise(done=>setTimeout(done,450));
       titleScreen?.dispose();enter();draw();await settle(30);screen.finish();};
     titleScreen=mountTitle(viewport,{project:doc.project,hasSave:!!localStorage.getItem(SAVE),

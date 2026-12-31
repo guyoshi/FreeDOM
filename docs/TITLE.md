@@ -108,3 +108,36 @@ do Phaser (`rest` no `map-stage`): ele acorda na escolha. O diorama pinta a
 reduzido, segura uma imagem só. Medido em cena sintética do tamanho da ilha
 (192×192, 5.000 props, 600 objetos): ~92 ms → ~15 ms por quadro na VM de
 teste, sem mudar o visual.
+
+## A tela de carregamento do barco (`settings.loading`, opcional)
+
+A mesma tela aparece na abertura do TESTAR e do player, ao iniciar ou
+continuar pelo título e ao pular a história de abertura — sempre com fade de
+entrada e de saída. Um barco navega pelo mar animado até a ilha e o lugar
+dele na rota é a porcentagem real do carregamento: as artes, os cenários, os
+moradores e os últimos ajustes, até o "Chegamos à ilha!" dos 100%, que só
+vem quando o jogo atrás da tela está pronto de verdade. No alto vai o mesmo
+logo do título (`settings.title.logo`); sem logo, o nome do jogo. Com
+movimento reduzido (opção do jogador ou do sistema), o barco avança com o
+progresso sem balanço, ondas paradas e sem deslize.
+
+A arte é do jogo, na pasta dele — nunca em `public/` da engine. Sem
+configuração, ou com arquivo faltando, mar, ilha e barco são desenhados de
+reserva e nada trava:
+
+```json
+"settings": { "loading": {
+  "boat": "art/loading/boat.png",
+  "terrain": "art/loading/terrain.png",
+  "palm": "art/loading/palm.png",
+  "tree": "art/loading/tree.png",
+  "shell": "art/loading/shell.png"
+} }
+```
+
+Os caminhos são relativos a `Projects/<id>/media/` (data URL também serve) e
+cada arte é opcional por si. `terrain` é o atlas de tiles de 48px de onde a
+tela recorta o mar (linhas a partir de y=480), a areia (y=192) e a grama
+(y=48). A abertura da FreeDOM (`packages/brand/boot.ts`) é outra tela e não
+muda. Lógica das faixas e do teto de 99%: `packages/core/loading.ts`; tela:
+`packages/studio/preload.ts` + `preload.css`; testes: `tests/loading.test.ts`.
