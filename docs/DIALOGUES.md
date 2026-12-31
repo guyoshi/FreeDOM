@@ -51,6 +51,21 @@ Choice effects are enumerated data, never parsed from text. Separating texts
 into per-language files keyed by stable ids is a future migration; until it
 exists, ids stay stable and effects stay language-independent.
 
+## Mood lines
+
+`daily.routines[who].mood.says` holds one short line per feeling. Most fire
+from the mood step when their cause starts or ends (rain, heat, overwork,
+bed, talent, fire, content, upset) and show as their emoji. `cold` is the
+exception: when a resident first lies down or waits out the night away from
+roof and fire, the whole line shows once that night in the standard white
+balloon with dark letters, over the snowflake, and the flake returns when it
+ends. Asleep outside it is a mumble that never wakes them. It never
+interrupts a talk, an order or another balloon (it waits for a quiet moment
+of the same night), and the night it was said survives saving, so a reload
+never repeats it. A game whose catalogue lists `mood.cold` marks it
+`inGame: true`, `state: implemented` once every applicable resident has the
+line.
+
 ## Situation catalogue (the single source)
 
 `packages/core/dialogue-catalog.ts` and `npm run dialogues` keep the list of

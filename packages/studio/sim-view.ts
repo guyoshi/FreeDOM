@@ -748,6 +748,7 @@ export function simView(app:App):Node[]{
       case 'worn':return {icons:b.items.map(artOf),badge:'!'};
       case 'work':return {icons:[{icon:b.icon,image:b.image}],progress:b.progress};
       case 'sleep':return {icons:[{icon:'💤'}]};
+      case 'words':return {text:b.text};
       case 'dots':return {dots:true};
       default:return {icons:[{icon:b.text,image:doc.project.daily?.emotes?.[b.text.replace('\uFE0F','')]}]};
     }

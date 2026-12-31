@@ -252,3 +252,45 @@ test('a nocturnal resident awake in the morning is never cold, and walking to be
   assert.ok(g.sim.condition('a')!.cold,'lying down outside, away from fire');
   assert.match(g.characters()[0].label,/com frio/);
 });
+
+test('the cold line is said once a night, asleep outside, and never repeats after reloading',()=>{
+  const line='Brrr, que frio!';
+  const g=night([{type:'tag-banco',x:8,y:2}],undefined,23,{mood:{says:{cold:line}}});
+  const said=new Set<number>();let sleptThrough=true;
+  run(g,300,()=>{const c=g.characters()[0];
+    if(c.balloon?.words){said.add(c.balloon.seq);assert.equal(c.balloon.text,line);
+      if(c.actionMotion!=='sleep')sleptThrough=false;}});
+  assert.equal(said.size,1,'one cold balloon the whole night');
+  assert.ok(sleptThrough,'a mumble: never woke them');
+  assert.equal(g.characters()[0].balloon?.kind,'sleep','the sleep balloon is back after the line');
+  assert.ok(g.sim.condition('a')!.cold,'still cold, so the snowflake is back too');
+  const again=new Game(g.project,g.rules,g.save());
+  let repeated=false;
+  run(again,300,()=>{if(again.characters()[0].balloon?.words)repeated=true;});
+  assert.ok(!repeated,'a reload the same night does not repeat it');
+});
+test('the cold line waits out an order and comes back the next night',async()=>{
+  const {DailyLife}=await import('../packages/core/daily.ts');
+  const life=new DailyLife({places:{fogueira:{objectType:'campfire'}},
+    routines:{lina:routine({mood:{says:{cold:'Que frio!'}}})}});
+  const cell={x:2,y:2};
+  const world=(day:number,ordered:boolean)=>({hour:23,day,weather:'clear',map:{width:30,height:10},
+    occupied:new Set<string>(),collision:{passable:()=>true,canStep:()=>true},
+    actors:[{id:'a',who:'lina',cell,speed:1,free:!ordered,ordered}],
+    spots:()=>[{x:25,y:5}],bond:()=>'conhecido',move:()=>true,face(){},sleeping(){},woke(){},cheer(){}}) as never;
+  for(let i=0;i<30;i++)life.tick(world(1,true));
+  assert.ok(!life.view('a')!.balloon?.words,'an order is never interrupted');
+  let said=0,was='';
+  for(let i=0;i<200;i++){life.tick(world(1,false));const b=life.view('a')!.balloon;
+    if(b?.words&&was!==b.seq+':'+b.text){said++;was=b.seq+':'+b.text;}}
+  assert.equal(said,1,'said once when free, still the same night');
+  const restored=new DailyLife({places:{fogueira:{objectType:'campfire'}},
+    routines:{lina:routine({mood:{says:{cold:'Que frio!'}}})}});
+  restored.restore(life.save());
+  let repeated=false;
+  for(let i=0;i<200;i++){restored.tick(world(1,false));if(restored.view('a')!.balloon?.words)repeated=true;}
+  assert.ok(!repeated,'the saved night is not said again');
+  let nextNight=false;
+  for(let i=0;i<200;i++){restored.tick(world(2,false));if(restored.view('a')!.balloon?.words)nextNight=true;}
+  assert.ok(nextNight,'the next cold night says it again');
+});
