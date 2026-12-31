@@ -20,7 +20,9 @@ RECORDER="""() => {
   return true;
 }"""
 STOPPER="""() => {
-  const b = window.__bench; cancelAnimationFrame(b.raf);
+  const b = window.__bench;
+  if (!b) return {missing: true, url: location.href, title: document.title, frames: 0, seconds: 0, fps: 0, avgMs: 0, p50: 0, p95: 0, p99: 0, max: 0};
+  cancelAnimationFrame(b.raf);
   const f = b.frames, d = [];
   for (let i = 1; i < f.length; i++) d.push(f[i] - f[i - 1]);
   const s = d.slice().sort((a, c) => a - c), at = q => s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : 0;
@@ -89,6 +91,7 @@ def main():
       for key in keys:page.keyboard.up(key)
       after=page.evaluate("() => window.freedomPerf ? window.freedomPerf() : null")
       if not before or not after:raise RuntimeError("O jogo não expôs os contadores (window.freedomPerf)")
+      if frames.get("missing"):raise RuntimeError("A página recomeçou durante a medição (%s, %s) %s"%(frames.get("url"),frames.get("title"),errors))
       s=frames["seconds"] or 1
       draws=max(1,after["draws"]-before["draws"])
       result={"project":asked,"os":platform.platform(),"browser":browser.version,"renderer":renderer,"gpuRequested":a.gpu,
