@@ -105,6 +105,7 @@ import {renderScreen} from '../runtime-phaser/ui.ts';
 import type {ButtonAction} from '../runtime-phaser/ui.ts';
 import {Input,dialogInput} from '../runtime-phaser/input.ts';
 import {playerPrefs} from '../runtime-phaser/prefs.ts';
+import {frameDeadline,renderPixelRatio} from '../core/player-prefs.ts';
 import {defaultUi} from '../core/ui.ts';
 import type {App} from './main.ts';
 let SAVE='freedom:studio:game:v1';
@@ -561,7 +562,7 @@ export function simView(app:App):Node[]{
   };
   /** The particle layer, at half the frame rate. */
   const airFrame=(seconds:number)=>{
-    airWait+=seconds;if(airWait<1/32||!seen||!game)return;
+    airWait+=seconds;if(airWait<1/(playerPrefs().quality==='leve'?15:32)||!seen||!game)return;
     /* Nature follows the game speed, damped (particles.ts): fast about
        1.9x, very fast about 3.2x, only the visual clock — no extra
        particle is born. Reduced motion and light quality stay at 1x. */
@@ -774,15 +775,29 @@ export function simView(app:App):Node[]{
     const raining=game!.weather!=='clear';
     if(raining)groundDry=0;else groundDry+=Math.max(0,Math.min(1,seconds));
     setGroundLook({wet:wetGroundLevel({raining,sinceRain:groundDry,rules}),
-      cracks:crackLevel({dryDays:game!.dryDays(),hot:game!.heatwave,rules})});
+      cracks:game!.heatwave?crackLevel({dryDays:game!.dryDays(),hot:true,rules}):0});
   };
+  /** Fruit ripeness/ant cues are discrete. Refresh the presentation snapshot
+   * at most every 150 ms (or on a forced draw/map change), not on every RAF.
+   * Harvesting and simulation still read the authoritative orchard directly. */
+  let fruitPaint:{map:string;at:number;fruit:ReturnType<Game['fruits']>;sign:string}|undefined;
+  const fruitPicture=(g:Game,force:boolean)=>{
+    const at=performance.now();
+    if(force||!fruitPaint||fruitPaint.map!==g.mapId||at-fruitPaint.at>=150){
+      const fruit=g.fruits();
+      const sign=digest(Object.entries(fruit).filter(([,f])=>f.length).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe,x.golden])]));
+      fruitPaint={map:g.mapId,at,fruit,sign};
+    }
+    return fruitPaint;
+  };
+  const fireRefs=new Set((doc.project.packs??[]).flatMap(pack=>pack.props.filter(prop=>prop.effect==='fire').map(prop=>pack.id+':'+prop.id)));
   const draw=(seconds=0,force=true)=>{if(game){setTideHour(game.hour);
     groundFrame(seconds);
     // The clear-sea day (docs/WEATHER.md, Fase C) is shared with the ground painter like the tide hour.
     const seaR=seaRulesOf(doc.project);setSeaLook({crystal:seaR?crystalLook({rules:seaR,seed:doc.project.id,day:game.day,hour:game.hour,sky:game.weather==='clear'&&game.cloudy?'cloudy':game.weather,sun:doc.project.settings?.sky}):0});}arriveIn();crabsAtDawn();tentFx();bottleNews();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),shower=game!.meteorShower,/* The sea crossing happens at night; under the black fade the day is already there,
-     so the camp fades in in daylight, at the game's morning hour. */light=capturingPhoto?'#ffffff':intro&&!intro.camp?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow(); if(!sea&&!booting&&!titleUp){rainNow();screenStage?.meteors?.(shower,!playerPrefs().motion||playerPrefs().weather==='reduced');}if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c).map(c=>shower&&!c.moving&&!c.actionMotion&&!c.workVisual?{...c,facing:'up' as const}:c),zones=capturingPhoto?[]:[...hud?.build?.zones()??[],...holeZone(),...yardZones(),...devZones()],fruits=g.fruits();perf.charactersListed+=list.length;for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,lampFade=doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?lampLevel(g.hour,doc.project.settings.sky):1,signature=counted(digest([JSON.stringify(devOverlays),g.mapId,g.fogClosed().map(f=>f.id).join('|'),shoreTideKey(doc.project,g.map,performance.now()),sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?[Math.round(parseInt(light.slice(1,3),16)/32),Math.round(parseInt(light.slice(5,7),16)/16)]:'',playerPrefs().lamps,Math.round(lampFade*20),lampFade>.01&&playerPrefs().motion?Math.floor(performance.now()/110):0,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image,'id' in zone&&zone.id,'paid' in zone&&zone.paid,'progress' in zone&&[siteProgress(zone.progress??0),sitePhase(zone.progress??0)]]),flicker,breeze(view,g.weather),hover&&!titleUp&&!capturingPhoto?treeUnder(hover.x,hover.y):undefined,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])])),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy(),occlusionFadeBusy(performance.now()),groundPendingBusy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>900)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
+     so the camp fades in in daylight, at the game's morning hour. */light=capturingPhoto?'#ffffff':intro&&!intro.camp?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow(); if(!sea&&!booting&&!titleUp){rainNow();screenStage?.meteors?.(shower,!playerPrefs().motion||playerPrefs().weather==='reduced');}if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c).map(c=>shower&&!c.moving&&!c.actionMotion&&!c.workVisual?{...c,facing:'up' as const}:c),zones=capturingPhoto?[]:[...hud?.build?.zones()??[],...holeZone(),...yardZones(),...devZones()],fruitPic=fruitPicture(g,force),fruits=fruitPic.fruit;perf.charactersListed+=list.length;for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>p.x>=view.x-4&&p.y>=view.y-4&&p.x<=view.x+view.w+4&&p.y<=view.y+view.h+4&&fireRefs.has(p.pack+':'+p.prop))?Math.floor(performance.now()/90):0,lampFade=doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?lampLevel(g.hour,doc.project.settings.sky):1,signature=counted(digest([JSON.stringify(devOverlays),g.mapId,g.fogClosed().map(f=>f.id).join('|'),shoreTideKey(doc.project,g.map,performance.now()),sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?[Math.round(parseInt(light.slice(1,3),16)/32),Math.round(parseInt(light.slice(5,7),16)/16)]:'',playerPrefs().lamps,playerPrefs().shadows,playerPrefs().motion,playerPrefs().quality,Math.round(lampFade*20),lampFade>.01&&playerPrefs().motion?Math.floor(performance.now()/110):0,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image,'id' in zone&&zone.id,'paid' in zone&&zone.paid,'progress' in zone&&[siteProgress(zone.progress??0),sitePhase(zone.progress??0)]]),flicker,breeze(view,g.weather),hover&&!titleUp&&!capturingPhoto?treeUnder(hover.x,hover.y):undefined,fruitPic.sign])),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy(),occlusionFadeBusy(performance.now()),groundPendingBusy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>900)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
     repaint++;perf.repaints++;surfaceMark.reset();aboveMark.reset();
-    const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,indexed:true,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,lampLevel:lampFade,lampBlink:playerPrefs().motion&&playerPrefs().weather!=='reduced',view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[shoreBoat(),guestBoat()].filter(b=>!!b),propFx,zones,fruits,selection:capturingPhoto?undefined:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected:capturingPhoto||(intro&&!intro.camp)?undefined:g.focus.card||undefined,held:capturingPhoto||(intro&&!intro.camp)?undefined:g.attending??undefined,houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.cooldownsView,lights:true,ambient:light||undefined,fullMoon:g.fullMoon,/* Reduced motion: no wind reaches the drawing, so the boats sit still. */wind:playerPrefs().motion?windOf(g.weather):undefined,/* The shared wind (docs/WIND.md), sampled where the camera is looking: grass and trees lean its way. */windVector:(()=>{const air=playerPrefs().motion?g.windAt(cam.x,cam.y):undefined;if(!air)return undefined;const wr=windRulesOf(doc.project);return {x:air.x,y:air.y,speed:air.speed,lean:windAnswer(wr,'grama',air).lean,treeLean:windAnswer(wr,'arvore',air).lean,sway:windAnswer(wr,'grama',air).sway};})(),pointer:hover&&!titleUp&&!capturingPhoto&&!(intro&&!intro.camp)?{x:hover.x,y:hover.y}:undefined,sun:doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?sunShadow(g.hour,doc.project.settings.sky):undefined,fogFronts:capturingPhoto?undefined:closedFogFronts(),collision:!!devOverlays.colisao,regions:!!devOverlays.regioes,grid:!!devOverlays.grade});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
+    const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,indexed:true,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,lampLevel:lampFade,lampBlink:playerPrefs().motion&&playerPrefs().weather!=='reduced',view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[shoreBoat(),guestBoat()].filter(b=>!!b),propFx,zones,fruits,selection:capturingPhoto?undefined:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected:capturingPhoto||(intro&&!intro.camp)?undefined:g.focus.card||undefined,held:capturingPhoto||(intro&&!intro.camp)?undefined:g.attending??undefined,houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.cooldownsView,lights:true,ambient:light||undefined,fullMoon:g.fullMoon,/* Reduced motion: no wind reaches the drawing, so the boats sit still. */wind:playerPrefs().motion?windOf(g.weather):undefined,/* The shared wind (docs/WIND.md), sampled where the camera is looking: grass and trees lean its way. */windVector:(()=>{const air=playerPrefs().motion?g.windAt(cam.x,cam.y):undefined;if(!air)return undefined;const wr=windRulesOf(doc.project);return {x:air.x,y:air.y,speed:air.speed,lean:windAnswer(wr,'grama',air).lean,treeLean:windAnswer(wr,'arvore',air).lean,sway:windAnswer(wr,'grama',air).sway};})(),pointer:hover&&!titleUp&&!capturingPhoto&&!(intro&&!intro.camp)?{x:hover.x,y:hover.y}:undefined,sun:playerPrefs().shadows&&doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?sunShadow(g.hour,doc.project.settings.sky):undefined,fogFronts:capturingPhoto?undefined:closedFogFronts(),collision:!!devOverlays.colisao,regions:!!devOverlays.regioes,grid:!!devOverlays.grade});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
   let ambient='',repaint=0;
   /** The repaint key of the frame; counted, so the benchmark sees how much text is built per frame. */
   const counted=(text:string)=>{perf.signatureChars+=text.length;return text;};
@@ -793,9 +808,9 @@ export function simView(app:App):Node[]{
   const breeze=(view:{x:number;y:number;w:number;h:number},weather:string)=>{
     const packs=doc.project.packs;
     if(packs!==moverPacks){moverPacks=packs;movers=new Map();for(const k of packs??[])for(const d of k.props){const kind=d.frames>1&&d.fps>0?'anim':d.float?'float':d.sway?'sway':d.h>=2&&(d.tags?.includes('cortavel')||(d.category??'').toLowerCase().includes('rvore'))?'tree':undefined;if(kind)movers.set(k.id+':'+d.id,kind);}}
-    const wind=windOf(weather),moving=(game!.map.packProps??[]).some(p=>{
+    const motion=playerPrefs().motion,wind=windOf(weather),moving=(game!.map.packProps??[]).some(p=>{
       if(p.x<view.x-8||p.y<view.y-2||p.x>view.x+view.w+8||p.y>view.y+view.h+3)return false;
-      const kind=movers.get(p.pack+':'+p.prop);return !!kind&&(kind!=='tree'||wind>0);});
+      const kind=movers.get(p.pack+':'+p.prop);return !!kind&&(kind==='anim'||motion&&(kind!=='tree'||wind>0));});
     /* The boats bob where they float — the one left on the shore and the
        visitor's — so while either shows in the view the scene keeps
        repainting; out of view, or under reduced motion, neither costs
@@ -863,7 +878,7 @@ export function simView(app:App):Node[]{
       :lightGrade(hourNow,{heat:g.heatwave&&g.map.weatherExposed!==false,sun:rules,sky,meteors:g.meteorShower});
     screenStage?.grade(prefs.motion&&prefs.weather!=='reduced'?look:{...look,shimmer:0},prefs.quality!=='leve');
     /* Slow cloud shadows over the land: only under a clouded sun, never indoors, in the crossing or in light quality. */
-    const shadeOn=prefs.quality==='leve'||crossing||inside||g.map.weatherExposed===false?0:cloudShade(hourNow,sky,rules);
+    const shadeOn=!prefs.shadows||prefs.quality==='leve'||crossing||inside||g.map.weatherExposed===false?0:cloudShade(hourNow,sky,rules);
     screenStage?.cloudShadows(shadeOn>.01?{strength:shadeOn}:undefined);
     listen(now);
     // From the fade out on, the crossing goes silent: no sea, no storm leaking into the camp.
@@ -957,7 +972,7 @@ export function simView(app:App):Node[]{
     const box=canvas.getBoundingClientRect(),vp=parent.getBoundingClientRect(),cell=box.width/map.width;if(!cell)return;
     const left=Math.max(0,Math.floor((vp.left-box.left)/cell)),top=Math.max(0,Math.floor((vp.top-box.top)/cell));
     const right=Math.min(map.width,Math.ceil((vp.right-box.left)/cell)),bottom=Math.min(map.height,Math.ceil((vp.bottom-box.top)/cell));
-    const light=playerPrefs().quality==='leve',sharp=Math.ceil(Math.min(light?1:2,cell*(devicePixelRatio||1)/map.tileSize*(light?.75:1))*4)/4;
+    const prefs=playerPrefs(),light=prefs.quality==='leve',sharp=Math.max(.25,Math.ceil(Math.min(light?1:2,cell*renderPixelRatio(devicePixelRatio||1,prefs.renderScale)/map.tileSize)*4)/4);
     if(!seen||seen.map!==game!.mapId||left<seen.x||top<seen.y||right>seen.x+seen.w||bottom>seen.y+seen.h||Math.abs(sharp-seen.scale)>.3||seen.w>right-left+14){
       const x=Math.max(0,left-3),y=Math.max(0,top-3),w=Math.min(map.width,right+3)-x,h=Math.min(map.height,bottom+3)-y;
       seen={x,y,w,h,map:game!.mapId,scale:Math.min(sharp,4096/(w*map.tileSize),4096/(h*map.tileSize))};
@@ -1281,7 +1296,7 @@ export function simView(app:App):Node[]{
     if(along){const who=lastList.find(c=>c.id===along);if(who)lookAt(who.x,who.y);}
     panBy(cam,view,game!.map,dx*850*seconds,dy*700*seconds);ease(cam,view,game!.map,seconds);
   };
-  let last=0,cell='',warmed=0;
+  let last=0,cell='',warmed=0,visualDeadline=0,visualLimit=0;
   let screenStage:MapStage|undefined,worldDraw:WorldDraw|undefined,listedRepaint=-1,stageFailed=false;
   /* Opening scene: a black veil with a skip button over the view; the camera follows the newcomer. */
   const veil=h('div',{className:'intro-layer',hidden:true});
@@ -1391,15 +1406,20 @@ export function simView(app:App):Node[]{
     if(capturingPhoto){last=now;frame=requestAnimationFrame(loop);return;}
     /* Behind the title the game only waits: no clock, no drawing, no Phaser
        rendering under a screen nobody can see. It wakes on the choice. */
-    if(titleUp&&!booting){last=now;screenStage?.rest(true);
+    if(titleUp&&(!booting||screenStage?.ready)){last=now;screenStage?.rest(true);
       padCursor.frame(0,false,look);frame=requestAnimationFrame(loop);return;}
+    const limit=playerPrefs().frameLimit;
+    if(limit!==visualLimit){visualLimit=limit;visualDeadline=0;}
+    const deadline=frameDeadline(now,visualDeadline,limit);
+    if(deadline===undefined){frame=requestAnimationFrame(loop);return;}
+    visualDeadline=deadline;
     const seconds=last?Math.min(.1,(now-last)/1000):0;last=now;
     devFrames++;if(now-devFpsAt>=1000){devFps=devFrames;devFrames=0;devFpsAt=now;}
     /* Five minutes of active play asks for an autosave; a waiting one goes
        as soon as the moment is consistent again (dialogue/cutscene over). */
     if(!booting&&!paused&&!titleShowing&&!intro){activePlayMs+=seconds*1000;scheduler.tick(seconds*1000);}
     if(consistentMoment())scheduler.momentConsistent();
-    if(canvas.isConnected&&seen&&now-warmed>120){warmed=now;warmScene(doc.project,game!.map,seen,{x:cam.tx-cam.x,y:cam.ty-cam.y});}
+    if(canvas.isConnected&&seen&&now-warmed>(playerPrefs().quality==='leve'?350:120)){warmed=now;warmScene(doc.project,game!.map,seen,{x:cam.tx-cam.x,y:cam.ty-cam.y});}
     if(menu.open||!canvas.isConnected)padCursor.frame(0,false,look);
     if(canvas.isConnected){
       const vx=(input?.isDown('right')?1:0)-(input?.isDown('left')?1:0),vy=(input?.isDown('down')?1:0)-(input?.isDown('up')?1:0);
@@ -2446,9 +2466,9 @@ export function simView(app:App):Node[]{
       await slotsReady; /* saves open and migrate behind this screen */
       bootScreen?.step('Montando o mapa…',.95);
       const until=performance.now()+10000;
-      while(token===bootToken&&performance.now()<until&&!(stageFailed||screenStage?.ready&&drawn&&canvas.isConnected))
+      while(token===bootToken&&performance.now()<until&&!(stageFailed||screenStage?.ready&&(titleUp?titleScreen?.painted:drawn&&canvas.isConnected)))
         await new Promise(done=>requestAnimationFrame(done));
-      if(token===bootToken)await settle(30);
+      if(token===bootToken)await settle(titleUp?2:30);
     }catch{/* the barrier lifts anyway */}
     if(token!==bootToken)return;
     booting=false;bootScreen?.finish();bootScreen=undefined;music();

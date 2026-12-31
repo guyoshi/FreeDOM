@@ -77,12 +77,19 @@ export function createFog(scene:Phaser.Scene,depth:number,ahead:number):Fog{
   const place=(b:Bank)=>{
     const run=front(b.lift),view=scene.cameras.main.worldView,t=tile,rest=1-smooth((b.lift-.8)/.2);
     for(const p of b.puffs){
+      // Conservative bounds include the largest drift, lift and puff size.
+      // Off-camera puffs need no trigonometry and no repeated sprite writes.
+      const reach=(p.size*1.7+7)*t,px=p.x*t,py=p.y*t;
+      if((p.loose&&b.lift<=0)||px+reach<view.x||py+reach<view.y||px-reach>view.right||py-reach>view.bottom){
+        if(p.image.visible)p.image.setVisible(false);
+        continue;
+      }
       // How far this puff is into coming loose: 0 still in place, 1 gone.
       const go=b.lift<=0?0:clamp((run+1.5-p.far)/7),size=p.size*(1+go*.7)*t;
       const x=(p.x+Math.sin(time*.32+p.seed*1.7)*.35+Math.sin(p.seed*2.1)*go*2.4)*t,y=(p.y+Math.cos(time*.27+p.seed*2.3)*.25-go*go*(3+dice(p.seed+60)*3.5))*t;
       const alpha=(p.loose?Math.sin(Math.PI*Math.sqrt(go)):(1-go)**1.4)*p.alpha*rest;
       const seen=alpha>.01&&x+size>view.x&&y+size>view.y&&x-size<view.right&&y-size<view.bottom;
-      p.image.setVisible(seen);if(seen)p.image.setPosition(x,y).setDisplaySize(size,size*.88).setAlpha(alpha);
+      if(p.image.visible!==seen)p.image.setVisible(seen);if(seen)p.image.setPosition(x,y).setDisplaySize(size,size*.88).setAlpha(alpha);
     }
   };
   const frame=(_now:number,ms:number)=>{if(!banks.size)return;if(!still)time+=ms/1000;for(const b of banks.values())place(b);};

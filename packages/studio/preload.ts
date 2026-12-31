@@ -233,5 +233,10 @@ export async function preload(project:{id:string},data:unknown,progress:(text:st
     track('Carregando fontes…',Promise.all(['600 16px Fredoka','400 16px Nunito','700 16px Nunito'].map(f=>document.fonts.load(f))))
   ]);
 }
-/** Lets the first frames, where the textures go to the video card, happen behind the screen. */
-export const settle=(frames=20)=>new Promise<void>(done=>{const next=()=>{if(--frames<=0)done();else requestAnimationFrame(next);};requestAnimationFrame(next);});
+/** Let the first rendered frames warm their textures behind the loading screen.
+ * A slow GPU must not turn a fixed 30-frame wait into half a minute. */
+export const settle=(frames=20,maxMs=1500)=>new Promise<void>(done=>{
+  const deadline=performance.now()+maxMs;
+  const next=()=>{if(--frames<=0||performance.now()>=deadline)done();else requestAnimationFrame(next);};
+  requestAnimationFrame(next);
+});

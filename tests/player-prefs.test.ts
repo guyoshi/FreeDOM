@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {defaultPlayerPrefs,loadPlayerPrefs} from '../packages/core/player-prefs.ts';
+import {defaultPlayerPrefs,loadPlayerPrefs,GRAPHICS_PRESETS,graphicsPresetOf,renderPixelRatio,frameDeadline} from '../packages/core/player-prefs.ts';
 
 const load=(raw:unknown)=>loadPlayerPrefs({getItem:()=>JSON.stringify(raw),setItem(){}});
 
@@ -28,4 +28,24 @@ test('menus are always glass, light quality drops the blur, and there is no menu
   assert.match(buildTs,/applyMenuQuality\(layer\)/);
   /* The shelter/house interior is not a menu: no cream glass panel over it. */
   assert.match(css,/\.gh \.gh-window\.gh-shelterwin\{background:transparent;backdrop-filter:none/);
+});
+
+test('graphics presets preserve gameplay settings, and old preferences migrate safely',()=>{
+  const base=load({quality:'leve',uiScale:115});
+  assert.equal(base.renderScale,85);assert.equal(base.frameLimit,60);assert.equal(base.shadows,true);
+  assert.equal(load({renderScale:7,frameLimit:500,shadows:'off'}).renderScale,85);
+  for(const [name,settings] of Object.entries(GRAPHICS_PRESETS)){
+    const prefs={...base,...settings};assert.equal(graphicsPresetOf(prefs),name);assert.equal(prefs.uiScale,115);
+  }
+  assert.equal(graphicsPresetOf({...base,renderScale:50}),'custom');
+  assert.equal(renderPixelRatio(2,50),1);assert.equal(renderPixelRatio(1,65),.65);
+  assert.equal(renderPixelRatio(4,100),2);
+});
+test('visual frame deadlines cap work without replaying missed frames',()=>{
+  for(const limit of [30,60] as const){
+    let deadline=0,frames=0;
+    for(let i=0;i<144;i++){const next=frameDeadline(i*1000/144,deadline,limit);if(next!==undefined){deadline=next;frames++;}}
+    assert.ok(Math.abs(frames-limit)<=1, String(frames));
+    assert.equal(frameDeadline(10000,deadline,limit),10000+1000/limit);
+  }
 });

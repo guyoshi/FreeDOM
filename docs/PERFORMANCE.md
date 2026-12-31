@@ -321,3 +321,18 @@ Duas correções e um acerto de contas:
 Se o criador quiser menos memória em jogo, é uma decisão de orçamento: `GROUND_BUDGET` em
 `packages/core/ground-lod.ts` (hoje 160 MB unificados). Menos teto = menos anel aquecido =
 mais pintura ao andar. O pico (tela de título) não muda com isso.
+
+
+## Perfis gráficos e custo de renderização (31/12/2026)
+
+Em **Configurações → Desempenho**, o perfil **Rápido** usa resolução 65%, 30 FPS, imagem leve, sem sombras projetadas nem luzes de postes/fogo, movimento reduzido e clima reduzido. **Equilibrado** (padrão) usa 85% e 60 FPS; **Qualidade**, 100% e 60 FPS. Cada controle é independente: 50/65/85/100% na resolução, 30/60 FPS, sombras do sol/nuvens, imagem leve/nítida, luzes e os controles de movimento e clima. As preferências existentes são preservadas; os novos campos recebem valores padrão. Nenhuma escolha altera regras, relógio, moradores ou saves.
+
+A resolução é aplicada à superfície real do Phaser (incluindo DPR, limitado a 2), não à área CSS nem ao HUD; 65% representa 42,25% dos pixels de 100%, e 50% representa 25%. A taxa limita o trabalho visual do Studio e o renderizador Phaser, sem executar quadros atrasados. A simulação continua no seu próprio intervalo. O título respeita a imagem leve e o movimento reduzido sem precisar reabrir o jogo.
+
+O renderizador reutiliza a geometria, referências e hashes de cada recorte enquanto as matrizes de terreno, curvas e caminhos permanecem iguais; animação, imagens carregadas, maré e umidade continuam avaliadas. O aquecimento especulativo usa apenas espaço livre: não expulsa blocos guardados para repintá-los sem movimento da câmera. A preparação de texturas durante a abertura é limitada por tempo após a espera de prontidão, e o Phaser descansa sob o título assim que estiver pronto.
+
+Medições de FPS dependem de GPU, resolução e cenário. Use `tools/play-bench.py` para medir p95, FPS e contadores no mesmo trecho antes/depois; não confundir a taxa escolhida com uma garantia de FPS.
+
+Uma captura de CPU na partida mostrou custo repetido de frutas/trilhas de formiga e de nuvens de neblina. A apresentação de frutas guarda a imagem por até 150 ms (força atualização ao trocar mapa ou no draw explícito), sem alterar colheita ou regras. A névoa mantém corpo, cobertura e animação de revelação, descartando puffs fora da câmera antes de calcular trigonometria. A iluminação de fogueiras deixa de disparar repintura quando todas estão fora da câmera.
+
+Teste exploratório no jogo real, partida nova, navegador Chromium isolado em 1280×720/DPR 1, janela de aproximadamente 7 s (não é benchmark de hardware final): anterior 24,8 callbacks de RAF/s, p95 66,7 ms; Equilibrado 30,9 callbacks/s, p95 66,7 ms, superfície 1088×612; Rápido 57,2 callbacks/s, p95 16,8 ms, superfície 832×468 e limite de render de 30 FPS. As árvores examinadas caíram de ~70,6 mil para ~21,1 mil (Equilibrado), cerca de 70% menos trabalho nesse contador. O relógio de jogo não fica preso ao limite de renderização. Não interpretar callbacks de RAF como frames efetivamente desenhados; o cenário e a GPU disponíveis podem mudar os resultados.

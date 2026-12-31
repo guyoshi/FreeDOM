@@ -9,6 +9,7 @@ import {createFog,type Fog,type FogLook} from './fog-fx.ts';
 import {stagePen,SkyScene,type StagePen,type RainState} from './stage-fx.ts';
 import {createGlows,highlightOf,type Glows,type Highlight} from './glow-fx.ts';
 import {playerPrefs} from './prefs.ts';
+import {renderPixelRatio} from '../core/player-prefs.ts';
 import {perf} from '../core/perf.ts';
 import {BALLOON_IN_MS,BALLOON_OUT_MS} from '../core/balloons.ts';
 import {balloonReduced} from './balloon-motion.ts';
@@ -189,7 +190,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     create(){scene=this;this.cameras.main.setOrigin(0,0);this.events.on('update',(_time:number,delta:number)=>tickClouds(delta));onReady();}
   }
   const game=new Phaser.Game({type:Phaser.AUTO,parent:host,width:2,height:2,transparent:true,banner:false,autoFocus:false,
-    scale:{mode:Phaser.Scale.NONE},audio:{noAudio:true},
+    scale:{mode:Phaser.Scale.NONE},fps:{limit:playerPrefs().frameLimit},audio:{noAudio:true},
     // Mouse, touch, keys and controller are read by the page: the HUD on top is HTML.
     input:{keyboard:false,mouse:false,touch:false,gamepad:false},scene:MapScene});
   /** Things under the fog are not seen; while it lifts they come out with it. A tree rooted
@@ -555,8 +556,11 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       if(!scene||capturing||!view.w||!view.h||!box.width)return;
       if(tile!==tileSize){tile=tileSize;pictures.forEach(fit);}
       if(mapTiles*tileSize!==cloudMap)cloudMap=mapTiles*tileSize;
-      // Real screen pixels, so the picture stays sharp on a scaled Windows screen.
-      const ratio=Math.min(2,devicePixelRatio||1),w=Math.round(view.w*ratio),h=Math.round(view.h*ratio);
+      // Lower the actual GPU framebuffer, not the CSS viewport or UI.
+      const prefs=playerPrefs(),ratio=renderPixelRatio(devicePixelRatio||1,prefs.renderScale);
+      if(game.loop.fpsLimit!==prefs.frameLimit)game.loop.setFPSLimit(prefs.frameLimit);
+      const w=Math.max(1,Math.round(view.w*ratio)),h=Math.max(1,Math.round(view.h*ratio));
+      if(pixelArt&&game.canvas.style.imageRendering!=='pixelated')game.canvas.style.imageRendering='pixelated';
       if(game.scale.width!==w||game.scale.height!==h)game.scale.resize(w,h);
       const zoom=box.width/(mapTiles*tileSize),camera=scene.cameras.main;
       camera.setViewport(0,0,w,h).setZoom(zoom*ratio).setScroll(-box.left/zoom,-box.top/zoom);

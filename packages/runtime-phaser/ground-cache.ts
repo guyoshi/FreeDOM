@@ -101,18 +101,10 @@ function pathBounds(p:{points:readonly {x:number;y:number}[]}){
     bounds.set(p,b={minX:Math.min(...xs),maxX:Math.max(...xs),minY:Math.min(...ys),maxY:Math.max(...ys)});}
   return b;
 }
-/** Paints one square piece if what is in it changed; says whether it had to. */
-function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly string[],level:LodLevel,paintScale:number){
-  const project=oneBeat(source);
-  const t=s.tileSize,whole=about(project,s);
-  /* The picture each material draws. A piece only has to be painted again when one of the
-     pictures IT uses arrives, not when any picture of the project arrives. */
-  const sources=new Map((project.packs??[]).flatMap(p=>p.materials.map(m=>[p.id+':'+m.id,p.images.find(i=>i.id===m.image)?.src] as const)));
-  const depth=depthOf(project,s);
-  const frames=new Map((project.packs??[]).flatMap(p=>p.materials.filter(m=>m.frames>1&&m.fps>0).map(m=>[p.id+':'+m.id,Math.floor(now/1000*m.fps)%m.frames] as const)));
-  const worldPaint=new Set((project.packs??[]).flatMap(p=>p.materials.filter(m=>m.pebbles||m.cracks||m.spread).map(m=>p.id+':'+m.id)));
-  const k=paintScale;
-  return (cx:number,cy:number,allowPaint=()=>true)=>{
+/** Immutable terrain arrays are shared across simulation frames. Compute the
+ * cropped geometry, material references and content hashes only once per
+ * position; wetness, tide, animation and image readiness remain live. */
+function calculateCrop(s:Scene,depth:Uint8Array,blocked:Set<string>,cx:number,cy:number){
     const left=Math.max(0,cx*CHUNK-MARGIN),top=Math.max(0,cy*CHUNK-MARGIN),right=Math.min(s.width,(cx+1)*CHUNK+MARGIN),bottom=Math.min(s.height,(cy+1)*CHUNK+MARGIN);
     const width=right-left,height=bottom-top;
     const crop=(layer:string[]|undefined)=>{if(!layer)return undefined;const out:string[]=[];for(let y=top;y<bottom;y++)for(let x=left;x<right;x++)out.push(layer[y*s.width+x]??'');return out;};
@@ -125,28 +117,65 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
       const reach=p.width+2,b=pathBounds(p);
       return b.maxX>=left-reach&&b.minX<=right+reach&&b.maxY>=top-reach&&b.minY<=bottom+reach;
     }).map(p=>({...p,points:p.points.map(q=>({...q,x:q.x-left,y:q.y-top}))}));
-    const w=Math.min(CHUNK,s.width-cx*CHUNK),h=Math.min(CHUNK,s.height-cy*CHUNK),place=s.id+'@'+cx+','+cy;
+    const w=Math.min(CHUNK,s.width-cx*CHUNK),h=Math.min(CHUNK,s.height-cy*CHUNK);
+
+  const refs=[...new Set([...materials??[],...overlays??[]])].sort();
+  const wet=(materials??[]).some(ref=>blocked.has(ref));
+  let tideNear=false;
+  if(materials){
+    const x0=cx*CHUNK-left,y0=cy*CHUNK-top;
+    outer:for(let y=y0;y<y0+h;y++)for(let x=x0;x<x0+w;x++){
+      if(!isSandRef(materials[y*width+x]))continue;
+      for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
+        const nx=x+dx,ny=y+dy;
+        if(nx>=0&&ny>=0&&nx<width&&ny<height&&blocked.has(materials[ny*width+nx])){tideNear=true;break outer;}
+      }
+    }
+  }
+  const fingerprint=[cropHash(deep),cropHash(materials),cropHash(overlays),
+    curves.length?JSON.stringify(curves):'',paths.length?JSON.stringify(paths):''].join(';');
+  return {left,top,width,height,materials,overlays,deep,curves,paths,w,h,refs,wet,tideNear,fingerprint};
+}
+type Crop=ReturnType<typeof calculateCrop>;
+const cropSets=new WeakMap<object,{overlays:Scene['overlays'];curves:Scene['curves'];paths:Scene['paths'];depth:Uint8Array;blocked:Set<string>;width:number;height:number;pieces:Map<string,Crop>}>();
+function cropFor(s:Scene,depth:Uint8Array,blocked:Set<string>,cx:number,cy:number){
+  const grid=s.materials??s;let set=cropSets.get(grid);
+  if(!set||set.overlays!==s.overlays||set.curves!==s.curves||set.paths!==s.paths||set.depth!==depth||set.blocked!==blocked||set.width!==s.width||set.height!==s.height){
+    set={overlays:s.overlays,curves:s.curves,paths:s.paths,depth,blocked,width:s.width,height:s.height,pieces:new Map()};cropSets.set(grid,set);
+  }
+  const key=cx+','+cy;let crop=set.pieces.get(key);
+  if(!crop){
+    crop=calculateCrop(s,depth,blocked,cx,cy);
+    // Keep metadata bounded even on maps far larger than the normal camera ring.
+    if(set.pieces.size>=256)set.pieces.delete(set.pieces.keys().next().value!);
+    set.pieces.set(key,crop);
+  }
+  return crop;
+}
+
+/** Paints one square piece if what is in it changed; says whether it had to. */
+function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly string[],level:LodLevel,paintScale:number){
+  const project=oneBeat(source);
+  const t=s.tileSize,whole=about(project,s);
+  /* The picture each material draws. A piece only has to be painted again when one of the
+     pictures IT uses arrives, not when any picture of the project arrives. */
+  const sources=new Map((project.packs??[]).flatMap(p=>p.materials.map(m=>[p.id+':'+m.id,p.images.find(i=>i.id===m.image)?.src] as const)));
+  const depth=depthOf(project,s);
+  const frames=new Map((project.packs??[]).flatMap(p=>p.materials.filter(m=>m.frames>1&&m.fps>0).map(m=>[p.id+':'+m.id,Math.floor(now/1000*m.fps)%m.frames] as const)));
+  const worldPaint=new Set((project.packs??[]).flatMap(p=>p.materials.filter(m=>m.pebbles||m.cracks||m.spread).map(m=>p.id+':'+m.id)));
+  const k=paintScale;
+  return (cx:number,cy:number,allowPaint=()=>true)=>{
+    const {left,top,width,height,materials,overlays,deep,curves,paths,w,h,refs,wet,tideNear,fingerprint}=cropFor(s,depth,whole.blocked,cx,cy);
+    const place=s.id+'@'+cx+','+cy;
     /* Which materials move by themselves. The moving water is painted again on each beat;
        any other animated material belongs to the land and repaints the piece as a whole. */
-    const animated=[...new Set([...materials??[],...overlays??[]])].filter(ref=>frames.has(ref));
+    const animated=refs.filter(ref=>frames.has(ref));
     const frameOf=(ref:string)=>ref+'='+frames.get(ref);
     const landMoves=animated.filter(ref=>!whole.blocked.has(ref)).map(frameOf).join();
     const waterMoves=animated.filter(ref=>whole.blocked.has(ref)).map(frameOf).join();
-    const wet=(materials??[]).some(ref=>whole.blocked.has(ref));
-    /* Maré visual em degraus lentos: só o pedaço com areia perto de água
-       repinta quando o degrau vira; o resto do mapa nem sabe que há maré. */
+    // The static coastal test lives in the crop; the tide step is still current.
     const art=project.settings?.shoreArt;
-    let tide=-1;
-    if(wetSandStrength(art)>0&&materials&&!hidden.includes('terreno')){
-      const x0=cx*CHUNK-left,y0=cy*CHUNK-top;
-      outer:for(let y=y0;y<y0+h;y++)for(let x=x0;x<x0+w;x++){
-        if(!isSandRef(materials[y*width+x]))continue;
-        for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
-          const nx=x+dx,ny=y+dy;
-          if(nx>=0&&ny>=0&&nx<width&&ny<height&&whole.blocked.has(materials[ny*width+nx])){tide=tideStepNow(now,tidePeriodMs(art));break outer;}
-        }
-      }
-    }
+    const tide=tideNear&&wetSandStrength(art)>0&&!hidden.includes('terreno')?tideStepNow(now,tidePeriodMs(art)):-1;
     // Water glints drift on their own beat; only the water is painted again for it.
     // A change of the sea's look (an exceptionally clear day, docs/WEATHER.md) also repaints only the water.
     const glint=wet?Math.floor(now/800)%8:0,crystal=wet?Math.round(seaLookNow().crystal*20):0;
@@ -157,14 +186,12 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
     /* A short double hash of the crop, not the crop itself: joining ~2,000 refs into
        a slot string for every piece on every frame was pure allocation. The water beat is
        not in the slot: it changes only the water layer of the same piece. */
-    const refs=[...new Set([...materials??[],...overlays??[]])].sort();
     const ready=refs.map(ref=>{const src=sources.get(ref);return src&&imageOf(src)?'1':'0';}).join('');
     // Swatch phase, water glints and ground dressing depend on world coordinates.
     // Only position-independent pictures (e.g. plain grass) may share a cache slot.
     const position=wet||refs.some(ref=>worldPaint.has(ref))?place:'';
     const slot=[s.id,position,level,k,w,h,left-cx*CHUNK,top-cy*CHUNK,width,height,landMoves,tide,groundLook,ready,hidden.join(),
-      cropHash(deep),cropHash(materials),cropHash(overlays),
-      curves.length?JSON.stringify(curves):'',paths.length?JSON.stringify(paths):''].join(';');
+      fingerprint].join(';');
     let entry=cache.get(slot);const painted=!entry;
     if(!entry&&!allowPaint())return undefined;
     // One id for every piece: the path composer keeps a single working picture, not one per place.
@@ -284,7 +311,9 @@ export function warmGround(project:Project,s:Scene,imageOf:Source,now:number,hid
     const slot=places.get(s.id+'@'+cx+','+cy);
     const cached=slot?cache.get(slot):undefined;
     if(cached?.level===level&&cached.scale===paintScale)continue;
-    trim(lastShown,room);
+    // Speculative warming must never evict existing chunks to make room.
+    // Otherwise an over-budget ring repaints itself indefinitely at rest.
+    // The visible view still evicts old chunks when a real camera move needs them.
     if(totalHeld()+room>GROUND_BUDGET)break;
     if(piece(cx,cy)?.painted)paintedAny=true;
     if(performance.now()-started>=sliceMs)break;

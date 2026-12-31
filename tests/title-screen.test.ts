@@ -224,8 +224,8 @@ test('the title stays light: indexed crop, adaptive rate, game asleep behind it'
   assert.match(title,/indexed:true/,'the diorama draws from the prop index, not a whole-island scan');
   assert.match(canvas,/function propsNear/,'props are bucketed by chunk for a static scene');
   assert.match(title,/interval=cost>50\?100:cost>34\?66:50/,'a slow machine paints less often instead of stuttering');
-  assert.match(title,/still\?1000:interval/,'reduced motion holds one picture');
-  assert.match(sim,/if\(titleUp&&!booting\)\{last=now;screenStage\?\.rest\(true\);/,'the waiting game does not draw behind the title');
+  assert.match(title,/still\?1000:prefs\.quality==='leve'\?Math\.max\(100,interval\):interval/,'reduced motion holds one picture');
+  assert.match(sim,/if\(titleUp&&\(!booting\|\|screenStage\?\.ready\)\)\{last=now;screenStage\?\.rest\(true\);/,'the waiting game does not draw behind the title');
   assert.match(sim,/screenStage\?\.rest\(false\)/,'choosing wakes the game');
   assert.match(stage,/game\.loop\.sleep\(\)/,'the Phaser loop itself sleeps under the title');
   assert.match(stage,/game\.loop\.wake\(\)/);

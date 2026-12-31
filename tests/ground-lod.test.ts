@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {lodForScale,groundPaintScale,LOD_SCALES,pieceBytes,GROUND_BUDGET,trimPlan,warmOrder} from '../packages/core/ground-lod.ts';
 
 test('escala da vista vira LOD quantizado 1, 1/2, 1/4, 1/8',()=>{
@@ -97,4 +98,13 @@ test('aquecimento vai primeiro para onde a câmera está indo',()=>{
   assert.equal(warmOrder(ring,view,16,{x:1,y:0})[0].cx,2);
   assert.equal(warmOrder(ring,view,16,{x:0,y:-1})[0].cy,0);
   assert.equal(warmOrder(ring,view,16)[0].cx,0);
+});
+
+test('speculative warming never evicts held chunks; geometry is cached separately',()=>{
+  const source=readFileSync(new URL('../packages/runtime-phaser/ground-cache.ts',import.meta.url),'utf8');
+  const warming=source.slice(source.indexOf('export function warmGround'),source.indexOf('const colours='));
+  assert.doesNotMatch(warming,/trim\(lastShown,room\)/);
+  assert.match(warming,/totalHeld\(\)\+room>GROUND_BUDGET/);
+  assert.match(source,/const cropSets=new WeakMap/);
+  assert.match(source,/set\.pieces\.size>=256/);
 });

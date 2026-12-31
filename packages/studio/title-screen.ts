@@ -82,7 +82,7 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     if(at<0)return;e.preventDefault();
     items[(at+(e.key==='ArrowDown'?1:-1)+items.length)%items.length].focus();
   });
-  const prefs=playerPrefs(),still=!prefs.motion;
+  let prefs=playerPrefs(),still=!prefs.motion;
   /* Head height per agent, the same measure the game puts its balloon on. */
   const tallOf=new Map(plan.agents.map(a=>{
     const model=(host.project.characters??[]).find(c=>'title-'+c.id===a.id);
@@ -99,7 +99,7 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
       def=pack?.props.find(d=>d.id===propId),set=pack?.images.find(i=>i.id===def?.image);
     return set?imageOf({image:set.src}):undefined;
   };
-  let frame=0,last=0,drawn=0,gone=false,elapsed=0,interval=50;
+  let frame=0,last=0,drawn=0,gone=false,elapsed=0,interval=50,painted=false;
   /* Falling stars of the title night: the same flight as the game's — born
      with a landing point low on the screen, halo and sparkles on the way
      down, flash, ring and sparks where they touch (core/weather.ts). */
@@ -114,7 +114,8 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
        holds one picture (refreshed slowly so late images arrive); a slow
        machine steps the rate down instead of stuttering — the cast still
        walks at the same speed, the scene just paints less often. */
-    if(now-drawn<(still?1000:interval)||document.hidden)return;
+    prefs=playerPrefs();still=!prefs.motion;
+    if(now-drawn<(still?1000:prefs.quality==='leve'?Math.max(100,interval):interval)||document.hidden)return;
     const started=performance.now();
     const seconds=last?Math.min(.1,(now-last)/1000):0;last=now;drawn=now;
     if(!still){titleStep(plan,seconds,now);elapsed+=seconds;}
@@ -142,9 +143,9 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     const windRules=windRulesOf(host.project),weather=host.project.settings?.sky?.weather;
     const air=!still&&windRules&&weather?windAt({seed:host.project.id,rules:windRules,weather,absHour:24+sky.hour,x:plan.view.x+plan.view.w/2,y:plan.view.y+plan.view.h/2}):undefined;
     drawScene(canvas,host.project,plan.scene,{view:plan.view,indexed:true,actors,names:false,overheads:false,
-      lights:true,ambient,wind:still?undefined:.3+rain*.75,windVector:air?{x:air.x,y:air.y,speed:air.speed,lean:windAnswer(windRules,'grama',air).lean,treeLean:windAnswer(windRules,'arvore',air).lean,sway:windAnswer(windRules,'grama',air).sway}:undefined,
+      lights:true,lamps:prefs.lamps,ambient,wind:still?undefined:.3+rain*.75,windVector:air?{x:air.x,y:air.y,speed:air.speed,lean:windAnswer(windRules,'grama',air).lean,treeLean:windAnswer(windRules,'arvore',air).lean,sway:windAnswer(windRules,'grama',air).sway}:undefined,
       lampLevel:sky.lamp,lampBlink:!still&&prefs.weather!=='reduced',
-      extras:plan.boat?[plan.boat]:[],sun:sunShadow(sky.hour,rules)});
+      extras:plan.boat?[plan.boat]:[],sun:prefs.shadows?sunShadow(sky.hour,rules):undefined});
     /* Ambient life, in map pixels under the same view transform drawScene
        used. The showcase sea rides the compressed day: crystal by day,
        surf in the rain, lake mist and dew at dawn, a full moon and the
@@ -153,7 +154,7 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
       const g0=canvas.getContext('2d')!,tile=plan.scene.tileSize,
         scale=canvas.width/(plan.view.w*tile),art=host.project.settings?.shoreArt;
       g0.setTransform(scale,0,0,scale,-plan.view.x*tile*scale,-plan.view.y*tile*scale);
-      particles.draw(canvasPen(g0),{project:host.project,map:plan.scene,actors,
+      particles.draw(canvasPen(g0),{farmOnly:prefs.quality==='leve',project:host.project,map:plan.scene,actors,
         glows:[],dark:sky.lamp>.45,fireflies:0,rainRings:false,
         weather:rain>.5?'rain':'clear',motion:!still,sheet:sheetOf,
         water:{foam:sheetOf(art?.foam),ripples:sheetOf(art?.ripples),spot:sheetOf(art?.spot)},
@@ -174,7 +175,7 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     const g=canvas.getContext('2d')!,t=plan.scene.tileSize*plan.view.scale;
     g.setTransform(1,0,0,1,0,0);
     const W=canvas.width,H=canvas.height,hash=(n:number)=>{const v=Math.sin(n*127.1+311.7)*43758.5453;return v-Math.floor(v);};
-    if(!still&&(rain>.02||sky.phase==='sunset')){
+    if(prefs.shadows&&!still&&prefs.quality!=='leve'&&(rain>.02||sky.phase==='sunset')){
       /* Soft cloud shadows drifting over the island while it rains. */
       g.save();g.fillStyle=`rgba(38,48,78,${.10*rain+.05*(sky.phase==='sunset'?1:0)})`;
       for(let i=0;i<5;i++){const cx=((hash(i*3+1)*1.3+elapsed*.008*(1+i*.2))%1.3-.15)*W,cy=hash(i*7+2)*H*.75;
@@ -342,6 +343,7 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
       });
       heads.update(list,Math.max(.6,Math.min(rw/1280,rh/800))*playerPrefs().uiScale/100);
     }
+    painted=true;
     const cost=performance.now()-started;
     interval=cost>50?100:cost>34?66:50;
   };
@@ -372,7 +374,7 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
   }else if(opening)beginOpening();
   else menu.querySelector<HTMLButtonElement>('.title-btn.main')?.focus({preventScroll:true});
   const dispose=()=>{gone=true;clearTimeout(revealTimer);cancelAnimationFrame(frame);root.remove();};
-  return {root,dispose,
+  return {root,dispose,get painted(){return painted;},
     /** The saves opened (or changed): refresh Continuar/Carregar in place. */
     update:(next:Partial<TitleHost>)=>{current={...current,...next};renderMenu();},
     /** Fade to white and settle, then remove: the loading screen that

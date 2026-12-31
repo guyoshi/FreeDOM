@@ -1,7 +1,7 @@
 /** Fixed engine screens for Pausa and Configurações, drawn with the UI kit. */
 import {button,div,el,hint,icon,span,bar,windowBox} from './ui-kit.ts';
 import {loadAudioPrefs,saveAudioPrefs,fullVolume} from '../core/audio-prefs.ts';
-import {defaultPlayerPrefs} from '../core/player-prefs.ts';
+import {defaultPlayerPrefs,GRAPHICS_PRESETS,graphicsPresetOf,type GraphicsPreset} from '../core/player-prefs.ts';
 import {playerPrefs,setPlayerPrefs} from './prefs.ts';
 /** What the running game offers in the pause menu. */
 /** `pause` fires when the pause menu opens, however it was opened (P, Esc or button):
@@ -33,6 +33,11 @@ export function settingsWindow(close:()=>void,redraw:()=>void,notice:string,keys
         void (full?document.documentElement.requestFullscreen():document.exitFullscreen()).then(redraw,()=>{});}),
       choice('Tamanho da interface',[['90%',90],['100%',100],['115%',115]] as [string,90|100|115][],prefs.uiScale,uiScale=>setPlayerPrefs({uiScale})),
       div('gh-sec','Desempenho'),
+      choice<GraphicsPreset|'custom'>('Perfil',[['Rápido','performance'],['Equilibrado','balanced'],['Qualidade','quality']],graphicsPresetOf(prefs),preset=>{
+        if(preset!=='custom')setPlayerPrefs(GRAPHICS_PRESETS[preset]);}),
+      choice('Resolução',[['50%',50],['65%',65],['85%',85],['100%',100]] as [string,50|65|85|100][],prefs.renderScale,renderScale=>setPlayerPrefs({renderScale})),
+      choice('Limite de FPS',[['30',30],['60',60]] as [string,30|60][],prefs.frameLimit,frameLimit=>setPlayerPrefs({frameLimit})),
+      choice('Sombras do sol e nuvens',yesNo,prefs.shadows,shadows=>setPlayerPrefs({shadows})),
       choice('Imagem',[['Nítida','alta'],['Leve','leve']] as [string,'alta'|'leve'][],prefs.quality,quality=>setPlayerPrefs({quality})),
       choice('Luz de postes e fogo',yesNo,prefs.lamps,lamps=>setPlayerPrefs({lamps}))),
     div('gh-setcol',div('gh-sec','Jogo'),
