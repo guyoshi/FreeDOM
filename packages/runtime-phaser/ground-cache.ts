@@ -11,10 +11,10 @@ import type {Project,Scene} from '../core/model.ts';
 export type View={x:number;y:number;w:number;h:number;scale:number};
 const CHUNK=16,MARGIN=5,
   /** Fatia de tempo para pintar LOD distante / aquecer: o resto entra nos
-   *  quadros seguintes, com a vista distante (1px/c�lula) por baixo. */
+   *  quadros seguintes, com a vista distante (1px/célula) por baixo. */
   SLICE_MS=6;
 /** Pictures are kept by what is in them, so equal pieces (open sea, plain grass) share one.
- * Least recently used first. A piece holds the land, painted once, and - when it has water -
+ * Least recently used first. A piece holds the land, painted once, and — when it has water —
  * the water under it, painted again on each beat of the water. The water never makes the land
  * be painted again. */
 type Masks={depth?:HTMLCanvasElement;river?:HTMLCanvasElement};
@@ -24,11 +24,11 @@ const cache=new Map<string,Piece>();
 const places=new Map<string,string>();
 let held=0,serial=0,draws=0,currentMap='',currentLod:LodLevel|undefined,pending=false;
 let lastShown=new Set<string>();
-/** Vista distante ainda pintando peda�os: quem pula quadro igual redesenha. */
+/** Vista distante ainda pintando pedaços: quem pula quadro igual redesenha. */
 export const groundPendingBusy=()=>pending;
 /** Troca de mapa limpa o auxiliar do anterior: places, scratch, camadas de
- *  caminho, swatches, cores e vista distante. Os peda�os ficam sujeitos ao
- *  teto (voltar ao mapa n�o repinta tudo se ainda couber). */
+ *  caminho, swatches, cores e vista distante. Os pedaços ficam sujeitos ao
+ *  teto (voltar ao mapa não repinta tudo se ainda couber). */
 function noteMap(id:string){
   if(currentMap===id)return;
   if(currentMap){
@@ -133,8 +133,8 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
     const landMoves=animated.filter(ref=>!whole.blocked.has(ref)).map(frameOf).join();
     const waterMoves=animated.filter(ref=>whole.blocked.has(ref)).map(frameOf).join();
     const wet=(materials??[]).some(ref=>whole.blocked.has(ref));
-    /* Mar� visual em degraus lentos: s� o peda�o com areia perto de �gua
-       repinta quando o degrau vira; o resto do mapa nem sabe que h� mar�. */
+    /* Maré visual em degraus lentos: só o pedaço com areia perto de água
+       repinta quando o degrau vira; o resto do mapa nem sabe que há maré. */
     const art=project.settings?.shoreArt;
     let tide=-1;
     if(wetSandStrength(art)>0&&materials&&!hidden.includes('terreno')){
@@ -169,10 +169,10 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
     if(!entry&&!allowPaint())return undefined;
     // One id for every piece: the path composer keeps a single working picture, not one per place.
     const piece={...s,id:s.id+'#piece',width,height,materials,overlays,curves,paths};
-    /* O peda�o nasce no tamanho em que vai aparecer: LOD na vista
+    /* O pedaço nasce no tamanho em que vai aparecer: LOD na vista
        distante e escala da tela (1, 1,5 ou 2) de perto. Contexto
        escalado, desenho em pixels do mapa; perto, ele reduz na tela em
-       vez de um tile de 48px ser esticado para 56-64px e emba�ar. */
+       vez de um tile de 48px ser esticado para 56-64px e embaçar. */
     const blank=()=>{
       const canvas=document.createElement('canvas');
       canvas.width=Math.max(1,Math.ceil(w*t*k));canvas.height=Math.max(1,Math.ceil(h*t*k));
@@ -206,8 +206,8 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
     return {layer:entry.land,water:entry.water,serial:entry.serial,waterSerial:entry.waterSerial,painted,slot,place,w:w*t,h:h*t,level};
   };
 }
-/** Um lugar da tela tem um nivel de LOD s�: quando o zoom muda de nivel, a imagem antiga do
- *  mesmo lugar sai na hora, em vez de ficar guardada at� o teto do cache apertar. */
+/** Um lugar da tela tem um nivel de LOD só: quando o zoom muda de nivel, a imagem antiga do
+ *  mesmo lugar sai na hora, em vez de ficar guardada até o teto do cache apertar. */
 function dropOldLevels(shown:readonly {slot:string;place:string}[]){
   const onScreen=new Map<string,string>();
   for(const piece of shown)onScreen.set(piece.place,piece.slot);
@@ -221,9 +221,9 @@ function dropOldLevels(shown:readonly {slot:string;place:string}[]){
     for(const mask of Object.values(entry.masks))if(mask){mask.width=0;mask.height=0;}
   }
 }
-/** Teto duro: sai o menos usado at� caber, pulando s� a tela atual
- *  (protegida). N�o para no primeiro peda�o recente - era isso que deixava
- *  o pico de 513 MB na tela de t�tulo passar do or�amento antigo. */
+/** Teto duro: sai o menos usado até caber, pulando só a tela atual
+ *  (protegida). Não para no primeiro pedaço recente — era isso que deixava
+ *  o pico de 513 MB na tela de título passar do orçamento antigo. */
 function trim(protectedSlots:ReadonlySet<string>=lastShown,room=0){
   const entries=[...cache].map(([key,entry])=>({key,bytes:entry.bytes,protected:protectedSlots.has(key)}));
   for(const slot of trimPlan(entries,totalHeld(),GROUND_BUDGET,room)){
@@ -241,8 +241,8 @@ function* covering(s:Scene,view:{x:number;y:number;w:number;h:number}){
 /** The ground in view: a signature that changes only when it looks different, and how to paint it.
  *  Each piece comes in two pictures, the water and the land over it; drawing them in that order
  *  is the same picture as before, one piece at a time. A escala da vista escolhe o LOD
- *  (com histerese); vista distante pinta em fatias de tempo e, enquanto o LOD n�o chega,
- *  `far` avisa para mostrar a vista distante de 1px/c�lula por baixo. */
+ *  (com histerese); vista distante pinta em fatias de tempo e, enquanto o LOD não chega,
+ *  `far` avisa para mostrar a vista distante de 1px/célula por baixo. */
 export function groundView(project:Project,s:Scene,imageOf:Source,now:number,hidden:readonly string[],view:View){
   draws++;noteMap(s.id);
   const level=lodForScale(view.scale,currentLod);currentLod=level;
@@ -269,9 +269,9 @@ export function groundView(project:Project,s:Scene,imageOf:Source,now:number,hid
       g.imageSmoothingEnabled=smoothing;
     }};
 }
-/** Aquece o anel em volta da vista (recorte do t�tulo / primeira vista no
- *  loading, nunca a ilha inteira em resolu��o cheia): primeiro para onde a
- *  c�mera vai (`dir`), em fatias de tempo, s� com folga no teto. Devolve
+/** Aquece o anel em volta da vista (recorte do título / primeira vista no
+ *  loading, nunca a ilha inteira em resolução cheia): primeiro para onde a
+ *  câmera vai (`dir`), em fatias de tempo, só com folga no teto. Devolve
  *  se pintou alguma coisa. */
 export function warmGround(project:Project,s:Scene,imageOf:Source,now:number,hidden:readonly string[],view:View,dir={x:0,y:0},sliceMs=SLICE_MS){
   noteMap(s.id);
@@ -296,7 +296,7 @@ export function warmGround(project:Project,s:Scene,imageOf:Source,now:number,hid
 }
 const colours=new Map<string,string>();
 const far=new Map<string,{key:string;layer:HTMLCanvasElement;version:number}>();let farSerial=0;
-/** A vista distante guardada: 1 pixel de cor por c�lula do mapa. */
+/** A vista distante guardada: 1 pixel de cor por célula do mapa. */
 export function groundFarLayer(project:Project,s:Scene,imageOf:Source,hidden:readonly string[]){
   noteMap(s.id);
   const grid=s.materials??[],loaded=(project.packs??[]).reduce((n,p)=>n+p.images.filter(i=>imageOf(i.src)).length,0);
