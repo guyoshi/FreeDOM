@@ -53,6 +53,7 @@ import {createGameSfx} from './game-sfx.ts';
 import type {PropFx} from './canvas.ts';
 import {drawScene,cellAt,warmScene,imageOf,occlusionFadeBusy} from './canvas.ts';
 import {shoreTideKey} from '../core/wet-sand.ts';
+import {afloatVisible} from '../core/float-bob.ts';
 import {setMediaGame} from '../runtime-phaser/game-media.ts';
 import {yardPicture,artVersion,hasArt} from '../runtime-phaser/house-art.ts';
 import {newHouse,placeProblem,HOUSE_GROUND,HOUSE_PATH,DOOR_X} from '../core/houses.ts';
@@ -339,6 +340,14 @@ export function simView(app:App):Node[]{
     const image=guest&&propArt(doc.project,guest.boat.ref)?.src;
     return guest&&image?{image,x:guest.boat.x,y:guest.boat.y,w:2,h:2}:undefined;
   };
+  /** The boat the newcomer arrived in: crossing the sea during the opening,
+   *  then left bobbing on the shore of the main map, as scenery. */
+  const shoreBoat=()=>{
+    const plan=doc.project.settings?.start?.intro;
+    if(!plan||game!.mapId!==doc.project.scene.id)return undefined;
+    const sea=intro&&!intro.camp?introFrame(plan,intro.ms):undefined;
+    return {image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3};
+  };
   const propFx:PropFx[]=[];
   let over:Point|undefined;
   const siteBars=()=>{
@@ -453,7 +462,7 @@ export function simView(app:App):Node[]{
   const draw=(seconds=0,force=true)=>{arriveIn();crabsAtDawn();bottleNews();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),shower=game!.meteorShower,/* The sea crossing happens at night; under the black fade the day is already there,
      so the camp fades in in daylight, at the game's morning hour. */light=capturingPhoto?'#ffffff':intro&&!intro.camp?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow(); if(!sea&&!booting&&!titleUp){rainNow();screenStage?.meteors?.(shower);}if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c).map(c=>shower&&!c.moving&&!c.actionMotion&&!c.workVisual?{...c,facing:'up' as const}:c),zones=capturingPhoto?[]:[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();perf.charactersListed+=list.length;for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,lampFade=doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?lampLevel(g.hour,doc.project.settings.sky):1,signature=counted(JSON.stringify([g.mapId,shoreTideKey(doc.project,g.map,performance.now()),sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?[Math.round(parseInt(light.slice(1,3),16)/32),Math.round(parseInt(light.slice(5,7),16)/16)]:'',playerPrefs().lamps,Math.round(lampFade*20),lampFade>.01&&playerPrefs().motion?Math.floor(performance.now()/110):0,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,breeze(view,g.weather),Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])])),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy(),occlusionFadeBusy(performance.now())].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>900)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
     repaint++;perf.repaints++;surfaceMark.reset();aboveMark.reset();
-    const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,lampLevel:lampFade,lampBlink:playerPrefs().motion&&playerPrefs().weather!=='reduced',view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[...plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],propFx,zones,bars,fruits,selection:capturingPhoto?undefined:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected:capturingPhoto||(intro&&!intro.camp)?undefined:selected,held:capturingPhoto||(intro&&!intro.camp)?undefined:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,wind:windOf(g.weather),sun:doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
+    const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,lampLevel:lampFade,lampBlink:playerPrefs().motion&&playerPrefs().weather!=='reduced',view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[shoreBoat(),guestBoat()].filter(b=>!!b),propFx,zones,bars,fruits,selection:capturingPhoto?undefined:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected:capturingPhoto||(intro&&!intro.camp)?undefined:selected,held:capturingPhoto||(intro&&!intro.camp)?undefined:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,/* Reduced motion: no wind reaches the drawing, so the boats sit still. */wind:playerPrefs().motion?windOf(g.weather):undefined,sun:doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
   let ambient='',repaint=0;
   /** The repaint key of the frame; counted, so the benchmark sees how much text is built per frame. */
   const counted=(text:string)=>{perf.signatureChars+=text.length;return text;};
@@ -467,7 +476,12 @@ export function simView(app:App):Node[]{
     const wind=windOf(weather),moving=(game!.map.packProps??[]).some(p=>{
       if(p.x<view.x-8||p.y<view.y-2||p.x>view.x+view.w+8||p.y>view.y+view.h+3)return false;
       const kind=movers.get(p.pack+':'+p.prop);return !!kind&&(kind!=='tree'||wind>0);});
-    return moving||guestBoat()?Math.floor(performance.now()/80):0;
+    /* The boats bob where they float — the one left on the shore and the
+       visitor's — so while either shows in the view the scene keeps
+       repainting; out of view, or under reduced motion, neither costs
+       a single extra frame. */
+    const boats=playerPrefs().motion?[shoreBoat(),guestBoat()].filter(b=>!!b):[];
+    return moving||afloatVisible(boats,view)?Math.floor(performance.now()/80):0;
   };
   const surfaceMark=watchPaint(surface),aboveMark=watchPaint(above);
   /** What happens to a character: the rod, the loot, the experience and the lightning. */

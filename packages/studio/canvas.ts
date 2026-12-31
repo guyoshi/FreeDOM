@@ -18,6 +18,7 @@ import {paintItem,forgetItems} from '../runtime-phaser/world-items.ts';
 import {setMediaGame} from '../runtime-phaser/game-media.ts';
 import {useGameItems} from '../core/fish-sprite.ts';
 import {lampFlicker} from '../core/lighting.ts';
+import {floatBob} from '../core/float-bob.ts';
 import {OcclusionFade} from '../core/occlusion-fade.ts';
 import type {WorldDraw,WorldItem,Band} from '../runtime-phaser/world-items.ts';
 /** O andar suave da transparência de carimbos e construções, entre desenhos. */
@@ -306,8 +307,14 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   }});
   for(const [n,e] of (options.extras??[]).entries())standing.push({y:(e.y-e.h/2+.5)*t,draw(){
     const img=imageOf({image:e.image});if(!img.complete||!img.naturalWidth)return;
-    const x=(e.x+.5-e.w/2)*t,y=(e.y+.5-e.h/2)*t+(options.wind===undefined?0:Math.sin(performance.now()/700+n*2)*(.035+options.wind*.05)*t);
-    if(listed)list('standing',(e.y-e.h/2+.5)*t,{key:'x:'+n+':'+e.image.slice(-40),x,y,w:e.w*t,h:e.h*t,picture:img});else g.drawImage(img,x,y,e.w*t,e.h*t);
+    /* A loose picture on the water rides it like a floating prop: it rises
+       and leans, the lean on a slower wave. No wind, no movement. */
+    const bob=floatBob(performance.now(),options.wind,n*2);
+    const x=(e.x+.5-e.w/2)*t,y=(e.y+.5-e.h/2)*t+bob.dy*t;
+    const pivot=[x+e.w*t/2,y+e.h*t*.72] as const;
+    if(listed)list('standing',(e.y-e.h/2+.5)*t,{key:'x:'+n+':'+e.image.slice(-40),x,y,w:e.w*t,h:e.h*t,picture:img,...bob.angle?{angle:bob.angle,pivot}:{}});
+    else if(bob.angle){g.save();g.translate(pivot[0],pivot[1]);g.rotate(bob.angle);g.drawImage(img,x-pivot[0],y-pivot[1],e.w*t,e.h*t);g.restore();}
+    else g.drawImage(img,x,y,e.w*t,e.h*t);
   }});
   for(const p of s.props??[]){
     const set=sets.get(p.tileset);if(!set||!seen(p.x,p.y,Math.max(6,p.w,p.h)))continue;
