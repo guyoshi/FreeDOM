@@ -1534,9 +1534,10 @@ export function simView(app:App):Node[]{
     }catch(e){app.message(e);}
     update();hud?.update();
   };
-  /** Picking a resident opens their card and leaves their routine (and the
-   * camera) alone; an important alert holds them looking for a few
-   * seconds. Quiet re-picks (an order just given) never re-hold. */
+  /** Picking a resident opens their card, leaves their routine alone and
+   * the camera follows them at once (moveCam reads focus.following); an
+   * important alert holds them looking for a few seconds. Quiet re-picks
+   * (an order just given) never re-hold. */
   const choose=(id:string,quiet=false)=>{
     spotMenu?.remove();spotMenu=undefined;bubble?.remove();bubble=undefined;
     const g=game!,important=!quiet&&(!!g.talkTo(id)?.important||!!g.request(id)||g.isSad(id));
@@ -2362,7 +2363,7 @@ export function simView(app:App):Node[]{
       night:{ready:()=>!paused&&game!.nightSkippable,running:()=>skipping,toggle:()=>void skipNight()},
       clock:()=>({day:game!.day,hour:game!.hour,date:game!.date?.label,dateHint:game!.date&&[game!.date.season?.name,'ano '+game!.date.year].filter(Boolean).join(', '),sky:doc.project.settings?.sky?({clear:isNight(game!.hour,doc.project.settings.sky)?(game!.fullMoon?'🌕':'🌙'):'☀️',cloudy:'☁️',rain:'🌧️',storm:'⛈️'})[game!.cloudy?'cloudy':game!.weather]:undefined}),
       zoom:by=>{const view=seeing();if(view)glideZoom(cam,view,game!.map,by>0?1.2:1/1.2);},
-      follow:{on:id=>game!.focus.following===id,toggle:id=>{game!.focus.toggleFollow(id);}},
+      follow:{on:id=>game!.focus.watching&&game!.focus.following===id,toggle:id=>{game!.focus.toggleFollow(id);}},
       menuSound:open=>sfx(open?'pop':'puff'),
       focus:id=>{const g=game!,who=g.characters().find(c=>c.id===id);if(!who)return;if(g.focus.following!==id)g.focus.exitFollow();
         lookAt(who.x,who.y);},

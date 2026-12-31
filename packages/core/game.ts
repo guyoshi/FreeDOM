@@ -1802,8 +1802,9 @@ export class Game{
     return {kind:'none',reason:'Nada para interagir aqui.'};
   }
   /** Selection, following and the brief holds: screen state, never saved.
-   * Picking a resident opens their card without stopping their routine;
-   * only a talk, the order mode or a clicked important alert holds them. */
+   * Picking a resident opens their card and the camera follows them,
+   * without stopping their routine; only a talk, the order mode or a
+   * clicked important alert holds them. */
   readonly focus=new ResidentFocus();
   /** Milliseconds of simulation time, the clock alert holds expire on. */
   private focusMs=0;

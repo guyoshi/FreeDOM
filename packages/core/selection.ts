@@ -1,8 +1,10 @@
 /** Picking a resident is not holding them.
  *
- * Selection (the open card) and following (the camera going along, card
- * hidden) are screen state: the resident keeps their routine. A resident is
- * only held still, looking at the player, for a reason: an open talk, the
+ * Selection (the open card) and following (the camera going along) are
+ * screen state: the resident keeps their routine. Picking a resident
+ * opens the card and the camera follows them at once; the follow button
+ * only hides the card, for watching the routine with no window over
+ * it. A resident is only held still, looking at the player, for a reason: an open talk, the
  * order mode aimed at them, or briefly when an important alert is clicked.
  * The alert hold always expires on its own, so nobody stands frozen for
  * days because their card was left open. */
@@ -15,18 +17,23 @@ export const ALERT_HOLD_SECONDS=4;
 export class ResidentFocus{
   /** Whose card is open; '' when nobody is picked. */
   card='';
-  /** Whose routine the camera follows, card hidden; '' when not following. */
+  /** Whose routine the camera follows; '' when not following. */
   following='';
+  /** Following with the card hidden (the follow button); picking a
+   * resident follows with the card open instead. */
+  watching=false;
   private heldId='';
   private heldReason:HoldReason|undefined;
   private heldUntil=0;
 
-  /** Clicking a resident only opens their card: they keep walking their
-   * routine and the camera stays where it is. An important alert holds
-   * them looking at the player for a few seconds, then lets go even with
-   * the card still open. Picking anyone ends following. */
+  /** Clicking a resident opens their card and the camera follows them
+   * right away, card still open; they keep walking their routine. An
+   * important alert holds them looking at the player for a few seconds,
+   * then lets go even with the card still open. Picking anyone moves the
+   * follow (and the card) to them. */
   select(id:string,opts:{important?:boolean;now?:number}={}){
-    this.following='';
+    this.following=id;
+    this.watching=false;
     this.card=id;
     if(this.heldReason==='alert')this.clearHold();
     if(opts.important&&id)this.hold(id,'alert',opts.now);
@@ -36,23 +43,29 @@ export class ResidentFocus{
   closeCard(){
     this.card='';
     this.following='';
+    this.watching=false;
     if(this.heldReason==='alert')this.clearHold();
   }
-  /** Follow mode: the camera goes along and the card hides, so the routine
-   * can be watched with no window over it. Toggling again brings it back. */
+  /** Watch mode (the follow button): the camera already follows whoever
+   * was picked, so this only hides the card, to watch the routine with
+   * no window over it. Toggling again brings the card back; the camera
+   * keeps following either way. */
   toggleFollow(id:string){
     if(!id)return;
-    if(this.following===id){this.following='';return;}
+    if(this.watching&&this.following===id){this.watching=false;return;}
     this.card=id;
     this.following=id;
+    this.watching=true;
     if(this.heldReason==='alert')this.clearHold();
   }
-  get cardVisible(){return !!this.card&&this.following!==this.card;}
-  /** Leaving follow mode (Esc, dragging the camera, clicking the resident):
-   * the card comes back. Returns whether follow mode was on. */
+  get cardVisible(){return !!this.card&&!this.watching;}
+  /** Leaving the follow (dragging or panning the camera by hand): the
+   * camera is the player's again and the card, if hidden, comes back.
+   * Returns whether a follow was on. */
   exitFollow():boolean{
     if(!this.following)return false;
     this.following='';
+    this.watching=false;
     return true;
   }
   /** Hold a resident still for a reason. Only an alert hold carries a

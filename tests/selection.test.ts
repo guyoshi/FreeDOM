@@ -17,6 +17,9 @@ test('selecting a resident opens the card without holding them: the routine goes
   g.select('ana');
   assert.equal(g.focus.card,'ana');
   assert.equal(g.focus.cardVisible,true);
+  // Picking her also puts the camera on her, card still open.
+  assert.equal(g.focus.following,'ana');
+  assert.equal(g.focus.watching,false);
   assert.equal(g.attending,null);
   assert.equal(g.sim.held.size,0);
   ticks(g,30);
@@ -71,31 +74,37 @@ test('an important alert holds briefly on click, then expires with the card stil
   assert.deepEqual(g.actorCell('ana'),{x:6,y:2});
 });
 
-test('follow mode hides the card; Esc, dragging or clicking the resident brings it back',()=>{
+test('picking follows with the card open; the follow button only hides the card',()=>{
   const f=new ResidentFocus();
+  // Clicking a resident: card opens and the camera follows at once.
   f.select('ana');
+  assert.equal(f.following,'ana');
+  assert.equal(f.cardVisible,true);
+  // The follow button hides the card to watch the routine; still following.
   f.toggleFollow('ana');
   assert.equal(f.following,'ana');
+  assert.equal(f.watching,true);
   assert.equal(f.cardVisible,false);
-  // Esc and dragging the camera both leave through exitFollow.
+  // Toggling again brings the card back, camera still following.
+  f.toggleFollow('ana');
+  assert.equal(f.following,'ana');
+  assert.equal(f.cardVisible,true);
+  // Dragging or panning the camera by hand leaves the follow, card stays.
   assert.equal(f.exitFollow(),true);
+  assert.equal(f.following,'');
   assert.equal(f.cardVisible,true);
   assert.equal(f.exitFollow(),false);
+  // Clicking the resident being watched brings the card back, still following.
   f.toggleFollow('ana');
-  // Clicking the resident being followed leaves follow mode, card back.
+  assert.equal(f.cardVisible,false);
   f.select('ana');
-  assert.equal(f.following,'');
+  assert.equal(f.following,'ana');
   assert.equal(f.cardVisible,true);
-  // Picking another resident ends following too.
+  // Picking another resident moves card and follow to them.
   f.toggleFollow('ana');
   f.select('bia');
-  assert.equal(f.following,'');
+  assert.equal(f.following,'bia');
   assert.equal(f.card,'bia');
-  assert.equal(f.cardVisible,true);
-  // Toggling follow off on the card itself also brings the card back.
-  f.toggleFollow('bia');
-  assert.equal(f.cardVisible,false);
-  f.toggleFollow('bia');
   assert.equal(f.cardVisible,true);
 });
 
