@@ -1,12 +1,15 @@
 /** Loading screen of the game: a boat sails to the island as the preload
  *  advances, so its place on the route is the real share already done and
- *  only `finish()` docks it at 100%. Everything the game draws or plays is
- *  fetched and decoded behind it before play starts. The art is the game's
- *  own (`settings.loading`, in its media folder) with the title's logo; a
- *  game without it, or a file that fails, gets a drawn sea, island and boat
- *  and is never held outside. The FreeDOM opening screen is another screen
- *  (packages/brand/boot.ts) and does not change. */
-import {loadingMessage,loadingProgress,LOADING_REVEAL_EVENT,WHITE_FADE_MS} from '../core/loading.ts';
+ *  only `finish()` docks it at 100%, and it is entered and left through a
+ *  smooth white veil. In the middle of the screen a tip of the game, drawn
+ *  at random and swapped every few seconds — never a stage label.
+ *  Everything the game draws or plays is fetched and decoded behind it
+ *  before play starts. The art and the tips are the game's own
+ *  (`settings.loading`, art in its media folder) with the title's logo; a
+ *  game without them, or a file that fails, gets a drawn sea, island and
+ *  boat, the default tips, and is never held outside. The FreeDOM opening
+ *  screen is another screen (packages/brand/boot.ts) and does not change. */
+import {loadingMessage,loadingPercent,loadingProgress,loadingStep,loadingTips,pickLoadingTip,LOADING_REVEAL_EVENT,WHITE_FADE_MS} from '../core/loading.ts';
 import type {Project} from '../core/model.ts';
 import {houseArtReady} from '../runtime-phaser/house-art.ts';
 import {setMediaGame,mediaUrl} from '../runtime-phaser/game-media.ts';
@@ -17,6 +20,8 @@ import './preload.css';
 
 /** A file that never answers cannot hold the player outside the game. */
 const PATIENCE=15000;
+/** How long one tip stays up before another is drawn, if loading drags on. */
+const TIP_MS=4000;
 type LoadingProject=Pick<Project,'id'|'title'|'settings'>;
 type Art='boat'|'terrain'|'palm'|'tree'|'shell';
 /* The scene the preview was composed in; it is scaled to the window and the
@@ -42,6 +47,9 @@ export function showLoading(project?:LoadingProject){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches||!playerPrefs().motion;
   const art:Partial<Record<Art,HTMLImageElement>>={},asked:Partial<Record<Art,string>>={};
   let target=0,shown=0,done=false,failed=false,gone=false,finishedAt=0,last=performance.now(),said='',counted=-1;
+  /* One tip drawn as the screen goes up; the project may bring its own list
+     late (the player reads its file behind the screen), like the art. */
+  let tips=loadingTips(project?.settings?.loading?.tips),tip=pickLoadingTip(tips),tipAt=last;
   const picture=(src:string)=>src.startsWith('data:')?src:mediaUrl(src);
   /** The project may only be known after the screen is up (the player reads
       its file behind it), so logo and art can arrive late and just appear. */
@@ -54,6 +62,10 @@ export function showLoading(project?:LoadingProject){
     if(logoSrc){const img=document.createElement('img');img.alt=name;img.onerror=wordmark;
       img.src=picture(logoSrc);logo.replaceChildren(img);}
     else if(name)wordmark();
+    if(next.settings?.loading?.tips){
+      tips=loadingTips(next.settings.loading.tips);
+      if(!tips.includes(tip)){tip=pickLoadingTip(tips,tip);tipAt=performance.now();}
+    }
     for(const key of ['boat','terrain','palm','tree','shell'] as Art[]){
       const src=next.settings?.loading?.[key];
       if(!src||asked[key]===src)continue;
@@ -155,14 +167,17 @@ export function showLoading(project?:LoadingProject){
   };
   const loop=(now:number)=>{
     if(!root.isConnected)return;
-    const dt=Math.min(100,now-last);last=now;
-    if(!reduced&&shown!==target){
-      shown+=(target-shown)*Math.min(1,dt/160);
-      if(Math.abs(target-shown)<.001)shown=target;}
+    /* The glide holds the frame time between 0 and 100ms and the boat
+       between the start and its target: a frame stamped earlier than the
+       last one can no longer sail it backwards into a negative percentage. */
+    const dt=now-last;last=now;
+    shown=reduced?target:loadingStep(shown,target,dt);
     draw(now);
     if(!failed){
-      const at=done&&shown>=1?1:Math.min(shown,.99),text=loadingMessage(at),count=Math.floor(at*100);
-      if(text!==said){said=text;message.textContent=text;}
+      if(!done&&now-tipAt>=TIP_MS){tip=pickLoadingTip(tips,tip);tipAt=now;}
+      const at=done&&shown>=1?1:loadingProgress(shown),text=loadingMessage(at,tip),count=loadingPercent(shown,done);
+      if(text!==said){said=text;message.textContent=text;
+        message.classList.remove('tip-in');void message.offsetWidth;message.classList.add('tip-in');}
       if(count!==counted){counted=count;percent.textContent=count+'%';}}
     /* Arrived and read, then the same fade out as always. */
     if(done&&shown>=1&&now-finishedAt>350)hide();

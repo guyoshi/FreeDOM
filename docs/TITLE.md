@@ -127,13 +127,20 @@ suave, antes e depois. A cena anterior desvanece para o branco, o barco
 surge dele; na chegada, a tela volta ao branco e só então a cena seguinte
 (título ou jogo) é revelada a partir do branco. Movimento reduzido pula o
 branco. A transparência de vidro dos menus vale também para o menu Construir e
-seus painéis, não só para as janelas do HUD e o título. Um barco navega pelo mar animado até a ilha e o lugar
-dele na rota é a porcentagem real do carregamento: as artes, os cenários, os
-moradores e os últimos ajustes, até o "Chegamos à ilha!" dos 100%, que só
-vem quando o jogo atrás da tela está pronto de verdade. No alto vai o mesmo
-logo do título (`settings.title.logo`); sem logo, o nome do jogo. Com
-movimento reduzido (opção do jogador ou do sistema), o barco avança com o
-progresso sem balanço, ondas paradas e sem deslize.
+seus painéis, não só para as janelas do HUD e o título. Um barco navega pelo
+mar animado até a ilha e o lugar dele na rota é a porcentagem real do
+carregamento, até o "Chegamos à ilha!" dos 100%, que só vem quando o jogo
+atrás da tela está pronto de verdade. A porcentagem exibida fica sempre
+entre 0% e 100% e o barco nunca anda para trás: o tempo de cada quadro é
+segurado entre 0 e 100ms, então um quadro com carimbo anterior ao último
+não empurra o barco para antes do começo (era daí que saíam porcentagens
+negativas). No meio da tela, em vez de rótulo de etapa ("carregando as
+artes" e afins), vai uma dica engraçadinha do jogo, sorteada a cada
+carregamento e trocada a cada 4 segundos se demorar, nunca a mesma duas
+vezes seguidas. No alto vai o mesmo logo do título (`settings.title.logo`);
+sem logo, o nome do jogo. Com movimento reduzido (opção do jogador ou do
+sistema), o barco avança com o progresso sem balanço, ondas paradas e sem
+deslize.
 
 A arte é do jogo, na pasta dele — nunca em `public/` da engine. Sem
 configuração, ou com arquivo faltando, mar, ilha e barco são desenhados de
@@ -152,6 +159,11 @@ reserva e nada trava:
 Os caminhos são relativos a `Projects/<id>/media/` (data URL também serve) e
 cada arte é opcional por si. `terrain` é o atlas de tiles de 48px de onde a
 tela recorta o mar (linhas a partir de y=480), a areia (y=192) e a grama
-(y=48). A abertura da FreeDOM (`packages/brand/boot.ts`) é outra tela e não
-muda. Lógica das faixas e do teto de 99%: `packages/core/loading.ts`; tela:
-`packages/studio/preload.ts` + `preload.css`; testes: `tests/loading.test.ts`.
+(y=48). As dicas também são do jogo, no mesmo lugar da arte dele:
+`"tips": ["...", "..."]` dentro de `settings.loading` troca a lista inteira
+(até 100 frases); sem `tips`, valem as 20 dicas padrão do jogo da ilha em
+`packages/core/loading.ts`. A abertura da FreeDOM (`packages/brand/boot.ts`)
+é outra tela e não muda. Lógica do teto de 99%, do deslize do barco, da
+porcentagem exibida e do sorteio das dicas: `packages/core/loading.ts`;
+tela: `packages/studio/preload.ts` + `preload.css`; testes:
+`tests/loading.test.ts`.

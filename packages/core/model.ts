@@ -184,13 +184,17 @@ export const projectSettingsSchema=z.strictObject({
       (art/loading/boat.png) or a data URL; any of them absent, or a file
       that fails, falls back to a drawn sea, island and boat and never
       blocks. `terrain` is the tile atlas the sea, sand and grass are cut
-      from. The logo is the title's own (`title.logo`), the name its reserve. */
+      from. The logo is the title's own (`title.logo`), the name its reserve.
+      `tips` are the game's own lines for the middle of the screen, drawn at
+      random while it loads; absent, the island game's defaults show
+      (packages/core/loading.ts). */
   loading:z.strictObject({
     boat:z.string().min(1).max(2000000).optional(),
     terrain:z.string().min(1).max(2000000).optional(),
     palm:z.string().min(1).max(2000000).optional(),
     tree:z.string().min(1).max(2000000).optional(),
-    shell:z.string().min(1).max(2000000).optional()}).optional()
+    shell:z.string().min(1).max(2000000).optional(),
+    tips:z.array(z.string().trim().min(1).max(240)).min(1).max(100).optional()}).optional()
 });
 export const projectMetadataSchema=z.strictObject({
   author:z.string().max(120).default(''),version:z.string().max(40).default('0.1.0'),description:z.string().max(500).default('')
