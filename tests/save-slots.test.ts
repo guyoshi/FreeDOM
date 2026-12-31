@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {SaveStore,memoryAdapter,type SyncStorage} from '../packages/studio/save-store.ts';
-import {SaveSlots,AutosaveScheduler,metaFromGame,dayHour,playTime,savedDate,
+import {SaveSlots,AutosaveScheduler,cleanIslandName,metaFromGame,dayHour,playTime,savedDate,
   AUTOSAVE_INTERVAL_MS} from '../packages/studio/save-slots.ts';
 
 const syncStorage=(seed:Record<string,string>={}):SyncStorage&{data:Map<string,string>}=>{
@@ -166,7 +166,11 @@ test('the screens follow the mockup and reuse the glass menus',()=>{
     assert.ok(title.includes(`'${text}'`),text+' on the title');
   for(const text of ['Continuar','Salvar','Carregar','Configurações'])
     assert.ok(menus.includes(`'${text}'`),text+' in the pause');
-  assert.match(sim,/Todas as ilhas estão ocupadas/,'full islands warn instead of overwriting');
+  assert.match(screen,/Todas as ilhas estão ocupadas/,'full islands warn instead of overwriting');
+  for(const text of ['Novo jogo','Nome da ilha','Começar'])
+    assert.ok(screen.includes(text),text+' on the new game screen');
+  assert.match(sim,/openSaveScreen\('new','title'\)/,'Novo jogo opens the squares');
+  assert.doesNotMatch(sim,/newIsland\(free/,'no direct start on the first free island');
   assert.match(sim,/Voltar ao início\?/,'leaving asks first');
   assert.match(sim,/await slotsReady; \/\* saves open and migrate behind this screen \*\//,
     'async opening hides behind the loading screen');
@@ -201,4 +205,22 @@ test('loading a slot restores identity and clears transient pause state before r
   assert.match(load,/game=next;restoreEventState\(saved.events\);selected=next.playerId;target='';/);
   assert.match(load,/menuPaused=false;timePaused=false;paused=false;/);
   assert.ok(load.indexOf('paused=false;')<load.indexOf('app.render()'));
+});
+
+test('new game names the free island and the name rides every card',async()=>{
+  const slots=new SaveSlots(new SaveStore(memoryAdapter()),'base');
+  await slots.open(syncStorage());
+  await slots.write(0,'auto',game(3),card(3),{manual:false});
+  assert.equal(cleanIslandName('   '),'','blank is no name');
+  assert.equal(cleanIslandName('  Ilha   das  Patinhas  '),'Ilha das Patinhas');
+  assert.equal(cleanIslandName('x'.repeat(40)).length,24,'short limit');
+  await assert.rejects(slots.setIslandName(1,'   '),/nome/);
+  await assert.rejects(slots.setIslandName(0,'Outra'),/já tem uma partida/,
+    'occupied island is never renamed or overwritten');
+  assert.equal(await slots.setIslandName(1,'  Ilha das Patinhas '),'Ilha das Patinhas');
+  assert.equal(slots.islands()[1].name,'Ilha das Patinhas','card shows the name');
+  const written=await slots.write(1,'auto',game(1),card(1),{manual:false});
+  assert.equal(written.name,'Ilha das Patinhas','envelope carries the name');
+  assert.equal(slots.lastPlayed()?.name,'Ilha das Patinhas','Continuar shows it');
+  await assert.rejects(slots.setIslandName(1,'Trocar'),/já tem uma partida/);
 });

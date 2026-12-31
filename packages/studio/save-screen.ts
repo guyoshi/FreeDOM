@@ -7,7 +7,7 @@
 import {h} from './dom.ts';
 import {icon} from '../runtime-phaser/ui-kit.ts';
 import {applyMenuQuality} from '../runtime-phaser/prefs.ts';
-import {dayHour,playTime,savedDate,slotLabel,SLOT_KINDS,
+import {cleanIslandName,dayHour,ISLAND_NAME_MAX,playTime,savedDate,slotLabel,SLOT_KINDS,
   type IslandView, type SaveSlots, type SlotKind, type SlotMeta} from './save-slots.ts';
 import './save-screen.css';
 
@@ -15,14 +15,14 @@ export type CurrentIsland={island:number;name:string;day:number;hour:number;
   residents:number;playMs:number;thumb?:string};
 export type SaveScreenHost={
   slots:SaveSlots;
-  mode:'load'|'save';
+  mode:'load'|'save'|'new';
   /** Playing right now: loading asks before discarding unsaved changes. */
   inGame?:boolean;
   hasUnsavedChanges?:()=>boolean;
   current?:CurrentIsland;
   onLoad:(island:number,kind:SlotKind)=>void;
   onSaveManual?:(kind:SlotKind)=>Promise<boolean>;
-  onNewIsland?:(island:number)=>void;
+  onNewIsland?:(island:number,name:string)=>void;
   onClose:()=>void;
 };
 
@@ -74,14 +74,24 @@ export function mountSaveToast(parent:HTMLElement){
 
 export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
   const root=h('div',{className:'gh save-screen'});
-  let selected=host.mode==='save'&&host.current?host.current.island:host.slots.lastIsland;
+  let mode=host.mode;
+  /* Novo jogo starts on the first free square, lit; occupied squares stay
+     visible but cannot be picked, so a partida is never overwritten. */
+  let selected=mode==='save'&&host.current?host.current.island
+    :mode==='new'?host.slots.freeIsland()??host.slots.lastIsland
+    :host.slots.lastIsland;
   let busy=false;
+  let islandName=host.slots.islandName(selected);
+  let nameTouched=false;
 
   const islandCard=(view:IslandView)=>{
     const newest=view.newest;
     const card=h('button',{type:'button',
       className:'save-island'+(view.island===selected?' selected':'')+(view.empty?' empty':''),
-      onclick:()=>{selected=view.island;render();}},
+      disabled:mode==='new'&&!view.empty,
+      onclick:()=>{selected=view.island;
+        if(mode==='new'&&!nameTouched)islandName=host.slots.islandName(selected);
+        render();}},
       thumb(newest,'save-island-thumb'),
       view.lastPlayed?h('span',{className:'save-badge'},'Última partida'):null,
       h('span',{className:'save-island-info'},
@@ -135,9 +145,9 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
   const render=()=>{
     const islands=host.slots.islands();
     const view=islands[selected];
-    const saving=host.mode==='save';
+    const saving=mode==='save',creating=mode==='new';
     const head=h('div',{className:'gh-head'},
-      h('div',{className:'gh-title'},saving?'Salvar jogo':'Carregar jogo'),
+      h('div',{className:'gh-title'},saving?'Salvar jogo':creating?'Novo jogo':'Carregar jogo'),
       h('button',{type:'button',className:'gh-x',title:'Voltar',onclick:host.onClose},icon('close',22)));
     const body:Node[]=[head];
     if(saving&&host.current){
@@ -153,10 +163,35 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
         ...SLOT_KINDS.map(kind=>slotRow(islands[current.island],kind))));
     }else{
       body.push(h('div',{className:'save-islands'},...islands.map(islandCard)));
-      if(view.empty){
+      if(creating){
+        if(view.empty){
+          const start=h('button',{type:'button',className:'gh-pill yellow save-create',
+            onclick:()=>{const clean=cleanIslandName(islandName);
+              if(clean)host.onNewIsland?.(selected,clean);}},
+            icon('play',20),'Começar') as HTMLButtonElement;
+          const sync=()=>{start.disabled=!host.onNewIsland||!cleanIslandName(islandName);};
+          const input=h('input',{type:'text',className:'save-island-name',
+            value:islandName,maxLength:ISLAND_NAME_MAX,ariaLabel:'Nome da ilha',
+            placeholder:'Nome da ilha',
+            oninput:e=>{islandName=(e.target as HTMLInputElement).value;
+              nameTouched=true;sync();},
+            onkeydown:e=>{if(e.key==='Enter'&&!start.disabled)start.click();}});
+          sync();
+          body.push(h('label',{className:'save-name-field'},
+            h('span',{},'Nome da ilha'),input));
+          body.push(start);
+        }else{
+          body.push(h('div',{className:'save-subhead'},
+            h('h3',{},'Todas as ilhas estão ocupadas')));
+        }
+      }else if(view.empty){
         body.push(h('div',{className:'save-subhead'},h('h3',{},'Espaço livre')));
         const create=h('button',{type:'button',className:'gh-pill yellow save-create',
-          onclick:()=>host.onNewIsland?.(view.island)},icon('play',20),'Criar nova ilha');
+          onclick:()=>{mode='new';selected=view.island;
+            islandName=host.slots.islandName(selected);nameTouched=false;render();
+            root.querySelector<HTMLInputElement>('.save-island-name')
+              ?.focus({preventScroll:true});}},
+          icon('play',20),'Criar nova ilha');
         if(!host.onNewIsland)create.disabled=true;
         body.push(create);
       }else{
@@ -170,7 +205,7 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
       h('button',{type:'button',className:'gh-pill save-back',onclick:host.onClose},
         icon('left',18),'Voltar')));
     const box=h('div',{className:'gh-window save-window',role:'dialog',
-      ariaLabel:saving?'Salvar jogo':'Carregar jogo'},...body);
+      ariaLabel:saving?'Salvar jogo':creating?'Novo jogo':'Carregar jogo'},...body);
     root.replaceChildren(box);
     applyMenuQuality(root);
   };
@@ -179,7 +214,9 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
       e.stopPropagation();host.onClose();}
   });
   parent.append(root);render();
-  root.querySelector<HTMLButtonElement>('.save-island.selected,.save-action:not(:disabled)')
+  if(mode==='new')root.querySelector<HTMLInputElement>('.save-island-name')
+    ?.focus({preventScroll:true});
+  else root.querySelector<HTMLButtonElement>('.save-island.selected,.save-action:not(:disabled)')
     ?.focus({preventScroll:true});
   return {root,refresh:render,dispose:()=>root.remove()};
 }

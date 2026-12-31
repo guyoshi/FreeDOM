@@ -12,6 +12,11 @@ export const ISLANDS=3;
 export type SlotKind='auto'|'manual1'|'manual2';
 export const SLOT_KINDS:SlotKind[]=['auto','manual1','manual2'];
 export const slotLabel=(kind:SlotKind)=>kind==='auto'?'Salvamento automático':kind==='manual1'?'Manual 1':'Manual 2';
+/** The name a new island starts with: trimmed, single-spaced, short.
+ *  Empty after trimming is no name at all. */
+export const ISLAND_NAME_MAX=24;
+export const cleanIslandName=(name:string)=>
+  name.trim().replace(/\s+/g,' ').slice(0,ISLAND_NAME_MAX).trim();
 
 /** What a slot card shows. `game` is the raw GameSave JSON, kept opaque
  *  here so this layer never needs to know the game's insides. */
@@ -116,6 +121,19 @@ export class SaveSlots{
   }
   hasSave(){return this.cache.size>0;}
   freeIsland(){return this.islands().find(i=>i.empty)?.island;}
+
+  /** Name a free island before its first partida starts, so the cards,
+   *  Continuar and every envelope written later carry the chosen name.
+   *  An occupied island keeps its name: this never renames a partida. */
+  async setIslandName(island:number,name:string){
+    const clean=cleanIslandName(name);
+    if(!clean)throw Error('Dê um nome para a ilha.');
+    if(!this.islands()[island]?.empty)throw Error('Essa ilha já tem uma partida.');
+    this.meta.names[island]=clean;
+    this.meta.playMs[island]=0;
+    await this.writeMeta();
+    return clean;
+  }
 
   private async writeMeta(){
     await this.store.put(this.metaKey(),JSON.stringify(this.meta),{json:true});

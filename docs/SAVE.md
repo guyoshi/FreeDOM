@@ -3,11 +3,17 @@
 Três ilhas independentes. Cada ilha tem três slots: **Salvamento
 automático** (protegido), **Manual 1** e **Manual 2**. O automático nunca é
 sobrescrito à mão e os manuais nunca são sobrescritos pelo jogo. Novo jogo
-só ocupa uma ilha livre; com as três ocupadas, o título avisa em vez de
-apagar alguma coisa.
+só ocupa uma ilha livre; com as três ocupadas, nenhuma pode ser escolhida
+em vez de apagar alguma coisa.
 
 - **Título:** Continuar (última partida, com nome da ilha e dia/hora
   embaixo), Carregar jogo, Novo jogo, Opções.
+- **Novo jogo:** os três quadrados de save; o livre escolhido fica aceso,
+  os ocupados aparecem mas não podem ser escolhidos. Embaixo, o campo
+  Nome da ilha (preenchido com Ilha 1/2/3, editável, até 24 caracteres,
+  vazio não começa) e o botão Começar. O nome escolhido fica nos cartões,
+  no Continuar e em todo save daquela ilha. O "Criar nova ilha" de um
+  espaço livre no Carregar passa pela mesma tela.
 - **Carregar:** cartões das três ilhas (miniatura, nome, dia/hora,
   moradores, selo "Última partida") e, embaixo, os três slots da ilha
   selecionada com prévia, dia/hora, moradores, data real e botão Carregar.

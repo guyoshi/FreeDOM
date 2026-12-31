@@ -49,6 +49,14 @@
 .save-footer{display:flex;justify-content:flex-start}
 .gh .save-back{padding:7px 14px;font-size:13px}
 .gh .save-create{align-self:flex-start;padding:11px 22px;font-size:17px}
+.gh .save-create:disabled{opacity:.45}
+.gh button.save-island:disabled{opacity:.55;cursor:default}
+.save-name-field{display:grid;gap:6px;max-width:420px}
+.save-name-field span{font:600 15px Fredoka,sans-serif}
+.gh input.save-island-name{padding:11px 14px;border:2px solid var(--gk-ink);
+  border-radius:13px;background:rgba(255,255,255,.78);color:inherit;
+  font:600 17px Fredoka,sans-serif;outline:none}
+.gh input.save-island-name:focus{box-shadow:0 0 0 3px var(--gk-accent)}
 
 /* Confirmation over the save screen (or the pause, or the title). */
 .gh.save-confirm{position:absolute;inset:0;z-index:95;pointer-events:auto;display:grid;

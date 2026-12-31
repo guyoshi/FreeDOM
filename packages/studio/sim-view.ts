@@ -291,7 +291,7 @@ export function simView(app:App):Node[]{
     else if(back==='game'){menuPaused=false;paused=timePaused;loopRef.start?.();}
   };
   const startWithLoadingRef:{current?:()=>Promise<void>}={};
-  const openSaveScreen=async(mode:'load'|'save',back:'pause'|'game'|'title')=>{
+  const openSaveScreen=async(mode:'load'|'save'|'new',back:'pause'|'game'|'title')=>{
     if(!saveParent||opening||loading)return;
     opening=true;
     if(back!=='title'){menuPaused=true;paused=true;loopRef.start?.();}
@@ -309,20 +309,24 @@ export function simView(app:App):Node[]{
         if(ok){scheduler.settled();saveToast?.show('manual');}
         else saveToast?.show('error');
         return ok;},
-      onNewIsland:island=>{void newIsland(island,back);},
+      onNewIsland:(island,name)=>{void newIsland(island,name,back);},
       onClose:()=>{if(!loading&&!writing)closeSaveScreen(back);}});
     }catch(e){app.message(e);closeSaveScreen(back);}
     finally{opening=false;}
   };
-  const newIsland=async(island:number,back:'pause'|'game'|'title')=>{
+  const newIsland=async(island:number,name:string,back:'pause'|'game'|'title')=>{
     const slots=await slotsReady;
     if(!slots.islands()[island].empty)return;
-    if(slots.hasSave()){
+    /* The square and the name were chosen on the Novo jogo screen; only
+       discarding unsaved changes of the partida in progress still asks. */
+    if(back!=='title'&&scheduler.hasUnsavedChanges){
       const ok=await confirmDialog(saveParent!,{title:'Nova ilha',
-        text:'Uma nova partida ocupará o espaço livre, sem alterar as outras ilhas.',
+        text:'Mudanças ainda não salvas da partida atual serão descartadas.',
         confirm:'Criar'});
       if(!ok)return;
     }
+    try{await slots.setIslandName(island,name);}
+    catch(e){app.message(e);return;}
     saveScreen?.dispose();saveScreen=undefined;
     activeIsland=island;basePlayMs=0;activePlayMs=0;scheduler.settled();
     if(back==='title'){sfx('start');void startWithLoadingRef.current?.();}
@@ -2033,19 +2037,9 @@ export function simView(app:App):Node[]{
         await loadSlot(last.island,last.kind);
       })();},
       onLoad:()=>{void openSaveScreen('load','title');},
-      /* Novo jogo only ever takes a free island; with all three occupied
-         it says so and offers the islands instead of overwriting. */
-      onNew:()=>{void (async()=>{
-        const slots=await slotsReady,free=slots.freeIsland();
-        if(free===undefined){
-          const see=await confirmDialog(viewport,{title:'Todas as ilhas estão ocupadas',
-            text:'Carregue uma das ilhas para continuar jogando nela.',
-            confirm:'Ver ilhas'});
-          if(see)void openSaveScreen('load','title');
-          return;
-        }
-        await newIsland(free,'title');
-      })();},
+      /* Novo jogo opens the squares: pick a free island, name it, then
+         Começar. Occupied islands show but cannot be picked. */
+      onNew:()=>{void openSaveScreen('new','title');},
       onOptions:host=>{const close=()=>{host.hidden=true;host.replaceChildren();};
         const draw=()=>host.replaceChildren(settingsWindow(close,draw,'',()=>host.replaceChildren(keysWindow(draw,draw,()=>{}))));
         draw();}});
