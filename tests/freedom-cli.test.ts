@@ -63,11 +63,29 @@ test('sem sessão: inspect e screenshot explicam em vez de abrir nada',async ()=
 });
 
 test('o que é de fase seguinte responde NOT_YET, não finge que rodou',async ()=>{
-  for(const sub of ['record','replay','test']){
+  for(const sub of ['record','test']){
     const r=await run(['agent',sub,'--json']);
     assert.equal(r.exit,EXIT.NOT_YET,sub);
-    assert.match((JSON.parse(r.text) as {error:{message:string}}).error.message,/fase 3/);
+    assert.match((JSON.parse(r.text) as {error:{message:string}}).error.message,/--record|fase 5/);
   }
+});
+
+test('fase 3: step e replay acusam uso errado antes de abrir sessão',async ()=>{
+  isolated();
+  assert.equal((await run(['agent','step'])).exit,EXIT.NO_SESSION,'sem número, step vale 1 e a falta é a sessão');
+  assert.equal((await run(['agent','step','0'])).exit,EXIT.USAGE);
+  assert.equal((await run(['agent','step','muitos'])).exit,EXIT.USAGE);
+  assert.equal((await run(['agent','replay'])).exit,EXIT.USAGE);
+  const missing=await run(['agent','replay','nao/existe','--json']);
+  assert.equal(missing.exit,EXIT.PROJECT_NOT_FOUND);
+  /* Manifest que não é gravação do agente. */
+  const wrong=join(isolated(),'manifest.json');
+  writeFileSync(wrong,'{"kind":"outra-coisa"}');
+  const notOurs=await run(['agent','replay',wrong,'--json']);
+  assert.equal(notOurs.exit,EXIT.USAGE);
+  const help=(await run(['--help'])).text;
+  for(const word of ['agent step','agent replay','--deterministic','--record'])
+    assert.ok(help.includes(word),word+' precisa estar na ajuda');
 });
 
 test('uso errado: comando e opção desconhecidos saem com USAGE',async ()=>{

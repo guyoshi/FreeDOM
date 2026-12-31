@@ -20,7 +20,7 @@ import {validateWorkspace,inspectWorkspace} from '../packages/core/authoring.ts'
 export const CLI_VERSION=1;
 const HERE=dirname(fileURLToPath(import.meta.url));
 
-export const EXIT={OK:0,INTERNAL:1,USAGE:2,PROJECT_NOT_FOUND:3,INVALID_PROJECT:3,NO_CHROMIUM:4,NO_SESSION:5,START_FAILED:6,NOT_YET:7,AMBIGUOUS:8,NOT_READY:9,TIMEOUT:10,NOT_FOUND:11} as const;
+export const EXIT={OK:0,INTERNAL:1,USAGE:2,PROJECT_NOT_FOUND:3,INVALID_PROJECT:3,NO_CHROMIUM:4,NO_SESSION:5,START_FAILED:6,NOT_YET:7,AMBIGUOUS:8,NOT_READY:9,TIMEOUT:10,NOT_FOUND:11,NO_TEST_MODE:12,REPLAY_DIFF:13} as const;
 export type CodeName=keyof typeof EXIT;
 export class CliError extends Error{
   readonly code:CodeName;
@@ -62,21 +62,32 @@ Sessão de jogo (Chromium isolado, sem tocar nos saves do jogador)
       Toque de tela (precisa de sessão com --touch; sem isso, vira clique).
   agent wait --for ready|title|playing|dialog|no-dialog|text:<trecho>|sel:<css>|log>=N [--timeout ms] [--id <id>]
       Espera uma condição de verdade (não um tempo fixo); estourou o tempo, sai com TIMEOUT.
+  agent key <tecla> --down | --up [--id <id>]
+      Segura ou solta uma tecla (para andar em modo de teste, entre um step e outro).
+  agent step <N> [--id <id>]
+      Avança N turnos do jogo na hora (sessão com --deterministic); devolve o hash do estado.
+  agent replay <pasta|manifest.json>
+      Repete uma gravação (sessão nova, mesma semente e modo de teste) e compara o hash do
+      estado em cada checkpoint; diferença sai com REPLAY_DIFF.
   agent stop [--id <id>]         Fecha a sessão (todas, se não disser o id) e o servidor.
+      Com --record <pasta> no start: ao fechar, gravam-se video.webm, trace.zip, events.jsonl
+      e manifest.json (linha do tempo das ações, checkpoints, erros; sem áudio).
 
 Ainda não existe (próximas fases do plano)
-  agent record | agent replay | agent test     (fase 3: gravação, replay e cenários)
+  agent record                    (a gravação liga no start com --record <pasta>)
+  agent test                      (fase 5: cenários do jogo)
 
 Opções gerais
   --json        saída em JSON (para máquinas), também nos erros
   --help        esta ajuda (ou a do comando: freedom agent --help)
 Códigos de saída: 0 ok, 2 uso errado, 3 projeto, 4 sem Chromium, 5 sem sessão,
   6 a sessão não abriu, 7 ainda não existe (fase seguinte), 8 mais de uma sessão aberta,
-  10 tempo esgotado na espera, 11 botão/texto não achado na tela.
+  10 tempo esgotado na espera, 11 botão/texto não achado na tela, 12 sessão fora do modo
+  de teste, 13 o replay divergiu do gravado.
 `;
 
-const FLAG_KEYS=['project','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','steps'];
-const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch'];
+const FLAG_KEYS=['project','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','steps','seed','record'];
+const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch','deterministic','down','up'];
 
 export type Parsed={words:string[];flags:Set<string>;values:Map<string,string>};
 export function parseArgs(args:string[]):Parsed{
@@ -90,6 +101,9 @@ export function parseArgs(args:string[]):Parsed{
     else if(a==='--software')flags.add('software');
     else if(a==='--no-browser')flags.add('no-browser');
     else if(a==='--touch')flags.add('touch');
+    else if(a==='--deterministic')flags.add('deterministic');
+    else if(a==='--down')flags.add('down');
+    else if(a==='--up')flags.add('up');
     else if(a.startsWith('--')){
       const [key,many]=a.slice(2).split('=',2);
       if(BOOL_KEYS.includes(key))flags.add(key);
@@ -182,10 +196,26 @@ async function startAgent(p:Parsed){
   while(controlPort===vitePort)controlPort=await freePort();
   const id=newSessionId();
   const engineVersion=(JSON.parse(readFileSync(join(ROOT,'package.json'),'utf8')) as {version?:string}).version??'?';
+  /* Fase 3: semente do sorteio, modo de teste (o tempo só anda por step) e gravação. */
+  const deterministic=p.flags.has('deterministic');
+  const seedRaw=p.values.get('seed');
+  if(seedRaw!==undefined&&!Number.isFinite(Number(seedRaw)))throw new CliError('USAGE','--seed pede um número inteiro.');
+  const seed=seedRaw!==undefined?Math.floor(Number(seedRaw)):(deterministic?1:null);
+  const recordArg=p.values.get('record');
+  const recordDir=recordArg?resolve(process.cwd(),recordArg):undefined;
+  if(recordDir){
+    try{mkdirSync(recordDir,{recursive:true});}
+    catch(e){throw new CliError('USAGE',`Não deu para criar a pasta da gravação (${recordDir}): ${e instanceof Error?e.message:String(e)}`);}
+  }
+  const pageUrl=new URL(`http://127.0.0.1:${vitePort}/play.html`);
+  pageUrl.searchParams.set('projeto',rel);
+  if(seed!==null)pageUrl.searchParams.set('seed',String(seed));
+  if(deterministic)pageUrl.searchParams.set('teste','1');
   const session:Session={
     version:1,id,projectRel:rel,projectAbs:abs,projectHash:projectHash(readFileSync(abs,'utf8')),
-    url:`http://127.0.0.1:${vitePort}/play.html?projeto=${encodeURIComponent(rel)}`,
+    url:pageUrl.toString(),
     vitePort,controlPort,token:newToken(),mode,software,touch:p.flags.has('touch'),
+    seed,deterministic,recordDir,
     viewport:{width:Number(size[1]),height:Number(size[2])},startedAt:new Date().toISOString(),
     daemonPid:0,vitePid:0,engineVersion,chromium:chromium.path,
   };
@@ -205,11 +235,14 @@ async function startAgent(p:Parsed){
       if(r.ok&&r.data?.ok&&r.data.state?.ready){
         const data={ok:true,action:'agent.start',
           session:{id,project:rel,url:session.url,mode,software,viewport:session.viewport,
+            seed,deterministic,recordDir:recordDir??null,
             vitePort,controlPort,chromium:chromium.path,engineVersion,startedAt:session.startedAt},
           project:{id:w.project.id,title:w.project.title},state:r.data.state,errors:r.data.errors};
         return {exit:0,data,text:[
           `Sessão ${id} aberta: ${rel} (${w.project.id} — ${w.project.title})`,
           `Modo: ${mode}${software?', desenho por software':''} · tela ${session.viewport.width}x${session.viewport.height}`,
+          ...(deterministic?[`Teste determinístico: semente ${seed}, o tempo só anda com: freedom agent step <N>`]:seed!==null?[`Semente ${seed}`]:[]),
+          ...(recordDir?[`Gravando em: ${recordDir} (vídeo, trace, eventos e manifest ao fechar)`]:[]),
           `Página: ${session.url}`,
           `Olhe com: freedom agent inspect --id ${id} · feche com: freedom agent stop --id ${id}`,
         ].join('\n')};
@@ -297,7 +330,8 @@ async function stopAgent(p:Parsed){
   for(const s of targets){
     let up=false;
     try{up=(await call(s,'POST','/stop',undefined,5000)).ok;}catch{/* já caiu */}
-    for(let i=0;i<20&&up;i++){await sleep(150);up=await alive(s);}
+    /* Com gravação o fechamento grava vídeo e trace: dá tempo de terminar antes de forçar. */
+    for(let i=0;i<(s.recordDir?140:24)&&up;i++){await sleep(s.recordDir?250:150);up=await alive(s);}
     if(up)cleanup(s);else removeSession(s.id);
     stopped.push(s.id);
   }
@@ -320,6 +354,12 @@ async function keyAgent(words:string[],p:Parsed){
   if(!Number.isFinite(hold)||hold<0)throw new CliError('USAGE','--hold em milissegundos (0 ou mais).');
   if(!Number.isInteger(times)||times<1)throw new CliError('USAGE','--times: 1 ou mais.');
   const s=await resolveSession(p.values.get('id'));
+  if(p.flags.has('down')||p.flags.has('up')){
+    const mode=p.flags.has('down')?'down':'up';
+    const r=await callSession<{key:string;hold:string}>(s,'POST','/act',{type:'key',key,hold:mode});
+    return {exit:0,data:{ok:true,action:'agent.key',session:s.id,...r},
+      text:mode==='down'?`Tecla ${r.key} apertada e segurada (solte com --up)`:`Tecla ${r.key} solta`};
+  }
   const r=await callSession<{key:string;times:number;hold:number}>(s,'POST','/act',{type:'key',key,hold,times});
   return {exit:0,data:{ok:true,action:'agent.key',session:s.id,...r},
     text:`Tecla ${r.key}${r.times>1?' ×'+r.times:''}${r.hold?` (segurou ${r.hold} ms)`:''}`};
@@ -383,6 +423,96 @@ async function waitAgent(p:Parsed){
   return {exit:0,data:{ok:true,action:'agent.wait',session:s.id,...r},text:`Aconteceu: ${cond} (${r.waitedMs} ms)`};
 }
 
+/** Fase 3: avança o tempo do jogo em turnos explícitos (sessão com --deterministic). */
+async function stepAgent(words:string[],p:Parsed){
+  const ticks=Number(words[0]??1);
+  if(!Number.isInteger(ticks)||ticks<1)throw new CliError('USAGE','Diga quantos turnos: freedom agent step 10');
+  const s=await resolveSession(p.values.get('id'));
+  const r=await callSession<{ticks:number;hash:string|null;checkpoint:number}>(s,'POST','/step',{ticks});
+  return {exit:0,data:{ok:true,action:'agent.step',session:s.id,...r},
+    text:`Passou ${r.ticks} turno(s) · hash ${r.hash??'?'} · checkpoint ${r.checkpoint}`};
+}
+
+type ReplayManifest={version?:number;kind?:string;project?:string;seed?:number|null;deterministic?:boolean;
+  viewport?:{width:number;height:number};
+  actions?:{at?:number;type:string;[key:string]:unknown}[];
+  checkpoints?:{after:number;hash:string|null;ticks?:number}[]};
+
+/** Fase 3: repete uma gravação (sessão nova, mesma semente e modo de teste), ação por ação,
+ *  e compara o hash do estado em cada checkpoint. Diferença vira divergência, não silêncio. */
+async function replayAgent(words:string[],p:Parsed){
+  const target=words[0];
+  if(!target)throw new CliError('USAGE','Diga a gravação: freedom agent replay <pasta-ou-manifest.json>');
+  const abs=resolve(process.cwd(),target);
+  const manifestPath=abs.toLowerCase().endsWith('.json')?abs:join(abs,'manifest.json');
+  if(!existsSync(manifestPath))throw new CliError('PROJECT_NOT_FOUND',`Gravação não encontrada: ${manifestPath}`);
+  let m:ReplayManifest;
+  try{m=JSON.parse(readFileSync(manifestPath,'utf8')) as ReplayManifest;}
+  catch(e){throw new CliError('USAGE','O manifest não é JSON válido: '+String(e));}
+  if(m.kind!=='freedom-agent-recording'||!Array.isArray(m.actions))
+    throw new CliError('USAGE','Esse arquivo não é um manifest de gravação do agente.');
+  if(!m.deterministic)
+    throw new CliError('USAGE','A gravação não foi feita em modo de teste (start --deterministic): sem isso o tempo anda pelo relógio e o estado não é comparável. Grave de novo assim.');
+  const values=new Map<string,string>([
+    ['project',resolve(ROOT,m.project??'')],
+    ['seed',String(m.seed??1)],
+  ]);
+  if(m.viewport?.width&&m.viewport?.height)values.set('viewport',`${m.viewport.width}x${m.viewport.height}`);
+  const started=await startAgent({words:[],flags:new Set<string>(['deterministic']),values});
+  const id=(started.data as {session?:{id?:string}}).session?.id??'';
+  const s=readSession(id);
+  if(!s)throw new CliError('START_FAILED','A sessão do replay abriu mas não foi encontrada.');
+  const cps=new Map<number,{hash:string|null}>();
+  for(const c of m.checkpoints??[])cps.set(c.after,{hash:c.hash??null});
+  const results:{index:number;type:string;match?:boolean;recorded?:string|null;replay?:string|null}[]=[];
+  let divergences=0;
+  try{
+    for(let i=0;i<m.actions.length;i++){
+      const a=m.actions[i];
+      let checked:string|null|undefined;
+      if(a.type==='step'){
+        const r=await callSession<{hash:string|null}>(s,'POST','/step',{ticks:Number(a.ticks??1)});
+        checked=r.hash??null;
+      }else if(a.type==='key'){
+        const body:Record<string,unknown>={type:'key',key:a.key};
+        if(a.hold==='down'||a.hold==='up')body.hold=a.hold;
+        else{body.times=a.times??1;body.hold=a.hold??0;}
+        await callSession(s,'POST','/act',body);
+      }else if(a.type==='click'){
+        if(typeof a.text==='string'&&a.text)await callSession(s,'POST','/act',{type:'click',text:a.text});
+        else await callSession(s,'POST','/act',{type:'click',x:a.x,y:a.y,button:a.button??'left'});
+      }else if(a.type==='drag'||a.type==='wheel'||a.type==='tap'){
+        await callSession(s,'POST','/act',{type:a.type,from:a.from,to:a.to,steps:a.steps,hold:a.hold,dy:a.dy,x:a.x,y:a.y});
+      }else if(a.type==='wait'){
+        const r=await callSession<{met?:boolean}>(s,'POST','/wait',{for:a.for,timeoutMs:a.timeoutMs??15000});
+        if(r.met===false)throw new CliError('TIMEOUT',`No replay, a espera "${String(a.for)}" não aconteceu.`);
+      }else{
+        results.push({index:i,type:String(a.type)});
+        continue;
+      }
+      const wants=cps.get(i+1);
+      if(wants&&a.type==='step'){
+        const match=(wants.hash??null)===(checked??null);
+        if(!match)divergences++;
+        results.push({index:i,type:'step',match,recorded:wants.hash??null,replay:checked??null});
+      }else results.push({index:i,type:String(a.type)});
+    }
+  }finally{
+    try{await stopAgent({words:[],flags:new Set<string>(),values:new Map<string,string>([['id',s.id]])});}catch{/* já fechou */}
+  }
+  const compared=results.filter(r=>r.match!==undefined);
+  const matched=compared.filter(r=>r.match).length;
+  const data={ok:divergences===0,action:'agent.replay',manifest:manifestPath,project:m.project??null,session:s.id,
+    total:m.actions.length,compared:compared.length,matched,divergences,results};
+  const text=[
+    `Replay de ${m.actions.length} ação(ões) em ${m.project??'?'} (semente ${m.seed??1})`,
+    compared.length?`Checkpoints comparados: ${compared.length} · iguais: ${matched} · diferentes: ${divergences}`
+      :'Sem checkpoints para comparar (grave com --deterministic e dê passos com agent step).',
+    ...compared.slice(0,8).map((r,j)=>`  #${j+1} ${r.match?'igual  ':'DIFERE '} gravado ${r.recorded??'?'} · replay ${r.replay??'?'}`),
+  ].join('\n');
+  return {exit:divergences===0?EXIT.OK:EXIT.REPLAY_DIFF,data,text};
+}
+
 async function doctorCommand(p:Parsed){
   const project=p.values.get('project');
   const relProject=project?relative(ROOT,resolve(process.cwd(),project)).replaceAll('\\','/'):undefined;
@@ -424,8 +554,12 @@ export async function run(argv:string[]):Promise<{exit:number;data:unknown;text:
     if(cmd==='project')return done(await projectCommand(words,p));
     if(cmd!=='agent')throw new CliError('USAGE',`Comando desconhecido: ${cmd} (veja freedom --help)`);
     const sub=words[0]??'';
-    if(['record','replay','test'].includes(sub))
-      throw new CliError('NOT_YET',`agent ${sub} ainda não existe: é a fase 3 do plano (gravação, replay e cenários). A fase 1 tem doctor, start, status, inspect, screenshot e stop.`);
+    if(sub==='record')
+      throw new CliError('NOT_YET','A gravação liga no start: freedom agent start --project <arq> --record <pasta> (vídeo, trace, eventos e manifest ao fechar).');
+    if(sub==='test')
+      throw new CliError('NOT_YET','agent test (cenários do jogo) é a fase 5 do plano; a fase 3 entrega gravação, agent step e agent replay.');
+    if(sub==='step')return done(await stepAgent(words.slice(1),p));
+    if(sub==='replay')return done(await replayAgent(words.slice(1),p));
     if(sub==='start')return done(await startAgent(p));
     if(sub==='status')return done(await statusAgent(p));
     if(sub==='inspect')return done(await inspectAgent(p));

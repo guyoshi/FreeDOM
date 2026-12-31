@@ -145,13 +145,72 @@ motor (ou outra sessão trabalhando junto) derrubaria a partida de quem está te
 7. `screenshot` → foto da tela com os dois personagens e o mundo ampliado.
 8. `stop` → sessão, servidor e navegador fechados, nada sobrando.
 
+## Fase 3 — gravação, replay e determinismo (31/12/2026)
+
+### Gravar uma sessão
+
+`agent start … --record <pasta>` (opcionalmente com `--seed N`) grava, e ao `agent stop` a pasta
+fica com:
+
+| Arquivo | O que é |
+|---|---|
+| `manifest.json` | Projeto, hash do projeto, versão do motor, semente, modo, tela, navegador, **linha do tempo das ações** (`at` em ms, tipo e parâmetros), **checkpoints** (após cada `step`: turnos e hash do estado), erros, contagem de eventos, arquivos gerados. `finalized:true` quando fechou completo; um manifest preliminar é escrito antes para não se perder tudo se o processo cair. |
+| `video.webm` | Vídeo da sessão (Playwright). **Não tem áudio** — o manifest diz isso em `audio.recorded:false`; som do jogo não entra no arquivo. |
+| `trace.zip` | Trace do navegador (Playwright tracing: telas, snapshots do DOM, rede). Abre em `npx playwright show-trace trace.zip`. |
+| `events.jsonl` | Uma linha por evento: `console` (nível e texto), `pageerror`, `requestfailed`, `action` (as mesmas ações da linha do tempo), tudo com `at`. |
+
+Só grava a sessão pedida: não há gravação contínua, de tela nem de conteúdo pessoal.
+
+### Modo de teste: tempo explícito e mesmo mundo
+
+- `agent start … --seed N` abre o jogo com `?seed=N`: o `Game` passa a sortear com
+  `seededRandom` (`packages/core/rng.ts`, mulberry32) — a mesma semente dá o mesmo mundo.
+- `agent start … --deterministic` (implica uma semente, padrão 1) abre com `?teste=1`: o jogo
+  **não anda sozinho** (o relógio de turnos é desligado) e o andar do jogador acontece dentro do
+  turno, em tempo fixo (`TICK_MS`). O tempo só avança com:
+- `agent step <N>` — passa N turnos na hora e devolve o `hash` do estado (o `save` inteiro
+  resumido em 64 bits por `digest`; sem imagem, sem renderização).
+- Para segurar uma tecla entre passos: `agent key <tecla> --down` … `agent key <tecla> --up`.
+- `agent inspect --section teste` mostra `deterministic`, `seeded`, `seed` e o hash atual.
+
+**Fontes que ainda não seguem a semente** (declaradas em `rng.ts` e no manifest, não escondidas):
+`weather.ts`, `lightning.ts`, `events.ts`, `title-screen.ts`. O que é semeado hoje é o sorteio do
+`Game`; o replay idêntico vale para o que o estado lógico usa.
+
+### Replay
+
+`agent replay <pasta|manifest.json>` abre uma sessão nova com o mesmo projeto, semente e modo de
+teste (`--deterministic`), reaplica a linha do tempo (cliques pelo nome do botão ou por pixel,
+teclas, arrastos, roda, toque, esperas e `step`) e **compara o hash do estado em cada
+checkpoint**. Iguais → sai 0; alguma diferença → sai **13 (`REPLAY_DIFF`)** e lista qual
+checkpoint diferiu, com o hash gravado e o do replay. Gravação sem `--deterministic` não tem
+replay comparável: o comando recusa e explica ("o tempo anda pelo relógio").
+
+### Evidência (31/12/2026, PC do criador, `examples/demo/demo.freedom.json`)
+
+Cenário gravado (`grav2`): clicar "Novo jogo" → esperar "Começar" → clicar "Começar" → esperar
+`playing` → `key ArrowRight --down` → `step 30` → `key ArrowRight --up` → `step 10`. Pastas
+geradas: `manifest.json` (8 ações, 2 checkpoints, `finalized:true`), `video.webm`, `trace.zip`,
+`events.jsonl` (0 erros).
+
+- **Duas sessões seguidas** (grav1 e grav2, semente 42) deram os **mesmos hashes**:
+  `1jgr4sl.umj7rn` (após 30 turnos com a tecla segurada) e `nug1m7.tue4ct` (após 10 turnos
+  parado) — e o Jogador foi de x=3 para **x=15**, hora do jogo 8,0 → 8,2.
+- `agent replay grav2` → "Checkpoints comparados: 2 · iguais: 2 · diferentes: 0", saída 0.
+- `agent replay grav2b` (cópia com o 2º hash trocado à mão) → "iguais: 1 · diferentes: 1",
+  "#2 DIFERE gravado hash-adulterado-000 · replay nug1m7.tue4ct", saída **13**.
+
 ## Limites desta fase
 
-- **Sem vídeo, trace ou replay** (fase 3) e sem comparação visual (fase 4).
+- **Sem comparação visual** (fase 4): o hash é estado lógico; imagem e quadros não entram.
+- **Replay idêntico só em modo controlado** (`--deterministic` + `step`). Em partida normal o
+  tempo anda pelo relógio e o replay não é comparável; e o que o estado do jogo ainda sorteia
+  fora da semente (clima, relâmpago, eventos, título) pode divergir.
+- **Vídeo sem áudio**: o navegador não captura som; `audio.recorded` é sempre `false`.
 - **Entrada emulada não é controle físico**: teclado, mouse e toque são entradas reais do
   navegador, mas não substituem testar um controle de verdade (o `Input` da engine também lê
   gamepads; o agente ainda não). `tap` precisa de `--touch` na sessão; sem isso cai para clique.
 - **Nada de estado mutado por fora**: só entram ações de jogador (tecla/clique/arrasto/roda/toque)
-  e só sai leitura. Um fluxo de teste tem que vencer o jogo pelas entradas, não por atalho.
+  e só sai leitura; o `step` só existe com `--deterministic`.
 - Um projeto fora da pasta do FreeDOM não é servido pelo Vite (o `play.html` exige o mesmo
   endereço).

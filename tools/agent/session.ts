@@ -25,6 +25,11 @@ export type Session={
   software:boolean;
   /** Contexto com toque (hasTouch): liga o caminho de toque da página (--touch). */
   touch?:boolean;
+  /** Semente do sorteio do jogo (--seed) e modo de teste (--deterministic: ?teste=1). */
+  seed?:number|null;
+  deterministic?:boolean;
+  /** Pasta da gravação (--record): vídeo, trace, eventos e manifest. */
+  recordDir?:string;
   viewport:{width:number;height:number};
   startedAt:string;
   daemonPid:number;

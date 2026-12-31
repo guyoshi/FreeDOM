@@ -117,7 +117,8 @@ let game:Game|null=null,built='',selected='',target='',timer=0,speed=300,priorit
 const pageParams=new URLSearchParams(typeof location==='undefined'?'':location.search)
 const seededRandomSource=pageParams.get('seed')!==null?seededRandom(Number(pageParams.get('seed'))):undefined
 const random=seededRandomSource??Math.random
-const testMode=pageParams.get('teste')==='1',pending='';
+const testMode=pageParams.get('teste')==='1';
+let pending='';
 const log:string[]=[];
 let input:Input|null=null,frame=0;
 let parallels:Parallels|undefined,overlays:ReturnType<typeof screenEffects>|undefined,stopStorm:(()=>void)|undefined;
@@ -1160,6 +1161,11 @@ export function simView(app:App):Node[]{
      Only the explicit pause stops it; dialogue keeps its rule, except an event
      waiting on the shop screen, which is a market visit. */
   const step=async()=>{if(!booting&&!skipping&&!(intro&&!intro.camp)&&visits.show?.kind!=='arrive'&&(!eventRunning()||hud?.shopping())&&!paused)try{
+    /* Modo de teste: o passo do jogador anda por turno (tempo fixo), não pelo relógio da tela. */
+    if(testMode&&input){
+      const vx=(input.isDown('right')?1:0)-(input.isDown('left')?1:0),vy=(input.isDown('down')?1:0)-(input.isDown('up')?1:0);
+      if(vx||vy){const r=game!.walk(vx,vy,TICK_MS/1000,input.isDown('run'));if(r.events.length)void handle(r.events);}
+    }
     const here=()=>visits.watch(game!.visitor,id=>game!.characters().some(c=>c.id===id));here();await handle(game!.tick());here();scheduler.markDirty();watchAutosave();moods();lightning();hud?.update();workSounds();}catch(e){app.message(e);}};
   /** Who has chips or sparks flying this turn. */
   const striking=new Map<string,NonNullable<NonNullable<NonNullable<Parameters<typeof particles.draw>[1]['work']>[number]>['kind']>>(),sleepers=new Set<string>();
@@ -1397,7 +1403,7 @@ export function simView(app:App):Node[]{
     if(menu.open||!canvas.isConnected)padCursor.frame(0,false,look);
     if(canvas.isConnected){
       const vx=(input?.isDown('right')?1:0)-(input?.isDown('left')?1:0),vy=(input?.isDown('down')?1:0)-(input?.isDown('up')?1:0);
-      if((vx||vy)&&!booting&&!paused&&!hud?.busy()&&!hud?.placingItem()&&!hud?.build?.active()&&!eventRunning()&&!document.querySelector('dialog[open]')){
+      if(!testMode&&(vx||vy)&&!booting&&!paused&&!hud?.busy()&&!hud?.placingItem()&&!hud?.build?.active()&&!eventRunning()&&!document.querySelector('dialog[open]')){
         try{const result=game!.walk(vx,vy,seconds,input?.isDown('run'));if(result.events.length)void handle(result.events);}catch(e){app.message(e);}
         const here=game!.mapId+game!.position.x+','+game!.position.y;if(here!==cell){cell=here;update();}
       }

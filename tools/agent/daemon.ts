@@ -7,7 +7,7 @@
  *  que existe um agente; só publica os mesmos números de sempre (freedomPerf, freedomRunLog). */
 import {spawn,type ChildProcess} from 'node:child_process';
 import {createServer,type IncomingMessage,type ServerResponse} from 'node:http';
-import {existsSync,readFileSync,statSync} from 'node:fs';
+import {existsSync,mkdirSync,readFileSync,renameSync,statSync,writeFileSync} from 'node:fs';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {readSession,saveSession,removeSession,sleep,type Session} from './session.ts';
@@ -25,7 +25,8 @@ interface Page{
   evaluate<R>(fn:()=>R|Promise<R>):Promise<R>;
   evaluate<R,A>(fn:(arg:A)=>R|Promise<R>,arg:A):Promise<R>;
   screenshot(opts:{path:string;fullPage?:boolean}):Promise<unknown>;
-  on(event:'pageerror'|'console',listener:(arg:unknown)=>void):void;
+  on(event:'pageerror'|'console'|'requestfailed',listener:(arg:unknown)=>void):void;
+  video?():{path():Promise<string>}|null;
   keyboard:{press(key:string):Promise<void>;down(key:string):Promise<void>;up(key:string):Promise<void>};
   mouse:{move(x:number,y:number,opts?:{steps?:number}):Promise<void>;down():Promise<void>;up():Promise<void>;
     click(x:number,y:number,opts?:{button?:MouseButton}):Promise<void>;wheel(dx:number,dy:number):Promise<void>};
@@ -34,10 +35,31 @@ interface Page{
   getByText(text:string|RegExp,opts?:{exact?:boolean}):Locator;
   getByTestId(id:string):Locator;
 }
+interface Context{newPage():Promise<Page>;close():Promise<void>;
+  tracing:{start(o:unknown):Promise<void>;stop(o:{path:string}):Promise<void>}}
 let browser:{close():Promise<void>;version():string}|undefined;
+let context:Context|undefined;
 let page:Page|undefined;
+let videoHandle:{path():Promise<string>}|null|undefined;
 let vite:ChildProcess|undefined;
 let session:Session;
+/* Linha do tempo da sessão (fase 3): ações de jogador, eventos do navegador e checkpoints
+   de estado. Só para gravação/replay; nada é enviado para lugar nenhum. */
+const startedAtMs=Date.now();
+type RecordedAction={at:number;type:string;[key:string]:unknown};
+const actions:RecordedAction[]=[];
+const events:Record<string,unknown>[]=[];
+const checkpoints:{at:number;ticks:number;hash:string|null;after:number}[]=[];
+const recordEvent=(e:Record<string,unknown>)=>{
+  events.push({at:Date.now()-startedAtMs,...e});
+  if(events.length>600)events.splice(0,events.length-600);
+};
+const recordAction=(a:Record<string,unknown>)=>{
+  const entry={at:Date.now()-startedAtMs,...a} as RecordedAction;
+  actions.push(entry);
+  recordEvent({kind:'action',...a});
+  return entry;
+};
 
 function note(value:unknown){
   const text=typeof value==='string'?value:(value instanceof Error?value.message:String(value));
@@ -99,12 +121,27 @@ async function startBrowser(){
   const launched=await chromium.launch({headless:session.mode==='headless',executablePath:session.chromium,args});
   browser=launched as unknown as {close():Promise<void>;version():string};
   /* Contexto novo = armazenamento de teste só dele: nenhum save nem preferência real é tocado. */
-  const context=await (launched as unknown as {newContext(o:unknown):Promise<{newPage():Promise<Page>}>}).newContext({viewport:session.viewport,hasTouch:session.touch===true});
-  page=await context.newPage();
-  page.on('pageerror',(e:unknown)=>note(e));
+  if(session.recordDir)mkdirSync(join(session.recordDir,'raw-video'),{recursive:true});
+  const ctx=await (launched as unknown as {newContext(o:unknown):Promise<Context>}).newContext({
+    viewport:session.viewport,hasTouch:session.touch===true,
+    ...(session.recordDir?{recordVideo:{dir:join(session.recordDir,'raw-video'),size:session.viewport}}:{}),
+  });
+  context=ctx;
+  if(session.recordDir)await ctx.tracing.start({screenshots:true,snapshots:true});
+  page=await ctx.newPage();
+  videoHandle=session.recordDir?page.video?.():undefined;
+  page.on('pageerror',(e:unknown)=>{
+    note(e);
+    recordEvent({kind:'pageerror',text:(e instanceof Error?e.message:String(e)).slice(0,400)});
+  });
   page.on('console',(m:unknown)=>{
     const msg=m as {type():string;text():string};
     if(msg.type()==='error')note(msg.text());
+    recordEvent({kind:'console',level:msg.type(),text:msg.text().slice(0,400)});
+  });
+  page.on('requestfailed',(r:unknown)=>{
+    const q=r as {url():string;failure():{errorText?:string}|null};
+    recordEvent({kind:'requestfailed',url:q.url().slice(0,300),error:q.failure()?.errorText??''});
   });
   await page.goto(session.url,{waitUntil:'load',timeout:90000});
   for(let i=0;i<240;i++){
@@ -170,10 +207,59 @@ async function inspection(only?:string[],limit=0){
   },{only,limit});
 }
 
+/** Fecha a gravação (fase 3): trace do navegador, vídeo WebM e manifest com a linha do tempo.
+ *  O vídeo do navegador NÃO traz áudio; isso vai escrito no manifest, sem fingir o contrário. */
+async function finishRecording(){
+  const dir=session?.recordDir;
+  if(!dir)return null;
+  const files:string[]=['manifest.json'];
+  /* Manifest preliminar: se o processo for interrompido no meio, pelo menos os dados da
+     sessão e a linha do tempo já estão em disco. O final sobrescreve com finalized:true. */
+  try{
+    writeFileSync(join(dir,'manifest.json'),JSON.stringify({version:1,kind:'freedom-agent-recording',finalized:false,
+      project:session.projectRel,projectHash:session.projectHash,engineVersion:session.engineVersion,
+      seeded:session.seed!==null&&session.seed!==undefined,seed:session.seed??null,deterministic:session.deterministic===true,
+      actions,checkpoints,startedAt:session.startedAt},null,2)+'\n','utf8');
+  }catch{/* o final ainda vai tentar */}
+  try{writeFileSync(join(dir,'events.jsonl'),events.map(e=>JSON.stringify(e)).join('\n')+'\n','utf8');files.push('events.jsonl');}
+  catch(e){note('events.jsonl: '+String(e));}
+  try{if(context)await context.tracing.stop({path:join(dir,'trace.zip')});files.push('trace.zip');}
+  catch(e){note('trace.zip: '+String(e));}
+  try{await context?.close();}catch{/* já fechou */}
+  let video:string|null=null;
+  try{
+    const raw=await videoHandle?.path();
+    if(raw){renameSync(raw,join(dir,'video.webm'));video='video.webm';files.push('video.webm');}
+  }catch(e){note('video: '+String(e));}
+  const manifest={
+    version:1,kind:'freedom-agent-recording',finalized:true,
+    project:session.projectRel,projectHash:session.projectHash,engineVersion:session.engineVersion,
+    url:session.url,viewport:session.viewport,mode:session.mode,software:session.software,chromium:session.chromium,
+    seeded:session.seed!==null&&session.seed!==undefined,seed:session.seed??null,deterministic:session.deterministic===true,
+    startedAt:session.startedAt,endedAt:new Date().toISOString(),
+    actions,checkpoints:checkpoints.map((c,i)=>({...c,index:i})),
+    errors:errors.slice(-50),events:{count:events.length},
+    video,trace:files.includes('trace.zip')?'trace.zip':null,
+    audio:{recorded:false,note:'O vídeo do navegador não captura áudio; os sons do jogo não entram no arquivo.'},
+    determinism:{
+      seededBy:'Game.random (packages/core/rng.ts, mulberry32) quando a sessão tem semente',
+      unseeded:['weather.ts','lightning.ts','events.ts','title-screen.ts'],
+      note:'O hash compara só o estado lógico (save), nunca imagem. Replay idêntico só com --deterministic (tempo andando por step).',
+    },
+    files,
+  };
+  try{writeFileSync(join(dir,'manifest.json'),JSON.stringify(manifest,null,2)+'\n','utf8');}
+  catch(e){note('manifest: '+String(e));}
+  return {dir,files,actions:actions.length,checkpoints:checkpoints.length,video};
+}
+
 async function shutdown(code=0){
+  let recording:unknown=null;
+  try{recording=await finishRecording();}catch(e){note(e);}
   try{await browser?.close();}catch{/* já fechou */}
   if(session?.vitePid){try{process.kill(session.vitePid);}catch{/* já saiu */}}
   if(session)removeSession(session.id);
+  if(recording)process.stdout.write(JSON.stringify({recording})+'\n');
   process.exit(code);
 }
 
@@ -211,12 +297,18 @@ function serve(){
         if(type==='key'){
           const key=String(body.key??'');
           if(!key)return reply(res,400,{ok:false,error:{code:'USAGE',message:'Diga a tecla (--key ArrowRight).'}});
+          if(body.hold==='down'||body.hold==='up'){
+            if(body.hold==='down')await page.keyboard.down(key);else await page.keyboard.up(key);
+            recordAction({type:'key',key,hold:body.hold});
+            return reply(res,200,{ok:true,action:'key',key,hold:body.hold});
+          }
           const times=Math.max(1,Math.min(200,num(body.times??1)||1));
           const hold=Math.max(0,Math.min(10000,num(body.hold??0)||0));
           for(let i=0;i<times;i++){
             if(hold>0){await page.keyboard.down(key);await sleep(hold);await page.keyboard.up(key);}
             else await page.keyboard.press(key);
           }
+          recordAction({type:'key',key,times,hold});
           return reply(res,200,{ok:true,action:'key',key,times,hold});
         }
         if(type==='click'){
@@ -235,6 +327,7 @@ function serve(){
             if(!loc)return reply(res,404,{ok:false,error:{code:'NOT_FOUND',message:`Nenhum botão ou texto "${text}" na tela.`}});
             try{await loc.click({timeout:5000});}
             catch(e){return reply(res,409,{ok:false,error:{code:'NOT_FOUND',message:`Achei "${text}" mas não deu para clicar: ${e instanceof Error?e.message:String(e)}`.slice(0,300)}});}
+            recordAction({type:'click',text});
             return reply(res,200,{ok:true,action:'click',text});
           }
           let x=num(body.x),y=num(body.y);
@@ -246,6 +339,7 @@ function serve(){
             return reply(res,400,{ok:false,error:{code:'USAGE',message:'Diga onde clicar: x,y em pixels ou world {x,y}.'}});
           const button=(['left','right','middle'] as const).find(b=>b===body.button)??'left';
           await page.mouse.click(x,y,{button});
+          recordAction({type:'click',x:Math.round(x),y:Math.round(y),button});
           return reply(res,200,{ok:true,action:'click',x:Math.round(x),y:Math.round(y),button});
         }
         if(type==='drag'){
@@ -259,6 +353,7 @@ function serve(){
           await page.mouse.move(num(to.x),num(to.y),{steps});
           await sleep(hold);
           await page.mouse.up();
+          recordAction({type:'drag',from:{x:num(from.x),y:num(from.y)},to:{x:num(to.x),y:num(to.y)},steps,hold});
           return reply(res,200,{ok:true,action:'drag',from,to,steps,hold});
         }
         if(type==='wheel'){
@@ -266,17 +361,34 @@ function serve(){
           if(!Number.isFinite(dy))return reply(res,400,{ok:false,error:{code:'USAGE',message:'Diga quanto rolar: --dy -240 (negativo para perto).'}});
           if(Number.isFinite(num(body.x))&&Number.isFinite(num(body.y)))await page.mouse.move(num(body.x),num(body.y));
           await page.mouse.wheel(0,dy);
+          recordAction({type:'wheel',dy,...(Number.isFinite(num(body.x))?{x:num(body.x),y:num(body.y)}:{})});
           return reply(res,200,{ok:true,action:'wheel',dy});
         }
         if(type==='tap'){
           const x=num(body.x),y=num(body.y);
           if(!Number.isFinite(x)||!Number.isFinite(y))
             return reply(res,400,{ok:false,error:{code:'USAGE',message:'Diga onde tocar: x,y.'}});
-          if(session.touch===true){await page.touchscreen.tap(x,y);return reply(res,200,{ok:true,action:'tap',x,y,touch:true});}
+          if(session.touch===true){await page.touchscreen.tap(x,y);recordAction({type:'tap',x,y});return reply(res,200,{ok:true,action:'tap',x,y,touch:true});}
           await page.mouse.click(x,y,{button:'left'});
+          recordAction({type:'tap',x,y});
           return reply(res,200,{ok:true,action:'tap',x,y,touch:false,note:'sessão sem toque: feito com clique'});
         }
         return reply(res,400,{ok:false,error:{code:'USAGE',message:`Ação desconhecida: ${type}`}});
+      }
+      if(route==='POST /step'){
+        if(!page)return reply(res,503,{ok:false,error:{code:'NOT_READY',message:'A página ainda não abriu.'}});
+        const body=await readBody(req);
+        const ticks=Math.max(1,Math.min(5000,Math.floor(Number(body.ticks??1)||1)));
+        const out=await page.evaluate(async(n:number)=>{
+          const t=(window as unknown as {freedomTest?:{step(n:number):Promise<{ticks:number;hash:string|null}>}}).freedomTest;
+          if(!t||typeof t.step!=='function')return {error:'NO_TEST_MODE'};
+          return await t.step(n);
+        },ticks);
+        if('error' in out)
+          return reply(res,409,{ok:false,error:{code:'NO_TEST_MODE',message:'A sessão não está em modo de teste: use agent start --deterministic (o jogo só anda em passos).'}});
+        recordAction({type:'step',ticks:out.ticks});
+        checkpoints.push({at:Date.now()-startedAtMs,ticks:out.ticks,hash:out.hash,after:actions.length});
+        return reply(res,200,{ok:true,action:'step',ticks:out.ticks,hash:out.hash,checkpoint:checkpoints.length});
       }
       if(route==='POST /wait'){
         const body=await readBody(req);
@@ -289,6 +401,7 @@ function serve(){
           if(await condition(cond)){met=true;break;}
           await sleep(120);
         }
+        if(met)recordAction({type:'wait',for:cond,timeoutMs});
         return reply(res,200,{ok:true,for:cond,met,waitedMs:Date.now()-started});
       }
       if(route==='POST /screenshot'){
