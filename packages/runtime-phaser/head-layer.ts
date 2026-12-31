@@ -9,7 +9,8 @@ import {icon,icons} from './ui-kit.ts';
 
 /** `kit` names a UI-kit icon (drawn in `kitColor`); it wins over image and emoji. */
 export type HeadArt={icon:string;image?:string;kit?:keyof typeof icons;kitColor?:string};
-export type HeadBubble={icons?:readonly HeadArt[];badge?:'?'|'!'|'✕'|'';dots?:boolean;alert?:boolean;progress?:number};
+export type HeadBubble={icons?:readonly HeadArt[];badge?:'?'|'!'|'✕'|'';dots?:boolean;alert?:boolean;progress?:number;
+  /** A whole phrase in the standard white balloon, dark letters: the cold line. */ text?:string};
 export type Head={id:string;/** Screen position inside the parent: centre, top of the head and feet. */ x:number;top:number;feet:number;cell:number;
   name?:string;bubble?:HeadBubble;gains:readonly {key:string;text:string;art:HeadArt}[];star?:string};
 
@@ -37,8 +38,8 @@ export function createHeadLayer(parent:HTMLElement,onStar:(id:string)=>void){
   const show=(u:Unit,sign:string,b:HeadBubble|undefined,animate=true)=>{
     u.shown=sign;u.bubble.hidden=!b;u.bubble.classList.remove('leaving');
     if(!b)return;
-    u.bubble.className='hl-bubble'+(b.progress!==undefined?' ring':'')+(b.alert?' alert':'');
-    u.bubble.replaceChildren(...b.dots?[make('i',''),make('i',''),make('i','')]:b.alert?[make('b','','!')]:(b.icons??[]).map(art),...b.badge!==undefined?[make('span','hl-badge'+(b.badge?'':' dot'),b.badge)]:[]);
+    u.bubble.className='hl-bubble'+(b.progress!==undefined?' ring':'')+(b.alert?' alert':'')+(b.text?' words':'');
+    u.bubble.replaceChildren(...b.text?[make('span','hl-words',b.text)]:b.dots?[make('i',''),make('i',''),make('i','')]:b.alert?[make('b','','!')]:(b.icons??[]).map(art),...b.badge!==undefined?[make('span','hl-badge'+(b.badge?'':' dot'),b.badge)]:[]);
     if(animate&&!still()){void u.bubble.offsetWidth;u.bubble.classList.add('rising');}
   };
   const settle=(u:Unit)=>{
@@ -52,7 +53,7 @@ export function createHeadLayer(parent:HTMLElement,onStar:(id:string)=>void){
       root.style.setProperty('--hs',String(scale));
       const seen=new Set<string>();
       for(const h of heads){
-        seen.add(h.id);const u=unit(h.id),raw=h.bubble,b=raw&&(raw.dots||raw.alert||raw.icons?.length||raw.badge!==undefined||raw.progress!==undefined)?raw:undefined;
+        seen.add(h.id);const u=unit(h.id),raw=h.bubble,b=raw&&(raw.dots||raw.alert||raw.text||raw.icons?.length||raw.badge!==undefined||raw.progress!==undefined)?raw:undefined;
         u.el.style.transform=`translate(${Math.round(h.x)}px,${Math.round(h.top)}px)`;
         u.name.hidden=!h.name;if(h.name&&u.label.textContent!==h.name)u.label.textContent=h.name;
         u.name.style.top=(h.feet-h.top+4)+'px';

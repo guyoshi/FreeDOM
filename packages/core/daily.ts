@@ -86,13 +86,16 @@ export type Play={label:string;signs:string[];then?:{at:string[];label:string};d
 export type Meeting={a:string;b:string;place:string;target:Point;cells:Record<string,Point>;day:number;phase:'go'|'talk';until:number};
 export const dailyStateSchema=z.strictObject({
   produced:z.record(id,int.min(1)).default({}),market:z.record(id,int.min(1)).default({}),
+  /** Night each one already said its cold line, so a reload never repeats it. */
+  coldSaid:z.record(id,int.min(0)).default({}),
   /** A night camping out under way, by resident: where the tent goes (or stands) and how far the night got. */
   camps:z.record(id,z.strictObject({day:int.min(1),phase:z.enum(['go','sleep','return']),
     at:z.strictObject({x:int,y:int}),door:z.strictObject({x:int,y:int}),tent:id.optional()})).default({}),
   meetings:z.array(z.strictObject({a:id,b:id,place:id,target:z.strictObject({x:int,y:int}),
     cells:z.record(id,z.strictObject({x:int,y:int})),day:int.min(1),phase:z.enum(['go','talk']),until:z.number().min(0).lt(48)})).max(64).default([])});
 export type DailyState=z.infer<typeof dailyStateSchema>;
-export type Balloon={kind:'dots'|'text'|'sleep';text?:string;/** Changes when a new balloon starts. */ seq:number;/** Said to someone: shows even over the work ring. */ talk?:boolean};
+export type Balloon={kind:'dots'|'text'|'sleep';text?:string;/** Changes when a new balloon starts. */ seq:number;/** Said to someone: shows even over the work ring. */ talk?:boolean;
+  /** The whole phrase shows in the balloon, not just its emoji: the cold line. */ words?:boolean};
 /** How often two free characters look for each other, by bond. */
 const MEET:Record<BondId,number>={desafeto:0,rival:.08,conhecido:.25,colega:.4,mentor:.5,aprendiz:.5,amigo:.7,familia:.8,paixonite:.8,'melhor-amigo':.9,namorado:.9,casado:.9};
 const TURN=7,/** Quiet ticks between two balloons, while the first crumples away. */PAUSE=2,SECOND=1000/300;
@@ -114,7 +117,7 @@ const faceTo=(a:Point,b:Point):Direction=>Math.abs(b.x-a.x)>Math.abs(b.y-a.y)?(b
 /** A night camping out: walking out, sleeping in the pitched tent, or walking back in the morning. */
 export type Camp={day:number;phase:'go'|'sleep'|'return';at:Point;door:Point;tent?:string};
 type Mind={clock:number;turns:number;asleep:boolean;act?:Activity;goal?:Point;target?:Point;path?:Point[];left?:number;half?:number;camp?:Camp;campTried?:number;
-  balloon?:Balloon;balloonLeft:number;queued?:string;queuedAt?:number;felt?:string;nagged?:number;chat?:Balloon;chatLeft?:number;/** Tick of the next dotted balloon while chatting to scenery. */ chatAt?:number;play?:Play;next?:Activity;label:string;inside?:string;meet?:string;talk?:string;meeting?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number;producedDay?:number;periodFrom?:number;/** Market being walked to, and the day of the last visit: at most one a day. */ market?:{site:string};marketDay?:number;cared?:string;seen?:boolean;upDay?:boolean};
+  balloon?:Balloon;balloonLeft:number;queued?:string;queuedAt?:number;felt?:string;nagged?:number;chat?:Balloon;chatLeft?:number;/** Tick of the next dotted balloon while chatting to scenery. */ chatAt?:number;play?:Play;next?:Activity;label:string;inside?:string;meet?:string;talk?:string;meeting?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number;/** Night the cold line was already said. */ coldSaid?:number;producedDay?:number;periodFrom?:number;/** Market being walked to, and the day of the last visit: at most one a day. */ market?:{site:string};marketDay?:number;cared?:string;seen?:boolean;upDay?:boolean};
 export type DailyActor={id:string;/** Routine and bonds are by character. */ who:string;cell:Point;speed?:number;/** Walking skill: above 1 is faster. */ boost?:number;
   /** Has no order and may act on its own. */ free:boolean;/** Has an order from the player. */ ordered:boolean;
   /** Its own house; `comfort` is that of the bed in it, absent when there is none. */ home?:{cell:Point;building:string;comfort?:number};
@@ -174,12 +177,13 @@ export class DailyLife{
   out(k:string){const m=this.minds.get(k);if(m)m.inside=undefined;}
   has(who:string){return !!this.config.routines[who];}
   /** What must survive saving: the day each one already produced, and planned meetings. */
-  save():DailyState{const produced:Record<string,number>={},market:Record<string,number>={},camps:DailyState['camps']={};
-    for(const [k,m] of this.minds){if(m.producedDay)produced[k]=m.producedDay;if(m.marketDay)market[k]=m.marketDay;if(m.camp)camps[k]=structuredClone(m.camp);}
-    return {produced,market,camps,meetings:[...this.meetings.values()].map(m=>structuredClone(m))};}
+  save():DailyState{const produced:Record<string,number>={},market:Record<string,number>={},coldSaid:Record<string,number>={},camps:DailyState['camps']={};
+    for(const [k,m] of this.minds){if(m.producedDay)produced[k]=m.producedDay;if(m.marketDay)market[k]=m.marketDay;if(m.coldSaid!==undefined)coldSaid[k]=m.coldSaid;if(m.camp)camps[k]=structuredClone(m.camp);}
+    return {produced,market,coldSaid,camps,meetings:[...this.meetings.values()].map(m=>structuredClone(m))};}
   restore(state:DailyState|undefined){if(!state)return;
     for(const [k,day] of Object.entries(state.produced))this.mind(k).producedDay=day;
     for(const [k,day] of Object.entries(state.market??{}))this.mind(k).marketDay=day;
+    for(const [k,day] of Object.entries(state.coldSaid??{}))this.mind(k).coldSaid=day;
     for(const [k,camp] of Object.entries(state.camps??{}))this.mind(k).camp=structuredClone(camp);
     for(const m of state.meetings){this.meetings.set(m.a+'|'+m.b,structuredClone(m));
       this.mind(m.a).meeting=m.a+'|'+m.b;this.mind(m.b).meeting=m.a+'|'+m.b;}}
@@ -187,7 +191,7 @@ export class DailyLife{
   planned(){return [...this.meetings.values()].map(m=>({a:m.a,b:m.b,place:m.place,phase:m.phase}));}
   /** The hours this one spends in bed. */
   bedtime(who:string,hour:number,day:number){const r=this.config.routines[who];return !!r&&asleepAt(r,hour,who,day);}
-  private say(m:Mind,kind:Balloon['kind'],ticks:number,text?:string){m.balloon={kind,seq:++this.seq,...(text?{text}:{})};m.balloonLeft=ticks;}
+  private say(m:Mind,kind:Balloon['kind'],ticks:number,text?:string,words?:boolean){m.balloon={kind,seq:++this.seq,...(text?{text}:{}),...(words?{words:true}:{})};m.balloonLeft=ticks;}
   /** Up, with nothing on: could be asked into a scene. */
   idle(k:string){const m=this.minds.get(k);return !!m&&!m.asleep&&!m.busy&&!m.talk&&!m.meet&&!m.meeting&&!m.inside&&!m.awake&&!m.next&&!m.camp;}
   /** `a` goes over to `b`, the signs are said in turn and `done` is told. Given up if either is called away. */
@@ -214,7 +218,17 @@ export class DailyLife{
       // with no bed waiting it out, away from a roof and from any fire. A
       // nocturnal resident awake in the morning, or still walking to bed,
       // is never cold.
-      w.cold?.(a.id,this.coldNow(a,r,m,w));
+      const cold=this.coldNow(a,r,m,w);
+      w.cold?.(a.id,cold);
+      /* The cold line, once a night, when the cold starts: the whole phrase
+         over the snowflake, then the flake is back. Asleep outside it is a
+         mumble that never wakes them. A talk, an order or another balloon
+         is never interrupted: it waits for a quiet tick of the same night. */
+      const coldLine=r.mood?.says?.cold,nightKey=w.hour<12?w.day-1:w.day;
+      if(cold&&coldLine&&m.coldSaid!==nightKey&&a.free&&!a.ordered&&!m.talk&&!m.meet&&!m.meeting&&!m.chat&&!m.queued
+        &&(!m.balloon||m.balloon.kind==='sleep')){
+        m.coldSaid=nightKey;this.say(m,'text',20,coldLine,true);
+      }
       if(a.ordered){
         // An order outranks the camp: the tent is packed back into the bag first.
         if(m.camp)this.packCamp(a,m,w);
@@ -266,7 +280,8 @@ export class DailyLife{
       m.asleep=true;if(a.home&&key(m.goal)===key(a.home.cell))m.inside=a.home.building;m.goal=undefined;
     }
     m.label=m.inside?'Dormindo em casa':'Dormindo';
-    if(!m.balloon||m.balloon.kind!=='sleep')this.say(m,'sleep',0);
+    /* The cold mumble finishes first; the sleep balloon comes back after it. */
+    if(!m.balloon||m.balloon.kind!=='sleep'&&!m.balloon.words)this.say(m,'sleep',0);
     w.sleeping(a.id);
   }
   /** The tent goes back in the bag and the camp is over, whatever called it off. */
@@ -332,7 +347,8 @@ export class DailyLife{
         if(!this.walk(a,r,m,w,camp.door))return true;
       }
       m.asleep=true;m.inside=camp.tent;m.label='Dormindo na tenda';
-      if(!m.balloon||m.balloon.kind!=='sleep')this.say(m,'sleep',0);
+      /* The cold mumble finishes first; the sleep balloon comes back after it. */
+      if(!m.balloon||m.balloon.kind!=='sleep'&&!m.balloon.words)this.say(m,'sleep',0);
       w.sleeping(a.id);
       return true;
     }

@@ -30,3 +30,10 @@ test('phrases become pictures and a full bag is an icon',()=>{
   assert.equal(pickBubble({daily:{kind:'text',text:'Bom dia!'}})?.kind,'dots');
   assert.equal(pickBubble({missing:['need:bag']})?.kind,'full');
 });
+test('the cold line shows in full over the snowflake, below talk and startle',()=>{
+  const cold={kind:'text' as const,text:'Brrr, que frio!',words:true};
+  assert.deepEqual(pickBubble({daily:cold,need:['need:cold']}),{kind:'words',text:'Brrr, que frio!'});
+  assert.equal(pickBubble({daily:cold,wantsTalk:true})?.kind,'talk','important talk is never covered');
+  assert.equal(pickBubble({daily:cold,scared:true})?.kind,'alert');
+  assert.equal(pickBubble({need:['need:cold']})?.kind,'need','the flake returns when the line ends');
+});
