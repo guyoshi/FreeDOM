@@ -10,7 +10,7 @@ import {clipFor} from '../core/characters.ts';
 import type {Interaction} from '../core/rules.ts';
 import type {Character,Motion} from '../core/characters.ts';
 import type {Tileset} from '../core/tileset.ts';
-import {propFrame,propBounds,propDrawBounds} from '../core/tileset-pack.ts';
+import {propFrame,propDrawBounds} from '../core/tileset-pack.ts';
 import {drawGround} from '../runtime-phaser/pack-ground.ts';
 import {groundView,drawGroundFar,groundFarLayer,warmGround,groundPendingBusy} from '../runtime-phaser/ground-cache.ts';
 export {groundPendingBusy};
@@ -24,7 +24,7 @@ import {setMediaGame} from '../runtime-phaser/game-media.ts';
 import {useGameItems} from '../core/fish-sprite.ts';
 import {lampFlicker,ambientDarkness,duskSilhouette,duskSpriteShade} from '../core/lighting.ts';
 import {floatBob} from '../core/float-bob.ts';
-import {OcclusionFade} from '../core/occlusion-fade.ts';
+import {OcclusionFade,isTreeProp,pointInBounds,occluderTarget} from '../core/occlusion-fade.ts';
 import type {WorldDraw,WorldItem,Band} from '../runtime-phaser/world-items.ts';
 /** O andar suave da transparência de carimbos e construções, entre desenhos. */
 const occlusionFade=new OcclusionFade();
@@ -139,7 +139,7 @@ function bitten(food:{icon?:string;image?:string},bites:number){
   meals.set(id!,out);return out;
 }
 export type DrawOptions={/** The scene never changes (the title diorama): props are indexed by
- *  chunk once instead of scanned whole on every frame. */indexed?:boolean;/** The Phaser screen: what stands on the map is listed here instead of painted. */ world?:WorldDraw;/** The character the player is holding, marked on the ground. */ held?:string;/** Strength of the wind, 0 calm. Set by the game only: without it boats sit still. */ wind?:number;/** Where the sun throws the shadows. */ sun?:{dx:number;length:number;alpha:number};/** False when names, balloons and bars over heads are drawn elsewhere. */ overheads?:boolean;/** Loose pictures standing on the ground (w,h in cells; centred on x,y). */ extras?:{image:string;x:number;y:number;w:number;h:number}[];/** Residents' houses, with their choices. */ houses?:{x:number;y:number;house:import('../core/houses.ts').House;/** 0 closed, 1 half, 2 open. */door?:number}[];fruits?:ReturnType<import('../core/orchard.ts').Orchard['visuals']>;/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:Zone[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string;/** Draw only this part of the map: cells, and canvas pixels per map pixel. */ view?:View;/** Light and on-screen labels on their own canvases, stacked by the page (the GPU blends them). */ layers?:{light:HTMLCanvasElement;top:HTMLCanvasElement;ground?:HTMLCanvasElement};/** Zoomed far out: flat ground, no small scenery, no labels. */ far?:boolean;/** false: night without the pools of light. */ lamps?:boolean;/** Lamp strength 0..1 across dusk/dawn; lamps fade, never switch. */ lampLevel?:number;/** Rare faulty-lamp blink; off with reduced motion. */ lampBlink?:boolean};
+ *  chunk once instead of scanned whole on every frame. */indexed?:boolean;/** The Phaser screen: what stands on the map is listed here instead of painted. */ world?:WorldDraw;/** The character the player is holding, marked on the ground. */ held?:string;/** Strength of the wind, 0 calm. Set by the game only: without it boats sit still. */ wind?:number;/** Where the sun throws the shadows. */ sun?:{dx:number;length:number;alpha:number};/** False when names, balloons and bars over heads are drawn elsewhere. */ overheads?:boolean;/** Loose pictures standing on the ground (w,h in cells; centred on x,y). */ extras?:{image:string;x:number;y:number;w:number;h:number}[];/** Residents' houses, with their choices. */ houses?:{x:number;y:number;house:import('../core/houses.ts').House;/** 0 closed, 1 half, 2 open. */door?:number}[];fruits?:ReturnType<import('../core/orchard.ts').Orchard['visuals']>;/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:Zone[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string;/** Draw only this part of the map: cells, and canvas pixels per map pixel. */ view?:View;/** Light and on-screen labels on their own canvases, stacked by the page (the GPU blends them). */ layers?:{light:HTMLCanvasElement;top:HTMLCanvasElement;ground?:HTMLCanvasElement};/** Zoomed far out: flat ground, no small scenery, no labels. */ far?:boolean;/** false: night without the pools of light. */ lamps?:boolean;/** Lamp strength 0..1 across dusk/dawn; lamps fade, never switch. */ lampLevel?:number;/** Rare faulty-lamp blink; off with reduced motion. */ lampBlink?:boolean;/** Where the mouse is, in cells: a tree under it fades so whoever is behind shows (and can be clicked). */pointer?:{x:number;y:number}};
 /** Paints one piece of ground around the view ahead of the camera. */
 /** `dir`: para onde a câmera está indo; o aquecimento pinta esse lado primeiro. */
 export function warmScene(project:Project,s:Scene,view:View,dir={x:0,y:0}){
@@ -223,7 +223,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     if(!pack||!def||!image||options.far&&!def.solid)return;
     const img=packImage(image.src);if(!img)return;
     const ts=pack.tileSize,frame=propFrame(def,performance.now()),{left,top,w:dw,h:dh}=propDrawBounds(def,p.x+(p.dx??0),p.y+(p.dy??0));
-    const tree=def.h>=2&&(!!def.tags?.includes('cortavel')||(def.category??'').toLowerCase().includes('rvore'));
+    const tree=isTreeProp(def);
     const hit=options.actors?.find(a=>a.workVisual?.reaction==='shake'&&a.workTarget?.x===p.x&&a.workTarget.y===p.y);
     if(listed){
       // Tall grass leans in the breeze and is pushed about by whoever goes through it.
@@ -382,7 +382,8 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     standing.push({y:line,draw(){
       // Fade a stamp while a character is hidden behind it: smooth, never a jump.
       const hiding=actors.some(a=>a.x+.5>p.x&&a.x+.5<p.x+p.w&&(a.y+.5)*t<line&&a.y+.5>p.y);
-      const alpha=occlusionFade.alpha('s:'+s.id+':'+p.tileset+':'+p.index+'@'+p.x+','+p.y,hiding?.55:1,performance.now());
+      const hovered=p.h>=2&&!!options.pointer&&pointInBounds(options.pointer,{left:p.x,top:p.y,w:p.w,bottom:p.y+p.h});
+      const alpha=occlusionFade.alpha('s:'+s.id+':'+p.tileset+':'+p.index+'@'+p.x+','+p.y,occluderTarget(hovered,hiding),performance.now());
       const paint=()=>{
       g.save();spriteShade();g.globalAlpha=alpha;
       for(let dy=0;dy<p.h;dy++)for(let dx=0;dx<p.w;dx++)drawTile(g,set,p.index+dy*set.columns+dx,(p.x+dx)*t,(p.y+dy)*t,t);
@@ -401,11 +402,20 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   for(const p of nearProps){
     perf.propsScanned++;
     const def=defOf(p);if(!def||def.ground||!seen(p.x,p.y))continue;
-    if(def.over&&!listed)over.push(()=>drawPackProp(p));else standing.push({y:(p.y+1)*t,draw(){
-      // A building turns see-through while someone is behind it.
-      const {left,top}=propBounds(def,p.x,p.y),hiding=def.category==='construcao'&&actors.some(a=>a.x+.5>left&&a.x+.5<left+def.w&&a.y+.5>top&&a.y+.5<p.y+1);
-      /* Só construção esmaece; o resto nem entra no ajudante. */
-      drawPackProp(p,def.category==='construcao'?occlusionFade.alpha('c:'+s.id+':'+p.id+'@'+p.x+','+p.y,hiding?.45:1,performance.now()):1);
+    /* A tree under the mouse fades right down so whoever is behind it can be
+       seen and clicked; a tree or building hiding someone fades a little.
+       Everything else never enters the fade helper. */
+    const alphaOf=()=>{
+      const tree=isTreeProp(def),building=def.category==='construcao';
+      if(!tree&&!building)return 1;
+      const bounds=propDrawBounds(def,p.x+(p.dx??0),p.y+(p.dy??0));
+      const hovered=tree&&!!options.pointer&&pointInBounds(options.pointer,bounds);
+      const hiding=actors.some(a=>a.x+.5>bounds.left&&a.x+.5<bounds.left+bounds.w&&a.y+.5>bounds.top&&a.y+.5<p.y+1);
+      return occlusionFade.alpha((tree?'t:':'c:')+s.id+':'+p.id+'@'+p.x+','+p.y,
+        occluderTarget(hovered,hiding,building?.45:undefined),performance.now());
+    };
+    if(def.over&&!listed)over.push(()=>drawPackProp(p,alphaOf()));else standing.push({y:(p.y+1)*t,draw(){
+      drawPackProp(p,alphaOf());
       if(def.effect!=='fire')return;
       const cook=actors.find(a=>a.workVisual?.motion==='stir'&&a.workTarget?.x===p.x&&a.workTarget.y===p.y&&!a.moving);
       const sprite=def.frames>1;

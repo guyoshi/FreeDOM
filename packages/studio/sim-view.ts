@@ -16,6 +16,8 @@ import {mountHud} from '../runtime-phaser/game-hud.ts';
 import {icon as hudIcon} from '../runtime-phaser/ui-kit.ts';
 import '../runtime-phaser/game-hud.css';
 import {taggedAt,isTagged} from '../core/tags.ts';
+import {isTreeProp,actorBehindTree} from '../core/occlusion-fade.ts';
+import {propDrawBounds,type PropDef} from '../core/tileset-pack.ts';
 import {clipFor} from '../core/characters.ts';
 import {dateOf} from '../core/calendar.ts';
 import {placeButtons} from '../runtime-phaser/gathering-ui.ts';
@@ -536,6 +538,8 @@ export function simView(app:App):Node[]{
   };
   const propFx:PropFx[]=[];
   let over:Point|undefined;
+  /** Where the mouse is, in cells; a tree under it fades (see canvas.ts). */
+  let hover:{cell:Point;x:number;y:number}|undefined;
   /** Fences and gates for the Construir menu. */
   /* The island map: what it shows and the picture of the ground behind it. */
   const thumbs=new Map<string,{source:HTMLImageElement;url?:string}>();
@@ -642,9 +646,9 @@ export function simView(app:App):Node[]{
   const arriveIn=()=>{const id=game!.mapId;if(id===areaShown)return;const first=!areaShown;areaShown=id;if(first||!playerPrefs().motion||!canvas.parentElement)return;
     const veil=document.createElement('div');veil.className='area-fade';canvas.parentElement.append(veil);window.setTimeout(()=>veil.remove(),600);};
   const draw=(seconds=0,force=true)=>{arriveIn();crabsAtDawn();tentFx();bottleNews();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),shower=game!.meteorShower,/* The sea crossing happens at night; under the black fade the day is already there,
-     so the camp fades in in daylight, at the game's morning hour. */light=capturingPhoto?'#ffffff':intro&&!intro.camp?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow(); if(!sea&&!booting&&!titleUp){rainNow();screenStage?.meteors?.(shower);}if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c).map(c=>shower&&!c.moving&&!c.actionMotion&&!c.workVisual?{...c,facing:'up' as const}:c),zones=capturingPhoto?[]:[...hud?.build?.zones()??[],...holeZone(),...yardZones()],fruits=g.fruits();perf.charactersListed+=list.length;for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,lampFade=doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?lampLevel(g.hour,doc.project.settings.sky):1,signature=counted(digest([g.mapId,shoreTideKey(doc.project,g.map,performance.now()),sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?[Math.round(parseInt(light.slice(1,3),16)/32),Math.round(parseInt(light.slice(5,7),16)/16)]:'',playerPrefs().lamps,Math.round(lampFade*20),lampFade>.01&&playerPrefs().motion?Math.floor(performance.now()/110):0,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image,'id' in zone&&zone.id,'paid' in zone&&zone.paid,'progress' in zone&&[siteProgress(zone.progress??0),sitePhase(zone.progress??0)]]),flicker,breeze(view,g.weather),Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])])),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy(),occlusionFadeBusy(performance.now()),groundPendingBusy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>900)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
+     so the camp fades in in daylight, at the game's morning hour. */light=capturingPhoto?'#ffffff':intro&&!intro.camp?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow(); if(!sea&&!booting&&!titleUp){rainNow();screenStage?.meteors?.(shower);}if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c).map(c=>shower&&!c.moving&&!c.actionMotion&&!c.workVisual?{...c,facing:'up' as const}:c),zones=capturingPhoto?[]:[...hud?.build?.zones()??[],...holeZone(),...yardZones()],fruits=g.fruits();perf.charactersListed+=list.length;for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,lampFade=doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?lampLevel(g.hour,doc.project.settings.sky):1,signature=counted(digest([g.mapId,shoreTideKey(doc.project,g.map,performance.now()),sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?[Math.round(parseInt(light.slice(1,3),16)/32),Math.round(parseInt(light.slice(5,7),16)/16)]:'',playerPrefs().lamps,Math.round(lampFade*20),lampFade>.01&&playerPrefs().motion?Math.floor(performance.now()/110):0,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image,'id' in zone&&zone.id,'paid' in zone&&zone.paid,'progress' in zone&&[siteProgress(zone.progress??0),sitePhase(zone.progress??0)]]),flicker,breeze(view,g.weather),hover&&!titleUp&&!capturingPhoto?treeUnder(hover.x,hover.y):undefined,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])])),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy(),occlusionFadeBusy(performance.now()),groundPendingBusy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>900)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
     repaint++;perf.repaints++;surfaceMark.reset();aboveMark.reset();
-    const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,indexed:true,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,lampLevel:lampFade,lampBlink:playerPrefs().motion&&playerPrefs().weather!=='reduced',view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[shoreBoat(),guestBoat()].filter(b=>!!b),propFx,zones,fruits,selection:capturingPhoto?undefined:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected:capturingPhoto||(intro&&!intro.camp)?undefined:g.focus.card||undefined,held:capturingPhoto||(intro&&!intro.camp)?undefined:g.attending??undefined,houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.cooldownsView,lights:true,ambient:light||undefined,/* Reduced motion: no wind reaches the drawing, so the boats sit still. */wind:playerPrefs().motion?windOf(g.weather):undefined,sun:doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
+    const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,indexed:true,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,lampLevel:lampFade,lampBlink:playerPrefs().motion&&playerPrefs().weather!=='reduced',view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[shoreBoat(),guestBoat()].filter(b=>!!b),propFx,zones,fruits,selection:capturingPhoto?undefined:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected:capturingPhoto||(intro&&!intro.camp)?undefined:g.focus.card||undefined,held:capturingPhoto||(intro&&!intro.camp)?undefined:g.attending??undefined,houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.cooldownsView,lights:true,ambient:light||undefined,/* Reduced motion: no wind reaches the drawing, so the boats sit still. */wind:playerPrefs().motion?windOf(g.weather):undefined,pointer:hover&&!titleUp&&!capturingPhoto&&!(intro&&!intro.camp)?{x:hover.x,y:hover.y}:undefined,sun:doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
   let ambient='',repaint=0;
   /** The repaint key of the frame; counted, so the benchmark sees how much text is built per frame. */
   const counted=(text:string)=>{perf.signatureChars+=text.length;return text;};
@@ -1380,9 +1384,41 @@ export function simView(app:App):Node[]{
   };
   // The cursor says what a click here will do.
   const cursors=createCursors(action=>{const item=game?.rules.tools?.[action];return doc.project.economy?.items.find(i=>i.id===item)?.image;});
-  let hover:{cell:Point;x:number;y:number}|undefined,looked=0;
+  let looked=0;
+  /* Trees whose drawn art covers a point, nearest first. Only props near the
+     point are looked up, so this stays cheap on a whole island of trees. */
+  let treeDefsFor:unknown,treeDefs=new Map<string,PropDef>();
+  const treesAt=(x:number,y:number)=>{
+    const packs=doc.project.packs;
+    if(packs!==treeDefsFor){treeDefsFor=packs;treeDefs=new Map();
+      for(const k of packs??[])for(const d of k.props)if(isTreeProp(d))
+        treeDefs.set(k.id+':'+d.id,d);}
+    const found:{key:string;bounds:ReturnType<typeof propDrawBounds>;baseY:number}[]=[];
+    for(const p of game!.map.packProps??[]){
+      if(Math.abs(p.x-x)>5||p.y<y-2||p.y>y+7)continue;
+      const def=treeDefs.get(p.pack+':'+p.prop);if(!def)continue;
+      const bounds=propDrawBounds(def,p.x+(p.dx??0),p.y+(p.dy??0));
+      if(x>=bounds.left&&x<bounds.left+bounds.w&&y>=bounds.top&&y<bounds.bottom)
+        found.push({key:p.id+'@'+p.x+','+p.y,bounds,baseY:p.y});
+    }
+    return found.sort((a,b)=>b.baseY-a.baseY);
+  };
+  /** The tree under the mouse, for the repaint key: moving over open ground
+   *  repaints nothing, entering or leaving a canopy repaints once. */
+  const treeUnder=(x:number,y:number)=>treesAt(x,y)[0]?.key;
+  /** Whoever is hidden behind the tree at this point: the click goes through
+   *  the faded canopy and lands on them, even above their head. */
+  const whoBehindTree=(x:number,y:number)=>{
+    const people=game!.characters().filter(c=>!c.hidden&&!c.inside)
+      .map(c=>({id:c.id,at:shown.get(c.id)??c}));
+    for(const tree of treesAt(x,y)){
+      const hit=actorBehindTree(people.map(c=>({id:c.id,x:c.at.x,y:c.at.y})),{x,y},tree.bounds,tree.baseY);
+      if(hit)return people.find(c=>c.id===hit.id);
+    }
+    return undefined;
+  };
   const whoAt=(x:number,y:number)=>game!.characters().filter(c=>!c.hidden&&!c.inside).map(c=>({id:c.id,at:shown.get(c.id)??c}))
-    .filter(c=>Math.abs(x-c.at.x-.5)<.45&&y>c.at.y-.15&&y<c.at.y+1).sort((a,b)=>b.at.y-a.at.y)[0];
+    .filter(c=>Math.abs(x-c.at.x-.5)<.45&&y>c.at.y-.15&&y<c.at.y+1).sort((a,b)=>b.at.y-a.at.y)[0]??whoBehindTree(x,y);
   const padCursor=createPadCursor(canvas);listeners.signal.addEventListener('abort',()=>padCursor.dispose());
   /** Something to rest or sleep on: a bench, a sleeping bag. */
   const restsOn=(o?:{type:string})=>!!o&&(o.type==='tag-banco'||o.type in (game!.rules.needs?.rest.beds??{}));
@@ -1685,7 +1721,7 @@ export function simView(app:App):Node[]{
     }
     const onSomeone=()=>{const x=(e.clientX-box.left)/cell,y=(e.clientY-box.top)/cell;
       return g.characters().filter(c=>!c.hidden&&!c.inside&&(g.observer||c.id!==g.playerId)).map(c=>({id:c.id,at:shown.get(c.id)??c}))
-        .find(c=>Math.abs(x-c.at.x-.5)<.6&&y>c.at.y-.4&&y<c.at.y+1.1);};
+        .find(c=>Math.abs(x-c.at.x-.5)<.6&&y>c.at.y-.4&&y<c.at.y+1.1)??whoBehindTree(x,y);};
     // Something in hand goes to whoever is clicked; on free ground it is set down.
     if(hud?.holding()){
       const to=onSomeone();
@@ -1695,12 +1731,19 @@ export function simView(app:App):Node[]{
     const planting=hud?.placingItem();
     if(planting){try{g.placeItem(planting,p);sounds.play('colocar');hud?.finishPlacement();update();app.message('Item colocado.');}catch(err){app.message(err);}return;}
     const ordering=paused?undefined:hud?.orderAgent();
-    if(ordering){drag={a:p,b:p,pointer:e.pointerId,agent:ordering};try{canvas.setPointerCapture(e.pointerId);}catch{/* the controller's cursor has no real pointer */}draw();return;}
+    if(ordering){
+      /* Someone behind the faded tree is picked through the canopy, not
+         ordered against it; the ordering agent themself still gets the order. */
+      const behind=whoBehindTree((e.clientX-box.left)/cell,(e.clientY-box.top)/cell);
+      if(behind&&behind.id!==ordering&&(g.observer||behind.id!==g.playerId)){
+        selected=behind.id;choose(behind.id);hud?.finishOrder();update();return;
+      }
+      drag={a:p,b:p,pointer:e.pointerId,agent:ordering};try{canvas.setPointerCapture(e.pointerId);}catch{/* the controller's cursor has no real pointer */}draw();return;}
     try{if(g.playerCollect(p)){update();hud?.update();app.message('Colheita no seu inventário.');return;}}catch(err){app.message(err);hud?.refused(err);return;}
     const x=(e.clientX-box.left)/cell,y=(e.clientY-box.top)/cell;
     // Hit test against what is drawn: the sprite is taller than its cell and may be mid-step.
     const who=g.characters().filter(c=>!c.hidden&&!c.inside).map(c=>({id:c.id,at:shown.get(c.id)??c}))
-      .filter(c=>Math.abs(x-c.at.x-.5)<.45&&y>c.at.y-.15&&y<c.at.y+1).sort((a,b)=>b.at.y-a.at.y)[0];
+      .filter(c=>Math.abs(x-c.at.x-.5)<.45&&y>c.at.y-.15&&y<c.at.y+1).sort((a,b)=>b.at.y-a.at.y)[0]??whoBehindTree(x,y);
     // A click on an empty hole offers the seeds that fit it.
     if(hud&&!who&&g.emptyPlot(p)){
       const seeds=g.plantables(p);

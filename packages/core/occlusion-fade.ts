@@ -41,3 +41,39 @@ export class OcclusionFade{
       if(entry.alpha===entry.target&&now-entry.at>5000)this.entries.delete(key);
   }
 }
+
+/** Alpha de uma árvore sob o mouse: dá para ver quem está atrás dela. */
+export const HOVER_TREE_ALPHA=.35;
+/** Alpha de quem esconde um morador sem o mouse por cima. */
+export const HIDING_ALPHA=.55;
+
+/** Uma árvore de pacote: alta e cortável, da categoria árvore, ou com fruta
+ *  na copa. É a mesma leitura que o balanço no vento e a Coleção usam. */
+export function isTreeProp(def:{h:number;tags?:readonly string[];category?:string;fruit?:unknown}):boolean{
+  if(def.fruit)return true;
+  return def.h>=2&&(!!def.tags?.includes('cortavel')||/rvore|tree/.test((def.category??'').toLowerCase()));
+}
+
+/** O ponto (em células) cai dentro do retângulo desenhado do objeto? */
+export function pointInBounds(point:{x:number;y:number},bounds:{left:number;top:number;w:number;bottom:number}):boolean{
+  return point.x>=bounds.left&&point.x<bounds.left+bounds.w&&point.y>=bounds.top&&point.y<bounds.bottom;
+}
+
+/** Alvo do fade: o mouse por cima manda (mais transparente, para enxergar e
+ *  clicar em quem está atrás); sem mouse, quem esconde alguém esmaece menos. */
+export function occluderTarget(hovered:boolean,hiding:boolean,hidingAlpha=HIDING_ALPHA):number{
+  return hovered?HOVER_TREE_ALPHA:hiding?hidingAlpha:1;
+}
+
+/** Quem está atrás desta árvore, na coluna do clique: o clique atravessa a
+ *  copa desvanecida e chega no morador, mesmo acima da cabeça dele.
+ *  `actors` já vem filtrado (visível, fora de casa); devolve o da frente. */
+export function actorBehindTree<T extends {x:number;y:number}>(
+  actors:readonly T[],click:{x:number;y:number},
+  bounds:{left:number;top:number;w:number;bottom:number},baseY:number):T|undefined{
+  if(!pointInBounds(click,bounds))return undefined;
+  return actors
+    .filter(a=>a.x+.5>bounds.left&&a.x+.5<bounds.left+bounds.w&&a.y+.5>bounds.top&&a.y+.5<baseY+1
+      &&Math.abs(click.x-a.x-.5)<.6&&click.y>a.y-.9&&click.y<a.y+1.1)
+    .sort((a,b)=>b.y-a.y)[0];
+}

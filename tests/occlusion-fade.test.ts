@@ -40,3 +40,39 @@ test('objeto fora de tela não segura o redesenho para sempre',()=>{
   assert.equal(fade.busy(16),true);
   assert.equal(fade.busy(5000),false);
 });
+
+import {isTreeProp,pointInBounds,occluderTarget,actorBehindTree,HOVER_TREE_ALPHA} from '../packages/core/occlusion-fade.ts';
+
+test('árvore é alta e cortável, da categoria árvore, ou com fruta',()=>{
+  assert.equal(isTreeProp({h:3,tags:['cortavel']}),true);
+  assert.equal(isTreeProp({h:2,category:'arvore'}),true);
+  assert.equal(isTreeProp({h:2,category:'Árvore frutífera'}),true);
+  assert.equal(isTreeProp({h:1,fruit:{}}),true);
+  assert.equal(isTreeProp({h:1,tags:['cortavel']}),false,'arbusto baixo não esconde ninguém');
+  assert.equal(isTreeProp({h:3,category:'pedra'}),false);
+  assert.equal(isTreeProp({h:3}),false);
+});
+
+test('mouse por cima deixa a árvore bem transparente; escondendo, menos',()=>{
+  assert.equal(occluderTarget(true,false),HOVER_TREE_ALPHA);
+  assert.equal(occluderTarget(true,true),HOVER_TREE_ALPHA,'o mouse manda');
+  assert.equal(occluderTarget(false,true),.55);
+  assert.equal(occluderTarget(false,true,.45),.45,'construção esmaece mais');
+  assert.equal(occluderTarget(false,false),1);
+  assert.ok(HOVER_TREE_ALPHA<.55,'dá para ver quem está atrás');
+});
+
+test('clique atravessa a copa e chega no morador atrás da árvore',()=>{
+  const bounds={left:9,top:7,w:3,bottom:11}; // árvore com base em y=10
+  const mira={id:'mira',x:10,y:9.2},lino={id:'lino',x:10.1,y:8.4},longe={id:'longe',x:14,y:9};
+  // Clique na copa, acima da cabeça da Mira: ainda é ela.
+  assert.equal(actorBehindTree([mira,lino,longe],{x:10.5,y:8.6},bounds,10)?.id,'mira');
+  // Clique fora da árvore não atravessa nada.
+  assert.equal(actorBehindTree([mira],{x:8,y:9},bounds,10),undefined);
+  // Morador na frente da base não está atrás: o clique é da árvore.
+  assert.equal(actorBehindTree([{id:'frente',x:10,y:10.6}],{x:10.5,y:10.4},bounds,10),undefined);
+  // Coluna errada: ninguém atrás daquele pedaço de copa.
+  assert.equal(actorBehindTree([mira],{x:9.2,y:8.6},bounds,10),undefined);
+  assert.equal(pointInBounds({x:9,y:7},bounds),true);
+  assert.equal(pointInBounds({x:12,y:9},bounds),false);
+});
