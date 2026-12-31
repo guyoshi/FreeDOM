@@ -110,3 +110,16 @@ test('the title stays light: indexed crop, adaptive rate, game asleep behind it'
   assert.match(stage,/game\.loop\.sleep\(\)/,'the Phaser loop itself sleeps under the title');
   assert.match(stage,/game\.loop\.wake\(\)/);
 });
+
+test('the title opens with the game cursors: pointing glove, open hand on buttons',()=>{
+  const title=readFileSync(new URL('../packages/studio/title-screen.ts',import.meta.url),'utf8');
+  const css=readFileSync(new URL('../packages/studio/title.css',import.meta.url),'utf8');
+  const cursors=readFileSync(new URL('../packages/runtime-phaser/cursors.ts',import.meta.url),'utf8');
+  assert.match(title,/createCursors\(\(\)=>undefined,paintCursors\)/,'same cursor maker as the game');
+  assert.match(title,/--cur-normal',cursors\('normal'\)/,'pointing glove over the scene');
+  assert.match(title,/--cur-hand',cursors\('hand'\)/,'open hand over the buttons');
+  assert.match(cursors,/onReady\?\.\(\)/,'a screen that sets the cursor once is repainted when the picture loads');
+  assert.match(css,/\.title-screen\{[^}]*cursor:var\(--cur-normal,default\)/);
+  assert.match(css,/\.title-btn\{[^}]*cursor:var\(--cur-hand,pointer\)/);
+  assert.match(css,/\.title-btn:disabled\{[^}]*cursor:var\(--cur-normal,default\)/);
+});

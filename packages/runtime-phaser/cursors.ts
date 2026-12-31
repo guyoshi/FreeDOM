@@ -18,8 +18,10 @@ const toolArt=(image:string)=>`<image href="${image.replace(/&/g,'&amp;').replac
 const parcel=`<g stroke="${N}" stroke-width="2.5" stroke-linejoin="round"><rect x="13" y="22" width="30" height="22" rx="3" fill="#e5533d"/><rect x="11" y="16" width="34" height="9" rx="2.5" fill="#f0705c"/><rect x="24" y="16" width="8" height="28" fill="${Y}"/><path d="M28 16 C18 16 17 6 23 7 C27 8 28 12 28 16 C28 12 29 8 33 7 C39 6 38 16 28 16Z" fill="${Y}"/></g>`;
 const cross=`<circle cx="35" cy="35" r="10" fill="#e5533d" stroke="${N}" stroke-width="2.5"/><path d="M31 31l8 8M39 31l-8 8" stroke="${C}" stroke-width="3.4" stroke-linecap="round"/>`;
 
-/** `toolImage` gives the item art of the tool an action uses (project data), if it has any. */
-export function createCursors(toolImage:(action:string)=>string|undefined){
+/** `toolImage` gives the item art of the tool an action uses (project data), if it has any.
+ *  `onReady` fires when a picture finishes loading, for screens that set the
+ *  cursor once (the title) instead of on every pointer move (the game). */
+export function createCursors(toolImage:(action:string)=>string|undefined,onReady?:()=>void){
   const cache=new Map<string,string>();
   /** CSS value for `cursor`. Until the picture is ready the system cursor stands in. */
   return (kind:CursorKind,action='',no=false):string=>{
@@ -32,7 +34,7 @@ export function createCursors(toolImage:(action:string)=>string|undefined){
     const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">${body}${no?cross:''}</svg>`;
     const picture=new Image();
     picture.onload=()=>{const canvas=document.createElement('canvas');canvas.width=canvas.height=48;canvas.getContext('2d')!.drawImage(picture,0,0);
-      cache.set(key,`url("${canvas.toDataURL()}") ${x} ${y}, ${fallback}`);};
+      cache.set(key,`url("${canvas.toDataURL()}") ${x} ${y}, ${fallback}`);onReady?.();};
     picture.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
     return fallback;
   };

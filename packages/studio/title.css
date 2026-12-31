@@ -3,7 +3,8 @@
    a golden glow with a Back.easeOut grow; the menu is DOM, so the same
    feel is done in CSS — glow, springy scale, shine sweep, press sink. */
 .title-screen{position:absolute;inset:0;z-index:65;overflow:hidden;background:#8fd16f;
-  font-family:Nunito,system-ui,sans-serif;animation:title-in .5s ease both}
+  font-family:Nunito,system-ui,sans-serif;animation:title-in .5s ease both;
+  cursor:var(--cur-normal,default)}
 @keyframes title-in{from{opacity:0}}
 .title-screen.leaving{opacity:0;transition:opacity .65s ease;pointer-events:none}
 .title-screen.leaving .title-menu{transform:translateY(calc(-50% + 14px)) scale(.985);transition:transform .65s ease}
@@ -25,7 +26,7 @@
 .title-wave{display:block;height:20px;margin-top:2px}
 .title-wave svg{width:100%;height:100%}
 .title-btn{position:relative;overflow:hidden;padding:13px 26px;border:3px solid #2b2250;border-radius:18px;
-  background:#fff6e3;color:#23235f;font:800 clamp(19px,2vw,25px) Nunito,sans-serif;cursor:pointer;
+  background:#fff6e3;color:#23235f;font:800 clamp(19px,2vw,25px) Nunito,sans-serif;cursor:var(--cur-hand,pointer);
   box-shadow:0 4px 0 #2b225055;
   transition:transform .28s cubic-bezier(.34,1.56,.64,1),background .15s ease,box-shadow .28s ease}
 .title-btn::after{content:'';position:absolute;inset:0;pointer-events:none;
@@ -39,7 +40,7 @@
 .title-btn:focus-visible{outline:3px solid #e0502f;outline-offset:2px}
 .title-btn.main{background:#ffc94d}
 .title-btn.main:hover:not(:disabled),.title-btn.main:focus-visible{background:#ffd34d}
-.title-btn:disabled{opacity:.45;cursor:default;box-shadow:none}
+.title-btn:disabled{opacity:.45;cursor:var(--cur-normal,default);box-shadow:none}
 /* The engine settings window, centred over the title instead of the HUD stage. */
 .title-options{z-index:5;background:rgba(20,26,40,.45);pointer-events:auto}
 .title-options[hidden]{display:none}

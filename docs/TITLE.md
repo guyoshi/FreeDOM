@@ -46,7 +46,9 @@ deixa a chuva bem mais fraca.
 - **Opções**: a mesma janela de Configurações da pausa (som, tela, jogo,
   controles), sobre o título.
 
-Setas sobem e descem no menu; o botão principal já vem focado. Passar o mouse
+O cursor já é o do jogo desde a abertura: a luva de dedo apontando sobre o
+cenário e a mão aberta sobre os botões, sem seta do sistema. Setas sobem e
+descem no menu; o botão principal já vem focado. Passar o mouse
 ou focar acende o botão com brilho dourado e crescimento com mola (o padrão
 "Glow Filter Hover Highlight" dos exemplos do Phaser, em CSS porque o menu é
 DOM), com um brilho varrendo a pílula; clicar afunda e volta. A música do

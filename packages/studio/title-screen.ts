@@ -9,6 +9,7 @@ import {sunShadow,lampFlicker} from '../core/lighting.ts';
 import {drawScene,type Actor} from './canvas.ts';
 import {h} from './dom.ts';
 import {playerPrefs} from '../runtime-phaser/prefs.ts';
+import {createCursors} from '../runtime-phaser/cursors.ts';
 import {mediaUrl} from '../runtime-phaser/game-media.ts';
 import './title.css';
 
@@ -37,6 +38,14 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     button('Novo jogo',!host.hasSave,host.onNew),
     button('Opções',false,()=>{options.hidden=false;host.onOptions(options);}));
   const root=h('div',{className:'title-screen',role:'dialog',ariaLabel:name},canvas,menu,options);
+  /* The game's own cursors from the first moment: the pointing glove over
+     the scene, the open hand over the buttons — not the system arrow. */
+  const cursors=createCursors(()=>undefined,paintCursors);
+  function paintCursors(){
+    root.style.setProperty('--cur-normal',cursors('normal'));
+    root.style.setProperty('--cur-hand',cursors('hand'));
+  }
+  paintCursors();
   parent.append(root);
   /* Arrow keys walk the menu, like the rest of the game. */
   menu.addEventListener('keydown',e=>{
