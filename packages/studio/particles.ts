@@ -10,6 +10,7 @@ import {outlines} from '../core/organic-border.ts';
 import {hasNest,isAnthill,isBig,natureNames} from '../core/nature.ts';
 import {puddleCell,METEOR_COLORS} from '../core/weather.ts';
 import type {WindSample} from '../core/wind.ts';
+import {beamSweep} from '../core/lighting.ts';
 import type {Project,Scene} from '../core/model.ts';
 import type {WorldItem} from '../runtime-phaser/world-items.ts';
 import type {AmbientSpeck,Pen} from '../runtime-phaser/pen.ts';
@@ -26,6 +27,8 @@ export type AirState={
   /** The shared wind of the project (docs/WIND.md): direction, strength and gusts at a place, in cells.
    *  Absent, the old fixed drift is used, so a project without wind rules looks exactly as before. */
   wind?:(x:number,y:number)=>WindSample|undefined;
+  /** How lit the lamps are right now, 0 by day to 1 at night: the lighthouse beam fades in and out with them. */
+  lampLevel?:number;
   /** Firefly strength for this hour, 0 until the night has truly closed. */
   fireflies?:number;
   /** Falling-star shower (chuva de estrelas): a few stars ring the water in their own colour. */
@@ -341,6 +344,22 @@ export function createParticles(){
         if(p.x<view.x-def.w||p.y<view.y-2||p.x>view.x+view.w+def.w||p.y>view.y+view.h+def.h)continue;
         const kinds=byProp.get(ref)??byProp.get(p.pack+':*')??[],seed=hash(p.x,p.y);
         const {left,top,w:dw,h:dh}=propDrawBounds(def,p.x,p.y),cx=left+dw/2,cy=top+dh*.35,ground=top+dh-.15;
+        if(def.beam){
+          /* A lighthouse beam (docs/WEATHER.md): a soft shaft turning on the clock, painted only where it
+             falls on water or beach, under the same fog rule as everything on this layer. At night only. */
+          const level=s.lampLevel??(s.dark?1:0);
+          if(level>.02){
+            const radius=def.beam.radius??8,color=def.beam.color??'#fff0c4',turn=beamSweep(clock*1000,{periodMs:def.beam.periodMs??11000}).angle;
+            const mats=s.map.materials,ox=cx,oy=p.y+.55;
+            const onCoast=(x:number,y:number)=>{const xx=Math.floor(x),yy=Math.floor(y);return !!mats&&xx>=0&&yy>=0&&xx<s.map.width&&yy<s.map.height&&/:(agua|areia)$/.test(mats[yy*s.map.width+xx]??'');};
+            pen.glow((left+dw/2)*t,(top+dh*.2)*t,t*.85,color,.24*level);
+            for(let k=0;k<7;k++){
+              const d=radius*(k+.5)/7,px=ox+Math.cos(turn)*d,py=oy+Math.sin(turn)*d;
+              if(!onCoast(px,py))continue;
+              pen.glow(px*t,py*t,t*(.4+d*.42),color,level*.15*(1-.45*k/6)*(.8+.2*Math.sin(clock*3+k)));
+            }
+          }
+        }
         if(def.effect==='waterfall'){
           // Mist breathing off the plunge pool, and foam flecks where the fall lands.
           // The falling water, rock and pool are the prop's own animated art.

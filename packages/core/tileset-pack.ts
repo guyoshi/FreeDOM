@@ -72,6 +72,9 @@ export const propDefSchema=z.strictObject({
    * falling-water loop heard near it; the falling water itself is the prop's own frames. */
   effect:z.enum(['fire','waterfall']).optional(),/** Light it gives at night: radius in cells. */ glow:z.number().positive().max(16).optional(),
   /** Colour of that light; warm lamp light when left out. */ glowColor:z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+  /** A turning beam of light at night (a lighthouse, docs/WEATHER.md): radius in cells, turn time and
+   *  colour. It is only painted where it falls on water or beach, and never inside or under the fog. */
+  beam:z.strictObject({radius:z.number().min(3).max(20).optional(),periodMs:z.number().int().min(2000).max(60000).optional(),color:z.string().regex(/^#[0-9a-f]{6}$/i).optional()}).optional(),
   /** Drawn above characters (roof, canopy top) instead of sorted by base. */
   over:z.boolean().default(false),
   /** Flat on the floor (flowers): painted with the brush, always walked over. */

@@ -269,9 +269,6 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
       for(let i=0;i<W*H;i++){
         const sand=isSand(grid[i]);
         if(sand)coverPixels.data[i*4+3]=255;
-        // High tide: a thin veil of sea water covers the lowest sand next to the water.
-        const flooded=sand&&flood>0&&dist.sea[i]<=1.15?flood:0;
-        if(flooded>0){any=true;pixels.data.set([36,96,140,Math.round((.5+.38*flooded)*255)],i*4);continue;}
         const alpha=wetSandAlpha({sand,sea:dist.sea[i],river:dist.river[i],tide,strength});
         if(alpha>.004){any=true;pixels.data.set([105,76,45,Math.round(alpha*255)],i*4);}
       }
@@ -283,6 +280,18 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
            para a grama, só amacia a borda dentro da própria areia. */
         x.globalCompositeOperation='destination-in';x.drawImage(cover.c,0,0,w,h);
         g.drawImage(layer.c,0,0,w,h);
+      }
+      /* High tide: a crisp veil of sea water covers the lowest sand next to the water, in smooth
+         coastline shapes (not the soft cell mask above); it rises with the tide. */
+      if(flood>0){
+        const wetCells=new Set<number>();
+        for(let i=0;i<W*H;i++)if(isSand(grid[i])&&dist.sea[i]<=1.15)wetCells.add(i);
+        if(wetCells.size){
+          const loops=outlines(W,H,(x,y)=>wetCells.has(y*W+x),curved.at);
+          g.save();traceLoops(g,loops,t);
+          g.fillStyle=`rgba(72,158,204,${(.78*flood).toFixed(3)})`;g.fill();
+          g.restore();
+        }
       }
     }
   }
