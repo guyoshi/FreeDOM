@@ -2704,13 +2704,14 @@ export class Game{
   }
   /** One short-lived trail per empty large anthill, always towards an existing fruit tree.
    * If there is no nearby ripe tree, ants offer no misleading clue: bait returns at dawn. */
-  antTrails(){
+  /** The fruit visuals may be handed in when the caller already has them (the painter asks for
+   *  both fruits and trails in the same frame), so the orchard is not walked twice. */
+  antTrails(map:Scene=this.map,visual=this.orchard.visuals(map)){
     const rules=this.natureRules();
     if(!rules?.anthills.trail)return [];
-    const map=this.map,fruit=this.orchard.visuals(map);
     const trees=(map.packProps??[]).filter(p=>{
       const def=this.project.packs?.find(pack=>pack.id===p.pack)?.props.find(def=>def.id===p.prop);
-      return !!def?.fruit&&!!fruit[p.id]?.some(slot=>slot.ripe);
+      return !!def?.fruit&&!!visual[p.id]?.some(slot=>slot.ripe);
     }).map(p=>({id:p.id,x:p.x,y:p.y}));
     return planAntTrails(this.project.id,rules,this.nature,map.packProps??[],trees);
   }
@@ -2730,7 +2731,7 @@ export class Game{
   }
   fruits(){
     const visual=this.orchard.visuals(this.map);
-    for(const trail of this.antTrails())if(trail.golden){
+    for(const trail of this.antTrails(this.map,visual))if(trail.golden){
       const ripe=visual[trail.tree]?.find(slot=>slot.ripe);
       if(ripe)ripe.golden=true;
     }

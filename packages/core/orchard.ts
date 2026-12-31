@@ -15,6 +15,14 @@ export type OrchardSave=z.infer<typeof saveSchema>;
 type FruitVisual={i:number;x:number;y:number;size:number;image:string;ripe:boolean;/** Optional rarity accent set by the game. */ golden?:boolean};
 /** Stable pseudo-random 0..1 from a string, so each tree and slot keeps its own rhythm. */
 const jitter=(seed:string)=>{let h=2166136261;for(let i=0;i<seed.length;i++){h^=seed.charCodeAt(i);h=Math.imul(h,16777619);}return ((h>>>0)%1000)/1000;};
+/** The fruit-bearing props of a map: the prop, its definition and the fruit it gives. */
+function treesOf(project:Project,map:Scene){
+  return (map.packProps??[]).flatMap(p=>{
+    const def=project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop);
+    if(!def?.fruit)return [];
+    return [{p,def,fruit:def.fruit,key:map.id+'/'+p.id}];
+  });
+}
 export class Orchard{
   private state:OrchardSave;
   private ticksPerDay=0;
@@ -22,12 +30,15 @@ export class Orchard{
   constructor(project:Project,saved?:OrchardSave){this.project=project;this.state=saved?saveSchema.parse(saved):{tick:0,trees:{}};}
   tick(){this.state.tick++;}
   save(){return structuredClone(this.state);}
+  /** The fruit trees of a map, looked up once for each list of props: the list is a new one
+   *  when a tree is planted, felled or the packs change, and the same list keeps the same trees. */
+  private found=new WeakMap<object,{map:string;count:number;packs:unknown;entries:ReturnType<typeof treesOf>}>();
   private entries(map:Scene){
-    return (map.packProps??[]).flatMap(p=>{
-      const def=this.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop);
-      if(!def?.fruit)return [];
-      return [{p,def,fruit:def.fruit,key:map.id+'/'+p.id}];
-    });
+    const props=map.packProps,hit=props&&this.found.get(props);
+    if(hit&&hit.map===map.id&&hit.count===props!.length&&hit.packs===this.project.packs)return hit.entries;
+    const entries=treesOf(this.project,map);
+    if(props)this.found.set(props,{map:map.id,count:props.length,packs:this.project.packs,entries});
+    return entries;
   }
   /** Trees there from the start open at different points of their cycle; one that grows later starts bare. */
   sync(maps:Scene[]){
