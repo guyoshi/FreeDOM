@@ -44,6 +44,7 @@ import type {NatureState} from './nature.ts';
 import type {Weather} from './weather.ts';
 import {findPath} from './pathfinding.ts';
 import {advanceHour,sunShadow,lampLevel,heldLampFault} from './lighting.ts';
+import {ResidentFocus,type HoldReason} from './selection.ts';
 /** Game time advanced by one simulation tick; the player ticks every TICK_MS. */
 export const TICK_MS=300;
 export type GameClock={hour:number;dayLengthMs:number;enabled:boolean};
@@ -1101,7 +1102,7 @@ export class Game{
     // Both now belong to the map they are on, wherever they started.
     this.changes.moved[before]=this.mapId;this.changes.moved[id]=this.mapId;
     delete this.changesOf().at[before];delete this.changesOf().at[id];
-    this.playerId=id;this.attended=null;this.offset.cell='';this.facing=this.faces.get(this.mapId+':'+id)??'down';this.faces.delete(this.mapId+':'+id);
+    this.playerId=id;this.focus.closeCard();this.releaseHold();this.offset.cell='';this.facing=this.faces.get(this.mapId+':'+id)??'down';this.faces.delete(this.mapId+':'+id);
     this.sim.manual.delete(before);this.sim.manual.add(id);this.sim.place(id,this.actorCell(id));
     this.remap();
   }
@@ -1276,7 +1277,7 @@ export class Game{
     return this.sim.entities.map(e=>{
       const a=this.sim.activity(e.id),def=all.get(e.id),b=this.behaviorOf(e.id,def,values);
       // Who only watches turns to the player when close.
-      const dx=player.x-e.x,dy=player.y-e.y,watching=!this.observer&&(e.id===this.attended||b?.type==='look'&&Math.max(Math.abs(dx),Math.abs(dy))<=(b.radius??3))&&(dx||dy);
+      const dx=player.x-e.x,dy=player.y-e.y,watching=!this.observer&&(e.id===this.attending||b?.type==='look'&&Math.max(Math.abs(dx),Math.abs(dy))<=(b.radius??3))&&(dx||dy);
       const doing=this.sim.workingOn(e.id),kitchen=doing&&doing.objectId===this.sim.homes[e.id]&&doing.interaction.startsWith('receita')?doing.objectId.slice(5):undefined;
       const spot=this.sim.restingAt(e.id),inside=spot&&spot===this.sim.homes[e.id]?spot.slice(5):kitchen;
       const day=this.daily?.view(e.id),balloon=this.balloonOf(e.id,def,a.progress,a.label);
@@ -1349,7 +1350,7 @@ export class Game{
       const behavior=e&&this.behaviorOf(id,e,values);
       const state=this.sim.condition(id);if(state?.starving||state?.exhausted)continue;
       if(e&&this.livesByRoutine(id,e))continue;
-      if(id===this.playerId&&!this.observer||id===this.attended||!e||!behavior||busy.has(id)||this.changes.frozen.includes('*')||this.changes.frozen.includes(id))continue;
+      if(id===this.playerId&&!this.observer||id===this.attending||!e||!behavior||busy.has(id)||this.changes.frozen.includes('*')||this.changes.frozen.includes(id))continue;
       const mindKey=map.id+':'+id,mind=this.minds.get(mindKey)??newMind();this.minds.set(mindKey,mind);
       const occupied=new Set([...cells].filter(([other])=>other!==id).map(([,p])=>key(p)));
       for(const o of map.objects??[])if(!isTagged(o))occupied.add(key(o));
@@ -1408,7 +1409,7 @@ export class Game{
       const spot=homeBuild?this.blueprint(homeBuild.building)?.house?{x:homeBuild.x+HOUSE_PATH[0].x,y:homeBuild.y+HOUSE_PATH[0].y}:doorOf(this.areaOf(homeBuild)):undefined;
       const tent=this.tentDef(),chance=tent&&(this.sim.agentState(id)?.inventory[this.tentItem(tent)]??0)>0?campChance(this.likesOf(id)):0;
       return [{id,who:e.model??id,cell,speed:this.speedOf(id),boost:this.sim.boost(id),ordered:mine.some(o=>!o.auto)||!!this.duties[id]?.length,
-        free:!mine.length&&!this.duties[id]?.length&&!c?.starving&&!c?.exhausted&&id!==this.attended&&!this.changes.frozen.includes('*')&&!this.changes.frozen.includes(id),
+        free:!mine.length&&!this.duties[id]?.length&&!c?.starving&&!c?.exhausted&&id!==this.attending&&!this.changes.frozen.includes('*')&&!this.changes.frozen.includes(id),
         ...(homeBuild&&spot?{home:{cell:{x:spot.x,y:spot.y},building:homeBuild.id,...this.bedIn(homeBuild.id)}}:{}),
         ...(chance?{camp:chance}:{}),
         base:spot?{x:spot.x,y:spot.y}
@@ -1460,7 +1461,7 @@ export class Game{
     // Who is free and has a gathering to be at leaves the routine for it.
     // Set free by the player counts as free here, even with tasks waiting.
     const going=actors.filter(a=>{const c=this.sim.condition(a.id);return this.gatherings?.attending(a.id,this.now())&&!this.atWork(a.id)&&!open.some(o=>(o.assignee??o.input.agentId)===a.id)
-      &&!c?.starving&&!c?.exhausted&&a.id!==this.attended&&!this.changes.frozen.includes('*')&&!this.changes.frozen.includes(a.id);});
+      &&!c?.starving&&!c?.exhausted&&a.id!==this.attending&&!this.changes.frozen.includes('*')&&!this.changes.frozen.includes(a.id);});
     for(const a of going)this.daily.aside(a.id);
     this.gardenCare(actors);
     this.daily.tick(going.length?{...world,actors:actors.filter(a=>!going.includes(a))}:world);
@@ -1684,7 +1685,12 @@ export class Game{
     }
     return {kind:'none',reason:'Nada para interagir aqui.'};
   }
-  private attended:string|null=null;
+  /** Selection, following and the brief holds: screen state, never saved.
+   * Picking a resident opens their card without stopping their routine;
+   * only a talk, the order mode or a clicked important alert holds them. */
+  readonly focus=new ResidentFocus();
+  /** Milliseconds of simulation time, the clock alert holds expire on. */
+  private focusMs=0;
   /** No steered character: the game is watched and directed, not walked. */
   /** Days gone by since the game started. */
   get day(){return this.changes.day;}
@@ -1784,15 +1790,34 @@ export class Game{
     }
   }
   get observer(){return this.project.settings?.control==='none';}
-  get attending(){return this.attended;}
-  /** A character stops and looks at the player until released (null); then it carries on with what it was doing. */
-  attend(id:string|null){
-    if(id!==null){this.actorCell(id);if(id===this.playerId&&!this.observer)id=null;}
-    this.attended=id;this.hold();if(id)this.learnStep('N01');
-    // Without an avatar the character turns to the screen.
-    if(id)this.face(id,this.observer?'down':'player');
+  /** Who is held still right now, looking at the player; null while the
+   * picked resident simply carries on with their routine. */
+  get attending():string|null{return this.focus.held(this.focusMs)||null;}
+  /** Clicking a resident: their card opens and they keep their routine.
+   * Only an important alert holds them, briefly, looking at the player. */
+  select(id:string,important=false){
+    this.actorCell(id);
+    if(id===this.playerId&&!this.observer){this.focus.closeCard();this.syncHold();return;}
+    this.focus.select(id,{important,now:this.focusMs});
+    this.learnStep('N01');
+    if(this.attending===id)this.face(id,this.observer?'down':'player');
+    this.syncHold();
   }
-  private hold(){this.sim.held.clear();if(this.attended)this.sim.held.add(this.attended);}
+  /** Hold a resident still for a reason: an open talk or the order mode
+   * aimed at them. Released by closing that talk or order. */
+  holdFor(id:string,reason:HoldReason){
+    this.actorCell(id);
+    if(id===this.playerId&&!this.observer)return;
+    this.focus.hold(id,reason,this.focusMs);
+    this.face(id,this.observer?'down':'player');
+    this.syncHold();
+  }
+  /** Closing the card: selection and following end, and a brief alert
+   * hold with them. A talk or order hold ends with that talk or order. */
+  closeCard(){this.focus.closeCard();this.syncHold();}
+  /** Let go of a hold; with a reason, only that reason lets go. */
+  releaseHold(reason?:HoldReason){this.focus.release(reason);this.syncHold();}
+  private syncHold(){this.sim.held.clear();const held=this.attending;if(held)this.sim.held.add(held);}
   /** One important talk, by its event and the condition that raised it: the same
    * talk seen again stays seen, a different important talk still alerts. */
   private talkMark(page:{eventId?:string;condition?:unknown}){
@@ -1903,7 +1928,7 @@ export class Game{
   }
   tick():GameEvent[]{
     this.orchard.tick();this.orchard.sync([this.map]);this.supplyFruit();
-    this.visiting();this.idle();this.hold();this.farmTick();
+    this.visiting();this.idle();this.focusMs+=TICK_MS;this.syncHold();this.farmTick();
     const before=this.position;this.refreshHeat();const events:GameEvent[]=[...this.sim.tick()];
     this.advancePlacements(events);
     this.orchard.sync([this.map]);
@@ -3233,7 +3258,7 @@ export class Game{
   useObject(agentId:string,id:string,interaction:string,times=1){
     this.actorCell(agentId);
     if(interaction===this.rules.needs?.rest.interaction){
-      this.suspend(agentId);this.sim.order({kind:'interact',agentId,objectId:id,interaction,priority:100});this.attend(null);return;
+      this.suspend(agentId);this.sim.order({kind:'interact',agentId,objectId:id,interaction,priority:100});this.releaseHold();return;
     }
     const at=this.planted.find(p=>p.id===id&&p.mapId===this.mapId)??this.map.objects?.find(o=>o.id===id);
     if(!at)throw Error('Isso não está mais aqui.');
@@ -3640,7 +3665,7 @@ export class Game{
       const problem=this.nextStep(agentId,task,first);
       if(problem){this.dropTask(agentId,task);throw Error(problem);}
     }
-    this.watch(agentId);this.attend(null);
+    this.watch(agentId);this.releaseHold();
   }
   private watch(agentId:string){
     const task=this.duties[agentId]?.[0];
@@ -3690,7 +3715,7 @@ export class Game{
     if(!this.duties[agentId]?.length||this.breaks[agentId])return;
     const c=this.sim.condition(agentId),night=this.inBedHours(agentId);
     if(!c?.hungry&&!this.sim.canRest(agentId))throw Error('Não há lugar para descansar. Construa um banco ou uma cama.');
-    this.suspend(agentId);this.breaks[agentId]={night};this.watch(agentId);this.attend(null);
+    this.suspend(agentId);this.breaks[agentId]={night};this.watch(agentId);this.releaseHold();
   }
   endBreak(agentId:string){
     if(!this.breaks[agentId])return;

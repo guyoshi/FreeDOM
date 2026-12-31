@@ -320,10 +320,11 @@ class Play extends Phaser.Scene{
     return [...this.actors].filter(([id,a])=>(this.session.observer||id!==this.session.playerId)&&a.body.visible&&Math.abs(x-a.body.x)<t*.45&&y>a.body.y-(a.look?.height??t*.6)&&y<a.body.y+t*.15)
       .sort((a,b)=>b[1].body.y-a[1].body.y)[0]?.[0];
   }
-  private dismiss(){this.chosen?.menu.destroy();this.chosen=undefined;this.session.attend(null);this.refresh();}
-  /** The character waits, looking at the player, with two small buttons over its head. */
+  private dismiss(){this.chosen?.menu.destroy();this.chosen=undefined;this.session.closeCard();this.refresh();}
+  /** Picking a character opens two small buttons over its head and lets
+   * it carry on with its routine; only talking holds it still. */
   private choose(id:string){
-    this.dismiss();this.session.attend(id);this.refresh();
+    this.dismiss();this.session.select(id);this.refresh();
     const t=this.session.map.tileSize,style={fontSize:'7px',color:'#ffc94d',resolution:screen.zoom*2};
     const info=this.add.text(0,-t*.34,'',{...style,color:'#ffffff',backgroundColor:'#211d3a',padding:{x:3,y:2}}).setOrigin(.5).setVisible(false);
     const button=(x:number,text:string,act:()=>void)=>{
@@ -374,7 +375,7 @@ class Play extends Phaser.Scene{
     }
     if(this.chosen){
       const a=this.actors.get(this.chosen.id);
-      if(a&&this.session.attending===this.chosen.id)this.chosen.menu.setPosition(a.body.x,a.body.y-(a.look?.height??t*.6)-t*.1);else this.dismiss();
+      if(a)this.chosen.menu.setPosition(a.body.x,a.body.y-(a.look?.height??t*.6)-t*.1);else this.dismiss();
     }
   }
   private use(){
@@ -593,6 +594,10 @@ class Play extends Phaser.Scene{
   /** The day's conversation with choices; without one, the resident's usual event. */
   private async talkWith(id:string,eventId:string,owner:string){
     if(this.runner.active||byId('dialogue').open)return;
+    this.session.holdFor(id,'talk');
+    try{await this.talkBody(id,eventId,owner);}finally{this.session.releaseHold('talk');}
+  }
+  private async talkBody(id:string,eventId:string,owner:string){
     // Something waiting for the player comes first; the talk stays for the next time.
     const gift=this.session.takePresent(id);
     if(gift){try{await dialogue.show(gift.speaker,gift.line,undefined,id);}catch(e){say(e);}this.refresh();return;}
