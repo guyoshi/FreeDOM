@@ -29,6 +29,8 @@ export type AirState={
   wind?:(x:number,y:number)=>WindSample|undefined;
   /** How lit the lamps are right now, 0 by day to 1 at night: the lighthouse beam fades in and out with them. */
   lampLevel?:number;
+  /** Dew on the grass and flowers at first light, 0 none to 1 heavy (docs/WEATHER.md, Fase D). */
+  dew?:number;
   /** Firefly strength for this hour, 0 until the night has truly closed. */
   fireflies?:number;
   /** Falling-star shower (chuva de estrelas): a few stars ring the water in their own colour. */
@@ -153,6 +155,9 @@ export function createParticles(){
   /** Storm surf eases in and out over a couple of seconds; boats that move leave a short wake. */
   let surfNow=0;
   const wakes=new Map<number,Wake>();
+  /** Dandelion seeds shaken loose by a passer-by, with a cooldown per plant; feathers shed by birds. */
+  const seeded=new Map<string,number>(),seedsOut:{x:number;y:number;at:number;life:number;seed:number}[]=[],shed=new Set<string>();
+  const feathers:{x:number;y:number;at:number;life:number;tilt:number;seed:number;color:string}[]=[];
   const wild=createWildlife();
   const farmArt=new Map<string,HTMLCanvasElement>();
   /** What may come out of what is felled, by what it gave. */
@@ -224,6 +229,15 @@ export function createParticles(){
       if(animals){
         const sheets=new Map(animals.map(k=>[k.id,k.sheet?s.sheet?.(k.sheet):undefined] as const));
         for(const c of wild.list(animals,{map:s.map,view,time:clock,dark:s.dark,raining,actors:s.actors})){
+          // Now and then a feather comes loose from a bird overhead: ephemeral, never an item.
+          if((c.kind==='passarinho'||c.kind==='gaivota')&&c.alpha>.5&&!raining){
+            const bucket=Math.floor(clock/7),fkey=c.key+':'+bucket;
+            if(hash(bucket,c.x,c.y)<.22&&!shed.has(fkey)){
+              if(shed.size>240)shed.clear();
+              shed.add(fkey);
+              feathers.push({x:c.x,y:c.y-c.lift+.1,at:clock,life:4+hash(bucket,c.x,11)*1.5,tilt:(hash(bucket,c.x,7)-.5)*2,seed:hash(bucket,c.y,9)*6.28,color:c.kind==='gaivota'?'#f4f4f2':'#d9d2c4'});
+            }
+          }
           // Sand flying while a crab digs in or surfaces: grains arc out of
           // the hole and fall back, each on its own beat.
           if(c.digging){
@@ -378,6 +392,25 @@ export function createParticles(){
           halo(x,y,.09,'#ffb347',(1-life)*.7);dot(x,y,.022,i%3?'#ffd166':'#ff7b29',1-life);
         }
         const air=s.wind?.(p.x,p.y);
+        /* Dew on the grass and flowers at first light, and pale cotton tufts now and then on a breeze. */
+        if(s.dew&&(def.sway||def.ground)){
+          for(let i=0;i<2;i++){
+            if(hash(p.x+i,p.y,i+17)>.55)continue;
+            const tw=.5+.5*Math.sin(clock*(1.2+i*.5)+hash(i,p.x,p.y)*6.28);
+            dot(cx+(hash(i,p.y)-.5)*dw*.7,cy+(hash(p.y,i+3)-.5)*.4,.022,'#f4fbff',s.dew*(.16+.46*tw)*(s.dark?.35:1));
+          }
+        }
+        if(!raining&&air&&air.speed>.03&&(def.sway||def.ground)){
+          const h1=hash(p.x,p.y,151);
+          if(h1<.5){
+            const life=(clock/(7+h1*6)+hash(p.x,p.y,153))%1,a=Math.sin(life*Math.PI)*(s.dark?.22:.5)*Math.min(1,air.speed*7);
+            if(a>.02){
+              const x=cx+(hash(p.y,p.x,155)-.35)*dw*.6+life*air.x*(.7+air.speed*1.5),y=cy-def.h*.25+life*(.4+Math.sin(life*5+p.x)*.22)+life*air.y*air.speed*.5;
+              dot(x,y,.045+.02*Math.sin(life*9),'#f6f4ea',a);dot(x+.03,y-.02,.03,'#ffffff',a*.8);
+            }
+          }
+        }
+        const petalArt=s.sheet?.(p.pack+':'+p.prop),petalColour=petalArt?.complete&&petalArt.naturalWidth?averageColour(petalArt):'#ff9ec7';
         for(const kind of kinds){
           if(kind==='leaves'||kind==='petals'){
             if(kind==='leaves'&&raining)continue;
@@ -390,7 +423,8 @@ export function createParticles(){
               // without a wind field they drift to the right as before.
               const sway=Math.sin(life*9+i)*.18*(1+(air?air.speed*1.2:0)),driftX=air?air.x*(.25+air.speed*1.25):.5,driftY=air?air.y*air.speed*.3:0;
               const x=cx+(hash(i,p.y,p.x)-.5)*dw*.8+sway+life*driftX,y=cy+(hash(p.y,i)-.5)*.5+life*(ground-cy+driftY);
-              const color=petals?(i%3?'#ff9ec7':'#ffc4dd'):(s.dark?['#3f6b33','#5c6b2a']:['#6fae3f','#b9b23a'])[i%2];
+              // Petals take the colour of the species they fall from (its own art), never a random pink.
+              const color=petals?petalColour:(s.dark?['#3f6b33','#5c6b2a']:['#6fae3f','#b9b23a'])[i%2];
               petal(x,y,(petals?.085:.12)*(.75+.25*Math.abs(Math.sin(life*14+i))),life*8+i+Math.sin(life*11)*.8,color,life>.85?(1-life)/.15:1);
             }
           }else if(kind==='pollen'){
@@ -407,6 +441,14 @@ export function createParticles(){
             for(let i=0;i<4;i++){
               const life=(clock/4+i/4+seed)%1,x=p.x+.5+Math.sin(life*5+i*1.9+seed*6)*.3+(air?air.x*air.speed*.35*life:0),y=p.y+.6-life*.9+(air?air.y*air.speed*.25*life:0),alpha=Math.sin(life*Math.PI)*(s.dark?.9:.35);
               if(s.dark)halo(x,y,.11,'#8ff5e0',alpha*.6);dot(x,y,.02,'#d5fff4',alpha);
+            }
+          }else if(kind==='seeds'){
+            // Dandelion: a walker brushing past shakes the seeds loose; a cooldown keeps it from repeating endlessly.
+            const near=s.actors.find(a=>a.moving&&!a.hidden&&Math.abs(a.x-p.x)<1&&Math.abs(a.y-p.y)<.9);
+            const key=p.pack+':'+p.prop+'@'+p.x+','+p.y;
+            if(near&&clock-(seeded.get(key)??-99)>14){
+              seeded.set(key,clock);
+              for(let i=0;i<7;i++)seedsOut.push({x:p.x+.5+(hash(i,p.x,p.y)-.5)*.5,y:p.y+.3+(hash(p.y,i)-.5)*.3,at:clock+(i%3)*.05,life:2.6+hash(i,p.x)*1.4,seed:hash(i,p.y,p.x)*6.28});
             }
           }else if(kind==='drops'){
             if(clock>=drips||!dripsAfterRain(p.x,p.y))continue;
@@ -602,6 +644,40 @@ export function createParticles(){
       for(const d of dust){
         const life=(clock-d.at)/.7,air=s.wind?.(d.x,d.y);
         for(let i=0;i<4;i++)dot(d.x+(hash(d.seed,i)-.5)*(.2+life*.5)+life*(air?air.x*air.speed*.35:0),d.y-life*.16*hash(i,d.seed),.03+life*.025,'#cdb27c',(1-life)*.7);
+      }
+      /* Dandelion seeds: they rise a little, then ride the shared wind with a little disorder of their own. */
+      for(let i=seedsOut.length-1;i>=0;i--){
+        const sd=seedsOut[i],age=(clock-sd.at)/sd.life;
+        if(age>=1){seedsOut.splice(i,1);continue;}
+        if(age<0)continue;
+        const w=s.wind?.(sd.x,sd.y),drift=(w?w.speed:0)*age*1.5,rise=Math.min(1,age*3)*.35;
+        const x=sd.x+(w?w.x:1.1)*drift+Math.sin(age*7+sd.seed)*.12,y=sd.y-rise+age*age*.45+(w?w.y:0)*drift*.6;
+        if(s.dark)halo(x,y,.12,'#ffffff',(1-age)*.25);
+        dot(x,y,.034*(1-age*.5),'#fdfbf2',(1-age)*.9);
+        dot(x+Math.sin(age*9+sd.seed)*.03,y-.04,.018,'#e7e2d0',(1-age)*.8);
+      }
+      /* Feathers from birds overhead: they fall swaying, drift with the wind and fade out. */
+      for(let i=feathers.length-1;i>=0;i--){
+        const f=feathers[i],age=(clock-f.at)/f.life;
+        if(age>=1){feathers.splice(i,1);continue;}
+        if(age<0)continue;
+        const w=s.wind?.(f.x,f.y),drift=(w?w.speed:0)*age*1.4;
+        const x=f.x+Math.sin(age*5+f.seed)*.3+(w?w.x:1)*drift,y=f.y+age*.9+age*(w?w.y*.5:0);
+        petal(x,y,.07*(1-age*.3),f.tilt+Math.sin(age*6+f.seed)*1.1,f.color,Math.max(0,1-age*age*.8));
+      }
+      /* Rare low grains of sand on the beach, as many as the wind asks for; never a sandstorm, never hiding pickups. */
+      if(s.wind&&s.map.materials){
+        const wc=s.wind(view.x+view.w/2,view.y+view.h/2);
+        if(wc&&wc.speed>.08){
+          const mats=s.map.materials,W=s.map.width,H=s.map.height;
+          for(let cy=Math.max(0,Math.floor(view.y));cy<Math.min(H,view.y+view.h);cy++)for(let cxi=Math.max(0,Math.floor(view.x));cxi<Math.min(W,view.x+view.w);cxi++){
+            if(!(mats[cy*W+cxi]??'').endsWith(':areia'))continue;
+            if(hash(cxi,cy,131)>.02*wc.speed*1.6)continue;
+            const ph=(clock*(.5+wc.speed)+hash(cxi,cy,133))%1,jit=(hash(Math.floor(clock*2+hash(cxi,cy,135)*5),cxi,cy)-.5)*.35;
+            const px=cxi+.5+ph*2.4*wc.x+Math.sin(ph*8+jit*6)*.12,py=cy+.75+ph*1.4*wc.y+jit*.3*ph;
+            dot(px,py,.022+ph*.012,'#f0e0b8',(1-ph)*.55*wc.speed);
+          }
+        }
       }
       for(const l of s.glows)if(l.sparkle)for(const [n,[dx,dy]] of [[.2,.45],[.8,.35],[.6,.85]].entries()){
         const phase=(clock/1.1+n/3+(l.x*7+l.y*3)%10/10)%1,size=Math.max(0,Math.sin(phase*Math.PI*2))*t*.13;if(size<=0)continue;

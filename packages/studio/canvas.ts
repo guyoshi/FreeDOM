@@ -88,6 +88,9 @@ function flatArt(w:number,h:number,paint:(g:CanvasRenderingContext2D)=>void){
   return ()=>{if(!art){art=document.createElement('canvas');art.width=w;art.height=h;paint(art.getContext('2d')!);}return art;};
 }
 const shadowArt=flatArt(88,32,g=>{g.fillStyle='#211d3a55';g.beginPath();g.ellipse(44,16,44,16,0,0,Math.PI*2);g.fill();});
+/** Short-lived pushes left in the grass by whoever walks through it: a small trail that fades in under a second.
+ *  Bounded per map (the oldest leave first), never stored with the save, never a physics object per blade. */
+const grassTrails=new WeakMap<object,{x:number;y:number;at:number}[]>(),grassLast=new WeakMap<object,Map<string,number>>();
 /** Water veil + foam line drawn over the lower part of something sunk in the sea (the wreck). */
 const waterlineArt=flatArt(48,64,g=>{g.fillStyle='rgba(34,90,136,.72)';g.fillRect(0,0,48,64);g.fillStyle='rgba(238,249,255,.85)';g.fillRect(0,0,48,4);g.fillStyle='rgba(238,249,255,.32)';g.fillRect(0,4,48,3);});
 const heldArt=flatArt(196,92,g=>{g.beginPath();g.ellipse(98,46,88,36,0,0,Math.PI*2);g.fillStyle='rgba(255,224,110,.55)';g.fill();g.lineWidth=18;g.strokeStyle='#211d3a99';g.stroke();g.lineWidth=10;g.strokeStyle='#ffd23f';g.stroke();});
@@ -245,6 +248,9 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
         let lean=Math.sin(now/620+p.x*.9+p.y*.6)*.035*(1+(options.wind??0));
         if(air)lean+=air.x*(air.lean??(.02+air.speed*.18))*(.8+.2*Math.sin(now/(330/(air.sway??1))*(1+air.speed)+p.x*1.1+p.y*.4));
         for(const a of options.actors??[])if(!a.hidden&&Math.abs(a.x-p.x)<.9&&Math.abs(a.y-p.y)<.7){const near=1-Math.abs(a.x-p.x)/.9;lean+=(a.moving?Math.sin(now/55)*.2:0)*near+(a.x>p.x?-.16:.16)*near;}
+        // The trail behind the walker: grass pushed back a moment ago still returns slowly to rest.
+        for(const q of grassTrails.get(s.materials??s)??[]){const age=now-q.at;if(age>700)continue;const dx=p.x-q.x,dy=p.y-q.y,d=Math.hypot(dx,dy);if(d>1.05||d<.01)continue;
+          const str=(1-d/1.05)*(1-age/700);lean+=((dx>=0?1:-1)*.14+Math.sin(now/60)*.05)*str;}
         bend+=lean*(def.sway===true?1:def.sway);
       }else if(tree&&options.wind){
         bend+=options.wind*(Math.sin(now/760+p.x*.7+p.y*.4)*.014+Math.sin(now/240+p.x*1.3)*.004);
@@ -302,6 +308,16 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   };
   const defOf=(p:{pack:string;prop:string})=>packDefs.get(p.pack)?.get(p.prop);
   const nearProps=options.indexed&&view&&s.packProps?propsNear(s.packProps,view):s.packProps??[];
+  {
+    // Who walked through the grass a moment ago: one impulse every ~110 ms per walker, kept under a second.
+    const keyT=s.materials??s,at=performance.now();
+    let trail=grassTrails.get(keyT);if(!trail){trail=[];grassTrails.set(keyT,trail);}
+    let last=grassLast.get(keyT);if(!last){last=new Map();grassLast.set(keyT,last);}
+    for(const a of options.actors??[])if(a.moving&&!a.hidden){
+      if(at-(last.get(a.id)??-1e9)>110){last.set(a.id,at);trail.push({x:a.x,y:a.y,at});}
+    }
+    while(trail.length>48||(trail.length&&at-trail[0].at>700))trail.shift();
+  }
   let fireCells:Set<string>|undefined;
   const isFire=(x:number,y:number)=>(fireCells??=new Set(nearProps.filter(p=>defOf(p)?.effect==='fire').map(p=>p.x+','+p.y))).has(x+','+y);
   if(!(s.hiddenLayers??[]).includes('detalhes'))for(const p of nearProps)if(seen(p.x,p.y)&&defOf(p)?.ground)drawPackProp(p);

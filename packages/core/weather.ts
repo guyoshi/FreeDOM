@@ -67,6 +67,14 @@ export function skyColor(hour:number,weather:Sky='clear',sun?:SunHours,heat=fals
 /** Puddle cells are stable by place: the same low spots fill every rain. Shared by the
  * world drawing (rings only there and on open water) and the wet footstep sound. */
 export const puddleCell=(x:number,y:number)=>{const n=Math.sin(x*127.1+y*311.7+41*74.7)*43758.5453;return n-Math.floor(n)<.02;};
+const dewSmooth=(a:number,b:number,x:number)=>{const f=Math.max(0,Math.min(1,(x-a)/(b-a)));return f*f*(3-2*f);};
+/** How much dew sits on the grass and leaves (0 none): comes with the first light, strongest around
+ *  dawn, and is gone once the morning warms up. Presentation only: the caller gives the weather. */
+export function dewLevel(hour:number,sun?:SunHours){
+  let h=hour%24;if(h<0)h+=24;
+  const dawn=sun?.dawn??6;
+  return dewSmooth(dawn-.4,dawn+.1,h)*(1-dewSmooth(dawn+1.2,dawn+2.2,h));
+}
 
 /** Approved heat-wave defaults: one, sometimes two, per summer; never routine. */
 export const HEAT_DEFAULTS={seasons:['verao','summer'],peakChance:8,edgeChance:3,minDays:2,maxDays:3,gapDays:7,maxPerSeason:2,fromHour:10,toHour:17} as const;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {weatherAt,cloudyAt,MIN_WEATHER_HOURS,heatwaveAt,heatFishing,meteorShowerDay,rainbowAfterRain,RAINBOW_CHANCE,METEOR_COLORS,METEOR_DEFAULTS,HEAT_ENERGY,HEAT_WORK} from '../packages/core/weather.ts';
+import {weatherAt,cloudyAt,MIN_WEATHER_HOURS,heatwaveAt,heatFishing,meteorShowerDay,rainbowAfterRain,RAINBOW_CHANCE,METEOR_COLORS,METEOR_DEFAULTS,HEAT_ENERGY,HEAT_WORK,dewLevel} from '../packages/core/weather.ts';
 
 const rules={periodHours:3,day:{rain:40,storm:20},night:{rain:40,storm:20}};
 
@@ -99,4 +99,12 @@ test('rainbow after rain: about one rain ending in three, same answer every time
   assert.ok(hits>70&&hits<130,`hits ${hits}`);
   assert.equal(rainbowAfterRain('ilha',3,100),true);
   assert.equal(rainbowAfterRain('ilha',3,0),false);
+});
+test('dew comes with the first light and is gone once the morning warms up',()=>{
+  assert.ok(dewLevel(6.1)>.6,'heavy around dawn');
+  assert.equal(dewLevel(12),0,'none at noon');
+  assert.equal(dewLevel(22),0,'none at night');
+  assert.ok(dewLevel(8)<dewLevel(6.5),'fades as the morning advances');
+  assert.ok(dewLevel(7.2,{dawn:7,dusk:20})>.5,'custom dawn moves with it');
+  assert.equal(dewLevel(7,{dawn:7,dusk:20})-dewLevel(7,{dawn:7,dusk:20}),0,'pure and repeated');
 });

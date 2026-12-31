@@ -279,6 +279,40 @@ Código: `packages/core/sea.ts` (números puros) e `packages/core/noise.ts` (`wa
 - **Chuva de estrelas:** revisada — as ondulações coloridas continuam presas às células de água e o
   vento novo não as desvia (só a inclinação da chuva e os elementos voadores seguem o vento).
 
+## Partículas e vegetação (Fase D — parte aplicada)
+
+Sempre em cima do vento compartilhado (docs/WIND.md); nada aqui cria item, recurso ou regra.
+
+- **Pétalas por espécie:** a pétala que cai de uma árvore florida usa a cor média da própria arte
+  daquela espécie (`averageColour` em `studio/particles.ts`), calculada uma vez e guardada — nunca
+  mais um rosa fixo para todas. Folhas e pétalas seguem o vento de antes.
+- **Orvalho:** `dewLevel(hour,sun)` em `core/weather.ts` diz quanto orvalho há (forte ao amanhecer,
+  some conforme a manhã esquenta; chuva lava, nublado mantém mais suave). A camada de ar desenha
+  pontinhos claros e trêmulos em parte da grama e das flores (`AirState.dew`, vindo do jogo).
+- **Tufos de algodão vegetal:** em áreas vegetadas (`sway` ou flores de chão), com brisa e sem
+  chuva, um tufo claro sobe e viaja no vento de vez em quando. Nada de cultivo nem item.
+- **Grãos de areia:** na areia, bem raros, baixos e pequenos, com intensidade proporcional ao vento
+  compartilhado e variação individual; nunca tempestade de areia, nunca cobrindo coleta.
+- **Penas:** agora e então uma pena se solta de um passarinho ou gaivota visível e cai balançando
+  até sumir; é só visual (não é item, não duplica o recurso pena).
+- **Dentes-de-leão:** os 10 pés decorativos que a ilha já tinha (arte existente
+  `flores-decorativas:dente-de-leao`) ganharam a regra `seeds` em `settings.particles`: quem passa
+  perto (andando) solta sementes, que sobem um pouco e seguem o vento + turbulência, com espera de
+  14 s por pé. Não é coletável, não vira cultivo; o resto dos dentes-de-leão (sem regra) fica como
+  era.
+- **Trilha na grama:** em `studio/canvas.ts`, quem caminha deixa impulsos curtos (um a cada ~110 ms,
+  guardados por menos de um segundo, no máximo 48 por mapa) que empurram a grama e os arbustos
+  `sway` para o lado oposto e vão soltando até voltar ao repouso. Sem objeto físico por folha, sem
+  rastro permanente, sem mudar velocidade.
+- **Revisado e já existia:** pólen (camada GPU e à mão), esporos só perto de cogumelos configurados,
+  vagalumes só em noite fechada de céu limpo (chuva apaga), brasas e fumaça de fogueira acesa,
+  empurrão de grama/arbusto por quem passa, balanço de árvores no vento do céu.
+- **Ainda não feito nesta fase:** os **dois campos decorativos cortáveis** (a ilha já tem 98 flores
+  decorativas espalhadas em pequenos canteiros vindos de outra entrega, mas nenhuma é cortável; o
+  corte com foice sem recompensa e com persistência precisa de um tipo de corte decorativo no
+  motor, que não existe hoje), fumaça de chaminé (falta estado real de cozinha acesa por casa),
+  tremor de galho no pouso de ave (não há evento de pouso no bicho decorativo).
+
 ## Vento compartilhado (aplicado)
 
 O céu também decide como o vento sopra: um único campo (`packages/core/wind.ts`, regras em

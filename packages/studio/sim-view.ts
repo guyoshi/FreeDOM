@@ -83,7 +83,7 @@ import {mountSaveScreen,mountSaveToast,confirmDialog,type CurrentIsland} from '.
 import {settingsWindow} from '../runtime-phaser/game-menus.ts';
 import {keysWindow} from '../runtime-phaser/keys-window.ts';
 import {createVisitScene} from './visit-scene.ts';
-import {skyColor,isNight,rainbowAfterRain} from '../core/weather.ts';
+import {skyColor,isNight,rainbowAfterRain,dewLevel} from '../core/weather.ts';
 import {sunShadow,lightGrade,lampLevel,fireflyLevel,heldLampStrength,cloudShade} from '../core/lighting.ts';
 import {windAnswer,windRulesOf} from '../core/wind.ts';
 import {crystalLook,lakeMistLevel,seaRulesOf,surfTarget,setSeaLook} from '../core/sea.ts';
@@ -534,13 +534,15 @@ export function simView(app:App):Node[]{
        and the storm surf, from the hour, the sky, the day's draw and the shared wind. */
     const seaR=seaRulesOf(doc.project),skySea=intro&&!intro.camp?'storm':g.weather==='clear'&&g.cloudy?'cloudy':g.weather,sunSea=doc.project.settings?.sky,exposedSea=g.map.weatherExposed!==false&&!inside&&!(intro&&!intro.camp);
     const sea=seaR?{crystal:crystalLook({rules:seaR,seed:doc.project.id,day:g.day,hour:g.hour,sky:skySea,sun:sunSea}),lakeMist:exposedSea?lakeMistLevel({rules:seaR,seed:doc.project.id,day:g.day,hour:g.hour,sky:skySea,windSpeed:g.windAt(cam.x,cam.y)?.speed??0,sun:sunSea}):0,surf:surfTarget(skySea,seaR)}:undefined;
+    /* Dew on the grass and flowers at first light; rain washes it away and cloud keeps it softer (docs/WEATHER.md, Fase D). */
+    const dew=exposedSea?dewLevel(g.hour,sunSea)*(skySea==='clear'?1:skySea==='cloudy'?.4:0):0;
     if(playerPrefs().quality==='leve'){const critters=screenStage?.ready&&worldDraw?.active?[] as WorldItem[]:undefined;stagePen.begin();
-      particles.draw(stagePen as Parameters<typeof particles.draw>[0],{critters,farmOnly:true,farmAnimals:g.farmAnimals(),sheet:sheetOf,project:doc.project,map:landscape(),actors:lastList,glows:[],dark:isNight(g.hour,doc.project.settings?.sky),fireflies:fireflyLevel(g.hour,doc.project.settings?.sky),weather:g.weather,meteors:shower,fullMoon:g.fullMoon,wind:(x:number,y:number)=>g.windAt(x,y),sea,lampLevel:lampFade,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);
+      particles.draw(stagePen as Parameters<typeof particles.draw>[0],{critters,farmOnly:true,farmAnimals:g.farmAnimals(),sheet:sheetOf,project:doc.project,map:landscape(),actors:lastList,glows:[],dark:isNight(g.hour,doc.project.settings?.sky),fireflies:fireflyLevel(g.hour,doc.project.settings?.sky),weather:g.weather,meteors:shower,fullMoon:g.fullMoon,wind:(x:number,y:number)=>g.windAt(x,y),sea,lampLevel:lampFade,dew,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);
       stagePen.end();screenStage?.world(critters??[],'critters');return;}
     const art=doc.project.settings?.shoreArt,plan=doc.project.settings?.start?.intro;
     const critters=screenStage?.ready&&worldDraw?.active?[] as WorldItem[]:undefined;
     const pen=stagePen as Parameters<typeof particles.draw>[0];stagePen.begin();
-    particles.draw(pen,{critters,farmAnimals:g.farmAnimals(),sheet:sheetOf,water:{foam:sheetOf(art?.foam),ripples:sheetOf(art?.ripples),spot:sheetOf(art?.spot)},spots:g.fishingSpots(),spotRipples:art?.spotRipples,rippling:art?.spotRipples?g.shoals():[],stormComing:(!!intro&&!intro.camp)||g.stormComing,afloat:[...plan&&g.mapId===doc.project.scene.id?[{...plan.shore,w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],project:doc.project,map:dressFires(landscape(),doc.project,(x,y)=>g.fireState(x,y)),actors:lastList,work:lastList.flatMap(c=>{const kind=striking.get(c.id);return kind&&!c.moving?[{x:c.x,y:c.y,facing:c.facing,kind}]:[];}),glows:g.glows(),sleepers:[...sleepers],/* The opening is a stormy night, whatever the game's sky says. */dark:(!!intro&&!intro.camp)||isNight(g.hour,doc.project.settings?.sky),fireflies:intro&&!intro.camp?0:fireflyLevel(g.hour,doc.project.settings?.sky),weather:intro&&!intro.camp?'storm':g.weather,meteors:shower,fullMoon:g.fullMoon,wind:(x:number,y:number)=>g.windAt(x,y),sea,lampLevel:lampFade,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);
+    particles.draw(pen,{critters,farmAnimals:g.farmAnimals(),sheet:sheetOf,water:{foam:sheetOf(art?.foam),ripples:sheetOf(art?.ripples),spot:sheetOf(art?.spot)},spots:g.fishingSpots(),spotRipples:art?.spotRipples,rippling:art?.spotRipples?g.shoals():[],stormComing:(!!intro&&!intro.camp)||g.stormComing,afloat:[...plan&&g.mapId===doc.project.scene.id?[{...plan.shore,w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],project:doc.project,map:dressFires(landscape(),doc.project,(x,y)=>g.fireState(x,y)),actors:lastList,work:lastList.flatMap(c=>{const kind=striking.get(c.id);return kind&&!c.moving?[{x:c.x,y:c.y,facing:c.facing,kind}]:[];}),glows:g.glows(),sleepers:[...sleepers],/* The opening is a stormy night, whatever the game's sky says. */dark:(!!intro&&!intro.camp)||isNight(g.hour,doc.project.settings?.sky),fireflies:intro&&!intro.camp?0:fireflyLevel(g.hour,doc.project.settings?.sky),weather:intro&&!intro.camp?'storm':g.weather,meteors:shower,fullMoon:g.fullMoon,wind:(x:number,y:number)=>g.windAt(x,y),sea,lampLevel:lampFade,dew,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);
     stagePen.end();
     screenStage?.world(critters??[],'critters');
   };

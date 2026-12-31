@@ -123,7 +123,7 @@ export const projectSettingsSchema=z.strictObject({
   /** Camera of the game view. `fallShake`: how much the ground trembles when a felled tree lands on screen (share of the view). */
   camera:z.strictObject({fallShake:z.number().min(0).max(.03).optional()}).optional(),
   /** Which scenery (pack:prop, or pack:* for all of a pack) gives off which ambient particles. Fires spark by themselves. */
-  particles:z.array(z.strictObject({kind:z.enum(['leaves','petals','pollen','fireflies','spores','drops']),props:z.array(z.string().regex(/^[\w-]+:([\w-]+|\*)$/)).min(1).max(64)})).max(16).optional(),
+  particles:z.array(z.strictObject({kind:z.enum(['leaves','petals','pollen','fireflies','spores','drops','seeds']),props:z.array(z.string().regex(/^[\w-]+:([\w-]+|\*)$/)).min(1).max(64)})).max(16).optional(),
   /** Bits that fly off the thing being worked on, by interaction id; 'name*' takes every id that starts so, and 'construir' is building. */
   /** Colours of the outlines round residents and the bottle, and of the shine of a rare find. */
   highlight:z.strictObject({hover:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),selected:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),bottle:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),rare:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional()}).optional(),
