@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {run,EXIT,CliError,parseArgs} from '../tools/freedom.ts';
+import {saveSession,listSessions,readSession,removeSession,sessionPath} from '../tools/agent/session.ts';
+import type {Session} from '../tools/agent/session.ts';
+
+/** Tudo o que estes testes fazem com sessões fica numa pasta temporária própria. */
+function isolated(){
+  const dir=mkdtempSync(join(tmpdir(),'freedom-cli-test-'));
+  process.env.FREEDOM_AGENT_HOME=dir;
+  return dir;
+}
+
+test('ajuda lista o que existe hoje e o que fica para depois',async ()=>{
+  const r=await run(['--help']);
+  assert.equal(r.exit,0);
+  assert.match(r.text,/agent start --project/);
+  assert.match(r.text,/Ainda não existe/);
+  const j=await run(['help','--json']);
+  const data=JSON.parse(j.text) as {phases:{ready:string[];later:string[]}};
+  assert.ok(data.phases.ready.includes('agent start'));
+  assert.ok(data.phases.ready.includes('agent inspect'));
+  assert.ok(data.phases.later.some(x=>x.includes('fase 3')));
+});
+
+test('doctor devolve conferências em dados e nunca inventa sucesso',async ()=>{
+  isolated();
+  const r=await run(['doctor','--no-browser','--json']);
+  assert.ok([EXIT.OK,EXIT.NO_CHROMIUM].includes(r.exit as 0|4),`código ${r.exit}`);
+  const data=JSON.parse(r.text) as {ok:boolean;code:string;checks:{id:string;ok:boolean}[];engineVersion:string};
+  for(const id of ['node','vite','playwright','chromium','write'])assert.ok(data.checks.some(c=>c.id===id),id);
+  assert.equal(data.ok,data.checks.every(c=>c.ok));
+  assert.match(data.engineVersion,/\d+\.\d+/);
+});
+
+test('projeto: valida o exemplo da engine e acusa arquivo ausente',async ()=>{
+  isolated();
+  const ok=await run(['project','validate','examples/demo/demo.freedom.json','--json']);
+  assert.equal(ok.exit,0);
+  assert.equal((JSON.parse(ok.text) as {project:{id:string}}).project.id,'meu-jogo');
+  const missing=await run(['project','validate','nao/existe.freedom.json','--json']);
+  assert.equal(missing.exit,EXIT.PROJECT_NOT_FOUND);
+  assert.equal((JSON.parse(missing.text) as {error:{code:string}}).error.code,'PROJECT_NOT_FOUND');
+  const bad=join(isolated(),'ruim.freedom.json');
+  writeFileSync(bad,'{"schemaVersion":1}');
+  const invalid=await run(['project','validate',bad,'--json']);
+  assert.equal(invalid.exit,EXIT.INVALID_PROJECT);
+});
+
+test('sem sessão: inspect e screenshot explicam em vez de abrir nada',async ()=>{
+  isolated();
+  const r=await run(['agent','inspect','--json']);
+  assert.equal(r.exit,EXIT.NO_SESSION);
+  assert.equal((JSON.parse(r.text) as {error:{code:string}}).error.code,'NO_SESSION');
+  const s=await run(['agent','screenshot','--json']);
+  assert.equal(s.exit,EXIT.USAGE);
+  const st=await run(['agent','status','--json']);
+  assert.equal(st.exit,0);
+  assert.deepEqual((JSON.parse(st.text) as {sessions:unknown[]}).sessions,[]);
+});
+
+test('o que é de fase seguinte responde NOT_YET, não finge que rodou',async ()=>{
+  for(const sub of ['record','replay','test']){
+    const r=await run(['agent',sub,'--json']);
+    assert.equal(r.exit,EXIT.NOT_YET,sub);
+    assert.match((JSON.parse(r.text) as {error:{message:string}}).error.message,/fase 3/);
+  }
+});
+
+test('uso errado: comando e opção desconhecidos saem com USAGE',async ()=>{
+  assert.equal((await run(['voar'])).exit,EXIT.USAGE);
+  assert.equal((await run(['agent','start'])).exit,EXIT.USAGE);
+  assert.throws(()=>parseArgs(['--invencao']),CliError);
+  assert.equal((await run(['agent','start','--viewport','grande','--project','examples/demo/demo.freedom.json'])).exit,EXIT.USAGE);
+});
+
+test('arquivo de sessão: grava, lê, lista e some ao remover',()=>{
+  const dir=isolated();
+  const s:Session={version:1,id:'s-teste',projectRel:'examples/demo/demo.freedom.json',projectAbs:'/x/demo.freedom.json',
+    projectHash:'abc',url:'http://127.0.0.1:1/play.html',vitePort:1,controlPort:2,token:'t',mode:'headless',software:true,
+    viewport:{width:1280,height:720},startedAt:'2026-12-31T12:00:00.000Z',daemonPid:0,vitePid:0,engineVersion:'0.8.0',chromium:'/x/chrome'};
+  saveSession(s);
+  assert.ok(sessionPath('s-teste').startsWith(dir));
+  assert.deepEqual(readSession('s-teste'),s);
+  assert.equal(listSessions().length,1);
+  removeSession('s-teste');
+  assert.equal(listSessions().length,0);
+  assert.equal(readSession('s-teste'),undefined);
+});

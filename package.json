@@ -22,6 +22,7 @@
     "phaser:references": "node tools/phaser-references.mjs",
     "compile:events": "node tools/compile-events.ts",
     "author": "node tools/author.ts",
+    "freedom": "node tools/freedom.ts",
     "effects": "node tools/effects.ts",
     "benchmark:core": "node tools/benchmark-core.ts",
     "ui": "node tools/ui.ts",
@@ -34,6 +35,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
+    "playwright-core": "^1.62.0",
     "spectorjs": "0.9.33",
     "typescript": "5.8.3",
     "vite": "6.4.6"

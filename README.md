@@ -46,6 +46,11 @@ npm run build
 npm audit
 ```
 
+Para abrir e inspecionar um jogo de verdade pela linha de comando (FreeDOM Agent, fase 1):
+`npm run freedom -- doctor --json`, depois `npm run freedom -- agent start --project
+examples/demo/demo.freedom.json`. Comandos, garantias de isolamento e códigos de erro em
+[docs/AGENT.md](docs/AGENT.md).
+
 ## Organização
 
 - `packages/core/`: simulação, dados, validação, RNG e catálogo de ações.
