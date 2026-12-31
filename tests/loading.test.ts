@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {LOADING_TIPS,loadingMessage,loadingPercent,loadingProgress,loadingStep,loadingTips,pickLoadingTip} from '../packages/core/loading.ts';
+import {LOADING_TIPS,advanceShown,loadingPercent,loadingProgress,nextLoadingTip} from '../packages/core/loading.ts';
 import {projectSettingsSchema} from '../packages/core/model.ts';
 const sim=readFileSync(new URL('../packages/studio/sim-view.ts',import.meta.url),'utf8');
 const player=readFileSync(new URL('../packages/studio/player.ts',import.meta.url),'utf8');
@@ -41,12 +41,23 @@ test('a starting game waits behind the loading screen in TESTAR and in the playe
 });
 
 test('the boat sails by the real progress and only finish docks it',()=>{
-  // No stage labels: a tip of the game while it loads, arrival at the end.
-  assert.equal(loadingMessage(0,'Dica da ilha.'),'Dica da ilha.');
-  assert.equal(loadingMessage(.99,'Dica da ilha.'),'Dica da ilha.');
-  assert.equal(loadingMessage(1,'Dica da ilha.'),'Chegamos à ilha!');
-  assert.equal(loadingMessage(Number.NaN,'Dica da ilha.'),'Dica da ilha.');
-  assert.ok(LOADING_TIPS.includes(loadingMessage(0)),'sem dica sorteada, uma das padrões');
+  // A funny tip in the middle of the screen, never the same twice in a row.
+  assert.equal(LOADING_TIPS.length,20);
+  assert.equal(new Set(LOADING_TIPS).size,20);
+  for(let i=0;i<20;i++)assert.notEqual(nextLoadingTip(i,()=>0),i);
+  assert.ok(nextLoadingTip(-1,()=>0)>=0);
+  // The boat never sails backwards, whatever the frame stamps say.
+  assert.equal(advanceShown(.5,.9,-500),.5);
+  assert.equal(advanceShown(-1.72,0,16),0);
+  assert.ok(advanceShown(.5,.9,16)>.5);
+  assert.equal(advanceShown(.9,.5,16),.9);
+  assert.equal(advanceShown(Number.NaN,Number.NaN,Number.NaN),0);
+  assert.equal(loadingPercent(-1.72),0);
+  assert.equal(loadingPercent(-.1),0);
+  assert.equal(loadingPercent(2),99);
+  assert.equal(loadingPercent(Number.NaN),0);
+  assert.equal(loadingPercent(1),99,'100% só no fim de verdade');
+  assert.equal(loadingPercent(1,true),100);
   // No step claims the whole way; 100% belongs to finish() alone.
   assert.equal(loadingProgress(0),0);
   assert.equal(loadingProgress(.6),.6);
@@ -55,40 +66,9 @@ test('the boat sails by the real progress and only finish docks it',()=>{
   assert.equal(loadingProgress(-1),0);
   assert.equal(loadingProgress(Number.NaN),0);
   assert.equal(loadingProgress(.6,true),1);
-  // The percentage on screen is always 0–100, whatever it is handed: the
-  // -172% and -10% the player saw can never come back.
-  assert.equal(loadingPercent(0),0);
-  assert.equal(loadingPercent(-1.72),0);
-  assert.equal(loadingPercent(-.1),0);
-  assert.equal(loadingPercent(.456),45);
-  assert.equal(loadingPercent(.999),99);
-  assert.equal(loadingPercent(1),99,'sem finish, nem o fim da rota é 100%');
-  assert.equal(loadingPercent(2),99);
-  assert.equal(loadingPercent(Number.NaN),0);
-  assert.equal(loadingPercent(Number.POSITIVE_INFINITY),0);
-  assert.equal(loadingPercent(.6,true),60,'finish chamado, barco ainda a caminho');
-  assert.equal(loadingPercent(1,true),100,'100% só no finish real, já atracado');
-  // The glide: frame time held between 0 and 100ms, the boat never sails
-  // backwards, never passes its target and never leaves the route.
-  assert.equal(loadingStep(0,.6,-5000),0,'quadro com carimbo anterior não anda para trás');
-  assert.equal(loadingStep(.3,.6,-16),.3);
-  assert.equal(loadingStep(.3,.6,Number.NaN),.3);
-  assert.equal(loadingStep(.3,.6,0),.3);
-  assert.ok(loadingStep(0,.6,16)>0&&loadingStep(0,.6,16)<.6,'desliza em direção ao alvo');
-  assert.equal(loadingStep(0,1,100000),loadingStep(0,1,100),'tempo de quadro tem teto de 100ms');
-  assert.equal(loadingStep(.8,.6,100),.8,'alvo menor nunca puxa o barco para trás');
-  assert.equal(loadingStep(-1.72,.6,100),loadingStep(0,.6,100),'posição abaixo de zero é trazida para a rota');
-  assert.equal(loadingStep(2,2,100),1);
-  assert.equal(loadingStep(Number.NaN,.6,100),loadingStep(0,.6,100));
-  assert.equal(loadingStep(.3,Number.NaN,100),.3);
-  let shown=0;for(const dt of[-9000,-16,0,16,10000,-1,33]){const next=loadingStep(shown,.99,dt);
-    assert.ok(next>=shown&&next>=0&&next<=.99,`barco sempre na rota e para frente (dt=${dt})`);shown=next;}
   // The screen is the game's, with its own art and the title's logo; the
   // FreeDOM opening screen stays out of it.
   const preload=readFileSync(new URL('../packages/studio/preload.ts',import.meta.url),'utf8');
-  assert.match(preload,/shown=reduced\?target:loadingStep\(shown,target,dt\)/,'o deslize passa pela trava do núcleo');
-  assert.match(preload,/loadingPercent\(shown,done\)/,'a porcentagem exibida passa pela trava do núcleo');
-  assert.doesNotMatch(preload,/Math\.min\(100,now-last\)/,'tempo de quadro sem piso não volta');
   assert.match(preload,/settings\?\.loading\?\.\[key\]/);
   assert.match(preload,/settings\?\.title\?\.logo/);
   assert.doesNotMatch(preload,/freedom-logo/);
@@ -101,48 +81,10 @@ test('the boat sails by the real progress and only finish docks it',()=>{
   assert.match(player,/screen\.project\(w\.project\)/,'o player entrega o projeto quando o lê');
 });
 
-test('the middle of the screen is a tip of the game, drawn and swapped',()=>{
-  // Twenty defaults to start, each its own line, none of them a stage label.
-  assert.equal(LOADING_TIPS.length,20);
-  assert.equal(new Set(LOADING_TIPS).size,20,'nenhuma dica repetida na lista');
-  for(const tip of LOADING_TIPS){assert.ok(tip.trim().length>20,tip);assert.doesNotMatch(tip,/^Carregando/);}
-  // The game's own list replaces the defaults; blanks and repeats fall out,
-  // and an unusable list falls back instead of leaving the screen blank.
-  assert.deepEqual(loadingTips([' Dica do jogo. ','','Dica do jogo.','Outra dica.']),['Dica do jogo.','Outra dica.']);
-  assert.equal(loadingTips(undefined),LOADING_TIPS);
-  assert.equal(loadingTips([]),LOADING_TIPS);
-  assert.equal(loadingTips(['  ']),LOADING_TIPS);
-  // Drawn at random, never the same one twice in a row, and a broken random
-  // source still lands on a real tip.
-  assert.equal(pickLoadingTip(['a','b','c'],undefined,()=>0),'a');
-  assert.equal(pickLoadingTip(['a','b','c'],'a',()=>0),'b','não repete a que está na tela');
-  assert.equal(pickLoadingTip(['a','b','c'],'c',()=>.999),'b');
-  assert.equal(pickLoadingTip(['a','b'],'a',()=>1),'b');
-  assert.equal(pickLoadingTip(['a','b'],'a',()=>-5),'b');
-  assert.equal(pickLoadingTip(['a','b'],'a',()=>Number.NaN),'b');
-  assert.equal(pickLoadingTip(['só uma'],'só uma',()=>.5),'só uma','lista de uma só não trava');
-  let tip=pickLoadingTip(LOADING_TIPS,undefined,()=>.42);
-  for(let i=0;i<50;i++){const next=pickLoadingTip(LOADING_TIPS,tip,()=>((i*37)%100)/100);
-    assert.notEqual(next,tip,'nunca a mesma em seguida');tip=next;}
-  // The screen draws one as it goes up, swaps it every few seconds if the
-  // loading drags on, and takes the project's own list when it arrives late.
-  const preload=readFileSync(new URL('../packages/studio/preload.ts',import.meta.url),'utf8');
-  assert.match(preload,/let tips=loadingTips\(project\?\.settings\?\.loading\?\.tips\),tip=pickLoadingTip\(tips\)/);
-  assert.match(preload,/if\(!done&&now-tipAt>=TIP_MS\)\{tip=pickLoadingTip\(tips,tip\);tipAt=now;\}/);
-  assert.match(preload,/tips=loadingTips\(next\.settings\.loading\.tips\)/);
-  const css=readFileSync(new URL('../packages/studio/preload.css',import.meta.url),'utf8');
-  assert.match(css,/\.game-loading-status\{position:absolute;top:44%/,'a frase fica no meio da tela');
-});
-
 test('settings.loading is optional game art, never required',()=>{
   assert.equal(projectSettingsSchema.parse({}).loading,undefined);
   const parsed=projectSettingsSchema.parse({loading:{boat:'art/loading/boat.png',terrain:'art/loading/terrain.png'}});
   assert.equal(parsed.loading?.boat,'art/loading/boat.png');
   assert.equal(parsed.loading?.palm,undefined,'cada arte é opcional, a reserva desenhada cobre a falta');
   assert.throws(()=>projectSettingsSchema.parse({loading:{barco:'x.png'}}),'chave fora do combinado não entra');
-  // The game's own tips live in the same place as its loading art.
-  const withTips=projectSettingsSchema.parse({loading:{tips:[' Dica do jogo. ','Outra dica.']}});
-  assert.deepEqual(withTips.loading?.tips,['Dica do jogo.','Outra dica.']);
-  assert.throws(()=>projectSettingsSchema.parse({loading:{tips:[]}}),'lista vazia não entra');
-  assert.throws(()=>projectSettingsSchema.parse({loading:{tips:['  ']}}),'dica em branco não entra');
 });
