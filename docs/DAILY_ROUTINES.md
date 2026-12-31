@@ -53,3 +53,19 @@ conversam pelo sistema social existente. Ordem do jogador, necessidade
 crítica, sono, chuva que a ficha evita ou o fim da janela cancela para os
 dois, sem penalidade e sem recuperar depois. O compromisso persiste no
 save e espera se um dos dois estiver em outro mapa; expira no dia seguinte.
+
+## Balões e turnos de conversa
+
+Todo balão do jogo nasce do mesmo jeito (`packages/core/balloons.ts` +
+`packages/runtime-phaser/balloon-motion.css`): sobe achatado junto da cabeça,
+desamassa abrindo com um leve exagero e assenta; ao sair, amassa de volta para
+baixo e só some depois de amassado. Vale para ícone, pontinhos, alerta e anel
+de progresso sobre a cabeça, balão de diálogo falado (origem na pontinha),
+balão de falta de material, marks do Phaser e o diorama do título. Movimento
+reduzido (sistema ou ajuste do jogador) desliga a animação e a espera.
+
+Conversa entre moradores é um balão de cada vez, um depois do outro: os turnos
+ambientais (conversa, encontro, cena, aceno ao cruzar, fala em encontro em
+grupo e título) entram numa fila única; o próximo só sobe depois que o anterior
+amassou, sumiu e passou uma pausinha. Diálogo com o jogador, necessidades,
+alertas e progresso não entram nessa fila e mantêm a ordem de sempre.

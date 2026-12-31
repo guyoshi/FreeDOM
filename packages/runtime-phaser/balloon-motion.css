@@ -1,0 +1,35 @@
+/* Every balloon in the game moves the same way: it rises flattened from the
+   head, unfolds with a slight overshoot and settles; leaving, it crumples
+   back down into the head. The origin is the tail: set --balloon-origin where
+   the tail sits (the spoken balloon points --tail at the speaker). A balloon
+   hanging below the head unfolds downwards instead, from its top tail. */
+.balloon-in{transform-origin:var(--balloon-origin,50% 100%);animation:balloon-unfold .32s cubic-bezier(.2,1.4,.4,1) both}
+.balloon-out{transform-origin:var(--balloon-origin,50% 100%);animation:balloon-crumple .26s ease-in both;pointer-events:none}
+.balloon-below{--balloon-origin:50% 0}
+@keyframes balloon-unfold{
+  0%{transform:translateY(14px) scale(.4,.08);opacity:0}
+  45%{opacity:1}
+  62%{transform:translateY(-3px) scale(1.07,1.13)}
+  82%{transform:translateY(1px) scale(.98,.96)}
+  100%{transform:none;opacity:1}
+}
+@keyframes balloon-crumple{
+  0%{transform:none;opacity:1}
+  35%{transform:translateY(2px) scale(1.05,.9);opacity:1}
+  100%{transform:translateY(14px) scale(.4,.08);opacity:0}
+}
+.balloon-below.balloon-in{animation-name:balloon-unfold-below}
+.balloon-below.balloon-out{animation-name:balloon-crumple-below}
+@keyframes balloon-unfold-below{
+  0%{transform:translateY(-14px) scale(.4,.08);opacity:0}
+  45%{opacity:1}
+  62%{transform:translateY(3px) scale(1.07,1.13)}
+  82%{transform:translateY(-1px) scale(.98,.96)}
+  100%{transform:none;opacity:1}
+}
+@keyframes balloon-crumple-below{
+  0%{transform:none;opacity:1}
+  35%{transform:translateY(-2px) scale(1.05,.9);opacity:1}
+  100%{transform:translateY(-14px) scale(.4,.08);opacity:0}
+}
+@media (prefers-reduced-motion:reduce){.balloon-in,.balloon-out{animation:none}}
