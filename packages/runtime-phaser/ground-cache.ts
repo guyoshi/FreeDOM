@@ -1,6 +1,7 @@
 /** Big maps: the ground is painted in square pieces, only the ones on screen, and kept until
  * what is in them changes. Drawing cost and memory follow the screen, not the map. */
 import {drawGround,seaDepth} from './pack-ground.ts';
+import {perf} from '../core/perf.ts';
 import {nestingOrder} from '../core/organic-border.ts';
 import type {Project,Scene} from '../core/model.ts';
 export type View={x:number;y:number;w:number;h:number;scale:number};
@@ -97,7 +98,7 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
       const c=layer.getContext('2d')!;c.imageSmoothingEnabled=false;c.translate((left-cx*CHUNK)*t,(top-cy*CHUNK)*t);
       // One id for every piece: the path composer keeps a single working picture, not one per place.
       drawGround(c,project,{...s,id:s.id+'#piece',width,height,materials,overlays,curves,paths},imageOf,now,hidden,{...whole,depth:deep,left,top});
-      entry={layer,serial:++serial,bytes:layer.width*layer.height*4,used:0};held+=entry.bytes;
+      entry={layer,serial:++serial,bytes:layer.width*layer.height*4,used:0};held+=entry.bytes;perf.groundPainted++;
     }
     entry.used=draws;
     // Most recently used last, so the oldest pieces leave first.

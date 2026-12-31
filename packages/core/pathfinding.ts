@@ -1,6 +1,7 @@
 /** Deterministic breadth-first search (all steps cost 1); diagonals are optional and never cut a corner. */
 import {key} from './model.ts';
 import type {Point} from './model.ts';
+import {perf} from './perf.ts';
 const directions=[[0,-1],[1,0],[0,1],[-1,0]] as const;
 const diagonals=[...directions,[1,-1],[1,1],[-1,1],[-1,-1]] as const;
 /** Returns the steps after `from` up to the first goal cell, [] if already there, null if unreachable. */
@@ -11,8 +12,9 @@ export function findPath(from:Point,isGoal:(p:Point)=>boolean,width:number,heigh
   if(isGoal(from))return [];
   const previous=new Map<string,Point|null>([[key(from),null]]);
   const queue:Point[]=[{x:from.x,y:from.y}];
+  perf.pathCalls++;
   for(let head=0;head<queue.length;head++){
-    const p=queue[head];
+    const p=queue[head];perf.pathCells++;
     for(const [dx,dy] of diagonal?diagonals:directions){
       const n={x:p.x+dx,y:p.y+dy},k=key(n);
       if(n.x<0||n.y<0||n.x>=width||n.y>=height||previous.has(k)||!allowed(p,n))continue;

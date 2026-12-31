@@ -1,0 +1,30 @@
+/** Work counts of the running game: how much the engine had to look at, copy, paint or keep.
+ *  Nothing here changes what is seen or played: the counters only count. The play benchmark
+ *  (tools/play-bench.py) reads them before and after each optimisation step, so a step is only
+ *  called done when the work really went down in the game. */
+export type WorkCounts={
+  /** Frames offered to the painter, and how many of them really had to paint again. */
+  draws:number;repaints:number;signatureChars:number;charactersListed:number;
+  /** Things handed to the Phaser screen, and how many times that list was built again. */
+  worldListings:number;worldItems:number;marksListed:number;
+  /** Ground pieces painted, how many are kept now and their bytes; the highest ever held. */
+  groundPainted:number;groundKept:number;groundBytes:number;groundPeakBytes:number;
+  /** Copies of the simulation state taken. */
+  simCopies:number;
+  /** Fruit trees looked at and fruit pictures built. */
+  treesScanned:number;fruitSlots:number;
+  /** Path searches and cells opened by them. */
+  pathCalls:number;pathCells:number;
+};
+/** One plain object: a counter costs one addition, never a lookup by name. */
+export const perf:WorkCounts={draws:0,repaints:0,signatureChars:0,charactersListed:0,
+  worldListings:0,worldItems:0,marksListed:0,
+  groundPainted:0,groundKept:0,groundBytes:0,groundPeakBytes:0,
+  simCopies:0,treesScanned:0,fruitSlots:0,pathCalls:0,pathCells:0};
+/** A copy for whoever reads it (the browser page, the tests, the benchmark). */
+export const perfRead=():WorkCounts=>({...perf});
+/** Back to zero, for a new measurement. */
+export const perfReset=():WorkCounts=>{
+  for(const name of Object.keys(perf) as (keyof WorkCounts)[])perf[name]=0;
+  return perf;
+};

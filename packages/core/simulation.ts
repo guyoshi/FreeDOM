@@ -15,6 +15,7 @@ import {TICKS_PER_SECOND} from './characters.ts';
 import {key,validateProject,enteredRegions} from './model.ts';
 import type {Project,Point,SceneObject,WorldState,Command} from './model.ts';
 import {findPath} from './pathfinding.ts';
+import {perf} from './perf.ts';
 import {collisionOf,blockedKeys} from './collision.ts';
 import {footBox} from './movement.ts';
 import type {Collision} from './collision.ts';
@@ -129,9 +130,10 @@ export class Simulation{
     return found;
   }
   state():{world:WorldState;agents:Record<string,Agent>;orders:Order[];cooldowns:Record<string,number>}{
+    perf.simCopies++;
     return structuredClone({world:this.world.snapshot(),agents:this.agents,orders:this.queue.orders,cooldowns:this.cooldowns});
   }
-  snapshot():SimSave{return structuredClone({schemaVersion:2 as const,world:this.world.snapshot(),agents:this.agents,cooldowns:this.cooldowns,orders:this.queue.orders,nextSeq:this.queue.nextSeq});}
+  snapshot():SimSave{perf.simCopies++;return structuredClone({schemaVersion:2 as const,world:this.world.snapshot(),agents:this.agents,cooldowns:this.cooldowns,orders:this.queue.orders,nextSeq:this.queue.nextSeq});}
   private share(a:Agent,id:string){const r=this.rules.attributes.find(x=>x.id===id)!;return (a.attributes[id]??r.initial)/r.max;}
   private isRest(input:OrderInput){const n=this.rules.needs;return !!n&&input.kind==='interact'&&input.interaction===n.rest.interaction;}
   /** Each resident's own house, as a rest spot: agent id to object id. Only its owner rests there. */ homes:Record<string,string>={};

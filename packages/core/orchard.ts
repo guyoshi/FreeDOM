@@ -2,6 +2,7 @@
 import * as z from 'zod';
 import type {Project,Scene,Point} from './model.ts';
 import {propDrawBounds} from './tileset-pack.ts';
+import {perf} from './perf.ts';
 const saveSchema=z.strictObject({tick:z.number().int().min(0),trees:z.record(z.string(),z.array(z.number().int()).max(32)),
   /** Managed supply only: the day being served, fruit already grown in it and when each picked tree may bear again. */
   period:z.number().int().optional(),grown:z.number().int().min(0).optional(),rest:z.record(z.string(),z.number().int()).optional()});
@@ -76,7 +77,8 @@ export class Orchard{
     });
   }
   visuals(map:Scene):Record<string,FruitVisual[]>{
-    return Object.fromEntries(this.entries(map).map(e=>[e.p.id,this.slots(e)]));
+    const entries=this.entries(map);perf.treesScanned+=entries.length;
+    return Object.fromEntries(entries.map(e=>{perf.fruitSlots+=e.fruit.slots.length;return [e.p.id,this.slots(e)];}));
   }
   harvest(map:Scene,id:string,commit:boolean):{item:string;from:Point}[]{
     // One prop only: a hungry character asks this of every tree on the island.
