@@ -37,7 +37,11 @@ export type Critter={kind:string;key:string;/** Centre of its feet, in cells. */
   frame:number;flip:boolean;alpha:number;size:number;
   /** This individual's colour scheme: its sheet is repainted with it. */colors?:CritterColors;
   /** How far it has sunk into the ground, 0 out to 1 buried (a crab digging in). */sink?:number;
-  /** Digging/emerging strength, 0 to 1: the screen throws sand grains while it is up. */digging?:number};
+  /** Digging/emerging strength, 0 to 1: the screen throws sand grains while it is up. */digging?:number;
+  /** Seconds since it settled on its perch (a bird at rest); absent while flying. */
+  landed?:number;
+  /** The tree cell it is perched on, when it sits on a branch: the view makes that branch tremble. */
+  branch?:{x:number;y:number}};
 export type CritterColors={wing:string;accent:string;pattern:'plain'|'spots'|'bands'|'edge'|'gradient'|'eyes'};
 /** Strong, saturated schemes, repainted into the wings themselves: a morpho
  *  blue, a monarch orange, magenta, violet, emerald, sun yellow and friends,
@@ -285,11 +289,13 @@ export function createWildlife(){
       // Sits in a crown and, now and then, flies over to another tree nearby.
       const spots=around(s.map,k.id,k.near??[],home.x-6,home.y-6,home.x+6,home.y+6).sort((a,b)=>a.y-b.y||a.x-b.x);
       const perch=(i:number)=>{const p=spots[Math.floor(hash(i,h*97)*spots.length)]??home;
-        return {x:p.x+.5+(hash(i,n,h)-.5)*.6,y:p.y+.9,up:1.4+hash(i,h*53)*.6};};
+        return {x:p.x+.5+(hash(i,n,h)-.5)*.6,y:p.y+.9,up:1.4+hash(i,h*53)*.6,branch:{x:p.x,y:p.y}};};
       const period=10+h*9,turn=t/period+h,i=Math.floor(turn),from=perch(i-1),to=perch(i);
       const dist=Math.hypot(to.x-from.x,to.y-from.y),travel=Math.min(2.4,.8+dist*.2)/period,life=turn-i,moving=life<travel,p=smooth(life/travel);
-      const at=mix(from,to,p),lift=from.up+(to.up-from.up)*p+(moving?Math.sin(p*Math.PI)*.8:0);
-      return {...base,...at,lift,flip:to.x<from.x,frame:frame(k,moving,t,h)};
+      // At rest it hops in place now and then and turns a little: a bird does not stand still like a statue.
+      const rest=Math.max(0,life-travel)*period,hop=moving?0:Math.pow(Math.max(0,Math.sin(rest*1.9+h*9)),8)*.1;
+      const at=mix(from,to,p),lift=from.up+(to.up-from.up)*p+(moving?Math.sin(p*Math.PI)*.8:hop);
+      return {...base,...at,lift,flip:to.x<from.x,frame:frame(k,moving||hop>.02,t,h),...(!moving?{landed:rest,branch:to.branch}:{})};
     }
     if(k.behavior==='hover'){
       const w=wander(2.2+h*2,.35,nearby(1.8),0);
@@ -342,7 +348,9 @@ export function createWildlife(){
       const period=16+h*18,turn=t/period+h,i=Math.floor(turn),life=turn-i;
       const from=stop(i-1),to=stop(i);
       const rest=.25+hash(i,h*181,54)*.35,flight=.2+hash(i,h*181,55)*.18;
-      if(life<rest)return {...base,...from,flip:hash(i,h*181,56)<.5,frame:frame(k,false,t,h)};
+      // While it rests on the sand a gull pecks now and then (a small bow), instead of standing frozen.
+      if(life<rest){const since=life*period,peck=Math.pow(Math.max(0,Math.sin(since*2.1+h*13)),10);
+        return {...base,...from,lift:peck*.08,flip:hash(i,h*181,56)<.5,frame:frame(k,false,t,h),landed:since};}
       if(life>=rest+flight)return {...base,...to,flip:hash(i+1,h*181,56)<.5,frame:frame(k,false,t,h)};
       const overWater=sea.length&&hash(i,h*181,57)<.45;
       const way=overWater?sea[Math.floor(hash(i,h*181,58)*sea.length)]!:undefined;

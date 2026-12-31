@@ -14,6 +14,7 @@ import type {Tileset} from '../core/tileset.ts';
 import {propFrame,propDrawBounds} from '../core/tileset-pack.ts';
 import {isWaterRef,waterline,tideNow,tidePeriodMs} from '../core/wet-sand.ts';
 import {fogCanopySplit} from '../core/fog.ts';
+import {branchTremor} from './branch-taps.ts';
 import {drawGround} from '../runtime-phaser/pack-ground.ts';
 import {groundView,drawGroundFar,groundFarLayer,warmGround,groundPendingBusy} from '../runtime-phaser/ground-cache.ts';
 export {groundPendingBusy};
@@ -258,6 +259,8 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
         bend+=options.wind*(Math.sin(now/760+p.x*.7+p.y*.4)*.014+Math.sin(now/240+p.x*1.3)*.004);
         if(air)bend+=air.x*(air.treeLean??(air.lean??.03)*.3)*options.wind*(.7+.3*Math.sin(now/510+p.x*.8));
       }
+      // A bird that just landed shakes the branch it touched for a moment (visual plan, Fase D).
+      if(tree)bend+=branchTremor(p.x+(p.dx??0),p.y+(p.dy??0),now)*.055;
       // Boats ride the waves.
       const rides=def.float&&options.wind!==undefined,bob=rides?Math.sin(now/700+p.x*1.7)*(.035+options.wind!*.05)*t:0;
       if(rides)bend+=Math.sin(now/940+p.y)*(.012+options.wind!*.025);

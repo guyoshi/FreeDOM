@@ -31,6 +31,8 @@ export type AirState={
   lampLevel?:number;
   /** Dew on the grass and flowers at first light, 0 none to 1 heavy (docs/WEATHER.md, Fase D). */
   dew?:number;
+  /** Mouths of chimneys whose home keeps a fireplace burning right now (visual plan, Fase D). */
+  chimneys?:readonly {x:number;y:number}[];
   /** Firefly strength for this hour, 0 until the night has truly closed. */
   fireflies?:number;
   /** Falling-star shower (chuva de estrelas): a few stars ring the water in their own colour. */
@@ -189,6 +191,8 @@ export function createParticles(){
   /** Dandelion seeds shaken loose by a passer-by, with a cooldown per plant; feathers shed by birds. */
   const seeded=new Map<string,number>(),seedsOut:{x:number;y:number;at:number;life:number;seed:number}[]=[],shed=new Set<string>();
   const feathers:{x:number;y:number;at:number;life:number;tilt:number;seed:number;color:string}[]=[];
+  /** Last landing already turned into a branch tremor, per bird (small map, never saved). */
+  const perchNudge=new Map<string,number>();
   const wild=createWildlife();
   const farmArt=new Map<string,HTMLCanvasElement>();
   const critterArt=new Map<string,HTMLCanvasElement>();
@@ -262,6 +266,11 @@ export function createParticles(){
         const sheets=new Map(animals.map(k=>[k.id,k.sheet?s.sheet?.(k.sheet):undefined] as const));
         const behaviors=new Map(animals.map(k=>[k.id,k.behavior] as const));
         for(const c of wild.list(animals,{map:s.map,view,time:clock,dark:s.dark,raining,actors:s.actors})){
+          // A bird settling on a tree shakes the branch it touched (Fase D): one tap per landing.
+          if(c.branch&&c.landed!==undefined&&c.landed<.16){
+            const key=c.kind+':'+c.key;
+            if(clock-(perchNudge.get(key)??-9)>1){if(perchNudge.size>160)perchNudge.clear();perchNudge.set(key,clock);branchTap(c.branch.x,c.branch.y);}
+          }
           // Now and then a feather comes loose from a bird overhead: ephemeral, never an item.
           if((c.kind==='passarinho'||c.kind==='gaivota')&&c.alpha>.5&&!raining){
             const bucket=Math.floor(clock/7),fkey=c.key+':'+bucket;
@@ -709,6 +718,19 @@ export function createParticles(){
       for(const d of dust){
         const life=(clock-d.at)/.7,air=s.wind?.(d.x,d.y);
         for(let i=0;i<4;i++)dot(d.x+(hash(d.seed,i)-.5)*(.2+life*.5)+life*(air?air.x*air.speed*.35:0),d.y-life*.16*hash(i,d.seed),.03+life*.025,'#cdb27c',(1-life)*.7);
+      }
+      /* Chimney smoke at night (visual plan, Fase D): a thin, short plume that rises from the mouth and
+         leans with the shared wind. Only homes that keep a fireplace burning send it. */
+      for(const ch of s.chimneys??[]){
+        if(ch.x<view.x-6||ch.y<view.y-8||ch.x>view.x+view.w+3||ch.y>view.y+view.h+3)continue;
+        const w=s.wind?.(ch.x,ch.y),breeze=w?w.speed:0;
+        for(let i=0;i<4;i++){
+          const life=(clock/3.4+i/4+hash(ch.x,ch.y,201))%1,age=life*3.4,thin=Math.sin(life*Math.PI);
+          const x=ch.x+Math.sin(age*1.6+i*1.9)*.06*(1+age*.35)+(w?w.x:0)*breeze*age*age*.35;
+          const y=ch.y-age*.42+(w?w.y:0)*breeze*age*age*.2+(hash(ch.y,ch.x,203)-.5)*.06;
+          const size=.055+age*.085,a=thin*(s.dark?.85:.35);
+          halo(x,y,size*3,'#e8e5df',a*.3);dot(x,y,size,'#f3f0ea',a);
+        }
       }
       /* Dandelion seeds: they rise a little, then ride the shared wind with a little disorder of their own. */
       for(let i=seedsOut.length-1;i>=0;i--){
