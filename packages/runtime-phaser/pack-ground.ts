@@ -6,14 +6,15 @@ import {outlines,nestingOrder,freeEnds,curveSamples} from '../core/organic-borde
 import {waterGlint,waterCaustic} from '../core/noise.ts';
 import {causticsStrength,seaRulesOf,seaLookNow} from '../core/sea.ts';
 import {isSandRef,waterDistances,wetSandAlpha,wetSandStrength,tideNow,tidePeriodMs} from '../core/wet-sand.ts';
-import {groundLookNow} from '../core/ground.ts';
+import {groundLookNow,wetGroundBrightness} from '../core/ground.ts';
 /** One full tile of a material as a repeatable canvas, kept per source image. */
 const swatches=new Map<object,Map<string,HTMLCanvasElement>>();
-function swatch(img:CanvasImageSource,columns:number,size:number,index:number,t:number,span=1){
+function swatch(img:CanvasImageSource,columns:number,size:number,index:number,t:number,span=1,brightness=1){
   let byKey=swatches.get(img as object);if(!byKey)swatches.set(img as object,byKey=new Map());
-  const key=index+':'+t+':'+span;let tile=byKey.get(key);
+  const key=index+':'+t+':'+span+':'+brightness;let tile=byKey.get(key);
   if(!tile){tile=document.createElement('canvas');tile.width=tile.height=t*span;const c=tile.getContext('2d')!;c.imageSmoothingEnabled=false;
-    c.drawImage(img,(index%columns)*size,Math.floor(index/columns)*size,size*span,size*span,0,0,t*span,t*span);byKey.set(key,tile);}
+    if(brightness!==1)c.filter=`brightness(${brightness})`;
+    c.drawImage(img,(index%columns)*size,Math.floor(index/columns)*size,size*span,size*span,0,0,t*span,t*span);c.filter='none';byKey.set(key,tile);}
   return tile;
 }
 type Loops=ReturnType<typeof outlines>;
@@ -45,7 +46,7 @@ function rimStrokes(g:CanvasRenderingContext2D,reach:number,steps:number,target:
 }
 /** Soft rim of a curved shape: its own texture fading out past the outline, 0.66 cell and 9 steps
  *  as approved in the creator's review of 31/12. Swamp soils ask for a wider rim (material.blend,
- *  Fase E): callers scale reach and steps, same shape of curve — kept short and cheap on purpose:
+ *  Fase E): callers scale reach and steps, same shape of curve - kept short and cheap on purpose:
  *  the long centred blend tried after this made the whole map read blurry and slowed chunk painting
  *  so much that the title and the load showed the far layer (creator's note, 31/12/2026). */
 function feather(g:CanvasRenderingContext2D,fill:CanvasPattern,t:number,scale=1){
@@ -58,7 +59,7 @@ const cellHash=(x:number,y:number,n:number)=>{const v=Math.sin(x*127.1+y*311.7+n
 const pathLayers=new Map<string,{key:string;layer:HTMLCanvasElement}>();
 /** Canvases reused every frame for the water layers. */
 const scratch:HTMLCanvasElement[]=[];
-/* `k` é o LOD do pedaço: o scratch nasce no tamanho em que vai aparecer,
+/* `k` � o LOD do peda�o: o scratch nasce no tamanho em que vai aparecer,
    e quem pinta continua falando em pixels do mapa (a transformada traduz). */
 function scratchCanvas(index:number,width:number,height:number,k=1){
   const c=scratch[index]??=document.createElement('canvas');
@@ -67,10 +68,10 @@ function scratchCanvas(index:number,width:number,height:number,k=1){
   const x=c.getContext('2d')!;x.setTransform(k,0,0,k,0,0);x.globalCompositeOperation='source-over';x.clearRect(0,0,width,height);x.imageSmoothingEnabled=false;
   return {c,x};
 }
-/** Bytes auxiliares do chão fora dos pedaços: scratch, camadas de caminho,
- *  swatches e grão. CPU apenas — nenhum deles vira textura própria na tela;
- *  quem sobe para a GPU é o pedaço já pintado. Entra no orçamento unificado
- *  de ground-cache.ts, que antes não contava nada disto. */
+/** Bytes auxiliares do ch�o fora dos peda�os: scratch, camadas de caminho,
+ *  swatches e gr�o. CPU apenas - nenhum deles vira textura pr�pria na tela;
+ *  quem sobe para a GPU � o peda�o j� pintado. Entra no or�amento unificado
+ *  de ground-cache.ts, que antes n�o contava nada disto. */
 export function groundAuxBytes(){
   let bytes=grain?grain.width*grain.height*4:0;
   for(const c of scratch)if(c)bytes+=c.width*c.height*4;
@@ -78,7 +79,7 @@ export function groundAuxBytes(){
   for(const byKey of swatches.values())for(const tile of byKey.values())bytes+=tile.width*tile.height*4;
   return bytes;
 }
-/** Troca de mapa: o auxiliar do mapa anterior não fica guardado. Scratch
+/** Troca de mapa: o auxiliar do mapa anterior n�o fica guardado. Scratch
  *  encolhe, camada de caminho do mapa sai, swatches refazem (baratos). */
 export function forgetGroundAux(mapId?:string){
   for(const c of scratch)if(c){c.width=0;c.height=0;}
@@ -120,8 +121,8 @@ export function seaDepth(grid:ArrayLike<string>,width:number,height:number,water
 }
 /** Red, green, blue and strength over the sea, by distance from the beach: light and clear, then darker. */
 const SHADES=[[150,228,214,150],[150,228,214,150],[116,210,212,112],[86,185,208,66],[60,150,195,24],[30,100,160,0],[18,70,130,30],[14,56,112,62],[12,48,100,88],[10,42,92,104]] as const;
-export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,imageOf:(src:string)=>CanvasImageSource|undefined,now:number,hidden:readonly string[]=[],/** Facts about the whole map, when only a piece of it is being drawn. */ whole?:{organic:boolean;order:string[];depth?:ArrayLike<number>;/** Where the piece begins on the map. */ left?:number;top?:number;/** A piece painted in two layers instead of one: only the moving water, or only what does not move (the land on top of it). */ part?:'land'|'water';/** Masks kept by a piece that paints its water again and again: they never change. */ masks?:{depth?:HTMLCanvasElement;river?:HTMLCanvasElement};/** LOD do pedaço: 1, 1/2, 1/4 ou 1/8. O contexto já vem escalado; scratch e caminho nascem nesse tamanho. */ scale?:number}){
-  const t=s.tileSize,k=whole?.scale??1;
+export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,imageOf:(src:string)=>CanvasImageSource|undefined,now:number,hidden:readonly string[]=[],/** Facts about the whole map, when only a piece of it is being drawn. */ whole?:{organic:boolean;order:string[];depth?:ArrayLike<number>;/** Where the piece begins on the map. */ left?:number;top?:number;/** A piece painted in two layers instead of one: only the moving water, or only what does not move (the land on top of it). */ part?:'land'|'water';/** Masks kept by a piece that paints its water again and again: they never change. */ masks?:{depth?:HTMLCanvasElement;river?:HTMLCanvasElement};/** LOD do peda�o: 1, 1/2, 1/4 ou 1/8. O contexto j� vem escalado; scratch e caminho nascem nesse tamanho. */ scale?:number}){
+  const t=s.tileSize,k=whole?.scale??1,worldX=whole?.left??0,worldY=whole?.top??0;
   /** `land` leaves the water out and `water` leaves the land out: the two together are the
    *  same picture as one, but only the water has to be painted again when it moves. */
   const part=whole?.part;
@@ -152,13 +153,15 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
   const isWater=(ref:string)=>!!waterOf(ref);
   // Maps with water or curves are drawn as shapes; the rest keeps the pack's autotile.
   const organic=whole?whole.organic:curved.size>0||cells.some(c=>isWater(c.ref));
-  const patternOf=(ref:string,into=g)=>{
+  const look=groundLookNow();
+  const patternOf=(ref:string,into=g,damp=false)=>{
     const found=matOf(ref),image=found?.pack.images.find(im=>im.id===found.material.image),img=image&&imageOf(image.src);
     if(!found||!image||!img)return;
     const spread=found.material.spread;
-    if(!spread)return into.createPattern(swatch(img,image.columns,found.pack.tileSize,materialTile(found.material,255,now),t),'repeat')??undefined;
+    const brightness=damp&&!found.material.blocked?wetGroundBrightness(look.wet,found.material.wet):1;
+    if(!spread)return into.createPattern(swatch(img,image.columns,found.pack.tileSize,materialTile(found.material,255,now),t,1,brightness),'repeat')??undefined;
     // Pieces of a big map start anywhere: the texture keeps counting from the corner of the whole map.
-    const pattern=into.createPattern(swatch(img,image.columns,found.pack.tileSize,spread.index,t,spread.size),'repeat')??undefined;
+    const pattern=into.createPattern(swatch(img,image.columns,found.pack.tileSize,spread.index,t,spread.size,brightness),'repeat')??undefined;
     pattern?.setTransform(new DOMMatrix().translate(-((whole?.left??0)%spread.size)*t,-((whole?.top??0)%spread.size)*t));
     return pattern;
   };
@@ -270,7 +273,7 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
     };
     if(part!=='water')order.forEach((ref,level)=>{
       // The shape also covers whatever lies further in.
-      const shape=new Set(order.slice(level)),fill=patternOf(ref);if(!fill)return;
+      const shape=new Set(order.slice(level)),fill=patternOf(ref,g,true);if(!fill)return;
       const loops=outlines(W,H,(x,y)=>shape.has(grid[y*W+x]),curved.at);
       const soft=matOf(ref)?.material.soft!==false,blend=matOf(ref)?.material.blend??1;
       /* Short soft rim (see feather): every inner terrain keeps its texture crisp inside and
@@ -279,11 +282,11 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
       if(level===0&&sea&&(!project.settings?.shoreArt||project.settings.shoreArt.foam)){foam(loops);traceLoops(g,loops,t);}
       g.fillStyle=fill;g.fill();g.restore();
     });
-    /* Areia molhada: véu marrom translúcido só sobre a areia perto da água,
-       forte colado na espuma e desvanecendo em 1–2 células, sem apagar a
-       textura. A maré visual (ciclo lento configurável em shoreArt) alarga e
+    /* Areia molhada: v�u marrom transl�cido s� sobre a areia perto da �gua,
+       forte colado na espuma e desvanecendo em 1-2 c�lulas, sem apagar a
+       textura. A mar� visual (ciclo lento configur�vel em shoreArt) alarga e
        escurece a faixa na baixa e a encolhe e clareia na alta; margem de rio
-       molha mais fraco. Só desenho: nenhuma regra lê isto. */
+       molha mais fraco. S� desenho: nenhuma regra l� isto. */
     const art=project.settings?.shoreArt,strength=wetSandStrength(art);
     if(part!=='water'&&strength>0&&!hidden.includes('terreno')&&(sea||river)&&grid.some(isSand)){
       const dist=waterDistances(grid,W,H,waterOf),tide=tideNow(now,tidePeriodMs(art));
@@ -300,67 +303,50 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
         mask.x.putImageData(pixels,0,0);cover.x.putImageData(coverPixels,0,0);
         const layer=scratchCanvas(9,w,h,k),x=layer.x;
         x.imageSmoothingEnabled=true;x.drawImage(mask.c,0,0,w,h);
-        /* Recorta na areia: a suavização da máscara não vaza para a água nem
-           para a grama, só amacia a borda dentro da própria areia. */
+        /* Recorta na areia: a suaviza��o da m�scara n�o vaza para a �gua nem
+           para a grama, s� amacia a borda dentro da pr�pria areia. */
         x.globalCompositeOperation='destination-in';x.drawImage(cover.c,0,0,w,h);
         g.drawImage(layer.c,0,0,w,h);
       }
     }
-    /* Fase E — o chão vivo: terra molhada depois da chuva, pedrinhas e rachaduras de seca.
-       Só desenho, e só onde o material pede (wet, pebbles, cracks) e o estado partilhado diz
-       que há água ou seca; sem isso o resultado é exatamente o de antes. O material de cada
-       célula é procurado uma vez só por pedaço, para o desenho não pesar no carregamento. */
+    /* Fase E - o ch�o vivo: terra molhada depois da chuva, pedrinhas e rachaduras de seca.
+       S� desenho, e s� onde o material pede (wet, pebbles, cracks) e o estado partilhado diz
+       que h� �gua ou seca; sem isso o resultado � exatamente o de antes. O material de cada
+       c�lula � procurado uma vez s� por peda�o, para o desenho n�o pesar no carregamento. */
     const dressing=!hidden.includes('terreno')&&!!project.packs?.some(p=>p.materials.some(m=>m.wet||m.pebbles||m.cracks));
-    const look=dressing?groundLookNow():{wet:0,cracks:0};
     const landCells=dressing?cells.flatMap(cell=>{const mat=matOf(cell.ref)?.material;return mat&&!mat.blocked&&(mat.wet||mat.pebbles||mat.cracks)?[{cell,mat}]:[];}):[];
     if(landCells.length){
-      // Chuva: véu escuro e macio sobre o solo e a grama, mais forte onde o material pede, sumindo ao secar.
-      if(look.wet>0){
-        const mask=scratchCanvas(11,W,H),pixels=mask.x.createImageData(W,H);
-        const cover=scratchCanvas(13,W,H),coverPixels=cover.x.createImageData(W,H);
-        let any=false;
-        for(const {cell,mat} of landCells){
-          if(!mat.wet)continue;
-          const i=cell.i;coverPixels.data[i*4+3]=255;
-          const x=i%W,y=Math.floor(i/W);
-          const alpha=Math.min(1,look.wet*mat.wet*(.78+.22*Math.sin(x*1.7+y*2.3+.6)));
-          if(alpha>.02){any=true;pixels.data.set([26,33,36,Math.round(alpha*255)],i*4);}
-        }
-        if(any){
-          mask.x.putImageData(pixels,0,0);cover.x.putImageData(coverPixels,0,0);
-          const layer=scratchCanvas(12,w,h,k),x=layer.x;
-          x.imageSmoothingEnabled=true;x.drawImage(mask.c,0,0,w,h);
-          x.globalCompositeOperation='destination-in';x.drawImage(cover.c,0,0,w,h);
-          g.drawImage(layer.c,0,0,w,h);
-        }
-      }
-      // Pedrinhas: até três por célula, com sombrinha e brilho, sempre no mesmo lugar do mapa.
+      // Chuva escurece o swatch do pr�prio material (patternOf), seguindo
+      // a mesma curva org�nica e preservando os detalhes da textura.
+      // Coordenadas do mundo: as decora��es n�o reiniciam em cada recorte.
+      const hash=(x:number,y:number,n:number)=>cellHash(x+worldX,y+worldY,n);
+      // Pedrinhas: at� tr�s por c�lula, com sombrinha e brilho, sempre no mesmo lugar do mapa.
       for(const {cell,mat} of landCells){
         const chance=mat.pebbles;if(!chance)continue;
         const x=cell.i%W,y=Math.floor(cell.i/W);
         for(let n=0;n<3;n++){
-          if(cellHash(x,y,n*3+1)>chance)continue;
-          const px=(x+.2+cellHash(x,y,n*3+2)*.6)*t,py=(y+.24+cellHash(x,y,n*3+3)*.52)*t;
-          const r=t*(.035+.045*cellHash(x,y,n*3+4));
+          if(hash(x,y,n*3+1)>chance)continue;
+          const px=(x+.2+hash(x,y,n*3+2)*.6)*t,py=(y+.24+hash(x,y,n*3+3)*.52)*t;
+          const r=t*(.035+.045*hash(x,y,n*3+4));
           g.save();
           g.fillStyle='rgba(18,22,20,.32)';g.beginPath();g.ellipse(px+r*.35,py+r*.55,r*1.2,r*.55,0,0,Math.PI*2);g.fill();
-          g.fillStyle=cellHash(x,y,n*3+5)<.5?'#bdb6a5':'#a99f8b';g.beginPath();g.ellipse(px,py,r,r*.78,0,0,Math.PI*2);g.fill();
+          g.fillStyle=hash(x,y,n*3+5)<.5?'#bdb6a5':'#a99f8b';g.beginPath();g.ellipse(px,py,r,r*.78,0,0,Math.PI*2);g.fill();
           g.fillStyle='rgba(255,255,255,.3)';g.beginPath();g.ellipse(px-r*.26,py-r*.3,r*.42,r*.28,0,0,Math.PI*2);g.fill();
           g.restore();
         }
       }
-      // Rachaduras de calor: traços curtos e quebrados na terra seca, conforme a força da seca.
+      // Rachaduras de calor: tra�os curtos e quebrados na terra seca, conforme a for�a da seca.
       if(look.cracks>0){
         g.save();g.lineCap='round';g.strokeStyle='#2b2218';
         for(const {cell,mat} of landCells){
           const chance=mat.cracks;if(!chance)continue;
           const x=cell.i%W,y=Math.floor(cell.i/W);
-          if(cellHash(x,y,21)>chance*look.cracks)continue;
-          const ang=cellHash(x,y,24)*Math.PI,len=t*(.24+.22*cellHash(x,y,25));
-          const ox=(x+.3+cellHash(x,y,22)*.4)*t,oy=(y+.3+cellHash(x,y,23)*.4)*t;
+          if(hash(x,y,21)>chance*look.cracks)continue;
+          const ang=hash(x,y,24)*Math.PI,len=t*(.24+.22*hash(x,y,25));
+          const ox=(x+.3+hash(x,y,22)*.4)*t,oy=(y+.3+hash(x,y,23)*.4)*t;
           g.globalAlpha=.55*look.cracks;g.lineWidth=Math.max(1,t*.045);
           g.beginPath();g.moveTo(ox-Math.cos(ang)*len*.5,oy-Math.sin(ang)*len*.5);
-          g.lineTo(ox+(cellHash(x,y,26)-.5)*t*.14,oy+(cellHash(x,y,27)-.5)*t*.14);
+          g.lineTo(ox+(hash(x,y,26)-.5)*t*.14,oy+(hash(x,y,27)-.5)*t*.14);
           g.lineTo(ox+Math.cos(ang)*len*.5,oy+Math.sin(ang)*len*.5);
           g.stroke();
         }

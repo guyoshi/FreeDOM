@@ -53,3 +53,9 @@ export function setGroundLook(next:{wet?:number;cracks?:number}){
   look={wet:next.wet===undefined?look.wet:step(next.wet,4),cracks:next.cracks===undefined?look.cracks:step(next.cracks,3)};
 }
 export function groundLookNow(){return look;}
+
+/** Dampness darkens the existing texels instead of painting a blurred cell
+ * mask over them. Brightness is quantized for the swatch cache. */
+export function wetGroundBrightness(wet:number,materialWet:number=0){
+  return Math.round((1-.36*clamp01(wet*materialWet))*100)/100;
+}
