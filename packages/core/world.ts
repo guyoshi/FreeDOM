@@ -17,6 +17,10 @@ export class World {
     if (saved !== undefined) this.restore(saved);
   }
   snapshot(): WorldState { return structuredClone(this.state); }
+  /** The tick and the entities as they are, read only: no copy. For whoever only looks (the
+   *  painter asks for them many times per frame); `snapshot()` stays for whoever keeps them. */
+  get tick(): number { return this.state.tick; }
+  get entities(): readonly {id:string;x:number;y:number}[] { return this.state.entities; }
   private walls='';
   /** Moves one entity and takes the current solid cells, without rebuilding the world: a step
    * must not revalidate the whole project, which is large on a big map. */

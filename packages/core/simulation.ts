@@ -134,6 +134,14 @@ export class Simulation{
     return structuredClone({world:this.world.snapshot(),agents:this.agents,orders:this.queue.orders,cooldowns:this.cooldowns});
   }
   snapshot():SimSave{perf.simCopies++;return structuredClone({schemaVersion:2 as const,world:this.world.snapshot(),agents:this.agents,cooldowns:this.cooldowns,orders:this.queue.orders,nextSeq:this.queue.nextSeq});}
+  /** What the game sees, read only and without a copy: the painter asks for these many times per
+   *  frame, and a copy of the whole state for each question was the most expensive thing it did.
+   *  Whoever needs to keep or change the state uses `state()` or `snapshot()`. */
+  get entities():readonly {id:string;x:number;y:number}[] {return this.world.entities;}
+  get ordersView():readonly Order[] {return this.queue.orders;}
+  get cooldownsView():Readonly<Record<string,number>> {return this.cooldowns;}
+  /** One character's own record as it is, read only. */
+  agent(id:string):Readonly<Agent>|undefined {return this.agents[id];}
   private share(a:Agent,id:string){const r=this.rules.attributes.find(x=>x.id===id)!;return (a.attributes[id]??r.initial)/r.max;}
   private isRest(input:OrderInput){const n=this.rules.needs;return !!n&&input.kind==='interact'&&input.interaction===n.rest.interaction;}
   /** Each resident's own house, as a rest spot: agent id to object id. Only its owner rests there. */ homes:Record<string,string>={};
@@ -200,7 +208,7 @@ export class Simulation{
   }
   /** One turn of hunger and tiredness. Working costs most, walking half, standing a quarter. */
   private needsTick(){
-    const n=this.rules.needs!,tick=this.world.snapshot().tick;
+    const n=this.rules.needs!,tick=this.world.tick;
     const rule=(id:string)=>this.rules.attributes.find(r=>r.id===id)!,energy=rule(n.energy),food=rule(n.food);
     for(const [id,a] of Object.entries(this.agents)){
       const change=(r:typeof energy,by:number)=>{a.attributes[r.id]=Math.max(0,Math.min(r.max,(a.attributes[r.id]??r.initial)+by));};
@@ -232,8 +240,8 @@ export class Simulation{
   mods(agentId:string){return abilityMods(this.agents[agentId]?.train);}
   /** Until which turn each one is running for it. Lasts seconds, so it is not saved. */
   private fright=new Map<string,number>();
-  scare(agentId:string,ticks:number){this.fright.set(agentId,this.world.snapshot().tick+ticks);}
-  running(agentId:string){const until=this.fright.get(agentId);return until!==undefined&&this.world.snapshot().tick<until;}
+  scare(agentId:string,ticks:number){this.fright.set(agentId,this.world.tick+ticks);}
+  running(agentId:string){const until=this.fright.get(agentId);return until!==undefined&&this.world.tick<until;}
   /** What each resident is good at from the start. */ talents:Record<string,string>={};
   level(agentId:string,trade:string):number{return levelOfTrade(this.agents[agentId]?.train,trade,this.talents[agentId]);}
   private full:string[]=[];private gained:{entityId:string;at?:Point}[]=[];
@@ -255,7 +263,7 @@ export class Simulation{
   /** Tiles in a straight line to where the order happens, when that is a long way. */
   private warnFar(input:OrderInput){
     const id=input.agentId;if(!id)return;
-    const me=this.world.snapshot().entities.find(e=>e.id===id);
+    const me=this.world.entities.find(e=>e.id===id);
     const to:Point|undefined=input.kind==='move'?input:input.kind==='fish'?input:input.kind==='interact'?this.objects.get(input.objectId):this.sites?.area(input.siteId);
     if(!me||!to)return;
     const tiles=Math.round(Math.hypot(to.x-me.x,to.y-me.y));
@@ -270,7 +278,7 @@ export class Simulation{
   /** Turns left before this object can be used again. */
   recovering(objectId:string){return this.cooldowns[objectId]??0;}
   usedAt(x:number,y:number){return Object.keys(this.agents).some(id=>{const i=this.workingOn(id),t=i&&this.objects.get(i.objectId);return !!t&&t.x===x&&t.y===y;});}
-  anyoneNear(x:number,y:number,reach:number){return this.world.snapshot().entities.some(e=>this.agents[e.id]&&Math.max(Math.abs(e.x-x),Math.abs(e.y-y))<=reach);}
+  anyoneNear(x:number,y:number,reach:number){return this.world.entities.some(e=>this.agents[e.id]&&Math.max(Math.abs(e.x-x),Math.abs(e.y-y))<=reach);}
   order(input:OrderInput,notBefore?:number,auto=false):number{
     if(this.gate)input=this.gate(input);
     if(input.agentId&&!this.agents[input.agentId])throw Error('Unknown agent: '+input.agentId);
@@ -436,7 +444,7 @@ export class Simulation{
     const id=o.assignee!,{hot,species}=this.water(o),item=this.bite(o,id,species);
     if(!this.fits(agent,item)){close(o,'failed','mochila cheia');return;}
     // A worn rod loses a beat now and then.
-    if(this.worn(agent,'pescar')&&o.progress<this.castTotal(o,id)-REEL_TICKS-1&&o.progress>CAST_TICKS&&this.world.snapshot().tick%10*10>=this.rules.wear!.pace)return;
+    if(this.worn(agent,'pescar')&&o.progress<this.castTotal(o,id)-REEL_TICKS-1&&o.progress>CAST_TICKS&&this.world.tick%10*10>=this.rules.wear!.pace)return;
     if(++o.progress<this.castTotal(o,id))return;
     this.toolUse(id,agent,'pescar',events);
 
@@ -469,11 +477,11 @@ export class Simulation{
     const e=this.project.scene.entities.find(x=>x.id===agentId);
     const speed=e?.speed??this.project.characters?.find(c=>c.id===e?.model)?.speed;
     const agent=this.agents[agentId];
-    if(!this.running(agentId)&&(agent&&this.slow(agent)||this.sleepy.has(agentId))&&this.world.snapshot().tick%2===0)return false;
+    if(!this.running(agentId)&&(agent&&this.slow(agent)||this.sleepy.has(agentId))&&this.world.tick%2===0)return false;
     // The upset drag their feet a little.
-    if(!this.running(agentId)&&this.rules.needs&&this.moodNow(agentId)<UPSET&&this.world.snapshot().tick%4===1)return false;
+    if(!this.running(agentId)&&this.rules.needs&&this.moodNow(agentId)<UPSET&&this.world.tick%4===1)return false;
     if(speed===undefined)return true;
-    const rate=Math.min(1,speed*this.boost(agentId)/TICKS_PER_SECOND),tick=this.world.snapshot().tick;
+    const rate=Math.min(1,speed*this.boost(agentId)/TICKS_PER_SECOND),tick=this.world.tick;
     return Math.floor((tick+1)*rate)>Math.floor(tick*rate);
   }
   /** The tool this work needs and the character does not carry. The shared stock does not count. */
@@ -579,7 +587,7 @@ export class Simulation{
       if(o.auto&&o.status==='queued'&&o.input.kind==='interact'&&(this.cooldowns[o.input.objectId]||this.queue.reservedBy(o.input.objectId)))this.queue.cancel(o.seq);
     for(const [agentId,a] of Object.entries(this.agents).sort(([x],[y])=>x<y?-1:1)){
       if(this.manual.has(agentId)||this.held.has(agentId)||this.onDuty.has(agentId)||this.queue.hasOpenFor(agentId))continue;
-      const position=this.world.snapshot().entities.find(e=>e.id===agentId)!;
+      const position=this.world.entities.find(e=>e.id===agentId)!;
       const wants=[...this.rules.autonomy].sort((x,y)=>y.priority-x.priority);
       const n=this.rules.needs;
       if(n&&(a.states.exhausted||this.share(a,n.energy)<LOW)){
@@ -621,7 +629,7 @@ export class Simulation{
     const moves:Command[]=[],walking:Order[]=[];
     const claimed=new Set<string>(),arrived=new Map<string,Order[]>();
     for(const agentId of Object.keys(this.agents).sort()){
-      const o=this.queue.activeFor(agentId);if(!o||this.held.has(agentId)||this.agents[agentId].eating||(o.notBefore!==undefined&&this.world.snapshot().tick<o.notBefore))continue;
+      const o=this.queue.activeFor(agentId);if(!o||this.held.has(agentId)||this.agents[agentId].eating||(o.notBefore!==undefined&&this.world.tick<o.notBefore))continue;
       const me=before.find(e=>e.id===agentId)!,agent=this.agents[agentId];
       // Staying at a go-there destination: counts down, urgent needs end it early.
       if(o.input.kind==='move'&&o.progress>0){if(agent.states.starving||agent.states.exhausted||--o.progress<=0)close(o,'done');continue;}
@@ -629,7 +637,7 @@ export class Simulation{
       const want=this.toolOf(o),from=o.input.kind==='interact'?this.interaction(o.input.objectId,o.input.interaction)?.toolFrom:undefined;
       const tool=want&&this.lacksTool(agent,want,from);
       if(tool){
-        const areas=this.stock?.spots?.()??[],near=(p:Point)=>areas.some(a=>beside(a,p)),now=this.world.snapshot().tick;
+        const areas=this.stock?.spots?.()??[],near=(p:Point)=>areas.some(a=>beside(a,p)),now=this.world.tick;
         // With no way to any warehouse, looks again only now and then: a failed search walks the whole map.
         if(areas.length&&(this.stock?.count(tool)??0)>0&&this.fits(agent,tool)&&(this.cutOff.get(agentId)??0)<=now){
           this.cutOff.delete(agentId);
@@ -681,7 +689,7 @@ export class Simulation{
         o.waited=undefined;
         if(!this.paced(agentId))continue;
         // Slow ground: leaving it takes every other tick.
-        if(this.collision.slow(me.x,me.y)&&this.world.snapshot().tick%2===0)continue;
+        if(this.collision.slow(me.x,me.y)&&this.world.tick%2===0)continue;
         if(!claimed.has(key(path[0]))){claimed.add(key(path[0]));moves.push({type:'move',entityId:agentId,to:path[0]});}
         walking.push(o);
       }else if(o.input.kind==='move'){if(o.input.linger)o.progress=o.input.linger;else close(o,'done');}
@@ -719,7 +727,7 @@ export class Simulation{
     const need=this.rules.needs;
     if(need&&action.id===need.rest.interaction){
       // Sit on it: step onto the bench cell itself, solid or not, and stay there resting.
-      const seat=this.objects.get(objectId),me=this.world.snapshot().entities.find(e=>e.id===o.assignee);
+      const seat=this.objects.get(objectId),me=this.world.entities.find(e=>e.id===o.assignee);
       if(seat&&me&&(me.x!==seat.x||me.y!==seat.y))this.world.relocate(o.assignee!,{x:seat.x,y:seat.y},
         [...new Map([...this.project.scene.blocked,...[...this.objects.values()].filter(x=>!usesArtCollision(this.project.scene,x))].map(q=>[key(q),{x:q.x,y:q.y}])).values()]);
       const r=this.rules.attributes.find(x=>x.id===need.energy)!;
