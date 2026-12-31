@@ -2020,7 +2020,7 @@ export function simView(app:App):Node[]{
   const nameTag=createNameTag(viewport);
   // The game is drawn by Phaser only; the editors keep their own 2D drawing.
   try{
-    const made=createMapStage(viewport,[{name:'ground',depth:bandDepth(0)},{name:'surface',depth:bandDepth(2.5)},{name:'night',blend:'multiply',depth:bandDepth(7)},{name:'air',depth:bandDepth(8)},{name:'above',depth:bandDepth(9)}],()=>{canvas.classList.add('on-stage');drawn='';});
+    const made=createMapStage(viewport,[{name:'ground',depth:bandDepth(0)},{name:'surface',depth:bandDepth(2.5)},{name:'night',blend:'multiply',depth:bandDepth(7)},{name:'air',depth:bandDepth(8)},{name:'above',depth:bandDepth(9)}],()=>{canvas.classList.add('on-stage');drawn='';},projectSettings(doc.project).pixelArt);
     screenStage=made;worldDraw=createWorldDraw();listeners.signal.addEventListener('abort',()=>made.destroy());
   }catch(e){stageFailed=true;console.error(e);app.message(new Error('O Phaser não abriu neste computador; o jogo precisa dele.'));}
   touchGestures(viewport,{target:canvas,

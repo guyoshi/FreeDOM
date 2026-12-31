@@ -95,7 +95,7 @@ type Thing={image:Phaser.GameObjects.Sprite;texture:string;frame:string;group:st
    *  setting a value that is already there is work for nothing. */
   told?:{ox:number;oy:number;x:number;y:number;w:number;h:number;angle:number;flip:boolean;depth:number;alpha:number;visible:boolean;tint:string}};
 
-export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],onReady:()=>void):MapStage{
+export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],onReady:()=>void,pixelArt=true):MapStage{
   const host=document.createElement('div');host.className='map-stage';parent.prepend(host);
   const pictures=new Map<string,Picture>(),hidden=new Set<string>();
   let scene:Phaser.Scene|undefined,tile=32,count=0;
@@ -140,7 +140,12 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
   const textureOf=(item:WorldItem,group:string)=>{
     const source=item.picture;let t=sheets.get(source);
     if(t&&(t.w!==source.width||t.h!==source.height)){scene!.textures.remove(t.key);sheets.delete(source);t=undefined;}
-    if(!t){t={key:'thing-'+(++count),w:source.width,h:source.height,version:item.version,users:new Set(),keep:!!item.keep};scene!.textures.addImage(t.key,source as HTMLImageElement);sheets.set(source,t);}
+    if(!t){t={key:'thing-'+(++count),w:source.width,h:source.height,version:item.version,users:new Set(),keep:!!item.keep};scene!.textures.addImage(t.key,source as HTMLImageElement);
+      /* Ground pieces are pixel art stretched to map size: nearest keeps the
+         texture crisp at fractional zoom instead of washing it out. The far
+         layer (1px per cell, only under pieces still painting) stays linear. */
+      if(pixelArt&&item.band==='ground'&&item.key!=='gfar')scene!.textures.get(t.key).setFilter(Phaser.Textures.FilterMode.NEAREST);
+      sheets.set(source,t);}
     else if(t.version!==item.version){t.version=item.version;scene!.textures.get(t.key).source[0].update();}
     t.users.add(group);return t.key;
   };

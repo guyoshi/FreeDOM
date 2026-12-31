@@ -144,7 +144,12 @@ Depois:
 
 - **LOD por escala, quantizado com histerese** (`packages/core/ground-lod.ts`, puro e
   testado): escala ≥0,75 → 1; ≥0,375 → 1/2; ≥0,1875 → 1/4; abaixo → 1/8. Trocar de
-  nível pede passar da fronteira com ~15% de folga, nos dois sentidos. O pedaço nasce
+  nível pede passar da fronteira com ~15% de folga, nos dois sentidos — mas só entre
+  níveis vizinhos: salto de zoom por mais de uma faixa (vista distante → perto)
+  troca na hora, senão o pedaço grosso ficava esticado e o chão borrado de perto.
+  Pedaço de chão (terra e água) sobe como textura `NEAREST` no Phaser quando o
+  projeto é `pixelArt`, para o zoom fracionário não lavar a textura; a vista
+  distante de 1px/célula continua linear, por baixo dos pedaços. O pedaço nasce
   no tamanho do LOD (contexto escalado, nível no slot do cache, desenho esticado até o
   tamanho do mapa); scratch e camada de caminho também nascem nesse tamanho. Vista
   próxima continua em resolução cheia, sem mudança.

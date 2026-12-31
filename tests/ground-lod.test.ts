@@ -24,6 +24,18 @@ test('histerese: zoom parado na fronteira não troca de nível',()=>{
   assert.equal(lodForScale(.23,3),2);
 });
 
+test('salto de zoom por mais de uma faixa troca na hora, sem ficar borrado',()=>{
+  /* Vista distante (1/4 ou 1/8) direto para perto: nível cheio já. */
+  assert.equal(lodForScale(.75,2),0);
+  assert.equal(lodForScale(.75,3),0);
+  assert.equal(lodForScale(1,3),0);
+  assert.equal(lodForScale(.4,3),1);
+  /* E o contrário: de perto direto para a ilha inteira. */
+  assert.equal(lodForScale(.2,0),2);
+  assert.equal(lodForScale(.1,0),3);
+  assert.equal(lodForScale(.1,1),3);
+});
+
 test('bytes do pedaço: terra+água, CPU+cópia GPU, máscaras só CPU',()=>{
   const full=pieceBytes(16,16,48,0,true,2*26*26);
   assert.equal(full,768*768*4*2*2+2*26*26*4);

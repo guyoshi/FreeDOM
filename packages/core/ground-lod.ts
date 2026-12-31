@@ -12,6 +12,11 @@ export function lodForScale(scale:number,previous?:LodLevel):LodLevel{
   const s=Number.isFinite(scale)&&scale>0?scale:1;
   let level:LodLevel=s>=EDGE[0]!?0:s>=EDGE[1]!?1:s>=EDGE[2]!?2:3;
   if(previous===undefined||previous===level)return level;
+  /* Salto de zoom por mais de uma faixa (vista distante → perto, ou o
+     contrário) troca na hora: a histerese é só para o zoom parado na
+     fronteira entre vizinhos. Sem isto, voltar de 1/4 para escala 0,75
+     ficava preso no nível grosso esticado — chão borrado de perto. */
+  if(Math.abs(level-previous)>1)return level;
   /* Histerese de ~15%: só troca de nível quando a escala passou da
      fronteira com folga, nos dois sentidos. */
   if(level>previous&&s>=EDGE[previous]!*.85)return previous;
