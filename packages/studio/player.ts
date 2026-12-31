@@ -42,9 +42,9 @@ async function boot(){
   else chooser();
 }
 function chooser(){
-  screen?.hide();screen=undefined;
+  screen?.hide(true);screen=undefined;
   const input=h('input',{type:'file',accept:'.json'});
-  input.onchange=async()=>{const f=input.files?.[0];if(!f)return;try{await start(await f.text());}catch(e){screen?.hide();screen=undefined;app.message(e);}};
+  input.onchange=async()=>{const f=input.files?.[0];if(!f)return;try{await start(await f.text());}catch(e){screen?.hide(true);screen=undefined;app.message(e);}};
   view.replaceChildren(h('div',{className:'panel'},h('h2',{},'Abrir jogo'),h('p',{},'Escolha o arquivo .freedom.json do jogo.'),input));
 }
 void boot().catch(e=>{app.message(e);chooser();});

@@ -168,7 +168,7 @@ test('a starting game waits paused behind the title until a choice',()=>{
   assert.match(css,/\.title-btn:hover:not\(:disabled\)[^}]*box-shadow:[^}]*#ffd34d/,'hover glows golden');
   assert.match(css,/cubic-bezier\(\.34,1\.56,\.64,1\)/,'hover grows with a Back ease');
   assert.match(sim,/startWithLoading/,'iniciar goes through the loading screen');
-  assert.match(sim,/Pular história: the loading screen fades in/,'skipping warms the camp behind loading');
+  assert.match(sim,/Pular história: white fades over the storm/,'skipping warms the camp behind loading, through white');
 });
 
 test('the title day is compressed: rain, thirty seconds of sunset, night, dawn',()=>{
@@ -233,5 +233,10 @@ test('the title is born from white: veil, options, logo last',()=>{
   assert.match(ts,/LOADING_REVEAL_EVENT/,'the opening waits for the loading screen to reveal it');
   assert.match(ts,/classList\.add\('waiting'\)/);
   assert.match(css,/\.title-screen\.waiting \.title-veil\{opacity:1\}/,'white and still behind the loading screen');
+  assert.match(css,/title-veil 2\.6s ease-out \.35s both/,'white holds a beat before the slow reveal');
+  assert.match(css,/animation-delay:calc\(1\.15s \+ var\(--cascade,0\)\*\.3s\)/,'options after the island, logo last');
+  assert.match(ts,/classList\.add\('opening','locked'\);menu\.inert=true;/,'no click or focus while invisible');
+  assert.match(ts,/classList\.remove\('locked'\);menu\.inert=false;/,'menu frees once the options are there');
+  assert.match(css,/\.title-screen\.leaving \.title-veil\{opacity:1/,'continuar leaves through white too');
   assert.match(ts,/prefers-reduced-motion/);
 });

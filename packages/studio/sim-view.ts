@@ -112,7 +112,7 @@ let skipTitle=false,titleShowing=false,titleScreen:ReturnType<typeof mountTitle>
 export const whenBooted=()=>bootDone??Promise.resolve();
 export const isPaused=()=>paused;
 export function setPaused(value:boolean){timePaused=value;paused=timePaused||menuPaused;applyPause?.(paused);}
-export function stopSimulation(){titleScreen?.dispose();titleScreen=undefined;titleShowing=false;bootToken++;booting=false;bootScreen?.hide();bootScreen=undefined;stopIntroRain?.(true);stopIntroRain=undefined;listeners?.abort();listeners=undefined;clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;stopStorm?.();stopStorm=undefined;applyPause=undefined;hud?.dispose();hud=undefined;stopMusic();}
+export function stopSimulation(){titleScreen?.dispose();titleScreen=undefined;titleShowing=false;bootToken++;booting=false;bootScreen?.hide(true);bootScreen=undefined;stopIntroRain?.(true);stopIntroRain=undefined;listeners?.abort();listeners=undefined;clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;stopStorm?.();stopStorm=undefined;applyPause=undefined;hud?.dispose();hud=undefined;stopMusic();}
 export function simView(app:App):Node[]{
   stopSimulation();
   if(app.player)SAVE='freedom:play:'+history.current.project.id;
@@ -1559,10 +1559,11 @@ export function simView(app:App):Node[]{
     drags:()=>!!hud?.orderAgent()||!!hud?.build?.placing()},listeners.signal);
   if(intro){let skippingIntro=false;
     const skip=h('button',{type:'button',onclick:async()=>{if(skippingIntro||!intro)return;skippingIntro=true;
-      /* Pular história: the loading screen fades in over the storm, the camp
-         scene warms up behind it, then it fades out — nothing hitches. */
+      /* Pular história: white fades over the storm, the loading screen is
+         revealed from it, the camp warms up behind it and white lifts off
+         the camp — nothing hitches, nothing cuts. */
       const screen=showLoading(doc.project);screen.step('Carregando…',.6);
-      await new Promise(done=>setTimeout(done,450));
+      await new Promise(done=>setTimeout(done,480));
       if(intro&&!intro.camp)arrive();if(intro)endIntro();
       draw();await settle(30);screen.finish();}},'Pular');
     veil.append(skip);viewport.append(veil);viewport.classList.add('in-intro');veil.hidden=false;}
@@ -1678,12 +1679,15 @@ export function simView(app:App):Node[]{
   viewport.addEventListener('click',e=>{if((e.target as Element).closest?.('button'))sounds.play('clique');},true);
   if(titleUp){
     const enter=()=>{titleUp=false;titleShowing=false;titleScreen=undefined;menuPaused=false;paused=timePaused;screenStage?.rest(false);drawn='';start();music();hud?.update();};
-    /* Iniciar: the same loading screen, fading in over the title and out over
-       the warmed-up game scene, so the first frames never hitch. */
+    /* Iniciar: white fades over the title, the same loading screen is
+       revealed from it, the game scene warms up behind it and white lifts
+       off the game, so the first frames never hitch. */
     const startWithLoading=async()=>{const screen=showLoading(doc.project);screen.step('Carregando…',.6);
-      await new Promise(done=>setTimeout(done,450));
+      await new Promise(done=>setTimeout(done,480));
       titleScreen?.dispose();enter();draw();await settle(30);screen.finish();};
     titleScreen=mountTitle(viewport,{project:doc.project,hasSave:!!localStorage.getItem(SAVE),
+      /* Continuar: the title fades to white first, then the save loads
+         behind the loading screen and white lifts off the game. */
       onContinue:()=>{sfx('start');try{const raw=localStorage.getItem(SAVE);if(!raw)throw Error('Nenhum save.');JSON.parse(raw);}catch(e){app.message(e);return;}
         void titleScreen!.leave().then(()=>{titleUp=false;titleShowing=false;titleScreen=undefined;try{loadSave();}catch(e){app.message(e);enter();}});},
       onNew:()=>{if(localStorage.getItem(SAVE)&&!confirm('Começar um jogo novo? O save atual fica guardado até você salvar por cima.'))return;

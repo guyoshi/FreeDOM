@@ -26,4 +26,6 @@ test('menus are always glass, light quality drops the blur, and there is no menu
   assert.doesNotMatch(build,/gh-glass(?!-lite)/);
   const buildTs=readFileSync(new URL('../packages/runtime-phaser/build-hud.ts',import.meta.url),'utf8');
   assert.match(buildTs,/applyMenuQuality\(layer\)/);
+  /* The shelter/house interior is not a menu: no cream glass panel over it. */
+  assert.match(css,/\.gh \.gh-window\.gh-shelterwin\{background:transparent;backdrop-filter:none/);
 });

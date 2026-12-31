@@ -6,7 +6,7 @@
  *  game without it, or a file that fails, gets a drawn sea, island and boat
  *  and is never held outside. The FreeDOM opening screen is another screen
  *  (packages/brand/boot.ts) and does not change. */
-import {LOADING_REVEAL_EVENT,LOADING_TIPS,WHITE_FADE_MS,advanceShown,loadingPercent,loadingProgress,nextLoadingTip} from '../core/loading.ts';
+import {loadingMessage,loadingProgress,LOADING_REVEAL_EVENT,WHITE_FADE_MS} from '../core/loading.ts';
 import type {Project} from '../core/model.ts';
 import {houseArtReady} from '../runtime-phaser/house-art.ts';
 import {setMediaGame,mediaUrl} from '../runtime-phaser/game-media.ts';
@@ -41,7 +41,7 @@ export function showLoading(project?:LoadingProject){
      travels with the progress, but nothing bobs, waves or glides. */
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches||!playerPrefs().motion;
   const art:Partial<Record<Art,HTMLImageElement>>={},asked:Partial<Record<Art,string>>={};
-  let target=0,shown=0,done=false,failed=false,gone=false,finishedAt=0,last=performance.now(),said='',counted=-1,tip=nextLoadingTip(-1),tipAt=performance.now();
+  let target=0,shown=0,done=false,failed=false,gone=false,finishedAt=0,last=performance.now(),said='',counted=-1;
   const picture=(src:string)=>src.startsWith('data:')?src:mediaUrl(src);
   /** The project may only be known after the screen is up (the player reads
       its file behind it), so logo and art can arrive late and just appear. */
@@ -67,8 +67,12 @@ export function showLoading(project?:LoadingProject){
     target=Math.max(target,loadingProgress(at));
     if(reduced)shown=target;
   };
-  const hide=()=>{
+  const hide=(instant=false)=>{
     if(gone)return;gone=true;
+    /* Instant is for leaving the test or giving up, where no next screen
+       is being revealed from white. */
+    if(instant){window.dispatchEvent(new CustomEvent(LOADING_REVEAL_EVENT));
+      root.hidden=true;root.remove();return;}
     /* Out through white: the veil covers the boat smoothly, only then the
        whole screen fades and the scene behind is revealed from white. The
        reveal event tells a waiting title its opening may begin now, not
@@ -155,12 +159,13 @@ export function showLoading(project?:LoadingProject){
   };
   const loop=(now:number)=>{
     if(!root.isConnected)return;
-    const dt=now-last;last=now;
-    if(!reduced)shown=advanceShown(shown,target,dt);
+    const dt=Math.min(100,now-last);last=now;
+    if(!reduced&&shown!==target){
+      shown+=(target-shown)*Math.min(1,dt/160);
+      if(Math.abs(target-shown)<.001)shown=target;}
     draw(now);
     if(!failed){
-      if(!done&&now-tipAt>4200){tip=nextLoadingTip(tip);tipAt=now;}
-      const text=done&&shown>=1?'Chegamos à ilha!':LOADING_TIPS[tip]!,count=loadingPercent(shown,done);
+      const at=done&&shown>=1?1:Math.min(shown,.99),text=loadingMessage(at),count=Math.floor(at*100);
       if(text!==said){said=text;message.textContent=text;}
       if(count!==counted){counted=count;percent.textContent=count+'%';}}
     /* Arrived and read, then the same fade out as always. */

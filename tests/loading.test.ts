@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {LOADING_TIPS,advanceShown,loadingPercent,loadingProgress,nextLoadingTip} from '../packages/core/loading.ts';
+import {loadingMessage,loadingProgress} from '../packages/core/loading.ts';
 import {projectSettingsSchema} from '../packages/core/model.ts';
 const sim=readFileSync(new URL('../packages/studio/sim-view.ts',import.meta.url),'utf8');
 const player=readFileSync(new URL('../packages/studio/player.ts',import.meta.url),'utf8');
@@ -22,7 +22,7 @@ test('a starting game waits behind the loading screen in TESTAR and in the playe
   assert.match(sim,/booting\|\|paused&&!menuPaused/);
   assert.match(sim,/if\(!booting\)music\(\);/);
   // Leaving the test drops the screen instead of trapping the player outside.
-  assert.match(sim,/bootToken\+\+;booting=false;bootScreen\?\.hide\(\);/);
+  assert.match(sim,/bootToken\+\+;booting=false;bootScreen\?\.hide\(true\);/,'leaving the test drops it at once, no white reveal');
   // The player keeps its own screen and lifts it only when the barrier lifts.
   assert.match(player,/await whenBooted\(\);screen\.finish\(\);/);
   // The loading screen is always entered and left through white, smoothly.
@@ -33,6 +33,7 @@ test('a starting game waits behind the loading screen in TESTAR and in the playe
   assert.match(css,/\.game-loading\.leaving \.game-loading-veil\{opacity:1/,'white again before the reveal');
   const preload=readFileSync(new URL('../packages/studio/preload.ts',import.meta.url),'utf8');
   assert.match(preload,/game-loading-veil/);
+  assert.match(preload,/const hide=\(instant=false\)=>\{/,'out through white, instant only when giving up');
   assert.match(preload,/root\.classList\.add\('leaving'\);[\s\S]*?root\.classList\.add\('done'\);[\s\S]*?LOADING_REVEAL_EVENT[\s\S]*?reduced\?0:WHITE_FADE_MS/,'veil to white first, reveal only then');
   const runtime=readFileSync(new URL('../packages/runtime-phaser/loading.ts',import.meta.url),'utf8');
   assert.match(runtime,/background:#fff;opacity:1/,'the runtime screen follows the same white rule');
@@ -41,23 +42,16 @@ test('a starting game waits behind the loading screen in TESTAR and in the playe
 });
 
 test('the boat sails by the real progress and only finish docks it',()=>{
-  // A funny tip in the middle of the screen, never the same twice in a row.
-  assert.equal(LOADING_TIPS.length,20);
-  assert.equal(new Set(LOADING_TIPS).size,20);
-  for(let i=0;i<20;i++)assert.notEqual(nextLoadingTip(i,()=>0),i);
-  assert.ok(nextLoadingTip(-1,()=>0)>=0);
-  // The boat never sails backwards, whatever the frame stamps say.
-  assert.equal(advanceShown(.5,.9,-500),.5);
-  assert.equal(advanceShown(-1.72,0,16),0);
-  assert.ok(advanceShown(.5,.9,16)>.5);
-  assert.equal(advanceShown(.9,.5,16),.9);
-  assert.equal(advanceShown(Number.NaN,Number.NaN,Number.NaN),0);
-  assert.equal(loadingPercent(-1.72),0);
-  assert.equal(loadingPercent(-.1),0);
-  assert.equal(loadingPercent(2),99);
-  assert.equal(loadingPercent(Number.NaN),0);
-  assert.equal(loadingPercent(1),99,'100% só no fim de verdade');
-  assert.equal(loadingPercent(1,true),100);
+  // The bands the screen speaks, edge by edge.
+  assert.equal(loadingMessage(0),'Carregando as artes');
+  assert.equal(loadingMessage(.21),'Carregando as artes');
+  assert.equal(loadingMessage(.22),'Carregando os cenários');
+  assert.equal(loadingMessage(.64),'Carregando os cenários');
+  assert.equal(loadingMessage(.65),'Preparando os moradores');
+  assert.equal(loadingMessage(.89),'Preparando os moradores');
+  assert.equal(loadingMessage(.9),'Últimos ajustes');
+  assert.equal(loadingMessage(.99),'Últimos ajustes');
+  assert.equal(loadingMessage(1),'Chegamos à ilha!');
   // No step claims the whole way; 100% belongs to finish() alone.
   assert.equal(loadingProgress(0),0);
   assert.equal(loadingProgress(.6),.6);

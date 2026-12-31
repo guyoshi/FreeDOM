@@ -196,9 +196,10 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
   let revealTimer=0;
   const beginOpening=()=>{
     if(gone||root.classList.contains('opening'))return;
-    root.classList.remove('waiting');root.classList.add('opening');
+    root.classList.remove('waiting');root.classList.add('opening','locked');menu.inert=true;
     menu.querySelectorAll<HTMLButtonElement>('.title-btn').forEach((b,i)=>b.style.setProperty('--cascade',String(i)));
-    setTimeout(()=>{if(!gone)menu.querySelector<HTMLButtonElement>('.title-btn.main')?.focus({preventScroll:true});},1900);
+    setTimeout(()=>{root.classList.remove('locked');menu.inert=false;
+      if(!gone)menu.querySelector<HTMLButtonElement>('.title-btn.main')?.focus({preventScroll:true});},1900);
     setTimeout(()=>root.classList.remove('opening'),4400);
   };
   if(opening&&document.querySelector('.game-loading:not(.done)')){
@@ -206,7 +207,7 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
        only begins when that screen fades back to white and reveals this
        one, so the sequence is seen, not spent hidden. The long fallback
        keeps a stuck screen from holding the title forever. */
-    root.classList.add('waiting');
+    root.classList.add('waiting');menu.inert=true;
     const reveal=()=>{clearTimeout(revealTimer);beginOpening();};
     window.addEventListener(LOADING_REVEAL_EVENT,reveal,{once:true});
     revealTimer=window.setTimeout(()=>{window.removeEventListener(LOADING_REVEAL_EVENT,reveal);beginOpening();},20000);
@@ -214,7 +215,8 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
   else menu.querySelector<HTMLButtonElement>('.title-btn.main')?.focus({preventScroll:true});
   const dispose=()=>{gone=true;clearTimeout(revealTimer);cancelAnimationFrame(frame);root.remove();};
   return {root,dispose,
-    /** Fade and settle into the game behind, then remove. */
+    /** Fade to white and settle, then remove: the loading screen that
+        follows is entered from that same white, with no cut. */
     leave:()=>new Promise<void>(done=>{
       if(still){dispose();done();return;}
       root.classList.add('leaving');

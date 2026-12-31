@@ -6,7 +6,11 @@
   font-family:Nunito,system-ui,sans-serif;animation:title-in .5s ease both;
   cursor:var(--cur-normal,default)}
 @keyframes title-in{from{opacity:0}}
-.title-screen.leaving{opacity:0;transition:opacity .65s ease;pointer-events:none}
+/* Leaving is a fade to white, not away: the veil covers the island and
+   the menu settles under it, so the loading screen that follows is
+   entered from that same white. */
+.title-screen.leaving{pointer-events:none}
+.title-screen.leaving .title-veil{opacity:1;z-index:6;transition:opacity .6s ease}
 .title-screen.leaving .title-menu{transform:translateY(calc(-50% + 14px)) scale(.985);transition:transform .65s ease}
 .title-screen .title-scene{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;image-rendering:pixelated;cursor:var(--cur-normal,default)}
 /* The game's head layer, held in its own stacking context so its balloons
@@ -82,9 +86,9 @@
 .title-screen.waiting .title-veil{opacity:1}
 .title-screen.waiting .title-menu{pointer-events:none}
 .title-screen.waiting .title-logo,.title-screen.waiting .title-btn{opacity:0}
-.title-screen.opening .title-veil{animation:title-veil 2.6s ease-out both}
+.title-screen.opening .title-veil{animation:title-veil 2.6s ease-out .35s both}
 @keyframes title-veil{from{opacity:1}to{opacity:0}}
-.title-screen.opening .title-menu{pointer-events:none}
+.title-screen.locked .title-menu{pointer-events:none}
 .title-screen.opening .title-btn{animation:title-option .7s ease-out both;animation-delay:calc(1.15s + var(--cascade,0)*.3s)}
 @keyframes title-option{from{opacity:0;transform:translateY(16px)}}
 .title-screen.opening .title-logo{animation:title-logo-glow 1.6s ease-out both;animation-delay:2.5s;transform-origin:0 50%}
@@ -95,4 +99,6 @@
 @media(max-width:640px){.title-screen.opening .title-logo{transform-origin:50% 50%}}
 @media(prefers-reduced-motion:reduce){
   .title-screen.opening .title-veil,.title-screen.opening .title-btn,.title-screen.opening .title-logo{animation:none}
+  .title-screen.waiting .title-veil{opacity:0}
+  .title-screen.waiting .title-logo,.title-screen.waiting .title-btn{opacity:1}
 }
