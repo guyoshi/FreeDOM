@@ -122,8 +122,9 @@ test('camera grade: bloom and ramp at night and dusk, off in plain daylight',()=
  const night=lightGrade(23);assert.equal(night.grade,'night');assert.ok(night.bloom>.4&&night.gradeAmount>0);
  const dusk=lightGrade(18);assert.equal(dusk.grade,'dusk');assert.ok(dusk.bloom>0&&dusk.bloom<night.bloom);
 });
-test('heat-wave sky is pale yellow with weak shimmer, gone by evening and in rain',()=>{
- const hot=lightGrade(13,{heat:true});assert.equal(hot.grade,'heat');assert.ok(hot.shimmer>0&&hot.shimmer<=.16);
+test('heat-wave sky is saturated yellow with strong shimmer, gone by evening and in rain',()=>{
+ const hot=lightGrade(13,{heat:true});assert.equal(hot.grade,'heat');
+ assert.ok(Math.abs(hot.gradeAmount-.55)<.01&&Math.abs(hot.shimmer-.30)<.01,'grade and shimmer well up');
  assert.equal(lightGrade(20,{heat:true}).shimmer,0);
  const plain=skyColor(13,'clear'),yellow=skyColor(13,'clear',undefined,true);
  assert.notEqual(yellow,plain);

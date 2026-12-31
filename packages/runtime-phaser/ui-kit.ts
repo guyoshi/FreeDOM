@@ -62,6 +62,7 @@ export const icons={
   gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/>',
   exit:'<path d="M3 4h11v16H3zM11 12h10m-3-3 3 3-3 3"/>',
   sync:'<path d="M20 7v5h-5M4 17v-5h5"/><path d="M5 10a7 7 0 0 1 12-4l3 6M4 12l3 6a7 7 0 0 0 12-4"/>',
+  trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
   alert:'<path d="M12 4v11m0 4h.01"/>'
 };
 export function icon(name:keyof typeof icons,size=24,color='var(--gk-ink)'){

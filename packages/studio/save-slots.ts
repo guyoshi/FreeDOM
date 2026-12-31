@@ -5,7 +5,9 @@
  *  one key per island/slot, thumbnails beside them, and a small meta
  *  record saying which island was played last. A save from before slots
  *  existed migrates into Island 1's autosave without losing the partida.
- *  See docs/SAVE.md. */
+ *  From the title screen a slot, or a whole island, can be deleted for
+ *  good (backups included); Continuar then moves to the newest save
+ *  left. See docs/SAVE.md. */
 import {SaveStore,migrateLegacy,type SyncStorage} from './save-store.ts';
 
 export const ISLANDS=3;
@@ -105,19 +107,24 @@ export class SaveSlots{
   }
 
   islands():IslandView[]{
+    /* The "Última partida" badge sits on the island Continuar resumes,
+       so after a deletion it moves with it instead of staying behind on
+       an island that no longer holds that partida (or any). */
+    const last=this.lastPlayed();
     return Array.from({length:ISLANDS},(_,island)=>{
       const slots=SLOT_KINDS.map(kind=>this.cache.get(this.key(island,kind)));
       const filled=slots.filter((s):s is SlotMeta=>!!s);
       const newest=filled.sort((a,b)=>b.savedAt-a.savedAt)[0];
       return {island,name:newest?.name??this.islandName(island),empty:!filled.length,
-        lastPlayed:this.meta.lastAt>0&&this.meta.lastIsland===island,slots,newest};
+        lastPlayed:last?.island===island,slots,newest};
     });
   }
-  /** The partida Continuar resumes: the last one played, if it still exists. */
+  /** The partida Continuar resumes: the last one played, if it still
+   *  exists; when that slot was deleted, the newest save left, and when
+   *  none is left, nothing (Continuar goes away). */
   lastPlayed():SlotMeta|undefined{
     return this.cache.get(this.key(this.meta.lastIsland,this.meta.lastSlot))
-      ??this.islands().flatMap(i=>i.slots).filter((s):s is SlotMeta=>!!s)
-        .sort((a,b)=>b.savedAt-a.savedAt)[0];
+      ??[...this.cache.values()].sort((a,b)=>b.savedAt-a.savedAt)[0];
   }
   hasSave(){return this.cache.size>0;}
   freeIsland(){return this.islands().find(i=>i.empty)?.island;}
@@ -182,6 +189,49 @@ export class SaveSlots{
   async markPlayed(island:number,kind:SlotKind){
     this.meta.lastIsland=island;this.meta.lastSlot=kind;this.meta.lastAt=Date.now();
     await this.writeMeta();
+  }
+
+  /** Delete one slot (manual or the protected autosave) and only it:
+   *  its save, thumbnail and both invisible backup copies go, the other
+   *  slots and islands stay exactly as they were. */
+  async deleteSlot(island:number,kind:SlotKind){await this.deleteSlots(island,[kind]);}
+  /** Delete a whole island: autosave, Manual 1 and Manual 2 together,
+   *  thumbnails and invisible copies included, freeing the square. */
+  async deleteIsland(island:number){await this.deleteSlots(island,SLOT_KINDS);}
+
+  private async deleteSlots(island:number,kinds:SlotKind[]){
+    if(!Number.isInteger(island)||island<0||island>=ISLANDS)
+      throw Error('Ilha inexistente.');
+    const keys=kinds.flatMap(kind=>[this.key(island,kind),this.thumbKey(island,kind)]);
+    try{
+      await this.store.removeMany(keys);
+    }catch(e){
+      /* A failed removal must not leave the cards claiming a save is
+         gone (or still there) against the storage: re-read reality,
+         then let the caller show the failure. */
+      await this.refresh().catch(()=>{/* keep the cards we have */});
+      throw e;
+    }
+    for(const kind of kinds)this.cache.delete(this.key(island,kind));
+    /* An island left with no save is a free square again: its name and
+       play time go back to the start, so a new partida there inherits
+       nothing from the deleted one. */
+    if(!SLOT_KINDS.some(kind=>this.cache.has(this.key(island,kind)))){
+      this.meta.names[island]='Ilha '+(island+1);
+      this.meta.playMs[island]=0;
+    }
+    /* If the deleted save was the last partida played, Continuar moves
+       to the newest save left, or to none when nothing is left. */
+    if(this.meta.lastIsland===island&&kinds.includes(this.meta.lastSlot)){
+      const next=[...this.cache.values()].sort((a,b)=>b.savedAt-a.savedAt)[0];
+      if(next){this.meta.lastIsland=next.island;this.meta.lastSlot=next.kind;
+        this.meta.lastAt=next.savedAt;}
+      else this.meta.lastAt=0;
+    }
+    /* The deletion itself is already committed; the meta record only
+       remembers it, and lastPlayed() re-derives it from the saves left
+       even if this write fails (same rule as write()). */
+    try{await this.writeMeta();}catch{/* deletion stands without the note */}
   }
 }
 

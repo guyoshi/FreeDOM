@@ -311,15 +311,15 @@ Código: `packages/core/sea.ts` (números puros) e `packages/core/noise.ts` (`wa
 - **Emenda entre gramas muito mais suave** (`runtime-phaser/pack-ground.ts`,
   `terrainBlendAlpha` em `core/organic-border.ts`): o aro só por fora (0,66 célula, cor cheia
   colada na linha por dentro) ainda lia como uma linha entre os dois verdes. Agora o terreno
-  interno derrete no vizinho com um degradê **centrado na fronteira**: 1,5 célula para cada lado
-  (mais onde o material pede `blend`, Fase E), meio a meio sobre a linha, cor cheia só a 1,5
-  célula para dentro e nada a 1,5 para fora, em curva smootherstep (sem quina nas pontas da
-  rampa; a passagem de 10% a 90% leva ~1,5 célula). O desenho apaga o preenchimento de volta a
-  partir da borda e pena a mesma textura para fora, com os dois perfis somando exatamente o
-  degradê. Vale para todo material de chão interno em forma orgânica (grama ↔ grama clara,
-  terra, areia de interior); a forma mais externa, que encosta na água, mantém o aro curto de
-  0,66 célula para a espuma continuar marcando a costa, e caminho/grama alta (camada de cima)
-  também. Material com `soft: false` no pacote ganha borda dura, como o manifesto prometia.
+  interno derrete no vizinho com um degradê **centrado na fronteira**: 1,5 célula para cada lado,
+  meio a meio sobre a linha, cor cheia só a 1,5 célula para dentro e nada a 1,5 para fora, em
+  curva smootherstep (sem quina nas pontas da rampa; a passagem de 10% a 90% leva ~1,5 célula).
+  O desenho apaga o preenchimento de volta a partir da borda e pena a mesma textura para fora,
+  com os dois perfis somando exatamente o degradê. Vale para todo material de chão interno em
+  forma orgânica (grama ↔ grama clara, terra, areia de interior); a forma mais externa, que
+  encosta na água, mantém o aro curto de 0,66 célula para a espuma continuar marcando a costa, e
+  caminho/grama alta (camada de cima) também. Material com `soft: false` no pacote ganha borda
+  dura, como o manifesto sempre prometeu.
 
 ## Partículas e vegetação (Fase D — parte aplicada)
 
@@ -397,7 +397,8 @@ Sempre em cima do vento compartilhado (docs/WIND.md); nada aqui cria item, recur
   `wet` (0..2, quanto escurece molhado), `pebbles` (0..1, pedrinhas por célula) e `cracks`
   (0..1, rachaduras por célula). Testes em `tests/ground.test.ts`. `Game.dryDays()` devolve os dias
   inteiros sem chuva anteriores a hoje (usa `weatherAt` e `seasonOf`; determinístico, nada salvo).
-- **Desenho:** `runtime-phaser/pack-ground.ts`: `blend` alarga a emenda centrada entre terrenos (e o aro curto da costa); depois das formas do terreno entram o véu escuro e macio de chão
+- **Desenho:** `runtime-phaser/pack-ground.ts`: `feather()` ganhou escala por material (`blend`,
+  mais passos na mesma curva); depois das formas do terreno entram o véu escuro e macio de chão
   molhado (máscara por célula só na terra, recortada para não tocar a água), as pedrinhas (até três
   por célula, sombra e brilho, mesma semente sempre) e as rachaduras de calor (traços curtos e
   quebrados conforme a força da seca). `runtime-phaser/ground-cache.ts` põe o estado do chão

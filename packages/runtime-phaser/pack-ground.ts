@@ -44,12 +44,13 @@ function rimStrokes(g:CanvasRenderingContext2D,reach:number,steps:number,target:
   g.globalAlpha=1;
 }
 /** Soft rim of a curved shape: its own texture fading out past the outline.
- *  The short rim (0.66 cell, widened by material.blend for swamp soils, Fase E)
- *  is for the shore and for overlays like paths, where the edge has to stay
- *  readable; inner terrains use the long centred blend instead. */
-function feather(g:CanvasRenderingContext2D,fill:CanvasPattern,t:number,scale=1){
+ *  The short rim (0.66 cell) is for the shore and for overlays like paths, where
+ *  the edge has to stay readable; inner terrains use the long centred blend.
+ *  Swamp soils ask for a wider blend (material.blend, Fase E): callers scale
+ *  reach and steps, same shape of curve. */
+function feather(g:CanvasRenderingContext2D,fill:CanvasPattern,t:number,reachCells=.66,target?:(d:number)=>number,steps=9){
   g.strokeStyle=fill;
-  rimStrokes(g,.66*t*scale,Math.max(9,Math.round(9*scale)),d=>.95*Math.pow(1-d/(.66*t*scale),1.5));
+  rimStrokes(g,reachCells*t,steps,target??(d=>.95*Math.pow(1-d/(reachCells*t),1.5)));
 }
 /** Even number in 0..1 from a cell and a salt: keeps stones and cracks the same on every repaint. */
 const cellHash=(x:number,y:number,n:number)=>{const v=Math.sin(x*127.1+y*311.7+n*74.7)*43758.5453;return v-Math.floor(v);};
@@ -271,30 +272,28 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
       // The shape also covers whatever lies further in.
       const shape=new Set(order.slice(level)),fill=patternOf(ref);if(!fill)return;
       const loops=outlines(W,H,(x,y)=>shape.has(grid[y*W+x]),curved.at);
-      const material=matOf(ref)?.material,soft=material?.soft!==false;
+      const soft=matOf(ref)?.material.soft!==false,blend=matOf(ref)?.material.blend??1;
       /* Inner terrain melts into its neighbour over TERRAIN_BLEND_REACH cells on
-         EACH side of the outline (wider still where material.blend asks, Fase E),
-         centred on the line: the fill is erased back from the edge on a scratch
-         layer, then the same texture is feathered outwards. The two profiles are
-         chosen so their sum is exactly terrainBlendAlpha everywhere — half and
-         half on the border itself, no hard full-colour wall just inside it (the
-         old one-sided rim is what made the seam between the two grasses read as
-         a line). The outermost shape keeps the short rim: it borders the water,
-         where foam marks the shore. */
+         EACH side of the outline, centred on the line: the fill is erased back
+         from the edge on a scratch layer, then the same texture is feathered
+         outwards. The two profiles are chosen so their sum is exactly
+         terrainBlendAlpha everywhere — half and half on the border itself, no
+         hard full-colour wall just inside it (the old one-sided rim is what made
+         the seam between the two grasses read as a line). The outermost shape
+         keeps the short rim: it borders the water, where foam marks the shore. */
       if(level>0&&soft){
-        const reach=TERRAIN_BLEND_REACH*(material?.blend??1);
-        const layer=scratchCanvas(14,w,h,k),x=layer.x,own=patternOf(ref,x);if(!own)return;
+        const layer=scratchCanvas(11,w,h,k),x=layer.x,own=patternOf(ref,x);if(!own)return;
         x.save();traceLoops(x,loops,t);x.fillStyle=own;x.fill();
         x.globalCompositeOperation='destination-out';x.strokeStyle='#000';
-        rimStrokes(x,reach*t,30,d=>{const a=terrainBlendAlpha(-d/t,reach);return a/(1-a);});
+        rimStrokes(x,TERRAIN_BLEND_REACH*blend*t,Math.max(30,Math.round(30*blend)),d=>{const a=terrainBlendAlpha(-d/(t*blend));return a/(1-a);});
         x.restore();
         g.drawImage(layer.c,0,0,w,h);
-        g.save();traceLoops(g,loops,t);g.strokeStyle=fill;
-        rimStrokes(g,reach*t,30,d=>terrainBlendAlpha(-d/t,reach));
+        g.save();traceLoops(g,loops,t);
+        feather(g,fill,t,TERRAIN_BLEND_REACH*blend,d=>terrainBlendAlpha(-d/(t*blend)),Math.max(30,Math.round(30*blend)));
         g.restore();
         return;
       }
-      g.save();traceLoops(g,loops,t);if(soft)feather(g,fill,t,material?.blend??1);
+      g.save();traceLoops(g,loops,t);if(soft)feather(g,fill,t,.66*blend,undefined,Math.max(9,Math.round(9*blend)));
       if(level===0&&sea&&(!project.settings?.shoreArt||project.settings.shoreArt.foam)){foam(loops);traceLoops(g,loops,t);}
       g.fillStyle=fill;g.fill();g.restore();
     });

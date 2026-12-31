@@ -5,9 +5,11 @@ import {Game} from '../packages/core/game.ts';
 import {newStore,economySchema} from '../packages/core/storage.ts';
 import {defaultPlayerPrefs,loadPlayerPrefs} from '../packages/core/player-prefs.ts';
 import {
-  autosaveAllowed,devItems,devMoney,liveOverrides,overrideHoursLeft,
-  parsePartida,patchOverrides,ticksForHours,
+  autosaveAllowed,bottleLabel,bottleNext,devItems,devMoney,encounterOptions,
+  liveOverrides,overrideHoursLeft,parsePartida,patchOverrides,
+  resolveEncounterPair,ticksForHours,
 } from '../packages/core/dev-mode.ts';
+import {readFileSync} from 'node:fs';
 
 const economy=economySchema.parse({
   currencies:[
@@ -113,6 +115,21 @@ test('overrides drive the central getters',()=>{
   assert.equal(g.heatwave,false);
 });
 
+test('falling stars only at night, DEV override included',()=>{
+  const {g}=make();
+  g.devSetOverrides({meteors:true},null);
+  g.devSetHour(12);
+  assert.equal(g.meteorShower,false,'no shower at noon, even forced');
+  g.devSetHour(18);
+  assert.equal(g.meteorShower,false,'not before dusk either');
+  g.devSetHour(22);
+  assert.equal(g.meteorShower,true,'the forced shower waits for the night');
+  g.devSetHour(3);
+  assert.equal(g.meteorShower,true,'still night before dawn');
+  g.devSetHour(8);
+  assert.equal(g.meteorShower,false,'gone by morning');
+});
+
 test('fog preview lifts the fog without opening it for real',()=>{
   const {w,g}=make();
   void w;
@@ -162,4 +179,61 @@ test('import validation refuses junk before touching the partida',()=>{
   const {g}=make();
   const ok=parsePartida(JSON.stringify(g.save()));
   assert.equal(ok.schemaVersion,1);
+});
+
+test('encontro: dois moradores distintos, nunca o mesmo nos dois lados',()=>{
+  assert.deepEqual(resolveEncounterPair(['ana','bruno','cida'],'',''),
+    {a:'ana',b:'bruno',ready:true});
+  assert.deepEqual(resolveEncounterPair(['ana','bruno'],'bruno','ana'),
+    {a:'bruno',b:'ana',ready:true});
+  // mesmo morador nos dois lados cai para outro, nunca encontro consigo
+  assert.deepEqual(resolveEncounterPair(['ana','bruno'],'ana','ana'),
+    {a:'ana',b:'bruno',ready:true});
+  // escolha velha (morador que saiu) resolve para quem existe
+  assert.deepEqual(resolveEncounterPair(['ana','bruno'],'fantasma','bruno'),
+    {a:'ana',b:'bruno',ready:true});
+  // menos de 2 moradores: não está pronto, botão fica desabilitado
+  assert.equal(resolveEncounterPair(['ana'],'ana','').ready,false);
+  assert.equal(resolveEncounterPair([],'','').ready,false);
+  const people=[{id:'ana'},{id:'bruno'},{id:'cida'}];
+  assert.deepEqual(encounterOptions(people,'ana').map(p=>p.id),['bruno','cida']);
+  assert.deepEqual(encounterOptions(people,'bruno').map(p=>p.id),['ana','cida']);
+});
+
+test('garrafa: acesa aguardando, colocada no sucesso, normal no erro',()=>{
+  assert.equal(bottleLabel('idle'),'Garrafa na praia');
+  assert.equal(bottleNext('idle','ask'),'awaiting');
+  assert.equal(bottleLabel('awaiting'),'Garrafa na praia');
+  assert.equal(bottleNext('awaiting','confirmed'),'placed');
+  assert.equal(bottleLabel('placed'),'Garrafa colocada ✓');
+  assert.equal(bottleNext('awaiting','error'),'idle');
+  // cancelar volta ao que o botão mostrava antes de pedir
+  assert.equal(bottleNext('awaiting','cancelled','placed'),'placed');
+  assert.equal(bottleNext('awaiting','cancelled','idle'),'idle');
+  // pedir de novo depois de colocada volta a aguardar confirmação
+  assert.equal(bottleNext('placed','ask'),'awaiting');
+  // evento fora de hora não muda o estado
+  assert.equal(bottleNext('idle','confirmed'),'idle');
+  assert.equal(bottleNext('placed','error'),'placed');
+});
+
+test('painel DEV: rolagem preservada, encontro visível, campos com cor fixa',()=>{
+  const panel=readFileSync(new URL('../packages/runtime-phaser/dev-panel.ts',import.meta.url),'utf8');
+  const css=readFileSync(new URL('../packages/runtime-phaser/dev-panel.css',import.meta.url),'utf8');
+  // redesenho captura e restaura a rolagem do corpo e das listas internas
+  assert.match(panel,/scrolls\.set\(key,\[node\.scrollTop,node\.scrollLeft\]\)/);
+  assert.match(panel,/node\.scrollTop=saved\[0\]/);
+  assert.match(panel,/\.gh-dev-body,\.gh-dev-list,\.gh-dev-log/);
+  // encontro escolhe na própria seção, sem depender da aba Moradores
+  assert.match(panel,/'Morador 1'/);assert.match(panel,/'Morador 2'/);
+  assert.match(panel,/encounterOptions\(v\.residents/);
+  assert.match(panel,/go\.disabled=!pair\.ready/);
+  assert.doesNotMatch(panel,/escolhidos na aba Moradores/);
+  // garrafa acende aguardando e o sucesso volta como status do rodapé
+  assert.match(panel,/bottle==='awaiting'/);
+  assert.match(panel,/onDone:\(\)=>\{bottle=bottleNext\(bottle,'confirmed'\)/);
+  // seletor, número e busca fixam texto escuro em fundo claro
+  for(const field of ['gh-dev-select','gh-dev-num','gh-dev-search'])
+    assert.match(css,new RegExp('\\.'+field+'\\{color:var\\(--gk-ink'));
+  assert.match(css,/\.gh-dev-select option\{color:#2b2250;background:#fff\}/);
 });

@@ -30,6 +30,23 @@ test('every valid write rotates exactly two invisible previous copies',async()=>
   assert.ok((record?.at??0)>1000,'record keeps its date');
 });
 
+test('removing a record takes its backups and preserved corrupt bytes with it',async()=>{
+  const adapter=memoryAdapter();
+  const store=new SaveStore(adapter,()=>7000);
+  await store.put('k',JSON.stringify({n:1}),{json:true});
+  await store.put('k',JSON.stringify({n:2}),{json:true});
+  await store.put('k',JSON.stringify({n:3}),{json:true});
+  await store.put('other',JSON.stringify({n:9}),{json:true});
+  adapter.data.set('k:corrupt:5000','{quebrado');
+  adapter.data.set('k:thumb:corrupt:5000','lixo');
+  await store.removeMany(['k','k:thumb']);
+  for(const key of ['k','k:backup1','k:backup2','k:corrupt:5000','k:thumb:corrupt:5000'])
+    assert.equal(adapter.data.has(key),false,key+' deleted for good');
+  assert.equal((await store.get('other',{json:true}))?.value,JSON.stringify({n:9}),
+    'the neighbouring record is untouched');
+  assert.equal(await store.get('k',{json:true}),undefined,'nothing resurrects on read');
+});
+
 test('only JSON that re-reads valid is ever written',async()=>{
   const store=new SaveStore(memoryAdapter());
   await store.put('k','{"ok":true}',{json:true});

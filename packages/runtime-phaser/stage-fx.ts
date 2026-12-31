@@ -3,7 +3,8 @@
 import Phaser from 'phaser';
 import {colorOf,type AmbientSpeck,type Pen,type Picture} from './pen.ts';
 import {art as fogArt} from './fog-fx.ts';
-import {METEOR_COLORS} from '../core/weather.ts';
+import {METEOR_COLORS,METEOR_CAP,meteorFlight,meteorPoint,type MeteorFlight} from '../core/weather.ts';
+import {boltPoints} from '../core/lightning.ts';
 import {rainbowArcs} from '../core/rainbow.ts';
 
 export type StagePen=Pen&{begin():void;end():void};
@@ -95,17 +96,35 @@ export class SkyScene extends Phaser.Scene{
   private slant=NaN;
   private fall=1;
   private pendingFlash=0;
-  /* Falling stars of the shower (chuva de estrelas): one additive layer, capped count. */
+  /* Falling stars of the shower (chuva de estrelas): one additive layer, capped
+     count. Each star is born with its landing point in the lower screen and
+     falls to exactly there — no fading out in mid-air — then bursts where it
+     touches: short flash, ring opening on the ground, sparks of its colour. */
   private meteorOn=false;
+  private meteorReduced=false;
   private meteorGfx?:Phaser.GameObjects.Graphics;
-  private meteors:{x:number;y:number;vx:number;vy:number;len:number;size:number;color:number;life:number;max:number}[]=[];
+  private meteors:{flight:MeteorFlight;color:number;age:number;sparkIn:number}[]=[];
+  private impacts:{x:number;y:number;color:number;size:number;big:boolean;age:number}[]=[];
+  private sparkles:{x:number;y:number;vx:number;vy:number;age:number;max:number;color:number;size:number;alpha:number}[]=[];
   private meteorSpawn=0;
+  /* The ambient bolt drawn in view (about one clap in three): screen space,
+     near where the player is looking, felling nothing. */
+  private boltGfx?:Phaser.GameObjects.Graphics;
+  private boltAt:{x:number;age:number}|undefined;
   private rainbowGfx?:Phaser.GameObjects.Graphics;
   constructor(){super('sky');}
   create(){
     const art=(key:string,w:number,h:number,draw:(g:CanvasRenderingContext2D)=>void)=>{const c=this.textures.createCanvas(key,w,h)!;draw(c.context);c.refresh();};
     art('rain-drop',8,28,g=>{g.strokeStyle='#bed7ff';g.lineWidth=1.8;g.beginPath();g.moveTo(6,1);g.lineTo(2,27);g.stroke();});
     this.meteorGfx=this.add.graphics().setDepth(1).setBlendMode(Phaser.BlendModes.ADD);
+    /* Phaser's own glow filter over the whole star layer when WebGL carries
+       it; the layered additive halo drawn under it is the fallback (and the
+       body of the light either way), so canvas keeps the same stars. */
+    if(this.game.renderer.type===Phaser.WEBGL){
+      try{this.meteorGfx.enableFilters();const glow=this.meteorGfx.filters?.internal.addGlow(0xffffff,1.1,0,1,false,10,16);glow?.setPaddingOverride(null);}
+      catch{/* no glow filter on this build: the halo layers carry it */}
+    }
+    this.boltGfx=this.add.graphics().setDepth(1.5).setBlendMode(Phaser.BlendModes.ADD);
     this.rainbowGfx=this.add.graphics().setDepth(1).setVisible(false);
     this.dark=this.add.rectangle(0,0,10,10,0x131b30,0).setOrigin(0,0);
     const across={onEmit:()=>Math.random()*this.scale.width*1.15};
@@ -121,8 +140,13 @@ export class SkyScene extends Phaser.Scene{
   haze(on:boolean,still=false,light=false){this.cloud.target=on?1:0;this.cloud.still=still;this.cloud.light=light;}
   /** Shared wind for the clouds and the slant of the rain: `x` is the screen direction. */
   windAt(x:number,speed:number){this.air={x:x>=0?1:-1,speed:Math.max(0,Math.min(1,speed))};}
-  /* Falling stars: on/off, a capped pool, varied colours and an occasional big bright one. */
-  meteorsOn(on:boolean){this.meteorOn=on;if(!on){this.meteors.length=0;this.meteorGfx?.clear();}}
+  /* Falling stars: on/off, a capped pool, varied colours and an occasional big
+     bright one. Turning off only stops new stars: the ones already falling
+     land and burst, they never vanish in the air. Reduced motion/weather:
+     fewer stars and no extra flash where they touch. */
+  meteorsOn(on:boolean,reduced=false){this.meteorOn=on;this.meteorReduced=reduced;}
+  /** Draw one ambient bolt falling in view at `x` (a fraction of the width). */
+  bolt(x:number){this.boltAt={x:Math.max(.05,Math.min(.95,x))*this.scale.width,age:0};}
   /* A rainbow after a daytime rain: a screen arc that glows softly and fades on its own after a few seconds. */
   rainbow(on:boolean){
     const g=this.rainbowGfx;if(!g)return;
@@ -134,31 +158,105 @@ export class SkyScene extends Phaser.Scene{
     this.tweens.chain({targets:g,tweens:[{alpha:.95,duration:900,ease:'Sine.easeOut'},{alpha:.95,duration:4000},{alpha:0,duration:1800,ease:'Sine.easeIn'}],onComplete:()=>g.setVisible(false).clear()});
   }
   private spawnMeteor(){
-    const sl=this.scale.height/720,big=Math.random()<.07,total=METEOR_COLORS.reduce((n,c)=>n+c.weight,0);
+    const total=METEOR_COLORS.reduce((n,c)=>n+c.weight,0);
     let r=Math.random()*total,color=0xffffff;
     for(const c of METEOR_COLORS){r-=c.weight;if(r<=0){color=parseInt(c.color.slice(1),16);break;}}
-    const angle=(27+Math.random()*17)*Math.PI/180,speed=(big?300:470+Math.random()*380)*sl;
-    this.meteors.push({x:Math.random()*this.scale.width*1.15,y:-24-Math.random()*40,vx:-Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
-      len:big?.42:.26+Math.random()*.16,size:(big?3.4:1.3+Math.random()*1.2)*sl,color,life:0,max:big?2.8:1.6});
+    this.meteors.push({flight:meteorFlight(this.scale.width,this.scale.height),color,age:0,sparkIn:0});
   }
   private updateMeteors(delta:number){
     const g=this.meteorGfx;if(!g)return;
-    const dt=Math.min(.05,delta/1000),h=this.scale.height;
+    const dt=Math.min(.05,delta/1000),sl=Math.max(.4,this.scale.height/720);
     g.clear();
     if(this.meteorOn){
       this.meteorSpawn-=dt;
-      if(this.meteorSpawn<=0&&this.meteors.length<26){this.meteorSpawn=.34+Math.random()*.82;this.spawnMeteor();}
+      const cap=this.meteorReduced?6:METEOR_CAP;
+      if(this.meteorSpawn<=0&&this.meteors.length<cap){
+        this.meteorSpawn=this.meteorReduced?1.1+Math.random()*1.4:.3+Math.random()*.75;this.spawnMeteor();}
     }
     for(let i=this.meteors.length-1;i>=0;i--){
-      const m=this.meteors[i];m.x+=m.vx*dt;m.y+=m.vy*dt;m.life+=dt;
-      if(m.life>m.max||m.y>h+40||m.x<-70){this.meteors.splice(i,1);continue;}
-      const fade=Math.min(1,(m.max-m.life)*3)*Math.min(1,m.life*6),tx=m.x-m.vx*m.len,ty=m.y-m.vy*m.len;
-      g.lineStyle(m.size*.95,m.color,.32*fade);g.lineBetween(m.x,m.y,tx,ty);
-      g.lineStyle(m.size*.42,m.color,.85*fade);g.lineBetween(m.x,m.y,(m.x+tx)/2,(m.y+ty)/2);
-      g.fillStyle(m.color,.17*fade);g.fillCircle(m.x,m.y,m.size*2.5);
-      g.fillStyle(m.color,.95*fade);g.fillCircle(m.x,m.y,m.size*.9);
-      g.fillStyle(0xffffff,.9*fade);g.fillCircle(m.x,m.y,m.size*.5);
+      const m=this.meteors[i],f=m.flight;m.age+=dt;
+      const progress=m.age/f.duration;
+      if(progress>=1){
+        // It touches the ground exactly where it was born to land.
+        this.meteors.splice(i,1);
+        this.impacts.push({x:f.landX,y:f.landY,color:m.color,size:f.size,big:f.big,age:0});
+        const sparks=this.meteorReduced?6:f.big?22:14;
+        for(let k=0;k<sparks&&this.sparkles.length<260;k++){
+          const a=Math.random()*Math.PI*2,v=(40+Math.random()*130)*sl*(f.big?1.5:1);
+          this.sparkles.push({x:f.landX,y:f.landY,vx:Math.cos(a)*v,vy:-Math.abs(Math.sin(a))*v*.8-20*sl,
+            age:0,max:.4+Math.random()*.45,color:m.color,size:f.size*(.35+Math.random()*.4),alpha:.95});
+        }
+        continue;
+      }
+      const head=meteorPoint(f,progress),back=meteorPoint(f,Math.max(0,progress-f.tail/f.duration));
+      const mid={x:(head.x+back.x)/2,y:(head.y+back.y)/2};
+      /* Sparkles shed from the head and the tail, dimmer and sparser the
+         lower the star has fallen. */
+      m.sparkIn-=dt;
+      if(m.sparkIn<=0&&this.sparkles.length<260){
+        m.sparkIn=(this.meteorReduced?.09:.035)+progress*.05;
+        const from=Math.random()<.55?head:meteorPoint(f,Math.max(0,progress-Math.random()*f.tail/f.duration));
+        this.sparkles.push({x:from.x+(Math.random()-.5)*f.size*3,y:from.y+(Math.random()-.5)*f.size*3,
+          vx:(Math.random()-.5)*36*sl,vy:(Math.random()-.7)*36*sl,age:0,max:.3+Math.random()*.4,
+          color:m.color,size:f.size*(.3+Math.random()*.45)*(1-progress*.45),alpha:.9*(1-progress*.65)});
+      }
+      // Layered additive halo: wide soft tail, bright core, glowing head.
+      g.lineStyle(f.size*3.1,m.color,.13);g.lineBetween(head.x,head.y,back.x,back.y);
+      g.lineStyle(f.size*1.6,m.color,.3);g.lineBetween(head.x,head.y,back.x,back.y);
+      g.lineStyle(f.size*.75,m.color,.85);g.lineBetween(head.x,head.y,mid.x,mid.y);
+      g.fillStyle(m.color,.1);g.fillCircle(head.x,head.y,f.size*5);
+      g.fillStyle(m.color,.2);g.fillCircle(head.x,head.y,f.size*3);
+      g.fillStyle(m.color,.42);g.fillCircle(head.x,head.y,f.size*1.7);
+      g.fillStyle(m.color,.95);g.fillCircle(head.x,head.y,f.size*.9);
+      g.fillStyle(0xffffff,.95);g.fillCircle(head.x,head.y,f.size*.5);
     }
+    // Where a star touched: a short flash, a ring opening on the ground.
+    for(let i=this.impacts.length-1;i>=0;i--){
+      const hit=this.impacts[i];hit.age+=dt;
+      const life=.55,p=hit.age/life;
+      if(p>=1){this.impacts.splice(i,1);continue;}
+      if(!this.meteorReduced&&hit.age<.18){
+        const flash=1-hit.age/.18;
+        g.fillStyle(hit.color,.28*flash);g.fillCircle(hit.x,hit.y,hit.size*(7+hit.age*40));
+        g.fillStyle(0xffffff,.75*flash);g.fillCircle(hit.x,hit.y,hit.size*2.2);
+      }
+      const ease=1-(1-p)*(1-p),rx=(hit.big?95:58)*sl*ease;
+      g.lineStyle(Math.max(1.2,2.6*sl*(1-p*.6)),hit.color,.8*(1-p));
+      g.strokeEllipse(hit.x,hit.y,rx*2,rx*.64,32);
+      g.lineStyle(Math.max(1,1.4*sl),0xffffff,.5*(1-p));
+      g.strokeEllipse(hit.x,hit.y,rx*1.3,rx*.42,32);
+    }
+    for(let i=this.sparkles.length-1;i>=0;i--){
+      const s=this.sparkles[i];s.age+=dt;
+      if(s.age>=s.max){this.sparkles.splice(i,1);continue;}
+      s.vy+=150*sl*dt;s.x+=s.vx*dt;s.y+=s.vy*dt;
+      const left=1-s.age/s.max;
+      g.fillStyle(s.color,s.alpha*left);g.fillCircle(s.x,s.y,Math.max(.6,s.size*left));
+      g.fillStyle(0xffffff,s.alpha*.7*left);g.fillCircle(s.x,s.y,Math.max(.4,s.size*.45*left));
+    }
+  }
+  private updateBolt(delta:number){
+    const g=this.boltGfx;if(!g)return;
+    g.clear();
+    if(!this.boltAt)return;
+    this.boltAt.age+=Math.min(.05,delta/1000);
+    const age=this.boltAt.age*1000,life=520;
+    if(age>=life){this.boltAt=undefined;return;}
+    const h=this.scale.height,unit=h/13.5,groundY=h*.8;
+    const flicker=Math.floor(age/70),fade=age<300?1:1-(age-300)/(life-300);
+    if(age<400&&flicker%3!==2){
+      const points=boltPoints(this.boltAt.x,groundY,unit,flicker);
+      const stroke=(width:number,color:number,alpha:number)=>{
+        g.lineStyle(width,color,alpha);g.beginPath();
+        points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.strokePath();};
+      stroke(unit*.34,0x8fb4ff,.4*fade);stroke(unit*.14,0xfff7b0,.9*fade);stroke(unit*.055,0xffffff,fade);
+      for(const i of [3,5,7]){const [ax,ay]=points[i],side=(i+flicker)%2?1:-1;
+        g.lineStyle(unit*.05,0xcfe0ff,.75*fade);
+        g.lineBetween(ax,ay,ax+side*unit*.7,ay+unit*.45);
+        g.lineBetween(ax+side*unit*.7,ay+unit*.45,ax+side*unit*(1+.3*Math.sin(i+flicker)),ay+unit*1.2);}
+      for(const [px,py] of points){g.fillStyle(0x9fbcff,.16*fade);g.fillCircle(px,py,unit*.8);}
+    }
+    g.fillStyle(0xdfe8ff,.35*fade*(1-age/life));g.fillCircle(this.boltAt.x,groundY,unit*2.4);
   }
   private drift(ms:number){
     const c=this.cloud,{veil}=this;if(!veil||(!c.target&&!c.now))return;
@@ -180,6 +278,9 @@ export class SkyScene extends Phaser.Scene{
     // Taken away before it had faded: a cut, so the drops already falling go too.
     if(this.sources.delete(source)&&!state&&!this.sources.size)this.drops?.stop().killAll();
   }
+  /** The lightning flash: always two pulses, and never lost — called before
+   *  the scene is created it waits and fires on create, still ahead of the
+   *  thunder, which the caller only sounds 650–1300ms later. */
   flash(strength:number){
     if(!this.light){this.pendingFlash=Math.max(this.pendingFlash,strength);return;}
     this.tweens.killTweensOf(this.light);this.light.setSize(this.scale.width,this.scale.height).setAlpha(strength);
@@ -191,7 +292,7 @@ export class SkyScene extends Phaser.Scene{
     ]});
   }
   update(_time?:number,delta=16){
-    this.drift(delta);this.updateMeteors(delta);
+    this.drift(delta);this.updateMeteors(delta);this.updateBolt(delta);
     const {drops,dark}=this;if(!drops||!dark)return;
     // The slant of the rain follows the shared wind (docs/WIND.md): it leans the way it blows.
     const want=Math.round(Math.max(-420,Math.min(420,-145+this.air.x*this.air.speed*300)));

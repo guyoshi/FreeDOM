@@ -240,3 +240,143 @@ test('new game names the free island and the name rides every card',async()=>{
   assert.equal(slots.lastPlayed()?.name,'Ilha das Patinhas','Continuar shows it');
   await assert.rejects(slots.setIslandName(1,'Trocar'),/já tem uma partida/);
 });
+
+/* Deleting from the title screen (docs/SAVE.md): one slot, or a whole
+   island, backups included, other islands untouched, Continuar moved. */
+const atTimes=async(run:(tick:()=>void)=>Promise<void>)=>{
+  const real=Date.now;let now=1_700_000_000_000;
+  Date.now=()=>now;
+  try{await run(()=>{now+=60_000;});}finally{Date.now=real;}
+};
+
+test('deleting one slot removes only it, backups and thumbnail included',async()=>{
+  await atTimes(async tick=>{
+    const adapter=memoryAdapter();
+    const slots=new SaveSlots(new SaveStore(adapter),'base');
+    await slots.open(syncStorage());
+    await slots.write(1,'auto',game(4),card(4),{manual:false});tick();
+    await slots.write(0,'auto',game(12),card(12),{manual:false});tick();
+    await slots.write(0,'manual1',game(10),card(10),{manual:true});tick();
+    await slots.write(0,'manual1',game(11),card(11),{manual:true});tick();
+    await slots.write(0,'manual2',game(9),card(9),{manual:true});
+    assert.equal(slots.lastPlayed()?.kind,'manual2','last written is last played');
+    const key='base:island:0:manual1';
+    assert.ok(adapter.data.has(key+':backup1'),'invisible copy exists before deleting');
+    adapter.data.set(key+':corrupt:123','{quebrado');
+    await slots.deleteSlot(0,'manual1');
+    for(const gone of [key,key+':backup1',key+':backup2',key+':thumb',
+      key+':thumb:backup1',key+':corrupt:123'])
+      assert.equal(adapter.data.has(gone),false,gone+' deleted');
+    const island=slots.islands()[0];
+    assert.equal(island.slots[1],undefined,'the slot card is empty again');
+    assert.equal(island.slots[0]?.day,12,'the autosave stayed');
+    assert.equal(island.slots[2]?.day,9,'the other manual stayed');
+    assert.equal(slots.islands()[1].slots[0]?.day,4,'the other island stayed');
+    assert.equal(await slots.read(0,'manual1'),undefined,'nothing resurrects on read');
+    /* Deleting the autosave slot alone is allowed too, manuals remain. */
+    await slots.deleteSlot(0,'auto');
+    assert.equal(slots.islands()[0].slots[0],undefined);
+    assert.equal(slots.islands()[0].empty,false,'manual 2 keeps the island occupied');
+  });
+});
+
+test('deleting the last partida moves Continuar to the newest save left',async()=>{
+  await atTimes(async tick=>{
+    const adapter=memoryAdapter();
+    const slots=new SaveSlots(new SaveStore(adapter),'base');
+    await slots.open(syncStorage());
+    await slots.setIslandName(1,'Ilha Vizinha');
+    await slots.write(1,'auto',game(4),card(4),{manual:false});tick();
+    await slots.write(0,'auto',game(12),card(12),{manual:false});tick();
+    await slots.write(0,'manual1',game(13),card(13),{manual:true});
+    assert.equal(slots.lastPlayed()?.island,0);
+    assert.equal(slots.islands()[0].lastPlayed,true,'badge on the last partida');
+    await slots.deleteSlot(0,'manual1');
+    assert.equal(slots.lastPlayed()?.kind,'auto','Continuar falls to the autosave left');
+    assert.equal(slots.lastPlayed()?.island,0);
+    await slots.deleteIsland(0);
+    assert.equal(slots.lastPlayed()?.island,1,'Continuar passes to the other island');
+    assert.equal(slots.lastPlayed()?.name,'Ilha Vizinha');
+    assert.equal(slots.islands()[1].lastPlayed,true,'the badge moved with it');
+    assert.equal(slots.islands()[0].lastPlayed,false,'no badge left on the freed square');
+    await slots.deleteIsland(1);
+    assert.equal(slots.lastPlayed(),undefined,'nothing left: Continuar goes away');
+    assert.equal(slots.hasSave(),false);
+    assert.equal(slots.freeIsland(),0,'every square is free again');
+    /* And it stays deleted across a reopen: no backup resurrects it. */
+    const reopened=new SaveSlots(new SaveStore(adapter),'base');
+    await reopened.open(syncStorage());
+    assert.equal(reopened.hasSave(),false);
+    assert.equal(reopened.lastPlayed(),undefined);
+  });
+});
+
+test('deleting a whole island frees the square and resets name and play time',async()=>{
+  const adapter=memoryAdapter();
+  const slots=new SaveSlots(new SaveStore(adapter),'base');
+  await slots.open(syncStorage());
+  await slots.setIslandName(2,'Ilha das Patinhas');
+  await slots.write(2,'auto',game(6),card(6),{manual:false});
+  await slots.write(2,'manual1',game(5),card(5),{manual:true});
+  await slots.write(2,'manual2',game(4),card(4),{manual:true});
+  await slots.write(0,'auto',game(2),card(2),{manual:false});
+  await slots.deleteIsland(2);
+  const island=slots.islands()[2];
+  assert.equal(island.empty,true,'the square is free for Novo jogo');
+  assert.equal(island.name,'Ilha 3','the deleted name does not ride the next partida');
+  assert.equal(slots.playMs(2),0,'play time reset');
+  assert.deepEqual([...adapter.data.keys()].filter(k=>k.includes(':island:2:')),[],
+    'every key of the island is gone, backups included');
+  assert.equal(slots.islands()[0].slots[0]?.day,2,'the other island is intact');
+  assert.equal(await slots.setIslandName(2,'Nova Ilha'),'Nova Ilha',
+    'the freed square can be named and started again');
+});
+
+test('a deleted migrated partida does not resurrect from the legacy keys',async()=>{
+  const storage=syncStorage({'freedom:studio:game:v1':JSON.stringify(game(7)),
+    'freedom:studio:game:v1:thumb':'data:image/webp;base64,velha'});
+  const adapter=memoryAdapter();
+  const slots=new SaveSlots(new SaveStore(adapter),'freedom:studio:game:v1');
+  await slots.open(storage);
+  assert.equal(slots.hasSave(),true);
+  await slots.deleteIsland(0);
+  assert.equal(slots.hasSave(),false);
+  const reopened=new SaveSlots(new SaveStore(adapter),'freedom:studio:game:v1');
+  await reopened.open(storage);
+  assert.equal(reopened.hasSave(),false,'the legacy save stayed retired');
+  assert.equal(reopened.islands()[0].empty,true);
+});
+
+test('a failed deletion throws and the cards keep showing the save',async()=>{
+  const adapter=memoryAdapter();
+  const slots=new SaveSlots(new SaveStore(adapter),'base');
+  await slots.open(syncStorage());
+  await slots.write(0,'auto',game(8),card(8),{manual:false});
+  const failing={...adapter,remove:async()=>{throw Error('IndexedDB falhou.');}};
+  const blocked=new SaveSlots(new SaveStore(failing),'base');
+  await blocked.open(syncStorage());
+  await assert.rejects(blocked.deleteIsland(0),/IndexedDB falhou/);
+  assert.equal(blocked.islands()[0].empty,false,'not pretending it was deleted');
+  assert.equal(blocked.lastPlayed()?.day,8,'Continuar still points at it');
+  assert.equal(JSON.parse((await blocked.read(0,'auto'))!).world.day,8,
+    'the save itself is intact');
+});
+
+test('the title screens offer the trash, mid-partida screens never do',()=>{
+  const screen=readFileSync(new URL('../packages/studio/save-screen.ts',import.meta.url),'utf8');
+  const css=readFileSync(new URL('../packages/studio/save-screen.css',import.meta.url),'utf8');
+  const sim=readFileSync(new URL('../packages/studio/sim-view.ts',import.meta.url),'utf8');
+  assert.match(screen,/canDelete=\(\)=>!host\.inGame&&mode!=='save'/,
+    'delete only from the title Carregar/Novo jogo');
+  assert.match(screen,/icon\('trash',18\)/,'icon only, no explanatory text');
+  for(const text of ['Apagar ilha','Apagar ${slotLabel(kind)}?','Isso não tem volta.',
+    'Não foi possível apagar. Tente de novo.'])
+    assert.ok(screen.includes(text),text);
+  assert.match(screen,/confirm:'Apagar ilha',danger:true/,'island delete confirms harder');
+  assert.match(screen,/confirm:'Apagar',danger:true/,'slot delete confirms too');
+  assert.match(screen,/className:'save-error',role:'alert'/,'failure is visible in the window');
+  assert.match(css,/\.save-danger\{background:#c0392b/,'Apagar is red, Cancelar is not');
+  assert.match(css,/button\.save-delete/,'discreet trash styling');
+  assert.match(sim,/else refreshTitleSaves\(\);/,
+    'closing back to the title refreshes Continuar after a deletion');
+});

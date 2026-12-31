@@ -6,8 +6,9 @@
 import {button,div,el,icon,span} from './ui-kit.ts';
 import type {icons} from './ui-kit.ts';
 import './dev-panel.css';
-import {TIME_PRESETS,overrideHoursLeft} from '../core/dev-mode.ts';
-import type {DevOverrides} from '../core/dev-mode.ts';
+import {TIME_PRESETS,bottleLabel,bottleNext,encounterOptions,
+  overrideHoursLeft,resolveEncounterPair} from '../core/dev-mode.ts';
+import type {BottleState,DevOverrides} from '../core/dev-mode.ts';
 
 export type DevView={
   day:number;hour:number;weather:string;cloudy:boolean;heatwave:boolean;
@@ -43,8 +44,15 @@ const TABS:[Tab,keyof typeof icons,string][]=[
 
 export function mountDevPanel(parent:HTMLElement,host:DevHost){
   let open=false,tab:Tab='tempo',status='',statusErr=false;
-  let pending:{label:string;run:()=>void}|undefined;
+  let pending:{label:string;run:()=>void;cancel?:()=>void}|undefined;
   let resident='',other='',item='',search='',visitor='',species='';
+  let encA='',encB=''; /* Encontro picks, chosen in the Eventos section */
+  let bottle:BottleState='idle',bottleBefore:BottleState='idle';
+  /* Scroll of the body and inner lists, per tab: the panel rebuilds its
+   * content on every update, so positions are kept here and restored
+   * after each redraw instead of jumping back to the top. */
+  const scrolls=new Map<string,[number,number]>();
+  let renderedTab:Tab=tab;
   let amount=100,itemCount=1,duration=''; /* '' = keep, '0' = no expiry */
   let importText='';
   const root=div('gh-dev');root.hidden=true;
@@ -52,18 +60,25 @@ export function mountDevPanel(parent:HTMLElement,host:DevHost){
   const toggle=button('gh-dev-btn','Modo DEV',()=>{open=!open;render(true);},'DEV');
   parent.append(toggle,root);
 
-  const run=async(label:string,action:string,arg?:unknown)=>{
+  type Hooks={onDone?:()=>string|void;onError?:()=>void;onCancel?:()=>void};
+  const run=async(label:string,action:string,arg?:unknown,hooks?:Hooks)=>{
     try{
       const out=await host.act(action,arg);
-      status=typeof out==='string'&&out?out:label+' ✓';statusErr=false;
-    }catch(e){status=e instanceof Error?e.message:String(e);statusErr=true;}
+      const said=hooks?.onDone?.();
+      status=typeof said==='string'&&said?said
+        :typeof out==='string'&&out?out:label+' ✓';statusErr=false;
+    }catch(e){hooks?.onError?.();
+      status=e instanceof Error?e.message:String(e);statusErr=true;}
     render(true);
   };
   /** Actions that change the partida confirm inside the panel first. */
-  const ask=(label:string,action:string,arg?:unknown)=>{
-    pending={label,run:()=>{pending=undefined;void run(label,action,arg);}};
+  const ask=(label:string,action:string,arg?:unknown,hooks?:Hooks)=>{
+    cancelPending(); /* a replaced confirmation counts as cancelled */
+    pending={label,cancel:hooks?.onCancel,
+      run:()=>{pending=undefined;void run(label,action,arg,hooks);}};
     render(true);
   };
+  const cancelPending=()=>{const p=pending;pending=undefined;p?.cancel?.();};
   const chip=(label:string,on:boolean,fn:()=>void,title=label)=>
     button('gh-dev-chip'+(on?' on':''),title,fn,label);
   const sec=(label:string)=>div('gh-dev-sec',label);
@@ -74,8 +89,9 @@ export function mountDevPanel(parent:HTMLElement,host:DevHost){
     input.onchange=()=>set(Math.trunc(Number(input.value)||0));
     return input;
   };
-  const select=(value:string,options:[string,string][],set:(v:string)=>void,title:string)=>{
-    const node=el('select',{className:'gh-dev-select',title,'aria-label':title},
+  const select=(value:string,options:[string,string][],set:(v:string)=>void,
+      title:string,disabled=false)=>{
+    const node=el('select',{className:'gh-dev-select',title,'aria-label':title,disabled},
       ...options.map(([v,label])=>el('option',{value:v},label))) as HTMLSelectElement;
     node.value=value;node.onchange=()=>{set(node.value);render(true);};
     return node;
@@ -143,11 +159,36 @@ export function mountDevPanel(parent:HTMLElement,host:DevHost){
           x=>visitor=x,'Quem visita'),
         chip('Chamar',false,()=>ask('Visitante','visitor',visitor||v.away[0].id)))]
         :[div('gh-dev-note','Ninguém esperando para visitar.')]),
-      sec('Garrafa'),row(chip('Garrafa na praia',false,
-        ()=>ask('Garrafa','bottle'))),
-      sec('Encontro'),row(chip('Encontro agora',false,
-        ()=>ask('Encontro','encounter',{a:resident,b:other}),
-        'Encontro entre os dois moradores escolhidos na aba Moradores')),
+      sec('Garrafa'),row(chip(bottleLabel(bottle),bottle==='awaiting',()=>{
+        if(bottle==='awaiting')return; /* already waiting for confirmation */
+        bottleBefore=bottle;bottle=bottleNext(bottle,'ask');
+        ask('Garrafa','bottle',undefined,{
+          onDone:()=>{bottle=bottleNext(bottle,'confirmed');return bottleLabel(bottle);},
+          onError:()=>{bottle=bottleNext(bottle,'error');},
+          onCancel:()=>{bottle=bottleNext(bottle,'cancelled',bottleBefore);},
+        });
+      },bottle==='awaiting'?'Aguardando confirmação':bottleLabel(bottle))),
+      sec('Encontro'),...(()=>{
+        const pair=resolveEncounterPair(v.residents.map(r=>r.id),encA,encB);
+        encA=pair.a;encB=pair.b;
+        const name=(id:string)=>v.residents.find(r=>r.id===id)?.name??'';
+        const opts=(exclude:string):[string,string][]=>
+          encounterOptions(v.residents,exclude).map(r=>[r.id,r.name]);
+        const go=chip(pair.ready?'Encontro: '+name(pair.a)+' × '+name(pair.b)
+            :'Encontro agora',false,
+          ()=>ask('Encontro '+name(pair.a)+' × '+name(pair.b),'encounter',
+            {a:pair.a,b:pair.b}),
+          pair.ready?'Encontro agora: '+name(pair.a)+' × '+name(pair.b)
+            :'Precisa de 2 moradores');
+        go.disabled=!pair.ready;
+        return [
+          row(span('gh-dev-note','Morador 1'),
+            select(pair.a,opts(pair.b),x=>encA=x,'Morador 1',!pair.a)),
+          row(span('gh-dev-note','Morador 2'),
+            select(pair.b,opts(pair.a),x=>encB=x,'Morador 2',!pair.b)),
+          row(go),
+        ];
+      })(),
       sec('Névoa'),row(
         chip('Prévia sem névoa',over.fogPreview===true,
           ()=>patch('Prévia de névoa',{fogPreview:over.fogPreview===true?undefined:true}),
@@ -298,7 +339,20 @@ export function mountDevPanel(parent:HTMLElement,host:DevHost){
     ];
   }
 
+  const eachScrollable=(forTab:Tab,fn:(node:HTMLElement,key:string)=>void)=>{
+    const seen=new Map<string,number>();
+    root.querySelectorAll<HTMLElement>('.gh-dev-body,.gh-dev-list,.gh-dev-log')
+      .forEach(node=>{
+        const kind=node.className.split(' ')[0];
+        const n=seen.get(kind)??0;seen.set(kind,n+1);
+        fn(node,forTab+':'+kind+':'+n);
+      });
+  };
   function render(force=false){
+    /* Keep where the user was reading: capture before the rebuild (under
+     * the tab still on screen) and restore after, per tab and per list. */
+    eachScrollable(renderedTab,(node,key)=>
+      scrolls.set(key,[node.scrollTop,node.scrollLeft]));
     toggle.classList.toggle('on',open);
     root.hidden=!open;
     if(!open)return;
@@ -316,10 +370,10 @@ export function mountDevPanel(parent:HTMLElement,host:DevHost){
           icon('close',18))),
       div('gh-dev-tabs',...TABS.map(([id,glyph,label])=>
         button('gh-dev-tab'+(tab===id?' on':''),label,
-          ()=>{tab=id;pending=undefined;render(true);},icon(glyph,20)))),
+          ()=>{tab=id;cancelPending();render(true);},icon(glyph,20)))),
       ...(pending?[div('gh-dev-confirm',span('',pending.label+'?'),
         chip('Confirmar',true,()=>pending?.run()),
-        chip('Cancelar',false,()=>{pending=undefined;render(true);}))]:[]),
+        chip('Cancelar',false,()=>{cancelPending();render(true);}))]:[]),
       div('gh-dev-body',...body(v)),
       div('gh-dev-foot',
         row(chip('Permitir autosave',v.allowAutosave,
@@ -334,6 +388,11 @@ export function mountDevPanel(parent:HTMLElement,host:DevHost){
           b.disabled=!v.hasSnapshot;b.classList.add('danger');return b;
         })()),
         div('gh-dev-status'+(statusErr?' err':''),status)));
+    renderedTab=tab;
+    eachScrollable(tab,(node,key)=>{
+      const saved=scrolls.get(key);
+      if(saved){node.scrollTop=saved[0];node.scrollLeft=saved[1];}
+    });
   }
   const onKey=(e:KeyboardEvent)=>{
     if(open&&e.key==='Escape'){e.stopPropagation();open=false;render(true);}

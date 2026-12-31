@@ -1,18 +1,27 @@
-/** Clima de verdade sobre o canvas do jogo: chuva e céu escuro (relâmpagos são o passo weather.lightning).
- * Mudanças de tempo entram e saem em transição suave (intensidade 0→1). */
+/** Clima de verdade sobre o canvas do jogo: chuva, céu escuro e trovoadas.
+ * Mudanças de tempo entram e saem em transição suave (intensidade 0→1).
+ * Cada trovoada segue o plano puro de core/lightning.ts: clarão em dois
+ * pulsos primeiro (em cerca de 1/3, o raio desenhado caindo na vista), e o
+ * trovão só 650–1300ms depois. Clima reduzido: sem clarão nem raio desenhado.
+ * A tela Phaser é resolvida a cada quadro — nunca uma referência velha
+ * capturada quando a chuva começou, que deixaria só o som sem piscar. */
 import {loadAudioPrefs} from '../core/audio-prefs.ts';
+import {lightningPlan} from '../core/lightning.ts';
 import {playerPrefs} from '../runtime-phaser/prefs.ts';
 import {routeMuffled} from './muffled-audio.ts';
-export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky: how much the rain layer itself darkens (0 when the world is already tinted). */ options:{storm?:boolean;sky?:number;/** The Phaser screen: rain and flash happen there, with its particles. */ screen?:{rain(source:object,state?:{intensity:number;storm:boolean;sky:number;reduced:boolean;paused:boolean;fall?:number}):void;flash(strength:number):void};/** How much faster the drops fall with the game speed (never denser). */fall?:()=>number;/** Seconds until the first thunder. */first?:number;/** Heard through walls: 1 outside, lower inside a house or shelter. */muffle?:()=>number;/** Menu pause: the rain keeps sounding, muffled, while the world holds still. */audibleWhenPaused?:()=>boolean}={}){
+export type StormScreen={rain(source:object,state?:{intensity:number;storm:boolean;sky:number;reduced:boolean;paused:boolean;fall?:number}):void;flash(strength:number):void;bolt?(x:number):void};
+export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky: how much the rain layer itself darkens (0 when the world is already tinted). */ options:{storm?:boolean;sky?:number;/** The Phaser screen, or a getter resolved every frame: rain, flash and the drawn bolt happen there. */ screen?:StormScreen|(()=>StormScreen|undefined);/** How much faster the drops fall with the game speed (never denser). */fall?:()=>number;/** Seconds until the first thunder. */first?:number;/** Heard through walls: 1 outside, lower inside a house or shelter. */muffle?:()=>number;/** Menu pause: the rain keeps sounding, muffled, while the world holds still. */audibleWhenPaused?:()=>boolean}={}){
   const fx=document.createElement('canvas');fx.className='weather-fx';
-  const screen=options.screen,source={};
-  if(!screen)host.append(fx);
+  const screenNow=():StormScreen|undefined=>typeof options.screen==='function'?options.screen():options.screen;
+  const source={};
+  if(!options.screen)host.append(fx);
   const g=fx.getContext('2d')!;
   const drops=Array.from({length:options.storm?460:260},()=>({x:Math.random(),y:Math.random(),v:.6+Math.random()*.55}));
   let raf=0,alive=true,intensity=0,target=1;
   const rain=new Audio('audio/amb/chuva.ogg');routeMuffled(rain);rain.loop=true;rain.volume=0;
   rain.play().catch(()=>{});
   let last=performance.now(),next=options.first??2+Math.random()*4,flash=0;
+  let lastScreen:StormScreen|undefined;
   const sky=options.sky??1;
   const frame=(now:number)=>{
     if(!alive)return;
@@ -24,9 +33,12 @@ export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky
     const volume=loadAudioPrefs(localStorage),prefs=playerPrefs();
     const muffle=options.muffle?.()??1;
     rain.volume=Math.max(0,Math.min(1,.8*intensity*muffle*volume.master*volume.ambience));
+    // A tela de agora, a cada quadro: se ela trocou, a chuva sai da velha.
+    const screen=screenNow();
+    if(screen!==lastScreen){lastScreen?.rain(source);lastScreen=screen;}
     if(screen){
       screen.rain(source,{intensity,storm:!!options.storm,sky:options.sky??1,reduced:prefs.weather==='reduced',paused:held,fall:options.fall?.()??1});
-    }else{
+    }else if(!options.screen){
     const w=host.clientWidth,h=host.clientHeight,half=prefs.quality==='leve'?.5:1;
     if(fx.width!==Math.round(w*half)||fx.height!==Math.round(h*half)){fx.width=Math.round(w*half);fx.height=Math.round(h*half);}
     g.setTransform(half,0,0,half,0,0);
@@ -46,17 +58,29 @@ export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky
     if(options.storm&&target){
       next-=dt;
       if(next<=0){
-        next=6+Math.random()*10;flash=prefs.weather==='reduced'?0:1;
+        next=6+Math.random()*10;
+        const plan=lightningPlan(Math.random,{reduced:prefs.weather==='reduced'||!prefs.motion});
+        // Clarão garantido, em dois pulsos, antes de qualquer som: na tela
+        // Phaser de agora ou, sem ela neste quadro, no canvas de reserva.
+        if(plan.pulses.length){
+          if(screen){screen.flash(.85);if(plan.visible)screen.bolt?.(plan.boltX);}
+          else{if(!fx.isConnected)host.append(fx);flash=1;}
+        }
         const thunder=new Audio('audio/trovao.wav');routeMuffled(thunder);thunder.volume=Math.max(0,Math.min(1,muffle*volume.master*volume.ambience));
-        setTimeout(()=>{if(alive&&target)thunder.play().catch(()=>{});},650+Math.random()*650);
+        setTimeout(()=>{if(alive&&target)thunder.play().catch(()=>{});},plan.thunderDelayMs);
       }
-      if(flash>0){if(screen){screen.flash(.85*flash);flash=0;}else{const age=1-flash,pulse=age<.18?.85:age<.3?.15:age<.45?.65:Math.max(0,.65-(age-.45)*1.4);g.fillStyle=`rgba(238,243,255,${pulse})`;g.fillRect(0,0,host.clientWidth,host.clientHeight);flash-=dt*1.6;if(flash<0)flash=0;}}
+      if(flash>0){const w=host.clientWidth,h=host.clientHeight;
+        if(fx.width!==w||fx.height!==h){fx.width=w;fx.height=h;}
+        g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,w,h);
+        const age=1-flash,pulse=age<.18?.85:age<.3?.15:age<.45?.65:Math.max(0,.65-(age-.45)*1.4);
+        g.fillStyle=`rgba(238,243,255,${pulse})`;g.fillRect(0,0,w,h);
+        flash-=dt*1.6;if(flash<=0){flash=0;g.clearRect(0,0,w,h);if(options.screen)fx.remove();}}
     }
-    if(target===0&&intensity<=0){alive=false;cancelAnimationFrame(raf);rain.pause();screen?.rain(source);fx.remove();return;}
+    if(target===0&&intensity<=0){alive=false;cancelAnimationFrame(raf);rain.pause();lastScreen?.rain(source);fx.remove();return;}
     raf=requestAnimationFrame(frame);
   };
   raf=requestAnimationFrame(frame);
   // Parar também é transição: a chuva some aos poucos antes de remover.
   // Com `now`, corta na hora (pular a cutscene cai claro e silencioso, sem vazar tempestade).
-  return (now?:boolean)=>{target=0;if(now&&alive){alive=false;cancelAnimationFrame(raf);rain.pause();screen?.rain(source);fx.remove();}};
+  return (now?:boolean)=>{target=0;if(now&&alive){alive=false;cancelAnimationFrame(raf);rain.pause();lastScreen?.rain(source);fx.remove();}};
 }

@@ -12,6 +12,7 @@ import {LAYER} from './layers.ts';
 import {shadowMap} from '../core/shadow-map.ts';
 import {transitionScene} from './scene-transition.ts';
 import {daylight,OccluderGrid} from '../core/lighting.ts';
+import {lightningPlan} from '../core/lightning.ts';
 import type {Vec} from '../core/lighting.ts';
 export type EffectsOptions={entityPosition?:(id:string)=>Vec|undefined,occluders?:OccluderGrid,
  /** Game objects behind an entity or object ID, for material.set. */
@@ -78,8 +79,11 @@ export class Effects {
   const s=this.storm;if(!s)return;
   if(s.thunderIn!==undefined&&(s.thunderIn-=delta)<=0){s.thunderIn=undefined;this.thunder();}
   if((s.wait-=delta)>0)return;
-  s.wait=(s.min+Math.random()*Math.max(0,s.max-s.min))*1000;s.thunderIn=650;
-  if(playerPrefs().motion){const cam=this.scene.cameras.main;cam.flash(110,238,244,255);this.scene.time.delayedCall(150,()=>{if(playerPrefs().motion)cam.flash(300,238,244,255);});}
+  s.wait=(s.min+Math.random()*Math.max(0,s.max-s.min))*1000;
+  // Same plan as every clap: two flash pulses first, thunder 650–1300ms after.
+  const prefs=playerPrefs(),plan=lightningPlan(Math.random,{reduced:!prefs.motion||prefs.weather==='reduced'});
+  s.thunderIn=plan.thunderDelayMs;
+  if(plan.pulses.length){const cam=this.scene.cameras.main;cam.flash(110,238,244,255);this.scene.time.delayedCall(150,()=>{if(playerPrefs().motion)cam.flash(300,238,244,255);});}
  }
  private thunder(){
   const sound=new Audio('audio/trovao.ogg'),mix=this.mixer.preferences;

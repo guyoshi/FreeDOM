@@ -18,8 +18,14 @@ export type SaveAdapter={
   getMany(keys:string[]):Promise<(string|undefined)[]>;
   putMany(entries:[string,string][]):Promise<void>;
   remove(keys:string[]):Promise<void>;
+  /** Every key held, so deleting a record can also take its preserved
+   *  corrupt copies (`<key>:corrupt:<date>`), whose names are not known
+   *  ahead of time. */
+  keys():Promise<string[]>;
 };
-export type SyncStorage={getItem(key:string):string|null;setItem(key:string,value:string):void;removeItem(key:string):void};
+export type SyncStorage={getItem(key:string):string|null;setItem(key:string,value:string):void;removeItem(key:string):void;
+  /** The real localStorage can list itself; a minimal stand-in may not. */
+  length?:number;key?:(index:number)=>string|null};
 
 const backupKey=(key:string,n:1|2)=>`${key}:backup${n}`;
 const corruptKey=(key:string,at:number)=>`${key}:corrupt:${at}`;
@@ -74,8 +80,21 @@ export class SaveStore{
     return record; /* nothing good to recover: the caller sees the broken value */
   }
 
-  async remove(key:string){
-    await this.adapter.remove([key,backupKey(key,1),backupKey(key,2)]);
+  /** Delete a record for good: the current copy, both invisible backups
+   *  and any preserved corrupt bytes, in one removal, so nothing of it
+   *  can be read back or resurrected later. */
+  async remove(key:string){await this.removeMany([key]);}
+  /** Delete several records the same way, in a single removal (one
+   *  IndexedDB transaction), so a set never lands half-deleted there. */
+  async removeMany(keys:string[]){
+    const all=new Set<string>();
+    for(const key of keys){
+      all.add(key);all.add(backupKey(key,1));all.add(backupKey(key,2));
+    }
+    const corruptPrefixes=keys.map(key=>`${key}:corrupt:`);
+    for(const held of await this.adapter.keys())
+      if(corruptPrefixes.some(prefix=>held.startsWith(prefix)))all.add(held);
+    await this.adapter.remove([...all]);
   }
 }
 
@@ -85,7 +104,8 @@ export function memoryAdapter(seed:Record<string,string>={}):SaveAdapter&{data:M
   return {kind:'memory',data,
     getMany:async keys=>keys.map(key=>data.get(key)),
     putMany:async entries=>{for(const [key,value] of entries)data.set(key,value);},
-    remove:async keys=>{for(const key of keys)data.delete(key);}};
+    remove:async keys=>{for(const key of keys)data.delete(key);},
+    keys:async()=>[...data.keys()]};
 }
 
 /** localStorage adapter: the fallback when IndexedDB is blocked or absent.
@@ -94,7 +114,13 @@ export function localStorageAdapter(storage:SyncStorage):SaveAdapter{
   return {kind:'localstorage',
     getMany:async keys=>keys.map(key=>storage.getItem(key)??undefined),
     putMany:async entries=>{for(const [key,value] of entries)storage.setItem(key,value);},
-    remove:async keys=>{for(const key of keys)storage.removeItem(key);}};
+    remove:async keys=>{for(const key of keys)storage.removeItem(key);},
+    keys:async()=>{
+      const held:string[]=[];
+      if(storage.key&&typeof storage.length==='number')
+        for(let at=0;at<storage.length;at++){const key=storage.key(at);if(key!==null)held.push(key);}
+      return held;
+    }};
 }
 
 const DB_NAME='freedom-saves',DB_STORE='records';
@@ -156,7 +182,10 @@ export function indexedDbAdapter(factory:IDBFactory|undefined=
       resolve({kind:'indexeddb',
         getMany:async keys=>(await run('readonly',store=>keys.map(key=>store.get(key) as IDBRequest<string|undefined>))),
         putMany:async entries=>{await run('readwrite',store=>entries.map(([key,value])=>store.put(value,key)));},
-        remove:async keys=>{await run('readwrite',store=>keys.map(key=>store.delete(key)));}});
+        remove:async keys=>{await run('readwrite',store=>keys.map(key=>store.delete(key)));},
+        keys:async()=>((await run('readonly',
+          store=>[store.getAllKeys() as IDBRequest<IDBValidKey[]>]))[0]??[])
+          .filter((key):key is string=>typeof key==='string')});
     };
   });
 }

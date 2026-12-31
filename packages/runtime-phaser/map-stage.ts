@@ -59,8 +59,11 @@ export type MapStage={
    *  `strength` 0..1 from the sky and the sun's height; without a look the shadows leave. Never indoors:
    *  the caller simply does not send them there. */
   cloudShadows(look:{strength:number}|undefined):void;
-  /** Falling stars of the shower (chuva de estrelas), across the whole view. */
-  meteors(on:boolean):void;
+  /** Falling stars of the shower (chuva de estrelas), across the whole view.
+   *  `reduced` (motion/weather): fewer stars, no extra flash where they land. */
+  meteors(on:boolean,reduced?:boolean):void;
+  /** One ambient bolt drawn falling in view at `x`, a fraction of the width. */
+  bolt(x:number):void;
   /** A rainbow arc after a daytime rain; it fades by itself after a few seconds. */
   rainbow(on:boolean):void;
   flash(strength:number):void;
@@ -241,7 +244,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     night:[[0x0a1020,0,0],[0x202c44,.35,.45],[0x7e8ca6,.7,.75],[0xffe2b0,1,1]],
     dusk:[[0x24081c,0,0],[0x84303c,.35,.45],[0xe85a3c,.7,.75],[0xffd9a0,1,1]],
     dawn:[[0x1c1830,0,0],[0x6b4a5e,.35,.45],[0xd98a7a,.7,.75],[0xfff0d8,1,1]],
-    heat:[[0x4a3a1a,0,0],[0xa88a4a,.35,.45],[0xf2d98a,.7,.75],[0xfffbe8,1,1]]};
+    heat:[[0x54401a,0,0],[0xc79a3a,.35,.45],[0xffd95e,.7,.75],[0xfff3c4,1,1]]};
   /* A bevel normal from the sprite's own alpha, for the one-resident test:
      the side facing a fire catches its light, the other side falls off. */
   const bevelNormal=(source:HTMLImageElement|HTMLCanvasElement)=>{
@@ -376,7 +379,8 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       if(!game.scene.getScene('sky'))game.scene.add('sky',sky,true);sky.haze(on,still,light);
     },
     flash(strength){if(scene&&!game.scene.getScene('sky'))game.scene.add('sky',sky,true);sky.flash(strength);},
-    meteors(on){if(!scene||(!on&&!game.scene.getScene('sky')))return;if(!game.scene.getScene('sky'))game.scene.add('sky',sky,true);sky.meteorsOn(on);},
+    meteors(on,reduced){if(!scene||(!on&&!game.scene.getScene('sky')))return;if(!game.scene.getScene('sky'))game.scene.add('sky',sky,true);sky.meteorsOn(on,reduced);},
+    bolt(x){if(scene&&!game.scene.getScene('sky'))game.scene.add('sky',sky,true);sky.bolt(x);},
     rainbow(on){if(!scene||(!on&&!game.scene.getScene('sky')))return;if(!game.scene.getScene('sky'))game.scene.add('sky',sky,true);sky.rainbow(on);},
     shake(strength,ms=600){scene?.cameras.main.shake(ms,strength);},
     highlight(rules){

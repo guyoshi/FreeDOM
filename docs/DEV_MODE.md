@@ -39,9 +39,14 @@ clicável à esquerda. Abas por ícone com tooltip; Esc ou ✕ fecha.
   `heatwave`, `tide`, `fullMoon`, `devRainbow`). Duração única: 1h, 6h,
   1 dia ou até limpar.
 - **Eventos:** chuva de estrelas (com a música dela, que já segue o
-  getter), visitante escolhendo quem, garrafa na praia, encontro de dois
-  moradores, névoa temporária (prévia) e abertura real da névoa com
-  confirmação, Primeiros passos, avançar marco e Tudo liberado.
+  getter), visitante escolhendo quem, garrafa na praia (o botão acende
+  aguardando a confirmação e depois mostra "Garrafa colocada ✓"),
+  encontro com Morador 1 e Morador 2 escolhidos na própria seção (nunca o
+  mesmo nos dois; o botão mostra quem vai se encontrar e desabilita com
+  menos de 2 moradores), névoa temporária (prévia) e abertura real da
+  névoa com confirmação, Primeiros passos, avançar marco e Tudo liberado.
+  O painel redesenha a cada atualização preservando a rolagem do corpo e
+  das listas internas, por aba.
 - **Mundo:** camadas de colisão, caminhos, névoa, regiões e grade;
   inspetor do clicado; foto limpa (PNG sem interface); animal de fazenda;
   renovar natureza; terminar obras; crescer plantações.

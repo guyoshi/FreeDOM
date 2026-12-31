@@ -27,6 +27,7 @@ void main(){
  if(uMode<0.5){c.rgb=mix(c.rgb,c.rgb*vec3(0.68,0.89,1.05),uStrength*0.25);
   float glint=smoothstep(0.78,0.95,fbm(uv*16.0+vec2(t*0.5,-t*0.35)));
   c.rgb+=vec3(0.75,0.92,1.0)*glint*uStrength*0.18*c.a;}
+ else if(uMode<1.5){c.rgb=mix(c.rgb,c.rgb*vec3(1.10,0.94,0.60),min(uStrength*1.6,0.55));}
  else if(uMode>2.5&&uMode<3.5){float n=fbm(uv*5.0+vec2(t*0.05,t*0.03));c.rgb=mix(c.rgb,vec3(0.70,0.77,0.79)*c.a,n*uStrength*0.65);}
  else if(uMode>3.5&&uMode<4.5){float line=0.5+0.5*sin(uv.y*uResolution.y*1.5708);c.rgb*=1.0-uStrength*line*0.3;}
  else if(uMode>4.5){float n=hash(floor(uv*uResolution/3.0));float visible=step(uStrength,n);c.rgb*=visible;c.a*=visible;}

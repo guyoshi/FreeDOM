@@ -5,7 +5,7 @@
 import type {Project} from '../core/model.ts';
 import {titlePlan,titleStep,titleSky,type TitleSay} from '../core/title-screen.ts';
 import {LOADING_REVEAL_EVENT} from '../core/loading.ts';
-import {skyColor} from '../core/weather.ts';
+import {skyColor,meteorAmbient,meteorFlight,meteorPoint,METEOR_COLORS,METEOR_CAP,type MeteorFlight} from '../core/weather.ts';
 import {windAt,windAnswer,windRulesOf} from '../core/wind.ts';
 import {sunShadow,lampFlicker} from '../core/lighting.ts';
 import {rainbowArcs} from '../core/rainbow.ts';
@@ -100,6 +100,13 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     return set?imageOf({image:set.src}):undefined;
   };
   let frame=0,last=0,drawn=0,gone=false,elapsed=0,interval=50;
+  /* Falling stars of the title night: the same flight as the game's — born
+     with a landing point low on the screen, halo and sparkles on the way
+     down, flash, ring and sparks where they touch (core/weather.ts). */
+  const titleStars:{flight:MeteorFlight;color:string;age:number;sparkIn:number}[]=[];
+  const titleImpacts:{x:number;y:number;color:string;size:number;big:boolean;age:number}[]=[];
+  const titleSparkles:{x:number;y:number;vx:number;vy:number;age:number;max:number;color:string;size:number;alpha:number}[]=[];
+  let titleStarIn=0;
   const draw=(now:number)=>{
     if(gone)return;
     frame=requestAnimationFrame(draw);
@@ -117,7 +124,9 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     const sky=still?titleSky(8):titleSky(elapsed),rules=host.project.settings?.sky;
     const rain=sky.rain*(prefs.weather==='reduced'?.35:1);
     const mixColor=(a:string,b:string,f:number)=>'#'+[1,3,5].map(k=>Math.round(parseInt(a.slice(k,k+2),16)*(1-f)+parseInt(b.slice(k,k+2),16)*f).toString(16).padStart(2,'0')).join('');
-    const ambient=mixColor(skyColor(sky.hour,'clear',rules),skyColor(sky.hour,'rain',rules),rain);
+    const ambientBase=mixColor(skyColor(sky.hour,'clear',rules),skyColor(sky.hour,'rain',rules),rain);
+    /* The shower lights the title night too, like the game's (meteorAmbient). */
+    const ambient=sky.meteors>.02?mixColor(ambientBase,meteorAmbient(ambientBase),sky.meteors):ambientBase;
     const night=sky.lamp>.45;if(root.classList.contains('night')!==night)root.classList.toggle('night',night);
     if(root.dataset.phase!==sky.phase)root.dataset.phase=sky.phase;
     applyMenuQuality(root); /* Opções may have just changed the image quality */
@@ -187,22 +196,77 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
         g.beginPath();g.arc(cx,cy,arc.radius,Math.PI,Math.PI*2);g.stroke();}
       g.restore();
     }
-    if(sky.meteors>.02&&!still){
-      /* Falling stars over the night sea, each on its own beat. */
+    if(!still&&(sky.meteors>.02||titleStars.length||titleImpacts.length||titleSparkles.length)){
+      const reduced=prefs.weather==='reduced',sl=Math.max(.4,H/720);
       g.save();g.globalCompositeOperation='lighter';g.lineCap='round';
-      for(let i=0;i<5;i++){
-        const life=(elapsed/2.6+hash(i*31+7))%1;
-        if(life>.45)continue;
-        const fade=Math.sin(life/.45*Math.PI)*sky.meteors,
-          x=W*(.08+hash(i*17+3)*.6)+life*W*.16,y=H*(.06+hash(i*23+5)*.3)+life*H*.14,
-          len=t*(1.6+hash(i*7)*1.4);
-        const grad=g.createLinearGradient(x,y,x+len*.8,y-len*.6);
-        grad.addColorStop(0,`rgba(255,255,255,${.9*fade})`);
-        grad.addColorStop(1,'rgba(140,200,255,0)');
-        g.strokeStyle=grad;g.lineWidth=Math.max(1.5,t*.045);
-        g.beginPath();g.moveTo(x,y);g.lineTo(x+len*.8,y-len*.6);g.stroke();
+      if(sky.meteors>.02){
+        titleStarIn-=seconds;
+        if(titleStarIn<=0&&titleStars.length<(reduced?6:METEOR_CAP)){
+          titleStarIn=reduced?1.1+Math.random()*1.4:.3+Math.random()*.75;
+          const total=METEOR_COLORS.reduce((n,c)=>n+c.weight,0);let r=Math.random()*total,color='#ffffff';
+          for(const c of METEOR_COLORS){r-=c.weight;if(r<=0){color=c.color;break;}}
+          titleStars.push({flight:meteorFlight(W,H),color,age:0,sparkIn:0});
+        }
       }
-      g.restore();
+      for(let i=titleStars.length-1;i>=0;i--){
+        const star=titleStars[i],f=star.flight;star.age+=seconds;
+        const progress=star.age/f.duration;
+        if(progress>=1){
+          titleStars.splice(i,1);
+          titleImpacts.push({x:f.landX,y:f.landY,color:star.color,size:f.size,big:f.big,age:0});
+          for(let k=0;k<(reduced?6:f.big?22:14)&&titleSparkles.length<260;k++){
+            const a=Math.random()*Math.PI*2,v=(40+Math.random()*130)*sl*(f.big?1.5:1);
+            titleSparkles.push({x:f.landX,y:f.landY,vx:Math.cos(a)*v,vy:-Math.abs(Math.sin(a))*v*.8-20*sl,
+              age:0,max:.4+Math.random()*.45,color:star.color,size:f.size*(.35+Math.random()*.4),alpha:.95});
+          }
+          continue;
+        }
+        const head=meteorPoint(f,progress),back=meteorPoint(f,Math.max(0,progress-f.tail/f.duration));
+        const mid={x:(head.x+back.x)/2,y:(head.y+back.y)/2};
+        star.sparkIn-=seconds;
+        if(star.sparkIn<=0&&titleSparkles.length<260){
+          star.sparkIn=(reduced?.09:.035)+progress*.05;
+          const from=Math.random()<.55?head:meteorPoint(f,Math.max(0,progress-Math.random()*f.tail/f.duration));
+          titleSparkles.push({x:from.x+(Math.random()-.5)*f.size*3,y:from.y+(Math.random()-.5)*f.size*3,
+            vx:(Math.random()-.5)*36*sl,vy:(Math.random()-.7)*36*sl,age:0,max:.3+Math.random()*.4,
+            color:star.color,size:f.size*(.3+Math.random()*.45)*(1-progress*.45),alpha:.9*(1-progress*.65)});
+        }
+        const line=(width:number,alpha:number,to:{x:number;y:number})=>{
+          g.globalAlpha=alpha;g.strokeStyle=star.color;g.lineWidth=width;
+          g.beginPath();g.moveTo(head.x,head.y);g.lineTo(to.x,to.y);g.stroke();};
+        line(f.size*3.1,.13,back);line(f.size*1.6,.3,back);line(f.size*.75,.85,mid);
+        for(const [r,alpha,color] of [[5,.1,star.color],[3,.2,star.color],[1.7,.42,star.color],[.9,.95,star.color],[.5,.95,'#ffffff']] as const){
+          g.globalAlpha=alpha;g.fillStyle=color;
+          g.beginPath();g.arc(head.x,head.y,f.size*r,0,Math.PI*2);g.fill();}
+      }
+      for(let i=titleImpacts.length-1;i>=0;i--){
+        const hit=titleImpacts[i];hit.age+=seconds;
+        const p=hit.age/.55;
+        if(p>=1){titleImpacts.splice(i,1);continue;}
+        if(!reduced&&hit.age<.18){
+          const flash=1-hit.age/.18;
+          g.globalAlpha=.28*flash;g.fillStyle=hit.color;
+          g.beginPath();g.arc(hit.x,hit.y,hit.size*(7+hit.age*40),0,Math.PI*2);g.fill();
+          g.globalAlpha=.75*flash;g.fillStyle='#ffffff';
+          g.beginPath();g.arc(hit.x,hit.y,hit.size*2.2,0,Math.PI*2);g.fill();
+        }
+        const ease=1-(1-p)*(1-p),rx=(hit.big?95:58)*sl*ease;
+        g.globalAlpha=.8*(1-p);g.strokeStyle=hit.color;g.lineWidth=Math.max(1.2,2.6*sl*(1-p*.6));
+        g.beginPath();g.ellipse(hit.x,hit.y,rx,rx*.32,0,0,Math.PI*2);g.stroke();
+        g.globalAlpha=.5*(1-p);g.strokeStyle='#ffffff';g.lineWidth=Math.max(1,1.4*sl);
+        g.beginPath();g.ellipse(hit.x,hit.y,rx*.65,rx*.21,0,0,Math.PI*2);g.stroke();
+      }
+      for(let i=titleSparkles.length-1;i>=0;i--){
+        const sp=titleSparkles[i];sp.age+=seconds;
+        if(sp.age>=sp.max){titleSparkles.splice(i,1);continue;}
+        sp.vy+=150*sl*seconds;sp.x+=sp.vx*seconds;sp.y+=sp.vy*seconds;
+        const left=1-sp.age/sp.max;
+        g.globalAlpha=sp.alpha*left;g.fillStyle=sp.color;
+        g.beginPath();g.arc(sp.x,sp.y,Math.max(.6,sp.size*left),0,Math.PI*2);g.fill();
+        g.globalAlpha=sp.alpha*.7*left;g.fillStyle='#ffffff';
+        g.beginPath();g.arc(sp.x,sp.y,Math.max(.4,sp.size*.45*left),0,Math.PI*2);g.fill();
+      }
+      g.restore();g.globalAlpha=1;
     }
     if(rain>.02&&!still){
       /* Rain: slanted drops and little rings where they land. */

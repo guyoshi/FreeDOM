@@ -1,6 +1,7 @@
 /** The bolt itself: a flash, a jagged line down to where it hit, a shake and the thunderclap. */
 import {loadAudioPrefs} from '../core/audio-prefs.ts';
 import {playerPrefs} from '../runtime-phaser/prefs.ts';
+import {boltPoints,lightningPlan} from '../core/lightning.ts';
 import type {Point} from '../core/model.ts';
 import type {Pen} from '../runtime-phaser/pen.ts';
 const LIFE=700;
@@ -8,13 +9,20 @@ const LIFE=700;
 export function createBoltFx(){
   let bolt:{at:Point;start:number}|undefined,dirty=false;
   return {
-    /** `screen` is the box that shakes and flashes. */
-    strike(at:Point,screen?:HTMLElement|null,stage?:{flash(strength:number):void;shake(strength:number):void}){
+    /** `screen` is the box that shakes and flashes. `stage` may be a getter,
+     *  resolved at the strike, never a reference captured earlier. The flash
+     *  (two pulses) always lands first; the thunder sounds 650–1300ms after
+     *  it, like every other clap. Reduced weather: the bolt still falls and
+     *  the tree still drops, but no flash and no shake. */
+    strike(at:Point,screen?:HTMLElement|null,stage?:{flash(strength:number):void;shake(strength:number):void}|(()=>{flash(strength:number):void;shake(strength:number):void}|undefined)){
       bolt={at,start:performance.now()};
-      const prefs=loadAudioPrefs(localStorage),thunder=new Audio('audio/trovao.wav');
-      thunder.volume=Math.max(0,Math.min(1,prefs.master*prefs.ambience));thunder.play().catch(()=>{});
-      if(playerPrefs().weather==='reduced')return;
-      if(stage){stage.flash(.95);stage.shake(.012);return;}
+      const prefs=playerPrefs(),plan=lightningPlan(Math.random,{reduced:prefs.weather==='reduced'||!prefs.motion,fellsTree:true});
+      const audio=loadAudioPrefs(localStorage),thunder=new Audio('audio/trovao.wav');
+      thunder.volume=Math.max(0,Math.min(1,audio.master*audio.ambience));
+      setTimeout(()=>thunder.play().catch(()=>{}),plan.thunderDelayMs);
+      if(!plan.pulses.length)return;
+      const now=typeof stage==='function'?stage():stage;
+      if(now){now.flash(.95);now.shake(.012);return;}
       if(!screen)return;
       screen.animate([0,1,2,3,4,5,6,7,8].map(i=>({translate:i===8?'0 0':`${(i%2?-1:1)*(14-i*1.6)}px ${(i%3-1)*(9-i)}px`})),{duration:600});
       const flash=document.createElement('div');
@@ -29,8 +37,7 @@ export function createBoltFx(){
       const age=performance.now()-bolt.start;if(age>=LIFE){bolt=undefined;return;}
       const x=(bolt.at.x+.5)*t,y=(bolt.at.y+.4)*t,flicker=Math.floor(age/70),fade=age<350?1:1-(age-350)/(LIFE-350);
       if(age<400&&flicker%3!==2){
-        const points:[number,number][]=[[x,y]];
-        for(let i=1;i<=9;i++)points.push([x+Math.sin(i*12.9+flicker*4.1)*t*.55,y-i*t*1.2]);
+        const points=boltPoints(x,y,t,flicker);
         for(const [width,color] of [[t*.4,'#8fb4ff88'],[t*.16,'#fff7b0'],[t*.06,'#ffffff']] as const)pen.line(points,color,width,fade);
         // Forks leaving the main bolt, and the light it throws around.
         for(const i of [3,5,7]){const [ax,ay]=points[i],side=(i+flicker)%2?1:-1;pen.line([[ax,ay],[ax+side*t*.7,ay+t*.45],[ax+side*t*(1+.3*Math.sin(i+flicker)),ay+t*1.2]],'#cfe0ff',t*.06,fade*.8);}

@@ -1,9 +1,13 @@
 /** Salvar / Carregar: the three islands and their slots, in the game's
  *  glass menus. Load shows the island cards over the selected island's
  *  three slots; save shows the current island and its manual slots, with
- *  the autosave present but protected. Confirmations and the autosave
- *  toast live here too, so title and pause share one screen. The mockup
- *  is Tidepaws-save-mockup.html; the rules are in docs/SAVE.md. */
+ *  the autosave present but protected. Opened from the title (Carregar
+ *  or Novo jogo), each occupied island and slot also carries a discreet
+ *  trash action that deletes it after a confirmation naming what goes;
+ *  mid-partida screens never offer it, so the partida in progress is
+ *  untouchable. Confirmations and the autosave toast live here too, so
+ *  title and pause share one screen. The mockup is
+ *  Tidepaws-save-mockup.html; the rules are in docs/SAVE.md. */
 import {h} from './dom.ts';
 import {icon} from '../runtime-phaser/ui-kit.ts';
 import {applyMenuQuality} from '../runtime-phaser/prefs.ts';
@@ -34,13 +38,17 @@ const thumb=(meta:SlotMeta|undefined,className:string)=>{
 };
 
 /** One confirmation in the glass style: title, one short line, Cancelar
- *  and the action. Resolves true only on the action button. */
+ *  and the action. Resolves true only on the action button. A destructive
+ *  action (`danger`) gets the red button instead of the yellow one, so
+ *  Apagar never looks like the safe way out; Cancelar keeps the focus. */
 export function confirmDialog(parent:HTMLElement,
-    ask:{title:string;text:string;confirm:string}):Promise<boolean>{
+    ask:{title:string;text:string;confirm:string;danger?:boolean}):Promise<boolean>{
   return new Promise(resolve=>{
     const done=(ok:boolean)=>{root.remove();resolve(ok);};
     const cancel=h('button',{type:'button',className:'gh-pill',onclick:()=>done(false)},'Cancelar');
-    const confirm=h('button',{type:'button',className:'gh-pill yellow',onclick:()=>done(true)},ask.confirm);
+    const confirm=h('button',{type:'button',
+      className:'gh-pill '+(ask.danger?'save-danger':'yellow'),
+      onclick:()=>done(true)},ask.confirm);
     const root=h('div',{className:'gh save-confirm'},
       h('div',{className:'save-confirm-box',role:'alertdialog',ariaLabel:ask.title},
         h('h3',{},ask.title),h('p',{},ask.text),
@@ -93,13 +101,73 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
   let busy=false;
   let islandName=host.slots.islandName(selected);
   let nameTouched=false;
+  /* A deletion that failed says so inside the window and nothing on
+     screen pretends it worked. */
+  let error='';
+  /* Deleting belongs to the title screen: Carregar and Novo jogo opened
+     from there. Salvar, and any screen over a partida in progress,
+     offer no trash at all. */
+  const canDelete=()=>!host.inGame&&mode!=='save';
+
+  const deleteButton=(label:string,run:()=>void)=>{
+    const button=h('button',{type:'button',className:'save-delete',title:label,
+      ariaLabel:label,onclick:run},icon('trash',18)) as HTMLButtonElement;
+    button.disabled=busy;
+    return button;
+  };
+
+  /* Nothing deletes on one click: the confirmation names the island or
+     slot, its day and its residents, and only the red button goes
+     through. The screen re-renders from the slots afterwards, so a
+     freed square, an emptied slot and a moved Continuar show at once. */
+  const askDeleteIsland=async(view:IslandView)=>{
+    if(busy||view.empty)return;
+    const newest=view.newest!;
+    const filled=SLOT_KINDS.filter((_,at)=>view.slots[at]);
+    const ok=await confirmDialog(root,{title:`Apagar a ilha ${view.name}?`,
+      text:`${dayHour(newest.day,newest.hour)} · ${residents(newest.residents)}. `
+        +`Serão apagados todos os saves desta ilha (${filled.map(slotLabel).join(', ')}). `
+        +'Isso não tem volta.',
+      confirm:'Apagar ilha',danger:true});
+    if(!ok||busy)return;
+    /* A free square already chosen (maybe with a name typed) keeps the
+       selection; only a player with no free square lands on the freed
+       one, lit, with its default name ready to edit. */
+    const keepSelection=mode==='new'&&host.slots.islands()[selected].empty;
+    busy=true;error='';render();
+    try{
+      await host.slots.deleteIsland(view.island);
+      if(mode==='new'&&!keepSelection){selected=view.island;
+        islandName=host.slots.islandName(selected);nameTouched=false;}
+    }catch{error='Não foi possível apagar. Tente de novo.';}
+    finally{busy=false;render();
+      if(!error&&mode==='new')root.querySelector<HTMLInputElement>('.save-island-name')
+        ?.focus({preventScroll:true});}
+  };
+  const askDeleteSlot=async(view:IslandView,kind:SlotKind,meta:SlotMeta)=>{
+    if(busy)return;
+    const ok=await confirmDialog(root,{title:`Apagar ${slotLabel(kind)}?`,
+      text:`${meta.name} · ${dayHour(meta.day,meta.hour)} · ${residents(meta.residents)}. `
+        +'Só este save será apagado; os outros permanecem. Isso não tem volta.',
+      confirm:'Apagar',danger:true});
+    if(!ok||busy)return;
+    busy=true;error='';render();
+    try{await host.slots.deleteSlot(view.island,kind);}
+    catch{error='Não foi possível apagar. Tente de novo.';}
+    finally{busy=false;render();
+      root.querySelector<HTMLButtonElement>('.save-island.selected')
+        ?.focus({preventScroll:true});}
+  };
+  /* Closing mid-deletion would leave the title describing saves that
+     are still going away; the wait is one storage removal. */
+  const close=()=>{if(!busy)host.onClose();};
 
   const islandCard=(view:IslandView)=>{
     const newest=view.newest;
     const card=h('button',{type:'button',
       className:'save-island'+(view.island===selected?' selected':'')+(view.empty?' empty':''),
       disabled:mode==='new'&&!view.empty,
-      onclick:()=>{selected=view.island;
+      onclick:()=>{selected=view.island;error='';
         if(mode==='new'&&!nameTouched)islandName=host.slots.islandName(selected);
         render();}},
       thumb(newest,'save-island-thumb'),
@@ -109,7 +177,12 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
         h('small',{},view.empty?'Espaço livre'
           :dayHour(newest!.day,newest!.hour)+' · '+residents(newest!.residents))));
     card.setAttribute('aria-pressed',String(view.island===selected));
-    return card;
+    /* The trash is the card's sibling, never nested in it: an occupied
+       square is disabled in Novo jogo, and its delete must stay live. */
+    return h('div',{className:'save-island-wrap'},card,
+      canDelete()&&!view.empty
+        ?deleteButton(`Apagar ilha ${view.name}`,()=>{void askDeleteIsland(view);})
+        :null);
   };
 
   const slotRow=(view:IslandView,kind:SlotKind)=>{
@@ -149,7 +222,11 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
         h('div',{className:'save-slot-data'},meta
           ?dayHour(meta.day,meta.hour)+' · '+residents(meta.residents)+' · '+savedDate(meta.savedAt)
           :'Espaço livre')),
-      action);
+      h('div',{className:'save-slot-actions'},action,
+        canDelete()&&meta
+          ?deleteButton(`Apagar ${slotLabel(kind)} de ${meta.name}`,
+            ()=>{void askDeleteSlot(view,kind,meta);})
+          :null));
   };
 
   const render=()=>{
@@ -158,7 +235,7 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
     const saving=mode==='save',creating=mode==='new';
     const head=h('div',{className:'gh-head'},
       h('div',{className:'gh-title'},saving?'Salvar jogo':creating?'Novo jogo':'Carregar jogo'),
-      h('button',{type:'button',className:'gh-x',title:'Voltar',onclick:host.onClose},icon('close',22)));
+      h('button',{type:'button',className:'gh-x',title:'Voltar',onclick:close},icon('close',22)));
     const body:Node[]=[head];
     if(saving&&host.current){
       const current=host.current;
@@ -211,8 +288,9 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
           ...SLOT_KINDS.map(kind=>slotRow(view,kind))));
       }
     }
+    if(error)body.push(h('div',{className:'save-error',role:'alert'},error));
     body.push(h('div',{className:'save-footer'},
-      h('button',{type:'button',className:'gh-pill save-back',onclick:host.onClose},
+      h('button',{type:'button',className:'gh-pill save-back',onclick:close},
         icon('left',18),'Voltar')));
     const box=h('div',{className:'gh-window save-window',role:'dialog',
       ariaLabel:saving?'Salvar jogo':creating?'Novo jogo':'Carregar jogo'},...body);
@@ -221,7 +299,7 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
   };
   root.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&!root.querySelector('.save-confirm')){
-      e.stopPropagation();host.onClose();}
+      e.stopPropagation();close();}
   });
   /* A mount that throws halfway leaves no empty overlay over the title:
      the root comes back out and the caller shows the failure. */

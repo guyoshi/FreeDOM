@@ -12,9 +12,21 @@
 .gh.save-screen.gh-glass-lite .gh-window.save-window{background:rgba(255,247,230,.88);
   backdrop-filter:none;-webkit-backdrop-filter:none}
 .save-islands{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.gh button.save-island{position:relative;display:block;min-width:0;padding:0;text-align:left;
+/* The card's wrapper carries the trash action as the card's sibling, so
+   a disabled occupied square in Novo jogo still offers its delete. */
+.save-island-wrap{position:relative;min-width:0}
+.gh button.save-island{position:relative;display:block;width:100%;height:100%;min-width:0;
+  padding:0;text-align:left;
   border:2px solid var(--gk-ink);border-radius:15px;overflow:hidden;
   background:rgba(255,255,255,.62)}
+/* Delete: icon only, tooltip names it; quiet until hovered or focused. */
+.gh button.save-delete{display:grid;place-items:center;width:34px;height:34px;flex:none;
+  border:2px solid var(--gk-ink);border-radius:50%;background:rgba(255,247,230,.85);
+  color:#8a4a3a;opacity:.8}
+.gh button.save-delete:hover,.gh button.save-delete:focus-visible{opacity:1;
+  background:#ffe0de;color:#b3361a}
+.gh button.save-delete:disabled{opacity:.4}
+.save-island-wrap>button.save-delete{position:absolute;top:8px;right:8px;z-index:1}
 .gh button.save-island.selected{border-width:3px;box-shadow:0 0 0 3px var(--gk-accent);
   background:rgba(255,250,240,.85)}
 .save-island-thumb{display:grid;place-items:center;height:86px;font-size:30px;color:#8e83a1;
@@ -38,8 +50,11 @@
 .save-slot-name{display:block;font:600 19px Fredoka,sans-serif}
 .save-tag{margin-left:6px;font:800 11px Nunito,sans-serif;color:#397d32}
 .save-slot-data{margin-top:5px;font-size:12px;color:#625b78}
-.gh .save-slot .save-action{margin-right:5px;padding:9px 18px;min-width:104px;font-size:14px}
+.save-slot-actions{display:flex;align-items:center;gap:7px;margin-right:5px}
+.gh .save-slot .save-action{padding:9px 18px;min-width:104px;font-size:14px}
 .gh .save-slot .save-action:disabled{opacity:.45}
+.save-error{padding:10px 14px;border:2px solid #b3361a;border-radius:13px;
+  background:rgba(255,224,222,.8);color:#8c2812;font:800 14px Nunito,sans-serif}
 .save-head{display:flex;align-items:center;gap:14px;padding:12px;
   border:2px solid var(--gk-ink);border-radius:15px;background:rgba(255,255,255,.62)}
 .save-head-photo{display:grid;place-items:center;width:136px;height:76px;flex:none;
@@ -71,6 +86,8 @@
 .save-confirm-box p{margin:0 0 20px;font-size:15px;line-height:1.5}
 .save-confirm-buttons{display:flex;gap:8px;justify-content:flex-end}
 .gh .save-confirm-buttons .gh-pill{padding:10px 18px}
+/* The destructive confirm is red, never the yellow of a safe action. */
+.gh .save-confirm-buttons .gh-pill.save-danger{background:#c0392b;color:#fff}
 
 /* Autosave toast: bottom right, spinning, then saved/error, gone alone. */
 .gh.save-toast{position:absolute;right:24px;bottom:24px;z-index:90;width:auto;height:auto;
@@ -103,6 +120,8 @@
   .save-slot-thumb{height:54px}
   .save-slot-name{font-size:16px}
   .gh .save-slot .save-action{padding:7px 9px;min-width:78px;font-size:12px}
+  .gh button.save-delete{width:30px;height:30px}
+  .save-slot-actions{gap:5px;margin-right:2px}
   .save-slot-data{font-size:10px}
   .save-tag{display:block;margin-left:0}
   .save-head-photo{width:75px;height:62px}

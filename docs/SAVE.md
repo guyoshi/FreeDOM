@@ -4,7 +4,8 @@ Três ilhas independentes. Cada ilha tem três slots: **Salvamento
 automático** (protegido), **Manual 1** e **Manual 2**. O automático nunca é
 sobrescrito à mão e os manuais nunca são sobrescritos pelo jogo. Novo jogo
 só ocupa uma ilha livre; com as três ocupadas, nenhuma pode ser escolhida
-em vez de apagar alguma coisa.
+em vez de apagar alguma coisa — apagar um save ou uma ilha inteira é
+possível pelo próprio menu inicial (ver "Apagar" abaixo).
 
 - **Título:** Continuar (última partida, com nome da ilha e dia/hora
   embaixo), Carregar jogo, Novo jogo, Opções.
@@ -18,6 +19,24 @@ em vez de apagar alguma coisa.
   moradores, selo "Última partida") e, embaixo, os três slots da ilha
   selecionada com prévia, dia/hora, moradores, data real e botão Carregar.
   Slot vazio fica desabilitado; ilha vazia oferece criar nova ilha.
+- **Apagar (só pelo menu inicial):** no Carregar e no Novo jogo abertos
+  pelo título, cada ilha ocupada e cada slot ocupado (inclusive o
+  automático) tem uma lixeira discreta, só ícone com tooltip. Apagar pede
+  confirmação na própria janela, mostrando nome da ilha/slot, dia e
+  moradores, com Cancelar e o botão vermelho Apagar bem distintos; nada
+  apaga num clique só. Apagar um slot apaga só aquele slot; apagar a
+  ilha apaga automático + Manual 1 + Manual 2 dela, com confirmação
+  reforçada listando os saves que vão. Miniaturas e as duas cópias
+  invisíveis de segurança vão junto, então nada ressuscita. A tela
+  atualiza na hora: o quadrado volta a livre no Novo jogo (aceso, com o
+  nome padrão editável), o selo "Última partida" e o Continuar do título
+  passam para o save mais novo que restou, ou somem se não restou
+  nenhum. Ilha que fica vazia perde nome e tempo de jogo, para a próxima
+  partida não herdar nada da apagada. Nas telas da partida em andamento
+  (Salvar e o Carregar da pausa) não há lixeira: a partida atual é
+  intocável. Se o armazenamento falhar, a janela mostra "Não foi
+  possível apagar. Tente de novo." e os cartões continuam mostrando o
+  save, sem fingir que apagou.
 - **Pausa:** Continuar, Salvar, Carregar, Configurações, Sair para o início.
 - **Salvar:** cabeçalho da ilha atual (foto, dia/hora, moradores, tempo de
   jogo), automático desabilitado como Automático/Protegido, manuais com
@@ -87,9 +106,12 @@ Studio, não da partida; o autosave da partida é o `AutosaveScheduler` de
 `save-slots.ts`.
 
 Testes: `tests/save-store.test.ts` (rotação de exatamente duas cópias,
-migração com conferência, recuperação de corrompido, fallback) e
-`tests/save-slots.test.ts` (slots, proteção do automático, gatilhos da
-tabela, espera de diálogo/cutscene, coalescência, compra/coleta).
+migração com conferência, recuperação de corrompido, fallback, remoção
+com cópias e bytes corrompidos) e `tests/save-slots.test.ts` (slots,
+proteção do automático, gatilhos da tabela, espera de diálogo/cutscene,
+coalescência, compra/coleta, apagar slot e ilha pelo menu inicial com
+cópias removidas, outra ilha intacta, última partida recalculada, falha
+sem fingir que apagou e save migrado apagado sem ressuscitar).
 
 ## Proteções da integração
 

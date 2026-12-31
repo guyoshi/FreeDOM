@@ -100,3 +100,32 @@ export function parsePartida(text:string):Record<string,unknown>{
     throw Error('Partida inválida: não parece um save deste jogo.');
   return save;
 }
+
+/** Encontro (Eventos tab): the two residents are picked in the section
+ * itself, never the same one twice. Resolving a stale pick (resident gone,
+ * both slots equal) falls back to the first residents available, so the
+ * panel can never ask for an encounter of someone with themselves. */
+export type EncounterPair={a:string;b:string;ready:boolean};
+export function resolveEncounterPair(ids:readonly string[],a:string,b:string):EncounterPair{
+  const first=ids.includes(a)?a:(ids[0]??'');
+  const second=ids.includes(b)&&b!==first?b:(ids.find(id=>id!==first)??'');
+  return {a:first,b:second,ready:!!first&&!!second&&first!==second};
+}
+/** Options for one side of the encounter: everyone except the other side. */
+export const encounterOptions=<T extends {id:string}>(people:readonly T[],excludeId:string):T[]=>
+  people.filter(p=>p.id!==excludeId);
+
+/** Garrafa na praia button feedback: idle -> awaiting (lit, waiting for the
+ * panel confirmation) -> placed (label says so) on success; an error goes
+ * back to idle, cancelling returns to whatever it showed before the ask. */
+export type BottleState='idle'|'awaiting'|'placed';
+export type BottleEvent='ask'|'confirmed'|'error'|'cancelled';
+export function bottleNext(state:BottleState,event:BottleEvent,before:BottleState='idle'):BottleState{
+  if(event==='ask')return 'awaiting';
+  if(state!=='awaiting')return state;
+  if(event==='confirmed')return 'placed';
+  if(event==='error')return 'idle';
+  return before==='awaiting'?'idle':before;
+}
+export const bottleLabel=(state:BottleState)=>
+  state==='placed'?'Garrafa colocada ✓':'Garrafa na praia';
