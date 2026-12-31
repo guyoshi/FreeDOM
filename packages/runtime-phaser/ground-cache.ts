@@ -16,7 +16,7 @@ const CHUNK=16,MARGIN=5,
  * the water under it, painted again on each beat of the water. The water never makes the land
  * be painted again. */
 type Masks={depth?:HTMLCanvasElement;river?:HTMLCanvasElement};
-type Piece={land:HTMLCanvasElement;water?:HTMLCanvasElement;serial:number;waterSerial:number;/** Which water picture it shows now: frames and glints. */ waterState:string;masks:Masks;bytes:number;used:number;level:LodLevel};
+type Piece={land:HTMLCanvasElement;water?:HTMLCanvasElement;serial:number;waterSerial:number;/** Which water picture it shows now: frames and glints. */ waterState:string;masks:Masks;bytes:number;used:number;level:LodLevel;/** The place on the map it draws: only one level of a place can be on screen. */ place:string};
 const cache=new Map<string,Piece>();
 /** Which picture each position of each map last showed. */
 const places=new Map<string,string>();
@@ -177,7 +177,7 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
       if(water)drawGround(water.c,project,piece,imageOf,now,hidden,facts('water',masks));
       const maskPixels=Object.values(masks).reduce((n,m)=>n+(m?m.width*m.height:0),0);
       const bytes=pieceBytes(w,h,t,level,!!water,maskPixels);
-      entry={land:land.canvas,water:water?.canvas,serial:++serial,waterSerial:++serial,waterState,masks,bytes,used:0,level};
+      entry={land:land.canvas,water:water?.canvas,serial:++serial,waterSerial:++serial,waterState,masks,bytes,used:0,level,place};
       held+=entry.bytes;perf.groundPainted++;
     }else if(entry.water&&entry.waterState!==waterState){
       // The water moved (or its glints did): paint only the water under the same land.
@@ -190,8 +190,8 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
     }
     entry.used=draws;
     // Most recently used last, so the oldest pieces leave first.
-    cache.delete(slot);cache.set(slot,entry);places.set(s.id+'@'+cx+','+cy,slot);
-    return {layer:entry.land,water:entry.water,serial:entry.serial,waterSerial:entry.waterSerial,painted,slot,w:w*t,h:h*t,level};
+    cache.delete(slot);cache.set(slot,entry);places.set(place,slot);
+    return {layer:entry.land,water:entry.water,serial:entry.serial,waterSerial:entry.waterSerial,painted,slot,place,w:w*t,h:h*t,level};
   };
 }
 /** Teto duro: sai o menos usado até caber, pulando só a tela atual
