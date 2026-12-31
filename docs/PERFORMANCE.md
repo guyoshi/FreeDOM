@@ -3,10 +3,11 @@ Não confundir execução em software com FPS em GPU de jogador. Os números sã
 
 ## Reproduzir
 - `npm run benchmark:core`: mapas sintéticos determinísticos 256², 512², 1000²; validação + grid e DDA de 8 luzes × 192 raios.
-- No Windows execute `tools/bat/benchmark.bat`. Instala Playwright/Chromium numa venv separada, compila, roda smoke e benchmark e guarda freedom-benchmark.json. Não altera configurações do sistema.
-- Linux/macOS: npm ci; npm run build; python -m pip install -r requirements-benchmark.txt -r requirements-sprites.txt; python -m playwright install chromium; python tools/benchmark-browser.py --out freedom-benchmark.json. Linux CI instala dependências de Chromium com --with-deps.
+- No Windows execute `tools/bat/benchmark.bat`. Instala Playwright/Chromium numa venv separada, compila, mede o jogo de exemplo no `play.html` e guarda freedom-benchmark.json. Não altera configurações do sistema.
+- Linux/macOS: npm ci; npm run build; python -m pip install -r requirements-benchmark.txt -r requirements-sprites.txt; python -m playwright install chromium; python tools/play-bench.py --project examples/demo/demo.freedom.json --keep-title --seconds 6 --out freedom-benchmark.json. Linux CI instala dependências de Chromium com --with-deps.
 - Workflow benchmark.yml roda matrix Ubuntu/Windows e guarda artifact por SO. Execução no PC do autor requer rodar o batch; não simular resultado Windows com Linux.
-- Script inclui smoke de ciclo, follow, oclusão, normal maps, shaders, áudio, transição e Studio; mede tempo real entre frames enquanto faz pan automático na grade 512×512 (262.144 tiles) com efeitos, reporta pool, média e p95. Parâmetros --size, --seconds, --port, --executable. O renderizador é fixado em software para reprodutibilidade do CI; perfil de GPU real ainda deve ser medido.
+- O jogo medido no CI é a fixture genérica da engine, `examples/demo/demo.freedom.json` (criada por `npm run author -- create examples/demo/create-project.json` e com duas pessoas no mapa), para o CI rodar sem nenhum jogo do criador. `--keep-title` mede o boot até a tela de título; sem ele o medidor entra no jogo (precisa de um projeto com jogador, como um jogo de verdade).
+- `tools/benchmark-browser.py` e `tools/player-smoke.py` foram aposentados em 31/12: eles abriam `effects.html`, `studio.html` e `game.html`, páginas que não existem mais (as abas do Studio substituíram as duas primeiras e o jogo é `play.html`). O smoke de efeitos/estúdio por navegador precisa ser refeito sobre as páginas atuais; até lá não há substituto para aquele smoke.
 
 ## Resultado de núcleo local, Linux / Node 24.24
 | Mapa | Tiles | Preparação (ms) | Sombra 8 luzes média (ms) | p95 (ms) |

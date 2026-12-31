@@ -31,7 +31,7 @@ jobs:
         run: python -m playwright install --with-deps chromium
       - if: runner.os == 'Windows'
         run: python -m playwright install chromium
-      - run: python tools/benchmark-browser.py --out freedom-benchmark.json
+      - run: python tools/play-bench.py --project examples/demo/demo.freedom.json --keep-title --seconds 6 --out freedom-benchmark.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
