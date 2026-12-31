@@ -118,6 +118,20 @@ test('ações de jogador (fase 2): uso errado é acusado antes de qualquer sess�
     assert.ok(help.includes(word),word+' precisa estar na ajuda');
 });
 
+test('fase 4: perf, visual e diagnose acusam uso errado antes de qualquer sessão',async ()=>{
+  isolated();
+  assert.equal((await run(['agent','perf','--seconds','0'])).exit,EXIT.USAGE);
+  assert.equal((await run(['agent','perf','--seconds','muito'])).exit,EXIT.USAGE);
+  assert.equal((await run(['agent','perf'])).exit,EXIT.NO_SESSION,'sem sessão, perf explica');
+  assert.equal((await run(['agent','visual'])).exit,EXIT.USAGE);
+  assert.equal((await run(['agent','visual','--name','tela'])).exit,EXIT.USAGE);
+  assert.equal((await run(['agent','visual','--name','tela','--dir','saida'])).exit,EXIT.NO_SESSION);
+  assert.equal((await run(['agent','diagnose'])).exit,EXIT.NO_SESSION);
+  const help=(await run(['--help'])).text;
+  for(const word of ['agent perf','agent visual','agent diagnose','VISUAL_DIFF','--tolerance','--update'])
+    assert.ok(help.includes(word),word+' precisa estar na ajuda');
+});
+
 test('arquivo de sessão: grava, lê, lista e some ao remover',()=>{
   const dir=isolated();
   const s:Session={version:1,id:'s-teste',projectRel:'examples/demo/demo.freedom.json',projectAbs:'/x/demo.freedom.json',
