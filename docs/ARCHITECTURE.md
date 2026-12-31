@@ -47,6 +47,7 @@ A CLI é o primeiro acesso da IA. MCP futuro apenas expõe as mesmas funções, 
 | Animais de fazenda | docs/ANIMALS.md, packages/core/farm-animals.ts |
 | Habilidades permanentes (níveis 2 e 4) | docs/ABILITIES.md, packages/core/abilities.ts |
 | Clima, estações e onda de calor | docs/WEATHER.md, packages/core/weather.ts |
+| Vento compartilhado (grama, folhas, nuvens, chuva) | docs/WIND.md, packages/core/wind.ts |
 | Fotos do mapa e miniatura do save | docs/CAPTURE.md, packages/runtime-phaser/capture-frame.ts |
 | Save: 3 ilhas, slots, autosave e IndexedDB | docs/SAVE.md, packages/studio/save-store.ts, packages/studio/save-slots.ts, packages/studio/save-screen.ts |
 | O que o morador está fazendo | docs/ACTIVITY_LABEL.md, packages/core/activity-label.ts |

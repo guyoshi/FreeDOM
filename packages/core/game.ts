@@ -1735,6 +1735,8 @@ export class Game{
     const rules=this.project.settings?.sky?.weather;
     return !!rules&&this.weather==='clear'&&cloudyAt(this.project.id,this.day,this.hour,rules,this.seasonOf(this.day));
   }
+  /** One moment of wind, cell by cell: the many particles and props of the same corner share a lookup. */
+  private windCache?:{key:string;cells:Map<string,WindSample>};
   /** The shared wind at a place for the current game hour (docs/WIND.md): direction, strength and gusts
    *  from the project's wind rules over the sky in force. Undefined when the game has not opted in.
    *  Presentation only, and on the simulation clock: the same hour and place always give the same wind,
@@ -1742,10 +1744,17 @@ export class Game{
   windAt(x:number,y:number):WindSample|undefined{
     const rules=this.project.settings?.sky?.weather,wind=windRulesOf(this.project);
     if(!wind||!rules)return undefined;
+    // The wind changes slowly: every particle and prop of the same cell in the same moment shares one lookup.
+    const key=this.day+':'+this.hour.toFixed(3),cell=Math.round(x)+','+Math.round(y);
+    if(this.windCache?.key!==key)this.windCache={key,cells:new Map()};
+    const hit=this.windCache.cells.get(cell);if(hit)return hit;
+    if(this.windCache.cells.size>2048)this.windCache.cells.clear();
     // A rainy-bell day is already raining: it blows like rain, not like the clear sky behind it.
     // Any other sky comes from the weather draw, eased in and out by the field itself.
     const season=this.seasonOf(this.day),drawn=weatherAt(this.project.id,this.day,this.hour,rules,season);
-    return sampleWind({seed:this.project.id,rules:wind,weather:rules,season,absHour:this.day*24+this.hour,x,y,...(this.weather!==drawn?{sky:this.weather}:{})});
+    const sample=sampleWind({seed:this.project.id,rules:wind,weather:rules,season,absHour:this.day*24+this.hour,x,y,...(this.weather!==drawn?{sky:this.weather}:{})});
+    this.windCache.cells.set(cell,sample);
+    return sample;
   }
   /** Heat wave today: a clear-sky layer over the summer season. Rain cancels it. */
   get heatwave():boolean{

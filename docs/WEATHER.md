@@ -201,6 +201,16 @@ Depois de uma chuva de dia, em cerca de **1 fim de chuva em 3** (`RAINBOW_CHANCE
 arco-íris: sete faixas coloridas em arco, desenhadas na tela Phaser (`SkyScene.rainbow`), que acendem
 devagar, ficam alguns segundos e somem. Só de dia e só ao terminar a chuva; nova chuva cancela.
 
+## Vento compartilhado (aplicado)
+
+O céu também decide como o vento sopra: um único campo (`packages/core/wind.ts`, regras em
+[WIND.md](WIND.md)) serve grama alta, flores, árvores, pétalas, folhas, pólen, esporos, poeira dos
+passos, o deslize das nuvens e a inclinação da chuva. Céu limpo é calmaria com brisa leve, chuva
+sopra e tempestade é vendaval com rajadas; a troca de um céu para outro entra em rampa, nunca em
+degrau. É opt-in (`settings.sky.weather.wind`): projeto sem essa configuração fica exatamente como
+antes. O vento corre no relógio do jogo, não no relógio de parede — pausar para o vento e carregar
+um save sente a mesma brisa. Nada muda em regra, recurso, pesca ou rotina.
+
 ## Noite de lua cheia (aplicado)
 
 A lua cheia já era 1 noite em 8 (`fullMoon`, `packages/core/renewal.ts`) e já aparecia como 🌕 na data.
