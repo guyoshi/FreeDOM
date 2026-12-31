@@ -12,8 +12,8 @@ test('a starting game waits behind the loading screen in TESTAR and in the playe
   assert.equal(sim.match(/bootAgain=true/g)?.length,4,'restart, menu restart, load and new island raise the barrier again');
   // Assets decode and the first frames warm up before the barrier lifts.
   assert.match(sim,/const preloaded=starting\?preload\(doc\.project/);
-  assert.match(sim,/screenStage\?\.ready&&drawn&&canvas\.isConnected/);
-  assert.match(sim,/await settle\(30\)/);
+  assert.match(sim,/screenStage\?\.ready&&\(titleUp\?titleScreen\?\.painted:drawn&&canvas\.isConnected\)/);
+  assert.match(sim,/await settle\(titleUp\?2:30\)/);
   // Nothing of the scene starts behind the screen: opening, clock, storm, sounds.
   assert.match(sim,/playIntro\(booting\?0:seconds\)/);
   assert.match(sim,/const step=async\(\)=>\{if\(!booting&&/);

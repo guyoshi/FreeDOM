@@ -200,9 +200,64 @@ geradas: `manifest.json` (8 ações, 2 checkpoints, `finalized:true`), `video.we
 - `agent replay grav2b` (cópia com o 2º hash trocado à mão) → "iguais: 1 · diferentes: 1",
   "#2 DIFERE gravado hash-adulterado-000 · replay nug1m7.tue4ct", saída **13**.
 
+## Fase 4 — QA visual, desempenho e diagnóstico (31/12/2026)
+
+### Comparar a tela com a baseline
+
+`agent visual --name <nome> --dir <pasta> [--update] [--tolerance 0.002] [--threshold 32] [--out arq.json]`
+
+- Tira a foto da tela inteira (HUD, menus e canvas) contra `<pasta>/<nome>.png`.
+- **Baseline que falta é criada** e a resposta diz isso (`created:true`, `baselineApproved:false`):
+  nada é aprovado escondido. `--update` troca a baseline de propósito.
+- Compara pixel a pixel com `tools/agent/png.ts` (PNG lido, escrito e comparado em TypeScript,
+  sem biblioteca nova): um pixel conta como diferente se algum canal variar mais que `--threshold`
+  (0–255); passou de `--tolerance` (fração de pixels, padrão 0,2%) o teste **falha** com a saída
+  **14 (`VISUAL_DIFF`)**.
+- Sempre grava `<nome>.actual.png` e `<nome>.diff.png` (base apagada com os pixels diferentes em
+  vermelho). Na falha, salva junto um pacote de diagnóstico e diz onde.
+- Baseline é por plataforma, renderizador, janela e semente: guarde cada conjunto na sua pasta e
+  aprove a imagem olhando (o teste visual não substitui a revisão humana nem a inspeção de estado).
+
+### Desempenho
+
+`agent perf [--seconds N] [--out arq.json]` mede, na sessão aberta: FPS, tempo de quadro (média,
+p50, p95, p99, pior), quadros longos (>50 ms), trabalho por segundo (delta dos contadores do
+motor: `draws`, `repaints`, listas de mundo, itens, terreno pintado, cópias da simulação, etc.),
+tempo de abertura (`bootMs`), pixels de canvas, pilha (`heap`, quando o navegador informa) e o
+renderizador. Em `--headless` o desenho é por software: os números são **referência
+reproduzível**, não benchmark de GPU real — e o comando diz isso na própria resposta.
+
+### Diagnóstico
+
+- `agent diagnose [--out <pasta>]` grava `diagnose.json` (inspeção completa com todas as seções,
+  medição curta de quadro, status, últimas 20 linhas do log da partida, erros) e `screen.png`.
+- **Ao falhar, o agente já salva um diagnóstico sozinho**: numa espera que estoura (`TIMEOUT`) e
+  numa diferença visual (`VISUAL_DIFF`), em `%TEMP%/freedom-agent/diag/<quando>-<motivo>`, e o
+  erro diz onde. Nada de segredo entra nele: só estado de jogo, contadores e a foto da sessão.
+- No CI (`.github/workflows/benchmark.yml`), o smoke do agente roda depois do benchmark:
+  `doctor --no-browser`, `agent start … --deterministic --seed 1`, `inspect`, `step 3`,
+  `perf --seconds 3 --out agent-perf.json`, `stop`; em falha, `diagnose`; os artefatos sobem
+  junto (`agent-perf.json`, `agent-diagnose`).
+
+### Evidência (31/12/2026, PC do criador, `examples/demo/demo.freedom.json`, semente 7)
+
+1. `visual --name inicio` → "Baseline criada" (sem comparar).
+2. `visual --name inicio` de novo → **0,000% dos pixels diferem (0 de 921 600)**, saída 0.
+3. `wheel -240` (zoom) e `visual` outra vez → **30,831% diferem (284 139 de 921 600)**, saída
+   **14**, `inicio.diff.png` mostrando bonecos e terreno deslocados, diagnóstico salvo sozinho em
+   `freedom-agent/diag/<quando>-visual`.
+4. `perf --seconds 2` (headless, SwiftShader): 22,3 FPS · quadro médio 44,8 ms · p50 50,0 · p95
+   50,1 · p99 83,3 · pior 83,3 ms · 6 quadros longos de 46 · boot 7 846 ms · canvas 1 632 288 px ·
+   pilha 48 MB · por segundo: `draws=27`, `repaints=12`, `worldItems=2340`, `charactersListed=54`.
+5. `diagnose --out diag1` → `diagnose.json` + `screen.png`.
+
 ## Limites desta fase
 
-- **Sem comparação visual** (fase 4): o hash é estado lógico; imagem e quadros não entram.
+- **Sem painel visual de depuração novo**: entidades, caminhos e colisões já aparecem no painel
+  DEV do Studio; o overlay só para o agente ficou para depois. A inspeção de estado (`inspect`)
+  é a via de leitura hoje.
+- **O teste visual não substitui a revisão humana**: baseline aprovada é decisão de quem olha; e
+  comparação de imagem não diz se o jogo está certo (para isso há `inspect`, `world`, `replay`).
 - **Replay idêntico só em modo controlado** (`--deterministic` + `step`). Em partida normal o
   tempo anda pelo relógio e o replay não é comparável; e o que o estado do jogo ainda sorteia
   fora da semente (clima, relâmpago, eventos, título) pode divergir.

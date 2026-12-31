@@ -32,8 +32,23 @@ jobs:
       - if: runner.os == 'Windows'
         run: python -m playwright install chromium
       - run: python tools/play-bench.py --project examples/demo/demo.freedom.json --keep-title --seconds 6 --out freedom-benchmark.json
+      # FreeDOM Agent (fase 4): smoke do agente numa sessão isolada + medição de desempenho.
+      # Usa o Chromium que o Playwright do Python acabou de instalar no cache (mesma versão).
+      - run: node tools/freedom.ts doctor --no-browser
+      - run: node tools/freedom.ts agent start --project examples/demo/demo.freedom.json --deterministic --seed 1 --viewport 1280x720
+      - run: node tools/freedom.ts agent inspect --section teste,world
+      - run: node tools/freedom.ts agent step 3
+      - run: node tools/freedom.ts agent perf --seconds 3 --out agent-perf.json
+      - run: node tools/freedom.ts agent stop
+      - name: Diagnóstico do agente quando falhar
+        if: failure()
+        run: node tools/freedom.ts agent diagnose --out agent-diagnose || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: freedom-benchmark-${{ matrix.os }}
-          path: freedom-benchmark.json
+          path: |
+            freedom-benchmark.json
+            agent-perf.json
+            agent-diagnose
+
