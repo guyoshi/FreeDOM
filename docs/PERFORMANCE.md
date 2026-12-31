@@ -336,3 +336,23 @@ Medições de FPS dependem de GPU, resolução e cenário. Use `tools/play-bench
 Uma captura de CPU na partida mostrou custo repetido de frutas/trilhas de formiga e de nuvens de neblina. A apresentação de frutas guarda a imagem por até 150 ms (força atualização ao trocar mapa ou no draw explícito), sem alterar colheita ou regras. A névoa mantém corpo, cobertura e animação de revelação, descartando puffs fora da câmera antes de calcular trigonometria. A iluminação de fogueiras deixa de disparar repintura quando todas estão fora da câmera.
 
 Teste exploratório no jogo real, partida nova, navegador Chromium isolado em 1280×720/DPR 1, janela de aproximadamente 7 s (não é benchmark de hardware final): anterior 24,8 callbacks de RAF/s, p95 66,7 ms; Equilibrado 30,9 callbacks/s, p95 66,7 ms, superfície 1088×612; Rápido 57,2 callbacks/s, p95 16,8 ms, superfície 832×468 e limite de render de 30 FPS. As árvores examinadas caíram de ~70,6 mil para ~21,1 mil (Equilibrado), cerca de 70% menos trabalho nesse contador. O relógio de jogo não fica preso ao limite de renderização. Não interpretar callbacks de RAF como frames efetivamente desenhados; o cenário e a GPU disponíveis podem mudar os resultados.
+
+## Fase G — prado vivo em SpriteGPULayer e avaliação da Tilemap GPU Layer (31/12/2026)
+
+Evidência local no jogo real (ilha, Chromium **com janela** dirigido pelo Playwright, GPU AMD Radeon
+por D3D11, 1600×900, DPR 1, servidor `tools/play.mjs` na porta 5181; `settings.meadow` ligado com
+densidade 0,34 e teto 9 000): `freedomPerf` mostrou **`meadowMembers: 6584` e `meadowBuilds: 1`**
+depois de 9 s de jogo — a camada GPU do prado é montada uma vez e não é repovoada por quadro;
+título pronto em 9,6 s e jogo em 4,9 s, sem erro de página. A geração das 6 584 folhas (mapa
+192×192, 36 864 células) levou 31 ms em Node, fora do navegador. Um desenho da GPU por camada
+(`SpriteGPULayer`), nenhum objeto por folha no display list do Phaser (`worldItems` e
+`spritesTouched` ficam como antes do prado) e a camada só sobe de novo quando o mapa, a regra ou um
+degrau do vento muda (`meadowWindStep`).
+
+Tilemap GPU Layer avaliada numa fixture mínima de alta densidade (256×256 tiles = 65 536 células,
+4096 px de chão, 800×600, câmera andando, mesma GPU): `TilemapGPULayer` fez 60,1 fps (pior quadro
+16,8 ms) e o mesmo trecho pintado num canvas só — o que uma peça de chão nossa é — fez 60,1 fps
+(16,8 ms). Sem ganho medível, e a API não reproduz o chão orgânico (um tileset de uma imagem por
+camada, grade fixa, sem aro/emenda por material, água animada, chão vivo, curvas, LOD nem cache):
+não foi adotada; o cache de peças fica. Auditoria completa em `docs/PHASER.md`.
+

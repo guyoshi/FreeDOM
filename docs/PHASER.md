@@ -35,6 +35,68 @@ Portal lista 317 tutoriais e 2.762 exemplos em 27/12/2026. A coleta local percor
 
 Follow de câmera independente da taxa de frames (já adotado com lerp e bounds); timelines aguardam tweens finitos; Graphics/Shapes com SDF no WebGL (melhor geometria); Sprite GPU Layer/Tilemap GPU Layer para benchmarking de grande volume; mudança dos limiares/centro de inércia Matter (evitar assumir compatibilidade física). Filtros seletivos, máscaras, gradient map, displacement, glow, shadows e normal tools são candidatos ao estúdio de efeitos. API e regras precisam ser verificadas contra a versão instalada; para 3D aguardar roadmap.
 
+## Fase G — tecnologias Phaser: auditoria e adoção (plano visual, 31/12/2026)
+
+Versão conferida: Phaser 4.3.0 (Arrakis, a fixada no `package.json`). Skills oficiais lidas na
+instalação (`phaser4-core`, `v4-new-features`, `sprites-and-images`, `tilemaps`,
+`game-object-components`, `custom-rendering`); nenhum asset nem código dos exemplos externos foi
+copiado. Adoção só onde houve ganho real; o que não reproduziu o desenho atual ficou como estava.
+
+| Tecnologia | Onde vive hoje no FreeDOM | Decisão nesta rodada |
+|---|---|---|
+| Particle Emitter (emissores e zonas) | chuva (`stage-fx.ts` SkyScene), fogueiras (`fire-fx.ts`), brasas (`effects.ts`/`visuals.ts`) | Revisado: já usa emissores do Phaser com pools e parâmetros, sem física por partícula. Mantido. |
+| Glow, Bloom, GradientMap, vinheta | `map-stage.ts` (`grade`, `vignette`), `pen.glow` | Revisado: pipeline seletivo já existente (limiares e rampas por horário). Mantido. |
+| Displacement, Mask/Stencil, CaptureFrame | shaders próprios de água e calor (`shaders.ts`, filtro `heat`), máscaras em `materials.ts`, fotos por `CaptureFrame`/DynamicTexture | Revisado: já em uso pontual; nenhum filtro de tela inteira novo. Mantido. |
+| Shadow e Normal Maps | `normal-textures.ts` e o teste de relevo de um morador (`map-stage.ts`), sombras solares no desenho | Revisado: já existentes; arte normal por material fica fora desta rodada. |
+| **Sprite GPU Layer** | vagalumes e pólen (`pen.ambient`, `stage-fx.ts`); **novo:** folhas do prado (`pen.blades`) | **Adotado.** Nova camada decorativa do prado: ver abaixo. |
+| **Tilemap GPU Layer** | — | **Avaliado e não adotado** como camada do chão: ver abaixo. |
+
+### Prado vivo — SpriteGPULayer decorativa (adotada)
+
+- `packages/core/meadow.ts` (puro, determinístico): `meadowRulesOf` lê `settings.meadow` do projeto
+  (opt-in; sem ele nada muda), `meadowBlades` gera as folhas do mapa inteiro só nas células dos
+  materiais listados (densidade, tamanho, opacidade, cores, teto; acima do teto as folhas são
+  espaçadas por igual) e `meadowWindStep` arredonda o vento em 8 rumos × 5 forças.
+- `packages/runtime-phaser/pen.ts`: `Pen.blades(group, key, build, alpha)`. `stage-fx.ts` desenha
+  o atlas `meadow-blades` (três tufos em branco/cinza, tingidos por folha) e mantém uma
+  `SpriteGPULayer` por grupo; a rotação é animada pelo shader em volta do pé da folha
+  (`rotation: {base: lean, amplitude: sway, ease: Sine.easeInOut, yoyo, loop}`), sem trabalho por
+  quadro. `map-stage.ts` põe a camada na `bandDepth(1.5)`: acima da sombra no chão (banda `flat`)
+  e abaixo do que se põe sobre o chão (`under`) e do que está de pé — árvore, casa e morador
+  cobrem as folhas, e o multiplicativo da noite escurece o prado junto com o resto.
+- `packages/studio/particles.ts`: monta a chave (mapa, regras, degrau do vento, movimento ligado)
+  e chama `pen.blades`; o vento vem do campo compartilhado (`windAnswer(rules, 'grama', amostra)`,
+  docs/WIND.md). Com movimento reduzido, `sway = 0` (só o repouso inclinado). Qualidade `leve` e
+  vista muito longe não montam. Sem WebGL (`blades` devolve `false`) nada é desenhado à mão: as
+  folhas são enfeite a mais, nunca substituem a arte do mapa — não há legado paralelo.
+- Contadores `perf.meadowMembers` e `perf.meadowBuilds` (aparecem em `freedomPerf`).
+- Medido na ilha (31/12/2026, GPU AMD Radeon por D3D11, Chromium com janela, 1600×900): 6 584
+  folhas nas células de `ilha:grama` e `chaos:grama-clara`; geração em 31 ms uma única vez
+  (`meadowBuilds: 1` em 9 s de jogo); título pronto em 9,6 s e jogo em 4,9 s; nenhum erro de página.
+
+### Tilemap GPU Layer — avaliação (não adotada)
+
+- **O que a API oferece (4.3.0):** `map.createLayer(nome, tileset, x, y, true)` com um tileset de
+  UMA imagem por camada, mapa ortogonal, até 4096×4096 células; ignora tinta, alfa e visibilidade
+  de tile; edições só aparecem depois de `generateLayerDataTexture()`; desenha a camada como um
+  quadrilátero só (sem culling, custo pela área da tela); LINEAR suaviza emendas e NEAREST
+  (`pixelArt`) mantém pixel.
+- **O que o chão do FreeDOM precisa:** formas orgânicas por material (`organic-border.ts`), aro
+  suave e emenda por material (`blend`), textura espalhada (`spread`) e variantes por vizinhos,
+  água animada com brilhos, maré e espuma, areia molhada, chão vivo (umidade e rachaduras), pontes
+  e caminhos por curva, LOD por peça (1, 1/2, 1/4, 1/8) com histerese, cache LRU por orçamento de
+  memória, camada distante de 1 px por célula e peça pintada em duas camadas (terra e água). Nada
+  disso cabe num grid de tileset único; adotar significaria refazer o chão e perder o desenho
+  aprovado.
+- **Fixture de alta densidade (local, 31/12/2026):** página mínima com Phaser 4.3.0, grade de
+  256×256 tiles (65 536 células, 4096 px), 800×600, câmera andando, GPU AMD por D3D11:
+  `TilemapGPULayer` (classe `TilemapGPULayer2`) fez **60,1 fps, pior quadro 16,8 ms**; o mesmo
+  trecho pintado num canvas só (o que uma peça de chão nossa é) fez **60,1 fps, pior quadro
+  16,8 ms**. Sem ganho mensurável para o custo da vista: o chão em vista já são poucos
+  quadriláteros grandes.
+- **Decisão:** manter o cache de peças atual; nenhuma camada duplicada. Reavaliar só se o chão
+  passar a ser um tileset puro sem formas orgânicas.
+
 ## Ciclo automático de atualização
 
 1. Dependabot abre PRs npm semanalmente; `npm run check:phaser` verifica dist-tag estável.

@@ -65,6 +65,11 @@ mesmo vento. Nada aqui altera regra, recurso, receita, pesca, dano ou rotina: é
 - **Grama alta e flores** (`def.sway`): a inclinação segue o vento na direção em que ele sopra, com o
   perfil `grama`/`flor`; a oscilação antiga continua por baixo. A regra de "quem passa empurra" não
   mudou.
+- **Folhas do prado na camada GPU** (`settings.meadow`, Fase G do plano visual; `docs/PHASER.md`):
+  as folhas decorativas de capim inclinam para onde o vento sopra com o perfil `grama` e balançam
+  em volta desse repouso pelo shader. A camada só é repovoada quando o rumo ou a força mudam de
+  degrau (`meadowWindStep`: 8 rumos × 5 forças), não a cada sopro; com movimento reduzido o
+  balanço é zero e a folha fica só com o repouso.
 - **Árvores**: balançam na direção do vento com o perfil `arvore` quando o vento do céu está ligado
   (`wind` do desenho); em dia limpo continuam paradas como antes, para não obrigar repintura.
 - **Pétalas e folhas**: derivam para onde o vento sopra, cada uma com sua turbulência e o balanço de

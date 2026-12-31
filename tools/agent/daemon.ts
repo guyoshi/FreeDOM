@@ -20,7 +20,7 @@ const state:State={ready:false};
 let bootMs:number|undefined;
 const errors:string[]=[];
 type MouseButton='left'|'right'|'middle';
-interface Locator{count():Promise<number>;first():Locator;click(opts?:{timeout?:number}):Promise<void>}
+interface Locator{count():Promise<number>;first():Locator;click(opts?:{timeout?:number;force?:boolean}):Promise<void>}
 interface Page{
   goto(url:string,opts?:{waitUntil?:string;timeout?:number}):Promise<unknown>;
   evaluate<R>(fn:()=>R|Promise<R>):Promise<R>;
@@ -189,6 +189,7 @@ async function condition(cond:string):Promise<boolean>{
     if(c==='dialog')return seen('dialog[open]');
     if(c==='no-dialog')return !seen('dialog[open]');
     if(c.startsWith('text:'))return (document.body.innerText||'').includes(c.slice(5));
+    if(c.startsWith('notext:'))return !(document.body.innerText||'').includes(c.slice(7));
     if(c.startsWith('sel:'))return seen(c.slice(4));
     if(c.startsWith('log>=')){
       const n=Number(c.slice(5));
@@ -361,7 +362,12 @@ function serve(){
             const loc=await pick();
             if(!loc)return reply(res,404,{ok:false,error:{code:'NOT_FOUND',message:`Nenhum botão ou texto "${text}" na tela.`}});
             try{await loc.click({timeout:5000});}
-            catch(e){return reply(res,409,{ok:false,error:{code:'NOT_FOUND',message:`Achei "${text}" mas não deu para clicar: ${e instanceof Error?e.message:String(e)}`.slice(0,300)}});}
+            catch{
+              /* Botão animando (título, cascata): o clique normal espera ele parar e desiste.
+                 Com --force o Playwright clica no lugar do botão sem esperar a animação acabar. */
+              try{await loc.click({timeout:5000,force:true});}
+              catch(e){return reply(res,409,{ok:false,error:{code:'NOT_FOUND',message:`Achei "${text}" mas não deu para clicar: ${e instanceof Error?e.message:String(e)}`.slice(0,300)}});}
+            }
             recordAction({type:'click',text});
             return reply(res,200,{ok:true,action:'click',text});
           }

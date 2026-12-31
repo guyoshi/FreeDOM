@@ -61,7 +61,7 @@ Sessão de jogo (Chromium isolado, sem tocar nos saves do jogador)
       Roda do mouse (dy negativo aproxima o zoom).
   agent tap x,y [--id <id>]
       Toque de tela (precisa de sessão com --touch; sem isso, vira clique).
-  agent wait --for ready|title|playing|dialog|no-dialog|text:<trecho>|sel:<css>|log>=N [--timeout ms] [--id <id>]
+  agent wait --for ready|title|playing|dialog|no-dialog|text:<trecho>|notext:<trecho>|sel:<css>|log>=N [--timeout ms] [--id <id>]
       Espera uma condição de verdade (não um tempo fixo); estourou o tempo, sai com TIMEOUT.
   agent key <tecla> --down | --up [--id <id>]
       Segura ou solta uma tecla (para andar em modo de teste, entre um step e outro).
@@ -426,7 +426,7 @@ async function tapAgent(words:string[],p:Parsed){
 
 async function waitAgent(p:Parsed){
   const cond=p.values.get('for');
-  if(!cond)throw new CliError('USAGE','Diga o que esperar: --for ready|title|playing|dialog|no-dialog|text:<trecho>|sel:<css>|log>=N');
+  if(!cond)throw new CliError('USAGE','Diga o que esperar: --for ready|title|playing|dialog|no-dialog|text:<trecho>|notext:<trecho>|sel:<css>|log>=N');
   const timeout=Number(p.values.get('timeout')??15000);
   if(!Number.isFinite(timeout)||timeout<0)throw new CliError('USAGE','--timeout em milissegundos.');
   const s=await resolveSession(p.values.get('id'));

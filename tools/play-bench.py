@@ -85,12 +85,12 @@ def main():
         # ficam por cima e o clique de tela ficava esperando até estourar o tempo. A introdução
         # (corte) sai com um clique na camada dela, que é quem escuta o "Pular".
         press="""() => {
-            const main = document.querySelector('.title-btn.main');
-            if (main) { main.click(); return 'novo jogo'; }
-            const intro = document.querySelector('.intro-layer');
-            if (intro) { intro.click(); return 'pular introducao'; }
             const skip = [...document.querySelectorAll('button')].find(x => (x.textContent||'').includes('Pular'));
             if (skip) { skip.click(); return 'pular'; }
+            const main = document.querySelector('.title-btn.main');
+            if (main && !window.__benchStarted) { window.__benchStarted = true; main.click(); return 'novo jogo'; }
+            const intro = document.querySelector('.intro-layer');
+            if (intro) { intro.click(); return 'pular introducao'; }
             return ''; }"""
         deadline=time.time()+90
         while time.time()<deadline:
