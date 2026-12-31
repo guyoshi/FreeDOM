@@ -8,13 +8,17 @@ export class World {
   private state: WorldState;
   private blocked: Set<string>;
   private collision: Collision;
-  constructor(project: unknown, saved?: unknown) {
-    validateProject(project);
-    this.project = structuredClone(project);
-    this.blocked = new Set(project.scene.blocked.map(key));
-    this.collision = collisionOf(project);
-    this.state = {schemaVersion:1,projectId:project.id,sceneId:project.scene.id,tick:0,entities:structuredClone(project.scene.entities)};
-    if (saved !== undefined) this.restore(saved);
+  constructor(project: unknown, saved?: unknown, options?: {validated?: boolean}) {
+    if (!options?.validated) validateProject(project);
+    /* No copy of the whole project: the map layers (ground, water, props) are read only and stay
+     * shared, and the world keeps its own of what moves (blocked cells, entities). Copying the
+     * whole project here cost hundreds of milliseconds every time a map was rebuilt. */
+    const p = project as Project;
+    this.project = {...p, scene: {...p.scene, blocked: p.scene.blocked.map(b=>({x:b.x,y:b.y})), entities: p.scene.entities.map(e=>({...e}))}};
+    this.blocked = new Set(p.scene.blocked.map(key));
+    this.collision = collisionOf(this.project);
+    this.state = {schemaVersion:1,projectId:p.id,sceneId:p.scene.id,tick:0,entities:structuredClone(p.scene.entities)};
+    if (saved !== undefined) this.restore(saved, options?.validated === true);
   }
   snapshot(): WorldState { return structuredClone(this.state); }
   /** The tick and the entities as they are, read only: no copy. For whoever only looks (the
@@ -51,14 +55,16 @@ export class World {
     this.state=next;
     return events;
   }
-  private restore(saved: unknown) {
+  private restore(saved: unknown, validated = false) {
     if (!saved || typeof saved!=='object') throw Error('Invalid save');
     const s = saved as WorldState;
     if (s.schemaVersion!==1 || s.projectId!==this.project.id || s.sceneId!==this.project.scene.id || !Number.isSafeInteger(s.tick) || s.tick<0 || !Array.isArray(s.entities)) throw Error('Incompatible save');
     const original = this.project.scene.entities.map(e=>e.id).sort();
     const restored = s.entities.map(e=>e?.id).sort();
     if (JSON.stringify(original)!==JSON.stringify(restored)) throw Error('Save entity IDs differ');
-    validateProject({...this.project,scene:{...this.project.scene,entities:s.entities}});
+    /* A save coming from outside is checked whole; a snapshot taken by the game itself is not
+     * validated again (that check of the entire project is what froze the map rebuild). */
+    if (!validated) validateProject({...this.project,scene:{...this.project.scene,entities:s.entities}});
     this.state=structuredClone(s);
   }
 }

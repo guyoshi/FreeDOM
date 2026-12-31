@@ -28,7 +28,7 @@ import type {DailyWorld} from './daily.ts';
 import type {Resident} from './residents.ts';
 import type {Agent,SimSave,Sites} from './simulation.ts';
 import type {SimEvent} from './simulation.ts';
-import {enteredRegions,key,validPoint} from './model.ts';
+import {enteredRegions,key,validPoint,validateProject} from './model.ts';
 import type {Project,Scene,Point} from './model.ts';
 import type {Rules} from './rules.ts';
 import {collisionOf} from './collision.ts';
@@ -403,11 +403,13 @@ export class Game{
     });
   }
   private playable=new Map<string,{sign:string;scene:Scene}>();
+  /** O projeto já foi conferido uma vez (ver `build`). */
+  private projectChecked=false;
   /** A map as it is now: what events changed, plus what its tagged art can be used for. */
   /** The simulation state as it is, read only and without a copy: the game asks for it many times
    *  every tick (who is here, what is ordered, what is resting), and a full copy per question
    *  was the most expensive thing it did. Whoever needs to keep or change it uses `sim.state()`. */
-  private get view(){
+  private get stateView(){
     const s=this.sim;
     return {world:{tick:s.tickNow,entities:s.entities},agents:s.agentsView,orders:s.ordersView,cooldowns:s.cooldownsView};
   }
@@ -601,7 +603,10 @@ export class Game{
     remapItemCounts(a.inventory,aliases);if(a.locked)remapItemCounts(a.locked,aliases);
   }
   private build(mapId:string,saved?:unknown,arrival?:Point){const view=this.view(mapId,arrival),homes=this.addHomes(mapId,view),data=saved===undefined?undefined:this.reconcile(mapId,saved,false);
-    const sim=new Simulation(view,this.rules,data,this.stock(mapId),this.sites(mapId));
+    /* O projeto é conferido uma vez, na primeira montagem, e não a cada remontagem do mapa:
+       a conferência inteira custava mais de um segundo e travava a virada do dia. */
+    if(!this.projectChecked){validateProject(view);this.projectChecked=true;}
+    const sim=new Simulation(view,this.rules,data,this.stock(mapId),this.sites(mapId),{validated:true});
     sim.homes=homes;
     const open=()=>view.scene.weatherExposed!==false&&this.weather!=='clear';
     const rained=(i:Parameters<NonNullable<Simulation['halt']>>[0])=>i.kind==='interact'&&i.interaction.startsWith('receita')&&!i.objectId.startsWith('casa-')&&open();
@@ -1420,7 +1425,7 @@ export class Game{
   }
   /** How each character with a behaviour moves on this tick. */
   private behave(){
-    const state=this.view,map=this.map,collision=this.walls(map);
+    const state=this.stateView,map=this.map,collision=this.walls(map);
     const player=this.position,busy=new Set(state.orders.filter(o=>o.status==='queued'||o.status==='active').map(o=>o.assignee??o.input.agentId));
     const cells=new Map(state.world.entities.map(e=>[e.id,{x:e.x,y:e.y}]));
     const values=this.pageValues();
@@ -1774,7 +1779,7 @@ export class Game{
   interact():Interaction{
     const me=this.position,f=delta[this.facing];
     const around=[f,...Object.values(delta).filter(d=>d!==f),{x:-1,y:-1},{x:1,y:-1},{x:-1,y:1},{x:1,y:1}].map(d=>({x:me.x+d.x,y:me.y+d.y}));
-    const state=this.view;
+    const state=this.stateView;
     const values=this.pageValues();
     for(const cell of around){
       const other=state.world.entities.find(e=>e.id!==this.playerId&&key(e)===key(cell));
@@ -2820,7 +2825,7 @@ export class Game{
    * rubbish ashore; ordinary tidal debris already comes from the daily renewal system. */
   private wasteTick(events:GameEvent[]){
     const rules=this.project.settings?.waste;if(!rules)return;
-    const state=this.view,people=state.world.entities.filter(e=>!!state.agents[e.id]),present=new Set(people.map(e=>e.id));
+    const state=this.stateView,people=state.world.entities.filter(e=>!!state.agents[e.id]),present=new Set(people.map(e=>e.id));
     for(const e of people){
       const eating=!!this.sim.eating(e.id);
       if(eating&&!this.waste.eating[e.id])this.disposeWaste(e.id,e,'detritos:casca');
@@ -2854,7 +2859,7 @@ export class Game{
    * residents physically walk to its entrance and deliver the bag to the processing queue. */
   private haulWaste(){
     const rules=this.project.settings?.waste;if(!rules)return;
-    const state=this.view,open=(status:string)=>status==='active'||status==='queued';
+    const state=this.stateView,open=(status:string)=>status==='active'||status==='queued';
     for(const [id,count] of Object.entries(this.waste.bags)){
       if(!count)continue;
       const at=state.world.entities.find(e=>e.id===id);if(!at)continue;
@@ -4323,7 +4328,7 @@ export class Game{
   /** Apply reusable scenery replacements exactly once after completed orders. */
   private takeUsed(events:GameEvent[]){
     const done=new Set(events.flatMap(e=>e.type==='order.done'?[e.seq]:[]));if(!done.size)return;
-    const state=this.view,map=this.map,used:string[]=[],next:{agentId:string;objectId:string;interaction:string;priority:number;notBefore:number;after:number}[]=[];
+    const state=this.stateView,map=this.map,used:string[]=[],next:{agentId:string;objectId:string;interaction:string;priority:number;notBefore:number;after:number}[]=[];
     for(const o of state.orders){
       const input=o.input;if(!done.has(o.seq)||input.kind!=='interact'||!input.objectId.startsWith('tag-'))continue;
       const action=this.actionsAt(input.objectId).find(a=>a.id===input.interaction&&a.removes);
@@ -4578,7 +4583,7 @@ export class Game{
       const wear=this.sim.wearCounts(c.id);
       if(mend){const worn=Object.keys(wear);this.sim.mendTools(c.id,worn);touched+=worn.length;}
       else{
-        const agent=this.sim.agent(c.id);if(!agent)continue;
+        const agent=this.sim.agentState(c.id);if(!agent)continue;
         agent.wear??={};
         for(const item of Object.values(this.rules.tools??{}))
           if(agent.inventory[item]>0){agent.wear[item]=999999;touched++;}
@@ -4736,7 +4741,7 @@ export class Game{
     else if(what==='confianca')this.sim.bonusTrust(id,delta);
     else if(what==='bolsa')this.purses[id]=Math.max(0,(this.purses[id]??0)+delta);
     else if(what==='pontos'){
-      const agent=this.sim.agent(id);
+      const agent=this.sim.agentState(id);
       if(agent){agent.train??=newTraining();
         agent.train.points=Math.max(0,agent.train.points+delta);
         this.sim.setAgent(id,agent);}

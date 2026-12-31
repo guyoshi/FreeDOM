@@ -101,10 +101,15 @@ export class Simulation{
   /** Renewable prop harvest owned by the session; commit only after bag capacity is confirmed. */
   fruit?: (id:string,commit:boolean)=>{item:string;from:Point}[];
   private sites?:Sites;
-  constructor(project:unknown,rules:unknown,saved?:unknown,stock?:Stock,sites?:Sites){
+  constructor(project:unknown,rules:unknown,saved?:unknown,stock?:Stock,sites?:Sites,options?:{validated?:boolean}){
     this.stock=stock;this.sites=sites;
-    validateProject(project);
-    this.project=structuredClone(project);this.rules=rulesSchema.parse(rules);
+    if(!options?.validated)validateProject(project);
+    /* No copy of the whole map: the layers (ground, water, props) are read only and stay shared;
+     * this simulator keeps its own of what it moves (blocked cells, entities, objects). Cloning
+     * the project and checking it whole was what made rebuilding a map cost seconds. */
+    const p=project as Project;
+    this.project={...p,scene:{...p.scene,blocked:p.scene.blocked.map(b=>({x:b.x,y:b.y})),entities:p.scene.entities.map(e=>({...e})),objects:(p.scene.objects??[]).map(o=>({...o}))}};
+    this.rules=options?.validated?rules as Rules:rulesSchema.parse(rules);
     const s=this.project.scene;
     this.objects=new Map((s.objects??[]).map(o=>[o.id,o]));
     for(const o of this.objects.values())if(!this.type(o))throw Error('Unknown object type: '+o.type);
@@ -114,7 +119,7 @@ export class Simulation{
     this.blocked=blockedKeys(this.collision,s.width,s.height);
     const physical:Project={...this.project,scene:{...s,blocked:[...solid.values()]}};
     const data=saved===undefined?undefined:saveSchema.parse(migrateSave(saved));
-    this.world=new World(physical,data?.world);
+    this.world=new World(physical,data?.world,options);
     this.queue=new TaskQueue(structuredClone(data?.orders??[]),data?.nextSeq??1);
     for(const e of s.entities){
       const old=data?.agents[e.id];

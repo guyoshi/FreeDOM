@@ -3,6 +3,7 @@ import {key} from './model.ts';
 import {usesArtCollision} from './tags.ts';
 import {parseRef} from './tileset.ts';
 import {footprintCells} from './tileset-pack.ts';
+import type {PropDef} from './tileset-pack.ts';
 import {footBox,gridFoot} from './movement.ts';
 import type {Project,Scene,Point} from './model.ts';
 import type {TileProps} from './tileset.ts';
@@ -18,21 +19,37 @@ export function collisionOf(project:Project,scene:Scene=project.scene,solid:read
   const sets=new Map((project.tilesets??[]).map(t=>[t.id,t]));
   const props=(tileset:string,index:number):TileProps=>sets.get(tileset)?.tiles[String(index)]??{};
   const add=(i:number,p:TileProps)=>{masks[i]|=p.mask??0;edges[i]|=p.edges??0;if(p.tag==='slow')slow[i]=1;};
-  for(const layer of [scene.tiles,scene.details,scene.above])layer?.forEach((ref,i)=>{const r=parseRef(ref);if(r)add(i,props(r.tileset,r.index));});
+  /* Por célula, o mesmo desenho de chão aparece milhares de vezes: ler e procurar uma vez só,
+     pelo texto do pedaço, evita repetir a leitura em cada uma das ~37 mil casas do mapa. */
+  const tileProps=new Map<string,TileProps>();
+  for(const layer of [scene.tiles,scene.details,scene.above])layer?.forEach((ref,i)=>{
+    if(!ref)return;
+    let p=tileProps.get(ref);
+    if(p===undefined){const r=parseRef(ref);p=r?props(r.tileset,r.index):{};tileProps.set(ref,p);}
+    if(p.mask||p.edges||p.tag==='slow')add(i,p);
+  });
   // Pack content: blocking materials (water) and the footprint of solid objects.
   const packs=new Map((project.packs??[]).map(p=>[p.id,p]));
+  /* Material by its whole name, and prop by pack:prop: searching the list on every cell cost
+     most of the time spent building the collision of the map. */
+  const matter=new Map<string,{blocked?:boolean;fresh?:boolean;slow?:boolean;tide?:string}>();
+  const shapes=new Map<string,PropDef>();
+  for(const pack of project.packs??[]){
+    for(const m of pack.materials??[])matter.set(pack.id+':'+m.id,m);
+    for(const d of pack.props??[])shapes.set(pack.id+':'+d.id,d);
+  }
   // What is laid on top decides: a path over water is a crossing.
   for(let i=0;i<size;i++){
     const ref=scene.overlays?.[i]||scene.materials?.[i];if(!ref)continue;
-    const [pack,id]=ref.split(':'),m=packs.get(pack)?.materials.find(m=>m.id===id);if(m?.blocked)masks[i]=FULL;
+    const m=matter.get(ref);if(m?.blocked)masks[i]=FULL;
     // A tidal passage (mangrove ford) closes when the sea comes in, and opens again at low tide.
     if(m?.tide==='low'&&(options.tide??0)>=TIDE_CLOSED)masks[i]=FULL;
     // Bare ground such as mud holds the feet; whatever is laid over it is firm.
     if(m?.slow&&!scene.overlays?.[i])slow[i]=1;
   }
   // The first strip of sea along the beach: feet may go in (slowly); nothing is ever built or left there.
-  const boards=new Uint8Array(size),wade=new Uint8Array(size),sea=(i:number)=>{if(scene.overlays?.[i])return false;const [pack,id]=(scene.materials?.[i]??'').split(':'),m=packs.get(pack)?.materials.find(m=>m.id===id);return !!m?.blocked&&!m.fresh;};
-  const dry=(i:number)=>{const ref=scene.overlays?.[i]||scene.materials?.[i];if(!ref)return false;const [pack,id]=ref.split(':');return !packs.get(pack)?.materials.find(m=>m.id===id)?.blocked;};
+  const boards=new Uint8Array(size),wade=new Uint8Array(size),sea=(i:number)=>{if(scene.overlays?.[i])return false;const m=matter.get(scene.materials?.[i]??'');return !!m?.blocked&&!m.fresh;};
+  const dry=(i:number)=>{const ref=scene.overlays?.[i]||scene.materials?.[i];if(!ref)return false;return !matter.get(ref)?.blocked;};
   for(let i=0;i<size;i++)if(sea(i)){
     const x=i%width,y=Math.floor(i/width);
     if([[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>x+dx>=0&&y+dy>=0&&x+dx<width&&y+dy<height&&dry((y+dy)*width+x+dx))){wade[i]=1;slow[i]=1;}
@@ -44,7 +61,7 @@ export function collisionOf(project:Project,scene:Scene=project.scene,solid:read
   // Object collision: defined on the prop, inherited by the map. Base = lower half only, so you walk behind it.
   const BASE=0xff00;
   for(const p of scene.packProps??[]){
-    const def=packs.get(p.pack)?.props.find(d=>d.id===p.prop);if(!def)continue;
+    const def=shapes.get(p.pack+':'+p.prop);if(!def)continue;
     const mode=def.collision??(def.ground||def.solid===false?'none':'base');
     if(def.walk){const left=p.x-Math.floor(def.footprint.w/2),top=p.y-def.h+1;
       for(let y=top+def.walk.y;y<top+def.walk.y+def.walk.h;y++)for(let x=left+def.walk.x;x<left+def.walk.x+def.walk.w;x++)if(x>=0&&y>=0&&x<width&&y<height)boards[y*width+x]=1;}
