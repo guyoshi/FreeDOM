@@ -2,7 +2,7 @@
  * the Studio and the player share exactly the same result. */
 import {materialTile,neighbourMask,underlay} from '../core/tileset-pack.ts';
 import type {Project,Scene} from '../core/model.ts';
-import {outlines,nestingOrder,freeEnds,curveSamples,terrainBlendAlpha,TERRAIN_BLEND_REACH} from '../core/organic-border.ts';
+import {outlines,nestingOrder,freeEnds,curveSamples} from '../core/organic-border.ts';
 import {waterGlint,waterCaustic} from '../core/noise.ts';
 import {causticsStrength,seaRulesOf,seaLookNow} from '../core/sea.ts';
 import {isSandRef,waterDistances,wetSandAlpha,wetSandStrength,tideNow,tidePeriodMs} from '../core/wet-sand.ts';
@@ -43,14 +43,14 @@ function rimStrokes(g:CanvasRenderingContext2D,reach:number,steps:number,target:
   }
   g.globalAlpha=1;
 }
-/** Soft rim of a curved shape: its own texture fading out past the outline.
- *  The short rim (0.66 cell) is for the shore and for overlays like paths, where
- *  the edge has to stay readable; inner terrains use the long centred blend.
- *  Swamp soils ask for a wider blend (material.blend, Fase E): callers scale
- *  reach and steps, same shape of curve. */
-function feather(g:CanvasRenderingContext2D,fill:CanvasPattern,t:number,reachCells=.66,target?:(d:number)=>number,steps=9){
+/** Soft rim of a curved shape: its own texture fading out past the outline, 0.66 cell and 9 steps
+ *  as approved in the creator's review of 31/12. Swamp soils ask for a wider rim (material.blend,
+ *  Fase E): callers scale reach and steps, same shape of curve — kept short and cheap on purpose:
+ *  the long centred blend tried after this made the whole map read blurry and slowed chunk painting
+ *  so much that the title and the load showed the far layer (creator's note, 31/12/2026). */
+function feather(g:CanvasRenderingContext2D,fill:CanvasPattern,t:number,scale=1){
   g.strokeStyle=fill;
-  rimStrokes(g,reachCells*t,steps,target??(d=>.95*Math.pow(1-d/(reachCells*t),1.5)));
+  rimStrokes(g,.66*t*scale,Math.max(9,Math.round(9*scale)),d=>.95*Math.pow(1-d/(.66*t*scale),1.5));
 }
 /** Even number in 0..1 from a cell and a salt: keeps stones and cracks the same on every repaint. */
 const cellHash=(x:number,y:number,n:number)=>{const v=Math.sin(x*127.1+y*311.7+n*74.7)*43758.5453;return v-Math.floor(v);};
@@ -273,27 +273,9 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
       const shape=new Set(order.slice(level)),fill=patternOf(ref);if(!fill)return;
       const loops=outlines(W,H,(x,y)=>shape.has(grid[y*W+x]),curved.at);
       const soft=matOf(ref)?.material.soft!==false,blend=matOf(ref)?.material.blend??1;
-      /* Inner terrain melts into its neighbour over TERRAIN_BLEND_REACH cells on
-         EACH side of the outline, centred on the line: the fill is erased back
-         from the edge on a scratch layer, then the same texture is feathered
-         outwards. The two profiles are chosen so their sum is exactly
-         terrainBlendAlpha everywhere — half and half on the border itself, no
-         hard full-colour wall just inside it (the old one-sided rim is what made
-         the seam between the two grasses read as a line). The outermost shape
-         keeps the short rim: it borders the water, where foam marks the shore. */
-      if(level>0&&soft){
-        const layer=scratchCanvas(11,w,h,k),x=layer.x,own=patternOf(ref,x);if(!own)return;
-        x.save();traceLoops(x,loops,t);x.fillStyle=own;x.fill();
-        x.globalCompositeOperation='destination-out';x.strokeStyle='#000';
-        rimStrokes(x,TERRAIN_BLEND_REACH*blend*t,Math.max(30,Math.round(30*blend)),d=>{const a=terrainBlendAlpha(-d/(t*blend));return a/(1-a);});
-        x.restore();
-        g.drawImage(layer.c,0,0,w,h);
-        g.save();traceLoops(g,loops,t);
-        feather(g,fill,t,TERRAIN_BLEND_REACH*blend,d=>terrainBlendAlpha(-d/(t*blend)),Math.max(30,Math.round(30*blend)));
-        g.restore();
-        return;
-      }
-      g.save();traceLoops(g,loops,t);if(soft)feather(g,fill,t,.66*blend,undefined,Math.max(9,Math.round(9*blend)));
+      /* Short soft rim (see feather): every inner terrain keeps its texture crisp inside and
+         only its own edge melts into what lies under it. */
+      g.save();traceLoops(g,loops,t);if(soft)feather(g,fill,t,blend);
       if(level===0&&sea&&(!project.settings?.shoreArt||project.settings.shoreArt.foam)){foam(loops);traceLoops(g,loops,t);}
       g.fillStyle=fill;g.fill();g.restore();
     });
