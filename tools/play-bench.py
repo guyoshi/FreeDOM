@@ -102,14 +102,26 @@ def main():
         if not tap(".title-btn.main"):
           page.evaluate("() => { const m = document.querySelector('.title-btn.main'); if (m) m.click(); }")
         page.wait_for_timeout(6000)
+        open_js="() => typeof window.freedomPerf === 'function' && (window.freedomPerf().worldListings||0) > 0"
         deadline=time.time()+80
         while time.time()<deadline:
-          # O jogo está aberto quando os contadores aparecem: é a introdução quem os segura.
-          if page.evaluate("() => typeof window.freedomPerf === 'function'"):break
+          # Contadores existem já na introdução: o jogo só está aberto quando o mundo começa a ser
+          # entregue à tela (worldListings > 0), que é o que a medição precisa.
+          if page.evaluate(open_js):break
           if not tap('button:has-text("Pular")'):
             page.evaluate("() => { const i = document.querySelector('.intro-layer'); if (i) i.click(); }")
           page.wait_for_timeout(1200)
-        page.wait_for_function("() => typeof window.freedomPerf === 'function'",timeout=60000)
+        try:
+          page.wait_for_function(open_js,timeout=90000)
+        except Exception as e:
+          state=page.evaluate("""() => ({title: !!document.querySelector('.title-screen'),
+            intro: !!document.querySelector('.intro-layer'),
+            loading: !!document.querySelector('.game-loading'),
+            buttons: [...document.querySelectorAll('button')].map(b => (b.textContent||'').trim().slice(0, 24)).slice(0, 14),
+            perf: typeof window.freedomPerf === 'function' ? {worldListings: window.freedomPerf().worldListings,
+              draws: window.freedomPerf().draws} : null})""")
+          print('ESTADO DA TELA:', json.dumps(state, ensure_ascii=False), flush=True)
+          raise
         page.wait_for_timeout(2500)
       before=page.evaluate("() => window.freedomPerf ? window.freedomPerf() : null")
       keys=[k.strip() for k in a.hold.split(",") if k.strip()]
