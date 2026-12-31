@@ -1494,6 +1494,11 @@ export class Game{
       try{this.sim.order({kind:'interact',agentId:a.id,objectId:crop.p.id,interaction:action,priority:40},undefined,true);}catch{/* not now */}
     }
   }
+  /** Rubbish left on the ground near a resident sours their mood: one piece already shows. */
+  private litterMood(at:Point){
+    const near=(this.map.packProps??[]).filter(p=>p.id.startsWith('trash-')&&Math.max(Math.abs(p.x-at.x),Math.abs(p.y-at.y))<=4).length;
+    return -Math.min(75,near*25);
+  }
   /** Each one's mood after this turn: causes come and go, and it shows when it changes. */
   private feelings(w:DailyWorld,open:readonly {status:string;progress:number;assignee?:string;input:{agentId?:string}}[]){
     const daily=this.daily!,exposed=w.map.weatherExposed!==false;
@@ -1509,7 +1514,7 @@ export class Game{
         talent:working&&!!this.sim.talents[a.id]&&this.sim.doing.get(a.id)===this.sim.talents[a.id],
         wet:working&&exposed&&w.weather!=='clear',storm:w.weather==='storm',sheltered,byFire:daily.atFire(a.id),rain:rules.mood?.rain??-50,
         heatSun:exposed&&this.sim.heatExposed.has(a.id)&&!sheltered,
-        heat:rules.mood?.heat??(this.likesOf(a.id)?.climate==='calor'?50:this.likesOf(a.id)?.climate==='frio'?-75:-25),alone:this.aloneFor(a.id,next,w.actors.length),sad:this.isSad(a.id),decor:this.homeDecor(a.id),market:marketMood(this.marketStocked(),states.mkt_day===String(w.day))});
+        heat:rules.mood?.heat??(this.likesOf(a.id)?.climate==='calor'?50:this.likesOf(a.id)?.climate==='frio'?-75:-25),alone:this.aloneFor(a.id,next,w.actors.length),sad:this.isSad(a.id),decor:this.homeDecor(a.id),market:marketMood(this.marketStocked(),states.mkt_day===String(w.day)),litter:this.litterMood(a.cell)});
       for(const [k,v] of Object.entries(next))if(states[k]!==v)this.sim.setState(a.id,k,v);
       this.sim.moodShift.set(a.id,{shift:mood.shift,causes:mood.causes});
       const value=this.sim.moodNow(a.id),before=this.moods.get(a.id),says=rules.mood?.says??{};
