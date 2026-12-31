@@ -43,7 +43,7 @@ type Deps={root:HTMLElement;host:BuildHost;people:()=>BuildPerson[];anchor:(id:s
   /** Closes other HUD screens and releases the picked character. */
   clear:()=>void;error:(e:unknown)=>void;scale:()=>number;
   /** Whether the button of an action is being held. */
-  held?:(action:string)=>boolean};
+  held?:(action:string)=>boolean;discover?:()=>string|undefined};
 const CATEGORIES=[['casas','Edifícios'],['producao','Produção'],['fabricacao','Fabricação'],['estruturas','Cercas e caminhos'],['decoracao','Decoração']] as const;
 /** Room in the detail panel; a longer list of materials just wraps. */
 const MATERIAL_SLOTS=6;
@@ -93,6 +93,7 @@ export function createBuildUi(d:Deps){
     s.setAttribute('style',`background-image:url(${a.src});background-size:${a.columns/w*100}% ${a.rows/h*100}%;background-position:${at(a.x,a.columns-w)}% ${at(a.y,a.rows-h)}%${w===h?'':`;width:auto;aspect-ratio:${w}/${h}`}`);return s;};
   const openMenu=()=>{d.clear();mode='menu';notice='';drawn='';
     // Open on a tab that has something to build.
+    const wanted=d.discover?.(),suggested=host.buildings().find(b=>b.id===wanted);if(suggested){tab=suggested.category;selected='b:'+suggested.id;}
     if(!entries(tab).length)tab=CATEGORIES.find(([id])=>entries(id).length)?.[0]??tab;
     render();};
   const choose=(b:Building)=>{chosen=b.id;const o=host.origin();if(o&&(cursor.x<=0||cursor.x>=o.width))cursor={x:Math.floor(o.width/2),y:Math.floor(o.height/2)};mode='placing';notice='';drawn='';render();};
@@ -136,7 +137,7 @@ export function createBuildUi(d:Deps){
     const slots=[...e.cost].sort((a,b)=>a.item.localeCompare(b.item)).map(c=>{const have=owned(c.item,e),slot=div('bh-mat'+(have<c.count?' lack':''),art(c.item),span('bh-amount',`${have}/${c.count}`));
       slot.title=`${host.item(c.item).name}: você tem ${have}, precisa de ${c.count}`;slot.setAttribute('aria-label',slot.title);return slot;});
     while(slots.length<MATERIAL_SLOTS)slots.push(div('bh-mat empty'));
-    const go=button('bh-start','Construir',e.go,'Construir');
+    const go=button('bh-start'+(e.key==='b:'+d.discover?.()?' gh-discovery':''),'Construir',e.go,'Construir');
     return [div('bh-preview',e.picture(true)),div('bh-info',span('bh-title',e.name),div('bh-facts',...e.facts)),
       div('bh-buy',div('bh-mats',...slots),e.paidNow&&missing(e)?off(go):go)];
   };
@@ -151,7 +152,7 @@ export function createBuildUi(d:Deps){
       for(const tile of tiles)tile.classList.toggle('on',tile.dataset.key===selected);
     };
     const tiles:HTMLButtonElement[]=list.map(e=>{
-      const tile=button('bh-card'+(e.key===selected?' on':'')+(missing(e)?' lack':''),e.name,()=>{
+      const tile=button('bh-card'+(e.key===selected?' on':'')+(missing(e)?' lack':'')+(e.key==='b:'+d.discover?.()?' gh-discovery':''),e.name,()=>{
         select(e);
         // On a controller A on the tile builds; with a mouse, the first click only shows it.
         if(document.body.dataset.device==='pad'&&!(e.paidNow&&missing(e)))e.go();
@@ -204,7 +205,7 @@ export function createBuildUi(d:Deps){
     layer.dataset.mode=mode;
     if(mode==='none'){if(drawn){drawn='';panels.replaceChildren();}return;}
     const b=def();
-    const state=JSON.stringify([mode,tab,chosen,piece,cursor.y<(host.origin()?.height??0)*.45,assigning,picked,notice,mode==='placing'&&b?host.check(b.id,corner(b)):'',host.paused?.(),mode==='assign'?d.people().map(p=>[p.id,p.activity,p.progress,p.bag,p.inventory]):0,mode==='menu'?entries(tab).map(e=>e.cost.map(c=>owned(c.item,e))):0]);
+    const state=JSON.stringify([mode,tab,chosen,piece,cursor.y<(host.origin()?.height??0)*.45,assigning,picked,notice,mode==='placing'&&b?host.check(b.id,corner(b)):'',host.paused?.(),mode==='assign'?d.people().map(p=>[p.id,p.activity,p.progress,p.bag,p.inventory]):0,mode==='menu'?[d.discover?.(),entries(tab).map(e=>e.cost.map(c=>owned(c.item,e)))]:0]);
     if(state===drawn)return;drawn=state;
     const active=document.activeElement as HTMLElement|null,key=active&&panels.contains(active)?active.dataset.key??active.getAttribute('aria-label'):'';
     panels.replaceChildren(...(mode==='menu'?menu():mode==='placing'?placing():mode==='piece'?laying():assign()));
