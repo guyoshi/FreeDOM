@@ -81,6 +81,17 @@ test('lines nobody catalogues, and recipes nobody opens, show up as problems',()
   assert.deepEqual(report.problems.filter(p=>p.kind==='wired').map(p=>p.where),['receita chegada-ana']);
 });
 
+test('the same sentence in two mouths is named; the player answer is the same for everybody',()=>{
+  const twin:CatalogWorld=structuredClone(world);
+  (twin.project!.daily!.talks as any[])[1]={id:'oi-bob',kind:'loose',who:'bob',ask:'Oi!',answers:[]};
+  (twin.project!.daily!.talks as any[])[3]={id:'pergunta',kind:'loose',who:'ana',ask:'Sobre {eu}?',answers:[{text:'Sim.',effect:'none',reply:'Boa.'}]};
+  (twin.project!.daily!.talks as any[]).push({id:'pergunta-bob',kind:'loose',who:'bob',ask:'Outra coisa?',answers:[{text:'Sim.',effect:'none',reply:'Outra.'}]});
+  const report=checkDialogueCatalog(twin,catalog([situation('talk.loose')]));
+  const repeated=report.problems.filter(p=>p.kind==='repeat').map(p=>p.detail);
+  assert.equal(repeated.length,1,repeated.join('\n'));
+  assert.match(repeated[0],/a mesma frase em ana, bob: "oi!"/);
+});
+
 test('a declared state the texts do not back up is named, and lines without a trigger too',()=>{
   const report=checkDialogueCatalog(world,catalog([
     situation('prometida',{inGame:false,state:'planned'}),

@@ -83,7 +83,7 @@ export type CatalogWorld={project?:{characters?:readonly{id:string;expressions?:
 export type CatalogRoutine={wakeSays?:readonly string[];rainSays?:string;checks?:string;
   quirks?:{first?:string;hungry?:string;content?:{says?:readonly string[]};upset?:{says?:readonly string[]}};
   mood?:{says?:Record<string,string>};periods?:readonly{activities:readonly{says?:readonly string[]}[]}[]};
-export type ProblemKind='catalog'|'situation'|'gap'|'text'|'state'|'wired'|'orphan';
+export type ProblemKind='catalog'|'situation'|'gap'|'text'|'repeat'|'state'|'wired'|'orphan';
 export type DialogueProblem={kind:ProblemKind;where:string;detail:string};
 /** One text found in the project, with where it came from. */
 export type FoundLine={text:string;where:string};
@@ -220,10 +220,26 @@ export function checkDialogueCatalog(world:CatalogWorld,catalogInput:unknown):Di
     rows.push({id:s.id,what:s.what,trigger:s.trigger,unit:s.unit,requires:s.requires,min:s.min,declared:s.state,measured,inGame:s.inGame,
       residents:counts,generic,applicable,gaps,lines:total});
     for(const p of textProblems(world,s,items))problems.push(p);
+    // The same sentence in two mouths: reacting to the same situation is each one's own words.
+    // Only what the resident says counts: the player's answers are the same for everybody.
+    if(applicable.length>1){
+      const said=new Map<string,string[]>();
+      for(const r of applicable)for(const text of spokenBy(world,s.source,r)){
+        const key=text.trim().toLowerCase();if(!key)continue;
+        const who=said.get(key)??[];if(!who.includes(r))who.push(r);said.set(key,who);
+      }
+      for(const [text,who] of said)if(who.length>1)complain('repeat',s.id,`a mesma frase em ${who.join(', ')}: "${text}"`);
+    }
   }
   return finish(world,catalog,residents,rows,problems);
 }
 
+/** What one resident himself says in a situation: a tree's question and its replies, never the player's answers. */
+function spokenBy(world:CatalogWorld,src:LineSource,who:string):string[]{
+  const found=foundOf(world,src,who);
+  if(src.where==='talk')return found.trees.flatMap(t=>[t.ask,...t.answers.flatMap(a=>[a.reply].flat())]);
+  return found.lines.map(l=>l.text);
+}
 /** Length, allowed variables and item pictures of one situation's lines. */
 function textProblems(world:CatalogWorld,s:Situation,items:Set<string>):DialogueProblem[]{
   const out:DialogueProblem[]=[];
@@ -315,8 +331,8 @@ export function renderDialogueReport(coverage:DialogueCoverage):string{
     const who=r.gaps.map(w=>w==='(qualquer morador)'?'o total da ilha':`${w} (${r.residents[w]??0})`).join(', ');
     out.push(`- \`${r.id}\` — ${r.what.replace(/\.$/,'')}: falta em ${who}. Mínimo: ${r.min} ${unit(r)}.`);
   }
-  const order:ProblemKind[]=['catalog','situation','gap','text','state','wired','orphan'];
-  const titles:Record<string,string>={catalog:'O próprio catálogo',gap:'Lacunas',text:'Textos',state:'Estado declarado x medido',wired:'Falas sem gatilho',orphan:'Falas fora do catálogo'};
+  const order:ProblemKind[]=['catalog','situation','gap','text','repeat','state','wired','orphan'];
+  const titles:Record<string,string>={catalog:'O próprio catálogo',gap:'Lacunas',text:'Textos',repeat:'A mesma frase em dois moradores',state:'Estado declarado x medido',wired:'Falas sem gatilho',orphan:'Falas fora do catálogo'};
   out.push('','## Problemas','');
   if(!problems.length)out.push('Nenhum.');
   for(const kind of order){

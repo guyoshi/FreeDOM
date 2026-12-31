@@ -76,6 +76,9 @@ variables and the real state of each situation.
 - **The other way round too**: a conversation tree, a routine slot, a present
   or a recipe with lines that no situation claims is reported as an orphan;
   a recipe nobody opens is reported as lines without a trigger.
+- **The same sentence in two mouths** is reported: only what the resident
+  himself says counts (a tree's question and its replies), never the player's
+  answers, which are the same for everybody.
 
 Commands:
 
