@@ -155,3 +155,34 @@ pomar passando.
 Falta da OT-02: a assinatura JSON de ~5.700 caracteres montada a cada quadro (o maior item que
 resta dessa família), a lista de coisas entregue à tela ~30 vezes por segundo (map-stage.world
 reconciliando todos os itens) e o pintor 2D (`drawScene`) refeito ~27 vezes por segundo.
+
+### OT-02 · segundo pedaço: assinatura do quadro, lista da tela e configurações (31/12/2026)
+
+- **A assinatura do quadro** (o que decide se o chão da cena precisa ser pintado de novo) era
+  escrita como texto JSON — ~5.700 caracteres montados a cada quadro, dezenas de vezes por
+  segundo. Agora é um **resumo** de 64 bits (`packages/core/digest.ts`): percorre o mesmo valor
+  uma vez e mistura números e letras em dois hashes de 32 bits, sem escrever texto nenhum.
+  Mesmo critério de antes (igual → não repinta; diferente → repinta); números contam até o
+  milésimo, que é o limite do que um mapa em pixels mostra.
+- **A lista entregue à tela** (`mapStage.world`, ~30 vezes/s com ~350 itens): cada sprite agora
+  guarda o que já lhe foi dito (`told`) e os setters (origem, posição, tamanho, rotação, flip,
+  profundidade, alfa, visível, tinta) só rodam quando o valor muda. O brilho/contorno
+  (`light`) deixou de perguntar a qualidade a cada item: a qualidade é lida uma vez por lista.
+  Novo contador `perf.spritesTouched` diz quantos sprites realmente mudaram.
+- **As configurações do jogador** (`playerPrefs()`): cada chamada lia e decodificava o texto do
+  navegador (`JSON.parse` + validação + 11 chaves). Com `light()` perguntando por item por
+  lista, isso era ~11 mil decodificações por segundo. Agora a resposta é guardada enquanto o
+  texto guardado é o mesmo (outra aba mudando é vista); `setPlayerPrefs` limpa o guardado.
+
+Medido no mesmo cenário (parado, 1080p, 10 s, placa real), três execuções:
+
+| Medida | Antes | Depois (3 execuções) |
+|---|---:|---:|
+| Caracteres de assinatura por quadro | 5.700 | **14,7–14,8** |
+| Sprites tocados por lista (de ~350 itens) | 350 (todos) | **43 · 65 · 94** |
+| Quadros por segundo | 43,8 · 57,8 | 51,8 · 56,6 · 51,5 |
+| Quadro mediano / p95 | 16,7 ms / 17–50 ms | 16,7 ms / 17–33 ms |
+
+Andando (`--hold ArrowRight`): 55,3 quadros por segundo, p95 33,3 ms, 129 sprites tocados de
+169 por lista (a câmera andando muda mais coisas, como se espera). Testes: `npm test` 422/422 e
+os da ilha de caminhada, suprimento, terreno e água passando.
