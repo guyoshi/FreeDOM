@@ -9,6 +9,8 @@ export type WorkCounts={
   worldListings:number;worldItems:number;marksListed:number;
   /** Things on screen whose sprite really had to be moved or reshaped (the rest was already so). */
   spritesTouched:number;
+  /** Ground props looked at when the scene is painted (the ones in view, not the whole map). */
+  propsScanned:number;
   /** Ground pieces painted, only their water painted again, how many are kept and their bytes. */
   groundPainted:number;groundWaterPainted:number;groundKept:number;groundBytes:number;groundPeakBytes:number;
   /** Copies of the simulation state taken. */
@@ -20,7 +22,7 @@ export type WorkCounts={
 };
 /** One plain object: a counter costs one addition, never a lookup by name. */
 export const perf:WorkCounts={draws:0,repaints:0,signatureChars:0,charactersListed:0,
-  worldListings:0,worldItems:0,marksListed:0,spritesTouched:0,
+  worldListings:0,worldItems:0,marksListed:0,spritesTouched:0,propsScanned:0,
   groundPainted:0,groundWaterPainted:0,groundKept:0,groundBytes:0,groundPeakBytes:0,
   simCopies:0,treesScanned:0,fruitSlots:0,pathCalls:0,pathCells:0};
 /** A copy for whoever reads it (the browser page, the tests, the benchmark). */

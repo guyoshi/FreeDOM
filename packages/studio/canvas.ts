@@ -15,6 +15,7 @@ import {drawGround} from '../runtime-phaser/pack-ground.ts';
 import {groundView,drawGroundFar,warmGround} from '../runtime-phaser/ground-cache.ts';
 import type {View} from '../runtime-phaser/ground-cache.ts';
 import {paintItem,forgetItems} from '../runtime-phaser/world-items.ts';
+import {perf} from '../core/perf.ts';
 import {setMediaGame} from '../runtime-phaser/game-media.ts';
 import {useGameItems} from '../core/fish-sprite.ts';
 import {lampFlicker} from '../core/lighting.ts';
@@ -341,6 +342,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     }});
   }
   for(const p of nearProps){
+    perf.propsScanned++;
     const def=defOf(p);if(!def||def.ground||!seen(p.x,p.y))continue;
     if(def.over&&!listed)over.push(()=>drawPackProp(p));else standing.push({y:(p.y+1)*t,draw(){
       // A building turns see-through while someone is behind it.

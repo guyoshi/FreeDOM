@@ -9,14 +9,20 @@ export function propArt(project:Project,ref:string|undefined){
   const t=pack.tileSize;
   return {src:image.src,def,box:[def.x*t,def.y*t,def.w*t,def.h*t] as const};
 }
-/** A copy of the map for drawing and listening, with each campfire swapped for its state. */
+/** A copy of the map for drawing and listening, with each campfire swapped for its state.
+ *  When every fire already shows the picture of its state, the map comes back as it is: no new
+ *  list of props to build, and the index of what is in view stays good. */
 export function dressFires(map:Scene,project:Project,state:(x:number,y:number)=>'off'|'embers'|'lit'):Scene{
   const rules=project.settings?.campfire;
   if(!rules||!map.packProps?.some(p=>rules.props.includes(p.pack+':'+p.prop)))return map;
-  return {...map,packProps:map.packProps.map(p=>{
+  let changed=false;
+  const packProps=map.packProps.map(p=>{
     if(!rules.props.includes(p.pack+':'+p.prop))return p;
-    const [pack,prop]=rules[state(p.x,p.y)].split(':');return {...p,pack,prop};
-  })};
+    const [pack,prop]=rules[state(p.x,p.y)].split(':');
+    if(p.pack===pack&&p.prop===prop)return p;
+    changed=true;return {...p,pack,prop};
+  });
+  return changed?{...map,packProps}:map;
 }
 export type Sheet={image:HTMLImageElement;box:readonly [number,number,number,number];frames:number;fps:number};
 export type RodArt={rod:Record<'up'|'down'|'left'|'right',{sheet:Sheet;tip:readonly [number,number];grip:readonly [number,number]}>;float:Sheet;bite:Sheet};
@@ -35,9 +41,11 @@ export function rodArt(project:Project,load:(src:string)=>HTMLImageElement):()=>
 /** Draws what was just used (a picked bush) in the stage it has grown back to. */
 export function dressRegrow(map:Scene,project:Project,recovery:(placement:string)=>number):Scene{
   const rules=project.settings?.regrow;if(!rules?.length||!map.packProps)return map;
+  // One look-up for the rules, not one search per prop of the island on every frame.
+  const ready=new Map(rules.map(r=>[r.ready,r]));
   let changed=false;
   const packProps=map.packProps.map(p=>{
-    const rule=rules.find(r=>r.ready===p.pack+':'+p.prop),left=rule?recovery(p.id):0;
+    const rule=ready.get(p.pack+':'+p.prop),left=rule?recovery(p.id):0;
     if(!rule||!left)return p;
     changed=true;
     const [pack,prop]=rule.stages[Math.min(rule.stages.length-1,Math.floor((1-left)*rule.stages.length))].split(':');

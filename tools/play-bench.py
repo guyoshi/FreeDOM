@@ -98,7 +98,7 @@ def main():
         "screen":{"viewport":[1920,1080],"devicePixelRatio":a.dpr},"bootSeconds":round(booted,2),"projectFile":read,
         "frames":{k:(round(v,2) if isinstance(v,float) else v) for k,v in frames.items()},
         "perSecond":{name:rate(before,after,name,s) for name in ["draws","repaints","signatureChars","charactersListed",
-          "worldListings","worldItems","marksListed","spritesTouched","groundPainted","groundWaterPainted","simCopies",
+          "worldListings","worldItems","marksListed","spritesTouched","propsScanned","groundPainted","groundWaterPainted","simCopies",
           "treesScanned","fruitSlots","pathCalls","pathCells"]},
         "perDraw":{"signatureChars":round((after["signatureChars"]-before["signatureChars"])/draws,1),
           "characters":round((after["charactersListed"]-before["charactersListed"])/draws,1)},
