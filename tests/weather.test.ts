@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {weatherAt,cloudyAt,MIN_WEATHER_HOURS,heatwaveAt,heatFishing,meteorShowerDay,METEOR_COLORS,METEOR_DEFAULTS,HEAT_ENERGY,HEAT_WORK} from '../packages/core/weather.ts';
+import {weatherAt,cloudyAt,MIN_WEATHER_HOURS,heatwaveAt,heatFishing,meteorShowerDay,rainbowAfterRain,RAINBOW_CHANCE,METEOR_COLORS,METEOR_DEFAULTS,HEAT_ENERGY,HEAT_WORK} from '../packages/core/weather.ts';
 
 const rules={periodHours:3,day:{rain:40,storm:20},night:{rain:40,storm:20}};
 
@@ -91,4 +91,12 @@ test('meteor shower: rare, repeated draw, only once there are enough residents',
   assert.equal(METEOR_COLORS.reduce((n,c)=>n+c.weight,0),100);
   assert.ok(METEOR_COLORS[0].weight>METEOR_COLORS[METEOR_COLORS.length-1].weight);
   assert.equal(new Set(METEOR_COLORS.map(c=>c.color)).size,6);
+});
+test('rainbow after rain: about one rain ending in three, same answer every time',()=>{
+  assert.equal(RAINBOW_CHANCE,33);
+  assert.equal(rainbowAfterRain('ilha',5),rainbowAfterRain('ilha',5));
+  let hits=0;for(let day=1;day<=300;day++)if(rainbowAfterRain('ilha',day))hits++;
+  assert.ok(hits>70&&hits<130,`hits ${hits}`);
+  assert.equal(rainbowAfterRain('ilha',3,100),true);
+  assert.equal(rainbowAfterRain('ilha',3,0),false);
 });

@@ -54,6 +54,8 @@ export type MapStage={
   haze(on:boolean,light?:boolean):void;
   /** Falling stars of the shower (chuva de estrelas), across the whole view. */
   meteors(on:boolean):void;
+  /** A rainbow arc after a daytime rain; it fades by itself after a few seconds. */
+  rainbow(on:boolean):void;
   flash(strength:number):void;
   shake(strength:number,ms?:number):void;
   /** Outlines the listed things; what leaves the list goes back to normal. */
@@ -304,6 +306,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     },
     flash(strength){if(scene&&!game.scene.getScene('sky'))game.scene.add('sky',sky,true);sky.flash(strength);},
     meteors(on){if(!scene||(!on&&!game.scene.getScene('sky')))return;if(!game.scene.getScene('sky'))game.scene.add('sky',sky,true);sky.meteorsOn(on);},
+    rainbow(on){if(!scene||(!on&&!game.scene.getScene('sky')))return;if(!game.scene.getScene('sky'))game.scene.add('sky',sky,true);sky.rainbow(on);},
     shake(strength,ms=600){scene?.cameras.main.shake(ms,strength);},
     highlight(rules){
       const next=JSON.stringify(rules);if(!scene||next===highlighted||game.renderer.type!==Phaser.WEBGL)return;

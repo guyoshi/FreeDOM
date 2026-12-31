@@ -94,11 +94,13 @@ export class SkyScene extends Phaser.Scene{
   private meteorGfx?:Phaser.GameObjects.Graphics;
   private meteors:{x:number;y:number;vx:number;vy:number;len:number;size:number;color:number;life:number;max:number}[]=[];
   private meteorSpawn=0;
+  private rainbowGfx?:Phaser.GameObjects.Graphics;
   constructor(){super('sky');}
   create(){
     const art=(key:string,w:number,h:number,draw:(g:CanvasRenderingContext2D)=>void)=>{const c=this.textures.createCanvas(key,w,h)!;draw(c.context);c.refresh();};
     art('rain-drop',8,28,g=>{g.strokeStyle='#bed7ff';g.lineWidth=1.8;g.beginPath();g.moveTo(6,1);g.lineTo(2,27);g.stroke();});
     this.meteorGfx=this.add.graphics().setDepth(1).setBlendMode(Phaser.BlendModes.ADD);
+    this.rainbowGfx=this.add.graphics().setDepth(1).setVisible(false);
     this.dark=this.add.rectangle(0,0,10,10,0x131b30,0).setOrigin(0,0);
     const across={onEmit:()=>Math.random()*this.scale.width*1.15};
     this.drops=this.add.particles(0,0,'rain-drop',{x:across,y:-30,speedY:{min:750,max:1150},speedX:{min:-170,max:-120},
@@ -113,6 +115,16 @@ export class SkyScene extends Phaser.Scene{
   haze(on:boolean,still=false,light=false){this.cloud.target=on?1:0;this.cloud.still=still;this.cloud.light=light;}
   /* Falling stars: on/off, a capped pool, varied colours and an occasional big bright one. */
   meteorsOn(on:boolean){this.meteorOn=on;if(!on){this.meteors.length=0;this.meteorGfx?.clear();}}
+  /* A rainbow after a daytime rain: a screen arc that glows softly and fades on its own after a few seconds. */
+  rainbow(on:boolean){
+    const g=this.rainbowGfx;if(!g)return;
+    this.tweens.killTweensOf(g);
+    if(!on){g.setAlpha(0).setVisible(false);return;}
+    const w=this.scale.width,h=this.scale.height,cx=w/2,cy=h*1.08,r=Math.min(w,h)*.6,bands=['#ff5a5a','#ff9a3c','#ffe24a','#5ad46a','#4aa8ff','#5f6dff','#b06cff'];
+    g.clear();g.setVisible(true).setAlpha(0);
+    bands.forEach((color,i)=>{g.lineStyle(r*.042,parseInt(color.slice(1),16),.6);g.beginPath();g.arc(cx,cy,r-i*r*.045,Math.PI,Math.PI*2,false);g.strokePath();});
+    this.tweens.chain({targets:g,tweens:[{alpha:.55,duration:900,ease:'Sine.easeOut'},{alpha:.55,duration:4000},{alpha:0,duration:1800,ease:'Sine.easeIn'}],onComplete:()=>g.setVisible(false).clear()});
+  }
   private spawnMeteor(){
     const sl=this.scale.height/720,big=Math.random()<.07,total=METEOR_COLORS.reduce((n,c)=>n+c.weight,0);
     let r=Math.random()*total,color=0xffffff;

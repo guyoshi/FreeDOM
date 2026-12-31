@@ -188,3 +188,24 @@ A chuva só aparece em **céu limpo e à noite**; chuva, nuvem ou dia cancelam. 
 - **Luz e moradores**: a noite fica um pouco mais fria durante o evento; quem está parado e sem tarefa
   olha para cima. Nada muda na coleta normal nem nas regras.
 
+## Arco-íris depois da chuva (aplicado)
+
+Depois de uma chuva de dia, em cerca de **1 fim de chuva em 3** (`RAINBOW_CHANCE=33`,
+`rainbowAfterRain` em `packages/core/weather.ts`, mesmo sorteio repetível do clima), a tela mostra um
+arco-íris: sete faixas coloridas em arco, desenhadas na tela Phaser (`SkyScene.rainbow`), que acendem
+devagar, ficam alguns segundos e somem. Só de dia e só ao terminar a chuva; nova chuva cancela.
+
+## Noite de lua cheia (aplicado)
+
+A lua cheia já era 1 noite em 8 (`fullMoon`, `packages/core/renewal.ts`) e já aparecia como 🌕 na data.
+Agora a noite ganha presença:
+
+- **Luar mais forte:** o céu da noite fica mais claro e mais azul (jogo, `skyNow`), e o brilho azul do
+  luar sobre o mapa (`moon` em `studio/canvas.ts`) fica cerca de 1,9× mais forte.
+- **Reflexo nos rios e lagos:** em `studio/particles.ts` (`drawWater`) as águas paradas dos rios e lagos
+  ganham brilhos de luar que ondulam devagar, como um reflexo.
+- **Ofertas da lua cheia (`core/shelf.ts`):** a peça rara da semana sai com **20% de desconto** nessa
+  noite, e uma oferta especial só de lua cheia aparece (ex.: a Semente noturna), configurada em
+  `economy.shop.shelf.fullMoon` (`items`, `price`, `from`). Ela só aparece quando o item existir no jogo.
+- A oferta extra semanal da lua cheia (mais uma peça da prateleira, marcada 🌕) já existia e continua.
+

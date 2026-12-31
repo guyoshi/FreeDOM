@@ -26,6 +26,8 @@ export type AirState={
   fireflies?:number;
   /** Falling-star shower (chuva de estrelas): a few stars ring the water in their own colour. */
   meteors?:boolean;
+  /** Full-moon night: a moonlight shimmer on the rivers and lakes. */
+  fullMoon?:boolean;
   water?:{foam?:Strip;ripples?:Strip;spot?:Strip};
   /** Where the fish are today, and which of them have rings on the water, how strong (0 to 1). */ spots?:readonly {x:number;y:number}[];rippling?:readonly {x:number;y:number}[];spotRipples?:number;
   /** Sheet of an animal named in the settings. */ sheet?:(ref:string)=>Strip|undefined;
@@ -560,7 +562,7 @@ function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof 
   }
   for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
     const sea=is(x,y,':agua');
-    if((!sea&&!is(x,y,':rio'))||taken.has(y*map.width+x)||map.overlays?.[y*map.width+x])continue;
+    if((!sea&&!is(x,y,':rio')&&!is(x,y,':lago')&&!is(x,y,':lagoa'))||taken.has(y*map.width+x)||map.overlays?.[y*map.width+x])continue;
     let shore=false;
     if(sea&&foam)for(const [dx,dy,turn] of [[0,-1,0],[0,1,Math.PI],[-1,0,-Math.PI/2],[1,0,Math.PI/2]] as const){
       if(!is(x+dx,y+dy,':areia'))continue;
@@ -588,6 +590,14 @@ function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof 
     if(!shore&&ripples&&hash(x,y,3)<.07){
       const beat=Math.floor(clock*6+hash(x,y)*24)%24;
       if(beat<FRAMES)stamp(ripples,beat,x+.5,y+.5,0);
+    }
+    // Full moon: rivers and lakes shimmer with moonlight, drifting like a reflection.
+    if(s.fullMoon&&s.dark&&(is(x,y,':rio')||is(x,y,':lago')||is(x,y,':lagoa'))&&hash(x,y,31)<.4){
+      const ph=clock*.55+hash(x,y,37)*6.3,sway=Math.sin(ph)*.18;
+      const cx=(x+.5+sway)*t,cy=(y+.5+Math.sin(ph*.7)*.1)*t;
+      pen.glow(cx,cy,t*(.5+.14*Math.sin(ph)),'#bcd6ff',.15+.07*Math.sin(ph*1.3));
+      const gl=(clock*1.1+hash(x,y,41))%1;
+      if(gl<.5)pen.glow(cx+t*(hash(x,y,43)-.5)*.5,cy-t*.1,t*(.14+.1*gl),'#eaf3ff',(1-gl*2)*.5);
     }
     // Rain rings the water; on a quiet day a fish stirs it now and then.
     const often=raining?.3:.012;

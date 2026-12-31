@@ -104,3 +104,7 @@ export function meteorShowerDay(seed:string,day:number,residents:number,rules?:M
   if(day<(r.from??1)||residents<r.minResidents)return false;
   return roll(`${seed}:meteor:${day}`)<r.chance;
 }
+
+/** After a daytime rain, a rainbow lingers on the screen now and then: one rain ending in three. */
+export const RAINBOW_CHANCE=33;
+export function rainbowAfterRain(seed:string,day:number,chance=RAINBOW_CHANCE){return roll(`${seed}:rainbow:${day}`)<chance;}
