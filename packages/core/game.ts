@@ -8,7 +8,7 @@ import {accepts,buy,newStore,sellRoom,sellToday,storeSchema,transfer,exchange,re
 import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
 import {actHouse,houseCatalog,readHouses,itemOf,newHouse,noHouses,HOUSE_PATH,buyHouseItem,dropHouse} from './houses.ts';
 import type {HouseAction,Houses} from './houses.ts';
-import {wasteSchema,noWaste,distance,isHomeBin,binKey,homeBinContent,installWaste,type Waste} from './waste.ts';
+import {wasteSchema,noWaste,distance,isHomeBin,binKey,homeBinContent,installWaste,wasteCategory,contentYield,type Waste} from './waste.ts';
 import {campProps,visitAsk,visitAsks,visitDue,visitOver,visitsSchema} from './visit.ts';
 import type {Visitors,Visits} from './visit.ts';
 import {areaCells,beside,baseOf,solidOf,buildSchema,recyclingSchema,doorOf,missingFor,withBuilds,BUILD_RATES,BUILD_SKILL} from './construction.ts';
@@ -2580,6 +2580,7 @@ export class Game{
       if(!accepts(store.inventory,this.inventorySlots(),bag))throw Error('Inventário cheio: falta lugar para o saco de lixo.');
       store.inventory[bag]=(store.inventory[bag]??0)+1;
       (home.binWaste??={})[at]=0;
+      delete this.waste.binContent[id+':'+at];
       this.remap();return;
     }
     // With a house of their own, the standing tent is packed into their bag
@@ -2610,9 +2611,11 @@ export class Game{
         const cell=binKey(s.x,s.y),count=homeBinContent(house,s.x,s.y);
         if(count>=capacity)continue;
         (house.binWaste??={})[cell]=count+1;
+        const hkey=home.id+':'+cell;this.addBinContent(hkey,kind??rules.litter[0]);
         if(count+1>=capacity&&!this.waste.bags[id]){
           // Full means one bag. Without a recycler the character keeps the bag.
           this.waste.bags[id]=1;house.binWaste[cell]=0;
+          const content=this.waste.binContent[hkey];if(content){this.waste.bagContent[id]=content;delete this.waste.binContent[hkey];}
         }
         this.remap();return;
       }
@@ -2623,8 +2626,10 @@ export class Game{
       const count=this.waste.bins[bin.id]??0;
       if(count>=capacity)continue;
       this.waste.bins[bin.id]=count+1;
+      this.addBinContent(bin.id,kind??rules.litter[0]);
       if(count+1>=capacity&&!this.waste.bags[id]){
         this.waste.bags[id]=1;this.waste.bins[bin.id]=0;
+        const content=this.waste.binContent[bin.id];if(content){this.waste.bagContent[id]=content;delete this.waste.binContent[bin.id];}
       }
       this.remap();return;
     }
@@ -2685,7 +2690,7 @@ export class Game{
         if(order&&open(order.status))continue;
         delete this.waste.routes[id];
         if(order?.status==='done'&&distance(at,doorOf(this.areaOf(centre)))<=3){
-          this.queueWaste(centre.id,rules.bag,count);
+          this.queueBag(centre.id,rules.bag,count,id);
           delete this.waste.bags[id];continue;
         }
       }
@@ -2695,7 +2700,7 @@ export class Game{
       if(!path)continue;
       const to=path.at(-1)??from;
       if(beside(area,from)){
-        this.queueWaste(centre.id,rules.bag,count);delete this.waste.bags[id];continue;
+        this.queueBag(centre.id,rules.bag,count,id);delete this.waste.bags[id];continue;
       }
       try{this.waste.routes[id]={site:centre.id,seq:this.sim.order({kind:'move',agentId:id,x:to.x,y:to.y,priority:55})};}
       catch{/* Carry the sealed bag until a route exists. */}
@@ -2724,16 +2729,27 @@ export class Game{
       if(job.progress<1)continue;
       // No room for what comes out: it waits, finished, until there is.
       // A warehouse with no room (or not built yet) leaves it in the inventory.
+      // The bag remembers what went into it: a recycling centre sorts it by content. A bag with no
+      // record (taken by the player, or from an older save) still gets the building's plain reward.
+      const bagItem=this.project.settings?.waste?.bag??'saco-lixo';
+      const content=item===bagItem&&job.bags?.length?job.bags[0]:undefined;
+      const yieldOf=content?contentYield(content,this.project.settings?.waste?.content):undefined;
+      const byContent=!!yieldOf&&(yieldOf.gives.length>0||yieldOf.money>0);
+      const gives=byContent?yieldOf!.gives:rule.gives,money=byContent?yieldOf!.money:(rule.money?.amount??0);
+      const currency=rule.money?.currency??this.project.economy?.currencies?.[0]?.id;
       const after={warehouse:{...store.warehouse},inventory:{...store.inventory}},room={warehouse:this.warehouseSlots(),inventory:this.inventorySlots()};
-      if(!rule.gives.every(g=>{const side=(['warehouse','inventory'] as const).find(x=>accepts(after[x],room[x],g.item));if(side)after[side][g.item]=(after[side][g.item]??0)+g.count;return !!side;}))continue;
+      if(!gives.every(g=>{const side=(['warehouse','inventory'] as const).find(x=>accepts(after[x],room[x],g.item));if(side)after[side][g.item]=(after[side][g.item]??0)+g.count;return !!side;}))continue;
       store.warehouse=after.warehouse;store.inventory=after.inventory;
-      if(rule.money)store.money[rule.money.currency]=(store.money[rule.money.currency]??0)+rule.money.amount;
+      if(money&&currency)store.money[currency]=(store.money[currency]??0)+money;
+      if(content&&job.bags?.length)job.bags.shift();
       job.progress=0;if(--job.queue[item]<=0)delete job.queue[item];
       if(!Object.keys(job.queue).length)delete this.recycling[site];
     }
   }
   private recycler(site:string){const b=this.builds.find(b=>b.id===site&&b.done);return b&&this.blueprint(b.building)?.recycle;}
   private queueWaste(site:string,item:string,count:number){const job=this.recycling[site]??={queue:{},progress:0};job.queue[item]=(job.queue[item]??0)+count;}
+  private addBinContent(key:string,ref:string){const cat=wasteCategory(ref),slot=this.waste.binContent[key]??={};slot[cat]=(slot[cat]??0)+1;}
+  private queueBag(site:string,bag:string,count:number,id:string){this.queueWaste(site,bag,count);const content=this.waste.bagContent[id];if(content&&Object.keys(content).length){const job=this.recycling[site]??={queue:{},progress:0};(job.bags??=[]).push(content);delete this.waste.bagContent[id];}}
   /** Whether a resident has anything to leave there. */
   hasWaste(site:string,agentId:string){const bag=this.sim.state().agents[agentId]?.inventory??{};return !!this.recycler(site)?.items.some(i=>!i.byHand&&bag[i.item]>0);}
   /** The recycling screen: what can go in, what is waiting and how far the current piece is. */

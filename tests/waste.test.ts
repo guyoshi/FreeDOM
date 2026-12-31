@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {isHomeBin,binKey,homeBinContent,wasteSchema,noWaste,installWaste} from '../packages/core/waste.ts';
+import {isHomeBin,binKey,homeBinContent,wasteSchema,noWaste,installWaste,wasteCategory,contentYield} from '../packages/core/waste.ts';
 import {actHouse,houseCatalog,noHouses,dropHouse} from '../packages/core/houses.ts';
 import type {Wallet} from '../packages/core/houses.ts';
 import {newGame} from './fixtures/island-game.ts';
@@ -51,4 +51,17 @@ test('waste pack only activates for a game with existing bins and rubbish art',(
   assert.equal(project.economy.items.some(x=>x.id==='saco-lixo'),true);
   installWaste(project,rules);
   assert.equal(project.settings?.houses?.items.filter(x=>x.id.startsWith('lixeira_')).length,8);
+});
+
+test('a bag knows what it is made of and sorts into fertiliser, fibre and coins',()=>{
+  assert.equal(wasteCategory('detritos:casca'),'organico');
+  assert.equal(wasteCategory('detritos:espinha'),'organico');
+  assert.equal(wasteCategory('detritos:papel'),'fibra');
+  assert.equal(wasteCategory('mare:garrafa'),'sucata');
+  assert.equal(wasteCategory('mare:lata'),'sucata');
+  assert.equal(wasteCategory('detritos:embalagem'),'resto');
+  // 5 organic → 3 fertiliser, 2 paper → 1 fibre, 3 packaging → 3 coins.
+  assert.deepEqual(contentYield({organico:5,fibra:2,resto:3}),{gives:[{item:'adubo',count:3},{item:'fibra',count:1}],money:3});
+  // A configured sorting is respected.
+  assert.deepEqual(contentYield({organico:4},{organico:{item:'adubo',per:4}}),{gives:[{item:'adubo',count:1}],money:0});
 });

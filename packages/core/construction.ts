@@ -54,7 +54,7 @@ export const buildSchema=z.strictObject({
   paid:z.boolean(),done:z.boolean()
 });
 /** What each recycling building still has to go through, by site. */
-export const recyclingSchema=z.record(z.string(),z.strictObject({queue:z.record(id,int.min(1).max(999999)),progress:z.number().min(0)}));
+export const recyclingSchema=z.record(z.string(),z.strictObject({queue:z.record(id,int.min(1).max(999999)),progress:z.number().min(0),bags:z.array(z.record(id,int.min(0).max(999))).max(64).optional()}));
 export type Recycling=z.infer<typeof recyclingSchema>;
 export type Build=z.infer<typeof buildSchema>;
 /** First builder 100%, second 70%, third 50%. */

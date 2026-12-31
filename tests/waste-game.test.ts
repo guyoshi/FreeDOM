@@ -71,3 +71,21 @@ test('a nearby outdoor bin fills, the resident holds the sealed bag, then walks 
   for(let i=0;i<900&&next.wasteView().bags[who];i++)next.tick();
   assert.equal(next.wasteView().bags[who]??0,0,'delivered bag after building a recycling centre');
 });
+
+test('a full bag remembers what went into it and the centre sorts it by content',()=>{
+  const w=make(),first=new Game(w.project,w.rules),who='npc-1';
+  const position=first.sim.state().world.entities.find(e=>e.id===who)!;
+  const snapshot=first.save(),mapId=w.project.scene.id;
+  snapshot.builds=[
+    {id:'bin-2',building:'lixeira',mapId,x:position.x+2,y:position.y+1,progress:1,total:1,paid:true,done:true},
+    {id:'recycler-2',building:'reciclagem',mapId,x:13,y:6,progress:1,total:1,paid:true,done:true}];
+  const g=new Game(w.project,w.rules,snapshot);
+  g.sim.manual.add(who);
+  const adubo=()=>(g.store?.warehouse['adubo']??0)+(g.store?.inventory['adubo']??0);
+  const before=adubo();
+  for(let n=0;n<5;n++){g.sim.changeItem(who,'berry',1);g.sim.eat(who,'berry',[{attribute:'food',delta:100}]);for(let i=0;i<35;i++)g.tick();}
+  // Five organic peels fill the bin → the bag carries organico:5 → 3 fertiliser (one per two).
+  for(let i=0;i<1500&&adubo()===before;i++)g.tick();
+  assert.equal(adubo()-before,3,'organic content sorted into fertiliser');
+});
+
