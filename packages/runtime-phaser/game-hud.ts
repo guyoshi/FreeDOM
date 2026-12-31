@@ -927,7 +927,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const queued=list.filter(p=>p.tasks?.length&&p.id!==ordering);
     queue.hidden=!queued.length||!!screen||!!giving||!!placing;queue.classList.toggle('ordering',!!ordering);
     queue.replaceChildren(...queued.map(p=>div('gh-queue-row',
-      button('gh-queue-face',p.name,()=>{host.select(p.id);render();},face(p,36)),span('gh-queue-name',p.name),
+      button('gh-queue-face','Ir até '+p.name,()=>{host.select(p.id);host.focus?.(p.id);render();},face(p,36)),span('gh-queue-name',p.name),
       div('gh-queue-balls',
         ...p.tasks!.map((t,i)=>div('gh-queue-task'+(i?'':' now')+(t.stuck&&!i?' stuck':''),
           span('gh-queue-art',t.item?itemArt(t.item):icon(t.glyph??'check',24,'var(--gk-good-dark)')),

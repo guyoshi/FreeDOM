@@ -3,7 +3,7 @@ import {perf} from './perf.ts';
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
 import {shelfOffers,weekOf} from './shelf.ts';
 import {advance,available,everythingOpen,milestoneStateSchema,newMilestones,onSale,type Goal,type MilestoneState} from './milestones.ts';
-import {cellsNear,felledSchema,happens,lies,pickCells,yields,fullMoon} from './renewal.ts';
+import {cellsNear,felledSchema,happens,installStarterDrops,lies,pickCells,pickSpreadCells,yields,fullMoon} from './renewal.ts';
 import type {Felled} from './renewal.ts';
 import {accepts,buy,newStore,sellRoom,sellToday,storeSchema,transfer,exchange,remapItemCounts} from './storage.ts';
 import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
@@ -208,7 +208,7 @@ export class Game{
     this.project=structuredClone(project);this.run=new RunLog(project.id);
     const prepared=structuredClone(rules);
     installWaste(this.project,prepared);
-    installTideDrops(this.project);
+    installTideDrops(this.project);installStarterDrops(this.project);
     this.rules=withTagRules(prepared);
     this.houses=noHouses(this.houseCatalog.stock);
     // A house has its own stove: what a fire cooks can be cooked indoors.
@@ -311,7 +311,7 @@ export class Game{
     this.lastHour=this.hour;
     this.run.record({day:this.day,hour:this.hour,tick:0,actor:'world',kind:saved?'run.loaded':'run.started',label:this.project.title,mapId:this.mapId,data:{player:this.playerId,residents:this.characters().map(c=>({id:c.id,name:c.name}))}});
     this.logActivities();
-    this.orchard.sync(this.allMaps().map(m=>this.changed(m)));this.supplyFruit();
+    this.orchard.sync(this.allMaps().map(m=>this.changed(m)));this.supplyFruit();if(!saved)this.renew(true);
   }
   /** Fog over parts of a map (settings.fog): each closed until enough newcomers join, then open for good. */
   fogClosed(mapId=this.mapId):FogArea[]{
@@ -2386,8 +2386,9 @@ export class Game{
   /** Turns one builder needs: the building's game hours at this game's day length. */
   private buildTurns(def:Building){const day=this.clock?.dayLengthMs??(this.project.routine??defaultRoutine).dayLengthMs;return Math.max(1,Math.round(def.hours/24*day/TICK_MS));}
   /** A new day: scenery taken long enough ago grows back and new pieces turn up. Never where
-   * something was built, paved, planted or left standing. */
-  private renew(){
+   * something was built, paved, planted or left standing. With `initial`, only the starter
+   * scatter of a new game: each drop rule seeds up to its `initial` lying around. */
+  private renew(initial=false){
     const rules=this.project.settings?.renewal;if(!rules)return;
     let changed=false;
     for(const raw of this.allMaps()){
@@ -2401,28 +2402,42 @@ export class Game{
       for(const b of this.builds)if(b.mapId===raw.id)for(const cell of areaCells(this.areaOf(b)))mark(cell);
       for(const cell of Object.keys(this.painted[raw.id]??{}))used.add(Number(cell));
       const walls=this.walls(map),open=(i:number)=>!used.has(i)&&walls.mask(i%width,Math.floor(i/width))===0,empty=(i:number)=>open(i)&&!loose.has(i);
-      if(this.regrowTrees(raw.id,map,open,empty,used))changed=true;
-      if(this.sprout(raw,map,empty,used))changed=true;
-      for(const rule of rules.regrow??[])for(const p of raw.packProps??[]){
+      if(!initial&&this.regrowTrees(raw.id,map,open,empty,used))changed=true;
+      if(!initial&&this.sprout(raw,map,empty,used))changed=true;
+      for(const rule of initial?[]:rules.regrow??[])for(const p of raw.packProps??[]){
         const id='tag-p-'+p.id,key=raw.id+'|'+p.id;
         if(!rule.props.includes(p.pack+':'+p.prop)||!c?.removed.includes(id))continue;
         const since=this.taken[key]??=this.changes.day;
         if(this.changes.day-since+1<rule.days||!empty(p.y*width+p.x))continue;
         c.removed=c.removed.filter(x=>x!==id);delete this.taken[key];used.add(p.y*width+p.x);changed=true;
       }
+      const addedNow=new Map<string,number>();
       for(const [n,rule] of (rules.drops??[]).entries()){
-        const [pack,prop]=rule.prop.split(':'),lying=(map.packProps??[]).filter(p=>p.pack===pack&&p.prop===prop).length;
-        const full=Math.min(rule.perDay,rule.max-lying);
-        // With plenty of the item already kept, fewer show up; none at the limit. With none kept, the full share comes back.
-        const plenty=rule.less?Math.max(0,((this.store?.inventory[rule.less.item]??0)+(this.store?.warehouse[rule.less.item]??0))/rule.less.at):0;
-        const count=rule.less?Math.ceil(full*Math.max(0,1-plenty)):full;
-        if(count<=0||!happens(this.project.id+':'+raw.id+':'+this.changes.day+':'+n,rule.chance))continue;
-        const month=this.date?.month;if(rule.months&&month&&!rule.months.includes(month))continue;
+        const [pack,prop]=rule.prop.split(':');
+        // Count again with what this same pass already laid: two rules for one prop share the max.
+        const lying=(map.packProps??[]).filter(p=>p.pack===pack&&p.prop===prop).length+(addedNow.get(rule.prop)??0);
+        // The guaranteed floor (and the starter scatter) ignore chance, months, stock and perDay:
+        // raw material for the first tools must always come back. Above the floor, the slow
+        // trickle applies, and plenty already kept slows it further.
+        const need=initial?(rule.initial??0)-lying:(rule.floor??0)-lying;
+        let count=Math.min(rule.max-lying,Math.max(0,need));
+        if(!initial&&count<Math.min(rule.perDay,rule.max-lying)){
+          const full=Math.min(rule.perDay,rule.max-lying);
+          const plenty=rule.less?Math.max(0,((this.store?.inventory[rule.less.item]??0)+(this.store?.warehouse[rule.less.item]??0))/rule.less.at):0;
+          const trickle=rule.less?Math.ceil(full*Math.max(0,1-plenty)):full;
+          const month=this.date?.month;
+          if(happens(this.project.id+':'+raw.id+':'+this.changes.day+':'+n,rule.chance)&&!(rule.months&&month&&!rule.months.includes(month)))
+            count=Math.max(count,trickle);
+        }
+        if(count<=0)continue;
         const beside=rule.near&&cellsNear((map.packProps??[]).filter(p=>rule.near!.props.includes(p.pack+':'+p.prop)),rule.near.radius,width,map.height);
-        const free:number[]=[];for(let i=0;i<width*map.height;i++)if((!beside||beside.has(i))&&lies(rule.on,map.materials?.[i])&&!map.overlays?.[i]&&empty(i))free.push(i);
-        const cells=pickCells(this.project.id+':'+raw.id+':'+this.changes.day+':'+n,free,count);if(!cells.length)continue;
+        // Never under closed fog: a piece nobody can reach must not count toward the floor.
+        const fogs=this.fogClosed(raw.id).map(f=>fogGrid(f,width,map.height));
+        const free:number[]=[];for(let i=0;i<width*map.height;i++)if((!beside||beside.has(i))&&lies(rule.on,map.materials?.[i])&&!map.overlays?.[i]&&empty(i)&&!fogs.some(f=>inFog(f,i%width,Math.floor(i/width))))free.push(i);
+        const cells=pickSpreadCells(this.project.id+':'+raw.id+':'+(initial?'start':this.changes.day)+':'+n,free,count,width);if(!cells.length)continue;
         const into=this.changes.maps[raw.id]??={off:[],removed:[],added:[],at:{}};into.addedProps??=[];
-        cells.forEach((i,k)=>{used.add(i);into.addedProps!.push({id:'drop-'+this.changes.day+'-'+n+'-'+k,pack,prop,x:i%width,y:Math.floor(i/width)});});
+        cells.forEach((i,k)=>{used.add(i);into.addedProps!.push({id:'drop-'+(initial?'start':this.changes.day)+'-'+n+'-'+k,pack,prop,x:i%width,y:Math.floor(i/width)});});
+        addedNow.set(rule.prop,(addedNow.get(rule.prop)??0)+cells.length);
         changed=true;
       }
     }

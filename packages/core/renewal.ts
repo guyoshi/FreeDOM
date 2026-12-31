@@ -11,12 +11,17 @@ export const renewalSchema=z.strictObject({
   regrow:z.array(z.strictObject({props:z.array(ref).min(1).max(32),days:z.number().int().min(1).max(60)})).max(16).optional(),
   /** New pieces each day on cells of this ground material, never more than `max` lying around. */
   drops:z.array(z.strictObject({prop:ref,on:ground,perDay:z.number().int().min(1).max(64),max:z.number().int().min(1).max(256),
+    /** Pieces scattered over the map when a new game starts, counting any the map already has. */
+    initial:z.number().int().min(0).max(256).optional(),
+    /** A guaranteed floor lying around: dawn tops it up even when chance, stock or perDay would not. */
+    floor:z.number().int().min(0).max(256).optional(),
     /** Percent of mornings on which any turns up; 100 when left out. */ chance:z.number().int().min(1).max(100).optional(),
     /** Only on cells this close to one of these pieces of scenery: cones under pines, shoots by the bamboo. */
     near:z.strictObject({props:z.array(ref).min(1).max(32),radius:z.number().int().min(1).max(8)}).optional(),
     /** Months of the project's calendar it turns up, from 1. */ months:z.array(z.number().int().min(1).max(24)).min(1).max(24).optional(),
     /** Fewer of these appear while the player already keeps plenty of `item`: with `at` or more in store, none. */
-    less:z.strictObject({item:z.string().min(1).max(80),at:z.number().int().min(1).max(100000)}).optional()})).max(64).optional(),
+    less:z.strictObject({item:z.string().min(1).max(80),at:z.number().int().min(1).max(100000)}).optional()})
+    .refine(d=>(d.floor??0)<=d.max&&(d.initial??0)<=d.max,{message:'initial/floor não passam do max'})).max(64).optional(),
   /** A felled tree of these kinds returns `days` later where it stood, or, if that spot was taken,
    * as a `young` one close by that is grown `youngDays` after. */
   trees:z.array(z.strictObject({props:z.array(ref).min(1).max(32),young:ref,days:z.number().int().min(1).max(60),youngDays:z.number().int().min(1).max(60),
@@ -56,4 +61,35 @@ export function pickCells(seed:string,free:readonly number[],count:number):numbe
   const stream=new Random(0,seed),pool=[...free],out:number[]=[];
   while(out.length<count&&pool.length){const i=stream.nextUint32()%pool.length;out.push(pool[i]);pool[i]=pool[pool.length-1];pool.pop();}
   return out;
+}
+/** Like pickCells, but pieces keep a little distance from each other when the ground allows:
+ * scattered over the island, not in a heap. Falls back to any free cell rather than fewer. */
+export function pickSpreadCells(seed:string,free:readonly number[],count:number,width:number,gap=3):number[]{
+  const order=pickCells(seed,free,free.length),out:number[]=[];
+  for(const i of order){
+    if(out.length>=count)break;
+    const x=i%width,y=Math.floor(i/width);
+    if(out.every(j=>Math.max(Math.abs(j%width-x),Math.abs(Math.floor(j/width)-y))>gap))out.push(i);
+  }
+  for(const i of order){if(out.length>=count)break;if(!out.includes(i))out.push(i);}
+  return out;
+}
+/** Starter raw material for a project that already drops loose wood and pebbles on its beach:
+ * plenty scattered over the island at the start, a slower trickle after, and a floor that
+ * always comes back so the first tools can never be locked away. Installed in memory, like
+ * the tide finds, so an older project file gains it without being rewritten; a rule that
+ * already says its own initial/floor is left alone. */
+export function installStarterDrops(project:{packs?:{id:string;materials?:{id:string;blocked?:boolean}[];props?:{id:string}[]}[];settings?:{renewal?:Renewal}}):void{
+  const drops=project.settings?.renewal?.drops;if(!drops?.length)return;
+  const land=(project.packs??[]).flatMap(p=>(p.materials??[])
+    .filter(m=>!m.blocked&&/(grama|terra|floresta|areia|chao|grass|dirt|forest|sand)/.test(m.id)&&!/(caminho|path|agua|water|rio|mar|lago)/.test(m.id))
+    .map(m=>p.id+':'+m.id));
+  const wanted:[string,string,number][]=[['galho','madeira',42],['seixo','pedra',42]];
+  for(const [prop,item,initial] of wanted){
+    const rule=drops.find(d=>d.prop.endsWith(':'+prop));
+    if(!rule||rule.initial!==undefined||rule.floor!==undefined)continue;
+    rule.initial=initial;rule.floor=12;rule.perDay=Math.min(rule.perDay,3);rule.max=Math.max(rule.max,48);
+    rule.less??={item,at:60};
+    if(land.length)rule.on=[...new Set([...(Array.isArray(rule.on)?rule.on:[rule.on]),...land])].slice(0,20);
+  }
 }
