@@ -110,7 +110,7 @@ export class SkyScene extends Phaser.Scene{
   /* The ambient bolt drawn in view (about one clap in three): screen space,
      near where the player is looking, felling nothing. */
   private boltGfx?:Phaser.GameObjects.Graphics;
-  private boltAt:{x:number;age:number}|undefined;
+  private boltAt:{fraction:number;age:number}|undefined;
   private rainbowGfx?:Phaser.GameObjects.Graphics;
   constructor(){super('sky');}
   create(){
@@ -146,7 +146,7 @@ export class SkyScene extends Phaser.Scene{
      fewer stars and no extra flash where they touch. */
   meteorsOn(on:boolean,reduced=false){this.meteorOn=on;this.meteorReduced=reduced;}
   /** Draw one ambient bolt falling in view at `x` (a fraction of the width). */
-  bolt(x:number){this.boltAt={x:Math.max(.05,Math.min(.95,x))*this.scale.width,age:0};}
+  bolt(x:number){this.boltAt={fraction:Math.max(.05,Math.min(.95,x)),age:0};}
   /* A rainbow after a daytime rain: a screen arc that glows softly and fades on its own after a few seconds. */
   rainbow(on:boolean){
     const g=this.rainbowGfx;if(!g)return;
@@ -245,7 +245,7 @@ export class SkyScene extends Phaser.Scene{
     const h=this.scale.height,unit=h/13.5,groundY=h*.8;
     const flicker=Math.floor(age/70),fade=age<300?1:1-(age-300)/(life-300);
     if(age<400&&flicker%3!==2){
-      const points=boltPoints(this.boltAt.x,groundY,unit,flicker);
+      const points=boltPoints(this.boltAt.fraction*this.scale.width,groundY,unit,flicker);
       const stroke=(width:number,color:number,alpha:number)=>{
         g.lineStyle(width,color,alpha);g.beginPath();
         points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.strokePath();};
@@ -256,7 +256,7 @@ export class SkyScene extends Phaser.Scene{
         g.lineBetween(ax+side*unit*.7,ay+unit*.45,ax+side*unit*(1+.3*Math.sin(i+flicker)),ay+unit*1.2);}
       for(const [px,py] of points){g.fillStyle(0x9fbcff,.16*fade);g.fillCircle(px,py,unit*.8);}
     }
-    g.fillStyle(0xdfe8ff,.35*fade*(1-age/life));g.fillCircle(this.boltAt.x,groundY,unit*2.4);
+    g.fillStyle(0xdfe8ff,.35*fade*(1-age/life));g.fillCircle(this.boltAt.fraction*this.scale.width,groundY,unit*2.4);
   }
   private drift(ms:number){
     const c=this.cloud,{veil}=this;if(!veil||(!c.target&&!c.now))return;
