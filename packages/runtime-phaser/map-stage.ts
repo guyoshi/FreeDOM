@@ -175,7 +175,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
   /* GradientMap ramps: shadows take the mood colour, highlights stay warm/bright.
      Alpha is low, so this tints by brightness instead of repainting the art. */
   const ramps:Record<string,[number,number,number][]>={
-    night:[[0x0a1230,0,0],[0x2a3a6e,.35,.45],[0x8fa3cc,.7,.75],[0xffe2b0,1,1]],
+    night:[[0x060a16,0,0],[0x182238,.35,.45],[0x74829e,.7,.75],[0xffe2b0,1,1]],
     dusk:[[0x2a1a3a,0,0],[0x7a4a5e,.35,.45],[0xe8a56d,.7,.75],[0xfff0c8,1,1]],
     heat:[[0x4a3a1a,0,0],[0xa88a4a,.35,.45],[0xf2d98a,.7,.75],[0xfffbe8,1,1]]};
   /* A bevel normal from the sprite's own alpha, for the one-resident test:

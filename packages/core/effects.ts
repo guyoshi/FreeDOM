@@ -60,7 +60,7 @@ export function parseEffect(value:unknown):EffectStep{
 export function effectPresets(){
  return [
  {id:'fx-clear',steps:[{action:'fx.clear'}]},
- {id:'fx-night',steps:[{action:'fx.clear'},{action:'lighting.ambient',color:'#455477'},{action:'lighting.point',lightId:'lantern',x:320,y:220,radius:180,color:'#ffd28b',intensity:1.6},{action:'filter.set',filter:'vignette',strength:.45}]},
+ {id:'fx-night',steps:[{action:'fx.clear'},{action:'lighting.ambient',color:'#2a3247'},{action:'lighting.point',lightId:'lantern',x:320,y:220,radius:180,color:'#ffd28b',intensity:1.6},{action:'filter.set',filter:'vignette',strength:.45}]},
  {id:'fx-rain',steps:[{action:'fx.clear'},{action:'lighting.ambient',color:'#a5b8ca'},{action:'weather.set',weather:'rain',intensity:.65},{action:'filter.set',filter:'vignette',strength:.25}]},
  {id:'fx-tempestade',steps:[{action:'fx.clear'},{action:'lighting.ambient',color:'#5a6a86'},{action:'weather.set',weather:'rain',intensity:.9},{action:'filter.set',filter:'vignette',strength:.4},{action:'weather.lightning',minSeconds:18,maxSeconds:40}]},
  {id:'fx-snow',steps:[{action:'fx.clear'},{action:'weather.set',weather:'snow',intensity:.55}]},

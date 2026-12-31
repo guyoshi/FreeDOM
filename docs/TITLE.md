@@ -20,7 +20,8 @@ nunca salvam, envelhecem, recebem ordem nem mexem no jogo atrás.
 
 A ilhazinha vive um dia comprimido em ciclo de 96 segundos: dia claro, uma
 chuva curta com nuvens e anéis na água, **trinta segundos de entardecer**,
-noite limpa e amanhecer. À noite as luminárias acendem com fade (arte acesa
+noite limpa e amanhecer — a mesma noite do jogo: bem escura e só levemente
+azul. À noite as luminárias acendem com fade (arte acesa
 em crossfade e poça de luz crescendo junto). Os vagalumes verdes só saem
 depois que o entardecer termina e a noite fecha de verdade — nunca junto
 com as luminárias no começo do escurecer — sobre a grama e só sem chuva,

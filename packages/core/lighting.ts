@@ -1,12 +1,15 @@
 /** Deterministic presentation clock and grid-ray shadow geometry; no renderer dependencies. */
 export type Vec={x:number;y:number};
 const wrap=(n:number,m:number)=>((n%m)+m)%m;
-const stops:[number,string][]=[[0,'#102660'],[5,'#22387c'],[7,'#e8b58c'],[10,'#ffffff'],[15.5,'#ffffff'],[17.5,'#ffd9ae'],[18.75,'#f6a56d'],[19.75,'#e8835a'],[21,'#263d82'],[24,'#102660']];
+/* Night is properly dark and only slightly blue: a slate near-black at
+ * midnight, never the bright saturated blue it used to be. Lamps, fires and
+ * fireflies carry the readability; the ambient does not. */
+const stops:[number,string][]=[[0,'#111826'],[5,'#1a2338'],[7,'#e8b58c'],[10,'#ffffff'],[15.5,'#ffffff'],[17.5,'#ffd9ae'],[18.75,'#f6a56d'],[19.75,'#e8835a'],[21,'#1d273d'],[24,'#111826']];
 /** When the sun comes up and goes down; without it, the classic 6h and 19h. */
 export type SunHours={dawn?:number;dusk?:number};
 export function daylight(hour:number,sun?:SunHours):string{
  const h=wrap(hour,24),d=sun?.dawn,k=sun?.dusk;
- const set:[number,string][]|undefined=d===undefined||k===undefined?undefined:[[0,'#102660'],[d-.75,'#22387c'],[d+.75,'#e8b58c'],[d+3,'#ffffff'],[k-3.5,'#ffffff'],[k-1.75,'#ffd9ae'],[k-.75,'#f6a56d'],[k-.1,'#e8835a'],[k+.75,'#263d82'],[24,'#102660']];
+ const set:[number,string][]|undefined=d===undefined||k===undefined?undefined:[[0,'#111826'],[d-.75,'#1a2338'],[d+.75,'#e8b58c'],[d+3,'#ffffff'],[k-3.5,'#ffffff'],[k-1.75,'#ffd9ae'],[k-.75,'#f6a56d'],[k-.1,'#e8835a'],[k+.75,'#1d273d'],[24,'#111826']];
  const list=set??stops;let i=0;while(i<list.length-2&&h>=list[i+1][0])i++;
  const [a,c1]=list[i],[b,c2]=list[i+1],f=(h-a)/(b-a);
  const channels=[1,3,5].map(k=>Math.round(parseInt(c1.slice(k,k+2),16)*(1-f)+parseInt(c2.slice(k,k+2),16)*f).toString(16).padStart(2,'0'));

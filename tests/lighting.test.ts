@@ -8,6 +8,16 @@ import {validateRecipe} from '../packages/core/events.ts';
 test('day/night wraps and interpolates continuously',()=>{
  assert.equal(daylight(24),daylight(0));assert.equal(daylight(12),'#ffffff');assert.notEqual(daylight(6),daylight(5));assert.equal(advanceHour(23,2000,24000),1);
 });
+test('night is much darker and only slightly blue, in game and title alike',()=>{
+ const rgb=(c:string)=>[1,3,5].map(k=>parseInt(c.slice(k,k+2),16));
+ for(const hour of [0,2,5,21,23]){
+  const [r,g,b]=rgb(skyColor(hour,'clear'));
+  assert.ok(b<72&&r<40&&g<52,`hour ${hour} stays dark: ${skyColor(hour,'clear')}`);
+  assert.ok(b-r<32,`hour ${hour} is only slightly blue: ${skyColor(hour,'clear')}`);
+ }
+ assert.equal(skyColor(12,'clear'),'#ffffff','midday unchanged');
+ const dusk=rgb(skyColor(18.75,'clear'));assert.ok(dusk[0]>dusk[2],'sunset stays warm');
+});
 test('grid rays stop at exact obstacle edge, ignore cells beyond radius and support all directions',()=>{
  const g=new OccluderGrid(8,8,32,[{x:3,y:2},{x:1,y:2}]);const p={x:80,y:80};
  assert.equal(g.ray(p,0,100),16);assert.equal(g.ray(p,Math.PI,100),16);assert.equal(g.ray(p,Math.PI/2,100),100);assert.equal(g.ray(p,0,10),10);

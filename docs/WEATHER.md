@@ -88,7 +88,9 @@ ganha um grade (`lightGrade` em `packages/core/lighting.ts`, aplicado em
 - **Bloom seletivo fraco** à noite e no entardecer (limiar alto, só fogueira,
   lampião, vagalume e cogumelo brilhante ganham halo; de dia fica desligado
   pra pixel art continuar nítida);
-- **GradientMap** com rampa por hora: noite azulada nas sombras e quente nas
+- **GradientMap** com rampa por hora: noite bem escura, só levemente azul
+  nas sombras (a cor ambiente da noite é um quase-preto ardósia, sem o
+  clareamento rumo ao branco que o dia tem; vale no jogo e no título) e quente nas
   luzes, entardecer dourado, calor amarelo pálido, sempre com alpha baixo;
 - **Ondas de calor fracas**: o shader `heat` que já existia, força máxima
   0,16 no pico da tarde, desligado com movimento reduzido ou clima reduzido;

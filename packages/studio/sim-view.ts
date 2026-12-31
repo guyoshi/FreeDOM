@@ -613,8 +613,8 @@ export function simView(app:App):Node[]{
   const skyNow=()=>{
     const rules=doc.project.settings?.sky;if(!rules)return '';
     let target=rules.dayNight?skyColor(game!.hour,overcast(),rules,game!.heatwave):skyColor(12,overcast(),rules,game!.heatwave);
-    // Star-shower night: a breath cooler, so the falling stars read against the blue.
-    if(game!.meteorShower)target='#'+[1,3,5].map(k=>{const v=parseInt(target.slice(k,k+2),16),c=k===5?Math.min(255,v+22):k===3?Math.max(0,v-6):Math.max(0,v-10);return Math.round(c).toString(16).padStart(2,'0');}).join('');
+    // Star-shower night: a breath cooler, never bluer than the dark night norm.
+    if(game!.meteorShower)target='#'+[1,3,5].map(k=>{const v=parseInt(target.slice(k,k+2),16),c=k===5?Math.min(255,v+8):k===3?Math.max(0,v-2):Math.max(0,v-3);return Math.round(c).toString(16).padStart(2,'0');}).join('');
     const now=performance.now();
     if(!sky){sky=target;skyAt=now;}
     else if(now-skyAt>150){

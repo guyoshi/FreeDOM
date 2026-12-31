@@ -91,7 +91,7 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
       /* Moonlight sheen and star sparkle on the sea, top-down like the scene. */
       g.save();g.globalCompositeOperation='lighter';
       const sheen=g.createRadialGradient(W*.08,H*.92,0,W*.08,H*.92,W*.55);
-      sheen.addColorStop(0,`rgba(150,190,255,${.16*sky.stars})`);sheen.addColorStop(1,'rgba(150,190,255,0)');
+      sheen.addColorStop(0,`rgba(165,190,225,${.11*sky.stars})`);sheen.addColorStop(1,'rgba(165,190,225,0)');
       g.fillStyle=sheen;g.fillRect(0,0,W,H);
       for(let i=0;i<70;i++){const x=hash(i*13+4)*W*.42,y=H*.55+hash(i*17+9)*H*.45,
         tw=.35+.65*Math.abs(Math.sin(now/700+i*1.7));

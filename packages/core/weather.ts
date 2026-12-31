@@ -42,11 +42,14 @@ export function cloudyAt(seed:string,day:number,hour:number,rules:WeatherRules,s
   const hours=weatherPeriodHours(rules),period=Math.floor(hour/hours),{rain,storm,cloudy=0}=chancesFor(rules,isNight(period*hours),season),n=roll(seed+':'+day+':'+period);
   return n>=storm+rain&&n<storm+rain+cloudy;
 }
-const tints:Record<Sky,[number,number,number]>={clear:[1,1,1],cloudy:[.8,.83,.9],rain:[.74,.79,.88],storm:[.52,.57,.72]};
+const tints:Record<Sky,[number,number,number]>={clear:[1,1,1],cloudy:[.82,.84,.88],rain:[.76,.8,.86],storm:[.55,.58,.68]};
 /** Colour multiplied over the world for an hour and a weather. */
 export function skyColor(hour:number,weather:Sky='clear',sun?:SunHours,heat=false){
-  // Nights stay readable: every hour is lifted a little towards white.
-  const c='#'+[1,3,5].map(k=>{const v=parseInt(daylight(hour,sun).slice(k,k+2),16);return Math.round(v+(255-v)*.2).toString(16).padStart(2,'0');}).join(''),tint=tints[weather];
+  /* A gentle lift towards white by day and dusk, fading out as it gets
+   * dark: night stays night, much darker and only slightly blue. */
+  const raw=[1,3,5].map(k=>parseInt(daylight(hour,sun).slice(k,k+2),16));
+  const lift=.2*(raw[0]+raw[1]+raw[2])/(3*255);
+  const c='#'+raw.map(v=>Math.round(v+(255-v)*lift).toString(16).padStart(2,'0')).join(''),tint=tints[weather];
   const base=[1,3,5].map((k,i)=>parseInt(c.slice(k,k+2),16)*tint[i]);
   // Heat-wave sky: pale yellow, strongest early afternoon, gone by evening.
   // Only over a clear sky; rain and cloud already cancel the wave.
