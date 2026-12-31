@@ -42,6 +42,7 @@ export function settingsWindow(close:()=>void,redraw:()=>void,notice:string,keys
       choice('Luz de postes e fogo',yesNo,prefs.lamps,lamps=>setPlayerPrefs({lamps}))),
     div('gh-setcol',div('gh-sec','Jogo'),
       choice('Velocidade do texto',[['Lenta','slow'],['Normal','normal'],['Na hora','instant']] as [string,'slow'|'normal'|'instant'][],prefs.textSpeed,textSpeed=>setPlayerPrefs({textSpeed})),
+      choice('Dicas de descoberta',yesNo,prefs.discoveryHints,discoveryHints=>setPlayerPrefs({discoveryHints})),
       choice('Mostrar nomes',yesNo,prefs.showNames,showNames=>setPlayerPrefs({showNames})),
       choice('Tremor e flashes',yesNo,prefs.motion,motion=>setPlayerPrefs({motion})),
       choice('Partículas e clima',[['Todos','all'],['Reduzidos','reduced']] as [string,'all'|'reduced'][],prefs.weather,weather=>setPlayerPrefs({weather})),

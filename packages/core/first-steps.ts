@@ -15,7 +15,7 @@ export type FirstStepsRules=z.infer<typeof firstStepsSchema>;
 /** Sub-steps of discoveries that take more than one act: N05 bench built and
  * something made at it; N06 planted, watered (by hand or rain) and harvested
  * ripe; N08 growth discovered and the first house ready. */
-export const FIRST_STEP_PARTS=['bench','madeAtBench','cropPlant','cropWater','cropHarvest','houseSeen','houseDone'] as const;
+export const FIRST_STEP_PARTS=['bench','madeAtBench','cropPlant','cropWater','cropHarvest','houseSeen','houseDone','sold'] as const;
 export type FirstStepPart=typeof FIRST_STEP_PARTS[number];
 export const firstStepsStateSchema=z.strictObject({
   learnt:z.partialRecord(z.enum(FIRST_STEPS),z.number().int().min(1)),
@@ -43,7 +43,7 @@ export const FIRST_STEP_HINTS:Record<FirstStep,{icon:string;text:string}>={
   N05:{icon:'🔨',text:'Madeira vira bancada. Bancada vira tábua.'},
   N06:{icon:'🌱',text:'Grama livre e uma semente convidam a plantar.'},
   N07:{icon:'🍞',text:'Fome e cansaço se resolvem com comida e descanso.'},
-  N08:{icon:'🏠',text:'Uma casa pronta chama gente nova.'}};
+  N08:{icon:'🏠',text:'Uma casa é uma conquista para mais tarde.'}};
 /** Records a discovery once; returns true only the first time. */
 export function learnFirstStep(state:FirstStepsState,id:FirstStep,day:number):boolean{
   if(state.learnt[id])return false;state.learnt[id]=Math.max(1,day);return true;
@@ -56,4 +56,24 @@ export function nextFirstStep(state:FirstStepsState):{id:FirstStep;icon:string;t
 /** Resident exchange requests arrive mid-route, once the player already knows how to
  * select someone, give an order, use the bag and gather wood and stone (N01-N04).
  * Before that they are only noise; nothing else is blocked by waiting. */
-export const requestsIntroduced=(state:FirstStepsState)=>['N01','N02','N03','N04'].every(id=>state.learnt[id as FirstStep]);
+export const requestsIntroduced=(state:FirstStepsState)=>['N01','N02','N03','N04'].every(id=>state.learnt[id as FirstStep])||!!state.parts?.bench;
+
+/** Context, not a mandatory order of lessons. Earlier work always counts. */
+export const DISCOVERY_LINES=['select','order','wood','stone','bag','build','craft','plant','sell'] as const;
+export type DiscoveryLine=typeof DISCOVERY_LINES[number];
+export type DiscoveryHint={kind:DiscoveryLine;item?:string};
+export function discoveryHint(s:FirstStepsState,context:{wood:string;stone:string;woodHave:number;stoneHave:number;woodNeed:number;stoneNeed:number;bagReady:boolean;benchPlanned:boolean;benchReady:boolean;seed:boolean;sellable:boolean}):DiscoveryHint|undefined{
+ const c=context,p=s.parts??{};
+ if(!c.benchReady){
+  if(c.benchPlanned)return;
+  if(!s.learnt.N01)return {kind:'select'};
+  if(c.woodHave<c.woodNeed)return {kind:s.learnt.N02?'wood':'order',item:c.wood};
+  if(c.stoneHave<c.stoneNeed)return {kind:s.learnt.N02?'stone':'order',item:c.stone};
+  if(!c.bagReady)return {kind:'bag'};
+  return {kind:'build'};
+ }
+ if(!p.madeAtBench&&!s.learnt.N05)return {kind:'craft'};
+ if(!p.cropPlant&&!s.learnt.N06&&c.seed)return {kind:'plant'};
+ if(!p.sold&&c.sellable)return {kind:'sell'};
+ return;
+}

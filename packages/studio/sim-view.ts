@@ -61,6 +61,8 @@ import {drawScene,cellAt,warmScene,imageOf,occlusionFadeBusy,groundPendingBusy} 
 import {siteProgress,sitePhase} from '../runtime-phaser/construction-layout.ts';
 import {shoreTideKey,setTideHour} from '../core/wet-sand.ts';
 import {afloatVisible} from '../core/float-bob.ts';
+import {applyProgression,discoveryLine} from '../core/progression-profile.ts';
+import {prepareProgression,progressionOf,progressionReady} from '../runtime-phaser/progression-loader.ts';
 import {setMediaGame,mediaUrl} from '../runtime-phaser/game-media.ts';
 import {yardPicture,artVersion,hasArt} from '../runtime-phaser/house-art.ts';
 import {newHouse,placeProblem,HOUSE_GROUND,HOUSE_PATH,DOOR_X,fireplaces,CHIMNEY_MOUTH} from '../core/houses.ts';
@@ -176,7 +178,14 @@ export function stopSimulation(){saveScreen?.dispose();saveScreen=undefined;save
 export function simView(app:App):Node[]{
   stopSimulation();
   SAVE=app.player?'freedom:play:'+history.current.project.id:'freedom:studio:game:v1';
-  const doc=history.current,signature=JSON.stringify([doc.project,doc.rules]);
+  const source=history.current,id=source.project.id;
+  if(!progressionReady(id)){
+    const waiting=h('div',{className:'panel'},'Preparando a ilha…');
+    void prepareProgression(id).then(()=>{if(waiting.isConnected)app.render();}).catch(error=>{waiting.textContent=String(error);app.message(error);});
+    return [waiting];
+  }
+  const progression=progressionOf(id);
+  const doc=progression?{...source,project:applyProgression(source.project,progression)}:source,signature=JSON.stringify([doc.project,doc.rules]);
   setMediaGame(doc.project.id);
   const visits=createVisitScene();
   let visitDialog=false,visitCelebration:{id:string;name:string;ms:number}|undefined;
@@ -922,6 +931,23 @@ export function simView(app:App):Node[]{
     const art=goal.icon?{icon:goal.icon,image:doc.project.daily?.emotes?.[goal.icon]}:goal.items?.[0]?artOf(goal.items[0]):{icon:'❗'};
     return {icons:[art],badge:(m.done?'!':'?') as '!'|'?',...(m.done?{}:{progress:m.have/m.count})};
   };
+  // Reuse the Phaser outline and existing speech bubbles. Scan nearby targets only a few times per second.
+  let guideAt=0,guideCache:ReturnType<Game['discoveryGuide']>,guideTarget:string|undefined,guideSpeaker:string|undefined,guideSpeech='',guideUntil=0,guideKey='';
+  const guide=()=>{
+    if(!progression||!playerPrefs().discoveryHints||titleShowing||intro||booting||paused||eventRunning()||visits.show||visitCelebration||visitDialog||fogScene||menu.open||hud?.covering()||hud?.build?.active())return undefined;
+    const now=performance.now(),g=game!;if(now<guideAt)return guideCache;guideAt=now+650;
+    const h=g.discoveryGuide();guideCache=h;guideTarget=undefined;
+    const who=g.characters().find(c=>c.id===g.focus.card)??g.characters()[0];if(!h||!who)return h;
+    const model=g.modelOf(who.id)?.id??who.id;
+    if(h.kind==='select')guideTarget='a:'+who.id;
+    if(h.item&&hud?.orderAgent()){
+      const candidates=[...g.gatherTargets('coletar'),...g.gatherTargets('cortar'),...g.gatherTargets('minerar')].filter(o=>Math.abs(o.x-who.x)<18&&Math.abs(o.y-who.y)<18&&!g.foggy(o.x,o.y)&&g.actionAt(o.id,o.interaction)?.gives.some(x=>x.item===h.item));
+      const o=candidates.sort((a,b)=>Math.hypot(a.x-who.x,a.y-who.y)-Math.hypot(b.x-who.x,b.y-who.y))[0],p=o&&g.map.packProps?.find(q=>'tag-p-'+q.id===o.id);if(p)guideTarget='p:'+p.id+'@'+p.x+','+p.y;
+    }
+    if(h.kind==='craft'){const b=g.buildSites().find(b=>b.done&&b.building.id===(doc.project.settings?.firstSteps?.bench??'bancada'));if(b){const p=g.map.packProps?.find(p=>p.id===b.id);if(p)guideTarget='p:'+p.id+'@'+p.x+','+p.y;}}
+    const key=h.kind+':'+who.id;if(key!==guideKey){guideKey=key;guideSpeech=discoveryLine(progression.guide,model,h.kind)??'';guideSpeaker=who.id;guideUntil=now+6500;}
+    return h;
+  };
   /** One pile per character, placed again every frame so it follows the camera. */
   const headFrame=()=>{
     const g=game!,box=canvas.getBoundingClientRect(),frame=viewport.getBoundingClientRect();
@@ -932,7 +958,9 @@ export function simView(app:App):Node[]{
     /* The thing under the pointer and the one whose order buttons are open. */
     const thingKey=(id?:string)=>{const p=id?g.map.packProps?.find(q=>q.id===id):undefined;return p?'p:'+p.id+'@'+p.x+','+p.y:undefined;};
     const pointed=hover&&!hovered&&!menu.open&&!hud?.build?.placing()?thingKey(taggedAt(doc.project,g.map,hover.cell)??g.objectAt(hover.cell)??undefined):undefined,aimed=bubble?thingKey(target):undefined;
+    const discovery=guide();
     screenStage?.highlight([
+      ...(discovery&&guideTarget?[{match:guideTarget,color:0xffdf77,pulse:prefs.motion,strength:4}]:[]),
       ...(aimed?[{match:aimed,color:colour('selected')}]:[]),
       ...(pointed&&pointed!==aimed?[{match:pointed,color:colour('hover')}]:[]),
       ...(chosen?[{match:'a:'+chosen,color:colour('selected')}]:[]),
@@ -951,7 +979,7 @@ export function simView(app:App):Node[]{
       const dozing=prefs.quality!=='leve'&&(bubble?.kind==='sleep'||bubble?.kind==='need'&&bubble.item==='need:tired');
       if(dozing)sleepers.add(c.id);else sleepers.delete(c.id);
       const points=g.sim.state().agents[c.id]?.train?.points,name=names().get(c.id)??c.name;
-      list.push({id:c.id,x,feet,top:feet-tall*cell,cell,name:prefs.showNames||c.id===chosen||c.id===hovered?name:undefined,bubble:guest?guestBubble(guest):bubble&&!dozing?bubbleView(bubble):undefined,
+      list.push({id:c.id,x,feet,top:feet-tall*cell,cell,name:prefs.showNames||c.id===chosen||c.id===hovered?name:undefined,bubble:guest?guestBubble(guest):bubble&&!dozing?bubbleView(bubble):discovery&&guideSpeaker===c.id&&now<guideUntil&&guideSpeech?{text:guideSpeech}:undefined,
         gains:loot.lines(c.id).map(l=>({key:l.item,text:'+'+l.count,art:artOf(l.item)})),star:hud&&points&&c.id===hovered&&(g.observer||c.id!==g.playerId)?name+': pontos para gastar':undefined});
     }
     heads.update(list,Math.max(.6,Math.min(frame.width/1280,frame.height/800))*prefs.uiScale/100);
@@ -2374,7 +2402,7 @@ export function simView(app:App):Node[]{
     // Things gathered from the map are not in every catalogue; the screens still name and draw them.
     const found=[['peixe','Peixe','🐟'],['madeira','Madeira','🪵'],['pedra','Pedra','🪨'],['planta','Planta','🌿']].filter(([id])=>!economy.items.some(i=>i.id===id))
       .map(([id,name,icon])=>({id,name,icon,category:'material' as const,image:fishArt(id)?.image}));
-    hud=mountHud(viewport,{map:{ground:mapGround,places:mapPlaces,
+    hud=mountHud(viewport,{discovery:()=>{const h=guide();return h?{kind:h.kind,ordering:!!hud?.orderAgent()}:undefined;},novelties:()=>({build:(doc.project.economy?.buildings??[]).filter(b=>!b.shelter&&game!.unlockedBuilding(b.id)).map(b=>b.id),shop:game!.shopNow(doc.project.economy!.shop??{offers:[]}).offers.map(o=>o.item)}),map:{ground:mapGround,places:mapPlaces,
         go:p=>{camFollow='';lookAt(p.x,p.y);if(p.kind==='resident'){selected=p.id;choose(p.id);}},
         mark:at=>{const g=game!,view=canvas.parentElement!.getBoundingClientRect(),box=canvas.getBoundingClientRect(),cell=box.width/g.map.width;
           try{g.pin(at??{x:Math.floor((view.left+view.width/2-box.left)/cell),y:Math.floor((view.top+view.height/2-box.top)/cell)});}catch(e){app.message(e);}},

@@ -5,6 +5,7 @@
 // Without a catalog path, docs/dialogos/catalogo.json beside the project is used.
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {dirname,resolve} from 'node:path';
+import {PROGRESSION_PATH,progressionProfileSchema} from '../packages/core/progression-profile.ts';
 import {VISITOR_DIALOGUE_PATH,visitorDialoguesSchema} from '../packages/core/visit.ts';
 import {checkDialogueCatalog,renderDialogueReport,dialogueKeys,compareTexts} from '../packages/core/dialogue-catalog.ts';
 try{
@@ -12,7 +13,7 @@ try{
   // A flag right after the project is a flag, not the catalog path.
   const flags=extra&&extra.startsWith('--')?[extra,...rest]:rest;
   const read=(file:string)=>JSON.parse(readFileSync(file,'utf8'));
-  const world=(file:string)=>{const doc=read(file),pack=resolve(dirname(file),'media',VISITOR_DIALOGUE_PATH);if(existsSync(pack))doc.visitorDialogues=visitorDialoguesSchema.parse(read(pack));return doc;};
+  const world=(file:string)=>{const doc=read(file),pack=resolve(dirname(file),'media',VISITOR_DIALOGUE_PATH);if(existsSync(pack))doc.visitorDialogues=visitorDialoguesSchema.parse(read(pack));const progression=resolve(dirname(file),'media',PROGRESSION_PATH);if(existsSync(progression))doc.discoveryDialogues=progressionProfileSchema.parse(read(progression)).guide;return doc;};
   if(command==='keys'){
     if(!path||!extra)throw Error('Usage: dialogues keys project.json out.json');
     const keys=dialogueKeys(world(path));

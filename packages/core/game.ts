@@ -91,7 +91,7 @@ import {ACTIVITY_PRIORITY,ActivityLabels,ambienceLabel,sightingLabel,type Activi
 import {createWildlife} from './wildlife.ts';
 import {farmChances,farmSaveSchema,farmSpecies,rollFarmIdentity} from './farm-animals.ts';
 import type {FarmAnimal,FarmSpecies} from './farm-animals.ts';
-import {firstStepsStateSchema,FIRST_STEPS,FIRST_STEP_PARTS,learnFirstStep,learnFirstStepPart,newFirstSteps,nextFirstStep,requestsIntroduced,type FirstStep,type FirstStepPart,type FirstStepsState} from './first-steps.ts';
+import {firstStepsStateSchema,FIRST_STEPS,FIRST_STEP_PARTS,learnFirstStep,learnFirstStepPart,newFirstSteps,nextFirstStep,requestsIntroduced,discoveryHint,type FirstStep,type FirstStepPart,type FirstStepsState} from './first-steps.ts';
 import type {Mind,Behavior} from './behavior.ts';
 export type Direction='up'|'down'|'left'|'right';
 const delta:Record<Direction,Point>={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
@@ -924,7 +924,7 @@ export class Game{
     if(!this.project.economy)throw Error('Este projeto não tem inventário.');
     const last=this.kept(item);
     if(last!==undefined&&count>=last)throw Error('Esta é a sua última: não dá para vender.');
-    this.store=sellToday(this.store!,this.stocked(),from,item,count,this.changes.day,this.characters().length);this.recordPlayerAction('sell',this.itemName(item),{from,item,count});
+    this.store=sellToday(this.store!,this.stocked(),from,item,count,this.changes.day,this.characters().length);this.recordPlayerAction('sell',this.itemName(item),{from,item,count});this.learnPart('sold');
   }
   /** How many of a kept group the player owns, anywhere; nothing for items that may all be sold. */
   private kept(item:string):number|undefined{
@@ -950,6 +950,7 @@ export class Game{
   /** Player action: moves items between inventory and warehouse. */
   buyItem(currency:string,offer:ShopOffer,to:Side){
     if(!this.project.economy)throw Error('Este jogo não tem economia.');
+    if(!onSale(this.milestoneRules,this.milestones,offer.item,this.saleMoment()))throw Error('Esta oferta ainda não está disponível.');
     this.store=buy(this.store!,this.stocked(),currency,offer,to);this.recordPlayerAction('buy',undefined,{currency,offer:offer as unknown as Record<string,unknown>,to});
   }
   transferItems(from:Side,moves:Counts){
@@ -3902,10 +3903,21 @@ export class Game{
   }
   /** The testing switch: everything available, or only what was reached. */
   openEverything(open:boolean){this.milestones.open=open;}
+  /** A non-modal suggestion, using actual current materials rather than a timer. */
+  discoveryGuide(){
+    if(!this.firstStepsOn)return;
+    const r=this.project.settings?.firstSteps??{},wood=r.wood??'madeira',stone=r.stone??'pedra',bench=r.bench??'bancada',def=this.blueprint(bench);if(!def)return;
+    const people=Object.values(this.sim.agentsView),bags=people.map(a=>a.inventory??{}),own=this.store?.inventory??{},warehouse=this.store?.warehouse??{};
+    const sum=(item:string)=>[own,warehouse,...bags].reduce((n,b)=>n+(b[item]??0),0),woodNeed=def.cost.find(c=>c.item===wood)?.count??0,stoneNeed=def.cost.find(c=>c.item===stone)?.count??0;
+    const benchReady=this.builds.some(b=>b.done&&b.building===bench),benchPlanned=this.builds.some(b=>!b.done&&b.building===bench);
+    return discoveryHint(this.firstSteps,{wood,stone,woodNeed,stoneNeed,woodHave:sum(wood),stoneHave:sum(stone),bagReady:bags.some(b=>(b[wood]??0)>=woodNeed&&(b[stone]??0)>=stoneNeed),benchReady,benchPlanned,
+      seed:(this.project.economy?.items??[]).some(i=>i.category==='seed'&&sum(i.id)>0),sellable:Object.entries(own).some(([i,n])=>n>0&&this.project.economy?.items.some(x=>x.id===i&&!!x.price&&!x.keep&&x.category!=='tool'&&x.category!=='seed'))});
+  }
+  private saleMoment(){return {day:this.day,hour:this.hour,season:this.date?.season?.id,night:!!this.project.settings?.sky&&isNight(this.hour,this.project.settings.sky),rain:this.weather!=='clear'};}
   /** What the shop sells right now. */
   shopNow<T extends {offers:{item:string}[]}>(shop:T):T{
     const rules=this.milestoneRules;if(!rules)return shop;
-    const night=this.project.settings?.sky?isNight(this.hour,this.project.settings.sky):false,now={season:this.date?.season?.id,night,rain:this.weather!=='clear'};
+    const now=this.saleMoment();
     const offers=shop.offers.filter(o=>onSale(rules,this.milestones,o.item,now));
     if(everythingOpen(rules,this.milestones))return {...shop,offers};
     // What is only here for a while says so.

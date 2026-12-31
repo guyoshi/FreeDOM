@@ -20,7 +20,7 @@ export const milestonesSchema=z.strictObject({
   buildings:z.record(id,int).optional(),offers:z.record(id,int).optional(),house:z.record(id,int).optional(),
   nature:z.strictObject({hives:int.optional(),anthills:int.optional()}).optional(),
   /** Offers only sold at some moments: in these seasons, by day or night, or in the rain. */
-  when:z.record(id,z.strictObject({seasons:z.array(id).max(12).optional(),night:z.boolean().optional(),rain:z.boolean().optional()})).optional()
+  when:z.record(id,z.strictObject({seasons:z.array(id).max(12).optional(),night:z.boolean().optional(),rain:z.boolean().optional(),fromDay:int.optional(),hours:z.tuple([z.number().min(0).lt(24),z.number().min(0).max(24)]).optional()})).optional()
 });
 export type Milestones=z.infer<typeof milestonesSchema>;
 export const milestoneStateSchema=z.strictObject({reached:int.min(1),open:z.boolean().optional(),
@@ -30,11 +30,13 @@ export const newMilestones=():MilestoneState=>({reached:1,tally:{},dishes:[]});
 export const everythingOpen=(rules:Milestones|undefined,state:MilestoneState)=>!rules||(state.open??rules.open??false);
 /** Whether something that starts at this milestone is available. */
 export const available=(rules:Milestones|undefined,state:MilestoneState,from:number|undefined)=>everythingOpen(rules,state)||!from||state.reached>=from;
-export type Moment={season?:string;night:boolean;rain:boolean};
+export type Moment={season?:string;night:boolean;rain:boolean;day?:number;hour?:number};
 export function onSale(rules:Milestones|undefined,state:MilestoneState,item:string,now:Moment):boolean{
   if(!rules||everythingOpen(rules,state))return true;
   if(!available(rules,state,rules.offers?.[item]))return false;
   const when=rules.when?.[item];if(!when)return true;
+  if(when.fromDay!==undefined&&(now.day??1)<when.fromDay)return false;
+  if(when.hours){const [from,to]=when.hours,h=now.hour??12;if(!(from<=to?h>=from&&h<to:h>=from||h<to))return false;}
   // Rain is one more chance for a seasonal thing, not one more condition.
   if(when.rain&&now.rain)return true;
   if(when.seasons&&!(now.season&&when.seasons.includes(now.season)))return false;

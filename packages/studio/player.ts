@@ -1,4 +1,5 @@
 /** play.html: runs a .freedom.json outside the Studio, with the same play view as TESTAR. */
+import {prepareProgression} from '../runtime-phaser/progression-loader.ts';
 import {validateWorkspace} from '../core/authoring.ts';
 import {history,checkRecipes} from './store.ts';
 import {simView,stopSimulation,whenBooted} from './sim-view.ts';
@@ -20,6 +21,7 @@ let screen:ReturnType<typeof showLoading>|undefined;
 async function start(text:string){
   const w=validateWorkspace(JSON.parse(text));
   screen??=showLoading(w.project,{simple:true});screen.project(w.project);
+  await prepareProgression(w.project.id);
   // Only in memory: playing never changes the Studio's work.
   history.commit({project:w.project,rules:w.rules,recipes:checkRecipes(w.recipes),modules:w.modules});
   document.title=w.project.title;
