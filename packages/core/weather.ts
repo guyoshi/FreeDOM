@@ -10,6 +10,8 @@ export type Sky=Weather|'cloudy';
 export type HeatRules={/** Season ids that can have a heat wave. Default: verao/summer. */ seasons?:string[];peakChance?:number;edgeChance?:number;minDays?:number;maxDays?:number;gapDays?:number;maxPerSeason?:number;fromHour?:number;toHour?:number};
 export type WeatherRules={periodHours:number;/** First day it may rain; before it the sky is always clear. */ from?:number;day:Chances;night:Chances;
   /** Heat-wave layer over a clear sky. Absent: the approved summer defaults; false turns it off. */ heat?:HeatRules|false;
+  /** Shooting-star night (chuva de estrelas). Absent: approved defaults; false turns it off. */
+  meteors?:MeteorRules|false;
   /** Seasonal hook, by calendar season id: partial chances that override day/night while that season lasts.
       Absent or empty (the default) changes nothing: the draw is exactly the unseasoned one. This only
       retunes how often the existing sky happens; no season brings a weather of its own yet. */
@@ -82,3 +84,17 @@ export function heatwaveAt(seed:string,year:number,season:string|undefined,dayIn
 export const heatSunHour=(hour:number,rules?:HeatRules|false)=>rules!==false&&hour>=(rules?.fromHour??HEAT_DEFAULTS.fromHour)&&hour<(rules?.toHour??HEAT_DEFAULTS.toHour);
 /** Fishing in a heat wave: dawn and late afternoon bite a little better, midday worse. */
 export function heatFishing(hour:number,heat:boolean){return !heat?{chance:0,wait:1}:hour>=5&&hour<9||hour>=17&&hour<20?{chance:.05,wait:.9}:hour>=10&&hour<17?{chance:-.10,wait:1.2}:{chance:0,wait:1};}
+
+/** Shooting-star shower (chuva de estrelas): a rare clear night when stars fall across the sky. */
+export type MeteorRules={/** Percent chance per night that it happens. Default 6 (about four a year). */ chance?:number;/** First day a shower may happen. */ from?:number;/** Fewest residents the island must have; the player does not count. Default 3. */ minResidents?:number};
+export const METEOR_DEFAULTS={chance:6,minResidents:3} as const;
+/** The shower palette, in uneven shares so the sky never reads as a flat rainbow. White leads. */
+export const METEOR_COLORS=[{color:'#ffffff',weight:34},{color:'#bfe0ff',weight:20},{color:'#ffe08a',weight:18},{color:'#ffb3d1',weight:11},{color:'#c9a8ff',weight:9},{color:'#9ff3dd',weight:8}] as const;
+/** Is tonight a star-shower night? Pure and repeated: the same seed and day give the same answer.
+ *  Only the schedule is decided here; rain, clouds and darkness are checked by the caller. */
+export function meteorShowerDay(seed:string,day:number,residents:number,rules?:MeteorRules|false){
+  if(rules===false)return false;
+  const r={...METEOR_DEFAULTS,...rules};
+  if(day<(r.from??1)||residents<r.minResidents)return false;
+  return roll(`${seed}:meteor:${day}`)<r.chance;
+}

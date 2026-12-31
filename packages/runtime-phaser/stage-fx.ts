@@ -3,6 +3,7 @@
 import Phaser from 'phaser';
 import {colorOf,type AmbientSpeck,type Pen,type Picture} from './pen.ts';
 import {art as fogArt} from './fog-fx.ts';
+import {METEOR_COLORS} from '../core/weather.ts';
 
 export type StagePen=Pen&{begin():void;end():void};
 export function stagePen(scene:Phaser.Scene,depth:number,texture:(picture:Picture)=>string,frame:(key:string,crop:readonly [number,number,number,number])=>string,/** Nothing is drawn there: the fog covers it. */ hidden:(x:number,y:number)=>boolean=()=>false):StagePen{
@@ -88,10 +89,16 @@ export class SkyScene extends Phaser.Scene{
   private mist:Phaser.GameObjects.Image[]=[];
   private cloud={target:0,now:0,time:0,still:false,light:false};
   private pendingFlash=0;
+  /* Falling stars of the shower (chuva de estrelas): one additive layer, capped count. */
+  private meteorOn=false;
+  private meteorGfx?:Phaser.GameObjects.Graphics;
+  private meteors:{x:number;y:number;vx:number;vy:number;len:number;size:number;color:number;life:number;max:number}[]=[];
+  private meteorSpawn=0;
   constructor(){super('sky');}
   create(){
     const art=(key:string,w:number,h:number,draw:(g:CanvasRenderingContext2D)=>void)=>{const c=this.textures.createCanvas(key,w,h)!;draw(c.context);c.refresh();};
     art('rain-drop',8,28,g=>{g.strokeStyle='#bed7ff';g.lineWidth=1.8;g.beginPath();g.moveTo(6,1);g.lineTo(2,27);g.stroke();});
+    this.meteorGfx=this.add.graphics().setDepth(1).setBlendMode(Phaser.BlendModes.ADD);
     this.dark=this.add.rectangle(0,0,10,10,0x131b30,0).setOrigin(0,0);
     const across={onEmit:()=>Math.random()*this.scale.width*1.15};
     this.drops=this.add.particles(0,0,'rain-drop',{x:across,y:-30,speedY:{min:750,max:1150},speedX:{min:-170,max:-120},
@@ -104,6 +111,35 @@ export class SkyScene extends Phaser.Scene{
   }
   /** `on` under an overcast sky; `light` keeps only the veil, `still` holds the clouds. It comes and goes slowly. */
   haze(on:boolean,still=false,light=false){this.cloud.target=on?1:0;this.cloud.still=still;this.cloud.light=light;}
+  /* Falling stars: on/off, a capped pool, varied colours and an occasional big bright one. */
+  meteorsOn(on:boolean){this.meteorOn=on;if(!on){this.meteors.length=0;this.meteorGfx?.clear();}}
+  private spawnMeteor(){
+    const sl=this.scale.height/720,big=Math.random()<.07,total=METEOR_COLORS.reduce((n,c)=>n+c.weight,0);
+    let r=Math.random()*total,color=0xffffff;
+    for(const c of METEOR_COLORS){r-=c.weight;if(r<=0){color=parseInt(c.color.slice(1),16);break;}}
+    const angle=(27+Math.random()*17)*Math.PI/180,speed=(big?300:470+Math.random()*380)*sl;
+    this.meteors.push({x:Math.random()*this.scale.width*1.15,y:-24-Math.random()*40,vx:-Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
+      len:big?.42:.26+Math.random()*.16,size:(big?3.4:1.3+Math.random()*1.2)*sl,color,life:0,max:big?2.8:1.6});
+  }
+  private updateMeteors(delta:number){
+    const g=this.meteorGfx;if(!g)return;
+    const dt=Math.min(.05,delta/1000),h=this.scale.height;
+    g.clear();
+    if(this.meteorOn){
+      this.meteorSpawn-=dt;
+      if(this.meteorSpawn<=0&&this.meteors.length<26){this.meteorSpawn=.34+Math.random()*.82;this.spawnMeteor();}
+    }
+    for(let i=this.meteors.length-1;i>=0;i--){
+      const m=this.meteors[i];m.x+=m.vx*dt;m.y+=m.vy*dt;m.life+=dt;
+      if(m.life>m.max||m.y>h+40||m.x<-70){this.meteors.splice(i,1);continue;}
+      const fade=Math.min(1,(m.max-m.life)*3)*Math.min(1,m.life*6),tx=m.x-m.vx*m.len,ty=m.y-m.vy*m.len;
+      g.lineStyle(m.size*.95,m.color,.32*fade);g.lineBetween(m.x,m.y,tx,ty);
+      g.lineStyle(m.size*.42,m.color,.85*fade);g.lineBetween(m.x,m.y,(m.x+tx)/2,(m.y+ty)/2);
+      g.fillStyle(m.color,.17*fade);g.fillCircle(m.x,m.y,m.size*2.5);
+      g.fillStyle(m.color,.95*fade);g.fillCircle(m.x,m.y,m.size*.9);
+      g.fillStyle(0xffffff,.9*fade);g.fillCircle(m.x,m.y,m.size*.5);
+    }
+  }
   private drift(ms:number){
     const c=this.cloud,{veil}=this;if(!veil||(!c.target&&!c.now))return;
     const step=Math.min(ms,100)/3000;c.now=c.target>c.now?Math.min(c.target,c.now+step):Math.max(c.target,c.now-step);
@@ -132,7 +168,7 @@ export class SkyScene extends Phaser.Scene{
     ]});
   }
   update(_time?:number,delta=16){
-    this.drift(delta);
+    this.drift(delta);this.updateMeteors(delta);
     const {drops,dark}=this;if(!drops||!dark)return;
     let intensity=0,sky=0,reduced=false,storm=false,paused=false;
     for(const s of this.sources.values()){intensity=Math.max(intensity,s.intensity);sky=Math.max(sky,s.sky*s.intensity);reduced=s.reduced;storm||=s.storm;paused=s.paused;}

@@ -32,7 +32,7 @@ import {collisionOf} from './collision.ts';
 import {fogGrid,fogStateSchema,inFog} from './fog.ts';
 import type {FogArea,FogState} from './fog.ts';
 import type {Collision} from './collision.ts';
-import {weatherAt,cloudyAt,weatherPeriodHours,isNight,puddleCell,heatwaveAt,heatSunHour,HEAT_WORK} from './weather.ts';
+import {weatherAt,cloudyAt,weatherPeriodHours,isNight,puddleCell,heatwaveAt,heatSunHour,meteorShowerDay,HEAT_WORK} from './weather.ts';
 import {CONTENT,UPSET,bedShift,stepMood} from './mood.ts';
 import {dateOf} from './calendar.ts';
 import type {GameDate} from './calendar.ts';
@@ -1909,6 +1909,13 @@ export class Game{
   }
   private dark(hour:number){return isNight(hour,this.project.settings?.sky);}
   get fullMoon(){return fullMoon(this.changes.day);}
+  /** A rare clear night of falling stars (chuva de estrelas); only once the island has enough residents. */
+  get meteorShower(){
+    const rules=this.project.settings?.sky?.weather?.meteors;
+    if(rules===false||this.weather!=='clear'||this.cloudy)return false;
+    const residents=this.characters().filter(c=>c.id!==this.playerId).length;
+    return meteorShowerDay(this.project.id,this.day,residents,rules)&&this.dark(this.hour);
+  }
   /** Night pieces appear when it gets dark and the ones left are washed away at dawn.
    * Everything else that was dropped stays in the save until someone takes it. */
   private nightfall(night:boolean){

@@ -8,7 +8,7 @@ import {farmFrame,farmPalette,recolorFarmPixels} from '../core/farm-animals.ts';
 import type {FarmAnimal,FarmSpecies} from '../core/farm-animals.ts';
 import {outlines} from '../core/organic-border.ts';
 import {hasNest,isAnthill,isBig,natureNames} from '../core/nature.ts';
-import {puddleCell} from '../core/weather.ts';
+import {puddleCell,METEOR_COLORS} from '../core/weather.ts';
 import type {Project,Scene} from '../core/model.ts';
 import type {WorldItem} from '../runtime-phaser/world-items.ts';
 import type {AmbientSpeck,Pen} from '../runtime-phaser/pen.ts';
@@ -22,6 +22,8 @@ export type AirState={
   /** Who is striking something this turn, and what flies off it. */ work?:readonly {x:number;y:number;facing?:string;kind:'chips'|'sparks'|'soil'|'fibers'|'drops'|'steam'|'dust'}[];
   /** Characters asleep or worn out: letters rise from them instead of a balloon. */ sleepers?:readonly string[];
   dark:boolean;weather:string;surfaceAt:(p:{x:number;y:number})=>string;
+  /** Falling-star shower (chuva de estrelas): a few stars ring the water in their own colour. */
+  meteors?:boolean;
   water?:{foam?:Strip;ripples?:Strip;spot?:Strip};
   /** Where the fish are today, and which of them have rings on the water, how strong (0 to 1). */ spots?:readonly {x:number;y:number}[];rippling?:readonly {x:number;y:number}[];spotRipples?:number;
   /** Sheet of an animal named in the settings. */ sheet?:(ref:string)=>Strip|undefined;
@@ -150,7 +152,7 @@ export function createParticles(){
       // Zoomed far out there would be thousands of specks nobody can see.
       const few=!s.farmOnly&&view.w*view.h<=2200;
       const defs=new Map((s.project.packs??[]).flatMap(k=>k.props.map(d=>[k.id+':'+d.id,d] as const)));
-      if(few&&s.water)drawWater(pen,s,defs,clock,raining);
+      if(few&&s.water)drawWater(pen,s,defs,clock,raining,s.meteors??false);
       if(few&&s.spotRipples)for(const p of s.rippling??[]){
         if(p.x<view.x-2||p.y<view.y-2||p.x>view.x+view.w+1||p.y>view.y+view.h+1)continue;
         // Three rings, one after the other, wide and flat as seen from above; each spot at its own beat.
@@ -528,7 +530,7 @@ export function createParticles(){
 
 const FRAMES=6;
 /** Foam where the sea meets sand and, now and then, a ring on open water. Nothing is kept: both follow the clock. */
-function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof propBounds>[0]>,clock:number,raining:boolean){
+function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof propBounds>[0]>,clock:number,raining:boolean,meteors=false){
   const {map,view}=s,t=map.tileSize,materials=map.materials;if(!materials)return;
   const ready=(i?:Strip)=>i&&i.complete&&i.naturalWidth?i:undefined,foam=ready(s.water?.foam),ripples=ready(s.water?.ripples);
   const is=(x:number,y:number,name:string)=>x>=0&&y>=0&&x<map.width&&y<map.height&&!!materials[y*map.width+x]?.endsWith(name);
@@ -590,6 +592,16 @@ function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof 
       if(life<1){
         const cx=(x+.2+hash(round,x,y)*.6)*t,cy=(y+.2+hash(y,round,x)*.6)*t,r=t*(.06+life*(raining?.22:.42));
         pen.ring(cx,cy,r,r*.45,'#cfeaff',t*.025,(1-life)*(s.dark?.35:.75));
+      }
+    }
+    // A shower of stars: a few fall into the water and leave a coloured ripple and glow.
+    if(meteors&&!raining&&!shore&&hash(x,y,17)<.05){
+      const span=1.7,turn=clock/span+hash(x,y,19),round=Math.floor(turn),life=turn-round;
+      if(life<1){
+        const c=METEOR_COLORS[Math.floor(hash(round,x,y)*METEOR_COLORS.length)%METEOR_COLORS.length].color;
+        const cx=(x+.2+hash(round,x,y)*.6)*t,cy=(y+.2+hash(y,round,x)*.6)*t,r=t*(.06+life*.26);
+        pen.ring(cx,cy,r,r*.45,c,t*.028,(1-life)*.9);
+        pen.glow(cx,cy,t*(.18+life*.22),c,(1-life)*.4);
       }
     }
   }

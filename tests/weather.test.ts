@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {weatherAt,cloudyAt,MIN_WEATHER_HOURS,heatwaveAt,heatFishing,HEAT_ENERGY,HEAT_WORK} from '../packages/core/weather.ts';
+import {weatherAt,cloudyAt,MIN_WEATHER_HOURS,heatwaveAt,heatFishing,meteorShowerDay,METEOR_COLORS,METEOR_DEFAULTS,HEAT_ENERGY,HEAT_WORK} from '../packages/core/weather.ts';
 
 const rules={periodHours:3,day:{rain:40,storm:20},night:{rain:40,storm:20}};
 
@@ -71,4 +71,24 @@ test('heat fishing: dawn and late afternoon better, midday worse',()=>{
   assert.deepEqual(heatFishing(18,true),{chance:.05,wait:.9});
   assert.deepEqual(heatFishing(13,true),{chance:-.10,wait:1.2});
   assert.deepEqual(heatFishing(13,false),{chance:0,wait:1});
+});
+test('meteor shower: rare, repeated draw, only once there are enough residents',()=>{
+  assert.equal(METEOR_DEFAULTS.minResidents,3);
+  assert.equal(METEOR_DEFAULTS.chance,6);
+  // Same seed and day always give the same answer.
+  assert.equal(meteorShowerDay('ilha',5,3),meteorShowerDay('ilha',5,3));
+  // Too few residents, or the layer turned off: never.
+  assert.equal(meteorShowerDay('ilha',5,2),false);
+  assert.equal(meteorShowerDay('ilha',5,9,false),false);
+  // A forced chance shows the schedule wiring: every night, and only from `from`.
+  assert.equal(meteorShowerDay('ilha',3,9,{chance:100}),true);
+  assert.equal(meteorShowerDay('ilha',2,9,{chance:100,from:3}),false);
+  // Rare but real: over 400 nights at the default chance, some fall and most do not.
+  let nights=0;for(let day=1;day<=400;day++)if(meteorShowerDay('ilha',day,5))nights++;
+  assert.ok(nights>6&&nights<60,`nights ${nights}`);
+  // The palette is varied, weighted (white leads) and totals 100 so meteor picking stays simple.
+  assert.equal(METEOR_COLORS.length,6);
+  assert.equal(METEOR_COLORS.reduce((n,c)=>n+c.weight,0),100);
+  assert.ok(METEOR_COLORS[0].weight>METEOR_COLORS[METEOR_COLORS.length-1].weight);
+  assert.equal(new Set(METEOR_COLORS.map(c=>c.color)).size,6);
 });

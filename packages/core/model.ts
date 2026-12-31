@@ -159,6 +159,8 @@ export const projectSettingsSchema=z.strictObject({
       /** Seasonal hook (docs/WEATHER.md): by calendar season id, partial chances overriding day/night.
           Absent or empty: weather ignores the season, exactly as before. No season has weather of its own yet. */
       heat:z.union([z.literal(false),z.strictObject({seasons:z.array(identifier).max(12).optional(),peakChance:z.number().min(0).max(100).optional(),edgeChance:z.number().min(0).max(100).optional(),minDays:z.number().int().min(1).max(14).optional(),maxDays:z.number().int().min(1).max(14).optional(),gapDays:z.number().int().min(0).max(60).optional(),maxPerSeason:z.number().int().min(0).max(12).optional(),fromHour:z.number().min(0).max(24).optional(),toHour:z.number().min(0).max(24).optional()})]).optional(),
+      /** Shooting-star night (chuva de estrelas): rare clear nights, only after enough residents. */
+      meteors:z.union([z.literal(false),z.strictObject({chance:z.number().min(0).max(100).optional(),from:z.number().int().min(1).max(1000).optional(),minResidents:z.number().int().min(0).max(64).optional()})]).optional(),
       seasons:z.record(identifier,z.strictObject({day:z.strictObject({rain:z.number().min(0).max(100).optional(),storm:z.number().min(0).max(100).optional(),cloudy:z.number().min(0).max(100).optional()}).optional(),night:z.strictObject({rain:z.number().min(0).max(100).optional(),storm:z.number().min(0).max(100).optional(),cloudy:z.number().min(0).max(100).optional()}).optional()})).optional()}).optional()}).optional(),
   music:musicTrackSchema.optional(),
   /** Named tracks a map can choose with scene.music; unused tracks simply wait in the library. */
