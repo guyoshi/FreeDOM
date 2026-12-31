@@ -91,7 +91,20 @@ ganha um grade (`lightGrade` em `packages/core/lighting.ts`, aplicado em
 - **GradientMap** com rampa por hora: noite bem escura, só levemente azul
   nas sombras (a cor ambiente da noite é um quase-preto ardósia, sem o
   clareamento rumo ao branco que o dia tem; vale no jogo e no título) e quente nas
-  luzes, entardecer dourado, calor amarelo pálido, sempre com alpha baixo;
+  luzes, entardecer vermelho vivo, calor amarelo pálido, sempre com alpha baixo;
+- **Pôr do sol vermelho**: o ambiente passa dourado → laranja → pico
+  vermelho vivo (canal vermelho alto, verde e azul caindo: água, areia
+  molhada e terreno queimam vermelhos, com um respiro aditivo vermelho no
+  mesmo caminho do brilho da lua) → roxo escuro → noite. No pico, moradores,
+  árvores, casas e props em pé caem quase em silhueta (`duskSilhouette`/
+  `duskTints` em `core/lighting.ts`, derivados da cor ambiente, então vale
+  igual no jogo, no título e com `dawn`/`dusk` do projeto), com piso de cor
+  pra contorno e leitura não sumirem e um filete vermelho no topo das copas.
+  O amanhecer espelha o entardecer. Luminárias e fogueira já destacam como
+  pontos quentes no pico (`ambientDarkness` mede luminância, não só o canal
+  vermelho), sem virar noite antes da hora. Qualidade leve desliga o grade
+  da câmera, mas ambiente e silhueta continuam legíveis; movimento/clima
+  reduzido não muda nada aqui, porque não há flash nem piscada;
 - **Ondas de calor fracas**: o shader `heat` que já existia, força máxima
   0,16 no pico da tarde, desligado com movimento reduzido ou clima reduzido;
 - **Normal map de teste**: um morador (o primeiro na tela) ganha normal map

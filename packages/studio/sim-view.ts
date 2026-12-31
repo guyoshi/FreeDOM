@@ -726,8 +726,10 @@ export function simView(app:App):Node[]{
     // From the fade out on, the crossing goes silent: no sea, no storm leaking into the camp.
     ambience.update(seconds,crossing?{music:0,crickets:0,nature:0,sea:intro!.ms>=INTRO.dim?0:.6,river:0,fire:0,waterfall:0}:soundscape(night,g.weather!=='clear',near,inside),booting||paused&&!menuPaused,menuPaused?.28:1,menuPaused&&inside?.12:menuPaused?.25:inside?.18:1);
   };
-  const glyphs:Record<string,string>={'need:food':'🍔','need:tired':'💤','need:cold':'🥶','need:angry':'💢','need:bag':'🎒'};
-  const artOf=(id:string)=>({icon:glyphs[id]??itemIcon(id),image:doc.project.economy?.items.find(i=>i.id===id)?.image});
+  const glyphs:Record<string,string>={'need:food':'🍔','need:tired':'💤','need:angry':'💢','need:bag':'🎒'};
+  /* Cold is the UI kit's snowflake in ice blue, the same snow as the card. */
+  const artOf=(id:string)=>id==='need:cold'?{icon:'',kit:'snow' as const,kitColor:'#2e9bd6'}
+    :{icon:glyphs[id]??itemIcon(id),image:doc.project.economy?.items.find(i=>i.id===id)?.image};
   const bubbleView=(b:Bubble):HeadBubble=>{
     switch(b.kind){
       case 'alert':return {alert:true};

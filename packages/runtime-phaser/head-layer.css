@@ -13,6 +13,7 @@
 .hl-bubble::after{content:'';position:absolute;left:50%;bottom:-8px;width:11px;height:11px;margin-left:-7px;background:#fff;border:solid var(--ink);border-width:0 3px 3px 0;transform:rotate(45deg)}
 .hl-bubble img{width:32px;height:32px;object-fit:contain;image-rendering:pixelated}
 .hl-bubble .hl-emoji{font-size:28px;line-height:1}
+.hl-bubble .gh-icon{display:inline-flex;flex:none}
 .hl-bubble b{font:900 34px Nunito,system-ui,sans-serif;color:#e7433a}
 /* Talking dots form one by one (. .. ...), hold, then clear together and repeat. */
 .hl-bubble i{width:9px;height:9px;border-radius:50%;background:var(--ink);opacity:0;animation:hl-dot-1 1.6s infinite}

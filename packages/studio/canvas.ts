@@ -19,7 +19,7 @@ import {paintItem,forgetItems} from '../runtime-phaser/world-items.ts';
 import {perf} from '../core/perf.ts';
 import {setMediaGame} from '../runtime-phaser/game-media.ts';
 import {useGameItems} from '../core/fish-sprite.ts';
-import {lampFlicker} from '../core/lighting.ts';
+import {lampFlicker,ambientDarkness,duskSilhouette} from '../core/lighting.ts';
 import {floatBob} from '../core/float-bob.ts';
 import {OcclusionFade} from '../core/occlusion-fade.ts';
 import type {WorldDraw,WorldItem,Band} from '../runtime-phaser/world-items.ts';
@@ -174,7 +174,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   // Emptied before the first tile layer: resetting later threw the base ground away (black map).
   if(world){world.active=listed;world.items.length=0;world.marks.length=0;world.fires.length=0;world.light=undefined;world.map=s.id;}
   /* Whoever stands by a fire in the dark takes its orange. */
-  const sky=options.ambient??(options.lights?s.light?.ambient:undefined),gloom=sky&&!options.far?Math.max(0,Math.min(1,(1-parseInt(sky.slice(1,3),16)/255-.2)/.4)):0;
+  const sky=options.ambient??(options.lights?s.light?.ambient:undefined),gloom=sky&&!options.far?Math.max(0,Math.min(1,(ambientDarkness(sky)-.2)/.4)):0;
   const hearths=listed&&gloom&&options.lamps!==false?lampsOf(project,s).filter(l=>(l as {fire?:boolean}).fire):[];
   const byFire=(x:number,y:number)=>gloom*hearths.reduce((most,l)=>Math.max(most,Math.min(1,(3.2-Math.hypot(l.x-x,l.y-y))/1.8)),0);
   g.clearRect(0,0,s.width*t,s.height*t);
@@ -297,7 +297,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       if(listed)list('flat',depth,{key:'sh:'+key,x:(h.x+HOUSE_GROUND.w/2)*t-w/2+sun.dx*w*.35,y:depth-t*.42,w,h:t*.62,picture:shadowArt(),alpha:sun.alpha*.8});
       else{g.save();g.globalAlpha=sun.alpha*.8;g.drawImage(shadowArt(),(h.x+HOUSE_GROUND.w/2)*t-w/2+sun.dx*w*.35,depth-t*.42,w,t*.62);g.restore();}}
     /* On the Phaser screen each piece of the house is a sprite of its own. */
-    const sprites=(band:Band,depth:number,id:string,bits:ReturnType<typeof parts.floor>)=>bits.forEach((b,n)=>list(band,depth,{key:id+':'+n,x:b.x,y:b.y,w:b.w,h:b.h,picture:b.art,version:0,keep:true}));
+    const sprites=(band:Band,depth:number,id:string,bits:ReturnType<typeof parts.floor>)=>bits.forEach((b,n)=>list(band,depth,{key:id+':'+n,x:b.x,y:b.y,w:b.w,h:b.h,picture:b.art,version:0,keep:true,...band==='standing'?{dusk:'body' as const}:{}}));
     if(listed)sprites('under',100,key+':f',parts.floor());else parts.ground(g);parts.standing.forEach((p,i)=>standing.push({y:p.y,draw(){
     if(!listed)return p.draw(g);
     sprites('standing',p.y,key+':'+i,p.bits());
@@ -323,7 +323,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const bob=floatBob(performance.now(),options.wind,n*2);
     const x=(e.x+.5-e.w/2)*t,y=(e.y+.5-e.h/2)*t+bob.dy*t;
     const pivot=[x+e.w*t/2,y+e.h*t*.72] as const;
-    if(listed)list('standing',(e.y-e.h/2+.5)*t,{key:'x:'+n+':'+e.image.slice(-40),x,y,w:e.w*t,h:e.h*t,picture:img,...bob.angle?{angle:bob.angle,pivot}:{}});
+    if(listed)list('standing',(e.y-e.h/2+.5)*t,{key:'x:'+n+':'+e.image.slice(-40),x,y,w:e.w*t,h:e.h*t,picture:img,dusk:'body',...bob.angle?{angle:bob.angle,pivot}:{}});
     else if(bob.angle){g.save();g.translate(pivot[0],pivot[1]);g.rotate(bob.angle);g.drawImage(img,x-pivot[0],y-pivot[1],e.w*t,e.h*t);g.restore();}
     else g.drawImage(img,x,y,e.w*t,e.h*t);
   }});
@@ -564,22 +564,26 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       .filter(l=>l.strength>.01);
     const area={x:view?.x??0,y:view?.y??0,w:view?.w??s.width,h:view?.h??s.height};
     // A warm breath around each flame and lamp; stronger the darker it is.
-    const dark=1-parseInt(night.slice(1,3),16)/255;
-    /* Moonlight: multiplying alone leaves grass a dark green, so a dark blue night also adds a breath of blue. */
+    // Luminance darkness, so lamps already glow at the red peak of sunset.
+    const dark=ambientDarkness(night);
+    /* Moonlight: multiplying alone leaves grass a dark green, so a dark blue night also adds a breath of blue.
+       At the red peak of sunset the same additive breath is red instead: multiplying blue water
+       alone goes muddy, and the lake has to burn like the sky it reflects. */
     const blue=(parseInt(night.slice(5,7),16)-parseInt(night.slice(1,3),16))/255,moon=Math.max(0,Math.min(1,blue/.22))*Math.max(0,Math.min(1,(dark-.35)/.3));
+    const ember=duskSilhouette(night),sheen=moon?[Math.round(4*moon),Math.round(14*moon),Math.round(52*moon)]:ember>.02?[Math.round(64*ember),Math.round(14*ember),Math.round(5*ember)]:undefined;
     const warmth=(on=g,blend:GlobalCompositeOperation=split?'source-atop':'lighter')=>{on.globalCompositeOperation=blend;
       // Only adding: painted on top, a flat colour would cover the picture.
-      if(blend==='lighter'&&moon){on.fillStyle=`rgb(${Math.round(4*moon)},${Math.round(14*moon)},${Math.round(52*moon)})`;on.fillRect(0,0,s.width*t,s.height*t);}
+      if(blend==='lighter'&&sheen){on.fillStyle=`rgb(${sheen.join(',')})`;on.fillRect(0,0,s.width*t,s.height*t);}
       for(const l of lamps){if((l as {halo?:boolean}).halo===false)continue;const x=(l.x+.5)*t,y=(l.y+.5)*t,r=l.radius*t*.55,warm=on.createRadialGradient(x,y,0,x,y,r),tint=(l as {tint?:string}).tint,hue=tint?[1,3,5].map(k=>parseInt(tint.slice(k,k+2),16)):null,rgb=hue?hue.map(v=>Math.round(v*255/Math.max(1,...hue))).join(','):'255,150,50';warm.addColorStop(0,'rgba('+rgb+','+((tint?.3:.22)*dark*((l as {strength?:number}).strength??1)).toFixed(3)+')');warm.addColorStop(1,'rgba('+rgb+',0)');on.fillStyle=warm;on.fillRect(x-r,y-r,r*2,r*2);}
       on.globalCompositeOperation='source-over';};
     if(listed&&view){
       const sign=JSON.stringify([night,area,lamps.map(l=>[l.x,l.y,l.radius,l.color,Math.round(l.strength*20)])]);
-      const moonlight=(Math.round(4*moon)<<16)|(Math.round(14*moon)<<8)|Math.round(52*moon);
-      world!.light={sign,tile:t,area,ambient:night,moon:moon?moonlight:undefined,lamps:lamps.map(l=>({x:l.x,y:l.y,radius:l.radius,color:l.color,strength:l.strength})),
+      const moonlight=sheen?(sheen[0]<<16)|(sheen[1]<<8)|sheen[2]:undefined;
+      world!.light={sign,tile:t,area,ambient:night,moon:moonlight,lamps:lamps.map(l=>({x:l.x,y:l.y,radius:l.radius,color:l.color,strength:l.strength})),
         warm:lamps.filter(l=>(l as {halo?:boolean}).halo!==false).map(l=>{const flicker=!!(l as {fire?:boolean}).fire,tint=(l as {tint?:string}).tint,hue=tint?[1,3,5].map(k=>parseInt(tint.slice(k,k+2),16)):null,rgb=hue?hue.map(v=>Math.round(v*255/Math.max(1,...hue))):[255,150,50];
           return {x:(l.x+.5)*t,y:(l.y+.5)*t,r:l.radius*t*.55,color:'#'+rgb.map(v=>v.toString(16).padStart(2,'0')).join(''),alpha:(tint?.3:.22)*dark*Math.min(1,l.strength),flicker};})};
     }
-    if(split&&!listed)glow={key:JSON.stringify([dark.toFixed(2),moon.toFixed(2),lamps.map(l=>[l.x,l.y,l.radius,l.color,Math.round(l.strength*20)])]),paint:on=>warmth(on,'lighter')};
+    if(split&&!listed)glow={key:JSON.stringify([dark.toFixed(2),moon.toFixed(2),ember.toFixed(2),lamps.map(l=>[l.x,l.y,l.radius,l.color,Math.round(l.strength*20)])]),paint:on=>warmth(on,'lighter')};
     const layer=options.layers?.light;
     if(listed){/* The screen lights the map itself. */}
     else if(layer){

@@ -46,9 +46,12 @@ const tints:Record<Sky,[number,number,number]>={clear:[1,1,1],cloudy:[.82,.84,.8
 /** Colour multiplied over the world for an hour and a weather. */
 export function skyColor(hour:number,weather:Sky='clear',sun?:SunHours,heat=false){
   /* A gentle lift towards white by day and dusk, fading out as it gets
-   * dark: night stays night, much darker and only slightly blue. */
+   * dark: night stays night, much darker and only slightly blue. The lift
+   * backs off as the colour saturates, so the vivid red peak of sunset is
+   * not washed back to a pale orange. */
   const raw=[1,3,5].map(k=>parseInt(daylight(hour,sun).slice(k,k+2),16));
-  const lift=.2*(raw[0]+raw[1]+raw[2])/(3*255);
+  const saturation=(Math.max(...raw)-Math.min(...raw))/Math.max(1,Math.max(...raw));
+  const lift=.2*(raw[0]+raw[1]+raw[2])/(3*255)*(1-.65*saturation);
   const c='#'+raw.map(v=>Math.round(v+(255-v)*lift).toString(16).padStart(2,'0')).join(''),tint=tints[weather];
   const base=[1,3,5].map((k,i)=>parseInt(c.slice(k,k+2),16)*tint[i]);
   // Heat-wave sky: pale yellow, strongest early afternoon, gone by evening.

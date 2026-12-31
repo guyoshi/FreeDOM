@@ -29,7 +29,9 @@ desamassando e amassando ao sumir. São agentes próprios do diorama
 nem mexem no jogo atrás.
 
 A ilhazinha vive um dia comprimido em ciclo de 96 segundos: dia claro, uma
-chuva curta com nuvens e anéis na água, **trinta segundos de entardecer**,
+chuva curta com nuvens e anéis na água, **trinta segundos de entardecer**
+(que passa pelo mesmo pico vermelho vivo do jogo, com a ilha quase em
+silhueta contra a água, porque o título usa o mesmo `skyColor`/ambiente),
 noite limpa e amanhecer — a mesma noite do jogo: bem escura e só levemente
 azul. À noite as luminárias acendem com fade (arte acesa
 em crossfade e poça de luz crescendo junto). Os vagalumes verdes só saem

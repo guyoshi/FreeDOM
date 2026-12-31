@@ -76,3 +76,19 @@ dialog.ui-message.ui-balloon.ui-balloon-out{animation:ui-balloon-out .24s ease-i
  45%{transform:translateY(4px) scale(1.04,.8) rotate(-.8deg);opacity:1}
  100%{transform:translateY(26px) scale(.32,.06) rotate(2deg);opacity:0}}
 @media (prefers-reduced-motion:reduce){dialog.ui-message.ui-balloon,dialog.ui-message.ui-balloon.ui-balloon-out{animation:none!important}}
+/* Lines straight after one another swap inside the balloon already open:
+   no rising again between them, and reduced motion never animates it. */
+dialog.ui-message.ui-balloon.ui-balloon-stay:not(.ui-balloon-out){animation:none}
+dialog.ui-message.ui-balloon.ui-no-motion{animation:none!important}
+/* The spoken balloon is the standard white UI balloon, whatever the theme:
+   white body and tail, navy border, dark ink for name, line and buttons.
+   Narrator boxes, signs and popups keep the project's theme. */
+dialog.ui-message.ui-balloon{background:#fff;color:#2b2350;border:3px solid #2b2350;border-radius:18px}
+dialog.ui-message.ui-balloon::after{background:#fff;border-right:3px solid #2b2350;border-bottom:3px solid #2b2350}
+dialog.ui-message.ui-balloon.ui-dashed,dialog.ui-message.ui-balloon.ui-dashed::after{border-style:dashed}
+dialog.ui-balloon #speaker{color:#2b2350}
+dialog.ui-balloon button{background:#fff;color:#2b2350;border:2px solid #2b2350}
+dialog.ui-balloon button:focus-visible{outline:3px solid #2b2350}
+dialog.ui-balloon .ui-face{background-color:#fff;border:3px solid #2b2350;color:#2b2350}
+dialog.ui-balloon .ui-fx-highlight{color:#2b2350}
+dialog.ui-balloon.ui-more #line::after{color:#2b2350}

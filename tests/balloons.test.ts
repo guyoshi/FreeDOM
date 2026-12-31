@@ -58,3 +58,63 @@ test('wants to talk is three forming dots, and important talk always keeps the r
   assert.match(css,/prefers-reduced-motion:reduce\)\{.*\.hl-bubble i\{animation:none;opacity:1\}/,
     'reduced motion shows the three dots still');
 });
+
+test('lines straight after one another swap inside the same open balloon',()=>{
+  const dialogue=read('../packages/runtime-phaser/dialogue.ts');
+  const ui=read('../packages/runtime-phaser/ui.css');
+  // A finished spoken balloon is held open a beat for the next line.
+  assert.match(dialogue,/this\.pending=\{timer,expire,claim:/,'the finished balloon waits for a following line');
+  assert.match(dialogue,/setTimeout\(\(\)=>\{if\(this\.pending\?\.timer===timer\)this\.pending=undefined;void expire\(\);\},0\)/,
+    'only a line straight away reuses it; otherwise it crumples away');
+  assert.match(dialogue,/if\(this\.dialog\.open&&this\.ballooned\(req\)\)\{pending\.claim\(\);return this\.open\(req,true\);\}/,
+    'the next spoken line claims the balloon still open');
+  assert.match(dialogue,/claim:\(\)=>\{detach\(\);d\.classList\.add\('ui-balloon-stay'\);\}/,
+    'claiming only detaches the old line, never closes the balloon');
+  assert.match(dialogue,/if\(!reused\)d\.showModal\(\)/,'a reused balloon is not reopened');
+  assert.match(ui,/dialog\.ui-message\.ui-balloon\.ui-balloon-stay:not\(\.ui-balloon-out\)\{animation:none\}/,
+    'no rising again between lines');
+  // The final close still crumples, and reduced motion never animates.
+  assert.match(dialogue,/d\.classList\.remove\('ui-balloon-stay'\);[\s\S]*?d\.classList\.add\('ui-balloon-out'\);setTimeout\(\(\)=>d\.close\(\),240\)/,
+    'the last line crumples away before closing');
+  assert.match(dialogue,/stillMotion\(\)/,'the player motion setting stills the balloon too');
+  assert.match(ui,/dialog\.ui-message\.ui-balloon\.ui-no-motion\{animation:none!important\}/);
+
+  // The head balloon follows the same rule: swap contents, animate ends only.
+  const headTs=read('../packages/runtime-phaser/head-layer.ts');
+  assert.match(headTs,/show\(u,sign,b,!u\.shown\)/,'only the first opening rises; a swap replaces contents');
+  assert.match(headTs,/if\(!sign&&u\.shown&&!still\(\)\)/,'leaving crumples only when nothing follows');
+  assert.match(headTs,/if\(animate&&!still\(\)\)/,'reduced motion swaps and opens still');
+});
+
+test('the spoken balloon is the standard white UI balloon with dark ink',()=>{
+  const ui=read('../packages/runtime-phaser/ui.css');
+  assert.match(ui,/dialog\.ui-message\.ui-balloon\{background:#fff;color:#2b2350;border:3px solid #2b2350;border-radius:18px\}/,
+    'white body, navy 3px border, 18px corners, dark ink');
+  assert.match(ui,/dialog\.ui-message\.ui-balloon::after\{background:#fff;border-right:3px solid #2b2350;border-bottom:3px solid #2b2350\}/,
+    'the tail is white with the same border');
+  assert.match(ui,/dialog\.ui-balloon #speaker\{color:#2b2350\}/,'the name is dark ink, never pink');
+  assert.match(ui,/dialog\.ui-balloon button\{background:#fff;color:#2b2350;border:2px solid #2b2350\}/,
+    'continue and choices are white with dark letters');
+  assert.match(ui,/dialog\.ui-balloon \.ui-face\{background-color:#fff;border:3px solid #2b2350;color:#2b2350\}/,
+    'the portrait sits on white');
+  // The theme colours and the name colour never dress a spoken balloon,
+  // and narrator boxes and popups keep the theme (rules are balloon-scoped).
+  const dialogue=read('../packages/runtime-phaser/dialogue.ts');
+  assert.match(dialogue,/if\(!balloon\)\[look\.background,look\.textColor,look\.borderColor\]/);
+  assert.match(dialogue,/speaker\.style\.color=balloon\?'':who\?\.nameColor\?\?''/);
+  assert.doesNotMatch(ui,/dialog\.ui-popup\{[^}]*#fff/,'popups are not repainted white');
+});
+
+test('cold shows the UI kit snowflake in ice blue, never the freezing face',()=>{
+  const sim=read('../packages/studio/sim-view.ts');
+  assert.doesNotMatch(sim,/🥶/,'no freezing-face emoji left');
+  assert.match(sim,/id==='need:cold'\?\{icon:'',kit:'snow' as const,kitColor:'#2e9bd6'\}/,
+    'cold maps to the kit snowflake in ice blue');
+  const hud=read('../packages/runtime-phaser/game-hud.ts');
+  assert.match(hud,/cold:\['snow','Com frio'\]/,'the same snow as the resident card');
+  const headTs=read('../packages/runtime-phaser/head-layer.ts');
+  assert.match(headTs,/kit\?:keyof typeof icons;kitColor\?:string/,'head art carries a kit icon generically');
+  assert.match(headTs,/if\(a\.kit\)return icon\(a\.kit,32,a\.kitColor\)/,'the balloon draws the kit icon');
+  const headCss=read('../packages/runtime-phaser/head-layer.css');
+  assert.match(headCss,/\.hl-bubble \.gh-icon\{display:inline-flex;flex:none\}/);
+});

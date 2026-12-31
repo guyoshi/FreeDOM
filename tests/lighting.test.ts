@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceHour,daylight,lightGrade,lampLevel,fireflyLevel,lampFlicker,LAMP_FLICKER_PATTERN,OccluderGrid,sceneOccluders,shadowWedges} from '../packages/core/lighting.ts';
+import {advanceHour,daylight,lightGrade,lampLevel,fireflyLevel,lampFlicker,LAMP_FLICKER_PATTERN,OccluderGrid,sceneOccluders,shadowWedges,duskSilhouette,duskTints,ambientDarkness} from '../packages/core/lighting.ts';
 import {skyColor} from '../packages/core/weather.ts';
 import {editScene} from '../packages/core/scene-editor.ts';
 import {benchmarkProject} from '../packages/core/benchmark-map.ts';
@@ -17,6 +17,53 @@ test('night is much darker and only slightly blue, in game and title alike',()=>
  }
  assert.equal(skyColor(12,'clear'),'#ffffff','midday unchanged');
  const dusk=rgb(skyColor(18.75,'clear'));assert.ok(dusk[0]>dusk[2],'sunset stays warm');
+});
+test('sunset peaks vivid red, silhouettes what stands, then purple into the same dark night',()=>{
+ const rgb=(c:string)=>[1,3,5].map(k=>parseInt(c.slice(k,k+2),16));
+ const peak=rgb(skyColor(19.15,'clear'));
+ assert.ok(peak[0]>230&&peak[1]<95&&peak[2]<70,'vivid red peak: '+skyColor(19.15,'clear'));
+ assert.ok(peak[0]-peak[2]>170,'red far over blue at the peak');
+ // Golden -> orange -> red peak -> purple -> night, gradual, no jump.
+ const hours=[17.5,18.4,18.75,19.15,19.5,19.8,20.4,21];
+ const spread=hours.map(h=>{const c=rgb(skyColor(h,'clear'));return c[0]-c[2];});
+ assert.ok(spread[3]===Math.max(...spread),'red-over-blue peaks at sunset: '+spread);
+ for(let i=1;i<hours.length;i++){
+  const a=rgb(skyColor(hours[i-1],'clear')),b=rgb(skyColor(hours[i],'clear'));
+  assert.ok(Math.max(...a.map((v,j)=>Math.abs(v-b[j])))<120,'no colour jump '+hours[i-1]+'->'+hours[i]);
+ }
+ const purple=rgb(skyColor(19.8,'clear'));
+ assert.ok(purple[2]>purple[1]&&purple[0]>purple[2],'dark purple after the peak: '+skyColor(19.8,'clear'));
+ // Silhouette strength follows the ambient: none golden/night, full at peak.
+ assert.equal(duskSilhouette(skyColor(12,'clear')),0);
+ assert.ok(duskSilhouette(skyColor(17.5,'clear'))<.1,'golden hour barely silhouettes');
+ assert.ok(duskSilhouette(skyColor(18.4,'clear'))>.25,'orange already darkens bodies');
+ assert.equal(duskSilhouette(skyColor(19.15,'clear')),1,'full silhouette at the red peak');
+ assert.ok(duskSilhouette(skyColor(19.8,'clear'))<.3,'purple lets the silhouette go');
+ assert.equal(duskSilhouette(skyColor(23,'clear')),0,'night keeps its own look');
+ // Visibility floor: a white sprite part under body tint + peak ambient is
+ // a dark warm shape, never black, and far darker than red-lit sand.
+ const body=duskTints(1).body;
+ assert.ok(body[0]>=90&&body[1]>=50,'tint floor keeps contour and colour: '+body);
+ const over=(c:number[])=>c.map((v,i)=>Math.round(v*peak[i]/255));
+ const figure=over(body),sand=over([236,213,154]);
+ const lum=(c:number[])=>.35*c[0]+.45*c[1]+.2*c[2];
+ assert.ok(lum(figure)>25,'figure never crushes to black: '+figure);
+ assert.ok(lum(sand)-lum(figure)>55,'figure stands against red sand: '+figure+' vs '+sand);
+ assert.deepEqual(duskTints(0).body,[255,255,255],'no tint by day');
+ assert.ok(duskTints(1).canopyTop[0]>duskTints(1).body[0]+100,'canopy keeps a red rim');
+ // Lamps and fires already read as warm points at the peak, before night.
+ assert.ok(ambientDarkness(skyColor(19.15,'clear'))>.4,'half dark at the peak despite the red channel');
+ assert.equal(ambientDarkness('#ffffff'),0);
+ assert.ok(ambientDarkness(skyColor(23,'clear'))>.8,'night still dark');
+ // Dawn mirrors dusk through the same stops; a project sun moves the peak.
+ const dawn=rgb(skyColor(6.3,'clear'));
+ assert.ok(dawn[0]>220&&dawn[0]-dawn[2]>160,'dawn peaks red too: '+skyColor(6.3,'clear'));
+ assert.equal(duskSilhouette(skyColor(20.9,'clear',{dawn:5.5,dusk:21})),1,'custom dusk moves the red peak');
+ // The dusk grade owns the peak; night grade only closes after the purple.
+ assert.equal(lightGrade(19.15).grade,'dusk');
+ assert.ok(lightGrade(19.15).gradeAmount>.4,'strong red ramp at the peak');
+ assert.equal(lightGrade(21).grade,'night');
+ assert.equal(lightGrade(6.3).grade,'dusk','dawn grade is the same dusk grade');
 });
 test('grid rays stop at exact obstacle edge, ignore cells beyond radius and support all directions',()=>{
  const g=new OccluderGrid(8,8,32,[{x:3,y:2},{x:1,y:2}]);const p={x:80,y:80};

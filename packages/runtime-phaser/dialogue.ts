@@ -18,9 +18,12 @@ type Button={id:string;text:string;role?:'continue'|'cancel'|'choice'};
 type Request={title:string;line:string;buttons:Button[];kind:'talk'|'popup';required:boolean;signal?:AbortSignal;entityId?:string;input?:AskOptions;variant?:DialogueVariant};
 export type AskOptions={kind:'text'|'number';min?:number;max?:number;maxLength:number};
 /** Single presentation component for dialogues and popups. No scene-specific markup. */
+const stillMotion=()=>!playerPrefs().motion||typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 export class DialogueView{
   private dialog=document.getElementById('dialogue') as HTMLDialogElement;
   private options:DialogueOptions={messages:{...defaultMessages,speed:0,style:'box',face:'none'}};
+  /** A spoken balloon whose line just finished, held open for the next line. */
+  private pending?:{timer:ReturnType<typeof setTimeout>;claim:()=>void;expire:()=>Promise<void>};
   configure(options:DialogueOptions){this.options=options;}
   show(speaker:string,line:string,signal?:AbortSignal,entityId?:string,variant?:DialogueVariant):Promise<void>{
     return this.present({title:speaker,line,buttons:[{id:'',text:'▼',role:'continue'}],kind:'talk',required:false,signal,entityId,variant}).then(()=>{});
@@ -38,9 +41,25 @@ export class DialogueView{
   confirm(title:string,line:string,yes:string,no:string,signal?:AbortSignal):Promise<boolean>{
     return this.present({title,line,buttons:[{id:'yes',text:yes,role:'choice'},{id:'no',text:no,role:'cancel'}],kind:'popup',required:true,signal}).then(id=>id==='yes');
   }
-  private present({title,line,buttons,kind,required,signal,entityId,input,variant}:Request):Promise<string>{
-    if(signal?.aborted)return Promise.reject(signal.reason);
-    const d=this.dialog;if(d.open)return Promise.reject(Error('Dialogue already open'));
+  private present(req:Request):Promise<string>{
+    if(req.signal?.aborted)return Promise.reject(req.signal.reason);
+    const pending=this.pending;
+    if(pending){
+      this.pending=undefined;clearTimeout(pending.timer);
+      /* The next spoken line straight away reuses the balloon still open:
+         only its contents are swapped, with no crumple between lines.
+         Anything else waits for the balloon's final crumple first. */
+      if(this.dialog.open&&this.ballooned(req)){pending.claim();return this.open(req,true);}
+      return pending.expire().then(()=>this.present(req));
+    }
+    return this.open(req,false);
+  }
+  /** Whether this request will be a speech balloon anchored to its speaker. */
+  private ballooned({kind,title,entityId,variant}:Request){
+    return kind==='talk'&&lookOf(this.options.messages,variant?.look).style==='balloon'&&!!this.options.anchor?.(entityId,title);
+  }
+  private open({title,line,buttons,kind,required,signal,entityId,input,variant}:Request,reused:boolean):Promise<string>{
+    const d=this.dialog;if(d.open&&!reused)return Promise.reject(Error('Dialogue already open'));
     document.getElementById('speaker')!.textContent=title;
     const text=document.getElementById('line')!,typed=document.createElement('span'),rest=document.createElement('span');
     // The unwritten part keeps its space, so the box does not grow while typing.
@@ -51,9 +70,12 @@ export class DialogueView{
     const who=talk?this.options.speaker?.(entityId,title,variant?.expression):undefined,sound=who?.voice??look.sound;
     const pages=parseMarkup(line),speed=look.speed*{slow:.5,normal:1,instant:0}[playerPrefs().textSpeed];
     d.classList.add('ui-message');d.classList.toggle('ui-popup',kind==='popup');
-    const undress=talk?dress(d,look,who,title):()=>{};
+    d.classList.toggle('ui-no-motion',stillMotion());
+    const anchored=talk&&look.style==='balloon'&&!!this.options.anchor?.(entityId,title);
+    const undress=talk?dress(d,look,who,title,anchored):()=>{};
     return new Promise((resolve,reject)=>{
       let selected:string|undefined,typing=false,closing=false,page=0,shown=0,typeFrame=0,placeFrame=0,started:number|undefined,times:number[]=[];
+      let resolveClosed:()=>void=()=>{};const closed=new Promise<void>(r=>resolveClosed=r);
       const pictures:Record<number,HTMLElement>[]=pages.map(()=>({}));
       // One span per run of equal effect, written part and still hidden part.
       const write=(n:number)=>{
@@ -83,21 +105,35 @@ export class DialogueView{
         write(typing?0:pages[page].chars.length);settle();
         if(typing)typeFrame=requestAnimationFrame(tick);
       };
-      /* A speech balloon crumples back down into the speaker before it
-         closes; the next line only rises after that. Boxes and popups keep
-         their own look. */
       const closeBalloon=()=>{
         if(closing)return;closing=true;
-        const still=typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
-        if(!d.classList.contains('ui-balloon')||still){d.close();return;}
+        if(!d.classList.contains('ui-balloon')||stillMotion()){d.close();return;}
         d.classList.add('ui-balloon-out');setTimeout(()=>d.close(),240);
+      };
+      /* A finished spoken balloon stays open a beat: the next line straight
+         away swaps into this same balloon (name, text, buttons, anchor),
+         with no squash between lines; if no line follows, this was the
+         last one and the balloon crumples back down into the speaker.
+         Boxes and popups close as they always did. */
+      const done=()=>{
+        if(closing)return;
+        if(kind!=='talk'||!d.classList.contains('ui-balloon')){closeBalloon();return;}
+        closing=true;
+        resolve(selected??'');
+        const expire=()=>{
+          d.classList.remove('ui-balloon-stay');
+          if(stillMotion()||!d.open){if(d.open)d.close();return closed;}
+          d.classList.add('ui-balloon-out');setTimeout(()=>d.close(),240);return closed;
+        };
+        const timer=setTimeout(()=>{if(this.pending?.timer===timer)this.pending=undefined;void expire();},0);
+        this.pending={timer,expire,claim:()=>{detach();d.classList.add('ui-balloon-stay');}};
       };
       // A click or confirm key completes the text, then turns the page; only then it reaches the buttons.
       const skip=(e:Event)=>{
         if(closing){e.preventDefault();e.stopPropagation();return;}
         if(typing)finish();
         else if(page<pages.length-1){page++;start();}
-        else if(!required){selected='';closeBalloon();}
+        else if(!required){selected='';done();}
         else return;
         e.preventDefault();e.stopPropagation();
       };
@@ -118,14 +154,20 @@ export class DialogueView{
         }else{d.style.left=d.style.top='';}
         placeFrame=requestAnimationFrame(place);
       };
-      const cleanup=()=>{
+      /* Takes this line off the balloon without closing it, so the next
+         line can swap into the same open balloon. */
+      const detach=()=>{
         cancelAnimationFrame(typeFrame);cancelAnimationFrame(placeFrame);
         d.removeEventListener('cancel',cancel);d.removeEventListener('close',close);d.removeEventListener('click',skip,true);signal?.removeEventListener('abort',abort);
-        undress();d.classList.remove('ui-typing','ui-more','ui-balloon','ui-balloon-out','ui-below','ui-popup','ui-message','ui-box-top','ui-box-bottom');d.style.left=d.style.top='';actions.replaceChildren();
+        undress();d.classList.remove('ui-typing','ui-more','ui-balloon-out');
       };
-      const close=()=>{cleanup();if(selected===undefined&&required)reject(Error('Choice cancelled'));else resolve(selected??'');};
-      const abort=()=>{cleanup();d.close();reject(signal?.reason);};
-      const cancel=(e:Event)=>{e.preventDefault();if(!required){selected='';closeBalloon();}};
+      const cleanup=()=>{
+        detach();
+        d.classList.remove('ui-balloon','ui-balloon-stay','ui-no-motion','ui-below','ui-popup','ui-message','ui-box-top','ui-box-bottom');d.style.left=d.style.top='';actions.replaceChildren();
+      };
+      const close=()=>{cleanup();resolveClosed();if(selected===undefined&&required)reject(Error('Choice cancelled'));else resolve(selected??'');};
+      const abort=()=>{if(this.pending){clearTimeout(this.pending.timer);this.pending=undefined;}cleanup();d.close();resolveClosed();reject(signal?.reason);};
+      const cancel=(e:Event)=>{e.preventDefault();if(!required){selected='';done();}};
       let field:HTMLInputElement|undefined;
       if(input){
         field=document.createElement('input');field.type=input.kind;field.required=true;field.maxLength=input.maxLength;field.setAttribute('aria-label',title);
@@ -135,7 +177,7 @@ export class DialogueView{
       }
       for(const {id,text:label,role} of buttons){
         const b=document.createElement('button');b.type='button';b.append(...labelNodes(label,this.options.icon));if(role==='continue'){b.textContent=confirmIcons[look.confirm];b.className='ui-continue-icon';b.setAttribute('aria-label','Continuar');b.title='Continuar';}else b.className='ui-choice-box';
-        b.onclick=()=>{if(closing||field&&!field.reportValidity())return;selected=field?field.value:id;closeBalloon();};
+        b.onclick=()=>{if(closing||field&&!field.reportValidity())return;selected=field?field.value:id;done();};
         if(role==='continue')b.id='continue';else b.dataset.choice=id;
         if(role==='cancel')b.dataset.cancel='';
         actions.append(b);
@@ -144,7 +186,8 @@ export class DialogueView{
       // While the text is being written, any click or confirm key only completes it.
       d.addEventListener('click',skip,true);
       d.addEventListener('close',close,{once:true});d.addEventListener('cancel',cancel);
-      d.showModal();start();place();field?.focus();
+      /* A reused balloon is already open: no reopening, no rising again. */
+      if(!reused)d.showModal();start();place();field?.focus();
     });
   }
 }
@@ -162,12 +205,14 @@ function labelNodes(label:string,find:DialogueOptions['icon']):(Node|string)[]{
 }
 const fonts:Record<Look['font'],string>={theme:'',system:'system-ui,sans-serif',serif:'Georgia,serif',mono:'ui-monospace,Consolas,monospace',
   round:'ui-rounded,"Nunito","Segoe UI",system-ui,sans-serif',hand:'"Comic Sans MS","Chalkboard SE",cursive'};
-/** Applies one line's look to the dialogue element; returns what takes it off again. */
-function dress(d:HTMLElement,look:Look,who:Speaker|undefined,title:string){
+/** Applies one line's look to the dialogue element; returns what takes it off again.
+ *  A spoken balloon is the standard white UI balloon: the project's panel,
+ *  text and border colours and the speaker's name colour do not dress it. */
+function dress(d:HTMLElement,look:Look,who:Speaker|undefined,title:string,balloon=false){
   const speaker=document.getElementById('speaker')!,vars=['--ui-panel','--ui-text','--ui-border'],before=vars.map(v=>d.style.getPropertyValue(v));
-  [look.background,look.textColor,look.borderColor].forEach((c,i)=>{if(c)d.style.setProperty(vars[i],c);});
+  if(!balloon)[look.background,look.textColor,look.borderColor].forEach((c,i)=>{if(c)d.style.setProperty(vars[i],c);});
   d.style.fontFamily=fonts[look.font];d.style.fontSize=look.fontSize+'px';
-  speaker.hidden=!look.showName;speaker.style.color=who?.nameColor??'';
+  speaker.hidden=!look.showName;speaker.style.color=balloon?'':who?.nameColor??'';
   const classes=['ui-anim-'+look.animation,...(look.italic?['ui-italic']:[]),...(look.dashed?['ui-dashed']:[]),...(look.face==='none'?[]:['ui-face-'+look.face])];
   d.classList.add(...classes);
   let face:HTMLElement|undefined;

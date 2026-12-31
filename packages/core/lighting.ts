@@ -3,17 +3,46 @@ export type Vec={x:number;y:number};
 const wrap=(n:number,m:number)=>((n%m)+m)%m;
 /* Night is properly dark and only slightly blue: a slate near-black at
  * midnight, never the bright saturated blue it used to be. Lamps, fires and
- * fireflies carry the readability; the ambient does not. */
-const stops:[number,string][]=[[0,'#111826'],[5,'#1a2338'],[7,'#e8b58c'],[10,'#ffffff'],[15.5,'#ffffff'],[17.5,'#ffd9ae'],[18.75,'#f6a56d'],[19.75,'#e8835a'],[21,'#1d273d'],[24,'#111826']];
+ * fireflies carry the readability; the ambient does not.
+ * Dusk and dawn are not a gentle warm wash: golden, then orange, then a
+ * vivid red peak (the lake in Gui's photo, everything standing against it
+ * nearly a silhouette), then dark purple, then night. The red channel stays
+ * high at the peak so water and wet sand burn red while green and blue fall
+ * away; that contrast is what silhouettes residents, trees and houses. */
+const stops:[number,string][]=[[0,'#111826'],[5,'#1a2338'],[5.7,'#3d2b4f'],[6.3,'#e8482e'],[7,'#f2a56b'],[10,'#ffffff'],[15.5,'#ffffff'],[17.5,'#ffd9ae'],[18.4,'#ff9a52'],[19.15,'#f04428'],[19.8,'#9c3a54'],[20.4,'#372a4e'],[21,'#1d273d'],[24,'#111826']];
 /** When the sun comes up and goes down; without it, the classic 6h and 19h. */
 export type SunHours={dawn?:number;dusk?:number};
 export function daylight(hour:number,sun?:SunHours):string{
  const h=wrap(hour,24),d=sun?.dawn,k=sun?.dusk;
- const set:[number,string][]|undefined=d===undefined||k===undefined?undefined:[[0,'#111826'],[d-.75,'#1a2338'],[d+.75,'#e8b58c'],[d+3,'#ffffff'],[k-3.5,'#ffffff'],[k-1.75,'#ffd9ae'],[k-.75,'#f6a56d'],[k-.1,'#e8835a'],[k+.75,'#1d273d'],[24,'#111826']];
+ const set:[number,string][]|undefined=d===undefined||k===undefined?undefined:[[0,'#111826'],[d-.75,'#1a2338'],[d-.3,'#3d2b4f'],[d+.3,'#e8482e'],[d+1,'#f2a56b'],[d+3,'#ffffff'],[k-3.5,'#ffffff'],[k-1.75,'#ffd9ae'],[k-.85,'#ff9a52'],[k-.1,'#f04428'],[k+.55,'#9c3a54'],[k+1.15,'#372a4e'],[k+1.75,'#1d273d'],[24,'#111826']];
  const list=set??stops;let i=0;while(i<list.length-2&&h>=list[i+1][0])i++;
  const [a,c1]=list[i],[b,c2]=list[i+1],f=(h-a)/(b-a);
  const channels=[1,3,5].map(k=>Math.round(parseInt(c1.slice(k,k+2),16)*(1-f)+parseInt(c2.slice(k,k+2),16)*f).toString(16).padStart(2,'0'));
  return '#'+channels.join('');
+}
+const rgbOf=(color:string)=>[1,3,5].map(k=>parseInt(color.slice(k,k+2),16));
+/** How dark an ambient colour reads, 0 in plain daylight to 1 at night.
+ *  Luminance, not the red channel alone: at the red peak of sunset the red
+ *  channel is still near full, yet the scene is half dark, and lamps and
+ *  fires must already stand out as warm points against it. */
+export function ambientDarkness(ambient:string){
+ const [r,g,b]=rgbOf(ambient);return clamp01(1-(.35*r+.45*g+.2*b)/255);
+}
+/** How far into the red-peak silhouette an ambient colour is, 0 to 1. Golden
+ *  hour barely counts, the vivid red peak counts fully, and the purple and
+ *  blue of night give none, so night keeps exactly its own look. Derived
+ *  from the ambient itself, so game, title and any project sun agree. */
+export function duskSilhouette(ambient:string){
+ const [r,g,b]=rgbOf(ambient);
+ return clamp01((r-b-50)/120)*clamp01((210-g)/110);
+}
+/** Sprite tints at a silhouette strength: bodies fall to a warm near-black
+ *  with a floor of colour left (contour and a hint of the sprite survive,
+ *  so residents stay clickable and readable against red water and sand),
+ *  while a tree canopy keeps a red rim of last light on top. */
+export function duskTints(strength:number){
+ const f=clamp01(strength),mix=(to:[number,number,number])=>to.map(v=>Math.round(255+(v-255)*f)) as [number,number,number];
+ return {body:mix([104,66,64]),canopyTop:mix([255,150,96])};
 }
 /** Where shadows fall: long to the west in the morning, short at noon, long to the east at the
  *  end of the day, and faint at night. `dx` from -1 to 1, `length` and `alpha` multiply the base shadow. */
@@ -142,12 +171,15 @@ const clamp01=(n:number)=>Math.max(0,Math.min(1,n));
 const smooth=(a:number,b:number,x:number)=>{const f=clamp01((x-a)/(b-a));return f*f*(3-2*f);};
 export function lightGrade(hour:number,options:{heat?:boolean;sun?:SunHours}={}):LightGrade{
  const h=wrap(hour,24),dawn=options.sun?.dawn??6,dusk=options.sun?.dusk??19;
- const night=h<dawn?smooth(dawn,dawn-1.5,h):smooth(dusk-.5,dusk+1,h);
- const duskGlow=Math.max(1-Math.abs(h-(dusk-1))/1.6,1-Math.abs(h-(dawn+.6))/1.4,0)*(1-night);
+ /* Night only closes after the red peak and the purple: the dusk grade owns
+    the whole sunset, it does not hand over to night mid-peak. */
+ const night=h<dawn?smooth(dawn,dawn-1.5,h):smooth(dusk+.55,dusk+2.1,h);
+ const duskGlow=Math.max(1-Math.abs(h-(dusk+.1))/2,1-Math.abs(h-(dawn+.3))/1.7,0)*(1-night);
  // Heat peaks early afternoon and is gone by evening; shimmer stays weak.
  const heat=options.heat?smooth(9.5,12,h)*(1-smooth(16,18,h)):0;
  if(heat>.25&&night<.5)return {bloom:.18*heat,grade:'heat',gradeAmount:.38*heat,shimmer:.16*heat};
+ if(duskGlow>.35)return {bloom:.45*duskGlow,grade:'dusk',gradeAmount:.5*duskGlow,shimmer:0};
  if(night>.08)return {bloom:.55*night,grade:'night',gradeAmount:.34*night,shimmer:0};
- if(duskGlow>.08)return {bloom:.38*duskGlow,grade:'dusk',gradeAmount:.3*duskGlow,shimmer:0};
+ if(duskGlow>.08)return {bloom:.45*duskGlow,grade:'dusk',gradeAmount:.5*duskGlow,shimmer:0};
  return {bloom:0,grade:'none',gradeAmount:0,shimmer:0};
 }

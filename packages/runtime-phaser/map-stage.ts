@@ -12,7 +12,7 @@ import {playerPrefs} from './prefs.ts';
 import {perf} from '../core/perf.ts';
 import {BALLOON_IN_MS,BALLOON_OUT_MS} from '../core/balloons.ts';
 import {balloonReduced} from './balloon-motion.ts';
-import type {LightGrade} from '../core/lighting.ts';
+import {duskSilhouette,duskTints,type LightGrade} from '../core/lighting.ts';
 import {customFilter} from './shaders.ts';
 import {attachNormal} from './normal-textures.ts';
 import type {Picture as Art} from './pen.ts';
@@ -157,9 +157,10 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
   };
   let veiled=0;
   /* Dusk on the sprites themselves, over and above the ambient colour that already tints
-   * the ground: bodies and trunks darken a little, a canopy keeps the last light on top
-   * (gradient tint, lighter above, darker below). Warm ambient means dusk; the blue of
-   * night gives none, so night stays exactly as it was. */
+   * the ground: at the red peak bodies, trunks and houses fall nearly to silhouette
+   * against the burning water and sand, with a floor of colour left so they stay
+   * readable; a canopy keeps a red rim of last light on top (gradient tint).
+   * Strength and tints come from the core, shared with every consumer. */
   let dusk=0;
   const shade=(t:Thing)=>{
     // The tint is remembered by its name: saying the same colour again is work for nothing.
@@ -172,9 +173,8 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     if(t.warmth){const c=[255,168,96].map(v=>Math.round(255+(v-255)*t.warmth!)),colour=(c[0]<<16)|(c[1]<<8)|c[2];
       if(!same('warm'+colour))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(colour);return;}
     if(!t.dusk||!dusk){if(!same('none'))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY);t.image.clearTint();return;}
-    const mix=(to:[number,number,number])=>{const c=to.map(v=>Math.round(255+(v-255)*dusk));return (c[0]<<16)|(c[1]<<8)|c[2];};
-    const body=mix([199,155,132]);
-    if(t.dusk==='canopy'){const top=mix([232,201,168]);if(!same('canopy'+top+'.'+body))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(top,top,body,body);}
+    const pack=(c:[number,number,number])=>(c[0]<<16)|(c[1]<<8)|c[2],tints=duskTints(dusk),body=pack(tints.body);
+    if(t.dusk==='canopy'){const top=pack(tints.canopyTop);if(!same('canopy'+top+'.'+body))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(top,top,body,body);}
     else{if(!same('body'+body))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(body);}
   };
   const sky=new SkyScene(),pens=new Map<string,StagePen>();
@@ -186,7 +186,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
      Alpha is low, so this tints by brightness instead of repainting the art. */
   const ramps:Record<string,[number,number,number][]>={
     night:[[0x060a16,0,0],[0x182238,.35,.45],[0x74829e,.7,.75],[0xffe2b0,1,1]],
-    dusk:[[0x2a1a3a,0,0],[0x7a4a5e,.35,.45],[0xe8a56d,.7,.75],[0xfff0c8,1,1]],
+    dusk:[[0x24081c,0,0],[0x7c1f33,.35,.45],[0xf04428,.7,.75],[0xffd9a0,1,1]],
     heat:[[0x4a3a1a,0,0],[0xa88a4a,.35,.45],[0xf2d98a,.7,.75],[0xfffbe8,1,1]]};
   /* A bevel normal from the sprite's own alpha, for the one-resident test:
      the side facing a fire catches its light, the other side falls off. */
@@ -438,8 +438,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       for(const t of things.values())if(value)t.image.anims.pause();else t.image.anims.resume();
     },
     night(light){
-      const warm=light?[1,3,5].map(i=>parseInt(light.ambient.slice(i,i+2),16)):undefined;
-      const next=warm?Math.max(0,Math.min(1,((warm[0]-warm[2])-40)/90))*Math.max(0,Math.min(1,(warm[0]-110)/80)):0;
+      const next=light?duskSilhouette(light.ambient):0;
       if(Math.abs(next-dusk)>.02){dusk=next;for(const t of things.values())shade(t);}
       if(!scene||(!dark&&!light))return;
       if(!dark){dark=createNight(scene,{night:bandDepth(7),glow:bandDepth(6)});dark.freeze(still);}

@@ -89,13 +89,13 @@ test('they come out of the house again once the rain stops',async()=>{
   life.tick(world('clear'));assert.equal(life.view('a')!.inside,undefined);
 });
 
-const night=(extra:{type:string;x:number;y:number}[],range?:number)=>{
+const night=(extra:{type:string;x:number;y:number}[],range?:number,start=23,routineExtra:Partial<DailyRoutine>={})=>{
   const w=newGame('blank','Vila',60,14);
   w.project.scene.entities=[{id:'a',name:'A',x:2,y:2}];
   w.project.scene.objects=extra.map((o,i)=>({id:'o'+i,...o}));
   w.project.settings={...w.project.settings,control:'none'} as typeof w.project.settings;
-  w.project.routine={startHour:23,dayLengthMs:24*60*60000};
-  w.project.daily={places:{banco:{objectType:'tag-banco'},fogueira:{objectType:'campfire'}},routines:{a:routine()},...(range?{nightRange:range}:{})};
+  w.project.routine={startHour:start,dayLengthMs:24*60*60000};
+  w.project.daily={places:{banco:{objectType:'tag-banco'},fogueira:{objectType:'campfire'}},routines:{a:routine(routineExtra)},...(range?{nightRange:range}:{})};
   const rules=withTagRules({schemaVersion:1,attributes:[{id:'energy',max:1000,initial:1000,perTick:-1},{id:'food',max:2000,initial:2000,perTick:-1}],
     objectTypes:[{id:'tag-banco',label:'Banco',interactions:[{id:'descansar',label:'Descansar',work:1,requires:[],gives:[],effects:[],cooldown:0}]},{id:'campfire',label:'Fogueira',interactions:[]}],
     autonomy:[],needs:{energy:'energy',food:'food',rest:{objectType:'tag-banco',interaction:'descansar',beds:{'tag-banco':-150}}}});
@@ -230,4 +230,25 @@ test('routine only draws places that exist, are reachable and fit the walk',asyn
 test('a morning start does not send a late riser straight to bed',()=>{
   const g=make(8,{wake:9,sleep:1,periods:[{from:6,activities:[{label:'Passeando',at:[]}]}]});
   run(g,200);assert.ok(g.characters().every(c=>c.balloon?.kind!=='sleep'));assert.ok(!/Dormindo|Indo dormir/.test(g.characters()[0].label));
+});
+
+test('a nocturnal resident awake in the morning is never cold, and walking to bed is not cold yet',()=>{
+  // Mira's shape: scheduled asleep 6h-14h, but up in the morning far from
+  // home and from the only campfire. The scheduled hours alone are not cold.
+  const morning=night([{type:'campfire',x:50,y:5}],undefined,9,
+    {wake:14,sleep:6,periods:[{from:0,activities:[{label:'Passeando',at:[],stay:5}]}]});
+  let cold=false,label='';
+  run(morning,200,()=>{cold||=!!morning.sim.condition('a')!.cold;label=morning.characters()[0].label;});
+  assert.ok(!cold,'awake in the daytime, however nocturnal the routine');
+  assert.doesNotMatch(label,/com frio/);
+  assert.ok(morning.characters()[0].balloon?.kind!=='sleep','really awake, not asleep');
+
+  // At night the walk to the bench is not cold yet; lying on it outside is.
+  const g=night([{type:'tag-banco',x:8,y:2}]);
+  run(g,3);
+  assert.match(g.characters()[0].label,/Indo dormir/);
+  assert.ok(!g.sim.condition('a')!.cold,'still walking to bed');
+  run(g,100);
+  assert.ok(g.sim.condition('a')!.cold,'lying down outside, away from fire');
+  assert.match(g.characters()[0].label,/com frio/);
 });

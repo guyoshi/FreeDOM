@@ -210,8 +210,11 @@ export class DailyLife{
       if(m.chat&&--m.chatLeft!<=0)m.chat=undefined;
       if(m.balloon&&m.balloonLeft>0&&--m.balloonLeft===0){m.balloon=undefined;if(m.queued)m.queuedAt=this.n+PAUSE;}
       if(!m.balloon&&m.queued&&this.n>=(m.queuedAt??0)){this.say(m,'text',12,m.queued);m.queued=undefined;m.queuedAt=undefined;}
-      // Out at night, away from a roof and from any fire: cold, whatever it is doing.
-      w.cold?.(a.id,asleepAt(r,w.hour,a.who,w.day)&&!this.warm(a,w));
+      // Cold is the real night, not the scheduled one: lying asleep, or up
+      // with no bed waiting it out, away from a roof and from any fire. A
+      // nocturnal resident awake in the morning, or still walking to bed,
+      // is never cold.
+      w.cold?.(a.id,this.coldNow(a,r,m,w));
       if(a.ordered){
         // An order outranks the camp: the tent is packed back into the bag first.
         if(m.camp)this.packCamp(a,m,w);
@@ -227,7 +230,7 @@ export class DailyLife{
       // A critical need outranks the camp too.
       if(!a.free){if(m.camp)this.packCamp(a,m,w);this.drop(a.id,m);m.balloon=undefined;m.asleep=false;continue;}
       if(this.camping(a,r,m,w))continue;
-      if(asleepAt(r,w.hour,a.who,w.day)&&!m.upDay){this.night(a,r,m,w);if(!this.warm(a,w))m.label+=' com frio';continue;}
+      if(asleepAt(r,w.hour,a.who,w.day)&&!m.upDay){this.night(a,r,m,w);if(this.coldNow(a,r,m,w)&&!m.label.endsWith(' com frio'))m.label+=' com frio';continue;}
       if(m.asleep){m.asleep=false;this.drop(a.id,m);m.balloon=undefined;if(m.comfort!==undefined)w.rested?.(a.id,m.comfort);if(r.wakeSays?.length)this.say(m,'text',10,r.wakeSays[Math.floor(hash(a.id+this.n)*r.wakeSays.length)]);}
       if(w.weather!=='clear'&&r.rain!=='stay'){
         if(!m.rainy){m.rainy=true;this.drop(a.id,m);if(r.rainSays)this.say(m,'text',10,r.rainSays);
@@ -352,6 +355,13 @@ export class DailyLife{
   private shelter(a:DailyActor,m:Mind,w:DailyWorld):Point|undefined{return this.pick(a,m,w,this.fires(),0)?.cell??a.home?.cell;}
   /** Under its own roof or by a fire. In a project without campfires there is no cold. */
   private warm(a:DailyActor,w:DailyWorld){return !this.fires().length||!!this.minds.get(a.id)?.inside||!!a.home&&near(a.cell,a.home.cell)===0||this.byFire(w,a.cell);}
+  /** Cold now: truly asleep, or awake with no bed waiting out its own night,
+   *  away from roof and fire. The scheduled hours alone never make it cold,
+   *  so a nocturnal resident up in the daytime is warm; walking to bed is
+   *  not cold yet, lying down outside or waiting without a bed is. */
+  private coldNow(a:DailyActor,r:DailyRoutine,m:Mind,w:DailyWorld){
+    return (m.asleep||!!m.awake)&&asleepAt(r,w.hour,a.who,w.day)&&!m.upDay&&!this.warm(a,w);
+  }
   /** Its own bed at home, or else the best thing free within reach of the night; without needs, the ground where it stands. */
   private bed(a:DailyActor,w:DailyWorld):{cell:Point;comfort?:number}|undefined{
     if(!w.beds)return {cell:a.home?.cell??a.cell};
