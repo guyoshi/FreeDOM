@@ -48,6 +48,14 @@ export function campProps(rules:Visitors,spot:VisitSpot){
   return [piece('visita-tenda',rules.tent,-3,-2),piece('visita-fogueira',rules.fire,1,-1)];
 }
 type Point={x:number;y:number};
+/** A click on the newcomer at the camp, or on the boat that brought them:
+ *  both talk to the visitor. The sprite is taller than its cell, so the
+ *  camp hit area reaches above the head; the boat is drawn 2x2 at the shore. */
+export function visitorAt(spot:VisitSpot,x:number,y:number):boolean{
+  const camp=Math.abs(x-spot.camp.x-.5)<.65&&y>spot.camp.y-.95&&y<spot.camp.y+1.1;
+  const boat=x>=spot.shore.x-.2&&x<spot.shore.x+2.2&&y>=spot.shore.y-.2&&y<spot.shore.y+2.2;
+  return camp||boat;
+}
 export type Facing='up'|'down'|'left'|'right';
 export const ARRIVAL={sail:6000,ashore:7800,camp:10000,dim:11000,clear:12000,end:15500};
 export const DEPARTURE={shore:4000,board:6000,end:12000};

@@ -87,6 +87,7 @@ import {stashRunLog,downloadRunLog,runLogKey} from '../runtime-phaser/run-log-ex
 import {InspectRegistry} from '../core/inspect.ts';
 import {seededRandom} from '../core/rng.ts';
 import {createVisitScene} from './visit-scene.ts';
+import {visitorAt} from '../core/visit.ts';
 import {skyColor,isNight,rainbowAfterRain,dewLevel,meteorAmbient} from '../core/weather.ts';
 import {sunShadow,lightGrade,lampLevel,fireflyLevel,heldLampStrength,cloudShade} from '../core/lighting.ts';
 import {windAnswer,windRulesOf} from '../core/wind.ts';
@@ -1635,6 +1636,8 @@ export function simView(app:App):Node[]{
     if(hud?.build?.placing())return cursors('normal','',hud.build.invalid());
     if(hud?.placingItem())return cursors('normal');
     const p=hover.cell,who=whoAt(hover.x,hover.y),site=g.buildAt(p),id=g.objectAt(p);
+    const guest=!visits.show&&g.mapId===doc.project.scene.id?g.visitor:undefined;
+    if(guest&&visitorAt(guest.spot,hover.x,hover.y))return cursors('hand');
     const art=taggedAt(doc.project,g.map,p),object=g.map.objects?.find(o=>o.id===art)??g.map.objects?.find(o=>key(o)===key(p));
     if(!hud?.orderAgent())return cursors(who||site||id||usesOf(object).length||restsOn(object)?'hand':'normal');
     if(drag&&key(drag.a)!==key(drag.b))return cursors('area');
@@ -1860,7 +1863,7 @@ export function simView(app:App):Node[]{
           // Offered only when there is something else of the same kind close by.
           for(const use of uses){const kind=gatherKind(use.id);
             if(kind?.keep&&g.gatherTargets(kind.id,at=>around(object,at)).length>1)work.push({...look(kind.uses[0]),loop:true,label:kind.keep,run:finish(()=>{g.orderGathering(ordering,kind.id,object.id);selected=ordering;log.push(kind.keep+'…');})});}
-          const main=work.find((w,i)=>!w.loop&&['cortavel','mineravel','coletavel','recolher'].includes(uses[i]?.id))??work.find(w=>!w.loop)??work[0];
+          const main=work.find((w,i)=>!w.loop&&['cortavel','mineravel','coletavel','recolher','recolher-pedra','recolher-madeira'].includes(uses[i]?.id))??work.find(w=>!w.loop)??work[0];
           if(work.length===1||again){release();(again?main:work[0]).run();hud?.update();}else hud?.chooseOrderActions(work,'');
           return;
         }
@@ -1956,8 +1959,9 @@ export function simView(app:App):Node[]{
     }
     const guest=visits.show?undefined:g.visitor;
     if(guest&&g.mapId===doc.project.scene.id){
-      const x=(e.clientX-box.left)/cell-.5-guest.spot.camp.x,y=(e.clientY-box.top)/cell-guest.spot.camp.y;
-      if(Math.abs(x)<.6&&y>-.4&&y<1.1){
+      /* The newcomer at the camp or the boat that brought them: either click
+         talks to the visitor (wish, mission, or the invitation itself). */
+      if(visitorAt(guest.spot,(e.clientX-box.left)/cell,(e.clientY-box.top)/cell)){
         const item=hud?.givingItem(),wish=guest.wish,mission=g.visitorMission();
         try{
           if(wish&&!item)app.message(guest.name+' quer '+wish.count+' × '+(doc.project.economy?.items.find(i=>i.id===wish.item)?.name??wish.item)+'.');

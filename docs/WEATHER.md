@@ -379,7 +379,7 @@ Sempre em cima do vento compartilhado (docs/WIND.md); nada aqui cria item, recur
   viradas para onde anda) que duram ~16 s na areia seca e ~2,8 s na beira da água, com respingo
   ao andar na margem. Valem em toda qualidade — inclusive a leve, que pula o resto da camada
   ambiente — e também nas telas sem a lista do mundo Phaser (título e reserva 2D), onde a
-  caneta desenha a pegada em vez de listá-la. Grama não guarda pegada (lá é a trilha abaixo).
+  caneta desenha a pegada em vez de listá-la. A pegada nasce onde o pé acabou de estar, nunca adiante de quem anda. Grama não guarda pegada (lá é a trilha abaixo).
 - **Penas:** agora e então uma pena se solta de um passarinho ou gaivota visível e cai balançando
   até sumir; é só visual (não é item, não duplica o recurso pena).
 - **Dentes-de-leão:** os 10 pés decorativos que a ilha já tinha (arte existente

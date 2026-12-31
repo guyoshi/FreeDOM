@@ -318,8 +318,11 @@ export function createParticles(){
           if(!kindAt(x,y).endsWith(':areia'))continue;
           const dx=last?a.x-last.x:0,dy=last?a.y-last.y:1,far=Math.hypot(dx,dy);if(far<.02||far>1.5)continue;
           const edge=wetAt(x,y),off=(foot?.11:-.11)/far;
-          prints.push({x:a.x+.5-dy*off,y:a.y+.92+dx*off*.6,angle:Math.atan2(dx,-dy),at:clock,lasts:edge?2.8:16,n:stepNumber++});
-          if(edge)splashes.push({x:a.x+.5,y:a.y+.92,at:clock});
+          /* The print is where the foot just was, never ahead of the walker:
+             spawning it at the current spot put it in the cell in front. */
+          const px=(last?.x??a.x)+.5,py=(last?.y??a.y)+.62;
+          prints.push({x:px-dy*off,y:py+dx*off*.6,angle:Math.atan2(dx,-dy),at:clock,lasts:edge?2.8:16,n:stepNumber++});
+          if(edge)splashes.push({x:px,y:py,at:clock});
         }
         while(prints.length>240||prints.length&&clock-prints[0]!.at>16)prints.shift();
         while(splashes.length&&clock-splashes[0]!.at>.6)splashes.shift();

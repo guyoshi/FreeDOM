@@ -51,6 +51,8 @@ test('árvore é alta e cortável, da categoria árvore, ou com fruta',()=>{
   assert.equal(isTreeProp({h:1,tags:['cortavel']}),false,'arbusto baixo não esconde ninguém');
   assert.equal(isTreeProp({h:3,category:'pedra'}),false);
   assert.equal(isTreeProp({h:3}),false);
+  assert.equal(isTreeProp({h:3,id:'laranjeira',name:'Laranjeira'}),true,'árvore pelo nome, sem tag nem categoria');
+  assert.equal(isTreeProp({h:1,id:'laranjeira'}),false,'baixa continua não escondendo');
 });
 
 test('mouse por cima deixa a árvore bem transparente; escondendo, menos',()=>{
@@ -71,6 +73,8 @@ test('clique atravessa a copa e chega no morador atrás da árvore',()=>{
   assert.equal(actorBehindTree([mira],{x:8,y:9},bounds,10),undefined);
   // Morador na frente da base não está atrás: o clique é da árvore.
   assert.equal(actorBehindTree([{id:'frente',x:10,y:10.6}],{x:10.5,y:10.4},bounds,10),undefined);
+  // Copa mais alta, ainda na coluna dela: o morador tem prioridade.
+  assert.equal(actorBehindTree([mira],{x:10.5,y:7.8},bounds,10)?.id,'mira');
   // Coluna errada: ninguém atrás daquele pedaço de copa.
   assert.equal(actorBehindTree([mira],{x:9.2,y:8.6},bounds,10),undefined);
   assert.equal(pointInBounds({x:9,y:7},bounds),true);

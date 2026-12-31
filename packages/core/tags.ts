@@ -9,7 +9,11 @@ import type {Rules} from './rules.ts';
 export const TILE_TAGS=[
   {id:'cortavel',label:'Cortável',verb:'Cortar',work:6,item:'madeira',count:3,guess:/arvore|macieira|carvalho|pinheiro|palmeira|coqueiro|toco|tronco|tree/},
   {id:'mineravel',label:'Minerável',verb:'Minerar',work:8,item:'pedra',count:2,guess:/pedra|rocha|minerio|rock|stone/},
-  {id:'coletavel',label:'Coletável',verb:'Coletar',work:2,item:'planta',count:1,guess:/flor|cogumelo|fruta|arbusto|moita|concha|flower|bush/}
+  {id:'coletavel',label:'Coletável',verb:'Coletar',work:2,item:'planta',count:1,guess:/flor|cogumelo|fruta|arbusto|moita|concha|flower|bush/},
+  /* Loose raw material on the ground: picked up by hand, no tool, and each
+     kind gives its own item (a pebble is stone, a branch is wood). */
+  {id:'recolher-pedra',label:'Recolhível',verb:'Recolher',work:2,item:'pedra',count:1,guess:/seixo|pedrinha|pebble/},
+  {id:'recolher-madeira',label:'Recolhível',verb:'Recolher',work:2,item:'madeira',count:1,guess:/galho|graveto|twig|branch/}
 ] as const;
 export type TileTag=typeof TILE_TAGS[number]['id'];
 export const tileTagIds=TILE_TAGS.map(t=>t.id) as [TileTag,...TileTag[]];
@@ -20,6 +24,12 @@ export function propTags(def:PropDef):readonly TileTag[]{
   /* The piece itself decides, never its category: a rock filed under trees is still
      mined with a pickaxe, not cut with an axe. Rock words win over tree words. */
   const own=(def.id+' '+def.name).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+  /* A loose pebble or branch is picked up, never mined or cut, whatever
+     other words its name carries. */
+  for(const id of ['recolher-pedra','recolher-madeira'] as const){
+    const loose=TILE_TAGS.find(t=>t.id===id)!;
+    if(loose.guess.test(own))return [id];
+  }
   const rock=TILE_TAGS.find(t=>t.id==='mineravel')!;
   if(rock.guess.test(own))return ['mineravel'];
   const found=TILE_TAGS.filter(t=>t.guess.test(own));

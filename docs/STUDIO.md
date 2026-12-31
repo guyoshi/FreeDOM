@@ -129,11 +129,11 @@ Sistemas → **Modo de controle**: **Um personagem (RPG)** (teclado, o personage
 
 ## Etiquetas de tiles e objetos
 
-A etiqueta diz o que se pode fazer com uma arte colocada no mapa: **Cortável** (dá madeira), **Minerável** (pedra) ou **Coletável** (planta).
+A etiqueta diz o que se pode fazer com uma arte colocada no mapa: **Cortável** (dá madeira), **Minerável** (pedra), **Coletável** (planta) ou **Recolhível** (matéria solta no chão: pedrinha/seixo dá pedra, galho dá madeira, sem ferramenta).
 
 - Em **Arte**, botão direito num objeto do pacote ou num tile (ou bloco selecionado) abre a lista de etiquetas.
 - Objetos de pacote sem escolha manual são etiquetados automaticamente pelo nome (árvore, pedra, flor...). Tiles de PNG precisam ser marcados. **Automático** desfaz a escolha manual.
-- Jogando: com o modo "Todos", clique no personagem e depois na árvore; no modo RPG, use a ação de interagir. A arte some e o item vai para o inventário.
+- Jogando: com o modo "Todos", clique no personagem e depois na árvore; no modo RPG, use a ação de interagir. A arte some e o item vai para o inventário. Pedrinha e galho soltos o próprio jogador recolhe com um clique, direto para o Inventário; morador atrás de árvore alta tem prioridade no clique da copa, e onde não há morador o clique continua sendo da árvore. O visitante que chega de barco é clicável no acampamento e no barco dele. A ficha do morador não tem aba de inventário: os quadrados da mochila moram só na janela Mochila.
 - O chão (camada base) nunca vira alvo. Ainda não há rebrota.
 
 ## Sistemas, Personagens e painel do mapa

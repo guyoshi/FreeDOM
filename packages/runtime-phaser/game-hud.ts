@@ -663,12 +663,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         // Points stay internal: the player sees the label and the hearts only.
         const label=host.bond?.(p.id,x.id)??'Conhecido',n=host.friendHearts?.(p.id,x.id)??0,row=div('gh-row',face(x,46),span('gh-who',x.name),span('gh-relation',label),span('gh-grow'),hearts(n));
         row.title=`${label} · ${n} de 5 corações`;row.setAttribute('aria-label',`${x.name}: ${label}, ${n} de 5 corações`);return row;})));
-    const bag=()=>div('gh-col',div('gh-sub','Inventário de '+p.name),grid('inventory',Object.entries(p.inventory??{}).filter(([,n])=>n>0).map(([id,n])=>cell('inventory',id,n,()=>{},'')),10),Object.values(p.inventory??{}).some(n=>n>0)?null:div('gh-line','Vazio'));
+    /* No inventory tab here: the bag window already shows the resident's
+       squares, and this one duplicated the player's inventory instead. */
     const box=windowBox('',
-      tabs([['profile','Perfil'],['friends','Relacionamentos'],['bag','Inventário']],sheetTab,id=>{sheetTab=id;}),
-      sheetTab==='profile'?profile():sheetTab==='bag'?bag():friends());
+      tabs([['profile','Perfil'],['friends','Relacionamentos']],sheetTab==='friends'?'friends':'profile',id=>{sheetTab=id;}),
+      sheetTab==='friends'?friends():profile());
     box.classList.add('gh-sheet');
-    box.querySelectorAll('.gh-tab').forEach((b,i)=>b.prepend(icon(i===2?'bag':i?'people':'user',20)));
+    box.querySelectorAll('.gh-tab').forEach((b,i)=>b.prepend(icon(i?'people':'user',20)));
     box.querySelector('.gh-title')!.replaceChildren(face(p,88),div('gh-id',div('gh-nameline',p.name,host.rename?button('gh-rename','Renomear',()=>askRename(p.id,p.name),icon('pencil',18)):null,moodIcon(p,26),whyIcon(p,24)),div('gh-line',icon('sprout',18,'var(--gk-good-dark)'),p.activity),
       div('gh-line',coinOf(host.economy.currencies[0]),String(p.purse??0),p.purseProfile?span('gh-line small',' · '+p.purseProfile):null),div('gh-line small','Confiança',hearts(Math.round((p.condition?.trust??0)*5)))));
     return box;
