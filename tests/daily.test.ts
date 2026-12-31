@@ -319,6 +319,8 @@ test('the full-moon line is said once a moonlit night, awake and free, and never
   for(let i=0;i<200;i++){restored.tick(world({moon:false,hour:20,day:5}));if(restored.view('a')!.balloon?.words)normalNight=true;}
   assert.ok(!normalNight,'an ordinary night has no moon line');
   let asleep=false;
-  for(let i=0;i<200;i++){restored.tick(world({moon:true,hour:23,day:5}));if(restored.view('a')!.balloon?.words)asleep=true;}
-  assert.ok(!asleep,'asleep nobody says it: it waits for a quiet awake night');
+  const sleeper=make();
+  for(let i=0;i<600;i++)sleeper.tick(world({moon:false,hour:20+i*0.005,day:5}));
+  for(let i=0;i<100;i++){sleeper.tick(world({moon:true,hour:23.1,day:5}));if(sleeper.view('a')!.balloon?.words)asleep=true;}
+  assert.ok(!asleep,'asleep nobody says it: the moon line waits for an awake night');
 });

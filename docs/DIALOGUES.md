@@ -66,6 +66,14 @@ never repeats it. A game whose catalogue lists `mood.cold` marks it
 `inGame: true`, `state: implemented` once every applicable resident has the
 line.
 
+`moon` works the same way for the full moon: on a night the game marks as full
+moon (`fullMoon(day)` — or the dev override — and already dark), whoever is awake and
+at ease says the whole line once that night, then goes on with the routine (the
+phrase finishes even while walking to bed). Whoever sleeps through it keeps the
+line for the next full moon; the night it was said survives saving. A game whose
+catalogue lists `mood.moon` marks it `inGame: true`, `state: implemented` once
+every applicable resident has the line.
+
 ## Situation catalogue (the single source)
 
 `packages/core/dialogue-catalog.ts` and `npm run dialogues` keep the list of
