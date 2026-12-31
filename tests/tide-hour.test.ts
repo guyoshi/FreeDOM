@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {tideAtHour,tideStepAtHour,tideFishing,installTideDrops,TIDE_STEPS} from '../packages/core/wet-sand.ts';
+import {tideAtHour,tideStepAtHour,tideFishing,installTideDrops,isWaterRef,waterline,TIDE_STEPS} from '../packages/core/wet-sand.ts';
 
 test('tide by game clock: high morning and night, low in the afternoon, easing both ways',()=>{
   assert.equal(tideAtHour(6),1,'high tide in the morning');
@@ -34,4 +34,12 @@ test('low-tide beach finds install only when the game has those beach props',()=
   assert.deepEqual(project.settings.renewal.tide,[{prop:'ingredientes:sal',on:'ilha:areia',perTide:2,max:4},{prop:'natureza-extra:concha-partida',on:'ilha:areia',perTide:1,max:3}]);
   installTideDrops(project);
   assert.equal(project.settings.renewal.tide.length,2,'idempotent');
+});
+
+test('sunk prop waterline: covers more of the wreck when the tide is high',()=>{
+  assert.equal(isWaterRef('ilha:agua'),true);
+  assert.equal(isWaterRef('ilha:rio'),true);
+  assert.equal(isWaterRef('ilha:areia'),false);
+  assert.ok(waterline(0)<waterline(1),'high tide covers more of the boat');
+  assert.ok(waterline(0)>=.28&&waterline(1)<=.55,'waterline stays sensible');
 });

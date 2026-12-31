@@ -11,6 +11,7 @@ import type {Interaction} from '../core/rules.ts';
 import type {Character,Motion} from '../core/characters.ts';
 import type {Tileset} from '../core/tileset.ts';
 import {propFrame,propDrawBounds} from '../core/tileset-pack.ts';
+import {isWaterRef,waterline,tideNow,tidePeriodMs} from '../core/wet-sand.ts';
 import {drawGround} from '../runtime-phaser/pack-ground.ts';
 import {groundView,drawGroundFar,groundFarLayer,warmGround,groundPendingBusy} from '../runtime-phaser/ground-cache.ts';
 export {groundPendingBusy};
@@ -85,6 +86,8 @@ function flatArt(w:number,h:number,paint:(g:CanvasRenderingContext2D)=>void){
   return ()=>{if(!art){art=document.createElement('canvas');art.width=w;art.height=h;paint(art.getContext('2d')!);}return art;};
 }
 const shadowArt=flatArt(88,32,g=>{g.fillStyle='#211d3a55';g.beginPath();g.ellipse(44,16,44,16,0,0,Math.PI*2);g.fill();});
+/** Water veil + foam line drawn over the lower part of something sunk in the sea (the wreck). */
+const waterlineArt=flatArt(48,64,g=>{g.fillStyle='rgba(34,90,136,.72)';g.fillRect(0,0,48,64);g.fillStyle='rgba(238,249,255,.85)';g.fillRect(0,0,48,4);g.fillStyle='rgba(238,249,255,.32)';g.fillRect(0,4,48,3);});
 const heldArt=flatArt(196,92,g=>{g.beginPath();g.ellipse(98,46,88,36,0,0,Math.PI*2);g.fillStyle='rgba(255,224,110,.55)';g.fill();g.lineWidth=18;g.strokeStyle='#211d3a99';g.stroke();g.lineWidth=10;g.strokeStyle='#ffd23f';g.stroke();});
 /** Flames over a fire; while someone cooks on it, a pot between the flames and the smoke. */
 function drawFire(g:CanvasRenderingContext2D,t:number,p:{x:number;y:number},cook:Actor|undefined,image:(src:string)=>HTMLImageElement|undefined){
@@ -224,6 +227,9 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const img=packImage(image.src);if(!img)return;
     const ts=pack.tileSize,frame=propFrame(def,performance.now()),{left,top,w:dw,h:dh}=propDrawBounds(def,p.x+(p.dx??0),p.y+(p.dy??0));
     const tree=isTreeProp(def);
+    // A prop standing in the water that does not float or serve as a walkable pier (the wreck) is sunk:
+    // its lower part is veiled by water, and the waterline rises a little with the tide.
+    const sunk=!def.float&&!def.walk&&isWaterRef(s.materials?.[p.y*s.width+p.x])?waterline(tideNow(performance.now(),tidePeriodMs(project.settings?.shoreArt))):undefined;
     const hit=options.actors?.find(a=>a.workVisual?.reaction==='shake'&&a.workTarget?.x===p.x&&a.workTarget.y===p.y);
     if(listed){
       // Tall grass leans in the breeze and is pushed about by whoever goes through it.
@@ -252,6 +258,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       if(sun&&band==='standing'&&def.h>=2){const w=dw*t*.62*sun.length;list('flat',depth,{key:'sh:'+key,x:(left+dw/2)*t-w/2+sun.dx*w*.35,y:depth-t*.36,w,h:t*.46,picture:shadowArt(),alpha:alpha*sun.alpha*.8});}
       list(band,depth,{key,x:left*t,y:top*t+bob,w:dw*t,h:dh*t,picture:img,crop:[(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts],alpha:nightImg?alpha*(1-lit):alpha,...canopy?{canopy,dusk:'canopy' as const}:band==='standing'?{dusk:'body' as const}:{},...turned});
       if(nightDef&&nightImg&&lit>.01)list(band,depth+.0005,{key:key+':night',x:left*t,y:top*t+bob,w:dw*t,h:dh*t,picture:nightImg,crop:[(nightDef.x+propFrame(nightDef,now)*nightDef.w)*ts,nightDef.y*ts,nightDef.w*ts,nightDef.h*ts],alpha:alpha*lit,...turned});
+      if(sunk!==undefined&&!options.far){const hgt=dh*t*sunk;list(band,depth+.002,{key:key+':water',x:left*t,y:(top+dh)*t-hgt,w:dw*t,h:hgt,picture:waterlineArt(),alpha});}
       (options.fruits?.[p.id]??[]).forEach((f,i)=>{const sprite=packImage(f.image);if(!sprite)return;const size=f.size*t,k=size/Math.max(sprite.width,sprite.height);
         list(band,depth+.001,{key:key+':f'+i,x:f.x*t-sprite.width*k/2,y:f.y*t-sprite.height*k/2,w:sprite.width*k,h:sprite.height*k,picture:sprite,alpha,...canopy?{canopy,dusk:'canopy' as const}:{},...turned});});
       return;
@@ -260,6 +267,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     if(!def.ground)spriteShade(tree);
     if(hit){const cx=(left+dw/2)*t,cy=(p.y+1)*t;g.translate(cx,cy);g.rotate(Math.sin(performance.now()/38)*.022);g.translate(-cx,-cy);}
     g.drawImage(img,(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts,left*t,top*t,dw*t,dh*t);
+    if(sunk!==undefined&&!options.far){const hgt=dh*t*sunk,wx=left*t,wy=(top+dh)*t-hgt,gw=dw*t;g.fillStyle='rgba(34,90,136,.72)';g.fillRect(wx,wy,gw,hgt);g.fillStyle='rgba(238,249,255,.85)';g.fillRect(wx,wy,gw,Math.max(1,t*.05));}
     /* Lit art is the light itself: it emerges from the silhouette, not into it. */
     if(nightDef&&nightImg&&lit>.01){g.filter='none';g.globalAlpha=alpha*lit;g.drawImage(nightImg,(nightDef.x+propFrame(nightDef,performance.now())*nightDef.w)*ts,nightDef.y*ts,nightDef.w*ts,nightDef.h*ts,left*t,top*t,dw*t,dh*t);g.globalAlpha=alpha;if(!def.ground)spriteShade(tree);}
     for(const f of options.fruits?.[p.id]??[]){const sprite=packImage(f.image);if(sprite){const size=f.size*t,k=size/Math.max(sprite.width,sprite.height);g.drawImage(sprite,f.x*t-sprite.width*k/2,f.y*t-sprite.height*k/2,sprite.width*k,sprite.height*k);}}

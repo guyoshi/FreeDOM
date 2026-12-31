@@ -54,6 +54,11 @@ export const tideNow=(now:number,periodMs:number)=>tideHour===undefined?tideLeve
 /** Degrau da maré para o cache: hora do jogo quando informada; senão o tempo real. */
 export const tideStepNow=(now:number,periodMs:number)=>tideHour===undefined?tideStep(now,periodMs):tideStepAtHour(tideHour);
 
+/** Water by the material name (sea, river, lake). */
+export const isWaterRef=(ref:string|undefined)=>!!ref&&/:(agua|mar|rio|lago|lagoa|water)$/.test(ref);
+/** Fraction of a sunken prop's art, from the bottom up, that the water covers: ~0.30 at low tide,
+ *  ~0.52 at high tide. So the wreck reads as sunk and sinks a bit more when the tide rises. */
+export function waterline(tide:number){return .30+.22*Math.min(1,Math.max(0,tide));}
 /** Pesca pela maré: na cheia os peixes chegam mais perto e mordem melhor; na baixa, mais difícil. */
 export function tideFishing(tide:number){
   if(tide>=.75)return {chance:.05,wait:.9};

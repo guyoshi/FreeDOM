@@ -9,7 +9,7 @@ import {controlsOf} from '../core/input.ts';
 import {uiOf,speakerOf,iconOf} from '../core/ui.ts';
 import {renderScreen,applyTheme} from './ui.ts';
 import {drawGround} from './pack-ground.ts';
-import {setTideHour,tideStepAtHour} from '../core/wet-sand.ts';
+import {setTideHour,tideStepAtHour,tideAtHour,isWaterRef,waterline} from '../core/wet-sand.ts';
 import type {ButtonAction,UiData} from './ui.ts';
 import './ui.css';
 import {loadCharacters,createCharacter} from './characters.ts';
@@ -122,6 +122,7 @@ class Play extends Phaser.Scene{
   private drawPacks(map:Game['map'],lit:<T extends Phaser.GameObjects.GameObject>(o:T)=>T){
     const packs=new Map((doc.project.packs??[]).map(p=>[p.id,p]));if(!packs.size)return;
     const t=map.tileSize,w=map.width*t,h=map.height*t;
+    const tides:{rect:Phaser.GameObjects.Rectangle;foam:Phaser.GameObjects.Rectangle;left:number;top:number;w:number;h:number;t:number}[]=[];
     if(map.materials?.some(Boolean)||map.overlays?.some(Boolean)||map.paths?.length){
       const key='ground:'+map.id,scale=Math.min(1,4096/w,4096/h);
       if(this.textures.exists(key))this.textures.remove(key);
@@ -140,10 +141,27 @@ class Play extends Phaser.Scene{
       const frames=Array.from({length:def.frames},(_,f)=>{const name=def.id+':'+f;if(!texture.has(name))texture.add(name,0,(def.x+f*def.w)*ts,def.y*ts,def.w*ts,def.h*ts);return name;});
       const {left,top,bottom,w:dw,h:dh}=propDrawBounds(def,p.x+(p.dx??0),p.y+(p.dy??0)),line=bottom*t,depth=def.ground?-8.5:def.over||p.dy!==undefined?OVER+3:line;
       const image=lit(this.add.image(left*t,top*t,key,frames[0]).setOrigin(0).setDisplaySize(dw*t,dh*t).setDepth(depth));
+      // A prop standing in the sea that does not float or walk (the wreck) is sunk: water veils its
+      // lower part, and the waterline rises a little when the tide goes up.
+      if(isWaterRef(map.materials?.[p.y*map.width+p.x])&&!def.float&&!def.walk&&!def.solid){
+        const hgt=dh*t*waterline(tideAtHour(this.session.hour)),y=(top+dh)*t-hgt;
+        const veil=this.add.rectangle(left*t,y,dw*t,hgt,0x225a88,.72).setOrigin(0,0).setDepth(depth+.002);
+        const foam=this.add.rectangle(left*t,y,dw*t,Math.max(1,t*.05),0xeef9ff,.85).setOrigin(0,0).setDepth(depth+.003);
+        tides.push({rect:veil,foam,left,top,w:dw,h:dh,t});
+      }
       if(def.frames>1&&def.fps>0){let f=0;this.time.addEvent({delay:1000/def.fps,loop:true,callback:()=>{f=(f+1)%frames.length;image.setFrame(frames[f]).setDisplaySize(dw*t,dh*t);}});}
       // Tall standing objects behave like stamps: a character can walk behind them.
       this.art.set(p.id,[image]);
       if(def.category==='construcao')this.props.push({image:[image],x:left,y:top,w:def.w,line,key:'c:'+map.id+':'+p.id,target:1});
+    }
+    // Sunk props: raise the waterline whenever the tide step changes.
+    if(tides.length){
+      let shown=tideStepAtHour(this.session.hour);
+      this.time.addEvent({delay:1000,loop:true,callback:()=>{
+        const s=tideStepAtHour(this.session.hour);if(s===shown)return;shown=s;
+        const lvl=waterline(tideAtHour(this.session.hour));
+        for(const q of tides){const hgt=q.h*q.t*lvl,y=(q.top+q.h)*q.t-hgt;q.rect.setPosition(q.left*q.t,y).setDisplaySize(q.w*q.t,hgt);q.foam.setPosition(q.left*q.t,y);}
+      }});
     }
   }
   create(){
