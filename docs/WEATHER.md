@@ -225,8 +225,13 @@ devagar, ficam alguns segundos e somem. Só de dia e só ao terminar a chuva; no
 - **Calor da fogueira:** moradores e objetos pequenos perto do fogo pegam o tom morno que já
   existia (`warmth`); árvore fica de fora para não pintar copa inteira de laranja — o halo
   aditivo do fogo já ilumina a copa.
-- **Feixe de farol (preset):** `beamSweep(nowMs,{periodMs,strength})` é um preset puro para um
-  farol que ainda não existe na ilha; ninguém o chama sozinho.
+- **Feixe de farol (ligado):** um prop do pacote pode pedir um feixe giratório noturno com
+  `beam:{radius,periodMs,color}` (schema em `packages/core/tileset-pack.ts`). A camada de ar
+  (`studio/particles.ts`) desenha uma haste macia girando com o relógio de apresentação, ancorada
+  no topo do prop, **só onde cai em água ou areia** e sob a mesma regra de névoa do resto da camada;
+  acende e apaga junto com `lampLevel`. A ilha usa no farol da ponta norte (base em 84,12; luz
+  morna de raio 5 e feixe de raio 8 a cada 11 s). `beamSweep(nowMs,{periodMs})` em
+  `core/lighting.ts` continua sendo o cálculo puro do ângulo.
 
 ## Água e costa (aplicado)
 
