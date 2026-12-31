@@ -127,6 +127,7 @@ main{gap:10px;padding:10px}
 .play-viewport .world.on-stage>canvas{opacity:0}
 .play-viewport .world>canvas.night{mix-blend-mode:multiply;image-rendering:auto;pointer-events:none}.play-viewport .world>canvas.above,.play-viewport .world>canvas.air{pointer-events:none}
 .play-viewport .world>canvas{position:absolute;margin:0;max-width:none;height:auto;box-shadow:none;border-radius:0;image-rendering:auto;cursor:inherit}
+.play-viewport .world>canvas.ground{image-rendering:pixelated}
 :fullscreen .play-stage{height:100dvh}
 :fullscreen .play-viewport{flex:1}
 :fullscreen main{padding:0}

@@ -23,11 +23,22 @@ export function lodForScale(scale:number,previous?:LodLevel):LodLevel{
   if(level<previous&&s<=EDGE[level]!*1.18)return previous;
   return level;
 }
+/** Escala em que o pedaço nasce. Vista distante usa o LOD; vista próxima
+ *  acompanha os pixels reais da tela, quantizada em 1, 1,5 ou 2. Sem isto,
+ *  um tile de 48px era pintado em 48px e esticado para os 56px do zoom
+ *  normal (64px no título): sprites nítidos, chão/praia embaçados. Pintar
+ *  um degrau acima e reduzir na tela mantém borda, espuma e areia molhada
+ *  na resolução em que aparecem, sem repintar a cada pixel de zoom. */
+export function groundPaintScale(scale:number,level:LodLevel):number{
+  if(level>0)return LOD_SCALES[level];
+  const s=Number.isFinite(scale)&&scale>0?scale:1;
+  return Math.max(1,Math.min(2,Math.ceil(s*2)/2));
+}
 /** Bytes de um pedaço na conta unificada: terra (+água) no CPU e a cópia
  *  que a tela (Phaser/GPU) guarda da mesma imagem; máscaras só no CPU
  *  (1 pixel por célula do recorte, nunca sobem como textura própria). */
-export function pieceBytes(cellsW:number,cellsH:number,tile:number,level:LodLevel,water:boolean,maskCells=0){
-  const k=LOD_SCALES[level];
+export function pieceBytes(cellsW:number,cellsH:number,tile:number,level:LodLevel,water:boolean,maskCells=0,paintScale:number=LOD_SCALES[level]){
+  const k=paintScale;
   const px=Math.ceil(cellsW*tile*k)*Math.ceil(cellsH*tile*k)*4;
   return px*(water?2:1)*2+maskCells*4;
 }

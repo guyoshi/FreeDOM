@@ -16,6 +16,7 @@ export type WorldItem={key:string;band:Band;
   /** Piece of a sheet, in its pixels; the whole picture without it. */ crop?:readonly [number,number,number,number];
   /** A canvas is uploaded again only when this changes. */ version?:string|number;
   /** A canvas that comes back (a piece of ground, a water frame): its texture stays while the canvas does. */ keep?:boolean;
+  /** Ground sampling: 'smooth' for far LOD/far layer, pixel-crisp otherwise. */ sampling?:'pixel'|'smooth';
   alpha?:number;
   /** Frames of the same sheet that the screen plays by itself. */ play?:{frames:readonly (readonly [number,number,number,number])[];fps:number};
   flip?:boolean;/** Lit up for a moment. */ flash?:boolean;

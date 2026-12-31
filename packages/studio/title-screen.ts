@@ -3,7 +3,7 @@
  *  meeting and chatting. Nothing here touches the game behind it: the diorama
  *  has its own agents and never saves, orders or ages anyone. See docs/TITLE.md. */
 import type {Project} from '../core/model.ts';
-import {titlePlan,titleStep,titleSky,type TitleSay} from '../core/title-screen.ts';
+import {titlePlan,titleStep,titleSky,titleRenderScale,type TitleSay} from '../core/title-screen.ts';
 import {LOADING_REVEAL_EVENT} from '../core/loading.ts';
 import {skyColor,meteorAmbient,meteorFlight,meteorPoint,METEOR_COLORS,METEOR_CAP,type MeteorFlight} from '../core/weather.ts';
 import {windAt,windAnswer,windRulesOf} from '../core/wind.ts';
@@ -132,6 +132,10 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     applyMenuQuality(root); /* Opções may have just changed the image quality */
     const actors:Actor[]=plan.agents.map(a=>({id:a.id,name:a.name,x:a.x,y:a.y,
       facing:a.facing,moving:a.moving,progress:0}));
+    /* Paint at the window's real pixels: scale 1 stretched by CSS left the
+       ground soft while the sprites stayed crisp. Light quality caps lower. */
+    plan.view.scale=titleRenderScale(plan.view,plan.scene.tileSize,
+      root.clientWidth,root.clientHeight,devicePixelRatio||1,playerPrefs().quality==='leve');
     /* The same living scene as the game: animated sea and foam, soft sand edge,
        sun shadows, breeze on the boat and trees, daylight. */
     // The shared wind (docs/WIND.md) leans grass and trees the way it blows; the diorama runs its own little day.

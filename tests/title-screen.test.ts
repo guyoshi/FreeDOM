@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {titlePlan,titleStep,titleSky,TITLE_CYCLE_SECONDS} from '../packages/core/title-screen.ts';
+import {titlePlan,titleStep,titleSky,titleRenderScale,TITLE_CYCLE_SECONDS} from '../packages/core/title-screen.ts';
 import {projectSettingsSchema,type Project} from '../packages/core/model.ts';
 
 const seeded=(seed=7)=>()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;};
@@ -120,6 +120,18 @@ test('an inland camp still gets the beach: whole-scene search finds the shore',(
   assert.match(core,/Prefix sums per ground kind/,'crops are rectangle counts, not rescans');
   assert.match(core,/Math\.min\(propsRight,12\)\*1\.5/,'the scenery bonus is capped');
   assert.match(core,/focus\.y\)\*\.4/,'camp distance only breaks ties');
+});
+
+test('the title paints at the window pixels, not scale 1 stretched',()=>{
+  const view={w:30,h:17};
+  // 1920x1080 over a 30x17 crop of 48px tiles: 64px cells need scale 4/3.
+  assert.ok(Math.abs(titleRenderScale(view,48,1920,1080,1)-1.35)<.001);
+  assert.equal(titleRenderScale(view,48,1280,720,1),1,'a small window keeps scale 1');
+  assert.equal(titleRenderScale(view,48,3840,2160,2),2,'capped on a huge monitor');
+  assert.equal(titleRenderScale(view,48,3840,2160,2,true),1.25,'light quality caps lower');
+  assert.equal(titleRenderScale(view,48,0,0,1),1,'no window yet, no guess');
+  const title=readFileSync(new URL('../packages/studio/title-screen.ts',import.meta.url),'utf8');
+  assert.match(title,/plan\.view\.scale=titleRenderScale/,'the studio applies it every frame');
 });
 
 test('the cast strolls, meets and chats without leaving the little scene',()=>{

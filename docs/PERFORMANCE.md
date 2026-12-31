@@ -147,12 +147,18 @@ Depois:
   nível pede passar da fronteira com ~15% de folga, nos dois sentidos — mas só entre
   níveis vizinhos: salto de zoom por mais de uma faixa (vista distante → perto)
   troca na hora, senão o pedaço grosso ficava esticado e o chão borrado de perto.
-  Pedaço de chão (terra e água) sobe como textura `NEAREST` no Phaser quando o
-  projeto é `pixelArt`, para o zoom fracionário não lavar a textura; a vista
-  distante de 1px/célula continua linear, por baixo dos pedaços. O pedaço nasce
-  no tamanho do LOD (contexto escalado, nível no slot do cache, desenho esticado até o
-  tamanho do mapa); scratch e camada de caminho também nascem nesse tamanho. Vista
-  próxima continua em resolução cheia, sem mudança.
+  Pedaço de chão (terra e água) nasce no tamanho em que vai aparecer
+  (`groundPaintScale`): LOD na vista distante e, de perto, a escala real da
+  tela quantizada em 1, 1,5 ou 2 (contexto escalado, nível+escala no slot do
+  cache); scratch e camada de caminho também nascem nesse tamanho. Sem isso,
+  o tile de 48px era pintado em 48px e esticado para os 56px do zoom normal
+  (64px no título) — chão, terreno e praia embaçados com os sprites nítidos.
+  Na tela, pedaço pintado acima do tamanho mostrado reduz linear (borda,
+  espuma e areia molhada na resolução da tela, sem tremular); mostrado maior
+  que o pintado, projeto `pixelArt` usa `NEAREST` no Phaser e no canvas de
+  apoio, para o zoom fracionário não lavar a textura. LOD distante e a vista
+  de 1px/célula continuam lineares, por baixo dos pedaços. Qualidade leve
+  mantém a vista em escala ≤1, sem supersample.
 - **Orçamento unificado com teto duro de 160 MB**: terra e água contam CPU + cópia
   GPU (a textura que a tela guarda), máscaras só CPU (1px/célula), e entram na conta
   scratch, `pathLayers`, swatches, cores e a vista distante. O despejo é LRU até caber,
@@ -176,10 +182,10 @@ Antes/depois da ilha inteira (119 pedaços, terra+água em todos — pior caso; 
 | Vista | Antes | Depois |
 |---|---:|---:|
 | Ilha inteira (~0,21 de escala) | 513 MB medidos (CPU) | LOD 1/4: ~34 MB CPU, ~68 MB unificado + ~3 MB de auxiliar |
-| Vista próxima (escala 1) | resolução cheia | igual, resolução cheia |
+| Vista próxima (zoom normal, escala ~1,17) | tile de 48px esticado para 56px | pedaço pintado em 1,5× e reduzido na tela; bytes contam no orçamento |
 | Teto | 56 MB que não segurava | 160 MB unificado, despejo LRU até caber |
 
-Teste: `tests/ground-lod.test.ts` cobre escala→LOD, histerese, bytes por nível, ilha
+Teste: `tests/ground-lod.test.ts` cobre escala→LOD, supersample de perto, histerese, bytes por nível/escala, ilha
 inteira cabendo no teto, despejo protegendo só a tela e ordem de aquecimento com
 direção. Falta medir em tela no PC do autor (`tools/play-bench.py`, mesmo cenário da
 OT-03) para confirmar o pico novo; até lá o número do depois é conta, não medição.

@@ -745,12 +745,13 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   }
   if(listed&&ground){
     if(ground.far){const far=groundFarLayer(project,s,packImage,s.hiddenLayers??[]);
-      list('ground',-1,{key:'gfar',x:0,y:0,w:s.width*t,h:s.height*t,picture:far.layer,version:far.version,keep:true});}
+      list('ground',-1,{key:'gfar',x:0,y:0,w:s.width*t,h:s.height*t,picture:far.layer,version:far.version,keep:true,sampling:'smooth'});}
     // Each piece: the water under it first, then the land over it — the same order as one picture.
-    // O tamanho é o do mapa (p.w/p.h): pedaço LOD nasce menor e estica até aqui.
+    // O tamanho é o do mapa (p.w/p.h): pedaço distante nasce menor e perto
+    // nasce na escala da tela; a tela mostra sempre neste tamanho.
     for(const p of ground.pieces){
-      if(p.water)list('ground',0,{key:'gw:'+p.x+','+p.y,x:p.x,y:p.y,w:p.w,h:p.h,picture:p.water,version:p.waterSerial,keep:true});
-      list('ground',0,{key:'g:'+p.x+','+p.y,x:p.x,y:p.y,w:p.w,h:p.h,picture:p.layer,version:p.serial,keep:true});
+      if(p.water)list('ground',0,{key:'gw:'+p.x+','+p.y,x:p.x,y:p.y,w:p.w,h:p.h,picture:p.water,version:p.waterSerial,keep:true,sampling:ground.level>0?'smooth':'pixel'});
+      list('ground',0,{key:'g:'+p.x+','+p.y,x:p.x,y:p.y,w:p.w,h:p.h,picture:p.layer,version:p.serial,keep:true,sampling:ground.level>0?'smooth':'pixel'});
     }
   }
   if(listed)forgetItems(world!);

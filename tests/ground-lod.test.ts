@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {lodForScale,LOD_SCALES,pieceBytes,GROUND_BUDGET,trimPlan,warmOrder} from '../packages/core/ground-lod.ts';
+import {lodForScale,groundPaintScale,LOD_SCALES,pieceBytes,GROUND_BUDGET,trimPlan,warmOrder} from '../packages/core/ground-lod.ts';
 
 test('escala da vista vira LOD quantizado 1, 1/2, 1/4, 1/8',()=>{
   assert.equal(lodForScale(1),0);
@@ -36,6 +36,22 @@ test('salto de zoom por mais de uma faixa troca na hora, sem ficar borrado',()=>
   assert.equal(lodForScale(.1,1),3);
 });
 
+test('vista próxima pinta na escala da tela, não estica tile de 48px',()=>{
+  /* Zoom normal do jogo: célula de 56px sobre tile de 48px. */
+  assert.equal(groundPaintScale(56/48,0),1.5);
+  /* Título em 1920px: recorte de 30 células, célula de 64px. */
+  assert.equal(groundPaintScale(64/48,0),1.5);
+  assert.equal(groundPaintScale(.8,0),1);
+  assert.equal(groundPaintScale(1,0),1);
+  assert.equal(groundPaintScale(1.51,0),2);
+  assert.equal(groundPaintScale(4,0),2,'teto de 2x');
+  assert.equal(groundPaintScale(0,0),1);
+  /* Vista distante continua no LOD, sem supersample. */
+  assert.equal(groundPaintScale(.6,1),.5);
+  assert.equal(groundPaintScale(.21,2),.25);
+  assert.equal(groundPaintScale(.1,3),.125);
+});
+
 test('bytes do pedaço: terra+água, CPU+cópia GPU, máscaras só CPU',()=>{
   const full=pieceBytes(16,16,48,0,true,2*26*26);
   assert.equal(full,768*768*4*2*2+2*26*26*4);
@@ -43,6 +59,8 @@ test('bytes do pedaço: terra+água, CPU+cópia GPU, máscaras só CPU',()=>{
   assert.equal(quarter,192*192*4*2*2+2*26*26*4);
   /* Sem água, metade das imagens. */
   assert.equal(pieceBytes(16,16,48,0,false),768*768*4*2);
+  /* Supersample de perto entra na conta: 1,5x tem 2,25x os pixels. */
+  assert.equal(pieceBytes(16,16,48,0,true,0,1.5),1152*1152*4*2*2);
 });
 
 test('ilha inteira em 1/4 cabe no teto; cheia estouraria várias vezes',()=>{

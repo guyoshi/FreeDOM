@@ -55,6 +55,20 @@ export function titleSky(seconds:number){
 const shuffle=<T,>(list:T[],rand:()=>number)=>{const out=[...list];
   for(let i=out.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[out[i],out[j]]=[out[j],out[i]];}return out;};
 
+/** Render scale for the title canvas: enough pixels for the window it
+ *  covers (device pixels included), capped at 2 so a huge monitor does not
+ *  repaint the diorama at poster size. Scale 1 stretched by CSS was the
+ *  blurry title ground: the crop is 30x17 cells, so on a 1920 screen each
+ *  48px tile was stretched to 64px after painting. Quantised so a window
+ *  drag does not reallocate the canvas every pixel. */
+export function titleRenderScale(view:{w:number;h:number},tileSize:number,
+  rootWidth:number,rootHeight:number,devicePixelRatio=1,light=false){
+  if(!(rootWidth>0&&rootHeight>0&&tileSize>0))return 1;
+  const cover=Math.max(rootWidth/(view.w*tileSize),rootHeight/(view.h*tileSize));
+  const wanted=cover*Math.max(1,devicePixelRatio||1);
+  return Math.max(1,Math.min(light?1.25:2,Math.ceil(wanted*20)/20));
+}
+
 /** The little scene: a crop of the starting map composed like a title card,
  *  and a random handful of the cast (whoever has a sprite) on its grass. */
 export function titlePlan(project:Project,rand:()=>number=Math.random):TitlePlan{
@@ -124,8 +138,9 @@ export function titlePlan(project:Project,rand:()=>number=Math.random):TitlePlan
     for(let y=0;y<=scene.height-hh;y++)for(let x=0;x<=scene.width-w;x++){
       const s=score(x,y);if(s>best){best=s;vx=x;vy=y;}}
   }
-  /* Scale 1: the CSS stretches it pixelated to the screen; rendering 1.5x
-     meant repainting 2.25x the pixels thirty times a second for no gain. */
+  /* Born at scale 1; the studio raises it to the window's real pixels
+     (titleRenderScale) so the ground is painted at screen size, not
+     stretched to it afterwards. */
   const view={x:vx,y:vy,w,h:hh,scale:1};
   const blocked=new Set(scene.blocked.map(p=>p.x+','+p.y));
   const solid=new Set<string>();

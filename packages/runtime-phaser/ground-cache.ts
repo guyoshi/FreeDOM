@@ -3,7 +3,7 @@
 import {drawGround,seaDepth,groundAuxBytes,forgetGroundAux} from './pack-ground.ts';
 import {seaLookNow} from '../core/sea.ts';
 import {groundLookNow} from '../core/ground.ts';
-import {lodForScale,LOD_SCALES,pieceBytes,GROUND_BUDGET,trimPlan,warmOrder,type LodLevel} from '../core/ground-lod.ts';
+import {lodForScale,groundPaintScale,pieceBytes,GROUND_BUDGET,trimPlan,warmOrder,type LodLevel} from '../core/ground-lod.ts';
 import {perf} from '../core/perf.ts';
 import {nestingOrder} from '../core/organic-border.ts';
 import {isSandRef,tideStepNow,tidePeriodMs,wetSandStrength} from '../core/wet-sand.ts';
@@ -18,7 +18,7 @@ const CHUNK=16,MARGIN=5,
  * the water under it, painted again on each beat of the water. The water never makes the land
  * be painted again. */
 type Masks={depth?:HTMLCanvasElement;river?:HTMLCanvasElement};
-type Piece={land:HTMLCanvasElement;water?:HTMLCanvasElement;serial:number;waterSerial:number;/** Which water picture it shows now: frames and glints. */ waterState:string;masks:Masks;bytes:number;used:number;level:LodLevel;/** The place on the map it draws: only one level of a place can be on screen. */ place:string};
+type Piece={land:HTMLCanvasElement;water?:HTMLCanvasElement;serial:number;waterSerial:number;/** Which water picture it shows now: frames and glints. */ waterState:string;masks:Masks;bytes:number;used:number;level:LodLevel;/** Painted pixels per map pixel: LOD far away, screen scale up close. */ scale:number;/** The place on the map it draws: only one level of a place can be on screen. */ place:string};
 const cache=new Map<string,Piece>();
 /** Which picture each position of each map last showed. */
 const places=new Map<string,string>();
@@ -102,7 +102,7 @@ function pathBounds(p:{points:readonly {x:number;y:number}[]}){
   return b;
 }
 /** Paints one square piece if what is in it changed; says whether it had to. */
-function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly string[],level:LodLevel){
+function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly string[],level:LodLevel,paintScale:number){
   const project=oneBeat(source);
   const t=s.tileSize,whole=about(project,s);
   /* The picture each material draws. A piece only has to be painted again when one of the
@@ -110,7 +110,7 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
   const sources=new Map((project.packs??[]).flatMap(p=>p.materials.map(m=>[p.id+':'+m.id,p.images.find(i=>i.id===m.image)?.src] as const)));
   const depth=depthOf(project,s);
   const frames=new Map((project.packs??[]).flatMap(p=>p.materials.filter(m=>m.frames>1&&m.fps>0).map(m=>[p.id+':'+m.id,Math.floor(now/1000*m.fps)%m.frames] as const)));
-  const k=LOD_SCALES[level];
+  const k=paintScale;
   return (cx:number,cy:number,allowPaint=()=>true)=>{
     const left=Math.max(0,cx*CHUNK-MARGIN),top=Math.max(0,cy*CHUNK-MARGIN),right=Math.min(s.width,(cx+1)*CHUNK+MARGIN),bottom=Math.min(s.height,(cy+1)*CHUNK+MARGIN);
     const width=right-left,height=bottom-top;
@@ -157,16 +157,17 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
        a slot string for every piece on every frame was pure allocation. The water beat is
        not in the slot: it changes only the water layer of the same piece. */
     const ready=[...new Set([...materials??[],...overlays??[]])].sort().map(ref=>{const src=sources.get(ref);return src&&imageOf(src)?'1':'0';}).join('');
-    const slot=[s.id,level,w,h,left-cx*CHUNK,top-cy*CHUNK,width,height,landMoves,tide,groundLook,ready,hidden.join(),
+    const slot=[s.id,level,k,w,h,left-cx*CHUNK,top-cy*CHUNK,width,height,landMoves,tide,groundLook,ready,hidden.join(),
       cropHash(deep),cropHash(materials),cropHash(overlays),
       curves.length?JSON.stringify(curves):'',paths.length?JSON.stringify(paths):''].join(';');
     let entry=cache.get(slot);const painted=!entry;
     if(!entry&&!allowPaint())return undefined;
     // One id for every piece: the path composer keeps a single working picture, not one per place.
     const piece={...s,id:s.id+'#piece',width,height,materials,overlays,curves,paths};
-    /* O pedaço nasce no tamanho do LOD: contexto escalado, desenho em
-       pixels do mapa, esticado na hora de mostrar. Vista próxima (nível
-       0) é exatamente como antes. */
+    /* O pedaço nasce no tamanho em que vai aparecer: LOD na vista
+       distante e escala da tela (1, 1,5 ou 2) de perto. Contexto
+       escalado, desenho em pixels do mapa; perto, ele reduz na tela em
+       vez de um tile de 48px ser esticado para 56-64px e embaçar. */
     const blank=()=>{
       const canvas=document.createElement('canvas');
       canvas.width=Math.max(1,Math.ceil(w*t*k));canvas.height=Math.max(1,Math.ceil(h*t*k));
@@ -182,8 +183,8 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
       const water=wet?blank():undefined;
       if(water)drawGround(water.c,project,piece,imageOf,now,hidden,facts('water',masks));
       const maskPixels=Object.values(masks).reduce((n,m)=>n+(m?m.width*m.height:0),0);
-      const bytes=pieceBytes(w,h,t,level,!!water,maskPixels);
-      entry={land:land.canvas,water:water?.canvas,serial:++serial,waterSerial:++serial,waterState,masks,bytes,used:0,level,place};
+      const bytes=pieceBytes(w,h,t,level,!!water,maskPixels,k);
+      entry={land:land.canvas,water:water?.canvas,serial:++serial,waterSerial:++serial,waterState,masks,bytes,used:0,level,scale:k,place};
       held+=entry.bytes;perf.groundPainted++;
     }else if(entry.water&&entry.waterState!==waterState){
       // The water moved (or its glints did): paint only the water under the same land.
@@ -239,7 +240,8 @@ function* covering(s:Scene,view:{x:number;y:number;w:number;h:number}){
 export function groundView(project:Project,s:Scene,imageOf:Source,now:number,hidden:readonly string[],view:View){
   draws++;noteMap(s.id);
   const level=lodForScale(view.scale,currentLod);currentLod=level;
-  const piece=pieces(project,s,imageOf,now,hidden,level);
+  const paintScale=groundPaintScale(view.scale,level);
+  const piece=pieces(project,s,imageOf,now,hidden,level,paintScale);
   const shown:{layer:HTMLCanvasElement;water?:HTMLCanvasElement;serial:number;waterSerial:number;x:number;y:number;w:number;h:number;slot:string;place:string}[]=[];
   const started=performance.now();let paintedNew=0,wanted=0;
   for(const [cx,cy] of covering(s,view)){
@@ -253,10 +255,10 @@ export function groundView(project:Project,s:Scene,imageOf:Source,now:number,hid
   lastShown=new Set(shown.map(p=>p.slot));
   dropOldLevels(shown);
   trim(lastShown);reportPerf();
-  return {pieces:shown,level,far:pending,
+  return {pieces:shown,level,scale:paintScale,far:pending,
     sign:level+':'+shown.map(p=>p.serial+'.'+p.waterSerial+'@'+p.x+','+p.y).join()+(pending?'|far':''),
     paint:(g:CanvasRenderingContext2D)=>{
-      const smoothing=g.imageSmoothingEnabled;if(level>0)g.imageSmoothingEnabled=true;
+      const smoothing=g.imageSmoothingEnabled;g.imageSmoothingEnabled=level>0||paintScale>view.scale;
       for(const p of shown){if(p.water)g.drawImage(p.water,p.x,p.y,p.w,p.h);g.drawImage(p.layer,p.x,p.y,p.w,p.h);}
       g.imageSmoothingEnabled=smoothing;
     }};
@@ -268,14 +270,16 @@ export function groundView(project:Project,s:Scene,imageOf:Source,now:number,hid
 export function warmGround(project:Project,s:Scene,imageOf:Source,now:number,hidden:readonly string[],view:View,dir={x:0,y:0},sliceMs=SLICE_MS){
   noteMap(s.id);
   const level=lodForScale(view.scale,currentLod);currentLod=level;
-  const piece=pieces(project,s,imageOf,now,hidden,level);
+  const paintScale=groundPaintScale(view.scale,level);
+  const piece=pieces(project,s,imageOf,now,hidden,level,paintScale);
   const ring=[...covering(s,{x:view.x-CHUNK/2,y:view.y-CHUNK/2,w:view.w+CHUNK,h:view.h+CHUNK})]
     .map(([cx,cy])=>({cx,cy}));
-  const room=pieceBytes(CHUNK,CHUNK,s.tileSize,level,true,2*(CHUNK+2*MARGIN)**2);
+  const room=pieceBytes(CHUNK,CHUNK,s.tileSize,level,true,2*(CHUNK+2*MARGIN)**2,paintScale);
   const started=performance.now();let paintedAny=false;
   for(const {cx,cy} of warmOrder(ring,view,CHUNK,dir)){
     const slot=places.get(s.id+'@'+cx+','+cy);
-    if(slot&&cache.get(slot)?.level===level)continue;
+    const cached=slot?cache.get(slot):undefined;
+    if(cached?.level===level&&cached.scale===paintScale)continue;
     trim(lastShown,room);
     if(totalHeld()+room>GROUND_BUDGET)break;
     if(piece(cx,cy)?.painted)paintedAny=true;
