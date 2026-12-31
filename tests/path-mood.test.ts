@@ -17,8 +17,8 @@ test('a paved path from the door lifts the mood, positive only',()=>{
   assert.equal(bare.shift,0);assert.ok(!bare.causes.includes('path'));
 });
 
-/** Uma casa com dono e, quando pedido, um caminho de 6 células saindo da porta. */
-function village(paved:boolean){
+/** Uma casa com dono e `slabs` células de caminho saindo da porta. */
+function village(slabs:number){
   const w=newGame('blank','Caminho',48,32),p=w.project;
   p.scene.entities=[{id:'player',name:'Jogador',x:0,y:30},{id:'a',name:'Ana',x:6,y:6,model:'ana'}];
   p.scene.objects=[{id:'banco-1',type:'tag-banco',x:10,y:6}];
@@ -35,9 +35,9 @@ function village(paved:boolean){
     objectTypes:[{id:'tag-banco',label:'Banco',interactions:[{id:'descansar',label:'Descansar',work:1,requires:[],gives:[],effects:[],cooldown:0}]}],
     autonomy:[],needs:{energy:'energy',food:'food',rest:{objectType:'tag-banco',interaction:'descansar',beds:{'tag-banco':-150}}}});
   const house={x:2,y:2},door={x:house.x+HOUSE_PATH[0].x,y:house.y+HOUSE_PATH[0].y};
-  if(paved){
+  if(slabs){
     const cells=Array<string>(p.scene.width*p.scene.height).fill('');
-    for(let i=0;i<6;i++)cells[door.y*p.scene.width+door.x+i]='ilha:caminho';
+    for(let i=0;i<slabs;i++)cells[door.y*p.scene.width+door.x+i]='ilha:caminho';
     p.scene.overlays=cells;
   }
   const first=new Game(p,rules),save=first.save();
