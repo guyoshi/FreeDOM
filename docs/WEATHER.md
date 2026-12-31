@@ -141,3 +141,26 @@ mapa e animados pelo shader: um desenho por grupo, sem trabalho por frame.
 Morador, árvore, casa e tudo coletável ou clicável continua sprite normal, com
 clique e profundidade próprios. Sem WebGL, os mesmos pontinhos são desenhados
 à mão pelo caminho antigo.
+
+
+## Chuva de estrelas (aplicada)
+
+Noite rara de céu limpo em que estrelas cadentes caem pelo alto da tela. O sorteio é puro e repetido
+(`packages/core/weather.ts`, `meteorShowerDay`): mesma semente e mesmo dia dão sempre a mesma noite.
+O jogo configura em `settings.sky.weather.meteors` (`false` desliga; ausente usa os padrões aprovados):
+
+- `chance`: chance em % por noite (padrão 6, cerca de quatro por ano);
+- `from`: primeiro dia em que pode acontecer;
+- `minResidents`: mínimo de moradores na ilha, sem contar o jogador (padrão 3).
+
+A chuva só aparece em **céu limpo e à noite**; chuva, nuvem ou dia cancelam. O jogo expõe `game.meteorShower`.
+
+- **Tela Phaser (`runtime-phaser/stage-fx.ts`, `SkyScene.meteorsOn`)**: as estrelas caem do topo em
+  diagonal, em velocidades e cores variadas, na paleta `METEOR_COLORS` com pesos (branco à frente,
+  depois azul, dourado, rosa, lilás e verde-água). De vez em quando uma estrela maior e mais luminosa
+  atravessa a tela. Desenho aditivo (brilho), com teto de 26 estrelas ao mesmo tempo.
+- **Na água (`studio/particles.ts`, `drawWater`)**: algumas estrelas que caem na água deixam a mesma
+  ondinha da chuva, agora na cor da estrela, com um brilho curto.
+- **Luz e moradores**: a noite fica um pouco mais fria durante o evento; quem está parado e sem tarefa
+  olha para cima. Nada muda na coleta normal nem nas regras.
+
