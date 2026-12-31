@@ -221,3 +221,14 @@ test('title scene keeps the finger cursor over the editor crosshair',()=>{
   const css=readFileSync(new URL('../packages/studio/title.css',import.meta.url),'utf8');
   assert.match(css,/\.title-screen \.title-scene\{[^}]*cursor:var\(--cur-normal,default\)/);
 });
+
+test('the title is born from white: veil, options, logo last',()=>{
+  const ts=readFileSync(new URL('../packages/studio/title-screen.ts',import.meta.url),'utf8');
+  const css=readFileSync(new URL('../packages/studio/title.css',import.meta.url),'utf8');
+  assert.match(ts,/title-veil/);
+  assert.match(css,/title-veil 2\.2s/);
+  assert.match(css,/title-option/);
+  assert.match(css,/title-logo-glow/);
+  assert.match(css,/animation-delay:1\.9s/,'logo last');
+  assert.match(ts,/prefers-reduced-motion/);
+});

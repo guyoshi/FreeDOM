@@ -109,7 +109,9 @@ export const projectSettingsSchema=z.strictObject({
     perTree:z.number().int().min(1).max(32),restDays:z.number().min(0).max(60),nearRadius:z.number().int().min(1).max(500),nearShare:z.number().min(0).max(1)}).optional(),
   /** Pack props (pack:prop) with the sheets of things the game animates on its own. */
   shoreArt:z.strictObject({foam:z.string().optional(),ripples:z.string().optional(),crab:z.string().optional(),spot:z.string().optional(),
-    /** Rings spreading on the water over a rare shoal (`fishingSpots.shoals`): how strong, from 0 to 1. */ spotRipples:z.number().min(0).max(1).optional()}).optional(),
+    /** Rings spreading on the water over a rare shoal (`fishingSpots.shoals`): how strong, from 0 to 1. */ spotRipples:z.number().min(0).max(1).optional(),
+    /** Wet-sand band by the water: strength 0 (off) to 1. Absent means 1. */ wetSand:z.number().min(0).max(1).optional(),
+    /** Seconds for one full visual tide cycle (low to high and back). Drawing only, no rule reads it. */ tideSeconds:z.number().min(10).max(3600).optional()}).optional(),
   /** Camera of the game view. `fallShake`: how much the ground trembles when a felled tree lands on screen (share of the view). */
   camera:z.strictObject({fallShake:z.number().min(0).max(.03).optional()}).optional(),
   /** Which scenery (pack:prop, or pack:* for all of a pack) gives off which ambient particles. Fires spark by themselves. */

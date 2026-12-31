@@ -37,7 +37,8 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     button('Continuar',host.hasSave,host.onContinue,!host.hasSave),
     button('Novo jogo',!host.hasSave,host.onNew),
     button('Opções',false,()=>{options.hidden=false;host.onOptions(options);}));
-  const root=h('div',{className:'title-screen',role:'dialog',ariaLabel:name},canvas,menu,options);
+  const veil=h('div',{className:'title-veil',ariaHidden:'true'});
+  const root=h('div',{className:'title-screen',role:'dialog',ariaLabel:name},canvas,menu,options,veil);
   /* The game's own cursors from the first moment: the pointing glove over
      the scene, the open hand over the buttons — not the system arrow. */
   const cursors=createCursors(()=>undefined,paintCursors);
@@ -177,7 +178,17 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     interval=cost>50?100:cost>34?66:50;
   };
   frame=requestAnimationFrame(draw);
-  menu.querySelector<HTMLButtonElement>('.title-btn.main')?.focus({preventScroll:true});
+  /* Born from white: the veil fades slowly off the island, the options
+     cascade in, and the logo comes last out of a white glow (title.css).
+     Reduced motion shows everything at once; the menu takes no click or
+     focus until the options are there. */
+  const opening=!still&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(opening){
+    root.classList.add('opening');
+    menu.querySelectorAll<HTMLButtonElement>('.title-btn').forEach((b,i)=>b.style.setProperty('--cascade',String(i)));
+    setTimeout(()=>{if(!gone)menu.querySelector<HTMLButtonElement>('.title-btn.main')?.focus({preventScroll:true});},1500);
+    setTimeout(()=>root.classList.remove('opening'),3600);
+  }else menu.querySelector<HTMLButtonElement>('.title-btn.main')?.focus({preventScroll:true});
   const dispose=()=>{gone=true;cancelAnimationFrame(frame);root.remove();};
   return {root,dispose,
     /** Fade and settle into the game behind, then remove. */

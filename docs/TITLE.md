@@ -54,6 +54,12 @@ deixa a chuva bem mais fraca.
 - **Opções**: a mesma janela de Configurações da pausa (som, tela, jogo,
   controles), sobre o título.
 
+A abertura nasce do branco: um véu branco desvanece devagar (~2,2 s)
+revelando a ilhazinha, as opções surgem em fade uma depois da outra e, por
+último, o logo surge de um brilho branco estourado que assenta na cor
+normal. Durante a sequência o menu não recebe clique nem foco; movimento
+reduzido mostra tudo direto.
+
 O cursor já é o do jogo desde a abertura: a luva de dedo apontando sobre o
 cenário e a mão aberta sobre os botões, sem seta do sistema. Setas sobem e
 descem no menu; o botão principal já vem focado. Passar o mouse

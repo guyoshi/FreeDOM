@@ -18,7 +18,12 @@ import {paintItem,forgetItems} from '../runtime-phaser/world-items.ts';
 import {setMediaGame} from '../runtime-phaser/game-media.ts';
 import {useGameItems} from '../core/fish-sprite.ts';
 import {lampFlicker} from '../core/lighting.ts';
+import {OcclusionFade} from '../core/occlusion-fade.ts';
 import type {WorldDraw,WorldItem,Band} from '../runtime-phaser/world-items.ts';
+/** O andar suave da transparência de carimbos e construções, entre desenhos. */
+const occlusionFade=new OcclusionFade();
+/** Alguma transparência ainda andando: quem pula desenho de cena igual redesenha até assentar. */
+export const occlusionFadeBusy=(now:number)=>occlusionFade.busy(now);
 const tileColors:Record<string,string>={water:'#4fb0e0',sand:'#ecd59a',grass:'#8fd16f',path:'#d9b46b',tree:'#3f9a55',stone:'#9a97ad'};
 const objectColors=['#ff8a7a','#ffc94d','#b9a2ff','#7ee0ff','#c98f55','#f48fd0'];
 export const tileColor=(tile:string)=>tileColors[tile]??'#77748c';
@@ -308,16 +313,17 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const set=sets.get(p.tileset);if(!set||!seen(p.x,p.y,Math.max(6,p.w,p.h)))continue;
     const line=(p.y+p.base)*t;
     standing.push({y:line,draw(){
-      const paint=()=>{
-      // Fade a stamp while a character is hidden behind it.
+      // Fade a stamp while a character is hidden behind it: smooth, never a jump.
       const hiding=actors.some(a=>a.x+.5>p.x&&a.x+.5<p.x+p.w&&(a.y+.5)*t<line&&a.y+.5>p.y);
-      g.globalAlpha=hiding?.55:1;
+      const alpha=occlusionFade.alpha('s:'+s.id+':'+p.tileset+':'+p.index+'@'+p.x+','+p.y,hiding?.55:1,performance.now());
+      const paint=()=>{
+      g.globalAlpha=alpha;
       for(let dy=0;dy<p.h;dy++)for(let dx=0;dx<p.w;dx++)drawTile(g,set,p.index+dy*set.columns+dx,(p.x+dx)*t,(p.y+dy)*t,t);
       g.globalAlpha=1;
       };
       if(!listed)return paint();
       // Each cell of the stamp is a sprite; cells with the same tile share the picture.
-      const alpha=actors.some(a=>a.x+.5>p.x&&a.x+.5<p.x+p.w&&(a.y+.5)*t<line&&a.y+.5>p.y)?.55:1,image=imageOf({image:set.image});
+      const image=imageOf({image:set.image});
       for(let dy=0;dy<p.h;dy++)for(let dx=0;dx<p.w;dx++){
         const index=p.index+dy*set.columns+dx;
         list('standing',line,{key:'s:'+p.tileset+':'+p.index+'@'+p.x+','+p.y+':'+dx+','+dy,x:(p.x+dx)*t,y:(p.y+dy)*t,w:t,h:t,alpha,version:0,keep:true,
@@ -330,7 +336,8 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     if(def.over&&!listed)over.push(()=>drawPackProp(p));else standing.push({y:(p.y+1)*t,draw(){
       // A building turns see-through while someone is behind it.
       const {left,top}=propBounds(def,p.x,p.y),hiding=def.category==='construcao'&&actors.some(a=>a.x+.5>left&&a.x+.5<left+def.w&&a.y+.5>top&&a.y+.5<p.y+1);
-      drawPackProp(p,hiding?.45:1);
+      /* Só construção esmaece; o resto nem entra no ajudante. */
+      drawPackProp(p,def.category==='construcao'?occlusionFade.alpha('c:'+s.id+':'+p.id+'@'+p.x+','+p.y,hiding?.45:1,performance.now()):1);
       if(def.effect!=='fire')return;
       const cook=actors.find(a=>a.workVisual?.motion==='stir'&&a.workTarget?.x===p.x&&a.workTarget.y===p.y&&!a.moving);
       const sprite=def.frames>1;

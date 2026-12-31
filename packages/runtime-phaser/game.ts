@@ -42,6 +42,7 @@ import {loadingScreen} from './loading.ts';
 import {characterIds} from '../core/model.ts';
 import {CameraController} from './camera.ts';
 import {cancellable} from './cancellable.ts';
+import {OcclusionFade} from '../core/occlusion-fade.ts';
 const screen=displayOf(new URLSearchParams(location.search).get('res')??((history.current.project.settings?.resolution.width??0)>=3840?'4k':'1080p'));
 import {movementPort} from '../core/event-movement.ts';
 import {worldPort,emotes,animationPose,actorSpriteMotion} from '../core/event-world.ts';
@@ -80,7 +81,9 @@ const cutscene=(on:boolean)=>{overlays.cutscene(on);document.getElementById('hud
 class Play extends Phaser.Scene{
   session!:Game;private runner=new EventRunner();private saved?:GameSave;
   private chosen?:{id:string;menu:Phaser.GameObjects.Container};
-  private actors=new Map<string,Actor>();private props:{image:Phaser.GameObjects.Image[];x:number;y:number;w:number;line:number}[]=[];
+  private actors=new Map<string,Actor>();private props:{image:Phaser.GameObjects.Image[];x:number;y:number;w:number;line:number;key:string;target:number}[]=[];
+  /** Transparência suave de quem esconde alguém: o alvo muda no refresh, o alpha anda no update. */
+  private fade=new OcclusionFade();
   private shade?:Phaser.GameObjects.Image;private cameraControl!:CameraController;private effects!:Effects;private visuals!:Visuals;private ambient='';private switching=false;
   private fruitSprites=new Map<string,Phaser.GameObjects.Image>();private ants?:Phaser.GameObjects.Graphics;private goldGlow?:Phaser.GameObjects.Graphics;
   private lastAntSync=-Infinity;private cachedAntTrails:ReturnType<Game['antTrails']> = [];
@@ -90,7 +93,7 @@ class Play extends Phaser.Scene{
   private items?:Record<string,number>;
   private poses=new Map<string,{name:ActorAnimation;start:number;ms:number}>();private objectIds:string[]=[];private tagged=new Set<string>();private saveRequested=false;
   private parallels?:Parallels;private moved=new Set<string>();private booting=false;
-  init(data:{saved?:GameSave;session?:Game;runner?:EventRunner}){this.fresh=!data.session;this.switching=false;this.startup=false;this.art=new Map();this.fruitSprites=new Map();this.ants=undefined;this.goldGlow=undefined;this.lastAntSync=-Infinity;this.cachedAntTrails=[];this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner(data.saved?.events);this.moved.clear();this.booting=false;this.actors=new Map();this.props=[];this.ambient='';this.shade=undefined;this.walk=undefined;this.holds.clear();this.items=undefined;this.poses.clear();this.objectIds=[];this.saveRequested=false;}
+  init(data:{saved?:GameSave;session?:Game;runner?:EventRunner}){this.fresh=!data.session;this.switching=false;this.startup=false;this.art=new Map();this.fruitSprites=new Map();this.ants=undefined;this.goldGlow=undefined;this.lastAntSync=-Infinity;this.cachedAntTrails=[];this.saved=data.saved;this.session=data.session!;this.runner=data.runner??new EventRunner(data.saved?.events);this.moved.clear();this.booting=false;this.actors=new Map();this.props=[];this.fade=new OcclusionFade();this.ambient='';this.shade=undefined;this.walk=undefined;this.holds.clear();this.items=undefined;this.poses.clear();this.objectIds=[];this.saveRequested=false;}
   preload(){
     this.load.on('progress',(value:number)=>loading.step('Carregando imagens e sons…',.1+value*.7));
     this.load.on('loaderror',(file:{key:string})=>say('Não foi possível carregar: '+file.key,'error'));
@@ -137,7 +140,7 @@ class Play extends Phaser.Scene{
       if(def.frames>1&&def.fps>0){let f=0;this.time.addEvent({delay:1000/def.fps,loop:true,callback:()=>{f=(f+1)%frames.length;image.setFrame(frames[f]).setDisplaySize(dw*t,dh*t);}});}
       // Tall standing objects behave like stamps: a character can walk behind them.
       this.art.set(p.id,[image]);
-      if(def.category==='construcao')this.props.push({image:[image],x:left,y:top,w:def.w,line});
+      if(def.category==='construcao')this.props.push({image:[image],x:left,y:top,w:def.w,line,key:'c:'+map.id+':'+p.id,target:1});
     }
   }
   create(){
@@ -183,7 +186,7 @@ class Play extends Phaser.Scene{
       const set=sets.get(p.tileset);if(!set)continue;
       const line=(p.y+p.base)*t,parts:Phaser.GameObjects.Image[]=[];
       for(let dy=0;dy<p.h;dy++)for(let dx=0;dx<p.w;dx++)parts.push(image(p.tileset,p.index+dy*set.columns+dx,p.x+dx,p.y+dy,line));
-      this.props.push({image:parts,x:p.x,y:p.y,w:p.w,line});this.art.set(p.id,parts);
+      this.props.push({image:parts,x:p.x,y:p.y,w:p.w,line,key:'s:'+map.id+':'+p.id,target:1});this.art.set(p.id,parts);
     }
     this.drawObjects();
     this.cameraControl=new CameraController(this,map.width*t,map.height*t,screen.zoom);
@@ -289,6 +292,12 @@ class Play extends Phaser.Scene{
   }
   update(now:number){
     if(!this.session)return;
+    /* O alpha anda a cada quadro rumo ao alvo do último refresh: entrar e
+       sair de trás de uma árvore ou construção é um esmaecer, não um salto. */
+    for(const p of this.props){
+      const alpha=this.fade.alpha(p.key,p.target,now);
+      for(const i of p.image)if(i.alpha!==alpha)i.setAlpha(alpha);
+    }
     this.drawUi();
     if(!this.blocked())this.move(now,this.game.loop.delta/1000);
     this.animate(now);
@@ -484,7 +493,9 @@ class Play extends Phaser.Scene{
     }
     for(const p of this.props){
       const hiding=list.some(c=>c.x+.5>p.x&&c.x+.5<p.x+p.w&&(c.y+.5)*t<p.line&&c.y+.5>p.y);
-      for(const i of p.image)i.setAlpha(hiding?.55:1);
+      p.target=hiding?.55:1;
+      const alpha=this.fade.alpha(p.key,p.target,this.time.now);
+      for(const i of p.image)i.setAlpha(alpha);
     }
   }
   private async handle(act:()=>GameEvent[]){

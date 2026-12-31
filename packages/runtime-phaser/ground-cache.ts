@@ -3,6 +3,7 @@
 import {drawGround,seaDepth} from './pack-ground.ts';
 import {perf} from '../core/perf.ts';
 import {nestingOrder} from '../core/organic-border.ts';
+import {isSandRef,tideStep,tidePeriodMs,wetSandStrength} from '../core/wet-sand.ts';
 import type {Project,Scene} from '../core/model.ts';
 export type View={x:number;y:number;w:number;h:number;scale:number};
 const CHUNK=16,MARGIN=5,BUDGET=56*1024*1024,
@@ -83,13 +84,27 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
       const reach=p.width+2,b=pathBounds(p);
       return b.maxX>=left-reach&&b.minX<=right+reach&&b.maxY>=top-reach&&b.minY<=bottom+reach;
     }).map(p=>({...p,points:p.points.map(q=>({...q,x:q.x-left,y:q.y-top}))}));
+    const w=Math.min(CHUNK,s.width-cx*CHUNK),h=Math.min(CHUNK,s.height-cy*CHUNK);
     const moving=[...new Set([...materials??[],...overlays??[]])].filter(ref=>frames.has(ref)).map(ref=>ref+'='+frames.get(ref)).join();
+    /* Maré visual em degraus lentos: só o pedaço com areia perto de água
+       repinta quando o degrau vira; o resto do mapa nem sabe que há maré. */
+    const art=project.settings?.shoreArt;
+    let tide=-1;
+    if(wetSandStrength(art)>0&&materials&&!hidden.includes('terreno')){
+      const x0=cx*CHUNK-left,y0=cy*CHUNK-top;
+      outer:for(let y=y0;y<y0+h;y++)for(let x=x0;x<x0+w;x++){
+        if(!isSandRef(materials[y*width+x]))continue;
+        for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
+          const nx=x+dx,ny=y+dy;
+          if(nx>=0&&ny>=0&&nx<width&&ny<height&&whole.blocked.has(materials[ny*width+nx])){tide=tideStep(now,tidePeriodMs(art));break outer;}
+        }
+      }
+    }
     // Water glints drift on their own beat; only pieces with water repaint for it.
     const glint=(materials??[]).some(ref=>whole.blocked.has(ref))?Math.floor(now/800)%8:0;
-    const w=Math.min(CHUNK,s.width-cx*CHUNK),h=Math.min(CHUNK,s.height-cy*CHUNK);
     /* A short double hash of the crop, not the crop itself: joining ~2,000 refs into
        a slot string for every piece on every frame was pure allocation. */
-    const slot=[s.id,w,h,left-cx*CHUNK,top-cy*CHUNK,width,height,moving,glint,loaded,hidden.join(),
+    const slot=[s.id,w,h,left-cx*CHUNK,top-cy*CHUNK,width,height,moving,glint,tide,loaded,hidden.join(),
       cropHash(deep),cropHash(materials),cropHash(overlays),
       curves.length?JSON.stringify(curves):'',paths.length?JSON.stringify(paths):''].join(';');
     let entry=cache.get(slot);const painted=!entry;
