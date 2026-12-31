@@ -1,4 +1,5 @@
 import {bottlesSchema} from './bottle.ts';
+import {visualSettingsSchema} from './visual-lab.ts';
 /** Portable, JSON-serializable project data. No renderer imports. */
 import {houseRulesSchema} from './houses.ts';
 import {migrateBorders} from './organic-border.ts';
@@ -134,6 +135,10 @@ export const projectSettingsSchema=z.strictObject({
     density:z.number().min(.02).max(1).optional(),size:z.number().min(.1).max(.8).optional(),
     alpha:z.number().min(.1).max(1).optional(),colors:z.array(z.string().regex(/^#[0-9a-fA-F]{6}$/)).min(1).max(8).optional(),
     cap:z.number().int().min(16).max(30000).optional()}).optional(),
+  /** Laboratório visual (Fase H do plano visual; docs/EFFECTS.md): perfis visuais nomeados do
+   *  projeto e o ativo que o jogo aplica (brilho, brilho de borda, sombras e umidade). Opt-in:
+   *  ausente deixa o projeto exatamente como estava; o Estúdio de efeitos guarda e valida. */
+  visual:visualSettingsSchema.optional(),
   /** Camera of the game view. `fallShake`: how much the ground trembles when a felled tree lands on screen (share of the view). */
   camera:z.strictObject({fallShake:z.number().min(0).max(.03).optional()}).optional(),
   /** Which scenery (pack:prop, or pack:* for all of a pack) gives off which ambient particles. Fires spark by themselves. */

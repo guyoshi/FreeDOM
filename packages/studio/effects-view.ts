@@ -13,6 +13,7 @@ import type {Project} from '../core/model.ts';
 import {sceneOccluders} from '../core/lighting.ts';
 import {TileViewport} from '../runtime-phaser/map-preview.ts';
 import {drawScene} from './canvas.ts';
+import {setGroundLook} from '../core/ground.ts';
 import {attachNormal} from '../runtime-phaser/normal-textures.ts';
 import {benchmarkProject} from '../core/benchmark-map.ts';
 import {assetUrl,listLibrary,saveAsset} from '../runtime-phaser/library-client.ts';
@@ -57,6 +58,15 @@ class Lab extends Phaser.Scene{
  }
  layers(){return {tiles:this.mapView.layerImages,stamps:this.mapView.stamps};}
  togglePan(){this.auto=!this.auto;if(this.auto){this.frameTimes=[];this.previousFrame=0;}return this.auto;}
+ private bg?:HTMLCanvasElement;
+ /** Laboratório visual (Fase H): a umidade do perfil repinta o fundo do mapa real (chão vivo). */
+ setWet(wet:number){
+  const value=Math.max(0,Math.min(1,wet));
+  setGroundLook({wet:value,cracks:0});
+  if(!this.bg)return;
+  drawScene(this.bg,project,project.scene,{});
+  const tex=this.textures.get('freedom:fx:map-bg');tex.source[0].update();
+ }
  sampleMaterial(diffuse:HTMLImageElement,normal:HTMLImageElement){const key='freedom:preview:sample';this.sample?.destroy();if(this.textures.exists(key))this.textures.remove(key);this.textures.addImage(key,diffuse);attachNormal(this,key,normal);const camera=this.cameras.main;const scale=Math.min(1,128/Math.max(diffuse.width,diffuse.height));this.sample=this.fx.lightable(this.add.image(camera.midPoint.x,camera.midPoint.y,key).setScale(scale).setDepth(10));}
  report(){const sorted=[...this.frameTimes].sort((a,b)=>a-b);return {renderer:this.game.renderer.type===Phaser.WEBGL?'WebGL':'Canvas',sceneId:this.sys.settings.key,width:project.scene.width,height:project.scene.height,tiles:project.scene.tiles.length,allocatedTiles:this.mapView.allocated,samples:sorted.length,meanMs:sorted.reduce((a,b)=>a+b,0)/Math.max(1,sorted.length),p95Ms:sorted[Math.max(0,Math.ceil(sorted.length*.95)-1)]??0,effects:this.fx.stats};}
  preload(){
@@ -82,7 +92,8 @@ class Lab extends Phaser.Scene{
   c.centerOn(Math.min(map.width*t/2,320/c.zoom),Math.min(map.height*t/2,224/c.zoom));
   this.mapView=new TileViewport(this,this.fx,map,project.tilesets);
   // Background is the real editor drawing: materials, curved paths and props included.
-  {const bg=document.createElement('canvas');drawScene(bg,project,map,{});
+  setGroundLook({wet:0,cracks:0});
+  {const bg=document.createElement('canvas');drawScene(bg,project,map,{});this.bg=bg;
    const key='freedom:fx:map-bg';if(this.textures.exists(key))this.textures.remove(key);
    this.textures.addCanvas(key,bg);
    this.add.image(0,0,key).setOrigin(0,0).setDisplaySize(map.width*t,map.height*t).setDepth(0.5);
@@ -149,6 +160,9 @@ return {
  destroy(){dead=true;runner.cancel();overlays.dispose();game?.destroy(true);},
  togglePan:()=>scene?.togglePan()??false,
  report:()=>scene?.report(),
+ /** Laboratório visual (Fase H): WebGL disponível e a umidade visual do perfil no mapa real. */
+ webgl:()=>scene?.game.renderer.type===Phaser.WEBGL,
+ setWet:(wet:number)=>{scene?.setWet(wet);},
  async useMaterial(id:string){
   const m=library?.materials.find(x=>x.id===id);if(!m?.normal||!scene)throw Error('Material indisponível.');
   const [diffuse,normal]=await Promise.all([m.diffuse,m.normal].map(async file=>{const image=new Image();image.src=assetUrl(project.id,'materials',file);await image.decode();return image;}));

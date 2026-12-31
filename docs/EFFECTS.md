@@ -87,3 +87,49 @@ Preview usa pool de tiles na viewport (sem uma imagem/canvas gigante para o mapa
 ## Efeitos de ação fixos (TESTAR)
 
 33 efeitos prontos em `core/builtin-effects.ts`, agrupados em Trabalho, Conquistas, Emoções e Estados. Rodam em quem usar o efeito (`fx-alvo`), por `effect.run` ou por uma ação de objeto. Não têm som próprio.
+
+
+## Laboratório visual (Fase H do plano visual, 31/12/2026)
+
+Fica na aba **Efeitos → Visual** do Studio — o mesmo Estúdio de efeitos, nenhuma tela nova. Usa a
+prévia do mapa real que já existe e o mesmo histórico/desfazer/autosave do Studio.
+
+- **Perfil visual do projeto** (`project.settings.visual`, opt-in, validado em
+  `packages/core/visual-lab.ts`): `presets` nomeados (`/^[a-z][a-z0-9_-]{0,39}$/`) e `active`.
+  Campos, todos opcionais e limitados: `hour` (0–24), `weather` (clear/cloudy/rain/storm), `moon`
+  (none/full), `quality` (leve/media/alta), `ambient` (0–150%, 100 = luz do horário), `shadows`
+  (0–100), `rim` (0–200), `bloom` (0–100), `particles` (0–100), `water` (0–100), `wet` (0–100),
+  `normals` (booleano) e `wind` (`strength`/`gusts` 0–200, `direction` 0–359). Sem
+  `settings.visual` nada muda; o padrão (100 em tudo que é do jogo, `wet` 0) não altera o jogo.
+- **A prévia não tem desenho próprio:** `visualPreviewSteps` monta uma receita curta com passos
+  que o Estúdio já valida — `daynight.set` (hora), `lighting.ambient` (luz do horário escalada
+  pelo "luz ambiente"), `lighting.shadows`, `weather.set` + `weather.lightning` na tempestade,
+  `filter.set` de bloom ou água — e o preview repinta o fundo real com a umidade do chão
+  (`setWet` → `setGroundLook` + `drawScene`). Qualidade `leve` desliga brilho, sombras e água,
+  como no jogo.
+- **Antes/depois, reset, arquivo e perfis:** "Ver original (antes)" limpa a prévia e devolve o
+  mapa sem perfil; "Aplicar no preview" refaz; "Resetar" volta ao padrão; "Exportar/Importar
+  (JSON)" usa `visualExportJson`/`visualImport` (`{schemaVersion:1,name,profile}`); "Salvar como
+  perfil do projeto" grava em `settings.visual.presets` pelo `commit` do Studio (entra no
+  desfazer/autosave); "Usar no jogo" liga/desliga o `active`.
+- **Avisos** (`visualWarnings`): sem WebGL, luz ambiente/brilho/sombras/água não aparecem na
+  prévia; a prévia mostra um filtro por vez (fica o brilho; a água só no jogo); qualidade leve;
+  brilho de borda só no jogo; vento fica guardado no perfil; lua cheia é do calendário; nublado
+  não muda o céu da prévia; partículas só aparecem na chuva; normal maps pedem um material da
+  biblioteca; umidade pede o chão vivo (`settings.ground`).
+- **O que o jogo aplica do perfil ativo** (`activeVisual` em `studio/sim-view.ts`):
+  `visualLook` multiplica o brilho difuso e o brilho de borda do horário; `visualShadow` regula a
+  sombra do sol (força e alcance); `visualWet` garante a umidade mínima do chão (com o chão
+  vivo). Hora, céu, lua, partículas e vento do perfil são da prévia e de referência: o jogo segue
+  o relógio, o clima e o campo de vento.
+- **Custo:** os contadores da prévia continuam na linha de métricas do próprio Estúdio (FPS,
+  luzes, partículas, filtros, tiles em pool, hora, oclusores); não são medida de gameplay.
+- **Fora do laboratório** (decisão do plano): janelas vivas, luz de portas, mar bioluminescente,
+  manhã de névoa dourada, noite massiva de vagalumes e dia das pétalas.
+- **Verificação:** `tests/visual-lab.test.ts` (validação, padrão neutro, receita aceita por
+  `validateRecipe`, avisos, exportar/importar, aplicação no jogo e ligação Studio/jogo); teste no
+  Studio com Chromium em janela e GPU real (projeto de exemplo): aba Visual abre com 11
+  controles e 4 seletores, a prévia aplica o perfil (57–60 FPS · 1 filtro · 108/108 tiles), céu de
+  tempestade mostra 48–52/180 partículas, "Salvar como perfil do projeto" cria o perfil na lista
+  com carregar/usar/excluir, nenhum erro de página. Também entrou o CSS que faltava dos quadros
+  do Estúdio de efeitos (Tela/Ação/Visual) em `studio.css`.

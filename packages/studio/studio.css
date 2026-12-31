@@ -302,3 +302,41 @@ body.playing #view .play-viewport{border:0;border-radius:0;padding:0;background:
 /* Shared visit status: centered, quiet and non-blocking, above the cutscene veil. */
 .visit-notice{position:absolute;z-index:9;left:50%;top:44%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:7px;max-width:min(580px,86%);min-width:220px;padding:18px 30px;background:#fff6e3;color:#2b2250;border:3px solid #2b2250;border-radius:22px;box-shadow:0 6px 0 #2b225055;font:600 19px Fredoka,sans-serif;text-align:center;pointer-events:none}
 .visit-notice.joined{background:#ffdf80}.visit-notice strong{font-size:clamp(20px,3vw,32px)}.visit-notice span{font-size:17px;font-weight:500}.visit-notice[hidden]{display:none}
+
+/* Estúdio de efeitos (Efeitos → Tela/Ação/Visual): três colunas como o resto do Studio, com a
+   prévia do mapa real no meio e o laboratório visual (Fase H) nos mesmos quadros. */
+.fx-page{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;width:100%}
+.fx-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.fx-head h1{font-size:22px;margin:0 8px 0 0}
+.fx-tabs{display:flex;gap:6px}
+.fx-body{flex:1;min-height:0;display:flex;gap:12px;align-items:stretch}
+.fx-col{flex:0 0 280px;min-width:0;overflow:auto;display:flex;flex-direction:column;gap:8px;background:var(--panel);border:2px solid var(--line);border-radius:16px;padding:12px}
+.fx-col:last-child{flex-basis:260px}
+.fx-mid{flex:1;min-width:0;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.fx-card{background:var(--panel);border:2px solid var(--line);border-radius:16px;padding:10px}
+.fx-stage{display:flex;flex-direction:column;gap:6px}
+.fx-stage canvas{max-width:100%;height:auto;margin:0 auto;border-radius:10px}
+.fx-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.fx-inline{display:inline-flex;gap:6px;align-items:center}
+.fx-list{display:flex;flex-direction:column;gap:6px}
+.fx-item{flex-direction:column;align-items:flex-start;text-align:left;gap:2px;min-height:0;padding:8px 10px}
+.fx-item small{font-weight:400;color:var(--muted)}
+.fx-group{margin-top:6px;color:var(--gold)}
+.fx-new{margin-top:6px}
+.fx-ask{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+.fx-ask input,.fx-ask select,.fx-ask textarea{width:100%}
+.fx-ask textarea{min-height:70px}
+.fx-field{display:flex;flex-direction:column;gap:4px;margin:6px 0}
+.fx-field>span{color:var(--muted);font-size:13px}
+.fx-range{display:flex;align-items:center;gap:8px}
+.fx-range input[type=range]{flex:1;padding:0;border:0;background:none;accent-color:var(--gold)}
+.fx-range output{min-width:46px;text-align:right;color:var(--gold);font-variant-numeric:tabular-nums}
+.fx-advanced{margin-top:8px;border-top:1px solid var(--line);padding-top:6px}
+.fx-advanced summary{cursor:pointer;color:var(--gold)}
+.fx-uses{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.fx-uses small{color:var(--muted)}
+.fx-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.fx-chip{flex-direction:column;align-items:flex-start;gap:0;min-height:0;padding:4px 8px}
+.fx-add{margin-top:8px;width:100%}
+@media(max-width:1000px){.fx-body{flex-direction:column}.fx-col,.fx-col:last-child{flex:0 0 auto}}
+

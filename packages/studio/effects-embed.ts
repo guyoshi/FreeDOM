@@ -12,8 +12,9 @@ import {createPreview} from './effects-view.ts';
 import type {Preview} from './effects-view.ts';
 import {h,button,select} from './dom.ts';
 import type {App} from './main.ts';
+import {visualExportJson,visualImport,visualPreviewSteps,visualProfileOf,visualSettingsOf,visualWarnings,type VisualProfile,type VisualSettings} from '../core/visual-lab.ts';
 
-type Kind='screen'|'action';
+type Kind='screen'|'action'|'visual';
 const allowed=new Set([...Object.keys(effectSchemas),'lighting.ambient','camera.shake','camera.flash','transition.fade','particles.burst','actor.emote','actor.animate','wait','custom.run','custom.clear']);
 const stepGroups:[string,[string,string][]][]=[
  ['Cor e luz',[['filter.set','Cor da tela'],['lighting.ambient','Luz ambiente'],['lighting.point','Ponto de luz'],['lighting.follow','Luz que segue'],['lighting.shadows','Sombras'],['lighting.remove','Apagar luz']]],
@@ -31,6 +32,9 @@ const labels:Record<string,string>={emote:'Emoção',animation:'Animação',targ
 const words:Record<string,string>={exclamation:'Exclamação',question:'Interrogação',dots:'Reticências',heart:'Coração',music:'Música',angry:'Raiva',sweat:'Gota de suor',sleep:'Sono',idea:'Ideia',happy:'Feliz',sad:'Triste',shake:'Tremer',bounce:'Pular',spin:'Girar',pulse:'Pulsar',fall:'Cair',march:'Marchar',glow:'Brilho',dissolve:'Dissolver',full:'Inteiro',top:'Parte de cima',bottom:'Parte de baixo',left:'Lado esquerdo',right:'Lado direito',none:'Nenhum',rain:'Chuva',snow:'Neve',dust:'Poeira',vignette:'Vinheta',grayscale:'Preto e branco',sepia:'Sépia',pixelate:'Pixelado',blur:'Desfoque',bloom:'Brilho difuso',barrel:'Lente curva',bokeh:'Bokeh',water:'Água',heat:'Calor',wind:'Vento',fog:'Névoa',crt:'TV antiga',in:'Clarear',out:'Escurecer',ambience:'Ambiente',sfx:'Efeitos',voice:'Voz',master:'Geral',crossfade:'Mistura',fade:'Escurecer'};
 
 let kind:Kind='screen',chosen='fx-tempestade',step=0,who='',preview:Preview|undefined,previewKey='',status='';
+/* Laboratório visual (Fase H): o perfil em edição (rascunho, ainda não salvo no projeto), se a
+   prévia está ligada ou mostrando o original, e o relógio do ajuste fino dos controles. */
+let visualDraft:VisualProfile={},visualOn=true,visualName='perfil',visualTimer=0,visualLast='';
 export function stopEffectsView(){preview?.sleep();}
 
 const isEffect=(r:DraftRecipe)=>/^(fx|efeito)-/.test(r.id)||r.steps.length>0&&r.steps.every(s=>allowed.has(s.action))&&r.steps.some(s=>s.action!=='wait'&&s.action!=='custom.run');
@@ -75,12 +79,26 @@ export function effectsView(app:App):Node[]{
  }else preview.wake();
  const view=preview;
 
+ /* Laboratório visual (Fase H): o perfil em edição é mostrado no mapa real por uma receita curta
+    de efeitos já existentes (hora, luz ambiente, sombras, clima, brilho/água) e pela umidade do
+    chão; "Antes" limpa tudo e devolve o mapa original. */
+ const visualApply=()=>{
+  clearTimeout(visualTimer);if(kind!=='visual')return;
+  visualLast=JSON.stringify([visualDraft,visualOn]);
+  if(!visualOn){void view.clear().then(()=>view.setWet(0));say('Mostrando o original.');return;}
+  const {steps,wet}=visualPreviewSteps(visualDraft,doc.project.settings?.sky);
+  view.setWet(wet);
+  say('Atualizando a prévia…');
+  view.run({id:'laboratorio-visual',steps} as never,doc.recipes as never,who).then(()=>say('Prévia do perfil aplicada.'),e=>say(e instanceof Error?e.message:e));
+ };
+ const scheduleVisual=()=>{clearTimeout(visualTimer);visualTimer=window.setTimeout(visualApply,260);};
+
  const show=()=>{if(!current)return;say('Rodando…');
   const recipe={id:current.id,steps:current.steps} as never;
   view.run(recipe,doc.recipes as never,who).then(()=>say('Pronto.'),e=>say(e instanceof Error&&e.name==='EventCancelled'?'Parado.':e));};
 
  /* ---------- left: list, new, ask the AI, advanced ---------- */
- const tab=(k:Kind,text:string)=>button(text,()=>{kind=k;chosen='';step=0;app.render();},{className:'fx-tab'+(kind===k?' on':'')});
+ const tab=(k:Kind,text:string)=>button(text,()=>{if(kind==='visual'&&k!=='visual')view.setWet(0);kind=k;chosen='';step=0;if(k==='visual')scheduleVisual();app.render();},{className:'fx-tab'+(kind===k?' on':'')});
  const add=()=>{const id=free('efeito-'+(kind==='screen'?'tela':'acao'),used);
   const first:DraftStep=kind==='screen'?{action:'filter.set',filter:'vignette',strength:.4}:{action:'particles.burst',entityId:EFFECT_TARGET,count:20,color:'#ffe66b'};
   chosen=id;step=0;commit(d=>{d.recipes.push({id,steps:[first]});});};
@@ -213,7 +231,120 @@ export function effectsView(app:App):Node[]{
   },{className:'danger'}));
  }
 
- const head=h('div',{className:'fx-head'},h('h1',{},'Efeitos'),h('div',{className:'fx-tabs'},tab('screen','Tela'),tab('action','Ação')),
-  h('span',{className:'muted'},kind==='screen'?'Muda a tela inteira e fica até ser limpo.':'Acontece uma vez, em alguém ou em algum ponto.'));
+ const head=h('div',{className:'fx-head'},h('h1',{},'Efeitos'),h('div',{className:'fx-tabs'},tab('screen','Tela'),tab('action','Ação'),tab('visual','Visual')),
+  h('span',{className:'muted'},kind==='screen'?'Muda a tela inteira e fica até ser limpo.':kind==='action'?'Acontece uma vez, em alguém ou em algum ponto.':'Perfis visuais do projeto, mostrados no mapa real.'));
+ if(kind==='visual')return [h('main',{className:'fx-page'},head,h('div',{className:'fx-body'},...visualLab(app,doc,map,view,commit,say,visualApply,scheduleVisual)))];
  return [h('main',{className:'fx-page'},head,h('div',{className:'fx-body'},left,middle,right))];
+}
+
+
+/* ---------- Laboratório visual (Fase H do plano visual) ----------
+   Painel simples dentro do Estúdio de efeitos: o perfil visual do projeto (settings.visual) é
+   mostrado no mapa real pela prévia que já existe, com antes/depois, reset, guardar/carregar
+   perfil do projeto, exportar/importar JSON e avisos do que a prévia não mostra. Reusa o mesmo
+   preview, o mesmo histórico (commit → desfazer/autosave) e os mesmos contadores de custo. */
+function visualLab(app:App,doc:Doc,map:ReturnType<typeof scene>,view:Preview,commit:(change:(d:Doc)=>void)=>void,say:(value:unknown)=>void,apply:()=>void,schedule:()=>void):Node[]{
+ const project=doc.project,settings=visualSettingsOf(project),presets=settings.presets??{},active=settings.active??'';
+ const full=visualProfileOf(visualDraft);
+ const field=(label:string,control:Node)=>h('label',{className:'fx-field'},h('span',{},label),control);
+ const change=(patch:(p:VisualProfile)=>void)=>{
+  try{const next=structuredClone(visualDraft);patch(next);visualProfileOf(next);visualDraft=next;say('');}catch(e){say(e);return;}
+  if(visualOn)schedule();
+  app.render();
+ };
+ const range=(value:number,min:number,max:number,step:number,suffix:string,patch:(p:VisualProfile,v:number)=>void)=>{
+  const out=h('output',{textContent:String(value)+suffix});
+  return h('span',{className:'fx-range'},h('input',{type:'range',min:String(min),max:String(max),step:String(step),value:String(value),
+   oninput:e=>{out.textContent=(e.target as HTMLInputElement).value+suffix;},
+   onchange:e=>change(p=>patch(p,Number((e.target as HTMLInputElement).value)))}),out);
+ };
+ const hours=range(full.hour,0,24,.5,' h',(p,v)=>{p.hour=v;});
+ const ambient=range(full.ambient,0,150,5,'%',(p,v)=>{p.ambient=v;});
+ const shadows=range(full.shadows,0,100,5,'%',(p,v)=>{p.shadows=v;});
+ const rim=range(full.rim,0,200,5,'%',(p,v)=>{p.rim=v;});
+ const bloom=range(full.bloom,0,100,5,'%',(p,v)=>{p.bloom=v;});
+ const particles=range(full.particles,0,100,5,'%',(p,v)=>{p.particles=v;});
+ const water=range(full.water,0,100,5,'%',(p,v)=>{p.water=v;});
+ const wet=range(full.wet,0,100,5,'%',(p,v)=>{p.wet=v;});
+ const windStrength=range(full.wind.strength,0,200,10,'%',(p,v)=>{p.wind={...p.wind,strength:v};});
+ const windDirection=range(full.wind.direction,0,359,1,'°',(p,v)=>{p.wind={...p.wind,direction:v};});
+ const windGusts=range(full.wind.gusts,0,200,10,'%',(p,v)=>{p.wind={...p.wind,gusts:v};});
+ const skySel=select([['clear','Limpo'],['cloudy','Nublado'],['rain','Chuva'],['storm','Tempestade']],full.weather,v=>change(p=>{p.weather=v as NonNullable<VisualProfile['weather']>;}));
+ const moonSel=select([['none','Nenhuma'],['full','Cheia']],full.moon,v=>change(p=>{p.moon=v as NonNullable<VisualProfile['moon']>;}));
+ const qualitySel=select([['leve','Leve'],['media','Média'],['alta','Alta']],full.quality,v=>change(p=>{p.quality=v as NonNullable<VisualProfile['quality']>;}));
+ const normalsSel=select([['','Não'],['1','Sim']],full.normals?'1':'',v=>change(p=>{p.normals=!!v;}));
+
+ const nameInput=h('input',{value:visualName,placeholder:'ex.: entardecer',ariaLabel:'Nome do perfil',onchange:e=>{visualName=(e.target as HTMLInputElement).value;}});
+ const editVisual=(d:Doc,change:(value:VisualSettings)=>VisualSettings)=>{
+  const settings0=d.project.settings;if(!settings0)throw Error('Projeto sem configurações.');
+  d.project.settings={...settings0,visual:change(visualSettingsOf(d.project))};
+ };
+ const save=()=>{
+  try{
+   const name=slug(visualName);if(!name)throw Error('Dê um nome ao perfil (letras, números, hífen).');
+   visualProfileOf(visualDraft);visualName=name;
+   commit(d=>editVisual(d,v=>({...v,presets:{...v.presets,[name]:structuredClone(visualDraft)}})));
+   say('Perfil salvo no projeto: '+name);
+  }catch(e){say(e);}
+ };
+ const useInGame=(name:string)=>commit(d=>editVisual(d,v=>({...v,...(v.active===name?{active:undefined}:{active:name})})));
+ const remove=(name:string)=>commit(d=>editVisual(d,v=>{
+  const next={...v.presets};delete next[name];
+  return {presets:next,...(v.active&&v.active!==name?{active:v.active}:{})};
+ }));
+ const presetRow=(name:string)=>{
+  const profile=presets[name]??{};
+  return h('div',{className:'fx-ask'},
+   button(name+' — carregar',()=>{visualDraft=structuredClone(profile);visualProfileOf(visualDraft);if(visualOn)schedule();say('Perfil carregado: '+name);app.render();},{className:'fx-item'+(active===name?' on':'')}),
+   h('div',{className:'fx-bar'},button(active===name?'Em uso no jogo — tirar':'Usar no jogo',()=>useInGame(name)),
+    button('Excluir',()=>{if(confirm('Excluir o perfil '+name+' do projeto?'))remove(name);},{className:'danger'})));
+ };
+ const exportProfile=()=>{
+  try{
+   const data=visualExportJson(slug(visualName)||'perfil',visualDraft);
+   const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+'\n'],{type:'application/json'}));
+   h('a',{href:url,download:data.name+'.visual.json'}).click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }catch(e){say(e);}
+ };
+ const importFile=h('input',{type:'file',accept:'.json'});
+ importFile.onchange=async()=>{
+  try{
+   const f=importFile.files?.[0];if(!f)return;if(f.size>200000)throw Error('Arquivo grande demais para um perfil.');
+   const got=visualImport(JSON.parse(await f.text()));
+   visualDraft=got.profile;visualName=got.name;if(visualOn)schedule();
+   say('Perfil importado: '+got.name+' (salve para guardar no projeto).');app.render();
+  }catch(e){say(e);}
+ };
+ const reset=()=>{visualDraft={};visualName='perfil';if(visualOn)schedule();say('Perfil de volta ao padrão.');app.render();};
+ const left=h('aside',{className:'fx-col'},
+  h('h2',{},'Perfis do projeto'),
+  h('div',{className:'fx-list'},...Object.keys(presets).length?Object.keys(presets).sort().map(presetRow):[h('small',{className:'muted'},'Nenhum perfil salvo ainda.')]),
+  h('div',{className:'fx-ask'},h('strong',{},'Salvar o perfil atual'),h('label',{},'Nome do perfil',nameInput),
+   button('Salvar como perfil do projeto',save,{className:'fx-new'}),
+   h('small',{className:'muted'},'Guardado no projeto (settings.visual), com desfazer e autosave. O jogo só muda quando você clicar em "Usar no jogo".')),
+  h('div',{className:'fx-ask'},h('strong',{},'Arquivo'),h('div',{className:'fx-bar'},button('Exportar perfil (JSON)',exportProfile)),h('label',{},'Importar perfil (JSON)',importFile),button('Resetar',reset)));
+
+ const middle=h('section',{className:'fx-mid'},
+  h('div',{className:'fx-card fx-screen'},view.root,
+   h('div',{className:'fx-bar'},button('Aplicar no preview',apply,{className:'primary'}),
+    button(visualOn?'Ver original (antes)':'Voltar ao perfil (depois)',()=>{visualOn=!visualOn;clearTimeout(visualTimer);
+     if(visualOn)apply();else{void view.clear().then(()=>view.setWet(0));say('Mostrando o original.');}app.render();}),
+    button('Parar',()=>{void view.clear().then(()=>{view.setWet(0);say('Limpo.');});}),
+    h('span',{id:'fx-status',role:'status',className:'muted'},status))),
+  h('div',{className:'fx-card'},h('strong',{},'Cena e luz'),
+   field('Hora do dia',hours),field('Céu',skySel),field('Luz ambiente',ambient),field('Sombras',shadows),
+   field('Brilho difuso',bloom),field('Umidade do chão',wet),
+   h('details',{className:'fx-advanced'},h('summary',{},'Avançado'),
+    field('Brilho de borda',rim),field('Água, cáusticas e reflexos',water),field('Partículas',particles),
+    field('Vento — força',windStrength),field('Vento — direção',windDirection),field('Vento — rajadas',windGusts),
+    field('Lua',moonSel),field('Qualidade',qualitySel),field('Normal maps',normalsSel),
+    h('p',{className:'muted'},'Normal maps usam os materiais da biblioteca carregados em Tela → Avançado.'))));
+ const caps={webgl:view.webgl?view.webgl():false,ground:!!project.settings?.ground};
+ const notes=visualWarnings(visualDraft,caps);
+ const right=h('aside',{className:'fx-col'},h('h2',{},'Avisos'),
+  h('div',{className:'fx-uses'},...(notes.length?notes.map(n=>h('small',{},'⚠ '+n.text)):[h('small',{className:'muted'},'Sem avisos: a prévia mostra o perfil inteiro.')])),
+  h('p',{className:'muted'},'Mapa real: '+map.id+'. No jogo, o perfil ativo ('+(active||'nenhum')+') multiplica o brilho difuso e o brilho de borda, regula as sombras do sol e garante a umidade do chão; o resto fica guardado para a prévia e para consulta.'),
+  h('p',{id:'metrics',className:'muted'},'—'));
+ if(visualOn&&JSON.stringify([visualDraft,visualOn])!==visualLast)schedule();
+ return [left,middle,right];
 }
