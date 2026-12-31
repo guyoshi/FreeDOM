@@ -110,6 +110,17 @@ test('the spoken balloon is the standard white UI balloon with dark ink',()=>{
   assert.doesNotMatch(ui,/dialog\.ui-popup\{[^}]*#fff/,'popups are not repainted white');
 });
 
+test('dialogue text is large enough to read at game distance',()=>{
+  const ui=read('../packages/runtime-phaser/ui.css');
+  assert.match(ui,/dialog\.ui-message\{[^}]*font:20px\/1\.4 var\(--ui-font\)[^}]*width:min\(440px,92vw\)[^}]*\}/,
+    'the spoken line is 20px in a wider box');
+  assert.match(ui,/dialog\.ui-message #speaker\{[^}]*font-size:18px/,'the speaker name grows with the line');
+  assert.match(ui,/dialog\.ui-message button\{[^}]*font:700 18px var\(--ui-font\)/,'choices stay readable too');
+  assert.match(ui,/dialog\.ui-balloon\{[^}]*width:min\(340px,90vw\)\}/,'the anchored balloon widens for the larger text');
+  const head=read('../packages/runtime-phaser/head-layer.css');
+  assert.match(head,/\.hl-words\{font:800 20px\/1\.35/,'a whole ambient phrase uses the same reading size');
+});
+
 test('cold shows the UI kit snowflake in ice blue, never the freezing face',()=>{
   const sim=read('../packages/studio/sim-view.ts');
   assert.doesNotMatch(sim,/🥶/,'no freezing-face emoji left');
