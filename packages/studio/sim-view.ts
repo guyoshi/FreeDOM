@@ -84,6 +84,7 @@ import {mountSaveScreen,mountSaveToast,confirmDialog,type CurrentIsland} from '.
 import {settingsWindow} from '../runtime-phaser/game-menus.ts';
 import {keysWindow} from '../runtime-phaser/keys-window.ts';
 import {stashRunLog,downloadRunLog,runLogKey} from '../runtime-phaser/run-log-export.ts';
+import {InspectRegistry} from '../core/inspect.ts';
 import {createVisitScene} from './visit-scene.ts';
 import {skyColor,isNight,rainbowAfterRain,dewLevel,meteorAmbient} from '../core/weather.ts';
 import {sunShadow,lightGrade,lampLevel,fireflyLevel,heldLampStrength,cloudShade} from '../core/lighting.ts';
@@ -2452,5 +2453,46 @@ export function simView(app:App):Node[]{
     freedomRunLogJSONL:()=>game?.runLog().toJSONL()??'',
     freedomDownloadRunLog:()=>{if(game)downloadRunLog(game);},
     freedomRunLogKey:runLogKey(doc.project.id)});
+  /* Inspeção somente leitura (docs/AGENT.md, fase 2): uma IA olha o que o jogo está fazendo.
+     Nada aqui muda o jogo; as seções são genéricas do motor e um jogo pode registrar as suas. */
+  const inspectors=new InspectRegistry()
+    .register('view',()=>{
+      const rect=canvas.getBoundingClientRect();
+      return {camera:{x:+cam.x.toFixed(3),y:+cam.y.toFixed(3),zoom:+cam.zoom.toFixed(2),tx:+cam.tx.toFixed(3),ty:+cam.ty.toFixed(3),tzoom:+cam.tzoom.toFixed(2),placed:cam.placed},
+        box:{x:Math.round(rect.left),y:Math.round(rect.top),width:Math.round(rect.width),height:Math.round(rect.height)},
+        tile:{min:TILE.min,start:TILE.start,max:TILE.max},
+        map:{id:doc.project.scene.id,width:doc.project.scene.width,height:doc.project.scene.height},
+        titleScreen:!!document.querySelector('.title-screen')};
+    },'Câmera e caixa do mapa na tela')
+    .register('world',()=>({
+      mapId:game?.mapId??null,playerId:game?.playerId??null,
+      day:game?.day??null,hour:game?+game.hour.toFixed(2):null,
+      people:(game?.characters()??[]).map(c=>({id:c.id,name:c.name,x:+(c.x??0).toFixed(2),y:+(c.y??0).toFixed(2),
+        doing:(game?.activityOf(c.id)??c.label??null) as string|null})),
+    }),'Quem está no mapa, onde e fazendo o quê')
+    .register('ui',()=>{
+      const text=(el:Element|null)=>((el as HTMLElement|null)?.innerText??'').trim().replace(/\s+/g,' ').slice(0,60);
+      const buttons=Array.from(document.querySelectorAll<HTMLElement>('.title-btn,[data-testid]')).slice(0,40).map(b=>{
+        const r=b.getBoundingClientRect();
+        return {testid:b.dataset.testid??null,text:text(b),x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),disabled:(b as HTMLButtonElement).disabled===true};
+      }).filter(b=>b.text||b.testid);
+      const dialogs=Array.from(document.querySelectorAll('dialog[open]')).map(d=>({id:d.id||null,
+        speaker:text(d.querySelector('#speaker')),line:text(d.querySelector('#line')),
+        actions:Array.from(d.querySelectorAll('button')).map(b=>text(b)).slice(0,8)}));
+      const windows=Array.from(document.querySelectorAll<HTMLElement>('.gh')).filter(w=>w.offsetParent!==null||w.getClientRects().length>0)
+        .slice(0,6).map(w=>({text:text(w)}));
+      return {titleScreen:!!document.querySelector('.title-screen'),buttons,dialogs,windows,
+        text:(document.body.innerText||'').replace(/\s+/g,' ').trim().slice(0,300),
+        message:text(document.querySelector('#message'))};
+    },'Tela: título, botões, diálogos e recados')
+    .register('runLog',()=>{
+      const log=game?.runLog().toJSON() as {summary?:unknown;entries?:unknown[]}|null;
+      return log?{summary:log.summary,entries:log.entries??[]}:null;
+    },'Log da partida (resumo e entradas)');
+  Object.assign(window,{freedomInspect:(only?:string[],limit=0)=>inspectors.answer(only,limit),
+    freedomScreenOf:(wx:number,wy:number)=>{
+      const rect=canvas.getBoundingClientRect();
+      return {x:rect.left+rect.width/2+(wx-cam.x)*cam.zoom,y:rect.top+rect.height/2+(wy-cam.y)*cam.zoom,zoom:cam.zoom};
+    },freedomInspectRegistry:inspectors});
   return [h('div',{className:'stage play-stage'},bar,viewport,h('p',{className:'muted'},'Usa os controles definidos em Sistemas; duas direções juntas andam na diagonal, Esc pausa. Toque e clique para andar: no ▶ Play.'),menu),h('div',{className:'panel debug'},h('h3',{},'Debug'),info,logList)];
 }

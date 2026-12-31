@@ -51,7 +51,9 @@ export function withTagRules(rules:Rules):Rules{
   return {...rules,objectTypes:[...rules.objectTypes,...types]};
 }
 
-type Piece={id:string;tags:readonly TileTag[];type?:string;x:number;y:number;left:number;top:number;w:number;h:number;lift?:boolean;drop:()=>void};
+type Piece={id:string;tags:readonly TileTag[];type?:string;x:number;y:number;left:number;top:number;w:number;h:number;lift?:boolean;drop:()=>void;
+  /* Where the piece lives, so taking it out needs only the list that holds it. */
+  kind:'prop'|'sprite'|'tile';ref:string;cell:number};
 /** Every tagged piece of art on a map, with the cell it stands on and the cells it covers. */
 function pieces(project:Project,map:Scene):Piece[]{
   const out:Piece[]=[];
@@ -63,6 +65,7 @@ function pieces(project:Project,map:Scene):Piece[]{
     const tags=propTags(def);if(!tags.length&&!def.interactionType)continue;
     const bounds=propBounds(def,p.x+(p.dx??0),p.y+(p.dy??0));
     out.push({id:'tag-p-'+p.id,tags,type:def.interactionType,x:p.x,y:p.y,left:bounds.left,top:inside(bounds.top),w:def.w,h:def.h,lift:p.dy!==undefined,
+      kind:'prop',ref:p.id,cell:p.y*map.width+p.x,
       drop:()=>{map.packProps=map.packProps!.filter(o=>o.id!==p.id);}});
   }
   for(const p of map.props??[]){
@@ -70,6 +73,7 @@ function pieces(project:Project,map:Scene):Piece[]{
     for(let dy=0;dy<p.h;dy++)for(let dx=0;dx<p.w;dx++)for(const t of tileTags(p.tileset,p.index+dy*columns+dx))tags.add(t);
     if(!tags.size)continue;
     out.push({id:'tag-s-'+p.id,tags:[...tags],x:Math.min(map.width-1,p.x+Math.floor(p.w/2)),y:inside(p.y+Math.min(p.h,Math.max(1,p.base))-1),left:p.x,top:p.y,w:p.w,h:p.h,
+      kind:'sprite',ref:p.id,cell:(p.y+Math.min(p.h,Math.max(1,p.base))-1)*map.width+p.x,
       drop:()=>{map.props=map.props!.filter(o=>o.id!==p.id);}});
   }
   // Single tiles on the layers above the ground (never the ground itself: removing it would leave a hole).
@@ -78,20 +82,37 @@ function pieces(project:Project,map:Scene):Piece[]{
     const r=ref?parseRef(ref):null;if(!r)return;
     const tags=tileTags(r.tileset,r.index);if(!tags.length)return;
     const x=i%map.width,y=Math.floor(i/map.width);
-    out.push({id:'tag-t-'+name+'-'+i,tags,x,y,left:x,top:y,w:1,h:1,drop:()=>{layer[i]='';}});
+    out.push({id:'tag-t-'+name+'-'+i,tags,x,y,left:x,top:y,w:1,h:1,kind:'tile',ref:name,cell:i,drop:()=>{layer[i]='';}});
   });
   return out;
 }
 
-/** The map as it is played: tagged art becomes usable objects, and what was taken is gone. */
+/** The map as it is played: tagged art becomes usable objects, and what was taken is gone.
+ *  Only the lists that really change are rebuilt: a scene holds the whole map (three layers of
+ *  tens of thousands of cells), and copying it here was what made the day change freeze. */
 export function withTagged(project:Project,map:Scene,gone:ReadonlySet<string>):Scene{
-  if(!pieces(project,map).length)return map;
-  const copy=structuredClone(map),objects=[...copy.objects??[]];
-  for(const piece of pieces(project,copy)){
-    if(gone.has(piece.id))piece.drop();
-    else objects.push({id:piece.id,type:piece.type??typeId(piece.tags),x:piece.x,y:piece.y});
+  const all=pieces(project,map);
+  if(!all.length)return map;
+  const objects=[...(map.objects??[])],dropProps=new Set<string>(),dropSprites=new Set<string>();
+  const dropCells=new Map<string,number[]>();
+  for(const piece of all){
+    if(!gone.has(piece.id)){objects.push({id:piece.id,type:piece.type??typeId(piece.tags),x:piece.x,y:piece.y});continue;}
+    if(piece.kind==='prop')dropProps.add(piece.ref);
+    else if(piece.kind==='sprite')dropSprites.add(piece.ref);
+    else{const list=dropCells.get(piece.ref);if(list)list.push(piece.cell);else dropCells.set(piece.ref,[piece.cell]);}
   }
-  return {...copy,objects};
+  let next:Scene={...map,objects};
+  if(dropProps.size)next={...next,packProps:(map.packProps??[]).filter(p=>!dropProps.has(p.id))};
+  if(dropSprites.size)next={...next,props:(map.props??[]).filter(p=>!dropSprites.has(p.id))};
+  if(dropCells.size){
+    const blank=(layer:readonly string[],cells:readonly number[])=>{const out=[...layer];for(const i of cells)out[i]='';return out;};
+    const details=dropCells.get('details'),above=dropCells.get('above');
+    if(details&&map.details)next={...next,details:blank(map.details,details)};
+    if(above&&map.above)next={...next,above:blank(map.above,above)};
+    if(map.customLayers?.some(l=>dropCells.has(l.id)))
+      next={...next,customLayers:map.customLayers.map(l=>{const cells=dropCells.get(l.id);return cells?{...l,tiles:blank(l.tiles,cells)}:l;})};
+  }
+  return next;
 }
 
 /** The tagged object whose art covers a cell (the front-most one). */

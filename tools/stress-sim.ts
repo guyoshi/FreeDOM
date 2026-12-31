@@ -45,4 +45,5 @@ const total=performance.now()-started;
 console.log(JSON.stringify({ok:true,moradoresNoMapa:scene.entities.length,bichos:animals,ticks,
   msPorTurno:+(total/ticks).toFixed(3),piorTurnoMs:+worst.toFixed(1),piorTurnoEm:worstAt,
   travadas:spikes,
-  buscasDeCaminho:perf.pathCalls,casasAbertasPorBusca:perf.pathCells,copias:perf.simCopies},null,0));
+  buscasDeCaminho:perf.pathCalls,casasAbertasPorBusca:perf.pathCells,copias:perf.simCopies,
+  cenasRemontadas:perf.sceneBuilds,murosRefeitos:perf.wallBuilds},null,0));

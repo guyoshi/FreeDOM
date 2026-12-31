@@ -18,12 +18,22 @@ const MAX_ERRORS=30;
 type State={ready:boolean;fatal?:string};
 const state:State={ready:false};
 const errors:string[]=[];
-type Page={
+type MouseButton='left'|'right'|'middle';
+interface Locator{count():Promise<number>;first():Locator;click(opts?:{timeout?:number}):Promise<void>}
+interface Page{
   goto(url:string,opts?:{waitUntil?:string;timeout?:number}):Promise<unknown>;
-  evaluate<R>(fn:(...args:never[])=>R|Promise<R>):Promise<R>;
+  evaluate<R>(fn:()=>R|Promise<R>):Promise<R>;
+  evaluate<R,A>(fn:(arg:A)=>R|Promise<R>,arg:A):Promise<R>;
   screenshot(opts:{path:string;fullPage?:boolean}):Promise<unknown>;
   on(event:'pageerror'|'console',listener:(arg:unknown)=>void):void;
-};
+  keyboard:{press(key:string):Promise<void>;down(key:string):Promise<void>;up(key:string):Promise<void>};
+  mouse:{move(x:number,y:number,opts?:{steps?:number}):Promise<void>;down():Promise<void>;up():Promise<void>;
+    click(x:number,y:number,opts?:{button?:MouseButton}):Promise<void>;wheel(dx:number,dy:number):Promise<void>};
+  touchscreen:{tap(x:number,y:number):Promise<void>};
+  getByRole(role:string,opts:{name:string;exact?:boolean}):Locator;
+  getByText(text:string|RegExp,opts?:{exact?:boolean}):Locator;
+  getByTestId(id:string):Locator;
+}
 let browser:{close():Promise<void>;version():string}|undefined;
 let page:Page|undefined;
 let vite:ChildProcess|undefined;
@@ -85,7 +95,7 @@ async function startBrowser(){
   const launched=await chromium.launch({headless:session.mode==='headless',executablePath:session.chromium,args});
   browser=launched as unknown as {close():Promise<void>;version():string};
   /* Contexto novo = armazenamento de teste só dele: nenhum save nem preferência real é tocado. */
-  const context=await (launched as unknown as {newContext(o:unknown):Promise<{newPage():Promise<Page>}>}).newContext({viewport:session.viewport});
+  const context=await (launched as unknown as {newContext(o:unknown):Promise<{newPage():Promise<Page>}>}).newContext({viewport:session.viewport,hasTouch:session.touch===true});
   page=await context.newPage();
   page.on('pageerror',(e:unknown)=>note(e));
   page.on('console',(m:unknown)=>{
@@ -115,6 +125,47 @@ const reply=(res:ServerResponse,status:number,body:unknown)=>{
   res.end(JSON.stringify(body,null,2));
 };
 
+/** Converte um ponto do mapa (em tiles) para pixels do cliente, pela câmera que a página publica. */
+async function screenOf(wx:number,wy:number):Promise<{x:number;y:number}>{
+  return page!.evaluate(([x,y]:[number,number])=>{
+    const f=(window as unknown as {freedomScreenOf?:(x:number,y:number)=>unknown}).freedomScreenOf;
+    if(typeof f!=='function')throw Error('a página não publica freedomScreenOf (projeto sem o sim-view atual)');
+    return f(x,y) as {x:number;y:number};
+  },[wx,wy] as [number,number]);
+}
+
+/** Condições semânticas de espera (nada de dormir um tempo fixo no lugar de esperar). */
+async function condition(cond:string):Promise<boolean>{
+  if(!page)return false;
+  return page.evaluate((c:string)=>{
+    const seen=(s:string)=>!!document.querySelector(s);
+    const w=window as unknown as Record<string,unknown>;
+    const ready=typeof w.freedomPerf==='function'&&!seen('.game-loading');
+    if(c==='ready')return ready;
+    if(c==='title')return seen('.title-screen');
+    if(c==='playing')return ready&&!seen('.title-screen');
+    if(c==='dialog')return seen('dialog[open]');
+    if(c==='no-dialog')return !seen('dialog[open]');
+    if(c.startsWith('text:'))return (document.body.innerText||'').includes(c.slice(5));
+    if(c.startsWith('sel:'))return seen(c.slice(4));
+    if(c.startsWith('log>=')){
+      const n=Number(c.slice(5));
+      const log=typeof w.freedomRunLog==='function'?(w.freedomRunLog as ()=>{summary?:{entries?:number}}|null)():null;
+      return (log?.summary?.entries??0)>=n;
+    }
+    return false;
+  },cond).catch(()=>false);/* página no meio de uma navegação: ainda não aconteceu */
+}
+
+/** Seções da inspeção do motor (view, world, ui, runLog) pelo registro somente leitura da página. */
+async function inspection(only?:string[],limit=0){
+  if(!page)return null;
+  return page.evaluate((arg:{only?:string[];limit:number})=>{
+    const f=(window as unknown as {freedomInspect?:(only?:string[],limit?:number)=>unknown}).freedomInspect;
+    return typeof f==='function'?f(arg.only,arg.limit):null;
+  },{only,limit});
+}
+
 async function shutdown(code=0){
   try{await browser?.close();}catch{/* já fechou */}
   if(session?.vitePid){try{process.kill(session.vitePid);}catch{/* já saiu */}}
@@ -126,7 +177,8 @@ function serve(){
   const server=createServer(async (req,res)=>{
     if(req.headers['x-freedom-token']!==session.token)
       return reply(res,403,{ok:false,error:{code:'BAD_TOKEN',message:'Token da sessão inválido.'}});
-    const route=`${req.method} ${req.url??''}`;
+    const url=new URL(req.url??'/','http://127.0.0.1');
+    const route=`${req.method} ${url.pathname}`;
     try{
       if(route==='GET /status'){
         const info=state.ready&&page?await page.evaluate(INSPECT).catch(()=>undefined):undefined;
@@ -139,9 +191,101 @@ function serve(){
       if(route==='GET /inspect'){
         if(!page)return reply(res,503,{ok:false,error:{code:'NOT_READY',message:'A página ainda não abriu.'}});
         const info=await page.evaluate(INSPECT);
+        const only=url.searchParams.get('sections')?.split(',').map(s=>s.trim()).filter(Boolean);
+        const limit=Math.max(0,Number(url.searchParams.get('limit')??0)||0);
+        const see=await inspection(only,limit);
         return reply(res,200,{ok:true,
           session:{id:session.id,project:session.projectRel,mode:session.mode,software:session.software,viewport:session.viewport},
-          page:info,browser:{version:browser?.version?.()??'?',executable:session.chromium},errors:errors.slice(-10)});
+          page:info,inspection:see,
+          browser:{version:browser?.version?.()??'?',executable:session.chromium},errors:errors.slice(-10)});
+      }
+      if(route==='POST /act'){
+        if(!page)return reply(res,503,{ok:false,error:{code:'NOT_READY',message:'A página ainda não abriu.'}});
+        const body=await readBody(req);
+        const type=String(body.type??'');
+        const num=(v:unknown)=>Number(v);
+        if(type==='key'){
+          const key=String(body.key??'');
+          if(!key)return reply(res,400,{ok:false,error:{code:'USAGE',message:'Diga a tecla (--key ArrowRight).'}});
+          const times=Math.max(1,Math.min(200,num(body.times??1)||1));
+          const hold=Math.max(0,Math.min(10000,num(body.hold??0)||0));
+          for(let i=0;i<times;i++){
+            if(hold>0){await page.keyboard.down(key);await sleep(hold);await page.keyboard.up(key);}
+            else await page.keyboard.press(key);
+          }
+          return reply(res,200,{ok:true,action:'key',key,times,hold});
+        }
+        if(type==='click'){
+          if(typeof body.text==='string'&&body.text){
+            const text=body.text;
+            const pick=async()=>{
+              const role=page!.getByRole('button',{name:text}).first();
+              if(await role.count()>0)return role;
+              const byTest=page!.getByTestId(text).first();
+              if(await byTest.count()>0)return byTest;
+              const byText=page!.getByText(text).first();
+              if(await byText.count()>0)return byText;
+              return undefined;
+            };
+            const loc=await pick();
+            if(!loc)return reply(res,404,{ok:false,error:{code:'NOT_FOUND',message:`Nenhum botão ou texto "${text}" na tela.`}});
+            try{await loc.click({timeout:5000});}
+            catch(e){return reply(res,409,{ok:false,error:{code:'NOT_FOUND',message:`Achei "${text}" mas não deu para clicar: ${e instanceof Error?e.message:String(e)}`.slice(0,300)}});}
+            return reply(res,200,{ok:true,action:'click',text});
+          }
+          let x=num(body.x),y=num(body.y);
+          if(body.world&&typeof body.world==='object'){
+            const wpt=body.world as {x:number;y:number};
+            const pt=await screenOf(num(wpt.x),num(wpt.y));x=pt.x;y=pt.y;
+          }
+          if(!Number.isFinite(x)||!Number.isFinite(y))
+            return reply(res,400,{ok:false,error:{code:'USAGE',message:'Diga onde clicar: x,y em pixels ou world {x,y}.'}});
+          const button=(['left','right','middle'] as const).find(b=>b===body.button)??'left';
+          await page.mouse.click(x,y,{button});
+          return reply(res,200,{ok:true,action:'click',x:Math.round(x),y:Math.round(y),button});
+        }
+        if(type==='drag'){
+          const from=body.from as {x:number;y:number}|undefined,to=body.to as {x:number;y:number}|undefined;
+          if(!from||!to)return reply(res,400,{ok:false,error:{code:'USAGE',message:'Diga de onde para onde: --from x,y --to x,y.'}});
+          const steps=Math.max(1,Math.min(60,num(body.steps??10)||10));
+          const hold=Math.max(0,Math.min(5000,num(body.hold??80)||80));
+          await page.mouse.move(num(from.x),num(from.y));
+          await page.mouse.down();
+          await sleep(hold);
+          await page.mouse.move(num(to.x),num(to.y),{steps});
+          await sleep(hold);
+          await page.mouse.up();
+          return reply(res,200,{ok:true,action:'drag',from,to,steps,hold});
+        }
+        if(type==='wheel'){
+          const dy=num(body.dy);
+          if(!Number.isFinite(dy))return reply(res,400,{ok:false,error:{code:'USAGE',message:'Diga quanto rolar: --dy -240 (negativo para perto).'}});
+          if(Number.isFinite(num(body.x))&&Number.isFinite(num(body.y)))await page.mouse.move(num(body.x),num(body.y));
+          await page.mouse.wheel(0,dy);
+          return reply(res,200,{ok:true,action:'wheel',dy});
+        }
+        if(type==='tap'){
+          const x=num(body.x),y=num(body.y);
+          if(!Number.isFinite(x)||!Number.isFinite(y))
+            return reply(res,400,{ok:false,error:{code:'USAGE',message:'Diga onde tocar: x,y.'}});
+          if(session.touch===true){await page.touchscreen.tap(x,y);return reply(res,200,{ok:true,action:'tap',x,y,touch:true});}
+          await page.mouse.click(x,y,{button:'left'});
+          return reply(res,200,{ok:true,action:'tap',x,y,touch:false,note:'sessão sem toque: feito com clique'});
+        }
+        return reply(res,400,{ok:false,error:{code:'USAGE',message:`Ação desconhecida: ${type}`}});
+      }
+      if(route==='POST /wait'){
+        const body=await readBody(req);
+        const cond=String(body.for??'');
+        if(!cond)return reply(res,400,{ok:false,error:{code:'USAGE',message:'Diga o que esperar: ready|title|playing|dialog|no-dialog|text:<trecho>|sel:<css>|log>=N'}});
+        const timeoutMs=Math.min(120000,Math.max(50,Number(body.timeoutMs??15000)||15000));
+        const started=Date.now();
+        let met=false;
+        while(Date.now()-started<timeoutMs){
+          if(await condition(cond)){met=true;break;}
+          await sleep(120);
+        }
+        return reply(res,200,{ok:true,for:cond,met,waitedMs:Date.now()-started});
       }
       if(route==='POST /screenshot'){
         const body=await readBody(req);

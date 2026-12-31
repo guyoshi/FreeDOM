@@ -20,7 +20,7 @@ import {validateWorkspace,inspectWorkspace} from '../packages/core/authoring.ts'
 export const CLI_VERSION=1;
 const HERE=dirname(fileURLToPath(import.meta.url));
 
-export const EXIT={OK:0,INTERNAL:1,USAGE:2,PROJECT_NOT_FOUND:3,INVALID_PROJECT:3,NO_CHROMIUM:4,NO_SESSION:5,START_FAILED:6,NOT_YET:7,AMBIGUOUS:8,NOT_READY:9} as const;
+export const EXIT={OK:0,INTERNAL:1,USAGE:2,PROJECT_NOT_FOUND:3,INVALID_PROJECT:3,NO_CHROMIUM:4,NO_SESSION:5,START_FAILED:6,NOT_YET:7,AMBIGUOUS:8,NOT_READY:9,TIMEOUT:10,NOT_FOUND:11} as const;
 export type CodeName=keyof typeof EXIT;
 export class CliError extends Error{
   readonly code:CodeName;
@@ -39,13 +39,29 @@ Diagnóstico e projeto
   project inspect <arquivo>      Resumo do projeto (mapa, pessoas, receitas, módulos).
 
 Sessão de jogo (Chromium isolado, sem tocar nos saves do jogador)
-  agent start --project <arquivo> [--visible] [--software] [--viewport 1280x720] [--chromium <caminho>]
+  agent start --project <arquivo> [--visible] [--software] [--touch] [--viewport 1280x720] [--chromium <caminho>]
       Sobe o servidor do jogo e abre play.html com o projeto; devolve o id da sessão.
   agent status [--id <id>]       Sessões abertas e em que pé estão (limpa as que morreram).
-  agent inspect [--id <id>]      O que a página mostra agora: título, tela de título, jogo
-                                 carregado, contadores (freedomPerf), log de sessão, erros.
+  agent inspect [--section view,world,ui,runLog] [--limit N] [--id <id>]
+      O que a página mostra agora: título, tela de título, jogo carregado, canvas, contadores
+      (freedomPerf), log de sessão, erros, e as seções somente leitura registradas pela página
+      (view = câmera/caixa do mapa; world = quem está no mapa e onde; ui = botões, diálogos,
+      recado; runLog = resumo e entradas do log). --limit corta listas compridas.
   agent screenshot --out <arquivo.png> [--id <id>]
       Foto da tela inteira (HUD, menus e canvas).
+  agent key <tecla> [--hold ms] [--times N] [--id <id>]
+      Aperta uma tecla (--hold segura, para andar; --times repete).
+  agent click (--at x,y | --world x,y | --text "Rótulo") [--button left|right|middle] [--id <id>]
+      Clica num ponto da tela, num ponto do mapa (câmera/zoom aplicados pela página) ou num
+      botão pelo rótulo (--text acha o botão da tela pela seção ui).
+  agent drag x1,y1 x2,y2 [--steps N] [--hold ms] [--id <id>]
+      Arrasta com o mouse (mapa, item, câmera).
+  agent wheel <dy> [--at x,y] [--id <id>]
+      Roda do mouse (dy negativo aproxima o zoom).
+  agent tap x,y [--id <id>]
+      Toque de tela (precisa de sessão com --touch; sem isso, vira clique).
+  agent wait --for ready|title|playing|dialog|no-dialog|text:<trecho>|sel:<css>|log>=N [--timeout ms] [--id <id>]
+      Espera uma condição de verdade (não um tempo fixo); estourou o tempo, sai com TIMEOUT.
   agent stop [--id <id>]         Fecha a sessão (todas, se não disser o id) e o servidor.
 
 Ainda não existe (próximas fases do plano)
@@ -55,11 +71,12 @@ Opções gerais
   --json        saída em JSON (para máquinas), também nos erros
   --help        esta ajuda (ou a do comando: freedom agent --help)
 Códigos de saída: 0 ok, 2 uso errado, 3 projeto, 4 sem Chromium, 5 sem sessão,
-  6 a sessão não abriu, 7 ainda não existe (fase seguinte), 8 mais de uma sessão aberta.
+  6 a sessão não abriu, 7 ainda não existe (fase seguinte), 8 mais de uma sessão aberta,
+  10 tempo esgotado na espera, 11 botão/texto não achado na tela.
 `;
 
-const FLAG_KEYS=['project','out','id','viewport','chromium'];
-const BOOL_KEYS=['json','help','visible','headless','software','no-browser'];
+const FLAG_KEYS=['project','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','steps'];
+const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch'];
 
 export type Parsed={words:string[];flags:Set<string>;values:Map<string,string>};
 export function parseArgs(args:string[]):Parsed{
@@ -72,6 +89,7 @@ export function parseArgs(args:string[]):Parsed{
     else if(a==='--headless')flags.add('headless');
     else if(a==='--software')flags.add('software');
     else if(a==='--no-browser')flags.add('no-browser');
+    else if(a==='--touch')flags.add('touch');
     else if(a.startsWith('--')){
       const [key,many]=a.slice(2).split('=',2);
       if(BOOL_KEYS.includes(key))flags.add(key);
@@ -123,9 +141,13 @@ async function resolveSession(id?:string):Promise<Session>{
 
 async function callSession<T>(s:Session,method:'GET'|'POST',path:string,body?:unknown):Promise<T>{
   let r;
-  try{r=await call<T&{ok?:boolean;error?:{message?:string}}>(s,method,path,body);}
+  try{r=await call<T&{ok?:boolean;error?:{code?:string;message?:string}}>(s,method,path,body);}
   catch{throw new CliError('NO_SESSION',`A sessão ${s.id} não respondeu (já foi fechada?). Veja: freedom agent status`);}
-  if(!r.ok||r.data?.ok===false)throw new CliError('INTERNAL',r.data?.error?.message??`A sessão respondeu ${r.status}.`);
+  if(!r.ok||r.data?.ok===false){
+    const code=r.data?.error?.code;
+    const known=code&&code in EXIT?code as CodeName:'INTERNAL';
+    throw new CliError(known,r.data?.error?.message??`A sessão respondeu ${r.status}.`);
+  }
   return r.data;
 }
 
@@ -163,7 +185,7 @@ async function startAgent(p:Parsed){
   const session:Session={
     version:1,id,projectRel:rel,projectAbs:abs,projectHash:projectHash(readFileSync(abs,'utf8')),
     url:`http://127.0.0.1:${vitePort}/play.html?projeto=${encodeURIComponent(rel)}`,
-    vitePort,controlPort,token:newToken(),mode,software,
+    vitePort,controlPort,token:newToken(),mode,software,touch:p.flags.has('touch'),
     viewport:{width:Number(size[1]),height:Number(size[2])},startedAt:new Date().toISOString(),
     daemonPid:0,vitePid:0,engineVersion,chromium:chromium.path,
   };
@@ -234,7 +256,10 @@ async function statusAgent(p:Parsed){
 
 async function inspectAgent(p:Parsed){
   const s=await resolveSession(p.values.get('id'));
-  const data=await callSession<Record<string,unknown>>(s,'GET','/inspect');
+  const query=new URLSearchParams();
+  if(p.values.get('section'))query.set('sections',p.values.get('section')!);
+  if(p.values.get('limit'))query.set('limit',p.values.get('limit')!);
+  const data=await callSession<Record<string,unknown>>(s,'GET','/inspect'+(query.size?'?'+query.toString():''));
   const page=data.page as {title?:string;url?:string;ready?:boolean;titleScreen?:boolean;loading?:boolean;
     canvases?:{w:number;h:number}[];text?:string;perf?:Record<string,number>|null;
     runLog?:{summary?:{entries?:number}}|null};
@@ -244,6 +269,9 @@ async function inspectAgent(p:Parsed){
     `Jogo carregado: ${page?.ready?'sim':'não'} · tela de título: ${page?.titleScreen?'sim':'não'} · carregando: ${page?.loading?'sim':'não'}`,
     `Canvas: ${(page?.canvases??[]).map(c=>`${c.w}x${c.h}`).join(', ')||'nenhum'}`,
     `Na tela: ${JSON.stringify((page?.text??'').replace(/\s+/g,' ').slice(0,120))}`,
+    ((data.inspection as {sections?:{id:string}[]}|null)?.sections?.length
+      ?`Seções: ${(data.inspection as {sections:{id:string}[]}).sections.map(x=>x.id).join(', ')}`
+      :'Seções: (nenhuma publicada por esta página)'),
     page?.perf?`Contadores: ${Object.entries(page.perf).slice(0,8).map(([k,v])=>`${k}=${v}`).join(' ')}`:'Contadores: (não publicados nesta página)',
     `Log de sessão: ${page?.runLog?.summary?.entries??(page?.runLog?'sem resumo':'não publicado')} entrada(s)`,
     `Erros do navegador: ${Array.isArray(data.errors)?data.errors.length:0}`,
@@ -275,6 +303,84 @@ async function stopAgent(p:Parsed){
   }
   return {exit:0,data:{ok:true,action:'agent.stop',stopped},
     text:stopped.length?`Sessão(ões) fechada(s): ${stopped.join(', ')}`:'Nenhuma sessão aberta.'};
+}
+
+const xy=(value:string,label:string)=>{
+  const m=/^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(value.trim());
+  if(!m)throw new CliError('USAGE',`${label} no formato x,y (ex.: 640,360).`);
+  return {x:Number(m[1]),y:Number(m[2])};
+};
+
+/** Ações de jogador (fase 2): teclado, mouse, roda, toque e espera semântica. Tudo vai pelo
+ *  daemon e acontece na página de verdade, como um jogador faria — nada de mexer no estado. */
+async function keyAgent(words:string[],p:Parsed){
+  const key=words[0];
+  if(!key)throw new CliError('USAGE','Diga a tecla: freedom agent key ArrowRight [--hold 500] [--times 3]');
+  const hold=Number(p.values.get('hold')??0),times=Number(p.values.get('times')??1);
+  if(!Number.isFinite(hold)||hold<0)throw new CliError('USAGE','--hold em milissegundos (0 ou mais).');
+  if(!Number.isInteger(times)||times<1)throw new CliError('USAGE','--times: 1 ou mais.');
+  const s=await resolveSession(p.values.get('id'));
+  const r=await callSession<{key:string;times:number;hold:number}>(s,'POST','/act',{type:'key',key,hold,times});
+  return {exit:0,data:{ok:true,action:'agent.key',session:s.id,...r},
+    text:`Tecla ${r.key}${r.times>1?' ×'+r.times:''}${r.hold?` (segurou ${r.hold} ms)`:''}`};
+}
+
+async function clickAgent(p:Parsed){
+  const s=await resolveSession(p.values.get('id'));
+  const at=p.values.get('at'),world=p.values.get('world'),text=p.values.get('text');
+  const body:Record<string,unknown>={type:'click',button:p.values.get('button')??'left'};
+  let alvo='';
+  if(at){const pt=xy(at,'--at');body.x=pt.x;body.y=pt.y;alvo=`(${pt.x},${pt.y})`;}
+  else if(world){const pt=xy(world,'--world');body.world=pt;alvo=`mundo (${pt.x},${pt.y})`;}
+  else if(text){body.text=text;alvo=`"${text}" (pelo nome na tela)`;}
+  else throw new CliError('USAGE','Diga onde clicar: --at x,y, --world x,y ou --text "Rótulo do botão".');
+  const r=await callSession<{x?:number;y?:number;button?:string;text?:string}>(s,'POST','/act',body);
+  return {exit:0,data:{ok:true,action:'agent.click',session:s.id,...r},
+    text:r.text?`Clique em ${alvo}`:`Clique em ${alvo} (botão ${r.button??'left'})`};
+}
+
+async function dragAgent(words:string[],p:Parsed){
+  const [fromRaw,toRaw]=words;
+  if(!fromRaw||!toRaw)throw new CliError('USAGE','Diga de onde para onde: freedom agent drag 100,200 300,200 [--steps 10] [--hold 80]');
+  const from=xy(fromRaw,'origem'),to=xy(toRaw,'destino');
+  const s=await resolveSession(p.values.get('id'));
+  const body:Record<string,unknown>={type:'drag',from,to};
+  if(p.values.get('steps'))body.steps=Number(p.values.get('steps'));
+  if(p.values.get('hold'))body.hold=Number(p.values.get('hold'));
+  const r=await callSession<{from:{x:number;y:number};to:{x:number;y:number};steps:number}>(s,'POST','/act',body);
+  return {exit:0,data:{ok:true,action:'agent.drag',session:s.id,...r},
+    text:`Arrasto de (${r.from.x},${r.from.y}) até (${r.to.x},${r.to.y}) em ${r.steps} passos`};
+}
+
+async function wheelAgent(words:string[],p:Parsed){
+  const dy=Number(words[0]);
+  if(!words[0]||!Number.isFinite(dy))throw new CliError('USAGE','Diga quanto rolar: freedom agent wheel -240 [--at x,y]');
+  const s=await resolveSession(p.values.get('id'));
+  const body:Record<string,unknown>={type:'wheel',dy};
+  if(p.values.get('at')){const pt=xy(p.values.get('at')!, '--at');body.x=pt.x;body.y=pt.y;}
+  const r=await callSession<{dy:number}>(s,'POST','/act',body);
+  return {exit:0,data:{ok:true,action:'agent.wheel',session:s.id,...r},text:`Roda: ${r.dy}`};
+}
+
+async function tapAgent(words:string[],p:Parsed){
+  const raw=words[0];
+  if(!raw)throw new CliError('USAGE','Diga onde tocar: freedom agent tap 640,360');
+  const pt=xy(raw,'toque');
+  const s=await resolveSession(p.values.get('id'));
+  const r=await callSession<{x:number;y:number;touch:boolean}>(s,'POST','/act',{type:'tap',x:pt.x,y:pt.y});
+  return {exit:0,data:{ok:true,action:'agent.tap',session:s.id,...r},
+    text:`Toque em (${r.x},${r.y})${r.touch?'':' — sessão sem toque: feito com clique'}`};
+}
+
+async function waitAgent(p:Parsed){
+  const cond=p.values.get('for');
+  if(!cond)throw new CliError('USAGE','Diga o que esperar: --for ready|title|playing|dialog|no-dialog|text:<trecho>|sel:<css>|log>=N');
+  const timeout=Number(p.values.get('timeout')??15000);
+  if(!Number.isFinite(timeout)||timeout<0)throw new CliError('USAGE','--timeout em milissegundos.');
+  const s=await resolveSession(p.values.get('id'));
+  const r=await callSession<{for:string;met:boolean;waitedMs:number}>(s,'POST','/wait',{for:cond,timeoutMs:timeout});
+  if(!r.met)throw new CliError('TIMEOUT',`Esperou "${cond}" por ${r.waitedMs} ms e não aconteceu.`);
+  return {exit:0,data:{ok:true,action:'agent.wait',session:s.id,...r},text:`Aconteceu: ${cond} (${r.waitedMs} ms)`};
 }
 
 async function doctorCommand(p:Parsed){
@@ -324,6 +430,12 @@ export async function run(argv:string[]):Promise<{exit:number;data:unknown;text:
     if(sub==='status')return done(await statusAgent(p));
     if(sub==='inspect')return done(await inspectAgent(p));
     if(sub==='screenshot')return done(await screenshotAgent(p));
+    if(sub==='key')return done(await keyAgent(words.slice(1),p));
+    if(sub==='click')return done(await clickAgent(p));
+    if(sub==='drag')return done(await dragAgent(words.slice(1),p));
+    if(sub==='wheel')return done(await wheelAgent(words.slice(1),p));
+    if(sub==='tap')return done(await tapAgent(words.slice(1),p));
+    if(sub==='wait')return done(await waitAgent(p));
     if(sub==='stop')return done(await stopAgent(p));
     throw new CliError('USAGE','Use: freedom agent start|status|inspect|screenshot|stop (veja freedom --help)');
   }catch(e){

@@ -23,6 +23,8 @@ export type Session={
   token:string;
   mode:AgentMode;
   software:boolean;
+  /** Contexto com toque (hasTouch): liga o caminho de toque da página (--touch). */
+  touch?:boolean;
   viewport:{width:number;height:number};
   startedAt:string;
   daemonPid:number;

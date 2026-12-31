@@ -23,6 +23,8 @@ export type WorkCounts={
   treesScanned:number;fruitSlots:number;
   /** Path searches and cells opened by them. */
   pathCalls:number;pathCells:number;
+  /** How many times a map was rebuilt as it is played, and how many times its collision was made again. */
+  sceneBuilds:number;wallBuilds:number;
 };
 /** One plain object: a counter costs one addition, never a lookup by name. */
 export const perf:WorkCounts={draws:0,repaints:0,signatureChars:0,charactersListed:0,
@@ -30,7 +32,7 @@ export const perf:WorkCounts={draws:0,repaints:0,signatureChars:0,charactersList
   groundPainted:0,groundWaterPainted:0,groundKept:0,groundBytes:0,groundPeakBytes:0,
   groundLod:0,groundBytesLod0:0,groundBytesLod1:0,groundBytesLod2:0,groundBytesLod3:0,
   groundAuxBytes:0,groundEvicted:0,groundFar:0,
-  simCopies:0,treesScanned:0,fruitSlots:0,pathCalls:0,pathCells:0};
+  simCopies:0,treesScanned:0,fruitSlots:0,pathCalls:0,pathCells:0,sceneBuilds:0,wallBuilds:0};
 /** A copy for whoever reads it (the browser page, the tests, the benchmark). */
 export const perfRead=():WorkCounts=>({...perf});
 /** Back to zero, for a new measurement. */

@@ -143,6 +143,12 @@ export class Simulation{
   get cooldownsView():Readonly<Record<string,number>> {return this.cooldowns;}
   /** One character's own record as it is, read only. */
   agent(id:string):Readonly<Agent>|undefined {return this.agents[id];}
+  /** The tick the simulation is on, read only and without a copy: the game asks for it every tick. */
+  get tickNow():number {return this.world.tick;}
+  /** Every character's record as it is, read only: the whole state copied for each question was
+   *  the most expensive thing the game did every tick. Whoever needs to keep or change it uses
+   *  `state()` or `snapshot()`. */
+  get agentsView():Readonly<Record<string,Agent>> {return this.agents;}
   private share(a:Agent,id:string){const r=this.rules.attributes.find(x=>x.id===id)!;return (a.attributes[id]??r.initial)/r.max;}
   private isRest(input:OrderInput){const n=this.rules.needs;return !!n&&input.kind==='interact'&&input.interaction===n.rest.interaction;}
   /** Each resident's own house, as a rest spot: agent id to object id. Only its owner rests there. */ homes:Record<string,string>={};

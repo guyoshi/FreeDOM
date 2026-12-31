@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {InspectRegistry,trimInspect} from '../packages/core/inspect.ts';
+
+test('registro: lê as seções pedidas, avisa a que não existe e isola erros',()=>{
+  const reg=new InspectRegistry()
+    .register('view',()=>({zoom:56}),'Câmera')
+    .register('quebrada',()=>{throw Error('sem dado');})
+    .register('mundo',()=>({pessoas:[{id:'ana'}]}));
+  assert.deepEqual(reg.ids(),['view','quebrada','mundo']);
+  const all=reg.read();
+  assert.equal(all.length,3);
+  assert.deepEqual(all[0],{id:'view',label:'Câmera',data:{zoom:56}});
+  assert.deepEqual(all[1].data,{error:'sem dado'},'erro de uma seção não derruba as outras');
+  assert.deepEqual(all[2].data,{pessoas:[{id:'ana'}]});
+  assert.deepEqual(reg.read(['mundo']).map(s=>s.id),['mundo']);
+  assert.deepEqual(reg.read(['nao-existe'])[0].data,{error:'seção não registrada'});
+  assert.throws(()=>reg.register('Mau Nome',()=>({})));
+});
+
+test('limite: corta listas compridas e conta o que ficou de fora',()=>{
+  const data={pessoas:Array.from({length:9},(_,i)=>({id:'p'+i})),camada:{itens:[1,2,3,4]},dia:3};
+  const cut=trimInspect(data,2) as {pessoas:{id:string}[];camada:{itens:number[]};dia:number;_cut:Record<string,{shown:number;total:number}>};
+  assert.equal(cut.pessoas.length,2);
+  assert.equal(cut.pessoas[0].id,'p0');
+  assert.deepEqual(cut.camada.itens,[1,2]);
+  assert.equal(cut.dia,3);
+  assert.deepEqual(cut._cut,{'pessoas':{shown:2,total:9},'camada.itens':{shown:2,total:4}});
+  assert.deepEqual(trimInspect(data,0),data,'limite 0 não mexe em nada');
+  const reg=new InspectRegistry().register('mundo',()=>({pessoas:data.pessoas}));
+  const answer=reg.answer(['mundo'],3);
+  assert.equal(typeof answer.at,'number');
+  assert.equal((answer.sections[0].data as {pessoas:unknown[]}).pessoas.length,3);
+});
+
+test('a página do jogo publica a inspeção somente leitura com as seções genéricas',()=>{
+  const view=readFileSync('packages/studio/sim-view.ts','utf8');
+  assert.match(view,/from '\.\.\/core\/inspect\.ts'/);
+  for(const name of ['freedomInspect:','freedomScreenOf:','freedomInspectRegistry'])
+    assert.ok(view.includes(name),name+' precisa existir em sim-view.ts');
+  for(const section of [".register('view'",".register('world'",".register('ui'",".register('runLog'"])
+    assert.ok(view.includes(section),section+' (seção genérica do motor)');
+});

@@ -77,6 +77,29 @@ test('uso errado: comando e opção desconhecidos saem com USAGE',async ()=>{
   assert.equal((await run(['agent','start','--viewport','grande','--project','examples/demo/demo.freedom.json'])).exit,EXIT.USAGE);
 });
 
+test('ações de jogador (fase 2): uso errado é acusado antes de qualquer sessão',async ()=>{
+  isolated();
+  assert.equal((await run(['agent','key'])).exit,EXIT.USAGE);
+  assert.equal((await run(['agent','key','ArrowRight','--times','0'])).exit,EXIT.USAGE);
+  assert.equal((await run(['agent','key','ArrowRight','--hold','muito'])).exit,EXIT.USAGE);
+  assert.equal((await run(['agent','drag','100,200'])).exit,EXIT.USAGE);
+  assert.equal((await run(['agent','drag','cem,200','300,200'])).exit,EXIT.USAGE);
+  assert.equal((await run(['agent','wheel'])).exit,EXIT.USAGE);
+  assert.equal((await run(['agent','wheel','fundo'])).exit,EXIT.USAGE);
+  assert.equal((await run(['agent','tap','aqui'])).exit,EXIT.USAGE);
+  assert.equal((await run(['agent','wait'])).exit,EXIT.USAGE);
+  assert.equal((await run(['agent','wait','--for','ready','--timeout','ruim'])).exit,EXIT.USAGE);
+  /* Sem sessão aberta, o clique explica que falta sessão em vez de reclamar do alvo. */
+  const click=await run(['agent','click','--text','Novo jogo','--json']);
+  assert.equal(click.exit,EXIT.NO_SESSION);
+  const keyOk=await run(['agent','key','ArrowRight','--json']);
+  assert.equal(keyOk.exit,EXIT.NO_SESSION);
+  /* A ajuda já documenta as ações novas e os códigos novos. */
+  const help=(await run(['--help'])).text;
+  for(const word of ['agent key','agent click','agent drag','agent wheel','agent tap','agent wait','TIMEOUT'])
+    assert.ok(help.includes(word),word+' precisa estar na ajuda');
+});
+
 test('arquivo de sessão: grava, lê, lista e some ao remover',()=>{
   const dir=isolated();
   const s:Session={version:1,id:'s-teste',projectRel:'examples/demo/demo.freedom.json',projectAbs:'/x/demo.freedom.json',
