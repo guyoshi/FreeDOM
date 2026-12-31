@@ -15,7 +15,9 @@ export const milestonesSchema=z.strictObject({
   list:z.array(z.strictObject({name:text,
     /** Not before this day of the game. */ day:int.optional(),required:z.array(goalSchema).max(8).optional(),
     optional:z.array(goalSchema).max(8).optional(),/** How many of the optional ones are enough. */ choose:int.optional(),
-    /** Shown, but it cannot be reached yet. */ soon:z.boolean().optional()})).min(1).max(30),
+    /** Shown, but it cannot be reached yet. */ soon:z.boolean().optional(),
+    /** Items handed to the player once, when this milestone is reached. */
+    grants:z.record(id,int).optional()})).min(1).max(30),
   /** The milestone (1 is the first) from which each thing is available; what is left out is always there. */
   buildings:z.record(id,int).optional(),offers:z.record(id,int).optional(),house:z.record(id,int).optional(),
   nature:z.strictObject({hives:int.optional(),anthills:int.optional()}).optional(),
@@ -24,7 +26,8 @@ export const milestonesSchema=z.strictObject({
 });
 export type Milestones=z.infer<typeof milestonesSchema>;
 export const milestoneStateSchema=z.strictObject({reached:int.min(1),open:z.boolean().optional(),
-  tally:z.record(id,int),dishes:z.array(id).max(1000),/** Reached and not shown to the player yet. */ news:int.optional()});
+  tally:z.record(id,int),dishes:z.array(id).max(1000),/** Reached and not shown to the player yet. */ news:int.optional(),
+  /** Highest milestone whose grants were already handed over. */ granted:int.optional()});
 export type MilestoneState=z.infer<typeof milestoneStateSchema>;
 export const newMilestones=():MilestoneState=>({reached:1,tally:{},dishes:[]});
 export const everythingOpen=(rules:Milestones|undefined,state:MilestoneState)=>!rules||(state.open??rules.open??false);

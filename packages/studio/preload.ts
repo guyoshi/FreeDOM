@@ -5,9 +5,12 @@
  *  at random and swapped every few seconds — never a stage label.
  *  Everything the game draws or plays is fetched and decoded behind it
  *  before play starts. The art and the tips are the game's own
- *  (`settings.loading`, art in its media folder) with the title's logo; a
- *  game without them, or a file that fails, gets a drawn sea, island and
- *  boat, the default tips, and is never held outside. Before the title
+ *  (`settings.loading`, art in its media folder) with the title's logo.
+ *  The configured sprites are fetched and decoded before the scene is
+ *  revealed, so nothing drawn stands in for them and then swaps: a game
+ *  without them, or a file that fails, simply leaves that piece out, gets
+ *  the default tips, and is never held outside. Before the project is
+ *  known the corner stays empty — never a generic monogram. Before the title
  *  screen the same screen is simplified (`simple`): plain white, the logo
  *  small and pulsing in a corner, no boat, no tip, no percentage — the
  *  boat and the tips only sail once the player has chosen to start. The
@@ -18,6 +21,7 @@ import type {Project} from '../core/model.ts';
 import {houseArtReady} from '../runtime-phaser/house-art.ts';
 import {setMediaGame,mediaUrl} from '../runtime-phaser/game-media.ts';
 import {playerPrefs} from '../runtime-phaser/prefs.ts';
+import {transitionLock} from '../runtime-phaser/transition-lock.ts';
 import {imageOf} from './canvas.ts';
 import {GAME_SOUNDS} from './game-sfx.ts';
 import './preload.css';
@@ -26,6 +30,8 @@ import './preload.css';
 const PATIENCE=15000;
 /** How long one tip stays up before another is drawn, if loading drags on. */
 const TIP_MS=4000;
+/** Art that never answers cannot hold the scene hidden either. */
+const ART_PATIENCE=5000;
 type LoadingProject=Pick<Project,'id'|'title'|'settings'>;
 type Art='boat'|'terrain'|'palm'|'tree'|'shell';
 /* The scene the preview was composed in; it is scaled to the window and the
@@ -35,6 +41,9 @@ const ISLAND=[[508,202],[523,186],[549,181],[560,171],[601,174],[615,184],[641,1
 const GRASS=[[522,211],[533,197],[557,196],[570,185],[599,188],[614,197],[633,202],[644,216],[640,233],[650,244],[637,257],[615,262],[602,273],[577,269],[561,260],[539,260],[524,247],[509,240],[507,226]] as const;
 
 export function showLoading(project?:LoadingProject,options?:{simple?:boolean}){
+  /* A loading screen is a transition: controls stay dead until it has
+     fully faded away, so ESC cannot pause behind it. */
+  const releaseLock=transitionLock.begin();
   let simple=!!options?.simple;
   const root=document.createElement('div');root.className='game-loading'+(simple?' simple':'');
   const canvas=document.createElement('canvas');canvas.setAttribute('aria-hidden','true');
@@ -53,24 +62,28 @@ export function showLoading(project?:LoadingProject,options?:{simple?:boolean}){
   if(reduced)root.classList.add('reduced');
   const art:Partial<Record<Art,HTMLImageElement>>={},asked:Partial<Record<Art,string>>={};
   let target=0,shown=0,done=false,failed=false,gone=false,finishedAt=0,last=performance.now(),said='',counted=-1;
+  /* The scene stays hidden until every configured sprite has decoded (or
+     failed, or taken too long): no drawn stand-in ever shows first. */
+  let artWanted=0,artSettled=0,artDeadline=0,sceneShown=false;
   /* One tip drawn as the screen goes up; the project may bring its own list
      late (the player reads its file behind the screen), like the art. */
   let tips=loadingTips(project?.settings?.loading?.tips),tip=pickLoadingTip(tips),tipAt=last;
   const picture=(src:string)=>src.startsWith('data:')?src:mediaUrl(src);
   const wordmark=(name:string)=>{const h=document.createElement('h1');h.className='game-loading-name';
     h.append(name,document.createElement('span'));logo.replaceChildren(h);};
-  /* Before the project is known the corner already pulses the FD reserve;
-     the game's own logo replaces it as soon as the project arrives. */
-  if(simple&&!project)wordmark('FD');
+  /* Before the project is known the corner stays empty white: the game's
+     own logo appears, decoded, as soon as the project arrives. */
   /** The project may only be known after the screen is up (the player reads
       its file behind it), so logo and art can arrive late and just appear. */
   const applyProject=(next?:LoadingProject)=>{
     if(!next)return;
     setMediaGame(next.id);
-    const name=next.settings?.title?.name||next.title||'FD',logoSrc=next.settings?.title?.logo;
-    if(logoSrc){const img=document.createElement('img');img.alt=name;img.onerror=()=>wordmark(name);
-      img.src=picture(logoSrc);logo.replaceChildren(img);}
-    else wordmark(name);
+    const name=next.settings?.title?.name||next.title||'',logoSrc=next.settings?.title?.logo;
+    if(logoSrc){const img=document.createElement('img');img.alt=name;
+      img.onerror=()=>{if(name)wordmark(name);};
+      img.src=picture(logoSrc);logo.replaceChildren(img);
+      img.decode().then(()=>{img.style.opacity='1';}).catch(()=>{if(name)wordmark(name);});}
+    else if(name)wordmark(name);
     /* A game without a title has no before-the-title: once that is known,
        the white corner gives way to the boat with its tips, revealed from
        the same white. */
@@ -85,9 +98,11 @@ export function showLoading(project?:LoadingProject,options?:{simple?:boolean}){
     for(const key of ['boat','terrain','palm','tree','shell'] as Art[]){
       const src=next.settings?.loading?.[key];
       if(!src||asked[key]===src)continue;
-      asked[key]=src;const img=new Image();
-      img.onload=()=>{art[key]=img;};img.onerror=()=>{delete art[key];};
-      img.src=picture(src);
+      asked[key]=src;artWanted++;
+      if(!artDeadline)artDeadline=performance.now()+ART_PATIENCE;
+      const img=new Image();img.src=picture(src);
+      img.decode().then(()=>{art[key]=img;artSettled++;})
+        .catch(()=>{delete art[key];artSettled++;});
     }
   };
   const step=(_text:string,at:number)=>{
@@ -100,7 +115,7 @@ export function showLoading(project?:LoadingProject,options?:{simple?:boolean}){
     /* Instant is for leaving the test or giving up, where no next screen
        is being revealed from white. */
     if(instant){window.dispatchEvent(new CustomEvent(LOADING_REVEAL_EVENT));
-      root.hidden=true;root.remove();return;}
+      root.hidden=true;root.remove();releaseLock();return;}
     /* Out through white: the veil covers the boat smoothly, only then the
        whole screen fades and the scene behind is revealed from white. The
        reveal event tells a waiting title its opening may begin now, not
@@ -109,7 +124,7 @@ export function showLoading(project?:LoadingProject,options?:{simple?:boolean}){
     setTimeout(()=>{
       root.classList.add('done');
       window.dispatchEvent(new CustomEvent(LOADING_REVEAL_EVENT));
-      setTimeout(()=>{root.hidden=true;root.remove();},reduced?60:WHITE_FADE_MS+80);
+      setTimeout(()=>{root.hidden=true;root.remove();releaseLock();},reduced?60:WHITE_FADE_MS+80);
     },reduced?0:WHITE_FADE_MS);
   };
   const finish=()=>{
@@ -152,22 +167,16 @@ export function showLoading(project?:LoadingProject,options?:{simple?:boolean}){
       if(atlas)for(let y=168;y<309;y+=24)for(let x=480;x<680;x+=24)
         g.drawImage(atlas,0,sy,48,48,x,y,24,24);
       g.restore();};
-    g.save();g.lineJoin='round';path(ISLAND);g.strokeStyle='#bbe8cb';
-    g.globalAlpha=.68;g.lineWidth=7;g.stroke();g.restore();
-    ground(ISLAND,192,'#f8dc92');ground(GRASS,48,'#a8cd4c');
+    /* The island is cut from the terrain atlas; without it there is no
+       island shape at all, never a drawn one. */
+    if(atlas){
+      g.save();g.lineJoin='round';path(ISLAND);g.strokeStyle='#bbe8cb';
+      g.globalAlpha=.68;g.lineWidth=7;g.stroke();g.restore();
+      ground(ISLAND,192,'#f8dc92');ground(GRASS,48,'#a8cd4c');
+    }
     if(art.shell){g.drawImage(art.shell,539,249,14,14);g.drawImage(art.shell,632,245,12,12);}
     if(art.tree)g.drawImage(art.tree,579,180,51,76);
-    else{g.fillStyle='#8a5a33';g.fillRect(601,224,7,30);g.fillStyle='#4e9a3d';
-      for(const [x,y,r] of [[604,206,24],[588,218,16],[620,218,16]] as const){
-        g.beginPath();g.arc(x,y,r,0,7);g.fill();}}
-    const palm=(x:number,y:number,w:number,h:number)=>{
-      if(art.palm){g.drawImage(art.palm,x,y,w,h);return;}
-      g.strokeStyle='#8a5a33';g.lineWidth=5;g.lineCap='round';g.beginPath();
-      g.moveTo(x+w/2,y+h);g.quadraticCurveTo(x+w/2-4,y+h/2,x+w/2+3,y+8);g.stroke();
-      g.strokeStyle='#3f9e4d';g.lineWidth=4;
-      for(const bend of [-1,-.5,0,.5,1]){g.beginPath();g.moveTo(x+w/2+3,y+8);
-        g.quadraticCurveTo(x+w/2+3+bend*w*.45,y-4,x+w/2+3+bend*w*.62,y+12);g.stroke();}};
-    palm(522,176,48,72);palm(610,204,36,54);
+    if(art.palm){g.drawImage(art.palm,522,176,48,72);g.drawImage(art.palm,610,204,36,54);}
     /* The route and the boat: its place is the progress, nothing else moves it. */
     const bx=ROUTE.from+(ROUTE.to-ROUTE.from)*shown,by=ROUTE.y+(reduced?0:Math.sin(time/460)*2);
     for(let x=ROUTE.from;x<=ROUTE.to;x+=15){if(Math.abs(x-bx)<30)continue;
@@ -177,13 +186,6 @@ export function showLoading(project?:LoadingProject,options?:{simple?:boolean}){
       g.fillRect(x,by-5-j*2,8,2);g.fillRect(x,by+9+j*2,8,2);}
     g.restore();
     if(art.boat)g.drawImage(art.boat,bx-30,by-30,60,60);
-    else{g.fillStyle='#fff6e3';g.beginPath();g.moveTo(bx+2,by-28);g.lineTo(bx+2,by+2);
-      g.lineTo(bx+24,by+2);g.closePath();g.fill();
-      g.fillStyle='#f2e3c2';g.beginPath();g.moveTo(bx-2,by-22);g.lineTo(bx-2,by+2);
-      g.lineTo(bx-18,by+2);g.closePath();g.fill();
-      g.strokeStyle='#8a5a33';g.lineWidth=3;g.beginPath();g.moveTo(bx,by-30);g.lineTo(bx,by+8);g.stroke();
-      g.fillStyle='#b06a35';g.beginPath();g.moveTo(bx-26,by+6);g.lineTo(bx+28,by+6);
-      g.lineTo(bx+18,by+18);g.lineTo(bx-16,by+18);g.closePath();g.fill();}
   };
   const loop=(now:number)=>{
     if(!root.isConnected)return;
@@ -192,6 +194,8 @@ export function showLoading(project?:LoadingProject,options?:{simple?:boolean}){
        last one can no longer sail it backwards into a negative percentage. */
     const dt=now-last;last=now;
     shown=reduced?target:loadingStep(shown,target,dt);
+    if(!simple&&!sceneShown&&(artSettled>=artWanted||now>artDeadline)){
+      sceneShown=true;canvas.style.opacity='1';}
     if(!simple)draw(now);
     if(!simple&&!failed){
       if(!done&&now-tipAt>=TIP_MS){tip=pickLoadingTip(tips,tip);tipAt=now;}

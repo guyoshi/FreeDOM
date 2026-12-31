@@ -279,7 +279,8 @@ body.playing #view .play-viewport{border:0;border-radius:0;padding:0;background:
 .map-wrap .world>canvas{position:absolute;margin:0;max-width:none;box-shadow:none}
 /* Opening scene: only the world, the rain and the veil. */
 /* The save windows and their toast/confirmation are exempt: Novo jogo and Carregar open them over the title while the intro waits behind it, and hiding them made the buttons look dead. */
-.play-viewport.in-intro>:not(.world):not(.map-stage):not(.weather-fx):not(.intro-layer):not(.sim-fog-say):not(.visit-notice):not(.title-screen):not(.save-screen):not(.save-toast):not(.save-confirm){visibility:hidden!important}
+.play-viewport.in-intro>:not(.world):not(.map-stage):not(.weather-fx):not(.intro-layer):not(.sim-fog-say):not(.visit-notice):not(.title-screen):not(.save-screen):not(.save-toast):not(.save-confirm):not(.transition-fade){visibility:hidden!important}
+.transition-fade{position:absolute;inset:0;z-index:70;pointer-events:auto}
 .intro-layer{position:absolute;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:flex-end;padding:24px}
 .intro-layer[hidden]{display:none}
 .intro-layer button{opacity:.75}

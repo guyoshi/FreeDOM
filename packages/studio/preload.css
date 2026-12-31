@@ -17,9 +17,9 @@
   .game-loading{animation:none;transition:none}
   .game-loading-veil{animation:none;transition:none;opacity:0}
 }
-.game-loading canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+.game-loading canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;opacity:0;transition:opacity .35s ease}
 .game-loading-logo{position:absolute;top:11%;left:50%;transform:translateX(-50%);width:min(560px,82vw);text-align:center;pointer-events:none}
-.game-loading-logo img{width:100%;height:auto;max-height:26vh;object-fit:contain;filter:drop-shadow(0 5px 0 #24475c45)}
+.game-loading-logo img{width:100%;height:auto;max-height:26vh;object-fit:contain;filter:drop-shadow(0 5px 0 #24475c45);opacity:0;transition:opacity .3s ease}
 .game-loading-name{margin:0;white-space:nowrap;font:600 clamp(36px,8vw,116px)/1 Fredoka,sans-serif;letter-spacing:-.045em;color:#23235f;paint-order:stroke fill;-webkit-text-stroke:clamp(7px,1vw,14px) #fff6e3;filter:drop-shadow(0 5px 0 #24475c45)}
 .game-loading-name span{display:block;width:68%;height:clamp(13px,1.8vw,25px);margin:7px auto 0;border-radius:50%;border-bottom:7px solid #09b6c4;transform:rotate(-2deg)}
 .game-loading-status{position:absolute;top:44%;left:50%;transform:translate(-50%,-50%);width:min(88%,640px);text-align:center;text-shadow:0 2px 0 #19556a;display:grid;gap:6px;justify-items:center;pointer-events:none}

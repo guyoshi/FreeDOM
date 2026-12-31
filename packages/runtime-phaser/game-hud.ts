@@ -26,6 +26,7 @@ import {keysWindow,keysState,switchTab,cancelRebind,resetKeys,rebinding} from '.
 import {KEY_ACTIONS,bindingOf} from '../core/key-bindings.ts';
 import type {MenuHost} from './game-menus.ts';
 import {playerPrefs} from './prefs.ts';
+import {transitionLock} from './transition-lock.ts';
 import {mountDevPanel,type DevHost} from './dev-panel.ts';
 import {createPour,trainingColumn} from './training-view.ts';
 import type {HudTraining} from './training-view.ts';
@@ -328,8 +329,11 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const indoors=(s:Screen|undefined)=>s==='house'||s==='room'||s==='shelter';
   let fading=false;
   /** Fade out, swap what is on screen under the black, fade back in. */
-  const fadeSwap=(swap:()=>void)=>{if(fading)return;if(!playerPrefs().motion){swap();return;}fading=true;veil.classList.add('on');
-    window.setTimeout(()=>{swap();veil.classList.remove('on');window.setTimeout(()=>{fading=false;},360);},360);};
+  const fadeSwap=(swap:()=>void)=>{if(fading)return;if(!playerPrefs().motion){swap();return;}fading=true;
+    /* Controls stay dead for the whole fade: no ESC, no pause, no clicks. */
+    const release=transitionLock.begin();veil.classList.add('on');
+    window.setTimeout(()=>{try{swap();}finally{veil.classList.remove('on');
+      window.setTimeout(()=>{fading=false;release();},360);}},360);};
   const gather=host.gatherings&&createGatheringUi(host.gatherings,()=>{drawn='';render();});
   const openNow=(next:Screen,id='')=>{if(next!=='inventory'){giftTo='';giftPick='';}if(next==='bag'||next==='inventory')host.milestones?.note?.('N03');if(next==='marcos')host.milestones?.note?.('N08');gather?.close();if(next==='pause')host.menu?.pause?.();if(next==='house')openHouse();decorating='';builder?.close();screen=next;person=id;tab='all';sheetTab='profile';filter='all';marked={};bagSide='bag';picked='';notice='';focusKey='';ordering='';clearHand();orderOptions=[];orderStatus='';host.interior?.(indoors(next));render();};
   const open=(next:Screen,id='')=>{if(indoors(next)&&!indoors(screen))fadeSwap(()=>openNow(next,id));else openNow(next,id);};
@@ -369,6 +373,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   /** Stopping choosing tasks goes back to nothing picked: no character card either. */
   const stopOrdering=()=>{ordering='';orderOptions=[];orderStatus='';taskPick=0;host.tasks?.show('',undefined);host.release();render();};
   const back=()=>{
+    if(fading)return true;
     if(story){endStory();return true;}
     if(screen==='keys'){cancelRebind();open('settings');return true;}
     // Leaving the cooking screen also stops choosing tasks; what is queued stays.
@@ -1061,7 +1066,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(screen==='person'){person=next;render();}else if(!screen){host.select(next,true);host.focus?.(next);render();}
   };
   const press=(action:string)=>{
-    if(rebinding||!free())return;
+    if(transitionLock.active||rebinding||!free())return;
     // Time: pause, normal, fast, and around again.
     if(action==='speed'||action==='speed1'||action==='speed2'||action==='speed3'){
       if(screen==='pause'||screen==='settings'||screen==='keys')return;
@@ -1145,7 +1150,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   addEventListener('keydown',()=>{keyboard=true;},{signal:abort.signal,capture:true});
   // Right click puts down what is in hand, or gives up the placement or order being chosen.
   parent.addEventListener('contextmenu',e=>{
-    e.preventDefault();if(screen==='cook'){back();return;}if(screen)return;
+    e.preventDefault();if(fading)return;if(screen==='cook'){back();return;}if(screen)return;
     if(builder?.active())builder.close();else if(giving||placing||ordering||host.selected())back();
   },{signal:abort.signal});
   addEventListener('keyup',()=>{keyboard=false;},{signal:abort.signal});
@@ -1160,7 +1165,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     /** Opens one of the fixed screens, or none (used by the Studio's previews). */
     show(next:Screen|undefined,id=''){if(next)open(next,id);else close();},
     /** A HUD screen is open: the game behind it waits. */
-    busy:()=>!!screen||!!story||!!builder?.busy(),
+    busy:()=>fading||!!screen||!!story||!!builder?.busy(),
     story:tell,
     /** The shop screen is up, even when an event opened it and waits for it. */
     shopping:()=>screen==='shop',
@@ -1220,7 +1225,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       orderOptions=[];orderStatus='';render();
     },
     /** True when the game view should leave this action to the HUD. */
-    takes:(action:string)=>free()&&(!!screen||!!builder?.active()||action==='cancel'&&(!!placing||!!ordering||!!host.selected())),
+    takes:(action:string)=>fading&&action==='cancel'||free()&&(!!screen||!!builder?.active()||action==='cancel'&&(!!placing||!!ordering||!!host.selected())),
     /** Resolves when the player leaves the shop. */
     openShop(next:Shop,signal?:AbortSignal){
       endShop();

@@ -158,6 +158,10 @@ export const projectSettingsSchema=z.strictObject({
     /** Arrival greeting per resident model: the event offered, lit, until first talked to. Game data, not engine text. */
     greeting:z.record(z.string().regex(/^[a-z][a-z0-9_-]*$/),z.string().regex(/^[a-z][a-z0-9_-]*$/)).optional(),
     shelter:z.strictObject({building:z.string().min(1),x:z.number().int().min(0),y:z.number().int().min(0)}).optional(),
+    /** What the starting resident hands over after the first talk, by resident model:
+        the seed varies with who is there. `fallback` covers a model not listed. */
+    seedGift:z.strictObject({byResident:z.record(z.string(),z.record(z.string(),z.number().int().min(0).max(999))).optional(),
+      fallback:z.record(z.string(),z.number().int().min(0).max(999)).optional()}).optional(),
     /** Opening scene: the boat sails from `from` to `shore`, the newcomer walks to `land`; at the camp they head to `walk`. */
     intro:z.strictObject({boat:z.string().startsWith('data:image/png;base64,').max(100000),
       from:z.strictObject({x:z.number(),y:z.number()}),shore:z.strictObject({x:z.number(),y:z.number()}),
@@ -215,7 +219,7 @@ export const projectSettingsSchema=z.strictObject({
   /** The game's loading screen: a boat sailing to the island as the preload
       advances (docs/TITLE.md). Each picture is a media path of the game
       (art/loading/boat.png) or a data URL; any of them absent, or a file
-      that fails, falls back to a drawn sea, island and boat and never
+      that fails, is simply left out, with no drawn stand-in, and never
       blocks. `terrain` is the tile atlas the sea, sand and grass are cut
       from. The logo is the title's own (`title.logo`), the name its reserve.
       `tips` are the game's own lines for the middle of the screen, drawn at
