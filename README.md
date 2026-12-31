@@ -10,7 +10,7 @@ FreeDOM é uma base modular para criar jogos 2D sem que o autor precise escrever
 
 1. Instale [Node.js 24 LTS](https://nodejs.org/).
 2. No GitHub Desktop, clone [guyoshi/FreeDOM](https://github.com/guyoshi/FreeDOM) para `C:\sites\FreeDOM` (use uma pasta vazia; preserve a versão antiga e seus arquivos autorais).
-3. Abra `start.bat`. Ele instala as dependências quando necessário, inicia o servidor local e abre o navegador na porta disponível. Se 5173 estiver ocupada, usa a próxima livre sem encerrar outros projetos.
+3. Abra `start.bat`. Ele instala as dependências quando necessário, inicia o servidor local na porta 5180 e abre o navegador em http://localhost:5180. A porta 5173 fica livre para o Lexorune.
 4. Selecione um habitante, mova com as setas/WASD e teste os botões de evento, escolhas e efeitos. Salvar/carregar usa armazenamento local do navegador; portas distintas têm saves distintos.
 
 Alternativa: na pasta do projeto, `npm ci` e `npm run dev`. Para não abrir o navegador automaticamente: `npm run dev -- --no-open`.
