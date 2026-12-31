@@ -154,6 +154,23 @@ export type DrawOptions={/** The scene never changes (the title diorama): props 
 export function warmScene(project:Project,s:Scene,view:View,dir={x:0,y:0}){
   return warmGround(project,s,src=>{const img=imageOf({image:src});return img.complete&&img.naturalWidth?img:undefined;},performance.now(),s.hiddenLayers??[],view,dir);
 }
+/** A lista do mundo da repintura anterior, por chave: a repintura seguinte move os mesmos objetos
+ *  em vez de criar um novo por coisa. `turn` sobe a cada repintura e diz o que foi usado agora. */
+type Listing={byKey:Map<string,{item:WorldItem;turn:number}>;turn:number};
+const listings=new WeakMap<WorldDraw,Listing>();
+/** O que muda de verdade a cada desenho: moradores, bichos, fogueiras e o que cai ou é armado.
+ *  Estas coisas sempre ganham objeto novo; o resto é reaproveitado da lista anterior. */
+const remade=/^(a[hs]?:|do:|fire:|tent:|fall:)/;
+/** Escreve uma coisa da lista no objeto que ela já tinha, limpando os campos opcionais que
+ *  deixaram de existir (recorte, ângulo e pivô, copa sobre a neblina, brilho de fogueira). */
+function refill(target:WorldItem,item:Omit<WorldItem,'band'|'depth'>,band:Band,depth:number){
+  target.key=item.key;target.band=band;target.depth=depth;
+  target.x=item.x;target.y=item.y;target.w=item.w;target.h=item.h;target.picture=item.picture;
+  target.crop=item.crop;target.version=item.version;target.keep=item.keep;target.sampling=item.sampling;
+  target.alpha=item.alpha;target.play=item.play;target.flip=item.flip;target.flash=item.flash;
+  target.warmth=item.warmth;target.dusk=item.dusk;target.canopy=item.canopy;target.overFog=item.overFog;
+  target.angle=item.angle;target.pivot=item.pivot;
+}
 export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,options:DrawOptions={}):HTMLCanvasElement{
   setMediaGame(project.id);useGameItems(project.economy?.items);
   const s=scene,t=s.tileSize;
@@ -189,9 +206,25 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     if(listed){
       // On the Phaser screen every tile is a sprite; cells with the same tile share the picture.
       const picture=stamp('tile:'+ref+':'+t+(set&&!imageOf({image:set.image}).complete?':wait':''),t,t,on=>{const back=g;g=on;g.translate(-x,-y);paint();g=back;});
-      world!.items.push({band:base?'ground':above?'over':'under',depth:-1000+li,key:'t:'+li+':'+i,x,y,w:t,h:t,picture,version:0,keep:true});
+      list(base?'ground':above?'over':'under',-1000+li,{key:'t:'+li+':'+i,x,y,w:t,h:t,picture,version:0,keep:true});
     }else if(above)over.push(paint);else paint();
     }};
+  /* The world list of the last repaint, ready to be moved instead of made again. Changing map
+     starts with an empty pool: the keys belong to the things of one map. */
+  let pool:Listing|undefined;
+  if(world){let kept=listings.get(world);if(!kept){kept={byKey:new Map(),turn:0};listings.set(world,kept);}
+    if(world.map!==s.id)kept.byKey.clear();kept.turn++;pool=kept;}
+  /** Adds one thing to the list. The same thing as last repaint keeps its object: only
+   *  position, angle and flags are moved; everything else gets a new object. */
+  const list=(band:Band,depth:number,item:Omit<WorldItem,'band'|'depth'>)=>{
+    const fresh=remade.test(item.key);
+    let found=pool&&!fresh?pool.byKey.get(item.key):undefined;
+    if(found&&found.turn===pool!.turn)found=undefined; // the same key twice in one list never shares its object
+    if(found){refill(found.item,item,band,depth);found.turn=pool!.turn;world!.items.push(found.item);return;}
+    const made:WorldItem={...item,band,depth};perf.worldItemsMade++;
+    if(pool&&!fresh)pool.byKey.set(item.key,{item:made,turn:pool.turn});
+    world!.items.push(made);
+  };
   // Emptied before the first tile layer: resetting later threw the base ground away (black map).
   if(world){world.active=listed;world.items.length=0;world.marks.length=0;world.fires.length=0;world.light=undefined;world.map=s.id;}
   /* Whoever stands by a fire in the dark takes its orange. */
@@ -209,7 +242,6 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   const split=!!floor&&!!view&&!options.far&&(listed||!s.tiles.some(Boolean));
   // Tile layers drawn by hand sit between the things that stand: only the single picture keeps that order.
   if(floor)floor.style.display=split&&!listed?'':'none';
-  const list=(band:Band,depth:number,item:Omit<WorldItem,'band'|'depth'>)=>world!.items.push({...item,band,depth});
   /** Runs a piece of 2D drawing on the canvas of one thing. */
   const own=(key:string,band:Band,depth:number,box:{x:number;y:number;w:number;h:number},version:string|number|undefined,draw:()=>void,more:Partial<WorldItem>={})=>{
     const art=paintItem(world!,key,box,view!.scale,version,on=>{const back=g;g=on;draw();g=back;});
@@ -755,6 +787,9 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     }
   }
   if(listed)forgetItems(world!);
+  /* Things that left the view stay in the pool for a while: one much bigger than the list
+     drops what was not listed now. */
+  if(pool&&listed&&pool.byKey.size>world!.items.length*2+64)for(const [key,entry] of pool.byKey)if(entry.turn!==pool.turn)pool.byKey.delete(key);
   if(split&&!listed&&floor&&ground&&view){
     const sign=[canvas.width,canvas.height,view.x,view.y,view.w,view.h,ground.sign,glow?.key??''].join(';');
     if(floor.dataset.sign!==sign){

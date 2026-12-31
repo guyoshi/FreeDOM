@@ -369,6 +369,12 @@ function serve(){
               try{await loc.click({timeout:5000,force:true});clicked=true;}
               catch{/* último recurso abaixo: centro de um elemento visível com esse texto */}
               if(!clicked){
+                /* O clique pode ter funcionado e o botão ter saído da tela no mesmo instante
+                   (fim de janela, jogo começando): se ele sumiu, o clique valeu. */
+                const restou=await loc.count().catch(()=>1);
+                if(restou===0)clicked=true;
+              }
+              if(!clicked){
                 const center=await page!.evaluate((t:string)=>{
                   const list=Array.from(document.querySelectorAll<HTMLElement>('button,[role=button],[onclick],.title-btn,[data-testid],a,span,div'));
                   const hit=list.find(e=>{
