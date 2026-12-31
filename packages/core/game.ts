@@ -481,7 +481,7 @@ export class Game{
   /** Remembers who is on the current map and what they carry. */
   private stash(){for(const id of this.here){const a=this.sims.get(this.mapId)?.agentState(id);if(a)this.carried[id]=a;}}
   private occupants(){
-    const present=new Set(this.sim.state().world.entities.map(e=>e.id));
+    const present=new Set(this.sim.entities.map(e=>e.id));
     this.here=new Set(this.residents().filter(r=>present.has(r.id)).map(r=>r.id));this.shown=undefined;
     for(const r of this.residents())if(this.here.has(r.id)){const s=this.slotOf(r);this.slots.set(r.id,s.mapId+':'+s.hour);}
   }
@@ -503,14 +503,14 @@ export class Game{
         if(!here){
           this.rebuild();
           // Comes in through the passage from where it was, then walks to its place.
-          const door=map.links?.find(l=>!this.sim.state().world.entities.some(e=>e.id!==r.id&&key(e)===key(l)));
+          const door=map.links?.find(l=>!this.sim.entities.some(e=>e.id!==r.id&&key(e)===key(l)));
           if(door&&this.sim.place(r.id,door))walkTo(slot);
         }else if(changed)walkTo(slot);
       }else if(here){
         const door=map.links?.find(l=>l.toScene===slot.mapId)??map.links?.[0];
         if(door&&(changed||!this.leaving.has(r.id))){this.leaving.set(r.id,key(door));walkTo(door);}
-        const me=this.sim.state().world.entities.find(e=>e.id===r.id)!;
-        const walking=this.sim.state().orders.some(o=>(o.assignee??o.input.agentId)===r.id&&(o.status==='queued'||o.status==='active'));
+        const me=this.sim.entities.find(e=>e.id===r.id)!;
+        const walking=this.sim.ordersView.some(o=>(o.assignee??o.input.agentId)===r.id&&(o.status==='queued'||o.status==='active'));
         // Gone once at the passage, or if it cannot be reached.
         if(!door||key(me)===this.leaving.get(r.id)||!walking){this.leaving.delete(r.id);this.rebuild();}
       }
@@ -1156,13 +1156,13 @@ export class Game{
   private shoreFor(id:string,cell:Point){
     const map=this.map;if(!isWater(map,cell))throw Error('Ali não tem água.');
     const me=this.actorCell(id),collision=this.walls(map);
-    const taken=new Set(this.sim.state().world.entities.filter(e=>e.id!==id).map(key));
+    const taken=new Set(this.sim.entities.filter(e=>e.id!==id).map(key));
     const spot=shores(map,cell,me,p=>collision.passable(p)&&!taken.has(key(p)),p=>collision.deck(p.x,p.y))
       .find(s=>findPath(me,p=>p.x===s.stand.x&&p.y===s.stand.y,map.width,map.height,new Set(),(a,b)=>collision.canStep(a,b))!==null);
     if(!spot)throw Error('Não há margem alcançável para pescar ali.');
     return spot;
   }
-  get position():Point{const e=this.sim.state().world.entities.find(x=>x.id===this.playerId)!;return {x:e.x,y:e.y};}
+  get position():Point{const e=this.sim.entities.find(x=>x.id===this.playerId)!;return {x:e.x,y:e.y};}
   /** The player renames a resident; empty restores the authored default name. */
   rename(id:string,name:string){
     const clean=name.trim().slice(0,24);
@@ -1217,7 +1217,7 @@ export class Game{
       if(validPoint(near,map.width,map.height)&&!walls.passable(near)&&!(species.swims&&/:(agua|rio)$/.test(map.materials?.[near.y*map.width+near.x]??'')))return false;
     }
     if(this.farm.some(a=>a.id!==selfId&&a.mapId===mapId&&Math.hypot(a.x-x,a.y-y)<species.radius+.25))return false;
-    if(mapId===this.mapId&&this.sim.state().world.entities.some(e=>Math.hypot(e.x+.5-x,e.y+.8-y)<species.radius+.3))return false;
+    if(mapId===this.mapId&&this.sim.entities.some(e=>Math.hypot(e.x+.5-x,e.y+.8-y)<species.radius+.3))return false;
     return true;
   }
   private farmTick(){
@@ -1251,7 +1251,7 @@ export class Game{
   characters(){
     const values=this.pageValues();
     const all=new Map([...this.allMaps().flatMap(m=>m.entities),...this.map.entities].map(e=>[e.id,e] as const)),player=this.position;
-    return this.sim.state().world.entities.map(e=>{
+    return this.sim.entities.map(e=>{
       const a=this.sim.activity(e.id),def=all.get(e.id),b=this.behaviorOf(e.id,def,values);
       // Who only watches turns to the player when close.
       const dx=player.x-e.x,dy=player.y-e.y,watching=!this.observer&&(e.id===this.attended||b?.type==='look'&&Math.max(Math.abs(dx),Math.abs(dy))<=(b.radius??3))&&(dx||dy);
@@ -1278,9 +1278,9 @@ export class Game{
     this.facing=Math.abs(vx)>Math.abs(vy)+.01?(vx<0?'left':'right'):Math.abs(vy)>Math.abs(vx)+.01?(vy<0?'up':'down'):
       this.facing===(vx<0?'left':'right')||this.facing===(vy<0?'up':'down')?this.facing:(vx<0?'left':'right');
     const collision=this.walls(this.map);
-    const others=this.sim.state().world.entities.filter(e=>e.id!==this.playerId);
+    const others=this.sim.entities.filter(e=>e.id!==this.playerId);
     // Steering cancels whatever the character was told to do.
-    if(this.sim.state().orders.some(o=>(o.assignee??o.input.agentId)===this.playerId&&(o.status==='queued'||o.status==='active')))this.sim.place(this.playerId,this.position);
+    if(this.sim.ordersView.some(o=>(o.assignee??o.input.agentId)===this.playerId&&(o.status==='queued'||o.status==='active')))this.sim.place(this.playerId,this.position);
     const at=this.precise,start=this.position;
     let distance=(this.speedOf(this.playerId)??5.5)*(run?1.8:1)*Math.min(seconds,.1)*(collision.slow(start.x,start.y)?.5:1),moved=false;
     let center={x:at.x+.5,y:at.y+.5};
@@ -1451,7 +1451,7 @@ export class Game{
    * inside the routine radius that are ripe or waiting for water. */
   private gardenCare(actors:{id:string;cell:Point;free:boolean;ordered:boolean;base?:Point;home?:{cell:Point}}[]){
     if(this.weather!=='clear')return;
-    const range=this.project.daily?.routineRange??48,open=this.sim.state().orders.filter(o=>o.status==='active'||o.status==='queued');
+    const range=this.project.daily?.routineRange??48,open=this.sim.ordersView.filter(o=>o.status==='active'||o.status==='queued');
     for(const a of actors){
       if(!a.free||a.ordered||this.sim.mods(a.id).gardenCare<=0)continue;
       if(open.some(o=>(o.assignee??o.input.agentId)===a.id))continue;
@@ -1514,7 +1514,7 @@ export class Game{
   private now(){return {day:this.changes.day,hour:this.hour};}
   private gatheringPeople(){return this.characters().filter(c=>!c.hidden&&(this.observer||c.id!==this.playerId)).map(c=>c.id);}
   /** Busy with something the player asked for and did not set aside. */
-  private atWork(id:string){return !!this.duties[id]?.length&&!this.breaks[id]||this.sim.state().orders.some(o=>(o.status==='queued'||o.status==='active')&&!o.auto&&(o.assignee??o.input.agentId)===id);}
+  private atWork(id:string){return !!this.duties[id]?.length&&!this.breaks[id]||this.sim.ordersView.some(o=>(o.status==='queued'||o.status==='active')&&!o.auto&&(o.assignee??o.input.agentId)===id);}
   private gatheringHost():GatheringHost{
     const model=(id:string)=>this.map.entities.find(e=>e.id===id)?.model??id;
     return {...this.now(),people:()=>this.gatheringPeople(),
@@ -1547,7 +1547,7 @@ export class Game{
     const view=this.daily?.view(id);
     const asks=this.project.daily?.routines[e?.model??id]?.asks;
     if(asks&&progress>0&&progress<.35){
-      const o=this.sim.state().orders.find(o=>o.status==='active'&&(o.assignee??o.input.agentId)===id);
+      const o=this.sim.ordersView.find(o=>o.status==='active'&&(o.assignee??o.input.agentId)===id);
       if(o?.input.kind==='interact'&&o.input.interaction===asks.interaction)return {kind:'dots' as const,seq:-o.seq};
     }
     return view?.balloon;
@@ -1624,7 +1624,7 @@ export class Game{
   /** Click/tap to walk: cells to visit, plus the side to face when the target is something to use. */
   route(cell:Point):{path:Point[];face?:Direction}|null{
     const map=this.map,collision=this.walls(map),me=this.position;
-    const others=this.sim.state().world.entities.filter(e=>e.id!==this.playerId),occupied=new Set(others.map(key));
+    const others=this.sim.entities.filter(e=>e.id!==this.playerId),occupied=new Set(others.map(key));
     const target=occupied.has(key(cell))||!!map.objects?.some(o=>key(o)===key(cell));
     const beside=(p:Point)=>Math.abs(p.x-cell.x)+Math.abs(p.y-cell.y)===1;
     const path=findPath(me,target?beside:p=>key(p)===key(cell),map.width,map.height,occupied,(a,b)=>collision.canStep(a,b),true);
@@ -1671,7 +1671,7 @@ export class Game{
   /** It is dark and everyone who keeps hours is in bed: nothing is lost by hurrying the clock. */
   get nightSkippable():boolean{
     if(!this.daily||!this.dark(this.hour))return false;
-    const map=this.map,people=this.sim.state().world.entities.filter(e=>{const def=map.entities.find(x=>x.id===e.id);return !!def&&this.livesByRoutine(e.id,def);});
+    const map=this.map,people=this.sim.entities.filter(e=>{const def=map.entities.find(x=>x.id===e.id);return !!def&&this.livesByRoutine(e.id,def);});
     return people.length>0&&people.every(e=>{const v=this.daily!.view(e.id);return v?.asleep||v?.awake;});
   }
   get weather():Weather{
@@ -1716,7 +1716,7 @@ export class Game{
     const on=this.heatwave&&heatSunHour(this.hour,this.project.settings?.sky?.weather?.heat)&&this.map.weatherExposed!==false;
     this.sim.heat=this.heatwave;this.sim.heatHour=this.hour;this.sim.heatExposed.clear();
     if(!on)return;
-    for(const e of this.sim.state().world.entities){
+    for(const e of this.sim.entities){
       if(this.daily?.view(e.id)?.inside||this.inShallows(e)||isWater(this.map,e)||this.inShade(e))continue;
       this.sim.heatExposed.add(e.id);
     }
@@ -1733,7 +1733,7 @@ export class Game{
   /** Fells a tree near a place: the closest one for the very first bolt, any one around later. */
   strike(near:Point):{source:SceneryProp;at:Point;direction:-1|1;/** Who was close enough to get a fright. */ scared:string[]}|undefined{
     const rules=this.project.settings?.lightning;if(!rules||!this.strikeDue)return;
-    const map=this.map,names=natureNames(this.project.settings?.nature),busy=new Set(this.sim.state().orders.flatMap(o=>o.input.kind==='interact'?[o.input.objectId]:[]));
+    const map=this.map,names=natureNames(this.project.settings?.nature),busy=new Set(this.sim.ordersView.flatMap(o=>o.input.kind==='interact'?[o.input.objectId]:[]));
     const trees=(map.packProps??[]).filter(p=>rules.props.includes(p.pack+':'+p.prop)&&
       // A tree holding a hive is spared: the hive would be left hanging in the air.
       !(this.changesOf().addedProps??[]).some(h=>isHive(names,h.prop)&&h.x===p.x&&h.y===p.y)&&!busy.has('tag-p-'+p.id)&&Math.abs(p.x-near.x)<=14&&Math.abs(p.y-near.y)<=9)
@@ -1755,7 +1755,7 @@ export class Game{
       this.planted=this.planted.filter(p=>p.mapId!==this.mapId||'tag-p-'+p.id!==id);
       delete this.storm.wait;
       this.remap();
-      const scared=this.sim.state().world.entities.filter(e=>this.sim.agentState(e.id)&&Math.max(Math.abs(e.x-object.x),Math.abs(e.y-object.y))<=6).map(e=>e.id);
+      const scared=this.sim.entities.filter(e=>this.sim.agentState(e.id)&&Math.max(Math.abs(e.x-object.x),Math.abs(e.y-object.y))<=6).map(e=>e.id);
       return {source:{...source},at:{x:object.x,y:object.y},direction:near.x>object.x?-1:1,scared};
     }
   }
@@ -1803,7 +1803,7 @@ export class Game{
    * offer a candidate here instead of fighting over the one shown line. */
   activityCandidates(id:string):ActivityCandidate[]{
     const P=ACTIVITY_PRIORITY,out:ActivityCandidate[]=[];
-    const me=this.sim.state().world.entities.find(e=>e.id===id);
+    const me=this.sim.entities.find(e=>e.id===id);
     const sim=this.sim.activity(id),day=this.daily?.view(id);
     if(sim.label){
       const urgent=/Pedindo comida|Exausto/.test(sim.label),errand=/ferramenta|ingredientes|Mochila cheia|Sem caminho/.test(sim.label);
@@ -1818,7 +1818,7 @@ export class Game{
     if(day?.label){
       // Talking and scenes name the other one when they are right there;
       // a pair that fell out today reads as falling out, not chatting.
-      const other=me&&this.sim.state().world.entities.find(e=>e.id!==id&&Math.abs(e.x-me.x)+Math.abs(e.y-me.y)<=2);
+      const other=me&&this.sim.entities.find(e=>e.id!==id&&Math.abs(e.x-me.x)+Math.abs(e.y-me.y)<=2);
       const otherName=other?(this.names[other.id]??this.map.entities.find(e=>e.id===other.id)?.name??other.id):undefined;
       const sore=other&&this.friends[this.pairKey(id,other.id)]?.fight===this.changes.day;
       const social=/Conversando|Indo conversar|Esperando para conversar/.test(day.label);
@@ -1836,7 +1836,7 @@ export class Game{
       if(kinds?.length){
         const critters=this.wildlife.list(kinds,{map:this.map,view:{x:me.x-4,y:me.y-4,w:9,h:9},
           time:this.runTick*TICK_MS/1000,dark:this.dark(this.hour),raining:this.weather!=='clear',
-          actors:this.sim.state().world.entities});
+          actors:this.sim.entities});
         const near=critters.filter(c=>Math.hypot(c.x-me.x-.5,c.y-me.y-.5)<=3.5)
           .sort((a,b)=>Math.hypot(a.x-me.x,b.y-me.y)-Math.hypot(b.x-me.x,b.y-me.y))[0];
         const kind=near&&kinds.find(k=>k.id===near.kind);
@@ -1906,7 +1906,7 @@ export class Game{
       if(t.every)t.remaining=t.every;else this.stopTimer(t.id);
     }
     for(const e of events)if(e.type==='order.done'&&this.daily){
-      const o=this.sim.state().orders.find(o=>o.seq===e.seq),id=o?.assignee??o?.input.agentId;
+      const o=this.sim.ordersView.find(o=>o.seq===e.seq),id=o?.assignee??o?.input.agentId;
       if(o&&!o.auto&&id&&o.input.kind!=='move')this.daily.finished(id,this.map.entities.find(x=>x.id===id)?.model??id);
     }
     if(this.bottle.map&&this.builtOver(this.bottle.map))this.unearth();
@@ -1949,7 +1949,7 @@ export class Game{
         continue;
       }
       const map=this.changed(raw),width=map.width,used=new Set<number>(),index=(p:Point)=>p.y*width+p.x;
-      for(const p of [...map.packProps??[],...map.objects??[],...map.entities,...this.planted.filter(p=>p.mapId===raw.id),...(raw.id===this.mapId?this.sim.state().world.entities:[])])used.add(index(p));
+      for(const p of [...map.packProps??[],...map.objects??[],...map.entities,...this.planted.filter(p=>p.mapId===raw.id),...(raw.id===this.mapId?this.sim.entities:[])])used.add(index(p));
       for(const b of this.builds)if(b.mapId===raw.id)for(const cell of areaCells(this.areaOf(b)))used.add(index(cell));
       for(const cell of Object.keys(this.painted[raw.id]??{}))used.add(Number(cell));
       const walls=this.walls(map);
@@ -1993,7 +1993,7 @@ export class Game{
   /** Cells of a map where something can be left: open, out of the fog and with nothing on them. */
   private freeGround(mapId:string,on:readonly string[]){
     const raw=this.allMaps().find(m=>m.id===mapId)!,map=this.changed(raw),width=map.width,used=new Set<number>(),index=(p:Point)=>p.y*width+p.x;
-    for(const p of [...map.packProps??[],...map.objects??[],...map.entities,...this.planted.filter(p=>p.mapId===mapId),...(mapId===this.mapId?this.sim.state().world.entities:[])])used.add(index(p));
+    for(const p of [...map.packProps??[],...map.objects??[],...map.entities,...this.planted.filter(p=>p.mapId===mapId),...(mapId===this.mapId?this.sim.entities:[])])used.add(index(p));
     for(const b of this.builds)if(b.mapId===mapId)for(const cell of areaCells(this.areaOf(b)))used.add(index(cell));
     for(const cell of Object.keys(this.painted[mapId]??{}))used.add(Number(cell));
     const walls=this.walls(map),fogs=this.fogClosed(mapId).map(f=>fogGrid(f,width,map.height)),free:number[]=[];
@@ -2136,7 +2136,7 @@ export class Game{
       const mark=(p:Point,set=used)=>{if(validPoint(p,width,map.height))set.add(index(p));};
       const giving=new Set<string>();
       for(const p of map.packProps??[])if(yields(rules,p)){giving.add(p.id);giving.add('tag-p-'+p.id);mark(p,loose);}else mark(p);
-      for(const p of [...map.objects??[],...map.entities,...this.planted.filter(p=>p.mapId===raw.id),...(raw.id===this.mapId?this.sim.state().world.entities:[])])if(!giving.has(p.id))mark(p);
+      for(const p of [...map.objects??[],...map.entities,...this.planted.filter(p=>p.mapId===raw.id),...(raw.id===this.mapId?this.sim.entities:[])])if(!giving.has(p.id))mark(p);
       for(const b of this.builds)if(b.mapId===raw.id)for(const cell of areaCells(this.areaOf(b)))mark(cell);
       for(const cell of Object.keys(this.painted[raw.id]??{}))used.add(Number(cell));
       const walls=this.walls(map),open=(i:number)=>!used.has(i)&&walls.mask(i%width,Math.floor(i/width))===0,empty=(i:number)=>open(i)&&!loose.has(i);
@@ -2264,7 +2264,7 @@ export class Game{
   /** Whether someone can still walk to every one of these doors once `closed` cells are solid. */
   private doorsOpen(doors:readonly Point[],closed:readonly Point[]){
     const map=this.map,c=this.walls(map),shut=new Set(closed.map(key));
-    const people=new Set(this.sim.state().world.entities.map(key));
+    const people=new Set(this.sim.entities.map(key));
     return doors.every(door=>{
       if(!validPoint(door,map.width,map.height)||shut.has(key(door))||!c.passable(door))return false;
       if(!people.size)return true;
@@ -2305,7 +2305,7 @@ export class Game{
     }
     if(this.builds.some(b=>b.mapId===map.id&&areaCells(this.areaOf(b)).some(p=>covered.has(key(p)))))return 'Tem uma construção aqui.';
     if([...(map.objects??[]).filter(o=>!giving.has(o.id)),...map.props??[],...map.links??[]].some(p=>covered.has(key(p))))return 'Tem um objeto aqui.';
-    if(this.sim.state().world.entities.some(e=>wanted.has(key(e))))return 'Tem alguém aqui.';
+    if(this.sim.entities.some(e=>wanted.has(key(e))))return 'Tem alguém aqui.';
     const doors=this.doors();
     if(doors.some(d=>covered.has(key(d))))return 'Aqui é a porta de outra construção.';
     const door=doorOf(area);
@@ -2324,7 +2324,7 @@ export class Game{
   /** Who was asked to build here, first to last: at it now or with it waiting among their tasks. */
   private builderOrders(site:string){
     const asked=Object.entries(this.duties).flatMap(([id,list])=>list.filter(t=>t.kind==='build'&&t.site===site).map(t=>({seq:t.id,id})));
-    const direct=this.sim.state().orders.flatMap(o=>(o.status==='queued'||o.status==='active')&&o.input.kind==='build'&&o.input.siteId===site&&!asked.some(a=>a.id===o.input.agentId)?[{seq:o.seq,id:o.input.agentId}]:[]);
+    const direct=this.sim.ordersView.flatMap(o=>(o.status==='queued'||o.status==='active')&&o.input.kind==='build'&&o.input.siteId===site&&!asked.some(a=>a.id===o.input.agentId)?[{seq:o.seq,id:o.input.agentId}]:[]);
     return [...asked,...direct];
   }
   /** Asks one more character to work on a site. */
@@ -2414,7 +2414,7 @@ export class Game{
    * a free door cell, no door of anyone's blocked, and a real path there. */
   private campSpot(id:string):{at:Point;door:Point}|undefined{
     const def=this.tentDef();if(!def)return undefined;
-    const map=this.map,walls=this.walls(map),me=this.sim.state().world.entities.find(e=>e.id===id);
+    const map=this.map,walls=this.walls(map),me=this.sim.entities.find(e=>e.id===id);
     if(!me)return undefined;
     const homeBuild=[...this.builds].filter(b=>b.mapId===map.id&&b.done&&!b.id.startsWith('acampamento-')&&this.houses.homes[b.id]?.owner===id&&(this.blueprint(b.building)?.house||this.blueprint(b.building)?.shelter))
       .sort((x,y)=>Number(!!this.blueprint(x.building)?.house)-Number(!!this.blueprint(y.building)?.house)).at(-1);
@@ -2426,7 +2426,7 @@ export class Game{
     for(const p of map.packProps??[])taken.add(key(p));
     for(const p of this.planted)if(p.mapId===map.id)taken.add(key(p));
     for(const l of map.links??[])taken.add(key(l));
-    for(const e of this.sim.state().world.entities)if(e.id!==id)taken.add(key(e));
+    for(const e of this.sim.entities)if(e.id!==id)taken.add(key(e));
     const doors=new Set(this.doors().map(key));
     const free=(p:Point)=>validPoint(p,map.width,map.height)&&walls.mask(p.x,p.y)===0&&!taken.has(key(p))&&!this.foggy(p.x,p.y)
       &&!map.overlays?.[p.y*map.width+p.x]&&!map.details?.[p.y*map.width+p.x];
@@ -2440,7 +2440,7 @@ export class Game{
       candidates.push({at,door,score:dist+hash(`${id}:camp:${this.changes.day}:${x},${y}`)*far});
     }
     candidates.sort((a,b)=>b.score-a.score);
-    const occupied=new Set(this.sim.state().world.entities.filter(e=>e.id!==id).map(key));
+    const occupied=new Set(this.sim.entities.filter(e=>e.id!==id).map(key));
     for(const spot of candidates.slice(0,24)){
       const cells=areaCells({...spot.at,w:def.w,h:def.h});
       if(!this.doorsOpen(this.doors(),cells))continue;
@@ -2486,7 +2486,7 @@ export class Game{
     const catalog=this.houseCatalog,placing=action.type==='place'?itemOf(action.item,catalog.items):undefined;
     if(action.type==='place'&&placing?.solid&&placing.place==='yard'){
       const at={x:b.x+action.x,y:b.y+action.y};
-      if(this.sim.state().world.entities.some(e=>e.x===at.x&&e.y===at.y))throw Error('Tem alguém aqui.');
+      if(this.sim.entities.some(e=>e.x===at.x&&e.y===at.y))throw Error('Tem alguém aqui.');
     }
     if(action.type==='emptyBin'){
       const home=this.houses.homes[id],s=home?.furniture[action.index];
@@ -2740,7 +2740,7 @@ export class Game{
   private natureRules(){const r=this.project.settings?.nature;return r&&this.mapId===this.project.scene.id&&this.project.packs?.some(p=>p.id===r.pack)?r:undefined;}
   /** Free dry cells, for what turns up by itself. */
   private freeCell(map:Scene){
-    const used=new Set<string>([...map.packProps??[],...map.objects??[],...map.entities,...this.sim.state().world.entities].map(cellKey));
+    const used=new Set<string>([...map.packProps??[],...map.objects??[],...map.entities,...this.sim.entities].map(cellKey));
     for(const b of this.builds)if(b.mapId===map.id)for(const c of areaCells(this.areaOf(b)))used.add(cellKey(c));
     for(const i of Object.keys(this.painted[map.id]??{}))used.add(cellKey({x:Number(i)%map.width,y:Math.floor(Number(i)/map.width)}));
     const walls=this.walls(map);
@@ -2773,7 +2773,7 @@ export class Game{
     const tick=this.sim.state().world.tick;
     if(tick%10)return;
     const names=natureNames(rules),hives=(this.changesOf().addedProps??[]).filter(p=>p.pack===rules.pack&&isHive(names,p.prop));
-    for(const e of this.sim.state().world.entities){
+    for(const e of this.sim.entities){
       if(!this.sim.agentState(e.id)||!hives.some(h=>Math.max(Math.abs(h.x-e.x),Math.abs(h.y-e.y))<=1))continue;
       if(happens(this.project.id+':sting:'+tick+':'+e.id,4)){this.hurt(e.id,100);this.startle(e.id,events);events.push({type:'nature.sting',entityId:e.id});}
     }
@@ -2786,7 +2786,7 @@ export class Game{
   }
   /** Runs away from a cell, as far as there is free ground to go. */
   private flee(id:string,from:Point,far:number,wait=0){
-    const me=this.sim.state().world.entities.find(e=>e.id===id);if(!me)return;
+    const me=this.sim.entities.find(e=>e.id===id);if(!me)return;
     const map=this.map,free=this.freeCell(map),sx=me.x>=from.x?1:-1,sy=me.y>=from.y?1:-1;
     for(let d=far;d>2;d--)for(const [dx,dy] of [[sx*d,sy*2],[sx*2,sy*d],[-sx*d,sy*2],[sx*2,-sy*d]]){
       const to={x:me.x+dx,y:me.y+dy};
@@ -2942,13 +2942,13 @@ export class Game{
     return out;
   }
   /** Something still to be done there; what `by` itself has queued does not count when given. */
-  private openOrder(id:string,by?:string){return this.pending(undefined,by).has(id)||this.sim.state().orders.some(o=>(!by||(o.assignee??o.input.agentId)!==by)&&(o.status==='active'||o.status==='queued')&&!o.waited&&!o.auto&&o.input.kind==='interact'&&o.input.objectId===id);}
+  private openOrder(id:string,by?:string){return this.pending(undefined,by).has(id)||this.sim.ordersView.some(o=>(!by||(o.assignee??o.input.agentId)!==by)&&(o.status==='active'||o.status==='queued')&&!o.waited&&!o.auto&&o.input.kind==='interact'&&o.input.objectId===id);}
   private clearGround(at:Point,except?:string){
     const map=this.map,c=this.walls(map);
     // Nothing else is built or left on a bridge.
     if(this.material(map.overlays?.[at.y*map.width+at.x])?.deck)return false;
     const giving=new Set((map.packProps??[]).filter(p=>yields(this.project.settings?.renewal,p)).flatMap(p=>[p.id,'tag-p-'+p.id]));
-    const occupied=[...map.objects??[],...map.packProps??[],...map.links??[],...this.sim.state().world.entities].filter(p=>!('id'in p)||!giving.has(p.id));
+    const occupied=[...map.objects??[],...map.packProps??[],...map.links??[],...this.sim.entities].filter(p=>!('id'in p)||!giving.has(p.id));
     return validPoint(at,map.width,map.height)&&c.mask(at.x,at.y)===0&&!this.doors().some(d=>key(d)===key(at))&&!occupied.some(p=>key(p)===key(at)&&(!('id'in p)||p.id!==except))&&!this.planted.some(p=>p.mapId===map.id&&key(p)===key(at)&&p.id!==except);
   }
   private groundMatches(at:Point){
@@ -3091,7 +3091,7 @@ export class Game{
       this.refund(economy.items.find(i=>i.id===p.item)!.piece!.cost);this.removePlaced(p);this.remap();return true;
     }
     const id=this.paintAt(at);if(!id)return false;
-    if(this.material(this.brushes().find(b=>b.id===id)?.material)?.deck&&[this.position,...this.sim.state().world.entities].some(e=>key(e)===key(at)))throw Error('Tem alguém na ponte.');
+    if(this.material(this.brushes().find(b=>b.id===id)?.material)?.deck&&[this.position,...this.sim.entities].some(e=>key(e)===key(at)))throw Error('Tem alguém na ponte.');
     this.refund(this.brushes().find(b=>b.id===id)?.cost??[]);
     delete this.painted[this.mapId][at.y*this.map.width+at.x];this.remap();return true;
   }
@@ -3537,7 +3537,7 @@ export class Game{
     const uses:readonly string[]=GATHER_KINDS.find(k=>k.id===kind)!.uses;
     const planted=new Set(this.planted.filter(p=>p.mapId===this.mapId).flatMap(p=>[p.id,'tag-p-'+p.id])),pending=this.pending(mine);
     const work=new Map(this.rules.objectTypes.map(t=>[t.id,t.interactions.find(i=>uses.includes(i.id))?.id]));
-    const busy=new Set(this.sim.state().orders.flatMap(o=>(o.status==='active'||o.status==='queued')&&!o.waited&&!o.auto&&o.input.kind==='interact'?[o.input.objectId]:[]));
+    const busy=new Set(this.sim.ordersView.flatMap(o=>(o.status==='active'||o.status==='queued')&&!o.waited&&!o.auto&&o.input.kind==='interact'?[o.input.objectId]:[]));
     return (this.map.objects??[]).flatMap(o=>{
       const interaction=work.get(o.type);
       return interaction&&o.id.startsWith('tag-')&&!o.type.startsWith('tag-pomar')&&!planted.has(o.id)&&within(o)&&!busy.has(o.id)&&!pending.has(o.id)?[{id:o.id,interaction,x:o.x,y:o.y}]:[];
@@ -3568,12 +3568,12 @@ export class Game{
     const list=this.duties[agentId]??[],c=this.sim.condition(agentId),resting=!!this.breaks[agentId];
     // Rest sent by the player is a task on the menu too, first while it lasts, even
     // though it is not queued: it suspends the queue and the queue goes on after it.
-    const rest=this.rules.needs&&this.sim.state().orders.find(o=>(o.status==='active'||o.status==='queued')&&!o.auto&&(o.assignee??o.input.agentId)===agentId&&o.input.kind==='interact'&&o.input.interaction===this.rules.needs!.rest.interaction);
+    const rest=this.rules.needs&&this.sim.ordersView.find(o=>(o.status==='active'||o.status==='queued')&&!o.auto&&(o.assignee??o.input.agentId)===agentId&&o.input.kind==='interact'&&o.input.interaction===this.rules.needs!.rest.interaction);
     const seat=rest&&rest.input.kind==='interact'?this.map.objects?.find(o=>o.id===(rest.input as {objectId:string}).objectId):undefined;
     const head:TaskView[]=rest?[{id:-rest.seq,action:this.rules.needs!.rest.interaction,left:1,now:true,resting:true,
       area:seat?{x:seat.x,y:seat.y,w:1,h:1}:{x:0,y:0,w:1,h:1},progress:c?.energy??0}]:[];
     return [...head,...list.map((t,i)=>{
-      const mine=t.seq?this.sim.state().orders.find(o=>o.seq===t.seq):undefined,step=mine?.status==='active'?this.sim.activity(agentId).progress:0;
+      const mine=t.seq?this.sim.ordersView.find(o=>o.seq===t.seq):undefined,step=mine?.status==='active'?this.sim.activity(agentId).progress:0;
       const site=t.site&&this.builds.find(b=>b.id===t.site),left=t.list?.length??(t.kind==='gather'?undefined:1);
       const stuck=i?undefined:c?.starving?'food' as const:c?.exhausted?'sleep' as const:t.full!==undefined?'bag' as const:mine?.waited?'missing' as const:undefined;
       return {id:t.id,action:t.action,...(t.item?{item:t.item}:{}),...(left===undefined?{}:{left}),now:i===0&&!head.length,area:{...t.area},
@@ -3611,7 +3611,7 @@ export class Game{
   /** Things some task still has to get to. What someone only waits beside is free for others. */
   private pending(except?:Task,by?:string):Set<string>{
     const out=new Set<string>();if(!Object.keys(this.duties).length)return out;
-    const waiting=new Set(this.sim.state().orders.flatMap(o=>o.waited&&o.status==='active'?[o.seq]:[]));
+    const waiting=new Set(this.sim.ordersView.flatMap(o=>o.waited&&o.status==='active'?[o.seq]:[]));
     for(const [who,list] of Object.entries(this.duties))if(who!==by)for(const t of list)if(t!==except&&t.mapId===this.mapId)for(const x of t.list??[])if(!(x.id===t.target&&waiting.has(t.seq)))out.add(x.id);
     return out;
   }
@@ -3666,7 +3666,7 @@ export class Game{
   private inBedHours(agentId:string){const e=this.map.entities.find(e=>e.id===agentId);return !!e&&!!this.daily?.bedtime(e.model??agentId,this.hour,this.day);}
   /** Orders the next piece of a task; answers why the task is over when there is none. */
   private nextStep(agentId:string,task:Task,first?:string):string{
-    const me=this.sim.state().world.entities.find(e=>e.id===agentId);if(!me)return 'não está aqui';
+    const me=this.sim.entities.find(e=>e.id===agentId);if(!me)return 'não está aqui';
     const go=(id:string,interaction:string)=>{task.seq=this.sim.order({kind:'interact',agentId,objectId:id,interaction,priority:100});task.target=id;return '';};
     try{
       if(task.kind==='gather'){
@@ -3688,7 +3688,7 @@ export class Game{
           const t=task.list![0],action=this.actionAt(t.id,t.action);
           // Out of ingredients halfway through a batch: enough for now, the next task goes on.
           if(action?.recipe&&task.list!.length<task.total){const bag=this.sim.state().agents[agentId]?.inventory??{};if(action.requires.some(r=>(bag[r.item]??0)<r.count))return 'faltaram ingredientes';}
-          if(action&&!this.sim.state().orders.some(o=>(o.status==='active'||o.status==='queued')&&!o.waited&&!o.auto&&o.input.kind==='interact'&&o.input.objectId===t.id))
+          if(action&&!this.sim.ordersView.some(o=>(o.status==='active'||o.status==='queued')&&!o.waited&&!o.auto&&o.input.kind==='interact'&&o.input.objectId===t.id))
             try{return go(t.id,t.action);}catch(err){problem=(err as Error).message;}
           task.list!.shift();
         }
@@ -3745,7 +3745,7 @@ export class Game{
         task.seq=0;
         if(task.storing){
           delete task.storing;
-          const at=this.sim.state().world.entities.find(e=>e.id===agentId)!,stock=this.stock()!;
+          const at=this.sim.entities.find(e=>e.id===agentId)!,stock=this.stock()!;
           if(stock.spots!().some(a=>beside(a,at)))for(const [item,n] of this.storable(agentId)){stock.add(item,n);this.sim.changeItem(agentId,item,-n);}
           if(!this.bagRoom(agentId))task.full=this.beat;
         }else if(mine.status==='failed'&&mine.reason==='mochila cheia'){if(!this.goStore(agentId,task))task.full=this.beat;}
@@ -3887,7 +3887,7 @@ export class Game{
     }
     const prep=this.project.economy?.groundPreparation,cut=this.project.economy?.groundClearing?.item;
     if(prep||cut){
-      const failed=new Set(this.sim.state().orders.flatMap(o=>(o.status==='failed'||o.status==='cancelled')&&o.input.kind==='interact'?[o.input.objectId]:[]));
+      const failed=new Set(this.sim.ordersView.flatMap(o=>(o.status==='failed'||o.status==='cancelled')&&o.input.kind==='interact'?[o.input.objectId]:[]));
       const wanted=this.pending(),n=this.planted.length;this.planted=this.planted.filter(p=>!(p.mapId===this.mapId&&(p.item===prep?.item||p.item===cut)&&p.stage===0&&failed.has(p.id)&&!wanted.has(p.id)));changed||=n!==this.planted.length;
     }
     if(changed)this.remap();
@@ -3984,7 +3984,7 @@ export class Game{
   clearClock(){if(this.clock)this.routineHour=this.clock.hour;this.clock=undefined;}
   /** Everyone on this map who can have pages, with where they are now. */
   private holders(){
-    const cells=new Map(this.sim.state().world.entities.map(e=>[e.id,{x:e.x,y:e.y}]));
+    const cells=new Map(this.sim.entities.map(e=>[e.id,{x:e.x,y:e.y}]));
     return [...this.map.entities.filter(e=>(this.observer||e.id!==this.playerId)&&cells.has(e.id)).map(e=>({def:e,at:cells.get(e.id)!})),...(this.map.objects??[]).map(o=>({def:o,at:{x:o.x,y:o.y}}))];
   }
   /** "Touch" and "automatic" pages that have just become due. Call while no event is running. */
@@ -4033,7 +4033,7 @@ export class Game{
     return [...raw.entities,...raw.objects??[],...c?.added??[],...this.residents()].some(x=>x.id===id)&&!c?.removed.includes(id);
   }
   private remember(id:string){
-    const at=this.sim.state().world.entities.find(e=>e.id===id);
+    const at=this.sim.entities.find(e=>e.id===id);
     if(at)this.changesOf().at[id]={x:at.x,y:at.y};
   }
   private remap(){
@@ -4048,7 +4048,7 @@ export class Game{
     if(visible){
       if(!c.off.includes(id))return;
       const object=this.allMaps().find(m=>m.id===this.mapId)!.objects?.find(o=>o.id===id)??c.added.find(a=>a.id===id&&a.kind==='object');
-      if(object&&this.sim.state().world.entities.some(e=>key(e)===key(object)))throw Error('Há alguém onde o objeto apareceria: '+id);
+      if(object&&this.sim.entities.some(e=>key(e)===key(object)))throw Error('Há alguém onde o objeto apareceria: '+id);
       c.off=c.off.filter(x=>x!==id);
     }else{if(c.off.includes(id))return;this.remember(id);c.off.push(id);}
     this.remap();
@@ -4057,7 +4057,7 @@ export class Game{
     if(this.known(spec.id)||spec.id===this.playerId)throw Error('Já existe: '+spec.id);
     if(spec.kind==='object'&&!this.rules.objectTypes.some(t=>t.id===spec.type))throw Error('Tipo de objeto desconhecido: '+spec.type);
     const c=this.changesOf(),map=this.map;
-    const taken=new Set([...this.sim.state().world.entities,...map.objects??[]].map(key));
+    const taken=new Set([...this.sim.entities,...map.objects??[]].map(key));
     const at=this.landing(map,{x:spec.x,y:spec.y},taken);
     c.removed=c.removed.filter(x=>x!==spec.id);delete c.at[spec.id];
     c.added.push({...spec,...at});this.remap();
@@ -4081,13 +4081,13 @@ export class Game{
     this.changes.frozen=this.changes.frozen.filter(x=>x!==id&&(id!=='*'||frozen));
     if(frozen)this.changes.frozen.push(id);
     // Stops what they were already doing.
-    if(frozen)for(const e of this.sim.state().world.entities)if(e.id!==this.playerId&&(id==='*'||e.id===id))this.sim.place(e.id,{x:e.x,y:e.y});
+    if(frozen)for(const e of this.sim.entities)if(e.id!==this.playerId&&(id==='*'||e.id===id))this.sim.place(e.id,{x:e.x,y:e.y});
     this.idle();
   }
   /** Frozen characters do not decide anything on their own either. */
   private idle(){
     const all=this.changes.frozen.includes('*');
-    for(const e of this.sim.state().world.entities)if(e.id!==this.playerId||this.observer){
+    for(const e of this.sim.entities)if(e.id!==this.playerId||this.observer){
       if(all||this.changes.frozen.includes(e.id))this.sim.manual.add(e.id);else this.sim.manual.delete(e.id);
     }
   }
@@ -4105,14 +4105,14 @@ export class Game{
     if(target===this.playerId)this.facing=facing;
   }
   actorCell(id:string):Point{
-    const e=this.sim.state().world.entities.find(x=>x.id===id);if(!e)throw Error('Personagem não está neste mapa: '+id);
+    const e=this.sim.entities.find(x=>x.id===id);if(!e)throw Error('Personagem não está neste mapa: '+id);
     return {x:e.x,y:e.y};
   }
   /** Milliseconds per cell of a character walking on its own or by events. */
   stepMs(id:string){const speed=this.speedOf(id)??(id===this.playerId?5.5:undefined);return speed?Math.max(150,Math.round(1000/speed)):300;}
   pathFor(id:string,to:Point):Point[]|null{
     const map=this.map,collision=this.walls(map),me=this.actorCell(id);
-    const occupied=new Set(this.sim.state().world.entities.filter(e=>e.id!==id).map(key));
+    const occupied=new Set(this.sim.entities.filter(e=>e.id!==id).map(key));
     return findPath(me,p=>key(p)===key(to),map.width,map.height,occupied,(a,b)=>collision.canStep(a,b),true);
   }
   /** One scripted cell: a neighbour that can be walked to, or anywhere free when `jump`. */
