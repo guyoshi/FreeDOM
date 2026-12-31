@@ -122,7 +122,7 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
       const reach=p.width+2,b=pathBounds(p);
       return b.maxX>=left-reach&&b.minX<=right+reach&&b.maxY>=top-reach&&b.minY<=bottom+reach;
     }).map(p=>({...p,points:p.points.map(q=>({...q,x:q.x-left,y:q.y-top}))}));
-    const w=Math.min(CHUNK,s.width-cx*CHUNK),h=Math.min(CHUNK,s.height-cy*CHUNK);
+    const w=Math.min(CHUNK,s.width-cx*CHUNK),h=Math.min(CHUNK,s.height-cy*CHUNK),place=s.id+'@'+cx+','+cy;
     /* Which materials move by themselves. The moving water is painted again on each beat;
        any other animated material belongs to the land and repaints the piece as a whole. */
     const animated=[...new Set([...materials??[],...overlays??[]])].filter(ref=>frames.has(ref));
@@ -193,6 +193,20 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
     cache.delete(slot);cache.set(slot,entry);places.set(place,slot);
     return {layer:entry.land,water:entry.water,serial:entry.serial,waterSerial:entry.waterSerial,painted,slot,place,w:w*t,h:h*t,level};
   };
+}
+/** Um lugar da tela tem um nivel de LOD só: quando o zoom muda de nivel, a imagem antiga do
+ *  mesmo lugar sai na hora, em vez de ficar guardada até o teto do cache apertar. */
+function dropOldLevels(shown:readonly {slot:string;place:string}[]){
+  const onScreen=new Map<string,string>();
+  for(const piece of shown)onScreen.set(piece.place,piece.slot);
+  for(const [slot,entry] of cache){
+    const keep=onScreen.get(entry.place);
+    if(keep===undefined||keep===slot)continue;
+    cache.delete(slot);held-=entry.bytes;perf.groundEvicted++;
+    entry.land.width=entry.land.height=0;
+    if(entry.water)entry.water.width=entry.water.height=0;
+    for(const mask of Object.values(entry.masks))if(mask){mask.width=0;mask.height=0;}
+  }
 }
 /** Teto duro: sai o menos usado até caber, pulando só a tela atual
  *  (protegida). Não para no primeiro pedaço recente — era isso que deixava
