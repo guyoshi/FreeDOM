@@ -186,3 +186,33 @@ Medido no mesmo cenário (parado, 1080p, 10 s, placa real), três execuções:
 Andando (`--hold ArrowRight`): 55,3 quadros por segundo, p95 33,3 ms, 129 sprites tocados de
 169 por lista (a câmera andando muda mais coisas, como se espera). Testes: `npm test` 422/422 e
 os da ilha de caminhada, suprimento, terreno e água passando.
+
+### OT-02 · terceiro pedaço: o pintor só olha o que está na tela (31/12/2026)
+
+- **O pintor 2D da cena** (`drawScene`, ~350 props desenhados por repintura, ~50 repinturas/s)
+  percorria `s.packProps` inteiro — 2.796 props na ilha — e só depois perguntava `seen(x,y)` se
+  cada um estava na tela. O índice por quadrantes de 16 tiles (`propsNear`) já existia, mas só
+  era usado pela miniatura do título (`indexed`). Agora o jogo também passa `indexed:true`: o
+  pintor olha **os props que a câmera alcança** (com a mesma margem de 6 tiles do `seen`), na
+  ordem original (o empilhamento das sobreposições é o mesmo). Novo contador
+  `perf.propsScanned`.
+- **`dressFires`** (camp-art.ts) devolvia um mapa novo com uma lista nova de 2.796 props a cada
+  chamada — a cada quadro — só porque algum prop é uma fogueira, mesmo quando a fogueira estava
+  no mesmo estado. Agora só devolve mapa novo se alguma fogueira realmente mudou de desenho; o
+  mesmo mapa mantém o índice por quadrantes válido. **`dressRegrow`** trocou uma busca
+  (`rules.find`) por prop por uma tabela montada uma vez por chamada.
+
+Medido no mesmo cenário (parado, 1080p, 10 s, placa real), quatro execuções:
+
+| Medida | Antes | Depois |
+|---|---:|---:|
+| Props olhados por repintura | 2.796 (o mapa inteiro) | **314–315** |
+| Quadros por segundo | 51,8 · 56,6 · 51,5 | 44,4 · 51,5 · 56,2 · 57,7 (mediana ~54) |
+| Quadro mediano / p95 | 16,7 ms / 17–33 ms | 16,7 ms / 17–50 ms |
+
+Andando (`--hold ArrowRight`), três execuções: 48,7 e 50,6 quadros por segundo (uma terceira
+deu 30,8 com p95 83 ms — outro trabalho rodava no mesmo PC), 140–155 props por repintura.
+Testes: `npm test` 422/422 e os da ilha de caminhada e terreno passando; 0 erros de JS nas
+medições.
+
+Falta da OT-02: a montagem da lista de coisas entregue à tela (~350 itens criados por entrega).
