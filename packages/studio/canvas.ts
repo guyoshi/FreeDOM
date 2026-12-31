@@ -16,6 +16,9 @@ import {groundView,drawGroundFar,groundFarLayer,warmGround,groundPendingBusy} fr
 export {groundPendingBusy};
 import type {View} from '../runtime-phaser/ground-cache.ts';
 import {paintItem,forgetItems} from '../runtime-phaser/world-items.ts';
+import type {Zone} from '../runtime-phaser/build-hud.ts';
+import {sitePieces,sitePhase} from '../runtime-phaser/construction-layout.ts';
+import {placementTexture,siteTexture} from '../runtime-phaser/construction-visual.ts';
 import {perf} from '../core/perf.ts';
 import {setMediaGame} from '../runtime-phaser/game-media.ts';
 import {useGameItems} from '../core/fish-sprite.ts';
@@ -136,7 +139,7 @@ function bitten(food:{icon?:string;image?:string},bites:number){
   meals.set(id!,out);return out;
 }
 export type DrawOptions={/** The scene never changes (the title diorama): props are indexed by
- *  chunk once instead of scanned whole on every frame. */indexed?:boolean;/** The Phaser screen: what stands on the map is listed here instead of painted. */ world?:WorldDraw;/** The character the player is holding, marked on the ground. */ held?:string;/** Strength of the wind, 0 calm. Set by the game only: without it boats sit still. */ wind?:number;/** Where the sun throws the shadows. */ sun?:{dx:number;length:number;alpha:number};/** False when names, balloons and bars over heads are drawn elsewhere. */ overheads?:boolean;/** Loose pictures standing on the ground (w,h in cells; centred on x,y). */ extras?:{image:string;x:number;y:number;w:number;h:number}[];/** Residents' houses, with their choices. */ houses?:{x:number;y:number;house:import('../core/houses.ts').House;/** 0 closed, 1 half, 2 open. */door?:number}[];fruits?:ReturnType<import('../core/orchard.ts').Orchard['visuals']>;/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:{x:number;y:number;w:number;h:number;kind:'ok'|'bad'|'site';icon:string;image?:string}[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string;/** Draw only this part of the map: cells, and canvas pixels per map pixel. */ view?:View;/** Light and on-screen labels on their own canvases, stacked by the page (the GPU blends them). */ layers?:{light:HTMLCanvasElement;top:HTMLCanvasElement;ground?:HTMLCanvasElement};/** Zoomed far out: flat ground, no small scenery, no labels. */ far?:boolean;/** false: night without the pools of light. */ lamps?:boolean;/** Lamp strength 0..1 across dusk/dawn; lamps fade, never switch. */ lampLevel?:number;/** Rare faulty-lamp blink; off with reduced motion. */ lampBlink?:boolean};
+ *  chunk once instead of scanned whole on every frame. */indexed?:boolean;/** The Phaser screen: what stands on the map is listed here instead of painted. */ world?:WorldDraw;/** The character the player is holding, marked on the ground. */ held?:string;/** Strength of the wind, 0 calm. Set by the game only: without it boats sit still. */ wind?:number;/** Where the sun throws the shadows. */ sun?:{dx:number;length:number;alpha:number};/** False when names, balloons and bars over heads are drawn elsewhere. */ overheads?:boolean;/** Loose pictures standing on the ground (w,h in cells; centred on x,y). */ extras?:{image:string;x:number;y:number;w:number;h:number}[];/** Residents' houses, with their choices. */ houses?:{x:number;y:number;house:import('../core/houses.ts').House;/** 0 closed, 1 half, 2 open. */door?:number}[];fruits?:ReturnType<import('../core/orchard.ts').Orchard['visuals']>;/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:Zone[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string;/** Draw only this part of the map: cells, and canvas pixels per map pixel. */ view?:View;/** Light and on-screen labels on their own canvases, stacked by the page (the GPU blends them). */ layers?:{light:HTMLCanvasElement;top:HTMLCanvasElement;ground?:HTMLCanvasElement};/** Zoomed far out: flat ground, no small scenery, no labels. */ far?:boolean;/** false: night without the pools of light. */ lamps?:boolean;/** Lamp strength 0..1 across dusk/dawn; lamps fade, never switch. */ lampLevel?:number;/** Rare faulty-lamp blink; off with reduced motion. */ lampBlink?:boolean};
 /** Paints one piece of ground around the view ahead of the camera. */
 /** `dir`: para onde a câmera está indo; o aquecimento pinta esse lado primeiro. */
 export function warmScene(project:Project,s:Scene,view:View,dir={x:0,y:0}){
@@ -289,6 +292,42 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     g.restore();
   };
   (options.zones??[]).forEach((z,i)=>{
+    if(z.construction){
+      if(!seen(z.x+z.w/2,z.y+z.h/2,Math.max(z.w,z.h)+4))return;
+      const x=z.x*t,y=z.y*t,w=z.w*t,h=z.h*t,root='construction:'+z.construction+':'+(z.id??i);
+      // The exact same modular pictures feed the Phaser item list and the editor preview.
+      const piece=(key:string,picture:HTMLCanvasElement|HTMLImageElement,px:number,py:number,pw:number,ph:number,alpha=1,depth=0)=>{
+        if(listed)list('under',10+depth,{key:root+':'+key,x:px,y:py,w:pw,h:ph,picture,alpha,version:0,keep:true});
+        else{g.save();g.globalAlpha=alpha;g.imageSmoothingEnabled=false;g.drawImage(picture,px,py,pw,ph);g.restore();}
+      };
+      const art=z.image?packImage(z.image):undefined;
+      const preview=(alpha:number,invalid=false)=>{
+        if(!art)return;
+        const tall=w*art.naturalHeight/art.naturalWidth;
+        // A red ghost when invalid; otherwise the original sprite is unmodified.
+        const pic=invalid?stamp('bad-construction:'+w+':'+tall+':'+z.image,w,tall,on=>{
+          on.filter='grayscale(1) sepia(1) hue-rotate(-48deg) saturate(5)';on.drawImage(art,0,0,w,tall);
+        }):art;
+        piece('preview',pic,x,y+h-tall,w,tall,alpha,2);
+      };
+      if(z.construction==='placement'){
+        piece('grid',placementTexture(z.w,z.h,t,z.kind==='bad'),x,y,w,h,1,1);
+        if(art)preview(.58,z.kind==='bad');
+        else if(z.icon)piece('sign',siteTexture('sign',t,t,0),x+w/2-t*.30,y+h/2-t*.30,t*.60,t*.60,.55,2);
+      }else{
+        const progress=z.progress??0,custom=z.siteImage?packImage(z.siteImage):undefined;
+        // Preserve authored site art as a faint ground accent rather than a solid carpet.
+        if(custom)piece('custom-ground',custom,x,y,w,h,.18,0);
+        const parts=sitePieces(z.w,z.h,progress,!!z.paid);
+        if(sitePhase(progress)>=3)preview(.48);
+        parts.forEach((p,n)=>{
+          const foreground=p.kind==='bar'||p.kind==='sign',edge=p.kind==='stake'||p.kind.startsWith('rope');
+          const depth=foreground?5:edge?4:p.kind==='soil'?1:3;
+          piece(p.kind+':'+n,siteTexture(p.kind,p.w*t,p.h*t,progress),x+p.x*t,y+p.y*t,p.w*t,p.h*t,p.kind==='soil'?.35:1,depth);
+        });
+      }
+      return;
+    }
     if(!listed)return drawZone(z);
     const art=z.image?packImage(z.image):undefined,up=art?Math.max(0,z.w*t*art.naturalHeight/art.naturalWidth-z.h*t):0;
     const picture=stamp(['zone',z.kind,z.w,z.h,t,z.icon,art?z.image:''].join(':'),z.w*t,z.h*t+up,on=>{

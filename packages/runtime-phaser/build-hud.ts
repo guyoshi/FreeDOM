@@ -1,6 +1,5 @@
 /** Construction screens of the HUD: the build menu, choosing the spot, who builds, and what each
  * site shows on the map. Plain DOM; every rule comes from the host. */
-import {baseOf} from '../core/construction.ts';
 import {button,div,el,face,icon,off,span} from './ui-kit.ts';
 import {BUILD_RATES,BUILD_SKILL} from '../core/construction.ts';
 import type {Building} from '../core/construction.ts';
@@ -13,7 +12,8 @@ export type BuildPerson={id:string;name:string;portrait?:string;activity:string;
 /** Drawn by the game view on the map, under the characters. */
 export type Zone=Cell&{w:number;h:number;kind:'ok'|'bad'|'site';icon:string;
   /** The building itself, shown faded where it would go. */
-  image?:string};
+  image?:string;/** Worksite presentation only; other map zones keep their original style. */
+  construction?:'placement'|'site';id?:string;progress?:number;paid?:boolean;siteImage?:string};
 /** A fence or gate: paid in materials, placed cell by cell. */
 export type BuildPiece={id:string;name:string;
   /** Built once per choice, listed under Produção. */
@@ -315,10 +315,10 @@ export function createBuildUi(d:Deps){
     },
     endDrag(){stroke=undefined;},
     zones():Zone[]{
-      const list:Zone[]=host.sites().filter(s=>!s.done).map(s=>({x:s.x,y:s.y,w:s.w,h:s.h,kind:'site',icon:s.team.length?'':'🏗️',image:s.building.siteImage}));
+      const list:Zone[]=host.sites().filter(s=>!s.done).map(s=>({x:s.x,y:s.y,w:s.w,h:s.h,kind:'site',icon:'',construction:'site',id:s.id,progress:s.progress,paid:s.paid,siteImage:s.building.siteImage,image:s.progress>=.75?host.art?.(s.building):undefined}));
       const b=def();
-      if(mode==='piece')list.push({x:cursor.x,y:cursor.y,w:1,h:1,kind:host.pieceAt?.(cursor)||!host.checkPiece!(piece,cursor)?'ok':'bad',icon:''});
-      if(mode==='placing'&&b){const at=corner(b);list.push({...baseOf({...at,w:b.w,h:b.h}),kind:host.check(b.id,at)?'bad':'ok',icon:b.icon,image:host.art?.(b)});}
+      if(mode==='piece')list.push({x:cursor.x,y:cursor.y,w:1,h:1,kind:host.pieceAt?.(cursor)||!host.checkPiece!(piece,cursor)?'ok':'bad',icon:'',construction:'placement',id:'piece'});
+      if(mode==='placing'&&b){const at=corner(b);list.push({...at,w:b.w,h:b.h,kind:host.check(b.id,at)?'bad':'ok',icon:b.icon,image:host.art?.(b),construction:'placement',id:b.id});}
       return list;
     },
     /** A controller or key action while a build screen is up. True when it was used. */
