@@ -53,6 +53,7 @@ A CLI é o primeiro acesso da IA. MCP futuro apenas expõe as mesmas funções, 
 | Diálogos e primeiro contato | docs/DIALOGUES.md, packages/core/dialogues.ts |
 | Catálogo de situações de fala e cobertura por morador | docs/DIALOGUES.md, packages/core/dialogue-catalog.ts, tools/dialogues.ts (`npm run dialogues`) |
 | Mouse no mapa: arrastar a câmera, clique x arrasto, nome do objeto | docs/STUDIO.md, packages/runtime-phaser/map-pointer.ts, packages/runtime-phaser/name-tag.ts, Game.nameAt |
+| Arrastar itens entre as caixas do HUD (armazém, inventário, mochila) | docs/STUDIO.md, packages/core/drag-drop.ts, packages/runtime-phaser/game-hud.ts |
 | Tela de loading (barreira da abertura) | packages/studio/preload.ts, packages/studio/sim-view.ts (`whenBooted`) |
 | Tela de título e ilhazinha viva | docs/TITLE.md, packages/core/title-screen.ts, packages/studio/title-screen.ts |
 | Natureza: ninhos, colmeias, formigueiros | docs/NATURE.md, packages/core/nature.ts |

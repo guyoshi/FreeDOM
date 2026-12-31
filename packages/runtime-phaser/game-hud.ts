@@ -8,6 +8,7 @@ import type {MilestonesView} from '../core/milestones.ts';
 import {collectionNumber,ITEM_GROUPS,NATURE_GROUPS,type CollectionEntry,type CollectionTab} from '../core/collection.ts';
 import type {ShelfOffer} from '../core/shelf.ts';
 import {slotsUsed,transfer} from '../core/storage.ts';
+import {boxAt,dropFrom,dragged,isDrag} from '../core/drag-drop.ts';
 
 import {applyColors,bar,button,chip,div,el,face,fitStage,hint,icon,icons,off,span,tabs as tabBar,windowBox as kitWindow} from './ui-kit.ts';
 import type {Colors} from './ui-kit.ts';
@@ -339,6 +340,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   };
   const closeNow=()=>{
     leaveWindow();if(screen)host.menuSound?.(false);
+    // A window closed in the middle of a drag leaves nothing following the mouse.
+    itemDrag?.ghost?.remove();itemDrag=undefined;markDropBox(undefined);
     gather?.close();giftTo='';giftPick='';const paused=screen==='pause';screen=undefined;notice='';host.interior?.(false);render();endShop();if(paused)host.menu?.resume();
   };
   const close=()=>{
@@ -462,6 +465,32 @@ export function mountHud(parent:HTMLElement,host:HudHost){
           used.length?div('gh-line small','Usado em: '+used.join(', ')):null]:[span('gh-line',list.length?'Escolha um item.':'Nada aqui ainda.')]))),
       div('gh-center',button('gh-link','Ir ao Armazém',()=>open('warehouse'),hint('Y','Ir ao Armazém'))));
   };
+  /* Arrastar um item de uma caixa para a outra (Armazém/Inventário, Mochila/Inventário).
+     A mão só vira arrasto depois de andar: um clique torto continua marcando o item como sempre. */
+  type ItemDrag={from:string;id:string;n:number;x:number;y:number;moved:boolean;el:HTMLElement;ghost?:HTMLElement;over?:string};
+  let itemDrag:ItemDrag|undefined,swallowClick=false;
+  const dropBoxes=()=>Array.from(root.querySelectorAll<HTMLElement>('.gh-box[data-box]')).map(n=>{
+    const r=n.getBoundingClientRect();return {id:n.dataset.box!,left:r.left,top:r.top,right:r.right,bottom:r.bottom};
+  });
+  const markDropBox=(id:string|undefined)=>{for(const n of Array.from(root.querySelectorAll<HTMLElement>('.gh-box[data-box]')))n.classList.toggle('drop',n.dataset.box===id);};
+  /** Torna a casa do item arrastável até a outra caixa; o clique continua fazendo o que fazia. */
+  const draggable=<T extends HTMLElement>(tile:T,from:string,id:string,n:number):T=>{
+    tile.classList.add('gh-drag');
+    tile.addEventListener('pointerdown',e=>{
+      if(e.button||(e.target as HTMLElement).closest('.gh-lock'))return;
+      itemDrag={from,id,n,x:e.clientX,y:e.clientY,moved:false,el:tile};swallowClick=false;
+    });
+    return tile;
+  };
+  /** Solta o item na outra caixa: é a mesma transferência das setas, só que com a mão. */
+  const dropItem=(d:ItemDrag)=>{
+    const moves:Counts={[d.id]:d.n};
+    if(screen==='warehouse')guard(()=>host.transfer(d.from as Side,moves));
+    else if(screen==='bag'&&host.exchange)guard(()=>host.exchange!(person,d.from as BagSide,moves));
+    else return;
+    // O item mudou de caixa: a marca e a escolha dele não valem mais deste lado.
+    delete marked[d.id];picked='';notice='';drawn='';render();
+  };
   const mark=(from:Side,id:string)=>{
     if(side!==from){marked={};side=from;}
     if(marked[id])delete marked[id];else marked[id]=host.store()[from][id];
@@ -484,9 +513,12 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(Object.keys(marked).length)try{preview=transfer(store,host.economy,side,marked);}catch(e){notice=(e as Error).message;}
     const column=(s:Side,emoji:string,title:string)=>{
       const after=preview&&slotsUsed(preview[s])>slotsUsed(store[s])?slotsUsed(preview[s]):0;
-      return div('gh-box',div('gh-boxhead',span('gh-emoji small',emoji),span('gh-boxtitle',title),span('gh-count',usage(s),after?span('gh-after',` → ${after}`):null)),
+      const box=div('gh-box',div('gh-boxhead',span('gh-emoji small',emoji),span('gh-boxtitle',title),span('gh-count',usage(s),after?span('gh-after',` → ${after}`):null)),
         bar(slotsUsed(store[s])/Math.max(1,host.economy[s].slots)),
-        grid(s,entries(s).map(([id,n])=>{const on=side===s&&!!marked[id];return cell(s,id,n,()=>mark(s,id),(on?' on':'')+(on&&picked===id?' picked':''),on?'✓'+marked[id]:'');}),6));
+        grid(s,entries(s).map(([id,n])=>{const on=side===s&&!!marked[id];
+          // A mão leva o item para a outra caixa; um clique torto ainda só marca.
+          return draggable(cell(s,id,n,()=>{if(swallowClick)return;mark(s,id);},(on?' on':'')+(on&&picked===id?' picked':''),on?'✓'+marked[id]:''),s,id,dragged({marked,side,from:s,id,have:n}));}),6));
+      box.dataset.box=s;return box;
     };
     const total=Object.values(marked).reduce((a,b)=>a+b,0);
     const arrow=(from:Side,name:'right'|'left')=>button('gh-arrow'+(side===from&&total?' on':''),from==='warehouse'?'Levar para o Inventário':'Guardar no Armazém',()=>move(from),icon(name,22));
@@ -542,16 +574,17 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       const cells=mine.map(([id,n])=>{
         const on=bagSide===s&&!!marked[id],own=p.bag?.find(i=>i.id===id);
         const art=own?.image?el('img',{className:'gh-item-art',src:own.image,alt:own.name}):itemArt(id);
-        const b=button('gh-cell'+(on?' on':'')+(on&&picked===id?' picked':''),`${own?.name??item(id).name} × ${n}`,()=>bagMark(s,id),art,span('gh-n',String(n)),...(own?.wear?[bar(1-own.wear,5)]:[]),...(on?[span('gh-mark','✓'+marked[id])]:[]),...(s==='bag'&&host.lock&&item(id).eat?[span('gh-lock'+(own?.locked?'':' off'),own?.locked?'🔒'+(own.locked<n?own.locked:''):'🔓')]:[]));
+        const b=button('gh-cell'+(on?' on':'')+(on&&picked===id?' picked':''),`${own?.name??item(id).name} × ${n}`,()=>{if(swallowClick)return;bagMark(s,id);},art,span('gh-n',String(n)),...(own?.wear?[bar(1-own.wear,5)]:[]),...(on?[span('gh-mark','✓'+marked[id])]:[]),...(s==='bag'&&host.lock&&item(id).eat?[span('gh-lock'+(own?.locked?'':' off'),own?.locked?'🔒'+(own.locked<n?own.locked:''):'🔓')]:[]));
         // The padlock on the item itself switches it; the rest of the cell selects for transfer.
         const toggle=(e:Event)=>{e.preventDefault();e.stopPropagation();toggleLock(id);};
         if(b.querySelector('.gh-lock')){b.querySelector<HTMLElement>('.gh-lock')!.addEventListener('click',toggle);b.addEventListener('contextmenu',toggle);}
-        b.dataset.key=s+':'+id;return b;
+        b.dataset.key=s+':'+id;return draggable(b,s,id,dragged({marked,side:bagSide,from:s,id,have:n}));
       });
       const empty=Math.max(0,Math.min(slots[s],s==='bag'?slots.bag:24)-cells.length);
-      return div('gh-box',div('gh-boxhead',span('gh-emoji small',emoji),span('gh-boxtitle',title),span('gh-count'+(mine.length>=slots[s]?' full':''),`${mine.length}/${slots[s]}`)),
+      const box=div('gh-box',div('gh-boxhead',span('gh-emoji small',emoji),span('gh-boxtitle',title),span('gh-count'+(mine.length>=slots[s]?' full':''),`${mine.length}/${slots[s]}`)),
         bar(mine.length/slots[s]),
         el('div',{className:'gh-grid',style:`gap:6px;grid-template-columns:repeat(${columns},56px);justify-content:center`},...cells,...Array.from({length:empty},()=>span('gh-cell empty'))));
+      box.dataset.box=s;return box;
     };
     const total=Object.values(marked).reduce((a,b)=>a+b,0);
     const arrow=(from:BagSide,name:'right'|'left')=>button('gh-arrow'+(bagSide===from&&total?' on':''),from==='bag'?'Passar para o meu Inventário':'Entregar para '+p.name,()=>bagMove(from),icon(name,22));
@@ -1061,6 +1094,28 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   addEventListener('pointerup',dropTask,{signal:abort.signal});
   addEventListener('pointercancel',()=>{if(!taskPress)return;taskPress.el.style.translate='';taskPress=undefined;drawn='';render();},{signal:abort.signal});
   addEventListener('pointerup',still,{signal:abort.signal});addEventListener('pointercancel',still,{signal:abort.signal});
+  /* Arrastar um item entre as caixas: a peça segue a mão e a caixa de destino acende. */
+  addEventListener('pointermove',e=>{
+    const d=itemDrag;if(!d)return;
+    if(!d.moved){
+      if(!isDrag(d,e.clientX,e.clientY))return;
+      d.moved=true;swallowClick=true;
+      const g=d.el.cloneNode(true) as HTMLElement;g.className='gh-cell gh-drag-ghost';g.removeAttribute('data-key');
+      g.style.width=d.el.offsetWidth+'px';g.style.height=d.el.offsetHeight+'px';root.append(g);d.ghost=g;
+    }
+    if(d.ghost){d.ghost.style.left=e.clientX+'px';d.ghost.style.top=e.clientY+'px';}
+    const at=dropFrom(d.from,boxAt(dropBoxes(),e.clientX,e.clientY));
+    if(at!==d.over){d.over=at;markDropBox(at);}
+  },{signal:abort.signal});
+  const endItemDrag=(e:PointerEvent|null)=>{
+    const d=itemDrag;if(!d)return;itemDrag=undefined;
+    d.ghost?.remove();markDropBox(undefined);
+    if(!d.moved||!e||e.type!=='pointerup'){if(d.moved){drawn='';render();}return;}
+    if(dropFrom(d.from,boxAt(dropBoxes(),e.clientX,e.clientY)))dropItem(d);
+    else{drawn='';render();}
+  };
+  addEventListener('pointerup',endItemDrag,{signal:abort.signal});
+  addEventListener('pointercancel',()=>endItemDrag(null),{signal:abort.signal});
   addEventListener('keydown',()=>{keyboard=true;},{signal:abort.signal,capture:true});
   // Right click puts down what is in hand, or gives up the placement or order being chosen.
   parent.addEventListener('contextmenu',e=>{

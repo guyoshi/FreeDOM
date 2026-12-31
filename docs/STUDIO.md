@@ -186,6 +186,12 @@ Para um novo tipo de coleta, emita o evento `items.collected`; não crie animaç
 - A borda da tela, o teclado, o analógico, a roda do mouse e o toque continuam como antes; a borda não puxa a câmera enquanto a mão arrasta.
 - O nome do que está sob o ponteiro aparece **acima do objeto** depois de 400 ms parado nele (`NAME_DELAY_MS`), e na hora quando o objeto é clicado. Vale para árvores, pedras, plantas, construções, objetos e arte do mapa; o nome é o registrado no projeto (`Game.nameAt`). Um nome por vez; morador já tem nome e balão na cabeça.
 
+### Arrastar itens entre as caixas do HUD (31/12/2026, CRIADO / TESTAR)
+
+- Na janela do Armazém e na janela da Mochila, o item pode ser **arrastado com o mouse** de uma caixa para a outra: a peça segue a mão, a caixa de destino acende e soltar fora dela não faz nada.
+- Vai a **quantidade marcada** no item ou, sem marcação, a pilha inteira: o mesmo que a seta faria. É a mesma transferência de sempre (armazém/inventário e mochila/inventário), só que com a mão.
+- A mão precisa andar 6 px para virar arrasto: **clicar continua marcando** o item como antes. Regras puras em `packages/core/drag-drop.ts`; o desenho e os eventos ficam no HUD (`game-hud.ts`).
+
 ### Sem a ferramenta, o NPC vai e espera
 
 - Ele caminha até a tarefa, fica ao lado olhando para o jogador, com o balão "Falta" fixo. Ao receber a ferramenta, executa a tarefa.
