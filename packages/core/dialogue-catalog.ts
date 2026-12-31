@@ -122,14 +122,14 @@ export function routineLines(r:CatalogRoutine|undefined,slot:string):string[]{
   if(slot.startsWith('mood.')){const say=r.mood?.says?.[slot.slice(5)];return say?[say]:[];}
   return [];
 }
-/** Every `dialogue.show` line of a recipe, however its steps are nested. */
+/** Every line a recipe speaks (`dialogue.show` and the question of `dialogue.choose`), however its steps are nested. */
 export function recipeLines(steps:readonly unknown[]):string[]{
   const out:string[]=[];
   const walk=(value:unknown)=>{
     if(Array.isArray(value)){value.forEach(walk);return;}
     if(!value||typeof value!=='object')return;
     const step=value as {action?:unknown;text?:unknown;[k:string]:unknown};
-    if(step.action==='dialogue.show'&&typeof step.text==='string')out.push(step.text);
+    if((step.action==='dialogue.show'||step.action==='dialogue.choose')&&typeof step.text==='string')out.push(step.text);
     for(const v of Object.values(step))if(v&&typeof v==='object')walk(v);
   };
   walk([...steps]);

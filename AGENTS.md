@@ -35,6 +35,30 @@ Todo personagem criado ou editado por uma IA precisa sair com `profile` preenchi
 - `favorite`, `liked` e `disliked`: ids que existem em `economy.items`.
 Cada personagem é excêntrico e diferente dos outros (rabugento, lunático, animado…): não repetir personalidade, manias, favorito nem o que menos gosta. Catálogo e gostos: `Projects/island-demo/docs/CATALOGO.md`.
 
+## Diálogos dos moradores: catálogo de situações (regra obrigatória, 31/12/2026)
+Todo jogo com moradores que falam tem um catálogo único de situações
+(`docs/dialogos/catalogo.json`, lido por `packages/core/dialogue-catalog.ts` e por
+`npm run dialogues`). Nenhum texto mora no catálogo: cada situação aponta, em `source`, onde as
+falas estão no projeto. Antes de escrever fala, ler o catálogo e o relatório de cobertura.
+- **Morador novo:** consultar o catálogo central, preencher todas as situações obrigatórias de
+  `requires: all` (e as de perfil que a ficha dele pedir) e acrescentar falas próprias — as
+  conversas soltas, as perguntas, o jeito dele. Preencher é reagir à mesma situação com texto
+  dele, nunca copiar o texto de outro morador. Morador novo sem o mínimo do catálogo não está
+  pronto, mesmo que a fala comum o cubra.
+- **Funcionalidade nova que faz alguém falar:** cadastrar a situação no catálogo (id permanente,
+  gatilho, condições, mínimo, quem deve, caras, repetição, variáveis, estado) e atualizar todos os
+  moradores aplicáveis na mesma entrega. Situação sem fala de quem precisa é lacuna declarada no
+  relatório, não surpresa.
+- **Alterar ou remover situação:** atualizar as referências e o texto dos documentos donos; não
+  deixar conteúdo legado (árvore, fala de rotina, receita) que nenhuma situação reivindica. O
+  validador acusa fala órfã e fala sem gatilho.
+- **Ninguém está pronto com lacuna obrigatória.** `state: implemented` só vale com o mínimo
+  preenchido para todos os moradores aplicáveis; o validador mede e contradiz o contrário.
+- **Fala comum é rede de proteção**, nunca cobertura: o relatório continua mostrando a falta de
+  cada morador.
+- O estado real vem de `npm run dialogues -- check <projeto> --write <relatório.md>`; criado,
+  escrito, aprovado, integrado e testado continuam sendo coisas diferentes.
+
 ### Conjunto completo de sprites de moradores (regra do criador, 30/12/2026)
 Ao receber um pedido para criar um morador novo, entregar automaticamente todo o conjunto visual já existente nos moradores de referência do jogo, sem exigir pedidos separados. Conferir os PNGs/atlas e o catálogo `Projects/<id>/docs/ASSETS.md` antes de gerar. Para island-demo o conjunto mínimo inclui retrato, caminhada/parado em quatro direções, trabalho (golpe, mão vazia para ferramenta sobreposta), coleta (abaixar/levantar), dormir, comer, acenar/comemorar, sentar e tristeza/cansaço; incluir também as poses auxiliares adotadas no catálogo vigente. Entregar também retratos de diálogo em grade 3×3: neutro, feliz, eufórico, triste, irritado, preocupado, surpreso, cansado e pensativo; mesmos enquadramento, roupa e identidade do retrato-base. Preservar proporção, escala, paleta, roupa, pivô, transparência e anatomia da espécie. Trabalho, coleta, carregar, acenar e caminhada cansada devem ter poses/animações para baixo, esquerda, direita e cima, sem presumir espelhamento de visuais assimétricos. Ferramentas, itens, pratos e efeitos como Zzz são camadas reutilizáveis, não cópias para cada combinação. Arte nova só é integrada depois de validação visual e técnica e aprovação; atualizar o inventário de assets e não declarar animações integradas/testadas se apenas o PNG existir.
 

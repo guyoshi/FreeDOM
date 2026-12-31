@@ -50,3 +50,52 @@ resident is named correctly and no line names a resident who is not there
 Choice effects are enumerated data, never parsed from text. Separating texts
 into per-language files keyed by stable ids is a future migration; until it
 exists, ids stay stable and effects stay language-independent.
+
+## Situation catalogue (the single source)
+
+`packages/core/dialogue-catalog.ts` and `npm run dialogues` keep the list of
+everything that makes a resident speak — one place to see the trigger, the
+conditions, the minimum, who owes it, the faces, the repeat rule, the allowed
+variables and the real state of each situation.
+
+- **The catalogue is game data**, a JSON beside the project
+  (`docs/dialogos/catalogo.json` in island-demo). It holds no text: each
+  situation says, in `source`, where its lines live (a `daily.talks` kind or
+  stage, a routine slot, the present, the heart gift, the arrival greeting,
+  the new-house recipe, a scene).
+- **Coverage is measured, not written.** Lines are counted in the project for
+  every resident, so the matrix is the truth of today.
+- **`inGame`** says whether the game already fires that trigger. Lines that
+  exist without a trigger, and triggers with no lines, are named as problems.
+- **A common line is a fallback, never coverage.** A `talk` tree with no `who`
+  keeps the island from going silent, and still leaves a hole in the report
+  for whoever has no line of their own.
+- **`state` is declared and checked**: `implemented`, `partial` or `planned`.
+  When the texts disagree with the declaration, the report says so, so nobody
+  marks a resident as finished while a mandatory situation is empty.
+- **The other way round too**: a conversation tree, a routine slot, a present
+  or a recipe with lines that no situation claims is reported as an orphan;
+  a recipe nobody opens is reported as lines without a trigger.
+
+Commands:
+
+```
+npm run dialogues -- check <project.json> [catalogo.json] [--write report.md] [--strict]
+npm run dialogues -- keys  <project.json> <base.json>    # every text by a stable key
+npm run dialogues -- diff  <base.json> <outro.json>      # another language against the base
+```
+
+`renderDialogueReport` turns the coverage into a Markdown page: the situations,
+the matrix resident × situation, the open gaps and the problems by kind. The
+validator never invents behaviour: it only reads what the project already has.
+
+### Keys for other languages
+
+`dialogueKeys` gives every text a stable key derived from its id, never from its
+position in a translated file: `talk.<id>.ask`, `talk.<id>.answer.<n>.text`,
+`talk.<id>.answer.<n>.reply.<m>`, `routine.<who>.<slot>.<n>`,
+`routine.<who>.mood.<key>`, `present.<who>.<n>`, `heart.<who>`,
+`greeting.<who>.<n>`, `house.<who>.<n>`. `compareTexts` checks a translation
+against the base: same keys, same placeholders. The texts stay where they are
+until a language is really approved; the keys only make that migration
+mechanical instead of a rewrite.
