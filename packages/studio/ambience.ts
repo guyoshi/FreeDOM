@@ -2,7 +2,7 @@
  *  its target, so day turns into night as a crossfade, and the music follows the same clock. */
 import {loadAudioPrefs} from '../core/audio-prefs.ts';
 import type {Soundscape} from '../core/soundscape.ts';
-import {fadeGain,setMusicLevel} from './game-music.ts';
+import {fadeGain,setMusicLevel,setMusicMuffle} from './game-music.ts';
 import {routeMuffled,setMuffle} from './muffled-audio.ts';
 
 const LOOPS={crickets:{src:'audio/amb/grilos.ogg',volume:.7},nature:{src:'audio/amb/floresta-dia.ogg',volume:.32},sea:{src:'audio/amb/mar.ogg',volume:.5},river:{src:'audio/amb/rio.ogg',volume:.45},fire:{src:'audio/amb/fogueira.ogg',volume:.55},waterfall:{src:'audio/amb/cachoeira.ogg',volume:.65}} as const;
@@ -27,7 +27,7 @@ export function createAmbience(){
       muffled=first?muffle:move(muffled,muffle,seconds*2);
       // A game that opens at night starts at night, without playing the day first.
       music=first?target.music:move(music,target.music,seconds/NIGHTFALL);
-      setMusicLevel(music*muffled);
+      setMusicLevel(music*muffled);setMusicMuffle(muffled);
       const prefs=loadAudioPrefs(localStorage);
       for(const id of Object.keys(LOOPS) as Loop[]){
         level[id]=first?target[id]:move(level[id],target[id],seconds/(id==='crickets'||id==='nature'?NIGHTFALL:NEARBY));
@@ -46,6 +46,6 @@ export function createAmbience(){
       }
       first=false;
     },
-    stop(){hush();setMusicLevel(1);setMuffle(1);}
+    stop(){hush();setMusicLevel(1);setMusicMuffle(1);setMuffle(1);}
   };
 }

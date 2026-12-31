@@ -92,7 +92,7 @@ export const heatSunHour=(hour:number,rules?:HeatRules|false)=>rules!==false&&ho
 export function heatFishing(hour:number,heat:boolean){return !heat?{chance:0,wait:1}:hour>=5&&hour<9||hour>=17&&hour<20?{chance:.05,wait:.9}:hour>=10&&hour<17?{chance:-.10,wait:1.2}:{chance:0,wait:1};}
 
 /** Shooting-star shower (chuva de estrelas): a rare clear night when stars fall across the sky. */
-export type MeteorRules={/** Percent chance per night that it happens. Default 6 (about four a year). */ chance?:number;/** First day a shower may happen. */ from?:number;/** Fewest residents the island must have; the player does not count. Default 3. */ minResidents?:number};
+export type MeteorRules={/** Percent chance per night that it happens. Default 6 (about four a year). */ chance?:number;/** First day a shower may happen. */ from?:number;/** Fewest residents the island must have; the player does not count. Default 3. */ minResidents?:number;/** Key in settings.musicLibrary: the shower's own track, played once per night with no loop. Absent: no event music. */ music?:string};
 export const METEOR_DEFAULTS={chance:6,minResidents:3} as const;
 /** The shower palette, in uneven shares so the sky never reads as a flat rainbow. White leads. */
 export const METEOR_COLORS=[{color:'#ffffff',weight:34},{color:'#bfe0ff',weight:20},{color:'#ffe08a',weight:18},{color:'#ffb3d1',weight:11},{color:'#c9a8ff',weight:9},{color:'#9ff3dd',weight:8}] as const;

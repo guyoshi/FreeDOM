@@ -28,7 +28,7 @@ import {GATHER_KINDS,gatherKind,around} from '../core/gather.ts';
 import type {CookBook,OrderOption} from '../runtime-phaser/game-hud.ts';
 import {createCursors} from '../runtime-phaser/cursors.ts';
 import {createPadCursor} from '../runtime-phaser/pad-cursor.ts';
-import {playMusic,stopMusic} from './game-music.ts';
+import {playMusic,stopMusic,updateEventMusic,stopEventMusic} from './game-music.ts';
 import {rumble} from '../runtime-phaser/rumble.ts';
 import {TASTE_REACTION} from '../core/social.ts';
 import {PURSE_LABELS} from '../core/pockets.ts';
@@ -92,7 +92,7 @@ import {nightAmount,soundscape} from '../core/soundscape.ts';
 import {waterfallBase,waterfallLevel} from '../core/waterfall.ts';
 import {systemsOn} from './systems-view.ts';
 import {controlsOf} from '../core/input.ts';
-import {musicForMap,musicForTitle,projectSettings} from '../core/model.ts';
+import {musicForMap,musicForMeteors,musicForTitle,projectSettings} from '../core/model.ts';
 import {uiOf} from '../core/ui.ts';
 import {renderScreen} from '../runtime-phaser/ui.ts';
 import type {ButtonAction} from '../runtime-phaser/ui.ts';
@@ -155,7 +155,7 @@ const ensureSlots=()=>{
 export const whenBooted=()=>bootDone??Promise.resolve();
 export const isPaused=()=>paused;
 export function setPaused(value:boolean){timePaused=value;paused=timePaused||menuPaused;applyPause?.(paused);}
-export function stopSimulation(){saveScreen?.dispose();saveScreen=undefined;saveToast?.dispose();saveToast=undefined;autosave?.dispose();autosave=undefined;titleScreen?.dispose();titleScreen=undefined;titleShowing=false;bootToken++;booting=false;bootScreen?.hide(true);bootScreen=undefined;stopIntroRain?.(true);stopIntroRain=undefined;listeners?.abort();listeners=undefined;clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;stopStorm?.();stopStorm=undefined;applyPause=undefined;hud?.dispose();hud=undefined;stopMusic();}
+export function stopSimulation(){saveScreen?.dispose();saveScreen=undefined;saveToast?.dispose();saveToast=undefined;autosave?.dispose();autosave=undefined;titleScreen?.dispose();titleScreen=undefined;titleShowing=false;bootToken++;booting=false;bootScreen?.hide(true);bootScreen=undefined;stopIntroRain?.(true);stopIntroRain=undefined;listeners?.abort();listeners=undefined;clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;stopStorm?.();stopStorm=undefined;applyPause=undefined;hud?.dispose();hud=undefined;stopMusic();stopEventMusic();}
 export function simView(app:App):Node[]{
   stopSimulation();
   SAVE=app.player?'freedom:play:'+history.current.project.id:'freedom:studio:game:v1';
@@ -729,6 +729,10 @@ export function simView(app:App):Node[]{
     screenStage?.grade(prefs.motion&&prefs.weather!=='reduced'?look:{...look,shimmer:0},prefs.quality!=='leve');
     listen(now);
     // From the fade out on, the crossing goes silent: no sea, no storm leaking into the camp.
+    /* The shower's own track breaks the night silence on purpose, once per night;
+       the night key belongs to the evening the night began, so midnight never replays it. */
+    const dawn=rules?.dawn??6,nightDay=g.hour<dawn?g.day-1:g.day;
+    updateEventMusic(musicForMeteors(doc.project),!titleUp&&!intro&&!booting&&g.meteorShower,doc.project.id+':'+nightDay,booting||paused&&!menuPaused);
     ambience.update(seconds,crossing?{music:0,crickets:0,nature:0,sea:intro!.ms>=INTRO.dim?0:.6,river:0,fire:0,waterfall:0}:soundscape(night,g.weather!=='clear',near,inside),booting||paused&&!menuPaused,menuPaused?.28:1,menuPaused&&inside?.12:menuPaused?.25:inside?.18:1);
   };
   const glyphs:Record<string,string>={'need:food':'🍔','need:tired':'💤','need:angry':'💢','need:bag':'🎒'};

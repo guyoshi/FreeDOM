@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fadeGain,playMusic,stopMusic} from '../packages/studio/game-music.ts';
+import {fadeGain,playMusic,stopMusic,eventMusicGain,updateEventMusic,stopEventMusic,setMusicLevel} from '../packages/studio/game-music.ts';
 
 test('crossfade: sobe no começo, desce no fim e mantém a potência',()=>{
   assert.equal(fadeGain(0,120,4),0);
@@ -49,4 +49,46 @@ test('biblioteca de música: mapa escolhe a faixa, sem escolha vale a do projeto
   assert.equal(musicForTitle(titled,'ilha')?.volume,.25);
   assert.equal(musicForTitle(titled,'ilha')?.crossfadeMs,3000);
   assert.equal(musicForMap(titled,'ilha')?.src,'audio/musica/brisa.ogg','a faixa do título não vaza pro jogo');
+});
+
+test('música de evento: fade-in suave, fade-out longo no fim, sem loop',()=>{
+  assert.equal(eventMusicGain(0,122),0);
+  assert.ok(eventMusicGain(2,122)>0.6&&eventMusicGain(2,122)<0.8,'subindo aos 2s');
+  assert.equal(eventMusicGain(60,122),1);
+  assert.ok(eventMusicGain(117,122)>0.6&&eventMusicGain(117,122)<0.8,'descendo a 5s do fim');
+  assert.equal(eventMusicGain(122,122),0);
+});
+test('chuva de estrelas: toca uma vez por noite, fura o silêncio, pausa junto e sai sem cortar',t=>{
+  t.mock.timers.enable({apis:['setInterval','setTimeout']});
+  const made:Fake[]=[];
+  class Fake{duration=122;currentTime=0;volume=1;paused=true;ended=false;loop=true;constructor(){made.push(this);}play(){this.paused=false;return Promise.resolve();}pause(){this.paused=true;}}
+  Object.assign(globalThis,{Audio:Fake,localStorage:{getItem:()=>null}});
+  const track={src:'audio/musica/chuva-estrelas.ogg',volume:.3,crossfadeMs:0};
+  setMusicLevel(0); // noite: música normal desligada, a do evento toca mesmo assim
+  updateEventMusic(track,true,'ilha:10');assert.equal(made.length,1);assert.equal(made[0].loop,false);
+  t.mock.timers.tick(100);assert.equal(made[0].paused,false);
+  made[0].currentTime=60;t.mock.timers.tick(100);assert.equal(made[0].volume,.3);
+  // Pausa do tempo pausa a faixa; continuar retoma.
+  updateEventMusic(track,true,'ilha:10',true);t.mock.timers.tick(100);assert.equal(made[0].paused,true);
+  updateEventMusic(track,true,'ilha:10');t.mock.timers.tick(100);assert.equal(made[0].paused,false);
+  // Céu fechou: sai com fade lento, sem cortar, e não volta na mesma noite.
+  updateEventMusic(track,false,'ilha:10');t.mock.timers.tick(4000);
+  assert.ok(made[0].volume>0&&made[0].volume<.3,'no meio do fade de saída');
+  t.mock.timers.tick(5000);assert.equal(made[0].paused,true,'parou depois do fade');
+  updateEventMusic(track,true,'ilha:10');t.mock.timers.tick(1000);assert.equal(made.length,1,'não repete na mesma noite');
+  // Noite seguinte pode tocar de novo; sem faixa configurada, nada acontece.
+  updateEventMusic(undefined,true,'ilha:11');assert.equal(made.length,1);
+  updateEventMusic(track,true,'ilha:11');assert.equal(made.length,2);
+  made[1].ended=true;t.mock.timers.tick(100);assert.equal(made[1].paused,true);
+  stopEventMusic();setMusicLevel(1);
+});
+test('biblioteca: meteors.music escolhe a faixa da chuva de estrelas',async()=>{
+  const {musicForMeteors,projectSettingsSchema}=await import('../packages/core/model.ts');
+  const base={musicLibrary:{'chuva-estrelas':{src:'audio/musica/chuva-estrelas.ogg',volume:.3,crossfadeMs:0}}};
+  const withMusic=projectSettingsSchema.parse({...base,sky:{weather:{periodHours:3,day:{rain:18,storm:7},night:{rain:20,storm:10},meteors:{music:'chuva-estrelas'}}}});
+  assert.equal(musicForMeteors({settings:withMusic})?.src,'audio/musica/chuva-estrelas.ogg');
+  const without=projectSettingsSchema.parse(base);
+  assert.equal(musicForMeteors({settings:without}),undefined,'sem music configurado nada muda');
+  const off=projectSettingsSchema.parse({...base,sky:{weather:{periodHours:3,day:{rain:18,storm:7},night:{rain:20,storm:10},meteors:false}}});
+  assert.equal(musicForMeteors({settings:off}),undefined);
 });

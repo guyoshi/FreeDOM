@@ -164,7 +164,7 @@ export const projectSettingsSchema=z.strictObject({
           Absent or empty: weather ignores the season, exactly as before. No season has weather of its own yet. */
       heat:z.union([z.literal(false),z.strictObject({seasons:z.array(identifier).max(12).optional(),peakChance:z.number().min(0).max(100).optional(),edgeChance:z.number().min(0).max(100).optional(),minDays:z.number().int().min(1).max(14).optional(),maxDays:z.number().int().min(1).max(14).optional(),gapDays:z.number().int().min(0).max(60).optional(),maxPerSeason:z.number().int().min(0).max(12).optional(),fromHour:z.number().min(0).max(24).optional(),toHour:z.number().min(0).max(24).optional()})]).optional(),
       /** Shooting-star night (chuva de estrelas): rare clear nights, only after enough residents. */
-      meteors:z.union([z.literal(false),z.strictObject({chance:z.number().min(0).max(100).optional(),from:z.number().int().min(1).max(1000).optional(),minResidents:z.number().int().min(0).max(64).optional()})]).optional(),
+      meteors:z.union([z.literal(false),z.strictObject({chance:z.number().min(0).max(100).optional(),from:z.number().int().min(1).max(1000).optional(),minResidents:z.number().int().min(0).max(64).optional(),/** Key in settings.musicLibrary for the shower's one-play track. */ music:identifier.optional()})]).optional(),
       seasons:z.record(identifier,z.strictObject({day:z.strictObject({rain:z.number().min(0).max(100).optional(),storm:z.number().min(0).max(100).optional(),cloudy:z.number().min(0).max(100).optional()}).optional(),night:z.strictObject({rain:z.number().min(0).max(100).optional(),storm:z.number().min(0).max(100).optional(),cloudy:z.number().min(0).max(100).optional()}).optional()})).optional()}).optional()}).optional(),
   music:musicTrackSchema.optional(),
   /** Named tracks a map can choose with scene.music; unused tracks simply wait in the library. */
@@ -216,6 +216,8 @@ export type ProjectMetadata=z.infer<typeof projectMetadataSchema>;
 export type MusicTrack=z.infer<typeof musicTrackSchema>;
 /** The track for a map: its library choice, else the project background music. */
 export const musicForMap=(project:{settings?:ProjectSettings;scene:Scene;maps?:Scene[]},mapId:string):MusicTrack|undefined=>{const scene=[project.scene,...project.maps??[]].find(m=>m.id===mapId);return (scene?.music?project.settings?.musicLibrary?.[scene.music]:undefined)??project.settings?.music;};
+/** The shooting-star shower's own track, when the project names one in the library. */
+export const musicForMeteors=(project:{settings?:ProjectSettings}):MusicTrack|undefined=>{const meteors=project.settings?.sky?.weather?.meteors;return meteors&&meteors.music?project.settings?.musicLibrary?.[meteors.music]:undefined;};
 /** The track for the title screen: its own, else the starting map's music. */
 export const musicForTitle=(project:{settings?:ProjectSettings;scene:Scene;maps?:Scene[]},mapId:string):MusicTrack|undefined=>project.settings?.title?.music??musicForMap(project,mapId);
 export const projectSettings=(project:{settings?:ProjectSettings}):ProjectSettings=>projectSettingsSchema.parse(project.settings??{});

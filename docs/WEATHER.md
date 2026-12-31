@@ -175,7 +175,13 @@ O jogo configura em `settings.sky.weather.meteors` (`false` desliga; ausente usa
 
 - `chance`: chance em % por noite (padrão 6, cerca de quatro por ano);
 - `from`: primeiro dia em que pode acontecer;
-- `minResidents`: mínimo de moradores na ilha, sem contar o jogador (padrão 3).
+- `minResidents`: mínimo de moradores na ilha, sem contar o jogador (padrão 3);
+- `music`: chave de `settings.musicLibrary` com a faixa do evento. Ao começar a chuva ela entra
+  suave (fade-in de ~4 s), toca até o fim **sem loop**, com fade-out lento nos últimos ~10 s, e
+  não repete na mesma noite. Ela fura o silêncio da noite de propósito (a música normal continua
+  desligada até de manhã, com os grilos). Se o céu fechar ou amanhecer antes do fim, ela sai com
+  fade lento, sem cortar. Sem `music`, nada muda. Volume segue Configurações → Música e a pausa
+  do tempo pausa a faixa junto.
 
 A chuva só aparece em **céu limpo e à noite**; chuva, nuvem ou dia cancelam. O jogo expõe `game.meteorShower`.
 

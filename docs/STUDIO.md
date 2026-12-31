@@ -284,7 +284,7 @@ Construída em Construir → Produção (4 madeiras + 3 pedras), não é item de
 
 ## Música de fundo
 
-`settings.music` no projeto: arquivo em `Projects/<id>/media/audio` (ou em `public/audio`, se for da biblioteca do motor), volume e `crossfadeMs`. `crossfadeMs: 0` repete direto, sem sobrepor passadas. Faixas extras ficam em `settings.musicLibrary` por nome; um mapa escolhe a sua com `scene.music` igual à chave da biblioteca, e sem escolha vale `settings.music`. Repete no TESTAR e no Play; o volume segue Configurações → Música.
+`settings.music` no projeto: arquivo em `Projects/<id>/media/audio` (ou em `public/audio`, se for da biblioteca do motor), volume e `crossfadeMs`. `crossfadeMs: 0` repete direto, sem sobrepor passadas. Faixas extras ficam em `settings.musicLibrary` por nome; um mapa escolhe a sua com `scene.music` igual à chave da biblioteca, e sem escolha vale `settings.music`. Uma faixa da biblioteca também pode ser a música de um evento: `settings.sky.weather.meteors.music` toca uma vez por noite de chuva de estrelas, sem loop (ver `docs/WEATHER.md`). Repete no TESTAR e no Play; o volume segue Configurações → Música.
 
 ## Menu Construir
 
