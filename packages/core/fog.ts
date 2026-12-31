@@ -46,13 +46,24 @@ export function fogFronts(grids:readonly FogGrid[],w:number,h:number):number[]{
   for(let x=0;x<w;x++){let y=0;while(y<h&&grids.some(g=>inFog(g,x,y)))y++;top.push(y);}
   return top;
 }
-/** How far north the camera may look, in tiles: its top edge stops two tiles into the fog front,
+/** Tiles of closed fog the camera may look into: enough of a band at the top of the screen
+ *  for the fog itself to be seen, not only the trees standing in front of it. */
+export const FOG_CAMERA_TILES=5;
+/** How far north the camera may look, in tiles: its top edge stops a little way into the fog front,
  *  taking every column on screen into account, not only the one in the middle. A closed area
  *  beside an open one still holds the camera back while it is in sight. */
 export function fogCameraTop(fronts:readonly number[],centreX:number,viewTiles:number):number{
   const from=Math.max(0,Math.floor(centreX-viewTiles/2)),to=Math.min(fronts.length-1,Math.ceil(centreX+viewTiles/2));
   let front=0;for(let x=from;x<=to;x++)front=Math.max(front,fronts[x]??0);
-  return front-2;
+  return front-FOG_CAMERA_TILES;
+}
+/** A tree standing right at the fog's edge, rooted in the open with its canopy reaching in:
+ *  the row where its drawing splits, so the lower part stays under the fog that billows out
+ *  over its base while the canopy rises over the fog. Trees farther from the edge, rooted
+ *  inside it, or too short to reach it are not split. */
+export function fogCanopySplit(fronts:readonly number[],x:number,rootY:number,topY:number){
+  const front=fronts[x]??0;
+  return front>0&&rootY>=front&&rootY-front<=1&&topY<front?front:undefined;
 }
 /** Closer than `reach` tiles to the fog, or in it. */
 export function nearFog(grid:FogGrid,x:number,y:number,reach:number){

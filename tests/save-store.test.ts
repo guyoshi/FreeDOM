@@ -100,3 +100,59 @@ test('without IndexedDB the store falls back to localStorage and keeps saving',a
   const opened=await openSaveStore(storage);
   assert.equal(opened.kind,'localstorage');
 });
+
+/* An IndexedDB that never answers: the open request just sits there,
+   which used to leave Novo jogo waiting forever with no window. */
+const hangingFactory=()=>{
+  const request:any={result:undefined,error:null};
+  return {request,factory:{open:()=>request} as unknown as IDBFactory};
+};
+
+test('an IndexedDB that never opens rejects at the deadline instead of hanging',async()=>{
+  const {request,factory}=hangingFactory();
+  await assert.rejects(indexedDbAdapter(factory,20),/demorou para abrir/);
+  /* Answering after the deadline closes the late connection: the
+     fallback already owns the saves, nothing holds the database. */
+  let closed=false;
+  request.result={objectStoreNames:{contains:()=>true},close:()=>{closed=true;}};
+  request.onsuccess();
+  assert.equal(closed,true,'late open closed itself');
+});
+
+test('a silent IndexedDB falls back to localStorage and keeps saving',async()=>{
+  const {factory}=hangingFactory();
+  const storage=syncStorage();
+  const store=await openSaveStore(storage,{factory,timeoutMs:20});
+  assert.equal(store.kind,'localstorage','deadline fell back instead of hanging');
+  await store.put('k','{"n":1}',{json:true});
+  await store.put('k','{"n":2}',{json:true});
+  assert.equal((await store.get('k',{json:true}))?.value,'{"n":2}');
+  assert.ok(storage.data.has('k:backup1'),'rotation runs on the fallback too');
+});
+
+test('an IndexedDB that answers in time is used as before, saves intact',async()=>{
+  const data=new Map<string,string>();
+  const db:any={objectStoreNames:{contains:()=>true},close:()=>{},
+    transaction:()=>{
+      const tx:any={};
+      tx.objectStore=()=>({
+        get:(key:string)=>{const req:any={result:undefined};
+          queueMicrotask(()=>{req.result=data.get(key);req.onsuccess?.();
+            queueMicrotask(()=>tx.oncomplete?.());});return req;},
+        put:(value:string,key:string)=>{const req:any={result:key};
+          queueMicrotask(()=>{data.set(key,value);req.onsuccess?.();
+            queueMicrotask(()=>tx.oncomplete?.());});return req;},
+        delete:(key:string)=>{const req:any={result:undefined};
+          queueMicrotask(()=>{data.delete(key);req.onsuccess?.();
+            queueMicrotask(()=>tx.oncomplete?.());});return req;}});
+      return tx;
+    }};
+  const factory={open:()=>{const request:any={result:db,error:null};
+    queueMicrotask(()=>request.onsuccess?.());return request;}} as unknown as IDBFactory;
+  const store=await openSaveStore(syncStorage(),{factory,timeoutMs:1000});
+  assert.equal(store.kind,'indexeddb','fast IndexedDB wins over the fallback');
+  await store.put('k','{"n":1}',{json:true});
+  await store.put('k','{"n":2}',{json:true});
+  assert.equal((await store.get('k',{json:true}))?.value,'{"n":2}');
+  assert.ok(data.has('k:backup1'),'invisible backups rotate in IndexedDB');
+});

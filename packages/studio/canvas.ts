@@ -13,6 +13,7 @@ import type {Character,Motion} from '../core/characters.ts';
 import type {Tileset} from '../core/tileset.ts';
 import {propFrame,propDrawBounds} from '../core/tileset-pack.ts';
 import {isWaterRef,waterline,tideNow,tidePeriodMs} from '../core/wet-sand.ts';
+import {fogCanopySplit} from '../core/fog.ts';
 import {drawGround} from '../runtime-phaser/pack-ground.ts';
 import {groundView,drawGroundFar,groundFarLayer,warmGround,groundPendingBusy} from '../runtime-phaser/ground-cache.ts';
 export {groundPendingBusy};
@@ -27,7 +28,7 @@ import {useGameItems} from '../core/fish-sprite.ts';
 import {lampFlicker,ambientDarkness,duskSilhouette,duskSpriteShade} from '../core/lighting.ts';
 import {floatBob} from '../core/float-bob.ts';
 import {OcclusionFade,isTreeProp,pointInBounds,occluderTarget} from '../core/occlusion-fade.ts';
-import type {WorldDraw,WorldItem,Band} from '../runtime-phaser/world-items.ts';
+import {propBand,type WorldDraw,type WorldItem,type Band} from '../runtime-phaser/world-items.ts';
 /** O andar suave da transparência de carimbos e construções, entre desenhos. */
 const occlusionFade=new OcclusionFade();
 /** Alguma transparência ainda andando: quem pula desenho de cena igual redesenha até assentar. */
@@ -143,7 +144,7 @@ function bitten(food:{icon?:string;image?:string},bites:number){
   meals.set(id!,out);return out;
 }
 export type DrawOptions={/** The scene never changes (the title diorama): props are indexed by
- *  chunk once instead of scanned whole on every frame. */indexed?:boolean;/** The Phaser screen: what stands on the map is listed here instead of painted. */ world?:WorldDraw;/** The character the player is holding, marked on the ground. */ held?:string;/** Strength of the wind, 0 calm. Set by the game only: without it boats sit still. */ wind?:number;/** Where the sun throws the shadows. */ sun?:{dx:number;length:number;alpha:number};/** False when names, balloons and bars over heads are drawn elsewhere. */ overheads?:boolean;/** Loose pictures standing on the ground (w,h in cells; centred on x,y). */ extras?:{image:string;x:number;y:number;w:number;h:number}[];/** Residents' houses, with their choices. */ houses?:{x:number;y:number;house:import('../core/houses.ts').House;/** 0 closed, 1 half, 2 open. */door?:number}[];fruits?:ReturnType<import('../core/orchard.ts').Orchard['visuals']>;/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:Zone[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string;/** Draw only this part of the map: cells, and canvas pixels per map pixel. */ view?:View;/** Light and on-screen labels on their own canvases, stacked by the page (the GPU blends them). */ layers?:{light:HTMLCanvasElement;top:HTMLCanvasElement;ground?:HTMLCanvasElement};/** Zoomed far out: flat ground, no small scenery, no labels. */ far?:boolean;/** false: night without the pools of light. */ lamps?:boolean;/** Lamp strength 0..1 across dusk/dawn; lamps fade, never switch. */ lampLevel?:number;/** Rare faulty-lamp blink; off with reduced motion. */ lampBlink?:boolean;/** Where the mouse is, in cells: a tree under it fades so whoever is behind shows (and can be clicked). */pointer?:{x:number;y:number};/** Shared wind (docs/WIND.md): direction (x along the width, -1..1), strength 0..1, and optionally how far grass and trees lean, answered by their material profiles. */windVector?:{x:number;y:number;speed:number;lean?:number;treeLean?:number;sway?:number};/** Full moon: brighter, bluer moonlight over the map. */fullMoon?:boolean};
+ *  chunk once instead of scanned whole on every frame. */indexed?:boolean;/** The Phaser screen: what stands on the map is listed here instead of painted. */ world?:WorldDraw;/** The character the player is holding, marked on the ground. */ held?:string;/** Strength of the wind, 0 calm. Set by the game only: without it boats sit still. */ wind?:number;/** Where the sun throws the shadows. */ sun?:{dx:number;length:number;alpha:number};/** False when names, balloons and bars over heads are drawn elsewhere. */ overheads?:boolean;/** Loose pictures standing on the ground (w,h in cells; centred on x,y). */ extras?:{image:string;x:number;y:number;w:number;h:number}[];/** Residents' houses, with their choices. */ houses?:{x:number;y:number;house:import('../core/houses.ts').House;/** 0 closed, 1 half, 2 open. */door?:number}[];fruits?:ReturnType<import('../core/orchard.ts').Orchard['visuals']>;/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:Zone[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string;/** Draw only this part of the map: cells, and canvas pixels per map pixel. */ view?:View;/** Light and on-screen labels on their own canvases, stacked by the page (the GPU blends them). */ layers?:{light:HTMLCanvasElement;top:HTMLCanvasElement;ground?:HTMLCanvasElement};/** Zoomed far out: flat ground, no small scenery, no labels. */ far?:boolean;/** false: night without the pools of light. */ lamps?:boolean;/** Lamp strength 0..1 across dusk/dawn; lamps fade, never switch. */ lampLevel?:number;/** Rare faulty-lamp blink; off with reduced motion. */ lampBlink?:boolean;/** Where the mouse is, in cells: a tree under it fades so whoever is behind shows (and can be clicked). */pointer?:{x:number;y:number};/** Shared wind (docs/WIND.md): direction (x along the width, -1..1), strength 0..1, and optionally how far grass and trees lean, answered by their material profiles. */windVector?:{x:number;y:number;speed:number;lean?:number;treeLean?:number;sway?:number};/** Full moon: brighter, bluer moonlight over the map. */fullMoon?:boolean;/** Southern edge of the closed fog per column (core/fog.ts): a tree right at the edge is listed in two halves, base under the fog and canopy over it. */fogFronts?:readonly number[]};
 /** Paints one piece of ground around the view ahead of the camera. */
 /** `dir`: para onde a câmera está indo; o aquecimento pinta esse lado primeiro. */
 export function warmScene(project:Project,s:Scene,view:View,dir={x:0,y:0}){
@@ -160,6 +161,8 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   const seen=(x:number,y:number,margin=6)=>!view||x>view.x-margin&&x<view.x+view.w+margin&&y>view.y-margin&&y<view.y+view.h+margin;
   const sets=new Map((project.tilesets??[]).map(x=>[x.id,x]));
   const over:(()=>void)[]=[];
+  /* Hanging art (a hive in a canopy) paints after every canopy: always facing the player. */
+  const hanging:(()=>void)[]=[];
   const floor=options.layers?.ground,world=options.world,listed=!!world&&!!floor&&!!view&&!options.far;
   /* Sunset silhouette on this canvas: standing sprites fall almost to
      black while the ground only takes the red ambient. The Phaser screen
@@ -251,7 +254,9 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       const rides=def.float&&options.wind!==undefined,bob=rides?Math.sin(now/700+p.x*1.7)*(.035+options.wind!*.05)*t:0;
       if(rides)bend+=Math.sin(now/940+p.y)*(.012+options.wind!*.025);
       const turned=bend?{angle:bend,pivot:[(left+dw/2)*t,(p.y+(rides?.5:1))*t] as const}:{};
-      const key='p:'+p.id+'@'+p.x+','+p.y+','+(p.dx??0)+','+(p.dy??0),band:Band=def.ground?'flat':def.over||p.dy!==undefined?'over':'standing',depth=(p.y+(p.dy??0)+1)*t;
+      /* Depth is the anchor cell, not the lifted picture: a hive hangs in front
+         of its canopy (its own band), ordered among hives by the tree it hangs from. */
+      const key='p:'+p.id+'@'+p.x+','+p.y+','+(p.dx??0)+','+(p.dy??0),band:Band=propBand(def,p),depth=(p.y+1)*t;
       // A tree rooted outside the fog keeps its canopy over it; rooted inside, the fog hides it.
       const canopy=tree;
       // Tall things throw a soft shadow that turns with the sun; its reach follows the height of the
@@ -265,8 +270,19 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       }
       // Warm light of a fire close by touches the small things beside it; trees keep their own silhouette.
       const warm=band==='standing'&&!tree?byFire(p.x,p.y):0;
-      list(band,depth,{key,x:left*t,y:top*t+bob,w:dw*t,h:dh*t,picture:img,crop:[(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts],alpha:nightImg?alpha*(1-lit):alpha,...canopy?{canopy,dusk:'canopy' as const}:band==='standing'?{dusk:'body' as const}:{},...turned,...warm>0?{warmth:warm}:{}});
-      if(nightDef&&nightImg&&lit>.01)list(band,depth+.0005,{key:key+':night',x:left*t,y:top*t+bob,w:dw*t,h:dh*t,picture:nightImg,crop:[(nightDef.x+propFrame(nightDef,now)*nightDef.w)*ts,nightDef.y*ts,nightDef.w*ts,nightDef.h*ts],alpha:alpha*lit,...turned});
+      /* A tree right at the fog's edge is listed in two halves at the front row: the base
+         stays in the standing band, under the fog billowing out over it, and only the canopy
+         half carries the canopy flag that lifts it over the fog. Same pivot, so the wind
+         bends both halves as one tree. */
+      const split=tree&&options.fogFronts?fogCanopySplit(options.fogFronts,p.x,p.y+(p.dy??0),top):undefined;
+      const emit=(suffix:string,picture:HTMLImageElement,crop:readonly [number,number,number,number],alpha:number,depthOff:number,extra:Partial<WorldItem>={})=>{
+        if(split===undefined){list(band,depth+depthOff,{key:key+suffix,x:left*t,y:top*t+bob,w:dw*t,h:dh*t,picture,crop:[...crop],alpha,...extra,...turned});return;}
+        const frac=(split-top)/dh,sy=Math.max(1,Math.min(crop[3]-1,Math.round(crop[3]*frac))),uh=dh*t*frac;
+        list(band,depth+depthOff,{key:key+suffix+':base',x:left*t,y:top*t+bob+uh,w:dw*t,h:dh*t-uh,picture,crop:[crop[0],crop[1]+sy,crop[2],crop[3]-sy],alpha,...extra,canopy:false,dusk:'body',...turned});
+        list(band,depth+depthOff+.0004,{key:key+suffix+':copa',x:left*t,y:top*t+bob,w:dw*t,h:uh,picture,crop:[crop[0],crop[1],crop[2],sy],alpha,...extra,canopy:true,overFog:true,...turned});
+      };
+      emit('',img,[(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts],nightImg?alpha*(1-lit):alpha,0,{...canopy?{canopy,dusk:'canopy' as const}:band==='standing'?{dusk:'body' as const}:{},...warm>0?{warmth:warm}:{}});
+      if(nightDef&&nightImg&&lit>.01)emit(':night',nightImg,[(nightDef.x+propFrame(nightDef,now)*nightDef.w)*ts,nightDef.y*ts,nightDef.w*ts,nightDef.h*ts],alpha*lit,.0005);
       if(sunk!==undefined&&!options.far){const hgt=dh*t*sunk;list(band,depth+.002,{key:key+':water',x:left*t,y:(top+dh)*t-hgt,w:dw*t,h:hgt,picture:waterlineArt(),alpha});}
       (options.fruits?.[p.id]??[]).forEach((f,i)=>{const sprite=packImage(f.image);if(!sprite)return;const size=f.size*t,k=size/Math.max(sprite.width,sprite.height);
         list(band,depth+.001,{key:key+':f'+i,x:f.x*t-sprite.width*k/2,y:f.y*t-sprite.height*k/2,w:sprite.width*k,h:sprite.height*k,picture:sprite,alpha,...canopy?{canopy,dusk:'canopy' as const}:{},...turned});});
@@ -450,7 +466,8 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       return occlusionFade.alpha((tree?'t:':'c:')+s.id+':'+p.id+'@'+p.x+','+p.y,
         occluderTarget(hovered,hiding,building?.45:undefined),performance.now());
     };
-    if(def.over&&!listed)over.push(()=>drawPackProp(p,alphaOf()));else standing.push({y:(p.y+1)*t,draw(){
+    if(p.dy!==undefined&&!listed)hanging.push(()=>drawPackProp(p,alphaOf()));
+    else if(def.over&&!listed)over.push(()=>drawPackProp(p,alphaOf()));else standing.push({y:(p.y+1)*t,draw(){
       drawPackProp(p,alphaOf());
       if(def.effect!=='fire')return;
       const cook=actors.find(a=>a.workVisual?.motion==='stir'&&a.workTarget?.x===p.x&&a.workTarget.y===p.y&&!a.moving);
@@ -644,6 +661,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     g.drawImage(img,def.x*ts,def.y*ts,def.w*ts,def.h*ts,-dw*t/2,-dh*t,dw*t,dh*t);g.restore();
   }
   over.forEach(f=>{g.save();f();g.restore();});
+  hanging.forEach(f=>{g.save();f();g.restore();});
   const ambient=options.ambient??(options.lights?s.light?.ambient:undefined);
   const night=ambient&&ambient.toLowerCase()!=='#ffffff'&&!options.far?ambient:undefined;
   let glow:{key:string;paint:(on:CanvasRenderingContext2D)=>void}|undefined;

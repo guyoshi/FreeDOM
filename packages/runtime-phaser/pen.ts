@@ -19,7 +19,7 @@ export type Pen={
   ring(x:number,y:number,rx:number,ry:number,color:string,width:number,alpha?:number):void;
   line(points:readonly (readonly [number,number])[],color:string,width:number,alpha?:number):void;
   poly(points:readonly (readonly [number,number])[],color:string,alpha?:number):void;
-  image(picture:Picture,crop:readonly [number,number,number,number]|undefined,x:number,y:number,w:number,h:number,alpha?:number,angle?:number,flip?:boolean):void;
+  image(picture:Picture,crop:readonly [number,number,number,number]|undefined,x:number,y:number,w:number,h:number,alpha?:number,angle?:number,flip?:boolean,tint?:string):void;
   text(text:string,x:number,y:number,size:number,alpha?:number):void;
 };
 const clamp=(n:number)=>Math.max(0,Math.min(1,n));
@@ -35,9 +35,21 @@ export function canvasPen(g:CanvasRenderingContext2D):Pen{
     ring(x,y,rx,ry,color,width,alpha=1){g.globalAlpha=clamp(alpha);g.strokeStyle=color;g.lineWidth=width;g.beginPath();g.ellipse(x,y,Math.max(0,rx),Math.max(0,ry),0,0,Math.PI*2);g.stroke();},
     line(points,color,width,alpha=1){g.globalAlpha=clamp(alpha);g.strokeStyle=color;g.lineWidth=width;g.lineCap='round';g.lineJoin='round';path(points);g.stroke();},
     poly(points,color,alpha=1){g.globalAlpha=clamp(alpha);g.fillStyle=color;path(points);g.closePath();g.fill();},
-    image(picture,crop,x,y,w,h,alpha=1,angle=0,flip=false){
+    image(picture,crop,x,y,w,h,alpha=1,angle=0,flip=false,tint){
       g.save();g.globalAlpha=clamp(alpha);g.imageSmoothingEnabled=false;g.translate(x+w/2,y+h/2);if(angle)g.rotate(angle);if(flip)g.scale(-1,1);
-      if(crop)g.drawImage(picture,...crop,-w/2,-h/2,w,h);else g.drawImage(picture,-w/2,-h/2,w,h);g.restore();
+      if(tint){
+        // Multiply the colour over the art alone, on a scratch canvas, so the
+        // ground behind it is not tinted too.
+        const sw=crop?crop[2]:picture.width,sh=crop?crop[3]:picture.height;
+        const scratch=document.createElement('canvas');scratch.width=Math.max(1,sw);scratch.height=Math.max(1,sh);
+        const sg=scratch.getContext('2d')!;sg.imageSmoothingEnabled=false;
+        if(crop)sg.drawImage(picture,...crop,0,0,sw,sh);else sg.drawImage(picture,0,0,sw,sh);
+        sg.globalCompositeOperation='multiply';sg.fillStyle=tint;sg.fillRect(0,0,sw,sh);
+        sg.globalCompositeOperation='destination-in';
+        if(crop)sg.drawImage(picture,...crop,0,0,sw,sh);else sg.drawImage(picture,0,0,sw,sh);
+        g.drawImage(scratch,-w/2,-h/2,w,h);
+      }else if(crop)g.drawImage(picture,...crop,-w/2,-h/2,w,h);else g.drawImage(picture,-w/2,-h/2,w,h);
+      g.restore();
     },
     text(text,x,y,size,alpha=1){g.globalAlpha=clamp(alpha);g.font=`${size}px system-ui`;g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';g.fillText(text,x,y);}
   };

@@ -51,25 +51,35 @@ export function confirmDialog(parent:HTMLElement,
 }
 
 /** The autosave toast, bottom right: spinning while it writes, then
- *  "Jogo salvo" or "Não foi possível salvar", and gone by itself. */
+ *  "Jogo salvo" or "Não foi possível salvar", and gone by itself. The
+ *  save screens open through it too ("Abrindo…" the moment a title or
+ *  pause button is clicked, over whichever screen is up), so a click
+ *  waiting on the storage is never silent; `hide` takes it down when
+ *  the screen itself arrives. */
 export function mountSaveToast(parent:HTMLElement){
   const root=h('div',{className:'gh save-toast',role:'status',hidden:true});
   parent.append(root);applyMenuQuality(root);
   let token=0,timer=0;
-  const show=(state:'saving'|'saved'|'error'|'manual')=>{
+  const show=(state:'saving'|'saved'|'error'|'manual'|'opening'|'open-error')=>{
     const mine=++token;clearTimeout(timer);
     root.hidden=false;
-    root.className='gh save-toast '+state;
-    const glyph=state==='saving'?'sync':state==='error'?'alert':'check';
+    root.className='gh save-toast '+(state==='opening'?'saving'
+      :state==='open-error'?'error':state);
+    const glyph=state==='saving'||state==='opening'?'sync'
+      :state==='error'||state==='open-error'?'alert':'check';
     const text=state==='saving'?'Salvando automaticamente…'
+      :state==='opening'?'Abrindo…'
+      :state==='open-error'?'Não foi possível abrir. Tente de novo.'
       :state==='error'?'Não foi possível salvar'
       :state==='manual'?'Partida salva':'Jogo salvo';
     root.replaceChildren(h('span',{className:'save-toast-circle'},icon(glyph,23)),
       h('span',{},text));
-    if(state!=='saving')timer=window.setTimeout(()=>{
-      if(token===mine)root.hidden=true;},state==='error'?3600:2200);
+    if(state!=='saving'&&state!=='opening')timer=window.setTimeout(()=>{
+      if(token===mine)root.hidden=true;},
+      state==='error'||state==='open-error'?3600:2200);
   };
-  return {root,show,dispose:()=>{token++;clearTimeout(timer);root.remove();}};
+  const hide=()=>{token++;clearTimeout(timer);root.hidden=true;};
+  return {root,show,hide,dispose:()=>{token++;clearTimeout(timer);root.remove();}};
 }
 
 export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
@@ -213,10 +223,14 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
     if(e.key==='Escape'&&!root.querySelector('.save-confirm')){
       e.stopPropagation();host.onClose();}
   });
-  parent.append(root);render();
-  if(mode==='new')root.querySelector<HTMLInputElement>('.save-island-name')
-    ?.focus({preventScroll:true});
-  else root.querySelector<HTMLButtonElement>('.save-island.selected,.save-action:not(:disabled)')
-    ?.focus({preventScroll:true});
+  /* A mount that throws halfway leaves no empty overlay over the title:
+     the root comes back out and the caller shows the failure. */
+  try{
+    parent.append(root);render();
+    if(mode==='new')root.querySelector<HTMLInputElement>('.save-island-name')
+      ?.focus({preventScroll:true});
+    else root.querySelector<HTMLButtonElement>('.save-island.selected,.save-action:not(:disabled)')
+      ?.focus({preventScroll:true});
+  }catch(e){root.remove();throw e;}
   return {root,refresh:render,dispose:()=>root.remove()};
 }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {natureSchema,newNature,natureDawn,natureRain,type Piece} from '../packages/core/nature.ts';
+import {bandRank,propBand} from '../packages/runtime-phaser/world-items.ts';
 const base={pack:'n',nests:{trees:['i:arvore'],percent:3},hives:{trees:['i:arvore'],count:1,picks:3,respawnDays:3},anthills:{count:1,on:'i:grama',smallDays:7,bigDays:5,respawnDays:2}};
 const ground={hiveSpots:()=>[{x:1,y:1,tree:'a'}],antCells:()=>[{x:20,y:20}]};
 test('a game names its own hives and anthills',()=>{
@@ -30,4 +31,14 @@ test('a hive hangs in its tree, and a fallen dry hive never fills and vanishes a
     assert.ok(list.some(p=>p.prop==='colmeia-seca'),'still there after a while');}
   list=natureDawn('s',rules,state,list,10,ground);
   assert.ok(!list.some(p=>p.prop==='colmeia-seca'),'gone after a long while');
+});
+test('a hanging hive always draws in front of the canopy, facing the player',()=>{
+  // The tree may itself be an over-layer prop; the hive still wins.
+  assert.equal(propBand({over:true},{dy:-1.35}),'hanging');
+  assert.equal(propBand({over:false},{dy:-1.35}),'hanging');
+  assert.ok(bandRank.hanging>bandRank.over,'in front of over-canopies');
+  assert.ok(bandRank.hanging>bandRank.standing,'in front of standing trees');
+  // A fallen hive is on the ground again: ordinary standing order.
+  assert.equal(propBand({over:false},{}),'standing');
+  assert.equal(propBand({ground:true,over:true},{dy:-1.35}),'flat');
 });

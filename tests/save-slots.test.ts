@@ -171,6 +171,22 @@ test('the screens follow the mockup and reuse the glass menus',()=>{
     assert.ok(screen.includes(text),text+' on the new game screen');
   assert.match(sim,/openSaveScreen\('new','title'\)/,'Novo jogo opens the squares');
   assert.doesNotMatch(sim,/newIsland\(free/,'no direct start on the first free island');
+  /* Opening never dies in silence: the click is answered at once over
+     the title, the wait has a deadline, a timed-out attempt is
+     abandoned (opening frees, the late answer mounts nothing) and a
+     failure shows in the toast, not only behind the title. */
+  for(const text of ['Abrindo…','Não foi possível abrir. Tente de novo.'])
+    assert.ok(screen.includes(text),text+' on the opening toast');
+  const open=sim.slice(sim.indexOf('const openSaveScreen=async'),
+    sim.indexOf('const newIsland=async'));
+  assert.ok(open.indexOf("saveToast?.show('opening')")<open.indexOf('await Promise.race'),
+    'the click is answered before any waiting');
+  assert.match(open,/12_000/,'the wait has a deadline');
+  assert.match(open,/attempt!==openingAttempt/,'a late answer mounts nothing');
+  assert.match(open,/saveToast\?\.show\('open-error'\)/,'failure is visible over the title');
+  assert.match(open,/saveToast\?\.hide\(\)/,'the toast leaves when the screen arrives');
+  assert.match(screen,/catch\(e\)\{root\.remove\(\);throw e;\}/,
+    'a mount that throws leaves no empty overlay');
   assert.match(sim,/Voltar ao início\?/,'leaving asks first');
   assert.match(sim,/await slotsReady; \/\* saves open and migrate behind this screen \*\//,
     'async opening hides behind the loading screen');

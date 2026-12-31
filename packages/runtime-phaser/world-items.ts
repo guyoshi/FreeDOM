@@ -1,7 +1,14 @@
 /** What stands on the map, listed for the Phaser screen instead of painted on one big picture.
  *  The 2D scene drawing fills this; the screen keeps one object per key and sorts them by depth.
  *  Positions and sizes are in map pixels. */
-export type Band='ground'|'flat'|'under'|'standing'|'over';
+export type Band='ground'|'flat'|'under'|'standing'|'over'|'hanging';
+/** Draw order of the bands. Hanging art (a hive in a canopy) sits in front of
+ *  every canopy, so it is always turned to the player and never hidden by leaves. */
+export const bandRank:Record<Band,number>={ground:0,flat:1,under:2,standing:3,over:4,hanging:4.5};
+/** Which band a piece of scenery draws in: a visual offset (`dy`) means it hangs
+ *  in front of its tree, whatever the tree's own band is. */
+export const propBand=(def:{ground?:boolean;over?:boolean},p:{dy?:number}):Band=>
+  def.ground?'flat':p.dy!==undefined?'hanging':def.over?'over':'standing';
 export type WorldItem={key:string;band:Band;
   /** Order inside the band: the y of the feet. */ depth:number;
   x:number;y:number;w:number;h:number;
@@ -12,10 +19,13 @@ export type WorldItem={key:string;band:Band;
   alpha?:number;
   /** Frames of the same sheet that the screen plays by itself. */ play?:{frames:readonly (readonly [number,number,number,number])[];fps:number};
   flip?:boolean;/** Lit up for a moment. */ flash?:boolean;
+  /** This thing's own colour, multiplied over the art (a butterfly's tint). Dusk multiplies over it. */ tint?:string;
   /** Orange of a fire close by in the dark, 0 to 1. */ warmth?:number;
   /** Extra dusk shading on the sprite itself: a body falls nearly to silhouette at the red peak, a tree canopy keeps a red rim on top, a roof catches the same warm rim. */ dusk?:'body'|'canopy'|'roof';
   /** Tall scenery (a tree): rooted outside closed fog, its top draws over the fog where the
    *  canopy reaches into it; rooted inside, the fog hides it like everything else. */ canopy?:boolean;
+  /** The canopy half of a tree split at the fog's edge: always over the fog, while its base
+   *  half stays under it. */ overFog?:boolean;
   /** Turned round a point of the map, in radians. */ angle?:number;pivot?:readonly [number,number];
 };
 /** What is read rather than seen, over a character or a building site. Positions in map pixels. */

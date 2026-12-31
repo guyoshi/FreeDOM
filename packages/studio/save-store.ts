@@ -98,34 +98,59 @@ export function localStorageAdapter(storage:SyncStorage):SaveAdapter{
 }
 
 const DB_NAME='freedom-saves',DB_STORE='records';
+/** How long IndexedDB gets to open before the game falls back. A blocked
+ *  or wedged database must never leave a click waiting forever: when it
+ *  answers in time (the normal case) nothing changes and every existing
+ *  save is read from it; only silence past the deadline falls back. */
+export const SAVE_OPEN_TIMEOUT_MS=5_000;
+/** The same guard per transaction, so a database that opens but never
+ *  answers a read or a write also fails instead of hanging the screen. */
+export const SAVE_TX_TIMEOUT_MS=10_000;
 /** IndexedDB adapter (database `freedom-saves`, one object store). Rejects
- *  when IndexedDB is missing, blocked or fails to open, so the caller can
- *  fall back instead of losing saves. */
+ *  when IndexedDB is missing, blocked, fails to open or does not answer
+ *  within `timeoutMs`, so the caller can fall back instead of losing
+ *  saves — or waiting on a promise that never settles. */
 export function indexedDbAdapter(factory:IDBFactory|undefined=
-    typeof indexedDB!=='undefined'?indexedDB:undefined):Promise<SaveAdapter>{
+    typeof indexedDB!=='undefined'?indexedDB:undefined,
+    timeoutMs=SAVE_OPEN_TIMEOUT_MS):Promise<SaveAdapter>{
   if(!factory)return Promise.reject(Error('IndexedDB indisponível.'));
   return new Promise((resolve,reject)=>{
     let request:IDBOpenDBRequest;
     try{request=factory.open(DB_NAME,1);}catch(e){reject(e);return;}
+    let settled=false;
+    const timer=setTimeout(()=>{
+      if(settled)return;settled=true;
+      reject(Error('IndexedDB demorou para abrir.'));
+    },timeoutMs);
+    const fail=(e:unknown)=>{
+      if(settled)return;settled=true;clearTimeout(timer);reject(e);
+    };
     request.onupgradeneeded=()=>{
       if(!request.result.objectStoreNames.contains(DB_STORE))request.result.createObjectStore(DB_STORE);
     };
-    request.onerror=()=>reject(request.error??Error('IndexedDB não abriu.'));
-    request.onblocked=()=>reject(Error('IndexedDB bloqueado.'));
+    request.onerror=()=>fail(request.error??Error('IndexedDB não abriu.'));
+    request.onblocked=()=>fail(Error('IndexedDB bloqueado.'));
     request.onsuccess=()=>{
       const db=request.result;
+      /* Opened after the deadline: the fallback already owns the saves,
+         so this late connection closes instead of holding the database. */
+      if(settled){db.close();return;}
+      settled=true;clearTimeout(timer);
       const run=<T>(mode:IDBTransactionMode,work:(store:IDBObjectStore)=>IDBRequest<T>[]):Promise<T[]>=>
-        new Promise((done,fail)=>{
+        new Promise((done,failTx)=>{
           const tx=db.transaction(DB_STORE,mode),store=tx.objectStore(DB_STORE);
           const results:T[]=[];
+          const txTimer=setTimeout(()=>failTx(Error('IndexedDB demorou para responder.')),
+            SAVE_TX_TIMEOUT_MS);
+          const finish=(settle:()=>void)=>{clearTimeout(txTimer);settle();};
           // A successful request can still be rolled back before commit.
-          tx.oncomplete=()=>done(results);
-          tx.onerror=()=>fail(tx.error??Error('IndexedDB falhou.'));
-          tx.onabort=()=>fail(tx.error??Error('IndexedDB interrompido.'));
+          tx.oncomplete=()=>finish(()=>done(results));
+          tx.onerror=()=>finish(()=>failTx(tx.error??Error('IndexedDB falhou.')));
+          tx.onabort=()=>finish(()=>failTx(tx.error??Error('IndexedDB interrompido.')));
           const requests=work(store);
           requests.forEach((req,at)=>{
             req.onsuccess=()=>{results[at]=req.result;};
-            req.onerror=()=>fail(req.error??Error('IndexedDB falhou.'));
+            req.onerror=()=>finish(()=>failTx(req.error??Error('IndexedDB falhou.')));
           });
         });
       resolve({kind:'indexeddb',
@@ -136,10 +161,14 @@ export function indexedDbAdapter(factory:IDBFactory|undefined=
   });
 }
 
-/** The store the game opens with: IndexedDB when it opens, localStorage
- *  when it does not, memory only when even that is gone. */
-export async function openSaveStore(storage?:SyncStorage):Promise<SaveStore>{
-  try{return new SaveStore(await indexedDbAdapter());}
+/** The store the game opens with: IndexedDB when it opens in time,
+ *  localStorage when it does not, memory only when even that is gone. */
+export async function openSaveStore(storage?:SyncStorage,
+    options:{factory?:IDBFactory;timeoutMs?:number}={}):Promise<SaveStore>{
+  try{return new SaveStore(await indexedDbAdapter(
+    'factory' in options?options.factory
+      :typeof indexedDB!=='undefined'?indexedDB:undefined,
+    options.timeoutMs));}
   catch{
     let fallback=storage;
     if(!fallback)try{fallback=typeof localStorage!=='undefined'?localStorage:undefined;}catch{/* storage getter may be denied */}

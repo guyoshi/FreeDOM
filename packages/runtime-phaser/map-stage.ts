@@ -2,7 +2,7 @@
  *  in map pixels. While the drawing moves to Phaser in stages, each layer still painted in 2D comes
  *  in as a picture; a native layer replaces its picture without touching the camera or the input. */
 import Phaser from 'phaser';
-import type {WorldItem,Band,Mark,Fire,Light} from './world-items.ts';
+import {bandRank,type WorldItem,type Mark,type Fire,type Light} from './world-items.ts';
 import {createNight,type Night} from './light-fx.ts';
 import {createFires,type Fires} from './fire-fx.ts';
 import {createFog,type Fog,type FogLook} from './fog-fx.ts';
@@ -21,7 +21,7 @@ import {areaCapturePlan,visibleCapturePlan,type CapturePlan} from './capture-fra
 export type StageLayer={name:string;blend?:'multiply'|'add';/** Where it sits among the bands of the world. */ depth?:number};
 /** Room between bands for the y of every thing inside one. */
 const BAND=1e6;
-const bands:Record<Band,number>={ground:0,flat:1,under:2,standing:3,over:4};
+const bands=bandRank;
 /** Depth of a picture layer: `n` bands above the ground. */
 export const bandDepth=(n:number)=>n*BAND;
 /** Part of the map a picture covers, in tiles. */
@@ -87,7 +87,7 @@ export type MapStage={
 type Picture={image:Phaser.GameObjects.Image;key:string;w:number;h:number;version:string|number;source:HTMLCanvasElement;area:Area;visible:boolean};
 
 type Thing={image:Phaser.GameObjects.Sprite;texture:string;frame:string;group:string;/** Its own alpha, and where it stands on the map when the fog may hide it. */ alpha:number;foot?:readonly [number,number];/** Orange from a fire close by. */ warmth?:number;
-  /** Its depth among the bands, the y of its feet, and where its top is when it is a tree. */ depth:number;footY:number;canopy?:boolean;top?:readonly [number,number];dusk?:'body'|'canopy'|'roof';flash?:boolean;
+  /** Its depth among the bands, the y of its feet, and where its top is when it is a tree. */ depth:number;footY:number;canopy?:boolean;overFog?:boolean;top?:readonly [number,number];dusk?:'body'|'canopy'|'roof';flash?:boolean;tint?:string;
   /** What the sprite was last told: the list is handed over again many times a second, and
    *  setting a value that is already there is work for nothing. */
   told?:{ox:number;oy:number;x:number;y:number;w:number;h:number;angle:number;flip:boolean;depth:number;alpha:number;visible:boolean;tint:string}};
@@ -180,14 +180,15 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     // Mouse, touch, keys and controller are read by the page: the HUD on top is HTML.
     input:{keyboard:false,mouse:false,touch:false,gamepad:false},scene:MapScene});
   /** Things under the fog are not seen; while it lifts they come out with it. A tree rooted
-   *  outside the fog keeps its canopy over it where the canopy reaches in; rooted inside, it
+   *  outside the fog keeps its canopy over it where the canopy reaches in — split at the edge,
+   *  only the canopy half rises over the fog and the base stays under it; rooted inside, it
    *  is hidden like everything else. Away from the fog a tree keeps its ordinary depth, so
    *  whoever stands in front of it still draws in front. */
   const veil=(t:Thing)=>{
     const cover=t.foot&&mist?mist.cover(...t.foot):0,alpha=t.alpha*(1-cover),visible=alpha>0,told=t.told;
     if(!told){t.image.setAlpha(alpha).setVisible(visible);}
     else{if(told.alpha!==alpha){t.image.setAlpha(alpha);told.alpha=alpha;}if(told.visible!==visible){t.image.setVisible(visible);told.visible=visible;}}
-    if(t.canopy){const depth=mist&&cover<.5&&t.top&&mist.cover(...t.top)>.5?bandDepth(6.7)+t.footY:t.depth;
+    if(t.canopy){const depth=mist&&cover<.5&&(t.overFog||t.top&&mist.cover(...t.top)>.5)?bandDepth(6.7)+t.footY:t.depth;
       if(!told)t.image.setDepth(depth);else if(told.depth!==depth){t.image.setDepth(depth);told.depth=depth;}}
   };
   let veiled=0;
@@ -214,17 +215,24 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
        sunset, hardly anything in rain). It is the canopy's own gradient tint, moved onto the lit side:
        never a neon outline, and in plain daylight it stays a soft warm/cool split. */
     const edged=t.dusk==='canopy'||t.dusk==='roof',k=edged?rim.strength:0;
-    if(!t.dusk||(!dusk&&k<=.03)){if(!same('none'))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY);t.image.clearTint();return;}
-    const tints=duskTints(dusk),body=dusk?tints.body:[255,255,255],top=dusk?tints.canopyTop:[255,255,255];
+    // The thing's own colour (a butterfly's tint) multiplies under the dusk,
+    // so the sunset shades it instead of erasing it.
+    const own=t.tint?[1,3,5].map(at=>parseInt(t.tint!.slice(at,at+2),16)):undefined;
+    const over=(c:readonly number[])=>own?c.map((v,at)=>Math.round(v*own[at]!/255)):c;
+    if(!t.dusk||(!dusk&&k<=.03)){
+      if(!own){if(!same('none'))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY);t.image.clearTint();return;}
+      if(!same('own'+t.tint))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(pack(own));return;
+    }
+    const tints=duskTints(dusk),body=over(dusk?tints.body:[255,255,255]),top=over(dusk?tints.canopyTop:[255,255,255]);
     if(edged&&k>.03){
       const rimCol=dusk?mixRgb(tints.canopyTop,[236,118,72],k*.6):sunRimTint(k),farTint=dusk?mixRgb(tints.body,[36,24,28],k*.5):[210,220,238];
-      const lit=mixRgb(body,rimCol,k),far=mixRgb(body,farTint,k),farTop=mixRgb(top,farTint,k*.6),side=mixRgb(far,lit,.5);
+      const lit=over(mixRgb(dusk?tints.body:[255,255,255],rimCol,k)),far=over(mixRgb(dusk?tints.body:[255,255,255],farTint,k)),farTop=over(mixRgb(dusk?tints.canopyTop:[255,255,255],farTint,k*.6)),side=mixRgb(far,lit,.5);
       const corners=(rim.side>0?[farTop,lit,far,side]:[lit,farTop,side,far]).map(pack),key='rim'+(rim.side>0?'r':'l')+corners.join('.');
       if(!same(key))return;
       t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(corners[0]!,corners[1]!,corners[2]!,corners[3]!);
       return;
     }
-    if(edged){const topC=pack(tints.canopyTop),bodyC=pack(body);if(!same('canopy'+topC+'.'+bodyC))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(topC,topC,bodyC,bodyC);}
+    if(edged){const topC=pack(top),bodyC=pack(body);if(!same('canopy'+topC+'.'+bodyC))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(topC,topC,bodyC,bodyC);}
     else{const bodyC=pack(body);if(!same('body'+bodyC))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(bodyC);}
   };
   const sky=new SkyScene(),pens=new Map<string,StagePen>();
@@ -446,7 +454,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
           Object.assign(thing,{texture,frame:''});
         }else if(thing.texture!==texture||thing.frame!==frame){image.anims.stop();image.setTexture(texture,frame);Object.assign(thing,{texture,frame});}
         const pivot=item.pivot??[item.x,item.y];
-        thing.depth=bands[item.band]*BAND+item.depth+order*1e-5;thing.footY=item.depth;thing.canopy=item.canopy;
+        thing.depth=bands[item.band]*BAND+item.depth+order*1e-5;thing.footY=item.depth;thing.canopy=item.canopy;thing.overFog=item.overFog;
         thing.top=item.canopy?[item.x+item.w/2,item.y+item.h/4]:undefined;
         // Only what changed on the sprite since the last list is told again.
         const ox=(pivot[0]-item.x)/item.w,oy=(pivot[1]-item.y)/item.h,angle=item.angle??0,flip=!!item.flip;
@@ -458,9 +466,9 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
         if(told.flip!==flip){image.setFlipX(flip);told.flip=flip;touched=true;}
         if(told.depth!==thing.depth){image.setDepth(thing.depth);told.depth=thing.depth;touched=true;}
         if(touched)perf.spritesTouched++;
-        thing.alpha=item.alpha??1;thing.dusk=item.dusk;thing.flash=item.flash;thing.warmth=item.warmth;
+        thing.alpha=item.alpha??1;thing.dusk=item.dusk;thing.flash=item.flash;thing.warmth=item.warmth;thing.tint=item.tint;
         // The bands under the fog are covered by it; tiles over everything stand where they are.
-        thing.foot=item.band==='standing'||item.band==='over'?[item.x+item.w/2,item.depth>0?item.depth-1:item.y+item.h/2]:undefined;
+        thing.foot=item.band==='standing'||item.band==='over'||item.band==='hanging'?[item.x+item.w/2,item.depth>0?item.depth-1:item.y+item.h/2]:undefined;
         veil(thing);
         shade(thing);
         light(id,image,quality);

@@ -281,7 +281,7 @@ export function simView(app:App):Node[]{
       menuPaused=false;timePaused=false;paused=false;
       scheduler.settled();
       app.render();app.message('Partida carregada.');
-    }catch(e){app.message(e);}
+    }catch(e){if(token===bootToken)saveToast?.show('open-error');app.message(e);}
     finally{loading=false;}
   };
   const loopRef:{start?:()=>void;openPause?:()=>void}={};
@@ -292,16 +292,32 @@ export function simView(app:App):Node[]{
     else if(back==='game'){menuPaused=false;paused=timePaused;loopRef.start?.();}
   };
   const startWithLoadingRef:{current?:()=>Promise<void>}={};
+  /* Opening a save screen never dies in silence: the toast answers the
+     click at once ("Abrindo…", over the title too), the wait has a
+     deadline, and a failure shows over the screen the player is on —
+     not only in app.message, which the title covers. An attempt that
+     times out is abandoned: `opening` frees for a new click and the
+     late answer mounts nothing, so two screens never stack. */
+  let openingAttempt=0;
   const openSaveScreen=async(mode:'load'|'save'|'new',back:'pause'|'game'|'title')=>{
-    if(!saveParent||opening||loading)return;
+    if(!saveParent){app.message(new Error('Não foi possível abrir.'));return;}
+    if(opening){saveToast?.show('opening');return;}
+    if(loading){saveToast?.show('open-error');return;}
     opening=true;
+    const attempt=++openingAttempt;
+    saveToast?.show('opening');
     if(back!=='title'){menuPaused=true;paused=true;loopRef.start?.();}
     try{
-    const slots=await slotsReady;
-    if(token!==bootToken)return;
+    const prepare=(async()=>{
+      const slots=await slotsReady;
+      const current=mode==='save'?await currentCard():undefined;
+      return {slots,current};
+    })();
+    const {slots,current}=await Promise.race([prepare,
+      new Promise<never>((_,fail)=>setTimeout(
+        ()=>fail(Error('Os saves demoraram para abrir.')),12_000))]);
+    if(token!==bootToken||attempt!==openingAttempt)return;
     saveScreen?.dispose();
-    const current=mode==='save'?await currentCard():undefined;
-    if(token!==bootToken)return;
     saveScreen=mountSaveScreen(saveParent,{slots,mode,current,
       inGame:back!=='title',hasUnsavedChanges:()=>scheduler.hasUnsavedChanges,
       onLoad:(island,kind)=>{void loadSlot(island,kind);},
@@ -312,12 +328,17 @@ export function simView(app:App):Node[]{
         return ok;},
       onNewIsland:(island,name)=>{void newIsland(island,name,back);},
       onClose:()=>{if(!loading&&!writing)closeSaveScreen(back);}});
-    }catch(e){app.message(e);closeSaveScreen(back);}
-    finally{opening=false;}
+    saveToast?.hide();
+    }catch(e){
+      if(token!==bootToken)return;
+      saveToast?.show('open-error');
+      app.message(e);closeSaveScreen(back);
+    }
+    finally{if(attempt===openingAttempt)opening=false;}
   };
   const newIsland=async(island:number,name:string,back:'pause'|'game'|'title')=>{
     const slots=await slotsReady;
-    if(!slots.islands()[island].empty)return;
+    if(!slots.islands()[island].empty){saveToast?.show('error');return;}
     /* The square and the name were chosen on the Novo jogo screen; only
        discarding unsaved changes of the partida in progress still asks. */
     if(back!=='title'&&scheduler.hasUnsavedChanges){
@@ -327,7 +348,7 @@ export function simView(app:App):Node[]{
       if(!ok)return;
     }
     try{await slots.setIslandName(island,name);}
-    catch(e){app.message(e);return;}
+    catch(e){saveToast?.show('error');app.message(e);return;}
     saveScreen?.dispose();saveScreen=undefined;
     activeIsland=island;basePlayMs=0;activePlayMs=0;scheduler.settled();
     if(back==='title'){sfx('start');void startWithLoadingRef.current?.();}
@@ -615,6 +636,15 @@ export function simView(app:App):Node[]{
     return out.filter(p=>!g.foggy(Math.round(p.x),Math.round(p.y)));
   };
   const lookAt=(x:number,y:number)=>camLook(cam,viewSize(),game!.map,x+.5,y+.5);
+  /* Southern edge of the closed fog on this map, per column, worked out once per set of
+     closed areas: the camera stop and the trees at the edge both read it. */
+  let fogFrontCache:{key:string;top:number[]}|undefined;
+  const closedFogFronts=()=>{
+    const g=game!,closed=g.fogClosed();if(!closed.length)return undefined;
+    const key=g.mapId+':'+closed.map(f=>f.id).join('|');
+    if(fogFrontCache?.key!==key)fogFrontCache={key,top:fogFronts(closed.map(f=>fogGrid(f,g.map.width,g.map.height)),g.map.width,g.map.height)};
+    return fogFrontCache.top;
+  };
   const fenceHost=()=>({
     pieces:()=>[...game!.brushes().map(b=>{
       const [packId,name]=b.material.split(':'),pack=doc.project.packs?.find(q=>q.id===packId),material=pack?.materials.find(m=>m.id===name),image=pack?.images.find(q=>q.id===material?.image),cell=Number(material?.variants??0);
@@ -662,9 +692,9 @@ export function simView(app:App):Node[]{
   const draw=(seconds=0,force=true)=>{if(game){setTideHour(game.hour);
     // The clear-sea day (docs/WEATHER.md, Fase C) is shared with the ground painter like the tide hour.
     const seaR=seaRulesOf(doc.project);setSeaLook({crystal:seaR?crystalLook({rules:seaR,seed:doc.project.id,day:game.day,hour:game.hour,sky:game.weather==='clear'&&game.cloudy?'cloudy':game.weather,sun:doc.project.settings?.sky}):0});}arriveIn();crabsAtDawn();tentFx();bottleNews();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),shower=game!.meteorShower,/* The sea crossing happens at night; under the black fade the day is already there,
-     so the camp fades in in daylight, at the game's morning hour. */light=capturingPhoto?'#ffffff':intro&&!intro.camp?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow(); if(!sea&&!booting&&!titleUp){rainNow();screenStage?.meteors?.(shower);}if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c).map(c=>shower&&!c.moving&&!c.actionMotion&&!c.workVisual?{...c,facing:'up' as const}:c),zones=capturingPhoto?[]:[...hud?.build?.zones()??[],...holeZone(),...yardZones()],fruits=g.fruits();perf.charactersListed+=list.length;for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,lampFade=doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?lampLevel(g.hour,doc.project.settings.sky):1,signature=counted(digest([g.mapId,shoreTideKey(doc.project,g.map,performance.now()),sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?[Math.round(parseInt(light.slice(1,3),16)/32),Math.round(parseInt(light.slice(5,7),16)/16)]:'',playerPrefs().lamps,Math.round(lampFade*20),lampFade>.01&&playerPrefs().motion?Math.floor(performance.now()/110):0,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image,'id' in zone&&zone.id,'paid' in zone&&zone.paid,'progress' in zone&&[siteProgress(zone.progress??0),sitePhase(zone.progress??0)]]),flicker,breeze(view,g.weather),hover&&!titleUp&&!capturingPhoto?treeUnder(hover.x,hover.y):undefined,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])])),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy(),occlusionFadeBusy(performance.now()),groundPendingBusy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>900)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
+     so the camp fades in in daylight, at the game's morning hour. */light=capturingPhoto?'#ffffff':intro&&!intro.camp?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow(); if(!sea&&!booting&&!titleUp){rainNow();screenStage?.meteors?.(shower);}if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c).map(c=>shower&&!c.moving&&!c.actionMotion&&!c.workVisual?{...c,facing:'up' as const}:c),zones=capturingPhoto?[]:[...hud?.build?.zones()??[],...holeZone(),...yardZones()],fruits=g.fruits();perf.charactersListed+=list.length;for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,lampFade=doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?lampLevel(g.hour,doc.project.settings.sky):1,signature=counted(digest([g.mapId,g.fogClosed().map(f=>f.id).join('|'),shoreTideKey(doc.project,g.map,performance.now()),sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?[Math.round(parseInt(light.slice(1,3),16)/32),Math.round(parseInt(light.slice(5,7),16)/16)]:'',playerPrefs().lamps,Math.round(lampFade*20),lampFade>.01&&playerPrefs().motion?Math.floor(performance.now()/110):0,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image,'id' in zone&&zone.id,'paid' in zone&&zone.paid,'progress' in zone&&[siteProgress(zone.progress??0),sitePhase(zone.progress??0)]]),flicker,breeze(view,g.weather),hover&&!titleUp&&!capturingPhoto?treeUnder(hover.x,hover.y):undefined,Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])])),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy(),occlusionFadeBusy(performance.now()),groundPendingBusy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>900)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
     repaint++;perf.repaints++;surfaceMark.reset();aboveMark.reset();
-    const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,indexed:true,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,lampLevel:lampFade,lampBlink:playerPrefs().motion&&playerPrefs().weather!=='reduced',view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[shoreBoat(),guestBoat()].filter(b=>!!b),propFx,zones,fruits,selection:capturingPhoto?undefined:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected:capturingPhoto||(intro&&!intro.camp)?undefined:g.focus.card||undefined,held:capturingPhoto||(intro&&!intro.camp)?undefined:g.attending??undefined,houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.cooldownsView,lights:true,ambient:light||undefined,fullMoon:g.fullMoon,/* Reduced motion: no wind reaches the drawing, so the boats sit still. */wind:playerPrefs().motion?windOf(g.weather):undefined,/* The shared wind (docs/WIND.md), sampled where the camera is looking: grass and trees lean its way. */windVector:(()=>{const air=playerPrefs().motion?g.windAt(cam.x,cam.y):undefined;if(!air)return undefined;const wr=windRulesOf(doc.project);return {x:air.x,y:air.y,speed:air.speed,lean:windAnswer(wr,'grama',air).lean,treeLean:windAnswer(wr,'arvore',air).lean,sway:windAnswer(wr,'grama',air).sway};})(),pointer:hover&&!titleUp&&!capturingPhoto&&!(intro&&!intro.camp)?{x:hover.x,y:hover.y}:undefined,sun:doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
+    const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,indexed:true,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,lampLevel:lampFade,lampBlink:playerPrefs().motion&&playerPrefs().weather!=='reduced',view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[shoreBoat(),guestBoat()].filter(b=>!!b),propFx,zones,fruits,selection:capturingPhoto?undefined:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected:capturingPhoto||(intro&&!intro.camp)?undefined:g.focus.card||undefined,held:capturingPhoto||(intro&&!intro.camp)?undefined:g.attending??undefined,houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.cooldownsView,lights:true,ambient:light||undefined,fullMoon:g.fullMoon,/* Reduced motion: no wind reaches the drawing, so the boats sit still. */wind:playerPrefs().motion?windOf(g.weather):undefined,/* The shared wind (docs/WIND.md), sampled where the camera is looking: grass and trees lean its way. */windVector:(()=>{const air=playerPrefs().motion?g.windAt(cam.x,cam.y):undefined;if(!air)return undefined;const wr=windRulesOf(doc.project);return {x:air.x,y:air.y,speed:air.speed,lean:windAnswer(wr,'grama',air).lean,treeLean:windAnswer(wr,'arvore',air).lean,sway:windAnswer(wr,'grama',air).sway};})(),pointer:hover&&!titleUp&&!capturingPhoto&&!(intro&&!intro.camp)?{x:hover.x,y:hover.y}:undefined,sun:doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?sunShadow(g.hour,doc.project.settings.sky):undefined,fogFronts:capturingPhoto?undefined:closedFogFronts()});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
   let ambient='',repaint=0;
   /** The repaint key of the frame; counted, so the benchmark sees how much text is built per frame. */
   const counted=(text:string)=>{perf.signatureChars+=text.length;return text;};
@@ -1125,7 +1155,10 @@ export function simView(app:App):Node[]{
     const view=seeing();if(cam.placed||!view)return;
     const g=game!,people=g.characters().filter(c=>!c.hidden);
     const at=g.observer&&people.length?{x:people.reduce((n,c)=>n+c.x,0)/people.length,y:people.reduce((n,c)=>n+c.y,0)/people.length}:g.position;
-    cam.tzoom=TILE.start;camLook(cam,view,g.map,at.x+.5,at.y+.5,true);cam.placed=true;
+    /* While fog is still closed, the first look sits a little farther north, toward it,
+       so the closed part of the island is part of the opening view. */
+    const north=g.fogClosed().length?2:0;
+    cam.tzoom=TILE.start;camLook(cam,view,g.map,at.x+.5,at.y+.5-north,true);cam.placed=true;
   };
   /** The resident the camera goes along with, until the player moves it. */
   /** Who a cutscene camera goes along with; the player's own follow mode is game.focus.following. */
@@ -1242,17 +1275,14 @@ export function simView(app:App):Node[]{
     }
   };
   /* The camera never advances above closed fog: its top edge stops at the fog front, taking
-     every column on screen into account (two tiles of fog stay in sight, so the edge is seen).
+     every column on screen into account (a band of fog stays in sight, so the edge is seen).
      Looking only at the middle column let it slip north through an open area and then across
      over a closed one beside it. The fog scene itself and the opening are exempt, they travel
      to look at it. */
-  let fogFront:{key:string;top:number[]}={key:'',top:[]};
   const clampFogCam=()=>{
-    if(intro||fogScene||!cam.placed)return;const view=seeing(),g=game!,closed=g.fogClosed();if(!view||!closed.length)return;
-    const key=g.mapId+':'+closed.map(f=>f.id).join('|');
-    if(fogFront.key!==key)fogFront={key,top:fogFronts(closed.map(f=>fogGrid(f,g.map.width,g.map.height)),g.map.width,g.map.height)};
-    cam.ty=Math.max(cam.ty,fogCameraTop(fogFront.top,cam.tx,view.w/cam.tzoom)+view.h/2/cam.tzoom);
-    cam.y=Math.max(cam.y,fogCameraTop(fogFront.top,cam.x,view.w/cam.zoom)+view.h/2/cam.zoom);
+    if(intro||fogScene||!cam.placed)return;const view=seeing(),fronts=closedFogFronts();if(!view||!fronts)return;
+    cam.ty=Math.max(cam.ty,fogCameraTop(fronts,cam.tx,view.w/cam.tzoom)+view.h/2/cam.tzoom);
+    cam.y=Math.max(cam.y,fogCameraTop(fronts,cam.x,view.w/cam.zoom)+view.h/2/cam.zoom);
   };
   const loop=(now:number)=>{
     if(capturingPhoto){last=now;frame=requestAnimationFrame(loop);return;}

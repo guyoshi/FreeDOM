@@ -66,10 +66,11 @@ export function stagePen(scene:Phaser.Scene,depth:number,texture:(picture:Pictur
     ring(x,y,rx,ry,color,width,alpha=1){if(hidden(x,y))return;stroke(color,width,alpha);shapes.strokeEllipse(x,y,rx*2,ry*2,24);},
     line(points,color,width,alpha=1){if(points.length&&hidden(...points[0]))return;stroke(color,width,alpha);path(points);shapes.strokePath();},
     poly(points,color,alpha=1){if(points.length&&hidden(...points[0]))return;fill(color,alpha);path(points);shapes.closePath();shapes.fillPath();},
-    image(picture,crop,x,y,w,h,alpha=1,angle=0,flip=false){
+    image(picture,crop,x,y,w,h,alpha=1,angle=0,flip=false,tint){
       if(!picture.width||!picture.height||hidden(x+w/2,y+h/2))return;
-      const key=texture(picture);
-      images.next().setTexture(key,crop?frame(key,crop):'__BASE').setPosition(x+w/2,y+h/2).setDisplaySize(w,h).setAlpha(Math.max(0,Math.min(1,alpha))).setRotation(angle).setFlipX(flip);
+      const key=texture(picture),image=images.next();
+      image.setTexture(key,crop?frame(key,crop):'__BASE').setPosition(x+w/2,y+h/2).setDisplaySize(w,h).setAlpha(Math.max(0,Math.min(1,alpha))).setRotation(angle).setFlipX(flip);
+      if(tint)image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(colorOf(tint).rgb);else image.clearTint();
     },
     text(text,x,y,size,alpha=1){if(hidden(x,y))return;texts.next().setText(text).setFontSize(size).setPosition(x,y).setAlpha(Math.max(0,Math.min(1,alpha)));}
   };
