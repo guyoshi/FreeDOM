@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWildlife,creatureSchema} from '../packages/core/wildlife.ts';
+import {BUTTERFLY_COLORS,createWildlife,creatureSchema,recolorCritterPixels} from '../packages/core/wildlife.ts';
 
 const width=60,height=60;
 const materials=Array.from({length:width*height},(_,i)=>i%width<10?'p:rio':i%width<13?'p:areia':'p:grama');
@@ -97,16 +97,39 @@ const beach={width,height,materials:Array.from({length:width*height},(_,i)=>i%wi
     ...Array.from({length:24},(_,i)=>({pack:'n',prop:'flor',x:24+(i%6)*3,y:24+Math.floor(i/6)*4}))]};
 const beachState=(time:number,more={})=>({map:beach,view:{x:0,y:10,w:50,h:40},time,dark:false,raining:false,...more});
 
-test('butterflies keep their own tint, varied by home and configurable',()=>{
+test('butterflies keep their own strong colours, varied by home and configurable',()=>{
   const wild=createWildlife(),flies=[kind({id:'borboleta',behavior:'flit',near:['n:flor'],density:1,when:'day'})];
   const first=wild.list(flies,beachState(3));
-  assert.ok(new Set(first.map(c=>c.tint)).size>=4,'varied colours');
-  const later=new Map(wild.list(flies,beachState(47)).map(c=>[c.key,c.tint]));
-  for(const c of first)assert.equal(later.get(c.key),c.tint,'same butterfly, same colour');
-  const custom=wild.list([kind({id:'borboleta',behavior:'flit',near:['n:flor'],density:1,tints:['#112233','#445566']})],beachState(3));
-  assert.ok(custom.every(c=>c.tint==='#112233'||c.tint==='#445566'),'configured palette respected');
+  assert.ok(new Set(first.map(c=>c.colors?.wing)).size>=6,'varied colours');
+  assert.ok(new Set(first.map(c=>c.colors?.pattern)).size>=3,'varied patterns');
+  const later=new Map(wild.list(flies,beachState(47)).map(c=>[c.key,c.colors]));
+  for(const c of first)assert.deepEqual(later.get(c.key),c.colors,'same butterfly, same colours');
+  const custom=wild.list([kind({id:'borboleta',behavior:'flit',near:['n:flor'],density:1,
+    colors:[{wing:'#112233',accent:'#ffcc00',pattern:'spots'}]})],beachState(3));
+  assert.ok(custom.every(c=>c.colors?.wing==='#112233'&&c.colors?.pattern==='spots'),'configured palette respected');
   const bees=wild.list([kind({id:'abelha',behavior:'hive',near:['n:colmeia'],density:1})],beachState(3));
-  assert.ok(bees.every(c=>c.tint===undefined),'no tint where none is configured');
+  assert.ok(bees.every(c=>c.colors===undefined),'no colours where none are configured');
+  // The default palette is saturated, not pastel: every wing has a strong channel spread.
+  for(const scheme of BUTTERFLY_COLORS){
+    const rgb=[1,3,5].map(at=>parseInt(scheme.wing.slice(at,at+2),16));
+    assert.ok(Math.max(...rgb)-Math.min(...rgb)>=90||Math.min(...rgb)>=200,scheme.wing+' is strong');
+  }
+});
+
+test('repainting a butterfly changes the wing colour itself, keeping outline and alpha',()=>{
+  // 8x8 frame: pale pink wing, dark outline pixel, transparent pixel.
+  const px=new Uint8ClampedArray(8*8*4);
+  for(let i=0;i<8*8;i++){px.set([240,200,210,255],i*4);}
+  px.set([20,16,24,255],0);px.set([0,0,0,0],4);
+  const out=recolorCritterPixels(px,8,8,{wing:'#1e6ff2',accent:'#7ee7ff',pattern:'edge'});
+  assert.deepEqual([...out.slice(0,4)],[20,16,24,255],'outline stays dark');
+  assert.equal(out[7],0,'transparent stays transparent');
+  const centre=(4*8+4)*4;
+  assert.ok(out[centre+2]>180&&out[centre]<90,'wing is really blue now, not pink under a tint');
+  const edge=(4*8+7)*4;
+  assert.ok(out[edge+1]>180,'edge pattern paints the accent colour');
+  const spots=recolorCritterPixels(px,8,8,{wing:'#ff7a1a',accent:'#2b1a12',pattern:'spots'});
+  assert.ok([...spots].some((v,i)=>i%4===0&&v<70),'spots appear in the accent colour');
 });
 
 test('bees keep their own timetable and visit different flowers',()=>{

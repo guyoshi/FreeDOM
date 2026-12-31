@@ -17,7 +17,14 @@ export const creatureSchema=z.strictObject({
   /** Share of the possible homes that are taken. */ density:z.number().min(0).max(1),
   perHome:z.number().int().min(1).max(12).default(1),
   /** Scenery that bees also visit. */ visits:z.array(ref).max(64).optional(),
-  /** Individual colours multiplied over the sheet (Phaser tint). Butterflies get a varied palette by default. */
+  /** Individual colour schemes the sheet is repainted with, pixel by pixel.
+   *  Butterflies get a varied palette by default. */
+  colors:z.array(z.strictObject({
+    wing:z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    accent:z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    pattern:z.enum(['plain','spots','bands','edge','gradient','eyes']).default('plain'),
+  })).min(1).max(16).optional(),
+  /** Older spelling: plain wing colours, repainted the same way. */
   tints:z.array(z.string().regex(/^#[0-9a-fA-F]{6}$/)).min(1).max(16).optional(),
   when:z.enum(['day','night','any']).default('any'),
   /** Stays out in the rain. */ rain:z.boolean().default(false),
@@ -27,12 +34,64 @@ export type Creature=z.infer<typeof creatureSchema>;
 export type CreatureMap={width:number;height:number;materials?:readonly (string|null|undefined)[];overlays?:readonly (string|null|undefined)[];packProps?:readonly {pack:string;prop:string;x:number;y:number}[]};
 export type Critter={kind:string;key:string;/** Centre of its feet, in cells. */x:number;y:number;/** Height above that point. */lift:number;
   frame:number;flip:boolean;alpha:number;size:number;
-  /** This individual's colour, multiplied over its sheet. */tint?:string;
+  /** This individual's colour scheme: its sheet is repainted with it. */colors?:CritterColors;
   /** How far it has sunk into the ground, 0 out to 1 buried (a crab digging in). */sink?:number;
   /** Digging/emerging strength, 0 to 1: the screen throws sand grains while it is up. */digging?:number};
-/** Light colours, so a multiply tint recolours a butterfly without darkening the art away. */
-export const BUTTERFLY_TINTS=['#ffb3c8','#ffe28a','#a8e6b0','#9fd0ff','#d3b8ff','#ffc38f','#ffffff'] as const;
-export const creatureTints=(k:Creature)=>k.tints??(k.behavior==='flit'?BUTTERFLY_TINTS:undefined);
+export type CritterColors={wing:string;accent:string;pattern:'plain'|'spots'|'bands'|'edge'|'gradient'|'eyes'};
+/** Strong, saturated schemes, repainted into the wings themselves: a morpho
+ *  blue, a monarch orange, magenta, violet, emerald, sun yellow and friends,
+ *  each with its own pattern, so no two kinds read as the same butterfly. */
+export const BUTTERFLY_COLORS:readonly CritterColors[]=[
+  {wing:'#1e6ff2',accent:'#7ee7ff',pattern:'edge'},
+  {wing:'#ff7a1a',accent:'#2b1a12',pattern:'spots'},
+  {wing:'#e91e8c',accent:'#ffd1ec',pattern:'spots'},
+  {wing:'#7c3aed',accent:'#f0abfc',pattern:'gradient'},
+  {wing:'#0dbd6e',accent:'#eaffb0',pattern:'bands'},
+  {wing:'#ffc400',accent:'#ff5a1f',pattern:'edge'},
+  {wing:'#e8262d',accent:'#ffe9a8',pattern:'eyes'},
+  {wing:'#00b8c4',accent:'#083b8f',pattern:'gradient'},
+  {wing:'#ff4d6d',accent:'#7a1030',pattern:'bands'},
+  {wing:'#4f46e5',accent:'#a5f3fc',pattern:'eyes'},
+  {wing:'#84cc16',accent:'#166534',pattern:'spots'},
+  {wing:'#f5f0e6',accent:'#e91e8c',pattern:'edge'},
+] as const;
+export const creatureColors=(k:Creature):readonly CritterColors[]|undefined=>
+  k.colors??(k.tints?k.tints.map(wing=>({wing,accent:'#ffffff',pattern:'plain' as const}))
+    :k.behavior==='flit'?BUTTERFLY_COLORS:undefined);
+const rgbOf=(c:string)=>[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)] as const;
+/** Repaints one frame with a colour scheme, in code: the wing pixels take the
+ *  scheme's colours at full strength, the art's own light and shade stays as
+ *  shading over them, and the dark outline and body stay dark. The pattern is
+ *  drawn mirrored around the body's centre, so it lands on both wings. */
+export function recolorCritterPixels(pixels:Uint8ClampedArray,width:number,height:number,scheme:CritterColors):Uint8ClampedArray{
+  const out=new Uint8ClampedArray(pixels),wing=rgbOf(scheme.wing),accent=rgbOf(scheme.accent);
+  const cx=(width-1)/2,cy=(height-1)/2;
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const i=(y*width+x)*4;if(pixels[i+3]===0)continue;
+    const lum=(.2126*pixels[i]+.7152*pixels[i+1]+.0722*pixels[i+2])/255;
+    // Outline and body: near-black in the art, kept dark whatever the scheme.
+    if(lum<.16)continue;
+    const dx=Math.abs(x-cx)/Math.max(1,cx),dy=(y-cy)/Math.max(1,cy);
+    let accentAt=0;
+    if(scheme.pattern==='edge')accentAt=dx>.72||Math.hypot(dx,dy)>1.02?.92:0;
+    else if(scheme.pattern==='bands')accentAt=((dx*2.6+Math.abs(dy)*.7)%1)<.34?.9:0;
+    else if(scheme.pattern==='gradient')accentAt=Math.max(0,Math.min(1,(dx-.15)/.85));
+    else if(scheme.pattern==='spots'){
+      for(const [sx,sy,r] of [[.45,-.45,.3],[.78,.05,.24],[.42,.5,.26]] as const)
+        if(Math.hypot(dx-sx,dy-sy)<r)accentAt=.92;
+    }else if(scheme.pattern==='eyes'){
+      const ring=Math.hypot(dx-.58,dy+.18);
+      accentAt=ring<.17?.95:ring<.3?.9:0;
+      if(ring<.17){out[i]=24;out[i+1]=18;out[i+2]=32;continue;}
+    }
+    const shade=.45+lum*1.05;
+    for(let c=0;c<3;c++){
+      const base=wing[c]*(1-accentAt)+accent[c]*accentAt;
+      out[i+c]=Math.min(255,base*shade);
+    }
+  }
+  return out;
+}
 export type WildState={map:CreatureMap;view:{x:number;y:number;w:number;h:number};time:number;dark:boolean;raining:boolean;
   actors?:readonly {x:number;y:number;hidden?:boolean}[]};
 
@@ -95,9 +154,9 @@ export function createWildlife(){
   /** Where one animal is now. */
   function place(k:Creature,home:Spot,n:number,s:WildState):Critter{
     const h=hash(home.x,home.y,salt(k.id)+n*13),centre={x:home.x+.5,y:home.y+.5},t=s.time,key=`${k.id}:${home.x},${home.y}:${n}`;
-    const palette=creatureTints(k);
+    const palette=creatureColors(k);
     const base={kind:k.id,key,lift:0,alpha:1,size:k.size,flip:false,
-      ...(palette?{tint:palette[Math.floor(hash(home.x+n*3,home.y-n,salt(k.id)+811)*palette.length)%palette.length]}:{})};
+      ...(palette?{colors:palette[Math.floor(hash(home.x+n*3,home.y-n,salt(k.id)+811)*palette.length)%palette.length]}:{})};
     /** A step-by-step wander: go from the last stop to the next, then stay there. */
     const wander=(period:number,travel:number|((i:number)=>number),stop:(i:number)=>Spot,height:number)=>{
       const turn=t/period+h,i=Math.floor(turn),life=turn-i,from=stop(i-1),to=stop(i),span=typeof travel==='function'?travel(i):travel,
@@ -270,10 +329,10 @@ export function createWildlife(){
         // A tree felled far from water has no frog in it.
         if(k.ground==='wet'&&!fits(map,'wet',Math.floor(b.x),Math.floor(b.y)))continue;
         const age=s.time-b.at,up=SHY[k.behavior]?.up??0,turn=b.seed*Math.PI*2,dx=Math.cos(turn)*(up>.5?1.4:1),dy=Math.sin(turn)*.6;
-        const palette=creatureTints(k);
+        const palette=creatureColors(k);
         out.push({kind:k.id,key:'burst:'+n,x:b.x+dx*age,y:b.y+dy*age,lift:up>.5?.3+age*.8:k.behavior==='hop'?Math.abs(Math.sin(age*5))*.4:0,
           frame:frame(k,true,s.time,b.seed),flip:dx<0,alpha:Math.min(1,(BURST-age)/1.2),size:k.size,
-          ...(palette?{tint:palette[Math.floor(b.seed*palette.length)%palette.length]}:{})});
+          ...(palette?{colors:palette[Math.floor(b.seed*palette.length)%palette.length]}:{})});
       }
       return out.sort((a,b)=>a.y-b.y);
     },

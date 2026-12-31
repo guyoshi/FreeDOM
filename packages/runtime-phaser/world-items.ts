@@ -19,7 +19,6 @@ export type WorldItem={key:string;band:Band;
   alpha?:number;
   /** Frames of the same sheet that the screen plays by itself. */ play?:{frames:readonly (readonly [number,number,number,number])[];fps:number};
   flip?:boolean;/** Lit up for a moment. */ flash?:boolean;
-  /** This thing's own colour, multiplied over the art (a butterfly's tint). Dusk multiplies over it. */ tint?:string;
   /** Orange of a fire close by in the dark, 0 to 1. */ warmth?:number;
   /** Extra dusk shading on the sprite itself: a body falls nearly to silhouette at the red peak, a tree canopy keeps a red rim on top, a roof catches the same warm rim. */ dusk?:'body'|'canopy'|'roof';
   /** Tall scenery (a tree): rooted outside closed fog, its top draws over the fog where the

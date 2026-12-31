@@ -3,7 +3,7 @@
  *  so the scene underneath is not repainted for them. Which scenery gives off what is project data.
  *  Nearly everything is a function of time and place; only the dust remembers anything. */
 import {propBounds,propDrawBounds} from '../core/tileset-pack.ts';
-import {createWildlife} from '../core/wildlife.ts';
+import {createWildlife,recolorCritterPixels} from '../core/wildlife.ts';
 import {farmFrame,farmPalette,recolorFarmPixels} from '../core/farm-animals.ts';
 import type {FarmAnimal,FarmSpecies} from '../core/farm-animals.ts';
 import {outlines} from '../core/organic-border.ts';
@@ -160,6 +160,7 @@ export function createParticles(){
   const feathers:{x:number;y:number;at:number;life:number;tilt:number;seed:number;color:string}[]=[];
   const wild=createWildlife();
   const farmArt=new Map<string,HTMLCanvasElement>();
+  const critterArt=new Map<string,HTMLCanvasElement>();
   /** What may come out of what is felled, by what it gave. */
   const hiding:Record<string,{chance:number;come:string[]}[]>={
     tree:[{chance:.35,come:['passarinho','passarinho','passarinho']},{chance:.2,come:['lagarto']},{chance:.1,come:['sapo']},{chance:.1,come:['joaninha','borboleta']}],
@@ -250,12 +251,32 @@ export function createParticles(){
           }
           const strip=sheets.get(c.kind);if(!strip?.complete||!strip.naturalWidth)continue;
           const size=strip.height,w=c.size*t,sunk=(c.sink??0)*c.size*.55;
+          // A coloured critter (a butterfly) is repainted in code, frame by
+          // frame, and cached: strong wing colours and a pattern, not a tint
+          // multiplied over whatever colour the sheet already had.
+          let picture:HTMLImageElement|HTMLCanvasElement=strip as HTMLImageElement;
+          let crop:readonly [number,number,number,number]=[c.frame*size,0,size,size];
+          if(c.colors){
+            const cacheKey=[c.kind,c.frame,strip.naturalWidth,c.colors.wing,c.colors.accent,c.colors.pattern].join(':');
+            let painted=critterArt.get(cacheKey);
+            if(!painted){
+              painted=document.createElement('canvas');painted.width=size;painted.height=size;
+              const g=painted.getContext('2d');
+              if(g){g.drawImage(strip as HTMLImageElement,c.frame*size,0,size,size,0,0,size,size);
+                const data=g.getImageData(0,0,size,size);
+                data.data.set(recolorCritterPixels(data.data,size,size,c.colors));
+                g.putImageData(data,0,0);}
+              if(critterArt.size>512)critterArt.clear();
+              critterArt.set(cacheKey,painted);
+            }
+            picture=painted;crop=[0,0,size,size];
+          }
           if(s.critters){
             s.critters.push({key:c.kind+':'+c.key,band:c.lift>.25?'over':'standing',depth:c.y*t,x:c.x*t-w/2,y:(c.y-c.lift+sunk)*t-w*.82,w,h:w,
-              picture:strip as HTMLImageElement,crop:[c.frame*size,0,size,size],alpha:c.alpha,flip:c.flip,tint:c.tint});
+              picture,crop,alpha:c.alpha,flip:c.flip});
             continue;
           }
-          pen.image(strip as HTMLImageElement,[c.frame*size,0,size,size],c.x*t-w/2,(c.y-c.lift+sunk)*t-w*.82,w,w,c.alpha*(s.dark?.6:1),0,c.flip,c.tint);
+          pen.image(picture,crop,c.x*t-w/2,(c.y-c.lift+sunk)*t-w*.82,w,w,c.alpha*(s.dark?.6:1),0,c.flip);
         }
       }
 
@@ -699,18 +720,12 @@ function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof 
   const wet=(x:number,y:number)=>is(x,y,':agua')||is(x,y,':rio')||is(x,y,':lago')||is(x,y,':lagoa');
   const x0=Math.max(0,Math.floor(view.x)-1),y0=Math.max(0,Math.floor(view.y)-1),x1=Math.min(map.width,Math.ceil(view.x+view.w)+1),y1=Math.min(map.height,Math.ceil(view.y+view.h)+1);
   const taken=new Set<number>(),take=(left:number,top:number,w:number,h:number)=>{for(let y=Math.floor(top);y<top+h;y++)for(let x=Math.floor(left);x<left+w;x++)taken.add(y*map.width+x);};
-  /* Only props really standing in the water make foam rings around themselves: a reed on the bank, a rock or
-     a tree at the shore is in `taken` too, but it must not ring the water around the bank (creator's note). */
-  const wetTaken=new Set<number>(),takeWet=(left:number,top:number,w:number,h:number)=>{for(let y=Math.floor(top);y<top+h;y++)for(let x=Math.floor(left);x<left+w;x++)wetTaken.add(y*map.width+x);};
   /** Tall props at the shore whose own colour will show, very softly, on the water right in front. */
   const reflects:{x:number;y:number;w:number;colour:string}[]=[];
   for(const p of map.packProps??[]){
     if(p.x<x0-8||p.y<y0-8||p.x>x1+8||p.y>y1+8)continue;
     const def=defs.get(p.pack+':'+p.prop);if(!def)continue;
     const {left,top}=propBounds(def,p.x,p.y);take(left,top,def.w,def.h);
-    // Foam rings are for solid things standing in the water (a rock, a post); a lily pad or a water flower
-    // lying flat on the surface gets none either.
-    if(wet(p.x,p.y)&&!def.ground&&!def.over)takeWet(left,top,def.w,def.h);
     if(live&&def.h>=2&&!def.float){
       let front=false;const row=Math.floor(top+def.h);
       for(let x=Math.floor(left);x<left+def.w&&!front;x++)if(x>=0&&row>=0&&x<map.width&&row<map.height&&!taken.has(row*map.width+x)&&wet(x,row))front=true;
@@ -786,17 +801,15 @@ function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof 
       let to=-1;
       if(!sea&&flow){let at=y*map.width+x;for(let i=0;i<6&&flow[at]!>=0&&materials[at]?.endsWith(':rio');i++)to=at=flow[at]!;}
       const dx=to<0?1:(to%map.width)-x,dy=to<0?0:Math.floor(to/map.width)-y,far=Math.hypot(dx,dy)||1,fx=dx/far,fy=dy/far;
-      const move=(life-.5)*(sea?.35:.9),wcx=x+.5+fx*move,wcy=y+.3+hash(y,x)*.4+fy*move;
-      // A small wave never leaves its water: near the bank it would poke onto the mud or the sand, so it is skipped there.
-      if(!wet(Math.floor(wcx-.4),Math.floor(wcy))||!wet(Math.floor(wcx+.4),Math.floor(wcy)))continue;
-      lay(s.critters,'wave:'+x+','+y,'surf',wcx*t,wcy*t,t*(.45+swell*(.35+surf*.2)),t*.14,swell*(s.dark?.45:.65)*(1+surf*.45),to<0?0:Math.atan2(fy,fx),1);
+      const move=(life-.5)*(sea?.35:.9);
+      lay(s.critters,'wave:'+x+','+y,'surf',(x+.5+fx*move)*t,(y+.3+hash(y,x)*.4+fy*move)*t,t*(.45+swell*(.35+surf*.2)),t*.14,swell*(s.dark?.45:.65)*(1+surf*.45),to<0?0:Math.atan2(fy,fx),1);
     }
     // Leaves on the river ride the current down to the sea.
     if(!sea&&flow&&s.critters&&hash(x,y,23)<.075){
       const run=(clock*.3+hash(x,y,29)*5)%5;let at=y*map.width+x,done=0;
       while(done<Math.floor(run)&&flow[at]!>=0&&materials[at]?.endsWith(':rio')){at=flow[at]!;done++;}
       const to=flow[at]!,part=run%1,ax=at%map.width,ay=Math.floor(at/map.width),bx=to<0?ax:to%map.width,by=to<0?ay:Math.floor(to/map.width);
-      if(materials[at]?.endsWith(':rio')&&wet(Math.floor(ax+.5+(bx-ax)*part),Math.floor(ay+.5+(by-ay)*part)))lay(s.critters,'drift:'+x+','+y,'leaf',(ax+(bx-ax)*part+.5+Math.sin(clock+x)*.08)*t,(ay+(by-ay)*part+.5+Math.sin(clock*1.7+y)*.05)*t,t*.4,t*.25,Math.min(1,run,5-run)*(s.dark?.85:1),Math.sin(clock*.8+x+y),4);
+      if(materials[at]?.endsWith(':rio'))lay(s.critters,'drift:'+x+','+y,'leaf',(ax+(bx-ax)*part+.5+Math.sin(clock+x)*.08)*t,(ay+(by-ay)*part+.5+Math.sin(clock*1.7+y)*.05)*t,t*.4,t*.25,Math.min(1,run,5-run)*(s.dark?.85:1),Math.sin(clock*.8+x+y),4);
     }
     if(!shore&&ripples&&hash(x,y,3)<.07){
       const beat=Math.floor(clock*6+hash(x,y)*24)%24;
@@ -804,7 +817,7 @@ function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof 
     }
     // Water touching a rock, a post or any prop standing in it: a soft foam arc where they meet.
     if(live&&!shore&&s.critters&&hash(x,y,81)<.6){
-      const touch=wetTaken.has(y*map.width+x+1)||wetTaken.has(y*map.width+x-1)||wetTaken.has((y+1)*map.width+x)||wetTaken.has((y-1)*map.width+x);
+      const touch=taken.has(y*map.width+x+1)||taken.has(y*map.width+x-1)||taken.has((y+1)*map.width+x)||taken.has((y-1)*map.width+x);
       if(touch){
         const beat=.5+.5*Math.sin(clock*1.6+(x+y)*.5);
         pen.ring((x+.5)*t,(y+.5)*t,t*(.3+.06*beat),t*(.17+.04*beat),'#e9f6ff',t*.03,(.16+.12*beat)*(s.dark?.45:.8)*(1+surf*.45));
@@ -862,10 +875,11 @@ function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof 
     if(r.x<view.x-3||r.y<view.y-3||r.x>view.x+view.w+3||r.y>view.y+view.h+3)continue;
     const ph=clock*.5+r.x*1.7+r.y*.9;
     for(let k=0;k<3;k++){
-      const cy=r.y+(.55+k*.62)*.9,cx=r.x+Math.sin(ph*.8+k)*.12,half=Math.min(1.5,r.w*.42);
-      if(!wet(Math.round(cx),Math.round(cy))||!wet(Math.round(cx-half),Math.round(cy))||!wet(Math.round(cx+half),Math.round(cy)))break;
+      const cy=r.y+(.55+k*.62)*.9,cx=r.x+Math.sin(ph*.8+k)*.12;
+      if(!wet(Math.round(cx),Math.round(cy)))break;
       pen.oval(cx*t,cy*t,t*Math.min(1.5,r.w*.42)*(1-k*.18),t*(.22-k*.05),0,r.colour,(s.dark?.5:.3)*(1-k*.3)*(.75+.25*Math.sin(ph+k)));
     }
   }
 }
 
+

@@ -87,7 +87,7 @@ export type MapStage={
 type Picture={image:Phaser.GameObjects.Image;key:string;w:number;h:number;version:string|number;source:HTMLCanvasElement;area:Area;visible:boolean};
 
 type Thing={image:Phaser.GameObjects.Sprite;texture:string;frame:string;group:string;/** Its own alpha, and where it stands on the map when the fog may hide it. */ alpha:number;foot?:readonly [number,number];/** Orange from a fire close by. */ warmth?:number;
-  /** Its depth among the bands, the y of its feet, and where its top is when it is a tree. */ depth:number;footY:number;canopy?:boolean;overFog?:boolean;top?:readonly [number,number];dusk?:'body'|'canopy'|'roof';flash?:boolean;tint?:string;
+  /** Its depth among the bands, the y of its feet, and where its top is when it is a tree. */ depth:number;footY:number;canopy?:boolean;overFog?:boolean;top?:readonly [number,number];dusk?:'body'|'canopy'|'roof';flash?:boolean;
   /** What the sprite was last told: the list is handed over again many times a second, and
    *  setting a value that is already there is work for nothing. */
   told?:{ox:number;oy:number;x:number;y:number;w:number;h:number;angle:number;flip:boolean;depth:number;alpha:number;visible:boolean;tint:string}};
@@ -215,18 +215,13 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
        sunset, hardly anything in rain). It is the canopy's own gradient tint, moved onto the lit side:
        never a neon outline, and in plain daylight it stays a soft warm/cool split. */
     const edged=t.dusk==='canopy'||t.dusk==='roof',k=edged?rim.strength:0;
-    // The thing's own colour (a butterfly's tint) multiplies under the dusk,
-    // so the sunset shades it instead of erasing it.
-    const own=t.tint?[1,3,5].map(at=>parseInt(t.tint!.slice(at,at+2),16)):undefined;
-    const over=(c:readonly number[])=>own?c.map((v,at)=>Math.round(v*own[at]!/255)):c;
     if(!t.dusk||(!dusk&&k<=.03)){
-      if(!own){if(!same('none'))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY);t.image.clearTint();return;}
-      if(!same('own'+t.tint))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(pack(own));return;
+      if(!same('none'))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY);t.image.clearTint();return;
     }
-    const tints=duskTints(dusk),body=over(dusk?tints.body:[255,255,255]),top=over(dusk?tints.canopyTop:[255,255,255]);
+    const tints=duskTints(dusk),body=dusk?tints.body:[255,255,255],top=dusk?tints.canopyTop:[255,255,255];
     if(edged&&k>.03){
       const rimCol=dusk?mixRgb(tints.canopyTop,[236,118,72],k*.6):sunRimTint(k),farTint=dusk?mixRgb(tints.body,[36,24,28],k*.5):[210,220,238];
-      const lit=over(mixRgb(dusk?tints.body:[255,255,255],rimCol,k)),far=over(mixRgb(dusk?tints.body:[255,255,255],farTint,k)),farTop=over(mixRgb(dusk?tints.canopyTop:[255,255,255],farTint,k*.6)),side=mixRgb(far,lit,.5);
+      const lit=mixRgb(dusk?tints.body:[255,255,255],rimCol,k),far=mixRgb(dusk?tints.body:[255,255,255],farTint,k),farTop=mixRgb(dusk?tints.canopyTop:[255,255,255],farTint,k*.6),side=mixRgb(far,lit,.5);
       const corners=(rim.side>0?[farTop,lit,far,side]:[lit,farTop,side,far]).map(pack),key='rim'+(rim.side>0?'r':'l')+corners.join('.');
       if(!same(key))return;
       t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(corners[0]!,corners[1]!,corners[2]!,corners[3]!);
@@ -466,7 +461,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
         if(told.flip!==flip){image.setFlipX(flip);told.flip=flip;touched=true;}
         if(told.depth!==thing.depth){image.setDepth(thing.depth);told.depth=thing.depth;touched=true;}
         if(touched)perf.spritesTouched++;
-        thing.alpha=item.alpha??1;thing.dusk=item.dusk;thing.flash=item.flash;thing.warmth=item.warmth;thing.tint=item.tint;
+        thing.alpha=item.alpha??1;thing.dusk=item.dusk;thing.flash=item.flash;thing.warmth=item.warmth;
         // The bands under the fog are covered by it; tiles over everything stand where they are.
         thing.foot=item.band==='standing'||item.band==='over'||item.band==='hanging'?[item.x+item.w/2,item.depth>0?item.depth-1:item.y+item.h/2]:undefined;
         veil(thing);
