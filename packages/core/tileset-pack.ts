@@ -40,6 +40,9 @@ export const materialSchema=z.strictObject({
   frames:int.min(1).max(16).default(1),fps:z.number().min(0).max(30).default(0),
   /** Whole-tile collision for this material; edges refine it per variant. */
   blocked:z.boolean().default(false),slow:z.boolean().default(false),void:z.boolean().default(false),
+  /** Only crossable at low tide (a mangrove passage, a ford): the sea covers it when the tide comes in
+   * and nobody can cross. The tide comes from the game clock; absent, the cell never closes. */
+  tide:z.enum(['low']).optional(),
   /** Fresh water (river): no sea foam, and it melts softly into the sea. */
   fresh:z.boolean().optional(),
   /** Ground material this one grows on (tall grass on grass): shows under its edges. */

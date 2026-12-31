@@ -347,18 +347,20 @@ export class Game{
     const held=new Set(scene.entities.map(key)),closed=fog.filter(c=>!held.has(key(c))),keys=new Set(closed.map(key));
     return {...scene,blocked:[...scene.blocked.filter(b=>!keys.has(key(b))),...closed],...(scene.masks?{masks:scene.masks.filter(m=>!keys.has(key(m)))}:{})};
   }
-  private solids=new WeakMap<Scene,Collision>();
-  private fogSolids=new WeakMap<Scene,{sign:string;walls:Collision}>();
+  private solids=new WeakMap<Scene,{step:number;walls:Collision}>();
+  private fogSolids=new WeakMap<Scene,{sign:string;step:number;walls:Collision}>();
   /** Collision of a map as it stands. A changed map is a new object, so this never goes stale. */
   private walls(map:Scene){
-    const sign=this.fogClosed(map.id).map(f=>f.id).join('|');
+    const sign=this.fogClosed(map.id).map(f=>f.id).join('|'),step=this.tideStep();
     if(sign){
       let c=this.fogSolids.get(map);
-      if(c?.sign!==sign)this.fogSolids.set(map,c={sign,walls:collisionOf(this.project,this.underFog(map),map.objects??[])});
+      if(c?.sign!==sign||c?.step!==step)this.fogSolids.set(map,c={sign,step,walls:collisionOf(this.project,this.underFog(map),map.objects??[],{tide:this.tide})});
       return c!.walls;
     }
-    let c=this.solids.get(map);if(!c)this.solids.set(map,c=collisionOf(this.project,map,map.objects??[]));return c;
+    let c=this.solids.get(map);if(!c||c.step!==step)this.solids.set(map,c={step,walls:collisionOf(this.project,map,map.objects??[],{tide:this.tide})});return c.walls;
   }
+  /** Tide step: the walls (a tidal passage) are rebuilt only when it changes. */
+  private tideStep(){return Math.round(this.tide*10);}
   /** Hour of day that schedules follow. */
   get hour(){return this.clock?this.clock.hour:this.routineHour;}
   private residents():Resident[]{return this.project.residents??[];}

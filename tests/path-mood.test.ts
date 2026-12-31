@@ -47,37 +47,10 @@ function village(slabs:number){
 }
 
 test('the resident of a house with a paved path from the door is in a better mood',()=>{
-  const bare=village(false),paved=village(true);
-  for(let i=0;i<8;i++){bare.tick();paved.tick();}
+  const bare=village(0),paved=village(6),oneSlab=village(1);
+  for(let i=0;i<8;i++){bare.tick();paved.tick();oneSlab.tick();}
   assert.ok(!bare.sim.condition('a')!.why.includes('path'),'sem caminho, nenhuma causa de caminho');
   assert.ok(paved.sim.condition('a')!.why.includes('path'),'o caminho calçado aparece nas causas do humor');
-  assert.equal(paved.sim.condition('a')!.mood-bare.sim.condition('a')!.mood,.025,'+25 de humor (0 a 1 na leitura)');
-});
-
-test('one loose slab by the door is not a paved path',()=>{
-  const w=newGame('blank','Caminho',48,32),p=w.project;
-  p.scene.entities=[{id:'player',name:'Jogador',x:0,y:30},{id:'a',name:'Ana',x:6,y:6,model:'ana'}];
-  p.scene.objects=[{id:'banco-1',type:'tag-banco',x:10,y:6}];
-  p.characters=[{id:'ana',name:'Ana',speed:4,scale:1,profile:{about:'Gosta da casa.',traits:['Caseira'],favorite:'maca',liked:[],disliked:'maca'}}] as never;
-  p.settings={...p.settings,control:'none'} as typeof p.settings;
-  p.routine={startHour:9,dayLengthMs:24*60000};
-  p.daily={places:{},routines:{ana:routine}} as never;
-  p.economy={currencies:[{id:'coins',name:'Moedas',icon:'🪙',initial:100}],
-    items:[{id:'maca',name:'Maçã',icon:'🍎',category:'other'}],
-    inventory:{slots:15,start:{}},warehouse:{slots:50,start:{}},
-    buildings:[{id:'casa',name:'Casa',icon:'🏠',category:'casas',w:6,h:5,cost:[],hours:1,builders:1,pack:'ilha',prop:ILHA_PACK.props[0].id,house:true}]} as never;
-  const rules=withTagRules({schemaVersion:1,
-    attributes:[{id:'energy',max:100000,initial:100000,perTick:-1},{id:'food',max:100000,initial:100000,perTick:-1}],
-    objectTypes:[{id:'tag-banco',label:'Banco',interactions:[{id:'descansar',label:'Descansar',work:1,requires:[],gives:[],effects:[],cooldown:0}]}],
-    autonomy:[],needs:{energy:'energy',food:'food',rest:{objectType:'tag-banco',interaction:'descansar',beds:{'tag-banco':-150}}}});
-  const house={x:2,y:2},door={x:house.x+HOUSE_PATH[0].x,y:house.y+HOUSE_PATH[0].y};
-  const cells=Array<string>(p.scene.width*p.scene.height).fill('');
-  cells[door.y*p.scene.width+door.x]='ilha:caminho';
-  p.scene.overlays=cells;
-  const first=new Game(p,rules),save=first.save();
-  save.builds=[...(save.builds??[]),{id:'casa-1',building:'casa',mapId:p.scene.id,x:house.x,y:house.y,progress:1,total:1,paid:true,done:true}];
-  save.houses={unlocked:[],stock:{},homes:{'casa-1':{...newHouse(),owner:'a'}}};
-  const g=new Game(p,rules,save);
-  for(let i=0;i<8;i++)g.tick();
-  assert.ok(!g.sim.condition('a')!.why.includes('path'),'uma laje sozinha não é caminho');
+  assert.ok(Math.abs(paved.sim.condition('a')!.mood-bare.sim.condition('a')!.mood-.025)<1e-9,'+25 de humor (0 a 1 na leitura)');
+  assert.ok(!oneSlab.sim.condition('a')!.why.includes('path'),'uma laje sozinha não é caminho');
 });

@@ -87,6 +87,21 @@ ficando alguns segundos e sumindo com fade, sem texto permanente embaixo. O
 botão Sair continua no canto; ferramentas de decorar só aparecem decorando.
 Movimento reduzido mostra o nome sem animação, pelo mesmo tempo.
 
+## Base, raio de casa e caminho calçado
+
+A rotina é medida a partir da base do morador: a casa; sem casa, o abrigo
+(tenda) que é dele ou o lugar onde dorme; sem isso, a fogueira; sem fogueira,
+onde ele está. A barraca vale como base do mesmo jeito que a casa: o dono da
+tenda tem nela o mesmo raio e o mesmo aconchego. O raio é 48 células
+(`daily.routineRange`; ordem do jogador nunca entra nesse limite) e a noite
+tem o próprio raio a partir do lar (`daily.nightRange`).
+
+Caminho calçado até a casa dá humor: quando o dono da casa tem um caminho
+(chão `caminho`/`path` ou curva de caminho pintada) ligado à porta, com pelo
+menos 6 células seguidas a partir dela, o humor dele ganha +25 (causa `path`,
+positiva e nunca falta; uma laje solta não conta). Vale só na casa do próprio
+morador e no mapa em que ela está.
+
 ## Balões e turnos de conversa
 
 Todo balão do jogo nasce do mesmo jeito (`packages/core/balloons.ts` +

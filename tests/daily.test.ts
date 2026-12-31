@@ -324,3 +324,22 @@ test('the full-moon line is said once a moonlit night, awake and free, and never
   for(let i=0;i<100;i++){sleeper.tick(world({moon:true,hour:23.1,day:5}));if(sleeper.view('a')!.balloon?.words)asleep=true;}
   assert.ok(!asleep,'asleep nobody says it: the moon line waits for an awake night');
 });
+test('the routine reaches 48 cells around the base, and a tent standing there serves as one',async()=>{
+  const {DailyLife}=await import('../packages/core/daily.ts');
+  const run=(base:{x:number;y:number}|undefined,spot:{x:number;y:number})=>{
+    const cell={x:2,y:10};
+    const life=new DailyLife({places:{banco:{objectType:'tag-banco'}},
+      routines:{lina:routine({periods:[{from:6,activities:[{label:'No banco',at:['banco'],stay:30}]}]})}} as never);
+    const w={hour:7,day:1,weather:'clear',map:{width:140,height:20},occupied:new Set<string>(),
+      collision:{passable:()=>true,canStep:()=>true},
+      actors:[{id:'a',who:'lina',cell,speed:2,free:true,ordered:false,...(base?{base}:{})}],
+      spots:()=>[spot],bond:()=>'conhecido',move:()=>true,face(){},sleeping(){},woke(){},cheer(){}} as never;
+    life.tick(w);return life.view('a')!.label;
+  };
+  // A barraca é a base: 48 células dela ainda são rotina, 49 já não são.
+  const tent={x:10,y:10};
+  assert.equal(run(tent,{x:58,y:10}),'No banco','48 células da barraca');
+  assert.notEqual(run(tent,{x:59,y:10}),'No banco','49 células da barraca já ficam fora');
+  // Sem base nenhuma, a conta é feita de onde ele está.
+  assert.equal(run(undefined,{x:22,y:10}),'No banco');
+});

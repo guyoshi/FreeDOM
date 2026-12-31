@@ -7,10 +7,12 @@ import {footBox,gridFoot} from './movement.ts';
 import type {Project,Scene,Point} from './model.ts';
 import type {TileProps} from './tileset.ts';
 export const FULL=0xffff;
+/** Tide (0 low to 1 high) from which a passage marked `tide: 'low'` is under water and closed. */
+export const TIDE_CLOSED=.7;
 export type Collision={mask(x:number,y:number):number;edges(x:number,y:number):number;slow(x:number,y:number):boolean;
   /** Feet in the shallow sea; boards one can walk on over the water. */ wading(x:number,y:number):boolean;deck(x:number,y:number):boolean;
   passable(p:Point):boolean;canStep(from:Point,to:Point):boolean;canCross(from:Point,to:Point):boolean;boxFree(x0:number,y0:number,x1:number,y1:number):boolean};
-export function collisionOf(project:Project,scene:Scene=project.scene,solid:readonly Point[]=[]):Collision{
+export function collisionOf(project:Project,scene:Scene=project.scene,solid:readonly Point[]=[],options:{tide?:number}={}):Collision{
   const {width,height}=scene,size=width*height;
   const masks=new Uint16Array(size),edges=new Uint8Array(size),slow=new Uint8Array(size);
   const sets=new Map((project.tilesets??[]).map(t=>[t.id,t]));
@@ -23,6 +25,8 @@ export function collisionOf(project:Project,scene:Scene=project.scene,solid:read
   for(let i=0;i<size;i++){
     const ref=scene.overlays?.[i]||scene.materials?.[i];if(!ref)continue;
     const [pack,id]=ref.split(':'),m=packs.get(pack)?.materials.find(m=>m.id===id);if(m?.blocked)masks[i]=FULL;
+    // A tidal passage (mangrove ford) closes when the sea comes in, and opens again at low tide.
+    if(m?.tide==='low'&&(options.tide??0)>=TIDE_CLOSED)masks[i]=FULL;
     // Bare ground such as mud holds the feet; whatever is laid over it is firm.
     if(m?.slow&&!scene.overlays?.[i])slow[i]=1;
   }
