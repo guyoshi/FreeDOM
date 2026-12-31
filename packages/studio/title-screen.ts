@@ -4,6 +4,7 @@
  *  has its own agents and never saves, orders or ages anyone. See docs/TITLE.md. */
 import type {Project} from '../core/model.ts';
 import {titlePlan,titleStep,titleSky} from '../core/title-screen.ts';
+import {LOADING_REVEAL_EVENT} from '../core/loading.ts';
 import {skyColor} from '../core/weather.ts';
 import {sunShadow,lampFlicker} from '../core/lighting.ts';
 import {drawScene,type Actor} from './canvas.ts';
@@ -183,13 +184,26 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
      Reduced motion shows everything at once; the menu takes no click or
      focus until the options are there. */
   const opening=!still&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if(opening){
-    root.classList.add('opening');
+  let revealTimer=0;
+  const beginOpening=()=>{
+    if(gone||root.classList.contains('opening'))return;
+    root.classList.remove('waiting');root.classList.add('opening');
     menu.querySelectorAll<HTMLButtonElement>('.title-btn').forEach((b,i)=>b.style.setProperty('--cascade',String(i)));
-    setTimeout(()=>{if(!gone)menu.querySelector<HTMLButtonElement>('.title-btn.main')?.focus({preventScroll:true});},1500);
-    setTimeout(()=>root.classList.remove('opening'),3600);
-  }else menu.querySelector<HTMLButtonElement>('.title-btn.main')?.focus({preventScroll:true});
-  const dispose=()=>{gone=true;cancelAnimationFrame(frame);root.remove();};
+    setTimeout(()=>{if(!gone)menu.querySelector<HTMLButtonElement>('.title-btn.main')?.focus({preventScroll:true});},1900);
+    setTimeout(()=>root.classList.remove('opening'),4400);
+  };
+  if(opening&&document.querySelector('.game-loading:not(.done)')){
+    /* A loading screen is up: wait white and still behind it. The opening
+       only begins when that screen fades back to white and reveals this
+       one, so the sequence is seen, not spent hidden. The long fallback
+       keeps a stuck screen from holding the title forever. */
+    root.classList.add('waiting');
+    const reveal=()=>{clearTimeout(revealTimer);beginOpening();};
+    window.addEventListener(LOADING_REVEAL_EVENT,reveal,{once:true});
+    revealTimer=window.setTimeout(()=>{window.removeEventListener(LOADING_REVEAL_EVENT,reveal);beginOpening();},20000);
+  }else if(opening)beginOpening();
+  else menu.querySelector<HTMLButtonElement>('.title-btn.main')?.focus({preventScroll:true});
+  const dispose=()=>{gone=true;clearTimeout(revealTimer);cancelAnimationFrame(frame);root.remove();};
   return {root,dispose,
     /** Fade and settle into the game behind, then remove. */
     leave:()=>new Promise<void>(done=>{

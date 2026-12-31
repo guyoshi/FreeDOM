@@ -4,6 +4,7 @@ import {baseOf} from '../core/construction.ts';
 import {button,div,el,face,icon,off,span} from './ui-kit.ts';
 import {BUILD_RATES,BUILD_SKILL} from '../core/construction.ts';
 import type {Building} from '../core/construction.ts';
+import {applyMenuQuality} from './prefs.ts';
 import './build-hud.css';
 
 type Cell={x:number;y:number};
@@ -199,6 +200,7 @@ export function createBuildUi(d:Deps){
       div('bh-confirm pad-only',off(pill('Começar obra','A','check',start),host.paused?.()),pill('Fechar','B','close',close))];
   };
   const render=()=>{
+    applyMenuQuality(layer); /* o Construir também é vidro; leve tira o blur */
     layer.dataset.mode=mode;
     if(mode==='none'){if(drawn){drawn='';panels.replaceChildren();}return;}
     const b=def();
@@ -212,7 +214,7 @@ export function createBuildUi(d:Deps){
     }
   };
   /** Cards beside the unfinished site in focus, and what waiting builders lack. */
-  const onMap=()=>{
+  const onMap=()=>{applyMenuQuality(layer);
     const o=host.origin(),people=d.people();
     const current=host.sites().find(s=>!s.done&&s.id===focus);
     const show=o&&mode==='none'?current:undefined;

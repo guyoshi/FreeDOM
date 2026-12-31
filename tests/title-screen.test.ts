@@ -226,9 +226,12 @@ test('the title is born from white: veil, options, logo last',()=>{
   const ts=readFileSync(new URL('../packages/studio/title-screen.ts',import.meta.url),'utf8');
   const css=readFileSync(new URL('../packages/studio/title.css',import.meta.url),'utf8');
   assert.match(ts,/title-veil/);
-  assert.match(css,/title-veil 2\.2s/);
+  assert.match(css,/title-veil 2\.6s/);
   assert.match(css,/title-option/);
   assert.match(css,/title-logo-glow/);
-  assert.match(css,/animation-delay:1\.9s/,'logo last');
+  assert.match(css,/animation-delay:2\.5s/,'logo last');
+  assert.match(ts,/LOADING_REVEAL_EVENT/,'the opening waits for the loading screen to reveal it');
+  assert.match(ts,/classList\.add\('waiting'\)/);
+  assert.match(css,/\.title-screen\.waiting \.title-veil\{opacity:1\}/,'white and still behind the loading screen');
   assert.match(ts,/prefers-reduced-motion/);
 });

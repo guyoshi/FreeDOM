@@ -54,11 +54,13 @@ deixa a chuva bem mais fraca.
 - **Opções**: a mesma janela de Configurações da pausa (som, tela, jogo,
   controles), sobre o título.
 
-A abertura nasce do branco: um véu branco desvanece devagar (~2,2 s)
+A abertura nasce do branco: um véu branco desvanece devagar (~2,6 s)
 revelando a ilhazinha, as opções surgem em fade uma depois da outra e, por
 último, o logo surge de um brilho branco estourado que assenta na cor
 normal. Durante a sequência o menu não recebe clique nem foco; movimento
-reduzido mostra tudo direto.
+reduzido mostra tudo direto. Se uma tela de carregamento ainda está por
+cima, o título espera branco e parado atrás dela: a sequência só começa
+quando o carregamento volta ao branco e o revela, nunca escondida.
 
 O cursor já é o do jogo desde a abertura: a luva de dedo apontando sobre o
 cenário e a mão aberta sobre os botões, sem seta do sistema. Setas sobem e
@@ -118,8 +120,13 @@ teste, sem mudar o visual.
 ## A tela de carregamento do barco (`settings.loading`, opcional)
 
 A mesma tela aparece na abertura do TESTAR e do player, ao iniciar ou
-continuar pelo título e ao pular a história de abertura — sempre com fade de
-entrada e de saída. Um barco navega pelo mar animado até a ilha e o lugar
+continuar pelo título e ao pular a história de abertura — e a regra vale
+para toda tela de carregamento: entra e sai sempre por uma tela branca
+suave, antes e depois. A cena anterior desvanece para o branco, o barco
+surge dele; na chegada, a tela volta ao branco e só então a cena seguinte
+(título ou jogo) é revelada a partir do branco. Movimento reduzido pula o
+branco. A transparência de vidro dos menus vale também para o menu Construir e
+seus painéis, não só para as janelas do HUD e o título. Um barco navega pelo mar animado até a ilha e o lugar
 dele na rota é a porcentagem real do carregamento: as artes, os cenários, os
 moradores e os últimos ajustes, até o "Chegamos à ilha!" dos 100%, que só
 vem quando o jogo atrás da tela está pronto de verdade. No alto vai o mesmo
