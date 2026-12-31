@@ -7,9 +7,11 @@ import {isSandRef,tideStep,tidePeriodMs,wetSandStrength} from '../core/wet-sand.
 import type {Project,Scene} from '../core/model.ts';
 export type View={x:number;y:number;w:number;h:number;scale:number};
 const CHUNK=16,MARGIN=5,BUDGET=56*1024*1024,
-  /** Draws a picture is safe after its last use: longer than one turn of the water. Counted in
-   * draws, not seconds, so a slow machine does not throw away what it is showing. */
-  RECENT=90;
+  /** Draws a picture is safe after its last use: about a second of drawing, so a slow machine
+   * does not throw away what it is showing. The water no longer makes a new picture on each
+   * beat (it is painted inside the same piece), so this can be short: what is on screen is
+   * touched on every draw. */
+  RECENT=24;
 /** Pictures are kept by what is in them, so equal pieces (open sea, plain grass) share one.
  * Least recently used first. A piece holds the land, painted once, and — when it has water —
  * the water under it, painted again on each beat of the water. The water never makes the land
@@ -152,10 +154,14 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
     return {layer:entry.land,water:entry.water,serial:entry.serial,waterSerial:entry.waterSerial,painted};
   };
 }
-/** Lets the oldest pictures go while over budget; never one shown a moment ago. */
+/** Lets the oldest pictures go while over budget. A piece used by the draw happening now is on
+ *  screen and never leaves; the others get a moment of grace, unless memory has climbed to twice
+ *  the budget (a map change, an opening): then even the recent ones go. */
 function trim(room=0){
   for(const [slot,entry] of cache){
-    if(held+room<=BUDGET||draws-entry.used<RECENT)break;
+    if(held+room<=BUDGET)return;
+    if(entry.used===draws)continue;
+    if(draws-entry.used<RECENT&&held+room<=BUDGET*2)continue;
     cache.delete(slot);held-=entry.bytes;entry.land.width=entry.land.height=0;if(entry.water)entry.water.width=entry.water.height=0;
   }
 }
