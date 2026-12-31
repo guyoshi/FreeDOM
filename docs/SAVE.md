@@ -76,3 +76,9 @@ Testes: `tests/save-store.test.ts` (rotação de exatamente duas cópias,
 migração com conferência, recuperação de corrompido, fallback) e
 `tests/save-slots.test.ts` (slots, proteção do automático, gatilhos da
 tabela, espera de diálogo/cutscene, coalescência, compra/coleta).
+
+## Proteções da integração
+
+Carregar valida e constrói o estado salvo antes de substituir a partida ou fechar o título. A seleção do personagem e as pausas transitórias do título/menu são reinicializadas antes de remontar a simulação; moradores e abrigos continuam vindo do estado do jogo, sem criar um morador substituto. Caso o slot não possa ser lido, a tela de origem permanece disponível. A gravação manual espera um autosave em curso; o autosave aguarda o fim de diálogos, cenas, salto noturno e telas de pausa/save. Mudanças feitas durante uma gravação permanecem pendentes. Uma falha de autosave volta a tentar após 30 segundos, sem avisos contínuos a cada quadro. A miniatura é opcional e tem limite de espera; quando só há memória volátil disponível, o jogo não anuncia um save persistente bem-sucedido. O IndexedDB só confirma a gravação ao concluir a transação.
+
+Regressão: os testes de slots cobrem mudanças durante a gravação, espera após falha e reinicialização da pausa/seleção no caminho de carregamento (verificação estática do runtime). A entrada em abrigos e a presença dos moradores devem também ser verificadas numa partida real após carregar, inclusive com moradores dormindo no interior.

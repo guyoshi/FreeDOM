@@ -173,3 +173,32 @@ test('the screens follow the mockup and reuse the glass menus',()=>{
   assert.match(sim,/captureVisible\(320,180\)/,'thumbnail still comes from CaptureFrame');
   assert.doesNotMatch(sim,/localStorage\.setItem\(SAVE/,'no single-key save left');
 });
+
+
+test('changes made during an asynchronous save remain unsaved',async()=>{
+  let finish:(ok:boolean)=>void=()=>{};
+  const made=new AutosaveScheduler(()=>new Promise<boolean>(done=>{finish=done;}),()=>true,Date.now,1);
+  made.notify('new-day');const saving=made.flush();
+  made.markDirty();finish(true);
+  assert.equal(await saving,true);
+  assert.equal(made.hasUnsavedChanges,true);
+  made.dispose();
+});
+
+test('failed autosave waits before retrying instead of spamming the game',async()=>{
+  let now=1000,attempts=0;
+  const made=new AutosaveScheduler(async()=>{attempts++;return false;},()=>true,()=>now,1);
+  made.notify('travel');await made.flush();
+  made.momentConsistent();await made.flush();assert.equal(attempts,1);
+  now+=30_000;await made.flush();assert.equal(attempts,2);
+  made.dispose();
+});
+
+test('loading a slot restores identity and clears transient pause state before remount',()=>{
+  const sim=readFileSync(new URL('../packages/studio/sim-view.ts',import.meta.url),'utf8');
+  const load=sim.slice(sim.indexOf('const loadSlot=async'),sim.indexOf('const loopRef:'));
+  assert.ok(load.indexOf('const next=new Game')<load.indexOf('titleScreen?.leave()'));
+  assert.match(load,/game=next;restoreEventState\(saved.events\);selected=next.playerId;target='';/);
+  assert.match(load,/menuPaused=false;timePaused=false;paused=false;/);
+  assert.ok(load.indexOf('paused=false;')<load.indexOf('app.render()'));
+});
