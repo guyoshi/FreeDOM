@@ -22,6 +22,8 @@ export type AirState={
   /** Who is striking something this turn, and what flies off it. */ work?:readonly {x:number;y:number;facing?:string;kind:'chips'|'sparks'|'soil'|'fibers'|'drops'|'steam'|'dust'}[];
   /** Characters asleep or worn out: letters rise from them instead of a balloon. */ sleepers?:readonly string[];
   dark:boolean;weather:string;surfaceAt:(p:{x:number;y:number})=>string;
+  /** Firefly strength for this hour, 0 until the night has truly closed. */
+  fireflies?:number;
   /** Falling-star shower (chuva de estrelas): a few stars ring the water in their own colour. */
   meteors?:boolean;
   water?:{foam?:Strip;ripples?:Strip;spot?:Strip};
@@ -42,9 +44,11 @@ export const dripsAfterRain=(x:number,y:number)=>hash(x,y,53)<DRIP_SHARE;
 /** Fireflies are green, not yellow: a deep green halo, a bright green body of light and a mint core. */
 export const FIREFLY={outer:'#1fe35c',mid:'#5cff78',core:'#dcffe4'} as const;
 /** Rain on screen fades for about three seconds after the sky turns clear; fireflies wait for it to be gone,
- *  then come back slowly. In rain or storm the target is zero at once. */
-export function fireflyGlowStep(current:number,dark:boolean,weather:string,drySeconds:number,seconds:number){
-  const target=dark&&weather==='clear'&&drySeconds>=3?1:0,step=Math.max(0,seconds)/(target>current?1.8:.45);
+ *  then come back slowly. In rain or storm the target is zero at once. The night
+ *  level is the shared firefly gate: twilight is zero, full night is one. */
+export function fireflyGlowStep(current:number,night:number|boolean,weather:string,drySeconds:number,seconds:number){
+  const level=typeof night==='boolean'?(night?1:0):Math.max(0,Math.min(1,night));
+  const target=weather==='clear'&&drySeconds>=3?level:0,step=Math.max(0,seconds)/(target>current?1.8:.45);
   return target>current?Math.min(target,current+step):Math.max(target,current-step);
 }
 /** Small pictures for what lies on the ground or the water, under whoever walks. */
@@ -143,7 +147,7 @@ export function createParticles(){
       const raining=s.weather!=='clear';
       if(wet&&!raining)drips=clock+DRIP;
       wet=raining;dry=raining?0:dry+seconds;
-      fireflyLight=fireflyGlowStep(fireflyLight,s.dark,s.weather,dry,seconds);
+      fireflyLight=fireflyGlowStep(fireflyLight,s.fireflies??s.dark,s.weather,dry,seconds);
       const t=s.map.tileSize,{view}=s;
       // Positions are given in cells and handed to the pen in map pixels.
       const dot=(x:number,y:number,r:number,color:string,alpha:number)=>pen.dot(x*t,y*t,r*t,color,alpha);
@@ -261,7 +265,7 @@ export function createParticles(){
         return specks;
       },s.dark||raining?0:1,'normal');
       // Groves: the same fireflies, in the same corners, every clear night.
-      if(!gpuFireflies&&few&&s.dark&&!raining&&fireflyLight>.01)for(const grove of s.project.settings?.fireflyGroves??[]){
+      if(!gpuFireflies&&few&&!raining&&fireflyLight>.01)for(const grove of s.project.settings?.fireflyGroves??[]){
         if(grove.x+grove.radius+2<view.x||grove.y+grove.radius+2<view.y||grove.x-grove.radius-2>view.x+view.w||grove.y-grove.radius-2>view.y+view.h)continue;
         for(let i=0;i<grove.count;i++){
           const far=Math.sqrt(hash(i,grove.x,1))*grove.radius,turn=hash(i,grove.y,2)*Math.PI*2,a=clock*(.3+hash(i,3)*.4)+i;
@@ -315,7 +319,7 @@ export function createParticles(){
             for(let i=0;i<3;i++){const a=clock*.35+seed*9+i*2.1;dot(p.x+.5+Math.sin(a)*.45,p.y+.35+Math.cos(a*1.3+i)*.3-((clock*.08+i/3)%1)*.3,.034,'#fff2a8',.45+.35*Math.sin(a*2.2));}
           }else if(kind==='fireflies'){
             // Away from the groves they are few: one or two, here and there.
-            if(gpuFireflies||!s.dark||raining||fireflyLight<=.01||seed>.25)continue;
+            if(gpuFireflies||raining||fireflyLight<=.01||seed>.25)continue;
             for(let i=0;i<(seed>.12?2:1);i++){
               const a=clock*.5+seed*40+i*3.3,x=p.x+.5+Math.sin(a)*.9+Math.sin(a*2.7)*.3,y=p.y+Math.cos(a*.8)*.6+Math.sin(a*3.1)*.18,blink=Math.max(0,Math.sin(clock*1.9+seed*20+i*2));
               halo(x,y,.46,FIREFLY.outer,(.04+.3*blink)*fireflyLight);halo(x,y,.23,FIREFLY.mid,(.1+.58*blink)*fireflyLight);dot(x,y,.032,FIREFLY.core,(.3+.7*blink)*fireflyLight);

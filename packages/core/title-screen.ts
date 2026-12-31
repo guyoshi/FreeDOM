@@ -1,7 +1,7 @@
 /** Title-screen diorama logic: a small living clone of the starting scene.
  *  Pure over project data, so it can be tested without a screen. See docs/TITLE.md. */
 import type {Project,Scene} from './model.ts';
-import {lampLevel} from './lighting.ts';
+import {fireflyLevel,lampLevel} from './lighting.ts';
 
 export type TitleAgent={id:string;name:string;x:number;y:number;tx:number;ty:number;
   facing:'down'|'up'|'left'|'right';moving:boolean;wait:number;chat?:{with:string;until:number;say:string}};
@@ -26,7 +26,9 @@ export function titleSky(seconds:number){
  else if(t<82)hour=mix(20.2,29,62,82)%24;
  else hour=mix(5,10.5,82,96);
  const lamp=lampLevel(hour),night=Math.max(0,Math.min(1,(lamp-.45)/.55));
- return {t,hour,rain,lamp,fireflies:night*(1-rain),stars:night*(1-rain),
+ /* Fireflies do not follow the lamps into dusk: the shared gate only opens
+    once the compressed sunset is over and the title is truly at night. */
+ return {t,hour,rain,lamp,fireflies:fireflyLevel(hour)*(1-rain),stars:night*(1-rain),
    phase:t<14?'day':t<32?'rain':t<62?'sunset':t<82?'night':'dawn'} as const;
 }
 

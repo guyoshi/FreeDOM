@@ -129,8 +129,12 @@ câmera; o brilho da água é do chão e não muda regra de jogo.
   futura. Detalhe em `docs/CAPTURE.md`.
 ## Vagalumes e pólen na GPU
 
-Vagalumes só em noite de céu limpo: chuva e tempestade apagam, e eles só
-voltam depois que a chuva visual termina de sumir da tela, acendendo devagar.
+Vagalumes só em noite fechada de céu limpo: não acompanham as luminárias no
+entardecer. Com o pôr do sol padrão às 19h, eles só começam a aparecer às
+20h12, chegam à força cheia às 21h e somem antes do amanhecer clarear (o
+limiar acompanha `dawn`/`dusk` do projeto e é o mesmo na tela de título).
+Chuva e tempestade apagam, e eles só voltam depois que a chuva visual
+termina de sumir da tela, acendendo devagar.
 O brilho é verde em camadas (halo verde fundo, luz verde viva e núcleo menta),
 não amarelo.
 

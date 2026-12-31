@@ -24,6 +24,8 @@ test('fireflies are green, wait for the rain to leave the screen, and live in a 
   assert.equal(fireflyGlowStep(1,true,'storm',0,1)<1,true);
   assert.equal(fireflyGlowStep(0,true,'clear',2,1),0);
   assert.ok(fireflyGlowStep(0,true,'clear',3,1)>0);
+  assert.equal(fireflyGlowStep(0,0,'clear',10,10),0,'twilight level keeps fireflies out');
+  assert.equal(fireflyGlowStep(0,.4,'clear',10,10),.4,'a partly closed night only partly lights them');
   const stage=readFileSync(new URL('../packages/runtime-phaser/stage-fx.ts',import.meta.url),'utf8');
   const particles=readFileSync(new URL('../packages/studio/particles.ts',import.meta.url),'utf8');
   assert.ok(stage.includes('spriteGPULayer'));
