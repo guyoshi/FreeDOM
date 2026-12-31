@@ -23,6 +23,14 @@ export const visitSchema=z.strictObject({who:z.string(),spot:z.string(),day:int,
   /** One of the two is asked, never both. */ wish:wishSchema.optional(),mission:goalSchema.optional()})
   .refine(v=>!!v.wish!==!!v.mission,{message:'A visita pede um item ou uma missão, não os dois.'});
 export const visitsSchema=z.strictObject({now:visitSchema.optional(),/** Announced by a note: comes on the next boat. */ promised:z.string().optional(),next:int,joined:z.number().int().min(0)});
+/** Optional authored visitor dialogue pack, served from the project's media/dialogues/visitors.json. */
+export const VISITOR_DIALOGUE_PATH='dialogues/visitors.json';
+export const VISITOR_LINES=['meet','waiting','later','join','leave'] as const;
+export const visitorDialogueSchema=z.strictObject({meet:z.string().min(1).max(240),waiting:z.string().min(1).max(240),later:z.string().min(1).max(240),join:z.string().min(1).max(240),leave:z.string().min(1).max(240)});
+export const visitorDialoguesSchema=z.record(z.string(),visitorDialogueSchema);
+export type VisitorDialogues=z.infer<typeof visitorDialoguesSchema>;
+export type VisitorLine=typeof VISITOR_LINES[number];
+export const visitLine=(pack:VisitorDialogues,who:string,slot:VisitorLine)=>pack[who]?.[slot]??({meet:'Que bom encontrar você! Estou de passagem por aqui.',waiting:'Ainda preciso de uma ajudinha antes de decidir ficar.',later:'Tudo bem, estarei por aqui mais um pouco.',join:'Aceito! Estou tão feliz por poder morar aqui!',leave:'Até a próxima! Foi bom conhecer este lugar.'})[slot];
 export type Visitors=z.infer<typeof visitorsSchema>;
 export type VisitSpot=z.infer<typeof spotSchema>;
 export type Wish=z.infer<typeof wishSchema>;
@@ -48,9 +56,7 @@ export function campProps(rules:Visitors,spot:VisitSpot){
   return [piece('visita-tenda',rules.tent,-3,-2),piece('visita-fogueira',rules.fire,1,-1)];
 }
 type Point={x:number;y:number};
-/** A click on the newcomer at the camp, or on the boat that brought them:
- *  both talk to the visitor. The sprite is taller than its cell, so the
- *  camp hit area reaches above the head; the boat is drawn 2x2 at the shore. */
+/** A click on the newcomer at the camp or on their boat. */
 export function visitorAt(spot:VisitSpot,x:number,y:number):boolean{
   const camp=Math.abs(x-spot.camp.x-.5)<.65&&y>spot.camp.y-.95&&y<spot.camp.y+1.1;
   const boat=x>=spot.shore.x-.2&&x<spot.shore.x+2.2&&y>=spot.shore.y-.2&&y<spot.shore.y+2.2;

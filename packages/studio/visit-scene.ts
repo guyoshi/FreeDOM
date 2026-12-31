@@ -20,11 +20,12 @@ export function createVisitScene(){
       key=now;last=visitor;
     },
     advance(ms:number){
-      if(!show)return;
+      if(!show)return undefined;
       show.ms+=ms;
-      if(this.frame()?.done)show=undefined;
+      if(this.frame()?.done)return this.end();
+      return undefined;
     },
-    end(){show=undefined;},
+    end(){const finished=show;show=undefined;return finished;},
     frame(){
       if(!show)return undefined;
       return show.kind==='arrive'?arrivalFrame(show.who.spot,show.ms):{...departureFrame(show.who.spot,show.ms),camp:false,black:0};
