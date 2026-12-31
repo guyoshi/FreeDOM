@@ -6,6 +6,7 @@ import {outlines,nestingOrder,freeEnds,curveSamples} from '../core/organic-borde
 import {waterGlint,waterCaustic} from '../core/noise.ts';
 import {causticsStrength,seaRulesOf,seaLookNow} from '../core/sea.ts';
 import {isSandRef,waterDistances,wetSandAlpha,wetSandStrength,tideNow,tidePeriodMs} from '../core/wet-sand.ts';
+import {groundLookNow} from '../core/ground.ts';
 /** One full tile of a material as a repeatable canvas, kept per source image. */
 const swatches=new Map<object,Map<string,HTMLCanvasElement>>();
 function swatch(img:CanvasImageSource,columns:number,size:number,index:number,t:number,span=1){
@@ -31,9 +32,10 @@ function traceLoops(g:CanvasRenderingContext2D,loops:Loops,t:number){
  *  Many thin steps instead of four, so two terrains meet in a long soft ramp (creator's note, 31/12/2026):
  *  the weight at distance d from the outline follows a smooth falloff, and each stroke only adds what
  *  the previous wider ones have not painted yet. */
-function feather(g:CanvasRenderingContext2D,fill:CanvasPattern,t:number){
+function feather(g:CanvasRenderingContext2D,fill:CanvasPattern,t:number,scale=1){
   g.lineJoin='round';g.strokeStyle=fill;
-  const reach=.66*t,steps=9;
+  // Swamp soils ask for a wider blend (material.blend, Fase E): more reach and more steps, same shape of curve.
+  const reach=.66*t*scale,steps=Math.max(9,Math.round(9*scale));
   let covered=0;
   for(let k=steps;k>=1;k--){
     const d=reach*k/steps,target=.95*Math.pow(1-d/reach,1.5);
@@ -43,6 +45,8 @@ function feather(g:CanvasRenderingContext2D,fill:CanvasPattern,t:number){
   }
   g.globalAlpha=1;
 }
+/** Even number in 0..1 from a cell and a salt: keeps stones and cracks the same on every repaint. */
+const cellHash=(x:number,y:number,n:number)=>{const v=Math.sin(x*127.1+y*311.7+n*74.7)*43758.5453;return v-Math.floor(v);};
 /** The curved paths of each map, composed once until they change. */
 const pathLayers=new Map<string,{key:string;layer:HTMLCanvasElement}>();
 /** Canvases reused every frame for the water layers. */
@@ -261,7 +265,7 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
       // The shape also covers whatever lies further in.
       const shape=new Set(order.slice(level)),fill=patternOf(ref);if(!fill)return;
       const loops=outlines(W,H,(x,y)=>shape.has(grid[y*W+x]),curved.at);
-      g.save();traceLoops(g,loops,t);feather(g,fill,t);
+      g.save();traceLoops(g,loops,t);feather(g,fill,t,matOf(ref)?.material.blend??1);
       if(level===0&&sea&&(!project.settings?.shoreArt||project.settings.shoreArt.foam)){foam(loops);traceLoops(g,loops,t);}
       g.fillStyle=fill;g.fill();g.restore();
     });
@@ -290,6 +294,69 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
            para a grama, só amacia a borda dentro da própria areia. */
         x.globalCompositeOperation='destination-in';x.drawImage(cover.c,0,0,w,h);
         g.drawImage(layer.c,0,0,w,h);
+      }
+    }
+    /* Fase E — o chão vivo: terra molhada depois da chuva, pedrinhas e rachaduras de seca.
+       Só desenho, e só onde o material pede (wet, pebbles, cracks) e o estado partilhado diz
+       que há água ou seca; sem isso o resultado é exatamente o de antes. */
+    if(!hidden.includes('terreno')){
+      const look=groundLookNow();
+      // Chuva: véu escuro e macio sobre o solo e a grama, mais forte onde o material pede, sumindo ao secar.
+      if(look.wet>0){
+        const mask=scratchCanvas(11,W,H),pixels=mask.x.createImageData(W,H);
+        const cover=scratchCanvas(13,W,H),coverPixels=cover.x.createImageData(W,H);
+        let any=false;
+        for(let i=0;i<W*H;i++){
+          const ref=grid[i];if(!ref||isWater(ref))continue;
+          const mat=matOf(ref)?.material;if(!mat?.wet)continue;
+          coverPixels.data[i*4+3]=255;
+          const x=i%W,y=Math.floor(i/W);
+          const alpha=Math.min(1,look.wet*mat.wet*(.78+.22*Math.sin(x*1.7+y*2.3+.6)));
+          if(alpha>.02){any=true;pixels.data.set([26,33,36,Math.round(alpha*255)],i*4);}
+        }
+        if(any){
+          mask.x.putImageData(pixels,0,0);cover.x.putImageData(coverPixels,0,0);
+          const layer=scratchCanvas(12,w,h,k),x=layer.x;
+          x.imageSmoothingEnabled=true;x.drawImage(mask.c,0,0,w,h);
+          x.globalCompositeOperation='destination-in';x.drawImage(cover.c,0,0,w,h);
+          g.drawImage(layer.c,0,0,w,h);
+        }
+      }
+      // Pedrinhas: até três por célula, com sombrinha e brilho, sempre no mesmo lugar do mapa.
+      if(cells.some(c=>!isWater(c.ref)&&matOf(c.ref)?.material.pebbles)){
+        for(const cell of cells){
+          if(isWater(cell.ref))continue;
+          const chance=matOf(cell.ref)?.material.pebbles;if(!chance)continue;
+          const x=cell.i%W,y=Math.floor(cell.i/W);
+          for(let n=0;n<3;n++){
+            if(cellHash(x,y,n*3+1)>chance)continue;
+            const px=(x+.2+cellHash(x,y,n*3+2)*.6)*t,py=(y+.24+cellHash(x,y,n*3+3)*.52)*t;
+            const r=t*(.035+.045*cellHash(x,y,n*3+4));
+            g.save();
+            g.fillStyle='rgba(18,22,20,.32)';g.beginPath();g.ellipse(px+r*.35,py+r*.55,r*1.2,r*.55,0,0,Math.PI*2);g.fill();
+            g.fillStyle=cellHash(x,y,n*3+5)<.5?'#bdb6a5':'#a99f8b';g.beginPath();g.ellipse(px,py,r,r*.78,0,0,Math.PI*2);g.fill();
+            g.fillStyle='rgba(255,255,255,.3)';g.beginPath();g.ellipse(px-r*.26,py-r*.3,r*.42,r*.28,0,0,Math.PI*2);g.fill();
+            g.restore();
+          }
+        }
+      }
+      // Rachaduras de calor: traços curtos e quebrados na terra seca, conforme a força da seca.
+      if(look.cracks>0&&cells.some(c=>!isWater(c.ref)&&matOf(c.ref)?.material.cracks)){
+        g.save();g.lineCap='round';g.strokeStyle='#2b2218';
+        for(const cell of cells){
+          if(isWater(cell.ref))continue;
+          const chance=matOf(cell.ref)?.material.cracks;if(!chance)continue;
+          const x=cell.i%W,y=Math.floor(cell.i/W);
+          if(cellHash(x,y,21)>chance*look.cracks)continue;
+          const ang=cellHash(x,y,24)*Math.PI,len=t*(.24+.22*cellHash(x,y,25));
+          const ox=(x+.3+cellHash(x,y,22)*.4)*t,oy=(y+.3+cellHash(x,y,23)*.4)*t;
+          g.globalAlpha=.55*look.cracks;g.lineWidth=Math.max(1,t*.045);
+          g.beginPath();g.moveTo(ox-Math.cos(ang)*len*.5,oy-Math.sin(ang)*len*.5);
+          g.lineTo(ox+(cellHash(x,y,26)-.5)*t*.14,oy+(cellHash(x,y,27)-.5)*t*.14);
+          g.lineTo(ox+Math.cos(ang)*len*.5,oy+Math.sin(ang)*len*.5);
+          g.stroke();
+        }
+        g.restore();
       }
     }
   }

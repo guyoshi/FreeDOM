@@ -121,6 +121,12 @@ export const projectSettingsSchema=z.strictObject({
     lakeMist:z.union([z.literal(false),z.strictObject({chance:z.number().min(0).max(100).optional(),liftWind:z.number().min(0).max(1).optional()})]).optional(),
     surf:z.union([z.literal(false),z.strictObject({strength:z.number().min(0).max(1).optional()})]).optional(),
     bioluminescence:z.union([z.boolean(),z.strictObject({strength:z.number().min(0).max(1).optional()})]).optional()}).optional(),
+  /** The living look of the ground (docs/WEATHER.md, Fase E): damp soil after rain and heat cracks
+   *  after a dry spell. Opt-in: absent keeps every project exactly as it was. Presentation only;
+   *  the per-material weights (`wet`, `pebbles`, `cracks`, `blend`) live in the tileset pack. */
+  ground:z.strictObject({
+    wet:z.union([z.literal(false),z.strictObject({strength:z.number().min(0).max(2).optional(),drySeconds:z.number().min(10).max(3600).optional()})]).optional(),
+    cracks:z.union([z.literal(false),z.strictObject({strength:z.number().min(0).max(1).optional(),from:z.number().int().min(1).max(30).optional()})]).optional()}).optional(),
   /** Camera of the game view. `fallShake`: how much the ground trembles when a felled tree lands on screen (share of the view). */
   camera:z.strictObject({fallShake:z.number().min(0).max(.03).optional()}).optional(),
   /** Which scenery (pack:prop, or pack:* for all of a pack) gives off which ambient particles. Fires spark by themselves. */

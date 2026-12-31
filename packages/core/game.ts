@@ -43,6 +43,7 @@ import type {StormState} from './lightning.ts';
 import {newNature,natureStateSchema,natureDawn,natureRain,addPiece,hasNest,isHive,natureNames,wait,cellKey,HIVE_HANG,antTrails as planAntTrails,claimAntTrail} from './nature.ts';
 import type {NatureState} from './nature.ts';
 import type {Weather,Sky} from './weather.ts';
+import {dryDaysBefore} from './ground.ts';
 import {liveOverrides,patchOverrides,absHour,devMoney,devItems,type DevOverrides} from './dev-mode.ts';
 import {windAt as sampleWind,windRulesOf} from './wind.ts';
 import type {WindSample} from './wind.ts';
@@ -1539,6 +1540,28 @@ export class Game{
     const near=(this.map.packProps??[]).filter(p=>p.id.startsWith('trash-')&&Math.max(Math.abs(p.x-at.x),Math.abs(p.y-at.y))<=4).length;
     return -Math.min(75,near*25);
   }
+  /** A paved path (caminho) from the door of the resident's own house lifts the mood: +25 once it runs a few cells. */
+  private pathMood(id:string){
+    const home=Object.entries(this.houses.homes).find(([,h])=>h.owner===id);
+    const b=home?this.builds.find(x=>x.id===home[0]&&x.done&&x.mapId===this.mapId):undefined;
+    if(!b)return 0;
+    const door=this.blueprint(b.building)?.house?{x:b.x+HOUSE_PATH[0].x,y:b.y+HOUSE_PATH[0].y}:doorOf(this.areaOf(b));
+    return this.pavedFrom(door)>=6?25:0;
+  }
+  /** Cells of paved path connected to a cell (4 neighbours, capped): a single slab is not a path. */
+  private pavedFrom(at:Point,limit=24){
+    if(!this.onPath(at))return 0;
+    const map=this.map,seen=new Set<string>([key(at)]),todo=[at];let n=0;
+    while(todo.length&&n<limit){
+      const p=todo.pop()!;n++;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]] as const){
+        const q={x:p.x+dx,y:p.y+dy};
+        if(q.x<0||q.y<0||q.x>=map.width||q.y>=map.height||seen.has(key(q))||!this.onPath(q))continue;
+        seen.add(key(q));todo.push(q);
+      }
+    }
+    return n;
+  }
   /** A statue of the square cheers whoever walks near it: +25 each, up to +50. */
   private statueMood(at:Point){
     const near=(this.map.packProps??[]).filter(p=>p.pack==='utilidades'&&p.prop==='estatua-praca'&&Math.max(Math.abs(p.x-at.x),Math.abs(p.y-at.y))<=4).length;
@@ -1559,7 +1582,7 @@ export class Game{
         talent:working&&!!this.sim.talents[a.id]&&this.sim.doing.get(a.id)===this.sim.talents[a.id],
         wet:working&&exposed&&w.weather!=='clear',storm:w.weather==='storm',sheltered,byFire:daily.atFire(a.id),rain:rules.mood?.rain??-50,
         heatSun:exposed&&this.sim.heatExposed.has(a.id)&&!sheltered,
-        heat:rules.mood?.heat??(this.likesOf(a.id)?.climate==='calor'?50:this.likesOf(a.id)?.climate==='frio'?-75:-25),alone:this.aloneFor(a.id,next,w.actors.length),sad:this.isSad(a.id),decor:this.homeDecor(a.id),market:marketMood(this.marketStocked(),states.mkt_day===String(w.day)),statue:this.statueMood(a.cell),litter:this.litterMood(a.cell)});
+        heat:rules.mood?.heat??(this.likesOf(a.id)?.climate==='calor'?50:this.likesOf(a.id)?.climate==='frio'?-75:-25),alone:this.aloneFor(a.id,next,w.actors.length),sad:this.isSad(a.id),decor:this.homeDecor(a.id),market:marketMood(this.marketStocked(),states.mkt_day===String(w.day)),statue:this.statueMood(a.cell),litter:this.litterMood(a.cell),path:this.pathMood(a.id)});
       for(const [k,v] of Object.entries(next))if(states[k]!==v)this.sim.setState(a.id,k,v);
       this.sim.moodShift.set(a.id,{shift:mood.shift,causes:mood.causes});
       const value=this.sim.moodNow(a.id),before=this.moods.get(a.id),says=rules.mood?.says??{};
@@ -1761,6 +1784,11 @@ export class Game{
     const rules=this.project.settings?.sky?.weather,sky=rules?weatherAt(this.project.id,this.day,this.hour,rules,this.seasonOf(this.day)):'clear';
     // The rain bell turns a clear day into a rainy one.
     return sky==='clear'&&this.store?.rainDay===this.changes.day&&this.day>=(rules?.from??1)?'rain':sky;
+  }
+  /** Whole days in a row with no rain, ending yesterday: the dry spell that cracks bare ground (Fase E, visual only). */
+  dryDays():number{
+    const rules=this.project.settings?.sky?.weather;if(!rules)return 0;
+    return dryDaysBefore({seed:this.project.id,day:this.day,rules,season:this.seasonOf(this.day)});
   }
   /** Overcast and dry: the sky greys and a thin mist hangs over the view. */
   get cloudy():boolean{

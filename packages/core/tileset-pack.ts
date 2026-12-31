@@ -53,6 +53,15 @@ export const materialSchema=z.strictObject({
   spread:z.strictObject({index:int.min(0),size:z.union([z.literal(2),z.literal(4),z.literal(8)])}).optional(),
   /** Soft feathered transition into neighbours (terrain). Walls/fixed elements: false, hard edge. */
   soft:z.boolean().default(true),
+  /** How far its edge feathers into its neighbours, in multiples of the usual reach (1..3). Absent: 1.
+   *  Swamp soils use a wider blend so mud, moss and needles melt into each other (Fase E). */
+  blend:z.number().min(1).max(3).optional(),
+  /** How strongly this ground darkens when wet (Fase E, visual only): 0/absent keeps it as it was. */
+  wet:z.number().min(0).max(2).optional(),
+  /** Small stones scattered over this ground, 0..1 chance per cell (Fase E). Absent: none. */
+  pebbles:z.number().min(0).max(1).optional(),
+  /** Heat cracks this ground shows after a dry spell, 0..1 chance per cell (Fase E). Absent: none. */
+  cracks:z.number().min(0).max(1).optional(),
   /** Category for palette filters (terreno, agua, caminho...). Required when the AI authors a pack. */
   category:z.string().min(1).max(40).optional()
 });

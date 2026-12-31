@@ -378,8 +378,31 @@ Sempre em cima do vento compartilhado (docs/WIND.md); nada aqui cria item, recur
   balanço daquela árvore. `studio/branch-taps.ts` guarda só os últimos toques (teto 96, limpa
   sozinho).
 - **Ainda não feito nesta fase:** frutos caindo com folhas ao colher e animação de queda do ninho
-  (entram na Fase F, efeitos das ações) e o resto da Fase E (terreno, terra, pantanal, areia,
-  rochas, umidade visual).
+  (entram na Fase F, efeitos das ações).
+
+## Chão vivo (Fase E — aplicado)
+
+- **Motor (FreeDOM):** `packages/core/ground.ts` (regras puras: `groundRulesOf`, `wetGroundLevel`,
+  `dryDay`, `dryDaysBefore`, `crackLevel`, `setGroundLook`/`groundLookNow`), schema
+  `settings.ground` em `packages/core/model.ts` (opcional; ausente = igual a antes) e quatro campos
+  opcionais no schema de material do pacote (`tileset-pack.ts`): `blend` (1..3, emenda mais larga),
+  `wet` (0..2, quanto escurece molhado), `pebbles` (0..1, pedrinhas por célula) e `cracks`
+  (0..1, rachaduras por célula). Testes em `tests/ground.test.ts`. `Game.dryDays()` devolve os dias
+  inteiros sem chuva anteriores a hoje (usa `weatherAt` e `seasonOf`; determinístico, nada salvo).
+- **Desenho:** `runtime-phaser/pack-ground.ts`: `feather()` ganhou escala por material (`blend`,
+  mais passos na mesma curva); depois das formas do terreno entram o véu escuro e macio de chão
+  molhado (máscara por célula só na terra, recortada para não tocar a água), as pedrinhas (até três
+  por célula, sombra e brilho, mesma semente sempre) e as rachaduras de calor (traços curtos e
+  quebrados conforme a força da seca). `runtime-phaser/ground-cache.ts` põe o estado do chão
+  arredondado (4 degraus de umidade, 3 de rachadura) na chave do pedaço, então o chão repinta só
+  poucas vezes enquanto seca. `studio/sim-view.ts` calcula o estado por quadro: úmido enquanto
+  chove e secando em `drySeconds` reais depois; rachaduras só com onda de calor e `from` dias secos
+  em seguida.
+- **Limites declarados:** só vale para mapas desenhados como forma orgânica (água ou curvas — a
+  ilha é assim); caminhos pintados como camada de cima não escurecem com a chuva; "terra pura" foi
+  feita melhorando o visual dos chãos de terra que já existem (terra-agulhas, lama, cascalho, musgo,
+  grama clara), sem criar material nem arte nova; rachaduras e pedrinhas são desenho puro, sem
+  colisão nem regra.
 
 ## Vento compartilhado (aplicado)
 
