@@ -22,7 +22,8 @@ espuma, borda de areia desvanecendo, sombras do sol e brisa no barco e nas
 árvores. Um punhado do elenco (quem tem sprite, sorteado a cada abertura)
 passeia pela grama da direita, longe do logo e do menu, para, encontra um
 vizinho e conversa de frente — um balão de cada vez, um depois do outro,
-subindo desamassando e amassando ao sumir, como todos os balões do jogo. São agentes próprios do diorama
+no mesmo componente de balão do jogo (`createHeadLayer`), subindo
+desamassando e amassando ao sumir. São agentes próprios do diorama
 (`packages/core/title-screen.ts`): nunca salvam, envelhecem, recebem ordem
 nem mexem no jogo atrás.
 
