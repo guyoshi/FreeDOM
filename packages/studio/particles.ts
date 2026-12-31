@@ -109,6 +109,24 @@ function coastOf(map:Scene){
 }
 const hash=(a:number,b:number,c=0)=>{const n=Math.sin(a*127.1+b*311.7+c*74.7)*43758.5453;return n-Math.floor(n);};
 
+/** One ant dot around its mound, in cells. Each ant keeps its own short trail
+ *  and walks it out and back on a smooth cosine, easing as it turns at the
+ *  hole and at the far end, so its position never jumps from one place to
+ *  another. `retreat` (0 out, 1 all inside before a storm) pulls it back to
+ *  the hole along the same trail and fades it there. Null once it is inside. */
+export function anthillAnt(x:number,y:number,i:number,big:boolean,clock:number,retreat=0){
+  const gone=Math.max(0,Math.min(1,retreat*1.6-hash(i,y,3)*.6));
+  if(gone>=.97)return null;
+  const angle=hash(x,i,y)*Math.PI*2,reach=big?.68:.42,period=7+hash(i,x,11)*5;
+  const trip=.5-.5*Math.cos((clock/period+hash(i,y,7))*Math.PI*2);
+  const out=(.08+(reach-.08)*trip)*(1-gone);
+  // A small sideways wiggle while walking, still on the same trail.
+  const wiggle=Math.sin(clock*2.2+i*1.7+hash(i,x,y)*6)*.018*Math.sin(trip*Math.PI)*(1-gone);
+  return {x:x+.5+Math.cos(angle)*out-Math.sin(angle)*wiggle,
+    y:y+.72+(Math.sin(angle)*out+Math.cos(angle)*wiggle)*.55,
+    alpha:.95*Math.min(1,(1-gone)/.15)};
+}
+
 export function createParticles(){
   let clock=0,drips=0,wet=false,dry=3,fireflyLight=0;
   const wild=createWildlife();
@@ -360,13 +378,11 @@ export function createParticles(){
           if(p.x<view.x-3||p.y<view.y-1||p.x>view.x+view.w+3||p.y>view.y+view.h+4)continue;
           if(p.pack===nature.pack&&isAnthill(names,p.prop)){
             const big=isBig(names,p.prop);
-            // Little dots going out and back along their own trails.
+            // Little dots walking out and back along their own short trails,
+            // staying around the mound; before a storm they head for the hole.
             for(let i=0;i<(big?14:5);i++){
-              const a=hash(p.x,i,p.y)*Math.PI*2,far=.18+((clock*(.12+hash(i,p.x)*.1)+hash(i,p.y))%1)*(big?.75:.4),out=Math.sin(clock*.7+i)>0?far:(big?1:.65)-far;
-              // Before a storm everyone heads for the hole, the stragglers last.
-              const gone=Math.max(0,Math.min(1,antsIn*1.6-hash(i,p.y,3)*.6)),back=out*(1-gone);
-              if(gone>=.97)continue;
-              dot(p.x+.5+Math.cos(a)*back+Math.sin(clock*9+i)*.015,p.y+.72+Math.sin(a)*back*.55,.022,'#2a120c',.95);
+              const ant=anthillAnt(p.x,p.y,i,big,clock,antsIn);
+              if(ant)dot(ant.x,ant.y,.022,'#2a120c',ant.alpha);
             }
           }else if(nest?.complete&&nest.naturalWidth&&nature.nests.trees.includes(p.pack+':'+p.prop)&&hasNest(s.project.id,p.id,nature.nests.percent)){
             const def=defs.get(p.pack+':'+p.prop);if(!def)continue;
