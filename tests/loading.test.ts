@@ -9,7 +9,7 @@ test('a starting game waits behind the loading screen in TESTAR and in the playe
   // The barrier is raised for a fresh game, a restart and a loaded save.
   assert.match(sim,/const starting=signature!==built\|\|!game\|\|again;/);
   assert.match(sim,/if\(starting&&\(!app\.player\|\|again\)\)bootScreen=showLoading\(doc\.project,\{simple:titleUp\}\);/);
-  assert.equal(sim.match(/bootAgain=true/g)?.length,3,'restart, menu restart and load raise the barrier again');
+  assert.equal(sim.match(/bootAgain=true/g)?.length,4,'restart, menu restart, load and new island raise the barrier again');
   // Assets decode and the first frames warm up before the barrier lifts.
   assert.match(sim,/const preloaded=starting\?preload\(doc\.project/);
   assert.match(sim,/screenStage\?\.ready&&drawn&&canvas\.isConnected/);

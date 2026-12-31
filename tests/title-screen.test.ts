@@ -155,7 +155,9 @@ test('a starting game waits paused behind the title until a choice',()=>{
   assert.match(sim,/if\(titleUp\)\{menuPaused=true;paused=true;\}/);
   assert.match(sim,/if\(titleUp\)return true;/,'the opening waits behind the title');
   assert.match(sim,/skipTitle=true;bootAgain=true;/,'Continuar loads without showing the title again');
-  assert.match(sim,/mountTitle\(viewport,\{project:doc\.project,hasSave:!!localStorage\.getItem\(SAVE\)/);
+  assert.match(sim,/mountTitle\(viewport,\{project:doc\.project,hasSave:false,/);
+  assert.match(sim,/titleScreen\?\.update\(\{hasSave:slots\.hasSave\(\),/,'Continuar lights up when the saves open');
+  assert.match(title,/button\('Carregar jogo'/);
   assert.match(title,/button\('Continuar'/);
   assert.match(title,/button\('Novo jogo'/);
   assert.match(title,/button\('Opções'/);

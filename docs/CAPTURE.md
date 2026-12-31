@@ -23,11 +23,11 @@ cor chapada com props.
 
 `stage.captureVisible(320, 180)` fotografa o quadro visível, recortado no
 centro para 16:9, acima da névoa e da noite (o clima do momento fica) e
-abaixo dos balões. A HUD em HTML nunca entra. Ao salvar, a miniatura vai para
-`localStorage` na chave do save mais `:thumb`, como WebP pequeno, ao lado do
-save e não dentro dele: save antigo simplesmente não tem miniatura, e uma
-tela de carregar futura lê a chave quando existir. Falhar a foto nunca trava
-o salvamento.
+abaixo dos balões. A HUD em HTML nunca entra. Ao salvar, a miniatura vai
+para a camada de saves (IndexedDB, ver docs/SAVE.md) na chave do slot mais
+`:thumb`, como WebP pequeno, ao lado do save e não dentro dele: cada slot
+das três ilhas tem a sua, e as telas de Salvar/Carregar leem a foto do
+cartão quando ela existe. Falhar a foto nunca trava o salvamento.
 
 ## Futuro
 

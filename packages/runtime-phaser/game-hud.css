@@ -140,7 +140,7 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh .important{position:relative}
 .gh .important::after{content:'';position:absolute;right:-5px;top:-5px;width:11px;height:11px;border-radius:50%;background:#e5362b;border:2px solid #fff}
 /* Pausa e Configurações */
-.gh-window.gh-pause{width:420px;height:470px}
+.gh-window.gh-pause{width:420px;height:540px}
 .gh-menu{display:flex;flex-direction:column;gap:14px}
 .gh .gh-menu .gh-pill{font-size:20px;padding:14px}
 .gh-window.gh-config{width:1000px;height:680px;gap:10px}

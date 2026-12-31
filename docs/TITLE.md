@@ -1,7 +1,8 @@
 # Tela de título
 
 Ao começar — jogo novo, reiniciar ou abrir no player — depois da tela de
-loading aparece o título: **Continuar**, **Novo jogo** e **Opções** sobre uma
+loading aparece o título: **Continuar**, **Carregar jogo**, **Novo jogo** e
+**Opções** sobre uma
 ilhazinha viva. Atrás, o jogo espera pausado: relógio, abertura do barco,
 tempestade e ordens só começam depois da escolha.
 
@@ -43,12 +44,16 @@ deixa a chuva bem mais fraca.
 
 ## Os botões
 
-- **Continuar**: só aceso com save guardado; carrega a partida (com a tela de
-  loading de novo) sem mostrar o título outra vez.
-- **Novo jogo**: a mesma tela de carregando aparece com fade sobre o título,
-  a cena do jogo aquece atrás dela e ela sai com fade para a abertura. Com
-  save existente, pede confirmação; o save continua guardado até salvar por
-  cima. **Continuar** carrega com a tela de carregando do mesmo jeito, e
+- **Continuar**: só aceso com save guardado, com o nome da ilha e o dia/hora
+  da última partida embaixo; carrega essa partida (com a tela de loading do
+  barco de novo) sem mostrar o título outra vez.
+- **Carregar jogo**: abre as três ilhas e os slots de cada uma (ver
+  docs/SAVE.md) sobre o título.
+- **Novo jogo**: só ocupa uma ilha livre; com as três ocupadas, avisa e
+  oferece ver as ilhas em vez de apagar alguma. A mesma tela de carregando
+  aparece com fade sobre o título, a cena do jogo aquece atrás dela e ela
+  sai com fade para a abertura. **Continuar** carrega com a tela de
+  carregando do mesmo jeito, e
   **Pular** na história de abertura também: fade para o carregando, acampamento
   aquecido atrás, fade de volta — nada engasga. A tela de carregando sempre
   abre e fecha com fade.
@@ -98,7 +103,7 @@ Sem nada no projeto, o título aparece com o nome do projeto. Para ajustar:
 
 - Lógica pura do diorama: `packages/core/title-screen.ts`
 - Tela e transição: `packages/studio/title-screen.ts` + `title.css`
-- Ligação (pausa, Continuar/Novo/Opções): `packages/studio/sim-view.ts`
+- Ligação (pausa, Continuar/Carregar/Novo/Opções): `packages/studio/sim-view.ts`
 - Testes: `tests/title-screen.test.ts`
 
 Ao clicar em Continuar ou Novo jogo, toca um sonzinho curto de início (duas notas quentes sobre uma onda suave, sintetizado em `packages/studio/sfx.ts`, sem arquivo de áudio).

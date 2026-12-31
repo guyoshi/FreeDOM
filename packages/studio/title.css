@@ -46,6 +46,8 @@
   box-shadow:0 1px 0 #2b225055,0 0 16px 4px #ffd34d88;transition-duration:.08s}
 .title-btn:focus-visible{outline:3px solid #e0502f;outline-offset:2px}
 .title-btn.main{background:#ffc94d}
+.title-sub{margin:-7px 0 0;font:800 13px Nunito,sans-serif;color:#fff;text-align:center;
+  text-shadow:0 1px 3px #2b2250}
 .title-btn.main:hover:not(:disabled),.title-btn.main:focus-visible{background:#ffd34d}
 .title-btn:disabled{opacity:.45;cursor:var(--cur-normal,default);box-shadow:none}
 /* The engine settings window, centred over the title instead of the HUD stage. */

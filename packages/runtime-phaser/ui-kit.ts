@@ -56,7 +56,13 @@ export const icons={
   bolt:'<path d="M13 2L4 14h7l-1 8 10-13h-7z" fill="currentColor" stroke="none"/>',plus:'<path d="M12 5v14M5 12h14"/>',
   fast:'<path d="M3 5l9 7-9 7zM12 5l9 7-9 7z" fill="currentColor" stroke="none"/>',
   fastest:'<path d="M1 5l7 7-7 7zM8.5 5l7 7-7 7zM16 5l7 7-7 7z" fill="currentColor" stroke="none"/>',
-  right:'<path d="M4 12h16M14 6l6 6-6 6"/>',left:'<path d="M20 12H4M10 6l-6 6 6 6"/>'
+  right:'<path d="M4 12h16M14 6l6 6-6 6"/>',left:'<path d="M20 12H4M10 6l-6 6 6 6"/>',
+  save:'<path d="M5 3h12l4 4v14H3V3z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/>',
+  folder:'<path d="M3 7h7l2 2h9v12H3z"/><path d="M12 12v6m-3-3 3 3 3-3"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/>',
+  exit:'<path d="M3 4h11v16H3zM11 12h10m-3-3 3 3-3 3"/>',
+  sync:'<path d="M20 7v5h-5M4 17v-5h5"/><path d="M5 10a7 7 0 0 1 12-4l3 6M4 12l3 6a7 7 0 0 0 12-4"/>',
+  alert:'<path d="M12 4v11m0 4h.01"/>'
 };
 export function icon(name:keyof typeof icons,size=24,color='var(--gk-ink)'){
   const s=el('span',{className:'gh-icon',style:`width:${size}px;height:${size}px;color:${color}`});

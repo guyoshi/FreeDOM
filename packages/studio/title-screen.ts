@@ -16,7 +16,9 @@ import {mediaUrl} from '../runtime-phaser/game-media.ts';
 import './title.css';
 
 export type TitleHost={project:Project;hasSave:boolean;
-  onContinue:()=>void;onNew:()=>void;onOptions:(host:HTMLElement)=>void};
+  /** Under Continuar: the last partida's island and day/hour. */
+  continueSub?:string;
+  onContinue:()=>void;onLoad?:()=>void;onNew:()=>void;onOptions:(host:HTMLElement)=>void};
 /** Mounts the title over `parent` (the play viewport). `leave()` plays the
  *  transition into the game and removes it; `dispose()` removes it at once. */
 export function mountTitle(parent:HTMLElement,host:TitleHost){
@@ -30,15 +32,29 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     b.disabled=disabled;if(disabled)b.title='Nenhum save ainda';return b;
   };
   const options=h('div',{className:'gh title-options',hidden:true});
+  let current=host;
   const logoSrc=host.project.settings?.title?.logo;
   const logo=logoSrc?h('h1',{className:'title-logo picture'},
       h('img',{src:logoSrc.startsWith('data:')?logoSrc:mediaUrl(logoSrc),alt:name}))
     :h('h1',{className:'title-logo'},name,wave);
-  const menu=h('div',{className:'title-menu'},
-    logo,
-    button('Continuar',host.hasSave,host.onContinue,!host.hasSave),
-    button('Novo jogo',!host.hasSave,host.onNew),
-    button('Opções',false,()=>{options.hidden=false;host.onOptions(options);}));
+  const menu=h('div',{className:'title-menu'},logo);
+  /* Continuar (with the last partida under it), Carregar jogo, Novo jogo,
+     Opções. Rebuilt when the saves finish opening behind the loading
+     screen, so the menu never guesses whether a partida exists. */
+  const renderMenu=()=>{
+    const focused=menu.contains(document.activeElement);
+    menu.replaceChildren(logo,
+      button('Continuar',current.hasSave,()=>current.onContinue(),!current.hasSave),
+      ...(current.hasSave&&current.continueSub
+        ?[h('div',{className:'title-sub'},current.continueSub)]:[]),
+      button('Carregar jogo',false,()=>current.onLoad?.(),!current.hasSave||!current.onLoad),
+      button('Novo jogo',!current.hasSave,()=>current.onNew()),
+      button('Opções',false,()=>{options.hidden=false;current.onOptions(options);}));
+    menu.querySelectorAll<HTMLButtonElement>('.title-btn')
+      .forEach((b,i)=>b.style.setProperty('--cascade',String(i)));
+    if(focused)menu.querySelector<HTMLButtonElement>('.title-btn.main')?.focus({preventScroll:true});
+  };
+  renderMenu();
   const veil=h('div',{className:'title-veil',ariaHidden:'true'});
   /* The game's own head layer over the scene, under the menu and the veil:
      the title chat balloon is the standard balloon, not a canvas copy. */
@@ -215,6 +231,8 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
   else menu.querySelector<HTMLButtonElement>('.title-btn.main')?.focus({preventScroll:true});
   const dispose=()=>{gone=true;clearTimeout(revealTimer);cancelAnimationFrame(frame);root.remove();};
   return {root,dispose,
+    /** The saves opened (or changed): refresh Continuar/Carregar in place. */
+    update:(next:Partial<TitleHost>)=>{current={...current,...next};renderMenu();},
     /** Fade to white and settle, then remove: the loading screen that
         follows is entered from that same white, with no cut. */
     leave:()=>new Promise<void>(done=>{

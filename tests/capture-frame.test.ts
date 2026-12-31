@@ -37,5 +37,5 @@ test('bottle map and save thumbnail go through CaptureFrame, with the drawn map 
   assert.match(sim,/screenStage\.capture\(area,480,320\)/);
   assert.match(sim,/picture\?\?drawnMapPicture\(\)/);
   assert.match(sim,/captureVisible\(320,180\)/);
-  assert.match(sim,/SAVE\+':thumb'/);
+  assert.match(sim,/captureThumb=async/,'thumbnail goes to the save store beside the slot');
 });
