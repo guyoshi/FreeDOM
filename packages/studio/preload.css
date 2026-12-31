@@ -1,10 +1,11 @@
 /* The game's loading screen: the boat sails to the island over the sea the
-   canvas paints, the title's logo above and the stage below. It is always
-   entered and left through a smooth white screen, never a cut: the veil
-   is white at birth (the scene before fades to white as the screen fades
-   in over it) and fades off the boat; on the way out it covers the boat
-   again and only then the screen fades, revealing the next scene from
-   white. One rule for every loading screen, in the screen itself. */
+   canvas paints, the title's logo above and a tip of the game in the middle
+   of the screen, over the percentage. It is always entered and left through
+   a smooth white screen, never a cut: the veil is white at birth (the scene
+   before fades to white as the screen fades in over it) and fades off the
+   boat; on the way out it covers the boat again and only then the screen
+   fades, revealing the next scene from white. One rule for every loading
+   screen, in the screen itself. */
 .game-loading{position:fixed;inset:0;z-index:9999;overflow:hidden;background:#219bb0;color:#fff7e6;transition:opacity .65s ease;animation:game-loading-in .45s ease both}
 @keyframes game-loading-in{from{opacity:0}}
 .game-loading-veil{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .6s ease;animation:game-loading-veil 1.15s ease both}
@@ -21,8 +22,11 @@
 .game-loading-logo img{width:100%;height:auto;max-height:26vh;object-fit:contain;filter:drop-shadow(0 5px 0 #24475c45)}
 .game-loading-name{margin:0;white-space:nowrap;font:600 clamp(36px,8vw,116px)/1 Fredoka,sans-serif;letter-spacing:-.045em;color:#23235f;paint-order:stroke fill;-webkit-text-stroke:clamp(7px,1vw,14px) #fff6e3;filter:drop-shadow(0 5px 0 #24475c45)}
 .game-loading-name span{display:block;width:68%;height:clamp(13px,1.8vw,25px);margin:7px auto 0;border-radius:50%;border-bottom:7px solid #09b6c4;transform:rotate(-2deg)}
-.game-loading-status{position:absolute;top:44%;left:50%;transform:translate(-50%,-50%);width:min(88%,640px);text-align:center;text-shadow:0 2px 0 #19556a;display:grid;gap:4px;pointer-events:none}
-.game-loading-status p{margin:0;font:600 clamp(19px,2.6vw,30px)/1.25 Fredoka,sans-serif}
+.game-loading-status{position:absolute;top:44%;left:50%;transform:translate(-50%,-50%);width:min(88%,640px);text-align:center;text-shadow:0 2px 0 #19556a;display:grid;gap:6px;justify-items:center;pointer-events:none}
+.game-loading-status p{margin:0;padding:10px 22px;border-radius:999px;background:rgba(13,72,109,.42);font:600 clamp(17px,2.6vw,27px)/1.25 Fredoka,sans-serif}
+.game-loading-status p.tip-in{animation:game-loading-tip .45s ease both}
+@keyframes game-loading-tip{from{opacity:0;transform:translateY(8px)}}
+@media (prefers-reduced-motion:reduce){.game-loading-status p.tip-in{animation:none}}
 .game-loading-status span{font:800 clamp(18px,2vw,24px) Nunito,sans-serif;color:#fff6e3}
 .game-loading.failed .game-loading-status p{color:#ffd2b8;font-size:clamp(16px,2.4vw,24px)}
 .game-loading.done{opacity:0;pointer-events:none}
