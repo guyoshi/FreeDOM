@@ -77,7 +77,7 @@ export function seaDepth(grid:ArrayLike<string>,width:number,height:number,water
 }
 /** Red, green, blue and strength over the sea, by distance from the beach: light and clear, then darker. */
 const SHADES=[[150,228,214,150],[150,228,214,150],[116,210,212,112],[86,185,208,66],[60,150,195,24],[30,100,160,0],[18,70,130,30],[14,56,112,62],[12,48,100,88],[10,42,92,104]] as const;
-export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,imageOf:(src:string)=>CanvasImageSource|undefined,now:number,hidden:readonly string[]=[],/** Facts about the whole map, when only a piece of it is being drawn. */ whole?:{organic:boolean;order:string[];depth?:ArrayLike<number>;/** Where the piece begins on the map. */ left?:number;top?:number;/** A piece painted in two layers instead of one: only the moving water, or only what does not move (the land on top of it). */ part?:'land'|'water'}){
+export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,imageOf:(src:string)=>CanvasImageSource|undefined,now:number,hidden:readonly string[]=[],/** Facts about the whole map, when only a piece of it is being drawn. */ whole?:{organic:boolean;order:string[];depth?:ArrayLike<number>;/** Where the piece begins on the map. */ left?:number;top?:number;/** A piece painted in two layers instead of one: only the moving water, or only what does not move (the land on top of it). */ part?:'land'|'water';/** Masks kept by a piece that paints its water again and again: they never change. */ masks?:{depth?:HTMLCanvasElement;river?:HTMLCanvasElement}}){
   const t=s.tileSize;
   /** `land` leaves the water out and `water` leaves the land out: the two together are the
    *  same picture as one, but only the water has to be painted again when it moves. */
@@ -130,6 +130,15 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
       for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++)if(kindAt(x+dx,y+dy)===kind)best=Math.min(best,Math.hypot(dx,dy));
       return best;
     };
+    /** A mask of the crop (one pixel per cell), kept by the piece when it keeps one: the water
+     *  is painted again on every beat, and these masks never change. */
+    const masks=(name:'depth'|'river',build:(c:CanvasRenderingContext2D)=>void)=>{
+      const kept=whole?.masks;
+      if(!kept){const shared=scratchCanvas(name==='depth'?6:0,W,H);build(shared.x);return shared.c;}
+      let made=kept[name];
+      if(!made){made=document.createElement('canvas');made.width=W;made.height=H;build(made.getContext('2d')!);kept[name]=made;}
+      return made;
+    };
     // Water first, also under the land next to it, where a curve may pull back.
     const base=sea??river;
     if(part!=='land')cells.forEach(({ref,i})=>{
@@ -137,40 +146,41 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
       if(isWater(ref))paintMaterial(sea??ref,255,x*t,y*t);
       else if(base&&[-1,0,1].some(dy=>[-1,0,1].some(dx=>kindAt(x+dx,y+dy))))paintMaterial(base,255,x*t,y*t);
     });
-    // The sea is clear by the beach and gets darker further out. It belongs to the land layer:
-    // it lies over the water and under everything that stands.
-    if(part!=='water'&&sea){
+    // The sea is clear by the beach and gets darker further out. It is water: it goes with the
+    // water layer, under everything that stands.
+    if(part!=='land'&&sea){
       const depth=whole?.depth??seaDepth(grid,W,H,isWater);
-      const mask=scratchCanvas(6,W,H),pixels=mask.x.createImageData(W,H);
-      for(let i=0;i<W*H;i++)pixels.data.set(SHADES[depth[i]??DEEP],i*4);
-      mask.x.putImageData(pixels,0,0);
+      const mask=masks('depth',c=>{const pixels=c.createImageData(W,H);
+        for(let i=0;i<W*H;i++)pixels.data.set(SHADES[depth[i]??DEEP],i*4);c.putImageData(pixels,0,0);});
       const layer=scratchCanvas(7,w,h),x=layer.x;
-      x.imageSmoothingEnabled=true;x.drawImage(mask.c,0,0,w,h);
+      x.imageSmoothingEnabled=true;x.drawImage(mask,0,0,w,h);
       // Only over the sea's own cells and the shore under the curves, never past the painted map.
       g.drawImage(layer.c,0,0,w,h);
     }
     // River: its own water, fading into the sea over a few cells.
-    if(sea&&river){
-      const mask=scratchCanvas(0,W,H),pixels=mask.x.createImageData(W,H);
-      const strength=(x:number,y:number)=>{
-        const kind=kindAt(x,y);
-        if(kind==='river')return Math.min(1,.4+.2*nearest(x,y,'sea',3));
-        if(kind==='sea'){const d=nearest(x,y,'river',2);return d<=1?.4:d<2.3?.12:0;}
-        return nearest(x,y,'river',1)<2?1:0;
-      };
-      for(let y=0;y<H;y++)for(let x=0;x<W;x++)pixels.data[(y*W+x)*4+3]=Math.round(strength(x,y)*255);
-      mask.x.putImageData(pixels,0,0);
+    if(part!=='land'&&sea&&river){
+      const mask=masks('river',c=>{
+        const pixels=c.createImageData(W,H);
+        const strength=(x:number,y:number)=>{
+          const kind=kindAt(x,y);
+          if(kind==='river')return Math.min(1,.4+.2*nearest(x,y,'sea',3));
+          if(kind==='sea'){const d=nearest(x,y,'river',2);return d<=1?.4:d<2.3?.12:0;}
+          return nearest(x,y,'river',1)<2?1:0;
+        };
+        for(let y=0;y<H;y++)for(let x=0;x<W;x++)pixels.data[(y*W+x)*4+3]=Math.round(strength(x,y)*255);
+        c.putImageData(pixels,0,0);
+      });
       const layer=scratchCanvas(1,w,h),fill=patternOf(river,layer.x);
       if(fill){
         layer.x.fillStyle=fill;layer.x.fillRect(0,0,w,h);
-        layer.x.globalCompositeOperation='destination-in';layer.x.imageSmoothingEnabled=true;layer.x.drawImage(mask.c,0,0,w,h);
+        layer.x.globalCompositeOperation='destination-in';layer.x.imageSmoothingEnabled=true;layer.x.drawImage(mask,0,0,w,h);
         g.drawImage(layer.c,0,0,w,h);
       }
     }
     /* Weak noise glints on the water only: sparse light dashes that drift
        with the water beat. Land shapes are painted over this, so nothing
        glints on dry ground. World coordinates keep pieces seamless. */
-    {
+    if(part!=='land'){
       const phase=Math.floor(now/800)%8,ox=whole?.left??0,oy=whole?.top??0;
       g.save();g.fillStyle='#ffffff';
       for(const cell of cells){
@@ -195,7 +205,7 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
       }
       g.drawImage(layer.c,0,0,w,h);
     };
-    order.forEach((ref,level)=>{
+    if(part!=='water')order.forEach((ref,level)=>{
       // The shape also covers whatever lies further in.
       const shape=new Set(order.slice(level)),fill=patternOf(ref);if(!fill)return;
       const loops=outlines(W,H,(x,y)=>shape.has(grid[y*W+x]),curved.at);
@@ -209,7 +219,7 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
        escurece a faixa na baixa e a encolhe e clareia na alta; margem de rio
        molha mais fraco. Só desenho: nenhuma regra lê isto. */
     const art=project.settings?.shoreArt,strength=wetSandStrength(art);
-    if(strength>0&&!hidden.includes('terreno')&&(sea||river)&&grid.some(isSand)){
+    if(part!=='water'&&strength>0&&!hidden.includes('terreno')&&(sea||river)&&grid.some(isSand)){
       const dist=waterDistances(grid,W,H,waterOf),tide=tideLevel(now,tidePeriodMs(art));
       const mask=scratchCanvas(8,W,H),pixels=mask.x.createImageData(W,H);
       const cover=scratchCanvas(10,W,H),coverPixels=cover.x.createImageData(W,H);
@@ -230,6 +240,8 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
       }
     }
   }
+  // The water was everything this layer had to show: the ground over it is another layer.
+  if(part==='water')return;
   for(const {ref,i} of organic?[]:cells){
     const x=i%s.width,y=Math.floor(i/s.width);
     underlay(grid,s.width,s.height,x,y,ground).forEach((under,q)=>{

@@ -11,8 +11,12 @@ const CHUNK=16,MARGIN=5,BUDGET=56*1024*1024,
    * draws, not seconds, so a slow machine does not throw away what it is showing. */
   RECENT=90;
 /** Pictures are kept by what is in them, so equal pieces (open sea, plain grass) share one.
- * Least recently used first. */
-const cache=new Map<string,{layer:HTMLCanvasElement;serial:number;bytes:number;used:number}>();
+ * Least recently used first. A piece holds the land, painted once, and — when it has water —
+ * the water under it, painted again on each beat of the water. The water never makes the land
+ * be painted again. */
+type Masks={depth?:HTMLCanvasElement;river?:HTMLCanvasElement};
+type Piece={land:HTMLCanvasElement;water?:HTMLCanvasElement;serial:number;waterSerial:number;/** Which water picture it shows now: frames and glints. */ waterState:string;masks:Masks;bytes:number;used:number};
+const cache=new Map<string,Piece>();
 /** Which picture each position of each map last showed. */
 const places=new Map<string,string>();
 let held=0,serial=0,draws=0;
@@ -85,7 +89,13 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
       return b.maxX>=left-reach&&b.minX<=right+reach&&b.maxY>=top-reach&&b.minY<=bottom+reach;
     }).map(p=>({...p,points:p.points.map(q=>({...q,x:q.x-left,y:q.y-top}))}));
     const w=Math.min(CHUNK,s.width-cx*CHUNK),h=Math.min(CHUNK,s.height-cy*CHUNK);
-    const moving=[...new Set([...materials??[],...overlays??[]])].filter(ref=>frames.has(ref)).map(ref=>ref+'='+frames.get(ref)).join();
+    /* Which materials move by themselves. The moving water is painted again on each beat;
+       any other animated material belongs to the land and repaints the piece as a whole. */
+    const animated=[...new Set([...materials??[],...overlays??[]])].filter(ref=>frames.has(ref));
+    const frameOf=(ref:string)=>ref+'='+frames.get(ref);
+    const landMoves=animated.filter(ref=>!whole.blocked.has(ref)).map(frameOf).join();
+    const waterMoves=animated.filter(ref=>whole.blocked.has(ref)).map(frameOf).join();
+    const wet=(materials??[]).some(ref=>whole.blocked.has(ref));
     /* Maré visual em degraus lentos: só o pedaço com areia perto de água
        repinta quando o degrau vira; o resto do mapa nem sabe que há maré. */
     const art=project.settings?.shoreArt;
@@ -100,46 +110,70 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
         }
       }
     }
-    // Water glints drift on their own beat; only pieces with water repaint for it.
-    const glint=(materials??[]).some(ref=>whole.blocked.has(ref))?Math.floor(now/800)%8:0;
+    // Water glints drift on their own beat; only the water is painted again for it.
+    const glint=wet?Math.floor(now/800)%8:0;
+    const waterState=waterMoves+'|'+glint;
     /* A short double hash of the crop, not the crop itself: joining ~2,000 refs into
-       a slot string for every piece on every frame was pure allocation. */
-    const slot=[s.id,w,h,left-cx*CHUNK,top-cy*CHUNK,width,height,moving,glint,tide,loaded,hidden.join(),
+       a slot string for every piece on every frame was pure allocation. The water beat is
+       not in the slot: it changes only the water layer of the same piece. */
+    const slot=[s.id,w,h,left-cx*CHUNK,top-cy*CHUNK,width,height,landMoves,tide,loaded,hidden.join(),
       cropHash(deep),cropHash(materials),cropHash(overlays),
       curves.length?JSON.stringify(curves):'',paths.length?JSON.stringify(paths):''].join(';');
     let entry=cache.get(slot);const painted=!entry;
+    // One id for every piece: the path composer keeps a single working picture, not one per place.
+    const piece={...s,id:s.id+'#piece',width,height,materials,overlays,curves,paths};
+    const blank=()=>{
+      const canvas=document.createElement('canvas');canvas.width=w*t;canvas.height=h*t;
+      const c=canvas.getContext('2d')!;c.imageSmoothingEnabled=false;c.translate((left-cx*CHUNK)*t,(top-cy*CHUNK)*t);
+      return {canvas,c};
+    };
+    const facts=(part:'land'|'water',masks:Masks)=>({...whole,depth:deep,left,top,part,masks});
     if(!entry){
-      const layer=document.createElement('canvas');layer.width=w*t;layer.height=h*t;
-      const c=layer.getContext('2d')!;c.imageSmoothingEnabled=false;c.translate((left-cx*CHUNK)*t,(top-cy*CHUNK)*t);
-      // One id for every piece: the path composer keeps a single working picture, not one per place.
-      drawGround(c,project,{...s,id:s.id+'#piece',width,height,materials,overlays,curves,paths},imageOf,now,hidden,{...whole,depth:deep,left,top});
-      entry={layer,serial:++serial,bytes:layer.width*layer.height*4,used:0};held+=entry.bytes;perf.groundPainted++;
+      const masks:Masks={};
+      const land=blank();
+      drawGround(land.c,project,piece,imageOf,now,hidden,facts('land',masks));
+      const water=wet?blank():undefined;
+      if(water)drawGround(water.c,project,piece,imageOf,now,hidden,facts('water',masks));
+      const bytes=land.canvas.width*land.canvas.height*4+(water?water.canvas.width*water.canvas.height*4:0);
+      entry={land:land.canvas,water:water?.canvas,serial:++serial,waterSerial:++serial,waterState,masks,bytes,used:0};
+      held+=entry.bytes;perf.groundPainted++;
+    }else if(entry.water&&entry.waterState!==waterState){
+      // The water moved (or its glints did): paint only the water under the same land.
+      entry.waterState=waterState;entry.waterSerial=++serial;
+      const c=entry.water.getContext('2d')!;
+      c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,entry.water.width,entry.water.height);
+      c.imageSmoothingEnabled=false;c.translate((left-cx*CHUNK)*t,(top-cy*CHUNK)*t);
+      drawGround(c,project,piece,imageOf,now,hidden,facts('water',entry.masks));
+      perf.groundWaterPainted++;
     }
     entry.used=draws;
     // Most recently used last, so the oldest pieces leave first.
     cache.delete(slot);cache.set(slot,entry);places.set(s.id+'@'+cx+','+cy,slot);
-    return {layer:entry.layer,serial:entry.serial,painted};
+    return {layer:entry.land,water:entry.water,serial:entry.serial,waterSerial:entry.waterSerial,painted};
   };
 }
 /** Lets the oldest pictures go while over budget; never one shown a moment ago. */
 function trim(room=0){
   for(const [slot,entry] of cache){
     if(held+room<=BUDGET||draws-entry.used<RECENT)break;
-    cache.delete(slot);held-=entry.bytes;entry.layer.width=entry.layer.height=0;
+    cache.delete(slot);held-=entry.bytes;entry.land.width=entry.land.height=0;if(entry.water)entry.water.width=entry.water.height=0;
   }
 }
 function* covering(s:Scene,view:{x:number;y:number;w:number;h:number}){
   for(let cy=Math.max(0,Math.floor(view.y/CHUNK));cy*CHUNK<Math.min(s.height,view.y+view.h);cy++)
   for(let cx=Math.max(0,Math.floor(view.x/CHUNK));cx*CHUNK<Math.min(s.width,view.x+view.w);cx++)yield [cx,cy] as const;
 }
-/** The ground in view: a signature that changes only when it looks different, and how to paint it. */
+/** The ground in view: a signature that changes only when it looks different, and how to paint it.
+ *  Each piece comes in two pictures, the water and the land over it; drawing them in that order
+ *  is the same picture as before, one piece at a time. */
 export function groundView(project:Project,s:Scene,imageOf:Source,now:number,hidden:readonly string[],view:View){
   draws++;
-  const piece=pieces(project,s,imageOf,now,hidden),shown:{layer:HTMLCanvasElement;serial:number;x:number;y:number}[]=[];
+  const piece=pieces(project,s,imageOf,now,hidden),shown:{layer:HTMLCanvasElement;water?:HTMLCanvasElement;serial:number;waterSerial:number;x:number;y:number}[]=[];
   for(const [cx,cy] of covering(s,view))shown.push({...piece(cx,cy),x:cx*CHUNK*s.tileSize,y:cy*CHUNK*s.tileSize});
   trim();
   perf.groundKept=cache.size;perf.groundBytes=held;if(held>perf.groundPeakBytes)perf.groundPeakBytes=held;
-  return {pieces:shown,sign:shown.map(p=>p.serial+'@'+p.x+','+p.y).join(),paint:(g:CanvasRenderingContext2D)=>{for(const p of shown)g.drawImage(p.layer,p.x,p.y);}};
+  return {pieces:shown,sign:shown.map(p=>p.serial+'.'+p.waterSerial+'@'+p.x+','+p.y).join(),
+    paint:(g:CanvasRenderingContext2D)=>{for(const p of shown){if(p.water)g.drawImage(p.water,p.x,p.y);g.drawImage(p.layer,p.x,p.y);}}};
 }
 /** Paints, ahead of time, at most one piece just outside the view that was never painted, so
  * panning does not stop to paint. Cheap when there is nothing to do. */
@@ -147,7 +181,8 @@ export function warmGround(project:Project,s:Scene,imageOf:Source,now:number,hid
   const piece=pieces(project,s,imageOf,now,hidden);
   for(const [cx,cy] of covering(s,{x:view.x-CHUNK/2,y:view.y-CHUNK/2,w:view.w+CHUNK,h:view.h+CHUNK})){
     const slot=places.get(s.id+'@'+cx+','+cy);if(slot&&cache.has(slot))continue;
-    const room=(CHUNK*s.tileSize)**2*4;trim(room);if(held+room>BUDGET)return false;
+    // Room for the piece: the land and, when it has water, the water under it.
+    const room=(CHUNK*s.tileSize)**2*4*2;trim(room);if(held+room>BUDGET)return false;
     if(piece(cx,cy).painted)return true;
   }
   return false;

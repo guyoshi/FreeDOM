@@ -540,7 +540,11 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     }
   }
   if(listed&&ground){
-    for(const p of ground.pieces)list('ground',0,{key:'g:'+p.x+','+p.y,x:p.x,y:p.y,w:p.layer.width,h:p.layer.height,picture:p.layer,version:p.serial,keep:true});
+    // Each piece: the water under it first, then the land over it — the same order as one picture.
+    for(const p of ground.pieces){
+      if(p.water)list('ground',0,{key:'gw:'+p.x+','+p.y,x:p.x,y:p.y,w:p.water.width,h:p.water.height,picture:p.water,version:p.waterSerial,keep:true});
+      list('ground',0,{key:'g:'+p.x+','+p.y,x:p.x,y:p.y,w:p.layer.width,h:p.layer.height,picture:p.layer,version:p.serial,keep:true});
+    }
   }
   if(listed)forgetItems(world!);
   if(split&&!listed&&floor&&ground&&view){

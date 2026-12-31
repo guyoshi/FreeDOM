@@ -7,8 +7,8 @@ export type WorkCounts={
   draws:number;repaints:number;signatureChars:number;charactersListed:number;
   /** Things handed to the Phaser screen, and how many times that list was built again. */
   worldListings:number;worldItems:number;marksListed:number;
-  /** Ground pieces painted, how many are kept now and their bytes; the highest ever held. */
-  groundPainted:number;groundKept:number;groundBytes:number;groundPeakBytes:number;
+  /** Ground pieces painted, only their water painted again, how many are kept and their bytes. */
+  groundPainted:number;groundWaterPainted:number;groundKept:number;groundBytes:number;groundPeakBytes:number;
   /** Copies of the simulation state taken. */
   simCopies:number;
   /** Fruit trees looked at and fruit pictures built. */
@@ -19,7 +19,7 @@ export type WorkCounts={
 /** One plain object: a counter costs one addition, never a lookup by name. */
 export const perf:WorkCounts={draws:0,repaints:0,signatureChars:0,charactersListed:0,
   worldListings:0,worldItems:0,marksListed:0,
-  groundPainted:0,groundKept:0,groundBytes:0,groundPeakBytes:0,
+  groundPainted:0,groundWaterPainted:0,groundKept:0,groundBytes:0,groundPeakBytes:0,
   simCopies:0,treesScanned:0,fruitSlots:0,pathCalls:0,pathCells:0};
 /** A copy for whoever reads it (the browser page, the tests, the benchmark). */
 export const perfRead=():WorkCounts=>({...perf});
