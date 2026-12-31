@@ -137,6 +137,8 @@ export const projectSettingsSchema=z.strictObject({
       land:z.strictObject({x:z.number(),y:z.number()}),walk:z.strictObject({x:z.number().int(),y:z.number().int()})}).optional()}).optional(),
   /** Newcomers who come by boat (see visit.ts). */
   visitors:visitorsSchema.optional(),
+  /** Daily allowance each resident gets on their own for personal tastes, capped (see pockets.ts). */
+  allowance:z.strictObject({daily:z.number().int().min(0).max(10000),cap:z.number().int().min(0).max(1000000)}).optional(),
   /** Fog over parts of a map, each lifted when enough newcomers join (see fog.ts). */
   fog:fogSchema.optional(),
   /** Trees (pack:prop) a storm may strike, and the chance of it in each storm after the first. */

@@ -937,6 +937,15 @@ export class Game{
     if(this.rules.needs){this.sim.day=this.changes.day;this.sim.earnTrust(id,'gift',5);this.sim.feel(id,'cheer',120);this.sim.setState(id,'g_day',String(this.changes.day));}
     this.recordPlayerAction('gift.money',this.residentName(id),{target:id,amount});
   }
+  /** On a new day each resident gets a small allowance of their own, up to the cap. It never comes out of the player's money. */
+  private allowances(){
+    const rule=this.project.settings?.allowance;if(!rule||!this.store)return;
+    for(const c of this.characters()){
+      if(c.id===this.playerId)continue;
+      const have=this.purses[c.id]??0;
+      if(have<rule.cap)this.purses[c.id]=Math.min(rule.cap,have+rule.daily);
+    }
+  }
   /** Finished markets on this map, with their shelf. */
   private marketSites(){return this.builds.filter(b=>b.done&&b.mapId===this.mapId&&this.blueprint(b.building)?.market)
     .map(b=>({site:b.id,build:b,def:this.blueprint(b.building)!,market:this.blueprint(b.building)!.market!}));}
@@ -1950,7 +1959,7 @@ export class Game{
     if(this.clock?.enabled)this.clock.hour=advanceHour(this.clock.hour,TICK_MS,this.clock.dayLengthMs);
     else if(!this.clock)this.routineHour=advanceHour(this.routineHour,TICK_MS,(this.project.routine??defaultRoutine).dayLengthMs);
     const hour=this.hour;
-    if(hour<this.lastHour){this.changes.day++;this.renew();}
+    if(hour<this.lastHour){this.changes.day++;this.renew();this.allowances();}
     const rules=this.project.settings?.lightning,sky=this.project.settings?.sky?.weather;
     if(rules&&sky)stormTick(this.storm,this.weather==='storm',this.day*Math.ceil(24/weatherPeriodHours(sky))+Math.floor(hour/weatherPeriodHours(sky)),this.project.id,rules.chance);
     if(this.dark(hour)!==this.dark(this.lastHour))this.nightfall(this.dark(hour));
@@ -3539,7 +3548,8 @@ export class Game{
       const foods=new Set((this.project.economy?.items??[]).filter(i=>i.eat).map(i=>i.id));
       for(const seq of done){
         const input=orders.find(x=>x.seq===seq)?.input;if(input?.kind!=='interact')continue;
-        if(input.interaction==='harvest'||input.interaction==='colher')tally('harvest');
+        // Every harvest counts: bushes, flowers, garden crops and tree fruit alike.
+        if(input.interaction==='harvest'||input.interaction.startsWith('colher'))tally('harvest');
         const items=mixItems(input.interaction),mix=items&&this.mix(input.objectId,items);
         const action=mix?.interaction??this.actionAt(input.objectId,input.interaction)??this.rules.objectTypes.flatMap(t=>t.interactions).find(i=>i.id===input.interaction),out=action?.recipe?action.gives[0]?.item:undefined;
         // A made-up dish counts once, however rich it came out.
