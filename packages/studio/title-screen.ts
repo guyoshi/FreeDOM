@@ -8,7 +8,7 @@ import {skyColor} from '../core/weather.ts';
 import {sunShadow,lampFlicker} from '../core/lighting.ts';
 import {drawScene,type Actor} from './canvas.ts';
 import {h} from './dom.ts';
-import {playerPrefs} from '../runtime-phaser/prefs.ts';
+import {playerPrefs,applyMenuStyle} from '../runtime-phaser/prefs.ts';
 import {createCursors} from '../runtime-phaser/cursors.ts';
 import {mediaUrl} from '../runtime-phaser/game-media.ts';
 import './title.css';
@@ -46,7 +46,7 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     root.style.setProperty('--cur-hand',cursors('hand'));
   }
   paintCursors();
-  parent.append(root);
+  parent.append(root);applyMenuStyle(root);
   /* Arrow keys walk the menu, like the rest of the game. */
   menu.addEventListener('keydown',e=>{
     if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;
@@ -77,6 +77,7 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     const ambient=mixColor(skyColor(sky.hour,'clear',rules),skyColor(sky.hour,'rain',rules),rain);
     const night=sky.lamp>.45;if(root.classList.contains('night')!==night)root.classList.toggle('night',night);
     if(root.dataset.phase!==sky.phase)root.dataset.phase=sky.phase;
+    applyMenuStyle(root); /* Opções may have just changed the menu look */
     const actors:Actor[]=plan.agents.map(a=>({id:a.id,name:a.name,x:a.x,y:a.y,
       facing:a.facing,moving:a.moving,progress:0}));
     /* The same living scene as the game: animated sea and foam, soft sand edge,
@@ -152,16 +153,25 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
       }
       g.restore();
     }
-    /* Speech bubbles over whoever is chatting, in canvas pixels. */
+    /* One speech bubble at a time, in canvas pixels: it rises out of the
+       speaker uncrumpling, then crumples back down before the next rises. */
     g.setTransform(1,0,0,1,0,0);g.textAlign='center';g.textBaseline='middle';
     for(const a of plan.agents){
-      if(!a.chat)continue;
+      const chat=a.chat;if(!chat||chat.speaker!==a.id||now<chat.from)continue;
       const cx=(a.x-plan.view.x+.5)*t,cy=(a.y-plan.view.y)*t-t*.55,r=t*.34;
+      const born=Math.min(1,(now-chat.from)/340),dying=chat.speaker===chat.a?chat.swap:chat.until,
+        gone=Math.max(0,Math.min(1,(now-(dying-260))/260));
+      const ease=(n:number)=>1-Math.pow(1-n,3),open=ease(born)*(1-ease(gone));
+      if(open<=.01)continue;
+      const squashY=.08+.92*open,squashX=.35+.65*open,lift=(1-open)*r*1.15;
+      g.save();g.globalAlpha=Math.min(1,open*1.6);
+      g.translate(cx,cy+r*1.25);g.scale(squashX,squashY);g.translate(-cx,-(cy+r*1.25)-lift);
       g.fillStyle='#fffdf4';g.strokeStyle='#2b2250';g.lineWidth=Math.max(2,t*.045);
       g.beginPath();g.roundRect(cx-r,cy-r*.78,r*2,r*1.56,r*.7);g.fill();g.stroke();
       g.beginPath();g.moveTo(cx-r*.28,cy+r*.72);g.lineTo(cx,cy+r*1.25);g.lineTo(cx+r*.28,cy+r*.72);g.closePath();g.fill();g.stroke();
       g.fillStyle='#2b2250';g.font=`700 ${Math.round(t*.52)}px Nunito,system-ui`;
-      g.fillText(a.chat.say,cx,cy+1);
+      g.fillText(chat.speaker===chat.a?chat.say:chat.otherSay,cx,cy+1);
+      g.restore();
     }
     const cost=performance.now()-started;
     interval=cost>50?100:cost>34?66:50;

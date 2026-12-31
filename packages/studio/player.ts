@@ -18,8 +18,8 @@ onImageLoad(()=>app.repaint?.());
 setInterval(()=>app.repaint?.(),250);
 let screen:ReturnType<typeof showLoading>|undefined;
 async function start(text:string){
-  screen??=showLoading();
   const w=validateWorkspace(JSON.parse(text));
+  screen??=showLoading(w.project);screen.project(w.project);
   // Only in memory: playing never changes the Studio's work.
   history.commit({project:w.project,rules:w.rules,recipes:checkRecipes(w.recipes),modules:w.modules});
   document.title=w.project.title;

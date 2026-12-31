@@ -9,6 +9,8 @@ import {createFog,type Fog,type FogLook} from './fog-fx.ts';
 import {stagePen,SkyScene,type StagePen,type RainState} from './stage-fx.ts';
 import {createGlows,highlightOf,type Glows,type Highlight} from './glow-fx.ts';
 import {playerPrefs} from './prefs.ts';
+import {BALLOON_IN_MS,BALLOON_OUT_MS} from '../core/balloons.ts';
+import {balloonReduced} from './balloon-motion.ts';
 import type {LightGrade} from '../core/lighting.ts';
 import {customFilter} from './shaders.ts';
 import {attachNormal} from './normal-textures.ts';
@@ -83,7 +85,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
   let scene:Phaser.Scene|undefined,tile=32,count=0;
   /** One object per thing on the map, and one texture per sheet or canvas. */
   const things=new Map<string,Thing>();
-  const signs=new Map<string,{box:Phaser.GameObjects.Container;sign:string}>();
+  const signs=new Map<string,{box:Phaser.GameObjects.Container;sign:string;balloon?:boolean;leaving?:boolean}>();
   let glows:Glows|undefined,highlights:readonly Highlight[]=[],highlighted='[]';
   /** The lighter picture quality leaves the outlines out. */
   const light=(id:string,image:Phaser.GameObjects.Sprite)=>{
@@ -385,14 +387,28 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
         listed.add(m.key);
         const state=JSON.stringify([m.tile,m.name,m.label,m.progress,m.radial,m.badge?.icon,m.badge?.art?.complete&&m.badge.art.src.slice(-48)]);
         let s=signs.get(m.key);
+        const balloon=!!m.badge||m.radial!==undefined;
+        if(s?.leaving){scene.tweens.killTweensOf(s.box);s.leaving=false;s.box.setScale(1).setAlpha(1);}
         if(!s||s.sign!==state){
-          const grown=!!m.badge&&!s;s?.box.destroy();s={box:sign(m),sign:state};signs.set(m.key,s);
-          // A new balloon pops up instead of appearing from nothing.
-          if(grown){s.box.setScale(.3);scene.tweens.add({targets:s.box,scale:1,duration:220,ease:'Back.easeOut'});}
+          const grown=balloon&&!s?.balloon;s?.box.destroy();s={box:sign(m),sign:state,balloon};signs.set(m.key,s);
+          // A new balloon rises flattened from the head and unfolds, like
+          // every other balloon; a progress ring changing value does not.
+          if(grown&&!still&&!balloonReduced()){
+            s.box.setScale(.4,.08).setAlpha(0);
+            scene.tweens.add({targets:s.box,scaleX:1.07,scaleY:1.13,alpha:1,duration:BALLOON_IN_MS*.62,ease:'Cubic.easeOut',
+              onComplete:()=>scene?.tweens.add({targets:s!.box,scaleX:1,scaleY:1,duration:BALLOON_IN_MS*.38,ease:'Sine.easeInOut'})});
+          }
         }
         s.box.setPosition(m.x,m.y);
       }
-      for(const [key,s] of signs)if(!listed.has(key)){s.box.destroy();signs.delete(key);}
+      for(const [key,s] of signs)if(!listed.has(key)&&!s.leaving){
+        // Leaving crumples back into the head before the box is destroyed.
+        if(s.balloon&&!still&&!balloonReduced()){
+          s.leaving=true;scene.tweens.killTweensOf(s.box);
+          scene.tweens.add({targets:s.box,scaleX:.4,scaleY:.08,alpha:0,duration:BALLOON_OUT_MS,ease:'Cubic.easeIn',
+            onComplete:()=>{if(s.leaving){s.box.destroy();signs.delete(key);}}});
+        }else{s.box.destroy();signs.delete(key);}
+      }
     },
     rest(on){
       if(resting===on)return;resting=on;

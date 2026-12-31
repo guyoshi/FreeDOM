@@ -63,3 +63,16 @@ dialog.ui-message.ui-dashed,dialog.ui-message.ui-dashed::after{border-style:dash
 dialog.ui-message.ui-anim-fade{animation:ui-fade .25s both}dialog.ui-message.ui-anim-slide{animation:ui-slide .25s both}
 dialog.ui-message.ui-anim-shake{animation:ui-shake .3s 2}dialog.ui-message.ui-anim-none{animation:none}
 @media (prefers-reduced-motion:reduce){dialog.ui-message{animation:none!important}}
+/* Speech balloons rise out of the speaker uncrumpling and crumple back
+   down into them; the tail is the hinge either way up. */
+dialog.ui-message.ui-balloon{transform-origin:var(--tail,50%) calc(100% + 10px);animation:ui-balloon-in .36s cubic-bezier(.34,1.4,.64,1) both}
+dialog.ui-message.ui-balloon.ui-below{transform-origin:var(--tail,50%) -10px}
+dialog.ui-message.ui-balloon.ui-balloon-out{animation:ui-balloon-out .24s ease-in both;pointer-events:none}
+@keyframes ui-balloon-in{0%{transform:translateY(26px) scale(.34,.07) rotate(-2.5deg);opacity:0}
+ 55%{transform:translateY(-6px) scale(1.06,1.1) rotate(1deg);opacity:1}
+ 76%{transform:translateY(1px) scale(.98,.94) rotate(-.4deg)}
+ 100%{transform:none;opacity:1}}
+@keyframes ui-balloon-out{0%{transform:none;opacity:1}
+ 45%{transform:translateY(4px) scale(1.04,.8) rotate(-.8deg);opacity:1}
+ 100%{transform:translateY(26px) scale(.32,.06) rotate(2deg);opacity:0}}
+@media (prefers-reduced-motion:reduce){dialog.ui-message.ui-balloon,dialog.ui-message.ui-balloon.ui-balloon-out{animation:none!important}}

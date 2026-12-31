@@ -1,8 +1,16 @@
-.game-loading{position:fixed;inset:0;z-index:9999;display:grid;place-content:center;justify-items:center;gap:22px;background:radial-gradient(720px 520px at 50% 42%,#241d4d 0,#100d24 62%);color:#bdb6e0;transition:opacity .45s ease;animation:game-loading-in .4s ease both}
+/* The game's loading screen: the boat sails to the island over the sea the
+   canvas paints, the title's logo above and the stage below. It always
+   fades in and out, never cuts. */
+.game-loading{position:fixed;inset:0;z-index:9999;overflow:hidden;background:#219bb0;color:#fff7e6;transition:opacity .45s ease;animation:game-loading-in .4s ease both}
 @keyframes game-loading-in{from{opacity:0}}
-.game-loading img{width:min(440px,78vw);height:auto}
-.game-loading i{display:block;width:min(260px,62vw);height:8px;border-radius:99px;background:#ffffff1f;overflow:hidden}
-.game-loading b{display:block;height:100%;width:0;background:linear-gradient(90deg,#4338ca,#7c3aed,#db2777,#ff7a59);transition:width .2s}
-.game-loading p{margin:0;font:700 13px Nunito,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase}
+.game-loading canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+.game-loading-logo{position:absolute;top:11%;left:50%;transform:translateX(-50%);width:min(560px,82vw);text-align:center;pointer-events:none}
+.game-loading-logo img{width:100%;height:auto;max-height:26vh;object-fit:contain;filter:drop-shadow(0 5px 0 #24475c45)}
+.game-loading-name{margin:0;white-space:nowrap;font:600 clamp(36px,8vw,116px)/1 Fredoka,sans-serif;letter-spacing:-.045em;color:#23235f;paint-order:stroke fill;-webkit-text-stroke:clamp(7px,1vw,14px) #fff6e3;filter:drop-shadow(0 5px 0 #24475c45)}
+.game-loading-name span{display:block;width:68%;height:clamp(13px,1.8vw,25px);margin:7px auto 0;border-radius:50%;border-bottom:7px solid #09b6c4;transform:rotate(-2deg)}
+.game-loading-status{position:absolute;bottom:8%;left:50%;transform:translateX(-50%);width:min(85%,410px);text-align:center;text-shadow:0 2px 0 #19556a;display:grid;gap:4px;pointer-events:none}
+.game-loading-status p{margin:0;font:600 clamp(20px,3vw,34px)/1.1 Fredoka,sans-serif}
+.game-loading-status span{font:800 clamp(18px,2vw,24px) Nunito,sans-serif;color:#fff6e3}
+.game-loading.failed .game-loading-status p{color:#ffd2b8;font-size:clamp(16px,2.4vw,24px)}
 .game-loading.done{opacity:0;pointer-events:none}
 .game-loading[hidden]{display:none}

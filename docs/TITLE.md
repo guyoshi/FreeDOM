@@ -8,15 +8,23 @@ tempestade e ordens só começam depois da escolha.
 ## A ilhazinha
 
 É um clone pequeno da cena inicial, não uma arte separada: um recorte do mapa
-real ao redor do acampamento de chegada (ou de `settings.title.at`), desenhado
-pelo mesmo `drawScene` do jogo, de dia, com o barco na margem quando ele cabe
-no recorte. O enquadramento é escolhido por composição — mar à esquerda e no
-rodapé, faixa de areia em diagonal sob o logo e o menu, grama e cenário à
-direita — e a cena vive como a do jogo: água animada com espuma, borda de
-areia desvanecendo, sombras do sol e brisa no barco e nas árvores. Um punhado do elenco (quem tem sprite, sorteado a cada abertura)
-passeia pelo recorte, para, encontra um vizinho e conversa de frente, com
-balão. São agentes próprios do diorama (`packages/core/title-screen.ts`):
-nunca salvam, envelhecem, recebem ordem nem mexem no jogo atrás.
+real desenhado pelo mesmo `drawScene` do jogo, de dia, com o barco na margem
+quando ela cabe no recorte — e, quando a margem fica fora, ancorado numa
+célula de mar no rodapé do enquadramento, inteiro dentro da tela. Sem
+`settings.title.at`, o enquadramento é escolhido por composição buscando na
+cena inicial inteira, não só ao redor do acampamento de chegada (que pode
+ficar terra adentro, longe da praia): grama no topo e à direita, mar à
+esquerda e no rodapé, faixa de areia em diagonal sob o logo e o menu e areia
+no canto inferior direito. A distância até o acampamento só desempata
+(0,4 por célula) e o cenário à direita entra com bônus limitado, para uma
+mata densa não vencer a praia. A cena vive como a do jogo: água animada com
+espuma, borda de areia desvanecendo, sombras do sol e brisa no barco e nas
+árvores. Um punhado do elenco (quem tem sprite, sorteado a cada abertura)
+passeia pela grama da direita, longe do logo e do menu, para, encontra um
+vizinho e conversa de frente — um balão de cada vez, um depois do outro,
+subindo desamassando e amassando ao sumir, como todos os balões do jogo. São agentes próprios do diorama
+(`packages/core/title-screen.ts`): nunca salvam, envelhecem, recebem ordem
+nem mexem no jogo atrás.
 
 A ilhazinha vive um dia comprimido em ciclo de 96 segundos: dia claro, uma
 chuva curta com nuvens e anéis na água, **trinta segundos de entardecer**,
@@ -69,7 +77,9 @@ Sem nada no projeto, o título aparece com o nome do projeto. Para ajustar:
 - `logo` — imagem do logo (caminho em `media/…` ou data URL), mostrada no
   lugar do texto, exatamente como a arte. Sem ela, fica o texto com a onda.
 - `residents` — quantos do elenco passeiam (0–12, padrão 5).
-- `at` — centro do recorte em células (padrão: acampamento de chegada).
+- `at` — centro do recorte em células, respeitado exatamente como dado
+  (padrão: busca de composição na cena inicial inteira, com o acampamento
+  de chegada só como desempate).
 - `music` — faixa do título, no mesmo formato de `settings.music`
   (`src` em `media/audio/…`, `volume`, `crossfadeMs` do loop; `0` repete
   direto). O volume segue Configurações → Música, e o arquivo entra no
@@ -86,7 +96,10 @@ Ao clicar em Continuar ou Novo jogo, toca um sonzinho curto de início (duas not
 
 ## Desempenho
 
-O recorte desenha só o que cabe nele: camadas de tiles limitadas à vista,
+A busca do enquadramento usa somas prefixadas por tipo de terreno (e por
+props): cada recorte candidato vira contagens de retângulos, então varrer a
+cena inicial inteira não reescaneia célula por célula. O recorte desenha só
+o que cabe nele: camadas de tiles limitadas à vista,
 props indexados por pedaço do mapa (cena parada, `indexed` no `drawScene`),
 objetos fora da tela fora do desenho e cache do chão com hash curto em vez
 da lista de referências. Atrás do título o jogo não desenha nem roda o loop
@@ -95,3 +108,36 @@ do Phaser (`rest` no `map-stage`): ele acorda na escolha. O diorama pinta a
 reduzido, segura uma imagem só. Medido em cena sintética do tamanho da ilha
 (192×192, 5.000 props, 600 objetos): ~92 ms → ~15 ms por quadro na VM de
 teste, sem mudar o visual.
+
+## A tela de carregamento do barco (`settings.loading`, opcional)
+
+A mesma tela aparece na abertura do TESTAR e do player, ao iniciar ou
+continuar pelo título e ao pular a história de abertura — sempre com fade de
+entrada e de saída. Um barco navega pelo mar animado até a ilha e o lugar
+dele na rota é a porcentagem real do carregamento: as artes, os cenários, os
+moradores e os últimos ajustes, até o "Chegamos à ilha!" dos 100%, que só
+vem quando o jogo atrás da tela está pronto de verdade. No alto vai o mesmo
+logo do título (`settings.title.logo`); sem logo, o nome do jogo. Com
+movimento reduzido (opção do jogador ou do sistema), o barco avança com o
+progresso sem balanço, ondas paradas e sem deslize.
+
+A arte é do jogo, na pasta dele — nunca em `public/` da engine. Sem
+configuração, ou com arquivo faltando, mar, ilha e barco são desenhados de
+reserva e nada trava:
+
+```json
+"settings": { "loading": {
+  "boat": "art/loading/boat.png",
+  "terrain": "art/loading/terrain.png",
+  "palm": "art/loading/palm.png",
+  "tree": "art/loading/tree.png",
+  "shell": "art/loading/shell.png"
+} }
+```
+
+Os caminhos são relativos a `Projects/<id>/media/` (data URL também serve) e
+cada arte é opcional por si. `terrain` é o atlas de tiles de 48px de onde a
+tela recorta o mar (linhas a partir de y=480), a areia (y=192) e a grama
+(y=48). A abertura da FreeDOM (`packages/brand/boot.ts`) é outra tela e não
+muda. Lógica das faixas e do teto de 99%: `packages/core/loading.ts`; tela:
+`packages/studio/preload.ts` + `preload.css`; testes: `tests/loading.test.ts`.

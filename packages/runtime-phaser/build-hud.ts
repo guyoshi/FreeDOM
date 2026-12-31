@@ -60,6 +60,8 @@ export function createBuildUi(d:Deps){
   /** `stroke`: last cell of the line being painted with the button down. */
   let piece='',stroke:Cell|undefined;
   let mode:'none'|'menu'|'placing'|'piece'|'assign'='none',tab:Building['category']='producao',selected='',chosen='',cursor:Cell={x:0,y:0},assigning='',picked:string[]=[],focus='',notice='',drawn='',cards='';
+  /** Missing-material balloons, kept by who so each can crumple away. */
+  const balloons=new Map<string,{el:HTMLElement;bubble:HTMLElement;sign:string;want:string;missing:Record<string,number>;timer?:ReturnType<typeof setTimeout>}>();
   const art=(item:string)=>{const i=host.item(item);return i.image?el('img',{className:'bh-item',src:i.image,alt:i.name}):span('bh-emoji',i.icon);};
   const cost=(list:Record<string,number>)=>Object.entries(list).map(([id,n])=>{const s=span('bh-cost',art(id),String(n));s.title=host.item(id).name;return s;});
   const def=()=>host.buildings().find(b=>b.id===chosen);
@@ -217,7 +219,8 @@ export function createBuildUi(d:Deps){
     const waiting=host.sites().filter(s=>Object.keys(s.missing).length).flatMap(s=>s.team.filter(id=>people.find(p=>p.id===id)?.activity==='Sem material').map(id=>({id,missing:s.missing})));
     const state=JSON.stringify([show&&[show.id,show.progress,show.team,show.hoursLeft,show.missing],waiting]);
     if(state!==cards){
-      cards=state;map.replaceChildren();
+      cards=state;
+      map.querySelector('.bh-site')?.remove();
       if(show){
         const team=people.filter(p=>show.team.includes(p.id)),rates=BUILD_RATES.slice(0,team.length).reduce((a,b)=>a+b,0),next=BUILD_RATES[team.length];
         const card=div('bh-site',div('bh-head',span('bh-title',show.building.name),span('','🕒 '+hoursText(show.hoursLeft))),
@@ -227,7 +230,44 @@ export function createBuildUi(d:Deps){
           next&&team.length<show.building.builders&&team.length?span('bh-small',`+1 ajudante: ${hoursText(show.hoursLeft*rates/(rates+next))}`):team.length?null:span('bh-small','Ninguém construindo'));
         card.dataset.site=show.id;map.append(card);
       }
-      for(const w of waiting){const balloon=div('bh-balloon',div('bh-bubble',...Object.keys(w.missing).map(id=>span('bh-cost',art(id),String(w.missing[id])))));balloon.dataset.who=w.id;balloon.title='Falta material';map.append(balloon);}
+      /* Balloons rise uncrumpling and crumple away before they go, or
+         before a changed one takes their place. */
+      const still=typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const fill=(b:HTMLElement,missing:Record<string,number>)=>b.replaceChildren(
+        ...Object.keys(missing).map(id=>span('bh-cost',art(id),String(missing[id]))));
+      const desired=new Map(waiting.map(w=>[w.id,w.missing]));
+      for(const [id,missing] of desired){
+        const sign=JSON.stringify(missing);let held=balloons.get(id);
+        if(!held){
+          const bubble=div('bh-bubble rising'),el2=div('bh-balloon',bubble);
+          el2.dataset.who=id;el2.title='Falta material';fill(bubble,missing);map.append(el2);
+          balloons.set(id,held={el:el2,bubble,sign,want:sign,missing});
+          continue;
+        }
+        held.want=sign;held.missing=missing;
+        if(held.timer){clearTimeout(held.timer);held.timer=undefined;}
+        if(sign===held.sign&&held.bubble.classList.contains('leaving')){
+          held.bubble.classList.remove('leaving');
+          held.bubble.classList.remove('rising');void held.bubble.offsetWidth;held.bubble.classList.add('rising');
+        }else if(sign!==held.sign){
+          if(still){held.sign=sign;fill(held.bubble,missing);}
+          else{
+            held.bubble.classList.remove('rising');held.bubble.classList.add('leaving');
+            held.timer=setTimeout(()=>{held!.timer=undefined;held!.sign=held!.want;
+              fill(held!.bubble,held!.missing);held!.bubble.classList.remove('leaving');
+              held!.bubble.classList.remove('rising');void held!.bubble.offsetWidth;held!.bubble.classList.add('rising');},240);
+          }
+        }
+      }
+      for(const [id,held] of balloons){
+        if(desired.has(id))continue;
+        held.want='';
+        if(still){held.el.remove();balloons.delete(id);continue;}
+        if(!held.timer){
+          held.bubble.classList.remove('rising');held.bubble.classList.add('leaving');
+          held.timer=setTimeout(()=>{held.el.remove();balloons.delete(id);},240);
+        }
+      }
     }
     const k=d.scale()||1;layer.style.setProperty('--k',String(k));
     for(const n of Array.from(map.children) as HTMLElement[]){

@@ -54,14 +54,17 @@ const hash=(text:string)=>{let h=2166136261;for(const c of text)h=Math.imul(h^c.
 const near=(a:Point,b:Point)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y));
 const at=(day:number,h:number)=>(day-1)*24+h;
 /** How long an answer stays over a head, and how often someone at a gathering speaks, in turns. */
-const REPLY=33,SPEAK=24,SAY=8;
+const REPLY=33,SPEAK=24,SAY=8,/** Quiet turns between two balloons, while the first crumples away. */PAUSE=2;
 /** Standing this close to the place counts as being there. */
 const THERE=4;
 
 export class Gatherings{
   readonly rules:GatheringRules;
   private state:GatheringsSave;
-  private balloons=new Map<string,Balloon&{left:number}>();private walking=new Map<string,{clock:number;path?:Point[];goal?:Point}>();
+  private balloons=new Map<string,Balloon&{left:number}>();
+  /** One balloon at a time over the whole gathering: the rest wait their turn. */
+  private queue:{who:string;balloon:Balloon&{left:number}}[]=[];private pause=0;
+  private walking=new Map<string,{clock:number;path?:Point[];goal?:Point}>();
   private seq=0;private beat=0;
   constructor(rules:GatheringRules,saved?:GatheringsSave){this.rules=rules;this.state=saved?structuredClone(saved):{};}
   save():GatheringsSave|undefined{return this.state.next||this.state.last?structuredClone(this.state):undefined;}
@@ -72,6 +75,11 @@ export class Gatherings{
   phase(host:{day:number;hour:number}):'waiting'|'soon'|'now'|undefined{
     const n=this.state.next;if(!n)return;const left=at(n.day,n.hour)-at(host.day,host.hour);
     return left<=0?'now':left<=this.rules.warn?'soon':'waiting';
+  }
+  private enqueue(who:string,balloon:Balloon&{left:number}){
+    if(this.balloons.has(who)||this.queue.some(q=>q.who===who))return;
+    if(!this.balloons.size&&!this.pause)this.balloons.set(who,balloon);
+    else this.queue.push({who,balloon});
   }
   private odds(host:GatheringHost,who:string,invited:readonly string[]){
     const r=this.rules.refuse,traits=host.traits(who);
@@ -94,13 +102,13 @@ export class Gatherings{
     for(const who of invited){
       const kept=old?.replies[who];
       replies[who]=kept??hash(`${p.day}:${p.hour}:${p.place}:${who}`)>=this.odds(host,who,invited);
-      if(kept===undefined)this.balloons.set(who,{kind:'text',text:replies[who]?'✓':'✕',seq:--this.seq,left:REPLY});
+      if(kept===undefined)this.enqueue(who,{kind:'text',text:replies[who]?'✓':'✕',seq:--this.seq,left:REPLY});
     }
     this.state.next={mapId:p.mapId,x:p.x,y:p.y,place:p.place,kind:p.kind,day:p.day,hour:p.hour,replies};
     return {...replies};
   }
   /** Calls it off. It does not count towards the days between gatherings. */
-  cancel(){if(this.state.next?.started)throw Error('O evento já começou.');delete this.state.next;this.balloons.clear();this.walking.clear();}
+  cancel(){if(this.state.next?.started)throw Error('O evento já começou.');delete this.state.next;this.balloons.clear();this.queue=[];this.pause=0;this.walking.clear();}
   /** Accepted and may still be asked to stop. */
   coming():string[]{return Object.entries(this.state.next?.replies??{}).filter(([,yes])=>yes).map(([who])=>who);}
   /** On the way to it or there, right now. */
@@ -108,7 +116,10 @@ export class Gatherings{
   /** One turn. Returns those who have just been called, so their routine can be set aside. */
   tick(host:GatheringHost):string[]{
     this.beat++;
-    for(const [who,b] of this.balloons)if(--b.left<=0)this.balloons.delete(who);
+    for(const [who,b] of this.balloons)if(--b.left<=0){this.balloons.delete(who);this.pause=PAUSE;}
+    if(!this.balloons.size&&this.pause>0)this.pause--;
+    if(!this.balloons.size&&!this.pause&&this.queue.length){
+      const next=this.queue.shift()!;this.balloons.set(next.who,next.balloon);}
     const n=this.state.next;if(!n)return [];
     const now=at(host.day,host.hour),start=at(n.day,n.hour),mood=this.rules.mood;
     if(now<start)return [];
@@ -117,7 +128,7 @@ export class Gatherings{
       for(const who of present)host.cheer(who,mood.went);
       // Time together: each pair there gets one more talk, and some still fall out.
       for(let i=0;i<present.length;i++)for(let j=i+1;j<present.length;j++)if(host.mingle(present[i],present[j]))
-        for(const who of [present[i],present[j]])this.balloons.set(who,{kind:'text',text:'💥',seq:--this.seq,left:REPLY*2});
+        for(const who of [present[i],present[j]])this.enqueue(who,{kind:'text',text:'💥',seq:--this.seq,left:REPLY*2});
       // Never started (the clock jumped over it): it simply did not happen.
       if(n.started)this.state.last=n.day;
       delete this.state.next;this.walking.clear();return [];
@@ -130,7 +141,7 @@ export class Gatherings{
     }
     if(!n.counted&&now>=start+this.rules.late){
       n.counted=true;
-      for(const who of this.coming())if(host.working(who)){host.upset(who,mood.kept);this.balloons.set(who,{kind:'text',text:'💢',seq:--this.seq,left:REPLY*2});}
+      for(const who of this.coming())if(host.working(who)){host.upset(who,mood.kept);this.enqueue(who,{kind:'text',text:'💢',seq:--this.seq,left:REPLY*2});}
     }
     return called;
   }
@@ -161,9 +172,9 @@ export class Gatherings{
       world.face(a.id,Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down'));
       if(!(n.present??=[]).includes(a.id))n.present.push(a.id);
       const turn=this.beat+Math.floor(hash(a.id)*SPEAK);
-      if(icons.length&&turn%SPEAK===0&&!this.balloons.has(a.id)){
+      if(icons.length&&turn%SPEAK===0&&!this.balloons.size&&!this.queue.length){
         const i=Math.floor(hash(a.id+':'+turn)*(icons.length+1));
-        this.balloons.set(a.id,i<icons.length?{kind:'text',text:icons[i],seq:--this.seq,left:SAY}:{kind:'dots',seq:--this.seq,left:SAY});
+        this.enqueue(a.id,i<icons.length?{kind:'text',text:icons[i],seq:--this.seq,left:SAY}:{kind:'dots',seq:--this.seq,left:SAY});
       }
     }
   }
