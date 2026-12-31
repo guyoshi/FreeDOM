@@ -1460,7 +1460,7 @@ export class Game{
     });
     let spots=this.spotCache.get(map);if(!spots)this.spotCache.set(map,spots=new Map());
     const need=this.rules.needs;
-    const world:DailyWorld={hour:this.hour,day:this.changes.day,weather:this.weather,heat:this.heatwave,
+    const world:DailyWorld={hour:this.hour,day:this.changes.day,weather:this.weather,heat:this.heatwave,moon:this.fullMoon&&this.dark(this.hour),
       dayLengthMs:this.clock?.dayLengthMs??(this.project.routine??defaultRoutine).dayLengthMs,map,collision,occupied,actors,
       spots:name=>{let list=spots.get(name);if(!list)spots.set(name,list=this.placeSpots(name,map));return [...list];},
       bond:(a,b)=>this.bond(a,b).id,

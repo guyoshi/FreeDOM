@@ -8,7 +8,7 @@ import type {TalkTree} from './dialogues.ts';
  *  camelCase of a routine key (talk.fight, mood.rainSoon). Changing one loses its history. */
 const id=z.string().regex(/^[a-z][a-zA-Z0-9._-]*$/);
 /** Keys of `daily.routines[who].mood.says`, exactly as the engine reads them. */
-export const MOOD_SAYS=['content','upset','bed','rain','rainSoon','rainEnd','overwork','overworkSoon','overworkEnd','talent','fire','cold','heat'] as const;
+export const MOOD_SAYS=['content','upset','bed','rain','rainSoon','rainEnd','overwork','overworkSoon','overworkEnd','talent','fire','cold','heat','moon'] as const;
 /** Other places a routine keeps a line. */
 export const ROUTINE_SAYS=['wake','rain','checks','hungry','first','activity','content','upset'] as const;
 const slots:[string,...string[]]=[...ROUTINE_SAYS,...MOOD_SAYS.map(k=>'mood.'+k)];

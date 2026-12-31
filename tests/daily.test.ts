@@ -294,3 +294,31 @@ test('the cold line waits out an order and comes back the next night',async()=>{
   for(let i=0;i<200;i++){restored.tick(world(2,false));if(restored.view('a')!.balloon?.words)nextNight=true;}
   assert.ok(nextNight,'the next cold night says it again');
 });
+test('the full-moon line is said once a moonlit night, awake and free, and never repeats after reloading',async()=>{
+  const {DailyLife}=await import('../packages/core/daily.ts');
+  const line='A lua está enorme hoje.';
+  const make=()=>new DailyLife({places:{fogueira:{objectType:'campfire'}},
+    routines:{lina:routine({mood:{says:{moon:line}}})}});
+  const cell={x:2,y:2},life=make();
+  const world=(opts:{day?:number;moon?:boolean;hour?:number;ordered?:boolean}={})=>({hour:opts.hour??20,day:opts.day??4,weather:'clear',moon:opts.moon??false,
+    map:{width:30,height:10},occupied:new Set<string>(),collision:{passable:()=>true,canStep:()=>true},
+    actors:[{id:'a',who:'lina',cell,speed:1,free:!opts.ordered,ordered:!!opts.ordered}],
+    spots:()=>[{x:25,y:5}],bond:()=>'conhecido',move:()=>true,face(){},sleeping(){},woke(){},cheer(){}}) as never;
+  for(let i=0;i<40;i++)life.tick(world({hour:20}));
+  assert.ok(!life.view('a')!.balloon?.words,'no moon, no moon line');
+  let said=0,was='',right=true;
+  for(let i=0;i<200;i++){life.tick(world({moon:true,hour:20}));const b=life.view('a')!.balloon;
+    if(b?.words&&was!==b.seq+':'+b.text){said++;was=b.seq+':'+b.text;if(b.text!==line)right=false;}}
+  assert.equal(said,1,'one moon balloon the whole night');
+  assert.ok(right,'the line of the routine is the one said');
+  const restored=make();restored.restore(life.save());
+  let repeated=false;
+  for(let i=0;i<200;i++){restored.tick(world({moon:true,hour:20}));if(restored.view('a')!.balloon?.words)repeated=true;}
+  assert.ok(!repeated,'a reload the same night does not repeat it');
+  let normalNight=false;
+  for(let i=0;i<200;i++){restored.tick(world({moon:false,hour:20,day:5}));if(restored.view('a')!.balloon?.words)normalNight=true;}
+  assert.ok(!normalNight,'an ordinary night has no moon line');
+  let asleep=false;
+  for(let i=0;i<200;i++){restored.tick(world({moon:true,hour:23,day:5}));if(restored.view('a')!.balloon?.words)asleep=true;}
+  assert.ok(!asleep,'asleep nobody says it: it waits for a quiet awake night');
+});
