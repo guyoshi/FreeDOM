@@ -32,7 +32,6 @@ export function settingsWindow(close:()=>void,redraw:()=>void,notice:string,keys
       div('gh-sec','Tela'),choice('Modo',[['Cheia',true],['Janela',false]],!!document.fullscreenElement,full=>{
         void (full?document.documentElement.requestFullscreen():document.exitFullscreen()).then(redraw,()=>{});}),
       choice('Tamanho da interface',[['90%',90],['100%',100],['115%',115]] as [string,90|100|115][],prefs.uiScale,uiScale=>setPlayerPrefs({uiScale})),
-      choice('Menus',[['Clássicos','classico'],['Alternativos','alternativo']] as [string,'classico'|'alternativo'][],prefs.menuStyle,menuStyle=>setPlayerPrefs({menuStyle})),
       div('gh-sec','Desempenho'),
       choice('Imagem',[['Nítida','alta'],['Leve','leve']] as [string,'alta'|'leve'][],prefs.quality,quality=>setPlayerPrefs({quality})),
       choice('Luz de postes e fogo',yesNo,prefs.lamps,lamps=>setPlayerPrefs({lamps}))),
@@ -48,5 +47,5 @@ export function settingsWindow(close:()=>void,redraw:()=>void,notice:string,keys
       line('Botões e teclas',keyed(button('gh-opt','Configurar botões e teclas',keys,'Configurar'),'keys')))),
     // The mouse closes with the X above; button hints only show with a controller.
     div('gh-setfoot',keyed(button('gh-pill gh-reset','Restaurar padrão',()=>{resetSettings();redraw();},span('gh-key pad-only','Y'),'Restaurar padrão'),'reset'),div('gh-hints pad-only',hint('A','Alterar'),hint('B','Voltar'))));
-  box.classList.add('gh-config');if(prefs.menuStyle==='alternativo')box.classList.add('gh-glass',...(prefs.quality==='leve'?['gh-glass-lite']:[]));return box;
+  box.classList.add('gh-config');if(prefs.quality==='leve')box.classList.add('gh-glass-lite');return box;
 }

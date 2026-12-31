@@ -5,8 +5,7 @@ const storage=()=>{try{return localStorage;}catch{return undefined;}};
 export const playerPrefs=()=>loadPlayerPrefs(storage());
 export const setPlayerPrefs=(patch:Partial<PlayerPrefs>)=>{savePlayerPrefs({...playerPrefs(),...patch},storage());};
 
-/** Alternative menus on a screen root (the title): same glass classes the
- *  HUD toggles, so title buttons match the windows. Light quality keeps the
- *  translucency and drops the blur. */
-export const applyMenuStyle=(root:HTMLElement)=>{const prefs=playerPrefs(),glass=prefs.menuStyle==='alternativo';
-  root.classList.toggle('gh-glass',glass);root.classList.toggle('gh-glass-lite',glass&&prefs.quality==='leve');};
+/** Menus are always glass. Light quality keeps the translucency and drops
+ *  the blur, which is the expensive part on a big window. */
+export const applyMenuQuality=(root:HTMLElement)=>{
+  root.classList.toggle('gh-glass-lite',playerPrefs().quality==='leve');};

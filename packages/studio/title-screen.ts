@@ -8,7 +8,7 @@ import {skyColor} from '../core/weather.ts';
 import {sunShadow,lampFlicker} from '../core/lighting.ts';
 import {drawScene,type Actor} from './canvas.ts';
 import {h} from './dom.ts';
-import {playerPrefs,applyMenuStyle} from '../runtime-phaser/prefs.ts';
+import {playerPrefs,applyMenuQuality} from '../runtime-phaser/prefs.ts';
 import {createCursors} from '../runtime-phaser/cursors.ts';
 import {mediaUrl} from '../runtime-phaser/game-media.ts';
 import './title.css';
@@ -47,7 +47,7 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     root.style.setProperty('--cur-hand',cursors('hand'));
   }
   paintCursors();
-  parent.append(root);applyMenuStyle(root);
+  parent.append(root);applyMenuQuality(root);
   /* Arrow keys walk the menu, like the rest of the game. */
   menu.addEventListener('keydown',e=>{
     if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;
@@ -78,7 +78,7 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     const ambient=mixColor(skyColor(sky.hour,'clear',rules),skyColor(sky.hour,'rain',rules),rain);
     const night=sky.lamp>.45;if(root.classList.contains('night')!==night)root.classList.toggle('night',night);
     if(root.dataset.phase!==sky.phase)root.dataset.phase=sky.phase;
-    applyMenuStyle(root); /* Opções may have just changed the menu look */
+    applyMenuQuality(root); /* Opções may have just changed the image quality */
     const actors:Actor[]=plan.agents.map(a=>({id:a.id,name:a.name,x:a.x,y:a.y,
       facing:a.facing,moving:a.moving,progress:0}));
     /* The same living scene as the game: animated sea and foam, soft sand edge,

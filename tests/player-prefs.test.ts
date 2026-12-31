@@ -5,19 +5,18 @@ import {defaultPlayerPrefs,loadPlayerPrefs} from '../packages/core/player-prefs.
 
 const load=(raw:unknown)=>loadPlayerPrefs({getItem:()=>JSON.stringify(raw),setItem(){}});
 
-test('menus start classic and old settings keep working',()=>{
-  assert.equal(defaultPlayerPrefs().menuStyle,'classico');
-  assert.equal(load({}).menuStyle,'classico');
-  assert.equal(load({uiScale:115}).menuStyle,'classico');
+test('old menu-style settings are ignored and other settings keep working',()=>{
+  assert.equal('menuStyle' in defaultPlayerPrefs(),false);
+  assert.equal('menuStyle' in load({menuStyle:'classico'}),false);
+  assert.equal(load({uiScale:115}).uiScale,115);
 });
-test('alternative menus persist and junk falls back to classic',()=>{
-  assert.equal(load({menuStyle:'alternativo'}).menuStyle,'alternativo');
-  assert.equal(load({menuStyle:'vidro'}).menuStyle,'classico');
-});
-test('alternative menus are glass over a blurred scene, light quality drops the blur',()=>{
+test('menus are always glass, light quality drops the blur, and there is no menu-style setting',()=>{
   const css=readFileSync(new URL('../packages/runtime-phaser/game-hud.css',import.meta.url),'utf8');
-  assert.match(css,/\.gh\.gh-glass \.gh-window[^{]*\{[^}]*background:rgba\(255,247,230,\.68\)[^}]*backdrop-filter:blur\(14px\)/);
+  assert.match(css,/\.gh \.gh-window[^{]*\{[^}]*background:rgba\(255,247,230,\.68\)[^}]*backdrop-filter:blur\(14px\)/);
   assert.match(css,/gh-glass-lite[^{]*\{[^}]*backdrop-filter:none/);
+  assert.doesNotMatch(css,/gh-glass(?!-lite)/);
+  const titleCss=readFileSync(new URL('../packages/studio/title.css',import.meta.url),'utf8');
+  assert.match(titleCss,/\.title-screen \.title-btn\{background:rgba\(255,246,227,\.68\)/);
   const menus=readFileSync(new URL('../packages/runtime-phaser/game-menus.ts',import.meta.url),'utf8');
-  assert.match(menus,/choice\('Menus',\[\['Clássicos','classico'\],\['Alternativos','alternativo'\]\]/);
+  assert.doesNotMatch(menus,/choice\('Menus'|Clássicos|Alternativos|menuStyle/);
 });

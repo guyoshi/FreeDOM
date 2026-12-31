@@ -21,4 +21,6 @@ Telas fixas da engine (`runtime-phaser/game-menus.ts`), abertas pela HUD com `hu
 
 Volume fica em `core/audio-prefs.ts`; as demais escolhas em `core/player-prefs.ts`. Velocidade do cursor, vibração e troca de botões aparecem como "Em breve".
 
+Os menus são sempre de vidro: painel creme levemente transparente com o cenário embaçado atrás, inclusive botões do título. Não há modo clássico nem opção nas Configurações; a qualidade Leve mantém a transparência e desliga só o embaçado.
+
 Estado: TESTAR (verificado em navegador automatizado; falta jogar com controle real e ouvir o som).

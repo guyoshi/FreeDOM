@@ -932,7 +932,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       const all=Array.from(layer.querySelectorAll<HTMLElement>('button:not(:disabled)'));
       (all.find(b=>(b.dataset.key??b.getAttribute('aria-label'))===focusKey)??layer.querySelector<HTMLElement>('.gh-cell:not(.empty),.gh-face[role=button]')??all[0])?.focus({preventScroll:true,focusVisible:keyboard} as FocusOptions);
     }else layer.replaceChildren();
-    shown=screen;const prefs=playerPrefs();root.classList.toggle('gh-motion',prefs.motion);root.classList.toggle('gh-glass',prefs.menuStyle==='alternativo');root.classList.toggle('gh-glass-lite',prefs.menuStyle==='alternativo'&&prefs.quality==='leve');
+    shown=screen;const prefs=playerPrefs();root.classList.toggle('gh-motion',prefs.motion);root.classList.toggle('gh-glass-lite',prefs.quality==='leve');
     frame();
   };
   /** Follows the selected character: called every drawn frame. */
