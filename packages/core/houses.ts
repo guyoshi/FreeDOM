@@ -26,6 +26,12 @@ export const EXTRAS=[{id:'chamine',name:'Chaminé'},{id:'toldo',name:'Toldo'},{i
 export type ExtraId=typeof EXTRAS[number]['id'];
 /** Art file of a model: parede_[id], telhado_[id], porta_[id], janela_[id] or chao_[id]. */
 export const modelFile=(part:HousePart,id:string)=>({wall:'parede_',roof:'telhado_',door:'porta_',window:'janela_',yard:'chao_'})[part]+id;
+/** Fireplaces of a home (the `lareira*` pieces of the catalog): they light themselves every night.
+ *  Only the view reads this; no rule, comfort or economy changes with it. */
+export const fireplaces=(house:House)=>house.furniture.filter(s=>/^lareira/.test(s.item));
+/** Where the chimney mouth sits, in cells from the house origin: the `chamine` extra is drawn at
+ *  122,2 (48x72) in the 192 px house art of 6x5 cells (32 px each). */
+export const CHIMNEY_MOUTH={x:4.5625,y:.06};
 export const FREE_COLORS=3;
 export type Item={id:string;name:string;price?:number;/** Not sold yet. */ locked?:boolean;/** Paid in this coin instead of the usual one. */ currency?:string;w:number;h:number;place:'yard'|'floor'|'against'|'hang'|'rug';solid?:boolean;
   /** Filters of the decorating screen. */ groups?:string[];/** Facings: 4 (front, right, back, left) or 2 (front, back). */ turns?:number;

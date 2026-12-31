@@ -62,7 +62,7 @@ import {shoreTideKey,setTideHour} from '../core/wet-sand.ts';
 import {afloatVisible} from '../core/float-bob.ts';
 import {setMediaGame} from '../runtime-phaser/game-media.ts';
 import {yardPicture,artVersion,hasArt} from '../runtime-phaser/house-art.ts';
-import {newHouse,placeProblem,HOUSE_GROUND,HOUSE_PATH,DOOR_X} from '../core/houses.ts';
+import {newHouse,placeProblem,HOUSE_GROUND,HOUSE_PATH,DOOR_X,fireplaces,CHIMNEY_MOUTH} from '../core/houses.ts';
 import {doorMotion} from '../runtime-phaser/door-motion.ts';
 import {playEvent,eventRunning,resetEventState,cancelEvent,stage,eventRunner,restoreEventState,previewMessages} from './preview.ts';
 import {previewPort} from './preview-port.ts';
@@ -530,6 +530,9 @@ export function simView(app:App):Node[]{
     const g=game,shower=g.meteorShower;
     /* How lit the lamps are right now: the lighthouse beam fades in and out with them. */
     const lampFade=intro&&!intro.camp?1:doc.project.settings?.sky?.dayNight?lampLevel(g.hour,doc.project.settings.sky):1;
+    /* Chimney smoke (visual plan, Fase D): only a home with the chimney and a fireplace inside, and only at
+       night, when the fireplace lights itself. */
+    const chimneys=lampFade>.35&&!(intro&&!intro.camp)?g.houseList().flatMap(h=>h.house.extras?.includes('chamine')&&fireplaces(h.house).length?[{x:h.x+CHIMNEY_MOUTH.x,y:h.y+CHIMNEY_MOUTH.y}]:[]):[];
     /* The sea's living look (docs/WEATHER.md, Fase C): the clear-sea day, the lake mist of calm mornings
        and the storm surf, from the hour, the sky, the day's draw and the shared wind. */
     const seaR=seaRulesOf(doc.project),skySea=intro&&!intro.camp?'storm':g.weather==='clear'&&g.cloudy?'cloudy':g.weather,sunSea=doc.project.settings?.sky,exposedSea=g.map.weatherExposed!==false&&!inside&&!(intro&&!intro.camp);
@@ -1754,7 +1757,8 @@ export function simView(app:App):Node[]{
       }
       const cells=g.areaCells(a,b),prepare=g.preparationCells(a,b);
       const cut=g.clearingCells(a,b);
-      if(cut.length)options.push({...look('rocar'),count:cut.length,label:'Roçar grama alta',run:finish(()=>g.clearArea(ordering,a,b))});
+      // One icon action (the sickle, from the tool of the action): it clears tall grass and the decorative flowers.
+      if(cut.length)options.push({...look('rocar'),count:cut.length,label:'Limpar área',run:finish(()=>g.clearArea(ordering,a,b))});
       if(prepare.length)options.push({...look('preparar'),count:prepare.length,label:'Preparar solo',run:finish(()=>g.prepareArea(ordering,a,b))});
       // Multiple disconnected crops may be selected in the same dragged rectangle.
       const all=new Map<string,{id:string;action:string}>();

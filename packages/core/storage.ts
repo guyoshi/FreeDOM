@@ -46,7 +46,9 @@ export const economySchema=z.strictObject({
   /** Ground where not everything grows: only these items may be planted there (none, when empty). Things that are not plants are not affected. */
   soils:z.array(z.strictObject({material:z.string().regex(/^[a-z][a-z0-9_-]*:[a-z][a-z0-9_-]*$/),plants:z.array(id).max(100)})).max(20).optional(),
   /** Ground cover that has to be cut before digging; cutting uses the placement of `item`. */
-  groundClearing:z.strictObject({item:id,label:z.string().min(1).max(40),materials:z.array(z.string().min(1)).min(1).max(100)}).optional(),
+  groundClearing:z.strictObject({item:id,label:z.string().min(1).max(40),materials:z.array(z.string().min(1)).min(1).max(100),
+    /** Scenery props the same clearing action may take away (decorative flowers): pack:prop or pack:*. Never resources. */
+    props:z.array(z.string().min(1)).max(60).optional()}).optional(),
   /** Used up by whoever waters a crop with it in the bag: the crop grows in `time` percent of the wait and yields `extra` percent more. */
   fertilizer:z.strictObject({item:id,time:z.number().int().min(1).max(100),extra:z.number().int().min(0).max(500)}).optional(),
   inventory:containerSchema,warehouse:containerSchema,
