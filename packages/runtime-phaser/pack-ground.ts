@@ -77,8 +77,11 @@ export function seaDepth(grid:ArrayLike<string>,width:number,height:number,water
 }
 /** Red, green, blue and strength over the sea, by distance from the beach: light and clear, then darker. */
 const SHADES=[[150,228,214,150],[150,228,214,150],[116,210,212,112],[86,185,208,66],[60,150,195,24],[30,100,160,0],[18,70,130,30],[14,56,112,62],[12,48,100,88],[10,42,92,104]] as const;
-export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,imageOf:(src:string)=>CanvasImageSource|undefined,now:number,hidden:readonly string[]=[],/** Facts about the whole map, when only a piece of it is being drawn. */ whole?:{organic:boolean;order:string[];depth?:ArrayLike<number>;/** Where the piece begins on the map. */ left?:number;top?:number}){
+export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,imageOf:(src:string)=>CanvasImageSource|undefined,now:number,hidden:readonly string[]=[],/** Facts about the whole map, when only a piece of it is being drawn. */ whole?:{organic:boolean;order:string[];depth?:ArrayLike<number>;/** Where the piece begins on the map. */ left?:number;top?:number;/** A piece painted in two layers instead of one: only the moving water, or only what does not move (the land on top of it). */ part?:'land'|'water'}){
   const t=s.tileSize;
+  /** `land` leaves the water out and `water` leaves the land out: the two together are the
+   *  same picture as one, but only the water has to be painted again when it moves. */
+  const part=whole?.part;
   const drawTile=(src:string,columns:number,size:number,index:number,x:number,y:number)=>{
     const img=imageOf(src);if(img)g.drawImage(img,(index%columns)*size,Math.floor(index/columns)*size,size,size,x,y,t,t);
   };
@@ -129,13 +132,14 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
     };
     // Water first, also under the land next to it, where a curve may pull back.
     const base=sea??river;
-    cells.forEach(({ref,i})=>{
+    if(part!=='land')cells.forEach(({ref,i})=>{
       const x=i%W,y=Math.floor(i/W);
       if(isWater(ref))paintMaterial(sea??ref,255,x*t,y*t);
       else if(base&&[-1,0,1].some(dy=>[-1,0,1].some(dx=>kindAt(x+dx,y+dy))))paintMaterial(base,255,x*t,y*t);
     });
-    // The sea is clear by the beach and gets darker further out.
-    if(sea){
+    // The sea is clear by the beach and gets darker further out. It belongs to the land layer:
+    // it lies over the water and under everything that stands.
+    if(part!=='water'&&sea){
       const depth=whole?.depth??seaDepth(grid,W,H,isWater);
       const mask=scratchCanvas(6,W,H),pixels=mask.x.createImageData(W,H);
       for(let i=0;i<W*H;i++)pixels.data.set(SHADES[depth[i]??DEEP],i*4);
