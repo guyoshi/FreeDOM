@@ -438,6 +438,21 @@ Sempre em cima do vento compartilhado (docs/WIND.md); nada aqui cria item, recur
   feita melhorando o visual dos chãos de terra que já existem (terra-agulhas, lama, cascalho, musgo,
   grama clara), sem criar material nem arte nova; rachaduras e pedrinhas são desenho puro, sem
   colisão nem regra.
+- **Revisão do criador (31/12/2026, depois de testar a Fase E):** o mapa ficou embaçado, com
+  textura terminando em corte reto e carregamento mais lento. Causa: logo depois da Fase E, outra
+  sessão trocou o aro curto do terreno (0,66 célula, 9 passos) por um **degrade centrado longo**
+  (`TERRAIN_BLEND_REACH` 1,5 célula para cada lado, 30–51 traços em cada sentido por nível de
+  terreno, sobre uma camada extra), e os pesos `blend` do pantanal (1,4–1,7) multiplicavam esse
+  alcance. Isso borrava todo o mapa e deixava a pintura de cada pedaço lenta demais para o
+  orçamento de tempo do cache: os pedaços ficavam por pintar e a **camada distante** (1 px por
+  célula) aparecia esticada no título e no carregamento — faixas borradas com borda reta. Correção:
+  o desenho do terreno voltou ao aro curto aprovado (0,66 célula, 9 passos; `material.blend` agora
+  só 1,15–1,35 no pantanal), `terrainBlendAlpha`/`TERRAIN_BLEND_REACH` ficam exportados e testados
+  em `organic-border.ts` mas **não** são usados pelo pintor, e o chão vivo (Fase E) passou a
+  procurar o material de cada célula uma vez por pedaço. Conferido abrindo o jogo de verdade em
+  Chromium sem janela: título nítido de ponta a ponta, sem faixa borrada nem corte reto; ~27–45 ms
+  por pedaço em renderização por software (a emenda longa fazia de 6 a 11 vezes mais traços por
+  nível de terreno).
 
 ## Efeitos das ações: o que cai (Fase F — aplicado)
 
