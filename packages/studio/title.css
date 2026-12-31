@@ -1,22 +1,41 @@
-/* Title screen over the little living island (title-screen.ts). */
+/* Title screen over the little living island (title-screen.ts).
+   Menu hover follows the Phaser example "Glow Filter Hover Highlight":
+   a golden glow with a Back.easeOut grow; the menu is DOM, so the same
+   feel is done in CSS — glow, springy scale, shine sweep, press sink. */
 .title-screen{position:absolute;inset:0;z-index:65;overflow:hidden;background:#8fd16f;
-  font-family:Nunito,system-ui,sans-serif;animation:title-in .45s ease both}
+  font-family:Nunito,system-ui,sans-serif;animation:title-in .5s ease both}
 @keyframes title-in{from{opacity:0}}
 .title-screen.leaving{opacity:0;transition:opacity .65s ease;pointer-events:none}
-.title-screen.leaving .title-menu{transform:translateY(14px) scale(.985);transition:transform .65s ease}
+.title-screen.leaving .title-menu{transform:translateY(calc(-50% + 14px)) scale(.985);transition:transform .65s ease}
 .title-scene{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;image-rendering:pixelated}
-.title-menu{position:absolute;left:clamp(18px,6vw,110px);top:50%;transform:translateY(-50%);
-  display:flex;flex-direction:column;align-items:stretch;gap:14px;width:min(360px,72vw)}
-.title-logo{position:relative;margin:0 0 22px;font:600 clamp(44px,7.2vw,92px)/1 Fredoka,Nunito,sans-serif;
+.title-menu{position:absolute;left:clamp(14px,4.5vw,84px);top:50%;transform:translateY(-50%);
+  display:flex;flex-direction:column;align-items:stretch;gap:14px;width:min(370px,74vw)}
+.title-logo{position:relative;margin:0 0 20px;font:600 clamp(44px,7.2vw,92px)/1 Fredoka,Nunito,sans-serif;
   color:#23235f;letter-spacing:.01em;
   text-shadow:3px 0 0 #fff6e3,-3px 0 0 #fff6e3,0 3px 0 #fff6e3,0 -3px 0 #fff6e3,
     2px 2px 0 #fff6e3,-2px 2px 0 #fff6e3,2px -2px 0 #fff6e3,-2px -2px 0 #fff6e3,0 7px 0 #2b225033}
+.title-logo.picture{margin:0 0 24px;line-height:0}
+.title-logo.picture img{width:min(430px,80vw);height:auto;max-width:none;margin-left:-8px;
+  filter:drop-shadow(0 6px 0 #2b225026);transition:filter 2.5s ease}
+/* At night the logo and menu keep a warm lamp glow so they stay readable. */
+.title-screen.night .title-logo.picture img{filter:drop-shadow(0 6px 0 #2b225055) drop-shadow(0 0 18px #ffd98a88)}
+.title-screen.night .title-logo{filter:drop-shadow(0 0 14px #ffd98a66)}
+.title-screen.night .title-btn{box-shadow:0 4px 0 #2b225055,0 0 18px 2px #ffcf7a44}
+.title-logo{transition:filter 2.5s ease}.title-btn{transition:transform .28s cubic-bezier(.34,1.56,.64,1),background .15s ease,box-shadow .8s ease}
 .title-wave{display:block;height:20px;margin-top:2px}
 .title-wave svg{width:100%;height:100%}
-.title-btn{padding:13px 26px;border:3px solid #2b2250;border-radius:18px;background:#fff6e3;
-  color:#23235f;font:800 clamp(19px,2vw,25px) Nunito,sans-serif;cursor:pointer;
-  box-shadow:0 4px 0 #2b225055;transition:transform .12s ease,background .12s ease}
-.title-btn:hover:not(:disabled),.title-btn:focus-visible{background:#fffdf4;transform:translateY(-2px)}
+.title-btn{position:relative;overflow:hidden;padding:13px 26px;border:3px solid #2b2250;border-radius:18px;
+  background:#fff6e3;color:#23235f;font:800 clamp(19px,2vw,25px) Nunito,sans-serif;cursor:pointer;
+  box-shadow:0 4px 0 #2b225055;
+  transition:transform .28s cubic-bezier(.34,1.56,.64,1),background .15s ease,box-shadow .28s ease}
+.title-btn::after{content:'';position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(105deg,transparent 35%,#ffffffb8 50%,transparent 65%);
+  transform:translateX(-120%);transition:transform .55s ease}
+.title-btn:hover:not(:disabled),.title-btn:focus-visible{background:#fffdf4;transform:translateY(-3px) scale(1.045);
+  box-shadow:0 7px 0 #2b225055,0 0 22px 6px #ffd34daa,0 0 46px 12px #ffb84d55}
+.title-btn:hover:not(:disabled)::after,.title-btn:focus-visible::after{transform:translateX(120%)}
+.title-btn:active:not(:disabled){transform:translateY(2px) scale(.985);
+  box-shadow:0 1px 0 #2b225055,0 0 16px 4px #ffd34d88;transition-duration:.08s}
 .title-btn:focus-visible{outline:3px solid #e0502f;outline-offset:2px}
 .title-btn.main{background:#ffc94d}
 .title-btn.main:hover:not(:disabled),.title-btn.main:focus-visible{background:#ffd34d}
@@ -29,6 +48,12 @@
 @media(max-width:640px){
   .title-menu{left:50%;transform:translate(-50%,-50%);align-items:center}
   .title-logo{text-align:center}
+  .title-logo.picture img{margin-left:0}
   .title-btn{width:min(320px,80vw)}
   .title-screen.leaving .title-menu{transform:translate(-50%,-48%) scale(.985)}
+}
+@media(prefers-reduced-motion:reduce){
+  .title-screen{animation:none}
+  .title-btn,.title-btn::after{transition:none}
+  .title-btn:hover:not(:disabled),.title-btn:focus-visible{transform:none}
 }

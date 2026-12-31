@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {titlePlan,titleStep} from '../packages/core/title-screen.ts';
+import {titlePlan,titleStep,titleSky,TITLE_CYCLE_SECONDS} from '../packages/core/title-screen.ts';
 import {projectSettingsSchema,type Project} from '../packages/core/model.ts';
 
 const seeded=(seed=7)=>()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;};
@@ -53,6 +53,7 @@ test('settings.title is additive and can turn the screen off',()=>{
   assert.equal(projectSettingsSchema.parse({}).title,undefined);
   assert.equal(projectSettingsSchema.parse({title:{enabled:false}}).title?.enabled,false);
   assert.equal(projectSettingsSchema.parse({title:{name:'Tidepaws',residents:5}}).title?.name,'Tidepaws');
+  assert.equal(projectSettingsSchema.parse({title:{logo:'logo/tidepaws.png'}}).title?.logo,'logo/tidepaws.png');
 });
 
 test('a starting game waits paused behind the title until a choice',()=>{
@@ -67,4 +68,28 @@ test('a starting game waits paused behind the title until a choice',()=>{
   assert.match(title,/button\('Novo jogo'/);
   assert.match(title,/button\('Opções'/);
   assert.match(title,/root\.classList\.add\('leaving'\)/,'entering the game is a transition, not a cut');
+  assert.match(title,/title-logo picture/,'the exact logo picture replaces the text when set');
+  assert.match(title,/wind:still\?undefined:\.3\+rain\*\.75/,'the little scene lives like the game scene, wind rising with the rain');
+  assert.match(title,/lampLevel:sky\.lamp/,'title lamps fade with the compressed dusk');
+  const css=readFileSync(new URL('../packages/studio/title.css',import.meta.url),'utf8');
+  assert.match(css,/Glow Filter Hover Highlight/);
+  assert.match(css,/\.title-btn:hover:not\(:disabled\)[^}]*box-shadow:[^}]*#ffd34d/,'hover glows golden');
+  assert.match(css,/cubic-bezier\(\.34,1\.56,\.64,1\)/,'hover grows with a Back ease');
+  assert.match(sim,/startWithLoading/,'iniciar goes through the loading screen');
+  assert.match(sim,/Pular história: the loading screen fades in/,'skipping warms the camp behind loading');
+});
+
+test('the title day is compressed: rain, thirty seconds of sunset, night, dawn',()=>{
+ assert.equal(TITLE_CYCLE_SECONDS,96);
+ assert.equal(titleSky(4).phase,'day');assert.equal(titleSky(4).rain,0);assert.equal(titleSky(4).lamp,0);
+ assert.ok(titleSky(22).rain>.9,'it rains on the title');
+ assert.equal(titleSky(32).phase,'sunset');assert.equal(titleSky(61).phase,'sunset');
+ assert.ok(titleSky(62).phase==='night','sunset takes thirty seconds, 32 to 62');
+ assert.ok(titleSky(72).lamp>.95&&titleSky(72).fireflies>.8&&titleSky(72).rain===0,
+   'clear night: lamps lit and fireflies out');
+ assert.equal(titleSky(90).phase,'dawn');assert.ok(titleSky(95).lamp<titleSky(84).lamp,'lamps fade out at dawn');
+ assert.deepEqual(titleSky(96+22),titleSky(22),'the cycle loops');
+ const plan=titlePlan(project(),seeded(3));
+ assert.ok(plan.fireflies.length>=10,'fireflies wait over the grass');
+ assert.ok(plan.lamps.length>=2,'a project with no lamp art still gets title lamp posts');
 });

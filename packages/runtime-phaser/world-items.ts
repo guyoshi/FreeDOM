@@ -28,7 +28,7 @@ export type Mark={key:string;/** Centre, and the top of the head. */x:number;y:n
 export type Fire={key:string;x:number;y:number;tile:number;depth:number;/** With a pot on it: the steam rises from higher up. */ cooking:boolean;/** The flames are in the picture: only smoke and glow are added. */ sprite?:boolean};
 /** The night over the map. Lamps are in cells; the warm breaths, in map pixels. */
 export type Light={sign:string;tile:number;area:{x:number;y:number;w:number;h:number};ambient:string;
-  lamps:{x:number;y:number;radius:number;color:string}[];
+  lamps:{x:number;y:number;radius:number;color:string;/** Fade across dusk/dawn and the rare blink, 0..1. */strength?:number}[];
   warm:{x:number;y:number;r:number;color:string;alpha:number;/** A flame: its light on the ground trembles. */ flicker?:boolean}[];
   /** Breath of blue of a moonlit night. */ moon?:number;
 };

@@ -3,10 +3,13 @@
  *  meeting and chatting. Nothing here touches the game behind it: the diorama
  *  has its own agents and never saves, orders or ages anyone. See docs/TITLE.md. */
 import type {Project} from '../core/model.ts';
-import {titlePlan,titleStep} from '../core/title-screen.ts';
+import {titlePlan,titleStep,titleSky} from '../core/title-screen.ts';
+import {skyColor} from '../core/weather.ts';
+import {sunShadow,lampFlicker} from '../core/lighting.ts';
 import {drawScene,type Actor} from './canvas.ts';
 import {h} from './dom.ts';
 import {playerPrefs} from '../runtime-phaser/prefs.ts';
+import {mediaUrl} from '../runtime-phaser/game-media.ts';
 import './title.css';
 
 export type TitleHost={project:Project;hasSave:boolean;
@@ -24,8 +27,12 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     b.disabled=disabled;if(disabled)b.title='Nenhum save ainda';return b;
   };
   const options=h('div',{className:'gh title-options',hidden:true});
+  const logoSrc=host.project.settings?.title?.logo;
+  const logo=logoSrc?h('h1',{className:'title-logo picture'},
+      h('img',{src:logoSrc.startsWith('data:')?logoSrc:mediaUrl(logoSrc),alt:name}))
+    :h('h1',{className:'title-logo'},name,wave);
   const menu=h('div',{className:'title-menu'},
-    h('h1',{className:'title-logo'},name,wave),
+    logo,
     button('Continuar',host.hasSave,host.onContinue,!host.hasSave),
     button('Novo jogo',!host.hasSave,host.onNew),
     button('Opções',false,()=>{options.hidden=false;host.onOptions(options);}));
@@ -39,20 +46,101 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     if(at<0)return;e.preventDefault();
     items[(at+(e.key==='ArrowDown'?1:-1)+items.length)%items.length].focus();
   });
-  const still=!playerPrefs().motion;
-  let frame=0,last=0,drawn=0,gone=false;
+  const prefs=playerPrefs(),still=!prefs.motion;
+  let frame=0,last=0,drawn=0,gone=false,elapsed=0;
   const draw=(now:number)=>{
     if(gone)return;
     frame=requestAnimationFrame(draw);
-    if(now-drawn<33||document.hidden)return;
+    /* Twenty frames a second is plenty for a menu diorama and leaves the
+       machine free for the loading and the game behind it. */
+    if(now-drawn<50||document.hidden)return;
     const seconds=last?Math.min(.1,(now-last)/1000):0;last=now;drawn=now;
-    if(!still)titleStep(plan,seconds,now);
+    if(!still){titleStep(plan,seconds,now);elapsed+=seconds;}
+    /* A compressed day over the little island: day, a short rain, thirty
+       seconds of sunset, then night with lamps and fireflies, and dawn.
+       Reduced motion holds a calm late afternoon instead. */
+    const sky=still?titleSky(8):titleSky(elapsed),rules=host.project.settings?.sky;
+    const rain=sky.rain*(prefs.weather==='reduced'?.35:1);
+    const mixColor=(a:string,b:string,f:number)=>'#'+[1,3,5].map(k=>Math.round(parseInt(a.slice(k,k+2),16)*(1-f)+parseInt(b.slice(k,k+2),16)*f).toString(16).padStart(2,'0')).join('');
+    const ambient=mixColor(skyColor(sky.hour,'clear',rules),skyColor(sky.hour,'rain',rules),rain);
+    const night=sky.lamp>.45;if(root.classList.contains('night')!==night)root.classList.toggle('night',night);
+    if(root.dataset.phase!==sky.phase)root.dataset.phase=sky.phase;
     const actors:Actor[]=plan.agents.map(a=>({id:a.id,name:a.name,x:a.x,y:a.y,
       facing:a.facing,moving:a.moving,progress:0}));
+    /* The same living scene as the game: animated sea and foam, soft sand edge,
+       sun shadows, breeze on the boat and trees, daylight. */
     drawScene(canvas,host.project,plan.scene,{view:plan.view,actors,names:false,overheads:false,
-      lights:false,extras:plan.boat?[plan.boat]:[],sun:{dx:.4,length:1,alpha:.45}});
-    /* Speech bubbles over whoever is chatting, in canvas pixels. */
+      lights:true,ambient,wind:still?undefined:.3+rain*.75,
+      lampLevel:sky.lamp,lampBlink:!still&&prefs.weather!=='reduced',
+      extras:plan.boat?[plan.boat]:[],sun:sunShadow(sky.hour,rules)});
+    /* Weather and night life over the scene, in canvas pixels. */
     const g=canvas.getContext('2d')!,t=plan.scene.tileSize*plan.view.scale;
+    g.setTransform(1,0,0,1,0,0);
+    const W=canvas.width,H=canvas.height,hash=(n:number)=>{const v=Math.sin(n*127.1+311.7)*43758.5453;return v-Math.floor(v);};
+    if(!still&&(rain>.02||sky.phase==='sunset')){
+      /* Soft cloud shadows drifting over the island while it rains. */
+      g.save();g.fillStyle=`rgba(38,48,78,${.10*rain+.05*(sky.phase==='sunset'?1:0)})`;
+      for(let i=0;i<5;i++){const cx=((hash(i*3+1)*1.3+elapsed*.008*(1+i*.2))%1.3-.15)*W,cy=hash(i*7+2)*H*.75;
+        g.beginPath();g.ellipse(cx,cy,W*.16,H*.09,-.12,0,Math.PI*2);g.fill();}
+      g.restore();
+    }
+    if(sky.stars>.02){
+      /* Moonlight sheen and star sparkle on the sea, top-down like the scene. */
+      g.save();g.globalCompositeOperation='lighter';
+      const sheen=g.createRadialGradient(W*.08,H*.92,0,W*.08,H*.92,W*.55);
+      sheen.addColorStop(0,`rgba(150,190,255,${.16*sky.stars})`);sheen.addColorStop(1,'rgba(150,190,255,0)');
+      g.fillStyle=sheen;g.fillRect(0,0,W,H);
+      for(let i=0;i<70;i++){const x=hash(i*13+4)*W*.42,y=H*.55+hash(i*17+9)*H*.45,
+        tw=.35+.65*Math.abs(Math.sin(now/700+i*1.7));
+        g.fillStyle=`rgba(220,238,255,${.5*sky.stars*tw})`;g.fillRect(x,y,2,2);}
+      g.restore();
+    }
+    if(rain>.02&&!still){
+      /* Rain: slanted drops and little rings where they land. */
+      g.save();g.strokeStyle=`rgba(215,238,255,${.55*rain})`;g.lineWidth=Math.max(1,t*.025);g.beginPath();
+      const drops=Math.floor(150*rain);
+      for(let i=0;i<drops;i++){const fall=(hash(i*3+5)+elapsed*(.55+hash(i)*.35))%1,
+          x=(hash(i*11+1)+fall*.08)%1*W,y=fall*H,len=t*(.32+hash(i*7)*.25);
+        g.moveTo(x,y);g.lineTo(x-len*.22,y+len);}
+      g.stroke();g.strokeStyle=`rgba(225,246,255,${.4*rain})`;g.lineWidth=Math.max(1,t*.02);
+      for(let i=0;i<36*rain;i++){const life=(hash(i*19+3)+elapsed*1.4)%1,x=hash(i*23+8)*W,y=hash(i*29+6)*H;
+        g.beginPath();g.ellipse(x,y,t*.16*life,t*.07*life,0,0,Math.PI*2);g.stroke();}
+      g.restore();
+    }
+    if(sky.fireflies>.02){
+      /* Green fireflies in layers, only on a clear night, like the game's. */
+      g.save();g.globalCompositeOperation='lighter';
+      for(const f of plan.fireflies){
+        const drift=still?0:elapsed,fade=sky.fireflies*(.25+.75*Math.pow(Math.max(0,Math.sin(drift*.7+f.seed*9)),2));
+        if(fade<.03)continue;
+        const x=(f.x-plan.view.x+.5+Math.sin(drift*.5+f.seed*7)*.35)*t,
+              y=(f.y-plan.view.y+.5+Math.cos(drift*.4+f.seed*11)*.3)*t;
+        for(const [r,color,a] of [[.46,'31,227,92',.16],[.23,'92,255,120',.34],[.05,'220,255,228',.9]] as const){
+          const glow=g.createRadialGradient(x,y,0,x,y,t*r);
+          glow.addColorStop(0,`rgba(${color},${a*fade})`);glow.addColorStop(1,`rgba(${color},0)`);
+          g.fillStyle=glow;g.beginPath();g.arc(x,y,t*r,0,Math.PI*2);g.fill();}
+      }
+      g.restore();
+    }
+    if(plan.lamps.length){
+      /* Fallback lamp posts for a project with no lamp art of its own. */
+      g.save();
+      for(const [i,l] of plan.lamps.entries()){
+        const x=(l.x-plan.view.x+.5)*t,base=(l.y-plan.view.y+1)*t,top=base-t*1.55;
+        const level=sky.lamp*(still||prefs.weather==='reduced'?1:lampFlicker('title-lamp-'+i,now));
+        if(level>.02){g.globalCompositeOperation='lighter';
+          const glow=g.createRadialGradient(x,top,0,x,top,t*2.1);
+          glow.addColorStop(0,`rgba(255,214,130,${.42*level})`);glow.addColorStop(1,'rgba(255,214,130,0)');
+          g.fillStyle=glow;g.beginPath();g.arc(x,top,t*2.1,0,Math.PI*2);g.fill();g.globalCompositeOperation='source-over';}
+        g.strokeStyle='#3b3350';g.lineWidth=Math.max(3,t*.09);g.beginPath();g.moveTo(x,base);g.lineTo(x,top);g.stroke();
+        g.fillStyle=level>.02?`rgba(255,224,150,${.35+.65*level})`:'#cfd6dd';
+        g.strokeStyle='#2b2250';g.lineWidth=Math.max(2,t*.045);
+        g.beginPath();g.roundRect(x-t*.17,top-t*.2,t*.34,t*.4,t*.08);g.fill();g.stroke();
+        g.fillStyle='#2b2250';g.beginPath();g.moveTo(x-t*.24,top-t*.2);g.lineTo(x,top-t*.38);g.lineTo(x+t*.24,top-t*.2);g.closePath();g.fill();
+      }
+      g.restore();
+    }
+    /* Speech bubbles over whoever is chatting, in canvas pixels. */
     g.setTransform(1,0,0,1,0,0);g.textAlign='center';g.textBaseline='middle';
     for(const a of plan.agents){
       if(!a.chat)continue;

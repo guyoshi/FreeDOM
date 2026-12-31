@@ -17,6 +17,7 @@ import type {View} from '../runtime-phaser/ground-cache.ts';
 import {paintItem,forgetItems} from '../runtime-phaser/world-items.ts';
 import {setMediaGame} from '../runtime-phaser/game-media.ts';
 import {useGameItems} from '../core/fish-sprite.ts';
+import {lampFlicker} from '../core/lighting.ts';
 import type {WorldDraw,WorldItem,Band} from '../runtime-phaser/world-items.ts';
 const tileColors:Record<string,string>={water:'#4fb0e0',sand:'#ecd59a',grass:'#8fd16f',path:'#d9b46b',tree:'#3f9a55',stone:'#9a97ad'};
 const objectColors=['#ff8a7a','#ffc94d','#b9a2ff','#7ee0ff','#c98f55','#f48fd0'];
@@ -103,7 +104,7 @@ function bitten(food:{icon?:string;image?:string},bites:number){
   for(const [x,y] of [[88,26],[10,40],[62,4]].slice(0,bites))for(const [dx,dy,r] of [[0,0,17],[-9,15,10],[7,-13,10]]){c.beginPath();c.arc(x+dx,y+dy,r,0,Math.PI*2);c.fill();}
   meals.set(id!,out);return out;
 }
-export type DrawOptions={/** The Phaser screen: what stands on the map is listed here instead of painted. */ world?:WorldDraw;/** The character the player is holding, marked on the ground. */ held?:string;/** Strength of the wind, 0 calm. Set by the game only: without it boats sit still. */ wind?:number;/** Where the sun throws the shadows. */ sun?:{dx:number;length:number;alpha:number};/** False when names, balloons and bars over heads are drawn elsewhere. */ overheads?:boolean;/** Loose pictures standing on the ground (w,h in cells; centred on x,y). */ extras?:{image:string;x:number;y:number;w:number;h:number}[];/** Residents' houses, with their choices. */ houses?:{x:number;y:number;house:import('../core/houses.ts').House;/** 0 closed, 1 half, 2 open. */door?:number}[];fruits?:ReturnType<import('../core/orchard.ts').Orchard['visuals']>;/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:{x:number;y:number;w:number;h:number;kind:'ok'|'bad'|'site';icon:string;image?:string}[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string;/** Draw only this part of the map: cells, and canvas pixels per map pixel. */ view?:View;/** Light and on-screen labels on their own canvases, stacked by the page (the GPU blends them). */ layers?:{light:HTMLCanvasElement;top:HTMLCanvasElement;ground?:HTMLCanvasElement};/** Zoomed far out: flat ground, no small scenery, no labels. */ far?:boolean;/** false: night without the pools of light. */ lamps?:boolean};
+export type DrawOptions={/** The Phaser screen: what stands on the map is listed here instead of painted. */ world?:WorldDraw;/** The character the player is holding, marked on the ground. */ held?:string;/** Strength of the wind, 0 calm. Set by the game only: without it boats sit still. */ wind?:number;/** Where the sun throws the shadows. */ sun?:{dx:number;length:number;alpha:number};/** False when names, balloons and bars over heads are drawn elsewhere. */ overheads?:boolean;/** Loose pictures standing on the ground (w,h in cells; centred on x,y). */ extras?:{image:string;x:number;y:number;w:number;h:number}[];/** Residents' houses, with their choices. */ houses?:{x:number;y:number;house:import('../core/houses.ts').House;/** 0 closed, 1 half, 2 open. */door?:number}[];fruits?:ReturnType<import('../core/orchard.ts').Orchard['visuals']>;/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:{x:number;y:number;w:number;h:number;kind:'ok'|'bad'|'site';icon:string;image?:string}[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string;/** Draw only this part of the map: cells, and canvas pixels per map pixel. */ view?:View;/** Light and on-screen labels on their own canvases, stacked by the page (the GPU blends them). */ layers?:{light:HTMLCanvasElement;top:HTMLCanvasElement;ground?:HTMLCanvasElement};/** Zoomed far out: flat ground, no small scenery, no labels. */ far?:boolean;/** false: night without the pools of light. */ lamps?:boolean;/** Lamp strength 0..1 across dusk/dawn; lamps fade, never switch. */ lampLevel?:number;/** Rare faulty-lamp blink; off with reduced motion. */ lampBlink?:boolean};
 /** Paints one piece of ground around the view ahead of the camera. */
 export function warmScene(project:Project,s:Scene,view:View){
   return warmGround(project,s,src=>{const img=imageOf({image:src});return img.complete&&img.naturalWidth?img:undefined;},performance.now(),s.hiddenLayers??[],view);
@@ -159,8 +160,13 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   // Flat decorations (flowers) lie on the floor, under everything that stands.
   const drawPackProp=(p:{id:string;pack:string;prop:string;x:number;y:number;dx?:number;dy?:number},alpha=1)=>{
     const pack=packs.get(p.pack),base=pack?.props.find(d=>d.id===p.prop),working=base?.workingProp&&options.actors?.some(a=>a.workTarget?.x===p.x&&a.workTarget.y===p.y&&(a.progress??0)>=.45);
-    const dim=options.ambient??(options.lights?s.light?.ambient:undefined),dark=!!base?.night&&!!dim&&!options.far&&parseInt(dim.slice(1,3),16)<150;
-    const def=(working?pack?.props.find(d=>d.id===base?.workingProp):dark?pack?.props.find(d=>d.id===base?.night):undefined)??base,image=pack?.images.find(im=>im.id===def?.image);
+    const dim=options.ambient??(options.lights?s.light?.ambient:undefined);
+    /* Lit art crossfades with the lamp level: dusk and dawn are a fade, not a switch. */
+    const lit=working||options.far?0:Math.max(0,Math.min(1,options.lampLevel??(dim&&parseInt(dim.slice(1,3),16)<150?1:0)));
+    const def=(working?pack?.props.find(d=>d.id===base?.workingProp):undefined)??base,image=pack?.images.find(im=>im.id===def?.image);
+    const nightDef=!working&&base?.night?pack?.props.find(d=>d.id===base.night):undefined,
+      nightImage=nightDef?pack?.images.find(im=>im.id===nightDef.image):undefined,
+      nightImg=nightImage?packImage(nightImage.src):undefined;
     if(!pack||!def||!image||options.far&&!def.solid)return;
     const img=packImage(image.src);if(!img)return;
     const ts=pack.tileSize,frame=propFrame(def,performance.now()),{left,top,w:dw,h:dh}=propDrawBounds(def,p.x+(p.dx??0),p.y+(p.dy??0));
@@ -184,14 +190,16 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       // Tall things throw a soft shadow that turns with the sun.
       const sun=options.sun;
       if(sun&&band==='standing'&&def.h>=2){const w=dw*t*.62*sun.length;list('flat',depth,{key:'sh:'+key,x:(left+dw/2)*t-w/2+sun.dx*w*.35,y:depth-t*.36,w,h:t*.46,picture:shadowArt(),alpha:alpha*sun.alpha*.8});}
-      list(band,depth,{key,x:left*t,y:top*t+bob,w:dw*t,h:dh*t,picture:img,crop:[(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts],alpha,...canopy?{canopy,dusk:'canopy' as const}:band==='standing'?{dusk:'body' as const}:{},...turned});
+      list(band,depth,{key,x:left*t,y:top*t+bob,w:dw*t,h:dh*t,picture:img,crop:[(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts],alpha:nightImg?alpha*(1-lit):alpha,...canopy?{canopy,dusk:'canopy' as const}:band==='standing'?{dusk:'body' as const}:{},...turned});
+      if(nightDef&&nightImg&&lit>.01)list(band,depth+.0005,{key:key+':night',x:left*t,y:top*t+bob,w:dw*t,h:dh*t,picture:nightImg,crop:[(nightDef.x+propFrame(nightDef,now)*nightDef.w)*ts,nightDef.y*ts,nightDef.w*ts,nightDef.h*ts],alpha:alpha*lit,...band==='standing'?{dusk:'body' as const}:{},...turned});
       (options.fruits?.[p.id]??[]).forEach((f,i)=>{const sprite=packImage(f.image);if(!sprite)return;const size=f.size*t,k=size/Math.max(sprite.width,sprite.height);
         list(band,depth+.001,{key:key+':f'+i,x:f.x*t-sprite.width*k/2,y:f.y*t-sprite.height*k/2,w:sprite.width*k,h:sprite.height*k,picture:sprite,alpha,...canopy?{canopy,dusk:'canopy' as const}:{},...turned});});
       return;
     }
-    g.save();g.globalAlpha=alpha;
+    g.save();g.globalAlpha=nightImg?alpha*(1-lit):alpha;
     if(hit){const cx=(left+dw/2)*t,cy=(p.y+1)*t;g.translate(cx,cy);g.rotate(Math.sin(performance.now()/38)*.022);g.translate(-cx,-cy);}
     g.drawImage(img,(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts,left*t,top*t,dw*t,dh*t);
+    if(nightDef&&nightImg&&lit>.01){g.globalAlpha=alpha*lit;g.drawImage(nightImg,(nightDef.x+propFrame(nightDef,performance.now())*nightDef.w)*ts,nightDef.y*ts,nightDef.w*ts,nightDef.h*ts,left*t,top*t,dw*t,dh*t);g.globalAlpha=alpha;}
     for(const f of options.fruits?.[p.id]??[]){const sprite=packImage(f.image);if(sprite){const size=f.size*t,k=size/Math.max(sprite.width,sprite.height);g.drawImage(sprite,f.x*t-sprite.width*k/2,f.y*t-sprite.height*k/2,sprite.width*k,sprite.height*k);}}
     g.restore();
   };
@@ -455,7 +463,9 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   const night=ambient&&ambient.toLowerCase()!=='#ffffff'&&!options.far?ambient:undefined;
   let glow:{key:string;paint:(on:CanvasRenderingContext2D)=>void}|undefined;
   if(night){
-    const lamps=options.lamps===false?[]:lampsOf(project,s).filter(l=>seen(l.x,l.y,l.radius+1));
+    const lampFade=Math.max(0,Math.min(1,options.lampLevel??1)),lamps=(options.lamps===false?[]:lampsOf(project,s).filter(l=>seen(l.x,l.y,l.radius+1)))
+      .map(l=>({...l,strength:(l as {fire?:boolean}).fire?1:lampFade*(options.lampBlink===false?1:lampFlicker((l as {key?:string}).key??l.x+','+l.y,performance.now()))}))
+      .filter(l=>l.strength>.01);
     const area={x:view?.x??0,y:view?.y??0,w:view?.w??s.width,h:view?.h??s.height};
     // A warm breath around each flame and lamp; stronger the darker it is.
     const dark=1-parseInt(night.slice(1,3),16)/255;
@@ -464,22 +474,22 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const warmth=(on=g,blend:GlobalCompositeOperation=split?'source-atop':'lighter')=>{on.globalCompositeOperation=blend;
       // Only adding: painted on top, a flat colour would cover the picture.
       if(blend==='lighter'&&moon){on.fillStyle=`rgb(${Math.round(4*moon)},${Math.round(14*moon)},${Math.round(52*moon)})`;on.fillRect(0,0,s.width*t,s.height*t);}
-      for(const l of lamps){const x=(l.x+.5)*t,y=(l.y+.5)*t,r=l.radius*t*.55,warm=on.createRadialGradient(x,y,0,x,y,r),tint=(l as {tint?:string}).tint,hue=tint?[1,3,5].map(k=>parseInt(tint.slice(k,k+2),16)):null,rgb=hue?hue.map(v=>Math.round(v*255/Math.max(1,...hue))).join(','):'255,150,50';warm.addColorStop(0,'rgba('+rgb+','+((tint?.3:.22)*dark).toFixed(3)+')');warm.addColorStop(1,'rgba('+rgb+',0)');on.fillStyle=warm;on.fillRect(x-r,y-r,r*2,r*2);}
+      for(const l of lamps){const x=(l.x+.5)*t,y=(l.y+.5)*t,r=l.radius*t*.55,warm=on.createRadialGradient(x,y,0,x,y,r),tint=(l as {tint?:string}).tint,hue=tint?[1,3,5].map(k=>parseInt(tint.slice(k,k+2),16)):null,rgb=hue?hue.map(v=>Math.round(v*255/Math.max(1,...hue))).join(','):'255,150,50';warm.addColorStop(0,'rgba('+rgb+','+((tint?.3:.22)*dark*((l as {strength?:number}).strength??1)).toFixed(3)+')');warm.addColorStop(1,'rgba('+rgb+',0)');on.fillStyle=warm;on.fillRect(x-r,y-r,r*2,r*2);}
       on.globalCompositeOperation='source-over';};
     if(listed&&view){
-      const sign=JSON.stringify([night,area,lamps.map(l=>[l.x,l.y,l.radius,l.color])]);
+      const sign=JSON.stringify([night,area,lamps.map(l=>[l.x,l.y,l.radius,l.color,Math.round(l.strength*20)])]);
       const moonlight=(Math.round(4*moon)<<16)|(Math.round(14*moon)<<8)|Math.round(52*moon);
-      world!.light={sign,tile:t,area,ambient:night,moon:moon?moonlight:undefined,lamps:lamps.map(l=>({x:l.x,y:l.y,radius:l.radius,color:l.color})),
+      world!.light={sign,tile:t,area,ambient:night,moon:moon?moonlight:undefined,lamps:lamps.map(l=>({x:l.x,y:l.y,radius:l.radius,color:l.color,strength:l.strength})),
         warm:lamps.map(l=>{const flicker=!!(l as {fire?:boolean}).fire,tint=(l as {tint?:string}).tint,hue=tint?[1,3,5].map(k=>parseInt(tint.slice(k,k+2),16)):null,rgb=hue?hue.map(v=>Math.round(v*255/Math.max(1,...hue))):[255,150,50];
           return {x:(l.x+.5)*t,y:(l.y+.5)*t,r:l.radius*t*.55,color:'#'+rgb.map(v=>v.toString(16).padStart(2,'0')).join(''),alpha:(tint?.3:.22)*dark,flicker};})};
     }
-    if(split&&!listed)glow={key:JSON.stringify([dark.toFixed(2),moon.toFixed(2),lamps.map(l=>[l.x,l.y,l.radius,l.color])]),paint:on=>warmth(on,'lighter')};
+    if(split&&!listed)glow={key:JSON.stringify([dark.toFixed(2),moon.toFixed(2),lamps.map(l=>[l.x,l.y,l.radius,l.color,Math.round(l.strength*20)])]),paint:on=>warmth(on,'lighter')};
     const layer=options.layers?.light;
     if(listed){/* The screen lights the map itself. */}
     else if(layer){
       // Redrawn only when the light itself changes, not every time somebody takes a step.
       warmth();
-      const sign=JSON.stringify([night,area,lamps.map(l=>[l.x,l.y,l.radius,l.color])]);
+      const sign=JSON.stringify([night,area,lamps.map(l=>[l.x,l.y,l.radius,l.color,Math.round(l.strength*20)])]);
       if(layer.dataset.sign!==sign){
         const shade=lightMap(s,night,lamps,area);layer.width=shade.width;layer.height=shade.height;layer.getContext('2d')!.drawImage(shade,0,0);layer.dataset.sign=sign;
       }
@@ -566,18 +576,18 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
 /** Every light on a map: the ones placed by hand and the ones things give (fire, lamp posts). */
 export function lampsOf(project:Project,s:Scene){
   const packs=new Map((project.packs??[]).map(p=>[p.id,new Map(p.props.map(d=>[d.id,d]))]));
-  const lit=(s.packProps??[]).flatMap(p=>{const own=packs.get(p.pack)?.get(p.prop),d=own?.night?packs.get(p.pack)?.get(own.night):own,radius=d?.glow??(d?.effect==='fire'?5:0);return radius?[{x:p.x,y:p.y-(d!.effect==='fire'||d!.ground?0:1),color:d!.glowColor??'#dcae72',radius,tint:d!.glowColor,fire:d!.effect==='fire'}]:[];});
+  const lit=(s.packProps??[]).flatMap(p=>{const own=packs.get(p.pack)?.get(p.prop),d=own?.night?packs.get(p.pack)?.get(own.night):own,radius=d?.glow??(d?.effect==='fire'?5:0);return radius?[{key:p.pack+':'+p.prop+':'+p.id+'@'+p.x+','+p.y,x:p.x,y:p.y-(d!.effect==='fire'||d!.ground?0:1),color:d!.glowColor??'#dcae72',radius,tint:d!.glowColor,fire:d!.effect==='fire'}]:[];});
   return [...s.light?.points??[],...lit];
 }
 /** Ambient colour plus point lights, multiplied over the scene by both renderers. */
-export function lightMap(s:Scene,ambient:string,lamps:readonly {x:number;y:number;color:string;radius:number}[]=s.light?.points??[],area={x:0,y:0,w:s.width,h:s.height}){
+export function lightMap(s:Scene,ambient:string,lamps:readonly {x:number;y:number;color:string;radius:number;strength?:number}[]=s.light?.points??[],area={x:0,y:0,w:s.width,h:s.height}){
   const t=s.tileSize,shade=document.createElement('canvas');
   // Light is soft, so a few pixels per cell are enough.
   const px=Math.min(12,2048/area.w,2048/area.h);shade.width=Math.max(1,Math.ceil(area.w*px));shade.height=Math.max(1,Math.ceil(area.h*px));
   const c=shade.getContext('2d')!;c.setTransform(px/t,0,0,px/t,-area.x*px,-area.y*px);c.fillStyle=ambient;c.fillRect(area.x*t,area.y*t,area.w*t,area.h*t);c.globalCompositeOperation='lighter';
   for(const l of lamps){
     const x=(l.x+.5)*t,y=(l.y+.5)*t,glow=c.createRadialGradient(x,y,0,x,y,l.radius*t);
-    glow.addColorStop(0,l.color);glow.addColorStop(1,'#000000');c.fillStyle=glow;c.fillRect(x-l.radius*t,y-l.radius*t,l.radius*2*t,l.radius*2*t);
+    glow.addColorStop(0,l.color);glow.addColorStop(1,'#000000');c.globalAlpha=Math.max(0,Math.min(1,l.strength??1));c.fillStyle=glow;c.fillRect(x-l.radius*t,y-l.radius*t,l.radius*2*t,l.radius*2*t);c.globalAlpha=1;
   }
   return shade;
 }

@@ -23,4 +23,10 @@ test('a starting game waits behind the loading screen in TESTAR and in the playe
   assert.match(sim,/bootToken\+\+;booting=false;bootScreen\?\.hide\(\);/);
   // The player keeps its own screen and lifts it only when the barrier lifts.
   assert.match(player,/await whenBooted\(\);screen\.finish\(\);/);
+  // The loading screen always fades in and out, never cuts.
+  const css=readFileSync(new URL('../packages/studio/preload.css',import.meta.url),'utf8');
+  assert.match(css,/animation:game-loading-in \.4s ease both/);
+  assert.match(css,/transition:opacity \.45s ease/);
+  assert.match(sim,/const startWithLoading=async/,'iniciar shows the same loading screen');
+  assert.match(sim,/titleScreen\?\.dispose\(\);enter\(\);draw\(\);await settle\(30\);screen\.finish\(\);/);
 });

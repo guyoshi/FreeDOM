@@ -21,6 +21,25 @@ export function sunShadow(hour:number,sun?:SunHours){
  return {dx,length:1+Math.abs(dx)*.8,alpha:1-Math.abs(dx)*.3};
 }
 export function advanceHour(hour:number,deltaMs:number,dayLengthMs:number){return wrap(hour+Math.max(0,deltaMs)/dayLengthMs*24,24);}
+/** How strongly lamp posts and lanterns are lit, 0 by day to 1 at night. They
+ *  fade in across dusk and back out across dawn, never switching in one frame. */
+export function lampLevel(hour:number,sun?:SunHours){
+ const h=wrap(hour,24),dawn=sun?.dawn??6,dusk=sun?.dusk??19;
+ return Math.max(smooth(dusk-.9,dusk+.55,h),1-smooth(dawn-.55,dawn+.9,h));
+}
+const lampHash=(text:string)=>{let h=2166136261;for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),16777619);
+ h^=h>>>15;h=Math.imul(h,2246822507);h^=h>>>13;return (h>>>0)/4294967296;};
+/** The rare faulty-lamp pattern Gui asked for: mostly steady, then a short
+ *  uneven blink (111101001010110010111111) before it settles again. Pure and
+ *  deterministic per lamp, so title, canvas and Phaser all agree. */
+export const LAMP_FLICKER_PATTERN='111101001010110010111111';
+export function lampFlicker(key:string,nowMs:number){
+ const bucketMs=90000,bucket=Math.floor(Math.max(0,nowMs)/bucketMs);
+ if(lampHash(key+':'+bucket)>.055)return 1;
+ const at=(Math.max(0,nowMs)%bucketMs)/1000-lampHash(key+':at:'+bucket)*80;
+ if(at>=LAMP_FLICKER_PATTERN.length*.11)return 1;
+ return LAMP_FLICKER_PATTERN[Math.floor(at/.11)]==='1'?1:.08;
+}
 export class OccluderGrid{
  private readonly occupied:Set<number>;
  readonly width:number;readonly height:number;readonly tileSize:number;

@@ -72,7 +72,7 @@ import {settingsWindow} from '../runtime-phaser/game-menus.ts';
 import {keysWindow} from '../runtime-phaser/keys-window.ts';
 import {createVisitScene} from './visit-scene.ts';
 import {skyColor,isNight} from '../core/weather.ts';
-import {sunShadow,lightGrade} from '../core/lighting.ts';
+import {sunShadow,lightGrade,lampLevel} from '../core/lighting.ts';
 import {createTalkFx} from './talk-fx.ts';
 import {createParticles} from './particles.ts';
 import {createAmbience} from './ambience.ts';
@@ -445,9 +445,9 @@ export function simView(app:App):Node[]{
   const arriveIn=()=>{const id=game!.mapId;if(id===areaShown)return;const first=!areaShown;areaShown=id;if(first||!playerPrefs().motion||!canvas.parentElement)return;
     const veil=document.createElement('div');veil.className='area-fade';canvas.parentElement.append(veil);window.setTimeout(()=>veil.remove(),600);};
   const draw=(seconds=0,force=true)=>{arriveIn();crabsAtDawn();bottleNews();const plan=doc.project.settings?.start?.intro,sea=intro&&!intro.camp&&plan?introFrame(plan,intro.ms):undefined,view=frameView(),/* The sea crossing happens at night; under the black fade the day is already there,
-     so the camp fades in in daylight, at the game's morning hour. */light=capturingPhoto?'#ffffff':intro&&!intro.camp?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow(); if(!sea&&!booting&&!titleUp)rainNow();if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=capturingPhoto?[]:[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,signature=JSON.stringify([g.mapId,sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?[Math.round(parseInt(light.slice(1,3),16)/32),Math.round(parseInt(light.slice(5,7),16)/16)]:'',playerPrefs().lamps,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,breeze(view,g.weather),Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>900)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
+     so the camp fades in in daylight, at the game's morning hour. */light=capturingPhoto?'#ffffff':intro&&!intro.camp?(sky=skyColor(0,'clear',doc.project.settings?.sky)):ambient||skyNow(); if(!sea&&!booting&&!titleUp)rainNow();if(!view||!screenStage?.ready)return;const g=game!,raw=actors(seconds);lastRaw=(intro?[]:raw) as unknown as typeof lastRaw;const list=raw.map(c=>intro?{...c,label:'',progress:0,badge:undefined}:c).map(c=>loot.flash(c.id)?{...c,flash:true}:c).map(c=>c.needs||alertOf(c.id)?{...c,label:'',progress:0}:c.balloon?{...c,label:'',progress:0}:hud&&c.progress?{...c,label:'',badge:undefined,progress:c.progress}:c).map(c=>hud?{...c,progress:0}:c),zones=capturingPhoto?[]:[...hud?.build?.zones()??[],...holeZone(),...yardZones()],bars=siteBars(),fruits=g.fruits();for(const c of list)need.hold(c.id,alertOf(c.id)??c.needs);const flicker=g.map.packProps?.some(p=>doc.project.packs?.find(k=>k.id===p.pack)?.props.find(d=>d.id===p.prop)?.effect==='fire')?Math.floor(performance.now()/90):0,lampFade=doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?lampLevel(g.hour,doc.project.settings.sky):1,signature=JSON.stringify([g.mapId,sea?.boat,guestBoat()?.x,guestBoat()?.y,visits.frame()?.camp,view,/* Light in coarse steps: dawn and dusk must not repaint the whole map every shade. */light?[Math.round(parseInt(light.slice(1,3),16)/32),Math.round(parseInt(light.slice(5,7),16)/16)]:'',playerPrefs().lamps,Math.round(lampFade*20),lampFade>.01&&playerPrefs().motion?Math.floor(performance.now()/110):0,list,g.houseList(),artVersion,houseDoors(),drag?.a,drag?.b,zones.map(zone=>[zone.x,zone.y,zone.w,zone.h,zone.kind,zone.icon,'image' in zone&&!!zone.image]),bars,flicker,breeze(view,g.weather),Object.entries(fruits).map(([id,f])=>[id,f.map(x=>[x.i,x.ripe])])]),busy=[...screenStage?.ready?[]:[fx.busy(g,list),loot.busy(),growth.busy(),bolt.busy()],need.busy(),talk.busy()].some(Boolean);while(propFx.length&&performance.now()-propFx[0].started>900)propFx.shift();if(!force&&signature===drawn&&!busy&&!list.some(c=>c.workVisual||(c as {eating?:unknown}).eating)&&!propFx.length)return;drawn=signature;
     repaint++;surfaceMark.reset();aboveMark.reset();
-    const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[...plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],propFx,zones,bars,fruits,selection:capturingPhoto?undefined:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected:capturingPhoto||(intro&&!intro.camp)?undefined:selected,held:capturingPhoto||(intro&&!intro.camp)?undefined:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,wind:windOf(g.weather),sun:doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
+    const over=drawScene(surface,doc.project,dressRegrow(dressFires(openGates(landscape(),list),doc.project,(x,y)=>g.fireState(x,y)),doc.project,id=>g.recovery(id)),{world:worldDraw,layers:{ground:floor,light:night,top:above},lamps:playerPrefs().lamps,lampLevel:lampFade,lampBlink:playerPrefs().motion&&playerPrefs().weather!=='reduced',view,actors:list,/* After arriving the boat stays on the shore, as scenery. */extras:[...plan&&g.mapId===doc.project.scene.id?[{image:plan.boat,...(sea?sea.boat:plan.shore),w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],propFx,zones,bars,fruits,selection:capturingPhoto?undefined:drag??(area=hud?.orderAgent()?area:undefined)??taskBox(),names:false,overheads:false,selected:capturingPhoto||(intro&&!intro.camp)?undefined:selected,held:capturingPhoto||(intro&&!intro.camp)?undefined:g.attending??(hud?undefined:selected),houses:g.houseList().map(h=>({...h,door:houseDoors()[h.id]??0})),cooling:g.sim.state().cooldowns,lights:true,ambient:light||undefined,wind:windOf(g.weather),sun:doc.project.settings?.sky?.dayNight&&!(intro&&!intro.camp)?sunShadow(g.hour,doc.project.settings.sky):undefined});lastList=list;if(worldDraw?.active)worldDraw.items.push(...talk.sprites(g.map.tileSize));else talk.draw(over,g.map.tileSize);};
   let ambient='',repaint=0;
   /** The wind comes with the weather: none on a clear day. */
   const windOf=(weather:string)=>weather==='clear'?0:weather==='storm'?1:.6;
@@ -1504,7 +1504,15 @@ export function simView(app:App):Node[]{
     pan:(dx,dy)=>{const view=seeing();if(view){followed='';panBy(cam,view,game!.map,dx,dy);cam.x=cam.tx;cam.y=cam.ty;}},
     pinch:(factor,x,y)=>{const view=seeing();if(view)zoomAt(cam,view,game!.map,factor,x,y);},
     drags:()=>!!hud?.orderAgent()||!!hud?.build?.placing()},listeners.signal);
-  if(intro){const skip=h('button',{type:'button',onclick:()=>{if(!intro!.camp)arrive();endIntro();}},'Pular');veil.append(skip);viewport.append(veil);viewport.classList.add('in-intro');veil.hidden=false;}
+  if(intro){let skippingIntro=false;
+    const skip=h('button',{type:'button',onclick:async()=>{if(skippingIntro||!intro)return;skippingIntro=true;
+      /* Pular história: the loading screen fades in over the storm, the camp
+         scene warms up behind it, then it fades out — nothing hitches. */
+      const screen=showLoading();screen.step('Carregando…',.6);
+      await new Promise(done=>setTimeout(done,450));
+      if(intro&&!intro.camp)arrive();if(intro)endIntro();
+      draw();await settle(30);screen.finish();}},'Pular');
+    veil.append(skip);viewport.append(veil);viewport.classList.add('in-intro');veil.hidden=false;}
   const economy=doc.project.economy;
   if(economy){
     const speeds=['300','80','30'];
@@ -1617,11 +1625,16 @@ export function simView(app:App):Node[]{
   viewport.addEventListener('click',e=>{if((e.target as Element).closest?.('button'))sounds.play('clique');},true);
   if(titleUp){
     const enter=()=>{titleUp=false;titleShowing=false;titleScreen=undefined;menuPaused=false;paused=timePaused;start();music();hud?.update();};
+    /* Iniciar: the same loading screen, fading in over the title and out over
+       the warmed-up game scene, so the first frames never hitch. */
+    const startWithLoading=async()=>{const screen=showLoading();screen.step('Carregando…',.6);
+      await new Promise(done=>setTimeout(done,450));
+      titleScreen?.dispose();enter();draw();await settle(30);screen.finish();};
     titleScreen=mountTitle(viewport,{project:doc.project,hasSave:!!localStorage.getItem(SAVE),
       onContinue:()=>{sfx('start');try{const raw=localStorage.getItem(SAVE);if(!raw)throw Error('Nenhum save.');JSON.parse(raw);}catch(e){app.message(e);return;}
         void titleScreen!.leave().then(()=>{titleUp=false;titleShowing=false;titleScreen=undefined;try{loadSave();}catch(e){app.message(e);enter();}});},
       onNew:()=>{if(localStorage.getItem(SAVE)&&!confirm('Começar um jogo novo? O save atual fica guardado até você salvar por cima.'))return;
-        sfx('start');void titleScreen!.leave().then(enter);},
+        sfx('start');void startWithLoading();},
       onOptions:host=>{const close=()=>{host.hidden=true;host.replaceChildren();};
         const draw=()=>host.replaceChildren(settingsWindow(close,draw,'',()=>host.replaceChildren(keysWindow(draw,draw,()=>{}))));
         draw();}});

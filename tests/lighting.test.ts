@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceHour,daylight,lightGrade,OccluderGrid,sceneOccluders,shadowWedges} from '../packages/core/lighting.ts';
+import {advanceHour,daylight,lightGrade,lampLevel,lampFlicker,LAMP_FLICKER_PATTERN,OccluderGrid,sceneOccluders,shadowWedges} from '../packages/core/lighting.ts';
 import {skyColor} from '../packages/core/weather.ts';
 import {editScene} from '../packages/core/scene-editor.ts';
 import {benchmarkProject} from '../packages/core/benchmark-map.ts';
@@ -49,4 +49,23 @@ test('heat-wave sky is pale yellow with weak shimmer, gone by evening and in rai
  assert.ok(r>=g&&g>b,'yellow: red and green over blue');
  assert.equal(skyColor(13,'rain',undefined,true),skyColor(13,'rain'));
  assert.equal(skyColor(23,'clear',undefined,true),skyColor(23,'clear'));
+});
+
+test('lamps fade across dusk and dawn instead of switching',()=>{
+ assert.equal(lampLevel(12),0);assert.equal(lampLevel(23),1);assert.equal(lampLevel(2),1);
+ const dusk=[18,18.5,19,19.5].map(h=>lampLevel(h));
+ assert.ok(dusk[0]<dusk[1]&&dusk[1]<dusk[2]&&dusk[2]<dusk[3],'dusk rises gradually: '+dusk);
+ const dawn=[5,5.5,6,6.5,7].map(h=>lampLevel(h));
+ assert.ok(dawn[0]>dawn[2]&&dawn[2]>dawn[4]&&dawn[4]===0,'dawn falls gradually: '+dawn);
+});
+test('the faulty-lamp blink is rare, short and follows the asked pattern',()=>{
+ assert.equal(LAMP_FLICKER_PATTERN,'111101001010110010111111');
+ let blinked=0,total=0;
+ for(let lamp=0;lamp<40;lamp++)for(let bucket=0;bucket<40;bucket++){
+   total++;let saw=false;
+   for(let ms=0;ms<90000;ms+=500)if(lampFlicker('lamp-'+lamp,bucket*90000+ms)<1)saw=true;
+   if(saw)blinked++;
+ }
+ assert.ok(blinked/total<.12,'only a small chance per lamp window: '+blinked+'/'+total);
+ assert.ok(blinked>0,'some lamp does blink eventually');
 });

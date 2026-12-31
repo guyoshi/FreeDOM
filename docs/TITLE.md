@@ -10,22 +10,43 @@ tempestade e ordens só começam depois da escolha.
 É um clone pequeno da cena inicial, não uma arte separada: um recorte do mapa
 real ao redor do acampamento de chegada (ou de `settings.title.at`), desenhado
 pelo mesmo `drawScene` do jogo, de dia, com o barco na margem quando ele cabe
-no recorte. Um punhado do elenco (quem tem sprite, sorteado a cada abertura)
+no recorte. O enquadramento é escolhido por composição — mar à esquerda e no
+rodapé, faixa de areia em diagonal sob o logo e o menu, grama e cenário à
+direita — e a cena vive como a do jogo: água animada com espuma, borda de
+areia desvanecendo, sombras do sol e brisa no barco e nas árvores. Um punhado do elenco (quem tem sprite, sorteado a cada abertura)
 passeia pelo recorte, para, encontra um vizinho e conversa de frente, com
 balão. São agentes próprios do diorama (`packages/core/title-screen.ts`):
-nunca salvam, envelhecem, recebem ordem nem mexem no jogo atrás. Com
-"Tremor e flashes" desligado nas opções, a cena fica parada.
+nunca salvam, envelhecem, recebem ordem nem mexem no jogo atrás.
+
+A ilhazinha vive um dia comprimido em ciclo de 96 segundos: dia claro, uma
+chuva curta com nuvens e anéis na água, **trinta segundos de entardecer**,
+noite limpa e amanhecer. À noite as luminárias acendem com fade (arte acesa
+em crossfade e poça de luz crescendo junto), os vagalumes verdes saem sobre a
+grama — só sem chuva, como no jogo — e o mar ganha brilho de lua com
+cintilação de estrelas na água. Se o recorte não tiver luminária própria, o
+título empresta o prop de lampião do projeto para o clone; projeto sem arte
+de luminária ganha postes desenhados só no título. Com "Tremor e flashes"
+desligado nas opções, a cena fica parada numa tarde calma; clima reduzido
+deixa a chuva bem mais fraca.
 
 ## Os botões
 
 - **Continuar**: só aceso com save guardado; carrega a partida (com a tela de
   loading de novo) sem mostrar o título outra vez.
-- **Novo jogo**: transição de fade para a abertura. Com save existente, pede
-  confirmação; o save continua guardado até salvar por cima.
+- **Novo jogo**: a mesma tela de carregando aparece com fade sobre o título,
+  a cena do jogo aquece atrás dela e ela sai com fade para a abertura. Com
+  save existente, pede confirmação; o save continua guardado até salvar por
+  cima. **Continuar** carrega com a tela de carregando do mesmo jeito, e
+  **Pular** na história de abertura também: fade para o carregando, acampamento
+  aquecido atrás, fade de volta — nada engasga. A tela de carregando sempre
+  abre e fecha com fade.
 - **Opções**: a mesma janela de Configurações da pausa (som, tela, jogo,
   controles), sobre o título.
 
-Setas sobem e descem no menu; o botão principal já vem focado. A música do
+Setas sobem e descem no menu; o botão principal já vem focado. Passar o mouse
+ou focar acende o botão com brilho dourado e crescimento com mola (o padrão
+"Glow Filter Hover Highlight" dos exemplos do Phaser, em CSS porque o menu é
+DOM), com um brilho varrendo a pílula; clicar afunda e volta. A música do
 título (`settings.title.music`) toca em loop atrás da ilhazinha e entrega
 para a abertura na transição; sem faixa própria, toca a música do mapa
 inicial.
@@ -40,6 +61,8 @@ Sem nada no projeto, o título aparece com o nome do projeto. Para ajustar:
 
 - `enabled: false` — entra direto no jogo, sem título.
 - `name` — texto do logo (padrão: título do projeto).
+- `logo` — imagem do logo (caminho em `media/…` ou data URL), mostrada no
+  lugar do texto, exatamente como a arte. Sem ela, fica o texto com a onda.
 - `residents` — quantos do elenco passeiam (0–12, padrão 5).
 - `at` — centro do recorte em células (padrão: acampamento de chegada).
 - `music` — faixa do título, no mesmo formato de `settings.music`

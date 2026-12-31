@@ -291,7 +291,7 @@ Passos dos moradores variam com o piso (terra, grama, grama alta, areia, madeira
 
 `project.settings.sky` liga o ciclo (`dayNight`) e o clima (`weather`: duração do período em horas e % de chuva e tempestade de dia e de noite; o resto é tempo limpo). Noite é das 19h às 6h. O tempo é sorteado pelo dia e período (`core/weather.ts`), então um save retoma o mesmo céu. Sem `sky`, o jogo fica sempre claro.
 
-Luzes à noite: pontos do mapa (`scene.light.points`), coisas com `effect:"fire"` e props com `glow` (raio em quadrados; poste com lanterna: 4).
+Luzes à noite: pontos do mapa (`scene.light.points`), coisas com `effect:"fire"` e props com `glow` (raio em quadrados; poste com lanterna: 4). Luminárias acendem e apagam com fade no entardecer e no amanhecer (`lampLevel`, arte `night` em crossfade e poça de luz na mesma força), no título e no jogo. Raramente uma luminária pisca no padrão `111101001010110010111111` (`lampFlicker`, chance pequena por luminária, desligado com movimento/clima reduzido); fogo tremula como chama, não como luminária com defeito.
 
 ## Mapas grandes
 

@@ -8,6 +8,6 @@ export function loadingScreen(root:HTMLElement){
     /** Stays on screen with the reason, so a broken project is never a silent black screen. */
     fail(error:unknown){root.classList.add('failed');status.textContent='Não foi possível iniciar: '+(error instanceof Error?error.message:String(error));},
     finish(){if(done||root.classList.contains('failed'))return;done=true;this.hide();},
-    hide(){bar.style.width='100%';root.classList.add('done');setTimeout(()=>{root.hidden=true;},300);}
+    hide(){bar.style.width='100%';root.classList.add('done');setTimeout(()=>{root.hidden=true;root.remove();},500);}
   };
 }

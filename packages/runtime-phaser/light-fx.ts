@@ -38,7 +38,7 @@ export function createNight(scene:Phaser.Scene,depths:{night:number;glow:number}
         if(old)scene.textures.remove(old);
       }
       shade.clear();shade.fill(parseInt(light.ambient.slice(1),16));
-      for(const l of light.lamps)shade.stamp(dot(scene,l.color),undefined as unknown as string,(l.x+.5-area.x)*px,(l.y+.5-area.y)*px,{scale:l.radius*2*px/SIZE,blendMode:Phaser.BlendModes.ADD});
+      for(const l of light.lamps)shade.stamp(dot(scene,l.color),undefined as unknown as string,(l.x+.5-area.x)*px,(l.y+.5-area.y)*px,{scale:l.radius*2*px/SIZE,alpha:Math.max(0,Math.min(1,l.strength??1)),blendMode:Phaser.BlendModes.ADD});
       shade.render();
       picture!.setPosition(area.x*t,area.y*t).setDisplaySize(w/px*t,h/px*t).setVisible(true);
       flames=[];

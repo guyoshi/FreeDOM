@@ -166,6 +166,7 @@ export const projectSettingsSchema=z.strictObject({
       Absent: shown with the project title; `enabled:false` goes straight into the game. */
   title:z.strictObject({enabled:z.boolean().default(true),
     /** Logo text; absent uses the project title. */ name:z.string().min(1).max(60).optional(),
+    /** Logo picture (media path or data URL) shown instead of the text; absent keeps the text. */ logo:z.string().min(1).max(2000000).optional(),
     /** How many of the cast wander the little scene. */ residents:z.number().int().min(0).max(12).optional(),
     /** Centre of the little scene, in cells; absent uses the arrival camp or the map centre. */
     at:z.strictObject({x:z.number().int().min(0),y:z.number().int().min(0)}).optional(),
