@@ -1013,6 +1013,7 @@ export function simView(app:App):Node[]{
   };
   /** Hands what was painted to the Phaser screen. */
   const present=()=>{
+    perf.draws++;
     const view=seeing();if(!screenStage?.ready)return;
     const map=game!.map;
     // Closed fog is presented first and unconditionally, new game included: it never waits
