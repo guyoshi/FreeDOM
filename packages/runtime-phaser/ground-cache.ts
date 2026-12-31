@@ -4,7 +4,7 @@ import {drawGround,seaDepth,groundAuxBytes,forgetGroundAux} from './pack-ground.
 import {lodForScale,LOD_SCALES,pieceBytes,GROUND_BUDGET,trimPlan,warmOrder,type LodLevel} from '../core/ground-lod.ts';
 import {perf} from '../core/perf.ts';
 import {nestingOrder} from '../core/organic-border.ts';
-import {isSandRef,tideStep,tidePeriodMs,wetSandStrength} from '../core/wet-sand.ts';
+import {isSandRef,tideStepNow,tidePeriodMs,wetSandStrength} from '../core/wet-sand.ts';
 import type {Project,Scene} from '../core/model.ts';
 export type View={x:number;y:number;w:number;h:number;scale:number};
 const CHUNK=16,MARGIN=5,
@@ -140,7 +140,7 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
         if(!isSandRef(materials[y*width+x]))continue;
         for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
           const nx=x+dx,ny=y+dy;
-          if(nx>=0&&ny>=0&&nx<width&&ny<height&&whole.blocked.has(materials[ny*width+nx])){tide=tideStep(now,tidePeriodMs(art));break outer;}
+          if(nx>=0&&ny>=0&&nx<width&&ny<height&&whole.blocked.has(materials[ny*width+nx])){tide=tideStepNow(now,tidePeriodMs(art));break outer;}
         }
       }
     }

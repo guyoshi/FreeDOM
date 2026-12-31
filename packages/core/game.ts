@@ -9,6 +9,7 @@ import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
 import {actHouse,houseCatalog,readHouses,itemOf,newHouse,noHouses,HOUSE_PATH,buyHouseItem,dropHouse} from './houses.ts';
 import type {HouseAction,Houses} from './houses.ts';
 import {wasteSchema,noWaste,distance,isHomeBin,binKey,homeBinContent,installWaste,wasteCategory,contentYield,type Waste} from './waste.ts';
+import {tideAtHour} from './wet-sand.ts';
 import {campProps,visitAsk,visitAsks,visitDue,visitOver,visitsSchema} from './visit.ts';
 import type {Visitors,Visits} from './visit.ts';
 import {areaCells,beside,baseOf,solidOf,buildSchema,recyclingSchema,doorOf,missingFor,withBuilds,BUILD_RATES,BUILD_SKILL} from './construction.ts';
@@ -2006,6 +2007,8 @@ export class Game{
   }
   private dark(hour:number){return isNight(hour,this.project.settings?.sky);}
   get fullMoon(){return fullMoon(this.changes.day);}
+  /** Tide by the game clock (0 low at midday, 1 high at night): the sea draws back and returns slowly. */
+  get tide(){return tideAtHour(this.hour);}
   /** A rare clear night of falling stars (chuva de estrelas); only once the island has enough residents. */
   get meteorShower(){
     const rules=this.project.settings?.sky?.weather?.meteors;

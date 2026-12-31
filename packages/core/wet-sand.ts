@@ -34,6 +34,26 @@ export function tideLevel(now:number,periodMs:number):number{
   return .5-.5*Math.cos(phase*Math.PI*2);
 }
 
+/** Hora do jogo informada pela simulação: com ela a maré visual segue o dia (baixa ao
+ *  meio-dia, alta à noite); sem ela, vale o ciclo por tempo real de antes. */
+let tideHour:number|undefined;
+export function setTideHour(hour:number|undefined){tideHour=hour;}
+/** Maré pela hora do jogo (0..24): alta à noite, baixa por volta do meio-dia, descendo
+ *  e subindo de mansinho (~2h de jogo de cada lado), sem pular. */
+export function tideAtHour(hour:number):number{
+  const h=((hour%24)+24)%24,ease=(a:number,b:number,x:number)=>{const f=Math.min(1,Math.max(0,(x-a)/(b-a)));return f*f*(3-2*f);};
+  if(h<9||h>=15)return 1;           // noite e fim de tarde: maré alta
+  if(h<11)return 1-ease(9,11,h);    // desce em ~2h
+  if(h<=13)return 0;                // maré baixa por volta do meio-dia
+  return ease(13,15,h);             // sobe em ~2h
+}
+/** Degrau da maré pela hora (0..TIDE_STEPS-1), para o cache do chão. */
+export const tideStepAtHour=(hour:number)=>Math.min(TIDE_STEPS-1,Math.floor(tideAtHour(hour)*TIDE_STEPS));
+/** Nível da maré para pintar: usa a hora do jogo quando informada; senão o tempo real. */
+export const tideNow=(now:number,periodMs:number)=>tideHour===undefined?tideLevel(now,periodMs):tideAtHour(tideHour);
+/** Degrau da maré para o cache: hora do jogo quando informada; senão o tempo real. */
+export const tideStepNow=(now:number,periodMs:number)=>tideHour===undefined?tideStep(now,periodMs):tideStepAtHour(tideHour);
+
 /** Quão molhada uma célula está, de 0 (seca) ao alpha do véu marrom.
  *  `sea`/`river` são a distância em células até a água mais perto (1 é a
  *  célula colada nela); fora da areia é sempre 0, e a força desvanece em
@@ -112,5 +132,5 @@ export function hasWetShore(project:Project,scene:Scene):boolean{
 export function shoreTideKey(project:Project,scene:Scene,now:number):number{
   const art=project.settings?.shoreArt;
   if(wetSandStrength(art)<=0||!hasWetShore(project,scene))return -1;
-  return tideStep(now,tidePeriodMs(art));
+  return tideStepNow(now,tidePeriodMs(art));
 }

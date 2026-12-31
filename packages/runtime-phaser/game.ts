@@ -9,6 +9,7 @@ import {controlsOf} from '../core/input.ts';
 import {uiOf,speakerOf,iconOf} from '../core/ui.ts';
 import {renderScreen,applyTheme} from './ui.ts';
 import {drawGround} from './pack-ground.ts';
+import {setTideHour,tideStepAtHour} from '../core/wet-sand.ts';
 import type {ButtonAction,UiData} from './ui.ts';
 import './ui.css';
 import {loadCharacters,createCharacter} from './characters.ts';
@@ -126,10 +127,12 @@ class Play extends Phaser.Scene{
       if(this.textures.exists(key))this.textures.remove(key);
       const texture=this.textures.createCanvas(key,Math.ceil(w*scale),Math.ceil(h*scale))!,g=texture.context;
       const sources=new Map([...packs.values()].flatMap(p=>p.images.map(i=>[i.src,this.textures.get(packKey(p.id,i.id)).getSourceImage() as CanvasImageSource] as const)));
-      const draw=()=>{g.setTransform(scale,0,0,scale,0,0);g.imageSmoothingEnabled=false;g.clearRect(0,0,w,h);drawGround(g,doc.project,map,src=>sources.get(src),this.time.now);texture.refresh();};
+      const draw=()=>{setTideHour(this.session.hour);g.setTransform(scale,0,0,scale,0,0);g.imageSmoothingEnabled=false;g.clearRect(0,0,w,h);drawGround(g,doc.project,map,src=>sources.get(src),this.time.now);texture.refresh();};
       draw();lit(this.add.image(0,0,key).setOrigin(0).setDisplaySize(w,h).setDepth(-9.5));
       const fps=Math.max(0,...[...packs.values()].flatMap(p=>p.materials.filter(m=>m.frames>1).map(m=>m.fps)));
       if(fps)this.time.addEvent({delay:1000/fps,loop:true,callback:draw});
+      // Tide follows the game clock: repaint the coast only when its step changes.
+      if(doc.project.settings?.shoreArt){let tideShown=tideStepAtHour(this.session.hour);this.time.addEvent({delay:1000,loop:true,callback:()=>{const s=tideStepAtHour(this.session.hour);if(s!==tideShown){tideShown=s;draw();}}});}
     }
     for(const p of map.packProps??[]){
       const pack=packs.get(p.pack),def=pack?.props.find(d=>d.id===p.prop);if(!pack||!def)continue;
