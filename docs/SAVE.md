@@ -72,7 +72,15 @@ removidas do localStorage. O save antigo vira Ilha 1 / salvamento
 automático sem perder nada, e rodar de novo não duplica nem sobrescreve
 partida mais nova já no IndexedDB. Sem IndexedDB (bloqueado ou ausente),
 cai para o localStorage com a mesma rotação de cópias, e o jogo continua
-salvando.
+salvando. IndexedDB que não responde também não trava o jogo: a abertura
+tem prazo de 5 segundos (e cada transação, 10) e, passado o prazo sem
+resposta, cai para o mesmo fallback; respondendo no prazo, que é o caso
+normal, os saves existentes são lidos dele como sempre. Abrir qualquer
+tela de save responde ao clique na hora com o aviso "Abrindo…" sobre a
+tela atual (inclusive o título), tem prazo de 12 segundos e, se falhar,
+mostra "Não foi possível abrir. Tente de novo." no mesmo aviso — clique
+nenhum morre em silêncio atrás do título, e a tentativa que estourou o
+prazo é abandonada sem montar tela atrasada.
 
 A classe `Autosave` de `packages/studio/autosave.ts` é do documento do
 Studio, não da partida; o autosave da partida é o `AutosaveScheduler` de

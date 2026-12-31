@@ -280,7 +280,7 @@ export function simView(app:App):Node[]{
       menuPaused=false;timePaused=false;paused=false;
       scheduler.settled();
       app.render();app.message('Partida carregada.');
-    }catch(e){app.message(e);}
+    }catch(e){if(token===bootToken)saveToast?.show('open-error');app.message(e);}
     finally{loading=false;}
   };
   const loopRef:{start?:()=>void;openPause?:()=>void}={};
@@ -291,16 +291,32 @@ export function simView(app:App):Node[]{
     else if(back==='game'){menuPaused=false;paused=timePaused;loopRef.start?.();}
   };
   const startWithLoadingRef:{current?:()=>Promise<void>}={};
+  /* Opening a save screen never dies in silence: the toast answers the
+     click at once ("Abrindo…", over the title too), the wait has a
+     deadline, and a failure shows over the screen the player is on —
+     not only in app.message, which the title covers. An attempt that
+     times out is abandoned: `opening` frees for a new click and the
+     late answer mounts nothing, so two screens never stack. */
+  let openingAttempt=0;
   const openSaveScreen=async(mode:'load'|'save'|'new',back:'pause'|'game'|'title')=>{
-    if(!saveParent||opening||loading)return;
+    if(!saveParent){app.message(new Error('Não foi possível abrir.'));return;}
+    if(opening){saveToast?.show('opening');return;}
+    if(loading){saveToast?.show('open-error');return;}
     opening=true;
+    const attempt=++openingAttempt;
+    saveToast?.show('opening');
     if(back!=='title'){menuPaused=true;paused=true;loopRef.start?.();}
     try{
-    const slots=await slotsReady;
-    if(token!==bootToken)return;
+    const prepare=(async()=>{
+      const slots=await slotsReady;
+      const current=mode==='save'?await currentCard():undefined;
+      return {slots,current};
+    })();
+    const {slots,current}=await Promise.race([prepare,
+      new Promise<never>((_,fail)=>setTimeout(
+        ()=>fail(Error('Os saves demoraram para abrir.')),12_000))]);
+    if(token!==bootToken||attempt!==openingAttempt)return;
     saveScreen?.dispose();
-    const current=mode==='save'?await currentCard():undefined;
-    if(token!==bootToken)return;
     saveScreen=mountSaveScreen(saveParent,{slots,mode,current,
       inGame:back!=='title',hasUnsavedChanges:()=>scheduler.hasUnsavedChanges,
       onLoad:(island,kind)=>{void loadSlot(island,kind);},
@@ -311,12 +327,17 @@ export function simView(app:App):Node[]{
         return ok;},
       onNewIsland:(island,name)=>{void newIsland(island,name,back);},
       onClose:()=>{if(!loading&&!writing)closeSaveScreen(back);}});
-    }catch(e){app.message(e);closeSaveScreen(back);}
-    finally{opening=false;}
+    saveToast?.hide();
+    }catch(e){
+      if(token!==bootToken)return;
+      saveToast?.show('open-error');
+      app.message(e);closeSaveScreen(back);
+    }
+    finally{if(attempt===openingAttempt)opening=false;}
   };
   const newIsland=async(island:number,name:string,back:'pause'|'game'|'title')=>{
     const slots=await slotsReady;
-    if(!slots.islands()[island].empty)return;
+    if(!slots.islands()[island].empty){saveToast?.show('error');return;}
     /* The square and the name were chosen on the Novo jogo screen; only
        discarding unsaved changes of the partida in progress still asks. */
     if(back!=='title'&&scheduler.hasUnsavedChanges){
@@ -326,7 +347,7 @@ export function simView(app:App):Node[]{
       if(!ok)return;
     }
     try{await slots.setIslandName(island,name);}
-    catch(e){app.message(e);return;}
+    catch(e){saveToast?.show('error');app.message(e);return;}
     saveScreen?.dispose();saveScreen=undefined;
     activeIsland=island;basePlayMs=0;activePlayMs=0;scheduler.settled();
     if(back==='title'){sfx('start');void startWithLoadingRef.current?.();}
