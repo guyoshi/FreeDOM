@@ -374,8 +374,10 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(screen){close();return true;}
     if(giving||placing){clearHand();render();return true;}
     if(decorating){endDecor();return true;}
-    const picked=host.selected();
-    if(picked&&host.follow?.on(picked)){host.follow.toggle(picked);drawn='';render();return true;}
+    /* Right click / Esc while choosing tasks stops choosing and closes the
+       card in one go, tasks already queued stay. It must not fall into the
+       follow toggle first: picking a resident follows them now, so that
+       branch swallowed every right click and the card never closed. */
     if(ordering){stopOrdering();return true;}
     if(host.selected()){host.release();render();return true;}
     return false;
@@ -1132,7 +1134,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   // Right click puts down what is in hand, or gives up the placement or order being chosen.
   parent.addEventListener('contextmenu',e=>{
     e.preventDefault();if(screen==='cook'){back();return;}if(screen)return;
-    if(builder?.active())builder.close();else if(giving||placing||ordering)back();
+    if(builder?.active())builder.close();else if(giving||placing||ordering||host.selected())back();
   },{signal:abort.signal});
   addEventListener('keyup',()=>{keyboard=false;},{signal:abort.signal});
   function release(action:string){if(action==='select'||action==='interact')pour.stop();}
@@ -1160,6 +1162,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     finishPlacement(){const held=placing||giving,left=held?handLeft(held,host.store().inventory,giveAmount):undefined;
       if(left)giveAmount=left.amount;else clearHand();render();},
     orderAgent:()=>ordering||undefined,
+    /** Stop choosing tasks and close the card, keeping what is queued. */
+    stopOrdering(){stopOrdering();},
     /** A window covers the map: nothing should float over it. */
     covering:()=>!!screen,
     /** Opens a resident's sheet, from the star beside them. */

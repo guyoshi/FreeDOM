@@ -201,6 +201,7 @@ Para um novo tipo de coleta, emita o evento `items.collected`; não crie animaç
 - Status: TESTAR no Windows.
 - Com o HUD, clicar fora do NPC só fecha o cartão; ordens saem apenas pelo botão Ordem, então a tarefa em curso não se perde.
 - Fechar o cartão é só fechar: não dá ordem, não cancela tarefa e não segura o morador. Clicar em outro morador abre o cartão dele; clicar dentro do cartão fica no cartão. Arrastar a câmera não conta como clique (31/12/2026).
+- Depois de atribuir tarefas, clicar fora sai: esquerdo em chão vazio para de escolher e fecha o cartão (clicar em algo acionável continua enfileirando a próxima tarefa); direito fora, ou Esc, para de escolher e fecha de uma vez, com a fila já atribuída intacta. O primeiro clique fora só fecha, não coleta, planta nem ordena no mesmo clique.
 
 ## Cozinha e livro de receitas (padrão)
 

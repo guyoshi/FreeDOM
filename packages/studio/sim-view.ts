@@ -1916,6 +1916,10 @@ export function simView(app:App):Node[]{
       if(all.size)options.push({...look('regar'),count:all.size,label:'Regar tudo',run:finish(()=>g.orderBatch(ordering,[...all.values()]))});
       if(!single)for(const kind of GATHER_KINDS){const n=g.areaTargets(kind.id,a,b).length;
         if(n)options.push({...look(kind.uses[0]),count:n,label:kind.label,run:finish(()=>{g.orderArea(ordering,kind.id,a,b);selected=ordering;log.push(kind.label+'…');})});}
+      /* While choosing tasks, a plain click on empty ground is clicking
+         outside: stop choosing and close the card, keeping the queue.
+         Clicking something actionable still queues the next task. */
+      if(single&&!options.length){hud?.stopOrdering();update();hud?.update();return;}
       if(single)options.push({glyph:'pin',label:'Ir até aqui',run:finish(()=>g.sendTo(ordering,b))});
       if(again&&options.length){release();options[0].run();hud?.update();}else hud?.chooseOrderActions(options,options.length?'':'Não há nada para fazer nesta área.');
     }catch(err){app.message(err);}
@@ -2034,6 +2038,16 @@ export function simView(app:App):Node[]{
         selected=behind.id;choose(behind.id);hud?.finishOrder();update();return;
       }
       drag={a:p,b:p,pointer:e.pointerId,agent:ordering};try{canvas.setPointerCapture(e.pointerId);}catch{/* the controller's cursor has no real pointer */}draw();return;}
+    /* A click outside the card closes it, and closing is all it does: it
+       never collects, plants or orders on the same click, and tasks already
+       assigned stay assigned. Clicking a resident (even behind a canopy)
+       still picks them instead. */
+    if(g.focus.card){
+      const x=(e.clientX-box.left)/cell,y=(e.clientY-box.top)/cell;
+      const onResident=g.characters().filter(c=>!c.hidden&&!c.inside).map(c=>({id:c.id,at:shown.get(c.id)??c}))
+        .find(c=>Math.abs(x-c.at.x-.5)<.45&&y>c.at.y-.15&&y<c.at.y+1)??whoBehindTree(x,y);
+      if(!onResident){release();update();hud?.update();draw();return;}
+    }
     try{if(g.playerCollect(p)){update();hud?.update();app.message('Colheita no seu inventário.');return;}}catch(err){app.message(err);hud?.refused(err);return;}
     const x=(e.clientX-box.left)/cell,y=(e.clientY-box.top)/cell;
     // Hit test against what is drawn: the sprite is taller than its cell and may be mid-step.

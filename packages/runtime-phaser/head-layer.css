@@ -14,8 +14,8 @@
 .hl-bubble img{width:32px;height:32px;object-fit:contain;image-rendering:pixelated}
 .hl-bubble .hl-emoji{font-size:28px;line-height:1}
 /* A whole phrase (the cold line): the same white balloon, dark letters, wrapped. */
-.hl-bubble.words{height:auto;min-height:60px;max-width:330px;padding:12px 18px;border-radius:22px}
-.hl-words{font:800 20px/1.35 Nunito,system-ui,sans-serif;color:var(--ink);white-space:normal;text-align:center}
+.hl-bubble.words{height:auto;min-height:68px;max-width:400px;padding:14px 20px;border-radius:22px}
+.hl-words{font:800 24px/1.35 Nunito,system-ui,sans-serif;color:var(--ink);white-space:normal;text-align:center}
 .hl-bubble .gh-icon{display:inline-flex;flex:none}
 .hl-bubble b{font:900 34px Nunito,system-ui,sans-serif;color:#e7433a}
 /* Talking dots form one by one (. .. ...), hold, then clear together and repeat. */
