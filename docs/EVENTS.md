@@ -31,7 +31,7 @@ TriggerDispatcher (packages/core/triggers.ts) recebe lista de gatilhos e bibliot
 
 ## Câmera v0.5
 
-camera.follow e camera.stop-follow são ações registradas; camera.focus/reset usam CameraController compartilhado. Bounds do mapa, lerp nativo 4.3 independente de fps, zoom, stop follow e restauração de snapshot quando evento falha/cancela. Demo permite seguir Lina e restaurar câmera. Presets configuráveis, offset/deadzone por receita e troca de cena ainda são futuros.
+camera.follow e camera.stop-follow são ações registradas; camera.focus/reset usam CameraController compartilhado. Bounds do mapa, lerp nativo 4.3 independente de fps, zoom, stop follow e restauração de snapshot quando evento falha/cancela. Demo permite seguir Tavares e restaurar câmera. Presets configuráveis, offset/deadzone por receita e troca de cena ainda são futuros.
 
 Ports antigos podem ignorar o argumento AbortSignal, mas nesse caso cancelamento aguarda a operação pendente; para interrupção imediata port deve tratar abort, limpar recurso e rejeitar. Nunca liberar controle enquanto port ainda produz efeitos. Cancelamento não reverte side effects externos já concluídos.
 

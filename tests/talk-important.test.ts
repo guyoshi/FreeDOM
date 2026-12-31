@@ -6,7 +6,7 @@ const rules={schemaVersion:1 as const,attributes:[],autonomy:[],objectTypes:[]};
 const project=(eventId:string)=>({schemaVersion:1 as const,id:'p',title:'P',
   settings:{language:'pt-BR' as const,resolution:{width:1280,height:720},pixelArt:true,control:'none' as const},
   scene:{id:'a',width:8,height:5,tileSize:32,tiles:Array(40).fill('grass'),blocked:[],
-    entities:[{id:'lino',name:'Lino',x:1,y:1,pages:[{trigger:'interact' as const,eventId,important:true}]}]}});
+    entities:[{id:'lino',name:'Tavares',x:1,y:1,pages:[{trigger:'interact' as const,eventId,important:true}]}]}});
 
 test('talking clears that important talk, a new important talk still alerts',()=>{
   const g=new Game(project('talk-lino') as never,rules);

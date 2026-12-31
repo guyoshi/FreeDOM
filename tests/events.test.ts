@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import {EventRunner,validateRecipe} from '../packages/core/events.ts';
 import type {EventPort} from '../packages/core/events.ts';
 const port=(calls:string[],choice='yes'):EventPort=>({showDialogue:async(s,t)=>{calls.push(s+':'+t);},chooseDialogue:async()=>choice,focusCamera:async()=>{},resetCamera:async()=>{},wait:async()=>{}});
-const root={id:'ask',steps:[{action:'dialogue.choose',speaker:'Lina',text:'Help?',choices:[{id:'yes',text:'Yes'},{id:'no',text:'No'}],storeAs:'answer'},{action:'event.if',key:'answer',equals:'yes',then:'accept',else:'decline'}]};
-const library=[{id:'accept',steps:[{action:'state.set',key:'helped',value:true},{action:'event.call',recipeId:'thanks'}]},{id:'thanks',steps:[{action:'dialogue.show',speaker:'Lina',text:'Thanks'}]},{id:'decline',steps:[{action:'dialogue.show',speaker:'Lina',text:'Later'}]}];
+const root={id:'ask',steps:[{action:'dialogue.choose',speaker:'Tavares',text:'Help?',choices:[{id:'yes',text:'Yes'},{id:'no',text:'No'}],storeAs:'answer'},{action:'event.if',key:'answer',equals:'yes',then:'accept',else:'decline'}]};
+const library=[{id:'accept',steps:[{action:'state.set',key:'helped',value:true},{action:'event.call',recipeId:'thanks'}]},{id:'thanks',steps:[{action:'dialogue.show',speaker:'Tavares',text:'Thanks'}]},{id:'decline',steps:[{action:'dialogue.show',speaker:'Tavares',text:'Later'}]}];
 test('choice branches and common subrecipe reuse; state survives round trip',async()=>{
  const calls:string[]=[];const runner=new EventRunner();await runner.run(root,port(calls),[],library);
- assert.deepEqual(calls,['Lina:Thanks']);assert.deepEqual(new EventRunner(runner.snapshot()).snapshot(),runner.snapshot());
+ assert.deepEqual(calls,['Tavares:Thanks']);assert.deepEqual(new EventRunner(runner.snapshot()).snapshot(),runner.snapshot());
  assert.deepEqual(runner.snapshot().values,[{key:'answer',value:'yes'},{key:'helped',value:true}]);
- const no=new EventRunner();await no.run(root,port(calls,'no'),[],library);assert.equal(calls.at(-1),'Lina:Later');assert.equal(no.snapshot().values.length,1);
+ const no=new EventRunner();await no.run(root,port(calls,'no'),[],library);assert.equal(calls.at(-1),'Tavares:Later');assert.equal(no.snapshot().values.length,1);
 });
 test('all branch references, unknown entities and recursion rejected before effects',async()=>{
  const calls:string[]=[];

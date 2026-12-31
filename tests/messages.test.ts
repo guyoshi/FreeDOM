@@ -18,8 +18,8 @@ test('popups, confirmations and alerts run and branch on the answer',async()=>{
 });
 test('a balloon can name its speaker and the editor creates valid new steps',async()=>{
   const log:unknown[]=[];
-  await new EventRunner().run({id:'a',steps:[{action:'dialogue.show',speaker:'Lina',text:'Oi',entityId:'lina'}]},port(log,true),['lina']);
-  assert.deepEqual(log,[['say','Lina','lina']]);
+  await new EventRunner().run({id:'a',steps:[{action:'dialogue.show',speaker:'Tavares',text:'Oi',entityId:'lina'}]},port(log,true),['lina']);
+  assert.deepEqual(log,[['say','Tavares','lina']]);
   for(const id of ['popup.show','popup.confirm','toast.show'])validateRecipe({id:'x',steps:[newStep(id,{entityIds:[],recipeIds:[]})]});
 });
 test('message settings have defaults and are edited by command',()=>{
@@ -30,8 +30,8 @@ test('message settings have defaults and are edited by command',()=>{
 import {parseMarkup,revealDelays} from '../packages/core/markup.ts';
 import {actionCatalogue,actionCategories} from '../packages/core/events.ts';
 test('text tags make pages, pauses and effects; unknown tags stay written',()=>{
-  const [a,b]=parseMarkup('Oi[wait=1] [highlight]Lina[/highlight][page]Fim [x]');
-  assert.equal(a.chars.map(c=>c.c).join(''),'Oi Lina');assert.equal(a.waits[2],1);assert.equal(a.chars[3].fx,'highlight');
+  const [a,b]=parseMarkup('Oi[wait=1] [highlight]Tavares[/highlight][page]Fim [x]');
+  assert.equal(a.chars.map(c=>c.c).join(''),'Oi Tavares');assert.equal(a.waits[2],1);assert.equal(a.chars[3].fx,'highlight');
   assert.equal(b.chars.map(c=>c.c).join(''),'Fim [x]');
   const times=revealDelays(a,10);assert.ok(times[2]-times[1]>1);assert.deepEqual(revealDelays(b,0),b.chars.map(()=>0));
 });

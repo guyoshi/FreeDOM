@@ -61,7 +61,7 @@ Phaser 4 oferece 2D e 3D leve via World3D. FreeDOM continua 2D por padrão; 3D �
 
 O Tinkos é referência funcional; seu código e assets privados não integram este repositório.
 
-Referências Phaser: `npm run phaser:references -- camera` pesquisa o índice; `npm run phaser:references -- --refresh` atualiza pela internet. Consulte docs/PHASER.md. A demo permite cancelar eventos, testar interação por gatilho, seguir Lina e restaurar a câmera.
+Referências Phaser: `npm run phaser:references -- camera` pesquisa o índice; `npm run phaser:references -- --refresh` atualiza pela internet. Consulte docs/PHASER.md. A demo permite cancelar eventos, testar interação por gatilho, seguir Tavares e restaurar a câmera.
 
 ## Ferramentas de autoria v0.6
 
