@@ -21,7 +21,7 @@ const project=():Project=>{
         anchor:{x:.5,y:1},frames:[{x:0,y:0,w:48,h:48}],clips:{}}}))} as unknown as Project;
 };
 
-test('the little island clones the camp crop with a random cast on dry ground',()=>{
+test('the little island clones a shore crop with a random cast on dry ground',()=>{
   const plan=titlePlan(project(),seeded());
   assert.equal(plan.agents.length,4);
   assert.ok(plan.view.x<=14&&14<plan.view.x+plan.view.w&&plan.view.y<=18&&18<plan.view.y+plan.view.h,
@@ -32,6 +32,96 @@ test('the little island clones the camp crop with a random cast on dry ground',(
   assert.ok(plan.boat,'the boat waits on the shore of the little scene');
 });
 
+test('the title crop is the beach, not a prop-dense inland clearing',()=>{
+  const p=project(),width=40,height=30;
+  /* Sea down the left and along the bottom, sand on the diagonal shore,
+     grass inland — and a forest of props inland trying to outvote it. */
+  p.scene.materials=Array.from({length:width*height},(_,i)=>{
+    const x=i%width,y=Math.floor(i/width);
+    return x<4||y>=height-3?'ilha:agua':x<8||y>=height-7?'ilha:areia':'ilha:grama';
+  });
+  p.scene.packProps=Array.from({length:220},(_,i)=>({id:'p'+i,pack:'x',prop:'arvore',
+    x:18+i%20,y:2+Math.floor(i/20)%12})) as never;
+  const plan=titlePlan(p,seeded(5));
+  const kinds=Array.from({length:plan.view.w*plan.view.h},(_,i)=>{
+    const x=plan.view.x+i%plan.view.w,y=plan.view.y+Math.floor(i/plan.view.w);
+    return p.scene.materials![y*width+x];});
+  const share=(kind:string)=>kinds.filter(k=>k.endsWith(kind)).length/kinds.length;
+  assert.ok(share(':agua')>.12,'sea in frame: '+share(':agua'));
+  assert.ok(share(':areia')>.1,'sand in frame: '+share(':areia'));
+  assert.ok(plan.view.x<8,'the crop reaches the left shore, x='+plan.view.x);
+  assert.ok(plan.view.y+plan.view.h>height-7,'the crop reaches the bottom shore');
+});
+
+test('an inland camp still gets the beach: whole-scene search finds the shore',()=>{
+  /* The reference composition planted far south of an inland camp: grass
+     top and right, sea left and along the foot, a diagonal sand band and
+     sand in the bottom-right corner. The old search only tried crops
+     holding the camp and framed pure grass; the whole starting scene is
+     scored now, so this exact crop wins. */
+  const rows=[
+    '....#.########################',
+    '......########################',
+    '~.....########################',
+    '~~.....#######################',
+    '~~.....#######################',
+    '~~....########################',
+    '~~....########################',
+    '~~.....#######################',
+    '~~......######################',
+    '~~~......#####################',
+    '~~~~~.....####################',
+    '~~~~~~~....###################',
+    '~~~~~~~~....################..',
+    '~~~~~~~~~....############.....',
+    '~~~~~~~~~~......####..........',
+    '~~~~~~~~~~~...................',
+    '~~~~~~~~~~~~................~~'];
+  const width=100,height=90,at={x:35,y:55};
+  const materials=Array(width*height).fill('ilha:grama');
+  rows.forEach((row,y)=>[...row].forEach((cell,x)=>{
+    materials[(at.y+y)*width+at.x+x]=cell==='~'?'ilha:agua':cell==='.'?'ilha:areia':'ilha:grama';}));
+  const base=project();
+  const beach={...base,settings:{title:{enabled:true,residents:5},start:{intro:{
+      boat:'data:image/png;base64,x',from:{x:56,y:80},shore:{x:56,y:73.2},
+      land:{x:56,y:70},walk:{x:50,y:35}}}},
+    scene:{id:'main',width,height,tileSize:48,tiles:Array(width*height).fill(''),
+      materials,blocked:[],entities:[],packProps:[]}} as unknown as Project;
+  const plan=titlePlan(beach,seeded());
+  assert.deepEqual({x:plan.view.x,y:plan.view.y},at,'the beach crop wins over the inland camp');
+  const counts={land:0,sand:0,sea:0};
+  for(let y=plan.view.y;y<plan.view.y+plan.view.h;y++)
+    for(let x=plan.view.x;x<plan.view.x+plan.view.w;x++){
+      const m=materials[y*width+x];
+      counts[m.endsWith(':agua')?'sea':m.endsWith(':areia')?'sand':'land']++;}
+  assert.deepEqual(counts,{land:304,sand:126,sea:80},'grass, sand and sea all in frame');
+  /* The landing itself sits just below the crop, so the boat anchors on
+     the sea at the foot of the frame, whole inside it. */
+  assert.ok(plan.boat,'the boat is in the picture even with the shore outside');
+  assert.deepEqual({x:plan.boat!.x,y:plan.boat!.y},{x:45,y:70});
+  assert.equal(materials[plan.boat!.y*width+plan.boat!.x],'ilha:agua','anchored on the sea');
+  assert.ok(plan.boat!.y>=plan.view.y+plan.view.h-3,'anchored at the foot of the crop');
+  /* The cast plays on the grass to the right, clear of logo and menu, and
+     its stroll targets stay there. */
+  assert.equal(plan.agents.length,5);
+  const rand=seeded(19);
+  for(let t=0;t<300;t++)titleStep(plan,.1,t*100,rand);
+  for(const a of plan.agents){
+    assert.ok(a.x>=plan.view.x+plan.view.w*.45,a.id+' stays right of the menu');
+    assert.ok(a.tx>=plan.view.x+plan.view.w*.45,a.id+' heads right of the menu');
+    assert.equal(materials[a.ty*width+a.tx],'ilha:grama',a.id+' heads for grass');}
+  /* An explicit title.at still frames exactly where the author put it. */
+  const pinned={...beach,settings:{...beach.settings,
+    title:{enabled:true,residents:5,at:{x:50,y:35}}}} as unknown as Project;
+  assert.deepEqual((({x,y})=>({x,y}))(titlePlan(pinned,seeded()).view),{x:35,y:27},
+    'settings.title.at is not second-guessed by the shore search');
+  /* The search stays light: prefix sums, capped scenery, tie-break distance. */
+  const core=readFileSync(new URL('../packages/core/title-screen.ts',import.meta.url),'utf8');
+  assert.match(core,/Prefix sums per ground kind/,'crops are rectangle counts, not rescans');
+  assert.match(core,/Math\.min\(propsRight,12\)\*1\.5/,'the scenery bonus is capped');
+  assert.match(core,/focus\.y\)\*\.4/,'camp distance only breaks ties');
+});
+
 test('the cast strolls, meets and chats without leaving the little scene',()=>{
   const plan=titlePlan(project(),seeded(11)),rand=seeded(23);
   let moved=false,chatted=false;
@@ -39,10 +129,12 @@ test('the cast strolls, meets and chats without leaving the little scene',()=>{
     titleStep(plan,.1,t*100,rand);
     moved||=plan.agents.some(a=>a.moving);
     chatted||=plan.agents.some(a=>a.chat);
+    const speakers=plan.agents.filter(a=>a.chat&&a.chat.speaker===a.id&&t*100>=a.chat.from);
+    assert.ok(speakers.length<=1,'one balloon at a time, never both: '+speakers.map(a=>a.id));
     for(const a of plan.agents){
       assert.ok(a.x>=plan.view.x&&a.x<plan.view.x+plan.view.w&&a.y>=plan.view.y&&a.y<plan.view.y+plan.view.h,
         a.id+' stays in the scene');
-      if(a.chat)assert.equal(plan.agents.find(b=>b.id===a.chat!.with)?.chat?.with,a.id,'chat is mutual');
+      if(a.chat)assert.equal(plan.agents.find(b=>b.id===(a.chat!.a===a.id?a.chat!.b:a.chat!.a))?.chat,a.chat,'chat is shared');
     }
   }
   assert.ok(moved,'someone strolls');
@@ -89,6 +181,7 @@ test('the title day is compressed: rain, thirty seconds of sunset, night, dawn',
  assert.equal(titleSky(62).fireflies,0,'fireflies only begin once the sunset has ended');
  assert.ok(titleSky(72).lamp>.95&&titleSky(72).fireflies>.8&&titleSky(72).rain===0,
    'clear night: lamps lit and fireflies out');
+ assert.equal(titleSky(86).fireflies,0,'gone again by dawn');
  assert.equal(titleSky(90).phase,'dawn');assert.ok(titleSky(95).lamp<titleSky(84).lamp,'lamps fade out at dawn');
  assert.deepEqual(titleSky(96+22),titleSky(22),'the cycle loops');
  const plan=titlePlan(project(),seeded(3));

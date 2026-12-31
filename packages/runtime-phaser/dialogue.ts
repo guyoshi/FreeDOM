@@ -53,7 +53,7 @@ export class DialogueView{
     d.classList.add('ui-message');d.classList.toggle('ui-popup',kind==='popup');
     const undress=talk?dress(d,look,who,title):()=>{};
     return new Promise((resolve,reject)=>{
-      let selected:string|undefined,typing=false,page=0,shown=0,typeFrame=0,placeFrame=0,started:number|undefined,times:number[]=[];
+      let selected:string|undefined,typing=false,closing=false,page=0,shown=0,typeFrame=0,placeFrame=0,started:number|undefined,times:number[]=[];
       const pictures:Record<number,HTMLElement>[]=pages.map(()=>({}));
       // One span per run of equal effect, written part and still hidden part.
       const write=(n:number)=>{
@@ -83,11 +83,21 @@ export class DialogueView{
         write(typing?0:pages[page].chars.length);settle();
         if(typing)typeFrame=requestAnimationFrame(tick);
       };
+      /* A speech balloon crumples back down into the speaker before it
+         closes; the next line only rises after that. Boxes and popups keep
+         their own look. */
+      const closeBalloon=()=>{
+        if(closing)return;closing=true;
+        const still=typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if(!d.classList.contains('ui-balloon')||still){d.close();return;}
+        d.classList.add('ui-balloon-out');setTimeout(()=>d.close(),240);
+      };
       // A click or confirm key completes the text, then turns the page; only then it reaches the buttons.
       const skip=(e:Event)=>{
+        if(closing){e.preventDefault();e.stopPropagation();return;}
         if(typing)finish();
         else if(page<pages.length-1){page++;start();}
-        else if(!required){selected='';d.close();}
+        else if(!required){selected='';closeBalloon();}
         else return;
         e.preventDefault();e.stopPropagation();
       };
@@ -111,11 +121,11 @@ export class DialogueView{
       const cleanup=()=>{
         cancelAnimationFrame(typeFrame);cancelAnimationFrame(placeFrame);
         d.removeEventListener('cancel',cancel);d.removeEventListener('close',close);d.removeEventListener('click',skip,true);signal?.removeEventListener('abort',abort);
-        undress();d.classList.remove('ui-typing','ui-more','ui-balloon','ui-below','ui-popup','ui-message','ui-box-top','ui-box-bottom');d.style.left=d.style.top='';actions.replaceChildren();
+        undress();d.classList.remove('ui-typing','ui-more','ui-balloon','ui-balloon-out','ui-below','ui-popup','ui-message','ui-box-top','ui-box-bottom');d.style.left=d.style.top='';actions.replaceChildren();
       };
       const close=()=>{cleanup();if(selected===undefined&&required)reject(Error('Choice cancelled'));else resolve(selected??'');};
       const abort=()=>{cleanup();d.close();reject(signal?.reason);};
-      const cancel=(e:Event)=>{if(required)e.preventDefault();};
+      const cancel=(e:Event)=>{e.preventDefault();if(!required){selected='';closeBalloon();}};
       let field:HTMLInputElement|undefined;
       if(input){
         field=document.createElement('input');field.type=input.kind;field.required=true;field.maxLength=input.maxLength;field.setAttribute('aria-label',title);
@@ -125,7 +135,7 @@ export class DialogueView{
       }
       for(const {id,text:label,role} of buttons){
         const b=document.createElement('button');b.type='button';b.append(...labelNodes(label,this.options.icon));if(role==='continue'){b.textContent=confirmIcons[look.confirm];b.className='ui-continue-icon';b.setAttribute('aria-label','Continuar');b.title='Continuar';}else b.className='ui-choice-box';
-        b.onclick=()=>{if(field&&!field.reportValidity())return;selected=field?field.value:id;d.close();};
+        b.onclick=()=>{if(closing||field&&!field.reportValidity())return;selected=field?field.value:id;closeBalloon();};
         if(role==='continue')b.id='continue';else b.dataset.choice=id;
         if(role==='cancel')b.dataset.cancel='';
         actions.append(b);

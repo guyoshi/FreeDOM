@@ -86,7 +86,7 @@ export type DailyState=z.infer<typeof dailyStateSchema>;
 export type Balloon={kind:'dots'|'text'|'sleep';text?:string;/** Changes when a new balloon starts. */ seq:number;/** Said to someone: shows even over the work ring. */ talk?:boolean};
 /** How often two free characters look for each other, by bond. */
 const MEET:Record<BondId,number>={desafeto:0,rival:.08,conhecido:.25,colega:.4,mentor:.5,aprendiz:.5,amigo:.7,familia:.8,paixonite:.8,'melhor-amigo':.9,namorado:.9,casado:.9};
-const TURN=7,SECOND=1000/300;
+const TURN=7,/** Quiet ticks between two balloons, while the first crumples away. */PAUSE=2,SECOND=1000/300;
 /** Whether `h` is between two hours, wrapping past midnight. */
 export const between=(h:number,from:number,to:number)=>from<=to?h>=from&&h<to:h>=from||h<to;
 export function bedtime(r:DailyRoutine,who:string,day:number){return (r.sleep+Math.round(hash(who+':night:'+day)*(r.lateBy??0)*2)/2)%24;}
@@ -103,7 +103,7 @@ const WARM=4;
 const faceTo=(a:Point,b:Point):Direction=>Math.abs(b.x-a.x)>Math.abs(b.y-a.y)?(b.x<a.x?'left':'right'):(b.y<a.y?'up':'down');
 
 type Mind={clock:number;turns:number;asleep:boolean;act?:Activity;goal?:Point;target?:Point;path?:Point[];left?:number;half?:number;
-  balloon?:Balloon;balloonLeft:number;queued?:string;felt?:string;nagged?:number;chat?:Balloon;chatLeft?:number;/** Tick of the next dotted balloon while chatting to scenery. */ chatAt?:number;play?:Play;next?:Activity;label:string;inside?:string;meet?:string;talk?:string;meeting?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number;producedDay?:number;periodFrom?:number;/** Market being walked to, and the day of the last visit: at most one a day. */ market?:{site:string};marketDay?:number;cared?:string;seen?:boolean;upDay?:boolean};
+  balloon?:Balloon;balloonLeft:number;queued?:string;queuedAt?:number;felt?:string;nagged?:number;chat?:Balloon;chatLeft?:number;/** Tick of the next dotted balloon while chatting to scenery. */ chatAt?:number;play?:Play;next?:Activity;label:string;inside?:string;meet?:string;talk?:string;meeting?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number;producedDay?:number;periodFrom?:number;/** Market being walked to, and the day of the last visit: at most one a day. */ market?:{site:string};marketDay?:number;cared?:string;seen?:boolean;upDay?:boolean};
 export type DailyActor={id:string;/** Routine and bonds are by character. */ who:string;cell:Point;speed?:number;/** Walking skill: above 1 is faster. */ boost?:number;
   /** Has no order and may act on its own. */ free:boolean;/** Has an order from the player. */ ordered:boolean;
   /** Its own house; `comfort` is that of the bed in it, absent when there is none. */ home?:{cell:Point;building:string;comfort?:number};
@@ -184,7 +184,8 @@ export class DailyLife{
       const r=this.config.routines[a.who];if(!r)continue;
       const m=this.mind(a.id);
       if(m.chat&&--m.chatLeft!<=0)m.chat=undefined;
-      if(m.balloon&&m.balloonLeft>0&&--m.balloonLeft===0){m.balloon=undefined;if(m.queued){this.say(m,'text',12,m.queued);m.queued=undefined;}}
+      if(m.balloon&&m.balloonLeft>0&&--m.balloonLeft===0){m.balloon=undefined;if(m.queued)m.queuedAt=this.n+PAUSE;}
+      if(!m.balloon&&m.queued&&this.n>=(m.queuedAt??0)){this.say(m,'text',12,m.queued);m.queued=undefined;m.queuedAt=undefined;}
       // Out at night, away from a roof and from any fire: cold, whatever it is doing.
       w.cold?.(a.id,asleepAt(r,w.hour,a.who,w.day)&&!this.warm(a,w));
       if(a.ordered){
@@ -462,9 +463,9 @@ export class DailyLife{
       if(hash(pair+':side:'+this.n)>=.12*this.sociable(w,from))continue;
       this.crossed.set(pair,this.n);taken.add(a.id);taken.add(b.id);
       const said=together?this.subject(from,to,w,pair+':'+this.n):undefined;
-      if(said&&w.chatted?.(from.id,to.id)){this.sign(from.id,'💥');this.later.push({at:this.n+TURN,id:to.id,text:'💢'});}
-      else if(said){this.sign(from.id,said.topic);this.later.push({at:this.n+TURN,id:to.id,text:said.reaction});}
-      else{this.sign(from.id,'👋');this.later.push({at:this.n+TURN,id:to.id,text:'👋'});}
+      if(said&&w.chatted?.(from.id,to.id)){this.sign(from.id,'💥');this.later.push({at:this.n+TURN+PAUSE,id:to.id,text:'💢'});}
+      else if(said){this.sign(from.id,said.topic);this.later.push({at:this.n+TURN+PAUSE,id:to.id,text:said.reaction});}
+      else{this.sign(from.id,'👋');this.later.push({at:this.n+TURN+PAUSE,id:to.id,text:'👋'});}
     }
   }
   private cancelMeeting(pair:string){
@@ -579,13 +580,14 @@ export class DailyLife{
     if(!t||!other||!other.free||other.ordered){this.drop(a.id,m);return;}
     m.label=t.play?.label??'Conversando';w.face(a.id,faceTo(a.cell,other.cell));
     if(a.id!==t.a)return;
-    if(t.t%TURN===0){
-      const turn=t.t/TURN;
+    /* One balloon, then quiet while it crumples, then the other's. */
+    if(t.t%(TURN+PAUSE)===0){
+      const turn=t.t/(TURN+PAUSE);
       if(turn>=t.turns&&t.play){const play=t.play;this.drop(a.id,m);
         if(play.then)for(const id of [a.id,other.id])this.mind(id).next={label:play.then.label,at:play.then.at,stay:20};
         play.done();return;}
       if(turn>=t.turns){this.drop(a.id,m);
-        if(w.chatted?.(a.id,other.id)){this.sign(a.id,'💥');this.sign(other.id,'💢');}else{w.cheer(a.id);w.cheer(other.id);}
+        if(w.chatted?.(a.id,other.id)){this.sign(a.id,'💥');this.later.push({at:this.n+TURN+PAUSE,id:other.id,text:'💢'});}else{w.cheer(a.id);w.cheer(other.id);}
         return;}
       const speaker=this.mind(turn%2?t.b:t.a),listener=this.mind(turn%2?t.a:t.b);
       listener.balloon=undefined;

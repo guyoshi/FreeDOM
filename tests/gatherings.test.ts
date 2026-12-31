@@ -51,3 +51,17 @@ test('reúne quem aceitou, e o próximo só 3 dias depois',()=>{
   assert.ok(g.friendship('a','b')!==0,'time together counts for their friendship');
   assert.throws(()=>plan(g,2,20,['a']),/cedo/);
 });
+
+test('respostas do convite aparecem um balão de cada vez',()=>{
+  const {g}=make();
+  plan(g,1,20,['a','b','c']);
+  const seen:string[]=[];let together=false;
+  for(let i=0;i<160;i++){
+    g.tick();
+    const up=g.characters().filter(c=>c.balloon?.kind==='text'&&c.balloon.text==='✓');
+    if(up.length>1)together=true;
+    if(up[0]&&seen.at(-1)!==up[0].id)seen.push(up[0].id);
+  }
+  assert.equal(together,false,'never two answer balloons together');
+  assert.deepEqual(seen,['a','b','c'],'each answers in turn');
+});

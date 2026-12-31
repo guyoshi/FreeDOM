@@ -32,6 +32,10 @@ Uma atividade pode ter `produce: {item, count, uses?, stockBelow?}`:
 - Conversar com cenário (`chat: true`) acontece ao lado do alvo, na mesma linha,
   de perfil, com balão de pontinhos — nunca em cima nem embaixo, para os dois
   ficarem visíveis.
+- Conversa entre moradores é um balão de cada vez: um fala, o balão amassa e
+  some, uma pausinha, e só então o outro responde. Vale no encontro, ao cruzar,
+  na briga e no evento em grupo. Todo balão do jogo surge subindo do morador
+  desamassando e some amassando de volta.
 
 Os horários, lugares, itens e personalidades são dado do jogo em `project.daily`;
 a engine só conhece o tronco comum acima.
