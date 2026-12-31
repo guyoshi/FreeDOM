@@ -3,7 +3,7 @@
 import {loadAudioPrefs} from '../core/audio-prefs.ts';
 import {playerPrefs} from '../runtime-phaser/prefs.ts';
 import {routeMuffled} from './muffled-audio.ts';
-export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky: how much the rain layer itself darkens (0 when the world is already tinted). */ options:{storm?:boolean;sky?:number;/** The Phaser screen: rain and flash happen there, with its particles. */ screen?:{rain(source:object,state?:{intensity:number;storm:boolean;sky:number;reduced:boolean;paused:boolean}):void;flash(strength:number):void};/** Seconds until the first thunder. */first?:number;/** Heard through walls: 1 outside, lower inside a house or shelter. */muffle?:()=>number;/** Menu pause: the rain keeps sounding, muffled, while the world holds still. */audibleWhenPaused?:()=>boolean}={}){
+export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky: how much the rain layer itself darkens (0 when the world is already tinted). */ options:{storm?:boolean;sky?:number;/** The Phaser screen: rain and flash happen there, with its particles. */ screen?:{rain(source:object,state?:{intensity:number;storm:boolean;sky:number;reduced:boolean;paused:boolean;fall?:number}):void;flash(strength:number):void};/** How much faster the drops fall with the game speed (never denser). */fall?:()=>number;/** Seconds until the first thunder. */first?:number;/** Heard through walls: 1 outside, lower inside a house or shelter. */muffle?:()=>number;/** Menu pause: the rain keeps sounding, muffled, while the world holds still. */audibleWhenPaused?:()=>boolean}={}){
   const fx=document.createElement('canvas');fx.className='weather-fx';
   const screen=options.screen,source={};
   if(!screen)host.append(fx);
@@ -25,7 +25,7 @@ export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky
     const muffle=options.muffle?.()??1;
     rain.volume=Math.max(0,Math.min(1,.8*intensity*muffle*volume.master*volume.ambience));
     if(screen){
-      screen.rain(source,{intensity,storm:!!options.storm,sky:options.sky??1,reduced:prefs.weather==='reduced',paused:held});
+      screen.rain(source,{intensity,storm:!!options.storm,sky:options.sky??1,reduced:prefs.weather==='reduced',paused:held,fall:options.fall?.()??1});
     }else{
     const w=host.clientWidth,h=host.clientHeight,half=prefs.quality==='leve'?.5:1;
     if(fx.width!==Math.round(w*half)||fx.height!==Math.round(h*half)){fx.width=Math.round(w*half);fx.height=Math.round(h*half);}
@@ -37,7 +37,7 @@ export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky
     const shown=Math.floor(drops.length*intensity*(prefs.weather==='reduced'?.3:1));
     g.strokeStyle='rgba(190,215,255,.6)';g.lineWidth=1.4;g.beginPath();
     for(let i=0;i<shown;i++){const d=drops[i];
-      d.y+=d.v*dt;d.x+=dt*.1;
+      const fall=options.fall?.()??1;d.y+=d.v*dt*fall;d.x+=dt*.1*fall;
       if(d.y>1){d.y=-.02;d.x=Math.random();}
       const x=d.x*w,y=d.y*h;g.moveTo(x,y);g.lineTo(x-4,y+16);
     }

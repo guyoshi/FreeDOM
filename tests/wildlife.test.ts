@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BUTTERFLY_COLORS,createWildlife,creatureSchema,recolorCritterPixels} from '../packages/core/wildlife.ts';
+import {BIRD_COLORS,BIRD_COLOR_SHARE,BUTTERFLY_COLORS,createWildlife,creatureSchema,recolorBirdPixels,recolorCritterPixels} from '../packages/core/wildlife.ts';
 
 const width=60,height=60;
 const materials=Array.from({length:width*height},(_,i)=>i%width<10?'p:rio':i%width<13?'p:areia':'p:grama');
@@ -178,4 +178,53 @@ test('gulls rest and fly their own routes to different places',()=>{
   assert.ok(high>100,'really flies');
   assert.ok(mixed>100,'not all flying at the same time');
   assert.ok(rests.size>=4,'settles in different places: '+[...rests].join(' '));
+});
+
+test('about half the birds are strongly coloured, the rest stay as drawn, each one stable',()=>{
+  const trees={...map,packProps:Array.from({length:120},(_,i)=>({pack:'n',prop:'arvore',x:(i%12)*5+2,y:Math.floor(i/12)*6+2}))};
+  const all={x:0,y:0,w:59,h:59},birds=[kinds[2]],wild=createWildlife();
+  const first=wild.list(birds,state(5,all,{map:trees}));
+  assert.equal(first.length,120);
+  const coloured=first.filter(c=>c.colors);
+  assert.equal(BIRD_COLOR_SHARE,.5);
+  assert.ok(coloured.length/first.length>.35&&coloured.length/first.length<.65,
+    `${coloured.length}/${first.length} coloured`);
+  assert.ok(new Set(coloured.map(c=>c.colors?.wing)).size>=6,'varied colours');
+  assert.ok(new Set(coloured.map(c=>c.colors?.pattern)).size>=3,'varied patterns');
+  const later=new Map(wild.list(birds,state(97,all,{map:trees})).map(c=>[c.key,c.colors]));
+  for(const c of first)assert.deepEqual(later.get(c.key),c.colors,'same bird, same colours');
+  // A configured palette wins for every bird, plain ones included.
+  const custom=wild.list([kind({id:'passaro',behavior:'bird',near:['n:arvore'],density:1,
+    colors:[{wing:'#112233',accent:'#ffcc00',pattern:'bands'}]})],state(5,all,{map:trees}));
+  assert.ok(custom.every(c=>c.colors?.wing==='#112233'&&c.colors?.pattern==='bands'),'configured palette respected');
+  // Gulls and bees keep their own look: no default colours.
+  const gulls=wild.list([kind({id:'gaivota',behavior:'gull',near:['n:praia'],ground:'sand',density:1})],beachState(3));
+  assert.ok(gulls.length&&gulls.every(c=>c.colors===undefined),'gulls untouched');
+  for(const scheme of BIRD_COLORS){
+    const rgb=[1,3,5].map(at=>parseInt(scheme.wing.slice(at,at+2),16));
+    assert.ok(Math.max(...rgb)-Math.min(...rgb)>=90||Math.min(...rgb)>=200,scheme.wing+' is strong');
+  }
+});
+
+test('repainting a bird colours body and breast, keeping outline, eye, alpha and shading',()=>{
+  // 16x16 frame: mid grey-brown feathers, a pale patch, dark outline and eye, transparent corner.
+  const px=new Uint8ClampedArray(16*16*4);
+  for(let i=0;i<16*16;i++)px.set([150,130,110,255],i*4);
+  px.set([20,16,24,255],0);px.set([0,0,0,0],4);
+  px.set([30,25,20,255],(4*16+12)*4); // the eye
+  px.set([90,75,60,255],(8*16+4)*4); // a shaded feather on the back
+  px.set([230,220,200,255],(8*16+6)*4); // a lit feather on the back
+  const out=recolorBirdPixels(px,16,16,{wing:'#1e6ff2',accent:'#ff7a1a',pattern:'plain'});
+  assert.deepEqual([...out.slice(0,4)],[20,16,24,255],'outline stays dark');
+  assert.equal(out[7],0,'transparent stays transparent');
+  assert.deepEqual([...out.slice((4*16+12)*4,(4*16+12)*4+4)],[30,25,20,255],'eye stays dark');
+  const back=(6*16+4)*4;
+  assert.ok(out[back+2]>170&&out[back]<80,'back is really blue, not brown under a tint');
+  const breast=(13*16+13)*4;
+  assert.ok(out[breast]>200&&out[breast+1]>70&&out[breast+1]<170&&out[breast+2]<80,'breast is orange');
+  assert.ok(out[(8*16+6)*4+2]>out[(8*16+4)*4+2]+40,'the art shading survives the repaint');
+  const bands=recolorBirdPixels(px,16,16,{wing:'#e8262d',accent:'#ffe9a8',pattern:'bands'});
+  let barred=0;
+  for(let y=3;y<11;y++)for(let x=1;x<10;x++){const i=(y*16+x)*4;if(bands[i]>200&&bands[i+1]>180)barred++;}
+  assert.ok(barred>4,'wing bars appear in the accent colour: '+barred);
 });

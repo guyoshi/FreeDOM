@@ -28,6 +28,27 @@ test('crossfade zero: uma voz só em loop, sem segunda passada',t=>{
   assert.equal(made.length,1);assert.equal(made[0].loop,true);assert.equal(made[0].volume,.3);
   made[0].currentTime=185.9;t.mock.timers.tick(1000);
   assert.equal(made.length,1);
+  // At the exact end the looping voice carries on alone: no second pass.
+  made[0].currentTime=made[0].duration;t.mock.timers.tick(1000);
+  assert.equal(made.length,1);assert.equal(made[0].loop,true);assert.equal(made[0].paused,false);
+  stopMusic();t.mock.timers.tick(100);
+});
+test('trocar o crossfade da mesma faixa sincroniza o loop e corta a voz extra',t=>{
+  t.mock.timers.enable({apis:['setInterval','setTimeout']});
+  const made:Fake[]=[];
+  class Fake{duration=20;currentTime=0;volume=1;paused=true;ended=false;loop=false;constructor(){made.push(this);}play(){this.paused=false;return Promise.resolve();}pause(){this.paused=true;}}
+  Object.assign(globalThis,{Audio:Fake,localStorage:{getItem:()=>null}});
+  playMusic({src:'audio/x.ogg',volume:.3,crossfadeMs:4000});
+  made[0].currentTime=17;t.mock.timers.tick(100);
+  assert.equal(made.length,2,'crossfade positivo sobrepõe a próxima passada');
+  // Same track, crossfade now zero: back to one looping voice.
+  playMusic({src:'audio/x.ogg',volume:.3,crossfadeMs:0});t.mock.timers.tick(100);
+  assert.equal(made[0].loop,true);assert.equal(made[1].paused,true,'voz extra silenciada');
+  made[0].currentTime=made[0].duration;t.mock.timers.tick(1000);
+  assert.equal(made.length,2,'nenhuma voz nova no fim exato');
+  // And back to a crossfade: the loop flag follows the setting again.
+  playMusic({src:'audio/x.ogg',volume:.3,crossfadeMs:4000});t.mock.timers.tick(100);
+  assert.equal(made[0].loop,false);
   stopMusic();t.mock.timers.tick(100);
 });
 

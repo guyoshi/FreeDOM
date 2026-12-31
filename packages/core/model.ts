@@ -119,7 +119,8 @@ export const projectSettingsSchema=z.strictObject({
     caustics:z.union([z.boolean(),z.strictObject({strength:z.number().min(0).max(1).optional()})]).optional(),
     crystal:z.union([z.literal(false),z.strictObject({chance:z.number().min(0).max(100).optional(),from:z.number().int().min(1).max(1000).optional()})]).optional(),
     lakeMist:z.union([z.literal(false),z.strictObject({chance:z.number().min(0).max(100).optional(),liftWind:z.number().min(0).max(1).optional()})]).optional(),
-    surf:z.union([z.literal(false),z.strictObject({strength:z.number().min(0).max(1).optional()})]).optional()}).optional(),
+    surf:z.union([z.literal(false),z.strictObject({strength:z.number().min(0).max(1).optional()})]).optional(),
+    bioluminescence:z.union([z.boolean(),z.strictObject({strength:z.number().min(0).max(1).optional()})]).optional()}).optional(),
   /** Camera of the game view. `fallShake`: how much the ground trembles when a felled tree lands on screen (share of the view). */
   camera:z.strictObject({fallShake:z.number().min(0).max(.03).optional()}).optional(),
   /** Which scenery (pack:prop, or pack:* for all of a pack) gives off which ambient particles. Fires spark by themselves. */

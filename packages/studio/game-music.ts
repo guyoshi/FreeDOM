@@ -22,10 +22,16 @@ function tick(){
   if(!track)return;
   const fade=track.crossfadeMs/1000;
   voices=voices.filter(v=>!v.ended);
+  // No crossfade means one voice looping by itself, never a second pass over
+  // the first: extras left from an earlier setting are silenced and dropped,
+  // and every voice's loop flag follows the current setting.
+  if(fade<=0&&voices.length>1){for(const v of voices.slice(1))v.pause();voices=voices.slice(0,1);}
+  for(const v of voices)v.loop=fade<=0;
   // Silent means stopped: the track carries on from here in the morning.
   if(dim<=0){for(const v of voices)v.pause();return;}
   const last=voices.at(-1);
-  if(!last||voices.length<2&&last.duration>0&&last.duration-last.currentTime<=fade){
+  // A new pass only starts for a real crossfade, or to replace a voice that ended.
+  if(!last||fade>0&&voices.length<2&&last.duration>0&&last.duration-last.currentTime<=fade){
     const next=new Audio(mediaUrl(track.src));routeMuffled(next);next.volume=0;next.loop=fade<=0;voices.push(next);
   }
   const prefs=loadAudioPrefs(localStorage),level=track.volume*prefs.master*prefs.music*dim;

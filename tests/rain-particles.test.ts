@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DRIP_SHARE,dripsAfterRain,FIREFLY,fireflyGlowStep} from '../packages/studio/particles.ts';
+import {DRIP_SHARE,dripsAfterRain,FIREFLY,fireflyGlowStep,NEST_SIZE} from '../packages/studio/particles.ts';
 import {puddleCell} from '../packages/core/weather.ts';
 import {readFileSync} from 'node:fs';
 
@@ -32,4 +32,10 @@ test('fireflies are green, wait for the rain to leave the screen, and live in a 
   assert.ok(particles.includes("pen.ambient('fireflies'"));
   assert.ok(particles.includes("pen.ambient('pollen'"));
   assert.ok(!particles.includes('#d9ff6b'));
+});
+
+test('nests in the crown are drawn a little bigger',()=>{
+  assert.ok(NEST_SIZE>.7&&NEST_SIZE<=1,String(NEST_SIZE));
+  const particles=readFileSync(new URL('../packages/studio/particles.ts',import.meta.url),'utf8');
+  assert.ok(particles.includes('t*NEST_SIZE,t*NEST_SIZE'),'the nest draw uses the bigger size');
 });

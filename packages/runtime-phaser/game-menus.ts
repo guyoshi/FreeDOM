@@ -41,6 +41,7 @@ export function settingsWindow(close:()=>void,redraw:()=>void,notice:string,keys
       choice('Tremor e flashes',yesNo,prefs.motion,motion=>setPlayerPrefs({motion})),
       choice('Partículas e clima',[['Todos','all'],['Reduzidos','reduced']] as [string,'all'|'reduced'][],prefs.weather,weather=>setPlayerPrefs({weather})),
       choice('Pausar ao sair da janela',yesNo,prefs.pauseOnBlur,pauseOnBlur=>setPlayerPrefs({pauseOnBlur})),
+      choice('Modo DEV',yesNo,prefs.devMode,devMode=>setPlayerPrefs({devMode})),
       div('gh-sec','Controles'),
       choice('Velocidade do cursor',[['Lenta','slow'],['Normal','normal'],['Rápida','fast']] as [string,'slow'|'normal'|'fast'][],prefs.cursorSpeed,cursorSpeed=>setPlayerPrefs({cursorSpeed})),
       choice('Vibração',yesNo,prefs.vibration,vibration=>setPlayerPrefs({vibration})),

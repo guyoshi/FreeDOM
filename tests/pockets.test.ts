@@ -28,6 +28,8 @@ test('coins given by the player are the resident\'s own and stay in the save',()
   w.project.economy={currencies:[{id:'coins',name:'Moedas',icon:'🪙',initial:100}],items:[],inventory:{slots:9},warehouse:{slots:9}};
   const g=new Game(w.project,w.rules),id=g.sim.state().world.entities[1].id,coin=g.project.economy.currencies[0].id;
   assert.equal(g.purseOf(id),0,'everyone starts with nothing of their own');
+  assert.equal(g.store!.money[coin],0,'and the community starts 0/0');
+  g.devMoney(coin,'set',100);
   g.giveMoney(id,30);
   assert.equal(g.store!.money[coin],70,'the coins leave the community\'s purse');
   assert.equal(g.purseOf(id),30,'and become the resident\'s own');

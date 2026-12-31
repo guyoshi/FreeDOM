@@ -77,7 +77,7 @@ export function stagePen(scene:Phaser.Scene,depth:number,texture:(picture:Pictur
 }
 
 /** `sky` is how much the rain itself darkens the screen (0 when the world is already tinted). */
-export type RainState={intensity:number;storm:boolean;sky:number;reduced:boolean;paused:boolean};
+export type RainState={intensity:number;storm:boolean;sky:number;reduced:boolean;paused:boolean;/** Drop fall speed factor with the game speed; quantity never grows. */fall?:number};
 /** Screen space above the map: it does not move with the camera. Rain marks are not
  * drawn here: rings belong only on water and puddles, in the world layer (particles). */
 export class SkyScene extends Phaser.Scene{
@@ -92,6 +92,7 @@ export class SkyScene extends Phaser.Scene{
   /** Shared wind (docs/WIND.md): the screen direction of the clouds and the slant of the rain. */
   private air={x:1,speed:0};
   private slant=NaN;
+  private fall=1;
   private pendingFlash=0;
   /* Falling stars of the shower (chuva de estrelas): one additive layer, capped count. */
   private meteorOn=false;
@@ -198,8 +199,13 @@ export class SkyScene extends Phaser.Scene{
       try{(drops as unknown as {ops:{speedX:{loadConfig(config:object):void}}}).ops.speedX.loadConfig({speedX:{min:want-22,max:want+22}});}
       catch{/* another Phaser build: the rain keeps its own slant */this.slant=NaN;}
     }
-    let intensity=0,sky=0,reduced=false,storm=false,paused=false;
-    for(const s of this.sources.values()){intensity=Math.max(intensity,s.intensity);sky=Math.max(sky,s.sky*s.intensity);reduced=s.reduced;storm||=s.storm;paused=s.paused;}
+    let intensity=0,sky=0,reduced=false,storm=false,paused=false,fall=1;
+    for(const s of this.sources.values()){intensity=Math.max(intensity,s.intensity);sky=Math.max(sky,s.sky*s.intensity);reduced=s.reduced;storm||=s.storm;paused=s.paused;fall=Math.max(fall,s.fall??1);}
+    if(Math.abs(fall-this.fall)>.01){
+      this.fall=fall;
+      try{(drops as unknown as {ops:{speedY:{loadConfig(config:object):void}}}).ops.speedY.loadConfig({speedY:{min:750*fall,max:1150*fall}});}
+      catch{/* another Phaser build: the rain keeps its own fall */this.fall=1;}
+    }
     dark.setSize(this.scale.width,this.scale.height).setAlpha(.55*sky);
     if(paused){drops.pause();return;}
     drops.resume();

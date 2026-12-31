@@ -1,0 +1,32 @@
+/* Modo DEV: glass panel fixed on the right, game stays clickable on the left. */
+.gh-dev-btn{position:absolute;right:20px;top:86px;z-index:60;height:40px;padding:0 16px;border-radius:999px;border:3px solid var(--gk-ink);background:var(--gk-panel);font:900 15px Nunito,sans-serif;letter-spacing:.08em;pointer-events:auto;cursor:pointer}
+.gh-dev-btn.on{background:var(--gk-accent)}
+.gh-dev{position:absolute;right:12px;top:136px;z-index:59;width:360px;max-height:calc(100% - 150px);box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:12px;border:3px solid var(--gk-ink);border-radius:20px;background:rgba(255,247,230,.72);backdrop-filter:blur(14px);pointer-events:auto;font:700 14px Nunito,sans-serif;color:var(--gk-ink)}
+.gh-dev[hidden]{display:none}
+.gh-dev-head{display:flex;align-items:center;gap:8px}
+.gh-dev-title{font:600 20px Fredoka,sans-serif;letter-spacing:.06em;flex:1}
+.gh-dev-x{width:34px;height:34px;border-radius:50%;border:2px solid var(--gk-ink);background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.gh-dev-tabs{display:flex;gap:4px}
+.gh-dev-tab{flex:1;height:40px;border-radius:12px;border:2px solid var(--gk-ink);background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.gh-dev-tab.on{background:var(--gk-accent);box-shadow:inset 0 0 0 2px #fff}
+.gh-dev-body{overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding-right:2px;min-height:0}
+.gh-dev-sec{font:600 16px Fredoka,sans-serif;margin-top:2px}
+.gh-dev-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.gh-dev-chip{min-height:36px;padding:4px 10px;border-radius:999px;border:2px solid var(--gk-ink);background:#fff;font:800 13px Nunito,sans-serif;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.gh-dev-chip.on{background:var(--gk-accent);box-shadow:inset 0 0 0 2px #fff}
+.gh-dev-chip:disabled{opacity:.45;cursor:default}
+.gh-dev-chip.danger{background:#f6c6c0}
+.gh-dev-num{width:84px;height:36px;box-sizing:border-box;border-radius:10px;border:2px solid var(--gk-ink);padding:0 8px;font:800 14px Nunito,sans-serif;background:#fff}
+.gh-dev-search{flex:1;min-width:120px;height:36px;box-sizing:border-box;border-radius:10px;border:2px solid var(--gk-ink);padding:0 10px;font:700 14px Nunito,sans-serif;background:#fff}
+.gh-dev-select{height:36px;border-radius:10px;border:2px solid var(--gk-ink);background:#fff;font:800 13px Nunito,sans-serif;padding:0 6px;max-width:100%}
+.gh-dev-list{display:flex;flex-direction:column;gap:4px;max-height:180px;overflow-y:auto}
+.gh-dev-item{display:flex;gap:8px;align-items:center;text-align:left;min-height:34px;padding:3px 10px;border-radius:10px;border:2px solid transparent;background:rgba(255,255,255,.65);font:700 13px Nunito,sans-serif;cursor:pointer}
+.gh-dev-item.on{border-color:var(--gk-ink);background:var(--gk-accent)}
+.gh-dev-note{font:700 12.5px Nunito,sans-serif;opacity:.85;white-space:pre-wrap;word-break:break-word}
+.gh-dev-log{font:600 11.5px ui-monospace,monospace;white-space:pre-wrap;word-break:break-word;background:rgba(255,255,255,.6);border-radius:10px;padding:8px;max-height:200px;overflow-y:auto}
+.gh-dev-confirm{display:flex;gap:6px;align-items:center;background:var(--gk-ink);color:#fff;border-radius:12px;padding:8px 10px;font:800 13px Nunito,sans-serif}
+.gh-dev-confirm .gh-dev-chip{border-color:#fff}
+.gh-dev-foot{border-top:2px solid var(--gk-ink);padding-top:8px;display:flex;flex-direction:column;gap:6px}
+.gh-dev-foot .gh-dev-chip{flex:1;justify-content:center}
+.gh-dev-status{min-height:18px;font:800 12.5px Nunito,sans-serif}
+.gh-dev-status.err{color:#b3261e}

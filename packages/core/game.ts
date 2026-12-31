@@ -42,7 +42,8 @@ import {newStorm,stormTick} from './lightning.ts';
 import type {StormState} from './lightning.ts';
 import {newNature,natureStateSchema,natureDawn,natureRain,addPiece,hasNest,isHive,natureNames,wait,cellKey,HIVE_HANG,antTrails as planAntTrails,claimAntTrail} from './nature.ts';
 import type {NatureState} from './nature.ts';
-import type {Weather} from './weather.ts';
+import type {Weather,Sky} from './weather.ts';
+import {liveOverrides,patchOverrides,absHour,devMoney,devItems,type DevOverrides} from './dev-mode.ts';
 import {windAt as sampleWind,windRulesOf} from './wind.ts';
 import type {WindSample} from './wind.ts';
 import {findPath} from './pathfinding.ts';
@@ -88,7 +89,7 @@ import {ACTIVITY_PRIORITY,ActivityLabels,ambienceLabel,sightingLabel,type Activi
 import {createWildlife} from './wildlife.ts';
 import {farmChances,farmSaveSchema,farmSpecies,rollFarmIdentity} from './farm-animals.ts';
 import type {FarmAnimal,FarmSpecies} from './farm-animals.ts';
-import {firstStepsStateSchema,learnFirstStep,learnFirstStepPart,newFirstSteps,nextFirstStep,requestsIntroduced,type FirstStep,type FirstStepPart,type FirstStepsState} from './first-steps.ts';
+import {firstStepsStateSchema,FIRST_STEPS,FIRST_STEP_PARTS,learnFirstStep,learnFirstStepPart,newFirstSteps,nextFirstStep,requestsIntroduced,type FirstStep,type FirstStepPart,type FirstStepsState} from './first-steps.ts';
 import type {Mind,Behavior} from './behavior.ts';
 export type Direction='up'|'down'|'left'|'right';
 const delta:Record<Direction,Point>={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
@@ -163,6 +164,11 @@ export class Game{
   private waste:Waste=noWaste();
   /** Whether the tide is low, for the beach finds of the exposed sand. */
   private tideLow:boolean|undefined;
+  /** Modo DEV, session only: never written into the save. */
+  private devOver:DevOverrides={};
+  private devClockFrozen=false;
+  get devOverrides():DevOverrides{return liveOverrides(this.devOver,this.day,this.hour);}
+  get devFrozenClock(){return this.devClockFrozen;}
   /** A level reached between turns, told on the next one. */
   private pendingLevel=0;
   private houses=noHouses();
@@ -307,6 +313,7 @@ export class Game{
   }
   /** Fog over parts of a map (settings.fog): each closed until enough newcomers join, then open for good. */
   fogClosed(mapId=this.mapId):FogArea[]{
+    if(this.devOverrides.fogPreview)return [];
     return (this.project.settings?.fog??[]).filter(f=>(f.map??this.project.scene.id)===mapId&&!this.fogState.revealed?.includes(f.id)&&this.visits.joined<f.joined);
   }
   /** The cell is under closed fog on the map being watched. */
@@ -1749,12 +1756,16 @@ export class Game{
     return people.length>0&&people.every(e=>{const v=this.daily!.view(e.id);return v?.asleep||v?.awake;});
   }
   get weather():Weather{
+    const over=this.devOverrides.sky;
+    if(over)return over==='cloudy'?'clear':over;
     const rules=this.project.settings?.sky?.weather,sky=rules?weatherAt(this.project.id,this.day,this.hour,rules,this.seasonOf(this.day)):'clear';
     // The rain bell turns a clear day into a rainy one.
     return sky==='clear'&&this.store?.rainDay===this.changes.day&&this.day>=(rules?.from??1)?'rain':sky;
   }
   /** Overcast and dry: the sky greys and a thin mist hangs over the view. */
   get cloudy():boolean{
+    const over=this.devOverrides.sky;
+    if(over)return over==='cloudy';
     const rules=this.project.settings?.sky?.weather;
     return !!rules&&this.weather==='clear'&&cloudyAt(this.project.id,this.day,this.hour,rules,this.seasonOf(this.day));
   }
@@ -1768,19 +1779,23 @@ export class Game{
     const rules=this.project.settings?.sky?.weather,wind=windRulesOf(this.project);
     if(!wind||!rules)return undefined;
     // The wind changes slowly: every particle and prop of the same cell in the same moment shares one lookup.
-    const key=this.day+':'+this.hour.toFixed(3),cell=Math.round(x)+','+Math.round(y);
+    const key=this.day+':'+this.hour.toFixed(3)+':'+JSON.stringify(this.devOverrides),cell=Math.round(x)+','+Math.round(y);
     if(this.windCache?.key!==key)this.windCache={key,cells:new Map()};
     const hit=this.windCache.cells.get(cell);if(hit)return hit;
     if(this.windCache.cells.size>2048)this.windCache.cells.clear();
     // A rainy-bell day is already raining: it blows like rain, not like the clear sky behind it.
     // Any other sky comes from the weather draw, eased in and out by the field itself.
     const season=this.seasonOf(this.day),drawn=weatherAt(this.project.id,this.day,this.hour,rules,season);
-    const sample=sampleWind({seed:this.project.id,rules:wind,weather:rules,season,absHour:this.day*24+this.hour,x,y,...(this.weather!==drawn?{sky:this.weather}:{})});
-    this.windCache.cells.set(cell,sample);
-    return sample;
+    const over=this.devOverrides;
+    const sample=sampleWind({seed:this.project.id,rules:wind,weather:rules,season,absHour:this.day*24+this.hour,x,y,...(over.sky?{sky:over.sky}:this.weather!==drawn?{sky:this.weather}:{})});
+    const scaled=over.wind===undefined?sample:{...sample,x:sample.x*over.wind,y:sample.y*over.wind,speed:sample.speed*over.wind,gust:sample.gust*over.wind};
+    this.windCache.cells.set(cell,scaled);
+    return scaled;
   }
   /** Heat wave today: a clear-sky layer over the summer season. Rain cancels it. */
   get heatwave():boolean{
+    const over=this.devOverrides.heat;
+    if(over!==undefined)return over;
     const cal=this.project.settings?.calendar,rules=this.project.settings?.sky?.weather;
     if(!cal?.seasons?.length||!rules||rules.heat===false||this.weather!=='clear'||this.cloudy)return false;
     const date=this.date,season=date?.season?.id;if(!date||!season)return false;
@@ -2006,8 +2021,11 @@ export class Game{
     this.discover(events);this.collectFinds(events);this.firstStepsTick(events);
     this.achieve(events);
     this.taste(events);this.learn(events);
-    if(this.clock?.enabled)this.clock.hour=advanceHour(this.clock.hour,TICK_MS,this.clock.dayLengthMs);
-    else if(!this.clock)this.routineHour=advanceHour(this.routineHour,TICK_MS,(this.project.routine??defaultRoutine).dayLengthMs);
+    /* DEV frozen clock: residents keep living, only the hour stands still. */
+    if(!this.devClockFrozen){
+      if(this.clock?.enabled)this.clock.hour=advanceHour(this.clock.hour,TICK_MS,this.clock.dayLengthMs);
+      else if(!this.clock)this.routineHour=advanceHour(this.routineHour,TICK_MS,(this.project.routine??defaultRoutine).dayLengthMs);
+    }
     const hour=this.hour;
     if(hour<this.lastHour){this.changes.day++;this.renew();this.allowances();}
     const rules=this.project.settings?.lightning,sky=this.project.settings?.sky?.weather;
@@ -2056,11 +2074,15 @@ export class Game{
     }
   }
   private dark(hour:number){return isNight(hour,this.project.settings?.sky);}
-  get fullMoon(){return fullMoon(this.changes.day);}
+  get fullMoon(){return this.devOverrides.moon??fullMoon(this.changes.day);}
   /** Tide by the game clock (0 low at midday, 1 high at night): the sea draws back and returns slowly. */
-  get tide(){return tideAtHour(this.hour);}
+  get tide(){return this.devOverrides.tide??tideAtHour(this.hour);}
+  /** DEV rainbow override; undefined lets the after-rain draw decide. */
+  get devRainbow(){return this.devOverrides.rainbow;}
   /** A rare clear night of falling stars (chuva de estrelas); only once the island has enough residents. */
   get meteorShower(){
+    const over=this.devOverrides.meteors;
+    if(over!==undefined)return over&&this.dark(this.hour);
     const rules=this.project.settings?.sky?.weather?.meteors;
     if(rules===false||this.weather!=='clear'||this.cloudy)return false;
     const residents=this.characters().filter(c=>c.id!==this.playerId).length;
@@ -4415,6 +4437,276 @@ export class Game{
     if(direction==='player'){const me=this.position,dx=me.x-at.x,dy=me.y-at.y;side=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');}
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
+  }
+  // ---- Modo DEV (session tooling; the host confirms before anything
+  // that changes the partida, and autosave is paused by default there) ----
+  /** Patch the session overrides; one duration re-arms the single expiry. */
+  devSetOverrides(patch:Partial<DevOverrides>,durationHours?:number|null){
+    this.devOver=patchOverrides(this.devOver,patch,absHour(this.day,this.hour),durationHours);
+    this.windCache=undefined;this.tideLow=undefined;
+    return this.devOverrides;
+  }
+  devClearOverrides(){this.devOver={};this.windCache=undefined;this.tideLow=undefined;}
+  /** Freeze only the clock; residents keep simulating. */
+  devFreezeClock(on:boolean){this.devClockFrozen=on;}
+  get devDayLengthMs(){return this.clock?.dayLengthMs??(this.project.routine??defaultRoutine).dayLengthMs;}
+  /** Jump the hour without simulating the hours in between. */
+  devSetHour(hour:number){
+    const h=((hour%24)+24)%24;
+    if(this.clock)this.clock.hour=h;else this.routineHour=h;
+    this.lastHour=h;this.tideLow=undefined;
+    if(this.dark(h))this.nightfall(true);
+  }
+  devMoney(currency:string,mode:'set'|'add',value:number){
+    if(!this.store)throw Error('Este jogo não tem economia.');
+    if(!this.project.economy?.currencies.some(c=>c.id===currency))
+      throw Error('Moeda desconhecida: '+currency);
+    return devMoney(this.store.money,currency,mode,value);
+  }
+  devGiveItem(item:string,count:number,side:Side='inventory'){
+    if(!this.store)throw Error('Este jogo não tem economia.');
+    if(!this.project.economy?.items.some(i=>i.id===item))
+      throw Error('Item desconhecido: '+item);
+    const n=devItems(this.store[side],item,count);
+    if(count>0)this.found('item:'+item,count);
+    return n;
+  }
+  /** Market shelf straight to full, or emptied, on every market site. */
+  devMarket(fill:boolean){
+    if(!this.store)throw Error('Este jogo não tem economia.');
+    let touched=0;
+    for(const {site,market} of this.marketSites()){
+      const shelf=(this.store.market??={})[site]??={};
+      for(const product of market.products){
+        shelf[product.item]=fill?(product.capacity??99):0;touched++;
+      }
+    }
+    return touched;
+  }
+  /** Tools: mend every worn tool, or wear them all out at once. */
+  devTools(mend:boolean){
+    let touched=0;
+    for(const c of this.characters()){
+      const wear=this.sim.wearCounts(c.id);
+      if(mend){const worn=Object.keys(wear);this.sim.mendTools(c.id,worn);touched+=worn.length;}
+      else{
+        const agent=this.sim.agentState(c.id);if(!agent)continue;
+        agent.wear??={};
+        for(const item of Object.values(this.rules.tools??{}))
+          if(agent.inventory[item]>0){agent.wear[item]=999999;touched++;}
+        this.sim.setAgent(c.id,agent);
+      }
+    }
+    return touched;
+  }
+  /** Learn every recipe and discover the whole collection book. */
+  devLearnAll(){
+    let learned=0;
+    for(const r of this.rules.pot?.recipes??[])if(this.learnRecipe(r.id))learned++;
+    for(const entry of this.collectionBook())
+      if(!entry.known){this.found(entry.key);learned++;}
+    return learned;
+  }
+  /** Advance one milestone by hand (goals ignored), or all of them. */
+  devMilestone(all=false){
+    const rules=this.milestoneRules;
+    if(!rules)throw Error('Este jogo não tem marcos.');
+    const before=this.milestones.reached;
+    this.milestones.reached=all?rules.list.length+1
+      :Math.min(rules.list.length+1,before+1);
+    if(this.milestones.reached>before)this.milestones.news=this.milestones.reached-1;
+    return this.milestones.reached;
+  }
+  /** Primeiros passos: learn them all, or start them over. */
+  devFirstSteps(learn:boolean){
+    if(learn){
+      for(const id of FIRST_STEPS)this.learnStep(id);
+      for(const part of FIRST_STEP_PARTS)this.learnPart(part);
+    }else this.firstSteps=newFirstSteps();
+    return this.firstStepHint();
+  }
+  /** Force a visitor now, choosing who when asked. */
+  devVisitor(who?:string){
+    const rules=this.project.settings?.visitors;
+    if(!rules)throw Error('Este jogo não tem visitantes.');
+    const pick=who&&this.away.includes(who)?who:this.away[0];
+    if(!pick)throw Error('Ninguém esperando para visitar.');
+    const early=rules.spots.filter(s=>s.early);
+    const spots=this.visits.joined||!early.length?rules.spots:early;
+    const asks=visitAsks(rules);
+    this.visits.now={who:pick,spot:spots[0].id,day:this.day,
+      ...(asks?visitAsk(rules,0):{})};
+    this.rebuild();
+    return this.visitor;
+  }
+  devAway(){return [...this.away].map(id=>({id,
+    name:this.names[id]??this.definition(id)?.name??id}));}
+  /** Put a bottle on the shore now, wherever the dawn would put it. */
+  devBottle(){
+    const rules=this.project.settings?.bottles;
+    if(!rules)throw Error('Este jogo não tem garrafas.');
+    if(this.bottle.at)throw Error('Já há uma garrafa na praia.');
+    const [pack,prop]=rules.prop.split(':');
+    const mapId=this.project.scene.id,{free,width}=this.freeGround(mapId,rules.on);
+    const [cell]=pickCells(this.project.id+':bottle:dev:'+this.day+':'+this.bottle.count,free,1);
+    if(cell===undefined)throw Error('Sem praia livre para a garrafa.');
+    const at={mapId,x:cell%width,y:Math.floor(cell/width)};
+    (this.changesOf(mapId).addedProps??=[]).push(
+      {id:'bottle-'+this.day+'-dev',pack,prop,x:at.x,y:at.y});
+    this.bottle.at=at;this.bottle.day=this.day;this.remap();
+    this.bottleNews.push({type:'arrived',first:!this.bottle.count});
+    return at;
+  }
+  /** Encontro: bring two residents together for a chat right now. */
+  devEncounter(a:string,b:string){
+    const cellA=this.actorCell(a),cellB=this.actorCell(b);
+    const near={x:cellA.x+1,y:cellA.y};
+    if(this.canWalk(near))this.sim.place(b,near);
+    else this.sim.place(a,{x:cellB.x+1,y:cellB.y});
+    this.face(a,'player');this.face(b,'player');
+    const fight=this.chatted(a,b,0.5,true);
+    this.daily?.express(a,'👋');this.daily?.express(b,'👋');
+    return {fight};
+  }
+  /** Real fog reveal (permanent, confirmed by the host) for one area. */
+  devRevealFog(id?:string){
+    const closed=this.fogClosed();
+    const fog=id?closed.find(f=>f.id===id):closed[0];
+    if(!fog)throw Error('Nenhuma névoa fechada neste mapa.');
+    (this.fogState.revealed??=[]).push(fog.id);
+    this.fogPending.push({id:fog.id,guest:this.playerId});
+    this.remap();
+    return fog.id;
+  }
+  devFogAreas(){return (this.project.settings?.fog??[]).map(f=>({id:f.id,
+    closed:this.fogClosed(f.map??this.project.scene.id).some(c=>c.id===f.id)}));}
+  /** Finish every unfinished build on this map, paid or not. */
+  devFinishBuilds(){
+    let done=0;
+    for(const b of this.builds)if(b.mapId===this.mapId&&!b.done){
+      b.progress=b.total;b.paid=true;b.done=true;done++;
+    }
+    if(done){this.finished=true;this.remap();}
+    return done;
+  }
+  /** Grow every planted crop to its last stage. */
+  devGrowCrops(){
+    let grown=0;
+    for(const p of this.planted){
+      const stages=this.project.economy?.items.find(i=>i.id===p.item)
+        ?.placement?.stages;
+      if(!stages||stages.length<2)continue;
+      if(p.stage<stages.length-1||p.remaining!==undefined){
+        p.stage=stages.length-1;delete p.remaining;grown++;
+      }
+    }
+    if(grown)this.remap();
+    return grown;
+  }
+  /** Renewal now: forget the waiting days and run the dawn renewal. */
+  devRenew(){
+    for(const key of Object.keys(this.taken))this.taken[key]=this.day-9999;
+    for(const f of this.felled){f.day=this.day-9999;if(f.young)f.young.day=this.day-9999;}
+    this.renew();
+    return true;
+  }
+  /** A farm animal of the chosen species, on free ground near the player. */
+  devFarmAnimal(speciesId:string){
+    const def=this.farmSpeciesOf(speciesId);
+    if(!def)throw Error('Espécie desconhecida: '+speciesId);
+    const at=this.animalSpot(def);
+    if(!at)throw Error('Sem lugar livre perto para o animal.');
+    return this.addFarmAnimal(speciesId,at);
+  }
+  devFarmSpecies(){return farmSpecies(this.project.settings?.farmAnimals)
+    .map(s=>({id:s.id,name:s.name}));}
+  /** Resident presets and adjustments. Ability choices are never reset:
+   * points and XP can grow, a chosen ability stays chosen. */
+  devResident(id:string,preset:'descansado'|'faminto'|'cansado'|'feliz'|'triste'|'rico'){
+    this.actorCell(id);
+    const needs=this.rules.needs;
+    if(needs){
+      const set=(attr:string,share:number)=>{
+        const rule=this.rules.attributes.find(a=>a.id===attr);
+        if(rule)this.sim.changeAttribute(id,attr,Math.round(rule.max*share),false);
+      };
+      if(preset==='descansado'){set(needs.energy,1);set(needs.food,1);}
+      if(preset==='faminto')set(needs.food,0.05);
+      if(preset==='cansado')set(needs.energy,0.05);
+    }
+    if(preset==='feliz'){this.sim.feel(id,'cheer',500);this.sim.bonusTrust(id,50);}
+    if(preset==='triste')this.sim.feel(id,'upset',500);
+    if(preset==='rico')this.purses[id]=(this.purses[id]??0)+500;
+    return this.sim.condition(id);
+  }
+  devResidentAdjust(id:string,what:'energia'|'comida'|'humor'|'confianca'|'bolsa'|'pontos',delta:number){
+    this.actorCell(id);
+    const needs=this.rules.needs;
+    if(what==='energia'&&needs)this.sim.changeAttribute(id,needs.energy,delta,true);
+    else if(what==='comida'&&needs)this.sim.changeAttribute(id,needs.food,delta,true);
+    else if(what==='humor')this.sim.feel(id,delta>=0?'cheer':'upset',Math.abs(delta));
+    else if(what==='confianca')this.sim.bonusTrust(id,delta);
+    else if(what==='bolsa')this.purses[id]=Math.max(0,(this.purses[id]??0)+delta);
+    else if(what==='pontos'){
+      const agent=this.sim.agentState(id);
+      if(agent){agent.train??=newTraining();
+        agent.train.points=Math.max(0,agent.train.points+delta);
+        this.sim.setAgent(id,agent);}
+    }
+    return this.sim.condition(id);
+  }
+  /** Relationship between two residents, by points and/or bond label. */
+  devRelation(a:string,b:string,points:number){
+    const key=this.pairKey(a,b);
+    const now=this.friends[key]??{points:0,day:this.day,talks:0};
+    this.friends[key]={...now,points:Math.max(-100,Math.min(100,points))};
+    return this.heartsBetween(a,b);
+  }
+  /** Force the resident's next request/present/scene to be ready now. */
+  devResidentScene(id:string,kind:'pedido'|'presente'|'conversa'){
+    this.actorCell(id);
+    const model=this.modelOf(id)?.id??id;
+    if(kind==='pedido'){
+      const list=this.project.daily?.requests?.[model]??[];
+      const q=list[0];
+      if(!q)throw Error('Este morador não tem pedidos configurados.');
+      const prize=q.reward;
+      this.sim.setState(id,'r',[q.item,q.count,prize?0:q.money??0,
+        prize?.item??'',prize?.count??0].join('|'));
+      this.daily?.express(id,'❗');
+    }else if(kind==='presente'){
+      const lists=this.project.daily?.presents;
+      const gift=(lists?.[model]??lists?.todos)?.[0];
+      if(!gift)throw Error('Este morador não tem presente configurado.');
+      this.sim.setState(id,'p',gift.item+'|'+gift.count);
+      this.daily?.express(id,'🎁 Tenho uma coisa pra você!');
+    }else{
+      this.daily?.express(id,'💬');
+    }
+    return true;
+  }
+  /** Bring a resident to a free cell beside the camera focus (the player). */
+  devBring(id:string){
+    this.actorCell(id);
+    const here=this.position;
+    for(let r=1;r<=6;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+      if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;
+      const at={x:here.x+dx,y:here.y+dy};
+      if(this.canWalk(at)&&this.sim.place(id,at))return at;
+    }
+    throw Error('Sem lugar livre perto para trazer o morador.');
+  }
+  /** What the Diagnóstico tab reads: state, save size, run log tail. */
+  devState(){
+    const save=this.save();
+    return {day:this.day,hour:this.hour,mapId:this.mapId,
+      residents:this.characters().length,weather:this.weather,
+      cloudy:this.cloudy,heatwave:this.heatwave,tide:this.tide,
+      fullMoon:this.fullMoon,meteors:this.meteorShower,
+      overrides:this.devOverrides,frozenClock:this.devClockFrozen,
+      money:{...(this.store?.money??{})},
+      saveBytes:JSON.stringify(save).length,
+      log:this.run.summary()};
   }
   save(events?:EventState):GameSave{this.stash();const gatherings=this.gatherings?.save();return {schemaVersion:1,...(gatherings?{gatherings}:{}),...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.invite?{invite:[...this.invite]}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:structuredClone(this.fogState)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp||Object.keys(this.progress.done).length?{progress:structuredClone(this.progress)}:{}),...(Object.keys(this.collection).length?{collection:structuredClone(this.collection)}:{}),...(this.project.settings?.bottles&&(this.bottle.day!==undefined||this.bottle.at||this.bottle.map)?{bottle:structuredClone(this.bottle)}:{}),...(this.project.settings?.milestones?{milestones:structuredClone(this.milestones)}:{}),...(Object.keys(this.firstSteps.learnt).length||Object.keys(this.firstSteps.parts??{}).length?{firstSteps:structuredClone(this.firstSteps)}:{}),...(this.daily&&(Object.keys(this.daily.save().produced).length||Object.keys(this.daily.save().camps).length||Object.keys(this.daily.save().coldSaid).length||this.daily.save().meetings.length)?{dailyState:this.daily.save()}:{}),...(Object.keys(this.duties).length?{tasks:structuredClone(this.duties)}:{}),...(Object.keys(this.breaks).length?{breaks:structuredClone(this.breaks)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(this.project.settings?.waste?{waste:structuredClone(this.waste)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.friends).length?{friends:structuredClone(this.friends)}:{}),...(this.sceneLog.day?{scenes:structuredClone(this.sceneLog)}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.purses).length?{purses:structuredClone(this.purses)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),...(this.heldLampSaid.size?{heldLampSaid:[...this.heldLampSaid].slice(-64)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.clearedProps).length?{clearedProps:structuredClone(this.clearedProps)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.farm.length?{farmAnimals:structuredClone(this.farm)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{residents:structuredClone(this.carried)}:{}),/* An event's clock keeps its own hour. */...(this.clock?{}:{hour:this.hour}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }

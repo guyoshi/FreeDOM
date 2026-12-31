@@ -68,7 +68,8 @@ mesmo vento. Nada aqui altera regra, recurso, receita, pesca, dano ou rotina: é
 - **Árvores**: balançam na direção do vento com o perfil `arvore` quando o vento do céu está ligado
   (`wind` do desenho); em dia limpo continuam paradas como antes, para não obrigar repintura.
 - **Pétalas e folhas**: derivam para onde o vento sopra, cada uma com sua turbulência e o balanço de
-  antes; sem campo de vento, continuam indo para a direita.
+  antes; sem campo de vento, continuam indo para a direita. As folhas saem em rajadas curtas em
+  cerca de 20% do ciclo de cada árvore, com pausa longa entre uma rajada e outra (docs/WEATHER.md).
 - **Pólen (desenhado à mão), esporos e poeira dos passos**: deslocados no sentido do vento. O pólen
   da camada GPU continua com a deriva fixa gravada na camada (seria preciso recriá-la a cada
   mudança de vento; fica para a fase de desempenho).

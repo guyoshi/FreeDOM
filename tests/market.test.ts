@@ -30,6 +30,7 @@ function make(extra:{activity?:object;blocked?:{x:number;y:number}[]}={}){
   const first=new Game(p,w.rules),save=first.save();
   save.builds=[{id:'mercado-1',building:'mercado',mapId:p.scene.id,x:10,y:5,progress:1,total:1,paid:true,done:true}];
   save.purses={a:500,b:500};
+  if(save.store)save.store.money.coins=1000; // explicit balance: new games start at 0
   return {w,g:new Game(p,w.rules,save)};
 }
 const till=(g:Game)=>g.store!.money.coins;

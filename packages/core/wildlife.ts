@@ -18,7 +18,8 @@ export const creatureSchema=z.strictObject({
   perHome:z.number().int().min(1).max(12).default(1),
   /** Scenery that bees also visit. */ visits:z.array(ref).max(64).optional(),
   /** Individual colour schemes the sheet is repainted with, pixel by pixel.
-   *  Butterflies get a varied palette by default. */
+   *  Butterflies get a varied palette by default, and about half the birds
+   *  too (the rest keep the sheet's own colours). Configured schemes win. */
   colors:z.array(z.strictObject({
     wing:z.string().regex(/^#[0-9a-fA-F]{6}$/),
     accent:z.string().regex(/^#[0-9a-fA-F]{6}$/),
@@ -55,9 +56,32 @@ export const BUTTERFLY_COLORS:readonly CritterColors[]=[
   {wing:'#84cc16',accent:'#166534',pattern:'spots'},
   {wing:'#f5f0e6',accent:'#e91e8c',pattern:'edge'},
 ] as const;
+/** Strong bird schemes, repainted into the feathers themselves: `wing` is the
+ *  body, `accent` the breast and markings — a blue bird with an orange
+ *  breast, a red one, a yellow one, turquoise, violet, pink, orange… */
+export const BIRD_COLORS:readonly CritterColors[]=[
+  {wing:'#1e6ff2',accent:'#ff7a1a',pattern:'plain'},
+  {wing:'#e8262d',accent:'#ffe9a8',pattern:'bands'},
+  {wing:'#ffc400',accent:'#0b7a43',pattern:'edge'},
+  {wing:'#0dbd6e',accent:'#ffc400',pattern:'spots'},
+  {wing:'#00b8c4',accent:'#083b8f',pattern:'gradient'},
+  {wing:'#7c3aed',accent:'#ff8fd0',pattern:'bands'},
+  {wing:'#ff4d8d',accent:'#7a1030',pattern:'spots'},
+  {wing:'#ff7a1a',accent:'#c21807',pattern:'bands'},
+  {wing:'#4f46e5',accent:'#7ee7ff',pattern:'eyes'},
+  {wing:'#059669',accent:'#ff9f1c',pattern:'plain'},
+  {wing:'#e91e8c',accent:'#fff3f8',pattern:'edge'},
+  {wing:'#0ea5a4',accent:'#facc15',pattern:'gradient'},
+] as const;
+/** Share of unconfigured birds that get a strong scheme; the rest stay as drawn. */
+export const BIRD_COLOR_SHARE=.5;
 export const creatureColors=(k:Creature):readonly CritterColors[]|undefined=>
   k.colors??(k.tints?k.tints.map(wing=>({wing,accent:'#ffffff',pattern:'plain' as const}))
-    :k.behavior==='flit'?BUTTERFLY_COLORS:undefined);
+    :k.behavior==='flit'?BUTTERFLY_COLORS:k.behavior==='bird'?BIRD_COLORS:undefined);
+/** Whether this individual is repainted: configured schemes always apply;
+ *  the default bird palette only takes about half the birds. */
+const repainted=(k:Creature,roll:number)=>
+  k.behavior!=='bird'||!!k.colors||!!k.tints||roll<BIRD_COLOR_SHARE;
 const rgbOf=(c:string)=>[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)] as const;
 /** Repaints one frame with a colour scheme, in code: the wing pixels take the
  *  scheme's colours at full strength, the art's own light and shade stays as
@@ -87,6 +111,52 @@ export function recolorCritterPixels(pixels:Uint8ClampedArray,width:number,heigh
     const shade=.45+lum*1.05;
     for(let c=0;c<3;c++){
       const base=wing[c]*(1-accentAt)+accent[c]*accentAt;
+      out[i+c]=Math.min(255,base*shade);
+    }
+  }
+  return out;
+}
+/** Repaints one bird frame with a colour scheme, in code, like the
+ *  butterflies: the body takes the scheme's colour at full strength, the
+ *  breast (front and low, the sheet faces right) and the pattern's markings
+ *  take the accent, the art's own light and shade stays as shading over
+ *  them, and the dark outline and eye stay dark. Regions follow the drawn
+ *  bird's own bounding box, so any frame size works. */
+export function recolorBirdPixels(pixels:Uint8ClampedArray,width:number,height:number,scheme:CritterColors):Uint8ClampedArray{
+  const out=new Uint8ClampedArray(pixels),body=rgbOf(scheme.wing),accent=rgbOf(scheme.accent);
+  let minX=width,minY=height,maxX=-1,maxY=-1;
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++)
+    if(pixels[(y*width+x)*4+3]){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}
+  if(maxX<0)return out;
+  const w=Math.max(1,maxX-minX),h=Math.max(1,maxY-minY),soft=(v:number)=>Math.max(0,Math.min(1,v));
+  for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++){
+    const i=(y*width+x)*4;if(pixels[i+3]===0)continue;
+    const lum=(.2126*pixels[i]+.7152*pixels[i+1]+.0722*pixels[i+2])/255;
+    // Outline and eye: near-black in the art, kept dark whatever the scheme.
+    if(lum<.16)continue;
+    const u=(x-minX)/w,v=(y-minY)/h;
+    // The breast: front (right, the sheet faces right) and low, soft-edged.
+    let accentAt=soft((u-.52)/.2)*soft((v-.42)/.2)*.95;
+    if(scheme.pattern==='bands'){
+      // Two wing bars across the back.
+      if(u<.68&&v>.18&&v<.72&&((u*2.4+v*.9)%1)<.3)accentAt=Math.max(accentAt,.9);
+    }else if(scheme.pattern==='spots'){
+      for(const [sx,sy,r] of [[.3,.35,.16],[.52,.55,.14],[.22,.62,.13],[.62,.3,.12]] as const)
+        if(Math.hypot(u-sx,v-sy)<r)accentAt=Math.max(accentAt,.92);
+    }else if(scheme.pattern==='edge'){
+      // A cap on the head and a tip on the tail.
+      if(u>.66&&v<.4)accentAt=Math.max(accentAt,.92);
+      if(u<.16)accentAt=Math.max(accentAt,.85);
+    }else if(scheme.pattern==='gradient'){
+      accentAt=Math.max(accentAt,soft((v-.25)/.75)*.8);
+    }else if(scheme.pattern==='eyes'){
+      // An eye-ring marking around where the eye sits.
+      const ring=Math.hypot(u-.78,v-.3);
+      if(ring>.1&&ring<.2)accentAt=Math.max(accentAt,.95);
+    }
+    const shade=.45+lum*1.05;
+    for(let c=0;c<3;c++){
+      const base=body[c]*(1-accentAt)+accent[c]*accentAt;
       out[i+c]=Math.min(255,base*shade);
     }
   }
@@ -155,8 +225,11 @@ export function createWildlife(){
   function place(k:Creature,home:Spot,n:number,s:WildState):Critter{
     const h=hash(home.x,home.y,salt(k.id)+n*13),centre={x:home.x+.5,y:home.y+.5},t=s.time,key=`${k.id}:${home.x},${home.y}:${n}`;
     const palette=creatureColors(k);
+    // The same bird keeps the same colours (or the same plain feathers):
+    // both rolls come only from its home.
+    const painted=palette&&repainted(k,hash(home.x+n*7,home.y+n*3,salt(k.id)+907));
     const base={kind:k.id,key,lift:0,alpha:1,size:k.size,flip:false,
-      ...(palette?{colors:palette[Math.floor(hash(home.x+n*3,home.y-n,salt(k.id)+811)*palette.length)%palette.length]}:{})};
+      ...(painted?{colors:palette[Math.floor(hash(home.x+n*3,home.y-n,salt(k.id)+811)*palette.length)%palette.length]}:{})};
     /** A step-by-step wander: go from the last stop to the next, then stay there. */
     const wander=(period:number,travel:number|((i:number)=>number),stop:(i:number)=>Spot,height:number)=>{
       const turn=t/period+h,i=Math.floor(turn),life=turn-i,from=stop(i-1),to=stop(i),span=typeof travel==='function'?travel(i):travel,
@@ -332,7 +405,7 @@ export function createWildlife(){
         const palette=creatureColors(k);
         out.push({kind:k.id,key:'burst:'+n,x:b.x+dx*age,y:b.y+dy*age,lift:up>.5?.3+age*.8:k.behavior==='hop'?Math.abs(Math.sin(age*5))*.4:0,
           frame:frame(k,true,s.time,b.seed),flip:dx<0,alpha:Math.min(1,(BURST-age)/1.2),size:k.size,
-          ...(palette?{colors:palette[Math.floor(b.seed*palette.length)%palette.length]}:{})});
+          ...(palette&&repainted(k,(b.seed*7)%1)?{colors:palette[Math.floor(b.seed*palette.length)%palette.length]}:{})});
       }
       return out.sort((a,b)=>a.y-b.y);
     },
