@@ -5,7 +5,7 @@ import type {Project,Scene} from '../core/model.ts';
 import {outlines,nestingOrder,freeEnds,curveSamples} from '../core/organic-border.ts';
 import {waterGlint,waterCaustic} from '../core/noise.ts';
 import {causticsStrength,seaRulesOf,seaLookNow} from '../core/sea.ts';
-import {isSandRef,waterDistances,wetSandAlpha,wetSandStrength,tideNow,tidePeriodMs,tideFlood} from '../core/wet-sand.ts';
+import {isSandRef,waterDistances,wetSandAlpha,wetSandStrength,tideNow,tidePeriodMs} from '../core/wet-sand.ts';
 /** One full tile of a material as a repeatable canvas, kept per source image. */
 const swatches=new Map<object,Map<string,HTMLCanvasElement>>();
 function swatch(img:CanvasImageSource,columns:number,size:number,index:number,t:number,span=1){
@@ -27,10 +27,20 @@ function traceLoops(g:CanvasRenderingContext2D,loops:Loops,t:number){
     g.closePath();
   }
 }
-/** Soft rim of a curved shape: its own texture fading out past the outline. */
+/** Soft rim of a curved shape: its own texture fading out past the outline.
+ *  Many thin steps instead of four, so two terrains meet in a long soft ramp (creator's note, 31/12/2026):
+ *  the weight at distance d from the outline follows a smooth falloff, and each stroke only adds what
+ *  the previous wider ones have not painted yet. */
 function feather(g:CanvasRenderingContext2D,fill:CanvasPattern,t:number){
   g.lineJoin='round';g.strokeStyle=fill;
-  for(const [width,alpha] of [[.44,.16],[.32,.22],[.21,.34],[.1,.55]] as const){g.globalAlpha=alpha;g.lineWidth=t*width;g.stroke();}
+  const reach=.66*t,steps=9;
+  let covered=0;
+  for(let k=steps;k>=1;k--){
+    const d=reach*k/steps,target=.95*Math.pow(1-d/reach,1.5);
+    const alpha=Math.max(0,Math.min(1,(target-covered)/(1-covered)));
+    if(alpha>.004){g.globalAlpha=alpha;g.lineWidth=d*2;g.stroke();}
+    covered=Math.max(covered,target);
+  }
   g.globalAlpha=1;
 }
 /** The curved paths of each map, composed once until they change. */
@@ -262,7 +272,7 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
        molha mais fraco. Só desenho: nenhuma regra lê isto. */
     const art=project.settings?.shoreArt,strength=wetSandStrength(art);
     if(part!=='water'&&strength>0&&!hidden.includes('terreno')&&(sea||river)&&grid.some(isSand)){
-      const dist=waterDistances(grid,W,H,waterOf),tide=tideNow(now,tidePeriodMs(art)),flood=tideFlood(tide);
+      const dist=waterDistances(grid,W,H,waterOf),tide=tideNow(now,tidePeriodMs(art));
       const mask=scratchCanvas(8,W,H),pixels=mask.x.createImageData(W,H);
       const cover=scratchCanvas(10,W,H),coverPixels=cover.x.createImageData(W,H);
       let any=false;
@@ -280,18 +290,6 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
            para a grama, só amacia a borda dentro da própria areia. */
         x.globalCompositeOperation='destination-in';x.drawImage(cover.c,0,0,w,h);
         g.drawImage(layer.c,0,0,w,h);
-      }
-      /* High tide: a crisp veil of sea water covers the lowest sand next to the water, in smooth
-         coastline shapes (not the soft cell mask above); it rises with the tide. */
-      if(flood>0){
-        const wetCells=new Set<number>();
-        for(let i=0;i<W*H;i++)if(isSand(grid[i])&&dist.sea[i]<=1.15)wetCells.add(i);
-        if(wetCells.size){
-          const loops=outlines(W,H,(x,y)=>wetCells.has(y*W+x),curved.at);
-          g.save();traceLoops(g,loops,t);
-          g.fillStyle=`rgba(72,158,204,${(.78*flood).toFixed(3)})`;g.fill();
-          g.restore();
-        }
       }
     }
   }
