@@ -68,3 +68,17 @@ completas do estado da simulação; 17.697 árvores verificadas e 70.789 posiç�
 Estes são os números de partida (OT-00). Cada etapa seguinte registra aqui o antes e o depois,
 com a mesma janela, placa e cenário. O plano e as etapas estão em
 `Projects/island-demo/docs/OTIMIZACAO.md` (repositório do jogo).
+
+### OT-01 / OT-02 · pomar — depois (31/12/2026)
+
+`Game.fruits()` deixa de pedir o pomar duas vezes por quadro (a segunda era para as trilhas de
+formiga, que agora recebem a lista pronta: `antTrails(map, visual)` com os mesmos padrões de
+antes), e `Orchard.entries` guarda as árvores com fruta por lista de objetos do mapa
+(`WeakMap`), refazendo só quando a lista muda. Medido no mesmo cenário (parado, 1080p, 10 s,
+placa real), três execuções: árvores verificadas por quadro 705 → 335/334/332; posições de
+fruta 2.820 → 1.340/1.338/1.329; cópias da simulação 28,8 → 25,2/25,2/25,3; assinatura 6.140 →
+5.810 caracteres por quadro; quadros por segundo 21,0 → 39,5/41,0/44,8 e mediana 33,3 → 16,7 ms
+nas três. A subida de FPS não é só desta mudança (entraram commits de outro trabalho entre as
+duas medições e a de partida foi uma execução só); o que se atribui a esta etapa é o trabalho
+por quadro, que caiu pela metade. Testes: `npm test` 422/422 e os testes da ilha de pomar,
+suprimento, trilhas e caminhada passando.
