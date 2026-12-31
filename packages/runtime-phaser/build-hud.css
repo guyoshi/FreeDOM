@@ -112,3 +112,11 @@ body:not([data-device=pad]) .bh :is(.pad-only,.gh-key,.gh-chip){display:none!imp
 
 .bh-card .bh-piece{width:64px;height:64px;flex:none;background-repeat:no-repeat}
 .bh-banner .bh-piece{width:40px;height:40px;flex:none;background-repeat:no-repeat}
+
+/* Menus are glass, and the build menu, who builds, the site card and the
+   placing banner are menus too: the same cream glass as the HUD windows,
+   translucent over a blurred scene. Light quality keeps the
+   translucency, drops blur. */
+.bh .bh-build,.bh .bh-assign,.bh .bh-site,.bh .bh-banner,.bh .bh-bubble{background:rgba(255,246,227,.68);backdrop-filter:blur(14px) saturate(1.25);-webkit-backdrop-filter:blur(14px) saturate(1.25);box-shadow:inset 0 1px 0 #ffffffb8,0 5px 0 rgba(43,34,80,.25)}
+.bh .bh-detail,.bh button.bh-card:not(.on),.bh button.bh-row:not(.on),.bh button.bh-tab:not(.on),.bh button.bh-x{background:rgba(255,255,255,.55)}
+.bh.gh-glass-lite .bh-build,.bh.gh-glass-lite .bh-assign,.bh.gh-glass-lite .bh-site,.bh.gh-glass-lite .bh-banner,.bh.gh-glass-lite .bh-bubble{background:rgba(255,246,227,.84);backdrop-filter:none;-webkit-backdrop-filter:none}

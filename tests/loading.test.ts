@@ -25,10 +25,17 @@ test('a starting game waits behind the loading screen in TESTAR and in the playe
   assert.match(sim,/bootToken\+\+;booting=false;bootScreen\?\.hide\(\);/);
   // The player keeps its own screen and lifts it only when the barrier lifts.
   assert.match(player,/await whenBooted\(\);screen\.finish\(\);/);
-  // The loading screen always fades in and out, never cuts.
+  // The loading screen is always entered and left through white, smoothly.
   const css=readFileSync(new URL('../packages/studio/preload.css',import.meta.url),'utf8');
-  assert.match(css,/animation:game-loading-in \.4s ease both/);
-  assert.match(css,/transition:opacity \.45s ease/);
+  assert.match(css,/animation:game-loading-in \.45s ease both/);
+  assert.match(css,/transition:opacity \.65s ease/);
+  assert.match(css,/\.game-loading-veil\{[^}]*background:#fff[^}]*transition:opacity \.6s ease[^}]*animation:game-loading-veil 1\.15s/,'white at birth, fading off the boat');
+  assert.match(css,/\.game-loading\.leaving \.game-loading-veil\{opacity:1/,'white again before the reveal');
+  const preload=readFileSync(new URL('../packages/studio/preload.ts',import.meta.url),'utf8');
+  assert.match(preload,/game-loading-veil/);
+  assert.match(preload,/root\.classList\.add\('leaving'\);[\s\S]*?root\.classList\.add\('done'\);[\s\S]*?LOADING_REVEAL_EVENT[\s\S]*?reduced\?0:WHITE_FADE_MS/,'veil to white first, reveal only then');
+  const runtime=readFileSync(new URL('../packages/runtime-phaser/loading.ts',import.meta.url),'utf8');
+  assert.match(runtime,/background:#fff;opacity:1/,'the runtime screen follows the same white rule');
   assert.match(sim,/const startWithLoading=async/,'iniciar shows the same loading screen');
   assert.match(sim,/titleScreen\?\.dispose\(\);enter\(\);draw\(\);await settle\(30\);screen\.finish\(\);/);
 });

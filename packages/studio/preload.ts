@@ -6,7 +6,7 @@
  *  game without it, or a file that fails, gets a drawn sea, island and boat
  *  and is never held outside. The FreeDOM opening screen is another screen
  *  (packages/brand/boot.ts) and does not change. */
-import {loadingMessage,loadingProgress} from '../core/loading.ts';
+import {loadingMessage,loadingProgress,LOADING_REVEAL_EVENT,WHITE_FADE_MS} from '../core/loading.ts';
 import type {Project} from '../core/model.ts';
 import {houseArtReady} from '../runtime-phaser/house-art.ts';
 import {setMediaGame,mediaUrl} from '../runtime-phaser/game-media.ts';
@@ -32,7 +32,11 @@ export function showLoading(project?:LoadingProject){
   const status=document.createElement('div');status.className='game-loading-status';
   const message=document.createElement('p');message.setAttribute('role','status');
   const percent=document.createElement('span');percent.setAttribute('aria-hidden','true');
-  status.append(message,percent);root.append(canvas,logo,status);document.body.append(root);
+  /* The white veil every loading screen is entered and left through: it
+     covers the boat at birth and fades off it, and covers it again on the
+     way out before the next scene is revealed from white. */
+  const veil=document.createElement('div');veil.className='game-loading-veil';veil.setAttribute('aria-hidden','true');
+  status.append(message,percent);root.append(canvas,logo,status,veil);document.body.append(root);
   /* Reduced motion, the player's own setting or the system's: the boat still
      travels with the progress, but nothing bobs, waves or glides. */
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches||!playerPrefs().motion;
@@ -64,8 +68,17 @@ export function showLoading(project?:LoadingProject){
     if(reduced)shown=target;
   };
   const hide=()=>{
-    if(gone)return;gone=true;root.classList.add('done');
-    setTimeout(()=>{root.hidden=true;root.remove();},500);
+    if(gone)return;gone=true;
+    /* Out through white: the veil covers the boat smoothly, only then the
+       whole screen fades and the scene behind is revealed from white. The
+       reveal event tells a waiting title its opening may begin now, not
+       hidden behind this screen. Reduced motion skips the white. */
+    root.classList.add('leaving');
+    setTimeout(()=>{
+      root.classList.add('done');
+      window.dispatchEvent(new CustomEvent(LOADING_REVEAL_EVENT));
+      setTimeout(()=>{root.hidden=true;root.remove();},reduced?60:WHITE_FADE_MS+80);
+    },reduced?0:WHITE_FADE_MS);
   };
   const finish=()=>{
     if(done||failed)return;

@@ -76,12 +76,15 @@
 /* Born from white: veil off the island, options cascade, logo last from a
    white glow. The logo's space is reserved from the start, nothing shifts. */
 .title-veil{position:absolute;inset:0;z-index:4;background:#fff;opacity:0;pointer-events:none}
-.title-screen.opening .title-veil{animation:title-veil 2.2s ease-out both}
+.title-screen.waiting .title-veil{opacity:1}
+.title-screen.waiting .title-menu{pointer-events:none}
+.title-screen.waiting .title-logo,.title-screen.waiting .title-btn{opacity:0}
+.title-screen.opening .title-veil{animation:title-veil 2.6s ease-out both}
 @keyframes title-veil{from{opacity:1}to{opacity:0}}
 .title-screen.opening .title-menu{pointer-events:none}
-.title-screen.opening .title-btn{animation:title-option .7s ease-out both;animation-delay:calc(.9s + var(--cascade,0)*.28s)}
+.title-screen.opening .title-btn{animation:title-option .7s ease-out both;animation-delay:calc(1.15s + var(--cascade,0)*.3s)}
 @keyframes title-option{from{opacity:0;transform:translateY(16px)}}
-.title-screen.opening .title-logo{animation:title-logo-glow 1.5s ease-out both;animation-delay:1.9s;transform-origin:0 50%}
+.title-screen.opening .title-logo{animation:title-logo-glow 1.6s ease-out both;animation-delay:2.5s;transform-origin:0 50%}
 @keyframes title-logo-glow{
   0%{opacity:0;transform:scale(1.07);filter:brightness(4) drop-shadow(0 0 34px #fff) drop-shadow(0 0 90px #ffffff)}
   45%{opacity:1;filter:brightness(2.1) drop-shadow(0 0 26px #fff)}
