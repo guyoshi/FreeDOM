@@ -116,7 +116,11 @@ do Phaser (`rest` no `map-stage`): ele acorda na escolha. O diorama pinta a
 ~20 fps e, numa máquina lenta, baixa a taxa em vez de engasgar; com movimento
 reduzido, segura uma imagem só. Medido em cena sintética do tamanho da ilha
 (192×192, 5.000 props, 600 objetos): ~92 ms → ~15 ms por quadro na VM de
-teste, sem mudar o visual.
+teste, sem mudar o visual. O chão segue o LOD de vista distante da
+OT-03 (`docs/PERFORMANCE.md`): recorte do título em resolução cheia,
+ilha inteira em miniatura em 1/4 (~34 MB de CPU calculados, contra o
+pico de 513 MB medido antes), aquecimento só do recorte e da primeira
+vista, em fatias de tempo.
 
 ## A tela de carregamento do barco (`settings.loading`, opcional)
 
@@ -124,8 +128,9 @@ Antes do título, o carregamento é simplificado: fundo branco, o logo
 pequeno pulsando num cantinho (canto inferior direito), sem barco, sem
 dica e sem porcentagem — a dica só aparece depois que o jogador escolhe
 começar. Com movimento reduzido, o logo fica parado. A tela do barco
-aparece ao iniciar ou continuar pelo título, ao reiniciar/carregar e ao
-pular a história de abertura — e a regra do branco vale
+aparece ao iniciar ou continuar pelo título, ao carregar uma partida e ao
+pular a história de abertura (reiniciar volta ao título, então passa pelo
+branco simples outra vez; sem título no jogo, a abertura é o barco) — e a regra do branco vale
 para toda tela de carregamento: entra e sai sempre por uma tela branca
 suave, antes e depois. A cena anterior desvanece para o branco, o barco
 surge dele; na chegada, a tela volta ao branco e só então a cena seguinte

@@ -158,10 +158,23 @@ test('before the title the loading is simplified: white, logo pulsing in a corne
   // Only the road to the title is simple: TESTAR opening with the title up
   // and the player's first screen; starting and skipping keep the boat.
   const sim=readFileSync(new URL('../packages/studio/sim-view.ts',import.meta.url),'utf8');
-  assert.match(sim,/bootScreen=showLoading\(doc\.project,\{simple:titleUp\}\);/,'antes do título, simples; reiniciar/carregar, barco');
+  assert.match(sim,/bootScreen=showLoading\(doc\.project,\{simple:titleUp\}\);/,'antes do título, simples; sem título, barco');
+  assert.match(sim,/skipTitle=true;bootAgain=true/,'continuar/carregar pula o título e cai no barco');
+  assert.equal(sim.match(/showLoading\(doc\.project\)/g)?.length,2,'iniciar e pular a história, barco com dicas');
   const player=readFileSync(new URL('../packages/studio/player.ts',import.meta.url),'utf8');
   assert.match(player,/screen=showLoading\(undefined,\{simple:true\}\);/,'player abre no branco simples');
   assert.match(player,/screen\?\?=showLoading\(w\.project,\{simple:true\}\);/);
+  // The corner logo is the title's own, with the game name and then FD as
+  // reserve — FD already pulses before the project is even known.
+  assert.match(preload,/logoSrc=next\.settings\?\.title\?\.logo/,'logo do título');
+  assert.match(preload,/next\.settings\?\.title\?\.name\|\|next\.title\|\|'FD'/,'reserva texto/FD');
+  assert.match(preload,/if\(simple&&!project\)wordmark\('FD'\);/,'FD pulsando antes do projeto chegar');
+  // A game without a title gets the boat from the same white screen.
+  assert.match(preload,/next\.settings\?\.title\?\.enabled===false\)\{simple=false;root\.classList\.remove\('simple'\);\}/,'sem título, barco');
+  // The white exit and the title waiting for the reveal are untouched.
+  assert.match(preload,/root\.classList\.add\('leaving'\);[\s\S]*?dispatchEvent\(new CustomEvent\(LOADING_REVEAL_EVENT\)\)/,'sai pelo branco e avisa a revelação');
+  const title=readFileSync(new URL('../packages/studio/title-screen.ts',import.meta.url),'utf8');
+  assert.match(title,/addEventListener\(LOADING_REVEAL_EVENT,reveal,\{once:true\}\)/,'título espera a revelação');
 });
 
 test('settings.loading is optional game art, never required',()=>{

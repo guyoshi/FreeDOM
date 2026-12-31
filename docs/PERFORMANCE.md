@@ -46,7 +46,7 @@ A contagem de trabalho vem de `packages/core/perf.ts`: o motor soma números num
 (uma soma por acontecimento) e a página publica em `window.freedomPerf()`. Nada no jogo lê
 esses números. Contadores: `draws`, `repaints`, `signatureChars`, `charactersListed`,
 `worldListings`, `worldItems`, `marksListed`, `groundPainted`, `groundKept`, `groundBytes`,
-`groundPeakBytes`, `simCopies`, `treesScanned`, `fruitSlots`, `pathCalls`, `pathCells`.
+`groundPeakBytes`, `groundLod`, `groundBytesLod0..3`, `groundAuxBytes`, `groundEvicted`, `groundFar`, `simCopies`, `treesScanned`, `fruitSlots`, `pathCalls`, `pathCells`.
 
 ### Ilha — OT-00, antes das otimizações (PC do autor)
 
@@ -127,9 +127,55 @@ Andando (`--hold ArrowRight`): 58,2 quadros por segundo, p95 16,8 ms, pior 50,1 
 O pico de 513 MB acontece **na tela de título**, que desenha a ilha inteira em miniatura: são
 ~119 pedaços guardados ao mesmo tempo (dois canvases cada). Baixar esse pico pede o LOD de
 vista distante citado na OT-03 do plano (pedaço em resolução menor quando o pixel na tela é
-menor que o do mapa) — fica como próximo passo, junto com o resto da OT-03 (orçamento
-unificado CPU/GPU, `places`/`scratch`/`swatches` limpando por mapa, aquecimento com direção
-de câmera).
+menor que o do mapa) — tratado na seção seguinte, junto com o resto da OT-03.
+
+### OT-03 · LOD de vista distante e orçamento unificado — depois (31/12/2026)
+
+Antes: `groundView` recebia a escala da vista e ignorava ao pintar. Pedaço de 16×16
+células nascia sempre em resolução cheia (tile de 48px → 768×768, ~4,72 MB de terra+água
+no CPU), mesmo desenhando a ilha inteira em miniatura. O orçamento de 56 MB não segurava:
+o despejo parava no primeiro pedaço recente (<24 desenhos) e máscaras, scratch,
+`pathLayers`, `places` e cores ficavam fora da conta. Pico medido na tela de título:
+**513 MB** (~119 pedaços, dois canvases cada).
+
+Depois:
+
+- **LOD por escala, quantizado com histerese** (`packages/core/ground-lod.ts`, puro e
+  testado): escala ≥0,75 → 1; ≥0,375 → 1/2; ≥0,1875 → 1/4; abaixo → 1/8. Trocar de
+  nível pede passar da fronteira com ~15% de folga, nos dois sentidos. O pedaço nasce
+  no tamanho do LOD (contexto escalado, nível no slot do cache, desenho esticado até o
+  tamanho do mapa); scratch e camada de caminho também nascem nesse tamanho. Vista
+  próxima continua em resolução cheia, sem mudança.
+- **Orçamento unificado com teto duro de 160 MB**: terra e água contam CPU + cópia
+  GPU (a textura que a tela guarda), máscaras só CPU (1px/célula), e entram na conta
+  scratch, `pathLayers`, swatches, cores e a vista distante. O despejo é LRU até caber,
+  protegendo só a tela atual — recente sem proteção sai igual. Troca de mapa limpa
+  `places`, scratch, camadas de caminho, swatches, cores e vista distante do mapa
+  anterior.
+- **Aquecimento contido**: só o anel em volta da vista (recorte do título, primeira
+  vista no loading), primeiro para onde a câmera vai (`warmGround` com direção), em
+  fatias de ~6 ms e só com folga no teto. Nunca a ilha inteira em resolução cheia.
+- **Vista distante enquanto o LOD não chega**: em nível 1/4 ou 1/8, os pedaços novos
+  pintam em fatias por quadro e a vista distante de 1px/célula (`drawGroundFar`) fica
+  por baixo até completar; quem pula quadro igual redesenha enquanto faltar pedaço.
+- Contadores novos em `perf.ts`: `groundLod`, `groundBytesLod0..3`, `groundAuxBytes`,
+  `groundEvicted`, `groundFar`. `groundBytes`/`groundPeakBytes` agora são a conta
+  unificada (pedaços + auxiliar), não comparáveis direto com os números CPU-only de
+  antes.
+
+Antes/depois da ilha inteira (119 pedaços, terra+água em todos — pior caso; o depois é
+**calculado**, não medido em tela):
+
+| Vista | Antes | Depois |
+|---|---:|---:|
+| Ilha inteira (~0,21 de escala) | 513 MB medidos (CPU) | LOD 1/4: ~34 MB CPU, ~68 MB unificado + ~3 MB de auxiliar |
+| Vista próxima (escala 1) | resolução cheia | igual, resolução cheia |
+| Teto | 56 MB que não segurava | 160 MB unificado, despejo LRU até caber |
+
+Teste: `tests/ground-lod.test.ts` cobre escala→LOD, histerese, bytes por nível, ilha
+inteira cabendo no teto, despejo protegendo só a tela e ordem de aquecimento com
+direção. Falta medir em tela no PC do autor (`tools/play-bench.py`, mesmo cenário da
+OT-03) para confirmar o pico novo; até lá o número do depois é conta, não medição.
 
 ### OT-02 · primeiro pedaço: ler a simulação sem copiar (31/12/2026)
 

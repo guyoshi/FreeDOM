@@ -6,7 +6,7 @@ import {outlines,nestingOrder,freeEnds,curveSamples} from '../core/organic-borde
 import {waterGlint} from '../core/noise.ts';
 import {isSandRef,waterDistances,wetSandAlpha,wetSandStrength,tideLevel,tidePeriodMs} from '../core/wet-sand.ts';
 /** One full tile of a material as a repeatable canvas, kept per source image. */
-const swatches=new WeakMap<object,Map<string,HTMLCanvasElement>>();
+const swatches=new Map<object,Map<string,HTMLCanvasElement>>();
 function swatch(img:CanvasImageSource,columns:number,size:number,index:number,t:number,span=1){
   let byKey=swatches.get(img as object);if(!byKey)swatches.set(img as object,byKey=new Map());
   const key=index+':'+t+':'+span;let tile=byKey.get(key);
@@ -36,11 +36,32 @@ function feather(g:CanvasRenderingContext2D,fill:CanvasPattern,t:number){
 const pathLayers=new Map<string,{key:string;layer:HTMLCanvasElement}>();
 /** Canvases reused every frame for the water layers. */
 const scratch:HTMLCanvasElement[]=[];
-function scratchCanvas(index:number,width:number,height:number){
+/* `k` é o LOD do pedaço: o scratch nasce no tamanho em que vai aparecer,
+   e quem pinta continua falando em pixels do mapa (a transformada traduz). */
+function scratchCanvas(index:number,width:number,height:number,k=1){
   const c=scratch[index]??=document.createElement('canvas');
-  if(c.width!==width)c.width=width;if(c.height!==height)c.height=height;
-  const x=c.getContext('2d')!;x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='source-over';x.clearRect(0,0,width,height);x.imageSmoothingEnabled=false;
+  const w=Math.max(1,Math.ceil(width*k)),h=Math.max(1,Math.ceil(height*k));
+  if(c.width!==w)c.width=w;if(c.height!==h)c.height=h;
+  const x=c.getContext('2d')!;x.setTransform(k,0,0,k,0,0);x.globalCompositeOperation='source-over';x.clearRect(0,0,width,height);x.imageSmoothingEnabled=false;
   return {c,x};
+}
+/** Bytes auxiliares do chão fora dos pedaços: scratch, camadas de caminho,
+ *  swatches e grão. CPU apenas — nenhum deles vira textura própria na tela;
+ *  quem sobe para a GPU é o pedaço já pintado. Entra no orçamento unificado
+ *  de ground-cache.ts, que antes não contava nada disto. */
+export function groundAuxBytes(){
+  let bytes=grain?grain.width*grain.height*4:0;
+  for(const c of scratch)if(c)bytes+=c.width*c.height*4;
+  for(const {layer} of pathLayers.values())bytes+=layer.width*layer.height*4;
+  for(const byKey of swatches.values())for(const tile of byKey.values())bytes+=tile.width*tile.height*4;
+  return bytes;
+}
+/** Troca de mapa: o auxiliar do mapa anterior não fica guardado. Scratch
+ *  encolhe, camada de caminho do mapa sai, swatches refazem (baratos). */
+export function forgetGroundAux(mapId?:string){
+  for(const c of scratch)if(c){c.width=0;c.height=0;}
+  for(const key of [...pathLayers.keys()])if(!mapId||key===mapId||key.startsWith(mapId+'#'))pathLayers.delete(key);
+  swatches.clear();
 }
 const isSand=isSandRef;
 let grain:HTMLCanvasElement|undefined;
@@ -53,10 +74,10 @@ function sandGrain(){
   return grain;
 }
 /** Thins what was drawn on `c` where the ground is sand, easing in over about a cell. */
-function mixIntoSand(c:CanvasRenderingContext2D,ground:readonly string[],width:number,height:number,t:number){
+function mixIntoSand(c:CanvasRenderingContext2D,ground:readonly string[],width:number,height:number,t:number,k=1){
   const mask=scratchCanvas(4,width,height),pixels=mask.x.createImageData(width,height);
   ground.forEach((ref,i)=>{if(isSand(ref))pixels.data[i*4+3]=255;});mask.x.putImageData(pixels,0,0);
-  const fade=scratchCanvas(5,width*t,height*t),x=fade.x;
+  const fade=scratchCanvas(5,width*t,height*t,k),x=fade.x;
   x.imageSmoothingEnabled=true;x.drawImage(mask.c,0,0,width*t,height*t);
   x.globalCompositeOperation='source-in';x.fillStyle=x.createPattern(sandGrain(),'repeat')!;x.fillRect(0,0,width*t,height*t);
   c.save();c.globalCompositeOperation='destination-out';c.drawImage(fade.c,0,0,width*t,height*t);c.restore();
@@ -77,8 +98,8 @@ export function seaDepth(grid:ArrayLike<string>,width:number,height:number,water
 }
 /** Red, green, blue and strength over the sea, by distance from the beach: light and clear, then darker. */
 const SHADES=[[150,228,214,150],[150,228,214,150],[116,210,212,112],[86,185,208,66],[60,150,195,24],[30,100,160,0],[18,70,130,30],[14,56,112,62],[12,48,100,88],[10,42,92,104]] as const;
-export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,imageOf:(src:string)=>CanvasImageSource|undefined,now:number,hidden:readonly string[]=[],/** Facts about the whole map, when only a piece of it is being drawn. */ whole?:{organic:boolean;order:string[];depth?:ArrayLike<number>;/** Where the piece begins on the map. */ left?:number;top?:number;/** A piece painted in two layers instead of one: only the moving water, or only what does not move (the land on top of it). */ part?:'land'|'water';/** Masks kept by a piece that paints its water again and again: they never change. */ masks?:{depth?:HTMLCanvasElement;river?:HTMLCanvasElement}}){
-  const t=s.tileSize;
+export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,imageOf:(src:string)=>CanvasImageSource|undefined,now:number,hidden:readonly string[]=[],/** Facts about the whole map, when only a piece of it is being drawn. */ whole?:{organic:boolean;order:string[];depth?:ArrayLike<number>;/** Where the piece begins on the map. */ left?:number;top?:number;/** A piece painted in two layers instead of one: only the moving water, or only what does not move (the land on top of it). */ part?:'land'|'water';/** Masks kept by a piece that paints its water again and again: they never change. */ masks?:{depth?:HTMLCanvasElement;river?:HTMLCanvasElement};/** LOD do pedaço: 1, 1/2, 1/4 ou 1/8. O contexto já vem escalado; scratch e caminho nascem nesse tamanho. */ scale?:number}){
+  const t=s.tileSize,k=whole?.scale??1;
   /** `land` leaves the water out and `water` leaves the land out: the two together are the
    *  same picture as one, but only the water has to be painted again when it moves. */
   const part=whole?.part;
@@ -152,7 +173,7 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
       const depth=whole?.depth??seaDepth(grid,W,H,isWater);
       const mask=masks('depth',c=>{const pixels=c.createImageData(W,H);
         for(let i=0;i<W*H;i++)pixels.data.set(SHADES[depth[i]??DEEP],i*4);c.putImageData(pixels,0,0);});
-      const layer=scratchCanvas(7,w,h),x=layer.x;
+      const layer=scratchCanvas(7,w,h,k),x=layer.x;
       x.imageSmoothingEnabled=true;x.drawImage(mask,0,0,w,h);
       // Only over the sea's own cells and the shore under the curves, never past the painted map.
       g.drawImage(layer.c,0,0,w,h);
@@ -170,7 +191,7 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
         for(let y=0;y<H;y++)for(let x=0;x<W;x++)pixels.data[(y*W+x)*4+3]=Math.round(strength(x,y)*255);
         c.putImageData(pixels,0,0);
       });
-      const layer=scratchCanvas(1,w,h),fill=patternOf(river,layer.x);
+      const layer=scratchCanvas(1,w,h,k),fill=patternOf(river,layer.x);
       if(fill){
         layer.x.fillStyle=fill;layer.x.fillRect(0,0,w,h);
         layer.x.globalCompositeOperation='destination-in';layer.x.imageSmoothingEnabled=true;layer.x.drawImage(mask,0,0,w,h);
@@ -195,7 +216,7 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
     }
     /** Sea foam along the coast, kept away from river water. */
     const foam=(loops:Loops)=>{
-      const layer=scratchCanvas(2,w,h),x=layer.x;x.lineJoin='round';
+      const layer=scratchCanvas(2,w,h,k),x=layer.x;x.lineJoin='round';
       traceLoops(x,loops,t);
       x.strokeStyle='#ffffff59';x.lineWidth=t*.32;x.stroke();x.strokeStyle='#ffffff';x.lineWidth=t*.13;x.stroke();
       x.globalCompositeOperation='destination-out';
@@ -231,7 +252,7 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
       }
       if(any){
         mask.x.putImageData(pixels,0,0);cover.x.putImageData(coverPixels,0,0);
-        const layer=scratchCanvas(9,w,h),x=layer.x;
+        const layer=scratchCanvas(9,w,h,k),x=layer.x;
         x.imageSmoothingEnabled=true;x.drawImage(mask.c,0,0,w,h);
         /* Recorta na areia: a suavização da máscara não vaza para a água nem
            para a grama, só amacia a borda dentro da própria areia. */
@@ -265,8 +286,8 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
       const paint=(c:CanvasRenderingContext2D,f:CanvasPattern)=>{c.save();traceLoops(c,loops,t);feather(c,f,t);c.fillStyle=f;c.fill();c.restore();};
       if(!over.some((o,i)=>o===ref&&isSand(grid[i]))){paint(g,fill);return;}
       // On the beach the path mixes with the sand instead of covering it.
-      const w=s.width*t,h=s.height*t,layer=scratchCanvas(3,w,h),own=patternOf(ref,layer.x);if(!own){paint(g,fill);return;}
-      paint(layer.x,own);mixIntoSand(layer.x,grid,s.width,s.height,t);g.drawImage(layer.c,0,0,w,h);
+      const w=s.width*t,h=s.height*t,layer=scratchCanvas(3,w,h,k),own=patternOf(ref,layer.x);if(!own){paint(g,fill);return;}
+      paint(layer.x,own);mixIntoSand(layer.x,grid,s.width,s.height,t,k);g.drawImage(layer.c,0,0,w,h);
     });
   // Bridges go over everything on the ground, painted paths and spline paths alike.
   const bridges=()=>{
@@ -289,9 +310,9 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
     return found&&image&&img?[{path,found,image,img}]:[];
   });
   if(!paths.length){bridges();return;}
-  const w=s.width*t,h=s.height*t,scale=Math.min(1,4096/w,4096/h);
+  const w=s.width*t,h=s.height*t,scale=Math.min(1,4096/w,4096/h)*k;
   const onPaint=(material:string,p:{x:number;y:number})=>{const i=Math.floor(p.y)*s.width+Math.floor(p.x);return s.overlays?.[i]===material||grid[i]===material;};
-  const key=JSON.stringify([w,h,paths.map(p=>p.path),paths.map(p=>[p.image.src.length,materialTile(p.found.material,255,now)]),paths.map(p=>[p.path.points[0],p.path.points[p.path.points.length-1]].map(e=>onPaint(p.path.material,e)))]);
+  const key=JSON.stringify([w,h,k,paths.map(p=>p.path),paths.map(p=>[p.image.src.length,materialTile(p.found.material,255,now)]),paths.map(p=>[p.path.points[0],p.path.points[p.path.points.length-1]].map(e=>onPaint(p.path.material,e)))]);
   let cached=pathLayers.get(s.id);
   if(cached?.key!==key){
     const canvas=()=>{const c=document.createElement('canvas');c.width=Math.ceil(w*scale);c.height=Math.ceil(h*scale);

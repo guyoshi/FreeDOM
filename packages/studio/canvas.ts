@@ -12,7 +12,8 @@ import type {Character,Motion} from '../core/characters.ts';
 import type {Tileset} from '../core/tileset.ts';
 import {propFrame,propBounds,propDrawBounds} from '../core/tileset-pack.ts';
 import {drawGround} from '../runtime-phaser/pack-ground.ts';
-import {groundView,drawGroundFar,warmGround} from '../runtime-phaser/ground-cache.ts';
+import {groundView,drawGroundFar,groundFarLayer,warmGround,groundPendingBusy} from '../runtime-phaser/ground-cache.ts';
+export {groundPendingBusy};
 import type {View} from '../runtime-phaser/ground-cache.ts';
 import {paintItem,forgetItems} from '../runtime-phaser/world-items.ts';
 import {perf} from '../core/perf.ts';
@@ -133,8 +134,9 @@ function bitten(food:{icon?:string;image?:string},bites:number){
 export type DrawOptions={/** The scene never changes (the title diorama): props are indexed by
  *  chunk once instead of scanned whole on every frame. */indexed?:boolean;/** The Phaser screen: what stands on the map is listed here instead of painted. */ world?:WorldDraw;/** The character the player is holding, marked on the ground. */ held?:string;/** Strength of the wind, 0 calm. Set by the game only: without it boats sit still. */ wind?:number;/** Where the sun throws the shadows. */ sun?:{dx:number;length:number;alpha:number};/** False when names, balloons and bars over heads are drawn elsewhere. */ overheads?:boolean;/** Loose pictures standing on the ground (w,h in cells; centred on x,y). */ extras?:{image:string;x:number;y:number;w:number;h:number}[];/** Residents' houses, with their choices. */ houses?:{x:number;y:number;house:import('../core/houses.ts').House;/** 0 closed, 1 half, 2 open. */door?:number}[];fruits?:ReturnType<import('../core/orchard.ts').Orchard['visuals']>;/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:{x:number;y:number;w:number;h:number;kind:'ok'|'bad'|'site';icon:string;image?:string}[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string;/** Draw only this part of the map: cells, and canvas pixels per map pixel. */ view?:View;/** Light and on-screen labels on their own canvases, stacked by the page (the GPU blends them). */ layers?:{light:HTMLCanvasElement;top:HTMLCanvasElement;ground?:HTMLCanvasElement};/** Zoomed far out: flat ground, no small scenery, no labels. */ far?:boolean;/** false: night without the pools of light. */ lamps?:boolean;/** Lamp strength 0..1 across dusk/dawn; lamps fade, never switch. */ lampLevel?:number;/** Rare faulty-lamp blink; off with reduced motion. */ lampBlink?:boolean};
 /** Paints one piece of ground around the view ahead of the camera. */
-export function warmScene(project:Project,s:Scene,view:View){
-  return warmGround(project,s,src=>{const img=imageOf({image:src});return img.complete&&img.naturalWidth?img:undefined;},performance.now(),s.hiddenLayers??[],view);
+/** `dir`: para onde a câmera está indo; o aquecimento pinta esse lado primeiro. */
+export function warmScene(project:Project,s:Scene,view:View,dir={x:0,y:0}){
+  return warmGround(project,s,src=>{const img=imageOf({image:src});return img.complete&&img.naturalWidth?img:undefined;},performance.now(),s.hiddenLayers??[],view,dir);
 }
 export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,options:DrawOptions={}):HTMLCanvasElement{
   setMediaGame(project.id);useGameItems(project.economy?.items);
@@ -190,7 +192,9 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   };
   const ground=view&&!options.far?groundView(project,s,packImage,performance.now(),s.hiddenLayers??[],view):undefined;
   if(options.far)drawGroundFar(g,project,s,packImage,s.hiddenLayers??[]);
-  else if(ground&&!split)ground.paint(g);
+  /* Vista distante com LOD ainda pintando em fatias: 1px/célula por baixo,
+     os pedaços que já chegaram por cima. */
+  else if(ground&&!split){if(ground.far)drawGroundFar(g,project,s,packImage,s.hiddenLayers??[]);ground.paint(g);}
   else if(!view)drawGround(g,project,s,packImage,performance.now(),s.hiddenLayers);
   // Flat decorations (flowers) lie on the floor, under everything that stands.
   const drawPackProp=(p:{id:string;pack:string;prop:string;x:number;y:number;dx?:number;dy?:number},alpha=1)=>{
@@ -564,10 +568,13 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     }
   }
   if(listed&&ground){
+    if(ground.far){const far=groundFarLayer(project,s,packImage,s.hiddenLayers??[]);
+      list('ground',-1,{key:'gfar',x:0,y:0,w:s.width*t,h:s.height*t,picture:far.layer,version:far.version,keep:true});}
     // Each piece: the water under it first, then the land over it — the same order as one picture.
+    // O tamanho é o do mapa (p.w/p.h): pedaço LOD nasce menor e estica até aqui.
     for(const p of ground.pieces){
-      if(p.water)list('ground',0,{key:'gw:'+p.x+','+p.y,x:p.x,y:p.y,w:p.water.width,h:p.water.height,picture:p.water,version:p.waterSerial,keep:true});
-      list('ground',0,{key:'g:'+p.x+','+p.y,x:p.x,y:p.y,w:p.layer.width,h:p.layer.height,picture:p.layer,version:p.serial,keep:true});
+      if(p.water)list('ground',0,{key:'gw:'+p.x+','+p.y,x:p.x,y:p.y,w:p.w,h:p.h,picture:p.water,version:p.waterSerial,keep:true});
+      list('ground',0,{key:'g:'+p.x+','+p.y,x:p.x,y:p.y,w:p.w,h:p.h,picture:p.layer,version:p.serial,keep:true});
     }
   }
   if(listed)forgetItems(world!);
@@ -576,6 +583,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     if(floor.dataset.sign!==sign){
       floor.width=canvas.width;floor.height=canvas.height;floor.dataset.sign=sign;
       const under=floor.getContext('2d')!;under.setTransform(floor.width/(view.w*t),0,0,floor.height/(view.h*t),-view.x*t*view.scale,-view.y*t*view.scale);under.imageSmoothingEnabled=false;
+      if(ground.far)drawGroundFar(under,project,s,packImage,s.hiddenLayers??[]);
       ground.paint(under);glow?.paint(under);
     }
   }

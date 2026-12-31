@@ -39,7 +39,7 @@
 .game-loading.simple canvas,.game-loading.simple .game-loading-veil{display:none}
 .game-loading.simple .game-loading-logo{top:auto;left:auto;right:28px;bottom:24px;transform:none;width:min(180px,34vw);transform-origin:100% 100%;animation:game-loading-pulse 1.6s ease-in-out infinite}
 .game-loading.simple .game-loading-logo img{max-height:18vh;filter:none}
-.game-loading.simple .game-loading-name{font-size:clamp(24px,4vw,44px)}
+.game-loading.simple .game-loading-name{font-size:clamp(24px,4vw,44px);white-space:normal;overflow-wrap:anywhere}
 .game-loading.simple .game-loading-status{display:none}
 .game-loading.simple.failed .game-loading-status{display:grid}
 .game-loading.simple.failed .game-loading-status p{background:none;color:#8a3b2e;text-shadow:none}

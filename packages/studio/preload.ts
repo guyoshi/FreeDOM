@@ -35,7 +35,7 @@ const ISLAND=[[508,202],[523,186],[549,181],[560,171],[601,174],[615,184],[641,1
 const GRASS=[[522,211],[533,197],[557,196],[570,185],[599,188],[614,197],[633,202],[644,216],[640,233],[650,244],[637,257],[615,262],[602,273],[577,269],[561,260],[539,260],[524,247],[509,240],[507,226]] as const;
 
 export function showLoading(project?:LoadingProject,options?:{simple?:boolean}){
-  const simple=!!options?.simple;
+  let simple=!!options?.simple;
   const root=document.createElement('div');root.className='game-loading'+(simple?' simple':'');
   const canvas=document.createElement('canvas');canvas.setAttribute('aria-hidden','true');
   const logo=document.createElement('div');logo.className='game-loading-logo';
@@ -57,17 +57,24 @@ export function showLoading(project?:LoadingProject,options?:{simple?:boolean}){
      late (the player reads its file behind the screen), like the art. */
   let tips=loadingTips(project?.settings?.loading?.tips),tip=pickLoadingTip(tips),tipAt=last;
   const picture=(src:string)=>src.startsWith('data:')?src:mediaUrl(src);
+  const wordmark=(name:string)=>{const h=document.createElement('h1');h.className='game-loading-name';
+    h.append(name,document.createElement('span'));logo.replaceChildren(h);};
+  /* Before the project is known the corner already pulses the FD reserve;
+     the game's own logo replaces it as soon as the project arrives. */
+  if(simple&&!project)wordmark('FD');
   /** The project may only be known after the screen is up (the player reads
       its file behind it), so logo and art can arrive late and just appear. */
   const applyProject=(next?:LoadingProject)=>{
     if(!next)return;
     setMediaGame(next.id);
-    const name=next.settings?.title?.name??next.title,logoSrc=next.settings?.title?.logo;
-    const wordmark=()=>{const h=document.createElement('h1');h.className='game-loading-name';
-      h.append(name,document.createElement('span'));logo.replaceChildren(h);};
-    if(logoSrc){const img=document.createElement('img');img.alt=name;img.onerror=wordmark;
+    const name=next.settings?.title?.name||next.title||'FD',logoSrc=next.settings?.title?.logo;
+    if(logoSrc){const img=document.createElement('img');img.alt=name;img.onerror=()=>wordmark(name);
       img.src=picture(logoSrc);logo.replaceChildren(img);}
-    else if(name)wordmark();
+    else wordmark(name);
+    /* A game without a title has no before-the-title: once that is known,
+       the white corner gives way to the boat with its tips, revealed from
+       the same white. */
+    if(simple&&next.settings?.title?.enabled===false){simple=false;root.classList.remove('simple');}
     /* The simplified screen is only the logo on white: no tips to draw and
        no boat art to fetch behind it. */
     if(simple)return;
