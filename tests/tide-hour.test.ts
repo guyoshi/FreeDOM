@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {tideAtHour,tideStepAtHour,TIDE_STEPS} from '../packages/core/wet-sand.ts';
+import {tideAtHour,tideStepAtHour,tideFishing,TIDE_STEPS} from '../packages/core/wet-sand.ts';
 
 test('tide by game clock: low at midday, high at night, easing both ways',()=>{
   assert.equal(tideAtHour(12),0,'low tide at midday');
@@ -17,4 +17,10 @@ test('tide by game clock: low at midday, high at night, easing both ways',()=>{
   // Steps stay inside the cache range and are 0 at the exact low tide.
   for(const h of [0,4,9,10,11,12,13,14,15,20]){const s=tideStepAtHour(h);assert.ok(s>=0&&s<TIDE_STEPS,`step ${s} at ${h}`);}
   assert.equal(tideStepAtHour(12),0);
+});
+
+test('tide fishing: high tide bites better, low tide harder, half tide neutral',()=>{
+  assert.deepEqual(tideFishing(1),{chance:.05,wait:.9});
+  assert.deepEqual(tideFishing(0),{chance:-.05,wait:1.15});
+  assert.deepEqual(tideFishing(.5),{chance:0,wait:1});
 });

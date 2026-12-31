@@ -1760,7 +1760,7 @@ export class Game{
   /** Who is under the heat-wave sun right now; shade, roof, inside and water all count as relief. */
   private refreshHeat(){
     const on=this.heatwave&&heatSunHour(this.hour,this.project.settings?.sky?.weather?.heat)&&this.map.weatherExposed!==false;
-    this.sim.heat=this.heatwave;this.sim.heatHour=this.hour;this.sim.heatExposed.clear();
+    this.sim.heat=this.heatwave;this.sim.heatHour=this.hour;this.sim.heatExposed.clear();this.sim.tide=this.tide;
     if(!on)return;
     for(const e of this.sim.entities){
       if(this.daily?.view(e.id)?.inside||this.inShallows(e)||isWater(this.map,e)||this.inShade(e))continue;

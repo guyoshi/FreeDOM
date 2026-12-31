@@ -54,6 +54,13 @@ export const tideNow=(now:number,periodMs:number)=>tideHour===undefined?tideLeve
 /** Degrau da maré para o cache: hora do jogo quando informada; senão o tempo real. */
 export const tideStepNow=(now:number,periodMs:number)=>tideHour===undefined?tideStep(now,periodMs):tideStepAtHour(tideHour);
 
+/** Pesca pela maré: na cheia os peixes chegam mais perto e mordem melhor; na baixa, mais difícil. */
+export function tideFishing(tide:number){
+  if(tide>=.75)return {chance:.05,wait:.9};
+  if(tide<=.25)return {chance:-.05,wait:1.15};
+  return {chance:0,wait:1};
+}
+
 /** Quão molhada uma célula está, de 0 (seca) ao alpha do véu marrom.
  *  `sea`/`river` são a distância em células até a água mais perto (1 é a
  *  célula colada nela); fora da areia é sempre 0, e a força desvanece em
