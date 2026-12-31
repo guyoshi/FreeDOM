@@ -87,7 +87,7 @@ export type MapStage={
 type Picture={image:Phaser.GameObjects.Image;key:string;w:number;h:number;version:string|number;source:HTMLCanvasElement;area:Area;visible:boolean};
 
 type Thing={image:Phaser.GameObjects.Sprite;texture:string;frame:string;group:string;/** Its own alpha, and where it stands on the map when the fog may hide it. */ alpha:number;foot?:readonly [number,number];/** Orange from a fire close by. */ warmth?:number;
-  /** Its depth among the bands, the y of its feet, and where its top is when it is a tree. */ depth:number;footY:number;canopy?:boolean;top?:readonly [number,number];dusk?:'body'|'canopy'|'roof';flash?:boolean;
+  /** Its depth among the bands, the y of its feet, and where its top is when it is a tree. */ depth:number;footY:number;canopy?:boolean;overFog?:boolean;top?:readonly [number,number];dusk?:'body'|'canopy'|'roof';flash?:boolean;
   /** What the sprite was last told: the list is handed over again many times a second, and
    *  setting a value that is already there is work for nothing. */
   told?:{ox:number;oy:number;x:number;y:number;w:number;h:number;angle:number;flip:boolean;depth:number;alpha:number;visible:boolean;tint:string}};
@@ -180,14 +180,15 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     // Mouse, touch, keys and controller are read by the page: the HUD on top is HTML.
     input:{keyboard:false,mouse:false,touch:false,gamepad:false},scene:MapScene});
   /** Things under the fog are not seen; while it lifts they come out with it. A tree rooted
-   *  outside the fog keeps its canopy over it where the canopy reaches in; rooted inside, it
+   *  outside the fog keeps its canopy over it where the canopy reaches in — split at the edge,
+   *  only the canopy half rises over the fog and the base stays under it; rooted inside, it
    *  is hidden like everything else. Away from the fog a tree keeps its ordinary depth, so
    *  whoever stands in front of it still draws in front. */
   const veil=(t:Thing)=>{
     const cover=t.foot&&mist?mist.cover(...t.foot):0,alpha=t.alpha*(1-cover),visible=alpha>0,told=t.told;
     if(!told){t.image.setAlpha(alpha).setVisible(visible);}
     else{if(told.alpha!==alpha){t.image.setAlpha(alpha);told.alpha=alpha;}if(told.visible!==visible){t.image.setVisible(visible);told.visible=visible;}}
-    if(t.canopy){const depth=mist&&cover<.5&&t.top&&mist.cover(...t.top)>.5?bandDepth(6.7)+t.footY:t.depth;
+    if(t.canopy){const depth=mist&&cover<.5&&(t.overFog||t.top&&mist.cover(...t.top)>.5)?bandDepth(6.7)+t.footY:t.depth;
       if(!told)t.image.setDepth(depth);else if(told.depth!==depth){t.image.setDepth(depth);told.depth=depth;}}
   };
   let veiled=0;
@@ -446,7 +447,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
           Object.assign(thing,{texture,frame:''});
         }else if(thing.texture!==texture||thing.frame!==frame){image.anims.stop();image.setTexture(texture,frame);Object.assign(thing,{texture,frame});}
         const pivot=item.pivot??[item.x,item.y];
-        thing.depth=bands[item.band]*BAND+item.depth+order*1e-5;thing.footY=item.depth;thing.canopy=item.canopy;
+        thing.depth=bands[item.band]*BAND+item.depth+order*1e-5;thing.footY=item.depth;thing.canopy=item.canopy;thing.overFog=item.overFog;
         thing.top=item.canopy?[item.x+item.w/2,item.y+item.h/4]:undefined;
         // Only what changed on the sprite since the last list is told again.
         const ox=(pivot[0]-item.x)/item.w,oy=(pivot[1]-item.y)/item.h,angle=item.angle??0,flip=!!item.flip;

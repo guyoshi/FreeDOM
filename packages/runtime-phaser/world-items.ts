@@ -16,6 +16,8 @@ export type WorldItem={key:string;band:Band;
   /** Extra dusk shading on the sprite itself: a body falls nearly to silhouette at the red peak, a tree canopy keeps a red rim on top, a roof catches the same warm rim. */ dusk?:'body'|'canopy'|'roof';
   /** Tall scenery (a tree): rooted outside closed fog, its top draws over the fog where the
    *  canopy reaches into it; rooted inside, the fog hides it like everything else. */ canopy?:boolean;
+  /** The canopy half of a tree split at the fog's edge: always over the fog, while its base
+   *  half stays under it. */ overFog?:boolean;
   /** Turned round a point of the map, in radians. */ angle?:number;pivot?:readonly [number,number];
 };
 /** What is read rather than seen, over a character or a building site. Positions in map pixels. */
