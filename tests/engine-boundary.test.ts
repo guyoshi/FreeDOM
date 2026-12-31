@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readdirSync,readFileSync,statSync} from 'node:fs';
+import {existsSync,readdirSync,readFileSync,statSync} from 'node:fs';
 import {join} from 'node:path';
 
 /** FreeDOM is the engine and the games live beside it (Projects/<id>/ on the creator's
@@ -38,4 +38,16 @@ test('a engine não depende de um jogo específico nem de caminhos deste computa
     }
   }
   assert.deepEqual(bad,[],'FreeDOM é a engine: nomes de um jogo ficam no jogo; exemplos da engine apontam para Projects/<id> ou examples/demo');
+});
+
+test('os workflows e os lotes do CI só chamam ferramentas e páginas que existem',()=>{
+  const missing:string[]=[];
+  for(const file of [...walk('.github'),...walk('tools')].filter(f=>/\.(yml|yaml|bat)$/.test(f))){
+    const text=readFileSync(file,'utf8');
+    for(const m of text.matchAll(/tools[\\/][A-Za-z0-9_./\\-]+\.(?:py|ts|mjs)/g))
+      if(!existsSync(m[0].replaceAll('\\','/')))missing.push(`${file}: ${m[0]}`);
+    if(/(?<![\w/])\.?[\/]?(effects|game|studio|projects)\.html/.test(text))
+      missing.push(`${file}: página antiga (effects/game/studio/projects.html) — hoje só existem index.html e play.html`);
+  }
+  assert.deepEqual(missing,[],'ferramenta citada no CI precisa existir; os scripts Python do navegador abrem index.html (Studio) e play.html (jogo)');
 });
