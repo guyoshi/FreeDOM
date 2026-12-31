@@ -11,6 +11,7 @@ import {drawScene,type Actor} from './canvas.ts';
 import {h} from './dom.ts';
 import {playerPrefs,applyMenuQuality} from '../runtime-phaser/prefs.ts';
 import {createCursors} from '../runtime-phaser/cursors.ts';
+import {createHeadLayer,type Head} from '../runtime-phaser/head-layer.ts';
 import {mediaUrl} from '../runtime-phaser/game-media.ts';
 import './title.css';
 
@@ -39,7 +40,11 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     button('Novo jogo',!host.hasSave,host.onNew),
     button('Opções',false,()=>{options.hidden=false;host.onOptions(options);}));
   const veil=h('div',{className:'title-veil',ariaHidden:'true'});
-  const root=h('div',{className:'title-screen',role:'dialog',ariaLabel:name},canvas,menu,options,veil);
+  /* The game's own head layer over the scene, under the menu and the veil:
+     the title chat balloon is the standard balloon, not a canvas copy. */
+  const headHost=h('div',{className:'title-heads',ariaHidden:'true'});
+  const heads=createHeadLayer(headHost,()=>{});
+  const root=h('div',{className:'title-screen',role:'dialog',ariaLabel:name},canvas,headHost,menu,options,veil);
   /* The game's own cursors from the first moment: the pointing glove over
      the scene, the open hand over the buttons — not the system arrow. */
   const cursors=createCursors(()=>undefined,paintCursors);
@@ -58,6 +63,11 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     items[(at+(e.key==='ArrowDown'?1:-1)+items.length)%items.length].focus();
   });
   const prefs=playerPrefs(),still=!prefs.motion;
+  /* Head height per agent, the same measure the game puts its balloon on. */
+  const tallOf=new Map(plan.agents.map(a=>{
+    const model=(host.project.characters??[]).find(c=>'title-'+c.id===a.id);
+    return [a.id,model?.sprite?model.sprite.frames[0].h*model.sprite.anchor.y*model.scale:plan.scene.tileSize*.6] as const;
+  }));
   let frame=0,last=0,drawn=0,gone=false,elapsed=0,interval=50;
   const draw=(now:number)=>{
     if(gone)return;
@@ -155,25 +165,24 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
       }
       g.restore();
     }
-    /* One speech bubble at a time, in canvas pixels: it rises out of the
-       speaker uncrumpling, then crumples back down before the next rises. */
-    g.setTransform(1,0,0,1,0,0);g.textAlign='center';g.textBaseline='middle';
-    for(const a of plan.agents){
-      const chat=a.chat;if(!chat||chat.speaker!==a.id||now<chat.from)continue;
-      const cx=(a.x-plan.view.x+.5)*t,cy=(a.y-plan.view.y)*t-t*.55,r=t*.34;
-      const born=Math.min(1,(now-chat.from)/340),dying=chat.speaker===chat.a?chat.swap:chat.until,
-        gone=Math.max(0,Math.min(1,(now-(dying-260))/260));
-      const ease=(n:number)=>1-Math.pow(1-n,3),open=ease(born)*(1-ease(gone));
-      if(open<=.01)continue;
-      const squashY=.08+.92*open,squashX=.35+.65*open,lift=(1-open)*r*1.15;
-      g.save();g.globalAlpha=Math.min(1,open*1.6);
-      g.translate(cx,cy+r*1.25);g.scale(squashX,squashY);g.translate(-cx,-(cy+r*1.25)-lift);
-      g.fillStyle='#fffdf4';g.strokeStyle='#2b2250';g.lineWidth=Math.max(2,t*.045);
-      g.beginPath();g.roundRect(cx-r,cy-r*.78,r*2,r*1.56,r*.7);g.fill();g.stroke();
-      g.beginPath();g.moveTo(cx-r*.28,cy+r*.72);g.lineTo(cx,cy+r*1.25);g.lineTo(cx+r*.28,cy+r*.72);g.closePath();g.fill();g.stroke();
-      g.fillStyle='#2b2250';g.font=`700 ${Math.round(t*.52)}px Nunito,system-ui`;
-      g.fillText(chat.speaker===chat.a?chat.say:chat.otherSay,cx,cy+1);
-      g.restore();
+    /* One speech balloon at a time, through the game's head layer: fed the
+       speaker's head each frame, it rises uncrumpling, crumples away when
+       the turn ends, and the neighbour's rises after the quiet beat the
+       chat timing already leaves (core/title-screen.ts). Positions map
+       canvas pixels to the screen through the same cover crop the scene
+       canvas gets, and the scale is the game's own. */
+    const rw=root.clientWidth,rh=root.clientHeight;
+    if(rw&&rh&&canvas.width&&canvas.height){
+      const k=Math.max(rw/canvas.width,rh/canvas.height),
+        ox=(rw-canvas.width*k)/2,oy=(rh-canvas.height*k)/2;
+      const list:Head[]=plan.agents.map(a=>{
+        const chat=a.chat,speaking=chat&&chat.speaker===a.id&&now>=chat.from
+          &&now<(chat.speaker===chat.a?chat.swap:chat.until)?chat:undefined;
+        const feet=oy+(a.y-plan.view.y+.5)*t*k;
+        return {id:a.id,x:ox+(a.x-plan.view.x+.5)*t*k,feet,top:feet-(tallOf.get(a.id)??t*.6)*k,cell:t*k,
+          bubble:speaking?{icons:[{icon:speaking.speaker===speaking.a?speaking.say:speaking.otherSay}]}:undefined,gains:[]};
+      });
+      heads.update(list,Math.max(.6,Math.min(rw/1280,rh/800))*playerPrefs().uiScale/100);
     }
     const cost=performance.now()-started;
     interval=cost>50?100:cost>34?66:50;

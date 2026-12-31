@@ -26,9 +26,22 @@ test('every balloon rises uncrumpling and crumples away before it goes',()=>{
   assert.match(build,/@keyframes bh-crumple/);
 
   const title=read('../packages/studio/title-screen.ts');
-  assert.match(title,/chat\.speaker!==a\.id/,'title chat shows one balloon at a time');
-  assert.match(title,/squashY/,'and it squashes open and shut like the rest');
+  assert.match(title,/chat\.speaker===a\.id/,'title chat shows one balloon at a time');
 
   for(const css of [head,ui,build])
     assert.match(css,/prefers-reduced-motion:reduce/,'reduced motion stills every balloon');
+});
+
+test('the title chat uses the standard head layer, never a hand-drawn canvas balloon',()=>{
+  const title=read('../packages/studio/title-screen.ts');
+  assert.match(title,/import \{createHeadLayer,type Head\} from '\.\.\/runtime-phaser\/head-layer\.ts'/,
+    'the same component the game puts over heads');
+  assert.match(title,/heads\.update\(list,/,'fed every frame with the speaker position and content');
+  assert.match(title,/Math\.max\(\.6,Math\.min\(rw\/1280,rh\/800\)\)\*playerPrefs\(\)\.uiScale\/100/,
+    'at the game scale for the screen');
+  assert.match(title,/bubble:speaking\?\{icons:/,'one speaker at a time, the neighbour waits');
+  assert.doesNotMatch(title,/squash|#fffdf4|chat\.from\)\/340|dying-260/,
+    'no private balloon drawing or timing left in the title canvas');
+  const css=read('../packages/studio/title.css');
+  assert.match(css,/\.title-heads\{[^}]*z-index:0/,'over the scene, under menu, veil and options');
 });
