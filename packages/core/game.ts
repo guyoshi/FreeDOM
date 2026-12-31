@@ -9,7 +9,7 @@ import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
 import {actHouse,houseCatalog,readHouses,itemOf,newHouse,noHouses,HOUSE_PATH,buyHouseItem,dropHouse} from './houses.ts';
 import type {HouseAction,Houses} from './houses.ts';
 import {wasteSchema,noWaste,distance,isHomeBin,binKey,homeBinContent,installWaste,wasteCategory,contentYield,type Waste} from './waste.ts';
-import {tideAtHour} from './wet-sand.ts';
+import {tideAtHour,waterDistances,installTideDrops} from './wet-sand.ts';
 import {campProps,visitAsk,visitAsks,visitDue,visitOver,visitsSchema} from './visit.ts';
 import type {Visitors,Visits} from './visit.ts';
 import {areaCells,beside,baseOf,solidOf,buildSchema,recyclingSchema,doorOf,missingFor,withBuilds,BUILD_RATES,BUILD_SKILL} from './construction.ts';
@@ -157,6 +157,8 @@ export class Game{
   private recycling:Recycling={};
   /** Persisted bin levels, bags carried by residents and active trips to recycling. */
   private waste:Waste=noWaste();
+  /** Whether the tide is low, for the beach finds of the exposed sand. */
+  private tideLow:boolean|undefined;
   /** A level reached between turns, told on the next one. */
   private pendingLevel=0;
   private houses=noHouses();
@@ -194,6 +196,7 @@ export class Game{
     this.project=structuredClone(project);this.run=new RunLog(project.id);
     const prepared=structuredClone(rules);
     installWaste(this.project,prepared);
+    installTideDrops(this.project);
     this.rules=withTagRules(prepared);
     this.houses=noHouses(this.houseCatalog.stock);
     // A house has its own stove: what a fire cooks can be cooked indoors.
@@ -1978,6 +1981,7 @@ export class Game{
     const rules=this.project.settings?.lightning,sky=this.project.settings?.sky?.weather;
     if(rules&&sky)stormTick(this.storm,this.weather==='storm',this.day*Math.ceil(24/weatherPeriodHours(sky))+Math.floor(hour/weatherPeriodHours(sky)),this.project.id,rules.chance);
     if(this.dark(hour)!==this.dark(this.lastHour))this.nightfall(this.dark(hour));
+    this.tidefall();
     this.lastHour=hour;
     for(const t of [...this.changes.timers]){
       if((t.remaining-=TICK_MS)>0)continue;
@@ -2062,6 +2066,36 @@ export class Game{
         cells.forEach((i,k)=>{used.add(i);(into.addedProps??=[]).push({id:'night-'+this.changes.day+'-'+n+'-'+k,pack,prop,x:i%width,y:Math.floor(i/width)});});
         changed=true;
       }
+    }
+    if(changed)this.remap();
+  }
+  /** Low-tide beach finds: salt, shells and corals appear on the exposed wet sand (close to the
+   *  water) and are washed away when the tide rises. Same idea as the night pieces, for the day. */
+  private tidefall(){
+    const rules=this.project.settings?.renewal?.tide;if(!rules)return;
+    const low=this.tide<=.05;if(this.tideLow===low)return;this.tideLow=low;
+    const c=this.changesOf(this.mapId);
+    if(!low){
+      const left=c.addedProps?.filter(p=>!p.id.startsWith('tide-'));
+      if(c.addedProps&&left&&left.length!==c.addedProps.length){c.addedProps=left;c.removed=c.removed.filter(id=>!id.startsWith('tag-p-tide-'));this.remap();}
+      return;
+    }
+    const map=this.map,width=map.width,used=new Set<number>(),index=(p:Point)=>p.y*width+p.x;
+    for(const p of [...map.packProps??[],...map.objects??[],...map.entities,...this.planted.filter(p=>p.mapId===this.mapId),...this.sim.entities])used.add(index(p));
+    for(const b of this.builds)if(b.mapId===this.mapId)for(const cell of areaCells(this.areaOf(b)))used.add(index(cell));
+    for(const cell of Object.keys(this.painted[this.mapId]??{}))used.add(Number(cell));
+    const walls=this.walls(map),grid=map.materials??[],blocked=new Set((this.project.packs??[]).flatMap(p=>p.materials.filter(m=>m.blocked).map(m=>p.id+':'+m.id)));
+    const {sea}=waterDistances(grid,width,map.height,ref=>blocked.has(ref)?'sea':undefined);
+    let changed=false;
+    for(const [n,rule] of rules.entries()){
+      const [pack,prop]=rule.prop.split(':');
+      const lying=(map.packProps??[]).filter(p=>p.pack===pack&&p.prop===prop).length,count=Math.min(rule.perTide,rule.max-lying);
+      if(count<=0)continue;
+      const free:number[]=[];
+      for(let i=0;i<width*map.height;i++)if(lies(rule.on,grid[i])&&sea[i]<=3&&!map.overlays?.[i]&&!used.has(i)&&walls.mask(i%width,Math.floor(i/width))===0)free.push(i);
+      const cells=pickCells(this.project.id+':'+this.mapId+':tide:'+this.changes.day+':'+n,free,count);if(!cells.length)continue;
+      cells.forEach((i,k)=>{used.add(i);(c.addedProps??=[]).push({id:'tide-'+this.changes.day+'-'+n+'-'+k,pack,prop,x:i%width,y:Math.floor(i/width)});});
+      changed=true;
     }
     if(changed)this.remap();
   }

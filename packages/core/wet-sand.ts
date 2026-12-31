@@ -141,3 +141,21 @@ export function shoreTideKey(project:Project,scene:Scene,now:number):number{
   if(wetSandStrength(art)<=0||!hasWetShore(project,scene))return -1;
   return tideStepNow(now,tidePeriodMs(art));
 }
+
+/** O que a maré baixa deixa na areia exposta: sal, conchas, estrela-do-mar e coral — só os que o
+ *  jogo já tem (e que já nascem na praia pelo renascimento diário, de onde vem o chão `on`).
+ *  Instalado na memória, como o lixo: não precisa regravar o JSON do jogo. */
+export function installTideDrops(project:Project):void{
+  const rules=project.settings?.renewal;
+  if(!rules||rules.tide)return;
+  const wanted:[string,number,number][]=[['ingredientes:sal',2,4],['natureza-extra:concha-partida',1,3],
+    ['natureza-extra:concha-ribada-fosca',1,3],['natureza-extra:estrela-mar-ocre',1,2],['natureza-extra:coral-marfim',1,2]];
+  const have=new Set((project.packs??[]).flatMap(p=>p.props.map(d=>p.id+':'+d.id)));
+  const drops=rules.drops??[],tide:{prop:string;on:string|string[];perTide:number;max:number}[]=[];
+  for(const [prop,perTide,max] of wanted){
+    if(!have.has(prop))continue;
+    const on=drops.find(d=>d.prop===prop)?.on;
+    if(on)tide.push({prop,on,perTide,max});
+  }
+  if(tide.length)rules.tide=tide as NonNullable<typeof rules.tide>;
+}

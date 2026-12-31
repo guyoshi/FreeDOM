@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {tideAtHour,tideStepAtHour,tideFishing,TIDE_STEPS} from '../packages/core/wet-sand.ts';
+import {tideAtHour,tideStepAtHour,tideFishing,installTideDrops,TIDE_STEPS} from '../packages/core/wet-sand.ts';
 
 test('tide by game clock: high morning and night, low in the afternoon, easing both ways',()=>{
   assert.equal(tideAtHour(6),1,'high tide in the morning');
@@ -25,4 +25,13 @@ test('tide fishing: high tide bites better, low tide harder, half tide neutral',
   assert.deepEqual(tideFishing(1),{chance:.05,wait:.9});
   assert.deepEqual(tideFishing(0),{chance:-.05,wait:1.15});
   assert.deepEqual(tideFishing(.5),{chance:0,wait:1});
+});
+
+test('low-tide beach finds install only when the game has those beach props',()=>{
+  const project:any={packs:[{id:'ingredientes',props:[{id:'sal'}]},{id:'natureza-extra',props:[{id:'concha-partida'}]}],
+    settings:{renewal:{drops:[{prop:'ingredientes:sal',on:'ilha:areia',perDay:2,max:6},{prop:'natureza-extra:concha-partida',on:'ilha:areia',perDay:1,max:4}]}}};
+  installTideDrops(project);
+  assert.deepEqual(project.settings.renewal.tide,[{prop:'ingredientes:sal',on:'ilha:areia',perTide:2,max:4},{prop:'natureza-extra:concha-partida',on:'ilha:areia',perTide:1,max:3}]);
+  installTideDrops(project);
+  assert.equal(project.settings.renewal.tide.length,2,'idempotent');
 });

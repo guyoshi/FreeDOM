@@ -30,6 +30,8 @@ export const renewalSchema=z.strictObject({
     /** Times as many under a full moon. */ fullMoon:z.number().int().min(1).max(8).optional(),/** Colour of its glow. */ glow:z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
     /** Worth money: it sparkles and the player takes it with a click. */ money:z.strictObject({currency:z.string().min(1).max(32),amount:z.number().int().min(1).max(100)}).optional(),
     /** The ones left at dawn are seen being buried by a crab. */ crab:z.boolean().optional()})).max(16).optional(),
+  /** Beach finds left on the exposed sand when the tide is low, washed away when it rises. */
+  tide:z.array(z.strictObject({prop:ref,on:ground,perTide:z.number().int().min(1).max(64),max:z.number().int().min(1).max(256)})).max(16).optional(),
   /** What a felled tree leaves behind. It, and a young tree, give way to anything built there. */
   stumps:z.array(ref).max(16).optional()
 });
