@@ -50,6 +50,7 @@ A CLI é o primeiro acesso da IA. MCP futuro apenas expõe as mesmas funções, 
 | Vento compartilhado (grama, folhas, nuvens, chuva) | docs/WIND.md, packages/core/wind.ts |
 | Fotos do mapa e miniatura do save | docs/CAPTURE.md, packages/runtime-phaser/capture-frame.ts |
 | Save: 3 ilhas, slots, autosave e IndexedDB | docs/SAVE.md, packages/studio/save-store.ts, packages/studio/save-slots.ts, packages/studio/save-screen.ts |
+| Modo DEV e começo 0/0 | docs/DEV_MODE.md, packages/core/dev-mode.ts, packages/runtime-phaser/dev-panel.ts |
 | O que o morador está fazendo | docs/ACTIVITY_LABEL.md, packages/core/activity-label.ts |
 | Diálogos e primeiro contato | docs/DIALOGUES.md, packages/core/dialogues.ts |
 | Catálogo de situações de fala e cobertura por morador | docs/DIALOGUES.md, packages/core/dialogue-catalog.ts, tools/dialogues.ts (`npm run dialogues`) |

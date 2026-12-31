@@ -78,7 +78,10 @@ export const storeSchema=z.strictObject({money:counts,inventory:counts,warehouse
   market:marketStockSchema.optional(),
   upgrades:counts.optional(),/** Week each once-a-week offer was last bought. */ weekly:counts.optional(),/** The day the rain bell brings rain. */ rainDay:z.number().int().optional()});
 export type Store=z.infer<typeof storeSchema>;
-export const newStore=(e:Economy):Store=>({money:Object.fromEntries(e.currencies.map(c=>[c.id,c.initial])),
+/** A new game starts with no money at all (0 moedas, 0 conchas): the
+ * currency `initial` in project data no longer grants a starting purse.
+ * A loaded save keeps whatever it had; only DEV adds money by hand. */
+export const newStore=(e:Economy):Store=>({money:Object.fromEntries(e.currencies.map(c=>[c.id,0])),
   inventory:{...e.inventory.start},warehouse:{...e.warehouse.start}});
 export const slotsUsed=(c:Counts)=>Object.values(c).filter(n=>n>0).length;
 /** Whether this item can go in: it already has a slot, or there is a free one. */

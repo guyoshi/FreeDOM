@@ -8,7 +8,9 @@ import {LOADING_REVEAL_EVENT} from '../core/loading.ts';
 import {skyColor} from '../core/weather.ts';
 import {windAt,windAnswer,windRulesOf} from '../core/wind.ts';
 import {sunShadow,lampFlicker} from '../core/lighting.ts';
-import {drawScene,type Actor} from './canvas.ts';
+import {drawScene,imageOf,type Actor} from './canvas.ts';
+import {createParticles} from './particles.ts';
+import {canvasPen} from '../runtime-phaser/pen.ts';
 import {h} from './dom.ts';
 import {playerPrefs,applyMenuQuality} from '../runtime-phaser/prefs.ts';
 import {createCursors} from '../runtime-phaser/cursors.ts';
@@ -85,6 +87,17 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     const model=(host.project.characters??[]).find(c=>'title-'+c.id===a.id);
     return [a.id,model?.sprite?model.sprite.frames[0].h*model.sprite.anchor.y*model.scale:plan.scene.tileSize*.6] as const;
   }));
+  /* The game's own ambient layer over the diorama: falling leaves and
+     petals, pollen, spores off the glowing mushrooms, coloured butterflies
+     and birds, bees, gulls, crabs, anthills, nests, foam and living water.
+     The title keeps its own fireflies and rain rings, so those two stay off
+     in the layer and nothing doubles. */
+  const particles=createParticles();
+  const sheetOf=(ref?:string)=>{
+    const [packId,propId]=ref?.split(':')??[],pack=host.project.packs?.find(k=>k.id===packId),
+      def=pack?.props.find(d=>d.id===propId),set=pack?.images.find(i=>i.id===def?.image);
+    return set?imageOf({image:set.src}):undefined;
+  };
   let frame=0,last=0,drawn=0,gone=false,elapsed=0,interval=50;
   const draw=(now:number)=>{
     if(gone)return;
@@ -118,6 +131,31 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
       lights:true,ambient,wind:still?undefined:.3+rain*.75,windVector:air?{x:air.x,y:air.y,speed:air.speed,lean:windAnswer(windRules,'grama',air).lean,treeLean:windAnswer(windRules,'arvore',air).lean,sway:windAnswer(windRules,'grama',air).sway}:undefined,
       lampLevel:sky.lamp,lampBlink:!still&&prefs.weather!=='reduced',
       extras:plan.boat?[plan.boat]:[],sun:sunShadow(sky.hour,rules)});
+    /* Ambient life, in map pixels under the same view transform drawScene
+       used. The showcase sea rides the compressed day: crystal by day,
+       surf in the rain, lake mist and dew at dawn, a full moon and the
+       glowing shallows at night, falling stars ringing the water. */
+    {
+      const g0=canvas.getContext('2d')!,tile=plan.scene.tileSize,
+        scale=canvas.width/(plan.view.w*tile),art=host.project.settings?.shoreArt;
+      g0.setTransform(scale,0,0,scale,-plan.view.x*tile*scale,-plan.view.y*tile*scale);
+      particles.draw(canvasPen(g0),{project:host.project,map:plan.scene,actors,
+        glows:[],dark:sky.lamp>.45,fireflies:0,rainRings:false,
+        weather:rain>.5?'rain':'clear',motion:!still,sheet:sheetOf,
+        water:{foam:sheetOf(art?.foam),ripples:sheetOf(art?.ripples),spot:sheetOf(art?.spot)},
+        afloat:plan.boat?[{x:plan.boat.x,y:plan.boat.y,w:plan.boat.w,h:plan.boat.h}]:[],
+        lampLevel:sky.lamp,dew:still?0:sky.dew,meteors:sky.meteors>.05,
+        fullMoon:sky.phase==='night',
+        sea:{crystal:sky.phase==='day'?.7:0,lakeMist:sky.phase==='dawn'?.6:0,
+          surf:rain*.5,bioluminescence:still?0:sky.bioluminescence},
+        wind:air?()=>air:undefined,
+        surfaceAt:pt=>{
+          const m=plan.scene.materials?.[Math.floor(pt.y)*plan.scene.width+Math.floor(pt.x)]??'';
+          return m.endsWith(':agua')||m.endsWith(':rio')?'agua':m.endsWith(':areia')?'areia':'grama';
+        },
+        view:plan.view},still?0:seconds);
+      g0.setTransform(1,0,0,1,0,0);g0.globalAlpha=1;
+    }
     /* Weather and night life over the scene, in canvas pixels. */
     const g=canvas.getContext('2d')!,t=plan.scene.tileSize*plan.view.scale;
     g.setTransform(1,0,0,1,0,0);
@@ -138,6 +176,32 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
       for(let i=0;i<70;i++){const x=hash(i*13+4)*W*.42,y=H*.55+hash(i*17+9)*H*.45,
         tw=.35+.65*Math.abs(Math.sin(now/700+i*1.7));
         g.fillStyle=`rgba(220,238,255,${.5*sky.stars*tw})`;g.fillRect(x,y,2,2);}
+      g.restore();
+    }
+    if(sky.rainbow>.02&&!still){
+      /* A rainbow lingering right after the title rain passes. */
+      g.save();g.globalAlpha=.5*sky.rainbow;g.lineCap='round';
+      const cx=W*.68,cy=H*1.02,r=Math.min(W,H)*.72;
+      ['#ff5a5a','#ff9a3c','#ffe24a','#5ad46a','#4aa8ff','#5f6dff','#b06cff'].forEach((color,i)=>{
+        g.strokeStyle=color;g.lineWidth=r*.035;
+        g.beginPath();g.arc(cx,cy,r-i*r*.04,Math.PI,Math.PI*2);g.stroke();});
+      g.restore();
+    }
+    if(sky.meteors>.02&&!still){
+      /* Falling stars over the night sea, each on its own beat. */
+      g.save();g.globalCompositeOperation='lighter';g.lineCap='round';
+      for(let i=0;i<5;i++){
+        const life=(elapsed/2.6+hash(i*31+7))%1;
+        if(life>.45)continue;
+        const fade=Math.sin(life/.45*Math.PI)*sky.meteors,
+          x=W*(.08+hash(i*17+3)*.6)+life*W*.16,y=H*(.06+hash(i*23+5)*.3)+life*H*.14,
+          len=t*(1.6+hash(i*7)*1.4);
+        const grad=g.createLinearGradient(x,y,x+len*.8,y-len*.6);
+        grad.addColorStop(0,`rgba(255,255,255,${.9*fade})`);
+        grad.addColorStop(1,'rgba(140,200,255,0)');
+        g.strokeStyle=grad;g.lineWidth=Math.max(1.5,t*.045);
+        g.beginPath();g.moveTo(x,y);g.lineTo(x+len*.8,y-len*.6);g.stroke();
+      }
       g.restore();
     }
     if(rain>.02&&!still){

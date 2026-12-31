@@ -238,7 +238,7 @@ devagar, ficam alguns segundos e somem. Só de dia e só ao terminar a chuva; no
 O mar e os rios ganham vida própria, sempre em cima do que já existia (água e terra continuam
 separadas no cache; as máscaras de profundidade, rio, praia e maré são as de antes; nada mexe em
 colisão, pesca, maré ou regras). Tudo é **opt-in**: `settings.sea` no projeto
-(`caustics`, `crystal`, `lakeMist`, `surf`). Sem esse bloco, o mar fica exatamente como era.
+(`caustics`, `crystal`, `lakeMist`, `surf`, `bioluminescence`). Sem esse bloco, o mar fica exatamente como era.
 Código: `packages/core/sea.ts` (números puros) e `packages/core/noise.ts` (`waterCaustic`); desenho em
 `runtime-phaser/pack-ground.ts`, `runtime-phaser/ground-cache.ts` e `studio/particles.ts`
 (`drawWater`), com a casa em `studio/canvas.ts` e a ligação em `studio/sim-view.ts`.
@@ -281,8 +281,13 @@ Código: `packages/core/sea.ts` (números puros) e `packages/core/noise.ts` (`wa
   manhã avança e se desfazem assim que o vento compartilhado passa de `liftWind` (0,35). Não sai em
   oceanos, rios, chuva, tempestade ou interior.
 - **Lua cheia:** o brilho de luar nos rios e lagos que já existia continua, e a água costeira rasa
-  ganhou ondas luminosas suaves e esparsas com luar. Mesmo calendário de sempre; nada de mar
-  bioluminescente (esse segue no planejamento).
+  ganhou ondas luminosas suaves e esparsas com luar. Mesmo calendário de sempre.
+- **Água luminescente:** em noite fechada e céu limpo, a água rasa junto à margem acende em
+  ciano/verde-água (`bioluminescenceLevel` em `core/sea.ts`, desenho em `drawWater`): manchas
+  que respiram e ondinhas luminosas esparsas, só no mar perto da areia, nunca de dia, no
+  entardecer, sob nuvem ou chuva. Faz parte do vestido do mar (`settings.sea`); desliga com
+  `bioluminescence:false` ou regula com `{strength}`. No título ela acende forte na noite do
+  ciclo (docs/TITLE.md).
 - **Chuva de estrelas:** revisada — as ondulações coloridas continuam presas às células de água e o
   vento novo não as desvia (só a inclinação da chuva e os elementos voadores seguem o vento).
 
@@ -305,6 +310,14 @@ Sempre em cima do vento compartilhado (docs/WIND.md); nada aqui cria item, recur
 - **Pétalas por espécie:** a pétala que cai de uma árvore florida usa a cor média da própria arte
   daquela espécie (`averageColour` em `studio/particles.ts`), calculada uma vez e guardada — nunca
   mais um rosa fixo para todas. Folhas e pétalas seguem o vento de antes.
+- **Natureza acompanha a velocidade, amortecida:** no rápido e no muito rápido os moradores e o
+  relógio aceleram 3,75×/10×, e a natureza vai junto pela raiz quadrada — cerca de **1,9×/3,2×**
+  (`natureSpeedFactor` em `studio/particles.ts`): borboletas, abelhas, gaivotas, passarinhos,
+  folhas, pétalas, pólen, formigas, vagalumes e água. Só o relógio visual avança mais; nenhuma
+  partícula nasce a mais, então o custo por quadro é o mesmo. A chuva cai só um pouco mais
+  rápido (até 1,5×, `rainSpeedFactor`), sem ficar mais densa. Áudio, câmera, UI, balões,
+  diálogo, loading e clarão do relâmpago não aceleram; movimento reduzido e qualidade leve
+  mantêm a natureza a 1×.
 - **Folhas em rajadas raras:** cada árvore solta folhas só em cerca de 20% do seu próprio ciclo
   (`leafBurst` em `studio/particles.ts`): uma rajada curta de duas folhas, de uns 4 a 6 segundos,
   e depois uma pausa de 14 a 22 segundos sem soltar nada. As fases diferem por árvore, então a

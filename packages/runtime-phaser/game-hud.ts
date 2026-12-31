@@ -26,6 +26,7 @@ import {keysWindow,keysState,switchTab,cancelRebind,resetKeys,rebinding} from '.
 import {KEY_ACTIONS,bindingOf} from '../core/key-bindings.ts';
 import type {MenuHost} from './game-menus.ts';
 import {playerPrefs} from './prefs.ts';
+import {mountDevPanel,type DevHost} from './dev-panel.ts';
 import {createPour,trainingColumn} from './training-view.ts';
 import type {HudTraining} from './training-view.ts';
 import {MAP_KINDS,mapView,mapWindow} from './map-window.ts';
@@ -133,6 +134,8 @@ export type HudHost={
   blocked:()=>boolean;
   /** Pause and settings; without it those screens are not offered. */
   menu?:MenuHost;
+  /** Modo DEV panel host; shown only while Configurações has it on. */
+  dev?:DevHost;
 };
 export type MarketView={name:string;currency?:string;coins:number;open:boolean;products:{item:string;price:number;cost?:number;use:string;capacity:number;stock:number;have:number}[]};
 export type RecycleView={items:{item:string;gives:{item:string;count:number}[];money?:{currency:string;amount:number};have:number;waiting:number}[];now?:string;progress:number;full:boolean};
@@ -176,6 +179,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const root=div('gh'),stage=div('gh-stage');root.append(stage);parent.append(root);
   const top=div('gh-top'),queue=div('gh-queue'),bars=div('gh-bars'),card=div('gh-card'),banner=div('gh-banner'),confirm=div('gh-confirm'),layer=div('gh-layer'),veil=div('gh-fade');
   stage.append(top,queue,card,banner,confirm,bars,layer,veil);
+  let devPanel:ReturnType<typeof mountDevPanel>|undefined,devAt=0;
+  const syncDev=()=>{
+    const want=playerPrefs().devMode&&!!host.dev;
+    if(want&&!devPanel)devPanel=mountDevPanel(stage,host.dev!);
+    else if(!want&&devPanel){devPanel.dispose();devPanel=undefined;}
+    else if(devPanel&&performance.now()-devAt>500){devAt=performance.now();devPanel.update();}
+  };
   applyColors(root,host.colors);
   const people_=host.peopleLabel??'Personagens';
   const TRADE_ICON:Record<string,keyof typeof icons>={agricultura:'sprout',coleta:'basket',lenhador:'axe',mineracao:'pick',pesca:'fish',culinaria:'pot',construir:'hammer',caminhada:'boot'};
@@ -994,6 +1004,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   /** Follows the selected character: called every drawn frame. */
   let wasBlocked=false;
   const frame=()=>{
+    syncDev();
     countMoney();
     // A dialogue starting or ending changes what the HUD shows.
     if(host.blocked()!==wasBlocked){wasBlocked=!wasBlocked;render();return;}
@@ -1201,6 +1212,6 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         signal?.addEventListener('abort',()=>{if(shop===next)close();},{once:true});
       });
     },
-    dispose(){cancelRebind();builder?.dispose();endShop();abort.abort();input.dispose();root.remove();}
+    dispose(){cancelRebind();builder?.dispose();devPanel?.dispose();endShop();abort.abort();input.dispose();root.remove();}
   };
 }

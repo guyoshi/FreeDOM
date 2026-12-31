@@ -40,9 +40,15 @@ export function titleSky(seconds:number){
  else if(t<88)hour=mix(5,6.5,82,88);
  else hour=mix(6.5,10.5,88,96);
  const lamp=lampLevel(hour),night=Math.max(0,Math.min(1,(lamp-.45)/.55));
+ const fade=(from:number,to:number)=>Math.max(0,Math.min(1,(t-from)/1.5,(to-t)/1.5));
  /* Fireflies do not follow the lamps into dusk: the shared gate only opens
-    once the compressed sunset is over and the title is truly at night. */
+    once the compressed sunset is over and the title is truly at night.
+    The showcase windows ride the same cycle: a rainbow just after the
+    title rain passes, falling stars and the glowing shallows in the deep
+    of the night, dew sparkling at dawn. */
  return {t,hour,rain,lamp,fireflies:fireflyLevel(hour)*(1-rain),stars:night*(1-rain),
+   rainbow:fade(32.5,39),meteors:fade(66,80)*night,bioluminescence:fade(62,82)*(1-rain),
+   dew:fade(82,93),
    phase:t<14?'day':t<32?'rain':t<62?'sunset':t<82?'night':'dawn'} as const;
 }
 
@@ -175,6 +181,26 @@ export function titlePlan(project:Project,rand:()=>number=Math.random):TitlePlan
       ||Number(/lamp|lanterna|poste|lumin/.test(b.def.id))-Number(/lamp|lanterna|poste|lumin/.test(a.def.id)))[0];
   const extraProps=borrowed?lampSpots.slice(0,3-litInView.length).map((p,i)=>({id:'title-lamp-'+i,pack:borrowed.pack,prop:borrowed.def.id,x:p.x,y:p.y})):[];
   const lamps=litInView.length+extraProps.length>=2?[]:lampSpots;
+  /* Glowing mushrooms: if the crop has no spore prop of its own, borrow up
+     to two from the project for the grass on the right, clear of the cast
+     and the lamps — only in the clone, never on the real map. Their spores
+     and night halo are the particle layer's own (settings.particles). */
+  const sporeRefs=new Set((project.settings?.particles??[]).filter(r=>r.kind==='spores').flatMap(r=>r.props));
+  const sporeInView=(scene.packProps??[]).filter(p=>p.x>=view.x&&p.x<view.x+view.w&&p.y>=view.y&&p.y<view.y+view.h
+    &&(sporeRefs.has(p.pack+':'+p.prop)||sporeRefs.has(p.pack+':*')));
+  const sporeCandidates=packs.flatMap(k=>k.props.map(d=>({pack:k.id,def:d})))
+    .filter(({pack,def})=>sporeRefs.has(pack+':'+def.id)||sporeRefs.has(pack+':*'));
+  const sporeDef=sporeInView.length>=2?undefined
+    :sporeCandidates.filter(({def})=>/cogumelo|mushroom|fungo/.test(def.id))
+      .sort((a,b)=>Number(!!b.def.glow)-Number(!!a.def.glow))[0]??sporeCandidates[0];
+  const mushroomSpots:{x:number;y:number}[]=[];
+  if(sporeDef)for(const p of spots){
+    if(mushroomSpots.length>=2-sporeInView.length)break;
+    if(p.x<view.x+view.w*.5||p.y<view.y+2||p.y>view.y+view.h-2)continue;
+    if(agents.some(a=>Math.hypot(a.x-p.x,a.y-p.y)<2))continue;
+    if([...lampSpots,...mushroomSpots].every(q=>Math.hypot(q.x-p.x,q.y-p.y)>=5))mushroomSpots.push(p);
+  }
+  if(sporeDef)extraProps.push(...mushroomSpots.map((p,i)=>({id:'title-mushroom-'+i,pack:sporeDef.pack,prop:sporeDef.def.id,x:p.x,y:p.y})));
   /* The clone carries the cast as entities so the shared drawing finds their
      models; the real scene is never written to. */
   const clone:Scene={...scene,packProps:[...(scene.packProps??[]),...extraProps],

@@ -46,6 +46,21 @@ de luminária ganha postes desenhados só no título. Com "Tremor e flashes"
 desligado nas opções, a cena fica parada numa tarde calma; clima reduzido
 deixa a chuva bem mais fraca.
 
+O bonito do jogo mora no título também: a mesma camada ambiente do jogo
+(`createParticles`) roda sobre o diorama — folhas em rajadas e pétalas por
+espécie, pólen, esporos, borboletas coloridas, passarinhos, abelhas nas
+flores, gaivota sobre o mar, caranguejos na areia, formigueiros, ninhos,
+espuma, reflexos e bolhas na água, brasas de fogueira e névoa de cachoeira
+quando estão no recorte. Vagalume e anel de chuva não duplicam: os do
+título continuam e os da camada ficam desligados nesses dois. As janelas do
+ciclo (`titleSky`) mostram o resto na hora certa: **arco-íris** logo depois
+que a chuva do título passa, **estrelas cadentes** e **água luminescente**
+na beira da praia no fundo da noite (com as ondinhas coloridas na água),
+mar cristalino de dia, ressaca na chuva, lua cheia à noite e **orvalho**
+cintilando no amanhecer. Se o recorte não tiver cogumelo brilhante (prop de
+esporos), o título empresta até dois do projeto para a grama da direita,
+longe do logo e do menu, só no clone — o mapa de verdade não muda.
+
 ## Os botões
 
 - **Continuar**: só aceso com save guardado, com o nome da ilha e o dia/hora

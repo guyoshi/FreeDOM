@@ -30,16 +30,18 @@ test('gathered things stay in the bag; recipes use the bag and the shared stock'
 });
 test('selling takes the items and pays the first currency',()=>{
   const e={...economy,items:[{id:'berry',name:'Fruta',icon:'🫐',category:'crop' as const,price:3}]};
-  const next=sell(newStore(e),e,'warehouse','berry',4);
+  // A new game starts 0/0; this sale starts from an explicit balance.
+  const next=sell({...newStore(e),money:{coins:5}},e,'warehouse','berry',4);
   assert.equal(next.money.coins,17);assert.equal(next.warehouse.berry,6);
   assert.throws(()=>sell(newStore(e),e,'warehouse','wood',1));
 });
 test('buying pays, respects money and slots, and only uses catalogued items',()=>{
   const e={...economy,items:[{id:'bread',name:'Pão',icon:'🍞',category:'crafted' as const}]},offer={item:'bread',name:'Pão',price:2,count:3};
-  const next=buy(newStore(e),e,'coins',offer);
+  const funded={...newStore(e),money:{coins:5}};
+  const next=buy(funded,e,'coins',offer);
   assert.equal(next.money.coins,3);assert.equal(next.inventory.bread,3);
-  assert.throws(()=>buy(newStore(e),e,'coins',{...offer,price:6}),/insuficiente/);
-  assert.throws(()=>buy({...newStore(e),inventory:{a:1,b:1}},e,'coins',offer),/cheio/);
+  assert.throws(()=>buy(funded,e,'coins',{...offer,price:6}),/insuficiente/);
+  assert.throws(()=>buy({...funded,inventory:{a:1,b:1}},e,'coins',offer),/cheio/);
   assert.equal(sellsFrom(e,{title:'x',currency:'coins',offers:[offer]}),true);
   assert.equal(sellsFrom(e,{title:'x',currency:'moeda',offers:[offer]}),false);
 });

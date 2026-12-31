@@ -15,10 +15,13 @@ export type SeaRules={
   lakeMist?:false|{chance?:number;liftWind?:number};
   /** Storm surf: extra foam, spray and stronger waves when the sky is rough. */
   surf?:false|{strength?:number};
+  /** Bioluminescent shallows on a clear closed night: cyan living light along
+   *  the shore. Part of the sea dressing unless turned off with `false`. */
+  bioluminescence?:false|true|{strength?:number};
 };
 /** Approved, conservative defaults. Crystal: about one day in eight from the second day. Lake
  *  mist: about one calm morning in two. Surf full in a storm. */
-export const SEA_DEFAULTS={crystal:{chance:12,from:2},lakeMist:{chance:45,liftWind:.35},surf:{strength:1},caustics:{strength:1}} as const;
+export const SEA_DEFAULTS={crystal:{chance:12,from:2},lakeMist:{chance:45,liftWind:.35},surf:{strength:1},caustics:{strength:1},bioluminescence:{strength:1}} as const;
 /** The project's sea rules, or undefined when the game has not opted in. */
 export function seaRulesOf(project:{settings?:{sea?:unknown}}):SeaRules|undefined{
   const sea=project.settings?.sea;return sea&&typeof sea==='object'?sea as SeaRules:undefined;
@@ -72,6 +75,16 @@ export function surfTarget(sky:string,rules:SeaRules|undefined){
 export function causticsStrength(rules:SeaRules|undefined){
   const c=rules?.caustics;if(!c)return 0;
   return c===true?SEA_DEFAULTS.caustics.strength:clamp01(c.strength??SEA_DEFAULTS.caustics.strength);
+}
+/** How strongly the shallows glow right now, 0..1: only on a clear closed
+ *  night (the caller passes the shared night gate, 0 at dusk to 1 at full
+ *  night), never under rain or cloud. A project that opted into the sea
+ *  dressing gets it unless it said `bioluminescence:false`. */
+export function bioluminescenceLevel(options:{rules:SeaRules|undefined;night:number;sky:string}){
+  const {rules,night,sky}=options,r=rules?.bioluminescence;
+  if(!rules||r===false||sky!=='clear')return 0;
+  const strength=r===true||r===undefined?SEA_DEFAULTS.bioluminescence.strength:clamp01(r.strength??1);
+  return clamp01(night)*strength;
 }
 /** How clear the sea is right now, shared with the ground painter the same way the tide hour is:
  *  the game sets it once per frame from the hour, the sky and the day's draw. */

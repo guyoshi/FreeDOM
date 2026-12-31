@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seaRulesOf,SEA_DEFAULTS,crystalDay,crystalLook,lakeMistDay,lakeMistLevel,surfTarget,causticsStrength,setSeaLook,seaLookNow} from '../packages/core/sea.ts';
+import {seaRulesOf,SEA_DEFAULTS,crystalDay,crystalLook,lakeMistDay,lakeMistLevel,surfTarget,causticsStrength,bioluminescenceLevel,setSeaLook,seaLookNow} from '../packages/core/sea.ts';
 import {waterCaustic} from '../packages/core/noise.ts';
 
 const on={caustics:true,crystal:{},lakeMist:{},surf:{}};
@@ -82,4 +82,15 @@ test('caustics are sparse, bounded and drift with the water beat',()=>{
   assert.ok(lit/total<.35,'most of the shallows stay plain: '+lit+'/'+total);
   assert.ok(lit>0,'some cells catch the light');
   assert.ok(moved>total*.1,'the pattern drifts');
+});
+
+test('the shallows glow only on a clear closed night, unless turned off',()=>{
+  assert.equal(bioluminescenceLevel({rules:undefined,night:1,sky:'clear'}),0,'no sea dressing, no glow');
+  assert.equal(bioluminescenceLevel({rules:{},night:1,sky:'clear'}),1,'sea dressing on, full night');
+  assert.equal(bioluminescenceLevel({rules:{bioluminescence:false},night:1,sky:'clear'}),0,'turned off');
+  assert.equal(bioluminescenceLevel({rules:{bioluminescence:{strength:.4}},night:1,sky:'clear'}),.4);
+  assert.equal(bioluminescenceLevel({rules:{},night:0,sky:'clear'}),0,'not at dusk');
+  assert.equal(bioluminescenceLevel({rules:{},night:1,sky:'rain'}),0,'not in the rain');
+  assert.equal(bioluminescenceLevel({rules:{},night:1,sky:'cloudy'}),0,'not under cloud');
+  assert.ok(bioluminescenceLevel({rules:{},night:.5,sky:'clear'})===.5,'fades with the night gate');
 });

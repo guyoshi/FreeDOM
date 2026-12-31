@@ -253,3 +253,40 @@ test('the title is born from white: veil, options, logo last',()=>{
   assert.match(css,/\.title-screen\.leaving \.title-veil\{opacity:1/,'continuar leaves through white too');
   assert.match(ts,/prefers-reduced-motion/);
 });
+
+test('the title showcase windows ride the cycle: rainbow, stars, glowing shallows, dew',()=>{
+  assert.ok(titleSky(35).rainbow>.9,'rainbow right after the rain passes');
+  assert.equal(titleSky(20).rainbow,0,'no rainbow in the rain itself');
+  assert.equal(titleSky(50).rainbow,0,'gone by the red peak');
+  assert.ok(titleSky(72).meteors>.9,'falling stars in the deep of the night');
+  assert.equal(titleSky(10).meteors,0,'no falling stars by day');
+  assert.ok(titleSky(72).bioluminescence>.9,'the shallows glow on the closed night');
+  assert.equal(titleSky(50).bioluminescence,0,'not during the sunset');
+  assert.equal(titleSky(22).bioluminescence,0,'not in the rain');
+  assert.ok(titleSky(87).dew>.9,'dew sparkling at dawn');
+  assert.equal(titleSky(10).dew,0,'no dew at midday');
+  const ts=readFileSync(new URL('../packages/studio/title-screen.ts',import.meta.url),'utf8');
+  assert.match(ts,/createParticles\(\)/,'the title runs the game ambient layer');
+  assert.match(ts,/fireflies:0,rainRings:false/,'title fireflies and rain rings never double');
+  assert.match(ts,/bioluminescence:still\?0:sky\.bioluminescence/,'glowing shallows on the title night');
+});
+
+test('the title borrows glowing mushrooms only when the crop has none',()=>{
+  const p=project();
+  p.settings={...p.settings,particles:[{kind:'spores',props:['ilha:cogumelo-azul']}]} as never;
+  p.packs=[{id:'ilha',tileSize:48,images:[{id:'img',src:'x'}],
+    props:[{id:'cogumelo-azul',image:'img',x:0,y:0,w:1,h:1,glow:1.2,glowColor:'#8ff5e0'}]}] as never;
+  const plan=titlePlan(p,seeded());
+  const borrowed=(plan.scene.packProps??[]).filter(q=>q.id.startsWith('title-mushroom-'));
+  assert.ok(borrowed.length>=1&&borrowed.length<=2,'borrowed for the clone: '+borrowed.length);
+  assert.ok(borrowed.every(q=>q.x>=plan.view.x+plan.view.w*.5),'on the grass to the right, clear of the menu');
+  assert.equal(p.scene.packProps,undefined,'the real map is never written to');
+  /* A crop that already has two keeps its own and borrows none. */
+  const own=project();
+  own.settings=p.settings;own.packs=p.packs;
+  own.scene.packProps=Array.from({length:60},(_,i)=>({id:'m'+i,pack:'ilha',prop:'cogumelo-azul',
+    x:6+(i%10)*3,y:3+Math.floor(i/10)*4})) as never;
+  const plan2=titlePlan(own,seeded());
+  assert.equal((plan2.scene.packProps??[]).filter(q=>q.id.startsWith('title-mushroom-')).length,0,
+    'no borrowing when the crop already glows');
+});

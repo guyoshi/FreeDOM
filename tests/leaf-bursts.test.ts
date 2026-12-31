@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {LEAF_BURST_SHARE,leafBurst} from '../packages/studio/particles.ts';
+import {LEAF_BURST_SHARE,leafBurst,natureSpeedFactor,rainSpeedFactor} from '../packages/studio/particles.ts';
 
 test('only about 20% of trees shed leaves at any moment',()=>{
   assert.equal(LEAF_BURST_SHARE,.2);
@@ -23,4 +23,16 @@ test('a tree sheds in a short burst, then really pauses',()=>{
     assert.ok(longestPause/10>=13,`${x},${y}: pause ${longestPause/10}s`);
   }
   assert.equal(leafBurst(7,9,12.3),leafBurst(7,9,12.3),'same tree, same moment, same answer');
+});
+
+test('nature follows the game speed, damped, and rain only a little',()=>{
+  assert.equal(natureSpeedFactor(300),1,'normal speed, nature as before');
+  assert.ok(Math.abs(natureSpeedFactor(80)-1.94)<.05,'fast about 1.9x: '+natureSpeedFactor(80));
+  assert.ok(Math.abs(natureSpeedFactor(30)-3.16)<.05,'very fast about 3.2x: '+natureSpeedFactor(30));
+  assert.equal(natureSpeedFactor(10),3.2,'turbo is capped, never frenetic');
+  assert.equal(natureSpeedFactor(1200),.5,'the DEV slow speed slows nature too');
+  assert.equal(natureSpeedFactor(30,true),1,'reduced motion and light quality stay calm');
+  assert.equal(rainSpeedFactor(300),1);
+  assert.ok(rainSpeedFactor(30)>1.4&&rainSpeedFactor(30)<=1.5,'rain falls a little faster, never denser');
+  assert.equal(rainSpeedFactor(30,true),1);
 });

@@ -3,7 +3,7 @@
  *  so the scene underneath is not repainted for them. Which scenery gives off what is project data.
  *  Nearly everything is a function of time and place; only the dust remembers anything. */
 import {propBounds,propDrawBounds} from '../core/tileset-pack.ts';
-import {createWildlife,recolorCritterPixels} from '../core/wildlife.ts';
+import {createWildlife,recolorBirdPixels,recolorCritterPixels} from '../core/wildlife.ts';
 import {farmFrame,farmPalette,recolorFarmPixels} from '../core/farm-animals.ts';
 import type {FarmAnimal,FarmSpecies} from '../core/farm-animals.ts';
 import {outlines} from '../core/organic-border.ts';
@@ -40,7 +40,9 @@ export type AirState={
   /** The sea's living look (docs/WEATHER.md, Fase C): crystal 0..1 (exceptionally clear sea), lakeMist
    *  0..1 (morning mist on the lakes), surf 0..1 (storm surf, the target: it eases here). Absent: the sea
    *  keeps exactly its old look. */
-  sea?:{crystal:number;lakeMist:number;surf:number};
+  sea?:{crystal:number;lakeMist:number;surf:number;/** Living cyan light in the shallows, 0..1 (clear closed night). */bioluminescence?:number};
+  /** False where the caller already draws its own rain rings (the title). */
+  rainRings?:boolean;
   water?:{foam?:Strip;ripples?:Strip;spot?:Strip};
   /** Where the fish are today, and which of them have rings on the water, how strong (0 to 1). */ spots?:readonly {x:number;y:number}[];rippling?:readonly {x:number;y:number}[];spotRipples?:number;
   /** Sheet of an animal named in the settings. */ sheet?:(ref:string)=>Strip|undefined;
@@ -48,14 +50,31 @@ export type AirState={
   /** The Phaser screen: animals are listed here, to stand among the things, instead of painted. */ critters?:WorldItem[];
   farmAnimals?:readonly (FarmAnimal&{speciesDef:FarmSpecies})[];
   farmOnly?:boolean;
+  /** Reduced motion: falling leaves stay off. Absent means motion is on. */
+  motion?:boolean;
   /** Visible part, in cells, and canvas pixels per map pixel (used by the 2D view). */ view:{x:number;y:number;w:number;h:number;scale:number};
 };
+/** How fast ambient nature runs for a simulation tick interval, damped by
+ *  the square root of the simulation speed: normal 1x, fast (80 ms) about
+ *  1.9x, very fast (30 ms) about 3.2x. Only the visual clock advances more;
+ *  no extra particle is born, so the frame costs the same. Reduced motion
+ *  and light quality keep 1x. */
+export function natureSpeedFactor(tickMs:number,calm=false){
+  if(calm||!(tickMs>0))return 1;
+  return Math.max(.5,Math.min(3.2,Math.sqrt(300/tickMs)));
+}
+/** Rain falls only a little faster with the game speed, and never denser. */
+export function rainSpeedFactor(tickMs:number,calm=false){
+  return Math.min(1.5,1+(natureSpeedFactor(tickMs,calm)-1)*.25);
+}
 /** Seconds that trees go on dripping after the rain. */
 const DRIP=30;
 /** Share of trees that drip after rain: some, never the whole wood at once. */
 export const DRIP_SHARE=.4;
 /** Stable per tree, so the same trees drip after every rain. */
 export const dripsAfterRain=(x:number,y:number)=>hash(x,y,53)<DRIP_SHARE;
+/** How wide a nest in a crown is drawn, in cells. */
+export const NEST_SIZE=.9;
 /** Fireflies are green, not yellow: a deep green halo, a bright green body of light and a mint core. */
 export const FIREFLY={outer:'#1fe35c',mid:'#5cff78',core:'#dcffe4'} as const;
 /** Rain on screen fades for about three seconds after the sky turns clear; fireflies wait for it to be gone,
@@ -241,6 +260,7 @@ export function createParticles(){
       const animals=few?s.project.settings?.wildlife:undefined;
       if(animals){
         const sheets=new Map(animals.map(k=>[k.id,k.sheet?s.sheet?.(k.sheet):undefined] as const));
+        const behaviors=new Map(animals.map(k=>[k.id,k.behavior] as const));
         for(const c of wild.list(animals,{map:s.map,view,time:clock,dark:s.dark,raining,actors:s.actors})){
           // Now and then a feather comes loose from a bird overhead: ephemeral, never an item.
           if((c.kind==='passarinho'||c.kind==='gaivota')&&c.alpha>.5&&!raining){
@@ -248,7 +268,7 @@ export function createParticles(){
             if(hash(bucket,c.x,c.y)<.22&&!shed.has(fkey)){
               if(shed.size>240)shed.clear();
               shed.add(fkey);
-              feathers.push({x:c.x,y:c.y-c.lift+.1,at:clock,life:4+hash(bucket,c.x,11)*1.5,tilt:(hash(bucket,c.x,7)-.5)*2,seed:hash(bucket,c.y,9)*6.28,color:c.kind==='gaivota'?'#f4f4f2':'#d9d2c4'});
+              feathers.push({x:c.x,y:c.y-c.lift+.1,at:clock,life:4+hash(bucket,c.x,11)*1.5,tilt:(hash(bucket,c.x,7)-.5)*2,seed:hash(bucket,c.y,9)*6.28,color:c.kind==='gaivota'?'#f4f4f2':c.colors?.wing??'#d9d2c4'});
             }
           }
           // Sand flying while a crab digs in or surfaces: grains arc out of
@@ -269,14 +289,15 @@ export function createParticles(){
           let picture:HTMLImageElement|HTMLCanvasElement=strip as HTMLImageElement;
           let crop:readonly [number,number,number,number]=[c.frame*size,0,size,size];
           if(c.colors){
-            const cacheKey=[c.kind,c.frame,strip.naturalWidth,c.colors.wing,c.colors.accent,c.colors.pattern].join(':');
+            const bird=behaviors.get(c.kind)==='bird';
+            const cacheKey=[c.kind,c.frame,strip.naturalWidth,c.colors.wing,c.colors.accent,c.colors.pattern,bird?'bird':'wing'].join(':');
             let painted=critterArt.get(cacheKey);
             if(!painted){
               painted=document.createElement('canvas');painted.width=size;painted.height=size;
               const g=painted.getContext('2d');
               if(g){g.drawImage(strip as HTMLImageElement,c.frame*size,0,size,size,0,0,size,size);
                 const data=g.getImageData(0,0,size,size);
-                data.data.set(recolorCritterPixels(data.data,size,size,c.colors));
+                data.data.set(bird?recolorBirdPixels(data.data,size,size,c.colors):recolorCritterPixels(data.data,size,size,c.colors));
                 g.putImageData(data,0,0);}
               if(critterArt.size>512)critterArt.clear();
               critterArt.set(cacheKey,painted);
@@ -446,7 +467,7 @@ export function createParticles(){
         const petalArt=s.sheet?.(p.pack+':'+p.prop),petalColour=petalArt?.complete&&petalArt.naturalWidth?averageColour(petalArt):'#ff9ec7';
         for(const kind of kinds){
           if(kind==='leaves'||kind==='petals'){
-            if(kind==='leaves'&&raining)continue;
+            if(kind==='leaves'&&(raining||s.motion===false))continue;
             const petals=kind==='petals';
             // Petals never stop. Leaves come in a short burst on about a
             // fifth of each tree's own cycle, then the tree pauses: at any
@@ -524,7 +545,7 @@ export function createParticles(){
           }else if(nest?.complete&&nest.naturalWidth&&nature.nests.trees.includes(p.pack+':'+p.prop)&&hasNest(s.project.id,p.id,nature.nests.percent)){
             const def=defs.get(p.pack+':'+p.prop);if(!def)continue;
             const {left,top,w:nw,h:nh}=propDrawBounds(def,p.x,p.y);
-            pen.image(nest as HTMLImageElement,[0,0,nest.height,nest.height],(left+nw*.5-.3)*t,(top+nh*.22)*t,t*.7,t*.7,s.dark?.6:1);
+            pen.image(nest as HTMLImageElement,[0,0,nest.height,nest.height],(left+nw*.5-NEST_SIZE/2)*t,(top+nh*.2)*t,t*NEST_SIZE,t*NEST_SIZE,s.dark?.6:1);
           }
         }
       }
@@ -872,9 +893,26 @@ function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof 
       if(gl<.5)pen.glow(cx+t*(hash(x,y,43)-.5)*.5,cy-t*.1,t*(.14+.1*gl),'#eaf3ff',(1-gl*2)*.5);
       if(moonCoast)pen.ring(cx,cy,t*(.34+.09*Math.sin(ph)),t*(.11+.04*Math.sin(ph*.8)),'#cfe2ff',t*.035,.15+.08*Math.sin(ph*1.1));
     }
+    // Bioluminescent shallows: living cyan light only in sea water near the
+    // shore, breathing in patches, with a small luminous ring now and then.
+    const bio=s.sea?.bioluminescence??0;
+    if(bio>.01&&sea&&hash(x,y,97)<.55){
+      let nearShore=false;
+      for(let dy=-2;dy<=2&&!nearShore;dy++)for(let dx=-2;dx<=2;dx++)
+        if(is(x+dx,y+dy,':areia')){nearShore=true;break;}
+      if(nearShore){
+        const ph=clock*.9+hash(x,y,101)*6.28,breath=.45+.55*Math.max(0,Math.sin(ph));
+        const cx=(x+.5+Math.sin(ph*.7)*.16)*t,cy=(y+.5+Math.cos(ph*.55)*.12)*t;
+        pen.glow(cx,cy,t*(.42+.16*Math.sin(ph*1.2)),hash(x,y,103)<.3?'#3dffc8':'#22d3ee',bio*(.1+.3*breath));
+        if(hash(x,y,107)<.3){
+          const life=(clock/2.8+hash(x,y,109))%1;
+          pen.ring(cx,cy,t*(.08+life*.3),t*(.04+life*.14),'#67e8f9',t*.022,bio*(1-life)*.55);
+        }
+      }
+    }
     // Rain rings the water; on a quiet day a fish stirs it now and then.
     const often=raining?.3:.012;
-    if(!shore&&hash(x,y,11)<often){
+    if(s.rainRings!==false&&!shore&&hash(x,y,11)<often){
       const span=raining?.9:4,turn=clock/span+hash(x,y,13),round=Math.floor(turn),life=(turn-round)*(raining?1:2.2);
       if(life<1){
         const cx=(x+.2+hash(round,x,y)*.6)*t,cy=(y+.2+hash(y,round,x)*.6)*t,r=t*(.06+life*(raining?.22:.42));

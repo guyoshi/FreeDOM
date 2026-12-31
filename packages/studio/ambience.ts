@@ -9,14 +9,23 @@ const LOOPS={crickets:{src:'audio/amb/grilos.ogg',volume:.7},nature:{src:'audio/
 /** Seconds each pass of a loop fades into the next, so the join is never heard. */
 const LOOP_FADE=3;
 type Loop=keyof typeof LOOPS;
+export const AMBIENCE_LOOPS:{id:Loop;label:string}[]=[
+  {id:'crickets',label:'Grilos'},{id:'nature',label:'Natureza'},
+  {id:'sea',label:'Mar'},{id:'river',label:'Rio'},
+  {id:'fire',label:'Fogueira'},{id:'waterfall',label:'Cachoeira'}];
+export type AmbienceMode='normal'|'solo'|'mudo';
 /** Seconds of a whole crossfade between day and night, and of the sounds of places. */
 const NIGHTFALL=8,NEARBY=1.5;
 export function createAmbience(){
   const voices=new Map<Loop,HTMLAudioElement[]>(),level:Record<Loop,number>={crickets:0,nature:0,sea:0,river:0,fire:0,waterfall:0};
   let music=1,first=true,muffled=1;
+  const modes=new Map<Loop,AmbienceMode>();
   const move=(from:number,to:number,step:number)=>from+Math.sign(to-from)*Math.min(Math.abs(to-from),step);
   const hush=()=>{for(const list of voices.values())for(const v of list)v.pause();};
   return {
+    /** Modo DEV: solo/mudo per loop; normal restores the soundscape. */
+    setMode(id:string,mode:AmbienceMode){modes.set(id as Loop,mode);},
+    mode(id:string):AmbienceMode{return modes.get(id as Loop)??'normal';},
     /** `muffle` below 1 keeps the world audible in the background, muffled
      * under the pause menu, instead of hushing it like the time pause does.
      * `clarity` drives the low-pass filter: 1 open air, lower behind walls. */
@@ -29,8 +38,11 @@ export function createAmbience(){
       music=first?target.music:move(music,target.music,seconds/NIGHTFALL);
       setMusicLevel(music*muffled);setMusicMuffle(muffled);
       const prefs=loadAudioPrefs(localStorage);
+      const solo=[...modes].some(([,m])=>m==='solo');
       for(const id of Object.keys(LOOPS) as Loop[]){
-        level[id]=first?target[id]:move(level[id],target[id],seconds/(id==='crickets'||id==='nature'?NIGHTFALL:NEARBY));
+        const mode=modes.get(id)??'normal';
+        const wanted=mode==='mudo'||solo&&mode!=='solo'?0:mode==='solo'?1:target[id];
+        level[id]=first?wanted:move(level[id],wanted,seconds/(id==='crickets'||id==='nature'?NIGHTFALL:NEARBY));
         let list=(voices.get(id)??[]).filter(v=>!v.ended);
         const volume=Math.max(0,Math.min(1,LOOPS[id].volume*level[id]*muffled*prefs.master*prefs.ambience));
         if(volume<=.001){for(const v of list)v.pause();voices.set(id,list);continue;}
