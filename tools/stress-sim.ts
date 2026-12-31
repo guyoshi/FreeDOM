@@ -27,16 +27,22 @@ for(let i=0;i<wantAnimals;i++){
     try{game.addFarmAnimal(species[i%species.length],at);animals++;break;}catch{/* célula ocupada: tenta outra */}
   }
 }
+/* Aquecimento: o primeiro turno monta o mapa inteiro e não representa o jogo andando. */
+for(let i=0;i<30;i++)game.tick();
 perfReset();
 let worst=0,worstAt=0;
+const spikes:{tick:number;ms:number;day:number}[]=[];
 const started=performance.now();
 for(let i=0;i<ticks;i++){
+  const dayBefore=game.day;
   const before=performance.now();
   game.tick();
   const ms=performance.now()-before;
   if(ms>worst){worst=ms;worstAt=i;}
+  if(ms>40&&spikes.length<12)spikes.push({tick:i,ms:+ms.toFixed(1),day:dayBefore});
 }
 const total=performance.now()-started;
 console.log(JSON.stringify({ok:true,moradoresNoMapa:scene.entities.length,bichos:animals,ticks,
   msPorTurno:+(total/ticks).toFixed(3),piorTurnoMs:+worst.toFixed(1),piorTurnoEm:worstAt,
+  travadas:spikes,
   buscasDeCaminho:perf.pathCalls,casasAbertasPorBusca:perf.pathCells,copias:perf.simCopies},null,0));
