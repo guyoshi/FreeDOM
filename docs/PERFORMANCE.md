@@ -262,3 +262,30 @@ Testes: `npm test` 422/422 e os da ilha de caminhada e terreno passando; 0 erros
 medições.
 
 Falta da OT-02: a montagem da lista de coisas entregue à tela (~350 itens criados por entrega).
+
+### OT-03 · o pico da tela de título (31/12/2026)
+
+O pico de 513 MB vinha da **tela de título**, que desenha a ilha inteira em miniatura: o cache
+segurava ~119 pedaços ao mesmo tempo. Duas frentes, de duas IAs no mesmo arquivo:
+
+- **LOD de vista distante e teto duro do cache** (`a1a040e`, Oráculo): o pedaço nasce no tamanho
+  do LOD (vista próxima, nível 0, é exatamente como antes) e o `trim` passou a ser um teto duro
+  que sai do menos usado até caber, pulando só a tela atual (protegida) — era ele que parava no
+  primeiro pedaço recente e deixava o pico passar do orçamento.
+- **Prontidão por pedaço** (`cac33a1`, este trabalho): o `slot` usava uma contagem global de
+  imagens carregadas — qualquer imagem do projeto chegando invalidava TODOS os pedaços. Agora
+  cada pedaço guarda a prontidão só das imagens que **ele** usa.
+
+Medido no mesmo cenário (parado, 1080p, 10 s, placa real), duas execuções:
+
+| Medida | Antes | Depois |
+|---|---:|---:|
+| Pico do terreno (tela de título) | 513 MB | **159,7 MB** (duas vezes) |
+| Terreno guardado em jogo | 52–54 MB | 152–157 MB (19 pedaços) |
+| Quadros por segundo | 51,8 · 56,6 · 51,5 | 57,8 · 51,4 |
+| Abrir o jogo | 10,9–11,7 s | 8,4–11,6 s |
+
+O pico caiu 69%, mas o **guardado em jogo subiu** (19 pedaços com ~8 MB cada): o LOD guarda
+versões de níveis diferentes e/ou pedaços maiores que os ~15 de antes. Fica como próximo passo
+da OT-03: descartar a versão de LOD que deixou de ser a da vista (por lugar, não só por
+orçamento) e recontar o guardado. Testes: `npm test` 422/422, `tsc` limpo, 0 erros de JS.
