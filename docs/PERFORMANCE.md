@@ -82,3 +82,51 @@ nas três. A subida de FPS não é só desta mudança (entraram commits de outro
 duas medições e a de partida foi uma execução só); o que se atribui a esta etapa é o trabalho
 por quadro, que caiu pela metade. Testes: `npm test` 422/422 e os testes da ilha de pomar,
 suprimento, trilhas e caminhada passando.
+
+### OT-03 · água separada do terreno — depois (31/12/2026)
+
+Antes, cada batida da água (e o brilho que corre sobre ela) era, para o cache, um pedaço novo:
+pintava-se o pedaço inteiro — contornos, penas das bordas, terra, caminhos — e guardava-se
+outra cópia da imagem. Agora cada pedaço tem duas camadas: a **água** (base animada, sombra de
+profundidade, rio e brilhos) por baixo e a **terra** (formas, espuma, areia molhada, caminhos,
+pontes) por cima. A água é repintada na própria camada quando muda de fase; a terra nunca é
+repintada por causa dela. O custo e a memória passam a seguir o que está na tela.
+
+- `drawGround` (pack-ground.ts) ganhou `part: 'land' | 'water'`: desenha só a terra ou só a
+  água. `part` ausente continua pintando tudo (editor, vista distante), como antes.
+- `ground-cache.ts`: o `slot` do cache não tem mais o quadro da água nem o brilho (que viraram
+  `waterState` dentro do pedaço); a chave estática continua com `landMoves`, maré, imagens
+  carregadas, hash do recorte, curvas e caminhos. As máscaras de profundidade e do rio ficam
+  guardadas no pedaço (1 pixel por célula) e não são refeitas a cada fase.
+- `canvas.ts`: em vez de um item por pedaço na tela Phaser, vão dois — `gw:x,y` (água) e
+  `g:x,y` (terra), nessa ordem, cada um com sua versão. `groundView().paint` também desenha
+  água e depois terra. `perf.groundWaterPainted` conta as repinturas só da água.
+- `tools/ground-check.py`: pinta o mesmo recorte das duas formas (numa imagem só e em duas
+  camadas) em três instantes e compara pixel a pixel; confere também que o cache mantém a
+  terra e repinta só a água. Resultado na ilha: **0 pixels diferentes em 3.686.400** por
+  comparação (mar e rio, três fases cada), terra mantida e água repintada em 9 de 9 pedaços.
+
+Medido no mesmo cenário (parado, 1080p, 10 s, placa real), três execuções depois contra três
+antes:
+
+| Medida | Antes (3 execuções) | Depois (3 execuções) |
+|---|---:|---:|
+| Quadros por segundo | 39,5 · 41,0 · 44,8 | 54,8 · 57,5 · 54,8 |
+| Quadro mediano | 16,7 ms | 16,7 ms |
+| p95 | 50,1 · 66,6 · 50,0 ms | 33,2 · 16,9 · 33,3 ms |
+| Pior quadro | 100 · 183 · 100 ms | 83 · 50 · 67 ms |
+| Terreno guardado agora | 137,2 MB | 51,8–54,0 MB |
+| Pico do terreno | 1.435 MB | 513 MB |
+| Pedaços pintados por segundo | 9,1–11,7 | 1,0–1,2 (+ 5,2–11,7 só da água) |
+| Carregar até o jogo | 18,0 s | 10,9–11,7 s |
+
+Andando (`--hold ArrowRight`): 58,2 quadros por segundo, p95 16,8 ms, pior 50,1 ms (antes
+43,2 / 50,1 / 117 ms). Tela a 200% (`--dpr 2`): 50,9 quadros por segundo, p95 33,4 ms (antes
+17,6 / 133 ms), 28,8 megapixels de canvas.
+
+O pico de 513 MB acontece **na tela de título**, que desenha a ilha inteira em miniatura: são
+~119 pedaços guardados ao mesmo tempo (dois canvases cada). Baixar esse pico pede o LOD de
+vista distante citado na OT-03 do plano (pedaço em resolução menor quando o pixel na tela é
+menor que o do mapa) — fica como próximo passo, junto com o resto da OT-03 (orçamento
+unificado CPU/GPU, `places`/`scratch`/`swatches` limpando por mapa, aquecimento com direção
+de câmera).
