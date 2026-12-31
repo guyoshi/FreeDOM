@@ -20,7 +20,7 @@ const shopSchema=z.strictObject({title:z.string().min(1).max(40),currency:id,lim
   /** A shelf paid in another currency: upgrades plus a few furniture offers each week. */
   shelf:z.strictObject({currency:id,/** Milestone it opens at. */ from:amount.optional(),weekly:amount,
     upgrades:z.array(z.strictObject({id,name:z.string().min(1).max(40),detail:z.string().min(1).max(160),
-      /** `pockets` adds places to the inventory; `rain` makes it rain the next day; `item` gives one of `item`; `recipe` teaches a dish the player could already cook; `map` marks a buried chest. */ kind:z.enum(['pockets','rain','item','recipe','map','animal']),
+      /** `pockets` adds places to the inventory; `rain` makes it rain the next day; `item` gives one of `item`; `recipe` teaches a dish the player could already cook; `map` marks a buried chest. */ kind:z.enum(['pockets','rain','item','recipe','map','animal','invite']),
       add:amount.optional(),item:id.optional(),/** Farm species for `kind:'animal'`; absent picks any configured species. */ animal:id.optional(),/** Drawn when it gives no item with a picture. */ icon:z.string().min(1).max(8).optional(),/** Sold once a week. */ weekly:z.boolean().optional(),prices:z.array(amount).min(1).max(10),from:amount.optional()}).refine(u=>u.kind!=='item'||!!u.item,'item missing')).max(20),
     /** One piece a week out of these, whatever coin it usually costs. */ rare:z.strictObject({price:amount,from:amount.optional(),items:z.array(id).min(1).max(200)}).optional(),
     /** A special offer that only appears on full-moon nights (e.g. the night seed). */ fullMoon:z.strictObject({price:amount,from:amount.optional(),items:z.array(id).min(1).max(20)}).optional()}).optional(),
