@@ -104,11 +104,12 @@ def main():
         page.wait_for_timeout(6000)
         deadline=time.time()+80
         while time.time()<deadline:
-          if page.evaluate("() => !document.querySelector('.title-screen') && !document.querySelector('.game-loading')"):break
+          # O jogo está aberto quando os contadores aparecem: é a introdução quem os segura.
+          if page.evaluate("() => typeof window.freedomPerf === 'function'"):break
           if not tap('button:has-text("Pular")'):
             page.evaluate("() => { const i = document.querySelector('.intro-layer'); if (i) i.click(); }")
           page.wait_for_timeout(1200)
-        page.wait_for_function("() => !document.querySelector('.title-screen') && !document.querySelector('.game-loading')",timeout=60000)
+        page.wait_for_function("() => typeof window.freedomPerf === 'function'",timeout=60000)
         page.wait_for_timeout(2500)
       before=page.evaluate("() => window.freedomPerf ? window.freedomPerf() : null")
       keys=[k.strip() for k in a.hold.split(",") if k.strip()]
