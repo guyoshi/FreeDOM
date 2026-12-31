@@ -92,11 +92,22 @@ def main():
             const intro = document.querySelector('.intro-layer');
             if (intro) { intro.click(); return 'pular introducao'; }
             return ''; }"""
-        deadline=time.time()+90
+        # O "Novo jogo" é apertado uma vez, com clique de verdade (forçado por cima do desenho e
+        # do carregamento): o clique dado de dentro da página não é um gesto do jogador e o jogo
+        # não abre com ele. Depois de alguns segundos carregando, "Pular" fecha a introdução.
+        def tap(selector,text=None):
+          try:
+            page.locator(selector).first.click(force=True,timeout=4000);return True
+          except Exception:return False
+        if not tap(".title-btn.main"):
+          page.evaluate("() => { const m = document.querySelector('.title-btn.main'); if (m) m.click(); }")
+        page.wait_for_timeout(6000)
+        deadline=time.time()+80
         while time.time()<deadline:
           if page.evaluate("() => !document.querySelector('.title-screen') && !document.querySelector('.game-loading')"):break
-          page.evaluate(press)
-          page.wait_for_timeout(700)
+          if not tap('button:has-text("Pular")'):
+            page.evaluate("() => { const i = document.querySelector('.intro-layer'); if (i) i.click(); }")
+          page.wait_for_timeout(1200)
         page.wait_for_function("() => !document.querySelector('.title-screen') && !document.querySelector('.game-loading')",timeout=60000)
         page.wait_for_timeout(2500)
       before=page.evaluate("() => window.freedomPerf ? window.freedomPerf() : null")

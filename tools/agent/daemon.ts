@@ -365,8 +365,27 @@ function serve(){
             catch{
               /* Botão animando (título, cascata): o clique normal espera ele parar e desiste.
                  Com --force o Playwright clica no lugar do botão sem esperar a animação acabar. */
-              try{await loc.click({timeout:5000,force:true});}
-              catch(e){return reply(res,409,{ok:false,error:{code:'NOT_FOUND',message:`Achei "${text}" mas não deu para clicar: ${e instanceof Error?e.message:String(e)}`.slice(0,300)}});}
+              let clicked=false;
+              try{await loc.click({timeout:5000,force:true});clicked=true;}
+              catch{/* último recurso abaixo: centro de um elemento visível com esse texto */}
+              if(!clicked){
+                const center=await page!.evaluate((t:string)=>{
+                  const list=Array.from(document.querySelectorAll<HTMLElement>('button,[role=button],[onclick],.title-btn,[data-testid],a,span,div'));
+                  const hit=list.find(e=>{
+                    if(e.getClientRects().length===0)return false;
+                    const own=(e.innerText||'').trim();
+                    return own===t||(own.length<=40&&own.includes(t)&&e.querySelector('button,[onclick],[role=button]')===null&&list.indexOf(e)<2000);
+                  });
+                  if(!hit)return null;
+                  const r=hit.getBoundingClientRect();
+                  return {x:r.left+r.width/2,y:r.top+r.height/2};
+                },text).catch(()=>null);
+                if(center&&Number.isFinite(center.x)&&Number.isFinite(center.y)){
+                  await page!.mouse.click(center.x,center.y,{button:'left'});
+                  clicked=true;
+                }
+              }
+              if(!clicked)return reply(res,409,{ok:false,error:{code:'NOT_FOUND',message:`Achei "${text}" mas não deu para clicar.`}});
             }
             recordAction({type:'click',text});
             return reply(res,200,{ok:true,action:'click',text});

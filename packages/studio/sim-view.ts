@@ -2576,7 +2576,8 @@ export function simView(app:App):Node[]{
     }),'Quem está no mapa, onde e fazendo o quê')
     .register('ui',()=>{
       const text=(el:Element|null)=>((el as HTMLElement|null)?.innerText??'').trim().replace(/\s+/g,' ').slice(0,60);
-      const buttons=Array.from(document.querySelectorAll<HTMLElement>('.title-btn,[data-testid]')).slice(0,40).map(b=>{
+      const buttons=Array.from(document.querySelectorAll<HTMLElement>('button,[role=button],[onclick],.title-btn,[data-testid]'))
+        .filter(b=>b.getClientRects().length>0).slice(0,40).map(b=>{
         const r=b.getBoundingClientRect();
         return {testid:b.dataset.testid??null,text:text(b),x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),disabled:(b as HTMLButtonElement).disabled===true};
       }).filter(b=>b.text||b.testid);
