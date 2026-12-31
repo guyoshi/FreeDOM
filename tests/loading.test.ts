@@ -8,7 +8,7 @@ const player=readFileSync(new URL('../packages/studio/player.ts',import.meta.url
 test('a starting game waits behind the loading screen in TESTAR and in the player',()=>{
   // The barrier is raised for a fresh game, a restart and a loaded save.
   assert.match(sim,/const starting=signature!==built\|\|!game\|\|again;/);
-  assert.match(sim,/if\(starting&&\(!app\.player\|\|again\)\)bootScreen=showLoading\(doc\.project\);/);
+  assert.match(sim,/if\(starting&&\(!app\.player\|\|again\)\)bootScreen=showLoading\(doc\.project,\{simple:titleUp\}\);/);
   assert.equal(sim.match(/bootAgain=true/g)?.length,3,'restart, menu restart and load raise the barrier again');
   // Assets decode and the first frames warm up before the barrier lifts.
   assert.match(sim,/const preloaded=starting\?preload\(doc\.project/);
@@ -97,7 +97,7 @@ test('the boat sails by the real progress and only finish docks it',()=>{
   assert.match(preload,/playerPrefs\(\)\.motion/);
   // Every road into the game shows the same screen, with the project.
   const sim=readFileSync(new URL('../packages/studio/sim-view.ts',import.meta.url),'utf8');
-  assert.equal(sim.match(/showLoading\(doc\.project\)/g)?.length,3,'abertura, pular história e iniciar do título');
+  assert.equal(sim.match(/showLoading\(doc\.project\)/g)?.length,2,'pular história e iniciar do título, com o barco e as dicas');
   const player=readFileSync(new URL('../packages/studio/player.ts',import.meta.url),'utf8');
   assert.match(player,/screen\.project\(w\.project\)/,'o player entrega o projeto quando o lê');
 });
@@ -133,6 +133,35 @@ test('the middle of the screen is a tip of the game, drawn and swapped',()=>{
   assert.match(preload,/tips=loadingTips\(next\.settings\.loading\.tips\)/);
   const css=readFileSync(new URL('../packages/studio/preload.css',import.meta.url),'utf8');
   assert.match(css,/\.game-loading-status\{position:absolute;top:44%/,'a frase fica no meio da tela');
+});
+
+test('before the title the loading is simplified: white, logo pulsing in a corner, no tip',()=>{
+  const preload=readFileSync(new URL('../packages/studio/preload.ts',import.meta.url),'utf8');
+  const css=readFileSync(new URL('../packages/studio/preload.css',import.meta.url),'utf8');
+  // The simple variant is opt-in per screen; the boat screen is untouched.
+  assert.match(preload,/showLoading\(project\?:LoadingProject,options\?:\{simple\?:boolean\}\)/);
+  assert.match(preload,/root\.className='game-loading'\+[\s\S]*?' simple'/);
+  // No boat is drawn and no tip or percentage is written on it.
+  assert.match(preload,/if\(!simple\)draw\(now\);/,'sem barco antes do título');
+  assert.match(preload,/if\(!simple&&!failed\)\{/,'sem dica nem porcentagem antes do título');
+  assert.match(preload,/if\(simple\)return;/,'sem arte do barco nem lista de dicas atrás do branco');
+  // White ground, logo small in the bottom corner, pulsing; reduced
+  // motion (system or the player's own setting) holds it still.
+  assert.match(css,/\.game-loading\.simple\{background:#fff\}/,'fundo branco');
+  assert.match(css,/\.game-loading\.simple canvas[^{]*\{display:none\}/,'canvas do barco fora');
+  assert.match(css,/\.game-loading\.simple \.game-loading-logo\{[^}]*right:28px;bottom:24px[^}]*animation:game-loading-pulse/,'logo num cantinho, pulsando');
+  assert.match(css,/@keyframes game-loading-pulse\{0%,100%\{transform:scale\(1\);opacity:\.72\}50%\{transform:scale\(1\.06\);opacity:1\}\}/);
+  assert.match(css,/\.game-loading\.simple\.reduced \.game-loading-logo\{animation:none/,'movimento reduzido não pulsa');
+  assert.match(preload,/if\(reduced\)root\.classList\.add\('reduced'\);/);
+  assert.match(css,/\.game-loading\.simple \.game-loading-status\{display:none\}/,'nenhuma dica');
+  assert.match(css,/\.game-loading\.simple\.failed \.game-loading-status\{display:grid\}/,'erro continua visível');
+  // Only the road to the title is simple: TESTAR opening with the title up
+  // and the player's first screen; starting and skipping keep the boat.
+  const sim=readFileSync(new URL('../packages/studio/sim-view.ts',import.meta.url),'utf8');
+  assert.match(sim,/bootScreen=showLoading\(doc\.project,\{simple:titleUp\}\);/,'antes do título, simples; reiniciar/carregar, barco');
+  const player=readFileSync(new URL('../packages/studio/player.ts',import.meta.url),'utf8');
+  assert.match(player,/screen=showLoading\(undefined,\{simple:true\}\);/,'player abre no branco simples');
+  assert.match(player,/screen\?\?=showLoading\(w\.project,\{simple:true\}\);/);
 });
 
 test('settings.loading is optional game art, never required',()=>{

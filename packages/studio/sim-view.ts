@@ -131,7 +131,10 @@ export function simView(app:App):Node[]{
      shows this one. Assets start fetching now, while the screen mounts. */
   booting=starting;
   const token=++bootToken;
-  if(starting&&(!app.player||again))bootScreen=showLoading(doc.project);
+  /* Before the title the loading is simplified — white, logo pulsing in a
+     corner, no tip; the boat with its tips is for starting, continuing,
+     restarting and skipping the story, once the player has chosen. */
+  if(starting&&(!app.player||again))bootScreen=showLoading(doc.project,{simple:titleUp});
   const preloaded=starting?preload(doc.project,[doc.project,doc.rules,doc.recipes],bootScreen?.step??(()=>{})):undefined;
   // The opening scene has only the storm: the music comes in once the camp has faded in.
   const music=()=>playMusic(titleUp?musicForTitle(doc.project,game!.mapId):intro&&intro.ms<INTRO.clear?undefined:musicForMap(doc.project,game!.mapId));

@@ -120,8 +120,12 @@ teste, sem mudar o visual.
 
 ## A tela de carregamento do barco (`settings.loading`, opcional)
 
-A mesma tela aparece na abertura do TESTAR e do player, ao iniciar ou
-continuar pelo título e ao pular a história de abertura — e a regra vale
+Antes do título, o carregamento é simplificado: fundo branco, o logo
+pequeno pulsando num cantinho (canto inferior direito), sem barco, sem
+dica e sem porcentagem — a dica só aparece depois que o jogador escolhe
+começar. Com movimento reduzido, o logo fica parado. A tela do barco
+aparece ao iniciar ou continuar pelo título, ao reiniciar/carregar e ao
+pular a história de abertura — e a regra do branco vale
 para toda tela de carregamento: entra e sai sempre por uma tela branca
 suave, antes e depois. A cena anterior desvanece para o branco, o barco
 surge dele; na chegada, a tela volta ao branco e só então a cena seguinte

@@ -7,8 +7,12 @@
  *  before play starts. The art and the tips are the game's own
  *  (`settings.loading`, art in its media folder) with the title's logo; a
  *  game without them, or a file that fails, gets a drawn sea, island and
- *  boat, the default tips, and is never held outside. The FreeDOM opening
- *  screen is another screen (packages/brand/boot.ts) and does not change. */
+ *  boat, the default tips, and is never held outside. Before the title
+ *  screen the same screen is simplified (`simple`): plain white, the logo
+ *  small and pulsing in a corner, no boat, no tip, no percentage — the
+ *  boat and the tips only sail once the player has chosen to start. The
+ *  FreeDOM opening screen is another screen (packages/brand/boot.ts) and
+ *  does not change. */
 import {loadingMessage,loadingPercent,loadingProgress,loadingStep,loadingTips,pickLoadingTip,LOADING_REVEAL_EVENT,WHITE_FADE_MS} from '../core/loading.ts';
 import type {Project} from '../core/model.ts';
 import {houseArtReady} from '../runtime-phaser/house-art.ts';
@@ -30,8 +34,9 @@ const W=720,H=405,ROUTE={from:87,to:495,y:237};
 const ISLAND=[[508,202],[523,186],[549,181],[560,171],[601,174],[615,184],[641,188],[657,206],[653,229],[666,245],[650,268],[626,275],[612,286],[572,284],[560,274],[532,273],[514,255],[497,251],[488,229],[496,214]] as const;
 const GRASS=[[522,211],[533,197],[557,196],[570,185],[599,188],[614,197],[633,202],[644,216],[640,233],[650,244],[637,257],[615,262],[602,273],[577,269],[561,260],[539,260],[524,247],[509,240],[507,226]] as const;
 
-export function showLoading(project?:LoadingProject){
-  const root=document.createElement('div');root.className='game-loading';
+export function showLoading(project?:LoadingProject,options?:{simple?:boolean}){
+  const simple=!!options?.simple;
+  const root=document.createElement('div');root.className='game-loading'+(simple?' simple':'');
   const canvas=document.createElement('canvas');canvas.setAttribute('aria-hidden','true');
   const logo=document.createElement('div');logo.className='game-loading-logo';
   const status=document.createElement('div');status.className='game-loading-status';
@@ -45,6 +50,7 @@ export function showLoading(project?:LoadingProject){
   /* Reduced motion, the player's own setting or the system's: the boat still
      travels with the progress, but nothing bobs, waves or glides. */
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches||!playerPrefs().motion;
+  if(reduced)root.classList.add('reduced');
   const art:Partial<Record<Art,HTMLImageElement>>={},asked:Partial<Record<Art,string>>={};
   let target=0,shown=0,done=false,failed=false,gone=false,finishedAt=0,last=performance.now(),said='',counted=-1;
   /* One tip drawn as the screen goes up; the project may bring its own list
@@ -62,6 +68,9 @@ export function showLoading(project?:LoadingProject){
     if(logoSrc){const img=document.createElement('img');img.alt=name;img.onerror=wordmark;
       img.src=picture(logoSrc);logo.replaceChildren(img);}
     else if(name)wordmark();
+    /* The simplified screen is only the logo on white: no tips to draw and
+       no boat art to fetch behind it. */
+    if(simple)return;
     if(next.settings?.loading?.tips){
       tips=loadingTips(next.settings.loading.tips);
       if(!tips.includes(tip)){tip=pickLoadingTip(tips,tip);tipAt=performance.now();}
@@ -176,8 +185,8 @@ export function showLoading(project?:LoadingProject){
        last one can no longer sail it backwards into a negative percentage. */
     const dt=now-last;last=now;
     shown=reduced?target:loadingStep(shown,target,dt);
-    draw(now);
-    if(!failed){
+    if(!simple)draw(now);
+    if(!simple&&!failed){
       if(!done&&now-tipAt>=TIP_MS){tip=pickLoadingTip(tips,tip);tipAt=now;}
       const at=done&&shown>=1?1:loadingProgress(shown),text=loadingMessage(at,tip),count=loadingPercent(shown,done);
       if(text!==said){said=text;message.textContent=text;

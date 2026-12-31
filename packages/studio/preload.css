@@ -31,3 +31,18 @@
 .game-loading.failed .game-loading-status p{color:#ffd2b8;font-size:clamp(16px,2.4vw,24px)}
 .game-loading.done{opacity:0;pointer-events:none}
 .game-loading[hidden]{display:none}
+/* Before the title, simplified: plain white and the logo small in the
+   bottom corner, pulsing. No boat, no tip, no percentage; the white is
+   already the veil, so the screen still leaves through white into the
+   title opening. An error still shows its reason, dark on the white. */
+.game-loading.simple{background:#fff}
+.game-loading.simple canvas,.game-loading.simple .game-loading-veil{display:none}
+.game-loading.simple .game-loading-logo{top:auto;left:auto;right:28px;bottom:24px;transform:none;width:min(180px,34vw);transform-origin:100% 100%;animation:game-loading-pulse 1.6s ease-in-out infinite}
+.game-loading.simple .game-loading-logo img{max-height:18vh;filter:none}
+.game-loading.simple .game-loading-name{font-size:clamp(24px,4vw,44px)}
+.game-loading.simple .game-loading-status{display:none}
+.game-loading.simple.failed .game-loading-status{display:grid}
+.game-loading.simple.failed .game-loading-status p{background:none;color:#8a3b2e;text-shadow:none}
+@keyframes game-loading-pulse{0%,100%{transform:scale(1);opacity:.72}50%{transform:scale(1.06);opacity:1}}
+@media(prefers-reduced-motion:reduce){.game-loading.simple .game-loading-logo{animation:none;opacity:1}}
+.game-loading.simple.reduced .game-loading-logo{animation:none;opacity:1}
