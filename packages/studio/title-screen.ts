@@ -6,6 +6,7 @@ import type {Project} from '../core/model.ts';
 import {titlePlan,titleStep,titleSky,type TitleSay} from '../core/title-screen.ts';
 import {LOADING_REVEAL_EVENT} from '../core/loading.ts';
 import {skyColor} from '../core/weather.ts';
+import {windAt,windRulesOf} from '../core/wind.ts';
 import {sunShadow,lampFlicker} from '../core/lighting.ts';
 import {drawScene,type Actor} from './canvas.ts';
 import {h} from './dom.ts';
@@ -110,8 +111,11 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
       facing:a.facing,moving:a.moving,progress:0}));
     /* The same living scene as the game: animated sea and foam, soft sand edge,
        sun shadows, breeze on the boat and trees, daylight. */
+    // The shared wind (docs/WIND.md) leans grass and trees the way it blows; the diorama runs its own little day.
+    const windRules=windRulesOf(host.project),weather=host.project.settings?.sky?.weather;
+    const air=!still&&windRules&&weather?windAt({seed:host.project.id,rules:windRules,weather,absHour:24+sky.hour,x:plan.view.x+plan.view.w/2,y:plan.view.y+plan.view.h/2}):undefined;
     drawScene(canvas,host.project,plan.scene,{view:plan.view,indexed:true,actors,names:false,overheads:false,
-      lights:true,ambient,wind:still?undefined:.3+rain*.75,
+      lights:true,ambient,wind:still?undefined:.3+rain*.75,windVector:air?{x:air.x,y:air.y,speed:air.speed}:undefined,
       lampLevel:sky.lamp,lampBlink:!still&&prefs.weather!=='reduced',
       extras:plan.boat?[plan.boat]:[],sun:sunShadow(sky.hour,rules)});
     /* Weather and night life over the scene, in canvas pixels. */

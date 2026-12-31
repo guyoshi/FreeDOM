@@ -88,6 +88,9 @@ export class SkyScene extends Phaser.Scene{
   private veil?:Phaser.GameObjects.Rectangle;
   private mist:Phaser.GameObjects.Image[]=[];
   private cloud={target:0,now:0,time:0,still:false,light:false};
+  /** Shared wind (docs/WIND.md): the screen direction of the clouds and the slant of the rain. */
+  private air={x:1,speed:0};
+  private slant=NaN;
   private pendingFlash=0;
   /* Falling stars of the shower (chuva de estrelas): one additive layer, capped count. */
   private meteorOn=false;
@@ -113,6 +116,8 @@ export class SkyScene extends Phaser.Scene{
   }
   /** `on` under an overcast sky; `light` keeps only the veil, `still` holds the clouds. It comes and goes slowly. */
   haze(on:boolean,still=false,light=false){this.cloud.target=on?1:0;this.cloud.still=still;this.cloud.light=light;}
+  /** Shared wind for the clouds and the slant of the rain: `x` is the screen direction. */
+  windAt(x:number,speed:number){this.air={x:x>=0?1:-1,speed:Math.max(0,Math.min(1,speed))};}
   /* Falling stars: on/off, a capped pool, varied colours and an occasional big bright one. */
   meteorsOn(on:boolean){this.meteorOn=on;if(!on){this.meteors.length=0;this.meteorGfx?.clear();}}
   /* A rainbow after a daytime rain: a screen arc that glows softly and fades on its own after a few seconds. */
@@ -157,9 +162,12 @@ export class SkyScene extends Phaser.Scene{
     const step=Math.min(ms,100)/3000;c.now=c.target>c.now?Math.min(c.target,c.now+step):Math.max(c.target,c.now-step);
     if(!c.still)c.time+=Math.min(ms,100)/1000;
     const w=this.scale.width,h=this.scale.height;veil.setSize(w,h).setAlpha(.2*c.now);
+    // The clouds travel with the shared wind: faster in a gale, drifting back the other way when it turns.
+    const push=1+this.air.speed*1.6,travel=c.time*push*this.air.x;
     this.mist.forEach((p,i)=>{
       // Spread by the golden ratio, so they never line up.
-      const size=w*(.34+(i*.37%1)*.3),x=((i*.618%1)*(w+size)+c.time*(9+(i%5)*3))%(w+size)-size/2,y=(i*.381%1)*h+Math.sin(c.time*.12+i)*h*.04;
+      const size=w*(.34+(i*.37%1)*.3),span=w+size,raw=(i*.618%1)*span+travel*(9+(i%5)*3);
+      const x=((raw%span)+span)%span-size/2,y=(i*.381%1)*h+Math.sin(c.time*.12+i)*h*.04;
       p.setVisible(!c.light&&c.now>0).setPosition(x,y).setDisplaySize(size,size*.6).setAlpha(.26*c.now);
     });
   }
@@ -182,6 +190,13 @@ export class SkyScene extends Phaser.Scene{
   update(_time?:number,delta=16){
     this.drift(delta);this.updateMeteors(delta);
     const {drops,dark}=this;if(!drops||!dark)return;
+    // The slant of the rain follows the shared wind (docs/WIND.md): it leans the way it blows.
+    const want=Math.round(Math.max(-420,Math.min(420,-145+this.air.x*this.air.speed*300)));
+    if(want!==this.slant){
+      this.slant=want;
+      try{(drops as unknown as {ops:{speedX:{loadConfig(config:object):void}}}).ops.speedX.loadConfig({speedX:{min:want-22,max:want+22}});}
+      catch{/* another Phaser build: the rain keeps its own slant */this.slant=NaN;}
+    }
     let intensity=0,sky=0,reduced=false,storm=false,paused=false;
     for(const s of this.sources.values()){intensity=Math.max(intensity,s.intensity);sky=Math.max(sky,s.sky*s.intensity);reduced=s.reduced;storm||=s.storm;paused=s.paused;}
     dark.setSize(this.scale.width,this.scale.height).setAlpha(.55*sky);

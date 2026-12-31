@@ -52,6 +52,8 @@ export type MapStage={
   rain(source:object,state?:RainState):void;
   /** The mist of an overcast sky over the whole view. */
   haze(on:boolean,light?:boolean):void;
+  /** Shared wind (docs/WIND.md) for the drifting clouds and the slant of the rain; `x` is the screen direction. */
+  wind(x:number,speed:number):void;
   /** Falling stars of the shower (chuva de estrelas), across the whole view. */
   meteors(on:boolean):void;
   /** A rainbow arc after a daytime rain; it fades by itself after a few seconds. */
@@ -300,6 +302,8 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       return p;
     },
     rain(source,state){if(!scene)return;if(!game.scene.getScene('sky'))game.scene.add('sky',sky,true);sky.rain(source,state);},
+    /** Shared wind for the drifting clouds and the slant of the rain (docs/WIND.md); `x` is the screen direction. */
+    wind(x,speed){if(!scene||(!speed&&!game.scene.getScene('sky')))return;if(!game.scene.getScene('sky'))game.scene.add('sky',sky,true);sky.windAt(x,speed);},
     haze(on,light){
       if(!scene||(!on&&!game.scene.getScene('sky')))return;
       if(!game.scene.getScene('sky'))game.scene.add('sky',sky,true);sky.haze(on,still,light);

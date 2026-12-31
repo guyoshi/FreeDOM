@@ -9,6 +9,7 @@ import type {FarmAnimal,FarmSpecies} from '../core/farm-animals.ts';
 import {outlines} from '../core/organic-border.ts';
 import {hasNest,isAnthill,isBig,natureNames} from '../core/nature.ts';
 import {puddleCell,METEOR_COLORS} from '../core/weather.ts';
+import type {WindSample} from '../core/wind.ts';
 import type {Project,Scene} from '../core/model.ts';
 import type {WorldItem} from '../runtime-phaser/world-items.ts';
 import type {AmbientSpeck,Pen} from '../runtime-phaser/pen.ts';
@@ -22,6 +23,9 @@ export type AirState={
   /** Who is striking something this turn, and what flies off it. */ work?:readonly {x:number;y:number;facing?:string;kind:'chips'|'sparks'|'soil'|'fibers'|'drops'|'steam'|'dust'}[];
   /** Characters asleep or worn out: letters rise from them instead of a balloon. */ sleepers?:readonly string[];
   dark:boolean;weather:string;surfaceAt:(p:{x:number;y:number})=>string;
+  /** The shared wind of the project (docs/WIND.md): direction, strength and gusts at a place, in cells.
+   *  Absent, the old fixed drift is used, so a project without wind rules looks exactly as before. */
+  wind?:(x:number,y:number)=>WindSample|undefined;
   /** Firefly strength for this hour, 0 until the night has truly closed. */
   fireflies?:number;
   /** Falling-star shower (chuva de estrelas): a few stars ring the water in their own colour. */
@@ -304,6 +308,7 @@ export function createParticles(){
           const life=(clock/1.4+i/7+seed)%1,x=p.x+.5+Math.sin(life*7+i*2.4)*.22*life+(hash(i,p.x)-.5)*.3,y=p.y+.6-life*1.5;
           halo(x,y,.09,'#ffb347',(1-life)*.7);dot(x,y,.022,i%3?'#ffd166':'#ff7b29',1-life);
         }
+        const air=s.wind?.(p.x,p.y);
         for(const kind of kinds){
           if(kind==='leaves'||kind==='petals'){
             if(kind==='leaves'&&raining)continue;
@@ -312,13 +317,16 @@ export function createParticles(){
             for(let i=0;i<(petals?9:3);i++){
               const span=petals?5:7,turn=clock/span+hash(p.x,p.y,i),life=turn%1;
               if(!petals&&hash(Math.floor(turn),p.x+i,p.y)>.8)continue;
-              const x=cx+(hash(i,p.y,p.x)-.5)*dw*.8+Math.sin(life*9+i)*.18+life*.5,y=cy+(hash(p.y,i)-.5)*.5+life*(ground-cy);
+              // The shared wind carries them its own way, each leaf with a little turbulence of its own;
+              // without a wind field they drift to the right as before.
+              const sway=Math.sin(life*9+i)*.18*(1+(air?air.speed*1.2:0)),driftX=air?air.x*(.25+air.speed*1.25):.5,driftY=air?air.y*air.speed*.3:0;
+              const x=cx+(hash(i,p.y,p.x)-.5)*dw*.8+sway+life*driftX,y=cy+(hash(p.y,i)-.5)*.5+life*(ground-cy+driftY);
               const color=petals?(i%3?'#ff9ec7':'#ffc4dd'):(s.dark?['#3f6b33','#5c6b2a']:['#6fae3f','#b9b23a'])[i%2];
               petal(x,y,(petals?.085:.12)*(.75+.25*Math.abs(Math.sin(life*14+i))),life*8+i+Math.sin(life*11)*.8,color,life>.85?(1-life)/.15:1);
             }
           }else if(kind==='pollen'){
             if(gpuPollen||s.dark||raining)continue;
-            for(let i=0;i<3;i++){const a=clock*.35+seed*9+i*2.1;dot(p.x+.5+Math.sin(a)*.45,p.y+.35+Math.cos(a*1.3+i)*.3-((clock*.08+i/3)%1)*.3,.034,'#fff2a8',.45+.35*Math.sin(a*2.2));}
+            for(let i=0;i<3;i++){const a=clock*.35+seed*9+i*2.1;dot(p.x+.5+Math.sin(a)*.45+(air?air.x*air.speed*.5:0),p.y+.35+Math.cos(a*1.3+i)*.3-((clock*.08+i/3)%1)*.3+(air?air.y*air.speed*.35:0),.034,'#fff2a8',.45+.35*Math.sin(a*2.2));}
           }else if(kind==='fireflies'){
             // Away from the groves they are few: one or two, here and there.
             if(gpuFireflies||raining||fireflyLight<=.01||seed>.25)continue;
@@ -328,7 +336,7 @@ export function createParticles(){
             }
           }else if(kind==='spores'){
             for(let i=0;i<4;i++){
-              const life=(clock/4+i/4+seed)%1,x=p.x+.5+Math.sin(life*5+i*1.9+seed*6)*.3,y=p.y+.6-life*.9,alpha=Math.sin(life*Math.PI)*(s.dark?.9:.35);
+              const life=(clock/4+i/4+seed)%1,x=p.x+.5+Math.sin(life*5+i*1.9+seed*6)*.3+(air?air.x*air.speed*.35*life:0),y=p.y+.6-life*.9+(air?air.y*air.speed*.25*life:0),alpha=Math.sin(life*Math.PI)*(s.dark?.9:.35);
               if(s.dark)halo(x,y,.11,'#8ff5e0',alpha*.6);dot(x,y,.02,'#d5fff4',alpha);
             }
           }else if(kind==='drops'){
@@ -522,8 +530,8 @@ export function createParticles(){
       }
       while(dust.length&&clock-dust[0].at>.7)dust.shift();
       for(const d of dust){
-        const life=(clock-d.at)/.7;
-        for(let i=0;i<4;i++)dot(d.x+(hash(d.seed,i)-.5)*(.2+life*.5),d.y-life*.16*hash(i,d.seed),.03+life*.025,'#cdb27c',(1-life)*.7);
+        const life=(clock-d.at)/.7,air=s.wind?.(d.x,d.y);
+        for(let i=0;i<4;i++)dot(d.x+(hash(d.seed,i)-.5)*(.2+life*.5)+life*(air?air.x*air.speed*.35:0),d.y-life*.16*hash(i,d.seed),.03+life*.025,'#cdb27c',(1-life)*.7);
       }
       for(const l of s.glows)if(l.sparkle)for(const [n,[dx,dy]] of [[.2,.45],[.8,.35],[.6,.85]].entries()){
         const phase=(clock/1.1+n/3+(l.x*7+l.y*3)%10/10)%1,size=Math.max(0,Math.sin(phase*Math.PI*2))*t*.13;if(size<=0)continue;
