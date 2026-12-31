@@ -14,7 +14,9 @@ export const renewalSchema=z.strictObject({
     /** Percent of mornings on which any turns up; 100 when left out. */ chance:z.number().int().min(1).max(100).optional(),
     /** Only on cells this close to one of these pieces of scenery: cones under pines, shoots by the bamboo. */
     near:z.strictObject({props:z.array(ref).min(1).max(32),radius:z.number().int().min(1).max(8)}).optional(),
-    /** Months of the project's calendar it turns up, from 1. */ months:z.array(z.number().int().min(1).max(24)).min(1).max(24).optional()})).max(64).optional(),
+    /** Months of the project's calendar it turns up, from 1. */ months:z.array(z.number().int().min(1).max(24)).min(1).max(24).optional(),
+    /** Fewer of these appear while the player already keeps plenty of `item`: with `at` or more in store, none. */
+    less:z.strictObject({item:z.string().min(1).max(80),at:z.number().int().min(1).max(100000)}).optional()})).max(64).optional(),
   /** A felled tree of these kinds returns `days` later where it stood, or, if that spot was taken,
    * as a `young` one close by that is grown `youngDays` after. */
   trees:z.array(z.strictObject({props:z.array(ref).min(1).max(32),young:ref,days:z.number().int().min(1).max(60),youngDays:z.number().int().min(1).max(60),

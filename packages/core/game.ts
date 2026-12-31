@@ -2229,7 +2229,11 @@ export class Game{
         c.removed=c.removed.filter(x=>x!==id);delete this.taken[key];used.add(p.y*width+p.x);changed=true;
       }
       for(const [n,rule] of (rules.drops??[]).entries()){
-        const [pack,prop]=rule.prop.split(':'),lying=(map.packProps??[]).filter(p=>p.pack===pack&&p.prop===prop).length,count=Math.min(rule.perDay,rule.max-lying);
+        const [pack,prop]=rule.prop.split(':'),lying=(map.packProps??[]).filter(p=>p.pack===pack&&p.prop===prop).length;
+        const full=Math.min(rule.perDay,rule.max-lying);
+        // With plenty of the item already kept, fewer show up; none at the limit. With none kept, the full share comes back.
+        const plenty=rule.less?Math.max(0,((this.store?.inventory[rule.less.item]??0)+(this.store?.warehouse[rule.less.item]??0))/rule.less.at):0;
+        const count=rule.less?Math.ceil(full*Math.max(0,1-plenty)):full;
         if(count<=0||!happens(this.project.id+':'+raw.id+':'+this.changes.day+':'+n,rule.chance))continue;
         const month=this.date?.month;if(rule.months&&month&&!rule.months.includes(month))continue;
         const beside=rule.near&&cellsNear((map.packProps??[]).filter(p=>rule.near!.props.includes(p.pack+':'+p.prop)),rule.near.radius,width,map.height);
