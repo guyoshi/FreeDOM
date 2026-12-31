@@ -38,14 +38,14 @@ export function tideLevel(now:number,periodMs:number):number{
  *  meio-dia, alta à noite); sem ela, vale o ciclo por tempo real de antes. */
 let tideHour:number|undefined;
 export function setTideHour(hour:number|undefined){tideHour=hour;}
-/** Maré pela hora do jogo (0..24): alta à noite, baixa por volta do meio-dia, descendo
- *  e subindo de mansinho (~2h de jogo de cada lado), sem pular. */
+/** Maré pela hora do jogo (0..24): alta de manhã e à noite (pesca boa), baixa à tarde
+ *  (hora de trabalho), descendo e subindo de mansinho (~2h de jogo de cada lado), sem pular. */
 export function tideAtHour(hour:number):number{
   const h=((hour%24)+24)%24,ease=(a:number,b:number,x:number)=>{const f=Math.min(1,Math.max(0,(x-a)/(b-a)));return f*f*(3-2*f);};
-  if(h<9||h>=15)return 1;           // noite e fim de tarde: maré alta
-  if(h<11)return 1-ease(9,11,h);    // desce em ~2h
-  if(h<=13)return 0;                // maré baixa por volta do meio-dia
-  return ease(13,15,h);             // sobe em ~2h
+  if(h<11||h>=18)return 1;          // manhã e noite: maré alta (pesca boa)
+  if(h<13)return 1-ease(11,13,h);   // desce em ~2h (início da tarde)
+  if(h<=16)return 0;                // maré baixa à tarde (trabalho)
+  return ease(16,18,h);             // sobe em ~2h (fim de tarde/noite)
 }
 /** Degrau da maré pela hora (0..TIDE_STEPS-1), para o cache do chão. */
 export const tideStepAtHour=(hour:number)=>Math.min(TIDE_STEPS-1,Math.floor(tideAtHour(hour)*TIDE_STEPS));
