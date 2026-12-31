@@ -12,7 +12,7 @@ import {LAYER} from './layers.ts';
 import {shadowMap} from '../core/shadow-map.ts';
 import {transitionScene} from './scene-transition.ts';
 import {daylight,OccluderGrid} from '../core/lighting.ts';
-import {lightningPlan} from '../core/lightning.ts';
+import {boltPoints,lightningPlan} from '../core/lightning.ts';
 import type {Vec} from '../core/lighting.ts';
 export type EffectsOptions={entityPosition?:(id:string)=>Vec|undefined,occluders?:OccluderGrid,
  /** Game objects behind an entity or object ID, for material.set. */
@@ -73,9 +73,29 @@ export class Effects {
  private filter?:Phaser.Filters.Controller;
  private storm?:{min:number,max:number,wait:number,thunderIn?:number};
  private thunderSound?:HTMLAudioElement;
- private removeStorm(){this.storm=undefined;this.thunderSound?.pause();this.thunderSound=undefined;}
+ private boltGfx?:Phaser.GameObjects.Graphics;
+ private boltAt:{fraction:number;age:number}|undefined;
+ private removeStorm(){this.storm=undefined;this.thunderSound?.pause();this.thunderSound=undefined;this.boltAt=undefined;this.boltGfx?.clear();}
  /** Driven by the scene clock, so it stops while the game is paused. Light first, sound after. */
  private stormTick(delta:number){
+  // The drawn bolt of the last clap, flickering out over half a second.
+  if(this.boltAt){
+   this.boltAt.age+=delta;const age=this.boltAt.age,life=520;
+   this.boltGfx??=this.scene.add.graphics().setDepth(LAYER.weather+1).setScrollFactor(0).setBlendMode(Phaser.BlendModes.ADD);
+   const g=this.boltGfx;g.clear();
+   if(age>=life)this.boltAt=undefined;
+   else{
+    const cam=this.scene.cameras.main,unit=cam.height/13.5,groundY=cam.height*.8;
+    const flicker=Math.floor(age/70),fade=age<300?1:1-(age-300)/(life-300);
+    if(age<400&&flicker%3!==2){
+     const points=boltPoints(this.boltAt.fraction*cam.width,groundY,unit,flicker);
+     for(const [width,color,alpha] of [[unit*.34,0x8fb4ff,.4],[unit*.14,0xfff7b0,.9],[unit*.055,0xffffff,1]] as const){
+      g.lineStyle(width,color,alpha*fade);g.beginPath();
+      points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.strokePath();}
+     for(const [px,py] of points){g.fillStyle(0x9fbcff,.16*fade);g.fillCircle(px,py,unit*.8);}
+    }
+   }
+  }
   const s=this.storm;if(!s)return;
   if(s.thunderIn!==undefined&&(s.thunderIn-=delta)<=0){s.thunderIn=undefined;this.thunder();}
   if((s.wait-=delta)>0)return;
@@ -83,6 +103,7 @@ export class Effects {
   // Same plan as every clap: two flash pulses first, thunder 650–1300ms after.
   const prefs=playerPrefs(),plan=lightningPlan(Math.random,{reduced:!prefs.motion||prefs.weather==='reduced'});
   s.thunderIn=plan.thunderDelayMs;
+  if(plan.visible)this.boltAt={fraction:plan.boltX,age:0};
   if(plan.pulses.length){const cam=this.scene.cameras.main;cam.flash(110,238,244,255);this.scene.time.delayedCall(150,()=>{if(playerPrefs().motion)cam.flash(300,238,244,255);});}
  }
  private thunder(){

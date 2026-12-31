@@ -59,7 +59,12 @@ no céu, de ponta a ponta da tela (a mesma geometria do jogo,
 `core/rainbow.ts`), logo depois que a chuva do título passa, **estrelas cadentes** e **água luminescente**
 na beira da praia no fundo da noite (com as ondinhas coloridas na água),
 mar cristalino de dia, ressaca na chuva, lua cheia à noite e **orvalho**
-cintilando no amanhecer. Se o recorte não tiver cogumelo brilhante (prop de
+cintilando no amanhecer. As estrelas do título são as mesmas do jogo
+(`meteorFlight` em `core/weather.ts`): nascem com ponto de pouso na parte de
+baixo da tela e caem até ele, com halo em camadas, brilhinhos da cabeça e da
+cauda apagando na descida e, ao tocar o chão, clarão curto, anel luminoso e
+faíscas da cor da estrela; a noite do título também clareia de verdade
+durante a chuva (`meteorAmbient`). Clima reduzido tira o clarão do pouso. Se o recorte não tiver cogumelo brilhante (prop de
 esporos), o título empresta até dois do projeto para a grama da direita,
 longe do logo e do menu, só no clone — o mapa de verdade não muda.
 

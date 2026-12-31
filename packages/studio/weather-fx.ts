@@ -71,7 +71,7 @@ export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky
       }
       if(flash>0){const w=host.clientWidth,h=host.clientHeight;
         if(fx.width!==w||fx.height!==h){fx.width=w;fx.height=h;}
-        g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,w,h);
+        g.setTransform(1,0,0,1,0,0);if(options.screen)g.clearRect(0,0,w,h);
         const age=1-flash,pulse=age<.18?.85:age<.3?.15:age<.45?.65:Math.max(0,.65-(age-.45)*1.4);
         g.fillStyle=`rgba(238,243,255,${pulse})`;g.fillRect(0,0,w,h);
         flash-=dt*1.6;if(flash<=0){flash=0;g.clearRect(0,0,w,h);if(options.screen)fx.remove();}}

@@ -79,9 +79,12 @@ pesado cedo ou no fim do dia; não há trava nova.
 
 ## Céu da onda de calor e grade de iluminação
 
-Na onda de calor o céu fica **amarelado pálido** (`skyColor(..., heat)`),
+Na onda de calor o céu fica **amarelado forte** (`skyColor(..., heat)`),
 mais forte no começo da tarde e sumindo até a noite; chuva e nublado cancelam
-junto com a onda. Por cima da iluminação que já existia, a câmera do Phaser
+junto com a onda. Calor é **só de dia**, pelo sol do próprio projeto
+(`dawn`/`dusk`): pôr do sol personalizado cedo ou override DEV de calor à
+noite nunca amarelam o entardecer nem iluminam a noite — vale para o céu
+(`skyColor`), para o grade e para a tremulação (`lightGrade`). Por cima da iluminação que já existia, a câmera do Phaser
 ganha um grade (`lightGrade` em `packages/core/lighting.ts`, aplicado em
 `map-stage.ts`):
 
@@ -91,7 +94,7 @@ ganha um grade (`lightGrade` em `packages/core/lighting.ts`, aplicado em
 - **GradientMap** com rampa por hora: noite bem escura, só levemente azul
   nas sombras (a cor ambiente da noite é um quase-preto ardósia, sem o
   clareamento rumo ao branco que o dia tem; vale no jogo e no título) e quente nas
-  luzes, entardecer vermelho vivo, calor amarelo pálido, sempre com alpha baixo;
+  luzes, entardecer vermelho vivo, calor amarelo saturado;
 - **Pôr do sol vermelho**: o ambiente passa dourado → laranja → pico
   vermelho vivo (canal vermelho alto, verde e azul caindo: água, areia
   molhada e terreno queimam vermelhos, com um respiro aditivo vermelho no
@@ -113,8 +116,10 @@ ganha um grade (`lightGrade` em `packages/core/lighting.ts`, aplicado em
   vermelho), sem virar noite antes da hora. Qualidade leve desliga o grade
   da câmera, mas ambiente e silhueta continuam legíveis; movimento/clima
   reduzido não muda nada aqui, porque não há flash nem piscada;
-- **Ondas de calor fracas**: o shader `heat` que já existia, força máxima
-  0,16 no pico da tarde, desligado com movimento reduzido ou clima reduzido;
+- **Ondas de calor**: o shader `heat` que já existia, agora com grade 0,55 e
+  tremulação 0,30 no pico da tarde (antes 0,38/0,16), rampa amarela mais
+  saturada e tinta amarela no próprio shader; desligado com movimento
+  reduzido ou clima reduzido, e sempre fora da noite;
 - **Normal map de teste**: um morador (o primeiro na tela) ganha normal map
   gerado do alfa do próprio sprite e `setLighting(true)` ao entardecer/noite,
   com luz quente na fogueira mais próxima, pra julgar o relevo antes de
@@ -134,7 +139,8 @@ espelha a mesma forma):
   brilha: as formas de terra são pintadas por cima. Só pedaço de chão com
   água repinta pela fase; o resto continua em cache.
 - **Calor:** a tremulação da onda de calor deixou de ser faixa de seno e
-  virou deslocamento por noise subindo, força máxima continua 0,16.
+  virou deslocamento por noise subindo, com tinta amarela no shader; força
+  máxima 0,30 no pico da tarde, só de dia.
 - **Névoa de efeito** também usa noise em vez de seno, mesmo teto de antes.
 
 Qualidade leve e movimento/clima reduzido continuam desligando o grade da
@@ -188,14 +194,26 @@ O jogo configura em `settings.sky.weather.meteors` (`false` desliga; ausente usa
 
 A chuva só aparece em **céu limpo e à noite**; chuva, nuvem ou dia cancelam. O jogo expõe `game.meteorShower`.
 
-- **Tela Phaser (`runtime-phaser/stage-fx.ts`, `SkyScene.meteorsOn`)**: as estrelas caem do topo em
-  diagonal, em velocidades e cores variadas, na paleta `METEOR_COLORS` com pesos (branco à frente,
-  depois azul, dourado, rosa, lilás e verde-água). De vez em quando uma estrela maior e mais luminosa
-  atravessa a tela. Desenho aditivo (brilho), com teto de 26 estrelas ao mesmo tempo.
+- **Tela Phaser (`runtime-phaser/stage-fx.ts`, `SkyScene.meteorsOn`)**: cada estrela nasce
+  (`meteorFlight` em `core/weather.ts`, puro e testável) com o **ponto de pouso já escolhido na
+  parte de baixo da tela** e cai em diagonal até exatamente ele — nunca some por fade no ar.
+  Halo aditivo em camadas (cauda larga e suave, núcleo brilhante, cabeça com halo) mais o filtro
+  de brilho (glow) do próprio Phaser sobre a camada quando há WebGL; sem WebGL, o halo em camadas
+  é a reserva e o visual continua. Brilhinhos saem da cabeça e da cauda durante a queda,
+  diminuindo e apagando conforme a estrela desce. Ao tocar o chão: **clarão curto, anel luminoso
+  abrindo no solo e faíscas da cor da estrela**, depois some. Cores variadas na paleta
+  `METEOR_COLORS` com pesos (branco à frente, depois azul, dourado, rosa, lilás e verde-água) e,
+  de vez em quando, uma estrela maior e mais luminosa. Teto de 16 estrelas ao mesmo tempo
+  (`METEOR_CAP`); movimento/clima reduzido: menos estrelas e sem o clarão extra do pouso. Desligar
+  a chuva só para de nascer estrela nova: as que já caem pousam. O título usa o mesmo voo, halo,
+  brilhinhos e impacto (docs/TITLE.md).
 - **Na água (`studio/particles.ts`, `drawWater`)**: algumas estrelas que caem na água deixam a mesma
   ondinha da chuva, agora na cor da estrela, com um brilho curto.
-- **Luz e moradores**: a noite fica um pouco mais fria durante o evento; quem está parado e sem tarefa
-  olha para cima. Nada muda na coleta normal nem nas regras.
+- **Luz e moradores**: a chuva **ilumina a noite de verdade** — o ambiente sobe em todos os
+  canais (`meteorAmbient`, não é só esfriar a cor) e o bloom da câmera sobe junto
+  (`lightGrade(..., {meteors:true})`, só com a noite fechada). Quem está parado e sem tarefa
+  olha para cima. Nada muda na coleta normal nem nas regras. **Só à noite, sempre**: inclusive
+  com o override DEV de estrelas ligado, de dia não cai estrela nenhuma.
 
 ## Arco-íris depois da chuva (aplicado)
 
@@ -210,6 +228,23 @@ parte de baixo da copa do próprio sprite (máscara alfa da arte, em cache), nun
 do retângulo da árvore. O amanhecer tem identidade própria — rosa claro e dourado pálido, sem o
 vermelho vivo do entardecer (que também ficou um pouco mais suave) — e a noite fechada é um pouco
 mais clara, ainda ardósia e só levemente azul.
+
+## Raio e trovão (aplicado)
+
+Toda trovoada segue o mesmo plano puro e testável (`lightningPlan` em
+`packages/core/lightning.ts`): **clarão garantido em dois pulsos primeiro, e o
+trovão só 650–1300 ms depois** — na tempestade ambiente, no raio que derruba
+árvore e no passo `weather.lightning` das receitas. A tela Phaser é resolvida
+**a cada quadro** (`startStorm` recebe um getter, nunca a referência capturada
+quando a chuva começou, que era o que deixava só o som sem piscar); sem tela
+naquele quadro, o clarão cai no canvas de reserva, ainda antes do som.
+
+Em cerca de **1 trovoada ambiente em 3**, o raio é **desenhado caindo dentro
+da vista**, perto de onde o jogador está olhando (`SkyScene.bolt`, o mesmo
+desenho serrilhado `boltPoints` do raio que derruba árvore, com garfos e
+cintilação), sem derrubar nada. Clima/movimento reduzido: sem clarão e sem
+raio desenhado; o trovão continua atrasado do mesmo jeito, e a árvore do raio
+continua caindo.
 
 ## Luz do sol baixo, sombras e nuvens (aplicado)
 
@@ -308,18 +343,10 @@ Código: `packages/core/sea.ts` (números puros) e `packages/core/noise.ts` (`wa
   reto: as últimas ~1,2 célula da copa são desenhadas em quatro faixas com alpha decrescente
   (0,78 → 0,50 → 0,28 → 0,12), então ela dissolve na neblina. Só árvores na frente da névoa recebem
   as faixas; o resto fica como era.
-- **Emenda entre gramas muito mais suave** (`runtime-phaser/pack-ground.ts`,
-  `terrainBlendAlpha` em `core/organic-border.ts`): o aro só por fora (0,66 célula, cor cheia
-  colada na linha por dentro) ainda lia como uma linha entre os dois verdes. Agora o terreno
-  interno derrete no vizinho com um degradê **centrado na fronteira**: 1,5 célula para cada lado,
-  meio a meio sobre a linha, cor cheia só a 1,5 célula para dentro e nada a 1,5 para fora, em
-  curva smootherstep (sem quina nas pontas da rampa; a passagem de 10% a 90% leva ~1,5 célula).
-  O desenho apaga o preenchimento de volta a partir da borda e pena a mesma textura para fora,
-  com os dois perfis somando exatamente o degradê. Vale para todo material de chão interno em
-  forma orgânica (grama ↔ grama clara, terra, areia de interior); a forma mais externa, que
-  encosta na água, mantém o aro curto de 0,66 célula para a espuma continuar marcando a costa, e
-  caminho/grama alta (camada de cima) também. Material com `soft: false` no pacote ganha borda
-  dura, como o manifesto sempre prometeu.
+- **Emenda entre gramas mais suave** (`runtime-phaser/pack-ground.ts`, `feather`): o aro das formas
+  de terreno passou de 4 traços (até 0,44 célula) para 9 traços finos que completam uma curva suave
+  até 0,66 célula, com o alpha acumulado calculado passo a passo. Vale para todo material de chão em
+  forma orgânica (grama ↔ grama clara, areia, terra), o que suaviza a passagem entre os dois verdes.
 
 ## Partículas e vegetação (Fase D — parte aplicada)
 
