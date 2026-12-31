@@ -1,0 +1,13 @@
+﻿import {chromium} from "playwright-core";
+const b=await chromium.launch({headless:true,executablePath:process.env.FREEDOM_CHROMIUM});
+const ctx=await b.newContext({viewport:{width:1280,height:720}});
+const p=await ctx.newPage();
+await p.goto("http://127.0.0.1:9/").catch(()=>{});
+const put=async()=>p.evaluate(async()=>{await new Promise((res,rej)=>{const r=indexedDB.open("probe",1);r.onupgradeneeded=()=>r.result.createObjectStore("s");r.onsuccess=()=>{const db=r.result;const tx=db.transaction("s","readwrite");tx.objectStore("s").put({a:1},"k");tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error);};r.onerror=()=>rej(r.error);});});
+const get=async()=>p.evaluate(async()=>await new Promise(res=>{const r=indexedDB.open("probe",1);r.onsuccess=()=>{const db=r.result;const tx=db.transaction("s","readonly");const g=tx.objectStore("s").get("k");g.onsuccess=()=>res(g.result??null);g.onerror=()=>res("err");};r.onerror=()=>res("openerr");}));
+await p.goto("data:text/html,<h1>a</h1>");
+await put();
+console.log("gravou");
+await p.goto("data:text/html,<h1>b</h1>");
+console.log("depois de navegar:",JSON.stringify(await get()));
+await b.close();
