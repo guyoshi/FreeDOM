@@ -130,3 +130,28 @@ vista distante citado na OT-03 do plano (pedaço em resolução menor quando o p
 menor que o do mapa) — fica como próximo passo, junto com o resto da OT-03 (orçamento
 unificado CPU/GPU, `places`/`scratch`/`swatches` limpando por mapa, aquecimento com direção
 de câmera).
+
+### OT-02 · primeiro pedaço: ler a simulação sem copiar (31/12/2026)
+
+`Simulation.state()` devolve uma cópia inteira do estado (mundo, agentes, ordens, recargas) e
+quase tudo o que só olha — pintor, balões, `activityOf`, posições — pedia por ela. E dentro da
+própria simulação, `this.world.snapshot()` (outra cópia do mundo) era chamado em `running()`,
+`paced()`, `anyoneNear()`, no laço de cada agente por tick, só para ler `tick` e `entities`.
+
+- `World` ganhou `tick` e `entities` (leitura viva, sem cópia); `snapshot()` continua para quem
+  guarda ou compara (save, `before` do tick).
+- `Simulation` ganhou `entities`, `ordersView`, `cooldownsView` e `agent(id)` — leitura viva, só
+  para quem olha; `state()`/`snapshot()` seguem sendo cópias (save, undo, testes, API editável).
+- `simulation.ts`: 16 leituras de `world.snapshot().tick/.entities` passaram a ser vivas.
+- `game.ts`: `characters()`, `get position()`, `atWork()`, `balloonOf()`, `openOrder()` e afins
+  leem por `sim.entities` / `sim.ordersView`; `sim-view.ts` passa `sim.cooldownsView` ao pintor.
+
+Medido no mesmo cenário (parado, 1080p, 10 s, placa real): cópias do estado **por quadro** de
+25,2 para 4,9–5,2 (−80%); por segundo, de 1.110 para ~220–280. Quadros por segundo no mesmo
+período: 43,8 e 57,8 (ruído da máquina — outro trabalho rodava no mesmo PC); mediana 16,7 ms
+nas duas. Testes: `npm test` 422/422; testes da ilha de caminhada, suprimento, água, terreno e
+pomar passando.
+
+Falta da OT-02: a assinatura JSON de ~5.700 caracteres montada a cada quadro (o maior item que
+resta dessa família), a lista de coisas entregue à tela ~30 vezes por segundo (map-stage.world
+reconciliando todos os itens) e o pintor 2D (`drawScene`) refeito ~27 vezes por segundo.
