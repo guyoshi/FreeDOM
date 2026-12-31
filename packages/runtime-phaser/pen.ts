@@ -7,11 +7,18 @@ export type Picture=HTMLImageElement|HTMLCanvasElement;
 export type AmbientSpeck={x:number;y:number;size:number;color:string;alpha:number;shape:'soft'|'dot';
   driftX:number;driftY:number;/** Seconds for one drift there and back. */ period:number;/** 0 to 1, where in its cycle it starts. */ phase:number;
   /** How much of its alpha comes and goes, 0 (steady) to 1 (blinks out). */ pulse:number};
+export type {MeadowBlade} from '../core/meadow.ts';
 export type Pen={
   /** Hand a whole group of ambient specks to the GPU layer, rebuilt only when `key` changes;
    *  `build` runs then, not every frame. `alpha` fades the whole group (rain, daylight).
    *  Returns false where there is no GPU layer, and the caller draws the specks itself. */
   ambient?(group:string,key:string,build:()=>readonly AmbientSpeck[],alpha:number,blend?:'add'|'normal'):boolean;
+  /** Prado vivo (Fase G): hand the decorative grass blades to a GPU layer of their own, below
+   *  everything that stands and above the ground shadows, rebuilt only when `key` changes
+   *  (map, rules or a coarse step of the wind). `alpha` fades the whole meadow. WebGL only:
+   *  returns false without a GPU layer, and nothing is drawn by hand — blades are extra decor,
+   *  never a replacement for the map's own art. */
+  blades?(group:string,key:string,build:()=>readonly import('../core/meadow.ts').MeadowBlade[],alpha:number):boolean;
   dot(x:number,y:number,r:number,color:string,alpha?:number):void;
   /** Soft light, added to what is under it on the Phaser screen. */
   glow(x:number,y:number,r:number,color:string,alpha?:number):void;

@@ -360,7 +360,10 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       let p=pens.get(layer);
       if(!p){
         const group='pen-'+layer;
-        p=stagePen(scene,bandDepth(layer==='air'?8:8.7),(picture:Art)=>textureOf({picture,keep:true} as WorldItem,group),(key,crop)=>frameOf(scene!.textures.get(key),crop),(x,y)=>!!mist&&mist.cover(x,y)>.5);
+        p=stagePen(scene,bandDepth(layer==='air'?8:8.7),(picture:Art)=>textureOf({picture,keep:true} as WorldItem,group),(key,crop)=>frameOf(scene!.textures.get(key),crop),(x,y)=>!!mist&&mist.cover(x,y)>.5,
+          /* Prado vivo (Fase G): a camada GPU das folhas fica entre a sombra no chão (banda
+             'flat') e o que se põe em cima do chão (banda 'under'); o que está de pé cobre as folhas. */
+          bandDepth(1.5));
         pens.set(layer,p);
       }
       return p;

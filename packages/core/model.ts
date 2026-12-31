@@ -127,6 +127,13 @@ export const projectSettingsSchema=z.strictObject({
   ground:z.strictObject({
     wet:z.union([z.literal(false),z.strictObject({strength:z.number().min(0).max(2).optional(),drySeconds:z.number().min(10).max(3600).optional()})]).optional(),
     cracks:z.union([z.literal(false),z.strictObject({strength:z.number().min(0).max(1).optional(),from:z.number().int().min(1).max(30).optional()})]).optional()}).optional(),
+  /** Prado vivo (plano visual, Fase G): folhas de capim decorativas que balançam no vento e
+   *  vivem numa camada GPU (SpriteGPULayer, só WebGL). Opt-in: ausente deixa o projeto exatamente
+   *  como estava. Só apresentação: nada se colhe, clica ou colide numa folha. */
+  meadow:z.strictObject({materials:z.array(z.string().regex(/^[\w-]+:[\w-]+$/)).min(1).max(16),
+    density:z.number().min(.02).max(1).optional(),size:z.number().min(.1).max(.8).optional(),
+    alpha:z.number().min(.1).max(1).optional(),colors:z.array(z.string().regex(/^#[0-9a-fA-F]{6}$/)).min(1).max(8).optional(),
+    cap:z.number().int().min(16).max(30000).optional()}).optional(),
   /** Camera of the game view. `fallShake`: how much the ground trembles when a felled tree lands on screen (share of the view). */
   camera:z.strictObject({fallShake:z.number().min(0).max(.03).optional()}).optional(),
   /** Which scenery (pack:prop, or pack:* for all of a pack) gives off which ambient particles. Fires spark by themselves. */

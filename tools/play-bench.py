@@ -81,23 +81,23 @@ def main():
         # A tela de título tem fases (chuva, entrada, corte) e os botões aparecem e somem; além
         # disso o desenho e o carregamento cobrem o ponteiro. Em vez de um clique só, clica pelo
         # próprio botão e tenta de tempos em tempos até o jogo abrir.
-        press=page.evaluate("""() => {
+        # O clique é feito no próprio elemento, e não pelo ponteiro: o desenho e o carregamento
+        # ficam por cima e o clique de tela ficava esperando até estourar o tempo. A introdução
+        # (corte) sai com um clique na camada dela, que é quem escuta o "Pular".
+        press="""() => {
             const main = document.querySelector('.title-btn.main');
-            if (main) { main.click(); return 'main'; }
+            if (main) { main.click(); return 'novo jogo'; }
+            const intro = document.querySelector('.intro-layer');
+            if (intro) { intro.click(); return 'pular introducao'; }
             const skip = [...document.querySelectorAll('button')].find(x => (x.textContent||'').includes('Pular'));
             if (skip) { skip.click(); return 'pular'; }
-            return ''; }""")
+            return ''; }"""
         deadline=time.time()+90
         while time.time()<deadline:
           if page.evaluate("() => !document.querySelector('.title-screen') && !document.querySelector('.game-loading')"):break
-          press=page.evaluate("""() => {
-            const main = document.querySelector('.title-btn.main');
-            if (main) { main.click(); return 'main'; }
-            const skip = [...document.querySelectorAll('button')].find(x => (x.textContent||'').includes('Pular'));
-            if (skip) { skip.click(); return 'pular'; }
-            return ''; }""")
+          page.evaluate(press)
           page.wait_for_timeout(700)
-        page.wait_for_function("() => !document.querySelector('.title-screen') && !document.querySelector('.game-loading')")
+        page.wait_for_function("() => !document.querySelector('.title-screen') && !document.querySelector('.game-loading')",timeout=60000)
         page.wait_for_timeout(2500)
       before=page.evaluate("() => window.freedomPerf ? window.freedomPerf() : null")
       keys=[k.strip() for k in a.hold.split(",") if k.strip()]

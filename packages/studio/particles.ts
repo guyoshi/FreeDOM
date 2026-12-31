@@ -9,7 +9,8 @@ import type {FarmAnimal,FarmSpecies} from '../core/farm-animals.ts';
 import {outlines} from '../core/organic-border.ts';
 import {hasNest,isAnthill,isBig,natureNames} from '../core/nature.ts';
 import {puddleCell,METEOR_COLORS} from '../core/weather.ts';
-import type {WindSample} from '../core/wind.ts';
+import {windAnswer,windRulesOf,type WindSample} from '../core/wind.ts';
+import {meadowBlades,meadowRulesOf,meadowWindStep} from '../core/meadow.ts';
 import {beamSweep} from '../core/lighting.ts';
 import {branchTap} from './branch-taps.ts';
 import type {Project,Scene} from '../core/model.ts';
@@ -500,6 +501,21 @@ export function createParticles(){
         }
         return specks;
       },s.dark||raining?0:1,'normal');
+      /* Prado vivo (Fase G): folhas de capim decorativas na camada GPU (SpriteGPULayer), no
+         mesmo vento compartilhado da grama do mapa (docs/WIND.md). Pura decoração: nada se
+         colhe, clica ou colide numa folha, por isso podem viver na GPU; sem WebGL o prado fica
+         só com a arte do mapa, sem legado paralelo. A camada só é repovoada quando muda o
+         mapa, a regra ou um degrau grosseiro do vento. */
+      const meadow=meadowRulesOf(s.project);
+      if(meadow&&few&&pen.blades){
+        const at=s.wind?.(view.x+view.w/2,view.y+view.h/2);
+        const answer=at?windAnswer(windRulesOf(s.project),'grama',at):undefined;
+        const motion=s.motion!==false,step=meadowWindStep(at);
+        const key=['meadow',s.map.id,t,step,motion?'m':'s',[...meadow.materials].sort().join(','),meadow.colors.join(''),
+          meadow.density,meadow.size,meadow.alpha,meadow.cap].join(':');
+        pen.blades('meadow',key,()=>meadowBlades(meadow,s.map,t,
+          answer?{x:answer.x,lean:answer.lean,sway:answer.sway,speed:at?.speed??0}:undefined,motion),1);
+      }
       // Groves: the same fireflies, in the same corners, every clear night.
       if(!gpuFireflies&&few&&!raining&&fireflyLight>.01)for(const grove of s.project.settings?.fireflyGroves??[]){
         if(grove.x+grove.radius+2<view.x||grove.y+grove.radius+2<view.y||grove.x-grove.radius-2>view.x+view.w||grove.y-grove.radius-2>view.y+view.h)continue;

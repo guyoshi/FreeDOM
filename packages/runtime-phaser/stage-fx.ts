@@ -6,9 +6,11 @@ import {art as fogArt} from './fog-fx.ts';
 import {METEOR_COLORS,METEOR_CAP,meteorFlight,meteorPoint,type MeteorFlight} from '../core/weather.ts';
 import {boltPoints} from '../core/lightning.ts';
 import {rainbowArcs} from '../core/rainbow.ts';
+import {MEADOW_FRAMES,type MeadowBlade} from '../core/meadow.ts';
+import {perf} from '../core/perf.ts';
 
 export type StagePen=Pen&{begin():void;end():void};
-export function stagePen(scene:Phaser.Scene,depth:number,texture:(picture:Picture)=>string,frame:(key:string,crop:readonly [number,number,number,number])=>string,/** Nothing is drawn there: the fog covers it. */ hidden:(x:number,y:number)=>boolean=()=>false):StagePen{
+export function stagePen(scene:Phaser.Scene,depth:number,texture:(picture:Picture)=>string,frame:(key:string,crop:readonly [number,number,number,number])=>string,/** Nothing is drawn there: the fog covers it. */ hidden:(x:number,y:number)=>boolean=()=>false,/** Where the meadow blades layer sits: under what stands and over the ground shadows. */ bladeDepth=depth):StagePen{
   const shapes=scene.add.graphics().setDepth(depth+.2);
   const pool=<T extends Phaser.GameObjects.GameObject&Phaser.GameObjects.Components.Visible>(make:()=>T)=>{
     const all:T[]=[];let used=0;
@@ -52,6 +54,51 @@ export function stagePen(scene:Phaser.Scene,depth:number,texture:(picture:Pictur
     held.layer.setAlpha(Math.max(0,Math.min(1,alpha))).setVisible(alpha>.01);
     return true;
   };
+  /* Prado vivo (Fase G): folhas de capim decorativas numa SpriteGPULayer, com um atlas pequeno
+     compartilhado — três tufos desenhados aqui mesmo em branco e cinza, para a tinta de cada
+     folha dar a cor. O shader balança a rotação em volta do pé da folha; a camada inteira
+     custa um desenho e nenhum trabalho por quadro. Só WebGL: sem ele o prado fica só com a
+     arte do mapa, sem legado paralelo. */
+  if(gpu&&!scene.textures.exists('meadow-blades')){
+    const c=scene.textures.createCanvas('meadow-blades',32*MEADOW_FRAMES,32)!,g=c.context;
+    const leaf=(cx:number,tipX:number,tipY:number,half:number)=>{
+      g.beginPath();g.moveTo(cx-half,32);
+      g.quadraticCurveTo(cx-half*.55,tipY+(32-tipY)*.5,tipX,tipY);
+      g.quadraticCurveTo(cx+half*.65,tipY+(32-tipY)*.45,cx+half,32);
+      g.closePath();g.fill();
+    };
+    for(let k=0;k<MEADOW_FRAMES;k++){
+      const shade=g.createLinearGradient(0,32,0,3);
+      shade.addColorStop(0,'#ffffff');shade.addColorStop(1,'#c6cdb8');
+      g.save();g.translate(32*k,0);g.fillStyle=shade;
+      if(k===0){leaf(16,12,4,2.4);leaf(16,8,13,1.8);leaf(16,23,12,1.9);}
+      else if(k===1){leaf(14,21,3,2.2);leaf(14,7,11,1.8);}
+      else{leaf(16,7,14,2);leaf(16,25,12,2);leaf(16,12,7,1.7);leaf(16,21,16,1.7);}
+      g.restore();
+    }
+    c.refresh();
+    for(let k=0;k<MEADOW_FRAMES;k++)c.add('b'+k,0,32*k,0,32,32);
+  }
+  const bladeLayers=new Map<string,{key:string;layer:Phaser.GameObjects.SpriteGPULayer}>();
+  const blades=(group:string,key:string,build:()=>readonly MeadowBlade[],alpha:number)=>{
+    if(!gpu)return false;
+    let held=bladeLayers.get(group);
+    if(!held||held.key!==key){
+      const list=build().slice(0,16000);
+      held?.layer.destroy();
+      const layer=scene.add.spriteGPULayer('meadow-blades',Math.max(1,list.length)).setDepth(bladeDepth);
+      for(const b of list){
+        const tint=colorOf(b.color).rgb,scale=b.size/32;
+        layer.addMember({frame:'b'+b.frame,x:b.x,y:b.y,originX:.5,originY:1,scaleX:scale,scaleY:scale,alpha:b.alpha,
+          rotation:{base:b.lean,amplitude:b.sway,duration:b.period*1000,delay:b.phase*b.period*1000,ease:'Sine.easeInOut',yoyo:true,loop:true},
+          tintBlend:1,tintBottomLeft:tint,tintTopLeft:tint,tintBottomRight:tint,tintTopRight:tint});
+      }
+      perf.meadowBuilds++;perf.meadowMembers=list.length;
+      held={key,layer};bladeLayers.set(group,held);
+    }
+    held.layer.setAlpha(Math.max(0,Math.min(1,alpha))).setVisible(alpha>.01);
+    return true;
+  };
   const glows=pool(()=>scene.add.image(0,0,'soft-light').setDepth(depth+.1).setBlendMode(Phaser.BlendModes.ADD));
   const images=pool(()=>scene.add.image(0,0,'soft-light').setDepth(depth+.3));
   const texts=pool(()=>scene.add.text(0,0,'',{fontFamily:'system-ui',color:'#ffffff'}).setOrigin(.5,.5).setDepth(depth+.4).setResolution(2));
@@ -59,8 +106,8 @@ export function stagePen(scene:Phaser.Scene,depth:number,texture:(picture:Pictur
   const stroke=(color:string,width:number,alpha:number)=>{const c=colorOf(color);shapes.lineStyle(width,c.rgb,Math.max(0,Math.min(1,alpha*c.alpha)));};
   const path=(points:readonly (readonly [number,number])[])=>{shapes.beginPath();points.forEach(([x,y],i)=>i?shapes.lineTo(x,y):shapes.moveTo(x,y));};
   return {
-    ambient,
-    begin(){shapes.clear();glows.begin();images.begin();texts.begin();for(const held of ambientLayers.values())held.layer.setVisible(false);},
+    ambient,blades,
+    begin(){shapes.clear();glows.begin();images.begin();texts.begin();for(const held of ambientLayers.values())held.layer.setVisible(false);for(const held of bladeLayers.values())held.layer.setVisible(false);},
     end(){glows.end();images.end();texts.end();},
     dot(x,y,r,color,alpha=1){if(hidden(x,y))return;fill(color,alpha);shapes.fillRect(x-r,y-r,r*2,r*2);},
     glow(x,y,r,color,alpha=1){if(hidden(x,y))return;glows.next().setPosition(x,y).setDisplaySize(r*2,r*2).setTint(colorOf(color).rgb).setAlpha(Math.max(0,Math.min(1,alpha)));},
