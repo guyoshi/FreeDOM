@@ -61,7 +61,7 @@ import {drawScene,cellAt,warmScene,imageOf,occlusionFadeBusy,groundPendingBusy} 
 import {siteProgress,sitePhase} from '../runtime-phaser/construction-layout.ts';
 import {shoreTideKey,setTideHour} from '../core/wet-sand.ts';
 import {afloatVisible} from '../core/float-bob.ts';
-import {setMediaGame} from '../runtime-phaser/game-media.ts';
+import {setMediaGame,mediaUrl} from '../runtime-phaser/game-media.ts';
 import {yardPicture,artVersion,hasArt} from '../runtime-phaser/house-art.ts';
 import {newHouse,placeProblem,HOUSE_GROUND,HOUSE_PATH,DOOR_X,fireplaces,CHIMNEY_MOUTH} from '../core/houses.ts';
 import {doorMotion} from '../runtime-phaser/door-motion.ts';
@@ -86,7 +86,8 @@ import {keysWindow} from '../runtime-phaser/keys-window.ts';
 import {stashRunLog,downloadRunLog,runLogKey} from '../runtime-phaser/run-log-export.ts';
 import {InspectRegistry} from '../core/inspect.ts';
 import {seededRandom} from '../core/rng.ts';
-import {createVisitScene} from './visit-scene.ts';
+import {createVisitScene,type VisitShow} from './visit-scene.ts';
+import {visitorAt,VISITOR_DIALOGUE_PATH,visitorDialoguesSchema,visitLine,type VisitorDialogues} from '../core/visit.ts';
 import {skyColor,isNight,rainbowAfterRain,dewLevel,meteorAmbient} from '../core/weather.ts';
 import {sunShadow,lightGrade,lampLevel,fireflyLevel,heldLampStrength,cloudShade} from '../core/lighting.ts';
 import {windAnswer,windRulesOf} from '../core/wind.ts';
@@ -178,6 +179,10 @@ export function simView(app:App):Node[]{
   const doc=history.current,signature=JSON.stringify([doc.project,doc.rules]);
   setMediaGame(doc.project.id);
   const visits=createVisitScene();
+  let visitDialog=false,visitCelebration:{id:string;name:string;ms:number}|undefined;
+  // Optional data, fetched only for a game with visitors; never blocks opening the game.
+  const visitorTexts:Promise<VisitorDialogues>=doc.project.settings?.visitors?fetch(mediaUrl(VISITOR_DIALOGUE_PATH)).then(async r=>r.ok?visitorDialoguesSchema.parse(await r.json()):{}).catch(()=>({})):Promise.resolve({});
+  let visitLines:VisitorDialogues={};void visitorTexts.then(lines=>{visitLines=lines;});
   const fresh=()=>{visits.reset();game=new Game(doc.project,doc.rules,undefined,random);built=signature;log.length=0;selected=game.playerId;resetEventState();intro=doc.project.settings?.start?.intro?{ms:0,camp:false}:undefined;};
   const again=bootAgain;bootAgain=false;
   const starting=signature!==built||!game||again;
@@ -274,7 +279,7 @@ export function simView(app:App):Node[]{
      changes, near events coalesced (save-slots.ts). */
   const consistentMoment=()=>autosaveAllowed(playerPrefs().devMode,devAllowAutosave)
     &&!titleShowing&&!booting&&!intro&&!eventRunning()
-    &&!visits.show&&!fogScene&&!skipping&&!menuPaused&&!saveScreen&&!loading&&!opening&&!document.querySelector('dialog[open]');
+    &&!visits.show&&!visitDialog&&!visitCelebration&&!fogScene&&!skipping&&!menuPaused&&!saveScreen&&!loading&&!opening&&!document.querySelector('dialog[open]');
   autosave=new AutosaveScheduler(()=>writeSlot('auto',false),consistentMoment);
   autosave.onState=state=>saveToast?.show(state);
   const scheduler=autosave;
@@ -1175,7 +1180,7 @@ export function simView(app:App):Node[]{
   /* Menus do not pause: inventory, shop, house and build screens keep time running.
      Only the explicit pause stops it; dialogue keeps its rule, except an event
      waiting on the shop screen, which is a market visit. */
-  const step=async()=>{if(!booting&&!skipping&&!(intro&&!intro.camp)&&visits.show?.kind!=='arrive'&&(!eventRunning()||hud?.shopping())&&!paused)try{
+  const step=async()=>{if(!booting&&!skipping&&!(intro&&!intro.camp)&&!visits.show&&!visitDialog&&!visitCelebration&&(!eventRunning()||hud?.shopping())&&!paused)try{
     /* Modo de teste: o passo do jogador anda por turno (tempo fixo), não pelo relógio da tela. */
     if(testMode&&input){
       const vx=(input.isDown('right')?1:0)-(input.isDown('left')?1:0),vy=(input.isDown('down')?1:0)-(input.isDown('up')?1:0);
@@ -1328,19 +1333,44 @@ export function simView(app:App):Node[]{
     cam.tzoom=TILE.start;camLook(cam,viewSize(),g.map,at.x+.5,at.y+.5,true);
     return true;
   };
-  /** The arrival holds the game and takes the camera; a departure just happens on the map. */
+  /** Both visits and the welcome celebration use the existing camera and cutscene veil. */
   let before:typeof cam|undefined;
   const sceneEnd=()=>{if(before)Object.assign(cam,before);before=undefined;veil.remove();viewport.classList.remove('in-intro');};
+  const visitNotice=h('div',{className:'visit-notice',role:'status',hidden:true});
+  let visitNoticeMs=0;
+  const announceVisit=(name:string,joined:boolean)=>{
+    visitNotice.replaceChildren(h('strong',{},joined?`${name} agora mora aqui!`:`${name} foi embora`));
+    visitNotice.classList.toggle('joined',joined);visitNotice.hidden=false;visitNoticeMs=4200;
+    if(!visitNotice.isConnected)viewport.append(visitNotice);
+    sounds.play(joined?'ordem':'clique');
+    if(joined)chime([660,880,1100,1320],.09);else chime([660,440],.05);
+  };
+  const visitModel=(id:string)=>game!.modelOf(id)?.id??doc.project.scene.entities.find(e=>e.id===id)?.model??id;
+  const finishVisit=(show?:VisitShow)=>{sceneEnd();if(show?.kind==='leave')announceVisit(show.who.name,false);};
   const playVisit=(seconds:number)=>{
-    const show=visits.show;if(!show){if(before)sceneEnd();return;}
-    const arriving=show.kind==='arrive';
-    if(arriving&&!before){
-      before={...cam};veil.replaceChildren(h('button',{type:'button',onclick:()=>{visits.end();sceneEnd();}},'Pular'));viewport.append(veil);
+    if(!paused&&visitNoticeMs>0){visitNoticeMs-=seconds*1000;if(visitNoticeMs<=0)visitNotice.hidden=true;}
+    const show=visits.show,celebration=visitCelebration;
+    if(!show&&!celebration){if(before)sceneEnd();return;}
+    if(intro||fogScene||visitDialog||document.querySelector('dialog[open]'))return;
+    if(game!.mapId!==doc.project.scene.id){if(show)finishVisit(visits.end());if(celebration){visitCelebration=undefined;announceVisit(celebration.name,true);}return;}
+    if(!before){
+      before={...cam};veil.replaceChildren(h('button',{type:'button',onclick:()=>{if(visitCelebration){visitCelebration=undefined;}finishVisit(visits.end());}},'Pular'));viewport.append(veil);
+      if(celebration){particles.burst(celebration.id,'hearts');hops.set(celebration.id,performance.now()+340);announceVisit(celebration.name,true);}
+      else if(show?.kind==='leave'){
+        const line=visitLine(visitLines,visitModel(show.who.id),'leave');
+        visitNotice.replaceChildren(h('strong',{},show.who.name),h('span',{},line));visitNotice.classList.remove('joined');visitNotice.hidden=false;visitNoticeMs=3500;if(!visitNotice.isConnected)viewport.append(visitNotice);
+      }
     }
-    if(arriving){veil.hidden=paused;viewport.classList.toggle('in-intro',!paused);}
-    if(!paused)visits.advance(seconds*1000);
+    veil.hidden=paused;viewport.classList.toggle('in-intro',!paused);
+    if(celebration){
+      if(!paused)celebration.ms+=seconds*1000;
+      if(celebration.ms>=2400){visitCelebration=undefined;sceneEnd();return;}
+      const actor=game!.characters().find(c=>c.id===celebration.id);if(actor){placeCam();cam.tzoom=TILE.start;camLook(cam,viewSize(),game!.map,actor.x+.5,actor.y+.5,true);}
+      veil.style.backgroundColor='transparent';return;
+    }
+    const finished=!paused?visits.advance(seconds*1000):undefined;
+    if(finished){finishVisit(finished);return;}
     const f=visits.frame();if(!f){sceneEnd();return;}
-    if(!arriving)return;
     veil.style.backgroundColor='rgba(0,0,0,'+f.black.toFixed(3)+')';
     placeCam();if(!cam.placed)return;
     cam.tzoom=TILE.start;camLook(cam,viewSize(),game!.map,f.actor.x+.5,f.actor.y+.5,true);
@@ -1368,7 +1398,7 @@ export function simView(app:App):Node[]{
       fogSay.hidden=false;fogSayUntil=now+ms;
     };
     if(now>fogSayUntil)fogSay.hidden=true;
-    if(!fogScene&&!paused){const reveal=g.takeFogReveal();if(reveal)fogScene={at:0,said:false,from:{x:cam.tx,y:cam.ty,zoom:cam.tzoom},reveal};}
+    if(!fogScene&&!paused&&!visits.show&&!visitCelebration&&!visitDialog){const reveal=g.takeFogReveal();if(reveal)fogScene={at:0,said:false,from:{x:cam.tx,y:cam.ty,zoom:cam.tzoom},reveal};}
     if(fogScene){
       // Paused, the veil steps aside so the pause menu can be used.
       if(!fogVeil.isConnected)viewport.append(fogVeil);
@@ -1423,7 +1453,7 @@ export function simView(app:App):Node[]{
     if(menu.open||!canvas.isConnected)padCursor.frame(0,false,look);
     if(canvas.isConnected){
       const vx=(input?.isDown('right')?1:0)-(input?.isDown('left')?1:0),vy=(input?.isDown('down')?1:0)-(input?.isDown('up')?1:0);
-      if(!testMode&&(vx||vy)&&!booting&&!paused&&!hud?.busy()&&!hud?.placingItem()&&!hud?.build?.active()&&!eventRunning()&&!document.querySelector('dialog[open]')){
+      if(!testMode&&(vx||vy)&&!booting&&!paused&&!hud?.busy()&&!hud?.placingItem()&&!hud?.build?.active()&&!eventRunning()&&!visits.show&&!visitCelebration&&!visitDialog&&!document.querySelector('dialog[open]')){
         try{const result=game!.walk(vx,vy,seconds,input?.isDown('run'));if(result.events.length)void handle(result.events);}catch(e){app.message(e);}
         const here=game!.mapId+game!.position.x+','+game!.position.y;if(here!==cell){cell=here;update();}
       }
@@ -1635,6 +1665,8 @@ export function simView(app:App):Node[]{
     if(hud?.build?.placing())return cursors('normal','',hud.build.invalid());
     if(hud?.placingItem())return cursors('normal');
     const p=hover.cell,who=whoAt(hover.x,hover.y),site=g.buildAt(p),id=g.objectAt(p);
+    const guest=!visits.show&&g.mapId===doc.project.scene.id?g.visitor:undefined;
+    if(guest&&visitorAt(guest.spot,hover.x,hover.y))return cursors('hand');
     const art=taggedAt(doc.project,g.map,p),object=g.map.objects?.find(o=>o.id===art)??g.map.objects?.find(o=>key(o)===key(p));
     if(!hud?.orderAgent())return cursors(who||site||id||usesOf(object).length||restsOn(object)?'hand':'normal');
     if(drag&&key(drag.a)!==key(drag.b))return cursors('area');
@@ -1860,7 +1892,7 @@ export function simView(app:App):Node[]{
           // Offered only when there is something else of the same kind close by.
           for(const use of uses){const kind=gatherKind(use.id);
             if(kind?.keep&&g.gatherTargets(kind.id,at=>around(object,at)).length>1)work.push({...look(kind.uses[0]),loop:true,label:kind.keep,run:finish(()=>{g.orderGathering(ordering,kind.id,object.id);selected=ordering;log.push(kind.keep+'…');})});}
-          const main=work.find((w,i)=>!w.loop&&['cortavel','mineravel','coletavel','recolher'].includes(uses[i]?.id))??work.find(w=>!w.loop)??work[0];
+          const main=work.find((w,i)=>!w.loop&&['cortavel','mineravel','coletavel','recolher','recolher-pedra','recolher-madeira'].includes(uses[i]?.id))??work.find(w=>!w.loop)??work[0];
           if(work.length===1||again){release();(again?main:work[0]).run();hud?.update();}else hud?.chooseOrderActions(work,'');
           return;
         }
@@ -1884,6 +1916,10 @@ export function simView(app:App):Node[]{
       if(all.size)options.push({...look('regar'),count:all.size,label:'Regar tudo',run:finish(()=>g.orderBatch(ordering,[...all.values()]))});
       if(!single)for(const kind of GATHER_KINDS){const n=g.areaTargets(kind.id,a,b).length;
         if(n)options.push({...look(kind.uses[0]),count:n,label:kind.label,run:finish(()=>{g.orderArea(ordering,kind.id,a,b);selected=ordering;log.push(kind.label+'…');})});}
+      /* While choosing tasks, a plain click on empty ground is clicking
+         outside: stop choosing and close the card, keeping the queue.
+         Clicking something actionable still queues the next task. */
+      if(single&&!options.length){hud?.stopOrdering();update();hud?.update();return;}
       if(single)options.push({glyph:'pin',label:'Ir até aqui',run:finish(()=>g.sendTo(ordering,b))});
       if(again&&options.length){release();options[0].run();hud?.update();}else hud?.chooseOrderActions(options,options.length?'':'Não há nada para fazer nesta área.');
     }catch(err){app.message(err);}
@@ -1920,6 +1956,27 @@ export function simView(app:App):Node[]{
     if(e.button===0)clickAt(e);
   };
   canvas.addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault();});
+  /** Clicking a visitor opens the normal themed dialogue, never recruits automatically. */
+  const talkVisitor=async(guest:NonNullable<Game['visitor']>)=>{
+    if(visitDialog)return;visitDialog=true;
+    const g=game!,id=guest.id,model=guest.model??id,{dialogue}=previewMessages();
+    const line=(slot:Parameters<typeof visitLine>[2])=>visitLine(visitLines,model,slot);
+    try{
+      visitLines=await visitorTexts;
+      const wish=guest.wish,mission=g.visitorMission(),have=wish?g.store?.inventory[wish.item]??0:0;
+      const ready=wish?have>=wish.count:!!mission?.done;
+      const request=wish?`Pedido: ${wish.count} × ${itemName(wish.item)} (${Math.min(have,wish.count)}/${wish.count}).`:mission?`Missão: ${mission.label} (${mission.have}/${mission.count}).`:'';
+      const pick=await dialogue.choose(guest.name,`${line('meet')}\n${request}`, [{id:'invite',text:'Convidar para morar'},{id:'later',text:'Agora não'}],undefined,id,{expression:'happy'});
+      if(game!==g||g.visitor?.id!==id||g.visitor.day!==guest.day)return;
+      if(pick!=='invite'){await dialogue.show(guest.name,line('later'),undefined,id,{expression:'neutral'});return;}
+      if(!ready){await dialogue.show(guest.name,`${line('waiting')}\n${request}`,undefined,id,{expression:'thoughtful'});return;}
+      g.welcomeVisitor(wish?.item);scheduler.notify('resident');watchAutosave();
+      if(wish&&hud?.givingItem()===wish.item)hud.usedHand();
+      update();hud?.update();
+      await dialogue.show(guest.name,line('join'),undefined,id,{expression:'excited'});
+      if(game===g)visitCelebration={id,name:guest.name,ms:0};
+    }catch(err){app.message(err);}finally{visitDialog=false;update();hud?.update();}
+  };
   /** A click on the map: pick a resident, choose a thing, or close the card. A drag never gets here. */
   const clickAt=(e:PointerEvent)=>{
     const g=game!,p=cellAt(canvas,e,g.map),box=canvas.getBoundingClientRect(),cell=box.width/g.map.width;
@@ -1931,7 +1988,7 @@ export function simView(app:App):Node[]{
         (g.foggy(p.x,p.y)?' · névoa fechada':'')+
         (g.canWalk(p)?' · dá para andar':' · bloqueada');
     }
-    if(e.button!==0||menuPaused||eventRunning()||menu.open||hud?.busy())return;
+    if(e.button!==0||menuPaused||visits.show||visitCelebration||visitDialog||eventRunning()||menu.open||hud?.busy())return;
     ripple(e.clientX,e.clientY);
     const yard=hud?.decorating();
     if(yard){const home=g.houseList().find(h=>h.id===yard.house);
@@ -1956,14 +2013,8 @@ export function simView(app:App):Node[]{
     }
     const guest=visits.show?undefined:g.visitor;
     if(guest&&g.mapId===doc.project.scene.id){
-      const x=(e.clientX-box.left)/cell-.5-guest.spot.camp.x,y=(e.clientY-box.top)/cell-guest.spot.camp.y;
-      if(Math.abs(x)<.6&&y>-.4&&y<1.1){
-        const item=hud?.givingItem(),wish=guest.wish,mission=g.visitorMission();
-        try{
-          if(wish&&!item)app.message(guest.name+' quer '+wish.count+' × '+(doc.project.economy?.items.find(i=>i.id===wish.item)?.name??wish.item)+'.');
-          else if(mission&&!mission.done)app.message(guest.name+' pede: '+mission.label+' ('+mission.have+'/'+mission.count+')');
-          else{g.welcomeVisitor(item||undefined);scheduler.notify('resident');watchAutosave();if(wish)hud!.usedHand();sounds.play('ordem');app.message(guest.name+' vai ficar na ilha!');}
-        }catch(err){app.message(err);}
+      if(visitorAt(guest.spot,(e.clientX-box.left)/cell,(e.clientY-box.top)/cell)){
+        if(!paused)void talkVisitor(guest);
         update();hud?.update();draw();return;
       }
     }
@@ -1987,6 +2038,16 @@ export function simView(app:App):Node[]{
         selected=behind.id;choose(behind.id);hud?.finishOrder();update();return;
       }
       drag={a:p,b:p,pointer:e.pointerId,agent:ordering};try{canvas.setPointerCapture(e.pointerId);}catch{/* the controller's cursor has no real pointer */}draw();return;}
+    /* A click outside the card closes it, and closing is all it does: it
+       never collects, plants or orders on the same click, and tasks already
+       assigned stay assigned. Clicking a resident (even behind a canopy)
+       still picks them instead. */
+    if(g.focus.card){
+      const x=(e.clientX-box.left)/cell,y=(e.clientY-box.top)/cell;
+      const onResident=g.characters().filter(c=>!c.hidden&&!c.inside).map(c=>({id:c.id,at:shown.get(c.id)??c}))
+        .find(c=>Math.abs(x-c.at.x-.5)<.45&&y>c.at.y-.15&&y<c.at.y+1)??whoBehindTree(x,y);
+      if(!onResident){release();update();hud?.update();draw();return;}
+    }
     try{if(g.playerCollect(p)){update();hud?.update();app.message('Colheita no seu inventário.');return;}}catch(err){app.message(err);hud?.refused(err);return;}
     const x=(e.clientX-box.left)/cell,y=(e.clientY-box.top)/cell;
     // Hit test against what is drawn: the sprite is taller than its cell and may be mid-step.
@@ -2086,7 +2147,7 @@ export function simView(app:App):Node[]{
     const saved=parsePartida(raw) as unknown as GameSave;
     const next=new Game(doc.project,doc.rules,saved,random);
     game=next;restoreEventState(saved.events);selected=next.playerId;
-    intro=undefined;visits.reset();scheduler.settled();
+    intro=undefined;visits.reset();visitCelebration=undefined;visitDialog=false;visitNotice.hidden=true;sceneEnd();scheduler.settled();
     drawn='';update();hud?.update();draw();
     devLog.add(label);
   };

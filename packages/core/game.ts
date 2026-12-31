@@ -4205,7 +4205,22 @@ export class Game{
     else this.planted=this.planted.filter(x=>x!==p);
   }
   playerCollect(at:Point):boolean{
-    const p=this.placementAt(at),stage=p&&stageOf(this.project.economy,p),store=this.store,economy=this.project.economy;
+    const store=this.store,economy=this.project.economy;
+    /* A loose pebble or branch on the ground: one click and it is in the
+       player's inventory, the same hand that harvests a ripe crop. */
+    if(store&&economy&&!this.placementAt(at)){
+      const id=taggedAt(this.project,this.map,at),object=id&&this.map.objects?.find(o=>o.id===id);
+      const action=id?this.actionsAt(id).find(a=>(a.id==='recolher-pedra'||a.id==='recolher-madeira')&&a.removes&&!a.requires.length):undefined;
+      if(id&&object&&object.x===at.x&&object.y===at.y&&action&&!this.openOrder(id)){
+        const next={...store.inventory};
+        for(const g of action.gives){if(!accepts(next,this.inventorySlots(),g.item))throw Error('O inventário está cheio.');next[g.item]=(next[g.item]??0)+g.count;}
+        store.inventory=next;
+        const c=this.changesOf();if(!c.removed.includes(id))c.removed.push(id);
+        if(c.addedProps)c.addedProps=c.addedProps.filter(q=>id!=='tag-p-'+q.id);
+        this.remap();return true;
+      }
+    }
+    const p=this.placementAt(at),stage=p&&stageOf(this.project.economy,p);
     if(!p||!stage?.playerAction||!store||!economy||p.remaining||this.openOrder(p.id))return false;
     const action=this.placementActions(p.id).find(x=>x.id===stage.playerAction);
     if(!action||action.id!==stage.removeOn||action.requires.length)return false;

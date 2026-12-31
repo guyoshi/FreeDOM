@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {Game,TICK_MS} from '../packages/core/game.ts';
 import {ResidentFocus,ALERT_HOLD_SECONDS} from '../packages/core/selection.ts';
 import type {Rules} from '../packages/core/rules.ts';
@@ -121,4 +122,18 @@ test('closing the card ends selection and following, never a talk hold',()=>{
   assert.equal(g.attending,'ana');
   g.releaseHold('talk');
   assert.equal(g.attending,null);
+});
+
+test('clicking outside closes the card: left on empty ground, right anywhere',()=>{
+  const hud=readFileSync(new URL('../packages/runtime-phaser/game-hud.ts',import.meta.url),'utf8');
+  // Right click reaches back() with only the card open, not just while ordering.
+  assert.match(hud,/giving\|\|placing\|\|ordering\|\|host\.selected\(\)\)back\(\)/,'right click closes an open card');
+  // Stopping the order choice comes before any follow handling, so one
+  // right click stops choosing and closes, keeping the queued tasks.
+  const back=hud.slice(hud.indexOf('const back=()=>{'),hud.indexOf('const windowBox'));
+  assert.ok(back.indexOf('if(ordering){stopOrdering()')<back.indexOf('host.release()'),'ordering stops first');
+  assert.doesNotMatch(back,/follow\.toggle/,'back never just toggles the follow');
+  const sim=readFileSync(new URL('../packages/studio/sim-view.ts',import.meta.url),'utf8');
+  assert.match(sim,/A click outside the card closes it, and closing is all it does/,'left click outside closes first');
+  assert.match(sim,/if\(single&&!options\.length\)\{hud\?\.stopOrdering\(\)/,'empty ground while choosing tasks exits');
 });

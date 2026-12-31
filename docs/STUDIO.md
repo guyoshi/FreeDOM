@@ -129,11 +129,11 @@ Sistemas → **Modo de controle**: **Um personagem (RPG)** (teclado, o personage
 
 ## Etiquetas de tiles e objetos
 
-A etiqueta diz o que se pode fazer com uma arte colocada no mapa: **Cortável** (dá madeira), **Minerável** (pedra) ou **Coletável** (planta).
+A etiqueta diz o que se pode fazer com uma arte colocada no mapa: **Cortável** (dá madeira), **Minerável** (pedra), **Coletável** (planta) ou **Recolhível** (matéria solta no chão: pedrinha/seixo dá pedra, galho dá madeira, sem ferramenta).
 
 - Em **Arte**, botão direito num objeto do pacote ou num tile (ou bloco selecionado) abre a lista de etiquetas.
 - Objetos de pacote sem escolha manual são etiquetados automaticamente pelo nome (árvore, pedra, flor...). Tiles de PNG precisam ser marcados. **Automático** desfaz a escolha manual.
-- Jogando: com o modo "Todos", clique no personagem e depois na árvore; no modo RPG, use a ação de interagir. A arte some e o item vai para o inventário.
+- Jogando: com o modo "Todos", clique no personagem e depois na árvore; no modo RPG, use a ação de interagir. A arte some e o item vai para o inventário. Pedrinha e galho soltos o próprio jogador recolhe com um clique, direto para o Inventário; morador atrás de árvore alta tem prioridade no clique da copa, e onde não há morador o clique continua sendo da árvore. O visitante que chega de barco é clicável no acampamento e no barco dele. A ficha do morador não tem aba de inventário: os quadrados da mochila moram só na janela Mochila.
 - O chão (camada base) nunca vira alvo. Ainda não há rebrota.
 
 ## Sistemas, Personagens e painel do mapa
@@ -201,6 +201,7 @@ Para um novo tipo de coleta, emita o evento `items.collected`; não crie animaç
 - Status: TESTAR no Windows.
 - Com o HUD, clicar fora do NPC só fecha o cartão; ordens saem apenas pelo botão Ordem, então a tarefa em curso não se perde.
 - Fechar o cartão é só fechar: não dá ordem, não cancela tarefa e não segura o morador. Clicar em outro morador abre o cartão dele; clicar dentro do cartão fica no cartão. Arrastar a câmera não conta como clique (31/12/2026).
+- Depois de atribuir tarefas, clicar fora sai: esquerdo em chão vazio para de escolher e fecha o cartão (clicar em algo acionável continua enfileirando a próxima tarefa); direito fora, ou Esc, para de escolher e fecha de uma vez, com a fila já atribuída intacta. O primeiro clique fora só fecha, não coleta, planta nem ordena no mesmo clique.
 
 ## Cozinha e livro de receitas (padrão)
 

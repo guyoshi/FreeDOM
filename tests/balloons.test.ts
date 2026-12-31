@@ -5,6 +5,11 @@ import {readFileSync} from 'node:fs';
 const read=(path:string)=>readFileSync(new URL(path,import.meta.url),'utf8');
 
 test('every balloon rises uncrumpling and crumples away before it goes',()=>{
+  // The inline look size wins over the stylesheet: the default itself is
+  // 24px, or every spoken line would shrink back under the CSS.
+  const uiTs=read('../packages/core/ui.ts');
+  assert.match(uiTs,/defaultLook:Look=\{[^}]*fontSize:24/,'the default look speaks at 24px');
+  assert.match(uiTs,/id:'grito'[^}]*fontSize:28/,'a shout is still bigger than speech');
   const head=read('../packages/runtime-phaser/head-layer.css');
   const headTs=read('../packages/runtime-phaser/head-layer.ts');
   assert.match(head,/@keyframes hl-uncrumple/);
@@ -112,13 +117,18 @@ test('the spoken balloon is the standard white UI balloon with dark ink',()=>{
 
 test('dialogue text is large enough to read at game distance',()=>{
   const ui=read('../packages/runtime-phaser/ui.css');
-  assert.match(ui,/dialog\.ui-message\{[^}]*font:20px\/1\.4 var\(--ui-font\)[^}]*width:min\(440px,92vw\)[^}]*\}/,
-    'the spoken line is 20px in a wider box');
-  assert.match(ui,/dialog\.ui-message #speaker\{[^}]*font-size:18px/,'the speaker name grows with the line');
-  assert.match(ui,/dialog\.ui-message button\{[^}]*font:700 18px var\(--ui-font\)/,'choices stay readable too');
-  assert.match(ui,/dialog\.ui-balloon\{[^}]*width:min\(340px,90vw\)\}/,'the anchored balloon widens for the larger text');
+  assert.match(ui,/dialog\.ui-message\{[^}]*font:24px\/1\.4 var\(--ui-font\)[^}]*width:min\(520px,92vw\)[^}]*\}/,
+    'the spoken line is 24px in a wider box');
+  assert.match(ui,/dialog\.ui-message #speaker\{[^}]*font-size:20px/,'the speaker name grows with the line');
+  assert.match(ui,/dialog\.ui-message button\{[^}]*font:700 20px var\(--ui-font\)/,'choices stay readable too');
+  assert.match(ui,/dialog\.ui-balloon\{[^}]*width:min\(400px,92vw\)\}/,'the anchored balloon widens for the larger text');
+  // The inline look size wins over the stylesheet: the default itself is
+  // 24px, or every spoken line would shrink back under the CSS.
+  const uiTs=read('../packages/core/ui.ts');
+  assert.match(uiTs,/defaultLook:Look=\{[^}]*fontSize:24/,'the default look speaks at 24px');
+  assert.match(uiTs,/id:'grito'[^}]*fontSize:28/,'a shout is still bigger than speech');
   const head=read('../packages/runtime-phaser/head-layer.css');
-  assert.match(head,/\.hl-words\{font:800 20px\/1\.35/,'a whole ambient phrase uses the same reading size');
+  assert.match(head,/\.hl-words\{font:800 24px\/1\.35/,'a whole ambient phrase uses the same reading size');
 });
 
 test('cold shows the UI kit snowflake in ice blue, never the freezing face',()=>{

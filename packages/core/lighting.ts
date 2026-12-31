@@ -1,9 +1,9 @@
 /** Deterministic presentation clock and grid-ray shadow geometry; no renderer dependencies. */
 export type Vec={x:number;y:number};
 const wrap=(n:number,m:number)=>((n%m)+m)%m;
-/* Night is properly dark and only slightly blue: a slate near-black at
- * midnight, never the bright saturated blue it used to be. Lamps, fires and
- * fireflies carry the readability; the ambient does not.
+/* Night is dark and only slightly blue: a slate blue-grey at midnight,
+ * light enough to read the island by, never the bright saturated blue it
+ * used to be. Lamps, fires and fireflies still stand out against it.
  * Dusk and dawn are not a gentle warm wash: golden, then orange, then a
  * vivid red peak (the lake in Gui's photo, everything standing against it
  * nearly a silhouette), then dark purple, then night. The red channel stays
@@ -13,14 +13,14 @@ const wrap=(n:number,m:number)=>((n%m)+m)%m;
  * 19.55, so the silhouettes stay up long enough to be noticed before the
  * purple closes into night. Dawn does not mirror it: morning comes up in
  * pale rose and gold, never the vivid red of the evening, so sunrise
- * never reads as sunset run backwards. Night sits a little lighter than
- * it did, still slate and only slightly blue. */
-const stops:[number,string][]=[[0,'#182233'],[5,'#232d40'],[5.55,'#4a3554'],[6,'#d98a7a'],[6.45,'#eeb08a'],[7,'#f6c79b'],[10,'#ffffff'],[15.5,'#ffffff'],[17.5,'#ffd9ae'],[18.35,'#f7a05c'],[18.9,'#e85a3c'],[19.55,'#dc4a34'],[20.15,'#9c4458'],[20.75,'#3d3054'],[21.25,'#283243'],[24,'#182233']];
+ * never reads as sunset run backwards. Night sits lighter again at Gui's
+ * ask (31/12/2026): slate blue-grey, readable without a lamp. */
+const stops:[number,string][]=[[0,'#2f3d59'],[5,'#3a4763'],[5.55,'#5a4568'],[6,'#d98a7a'],[6.45,'#eeb08a'],[7,'#f6c79b'],[10,'#ffffff'],[15.5,'#ffffff'],[17.5,'#ffd9ae'],[18.35,'#f7a05c'],[18.9,'#e85a3c'],[19.55,'#dc4a34'],[20.15,'#9c4458'],[20.75,'#4a3d63'],[21.25,'#3d4c6a'],[24,'#2f3d59']];
 /** When the sun comes up and goes down; without it, the classic 6h and 19h. */
 export type SunHours={dawn?:number;dusk?:number};
 export function daylight(hour:number,sun?:SunHours):string{
  const h=wrap(hour,24),d=sun?.dawn,k=sun?.dusk;
- const set:[number,string][]|undefined=d===undefined||k===undefined?undefined:[[0,'#182233'],[d-.75,'#232d40'],[d-.45,'#4a3554'],[d,'#d98a7a'],[d+.45,'#eeb08a'],[d+1,'#f6c79b'],[d+3,'#ffffff'],[k-3.5,'#ffffff'],[k-1.75,'#ffd9ae'],[k-.9,'#f7a05c'],[k-.35,'#e85a3c'],[k+.3,'#dc4a34'],[k+.9,'#9c4458'],[k+1.5,'#3d3054'],[k+2,'#283243'],[24,'#182233']];
+ const set:[number,string][]|undefined=d===undefined||k===undefined?undefined:[[0,'#2f3d59'],[d-.75,'#3a4763'],[d-.45,'#5a4568'],[d,'#d98a7a'],[d+.45,'#eeb08a'],[d+1,'#f6c79b'],[d+3,'#ffffff'],[k-3.5,'#ffffff'],[k-1.75,'#ffd9ae'],[k-.9,'#f7a05c'],[k-.35,'#e85a3c'],[k+.3,'#dc4a34'],[k+.9,'#9c4458'],[k+1.5,'#4a3d63'],[k+2,'#3d4c6a'],[24,'#2f3d59']];
  const list=set??stops;let i=0;while(i<list.length-2&&h>=list[i+1][0])i++;
  const [a,c1]=list[i],[b,c2]=list[i+1],f=(h-a)/(b-a);
  const channels=[1,3,5].map(k=>Math.round(parseInt(c1.slice(k,k+2),16)*(1-f)+parseInt(c2.slice(k,k+2),16)*f).toString(16).padStart(2,'0'));
@@ -241,7 +241,7 @@ export function lightGrade(hour:number,options:{heat?:boolean;sun?:SunHours;sky?
  if(dawnGlow>.35)return {bloom:.3*dawnGlow,grade:'dawn',gradeAmount:.32*dawnGlow,shimmer:0,rim};
  /* A star-shower night is lit by the shower: bloom well up (with the brighter
     ambient in meteorAmbient), only once night has truly closed. */
- if(night>.08)return {bloom:(options.meteors?.85:.55)*night,grade:'night',gradeAmount:.34*night,shimmer:0,rim};
+ if(night>.08)return {bloom:(options.meteors?.85:.55)*night,grade:'night',gradeAmount:.26*night,shimmer:0,rim};
  if(duskGlow>.08)return {bloom:.45*duskGlow,grade:'dusk',gradeAmount:.5*duskGlow,shimmer:0,rim};
  if(dawnGlow>.08)return {bloom:.3*dawnGlow,grade:'dawn',gradeAmount:.32*dawnGlow,shimmer:0,rim};
  return {bloom:0,grade:'none',gradeAmount:0,shimmer:0,rim};

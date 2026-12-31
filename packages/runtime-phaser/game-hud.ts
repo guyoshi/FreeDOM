@@ -374,8 +374,10 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(screen){close();return true;}
     if(giving||placing){clearHand();render();return true;}
     if(decorating){endDecor();return true;}
-    const picked=host.selected();
-    if(picked&&host.follow?.on(picked)){host.follow.toggle(picked);drawn='';render();return true;}
+    /* Right click / Esc while choosing tasks stops choosing and closes the
+       card in one go, tasks already queued stay. It must not fall into the
+       follow toggle first: picking a resident follows them now, so that
+       branch swallowed every right click and the card never closed. */
     if(ordering){stopOrdering();return true;}
     if(host.selected()){host.release();render();return true;}
     return false;
@@ -663,12 +665,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         // Points stay internal: the player sees the label and the hearts only.
         const label=host.bond?.(p.id,x.id)??'Conhecido',n=host.friendHearts?.(p.id,x.id)??0,row=div('gh-row',face(x,46),span('gh-who',x.name),span('gh-relation',label),span('gh-grow'),hearts(n));
         row.title=`${label} · ${n} de 5 corações`;row.setAttribute('aria-label',`${x.name}: ${label}, ${n} de 5 corações`);return row;})));
-    const bag=()=>div('gh-col',div('gh-sub','Inventário de '+p.name),grid('inventory',Object.entries(p.inventory??{}).filter(([,n])=>n>0).map(([id,n])=>cell('inventory',id,n,()=>{},'')),10),Object.values(p.inventory??{}).some(n=>n>0)?null:div('gh-line','Vazio'));
+    /* No inventory tab here: the bag window already shows the resident's
+       squares, and this one duplicated the player's inventory instead. */
     const box=windowBox('',
-      tabs([['profile','Perfil'],['friends','Relacionamentos'],['bag','Inventário']],sheetTab,id=>{sheetTab=id;}),
-      sheetTab==='profile'?profile():sheetTab==='bag'?bag():friends());
+      tabs([['profile','Perfil'],['friends','Relacionamentos']],sheetTab==='friends'?'friends':'profile',id=>{sheetTab=id;}),
+      sheetTab==='friends'?friends():profile());
     box.classList.add('gh-sheet');
-    box.querySelectorAll('.gh-tab').forEach((b,i)=>b.prepend(icon(i===2?'bag':i?'people':'user',20)));
+    box.querySelectorAll('.gh-tab').forEach((b,i)=>b.prepend(icon(i?'people':'user',20)));
     box.querySelector('.gh-title')!.replaceChildren(face(p,88),div('gh-id',div('gh-nameline',p.name,host.rename?button('gh-rename','Renomear',()=>askRename(p.id,p.name),icon('pencil',18)):null,moodIcon(p,26),whyIcon(p,24)),div('gh-line',icon('sprout',18,'var(--gk-good-dark)'),p.activity),
       div('gh-line',coinOf(host.economy.currencies[0]),String(p.purse??0),p.purseProfile?span('gh-line small',' · '+p.purseProfile):null),div('gh-line small','Confiança',hearts(Math.round((p.condition?.trust??0)*5)))));
     return box;
@@ -1131,7 +1134,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   // Right click puts down what is in hand, or gives up the placement or order being chosen.
   parent.addEventListener('contextmenu',e=>{
     e.preventDefault();if(screen==='cook'){back();return;}if(screen)return;
-    if(builder?.active())builder.close();else if(giving||placing||ordering)back();
+    if(builder?.active())builder.close();else if(giving||placing||ordering||host.selected())back();
   },{signal:abort.signal});
   addEventListener('keyup',()=>{keyboard=false;},{signal:abort.signal});
   function release(action:string){if(action==='select'||action==='interact')pour.stop();}
@@ -1159,6 +1162,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     finishPlacement(){const held=placing||giving,left=held?handLeft(held,host.store().inventory,giveAmount):undefined;
       if(left)giveAmount=left.amount;else clearHand();render();},
     orderAgent:()=>ordering||undefined,
+    /** Stop choosing tasks and close the card, keeping what is queued. */
+    stopOrdering(){stopOrdering();},
     /** A window covers the map: nothing should float over it. */
     covering:()=>!!screen,
     /** Opens a resident's sheet, from the star beside them. */

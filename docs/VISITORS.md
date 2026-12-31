@@ -1,0 +1,3 @@
+# Visitors: invitation and departure
+
+`settings.visitors` controls the usual item or mission and the arrival/departure schedule. Clicking a visitor opens the standard dialogue, with an explicit choice; only an accepted invitation consumes the requested item or grants residence. Refusal leaves the existing visit and deadline untouched. The optional project file `media/dialogues/visitors.json` maps character model IDs to `meet`, `waiting`, `later`, `join`, `leave` lines, each 1–240 chars. Missing files use neutral engine fallback. The dialogue catalogue has `where: visitor` and `slot` for coverage; the CLI reads the same file. The cutscene follows the existing boat path, shows a brief welcome celebration or farewell and a centered notice. No save schema change.

@@ -91,9 +91,10 @@ ganha um grade (`lightGrade` em `packages/core/lighting.ts`, aplicado em
 - **Bloom seletivo fraco** à noite e no entardecer (limiar alto, só fogueira,
   lampião, vagalume e cogumelo brilhante ganham halo; de dia fica desligado
   pra pixel art continuar nítida);
-- **GradientMap** com rampa por hora: noite bem escura, só levemente azul
-  nas sombras (a cor ambiente da noite é um quase-preto ardósia, sem o
-  clareamento rumo ao branco que o dia tem; vale no jogo e no título) e quente nas
+- **GradientMap** com rampa por hora: noite ardósia azul-acinzentada, só
+  levemente azul nas sombras e clara o bastante pra ler a ilha sem
+  luminária (clareada de novo em 31/12/2026 a pedido do Gui: ambiente da
+  meia-noite `#2f3d59`, grade da noite 0,26; vale no jogo e no título) e quente nas
   luzes, entardecer vermelho vivo, calor amarelo saturado;
 - **Pôr do sol vermelho**: o ambiente passa dourado → laranja → pico
   vermelho vivo (canal vermelho alto, verde e azul caindo: água, areia
@@ -379,7 +380,7 @@ Sempre em cima do vento compartilhado (docs/WIND.md); nada aqui cria item, recur
   viradas para onde anda) que duram ~16 s na areia seca e ~2,8 s na beira da água, com respingo
   ao andar na margem. Valem em toda qualidade — inclusive a leve, que pula o resto da camada
   ambiente — e também nas telas sem a lista do mundo Phaser (título e reserva 2D), onde a
-  caneta desenha a pegada em vez de listá-la. Grama não guarda pegada (lá é a trilha abaixo).
+  caneta desenha a pegada em vez de listá-la. A pegada nasce onde o pé acabou de estar, nunca adiante de quem anda. Grama não guarda pegada (lá é a trilha abaixo).
 - **Penas:** agora e então uma pena se solta de um passarinho ou gaivota visível e cai balançando
   até sumir; é só visual (não é item, não duplica o recurso pena).
 - **Dentes-de-leão:** os 10 pés decorativos que a ilha já tinha (arte existente

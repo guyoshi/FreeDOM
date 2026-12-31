@@ -46,13 +46,15 @@ const look={
 };
 export const lookSchema=z.strictObject(look);
 export type Look=z.infer<typeof lookSchema>;
-export const defaultLook:Look={style:'balloon',speed:40,boxPosition:'center',showName:true,face:'left',confirm:'down',sound:'soft',animation:'pop',font:'theme',fontSize:14,italic:false,dashed:false};
+/** The spoken line reads at game distance: 24px by default. This inline
+ *  size wins over the stylesheet, so it is the one that must stay large. */
+export const defaultLook:Look={style:'balloon',speed:40,boxPosition:'center',showName:true,face:'left',confirm:'down',sound:'soft',animation:'pop',font:'theme',fontSize:24,italic:false,dashed:false};
 /** A named variation: only what differs from the project's look. */
 export const messageStyleSchema=lookSchema.partial().extend({id,name:z.string().min(1).max(40)});
 export type MessageStyle=z.infer<typeof messageStyleSchema>;
 export const defaultStyles:MessageStyle[]=[
   {id:'pensamento',name:'Pensamento',style:'balloon',italic:true,dashed:true,sound:'none',animation:'fade'},
-  {id:'grito',name:'Grito',fontSize:19,animation:'shake',sound:'blip',speed:80},
+  {id:'grito',name:'Grito',fontSize:28,animation:'shake',sound:'blip',speed:80},
   {id:'narrador',name:'Narrador',style:'box',boxPosition:'bottom',face:'none',showName:false,italic:true,animation:'fade'},
   {id:'placa',name:'Placa',style:'box',boxPosition:'center',face:'none',showName:false,font:'serif',speed:0,sound:'none',background:'#6b4a2b',textColor:'#fff3d6',borderColor:'#3b2718'}
 ];

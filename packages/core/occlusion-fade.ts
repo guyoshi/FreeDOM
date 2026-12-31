@@ -49,9 +49,13 @@ export const HIDING_ALPHA=.55;
 
 /** Uma árvore de pacote: alta e cortável, da categoria árvore, ou com fruta
  *  na copa. É a mesma leitura que o balanço no vento e a Coleção usam. */
-export function isTreeProp(def:{h:number;tags?:readonly string[];category?:string;fruit?:unknown}):boolean{
+export function isTreeProp(def:{h:number;tags?:readonly string[];category?:string;fruit?:unknown;id?:string;name?:string}):boolean{
   if(def.fruit)return true;
-  return def.h>=2&&(!!def.tags?.includes('cortavel')||/rvore|tree/.test((def.category??'').toLowerCase()));
+  if(def.h<2)return false;
+  if(def.tags?.includes('cortavel'))return true;
+  const words=((def.category??'')+' '+(def.id??'')+' '+(def.name??''))
+    .normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+  return /arvore|laranjeira|macieira|carvalho|pinheiro|palmeira|coqueiro|tree/.test(words);
 }
 
 /** O ponto (em células) cai dentro do retângulo desenhado do objeto? */
@@ -74,6 +78,6 @@ export function actorBehindTree<T extends {x:number;y:number}>(
   if(!pointInBounds(click,bounds))return undefined;
   return actors
     .filter(a=>a.x+.5>bounds.left&&a.x+.5<bounds.left+bounds.w&&a.y+.5>bounds.top&&a.y+.5<baseY+1
-      &&Math.abs(click.x-a.x-.5)<.6&&click.y>a.y-.9&&click.y<a.y+1.1)
+      &&Math.abs(click.x-a.x-.5)<.6&&click.y>a.y-1.6&&click.y<a.y+1.1)
     .sort((a,b)=>b.y-a.y)[0];
 }

@@ -2,6 +2,7 @@
  *  coverage each one has. Pure rules: every text stays in the game's data, and
  *  the catalogue only says where to find it. No renderer, no clock, no files. */
 import * as z from 'zod';
+import {VISITOR_LINES,type VisitorDialogues} from './visit.ts';
 import {TALK_KINDS} from './dialogues.ts';
 import type {TalkTree} from './dialogues.ts';
 /** Situation and resident ids: they start lowercase and may carry dots to group and the
@@ -32,7 +33,8 @@ export const lineSourceSchema=z.discriminatedUnion('where',[
   /** The new-house cutscene: the recipe casa-nova-<who>, as the Studio builds it. */
   z.strictObject({where:z.literal('house')}),
   /** Signs residents trade in a scene of `daily.scenes` (pictures, not text). */
-  z.strictObject({where:z.literal('scene')})]);
+  z.strictObject({where:z.literal('scene')}),
+  z.strictObject({where:z.literal('visitor'),slot:z.enum(VISITOR_LINES)})]);
 export type LineSource=z.infer<typeof lineSourceSchema>;
 export const SITUATION_STATES=['implemented','partial','planned'] as const;
 export const REQUIREMENTS=['all','profile','character','any'] as const;
@@ -73,7 +75,7 @@ export type DialogueCatalog=z.infer<typeof dialogueCatalogSchema>;
 export type SituationState=typeof SITUATION_STATES[number];
 
 /** The slice of a game the catalogue reads. The whole project file fits here. */
-export type CatalogWorld={project?:{characters?:readonly{id:string;expressions?:readonly{id:string}[]}[];
+export type CatalogWorld={visitorDialogues?:VisitorDialogues;project?:{characters?:readonly{id:string;expressions?:readonly{id:string}[]}[];
   economy?:{items?:readonly{id:string}[]};
   daily?:{talks?:readonly TalkTree[];routines?:Record<string,CatalogRoutine>;presentSays?:Record<string,readonly string[]>;
     heartSays?:Record<string,string>;scenes?:{list?:readonly{kind:string;signs:readonly string[]}[]}};
@@ -147,6 +149,7 @@ export function foundOf(world:CatalogWorld,src:LineSource,who?:string):Found{
     return out;
   }
   const each=(who===undefined?residentsOf(world):[who]);
+  if(src.where==='visitor'){for(const r of each){const line=world.visitorDialogues?.[r]?.[src.slot];if(line)push(line,'visitorDialogues.'+r+'.'+src.slot);}return out;}
   if(src.where==='routine'){
     for(const r of each)for(const text of routineLines(d.routines?.[r],src.slot))push(text,'daily.routines.'+r+' '+src.slot);
     return out;
@@ -357,6 +360,7 @@ export function dialogueKeys(world:CatalogWorld):Record<string,string>{
   }
   const greetings=world.project?.settings?.start?.greeting??{};
   for(const who of residentsOf(world)){
+    for(const slot of VISITOR_LINES){const line=world.visitorDialogues?.[who]?.[slot];if(line)out[`visitor.${who}.${slot}`]=line;}
     const routine=d.routines?.[who];
     if(routine){
       for(const slot of ROUTINE_SAYS)routineLines(routine,slot).forEach((text,i)=>{out[`routine.${who}.${slot}.${i+1}`]=text;});

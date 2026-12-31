@@ -56,3 +56,21 @@ test('grass leaves no footprints',()=>{
   walk({material:'ilha:grama',critters:listed,ovals});
   assert.equal(listed.filter(c=>c.key.startsWith('print:')).length,0);
 });
+
+test('a pegada nasce onde o pé estava, nunca adiante do NPC',()=>{
+  const listed:(Listed&{x:number;y:number})[]=[];
+  const particles=createParticles();
+  const pen={dot(){},glow(){},ring(){},line(){},poly(){},image(){},text(){},oval(){}};
+  const materials=Array(20*20).fill('ilha:areia');
+  // Walking straight down the sand: no print may sit below the feet.
+  for(let i=0;i<60;i++){listed.length=0;
+    particles.draw(pen as never,{project:{packs:[],settings:{}},
+      map:{tileSize:48,width:20,height:20,materials,packProps:[]},
+      actors:[{id:'a',x:5,y:2+i*.08,moving:true}],glows:[],dark:false,weather:'clear',
+      surfaceAt:()=>'areia',view:{x:0,y:0,w:20,h:15,scale:1},critters:listed} as never,1/32);
+    const feet=(2+i*.08+.62)*48;
+    for(const p of listed.filter(c=>c.key.startsWith('print:')))
+      assert.ok(p.y<=feet+2,`pegada em ${p.y} adiante dos pés em ${feet}`);
+  }
+  assert.ok(listed.some(c=>c.key.startsWith('print:')),'a trilha continua existindo');
+});

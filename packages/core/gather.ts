@@ -4,7 +4,7 @@ export const GATHER_RADIUS=6;
 /** One around order takes at most this many targets, then stops on its own. */
 export const GATHER_MAX=10;
 export const GATHER_KINDS=[
-  {id:'coletar',label:'Coletar tudo',keep:'Coletar ao redor',uses:['coletavel','recolher']},
+  {id:'coletar',label:'Coletar tudo',keep:'Coletar ao redor',uses:['coletavel','recolher','recolher-pedra','recolher-madeira']},
   /** Around the spot only, within GATHER_RADIUS: never the whole forest on its own. */
   {id:'cortar',label:'Cortar',keep:'Cortar ao redor',uses:['cortavel']},
   {id:'minerar',label:'Minerar',keep:'Minerar ao redor',uses:['mineravel']}

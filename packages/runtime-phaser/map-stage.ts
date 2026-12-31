@@ -252,7 +252,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
   /* GradientMap ramps: shadows take the mood colour, highlights stay warm/bright.
      Alpha is low, so this tints by brightness instead of repainting the art. */
   const ramps:Record<string,[number,number,number][]>={
-    night:[[0x0a1020,0,0],[0x202c44,.35,.45],[0x7e8ca6,.7,.75],[0xffe2b0,1,1]],
+    night:[[0x16223c,0,0],[0x33455f,.35,.45],[0x93a5c0,.7,.75],[0xffe2b0,1,1]],
     dusk:[[0x24081c,0,0],[0x84303c,.35,.45],[0xe85a3c,.7,.75],[0xffd9a0,1,1]],
     dawn:[[0x1c1830,0,0],[0x6b4a5e,.35,.45],[0xd98a7a,.7,.75],[0xfff0d8,1,1]],
     heat:[[0x54401a,0,0],[0xc79a3a,.35,.45],[0xffd95e,.7,.75],[0xfff3c4,1,1]]};

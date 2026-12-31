@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newGame} from './fixtures/island-game.ts';
 import {Game} from '../packages/core/game.ts';
-import {visitAsk,visitAsks,visitSchema,visitorsSchema} from '../packages/core/visit.ts';
+import {visitAsk,visitAsks,visitSchema,visitorsSchema,visitorAt,visitorDialoguesSchema,visitLine} from '../packages/core/visit.ts';
+import {createVisitScene} from '../packages/studio/visit-scene.ts';
 import type {Visitors} from '../packages/core/visit.ts';
 
 const DAY=24*60_000,HOUR=DAY/24;
@@ -92,4 +93,39 @@ test('quem não foi convidado parte e outro barco vem depois',()=>{
   assert.equal(g.save().visits?.next,3,'outro barco três dias depois de quem partiu');
   run(g,30);
   assert.ok(g.visitor,'o barco seguinte chegou');
+});
+
+test('visitorAt includes the person and boat',()=>{
+  assert.equal(visitorAt(spot,16.5,7.4),true);
+  assert.equal(visitorAt(spot,16.5,8.6),true);
+  assert.equal(visitorAt(spot,15.2,8.6),false);
+  assert.equal(visitorAt(spot,18.6,10.6),true);
+  assert.equal(visitorAt(spot,19.6,11.6),true);
+  assert.equal(visitorAt(spot,18.6,13),false);
+});
+test('declining leaves the visitor, inventory and deadline unchanged; the departure is presented once',()=>{
+  const {g}=make({stayDays:1});run(g,1.2);
+  const v=g.visitor!;g.store={money:{},inventory:{maca:3},warehouse:{}};
+  const scene=createVisitScene();scene.watch(v,()=>false);
+  // The cancel path never calls welcomeVisitor.
+  assert.equal(g.visitor?.id,v.id);assert.equal(g.store.inventory.maca,3);
+  run(g,20);scene.watch(g.visitor,()=>false);
+  assert.equal(scene.show?.kind,'leave');assert.equal(scene.frame()?.moving,true);
+  assert.equal(scene.advance(6000),undefined);assert.equal(scene.frame()?.moving,false);
+  assert.equal(scene.advance(6000)?.who.id,v.id);assert.equal(scene.show,undefined);
+  scene.watch(g.visitor,()=>false);assert.equal(scene.show,undefined);
+});
+test('accepting does not trigger a departure',()=>{
+  const {g}=make({});run(g,1.2);const v=g.visitor!;
+  const scene=createVisitScene();scene.watch(v,()=>false);
+  g.store={money:{},inventory:{maca:2},warehouse:{}};g.welcomeVisitor('maca');
+  scene.watch(g.visitor,id=>id===v.id);assert.equal(scene.show,undefined);
+  assert.equal(g.store.inventory.maca,1);
+});
+test('visitor dialogue is validated and missing characters have neutral fallback',()=>{
+  const authored={meet:'Hi',waiting:'Wait',later:'Later',join:'Yes',leave:'Bye'};
+  const pack=visitorDialoguesSchema.parse({someone:authored});
+  assert.equal(visitLine(pack,'someone','join'),'Yes');
+  assert.ok(visitLine(pack,'another','join'));
+  assert.throws(()=>visitorDialoguesSchema.parse({someone:{meet:'Hi'}}));
 });

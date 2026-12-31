@@ -9,16 +9,16 @@ import {validateRecipe} from '../packages/core/events.ts';
 test('day/night wraps and interpolates continuously',()=>{
  assert.equal(daylight(24),daylight(0));assert.equal(daylight(12),'#ffffff');assert.notEqual(daylight(6),daylight(5));assert.equal(advanceHour(23,2000,24000),1);
 });
-test('night is much darker and only slightly blue, in game and title alike',()=>{
+test('night is dark slate, only slightly blue and readable, in game and title alike',()=>{
  const rgb=(c:string)=>[1,3,5].map(k=>parseInt(c.slice(k,k+2),16));
  for(const hour of [0,2,5,21.5,23]){
   const [r,g,b]=rgb(skyColor(hour,'clear'));
-  assert.ok(b<82&&r<48&&g<60,`hour ${hour} stays dark: ${skyColor(hour,'clear')}`);
-  assert.ok(b-r<32,`hour ${hour} is only slightly blue: ${skyColor(hour,'clear')}`);
+  assert.ok(b<116&&r<72&&g<88,`hour ${hour} stays night: ${skyColor(hour,'clear')}`);
+  assert.ok(b-r<52,`hour ${hour} is only slightly blue: ${skyColor(hour,'clear')}`);
  }
  assert.equal(skyColor(12,'clear'),'#ffffff','midday unchanged');
  const midnight=rgb(skyColor(0,'clear'));
- assert.ok(midnight[0]+midnight[1]+midnight[2]>17+24+38,'midnight a little lighter than the old #111826');
+ assert.ok(midnight[0]+midnight[1]+midnight[2]>24+34+51+40,'midnight clearly lighter than the old #182233: '+skyColor(0,'clear'));
  const dusk=rgb(skyColor(18.75,'clear'));assert.ok(dusk[0]>dusk[2],'sunset stays warm');
 });
 test('sunset peaks vivid red, silhouettes what stands, then purple into the same dark night',()=>{
@@ -70,7 +70,7 @@ test('sunset peaks vivid red, silhouettes what stands, then purple into the same
  // Lamps and fires already read as warm points at the peak, before night.
  assert.ok(ambientDarkness(skyColor(19.15,'clear'))>.4,'half dark at the peak despite the red channel');
  assert.equal(ambientDarkness('#ffffff'),0);
- assert.ok(ambientDarkness(skyColor(23,'clear'))>.8,'night still dark');
+ assert.ok(ambientDarkness(skyColor(23,'clear'))>.68&&ambientDarkness(skyColor(23,'clear'))<.8,'night readable, still night');
  // Dawn has its own identity: pale rose and gold, never the evening red,
  // so sunrise does not read as sunset run backwards. A project sun still
  // moves the dusk peak.
