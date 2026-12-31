@@ -201,6 +201,33 @@ Depois de uma chuva de dia, em cerca de **1 fim de chuva em 3** (`RAINBOW_CHANCE
 arco-íris: sete faixas coloridas em arco, desenhadas na tela Phaser (`SkyScene.rainbow`), que acendem
 devagar, ficam alguns segundos e somem. Só de dia e só ao terminar a chuva; nova chuva cancela.
 
+## Luz do sol baixo, sombras e nuvens (aplicado)
+
+- **Filete quente do sol baixo (amanhecer e pôr do sol):** `sunRim(hour,{sun,sky})` em
+  `packages/core/lighting.ts` diz de que lado o sol baixo bate (+1 leste/à direita de manhã, −1
+  oeste/à esquerda à tarde) e com que força: forte da hora dourada ao pico vermelho, zero ao
+  meio-dia e à noite, quase nada em chuva e nada em tempestade. Na tela Phaser (`map-stage.ts`) o
+  filete usa o mesmo tint em gradiente da copa, agora colocado no lado iluminado: a copa e o
+  telhado (`dusk:'roof'`, peça do telhado marcada em `house-art.ts`) guardam luz morna no canto do
+  sol enquanto o resto cai na silhueta; em pleno dia sobra só uma divisão morna/fria bem suave.
+  Objetos comuns não acendem e nada vira contorno neon. Viaja junto com `lightGrade(hour,{sun,sky})`
+  em `LightGrade.rim`.
+- **Sombras solares:** a sombra que gira com o sol agora cresce com a altura aparente do objeto
+  (árvore baixa fica curta, árvore alta vai mais longe, com teto de 2,4×), e continua curta ao
+  meio-dia. A sombra lógica do calor não mudou.
+- **Sombras de contato:** uma sombra curta e suave junto ao pé de árvores, rochas, construções e
+  móveis (props de pé com 2+ células, fora da água) aparece sempre, por baixo da sombra do sol.
+- **Sombras de nuvens:** `cloudShade(hour,sky,sun)` dá a força (nublado 0,5, chuva 0,75, tempestade
+  1; zero em céu limpo e à noite; fraquinha com sol baixo). A tela Phaser desenha uma máscara macia
+  de manchas irregulares (várias bolhas sobrepostas, nunca um círculo), presa ao mundo,
+  multiplicada por cima do chão e dos objetos e abaixo da névoa e da noite; anda com o vento
+  compartilhado (docs/WIND.md). Não aparece em interior, na travessia nem na qualidade leve.
+- **Calor da fogueira:** moradores e objetos pequenos perto do fogo pegam o tom morno que já
+  existia (`warmth`); árvore fica de fora para não pintar copa inteira de laranja — o halo
+  aditivo do fogo já ilumina a copa.
+- **Feixe de farol (preset):** `beamSweep(nowMs,{periodMs,strength})` é um preset puro para um
+  farol que ainda não existe na ilha; ninguém o chama sozinho.
+
 ## Vento compartilhado (aplicado)
 
 O céu também decide como o vento sopra: um único campo (`packages/core/wind.ts`, regras em

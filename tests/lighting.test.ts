@@ -155,7 +155,7 @@ test('the faulty-lamp blink is rare, short and follows the asked pattern',()=>{
 test('the sun is high at noon and down at night',()=>{
  assert.ok(sunHeight(12)>.99);assert.ok(sunHeight(9)>.5&&sunHeight(9)<.95);
  assert.equal(sunHeight(3),0);assert.equal(sunHeight(22),0);assert.equal(sunHeight(6),0,'at its rise the sun is on the horizon');
- assert.ok(sunHeight(7,{dawn:7,dusk:20})>0&&sunHeight(6,{dawn:7,dusk:20})===0,'custom hours move with it');
+ assert.ok(sunHeight(7.05,{dawn:7,dusk:20})>0&&sunHeight(6,{dawn:7,dusk:20})===0,'custom hours move with it');
 });
 test('the low sun rim: lit side follows the sun, strong at sunset, absent at noon and in rain',()=>{
  const evening=sunRim(18.3),morning=sunRim(6.9),noon=sunRim(12),night=sunRim(23);
@@ -190,6 +190,6 @@ test('cloud shadows: only under a sunlit clouded sky, strongest in a storm, gone
 });
 test('the lighthouse beam preset turns steadily with the clock',()=>{
  const a=beamSweep(0),b=beamSweep(2250),c=beamSweep(9000);
- assert.ok(Math.abs(a.angle)<1e-9&&Math.abs(b.angle-Math.PI/2)<1e-9&&Math.abs(c.angle-Math.PI*2)<1e-9);
+ assert.ok(Math.abs(a.angle)<1e-9&&Math.abs(b.angle-Math.PI/2)<1e-9&&Math.abs(c.angle)<1e-9,'a full turn comes back to the start');
  assert.equal(a.strength,1);assert.equal(beamSweep(0,{strength:2}).strength,1);
 });
