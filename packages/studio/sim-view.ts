@@ -85,6 +85,7 @@ import {settingsWindow} from '../runtime-phaser/game-menus.ts';
 import {keysWindow} from '../runtime-phaser/keys-window.ts';
 import {stashRunLog,downloadRunLog,runLogKey} from '../runtime-phaser/run-log-export.ts';
 import {InspectRegistry} from '../core/inspect.ts';
+import {seededRandom} from '../core/rng.ts';
 import {createVisitScene} from './visit-scene.ts';
 import {skyColor,isNight,rainbowAfterRain,dewLevel,meteorAmbient} from '../core/weather.ts';
 import {sunShadow,lightGrade,lampLevel,fireflyLevel,heldLampStrength,cloudShade} from '../core/lighting.ts';
@@ -109,7 +110,14 @@ import type {App} from './main.ts';
 let SAVE='freedom:studio:game:v1';
 /** The opening scene while it plays; survives the redraws of the screen. */
 let intro:{ms:number;camp:boolean}|undefined,stopIntroRain:((now?:boolean)=>void)|undefined;
-let game:Game|null=null,built='',selected='',target='',timer=0,speed=300,priority=50,repeat=1,paused=false,timePaused=false,menuPaused=false,pending='';
+let game:Game|null=null,built='',selected='',target='',timer=0,speed=300,priority=50,repeat=1,paused=false,timePaused=false,menuPaused=false
+/* Modo de teste (fase 3 do plano "FreeDOM pronta para IA"): ?seed=N usa um sorteio com semente
+   (o mesmo mundo a cada partida) e ?teste=1 tira o relógio do comando do jogo — o tempo só
+   anda quando o teste pede (window.freedomTest.step). Sem os parâmetros, nada muda. */
+const pageParams=new URLSearchParams(typeof location==='undefined'?'':location.search)
+const seededRandomSource=pageParams.get('seed')!==null?seededRandom(Number(pageParams.get('seed'))):undefined
+const random=seededRandomSource??Math.random
+const testMode=pageParams.get('teste')==='1',pending='';
 const log:string[]=[];
 let input:Input|null=null,frame=0;
 let parallels:Parallels|undefined,overlays:ReturnType<typeof screenEffects>|undefined,stopStorm:(()=>void)|undefined;
@@ -168,7 +176,7 @@ export function simView(app:App):Node[]{
   const doc=history.current,signature=JSON.stringify([doc.project,doc.rules]);
   setMediaGame(doc.project.id);
   const visits=createVisitScene();
-  const fresh=()=>{visits.reset();game=new Game(doc.project,doc.rules);built=signature;log.length=0;selected=game.playerId;resetEventState();intro=doc.project.settings?.start?.intro?{ms:0,camp:false}:undefined;};
+  const fresh=()=>{visits.reset();game=new Game(doc.project,doc.rules,undefined,random);built=signature;log.length=0;selected=game.playerId;resetEventState();intro=doc.project.settings?.start?.intro?{ms:0,camp:false}:undefined;};
   const again=bootAgain;bootAgain=false;
   const starting=signature!==built||!game||again;
   let titleUp=starting&&!skipTitle&&doc.project.settings?.title?.enabled!==false;skipTitle=false;
@@ -277,7 +285,7 @@ export function simView(app:App):Node[]{
       if(!raw)throw Error('Nenhum save.');
       const saved=JSON.parse(raw) as GameSave;
       // Construct and validate before replacing the game or dismissing the title.
-      const next=new Game(doc.project,doc.rules,saved);
+      const next=new Game(doc.project,doc.rules,saved,random);
       if(token!==bootToken)return;
       try{await slots.markPlayed(island,kind);}catch(e){app.message(e);}
       if(token!==bootToken)return;
@@ -1429,7 +1437,7 @@ export function simView(app:App):Node[]{
     screenStage.camera(mapBox(cam,view,map),view,map.width,map.tileSize);
   };
   const sent:Record<string,{key:string;area:{x:number;y:number;w:number;h:number}}>={};
-  const start=()=>{clearInterval(timer);timer=paused?0:window.setInterval(()=>void step(),speed);};
+  const start=()=>{clearInterval(timer);if(testMode){timer=0;return;}timer=paused?0:window.setInterval(()=>void step(),speed);};
   loopRef.start=start;
   const playButton=()=>iconButton(timePaused?'play':'pause',timePaused?'Continuar':'Pausar o tempo',()=>{timePaused=!timePaused;paused=timePaused||menuPaused;start();app.render();});
   // Same action map as the game; the mouse selects on the map.
@@ -2049,7 +2057,7 @@ export function simView(app:App):Node[]{
   };
   const devReplace=(raw:string,label:string)=>{
     const saved=parsePartida(raw) as unknown as GameSave;
-    const next=new Game(doc.project,doc.rules,saved);
+    const next=new Game(doc.project,doc.rules,saved,random);
     game=next;restoreEventState(saved.events);selected=next.playerId;
     intro=undefined;visits.reset();scheduler.settled();
     drawn='';update();hud?.update();draw();
@@ -2455,6 +2463,14 @@ export function simView(app:App):Node[]{
     freedomRunLogKey:runLogKey(doc.project.id)});
   /* Inspeção somente leitura (docs/AGENT.md, fase 2): uma IA olha o que o jogo está fazendo.
      Nada aqui muda o jogo; as seções são genéricas do motor e um jogo pode registrar as suas. */
+  /* Hash do estado lógico (o save inteiro, resumido em 64 bits): é o que o replay compara
+     entre duas execuções. Não inclui imagem nem renderização. */
+  const testHash=()=>{
+    if(!game)return null;
+    let snapshot:unknown=undefined;
+    try{snapshot=eventRunner().snapshot();}catch{/* projeto sem eventos */}
+    return digest(game.save(snapshot as never));
+  };
   const inspectors=new InspectRegistry()
     .register('view',()=>{
       const rect=canvas.getBoundingClientRect();
@@ -2488,11 +2504,24 @@ export function simView(app:App):Node[]{
     .register('runLog',()=>{
       const log=game?.runLog().toJSON() as {summary?:unknown;entries?:unknown[]}|null;
       return log?{summary:log.summary,entries:log.entries??[]}:null;
-    },'Log da partida (resumo e entradas)');
+    },'Log da partida (resumo e entradas)')
+    .register('teste',()=>({deterministic:testMode,seeded:!!seededRandomSource,seed:pageParams.get('seed'),hash:testHash()}),
+      'Modo de teste: semente e hash do estado');
   Object.assign(window,{freedomInspect:(only?:string[],limit=0)=>inspectors.answer(only,limit),
     freedomScreenOf:(wx:number,wy:number)=>{
       const rect=canvas.getBoundingClientRect();
       return {x:rect.left+rect.width/2+(wx-cam.x)*cam.zoom,y:rect.top+rect.height/2+(wy-cam.y)*cam.zoom,zoom:cam.zoom};
     },freedomInspectRegistry:inspectors});
+  /* Modo de teste (fase 3): com ?teste=1 o tempo só anda por aqui — o replay usa isto para
+     repetir a mesma partida e comparar o hash do estado a cada passo. */
+  Object.assign(window,{freedomTest:testMode?{
+    seeded:!!seededRandomSource,seed:pageParams.get('seed'),hash:testHash,
+    step:async(ticks=1)=>{
+      const n=Math.max(0,Math.min(5000,Math.floor(Number(ticks)||0)));
+      const g=game;let done=0;
+      while(done<n&&game===g){await step();done++;}
+      return {ticks:done,hash:testHash()};
+    },
+  }:undefined});
   return [h('div',{className:'stage play-stage'},bar,viewport,h('p',{className:'muted'},'Usa os controles definidos em Sistemas; duas direções juntas andam na diagonal, Esc pausa. Toque e clique para andar: no ▶ Play.'),menu),h('div',{className:'panel debug'},h('h3',{},'Debug'),info,logList)];
 }
