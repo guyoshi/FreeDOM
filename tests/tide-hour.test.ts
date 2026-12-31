@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {tideAtHour,tideStepAtHour,tideFishing,installTideDrops,isWaterRef,waterline,TIDE_STEPS} from '../packages/core/wet-sand.ts';
+import {tideAtHour,tideStepAtHour,tideFishing,installTideDrops,isWaterRef,waterline,tideFlood,TIDE_STEPS} from '../packages/core/wet-sand.ts';
 
 test('tide by game clock: high morning and night, low in the afternoon, easing both ways',()=>{
   assert.equal(tideAtHour(6),1,'high tide in the morning');
@@ -42,4 +42,13 @@ test('sunk prop waterline: covers more of the wreck when the tide is high',()=>{
   assert.equal(isWaterRef('ilha:areia'),false);
   assert.ok(waterline(0)<waterline(1),'high tide covers more of the boat');
   assert.ok(waterline(0)>=.28&&waterline(1)<=.55,'waterline stays sensible');
+});
+
+test('high tide floods the lowest sand: none by half tide, full at high tide',()=>{
+  assert.equal(tideFlood(0),0);
+  assert.equal(tideFlood(.5),0);
+  assert.equal(tideFlood(.7),0);
+  assert.ok(tideFlood(.85)>0&&tideFlood(.85)<1);
+  assert.equal(tideFlood(1),1);
+  assert.ok(tideFlood(1)>=tideFlood(.85),'rises with the tide');
 });

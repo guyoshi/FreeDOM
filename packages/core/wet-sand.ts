@@ -59,6 +59,9 @@ export const isWaterRef=(ref:string|undefined)=>!!ref&&/:(agua|mar|rio|lago|lago
 /** Fraction of a sunken prop's art, from the bottom up, that the water covers: ~0.30 at low tide,
  *  ~0.52 at high tide. So the wreck reads as sunk and sinks a bit more when the tide rises. */
 export function waterline(tide:number){return .30+.22*Math.min(1,Math.max(0,tide));}
+/** How much the high tide covers the lowest sand next to the sea: 0 below ~0.7 of the tide, up
+ *  to 1 at full high tide. Presentation only for now (no path is blocked, so nobody is trapped). */
+export function tideFlood(tide:number){return tide<.7?0:Math.min(1,(tide-.7)/.3);}
 /** Pesca pela maré: na cheia os peixes chegam mais perto e mordem melhor; na baixa, mais difícil. */
 export function tideFishing(tide:number){
   if(tide>=.75)return {chance:.05,wait:.9};

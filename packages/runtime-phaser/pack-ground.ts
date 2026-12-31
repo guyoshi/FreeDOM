@@ -4,7 +4,7 @@ import {materialTile,neighbourMask,underlay} from '../core/tileset-pack.ts';
 import type {Project,Scene} from '../core/model.ts';
 import {outlines,nestingOrder,freeEnds,curveSamples} from '../core/organic-border.ts';
 import {waterGlint} from '../core/noise.ts';
-import {isSandRef,waterDistances,wetSandAlpha,wetSandStrength,tideNow,tidePeriodMs} from '../core/wet-sand.ts';
+import {isSandRef,waterDistances,wetSandAlpha,wetSandStrength,tideNow,tidePeriodMs,tideFlood} from '../core/wet-sand.ts';
 /** One full tile of a material as a repeatable canvas, kept per source image. */
 const swatches=new Map<object,Map<string,HTMLCanvasElement>>();
 function swatch(img:CanvasImageSource,columns:number,size:number,index:number,t:number,span=1){
@@ -241,13 +241,17 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
        molha mais fraco. Só desenho: nenhuma regra lê isto. */
     const art=project.settings?.shoreArt,strength=wetSandStrength(art);
     if(part!=='water'&&strength>0&&!hidden.includes('terreno')&&(sea||river)&&grid.some(isSand)){
-      const dist=waterDistances(grid,W,H,waterOf),tide=tideNow(now,tidePeriodMs(art));
+      const dist=waterDistances(grid,W,H,waterOf),tide=tideNow(now,tidePeriodMs(art)),flood=tideFlood(tide);
       const mask=scratchCanvas(8,W,H),pixels=mask.x.createImageData(W,H);
       const cover=scratchCanvas(10,W,H),coverPixels=cover.x.createImageData(W,H);
       let any=false;
       for(let i=0;i<W*H;i++){
-        if(isSand(grid[i]))coverPixels.data[i*4+3]=255;
-        const alpha=wetSandAlpha({sand:isSand(grid[i]),sea:dist.sea[i],river:dist.river[i],tide,strength});
+        const sand=isSand(grid[i]);
+        if(sand)coverPixels.data[i*4+3]=255;
+        // High tide: a thin veil of sea water covers the lowest sand next to the water.
+        const flooded=sand&&flood>0&&dist.sea[i]<=1.15?flood:0;
+        if(flooded>0){any=true;pixels.data.set([36,96,140,Math.round((.5+.38*flooded)*255)],i*4);continue;}
+        const alpha=wetSandAlpha({sand,sea:dist.sea[i],river:dist.river[i],tide,strength});
         if(alpha>.004){any=true;pixels.data.set([105,76,45,Math.round(alpha*255)],i*4);}
       }
       if(any){
