@@ -199,14 +199,24 @@ export function createParticles(){
       if(animals){
         const sheets=new Map(animals.map(k=>[k.id,k.sheet?s.sheet?.(k.sheet):undefined] as const));
         for(const c of wild.list(animals,{map:s.map,view,time:clock,dark:s.dark,raining,actors:s.actors})){
+          // Sand flying while a crab digs in or surfaces: grains arc out of
+          // the hole and fall back, each on its own beat.
+          if(c.digging){
+            pen.oval(c.x*t,c.y*t,t*.3*c.digging,t*.11*c.digging,0,'#c9a86a',.55*c.digging);
+            for(let i=0;i<14;i++){
+              const life=(clock*2.2+hash(i,c.x*7,c.y*13))%1,side=hash(i,c.y,c.x)-.5;
+              dot(c.x+side*(.25+life*.75),c.y-.04-Math.sin(life*Math.PI)*(.12+hash(i,c.x)*.22),
+                .028*(1-life*.5),i%3?'#e3c98f':'#c9a86a',(1-life)*.9*c.digging);
+            }
+          }
           const strip=sheets.get(c.kind);if(!strip?.complete||!strip.naturalWidth)continue;
-          const size=strip.height,w=c.size*t;
+          const size=strip.height,w=c.size*t,sunk=(c.sink??0)*c.size*.55;
           if(s.critters){
-            s.critters.push({key:c.kind+':'+c.key,band:c.lift>.25?'over':'standing',depth:c.y*t,x:c.x*t-w/2,y:(c.y-c.lift)*t-w*.82,w,h:w,
-              picture:strip as HTMLImageElement,crop:[c.frame*size,0,size,size],alpha:c.alpha,flip:c.flip});
+            s.critters.push({key:c.kind+':'+c.key,band:c.lift>.25?'over':'standing',depth:c.y*t,x:c.x*t-w/2,y:(c.y-c.lift+sunk)*t-w*.82,w,h:w,
+              picture:strip as HTMLImageElement,crop:[c.frame*size,0,size,size],alpha:c.alpha,flip:c.flip,tint:c.tint});
             continue;
           }
-          pen.image(strip as HTMLImageElement,[c.frame*size,0,size,size],c.x*t-w/2,(c.y-c.lift)*t-w*.82,w,w,c.alpha*(s.dark?.6:1),0,c.flip);
+          pen.image(strip as HTMLImageElement,[c.frame*size,0,size,size],c.x*t-w/2,(c.y-c.lift+sunk)*t-w*.82,w,w,c.alpha*(s.dark?.6:1),0,c.flip,c.tint);
         }
       }
 

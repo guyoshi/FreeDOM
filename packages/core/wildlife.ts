@@ -17,6 +17,8 @@ export const creatureSchema=z.strictObject({
   /** Share of the possible homes that are taken. */ density:z.number().min(0).max(1),
   perHome:z.number().int().min(1).max(12).default(1),
   /** Scenery that bees also visit. */ visits:z.array(ref).max(64).optional(),
+  /** Individual colours multiplied over the sheet (Phaser tint). Butterflies get a varied palette by default. */
+  tints:z.array(z.string().regex(/^#[0-9a-fA-F]{6}$/)).min(1).max(16).optional(),
   when:z.enum(['day','night','any']).default('any'),
   /** Stays out in the rain. */ rain:z.boolean().default(false),
 });
@@ -24,7 +26,13 @@ export type Creature=z.infer<typeof creatureSchema>;
 
 export type CreatureMap={width:number;height:number;materials?:readonly (string|null|undefined)[];overlays?:readonly (string|null|undefined)[];packProps?:readonly {pack:string;prop:string;x:number;y:number}[]};
 export type Critter={kind:string;key:string;/** Centre of its feet, in cells. */x:number;y:number;/** Height above that point. */lift:number;
-  frame:number;flip:boolean;alpha:number;size:number};
+  frame:number;flip:boolean;alpha:number;size:number;
+  /** This individual's colour, multiplied over its sheet. */tint?:string;
+  /** How far it has sunk into the ground, 0 out to 1 buried (a crab digging in). */sink?:number;
+  /** Digging/emerging strength, 0 to 1: the screen throws sand grains while it is up. */digging?:number};
+/** Light colours, so a multiply tint recolours a butterfly without darkening the art away. */
+export const BUTTERFLY_TINTS=['#ffb3c8','#ffe28a','#a8e6b0','#9fd0ff','#d3b8ff','#ffc38f','#ffffff'] as const;
+export const creatureTints=(k:Creature)=>k.tints??(k.behavior==='flit'?BUTTERFLY_TINTS:undefined);
 export type WildState={map:CreatureMap;view:{x:number;y:number;w:number;h:number};time:number;dark:boolean;raining:boolean;
   actors?:readonly {x:number;y:number;hidden?:boolean}[]};
 
@@ -87,32 +95,59 @@ export function createWildlife(){
   /** Where one animal is now. */
   function place(k:Creature,home:Spot,n:number,s:WildState):Critter{
     const h=hash(home.x,home.y,salt(k.id)+n*13),centre={x:home.x+.5,y:home.y+.5},t=s.time,key=`${k.id}:${home.x},${home.y}:${n}`;
-    const base={kind:k.id,key,lift:0,alpha:1,size:k.size,flip:false};
+    const palette=creatureTints(k);
+    const base={kind:k.id,key,lift:0,alpha:1,size:k.size,flip:false,
+      ...(palette?{tint:palette[Math.floor(hash(home.x+n*3,home.y-n,salt(k.id)+811)*palette.length)%palette.length]}:{})};
     /** A step-by-step wander: go from the last stop to the next, then stay there. */
-    const wander=(period:number,travel:number,stop:(i:number)=>Spot,height:number)=>{
-      const turn=t/period+h,i=Math.floor(turn),life=turn-i,from=stop(i-1),to=stop(i),moving=life<travel&&(from.x!==to.x||from.y!==to.y),s2=smooth(life/travel);
+    const wander=(period:number,travel:number|((i:number)=>number),stop:(i:number)=>Spot,height:number)=>{
+      const turn=t/period+h,i=Math.floor(turn),life=turn-i,from=stop(i-1),to=stop(i),span=typeof travel==='function'?travel(i):travel,
+        moving=life<span&&(from.x!==to.x||from.y!==to.y),s2=smooth(life/span);
       const at=mix(from,to,s2);
       return {at,moving,lift:moving?Math.sin(s2*Math.PI)*height:0,flip:to.x<from.x};
     };
     const nearby=(radius:number)=>(i:number)=>({x:centre.x+(hash(i,h*97,1)-.5)*radius*2,y:centre.y+(hash(i,h*97,2)-.5)*radius*2});
     if(k.behavior==='hive'){
-      const orbit=(at:number)=>{const a=at*(1.8+h)+n*2.4;return {x:centre.x+Math.cos(a)*(.55+h*.5)+Math.sin(a*2.3)*.12,y:centre.y-.3+Math.sin(a)*.4+Math.cos(a*3.1)*.1};};
-      const period=9+h*4,turn=t/period+h,i=Math.floor(turn),life=turn-i,start=(i-h)*period;
+      // Each bee keeps its own orbit (speed, direction, radius) and its own
+      // timetable: some cycles it only circles the hive, some it visits one
+      // flower, some two, and the lengths of every leg differ per bee/cycle.
+      const dir=h<.5?-1:1,speed=1.5+h*.9,rx=.45+h*.55,ry=.3+hash(home.x,home.y,n+41)*.22;
+      const orbit=(at:number)=>{const a=h*20+n*2.4+dir*at*speed;
+        return {x:centre.x+Math.cos(a)*rx+Math.sin(a*2.3)*.1,y:centre.y-.3+Math.sin(a)*ry+Math.cos(a*3.1)*.08,
+          flip:-Math.sin(a)*dir<0};};
+      const period=9+h*4,turn=t/period+h,i=Math.floor(turn),life=turn-i,cycleStart=(i-h)*period;
       const flowers=around(s.map,k.id+'/visits',k.visits??[],home.x-6,home.y-6,home.x+6,home.y+6).sort((a,b)=>a.y-b.y||a.x-b.x);
-      const f=flowers.length?flowers[Math.floor(hash(i,h*97)*flowers.length)]:undefined,flower=f&&{x:f.x+.5,y:f.y+.4};
-      let at=orbit(t),resting=false,flip=Math.sin(t*(1.8+h)+n*2.4)>0;
-      if(flower){
-        if(life>=.4&&life<.55){const from=orbit(start+.4*period);at=mix(from,flower,smooth((life-.4)/.15));flip=flower.x<from.x;}
-        else if(life>=.55&&life<.8){at=flower;resting=true;}
-        else if(life>=.8&&life<.95){const to=orbit(start+.95*period);at=mix(flower,to,smooth((life-.8)/.15));flip=to.x<flower.x;}
-      }
-      return {...base,...at,lift:resting?.1:.45,flip,frame:frame(k,!resting,t,h)};
+      const roll=hash(i,h*131,7),visits=!flowers.length||roll<.25?0:roll<.72||flowers.length<2?1:2;
+      if(!visits){const at=orbit(t);return {...base,x:at.x,y:at.y,lift:.45,flip:at.flip,frame:frame(k,true,t,h)};}
+      const first=Math.floor(hash(i,h*97,3)*flowers.length);
+      const picked=[flowers[first]!];
+      if(visits>1)picked.push(flowers[(first+1+Math.floor(hash(i,h*97,4)*(flowers.length-1)))%flowers.length]!);
+      const stops=picked.map(f=>({x:f.x+.5,y:f.y+.4}));
+      const depart=.16+hash(i,h*131,8)*.22,end=.96;
+      const weights=[.7+hash(i,h*131,9)*.7,.9+hash(i,h*131,10)*1.3,
+        ...(visits>1?[.6+hash(i,h*131,11)*.6,.7+hash(i,h*131,12)*1.1]:[]),.7+hash(i,h*131,13)*.7];
+      const total=weights.reduce((a,b)=>a+b,0),marks=[depart];
+      for(const w of weights)marks.push(marks[marks.length-1]!+(end-depart)*w/total);
+      const leg=(from:Spot,to:Spot,a:number,b:number,fromLift=.45,toLift=.1)=>{
+        const q=smooth((life-a)/(b-a)),at=mix(from,to,q);
+        return {...base,...at,lift:fromLift+(toLift-fromLift)*q+Math.sin(q*Math.PI)*.25,flip:to.x<from.x,frame:frame(k,true,t,h)};};
+      if(life<depart){const at=orbit(t);return {...base,x:at.x,y:at.y,lift:.45,flip:at.flip,frame:frame(k,true,t,h)};}
+      if(life<marks[1]!)return leg(orbit(cycleStart+depart*period),stops[0]!,marks[0]!,marks[1]!);
+      if(life<marks[2]!)return {...base,...stops[0]!,lift:.1,flip:hash(i,h*97,5)<.5,frame:frame(k,false,t,h)};
+      if(visits>1){
+        if(life<marks[3]!)return leg(stops[0]!,stops[1]!,marks[2]!,marks[3]!,.1,.1);
+        if(life<marks[4]!)return {...base,...stops[1]!,lift:.1,flip:hash(i,h*97,6)<.5,frame:frame(k,false,t,h)};
+        if(life<marks[5]!)return leg(stops[1]!,orbit(cycleStart+end*period),marks[4]!,marks[5]!,.1,.45);
+      }else if(life<marks[3]!)return leg(stops[0]!,orbit(cycleStart+end*period),marks[2]!,marks[3]!,.1,.45);
+      const at=orbit(t);return {...base,x:at.x,y:at.y,lift:.45,flip:at.flip,frame:frame(k,true,t,h)};
     }
     if(k.behavior==='flit'){
       const spots=around(s.map,k.id,k.near??[],home.x-4,home.y-4,home.x+4,home.y+4).sort((a,b)=>a.y-b.y||a.x-b.x);
       const stop=(i:number)=>{const p=spots[Math.floor(hash(i,h*97)*spots.length)]??home;return {x:p.x+.5+(hash(i,n,h)-.5)*.4,y:p.y+.55};};
-      const w=wander(4+h*3,.65,stop,.7);
-      return {...base,...w.at,x:w.at.x+(w.moving?Math.sin(t*7+h*9)*.15:0),lift:w.lift+.2,flip:w.flip,frame:frame(k,w.moving,t,h)};
+      // Its own pace: flight/rest lengths change per cycle, with occasional
+      // long pauses on a flower and occasional restless short hops.
+      const travel=(i:number)=>{const r=hash(i,h*173,21);return r<.2?.25+r*.75:r>.86?.8+(r-.86)*.85:.42+hash(i,h*173,22)*.38;};
+      const w=wander(4+h*3,travel,stop,.7),sway=.08+h*.12;
+      return {...base,...w.at,x:w.at.x+(w.moving?Math.sin(t*(5+h*5)+h*9)*sway*(w.lift/.7):0),lift:w.lift+.2,flip:w.flip,frame:frame(k,w.moving,t,h)};
     }
     if(k.behavior==='bird'){
       // Sits in a crown and, now and then, flies over to another tree nearby.
@@ -129,8 +164,30 @@ export function createWildlife(){
       return {...base,...w.at,lift:.4+Math.sin(t*5+h*9)*.06,flip:w.flip,frame:frame(k,true,t,h)};
     }
     if(k.behavior==='crawl'){
-      const a=t*.12*(1+h)+h*20;
-      return {...base,x:centre.x+Math.cos(a)*.35,y:centre.y+.25+Math.sin(a)*.18,flip:Math.sin(a)>0,frame:frame(k,true,t*.3,h)};
+      // A crab of its own mind: it surfaces on one patch of sand, walks a
+      // little, digs itself in with sand flying, stays buried a while and
+      // surfaces somewhere else nearby. Every leg has its own length.
+      const cells:Spot[]=[];
+      for(let y=home.y-3;y<=home.y+3;y++)for(let x=home.x-3;x<=home.x+3;x++)
+        if(!k.ground||fits(s.map,k.ground,x,y))cells.push({x,y});
+      const stop=(i:number)=>{const c=cells[Math.floor(hash(i,h*97,31)*cells.length)]??home;
+        return {x:c.x+.5+(hash(i,h*97,32)-.5)*.5,y:c.y+.72+(hash(i,h*97,33)-.5)*.24};};
+      const period=14+h*10,turn=t/period+h,i=Math.floor(turn),life=turn-i;
+      const a=stop(i),angle=hash(i,h*149,34)*Math.PI*2,reach=.35+hash(i,h*149,35)*.55;
+      let b={x:a.x+Math.cos(angle)*reach,y:a.y+Math.sin(angle)*reach*.6};
+      if(k.ground&&!fits(s.map,k.ground,Math.floor(b.x),Math.floor(b.y)))b={x:a.x+Math.cos(angle)*.2,y:a.y+Math.sin(angle)*.12};
+      const emerge=.05+hash(i,h*149,36)*.04,walkAt=.16+hash(i,h*149,37)*.2,walkFor=.16+hash(i,h*149,38)*.2;
+      const digAt=Math.min(.84,walkAt+walkFor+.08+hash(i,h*149,39)*.14),digFor=.07+hash(i,h*149,40)*.05;
+      const grains=(q:number)=>.35+.65*Math.sin(Math.max(0,Math.min(1,q))*Math.PI);
+      if(life<emerge){const q=smooth(life/emerge);
+        return {...base,...a,alpha:q,sink:1-q,digging:grains(life/emerge),flip:b.x<a.x,frame:frame(k,true,t,h)};}
+      if(life<walkAt)return {...base,...a,flip:b.x<a.x,frame:frame(k,false,t,h)};
+      if(life<walkAt+walkFor){const q=smooth((life-walkAt)/walkFor),at=mix(a,b,q);
+        return {...base,...at,y:at.y+Math.sin(q*Math.PI*6+h*9)*.015*Math.sin(q*Math.PI),flip:b.x<a.x,frame:frame(k,true,t,h)};}
+      if(life<digAt)return {...base,...b,flip:b.x<a.x,frame:frame(k,false,t,h)};
+      if(life<digAt+digFor){const q=smooth((life-digAt)/digFor);
+        return {...base,...b,alpha:1-q,sink:q,digging:grains((life-digAt)/digFor),flip:b.x<a.x,frame:frame(k,true,t,h)};}
+      return {...base,...b,alpha:0,sink:1,digging:0,flip:b.x<a.x,frame:frame(k,false,t,h)};
     }
     if(k.behavior==='swim'){
       // Its sheet is centred, the others stand on their feet.
@@ -138,8 +195,32 @@ export function createWildlife(){
       return {...base,x:centre.x+Math.cos(a)*.35,y:centre.y+Math.sin(a*1.4)*.25+k.size*.32,alpha:.65,flip:Math.sin(a)>0,frame:frame(k,true,t,h)};
     }
     if(k.behavior==='gull'){
-      const period=18+h*14,turn=t/period+h,life=turn-Math.floor(turn),flying=life>.55,p=flying?(life-.55)/.45:0,a=smooth(p)*Math.PI*2,r=2.2+h*1.5;
-      return {...base,x:centre.x+(Math.cos(a)-1)*r,y:centre.y+Math.sin(a)*r*.6,lift:Math.sin(p*Math.PI)*1.6,flip:flying?Math.sin(a)>0:h>.5,frame:frame(k,flying,t,h)};
+      // No shared circle: each gull rests its own length of time, then flies
+      // its own curved route to another landing place, sometimes out over
+      // the water, at its own height, and settles there instead of coming back.
+      const land:Spot[]=[],sea:Spot[]=[];
+      for(let y=home.y-5;y<=home.y+5;y++)for(let x=home.x-5;x<=home.x+5;x++){
+        if(k.ground?fits(s.map,k.ground,x,y):Math.hypot(x-home.x,y-home.y)<=4)land.push({x,y});
+        if(water(s.map,x,y))sea.push({x,y});
+      }
+      const rawStop=(i:number)=>{const c=land[Math.floor(hash(i,h*97,51)*land.length)]??home;
+        return {x:c.x+.5+(hash(i,h*97,52)-.5)*.5,y:c.y+.72+(hash(i,h*97,53)-.5)*.24};};
+      const stop=(i:number)=>{const at=rawStop(i),before=rawStop(i-1);
+        return Math.hypot(at.x-before.x,at.y-before.y)<.8&&land.length>1?rawStop(i+7):at;};
+      const period=16+h*18,turn=t/period+h,i=Math.floor(turn),life=turn-i;
+      const from=stop(i-1),to=stop(i);
+      const rest=.25+hash(i,h*181,54)*.35,flight=.2+hash(i,h*181,55)*.18;
+      if(life<rest)return {...base,...from,flip:hash(i,h*181,56)<.5,frame:frame(k,false,t,h)};
+      if(life>=rest+flight)return {...base,...to,flip:hash(i+1,h*181,56)<.5,frame:frame(k,false,t,h)};
+      const overWater=sea.length&&hash(i,h*181,57)<.45;
+      const way=overWater?sea[Math.floor(hash(i,h*181,58)*sea.length)]!:undefined;
+      const mid={x:(from.x+to.x)/2,y:(from.y+to.y)/2},dx=to.x-from.x,dy=to.y-from.y,len=Math.hypot(dx,dy)||1;
+      const bend=(hash(i,h*181,59)<.5?-1:1)*(.5+hash(i,h*181,60)*1.6);
+      const control=way?{x:way.x+.5,y:way.y+.5}:{x:mid.x-dy/len*bend,y:mid.y+dx/len*bend*.6};
+      const curve=(q:number)=>{const u=1-q;return {x:u*u*from.x+2*u*q*control.x+q*q*to.x,y:u*u*from.y+2*u*q*control.y+q*q*to.y};};
+      const q=smooth((life-rest)/flight),at=curve(q),next=curve(Math.min(1,q+.02));
+      return {...base,...at,lift:Math.sin(q*Math.PI)*(1.1+hash(i,h*181,61)*1.3),
+        flip:next.x<at.x,frame:frame(k,true,t,h)};
     }
     const spec=k.behavior==='hop'?{period:6+h*5,travel:.1,radius:1.2,height:.5}
       :k.behavior==='bask'?{period:9+h*8,travel:.09,radius:1.5,height:0}
@@ -189,8 +270,10 @@ export function createWildlife(){
         // A tree felled far from water has no frog in it.
         if(k.ground==='wet'&&!fits(map,'wet',Math.floor(b.x),Math.floor(b.y)))continue;
         const age=s.time-b.at,up=SHY[k.behavior]?.up??0,turn=b.seed*Math.PI*2,dx=Math.cos(turn)*(up>.5?1.4:1),dy=Math.sin(turn)*.6;
+        const palette=creatureTints(k);
         out.push({kind:k.id,key:'burst:'+n,x:b.x+dx*age,y:b.y+dy*age,lift:up>.5?.3+age*.8:k.behavior==='hop'?Math.abs(Math.sin(age*5))*.4:0,
-          frame:frame(k,true,s.time,b.seed),flip:dx<0,alpha:Math.min(1,(BURST-age)/1.2),size:k.size});
+          frame:frame(k,true,s.time,b.seed),flip:dx<0,alpha:Math.min(1,(BURST-age)/1.2),size:k.size,
+          ...(palette?{tint:palette[Math.floor(b.seed*palette.length)%palette.length]}:{})});
       }
       return out.sort((a,b)=>a.y-b.y);
     },

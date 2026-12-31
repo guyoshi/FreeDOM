@@ -91,3 +91,68 @@ test('some birds stay in the tree when someone walks up, others fly',()=>{
   const flew=calm.filter(c=>after.get(c.key)!.lift-c.lift>2).length;
   assert.ok(flew>5&&flew<35,String(flew));
 });
+
+const beach={width,height,materials:Array.from({length:width*height},(_,i)=>i%width<8?'p:agua':'p:areia'),
+  packProps:[{pack:'n',prop:'praia',x:12,y:30},{pack:'n',prop:'colmeia',x:30,y:30},
+    ...Array.from({length:24},(_,i)=>({pack:'n',prop:'flor',x:24+(i%6)*3,y:24+Math.floor(i/6)*4}))]};
+const beachState=(time:number,more={})=>({map:beach,view:{x:0,y:10,w:50,h:40},time,dark:false,raining:false,...more});
+
+test('butterflies keep their own tint, varied by home and configurable',()=>{
+  const wild=createWildlife(),flies=[kind({id:'borboleta',behavior:'flit',near:['n:flor'],density:1,when:'day'})];
+  const first=wild.list(flies,beachState(3));
+  assert.ok(new Set(first.map(c=>c.tint)).size>=4,'varied colours');
+  const later=new Map(wild.list(flies,beachState(47)).map(c=>[c.key,c.tint]));
+  for(const c of first)assert.equal(later.get(c.key),c.tint,'same butterfly, same colour');
+  const custom=wild.list([kind({id:'borboleta',behavior:'flit',near:['n:flor'],density:1,tints:['#112233','#445566']})],beachState(3));
+  assert.ok(custom.every(c=>c.tint==='#112233'||c.tint==='#445566'),'configured palette respected');
+  const bees=wild.list([kind({id:'abelha',behavior:'hive',near:['n:colmeia'],density:1})],beachState(3));
+  assert.ok(bees.every(c=>c.tint===undefined),'no tint where none is configured');
+});
+
+test('bees keep their own timetable and visit different flowers',()=>{
+  const wild=createWildlife(),bees=[kind({id:'abelha',behavior:'hive',near:['n:colmeia'],visits:['n:flor'],density:1,perHome:3,when:'day'})];
+  const rests=new Set<string>();let apart=0,samples=0;
+  for(let t=0;t<180;t+=.25){
+    const now=wild.list(bees,beachState(t));samples++;
+    if(Math.hypot(now[0]!.x-now[1]!.x,now[0]!.y-now[1]!.y)>.3)apart++;
+    for(const c of now)if(c.lift===.1)rests.add(Math.round(c.x)+','+Math.round(c.y));
+  }
+  assert.ok(apart>samples*.7,'not flying in lockstep');
+  assert.ok(rests.size>=3,'visits several flowers: '+[...rests].join(' '));
+});
+
+test('a crab digs into the sand and surfaces somewhere else',()=>{
+  const wild=createWildlife(),crabs=[kind({id:'caranguejo',behavior:'crawl',near:['n:praia'],ground:'sand',density:1})];
+  let buried=0,digging=0,lastAlpha=0;const surfaces=new Set<string>();
+  let last=wild.list(crabs,beachState(0))[0]!;
+  for(let t=0;t<240;t+=1/32){
+    const c=wild.list(crabs,beachState(t))[0]!;
+    if(c.alpha===0)buried++;
+    if((c.digging??0)>.3)digging++;
+    if(lastAlpha<.5&&c.alpha>=.5)surfaces.add(Math.round(c.x*2)+','+Math.round(c.y*2));
+    if(c.alpha>.2&&last.alpha>.2)assert.ok(Math.hypot(c.x-last.x,c.y-last.y)<.6,'no jump while visible');
+    lastAlpha=c.alpha;last=c;
+  }
+  assert.ok(buried>100,'stays buried a while');
+  assert.ok(digging>100,'sand flies while digging and surfacing');
+  assert.ok(surfaces.size>=3,'surfaces in different places: '+[...surfaces].join(' '));
+});
+
+test('gulls rest and fly their own routes to different places',()=>{
+  const wild=createWildlife(),gulls=[kind({id:'gaivota',behavior:'gull',near:['n:praia'],ground:'sand',density:1,perHome:3})];
+  const rests=new Set<string>();let mixed=0,high=0;
+  let last=new Map(wild.list(gulls,beachState(0)).map(c=>[c.key,c]));
+  for(let t=0;t<300;t+=1/32){
+    const now=wild.list(gulls,beachState(t));
+    if(now.some(c=>c.lift>.5)&&now.some(c=>c.lift===0))mixed++;
+    if(now.some(c=>c.lift>1))high++;
+    for(const c of now){
+      if(c.lift===0)rests.add(Math.round(c.x)+','+Math.round(c.y));
+      const p=last.get(c.key)!;assert.ok(Math.hypot(c.x-p.x,c.y-p.y)<.6,`${c.key} jumped`);
+    }
+    last=new Map(now.map(c=>[c.key,c]));
+  }
+  assert.ok(high>100,'really flies');
+  assert.ok(mixed>100,'not all flying at the same time');
+  assert.ok(rests.size>=4,'settles in different places: '+[...rests].join(' '));
+});

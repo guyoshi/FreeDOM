@@ -27,7 +27,7 @@ import {useGameItems} from '../core/fish-sprite.ts';
 import {lampFlicker,ambientDarkness,duskSilhouette,duskSpriteShade} from '../core/lighting.ts';
 import {floatBob} from '../core/float-bob.ts';
 import {OcclusionFade,isTreeProp,pointInBounds,occluderTarget} from '../core/occlusion-fade.ts';
-import type {WorldDraw,WorldItem,Band} from '../runtime-phaser/world-items.ts';
+import {propBand,type WorldDraw,type WorldItem,type Band} from '../runtime-phaser/world-items.ts';
 /** O andar suave da transparência de carimbos e construções, entre desenhos. */
 const occlusionFade=new OcclusionFade();
 /** Alguma transparência ainda andando: quem pula desenho de cena igual redesenha até assentar. */
@@ -160,6 +160,8 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   const seen=(x:number,y:number,margin=6)=>!view||x>view.x-margin&&x<view.x+view.w+margin&&y>view.y-margin&&y<view.y+view.h+margin;
   const sets=new Map((project.tilesets??[]).map(x=>[x.id,x]));
   const over:(()=>void)[]=[];
+  /* Hanging art (a hive in a canopy) paints after every canopy: always facing the player. */
+  const hanging:(()=>void)[]=[];
   const floor=options.layers?.ground,world=options.world,listed=!!world&&!!floor&&!!view&&!options.far;
   /* Sunset silhouette on this canvas: standing sprites fall almost to
      black while the ground only takes the red ambient. The Phaser screen
@@ -251,7 +253,9 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       const rides=def.float&&options.wind!==undefined,bob=rides?Math.sin(now/700+p.x*1.7)*(.035+options.wind!*.05)*t:0;
       if(rides)bend+=Math.sin(now/940+p.y)*(.012+options.wind!*.025);
       const turned=bend?{angle:bend,pivot:[(left+dw/2)*t,(p.y+(rides?.5:1))*t] as const}:{};
-      const key='p:'+p.id+'@'+p.x+','+p.y+','+(p.dx??0)+','+(p.dy??0),band:Band=def.ground?'flat':def.over||p.dy!==undefined?'over':'standing',depth=(p.y+(p.dy??0)+1)*t;
+      /* Depth is the anchor cell, not the lifted picture: a hive hangs in front
+         of its canopy (its own band), ordered among hives by the tree it hangs from. */
+      const key='p:'+p.id+'@'+p.x+','+p.y+','+(p.dx??0)+','+(p.dy??0),band:Band=propBand(def,p),depth=(p.y+1)*t;
       // A tree rooted outside the fog keeps its canopy over it; rooted inside, the fog hides it.
       const canopy=tree;
       // Tall things throw a soft shadow that turns with the sun; its reach follows the height of the
@@ -450,7 +454,8 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       return occlusionFade.alpha((tree?'t:':'c:')+s.id+':'+p.id+'@'+p.x+','+p.y,
         occluderTarget(hovered,hiding,building?.45:undefined),performance.now());
     };
-    if(def.over&&!listed)over.push(()=>drawPackProp(p,alphaOf()));else standing.push({y:(p.y+1)*t,draw(){
+    if(p.dy!==undefined&&!listed)hanging.push(()=>drawPackProp(p,alphaOf()));
+    else if(def.over&&!listed)over.push(()=>drawPackProp(p,alphaOf()));else standing.push({y:(p.y+1)*t,draw(){
       drawPackProp(p,alphaOf());
       if(def.effect!=='fire')return;
       const cook=actors.find(a=>a.workVisual?.motion==='stir'&&a.workTarget?.x===p.x&&a.workTarget.y===p.y&&!a.moving);
@@ -644,6 +649,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     g.drawImage(img,def.x*ts,def.y*ts,def.w*ts,def.h*ts,-dw*t/2,-dh*t,dw*t,dh*t);g.restore();
   }
   over.forEach(f=>{g.save();f();g.restore();});
+  hanging.forEach(f=>{g.save();f();g.restore();});
   const ambient=options.ambient??(options.lights?s.light?.ambient:undefined);
   const night=ambient&&ambient.toLowerCase()!=='#ffffff'&&!options.far?ambient:undefined;
   let glow:{key:string;paint:(on:CanvasRenderingContext2D)=>void}|undefined;
