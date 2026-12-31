@@ -14,8 +14,9 @@
 .hl-bubble img{width:32px;height:32px;object-fit:contain;image-rendering:pixelated}
 .hl-bubble .hl-emoji{font-size:28px;line-height:1}
 .hl-bubble b{font:900 34px Nunito,system-ui,sans-serif;color:#e7433a}
-.hl-bubble i{width:9px;height:9px;border-radius:50%;background:var(--ink);animation:hl-dot 1.05s infinite}
-.hl-bubble i:nth-child(2){animation-delay:.35s}.hl-bubble i:nth-child(3){animation-delay:.7s}
+/* Talking dots form one by one (. .. ...), hold, then clear together and repeat. */
+.hl-bubble i{width:9px;height:9px;border-radius:50%;background:var(--ink);opacity:0;animation:hl-dot-1 1.6s infinite}
+.hl-bubble i:nth-child(2){animation-name:hl-dot-2}.hl-bubble i:nth-child(3){animation-name:hl-dot-3}
 .hl-badge{position:absolute;top:-9px;right:-9px;width:24px;height:24px;box-sizing:border-box;border:2px solid #fff;border-radius:50%;background:#e7433a;color:#fff;font:900 14px/20px Nunito,system-ui,sans-serif;text-align:center}
 .hl-badge.dot{width:20px;height:20px;top:-7px;right:-7px}
 .hl-bubble.ring{--p:0;width:56px;min-width:56px;height:56px;padding:0;border-radius:50%;background:radial-gradient(closest-side,#fff 74%,transparent 76%),conic-gradient(#3fa85a calc(var(--p) * 1turn),#e4ded0 0)}
@@ -33,6 +34,8 @@
 @keyframes hl-crumple{0%{transform:none;opacity:1}
  45%{transform:translateY(3px) scale(1.05,.82) rotate(-1deg);opacity:1}
  100%{transform:translateY(20px) scale(.3,.06) rotate(2.5deg);opacity:0}}
-@media (prefers-reduced-motion:reduce){.hl-bubble.rising,.hl-bubble.leaving,.hl-gain{animation:none}}
-@keyframes hl-dot{0%,100%{opacity:.25}35%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.hl-bubble.rising,.hl-bubble.leaving,.hl-gain{animation:none}.hl-bubble i{animation:none;opacity:1}}
+@keyframes hl-dot-1{0%{opacity:0;scale:.5}12%,76%{opacity:1;scale:1}88%,100%{opacity:0;scale:.5}}
+@keyframes hl-dot-2{0%,24%{opacity:0;scale:.5}36%,76%{opacity:1;scale:1}88%,100%{opacity:0;scale:.5}}
+@keyframes hl-dot-3{0%,48%{opacity:0;scale:.5}60%,76%{opacity:1;scale:1}88%,100%{opacity:0;scale:.5}}
 @keyframes hl-twinkle{50%{box-shadow:0 0 8px 3px #ffe58a}}

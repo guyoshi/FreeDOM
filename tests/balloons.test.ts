@@ -45,3 +45,16 @@ test('the title chat uses the standard head layer, never a hand-drawn canvas bal
   const css=read('../packages/studio/title.css');
   assert.match(css,/\.title-heads\{[^}]*z-index:0/,'over the scene, under menu, veil and options');
 });
+
+test('wants to talk is three forming dots, and important talk always keeps the red dot',()=>{
+  const sim=read('../packages/studio/sim-view.ts');
+  assert.match(sim,/case 'talk':return \{dots:true,\.\.\.b\.important\?\{badge:'' as const\}:\{\}\}/,
+    'dots, with the red badge whenever the talk is important');
+  assert.doesNotMatch(sim,/case 'talk':return \{icons:\[\{icon:'💬'\}\]/,'no speech emoji balloon');
+  const css=read('../packages/runtime-phaser/head-layer.css');
+  for(const n of [1,2,3])assert.match(css,new RegExp(`@keyframes hl-dot-${n}`),`dot ${n} forms in turn`);
+  assert.match(css,/88%,100%\{opacity:0/,'the dots clear together before repeating');
+  assert.match(css,/\.hl-badge\.dot\{[^}]*background:#e7433a|\.hl-badge\{[^}]*background:#e7433a/,'the badge is the red dot');
+  assert.match(css,/prefers-reduced-motion:reduce\)\{.*\.hl-bubble i\{animation:none;opacity:1\}/,
+    'reduced motion shows the three dots still');
+});

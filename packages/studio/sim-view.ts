@@ -561,7 +561,9 @@ export function simView(app:App):Node[]{
   const bubbleView=(b:Bubble):HeadBubble=>{
     switch(b.kind){
       case 'alert':return {alert:true};
-      case 'talk':return {icons:[{icon:'💬'}],...b.important?{badge:'' as const}:{}};
+      /* Wants to talk: three dots forming and clearing, never the speech emoji.
+         Important talk always keeps the little red dot on the balloon. */
+      case 'talk':return {dots:true,...b.important?{badge:'' as const}:{}};
       case 'need':return {icons:[artOf(b.item)]};
       case 'missing':return {icons:b.items.map(artOf),badge:'?'};
       case 'full':return {icons:[artOf('need:bag')],badge:'✕'};

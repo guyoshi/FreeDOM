@@ -90,7 +90,7 @@ Referência: editor de eventos (Game Event) do projeto Animals.
 | `auto` | uma vez quando a página passa a valer |
 | `parallel` | repete em segundo plano; não pode falar, travar nem mover o jogador |
 
-`important: true` numa página `interact` põe uma bolinha vermelha no balão da HUD.
+Quem quer falar mostra três pontinhos se formando e apagando no balão sobre a cabeça. `important: true` numa página `interact` põe sempre uma bolinha vermelha nesse balão.
 
 **Memória própria:** chaves `self-...` pertencem a quem disparou (`self-veio` em "ana" vira `self-ana--veio`) e vão no save. Para "só na primeira vez": condição `not exists self-visto` e `state.set self-visto`.
 
