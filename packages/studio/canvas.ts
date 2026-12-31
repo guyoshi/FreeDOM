@@ -67,7 +67,9 @@ export function drawCharacter(g:CanvasRenderingContext2D,model:Character,x:numbe
 }
 import {propArt} from './camp-art.ts';
 export type Actor={id:string;actionMotion?:Motion;/** Blinking: just received something. */ flash?:boolean;name:string;x:number;y:number;progress?:number;label?:string;hidden?:boolean;angle?:number;scale?:number;facing?:'down'|'up'|'left'|'right';moving?:boolean;/** Only this part is seen, in cells: someone inside a doorway. */ clip?:{x:number;y:number;w:number;h:number};/** Shown instead of the label's text. */ badge?:{icon:string;image?:string};eating?:{progress:number;icon?:string;image?:string;/** Picture of the plate under the food. */ plate?:string};workVisual?:Interaction['workVisual'];workTarget?:Point};
-export type PropFx={source:{pack:string;prop:string;x:number;y:number};direction:-1|1;started:number};
+export type PropFx={source:{pack:string;prop:string;x:number;y:number};direction:-1|1;started:number;
+  /** A tent packing into its owner's bag (shrinking towards them) or pitching out of it (growing from them). Absent: scenery falling. */
+  kind?:'pack'|'pitch';owner?:string;/** The standing tent being pitched, hidden while it grows. */ id?:string};
 /** The patch of shade under a figure and the lit ground under the one being held, painted once. */
 function flatArt(w:number,h:number,paint:(g:CanvasRenderingContext2D)=>void){
   let art:HTMLCanvasElement|undefined;
@@ -496,6 +498,19 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const p=fx.source,pack=packs.get(p.pack),def=pack?.props.find(d=>d.id===p.prop),im=pack?.images.find(d=>d.id===def?.image);
     if(!pack||!def||!im)continue;const img=packImage(im.src);if(!img)continue;
     const {left,bottom,w:dw,h:dh}=propDrawBounds(def,p.x,p.y),ts=pack.tileSize;
+    if(fx.kind){
+      // The tent shrinks into its owner, or grows out of them into its place.
+      const e=q*q*(3-2*q),scale=fx.kind==='pack'?1-e*.88:.12+e*.88;
+      const who=options.actors?.find(x=>x.id===fx.owner);
+      const cx=(left+dw/2)*t,cy=(bottom-dh/2)*t;
+      const ox=who?(who.x+.5)*t:cx,oy=who?(who.y+.45)*t:cy;
+      const x=fx.kind==='pack'?cx+(ox-cx)*e:ox+(cx-ox)*e,y=fx.kind==='pack'?cy+(oy-cy)*e:oy+(cy-oy)*e;
+      const alpha=fx.kind==='pack'&&q>.8?(1-q)/.2:1;
+      if(listed){list('over',y+dh*t*scale/2,{key:'tent:'+fx.kind+':'+p.x+','+p.y,x:x-dw*t*scale/2,y:y-dh*t*scale/2,w:dw*t*scale,h:dh*t*scale,picture:img,crop:[def.x*ts,def.y*ts,def.w*ts,def.h*ts],alpha,canopy:def.h>=2});continue;}
+      g.save();g.globalAlpha=alpha;
+      g.drawImage(img,def.x*ts,def.y*ts,def.w*ts,def.h*ts,x-dw*t*scale/2,y-dh*t*scale/2,dw*t*scale,dh*t*scale);g.restore();
+      continue;
+    }
     if(listed){
       const px=(left+dw/2)*t,py=bottom*t;
       list('over',py,{key:'fall:'+p.x+','+p.y,x:px-dw*t/2,y:py-dh*t,w:dw*t,h:dh*t,picture:img,crop:[def.x*ts,def.y*ts,def.w*ts,def.h*ts],alpha:fade,canopy:def.h>=2,angle:fx.direction*lean*Math.PI*.47,pivot:[px,py]});

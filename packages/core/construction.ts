@@ -42,8 +42,9 @@ export const buildingSchema=z.strictObject({
   /** A market residents shop at for themselves, stocked by the player (docs/MARKET.md). */
   market:marketSchema.optional(),
   house:z.literal(true).optional(),
-  /** A one-resident shelter (a tent): its owner goes in through the front to rest; `inside` is the picture shown when clicked. Not offered in the build menu. */
-  shelter:z.strictObject({inside:z.string().startsWith('data:image/png;base64,').max(200000),/** How it is to sleep in, as in the rules' beds. */ comfort:z.number().int().min(-1000).max(1000).optional()}).optional()
+  /** A one-resident shelter (a tent): its owner goes in through the front to rest; `inside` is the picture shown when clicked. Not offered in the build menu.
+   * `item` is what it becomes in the owner's bag when packed up (and what pitching it spends); absent, the building id itself. */
+  shelter:z.strictObject({inside:z.string().startsWith('data:image/png;base64,').max(200000),/** How it is to sleep in, as in the rules' beds. */ comfort:z.number().int().min(-1000).max(1000).optional(),item:id.optional()}).optional()
 });
 export type Building=z.infer<typeof buildingSchema>;
 export const buildSchema=z.strictObject({

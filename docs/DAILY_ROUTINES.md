@@ -54,6 +54,39 @@ crítica, sono, chuva que a ficha evita ou o fim da janela cancela para os
 dois, sem penalidade e sem recuperar depois. O compromisso persiste no
 save e espera se um dos dois estiver em outro mapa; expira no dia seguinte.
 
+## Tenda e acampamento
+
+A tenda inicial (`settings.start.shelter`) pertence ao personagem inicial.
+Quando ele ganha uma casa, guarda a tenda: ela encolhe até ele e vira item na
+mochila dele (`shelter.item` da construção; sem isso, o id da construção).
+Save antigo sem dono na tenda inicial ganha o dono ao carregar, e quem já tem
+casa guarda a tenda de pé nessa mesma carga. A tenda é de um só: só o dono
+dorme nela.
+
+Quem é aventureiro às vezes acampa fora, mesmo tendo casa: no fim da tarde
+anda para longe da vila (fora do raio da rotina, por caminho real, sem fechar
+a porta de ninguém), monta a tenda que leva na mochila, dorme nela, desmonta
+de manhã — encolhendo até ele — e volta para a vila. Quem acampa e com que
+frequência vem da ficha (`packages/core/camping.ts`): `profile.camp` (0 a 1,
+chance por noite) manda quando o jogo define; sem isso, os traços decidem
+(aventureira/explorador vai mais, curioso vai menos, quem não tem traço de
+aventureiro nunca vai). Nenhum dado do jogo precisa mudar para existir
+aventureiro. `daily.camping` ajusta `far` (distância da base; padrão: a maior
+parte do raio da rotina, no mínimo 16) e `lead` (horas antes de dormir em que
+a caminhada começa; padrão 2,5).
+
+Ordem do jogador, fome/energia críticas e tempestade mandam mais que o
+acampamento: a tenda é desmontada e volta para a mochila. O bloco produtivo
+único do dia nunca é quebrado para acampar. A noite de acampamento vive no
+save (`dailyState.camps`): recarregar no meio da noite mantém a tenda montada
+e a volta de manhã.
+
+Entrar na tenda ou na casa é preto puro em volta, sem painel, borda, sombra
+ou vidro: só o nome no topo ("Tenda de X", "Casa de X") surgindo com fade,
+ficando alguns segundos e sumindo com fade, sem texto permanente embaixo. O
+botão Sair continua no canto; ferramentas de decorar só aparecem decorando.
+Movimento reduzido mostra o nome sem animação, pelo mesmo tempo.
+
 ## Balões e turnos de conversa
 
 Todo balão do jogo nasce do mesmo jeito (`packages/core/balloons.ts` +

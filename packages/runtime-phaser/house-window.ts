@@ -189,9 +189,11 @@ export function roomWindow(host:HouseHost,id:string,back:()=>void,redraw:()=>voi
       },thumb,...(price?[span('gh-house-price','🔒 '+price)]:[])),'paint'+p.id);
     })));
   }
-  const win=windowBox(`Dentro da casa · ${house.furniture.filter(s=>itemOf(s.item,items)?.place!=='rug').length}/${level.inside}`,()=>{restore=undefined;drop();back();},note,board,...rows);
+  if(editing)actions.append(span('gh-house-note',`${house.furniture.filter(s=>itemOf(s.item,items)?.place!=='rug').length}/${level.inside}`));
+  const owner=host.people().find(p=>p.id===house.owner);
+  const win=windowBox(owner?'Casa de '+owner.name:'Casa sem morador',()=>{restore=undefined;drop();back();},note,board,...rows);
   win.onkeydown=e=>{const turns=itemOf(holding,items)?.turns;if((e.key==='r'||e.key==='R')&&turns){holdDir=(holdDir+4/turns)%4;redraw();}};
-  win.classList.add('gh-config','gh-housewin','gh-room');if(editing)win.classList.add('gh-editing');return win;
+  win.classList.add('gh-config','gh-housewin','gh-room','gh-interiorwin');if(editing)win.classList.add('gh-editing');return win;
 }
 /** Decorating the yard: the map stays visible and the bar holds the things that go outside. */
 export function decorBar(host:HouseHost,id:string,done:()=>void,redraw:()=>void){

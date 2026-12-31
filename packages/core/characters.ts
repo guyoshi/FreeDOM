@@ -40,6 +40,7 @@ export const characterSchema=z.strictObject({id,name:z.string().min(1).max(100),
     favorite:id,liked:z.array(id).max(12),disliked:z.union([id,z.array(id).max(8)]),
     /** -2 hates it, 2 loves it, by topic of daily.topics. */ interests:z.record(id,z.number().int().min(-2).max(2)).optional(),
     sociable:z.number().int().min(1).max(5).optional(),/** Weather this one likes, from the resident sheets. */ climate:z.enum(['frio','calor','chuva','ameno']).optional(),temper:z.number().int().min(1).max(5).optional(),
+    /** Chance (0 to 1) of camping out on a given night with a tent in the bag; absent, the traits decide (camping.ts). */ camp:z.number().min(0).max(1).optional(),
     /** How this one deals with its own money; left out, the character settles it (most are balanced). */ purse:z.enum(PURSE_PROFILES).optional()}).optional()});
 export type Character=z.infer<typeof characterSchema>;
 export type Sprite=z.infer<typeof spriteSchema>;

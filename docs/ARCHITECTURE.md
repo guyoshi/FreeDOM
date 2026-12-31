@@ -41,6 +41,7 @@ A CLI é o primeiro acesso da IA. MCP futuro apenas expõe as mesmas funções, 
 | Log da run (IA/jogabilidade) | docs/RUN_LOG.md, packages/core/run-log.ts |
 | Primeiros passos orgânicos | docs/FIRST_STEPS.md, packages/core/first-steps.ts |
 | Rotinas diárias e bloco produtivo | docs/DAILY_ROUTINES.md, packages/core/daily.ts |
+| Tenda, acampamento de aventureiros e interior preto | docs/DAILY_ROUTINES.md, packages/core/camping.ts, packages/core/daily.ts, packages/core/game.ts |
 | Mercado dos moradores | docs/MARKET.md, packages/core/market.ts |
 | Animais de fazenda | docs/ANIMALS.md, packages/core/farm-animals.ts |
 | Habilidades permanentes (níveis 2 e 4) | docs/ABILITIES.md, packages/core/abilities.ts |

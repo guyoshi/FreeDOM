@@ -325,6 +325,18 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const ghost=div('gh-ghost',box);ghost.inert=true;stage.append(ghost);window.setTimeout(()=>ghost.remove(),180);};
   /** The screen already on show: only a new one comes in with the slide. */
   let shown:Screen|undefined;
+  /* The interior name ("Tenda de X", "Casa de X") shows once on entering, at
+     the top, then fades away. Redraws keep the same clock, so it never
+     restarts; reduced motion shows it plainly for the same few seconds. */
+  let interiorName={key:'',at:0};
+  const nameInterior=(box:HTMLElement,key:string)=>{
+    if(interiorName.key!==key)interiorName={key,at:performance.now()};
+    const title=box.querySelector<HTMLElement>('.gh-title');if(!title)return;
+    const elapsed=performance.now()-interiorName.at;
+    if(elapsed>=4500){title.classList.add('gh-name-done');return;}
+    if(playerPrefs().motion)title.style.animationDelay=(-elapsed/1000)+'s';
+    else window.setTimeout(()=>title.classList.add('gh-name-done'),4500-elapsed);
+  };
   const closeNow=()=>{
     leaveWindow();if(screen)host.menuSound?.(false);
     gather?.close();giftTo='';giftPick='';const paused=screen==='pause';screen=undefined;notice='';host.interior?.(false);render();endShop();if(paused)host.menu?.resume();
@@ -560,10 +572,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         const b=button('gh-shelter-occupant'+(o.asleep?' asleep':''),o.name,pick,el('span',{className:'gh-occupant-art',style:`width:${w}px;height:${h}px;background-image:url(${o.sprite.image});background-size:${o.sprite.width*k}px ${o.sprite.height*k}px;background-position:${-f.x*k}px ${-f.y*k}px;transform:${o.sprite.flip?'scaleX(-1)':'none'}`}));b.style.left=left;return b;}
       const b=button('gh-shelter-occupant'+(o.asleep?' asleep':''),o.name,pick,o.portrait?el('img',{src:o.portrait,alt:o.name,className:'gh-occupant-art portrait'}):span('',o.name));b.style.left=left;return b;
     };
-    const box=windowBox(s?.name??'Abrigo',div('gh-col gh-shelter',...(s?[div('gh-shelter-stage',el('img',{src:s.inside,alt:'Interior: '+s.name,className:'gh-shelter-pic'}),
-        ...(s.occupants??[]).map((o,i,all)=>occupant(o,i,all.length))),
-      el('p',{style:'text-align:center;margin:0'},s.owner?'Abrigo de '+s.owner:'Sem morador')]:[])));
-    box.classList.add('gh-interior','gh-shelterwin');return box;};
+    const box=windowBox(s?(s.owner?`${s.name} de ${s.owner}`:s.name):'Abrigo',div('gh-col gh-shelter',...(s?[div('gh-shelter-stage',el('img',{src:s.inside,alt:'Interior: '+s.name,className:'gh-shelter-pic'}),
+        ...(s.occupants??[]).map((o,i,all)=>occupant(o,i,all.length)))]:[])));
+    box.classList.add('gh-interior','gh-interiorwin','gh-shelterwin');return box;};
   const rest=()=>windowBox(restText.title,
     div('gh-list',...[...host.people()].sort((a,b)=>(a.condition?.energy??1)-(b.condition?.energy??1)).map(p=>
       div('gh-row',face(p),span('gh-who',p.name,moodIcon(p,20),whyIcon(p,18)),div('gh-doing',span('',p.activity),bar(p.condition?.energy??1,8)),
@@ -926,6 +937,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     decor.hidden=!decorating||!!screen;decor.classList.toggle('top',!!decorating&&!!host.houses?.low(decorating));decor.replaceChildren(...(decorating&&!screen&&host.houses?decorBar(host.houses,decorating,endDecor,()=>{drawn='';render();}):[]));
     if(screen){
       const box=screen==='collection'&&host.collection?collectionView():screen==='recipes'&&host.recipes?.()?bookWindow():screen==='gathering'&&gather?gather.view(close,notice,guard):screen==='map'&&host.map?mapWindow(host.map,close,()=>{drawn='';render();},notice):screen==='pause'&&host.menu?pauseWindow({...host.menu,save:()=>{close();saveState.hidden=false;saveState.className='gh-save-state saving';saveState.title='Salvando';saveState.replaceChildren(icon('routines',22));requestAnimationFrame(()=>setTimeout(()=>{try{host.menu!.save();saveState.className='gh-save-state saved';saveState.title='Salvo';saveState.replaceChildren(icon('check',24,'#3fa85a'));setTimeout(()=>{saveState.hidden=true;},1600);}catch{saveState.hidden=true;}},450));}},close,()=>open('settings'),notice):screen==='settings'?settingsWindow(close,render,notice,()=>open('keys')):screen==='house'&&host.houses?houseWindow(host.houses,person,close,()=>{drawn='';render();},where=>{if(where==='room')fadeSwap(()=>{openHouse();screen='room';drawn='';render();});else fadeSwap(()=>{const id=person;openHouse();screen=undefined;decorating=id;host.interior?.(false);host.release();drawn='';render();});}):screen==='room'&&host.houses?roomWindow({...host.houses,pickResident:id=>{host.select(id);drawn='';render();}},person,()=>fadeSwap(()=>{openHouse();screen='house';drawn='';render();}),()=>{drawn='';render();}):screen==='shelter'?shelterView():screen==='keys'?keysWindow(()=>{cancelRebind();open('settings');},()=>{drawn='';render();},applyKeys):screen==='recycle'?recycleView():screen==='market'?marketView():screen==='plant'?plantView():screen==='cook'?cookView():screen==='marcos'&&host.milestones?marcosView():screen==='shop'?shopView():screen==='inventory'?inventory():screen==='warehouse'?warehouse():screen==='people'?people():screen==='bag'?bag():screen==='rest'?rest():sheet();
+      if(screen==='shelter'||screen==='room')nameInterior(box as HTMLElement,screen+':'+person);else interiorName.key='';
       if(screen!==shown)host.menuSound?.(true);
       if(screen!==shown&&playerPrefs().motion&&box)(box as HTMLElement).classList.add('gh-in');
       layer.replaceChildren(box,indoors(screen)?button('gh-leave','Sair',close,icon('close',20,'#fff'),'Sair'):button('gh-escape','Voltar',close,span('gh-key light','B'),icon('close',22,'#fff')));

@@ -56,6 +56,12 @@ export const dailySchema=z.strictObject({places:z.record(id,placeSchema),routine
   /** Routine radius around the resident's base (house, shelter or bed, campfire,
    * else where they stand): routine places beyond it are not chosen. Player
    * orders are not limited by it. Default 48. */ routineRange:int.min(5).max(400).optional(),
+  /** Camping out: an adventurer with a tent in the bag sometimes sleeps far
+   * from the village instead of at home. `far` is how far from base the tent
+   * goes (default: most of the routine radius, at least 16); `lead` is how
+   * many hours before bedtime the walk out starts (default 2.5). Who camps,
+   * and how often, is the character sheet's business (camping.ts). */
+  camping:z.strictObject({far:int.min(5).max(400).optional(),lead:z.number().min(.5).max(8).optional()}).optional(),
   /** What people care about and talk about. */ topics:z.array(z.strictObject({id,label:z.string().min(1).max(30),icon:z.string().min(1).max(8)})).max(30).optional(),
   /** Pictures for the signs in balloons, by emoji. */ emotes:z.record(z.string().max(8),z.string().max(20000).regex(/^data:image\//)).optional(),
   /** What a content resident may give the player; `todos` serves whoever has no list. */
@@ -80,6 +86,9 @@ export type Play={label:string;signs:string[];then?:{at:string[];label:string};d
 export type Meeting={a:string;b:string;place:string;target:Point;cells:Record<string,Point>;day:number;phase:'go'|'talk';until:number};
 export const dailyStateSchema=z.strictObject({
   produced:z.record(id,int.min(1)).default({}),market:z.record(id,int.min(1)).default({}),
+  /** A night camping out under way, by resident: where the tent goes (or stands) and how far the night got. */
+  camps:z.record(id,z.strictObject({day:int.min(1),phase:z.enum(['go','sleep','return']),
+    at:z.strictObject({x:int,y:int}),door:z.strictObject({x:int,y:int}),tent:id.optional()})).default({}),
   meetings:z.array(z.strictObject({a:id,b:id,place:id,target:z.strictObject({x:int,y:int}),
     cells:z.record(id,z.strictObject({x:int,y:int})),day:int.min(1),phase:z.enum(['go','talk']),until:z.number().min(0).lt(48)})).max(64).default([])});
 export type DailyState=z.infer<typeof dailyStateSchema>;
@@ -102,13 +111,17 @@ const near=(a:Point,b:Point)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y));
 const WARM=4;
 const faceTo=(a:Point,b:Point):Direction=>Math.abs(b.x-a.x)>Math.abs(b.y-a.y)?(b.x<a.x?'left':'right'):(b.y<a.y?'up':'down');
 
-type Mind={clock:number;turns:number;asleep:boolean;act?:Activity;goal?:Point;target?:Point;path?:Point[];left?:number;half?:number;
+/** A night camping out: walking out, sleeping in the pitched tent, or walking back in the morning. */
+export type Camp={day:number;phase:'go'|'sleep'|'return';at:Point;door:Point;tent?:string};
+type Mind={clock:number;turns:number;asleep:boolean;act?:Activity;goal?:Point;target?:Point;path?:Point[];left?:number;half?:number;camp?:Camp;campTried?:number;
   balloon?:Balloon;balloonLeft:number;queued?:string;queuedAt?:number;felt?:string;nagged?:number;chat?:Balloon;chatLeft?:number;/** Tick of the next dotted balloon while chatting to scenery. */ chatAt?:number;play?:Play;next?:Activity;label:string;inside?:string;meet?:string;talk?:string;meeting?:string;/** Night with no bed: up and cross. */ awake?:boolean;/** Where to wait out a night with no bed. */ wait?:Point;comfort?:number;look?:number;rainy?:boolean;busy?:boolean;slow?:number;producedDay?:number;periodFrom?:number;/** Market being walked to, and the day of the last visit: at most one a day. */ market?:{site:string};marketDay?:number;cared?:string;seen?:boolean;upDay?:boolean};
 export type DailyActor={id:string;/** Routine and bonds are by character. */ who:string;cell:Point;speed?:number;/** Walking skill: above 1 is faster. */ boost?:number;
   /** Has no order and may act on its own. */ free:boolean;/** Has an order from the player. */ ordered:boolean;
   /** Its own house; `comfort` is that of the bed in it, absent when there is none. */ home?:{cell:Point;building:string;comfort?:number};
   /** Routine anchor when there is no house: shelter or bed, else campfire, else where they stand. */
-  base?:Point};
+  base?:Point;
+  /** Chance of camping out tonight (camping.ts); absent or 0 never camps. The game only sets it with a tent in the bag. */
+  camp?:number};
 export type DailyWorld={hour:number;day:number;weather:Weather;/** Heat wave today: swimming and shade weigh more. */ heat?:boolean;
   /** Real milliseconds in a game day, for the walking budget of a period. Default: 24 minutes. */ dayLengthMs?:number;
   map:Scene;collision:Collision;occupied:ReadonlySet<string>;actors:readonly DailyActor[];
@@ -130,6 +143,14 @@ export type DailyWorld={hour:number;day:number;weather:Weather;/** Heat wave tod
   /** A market this one may stroll to in free time, and where to stand. The game
    * decides opening hours and whether today is a shopping day. */
   market?(id:string):{site:string;cell:Point;label:string}|undefined;
+  /** A far-away place this one may pitch a tent tonight: the tent's corner and the cell in front of it, reachable by a real path. */
+  campSpot?(id:string):{at:Point;door:Point}|undefined;
+  /** Pitches the tent from the bag at `at`; the standing tent and how it sleeps, or undefined when it could not be pitched. */
+  pitchCamp?(id:string,at:Point):{id:string;comfort?:number}|undefined;
+  /** Packs this one's pitched camp tent back into the bag. */
+  unpitchCamp?(id:string):void;
+  /** This one's camp tent already standing (a save from before camps were remembered). */
+  campTent?(id:string):{id:string;at:Point;door:Point}|undefined;
   /** Arrived at the market: buy now, or just enjoy being there. Never called
    * when an order, a need or the night called them away on the way. */
   bought?(id:string,site:string):void;
@@ -148,15 +169,18 @@ export class DailyLife{
   /** Under its own roof or by a fire: warm, and dry. */
   sheltered(k:string,a:DailyActor,w:DailyWorld){return !!this.minds.get(k)?.inside||this.warm(a,w)&&this.fires().length>0;}
   /** What the screen shows for a character. */
-  view(k:string){const m=this.minds.get(k);return m&&{label:m.label,balloon:m.chat??m.balloon,inside:m.inside,asleep:m.asleep,awake:!!m.awake,slow:!!m.slow};}
+  view(k:string){const m=this.minds.get(k);return m&&{label:m.label,balloon:m.chat??m.balloon,inside:m.inside,asleep:m.asleep,awake:!!m.awake,slow:!!m.slow,camping:m.camp?.phase};}
+  /** Out of wherever they were inside: the tent they slept in was packed up. */
+  out(k:string){const m=this.minds.get(k);if(m)m.inside=undefined;}
   has(who:string){return !!this.config.routines[who];}
   /** What must survive saving: the day each one already produced, and planned meetings. */
-  save():DailyState{const produced:Record<string,number>={},market:Record<string,number>={};
-    for(const [k,m] of this.minds){if(m.producedDay)produced[k]=m.producedDay;if(m.marketDay)market[k]=m.marketDay;}
-    return {produced,market,meetings:[...this.meetings.values()].map(m=>structuredClone(m))};}
+  save():DailyState{const produced:Record<string,number>={},market:Record<string,number>={},camps:DailyState['camps']={};
+    for(const [k,m] of this.minds){if(m.producedDay)produced[k]=m.producedDay;if(m.marketDay)market[k]=m.marketDay;if(m.camp)camps[k]=structuredClone(m.camp);}
+    return {produced,market,camps,meetings:[...this.meetings.values()].map(m=>structuredClone(m))};}
   restore(state:DailyState|undefined){if(!state)return;
     for(const [k,day] of Object.entries(state.produced))this.mind(k).producedDay=day;
     for(const [k,day] of Object.entries(state.market??{}))this.mind(k).marketDay=day;
+    for(const [k,camp] of Object.entries(state.camps??{}))this.mind(k).camp=structuredClone(camp);
     for(const m of state.meetings){this.meetings.set(m.a+'|'+m.b,structuredClone(m));
       this.mind(m.a).meeting=m.a+'|'+m.b;this.mind(m.b).meeting=m.a+'|'+m.b;}}
   /** Planned meetings under way (RD09), for screens and tests. */
@@ -165,7 +189,7 @@ export class DailyLife{
   bedtime(who:string,hour:number,day:number){const r=this.config.routines[who];return !!r&&asleepAt(r,hour,who,day);}
   private say(m:Mind,kind:Balloon['kind'],ticks:number,text?:string){m.balloon={kind,seq:++this.seq,...(text?{text}:{})};m.balloonLeft=ticks;}
   /** Up, with nothing on: could be asked into a scene. */
-  idle(k:string){const m=this.minds.get(k);return !!m&&!m.asleep&&!m.busy&&!m.talk&&!m.meet&&!m.meeting&&!m.inside&&!m.awake&&!m.next;}
+  idle(k:string){const m=this.minds.get(k);return !!m&&!m.asleep&&!m.busy&&!m.talk&&!m.meet&&!m.meeting&&!m.inside&&!m.awake&&!m.next&&!m.camp;}
   /** `a` goes over to `b`, the signs are said in turn and `done` is told. Given up if either is called away. */
   play(a:string,b:string,play:Play){const am=this.mind(a),bm=this.mind(b);this.drop(a,am);this.drop(b,bm);
     am.meet=b;am.play=play;bm.act={label:'Esperando',at:[]};bm.left=Math.round(60*SECOND);bm.goal=undefined;}
@@ -189,6 +213,8 @@ export class DailyLife{
       // Out at night, away from a roof and from any fire: cold, whatever it is doing.
       w.cold?.(a.id,asleepAt(r,w.hour,a.who,w.day)&&!this.warm(a,w));
       if(a.ordered){
+        // An order outranks the camp: the tent is packed back into the bag first.
+        if(m.camp)this.packCamp(a,m,w);
         if(m.asleep){m.asleep=false;m.balloon=undefined;w.woke(a.id,r.woken);if(r.woken==='sleepy')m.slow=200;}
         if(!m.busy){this.drop(a.id,m);m.balloon=undefined;m.busy=true;}
         if(m.slow)m.slow--;
@@ -198,7 +224,9 @@ export class DailyLife{
       if(!m.seen){m.seen=true;/* A game that starts in the morning starts awake: a late riser does not go straight to bed, only at night, tired, or a routine nap. */ if(w.hour>=6&&w.hour<12&&w.hour<r.wake)m.upDay=true;}
       if(m.upDay&&!asleepAt(r,w.hour,a.who,w.day))m.upDay=false;
       if(m.awake&&!asleepAt(r,w.hour,a.who,w.day)){m.awake=false;m.label='';}
-      if(!a.free){this.drop(a.id,m);m.balloon=undefined;m.asleep=false;continue;}
+      // A critical need outranks the camp too.
+      if(!a.free){if(m.camp)this.packCamp(a,m,w);this.drop(a.id,m);m.balloon=undefined;m.asleep=false;continue;}
+      if(this.camping(a,r,m,w))continue;
       if(asleepAt(r,w.hour,a.who,w.day)&&!m.upDay){this.night(a,r,m,w);if(!this.warm(a,w))m.label+=' com frio';continue;}
       if(m.asleep){m.asleep=false;this.drop(a.id,m);m.balloon=undefined;if(m.comfort!==undefined)w.rested?.(a.id,m.comfort);if(r.wakeSays?.length)this.say(m,'text',10,r.wakeSays[Math.floor(hash(a.id+this.n)*r.wakeSays.length)]);}
       if(w.weather!=='clear'&&r.rain!=='stay'){
@@ -238,6 +266,81 @@ export class DailyLife{
     if(!m.balloon||m.balloon.kind!=='sleep')this.say(m,'sleep',0);
     w.sleeping(a.id);
   }
+  /** The tent goes back in the bag and the camp is over, whatever called it off. */
+  private packCamp(a:DailyActor,m:Mind,w:DailyWorld){
+    if(m.camp?.tent)w.unpitchCamp?.(a.id);
+    m.camp=undefined;m.inside=undefined;m.path=undefined;
+  }
+  /** Camping out, when it is happening or starting: true while the camp drives this one.
+   * An adventurer with a tent in the bag sometimes walks far from the village in the
+   * evening, pitches the tent and sleeps there even with a house; in the morning the
+   * tent is packed and they walk back. Orders, critical needs and a storm outrank it
+   * (handled by the caller and below); the day's one productive block is never broken. */
+  private camping(a:DailyActor,r:DailyRoutine,m:Mind,w:DailyWorld):boolean{
+    if(!m.camp){
+      // A camp tent already standing with no camp remembered (an older save) is
+      // adopted, so the morning still packs it and walks home.
+      const standing=w.campTent?.(a.id);
+      if(standing)m.camp={day:w.day,phase:'sleep',at:standing.at,door:standing.door,tent:standing.id};
+    }
+    if(!m.camp){
+      const lead=this.config.camping?.lead??2.5,toBed=(bedtime(r,a.who,w.day)-w.hour+24)%24;
+      if(!a.camp||toBed>lead||toBed<.25||asleepAt(r,w.hour,a.who,w.day))return false;
+      if(w.weather==='storm'||w.weather!=='clear'&&r.rain!=='stay')return false;
+      if(m.talk||m.meet||m.meeting||w.hungry?.(a.id))return false;
+      // Never break the day's one productive block to go camping.
+      if(m.act?.produce&&m.producedDay!==w.day)return false;
+      if(hash(`${a.id}:camp:${w.day}`)>=(a.camp??0))return false;
+      if(m.campTried===w.day)return false;
+      m.campTried=w.day;
+      const spot=w.campSpot?.(a.id);
+      if(!spot)return false;
+      this.drop(a.id,m);m.balloon=undefined;
+      m.camp={day:w.day,phase:'go',at:spot.at,door:spot.door};
+    }
+    const camp=m.camp;
+    // A storm sends even an adventurer home; the tent is packed first.
+    if(w.weather==='storm'){this.packCamp(a,m,w);return false;}
+    if(camp.phase==='go'){
+      m.label='Indo acampar';
+      if(!this.walk(a,r,m,w,camp.door))return true;
+      if(key(a.cell)!==key(camp.door)){m.camp=undefined;return false;}
+      const tent=w.pitchCamp?.(a.id,camp.at);
+      if(!tent){m.camp=undefined;return false;}
+      camp.tent=tent.id;camp.phase='sleep';m.comfort=tent.comfort;m.path=undefined;
+      m.label='Montando a tenda';
+      return true;
+    }
+    if(camp.phase==='sleep'){
+      if(!asleepAt(r,w.hour,a.who,w.day)&&(bedtime(r,a.who,w.day)-w.hour+24)%24<=(this.config.camping?.lead??2.5)+1){
+        // Pitched before bedtime: the evening is spent by the tent.
+        m.label='Acampando';m.inside=undefined;
+        return true;
+      }
+      if(!asleepAt(r,w.hour,a.who,w.day)){
+        // Morning (or a tent adopted in daylight): pack up and walk back.
+        if(m.asleep){m.asleep=false;m.balloon=undefined;if(m.comfort!==undefined)w.rested?.(a.id,m.comfort);}
+        this.packCamp(a,m,w);
+        m.camp={...camp,phase:'return',tent:undefined};
+        return this.camping(a,r,m,w);
+      }
+      if(key(a.cell)!==key(camp.door)&&!m.asleep){
+        m.label='Indo dormir';
+        if(!this.walk(a,r,m,w,camp.door))return true;
+      }
+      m.asleep=true;m.inside=camp.tent;m.label='Dormindo na tenda';
+      if(!m.balloon||m.balloon.kind!=='sleep')this.say(m,'sleep',0);
+      w.sleeping(a.id);
+      return true;
+    }
+    // Walking back: the routine takes over again once home ground is reached.
+    if(asleepAt(r,w.hour,a.who,w.day)){m.camp=undefined;return false;}
+    const home=this.anchor(a);
+    if(this.inRoutine(a,a.cell)){m.camp=undefined;return false;}
+    m.label='Voltando para a vila';
+    if(this.walk(a,r,m,w,home)&&key(a.cell)!==key(home))m.camp=undefined;
+    return !!m.camp;
+  }
   /** Home is what a night is measured from; without one, where the character is. */
   private inRange(a:DailyActor,p:Point){return near(a.home?.cell??a.cell,p)<=(this.config.nightRange??30);}
   /** The base a routine is measured from: house, shelter or bed, campfire, else here. */
@@ -248,7 +351,7 @@ export class DailyLife{
   /** Where to wait out a night without a bed: by a campfire close enough, else at home, else right here. */
   private shelter(a:DailyActor,m:Mind,w:DailyWorld):Point|undefined{return this.pick(a,m,w,this.fires(),0)?.cell??a.home?.cell;}
   /** Under its own roof or by a fire. In a project without campfires there is no cold. */
-  private warm(a:DailyActor,w:DailyWorld){return !this.fires().length||!!a.home&&near(a.cell,a.home.cell)===0||this.byFire(w,a.cell);}
+  private warm(a:DailyActor,w:DailyWorld){return !this.fires().length||!!this.minds.get(a.id)?.inside||!!a.home&&near(a.cell,a.home.cell)===0||this.byFire(w,a.cell);}
   /** Its own bed at home, or else the best thing free within reach of the night; without needs, the ground where it stands. */
   private bed(a:DailyActor,w:DailyWorld):{cell:Point;comfort?:number}|undefined{
     if(!w.beds)return {cell:a.home?.cell??a.cell};
@@ -505,7 +608,7 @@ export class DailyLife{
   private planMeetings(w:DailyWorld){
     if(this.n%20)return;
     const free=w.actors.filter(a=>{const r=this.config.routines[a.who],m=this.minds.get(a.id);
-      return !!r&&a.free&&!a.ordered&&!!m&&!m.asleep&&!m.talk&&!m.meet&&!m.meeting&&!m.inside
+      return !!r&&a.free&&!a.ordered&&!!m&&!m.asleep&&!m.talk&&!m.meet&&!m.meeting&&!m.inside&&!m.camp
         &&!asleepAt(r,w.hour,a.who,w.day)&&!(w.weather!=='clear'&&r.rain!=='stay')&&!w.hungry?.(a.id);});
     const taken=new Set<string>();
     for(const a of free)for(const b of free){
@@ -545,7 +648,7 @@ export class DailyLife{
   }
   private encounters(w:DailyWorld){
     if(this.n%20)return;
-    const free=w.actors.filter(a=>{const r=this.config.routines[a.who],m=this.minds.get(a.id);return !!r&&a.free&&!a.ordered&&!!m&&!m.asleep&&!m.talk&&!m.meet&&!m.meeting&&!m.inside&&!asleepAt(r,w.hour,a.who,w.day)&&!(w.weather!=='clear'&&r.rain!=='stay');});
+    const free=w.actors.filter(a=>{const r=this.config.routines[a.who],m=this.minds.get(a.id);return !!r&&a.free&&!a.ordered&&!!m&&!m.asleep&&!m.talk&&!m.meet&&!m.meeting&&!m.inside&&!m.camp&&!asleepAt(r,w.hour,a.who,w.day)&&!(w.weather!=='clear'&&r.rain!=='stay');});
     const taken=new Set<string>();
     for(const a of free)for(const b of free){
       if(a.id>=b.id||taken.has(a.id)||taken.has(b.id)||near(a.cell,b.cell)>30)continue;
