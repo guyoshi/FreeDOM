@@ -61,14 +61,14 @@ export const requestsIntroduced=(state:FirstStepsState)=>['N01','N02','N03','N04
 /** Context, not a mandatory order of lessons. Earlier work always counts. */
 export const DISCOVERY_LINES=['select','order','wood','stone','bag','build','craft','plant','sell'] as const;
 export type DiscoveryLine=typeof DISCOVERY_LINES[number];
-export type DiscoveryHint={kind:DiscoveryLine;item?:string};
+export type DiscoveryHint={kind:DiscoveryLine;item?:string;have?:number;need?:number;building?:string;site?:string};
 export function discoveryHint(s:FirstStepsState,context:{wood:string;stone:string;woodHave:number;stoneHave:number;woodNeed:number;stoneNeed:number;bagReady:boolean;benchPlanned:boolean;benchReady:boolean;seed:boolean;sellable:boolean}):DiscoveryHint|undefined{
  const c=context,p=s.parts??{};
  if(!c.benchReady){
   if(c.benchPlanned)return;
   if(!s.learnt.N01)return {kind:'select'};
-  if(c.woodHave<c.woodNeed)return {kind:s.learnt.N02?'wood':'order',item:c.wood};
-  if(c.stoneHave<c.stoneNeed)return {kind:s.learnt.N02?'stone':'order',item:c.stone};
+  if(c.woodHave<c.woodNeed)return {kind:s.learnt.N02?'wood':'order',item:c.wood,have:c.woodHave,need:c.woodNeed};
+  if(c.stoneHave<c.stoneNeed)return {kind:s.learnt.N02?'stone':'order',item:c.stone,have:c.stoneHave,need:c.stoneNeed};
   if(!c.bagReady)return {kind:'bag'};
   return {kind:'build'};
  }

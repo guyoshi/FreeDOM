@@ -4,6 +4,8 @@ import {bottleScene,type BookView,type BottleScene} from './bottle-ui.ts';
 import type {Controls,Control} from '../core/input.ts';
 import {Input} from './input.ts';
 import type {Counts,Economy,Shop,ShopOffer,Side,Store} from '../core/storage.ts';
+import {discoveryPresentation} from './discovery-ui.ts';
+import type {DiscoveryHint} from '../core/first-steps.ts';
 import type {MilestonesView} from '../core/milestones.ts';
 import {collectionNumber,ITEM_GROUPS,NATURE_GROUPS,type CollectionEntry,type CollectionTab} from '../core/collection.ts';
 import type {ShelfOffer} from '../core/shelf.ts';
@@ -54,7 +56,7 @@ export type HudTask={id:number;name:string;/** Item whose picture stands for it,
   /** Pieces left; absent in an open-ended job. */ left?:number;progress:number;stuck?:'bag'|'food'|'sleep'|'missing';resting?:boolean};
 const STUCK={bag:['🎒','Mochila cheia'],food:['🍞','Com fome'],sleep:['💤','Precisa descansar'],missing:['❗','Falta algo']} as const;
 export type HudHost={
-  discovery?:()=>{kind:string;ordering:boolean}|undefined;
+  discovery?:()=> (DiscoveryHint&{ordering:boolean;hasTarget?:boolean})|undefined;
   novelties?:()=>{build:string[];shop:string[]};
   /** Scheduled gatherings; without it there are none. */
   gatherings?:GatheringHost;
@@ -145,7 +147,7 @@ export type RecycleView={items:{item:string;gives:{item:string;count:number}[];m
 type BagSide='bag'|'inventory';
 /** A choice for the marked spot. With a tool picture or a glyph it becomes a round button; the
  * label is then only its hint. Without either it stays a written button. */
-export type OrderOption={label:string;run:()=>void;tool?:string;glyph?:'basket'|'pin'|'stop'|'hammer'|'water'|'remove-plant';count?:number;loop?:boolean};
+export type OrderOption={label:string;run:()=>void;tool?:string;glyph?:'basket'|'pin'|'stop'|'hammer'|'water'|'remove-plant';count?:number;loop?:boolean;discovery?:boolean};
 /** The recipe book a cooking station opens: known recipes, and "?" up to the number of places. */
 export type CookBook={title?:string;verb?:string;slots:number;recipes:{id:string;label:string;icon:string;image?:string;needs:{name:string;icon:string;image?:string;have:number;count:number}[];run:(times:number)=>void;/** Tab of the book it sits in. */ section?:string;/** Whose favourite it is. */ loved?:string[]}[];
   sections?:{id:string;label:string;icon:string}[];
@@ -180,8 +182,9 @@ const moodIcon=(p:HudPerson,size=24)=>{const m=mood(p),n=span('gh-mood',icon(m,s
 export function mountHud(parent:HTMLElement,host:HudHost){
   const askRename=(id:string,current:string)=>{if(!host.rename)return;const next=prompt('Nome do morador',current);if(next!==null){host.rename(id,next);drawn='';render();}};
   const root=div('gh'),stage=div('gh-stage');root.append(stage);parent.append(root);
-  const top=div('gh-top'),queue=div('gh-queue'),bars=div('gh-bars'),card=div('gh-card'),banner=div('gh-banner'),confirm=div('gh-confirm'),layer=div('gh-layer'),veil=div('gh-fade');
-  stage.append(top,queue,card,banner,confirm,bars,layer,veil);
+  const top=div('gh-top'),queue=div('gh-queue'),bars=div('gh-bars'),card=div('gh-card'),banner=div('gh-banner'),confirm=div('gh-confirm'),layer=div('gh-layer'),veil=div('gh-fade'),cue=div('gh-cue');
+  cue.hidden=true;cue.setAttribute('role','status');cue.setAttribute('aria-live','polite');
+  stage.append(top,queue,card,banner,confirm,bars,cue,layer,veil);
   let devPanel:ReturnType<typeof mountDevPanel>|undefined,devAt=0;
   const syncDev=()=>{
     const want=playerPrefs().devMode&&!!host.dev;
@@ -303,9 +306,10 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const item=(id:string)=>host.economy.items.find(i=>i.id===id)??{id,name:id,icon:'📦',category:'other' as const,price:undefined,image:undefined,placement:undefined,eat:undefined};
   const itemArt=(id:string,big=false)=>{const it=item(id);return it.image?el('img',{className:'gh-item-art'+(big?' big':''),src:it.image,alt:it.name}):span('gh-emoji'+(big?' big':''),it.icon);};
   const orderButton=(o:OrderOption)=>{
-    if(!o.tool&&!o.glyph){const b=button('gh-pill yellow',o.label,()=>guard(o.run),o.label);b.disabled=host.paused();return b;}
+    const glow=o.discovery&&playerPrefs().discoveryHints?' gh-discovery':'';
+    if(!o.tool&&!o.glyph){const b=button('gh-pill yellow'+glow,o.label,()=>guard(o.run),o.label);b.disabled=host.paused();return b;}
     const hint=o.count?`${o.label} (${o.count})`:o.label;
-    const b=button('gh-tool',hint,()=>guard(o.run),o.tool?itemArt(o.tool):icon(o.glyph!,28,o.glyph==='water'?'#2470a0':o.glyph==='remove-plant'?'#c0392b':'var(--gk-ink)'),
+    const b=button('gh-tool'+glow,hint,()=>guard(o.run),o.tool?itemArt(o.tool):icon(o.glyph!,28,o.glyph==='water'?'#2470a0':o.glyph==='remove-plant'?'#c0392b':'var(--gk-ink)'),
       ...(o.count?[span('gh-badge',String(o.count))]:[]),...(o.loop?[span('gh-badge loop','↻')]:[]));
     b.removeAttribute('title');b.dataset.hint=hint;b.disabled=host.paused();return b;
   };
@@ -323,7 +327,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const full=(e:unknown)=>{if(!/invent[aá]rio est[aá] cheio/i.test(e instanceof Error?e.message:String(e)))return;
     root.querySelector<HTMLElement>('[aria-label="Inventário"]')?.animate([0,-7,7,-6,6,-3,0].map(x=>({translate:x+'px 0',background:x?'#f6c6c0':''})),{duration:600});};
   const guard=(fn:()=>void)=>{let failed:unknown;try{notice='';fn();}catch(e){failed=e;notice=e instanceof Error?e.message:String(e);}render();if(failed)full(failed);};
-  const builder=host.build?createBuildUi({root,host:host.build,people:()=>host.people(),anchor:id=>host.anchor(id),error:e=>host.error(e),scale:()=>scale,held:a=>input.isDown(a),
+  const builder=host.build?createBuildUi({root,host:host.build,people:()=>host.people(),anchor:id=>host.anchor(id),error:e=>host.error(e),scale:()=>scale,held:a=>input.isDown(a),discover:()=>{const h=host.discovery?.();return playerPrefs().discoveryHints&&h?.kind==='build'&&!h.site?h.building:undefined;},
     clear:()=>{if(screen)close();clearHand();ordering='';orderOptions=[];orderStatus='';host.release();render();}}):undefined;
   /** Inside a house or shelter: dark all round, nothing of the outside showing. */
   const indoors=(s:Screen|undefined)=>s==='house'||s==='room'||s==='shelter';
@@ -894,6 +898,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const to=slots.filter(n=>n!==press.el&&centre(n)<e.clientX).length;
     guard(()=>host.tasks!.move(press.who,press.id,to));drawn='';render();
   };
+  let cueKey='',cuePoll=0;
   const render=()=>{
     // A milestone just reached shows itself as soon as the screen is free.
     // A milestone never opens a modal on its own; its button receives a dot.
@@ -909,6 +914,11 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     // The date card's pencil asks for the window; once it is saved there is nothing left to show.
     if(gather?.editing())screen='gathering';else if(screen==='gathering')screen=undefined;
     const guide=playerPrefs().discoveryHints?host.discovery?.():undefined,news=host.novelties?.();
+    cueKey=JSON.stringify(guide??null);
+    const presentation=guide?discoveryPresentation(guide,{selected:!!selected&&!host.follow?.on(selected.id),ordering:!!ordering,choices:orderOptions.some(o=>o.discovery),hasTarget:guide.hasTarget,queueFull:!!selected&&(selected.tasks?.length??0)>=(selected.slots??3),paused:host.paused(),placing:!!placing||!!giving,itemName:guide.item?item(guide.item).name:undefined,buildingName:guide.building?host.build?.buildings().find(b=>b.id===guide.building)?.name:undefined}):undefined;
+    const target=presentation?.target;
+    cue.hidden=!!screen||!presentation||!!builder?.active()||host.blocked()||!!story;
+    if(!cue.hidden&&cue.textContent!==presentation?.text)cue.textContent=presentation?.text??'';
     if(news&&!initialNews){seenBuild=new Set(news.build);seenShop=new Set(news.shop);initialNews=true;}
     if(screen==='shop')seeNews('shop');if(builder?.active())seeNews('build');
     const newBuild=!!news?.build.some(i=>!seenBuild.has(i)),newShop=!!news?.shop.some(i=>!seenShop.has(i)),newMilestone=!!host.milestones?.view()?.news;
@@ -919,7 +929,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(state===drawn)return;drawn=state;
     const active=document.activeElement as HTMLElement|null;
     if(active&&layer.contains(active))focusKey=active.dataset.key??active.getAttribute('aria-label')??'';
-    const speedButton=(name:'pause'|'play'|'fast'|'fastest'|'moon',label:string,on:boolean,fn:()=>void)=>button('gh-speed'+(on?' on':''),label,()=>{fn();render();},icon(name,18));
+    const speedButton=(name:'pause'|'play'|'fast'|'fastest'|'moon',label:string,on:boolean,fn:()=>void)=>button('gh-speed'+(on?' on':'')+(name==='pause'&&target==='resume'?' gh-discovery':''),label,()=>{fn();render();},icon(name,18));
     // One button for the three speeds: it shows the speed in use and each
     // click steps to the next one, around again. Pause stays its own button,
     // and 1/2/3 still jump straight to a speed.
@@ -956,7 +966,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       div('gh-group left',((b)=>{b.classList.toggle('gh-has-points',list.some(p=>p.points));return b;})(roundButton('people',people_+' (N)',()=>open('people'),String(list.length))),roundButton('bag','Inventário (I)',()=>open('inventory')),roundButton('map','Mapa (M)',host.map?()=>open('map'):undefined),...(host.collection?[roundButton('book','Coleção (B)',()=>open('collection'))]:[])),
       div('gh-group right',roundButton('hammer','Construir',builder?()=>builder.open():undefined),roundButton('shop','Loja (L)',host.economy.shop?()=>{shop=host.economy.shop;shopTab='buy';chosen=0;open('shop');}:undefined),...(host.milestones?.view()?[roundButton('sprout','Marcos',()=>open('marcos'))]:[]),...((see=>see?[roundButton('pin','Mapa do tesouro',see)]:[])(host.bottleMap?.()))));
     const mark=(name:string,novel:boolean,pulse:boolean)=>{const b=bars.querySelector<HTMLElement>('[data-action='+name+']');if(b){b.classList.toggle('gh-new-dot',novel);b.classList.toggle('gh-discovery',pulse);}};
-    mark('hammer',newBuild,guide?.kind==='build');mark('shop',newShop,guide?.kind==='sell');mark('sprout',newMilestone,false);mark('bag',false,guide?.kind==='plant'||guide?.kind==='bag');
+    mark('hammer',newBuild,target==='build');mark('shop',newShop,target==='shop');mark('sprout',newMilestone,false);mark('bag',false,target==='inventory');mark('people',false,target==='people');
     const indoorsCard=screen==='shelter'||screen==='room';card.hidden=!selected||!!ordering||!!giving||(!!screen&&!indoorsCard)||!!(selected&&host.follow?.on(selected.id));card.classList.toggle('inside',indoorsCard);
     inHand.hidden=!giving||gift&&giveAmount<2;inHand.classList.toggle('gift',gift);if(giving)inHand.replaceChildren(...(gift?[]:[itemArt(giving)]),...(giveAmount>1?[span('gh-n',String(giveAmount))]:[]));
     const held=giving||placing,heldCount=held?store.inventory[held]??0:0;
@@ -991,7 +1001,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
           button('gh-act4','Mochila',()=>open('bag',selected.id),icon('bag',26)),
           off(button('gh-act4','Tarefas',()=>{},icon('routines',26)))));
     }
-    if(guide&&!guide.ordering&&['order','wood','stone'].includes(guide.kind))card.querySelector('.gh-task.add')?.classList.add('gh-discovery');
+    if(target==='order')card.querySelector('.gh-task.add:not(:disabled)')?.classList.add('gh-discovery');
+    if(target==='bag')card.querySelector('[aria-label="Mochila"]')?.classList.add('gh-discovery');
     banner.hidden=confirm.hidden=!placing&&!giving&&(!ordering||!selected);
     if(giving&&!placing)banner.hidden=true;
     if(placing){
@@ -1014,6 +1025,10 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       if(screen==='shelter'||screen==='room')nameInterior(box as HTMLElement,screen+':'+person);else interiorName.key='';
       if(screen!==shown)host.menuSound?.(true);
       if(screen!==shown&&playerPrefs().motion&&box)(box as HTMLElement).classList.add('gh-in');
+      if(guide&&box&&!indoors(screen)){
+        if(screen==='shop'&&guide.kind==='sell'&&shopTab!=='sell')box.querySelector('[aria-label="Vender"]')?.classList.add('gh-discovery');
+        if(screen==='inventory'&&guide.kind==='plant'&&!giftTo){const seed=host.economy.items.find(i=>i.category==='seed'&&(store.inventory[i.id]??0)>0);if(seed){if(picked&&item(picked).category==='seed')box.querySelector('[aria-label="Colocar no chão"]')?.classList.add('gh-discovery');else Array.from(box.querySelectorAll<HTMLElement>('[data-key]')).find(el=>el.dataset.key==='inventory:'+seed.id)?.classList.add('gh-discovery');}}
+      }
       layer.replaceChildren(box,indoors(screen)?button('gh-leave','Sair',close,icon('close',20,'#fff'),'Sair'):button('gh-escape','Voltar',close,span('gh-key light','B'),icon('close',22,'#fff')));
       const all=Array.from(layer.querySelectorAll<HTMLElement>('button:not(:disabled)'));
       (all.find(b=>(b.dataset.key??b.getAttribute('aria-label'))===focusKey)??layer.querySelector<HTMLElement>('.gh-cell:not(.empty),.gh-face[role=button]')??all[0])?.focus({preventScroll:true,focusVisible:keyboard} as FocusOptions);
@@ -1028,11 +1043,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     countMoney();
     // A dialogue starting or ending changes what the HUD shows.
     if(host.blocked()!==wasBlocked){wasBlocked=!wasBlocked;render();return;}
+    // The first visible frame after the intro (or after leaving a window) must not wait for a simulation tick.
+    if(performance.now()>=cuePoll){cuePoll=performance.now()+400;const fresh=playerPrefs().discoveryHints?host.discovery?.():undefined;if(JSON.stringify(fresh??null)!==cueKey){render();return;}}
     // Everything is drawn on a 1280×800 design and scaled.
     const zoom=playerPrefs().uiScale/100,fit=fitStage(stage,parent,1280/zoom,800/zoom);if(!fit)return;
     scale=fit.scale;const w=fit.width*scale,h=fit.height*scale;
     placeTools();
-    builder?.frame(!!screen);bars.hidden=!!builder?.active()||!!decorating||screen==='shelter';if(builder?.active())card.hidden=true;
+    builder?.frame(!!screen);cue.hidden=!!screen||!!builder?.active()||!!story||host.blocked()||!cue.textContent||cueKey==='null';bars.hidden=!!builder?.active()||!!decorating||screen==='shelter';if(builder?.active())card.hidden=true;
     const selected=host.selected(),at=selected&&!card.hidden?host.anchor(selected):undefined;
     if(at){
         // Measure the real card: it grew taller than the old fixed 320 guess, so
@@ -1237,3 +1254,4 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     dispose(){cancelRebind();builder?.dispose();devPanel?.dispose();endShop();abort.abort();input.dispose();root.remove();}
   };
 }
+

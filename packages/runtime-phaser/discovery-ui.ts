@@ -1,0 +1,18 @@
+/** One optional, readable affordance at a time; presentation only, never blocks an action. */
+import type {DiscoveryHint} from '../core/first-steps.ts';
+export type GuideContext={selected:boolean;ordering:boolean;choices:boolean;hasTarget?:boolean;queueFull:boolean;paused:boolean;placing:boolean;itemName?:string;buildingName?:string};
+export function discoveryPresentation(h:DiscoveryHint,c:GuideContext):{text:string;target?:'people'|'order'|'choice'|'resource'|'bag'|'build'|'site'|'craft'|'inventory'|'shop'|'resume'}{
+  if(h.kind==='select'||(['order','wood','stone','bag'].includes(h.kind)&&!c.selected))return {text:'Escolha um morador na ilha ou na lista de personagens.',target:'people'};
+  if(c.paused&&['order','wood','stone','build','craft'].includes(h.kind))return {text:'Retome o tempo para o morador poder trabalhar.',target:'resume'};
+  if(['order','wood','stone'].includes(h.kind)){
+    const name=c.itemName??'material',progress=h.have!==undefined&&h.need!==undefined?' · '+Math.min(h.have,h.need)+'/'+h.need:'';
+    if(c.ordering)return c.choices?{text:'Escolha a ação de recolher '+name+progress+'.',target:'choice'}:{text:(c.hasTarget?'Clique no recurso destacado para recolher ':'Encontre e clique em um recurso que dê ')+name+progress+'.',target:'resource'};
+    if(c.queueFull)return {text:'A coleta está na fila. Você pode explorar enquanto espera.'};
+    return {text:'Toque no + de Nova ordem para recolher '+name+progress+'.',target:'order'};
+  }
+  if(h.kind==='bag')return {text:'Abra a mochila do morador e entregue os materiais da construção.',target:'bag'};
+  if(h.kind==='build')return h.site?{text:'Clique na obra da '+(c.buildingName??'estação')+' e escolha quem vai construir.',target:'site'}:{text:'Abra Construir e escolha '+(c.buildingName??'a estação')+'.',target:'build'};
+  if(h.kind==='craft')return {text:'Clique em '+(c.buildingName??'sua estação')+' para experimentar uma receita.',target:'craft'};
+  if(h.kind==='plant')return c.placing?{text:'Escolha um espaço livre no chão para plantar.'}:{text:'Abra o Inventário, escolha uma semente e coloque-a no chão.',target:'inventory'};
+  return {text:'Abra a Loja, escolha Vender e negocie um excedente.',target:'shop'};
+}

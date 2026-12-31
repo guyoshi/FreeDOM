@@ -956,20 +956,22 @@ export function simView(app:App):Node[]{
     return {icons:[art],badge:(m.done?'!':'?') as '!'|'?',...(m.done?{}:{progress:m.have/m.count})};
   };
   // Reuse the Phaser outline and existing speech bubbles. Scan nearby targets only a few times per second.
-  let guideAt=0,guideCache:ReturnType<Game['discoveryGuide']>,guideTarget:string|undefined,guideSpeaker:string|undefined,guideSpeech='',guideUntil=0,guideKey='';
+  let guideAt=0,guideCache:ReturnType<Game['discoveryGuide']>,guideTarget:string|undefined,guidePoint:{x:number;y:number;name:string}|undefined,guideSpeaker:string|undefined,guideSpeech='',guideUntil=0,guideKey='',guideContext='';
   const guide=()=>{
-    if(!progression||!playerPrefs().discoveryHints||titleShowing||intro||booting||paused||eventRunning()||visits.show||visitCelebration||visitDialog||fogScene||menu.open||hud?.covering()||hud?.build?.active())return undefined;
-    const now=performance.now(),g=game!;if(now<guideAt)return guideCache;guideAt=now+650;
-    const h=g.discoveryGuide();guideCache=h;guideTarget=undefined;
-    const who=g.characters().find(c=>c.id===g.focus.card)??g.characters()[0];if(!h||!who)return h;
+    if(!game||!playerPrefs().discoveryHints||titleShowing||intro||booting||eventRunning()||visits.show||visitCelebration||visitDialog||fogScene||menu.open)return undefined;
+    const now=performance.now(),g=game,context=(g.focus.card??'')+':'+(hud?.orderAgent()??'');if(now<guideAt&&context===guideContext)return guideCache;guideAt=now+650;guideContext=context;
+    const h=g.discoveryGuide();guideCache=h;guideTarget=undefined;guidePoint=undefined;
+    const people=g.characters().filter(c=>!c.hidden&&(g.observer||c.id!==g.playerId)),who=people.find(c=>c.id===g.focus.card)??people[0];if(!h||!who){guideKey='';return h;}
     const model=g.modelOf(who.id)?.id??who.id;
-    if(h.kind==='select')guideTarget='a:'+who.id;
+    if(h.kind==='select'||(!g.focus.card&&['order','wood','stone','bag'].includes(h.kind)))guideTarget='a:'+who.id;
     if(h.item&&hud?.orderAgent()){
-      const candidates=[...g.gatherTargets('coletar'),...g.gatherTargets('cortar'),...g.gatherTargets('minerar')].filter(o=>Math.abs(o.x-who.x)<18&&Math.abs(o.y-who.y)<18&&!g.foggy(o.x,o.y)&&g.actionAt(o.id,o.interaction)?.gives.some(x=>x.item===h.item));
-      const o=candidates.sort((a,b)=>Math.hypot(a.x-who.x,a.y-who.y)-Math.hypot(b.x-who.x,b.y-who.y))[0],p=o&&g.map.packProps?.find(q=>'tag-p-'+q.id===o.id);if(p)guideTarget='p:'+p.id+'@'+p.x+','+p.y;
+      const near=(o:Point)=>Math.abs(o.x-who.x)<24&&Math.abs(o.y-who.y)<24&&!g.foggy(o.x,o.y),matches=(o:{id:string;interaction:string})=>g.actionAt(o.id,o.interaction)?.gives.some(x=>x.item===h.item);
+      // Prefer loose things the resident can collect without first needing a tool.
+      const loose=g.gatherTargets('coletar',near).filter(matches),candidates=loose.length?loose:[...g.gatherTargets('cortar',near),...g.gatherTargets('minerar',near)].filter(matches);
+      const o=candidates.sort((a,b)=>Math.hypot(a.x-who.x,a.y-who.y)-Math.hypot(b.x-who.x,b.y-who.y))[0],p=o&&g.map.packProps?.find(q=>'tag-p-'+q.id===o.id);if(p&&o){guideTarget='p:'+p.id+'@'+p.x+','+p.y;guidePoint={x:o.x,y:o.y,name:doc.project.economy?.items.find(i=>i.id===h.item)?.name??'Recolher'};}
     }
-    if(h.kind==='craft'){const b=g.buildSites().find(b=>b.done&&b.building.id===(doc.project.settings?.firstSteps?.bench??'bancada'));if(b){const p=g.map.packProps?.find(p=>p.id===b.id);if(p)guideTarget='p:'+p.id+'@'+p.x+','+p.y;}}
-    const key=h.kind+':'+who.id;if(key!==guideKey){guideKey=key;guideSpeech=discoveryLine(progression.guide,model,h.kind)??'';guideSpeaker=who.id;guideUntil=now+6500;}
+    if(h.kind==='craft'){const b=g.buildSites().find(b=>b.done&&b.building.id===(doc.project.settings?.firstSteps?.bench??'bancada'));if(b){const p=g.map.packProps?.find(p=>p.id===b.id);if(p){guideTarget='p:'+p.id+'@'+p.x+','+p.y;guidePoint={x:p.x,y:p.y,name:b.building.name};}}}
+    const key=h.kind+':'+who.id;if(key!==guideKey){guideKey=key;guideSpeech=discoveryLine(progression?.guide,model,h.kind)??'';guideSpeaker=who.id;guideUntil=now+6500;}
     return h;
   };
   /** One pile per character, placed again every frame so it follows the camera. */
@@ -982,9 +984,9 @@ export function simView(app:App):Node[]{
     /* The thing under the pointer and the one whose order buttons are open. */
     const thingKey=(id?:string)=>{const p=id?g.map.packProps?.find(q=>q.id===id):undefined;return p?'p:'+p.id+'@'+p.x+','+p.y:undefined;};
     const pointed=hover&&!hovered&&!menu.open&&!hud?.build?.placing()?thingKey(taggedAt(doc.project,g.map,hover.cell)??g.objectAt(hover.cell)??undefined):undefined,aimed=bubble?thingKey(target):undefined;
-    const discovery=guide();
+    const discovery=hud?.covering()||hud?.build?.active()?undefined:guide();
     screenStage?.highlight([
-      ...(discovery&&guideTarget?[{match:guideTarget,color:0xffdf77,pulse:prefs.motion,strength:4}]:[]),
+      ...(discovery&&guideTarget?[{match:guideTarget,color:0xffcf48,pulse:prefs.motion,strength:6}]:[]),
       ...(aimed?[{match:aimed,color:colour('selected')}]:[]),
       ...(pointed&&pointed!==aimed?[{match:pointed,color:colour('hover')}]:[]),
       ...(chosen?[{match:'a:'+chosen,color:colour('selected')}]:[]),
@@ -1012,6 +1014,7 @@ export function simView(app:App):Node[]{
     const named=hud?.covering()||menu.open||eventRunning()||panning?undefined
       :namedThing(now,{picked:pickedName,pointed:restThing,since:restAt,delay:NAME_DELAY_MS});
     if(named)nameTag.show(named.name,box.left-frame.left+(named.x+.5)*cell,box.top-frame.top+named.y*cell-2);
+    else if(discovery&&guidePoint&&!panning)nameTag.show(guidePoint.name,box.left-frame.left+(guidePoint.x+.5)*cell,box.top-frame.top+guidePoint.y*cell-2);
     else nameTag.hide();
   };
   app.repaint=()=>{draw();present();};
@@ -1954,10 +1957,11 @@ export function simView(app:App):Node[]{
         const art=taggedAt(doc.project,g.map,b),object=g.map.objects?.find(o=>o.id===art)??g.map.objects?.find(o=>key(o)===key(b)),uses=usesOf(object);
         if(object&&uses.length){
           if(hud&&uses.some(u=>u.recipe)){openBook(ordering,object.id,uses,finish);return;}
-          const work:OrderOption[]=uses.map(use=>({...look(use.id,use.label),label:use.label,run:finish(()=>{g.useObject(ordering,object.id,use.id);selected=ordering;log.push(use.label+'…');})}));
+          const want=guide()?.item;
+          const work:OrderOption[]=uses.map(use=>({...look(use.id,use.label),discovery:!!want&&use.gives.some(x=>x.item===want),label:use.label,run:finish(()=>{g.useObject(ordering,object.id,use.id);selected=ordering;log.push(use.label+'…');})}));
           // Offered only when there is something else of the same kind close by.
           for(const use of uses){const kind=gatherKind(use.id);
-            if(kind?.keep&&g.gatherTargets(kind.id,at=>around(object,at)).length>1)work.push({...look(kind.uses[0]),loop:true,label:kind.keep,run:finish(()=>{g.orderGathering(ordering,kind.id,object.id);selected=ordering;log.push(kind.keep+'…');})});}
+            if(kind?.keep&&g.gatherTargets(kind.id,at=>around(object,at)).length>1)work.push({...look(kind.uses[0]),discovery:!!want&&use.gives.some(x=>x.item===want),loop:true,label:kind.keep,run:finish(()=>{g.orderGathering(ordering,kind.id,object.id);selected=ordering;log.push(kind.keep+'…');})});}
           const main=work.find((w,i)=>!w.loop&&['cortavel','mineravel','coletavel','recolher','recolher-pedra','recolher-madeira'].includes(uses[i]?.id))??work.find(w=>!w.loop)??work[0];
           if(work.length===1||again){release();(again?main:work[0]).run();hud?.update();}else hud?.chooseOrderActions(work,'');
           return;
@@ -2440,7 +2444,7 @@ export function simView(app:App):Node[]{
     // Things gathered from the map are not in every catalogue; the screens still name and draw them.
     const found=[['peixe','Peixe','🐟'],['madeira','Madeira','🪵'],['pedra','Pedra','🪨'],['planta','Planta','🌿']].filter(([id])=>!economy.items.some(i=>i.id===id))
       .map(([id,name,icon])=>({id,name,icon,category:'material' as const,image:fishArt(id)?.image}));
-    hud=mountHud(viewport,{discovery:()=>{const h=guide();return h?{kind:h.kind,ordering:!!hud?.orderAgent()}:undefined;},novelties:()=>({build:(doc.project.economy?.buildings??[]).filter(b=>!b.shelter&&game!.unlockedBuilding(b.id)).map(b=>b.id),shop:game!.shopNow(doc.project.economy!.shop??{offers:[]}).offers.map(o=>o.item)}),map:{ground:mapGround,places:mapPlaces,
+    hud=mountHud(viewport,{discovery:()=>{const h=guide();return h?{...h,ordering:!!hud?.orderAgent(),hasTarget:!!guideTarget}:undefined;},novelties:()=>({build:(doc.project.economy?.buildings??[]).filter(b=>!b.shelter&&game!.unlockedBuilding(b.id)).map(b=>b.id),shop:game!.shopNow(doc.project.economy!.shop??{offers:[]}).offers.map(o=>o.item)}),map:{ground:mapGround,places:mapPlaces,
         go:p=>{camFollow='';lookAt(p.x,p.y);if(p.kind==='resident'){selected=p.id;choose(p.id);}},
         mark:at=>{const g=game!,view=canvas.parentElement!.getBoundingClientRect(),box=canvas.getBoundingClientRect(),cell=box.width/g.map.width;
           try{g.pin(at??{x:Math.floor((view.left+view.width/2-box.left)/cell),y:Math.floor((view.top+view.height/2-box.top)/cell)});}catch(e){app.message(e);}},
@@ -2680,3 +2684,4 @@ export function simView(app:App):Node[]{
   }:undefined});
   return [h('div',{className:'stage play-stage'},bar,viewport,h('p',{className:'muted'},'Usa os controles definidos em Sistemas; duas direções juntas andam na diagonal, Esc pausa. Toque e clique para andar: no ▶ Play.'),menu),h('div',{className:'panel debug'},h('h3',{},'Debug'),info,logList)];
 }
+
