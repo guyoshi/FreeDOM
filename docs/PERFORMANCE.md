@@ -289,3 +289,26 @@ O pico caiu 69%, mas o **guardado em jogo subiu** (19 pedaços com ~8 MB cada): 
 versões de níveis diferentes e/ou pedaços maiores que os ~15 de antes. Fica como próximo passo
 da OT-03: descartar a versão de LOD que deixou de ser a da vista (por lugar, não só por
 orçamento) e recontar o guardado. Testes: `npm test` 422/422, `tsc` limpo, 0 erros de JS.
+
+### OT-03 · conferindo o "guardado em jogo" (31/12/2026)
+
+Duas correções e um acerto de contas:
+
+1. **`dropOldLevels`** (`ground-cache.ts`): um lugar da tela tem um nível de LOD só. Quando o
+   zoom troca de nível, a imagem antiga do mesmo lugar sai na hora, em vez de esperar o teto
+   do cache apertar. Medido no cenário parado: não muda (não havia versão antiga sobrando na
+   tela de jogo); é rede de segurança para quem muda o zoom.
+2. **A conta mudou.** `perf.groundBytes` agora é a **conta unificada** do LOD
+   (`pieceBytes`: CPU + cópia da tela/GPU ×2 + máscaras + `groundAuxBytes`), não só os bytes
+   dos canvases como antes. O "52–54 MB" de antes era só canvas; o "152–157 MB" de agora é a
+   conta unificada. Em canvas de verdade: ~70 MB agora (33 pedaços) contra 52 MB (15 pedaços).
+   Não houve triplicação — houve mudança de régua.
+3. **Os 33 pedaços em jogo são o teto sendo usado de propósito.** Medido com o leitor da
+   página (título → jogo, 1080p, placa real): título 65 pedaços / 91,5 MB (31,3 MB no LOD 2 e
+   54 MB no LOD 0 vindo da abertura); jogo 33 pedaços / 159,5 MB, sendo 139,5 MB no LOD 0
+   (~29 pedaços: a tela mais o anel de aquecimento para a câmera não engasgar ao andar) e 7 MB
+   de um pedaço antigo do título. `groundEvicted` = 76: o descarte trabalha.
+
+Se o criador quiser menos memória em jogo, é uma decisão de orçamento: `GROUND_BUDGET` em
+`packages/core/ground-lod.ts` (hoje 160 MB unificados). Menos teto = menos anel aquecido =
+mais pintura ao andar. O pico (tela de título) não muda com isso.
