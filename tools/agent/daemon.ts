@@ -71,7 +71,11 @@ const INSPECT=()=>{
 async function startVite(){
   const viteJs=join(ROOT,'node_modules','vite','bin','vite.js');
   if(!existsSync(viteJs))throw Error('Vite não encontrado em node_modules (rode npm ci)');
-  vite=spawn(process.execPath,[viteJs,'--host','127.0.0.1','--port',String(session.vitePort),'--strictPort'],
+  /* Sem recarga automática: um arquivo do motor mudando (esta IA, outra sessão) não pode
+     derrubar a partida de quem está testando. O jogo servido é o mesmo (play.html + plugins). */
+  const agentConfig=join(ROOT,'tools','agent','vite.agent.config.mjs');
+  const configArgs=existsSync(agentConfig)?['--config',agentConfig]:[];
+  vite=spawn(process.execPath,[viteJs,...configArgs,'--host','127.0.0.1','--port',String(session.vitePort),'--strictPort'],
     {cwd:ROOT,stdio:'ignore',windowsHide:true});
   session.vitePid=vite.pid??0;
   saveSession(session);
