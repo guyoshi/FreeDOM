@@ -31,8 +31,8 @@ export function titleSky(seconds:number){
  /* Sunset keeps its thirty seconds, but spends them where they are seen:
     eight seconds of gold and orange, fourteen slow seconds through the
     red peak (the silhouettes hold long enough to notice), then eight
-    seconds of purple closing into night. Dawn lingers on its own red
-    the same way before the morning takes over. */
+    seconds of purple closing into night. Dawn comes up rosy and pale
+    gold instead — morning never replays the sunset backwards. */
  else if(t<40)hour=mix(16.5,18.55,32,40);
  else if(t<54)hour=mix(18.55,19.5,40,54);
  else if(t<62)hour=mix(19.5,20.2,54,62);

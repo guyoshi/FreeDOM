@@ -214,7 +214,7 @@ export function sceneOccluders(scene:{width:number;height:number;tileSize:number
  *  wave, a weak heat shimmer. Pure numbers; the Phaser stage only applies them.
  *  Bloom is strongest at night, softer at dusk, off in plain daylight so pixel
  *  art stays crisp. The heat grade is a pale yellow sky, never a strong filter. */
-export type LightGrade={bloom:number;grade:'none'|'night'|'dusk'|'heat';gradeAmount:number;shimmer:number;
+export type LightGrade={bloom:number;grade:'none'|'night'|'dusk'|'dawn'|'heat';gradeAmount:number;shimmer:number;
  /** Warm rim of the low sun on the edges turned to it: which side (+1 right/east, -1 left/west) and how strong (0 none). */rim:{side:number;strength:number}};
 const clamp01=(n:number)=>Math.max(0,Math.min(1,n));
 const smooth=(a:number,b:number,x:number)=>{const f=clamp01((x-a)/(b-a));return f*f*(3-2*f);};
@@ -223,14 +223,19 @@ export function lightGrade(hour:number,options:{heat?:boolean;sun?:SunHours;sky?
  /* Night only closes after the red peak and the purple: the dusk grade owns
     the whole sunset, it does not hand over to night mid-peak. */
  const night=h<dawn?smooth(dawn,dawn-1.5,h):smooth(dusk+.55,dusk+2.1,h);
- const duskGlow=Math.max(1-Math.abs(h-(dusk+.1))/2,1-Math.abs(h-(dawn+.3))/1.7,0)*(1-night);
+ /* Evening keeps the red ramp; morning gets its own softer one, scaled
+    down, so dawn never grades like the sunset it is not. */
+ const duskGlow=Math.max(1-Math.abs(h-(dusk+.1))/2,0)*(1-night);
+ const dawnGlow=Math.max(1-Math.abs(h-(dawn+.3))/1.7,0)*.55*(1-night);
  // Heat peaks early afternoon and is gone by evening; shimmer stays weak.
  const heat=options.heat?smooth(9.5,12,h)*(1-smooth(16,18,h)):0;
  // The warm rim of the low sun rides along with every grade: the screen puts it on canopies and roofs.
  const rim=sunRim(h,{sun:options.sun,sky:options.sky});
  if(heat>.25&&night<.5)return {bloom:.18*heat,grade:'heat',gradeAmount:.38*heat,shimmer:.16*heat,rim};
  if(duskGlow>.35)return {bloom:.45*duskGlow,grade:'dusk',gradeAmount:.5*duskGlow,shimmer:0,rim};
+ if(dawnGlow>.35)return {bloom:.3*dawnGlow,grade:'dawn',gradeAmount:.32*dawnGlow,shimmer:0,rim};
  if(night>.08)return {bloom:.55*night,grade:'night',gradeAmount:.34*night,shimmer:0,rim};
  if(duskGlow>.08)return {bloom:.45*duskGlow,grade:'dusk',gradeAmount:.5*duskGlow,shimmer:0,rim};
+ if(dawnGlow>.08)return {bloom:.3*dawnGlow,grade:'dawn',gradeAmount:.32*dawnGlow,shimmer:0,rim};
  return {bloom:0,grade:'none',gradeAmount:0,shimmer:0,rim};
 }

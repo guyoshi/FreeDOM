@@ -34,8 +34,9 @@ A ilhazinha vive um dia comprimido em ciclo de 96 segundos: dia claro, uma
 chuva curta com nuvens e anéis na água, **trinta segundos de entardecer**
 (oito de dourado/laranja, catorze devagar pelo pico vermelho vivo — tempo
 de perceber os sprites quase pretos contra o chão vermelho — e oito de
-roxo fechando), noite limpa e amanhecer — a mesma noite do jogo: bem escura e só levemente
-azul. À noite as luminárias acendem com fade (arte acesa
+roxo fechando), noite limpa e amanhecer rosado e dourado pálido, sem
+repetir o vermelho do entardecer — a mesma noite do jogo: escura e só levemente
+azul, um pouco mais clara que antes. À noite as luminárias acendem com fade (arte acesa
 em crossfade e poça de luz crescendo junto). Os vagalumes verdes só saem
 depois que o entardecer termina e a noite fecha de verdade — nunca junto
 com as luminárias no começo do escurecer — sobre a grama e só sem chuva,
@@ -53,8 +54,9 @@ flores, gaivota sobre o mar, caranguejos na areia, formigueiros, ninhos,
 espuma, reflexos e bolhas na água, brasas de fogueira e névoa de cachoeira
 quando estão no recorte. Vagalume e anel de chuva não duplicam: os do
 título continuam e os da camada ficam desligados nesses dois. As janelas do
-ciclo (`titleSky`) mostram o resto na hora certa: **arco-íris** logo depois
-que a chuva do título passa, **estrelas cadentes** e **água luminescente**
+ciclo (`titleSky`) mostram o resto na hora certa: **arco-íris** dissolvido
+no céu, de ponta a ponta da tela (a mesma geometria do jogo,
+`core/rainbow.ts`), logo depois que a chuva do título passa, **estrelas cadentes** e **água luminescente**
 na beira da praia no fundo da noite (com as ondinhas coloridas na água),
 mar cristalino de dia, ressaca na chuva, lua cheia à noite e **orvalho**
 cintilando no amanhecer. Se o recorte não tiver cogumelo brilhante (prop de

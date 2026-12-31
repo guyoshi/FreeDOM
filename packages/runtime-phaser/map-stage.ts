@@ -238,8 +238,9 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
   /* GradientMap ramps: shadows take the mood colour, highlights stay warm/bright.
      Alpha is low, so this tints by brightness instead of repainting the art. */
   const ramps:Record<string,[number,number,number][]>={
-    night:[[0x060a16,0,0],[0x182238,.35,.45],[0x74829e,.7,.75],[0xffe2b0,1,1]],
-    dusk:[[0x24081c,0,0],[0x7c1f33,.35,.45],[0xe85a3c,.7,.75],[0xffd9a0,1,1]],
+    night:[[0x0a1020,0,0],[0x202c44,.35,.45],[0x7e8ca6,.7,.75],[0xffe2b0,1,1]],
+    dusk:[[0x24081c,0,0],[0x84303c,.35,.45],[0xe85a3c,.7,.75],[0xffd9a0,1,1]],
+    dawn:[[0x1c1830,0,0],[0x6b4a5e,.35,.45],[0xd98a7a,.7,.75],[0xfff0d8,1,1]],
     heat:[[0x4a3a1a,0,0],[0xa88a4a,.35,.45],[0xf2d98a,.7,.75],[0xfffbe8,1,1]]};
   /* A bevel normal from the sprite's own alpha, for the one-resident test:
      the side facing a fire catches its light, the other side falls off. */
@@ -406,7 +407,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       // The rim of the low sun on canopies and roofs: reshade only when it really moves.
       const next=look.rim??{side:0,strength:0};
       if(next.side!==rim.side||Math.abs(next.strength-rim.strength)>.02){rim=next;for(const t of things.values())if(t.dusk==='canopy'||t.dusk==='roof')shade(t);}
-      lightOneResident(!!normalTest&&(look.grade==='night'||look.grade==='dusk'));
+      lightOneResident(!!normalTest&&(look.grade==='night'||look.grade==='dusk'||look.grade==='dawn'));
     },
     paint(name,source,area,version){
       if(!scene||!source.width||!source.height)return;

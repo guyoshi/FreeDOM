@@ -105,7 +105,10 @@ ganha um grade (`lightGrade` em `packages/core/lighting.ts`, aplicado em
   o ambiente vermelho, e é contra ele que as figuras se leem. Fogo, arte
   acesa e lampeão na mão também ficam fora, como pontos de luz, e a copa
   guarda um filete vermelho fosco no topo.
-  O amanhecer espelha o entardecer. Luminárias e fogueira já destacam como
+  O amanhecer **não** espelha o entardecer: sobe rosa claro e dourado
+  pálido, sem pico vermelho nem silhueta cheia, com rampa própria mais
+  fraca no grade (`dawn` em `lightGrade`/`map-stage.ts`). Luminárias e
+  fogueira já destacam como
   pontos quentes no pico (`ambientDarkness` mede luminância, não só o canal
   vermelho), sem virar noite antes da hora. Qualidade leve desliga o grade
   da câmera, mas ambiente e silhueta continuam legíveis; movimento/clima

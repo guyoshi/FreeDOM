@@ -87,7 +87,8 @@ test('sunset peaks vivid red, silhouettes what stands, then purple into the same
  assert.equal(lightGrade(19.15).grade,'dusk');
  assert.ok(lightGrade(19.15).gradeAmount>.4,'strong red ramp at the peak');
  assert.equal(lightGrade(21).grade,'night');
- assert.equal(lightGrade(6.2).grade,'dusk','dawn grade is the same dusk grade');
+ assert.equal(lightGrade(6.2).grade,'dawn','dawn has its own softer grade');
+ assert.ok(lightGrade(6.2).gradeAmount<lightGrade(19.15).gradeAmount,'dawn ramp weaker than dusk');
 });
 test('grid rays stop at exact obstacle edge, ignore cells beyond radius and support all directions',()=>{
  const g=new OccluderGrid(8,8,32,[{x:3,y:2},{x:1,y:2}]);const p={x:80,y:80};
