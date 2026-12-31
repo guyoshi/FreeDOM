@@ -24,8 +24,8 @@
 /* The engine settings window, centred over the title instead of the HUD stage. */
 .title-options{z-index:5;background:rgba(20,26,40,.45);pointer-events:auto}
 .title-options[hidden]{display:none}
-.title-options .gh-window{top:50%;transform:translate(-50%,-50%);
-  width:min(1000px,94%);height:min(680px,92%)}
+.title-options .gh-window.gh-window{top:50%;transform:translate(-50%,-50%);
+  width:min(1000px,calc(100% - 24px));height:min(680px,calc(100% - 24px))}
 @media(max-width:640px){
   .title-menu{left:50%;transform:translate(-50%,-50%);align-items:center}
   .title-logo{text-align:center}
