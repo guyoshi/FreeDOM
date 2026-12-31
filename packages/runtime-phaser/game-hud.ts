@@ -591,9 +591,10 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const at=(h:number)=>(h%24)/24*100+'%';
     const band=(from:number,to:number,cls:string):HTMLElement[]=>{if(from===to)return [];if(to<from)return [...band(from,24,cls),...band(0,to,cls)];
       const b=el('i',{className:cls});b.style.left=from/24*100+'%';b.style.width=(to-from)/24*100+'%';return [b];};
-    const mark=(h:number,text:string,cls:string)=>{const m=span(cls,text);m.style.left=at(h);return m;};
+    const mark=(h:number,draw:'sun'|'moon',color:string)=>{const m=span('mark',icon(draw,15,color));m.style.left=at(h);return m;};
+    const now=span('now','');now.style.left=at(n.now);
     const hhmm=(h:number)=>Math.floor(h)+'h'+(h%1?'30':'');
-    const strip=div('gh-night',...band(n.sleep,n.wake,''),...(n.late?band(n.sleep,(n.sleep+n.late)%24,'late'):[]),mark(n.wake,'☀️','mark'),mark(n.sleep,'🌙','mark'),mark(n.now,'','now'));
+    const strip=div('gh-night',...band(n.sleep,n.wake,''),...(n.late?band(n.sleep,(n.sleep+n.late)%24,'late'):[]),mark(n.wake,'sun','#e08a00'),mark(n.sleep,'moon','#5b6ee1'),now);
     strip.title=`Acorda ${hhmm(n.wake)}, dorme ${hhmm(n.sleep)}`;return strip;
   };
   const sheet=()=>{
@@ -613,7 +614,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       div('gh-col',div('gh-sub','Gostos'),div('gh-likes',...likes()),
         host.exchange&&!p.gifted?giftButton(()=>{giftTo=p.id;giftPick='';open('inventory');},' start'):off(giftButton(()=>{},' start')),
         ...(p.gifted?[div('gh-line small','🎁 Já ganhou presente hoje')]:[]),...asking(p),
-        div('gh-sub','Jeito'),div('gh-likes',...(about?.traits??['?']).map(t=>span('gh-trait',t))),...(about?.ways?.length?[div('gh-likes',...about.ways.map(t=>span('gh-trait',t)))]:[]),...(p.night?[div('gh-sub','Sono'),nightStrip(p.night)]:[]),...(about?.about?[el('p',{className:'gh-about'},about.about)]:[])));
+        div('gh-sub','Jeito'),div('gh-likes',...(about?.traits??['?']).map(t=>span('gh-trait',t))),...(about?.ways?.length?[div('gh-likes',...about.ways.map(t=>span('gh-trait',t)))]:[]),...(about?.about?[el('p',{className:'gh-about'},about.about)]:[]),...(p.night?[div('gh-sub','Sono'),nightStrip(p.night)]:[])));
     const friends=()=>div('gh-col',div('gh-sub',`Com ${people_.toLowerCase()} · ${all.length-1}`),
       div('gh-list friends',...all.filter(x=>x.id!==p.id).map(x=>{
         // Points stay internal: the player sees the label and the hearts only.

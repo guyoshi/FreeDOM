@@ -32,3 +32,22 @@ test('the selected skill row is never clipped sideways in its column',()=>{
   assert.match(hud,/\.gh \.gh-training,[^{]*\{scrollbar-width:none\}/,'no scrollbar shown');
   assert.match(hud,/\.gh \.gh-training::-webkit-scrollbar[^{]*\{display:none/);
 });
+
+test('the sleep strip is a drawn day, and the about text sits with Jeito',()=>{
+  const ts=readFileSync(new URL('../packages/runtime-phaser/game-hud.ts',import.meta.url),'utf8');
+  // The strip itself is styled: a bordered day bar, dark sleep bands, the
+  // late edge, sun/moon marks and the red now tick — none of it floating.
+  assert.match(hud,/\.gh-night\{position:relative;height:26px;border:2px solid var\(--gk-ink\);border-radius:99px/);
+  assert.match(hud,/\.gh-night i\{position:absolute;top:0;bottom:0;background:#232a45\}/);
+  assert.match(hud,/\.gh-night i\.late\{background:repeating-linear-gradient/);
+  assert.match(hud,/\.gh-night \.mark\{position:absolute;top:50%;transform:translate\(-50%,-50%\)/);
+  assert.match(hud,/\.gh-night \.now\{position:absolute;top:0;bottom:0;width:3px/);
+  // Marks are kit icons, not emoji.
+  assert.match(ts,/mark\(n\.wake,'sun'/);
+  assert.match(ts,/mark\(n\.sleep,'moon'/);
+  assert.doesNotMatch(ts,/☀️|🌙/,'no sun/moon emoji left in the sheet');
+  // The description belongs to Jeito, above Sono — never under it, where it
+  // read as a description of the sleep.
+  const jeito=ts.indexOf("div('gh-sub','Jeito')"),about=ts.indexOf("className:'gh-about'"),sono=ts.indexOf("div('gh-sub','Sono')");
+  assert.ok(jeito>-1&&about>jeito&&sono>about,'about text between Jeito and Sono');
+});

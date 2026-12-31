@@ -125,6 +125,14 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh-likes{display:flex;gap:10px}
 .gh-like{width:52px;height:64px;border-radius:14px;border:2px dashed var(--gk-ink);background:#efe6cf;display:flex;align-items:center;justify-content:center;font:600 30px Fredoka,sans-serif}
 .gh-trait{padding:4px 12px;border-radius:99px;background:#fff;border:2px solid var(--gk-ink);font:800 14px Nunito,sans-serif}
+/* Sono: the whole day as one strip — pale day, dark sleep, the late band
+   hatched at its edge, kit sun/moon on the wake and sleep hours and a red
+   tick for now. Without this the marks floated loose over empty space. */
+.gh-night{position:relative;height:26px;border:2px solid var(--gk-ink);border-radius:99px;background:linear-gradient(90deg,#2b3350,#7fb2d9 28%,#ffe9a8 50%,#7fb2d9 74%,#2b3350);overflow:hidden;flex:none}
+.gh-night i{position:absolute;top:0;bottom:0;background:#232a45}
+.gh-night i.late{background:repeating-linear-gradient(45deg,#4a5578 0 5px,#232a45 5px 10px)}
+.gh-night .mark{position:absolute;top:50%;transform:translate(-50%,-50%);display:inline-flex;background:#fff;border:2px solid var(--gk-ink);border-radius:50%;padding:1px;line-height:0}
+.gh-night .now{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:#e7433a}
 .gh-relation{padding:3px 12px;border-radius:99px;background:var(--gk-track);font:800 13px Nunito,sans-serif}
 /* The Studio styles every button and its drawings: undo that inside the HUD. */
 .gh button.gh-speed.on,.gh button.gh-tab.on,.gh button.gh-act4.on{background:var(--gk-accent)}
