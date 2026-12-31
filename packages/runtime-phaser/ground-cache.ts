@@ -234,7 +234,7 @@ export function groundView(project:Project,s:Scene,imageOf:Source,now:number,hid
   draws++;noteMap(s.id);
   const level=lodForScale(view.scale,currentLod);currentLod=level;
   const piece=pieces(project,s,imageOf,now,hidden,level);
-  const shown:{layer:HTMLCanvasElement;water?:HTMLCanvasElement;serial:number;waterSerial:number;x:number;y:number;w:number;h:number;slot:string}[]=[];
+  const shown:{layer:HTMLCanvasElement;water?:HTMLCanvasElement;serial:number;waterSerial:number;x:number;y:number;w:number;h:number;slot:string;place:string}[]=[];
   const started=performance.now();let paintedNew=0,wanted=0;
   for(const [cx,cy] of covering(s,view)){
     wanted++;
@@ -245,6 +245,7 @@ export function groundView(project:Project,s:Scene,imageOf:Source,now:number,hid
   }
   pending=shown.length<wanted;
   lastShown=new Set(shown.map(p=>p.slot));
+  dropOldLevels(shown);
   trim(lastShown);reportPerf();
   return {pieces:shown,level,far:pending,
     sign:level+':'+shown.map(p=>p.serial+'.'+p.waterSerial+'@'+p.x+','+p.y).join()+(pending?'|far':''),
