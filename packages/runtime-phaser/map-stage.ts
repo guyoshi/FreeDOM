@@ -68,6 +68,8 @@ export type MapStage={
   /** A CaptureFrame photo of what is on screen now, centre-cropped: the save thumbnail.
    *  The HTML HUD is never in it. Undefined without WebGL. */
   captureVisible(outW:number,outH:number):Promise<HTMLCanvasElement|undefined>;
+  /** What the screen is keeping right now: textures it made, things listed and sheets held. */
+  stats():{textures:number;things:number;sheets:number};
   destroy():void;
 };
 type Picture={image:Phaser.GameObjects.Image;key:string;w:number;h:number;version:string|number;source:HTMLCanvasElement;area:Area;visible:boolean};
@@ -448,6 +450,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
         return plan?takePhoto(plan,false):Promise.resolve(undefined);
       });
     },
+    stats(){return {textures:scene?Object.keys(scene.textures.list).length:0,things:things.size,sheets:sheets.size};},
     destroy(){scene=undefined;captureObject=undefined;capturing=false;glows=undefined;bloom=gradient=heatFx=undefined;gradeKind='';normalLit='';fireLight=undefined;normalDone.clear();lastFires=[];highlighted='[]';highlights=[];burning=undefined;dark=undefined;mist=undefined;pens.clear();pictures.clear();things.clear();sheets.clear();signs.clear();game.destroy(true);host.remove();}
   };
 }

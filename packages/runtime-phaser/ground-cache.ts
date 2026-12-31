@@ -123,6 +123,7 @@ export function groundView(project:Project,s:Scene,imageOf:Source,now:number,hid
   const piece=pieces(project,s,imageOf,now,hidden),shown:{layer:HTMLCanvasElement;serial:number;x:number;y:number}[]=[];
   for(const [cx,cy] of covering(s,view))shown.push({...piece(cx,cy),x:cx*CHUNK*s.tileSize,y:cy*CHUNK*s.tileSize});
   trim();
+  perf.groundKept=cache.size;perf.groundBytes=held;if(held>perf.groundPeakBytes)perf.groundPeakBytes=held;
   return {pieces:shown,sign:shown.map(p=>p.serial+'@'+p.x+','+p.y).join(),paint:(g:CanvasRenderingContext2D)=>{for(const p of shown)g.drawImage(p.layer,p.x,p.y);}};
 }
 /** Paints, ahead of time, at most one piece just outside the view that was never painted, so
