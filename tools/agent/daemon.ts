@@ -17,6 +17,7 @@ const MAX_ERRORS=30;
 
 type State={ready:boolean;fatal?:string};
 const state:State={ready:false};
+let bootMs:number|undefined;
 const errors:string[]=[];
 type MouseButton='left'|'right'|'middle';
 interface Locator{count():Promise<number>;first():Locator;click(opts?:{timeout?:number}):Promise<void>}
@@ -146,7 +147,7 @@ async function startBrowser(){
   await page.goto(session.url,{waitUntil:'load',timeout:90000});
   for(let i=0;i<240;i++){
     const ok=await page.evaluate(INSPECT).then(v=>v.ready).catch(()=>false);
-    if(ok){state.ready=true;return;}
+    if(ok){state.ready=true;if(bootMs===undefined)bootMs=Date.now()-startedAtMs;return;}
     await sleep(250);
   }
   const info=await page.evaluate(INSPECT).catch(()=>undefined);
@@ -209,6 +210,40 @@ async function inspection(only?:string[],limit=0){
 
 /** Fecha a gravação (fase 3): trace do navegador, vídeo WebM e manifest com a linha do tempo.
  *  O vídeo do navegador NÃO traz áudio; isso vai escrito no manifest, sem fingir o contrário. */
+/** Mede o quadro por um tempo (fase 4): FPS, tempos de quadro p50/p95/p99, quadros longos
+ *  (>50 ms), delta dos contadores de trabalho (freedomPerf), canvas, pilha e renderizador.
+ *  Em headless o desenho é por software: os números valem como referência, não como GPU real. */
+async function perfSample(seconds:number){
+  return page!.evaluate(async(sec:number)=>{
+    const w=window as unknown as Record<string,unknown>;
+    const read=()=>typeof w.freedomPerf==='function'?(w.freedomPerf as ()=>Record<string,number>|null)():null;
+    const before=read();
+    const frames:number[]=[];
+    await new Promise<void>(resolve=>{
+      const t0=performance.now();
+      const step=(t:number)=>{frames.push(t);if(t-t0<sec*1000)requestAnimationFrame(step);else resolve();};
+      requestAnimationFrame(step);
+    });
+    const after=read();
+    const d:number[]=[];for(let i=1;i<frames.length;i++)d.push(frames[i]-frames[i-1]);
+    const s=d.slice().sort((a,b)=>a-b);
+    const at=(q:number)=>s.length?s[Math.min(s.length-1,Math.floor(q*s.length))]:0;
+    const span=frames.length?(frames[frames.length-1]-frames[0])/1000:0;
+    let renderer='?';
+    try{
+      const gl=document.createElement('canvas').getContext('webgl');
+      const info=gl&&gl.getExtension('WEBGL_debug_renderer_info');
+      if(gl&&info)renderer=String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+    }catch{/* sem webgl */}
+    return {seconds:sec,frames:frames.length,fps:span?(frames.length-1)/span:0,
+      frameMs:{avg:d.length?d.reduce((a,c)=>a+c,0)/d.length:0,p50:at(.5),p95:at(.95),p99:at(.99),max:s.length?s[s.length-1]:0},
+      longFrames:d.filter(v=>v>50).length,counters:{before,after},
+      canvases:Array.from(document.querySelectorAll('canvas')).reduce((n,c)=>n+c.width*c.height,0),
+      heap:(performance as unknown as {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize??null,
+      renderer};
+  },seconds);
+}
+
 async function finishRecording(){
   const dir=session?.recordDir;
   if(!dir)return null;
@@ -374,6 +409,21 @@ function serve(){
           return reply(res,200,{ok:true,action:'tap',x,y,touch:false,note:'sessão sem toque: feito com clique'});
         }
         return reply(res,400,{ok:false,error:{code:'USAGE',message:`Ação desconhecida: ${type}`}});
+      }
+      if(route==='POST /perf'){
+        if(!page)return reply(res,503,{ok:false,error:{code:'NOT_READY',message:'A página ainda não abriu.'}});
+        const body=await readBody(req);
+        const seconds=Math.min(30,Math.max(0.5,Number(body.seconds??3)||3));
+        const sample=await perfSample(seconds);
+        return reply(res,200,{ok:true,bootMs:bootMs??null,software:session.software,mode:session.mode,
+          viewport:session.viewport,...sample});
+      }
+      if(route==='GET /runlog'){
+        const jsonl=page?await page.evaluate(()=>{
+          const f=(window as unknown as {freedomRunLogJSONL?:()=>string}).freedomRunLogJSONL;
+          return typeof f==='function'?String(f()):'';
+        }).catch(()=>''):'';
+        return reply(res,200,{ok:true,jsonl});
       }
       if(route==='POST /step'){
         if(!page)return reply(res,503,{ok:false,error:{code:'NOT_READY',message:'A página ainda não abriu.'}});

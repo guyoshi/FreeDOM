@@ -78,10 +78,25 @@ def main():
         const text = await r.text(); const t1 = performance.now(); JSON.parse(text); const t2 = performance.now();
         return {bytes: text.length, fetchMs: t1 - t0, parseMs: t2 - t1}; }""","/"+asked)
       if not a.keep_title:
-        main=page.locator(".title-btn.main")
-        if main.count():main.click();page.wait_for_timeout(1200)
-        skip=page.locator("button",has_text="Pular")
-        if skip.count():skip.first.click()
+        # A tela de título tem fases (chuva, entrada, corte) e os botões aparecem e somem; além
+        # disso o desenho e o carregamento cobrem o ponteiro. Em vez de um clique só, clica pelo
+        # próprio botão e tenta de tempos em tempos até o jogo abrir.
+        press=page.evaluate("""() => {
+            const main = document.querySelector('.title-btn.main');
+            if (main) { main.click(); return 'main'; }
+            const skip = [...document.querySelectorAll('button')].find(x => (x.textContent||'').includes('Pular'));
+            if (skip) { skip.click(); return 'pular'; }
+            return ''; }""")
+        deadline=time.time()+90
+        while time.time()<deadline:
+          if page.evaluate("() => !document.querySelector('.title-screen') && !document.querySelector('.game-loading')"):break
+          press=page.evaluate("""() => {
+            const main = document.querySelector('.title-btn.main');
+            if (main) { main.click(); return 'main'; }
+            const skip = [...document.querySelectorAll('button')].find(x => (x.textContent||'').includes('Pular'));
+            if (skip) { skip.click(); return 'pular'; }
+            return ''; }""")
+          page.wait_for_timeout(700)
         page.wait_for_function("() => !document.querySelector('.title-screen') && !document.querySelector('.game-loading')")
         page.wait_for_timeout(2500)
       before=page.evaluate("() => window.freedomPerf ? window.freedomPerf() : null")

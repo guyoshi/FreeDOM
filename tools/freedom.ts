@@ -8,19 +8,20 @@
  *  do zero, que morre no `agent stop`.
  */
 import {spawn} from 'node:child_process';
-import {existsSync,mkdirSync,openSync,readFileSync,statSync} from 'node:fs';
+import {copyFileSync,existsSync,mkdirSync,openSync,readFileSync,statSync,writeFileSync} from 'node:fs';
 import {dirname,join,relative,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {ROOT,runDoctor} from './agent/doctor.ts';
 import {findChromium} from './agent/browser.ts';
-import {newSessionId,newToken,projectHash,freePort,listSessions,readSession,saveSession,sessionPath,sessionLogPath,removeSession,sleep,type Session} from './agent/session.ts';
+import {newSessionId,newToken,projectHash,freePort,listSessions,readSession,saveSession,sessionPath,sessionLogPath,removeSession,sleep,agentHome,type Session} from './agent/session.ts';
 import {call,alive} from './agent/client.ts';
+import {decodePng,encodePng,comparePng} from './agent/png.ts';
 import {validateWorkspace,inspectWorkspace} from '../packages/core/authoring.ts';
 
 export const CLI_VERSION=1;
 const HERE=dirname(fileURLToPath(import.meta.url));
 
-export const EXIT={OK:0,INTERNAL:1,USAGE:2,PROJECT_NOT_FOUND:3,INVALID_PROJECT:3,NO_CHROMIUM:4,NO_SESSION:5,START_FAILED:6,NOT_YET:7,AMBIGUOUS:8,NOT_READY:9,TIMEOUT:10,NOT_FOUND:11,NO_TEST_MODE:12,REPLAY_DIFF:13} as const;
+export const EXIT={OK:0,INTERNAL:1,USAGE:2,PROJECT_NOT_FOUND:3,INVALID_PROJECT:3,NO_CHROMIUM:4,NO_SESSION:5,START_FAILED:6,NOT_YET:7,AMBIGUOUS:8,NOT_READY:9,TIMEOUT:10,NOT_FOUND:11,NO_TEST_MODE:12,REPLAY_DIFF:13,VISUAL_DIFF:14} as const;
 export type CodeName=keyof typeof EXIT;
 export class CliError extends Error{
   readonly code:CodeName;
@@ -69,6 +70,16 @@ Sessão de jogo (Chromium isolado, sem tocar nos saves do jogador)
   agent replay <pasta|manifest.json>
       Repete uma gravação (sessão nova, mesma semente e modo de teste) e compara o hash do
       estado em cada checkpoint; diferença sai com REPLAY_DIFF.
+  agent perf [--seconds N] [--out arq.json] [--id <id>]
+      Mede FPS, tempos de quadro (média, p50, p95, p99, pior), quadros longos (>50 ms), o
+      trabalho por segundo (contadores do motor), boot, canvas, pilha e renderizador. Em
+      headless o desenho é por software: é referência, não medida de GPU real.
+  agent visual --name <nome> --dir <pasta> [--update] [--tolerance 0.002] [--threshold 32] [--out arq.json]
+      Compara a tela com a baseline <pasta>/<nome>.png. Baseline que falta é criada (e dito;
+      não é aprovada escondida); --update troca de propósito. Grava .actual.png e .diff.png;
+      passou da tolerância sai com VISUAL_DIFF (14) e salva um diagnóstico.
+  agent diagnose [--out <pasta>] [--id <id>]
+      Salva um pacote de diagnóstico: inspeção completa, medição curta, log da partida e foto.
   agent stop [--id <id>]         Fecha a sessão (todas, se não disser o id) e o servidor.
       Com --record <pasta> no start: ao fechar, gravam-se video.webm, trace.zip, events.jsonl
       e manifest.json (linha do tempo das ações, checkpoints, erros; sem áudio).
@@ -83,11 +94,11 @@ Opções gerais
 Códigos de saída: 0 ok, 2 uso errado, 3 projeto, 4 sem Chromium, 5 sem sessão,
   6 a sessão não abriu, 7 ainda não existe (fase seguinte), 8 mais de uma sessão aberta,
   10 tempo esgotado na espera, 11 botão/texto não achado na tela, 12 sessão fora do modo
-  de teste, 13 o replay divergiu do gravado.
+  de teste, 13 o replay divergiu do gravado, 14 a imagem passou da tolerância visual.
 `;
 
-const FLAG_KEYS=['project','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','steps','seed','record'];
-const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch','deterministic','down','up'];
+const FLAG_KEYS=['project','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','steps','seed','record','name','dir','tolerance','threshold','seconds'];
+const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch','deterministic','down','up','update'];
 
 export type Parsed={words:string[];flags:Set<string>;values:Map<string,string>};
 export function parseArgs(args:string[]):Parsed{
@@ -104,6 +115,7 @@ export function parseArgs(args:string[]):Parsed{
     else if(a==='--deterministic')flags.add('deterministic');
     else if(a==='--down')flags.add('down');
     else if(a==='--up')flags.add('up');
+    else if(a==='--update')flags.add('update');
     else if(a.startsWith('--')){
       const [key,many]=a.slice(2).split('=',2);
       if(BOOL_KEYS.includes(key))flags.add(key);
@@ -419,8 +431,107 @@ async function waitAgent(p:Parsed){
   if(!Number.isFinite(timeout)||timeout<0)throw new CliError('USAGE','--timeout em milissegundos.');
   const s=await resolveSession(p.values.get('id'));
   const r=await callSession<{for:string;met:boolean;waitedMs:number}>(s,'POST','/wait',{for:cond,timeoutMs:timeout});
-  if(!r.met)throw new CliError('TIMEOUT',`Esperou "${cond}" por ${r.waitedMs} ms e não aconteceu.`);
+  if(!r.met){
+    let hint='';
+    try{const d=await diagnoseBundle(s,join(agentHome(),'diag',`${Date.now()}-timeout`),`espera "${cond}" não aconteceu`);hint=`\n  Diagnóstico salvo em ${d.dir}`;}catch{/* melhor esforço */}
+    throw new CliError('TIMEOUT',`Esperou "${cond}" por ${r.waitedMs} ms e não aconteceu.${hint}`);
+  }
   return {exit:0,data:{ok:true,action:'agent.wait',session:s.id,...r},text:`Aconteceu: ${cond} (${r.waitedMs} ms)`};
+}
+
+/** Fase 4: salva um pacote de diagnóstico (inspeção completa, medição curta, log, foto). */
+async function diagnoseBundle(s:Session,dir:string,reason:string){
+  mkdirSync(dir,{recursive:true});
+  const inspect=await callSession<Record<string,unknown>>(s,'GET','/inspect');
+  let perf:Record<string,unknown>={};try{perf=await callSession<Record<string,unknown>>(s,'POST','/perf',{seconds:1});}catch{/* página ocupada */}
+  let status:Record<string,unknown>={};try{status=await callSession<Record<string,unknown>>(s,'GET','/status');}catch{/* idem */}
+  let runLog='';try{runLog=(await callSession<{jsonl?:string}>(s,'GET','/runlog')).jsonl??'';}catch{/* idem */}
+  const screen=join(dir,'screen.png');
+  let shot=true;try{await callSession(s,'POST','/screenshot',{out:screen});}catch{shot=false;}
+  const bundle={at:new Date().toISOString(),reason,kind:'freedom-agent-diagnose',version:1,
+    session:{id:s.id,project:s.projectRel,seed:s.seed??null,deterministic:s.deterministic===true,mode:s.mode,viewport:s.viewport},
+    inspect,perf,status,runLogTail:runLog.split('\n').filter(Boolean).slice(-20),screen:shot?'screen.png':null};
+  writeFileSync(join(dir,'diagnose.json'),JSON.stringify(bundle,null,2)+'\n','utf8');
+  return {dir,files:shot?['diagnose.json','screen.png']:['diagnose.json']};
+}
+
+async function diagnoseAgent(p:Parsed){
+  const out=p.values.get('out');
+  const dir=out?resolve(process.cwd(),out):join(agentHome(),'diag',`${Date.now()}-manual`);
+  const s=await resolveSession(p.values.get('id'));
+  const r=await diagnoseBundle(s,dir,'diagnóstico pedido');
+  return {exit:0,data:{ok:true,action:'agent.diagnose',session:s.id,...r},
+    text:`Diagnóstico salvo em ${r.dir}: ${r.files.join(', ')}`};
+}
+
+/** Fase 4: mede FPS, tempos de quadro e o trabalho do motor por alguns segundos. */
+async function perfAgent(p:Parsed){
+  const seconds=Number(p.values.get('seconds')??3);
+  if(!Number.isFinite(seconds)||seconds<=0)throw new CliError('USAGE','--seconds em segundos (ex.: 3).');
+  const s=await resolveSession(p.values.get('id'));
+  const raw=await callSession<{bootMs:number|null;software:boolean;mode:string;viewport:{width:number;height:number};
+    seconds:number;frames:number;fps:number;frameMs:{avg:number;p50:number;p95:number;p99:number;max:number};
+    longFrames:number;counters:{before:Record<string,number>|null;after:Record<string,number>|null};
+    canvases:number;heap:number|null;renderer:string}>(s,'POST','/perf',{seconds});
+  const before=raw.counters?.before??{},after=raw.counters?.after??{};
+  const perSecond:Record<string,number>={};
+  for(const k of ['draws','repaints','signatureChars','charactersListed','worldListings','worldItems','marksListed','spritesTouched','propsScanned','groundPainted','groundWaterPainted','simCopies','treesScanned','fruitSlots','pathCalls','pathCells'])
+    if(typeof after[k]==='number'&&typeof before[k]==='number')perSecond[k]=Math.round(((after[k]-before[k])/raw.seconds)*10)/10;
+  const out=p.values.get('out');
+  const data={ok:true,action:'agent.perf',session:s.id,project:s.projectRel,mode:raw.mode,software:raw.software,
+    renderer:raw.renderer,viewport:raw.viewport,bootMs:raw.bootMs,seconds:raw.seconds,frames:raw.frames,
+    fps:Math.round(raw.fps*10)/10,
+    frameMs:Object.fromEntries(Object.entries(raw.frameMs).map(([k,v])=>[k,Math.round(v*100)/100])),
+    longFrames:raw.longFrames,perSecond,canvases:raw.canvases,heap:raw.heap,
+    note:raw.software?'Desenho por software (headless): referência, não é medida de GPU real.':'Janela visível.'};
+  if(out)writeFileSync(resolve(process.cwd(),out),JSON.stringify(data,null,2)+'\n','utf8');
+  return {exit:0,data,text:[
+    `Desempenho em ${s.projectRel} por ${raw.seconds}s (${raw.mode}${raw.software?', desenho por software':''} · ${raw.renderer})`,
+    `FPS ${Math.round(raw.fps*10)/10} · quadro média ${raw.frameMs.avg.toFixed(1)} ms · p50 ${raw.frameMs.p50.toFixed(1)} · p95 ${raw.frameMs.p95.toFixed(1)} · p99 ${raw.frameMs.p99.toFixed(1)} · pior ${raw.frameMs.max.toFixed(1)} ms`,
+    `Quadros longos (>50 ms): ${raw.longFrames} de ${raw.frames} · boot ${raw.bootMs??'?'} ms · canvas ${raw.canvases} px · pilha ${raw.heap?Math.round(raw.heap/1048576)+' MB':'?'}`,
+    `Trabalho por segundo: ${Object.entries(perSecond).slice(0,8).map(([k,v])=>k+'='+v).join(' ')||'(contadores não publicados)'}`,
+    raw.software?'Em headless o desenho é por software: números de referência, não são benchmark de GPU real.':'',
+    ...(out?[`Salvo em: ${resolve(process.cwd(),out)}`]:[]),
+  ].filter(Boolean).join('\n')};
+}
+
+/** Fase 4: QA visual — foto atual contra a baseline aprovada, com tolerância explícita.
+ *  Baseline que falta é criada (e dito), nunca aprovada escondida; --update troca a baseline. */
+async function visualAgent(p:Parsed){
+  const name=p.values.get('name'),dir=p.values.get('dir');
+  if(!name||!dir)throw new CliError('USAGE','Diga o nome e a pasta: freedom agent visual --name <nome> --dir <pasta> [--update] [--tolerance 0.002] [--threshold 32]');
+  const safe=name.replace(/[^A-Za-z0-9._-]+/g,'-');
+  const folder=resolve(process.cwd(),dir);
+  mkdirSync(folder,{recursive:true});
+  const s=await resolveSession(p.values.get('id'));
+  const baselinePath=join(folder,safe+'.png'),actualPath=join(folder,safe+'.actual.png'),diffPath=join(folder,safe+'.diff.png');
+  await callSession<{path:string;bytes:number}>(s,'POST','/screenshot',{out:actualPath});
+  const tolerance=Number(p.values.get('tolerance')??0.002),threshold=Number(p.values.get('threshold')??32);
+  if(!Number.isFinite(tolerance)||tolerance<0||tolerance>1)throw new CliError('USAGE','--tolerance entre 0 e 1 (fração de pixels, ex.: 0.002).');
+  if(!Number.isFinite(threshold)||threshold<0||threshold>255)throw new CliError('USAGE','--threshold entre 0 e 255 (variação de cor por canal).');
+  const update=p.flags.has('update');
+  const base={ok:true as const,action:'agent.visual',name:safe,dir:folder,session:s.id,tolerance,threshold,
+    baseline:baselinePath,actual:actualPath,seed:s.seed??null,deterministic:s.deterministic===true,
+    renderer:s.software?'software':'gpu',viewport:s.viewport};
+  const existed=existsSync(baselinePath);
+  if(!existed||update){
+    copyFileSync(actualPath,baselinePath);
+    const data={...base,match:true,created:!existed,updated:update,baselineApproved:false};
+    return {exit:0,data,text:`Baseline ${existed?'atualizada':'criada'} em ${baselinePath} — ainda não foi comparada. Confira a imagem; --update troca a baseline de propósito.`};
+  }
+  const cmp=comparePng(decodePng(readFileSync(baselinePath)),decodePng(readFileSync(actualPath)),threshold);
+  writeFileSync(diffPath,encodePng(cmp.diff??decodePng(readFileSync(actualPath))));
+  const match=cmp.sameSize&&cmp.ratio<=tolerance;
+  const data={...base,match,ratio:Math.round(cmp.ratio*100000)/100000,different:cmp.different,total:cmp.total,
+    sameSize:cmp.sameSize,diff:diffPath,width:cmp.width,height:cmp.height};
+  const out=p.values.get('out');
+  if(out)writeFileSync(resolve(process.cwd(),out),JSON.stringify(data,null,2)+'\n','utf8');
+  if(!match){
+    let note='';
+    try{const d=await diagnoseBundle(s,join(agentHome(),'diag',`${Date.now()}-visual`),`diferença visual em ${safe}`);note=`\n  Diagnóstico salvo em ${d.dir}`;}catch{/* melhor esforço */}
+    return {exit:EXIT.VISUAL_DIFF,data,text:`Diferente: ${(cmp.ratio*100).toFixed(3)}% dos pixels (${cmp.different} de ${cmp.total}) — acima da tolerância ${(tolerance*100).toFixed(3)}%.\n  baseline:  ${baselinePath}\n  atual:     ${actualPath}\n  diferença: ${diffPath}${note}`};
+  }
+  return {exit:0,data,text:`Igual o bastante: ${(cmp.ratio*100).toFixed(3)}% dos pixels diferem (${cmp.different} de ${cmp.total}), tolerância ${(tolerance*100).toFixed(3)}%.\n  diferença: ${diffPath}`};
 }
 
 /** Fase 3: avança o tempo do jogo em turnos explícitos (sessão com --deterministic). */
@@ -560,6 +671,9 @@ export async function run(argv:string[]):Promise<{exit:number;data:unknown;text:
       throw new CliError('NOT_YET','agent test (cenários do jogo) é a fase 5 do plano; a fase 3 entrega gravação, agent step e agent replay.');
     if(sub==='step')return done(await stepAgent(words.slice(1),p));
     if(sub==='replay')return done(await replayAgent(words.slice(1),p));
+    if(sub==='perf')return done(await perfAgent(p));
+    if(sub==='visual')return done(await visualAgent(p));
+    if(sub==='diagnose')return done(await diagnoseAgent(p));
     if(sub==='start')return done(await startAgent(p));
     if(sub==='status')return done(await statusAgent(p));
     if(sub==='inspect')return done(await inspectAgent(p));
