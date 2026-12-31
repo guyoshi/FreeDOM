@@ -1,0 +1,5 @@
+/* The name of the thing on the map: one small pill, above it, never in the way. */
+.name-tag{position:absolute;z-index:3;transform:translate(-50%,-100%);padding:2px 11px;border:2px solid #2b2250;border-radius:999px;background:#fff7e6e6;color:#2b2250;font:800 13px Nunito,system-ui,sans-serif;white-space:nowrap;pointer-events:none;box-shadow:0 3px 10px #211d3a3d}
+.name-tag[hidden]{display:none}
+@media (prefers-reduced-motion:no-preference){.name-tag{animation:name-tag-in .14s ease-out}
+@keyframes name-tag-in{from{opacity:0;transform:translate(-50%,-100%) scale(.9)}}}

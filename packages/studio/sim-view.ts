@@ -5,7 +5,9 @@ import {perf,perfRead} from '../core/perf.ts';
 import type {MapPlace} from '../runtime-phaser/map-window.ts';
 import {startGlide,jumps,glide,type Glide} from './motion.ts';
 import {fogGrid,fogFronts,fogCameraTop,inFog,nearFog} from '../core/fog.ts';
-import {createMapCamera,glideZoom,lookAt as camLook,panBy,zoomAt,ease,mapBox,TILE} from '../runtime-phaser/map-camera.ts';
+import {createMapCamera,glideZoom,lookAt as camLook,panBy,panNow,zoomAt,ease,mapBox,TILE} from '../runtime-phaser/map-camera.ts';
+import {pressStart,pressMove,pressEnd,namedThing,NAME_DELAY_MS,type MapPress} from '../runtime-phaser/map-pointer.ts';
+import {createNameTag} from '../runtime-phaser/name-tag.ts';
 import {createWorldDraw} from '../runtime-phaser/world-items.ts';
 import type {WorldDraw,WorldItem} from '../runtime-phaser/world-items.ts';
 import {bandDepth,createMapStage,type MapStage} from '../runtime-phaser/map-stage.ts';
@@ -454,6 +456,8 @@ export function simView(app:App):Node[]{
   /** The area just dragged stays lit until its order is chosen or dropped. */
   let area:{a:Point;b:Point}|undefined;
   let drawn='',drag:{a:Point;b:Point;pointer:number;agent:string}|undefined;
+  /** A hand dragging the map: it moves the view instead of clicking. Middle button always, left when the map is free. */
+  let panning:MapPress|undefined;
   const rodImages=new Map<string,HTMLImageElement>();
   const fx=createFishingFx(rodArt(doc.project,src=>{let img=rodImages.get(src);if(!img){img=new Image();img.src=src;rodImages.set(src,img);}return img;}));
   const sounds=createGameSfx();
@@ -758,7 +762,7 @@ export function simView(app:App):Node[]{
   /** One pile per character, placed again every frame so it follows the camera. */
   const headFrame=()=>{
     const g=game!,box=canvas.getBoundingClientRect(),frame=viewport.getBoundingClientRect();
-    heads.hide(!!hud?.covering());if(!box.width||!frame.width)return;
+    heads.hide(!!hud?.covering());if(!box.width||!frame.width){nameTag.hide();return;}
     const cell=box.width/g.map.width,t=g.map.tileSize,prefs=playerPrefs(),now=performance.now();
     const hovered=intro&&!intro.camp?undefined:hover&&whoAt(hover.x,hover.y)?.id,chosen=intro&&!intro.camp?undefined:g.focus.card||undefined,list:Head[]=[];
     const colour=(part:'hover'|'selected'|'bottle')=>parseInt(lit(part).slice(1),16);
@@ -788,6 +792,12 @@ export function simView(app:App):Node[]{
         gains:loot.lines(c.id).map(l=>({key:l.item,text:'+'+l.count,art:artOf(l.item)})),star:hud&&points&&c.id===hovered&&(g.observer||c.id!==g.playerId)?name+': pontos para gastar':undefined});
     }
     heads.update(list,Math.max(.6,Math.min(frame.width/1280,frame.height/800))*prefs.uiScale/100);
+    /* The name of one thing on the map: the clicked one at once, the pointed one after resting on it.
+       Never two, never over a resident (their own name is already over the head). */
+    const named=hud?.covering()||menu.open||eventRunning()||panning?undefined
+      :namedThing(now,{picked:pickedName,pointed:restThing,since:restAt,delay:NAME_DELAY_MS});
+    if(named)nameTag.show(named.name,box.left-frame.left+(named.x+.5)*cell,box.top-frame.top+named.y*cell-2);
+    else nameTag.hide();
   };
   app.repaint=()=>{draw();present();};
   canvas.append(floor,surface,night,air,above);
@@ -1090,10 +1100,11 @@ export function simView(app:App):Node[]{
   /** Who a cutscene camera goes along with; the player's own follow mode is game.focus.following. */
   let camFollow='';
   const moveCam=(seconds:number)=>{
-    placeCam();const view=seeing();if(!view||!cam.placed||menu.open||drag||hud?.covering())return; // A menu on screen owns the arrows: camera stays put. Paused world, free camera.
+    placeCam();const view=seeing();if(!view||!cam.placed||menu.open||drag||panning||hud?.covering())return; // A menu on screen owns the arrows: camera stays put. Paused world, free camera.
     if(eventCam){ease(cam,view,game!.map,seconds);return;}
     let dx=(cam.keys.has('d')||cam.keys.has('arrowright')?1:0)-(cam.keys.has('a')||cam.keys.has('arrowleft')?1:0);
     let dy=(cam.keys.has('s')||cam.keys.has('arrowdown')?1:0)-(cam.keys.has('w')||cam.keys.has('arrowup')?1:0);
+    // Com a mão arrastando o mapa, esta função nem roda: a vista é dela.
     if(cam.mx>=0&&cam.mx<.04)dx-=1;if(cam.mx>.96)dx+=1;
     if(cam.my>=0&&cam.my<.04)dy-=1;if(cam.my>.96)dy+=1;
     const pad=navigator.getGamepads?.()[0];
@@ -1385,6 +1396,14 @@ export function simView(app:App):Node[]{
   // The cursor says what a click here will do.
   const cursors=createCursors(action=>{const item=game?.rules.tools?.[action];return doc.project.economy?.items.find(i=>i.id===item)?.image;});
   let looked=0;
+  /* The name of what sits on the map: the pointed thing waits the while, the clicked one shows at once. */
+  type NamedThing={id:string;name:string;x:number;y:number};
+  let restOn='',restAt=0,restThing:NamedThing|undefined,pickedName:NamedThing|undefined;
+  const thingName=(cell:Point):NamedThing|undefined=>{
+    const found=game!.nameAt(cell);
+    // The anchor is part of the name: resting on another leaf of the same tree keeps it, another tree changes it.
+    return found?{id:'n:'+found.kind+':'+found.name+'@'+found.x.toFixed(2)+','+found.y.toFixed(2),name:found.name,x:found.x,y:found.y}:undefined;
+  };
   /* Trees whose drawn art covers a point, nearest first. Only props near the
      point are looked up, so this stays cheap on a whole island of trees. */
   let treeDefsFor:unknown,treeDefs=new Map<string,PropDef>();
@@ -1424,6 +1443,7 @@ export function simView(app:App):Node[]{
   const restsOn=(o?:{type:string})=>!!o&&(o.type==='tag-banco'||o.type in (game!.rules.needs?.rest.beds??{}));
   const look=():string=>{
     const g=game!;
+    if(panning)return 'grabbing';
     if(hud?.gifting())return cursors('gift');
     if(!hover||eventRunning()||menu.open||hud?.busy()||hud?.holding())return cursors('normal');
     if(hud?.build?.placing())return cursors('normal','',hud.build.invalid());
@@ -1448,10 +1468,21 @@ export function simView(app:App):Node[]{
     canvas.style.cursor=look();
     const gift=hud?.gifting();view.style.setProperty('--cur-normal',cursors(gift?'gift':'normal'));view.style.setProperty('--cur-hand',cursors(gift?'gift':'hand'));
   };
-  canvas.onpointerleave=()=>{tip.hidden=true;over=undefined;hover=undefined;};
+  canvas.onpointerleave=()=>{tip.hidden=true;over=undefined;hover=undefined;restOn='';restAt=0;restThing=undefined;pickedName=undefined;};
   canvas.onpointermove=e=>{
     const g=game!,edge=canvas.getBoundingClientRect(),size=edge.width/g.map.width;
     hover={cell:cellAt(canvas,e,g.map),x:(e.clientX-edge.left)/size,y:(e.clientY-edge.top)/size};
+    /* A hand on the map moves the view; the press only becomes a click when it never really moved. */
+    if(panning&&panning.id===e.pointerId){
+      tip.hidden=true;over=undefined;
+      const step=pressMove(panning,e.clientX,e.clientY),view=seeing();
+      if(step&&view){camFollow='';if(g.focus.exitFollow())hud?.update();panNow(cam,view,g.map,-step.dx,-step.dy);draw();}
+      return;
+    }
+    /* What the pointer rests on, and since when: its name only shows after the while. */
+    const resting=hover&&!whoAt(hover.x,hover.y)?thingName(hover.cell):undefined;
+    if(resting?.id!==restOn){restOn=resting?.id??'';restAt=performance.now();restThing=resting;}
+    if(pickedName&&pickedName.id!==restOn)pickedName=undefined;
     if(hud?.build?.placing()){tip.hidden=true;const at=cellAt(canvas,e,g.map);if(e.buttons&1)hud.build.drag(at);else hud.build.endDrag();hud.build.hover(at);draw();return;}
     over=cellAt(canvas,e,g.map);
     if(hud?.placingItem()){tip.hidden=true;draw();return;}
@@ -1670,9 +1701,16 @@ export function simView(app:App):Node[]{
       if(again&&options.length){release();options[0].run();hud?.update();}else hud?.chooseOrderActions(options,options.length?'':'Não há nada para fazer nesta área.');
     }catch(err){app.message(err);}
   };
-  canvas.onpointercancel=()=>{drag=undefined;draw();};
+  canvas.onpointercancel=()=>{drag=undefined;panning=undefined;draw();};
   canvas.onpointerup=e=>{
     hud?.build?.endDrag();
+    const held=panning;
+    if(held&&held.id===e.pointerId){
+      panning=undefined;try{canvas.releasePointerCapture(e.pointerId);}catch{/* the controller's cursor has no real pointer */}
+      // Only a press the hand never dragged is a click: looking around never picks or orders anything.
+      if(pressEnd(held)==='click')clickAt(e);else draw();
+      return;
+    }
     if(!drag||drag.pointer!==e.pointerId)return;
     const {a,agent}=drag,at=cellAt(canvas,e,game!.map),b={x:a.x+Math.max(-9,Math.min(9,at.x-a.x)),y:a.y+Math.max(-9,Math.min(9,at.y-a.y))};drag=undefined;
     if(hud?.orderAgent()===agent){area={a,b};showActions(agent,a,b);}
@@ -1680,8 +1718,23 @@ export function simView(app:App):Node[]{
   };
   /** A ring where the ground was clicked. */
   const ripple=(x:number,y:number)=>{if(!playerPrefs().motion)return;const ring=document.createElement('div');ring.className='click-ripple';ring.style.left=x+'px';ring.style.top=y+'px';document.body.append(ring);window.setTimeout(()=>ring.remove(),450);};
+  /** Something other than the view owns a left press: an order being chosen, a piece or an item being
+   *  placed, a hand full. Those keep their own click and drag; the map stays still under them. */
+  const mapOwned=()=>menuPaused||eventRunning()||menu.open||!!hud?.busy()||!!hud?.orderAgent()||!!hud?.build?.placing()||!!hud?.placingItem()||!!hud?.holding()||!!hud?.decorating();
   canvas.onpointerdown=e=>{
     tip.hidden=true;spotMenu?.remove();spotMenu=undefined;
+    const held=pressStart({id:e.pointerId,button:e.button,x:e.clientX,y:e.clientY,busy:mapOwned()});
+    if(held){
+      // The middle button always drags the map, even while an order is being given or a piece placed.
+      e.preventDefault();panning=held;
+      try{canvas.setPointerCapture(e.pointerId);}catch{/* the controller's cursor has no real pointer */}
+      pointerLook();return;
+    }
+    if(e.button===0)clickAt(e);
+  };
+  canvas.addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault();});
+  /** A click on the map: pick a resident, choose a thing, or close the card. A drag never gets here. */
+  const clickAt=(e:PointerEvent)=>{
     const g=game!,p=cellAt(canvas,e,g.map),box=canvas.getBoundingClientRect(),cell=box.width/g.map.width;
     if(e.button!==0||menuPaused||eventRunning()||menu.open||hud?.busy())return;
     ripple(e.clientX,e.clientY);
@@ -1762,11 +1815,11 @@ export function simView(app:App):Node[]{
     const art=taggedAt(doc.project,g.map,p),object=g.map.objects?.find(o=>o.id===art)??g.map.objects?.find(o=>key(o)===key(p));
     if(who&&(g.observer||who.id!==g.playerId)){selected=who.id;choose(who.id);}
     else{
-      // A click that only closes the buttons gives no new order.
-      const closing=!!bubble,chosen=g.focus.card||null;release();
+      // A click outside closes the card. Closing it is all it does: no new order, and no task is touched.
+      const closing=!!bubble||!!g.focus.card,chosen=g.focus.card||null;release();
       if(who)selected=who.id;
       else if(object){
-        target=object.id;
+        target=object.id;pickedName=thingName(p);
         const place=hud&&g.gatheringView()?.rules.places.find(x=>x.objectType===object.type);
         if(place){spotButtons(object,place.id);update();return;}
         if(!paused&&restsOn(object)&&!chosen&&!closing&&hud){
@@ -1779,10 +1832,10 @@ export function simView(app:App):Node[]{
       }
       // Without a controlled character, the one picked walks to where you click. With the HUD, orders
       // are given only through "Ordem": a click outside just closes the card and keeps the tasks.
-      else if(g.observer){if(!paused&&chosen&&!hud){try{g.direct(chosen,p);}catch(err){app.message(err);}}}
+      else if(g.observer){if(!paused&&chosen&&!hud&&!closing){try{g.direct(chosen,p);}catch(err){app.message(err);}}}
       else if(!paused&&orders&&!closing){try{g.sim.order({kind:'move',agentId:selected,x:p.x,y:p.y,priority});}catch(err){app.message(err);}}
     }
-    hud?.finishOrder();update();
+    update();hud?.update();
   };
   const number=(value:number,label:string,max:number,set:(n:number)=>void)=>h('label',{className:'row'},label,h('input',{type:'number',min:'0',max:String(max),value:String(value),className:'short',onchange:e=>set(Math.max(0,Math.min(max,Math.trunc(Number((e.target as HTMLInputElement).value)||0))))}));
   const bar=h('div',{className:'row tools'},iconButton('back','Voltar ao editor',()=>{if(document.fullscreenElement)void document.exitFullscreen();app.go('scene');},{},true),
@@ -1804,13 +1857,15 @@ export function simView(app:App):Node[]{
   const viewport=h('div',{className:'viewport play-viewport'},canvas);
   saveParent=viewport;saveToast=mountSaveToast(viewport);
   const heads=createHeadLayer(viewport,id=>{const c=game!.characters().find(x=>x.id===id);if(c?.needs?.length&&hud)hud.showBag(id);else hud?.showPerson(id);});
+  /** The one small tag with the name of what is pointed or picked on the map. */
+  const nameTag=createNameTag(viewport);
   // The game is drawn by Phaser only; the editors keep their own 2D drawing.
   try{
     const made=createMapStage(viewport,[{name:'ground',depth:bandDepth(0)},{name:'surface',depth:bandDepth(2.5)},{name:'night',blend:'multiply',depth:bandDepth(7)},{name:'air',depth:bandDepth(8)},{name:'above',depth:bandDepth(9)}],()=>{canvas.classList.add('on-stage');drawn='';});
     screenStage=made;worldDraw=createWorldDraw();listeners.signal.addEventListener('abort',()=>made.destroy());
   }catch(e){stageFailed=true;console.error(e);app.message(new Error('O Phaser não abriu neste computador; o jogo precisa dele.'));}
   touchGestures(viewport,{target:canvas,
-    pan:(dx,dy)=>{const view=seeing();if(view){camFollow='';if(game!.focus.exitFollow())hud?.update();panBy(cam,view,game!.map,dx,dy);cam.x=cam.tx;cam.y=cam.ty;}},
+    pan:(dx,dy)=>{const view=seeing();if(view){camFollow='';if(game!.focus.exitFollow())hud?.update();panNow(cam,view,game!.map,dx,dy);}},
     pinch:(factor,x,y)=>{const view=seeing();if(view)zoomAt(cam,view,game!.map,factor,x,y);},
     drags:()=>!!hud?.orderAgent()||!!hud?.build?.placing()},listeners.signal);
   if(intro){let skippingIntro=false;

@@ -24,6 +24,9 @@ export function lookAt(c:MapCamera,view:Size,map:MapSize,x:number,y:number,snap=
 }
 /** Moves the target by screen pixels. */
 export function panBy(c:MapCamera,view:Size,map:MapSize,dx:number,dy:number){c.tx+=dx/c.zoom;c.ty+=dy/c.zoom;aim(c,view,map);}
+/** A pan that arrives at once, for a hand dragging the map: the view stays stuck to the pointer,
+ *  and it still stops at the map edges. */
+export function panNow(c:MapCamera,view:Size,map:MapSize,dx:number,dy:number){panBy(c,view,map,dx,dy);c.x=c.tx;c.y=c.ty;}
 /** Zooms keeping the map point under (sx,sy), in view pixels, where it is. Used by the pinch. */
 export function zoomAt(c:MapCamera,view:Size,map:MapSize,factor:number,sx:number,sy:number){
   const zoom=limitZoom(c.zoom*factor,view,map),dx=sx-view.w/2,dy=sy-view.h/2;

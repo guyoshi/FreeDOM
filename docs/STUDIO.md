@@ -177,6 +177,15 @@ Para um novo tipo de coleta, emita o evento `items.collected`; não crie animaç
 - A câmera para nas bordas do mapa; o zoom mínimo é o que preenche a tela.
 - Status: TESTAR no Windows.
 
+### Navegar pelo mapa com o mouse (31/12/2026, CRIADO / TESTAR)
+
+- Arrastar com o **botão esquerdo** move a vista, como a mão leva o mapa; ela continua parando nas bordas e o zoom não muda.
+- O **botão central** também arrasta, e vale mesmo enquanto uma ordem está sendo dada ou uma peça está sendo colocada.
+- O arrasto só começa depois que a mão anda de verdade (6 px, `PRESS_SLOP` em `packages/runtime-phaser/map-pointer.ts`): um clique torto continua sendo clique. Arrasto nunca escolhe morador, nunca dá ordem e nunca fecha o card.
+- Enquanto a área de uma ordem está sendo marcada, ou uma construção ou item está na mão, o botão esquerdo continua sendo o clique daquela tarefa; só o botão central move a vista.
+- A borda da tela, o teclado, o analógico, a roda do mouse e o toque continuam como antes; a borda não puxa a câmera enquanto a mão arrasta.
+- O nome do que está sob o ponteiro aparece **acima do objeto** depois de 400 ms parado nele (`NAME_DELAY_MS`), e na hora quando o objeto é clicado. Vale para árvores, pedras, plantas, construções, objetos e arte do mapa; o nome é o registrado no projeto (`Game.nameAt`). Um nome por vez; morador já tem nome e balão na cabeça.
+
 ### Sem a ferramenta, o NPC vai e espera
 
 - Ele caminha até a tarefa, fica ao lado olhando para o jogador, com o balão "Falta" fixo. Ao receber a ferramenta, executa a tarefa.
@@ -185,6 +194,7 @@ Para um novo tipo de coleta, emita o evento `items.collected`; não crie animaç
 - Materiais de receita em falta continuam recusando na hora.
 - Status: TESTAR no Windows.
 - Com o HUD, clicar fora do NPC só fecha o cartão; ordens saem apenas pelo botão Ordem, então a tarefa em curso não se perde.
+- Fechar o cartão é só fechar: não dá ordem, não cancela tarefa e não segura o morador. Clicar em outro morador abre o cartão dele; clicar dentro do cartão fica no cartão. Arrastar a câmera não conta como clique (31/12/2026).
 
 ## Cozinha e livro de receitas (padrão)
 

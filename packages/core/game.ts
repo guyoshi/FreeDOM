@@ -59,6 +59,7 @@ import {purseProfile,pursesSchema,PURSE_SHARE,type PurseProfile} from './pockets
 import {marketChoices,pickMarket,marketOpen,marketMood,marketOffer,marketToday,type Market} from './market.ts';
 import type {OrchardSave} from './orchard.ts';
 import {propBounds,footprintCells} from './tileset-pack.ts';
+import type {PropDef} from './tileset-pack.ts';
 import {placedSchema,stageOf,stageWaitTicks,withPlacements,validatePlacements} from './placements.ts';
 import type {Placed} from './placements.ts';
 import {activePage} from './pages.ts';
@@ -2884,6 +2885,68 @@ export class Game{
   objectAt(at:Point){
     const p=this.placementAt(at);if(p)return p.id;
     return taggedAt(this.project,this.map,at)??this.map.objects?.find(o=>key(o)===key(at))?.id;
+  }
+  private packIndex?:Map<string,Map<string,PropDef>>;
+  /** What the project calls the thing on this cell, and where its top sits: a building, a
+   *  planted crop, an object or a piece of art. Absent where there is only ground or water.
+   *  The name is the one registered in the project (building, object type, plant or art). */
+  nameAt(at:Point):{name:string;kind:'building'|'planted'|'object'|'art';x:number;y:number}|undefined{
+    const site=this.buildAt(at);
+    if(site){
+      const b=this.builds.find(x=>x.id===site),def=b&&this.blueprint(b.building),name=def?.name;
+      if(b&&def&&name)return {name,kind:'building',x:b.x+(def.w||1)/2-.5,y:b.y};
+    }
+    const planted=this.placementAt(at);
+    if(planted){
+      const item=this.project.economy?.items.find(i=>i.id===planted.item),stages=item?.placement?.stages??[];
+      const stage=stageOf(this.project.economy,planted),last=stages.length>0&&planted.stage>=stages.length-1;
+      // A ripe crop says what it became; a seed or a sapling says what was planted there.
+      const label=stage?.objectType&&this.rules.objectTypes.find(t=>t.id===stage.objectType)?.label;
+      const art=last&&stage?this.artLabel(stage.pack,stage.prop):undefined;
+      return {name:(last?label||art:undefined)||item?.name||this.itemName(planted.item),kind:'planted',x:planted.x,y:planted.y};
+    }
+    // Something standing on the cell: an object of its own, or art the map turned into an object (tagged art).
+    const object=this.map.objects?.find(o=>o.x===at.x&&o.y===at.y);
+    if(object){
+      const art=this.artName(object.id);
+      if(art)return {...art,kind:'art'};
+      const type=this.rules.objectTypes.find(t=>t.id===object.type);
+      if(type)return {name:type.label,kind:'object',x:object.x,y:object.y};
+    }
+    // Art that covers the cell with no object of its own: flowers, corals, scenery.
+    const loose=this.packPropAt(at);
+    return loose?{name:loose.name,x:loose.x,y:loose.y,kind:'art'}:undefined;
+  }
+  /** Name and top of the piece of map art an object came from (tagged art ids start with `tag-p-`). */
+  private artName(objectId:string):{name:string;x:number;y:number}|undefined{
+    if(!objectId.startsWith('tag-p-'))return undefined;
+    const at=this.map.packProps?.find(q=>q.id===objectId.slice(6));
+    if(!at)return undefined;
+    const def=this.packDef(at.pack,at.prop);
+    if(!def?.name)return undefined;
+    const b=propBounds(def,at.x+(at.dx??0),at.y+(at.dy??0));
+    return {name:def.name,x:b.left+def.w/2-.5,y:b.top};
+  }
+  /** The name a piece of a pack was registered with, if any. */
+  private artLabel(pack:string,prop:string):string|undefined{
+    return this.packDef(pack,prop)?.name;
+  }
+  /** One piece of a pack by id, looked up through an index built once: naming a thing happens on every move. */
+  private packDef(pack:string,prop:string):PropDef|undefined{
+    this.packIndex??=new Map((this.project.packs??[]).map(p=>[p.id,new Map(p.props.map(d=>[d.id,d]))]));
+    return this.packIndex.get(pack)?.get(prop);
+  }
+  /** Registered art under the cell, the front-most one, for pieces with no object of their own. */
+  private packPropAt(at:Point):{name:string;x:number;y:number}|undefined{
+    let best:{name:string;x:number;y:number;sort:number}|undefined;
+    for(const p of this.map.packProps??[]){
+      const def=this.packDef(p.pack,p.prop);
+      if(!def?.name)continue;
+      const b=propBounds(def,p.x+(p.dx??0),p.y+(p.dy??0));
+      if(at.x+.5<b.left||at.x+.5>=b.left+def.w||at.y+.5<b.top||at.y+.5>=b.bottom)continue;
+      if(!best||p.y>best.sort)best={name:def.name,x:b.left+def.w/2-.5,y:b.top,sort:p.y};
+    }
+    return best;
   }
   /** One short-lived trail per empty large anthill, always towards an existing fruit tree.
    * If there is no nearby ripe tree, ants offer no misleading clue: bait returns at dawn. */
