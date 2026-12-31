@@ -123,3 +123,8 @@ test('the title opens with the game cursors: pointing glove, open hand on button
   assert.match(css,/\.title-btn\{[^}]*cursor:var\(--cur-hand,pointer\)/);
   assert.match(css,/\.title-btn:disabled\{[^}]*cursor:var\(--cur-normal,default\)/);
 });
+
+test('title scene keeps the finger cursor over the editor crosshair',()=>{
+  const css=readFileSync(new URL('../packages/studio/title.css',import.meta.url),'utf8');
+  assert.match(css,/\.title-screen \.title-scene\{[^}]*cursor:var\(--cur-normal,default\)/);
+});
