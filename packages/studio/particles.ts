@@ -152,7 +152,7 @@ function art(name:'print'|'puddle'|'leaf'|'surf'){
   let c=drawn.get(name);if(c)return c;
   c=document.createElement('canvas');[c.width,c.height]=name==='print'?[10,16]:name==='puddle'?[64,32]:name==='leaf'?[16,10]:[64,14];
   const g=c.getContext('2d')!,oval=(x:number,y:number,rx:number,ry:number,color:string)=>{g.fillStyle=color;g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fill();};
-  if(name==='print'){oval(5,6,3.5,5,'#7a5c34');oval(5,13,2.6,2.4,'#7a5c34');}
+  if(name==='print'){oval(5,6,3.5,5,'#6b4a26');oval(5,13,2.6,2.4,'#6b4a26');}
   else if(name==='puddle'){oval(30,17,28,12,'#3f6f8fb0');oval(44,14,17,10,'#3f6f8fb0');oval(28,16,22,9,'#6fa9cc90');g.strokeStyle='#d8f2ffaa';g.lineWidth=2;g.beginPath();g.moveTo(14,14);g.quadraticCurveTo(22,8,34,9);g.stroke();}
   else if(name==='leaf'){oval(8,5,7,3.6,'#7fb547');g.strokeStyle='#3f6b2a';g.lineWidth=1;g.beginPath();g.moveTo(1,5);g.lineTo(15,5);g.stroke();}
   else{g.lineCap='round';for(const [y,width,color] of [[5,4,'#ffffffe0'],[11,2,'#dff4ff90']] as const){g.strokeStyle=color;g.lineWidth=width;g.beginPath();g.moveTo(2,y);for(let x=2;x<=62;x+=10)g.quadraticCurveTo(x+5,y+(x%20<10?-3:3),Math.min(62,x+10),y);g.stroke();}}
@@ -302,6 +302,44 @@ export function createParticles(){
       const dot=(x:number,y:number,r:number,color:string,alpha:number)=>pen.dot(x*t,y*t,r*t,color,alpha);
       const halo=(x:number,y:number,r:number,color:string,alpha:number)=>pen.glow(x*t,y*t,r*t,color,alpha);
       const petal=(x:number,y:number,r:number,turn:number,color:string,alpha:number)=>pen.oval(x*t,y*t,r*t,r*t*.5,turn,color,alpha);
+      const materials=s.map.materials,outside=s.map.weatherExposed!==false;
+      const kindAt=(x:number,y:number)=>materials&&x>=0&&y>=0&&x<s.map.width&&y<s.map.height?materials[y*s.map.width+x]??'':'';
+      const wetAt=(x:number,y:number)=>[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>/:(agua|rio)$/.test(kindAt(x+a!,y+b!)));
+      /* Footprints in the sand, and a splash for whoever walks along the water's edge.
+         Cheap and readable, so they run in light quality too (the farmOnly path below
+         returns before the ambient layer) and on screens without the Phaser world list
+         (title, 2D fallback), where the pen draws them instead of listing them. */
+      const footprints=()=>{
+        for(const a of s.actors){
+          if(!a.moving||a.hidden)continue;
+          const last=paced.get(a.id);if(last&&clock-last.at<.2)continue;
+          const x=Math.round(a.x),y=Math.round(a.y),foot=1-(last?.foot??0);
+          paced.set(a.id,{at:clock,x:a.x,y:a.y,foot});
+          if(!kindAt(x,y).endsWith(':areia'))continue;
+          const dx=last?a.x-last.x:0,dy=last?a.y-last.y:1,far=Math.hypot(dx,dy);if(far<.02||far>1.5)continue;
+          const edge=wetAt(x,y),off=(foot?.11:-.11)/far;
+          prints.push({x:a.x+.5-dy*off,y:a.y+.92+dx*off*.6,angle:Math.atan2(dx,-dy),at:clock,lasts:edge?2.8:16,n:stepNumber++});
+          if(edge)splashes.push({x:a.x+.5,y:a.y+.92,at:clock});
+        }
+        while(prints.length>240||prints.length&&clock-prints[0]!.at>16)prints.shift();
+        while(splashes.length&&clock-splashes[0]!.at>.6)splashes.shift();
+        for(const p of prints){
+          const age=clock-p.at;if(age>=p.lasts)continue;
+          if(p.x<view.x-1||p.y<view.y-1||p.x>view.x+view.w+1||p.y>view.y+view.h+1)continue;
+          const alpha=.62*Math.min(1,(p.lasts-age)/(p.lasts*.3));
+          if(s.critters)lay(s.critters,'print:'+p.n,'print',p.x*t,p.y*t,t*.2,t*.3,alpha,p.angle);
+          else{
+            const fx=Math.sin(p.angle),fy=-Math.cos(p.angle),turn=p.angle-Math.PI/2;
+            pen.oval((p.x+fx*.07)*t,(p.y+fy*.07)*t,t*.075,t*.11,turn,'#6b4a26',alpha);
+            pen.oval((p.x-fx*.09)*t,(p.y-fy*.09)*t,t*.06,t*.07,turn,'#6b4a26',alpha);
+          }
+        }
+        for(const p of splashes){
+          const life=(clock-p.at)/.6;
+          pen.ring(p.x*t,p.y*t,t*(.1+life*.35),t*(.04+life*.14),'#e7f8ff',t*.03,1-life);
+          for(let i=0;i<5;i++)dot(p.x+(i-2)*.09*(1+life),p.y-Math.sin(life*Math.PI)*(.12+hash(i,p.at)*.18),.03*(1-life*.6),'#e7f8ff',1-life);
+        }
+      };
       // Zoomed far out there would be thousands of specks nobody can see.
       const few=!s.farmOnly&&view.w*view.h<=2200;
       const defs=new Map((s.project.packs??[]).flatMap(k=>k.props.map(d=>[k.id+':'+d.id,d] as const)));
@@ -416,7 +454,7 @@ export function createParticles(){
         if(s.critters)s.critters.push({key:'farm:'+animal.id,band:'standing',depth:animal.y*t,x,y,w,h,picture,alpha:1});
         else pen.image(picture,[0,0,fw,fh],x,y,w,h,s.dark?.65:1);
       }
-      if(s.farmOnly)return;
+      if(s.farmOnly){footprints();return;}
       /* Fireflies and pollen are pure ambient life: nobody clicks, collects or stands in
          front of them, so on the Phaser screen they live in SpriteGPULayer groups,
          populated once per map and animated by the shader. Everything interactive keeps
@@ -734,32 +772,7 @@ export function createParticles(){
           else petal(x,base-Math.abs(Math.sin(age*Math.PI*2))*(1-age)*(.4+hash(i,h.y,3)*.5),.09,age*12+i,['#c99254','#8d5f31'][i%2]!,1-age*age);
         }
       }
-      const materials=s.map.materials,outside=s.map.weatherExposed!==false;
-      const kindAt=(x:number,y:number)=>materials&&x>=0&&y>=0&&x<s.map.width&&y<s.map.height?materials[y*s.map.width+x]??'':'';
-      const wetAt=(x:number,y:number)=>[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>/:(agua|rio)$/.test(kindAt(x+a!,y+b!)));
-      // Footprints in the sand, and a splash for whoever walks along the water's edge.
-      for(const a of s.actors){
-        if(!a.moving||a.hidden)continue;
-        const last=paced.get(a.id);if(last&&clock-last.at<.2)continue;
-        const x=Math.round(a.x),y=Math.round(a.y),foot=1-(last?.foot??0);
-        paced.set(a.id,{at:clock,x:a.x,y:a.y,foot});
-        if(!kindAt(x,y).endsWith(':areia'))continue;
-        const dx=last?a.x-last.x:0,dy=last?a.y-last.y:1,far=Math.hypot(dx,dy);if(far<.02||far>1.5)continue;
-        const edge=wetAt(x,y),off=(foot?.11:-.11)/far;
-        prints.push({x:a.x+.5-dy*off,y:a.y+.92+dx*off*.6,angle:Math.atan2(dx,-dy),at:clock,lasts:edge?2.8:16,n:stepNumber++});
-        if(edge)splashes.push({x:a.x+.5,y:a.y+.92,at:clock});
-      }
-      while(prints.length>240||prints.length&&clock-prints[0]!.at>16)prints.shift();
-      while(splashes.length&&clock-splashes[0]!.at>.6)splashes.shift();
-      if(s.critters)for(const p of prints){
-        const age=clock-p.at;if(age>=p.lasts)continue;
-        lay(s.critters,'print:'+p.n,'print',p.x*t,p.y*t,t*.14,t*.22,.5*Math.min(1,(p.lasts-age)/(p.lasts*.3)),p.angle);
-      }
-      for(const p of splashes){
-        const life=(clock-p.at)/.6;
-        pen.ring(p.x*t,p.y*t,t*(.1+life*.35),t*(.04+life*.14),'#e7f8ff',t*.03,1-life);
-        for(let i=0;i<5;i++)dot(p.x+(i-2)*.09*(1+life),p.y-Math.sin(life*Math.PI)*(.12+hash(i,p.at)*.18),.03*(1-life*.6),'#e7f8ff',1-life);
-      }
+      footprints();
       // Puddles fill while it rains and dry slowly afterwards.
       soak=Math.max(0,Math.min(1,soak+(raining?seconds/40:-seconds/100)));
       if(soak>0&&outside&&few&&s.critters)for(let y=Math.max(0,Math.floor(view.y)-1);y<Math.min(s.map.height,view.y+view.h+1);y++)for(let x=Math.max(0,Math.floor(view.x)-1);x<Math.min(s.map.width,view.x+view.w+1);x++){
