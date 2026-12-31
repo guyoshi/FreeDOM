@@ -1,6 +1,7 @@
 /** Big maps: the ground is painted in square pieces, only the ones on screen, and kept until
  * what is in them changes. Drawing cost and memory follow the screen, not the map. */
 import {drawGround,seaDepth,groundAuxBytes,forgetGroundAux} from './pack-ground.ts';
+import {seaLookNow} from '../core/sea.ts';
 import {lodForScale,LOD_SCALES,pieceBytes,GROUND_BUDGET,trimPlan,warmOrder,type LodLevel} from '../core/ground-lod.ts';
 import {perf} from '../core/perf.ts';
 import {nestingOrder} from '../core/organic-border.ts';
@@ -145,8 +146,9 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
       }
     }
     // Water glints drift on their own beat; only the water is painted again for it.
-    const glint=wet?Math.floor(now/800)%8:0;
-    const waterState=waterMoves+'|'+glint;
+    // A change of the sea's look (an exceptionally clear day, docs/WEATHER.md) also repaints only the water.
+    const glint=wet?Math.floor(now/800)%8:0,crystal=wet?Math.round(seaLookNow().crystal*20):0;
+    const waterState=waterMoves+'|'+glint+'|'+crystal;
     /* A short double hash of the crop, not the crop itself: joining ~2,000 refs into
        a slot string for every piece on every frame was pure allocation. The water beat is
        not in the slot: it changes only the water layer of the same piece. */

@@ -112,6 +112,14 @@ export const projectSettingsSchema=z.strictObject({
     /** Rings spreading on the water over a rare shoal (`fishingSpots.shoals`): how strong, from 0 to 1. */ spotRipples:z.number().min(0).max(1).optional(),
     /** Wet-sand band by the water: strength 0 (off) to 1. Absent means 1. */ wetSand:z.number().min(0).max(1).optional(),
     /** Seconds for one full visual tide cycle (low to high and back). Drawing only, no rule reads it. */ tideSeconds:z.number().min(10).max(3600).optional()}).optional(),
+  /** The living look of the sea and its shores (docs/WEATHER.md, Fase C): caustics on the shallows,
+   *  an exceptionally clear sea on some calm days, morning mist on the lakes, storm surf. Opt-in:
+   *  absent keeps every project exactly as it was. Presentation only. */
+  sea:z.strictObject({
+    caustics:z.union([z.boolean(),z.strictObject({strength:z.number().min(0).max(1).optional()})]).optional(),
+    crystal:z.union([z.literal(false),z.strictObject({chance:z.number().min(0).max(100).optional(),from:z.number().int().min(1).max(1000).optional()})]).optional(),
+    lakeMist:z.union([z.literal(false),z.strictObject({chance:z.number().min(0).max(100).optional(),liftWind:z.number().min(0).max(1).optional()})]).optional(),
+    surf:z.union([z.literal(false),z.strictObject({strength:z.number().min(0).max(1).optional()})]).optional()}).optional(),
   /** Camera of the game view. `fallShake`: how much the ground trembles when a felled tree lands on screen (share of the view). */
   camera:z.strictObject({fallShake:z.number().min(0).max(.03).optional()}).optional(),
   /** Which scenery (pack:prop, or pack:* for all of a pack) gives off which ambient particles. Fires spark by themselves. */

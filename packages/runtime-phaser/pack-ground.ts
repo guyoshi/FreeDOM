@@ -3,7 +3,8 @@
 import {materialTile,neighbourMask,underlay} from '../core/tileset-pack.ts';
 import type {Project,Scene} from '../core/model.ts';
 import {outlines,nestingOrder,freeEnds,curveSamples} from '../core/organic-border.ts';
-import {waterGlint} from '../core/noise.ts';
+import {waterGlint,waterCaustic} from '../core/noise.ts';
+import {causticsStrength,seaRulesOf,seaLookNow} from '../core/sea.ts';
 import {isSandRef,waterDistances,wetSandAlpha,wetSandStrength,tideNow,tidePeriodMs,tideFlood} from '../core/wet-sand.ts';
 /** One full tile of a material as a repeatable canvas, kept per source image. */
 const swatches=new Map<object,Map<string,HTMLCanvasElement>>();
@@ -169,14 +170,34 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
     });
     // The sea is clear by the beach and gets darker further out. It is water: it goes with the
     // water layer, under everything that stands.
-    if(part!=='land'&&sea){
-      const depth=whole?.depth??seaDepth(grid,W,H,isWater);
+    const seaR=seaRulesOf(project),caust=causticsStrength(seaR),crystal=seaLookNow().crystal;
+    const depthSea=sea?(whole?.depth??seaDepth(grid,W,H,isWater)):undefined;
+    if(part!=='land'&&sea&&depthSea){
+      const depth=depthSea;
       const mask=masks('depth',c=>{const pixels=c.createImageData(W,H);
         for(let i=0;i<W*H;i++)pixels.data.set(SHADES[depth[i]??DEEP],i*4);c.putImageData(pixels,0,0);});
       const layer=scratchCanvas(7,w,h,k),x=layer.x;
       x.imageSmoothingEnabled=true;x.drawImage(mask,0,0,w,h);
       // Only over the sea's own cells and the shore under the curves, never past the painted map.
-      g.drawImage(layer.c,0,0,w,h);
+      // Exceptionally clear sea (docs/WEATHER.md): the blue veil thins, so the shallow bottom shows more.
+      if(crystal>0){g.save();g.globalAlpha=1-.3*crystal;g.drawImage(layer.c,0,0,w,h);g.restore();}else g.drawImage(layer.c,0,0,w,h);
+      /* Soft caustics on the shallows only (depth 0-2), sparse and low: small broken patches that drift
+         with the water beat. Deeper water keeps its plain blue; land is painted above and hides them. */
+      if(caust>0){
+        const phase=Math.floor(now/800)%8,ox=whole?.left??0,oy=whole?.top??0;
+        g.save();g.fillStyle='#f2feff';
+        for(const cell of cells){
+          const kind=waterOf(cell.ref);if(!kind)continue;
+          const x=cell.i%W,y=Math.floor(cell.i/W);
+          const shallow=kind==='sea'?(3-(depth[y*W+x]??9))/3:1;
+          if(shallow<=0)continue;
+          const c=waterCaustic(x+ox,y+oy,phase);if(!c)continue;
+          g.globalAlpha=(.05+.09*crystal)*c*shallow*caust;
+          const rx=t*(.13+.1*c),ry=t*(.07+.06*c),cx=(x+.5+Math.sin(c*6+phase)*.12)*t,cy=(y+.5+Math.cos(c*5+phase*.7)*.1)*t;
+          g.beginPath();g.ellipse(cx,cy,rx,ry,c*1.5,0,Math.PI*2);g.fill();
+        }
+        g.restore();
+      }
     }
     // River: its own water, fading into the sea over a few cells.
     if(part!=='land'&&sea&&river){
@@ -208,8 +229,8 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
         if(!isWater(cell.ref))continue;
         const x=cell.i%W,y=Math.floor(cell.i/W),glint=waterGlint(x+ox,y+oy,phase);
         if(!glint)continue;
-        g.globalAlpha=.16*glint;
-        const dash=t*(.3+.35*glint);
+        g.globalAlpha=(.16+.12*crystal)*glint;
+        const dash=t*(.3+.35*glint+.15*crystal);
         g.fillRect((x+.5)*t-dash/2,(y+.42+.16*glint)*t,dash,Math.max(2,t*.05));
       }
       g.restore();

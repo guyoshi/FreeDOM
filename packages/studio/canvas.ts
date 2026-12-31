@@ -2,6 +2,7 @@
 import {swing} from './tool-swing.ts';
 import {houseParts} from '../runtime-phaser/house-art.ts';
 import {HOUSE_GROUND,HOUSE_BODY} from '../core/houses.ts';
+import {seaRulesOf} from '../core/sea.ts';
 import {isTagged} from '../core/tags.ts';
 import {parseRef} from '../core/tileset.ts';
 import {collisionOf} from '../core/collision.ts';
@@ -369,6 +370,17 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     if(sun){const w=HOUSE_GROUND.w*t*.72*sun.length,depth=(h.y+HOUSE_BODY.y+HOUSE_BODY.h)*t;
       if(listed)list('flat',depth,{key:'sh:'+key,x:(h.x+HOUSE_GROUND.w/2)*t-w/2+sun.dx*w*.35,y:depth-t*.42,w,h:t*.62,picture:shadowArt(),alpha:sun.alpha*.8});
       else{g.save();g.globalAlpha=sun.alpha*.8;g.drawImage(shadowArt(),(h.x+HOUSE_GROUND.w/2)*t-w/2+sun.dx*w*.35,depth-t*.42,w,t*.62);g.restore();}}
+    /* A house right at the water leaves a very soft dark smudge on it (docs/WEATHER.md): colour and
+       light only, cell by cell where there is water, never a mirror image and never over land. */
+    if(seaRulesOf(project)&&!options.far){
+      const mat=s.materials,W=s.width,H=s.height,wet=(x:number,y:number)=>x>=0&&y>=0&&x<W&&y<H&&/:(agua|rio|lago|lagoa)$/.test(mat?.[y*W+x]??'');
+      for(let dy=0;dy<2;dy++)for(let cx=0;cx<HOUSE_GROUND.w;cx++){
+        const x=h.x+cx,y=h.y+HOUSE_GROUND.h+dy;if(!wet(x,y))continue;
+        const wob=Math.sin(performance.now()/900+x*1.3+y*.7)*.06,px=(x+.5+wob)*t,py=(y+.55)*t,wid=t*(.92-dy*.2),hgt=t*.3,alpha=.15-dy*.05,key2='hr:'+key+':'+x+','+y;
+        if(listed)list('flat',(y+1)*t,{key:key2,x:px-wid/2,y:py-hgt/2,w:wid,h:hgt,picture:shadowArt(),alpha});
+        else{g.save();g.globalAlpha=alpha;g.drawImage(shadowArt(),px-wid/2,py-hgt/2,wid,hgt);g.restore();}
+      }
+    }
     /* On the Phaser screen each piece of the house is a sprite of its own. */
     const sprites=(band:Band,depth:number,id:string,bits:ReturnType<typeof parts.floor>)=>bits.forEach((b,n)=>list(band,depth,{key:id+':'+n,x:b.x,y:b.y,w:b.w,h:b.h,picture:b.art,version:0,keep:true,...band==='standing'?{dusk:b.dusk??'body' as const}:{}}));
     if(listed)sprites('under',100,key+':f',parts.floor());else parts.ground(g);parts.standing.forEach((p,i)=>standing.push({y:p.y,draw(){

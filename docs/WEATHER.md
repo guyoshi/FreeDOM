@@ -228,6 +228,52 @@ devagar, ficam alguns segundos e somem. Só de dia e só ao terminar a chuva; no
 - **Feixe de farol (preset):** `beamSweep(nowMs,{periodMs,strength})` é um preset puro para um
   farol que ainda não existe na ilha; ninguém o chama sozinho.
 
+## Água e costa (aplicado)
+
+O mar e os rios ganham vida própria, sempre em cima do que já existia (água e terra continuam
+separadas no cache; as máscaras de profundidade, rio, praia e maré são as de antes; nada mexe em
+colisão, pesca, maré ou regras). Tudo é **opt-in**: `settings.sea` no projeto
+(`caustics`, `crystal`, `lakeMist`, `surf`). Sem esse bloco, o mar fica exatamente como era.
+Código: `packages/core/sea.ts` (números puros) e `packages/core/noise.ts` (`waterCaustic`); desenho em
+`runtime-phaser/pack-ground.ts`, `runtime-phaser/ground-cache.ts` e `studio/particles.ts`
+(`drawWater`), com a casa em `studio/canvas.ts` e a ligação em `studio/sim-view.ts`.
+
+- **Cáusticas e transparência:** manchas suaves e esparsas (`waterCaustic`, fase de 800 ms) só nas
+  águas rasas (profundidade 0–2 do mar, e no rio), com opacidade bem abaixo dos sprites; desenhadas
+  na camada da água, então a terra as cobre. A cor base do mar não muda.
+- **Mar excepcionalmente cristalino:** em cerca de **1 dia em 8** (12 %, a partir do dia 2) o mar
+  fica especial: o véu azul do raso afina (alpha da sombra de profundidade −30 %), os brilhos e as
+  cáusticas ficam mais presentes. Determinístico por dia (`crystalDay`/`crystalLook`), só com sol e
+  céu limpo, entra depois do amanhecer e sai antes do anoitecer; sem evento econômico nem pesca
+  diferente. O estado entra na chave da água (`ground-cache`), então só a água é repintada quando
+  ele muda.
+- **Reflexos:** nada de espelho. Props altos junto à margem deixam manchas muito suaves da própria
+  cor média (calculada uma vez por arte) na água logo à frente, balançando de leve; casas à beira
+  d'água deixam uma mancha escura curta, célula a célula onde há água. Lampião e fogueira refletem
+  como rastros curtos e quebrados só nas células de água vizinhas. O brilho de sol do dia é o glint
+  que já existia (mais forte no mar cristalino). Nada de luz de janela ou porta.
+- **Correnteza, espuma e obstáculos:** as ondas, folhas na correnteza e espuma da praia continuam;
+  a água que toca pedra, poste ou qualquer prop dentro dela ganha um arco de espuma suave onde se
+  encontram, e ondas baixas ficam um pouco mais densas e fortes com a ressaca.
+- **Ressaca marítima:** em chuva (fraca) e tempestade (cheia) a rebentação fica mais intensa:
+  espuma segmentada mais alta na areia, borrifos acima da crista e ondas mais fortes. Entra e sai
+  suave (a meta `surfTarget` é amaciada em ~2,5 s no emissor). Não muda colisão, maré, detritos nem
+  contagens da pesca.
+- **Bolhas e respingos:** grupos pequenos e esparsos de bolhas subindo e estourando em qualquer água;
+  os respingos de entrar/sair da água e a espuma da cascata seguem os de antes.
+- **Poças:** cada poça ganhou um brilho curto e discreto; o enchimento e a secagem não mudaram.
+- **Barco:** esteira em V e espuma atrás de embarcação **que realmente se move** (na ilha, os barcos
+  ficam parados, então a esteira fica dormente); some ~2 s depois de parar.
+- **Névoa localizada nos lagos:** em cerca de **1 manhã calma em 2** (45 %), só com céu limpo, os
+  lagos (`lago`/`lagoa`) ganham manchas esfumaçadas suaves sobre a superfície, que somem conforme a
+  manhã avança e se desfazem assim que o vento compartilhado passa de `liftWind` (0,35). Não sai em
+  oceanos, rios, chuva, tempestade ou interior.
+- **Lua cheia:** o brilho de luar nos rios e lagos que já existia continua, e a água costeira rasa
+  ganhou ondas luminosas suaves e esparsas com luar. Mesmo calendário de sempre; nada de mar
+  bioluminescente (esse segue no planejamento).
+- **Chuva de estrelas:** revisada — as ondulações coloridas continuam presas às células de água e o
+  vento novo não as desvia (só a inclinação da chuva e os elementos voadores seguem o vento).
+
 ## Vento compartilhado (aplicado)
 
 O céu também decide como o vento sopra: um único campo (`packages/core/wind.ts`, regras em

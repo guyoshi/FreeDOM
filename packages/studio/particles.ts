@@ -32,6 +32,10 @@ export type AirState={
   meteors?:boolean;
   /** Full-moon night: a moonlight shimmer on the rivers and lakes. */
   fullMoon?:boolean;
+  /** The sea's living look (docs/WEATHER.md, Fase C): crystal 0..1 (exceptionally clear sea), lakeMist
+   *  0..1 (morning mist on the lakes), surf 0..1 (storm surf, the target: it eases here). Absent: the sea
+   *  keeps exactly its old look. */
+  sea?:{crystal:number;lakeMist:number;surf:number};
   water?:{foam?:Strip;ripples?:Strip;spot?:Strip};
   /** Where the fish are today, and which of them have rings on the water, how strong (0 to 1). */ spots?:readonly {x:number;y:number}[];rippling?:readonly {x:number;y:number}[];spotRipples?:number;
   /** Sheet of an animal named in the settings. */ sheet?:(ref:string)=>Strip|undefined;
@@ -108,9 +112,26 @@ function coastOf(map:Scene){
   return cells;
 }
 const hash=(a:number,b:number,c=0)=>{const n=Math.sin(a*127.1+b*311.7+c*74.7)*43758.5453;return n-Math.floor(n);};
+/** Average colour of a sprite, for the soft reflection smudges on the water: computed once per image
+ *  and kept, so a reflection costs the same as any other speck. Tainted or empty art gives a calm green. */
+const tints=new WeakMap<object,string>();
+function averageColour(strip:Strip){
+  const held=tints.get(strip);if(held)return held;
+  let colour='#7c8f6b';
+  try{
+    const c=document.createElement('canvas');c.width=c.height=1;const g=c.getContext('2d');
+    if(g){g.drawImage(strip as CanvasImageSource,0,0,1,1);const d=g.getImageData(0,0,1,1).data,a=d[3]/255;
+      if(a>.02){const un=(v:number)=>Math.max(0,Math.min(255,Math.round(v/a)));colour='#'+[un(d[0]),un(d[1]),un(d[2])].map(v=>v.toString(16).padStart(2,'0')).join('');}}
+  }catch{/* tainted canvas: keep the neutral colour */}
+  tints.set(strip,colour);return colour;
+}
+type Wake={x:number;y:number;vx:number;vy:number;at:number;until:number};
 
 export function createParticles(){
   let clock=0,drips=0,wet=false,dry=3,fireflyLight=0;
+  /** Storm surf eases in and out over a couple of seconds; boats that move leave a short wake. */
+  let surfNow=0;
+  const wakes=new Map<number,Wake>();
   const wild=createWildlife();
   const farmArt=new Map<string,HTMLCanvasElement>();
   /** What may come out of what is felled, by what it gave. */
@@ -154,6 +175,7 @@ export function createParticles(){
       if(wet&&!raining)drips=clock+DRIP;
       wet=raining;dry=raining?0:dry+seconds;
       fireflyLight=fireflyGlowStep(fireflyLight,s.fireflies??s.dark,s.weather,dry,seconds);
+      const surfGoal=s.sea?.surf??0;surfNow+=Math.sign(surfGoal-surfNow)*Math.min(Math.abs(surfGoal-surfNow),Math.max(0,seconds)/2.5);
       const t=s.map.tileSize,{view}=s;
       // Positions are given in cells and handed to the pen in map pixels.
       const dot=(x:number,y:number,r:number,color:string,alpha:number)=>pen.dot(x*t,y*t,r*t,color,alpha);
@@ -162,7 +184,7 @@ export function createParticles(){
       // Zoomed far out there would be thousands of specks nobody can see.
       const few=!s.farmOnly&&view.w*view.h<=2200;
       const defs=new Map((s.project.packs??[]).flatMap(k=>k.props.map(d=>[k.id+':'+d.id,d] as const)));
-      if(few&&s.water)drawWater(pen,s,defs,clock,raining,s.meteors??false);
+      if(few&&s.water)drawWater(pen,s,defs,clock,raining,s.meteors??false,surfNow,wakes);
       if(few&&s.spotRipples)for(const p of s.rippling??[]){
         if(p.x<view.x-2||p.y<view.y-2||p.x>view.x+view.w+1||p.y>view.y+view.h+1)continue;
         // Three rings, one after the other, wide and flat as seen from above; each spot at its own beat.
@@ -520,6 +542,9 @@ export function createParticles(){
         const depth=Math.max(0,Math.min(1,(soak-hash(x,y,43)*.5)*2));if(!depth)continue;
         const size=t*(.55+hash(x,y,47)*.55)*(.5+depth*.5),cx=(x+.3+hash(y,x,5)*.4)*t,cy=(y+.3+hash(x,y,6)*.4)*t;
         lay(s.critters,'puddle:'+x+','+y,'puddle',cx,cy,size,size*.5,Math.min(1,depth*1.5)*(s.dark?.6:.9));
+        // A small sheen on the puddle itself: it catches the light, never a mirror of the whole scene.
+        const sheen=(clock*.5+hash(x,y,8))%1;
+        if(sheen<.5)pen.glow(cx,cy,size*.22,'#dff2ff',(1-sheen*2)*(s.dark?.18:.32)*depth);
         if(raining){const life=(clock*1.3+hash(x,y,7))%1;pen.ring(cx+(hash(Math.floor(clock*1.3+hash(x,y,7)),x)-.5)*size*.5,cy,size*.3*life,size*.14*life,'#e7f8ff',t*.02,1-life);}
       }
       // Dust kicked up on earth and sand, one puff every few steps.
@@ -544,33 +569,72 @@ export function createParticles(){
 
 const FRAMES=6;
 /** Foam where the sea meets sand and, now and then, a ring on open water. Nothing is kept: both follow the clock. */
-function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof propBounds>[0]>,clock:number,raining:boolean,meteors=false){
+function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof propBounds>[0]>,clock:number,raining:boolean,meteors=false,surf=0,wakes=new Map<number,Wake>()){
   const {map,view}=s,t=map.tileSize,materials=map.materials;if(!materials)return;
+  /** The sea's new dressing (docs/WEATHER.md, Fase C) only exists for a project that asked for it. */
+  const live=s.sea;
   const ready=(i?:Strip)=>i&&i.complete&&i.naturalWidth?i:undefined,foam=ready(s.water?.foam),ripples=ready(s.water?.ripples);
   const is=(x:number,y:number,name:string)=>x>=0&&y>=0&&x<map.width&&y<map.height&&!!materials[y*map.width+x]?.endsWith(name);
+  const wet=(x:number,y:number)=>is(x,y,':agua')||is(x,y,':rio')||is(x,y,':lago')||is(x,y,':lagoa');
   const x0=Math.max(0,Math.floor(view.x)-1),y0=Math.max(0,Math.floor(view.y)-1),x1=Math.min(map.width,Math.ceil(view.x+view.w)+1),y1=Math.min(map.height,Math.ceil(view.y+view.h)+1);
   const taken=new Set<number>(),take=(left:number,top:number,w:number,h:number)=>{for(let y=Math.floor(top);y<top+h;y++)for(let x=Math.floor(left);x<left+w;x++)taken.add(y*map.width+x);};
+  /** Tall props at the shore whose own colour will show, very softly, on the water right in front. */
+  const reflects:{x:number;y:number;w:number;colour:string}[]=[];
   for(const p of map.packProps??[]){
     if(p.x<x0-8||p.y<y0-8||p.x>x1+8||p.y>y1+8)continue;
     const def=defs.get(p.pack+':'+p.prop);if(!def)continue;
     const {left,top}=propBounds(def,p.x,p.y);take(left,top,def.w,def.h);
+    if(live&&def.h>=2&&!def.float){
+      let front=false;const row=Math.floor(top+def.h);
+      for(let x=Math.floor(left);x<left+def.w&&!front;x++)if(x>=0&&row>=0&&x<map.width&&row<map.height&&!taken.has(row*map.width+x)&&wet(x,row))front=true;
+      const art=front?s.sheet?.(p.pack+':'+p.prop):undefined;
+      if(front&&art?.complete&&art.naturalWidth)reflects.push({x:left+def.w/2,y:top+def.h,w:def.w,colour:averageColour(art)});
+    }
   }
   for(const b of s.afloat??[])take(b.x,b.y,b.w,b.h);
+  // Boats that really move leave a short V wake behind; a boat at rest has none.
+  if(live)(s.afloat??[]).forEach((b,i)=>{
+    const cx=b.x+b.w/2,cy=b.y+b.h/2,prev=wakes.get(i);let vx=0,vy=0,moving=false;
+    if(prev){const dt=Math.max(.016,clock-prev.at),dx=cx-prev.x,dy=cy-prev.y,d=Math.hypot(dx,dy);if(d>.001&&d<4){vx=dx/dt;vy=dy/dt;moving=true;}}
+    wakes.set(i,{x:cx,y:cy,vx,vy,at:clock,until:moving?clock+2.2:prev?.until??-1});
+  });
+  if(live)for(const w of wakes.values()){
+    const speed=Math.hypot(w.vx,w.vy);if(speed<.05||clock>w.until)continue;
+    const ux=w.vx/speed,uy=w.vy/speed,fade=Math.max(0,Math.min(1,(w.until-clock)/2.2));
+    for(let k=1;k<=3;k++){
+      const back=k*.55,bx=w.x-ux*back,by=w.y-uy*back,side=k*.24,rx=t*(.3-k*.05),ry=t*(.1-k*.02),a=.5*fade*(1-k*.22)*(s.dark?.5:.9),turn=Math.atan2(uy,ux);
+      pen.oval((bx-uy*side)*t,(by+ux*side)*t,rx,ry,turn,'#eef8ff',a);
+      pen.oval((bx+uy*side)*t,(by-ux*side)*t,rx,ry,turn,'#eef8ff',a);
+    }
+  }
   const flow=s.critters?currentOf(map):undefined;
-  const stamp=(strip:Strip,frame:number,x:number,y:number,turn:number)=>{
-    const size=strip.height;pen.image(strip as HTMLImageElement,[frame*size,0,size,size],x*t-t/2,y*t-t/2,t,t,s.dark?.4:.9,turn);
+  const stamp=(strip:Strip,frame:number,x:number,y:number,turn:number,alpha=s.dark?.4:.9)=>{
+    const size=strip.height;pen.image(strip as HTMLImageElement,[frame*size,0,size,size],x*t-t/2,y*t-t/2,t,t,alpha,turn);
   };
+  /* Light of a lamp or a fire on the water beside it: a short, broken, wavering streak, never a mirror.
+     Only where a water cell really sits next to the source. */
+  if(live)for(const gl of s.glows){
+    if(gl.x<x0-3||gl.y<y0-3||gl.x>x1+3||gl.y>y1+3)continue;
+    const gx=Math.floor(gl.x),gy=Math.floor(gl.y);
+    if(![[0,1],[1,0],[-1,0],[0,-1],[1,1],[-1,1]].some(([a,b])=>wet(gx+a,gy+b)))continue;
+    const ph=clock*1.4+gl.x*2.1+gl.y*1.3;
+    for(const [k,[dx,dy]] of [[0,1],[1,1],[-1,1],[0,2]].entries()){
+      const cx=gl.x+.5+dx*(.35+.12*Math.sin(ph+k)),cy=gl.y+.6+dy*(.45+.1*k);
+      if(!wet(Math.floor(cx),Math.floor(cy)))continue;
+      pen.glow(cx*t,cy*t,t*(.34+.1*Math.sin(ph*1.3+k)),gl.color,(s.dark?.34:.2)*(1-k*.18)*(.75+.25*Math.sin(ph+k*2)));
+    }
+  }
   // Without a foam picture, the sea still rolls in and out along the sand.
   if(!foam&&s.critters){
     const coast=coastOf(map);
     for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)for(const [n,c] of (coast.get(y*map.width+x)??[]).entries()){
       const roll=.5+.5*Math.sin(clock*1.4+(c.x+c.y)*.35),off=.24-roll*.22;
-      lay(s.critters,'surf:'+x+','+y+':'+n,'surf',(c.x+c.nx*off)*t,(c.y+c.ny*off)*t,c.length*t*1.3,t*.2,(.45+roll*.55)*(s.dark?.8:1),c.angle,3);
+      lay(s.critters,'surf:'+x+','+y+':'+n,'surf',(c.x+c.nx*off)*t,(c.y+c.ny*off)*t,c.length*t*1.3,t*.2,(.45+roll*.55)*(s.dark?.8:1)*(1+surf*.35),c.angle,3);
     }
   }
   for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
-    const sea=is(x,y,':agua');
-    if((!sea&&!is(x,y,':rio')&&!is(x,y,':lago')&&!is(x,y,':lagoa'))||taken.has(y*map.width+x)||map.overlays?.[y*map.width+x])continue;
+    const sea=is(x,y,':agua'),lake=!sea&&(is(x,y,':lago')||is(x,y,':lagoa'));
+    if((!sea&&!is(x,y,':rio')&&!lake)||taken.has(y*map.width+x)||map.overlays?.[y*map.width+x])continue;
     let shore=false;
     if(sea&&foam)for(const [dx,dy,turn] of [[0,-1,0],[0,1,Math.PI],[-1,0,-Math.PI/2],[1,0,Math.PI/2]] as const){
       if(!is(x+dx,y+dy,':areia'))continue;
@@ -578,15 +642,25 @@ function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof 
       // The wave rolls along the coast, so neighbours are a little out of step.
       const frame=Math.floor(clock*4+(x+y)*.7)%FRAMES;
       stamp(foam,frame,x+.5+dx*.4,y+.5+dy*.4,turn);
+      // Storm surf (docs/WEATHER.md): broken, heavier foam further up the sand and spray off the crest.
+      if(surf>.04){
+        const seg=hash(x,y,Math.floor(clock*2.4)+7);
+        if(seg<.3+surf*.5){
+          const heavy=Math.floor(clock*6+(x+y)*.9)%FRAMES;
+          stamp(foam,heavy,x+.5+dx*.74,y+.5+dy*.74,turn,Math.min(.85,.45+.45*seg)*surf*(s.dark?.5:1));
+          for(let i=0;i<2;i++){const life=(clock*1.5+hash(x,y,i+91))%1;
+            pen.dot((x+.5+dx*(.3+life*.42)+(hash(i,x,y)-.5)*.32)*t,(y+.5+dy*(.3+life*.42)-life*.36*hash(i,y,x))*t,t*(.03+.02*(1-life)),'#f4fbff',(1-life)*.85*surf*(s.dark?.6:1));}
+        }
+      }
     }
-    // Low waves come and go: rocking on the sea, running with the current on the river.
-    if(!shore&&!ripples&&s.critters&&hash(x,y,5)<.2){
+    // Low waves come and go: rocking on the sea, running with the current on the river. Rougher in a storm.
+    if(!shore&&!ripples&&s.critters&&hash(x,y,5)<.2+.22*surf){
       const h=hash(x,y),span=2.6+h*2,life=(clock/span+h*7)%1,swell=Math.sin(life*Math.PI);
       let to=-1;
       if(!sea&&flow){let at=y*map.width+x;for(let i=0;i<6&&flow[at]!>=0&&materials[at]?.endsWith(':rio');i++)to=at=flow[at]!;}
       const dx=to<0?1:(to%map.width)-x,dy=to<0?0:Math.floor(to/map.width)-y,far=Math.hypot(dx,dy)||1,fx=dx/far,fy=dy/far;
       const move=(life-.5)*(sea?.35:.9);
-      lay(s.critters,'wave:'+x+','+y,'surf',(x+.5+fx*move)*t,(y+.3+hash(y,x)*.4+fy*move)*t,t*(.45+swell*.35),t*.14,swell*(s.dark?.45:.65),to<0?0:Math.atan2(fy,fx),1);
+      lay(s.critters,'wave:'+x+','+y,'surf',(x+.5+fx*move)*t,(y+.3+hash(y,x)*.4+fy*move)*t,t*(.45+swell*(.35+surf*.2)),t*.14,swell*(s.dark?.45:.65)*(1+surf*.45),to<0?0:Math.atan2(fy,fx),1);
     }
     // Leaves on the river ride the current down to the sea.
     if(!sea&&flow&&s.critters&&hash(x,y,23)<.075){
@@ -599,13 +673,39 @@ function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof 
       const beat=Math.floor(clock*6+hash(x,y)*24)%24;
       if(beat<FRAMES)stamp(ripples,beat,x+.5,y+.5,0);
     }
-    // Full moon: rivers and lakes shimmer with moonlight, drifting like a reflection.
-    if(s.fullMoon&&s.dark&&(is(x,y,':rio')||is(x,y,':lago')||is(x,y,':lagoa'))&&hash(x,y,31)<.4){
+    // Water touching a rock, a post or any prop standing in it: a soft foam arc where they meet.
+    if(live&&!shore&&s.critters&&hash(x,y,81)<.6){
+      const touch=taken.has(y*map.width+x+1)||taken.has(y*map.width+x-1)||taken.has((y+1)*map.width+x)||taken.has((y-1)*map.width+x);
+      if(touch){
+        const beat=.5+.5*Math.sin(clock*1.6+(x+y)*.5);
+        pen.ring((x+.5)*t,(y+.5)*t,t*(.3+.06*beat),t*(.17+.04*beat),'#e9f6ff',t*.03,(.16+.12*beat)*(s.dark?.45:.8)*(1+surf*.45));
+      }
+    }
+    // Sparse bubbles rising and popping in the water.
+    if(live&&!shore&&hash(x,y,71)<.03){
+      const turn=clock*.7+hash(x,y,73)*4,round=Math.floor(turn),life=turn-round;
+      if(life<.8){
+        const bx=x+.3+hash(round,x,y)*.4,by=y+.5+hash(round,y,x)*.3;
+        for(let i=0;i<3;i++){const r=.026+.012*Math.sin(life*9+i);
+          pen.ring((bx+Math.sin(life*7+i*2)*.05)*t,(by-life*.13-hash(i,round,x)*.05)*t,t*r,t*r,'#eaf7ff',t*.02,(1-life/.8)*.75*(s.dark?.5:.9));}
+      }
+    }
+    // Morning mist on the lakes (docs/WEATHER.md): soft smoky patches over the surface, fading with the morning and the wind.
+    if(lake&&live&&live.lakeMist>.01&&hash(x,y,61)<.5){
+      const ph=clock*.22+hash(x,y,63)*6.28,w=s.wind?.(x,y),push=w?w.x*w.speed*.7*Math.sin(clock*.18+hash(x,y,65)*3):0;
+      const cx=(x+.5+Math.sin(ph)*.22+push)*t,cy=(y+.5+Math.cos(ph*.7)*.16)*t;
+      pen.glow(cx,cy,t*(.62+.22*Math.sin(ph*1.3)),'#eef4f8',live.lakeMist*(.12+.06*Math.sin(ph*.9)));
+    }
+    // Full moon: rivers and lakes shimmer with moonlight, drifting like a reflection; near the shore a soft luminous wave joins in.
+    const moonLake=is(x,y,':rio')||is(x,y,':lago')||is(x,y,':lagoa');
+    const moonCoast=live&&s.fullMoon&&s.dark&&sea&&!shore&&hash(x,y,33)<.14&&([[1,0],[-1,0],[0,1],[0,-1]] as const).some(([a,b])=>is(x+a,y+b,':areia')||is(x+2*a,y+2*b,':areia'));
+    if(s.fullMoon&&s.dark&&(moonCoast||moonLake&&hash(x,y,31)<.4)){
       const ph=clock*.55+hash(x,y,37)*6.3,sway=Math.sin(ph)*.18;
       const cx=(x+.5+sway)*t,cy=(y+.5+Math.sin(ph*.7)*.1)*t;
-      pen.glow(cx,cy,t*(.5+.14*Math.sin(ph)),'#bcd6ff',.15+.07*Math.sin(ph*1.3));
+      pen.glow(cx,cy,t*(.5+.14*Math.sin(ph)),'#bcd6ff',moonCoast?.1+.05*Math.sin(ph*1.3):.15+.07*Math.sin(ph*1.3));
       const gl=(clock*1.1+hash(x,y,41))%1;
       if(gl<.5)pen.glow(cx+t*(hash(x,y,43)-.5)*.5,cy-t*.1,t*(.14+.1*gl),'#eaf3ff',(1-gl*2)*.5);
+      if(moonCoast)pen.ring(cx,cy,t*(.34+.09*Math.sin(ph)),t*(.11+.04*Math.sin(ph*.8)),'#cfe2ff',t*.035,.15+.08*Math.sin(ph*1.1));
     }
     // Rain rings the water; on a quiet day a fish stirs it now and then.
     const often=raining?.3:.012;
@@ -625,6 +725,17 @@ function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof 
         pen.ring(cx,cy,r,r*.45,c,t*.028,(1-life)*.9);
         pen.glow(cx,cy,t*(.18+life*.22),c,(1-life)*.4);
       }
+    }
+  }
+  /* Very soft reflections of the tall things at the shore: smudges of their own colour on the water
+     right in front of them, swaying a little. Never mirror images, never over land. */
+  for(const r of live?reflects:[]){
+    if(r.x<view.x-3||r.y<view.y-3||r.x>view.x+view.w+3||r.y>view.y+view.h+3)continue;
+    const ph=clock*.5+r.x*1.7+r.y*.9;
+    for(let k=0;k<3;k++){
+      const cy=r.y+(.55+k*.62)*.9,cx=r.x+Math.sin(ph*.8+k)*.12;
+      if(!wet(Math.round(cx),Math.round(cy)))break;
+      pen.oval(cx*t,cy*t,t*Math.min(1.5,r.w*.42)*(1-k*.18),t*(.22-k*.05),0,r.colour,(s.dark?.5:.3)*(1-k*.3)*(.75+.25*Math.sin(ph+k)));
     }
   }
 }

@@ -26,6 +26,14 @@ export function waterGlint(x:number,y:number,phase:number):number{
  const n=fbm(x*.55+drift,y*.55-drift*.6);
  return n<.72?0:Math.min(1,(n-.72)/.28);
 }
+/** How much a shallow water cell catches the light as a caustic at a phase (0..7 of the
+ *  water beat). Sparse soft patches that drift slowly, so a sunlit bottom shimmers in
+ *  broken shapes instead of a flat pattern. Most cells stay 0. */
+export function waterCaustic(x:number,y:number,phase:number):number{
+ const drift=phase*.45;
+ const n=fbm(x*.8+drift,y*.8+drift*.35+3.7);
+ return n<.62?0:Math.min(1,(n-.62)/.3);
+}
 /** Weak heat displacement for a point, -1..1, rising with time. The shader
  *  mirrors this shape; strength stays the caller's, capped in lightGrade. */
 export function heatNoise(x:number,y:number,time:number):number{
