@@ -110,6 +110,7 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
   const sources=new Map((project.packs??[]).flatMap(p=>p.materials.map(m=>[p.id+':'+m.id,p.images.find(i=>i.id===m.image)?.src] as const)));
   const depth=depthOf(project,s);
   const frames=new Map((project.packs??[]).flatMap(p=>p.materials.filter(m=>m.frames>1&&m.fps>0).map(m=>[p.id+':'+m.id,Math.floor(now/1000*m.fps)%m.frames] as const)));
+  const worldPaint=new Set((project.packs??[]).flatMap(p=>p.materials.filter(m=>m.pebbles||m.cracks||m.spread).map(m=>p.id+':'+m.id)));
   const k=paintScale;
   return (cx:number,cy:number,allowPaint=()=>true)=>{
     const left=Math.max(0,cx*CHUNK-MARGIN),top=Math.max(0,cy*CHUNK-MARGIN),right=Math.min(s.width,(cx+1)*CHUNK+MARGIN),bottom=Math.min(s.height,(cy+1)*CHUNK+MARGIN);
@@ -156,8 +157,12 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
     /* A short double hash of the crop, not the crop itself: joining ~2,000 refs into
        a slot string for every piece on every frame was pure allocation. The water beat is
        not in the slot: it changes only the water layer of the same piece. */
-    const ready=[...new Set([...materials??[],...overlays??[]])].sort().map(ref=>{const src=sources.get(ref);return src&&imageOf(src)?'1':'0';}).join('');
-    const slot=[s.id,level,k,w,h,left-cx*CHUNK,top-cy*CHUNK,width,height,landMoves,tide,groundLook,ready,hidden.join(),
+    const refs=[...new Set([...materials??[],...overlays??[]])].sort();
+    const ready=refs.map(ref=>{const src=sources.get(ref);return src&&imageOf(src)?'1':'0';}).join('');
+    // Swatch phase, water glints and ground dressing depend on world coordinates.
+    // Only position-independent pictures (e.g. plain grass) may share a cache slot.
+    const position=wet||refs.some(ref=>worldPaint.has(ref))?place:'';
+    const slot=[s.id,position,level,k,w,h,left-cx*CHUNK,top-cy*CHUNK,width,height,landMoves,tide,groundLook,ready,hidden.join(),
       cropHash(deep),cropHash(materials),cropHash(overlays),
       curves.length?JSON.stringify(curves):'',paths.length?JSON.stringify(paths):''].join(';');
     let entry=cache.get(slot);const painted=!entry;
@@ -207,6 +212,7 @@ function dropOldLevels(shown:readonly {slot:string;place:string}[]){
   const onScreen=new Map<string,string>();
   for(const piece of shown)onScreen.set(piece.place,piece.slot);
   for(const [slot,entry] of cache){
+    if(lastShown.has(slot))continue; // a shared picture may still be visible at another place
     const keep=onScreen.get(entry.place);
     if(keep===undefined||keep===slot)continue;
     cache.delete(slot);held-=entry.bytes;perf.groundEvicted++;

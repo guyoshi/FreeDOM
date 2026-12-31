@@ -425,10 +425,11 @@ Sempre em cima do vento compartilhado (docs/WIND.md); nada aqui cria item, recur
   (0..1, rachaduras por célula). Testes em `tests/ground.test.ts`. `Game.dryDays()` devolve os dias
   inteiros sem chuva anteriores a hoje (usa `weatherAt` e `seasonOf`; determinístico, nada salvo).
 - **Desenho:** `runtime-phaser/pack-ground.ts`: `feather()` ganhou escala por material (`blend`,
-  mais passos na mesma curva); depois das formas do terreno entram o véu escuro e macio de chão
-  molhado (máscara por célula só na terra, recortada para não tocar a água), as pedrinhas (até três
-  por célula, sombra e brilho, mesma semente sempre) e as rachaduras de calor (traços curtos e
-  quebrados conforme a força da seca). `runtime-phaser/ground-cache.ts` põe o estado do chão
+  mais passos na mesma curva); a umidade escurece a **própria textura de cada material**
+  (`wetGroundBrightness`, swatch em cache), mantendo a forma orgânica e os pixels originais.
+  Não há véu de umidade por célula. Depois das formas entram as pedrinhas (até três por célula,
+  sombra e brilho) e as rachaduras de calor (traços curtos e quebrados conforme a força da seca),
+  ambas determinadas pelas coordenadas do mundo, não pelo recorte. `runtime-phaser/ground-cache.ts` põe o estado do chão
   arredondado (4 degraus de umidade, 3 de rachadura) na chave do pedaço, então o chão repinta só
   poucas vezes enquanto seca. `studio/sim-view.ts` calcula o estado por quadro: úmido enquanto
   chove e secando em `drySeconds` reais depois; rachaduras só com onda de calor e `from` dias secos
@@ -453,6 +454,18 @@ Sempre em cima do vento compartilhado (docs/WIND.md); nada aqui cria item, recur
   Chromium sem janela: título nítido de ponta a ponta, sem faixa borrada nem corte reto; ~27–45 ms
   por pedaço em renderização por software (a emenda longa fazia de 6 a 11 vezes mais traços por
   nível de terreno).
+
+- **Regressão adicional confirmada (31/12/2026):** mesmo após corrigir o aro e o LOD, o chão
+  molhado apresentava blocos retos de 16 células e manchas quadradas na praia. A máscara de
+  umidade preenchia células inteiras, era ampliada com filtro linear e reiniciava o seno em
+  coordenadas locais de cada pedaço. Reprodução em Chromium com o recorte real do título e
+  umidade máxima: exatamente os cortes e o aspecto borrado relatados. A correção remove a máscara
+  de umidade e usa um swatch escurecido por material (brilho entre 0,64 e 1, em degraus de 1%).
+  Mantém as curvas, a areia molhada de maré e o LOD. O cache distingue a origem dos pedaços com
+  água, texturas extensas ou decoração espacial; não descarta uma textura compartilhada ainda
+  visível. Captura isolada antes/depois no mesmo recorte, com chuva máxima, sem os retângulos
+  depois da alteração; 14 testes focados de terreno e LOD passaram. Ainda conferir o menu completo
+  e a partida no hardware do criador. Não foi feita alteração de PNG, mapa ou save.
 
 ## Efeitos das ações: o que cai (Fase F — aplicado)
 

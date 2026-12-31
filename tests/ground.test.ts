@@ -1,6 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {wetGroundLevel,dryDaysBefore,crackLevel,setGroundLook,groundLookNow} from '../packages/core/ground.ts';
+import {wetGroundLevel,dryDaysBefore,crackLevel,setGroundLook,groundLookNow,wetGroundBrightness} from '../packages/core/ground.ts';
+import {readFileSync} from 'node:fs';
+
+test('damp swatches preserve dry pixels and fade smoothly without a colour veil',()=>{
+  assert.equal(wetGroundBrightness(0,1),1);
+  assert.equal(wetGroundBrightness(1),1);
+  assert.equal(wetGroundBrightness(1,0),1);
+  assert.equal(wetGroundBrightness(1,.5),.82);
+  assert.equal(wetGroundBrightness(1,2),.64);
+  const steps=[0,.25,.5,.75,1].map(w=>wetGroundBrightness(w,.5));
+  assert.ok(steps.every((v,i)=>!i||v<steps[i-1]!));
+});
+
+test('terrain wetness is applied to the organic material swatch, not a resampled cell mask',()=>{
+  const painter=readFileSync(new URL('../packages/runtime-phaser/pack-ground.ts',import.meta.url),'utf8');
+  assert.match(painter,/wetGroundBrightness\(look\.wet,found\.material\.wet\)/);
+  assert.match(painter,/fill=patternOf\(ref,g,true\)/);
+  assert.doesNotMatch(painter,/Math\.sin\(x\*1\.7\+y\*2\.3/);
+  assert.match(painter,/cellHash\(x\+worldX,y\+worldY,n\)/);
+  const cache=readFileSync(new URL('../packages/runtime-phaser/ground-cache.ts',import.meta.url),'utf8');
+  assert.match(cache,/position=wet\|\|refs\.some\(ref=>worldPaint\.has\(ref\)\)\?place:''/);
+  assert.match(cache,/if\(lastShown\.has\(slot\)\)continue/);
+});
 
 test('wet ground: soaked while it rains, drying out over the configured seconds',()=>{
   const rules={wet:{strength:1,drySeconds:120}};
