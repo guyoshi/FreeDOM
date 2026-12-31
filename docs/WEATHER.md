@@ -344,11 +344,32 @@ Sempre em cima do vento compartilhado (docs/WIND.md); nada aqui cria item, recur
 - **Revisado e já existia:** pólen (camada GPU e à mão), esporos só perto de cogumelos configurados,
   vagalumes só em noite fechada de céu limpo (chuva apaga), brasas e fumaça de fogueira acesa,
   empurrão de grama/arbusto por quem passa, balanço de árvores no vento do céu.
-- **Ainda não feito nesta fase:** os **dois campos decorativos cortáveis** (a ilha já tem 98 flores
-  decorativas espalhadas em pequenos canteiros vindos de outra entrega, mas nenhuma é cortável; o
-  corte com foice sem recompensa e com persistência precisa de um tipo de corte decorativo no
-  motor, que não existe hoje), fumaça de chaminé (falta estado real de cozinha acesa por casa),
-  tremor de galho no pouso de ave (não há evento de pouso no bicho decorativo).
+- **Limpeza de área com flores decorativas (Fase D, 2ª parte):** `economy.groundClearing` ganhou
+  `props` (refs `pacote:prop` ou `pacote:*`, ex.: `flores-de-corativas:*`). `clearingCells` oferece
+  também as células com esses props de cenário (só se a célula estiver livre para além deles, fora
+  de caminho, curva, água e névoa), e o mesmo marcador `mato-cortado` + ação `rocar` os remove.
+  O corte fica em `GameSave.clearedProps` (por mapa, índice da célula) e `uncovered()` tira esses
+  props do mapa mostrado; **não** vira `cleared` (grama alta). Regras de trabalho são as que a ilha
+  já tinha (nada novo de drop/EXP). O limite de flores continua contando as flores de cenário
+  cortadas (`used('flowers')` soma `clearedProps`), então limpar não abre vaga para plantar mais.
+  A ação na área aparece como **ícone da foice** (`look('rocar')` → `tool:'foice'`), com o rótulo
+  só como dica e o contador em selo; agora chama-se "Limpar área" e cobre grama alta e flores.
+- **Fumaça de chaminé (Fase D, 2ª parte):** `core/houses.ts` exporta `fireplaces(house)` (peças
+  `lareira*` da mobília) e `CHIMNEY_MOUTH` (boca da chaminé em células: extra `chamine` em
+  122,2/48×72 px da arte de 192 px). `studio/sim-view.ts` só manda boca de chaminé quando a noite
+  está acesa (`lampLevel` > 0,35), a casa tem o extra `chamine` e alguma lareira dentro; a camada
+  de ar (`AirState.chimneys`) desenha uma fumaça fina, curta e translúcida que sobe e segue o vento
+  compartilhado. A lareira do morador acende sozinha à noite (regra só de apresentação).
+- **Pouso de ave e tremor de galho (Fase D, 2ª parte):** `Critter` (wildlife.ts) ganhou `landed`
+  (segundos desde que pousou) e `branch` (célula da árvore onde pousou, para o pássaro). O
+  passarinho agora dá pulinhos no galho e a gaivota bica a areia de vez em quando, em vez de ficar
+  parada. `particles.ts` dispara `branchTap` uma vez por pouso (mapa pequeno `perchNudge`, nunca
+  salvo, teto de 160 chaves) e `canvas.ts` soma `branchTremor` (oscilação que decai em ~0,7 s) ao
+  balanço daquela árvore. `studio/branch-taps.ts` guarda só os últimos toques (teto 96, limpa
+  sozinho).
+- **Ainda não feito nesta fase:** frutos caindo com folhas ao colher e animação de queda do ninho
+  (entram na Fase F, efeitos das ações) e o resto da Fase E (terreno, terra, pantanal, areia,
+  rochas, umidade visual).
 
 ## Vento compartilhado (aplicado)
 

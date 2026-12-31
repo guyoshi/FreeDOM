@@ -11,6 +11,7 @@ import {hasNest,isAnthill,isBig,natureNames} from '../core/nature.ts';
 import {puddleCell,METEOR_COLORS} from '../core/weather.ts';
 import type {WindSample} from '../core/wind.ts';
 import {beamSweep} from '../core/lighting.ts';
+import {branchTap} from './branch-taps.ts';
 import type {Project,Scene} from '../core/model.ts';
 import type {WorldItem} from '../runtime-phaser/world-items.ts';
 import type {AmbientSpeck,Pen} from '../runtime-phaser/pen.ts';
