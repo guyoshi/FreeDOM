@@ -130,6 +130,8 @@ test('the title paints at the window pixels, not scale 1 stretched',()=>{
   assert.equal(titleRenderScale(view,48,3840,2160,2),2,'capped on a huge monitor');
   assert.equal(titleRenderScale(view,48,3840,2160,2,true),1.25,'light quality caps lower');
   assert.equal(titleRenderScale(view,48,0,0,1),1,'no window yet, no guess');
+  assert.equal(titleRenderScale(view,48,1874,930,1.1,false,true),1,'pixel art uses integer native canvas coordinates');
+  assert.equal(titleRenderScale(view,48,3840,2160,2,true,true),1,'pixel art stays native at high DPR');
   const title=readFileSync(new URL('../packages/studio/title-screen.ts',import.meta.url),'utf8');
   assert.match(title,/plan\.view\.scale=titleRenderScale/,'the studio applies it every frame');
 });

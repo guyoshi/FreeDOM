@@ -109,7 +109,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     if(rule)glows??=createGlows(scene!);
     glows?.set(image,rule);
   };
-  let sharp=1,still=false,resting=false,displayScale=1;
+  let sharp=1,still=false,resting=false;
   /** Cloud shadows drifting over the land: one soft tiled mask over the whole map, multiplied over the
    *  ground and the scenery alike. Positioned in the world, so panning never drags the pattern along. */
   let clouds:Phaser.GameObjects.TileSprite|undefined,cloudLook=0,cloudMap=0,cloudDriftX=0,cloudDriftY=0,cloudAir={x:1,y:0,speed:0};
@@ -136,14 +136,12 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     cloudDriftX+=cloudAir.x*move;cloudDriftY+=cloudAir.y*move;
     clouds.tilePositionX=cloudDriftX/CLOUD_SCALE;clouds.tilePositionY=cloudDriftY/CLOUD_SCALE;
   };
-  const sheets=new Map<HTMLImageElement|HTMLCanvasElement,{key:string;w:number;h:number;version:string|number|undefined;users:Set<string>;keep:boolean;ground?:boolean;ratio?:number;sampling?:WorldItem['sampling'];filter?:number}>();
-  /* Ground sampling follows the relation between painted and shown pixels:
-     a near piece painted at 1.5x and shown at 1.17x reduces linearly (crisp
-     edges, no shimmer); shown larger than painted, pixel art goes NEAREST
-     instead of washing out. Far LOD and the 1px/cell layer stay smooth. */
-  const applyGroundFilter=(t:{key:string;ground?:boolean;ratio?:number;sampling?:WorldItem['sampling'];filter?:number})=>{
+  const sheets=new Map<HTMLImageElement|HTMLCanvasElement,{key:string;w:number;h:number;version:string|number|undefined;users:Set<string>;keep:boolean;ground?:boolean;sampling?:WorldItem['sampling'];filter?:number}>();
+  /* Near pixel art uses NEAREST consistently, including fractional zoom.
+     Far LOD and the 1px/cell fallback stay smooth. */
+  const applyGroundFilter=(t:{key:string;ground?:boolean;sampling?:WorldItem['sampling'];filter?:number})=>{
     if(!scene||!t.ground)return;
-    const want=pixelArt&&t.sampling!=='smooth'&&displayScale>(t.ratio??1)
+    const want=pixelArt&&t.sampling!=='smooth'
       ?Phaser.Textures.FilterMode.NEAREST:Phaser.Textures.FilterMode.LINEAR;
     if(t.filter!==want){t.filter=want;scene.textures.get(t.key).setFilter(want);}
   };
@@ -153,7 +151,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     if(!t){t={key:'thing-'+(++count),w:source.width,h:source.height,version:item.version,users:new Set(),keep:!!item.keep};scene!.textures.addImage(t.key,source as HTMLImageElement);
       sheets.set(source,t);}
     else if(t.version!==item.version){t.version=item.version;scene!.textures.get(t.key).source[0].update();t.filter=undefined;}
-    if(item.band==='ground'){t.ground=true;t.ratio=item.w?source.width/item.w:1;t.sampling=item.sampling;applyGroundFilter(t);}
+    if(item.band==='ground'){t.ground=true;t.sampling=item.sampling;applyGroundFilter(t);}
     t.users.add(group);return t.key;
   };
   const frameOf=(sheet:Phaser.Textures.Texture,crop:readonly [number,number,number,number])=>{
@@ -562,7 +560,6 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       if(game.scale.width!==w||game.scale.height!==h)game.scale.resize(w,h);
       const zoom=box.width/(mapTiles*tileSize),camera=scene.cameras.main;
       camera.setViewport(0,0,w,h).setZoom(zoom*ratio).setScroll(-box.left/zoom,-box.top/zoom);
-      displayScale=zoom*ratio;for(const t of sheets.values())applyGroundFilter(t);
       const fine=Math.min(4,Math.max(1,Math.ceil(zoom*ratio*2)/2));
       if(fine!==sharp){sharp=fine;for(const s of signs.values())for(const o of s.box.list)if(o instanceof Phaser.GameObjects.Text)o.setResolution(fine);}
     },

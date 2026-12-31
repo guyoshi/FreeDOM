@@ -169,10 +169,8 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
     if(!entry&&!allowPaint())return undefined;
     // One id for every piece: the path composer keeps a single working picture, not one per place.
     const piece={...s,id:s.id+'#piece',width,height,materials,overlays,curves,paths};
-    /* O pedaço nasce no tamanho em que vai aparecer: LOD na vista
-       distante e escala da tela (1, 1,5 ou 2) de perto. Contexto
-       escalado, desenho em pixels do mapa; perto, ele reduz na tela em
-       vez de um tile de 48px ser esticado para 56-64px e embaçar. */
+    /* Pedaço nativo (1×) de perto em pixel art; LOD na vista distante.
+       Outros projetos podem pintar acima da resolução nativa. */
     const blank=()=>{
       const canvas=document.createElement('canvas');
       canvas.width=Math.max(1,Math.ceil(w*t*k));canvas.height=Math.max(1,Math.ceil(h*t*k));
@@ -246,7 +244,7 @@ function* covering(s:Scene,view:{x:number;y:number;w:number;h:number}){
 export function groundView(project:Project,s:Scene,imageOf:Source,now:number,hidden:readonly string[],view:View){
   draws++;noteMap(s.id);
   const level=lodForScale(view.scale,currentLod);currentLod=level;
-  const paintScale=groundPaintScale(view.scale,level);
+  const paintScale=groundPaintScale(view.scale,level,project.settings?.pixelArt!==false);
   const piece=pieces(project,s,imageOf,now,hidden,level,paintScale);
   const shown:{layer:HTMLCanvasElement;water?:HTMLCanvasElement;serial:number;waterSerial:number;x:number;y:number;w:number;h:number;slot:string;place:string}[]=[];
   const started=performance.now();let paintedNew=0,wanted=0;
@@ -264,7 +262,7 @@ export function groundView(project:Project,s:Scene,imageOf:Source,now:number,hid
   return {pieces:shown,level,scale:paintScale,far:pending,
     sign:level+':'+shown.map(p=>p.serial+'.'+p.waterSerial+'@'+p.x+','+p.y).join()+(pending?'|far':''),
     paint:(g:CanvasRenderingContext2D)=>{
-      const smoothing=g.imageSmoothingEnabled;g.imageSmoothingEnabled=level>0||paintScale>view.scale;
+      const smoothing=g.imageSmoothingEnabled;g.imageSmoothingEnabled=level>0||(project.settings?.pixelArt===false&&paintScale>view.scale);
       for(const p of shown){if(p.water)g.drawImage(p.water,p.x,p.y,p.w,p.h);g.drawImage(p.layer,p.x,p.y,p.w,p.h);}
       g.imageSmoothingEnabled=smoothing;
     }};
@@ -276,7 +274,7 @@ export function groundView(project:Project,s:Scene,imageOf:Source,now:number,hid
 export function warmGround(project:Project,s:Scene,imageOf:Source,now:number,hidden:readonly string[],view:View,dir={x:0,y:0},sliceMs=SLICE_MS){
   noteMap(s.id);
   const level=lodForScale(view.scale,currentLod);currentLod=level;
-  const paintScale=groundPaintScale(view.scale,level);
+  const paintScale=groundPaintScale(view.scale,level,project.settings?.pixelArt!==false);
   const piece=pieces(project,s,imageOf,now,hidden,level,paintScale);
   const ring=[...covering(s,{x:view.x-CHUNK/2,y:view.y-CHUNK/2,w:view.w+CHUNK,h:view.h+CHUNK})]
     .map(([cx,cy])=>({cx,cy}));

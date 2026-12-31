@@ -50,6 +50,10 @@ test('vista próxima pinta na escala da tela, não estica tile de 48px',()=>{
   assert.equal(groundPaintScale(.6,1),.5);
   assert.equal(groundPaintScale(.21,2),.25);
   assert.equal(groundPaintScale(.1,3),.125);
+  // Pixel art stays native at any close zoom/DPR; distant LOD is unchanged.
+  for(const scale of [.8,1,1.17,1.35,1.5,2,4])assert.equal(groundPaintScale(scale,0,true),1);
+  assert.equal(groundPaintScale(.6,1,true),.5);
+  assert.equal(groundPaintScale(.21,2,true),.25);
 });
 
 test('bytes do pedaço: terra+água, CPU+cópia GPU, máscaras só CPU',()=>{

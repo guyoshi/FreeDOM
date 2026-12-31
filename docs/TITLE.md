@@ -148,12 +148,11 @@ do Phaser (`rest` no `map-stage`): ele acorda na escolha. O diorama pinta a
 reduzido, segura uma imagem só. Medido em cena sintética do tamanho da ilha
 (192×192, 5.000 props, 600 objetos): ~92 ms → ~15 ms por quadro na VM de
 teste, sem mudar o visual. O chão segue o LOD de vista distante da
-OT-03 (`docs/PERFORMANCE.md`): recorte do título pintado nos pixels reais
-da janela (`titleRenderScale`, teto 2×; qualidade leve 1,25×) e pedaços de
-chão pintados na escala da tela (`groundPaintScale`, 1,5× no recorte de
-30 células em 1920px) — canvas em escala 1 esticado pelo CSS e tile de
-48px esticado para 64px deixavam o chão embaçado com os sprites nítidos,
-ilha inteira em miniatura em 1/4 (~34 MB de CPU calculados, contra o
+OT-03 (`docs/PERFORMANCE.md`): projetos pixel art compõem título e pedaços
+de chão na resolução nativa (1×), em coordenadas inteiras, e ampliam a
+imagem inteira por CSS pixelado, evitando emendas e filtragem dupla. Os
+projetos sem pixel art podem usar `titleRenderScale` (teto 2×; qualidade
+leve 1,25×). Ilha inteira em miniatura em 1/4 (~34 MB de CPU calculados, contra o
 pico de 513 MB medido antes), aquecimento só do recorte e da primeira
 vista, em fatias de tempo.
 

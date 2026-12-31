@@ -23,14 +23,11 @@ export function lodForScale(scale:number,previous?:LodLevel):LodLevel{
   if(level<previous&&s<=EDGE[level]!*1.18)return previous;
   return level;
 }
-/** Escala em que o pedaço nasce. Vista distante usa o LOD; vista próxima
- *  acompanha os pixels reais da tela, quantizada em 1, 1,5 ou 2. Sem isto,
- *  um tile de 48px era pintado em 48px e esticado para os 56px do zoom
- *  normal (64px no título): sprites nítidos, chão/praia embaçados. Pintar
- *  um degrau acima e reduzir na tela mantém borda, espuma e areia molhada
- *  na resolução em que aparecem, sem repintar a cada pixel de zoom. */
-export function groundPaintScale(scale:number,level:LodLevel):number{
-  if(level>0)return LOD_SCALES[level];
+/** Native pixels for pixel art: avoid resampling textures and repainting
+ *  up to four times as many pixels. Non-pixel-art games may supersample
+ *  near the camera. Distant views still use their quantized LOD. */
+export function groundPaintScale(scale:number,level:LodLevel,pixelArt=false):number{
+  if(level>0||pixelArt)return LOD_SCALES[level];
   const s=Number.isFinite(scale)&&scale>0?scale:1;
   return Math.max(1,Math.min(2,Math.ceil(s*2)/2));
 }

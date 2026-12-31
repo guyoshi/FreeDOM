@@ -55,15 +55,15 @@ export function titleSky(seconds:number){
 const shuffle=<T,>(list:T[],rand:()=>number)=>{const out=[...list];
   for(let i=out.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[out[i],out[j]]=[out[j],out[i]];}return out;};
 
-/** Render scale for the title canvas: enough pixels for the window it
- *  covers (device pixels included), capped at 2 so a huge monitor does not
- *  repaint the diorama at poster size. Scale 1 stretched by CSS was the
- *  blurry title ground: the crop is 30x17 cells, so on a 1920 screen each
- *  48px tile was stretched to 64px after painting. Quantised so a window
- *  drag does not reallocate the canvas every pixel. */
+/** Render scale for the title canvas. Pixel art stays native to avoid
+ *  filtering and fractional chunk joins. Other projects may use the
+ *  window's real pixels (device pixels included), quantized and capped
+ *  at 2 to avoid reallocating on each pixel of a window drag. */
 export function titleRenderScale(view:{w:number;h:number},tileSize:number,
-  rootWidth:number,rootHeight:number,devicePixelRatio=1,light=false){
-  if(!(rootWidth>0&&rootHeight>0&&tileSize>0))return 1;
+  rootWidth:number,rootHeight:number,devicePixelRatio=1,light=false,pixelArt=false){
+  // Native integer canvas coordinates keep independently painted pieces
+  // flush against one another, even on a fractional device pixel ratio.
+  if(pixelArt||!(rootWidth>0&&rootHeight>0&&tileSize>0))return 1;
   const cover=Math.max(rootWidth/(view.w*tileSize),rootHeight/(view.h*tileSize));
   const wanted=cover*Math.max(1,devicePixelRatio||1);
   return Math.max(1,Math.min(light?1.25:2,Math.ceil(wanted*20)/20));
@@ -138,9 +138,7 @@ export function titlePlan(project:Project,rand:()=>number=Math.random):TitlePlan
     for(let y=0;y<=scene.height-hh;y++)for(let x=0;x<=scene.width-w;x++){
       const s=score(x,y);if(s>best){best=s;vx=x;vy=y;}}
   }
-  /* Born at scale 1; the studio raises it to the window's real pixels
-     (titleRenderScale) so the ground is painted at screen size, not
-     stretched to it afterwards. */
+  /* Born at native scale 1; the studio only raises it for non-pixel-art games. */
   const view={x:vx,y:vy,w,h:hh,scale:1};
   const blocked=new Set(scene.blocked.map(p=>p.x+','+p.y));
   const solid=new Set<string>();
