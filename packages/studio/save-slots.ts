@@ -138,10 +138,10 @@ export class SaveSlots{
     const envelope:Envelope={v:1,name:this.islandName(island),day:card.day,hour:card.hour,
       residents:card.residents,playMs:card.playMs,savedAt,game};
     await this.store.put(this.key(island,kind),JSON.stringify(envelope),{json:true});
-    if(card.thumb)await this.store.put(this.thumbKey(island,kind),card.thumb);
+    if(card.thumb){try{await this.store.put(this.thumbKey(island,kind),card.thumb);}catch{/* thumbnail is optional */}}
     this.meta.lastIsland=island;this.meta.lastSlot=kind;this.meta.lastAt=savedAt;
     this.meta.playMs[island]=Math.max(this.meta.playMs[island]??0,card.playMs);
-    await this.writeMeta();
+    try{await this.writeMeta();}catch{/* slot is already committed and discoverable */}
     const meta:SlotMeta={island,kind,name:envelope.name,day:card.day,hour:card.hour,
       residents:card.residents,playMs:card.playMs,savedAt,thumb:card.thumb
         ??this.cache.get(this.key(island,kind))?.thumb};
@@ -186,6 +186,9 @@ export class AutosaveScheduler{
   private consistent:()=>boolean;
   private now:()=>number;
   private dirty=false;
+  private revision=0;
+  private retryAt=0;
+  private disposed=false;
   private pending=false;
   private activeMs=0;
   private lastSaveAt=0;
@@ -200,11 +203,11 @@ export class AutosaveScheduler{
   get hasUnsavedChanges(){return this.dirty;}
   /** Something changed in the partida. Buying or collecting marks the
    *  change too — it just never triggers a save by itself. */
-  markDirty(){this.dirty=true;}
+  markDirty(){this.dirty=true;this.revision++;}
   /** A table event happened (or a non-event: buy/collect, ignored). */
   notify(reason:AutosaveReason|NoAutosaveReason){
     if(!REASONS.has(reason))return;
-    this.dirty=true;this.pending=true;this.schedule();
+    this.markDirty();this.pending=true;this.schedule();
   }
   /** Active play time passing: five minutes of it asks for a save. */
   tick(activeMs:number){
@@ -215,9 +218,9 @@ export class AutosaveScheduler{
   }
   /** The moment became consistent again (dialogue/cutscene ended): a
    *  waiting autosave may go now. */
-  momentConsistent(){if(this.pending&&this.timer===undefined)this.schedule();}
+  momentConsistent(){if(this.pending&&this.timer===undefined&&this.now()>=this.retryAt)this.schedule();}
   private schedule(){
-    if(this.saving)return;
+    if(this.saving||this.disposed||this.now()<this.retryAt)return;
     /* Debounce: each new event pushes the save a little, so important
        events arriving close together share a single writing. */
     if(this.timer!==undefined)clearTimeout(this.timer);
@@ -227,27 +230,27 @@ export class AutosaveScheduler{
    *  consistent. Returns whether a save actually happened. */
   async flush():Promise<boolean>{
     if(this.timer!==undefined){clearTimeout(this.timer);this.timer=undefined;}
-    if(this.saving||!this.pending)return false;
+    if(this.saving||this.disposed||!this.pending||this.now()<this.retryAt)return false;
     if(!this.dirty){this.pending=false;return false;}
     if(!this.consistent())return false; /* waits: momentConsistent retries */
-    this.saving=true;this.pending=false;let ok=false;
+    this.saving=true;this.pending=false;let ok=false;const revision=this.revision;
     this.onState?.('saving');
     try{
       ok=await this.save();
       this.lastSaveAt=this.now();
-      if(ok){this.dirty=false;this.onState?.('saved');}
-      else{this.pending=true;this.onState?.('error');}
+      if(ok){if(this.revision===revision)this.dirty=false;this.retryAt=0;if(!this.disposed)this.onState?.('saved');}
+      else{this.pending=true;this.retryAt=this.now()+30_000;if(!this.disposed)this.onState?.('error');}
       return ok;
     }catch{
-      this.pending=true;this.onState?.('error');return false;
+      this.pending=true;this.retryAt=this.now()+30_000;if(!this.disposed)this.onState?.('error');return false;
     }finally{
       this.saving=false;
       if(ok&&this.pending&&this.dirty)this.schedule(); /* an error waits for the next event */
     }
   }
   /** A manual save (or a load) settles the changes: nothing pending. */
-  settled(){this.dirty=false;this.pending=false;this.activeMs=0;this.lastSaveAt=this.now();}
-  dispose(){if(this.timer!==undefined)clearTimeout(this.timer);this.timer=undefined;}
+  settled(){this.revision++;this.dirty=false;this.pending=false;this.activeMs=0;this.retryAt=0;this.lastSaveAt=this.now();}
+  dispose(){this.disposed=true;if(this.timer!==undefined)clearTimeout(this.timer);this.timer=undefined;}
 }
 
 /** "Dia 12 · 16:40" for cards and the title subtitle. */

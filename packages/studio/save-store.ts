@@ -117,14 +117,14 @@ export function indexedDbAdapter(factory:IDBFactory|undefined=
       const run=<T>(mode:IDBTransactionMode,work:(store:IDBObjectStore)=>IDBRequest<T>[]):Promise<T[]>=>
         new Promise((done,fail)=>{
           const tx=db.transaction(DB_STORE,mode),store=tx.objectStore(DB_STORE);
-          const results:T[]=[];let left=0;
+          const results:T[]=[];
+          // A successful request can still be rolled back before commit.
+          tx.oncomplete=()=>done(results);
           tx.onerror=()=>fail(tx.error??Error('IndexedDB falhou.'));
           tx.onabort=()=>fail(tx.error??Error('IndexedDB interrompido.'));
           const requests=work(store);
-          if(!requests.length){done(results);return;}
-          left=requests.length;
           requests.forEach((req,at)=>{
-            req.onsuccess=()=>{results[at]=req.result;if(--left===0)done(results);};
+            req.onsuccess=()=>{results[at]=req.result;};
             req.onerror=()=>fail(req.error??Error('IndexedDB falhou.'));
           });
         });
@@ -141,7 +141,8 @@ export function indexedDbAdapter(factory:IDBFactory|undefined=
 export async function openSaveStore(storage?:SyncStorage):Promise<SaveStore>{
   try{return new SaveStore(await indexedDbAdapter());}
   catch{
-    const fallback=storage??(typeof localStorage!=='undefined'?localStorage:undefined);
+    let fallback=storage;
+    if(!fallback)try{fallback=typeof localStorage!=='undefined'?localStorage:undefined;}catch{/* storage getter may be denied */}
     return new SaveStore(fallback?localStorageAdapter(fallback):memoryAdapter());
   }
 }

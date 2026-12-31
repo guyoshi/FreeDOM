@@ -123,24 +123,28 @@ let saveToast:ReturnType<typeof mountSaveToast>|undefined;
 let autosave:AutosaveScheduler|undefined;
 const ensureSlots=()=>{
   if(slotsCache?.base===SAVE)return slotsCache;
+  const base=SAVE;
   const ready=(async()=>{
     let slots:SaveSlots;
     try{
-      slots=new SaveSlots(await openSaveStore(localStorage),SAVE);
-      await slots.open(localStorage);
+      let storage:Storage|undefined;
+      try{storage=localStorage;}catch{/* browser denies localStorage */}
+      slots=new SaveSlots(await openSaveStore(storage),base);
+      if(slots.kind==='memory')throw Error('Armazenamento indisponível.');
+      await slots.open(storage);
     }catch{
       /* IndexedDB and localStorage both refused: the game still plays and
          saves for the session, it just cannot keep them. */
-      slots=new SaveSlots(new SaveStore(memoryAdapter()),SAVE);
+      slots=new SaveSlots(new SaveStore(memoryAdapter()),base);
       await slots.open();
     }
-    activeIsland=slots.lastIsland;basePlayMs=slots.playMs(activeIsland);
+    if(SAVE===base){activeIsland=slots.lastIsland;basePlayMs=slots.playMs(activeIsland);}
     return slots;
   })();
   /* The placeholder is replaced by the opened slots; readers always await
      `ready`, so nobody sees the empty one. */
-  slotsCache={base:SAVE,slots:undefined as unknown as SaveSlots,ready};
-  void ready.then(slots=>{if(slotsCache?.base===SAVE)slotsCache.slots=slots;});
+  slotsCache={base,slots:undefined as unknown as SaveSlots,ready};
+  void ready.then(slots=>{if(slotsCache?.base===base)slotsCache.slots=slots;});
   return slotsCache;
 };
 export const whenBooted=()=>bootDone??Promise.resolve();
@@ -149,7 +153,7 @@ export function setPaused(value:boolean){timePaused=value;paused=timePaused||men
 export function stopSimulation(){saveScreen?.dispose();saveScreen=undefined;saveToast?.dispose();saveToast=undefined;autosave?.dispose();autosave=undefined;titleScreen?.dispose();titleScreen=undefined;titleShowing=false;bootToken++;booting=false;bootScreen?.hide(true);bootScreen=undefined;stopIntroRain?.(true);stopIntroRain=undefined;listeners?.abort();listeners=undefined;clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;stopStorm?.();stopStorm=undefined;applyPause=undefined;hud?.dispose();hud=undefined;stopMusic();}
 export function simView(app:App):Node[]{
   stopSimulation();
-  if(app.player)SAVE='freedom:play:'+history.current.project.id;
+  SAVE=app.player?'freedom:play:'+history.current.project.id:'freedom:studio:game:v1';
   const doc=history.current,signature=JSON.stringify([doc.project,doc.rules]);
   setMediaGame(doc.project.id);
   const visits=createVisitScene();
@@ -204,43 +208,74 @@ export function simView(app:App):Node[]{
   let saveParent:HTMLElement|undefined;
   const residentCount=()=>game!.characters()
     .filter(c=>!c.hidden&&(game!.observer||c.id!==game!.playerId)).length;
+  const thumbnail=()=>Promise.race([captureThumb().catch(()=>undefined),new Promise<undefined>(done=>setTimeout(done,750))]);
   const currentCard=async():Promise<CurrentIsland&{thumb?:string}>=>{
     const slots=await slotsReady;
     return {island:activeIsland,name:slots.islandName(activeIsland),day:game!.day,
       hour:game!.hour,residents:residentCount(),playMs:basePlayMs+activePlayMs,
-      thumb:await captureThumb().catch(()=>undefined)};
+      thumb:await thumbnail()};
   };
+  let writing:Promise<boolean>|undefined,loading=false,opening=false;
   const writeSlot=async(kind:SlotKind,manual:boolean):Promise<boolean>=>{
-    if(titleShowing||!game)return false;
-    try{
-      const slots=await slotsReady,card=await currentCard();
-      await slots.write(activeIsland,kind,game.save(eventRunner().snapshot()),card,{manual});
-      activePlayMs=Math.max(0,basePlayMs+activePlayMs-card.playMs);
-      basePlayMs=card.playMs;
-      return true;
-    }catch(e){app.message(e);return false;}
+    // A load waits for the previous write; a manual save waits for autosave.
+    if(writing)await writing;
+    if(titleShowing||!game||loading||token!==bootToken)return false;
+    const g=game,island=activeIsland;
+    const task=(async()=>{
+      try{
+        const slots=await slotsReady;
+        if(slots.kind==='memory')throw Error('Não foi possível acessar o armazenamento do navegador.');
+        if(token!==bootToken||game!==g)return false;
+        const card={day:g.day,hour:g.hour,residents:residentCount(),playMs:basePlayMs+activePlayMs};
+        const snapshot=g.save(eventRunner().snapshot());
+        const thumb=await thumbnail();
+        await slots.write(island,kind,snapshot,{...card,thumb},{manual});
+        if(token===bootToken&&game===g){
+          activePlayMs=Math.max(0,basePlayMs+activePlayMs-card.playMs);
+          basePlayMs=card.playMs;
+        }
+        return true;
+      }catch(e){if(token===bootToken)app.message(e);return false;}
+    })();
+    writing=task;
+    try{return await task;}finally{if(writing===task)writing=undefined;}
   };
   /* The autosave table: five active minutes, new day, night skipped, new
      resident, region/island unlocked, travel, important milestone —
      never a buy or a collect, never mid-dialogue/cutscene, only with
      changes, near events coalesced (save-slots.ts). */
   const consistentMoment=()=>!titleShowing&&!booting&&!intro&&!eventRunning()
-    &&!visits.show&&!fogScene&&!document.querySelector('dialog[open]');
+    &&!visits.show&&!fogScene&&!skipping&&!menuPaused&&!saveScreen&&!loading&&!opening&&!document.querySelector('dialog[open]');
   autosave=new AutosaveScheduler(()=>writeSlot('auto',false),consistentMoment);
   autosave.onState=state=>saveToast?.show(state);
   const scheduler=autosave;
   const loadSlot=async(island:number,kind:SlotKind)=>{
-    const slots=await slotsReady,raw=await slots.read(island,kind);
-    if(!raw)throw Error('Nenhum save.');
-    const saved=JSON.parse(raw) as GameSave;
-    activeIsland=island;
-    basePlayMs=slots.islands()[island].slots.find(s=>s?.kind===kind)?.playMs??slots.playMs(island);
-    activePlayMs=0;
-    game=new Game(doc.project,doc.rules,saved);restoreEventState(saved.events);
-    intro=undefined;visits.reset();skipTitle=true;bootAgain=true;
-    scheduler.settled();
-    await slots.markPlayed(island,kind);
-    app.render();app.message('Partida carregada.');
+    if(loading)return;
+    loading=true;
+    try{
+      if(writing)await writing;
+      const slots=await slotsReady,raw=await slots.read(island,kind);
+      if(!raw)throw Error('Nenhum save.');
+      const saved=JSON.parse(raw) as GameSave;
+      // Construct and validate before replacing the game or dismissing the title.
+      const next=new Game(doc.project,doc.rules,saved);
+      if(token!==bootToken)return;
+      try{await slots.markPlayed(island,kind);}catch(e){app.message(e);}
+      if(token!==bootToken)return;
+      saveScreen?.dispose();saveScreen=undefined;
+      if(titleUp){await titleScreen?.leave();if(token!==bootToken)return;}
+      activeIsland=island;
+      basePlayMs=slots.islands()[island].slots.find(s=>s?.kind===kind)?.playMs??slots.playMs(island);
+      activePlayMs=0;
+      game=next;restoreEventState(saved.events);selected=next.playerId;target='';
+      intro=undefined;visits.reset();skipTitle=true;bootAgain=true;
+      // Neither the title nor the pause menu is part of the persisted game.
+      titleUp=false;titleShowing=false;titleScreen=undefined;
+      menuPaused=false;timePaused=false;paused=false;
+      scheduler.settled();
+      app.render();app.message('Partida carregada.');
+    }catch(e){app.message(e);}
+    finally{loading=false;}
   };
   const loopRef:{start?:()=>void;openPause?:()=>void}={};
   const closeSaveScreen=(back:'pause'|'game'|'title')=>{
@@ -251,26 +286,27 @@ export function simView(app:App):Node[]{
   };
   const startWithLoadingRef:{current?:()=>Promise<void>}={};
   const openSaveScreen=async(mode:'load'|'save',back:'pause'|'game'|'title')=>{
-    if(!saveParent)return;
+    if(!saveParent||opening||loading)return;
+    opening=true;
+    if(back!=='title'){menuPaused=true;paused=true;loopRef.start?.();}
+    try{
     const slots=await slotsReady;
+    if(token!==bootToken)return;
     saveScreen?.dispose();
     const current=mode==='save'?await currentCard():undefined;
+    if(token!==bootToken)return;
     saveScreen=mountSaveScreen(saveParent,{slots,mode,current,
       inGame:back!=='title',hasUnsavedChanges:()=>scheduler.hasUnsavedChanges,
-      onLoad:(island,kind)=>{
-        if(back==='title'){saveScreen?.dispose();saveScreen=undefined;
-          void titleScreen!.leave().then(async()=>{
-            titleUp=false;titleShowing=false;titleScreen=undefined;
-            try{await loadSlot(island,kind);}catch(e){app.message(e);}});return;}
-        saveScreen?.dispose();saveScreen=undefined;
-        void loadSlot(island,kind).catch(e=>app.message(e));},
+      onLoad:(island,kind)=>{void loadSlot(island,kind);},
       onSaveManual:async kind=>{
         const ok=await writeSlot(kind,true);
         if(ok){scheduler.settled();saveToast?.show('manual');}
         else saveToast?.show('error');
         return ok;},
       onNewIsland:island=>{void newIsland(island,back);},
-      onClose:()=>closeSaveScreen(back)});
+      onClose:()=>{if(!loading&&!writing)closeSaveScreen(back);}});
+    }catch(e){app.message(e);closeSaveScreen(back);}
+    finally{opening=false;}
   };
   const newIsland=async(island:number,back:'pause'|'game'|'title')=>{
     const slots=await slotsReady;
@@ -802,6 +838,7 @@ export function simView(app:App):Node[]{
   };
   const update=()=>{
     const g=game!,state=g.sim.state();draw();
+    if(!titleShowing&&!booting)scheduler.markDirty();
     // The level is for whoever builds the game: this panel is hidden in Play.
     const xp=g.experience(),level=xp?['Nível '+xp.level+' · '+Math.floor(xp.xp)+(xp.next?' / '+xp.next:'')+' XP (interno)']:[];
     logList.replaceChildren(...[...level,...log.slice(-6).reverse()].map(l=>h('li',{},l)));
@@ -839,11 +876,7 @@ export function simView(app:App):Node[]{
       effects.cutscene(false);
       if(eventCam){eventCam=undefined;camFollow='';const view=seeing(),g=game;if(g&&view&&cam.placed){const people=g.characters().filter(c=>!c.hidden),at=g.observer&&people.length?{x:people.reduce((n,c)=>n+c.x,0)/people.length,y:people.reduce((n,c)=>n+c.y,0)/people.length}:g.position;cam.tzoom=TILE.start;camLook(cam,view,g.map,at.x+.5,at.y+.5);}}
     }
-    if(saveRequested){saveRequested=false;
-      saveToast?.show('saving');
-      void writeSlot('auto',false).then(ok=>{
-        if(ok)scheduler.settled();
-        saveToast?.show(ok?'saved':'error');});}
+    if(saveRequested){saveRequested=false;scheduler.notify('milestone');}
     if(canvas.isConnected)update();
   };
   /** A resident just got a house: close the window and play their short celebration, with the cutscene's tune. */
@@ -1238,7 +1271,7 @@ export function simView(app:App):Node[]{
   const controls=controlsOf(doc.project);
   const directions=['up','down','left','right'];
   input=new Input(controls,{ignore:'input,select,textarea',press:action=>{
-    if(titleUp||saveScreen)return;
+    if(titleUp||saveScreen||opening||loading)return;
     if(dialogInput(document.getElementById('dialogue') as HTMLDialogElement,action))return;
     if(hud?.takes(action))return;
     if(menu.open){if(action==='cancel'||action==='menu')menu.close();else dialogInput(menu,action);return;}
@@ -1885,9 +1918,7 @@ export function simView(app:App):Node[]{
         const slots=await slotsReady,last=slots.lastPlayed();
         if(!last){app.message(new Error('Nenhum save.'));return;}
         sfx('start');
-        await titleScreen!.leave();
-        titleUp=false;titleShowing=false;titleScreen=undefined;
-        try{await loadSlot(last.island,last.kind);}catch(e){app.message(e);enter();}
+        await loadSlot(last.island,last.kind);
       })();},
       onLoad:()=>{void openSaveScreen('load','title');},
       /* Novo jogo only ever takes a free island; with all three occupied
@@ -1910,6 +1941,7 @@ export function simView(app:App):Node[]{
        and Carregar light up with the last partida when they are ready. */
     void slotsReady.then(slots=>{
       const last=slots.lastPlayed();
+      if(token!==bootToken)return;
       titleScreen?.update({hasSave:slots.hasSave(),
         continueSub:last?last.name+' · '+dayHour(last.day,last.hour):undefined});
     });
