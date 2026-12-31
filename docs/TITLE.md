@@ -24,15 +24,17 @@ espuma, borda de areia desvanecendo, sombras do sol e brisa no barco e nas
 passeia pela grama da direita, longe do logo e do menu, para, encontra um
 vizinho e conversa de frente — um balão de cada vez, um depois do outro,
 no mesmo componente de balão do jogo (`createHeadLayer`), subindo
-desamassando e amassando ao sumir. São agentes próprios do diorama
+desamassando e amassando ao sumir, e com os mesmos sinais de uma conversa
+ambiente normal: os três pontinhos se formando ou um ícone do iconset da
+UI (conversa, coração, carinha), nunca glifo ou emoji próprio do título. São agentes próprios do diorama
 (`packages/core/title-screen.ts`): nunca salvam, envelhecem, recebem ordem
 nem mexem no jogo atrás.
 
 A ilhazinha vive um dia comprimido em ciclo de 96 segundos: dia claro, uma
 chuva curta com nuvens e anéis na água, **trinta segundos de entardecer**
-(que passa pelo mesmo pico vermelho vivo do jogo, com a ilha quase em
-silhueta contra a água, porque o título usa o mesmo `skyColor`/ambiente),
-noite limpa e amanhecer — a mesma noite do jogo: bem escura e só levemente
+(oito de dourado/laranja, catorze devagar pelo pico vermelho vivo — tempo
+de perceber os sprites quase pretos contra o chão vermelho — e oito de
+roxo fechando), noite limpa e amanhecer — a mesma noite do jogo: bem escura e só levemente
 azul. À noite as luminárias acendem com fade (arte acesa
 em crossfade e poça de luz crescendo junto). Os vagalumes verdes só saem
 depois que o entardecer termina e a noite fecha de verdade — nunca junto

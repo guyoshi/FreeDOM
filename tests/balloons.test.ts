@@ -34,12 +34,17 @@ test('every balloon rises uncrumpling and crumples away before it goes',()=>{
 
 test('the title chat uses the standard head layer, never a hand-drawn canvas balloon',()=>{
   const title=read('../packages/studio/title-screen.ts');
-  assert.match(title,/import \{createHeadLayer,type Head\} from '\.\.\/runtime-phaser\/head-layer\.ts'/,
+  assert.match(title,/import \{createHeadLayer,type Head,type HeadBubble\} from '\.\.\/runtime-phaser\/head-layer\.ts'/,
     'the same component the game puts over heads');
   assert.match(title,/heads\.update\(list,/,'fed every frame with the speaker position and content');
   assert.match(title,/Math\.max\(\.6,Math\.min\(rw\/1280,rh\/800\)\)\*playerPrefs\(\)\.uiScale\/100/,
     'at the game scale for the screen');
-  assert.match(title,/bubble:speaking\?\{icons:/,'one speaker at a time, the neighbour waits');
+  assert.match(title,/say==='dots'\?\{dots:true\}/,'title chat dots form like a normal ambient chat');
+  assert.match(title,/\{icons:\[\{icon:'',kit:say/,'other title signs are UI-kit icons, never glyphs');
+  const core=read('../packages/core/title-screen.ts');
+  assert.match(core,/const SAYS:TitleSay\[\]=\['dots','dots','chat','heart','happy','great','dots'\]/,
+    'the title only says what a normal conversation shows');
+  assert.doesNotMatch(core,/SAYS=\['…','♪','♥','!'/,'no private title glyphs left');
   assert.doesNotMatch(title,/squash|#fffdf4|chat\.from\)\/340|dying-260/,
     'no private balloon drawing or timing left in the title canvas');
   const css=read('../packages/studio/title.css');

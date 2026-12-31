@@ -3,7 +3,7 @@
  *  meeting and chatting. Nothing here touches the game behind it: the diorama
  *  has its own agents and never saves, orders or ages anyone. See docs/TITLE.md. */
 import type {Project} from '../core/model.ts';
-import {titlePlan,titleStep,titleSky} from '../core/title-screen.ts';
+import {titlePlan,titleStep,titleSky,type TitleSay} from '../core/title-screen.ts';
 import {LOADING_REVEAL_EVENT} from '../core/loading.ts';
 import {skyColor} from '../core/weather.ts';
 import {sunShadow,lampFlicker} from '../core/lighting.ts';
@@ -11,7 +11,7 @@ import {drawScene,type Actor} from './canvas.ts';
 import {h} from './dom.ts';
 import {playerPrefs,applyMenuQuality} from '../runtime-phaser/prefs.ts';
 import {createCursors} from '../runtime-phaser/cursors.ts';
-import {createHeadLayer,type Head} from '../runtime-phaser/head-layer.ts';
+import {createHeadLayer,type Head,type HeadBubble} from '../runtime-phaser/head-layer.ts';
 import {mediaUrl} from '../runtime-phaser/game-media.ts';
 import './title.css';
 
@@ -195,8 +195,14 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
         const chat=a.chat,speaking=chat&&chat.speaker===a.id&&now>=chat.from
           &&now<(chat.speaker===chat.a?chat.swap:chat.until)?chat:undefined;
         const feet=oy+(a.y-plan.view.y+.5)*t*k;
+        /* The same signs as a normal ambient chat in the game: the forming
+           dots, or a UI-kit icon — never a glyph or emoji of the title's own. */
+        const say:TitleSay|undefined=speaking
+          ?speaking.speaker===speaking.a?speaking.say:speaking.otherSay:undefined;
+        const bubble:HeadBubble|undefined=!say?undefined:say==='dots'?{dots:true}
+          :{icons:[{icon:'',kit:say,...say==='heart'?{kitColor:'#e7433a'}:{}}]};
         return {id:a.id,x:ox+(a.x-plan.view.x+.5)*t*k,feet,top:feet-(tallOf.get(a.id)??t*.6)*k,cell:t*k,
-          bubble:speaking?{icons:[{icon:speaking.speaker===speaking.a?speaking.say:speaking.otherSay}]}:undefined,gains:[]};
+          bubble,gains:[]};
       });
       heads.update(list,Math.max(.6,Math.min(rw/1280,rh/800))*playerPrefs().uiScale/100);
     }

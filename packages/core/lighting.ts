@@ -9,12 +9,15 @@ const wrap=(n:number,m:number)=>((n%m)+m)%m;
  * nearly a silhouette), then dark purple, then night. The red channel stays
  * high at the peak so water and wet sand burn red while green and blue fall
  * away; that contrast is what silhouettes residents, trees and houses. */
-const stops:[number,string][]=[[0,'#111826'],[5,'#1a2338'],[5.7,'#3d2b4f'],[6.3,'#e8482e'],[7,'#f2a56b'],[10,'#ffffff'],[15.5,'#ffffff'],[17.5,'#ffd9ae'],[18.4,'#ff9a52'],[19.15,'#f04428'],[19.8,'#9c3a54'],[20.4,'#372a4e'],[21,'#1d273d'],[24,'#111826']];
+/* The red peak is a plateau, not a point: it holds from about 18.9 to
+ * 19.55 (and mirrors at dawn), so the silhouettes stay up long enough to
+ * be noticed before the purple closes into night. */
+const stops:[number,string][]=[[0,'#111826'],[5,'#1a2338'],[5.55,'#3d2b4f'],[6,'#e8482e'],[6.45,'#f2603a'],[7,'#f2a56b'],[10,'#ffffff'],[15.5,'#ffffff'],[17.5,'#ffd9ae'],[18.35,'#ff9a52'],[18.9,'#f04428'],[19.55,'#d93a2c'],[20.15,'#9c3a54'],[20.75,'#372a4e'],[21.25,'#1d273d'],[24,'#111826']];
 /** When the sun comes up and goes down; without it, the classic 6h and 19h. */
 export type SunHours={dawn?:number;dusk?:number};
 export function daylight(hour:number,sun?:SunHours):string{
  const h=wrap(hour,24),d=sun?.dawn,k=sun?.dusk;
- const set:[number,string][]|undefined=d===undefined||k===undefined?undefined:[[0,'#111826'],[d-.75,'#1a2338'],[d-.3,'#3d2b4f'],[d+.3,'#e8482e'],[d+1,'#f2a56b'],[d+3,'#ffffff'],[k-3.5,'#ffffff'],[k-1.75,'#ffd9ae'],[k-.85,'#ff9a52'],[k-.1,'#f04428'],[k+.55,'#9c3a54'],[k+1.15,'#372a4e'],[k+1.75,'#1d273d'],[24,'#111826']];
+ const set:[number,string][]|undefined=d===undefined||k===undefined?undefined:[[0,'#111826'],[d-.75,'#1a2338'],[d-.45,'#3d2b4f'],[d,'#e8482e'],[d+.45,'#f2603a'],[d+1,'#f2a56b'],[d+3,'#ffffff'],[k-3.5,'#ffffff'],[k-1.75,'#ffd9ae'],[k-.9,'#ff9a52'],[k-.35,'#f04428'],[k+.3,'#d93a2c'],[k+.9,'#9c3a54'],[k+1.5,'#372a4e'],[k+2,'#1d273d'],[24,'#111826']];
  const list=set??stops;let i=0;while(i<list.length-2&&h>=list[i+1][0])i++;
  const [a,c1]=list[i],[b,c2]=list[i+1],f=(h-a)/(b-a);
  const channels=[1,3,5].map(k=>Math.round(parseInt(c1.slice(k,k+2),16)*(1-f)+parseInt(c2.slice(k,k+2),16)*f).toString(16).padStart(2,'0'));
@@ -36,13 +39,23 @@ export function duskSilhouette(ambient:string){
  const [r,g,b]=rgbOf(ambient);
  return clamp01((r-b-50)/120)*clamp01((210-g)/110);
 }
-/** Sprite tints at a silhouette strength: bodies fall to a warm near-black
- *  with a floor of colour left (contour and a hint of the sprite survive,
- *  so residents stay clickable and readable against red water and sand),
- *  while a tree canopy keeps a red rim of last light on top. */
+/** Sprite tints at a silhouette strength: what stands falls almost to
+ *  black — dark, but never crushed flat, so contour and a hint of the
+ *  sprite survive against the red ground (the ground itself only takes
+ *  the ambient, never this tint). A tree canopy keeps a dim red rim of
+ *  last light on top, still far darker than the water behind it. */
 export function duskTints(strength:number){
  const f=clamp01(strength),mix=(to:[number,number,number])=>to.map(v=>Math.round(255+(v-255)*f)) as [number,number,number];
- return {body:mix([104,66,64]),canopyTop:mix([255,150,96])};
+ return {body:mix([48,34,36]),canopyTop:mix([168,74,52])};
+}
+/** The same silhouette for the 2D canvas (the title diorama and editor
+ *  previews paint sprites there, with no Phaser tint): how far to dim a
+ *  standing sprite at this strength. The ambient multiply still lands on
+ *  top, so at the peak a lit part of a sprite reads near-black warm while
+ *  the ground beside it burns red. */
+export function duskSpriteShade(strength:number,canopy=false){
+ const f=clamp01(strength);
+ return {brightness:1-(canopy?.68:.8)*f,saturate:1-.35*f};
 }
 /** Where shadows fall: long to the west in the morning, short at noon, long to the east at the
  *  end of the day, and faint at night. `dx` from -1 to 1, `length` and `alpha` multiply the base shadow. */

@@ -3,8 +3,12 @@
 import type {Project,Scene} from './model.ts';
 import {fireflyLevel,lampLevel} from './lighting.ts';
 
+/** What a title neighbour "says": the same signs a normal ambient chat
+ *  shows — mostly the forming dots, sometimes a UI-kit icon. Never a glyph
+ *  or emoji of its own; the studio maps these names to the kit. */
+export type TitleSay='dots'|'chat'|'heart'|'happy'|'great';
 export type TitleChat={a:string;b:string;/** The only one whose balloon is up right now. */speaker:string;
-  say:string;otherSay:string;from:number;swap:number;until:number};
+  say:TitleSay;otherSay:TitleSay;from:number;swap:number;until:number};
 export type TitleAgent={id:string;name:string;x:number;y:number;tx:number;ty:number;
   facing:'down'|'up'|'left'|'right';moving:boolean;wait:number;chat?:TitleChat};
 export type TitlePlan={scene:Scene;view:{x:number;y:number;w:number;h:number;scale:number};
@@ -24,9 +28,17 @@ export function titleSky(seconds:number){
  let hour:number,rain=0;
  if(t<14)hour=mix(10.5,15,0,14);
  else if(t<32){hour=mix(15,16.5,14,32);rain=t<18?mix(0,1,14,18):t<28?1:mix(1,0,28,32);}
- else if(t<62)hour=mix(16.5,20.2,32,62);
+ /* Sunset keeps its thirty seconds, but spends them where they are seen:
+    eight seconds of gold and orange, fourteen slow seconds through the
+    red peak (the silhouettes hold long enough to notice), then eight
+    seconds of purple closing into night. Dawn lingers on its own red
+    the same way before the morning takes over. */
+ else if(t<40)hour=mix(16.5,18.55,32,40);
+ else if(t<54)hour=mix(18.55,19.5,40,54);
+ else if(t<62)hour=mix(19.5,20.2,54,62);
  else if(t<82)hour=mix(20.2,29,62,82)%24;
- else hour=mix(5,10.5,82,96);
+ else if(t<88)hour=mix(5,6.5,82,88);
+ else hour=mix(6.5,10.5,88,96);
  const lamp=lampLevel(hour),night=Math.max(0,Math.min(1,(lamp-.45)/.55));
  /* Fireflies do not follow the lamps into dusk: the shared gate only opens
     once the compressed sunset is over and the title is truly at night. */
@@ -194,7 +206,7 @@ export function titlePlan(project:Project,rand:()=>number=Math.random):TitlePlan
   return {scene:clone,view,agents,walkable,boat,fireflies,lamps};
 }
 
-const SAYS=['…','♪','♥','!','…'];
+const SAYS:TitleSay[]=['dots','dots','chat','heart','happy','great','dots'];
 /** One step of the diorama: stroll to a nearby spot, rest, sometimes meet a
  *  neighbour and chat face to face. Pure over the plan, so it can be tested. */
 export function titleStep(plan:TitlePlan,seconds:number,now:number,rand:()=>number=Math.random){

@@ -95,11 +95,16 @@ ganha um grade (`lightGrade` em `packages/core/lighting.ts`, aplicado em
 - **Pôr do sol vermelho**: o ambiente passa dourado → laranja → pico
   vermelho vivo (canal vermelho alto, verde e azul caindo: água, areia
   molhada e terreno queimam vermelhos, com um respiro aditivo vermelho no
-  mesmo caminho do brilho da lua) → roxo escuro → noite. No pico, moradores,
-  árvores, casas e props em pé caem quase em silhueta (`duskSilhouette`/
-  `duskTints` em `core/lighting.ts`, derivados da cor ambiente, então vale
-  igual no jogo, no título e com `dawn`/`dusk` do projeto), com piso de cor
-  pra contorno e leitura não sumirem e um filete vermelho no topo das copas.
+  mesmo caminho do brilho da lua) → roxo escuro → noite. O pico é um
+  platô (cerca de 18h54–19h33 no relógio padrão), segurado tempo bastante
+  pra perceber antes da noite. Nele, os **sprites** — moradores, árvores,
+  casas, barco e props em pé — caem quase pretos, escuros mas visíveis
+  (`duskSilhouette`/`duskTints` no Phaser e `duskSpriteShade` no canvas do
+  título, derivados da cor ambiente, então vale igual no jogo, no título e
+  com `dawn`/`dusk` do projeto). O **chão não** entra na silhueta: só toma
+  o ambiente vermelho, e é contra ele que as figuras se leem. Fogo, arte
+  acesa e lampeão na mão também ficam fora, como pontos de luz, e a copa
+  guarda um filete vermelho fosco no topo.
   O amanhecer espelha o entardecer. Luminárias e fogueira já destacam como
   pontos quentes no pico (`ambientDarkness` mede luminância, não só o canal
   vermelho), sem virar noite antes da hora. Qualidade leve desliga o grade

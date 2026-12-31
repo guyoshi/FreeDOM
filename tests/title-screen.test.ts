@@ -139,6 +139,9 @@ test('the cast strolls, meets and chats without leaving the little scene',()=>{
   }
   assert.ok(moved,'someone strolls');
   assert.ok(chatted,'someone stops to chat');
+  for(const a of plan.agents)if(a.chat)
+    for(const say of [a.chat.say,a.chat.otherSay])
+      assert.ok(['dots','chat','heart','happy','great'].includes(say),'normal chat sign: '+say);
 });
 
 test('settings.title is additive and can turn the screen off',()=>{
@@ -179,6 +182,14 @@ test('the title day is compressed: rain, thirty seconds of sunset, night, dawn',
  assert.ok(titleSky(22).rain>.9,'it rains on the title');
  assert.equal(titleSky(32).phase,'sunset');assert.equal(titleSky(61).phase,'sunset');
  assert.ok(titleSky(62).phase==='night','sunset takes thirty seconds, 32 to 62');
+ // The thirty seconds are spent where they are seen: gold, then a slow
+ // fourteen seconds through the red peak, then purple into night.
+ assert.ok(titleSky(40).hour>18.4&&titleSky(40).hour<18.7,'gold and orange first: '+titleSky(40).hour);
+ assert.ok(titleSky(44).hour>18.8&&titleSky(44).hour<19.3,'into the red peak: '+titleSky(44).hour);
+ assert.ok(titleSky(52).hour>19.3&&titleSky(52).hour<19.55,'still at the peak eight seconds later: '+titleSky(52).hour);
+ assert.equal(titleSky(54).hour,19.5,'the peak holds until 54s');
+ assert.ok(titleSky(58).hour>19.8&&titleSky(58).hour<19.95,'purple after the peak: '+titleSky(58).hour);
+ assert.equal(titleSky(62).hour,20.2,'night only closes after the purple');
  for(let t=0;t<62;t+=.5)assert.equal(titleSky(t).fireflies,0,'no fireflies before true night at '+t+'s');
  assert.equal(titleSky(62).fireflies,0,'fireflies only begin once the sunset has ended');
  assert.ok(titleSky(72).lamp>.95&&titleSky(72).fireflies>.8&&titleSky(72).rain===0,
