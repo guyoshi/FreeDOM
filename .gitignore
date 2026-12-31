@@ -15,6 +15,7 @@ __pycache__/
 
 .venv-benchmark/
 freedom-benchmark.json
+play-benchmark.json
 
 # Assets do autor (biblioteca por projeto). Fora do repositório público.
 library/
