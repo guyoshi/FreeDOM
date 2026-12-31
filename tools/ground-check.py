@@ -6,7 +6,7 @@ as duas formas no mesmo pedaço do mapa, em instantes diferentes (para pegar as 
 da água), e compara pixel a pixel. Também confere que, quando a água muda de fase, o cache
 pinta só a água e não a terra.
 
-    .venv-benchmark\\Scripts\\python.exe tools\\ground-check.py --project Projects/island-demo/island-demo.freedom.json
+    .venv-benchmark\\Scripts\\python.exe tools\\ground-check.py --project Projects/<jogo>/<jogo>.freedom.json
 """
 import argparse, json, subprocess, time, urllib.request
 from pathlib import Path

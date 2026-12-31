@@ -1,7 +1,7 @@
 /** Mede a simulação da ilha com mais moradores e bichos, sem tela: quanto custa cada turno e
  *  quanto trabalho o caminho dos moradores dá. Não muda o jogo: cria uma cópia em memória.
  *
- *    node tools/stress-sim.ts Projects/island-demo/island-demo.freedom.json [moradores=15] [bichos=30] [ticks=1200]
+ *    node tools/stress-sim.ts Projects/<jogo>/<jogo>.freedom.json [moradores=15] [bichos=30] [ticks=1200]
  */
 import {readFileSync} from 'node:fs';
 import {Game} from '../packages/core/game.ts';

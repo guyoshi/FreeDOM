@@ -8,7 +8,7 @@ if not exist .venv-benchmark\Scripts\python.exe python -m venv .venv-benchmark |
 .venv-benchmark\Scripts\python.exe -m pip install -q -r requirements-benchmark.txt || exit /b 1
 .venv-benchmark\Scripts\python.exe -m playwright install chromium || exit /b 1
 set PROJECT=%~1
-if "%PROJECT%"=="" set PROJECT=Projects/island-demo/island-demo.freedom.json
+if "%PROJECT%"=="" (echo Informe o projeto: tools\bat\medir-jogo.bat Projects\seu-jogo\seu-jogo.freedom.json& pause & exit /b 1)
 echo Medindo %PROJECT% no jogo real (uma janela abre e fecha sozinha)...
 .venv-benchmark\Scripts\python.exe tools\play-bench.py --project %PROJECT% --gpu --seconds 20 --out play-benchmark.json || (echo A medicao falhou.& pause & exit /b 1)
 echo Relatorio salvo em play-benchmark.json

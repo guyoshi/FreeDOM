@@ -308,18 +308,20 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
     }
     /* Fase E — o chão vivo: terra molhada depois da chuva, pedrinhas e rachaduras de seca.
        Só desenho, e só onde o material pede (wet, pebbles, cracks) e o estado partilhado diz
-       que há água ou seca; sem isso o resultado é exatamente o de antes. */
-    if(!hidden.includes('terreno')){
-      const look=groundLookNow();
+       que há água ou seca; sem isso o resultado é exatamente o de antes. O material de cada
+       célula é procurado uma vez só por pedaço, para o desenho não pesar no carregamento. */
+    const dressing=!hidden.includes('terreno')&&!!project.packs?.some(p=>p.materials.some(m=>m.wet||m.pebbles||m.cracks));
+    const look=dressing?groundLookNow():{wet:0,cracks:0};
+    const landCells=dressing?cells.flatMap(cell=>{const mat=matOf(cell.ref)?.material;return mat&&!mat.blocked&&(mat.wet||mat.pebbles||mat.cracks)?[{cell,mat}]:[];}):[];
+    if(landCells.length){
       // Chuva: véu escuro e macio sobre o solo e a grama, mais forte onde o material pede, sumindo ao secar.
       if(look.wet>0){
         const mask=scratchCanvas(11,W,H),pixels=mask.x.createImageData(W,H);
         const cover=scratchCanvas(13,W,H),coverPixels=cover.x.createImageData(W,H);
         let any=false;
-        for(let i=0;i<W*H;i++){
-          const ref=grid[i];if(!ref||isWater(ref))continue;
-          const mat=matOf(ref)?.material;if(!mat?.wet)continue;
-          coverPixels.data[i*4+3]=255;
+        for(const {cell,mat} of landCells){
+          if(!mat.wet)continue;
+          const i=cell.i;coverPixels.data[i*4+3]=255;
           const x=i%W,y=Math.floor(i/W);
           const alpha=Math.min(1,look.wet*mat.wet*(.78+.22*Math.sin(x*1.7+y*2.3+.6)));
           if(alpha>.02){any=true;pixels.data.set([26,33,36,Math.round(alpha*255)],i*4);}
@@ -333,29 +335,25 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
         }
       }
       // Pedrinhas: até três por célula, com sombrinha e brilho, sempre no mesmo lugar do mapa.
-      if(cells.some(c=>!isWater(c.ref)&&matOf(c.ref)?.material.pebbles)){
-        for(const cell of cells){
-          if(isWater(cell.ref))continue;
-          const chance=matOf(cell.ref)?.material.pebbles;if(!chance)continue;
-          const x=cell.i%W,y=Math.floor(cell.i/W);
-          for(let n=0;n<3;n++){
-            if(cellHash(x,y,n*3+1)>chance)continue;
-            const px=(x+.2+cellHash(x,y,n*3+2)*.6)*t,py=(y+.24+cellHash(x,y,n*3+3)*.52)*t;
-            const r=t*(.035+.045*cellHash(x,y,n*3+4));
-            g.save();
-            g.fillStyle='rgba(18,22,20,.32)';g.beginPath();g.ellipse(px+r*.35,py+r*.55,r*1.2,r*.55,0,0,Math.PI*2);g.fill();
-            g.fillStyle=cellHash(x,y,n*3+5)<.5?'#bdb6a5':'#a99f8b';g.beginPath();g.ellipse(px,py,r,r*.78,0,0,Math.PI*2);g.fill();
-            g.fillStyle='rgba(255,255,255,.3)';g.beginPath();g.ellipse(px-r*.26,py-r*.3,r*.42,r*.28,0,0,Math.PI*2);g.fill();
-            g.restore();
-          }
+      for(const {cell,mat} of landCells){
+        const chance=mat.pebbles;if(!chance)continue;
+        const x=cell.i%W,y=Math.floor(cell.i/W);
+        for(let n=0;n<3;n++){
+          if(cellHash(x,y,n*3+1)>chance)continue;
+          const px=(x+.2+cellHash(x,y,n*3+2)*.6)*t,py=(y+.24+cellHash(x,y,n*3+3)*.52)*t;
+          const r=t*(.035+.045*cellHash(x,y,n*3+4));
+          g.save();
+          g.fillStyle='rgba(18,22,20,.32)';g.beginPath();g.ellipse(px+r*.35,py+r*.55,r*1.2,r*.55,0,0,Math.PI*2);g.fill();
+          g.fillStyle=cellHash(x,y,n*3+5)<.5?'#bdb6a5':'#a99f8b';g.beginPath();g.ellipse(px,py,r,r*.78,0,0,Math.PI*2);g.fill();
+          g.fillStyle='rgba(255,255,255,.3)';g.beginPath();g.ellipse(px-r*.26,py-r*.3,r*.42,r*.28,0,0,Math.PI*2);g.fill();
+          g.restore();
         }
       }
       // Rachaduras de calor: traços curtos e quebrados na terra seca, conforme a força da seca.
-      if(look.cracks>0&&cells.some(c=>!isWater(c.ref)&&matOf(c.ref)?.material.cracks)){
+      if(look.cracks>0){
         g.save();g.lineCap='round';g.strokeStyle='#2b2218';
-        for(const cell of cells){
-          if(isWater(cell.ref))continue;
-          const chance=matOf(cell.ref)?.material.cracks;if(!chance)continue;
+        for(const {cell,mat} of landCells){
+          const chance=mat.cracks;if(!chance)continue;
           const x=cell.i%W,y=Math.floor(cell.i/W);
           if(cellHash(x,y,21)>chance*look.cracks)continue;
           const ang=cellHash(x,y,24)*Math.PI,len=t*(.24+.22*cellHash(x,y,25));

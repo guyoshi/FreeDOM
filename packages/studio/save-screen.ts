@@ -6,8 +6,7 @@
  *  trash action that deletes it after a confirmation naming what goes;
  *  mid-partida screens never offer it, so the partida in progress is
  *  untouchable. Confirmations and the autosave toast live here too, so
- *  title and pause share one screen. The mockup is
- *  Tidepaws-save-mockup.html; the rules are in docs/SAVE.md. */
+ *  title and pause share one screen. The rules are in docs/SAVE.md. */
 import {h} from './dom.ts';
 import {icon} from '../runtime-phaser/ui-kit.ts';
 import {applyMenuQuality} from '../runtime-phaser/prefs.ts';

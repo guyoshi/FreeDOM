@@ -66,8 +66,9 @@ const v=(id:string,rarity:FarmVariant['rarity'],body:string,secondary:string|nul
   pattern:FarmVariant['pattern']='none',patternColor:string|null=null):FarmVariant=>
   ({id,name:id.replaceAll('_',' '),rarity,pattern,colors:{body,secondary,accent:null,pattern:patternColor}});
 /** Six approved species; variants/palettes/patterns follow the art manifest
- * in ilha-jogo assets/animais/fazenda/manifest.json (version 1). Art refs and
- * products stay unset in the engine until a game links its pack/items. */
+ * of a game's farm pack, assets/animais/fazenda/manifest.json (version 1).
+ * Art refs and products stay unset in the engine until a game links its
+ * pack/items. */
 export const DEFAULT_FARM_SPECIES:FarmSpecies[]=[
  {id:'galinha',name:'Galinha',posture:'bird',behavior:'peck',size:1,radius:.18,speed:.55,range:5,swims:false,
   art:{frameWidth:48,frameHeight:48,anchor:{x:24,y:42},fps:6},patterns:{A:'pintas',B:'carijó (faixas)'},variants:[

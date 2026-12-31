@@ -2,7 +2,7 @@
 work counters of the engine (packages/core/perf.ts). Any .freedom.json can be measured, so the
 same tool serves every island.
 
-    .venv-benchmark\\Scripts\\python.exe tools\\play-bench.py --project Projects/island-demo/island-demo.freedom.json --gpu
+    .venv-benchmark\\Scripts\\python.exe tools\\play-bench.py --project Projects/<jogo>/<jogo>.freedom.json --gpu
 
 --gpu shows a real window with the real video card (the creator's screen); without it the
 browser runs hidden with software drawing, which is repeatable but says nothing about a GPU.

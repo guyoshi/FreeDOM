@@ -1,5 +1,5 @@
 /** Residents' houses: what can be chosen, what it costs and where things may go. Data and rules only, no DOM.
- * The rules live in Projects/island-demo/docs/CASAS.md. */
+ * Each game documents its own house rules (docs/CASAS.md in that game's folder). */
 import * as z from 'zod';
 import type {Point} from './model.ts';
 import {isHomeBin,binKey,homeBinContent} from './waste.ts';
