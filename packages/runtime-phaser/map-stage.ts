@@ -40,6 +40,9 @@ export type MapStage={
   fog(look:FogLook|undefined):void;
   /** Stops and resumes what the screen animates by itself. */
   freeze(still:boolean):void;
+  /** Sleeps the whole Phaser loop (nothing renders) or wakes it. For a screen
+   *  fully covered by something else, like the title over the waiting game. */
+  rest(on:boolean):void;
   /** Where effects draw: `air` over the night (fireflies, leaves), `fx` for what happens (loot, fishing, bolt). */
   pen(layer:'air'|'fx'):StagePen|undefined;
   /** A shower, with how strong it is now; without a state it is over. */
@@ -84,7 +87,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     if(rule)glows??=createGlows(scene!);
     glows?.set(image,rule);
   };
-  let sharp=1,still=false;
+  let sharp=1,still=false,resting=false;
   const sheets=new Map<HTMLImageElement|HTMLCanvasElement,{key:string;w:number;h:number;version:string|number|undefined;users:Set<string>;keep:boolean}>();
   const textureOf=(item:WorldItem,group:string)=>{
     const source=item.picture;let t=sheets.get(source);
@@ -385,6 +388,10 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
         s.box.setPosition(m.x,m.y);
       }
       for(const [key,s] of signs)if(!listed.has(key)){s.box.destroy();signs.delete(key);}
+    },
+    rest(on){
+      if(resting===on)return;resting=on;
+      if(on)game.loop.sleep();else game.loop.wake();
     },
     freeze(value){
       if(still===value)return;still=value;

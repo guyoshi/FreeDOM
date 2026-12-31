@@ -14,7 +14,7 @@ const cache=new Map<string,{layer:HTMLCanvasElement;serial:number;bytes:number;u
 /** Which picture each position of each map last showed. */
 const places=new Map<string,string>();
 let held=0,serial=0,draws=0;
-const facts=new WeakMap<object,{organic:boolean;order:string[];animated:Map<string,number>}>();
+const facts=new WeakMap<object,{organic:boolean;order:string[];animated:Map<string,number>;blocked:Set<string>}>();
 const stepped=new WeakMap<object,Project>();
 /** All water moves to one beat (the slowest): two speeds in one piece would need a picture for
  * every pair of their frames. */
@@ -40,11 +40,28 @@ function about(project:Project,s:Scene){
   const water=(ref:string)=>!!materials.get(ref)?.blocked;
   const refs=[...new Set(grid.filter(Boolean))];
   const land=refs.filter(ref=>!water(ref));
-  found={organic:!!s.curves?.some(c=>c.layer===undefined)||refs.some(water),order:nestingOrder(grid,s.width,s.height,land,water),
+  found={blocked:new Set([...materials].filter(([,m])=>m.blocked).map(([ref])=>ref)),
+    organic:!!s.curves?.some(c=>c.layer===undefined)||refs.some(water),order:nestingOrder(grid,s.width,s.height,land,water),
     animated:new Map([...materials].filter(([,m])=>m.frames>1&&m.fps>0).map(([ref,m])=>[ref,Math.floor(performance.now()/1000*m.fps)%m.frames]))};
   facts.set(grid,found);return found;
 }
 type Source=(src:string)=>CanvasImageSource|undefined;
+/** Two independent 32-bit hashes over a crop of refs/depths, as a cache slot. */
+function cropHash(list:readonly (string|number)[]|undefined){
+  if(!list)return '';
+  let a=2166136261,b=5381;
+  for(const v of list){const text=String(v);
+    for(let i=0;i<text.length;i++){const c=text.charCodeAt(i);a=Math.imul(a^c,16777619);b=(Math.imul(b,33)^c)|0;}
+    a=Math.imul(a^text.length,16777619);b=(Math.imul(b,33)^text.length)|0;}
+  return (a>>>0).toString(36)+'.'+(b>>>0).toString(36)+'.'+list.length;
+}
+const bounds=new WeakMap<object,{minX:number;maxX:number;minY:number;maxY:number}>();
+function pathBounds(p:{points:readonly {x:number;y:number}[]}){
+  let b=bounds.get(p);
+  if(!b){const xs=p.points.map(q=>q.x),ys=p.points.map(q=>q.y);
+    bounds.set(p,b={minX:Math.min(...xs),maxX:Math.max(...xs),minY:Math.min(...ys),maxY:Math.max(...ys)});}
+  return b;
+}
 /** Paints one square piece if what is in it changed; says whether it had to. */
 function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly string[]){
   const project=oneBeat(source);
@@ -62,15 +79,18 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
     const curves=(s.curves??[]).filter(inside).map(c=>({...c,x:c.x-left,y:c.y-top}));
     // Only the paths that come near this piece; the others would cost a picture for nothing.
     const paths=(s.paths??[]).filter(p=>{
-      const reach=p.width+2,xs=p.points.map(q=>q.x),ys=p.points.map(q=>q.y);
-      return Math.max(...xs)>=left-reach&&Math.min(...xs)<=right+reach&&Math.max(...ys)>=top-reach&&Math.min(...ys)<=bottom+reach;
+      const reach=p.width+2,b=pathBounds(p);
+      return b.maxX>=left-reach&&b.minX<=right+reach&&b.maxY>=top-reach&&b.minY<=bottom+reach;
     }).map(p=>({...p,points:p.points.map(q=>({...q,x:q.x-left,y:q.y-top}))}));
     const moving=[...new Set([...materials??[],...overlays??[]])].filter(ref=>frames.has(ref)).map(ref=>ref+'='+frames.get(ref)).join();
     // Water glints drift on their own beat; only pieces with water repaint for it.
-    const blocked=new Set((project.packs??[]).flatMap(p=>p.materials.filter(m=>m.blocked).map(m=>p.id+':'+m.id)));
-    const glint=(materials??[]).some(ref=>blocked.has(ref))?Math.floor(now/800)%8:0;
+    const glint=(materials??[]).some(ref=>whole.blocked.has(ref))?Math.floor(now/800)%8:0;
     const w=Math.min(CHUNK,s.width-cx*CHUNK),h=Math.min(CHUNK,s.height-cy*CHUNK);
-    const slot=[s.id,w,h,left-cx*CHUNK,top-cy*CHUNK,width,height,moving,glint,loaded,hidden.join(),deep.join(''),materials?.join(),overlays?.join(),JSON.stringify(curves),JSON.stringify(paths)].join(';');
+    /* A short double hash of the crop, not the crop itself: joining ~2,000 refs into
+       a slot string for every piece on every frame was pure allocation. */
+    const slot=[s.id,w,h,left-cx*CHUNK,top-cy*CHUNK,width,height,moving,glint,loaded,hidden.join(),
+      cropHash(deep),cropHash(materials),cropHash(overlays),
+      curves.length?JSON.stringify(curves):'',paths.length?JSON.stringify(paths):''].join(';');
     let entry=cache.get(slot);const painted=!entry;
     if(!entry){
       const layer=document.createElement('canvas');layer.width=w*t;layer.height=h*t;

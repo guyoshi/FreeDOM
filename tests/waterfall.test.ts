@@ -34,3 +34,12 @@ test('falling water is heard near the fall and shut out indoors',()=>{
   assert.equal(soundscape(0,false,near,true).waterfall,0);
   assert.ok(AMBIENCE_LIBRARY.some(a=>a.id==='amb-cachoeira'&&a.src==='audio/amb/cachoeira.ogg'));
 });
+
+import {waterfallBase,waterfallLevel,waterfallProblems} from '../packages/core/waterfall.ts';
+test('a ready sheet passes validation, a wrong one says what is missing',()=>{
+  const def=pack().props[0]!;
+  assert.deepEqual(waterfallProblems(def),[]);
+  assert.equal(waterfallProblems({...def,frames:1,fps:0,collision:'base'}).length,3);
+  assert.ok(waterfallBase(def,89,54).y>54);
+  assert.equal(waterfallLevel(0),1);assert.equal(waterfallLevel(14),0);
+});

@@ -93,3 +93,18 @@ test('the title day is compressed: rain, thirty seconds of sunset, night, dawn',
  assert.ok(plan.fireflies.length>=10,'fireflies wait over the grass');
  assert.ok(plan.lamps.length>=2,'a project with no lamp art still gets title lamp posts');
 });
+
+test('the title stays light: indexed crop, adaptive rate, game asleep behind it',()=>{
+  const sim=readFileSync(new URL('../packages/studio/sim-view.ts',import.meta.url),'utf8');
+  const title=readFileSync(new URL('../packages/studio/title-screen.ts',import.meta.url),'utf8');
+  const canvas=readFileSync(new URL('../packages/studio/canvas.ts',import.meta.url),'utf8');
+  const stage=readFileSync(new URL('../packages/runtime-phaser/map-stage.ts',import.meta.url),'utf8');
+  assert.match(title,/indexed:true/,'the diorama draws from the prop index, not a whole-island scan');
+  assert.match(canvas,/function propsNear/,'props are bucketed by chunk for a static scene');
+  assert.match(title,/interval=cost>50\?100:cost>34\?66:50/,'a slow machine paints less often instead of stuttering');
+  assert.match(title,/still\?1000:interval/,'reduced motion holds one picture');
+  assert.match(sim,/if\(titleUp&&!booting\)\{last=now;screenStage\?\.rest\(true\);/,'the waiting game does not draw behind the title');
+  assert.match(sim,/screenStage\?\.rest\(false\)/,'choosing wakes the game');
+  assert.match(stage,/game\.loop\.sleep\(\)/,'the Phaser loop itself sleeps under the title');
+  assert.match(stage,/game\.loop\.wake\(\)/);
+});

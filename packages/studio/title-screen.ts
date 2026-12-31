@@ -47,13 +47,16 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     items[(at+(e.key==='ArrowDown'?1:-1)+items.length)%items.length].focus();
   });
   const prefs=playerPrefs(),still=!prefs.motion;
-  let frame=0,last=0,drawn=0,gone=false,elapsed=0;
+  let frame=0,last=0,drawn=0,gone=false,elapsed=0,interval=50;
   const draw=(now:number)=>{
     if(gone)return;
     frame=requestAnimationFrame(draw);
-    /* Twenty frames a second is plenty for a menu diorama and leaves the
-       machine free for the loading and the game behind it. */
-    if(now-drawn<50||document.hidden)return;
+    /* Twenty frames a second is plenty for a menu diorama. Reduced motion
+       holds one picture (refreshed slowly so late images arrive); a slow
+       machine steps the rate down instead of stuttering — the cast still
+       walks at the same speed, the scene just paints less often. */
+    if(now-drawn<(still?1000:interval)||document.hidden)return;
+    const started=performance.now();
     const seconds=last?Math.min(.1,(now-last)/1000):0;last=now;drawn=now;
     if(!still){titleStep(plan,seconds,now);elapsed+=seconds;}
     /* A compressed day over the little island: day, a short rain, thirty
@@ -69,7 +72,7 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
       facing:a.facing,moving:a.moving,progress:0}));
     /* The same living scene as the game: animated sea and foam, soft sand edge,
        sun shadows, breeze on the boat and trees, daylight. */
-    drawScene(canvas,host.project,plan.scene,{view:plan.view,actors,names:false,overheads:false,
+    drawScene(canvas,host.project,plan.scene,{view:plan.view,indexed:true,actors,names:false,overheads:false,
       lights:true,ambient,wind:still?undefined:.3+rain*.75,
       lampLevel:sky.lamp,lampBlink:!still&&prefs.weather!=='reduced',
       extras:plan.boat?[plan.boat]:[],sun:sunShadow(sky.hour,rules)});
@@ -151,6 +154,8 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
       g.fillStyle='#2b2250';g.font=`700 ${Math.round(t*.52)}px Nunito,system-ui`;
       g.fillText(a.chat.say,cx,cy+1);
     }
+    const cost=performance.now()-started;
+    interval=cost>50?100:cost>34?66:50;
   };
   frame=requestAnimationFrame(draw);
   menu.querySelector<HTMLButtonElement>('.title-btn.main')?.focus({preventScroll:true});

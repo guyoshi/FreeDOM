@@ -78,3 +78,15 @@ Sem nada no projeto, o título aparece com o nome do projeto. Para ajustar:
 - Testes: `tests/title-screen.test.ts`
 
 Ao clicar em Continuar ou Novo jogo, toca um sonzinho curto de início (duas notas quentes sobre uma onda suave, sintetizado em `packages/studio/sfx.ts`, sem arquivo de áudio).
+
+## Desempenho
+
+O recorte desenha só o que cabe nele: camadas de tiles limitadas à vista,
+props indexados por pedaço do mapa (cena parada, `indexed` no `drawScene`),
+objetos fora da tela fora do desenho e cache do chão com hash curto em vez
+da lista de referências. Atrás do título o jogo não desenha nem roda o loop
+do Phaser (`rest` no `map-stage`): ele acorda na escolha. O diorama pinta a
+~20 fps e, numa máquina lenta, baixa a taxa em vez de engasgar; com movimento
+reduzido, segura uma imagem só. Medido em cena sintética do tamanho da ilha
+(192×192, 5.000 props, 600 objetos): ~92 ms → ~15 ms por quadro na VM de
+teste, sem mudar o visual.

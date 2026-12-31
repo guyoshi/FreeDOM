@@ -77,6 +77,7 @@ import {createTalkFx} from './talk-fx.ts';
 import {createParticles} from './particles.ts';
 import {createAmbience} from './ambience.ts';
 import {nightAmount,soundscape} from '../core/soundscape.ts';
+import {waterfallBase,waterfallLevel} from '../core/waterfall.ts';
 import {systemsOn} from './systems-view.ts';
 import {controlsOf} from '../core/input.ts';
 import {musicForMap,musicForTitle,projectSettings} from '../core/model.ts';
@@ -498,9 +499,12 @@ export function simView(app:App):Node[]{
     }
     const fires=new Set((doc.project.packs??[]).flatMap(k=>k.props.filter(d=>d.effect==='fire').map(d=>k.id+':'+d.id)));
     // A waterfall is heard from further off than the river it feeds, and louder at its base.
-    const falls=new Set((doc.project.packs??[]).flatMap(k=>k.props.filter(d=>d.effect==='waterfall').map(d=>k.id+':'+d.id)));
-    for(const p of map.packProps??[])if(falls.has(p.pack+':'+p.prop))near.waterfall=Math.max(near.waterfall,level(p.x,p.y,14));
     for(const p of dressFires(map,doc.project,(x,y)=>g.fireState(x,y)).packProps??[])if(fires.has(p.pack+':'+p.prop))near.fire=Math.max(near.fire,level(p.x,p.y,8)*(p.prop===doc.project.settings?.campfire?.embers.split(':')[1]?.4:1));
+    for(const k of doc.project.packs??[])for(const d of k.props)if(d.effect==='waterfall')
+      for(const p of map.packProps??[])if(p.pack===k.id&&p.prop===d.id){
+        const base=waterfallBase(d,p.x,p.y);
+        near.waterfall=Math.max(near.waterfall,waterfallLevel(Math.hypot(base.x-cx,base.y-cy))*closeness);
+      }
   };
   const atmosphere=(seconds:number,now:number)=>{
     const g=game!,rules=doc.project.settings?.sky;
@@ -980,6 +984,10 @@ export function simView(app:App):Node[]{
   };
   const loop=(now:number)=>{
     if(capturingPhoto){last=now;frame=requestAnimationFrame(loop);return;}
+    /* Behind the title the game only waits: no clock, no drawing, no Phaser
+       rendering under a screen nobody can see. It wakes on the choice. */
+    if(titleUp&&!booting){last=now;screenStage?.rest(true);
+      padCursor.frame(0,false,look);frame=requestAnimationFrame(loop);return;}
     const seconds=last?Math.min(.1,(now-last)/1000):0;last=now;
     if(canvas.isConnected&&seen&&now-warmed>120){warmed=now;warmScene(doc.project,game!.map,seen);}
     if(menu.open||!canvas.isConnected)padCursor.frame(0,false,look);
@@ -1630,7 +1638,7 @@ export function simView(app:App):Node[]{
   viewport.addEventListener('pointerdown',e=>{if(e.target===viewport)release();});
   viewport.addEventListener('click',e=>{if((e.target as Element).closest?.('button'))sounds.play('clique');},true);
   if(titleUp){
-    const enter=()=>{titleUp=false;titleShowing=false;titleScreen=undefined;menuPaused=false;paused=timePaused;start();music();hud?.update();};
+    const enter=()=>{titleUp=false;titleShowing=false;titleScreen=undefined;menuPaused=false;paused=timePaused;screenStage?.rest(false);drawn='';start();music();hud?.update();};
     /* Iniciar: the same loading screen, fading in over the title and out over
        the warmed-up game scene, so the first frames never hitch. */
     const startWithLoading=async()=>{const screen=showLoading();screen.step('Carregando…',.6);

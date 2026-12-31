@@ -30,6 +30,23 @@ export function imageOf(set:{image:string}){
   if(!img){img=new Image();img.onload=()=>redraw();img.src=set.image;images.set(set.image,img);}
   return img;
 }
+type PackProp=NonNullable<Scene['packProps']>[number];
+const propChunks=new WeakMap<PackProp[],Map<string,{p:PackProp;i:number}[]>>();
+/** Props in the chunks the view touches (with the drawing margin), indexed once
+ *  per static prop list: a title crop should not scan the whole island. */
+function propsNear(list:PackProp[],view:View){
+  let chunks=propChunks.get(list);
+  if(!chunks){const made=new Map<string,{p:PackProp;i:number}[]>();
+    list.forEach((p,i)=>{const key=Math.floor(p.x/16)+','+Math.floor(p.y/16);
+      const bucket=made.get(key);if(bucket)bucket.push({p,i});else made.set(key,[{p,i}]);});
+    propChunks.set(list,made);chunks=made;}
+  const found:{p:PackProp;i:number}[]=[];
+  for(let cy=Math.floor((view.y-6)/16);cy<=Math.floor((view.y+view.h+6)/16);cy++)
+  for(let cx=Math.floor((view.x-6)/16);cx<=Math.floor((view.x+view.w+6)/16);cx++){
+    const bucket=chunks.get(cx+','+cy);if(bucket)found.push(...bucket);}
+  /* Original order, so overlapping props stack exactly as in the game. */
+  return found.sort((a,b)=>a.i-b.i).map(f=>f.p);
+}
 export function drawTile(g:CanvasRenderingContext2D,set:Tileset,index:number,x:number,y:number,size:number){
   const img=imageOf(set);if(!img.complete||!img.naturalWidth)return;
   const s=set.tileSize;g.drawImage(img,(index%set.columns)*s,Math.floor(index/set.columns)*s,s,s,x,y,size,size);
@@ -104,7 +121,8 @@ function bitten(food:{icon?:string;image?:string},bites:number){
   for(const [x,y] of [[88,26],[10,40],[62,4]].slice(0,bites))for(const [dx,dy,r] of [[0,0,17],[-9,15,10],[7,-13,10]]){c.beginPath();c.arc(x+dx,y+dy,r,0,Math.PI*2);c.fill();}
   meals.set(id!,out);return out;
 }
-export type DrawOptions={/** The Phaser screen: what stands on the map is listed here instead of painted. */ world?:WorldDraw;/** The character the player is holding, marked on the ground. */ held?:string;/** Strength of the wind, 0 calm. Set by the game only: without it boats sit still. */ wind?:number;/** Where the sun throws the shadows. */ sun?:{dx:number;length:number;alpha:number};/** False when names, balloons and bars over heads are drawn elsewhere. */ overheads?:boolean;/** Loose pictures standing on the ground (w,h in cells; centred on x,y). */ extras?:{image:string;x:number;y:number;w:number;h:number}[];/** Residents' houses, with their choices. */ houses?:{x:number;y:number;house:import('../core/houses.ts').House;/** 0 closed, 1 half, 2 open. */door?:number}[];fruits?:ReturnType<import('../core/orchard.ts').Orchard['visuals']>;/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:{x:number;y:number;w:number;h:number;kind:'ok'|'bad'|'site';icon:string;image?:string}[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string;/** Draw only this part of the map: cells, and canvas pixels per map pixel. */ view?:View;/** Light and on-screen labels on their own canvases, stacked by the page (the GPU blends them). */ layers?:{light:HTMLCanvasElement;top:HTMLCanvasElement;ground?:HTMLCanvasElement};/** Zoomed far out: flat ground, no small scenery, no labels. */ far?:boolean;/** false: night without the pools of light. */ lamps?:boolean;/** Lamp strength 0..1 across dusk/dawn; lamps fade, never switch. */ lampLevel?:number;/** Rare faulty-lamp blink; off with reduced motion. */ lampBlink?:boolean};
+export type DrawOptions={/** The scene never changes (the title diorama): props are indexed by
+ *  chunk once instead of scanned whole on every frame. */indexed?:boolean;/** The Phaser screen: what stands on the map is listed here instead of painted. */ world?:WorldDraw;/** The character the player is holding, marked on the ground. */ held?:string;/** Strength of the wind, 0 calm. Set by the game only: without it boats sit still. */ wind?:number;/** Where the sun throws the shadows. */ sun?:{dx:number;length:number;alpha:number};/** False when names, balloons and bars over heads are drawn elsewhere. */ overheads?:boolean;/** Loose pictures standing on the ground (w,h in cells; centred on x,y). */ extras?:{image:string;x:number;y:number;w:number;h:number}[];/** Residents' houses, with their choices. */ houses?:{x:number;y:number;house:import('../core/houses.ts').House;/** 0 closed, 1 half, 2 open. */door?:number}[];fruits?:ReturnType<import('../core/orchard.ts').Orchard['visuals']>;/** Progress of work that belongs to a place, such as a building. */ bars?:{x:number;y:number;label:string;progress:number}[];/** Footprints of work sites and of a building being placed. */ zones?:{x:number;y:number;w:number;h:number;kind:'ok'|'bad'|'site';icon:string;image?:string}[];propFx?:PropFx[];selection?:{a:Point;b:Point};/** false: the game's own HUD draws the names. */ names?:boolean;actors?:Actor[];collision?:boolean;occluders?:boolean;regions?:boolean;links?:boolean;selected?:string;actorsAlpha?:number;cooling?:Record<string,number>;grid?:boolean;lights?:boolean;ambient?:string;/** Draw only this part of the map: cells, and canvas pixels per map pixel. */ view?:View;/** Light and on-screen labels on their own canvases, stacked by the page (the GPU blends them). */ layers?:{light:HTMLCanvasElement;top:HTMLCanvasElement;ground?:HTMLCanvasElement};/** Zoomed far out: flat ground, no small scenery, no labels. */ far?:boolean;/** false: night without the pools of light. */ lamps?:boolean;/** Lamp strength 0..1 across dusk/dawn; lamps fade, never switch. */ lampLevel?:number;/** Rare faulty-lamp blink; off with reduced motion. */ lampBlink?:boolean};
 /** Paints one piece of ground around the view ahead of the camera. */
 export function warmScene(project:Project,s:Scene,view:View){
   return warmGround(project,s,src=>{const img=imageOf({image:src});return img.complete&&img.naturalWidth?img:undefined;},performance.now(),s.hiddenLayers??[],view);
@@ -122,9 +140,14 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   const over:(()=>void)[]=[];
   const floor=options.layers?.ground,world=options.world,listed=!!world&&!!floor&&!!view&&!options.far;
   let layers=0;
-  const layer=(refs:string[]|undefined,forceOver:boolean,base=false)=>{const li=layers++;refs?.forEach((ref,i)=>{
-    if(!ref||!seen(i%s.width,Math.floor(i/s.width),1))return;
-    const x=(i%s.width)*t,y=Math.floor(i/s.width)*t,r=parseRef(ref),set=r&&sets.get(r.tileset);
+  const layer=(refs:string[]|undefined,forceOver:boolean,base=false)=>{const li=layers++;if(!refs)return;
+    /* Only the cells the view can show: walking a whole 192x192 layer to paint a
+       26x15 title crop was most of the frame on a big map. */
+    const x0=view?Math.max(0,Math.floor(view.x)-2):0,x1=view?Math.min(s.width,Math.ceil(view.x+view.w)+2):s.width,
+      y0=view?Math.max(0,Math.floor(view.y)-2):0,y1=view?Math.min(s.height,Math.ceil(view.y+view.h)+2):s.height;
+    for(let cy=y0;cy<y1;cy++)for(let cx=x0;cx<x1;cx++){const i=cy*s.width+cx,ref=refs[i];
+    if(!ref||!seen(cx,cy,1))continue;
+    const x=cx*t,y=cy*t,r=parseRef(ref),set=r&&sets.get(r.tileset);
     const paint=()=>{if(set&&r)drawTile(g,set,r.index,x,y,t);else{g.fillStyle=tileColor(ref);g.fillRect(x,y,t,t);}};
     const above=forceOver||!!(set&&r&&set.tiles[String(r.index)]?.over);
     if(listed){
@@ -132,7 +155,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       const picture=stamp('tile:'+ref+':'+t+(set&&!imageOf({image:set.image}).complete?':wait':''),t,t,on=>{const back=g;g=on;g.translate(-x,-y);paint();g=back;});
       world!.items.push({band:base?'ground':above?'over':'under',depth:-1000+li,key:'t:'+li+':'+i,x,y,w:t,h:t,picture,version:0,keep:true});
     }else if(above)over.push(paint);else paint();
-  });};
+    }};
   // Emptied before the first tile layer: resetting later threw the base ground away (black map).
   if(world){world.active=listed;world.items.length=0;world.marks.length=0;world.fires.length=0;world.light=undefined;world.map=s.id;}
   /* Whoever stands by a fire in the dark takes its orange. */
@@ -142,6 +165,9 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   g.clearRect(0,0,s.width*t,s.height*t);
   layer(s.tiles,false,true);
   const packs=new Map((project.packs??[]).map(p=>[p.id,p]));
+  /* Looked up by every prop on every frame: maps, not a linear find per prop. */
+  const packDefs=new Map((project.packs??[]).map(p=>[p.id,new Map(p.props.map(d=>[d.id,d]))]));
+  const packImages=new Map((project.packs??[]).map(p=>[p.id,new Map(p.images.map(im=>[im.id,im]))]));
   const packImage=(src:string)=>{const img=imageOf({image:src});return img.complete&&img.naturalWidth?img:undefined;};
   // With its own canvas the ground stays on the video card and is repainted only when it changes.
   const split=!!floor&&!!view&&!options.far&&(listed||!s.tiles.some(Boolean));
@@ -159,11 +185,11 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   else if(!view)drawGround(g,project,s,packImage,performance.now(),s.hiddenLayers);
   // Flat decorations (flowers) lie on the floor, under everything that stands.
   const drawPackProp=(p:{id:string;pack:string;prop:string;x:number;y:number;dx?:number;dy?:number},alpha=1)=>{
-    const pack=packs.get(p.pack),base=pack?.props.find(d=>d.id===p.prop),working=base?.workingProp&&options.actors?.some(a=>a.workTarget?.x===p.x&&a.workTarget.y===p.y&&(a.progress??0)>=.45);
+    const pack=packs.get(p.pack),defs=packDefs.get(p.pack),base=defs?.get(p.prop),working=base?.workingProp&&options.actors?.some(a=>a.workTarget?.x===p.x&&a.workTarget.y===p.y&&(a.progress??0)>=.45);
     const dim=options.ambient??(options.lights?s.light?.ambient:undefined);
     /* Lit art crossfades with the lamp level: dusk and dawn are a fade, not a switch. */
     const lit=working||options.far?0:Math.max(0,Math.min(1,options.lampLevel??(dim&&parseInt(dim.slice(1,3),16)<150?1:0)));
-    const def=(working?pack?.props.find(d=>d.id===base?.workingProp):undefined)??base,image=pack?.images.find(im=>im.id===def?.image);
+    const def=(working?defs?.get(base!.workingProp!):undefined)??base,image=def&&packImages.get(p.pack)?.get(def.image);
     const nightDef=!working&&base?.night?pack?.props.find(d=>d.id===base.night):undefined,
       nightImage=nightDef?pack?.images.find(im=>im.id===nightDef.image):undefined,
       nightImg=nightImage?packImage(nightImage.src):undefined;
@@ -203,8 +229,11 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     for(const f of options.fruits?.[p.id]??[]){const sprite=packImage(f.image);if(sprite){const size=f.size*t,k=size/Math.max(sprite.width,sprite.height);g.drawImage(sprite,f.x*t-sprite.width*k/2,f.y*t-sprite.height*k/2,sprite.width*k,sprite.height*k);}}
     g.restore();
   };
-  const defOf=(p:{pack:string;prop:string})=>packs.get(p.pack)?.props.find(d=>d.id===p.prop);
-  for(const p of s.packProps??[])if(seen(p.x,p.y)&&defOf(p)?.ground&&!(s.hiddenLayers??[]).includes('detalhes'))drawPackProp(p);
+  const defOf=(p:{pack:string;prop:string})=>packDefs.get(p.pack)?.get(p.prop);
+  const nearProps=options.indexed&&view&&s.packProps?propsNear(s.packProps,view):s.packProps??[];
+  let fireCells:Set<string>|undefined;
+  const isFire=(x:number,y:number)=>(fireCells??=new Set(nearProps.filter(p=>defOf(p)?.effect==='fire').map(p=>p.x+','+p.y))).has(x+','+y);
+  if(!(s.hiddenLayers??[]).includes('detalhes'))for(const p of nearProps)if(seen(p.x,p.y)&&defOf(p)?.ground)drawPackProp(p);
   {
     const order=s.layerOrder??['terreno','detalhes','objetos','acima'];
     for(const id of order){
@@ -256,8 +285,9 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     if(!listed)return p.draw(g);
     sprites('standing',p.y,key+':'+i,p.bits());
   }}));}
+  const packPropIds=new Set(nearProps.map(p=>p.id));
   const types=[...new Set((s.objects??[]).map(o=>o.type))].sort();
-  for(const o of (s.objects??[]).filter(o=>!isTagged(o)&&!s.packProps?.some(p=>p.id===o.id)))standing.push({y:(o.y+.8)*t,draw(){
+  for(const o of (s.objects??[]).filter(o=>seen(o.x,o.y)&&!isTagged(o)&&!packPropIds.has(o.id)))standing.push({y:(o.y+.8)*t,draw(){
     if(!listed)return paint();
     if(!seen(o.x,o.y))return;
     const color=objectColors[types.indexOf(o.type)%objectColors.length]!,cooling=!!options.cooling?.[o.id];
@@ -275,7 +305,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     if(listed)list('standing',(e.y-e.h/2+.5)*t,{key:'x:'+n+':'+e.image.slice(-40),x,y,w:e.w*t,h:e.h*t,picture:img});else g.drawImage(img,x,y,e.w*t,e.h*t);
   }});
   for(const p of s.props??[]){
-    const set=sets.get(p.tileset);if(!set)continue;
+    const set=sets.get(p.tileset);if(!set||!seen(p.x,p.y,Math.max(6,p.w,p.h)))continue;
     const line=(p.y+p.base)*t;
     standing.push({y:line,draw(){
       const paint=()=>{
@@ -295,7 +325,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       }
     }});
   }
-  for(const p of s.packProps??[]){
+  for(const p of nearProps){
     const def=defOf(p);if(!def||def.ground||!seen(p.x,p.y))continue;
     if(def.over&&!listed)over.push(()=>drawPackProp(p));else standing.push({y:(p.y+1)*t,draw(){
       // A building turns see-through while someone is behind it.
@@ -344,14 +374,17 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
       }else add('tool',.004,{x:cx-w/2,y:cy-h/2,w,h,picture:tool,pivot:[cx,cy],flip:ux<0,angle:ux<0?-angle:angle});
     }
     const drops=e.workVisual.particles&&packImage(e.workVisual.particles);
-    if(stir&&!s.packProps?.some(p=>p.x===e.workTarget!.x&&p.y===e.workTarget!.y&&defOf(p)?.effect==='fire')){
+    if(stir&&!isFire(e.workTarget!.x,e.workTarget!.y)){
       const px=(e.workTarget.x+.5)*t,py=(e.workTarget.y+.3)*t,turn=phase*Math.PI*2;
       if(tool){const w=t*.2,h=w*tool.height/tool.width;add('spoon',.005,{x:px+Math.cos(turn)*t*.16-w/2,y:py+Math.sin(turn)*t*.07-h*.75,w,h,picture:tool});}
       if(drops)for(let i=0;i<3;i++){const rise=(performance.now()/900+i/3)%1,w=t*(.2+rise*.22);add('steam'+i,.006,{x:px+Math.sin(rise*5+i*2)*t*.12-w/2,y:py-t*.3-rise*t*.8,w,h:w,picture:drops,alpha:1-rise});}
     }else if(drops&&!stir){const w=t*.17,h=w*drops.height/drops.width;add('drop',.005,{x:cx+ux*t*.23-w/2,y:cy+phase*t*.4+uy*t*.15,w,h,picture:drops,alpha:1-phase*.65});}
   }
   // Walking characters carry no model id, so it is looked up on the maps.
-  const modelOf=(id:string)=>{const model=[s,project.scene,...project.maps??[]].flatMap(m=>m.entities).find(x=>x.id===id)?.model;return project.characters?.find(c=>c.id===model);};
+  const entityModel=new Map<string,string|undefined>();
+  for(const m of [s,project.scene,...project.maps??[]])for(const e of m.entities)if(!entityModel.has(e.id))entityModel.set(e.id,e.model);
+  const characterById=new Map((project.characters??[]).map(c=>[c.id,c]));
+  const modelOf=(id:string)=>characterById.get(entityModel.get(id)??'');
   for(const e of actors)standing.push({y:((e as {depth?:number}).depth??e.y+.5)*t,draw(){
     if(!listed)return person();
     if(seen(e.x,e.y,4))sprite();
@@ -417,7 +450,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
         g.rotate(e.workVisual.motion==='strike'?-1.15+Math.sin(phase*Math.PI*2)*.9:.25+Math.sin(phase*Math.PI*2)*.12);g.drawImage(tool,-w/2,-h/2,w,h);g.restore();
       }
       const drops=e.workVisual.particles&&packImage(e.workVisual.particles);
-      if(stir&&!s.packProps?.some(p=>p.x===e.workTarget!.x&&p.y===e.workTarget!.y&&defOf(p)?.effect==='fire')){
+      if(stir&&!isFire(e.workTarget!.x,e.workTarget!.y)){
         // The spoon goes round inside the pot and the steam rises from it.
         const px=(e.workTarget.x+.5)*t,py=(e.workTarget.y+.3)*t,turn=phase*Math.PI*2;
         if(tool){const w=t*.2,h=w*tool.height/tool.width;g.drawImage(tool,px+Math.cos(turn)*t*.16-w/2,py+Math.sin(turn)*t*.07-h*.75,w,h);}
@@ -463,7 +496,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   const night=ambient&&ambient.toLowerCase()!=='#ffffff'&&!options.far?ambient:undefined;
   let glow:{key:string;paint:(on:CanvasRenderingContext2D)=>void}|undefined;
   if(night){
-    const lampFade=Math.max(0,Math.min(1,options.lampLevel??1)),lamps=(options.lamps===false?[]:lampsOf(project,s).filter(l=>seen(l.x,l.y,l.radius+1)))
+    const lampFade=Math.max(0,Math.min(1,options.lampLevel??1)),lamps=(options.lamps===false?[]:lampsOf(project,options.indexed?{...s,packProps:nearProps}:s).filter(l=>seen(l.x,l.y,l.radius+1)))
       .map(l=>({...l,strength:(l as {fire?:boolean}).fire?1:lampFade*(options.lampBlink===false?1:lampFlicker((l as {key?:string}).key??l.x+','+l.y,performance.now()))}))
       .filter(l=>l.strength>.01);
     const area={x:view?.x??0,y:view?.y??0,w:view?.w??s.width,h:view?.h??s.height};
