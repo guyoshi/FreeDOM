@@ -2,7 +2,7 @@
  * the Studio and the player share exactly the same result. */
 import {materialTile,neighbourMask,underlay} from '../core/tileset-pack.ts';
 import type {Project,Scene} from '../core/model.ts';
-import {outlines,nestingOrder,freeEnds,curveSamples} from '../core/organic-border.ts';
+import {outlines,nestingOrder,freeEnds,curveSamples,terrainBlendAlpha,TERRAIN_BLEND_REACH} from '../core/organic-border.ts';
 import {waterGlint,waterCaustic} from '../core/noise.ts';
 import {causticsStrength,seaRulesOf,seaLookNow} from '../core/sea.ts';
 import {isSandRef,waterDistances,wetSandAlpha,wetSandStrength,tideNow,tidePeriodMs} from '../core/wet-sand.ts';
@@ -28,22 +28,28 @@ function traceLoops(g:CanvasRenderingContext2D,loops:Loops,t:number){
     g.closePath();
   }
 }
-/** Soft rim of a curved shape: its own texture fading out past the outline.
- *  Many thin steps instead of four, so two terrains meet in a long soft ramp (creator's note, 31/12/2026):
- *  the weight at distance d from the outline follows a smooth falloff, and each stroke only adds what
- *  the previous wider ones have not painted yet. */
-function feather(g:CanvasRenderingContext2D,fill:CanvasPattern,t:number,scale=1){
-  g.lineJoin='round';g.strokeStyle=fill;
-  // Swamp soils ask for a wider blend (material.blend, Fase E): more reach and more steps, same shape of curve.
-  const reach=.66*t*scale,steps=Math.max(9,Math.round(9*scale));
+/** Strokes the current outline wider and wider, each stroke only adding what the
+ *  previous wider ones have not covered yet, so the accumulated weight at distance
+ *  d from the outline lands on `target(d)`. The caller sets style and composite:
+ *  painting a texture outwards, or erasing inwards with destination-out. */
+function rimStrokes(g:CanvasRenderingContext2D,reach:number,steps:number,target:(d:number)=>number){
+  g.lineJoin='round';
   let covered=0;
   for(let k=steps;k>=1;k--){
-    const d=reach*k/steps,target=.95*Math.pow(1-d/reach,1.5);
-    const alpha=Math.max(0,Math.min(1,(target-covered)/(1-covered)));
-    if(alpha>.004){g.globalAlpha=alpha;g.lineWidth=d*2;g.stroke();}
-    covered=Math.max(covered,target);
+    const d=reach*k/steps,want=Math.max(0,Math.min(1,target(d)));
+    const alpha=Math.max(0,Math.min(1,(want-covered)/(1-covered)));
+    if(alpha>.002){g.globalAlpha=alpha;g.lineWidth=d*2;g.stroke();}
+    covered=Math.max(covered,want);
   }
   g.globalAlpha=1;
+}
+/** Soft rim of a curved shape: its own texture fading out past the outline.
+ *  The short rim (0.66 cell, widened by material.blend for swamp soils, Fase E)
+ *  is for the shore and for overlays like paths, where the edge has to stay
+ *  readable; inner terrains use the long centred blend instead. */
+function feather(g:CanvasRenderingContext2D,fill:CanvasPattern,t:number,scale=1){
+  g.strokeStyle=fill;
+  rimStrokes(g,.66*t*scale,Math.max(9,Math.round(9*scale)),d=>.95*Math.pow(1-d/(.66*t*scale),1.5));
 }
 /** Even number in 0..1 from a cell and a salt: keeps stones and cracks the same on every repaint. */
 const cellHash=(x:number,y:number,n:number)=>{const v=Math.sin(x*127.1+y*311.7+n*74.7)*43758.5453;return v-Math.floor(v);};
@@ -265,7 +271,30 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
       // The shape also covers whatever lies further in.
       const shape=new Set(order.slice(level)),fill=patternOf(ref);if(!fill)return;
       const loops=outlines(W,H,(x,y)=>shape.has(grid[y*W+x]),curved.at);
-      g.save();traceLoops(g,loops,t);feather(g,fill,t,matOf(ref)?.material.blend??1);
+      const material=matOf(ref)?.material,soft=material?.soft!==false;
+      /* Inner terrain melts into its neighbour over TERRAIN_BLEND_REACH cells on
+         EACH side of the outline (wider still where material.blend asks, Fase E),
+         centred on the line: the fill is erased back from the edge on a scratch
+         layer, then the same texture is feathered outwards. The two profiles are
+         chosen so their sum is exactly terrainBlendAlpha everywhere — half and
+         half on the border itself, no hard full-colour wall just inside it (the
+         old one-sided rim is what made the seam between the two grasses read as
+         a line). The outermost shape keeps the short rim: it borders the water,
+         where foam marks the shore. */
+      if(level>0&&soft){
+        const reach=TERRAIN_BLEND_REACH*(material?.blend??1);
+        const layer=scratchCanvas(14,w,h,k),x=layer.x,own=patternOf(ref,x);if(!own)return;
+        x.save();traceLoops(x,loops,t);x.fillStyle=own;x.fill();
+        x.globalCompositeOperation='destination-out';x.strokeStyle='#000';
+        rimStrokes(x,reach*t,30,d=>{const a=terrainBlendAlpha(-d/t,reach);return a/(1-a);});
+        x.restore();
+        g.drawImage(layer.c,0,0,w,h);
+        g.save();traceLoops(g,loops,t);g.strokeStyle=fill;
+        rimStrokes(g,reach*t,30,d=>terrainBlendAlpha(-d/t,reach));
+        g.restore();
+        return;
+      }
+      g.save();traceLoops(g,loops,t);if(soft)feather(g,fill,t,material?.blend??1);
       if(level===0&&sea&&(!project.settings?.shoreArt||project.settings.shoreArt.foam)){foam(loops);traceLoops(g,loops,t);}
       g.fillStyle=fill;g.fill();g.restore();
     });
@@ -382,7 +411,8 @@ export function drawGround(g:CanvasRenderingContext2D,project:Project,s:Scene,im
       if(shaped.has(ref))return;shaped.add(ref);
       const fill=patternOf(ref);if(!fill)return;
       const loops=outlines(s.width,s.height,(x,y)=>over[y*s.width+x]===ref,curvedOver.at,3);
-      const paint=(c:CanvasRenderingContext2D,f:CanvasPattern)=>{c.save();traceLoops(c,loops,t);feather(c,f,t);c.fillStyle=f;c.fill();c.restore();};
+      const paint=(c:CanvasRenderingContext2D,f:CanvasPattern)=>{c.save();traceLoops(c,loops,t);
+        if(matOf(ref)?.material.soft!==false)feather(c,f,t);c.fillStyle=f;c.fill();c.restore();};
       if(!over.some((o,i)=>o===ref&&isSand(grid[i]))){paint(g,fill);return;}
       // On the beach the path mixes with the sand instead of covering it.
       const w=s.width*t,h=s.height*t,layer=scratchCanvas(3,w,h,k),own=patternOf(ref,layer.x);if(!own){paint(g,fill);return;}

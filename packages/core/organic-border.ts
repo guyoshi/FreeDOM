@@ -43,6 +43,19 @@ export function outlines(width:number,height:number,inside:(x:number,y:number)=>
   return loops;
 }
 
+/** How far, in cells, an inner terrain melts into its neighbour on each side of
+ * the border. The blend is centred on the outline: full colour this far inside,
+ * half and half on the line itself, gone this far outside. */
+export const TERRAIN_BLEND_REACH=1.5;
+/** Alpha of the inner terrain at a signed distance from its border, in cells
+ * (positive inside). A smootherstep, so the colour arrives and leaves with no
+ * visible kink at either end of the ramp (creator's note, 31/12/2026: the seam
+ * between the two grasses was still far too abrupt). */
+export function terrainBlendAlpha(insideCells:number,reach=TERRAIN_BLEND_REACH):number{
+  const u=Math.max(0,Math.min(1,(insideCells/reach+1)/2));
+  return u*u*u*(u*(u*6-15)+10);
+}
+
 /** Land materials from the outermost (most exposed to water) to the innermost. */
 export function nestingOrder(cells:readonly string[],width:number,height:number,land:readonly string[],water:(ref:string)=>boolean):string[]{
   const exposure=(ref:string)=>{

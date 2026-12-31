@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {outlines,nestingOrder,freeEnds,migrateBorders} from '../packages/core/organic-border.ts';
+import {outlines,nestingOrder,freeEnds,migrateBorders,terrainBlendAlpha,TERRAIN_BLEND_REACH} from '../packages/core/organic-border.ts';
 import {editMap} from '../packages/core/scene-editor.ts';
 import {readFileSync} from 'node:fs';
 import {validateProject} from '../packages/core/model.ts';
@@ -34,6 +34,31 @@ test('thin shapes keep a body when sampled finely',()=>{
   const [loop]=outlines(5,5,(x,y)=>x===2&&y===2,1,3);
   const xs=loop.map(p=>p[0]);
   assert.ok(Math.max(...xs)-Math.min(...xs)>.5);
+});
+
+test('terrain blend is centred on the border and melts over cells, not a rim',()=>{
+  // Half and half on the line itself, full colour only TERRAIN_BLEND_REACH inside.
+  assert.equal(terrainBlendAlpha(0),.5);
+  assert.equal(terrainBlendAlpha(TERRAIN_BLEND_REACH),1);
+  assert.equal(terrainBlendAlpha(-TERRAIN_BLEND_REACH),0);
+  assert.equal(terrainBlendAlpha(99),1);assert.equal(terrainBlendAlpha(-99),0);
+  // Symmetric: what the inner terrain gains inside, it gives back outside.
+  for(const d of [.1,.4,.75,1.1,1.49])
+    assert.ok(Math.abs(terrainBlendAlpha(d)+terrainBlendAlpha(-d)-1)<1e-9,'symmetry at '+d);
+  // No kink: the slope dies at both ends of the ramp, and the steepest point
+  // still spreads the change over more than a cell and a half (10%→90%).
+  const slope=(d:number)=>(terrainBlendAlpha(d+.001)-terrainBlendAlpha(d-.001))/.002;
+  assert.ok(slope(TERRAIN_BLEND_REACH-.01)<.02&&slope(-TERRAIN_BLEND_REACH+.01)<.02);
+  assert.ok(slope(0)<.65,'gentlest possible centre, got '+slope(0));
+  let lo=0,hi=0;for(let d=-TERRAIN_BLEND_REACH;d<=TERRAIN_BLEND_REACH;d+=.001){
+    if(terrainBlendAlpha(d)<.1)lo=d;if(terrainBlendAlpha(d)<.9)hi=d;}
+  assert.ok(hi-lo>1.4,'10-90% ramp spans '+(hi-lo).toFixed(2)+' cells');
+  // The erase+feather pair the renderer strokes adds up to this same profile:
+  // outside alpha a, erased fill 1-a/(1-a), combined inside = 1-a.
+  for(const d of [.05,.3,.8,1.2]){
+    const a=terrainBlendAlpha(-d),fill=1-a/(1-a),combined=1-(1-fill)*(1-a);
+    assert.ok(Math.abs(combined-terrainBlendAlpha(d))<1e-9,'pair sums at '+d);
+  }
 });
 
 test('only curved cells leave the grid',()=>{
