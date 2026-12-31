@@ -4,6 +4,8 @@
  *  Nearly everything is a function of time and place; only the dust remembers anything. */
 import {propBounds,propDrawBounds} from '../core/tileset-pack.ts';
 import {createWildlife} from '../core/wildlife.ts';
+import {farmFrame,farmPalette,recolorFarmPixels} from '../core/farm-animals.ts';
+import type {FarmAnimal,FarmSpecies} from '../core/farm-animals.ts';
 import {outlines} from '../core/organic-border.ts';
 import {hasNest,isAnthill,isBig,natureNames} from '../core/nature.ts';
 import {puddleCell} from '../core/weather.ts';
@@ -25,6 +27,8 @@ export type AirState={
   /** Sheet of an animal named in the settings. */ sheet?:(ref:string)=>Strip|undefined;
   /** Things standing in the water (boats), in cells. */ stormComing?:boolean;afloat?:readonly {x:number;y:number;w:number;h:number}[];
   /** The Phaser screen: animals are listed here, to stand among the things, instead of painted. */ critters?:WorldItem[];
+  farmAnimals?:readonly (FarmAnimal&{speciesDef:FarmSpecies})[];
+  farmOnly?:boolean;
   /** Visible part, in cells, and canvas pixels per map pixel (used by the 2D view). */ view:{x:number;y:number;w:number;h:number;scale:number};
 };
 /** Seconds that trees go on dripping after the rain. */
@@ -96,6 +100,7 @@ const hash=(a:number,b:number,c=0)=>{const n=Math.sin(a*127.1+b*311.7+c*74.7)*43
 export function createParticles(){
   let clock=0,drips=0,wet=false,dry=3,fireflyLight=0;
   const wild=createWildlife();
+  const farmArt=new Map<string,HTMLCanvasElement>();
   /** What may come out of what is felled, by what it gave. */
   const hiding:Record<string,{chance:number;come:string[]}[]>={
     tree:[{chance:.35,come:['passarinho','passarinho','passarinho']},{chance:.2,come:['lagarto']},{chance:.1,come:['sapo']},{chance:.1,come:['joaninha','borboleta']}],
@@ -143,7 +148,7 @@ export function createParticles(){
       const halo=(x:number,y:number,r:number,color:string,alpha:number)=>pen.glow(x*t,y*t,r*t,color,alpha);
       const petal=(x:number,y:number,r:number,turn:number,color:string,alpha:number)=>pen.oval(x*t,y*t,r*t,r*t*.5,turn,color,alpha);
       // Zoomed far out there would be thousands of specks nobody can see.
-      const few=view.w*view.h<=2200;
+      const few=!s.farmOnly&&view.w*view.h<=2200;
       const defs=new Map((s.project.packs??[]).flatMap(k=>k.props.map(d=>[k.id+':'+d.id,d] as const)));
       if(few&&s.water)drawWater(pen,s,defs,clock,raining);
       if(few&&s.spotRipples)for(const p of s.rippling??[]){
@@ -174,6 +179,43 @@ export function createParticles(){
           pen.image(strip as HTMLImageElement,[c.frame*size,0,size,size],c.x*t-w/2,(c.y-c.lift)*t-w*.82,w,w,c.alpha*(s.dark?.6:1),0,c.flip);
         }
       }
+
+      // Domestic animals: persistent, drawn among scenery when art is linked.
+      // Missing sheet/masks skip drawing only; simulation/save never wait.
+      for(const animal of s.farmAnimals??[]){
+        const species=animal.speciesDef,art=species.art,strip=art?.sheet?s.sheet?.(art.sheet):undefined;
+        if(!art||!strip?.complete||!strip.naturalWidth)continue;
+        const fw=art.frameWidth,fh=art.frameHeight,frame=farmFrame(animal,clock,art.fps);
+        const sx=(frame%5)*fw,sy=Math.floor(frame/5)*fh;
+        const cacheKey=[animal.id,animal.variant,animal.pattern,frame,strip.naturalWidth].join(':');
+        let picture=farmArt.get(cacheKey);
+        if(!picture){
+          picture=document.createElement('canvas');picture.width=fw;picture.height=fh;
+          const g=picture.getContext('2d');if(!g)continue;
+          g.drawImage(strip as HTMLImageElement,sx,sy,fw,fh,0,0,fw,fh);
+          const maskPixels=(ref?:string)=>{
+            const mask=ref?s.sheet?.(ref):undefined;
+            if(!mask?.complete||!mask.naturalWidth)return undefined;
+            const c=document.createElement('canvas');c.width=fw;c.height=fh;
+            const mg=c.getContext('2d');if(!mg)return undefined;
+            mg.drawImage(mask as HTMLImageElement,sx,sy,fw,fh,0,0,fw,fh);
+            return mg.getImageData(0,0,fw,fh).data;
+          };
+          const regions=maskPixels(art.regions),patterns=maskPixels(art.patternsMask);
+          if(regions||patterns){
+            const data=g.getImageData(0,0,fw,fh);
+            data.data.set(recolorFarmPixels(data.data,regions,patterns,farmPalette(species,animal),animal.pattern));
+            g.putImageData(data,0,0);
+          }
+          if(farmArt.size>512)farmArt.clear();
+          farmArt.set(cacheKey,picture);
+        }
+        const w=species.size*t,h=w*fh/fw;
+        const x=animal.x*t-w*(art.anchor.x/fw),y=animal.y*t-h*(art.anchor.y/fh);
+        if(s.critters)s.critters.push({key:'farm:'+animal.id,band:'standing',depth:animal.y*t,x,y,w,h,picture,alpha:1});
+        else pen.image(picture,[0,0,fw,fh],x,y,w,h,s.dark?.65:1);
+      }
+      if(s.farmOnly)return;
       /* Fireflies and pollen are pure ambient life: nobody clicks, collects or stands in
          front of them, so on the Phaser screen they live in SpriteGPULayer groups,
          populated once per map and animated by the shader. Everything interactive keeps

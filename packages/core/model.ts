@@ -5,6 +5,7 @@ import {migrateBorders} from './organic-border.ts';
 import {visitorsSchema} from './visit.ts';
 import {fogSchema} from './fog.ts';
 import {creatureSchema} from './wildlife.ts';
+import {farmAnimalsSchema} from './farm-animals.ts';
 import {natureSchema} from './nature.ts';
 import {milestonesSchema} from './milestones.ts';
 import {firstStepsSchema} from './first-steps.ts';
@@ -119,6 +120,8 @@ export const projectSettingsSchema=z.strictObject({
   workParticles:z.array(z.strictObject({kind:z.enum(['chips','sparks','soil','fibers','drops','steam','dust']),interactions:z.array(z.string().min(1).max(64)).min(1).max(64)})).max(8).optional(),
   /** Small animals seen around the map (see wildlife.ts). */
   wildlife:z.array(creatureSchema).max(24).optional(),
+  /** Domestic farm animals (docs/ANIMALS.md). */
+  farmAnimals:farmAnimalsSchema.optional(),
   /** Places where many fireflies gather every clear night. */
   fireflyGroves:z.array(z.strictObject({x:z.number().int().min(0),y:z.number().int().min(0),radius:z.number().min(1).max(30),count:z.number().int().min(1).max(200)})).max(8).optional(),
   /** How a new game opens: how many of the cast are already there (drawn at random; the rest arrive later) and the shelter waiting for the first. */

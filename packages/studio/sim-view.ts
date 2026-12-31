@@ -315,11 +315,14 @@ export function simView(app:App):Node[]{
     const passed=paused?0:airWait;airWait=0;
     const stagePen=screenStage?.ready?screenStage.pen('air'):undefined;
     if(!stagePen)return;
-    if(playerPrefs().quality==='leve'){stagePen.begin();stagePen.end();screenStage?.world([],'critters');return;}
-    const g=game,art=doc.project.settings?.shoreArt,plan=doc.project.settings?.start?.intro;
+    const g=game;
+    if(playerPrefs().quality==='leve'){const critters=screenStage?.ready&&worldDraw?.active?[] as WorldItem[]:undefined;stagePen.begin();
+      particles.draw(stagePen as Parameters<typeof particles.draw>[0],{critters,farmOnly:true,farmAnimals:g.farmAnimals(),sheet:sheetOf,project:doc.project,map:landscape(),actors:lastList,glows:[],dark:isNight(g.hour,doc.project.settings?.sky),weather:g.weather,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);
+      stagePen.end();screenStage?.world(critters??[],'critters');return;}
+    const art=doc.project.settings?.shoreArt,plan=doc.project.settings?.start?.intro;
     const critters=screenStage?.ready&&worldDraw?.active?[] as WorldItem[]:undefined;
     const pen=stagePen as Parameters<typeof particles.draw>[0];stagePen.begin();
-    particles.draw(pen,{critters,sheet:sheetOf,water:{foam:sheetOf(art?.foam),ripples:sheetOf(art?.ripples),spot:sheetOf(art?.spot)},spots:g.fishingSpots(),spotRipples:art?.spotRipples,rippling:art?.spotRipples?g.shoals():[],stormComing:(!!intro&&!intro.camp)||g.stormComing,afloat:[...plan&&g.mapId===doc.project.scene.id?[{...plan.shore,w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],project:doc.project,map:dressFires(landscape(),doc.project,(x,y)=>g.fireState(x,y)),actors:lastList,work:lastList.flatMap(c=>{const kind=striking.get(c.id);return kind&&!c.moving?[{x:c.x,y:c.y,facing:c.facing,kind}]:[];}),glows:g.glows(),sleepers:[...sleepers],/* The opening is a stormy night, whatever the game's sky says. */dark:(!!intro&&!intro.camp)||isNight(g.hour,doc.project.settings?.sky),weather:intro&&!intro.camp?'storm':g.weather,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);
+    particles.draw(pen,{critters,farmAnimals:g.farmAnimals(),sheet:sheetOf,water:{foam:sheetOf(art?.foam),ripples:sheetOf(art?.ripples),spot:sheetOf(art?.spot)},spots:g.fishingSpots(),spotRipples:art?.spotRipples,rippling:art?.spotRipples?g.shoals():[],stormComing:(!!intro&&!intro.camp)||g.stormComing,afloat:[...plan&&g.mapId===doc.project.scene.id?[{...plan.shore,w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],project:doc.project,map:dressFires(landscape(),doc.project,(x,y)=>g.fireState(x,y)),actors:lastList,work:lastList.flatMap(c=>{const kind=striking.get(c.id);return kind&&!c.moving?[{x:c.x,y:c.y,facing:c.facing,kind}]:[];}),glows:g.glows(),sleepers:[...sleepers],/* The opening is a stormy night, whatever the game's sky says. */dark:(!!intro&&!intro.camp)||isNight(g.hour,doc.project.settings?.sky),weather:intro&&!intro.camp?'storm':g.weather,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);
     stagePen.end();
     screenStage?.world(critters??[],'critters');
   };
