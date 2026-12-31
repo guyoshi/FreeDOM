@@ -185,9 +185,19 @@ sem logo, o nome do jogo. Com movimento reduzido (opção do jogador ou do
 sistema), o barco avança com o progresso sem balanço, ondas paradas e sem
 deslize.
 
-A arte é do jogo, na pasta dele — nunca em `public/` da engine. Sem
-configuração, ou com arquivo faltando, mar, ilha e barco são desenhados de
-reserva e nada trava:
+A arte é do jogo, na pasta dele — nunca em `public/` da engine. Os sprites
+configurados são buscados e decodificados antes de a cena ser revelada:
+nenhum desenho vetorial aparece no lugar deles para depois trocar. Sem
+configuração, ou com arquivo faltando, a peça simplesmente não aparece e
+nada trava. Antes de o projeto ser conhecido, o cantinho do carregamento
+simples fica branco e vazio — nenhum monograma genérico; o logo do jogo
+aparece, já decodificado, quando o projeto chega. Durante qualquer tela
+de carregamento, fade ou cutscene os controles ficam mortos (sem pausa,
+sem ESC, sem ordens, sem câmera) até a transição terminar; pausar só
+antes ou depois dela. A trava é uma só
+(`packages/runtime-phaser/transition-lock.ts`), compartilhada por
+carregamento, história inicial, visita, névoa, fade de interior, troca de
+área e `transition.fade` de evento:
 
 ```json
 "settings": { "loading": {

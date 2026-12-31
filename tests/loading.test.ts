@@ -164,11 +164,13 @@ test('before the title the loading is simplified: white, logo pulsing in a corne
   const player=readFileSync(new URL('../packages/studio/player.ts',import.meta.url),'utf8');
   assert.match(player,/screen=showLoading\(undefined,\{simple:true\}\);/,'player abre no branco simples');
   assert.match(player,/screen\?\?=showLoading\(w\.project,\{simple:true\}\);/);
-  // The corner logo is the title's own, with the game name and then FD as
-  // reserve — FD already pulses before the project is even known.
+  // The corner logo is the title's own, decoded before it shows, with the
+  // game name as reserve. Before the project is known the corner stays
+  // empty white — never a generic monogram.
   assert.match(preload,/logoSrc=next\.settings\?\.title\?\.logo/,'logo do título');
-  assert.match(preload,/next\.settings\?\.title\?\.name\|\|next\.title\|\|'FD'/,'reserva texto/FD');
-  assert.match(preload,/if\(simple&&!project\)wordmark\('FD'\);/,'FD pulsando antes do projeto chegar');
+  assert.match(preload,/next\.settings\?\.title\?\.name\|\|next\.title\|\|''/,'reserva é o nome do jogo');
+  assert.doesNotMatch(preload,/wordmark\('FD'\)/,'sem FD antes do projeto chegar');
+  assert.match(preload,/img\.decode\(\)\.then\(\(\)=>\{img\.style\.opacity='1';\}\)/,'logo só aparece decodificado');
   // A game without a title gets the boat from the same white screen.
   assert.match(preload,/next\.settings\?\.title\?\.enabled===false\)\{simple=false;root\.classList\.remove\('simple'\);\}/,'sem título, barco');
   // The white exit and the title waiting for the reveal are untouched.
@@ -181,7 +183,7 @@ test('settings.loading is optional game art, never required',()=>{
   assert.equal(projectSettingsSchema.parse({}).loading,undefined);
   const parsed=projectSettingsSchema.parse({loading:{boat:'art/loading/boat.png',terrain:'art/loading/terrain.png'}});
   assert.equal(parsed.loading?.boat,'art/loading/boat.png');
-  assert.equal(parsed.loading?.palm,undefined,'cada arte é opcional, a reserva desenhada cobre a falta');
+  assert.equal(parsed.loading?.palm,undefined,'cada arte é opcional, a falta só omite a peça');
   assert.throws(()=>projectSettingsSchema.parse({loading:{barco:'x.png'}}),'chave fora do combinado não entra');
   // The game's own tips live in the same place as its loading art.
   const withTips=projectSettingsSchema.parse({loading:{tips:[' Dica do jogo. ','Outra dica.']}});

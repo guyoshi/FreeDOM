@@ -16,3 +16,22 @@ Descobertas N01–N08 ensinadas pela situação, no espírito do Grande Platô: 
   no save (`firstSteps.parts`) e sobrevivem a recarregar.
 - Configuração opcional em `settings.firstSteps`: `enabled:false` desliga; `wood`, `stone`, `bench`, `made`, `house` trocam os ids convencionais (`madeira`, `pedra`, `bancada`, `tabua`).
 - Núcleo puro em `packages/core/first-steps.ts`; o jogo alimenta com o que já aconteceu e registra `first-step.N0x` no log da run.
+
+## Kit inicial e concessões de marco
+
+- Jogo novo começa só com o machado no Meu Inventário e o armazém vazio.
+- A semente inicial vem do morador que já estava na ilha: depois da conversa
+  de apresentação ele entrega a dele, uma vez só, e qual semente varia com
+  quem é (`settings.start.seedGift.byResident`, com `fallback`). Com o
+  Conélio, o coelho, é cenoura. Quem nunca conversar não fica travado: a
+  Loja continua vendendo semente do Marco 1.
+- Cama, mesa, cadeira e baú chegam no Marco 2, "Um teto", quando a primeira
+  casa fica pronta (`grants` no marco, concedido uma vez só e listado na
+  notícia do marco).
+- Save antigo não perde item nenhum e não recebe nada retroativo: quem já
+  conversou não ganha semente atrasada e marco já alcançado não concede de
+  novo. Recarregar nunca duplica. Concessão com inventário cheio cai no
+  armazém; com os dois cheios, ainda guarda no inventário, nunca some.
+- Mecanismo genérico em `packages/core/starter-kit.ts` (schema em
+  `settings.start.seedGift` e `grants` de `settings.milestones`); testes em
+  `tests/starter-kit.test.ts`.

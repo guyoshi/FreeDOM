@@ -4,7 +4,7 @@ export type PreviewDialogue=Pick<EventPort,'showDialogue'|'chooseDialogue'|'show
 /** What a screen that draws the map can do for real; otherwise it is only listed. */
 export type PreviewStage=Pick<EventPort,'moveTo'|'moveRoute'|'faceActor'|'jumpActor'|'teleportActor'|'transferPlayer'|'setCutscene'|'runExtension'|'clearExtensions'
   |'worldValues'|'setVisible'|'createInScene'|'removeFromScene'|'emote'|'animateActor'|'showImage'|'clearImage'|'setHud'|'saveGame'|'changeItem'|'openShop'|'changeAttribute'|'startTimer'|'stopTimer'|'askInput'|'freezeNpcs'|'setBehavior'|'pushActor'|'controlActor'>
-  &Partial<Pick<EventPort,'focusCamera'|'resetCamera'|'followCamera'|'stopCameraFollow'|'burstParticles'>>;
+  &Partial<Pick<EventPort,'focusCamera'|'resetCamera'|'followCamera'|'stopCameraFollow'|'burstParticles'|'fadeCamera'>>;
 export function previewPort(dialogue:PreviewDialogue,log:(line:string)=>void,stage:PreviewStage={}):EventPort{
   const note=async(text:string)=>log(text);
   return {

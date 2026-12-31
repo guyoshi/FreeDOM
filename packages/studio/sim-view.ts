@@ -79,6 +79,8 @@ import {createMistTrail} from './mist-fx.ts';
 import {sfx} from './sfx.ts';
 import {introFrame,INTRO} from './intro.ts';
 import {showLoading,preload,settle} from './preload.ts';
+import {transitionLock} from '../runtime-phaser/transition-lock.ts';
+import {ARRIVAL} from '../core/visit.ts';
 import {mountTitle} from './title-screen.ts';
 import {openSaveStore,memoryAdapter,SaveStore} from './save-store.ts';
 import {SaveSlots,AutosaveScheduler,dayHour,type SlotKind} from './save-slots.ts';
@@ -422,6 +424,24 @@ export function simView(app:App):Node[]{
     resetCamera:async()=>{eventCam=undefined;camFollow='';const view=seeing(),g=game!;if(!view||!cam.placed)return;const people=g.characters().filter(c=>!c.hidden),at=g.observer&&people.length?{x:people.reduce((n,c)=>n+c.x,0)/people.length,y:people.reduce((n,c)=>n+c.y,0)/people.length}:g.position;cam.tzoom=TILE.start;camLook(cam,view,g.map,at.x+.5,at.y+.5);},
     followCamera:async(entityId,zoom)=>{eventCam=undefined;camFollow=entityId;const view=seeing();if(view&&cam.placed)cam.tzoom=Math.min(TILE.max,TILE.start*zoom);},
     stopCameraFollow:async()=>{camFollow='';},
+    /* A real fade over the view, controls dead for its whole duration. */
+    fadeCamera:async(direction,ms,color,signal)=>{
+      const host=canvas.parentElement;if(!host)return;
+      let veil=host.querySelector<HTMLElement>(':scope>.transition-fade');
+      if(!veil){veil=document.createElement('div');veil.className='transition-fade';host.append(veil);}
+      veil.style.background=color||'#000';
+      veil.style.transition='none';
+      veil.style.opacity=direction==='out'?'0':'1';
+      void veil.offsetWidth;
+      veil.style.transition=`opacity ${Math.max(0,ms)}ms ease`;
+      veil.style.opacity=direction==='out'?'1':'0';
+      await transitionLock.run(()=>new Promise<void>((resolve,reject)=>{
+        const done=()=>{clearTimeout(t);signal?.removeEventListener('abort',stop);resolve();};
+        const stop=()=>{clearTimeout(t);reject(signal!.reason);};
+        const t=window.setTimeout(done,Math.max(0,ms));
+        signal?.addEventListener('abort',stop,{once:true});
+      })).finally(()=>{if(direction==='in')veil.remove();});
+    },
     // Coloured bits over a resident (particles.burst): each colour fires at once, so several steps make confetti.
     burstParticles:async(who,count,color)=>{particles.confetti(who,color,Math.min(28,Math.max(6,Math.round(count))));}};
   stage.finish=()=>effects.cutscene(false);
@@ -781,7 +801,8 @@ export function simView(app:App):Node[]{
   /** The area on screen; arriving in another one comes up from black. */
   let areaShown='';
   const arriveIn=()=>{const id=game!.mapId;if(id===areaShown)return;const first=!areaShown;areaShown=id;if(first||!playerPrefs().motion||!canvas.parentElement)return;
-    const veil=document.createElement('div');veil.className='area-fade';canvas.parentElement.append(veil);window.setTimeout(()=>veil.remove(),600);};
+    const veil=document.createElement('div');veil.className='area-fade';canvas.parentElement.append(veil);
+    const release=transitionLock.begin();window.setTimeout(()=>{veil.remove();release();},600);};
   /** Damp ground after rain and the heat cracks of a dry spell (docs/WEATHER.md, Fase E): shared with
    *  the ground painter like the tide hour. Real seconds since the rain stopped; resets when it rains. */
   let groundDry=0;
@@ -1260,8 +1281,19 @@ export function simView(app:App):Node[]{
   // Games with the HUD use the engine's fixed pause menu, unless the project drew its own.
   const fixedPause=!!doc.project.economy&&(!pauseScreen||JSON.stringify(pauseScreen)===JSON.stringify(defaultUi().screens.find(s=>s.id===pauseScreen.id)));
   const stopTest=()=>{menuPaused=false;timePaused=false;paused=false;stopSimulation();if(document.fullscreenElement)void document.exitFullscreen();app.go('scene');};
+  /* Fades and cutscenes own the controls: no pause, no ESC, no orders, no
+     camera until they finish — pausing mid-fade used to hide the veil and
+     drop the player back half-transitioned. The offered Pular button is
+     the one way out. Pausing before or after is untouched. */
+  const fadePhase=()=>{
+    if(intro&&!titleUp&&(intro.ms<900||intro.ms>=INTRO.dim&&intro.ms<INTRO.clear))return true;
+    const show=visits.show;
+    return show?.kind==='arrive'&&show.ms>=ARRIVAL.camp&&show.ms<ARRIVAL.clear;
+  };
+  const controlsLocked=()=>transitionLock.active||booting||loading||opening
+    ||!!intro&&!titleUp||!!visits.show||!!visitCelebration||!!fogScene;
   const openPause=()=>{
-    if(hud?.busy())return;
+    if(controlsLocked()||hud?.busy())return;
     menuPaused=true;paused=true;start();
     // Next turn of the event loop: the key that asked for pause must not close it right away.
     if(fixedPause){setTimeout(()=>hud?.show('pause'));return;}
@@ -1298,9 +1330,9 @@ export function simView(app:App):Node[]{
     const box=mapBox(cam,view,game!.map);
     Object.assign(canvas.style,{left:box.left+'px',top:box.top+'px',width:box.width+'px',height:box.height+'px'});
   };
-  addEventListener('keydown',e=>{if(canvas.isConnected)cam.keys.add(e.key.toLowerCase());},{signal:listeners.signal});
+  addEventListener('keydown',e=>{if(canvas.isConnected&&!controlsLocked())cam.keys.add(e.key.toLowerCase());},{signal:listeners.signal});
   addEventListener('keyup',e=>cam.keys.delete(e.key.toLowerCase()),{signal:listeners.signal});
-  canvas.addEventListener('wheel',e=>{e.preventDefault();if(menu.open||hud?.covering())return;const view=seeing();const box=canvas.parentElement!.getBoundingClientRect();if(view)glideZoom(cam,view,game!.map,e.deltaY<0?1.1:.9,e.clientX-box.left,e.clientY-box.top);},{passive:false});
+  canvas.addEventListener('wheel',e=>{e.preventDefault();if(controlsLocked()||menu.open||hud?.covering())return;const view=seeing();const box=canvas.parentElement!.getBoundingClientRect();if(view)glideZoom(cam,view,game!.map,e.deltaY<0?1.1:.9,e.clientX-box.left,e.clientY-box.top);},{passive:false});
   // Edge scroll only over the map itself, so reaching for a HUD button does not move the camera.
   addEventListener('pointermove',e=>{if(e.pointerId===TAP_POINTER||e.pointerType==='touch')return;const map=canvas.contains(e.target as Node)||e.target===canvas.parentElement;cam.mx=map?e.clientX/innerWidth:-1;cam.my=map?e.clientY/innerHeight:-1;},{signal:listeners.signal});
   document.documentElement.addEventListener('pointerleave',()=>{cam.mx=cam.my=-1;},{signal:listeners.signal});
@@ -1318,7 +1350,7 @@ export function simView(app:App):Node[]{
   /** Who a cutscene camera goes along with; the player's own follow mode is game.focus.following. */
   let camFollow='';
   const moveCam=(seconds:number)=>{
-    placeCam();const view=seeing();if(!view||!cam.placed||menu.open||drag||panning||hud?.covering())return; // A menu on screen owns the arrows: camera stays put. Paused world, free camera.
+    placeCam();const view=seeing();if(!view||!cam.placed||controlsLocked()||menu.open||drag||panning||hud?.covering())return; // A menu on screen owns the arrows: camera stays put. Paused world, free camera.
     if(eventCam){ease(cam,view,game!.map,seconds);return;}
     let dx=(cam.keys.has('d')||cam.keys.has('arrowright')?1:0)-(cam.keys.has('a')||cam.keys.has('arrowleft')?1:0);
     let dy=(cam.keys.has('s')||cam.keys.has('arrowdown')?1:0)-(cam.keys.has('w')||cam.keys.has('arrowup')?1:0);
@@ -1348,7 +1380,7 @@ export function simView(app:App):Node[]{
     if(titleUp)return true;
     const plan=doc.project.settings?.start?.intro;if(!intro||!plan)return false;
     // Paused, the veil steps aside so the pause menu can be used.
-    veil.hidden=paused;viewport.classList.toggle('in-intro',!paused);
+    veil.hidden=paused&&!fadePhase();viewport.classList.toggle('in-intro',!paused||fadePhase());
     if(!paused)intro.ms+=seconds*1000;
     // The storm dies down with the fade out and is gone, silent, before the camp fades in.
     // The handle stays, so that arriving cuts whatever a slow machine has not faded yet.
@@ -1392,7 +1424,7 @@ export function simView(app:App):Node[]{
         visitNotice.replaceChildren(h('strong',{},show.who.name),h('span',{},line));visitNotice.classList.remove('joined');visitNotice.hidden=false;visitNoticeMs=3500;if(!visitNotice.isConnected)viewport.append(visitNotice);
       }
     }
-    veil.hidden=paused;viewport.classList.toggle('in-intro',!paused);
+    veil.hidden=paused&&!fadePhase();viewport.classList.toggle('in-intro',!paused||fadePhase());
     if(celebration){
       if(!paused)celebration.ms+=seconds*1000;
       if(celebration.ms>=2400){visitCelebration=undefined;sceneEnd();return;}
@@ -1526,12 +1558,12 @@ export function simView(app:App):Node[]{
   const sent:Record<string,{key:string;area:{x:number;y:number;w:number;h:number}}>={};
   const start=()=>{clearInterval(timer);if(testMode){timer=0;return;}timer=paused?0:window.setInterval(()=>void step(),speed);};
   loopRef.start=start;
-  const playButton=()=>iconButton(timePaused?'play':'pause',timePaused?'Continuar':'Pausar o tempo',()=>{timePaused=!timePaused;paused=timePaused||menuPaused;start();app.render();});
+  const playButton=()=>iconButton(timePaused?'play':'pause',timePaused?'Continuar':'Pausar o tempo',()=>{if(controlsLocked())return;timePaused=!timePaused;paused=timePaused||menuPaused;start();app.render();});
   // Same action map as the game; the mouse selects on the map.
   const controls=controlsOf(doc.project);
   const directions=['up','down','left','right'];
   input=new Input(controls,{ignore:'input,select,textarea',press:action=>{
-    if(titleUp||saveScreen||opening||loading)return;
+    if(titleUp||saveScreen||controlsLocked())return;
     if(dialogInput(document.getElementById('dialogue') as HTMLDialogElement,action))return;
     if(hud?.takes(action))return;
     if(menu.open){if(action==='cancel'||action==='menu')menu.close();else dialogInput(menu,action);return;}
@@ -1544,7 +1576,7 @@ export function simView(app:App):Node[]{
     if(directions.includes(action))return;
     if(action==='interact'){if(!game!.observer)void act();}
     else if(!paused){const custom=controls.actions.find(x=>x.id===action);if(custom?.eventId&&custom.when!=='release')void run(custom.eventId);}
-  },release:action=>{const custom=controls.actions.find(x=>x.id===action);if(!paused&&custom?.eventId&&custom.when==='release'&&!eventRunning())void run(custom.eventId);}});
+  },release:action=>{if(controlsLocked())return;const custom=controls.actions.find(x=>x.id===action);if(!paused&&custom?.eventId&&custom.when==='release'&&!eventRunning())void run(custom.eventId);}});
   // Small buttons over the head of the clicked character; clicking elsewhere lets it go on.
   let bubble:HTMLElement|undefined,spotMenu:HTMLElement|undefined;
   /** Closing the card. Selection never held the resident, so this only
@@ -1569,10 +1601,13 @@ export function simView(app:App):Node[]{
   const talkBody=async(id:string,t:NonNullable<ReturnType<Game['talkTo']>>)=>{
     const g=game!;
     const greeting=t.important&&doc.project.settings?.start?.greeting?.[g.modelOf(id)?.id??id]===t.eventId;
-    g.talked(id);
-    if(greeting){await run(t.eventId,t.owner);hud?.update();return;}
-    const gift=g.takePresent(id),{dialogue}=previewMessages();
+    const seed=g.talked(id),{dialogue}=previewMessages();
+    if(greeting){await run(t.eventId,t.owner);
+      if(seed)await dialogue.show(names().get(id)??id,seed,undefined,id);
+      hud?.update();return;}
+    const gift=g.takePresent(id);
     try{
+      if(seed)await dialogue.show(names().get(id)??id,seed,undefined,id);
       if(gift)await dialogue.show(gift.speaker,gift.line,undefined,id);
       else{
         const talk=g.conversation(id);
@@ -2152,8 +2187,8 @@ export function simView(app:App):Node[]{
     screenStage=made;worldDraw=createWorldDraw();listeners.signal.addEventListener('abort',()=>made.destroy());
   }catch(e){stageFailed=true;console.error(e);app.message(new Error('O Phaser não abriu neste computador; o jogo precisa dele.'));}
   touchGestures(viewport,{target:canvas,
-    pan:(dx,dy)=>{const view=seeing();if(view){camFollow='';if(game!.focus.exitFollow())hud?.update();panNow(cam,view,game!.map,dx,dy);}},
-    pinch:(factor,x,y)=>{const view=seeing();if(view)zoomAt(cam,view,game!.map,factor,x,y);},
+    pan:(dx,dy)=>{if(controlsLocked())return;const view=seeing();if(view){camFollow='';if(game!.focus.exitFollow())hud?.update();panNow(cam,view,game!.map,dx,dy);}},
+    pinch:(factor,x,y)=>{if(controlsLocked())return;const view=seeing();if(view)zoomAt(cam,view,game!.map,factor,x,y);},
     drags:()=>!!hud?.orderAgent()||!!hud?.build?.placing()},listeners.signal);
   if(intro){let skippingIntro=false;
     const skip=h('button',{type:'button',onclick:async()=>{if(skippingIntro||!intro)return;skippingIntro=true;
@@ -2459,8 +2494,8 @@ export function simView(app:App):Node[]{
       menuSound:open=>sfx(open?'pop':'puff'),
       focus:id=>{const g=game!,who=g.characters().find(c=>c.id===id);if(!who)return;if(g.focus.following!==id)g.focus.exitFollow();
         lookAt(who.x,who.y);},
-      paused:()=>timePaused,togglePause:()=>{timePaused=!timePaused;paused=timePaused||menuPaused;start();},
-      speed:()=>speeds.indexOf(String(speed)),setSpeed:i=>{speed=Number(speeds[i]);timePaused=false;paused=menuPaused;start();},
+      paused:()=>timePaused,togglePause:()=>{if(controlsLocked())return;timePaused=!timePaused;paused=timePaused||menuPaused;start();},
+      speed:()=>speeds.indexOf(String(speed)),setSpeed:i=>{if(controlsLocked())return;speed=Number(speeds[i]);timePaused=false;paused=menuPaused;start();},
       selected:()=>game!.focus.card||undefined,rename:(id,name)=>{game!.rename(id,name);update();},select:(id,quiet)=>{choose(id,quiet);},release:()=>release(),
       talk:id=>{void talkWith(id);},
       request:(id,deliver)=>{if(deliver)game!.deliverRequest(id);else game!.refuseRequest(id);update();},
