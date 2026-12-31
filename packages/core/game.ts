@@ -1206,6 +1206,17 @@ export class Game{
     this.farm.push(animal);return structuredClone(animal);
   }
   removeFarmAnimal(id:string){const before=this.farm.length;this.farm=this.farm.filter(a=>a.id!==id);return this.farm.length<before;}
+  /** A free spot near the player for a new farm animal (the rare-colour purchase). */
+  private animalSpot(def:FarmSpecies){
+    const here=this.position;
+    for(let r=1;r<=8;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+      if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;
+      const at={x:here.x+dx,y:here.y+dy};
+      if(at.x<0||at.y<0||at.x>=this.map.width||at.y>=this.map.height)continue;
+      if(this.farmCanStand(def,this.mapId,at.x+.5,at.y+.5))return at;
+    }
+    return undefined;
+  }
   /** Collects configured product; rarity never changes amount/interval. */
   collectFarmAnimal(id:string):{item:string;count:number}|undefined{
     const animal=this.farm.find(a=>a.id===id),product=animal&&this.farmSpeciesOf(animal.species)?.product;
@@ -3459,6 +3470,13 @@ export class Game{
       store.inventory[item]=(store.inventory[item]??0)+1;
     }else if(upgrade?.kind==='recipe'){told.recipe=this.secretRecipe()!.id;this.learnRecipe(told.recipe);}
     else if(upgrade?.kind==='map'){this.buryChest();told.map=true;}
+    else if(upgrade?.kind==='animal'){
+      const list=farmSpecies(this.project.settings?.farmAnimals),sp=upgrade.animal??list[Math.floor(Math.random()*list.length)]?.id,def=sp?this.farmSpeciesOf(sp):undefined;
+      if(!sp||!def)throw Error('Espécie de fazenda desconhecida.');
+      const at=this.animalSpot(def);if(!at)throw Error('Não há lugar para o animal perto de você.');
+      const made=this.addFarmAnimal(sp,at),rares=def.variants.filter(v=>v.rarity==='rare'),pick=rares[Math.floor(Math.random()*rares.length)]??def.variants[0],live=this.farm.find(x=>x.id===made.id);
+      if(live){live.variant=pick.id;live.pattern=pick.pattern;live.rarity=pick.rarity;}
+    }
     if(upgrade?.weekly)(store.weekly??={})[id]=weekOf(this.changes.day);
     store.money[shelf.currency]=have-offer.price;
     if(offer.item)this.houses.stock[offer.item]=(this.houses.stock[offer.item]??0)+1;
