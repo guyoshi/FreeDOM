@@ -103,7 +103,9 @@ function pathBounds(p:{points:readonly {x:number;y:number}[]}){
 function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly string[],level:LodLevel){
   const project=oneBeat(source);
   const t=s.tileSize,whole=about(project,s);
-  const loaded=(project.packs??[]).reduce((n,p)=>n+p.images.filter(i=>imageOf(i.src)).length,0);
+  /* The picture each material draws. A piece only has to be painted again when one of the
+     pictures IT uses arrives, not when any picture of the project arrives. */
+  const sources=new Map((project.packs??[]).flatMap(p=>p.materials.map(m=>[p.id+':'+m.id,p.images.find(i=>i.id===m.image)?.src] as const)));
   const depth=depthOf(project,s);
   const frames=new Map((project.packs??[]).flatMap(p=>p.materials.filter(m=>m.frames>1&&m.fps>0).map(m=>[p.id+':'+m.id,Math.floor(now/1000*m.fps)%m.frames] as const)));
   const k=LOD_SCALES[level];
@@ -148,7 +150,8 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
     /* A short double hash of the crop, not the crop itself: joining ~2,000 refs into
        a slot string for every piece on every frame was pure allocation. The water beat is
        not in the slot: it changes only the water layer of the same piece. */
-    const slot=[s.id,level,w,h,left-cx*CHUNK,top-cy*CHUNK,width,height,landMoves,tide,loaded,hidden.join(),
+    const ready=[...new Set([...materials??[],...overlays??[]])].sort().map(ref=>{const src=sources.get(ref);return src&&imageOf(src)?'1':'0';}).join('');
+    const slot=[s.id,level,w,h,left-cx*CHUNK,top-cy*CHUNK,width,height,landMoves,tide,ready,hidden.join(),
       cropHash(deep),cropHash(materials),cropHash(overlays),
       curves.length?JSON.stringify(curves):'',paths.length?JSON.stringify(paths):''].join(';');
     let entry=cache.get(slot);const painted=!entry;
