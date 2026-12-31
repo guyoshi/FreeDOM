@@ -77,7 +77,10 @@ export type MapStage={
 type Picture={image:Phaser.GameObjects.Image;key:string;w:number;h:number;version:string|number;source:HTMLCanvasElement;area:Area;visible:boolean};
 
 type Thing={image:Phaser.GameObjects.Sprite;texture:string;frame:string;group:string;/** Its own alpha, and where it stands on the map when the fog may hide it. */ alpha:number;foot?:readonly [number,number];/** Orange from a fire close by. */ warmth?:number;
-  /** Its depth among the bands, the y of its feet, and where its top is when it is a tree. */ depth:number;footY:number;canopy?:boolean;top?:readonly [number,number];dusk?:'body'|'canopy';flash?:boolean};
+  /** Its depth among the bands, the y of its feet, and where its top is when it is a tree. */ depth:number;footY:number;canopy?:boolean;top?:readonly [number,number];dusk?:'body'|'canopy';flash?:boolean;
+  /** What the sprite was last told: the list is handed over again many times a second, and
+   *  setting a value that is already there is work for nothing. */
+  told?:{ox:number;oy:number;x:number;y:number;w:number;h:number;angle:number;flip:boolean;depth:number;alpha:number;visible:boolean;tint:string}};
 
 export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],onReady:()=>void):MapStage{
   const host=document.createElement('div');host.className='map-stage';parent.prepend(host);
@@ -88,8 +91,8 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
   const signs=new Map<string,{box:Phaser.GameObjects.Container;sign:string;balloon?:boolean;leaving?:boolean}>();
   let glows:Glows|undefined,highlights:readonly Highlight[]=[],highlighted='[]';
   /** The lighter picture quality leaves the outlines out. */
-  const light=(id:string,image:Phaser.GameObjects.Sprite)=>{
-    const rule=playerPrefs().quality==='leve'?undefined:highlightOf(highlights,id.slice(id.indexOf('|')+1));
+  const light=(id:string,image:Phaser.GameObjects.Sprite,quality=playerPrefs().quality)=>{
+    const rule=quality==='leve'?undefined:highlightOf(highlights,id.slice(id.indexOf('|')+1));
     if(rule)glows??=createGlows(scene!);
     glows?.set(image,rule);
   };
@@ -145,9 +148,11 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
    *  is hidden like everything else. Away from the fog a tree keeps its ordinary depth, so
    *  whoever stands in front of it still draws in front. */
   const veil=(t:Thing)=>{
-    const cover=t.foot&&mist?mist.cover(...t.foot):0,alpha=t.alpha*(1-cover);
-    t.image.setAlpha(alpha).setVisible(alpha>0);
-    if(t.canopy)t.image.setDepth(mist&&cover<.5&&t.top&&mist.cover(...t.top)>.5?bandDepth(6.7)+t.footY:t.depth);
+    const cover=t.foot&&mist?mist.cover(...t.foot):0,alpha=t.alpha*(1-cover),visible=alpha>0,told=t.told;
+    if(!told){t.image.setAlpha(alpha).setVisible(visible);}
+    else{if(told.alpha!==alpha){t.image.setAlpha(alpha);told.alpha=alpha;}if(told.visible!==visible){t.image.setVisible(visible);told.visible=visible;}}
+    if(t.canopy){const depth=mist&&cover<.5&&t.top&&mist.cover(...t.top)>.5?bandDepth(6.7)+t.footY:t.depth;
+      if(!told)t.image.setDepth(depth);else if(told.depth!==depth){t.image.setDepth(depth);told.depth=depth;}}
   };
   let veiled=0;
   /* Dusk on the sprites themselves, over and above the ambient colour that already tints
@@ -156,18 +161,20 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
    * night gives none, so night stays exactly as it was. */
   let dusk=0;
   const shade=(t:Thing)=>{
-    if(t.flash){t.image.setTint(0x777766).setTintMode(Phaser.TintModes.ADD);return;}
+    // The tint is remembered by its name: saying the same colour again is work for nothing.
+    const told=t.told,same=(key:string)=>{if(!told)return true;if(told.tint===key)return false;told.tint=key;return true;};
+    if(t.flash){if(!same('flash'))return;t.image.setTint(0x777766).setTintMode(Phaser.TintModes.ADD);return;}
     /* clearTint alone leaves the ADD mode behind, and adding white paints the
        sprite solid pale blue/white for good. Always restore multiply first,
        so the end (or interruption) of a flash returns the original colours,
        at any game speed. */
-    t.image.setTintMode(Phaser.TintModes.MULTIPLY);
-    if(t.warmth){const c=[255,168,96].map(v=>Math.round(255+(v-255)*t.warmth!));t.image.setTint((c[0]<<16)|(c[1]<<8)|c[2]);return;}
-    if(!t.dusk||!dusk){t.image.clearTint();return;}
+    if(t.warmth){const c=[255,168,96].map(v=>Math.round(255+(v-255)*t.warmth!)),colour=(c[0]<<16)|(c[1]<<8)|c[2];
+      if(!same('warm'+colour))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(colour);return;}
+    if(!t.dusk||!dusk){if(!same('none'))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY);t.image.clearTint();return;}
     const mix=(to:[number,number,number])=>{const c=to.map(v=>Math.round(255+(v-255)*dusk));return (c[0]<<16)|(c[1]<<8)|c[2];};
     const body=mix([199,155,132]);
-    if(t.dusk==='canopy'){const top=mix([232,201,168]);t.image.setTint(top,top,body,body);}
-    else t.image.setTint(body);
+    if(t.dusk==='canopy'){const top=mix([232,201,168]);if(!same('canopy'+top+'.'+body))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(top,top,body,body);}
+    else{if(!same('body'+body))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(body);}
   };
   const sky=new SkyScene(),pens=new Map<string,StagePen>();
   let vignette:Phaser.Filters.Vignette|undefined,burning:Fires|undefined,dark:Night|undefined,mist:Fog|undefined;
@@ -349,14 +356,16 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       if(!scene)return;
       const listed=new Set<string>();
       for(const t of sheets.values())t.users.delete(group);
+      const quality=playerPrefs().quality;
       items.forEach((item,order)=>{
         if(!item.picture.width||!item.picture.height)return;
         const texture=textureOf(item,group),sheet=scene!.textures.get(texture);
         const frame=item.crop?frameOf(sheet,item.crop):'__BASE';
         const id=group+'|'+item.key;
         let thing=things.get(id);
-        if(!thing){thing={image:scene!.add.sprite(0,0,texture,frame),texture,frame,group,alpha:1,depth:0,footY:0};things.set(id,thing);}
-        const image=thing.image;
+        if(!thing){thing={image:scene!.add.sprite(0,0,texture,frame),texture,frame,group,alpha:1,depth:0,footY:0,
+          told:{ox:NaN,oy:NaN,x:NaN,y:NaN,w:NaN,h:NaN,angle:NaN,flip:false,depth:NaN,alpha:1,visible:true,tint:''}};things.set(id,thing);}
+        const image=thing.image,told=thing.told!;
         if(item.play){
           const key=clipOf(texture,item.play);
           if(image.anims.getName()!==key||!image.anims.isPlaying){image.play(key);if(still)image.anims.pause();}
@@ -365,14 +374,20 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
         const pivot=item.pivot??[item.x,item.y];
         thing.depth=bands[item.band]*BAND+item.depth+order*1e-5;thing.footY=item.depth;thing.canopy=item.canopy;
         thing.top=item.canopy?[item.x+item.w/2,item.y+item.h/4]:undefined;
-        image.setOrigin((pivot[0]-item.x)/item.w,(pivot[1]-item.y)/item.h).setPosition(pivot[0],pivot[1]).setDisplaySize(item.w,item.h)
-          .setRotation(item.angle??0).setFlipX(!!item.flip).setDepth(thing.depth);
+        // Only what changed on the sprite since the last list is told again.
+        const ox=(pivot[0]-item.x)/item.w,oy=(pivot[1]-item.y)/item.h,angle=item.angle??0,flip=!!item.flip;
+        if(told.ox!==ox||told.oy!==oy){image.setOrigin(ox,oy);told.ox=ox;told.oy=oy;}
+        if(told.x!==pivot[0]||told.y!==pivot[1]){image.setPosition(pivot[0],pivot[1]);told.x=pivot[0];told.y=pivot[1];}
+        if(told.w!==item.w||told.h!==item.h){image.setDisplaySize(item.w,item.h);told.w=item.w;told.h=item.h;}
+        if(told.angle!==angle){image.setRotation(angle);told.angle=angle;}
+        if(told.flip!==flip){image.setFlipX(flip);told.flip=flip;}
+        if(told.depth!==thing.depth){image.setDepth(thing.depth);told.depth=thing.depth;}
         thing.alpha=item.alpha??1;thing.dusk=item.dusk;thing.flash=item.flash;thing.warmth=item.warmth;
         // The bands under the fog are covered by it; tiles over everything stand where they are.
         thing.foot=item.band==='standing'||item.band==='over'?[item.x+item.w/2,item.depth>0?item.depth-1:item.y+item.h/2]:undefined;
         veil(thing);
         shade(thing);
-        light(id,image);
+        light(id,image,quality);
         listed.add(id);
       });
       for(const [id,thing] of things)if(thing.group===group&&!listed.has(id)){thing.image.destroy();things.delete(id);}
