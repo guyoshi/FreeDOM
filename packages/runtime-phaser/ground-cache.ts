@@ -159,9 +159,7 @@ function pieces(source:Project,s:Scene,imageOf:Source,now:number,hidden:readonly
  *  the budget (a map change, an opening): then even the recent ones go. */
 function trim(room=0){
   for(const [slot,entry] of cache){
-    if(held+room<=BUDGET)return;
-    if(entry.used===draws)continue;
-    if(draws-entry.used<RECENT&&held+room<=BUDGET*2)continue;
+    if(held+room<=BUDGET||draws-entry.used<RECENT)break;
     cache.delete(slot);held-=entry.bytes;entry.land.width=entry.land.height=0;if(entry.water)entry.water.width=entry.water.height=0;
   }
 }
