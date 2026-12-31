@@ -83,6 +83,7 @@ import {SaveSlots,AutosaveScheduler,dayHour,type SlotKind} from './save-slots.ts
 import {mountSaveScreen,mountSaveToast,confirmDialog,type CurrentIsland} from './save-screen.ts';
 import {settingsWindow} from '../runtime-phaser/game-menus.ts';
 import {keysWindow} from '../runtime-phaser/keys-window.ts';
+import {stashRunLog,downloadRunLog,runLogKey} from '../runtime-phaser/run-log-export.ts';
 import {createVisitScene} from './visit-scene.ts';
 import {skyColor,isNight,rainbowAfterRain,dewLevel,meteorAmbient} from '../core/weather.ts';
 import {sunShadow,lightGrade,lampLevel,fireflyLevel,heldLampStrength,cloudShade} from '../core/lighting.ts';
@@ -245,6 +246,7 @@ export function simView(app:App):Node[]{
         const snapshot=g.save(eventRunner().snapshot());
         const thumb=await thumbnail();
         await slots.write(island,kind,snapshot,{...card,thumb},{manual});
+        stashRunLog(g);
         if(token===bootToken&&game===g){
           activePlayMs=Math.max(0,basePlayMs+activePlayMs-card.playMs);
           basePlayMs=card.playMs;
@@ -2444,5 +2446,11 @@ export function simView(app:App):Node[]{
   Object.assign(window,{freedomPerf:()=>({...perfRead(),stage:screenStage?.stats(),
     canvases:Array.from(document.querySelectorAll('canvas')).reduce((n,c)=>n+c.width*c.height,0),
     heap:(performance as unknown as {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize})});
+  /* Session log for AI review (docs/RUN_LOG.md): the same names the old Phaser runtime
+     exposed, now on the page that actually runs the game (play.html / TESTAR). */
+  Object.assign(window,{freedomRunLog:()=>game?.runLog().toJSON()??null,
+    freedomRunLogJSONL:()=>game?.runLog().toJSONL()??'',
+    freedomDownloadRunLog:()=>{if(game)downloadRunLog(game);},
+    freedomRunLogKey:runLogKey(doc.project.id)});
   return [h('div',{className:'stage play-stage'},bar,viewport,h('p',{className:'muted'},'Usa os controles definidos em Sistemas; duas direções juntas andam na diagonal, Esc pausa. Toque e clique para andar: no ▶ Play.'),menu),h('div',{className:'panel debug'},h('h3',{},'Debug'),info,logList)];
 }

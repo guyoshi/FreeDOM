@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {RunLog,runClock} from '../packages/core/run-log.ts';
 import {Game} from '../packages/core/game.ts';
 
@@ -34,4 +35,12 @@ test('a play logs start, resident activity and player actions with game time',()
   assert.ok(kinds.includes('player.talk'));
   assert.ok(g.runLog().entries().every(e=>e.day>=1&&/^\d\d:\d\d$/.test(e.clock)));
   assert.ok(g.runLog().summary().entries>=3);
+});
+
+test('the player page itself exposes the session log, under the documented names',()=>{
+  const view=readFileSync('packages/studio/sim-view.ts','utf8');
+  assert.match(view,/from '\.\.\/runtime-phaser\/run-log-export\.ts'/,'the active view uses the log export');
+  for(const name of ['freedomRunLog:','freedomRunLogJSONL:','freedomDownloadRunLog:','freedomRunLogKey:'])
+    assert.ok(view.includes(name),name+' is missing on window (docs/RUN_LOG.md)');
+  assert.ok(view.includes('stashRunLog(g)'),'saving a play keeps a copy of the log');
 });

@@ -6,11 +6,14 @@ criador) revisar ritmo, IA dos moradores e jogabilidade sem jogar de novo.
 
 ## Onde consultar
 
-- No jogo (play.html / TESTAR via runtime): console do navegador
+- No jogo (play.html e o TESTAR do Studio, que usam a mesma tela): console do navegador
   - `freedomRunLog()` — resumo + entradas
   - `freedomRunLogJSONL()` — texto JSONL (uma linha por acontecimento)
   - `freedomDownloadRunLog()` — baixa `freedom-run-<projeto>-<data>.jsonl`
   - `freedomRunLogKey` — chave do localStorage onde a cópia é gravada ao salvar
+  - Antes essas funções só existiam no runtime Phaser antigo (`runtime-phaser/game.ts`),
+    que a página do jogo não usa mais; desde 31/12 elas estão em `studio/sim-view.ts`,
+    junto de `freedomPerf`, e o teste `tests/run-log.test.ts` cobra que continuem lá.
 - Ao salvar a partida, uma cópia JSONL vai para
   `localStorage['freedom:runlog:<id-do-projeto>']`.
 - No código: `game.runLog()` (`packages/core/run-log.ts`), com
