@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceHour,daylight,lightGrade,lampLevel,lampFlicker,LAMP_FLICKER_PATTERN,OccluderGrid,sceneOccluders,shadowWedges} from '../packages/core/lighting.ts';
+import {advanceHour,daylight,lightGrade,lampLevel,fireflyLevel,lampFlicker,LAMP_FLICKER_PATTERN,OccluderGrid,sceneOccluders,shadowWedges} from '../packages/core/lighting.ts';
 import {skyColor} from '../packages/core/weather.ts';
 import {editScene} from '../packages/core/scene-editor.ts';
 import {benchmarkProject} from '../packages/core/benchmark-map.ts';
@@ -57,6 +57,17 @@ test('lamps fade across dusk and dawn instead of switching',()=>{
  assert.ok(dusk[0]<dusk[1]&&dusk[1]<dusk[2]&&dusk[2]<dusk[3],'dusk rises gradually: '+dusk);
  const dawn=[5,5.5,6,6.5,7].map(h=>lampLevel(h));
  assert.ok(dawn[0]>dawn[2]&&dawn[2]>dawn[4]&&dawn[4]===0,'dawn falls gradually: '+dawn);
+});
+test('fireflies wait for a real night, long after the lamps fade in',()=>{
+ assert.ok(lampLevel(19)>.5,'lamps are already coming on at dusk');
+ for(const hour of [18,18.75,19,19.75,20,20.2])assert.equal(fireflyLevel(hour),0,'no fireflies at '+hour);
+ assert.ok(fireflyLevel(20.6)>0&&fireflyLevel(20.6)<1,'they fade in only as the sky closes');
+ assert.equal(fireflyLevel(21),1);assert.equal(fireflyLevel(0),1);assert.equal(fireflyLevel(4),1);
+ assert.ok(fireflyLevel(4.4)>0&&fireflyLevel(4.4)<1,'they leave before dawn lightens');
+ for(const hour of [4.8,5,6,12])assert.equal(fireflyLevel(hour),0,'no fireflies at '+hour);
+ assert.equal(fireflyLevel(21.2,{dawn:7,dusk:20}),0,'custom dusk moves the gate with it');
+ assert.equal(fireflyLevel(22,{dawn:7,dusk:20}),1);
+ assert.equal(fireflyLevel(5.8,{dawn:7,dusk:20}),0,'custom dawn moves the leaving time too');
 });
 test('the faulty-lamp blink is rare, short and follows the asked pattern',()=>{
  assert.equal(LAMP_FLICKER_PATTERN,'111101001010110010111111');

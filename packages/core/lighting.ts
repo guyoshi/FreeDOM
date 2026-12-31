@@ -27,6 +27,15 @@ export function lampLevel(hour:number,sun?:SunHours){
  const h=wrap(hour,24),dawn=sun?.dawn??6,dusk=sun?.dusk??19;
  return Math.max(smooth(dusk-.9,dusk+.55,h),1-smooth(dawn-.55,dawn+.9,h));
 }
+/** How far into a real night the fireflies are, 0 to 1. Lamps may fade in
+ *  across dusk, but fireflies wait until the sky has closed: with the classic
+ *  19h dusk they only begin at 20:12, reach full strength at 21h, and are
+ *  gone again before dawn starts to lighten. Title and game share this gate. */
+export function fireflyLevel(hour:number,sun?:SunHours){
+ const h=wrap(hour,24),dawn=sun?.dawn??6,dusk=sun?.dusk??19;
+ const level=Math.max(smooth(dusk+1.2,dusk+2,h),1-smooth(dawn-2,dawn-1.2,h));
+ return level<1e-9?0:level>1-1e-9?1:level;
+}
 const lampHash=(text:string)=>{let h=2166136261;for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),16777619);
  h^=h>>>15;h=Math.imul(h,2246822507);h^=h>>>13;return (h>>>0)/4294967296;};
 /** The rare faulty-lamp pattern Gui asked for: mostly steady, then a short

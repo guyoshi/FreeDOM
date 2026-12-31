@@ -85,6 +85,8 @@ test('the title day is compressed: rain, thirty seconds of sunset, night, dawn',
  assert.ok(titleSky(22).rain>.9,'it rains on the title');
  assert.equal(titleSky(32).phase,'sunset');assert.equal(titleSky(61).phase,'sunset');
  assert.ok(titleSky(62).phase==='night','sunset takes thirty seconds, 32 to 62');
+ for(let t=0;t<62;t+=.5)assert.equal(titleSky(t).fireflies,0,'no fireflies before true night at '+t+'s');
+ assert.equal(titleSky(62).fireflies,0,'fireflies only begin once the sunset has ended');
  assert.ok(titleSky(72).lamp>.95&&titleSky(72).fireflies>.8&&titleSky(72).rain===0,
    'clear night: lamps lit and fireflies out');
  assert.equal(titleSky(90).phase,'dawn');assert.ok(titleSky(95).lamp<titleSky(84).lamp,'lamps fade out at dawn');

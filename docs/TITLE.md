@@ -21,8 +21,10 @@ nunca salvam, envelhecem, recebem ordem nem mexem no jogo atrás.
 A ilhazinha vive um dia comprimido em ciclo de 96 segundos: dia claro, uma
 chuva curta com nuvens e anéis na água, **trinta segundos de entardecer**,
 noite limpa e amanhecer. À noite as luminárias acendem com fade (arte acesa
-em crossfade e poça de luz crescendo junto), os vagalumes verdes saem sobre a
-grama — só sem chuva, como no jogo — e o mar ganha brilho de lua com
+em crossfade e poça de luz crescendo junto). Os vagalumes verdes só saem
+depois que o entardecer termina e a noite fecha de verdade — nunca junto
+com as luminárias no começo do escurecer — sobre a grama e só sem chuva,
+como no jogo. O mar ganha brilho de lua com
 cintilação de estrelas na água. Se o recorte não tiver luminária própria, o
 título empresta o prop de lampião do projeto para o clone; projeto sem arte
 de luminária ganha postes desenhados só no título. Com "Tremor e flashes"

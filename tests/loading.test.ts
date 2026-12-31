@@ -16,7 +16,7 @@ test('a starting game waits behind the loading screen in TESTAR and in the playe
   assert.match(sim,/playIntro\(booting\?0:seconds\)/);
   assert.match(sim,/const step=async\(\)=>\{if\(!booting&&/);
   assert.match(sim,/else if\(!booting&&!intro\.camp/);
-  assert.match(sim,/if\(!sea&&!booting&&!titleUp\)rainNow\(\);/);
+  assert.match(sim,/if\(!sea&&!booting&&!titleUp\)\{rainNow\(\);/);
   assert.match(sim,/booting\|\|paused&&!menuPaused/);
   assert.match(sim,/if\(!booting\)music\(\);/);
   // Leaving the test drops the screen instead of trapping the player outside.
