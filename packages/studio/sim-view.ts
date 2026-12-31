@@ -454,13 +454,13 @@ export function simView(app:App):Node[]{
   let ambient='',repaint=0;
   /** The wind comes with the weather: none on a clear day. */
   const windOf=(weather:string)=>weather==='clear'?0:weather==='storm'?1:.6;
-  let moverPacks:unknown,movers=new Map<string,'sway'|'tree'|'float'>();
+  let moverPacks:unknown,movers=new Map<string,'sway'|'tree'|'float'|'anim'>();
   /** Changes a dozen times a second while something in view is moving by itself. */
   const breeze=(view:{x:number;y:number;w:number;h:number},weather:string)=>{
     const packs=doc.project.packs;
-    if(packs!==moverPacks){moverPacks=packs;movers=new Map();for(const k of packs??[])for(const d of k.props){const kind=d.float?'float':d.sway?'sway':d.h>=2&&(d.tags?.includes('cortavel')||(d.category??'').toLowerCase().includes('rvore'))?'tree':undefined;if(kind)movers.set(k.id+':'+d.id,kind);}}
+    if(packs!==moverPacks){moverPacks=packs;movers=new Map();for(const k of packs??[])for(const d of k.props){const kind=d.frames>1&&d.fps>0?'anim':d.float?'float':d.sway?'sway':d.h>=2&&(d.tags?.includes('cortavel')||(d.category??'').toLowerCase().includes('rvore'))?'tree':undefined;if(kind)movers.set(k.id+':'+d.id,kind);}}
     const wind=windOf(weather),moving=(game!.map.packProps??[]).some(p=>{
-      if(p.x<view.x-2||p.y<view.y-2||p.x>view.x+view.w+2||p.y>view.y+view.h+3)return false;
+      if(p.x<view.x-8||p.y<view.y-2||p.x>view.x+view.w+8||p.y>view.y+view.h+3)return false;
       const kind=movers.get(p.pack+':'+p.prop);return !!kind&&(kind!=='tree'||wind>0);});
     return moving||guestBoat()?Math.floor(performance.now()/80):0;
   };
@@ -485,18 +485,21 @@ export function simView(app:App):Node[]{
   /** Inside a house or shelter: music right down, rain muffled, outside shut out. */
   let inside=false;
   /** Night, crickets, sea, river and fire, as heard from where the camera is. */
-  let near={sea:0,river:0,fire:0},listened=-1e9;
+  let near={sea:0,river:0,fire:0,waterfall:0},listened=-1e9;
   const listen=(now:number)=>{
     const g=game!,map=g.map;if(now-listened<400)return;listened=now;
     const cx=Math.round(cam.x-.5),cy=Math.round(cam.y-.5),closeness=Math.max(.35,Math.min(1,(cam.zoom-16)/40));
     const level=(x:number,y:number,reach:number)=>Math.max(0,1-Math.hypot(x-cx,y-cy)/reach)*closeness;
-    near={sea:0,river:0,fire:0};
+    near={sea:0,river:0,fire:0,waterfall:0};
     for(let y=Math.max(0,cy-11);y<=Math.min(map.height-1,cy+11);y++)for(let x=Math.max(0,cx-11);x<=Math.min(map.width-1,cx+11);x++){
       const material=map.materials?.[y*map.width+x];
       if(material?.endsWith(':agua'))near.sea=Math.max(near.sea,level(x,y,12));
       else if(material?.endsWith(':rio'))near.river=Math.max(near.river,level(x,y,10));
     }
     const fires=new Set((doc.project.packs??[]).flatMap(k=>k.props.filter(d=>d.effect==='fire').map(d=>k.id+':'+d.id)));
+    // A waterfall is heard from further off than the river it feeds, and louder at its base.
+    const falls=new Set((doc.project.packs??[]).flatMap(k=>k.props.filter(d=>d.effect==='waterfall').map(d=>k.id+':'+d.id)));
+    for(const p of map.packProps??[])if(falls.has(p.pack+':'+p.prop))near.waterfall=Math.max(near.waterfall,level(p.x,p.y,14));
     for(const p of dressFires(map,doc.project,(x,y)=>g.fireState(x,y)).packProps??[])if(fires.has(p.pack+':'+p.prop))near.fire=Math.max(near.fire,level(p.x,p.y,8)*(p.prop===doc.project.settings?.campfire?.embers.split(':')[1]?.4:1));
   };
   const atmosphere=(seconds:number,now:number)=>{
@@ -514,7 +517,7 @@ export function simView(app:App):Node[]{
     screenStage?.grade(prefs.motion&&prefs.weather!=='reduced'?look:{...look,shimmer:0},prefs.quality!=='leve');
     listen(now);
     // From the fade out on, the crossing goes silent: no sea, no storm leaking into the camp.
-    ambience.update(seconds,crossing?{music:0,crickets:0,nature:0,sea:intro!.ms>=INTRO.dim?0:.6,river:0,fire:0}:soundscape(night,g.weather!=='clear',near,inside),booting||paused&&!menuPaused,menuPaused?.28:1,menuPaused&&inside?.12:menuPaused?.25:inside?.18:1);
+    ambience.update(seconds,crossing?{music:0,crickets:0,nature:0,sea:intro!.ms>=INTRO.dim?0:.6,river:0,fire:0,waterfall:0}:soundscape(night,g.weather!=='clear',near,inside),booting||paused&&!menuPaused,menuPaused?.28:1,menuPaused&&inside?.12:menuPaused?.25:inside?.18:1);
   };
   const glyphs:Record<string,string>={'need:food':'🍔','need:tired':'💤','need:cold':'🥶','need:angry':'💢','need:bag':'🎒'};
   const artOf=(id:string)=>({icon:glyphs[id]??itemIcon(id),image:doc.project.economy?.items.find(i=>i.id===id)?.image});

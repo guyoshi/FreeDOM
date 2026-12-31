@@ -68,7 +68,9 @@ export const propDefSchema=z.strictObject({
   /** Part of the art, in tiles from its top left corner, that can be walked on over water (a pier). */
   walk:z.strictObject({x:int.min(0).max(16),y:int.min(0).max(16),w:int.min(1).max(16),h:int.min(1).max(16)}).optional(),
   /** Living detail drawn by the engine over the art: flames and smoke. */
-  effect:z.enum(['fire']).optional(),/** Light it gives at night: radius in cells. */ glow:z.number().positive().max(16).optional(),
+  /** 'fire': flames, smoke and night light. 'waterfall': mist and foam spray at the base, and the
+   * falling-water loop heard near it; the falling water itself is the prop's own frames. */
+  effect:z.enum(['fire','waterfall']).optional(),/** Light it gives at night: radius in cells. */ glow:z.number().positive().max(16).optional(),
   /** Colour of that light; warm lamp light when left out. */ glowColor:z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
   /** Drawn above characters (roof, canopy top) instead of sorted by base. */
   over:z.boolean().default(false),

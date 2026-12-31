@@ -232,6 +232,7 @@ CRIADO / TESTAR: `economy.shop` (título, moeda e ofertas) define o que o ícone
 
 ## Fogo, anel de trabalho e cadeado
 
+- Um prop com `effect: "waterfall"` é uma cachoeira: a água caindo são os quadros do próprio prop (`frames`/`fps`, folha horizontal), o motor põe névoa e respingos de espuma na base e toca o loop de água caindo (`audio/amb/cachoeira.ogg`) conforme a câmera se aproxima. O paredão bloqueia com `collision: "full"` e `footprint` do tamanho da arte. Sem a imagem do prop o jogo não quebra: o prop simplesmente não é desenhado.
 - Um prop com `effect: "fire"` ganha chamas animadas e fumaça. Cozinhando nele, aparece a panela entre o fogo e a fumaça, e o personagem encosta na fogueira (de cima, dos lados ou de baixo).
 - Enquanto alguém trabalha, o balão de conversa ao lado do nome vira um anel que enche, com o ícone da receita/tarefa. Construções mostram o anel com martelo.
 - Mochila do personagem: clique direito (Y no controle) ou clique no cadeado tranca/destranca uma comida. Sem cadeado, ele come sozinho quando tiver fome.

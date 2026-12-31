@@ -1,18 +1,18 @@
-/** The looping sounds of the world (crickets, sea, river, fire). Each level moves slowly towards
+/** The looping sounds of the world (crickets, sea, river, fire, waterfall). Each level moves slowly towards
  *  its target, so day turns into night as a crossfade, and the music follows the same clock. */
 import {loadAudioPrefs} from '../core/audio-prefs.ts';
 import type {Soundscape} from '../core/soundscape.ts';
 import {fadeGain,setMusicLevel} from './game-music.ts';
 import {routeMuffled,setMuffle} from './muffled-audio.ts';
 
-const LOOPS={crickets:{src:'audio/amb/grilos.ogg',volume:.7},nature:{src:'audio/amb/floresta-dia.ogg',volume:.32},sea:{src:'audio/amb/mar.ogg',volume:.5},river:{src:'audio/amb/rio.ogg',volume:.45},fire:{src:'audio/amb/fogueira.ogg',volume:.55}} as const;
+const LOOPS={crickets:{src:'audio/amb/grilos.ogg',volume:.7},nature:{src:'audio/amb/floresta-dia.ogg',volume:.32},sea:{src:'audio/amb/mar.ogg',volume:.5},river:{src:'audio/amb/rio.ogg',volume:.45},fire:{src:'audio/amb/fogueira.ogg',volume:.55},waterfall:{src:'audio/amb/cachoeira.ogg',volume:.65}} as const;
 /** Seconds each pass of a loop fades into the next, so the join is never heard. */
 const LOOP_FADE=3;
 type Loop=keyof typeof LOOPS;
 /** Seconds of a whole crossfade between day and night, and of the sounds of places. */
 const NIGHTFALL=8,NEARBY=1.5;
 export function createAmbience(){
-  const voices=new Map<Loop,HTMLAudioElement[]>(),level:Record<Loop,number>={crickets:0,nature:0,sea:0,river:0,fire:0};
+  const voices=new Map<Loop,HTMLAudioElement[]>(),level:Record<Loop,number>={crickets:0,nature:0,sea:0,river:0,fire:0,waterfall:0};
   let music=1,first=true,muffled=1;
   const move=(from:number,to:number,step:number)=>from+Math.sign(to-from)*Math.min(Math.abs(to-from),step);
   const hush=()=>{for(const list of voices.values())for(const v of list)v.pause();};

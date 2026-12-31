@@ -275,10 +275,23 @@ export function createParticles(){
         halo(p.x+.5,p.y+(def.effect==='fire'?.5:-.4),(def.effect==='fire'?1.7:1.25)+flicker*.1,def.glowColor??'#ffb45e',.2+flicker*.05);
       }
       for(const p of few?s.map.packProps??[]:[]){
-        if(p.x<view.x-2||p.y<view.y-2||p.x>view.x+view.w+2||p.y>view.y+view.h+4)continue;
         const ref=p.pack+':'+p.prop,def=defs.get(ref);if(!def)continue;
+        if(p.x<view.x-def.w||p.y<view.y-2||p.x>view.x+view.w+def.w||p.y>view.y+view.h+def.h)continue;
         const kinds=byProp.get(ref)??byProp.get(p.pack+':*')??[],seed=hash(p.x,p.y);
         const {left,top,w:dw,h:dh}=propDrawBounds(def,p.x,p.y),cx=left+dw/2,cy=top+dh*.35,ground=top+dh-.15;
+        if(def.effect==='waterfall'){
+          // Mist breathing off the plunge pool, and foam flecks where the fall lands.
+          // The falling water, rock and pool are the prop's own animated art.
+          for(let i=0;i<14;i++){
+            const life=(clock/2.8+i/14+seed)%1,spread=(hash(i,p.x,p.y)-.5)*dw*.62;
+            const x=cx+spread+Math.sin(life*5+i*1.7)*.22*life,y=ground-.12-life*1.15;
+            halo(x,y,.34+life*.55,'#eaf7ff',Math.sin(life*Math.PI)*(s.dark?.07:.15));
+          }
+          for(let i=0;i<10;i++){
+            const life=(clock/1.1+i/10+seed)%1,x=cx+(hash(p.y,i,p.x)-.5)*dw*.5;
+            dot(x,ground-.16-Math.sin(life*Math.PI)*.16,.028,'#ffffff',(1-life)*(s.dark?.35:.8));
+          }
+        }
         if(def.effect==='fire')for(let i=0;i<7;i++){
           const life=(clock/1.4+i/7+seed)%1,x=p.x+.5+Math.sin(life*7+i*2.4)*.22*life+(hash(i,p.x)-.5)*.3,y=p.y+.6-life*1.5;
           halo(x,y,.09,'#ffb347',(1-life)*.7);dot(x,y,.022,i%3?'#ffd166':'#ff7b29',1-life);
