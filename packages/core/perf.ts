@@ -20,7 +20,7 @@ export type WorkCounts={
 };
 /** One plain object: a counter costs one addition, never a lookup by name. */
 export const perf:WorkCounts={draws:0,repaints:0,signatureChars:0,charactersListed:0,
-  worldListings:0,worldItems:0,marksListed:0,
+  worldListings:0,worldItems:0,marksListed:0,spritesTouched:0,
   groundPainted:0,groundWaterPainted:0,groundKept:0,groundBytes:0,groundPeakBytes:0,
   simCopies:0,treesScanned:0,fruitSlots:0,pathCalls:0,pathCells:0};
 /** A copy for whoever reads it (the browser page, the tests, the benchmark). */

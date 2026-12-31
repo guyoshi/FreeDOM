@@ -9,6 +9,7 @@ import {createFog,type Fog,type FogLook} from './fog-fx.ts';
 import {stagePen,SkyScene,type StagePen,type RainState} from './stage-fx.ts';
 import {createGlows,highlightOf,type Glows,type Highlight} from './glow-fx.ts';
 import {playerPrefs} from './prefs.ts';
+import {perf} from '../core/perf.ts';
 import {BALLOON_IN_MS,BALLOON_OUT_MS} from '../core/balloons.ts';
 import {balloonReduced} from './balloon-motion.ts';
 import type {LightGrade} from '../core/lighting.ts';
@@ -376,12 +377,14 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
         thing.top=item.canopy?[item.x+item.w/2,item.y+item.h/4]:undefined;
         // Only what changed on the sprite since the last list is told again.
         const ox=(pivot[0]-item.x)/item.w,oy=(pivot[1]-item.y)/item.h,angle=item.angle??0,flip=!!item.flip;
-        if(told.ox!==ox||told.oy!==oy){image.setOrigin(ox,oy);told.ox=ox;told.oy=oy;}
-        if(told.x!==pivot[0]||told.y!==pivot[1]){image.setPosition(pivot[0],pivot[1]);told.x=pivot[0];told.y=pivot[1];}
-        if(told.w!==item.w||told.h!==item.h){image.setDisplaySize(item.w,item.h);told.w=item.w;told.h=item.h;}
-        if(told.angle!==angle){image.setRotation(angle);told.angle=angle;}
-        if(told.flip!==flip){image.setFlipX(flip);told.flip=flip;}
-        if(told.depth!==thing.depth){image.setDepth(thing.depth);told.depth=thing.depth;}
+        let touched=false;
+        if(told.ox!==ox||told.oy!==oy){image.setOrigin(ox,oy);told.ox=ox;told.oy=oy;touched=true;}
+        if(told.x!==pivot[0]||told.y!==pivot[1]){image.setPosition(pivot[0],pivot[1]);told.x=pivot[0];told.y=pivot[1];touched=true;}
+        if(told.w!==item.w||told.h!==item.h){image.setDisplaySize(item.w,item.h);told.w=item.w;told.h=item.h;touched=true;}
+        if(told.angle!==angle){image.setRotation(angle);told.angle=angle;touched=true;}
+        if(told.flip!==flip){image.setFlipX(flip);told.flip=flip;touched=true;}
+        if(told.depth!==thing.depth){image.setDepth(thing.depth);told.depth=thing.depth;touched=true;}
+        if(touched)perf.spritesTouched++;
         thing.alpha=item.alpha??1;thing.dusk=item.dusk;thing.flash=item.flash;thing.warmth=item.warmth;
         // The bands under the fog are covered by it; tiles over everything stand where they are.
         thing.foot=item.band==='standing'||item.band==='over'?[item.x+item.w/2,item.depth>0?item.depth-1:item.y+item.h/2]:undefined;
