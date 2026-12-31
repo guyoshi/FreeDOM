@@ -33,6 +33,21 @@ test('the selected skill row is never clipped sideways in its column',()=>{
   assert.match(hud,/\.gh \.gh-training::-webkit-scrollbar[^{]*\{display:none/);
 });
 
+test('the clock has one speed button that cycles, beside pause',()=>{
+  const ts=readFileSync(new URL('../packages/runtime-phaser/game-hud.ts',import.meta.url),'utf8');
+  // Play, fast and fastest are a single button showing the speed in use;
+  // each click steps to the next and wraps back to normal.
+  assert.match(ts,/const speeds=\[\['play','Tempo normal'\],\['fast','Tempo rápido'\],\['fastest','Tempo muito rápido'\]\] as const/);
+  assert.match(ts,/nextSpeed=knownSpeed\?\(atSpeed\+1\)%speeds\.length:0/);
+  assert.match(ts,/speedButton\(speeds\[atSpeed\]\[0\]/,'the button wears the current speed icon');
+  assert.match(ts,/clique para \$\{speeds\[nextSpeed\]\[1\]\.toLowerCase\(\)\} \(1, 2, 3\)/,'the tooltip names the next speed');
+  assert.match(ts,/speedCycle\.dataset\.key='speed-cycle'/,'focus survives the label changing');
+  assert.doesNotMatch(ts,/speedButton\('(play|fast|fastest)'/,'no separate speed buttons left');
+  // Pause is still its own button, and 1/2/3 still jump straight there.
+  assert.match(ts,/speedButton\('pause','Pausar o tempo \(Espaço\)'/);
+  assert.match(ts,/host\.setSpeed\(Number\(action\.slice\(-1\)\)-1\)/);
+});
+
 test('the sleep strip is a drawn day, and the about text sits with Jeito',()=>{
   const ts=readFileSync(new URL('../packages/runtime-phaser/game-hud.ts',import.meta.url),'utf8');
   // The strip itself is styled: a bordered day bar, dark sleep bands, the

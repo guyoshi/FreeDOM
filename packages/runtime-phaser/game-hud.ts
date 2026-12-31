@@ -860,13 +860,21 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const active=document.activeElement as HTMLElement|null;
     if(active&&layer.contains(active))focusKey=active.dataset.key??active.getAttribute('aria-label')??'';
     const speedButton=(name:'pause'|'play'|'fast'|'fastest'|'moon',label:string,on:boolean,fn:()=>void)=>button('gh-speed'+(on?' on':''),label,()=>{fn();render();},icon(name,18));
+    // One button for the three speeds: it shows the speed in use and each
+    // click steps to the next one, around again. Pause stays its own button,
+    // and 1/2/3 still jump straight to a speed.
+    const speeds=[['play','Tempo normal'],['fast','Tempo rápido'],['fastest','Tempo muito rápido']] as const;
+    const rawSpeed=host.speed(),knownSpeed=rawSpeed>=0&&rawSpeed<speeds.length,atSpeed=knownSpeed?rawSpeed:0,nextSpeed=knownSpeed?(atSpeed+1)%speeds.length:0;
+    const speedCycle=speedButton(speeds[atSpeed][0],`${knownSpeed?speeds[atSpeed][1]:'Tempo lento'} — clique para ${speeds[nextSpeed][1].toLowerCase()} (1, 2, 3)`,!host.paused()&&knownSpeed,()=>host.setSpeed(nextSpeed));
+    // The label changes with the speed; a steady key keeps focus on the
+    // button across redraws, so repeated clicks and Enter keep cycling.
+    speedCycle.dataset.key='speed-cycle';
     top.replaceChildren(
       div('gh-money',...host.economy.currencies.map(c=>{const s=span('gh-coin');s.title=c.name;const mark=coinOf(c),p=purse(c.id,store.money[c.id]??0);p.text=document.createTextNode(String(p.shown));p.pill=s;s.append(mark,p.text);return s;})),
       div('gh-clock',(s=>{if(dateHint)s.title=dateHint;return s;})(span('',`${date??'Dia '+day} · ${time}${sky?' '+sky:''}`)),
         host.night&&(host.night.ready()||host.night.running())?speedButton('moon',host.night.running()?'Parar de pular a noite':'Pular a noite',host.night.running(),()=>host.night!.toggle()):null,
         speedButton('pause','Pausar o tempo (Espaço)',host.paused(),()=>host.togglePause()),
-        speedButton('play','Tempo normal (1)',!host.paused()&&host.speed()===0,()=>host.setSpeed(0)),
-        speedButton('fast','Tempo rápido (2)',!host.paused()&&host.speed()===1,()=>host.setSpeed(1)),speedButton('fastest','Tempo muito rápido (3)',!host.paused()&&host.speed()===2,()=>host.setSpeed(2))));
+        speedCycle));
     if(!screen&&gather)top.append(...gather.overlay());
     // Everyone's queue at a glance, under the money, in the same pill as the ordering
     // banner: portrait, name, then the task balls side by side, first task first.
