@@ -40,5 +40,5 @@ export function keysWindow(close:()=>void,redraw:()=>void,changed:()=>void){
     tabs([['pad','Controle'],['key','Teclado']],tab,id=>{cancelRebind();tab=id as Column;redraw();}),
     div('gh-settings',...list),
     div('gh-setfoot',reset,tab==='pad'?div('gh-sticks',span('','Inverter analógicos'),sticks):null));
-  win.classList.add('gh-config','gh-keys');return win;
+  win.classList.add('gh-config','gh-keys');const prefs=playerPrefs();if(prefs.menuStyle==='alternativo')win.classList.add('gh-glass',...(prefs.quality==='leve'?['gh-glass-lite']:[]));return win;
 }
