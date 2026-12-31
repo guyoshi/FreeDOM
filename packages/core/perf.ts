@@ -7,6 +7,8 @@ export type WorkCounts={
   draws:number;repaints:number;signatureChars:number;charactersListed:number;
   /** Things handed to the Phaser screen, and how many times that list was built again. */
   worldListings:number;worldItems:number;marksListed:number;
+  /** Things on screen whose sprite really had to be moved or reshaped (the rest was already so). */
+  spritesTouched:number;
   /** Ground pieces painted, only their water painted again, how many are kept and their bytes. */
   groundPainted:number;groundWaterPainted:number;groundKept:number;groundBytes:number;groundPeakBytes:number;
   /** Copies of the simulation state taken. */
