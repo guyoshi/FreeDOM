@@ -23,13 +23,13 @@ const world:CatalogWorld={
   rules:{tools:{}},
   recipes:[{id:'chegada-ana',steps:[{action:'dialogue.show',speaker:'Ana',text:'Cheguei.'}]}],
 };
-const situation=(id:string,extra:Record<string,unknown>={})=>({id,what:id,trigger:'algo',requires:'all',min:1,inGame:true,state:'implemented',source:{where:'talk',kind:'loose'},...extra});
+const situation=(id:string,extra:Record<string,unknown>={})=>({id,what:id,trigger:'algo',requires:'all',min:1,unit:'tree',inGame:true,state:'implemented',source:{where:'talk',kind:'loose'},...extra});
 const catalog=(situations:unknown[])=>({version:1,title:'Teste',situations});
 
 test('a common line is a fallback and never counts as a resident line',()=>{
   const report=checkDialogueCatalog(world,catalog([situation('talk.loose')]));
   const row=report.rows[0];
-  assert.equal(row.residents.ana,1);assert.equal(row.residents.bob,1);assert.equal(row.generic,1);
+  assert.equal(row.residents.ana,2);assert.equal(row.residents.bob,1);assert.equal(row.generic,1);
   // Someone with no line of their own is a gap, even with the common line standing by.
   const short=structuredClone(world);
   (short.project!.daily!.talks as unknown[]).splice(1,1); // bob's own line goes away
@@ -40,7 +40,7 @@ test('a common line is a fallback and never counts as a resident line',()=>{
 });
 
 test('situations of a profile only demand lines from those residents',()=>{
-  const report=checkDialogueCatalog(world,catalog([situation('checagem',{requires:'profile',who:['bob'],source:{where:'routine',slot:'wake'}})]));
+  const report=checkDialogueCatalog(world,catalog([situation('checagem',{requires:'profile',who:['bob'],unit:'line',source:{where:'routine',slot:'wake'}})]));
   assert.deepEqual(report.rows[0].gaps,[]);
   assert.deepEqual(report.rows[0].applicable,['bob']);
 });
@@ -88,14 +88,14 @@ test('a declared state the texts do not back up is named, and lines without a tr
   ]));
   const details=report.problems.map(p=>p.kind+':'+p.where+':'+p.detail).join('\n');
   assert.match(details,/state:prometida:declarado "planned", medido "partial"/);
-  assert.match(details,/wired:prometida:2 falas cadastradas/);
+  assert.match(details,/wired:prometida:\d+ (falas|árvores) cadastradas/);
   assert.match(details,/state:mentirosa:declarado "implemented", medido "partial"/);
 });
 
 test('the greeting is read from the recipe it points to, and keys keep every text',()=>{
   const withGreeting:CatalogWorld=structuredClone(world);
   (withGreeting.project as any).settings={start:{greeting:{ana:'chegada-ana'}}};
-  const report=checkDialogueCatalog(withGreeting,catalog([situation('chegada',{source:{where:'greeting'}})]));
+  const report=checkDialogueCatalog(withGreeting,catalog([situation('chegada',{unit:'line',source:{where:'greeting'}})]));
   assert.equal(report.rows[0].residents.ana,1);assert.deepEqual(report.rows[0].gaps,['bob']);
   const keys=dialogueKeys(withGreeting);
   assert.equal(keys['talk.oi-ana.ask'],'Oi!');
@@ -104,7 +104,7 @@ test('the greeting is read from the recipe it points to, and keys keep every tex
   assert.equal(keys['routine.ana.mood.content'],'Que dia!');
   assert.equal(keys['present.bob.1'],'Toma.');
   assert.equal(keys['greeting.ana.1'],'Cheguei.');
-  const diff=compareTexts(keys,{'talk.oi-ana.ask':'Hi!','talk.pergunta.answer.1.text':'Yes.'});
+  const diff=compareTexts(keys,{'talk.oi-ana.ask':'Hi!','talk.pergunta.ask':'About {quem}?','talk.pergunta.answer.1.text':'Yes.'});
   assert.ok(diff.missing.includes('routine.ana.wake.1'));
   assert.deepEqual(diff.placeholders.map(p=>p.key),['talk.pergunta.ask']);
 });

@@ -259,7 +259,7 @@ function finish(world:CatalogWorld,catalog:DialogueCatalog,residents:string[],ro
   for(const t of world.project?.daily?.talks??[])if(!talkSources.some(src=>claimsTalk(src,t)))
     complain('orphan','daily.talks '+t.id,`conversa sem situação no catálogo (kind ${t.kind}${t.stage?', '+t.stage:''})`);
   const slots=new Set(catalog.situations.flatMap(s=>s.source.where==='routine'?[s.source.slot]:[]));
-  for(const slot of slots.size?[...ROUTINE_SAYS,...MOOD_SAYS.map(k=>'mood.'+k)]:[]){
+  for(const slot of [...ROUTINE_SAYS,...MOOD_SAYS.map(k=>'mood.'+k)]){
     if(slots.has(slot))continue;
     const lines=residents.flatMap(r=>routineLines(world.project?.daily?.routines?.[r],slot));
     if(lines.length)complain('orphan','daily.routines '+slot,`${lines.length} falas num lugar que o catálogo não descreve`);
