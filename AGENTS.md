@@ -6,6 +6,35 @@ O usuário dirige a criação; a IA programa apenas o que ainda não é possíve
 ## Onde cada coisa mora (regra do criador, 29/12/2026)
 Tudo do jogo fica na pasta do jogo (`Projects/<id>/`, ex.: arte, sons em `media/`, docs, o `.freedom.json`). Tudo público da engine fica no FreeDOM (`packages/`, `public/`, `docs/`). Não misturar: som/arte de um jogo específico nunca vai para `public/` da engine, e sistema reutilizável nunca nasce dentro da pasta de um jogo.
 
+## Engine ≠ jogo (regra do criador, 31/12/2026)
+O FreeDOM é a engine; um jogo (`Projects/<id>/`, repositório próprio) é quem a consome. O plano
+completo (fases 0 a 7) está na ficha P110 do planejamento do jogo.
+- **Do motor:** runtime Phaser, câmera, colisão, input, áudio, inventário, economia, necessidades,
+  rotinas, persistência, registradores, schemas, validação, CLI de autoria, inspeção, testes,
+  captura e diagnóstico — tudo genérico e reutilizável por qualquer jogo.
+- **Do jogo:** identidade visual, sprites, sons, mapas, personagens, itens, receitas, gostos,
+  valores, diálogos e regras particulares.
+- Nenhum código do motor cita nome de jogo, importa o repositório de um jogo nem usa caminho deste
+  computador. `tests/engine-boundary.test.ts` cobra isso e também que workflow/lote do CI só
+  chamem ferramenta e página que existem.
+- O jogo depende só da API pública: o `.freedom.json` e os módulos que ele liga. Nada de
+  `if (tidepaws)` nem condição de jogo no núcleo.
+- Coisa exclusiva de um jogo (item, receita, tipo de objeto, espécie de animal, fala) mora no
+  projeto do jogo. Exemplo real: as ferramentas de ferro, cristal, bronze e aurora da ilha estão
+  no `island-demo.freedom.json` (`economy.items`, receitas, `rules.toolLevels`); o motor só ganhou
+  campos genéricos do degrau de ferramenta (`finds`, `waters`, `trash`, `spread`, `noStump`,
+  `rare`, `gems`, `bonus`, `double`, `enriches`, `everlasting`).
+- Falta uma capacidade? Ela entra genérica no motor (campo, parâmetro ou ação nova com catálogo,
+  validação, teste e doc) — nunca uma regra particular de um jogo no núcleo.
+- Mudança que quebra formato pede versão e migração explícita; o jogo atualiza de modo consciente,
+  anotando o commit da engine usado e com teste de integração.
+- O CI do motor roda sem nenhum jogo: `Projects/` é ignorado pelo Git e a fixture genérica é
+  `examples/demo/demo.freedom.json` (gerada por `npm run author -- create
+  examples/demo/create-project.json` e com duas pessoas no mapa, para o `play.html` conseguir
+  começar).
+- Verificação da engine: `npm test` e `npm run build` — o `tsc --noEmit` já cobre `packages/`,
+  `tools/` e `tests/` (precisa de `@types/node`).
+
 ## Assinatura nos commits (regra do criador, 29/12/2026; ajustada em 30/12)
 Toda IA assina o que publica no GitHub no fim da mensagem do commit com o próprio nome: este Cline assina `[Grok]`; o MUSE assina `[Oráculo]`. Assim outra IA sabe quem fez cada modificação. Autor do commit continua sendo o criador.
 
