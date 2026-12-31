@@ -63,7 +63,7 @@ import type {Bonds,BondId} from './social.ts';
 import {purseProfile,pursesSchema,PURSE_SHARE,type PurseProfile} from './pockets.ts';
 import {marketChoices,pickMarket,marketOpen,marketMood,marketOffer,marketToday,type Market} from './market.ts';
 import type {OrchardSave} from './orchard.ts';
-import {propBounds,footprintCells} from './tileset-pack.ts';
+import {propBounds,propDrawBounds,footprintCells} from './tileset-pack.ts';
 import type {PropDef} from './tileset-pack.ts';
 import {placedSchema,stageOf,stageWaitTicks,withPlacements,validatePlacements} from './placements.ts';
 import type {Placed} from './placements.ts';
@@ -2186,6 +2186,13 @@ export class Game{
   private buried:{x:number;y:number;ref:string}[]=[];
   /** Pieces that crabs have just taken at dawn, for the view to show once. */
   takeBuried(){return this.buried.splice(0);}
+  private falls:{kind:'fruit'|'nest';x0:number;y0:number;x1:number;y1:number;ref?:string;item?:string}[]=[];
+  /** Things that just fell, for the view to show once: fruit off a shaken tree, a nest off a felled one.
+   *  Presentation only: nothing here is saved, and no rule reads it (visual plan, Fase F). */
+  takeFalls(){return this.falls.splice(0);}
+  private noteFall(fall:{kind:'fruit'|'nest';x0:number;y0:number;x1:number;y1:number;ref?:string;item?:string}){
+    if(this.falls.length<64)this.falls.push(fall);
+  }
   /** The money lying on a cell goes to the player; false when there is none there. */
   pickMoney(at:Point):boolean{
     const rules=this.project.settings?.renewal?.night,c=this.changes.maps[this.mapId],store=this.store;
@@ -3038,7 +3045,14 @@ export class Game{
     else if(felled&&source){
       const map=this.map;
       if(rules.nests.trees.includes(source.pack+':'+source.prop)&&hasNest(this.project.id,source.id,rules.nests.percent)){
-        const spot=this.near(map,at);if(spot)addPiece(state,c.addedProps,rules,names.fallenNest,spot,day);
+        const spot=this.near(map,at);
+        if(spot){
+          addPiece(state,c.addedProps,rules,names.fallenNest,spot,day);
+          // The nest comes down from the crown and lands where it now lies (visual plan, Fase F).
+          const def=this.project.packs?.find(k=>k.id===source.pack)?.props.find(d=>d.id===source.prop);
+          const b=def?propDrawBounds(def,source.x,source.y):undefined;
+          this.noteFall({kind:'nest',x0:b?b.left+b.w*.5:source.x+.5,y0:b?b.top+b.h*.2+.45:source.y+.3,x1:spot.x+.5,y1:spot.y+.62,ref:rules.pack+':'+names.fallenNest});
+        }
       }
       const hive=c.addedProps.find(p=>p.pack===rules.pack&&isHive(names,p.prop)&&state.tree[cellKey(p)]===source.id);
       if(hive){
@@ -3138,10 +3152,19 @@ export class Game{
     const rule=this.natureRules()?.anthills.trail;
     const trail=mapId===this.mapId&&rule?this.antTrails().find(t=>t.tree===treeId):undefined;
     const fruit=this.orchard.harvest(map,id,commit);
-    if(!trail||!rule||!fruit.length)return fruit;
-    if(trail.golden)fruit[0]={...fruit[0],item:rule.goldenItem};
-    else fruit.push({item:rule.baitItem,from:{...fruit[0].from}});
-    if(commit)claimAntTrail(this.nature,trail);
+    if(trail&&rule&&fruit.length){
+      if(trail.golden)fruit[0]={...fruit[0],item:rule.goldenItem};
+      else fruit.push({item:rule.baitItem,from:{...fruit[0].from}});
+      if(commit)claimAntTrail(this.nature,trail);
+    }
+    // Each picked fruit drops from where it hung to the ground by the trunk (visual plan, Fase F).
+    if(commit&&mapId===this.mapId&&fruit.length){
+      const tree=map.packProps?.find(p=>p.id===treeId);
+      if(tree)for(const [i,f] of fruit.entries()){
+        const j=(n:number)=>{const v=Math.sin((i+1)*12.9898+tree.x*78.233+tree.y*37.719+n*9.77)*43758.5453;return v-Math.floor(v);};
+        this.noteFall({kind:'fruit',x0:f.from.x,y0:f.from.y,x1:tree.x+.5+(j(0)-.5)*.7,y1:tree.y+.9+(j(1)-.5)*.12,ref:tree.pack+':'+tree.prop,item:f.item});
+      }
+    }
     return fruit;
   }
   fruits(){

@@ -439,6 +439,35 @@ Sempre em cima do vento compartilhado (docs/WIND.md); nada aqui cria item, recur
   grama clara), sem criar material nem arte nova; rachaduras e pedrinhas são desenho puro, sem
   colisão nem regra.
 
+## Efeitos das ações: o que cai (Fase F — aplicado)
+
+- **Motor (FreeDOM):** `Game` ganhou uma fila efêmera `falls` com `takeFalls()` (o mesmo padrão de
+  `takeBuried`): `noteFall` guarda `{kind:'fruit'|'nest'; x0,y0 (de onde cai), x1,y1 (onde pousa),
+  ref?, item?}`, com teto de 64 e **nada salvo**. Ela é alimentada em dois lugares:
+  - `harvestFruit` (colheita de fruta, `commit` verdadeiro e mapa atual): uma queda por fruta
+    colhida, saindo da própria posição do galho (`from` do orchard) até o pé da árvore, com
+    deslocamento lateral determinado por hash para as frutas não caírem todas no mesmo ponto.
+  - `natureUsed` (derrubada de árvore com ninho): depois de `addPiece` do ninho caído, a queda sai
+    do centro do ninho na copa (mesma conta do desenho: `propDrawBounds`, `top + h*0,2 + 0,45`,
+    com `NEST_SIZE` 0,9) até a célula onde o ninho caiu. Sem célula livre ao lado, nada cai e nada
+    é anotado.
+  - Testes em `tests/falls.test.ts` (fruta só cai ao colher de verdade; ninho cai da copa até o
+    chão ao lado do toco; a fila se esvazia ao ser lida).
+- **Desenho:** `studio/particles.ts`: `AirState.falls` (tipo `FallItem`), desenho com queda
+  acelerada (parábola), quique curto no chão, giro que morre ao pousar, três folhas soltas ao lado
+  (cor da média da árvore que soltou; o ninho solta fiapos secos) e uma nuvem curta de poeira no
+  pouso do ninho; a fruta some em fade no fim e o ninho some quando a arte de chão assume.
+  `studio/sim-view.ts` drena `takeFalls()` por quadro, resolve a arte (imagem do item para a fruta,
+  folha quadrada do pacote para o ninho) e limpa a lista sozinho ao fim da vida.
+- **Revisado e já existia:** sacudir a árvore ao colher (`workVisual.reaction = 'shake'`, o mesmo
+  desenho de balanço do corte); lascas, faíscas, terra, fibras, gotas, poeira e vapor por ação
+  (`settings.workParticles`); estouros e animações fixas por ação (`builtin-effects.ts`); tremor da
+  câmera na queda de árvore (`camera.fallShake`); anéis de pesca e de chuva na água.
+- **Limites declarados:** o ninho caído já existe como prop no chão no instante da derrubada (dado
+  e save iguais aos de antes); o ninho que cai é só imagem por ~0,7 s, então por um instante se vê
+  o prop no chão e o ninho descendo até ele. Colmeias derrubadas (mel/seca) ainda não têm queda
+  animada. Nada aqui tem colisão, regra ou save.
+
 ## Vento compartilhado (aplicado)
 
 O céu também decide como o vento sopra: um único campo (`packages/core/wind.ts`, regras em

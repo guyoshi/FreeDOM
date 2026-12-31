@@ -14,12 +14,15 @@ import {beamSweep} from '../core/lighting.ts';
 import {branchTap} from './branch-taps.ts';
 import type {Project,Scene} from '../core/model.ts';
 import type {WorldItem} from '../runtime-phaser/world-items.ts';
-import type {AmbientSpeck,Pen} from '../runtime-phaser/pen.ts';
+import type {AmbientSpeck,Pen,Picture} from '../runtime-phaser/pen.ts';
 
 export type Glow={x:number;y:number;color:string;sparkle?:boolean};
 /** A horizontal strip of frames. */
 type Strip=CanvasImageSource&{complete:boolean;naturalWidth:number;naturalHeight?:number;height:number};
 type Walker={id:string;x:number;y:number;moving?:boolean;hidden?:boolean};
+/** Something that just fell (visual plan, Fase F): a fruit off a shaken tree, a nest off a felled one.
+ *  Positions in cells; `born` is a performance.now() mark; the view resolves the picture. */
+export type FallItem={kind:'fruit'|'nest';x0:number;y0:number;x1:number;y1:number;born:number;/** Seconds it lasts on screen. */life:number;/** Seconds of falling; the rest is the short bounce. */fall:number;size:number;color:string;picture?:CanvasImageSource;crop?:readonly [number,number,number,number];/** Tree prop ref, for the loose leaves' colour. */leafRef?:string};
 export type AirState={
   project:Project;map:Scene;actors:readonly Walker[];glows:readonly Glow[];
   /** Who is striking something this turn, and what flies off it. */ work?:readonly {x:number;y:number;facing?:string;kind:'chips'|'sparks'|'soil'|'fibers'|'drops'|'steam'|'dust'}[];
@@ -34,6 +37,8 @@ export type AirState={
   dew?:number;
   /** Mouths of chimneys whose home keeps a fireplace burning right now (visual plan, Fase D). */
   chimneys?:readonly {x:number;y:number}[];
+  /** Things falling right now (visual plan, Fase F); the view keeps the list and drops old entries. */
+  falls?:readonly FallItem[];
   /** Firefly strength for this hour, 0 until the night has truly closed. */
   fireflies?:number;
   /** Falling-star shower (chuva de estrelas): a few stars ring the water in their own colour. */
@@ -778,6 +783,38 @@ export function createParticles(){
       for(const d of dust){
         const life=(clock-d.at)/.7,air=s.wind?.(d.x,d.y);
         for(let i=0;i<4;i++)dot(d.x+(hash(d.seed,i)-.5)*(.2+life*.5)+life*(air?air.x*air.speed*.35:0),d.y-life*.16*hash(i,d.seed),.03+life*.025,'#cdb27c',(1-life)*.7);
+      }
+      /* Fase F — o que cai (visual plan): fruta sacudida de uma árvore colhida e o ninho de uma árvore
+         derrubada. Queda acelerada da copa até o chão, quique curto, giro e folhas soltas; nada é salvo. */
+      if(s.falls?.length){
+        const nowMs=performance.now();
+        for(const f of s.falls){
+          const t=(nowMs-f.born)/1000;if(t<0||t>=f.life)continue;
+          const strip=f.leafRef?s.sheet?.(f.leafRef):undefined;
+          // Leaves take the colour of the tree that shed them; a nest drops dry bits of its own.
+          const leafColour=f.kind==='nest'?'#8a6a3f':strip?.complete&&strip.naturalWidth?averageColour(strip as Strip):'#7c9a52';
+          const p=Math.min(1,t/f.fall),since=t-f.fall;
+          const hop=since>0?Math.max(0,Math.sin(Math.min(1,since/.26)*Math.PI))*.2*Math.max(0,1-since/1.1):0;
+          const x=f.x0+(f.x1-f.x0)*p,y=f.y0+(f.y1-f.y0)*p*p-hop;
+          // Two or three leaves come loose beside it and flutter down on their own beat.
+          for(let i=0;i<3;i++){
+            const q=(t*1.15+i*.1)/(f.fall+.45+i*.1);if(q<=0||q>=1)continue;
+            const lx=f.x0+(f.x1-f.x0)*q+(i-1)*.2+Math.sin(q*9+i*2.1)*.1;
+            const ly=f.y0+(f.y1-f.y0)*q*q+Math.sin(q*Math.PI)*.1;
+            petal(lx,ly,.075+.02*i,q*3+i,leafColour,Math.sin(q*Math.PI)*.8);
+          }
+          const fade=Math.max(0,Math.min(1,(f.life-t)/.35));
+          const img=f.picture as (CanvasImageSource&{complete?:boolean;naturalWidth?:number})|undefined;
+          const spin=Math.sin(p*Math.PI*1.5)*(1-p)*1.35;
+          if(img&&img.complete!==false&&(img.naturalWidth===undefined||img.naturalWidth>0))
+            pen.image(img as Picture,f.crop,(x-f.size/2)*t,(y-f.size/2)*t,f.size*t,f.size*t,fade,spin);
+          else dot(x,y,f.size*.34,f.color,fade*.95);
+          // The nest kicks up a little dust where it lands; a fruit does not.
+          if(f.kind==='nest'&&since>0&&since<.5){
+            const q=since/.5;
+            for(let i=0;i<5;i++){const a=hash(i,f.x1,f.y1)*6.28;dot(f.x1+Math.cos(a)*q*.45,f.y1+Math.sin(a)*q*.18,.032*(1-q),'#c9b78f',(1-q)*.5);}
+          }
+        }
       }
       /* Chimney smoke at night (visual plan, Fase D): a thin, short plume that rises from the mouth and
          leans with the shared wind. Only homes that keep a fireplace burning send it. */

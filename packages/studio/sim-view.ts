@@ -90,7 +90,7 @@ import {windAnswer,windRulesOf} from '../core/wind.ts';
 import {bioluminescenceLevel,crystalLook,lakeMistLevel,seaRulesOf,surfTarget,setSeaLook} from '../core/sea.ts';
 import {crackLevel,groundRulesOf,setGroundLook,wetGroundLevel} from '../core/ground.ts';
 import {createTalkFx} from './talk-fx.ts';
-import {createParticles,natureSpeedFactor,rainSpeedFactor} from './particles.ts';
+import {createParticles,natureSpeedFactor,rainSpeedFactor,NEST_SIZE,type FallItem} from './particles.ts';
 import {createAmbience,AMBIENCE_LOOPS} from './ambience.ts';
 import {nightAmount,soundscape} from '../core/soundscape.ts';
 import {waterfallBase,waterfallLevel} from '../core/waterfall.ts';
@@ -538,6 +538,10 @@ export function simView(app:App):Node[]{
   let lastList:readonly {id:string;x:number;y:number;moving?:boolean;hidden?:boolean;facing?:'up'|'down'|'left'|'right'}[]=[],airWait=0;
   /** Characters as last drawn, for the piles over their heads. */
   let lastRaw:ReturnType<Game['characters']>=[];
+  /** The picture of something the project sells or gives, by item id (Fase F falls). */
+  const itemImage=(id?:string)=>{const src=id?doc.project.economy?.items.find(i=>i.id===id)?.image:undefined;return src?imageOf({image:src}):undefined;};
+  /** Things falling right now (visual plan, Fase F), short-lived and never saved. */
+  const falls:FallItem[]=[];
   /** The sheet of a pack prop named in the settings. */
   const sheetOf=(ref?:string)=>{
     const [packId,propId]=ref?.split(':')??[],pack=doc.project.packs?.find(k=>k.id===packId),def=pack?.props.find(d=>d.id===propId),set=pack?.images.find(i=>i.id===def?.image);
@@ -559,6 +563,19 @@ export function simView(app:App):Node[]{
     /* Chimney smoke (visual plan, Fase D): only a home with the chimney and a fireplace inside, and only at
        night, when the fireplace lights itself. */
     const chimneys=lampFade>.35&&!(intro&&!intro.camp)?g.houseList().flatMap(h=>h.house.extras?.includes('chamine')&&fireplaces(h.house).length?[{x:h.x+CHIMNEY_MOUTH.x,y:h.y+CHIMNEY_MOUTH.y}]:[]):[];
+    /* Fase F — quedas: fruta sacudida de uma árvore colhida e ninho de uma árvore derrubada. O motor só
+       anota de onde para onde; a imagem (arte do item, ninho) é montada aqui e a lista se limpa sozinha. */
+    for(const f of g.takeFalls()){
+      const born=performance.now();
+      if(f.kind==='fruit'){
+        const img=f.item?itemImage(f.item):undefined;if(!img)continue;
+        falls.push({kind:'fruit',x0:f.x0,y0:f.y0,x1:f.x1,y1:f.y1,born,life:1.7,fall:.52,size:.34,color:'#e86a4a',picture:img as CanvasImageSource,...(f.ref?{leafRef:f.ref}:{})});
+      }else{
+        const img=sheetOf(f.ref),h=img?(img as HTMLImageElement).height:0;
+        falls.push({kind:'nest',x0:f.x0,y0:f.y0,x1:f.x1,y1:f.y1,born,life:2.2,fall:.7,size:NEST_SIZE,color:'#8a6a3f',...(img&&h?{picture:img as CanvasImageSource,crop:[0,0,h,h] as const}:{})});
+      }
+    }
+    for(let i=falls.length-1;i>=0;i--)if((performance.now()-falls[i].born)/1000>=falls[i].life)falls.splice(i,1);
     /* The sea's living look (docs/WEATHER.md, Fase C): the clear-sea day, the lake mist of calm mornings
        and the storm surf, from the hour, the sky, the day's draw and the shared wind. */
     const seaR=seaRulesOf(doc.project),skySea=intro&&!intro.camp?'storm':g.weather==='clear'&&g.cloudy?'cloudy':g.weather,sunSea=doc.project.settings?.sky,exposedSea=g.map.weatherExposed!==false&&!inside&&!(intro&&!intro.camp);
@@ -566,12 +583,12 @@ export function simView(app:App):Node[]{
     /* Dew on the grass and flowers at first light; rain washes it away and cloud keeps it softer (docs/WEATHER.md, Fase D). */
     const dew=exposedSea?dewLevel(g.hour,sunSea)*(skySea==='clear'?1:skySea==='cloudy'?.4:0):0;
     if(playerPrefs().quality==='leve'){const critters=screenStage?.ready&&worldDraw?.active?[] as WorldItem[]:undefined;stagePen.begin();
-      particles.draw(stagePen as Parameters<typeof particles.draw>[0],{critters,farmOnly:true,farmAnimals:g.farmAnimals(),sheet:sheetOf,project:doc.project,map:landscape(),actors:lastList,glows:[],dark:isNight(g.hour,doc.project.settings?.sky),fireflies:fireflyLevel(g.hour,doc.project.settings?.sky),weather:g.weather,meteors:shower,fullMoon:g.fullMoon,wind:(x:number,y:number)=>g.windAt(x,y),sea,lampLevel:lampFade,dew,chimneys,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);
+      particles.draw(stagePen as Parameters<typeof particles.draw>[0],{critters,farmOnly:true,farmAnimals:g.farmAnimals(),sheet:sheetOf,project:doc.project,map:landscape(),actors:lastList,glows:[],dark:isNight(g.hour,doc.project.settings?.sky),fireflies:fireflyLevel(g.hour,doc.project.settings?.sky),weather:g.weather,meteors:shower,fullMoon:g.fullMoon,wind:(x:number,y:number)=>g.windAt(x,y),sea,lampLevel:lampFade,dew,chimneys,falls,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);
       stagePen.end();screenStage?.world(critters??[],'critters');return;}
     const art=doc.project.settings?.shoreArt,plan=doc.project.settings?.start?.intro;
     const critters=screenStage?.ready&&worldDraw?.active?[] as WorldItem[]:undefined;
     const pen=stagePen as Parameters<typeof particles.draw>[0];stagePen.begin();
-    particles.draw(pen,{critters,farmAnimals:g.farmAnimals(),sheet:sheetOf,water:{foam:sheetOf(art?.foam),ripples:sheetOf(art?.ripples),spot:sheetOf(art?.spot)},spots:g.fishingSpots(),spotRipples:art?.spotRipples,rippling:art?.spotRipples?g.shoals():[],stormComing:(!!intro&&!intro.camp)||g.stormComing,afloat:[...plan&&g.mapId===doc.project.scene.id?[{...plan.shore,w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],project:doc.project,map:dressFires(landscape(),doc.project,(x,y)=>g.fireState(x,y)),actors:lastList,work:lastList.flatMap(c=>{const kind=striking.get(c.id);return kind&&!c.moving?[{x:c.x,y:c.y,facing:c.facing,kind}]:[];}),glows:g.glows(),sleepers:[...sleepers],/* The opening is a stormy night, whatever the game's sky says. */dark:(!!intro&&!intro.camp)||isNight(g.hour,doc.project.settings?.sky),fireflies:intro&&!intro.camp?0:fireflyLevel(g.hour,doc.project.settings?.sky),weather:intro&&!intro.camp?'storm':g.weather,motion:playerPrefs().motion,meteors:shower,fullMoon:g.fullMoon,wind:(x:number,y:number)=>g.windAt(x,y),sea,lampLevel:lampFade,dew,chimneys,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);
+    particles.draw(pen,{critters,farmAnimals:g.farmAnimals(),sheet:sheetOf,water:{foam:sheetOf(art?.foam),ripples:sheetOf(art?.ripples),spot:sheetOf(art?.spot)},spots:g.fishingSpots(),spotRipples:art?.spotRipples,rippling:art?.spotRipples?g.shoals():[],stormComing:(!!intro&&!intro.camp)||g.stormComing,afloat:[...plan&&g.mapId===doc.project.scene.id?[{...plan.shore,w:2,h:3}]:[],...[guestBoat()].filter(b=>!!b)],project:doc.project,map:dressFires(landscape(),doc.project,(x,y)=>g.fireState(x,y)),actors:lastList,work:lastList.flatMap(c=>{const kind=striking.get(c.id);return kind&&!c.moving?[{x:c.x,y:c.y,facing:c.facing,kind}]:[];}),glows:g.glows(),sleepers:[...sleepers],/* The opening is a stormy night, whatever the game's sky says. */dark:(!!intro&&!intro.camp)||isNight(g.hour,doc.project.settings?.sky),fireflies:intro&&!intro.camp?0:fireflyLevel(g.hour,doc.project.settings?.sky),weather:intro&&!intro.camp?'storm':g.weather,motion:playerPrefs().motion,meteors:shower,fullMoon:g.fullMoon,wind:(x:number,y:number)=>g.windAt(x,y),sea,lampLevel:lampFade,dew,chimneys,falls,surfaceAt:p=>g.surfaceAt(p),view:seen},passed);
     stagePen.end();
     screenStage?.world(critters??[],'critters');
   };
