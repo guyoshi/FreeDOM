@@ -990,7 +990,7 @@ export class Game{
   /** Player action: moves items between inventory and warehouse. */
   buyItem(currency:string,offer:ShopOffer,to:Side){
     if(!this.project.economy)throw Error('Este jogo não tem economia.');
-    if(!unlockAvailable(this.milestoneRules,this.milestones,'offer','offer:'+offer.item,this.milestoneRules?.offers?.[offer.item])||!onSale(this.milestoneRules,this.milestones,offer.item,this.saleMoment()))throw Error('Esta oferta ainda não está disponível.');
+    if(!unlockAvailable(this.milestoneRules,this.milestones,'offer',offer.item,this.milestoneRules?.offers?.[offer.item])||!onSale(this.milestoneRules,this.milestones,offer.item,this.saleMoment()))throw Error('Esta oferta ainda não está disponível.');
     this.store=buy(this.store!,this.stocked(),currency,offer,to);this.recordPlayerAction('buy',undefined,{currency,offer:offer as unknown as Record<string,unknown>,to});
   }
   transferItems(from:Side,moves:Counts){
@@ -2774,7 +2774,7 @@ export class Game{
   get houseCatalog(){
     const catalog=houseCatalog(this.project.settings?.houses),from=this.milestoneRules?.house;
     if(!this.milestoneRules)return catalog;
-    return {...catalog,items:catalog.items.map(i=>unlockAvailable(this.milestoneRules,this.milestones,'house','house:'+i.id,from?.[i.id])?i:{...i,locked:true})};
+    return {...catalog,items:catalog.items.map(i=>unlockAvailable(this.milestoneRules,this.milestones,'house',i.id,from?.[i.id])?i:{...i,locked:true})};
   }
   /** Whether a house item is on the shop shelf today: testing shows everything, else the rarity rotation. */
   private houseShelfToday(i:{id:string;rarity?:Rarity;always?:boolean}){
@@ -2783,7 +2783,7 @@ export class Game{
   /** House items the shop sells today: unlocked by milestone and on today's rarity rotation. */
   get houseSale(){return this.houseCatalog.items.filter(i=>!i.locked&&this.houseShelfToday(i));}
   private needMilestone(key:string){const from=this.milestoneRules?.house?.[key];
-    if(!unlockAvailable(this.milestoneRules,this.milestones,'house','house:'+key,from)){
+    if(!unlockAvailable(this.milestoneRules,this.milestones,'house',key,from)){
       const fragment=this.lockedFragment('house:'+key,from);
       throw Error(fragment.charAt(0).toUpperCase()+fragment.slice(1));}}
   houseView(id:string){return {house:this.houses.homes[id]??newHouse(),stock:this.houses.stock,unlocked:this.houses.unlocked};}
@@ -4134,13 +4134,13 @@ export class Game{
   shopNow<T extends {offers:{item:string}[]}>(shop:T):T{
     const rules=this.milestoneRules;if(!rules)return shop;
     const now=this.saleMoment();
-    const offers=shop.offers.filter(o=>unlockAvailable(rules,this.milestones,'offer','offer:'+o.item,rules.offers?.[o.item])&&onSale(rules,this.milestones,o.item,now));
+    const offers=shop.offers.filter(o=>unlockAvailable(rules,this.milestones,'offer',o.item,rules.offers?.[o.item])&&onSale(rules,this.milestones,o.item,now));
     if(everythingOpen(rules,this.milestones))return {...shop,offers};
     // What is only here for a while says so.
     const mark=(item:string)=>{const w=rules.when?.[item];return w?.night?' 🌙':w?.rain&&now.rain?' 🌧️':'';};
     return {...shop,offers:offers.map(o=>({...o,name:(o as {name?:string}).name+mark(o.item)}))};
   }
-  unlockedBuilding(building:string){return unlockAvailable(this.milestoneRules,this.milestones,'building','building:'+building,this.milestoneRules?.buildings?.[building]);}
+  unlockedBuilding(building:string){return unlockAvailable(this.milestoneRules,this.milestones,'building',building,this.milestoneRules?.buildings?.[building]);}
   /** The recipe or made-up dish a free mix stands for. */
   private dishOf(objectId:string,interaction:string){const items=mixItems(interaction);return items&&this.mix(objectId,items)?.key;}
   private learn(events:GameEvent[]){

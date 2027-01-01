@@ -123,7 +123,7 @@ export function originLabel(origin:UnlockOrigin|undefined):string{
 export type Moment={season?:string;night:boolean;rain:boolean;day?:number;hour?:number};
 export function onSale(rules:Milestones|undefined,state:MilestoneState,item:string,now:Moment):boolean{
   if(!rules||everythingOpen(rules,state))return true;
-  if(!available(rules,state,rules.offers?.[item]))return false;
+  if(!unlockAvailable(rules,state,'offer',item,rules.offers?.[item]))return false;
   const when=rules.when?.[item];if(!when)return true;
   if(when.fromDay!==undefined&&(now.day??1)<when.fromDay)return false;
   if(when.hours){const [from,to]=when.hours,h=now.hour??12;if(!(from<=to?h>=from&&h<to:h>=from||h<to))return false;}

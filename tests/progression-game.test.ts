@@ -50,3 +50,18 @@ test('Progressão no jogo: timeline traz conquista/descoberta obtidas, secreta n
   assert.equal(timeline.find(e=>e.key==='discovery:rio')?.tab,'discoveries');
   assert.ok(!json.includes('Segredo absoluto'),json);
 });
+
+test('Progressão no jogo: origem destrava de verdade (chave sem prefixo duplicado)',()=>{
+  const p=project(),fresh=new Game(p as never,rules);
+  // Locked before earning: achievement building, discovery house item, achievement offer.
+  assert.equal(fresh.unlockedBuilding('torre'),false);
+  assert.equal(fresh.shopNow(p.economy.shop).offers.length,0);
+  assert.throws(()=>fresh.buyForHouse('sofa'));
+  const save=JSON.parse(JSON.stringify(fresh.save()));
+  save.milestones={reached:1,tally:{},dishes:[],achievements:{segredo:2},discoveries:{rio:2}};
+  const g=new Game(p as never,rules,save);
+  assert.equal(g.unlockedBuilding('torre'),true,'achievement origin unlocks the building');
+  assert.deepEqual(g.shopNow(p.economy.shop).offers.map(o=>o.item),['pedra'],'achievement origin unlocks the offer');
+  // Discovery earned: the house lock no longer blocks (failure, if any, is not the lock).
+  try{g.buyForHouse('sofa');}catch(e){assert.ok(!/descoberta|conquista|marco/i.test((e as Error).message),(e as Error).message);}
+});
