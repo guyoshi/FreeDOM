@@ -80,7 +80,8 @@ nav button{flex:none;transition:background .18s ease,color .18s ease,border-colo
 nav button span{display:inline-block;max-width:0;opacity:0;overflow:hidden;white-space:nowrap;transition:max-width .28s ease,opacity .2s ease}
 nav button[aria-pressed=true] span{max-width:170px;opacity:1}
 #actions{flex-wrap:nowrap;gap:6px;margin-left:auto}
-.save-status{flex:none;color:#9fe8b4;font:700 12px Nunito,system-ui;white-space:nowrap;padding:0 4px}
+.save-status{flex:none;display:inline-flex;align-items:center;gap:2px;color:#9fe8b4;font:700 12px Nunito,system-ui;white-space:nowrap;padding:0 4px}
+.save-status svg{flex:none}
 .save-status.error{color:#ffb4a2}
 #message:empty{display:none}
 button,.button{border-width:1px;border-radius:11px;box-shadow:0 2px 0 var(--drop)}

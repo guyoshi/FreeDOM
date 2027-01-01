@@ -37,9 +37,10 @@ const HELP=`FreeDOM Agent — interface única de automação do motor
 Uso: freedom <comando> [opções]        (ou: npm run freedom -- <comando>)
 
 Diagnóstico e projeto
-  doctor [--project <arquivo>] [--no-browser] [--chromium <caminho>]
-      Confere Node, Vite, Playwright, Chromium, permissão de gravar, o projeto (se dado)
-      e o renderizador WebGL. Não cria sessão nem mexe em arquivo do criador.
+  doctor [--project <arquivo>] [--no-browser] [--chromium <caminho>] [--out <pasta|arquivo.json>]
+      Confere Node, Vite, Playwright, Chromium, TypeScript, permissão de gravar, sessões
+      mortas, o projeto (se dado) e o renderizador WebGL. Não cria sessão nem mexe em
+      arquivo do criador; com --out, salva só o JSON desta conferência (ver benchmark).
   project validate <arquivo>     Valida um .freedom.json pela CLI de autoria (sem gravar nada).
   project inspect <arquivo>      Resumo do projeto (mapa, pessoas, receitas, módulos).
 
@@ -68,12 +69,16 @@ Contexto cirúrgico para IA (offline, saída limitada)
       undo sem --progression desfaz a edição mais recente (base ou perfil).
   test <domínio|affected|all> [--files a,b]
       Testes seletivos por domínio ou arquivos alterados; all só quando pedido.
-  benchmark [--project <arquivo>] [--repeat N]
+  benchmark [--project <arquivo>] [--repeat N] [--out <pasta|arquivo.json>]
       Mede as tarefas de referência do fluxo de IA (contexto, busca/leitura de código,
       validação, consulta e edições dry-run de entidade, lote e perfil de progressão),
       repetindo cada uma N vezes (padrão 3) e devolvendo mediana de ms, bytes de saída
-      e tokens estimados por tarefa. Só leitura e dry-run: nada é gravado. Tarefa sem
-      dado no projeto volta pulada com o motivo, nunca fingida.
+      e tokens estimados por tarefa. Projeto e perfil nunca são gravados. Sem --out,
+      nada é gravado; com --out <pasta>, salva benchmark-<data-hora>.json nessa pasta
+      (doctor salva doctor-<data-hora>.json) e com --out <arquivo.json> salva nesse
+      nome exato. Medição anterior nunca é sobrescrita: nome que já existe é recusado
+      (na pasta, um sufixo novo é usado) e a resposta traz savedTo. Tarefa sem dado no
+      projeto volta pulada com o motivo, nunca fingida.
 
 Sessão de jogo (Chromium isolado, sem tocar nos saves do jogador)
   agent start --project <arquivo> [--visible] [--software] [--touch] [--viewport 1280x720] [--chromium <caminho>]
@@ -128,21 +133,6 @@ Sessão de jogo (Chromium isolado, sem tocar nos saves do jogador)
 Ainda não existe (próximas fases do plano)
   agent record                    (a gravação liga no start com --record <pasta>)
   agent test <domínio>            (mesmo teste seletivo de freedom test)
-
-Cena de teste isolada (P140: montar, simular, fotografar e descartar sem tocar no jogo real)
-  scene ops                      O que a cena sabe montar: operação e pedido em português.
-  scene plan  --project <jogo.freedom.json> --scene <cena.json>
-      Dry-run: diz o que seria montado, o que ficaria fora do recorte e o que ainda falta.
-      Não grava nada; o hash do projeto de origem é conferido antes e depois.
-  scene build --project <jogo.freedom.json> --scene <cena.json> [--keep]
-      Monta o recorte em .local/scene-tests/<cena>/<cena>.freedom.json (fora do Git, apagável).
-  scene run   --project <jogo.freedom.json> --scene <cena.json> [--seed N] [--steps N]
-              [--shots <pasta>] [--keep]
-      Monta, abre no Agent (Chromium isolado, modo determinístico), avança até cada parada do
-      descritor (entardecer, noite), inspeciona, fotografa, fecha e descarta a cena. Nada disso
-      toca no save do jogador nem no projeto de origem.
-  scene list | scene discard <id|--scene cena.json>
-      Cenas montadas agora e como apagar uma.
 
 Opções gerais
   --json        saída em JSON (para máquinas), também nos erros
@@ -1003,6 +993,45 @@ async function testCommand(words:string[],p:Parsed){
   const data={ok:run.status===0,action:'test',domain,selected,durationMs:Date.now()-started,exitCode:run.status,outputTail:tail};
   return {exit:run.status===0?0:1,data,text:`${selected.length} arquivo(s) de teste em ${data.durationMs} ms — ${run.status===0?'verde':'FALHOU'}\n${tail}`};
 }
+
+/** Destino de medição (--out do doctor/benchmark): pasta vira arquivo com data-hora
+ *  no nome (benchmark-2027-01-01T15-58-02-123Z.json); caminho .json é o nome exato.
+ *  Nunca sobrescreve medição anterior: a gravação é exclusiva (flag wx), nome exato
+ *  ocupado é recusado antes de medir e, na pasta, colisão ganha sufixo -2, -3... */
+type OutTarget={kind:'file'|'dir';path:string};
+function prepareOut(out:string|undefined):OutTarget|undefined{
+  if(!out)return undefined;
+  const abs=resolve(process.cwd(),out);
+  try{
+    if(/\.json$/i.test(abs)){
+      if(existsSync(abs))
+        throw new CliError('USAGE',`--out já existe e não será sobrescrito: ${abs}. Escolha outro nome ou uma pasta (aí o nome leva a data).`);
+      mkdirSync(dirname(abs),{recursive:true});
+      return {kind:'file',path:abs};
+    }
+    mkdirSync(abs,{recursive:true});
+    return {kind:'dir',path:abs};
+  }catch(e){
+    if(e instanceof CliError)throw e;
+    throw new CliError('USAGE',`--out não é utilizável (${abs}): ${e instanceof Error?e.message:String(e)}. Use uma pasta ou um arquivo .json novo.`);
+  }
+}
+function saveMeasurement(target:OutTarget,prefix:string,measuredAt:string,data:Record<string,unknown>):string{
+  const stamp=measuredAt.replaceAll(':','-').replace('.','-');
+  for(let n=1;;n++){
+    const file=target.kind==='file'?target.path:join(target.path,`${prefix}-${stamp}${n>1?'-'+n:''}.json`);
+    data.savedTo=file;
+    try{writeFileSync(file,JSON.stringify(data,null,2)+'\n',{encoding:'utf8',flag:'wx'});return file;}
+    catch(e){
+      if((e as NodeJS.ErrnoException).code==='EEXIST'){
+        if(target.kind==='file')
+          throw new CliError('USAGE',`--out já existe e não será sobrescrito: ${file}. Escolha outro nome ou uma pasta (aí o nome leva a data).`);
+        continue;
+      }
+      throw new CliError('USAGE',`Não consegui salvar a medição em ${file}: ${e instanceof Error?e.message:String(e)}`);
+    }
+  }
+}
 /** Tarefas de referência do fluxo de IA, medidas do mesmo jeito em qualquer máquina:
  *  só leitura e edição dry-run (nada grava), cada uma repetida --repeat vezes com
  *  mediana de ms e tamanho da saída que uma IA receberia. Tarefa sem dado no projeto
@@ -1011,6 +1040,7 @@ async function testCommand(words:string[],p:Parsed){
  *  ferramenta; token/fatura de LLM só se mede rodando o modelo (docs/AI_WORKFLOW.md). */
 async function benchmarkCommand(p:Parsed){
   const repeat=intOpt(p,'repeat',LIMITS.benchmarkRepeat.min,LIMITS.benchmarkRepeat.max,3);
+  const out=prepareOut(p.values.get('out'));
   const k=await knowledge(),started=Date.now(),index=await k.buildIndex(ROOT,{full:p.flags.has('full')}),indexMs=Date.now()-started;
   const project=p.values.get('project')||'examples/demo/demo.freedom.json',file=resolve(process.cwd(),project);
   const loaded=k.loadProject(file);
@@ -1052,6 +1082,7 @@ async function benchmarkCommand(p:Parsed){
       referenceDumpBytes:projectBytes+progressionBytes},
     memory:{rss:process.memoryUsage().rss,heapUsed:process.memoryUsage().heapUsed},
     note:'Tokens estimados por caracteres/4 da saída da ferramenta, não fatura de LLM; navegador/GPU não medidos neste comando. referenceDumpBytes é o tamanho de despejar projeto+perfil inteiros no contexto, teto que o fluxo evita, não economia medida.'};
+  if(out)saveMeasurement(out,'benchmark',data.measuredAt,data);
   return {exit:0,data,text:compact(data)};
 }
 
@@ -1228,11 +1259,14 @@ function sceneText(title:string,report:SceneBuildReport,hash:string,untouched:bo
 }
 
 async function doctorCommand(p:Parsed){
+  const out=prepareOut(p.values.get('out'));
   const project=p.values.get('project');
   const relProject=project?relative(ROOT,resolve(process.cwd(),project)).replaceAll('\\','/'):undefined;
   const report=await runDoctor({project:relProject,browser:!p.flags.has('no-browser'),chromium:p.values.get('chromium')});
   const exit=report.ok?EXIT.OK:report.code==='NO_CHROMIUM'?EXIT.NO_CHROMIUM:report.code==='INVALID_PROJECT'?EXIT.INVALID_PROJECT:EXIT.NOT_READY;
-  return {exit,data:{action:'doctor',...report},text:humanDoctor(report)};
+  const data:Record<string,unknown>={action:'doctor',measuredAt:new Date().toISOString(),...report};
+  const savedTo=out?saveMeasurement(out,'doctor',data.measuredAt as string,data):undefined;
+  return {exit,data,text:humanDoctor(report)+(savedTo?`\nSalvo em: ${savedTo} (medição anterior não é sobrescrita)`:'')};
 }
 
 async function projectCommand(words:string[],p:Parsed){
@@ -1262,7 +1296,7 @@ export async function run(argv:string[]):Promise<{exit:number;data:unknown;text:
     const done=(r:{exit:number;data:unknown;text:string})=>({...r,text:json?JSON.stringify(r.data,null,2):r.text});
     if(!cmd||cmd==='help'||p.flags.has('help'))
       return done({exit:0,
-        data:{ok:true,action:'help',version:CLI_VERSION,phases:{now:5,ready:['doctor','context','code','query','edit','test','benchmark','project validate','project inspect','agent start','agent inspect','agent screenshot','agent stop'],later:['MCP opcional (fase 11)','cenários visuais do jogo no repositório do jogo']}},
+        data:{ok:true,action:'help',version:CLI_VERSION,phases:{done:[0,1,2,3,4,5,6,7,8,9,10,12],optional:[11],pending:['medição no PC do criador (doctor/benchmark --out)','comparação de tokens/fatura com modelo real'],ready:['doctor','context','code','query','edit','edit batch','edit progression','test','benchmark','project validate','project inspect','agent start','agent inspect','agent screenshot','agent stop'],later:['MCP opcional (fase 11)','cenários visuais do jogo no repositório do jogo']}},
         text:HELP.trim()});
     if(cmd==='doctor')return done(await doctorCommand(p));
     if(cmd==='context')return done(await contextCommand(words,p));
@@ -1272,7 +1306,6 @@ export async function run(argv:string[]):Promise<{exit:number;data:unknown;text:
     if(cmd==='test')return done(await testCommand(words,p));
     if(cmd==='benchmark')return done(await benchmarkCommand(p));
     if(cmd==='project')return done(await projectCommand(words,p));
-    if(cmd==='scene')return done(await sceneCommand(words,p));
     if(cmd!=='agent')throw new CliError('USAGE',`Comando desconhecido: ${cmd} (veja freedom --help)`);
     const sub=words[0]??'';
     if(sub==='record')

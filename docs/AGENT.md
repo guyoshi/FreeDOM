@@ -19,7 +19,7 @@ npm run freedom -- agent stop --id <id>
 
 | Comando | O que faz |
 |---|---|
-| `doctor [--project <arq>] [--no-browser] [--chromium <caminho>]` | Confere Node, Vite, Playwright (Node), Chromium, permissão de gravar, o projeto (se dado) e o renderizador WebGL (diz quando é desenho por software). Não cria sessão nem mexe em arquivo. |
+| `doctor [--project <arq>] [--no-browser] [--chromium <caminho>] [--out <pasta\|arquivo.json>]` | Confere Node, Vite, Playwright (Node), Chromium, TypeScript, permissão de gravar, sessões mortas, o projeto (se dado) e o renderizador WebGL (diz quando é desenho por software). Não cria sessão nem mexe em arquivo do criador; com `--out`, salva só o JSON da conferência, datado e sem sobrescrever (igual ao `benchmark`). |
 | `project validate <arq>` | Valida o `.freedom.json` pela CLI de autoria (`validateWorkspace`). |
 | `project inspect <arq>` | Resumo do projeto (`inspectWorkspace`). |
 | `agent start --project <arq> [--visible] [--software] [--viewport 1280x720] [--chromium <caminho>]` | Abre o jogo de verdade: servidor Vite próprio + Chromium isolado em `play.html?projeto=…`; espera o jogo carregar e devolve o id da sessão. |
@@ -353,7 +353,7 @@ node tools/freedom.ts edit progression batch --project <arquivo> --ops operacoes
 node tools/freedom.ts edit undo --project <arquivo> --json
 node tools/freedom.ts test affected --json
 node tools/freedom.ts test fishing --json
-node tools/freedom.ts benchmark --project <arquivo> --repeat 5 --json
+node tools/freedom.ts benchmark --project <arquivo> --repeat 5 --out medicoes --json
 ```
 
 Coleções de `query/edit`: item, building, resident, recipe, milestone, animal, dialogue, map, offer
@@ -388,9 +388,13 @@ perfil não muda save nem origem de desbloqueio: só valores autorais do perfil.
 validação, consulta e edições dry-run de entidade, lote e perfil) repetindo cada uma
 `--repeat` vezes (padrão 3, teto em `limits.ts`) e devolvendo mediana de ms, bytes de
 saída e tokens estimados por tarefa, mais o tamanho de despejar projeto+perfil inteiros
-como teto de referência. Só leitura e dry-run: nada grava. Tarefa sem dado no projeto
-volta pulada com o motivo. Protocolo de comparação no PC e com modelo econômico:
-`docs/AI_WORKFLOW.md`.
+como teto de referência. Só leitura e dry-run no projeto/perfil. Sem `--out`, nada grava;
+com `--out <pasta>` salva `benchmark-<data-hora>.json` nessa pasta (o `doctor` salva
+`doctor-<data-hora>.json` do mesmo jeito) e com `--out <arquivo.json>` salva nesse nome
+exato, recusando antes de medir se ele já existir: medição anterior nunca é sobrescrita
+(gravação exclusiva; colisão na pasta ganha sufixo) e a resposta traz `savedTo` e
+`measuredAt`. Tarefa sem dado no projeto volta pulada com o motivo. Protocolo de
+comparação no PC e com modelo econômico: `docs/AI_WORKFLOW.md`.
 
 Inspeção de sessão ganhou seções somente leitura: `residents`, `inventory`, `tasks`, `relationships`,
 `visitors`, `construction`, `economy`, `progression`, `crops`, `animals`, `climate`, `routines`, além de

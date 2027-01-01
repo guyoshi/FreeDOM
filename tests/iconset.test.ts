@@ -195,6 +195,17 @@ test('resíduo Unicode: todo pictograma do código tem kit ou classificação ex
           found.set(ch,[...(found.get(ch)??[]),`${file}:${i+1}`]);});
     }
   assert.deepEqual([...found.entries()].map(([ch,at])=>ch+' '+at.join(',')),[]);
+  // Having a kit drawing is not enough: the warning sign also has to be
+  // drawn by it. Raw in a text string (Studio save status, effect notes,
+  // sprite warnings) bypassed the resolver while passing the scan above,
+  // so every occurrence outside the resolver must sit in an iconNode call,
+  // and the recovered-backup arrow stays the Studio restart icon.
+  const raw:string[]=[];
+  for(const file of walk('packages'))
+    if(file.endsWith('.ts')&&!file.endsWith('icon-resolver.ts'))
+      readFileSync(new URL('../'+file,import.meta.url),'utf8').split('\n')
+        .forEach((line,i)=>{if((line.includes('⚠')&&!line.includes("iconNode('⚠'"))||line.includes('↩'))raw.push(`${file}:${i+1}`);});
+  assert.deepEqual(raw,[]);
 });
 
 test('loja: marca de momento (noite/chuva) viaja como token+palavra, nome sem emoji colado',async()=>{

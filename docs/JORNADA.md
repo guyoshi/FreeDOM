@@ -98,7 +98,10 @@ sem `ref` e sem recompensa que conceda a chave; mesma recompensa concedida
 por duas entradas; recompensa para origem estacionada; `choose` maior que
 a lista `any`; contagem acima do alcançável (céus/estações distintos,
 corações de confiança com um morador); `future` marcado `available` sem
-`ref`. Lista vazia é dado coerente.
+`ref`. Lista vazia é dado coerente. A auditoria roda na validação do perfil
+(`applyProgression`): perfil com armadilha é recusado na carga, na edição
+(`edit progression`, dry-run inclusive, sem gravar) e ao jogar, nomeando a
+chave — dado novo nasce auditado, sem precisar rodar a auditoria à mão.
 
 **Conquistas e descobertas (`achievements`, `discoveries`).** Listas de
 `{id, name, description?, icon?, secret?, milestoneHint?, condition,

@@ -1,6 +1,6 @@
 /** Optional authored progression profile. All IDs, prices and lines belong to the game. */
 import * as z from 'zod';
-import {milestonesSchema} from './milestones.ts';
+import {auditProgression,milestonesSchema} from './milestones.ts';
 import {buildingSchema} from './construction.ts';
 import {DISCOVERY_LINES,type DiscoveryLine} from './first-steps.ts';
 import type {Project} from './model.ts';
@@ -19,6 +19,13 @@ export const progressionProfileSchema=z.strictObject({version:z.literal(1),
 export type ProgressionProfile=z.infer<typeof progressionProfileSchema>;
 export function applyProgression(project:Project,raw:unknown):Project{
   const p=progressionProfileSchema.parse(raw),e=project.economy;if(!project.settings)throw Error('Progressao requer settings.');if(!e)throw Error('Progressão requer economia.');
+  // Authored-data traps the schema cannot see (origin pointing at a missing
+  // achievement, duplicated reward, reward for a parked unlock, impossible
+  // condition, future available without a real system) refuse here, at the
+  // single validation gate every profile load/edit/play goes through, instead
+  // of only surfacing when someone runs the audit by hand.
+  const traps=auditProgression(p.milestones);
+  if(traps.length)throw Error('Perfil de progressão com armadilha de dado: '+traps.join('; '));
   const known=new Set(e.items.map(i=>i.id)),builds=new Set((e.buildings??[]).map(b=>b.id)),offers=new Set(e.shop?.offers.map(o=>o.item)??[]);
   for(const item of [...Object.keys(p.inventory??{}),...Object.keys(p.itemPrices??{}),...Object.keys(p.milestones.offers??{}),...Object.keys(p.milestones.when??{})])if(!known.has(item))throw Error('Item de progressão desconhecido: '+item);
   for(const id of Object.keys(p.buildings??{}))if(!builds.has(id))throw Error('Construção de progressão desconhecida: '+id);

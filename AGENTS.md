@@ -65,8 +65,10 @@ Cada edição direta no PC do criador reinicia o jogo dele e ele não consegue c
    Ação nova só com semântica nova, no catálogo único com validador, exemplo e teste.
 6. Estado de uma entidade numa sessão de jogo: `agent inspect --entity <id> --json` (casa id/item/name;
    seção sem a entidade volta vazia avisada), em vez de despejar a seção inteira cortada por limite.
-   Medir o fluxo: `benchmark --project <arquivo> --repeat 5 --json` (só leitura e dry-run, nada grava;
-   token estimado da ferramenta não é fatura de modelo).
+   Medir o fluxo: `benchmark --project <arquivo> --repeat 5 --out medicoes --json` (só leitura e
+   dry-run no projeto/perfil; `--out <pasta>` salva `benchmark-<data-hora>.json` sem sobrescrever
+   medição anterior, `--out <arquivo.json>` ocupado é recusado; token estimado da ferramenta não
+   é fatura de modelo).
 7. Valide com `node tools/freedom.ts test affected --json` em edição pequena; suíte completa e build
    nos pontos de integração. Atualize só a fonte de verdade e declare o estado real.
 Detalhe e medições: `docs/AI_WORKFLOW.md` e `docs/AGENT.md`.

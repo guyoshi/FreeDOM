@@ -17,6 +17,7 @@ import {spritesView} from './sprites-embed.ts';
 import {onImageLoad} from './canvas.ts';
 import {h,iconButton} from './dom.ts';
 import {icon} from './icons.ts';
+import {iconNode} from '../runtime-phaser/icon-resolver.ts';
 import {ensureBaseTileset} from '../core/base-tileset.ts';
 import {checkExternalProjectFileChange,flushProjectFileSave,onProjectFileChange,openProjectFile,projectFileState,restoreProjectFile,saveProjectFileAs,scheduleProjectFileSave} from './project-file.ts';
 const views={start:startView,scene:sceneView,cast:castView,events:eventsView,systems:systemsView,art:artView,screens:uiView,play:simView,effects:effectsView,sprites:spritesView};
@@ -31,12 +32,17 @@ const scheduleFileSave=()=>{try{scheduleProjectFileSave(serializeDoc());}catch{/
 function updateSaveStatus(){
   const save=document.getElementById('save-status');if(!save)return;
   const local=saveState(),file=projectFileState(),time=(at?:number)=>at?new Date(at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';
-  save.textContent=file.status==='conflict'?'⚠ Arquivo mudou fora do Studio'
-    :file.status==='needs-permission'?'⚠ Reconectar '+(file.name??'arquivo')
-    :file.status==='error'?'⚠ Não salvou no arquivo'
-    :file.status==='saving'?'Salvando no arquivo…'
-    :file.name?'✓ '+file.name+' · '+time(file.at)
-    :local.status==='error'?'⚠ Não salvou':local.status==='recovered'?'↩ Backup recuperado':local.at?'✓ Autosave '+time(local.at)+' · sem arquivo ligado':'Autosave ligado';
+  // Warning states draw the kit alert beside the words (same resolver as the
+  // events view), never a raw warning sign in the text; ✓ stays typographic.
+  const warn=(text:string)=>[iconNode('⚠',{size:14,label:'Aviso'}),' '+text];
+  save.replaceChildren(...(file.status==='conflict'?warn('Arquivo mudou fora do Studio')
+    :file.status==='needs-permission'?warn('Reconectar '+(file.name??'arquivo'))
+    :file.status==='error'?warn('Não salvou no arquivo')
+    :file.status==='saving'?['Salvando no arquivo…']
+    :file.name?['✓ '+file.name+' · '+time(file.at)]
+    :local.status==='error'?warn('Não salvou')
+    :local.status==='recovered'?[icon('restart',14),' Backup recuperado']
+    :local.at?['✓ Autosave '+time(local.at)+' · sem arquivo ligado']:['Autosave ligado']));
   save.title=file.message??(file.name?'Fonte única: este arquivo. O navegador guarda cache/backup.':'Autosave neste navegador, com backup. Abra ou salve num arquivo para ele virar a fonte única.');
   save.className='save-status'+(file.status==='conflict'||file.status==='error'||file.status==='needs-permission'||local.status==='error'?' error':'');
 }

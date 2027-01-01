@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {auditProgression,evaluateProgress,milestonesSchema,milestoneStateSchema,newMilestones,originLabel,safeOriginLabel,unlockAvailable} from '../packages/core/milestones.ts';
+import {applyProgression} from '../packages/core/progression-profile.ts';
 
 // Generic fixture: no game names or ids, only the reusable core contract.
 const goal=(label:string,count=1)=>({kind:'tally' as const,of:label,label,count});
@@ -204,4 +205,27 @@ test('progression: auditProgression flags data traps and stays quiet on coherent
     'house:shared','concedida por','house:parked','estacionada','choose 3','impossível',
     '5 céu','5 estações','6 corações','future square','sem ref'])
     assert.ok(issues.includes(fragment),`audit should mention ${fragment}:\n${issues}`);
+});
+
+test('progression: applyProgression refuses a trapped profile and accepts a coherent one',()=>{
+  const project={settings:{},economy:{items:[{id:'lamp'}],inventory:{slots:1,start:{}}},
+    scene:{width:2,height:2,packProps:[]}} as never;
+  const coherent={version:1,milestones:rules};
+  assert.equal(applyProgression(project,coherent).settings?.milestones?.achievements?.length,2,
+    'coherent profile still applies untouched');
+  const trapped={version:1,milestones:{list:[{name:'Start'}],
+    origins:{'house:ghost':{source:'achievement',ref:'missing-one'},
+      'house:parked':{source:'merchant',available:false}},
+    achievements:[
+      {id:'dup-a',name:'A',condition:{all:[goal('a')]},rewards:{house:['shared','parked']}},
+      {id:'impossible',name:'B',condition:{any:[goal('a')],choose:2}},
+    ],
+    discoveries:[{id:'dup-b',name:'C',condition:{all:[goal('b')]},rewards:{house:['shared']}}],
+    future:[{id:'harbour',name:'Harbour',milestone:8,kind:'place',state:'available'}]}};
+  assert.throws(()=>applyProgression(project,trapped),(error:Error)=>{
+    for(const fragment of ['armadilha de dado','house:ghost','inexistente','house:shared','concedida por',
+      'house:parked','estacionada','impossível','future harbour','sem ref'])
+      assert.ok(error.message.includes(fragment),`refusal should name ${fragment}: ${error.message}`);
+    return true;
+  },'new authored data is born audited: every trap refuses at profile validation');
 });

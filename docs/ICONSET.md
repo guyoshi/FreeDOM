@@ -127,7 +127,15 @@ viaja como `mark` (token) + `markText` (palavra) em `ShopOffer`, desenhada
 por `iconNode` na célula e no detalhe, com a palavra no rótulo acessível.
 Segue Unicode de propósito: fala dos moradores (texto livre, ex. presente
 anunciado), símbolos tipográficos, `fillText` de emergência no canvas do
-editor quando a figura não carrega, e o estado textual do Studio (⚠/✓).
+editor quando a figura não carrega, e o ✓ tipográfico do Studio. Terceira
+varredura (01/01/2027, sobre `184714d`): o sinal de aviso do Studio ainda
+ia cru no texto (estado de salvamento, avisos de efeitos, avisos de sprite)
+embora o kit já o desenhasse como `alert` e a tela de eventos já o usasse
+pelo resolvedor — ter desenho no kit não basta, tem de ser desenhado por
+ele. Agora os três lugares usam `iconNode` com a palavra ao lado e rótulo
+acessível "Aviso", o backup recuperado usa o ícone de reiniciar do Studio,
+e o teste de varredura também reprova aviso cru fora de uma chamada
+`iconNode`.
 O teste de varredura em `tests/iconset.test.ts` continua cobrando kit ou
 classificação explícita para todo pictograma novo do código, agora recursivo
 em `packages/` e incluindo CSS e `play.html` (a marca da loja escapou de uma
