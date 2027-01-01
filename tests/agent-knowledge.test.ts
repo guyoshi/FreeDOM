@@ -4,7 +4,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {buildIndex,contextOf,editBatch,editProgression,editProgressionBatch,editProject,findSymbols,loadProject,parseBatchOps,parseProgressionBatchOps,queryProject,readSymbol,references,sanitize,undoEdit,undoLastEdit} from '../tools/agent/knowledge.ts';
-import {run} from '../tools/freedom.ts';
+import {run,EXIT} from '../tools/freedom.ts';
+import {parseQueryFields} from '../tools/agent/limits.ts';
 
 function fixture(){
   const root=mkdtempSync(join(tmpdir(),'freedom-knowledge-'));
@@ -45,6 +46,54 @@ test('query omite base64 e listas grandes; edit dry-run/apply/undo valida e dete
     const applied=editProject(file,'item','tenda',[['price',700]],{apply:true});
     assert.equal(applied.changes[0].before,10);assert.equal(JSON.parse(readFileSync(file,'utf8')).project.economy.items[0].price,700);
     undoEdit(file);assert.equal(JSON.parse(readFileSync(file,'utf8')).project.economy.items[0].price,10);
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
+test('query --fields projeta só o pedido, nomeia campo desconhecido, sugere id próximo e respeita --limit honesto',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'freedom-query-fields-'));
+  const file=join(root,'demo.freedom.json');
+  const demo=JSON.parse(readFileSync(new URL('../examples/demo/demo.freedom.json',import.meta.url),'utf8'));
+  const many=Array.from({length:150},(_,i)=>({id:`semente${i}`,name:`Semente ${i}`,icon:'s',price:i+1,category:i%2?'seed':'material',description:`semente comum numero ${i}`}));
+  demo.project.economy={currencies:[{id:'moeda',name:'Moeda',icon:'m',initial:0}],items:[...many,{id:'tenda',name:'Tenda',icon:'t',price:10,category:'other',description:'barraca de pano'},{id:'berry',name:'Mirtilo',icon:'b',price:17,category:'crop'}],inventory:{slots:9,start:{}},warehouse:{slots:9,start:{}}};
+  writeFileSync(file,JSON.stringify(demo));
+  try{
+    const loaded=loadProject(file);
+    // sem --fields a saída é a de sempre: entidade inteira sanitizada
+    const full=queryProject(loaded,'item','tenda');
+    assert.equal((full.results[0].data as {description:string}).description,'barraca de pano');
+    assert.equal(full.unknownFields,undefined);assert.equal(full.suggestions,undefined);
+    assert.deepEqual(full._cut,{shown:1,total:1,truncated:false});
+    // com --fields, só os campos pedidos
+    const slim=queryProject(loaded,'item','tenda',{},30,{fields:['price','category']});
+    assert.deepEqual(slim.results[0].data,{price:10,category:'other'});
+    assert.equal(JSON.stringify(slim).includes('barraca'),false);
+    // caminho com ponto e índice de lista
+    assert.deepEqual(queryProject(loaded,'map',undefined,{},1,{fields:['width','tiles.0']}).results[0].data,{width:16,'tiles.0':'ts-base-0'});
+    // campo que não existe em nenhuma linha volta nomeado
+    const unknown=queryProject(loaded,'item','tenda',{},30,{fields:['price','naoExiste']});
+    assert.deepEqual(unknown.unknownFields,['naoExiste']);
+    assert.deepEqual(unknown.results[0].data,{price:10});
+    // id errado sugere o id certo; id certo filtrado para fora não sugere
+    const near=queryProject(loaded,'item','tend');
+    assert.deepEqual(near.results,[]);assert.deepEqual(near.suggestions,['tenda']);
+    // o nome também guia a sugestão e a resposta traz o id dele (mirti acha Mirtilo, id berry)
+    assert.deepEqual(queryProject(loaded,'item','mirti').suggestions,['berry']);
+    const filtered=queryProject(loaded,'item','tenda',{category:'seed'});
+    assert.deepEqual(filtered.results,[]);assert.equal(filtered.suggestions,undefined);
+    // --limit honesto: 150 linhas mostram 150 (o teto escondido de 100 saiu)
+    const cut=queryProject(loaded,'item',undefined,{},150);
+    assert.equal(cut.results.length,150);
+    assert.deepEqual(cut._cut,{shown:150,total:152,truncated:true});
+    // teto e formato de --fields recusam nomeando, sem corte silencioso
+    assert.equal(parseQueryFields('__proto__').ok,false);
+    assert.equal(parseQueryFields('profile..traits').ok,false);
+    assert.equal(parseQueryFields(Array.from({length:21},(_,i)=>`campo${i}`).join(',')).ok,false);
+    assert.deepEqual(parseQueryFields('price, price'),{ok:true,value:['price']});
+    // CLI: --fields chega ao resultado, palavra sobrando e campo proibido são erro de uso
+    const cli=await run(['query','item','tenda','--project',file,'--fields','price','--json']);
+    assert.equal(cli.exit,0);
+    assert.deepEqual((JSON.parse(cli.text) as {results:{data:Record<string,unknown>}[]}).results[0].data,{price:10});
+    assert.equal((await run(['query','item','tenda','sobra','--project',file,'--json'])).exit,EXIT.USAGE);
+    assert.equal((await run(['query','item','--fields','__proto__','--project',file,'--json'])).exit,EXIT.USAGE);
   }finally{rmSync(root,{recursive:true,force:true});}
 });
 test('CLI expõe context/code/query/edit/test/benchmark no help',async()=>{

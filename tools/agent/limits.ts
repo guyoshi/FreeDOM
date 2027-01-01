@@ -19,6 +19,7 @@ export const LIMITS={
   editBatchOps:{min:1,max:100},
   benchmarkRepeat:{min:1,max:20},
   listLimit:{min:1,max:200},
+  queryFields:{maxFields:20,maxLength:64},
   tokens:{min:1,max:1000000},
   chars:{min:1,max:1000000},
   coord:{min:-100000,max:100000},
@@ -108,6 +109,32 @@ export function parseEntityId(value:unknown,label='--entity'):Checked<string>{
     ||/[\u0000-\u001f\u007f]/.test(value))
     return bad(`${label} pede um id de entidade de 1 a ${LIMITS.inspectEntity.maxLength} caracteres, sem controle (recebido: ${JSON.stringify(value)}).`);
   return ok(value.trim());
+}
+
+/** Campos pedidos por `query --fields` (projeção): nomes separados por vírgula, cada um
+ *  com segmentos simples (letra, dígito, `_`, `$`, `-`) e caminho por ponto, ex.: `price`,
+ *  `profile.traits`, `entities.0.name`. Nome de protótipo (`__proto__`, `constructor`,
+ *  `prototype`) é recusado nomeando o campo; duplicado some (o pedido é o mesmo);
+ *  acima do teto declarado é erro nomeado, nunca corte silencioso. */
+const FIELD_SEGMENT=/^[A-Za-z0-9_$-]+$/;
+const BLOCKED_FIELDS=['__proto__','constructor','prototype'];
+export function parseQueryFields(value:unknown,label='--fields'):Checked<string[]>{
+  if(typeof value!=='string'||!value.trim())return bad(`${label} pede nomes de campo separados por vírgula (ex.: price,category).`);
+  if(value.length>LIMITS.queryFields.maxLength)
+    return bad(`${label} passa do teto de ${LIMITS.queryFields.maxLength} caracteres (recebido: ${value.length}).`);
+  const names=value.split(',').map(s=>s.trim());
+  for(const name of names){
+    if(!name)return bad(`${label}: campo vazio em ${JSON.stringify(value)} (ex.: price,category).`);
+    const parts=name.split('.');
+    if(parts.some(p=>!FIELD_SEGMENT.test(p)))
+      return bad(`${label}: campo mal formado: ${JSON.stringify(name)} (use caminho simples, ex.: price, profile.traits, entities.0.name).`);
+    const blocked=parts.find(p=>BLOCKED_FIELDS.includes(p));
+    if(blocked)return bad(`${label}: campo proibido: ${JSON.stringify(name)} (${blocked} não é dado do projeto).`);
+  }
+  const unique=[...new Set(names)];
+  if(unique.length>LIMITS.queryFields.maxFields)
+    return bad(`${label} pede ${unique.length} campos; o teto é ${LIMITS.queryFields.maxFields} por consulta.`);
+  return ok(unique);
 }
 
 type Body=Record<string,unknown>;

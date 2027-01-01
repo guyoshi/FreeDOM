@@ -26,6 +26,12 @@ test('ajuda lista o que existe hoje e o que fica para depois',async ()=>{
   assert.ok(data.phases.later.some(x=>x.includes('MCP')));
 });
 
+test('ajuda mostra a projeção do query e o limite honesto',async ()=>{
+  const r=await run(['--help']);
+  assert.match(r.text,/query <coleção> \[id\] --project <arquivo> \[--progression <arquivo>\] \[--fields price,category\]/);
+  assert.match(r.text,/campo que não existe em nenhuma linha volta em unknownFields/);
+});
+
 test('doctor devolve conferências em dados e nunca inventa sucesso',async ()=>{
   isolated();
   const r=await run(['doctor','--no-browser','--json']);

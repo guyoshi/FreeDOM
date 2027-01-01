@@ -346,6 +346,7 @@ node tools/freedom.ts code outline packages/core/game.ts --json
 node tools/freedom.ts code index --json        # --full força reparse
 node tools/freedom.ts query item machado --project Projects/<id>/<jogo>.freedom.json --json
 node tools/freedom.ts query recipe --project <arquivo> --requires madeira --json
+node tools/freedom.ts query item --project <arquivo> --fields price,category --limit 200 --json
 node tools/freedom.ts edit item tenda --project <arquivo> --set price=700 --dry-run --json
 node tools/freedom.ts edit item tenda --project <arquivo> --set price=700 --apply --json
 node tools/freedom.ts edit batch --project <arquivo> --ops operacoes.json --dry-run --json
@@ -366,7 +367,14 @@ Coleções de `query/edit`: item, building, resident, recipe, milestone, animal,
 código (`packages/core/abilities.ts`), então `edit skill ...` recusa como coleção desconhecida
 nomeando as válidas, em vez do antigo "não encontrado" para um `settings.abilities` que o schema
 nem aceita. Filtros: `--category`, `--milestone`, `--trait`, `--requires`, `--where campo=valor`,
-`--limit`. A leitura interna pode abrir o JSON inteiro, mas a saída omite base64/binário, resume listas
+`--limit`. `--fields price,category` projeta só os campos pedidos de cada linha (caminho com ponto e
+índice de lista valem: `profile.traits`, `entities.0.name`; a chave que volta é o próprio caminho, o
+valor vai sanitizado e o teto de 20 campos por consulta mora em `tools/agent/limits.ts`, recusado
+nomeando em vez de cortado). Campo que não existe em nenhuma linha mostrada volta em `unknownFields`,
+para erro de digitação não virar lista vazia calada; id que não existe volta com `suggestions` (até 8
+ids próximos, sem acento nem caixa) — id que existe mas o filtro tirou não sugere. O corte é sempre
+avisado em `_cut` `{shown, total, truncated}` e `--limit` vale até 200, sem corte escondido.
+A leitura interna pode abrir o JSON inteiro, mas a saída omite base64/binário, resume listas
 grandes (mapa) e corta com `_cut`. Se houver `progression.json` ao lado ou em `media/`, a consulta usa o
 valor efetivo e informa a origem; `edit` recusa gravar na base um campo que a progressão sobrescreve.
 Edição é dry-run por padrão, valida schema/referências, grava atômico com hash de concorrência e guarda

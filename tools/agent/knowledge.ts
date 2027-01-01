@@ -103,7 +103,12 @@ export async function buildIndex(root:string,options:{full?:boolean;cacheFile?:s
   const removed=[...old.keys()].filter(p=>!paths.includes(p)).length;
   const index:RepoIndex={version:1,root,builtAt:new Date().toISOString(),files,reparsed,reused,removed};
   mkdirSync(dirname(cacheFile),{recursive:true});
-  const tmp=`${cacheFile}.tmp-${process.pid}`;writeFileSync(tmp,JSON.stringify(index),'utf8');renameSync(tmp,cacheFile);
+  /* Gravar o cache é atalho, não fonte de verdade: no Windows o rename falha (EPERM/EBUSY)
+     quando outro processo lê o mesmo arquivo ao mesmo tempo; nesse caso o índice vale em
+     memória e a próxima consulta reconstrói, em vez de a consulta inteira falhar. */
+  const tmp=`${cacheFile}.tmp-${process.pid}`;
+  try{writeFileSync(tmp,JSON.stringify(index),'utf8');renameSync(tmp,cacheFile);}
+  catch{try{rmSync(tmp,{force:true});}catch{/* cache é só atalho */}}
   return index;
 }
 const SYNONYMS:Record<string,string[]>={pesca:['fishing','fish','peixe'],construcao:['construction','building','build','obra'],personagens:['resident','character','morador','npc'],notificacoes:['notification','notify','toast','discovery'],primeiros:['first','steps','passos'],passos:['first','steps'],inventario:['inventory','storage','bag','mochila'],relacionamentos:['friendship','relationship','social'],visitantes:['visitor','visit'],salvar:['save','autosave'],desempenho:['perf','performance','benchmark'],interface:['ui','hud','screen'],dialogo:['dialogue','talk'],dialogos:['dialogue','talk'],economia:['economy','shop','market','storage'],clima:['weather','storm','rain'],mapa:['map','scene','world'],habilidades:['abilities','skill'],colecao:['collection'],marcos:['milestone','jornada','progression']};
@@ -224,11 +229,59 @@ function originOf(loaded:LoadedProject,kind:string,id:string){
   if(kind.startsWith('offer')&&p.offers?.[id])return `${loaded.progressionFile}#offers.${id}`;
   return loaded.file;
 }
-export function queryProject(loaded:LoadedProject,kind:string,id?:string,filters:Record<string,string>={},limit=30){
+/** Caminho com ponto (e índice de lista, ex.: `entities.0.name`) dentro de uma linha da
+ *  coleção; campo ausente é undefined, sem criar objeto no meio do caminho. */
+function fieldAt(row:AnyRecord,path:string):unknown{
+  let cur:unknown=row;
+  for(const part of path.split('.')){
+    if(Array.isArray(cur)){const i=Number(part);if(!Number.isInteger(i)||i<0||i>=cur.length)return undefined;cur=cur[i];}
+    else if(isRecord(cur)&&Object.prototype.hasOwnProperty.call(cur,part))cur=cur[part];
+    else return undefined;
+  }
+  return cur;
+}
+/** Linha projetada nos campos pedidos: a chave é o próprio caminho (`price`,
+ *  `profile.traits`) e o valor vai sanitizado; campo ausente na linha fica de fora. */
+function projectRow(row:AnyRecord,fields:string[]):AnyRecord{
+  const out:AnyRecord={};
+  for(const field of fields){const value=fieldAt(row,field);if(value!==undefined)out[field]=sanitize(value);}
+  return out;
+}
+/** Ids próximos do id que não existe (até 8), sem acento nem caixa: igual, prefixo,
+ *  contém, contido ou token em comum, olhando o id e o nome da linha e devolvendo o id
+ *  (ex.: `mirti` acha o item de nome Mirtilo). Só aponta nome que existe na coleção;
+ *  não inventa entidade e não sugere quando o id existe mas o filtro o tirou. */
+function nearbyIds(list:AnyRecord[],want:string,limit=8){
+  const q=plain(want).trim();if(!q)return [];
+  const qTokens=q.split(/[^a-z0-9]+/).filter(Boolean);
+  const scoreOf=(p:string)=>{
+    if(!p)return 0;
+    if(p===q)return 100;
+    if(p.startsWith(q))return 70;
+    if(p.includes(q))return 55;
+    if(q.includes(p)&&p.length>=3)return 45;
+    const pTokens=p.split(/[^a-z0-9]+/).filter(Boolean);
+    const common=qTokens.filter(t=>pTokens.includes(t)).length;
+    return common?Math.min(40,20+common*5):0;
+  };
+  const hits:{id:string;score:number}[]=[];
+  for(const r of list){
+    const id=String(r.id||r.item||r.name||'');if(!id)continue;
+    const score=Math.max(scoreOf(plain(id)),scoreOf(plain(String(r.name||''))));
+    if(score>0)hits.push({id,score});
+  }
+  hits.sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id));
+  return [...new Set(hits.map(h=>h.id))].slice(0,Math.max(0,limit));
+}
+export type QueryOptions={fields?:string[]};
+export function queryProject(loaded:LoadedProject,kind:string,id?:string,filters:Record<string,string>={},limit=30,options:QueryOptions={}){
   const all=collections(loaded.project,loaded.raw),list=all[kind];
   if(!list)throw Error(`Coleção desconhecida: ${kind}. Use ${Object.keys(all).filter((v,i,a)=>a.indexOf(v)===i).join(', ')}`);
-  let rows=list;
-  if(id)rows=rows.filter(r=>String(r.id)===id||String(r.item)===id||plain(String(r.name||''))===plain(id));
+  let rows=list,idFound=true;
+  if(id){
+    rows=rows.filter(r=>String(r.id)===id||String(r.item)===id||plain(String(r.name||''))===plain(id));
+    idFound=rows.length>0;
+  }
   for(const [key,want] of Object.entries(filters)){
     rows=rows.filter(r=>{
       if(key==='requires')return JSON.stringify(r).includes(`"${want}"`);
@@ -241,10 +294,15 @@ export function queryProject(loaded:LoadedProject,kind:string,id?:string,filters
       return plain(String(value??'')).includes(plain(want));
     });
   }
-  const shown=rows.slice(0,Math.max(1,Math.min(100,limit)));
+  const shown=rows.slice(0,Math.max(LIMITS.listLimit.min,Math.min(LIMITS.listLimit.max,limit)));
+  const fields=options.fields?.length?[...new Set(options.fields)]:[];
+  const unknownFields=fields.length&&shown.length?fields.filter(f=>!shown.some(r=>fieldAt(r,f)!==undefined)):[];
+  const extra:{unknownFields?:string[];suggestions?:string[]}={};
+  if(unknownFields.length)extra.unknownFields=unknownFields;
+  if(id&&!idFound){const suggestions=nearbyIds(list,id);if(suggestions.length)extra.suggestions=suggestions;}
   return {project:loaded.file,progression:loaded.progressionFile||null,kind,id:id||null,filters,
-    results:shown.map(r=>({id:String(r.id||r.item||''),origin:originOf(loaded,kind,String(r.id||r.item||'')),data:sanitize(r)})),
-    _cut:{shown:shown.length,total:rows.length}};
+    results:shown.map(r=>({id:String(r.id||r.item||''),origin:originOf(loaded,kind,String(r.id||r.item||'')),data:fields.length?projectRow(r,fields):sanitize(r)})),
+    _cut:{shown:shown.length,total:rows.length,truncated:rows.length>shown.length},...extra};
 }
 function parseValue(raw:string):unknown{
   if(raw==='true')return true;if(raw==='false')return false;if(raw==='null')return null;

@@ -29,7 +29,7 @@ Para capacidade nova, buscar no catálogo interno e no índice Phaser; depois `n
 | 1 Agent/doctor | estabilizado | navegador sistema/PATH/Playwright, soluções no doctor, sessão morta limpa no status |
 | 2 Contexto | feito | índice incremental por hash em `.local/`, sinônimos PT/EN, limite e orçamento de tokens |
 | 3 Código cirúrgico | feito | find/read/references/impact/outline com arquivo e linhas; referências sintáticas/textuais |
-| 4 Query | feito | coleções principais, filtros, progressão efetiva, origem, sanitize de base64/mapa |
+| 4 Query | feito | coleções principais, filtros, progressão efetiva, origem, sanitize de base64/mapa; projeção `--fields` (campo desconhecido em `unknownFields`), `suggestions` de id próximo e `--limit` honesto até 200 com `_cut {shown,total,truncated}` |
 | 5 Edit | feito com limite | dry-run padrão, validação, atômico, hash, undo da última; lote multi-entidade `edit batch --ops` tudo-ou-nada com um undo só (teto em limits.ts); perfil de progressão editável granular (`edit progression <caminho> --set campo=valor`, lote só de progressão tudo-ou-nada, dry-run padrão, hash do perfil, um undo; lote misto base+perfil recusado) |
 | 6 Skills/contexto | feito | roteamento curto no AGENTS, `.clineignore`, `.clinerules` apontando à fonte única |
 | 7 Testes seletivos | feito | domínio/affected/all; seleção por nome, título e imports |

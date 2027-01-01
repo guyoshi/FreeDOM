@@ -15,7 +15,7 @@ import {ROOT,runDoctor} from './agent/doctor.ts';
 import {findChromium} from './agent/browser.ts';
 import {newSessionId,newToken,projectHash,freePort,isSessionId,listInvalidSessions,listSessions,readSession,readSessionDetailed,saveSession,sessionPath,sessionLogPath,removeSession,sleep,updateSession,agentHome,type Session} from './agent/session.ts';
 import {call,probe,viteResponds,CallError} from './agent/client.ts';
-import {LIMITS,intInRange,numInRange,parseButton,parseEntityId,parseSections,parseViewport,parseWaitCondition,type Checked} from './agent/limits.ts';
+import {LIMITS,intInRange,numInRange,parseButton,parseEntityId,parseQueryFields,parseSections,parseViewport,parseWaitCondition,type Checked} from './agent/limits.ts';
 import {decodePng,encodePng,comparePng} from './agent/png.ts';
 import {validateWorkspace,inspectWorkspace} from '../packages/core/authoring.ts';
 import {parseTestScene,SCENE_OPS,evaluateChecks,checksText} from '../packages/core/test-scene.ts';
@@ -50,9 +50,13 @@ Contexto cirúrgico para IA (offline, saída limitada)
   code find|read|references|impact <símbolo> [--limit N]
   code outline <arquivo> | code index [--full]
       Símbolo/método, código só dele, referências sintáticas, impacto e índice incremental.
-  query <coleção> [id] --project <arquivo> [--progression <arquivo>]
+  query <coleção> [id] --project <arquivo> [--progression <arquivo>] [--fields price,category]
         [--category X] [--milestone N] [--trait X] [--requires item] [--limit N]
       item|building|resident|recipe|milestone|animal|dialogue|map|offer; sem base64/mapa gigante.
+      --fields projeta só os campos pedidos (caminho com ponto e índice valem: profile.traits,
+      entities.0.name); campo que não existe em nenhuma linha volta em unknownFields, id que não
+      existe volta com suggestions (até 8 ids próximos) e o corte é sempre avisado em
+      _cut {shown,total,truncated}. --limit vale até 200, sem corte escondido.
   edit <coleção> <id> --project <arquivo> --set campo=valor [--set outro=valor] [--dry-run|--apply]
   edit batch --project <arquivo> --ops <operacoes.json> [--dry-run|--apply]
   edit progression <caminho> --project <arquivo> [--progression <arquivo>] --set campo=valor [--dry-run|--apply]
@@ -173,7 +177,7 @@ Códigos de saída: 0 ok, 2 uso errado, 3 projeto, 4 sem Chromium, 5 sem sessão
   16 a cena não passou numa das conferências do descritor (checks).
 `;
 
-const FLAG_KEYS=['project','progression','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','entity','steps','seed','record','name','dir','tolerance','threshold','seconds','tokens','chars','category','milestone','trait','requires','set','where','files','expect-hash','ops','repeat','scene','shots','hour','enter','arg','file'];
+const FLAG_KEYS=['project','progression','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','entity','steps','seed','record','name','dir','tolerance','threshold','seconds','tokens','chars','category','milestone','trait','requires','set','where','fields','files','expect-hash','ops','repeat','scene','shots','hour','enter','arg','file'];
 const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch','deterministic','down','up','update','full','dry-run','apply','keep','no-render'];
 
 export type Parsed={words:string[];flags:Set<string>;values:Map<string,string>};
@@ -988,14 +992,17 @@ async function codeCommand(words:string[],p:Parsed){
   }catch(e){if(e instanceof CliError)throw e;throw new CliError('NOT_FOUND',e instanceof Error?e.message:String(e));}
 }
 async function queryCommand(words:string[],p:Parsed){
-  const [kind,id]=words,project=p.values.get('project');
+  const [kind,id,extra]=words,project=p.values.get('project');
   if(!kind||!project)throw new CliError('USAGE','Use: freedom query <coleção> [id] --project <arquivo>');
+  if(extra!==undefined)
+    throw new CliError('USAGE',`Sobrou ${JSON.stringify(extra)} depois de ${[kind,id].filter(Boolean).join(' ')}: use freedom query <coleção> [id] --project <arquivo> (filtros vão em --category/--milestone/--trait/--requires/--where).`);
   const filters:Record<string,string>={};
   for(const key of ['category','milestone','trait','requires'])if(p.values.has(key))filters[key]=p.values.get(key)!;
   for(const pair of (p.values.get('where')||'').split('\n').filter(Boolean)){const i=pair.indexOf('=');if(i<1)throw new CliError('USAGE','--where campo=valor');filters[pair.slice(0,i)]=pair.slice(i+1);}
   const limit=limitOf(p,30);
+  const fields=p.values.has('fields')?must(parseQueryFields(p.values.get('fields'))):undefined;
   const k=await knowledge();
-  try{const data={ok:true,action:'query',...k.queryProject(k.loadProject(resolve(process.cwd(),project),p.values.get('progression')?resolve(process.cwd(),p.values.get('progression')!):undefined),kind,id,filters,limit)};
+  try{const data={ok:true,action:'query',...k.queryProject(k.loadProject(resolve(process.cwd(),project),p.values.get('progression')?resolve(process.cwd(),p.values.get('progression')!):undefined),kind,id,filters,limit,fields?{fields}:undefined)};
     return {exit:0,data,text:compact(data)};}
   catch(e){throw new CliError('INVALID_PROJECT',e instanceof Error?e.message:String(e));}
 }
