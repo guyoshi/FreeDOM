@@ -5,10 +5,10 @@ import {createRequire} from 'node:module';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {findChromium} from './browser.ts';
-import {agentHome,sessionsDir} from './session.ts';
+import {agentHome,listSessions,sessionsDir} from './session.ts';
 import {validateWorkspace} from '../../packages/core/authoring.ts';
 
-export type Check={id:string;label:string;ok:boolean;detail:string};
+export type Check={id:string;label:string;ok:boolean;detail:string;solution?:string};
 export type DoctorReport={
   ok:boolean;
   code:'OK'|'NO_CHROMIUM'|'INVALID_PROJECT'|'NOT_READY';
@@ -46,20 +46,20 @@ export async function probeRenderer(chromium:string):Promise<{renderer:string;so
 
 export async function runDoctor(options:{project?:string;browser?:boolean;chromium?:string}={}):Promise<DoctorReport>{
   const checks:Check[]=[];
-  const add=(id:string,label:string,ok:boolean,detail:string)=>checks.push({id,label,ok,detail});
+  const add=(id:string,label:string,ok:boolean,detail:string,solution?:string)=>checks.push({id,label,ok,detail,...(!ok&&solution?{solution}:{})});
 
   const node=process.versions.node;
-  add('node','Node 24 ou superior',Number(node.split('.')[0])>=24,`v${node}`);
+  add('node','Node 24 ou superior',Number(node.split('.')[0])>=24,`v${node}`,'Instale Node 24+ e rode npm ci na pasta do FreeDOM.');
 
   add('vite','Vite instalado (servidor do jogo)',
-    existsSync(join(ROOT,'node_modules','vite','bin','vite.js')),'node_modules/vite/bin/vite.js');
+    existsSync(join(ROOT,'node_modules','vite','bin','vite.js')),'node_modules/vite/bin/vite.js','Rode npm ci; não instale Vite global.');
 
   let pwVersion='';
   try{pwVersion=String(createRequire(import.meta.url)('playwright-core/package.json').version);}catch{pwVersion='';}
-  add('playwright','Playwright (Node) instalado',!!pwVersion,pwVersion||'instale com npm i -D playwright-core');
+  add('playwright','Playwright (Node) instalado',!!pwVersion,pwVersion||'ausente','Rode npm ci; playwright-core já é devDependency.');
 
   const chromium=findChromium(options.chromium);
-  add('chromium','Chromium disponível',!!chromium,chromium?`${chromium.path} (${chromium.source})`:'rode python -m playwright install chromium ou aponte FREEDOM_CHROMIUM');
+  add('chromium','Chromium disponível',!!chromium,chromium?`${chromium.path} (${chromium.source})`:'não encontrado','Instale Chrome/Chromium/Edge/Brave, rode npx playwright install chromium, ou aponte --chromium/FREEDOM_CHROMIUM para o executável.');
 
   const dir=sessionsDir();
   let writeOk=false,writeDetail=dir;
@@ -73,15 +73,19 @@ export async function runDoctor(options:{project?:string;browser?:boolean;chromi
   }catch(e){writeDetail=String(e);}
   add('write','Pode gravar sessões e arquivos de saída',writeOk,writeDetail);
 
+  let tsVersion='';try{tsVersion=String(createRequire(import.meta.url)('typescript/package.json').version);}catch{}
+  add('typescript','TypeScript para context/code',!!tsVersion,tsVersion||'ausente','Rode npm ci; context/code usa o compilador já declarado, sem dependência nova.');
+  const sessions=listSessions(),dead=sessions.filter(s=>{try{process.kill(s.daemonPid,0);return false;}catch{return true;}});
+  add('sessions','Sessões do agente sem processo abandonado',dead.length===0,dead.length?`${dead.length} sessão(ões) morta(s): ${dead.map(s=>s.id).join(', ')}`:`${sessions.length} sessão(ões) registrada(s)`,'Rode freedom agent status para limpar registros mortos; freedom agent stop fecha as vivas.');
   let projectOk=true;
   if(options.project){
     const abs=join(ROOT,options.project);
-    if(!existsSync(abs)){projectOk=false;add('project','Projeto abre e valida',false,`não encontrado: ${options.project}`);}
+    if(!existsSync(abs)){projectOk=false;add('project','Projeto abre e valida',false,`não encontrado: ${options.project}`,'Confira o caminho; projetos do criador ficam em Projects/<id>/ dentro do FreeDOM.');}
     else{
       try{
         const w=validateWorkspace(JSON.parse(readFileSync(abs,'utf8')));
         add('project','Projeto abre e valida',true,`${w.project.id} — ${w.project.title} (${w.project.scene.width}x${w.project.scene.height})`);
-      }catch(e){projectOk=false;add('project','Projeto abre e valida',false,String(e).slice(0,200));}
+      }catch(e){projectOk=false;add('project','Projeto abre e valida',false,String(e).slice(0,200),'Rode freedom project validate <arquivo> e corrija o primeiro erro de schema/referência.');}
     }
   }
 
@@ -89,7 +93,7 @@ export async function runDoctor(options:{project?:string;browser?:boolean;chromi
     try{
       const {renderer,software}=await probeRenderer(chromium.path);
       add('renderer','Leitura do WebGL (renderizador)',true,`${renderer}${software?' — desenho por software':''}`);
-    }catch(e){add('renderer','Leitura do WebGL (renderizador)',false,String(e).slice(0,200));}
+    }catch(e){add('renderer','Leitura do WebGL (renderizador)',false,String(e).slice(0,200),'Teste outro Chromium com --chromium; em Linux sem sandbox, use o Chromium do Playwright ou ajuste as permissões do sistema.');}
   }else if(options.browser===false){
     add('renderer','Leitura do WebGL (renderizador)',true,'pulada (--no-browser)');
   }

@@ -2782,6 +2782,11 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
     try{snapshot=eventRunner().snapshot();}catch{/* projeto sem eventos */}
     return digest(game.save(snapshot as never));
   };
+  let inspectCache:{at:number;game:unknown;state:ReturnType<NonNullable<typeof game>['inspectState']>}|undefined;
+  const inspectState=()=>{const now=Date.now();
+    if(!inspectCache||inspectCache.game!==game||now-inspectCache.at>100)
+      inspectCache={at:now,game,state:game?.inspectState() as never};
+    return inspectCache.state;};
   const inspectors=new InspectRegistry()
     .register('view',()=>{
       const rect=canvas.getBoundingClientRect();
@@ -2820,6 +2825,18 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
       const log=game?.runLog().toJSON() as {summary?:unknown;entries?:unknown[]}|null;
       return log?{summary:log.summary,entries:log.entries??[]}:null;
     },'Log da partida (resumo e entradas)')
+    .register('residents',()=>inspectState().residents??[],'Moradores, posição, necessidades, mochila e tarefas')
+    .register('inventory',()=>inspectState().inventory??null,'Inventário e armazém da comunidade')
+    .register('tasks',()=>inspectState().tasks??{},'Filas de tarefas e bloqueios')
+    .register('relationships',()=>inspectState().relationships??null,'Amizades e vínculos')
+    .register('visitors',()=>inspectState().visitors??null,'Visitante atual e próximos')
+    .register('construction',()=>inspectState().construction??[],'Obras, progresso, equipe e faltas')
+    .register('economy',()=>inspectState().economy??null,'Caixa, estoque e carteiras')
+    .register('progression',()=>inspectState().progression??null,'Marcos, primeiros passos, progresso e coleção')
+    .register('crops',()=>inspectState().crops??[],'Plantações do mapa atual')
+    .register('animals',()=>inspectState().animals??[],'Animais de fazenda do mapa atual')
+    .register('climate',()=>inspectState().climate??null,'Dia, hora, clima, maré e lua')
+    .register('routines',()=>inspectState().routines??[],'Atividade e sono de cada morador')
     .register('teste',()=>({deterministic:testMode,seeded:!!seededRandomSource,seed:pageParams.get('seed'),hash:testHash()}),
       'Modo de teste: semente e hash do estado');
   Object.assign(window,{freedomInspect:(only?:string[],limit=0)=>inspectors.answer(only,limit),

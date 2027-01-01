@@ -1,0 +1,11 @@
+node_modules/
+Projects/
+backups/
+library/
+dist/
+saida/
+.local/
+*.log
+*.tmp
+~*
+*.freedom.json

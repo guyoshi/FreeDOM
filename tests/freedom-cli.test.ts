@@ -23,7 +23,7 @@ test('ajuda lista o que existe hoje e o que fica para depois',async ()=>{
   const data=JSON.parse(j.text) as {phases:{ready:string[];later:string[]}};
   assert.ok(data.phases.ready.includes('agent start'));
   assert.ok(data.phases.ready.includes('agent inspect'));
-  assert.ok(data.phases.later.some(x=>x.includes('fase 3')));
+  assert.ok(data.phases.later.some(x=>x.includes('MCP')));
 });
 
 test('doctor devolve conferências em dados e nunca inventa sucesso',async ()=>{
@@ -62,12 +62,12 @@ test('sem sessão: inspect e screenshot explicam em vez de abrir nada',async ()=
   assert.deepEqual((JSON.parse(st.text) as {sessions:unknown[]}).sessions,[]);
 });
 
-test('o que é de fase seguinte responde NOT_YET, não finge que rodou',async ()=>{
-  for(const sub of ['record','test']){
-    const r=await run(['agent',sub,'--json']);
-    assert.equal(r.exit,EXIT.NOT_YET,sub);
-    assert.match((JSON.parse(r.text) as {error:{message:string}}).error.message,/--record|fase 5/);
-  }
+test('record explica onde liga e agent test seletivo acusa domínio inexistente',async ()=>{
+  const record=await run(['agent','record','--json']);
+  assert.equal(record.exit,EXIT.NOT_YET);
+  assert.match((JSON.parse(record.text) as {error:{message:string}}).error.message,/--record/);
+  const selective=await run(['agent','test','dominio-que-nao-existe','--json']);
+  assert.equal(selective.exit,EXIT.NOT_FOUND);
 });
 
 test('fase 3: step e replay acusam uso errado antes de abrir sessão',async ()=>{

@@ -3979,6 +3979,28 @@ export class Game{
     return this.unlocksAt(n).map(u=>u.kind==='shelf'?u.items[0]:`${u.label}: ${u.items.join(', ')}`);
   }
   seenMilestone(){delete this.milestones.news;}
+  /** Read-only, compact state for AI inspection. No save mutation, no authored secrets beyond
+   * the milestone view's own secrecy rule, and lists are bounded by the inspect registry. */
+  inspectState(){
+    const people=this.characters().map(c=>{const agent=this.sim.agentsView[c.id],cond=this.sim.condition(c.id);return {
+      id:c.id,name:c.name,model:this.modelOf(c.id)?.id??null,x:+((c.x??0).toFixed(2)),y:+((c.y??0).toFixed(2)),activity:this.activityOf(c.id),
+      inventory:agent?.inventory??{},locked:agent?.locked??{},needs:cond?{food:cond.food,energy:cond.energy,mood:cond.mood,trust:cond.trust,hungry:cond.hungry,tired:cond.tired,starving:cond.starving,exhausted:cond.exhausted,nowhereToRest:cond.nowhereToRest}:null,
+      purse:this.purseOf(c.id),tasks:(this.duties[c.id]??[]).map(t=>({id:t.id,kind:t.kind,action:t.action,item:t.item??null,total:t.total,seq:t.seq,target:t.target,site:t.site??null,storing:!!t.storing,full:t.full??null}))};});
+    return {
+      residents:people,
+      inventory:{store:this.store?structuredClone(this.store):null,slots:this.store?this.inventorySlots():null},
+      tasks:Object.fromEntries(Object.entries(this.duties).map(([id,list])=>[id,list.map(t=>({id:t.id,kind:t.kind,action:t.action,item:t.item??null,total:t.total,seq:t.seq,target:t.target,site:t.site??null,storing:!!t.storing,full:t.full??null}))])),
+      relationships:{friends:structuredClone(this.friends),bonds:{...this.bonds}},
+      visitors:{current:this.visitor??null,mission:this.visitor?this.visitorMission():null,next:this.visits.next,joined:this.visits.joined,invite:this.invite??[]},
+      construction:this.buildSites().map(b=>({id:b.id,building:b.building.id,name:b.building.name,done:b.done,paid:b.paid,progress:+b.progress.toFixed(3),team:b.team,needBuilders:b.needBuilders,missing:b.missing,hoursLeft:+b.hoursLeft.toFixed(2)})),
+      economy:{store:this.store?structuredClone(this.store):null,purses:{...this.purses}},
+      progression:{milestones:this.milestoneView()??null,firstSteps:structuredClone(this.firstSteps),progress:structuredClone(this.progress),collection:Object.keys(this.collection).length},
+      crops:this.planted.filter(p=>p.mapId===this.mapId).map(p=>({id:p.id,item:p.item,x:p.x,y:p.y,stage:p.stage??null,remaining:p.remaining??null})),
+      animals:this.farmAnimals().map(a=>({id:a.id,species:a.species,x:+a.x.toFixed(2),y:+a.y.toFixed(2),home:a.home})),
+      climate:{day:this.day,hour:+this.hour.toFixed(2),weather:this.weather,cloudy:this.cloudy,heatwave:this.heatwave,fullMoon:this.fullMoon,tide:this.tide,stormComing:this.stormComing},
+      routines:people.map(p=>({id:p.id,activity:p.activity,night:this.nightOf(p.id)??null})),
+    };
+  }
   /** Organic first steps: one optional suggestion, learnt by doing, in any order. */
   private get firstStepsOn(){return this.project.settings?.firstSteps?.enabled!==false&&!!this.project.economy;}
   private learnStep(id:FirstStep){if(this.firstStepsOn&&learnFirstStep(this.firstSteps,id,this.changes.day))this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'player',kind:'first-step.'+id,mapId:this.mapId});}

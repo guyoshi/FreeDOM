@@ -7,7 +7,7 @@
  *  Nada aqui mexe no save real do jogador: cada sessão é um Chromium com contexto novo,
  *  do zero, que morre no `agent stop`.
  */
-import {spawn} from 'node:child_process';
+import {spawn,spawnSync} from 'node:child_process';
 import {copyFileSync,existsSync,mkdirSync,openSync,readFileSync,statSync,writeFileSync} from 'node:fs';
 import {dirname,join,relative,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -39,11 +39,28 @@ Diagnóstico e projeto
   project validate <arquivo>     Valida um .freedom.json pela CLI de autoria (sem gravar nada).
   project inspect <arquivo>      Resumo do projeto (mapa, pessoas, receitas, módulos).
 
+Contexto cirúrgico para IA (offline, saída limitada)
+  context <termo...> [--limit N] [--tokens N]
+      Arquivos, símbolos, testes, docs e relações do domínio, sem ler o repositório inteiro.
+  code find|read|references|impact <símbolo> [--limit N]
+  code outline <arquivo> | code index [--full]
+      Símbolo/método, código só dele, referências sintáticas, impacto e índice incremental.
+  query <coleção> [id] --project <arquivo> [--progression <arquivo>]
+        [--category X] [--milestone N] [--trait X] [--requires item] [--limit N]
+      item|building|resident|recipe|milestone|animal|dialogue|skill|map|offer; sem base64/mapa gigante.
+  edit <coleção> <id> --project <arquivo> --set campo=valor [--set outro=valor] [--dry-run|--apply]
+  edit undo --project <arquivo>
+      Dry-run é o padrão; --apply grava atômico, valida, detecta concorrência e guarda undo.
+  test <domínio|affected|all> [--files a,b]
+      Testes seletivos por domínio ou arquivos alterados; all só quando pedido.
+  benchmark [--project <arquivo>]
+      Mede índice, validação, consulta, edição dry-run, memória e tamanhos/tokens estimados.
+
 Sessão de jogo (Chromium isolado, sem tocar nos saves do jogador)
   agent start --project <arquivo> [--visible] [--software] [--touch] [--viewport 1280x720] [--chromium <caminho>]
       Sobe o servidor do jogo e abre play.html com o projeto; devolve o id da sessão.
   agent status [--id <id>]       Sessões abertas e em que pé estão (limpa as que morreram).
-  agent inspect [--section view,world,ui,runLog] [--limit N] [--id <id>]
+  agent inspect [--section view,world,ui,residents,inventory,tasks,relationships,visitors,construction,economy,progression,crops,animals,climate,routines,runLog] [--limit N] [--id <id>]
       O que a página mostra agora: título, tela de título, jogo carregado, canvas, contadores
       (freedomPerf), log de sessão, erros, e as seções somente leitura registradas pela página
       (view = câmera/caixa do mapa; world = quem está no mapa e onde; ui = botões, diálogos,
@@ -88,7 +105,7 @@ Sessão de jogo (Chromium isolado, sem tocar nos saves do jogador)
 
 Ainda não existe (próximas fases do plano)
   agent record                    (a gravação liga no start com --record <pasta>)
-  agent test                      (fase 5: cenários do jogo)
+  agent test <domínio>            (mesmo teste seletivo de freedom test)
 
 Opções gerais
   --json        saída em JSON (para máquinas), também nos erros
@@ -99,8 +116,8 @@ Códigos de saída: 0 ok, 2 uso errado, 3 projeto, 4 sem Chromium, 5 sem sessão
   de teste, 13 o replay divergiu do gravado, 14 a imagem passou da tolerância visual.
 `;
 
-const FLAG_KEYS=['project','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','steps','seed','record','name','dir','tolerance','threshold','seconds'];
-const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch','deterministic','down','up','update'];
+const FLAG_KEYS=['project','progression','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','steps','seed','record','name','dir','tolerance','threshold','seconds','tokens','chars','category','milestone','trait','requires','set','where','files','expect-hash'];
+const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch','deterministic','down','up','update','full','dry-run','apply'];
 
 export type Parsed={words:string[];flags:Set<string>;values:Map<string,string>};
 export function parseArgs(args:string[]):Parsed{
@@ -124,7 +141,7 @@ export function parseArgs(args:string[]):Parsed{
       else if(FLAG_KEYS.includes(key)){
         const value=many??args[++i];
         if(value===undefined||value==='')throw new CliError('USAGE',`A opção --${key} pede um valor.`);
-        values.set(key,value);
+        values.set(key,values.has(key)?values.get(key)+'\n'+value:value);
       }else throw new CliError('USAGE',`Opção desconhecida: ${a} (veja freedom --help)`);
     }else words.push(a);
   }
@@ -134,7 +151,7 @@ export function parseArgs(args:string[]):Parsed{
 const mark=(ok:boolean)=>ok?'ok  ':'FALHA';
 
 function humanDoctor(r:Awaited<ReturnType<typeof runDoctor>>){
-  return r.checks.map(c=>`[${mark(c.ok)}] ${c.label}: ${c.detail}`).join('\n')
+  return r.checks.map(c=>`[${mark(c.ok)}] ${c.label}: ${c.detail}`+(c.solution?`\n  solução: ${c.solution}`:'')).join('\n')
     +`\nResultado: ${r.ok?'tudo pronto':'algo falta'} (${r.code}) — motor ${r.engineVersion}`;
 }
 
@@ -291,7 +308,7 @@ async function statusAgent(p:Parsed){
   const sessions=[];
   for(const s of targets){
     const info=await sessionInfo(s);
-    if(!info.running)removeSession(s.id);
+    if(!info.running)cleanup(s);
     sessions.push(info);
   }
   const text=sessions.length
@@ -631,6 +648,92 @@ async function replayAgent(words:string[],p:Parsed){
   return {exit:divergences===0?EXIT.OK:EXIT.REPLAY_DIFF,data,text};
 }
 
+
+const compact=(data:unknown)=>JSON.stringify(data,null,2);
+function limitOf(p:Parsed,fallback=20){const n=Number(p.values.get('limit')??fallback);if(!Number.isFinite(n)||n<1)throw new CliError('USAGE','--limit pede número positivo.');return Math.min(200,Math.floor(n));}
+async function knowledge(){return import('./agent/knowledge.ts');}
+async function contextCommand(words:string[],p:Parsed){
+  const query=words.join(' ');if(!query)throw new CliError('USAGE','Use: freedom context <termo>');
+  const k=await knowledge(),index=await k.buildIndex(ROOT,{full:p.flags.has('full')});
+  let data=k.contextOf(index,query,limitOf(p));
+  const tokens=Number(p.values.get('tokens')||0);
+  if(tokens>0){while(data.results.length>1&&k.estimateTokens(JSON.stringify(data).length)>tokens)data={...data,results:data.results.slice(0,-1)};}
+  return {exit:0,data:{ok:true,action:'context',...data},text:data.results.map(r=>`${r.path} (${r.estimatedTokens} tok est.) ${r.responsibility||''}`).join('\n')};
+}
+async function codeCommand(words:string[],p:Parsed){
+  const [sub,...rest]=words,target=rest.join(' '),k=await knowledge(),index=await k.buildIndex(ROOT,{full:p.flags.has('full')});
+  if(sub==='index'){const data={ok:true,action:'code.index',files:index.files.length,reparsed:index.reparsed,reused:index.reused,removed:index.removed,builtAt:index.builtAt,...k.measureRepo(ROOT,index)};return {exit:0,data,text:`Índice: ${data.files} arquivos, ${data.reparsed} reparseados, ${data.reused} reusados, ${data.removed} removidos.`};}
+  if(!sub||!target)throw new CliError('USAGE','Use: freedom code find|read|references|impact <símbolo>, code outline <arquivo> ou code index');
+  try{
+    const data=sub==='find'?{ok:true,action:'code.find',results:k.findSymbols(index,target)}
+      :sub==='read'?{ok:true,action:'code.read',results:k.readSymbol(ROOT,index,target,Number(p.values.get('chars')||12000))}
+      :sub==='references'?{ok:true,action:'code.references',...k.references(ROOT,index,target,limitOf(p,60))}
+      :sub==='impact'?{ok:true,action:'code.impact',...k.impact(ROOT,index,target)}
+      :sub==='outline'?{ok:true,action:'code.outline',...k.outline(index,target)}:null;
+    if(!data)throw new CliError('USAGE','Use: freedom code find|read|references|impact|outline|index');
+    return {exit:0,data,text:compact(data)};
+  }catch(e){if(e instanceof CliError)throw e;throw new CliError('NOT_FOUND',e instanceof Error?e.message:String(e));}
+}
+async function queryCommand(words:string[],p:Parsed){
+  const [kind,id]=words,project=p.values.get('project');
+  if(!kind||!project)throw new CliError('USAGE','Use: freedom query <coleção> [id] --project <arquivo>');
+  const filters:Record<string,string>={};
+  for(const key of ['category','milestone','trait','requires'])if(p.values.has(key))filters[key]=p.values.get(key)!;
+  for(const pair of (p.values.get('where')||'').split('\n').filter(Boolean)){const i=pair.indexOf('=');if(i<1)throw new CliError('USAGE','--where campo=valor');filters[pair.slice(0,i)]=pair.slice(i+1);}
+  const k=await knowledge();
+  try{const data={ok:true,action:'query',...k.queryProject(k.loadProject(resolve(process.cwd(),project),p.values.get('progression')?resolve(process.cwd(),p.values.get('progression')!):undefined),kind,id,filters,limitOf(p,30))};
+    return {exit:0,data,text:compact(data)};}
+  catch(e){throw new CliError('INVALID_PROJECT',e instanceof Error?e.message:String(e));}
+}
+async function editCommand(words:string[],p:Parsed){
+  const project=p.values.get('project');if(!project)throw new CliError('USAGE','Informe --project <arquivo>.');
+  const k=await knowledge(),file=resolve(process.cwd(),project);
+  try{
+    if(words[0]==='undo'){const data=k.undoEdit(file);return {exit:0,data,text:`Edição desfeita em ${data.file}.`};}
+    const [kind,id]=words,set=p.values.get('set');
+    if(!kind||!id||!set)throw new CliError('USAGE','Use: freedom edit <coleção> <id> --project <arquivo> --set campo=valor [--apply]');
+    const assignments=set.split('\n').flatMap(x=>k.parseAssignments(x));
+    const data=k.editProject(file,kind,id,assignments,{apply:p.flags.has('apply')&&!p.flags.has('dry-run'),progressionFile:p.values.get('progression')?resolve(process.cwd(),p.values.get('progression')!):undefined,expectHash:p.values.get('expect-hash')});
+    return {exit:0,data,text:compact(data)};
+  }catch(e){throw new CliError('INVALID_PROJECT',e instanceof Error?e.message:String(e));}
+}
+const TEST_DOMAINS:Record<string,string[]>={fishing:['fishing','fish'],construction:['construction','build'],inventory:['inventory','storage','bag'],relationships:['friendship','relationship','social','bond'],visitors:['visitor','visit'],save:['save','autosave'],performance:['perf','performance','ground-lod','benchmark'],first:['first-steps'],steps:['first-steps'],'first-steps':['first-steps'],notifications:['notification'],progression:['milestone','jornada','progression'],dialogue:['dialogue'],economy:['economy','market','storage'],climate:['weather','storm'],animals:['animal','farm'],ui:['ui','hud','screen','menu']};
+async function testCommand(words:string[],p:Parsed){
+  const domain=words.join('-')||'affected',k=await knowledge(),index=await k.buildIndex(ROOT);
+  const all=index.files.filter(f=>f.path.startsWith('tests/')&&f.path.endsWith('.test.ts')).map(f=>f.path);
+  let selected:string[]=[];
+  if(domain==='all')selected=all;
+  else if(domain==='affected'){
+    const explicit=(p.values.get('files')||'').split(',').map(x=>x.trim()).filter(Boolean);
+    let changed=explicit;
+    if(!changed.length){const git=spawnSync('git',['status','--porcelain'],{cwd:ROOT,encoding:'utf8'});changed=(git.stdout||'').split('\n').map(l=>l.slice(3).trim()).filter(Boolean);}
+    const changedSet=new Set(changed);
+    selected=all.filter(t=>changedSet.has(t)||index.files.find(f=>f.path===t)?.imports.some(i=>changedSet.has(k.resolveImport(t,i.from)||'')));
+    if(!selected.length)selected=['tests/freedom-cli.test.ts'];
+  }else{
+    const needles=TEST_DOMAINS[domain]||[domain];
+    selected=all.filter(t=>needles.some(n=>t.toLowerCase().includes(n)||index.files.find(f=>f.path===t)?.tests.some(x=>x.name.toLowerCase().includes(n))));
+  }
+  if(!selected.length)throw new CliError('NOT_FOUND',`Nenhum teste para: ${domain}`);
+  const started=Date.now(),run=spawnSync(process.execPath,['--test',...selected],{cwd:ROOT,encoding:'utf8',timeout:600000,maxBuffer:8*1024*1024});
+  const output=(run.stdout||'')+(run.stderr||''),tail=output.trim().split('\n').slice(-30).join('\n');
+  const data={ok:run.status===0,action:'test',domain,selected,durationMs:Date.now()-started,exitCode:run.status,outputTail:tail};
+  return {exit:run.status===0?0:1,data,text:`${selected.length} arquivo(s) de teste em ${data.durationMs} ms — ${run.status===0?'verde':'FALHOU'}\n${tail}`};
+}
+async function benchmarkCommand(p:Parsed){
+  const k=await knowledge(),started=Date.now(),index=await k.buildIndex(ROOT,{full:p.flags.has('full')}),indexMs=Date.now()-started;
+  const project=p.values.get('project')||'examples/demo/demo.freedom.json',file=resolve(process.cwd(),project);
+  const timed=<T,>(fn:()=>T)=>{const t=Date.now(),value=fn();return {ms:Date.now()-t,bytes:JSON.stringify(value).length,estimatedTokens:k.estimateTokens(JSON.stringify(value).length),value};};
+  const context=timed(()=>k.contextOf(index,'notificações',12));
+  const validate=timed(()=>readProject(file).project.id);
+  const query=timed(()=>k.queryProject(k.loadProject(file),'map',undefined,{},3));
+  const data={ok:true,action:'benchmark',measuredAt:new Date().toISOString(),platform:`${process.platform}-${process.arch}`,node:process.version,
+    repo:k.measureRepo(ROOT,index),index:{ms:indexMs,files:index.files.length,reparsed:index.reparsed,reused:index.reused},
+    tasks:{context:{ms:context.ms,outputBytes:context.bytes,estimatedTokens:context.estimatedTokens},validateProject:{ms:validate.ms,project:validate.value},queryMap:{ms:query.ms,outputBytes:query.bytes,estimatedTokens:query.estimatedTokens}},
+    memory:{rss:process.memoryUsage().rss,heapUsed:process.memoryUsage().heapUsed},note:'Tokens estimados por caracteres/4; navegador/GPU não medidos neste comando.'};
+  return {exit:0,data,text:compact(data)};
+}
+
 async function doctorCommand(p:Parsed){
   const project=p.values.get('project');
   const relProject=project?relative(ROOT,resolve(process.cwd(),project)).replaceAll('\\','/'):undefined;
@@ -666,16 +769,22 @@ export async function run(argv:string[]):Promise<{exit:number;data:unknown;text:
     const done=(r:{exit:number;data:unknown;text:string})=>({...r,text:json?JSON.stringify(r.data,null,2):r.text});
     if(!cmd||cmd==='help'||p.flags.has('help'))
       return done({exit:0,
-        data:{ok:true,action:'help',version:CLI_VERSION,phases:{now:1,ready:['doctor','project validate','project inspect','agent start','agent status','agent inspect','agent screenshot','agent stop'],later:['agent record (fase 3)','agent replay (fase 3)','agent test (fase 5)']}},
+        data:{ok:true,action:'help',version:CLI_VERSION,phases:{now:5,ready:['doctor','context','code','query','edit','test','benchmark','project validate','project inspect','agent start','agent inspect','agent screenshot','agent stop'],later:['MCP opcional (fase 11)','cenários visuais do jogo no repositório do jogo']}},
         text:HELP.trim()});
     if(cmd==='doctor')return done(await doctorCommand(p));
+    if(cmd==='context')return done(await contextCommand(words,p));
+    if(cmd==='code')return done(await codeCommand(words,p));
+    if(cmd==='query')return done(await queryCommand(words,p));
+    if(cmd==='edit')return done(await editCommand(words,p));
+    if(cmd==='test')return done(await testCommand(words,p));
+    if(cmd==='benchmark')return done(await benchmarkCommand(p));
     if(cmd==='project')return done(await projectCommand(words,p));
     if(cmd!=='agent')throw new CliError('USAGE',`Comando desconhecido: ${cmd} (veja freedom --help)`);
     const sub=words[0]??'';
     if(sub==='record')
       throw new CliError('NOT_YET','A gravação liga no start: freedom agent start --project <arq> --record <pasta> (vídeo, trace, eventos e manifest ao fechar).');
     if(sub==='test')
-      throw new CliError('NOT_YET','agent test (cenários do jogo) é a fase 5 do plano; a fase 3 entrega gravação, agent step e agent replay.');
+      return done(await testCommand(words.slice(1),p));
     if(sub==='step')return done(await stepAgent(words.slice(1),p));
     if(sub==='replay')return done(await replayAgent(words.slice(1),p));
     if(sub==='perf')return done(await perfAgent(p));

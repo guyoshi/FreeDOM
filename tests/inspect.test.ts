@@ -55,6 +55,6 @@ test('a página do jogo publica a inspeção somente leitura com as seções gen
   assert.match(view,/from '\.\.\/core\/inspect\.ts'/);
   for(const name of ['freedomInspect:','freedomScreenOf:','freedomInspectRegistry'])
     assert.ok(view.includes(name),name+' precisa existir em sim-view.ts');
-  for(const section of [".register('view'",".register('world'",".register('ui'",".register('runLog'"])
+  for(const section of [".register('view'",".register('world'",".register('ui'",".register('runLog'",".register('residents'",".register('inventory'",".register('tasks'",".register('progression'",".register('climate'"])
     assert.ok(view.includes(section),section+' (seção genérica do motor)');
 });
