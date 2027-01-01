@@ -571,12 +571,12 @@ cada pedaço em KB bruto e em **gzip** (que é o que viaja de verdade) e separa 
 
 | Pedaço (play.html) | Bruto | gzip | Quem é |
 |---|---:|---:|---|
-| `renderizador-*.js` | 1 906 KB | 431 KB | Phaser 4 |
-| `sim-view-*.js` | 1 272 KB | 474 KB | motor + regras do jogo |
-| `sim-view-*.css` | 152 KB | 30 KB | aparência do jogo |
+| `renderizador-*.js` | 1 527 KB | 418 KB | Phaser 4 (pacote já minificado) |
+| `sim-view-*.js` | 1 296 KB | 482 KB | motor + regras do jogo |
+| `sim-view-*.css` | 153 KB | 30 KB | aparência do jogo |
 | `zod-*.js` | 101 KB | 29 KB | validação de dados |
 | `play-*.js` | 2 KB | 1 KB | entrada do jogador |
-| **Total do jogador** | **3 433 KB** | **965 KB** | |
+| **Total do jogador** | **3 078 KB** | **960 KB** | |
 | `main-*.js` (Estúdio) | 219 KB | 79 KB | **não** baixa no jogo |
 
 **O que foi feito:** o renderizador e o zod saíram para pedaços próprios (`manualChunks` em
@@ -584,9 +584,18 @@ cada pedaço em KB bruto e em **gzip** (que é o que viaja de verdade) e separa 
 ganho é de **cache**: quando o motor ou o jogo mudam, o jogador baixa ~1,4 MB em vez de 3,3 MB
 (≈ 470 KB gzip a menos por atualização), porque o renderizador fica guardado no navegador.
 
-**Onde está o peso:** o renderizador é **55% do bruto / 45% do comprimido**. O pacote do jogador tem
-209 arquivos e 2 303 KB de código-fonte; os maiores são `core/game.ts` (368 KB), `studio/sim-view.ts`
-(223 KB), `runtime-phaser/game-hud.ts` (126 KB), `studio/canvas.ts` (75 KB), `studio/particles.ts`
+**Renderizador: o pacote já minificado do Phaser (01/01/2027).** O build lia o ESM cru do Phaser
+(`phaser.esm.js`, 9,3 MB) e o esbuild do Vite o reduzia para 1 906 KB. O Phaser publica também
+`dist/phaser.esm.min.js` (1 525 KB; conferido: **os mesmos 47 exports** e as mesmas classes do ESM
+cru) — que o Vite não achava porque o `exports` do pacote não expõe esse arquivo. `vite.config.mjs`
+passou a apontar `phaser` para ele (por caminho de arquivo): o renderizador caiu de **1 906 → 1 527 KB
+brutos** (431 → 418 KB gzip) e o total do jogador de **3 433 → 3 078 KB brutos** (965 → 960 KB
+gzip). O ganho no comprimido é pequeno (o gzip já aproveitava a repetição); o ganho no bruto é de
+~380 KB, que é o que o navegador analisa e guarda em memória. Prova: `tests/bundle.test.ts`.
+
+**Onde está o peso:** o renderizador é **50% do bruto / 44% do comprimido**. O pacote do jogador tem
+212 arquivos e 2 411 KB de código-fonte; os maiores são `core/game.ts` (341 KB), `studio/sim-view.ts`
+(225 KB), `runtime-phaser/game-hud.ts` (127 KB), `studio/canvas.ts` (75 KB), `studio/particles.ts`
 (74 KB), `core/simulation.ts` (67 KB) e `core/daily.ts` (56 KB). Conferido pelo mapa de origem:
 **nenhum** arquivo do Estúdio (editor) entra no pacote do jogador (o view antigo
 `runtime-phaser/game.ts`, que já não entrava, foi apagado em 01/01/2027).
@@ -598,10 +607,13 @@ ficou o minificador padrão (esbuild). Registrado para ninguém repetir a ideia 
 **O que sobra como alavanca (não é trabalho de módulo):**
 
 1. **Build por projeto** — montar um pacote próprio por jogo, deixando de fora o que ele não usa
-   (hoje todos baixam o mesmo pacote).
-2. **Enxugar o núcleo** — `core/game.ts` com 368 KB é o maior arquivo; separar por responsabilidade
-   (item B4 do roadmap) abre caminho para cortar o que um jogo não usa.
-3. **Renderizador** — o Phaser 4 publica só o pacote completo (`phaser.esm.js`); não há build
-   modular nos exports. Trocar, ou usar um build enxuto próprio, é decisão maior e precisa de teste
-   em navegador de verdade.
+   (hoje todos baixam o mesmo pacote). Medido em 01/01/2027: das 212 fontes do pacote, as opcionais
+   pesam pouco (`core/fishing.ts` 6,6 KB, `studio/fishing-fx.ts` 5,8 KB, áudio inteiro 25,5 KB);
+   o corte por projeto só fica grande depois que as regras de `game.ts` estiverem separadas (item 2).
+2. **Enxugar o núcleo** — `core/game.ts` com 341 KB é o maior arquivo; separar por responsabilidade
+   (item B4 do roadmap) abre caminho para cortar o que um jogo não usa. Em 01/01/2027 saíram
+   `game-farm.ts` e `game-fishing.ts` (4 768 → 4 658 linhas no arquivo de regras).
+3. **Renderizador** — o Phaser 4 publica o pacote completo (`phaser.esm.js`) e uma versão já
+   minificada (`phaser.esm.min.js`, adotada em 01/01/2027). Não há build modular nos exports; um
+   build enxuto próprio é decisão maior e precisa de teste em navegador de verdade.
 

@@ -55,6 +55,8 @@ import {liveOverrides,patchOverrides,absHour,devMoney,devItems,type DevOverrides
 import * as dev from './game-dev.ts';
 import * as wasteLib from './game-waste.ts';
 import * as tasksLib from './game-tasks.ts';
+import * as farmLib from './game-farm.ts';
+import * as fishLib from './game-fishing.ts';
 import {windAt as sampleWind,windRulesOf} from './wind.ts';
 import type {WindSample} from './wind.ts';
 import {findPath} from './pathfinding.ts';
@@ -1335,49 +1337,14 @@ export class Game{
   }
   private spotsOf?:{key:string;spots:Point[]};
   /** Where the fish are today on a map. */
-  fishingSpots(mapId=this.mapId):Point[]{
-    const count=this.rules.fishingSpots?.count;if(!count)return [];
-    const key=mapId+':'+this.day;
-    if(this.spotsOf?.key!==key){const map=this.allMaps().find(m=>m.id===mapId);this.spotsOf={key,spots:map?hotspots(map,this.day,count):[]};}
-    return this.spotsOf.spots;
-  }
+  fishingSpots(mapId=this.mapId):Point[]{return fishLib.fishingSpots(this,mapId);}
   private shoalsOf?:{key:string;spots:Point[];rare:Set<string>};
   /** The rare shoals of the moment. Drawn from the day and the hour alone, so they are the same after loading a save. */
-  shoals(mapId=this.mapId):Point[]{return this.shoalsAt(mapId)?.spots??[];}
-  private shoalsAt(mapId:string){
-    const spots=this.rules.fishingSpots,rules=spots?.shoals;if(!spots||!rules)return;
-    const sky=this.project.settings?.sky?.weather,weather=sky?this.weather:undefined,hour=this.hour;
-    const now={month:this.date?.month,...(weather?{weather}:{})},part=Math.floor(hour/rules.hours);
-    // A quarter of an hour is fine enough for the hours a fish keeps.
-    const key=[mapId,this.day,Math.floor(hour*4),weather].join(':');
-    if(this.shoalsOf?.key!==key){
-      const map=this.allMaps().find(m=>m.id===mapId),seed=this.project.id+':cardume:'+mapId+':'+this.day+':'+part;
-      const rare=new Set((this.project.economy?.items??[]).filter(i=>i.rarity&&rules.rarities.includes(i.rarity)).map(i=>i.id));
-      const good=!map?[]:this.fishingSpots(mapId).filter(p=>{
-        const water=map.materials?.[p.y*map.width+p.x];
-        return biting(spots.species,water,hour,{area:areaAt(this.rules.waters,mapId,p,water),...now})!.some(s=>rare.has(s.item));
-      });
-      const random=new Random(this.day*7919+part,seed),count=random.nextUint32()%100>=(rules.chance??100)?0:rules.min+random.nextUint32()%(rules.max-rules.min+1);
-      this.shoalsOf={key,rare,spots:pickCells(seed,good.map((_,i)=>i),Math.min(count,good.length)).map(i=>good[i])};
-    }
-    return this.shoalsOf;
-  }
+  shoals(mapId=this.mapId):Point[]{return fishLib.shoals(this,mapId);}
+  private shoalsAt(mapId:string){return fishLib.shoalsAt(this,mapId);}
   /** Sends a character to the shore closest to a water cell, to fish there. */
-  fish(id:string,cell:Point){
-    // A click beside the marker means the marker.
-    cell=this.fishingSpots().find(p=>Math.abs(p.x-cell.x)<=1&&Math.abs(p.y-cell.y)<=1)??cell;
-    this.shoreFor(id,cell);
-    this.addTask(id,{kind:'fish',action:'pescar',at:{x:cell.x,y:cell.y},area:{x:cell.x,y:cell.y,w:1,h:1},total:1});
-  }
-  private shoreFor(id:string,cell:Point){
-    const map=this.map;if(!isWater(map,cell))throw Error('Ali não tem água.');
-    const me=this.actorCell(id),collision=this.walls(map);
-    const taken=new Set(this.sim.entities.filter(e=>e.id!==id).map(key));
-    const spot=shores(map,cell,me,p=>collision.passable(p)&&!taken.has(key(p)),p=>collision.deck(p.x,p.y))
-      .find(s=>findPath(me,p=>p.x===s.stand.x&&p.y===s.stand.y,map.width,map.height,new Set(),(a,b)=>collision.canStep(a,b))!==null);
-    if(!spot)throw Error('Não há margem alcançável para pescar ali.');
-    return spot;
-  }
+  fish(id:string,cell:Point){fishLib.fish(this,id,cell);}
+  private shoreFor(id:string,cell:Point){return fishLib.shoreFor(this,id,cell);}
   get position():Point{const e=this.sim.entities.find(x=>x.id===this.playerId)!;return {x:e.x,y:e.y};}
   /** The player renames a resident; empty restores the authored default name. */
   rename(id:string,name:string){
@@ -1385,95 +1352,18 @@ export class Game{
     if(clean)this.names[id]=clean;else delete this.names[id];this.recordPlayerAction('rename',clean||undefined,{target:id});
   }
   /** Domestic farm animals (docs/ANIMALS.md): not residents, no dialogue/orders. */
-  farmSpeciesOf(id:string):FarmSpecies|undefined{return farmSpecies(this.project.settings?.farmAnimals).find(s=>s.id===id);}
-  farmAnimals(mapId=this.mapId){return this.farm.filter(a=>a.mapId===mapId).map(a=>({...a,home:{...a.home},target:a.target?{...a.target}:undefined,speciesDef:this.farmSpeciesOf(a.species)!}));}
+  farmSpeciesOf(id:string):FarmSpecies|undefined{return farmLib.farmSpeciesOf(this,id);}
+  farmAnimals(mapId=this.mapId){return farmLib.farmAnimals(this,mapId);}
   /** Creates one animal; approved acquisition rules call this. Identity rolls once. */
-  addFarmAnimal(speciesId:string,at:Point,mapId=this.mapId,random:()=>number=Math.random):FarmAnimal{
-    const species=this.farmSpeciesOf(speciesId),map=this.allMaps().find(m=>m.id===mapId);
-    if(!species)throw Error('Espécie de fazenda desconhecida: '+speciesId);
-    if(!map||!validPoint(at,map.width,map.height))throw Error('Lugar inválido para o animal.');
-    if(!this.farmCanStand(species,mapId,at.x+.5,at.y+.5))throw Error('O animal não cabe nesse lugar.');
-    let n=this.farm.length+1,id='farm-'+speciesId+'-'+n;
-    while(this.farm.some(a=>a.id===id))id='farm-'+speciesId+'-'+(++n);
-    const cfg=this.project.settings?.farmAnimals;
-    const animal:FarmAnimal={id,mapId,species:speciesId,x:at.x+.5,y:at.y+.5,home:{...at},facing:'down',action:'idle',wait:0,
-      ...rollFarmIdentity(species,random,farmChances(cfg)),seed:Math.floor(random()*2147483647),configVersion:cfg?.version??1,
-      ...(species.product?{readyDay:this.day+species.product.everyDays}:{})};
-    this.farm.push(animal);return structuredClone(animal);
-  }
-  removeFarmAnimal(id:string){const before=this.farm.length;this.farm=this.farm.filter(a=>a.id!==id);return this.farm.length<before;}
+  addFarmAnimal(speciesId:string,at:Point,mapId=this.mapId,random:()=>number=Math.random):FarmAnimal{return farmLib.addFarmAnimal(this,speciesId,at,mapId,random);}
+  removeFarmAnimal(id:string){return farmLib.removeFarmAnimal(this,id);}
   /** A free spot near the player for a new farm animal (the rare-colour purchase). */
-  private animalSpot(def:FarmSpecies){
-    const here=this.position;
-    for(let r=1;r<=8;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
-      if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;
-      const at={x:here.x+dx,y:here.y+dy};
-      if(at.x<0||at.y<0||at.x>=this.map.width||at.y>=this.map.height)continue;
-      if(this.farmCanStand(def,this.mapId,at.x+.5,at.y+.5))return at;
-    }
-    return undefined;
-  }
+  private animalSpot(def:FarmSpecies){return farmLib.animalSpot(this,def);}
   /** Collects configured product; rarity never changes amount/interval. */
-  collectFarmAnimal(id:string):{item:string;count:number}|undefined{
-    const animal=this.farm.find(a=>a.id===id),product=animal&&this.farmSpeciesOf(animal.species)?.product;
-    if(!animal||!product||animal.readyDay===undefined||this.day<animal.readyDay)return undefined;
-    if(!this.store)throw Error('Este jogo não tem inventário.');
-    if(!this.project.economy?.items.some(i=>i.id===product.item))throw Error('Produto do animal ausente do catálogo: '+product.item);
-    const side=accepts(this.store.inventory,this.inventorySlots(),product.item)?this.store.inventory
-      :accepts(this.store.warehouse,this.warehouseSlots(),product.item)?this.store.warehouse:undefined;
-    if(!side)throw Error('Inventário e armazém cheios.');
-    side[product.item]=(side[product.item]??0)+product.count;
-    animal.readyDay=this.day+product.everyDays;
-    return {item:product.item,count:product.count};
-  }
-  private farmGateCells(mapId:string){
-    const items=new Map((this.project.economy?.items??[]).map(i=>[i.id,i]));
-    return new Set(this.planted.filter(p=>p.mapId===mapId&&items.get(p.item)?.piece?.shape==='gate').map(key));
-  }
-  private farmCanStand(species:FarmSpecies,mapId:string,x:number,y:number,selfId?:string){
-    const raw=this.allMaps().find(m=>m.id===mapId);if(!raw)return false;
-    const map=this.changed(raw),cell={x:Math.floor(x),y:Math.floor(y)};
-    if(!validPoint(cell,map.width,map.height)||this.farmGateCells(mapId).has(key(cell)))return false;
-    const walls=this.walls(map),material=map.materials?.[cell.y*map.width+cell.x]??'';
-    const water=material.endsWith(':agua')||material.endsWith(':rio');
-    if(water&&!species.swims)return false;
-    if(!water&&!walls.passable(cell))return false;
-    if(species.radius>.34)for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]] as const){
-      const near={x:cell.x+dx,y:cell.y+dy};
-      if(this.farmGateCells(mapId).has(key(near)))return false;
-      if(validPoint(near,map.width,map.height)&&!walls.passable(near)&&!(species.swims&&/:(agua|rio)$/.test(map.materials?.[near.y*map.width+near.x]??'')))return false;
-    }
-    if(this.farm.some(a=>a.id!==selfId&&a.mapId===mapId&&Math.hypot(a.x-x,a.y-y)<species.radius+.25))return false;
-    if(mapId===this.mapId&&this.sim.entities.some(e=>Math.hypot(e.x+.5-x,e.y+.8-y)<species.radius+.3))return false;
-    return true;
-  }
-  private farmTick(){
-    const night=this.hour>=22||this.hour<5;
-    for(const animal of this.farm){
-      const species=this.farmSpeciesOf(animal.species);if(!species)continue;
-      if(night&&animal.action!=='walk'){animal.action='rest';animal.target=undefined;continue;}
-      if(animal.wait>0){animal.wait--;continue;}
-      if(animal.action!=='walk'||!animal.target){
-        const roll=((animal.seed^Math.imul(Math.floor(animal.x*10)+1,2654435761)^Math.imul(Math.floor(animal.y*10)+1,40503)^Math.imul(this.day,97))>>>0)/4294967296;
-        if(roll<.45){animal.action=roll<.18?'rest':'act';animal.wait=8+Math.floor(roll*40);continue;}
-        let placed=false;
-        for(let tries=0;tries<12&&!placed;tries++){
-          const a=((animal.seed+tries*7919+this.runTick*104729)>>>0)/4294967296*Math.PI*2;
-          const dist=1+(((animal.seed>>3)+tries*31+this.runTick)%100)/100*Math.max(1,species.range-1);
-          const tx=animal.home.x+.5+Math.cos(a)*dist,ty=animal.home.y+.5+Math.sin(a)*dist;
-          if(this.farmCanStand(species,animal.mapId,tx,ty,animal.id)){animal.target={x:tx,y:ty};animal.action='walk';placed=true;}
-        }
-        if(!placed){animal.action='idle';animal.wait=10;}
-        continue;
-      }
-      const dx=animal.target.x-animal.x,dy=animal.target.y-animal.y,dist=Math.hypot(dx,dy),step=species.speed*(TICK_MS/1000);
-      animal.facing=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');
-      if(dist<=step){animal.x=animal.target.x;animal.y=animal.target.y;animal.target=undefined;animal.action='act';animal.wait=6;continue;}
-      const nx=animal.x+dx/dist*step,ny=animal.y+dy/dist*step;
-      if(!this.farmCanStand(species,animal.mapId,nx,ny,animal.id)){animal.target=undefined;animal.action='idle';animal.wait=8;continue;}
-      animal.x=nx;animal.y=ny;
-    }
-  }
+  collectFarmAnimal(id:string):{item:string;count:number}|undefined{return farmLib.collectFarmAnimal(this,id);}
+  private farmGateCells(mapId:string){return farmLib.farmGateCells(this,mapId);}
+  private farmCanStand(species:FarmSpecies,mapId:string,x:number,y:number,selfId?:string){return farmLib.farmCanStand(this,species,mapId,x,y,selfId);}
+  private farmTick(){farmLib.farmTick(this);}
 
   /** The carried light this character is holding up right now, if any: an item
    *  with `heldLight` in the bag, lamps lit (the same lampLevel fade as the

@@ -1,4 +1,5 @@
 import {defineConfig} from 'vite';
+import {fileURLToPath} from 'node:url';
 import {spriteStudioPlugin} from './tools/sprite-studio-plugin.mjs';
 import {libraryPlugin} from './tools/library-plugin.mjs';
 import {gameMediaPlugin} from './tools/game-media-plugin.mjs';
@@ -10,4 +11,8 @@ function chunk(id){
   return undefined;
 }
 // The Studio, and play.html: a project running without the editor.
-export default defineConfig({plugins:[spriteStudioPlugin(),libraryPlugin(),gameMediaPlugin()],build:{rollupOptions:{input:{main:'index.html',play:'play.html'},output:{manualChunks:chunk}}}});
+export default defineConfig({plugins:[spriteStudioPlugin(),libraryPlugin(),gameMediaPlugin()],
+  /* O pacote já minificado do Phaser (1 525 KB) é menor que o resultado de minificar o ESM
+     cru (1 906 KB): o build do próprio Phaser enxuga mais. Ver docs/PERFORMANCE.md. */
+  resolve:{alias:{phaser:fileURLToPath(new URL('./node_modules/phaser/dist/phaser.esm.min.js',import.meta.url))}},
+  build:{rollupOptions:{input:{main:'index.html',play:'play.html'},output:{manualChunks:chunk}}}});

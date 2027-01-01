@@ -107,10 +107,10 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
-| B1 | Catálogo de capacidades por domínio e por intenção | **em andamento** (44 capacidades, 01/01) | `npm run capabilities -- find "câmera"` devolve estado real; 44 capacidades (33 prontas, 8 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe |
-| B2 | Ativação efetiva de módulos (só o que o jogo usa) | **parcial** (01/01: som, luz e partículas no runtime vivo) | No `sim-view` (runtime vivo) e na tela de título: sem áudio nada toca nem é baixado, sem luz a cena fica clara, sem partículas nada de clima/folhas/pegadas (os **bichos continuam**) — 14 testes + build verde. **Filtros**: o jogo não aplica filtro de câmera (a trava vale na prévia do Studio). **Falta** o pacote menor, que depende do renderizador |
+| B1 | Catálogo de capacidades por domínio e por intenção | **feito (v1)** (01/01: 48 capacidades) | `npm run capabilities -- find "câmera"` devolve estado real; 48 capacidades (35 prontas, 10 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe. Cresce conforme o motor ganha capacidade nova |
+| B2 | Ativação efetiva de módulos (só o que o jogo usa) | **feito** (01/01: som, luz e partículas no runtime vivo; pacote do jogador 3 078 KB / 960 KB gzip) | No `sim-view` (runtime vivo) e na tela de título: sem áudio nada toca nem é baixado, sem luz a cena fica clara, sem partículas nada de clima/folhas/pegadas (os **bichos continuam**) — 15 testes + build verde. **Filtros**: o jogo não aplica filtro de câmera (a trava vale na prévia do Studio). **Pacote**: renderizador agora usa o Phaser já minificado (3 433 → 3 078 KB brutos). **Corte por projeto** (um jogo sem pesca baixar menos) fica como decisão: precisa de build por projeto e das regras separadas (B4) |
 | B3 | Prefabs, variantes e overrides | **feito** (01/01) | Um template usa prefab sem duplicar código; override individual coberto por teste |
-| B4 | Núcleo compacto: separar `core/game.ts` por responsabilidade | **em andamento** (01/01: DEV + lixo/reciclagem fora; 5 206 → 4 813) | `game.ts` menor em passos pequenos, suíte verde em cada passo, sem mudar comportamento |
+| B4 | Núcleo compacto: separar `core/game.ts` por responsabilidade | **em andamento** (01/01: DEV, lixo, tarefas, fazenda e pesca fora; 5 206 → 4 658) | `game.ts` menor em passos pequenos, suíte verde em cada passo, sem mudar comportamento. Já saíram: `game-dev.ts`, `game-waste.ts`, `game-tasks.ts`, `game-farm.ts`, `game-fishing.ts` |
 
 ### Lote C — Produção por IA
 
@@ -702,4 +702,45 @@ porque a chamada do título ganhou a fiação (`createParticles(fx)`, `mountTitl
 
 **Próximo passo:** fechar o B2 com o **pacote menor** (decisão do criador: mexe no
 entry/renderizador, não nos módulos) ou voltar ao C3 (roteiro prompt → protótipo).
+
+### 01/01/2027 (16) — Lote B fechado: Phaser já minificado no pacote e mais dois blocos fora de `game.ts`
+
+**B2, a parte do pacote.** O renderizador era minificado pelo esbuild a partir do ESM cru do
+Phaser (9,3 MB) e ficava com **1 906 KB**. O Phaser publica também `dist/phaser.esm.min.js`
+(1 525 KB) — **os mesmos 47 exports**, conferido um a um —, mas o `exports` do pacote não expõe
+esse arquivo, então o Vite não o achava. `vite.config.mjs` passou a apontar `phaser` para ele por
+caminho de arquivo:
+
+| | Antes | Agora |
+|---|---:|---:|
+| Renderizador (bruto / gzip) | 1 906 / 431 KB | **1 527 / 418 KB** |
+| Total do jogador (bruto / gzip) | 3 433 / 965 KB | **3 078 / 960 KB** |
+
+Ganho pequeno no comprimido (o gzip já comprimia a repetição), grande no bruto (~380 KB que o
+navegador analisa e guarda em memória). Prova: `tests/bundle.test.ts`. Números e conta em
+`docs/PERFORMANCE.md`.
+
+**O corte por projeto (um jogo sem pesca baixar menos), medido antes de prometer:** o pacote tem
+212 fontes (2 411 KB); as opcionais pesam pouco — pesca inteira 13,5 KB de fonte, áudio inteiro
+25,5 KB. O peso grande é `core/game.ts` (341 KB) e o renderizador (1 527 KB). Fica como **decisão**
+(criador): exige build por projeto e o núcleo separado (B4) — não é trabalho de módulo.
+
+**B4, quarto e quinto passos:**
+
+- `packages/core/game-farm.ts` — animais da fazenda: espécies, criação/remoção, lugar livre,
+  coleta do produto, portões como parede e o passo de cada bicho (2 métodos públicos e 4 privados
+  viraram 9 portas de uma linha na classe).
+- `packages/core/game-fishing.ts` — pesca: peixes do dia, cardumes raros da hora, mandar pescar e
+  achar a margem alcançável (3 públicas e 2 privadas viraram 5 portas).
+- `core/game.ts` **4 768 → 4 658 linhas** (−110). Desde o começo do B4: 5 206 → 4 658 (−548).
+- Comportamento igual: `npx tsc --noEmit` 0 erros, suíte **939/939**, `npm run build` verde.
+
+**Estado do Lote B:** B1 **feito (v1)** — 48 capacidades (35 prontas, 10 parciais, 3 por fazer);
+B2 **feito** — som, luz e partículas no runtime vivo, filtros conferidos (não há filtro no jogo), e
+o pacote do jogador em 3 078 KB / 960 KB gzip, com o corte por projeto registrado como decisão;
+B3 **feito**; B4 **em andamento** — 5 blocos fora (`game-dev`, `game-waste`, `game-tasks`,
+`game-farm`, `game-fishing`), o arquivo de regras continua encolhendo em passos verificados.
+
+**Próximo passo:** Lote C — C3 (roteiro prompt → protótipo, 17 passos, com benchmark em português e
+inglês) e C4 (manifesto de identidade visual e checagem de assets).
 
