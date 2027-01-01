@@ -24,7 +24,8 @@ import {curveSamples} from './organic-border.ts';
 import {hammerSprite} from './construction-art.ts';
 import {Simulation,MOVE_LINGER_TICKS,roll} from './simulation.ts';
 import {findChance} from './rules.ts';
-import {TRADES,barNeed,paceOf,pour,tradeView,newTraining} from './training.ts';
+import {TRADES,barNeed,levelOfTrade,paceOf,pour,tradeView,newTraining} from './training.ts';
+import {trustOf} from './needs.ts';
 import {pendingChoices,chooseAbility,chosenAbilities} from './abilities.ts';
 import {activeSlot,residentEntity,defaultRoutine} from './residents.ts';
 import {DailyLife,dailyStateSchema,type DailyState} from './daily.ts';
@@ -165,6 +166,8 @@ export class Game{
   /** What the community has found, for the collection book. */
   private collection:CollectionState={};
   private milestones:MilestoneState=newMilestones();private idleTicks=0;
+  /** Distinct skies/seasons lived through, recomputed once per day (weather/seasons goals). */
+  private skyCache?:{day:number;skies:Set<string>;seasons:Set<string>};
   /** Local playtest instrumentation (P127): observes only, never feeds gameplay. */
   private metrics=new ProgressionMetrics();private sessionStartActiveMs=0;
   /** False while the constructor seeds the collection: starting stock is not a discovery. */
@@ -978,7 +981,10 @@ export class Game{
     if(!this.project.economy)throw Error('Este projeto não tem inventário.');
     const last=this.kept(item);
     if(last!==undefined&&count>=last)throw Error('Esta é a sua última: não dá para vender.');
-    this.store=sellToday(this.store!,this.stocked(),from,item,count,this.changes.day,this.characters().length);this.recordPlayerAction('sell',this.itemName(item),{from,item,count});this.learnPart('sold');
+    this.store=sellToday(this.store!,this.stocked(),from,item,count,this.changes.day,this.characters().length);
+    // Progression tally: units sold, for sales goals/discoveries (milestones.ts).
+    this.milestones.tally.sales=(this.milestones.tally.sales??0)+count;
+    this.recordPlayerAction('sell',this.itemName(item),{from,item,count});this.learnPart('sold');
   }
   /** How many of a kept group the player owns, anywhere; nothing for items that may all be sold. */
   private kept(item:string):number|undefined{
@@ -1005,7 +1011,10 @@ export class Game{
   buyItem(currency:string,offer:ShopOffer,to:Side){
     if(!this.project.economy)throw Error('Este jogo não tem economia.');
     if(!unlockAvailable(this.milestoneRules,this.milestones,'offer',offer.item,this.milestoneRules?.offers?.[offer.item])||!onSale(this.milestoneRules,this.milestones,offer.item,this.saleMoment()))throw Error('Esta oferta ainda não está disponível.');
-    this.store=buy(this.store!,this.stocked(),currency,offer,to);this.recordPlayerAction('buy',undefined,{currency,offer:offer as unknown as Record<string,unknown>,to});
+    this.store=buy(this.store!,this.stocked(),currency,offer,to);
+    // Progression tally: bought while the offer's own window (season/night/rain/hours) was active.
+    if(this.milestoneRules?.when?.[offer.item])this.milestones.tally.windowBuys=(this.milestones.tally.windowBuys??0)+1;
+    this.recordPlayerAction('buy',undefined,{currency,offer:offer as unknown as Record<string,unknown>,to});
   }
   transferItems(from:Side,moves:Counts){
     if(!this.project.economy)throw Error('Este projeto não tem inventário.');
@@ -3982,8 +3991,11 @@ export class Game{
     const rules=this.milestoneRules;if(!rules)return;
     const state=this.milestones,done=events.flatMap(e=>e.type==='order.done'?[e.seq]:[]);
     if(done.length){
-      const orders=this.sim.ordersView,tally=(name:string)=>{state.tally[name]=(state.tally[name]??0)+1;};
-      const foods=new Set((this.project.economy?.items??[]).filter(i=>i.eat).map(i=>i.id));
+      const orders=this.sim.ordersView,tally=(name:string,n=1)=>{state.tally[name]=(state.tally[name]??0)+n;};
+      const defs=new Map((this.project.economy?.items??[]).map(i=>[i.id,i]));
+      const foods=new Set([...defs.values()].filter(i=>i.eat).map(i=>i.id));
+      // Improved tools are the stepped tools of rules.toolLevels (step 2 and up).
+      const stepped=new Set(Object.values(this.rules.toolLevels??{}).flatMap(steps=>steps.map(s=>s.item)));
       for(const seq of done){
         const input=orders.find(x=>x.seq===seq)?.input;if(input?.kind!=='interact')continue;
         // Every harvest counts: bushes, flowers, garden crops and tree fruit alike.
@@ -3993,6 +4005,11 @@ export class Game{
         // A made-up dish counts once, however rich it came out.
         const dish=mix?.kind==='improvised'?mix.key:out;
         if(out&&dish&&foods.has(out)){tally('dishes');if(!state.dishes.includes(dish))state.dishes.push(dish);}
+        // Crafting tallies: anything a recipe makes that is not a dish, tools among them,
+        // and stepped (improved) tools on their own. Units made, not orders.
+        else if(out&&action?.recipe){const made=action.gives[0]?.count??1;tally('crafted',made);
+          if(defs.get(out)?.category==='tool')tally('tools',made);
+          if(stepped.has(out))tally('toolUpgrades',made);}
       }
     }else if(!events.length&&++this.idleTicks%20)return;
     // Instrumentation (P127): goals met before the minimum day are stamped here, so the
@@ -4047,16 +4064,70 @@ export class Game{
     if(to>from)state.granted=to;
     else state.granted??=Math.min(upTo,rules.list.length);
   }
+  /** Every resident agent wherever they are: carried bags first, live sims win. */
+  private agentsById():Map<string,Agent>{
+    const out=new Map<string,Agent>(Object.entries(this.carried));
+    for(const sim of this.sims.values())for(const [id,a] of Object.entries(sim.agentsView))out.set(id,a);
+    const residentIds=new Set(this.residents().map(r=>r.id));
+    if(residentIds.size)for(const id of [...out.keys()])if(!residentIds.has(id))out.delete(id);
+    return out;
+  }
+  /** Skies and seasons lived through since day 1. Both are pure functions of the calendar
+   *  (weather.ts/calendar.ts), so this is retroactive for old saves with no history stored. */
+  private livedSkies(){
+    const day=this.changes.day;
+    if(this.skyCache?.day===day)return this.skyCache;
+    const skies=new Set<string>(),seasons=new Set<string>(),rules=this.project.settings?.sky?.weather;
+    for(let d=1;d<=day;d++){
+      const season=this.seasonOf(d);if(season)seasons.add(season);
+      if(rules)for(let h=0;h<24;h+=weatherPeriodHours(rules)){
+        const w=weatherAt(this.project.id,d,h,rules,season);
+        skies.add(w==='clear'&&cloudyAt(this.project.id,d,h,rules,season)?'cloudy':w);
+      }
+    }
+    if(rules)skies.add(this.weather);
+    return this.skyCache={day,skies,seasons};
+  }
   private measure(goal:Goal):number{
     const store=this.store,ids=new Set(goal.items??[]);
-    if(goal.kind==='built')return this.builds.filter(b=>b.done&&b.building===goal.of).length;
+    if(goal.kind==='built')return this.builds.filter(b=>b.done&&(!goal.of||b.building===goal.of)).length;
     if(goal.kind==='residents')return this.characters().length;
     if(goal.kind==='houses')return Object.values(this.houses.homes).filter(h=>h.level>=Number(goal.of??1)).length;
     if(goal.kind==='species')return store?.caught?.length??0;
     if(goal.kind==='dishes')return this.milestones.dishes.length;
     if(goal.kind==='tally')return this.milestones.tally[goal.of??'']??0;
     if(goal.kind==='placed')return this.planted.filter(p=>ids.has(p.item)).length;
-    return [store?.inventory??{},store?.warehouse??{}].reduce((n,c)=>n+Object.entries(c).reduce((m,[id,q])=>m+(ids.has(id)?q:0),0),0);
+    if(goal.kind==='collection')return Object.keys(this.collection).length;
+    if(goal.kind==='animals')return this.farm.filter(a=>!goal.of||a.species===goal.of).length;
+    if(goal.kind==='hearts'){
+      const trust=[...this.agentsById().values()].map(a=>Math.round(trustOf(a.attributes)/1000*5));
+      if(goal.of==='max')return Math.max(0,...trust);
+      // Total earned hearts: friendship hearts between residents plus trust hearts beyond
+      // the one every resident starts with, so a new game does not start already counting.
+      return trust.reduce((n,h)=>n+Math.max(0,h-1),0)+Object.values(this.friends).reduce((n,f)=>n+heartsOf(f.points),0);
+    }
+    if(goal.kind==='skills'){
+      const level=Number(goal.of??1),talents:Record<string,string>={};
+      for(const sim of this.sims.values())Object.assign(talents,sim.talents);
+      let n=0;
+      for(const [id,a] of this.agentsById())for(const trade of TRADES)
+        if(levelOfTrade(a.train,trade.id,talents[id])>=level)n++;
+      return n;
+    }
+    if(goal.kind==='weather'){const {skies}=this.livedSkies();return goal.of?(skies.has(goal.of)?1:0):skies.size;}
+    if(goal.kind==='seasons')return this.livedSkies().seasons.size;
+    if(goal.kind==='decor'){
+      const defs=new Map((this.project.economy?.items??[]).map(i=>[i.id,i]));
+      const houses=Object.values(this.houses.homes).reduce((n,h)=>n+h.decor.length+Math.max(0,h.furniture.length-(h.kit?.length??0)),0);
+      const pieces=this.planted.filter(p=>defs.get(p.item)?.piece?.tab==='decoracao').length;
+      const brushes=new Map(this.brushes().map(b=>[b.id,b.tab]));
+      const painted=Object.values(this.painted).reduce((n,cells)=>n+Object.values(cells).filter(id=>brushes.get(id)==='decoracao').length,0);
+      return houses+pieces+painted;
+    }
+    // stock: named items, one category/collection group (`of`), or everything kept.
+    const defs=new Map((this.project.economy?.items??[]).map(i=>[i.id,i]));
+    const wanted=(id:string)=>ids.size?ids.has(id):!goal.of||defs.get(id)?.category===goal.of||(defs.get(id)&&itemGroup(defs.get(id)!)===goal.of);
+    return [store?.inventory??{},store?.warehouse??{}].reduce((n,c)=>n+Object.entries(c).reduce((m,[id,q])=>m+(wanted(id)?q:0),0),0);
   }
   /** The milestones screen: each one with how far its goals are. */
   milestoneView(){

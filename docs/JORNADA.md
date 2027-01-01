@@ -105,6 +105,26 @@ jogo entregar e notificar (gerenciador central, `docs/NOTIFICATIONS.md`).
 `state.newsAchievement`/`newsDiscovery` guardam a última novidade ainda
 não mostrada, no mesmo espírito do `news` dos marcos.
 
+**Objetivos mensuráveis (`Goal.kind`).** Além dos clássicos (`built`
+total ou de uma construção, `residents`, `stock` por itens, por
+categoria/grupo da coleção como `minerals` ou total guardado, `placed`,
+`tally`, `houses`, `species`, `dishes`), a condição pode medir:
+`collection` (entradas distintas já vistas), `hearts` (total de corações
+ganhos — amizade entre moradores mais confiança além do coração inicial —
+ou `of:"max"` para o maior coração de confiança com um morador),
+`skills` (pares morador×ofício no nível `of` ou acima), `weather`
+(céus distintos vividos — limpo, nublado, chuva, tempestade — ou `of`
+um céu específico), `seasons` (estações distintas vividas), `decor`
+(decoração colocada: quintal e móveis além do kit da casa, peças da aba
+decoração e chão pintado decorativo) e `animals` (animais de fazenda).
+Céu e estação são função pura do calendário, então save antigo ganha
+retroativo sem histórico gravado. Os contadores `tally` alimentados pelo
+jogo são `harvest`, `dishes`, `sales` (unidades vendidas), `crafted`
+(unidades fabricadas que não são prato), `tools` (ferramentas
+fabricadas), `toolUpgrades` (ferramentas de degrau `toolLevels`
+fabricadas) e `windowBuys` (compras com a janela da oferta ativa);
+contador novo só conta daí em diante, sem inventar passado.
+
 **Futuro (`future`).** Registro preparatório de lugar, ilha ou sistema
 que ainda não existe — praça, porto, próxima ilha:
 `{id, name, milestone, kind:"place"|"island"|"system",

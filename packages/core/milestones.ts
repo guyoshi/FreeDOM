@@ -3,9 +3,21 @@
 import * as z from 'zod';
 const id=z.string().min(1).max(80),text=z.string().min(1).max(160),int=z.number().int().min(0).max(1_000_000);
 export const goalSchema=z.strictObject({label:text,
-  /** What is counted: things built, people, items kept, things placed on the ground, a tally, houses at a level or kinds caught. */
-  kind:z.enum(['built','residents','stock','placed','tally','houses','species','dishes']),
-  count:int.min(1),/** Building for `built`, level for `houses`, tally name for `tally`. */ of:id.optional(),
+  /** What is counted. `built`: finished buildings (`of` one building, absent all). `residents`: people
+   *  here. `stock`: items kept (`items` together, or `of` a category/collection group such as
+   *  `minerals`, or neither for everything kept). `placed`: things placed on the ground (`items`).
+   *  `tally`: a running counter the game feeds (`of` its name: harvest, dishes, sales, crafted,
+   *  tools, toolUpgrades, windowBuys). `houses`: houses at level `of` or above. `species`: kinds
+   *  caught. `dishes`: distinct dishes made. `collection`: distinct collection entries first seen.
+   *  `hearts`: relationship hearts (`of:'max'` the most trust hearts with one resident, absent the
+   *  total earned: friendship hearts plus trust hearts beyond the starting one). `skills`: resident×trade pairs at level `of` or above.
+   *  `weather`: distinct skies lived through (clear/cloudy/rain/storm; `of` one sky counts 1 once
+   *  lived). `seasons`: distinct seasons lived through. `decor`: decoration placed (house decor and
+   *  furniture beyond the kit, decorative pieces and painted decorative ground). `animals`: farm
+   *  animals kept. Every kind measures current state, so old saves earn retroactively where the
+   *  state proves it; tallies only count from when the counter started being fed. */
+  kind:z.enum(['built','residents','stock','placed','tally','houses','species','dishes','collection','hearts','skills','weather','seasons','decor','animals']),
+  count:int.min(1),/** Building/level/tally name/category/sky, per kind above. */ of:id.optional(),
   /** Items counted together, for `stock` and `placed`. */ items:z.array(id).min(1).max(1000).optional(),
   /** Picture of the goal in a balloon, an emoji the game draws with its own art (daily.emotes). */
   icon:z.string().min(1).max(8).optional()});
