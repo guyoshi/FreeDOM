@@ -54,6 +54,35 @@ test('monta o recorte: mapa, construção, cenário, objeto, pessoa, luz e hora'
   assert.equal(JSON.stringify(w.project),before,'o projeto de origem fica intacto');
 });
 
+test('P138: a cena pode ter um segundo mapa, ligado ao primeiro por uma passagem livre',()=>{
+  const w=workspace();
+  const raw={...scene(w),second:{id:'vila-cena',map:{id:'cena-vila',width:8,height:6,ground:`${w.packId}:${w.material}`},
+    people:[{id:'bia',name:'Bia',x:3,y:3}]}};
+  const {workspace:out,report}=buildTestScene(w,raw);
+  const p=out.project,second=p.maps?.[0];
+  assert.deepEqual(report.maps,['cena-luz','cena-vila'],'o relatório diz os dois mapas, na ordem');
+  assert.deepEqual((p.maps??[]).map(m=>m.id),['cena-vila'],'o segundo mapa entra como mapa do projeto de teste');
+  const a=p.scene.links?.[0],b=second?.links?.[0];
+  assert.equal(a?.toScene,'cena-vila');assert.equal(b?.toScene,'cena-luz');
+  assert.equal(a?.x,b?.toX,'a passagem leva ao ponto de volta do outro lado');
+  assert.equal(a?.y,b?.toY);
+  assert.ok(!(p.scene.blocked??[]).some(c=>c.x===a!.x&&c.y===a!.y),'a passagem não cai em cima de nada bloqueado');
+  assert.ok(!(second?.blocked??[]).some(c=>c.x===b!.x&&c.y===b!.y));
+  assert.deepEqual(second?.entities?.map(e=>e.id),['bia'],'quem está no segundo mapa mora lá');
+  assert.deepEqual(p.scene.entities.map(e=>e.id),['mira'],'e o primeiro fica com quem é dele');
+  assert.ok(report.changes.some(c=>c.includes('segundo mapa cena-vila')),'o relatório conta o que fez');
+  assert.doesNotThrow(()=>validateWorkspace(out),'o projeto de dois mapas passa no validador');
+});
+
+test('P138: dois mapas com o mesmo id, ou conferência de mapa que não existe, são recusados no plano',()=>{
+  const w=workspace();
+  const second={id:'vila-cena',map:{id:'cena-vila',width:8,height:6,ground:`${w.packId}:${w.material}`}};
+  assert.throws(()=>buildTestScene(w,{...scene(w),second:{...second,map:{...second.map,id:'cena-luz'}}}),
+    /precisa de outro id/);
+  assert.throws(()=>buildTestScene(w,{...scene(w),checks:[{id:'m',type:'map-advanced',map:'cena-vila',min:5}]}),
+    /pergunta pelo mapa "cena-vila", que não está na cena/);
+});
+
 test('recusa o pedido impossível nomeando o problema, sem cena quebrada',()=>{
   const w=workspace(),base=scene(w);
   const no=(patch:object,re:RegExp)=>{

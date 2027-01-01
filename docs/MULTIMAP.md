@@ -105,13 +105,30 @@ descreve sistema que ainda não exista.
    carga de 2 itens e não move nada; save no meio guarda `riding:{bia:'praia'}` e o save antigo
    abre sem passageiro. **Falta** (próximas fases): estado "transitando" com tempo de viagem,
    veículo como abrigo e mapas de instância.
-5. ◐ **CLI/Agent e inspeção multi-mapa (em parte, 01/01/2027).** Feito: a seção `maps` da inspeção
+5. ✅ **CLI/Agent e inspeção multi-mapa (feito 01/01/2027).** A seção `maps` da inspeção
    (`inspectState().maps`, registrada no `sim-view`) lista todos os mapas com `id`, `active`,
    `state` (`active`/`idle`/`unvisited`), `tick`, `lastTick`, `behind`, `people`, `orders`,
    `objects`, `crops`, `animals` — só leitura, sem construir mapa nem sortear nada (prova em
    `tests/multimap.test.ts`: olhar a vila não cria o simulado dela). Documentada em `docs/AGENT.md`.
-   **Falta:** a cena de teste com dois mapas (o descritor ainda monta um recorte), `step`/`replay`
-   por mapa e o diagnóstico por mapa no relatório do Agent.
+   **Cena de teste de dois mapas (P138 × P140)**: o descritor ganhou `second` — um segundo recorte no
+   mesmo formato do primeiro (`map`, `buildings`, `props`, `objects`, `people`, `blocked`, `light`,
+   `occ`), montado pela mesma função (que se chama de novo), com **passagem livre nos dois sentidos**
+   entre os dois mapas; os mapas do projeto de origem saem do recorte (a cena é um mundo fechado), e
+   o relatório passa a dizer `maps: [primeiro, segundo]`. Nova conferência
+   `map-advanced { map, min }`: o mapa indicado andou pelo menos N turnos do simulado dele.
+   Rodando, a cena de dois mapas **visita o segundo e volta** antes dos turnos (do mesmo jeito que
+   um jogador faria: `travelTo` na cena sem tela, `agent dev travel` na cena com tela) e o resto dos
+   turnos é o segundo mapa andando sozinho — a nota do relatório diz isso, para ninguém achar que
+   nasceu com dois simulados por mágica. O relatório agora traz o **diagnóstico por mapa** (turno,
+   se é o mapa na tela, quantas pessoas): na cena sem tela vem de `inspectState().maps`, na com
+   tela da seção `maps` da inspeção. `tests/test-scene.test.ts` (2), `tests/scene-headless.test.ts`
+   (3: o segundo mapa anda ≥30 turnos com o primeiro na tela, a conferência mede e não inventa —
+   `null` + `why` sem mapas ou com mapa que a cena não tem —, e o replay: mesma semente, mesmos
+   turnos e mesma gente nos dois mapas). Cena da ilha: `Projects/island-demo/tests/scenes/
+   dois-mapas.scene.json` (praia com a Mira, horta com a Dora; `a-horta-andou` ≥ 40 turnos).
+   **`agent dev travel --arg <mapa>`** entrou na lista fechada de ajustes de teste (`DEV_ACTIONS`,
+   `window.freedomDev.travel`), e ajuste que a página recusa (`{error}`) agora sai com código
+   diferente de zero em vez de passar por sucesso.
 6. **Fechamento.** `npm test`, `npx tsc --noEmit`, teste de fronteira motor×jogo, testes do projeto
    da ilha; docs, `capabilities`, fichas P138/P140 no planejamento.
 

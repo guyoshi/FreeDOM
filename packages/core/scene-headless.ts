@@ -22,6 +22,8 @@ export type HeadlessSceneRun={
   people:{id:string;x:number;y:number;doing:string|null}[];
   /** O que ver além do mundo: mochila e armazém, tarefas, obras, colheita, animais e progressão. */
   state:Pick<ReturnType<Game['inspectState']>,'inventory'|'tasks'|'construction'|'crops'|'animals'|'progression'>;
+  /** P138: cada mapa do recorte como ficou (o da tela e os que andaram sozinhos). */
+  maps:{id:string;active:boolean;tick:number|null;people:number;behind:number}[];
   notes:string[];
 };
 
@@ -43,13 +45,26 @@ export function runTestSceneHeadless(workspace:{project:Project;rules?:Rules},sp
     if(climate.tide!==undefined)patch.tide=climate.tide;
     if(Object.keys(patch).length)game.devSetOverrides(patch as never,null);
   }
+  const notes:string[]=[];
+  /* P138: uma cena de dois mapas existe para provar que o mapa que ninguém olha continua andando.
+     O jogador vai lá e volta, como faria no jogo, e o segundo mapa fica sozinho o resto do tempo —
+     dito nas notas, para ninguém achar que a cena começou com dois simulados por mágica. */
+  if(spec.second){
+    const first=spec.map.id??('cena-'+spec.id),other=spec.second.map.id??('cena-'+spec.second.id);
+    try{
+      game.travelTo(other);game.travelTo(first);
+      notes.push(`passou por "${other}" e voltou para "${first}" antes dos turnos: o segundo mapa fica sozinho, como no jogo`);
+    }catch(e){notes.push(`não deu para ir ao segundo mapa "${other}": ${e instanceof Error?e.message:String(e)}`);}
+  }
   for(let i=0;i<steps;i++)game.tick();
   const state=game.inspectState();
   const people=game.characters().map(c=>({id:c.id,x:+(c.x??0).toFixed(2),y:+(c.y??0).toFixed(2),doing:game.activityOf(c.id)??null}));
-  const notes:string[]=[];
   if(!steps)notes.push('a cena foi medida como abriu: o descritor não pedia turnos (sim.steps)');
+  const maps=state.maps.map(m=>({id:m.id,active:m.active,tick:m.tick,people:m.people,behind:m.behind}));
+  /* Um mapa do recorte que ninguém visitou não tem simulado: diz isso em vez de fingir turno zero. */
+  for(const m of maps)if(m.tick===null)notes.push(`o mapa "${m.id}" ficou sem simulado: ninguém entrou nele`);
   return {
-    steps,seed,hour:+game.hour.toFixed(2),day:game.day,weather:game.weather??null,atTitle:false,people,
+    steps,seed,hour:+game.hour.toFixed(2),day:game.day,weather:game.weather??null,atTitle:false,people,maps,
     sky:game.weather==='clear'&&game.cloudy?'cloudy':game.weather??null,
     season:state.climate.season,
     state:{inventory:state.inventory,tasks:state.tasks,construction:state.construction,crops:state.crops,animals:state.animals,progression:state.progression},
@@ -63,6 +78,7 @@ export function headlessFacts(run:HeadlessSceneRun,spec:TestScene):CheckFacts{
   return {
     start:Object.fromEntries((spec.people??[]).map(p=>[p.id,{x:p.x,y:p.y}])),
     hour:run.hour,weather:run.weather,sky:run.sky,season:run.season,atTitle:run.atTitle,people:run.people,
+    maps:run.maps,
     bag:run.state.inventory.store?.inventory??null
   };
 }

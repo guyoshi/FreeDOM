@@ -612,7 +612,7 @@ async function inspectAgent(p:Parsed){
 
 /** Ajustes de teste (cena de teste): importa a partida descartável, força céu/hora e mira num
  *  morador. Só passa numa sessão em modo de teste — o daemon e a página recusam o resto. */
-const DEV_ACTIONS=['import','overrides','clear-overrides','hour','camera'];
+const DEV_ACTIONS=['import','overrides','clear-overrides','hour','camera','travel'];
 async function devAgent(words:string[],p:Parsed){
   const action=(words[0]??'').trim();
   if(!DEV_ACTIONS.includes(action))
@@ -637,6 +637,9 @@ async function devAgent(words:string[],p:Parsed){
     const n=Number(text);
     if(!text||!Number.isFinite(n)||n<0||n>24)throw new CliError('USAGE','A hora pede um número de 0 a 24: freedom agent dev hour --arg 17.5');
     arg=n;
+  }else if(action==='travel'){
+    if(!text)throw new CliError('USAGE','Diga o mapa: freedom agent dev travel --arg <id do mapa>');
+    arg=text;
   }else{
     if(!text)throw new CliError('USAGE','Diga o morador: freedom agent dev camera --arg <id do morador>');
     arg=text;
@@ -644,9 +647,14 @@ async function devAgent(words:string[],p:Parsed){
   const s=await resolveSession(p.values.get('id'));
   const data=await callSession<{dev:string;result:unknown}>(s,'POST','/dev',{action,arg},45000);
   const r=(data.result??{}) as Record<string,unknown>;
+  /* A página recusa o que não serve com {error, message}: isso é falha do ajuste, não sucesso. */
+  if(typeof r.error==='string')
+    return {exit:1,data:{ok:false,action:'agent.dev',session:s.id,dev:action,result:data.result},
+      text:`O ajuste de teste "${action}" não entrou: ${String(r.message??r.error)}`};
   const said=action==='camera'?`câmera em ${String(r.person??text)} (${String(r.x??'?')},${String(r.y??'?')})`
     :action==='hour'?`hora ${String(r.hour??'?')}`
     :action==='import'?`partida importada (dia ${String(r.day??'?')}, hora ${String(r.hour??'?')})`
+    :action==='travel'?`agora em ${String(r.mapId??text)} (${String(r.people??'?')} pessoa(s) no mapa)`
     :`céu ${String(r.weather??'?')}`;
   return {exit:0,data:{ok:true,action:'agent.dev',session:s.id,dev:action,result:data.result},
     text:`Ajuste de teste "${action}": ${said}`};
@@ -1444,9 +1452,11 @@ async function sceneRunHeadless(workspace:SceneWorkspaceFull,raw:Record<string,u
   const after=st.shotHash(readFileSync(abs,'utf8'));
   const data={ok:true,action:'scene.run',mode:'sem-tela',sceneId:spec.id,seed,steps:run.steps,
     report:built.report,day:run.day,hour:run.hour,weather:run.weather,sky:run.sky,season:run.season,people:run.people,state:run.state,
+    maps:run.maps,
     checks,checksPassed:checks.every(c=>c.ok===true),notes:run.notes,sourceUntouched:after===before};
   const text=[sceneText(`Cena ${spec.id} rodou sem tela (semente ${seed}, ${run.steps} turno(s))`,built.report,before,after===before),
     `  hora ${run.hour.toFixed(2)} · dia ${run.day} · clima ${run.sky??run.weather??'?'}${run.season?` · estação ${run.season}`:''}`,
+    ...(run.maps.length>1?[`  mapas: ${run.maps.map(m=>`${m.id}${m.active?' (na tela)':''} — turno ${m.tick??'?'} · ${m.people} pessoa(s)`).join(' · ')}`]:[]),
     ...run.people.map(x=>`  ${x.id}: (${x.x},${x.y})${x.doing?` — ${x.doing}`:''}`),
     ...bagLines(run.state),
     ...run.notes.map(n=>'  nota: '+n),
@@ -1534,6 +1544,16 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
       const r=await step(['agent','dev','overrides','--arg',JSON.stringify(climate),'--id',sessionId]);
       if(r.exit!==0)climateError=(r.text||'').split('\n').find(x=>x.trim())||'o clima pedido não entrou';
     }
+    /* P138: cena de dois mapas — vai ao segundo e volta, como quem joga, para que ele continue
+       andando sozinho durante os turnos (o mesmo que a cena sem tela faz). */
+    if(spec.second){
+      const first=spec.map.id??('cena-'+spec.id),other=spec.second.map.id??('cena-'+spec.second.id);
+      const go=await step(['agent','dev','travel','--arg',other,'--id',sessionId]);
+      const back=go.exit===0?await step(['agent','dev','travel','--arg',first,'--id',sessionId]):go;
+      const bad=go.exit!==0?go:back.exit!==0?back:null;
+      if(bad)preNotes.push(`não deu para ir ao segundo mapa "${other}" e voltar: ${(bad.text||'').split('\n').find(x=>x.trim())||'motivo não dito'}`);
+      else preNotes.push(`passou por "${other}" e voltou para "${first}" antes dos turnos: o segundo mapa fica sozinho, como no jogo`);
+    }
     const budget=intOpt(p,'steps',0,LIMITS.stepTicks.max*20,spec.sim?.steps??0);
     const chunk=Math.min(10,Math.max(1,budget||10));
     const h0=await hourOf();
@@ -1569,7 +1589,7 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
       now=reached;
     }
     if(budget>stepsUsed&&!(spec.stops??[]).some(s=>s.hour!==undefined))await advance(budget-stepsUsed);
-    const final=await step(['agent','inspect','--section','world,climate,view,ui,inventory','--limit','24','--id',sessionId]);
+    const final=await step(['agent','inspect','--section','world,climate,view,ui,inventory,maps','--limit','24','--id',sessionId]);
     inspect=(final.data as {inspection?:unknown}|undefined)?.inspection??null;
   }finally{
     await step(['agent','stop','--id',sessionId]);
@@ -1592,6 +1612,10 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
   const bag=(inv?.store as {inventory?:Record<string,number>}|null|undefined)?.inventory??null;
   const sky=typeof cl?.weather==='string'?(cl.weather==='clear'&&cl.cloudy===true?'cloudy':cl.weather):null;
   const season=typeof cl?.season==='string'?cl.season:null;
+  /* P138: cada mapa como a inspeção o viu — o da tela e os que andaram sozinhos. */
+  const maps=((sec('maps') as unknown as {maps?:unknown}|unknown[]|undefined));
+  const mapList=(Array.isArray(maps)?maps:((maps as {maps?:unknown}|undefined)?.maps as unknown[]|undefined)??[]) as
+    {id:string;active:boolean;tick:number|null;people:number;behind?:number}[];
   const checks=evaluateChecks(spec.checks??[],{
     start:Object.fromEntries((spec.people??[]).map(x=>[x.id,{x:x.x,y:x.y}])),
     hour:num(world?.hour)??num(cl?.hour),
@@ -1600,18 +1624,20 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
     atTitle:typeof view?.titleScreen==='boolean'?view.titleScreen:null,
     selected:typeof view?.selected==='string'?view.selected:null,
     people:(world?.people as {id:string;x:number;y:number;doing?:string|null}[]|undefined)??[],
-    bag
+    bag,
+    ...(mapList.length?{maps:mapList.map(m=>({id:m.id,active:m.active!==false,tick:m.tick??null,people:m.people??0}))}:{})
   });
   const failed=checks.some(c=>c.ok===false);
   const data={ok:true,action:'scene.run',project:built.report.id,sceneId:built.report.id,seed,built:built.rel,bytes:built.bytes,
     report:built.report,steps:stepsUsed,stops,inspect,enteredFromTitle,dismissedPopup,saved:keep?built.dir:null,discarded,
-    importedSave,saveError,bag,sky,season,
+    importedSave,saveError,bag,sky,season,maps:mapList,
     sourceUntouched:after===before,checks,checksPassed:checks.every(c=>c.ok===true),notes};
   return {exit:failed?EXIT.SCENE_CHECK_FAILED:0,
     data,text:sceneText(`Cena ${built.report.id} rodou com a semente ${seed}`,built.report,before,after===before)
     +`\nTurnos: ${stepsUsed}${enteredFromTitle?' · entrou pelo botão de novo jogo da tela de título':''}${dismissedPopup?' · fechou um diálogo que cobria a cena':''}`
     +(built.save?`\nPartida de teste: ${importedSave?'importada no jogo':saveError?`NÃO entrou — ${saveError}`:'pedida'}`:'')
     +(cl?`\nClima: ${sky??'?'}${season?` · estação ${season}`:''}`:'')
+    +(mapList.length>1?`\nMapas: ${mapList.map(m=>`${m.id}${m.active?' (na tela)':''} — turno ${m.tick??'?'} · ${m.people} pessoa(s)${m.behind?` · devendo ${m.behind} turno(s)`:''}`).join(' · ')}`:'')
     +bagLines({inventory:inv}).map(l=>'\n'+l).join('')
     +stops.map(s=>`\n  ${s.name}: hora ${s.reachedHour===null?'?':s.reachedHour.toFixed(2)}${s.hour!==null?` (alvo ${s.hour})`:''}${s.select?` · câmera em ${s.select}`:''}${s.shot?` · foto ${s.shot}`:''}`).join('')
     +(checks.length?`\n  conferências:\n${checksText(checks).join('\n')}`:'')
@@ -1636,7 +1662,8 @@ function sceneText(title:string,report:SceneBuildReport,hash:string,untouched:bo
     `  cena "${report.id}" · mapa ${report.map.id} ${report.map.width}×${report.map.height} · chão ${report.map.ground}${report.map.water?' · com água':''}`
     +` · ${report.counts.buildings} construção(ões) · ${report.counts.props} cenário(s) · ${report.counts.objects} objeto(s)`
     +` · ${report.counts.people} pessoa(s) · ${report.counts.blocked} célula(s) bloqueada(s)${report.counts.lightPoints?` · ${report.counts.lightPoints} luz(es)`:''}`
-    +(report.hour!==null?` · hora ${report.hour}`:''),
+    +(report.hour!==null?` · hora ${report.hour}`:'')
+    +(report.maps.length>1?` · ${report.maps.length} mapas: ${report.maps.join(', ')}`:''),
     ...(report.save?[`  partida de teste: ${report.save.house?`casa ${report.save.house}${report.save.owner?` (dono ${report.save.owner})`:''} · ${report.save.furniture} móvel(is) dentro`:'sem casa'} · ${report.save.inventory} item(ns) na mochila`]:[]),
     ...report.changes.map(c=>'  + '+c),
     ...report.dropped.map(c=>'  − '+c),

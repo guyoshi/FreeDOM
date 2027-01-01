@@ -38,6 +38,54 @@ test('a cena roda sem tela: a pessoa vive no mundo, a hora anda e o projeto de o
   assert.equal(JSON.stringify(w.project),before,'o projeto de origem não muda');
 });
 
+/** Cena de dois mapas (P138): o segundo recorte é o que continua vivendo sem ninguém olhando. */
+const twoMaps=(w:ReturnType<typeof workspace>)=>({...scene(w),
+  second:{id:'sem-tela-vila',map:{id:'cena-vila',width:10,height:8,ground:`${w.packId}:${w.material}`},
+    people:[{id:'bia',name:'Bia',x:3,y:4}]},
+  checks:[{id:'no-jogo',type:'in-game'},{id:'vila-andou',type:'map-advanced',map:'cena-vila',min:30}]});
+
+test('P138: cena de dois mapas — o segundo mapa anda sozinho e a conferência mede isso',()=>{
+  const w=workspace(),raw=twoMaps(w),spec=parseTestScene(raw),built=buildTestScene(w,raw);
+  const run=runTestSceneHeadless(built.workspace as never,spec,{seed:7,steps:40});
+  const by=Object.fromEntries(run.maps.map(m=>[m.id,m]));
+  assert.equal(run.maps.length,2,'a cena tem os dois mapas');
+  assert.equal(by['cena-sem-tela'].active,true,'o primeiro é o mapa na tela');
+  assert.equal(by['cena-vila'].active,false,'o segundo é o que ninguém está olhando');
+  assert.equal(by['cena-sem-tela'].tick,40,'o mapa na tela andou um turno por turno do jogo');
+  assert.ok((by['cena-vila'].tick??0)>=30,`o segundo andou sozinho (turno ${by['cena-vila'].tick})`);
+  assert.equal(by['cena-vila'].people,1,'e a Bia, que mora lá, continua lá');
+  assert.ok(run.notes.some(n=>n.includes('passou por "cena-vila"')),'as notas dizem que a cena passou por lá');
+  const r=evaluateChecks(spec.checks??[],headlessFacts(run,spec));
+  const vila=r.find(x=>x.id==='vila-andou');
+  assert.equal(vila?.ok,true,'a conferência do mapa que anda sozinho passou');
+  assert.equal(r.find(x=>x.id==='no-jogo')?.ok,true);
+});
+
+test('P138: a conferência do mapa mede o que houve, e não inventa o que não deu para medir',()=>{
+  const w=workspace();
+  const raw={...scene(w),checks:[{id:'m',type:'map-advanced',map:'cena-sem-tela',min:5}]};
+  const spec=parseTestScene(raw),built=buildTestScene(w,raw);
+  const dez=runTestSceneHeadless(built.workspace as never,spec,{seed:7,steps:10});
+  assert.equal(evaluateChecks(spec.checks!,headlessFacts(dez,spec))[0].ok,true,'10 turnos respondem por 5');
+  const dois=runTestSceneHeadless(built.workspace as never,spec,{seed:7,steps:2});
+  const r2=evaluateChecks([{id:'m',type:'map-advanced',map:'cena-sem-tela',min:99}],headlessFacts(dois,spec));
+  assert.equal(r2[0].ok,false,'pedindo mais turnos do que o mapa andou, a resposta é não');
+  const r3=evaluateChecks([{id:'x',type:'map-advanced',map:'cena-sem-tela',min:1}],{...headlessFacts(dois,spec),maps:undefined});
+  assert.equal(r3[0].ok,null,'sem os mapas, a conferência não deu para medir');
+  assert.match(r3[0].why??'',/não mostrou os mapas/);
+  const r4=evaluateChecks([{id:'y',type:'map-advanced',map:'nao-existe',min:1}],headlessFacts(dois,spec));
+  assert.equal(r4[0].ok,null,'mapa que a cena não tem também não inventa');
+});
+
+test('P138: mesma semente, mesma cena de dois mapas — turno dos dois e gente iguais (replay)',()=>{
+  const w=workspace(),raw=twoMaps(w),spec=parseTestScene(raw),built=buildTestScene(w,raw);
+  const a=runTestSceneHeadless(built.workspace as never,spec,{seed:5,steps:40});
+  const b=runTestSceneHeadless(built.workspace as never,spec,{seed:5,steps:40});
+  assert.deepEqual(a.maps,b.maps,'os dois mapas param no mesmo turno');
+  assert.deepEqual(a.people,b.people,'as pessoas param no mesmo lugar');
+  assert.equal(a.hour,b.hour);
+});
+
 test('a mesma semente dá o mesmo mundo; outra semente é outro sorteio',()=>{
   const w=workspace(),raw=scene(w),spec=parseTestScene(raw),built=buildTestScene(w,raw);
   const a=runTestSceneHeadless(built.workspace as never,spec,{seed:3,steps:40});

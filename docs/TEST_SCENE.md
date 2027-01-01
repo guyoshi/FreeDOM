@@ -101,6 +101,7 @@ não inventa item. Erro de pedido sai pelo nome do problema, com exemplos do que
 | `stops` | Onde parar e fotografar. Cada hora pedida abre a cena já naquela hora. `select: "<pessoa>"` põe a câmera e a seleção nela antes da foto (só com tela). |
 | `checks` | O que a cena precisa provar: passou/falhou depois de rodar (lista fechada abaixo). |
 | `save` | A partida de teste: casa mobiliada (obra pronta, dono e móveis dentro) e itens na mochila. Entra nas duas cenas. |
+| `second` | Um **segundo mapa** do mesmo recorte (`id` + o mesmo formato do primeiro: `map`, `buildings`, `props`, `objects`, `people`, `blocked`, `light`, `occ`), ligado ao primeiro por uma passagem livre nos dois sentidos. É o mapa que continua andando enquanto o jogador está no primeiro. |
 
 ### Partida de teste (`save`) — móveis, dono da casa e mochila
 
@@ -177,6 +178,7 @@ vez de um sim ou não inventado.
 | `select` | o jogo está com a pessoa `who` selecionada (câmera nela) — só com tela |
 | `item-in-bag` | a mochila está com pelo menos `min` (padrão 1) do item `item` |
 | `in-game` | a cena saiu da tela de título e está no jogo |
+| `map-advanced` | o mapa `map` andou pelo menos `min` turnos do simulado dele (é a pergunta do mapa que anda sozinho) |
 
 ```json
 "checks": [
@@ -191,13 +193,38 @@ Conferência que cita pessoa fora da cena é recusada já no plano (com a lista 
 cena: os mesmos turnos, sem Chromium, sem foto e sem gravar nada. Clima e relâmpago ainda sorteiam
 fora da semente (`packages/core/rng.ts`), então ali o clima é medido, não garantido.
 
+## Dois mapas (`second`) — provar que o que ninguém olha continua vivo (P138)
+
+O descritor pode pedir um **segundo mapa**, no mesmo formato do primeiro. Ele é montado pela mesma
+receita (catalogar, validar, bloquear, pôr gente e luz) e ligado ao primeiro por uma passagem
+livre, nas duas direções.
+
+```json
+"second": {
+  "id": "dois-mapas-horta",
+  "map": { "id": "cena-horta", "width": 12, "height": 10, "ground": "ilha:grama" },
+  "buildings": [{ "id": "casa-da-horta", "building": "casa", "x": 4, "y": 2 }],
+  "people": [{ "id": "dora", "name": "Dora", "model": "dora", "x": 8, "y": 7 }]
+},
+"checks": [{ "id": "a-horta-andou", "type": "map-advanced", "map": "cena-horta", "min": 40 }]
+```
+
+Rodando, a cena **passa pelo segundo mapa e volta** antes de dar os turnos (na cena sem tela é o
+`travelTo` do jogo; com tela é o ajuste de teste `agent dev travel`), como um jogador faria — e daí
+em diante ele anda sozinho, um turno por turno de jogo. A nota do relatório diz isso, para ninguém
+pensar que a cena nasceu com dois simulados por mágica. O relatório traz o **diagnóstico por mapa**
+(turno do simulado, se é o mapa na tela, quantas pessoas) e a conferência `map-advanced` responde
+pelo turno do mapa pedido — `null` com o motivo quando a cena não mostrou os mapas ou quando o mapa
+nem foi visitado. Onde o mapa do segundo recorte morre é no mesmo lugar que o primeiro: os mapas do
+projeto de origem ficam fora do recorte (`maps` do relatório diz quais ficaram: `[primeiro, segundo]`).
+
 ## O que fica fora do recorte (e é dito no relatório)
 
 O relatório lista tudo o que saiu, com o motivo: névoa, bosques de vaga-lume, cena de abertura,
-abrigo inicial, águas nomeadas e a agenda dos moradores globais — todos pertencem ao mapa de
-origem. A cena é marcada com `settings.testScene`, e por isso o perfil de progressão do jogo
-**não** cola nela as peças iniciais (`starterProps`), que cairiam fora do recorte
-(`packages/core/progression-profile.ts`).
+abrigo inicial, águas nomeadas, a agenda dos moradores globais e os **mapas do projeto de origem**
+— todos pertencem ao mapa de origem (para um segundo mapa, peça `second`). A cena é marcada com
+`settings.testScene`, e por isso o perfil de progressão do jogo **não** cola nela as peças iniciais
+(`starterProps`), que cairiam fora do recorte (`packages/core/progression-profile.ts`).
 
 ## Isolamento (o que o comando garante)
 
@@ -222,8 +249,9 @@ origem. A cena é marcada com `settings.testScene`, e por isso o perfil de progr
   parada quase nunca é alcançado no orçamento de turnos — o relatório avisa
   (`a hora não andou ao passo que a cena rodou`) e a hora certa se consegue com `--hour`. Sem tela
   o relógio anda mais (medido: 0,8 h em 160 turnos), então conferência de `hour` faz sentido ali.
-- **Multi-mapa (P138)**: a cena é o lugar natural para evoluir um mapa inativo e voltar. No motor
-  isso já funciona (ver `docs/MULTIMAP.md`, fases 1 a 3: um relógio só, marca por mapa, e o mapa
-  que ninguém olha andando turno a turno, com o tempo acertado na volta); o descritor de cena
-  ainda monta **um** recorte, então a cena com dois mapas é o que falta na fase 5.
+- **Multi-mapa (P138)**: a cena de dois mapas existe (`second`, ver acima) e prova o mapa que anda
+  sozinho, turno a turno, com o tempo acertado na volta (ver `docs/MULTIMAP.md`, fases 1 a 5). O que
+  ainda não existe no motor, e por isso não tem cena: viagem com **tempo** ("transitando"), veículo
+  como abrigo e mapas de instância — e a rotina de morador que muda de mapa (`routines`) só roda no
+  mapa olhado.
 

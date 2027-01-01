@@ -2918,6 +2918,17 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
       choose(who.id);lookAt(who.x,who.y);
       return {person:who.id,x:who.x,y:who.y};
     },
+    /* P138: ir a outro mapa do projeto pelo mesmo caminho de quem joga (é o `travelTo` do jogo).
+       Serve à cena de teste de dois mapas: visitar o segundo e voltar deixa o simulado dele
+       andando sozinho, como no jogo de verdade. */
+    travel:(id:unknown)=>{
+      const mapId=String(id),maps=[game!.project.scene,...game!.project.maps??[]].map(m=>m.id);
+      if(!maps.includes(mapId))
+        return {error:'NO_MAP',message:`Mapa "${mapId}" não existe nesta cena (mapas: ${maps.join(', ')}).`};
+      try{game!.travelTo(mapId);}
+      catch(e){return {error:'TRAVEL_FAILED',message:e instanceof Error?e.message:String(e)};}
+      return {mapId:game!.mapId,people:game!.characters().length};
+    },
   }:undefined;
   Object.assign(window,{freedomDev:devBridge});
   /* Modo de teste (fase 3): com ?teste=1 o tempo só anda por aqui — o replay usa isto para

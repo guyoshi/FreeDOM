@@ -45,6 +45,7 @@ export const SCENE_OPS:{intent:string;at:string}[]=[
   {intent:'parar e fotografar em horários (entardecer, noite), mirando a câmera numa pessoa',at:'stops'},
   {intent:'dizer o que precisa dar certo (passou/falhou) depois que a cena roda',at:'checks'},
   {intent:'dar uma partida de teste: móveis dentro da casa, dono da casa e itens na mochila',at:'save'},
+  {intent:'dar um segundo mapa ao recorte (o que continua andando enquanto o jogador está no primeiro)',at:'second'},
 ];
 
 /** Catálogo das conferências: a lista fechada do que a cena sabe responder depois de rodar.
@@ -60,6 +61,7 @@ export const SCENE_CHECK_OPS:{type:SceneCheck['type'];intent:string}[]=[
   {type:'select',intent:'o jogo está com aquela pessoa selecionada (câmera nela)'},
   {type:'item-in-bag',intent:'a mochila está com aquele item (pelo menos N)'},
   {type:'in-game',intent:'a cena saiu da tela de título e está no jogo'},
+  {type:'map-advanced',intent:'um mapa da cena (o segundo, sem ninguém olhando) andou pelo menos N turnos'},
 ];
 
 /** Uma conferência: pergunta de sim/não sobre o que a cena deve provar depois de rodar.
@@ -74,6 +76,7 @@ const sceneCheckSchema=z.discriminatedUnion('type',[
   z.strictObject({id,type:z.literal('select'),who:id}),
   z.strictObject({id,type:z.literal('item-in-bag'),item:id,min:int.min(1).max(999).optional()}),
   z.strictObject({id,type:z.literal('in-game')}),
+  z.strictObject({id,type:z.literal('map-advanced'),map:id,min:int.min(1).max(10000)}),
 ]);
 export type SceneCheck=z.infer<typeof sceneCheckSchema>;
 
@@ -101,6 +104,27 @@ const sceneClimateSchema=z.strictObject({
 });
 export type SceneClimate=z.infer<typeof sceneClimateSchema>;
 
+/** Um recorte: a área e o que fica dentro dela. É o mesmo formato para o mapa da cena e para um
+ *  segundo mapa (P138), então a cena de dois mapas não aprende regra nova — só repete a receita. */
+const mapCutSchema=z.strictObject({
+  id:id.optional(),
+  width:int.min(4).max(64),height:int.min(4).max(64),
+  /** Chão de toda a cena: `pacote:material` (chão vivo) ou `ts-<tileset>-<índice>` (tile). */
+  ground:art.optional(),
+  /** Retângulo de água: material ou tile, dentro do mapa. */
+  water:z.strictObject({x:int.min(0),y:int.min(0),w:int.min(1).max(64),h:int.min(1).max(64),material:art}).optional(),
+  /** Bloqueia toda a borda do recorte (mantém a cena fechada em si mesma). */
+  blockedEdge:z.boolean().optional()});
+const cutShape={
+  buildings:z.array(z.strictObject({id,building:id,x:int.min(0),y:int.min(0),block:z.boolean().optional()})).max(32).optional(),
+  props:z.array(z.strictObject({id,pack:id,prop:id,x:int.min(0),y:int.min(0),w:int.min(1).max(8).optional(),h:int.min(1).max(8).optional(),block:z.boolean().optional()})).max(64).optional(),
+  objects:z.array(z.strictObject({id,type:id,x:int.min(0),y:int.min(0)})).max(64).optional(),
+  people:z.array(z.strictObject({id,name:z.string().min(1).max(40).optional(),model:id.optional(),x:int.min(0),y:int.min(0)})).max(16).optional(),
+  blocked:z.array(cell).max(512).optional(),
+  light:z.strictObject({ambient:hex.optional(),points:z.array(z.strictObject({x:int.min(0),y:int.min(0),radius:int.min(1).max(32),color:hex})).max(32).optional()}).optional(),
+  occ:z.array(cell).max(512).optional()
+};
+
 export const testSceneSchema=z.strictObject({
   schemaVersion:z.literal(1),
   id,
@@ -108,22 +132,12 @@ export const testSceneSchema=z.strictObject({
   goal:z.string().min(1).max(240).optional(),
   /** Projeto de origem, só para registro: o caminho de verdade vem do --project. */
   from:z.strictObject({project:z.string().min(1).max(200).optional(),revision:z.string().min(1).max(60).optional()}).optional(),
-  map:z.strictObject({
-    id:id.optional(),
-    width:int.min(4).max(64),height:int.min(4).max(64),
-    /** Chão de toda a cena: `pacote:material` (chão vivo) ou `ts-<tileset>-<índice>` (tile). */
-    ground:art.optional(),
-    /** Retângulo de água: material ou tile, dentro do mapa. */
-    water:z.strictObject({x:int.min(0),y:int.min(0),w:int.min(1).max(64),h:int.min(1).max(64),material:art}).optional(),
-    /** Bloqueia toda a borda do recorte (mantém a cena fechada em si mesma). */
-    blockedEdge:z.boolean().optional()}),
-  buildings:z.array(z.strictObject({id,building:id,x:int.min(0),y:int.min(0),block:z.boolean().optional()})).max(32).optional(),
-  props:z.array(z.strictObject({id,pack:id,prop:id,x:int.min(0),y:int.min(0),w:int.min(1).max(8).optional(),h:int.min(1).max(8).optional(),block:z.boolean().optional()})).max(64).optional(),
-  objects:z.array(z.strictObject({id,type:id,x:int.min(0),y:int.min(0)})).max(64).optional(),
-  people:z.array(z.strictObject({id,name:z.string().min(1).max(40).optional(),model:id.optional(),x:int.min(0),y:int.min(0)})).max(16).optional(),
-  blocked:z.array(cell).max(512).optional(),
-  light:z.strictObject({ambient:hex.optional(),points:z.array(z.strictObject({x:int.min(0),y:int.min(0),radius:int.min(1).max(32),color:hex})).max(32).optional()}).optional(),
-  occ:z.array(cell).max(512).optional(),
+  map:mapCutSchema,
+  ...cutShape,
+  /** P138: um segundo mapa do mesmo recorte — o que continua vivendo enquanto o jogador está no
+   *  primeiro. Mesmo formato do primeiro (sem paradas nem conferências: quem pergunta é a cena
+   *  inteira) e uma passagem livre ligando os dois, nas duas direções. */
+  second:z.strictObject({id,map:mapCutSchema,...cutShape}).optional(),
   env:z.strictObject({hour:z.number().min(0).max(24).optional(),climate:sceneClimateSchema.optional()}).optional(),
   sim:z.strictObject({seed:int.min(0).max(999999).optional(),steps:int.min(1).max(5000).optional()}).optional(),
   /* `select`: a foto sai com a câmera e a seleção nesta pessoa (só na cena com tela). */
@@ -145,6 +159,8 @@ export function parseTestScene(value:unknown):TestScene{
 export type SceneBuildReport={
   id:string;
   map:{id:string;width:number;height:number;ground:string;water:boolean};
+  /** P138: os mapas do recorte, na ordem (o primeiro é a cena; o segundo, quando pedido). */
+  maps:string[];
   counts:{buildings:number;props:number;objects:number;people:number;blocked:number;lightPoints:number};
   /** Hora em que a cena começa, quando o descritor pediu. */
   hour:number|null;
@@ -342,6 +358,12 @@ export function buildTestScene<W extends SceneWorkspace>(workspace:W,raw:unknown
     ...(source.music?{music:source.music}:{})
   };
   let project:Project={...base,scene:cut};
+  /* P138: os mapas do projeto de origem ficam fora do recorte — a cena é um mundo fechado nela
+     mesma. Um segundo mapa, quando a cena pede, entra pelo `second` (mesma receita, outro recorte). */
+  if((base.maps??[]).length){
+    const own={...project};delete own.maps;project=own;
+    dropped.push(`${base.maps!.length} mapa(s) do projeto de origem ficaram fora do recorte (peça um segundo mapa em "second")`);
+  }
   /* O que é do mapa de origem não vale no recorte: a agenda dos moradores globais aponta para
    * células do mapa antigo. Fica fora, dito no relatório, em vez de quebrar a validação. */
   if((base.residents??[]).length){
@@ -393,6 +415,46 @@ export function buildTestScene<W extends SceneWorkspace>(workspace:W,raw:unknown
   }
   if(commands.length)project=editScene(project,commands);
   else validateProject(project);
+  /* P138: o segundo mapa do recorte. Mesma receita (a função se chama de novo com o outro recorte,
+     então toda conferência de catálogo, limite e colisão vale igual) e uma passagem livre ligando
+     os dois, nas duas direções — é por ela que o jogador vai de um lado ao outro. */
+  let mapsReport:string[]=[mapId];
+  if(s.second){
+    const secondId=s.second.map.id??('cena-'+s.second.id);
+    if(secondId===mapId)throw Error(`O segundo mapa precisa de outro id: "${secondId}" já é o mapa da cena.`);
+    const sub=buildTestScene(workspace,{schemaVersion:1,id:s.second.id,map:{...s.second.map,id:secondId},
+      ...(s.second.buildings?{buildings:s.second.buildings}:{}),
+      ...(s.second.props?{props:s.second.props}:{}),
+      ...(s.second.objects?{objects:s.second.objects}:{}),
+      ...(s.second.people?{people:s.second.people}:{}),
+      ...(s.second.blocked?{blocked:s.second.blocked}:{}),
+      ...(s.second.light?{light:s.second.light}:{}),
+      ...(s.second.occ?{occ:s.second.occ}:{})});
+    const other=sub.workspace.project.scene;
+    const busy=(scene:Scene,x:number,y:number)=>
+      (scene.blocked??[]).some(b=>b.x===x&&b.y===y)||(scene.entities??[]).some(e=>e.x===x&&e.y===y)
+      ||(scene.packProps??[]).some(p=>p.x===x&&p.y===y);
+    const free=(scene:Scene)=>{
+      for(let y=1;y<scene.height-1;y++)for(let x=1;x<scene.width-1;x++)if(!busy(scene,x,y))return {x,y};
+      return null;
+    };
+    const main=project.scene;
+    const here=free(main),there=free(other);
+    if(!here||!there)
+      throw Error(`Não sobrou célula livre para a passagem entre "${mapId}" e "${secondId}": aumente o recorte ou tire algo de cima.`);
+    project={...project,
+      scene:{...main,links:[{id:'passagem-'+secondId,x:here.x,y:here.y,toScene:secondId,toX:there.x,toY:there.y}]},
+      maps:[{...other,links:[{id:'passagem-'+mapId,x:there.x,y:there.y,toScene:mapId,toX:here.x,toY:here.y}]}]};
+    validateProject(project);
+    changes.push(`segundo mapa ${secondId} (${other.width}×${other.height}) ligado a ${mapId} em (${here.x},${here.y}) ↔ (${there.x},${there.y})`);
+    for(const line of sub.report.changes)changes.push(`[${secondId}] ${line}`);
+    /* O que saiu do segundo recorte entra dito, menos a sobra dos mapas de origem, que já é a
+       mesma dos dois lados e só apareceria duas vezes. */
+    for(const line of sub.report.dropped)if(!/mapa\(s\) do projeto de origem/.test(line))dropped.push(`[${secondId}] ${line}`);
+    mapsReport=[mapId,secondId];
+  }
+  for(const c of checks)if(c.type==='map-advanced'&&!mapsReport.includes(c.map))
+    throw Error(`A conferência "${c.id}" pergunta pelo mapa "${c.map}", que não está na cena (mapas da cena: ${some(mapsReport)}).`);
   /* A partida de teste: o que mora no save. A casa vem como obra pronta; cada móvel entra pelas
    * regras do próprio jogo (actHouse) e a mochila nasce do newStore da economia do projeto. */
   let save:GameSave|undefined,saveReport:SceneBuildReport['save']=null;
@@ -443,7 +505,7 @@ export function buildTestScene<W extends SceneWorkspace>(workspace:W,raw:unknown
     missing.push('móveis dentro da casa, itens na mochila e dono da casa moram na partida (save), não no projeto: peça em save');
   return {workspace:{...workspace,project},...(save?{save}:{}),report:{
     id:s.id,
-    map:{id:mapId,width:w,height:h,ground:ground||'(vazio)',water:!!water},
+    map:{id:mapId,width:w,height:h,ground:ground||'(vazio)',water:!!water},maps:mapsReport,
     counts:{buildings:buildings.length,props:props.length,objects:objects.length,people:people.length,blocked:blocked.size,lightPoints:s.light?.points?.length??0},
     hour:s.env?.hour??null,climate:climate??null,changes,dropped,notes,missing,
     checks:checks.map(c=>({id:c.id,type:c.type})),save:saveReport
@@ -468,6 +530,9 @@ export type CheckFacts={
   people:{id:string;x:number;y:number;doing?:string|null}[];
   /** O que está na mochila do jogador agora (`null` quando a cena não mostrou a mochila). */
   bag?:Record<string,number>|null;
+  /** P138: cada mapa do recorte como a cena o deixou — turno do simulado dele, se é o mapa na tela
+   *  e quantas pessoas tem. `map-advanced` lê daqui; ausente quando a cena não mostrou os mapas. */
+  maps?:{id:string;active:boolean;tick:number|null;people:number}[];
 };
 /** A resposta de uma conferência: `ok` verdadeiro, falso, ou `null` quando a cena não deu para
  *  medir (com `why` dizendo o que faltou) — nunca inventa resposta. */
@@ -535,6 +600,15 @@ export function evaluateChecks(checks:SceneCheck[],facts:CheckFacts):SceneCheckR
         const expected='estar no jogo (fora da tela de título)';
         if(facts.atTitle===null)return {id:c.id,type:c.type,ok:null,expected,got:'?',why:'a cena não disse onde a tela estava'};
         return {id:c.id,type:c.type,ok:facts.atTitle===false,expected,got:facts.atTitle?'ainda na tela de título':'no jogo'};
+      }
+      case 'map-advanced':{
+        const expected=`o mapa "${c.map}" andar pelo menos ${c.min} turno(s) do simulado dele`;
+        if(!facts.maps)return {id:c.id,type:c.type,ok:null,expected,got:'?',why:'a cena não mostrou os mapas'};
+        const m=facts.maps.find(x=>x.id===c.map);
+        if(!m)return {id:c.id,type:c.type,ok:null,expected,got:'?',why:`a cena não mostrou o mapa "${c.map}"`};
+        if(m.tick===null)return {id:c.id,type:c.type,ok:null,expected,got:'?',why:`o mapa "${c.map}" ainda não tem simulado (ninguém entrou nele)`};
+        return {id:c.id,type:c.type,ok:m.tick>=c.min,expected,
+          got:`turno ${m.tick} do simulado dele${m.active?' (é o mapa na tela)':' (sem ninguém olhando)'}`};
       }
     }
   });
