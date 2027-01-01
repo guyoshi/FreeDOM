@@ -172,11 +172,13 @@ test('resíduo Unicode: todo pictograma do código tem kit ou classificação ex
   const {readFileSync,readdirSync}=await import('node:fs');
   const resolver=readFileSync(new URL('../packages/runtime-phaser/icon-resolver.ts',import.meta.url),'utf8');
   const kit=new Set([...resolver.split('KIT_BY_WEATHER')[0].matchAll(/'([^']+)':'[a-z-]+'/g)].map(m=>normalizeIconToken(m[1])));
-  // Símbolos tipográficos e de controle preservados (✓ ✕ ➜ ☆ ✎), busca só do
-  // editor (🔍) e natureza sem arte ainda (🌸 flor, 🍄 cogumelo: falta arte no
-  // catálogo do jogo, não desenho genérico inventado). Qualquer pictograma
-  // novo fora daqui precisa de kit/catálogo ou entrar nesta lista com motivo.
-  const classified=new Set(['✓','✕','➜','☆','✎','🔍','🌸','🍄']);
+  // Símbolos tipográficos e de controle preservados (✓ ✕ ➜ ☆ ✎) e natureza
+  // sem arte ainda (🌸 flor, 🍄 cogumelo: falta arte no catálogo do jogo, não
+  // desenho genérico inventado). A tela de eventos do editor desenha pelo
+  // mesmo resolvedor/kit (rótulos de opção e placeholder, que não aceitam
+  // nó, vão só com a palavra). Qualquer pictograma novo fora daqui precisa
+  // de kit/catálogo ou entrar nesta lista com motivo.
+  const classified=new Set(['✓','✕','➜','☆','✎','🌸','🍄']);
   const pictograph=/[\u{1F000}-\u{1FAFF}\u2600-\u27BF\u2B00-\u2BFF]/u;
   const found=new Map<string,string[]>();
   for(const dir of ['packages/core','packages/runtime-phaser','packages/studio'])

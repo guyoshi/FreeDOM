@@ -14,6 +14,8 @@ import {showOnMap} from './scene-view.ts';
 import {compileEventPackage,cameraTemplates} from '../core/event-templates.ts';
 import {requestEvent} from './sim-view.ts';
 import {h,button,select,iconButton} from './dom.ts';
+import {icon} from './icons.ts';
+import {iconNode} from '../runtime-phaser/icon-resolver.ts';
 import {playEvent,eventRunning,resetEventState} from './preview.ts';
 import {extensions} from '../runtime-phaser/extensions.ts';
 import {routeSteps} from '../core/event-movement.ts';
@@ -33,7 +35,7 @@ export function stepsEditor(app:App,eventId:string):Node[]{
     const value=step[name];
     let control:Node;
     const spec=(actionCatalogue().find(a=>a.id===step.action)?.schema as {properties?:Record<string,{type?:string;enum?:string[]}>}).properties?.[name];
-    const options:Record<string,string>={character:'personagem',object:'objeto',exclamation:'❗ surpresa',question:'❓ dúvida',dots:'💬 pensando',heart:'❤️ amor',music:'🎵 música',angry:'💢 raiva',sweat:'💧 sem graça',sleep:'💤 sono',idea:'💡 ideia',happy:'😊 feliz',sad:'😢 triste',shake:'tremer',bounce:'pulinhos',spin:'girar',pulse:'pulsar',fall:'cair',march:'marchar no lugar',center:'centro',top:'em cima',bottom:'embaixo',left:'esquerda',right:'direita',add:'somar',subtract:'subtrair',multiply:'multiplicar',divide:'dividir',remainder:'resto',min:'o menor',max:'o maior',done:'concluída',failed:'falhou',default:'padrão',fixed:'parado',look:'olha o jogador',wander:'anda ao acaso',patrol:'patrulha',follow:'segue o jogador',flee:'foge do jogador'};
+    const options:Record<string,string>={character:'personagem',object:'objeto',exclamation:'surpresa',question:'dúvida',dots:'pensando',heart:'amor',music:'música',angry:'raiva',sweat:'sem graça',sleep:'sono',idea:'ideia',happy:'feliz',sad:'triste',shake:'tremer',bounce:'pulinhos',spin:'girar',pulse:'pulsar',fall:'cair',march:'marchar no lugar',center:'centro',top:'em cima',bottom:'embaixo',left:'esquerda',right:'direita',add:'somar',subtract:'subtrair',multiply:'multiplicar',divide:'dividir',remainder:'resto',min:'o menor',max:'o maior',done:'concluída',failed:'falhou',default:'padrão',fixed:'parado',look:'olha o jogador',wander:'anda ao acaso',patrol:'patrulha',follow:'segue o jogador',flee:'foge do jogador'};
     const everyone=[...new Set([...entityIds,...[history.current.project.scene,...history.current.project.maps??[]].flatMap(m=>(m.objects??[]).map(o=>o.id)),...library.flatMap(r=>r.steps.filter(s=>s.action==='scene.create').map(s=>String(s.newId)))])];
     if(name==='effectId')control=select([...builtinEffects.map(e=>[e.id,(e.kind==='screen'?'Tela: ':'Ação: ')+e.name] as const),...library.filter(r=>r.id!==eventId&&!builtinEffects.some(e=>e.id===r.id)).map(r=>[r.id,'Do projeto: '+r.id] as const)],String(value??''),set);
     else if(name==='targetId'&&step.action==='effect.run')control=select([['','quem acionou o evento'],...everyone.map(i=>[i,i] as const)],String(value??''),v=>set(v||undefined));
@@ -159,12 +161,14 @@ const holderName=(kind:HolderKind,id:string)=>{
 const useText=(u:EventUse)=>u.kind==='region'?'Ao entrar na área':u.kind==='entity'&&u.trigger==='interact'?'Ao falar com '+holderName(u.kind,u.id):triggerWords[u.trigger]+': '+holderName(u.kind,u.id);
 const quote=(v:unknown)=>{const t=String(v??'');return '“'+(t.length>70?t.slice(0,70)+'…':t)+'”';};
 /** One readable line per step. */
-function summary(step:DraftStep):string{
+function summary(step:DraftStep):Node{
   const who=String(step.speaker??'');
-  if(step.action==='dialogue.show')return `💬 ${who} diz: ${quote(step.text)}`;
-  if(step.action==='dialogue.choose')return `❓ ${who} pergunta: ${quote(step.text)}`;
+  /* The mark is the shared icon drawing, never the raw emoji; the quoted
+     speech itself is the author's words and stays untouched. */
+  if(step.action==='dialogue.show')return h('span',{},iconNode('💬',{size:16}),` ${who} diz: ${quote(step.text)}`);
+  if(step.action==='dialogue.choose')return h('span',{},iconNode('❓',{size:16}),` ${who} pergunta: ${quote(step.text)}`);
   const main=['text','title','effectId','item','recipeId','key','sceneId','entityId','targetId','soundId','weather','durationMs'].map(k=>step[k]).find(v=>v!==undefined&&v!=='');
-  return (names[step.action]??step.action)+(main===undefined?'':': '+String(main).slice(0,70));
+  return h('span',{},(names[step.action]??step.action)+(main===undefined?'':': '+String(main).slice(0,70)));
 }
 /** The name shown in the list: who it belongs to, or what it says. */
 function titleOf(recipe:DraftRecipe):string{
@@ -185,18 +189,18 @@ export function eventsView(app:App):Node[]{
   // ---- Left: the events of this map, grouped by what fires them ----
   const usedAnywhere=(id:string)=>all.some(m=>m.startEffectsId===id||eventUses(m,id).length>0);
   const called=(id:string)=>usages(library,id).some(x=>x!==id);
-  type Row={id:string;title:string;hint:string;icon:string;area?:string};
+  type Row={id:string;title:string;hint:string;icon:()=>Node;area?:string};
   const groups:[Filter,string,Row[]][]=[['entity','Personagens',[]],['object','Objetos',[]],['region','Áreas',[]],['auto','Ao entrar no mapa',[]],['auto','Chamados por outros eventos',[]],['loose','Soltos',[]]];
   for(const r of library){
-    const uses=eventUses(map,r.id),row=(hint:string,icon:string):Row=>({id:r.id,title:titleOf(r),hint,icon});
-    for(const [i,kind,icon] of [[0,'entity','💬'],[1,'object','◆'],[2,'region','▦']] as const){
-      const use=uses.find(u=>u.kind===kind);if(use)groups[i][2].push(row(useText(use),icon));
+    const uses=eventUses(map,r.id),row=(hint:string,icon:()=>Node):Row=>({id:r.id,title:titleOf(r),hint,icon});
+    for(const [i,kind,mark] of [[0,'entity',()=>icon('dialogue',18)],[1,'object',()=>icon('object',18)],[2,'region',()=>icon('region',18)]] as const){
+      const use=uses.find(u=>u.kind===kind);if(use)groups[i][2].push(row(useText(use),mark));
     }
-    if(map.startEffectsId===r.id)groups[3][2].push(row('Efeito inicial do mapa','⛅'));
-    else if(!uses.length&&called(r.id))groups[4][2].push(row('Chamado por '+usages(library,r.id).join(', '),'↪'));
-    else if(!usedAnywhere(r.id)&&!called(r.id))groups[5][2].push(row('Nada chama este evento','○'));
+    if(map.startEffectsId===r.id)groups[3][2].push(row('Efeito inicial do mapa',()=>iconNode('⛅',{size:18})));
+    else if(!uses.length&&called(r.id))groups[4][2].push(row('Chamado por '+usages(library,r.id).join(', '),()=>icon('link',18)));
+    else if(!usedAnywhere(r.id)&&!called(r.id))groups[5][2].push(row('Nada chama este evento',()=>icon('blank',18)));
   }
-  for(const region of map.regions??[])if(!region.eventId)groups[2][2].push({id:'',area:region.id,title:region.id,hint:'Área sem evento',icon:'⚠'});
+  for(const region of map.regions??[])if(!region.eventId)groups[2][2].push({id:'',area:region.id,title:region.id,hint:'Área sem evento',icon:()=>iconNode('⚠',{size:18})});
   const list=h('div',{className:'ev-list'});
   const fill=()=>{
     const q=search.toLowerCase();
@@ -206,7 +210,7 @@ export function eventsView(app:App):Node[]{
       return [h('h3',{},label+' · '+found.length),...found.map(row=>{
         const on=row.area?area===row.area:!area&&current===row.id;
         return h('button',{type:'button',className:'ev-row'+(on?' on':''),onclick:()=>{if(row.area){area=row.area;openStep=-1;app.render();}else choose(row.id);}},
-          h('span',{className:'ev-icon'},row.icon),h('span',{},h('strong',{},row.title),h('small',{},row.hint)));
+          h('span',{className:'ev-icon'},row.icon()),h('span',{},h('strong',{},row.title),h('small',{},row.hint)));
       })];
     }));
     if(!list.childElementCount)list.append(h('p',{className:'muted'},'Nenhum evento aqui.'));
@@ -219,7 +223,7 @@ export function eventsView(app:App):Node[]{
   const models=templates(entityIds.find(i=>i!=='player')??'player');
   const left=h('div',{className:'panel ev-left'},
     h('label',{},'Mapa',select(all.map(m=>[m.id,m.id] as const),map.id,v=>{openMap(v);area='';app.render();})),
-    h('input',{placeholder:'🔍 Procurar por nome, fala ou item…',value:search,ariaLabel:'Procurar evento',oninput:e=>{search=(e.target as HTMLInputElement).value;fill();}}),
+    h('input',{placeholder:'Procurar por nome, fala ou item…',value:search,ariaLabel:'Procurar evento',oninput:e=>{search=(e.target as HTMLInputElement).value;fill();}}),
     h('div',{className:'row ev-chips'},...filters.map(([id,label])=>h('button',{type:'button',className:'chip'+(filter===id?' on':''),onclick:()=>{filter=id;app.render();}},label))),
     list,
     h('div',{className:'ev-new'},select([['0','Vazio'],...models.map(([label],i)=>[String(i+1),label] as const)],String(model),v=>{model=Number(v);}),
@@ -254,7 +258,7 @@ export function eventsView(app:App):Node[]{
       conditions.length?null:h('p',{className:'muted'},'Sempre. Condições valem para eventos ligados a um personagem ou objeto.'));
     const forms=stepsEditor(app,current);
     const steps=recipe.steps.map((s,i)=>h('div',{className:'ev-step'},
-      h('button',{type:'button',className:'ev-line',onclick:()=>{openStep=openStep===i?-1:i;app.render();}},h('b',{},String(i+1)),h('span',{},summary(s)),h('i',{},openStep===i?'▴':'✎')),
+      h('button',{type:'button',className:'ev-line',onclick:()=>{openStep=openStep===i?-1:i;app.render();}},h('b',{},String(i+1)),summary(s),h('i',{},openStep===i?'▴':'✎')),
       openStep===i?forms[i]:null));
     const quickAdd:[string,string][]=[['+ Fala','dialogue.show'],['+ Escolha','dialogue.choose'],['+ Item','item.give'],['+ Efeito','effect.run']];
     const results=h('div',{});
@@ -272,11 +276,11 @@ export function eventsView(app:App):Node[]{
       h('div',{className:'ev-head'},
         h('div',{},h('h2',{},titleOf(recipe)),h('input',{className:'ev-id',value:recipe.id,ariaLabel:'Nome interno do evento',onchange:e=>{const to=(e.target as HTMLInputElement).value.trim();const from=current;current=to;if(!app.commit(d=>{renameRecipe(d.recipes,from,to);for(const m of maps(d.project)){if(m.startEffectsId===from)m.startEffectsId=to;for(const holder of holdersOf(m)){if(holder.eventId===from)holder.eventId=to;if('pages'in holder)for(const page of holder.pages??[])if(page.eventId===from)page.eventId=to;}}})){current=from;app.render();}}})),
         h('div',{className:'row'},
-          button('▶ Testar',async()=>{
+          iconButton('play','Testar',async()=>{
             if(eventRunning())return;log.length=0;
             const show=(l:string)=>{log.push(l);logList.append(h('li',{},l));};logList.replaceChildren();
             try{await playEvent(current,library,entityIds,show);}catch(e){show(e instanceof Error?e.message:String(e));}
-          },{className:'go',disabled:!!error}),
+          },{className:'go',disabled:!!error},true),
           button('Ver no jogo',()=>{requestEvent(current);app.go('play');},{disabled:!!error}),
           button('Duplicar',()=>add(structuredClone(recipe.steps))),
           button('Excluir',()=>{try{const user=all.flatMap(m=>[...eventUses(m,recipe.id).map(u=>u.id),...m.startEffectsId===recipe.id?['início do mapa '+m.id]:[]]);if(user.length)throw Error(`"${recipe.id}" é usado no mapa por: ${user.join(', ')}. Desligue primeiro.`);const next=removeRecipe(history.current.recipes,recipe.id);app.commit(d=>{d.recipes=next;});}catch(e){app.message(e);}}))),
@@ -289,7 +293,7 @@ export function eventsView(app:App):Node[]{
   const canvas=h('canvas',{className:'ev-map'});
   const paint=()=>drawScene(canvas,history.current.project,map,{names:false});
   app.repaint=paint;paint();
-  const marker=(x:number,y:number,label:string,on:boolean,go:()=>void)=>{const pin=h('button',{type:'button',className:'ev-marker'+(on?' on':''),title:label,ariaLabel:label,onclick:go},'💬');pin.style.left=x/map.width*100+'%';pin.style.top=y/map.height*100+'%';return pin;};
+  const marker=(x:number,y:number,label:string,on:boolean,go:()=>void)=>{const pin=h('button',{type:'button',className:'ev-marker'+(on?' on':''),title:label,ariaLabel:label,onclick:go},icon('dialogue',18));pin.style.left=x/map.width*100+'%';pin.style.top=y/map.height*100+'%';return pin;};
   const markers=library.flatMap(r=>eventUses(map,r.id).flatMap(u=>{
     const found=holders(map).find(x=>x.holder.id===u.id)!.holder as unknown as {x:number;y:number;width?:number;height?:number};
     return [marker(found.x+(found.width??1)/2,found.y+(found.height??1)/2,useText(u),!area&&r.id===current,()=>choose(r.id))];

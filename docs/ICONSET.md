@@ -2,7 +2,9 @@
 
 Um resolvedor só para toda superfície do jogador: HUD, balões, diálogo,
 notificações, Jornada/coleção, histórico do sino, mapa, casa, construir e
-coleta. A arte colorida é do jogo e fica na mídia do jogo; o motor só valida,
+coleta. A tela de eventos do editor usa o mesmo desenho (resumo do passo,
+lista e marcador no mapa); rótulo de opção e placeholder, que não aceitam
+nó, mostram só a palavra, com o token interno intacto. A arte colorida é do jogo e fica na mídia do jogo; o motor só valida,
 resolve e apresenta. Sem catálogo, o jogo continua exatamente como antes:
 figuras embutidas (`daily.emotes`) e o kit monocromático da engine respondem.
 
