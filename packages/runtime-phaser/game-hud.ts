@@ -322,7 +322,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(!o.tool&&!o.glyph){const b=button('gh-pill yellow'+glow,o.label,()=>guard(o.run),o.label);b.disabled=host.paused();return b;}
     const hint=o.count?`${o.label} (${o.count})`:o.label;
     const b=button('gh-tool'+glow,hint,()=>guard(o.run),o.tool?itemArt(o.tool):icon(o.glyph!,28,o.glyph==='water'?'#2470a0':o.glyph==='remove-plant'?'#c0392b':'var(--gk-ink)'),
-      ...(o.count?[span('gh-badge',String(o.count))]:[]),...(o.loop?[span('gh-badge loop','↻')]:[]));
+      ...(o.count?[span('gh-badge',String(o.count))]:[]),...(o.loop?[span('gh-badge loop',iconNode('↻',{size:16,label:'Repete'}))]:[]));
     b.removeAttribute('title');b.dataset.hint=hint;b.disabled=host.paused();return b;
   };
   /** The choices sit against what was marked: below it, or above when there is no room. */
@@ -1026,9 +1026,11 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const pickTask=(who:string,id:number)=>{taskPick=id;host.tasks?.show(who,id||undefined);drawn='';render();};
   /** One task as a round (being done) or a square (waiting) with its picture. */
   const taskSlot=(who:string,t:HudTask,first:boolean,active:boolean)=>{
-    const why=first&&t.stuck?STUCK[t.stuck]:undefined,mark=why?.[0]??(t.resting&&first?'⏸':t.left===undefined?'↻':t.left>1?String(t.left):'');
-    const b=button('gh-task'+(first?' now':'')+(why?' stuck':'')+(taskPick===t.id&&active?' picked':''),t.name+(t.left&&t.left>1?` (${t.left})`:'')+(why?': '+why[1]:''),()=>{},
-      span('gh-task-art',t.item?itemArt(t.item):icon(t.glyph??'check',26,'var(--gk-good-dark)')),...(mark?[span('gh-badge',why?iconNode(mark,{size:16,label:why[1]}):mark)]:[]));
+    const why=first&&t.stuck?STUCK[t.stuck]:undefined,
+      mark=why??(t.resting&&first?['⏸','Em pausa'] as const:t.left===undefined?['↻','Repete'] as const:undefined),
+      count=!mark&&t.left&&t.left>1?String(t.left):'';
+    const b=button('gh-task'+(first?' now':'')+(why?' stuck':'')+(taskPick===t.id&&active?' picked':''),t.name+(t.left&&t.left>1?` (${t.left})`:'')+(mark?': '+mark[1]:''),()=>{},
+      span('gh-task-art',t.item?itemArt(t.item):icon(t.glyph??'check',26,'var(--gk-good-dark)')),...(mark||count?[span('gh-badge',mark?iconNode(mark[0],{size:16,label:mark[1]}):count)]:[]));
     b.dataset.task=String(t.id);if(first)b.style.setProperty('--p',String(t.progress));
     if(!active){b.disabled=true;return b;}
     // Enter or a controller; the pointer is followed below, since the card may be rebuilt under it.

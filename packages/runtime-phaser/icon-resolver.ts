@@ -30,7 +30,10 @@ const KIT_BY_TOKEN:Record<string,KitName>={
   '🌡':'thermometer','🥵':'thermometer','🧺':'basket','✨':'star','👋':'chat','😊':'happy','😄':'great',
   '😢':'sad','😌':'happy','😳':'meh','😲':'great','💢':'alert','💥':'bolt','💧':'water',
   '🍾':'bottle','🎣':'fish','🐟':'fish','🍳':'pot','🪵':'wood','🪨':'rock','🏆':'trophy',
-  '🗑':'trash','🚧':'alert','🍴':'pot','🧂':'pot','⚙':'gear','🥰':'happy'};
+  '🗑':'trash','🚧':'alert','🍴':'pot','🧂':'pot','⚙':'gear','🥰':'happy',
+  /* Controls written as text symbols, not pictographs: the kit already draws
+     them, so they resolve like any other token instead of staying raw text. */
+  '⏸':'pause','▶':'play','↻':'sync'};
 const KIT_BY_WEATHER:Record<SkyIconState,KitName>={
   clearDay:'sun',clearNight:'moon',fullMoon:'full-moon',cloudy:'cloud',cloudyNight:'cloud-moon',
   rain:'rain',storm:'bolt',heat:'thermometer',meteors:'meteor',rainbow:'rainbow',mist:'mist',

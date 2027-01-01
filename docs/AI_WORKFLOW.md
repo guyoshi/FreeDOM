@@ -8,8 +8,13 @@ Sem API paga para operação determinística, sem dependência nova, sem editor 
 
 1. Leia `AGENTS.md` (regras) e rode `node tools/freedom.ts context <domínio> --json`.
 2. Abra só símbolo/trecho com `code read`, impacto com `code impact`, dado com `query`.
-3. Altere dado com `edit --dry-run`, código com edição cirúrgica; valide `test affected`.
-4. Para jogar/inspecionar, `doctor`, `agent start`, `agent inspect --section ...`, `agent stop`.
+3. Altere dado com `edit <coleção> <id> --set campo=valor --dry-run`, confira o diff e só então
+   `--apply`; vários de uma vez com `edit batch --ops operacoes.json` (tudo-ou-nada, um undo só) e
+   valor que vem do perfil com `edit progression <caminho> --set campo=valor` (lote só de perfil
+   com `edit progression batch --ops`; lote misto base+perfil é recusado). Nunca despeje o JSON
+   inteiro no contexto. Código com edição cirúrgica; valide `test affected`.
+4. Para jogar/inspecionar, `doctor`, `agent start`, `agent inspect --entity <id>` para uma entidade
+   (ou `--section ...` para uma seção), `agent stop` conferindo que não sobra processo.
 5. Suíte completa + build só em integração/publicação, ou quando o impacto pedir.
 
 ## Estado por fase (01/01/2027)
@@ -52,7 +57,8 @@ não resultado, até repetir as tarefas com o mesmo modelo antes/depois.
 
 ## Próxima ação
 
-Rodar no PC do criador, depois do pull, nesta ordem e guardar a saída JSON de cada um:
+Rodar no PC do criador, depois do pull, nesta ordem e guardar a saída JSON de cada um em arquivo
+com a data no nome, sem sobrescrever medição anterior (o `benchmark` ainda não tem `--out`):
 
 1. `node tools/freedom.ts doctor --project Projects/<id>/<jogo>.freedom.json --json`
 2. `node tools/freedom.ts benchmark --project Projects/<id>/<jogo>.freedom.json --repeat 5 --json`

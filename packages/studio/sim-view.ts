@@ -2899,6 +2899,6 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
       return {ticks:done,hash:testHash()};
     },
   }:undefined});
-  return [h('div',{className:'stage play-stage'},bar,viewport,h('p',{className:'muted'},'Usa os controles definidos em Sistemas; duas direções juntas andam na diagonal, Esc pausa. Toque e clique para andar: no ▶ Play.'),menu),h('div',{className:'panel debug'},h('h3',{},'Debug'),info,logList)];
+  return [h('div',{className:'stage play-stage'},bar,viewport,h('p',{className:'muted'},'Usa os controles definidos em Sistemas; duas direções juntas andam na diagonal, Esc pausa. Toque e clique para andar: no botão Play.'),menu),h('div',{className:'panel debug'},h('h3',{},'Debug'),info,logList)];
 }
 

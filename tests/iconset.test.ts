@@ -179,7 +179,9 @@ test('resíduo Unicode: todo pictograma do código tem kit ou classificação ex
   // nó, vão só com a palavra). Qualquer pictograma novo fora daqui precisa
   // de kit/catálogo ou entrar nesta lista com motivo.
   const classified=new Set(['✓','✕','➜','☆','✎','🌸','🍄']);
-  const pictograph=/[\u{1F000}-\u{1FAFF}\u2600-\u27BF\u2B00-\u2BFF]/u;
+  // ⏸ ▶ ↻ are not pictographs, but they are controls the kit already draws
+  // (pause/play/sync): raw in a badge or button they were the same residue.
+  const pictograph=/[\u{1F000}-\u{1FAFF}\u2600-\u27BF\u2B00-\u2BFF\u23F8\u25B6\u21BB]/u;
   const found=new Map<string,string[]>();
   // Recursive, and CSS/HTML too: a pictogram in a stylesheet or a subfolder
   // is still on the player's screen (the shop mark escaped a narrower scan).

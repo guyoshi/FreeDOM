@@ -38,6 +38,7 @@ import type {AudioEntry} from '../core/library.ts';
 import {LAYER} from './layers.ts';
 import {buses} from '../core/effects.ts';
 import {loadAudioPrefs,saveAudioPrefs} from '../core/audio-prefs.ts';
+import {iconNode} from './icon-resolver.ts';
 import {displayOf,uiScale} from '../core/display.ts';
 import {loadingScreen} from './loading.ts';
 import {characterIds} from '../core/model.ts';
@@ -675,7 +676,8 @@ if(mobileEnabled(doc.project)&&(matchMedia('(pointer:coarse)').matches||new URLS
 // A visible pause button, for mouse and touch.
 const pauseScreen=ui.screens.find(s=>s.kind==='menu'&&s.openWith==='menu');
 if(pauseScreen){
-  const b=document.createElement('button');b.type='button';b.id='open-menu';b.textContent='⏸ '+pauseScreen.name;
+  const b=document.createElement('button');b.type='button';b.id='open-menu';
+  b.append(iconNode('⏸',{size:16}),' '+pauseScreen.name);
   b.onclick=()=>{b.blur();scene.openMenu(pauseScreen.id);};document.getElementById('save')!.before(b);
 }
 const busy=()=>loading.done&&!!scene.scene&&scene.scene.isActive()&&!scene.moving&&!byId('dialogue').open;
