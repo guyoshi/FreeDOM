@@ -1,0 +1,194 @@
+# FreeDOM AI-First — auditoria e roadmap consolidado
+
+Origem: missão do criador ("motor com mais funções", 01/01/2027), que pede auditoria, classificação
+e roadmap antes de programar. Base: ficha **P110** e o plano de 31/12 (fases 0 a 7), `docs/AGENT.md`,
+`docs/ROADMAP.md`. Este documento é o retrato do que **existe de verdade** e do que **falta**, por
+lote. Junto com `ROADMAP.md` (sequência de desenvolvimento) e `PENDENCIAS.md` (no jogo), conta a
+mesma história — sem duplicar o texto dos outros.
+
+Regra de leitura: **existe** = código + teste no motor; **parcial** = funciona em parte ou só em
+documento/protótipo; **criar** = não há nada; **decisão** = depende do criador.
+
+## 1. Linha de base medida (01/01/2027, v0.8.0)
+
+| Área | Números | Fonte real |
+|---|---|---|
+| `packages/core` | 133 arquivos · 17 278 linhas · 1 481 exports | contagem de linhas de 01/01 |
+| `packages/runtime-phaser` | 68 arquivos · 8 279 linhas | idem |
+| `packages/studio` | 60 arquivos · 11 277 linhas | idem |
+| `tools` | 32 arquivos · 2 964 linhas | idem |
+| `tests` | 151 arquivos · 10 580 linhas | idem |
+| `docs` | 43 documentos `.md` | pasta `docs/` |
+| Catálogo de ações de evento | 77 ações | `npm run catalogue` |
+| Catálogo de módulos | 20 módulos (dependência/perfil, não capacidade) | `npm run modules` |
+| Skills para IA | 35 pastas em `.agents/skills` (Phaser, motor, sprites, efeitos, módulos) | pasta |
+| Maior arquivo | `packages/core/game.ts` · 5 069 linhas | contagem de linhas de 01/01 |
+| Índice de contexto da CLI | 494 arquivos (inclui `docs/` e skills) · índice quente em 160 ms | `docs/AI_WORKFLOW.md` |
+
+A contagem da tabela é do código (packages + tools + tests = 447 arquivos, 50 425 linhas). O índice
+de contexto da CLI varre um conjunto maior, porque também lê `docs/` e `.agents/skills`.
+
+Ambiente: Phaser 4.3.0, Zod 4.6.7, TypeScript 5.8.3, Vite 6.4.6, Node ≥ 24. Nenhuma dependência
+nova nesta auditoria.
+
+## 2. Inventário do que o motor já tem
+
+| Área | Estado | Onde |
+|---|---|---|
+| Relógio, ciclo de execução, turno | existe | `core/simulation.ts`, `core/game.ts`, `core/daily.ts`, `runtime-phaser/day-clock.ts` |
+| Estado e persistência | existe | `core/world.ts`, `core/storage.ts`, `core/placements.ts`, `studio/save-store.ts`, `docs/SAVE.md` |
+| Entrada | existe | `core/input.ts`, `core/key-bindings.ts`, `runtime-phaser/input.ts` |
+| Movimento, colisão, caminho | existe | `core/movement.ts`, `core/collision.ts`, `core/pathfinding.ts`, `core/behavior.ts` |
+| Eventos, condições, diálogo | existe | `core/events.ts` (77 ações), `core/conditions.ts`, `core/dialogues.ts`, `core/dialogue-catalog.ts` |
+| Registradores e validação | existe | `core/model.ts` (Zod), `core/rules.ts`, `tools/validate.ts`, `docs/VALIDATION.md` |
+| RNG e resumo de estado | existe | `core/random.ts`, `core/rng.ts`, `core/digest.ts` |
+| Módulos e perfil | parcial | `core/modules.ts` (catálogo), `core/authoring.ts` (seleção no workspace), `docs/MODULES.md` |
+| Autoria por comando | existe | `tools/author.ts`, `tools/scene-edit.ts`, `tools/effects.ts`, `docs/AUTHORING.md` |
+| Studio visual | parcial | `packages/studio/` (60 arquivos), `docs/STUDIO.md` |
+| Efeitos, luz, clima, áudio | existe | `core/effects.ts`, `core/lighting.ts`, `core/weather.ts`, `runtime-phaser/audio-mixer.ts`, `docs/EFFECTS.md` |
+| Sprites e animações | existe | `core/sprite-animation.ts`, `tools/sprites/pipeline.py`, `core/sprite-check.ts`, `docs/SPRITE_STUDIO.md` |
+| Agente (abrir, jogar, medir) | existe | `tools/freedom.ts`, `tools/agent/*`, `docs/AGENT.md` |
+| Simulação sem tela | parcial | `tools/simulate.ts`, `tools/stress-sim.ts`, `game.ts --deterministic` |
+| Desempenho | parcial | `core/perf.ts`, `tools/benchmark-core.ts`, `agent perf`, `docs/PERFORMANCE.md` |
+| Catálogo de capacidades | criar | — (só ações e módulos) |
+| Prefabs/componentes | parcial | `core/characters.ts`, `core/behavior-schema.ts`, `core/starter-kit.ts` |
+| Templates de gênero | criar | — (só `examples/demo`, fixture) |
+| Balanceamento | criar | — (`stress-sim` mede CPU, não economia) |
+| Exportar jogo independente | criar | — (`npm run build` é da engine) |
+| Contexto para IA (índice, código, query, edit, testes) | existe | `tools/agent/knowledge.ts`, `npm run freedom -- context/code/query/edit/test`, `docs/AI_WORKFLOW.md` |
+
+## 3. Classificação das propostas da missão
+
+Estados: **existe** · **parcial** · **ampliar** · **criar** · **não se aplica** · **decisão**.
+
+| § | Proposta | Estado | Por quê / onde | Próximo passo |
+|---|---|---|---|---|
+| 2 | Preservar Phaser 4; sem migração automática | não se aplica | É regra de trabalho, já cumprida: Phaser 4.3.0 | — |
+| 4 | Núcleo compacto (relógio, estado, entrada, eventos, validação, recursos) | parcial | Tudo isso existe; falha a **fronteira**: `core/game.ts` tem 5 069 linhas e o core importa quase todos os módulos | Medir acoplamento com `context impact` e separar por responsabilidade em passos testados; **sem refatoração massiva** |
+| 5 | Biblioteca de capacidades por domínio, com ID/API/schema/exemplo/estado | criar (peças: parcial) | Existem ações (77), gatilhos, módulos (20, de dependência) e 133 arquivos de core; **não** existe catálogo de capacidades nem busca por intenção | Catálogo gerado do código + catálogo escrito por domínio; `context` já dá a base |
+| 6 | Gerenciador real de módulos (ativar, resolver dependência, excluir do build) | parcial | `authoring.ts` guarda a **seleção**; `MODULES.md` diz que não controla tree-shaking nem início do runtime | Ativação efetiva: o jogo só inicializa o que usa |
+| 7 | Prefabs e componentes universais | parcial | Modelos de personagem (`characters.ts`), comportamento por dados (`behavior-schema.ts`), `starter-kit.ts`, `placements.ts` | Prefab genérico com variante e override, editável por dado e por interface |
+| 8 | Ferramentas de autoria completas | parcial | Studio tem cenário, elenco, personagens, sprites, eventos, efeitos, sistema e UI; **faltam** timeline de cutscene, animação/estado, interface responsiva, economia, missões, localização | Consolidar o que existe antes de tela nova; cada operação do Studio com equivalente na CLI |
+| 9 | Pipeline de criação por prompt (17 passos) | criar (peças: parcial) | Há `author create`, `freedom agent`, benchmark; **não** há especificação de jogo, escolha de módulos nem protótipo automático | Especificação de jogo em JSON + roteiro de protótipo, partindo dos templates do §10 |
+| 10 | Templates de gêneros jogáveis | criar | Só `examples/demo` (duas pessoas no mapa) | Um gênero por vez, com teste e doc; declarar suporte só com template jogável |
+| 11 | Direção artística e catálogo de assets | parcial | `tools/sprites/pipeline.py`, `sprite-check.ts`, `docs/SPRITE_STUDIO.md`, `docs/ASSETS.md` no jogo | Manifesto de identidade visual por jogo; detectar asset duplicado, não usado e referência quebrada |
+| 12 | Memória e contexto inteligente | **entregue** (outra sessão, 01/01) | `tools/agent/knowledge.ts` + CLI `freedom`: índice incremental por hash, `context <domínio>`, `code read/references/impact/outline`, `query` nas coleções do projeto, `edit --dry-run`, `test affected` (`docs/AI_WORKFLOW.md`) | Falta: memória estruturada por projeto (visão, decisões, estado), consulta por intenção e busca por texto livre nos dados |
+| 13 | Orquestração por especialidades | criar | Nada persistente; `.agents/skills` cobre parte do "como fazer" | Fluxos em documento/skill, **uma IA em etapas**; delegação paralela só se o criador autorizar |
+| 14 | Simulação determinística sem tela | parcial | RNG semeado, `digest`, `--deterministic` + `step` + `replay`; `simulate.ts` e `stress-sim.ts` rodam no Node. **Fora da semente**: clima, relâmpago, eventos, título | Simular o jogo inteiro no Node (sem navegador), com registro de ações e hash |
+| 15 | Simulador de balanceamento | criar | `stress-sim.ts` mede custo de CPU, não economia | Agentes sintéticos e métricas (tempo até desbloqueio, fluxo de moedas, gargalo); o jogo da ilha é o projeto de validação |
+| 16 | Testes, playtesting e autocorreção | parcial (avançado) | Fases 1–4 do agente prontas; cenários no repositório do jogo (fase 5) | Seções de inspeção de jogo (inventário, tarefas, economia), cenários em lote e comparação de estados |
+| 17 | Recursos e desempenho | parcial | `perf.ts`, `benchmark-core.ts`, `agent perf`, `particle-budget.ts`, `ground-lod.ts`, `docs/PERFORMANCE.md` | Medir tamanho de build por módulo; ativação seletiva (depende do §6) |
+| 18 | Integração com qualquer IA | parcial | CLI `freedom` com `--json`, catálogo, 35 skills | Guia curto de entrada (`llms.txt`) reusando a CLI; MCP **só** depois de a CLI estar fechada |
+| 19 | Publicação e independência | criar | `npm run build` gera a engine; não há export de jogo com os módulos usados | Exportar jogo (web primeiro) com assets, módulos e instruções; **decisão** do criador sobre formatos e plataformas |
+| 20 | Benchmarks competitivos contínuos | parcial | `tools/benchmark-core.ts` + CI medem a fixture | Roteiro de tarefas de criação com métricas (tempo até protótipo, código novo, reuso, erros, build); **decisão** do criador sobre medir tokens e custo |
+
+## 4. Roadmap consolidado por lote (com gate mensurável)
+
+Cada item só está **feito** quando o gate é observável. Números de linha e de arquivo saem de
+contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --json`; tempos, de
+`npm run freedom` na própria máquina.
+
+### Lote A — Fundação AI-First
+
+| # | Item | Estado | Gate mensurável |
+|---|---|---|---|
+| A1 | Auditoria e classificação | **feito** 01/01 | Este documento com números medidos e fonte por linha |
+| A2 | Mapa do código, símbolo, referências, impacto e consulta de dados | **feito** (outra sessão, 01/01) | Índice de 494 arquivos, quente em 160 ms, 0 reparsados (`docs/AI_WORKFLOW.md`); `code`/`query` com `tests/agent-knowledge.test.ts` |
+| A3 | Índice incremental (cache) do mapa | **feito** (outra sessão, 01/01) | Cache por hash em `.local/`, medido no `docs/AI_WORKFLOW.md` |
+| A4 | Memória estruturada por projeto | a fazer | Um arquivo por projeto (visão, decisões, estado, próximo passo) lido num comando; nada duplicado de `PENDENCIAS.md`/planejamento |
+| A5 | Fechar a fase 5 do agente | parcial | Cenários de mercado, construção/interiores e eventos passando no jogo de verdade |
+| A6 | Guia curto de entrada (`llms.txt`) | parcial (outra sessão: "Entrada curta" no `AI_WORKFLOW.md`, `.clineignore`, `.clinerules`) | Um agente externo, só com o guia, abre projeto, consulta capacidade, testa e gera build |
+
+### Lote B — Arquitetura modular
+
+| # | Item | Estado | Gate mensurável |
+|---|---|---|---|
+| B1 | Catálogo de capacidades por domínio e por intenção | a fazer | Consulta por intenção devolve módulo, estado real, parâmetros e exemplo; nenhuma capacidade declarada sem teste |
+| B2 | Ativação efetiva de módulos (só o que o jogo usa) | a fazer | Build de um projeto sem um módulo opcional fica menor e o módulo não é inicializado |
+| B3 | Prefabs, variantes e overrides | a fazer | Um template usa prefab sem duplicar código; override individual coberto por teste |
+| B4 | Núcleo compacto: separar `core/game.ts` por responsabilidade | a fazer | `game.ts` menor em passos pequenos, suíte verde em cada passo, sem mudar comportamento |
+
+### Lote C — Produção por IA
+
+| # | Item | Estado | Gate mensurável |
+|---|---|---|---|
+| C1 | Templates de gêneros jogáveis (um por vez) | a fazer | Primeiro template jogável com teste e doc; só então o segundo (meta: 3 no lote) |
+| C2 | Especificação de jogo validada por schema | a fazer | Documento em JSON aceito pelo Zod e convertido em workspace |
+| C3 | Roteiro prompt → protótipo (17 passos da missão) | a fazer | Tarefa de benchmark reproduzível com tempo até protótipo jogável |
+| C4 | Manifesto de identidade visual e catálogo de assets | a fazer | Relatório acusa duplicado, não usado e referência quebrada |
+
+### Lote D — Ferramentas de autoria
+
+Ordem sugerida, reaproveitando o Studio: lógica visual (já há editor de eventos), animação e
+transições de estado, cutscene com timeline, interface responsiva, economia, missões, localização.
+Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o mesmo validador.
+
+### Lote E — Qualidade e autonomia
+
+| # | Item | Estado | Gate mensurável |
+|---|---|---|---|
+| E1 | Simulação determinística do jogo no Node (sem navegador) | a fazer | Dois processos com a mesma semente dão o mesmo hash; 30 dias de jogo simulados sem render |
+| E2 | Simulador de balanceamento | a fazer | Relatório com tempo até desbloqueio, fluxo de moedas e gargalo, repetível por semente |
+| E3 | Inspeção de jogo e cenários em lote | a fazer | Inventário, tarefas e economia legíveis pelo agente; lote compara estados |
+| E4 | Desempenho por módulo | a fazer | Tamanho de build e custo por turno medidos antes/depois de ligar cada módulo |
+
+### Lote F — Distribuição e interoperabilidade
+
+| # | Item | Estado | Gate mensurável |
+|---|---|---|---|
+| F1 | Exportar jogo independente (web primeiro) | a fazer | Build do jogo roda sem Studio, sem conta e sem chave de IA |
+| F2 | Guia para agentes + MCP opcional | a fazer | MCP usando as mesmas funções da CLI, sem lógica nova |
+| F3 | Benchmarks competitivos | a fazer | Tarefas originais e reproduzíveis com métricas por tarefa |
+
+## 5. Decisões que dependem do criador
+
+1. **Runtime antigo `game.ts`** (pendência da fase 0 do P110): sai de vez ou fica como histórico?
+2. **Publicação**: começar só por web (navegador) e depois Windows/Linux, ou já quer desktop?
+3. **MCP**: só depois de a CLI estar fechada (recomendado), ou quer antes?
+4. **Medir custo/tokens nos benchmarks**: o motor não tem medidor de tokens local; a conta sai do
+   provedor de IA de quem roda. Registrar o que dá para medir aqui (tempo, código novo, reuso, erros,
+   build) e anotar o custo à mão?
+5. **Delegação paralela** (duas ou mais IAs ao mesmo tempo): autorizada ou só uma IA em etapas?
+6. **Validação do balanceamento**: confirmar o jogo da ilha como projeto de validação quando o
+   Lote E começar (o estado atual do jogo já permite rodar simulações longas).
+
+## 6. Registro de entregas (o que foi feito, medido, e o que ficou)
+
+### 01/01/2027 — Lote A: auditoria, classificação e roadmap (e um duplicado evitado)
+
+**O que já existia:** 447 arquivos de código e teste (50 425 linhas), 77 ações de evento, 20 módulos
+no catálogo, agente com fases 1–4 prontas. **No mesmo dia**, a outra sessão (Oráculo, Linux) já
+tinha entregue na CLI o contexto cirúrgico (`053513e`): índice incremental por hash, `context`,
+`code read/references/impact/outline`, `query`, `edit --dry-run`, `test affected` e `benchmark`,
+medidos em `docs/AI_WORKFLOW.md`.
+
+**O que esta sessão entregou:** `docs/ROADMAP-AI-FIRST.md` — auditoria medida, classificação das 18
+seções da missão (existe / parcial / criar / decisão), roadmap por lotes A–F com gate mensurável e
+seis decisões para o criador; mais os apontadores em `docs/ARCHITECTURE.md`, `docs/ROADMAP.md` e na
+ficha P110 do planejamento do jogo. Nenhuma linha de código do motor foi mudada no fim.
+
+**Duplicado evitado:** antes de descobrir o trabalho da outra sessão, esta sessão começou um comando
+próprio de contexto (mapa de código, símbolo, referências, impacto, `data shape|get|find`), com
+9 testes passando. Ele **foi removido** junto com a documentação e o script do `package.json`: dois
+sistemas para a mesma pergunta contrariam a regra "sem versões paralelas". Ficaram como referência
+os números que ele mediu — 447 arquivos/50 425 linhas; raiz de um projeto de 19,5 MB em 1 048 bytes;
+18 ocorrências de "Bancada" com o caminho de cada uma; `impact` de `behavior.ts` com 5 diretos e 37
+testes alcançados.
+
+**Testado de verdade:** `node --test tests/context.test.ts` → 9/9 antes de remover; `npx tsc --noEmit`
+→ 0 erros (com a ferramenta e depois de removê-la); `npm test` (suíte inteira, sem o teste removido)
+→ **774 testes, 774 passando, 0 falhas**, 62,7 s nesta máquina.
+
+**Problemas encontrados na auditoria (não corrigidos hoje):**
+- `core/game.ts` com 5 069 linhas: maior risco de acoplamento do núcleo (Lote B, item B4).
+- `tools/stress-sim.ts` cita as espécies de animais do jogo da ilha no código do motor; o teste de
+  fronteira não pega (só barra nome de jogo e caminho), mas contraria "engine ≠ jogo".
+- Duas IAs trabalharam no mesmo tema no mesmo dia sem combinar: a missão pedia auditoria **antes** de
+  programar. Fonte única do fluxo de IA passa a ser `docs/AI_WORKFLOW.md`.
+- `query` filtra por coleção e campos; vale conferir se cobre busca por texto livre nos 19,5 MB do
+  projeto — se não cobrir, é incremento do módulo existente, não comando novo.
+- O plano da missão tem 18 seções: só o Lote A foi iniciado. **Nada dos lotes B a F foi feito.**
+
+**Próximo passo sugerido:** A4 (memória estruturada por projeto) e B1 (catálogo de capacidades por
+intenção, que destrava a criação de jogos por prompt), em coordenação com a sessão Oráculo — sem
+abrir frente nova antes de combinar quem faz o quê.

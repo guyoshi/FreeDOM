@@ -17,6 +17,8 @@ A CLI é o primeiro acesso da IA. MCP futuro apenas expõe as mesmas funções, 
 | Instruções para IA | AGENTS.md |
 | Marca, logo, abertura e favicon | docs/BRAND.md, public/brand/, packages/brand/ |
 | Escopo e andamento | docs/ROADMAP.md |
+| Auditoria e roadmap AI-First | docs/ROADMAP-AI-FIRST.md |
+| Contexto cirúrgico para IA (índice, código, query, edit, testes) | docs/AI_WORKFLOW.md, tools/agent/knowledge.ts, `npm run freedom -- context/code/query/edit/test` |
 | Compatibilidade Tinkos | docs/TINKOS_AUDIT.md |
 | Dados/validação | packages/core/model.ts |
 | Estado/movimento/salvamento inicial | packages/core/world.ts |

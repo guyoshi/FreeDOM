@@ -17,6 +17,8 @@ Atualização 27/12/2026, v0.8.0 (pré-alpha de fundação). Este documento e VA
 
 - v0.8: ciclo temporal, luz seguindo entidade, oclusores e sombras de grade, normal maps locais, 14 filtros, transição real, mixer persistente/crossfade, preview de mapa e vínculo de receita inicial, ferramentas de benchmark.
 
+- v0.9 (em andamento, 01/01/2027): auditoria e roadmap AI-First em [ROADMAP-AI-FIRST.md](ROADMAP-AI-FIRST.md); motor otimizado para IA — contexto, código, query, edit, testes e inspeção cirúrgicos na CLI `freedom`, com índice incremental ([AI_WORKFLOW.md](AI_WORKFLOW.md)).
+
 ## Ordem e critérios de aceitação
 
 | Ordem | Etapa | Status / gate para concluir |
