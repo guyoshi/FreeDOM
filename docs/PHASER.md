@@ -84,7 +84,12 @@ copiado. Adoção só onde houve ganho real; o que não reproduziu o desenho atu
   achata o relevo sem gerar outra arte.
 - `packages/studio/canvas.ts` põe `art` em cada peça listada: o id da folha quando é a folha inteira
   (`rocha-musgosa-cinza`) ou `folha#x,y,w,h` quando é um quadro (`props#0,0,2,3`). É por ele que o
-  relevo casa — várias artes podem vestir o mesmo material e dividir um mapa só.
+  relevo casa — várias artes podem vestir o mesmo material e dividir um mapa só. **Casas (01/01/2027):**
+  cada peça da casa (`house-art.ts`, `Bit.name`) leva o nome da arte de origem —
+  `telhado_telha`, `parede_pedra`, `porta_*`, `janela_*`, `chao_*` e o enfeite de quintal — então
+  telhado e parede (31 mapas de família em `media/normal/casas/`) acendem no mapa junto com a rocha e
+  o carvalho. Papel de parede interno e vidro ficaram fora: o papel só vive na tela do cômodo, que
+  não tem luz.
 - `packages/runtime-phaser/map-stage.ts`: `stage.relief(look)` (arte → mapa + força, alcance e teto).
   O mapa (já achatado pela força) entra na textura da arte **uma vez**; as luzes da noite
   (`light.lamps`: fogueiras, lampiões, lamparina na mão) viram luzes do Phaser (até 6, as mais
@@ -113,6 +118,22 @@ copiado. Adoção só onde houve ganho real; o que não reproduziu o desenho atu
   só pôs 4 sprites no pipeline com luz, e a memória extra é a cópia achatada do mapa (um bitmap do
   tamanho da arte, uma vez). Quem pesa a 200% é o chão, que já existia (6,7 → 20,4 MP de tela).
   Em software puro (sem placa) a cena inteira cai para 0,3–0,4 fps com ou sem relevo.
+
+  **Segunda medida (01/01/2027, noite da ilha, uma luz de teste em 82,144, zoom 4, 8 s de
+  quadros, placa de verdade):** relevo desligado 28,4 fps (p50 16,7 ms); relevo ligado 4,7 fps
+  (p50 217 ms) com `stage.relief: 0` — nenhum sprite aceso. A queda não veio de sprite aceso, e
+  na mesma máquina havia outra sessão trabalhando, então o número ainda não fecha com a medida de
+  31/12 (que deu com e sem relevo dentro do barulho); **fica anotado como a conferir** antes de
+  ligar as próximas famílias.
+
+### Lua cheia — um pouco mais de cor (criador, 01/01/2027)
+
+Na noite de lua cheia o céu já clareia e azula (`skyNow` em `sim-view.ts`) e o véu aditivo do luar
+sobe (`canvas.ts`, 1,6× no azul). A pedido do criador, o que está de pé ganhou **um pouco mais de
+saturação**: `canvas.ts` manda `light.saturate` (até 0,16, na medida do luar aceso) e
+`map-stage.ts` aplica um filtro de cor na câmera (`addColorMatrix().saturate`), só enquanto o luar
+estiver aceso; na prévia 2D o mesmo tanto entra no filtro de cada sprite. Fora da lua cheia, nada
+muda.
 
 ### Tilemap GPU Layer — avaliação (não adotada)
 
