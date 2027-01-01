@@ -16,3 +16,12 @@ export function discoveryPresentation(h:DiscoveryHint,c:GuideContext):{text:stri
   if(h.kind==='plant')return c.placing?{text:'Escolha um espaço livre no chão para plantar.'}:{text:'Abra o Inventário, escolha uma semente e coloque-a no chão.',target:'inventory'};
   return {text:'Abra a Loja, escolha Vender e negocie um excedente.',target:'shop'};
 }
+
+/** A real missing tool takes priority over a suggested discovery. No task is created here. */
+export function missingToolGuide(people:readonly {id:string;name:string;missingItems?:readonly string[]}[],selected:string|undefined,tools:ReadonlySet<string>,stock:Readonly<Record<string,number>>,held:string){
+  const ordered=[...people.filter(p=>p.id===selected),...people.filter(p=>p.id!==selected)];
+  const available=(i:string)=>tools.has(i)&&(stock[i]??0)>0;
+  if(held){const recipient=ordered.find(p=>p.missingItems?.includes(held)&&available(held));return recipient?{person:recipient.id,name:recipient.name,item:held,holding:true}:undefined;}
+  for(const p of ordered){const item=p.missingItems?.find(available);if(item)return {person:p.id,name:p.name,item,holding:false};}
+  return undefined;
+}

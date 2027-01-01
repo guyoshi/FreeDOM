@@ -589,3 +589,8 @@ body .gh .gh-confirm.gh-confirm.at{left:0;bottom:auto;transform:none;gap:8px;pad
 .gh .gh-iconbtn{width:48px;height:48px;border-radius:50%;border:2px solid var(--gk-ink);background:#fff;display:flex;align-items:center;justify-content:center}
 .gh .gh-iconbtn.on{background:var(--gk-accent)}
 .gh .gh-iconbtn:disabled{opacity:.4;filter:grayscale(1)}
+
+/* Red discovery cue (distinct from the golden new-content notification). */
+.gh .gh-discovery:not(:disabled)::after{content:'';position:absolute;top:-4px;right:-4px;width:13px;height:13px;border:2px solid #fff9e6;background:#e33d43;border-radius:50%;box-shadow:0 0 0 2px #8f2b38;pointer-events:none;z-index:5}
+.gh.gh-motion .gh-discovery:not(:disabled)::after{animation:gh-guide-dot 1.65s ease-in-out infinite}@keyframes gh-guide-dot{50%{box-shadow:0 0 0 5px #e33d4344}}
+@media(prefers-reduced-motion:reduce){.gh.gh-motion .gh-discovery:not(:disabled)::after{animation:none}}
