@@ -3,6 +3,7 @@ import {layouts,slice,directions,clipFor} from '../core/characters.ts';
 import type {Character,Layout,Sprite,Motion} from '../core/characters.ts';
 import {guessLayout,removeFlatBackground,sheetWarnings,directionNames} from '../core/sprite-check.ts';
 import {h,button,select} from './dom.ts';
+import {iconNode} from '../runtime-phaser/icon-resolver.ts';
 type Sheet={name:string;original:ImageData};
 export function swapSprite(model:Character,use:(sprite:Sprite)=>void){
   const dialog=h('dialog',{className:'sprite-swap'});
@@ -56,7 +57,7 @@ export function swapSprite(model:Character,use:(sprite:Sprite)=>void){
         h('label',{},h('input',{type:'checkbox',checked:clean,onchange:e=>{clean=(e.target as HTMLInputElement).checked;void build();}}),'Remover fundo liso'))]:[]),
       sprite?h('div',{},stage,h('p',{className:'muted'},'Em cima andando, embaixo parado: '+directions.map(d=>directionNames[d]).join(' · '))):h('p',{className:'muted'},'Escolha uma folha de sprites (PNG ou WebP).'),
       sprite?h('div',{className:'row'},range('Velocidade da animação',speed,.5,2,.25,v=>{speed=v;}),range('Posição dos pés',feet,.7,1,.01,v=>{feet=v;if(sprite)sprite.anchor.y=v;})):h('div'),
-      error?h('p',{className:'error'},error):h('div',{},...warnings.map(w=>h('p',{className:'error'},'⚠ '+w)),sheet&&sprite&&!warnings.length?h('p',{className:'ok'},'Nenhum problema encontrado.'):null),
+      error?h('p',{className:'error'},error):h('div',{},...warnings.map(w=>h('p',{className:'error'},iconNode('⚠',{size:14,label:'Aviso'}),' '+w)),sheet&&sprite&&!warnings.length?h('p',{className:'ok'},'Nenhum problema encontrado.'):null),
       h('div',{className:'row'},button('Usar este sprite',()=>{
         const made=sprite!;made.animations=made.animations.map(a=>a.id.startsWith('walk')?{...a,fps:Math.min(60,Math.max(1,a.fps*speed))}:a);
         dialog.close();use(made);},{className:'go',disabled:!sprite}),

@@ -11,6 +11,7 @@ import {effectSchemas} from '../core/effects.ts';
 import {createPreview} from './effects-view.ts';
 import type {Preview} from './effects-view.ts';
 import {h,button,select} from './dom.ts';
+import {iconNode} from '../runtime-phaser/icon-resolver.ts';
 import type {App} from './main.ts';
 import {visualExportJson,visualImport,visualPreviewSteps,visualProfileOf,visualSettingsOf,visualWarnings,visualWindVectors,type VisualProfile,type VisualSettings} from '../core/visual-lab.ts';
 
@@ -355,7 +356,7 @@ function visualLab(app:App,doc:Doc,map:ReturnType<typeof scene>,view:Preview,com
  const caps={webgl:view.webgl?view.webgl():false,ground:!!project.settings?.ground};
  const notes=visualWarnings(visualDraft,caps);
  const right=h('aside',{className:'fx-col'},h('h2',{},'Avisos'),
-  h('div',{className:'fx-uses'},...(notes.length?notes.map(n=>h('small',{},'⚠ '+n.text)):[h('small',{className:'muted'},'Sem avisos: a prévia mostra o perfil inteiro.')])),
+  h('div',{className:'fx-uses'},...(notes.length?notes.map(n=>h('small',{},iconNode('⚠',{size:14,label:'Aviso'}),' '+n.text)):[h('small',{className:'muted'},'Sem avisos: a prévia mostra o perfil inteiro.')])),
   h('p',{className:'muted'},'Mapa real: '+map.id+'. No jogo, o perfil ativo ('+(active||'nenhum')+') multiplica o brilho difuso e o brilho de borda, regula as sombras do sol e garante a umidade do chão; o resto fica guardado para a prévia e para consulta.'),
   h('p',{id:'metrics',className:'muted'},'—'));
  if(visualOn&&JSON.stringify([visualDraft,visualOn])!==visualLast)schedule();
