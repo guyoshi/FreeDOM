@@ -63,7 +63,9 @@ export const icons={
   exit:'<path d="M3 4h11v16H3zM11 12h10m-3-3 3 3-3 3"/>',
   sync:'<path d="M20 7v5h-5M4 17v-5h5"/><path d="M5 10a7 7 0 0 1 12-4l3 6M4 12l3 6a7 7 0 0 0 12-4"/>',
   trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
-  alert:'<path d="M12 4v11m0 4h.01"/>'
+  alert:'<path d="M12 4v11m0 4h.01"/>',
+  lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3M12 15v2"/>',
+  unlock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 017.8-1.2M12 15v2"/>'
 };
 export function icon(name:keyof typeof icons,size=24,color='var(--gk-ink)'){
   const s=el('span',{className:'gh-icon',style:`width:${size}px;height:${size}px;color:${color}`});

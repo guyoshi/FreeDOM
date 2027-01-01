@@ -1,7 +1,7 @@
 /** The bolt itself: a flash, a jagged line down to where it hit, a shake and the thunderclap. */
 import {loadAudioPrefs} from '../core/audio-prefs.ts';
 import {playerPrefs} from '../runtime-phaser/prefs.ts';
-import {boltPoints,lightningPlan} from '../core/lightning.ts';
+import {BOLT_LAYERS,boltFork,boltPoints,boltRibbon,lightningPlan} from '../core/lightning.ts';
 import type {Point} from '../core/model.ts';
 import type {Pen} from '../runtime-phaser/pen.ts';
 const LIFE=700;
@@ -38,10 +38,14 @@ export function createBoltFx(){
       const x=(bolt.at.x+.5)*t,y=(bolt.at.y+.4)*t,flicker=Math.floor(age/70),fade=age<350?1:1-(age-350)/(LIFE-350);
       if(age<400&&flicker%3!==2){
         const points=boltPoints(x,y,t,flicker);
-        for(const [width,color] of [[t*.4,'#8fb4ff88'],[t*.16,'#fff7b0'],[t*.06,'#ffffff']] as const)pen.line(points,color,width,fade);
-        // Forks leaving the main bolt, and the light it throws around.
-        for(const i of [3,5,7]){const [ax,ay]=points[i],side=(i+flicker)%2?1:-1;pen.line([[ax,ay],[ax+side*t*.7,ay+t*.45],[ax+side*t*(1+.3*Math.sin(i+flicker)),ay+t*1.2]],'#cfe0ff',t*.06,fade*.8);}
-        for(const [px,py] of points)pen.glow(px,py,t*.9,'#9fbcff',fade*.5);
+        /* The same layered transparent ribbons as the Phaser screens,
+           pointed at both ends: the pen's glow under them is the light it
+           throws around, and no layer has a hard edge to read as a border. */
+        for(const [px,py] of points)pen.glow(px,py,t*1.1,'#9fbcff',fade*.4);
+        const ribbon=(path:readonly (readonly [number,number])[],scale:number)=>{
+          for(const layer of BOLT_LAYERS)pen.poly(boltRibbon(path,t*layer.width*scale),layer.color,layer.alpha*fade);};
+        ribbon(points,1);
+        for(const i of [3,5,7])ribbon(boltFork(points,i,t,flicker),.45);
       }
       pen.glow(x,y,t*3,'#dfe8ff',fade*(1-age/LIFE)*.9);
       // Sparks where it landed.

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {lightningPlan,boltPoints,THUNDER_MIN_MS,THUNDER_MAX_MS} from '../packages/core/lightning.ts';
+import {lightningPlan,boltPoints,boltRibbon,boltFork,BOLT_LAYERS,THUNDER_MIN_MS,THUNDER_MAX_MS} from '../packages/core/lightning.ts';
+import {risingParticlesAllowed} from '../packages/studio/particles.ts';
 import {meteorFlight,meteorPoint,meteorAmbient,skyColor,METEOR_CAP} from '../packages/core/weather.ts';
 import {lightGrade} from '../packages/core/lighting.ts';
 
@@ -112,4 +113,35 @@ test('heat is stronger and yellow, and never touches the night',()=>{
   assert.equal(skyColor(17,'clear',sun,true),skyColor(17,'clear',sun),'no yellow in a custom night');
   // And a custom late dusk does not stretch the heat into the evening either.
   assert.equal(lightGrade(19.5,{heat:true,sun:{dawn:8,dusk:22}}).shimmer,0);
+});
+
+test('bolt painting: layered transparency, pointed tips, no hard edge',()=>{
+  // Many layers, widest and faintest first, alpha rising to the white core:
+  // the border dissolves instead of ending on a visible line.
+  assert.ok(BOLT_LAYERS.length>=6,'a stack of layers, not three dry lines');
+  for(let i=1;i<BOLT_LAYERS.length;i++){
+    assert.ok(BOLT_LAYERS[i].width<BOLT_LAYERS[i-1].width,'each layer narrower');
+    assert.ok(BOLT_LAYERS[i].alpha>BOLT_LAYERS[i-1].alpha,'each layer stronger');
+  }
+  assert.ok(BOLT_LAYERS[0].alpha<=.08,'the outside is nearly transparent');
+  assert.equal(BOLT_LAYERS[BOLT_LAYERS.length-1].alpha,1,'the core is solid white');
+  // The ribbon is pointed at both ends and full through the body.
+  const points=boltPoints(100,500,32,0),ribbon=boltRibbon(points,20);
+  assert.equal(ribbon.length,points.length*2);
+  const widthAt=(i:number)=>Math.hypot(ribbon[i][0]-ribbon[ribbon.length-1-i][0],ribbon[i][1]-ribbon[ribbon.length-1-i][1]);
+  assert.ok(widthAt(0)<.01,'pointed where it lands');
+  assert.ok(widthAt(points.length-1)<.01,'pointed at the sky end');
+  assert.ok(widthAt(4)>16,'full width through the body');
+  assert.ok(widthAt(1)<widthAt(4)&&widthAt(points.length-2)<widthAt(4),'tapers toward both tips');
+  // Forks are ribbons too, so their tips are pointed, never squared off.
+  const fork=boltFork(points,5,32,0),forkRibbon=boltRibbon(fork,8);
+  assert.deepEqual(fork[0],points[5],'the fork leaves the main bolt');
+  const forkWidth=(i:number)=>Math.hypot(forkRibbon[i][0]-forkRibbon[forkRibbon.length-1-i][0],forkRibbon[i][1]-forkRibbon[forkRibbon.length-1-i][1]);
+  assert.ok(forkWidth(0)<.01&&forkWidth(fork.length-1)<.01,'fork pointed at both ends');
+});
+
+test('storm particles: nothing rises in a storm, rain keeps the old behaviour',()=>{
+  assert.equal(risingParticlesAllowed('storm'),false,'spores, petals, seeds, smoke, embers stay down');
+  assert.equal(risingParticlesAllowed('rain'),true);
+  assert.equal(risingParticlesAllowed('clear'),true);
 });

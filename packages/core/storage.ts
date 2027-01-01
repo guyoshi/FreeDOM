@@ -29,7 +29,7 @@ export const economySchema=z.strictObject({
   /** What the shop button of the HUD sells. */
   shop:shopSchema.optional(),
   currencies:z.array(z.strictObject({id,name:z.string().min(1).max(30),icon:z.string().min(1).max(8),/** Drawn in place of the icon. */ image:z.string().startsWith('data:image/png;base64,').max(20000).optional(),initial:amount})).max(4),
-  items:z.array(z.strictObject({id,name:z.string().min(1).max(40),icon:z.string().min(1).max(8),/** One short line for the collection book. */ description:z.string().min(1).max(160).optional(),
+  items:z.array(z.strictObject({id,name:z.string().min(1).max(40),icon:z.string().min(1).max(8),/** One short line shown wherever the item is shown; itemDescription() fills the gap. */ description:z.string().min(1).max(160).optional(),
     /** Built straight from materials (fences, gates): never in the inventory, returns its cost when removed. */
   piece:z.strictObject({group:id,shape:z.enum(['fence','gate','single']),cost:z.array(z.strictObject({item:id,count:z.number().int().min(1).max(999)})).min(1).max(8),/** Tab of the build menu. */ tab:z.enum(['fabricacao','estruturas','decoracao']).optional()}).optional(),
   category:z.enum(['crop','material','crafted','seed','tool','other']),price:amount.optional(),rarity:z.enum(RARITIES).optional(),
@@ -64,6 +64,43 @@ export const economySchema=z.strictObject({
   aliases:z.record(id,id).optional()
 });
 export type Economy=z.infer<typeof economySchema>;
+export type ItemDef=Economy['items'][number];
+const plainItem=(text:string)=>text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+/** The one description of an item, for every screen that shows it: inventory, bag,
+ * warehouse, shop and the collection book all read this, never a parallel list.
+ * A description written in the project data wins; without one, a line is made
+ * from what the item is for, so every item has a description. */
+export function itemDescription(item:Pick<ItemDef,'id'|'name'|'category'>&Partial<Pick<ItemDef,'description'|'eat'|'placement'|'heldLight'|'piece'>>):string{
+  const written=item.description?.trim();if(written)return written;
+  const said=plainItem(item.id+' '+item.name);
+  if(item.heldLight)return 'Quem carrega acende à noite e ilumina o caminho ao redor.';
+  if(item.category==='seed'){
+    const crop=item.name.replace(/^sementes?\s+(de|da|do|das|dos)\s+/i,'').trim();
+    return crop&&plainItem(crop)!==plainItem(item.name)?`Plante na terra preparada para colher ${crop.charAt(0).toLowerCase()+crop.slice(1)}.`:'Plante na terra preparada e espere crescer.';
+  }
+  if(item.category==='tool'){
+    if(/machado|axe/.test(said))return 'Ferramenta para cortar árvores e madeira.';
+    if(/picareta|pick/.test(said))return 'Ferramenta para minerar pedra e minério.';
+    if(/enxada|hoe/.test(said))return 'Ferramenta para preparar a terra do plantio.';
+    if(/foice|sickle|scythe/.test(said))return 'Ferramenta para cortar grama e colher.';
+    if(/regador|watering/.test(said))return 'Ferramenta para molhar as plantas.';
+    if(/vara|pesca|fishing|anzol/.test(said))return 'Ferramenta para pescar na água.';
+    if(/martelo|hammer/.test(said))return 'Ferramenta para construir e consertar.';
+    if(/\bpa\b|shovel|spade/.test(said))return 'Ferramenta para cavar a terra.';
+    if(/tesoura|shears|scissors/.test(said))return 'Ferramenta para cortar e aparar.';
+    return 'Ferramenta de trabalho da comunidade.';
+  }
+  if(item.eat?.length)return item.category==='crafted'?'Prato pronto para comer ou presentear.':'Comida da ilha: comer, cozinhar ou presentear.';
+  if(item.category==='crop')return 'Colheita da ilha: guardar, cozinhar, presentear ou vender.';
+  if(item.category==='material'){
+    if(/madeira|wood|tabua|galho|tronco/.test(said))return 'Material para construir e fabricar.';
+    if(/pedra|rocha|minerio|cristal|quartzo|ferro|cobre|ouro|argila|seixo|stone|rock|ore|crystal|iron|copper|gold|clay/.test(said))return 'Material de construção e fabricação.';
+    return 'Material para fabricar e construir.';
+  }
+  if(item.placement||item.piece)return 'Coloque no chão para usar na casa ou na ilha.';
+  if(item.category==='crafted')return 'Feito na comunidade: usar, guardar ou vender.';
+  return 'Guardado para usar quando precisar.';
+}
 export type Counts=Record<string,number>;
 /** Rename legacy stacks without discarding counts, including saved character inventories. */
 export function remapItemCounts(counts:Counts,aliases:Record<string,string>){

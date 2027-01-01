@@ -985,6 +985,7 @@ export function simView(app:App):Node[]{
     const thingKey=(id?:string)=>{const p=id?g.map.packProps?.find(q=>q.id===id):undefined;return p?'p:'+p.id+'@'+p.x+','+p.y:undefined;};
     const pointed=hover&&!hovered&&!menu.open&&!hud?.build?.placing()?thingKey(taggedAt(doc.project,g.map,hover.cell)??g.objectAt(hover.cell)??undefined):undefined,aimed=bubble?thingKey(target):undefined;
     const discovery=hud?.covering()||hud?.build?.active()?undefined:guide();
+    const toolRecipient=!hud?.covering()&&!hud?.build?.active()&&!menu.open&&!eventRunning()&&prefs.discoveryHints?hud?.guidedRecipient():undefined;
     screenStage?.highlight([
       ...(discovery&&guideTarget?[{match:guideTarget,color:0xffcf48,pulse:prefs.motion,strength:6}]:[]),
       ...(aimed?[{match:aimed,color:colour('selected')}]:[]),
@@ -1005,7 +1006,7 @@ export function simView(app:App):Node[]{
       const dozing=prefs.quality!=='leve'&&(bubble?.kind==='sleep'||bubble?.kind==='need'&&bubble.item==='need:tired');
       if(dozing)sleepers.add(c.id);else sleepers.delete(c.id);
       const points=g.sim.state().agents[c.id]?.train?.points,name=names().get(c.id)??c.name;
-      list.push({id:c.id,x,feet,top:feet-tall*cell,cell,name:prefs.showNames||c.id===chosen||c.id===hovered?name:undefined,bubble:guest?guestBubble(guest):bubble&&!dozing?bubbleView(bubble):discovery&&guideSpeaker===c.id&&now<guideUntil&&guideSpeech?{text:guideSpeech}:undefined,
+      list.push({id:c.id,discovery:toolRecipient===c.id||!!discovery&&guideTarget==='a:'+c.id,x,feet,top:feet-tall*cell,cell,name:prefs.showNames||c.id===chosen||c.id===hovered?name:undefined,bubble:guest?guestBubble(guest):bubble&&!dozing?bubbleView(bubble):discovery&&guideSpeaker===c.id&&now<guideUntil&&guideSpeech?{text:guideSpeech}:undefined,
         gains:loot.lines(c.id).map(l=>({key:l.item,text:'+'+l.count,art:artOf(l.item)})),star:hud&&points&&c.id===hovered&&(g.observer||c.id!==g.playerId)?name+': pontos para gastar':undefined});
     }
     heads.update(list,Math.max(.6,Math.min(frame.width/1280,frame.height/800))*prefs.uiScale/100);
@@ -2468,7 +2469,7 @@ export function simView(app:App):Node[]{
         const agent=state.agents[c.id],model=g.modelOf(c.id);
         return {id:c.id,name:c.name,points:agent?.train?.points??0,bag:bagOf(c.id),inventory:agent?.inventory,portrait:model?.portrait,activity:c.label||g.activityOf(c.id),progress:c.progress,work:workOf(c),talks:!!g.talkTo(c.id),gifted:g.giftedToday(c.id),purse:g.purseOf(c.id),purseProfile:PURSE_LABELS[g.purseProfileOf(c.id)],night:g.nightOf(c.id),request:(r=>r&&{text:r.count+'× '+itemName(r.item),reward:r.prize?r.prizeCount+'× '+itemName(r.prize):r.money+' moedas',have:r.have,ready:r.have>=r.count,item:r.item,count:r.count,prize:r.prize,prizeCount:r.prizeCount,money:r.money})(g.request(c.id)),important:!!g.talkTo(c.id)?.important||!!g.request(c.id)||g.isSad(c.id),
           skills:(g.trainingOf(c.id)?.trades??[]).map(t=>({id:t.id,name:t.name,xp:t.level,level:t.level})),
-          condition:g.sim.condition(c.id),tasks:tasksOf(c.id),slots:g.taskSlotsOf(c.id),bagSlots:9+g.sim.mods(c.id).bag,pause:{ready:g.wantsBreak(c.id),on:g.onBreak(c.id)},missing:c.needs?.map(n=>itemName(n.item)),
+          condition:g.sim.condition(c.id),tasks:tasksOf(c.id),slots:g.taskSlotsOf(c.id),bagSlots:9+g.sim.mods(c.id).bag,pause:{ready:g.wantsBreak(c.id),on:g.onBreak(c.id)},missing:c.needs?.map(n=>itemName(n.item)),missingItems:c.needs?.map(n=>n.item),
           needs:doc.rules.attributes.map(a=>({name:a.id,value:agent?.attributes[a.id]??a.initial,max:a.max}))};});},
       ...(doc.project.settings?.gatherings?{gatherings:{view:()=>game!.gatheringView(),
         person:(id:string)=>({name:names().get(id)??id,portrait:game!.modelOf(id)?.portrait}),

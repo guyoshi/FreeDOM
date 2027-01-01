@@ -43,3 +43,6 @@
 @keyframes hl-dot-2{0%,24%{opacity:0;scale:.5}36%,76%{opacity:1;scale:1}88%,100%{opacity:0;scale:.5}}
 @keyframes hl-dot-3{0%,48%{opacity:0;scale:.5}60%,76%{opacity:1;scale:1}88%,100%{opacity:0;scale:.5}}
 @keyframes hl-twinkle{50%{box-shadow:0 0 8px 3px #ffe58a}}
+
+/* Same red cue as the HUD; anchored to the resident, never intercepts their click. */
+.hl-unit.hl-discovery::after{content:'';position:absolute;left:8px;top:-3px;width:14px;height:14px;border:2px solid #fff9e6;border-radius:50%;background:#e33d43;box-shadow:0 0 0 2px #8f2b38;scale:var(--hs);pointer-events:none}

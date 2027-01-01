@@ -12,7 +12,7 @@ export type HeadArt={icon:string;image?:string;kit?:keyof typeof icons;kitColor?
 export type HeadBubble={icons?:readonly HeadArt[];badge?:'?'|'!'|'✕'|'';dots?:boolean;alert?:boolean;progress?:number;
   /** A whole phrase in the standard white balloon, dark letters: the cold line. */ text?:string};
 export type Head={id:string;/** Screen position inside the parent: centre, top of the head and feet. */ x:number;top:number;feet:number;cell:number;
-  name?:string;bubble?:HeadBubble;gains:readonly {key:string;text:string;art:HeadArt}[];star?:string};
+  name?:string;discovery?:boolean;bubble?:HeadBubble;gains:readonly {key:string;text:string;art:HeadArt}[];star?:string};
 
 /** How long a balloon takes to crumple away when nothing follows it. */
 export const BALLOON_OUT_MS=240;
@@ -54,6 +54,7 @@ export function createHeadLayer(parent:HTMLElement,onStar:(id:string)=>void){
       const seen=new Set<string>();
       for(const h of heads){
         seen.add(h.id);const u=unit(h.id),raw=h.bubble,b=raw&&(raw.dots||raw.alert||raw.text||raw.icons?.length||raw.badge!==undefined||raw.progress!==undefined)?raw:undefined;
+        u.el.classList.toggle('hl-discovery',!!h.discovery);
         u.el.style.transform=`translate(${Math.round(h.x)}px,${Math.round(h.top)}px)`;
         u.name.hidden=!h.name;if(h.name&&u.label.textContent!==h.name)u.label.textContent=h.name;
         u.name.style.top=(h.feet-h.top+4)+'px';

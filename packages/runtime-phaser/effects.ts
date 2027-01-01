@@ -12,7 +12,7 @@ import {LAYER} from './layers.ts';
 import {shadowMap} from '../core/shadow-map.ts';
 import {transitionScene} from './scene-transition.ts';
 import {daylight,OccluderGrid} from '../core/lighting.ts';
-import {boltPoints,lightningPlan} from '../core/lightning.ts';
+import {BOLT_LAYERS,boltFork,boltPoints,boltRibbon,lightningPlan} from '../core/lightning.ts';
 import type {Vec} from '../core/lighting.ts';
 export type EffectsOptions={entityPosition?:(id:string)=>Vec|undefined,occluders?:OccluderGrid,
  /** Game objects behind an entity or object ID, for material.set. */
@@ -81,7 +81,15 @@ export class Effects {
   // The drawn bolt of the last clap, flickering out over half a second.
   if(this.boltAt){
    this.boltAt.age+=delta;const age=this.boltAt.age,life=520;
-   this.boltGfx??=this.scene.add.graphics().setDepth(LAYER.weather+1).setScrollFactor(0).setBlendMode(Phaser.BlendModes.ADD);
+   if(!this.boltGfx){
+    this.boltGfx=this.scene.add.graphics().setDepth(LAYER.weather+1).setScrollFactor(0).setBlendMode(Phaser.BlendModes.ADD);
+    /* Phaser's glow over the bolt, like the sky scene: the layered ribbon
+       dissolves at the edges and the filter melts the rest of the border. */
+    if(this.scene.game.renderer.type===Phaser.WEBGL){
+     try{this.boltGfx.enableFilters();const glow=this.boltGfx.filters?.internal.addGlow(0xbcd4ff,1.6,0,1,false,10,18);glow?.setPaddingOverride(null);}
+     catch{/* no glow filter on this build: the transparent layers carry it */}
+    }
+   }
    const g=this.boltGfx;g.clear();
    if(age>=life)this.boltAt=undefined;
    else{
@@ -89,10 +97,13 @@ export class Effects {
     const flicker=Math.floor(age/70),fade=age<300?1:1-(age-300)/(life-300);
     if(age<400&&flicker%3!==2){
      const points=boltPoints(this.boltAt.fraction*cam.width,groundY,unit,flicker);
-     for(const [width,color,alpha] of [[unit*.34,0x8fb4ff,.4],[unit*.14,0xfff7b0,.9],[unit*.055,0xffffff,1]] as const){
-      g.lineStyle(width,color,alpha*fade);g.beginPath();
-      points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.strokePath();}
-     for(const [px,py] of points){g.fillStyle(0x9fbcff,.16*fade);g.fillCircle(px,py,unit*.8);}
+     const ribbon=(path:readonly (readonly [number,number])[],scale:number)=>{
+      for(const layer of BOLT_LAYERS){
+       g.fillStyle(parseInt(layer.color.slice(1),16),layer.alpha*fade);
+       g.beginPath();boltRibbon(path,unit*layer.width*scale).forEach(([x,y],k)=>k?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fillPath();
+      }};
+     ribbon(points,1);
+     for(const i of [3,5,7])ribbon(boltFork(points,i,unit,flicker),.45);
     }
    }
   }

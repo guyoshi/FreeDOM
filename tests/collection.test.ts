@@ -87,3 +87,11 @@ test('recipes unlock only once made, however the project or an old save marked t
   assert.equal(old.collectionBook().find(e=>e.key==='recipe:cook-stew')?.known,true);
   assert.equal(old.save().collection?.['recipe:cook-soup'],undefined,'relocked recipe leaves the save');
 });
+
+test('collection item and recipe texts come from the one item description',()=>{
+  const g=new Game(project() as never,rules);
+  const book=g.collectionBook();
+  assert.equal(book.find(e=>e.key==='item:morango')?.description,'Doce e vermelho.');
+  assert.match(book.find(e=>e.key==='item:madeira')?.description??'',/construir/);
+  assert.ok(book.filter(e=>e.tab==='items').every(e=>e.description.length>10));
+});
