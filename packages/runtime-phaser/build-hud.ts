@@ -205,7 +205,7 @@ export function createBuildUi(d:Deps){
     const go=button('bh-start','Começar obra',start,'Começar obra');
     return [div('bh-assign',
       div('bh-head',iconNode(s.building.icon,{className:'bh-emoji'}),span('bh-title',s.building.name),button('bh-x','Fechar',close,icon('close',18))),
-      div('bh-team',...team.map(p=>face(p,44)),...(picked.length<s.building.builders?[span('bh-plus','+')]:[])),
+      div('bh-team',...team.map(p=>face(p,44)),...(picked.length<s.building.builders?[span('bh-plus',icon('plus',20))]:[])),
       div('bh-estimate',iconNode('🕒',{size:18,label:'Tempo estimado'}),span('bh-hours',hoursText(rate?left/rate:left)),rate>1?el('s',{},hoursText(left)):null),
       Object.keys(lack).length&&picked.length?div('bh-lack','Falta na mochila:',...cost(lack)):null,
       div('bh-list',...list.map(p=>{
@@ -245,7 +245,7 @@ export function createBuildUi(d:Deps){
         const team=people.filter(p=>show.team.includes(p.id)),rates=BUILD_RATES.slice(0,team.length).reduce((a,b)=>a+b,0),next=BUILD_RATES[team.length];
         const card=div('bh-site',div('bh-head',span('bh-title',show.building.name),span('',iconNode('🕒',{size:16}),' '+hoursText(show.hoursLeft))),
           el('div',{className:'gh-work bh-ring',style:`--p:${show.progress}`},iconNode('🔨',{size:24})),
-          div('bh-team',...team.map(p=>face(p,32)),button('bh-plus','Chamar construtores',()=>openAssign(show.id),'+')),
+          div('bh-team',...team.map(p=>face(p,32)),button('bh-plus','Chamar construtores',()=>openAssign(show.id),icon('plus',20))),
           Object.keys(show.missing).length?div('bh-lack','Falta:',...cost(show.missing)):null,
           next&&team.length<show.building.builders&&team.length?span('bh-small',`+1 ajudante: ${hoursText(show.hoursLeft*rates/(rates+next))}`):team.length?null:span('bh-small','Ninguém construindo'));
         card.dataset.site=show.id;map.append(card);

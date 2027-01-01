@@ -27,7 +27,7 @@ export class DialogueView{
   private pending?:{timer:ReturnType<typeof setTimeout>;claim:()=>void;expire:()=>Promise<void>};
   configure(options:DialogueOptions){this.options=options;}
   show(speaker:string,line:string,signal?:AbortSignal,entityId?:string,variant?:DialogueVariant):Promise<void>{
-    return this.present({title:speaker,line,buttons:[{id:'',text:'▼',role:'continue'}],kind:'talk',required:false,signal,entityId,variant}).then(()=>{});
+    return this.present({title:speaker,line,buttons:[{id:'',text:'',role:'continue'}],kind:'talk',required:false,signal,entityId,variant}).then(()=>{});
   }
   choose(speaker:string,line:string,choices:readonly DialogueChoice[],signal?:AbortSignal,entityId?:string,variant?:DialogueVariant):Promise<string>{
     return this.present({title:speaker,line,buttons:choices.map(c=>({id:c.id,text:c.text,role:'choice'})),kind:'talk',required:true,signal,entityId,variant});
@@ -177,7 +177,7 @@ export class DialogueView{
         actions.append(field);
       }
       for(const {id,text:label,role} of buttons){
-        const b=document.createElement('button');b.type='button';b.append(...labelNodes(label,this.options.icon));if(role==='continue'){b.textContent=confirmIcons[look.confirm];b.className='ui-continue-icon';b.setAttribute('aria-label','Continuar');b.title='Continuar';}else b.className='ui-choice-box';
+        const b=document.createElement('button');b.type='button';b.append(...labelNodes(label,this.options.icon));if(role==='continue'){b.replaceChildren(iconNode(confirmIcons[look.confirm],{variant:'control',size:18,label:'Continuar'}));b.className='ui-continue-icon';b.setAttribute('aria-label','Continuar');b.title='Continuar';}else b.className='ui-choice-box';
         b.onclick=()=>{if(closing||field&&!field.reportValidity())return;selected=field?field.value:id;done();};
         if(role==='continue')b.id='continue';else b.dataset.choice=id;
         if(role==='cancel')b.dataset.cancel='';

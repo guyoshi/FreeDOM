@@ -41,7 +41,7 @@ body>.ui-toasts{position:fixed}
 .ui-icon{height:1.75em;width:auto;max-width:3em;object-fit:contain;vertical-align:middle;margin:-.35em .1em;image-rendering:pixelated}.ui-icon-emoji{font-size:1.25em;line-height:1;vertical-align:-.08em}
 .ui-fx-highlight{color:var(--ui-accent);font-weight:700}.ui-fx-shake{display:inline-block;white-space:pre;animation:ui-jitter .18s infinite linear}
 @keyframes ui-jitter{25%{transform:translate(1px,-1px)}50%{transform:translate(-1px,1px)}75%{transform:translate(1px,1px)}}
-dialog.ui-more #line::after{content:' ▼';color:var(--ui-accent)}
+dialog.ui-more #line::after{content:'';display:inline-block;margin-left:.4em;border:.32em solid transparent;border-top:.42em solid var(--ui-accent);vertical-align:-.18em}
 @media (prefers-reduced-motion:reduce){.ui-fx-shake,dialog.ui-message,.ui-toast{animation:none}}
 
 dialog.ui-message button.ui-continue-icon{padding:3px 11px;font-size:16px;line-height:1.4;border-radius:999px;animation:ui-bob 1s ease-in-out infinite}
@@ -91,4 +91,4 @@ dialog.ui-balloon button{background:#fff;color:#2b2350;border:2px solid #2b2350}
 dialog.ui-balloon button:focus-visible{outline:3px solid #2b2350}
 dialog.ui-balloon .ui-face{background-color:#fff;border:3px solid #2b2350;color:#2b2350}
 dialog.ui-balloon .ui-fx-highlight{color:#2b2350}
-dialog.ui-balloon.ui-more #line::after{color:#2b2350}
+dialog.ui-balloon.ui-more #line::after{border-top-color:#2b2350}

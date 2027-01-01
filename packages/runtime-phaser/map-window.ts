@@ -53,11 +53,11 @@ export function mapWindow(host:MapHost,close:()=>void,render:()=>void,notice:str
   }
   const zoomBy=(by:number)=>{mapView.zoom=Math.max(1,Math.min(4,mapView.zoom*by));render();};
   sea.append(
-    div('gh-map-compass','▲',el('br',{}),'N'),
+    div('gh-map-compass',icon('up',14),el('br',{}),'N'),
     ...(mapView.marking?[div('gh-map-tip','Clique no mapa')]:[]),
     div('gh-map-controls',
-      button('gh-map-zoom','Ampliar mapa',()=>zoomBy(1.25),'+'),
-      button('gh-map-zoom','Reduzir mapa',()=>zoomBy(1/1.25),'−'),
+      button('gh-map-zoom','Ampliar mapa',()=>zoomBy(1.25),icon('plus',20)),
+      button('gh-map-zoom','Reduzir mapa',()=>zoomBy(1/1.25),icon('minus',20)),
       button('gh-map-zoom','Recentrar mapa',()=>{mapView.zoom=1;render();},icon('target',20)),
       span('gh-map-zoom-pct',Math.round(mapView.zoom*100)+'%')));
   const filters=div('gh-map-filters',...MAP_KINDS.map(([kind,label,glyph])=>{

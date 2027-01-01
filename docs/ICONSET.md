@@ -150,7 +150,7 @@ DEV — o kit já desenhava pausa/play/repetir, só faltava o token resolver par
 ele. Agora os três tokens resolvem para o kit e cada selo leva a palavra
 ("Em pausa"/"Repete") no rótulo acessível, igual à loja e à prateleira; o
 teste de varredura cobre também `⏸ ▶ ↻`. Seguem tipográficos de propósito:
-`▼` de continuar diálogo, `▲` da bússola do mapa e setas de controle.
+setas de controle de teclado/controle e o sinal do número de moedas que sobe/desce.
 
 Quarta varredura (01/01/2027, sobre `6fb8500`): marcas que o kit já desenhava
 ainda iam cruas na superfície do jogador — estrela de pontos/talento no
@@ -164,3 +164,18 @@ desenha por `iconNode`/`icon` com a palavra ou o rótulo acessível ao lado
 não muda, só o desenho. O teste de varredura reprova `★ ✓ ➜ ♥ ✕` crus em
 `packages/runtime-phaser` fora de `iconNode`, preservando token interno do
 núcleo, fala livre, tipográfico do Studio e o selo de balão da cabeça.
+
+Quinta varredura (01/01/2027, sobre `3e02315`): os controles geométricos do
+jogador ainda iam crus — marca de continuar do diálogo (o visual do projeto
+escolhe entre descer/direita/ponto/estrela/coração, e só três resolviam para
+o kit), triângulo de "tem mais texto" no CSS, bússola e zoom do mapa e todos
+os botões de mais/menos do jogador (quantidade, mochila, volume nas
+configurações, hora do evento, chamar construtores, espaço vazio da panela).
+O kit ganhou os desenhos monocromáticos que faltavam (`minus`, `down`, `up`,
+`dot`, no mesmo traço) e os tokens `▼`/`▲`/`●`/`−` resolvem para eles; cada
+lugar desenha por `iconNode`/`icon` com o nome acessível que já tinha
+("Continuar", "Ampliar mapa", "Menos um"...) e o triângulo do CSS virou forma
+CSS, sem glifo. Token interno do visual (`confirm: down|right|dot|star|heart`),
+fala livre, imagem real de item, selo de balão da cabeça, chips do painel DEV
+e o sinal do delta de moedas intocados. A varredura reprova `▼ ▲ ●` crus no
+runtime e `+`/`−` como rótulo inteiro de botão do jogador.

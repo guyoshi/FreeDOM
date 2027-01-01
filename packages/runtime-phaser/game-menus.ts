@@ -24,7 +24,7 @@ export function settingsWindow(close:()=>void,redraw:()=>void,notice:string,keys
   const volume=(name:string,bus:keyof typeof audio)=>{
     const now=Math.round(audio[bus]*10),set=(n:number)=>{saveAudioPrefs({...audio,[bus]:Math.max(0,Math.min(10,n))/10},storage());redraw();};
     const track=bar(now/10,10);track.classList.add('gh-volume');
-    return line(name,keyed(button('gh-opt step',name+': menos',()=>set(now-1),'−'),bus+'-'),track,span('gh-level-n',String(now)),keyed(button('gh-opt step',name+': mais',()=>set(now+1),'+'),bus+'+'));
+    return line(name,keyed(button('gh-opt step',name+': menos',()=>set(now-1),icon('minus',16)),bus+'-'),track,span('gh-level-n',String(now)),keyed(button('gh-opt step',name+': mais',()=>set(now+1),icon('plus',16)),bus+'+'));
   };
   const yesNo:[string,boolean][]=[['Sim',true],['Não',false]];
   const box=windowBox('Configurações',close,notice,div('gh-settings',

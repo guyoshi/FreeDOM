@@ -53,8 +53,8 @@ export function createGatheringUi(host:GatheringHost,redraw:()=>void){
       b.disabled=x<v.firstDay;return b;});
     const turn=pages>1?button('gv-round','Outros dias',set(()=>{d.page=(d.page+1)%pages;}),icon(d.page+1<pages?'right':'left',18)):null;
     const months=div('gv-row',span('gv-month',host.date(days.includes(d.day)?d.day:days[0]).month),...cells,turn);
-    const hours=div('gv-row',button('gv-round','Mais cedo',set(()=>{d.hour=Math.max(v.rules.hours.from,d.hour-1);}),'−'),
-      span('gv-hour',iconNode(d.hour>=18||d.hour<6?'🌙':'☀️',{size:20}),' '+clock(d.hour)),button('gv-round','Mais tarde',set(()=>{d.hour=Math.min(v.rules.hours.to,d.hour+1);}),'+'));
+    const hours=div('gv-row',button('gv-round','Mais cedo',set(()=>{d.hour=Math.max(v.rules.hours.from,d.hour-1);}),icon('minus',18)),
+      span('gv-hour',iconNode(d.hour>=18||d.hour<6?'🌙':'☀️',{size:20}),' '+clock(d.hour)),button('gv-round','Mais tarde',set(()=>{d.hour=Math.min(v.rules.hours.to,d.hour+1);}),icon('plus',18)));
     const all=v.people.every(p=>d.invited.has(p));
     const who=(label:string,on:boolean,toggle:()=>void,picture:Node)=>{const b=button('gv-guest'+(on?' on':''),label,set(toggle),picture,span('gv-name',label));
       if(on)b.append(span('gv-mark yes',icon('check',12)));return b;};

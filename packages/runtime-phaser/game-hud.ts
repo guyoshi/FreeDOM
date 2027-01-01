@@ -214,12 +214,12 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const stepper=(key:string,max:number)=>{
     if(max<2)return null;
     const n=units(key,max),go=(to:number)=>{const next=Math.max(1,Math.min(to,max));if(next===qty)return false;qty=next;drawn='';render();return true;};
-    const step=(label:string,name:string,by:number)=>{
-      const b=button('gh-qtybtn',name,()=>{go(qty+by);},label);b.dataset.key='qty:'+name;b.disabled=by<0?n<=1:n>=max;
+    const step=(glyph:'minus'|'plus',name:string,by:number)=>{
+      const b=button('gh-qtybtn',name,()=>{go(qty+by);},icon(glyph,18));b.dataset.key='qty:'+name;b.disabled=by<0?n<=1:n>=max;
       b.addEventListener('pointerdown',()=>{still();let wait=350;const tick=()=>{if(go(qty+by)){wait=Math.max(40,wait*.6);repeat=window.setTimeout(tick,wait);}};repeat=window.setTimeout(tick,wait);});
       return b;};
     const all=button('gh-qtybtn','Tudo',()=>{go(max);},'Tudo');all.dataset.key='qty:Tudo';all.disabled=n>=max;
-    return div('gh-qty',step('−','Menos um',-1),span('gh-qtyn',String(n)),step('+','Mais um',1),all);
+    return div('gh-qty',step('minus','Menos um',-1),span('gh-qtyn',String(n)),step('plus','Mais um',1),all);
   };
   /** Presenting is always this small round button with the parcel icon. */
   const giftButton=(onclick:()=>void,cls='')=>button('gh-giftbtn'+cls,'Presentear',onclick,icon('gift',22));
@@ -910,13 +910,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const amount=(have:number)=>{
     const shown=picked&&have>0?item(picked):undefined,active=!!shown&&!!marked[picked],now=active?marked[picked]:0;
     const set=(n:number)=>()=>{if(!active)return;marked[picked]=Math.max(1,Math.min(have,n));drawn='';render();};
-    const ctl=(label:string,to:number,text:string,enabled:boolean)=>{const b=button('gh-pill',label,set(to),text);b.disabled=!enabled;return b;};
+    const ctl=(label:string,to:number,text:string|'minus'|'plus',enabled:boolean)=>{const b=button('gh-pill',label,set(to),text==='minus'||text==='plus'?icon(text,18):text);b.disabled=!enabled;return b;};
     return div('gh-amount-wrap',
       div('gh-itemline'+(shown?'':' idle'),shown?itemArt(shown.id):span('gh-itemline-art'),
         div('gh-itemline-text',span('gh-itemline-name',shown?shown.name:'—'),
           span('gh-itemline-desc',shown?itemDescription(shown):'Escolha um item.'))),
-      div('gh-amount',ctl('Menos um',now-1,'−',active&&now>1),span('gh-qty',active?`${now} de ${have}`:'0 de 0'),
-        ctl('Mais um',now+1,'+',active&&now<have),ctl('Só um',1,'1',active&&now!==1),
+      div('gh-amount',ctl('Menos um',now-1,'minus',active&&now>1),span('gh-qty',active?`${now} de ${have}`:'0 de 0'),
+        ctl('Mais um',now+1,'plus',active&&now<have),ctl('Só um',1,'1',active&&now!==1),
         ctl('Metade',Math.ceil(have/2),'Metade',active&&now!==Math.ceil(have/2)),ctl('Tudo',have,'Tudo',active&&now!==have)));
   };
   /** A permanent action icon: grey and dead when it cannot be used, lit when on. */
@@ -960,7 +960,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         pot.items.length?div('gh-recipes wide',...pot.items.map(i=>{
           const c=button('gh-recipe'+(inPot.includes(i.id)?' picked':''),i.name,toggle(i.id),art(i),span('',`${i.name} × ${i.have}`));c.dataset.key='pot:'+i.id;return c;
         })):div('gh-line','Não há comida na mochila.'),
-        div('gh-recipe-detail',...Array.from({length:pot.max},(_,n)=>{const i=chosen[n];if(!i)return span('gh-potslot','+');const s=button('gh-potslot','Tirar '+i.name,toggle(i.id),art(i));s.dataset.key='slot:'+i.id;return s;}),
+        div('gh-recipe-detail',...Array.from({length:pot.max},(_,n)=>{const i=chosen[n];if(!i)return span('gh-potslot',icon('plus',20));const s=button('gh-potslot','Tirar '+i.name,toggle(i.id),art(i));s.dataset.key='slot:'+i.id;return s;}),
           icon('right',22),made?.dish?span('gh-potslot out',art(made.dish),...(made.dish.count*times>1?[span('gh-n',String(made.dish.count*times))]:[])):span('gh-potslot out',made?'?':'')),
         div('gh-cook-do',...(made?[div('gh-cook-what',...(made.dish?[span('gh-name',made.dish.name)]:[]),...needs(made.needs,times,false)),stepper(key,max),off(button('gh-pill yellow',b.verb??'Cozinhar',run(made.run,times),b.verb??'Cozinhar'),host.paused())]:[])));
     }
