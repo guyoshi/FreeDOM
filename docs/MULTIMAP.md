@@ -1,0 +1,63 @@
+# Multi-mapa (P138) — o que já existe e o que falta
+
+Mapa de trabalho do P138 (simulação multi-mapa). A missão está em
+`Projects/island-demo/docs/PROMPT_MULTIMAPA.md`. Este documento é o retrato do código hoje: o que
+já é multi-mapa, o que ainda depende do mapa ativo e as fases para fechar a lacuna. Nada aqui
+descreve sistema que ainda não exista.
+
+## O que já existe (conferido no código, 01/01/2027)
+
+- **Um relógio só, de todos os mapas.** `day` sai de `changes.day` (`get day()` em
+  `packages/core/game.ts`) e `hour` é do jogo; clima, estação e lua derivam desse mesmo relógio
+  (`weatherAt`, `cloudyAt`, `heatwaveAt`, `seasonOf`). Não há relógio por mapa.
+- **Vários mapas no projeto:** `allMaps()` = `[project.scene, ...project.maps]`; cada mapa tem
+  `links` (ligação de volta) e as suas entidades; `mapId` diz qual está ativo.
+- **Um simulado por mapa:** `sims: Map<mapId, Simulation>` (`get sim()` é o do mapa ativo). O save
+  guarda `sims[mapId]` (`GameSave.sims`), então o estado de cada mapa sobrevive a salvar/recarregar.
+- **Viagem:** `travelTo(mapId, at?)` (público) e `travel(mapId, at)` (privado) trocam o `mapId`,
+  guardam o estado dos agentes do mapa que sai (`stash()`), reconstroem o mapa de destino
+  (`build(mapId, …)`) e tiram o jogador do mapa deixado (`dropPlayer(from)`), emitindo
+  `map.entered`. Destino inválido é recusado, e um erro no meio devolve o `mapId` anterior.
+- **Mudanças por mapa:** `changes.maps[mapId]` (obras, colheita, pintura, plantio… por mapa), com
+  `planted` e `farm` carregando `mapId` em cada item.
+- **Ausentes e visitas:** `away` e `visits` já existem e são salvos.
+
+## O que ainda depende do mapa ativo (a lacuna)
+
+- **Só o mapa ativo anda.** `tick()` avança `this.sim` (o do `mapId` atual). O `Simulation` dos
+  outros mapas fica parado no instantâneo guardado: necessidades, tarefas, produção, ciclos, rotina
+  e crescimento não andam enquanto ninguém está lá.
+- **Nada de catch-up:** ao voltar a um mapa depois de N horas, o simulado dele retoma de onde parou,
+  sem simular o intervalo em que ficou inativo.
+- **Inspeção só do mapa ativo:** a seção `world` mostra o mapa atual; não há lista de mapas com
+  estado, último turno e contagens.
+- **Viagem ainda é do jogador:** não há contrato para carga/passageiros, nem teste de não duplicar
+  item ao viajar, nem de salvar no meio da viagem.
+
+## Fases (cada uma com teste e sem mudar regra de jogo)
+
+1. **Fixture A/B com dois mapas (usa a cena de teste do P140).** Um descritor com dois mapas, um
+   morador em cada, produção/estoque/necessidade e mudança dia/noite; medir o de hoje (B parado) e
+   guardar o número como linha de base, com `--no-render`.
+2. **Relógio e identidade.** Marcar em cada simulado o último turno avançado (`lastTick`) e manter
+   o relógio único como autoridade; salvar/recarregar preservando isso; projeto/save antigo abre
+   igual. Teste: um objeto nunca existe em dois mapas.
+3. **Simulação resumida dos mapas inativos.** Em cada turno, além do mapa ativo, avançar os
+   inativos em passos resumidos (mesmas regras de necessidade, produção e ciclos, sem desenhar),
+   com custo limitado por turno; recurso faltando ou morador exausto param como param no ativo.
+   Teste A/B com tolerância explícita e medição de 1/2/4/8 mapas e 1/10/100 dias.
+4. **Viagem com carga e passageiros.** Contrato genérico (não de conteúdo): transferir, retornar,
+   interrupção, destino inválido, salvar no meio; nada de item duplicado. Teste de recuperação.
+5. **CLI/Agent e inspeção multi-mapa.** Seção nova com todos os mapas (id, estado, último turno,
+   contagens), filtro por mapa, `step`/`replay` com a mesma semente e diagnóstico por mapa; cena
+   com dois mapas rodando sem abrir os dois.
+6. **Fechamento.** `npm test`, `npx tsc --noEmit`, teste de fronteira motor×jogo, testes do projeto
+   da ilha; docs, `capabilities`, fichas P138/P140 no planejamento.
+
+## Decisões já tomadas (para não refazer)
+
+- O relógio continua **um só** (não nasce relógio por mapa): o que falta é o que anda **fora** do
+  mapa ativo, não outro relógio.
+- A cena de teste (`docs/TEST_SCENE.md`) é a fixture do P138: dois mapas no mesmo descritor, sem
+  Chromium para a regra e com tela só para a prova visual.
+- Nada de conteúdo de bioma, ilha nova ou receita: só a fundação genérica.
