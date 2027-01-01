@@ -260,7 +260,7 @@ export class Game{
       this.heldLampSaid=new Set((saved.heldLampSaid??[]).filter(x=>typeof x==='string').slice(-64));
       this.duties=tasksSchema.parse(saved.tasks??{});this.breaks=breaksSchema.parse(saved.breaks??{});
       if(saved.progress)this.progress=progressSaveSchema.parse(saved.progress);
-      if(saved.collection)this.collection=collectionSchema.parse(structuredClone(saved.collection));
+      if(saved.collection){this.collection=collectionSchema.parse(structuredClone(saved.collection));for(const f of Object.values(this.collection))f.seen??=true;}
       if(saved.milestones)this.milestones=milestoneStateSchema.parse(structuredClone(saved.milestones));
       // A save from before grants existed already lived past its milestones:
       // never hand their kits over retroactively.
@@ -3775,16 +3775,17 @@ export class Game{
   }
 
   /** One find for the collection book, on the day it happened. */
-  private found(key:string,amount=1){discoverIn(this.collection,key,this.changes.day,amount);}
+  private found(key:string,amount=1,seen=false){if(discoverIn(this.collection,key,this.changes.day,amount)&&seen)this.collection[key].seen=true;}
+  private foundSeen(key:string,amount=1){this.found(key,amount,true);}
   /** What is already in hand, in bags, caught or known counts as found: old saves lose nothing. */
   private seedCollection(){
     const bags=[this.store?.inventory??{},this.store?.warehouse??{},...Object.values(this.carried).map(a=>a.inventory??{})];
     for(const sim of this.sims.values())for(const a of Object.values(sim.agentsView))bags.push(a.inventory??{});
-    for(const bag of bags)for(const [item,n] of Object.entries(bag))if(n>0&&!this.collection['item:'+item])this.found('item:'+item,n);
-    for(const item of this.store?.caught??[])if(!this.collection['item:'+item])this.found('item:'+item);
+    for(const bag of bags)for(const [item,n] of Object.entries(bag))if(n>0&&!this.collection['item:'+item])this.foundSeen('item:'+item,n);
+    for(const item of this.store?.caught??[])if(!this.collection['item:'+item])this.foundSeen('item:'+item);
     for(const key of Object.keys(this.progress.done)){
       // Only a dish actually made unlocks its recipe; `receita:` is just a hint learnt.
-      if(key.startsWith('prato:')){const id=key.slice(key.indexOf(':')+1);if(!this.collection['recipe:'+id])this.found('recipe:'+id,this.progress.done[key]);}
+      if(key.startsWith('prato:')){const id=key.slice(key.indexOf(':')+1);if(!this.collection['recipe:'+id])this.foundSeen('recipe:'+id,this.progress.done[key]);}
     }
     // Old saves may carry pot recipes seeded as found before they were ever made
     // (known/allKnown in the project, or a learnt hint). Without a made dish, relock.
@@ -3793,7 +3794,7 @@ export class Game{
     for(const p of this.planted){
       const stage=stageOf(this.project.economy,p);
       if(stage&&(p.stage>0||(this.project.economy?.items.find(i=>i.id===p.item)?.placement?.stages.length??1)===1)){
-        const key=natureKey(stage.pack,stage.prop);if(!this.collection[key])this.found(key);
+        const key=natureKey(stage.pack,stage.prop);if(!this.collection[key])this.foundSeen(key);
       }
     }
   }
@@ -3831,7 +3832,7 @@ export class Game{
     this.seedCollection();
     const items=this.project.economy?.items??[],byId=new Map(items.map(i=>[i.id,i]));
     const entry=(key:string,rest:Omit<CollectionEntry,'key'|'known'|'count'|'number'>):CollectionEntry=>{
-      const found=this.collection[key];return {key,number:0,...rest,known:!!found,count:found?.count??0};};
+      const found=this.collection[key];return {key,number:0,...rest,known:!!found,count:found?.count??0,day:found?.day,isNew:!!found&&found.seen===false};};
     const itemEntries=items.filter(i=>!i.piece).map(i=>{
       const group=itemGroup(i);
       return entry('item:'+i.id,{tab:'items',group,name:i.name,type:itemType(group),
@@ -3856,8 +3857,32 @@ export class Game{
     // Number by catalog order inside each tab, then show alphabetically; filters keep the number.
     const numbered=(list:CollectionEntry[])=>list.map((e,i)=>({...e,number:i+1}))
       .sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
-    return [...numbered(itemEntries),...numbered([...recipes.values()]),...numbered(nature)];
+    const all=[...numbered(itemEntries),...numbered([...recipes.values()]),...numbered(nature)];
+    const rules=this.milestoneRules;
+    for(const e of all){
+      if(e.tab==='items'&&e.ref){
+        const from=rules?.offers?.[e.ref],when=rules?.when?.[e.ref],offer=this.project.economy?.shop?.offers.find(o=>o.item===e.ref);
+        const bits=[offer?'Loja':undefined,from&&from>1?`marco ${from}`:undefined,when?.seasons?.length?when.seasons.join(', '):undefined,when?.night?'à noite':when?.night===false?'de dia':undefined,when?.rain?'na chuva':undefined].filter(Boolean);
+        e.source=bits.length?bits.join(' · '):'Coleta, fabricação ou exploração';e.hint='Algo ainda por descobrir.';
+      }else if(e.tab==='recipes'){e.source='Fazendo a receita';e.hint='Uma receita ainda por descobrir.';}
+      else{e.source='Exploração da ilha';e.hint='Algo da natureza ainda por descobrir.';}
+      if(!e.known){e.name='???';e.description=e.hint!;e.needs=undefined;}
+    }
+    return all;
   }
+  /** Jornada da Ilha: discoveries timeline + collection novelty, from the save. */
+  journeyView(){
+    const book=this.collectionBook();
+    const discoveries=book.filter(e=>e.known).map(e=>({key:e.key,tab:e.tab,name:e.name,icon:e.icon,image:e.image,day:e.day??0,isNew:!!e.isNew,source:e.source}))
+      .sort((a,b)=>b.day-a.day||a.name.localeCompare(b.name,'pt-BR'));
+    const steps=Object.entries(this.firstSteps.learnt??{}).map(([id,day])=>({key:'step:'+id,tab:'steps' as const,name:'Primeiro passo '+id,icon:'🌱',image:undefined,day,isNew:false,source:'Aprendido fazendo'}));
+    const miles=(this.milestoneRules?.list??[]).slice(0,this.milestones.reached).map((m,i)=>({key:'milestone:'+(i+1),tab:'milestones' as const,name:m.name,icon:m.icon??'🏁',image:undefined,day:this.milestones.reachedDay?.[String(i+1)]??0,isNew:this.milestones.news===i+1,source:'Marco da ilha'}));
+    const timeline=[...discoveries,...steps,...miles].sort((a,b)=>b.day-a.day);
+    const groups=new Map<string,{tab:string;group:string;known:number;total:number}>();
+    for(const e of book){const k=e.tab+':'+e.group,g=groups.get(k)??{tab:e.tab,group:e.group,known:0,total:0};g.total++;if(e.known)g.known++;groups.set(k,g);}
+    return {timeline,collection:{known:book.filter(e=>e.known).length,total:book.length,newCount:book.filter(e=>e.isNew).length,groups:[...groups.values()]}};
+  }
+  seenCollection(){for(const f of Object.values(this.collection))if(f.seen===false)f.seen=true;}
   private get milestoneRules(){return this.project.settings?.milestones;}
   /** Counts what was done and moves on to the next milestone when its goals are met. */
   private achieve(events:GameEvent[]){
@@ -3877,7 +3902,7 @@ export class Game{
         if(out&&dish&&foods.has(out)){tally('dishes');if(!state.dishes.includes(dish))state.dishes.push(dish);}
       }
     }else if(!events.length&&++this.idleTicks%20)return;
-    if(advance(rules,state,g=>this.measure(g),this.changes.day).length){state.news=state.reached;this.grantMilestones(state.reached);}
+    const before=state.reached;if(advance(rules,state,g=>this.measure(g),this.changes.day).length){state.reachedDay??={};for(let n=before+1;n<=state.reached;n++)state.reachedDay[String(n)]=this.changes.day;state.news=state.reached;this.grantMilestones(state.reached);}
   }
   /** Hands over each reached milestone's grants exactly once. */
   private grantMilestones(upTo:number){
@@ -3907,9 +3932,13 @@ export class Game{
     const rules=this.milestoneRules;if(!rules)return;
     const state=this.milestones,goal=(g:Goal,required:boolean)=>({label:g.label,icon:g.icon,have:Math.min(g.count,this.measure(g)),count:g.count,required});
     return {news:state.news?{name:rules.list[state.news-1]?.name??'',unlocked:this.unlockedAt(state.news),unlocks:this.unlocksAt(state.news)}:undefined,reached:state.reached,open:everythingOpen(rules,state),day:this.changes.day,
-      list:rules.list.map((m,i)=>({name:m.name,icon:m.icon,day:m.day??0,soon:!!m.soon,done:i<state.reached,choose:m.choose,
+      list:rules.list.map((m,i)=>{
+        // Future beyond the next milestone is secret at the source: no name,
+        // goals, unlocks or day leave the core, so no tooltip can spoil it.
+        if(i>state.reached&&!everythingOpen(rules,state))return {name:'???',day:0,soon:false,done:false,secret:true,goals:[],unlocks:[]};
+        return {name:m.name,icon:m.icon,day:m.day??0,soon:!!m.soon,done:i<state.reached,choose:m.choose,
         goals:[...(m.required??[]).map(g=>goal(g,true)),...(m.optional??[]).map(g=>goal(g,false))],
-        unlocks:this.unlocksAt(i+1)}))};
+        unlocks:this.unlocksAt(i+1)};})};
   }
   /** What milestone `n` unlocks, grouped for the screen's chips and lines. */
   private unlocksAt(n:number){

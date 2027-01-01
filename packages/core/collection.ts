@@ -5,12 +5,12 @@ import {propTags} from './tags.ts';
 import type {PropDef} from './tileset-pack.ts';
 
 export const collectionSchema=z.record(z.string().min(1).max(160),
-  z.strictObject({count:z.number().int().min(1).max(999999),day:z.number().int().min(0).max(999999)}));
+  z.strictObject({count:z.number().int().min(1).max(999999),day:z.number().int().min(0).max(999999),seen:z.boolean().optional()}));
 export type CollectionState=z.infer<typeof collectionSchema>;
 export type CollectionTab='items'|'recipes'|'nature';
 export type CollectionEntry={
   key:string;/** Stable number inside its tab, by catalog order: shown as 001, 002… */ number:number;tab:CollectionTab;group:string;name:string;type:string;description:string;
-  icon:string;image?:string;ref?:string;known:boolean;count:number;
+  icon:string;image?:string;ref?:string;known:boolean;count:number;day?:number;isNew?:boolean;source?:string;hint?:string;
   needs?:{id:string;name:string;icon:string;image?:string;count:number}[];
 };
 

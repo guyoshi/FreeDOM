@@ -111,7 +111,7 @@ test('item and bench recipe enter the collection book by themselves',()=>{
   assert.ok(item&&item.group==='crafted'&&item.description.includes('mochila'));
   const recipe=book.find(e=>e.key==='recipe:fazer-lampeao')!;
   assert.ok(recipe,'the bench recipe is in the book');
-  assert.deepEqual(recipe.needs?.map(n=>n.id+':'+n.count),['madeira:2','sucata:2','corda:1']);
+  assert.equal(recipe.known,false);assert.equal(recipe.needs,undefined,'unknown recipe needs masked at the source');assert.equal(recipe.name,'???');
 });
 
 test('one line per fault, her own words, and an old save still loads',()=>{

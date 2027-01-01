@@ -781,3 +781,9 @@ body .gh .gh-confirm.gh-confirm.at{left:0;bottom:auto;transform:none;gap:8px;pad
 .gh-marco-history-art{flex:none;width:40px;height:40px;display:grid;place-items:center;border-radius:10px;background:#ffdf80;font-size:22px;object-fit:contain}
 .gh-marco-history-copy{display:flex;flex-direction:column;font-weight:600}
 @media(max-width:760px){.gh-marco-split{grid-template-columns:1fr}.gh-marco-list{max-height:220px}}
+
+.gh-jornada-pane{display:flex;flex-direction:column;gap:12px;min-height:0;flex:1}
+.gh-discovery-list{overflow-y:auto}
+.gh-discovery-row{display:flex;align-items:center;gap:12px;padding:10px 14px;background:#fffaf0;border:2px solid #ddd6c2;border-radius:14px}
+.gh-new-dot{width:10px;height:10px;border-radius:50%;background:#d63b2f;display:inline-block;flex:none}
+.gh-collection-cell .gh-new-dot{position:absolute;right:3px;top:3px}

@@ -28,7 +28,8 @@ export const milestonesSchema=z.strictObject({
 export type Milestones=z.infer<typeof milestonesSchema>;
 export const milestoneStateSchema=z.strictObject({reached:int.min(1),open:z.boolean().optional(),
   tally:z.record(id,int),dishes:z.array(id).max(1000),/** Reached and not shown to the player yet. */ news:int.optional(),
-  /** Highest milestone whose grants were already handed over. */ granted:int.optional()});
+  /** Highest milestone whose grants were already handed over. */ granted:int.optional(),
+  /** Day each milestone was reached (Jornada timeline); absent in old saves. */ reachedDay:z.record(z.string(),int).optional()});
 export type MilestoneState=z.infer<typeof milestoneStateSchema>;
 export const newMilestones=():MilestoneState=>({reached:1,tally:{},dishes:[]});
 export const everythingOpen=(rules:Milestones|undefined,state:MilestoneState)=>!rules||(state.open??rules.open??false);
@@ -60,6 +61,6 @@ export function advance(rules:Milestones,state:MilestoneState,measure:(g:Goal)=>
 /** What the milestones screen shows. */
 export type MilestoneUnlock={kind:'buildings'|'offers'|'house'|'shelf'|'nature'|'grants';label:string;items:string[]};
 export type MilestonesView={news?:{name:string;unlocked:string[];unlocks:MilestoneUnlock[]};reached:number;open:boolean;day:number;
-  list:{name:string;icon?:string;day:number;soon:boolean;done:boolean;choose?:number;
+  list:{name:string;icon?:string;day:number;soon:boolean;done:boolean;secret?:boolean;choose?:number;
     goals:{label:string;icon?:string;have:number;count:number;required:boolean}[];
     unlocks:MilestoneUnlock[]}[]};

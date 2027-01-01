@@ -75,7 +75,9 @@ export type HudHost={
   /** What the shop sells at this moment, and the story milestones. */
   shopNow?:(shop:Shop)=>Shop;
   milestones?:{view:()=>MilestonesView|undefined;open:(all:boolean)=>void;seen:()=>void;hint?:()=>{icon:string;text:string}|undefined;note?:(id:string)=>void;
-    /** Latest central notifications, for the bell in the milestones screen. */ history?:()=>readonly NotificationHistoryItem[]};
+    /** Latest central notifications, for the bell in the milestones screen. */ history?:()=>readonly NotificationHistoryItem[];
+    journey?:()=>{timeline:{key:string;tab:string;name:string;icon:string;image?:string;day:number;isNew:boolean;source?:string}[];collection:{known:number;total:number;newCount:number;groups:{tab:string;group:string;known:number;total:number}[]}};
+    seenCollection?:()=>void};
   shelf?:{offers:()=>ShelfOffer[];buy:(id:string)=>void};
   /** The recipe book, to read at any time. */
   recipes?:()=>BookView|undefined;
@@ -157,7 +159,7 @@ export type CookBook={title?:string;verb?:string;slots:number;recipes:{id:string
     mix:(items:string[])=>{/** Absent while the player has never made it. */ dish?:{name:string;icon:string;image?:string;count:number};needs:CookBook['recipes'][number]['needs'];run:(times:number)=>void}|undefined};
   /** The book as it stands after an order; with it the screen stays open while the resident has room for another task. */ next?:()=>CookBook};
 type Seed={name:string;icon:string;image?:string;count:number;run:()=>void};
-type Screen='marcos'|'room'|'house'|'keys'|'shelter'|'plant'|'cook'|'inventory'|'warehouse'|'people'|'person'|'bag'|'shop'|'pause'|'settings'|'rest'|'map'|'recycle'|'market'|'gathering'|'recipes'|'collection';
+type Screen='jornada'|'room'|'house'|'keys'|'shelter'|'plant'|'cook'|'inventory'|'warehouse'|'people'|'person'|'bag'|'shop'|'pause'|'settings'|'rest'|'map'|'recycle'|'market'|'gathering'|'recipes';
 const categories:[string,string][]=[['all','Tudo'],['crop','Colheitas'],['material','Materiais'],['crafted','Fabricados'],['seed','Sementes'],['home','Casa']];
 const SHORTCUTS=['people','map','shop','build','collection'];
 function hudControls():Controls{
@@ -197,7 +199,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const TRADE_ICON:Record<string,keyof typeof icons>={agricultura:'sprout',coleta:'basket',lenhador:'axe',mineracao:'pick',pesca:'fish',culinaria:'pot',construir:'hammer',caminhada:'boot'};
   const trades=host.skills.map(k=>[k.id,k.name,(k.icon&&k.icon in icons?k.icon:TRADE_ICON[k.id]??'sprout') as keyof typeof icons] as const);
   let screen:Screen|undefined,person='',tab='all',sheetTab='profile',friendPick='',filter='all',side:Side='warehouse',bagSide:BagSide='bag',marked:Counts={},picked='',ordering='',focusKey='',notice='',scale=1;
-  let marcoPick=-1,marcoHistory=false;
+  let marcoPick=-1,marcoHistory=false,jornadaTab:'marcos'|'descobertas'|'colecoes'='marcos';
   /** An item held out, waiting for the player to click who gets it. */
   let giving='',giveAmount=1,gift=false,wrapNext=false;
   /** Presenting from a resident's sheet: who receives it, and the item awaiting the check. */
@@ -343,7 +345,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     window.setTimeout(()=>{try{swap();}finally{veil.classList.remove('on');
       window.setTimeout(()=>{fading=false;release();},360);}},360);};
   const gather=host.gatherings&&createGatheringUi(host.gatherings,()=>{drawn='';render();});
-  const openNow=(next:Screen,id='')=>{if(next!=='inventory'){giftTo='';giftPick='';}if(next==='bag'||next==='inventory')host.milestones?.note?.('N03');if(next==='marcos')host.milestones?.note?.('N08');gather?.close();if(next==='pause')host.menu?.pause?.();if(next==='house')openHouse();decorating='';builder?.close();screen=next;person=id;tab='all';sheetTab='profile';friendPick='';filter='all';marked={};bagSide='bag';picked='';notice='';focusKey='';ordering='';clearHand();orderOptions=[];orderStatus='';host.interior?.(indoors(next));render();};
+  const openNow=(next:Screen,id='')=>{if(next!=='inventory'){giftTo='';giftPick='';}if(next==='bag'||next==='inventory')host.milestones?.note?.('N03');if(next==='jornada'&&jornadaTab==='marcos')host.milestones?.note?.('N08');gather?.close();if(next==='pause')host.menu?.pause?.();if(next==='house')openHouse();decorating='';builder?.close();screen=next;person=id;tab='all';sheetTab='profile';friendPick='';filter='all';marked={};bagSide='bag';picked='';notice='';focusKey='';ordering='';clearHand();orderOptions=[];orderStatus='';host.interior?.(indoors(next));render();};
   const open=(next:Screen,id='')=>{if(indoors(next)&&!indoors(screen))fadeSwap(()=>openNow(next,id));else openNow(next,id);};
   /** The window leaving the screen slides away on its own, already out of reach. */
   const leaveWindow=()=>{const box=layer.querySelector<HTMLElement>(':scope>.gh-window');if(!box||!playerPrefs().motion||indoors(screen))return;
@@ -427,17 +429,19 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       ()=>{collectionGroup=id;collectionPick='';drawn='';render();},label);t.dataset.key='collection-group:'+id;return t;};
     const artOf=(e:CollectionEntry,big=false)=>span('gh-collection-art'+(big?' big':'')+(e.known?'':' unknown'),
       e.image?el('img',{src:e.image,alt:''}):span('gh-emoji',e.icon),...(e.known?[]:[span('gh-collection-q','?')]));
-    return windowBox('Coleção',
+    return div('gh-jornada-pane',
       div('gh-collection-progress',span('',`${known} de ${all.length} descobertos`),bar(all.length?known/all.length:0,10)),
       div('gh-tabs',tab('items','Itens','🎒'),tab('recipes','Receitas','📖'),tab('nature','Natureza','🌿')),
       groups.length>1?div('gh-tabs',...groups.filter(([id])=>id==='all'||all.some(e=>e.tab===collectionTab&&e.group===id)).map(([id,label])=>filter(id,label))):null,
       div('gh-split gh-collection',
         div('gh-collection-grid',...shown.map(e=>{const b=button('gh-collection-cell'+(picked?.key===e.key?' picked':'')+(e.known?'':' unknown'),
-          e.known?e.name:'???',()=>{collectionPick=e.key;drawn='';render();},artOf(e),span('gh-collection-num',collectionNumber(e.number)));b.dataset.key='collection-entry:'+e.key;return b;}),
+          e.known?e.name:'???',()=>{collectionPick=e.key;drawn='';render();},artOf(e),span('gh-collection-num',collectionNumber(e.number)),...(e.isNew?[span('gh-new-dot')]:[]));b.dataset.key='collection-entry:'+e.key;return b;}),
           ...(shown.length?[]:[div('gh-line','Nada aqui ainda.')])),
         div('gh-detail gh-collection-detail',...(picked?[artOf(picked,true),
           span('gh-name',picked.known?picked.name:'???'),span('gh-collection-type','Nº '+collectionNumber(picked.number)+' · '+picked.type),
           div('gh-line small',picked.known?picked.description:'Ainda não descoberto.'),
+          picked.known?div('gh-line small',`Descoberto no dia ${picked.day??0} · ${picked.source??''}`):div('gh-line small',picked.hint??''),
+          picked.isNew?span('gh-tag green','Novo'):null,
           ...(picked.known&&picked.needs?.length?[div('gh-book-needs',...picked.needs.map(n=>{const x=span('',art(n),'×'+n.count);x.title=n.name;return x;}))]:[])]
           :[span('gh-line','Nada aqui ainda.')]))));
   };
@@ -733,7 +737,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const total=view.list.length;
     if(marcoPick<0||marcoPick>=total)marcoPick=Math.min(view.reached,Math.max(0,total-1));
     const pick=view.list[marcoPick];
-    const stateOf=(s:typeof pick,i:number)=>s.done?'Alcançado':s.soon?'Em breve':i===view.reached?'Próximo':'Futuro';
+    const stateOf=(s:typeof pick,i:number)=>s.secret?'Por descobrir':s.done?'Alcançado':s.soon?'Em breve':i===view.reached?'Próximo':'Futuro';
     const when=(s:typeof pick)=>s.done||s.soon?'':s.day>view.day?`a partir do dia ${s.day}`:'';
     const goalRow=(g:typeof pick.goals[number])=>{
       const done=g.have>=g.count;
@@ -764,7 +768,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const history=m.history?.()??[];
     const bell=button('gh-iconbtn gh-marco-bell'+(marcoHistory?' picked':''),'Histórico de avisos',
       ()=>{marcoHistory=!marcoHistory;drawn='';render();},icon('bell',24));
-    const box=windowBox('Marcos',
+    const box=div('gh-jornada-pane',
       div('gh-marco-summary',
         span('gh-line',`Dia ${view.day} da ilha`),
         bar(total?view.reached/total:0),
@@ -786,8 +790,32 @@ export function mountHud(parent:HTMLElement,host:HudHost){
           b.dataset.key='marco:'+i;return b;
         })),
         detail));
-    box.classList.add('gh-marcoswin');
     return box;
+  };
+  const jornadaView=()=>{
+    const journey=host.milestones?.journey?.();
+    const newCollection=journey?.collection.newCount??0;
+    const tab=(id:typeof jornadaTab,label:string,glyph:string,dot=false)=>{
+      const t=button('gh-pill gh-tab'+(jornadaTab===id?' on':''),label,()=>{
+        jornadaTab=id;drawn='';
+        if(id==='marcos')host.milestones?.note?.('N08');
+        if(id==='colecoes'||id==='descobertas')host.milestones?.seenCollection?.();
+        render();},glyph,...(dot?[span('gh-new-dot')]:[]));
+      t.dataset.key='jornada:'+id;return t;};
+    const discoveries=div('gh-jornada-pane gh-discovery-list',
+      ...(journey?.timeline.length?journey.timeline.map(d=>div('gh-discovery-row',
+        d.image?el('img',{className:'gh-marco-history-art',src:d.image,alt:''}):span('gh-marco-history-art',d.icon),
+        div('gh-marco-history-copy',span('',d.name),span('gh-muted',`Dia ${d.day}${d.source?' · '+d.source:''}`)),
+        ...(d.isNew?[span('gh-tag green','Novo')]:[])))
+        :[div('gh-line small','Nada descoberto ainda.')]));
+    const box=windowBox('Jornada da Ilha',
+      div('gh-tabs',tab('marcos','Marcos','🏁',!!host.milestones?.view()?.news),
+        tab('descobertas','Descobertas','🔭',newCollection>0),
+        tab('colecoes','Coleções','📖',newCollection>0)),
+      jornadaTab==='marcos'&&host.milestones?marcosView()
+        :jornadaTab==='descobertas'?discoveries
+        :host.collection?collectionView():div('gh-line','Nada aqui ainda.'));
+    box.classList.add('gh-marcoswin','gh-jornadawin');return box;
   };
   const shopView=()=>{
     const store=host.store(),deal=host.shopNow?.(shop!)??shop!,currency=host.economy.currencies.find(c=>c.id===deal.currency)!;
@@ -1022,7 +1050,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(news&&!initialNews){seenBuild=new Set(news.build);seenShop=new Set(news.shop);initialNews=true;}
     if(screen==='shop')seeNews('shop');if(builder?.active())seeNews('build');
     const newBuild=!!news?.build.some(i=>!seenBuild.has(i)),newShop=!!news?.shop.some(i=>!seenShop.has(i)),newMilestone=!!host.milestones?.view()?.news;
-    const state=JSON.stringify([guide,tool,newBuild,newShop,newMilestone,gather?.key(),!!host.bottleMap?.(),screen==='recipes'?bookSection:'',screen==='collection'?[collectionTab,collectionGroup,collectionPick,host.collectionStamp?.()]:'',screen==='shop'&&shopTab==='home'?artVersion:0,host.people().map(p=>p.points),person?host.training?.(person):0,screen==='map'?[[mapView.kind,mapView.pick,mapView.zoom,[...mapView.filters],mapView.marking,mapView.draft,mapView.editing],host.map?.places().map(p=>p.id+p.x+','+p.y+p.name+p.detail)]:0,shopTab,chosen,shop,screen,person,tab,sheetTab,friendPick,filter,side,marked,picked,bagSide,ordering,placing,orderOptions.map(o=>o.label),orderStatus,notice,store,day,date,time,host.night&&[host.night.ready(),host.night.running()],host.paused(),host.speed(),selected?.id,selected?.important,!!(selected&&host.follow?.on(selected.id)),selected?.activity,Math.round((selected?.progress??0)*20),selected?.missing,taskPick,selected?.pause,selected?.tasks?.map(t=>({...t,progress:Math.round(t.progress*20)})),selected?.condition&&[Math.round(selected.condition.food*50),Math.round(selected.condition.energy*50),selected.condition.hungry,selected.condition.tired,selected.condition.starving,selected.condition.exhausted],
+    const state=JSON.stringify([guide,tool,newBuild,newShop,newMilestone,gather?.key(),!!host.bottleMap?.(),screen==='recipes'?bookSection:'',screen==='jornada'?[jornadaTab,collectionTab,collectionGroup,collectionPick,host.collectionStamp?.()]:'',screen==='shop'&&shopTab==='home'?artVersion:0,host.people().map(p=>p.points),person?host.training?.(person):0,screen==='map'?[[mapView.kind,mapView.pick,mapView.zoom,[...mapView.filters],mapView.marking,mapView.draft,mapView.editing],host.map?.places().map(p=>p.id+p.x+','+p.y+p.name+p.detail)]:0,shopTab,chosen,shop,screen,person,tab,sheetTab,friendPick,filter,side,marked,picked,bagSide,ordering,placing,orderOptions.map(o=>o.label),orderStatus,notice,store,day,date,time,host.night&&[host.night.ready(),host.night.running()],host.paused(),host.speed(),selected?.id,selected?.important,!!(selected&&host.follow?.on(selected.id)),selected?.activity,Math.round((selected?.progress??0)*20),selected?.missing,taskPick,selected?.pause,selected?.tasks?.map(t=>({...t,progress:Math.round(t.progress*20)})),selected?.condition&&[Math.round(selected.condition.food*50),Math.round(selected.condition.energy*50),selected.condition.hungry,selected.condition.tired,selected.condition.starving,selected.condition.exhausted],
       host.economy.currencies.map(c=>[c.id,c.image?.length??0]),screen==='settings'?settingsState():screen==='keys'?keysState():(screen==='house'||screen==='room'||decorating)&&host.houses?houseState(host.houses,person||decorating)+decorating:'',playerPrefs().uiScale,
       list.map(p=>[p.gifted,p.request,p.purse,p.night&&Math.floor(p.night.now)]),
       list.map(p=>[p.id,p.name,p.portrait,p.tasks?.map(t=>[t.id,t.name,t.item,t.glyph,t.left,Math.round(t.progress*20),t.stuck,t.resting])]),screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50)),p.inventory,p.pause,p.tasks?.length]):list.length,screen==='bag'?list.find(p=>p.id===person)?.bag:0,screen==='cook'?recipeId:'',screen==='recycle'?[host.recycling?.view(person),qty]:screen==='market'?[host.market?.view(person),qty]:0,marked,picked,giving,gift,giveAmount,giftTo,giftPick,screen==='bag'?list.find(p=>p.id===person)?.bag?.map(i=>i.locked):0]);
@@ -1063,11 +1091,11 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         ...(p.tasks!.length<(p.slots??3)?[off(button('gh-queue-add','Nova ordem para '+p.name,()=>order(p.id),icon('plus',22)),host.paused())]:[])))));
     bars.className='gh-bars'+(ordering&&!tool?' dim':'');
     bars.replaceChildren(
-      div('gh-group left',((b)=>{b.classList.toggle('gh-has-points',list.some(p=>p.points));return b;})(roundButton('people',people_+' (N)',()=>open('people'),String(list.length))),roundButton('hud-bag','Inventário (I)',()=>open('inventory')),roundButton('hud-map','Mapa (M)',host.map?()=>open('map'):undefined),...(host.collection?[roundButton('hud-collection','Coleção (B)',()=>open('collection'))]:[])),
+      div('gh-group left',((b)=>{b.classList.toggle('gh-has-points',list.some(p=>p.points));return b;})(roundButton('people',people_+' (N)',()=>open('people'),String(list.length))),roundButton('hud-bag','Inventário (I)',()=>open('inventory')),roundButton('hud-map','Mapa (M)',host.map?()=>open('map'):undefined),...(host.collection?[roundButton('hud-collection','Jornada da Ilha · Coleções (B)',()=>{jornadaTab='colecoes';host.milestones?.seenCollection?.();open('jornada');})]:[])),
       div('gh-group right',roundButton('hud-build','Construir',builder?()=>builder.open():undefined),roundButton('hud-shop','Loja (L)',host.economy.shop?()=>{shop=host.economy.shop;shopTab='buy';chosen=0;open('shop');}:undefined),...((see=>see?[roundButton('hud-treasure','Mapa do tesouro',see)]:[])(host.bottleMap?.()))),
-      ...(host.milestones?.view()?[roundButton('hud-milestones','Marcos',()=>open('marcos'),'','gh-marcos-btn')]:[]));
+      ...(host.milestones?.view()?[roundButton('hud-milestones','Jornada da Ilha',()=>{jornadaTab='marcos';open('jornada');},'','gh-marcos-btn')]:[]));
     const mark=(name:string,novel:boolean,pulse:boolean)=>{const b=bars.querySelector<HTMLElement>('[data-action='+name+']');if(b){b.classList.toggle('gh-new-dot',novel);b.classList.toggle('gh-discovery',pulse);}};
-    mark('hud-build',newBuild,target==='build');mark('hud-shop',newShop,target==='shop');mark('hud-milestones',newMilestone,false);mark('hud-bag',false,target==='inventory');mark('people',false,target==='people');
+    mark('hud-build',newBuild,target==='build');mark('hud-shop',newShop,target==='shop');mark('hud-milestones',newMilestone||(host.milestones?.journey?.().collection.newCount??0)>0,false);mark('hud-collection',(host.milestones?.journey?.().collection.newCount??0)>0,false);mark('hud-bag',false,target==='inventory');mark('people',false,target==='people');
     const indoorsCard=screen==='shelter'||screen==='room';card.hidden=!selected||!!ordering||!!giving||(!!screen&&!indoorsCard)||!!(selected&&host.follow?.on(selected.id));card.classList.toggle('inside',indoorsCard);
     inHand.hidden=!giving||gift&&giveAmount<2;inHand.classList.toggle('gift',gift);if(giving)inHand.replaceChildren(...(gift?[]:[itemArt(giving)]),...(giveAmount>1?[span('gh-n',String(giveAmount))]:[]));
     const held=giving||placing,heldCount=held?store.inventory[held]??0:0;
@@ -1122,7 +1150,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     top.hidden=screen==='shelter';
     decor.hidden=!decorating||!!screen;decor.classList.toggle('top',!!decorating&&!!host.houses?.low(decorating));decor.replaceChildren(...(decorating&&!screen&&host.houses?decorBar(host.houses,decorating,endDecor,()=>{drawn='';render();}):[]));
     if(screen){
-      const box=screen==='collection'&&host.collection?collectionView():screen==='recipes'&&host.recipes?.()?bookWindow():screen==='gathering'&&gather?gather.view(close,notice,guard):screen==='map'&&host.map?mapWindow(host.map,close,()=>{drawn='';render();},notice):screen==='pause'&&host.menu?pauseWindow({...host.menu,save:()=>{screen=undefined;render();host.menu!.save();},load:host.menu.load?()=>{screen=undefined;render();host.menu!.load!();}:undefined},close,()=>open('settings'),notice):screen==='settings'?settingsWindow(close,render,notice,()=>open('keys')):screen==='house'&&host.houses?houseWindow(host.houses,person,close,()=>{drawn='';render();},where=>{if(where==='room')fadeSwap(()=>{openHouse();screen='room';drawn='';render();});else fadeSwap(()=>{const id=person;openHouse();screen=undefined;decorating=id;host.interior?.(false);host.release();drawn='';render();});}):screen==='room'&&host.houses?roomWindow({...host.houses,pickResident:id=>{host.select(id,true);drawn='';render();}},person,()=>fadeSwap(()=>{openHouse();screen='house';drawn='';render();}),()=>{drawn='';render();}):screen==='shelter'?shelterView():screen==='keys'?keysWindow(()=>{cancelRebind();open('settings');},()=>{drawn='';render();},applyKeys):screen==='recycle'?recycleView():screen==='market'?marketView():screen==='plant'?plantView():screen==='cook'?cookView():screen==='marcos'&&host.milestones?marcosView():screen==='shop'?shopView():screen==='inventory'?inventory():screen==='warehouse'?warehouse():screen==='people'?people():screen==='bag'?bag():screen==='rest'?rest():sheet();
+      const box=screen==='jornada'?jornadaView():screen==='recipes'&&host.recipes?.()?bookWindow():screen==='gathering'&&gather?gather.view(close,notice,guard):screen==='map'&&host.map?mapWindow(host.map,close,()=>{drawn='';render();},notice):screen==='pause'&&host.menu?pauseWindow({...host.menu,save:()=>{screen=undefined;render();host.menu!.save();},load:host.menu.load?()=>{screen=undefined;render();host.menu!.load!();}:undefined},close,()=>open('settings'),notice):screen==='settings'?settingsWindow(close,render,notice,()=>open('keys')):screen==='house'&&host.houses?houseWindow(host.houses,person,close,()=>{drawn='';render();},where=>{if(where==='room')fadeSwap(()=>{openHouse();screen='room';drawn='';render();});else fadeSwap(()=>{const id=person;openHouse();screen=undefined;decorating=id;host.interior?.(false);host.release();drawn='';render();});}):screen==='room'&&host.houses?roomWindow({...host.houses,pickResident:id=>{host.select(id,true);drawn='';render();}},person,()=>fadeSwap(()=>{openHouse();screen='house';drawn='';render();}),()=>{drawn='';render();}):screen==='shelter'?shelterView():screen==='keys'?keysWindow(()=>{cancelRebind();open('settings');},()=>{drawn='';render();},applyKeys):screen==='recycle'?recycleView():screen==='market'?marketView():screen==='plant'?plantView():screen==='cook'?cookView():screen==='shop'?shopView():screen==='inventory'?inventory():screen==='warehouse'?warehouse():screen==='people'?people():screen==='bag'?bag():screen==='rest'?rest():sheet();
       if(screen==='shelter'||screen==='room')nameInterior(box as HTMLElement,screen+':'+person);else interiorName.key='';
       if(screen!==shown)host.menuSound?.(true);
       if(screen!==shown&&playerPrefs().motion&&box)(box as HTMLElement).classList.add('gh-in');
@@ -1182,7 +1210,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(screen==='keys'){switchTab();drawn='';render();return;}
     if(screen==='pause'||screen==='settings'||screen==='gathering')return;
     if(screen==='map'){const at=MAP_KINDS.findIndex(k=>k[0]===mapView.kind);mapView.kind=MAP_KINDS[(at+d+MAP_KINDS.length)%MAP_KINDS.length][0];mapView.filters.add(mapView.kind);mapView.pick='';drawn='';render();return;}
-    if(screen==='collection'){const list:CollectionTab[]=['items','recipes','nature'],at=list.indexOf(collectionTab);collectionTab=list[(at+d+list.length)%list.length];collectionGroup='all';collectionPick='';drawn='';render();return;}
+    if(screen==='jornada'&&jornadaTab==='colecoes'){const list:CollectionTab[]=['items','recipes','nature'],at=list.indexOf(collectionTab);collectionTab=list[(at+d+list.length)%list.length];collectionGroup='all';collectionPick='';drawn='';render();return;}
     if(screen==='shop'){shopTab=shopTab==='buy'?'sell':'buy';chosen=0;notice='';render();return;}
     if(screen==='inventory'||screen==='warehouse'){const at=categories.findIndex(c=>c[0]===tab);tab=categories[(at+d+categories.length)%categories.length][0];picked='';marked={};render();return;}
     if(screen==='bag')return;
@@ -1215,7 +1243,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       if(screen||ordering||giving||placing)return;
       if(action==='people')open('people');
       else if(action==='map'&&host.map)open('map');
-      else if(action==='collection'&&host.collection)open('collection');
+      else if(action==='collection'&&host.collection){jornadaTab='colecoes';host.milestones?.seenCollection?.();open('jornada');}
       else if(action==='build')builder?.open();
       else if(action==='shop'&&host.economy.shop){shop=host.economy.shop;shopTab='buy';chosen=0;open('shop');}
       return;

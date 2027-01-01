@@ -57,7 +57,7 @@ test('nature is discovered by the finished interaction, not by seeing or orderin
 test('entries are numbered by catalog order and shown alphabetically',()=>{
   const g=new Game(project() as never,rules);
   const items=g.collectionBook().filter(e=>e.tab==='items');
-  assert.deepEqual(items.map(e=>e.name),['Madeira','Morango','Pedra','Planta']);
+  assert.deepEqual(items.map(e=>e.name),['???','Morango','???','???'],'unknown names masked at the source, order kept');
   assert.deepEqual(items.map(e=>collectionNumber(e.number)),['001','004','002','003']);
   const nature=g.collectionBook().filter(e=>e.tab==='nature');
   assert.equal(new Set(nature.map(e=>e.number)).size,nature.length);
@@ -92,6 +92,7 @@ test('collection item and recipe texts come from the one item description',()=>{
   const g=new Game(project() as never,rules);
   const book=g.collectionBook();
   assert.equal(book.find(e=>e.key==='item:morango')?.description,'Doce e vermelho.');
-  assert.match(book.find(e=>e.key==='item:madeira')?.description??'',/construir/);
+  assert.equal(book.find(e=>e.key==='item:madeira')?.description,'Algo ainda por descobrir.','unknown description masked');
   assert.ok(book.filter(e=>e.tab==='items').every(e=>e.description.length>10));
+  assert.ok(book.find(e=>e.key==='item:morango')?.source);
 });
