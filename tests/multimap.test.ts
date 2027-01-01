@@ -36,6 +36,16 @@ const project=():Project=>({schemaVersion:1,id:'duas-ilhas',title:'Duas ilhas',r
   maps:[map('vila',[{id:'bia',name:'Bia',x:4,y:2}],[{id:'to-praia',x:0,y:4,toScene:'praia',toX:6,toY:0}],
     [{id:'bancada-1',type:'bancada',x:1,y:1}])]});
 const run=(g:Game,ticks:number)=>{for(let i=0;i<ticks;i++)g.tick();};
+/** Projeto com moradores de verdade (os que a rotina move): a Bia mora na vila, a Dora na praia. */
+const comMoradores=():Project=>{
+  const base=project();
+  return {...base,
+    residents:[{id:'bia',name:'Bia',eventId:'oi',schedule:[{hour:0,mapId:'vila',x:4,y:2}]},
+      {id:'dora',name:'Dora',eventId:'oi',schedule:[{hour:0,mapId:'praia',x:2,y:2}]}],
+    maps:base.maps!.map(m=>({...m,entities:m.entities.filter(e=>e.id!=='bia')}))};
+};
+/** Quem, de um mapa, está mesmo lá (o passageiro conta). */
+const estaEm=(g:Game,mapId:string,id:string)=>g.simOf(mapId)!.entities.filter(e=>e.id===id).length;
 /** Fome de quem está no mapa, olhando ou não. */
 const fome=(g:Game,mapId:string,id:string)=>g.simOf(mapId)!.agentsView[id].attributes.fome;
 
@@ -154,6 +164,102 @@ test('P138 fase 3: trabalho rende no mapa inativo, e não inventa nada quando fa
   assert.equal(semBia.inventory['tabua']??0,0,'sem madeira não sai tábua nenhuma');
   assert.equal(sem.simOf('vila')!.ordersView.filter(o=>o.status==='active'||o.status==='queued').length,0,
     'a ordem não fica presa: fecha por falta de material');
+});
+
+test('P138 fase 4: passageiro viaja junto, com a mochila inteira, e volta com o jogador',()=>{
+  const g=new Game(comMoradores(),rules);
+  g.travelTo('vila');
+  assert.equal(estaEm(g,'vila','bia'),1,'a Bia está na vila, onde a rotina dela manda');
+  g.sim.changeItem('bia','madeira',2);
+  g.travelTo('praia',undefined,{passengers:['bia']});
+  assert.equal(g.mapId,'praia');
+  assert.equal(estaEm(g,'praia','bia'),1,'a Bia veio junto');
+  assert.equal(estaEm(g,'vila','bia'),0,'e não ficou uma cópia dela na vila');
+  assert.equal(g.sim.agentsView['bia'].inventory['madeira'],2,'a mochila dela veio inteira');
+  /* A rotina dela é da vila, mas ela fica porque veio como passageira — e uma só. */
+  run(g,20);
+  assert.equal(estaEm(g,'praia','bia'),1,'a rotina não a expulsou: continua uma Bia na praia');
+  assert.equal(estaEm(g,'vila','bia'),0,'e nenhuma cópia na vila');
+  /* Volta com o jogador: mesmo estado, mesma mochila, nada deixado para trás. */
+  g.travelTo('vila',undefined,{passengers:['bia']});
+  assert.equal(estaEm(g,'vila','bia'),1,'voltou junto para a vila');
+  assert.equal(estaEm(g,'praia','bia'),0,'nada dela ficou na praia');
+  assert.equal(g.sim.agentsView['bia'].inventory['madeira'],2,'a madeira continua com ela');
+  /* Sem passageiro, a viagem é a de sempre: a Bia fica na vila, com o que é dela. */
+  g.travelTo('praia');
+  assert.equal(estaEm(g,'praia','bia'),0,'sem manifesto, ela não vem');
+  assert.equal(estaEm(g,'vila','bia'),1,'e continua na vila');
+});
+
+test('P138 fase 4: manifesto errado não move ninguém nem nada (recusa antes de sair)',()=>{
+  const g=new Game(comMoradores(),rules);
+  g.travelTo('vila');
+  g.store!.warehouse['madeira']=1;
+  assert.throws(()=>g.travelTo('praia',undefined,{passengers:['ana']}),/Não é um morador/,'a Ana não é moradora');
+  assert.throws(()=>g.travelTo('praia',undefined,{passengers:['dora']}),/Não está aqui para viajar/,'a Dora está na praia');
+  assert.throws(()=>g.travelTo('lua'),/Mapa de destino inválido/);
+  assert.throws(()=>g.travelTo('praia',undefined,{cargo:{madeira:2}}),/Não há essa quantidade/,'só há uma madeira');
+  assert.equal(g.mapId,'vila','nada mudou: o jogador continua na vila');
+  assert.equal(estaEm(g,'vila','bia'),1,'nem a passageira se mexeu');
+  assert.equal(g.store!.warehouse['madeira'],1,'o armazém ficou intacto');
+  assert.deepEqual(g.store!.inventory,{},'nada entrou na mochila');
+});
+
+test('P138 fase 4: a carga sai do armazém e viaja na mochila, sem dobrar',()=>{
+  const g=new Game(comMoradores(),rules);
+  g.store!.warehouse['madeira']=3;
+  g.travelTo('vila',undefined,{cargo:{madeira:2}});
+  assert.equal(g.mapId,'vila');
+  assert.equal(g.store!.warehouse['madeira'],1,'duas saíram do armazém');
+  assert.equal(g.store!.inventory['madeira'],2,'e estão na mochila do jogador, já no outro mapa');
+  /* Idas e voltas com carga não criam madeira: o total é sempre o mesmo. */
+  const total=()=> (g.store!.warehouse['madeira']??0)+(g.store!.inventory['madeira']??0)
+    +Object.values(g.simOf('praia')?.agentsView??{}).reduce((n,a)=>n+(a.inventory['madeira']??0),0)
+    +Object.values(g.simOf('vila')?.agentsView??{}).reduce((n,a)=>n+(a.inventory['madeira']??0),0);
+  assert.equal(total(),3,'o total de madeira no mundo é o que era');
+  /* A carga viaja na mochila do jogador; devolvê-la ao armazém é a transferência de sempre. */
+  g.travelTo('praia');
+  assert.equal(g.store!.inventory['madeira'],2,'a carga voltou com o jogador, na mochila');
+  assert.equal(total(),3,'nada dobrou na ida e volta');
+  g.transferItems('inventory',{madeira:2});
+  assert.equal(g.store!.warehouse['madeira'],3,'devolvida ao armazém');
+  assert.equal(g.store!.inventory['madeira']??0,0,'e fora da mochila');
+  assert.equal(total(),3,'o total continua o mesmo');
+});
+
+test('P138 fase 4: a carga respeita a capacidade da mochila, e é tudo ou nada',()=>{
+  const base=comMoradores();
+  const g=new Game({...base,economy:{...base.economy!,inventory:{slots:1}}},rules);
+  g.store!.warehouse['madeira']=5;g.store!.warehouse['tabua']=5;
+  assert.throws(()=>g.travelTo('vila',undefined,{cargo:{madeira:1,tabua:1}}),/cheio/,'dois itens não cabem num espaço');
+  assert.equal(g.mapId,'praia','não viajou: a carga não cabia');
+  assert.equal(g.store!.warehouse['madeira'],5,'nada saiu do armazém');
+  assert.deepEqual(g.store!.inventory,{},'nada entrou na mochila');
+  g.travelTo('vila',undefined,{cargo:{madeira:2}});
+  assert.equal(g.store!.inventory['madeira'],2,'com espaço, a carga vai');
+  assert.equal(g.store!.warehouse['madeira'],3,'e sai do armazém');
+});
+
+test('P138 fase 4: salvar no meio da viagem guarda quem veio junto; save antigo abre igual',()=>{
+  const g=new Game(comMoradores(),rules);
+  g.travelTo('vila');g.sim.changeItem('bia','madeira',1);
+  g.travelTo('praia',undefined,{passengers:['bia']});
+  const raw=JSON.parse(JSON.stringify(g.save())) as {riding?:Record<string,string>};
+  assert.deepEqual(raw.riding,{bia:'praia'},'o save guarda a viagem em curso');
+  const loaded=new Game(comMoradores(),rules,raw as never);
+  assert.equal(loaded.mapId,'praia');
+  assert.equal(estaEm(loaded,'praia','bia'),1,'a Bia continua na praia depois de recarregar');
+  assert.equal(loaded.sim.agentsView['bia'].inventory['madeira'],1,'com a mochila dela');
+  assert.equal(estaEm(loaded,'vila','bia'),0,'e sem cópia na vila');
+  /* Save de antes do manifesto (sem `riding`): abre igual, sem passageiro nenhum. */
+  const antigo={...raw};delete antigo.riding;
+  const velho=new Game(comMoradores(),rules,antigo as never);
+  assert.equal(velho.mapId,'praia');
+  assert.equal(estaEm(velho,'praia','bia'),0,'save antigo não inventa passageiro');
+  /* Sem passageiro, a viagem nem grava `riding`. */
+  const simples=new Game(comMoradores(),rules);
+  simples.travelTo('vila');
+  assert.equal((JSON.parse(JSON.stringify(simples.save())) as {riding?:unknown}).riding,undefined);
 });
 
 test('P138 fase 5: a inspeção mostra todos os mapas, com estado, turno e dívida — e olhar não constrói nada',()=>{

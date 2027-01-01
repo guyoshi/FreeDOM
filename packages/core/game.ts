@@ -129,10 +129,17 @@ const IDLE_SIMS_PER_TICK=8;
  *  was away, and the most it will ever owe (a longer absence is paid as far as this, the rest is
  *  simply past). One game tick never does more than 8 + 1 + 4 simulation ticks. */
 const CATCHUP_PER_TICK=4,IDLE_CATCHUP_MAX=600;
+/** P138 (travel with a manifest): who comes along on a trip and what the trip takes from the
+ *  community warehouse into the player's bag. Generic: no game content lives here. `passengers`
+ *  are resident ids that must be on the map being left; `cargo` is an item count per item, moved
+ *  by the same all-or-nothing transfer the bag uses, so the shared warehouse is never cloned or
+ *  doubled. A trip with a manifest is all or nothing: an unknown passenger, one that is not here,
+ *  a quantity the warehouse does not have or a bag without room stops it before anything moves. */
+export type Manifest={passengers?:string[];cargo?:Counts};
 export type Conversation={who:string;speaker:string;pick:TalkPick;values:Record<string,string|number|undefined>;text:string;choices:{id:string;text:string}[]};
 /** A tent being packed into its owner's bag, or pitched out of it: the adapter animates it shrinking to (or growing from) the character. */
 export type TentFx={kind:'pack'|'pitch';owner:string;build:string;pack:string;prop:string;at:Point;w:number;h:number};
-export type GameSave={schemaVersion:1;/** Playtest progression instrumentation (P127); optional, absent in old saves. */metrics?:ProgressionMetricsState;bottle?:BottleState;gatherings?:GatheringsSave;milestones?:MilestoneState;firstSteps?:FirstStepsState;dailyState?:DailyState;pins?:{id:string;mapId:string;x:number;y:number;name?:string}[];progress?:Progress;collection?:CollectionState;tasks?:Tasks;breaks?:Breaks;away?:string[];/** Resident who started here, and whether their starting seed was handed over. */ starter?:string;starterGift?:boolean;visits?:Visits;/** Newcomers of a bought bottle invitation, waiting for the player to pick one. */ invite?:string[];fog?:FogState;houses?:Houses;recycling?:Recycling;waste?:Waste;bonds?:Bonds;friends?:Record<string,Friendship>;scenes?:SceneLog;known?:Record<string,string[]>;names?:Record<string,string>;/** Held-lantern faults already commented on, so one fault gets one line even after a reload. */ heldLampSaid?:string[];/** Coins each resident keeps for personal tastes. */ purses?:Record<string,number>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;farmAnimals?:FarmAnimal[];cleared?:Record<string,number[]>;clearedProps?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;/** P138: clock hour when each map's simulation last advanced; absent in old saves. */ lastTicks?:Record<string,number>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;/** Playtest progression instrumentation (P127); optional, absent in old saves. */metrics?:ProgressionMetricsState;bottle?:BottleState;gatherings?:GatheringsSave;milestones?:MilestoneState;firstSteps?:FirstStepsState;dailyState?:DailyState;pins?:{id:string;mapId:string;x:number;y:number;name?:string}[];progress?:Progress;collection?:CollectionState;tasks?:Tasks;breaks?:Breaks;away?:string[];/** Resident who started here, and whether their starting seed was handed over. */ starter?:string;starterGift?:boolean;visits?:Visits;/** Newcomers of a bought bottle invitation, waiting for the player to pick one. */ invite?:string[];fog?:FogState;houses?:Houses;recycling?:Recycling;waste?:Waste;bonds?:Bonds;friends?:Record<string,Friendship>;scenes?:SceneLog;known?:Record<string,string[]>;names?:Record<string,string>;/** Held-lantern faults already commented on, so one fault gets one line even after a reload. */ heldLampSaid?:string[];/** Coins each resident keeps for personal tastes. */ purses?:Record<string,number>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;farmAnimals?:FarmAnimal[];cleared?:Record<string,number[]>;clearedProps?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;/** P138: clock hour when each map's simulation last advanced; absent in old saves. */ lastTicks?:Record<string,number>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;/** P138: map each passenger was taken to; absent in old saves. */ riding?:Record<string,string>;world?:WorldChanges};
 /** Scenery that counts as a flower or mushroom. */
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
@@ -221,6 +228,9 @@ export class Game{
   private routineHour:number;
   /** Global NPCs: needs and inventory travel with them; `here` are the ones on the current map. */
   private carried:Record<string,Agent>={};private here=new Set<string>();private shown?:Scene;
+  /** P138 (travel with passengers): the map each passenger was taken to, until their own schedule
+   *  changes; empty for everyone else. Saved with the game, so a saved trip keeps them together. */
+  private riding=new Map<string,string>();
   private slots=new Map<string,string>();private leaving=new Map<string,string>();
   /** The host points this at the event variables, so page conditions can see them. */
   variables:()=>ReadonlyMap<string,EventValue>=()=>new Map();
@@ -330,6 +340,8 @@ export class Game{
         if(!Number.isFinite(c.hour)||c.hour<0||c.hour>=24||!(c.dayLengthMs>=1000)||typeof c.enabled!=='boolean')throw Error('Relógio inválido no save.');
         this.clock={...c};
       }
+      /* P138: a trip saved in the middle keeps its passengers on the map they were taken to. */
+      if(saved.riding)for(const [id,mapId] of Object.entries(saved.riding))if(this.allMaps().some(m=>m.id===mapId)&&this.residents().some(r=>r.id===id))this.riding.set(id,mapId);
       for(const [id,data] of Object.entries(saved.sims))this.sims.set(id,this.build(id,data));
       if(saved.lastTicks)for(const [id,h] of Object.entries(saved.lastTicks))if(typeof h==='number'&&Number.isFinite(h))this.lastTicks.set(id,h);
     }
@@ -454,7 +466,10 @@ export class Game{
   private residents():Resident[]{return this.project.residents??[];}
   private slotOf(r:Resident){return activeSlot(r,this.hour);}
   private gone(mapId:string){const c=this.changes.maps[mapId];return new Set(c?[...c.off,...c.removed]:[]);}
-  private members(mapId:string){const gone=this.gone(mapId);return this.residents().filter(r=>!gone.has(r.id)).filter(r=>this.slotOf(r).mapId===mapId||(mapId===this.mapId&&this.leaving.has(r.id)));}
+  private members(mapId:string){const gone=this.gone(mapId);return this.residents().filter(r=>!gone.has(r.id)).filter(r=>{
+    /* P138: a passenger is where the player took them, whatever the schedule says. */
+    const ride=this.riding.get(r.id);if(ride!==undefined)return ride===mapId;
+    return this.slotOf(r).mapId===mapId||(mapId===this.mapId&&this.leaving.has(r.id));});}
   /** Free cell for each resident of a map that is not placed yet. */
   private settle(map:Scene,residents:readonly Resident[],occupied:Set<string>){
     return residents.map(r=>{
@@ -626,6 +641,9 @@ export class Game{
     for(const r of this.residents()){
       const slot=this.slotOf(r),here=this.here.has(r.id),now=slot.mapId+':'+slot.hour,changed=this.slots.get(r.id)!==now;
       this.slots.set(r.id,now);
+      /* P138: whoever came along as a passenger stays with the player; the ride ends when their
+         own schedule changes, and then the routine takes over as always. */
+      if(this.riding.has(r.id)){if(!changed)continue;this.riding.delete(r.id);}
       const walkTo=(to:Point)=>{this.sim.place(r.id,this.actorCell(r.id));this.sim.order({kind:'move',agentId:r.id,x:to.x,y:to.y,priority:100});};
       if(slot.mapId===this.mapId){
         this.leaving.delete(r.id);
@@ -1843,16 +1861,46 @@ export class Game{
     }
     throw Error('Não há lugar livre no mapa de destino.');
   }
-  /** Navigate by event to a map, using its return link or nearest free cell. */
-  travelTo(mapId:string,at?:Point):GameEvent[]{
+  /** Navigate by event to a map, using its return link or nearest free cell. An optional manifest
+   *  brings residents along and takes cargo from the warehouse; nothing moves if any of it cannot. */
+  travelTo(mapId:string,at?:Point,manifest?:Manifest):GameEvent[]{
     const target=this.allMaps().find(m=>m.id===mapId);
     if(!target||mapId===this.mapId)throw Error('Mapa de destino inválido: '+mapId);
+    const riders=this.riders(manifest),cargo=this.cargoPlan(manifest);
     const pos=this.position,link=target.links?.find(l=>l.toScene===this.mapId);
-    return this.travel(mapId,at??link??{x:Math.min(pos.x,target.width-1),y:Math.min(pos.y,target.height-1)});
+    const events=this.travel(mapId,at??link??{x:Math.min(pos.x,target.width-1),y:Math.min(pos.y,target.height-1)},riders);
+    /* The cargo leaves the warehouse only after the trip is done; the plan was checked on a copy,
+       so this cannot fail half way (P138). */
+    if(cargo)this.store=cargo;
+    return events;
   }
-  private travel(mapId:string,at:Point):GameEvent[]{
+  /** P138: the passengers of a manifest, checked before anything moves. */
+  private riders(manifest?:Manifest){
+    const out:string[]=[];
+    for(const id of manifest?.passengers??[]){
+      if(id===this.playerId||out.includes(id))continue;
+      if(!this.residents().some(r=>r.id===id))throw Error('Não é um morador: '+id);
+      if(!this.here.has(id))throw Error('Não está aqui para viajar: '+id);
+      out.push(id);
+    }
+    return out;
+  }
+  /** P138: the cargo of a manifest, moved from the warehouse into the bag on a copy of the store:
+   *  wrong quantity, item the warehouse lacks or bag without room throws here, before the trip. */
+  private cargoPlan(manifest?:Manifest){
+    const moves=manifest?.cargo;if(!moves)return undefined;
+    const want=Object.fromEntries(Object.entries(moves).filter(([,n])=>n>0));
+    if(!Object.keys(want).length)return undefined;
+    if(!this.store||!this.project.economy)throw Error('Este projeto não tem armazém para carga.');
+    return transfer(this.store,this.stocked(),'warehouse',want);
+  }
+  private travel(mapId:string,at:Point,riders:string[]=[]):GameEvent[]{
     this.stash();this.leaving.clear();
     const agent=this.sim.agent(this.playerId)!,from=this.mapId;
+    /* P138: passengers belong to the destination from here on, until their own schedule changes;
+       if the destination cannot be built, every ride goes back to what it was. */
+    const before=new Map(riders.map(id=>[id,this.riding.get(id)] as const));
+    for(const id of riders)this.riding.set(id,mapId);
     const target=this.allMaps().find(m=>m.id===mapId)!,old=this.sims.get(mapId)?.snapshot();
     const world=old?.world as {entities:{id:string;x:number;y:number}[]}|undefined;
     const global=new Set(this.residents().map(r=>r.id)),others=(world?.entities??target.entities).filter(e=>e.id!==this.playerId&&!global.has(e.id));
@@ -1867,7 +1915,7 @@ export class Game{
         // Residents are placed again from the clock on entry.
         next=this.build(mapId,this.reconcile(mapId,old,true),arrival);
       }
-    }catch(e){this.mapId=from;throw e;}
+    }catch(e){this.mapId=from;for(const [id,was] of before){if(was===undefined)this.riding.delete(id);else this.riding.set(id,was);}throw e;}
     next.setAgent(this.playerId,agent);
     this.sims.set(mapId,next);
     /* P138: what the destination owes from the turns it did not get while nobody was there; paid
@@ -1875,19 +1923,21 @@ export class Game{
     const mark=this.lastTicks.get(mapId),step=this.tickHours;
     this.catchUp=mark!==undefined&&step>0?Math.min(IDLE_CATCHUP_MAX,Math.max(0,Math.round((this.absHour-mark)/step)-1)):0;
     this.markTick(mapId);
-    // The player leaves the previous map, which keeps its own progress.
-    if(from!==mapId)this.dropPlayer(from);
+    // The player — and whoever came along — leaves the previous map, which keeps its own progress.
+    if(from!==mapId)this.dropFrom(from,[this.playerId,...riders]);
     this.occupants();
     return [{type:'map.entered',mapId}];
   }
-  private dropPlayer(mapId:string){
-    const sim=this.sims.get(mapId);if(!sim)return;
-    const save=sim.snapshot(),world=save.world as {entities:{id:string}[]};
-    world.entities=world.entities.filter(e=>e.id!==this.playerId);
-    delete save.agents[this.playerId];
-    save.orders=save.orders.filter(o=>(o.assignee??o.input.agentId)!==this.playerId);
+  /** Takes travellers out of a map they left, so nobody (and no bag) exists on two maps at once. */
+  private dropFrom(mapId:string,ids:readonly string[]){
+    const sim=this.sims.get(mapId);if(!sim||!ids.length)return;
+    const drop=new Set(ids),save=sim.snapshot(),world=save.world as {entities:{id:string}[]};
+    world.entities=world.entities.filter(e=>!drop.has(e.id));
+    for(const id of ids)delete save.agents[id];
+    save.orders=save.orders.filter(o=>!drop.has(o.assignee??o.input.agentId??''));
     this.sims.set(mapId,this.build(mapId,save));
   }
+  private dropPlayer(mapId:string){this.dropFrom(mapId,[this.playerId]);}
   /** Click/tap to walk: cells to visit, plus the side to face when the target is something to use. */
   route(cell:Point):{path:Point[];face?:Direction}|null{
     const map=this.map,collision=this.walls(map),me=this.position;
@@ -4712,6 +4762,6 @@ export class Game{
   devResidentScene(id:string,kind:'pedido'|'presente'|'conversa'){return dev.devResidentScene(this,id,kind);}
   devBring(id:string){return dev.devBring(this,id);}
   devState(){return dev.devState(this);}
-  save(events?:EventState):GameSave{this.stash();const gatherings=this.gatherings?.save();return {schemaVersion:1,metrics:this.metrics.toSave(),...(gatherings?{gatherings}:{}),...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.invite?{invite:[...this.invite]}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:structuredClone(this.fogState)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp||Object.keys(this.progress.done).length?{progress:structuredClone(this.progress)}:{}),...(Object.keys(this.collection).length?{collection:structuredClone(this.collection)}:{}),...(this.project.settings?.bottles&&(this.bottle.day!==undefined||this.bottle.at||this.bottle.map)?{bottle:structuredClone(this.bottle)}:{}),...(this.project.settings?.milestones?{milestones:structuredClone(this.milestones)}:{}),...(Object.keys(this.firstSteps.learnt).length||Object.keys(this.firstSteps.parts??{}).length?{firstSteps:structuredClone(this.firstSteps)}:{}),...(this.daily&&(Object.keys(this.daily.save().produced).length||Object.keys(this.daily.save().camps).length||Object.keys(this.daily.save().coldSaid).length||this.daily.save().meetings.length)?{dailyState:this.daily.save()}:{}),...(Object.keys(this.duties).length?{tasks:structuredClone(this.duties)}:{}),...(Object.keys(this.breaks).length?{breaks:structuredClone(this.breaks)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(this.starter?{starter:this.starter}:{}),...(this.starterGift?{starterGift:true}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(this.project.settings?.waste?{waste:structuredClone(this.waste)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.friends).length?{friends:structuredClone(this.friends)}:{}),...(this.sceneLog.day?{scenes:structuredClone(this.sceneLog)}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.purses).length?{purses:structuredClone(this.purses)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),...(this.heldLampSaid.size?{heldLampSaid:[...this.heldLampSaid].slice(-64)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.clearedProps).length?{clearedProps:structuredClone(this.clearedProps)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.farm.length?{farmAnimals:structuredClone(this.farm)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{residents:structuredClone(this.carried)}:{}),/* An event's clock keeps its own hour. */...(this.clock?{}:{hour:this.hour}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(this.lastTicks.size?{lastTicks:Object.fromEntries(this.lastTicks)}:{}),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();const gatherings=this.gatherings?.save();return {schemaVersion:1,metrics:this.metrics.toSave(),...(gatherings?{gatherings}:{}),...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.invite?{invite:[...this.invite]}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:structuredClone(this.fogState)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp||Object.keys(this.progress.done).length?{progress:structuredClone(this.progress)}:{}),...(Object.keys(this.collection).length?{collection:structuredClone(this.collection)}:{}),...(this.project.settings?.bottles&&(this.bottle.day!==undefined||this.bottle.at||this.bottle.map)?{bottle:structuredClone(this.bottle)}:{}),...(this.project.settings?.milestones?{milestones:structuredClone(this.milestones)}:{}),...(Object.keys(this.firstSteps.learnt).length||Object.keys(this.firstSteps.parts??{}).length?{firstSteps:structuredClone(this.firstSteps)}:{}),...(this.daily&&(Object.keys(this.daily.save().produced).length||Object.keys(this.daily.save().camps).length||Object.keys(this.daily.save().coldSaid).length||this.daily.save().meetings.length)?{dailyState:this.daily.save()}:{}),...(Object.keys(this.duties).length?{tasks:structuredClone(this.duties)}:{}),...(Object.keys(this.breaks).length?{breaks:structuredClone(this.breaks)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(this.starter?{starter:this.starter}:{}),...(this.starterGift?{starterGift:true}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(this.project.settings?.waste?{waste:structuredClone(this.waste)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.friends).length?{friends:structuredClone(this.friends)}:{}),...(this.sceneLog.day?{scenes:structuredClone(this.sceneLog)}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.purses).length?{purses:structuredClone(this.purses)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),...(this.heldLampSaid.size?{heldLampSaid:[...this.heldLampSaid].slice(-64)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.clearedProps).length?{clearedProps:structuredClone(this.clearedProps)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.farm.length?{farmAnimals:structuredClone(this.farm)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{residents:structuredClone(this.carried)}:{}),...(this.riding.size?{riding:Object.fromEntries(this.riding)}:{}),/* An event's clock keeps its own hour. */...(this.clock?{}:{hour:this.hour}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(this.lastTicks.size?{lastTicks:Object.fromEntries(this.lastTicks)}:{}),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }
 

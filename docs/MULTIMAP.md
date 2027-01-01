@@ -29,9 +29,9 @@ descreve sistema que ainda não exista.
 
 - **Inspeção só do mapa ativo:** a seção `world` mostra o mapa atual; não há lista de mapas com
   estado, último turno e contagens (fase 5).
-- **Viagem ainda é do jogador:** não há contrato para carga/passageiros, nem teste de não duplicar
-  item ao viajar, nem de salvar no meio da viagem (fase 4) — só o jogador viaja, e o que ele leva
-  é a mochila dele.
+- **Viagem já leva passageiros e carga (fase 4), mas é instantânea:** não há estado "transitando"
+  com tempo de viagem, nem veículo como abrigo, nem mapa de instância; e a viagem em curso não
+  bloqueia o resto (o jogador chega no mesmo turno em que sai).
 - **O que é do jogo, e não do simulado, segue só no mapa olhado:** rotina de quem muda de mapa,
   natureza viva, pomar e colheita; os eventos dos turnos de um mapa inativo não passam pelos
   tratadores do `Game`.
@@ -84,8 +84,27 @@ descreve sistema que ainda não exista.
    anotados: `routines()` (morador que muda de mapa pela rotina), `liveNature`, o pomar e a colheita
    seguem só no mapa olhado; e os eventos dos turnos de um mapa inativo não passam pelos tratadores
    do `Game` (rendimento, coleta, conquistas).
-4. **Viagem com carga e passageiros.** Contrato genérico (não de conteúdo): transferir, retornar,
-   interrupção, destino inválido, salvar no meio; nada de item duplicado. Teste de recuperação.
+4. ✅ **Viagem com carga e passageiros (feito 01/01/2027).** `travelTo(mapId, at?, manifest?)` com
+   `Manifest = {passengers?, cargo?}` (exportado em `game.ts`, genérico, sem conteúdo de jogo):
+   - **Passageiros**: ids de moradores que têm de estar no mapa que se deixa. Eles vão junto com a
+     mochila inteira, saem do mapa de origem (entidade e estado, `dropFrom`) e ficam no destino por
+     uma marca de viagem (`riding`, salva no save) que **manda mais que a rotina** até a rotina
+     deles mudar de faixa horária — aí a viagem acaba e a rotina retoma como sempre.
+   - **Carga**: itens que saem do armazém comunitário para a mochila do jogador, pelo mesmo
+     `transfer` tudo-ou-nada da mochila (quantidade, item existente e capacidade da mochila), então o
+     armazém nunca é clonado nem dobrado. A carga viaja porque é a mochila que viaja.
+   - **Tudo ou nada antes de sair**: passageiro que não é morador (`Não é um morador: id`), que não
+     está aqui (`Não está aqui para viajar: id`), destino inválido, quantidade que o armazém não tem
+     ou mochila sem espaço recusam **antes** de qualquer mudança; e se o destino não puder ser
+     montado, as marcas de viagem voltam ao que eram (`catch` do `travel`).
+   - **Save no meio**: `riding` vai no save; save antigo (sem `riding`) abre igual, sem passageiro
+     inventado; sem passageiro a viagem nem grava `riding`.
+   **Provas** (`tests/multimap.test.ts`, 5 testes): a Bia vai e volta com o jogador com a mochila
+   dela (2 madeiras) e uma só Bia em cada momento; recusas não mexem em nada (nem no armazém);
+   ida e volta com carga não criam madeira (total 3 antes e depois); mochila de 1 espaço recusa
+   carga de 2 itens e não move nada; save no meio guarda `riding:{bia:'praia'}` e o save antigo
+   abre sem passageiro. **Falta** (próximas fases): estado "transitando" com tempo de viagem,
+   veículo como abrigo e mapas de instância.
 5. ◐ **CLI/Agent e inspeção multi-mapa (em parte, 01/01/2027).** Feito: a seção `maps` da inspeção
    (`inspectState().maps`, registrada no `sim-view`) lista todos os mapas com `id`, `active`,
    `state` (`active`/`idle`/`unvisited`), `tick`, `lastTick`, `behind`, `people`, `orders`,
