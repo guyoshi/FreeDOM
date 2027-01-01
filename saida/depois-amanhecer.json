@@ -1,0 +1,59 @@
+{
+  "projeto": "Projects/island-demo/backups/sonda-depois-amanhecer.freedom.json",
+  "hora": 6.0,
+  "ceu": "clear",
+  "relevo": "on",
+  "quadros": null,
+  "tela": {
+    "viewport": [
+      1920,
+      1080
+    ],
+    "dpr": 1
+  },
+  "gpu": false,
+  "segundosDeBoot": 12.44,
+  "erros": [],
+  "contadores": {
+    "draws": 87,
+    "repaints": 110,
+    "signatureChars": 1545,
+    "charactersListed": 110,
+    "worldListings": 55,
+    "worldItems": 26895,
+    "worldItemsMade": 4908,
+    "marksListed": 0,
+    "spritesTouched": 3365,
+    "propsScanned": 116010,
+    "groundPainted": 56,
+    "groundWaterPainted": 525,
+    "groundKept": 56,
+    "groundBytes": 159320342,
+    "groundPeakBytes": 159320342,
+    "groundLod": 0,
+    "groundBytesLod0": 122706168,
+    "groundBytesLod1": 0,
+    "groundBytesLod2": 23088096,
+    "groundBytesLod3": 0,
+    "groundAuxBytes": 13526078,
+    "groundEvicted": 0,
+    "groundFar": 0,
+    "simCopies": 267,
+    "treesScanned": 32966,
+    "fruitSlots": 131864,
+    "pathCalls": 8,
+    "pathCells": 4775,
+    "sceneBuilds": 4,
+    "wallBuilds": 7,
+    "meadowMembers": 6584,
+    "meadowBuilds": 1,
+    "stage": {
+      "textures": 101,
+      "things": 548,
+      "sheets": 84,
+      "relief": 2
+    },
+    "canvases": 6734232,
+    "heap": 277835308
+  }
+}

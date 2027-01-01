@@ -1,0 +1,59 @@
+{
+  "projeto": "Projects/island-demo/backups/sonda-depois-21h.freedom.json",
+  "hora": 21.0,
+  "ceu": "clear",
+  "relevo": "on",
+  "quadros": null,
+  "tela": {
+    "viewport": [
+      1920,
+      1080
+    ],
+    "dpr": 1
+  },
+  "gpu": false,
+  "segundosDeBoot": 10.57,
+  "erros": [],
+  "contadores": {
+    "draws": 94,
+    "repaints": 118,
+    "signatureChars": 1641,
+    "charactersListed": 118,
+    "worldListings": 51,
+    "worldItems": 24939,
+    "worldItemsMade": 4923,
+    "marksListed": 0,
+    "spritesTouched": 2309,
+    "propsScanned": 142343,
+    "groundPainted": 67,
+    "groundWaterPainted": 835,
+    "groundKept": 67,
+    "groundBytes": 165531382,
+    "groundPeakBytes": 165531382,
+    "groundLod": 0,
+    "groundBytesLod0": 122706168,
+    "groundBytesLod1": 0,
+    "groundBytesLod2": 29299136,
+    "groundBytesLod3": 0,
+    "groundAuxBytes": 13526078,
+    "groundEvicted": 0,
+    "groundFar": 0,
+    "simCopies": 265,
+    "treesScanned": 36076,
+    "fruitSlots": 144304,
+    "pathCalls": 7,
+    "pathCells": 3723,
+    "sceneBuilds": 4,
+    "wallBuilds": 7,
+    "meadowMembers": 6584,
+    "meadowBuilds": 1,
+    "stage": {
+      "textures": 77,
+      "things": 490,
+      "sheets": 60,
+      "relief": 2
+    },
+    "canvases": 6734232,
+    "heap": 220573027
+  }
+}
