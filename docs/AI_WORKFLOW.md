@@ -25,7 +25,7 @@ Para capacidade nova, buscar no catálogo interno e no índice Phaser; depois `n
 
 | Fase | Estado | Evidência/limite |
 |---|---|---|
-| 0 Medição | feita nesta máquina | `benchmark [--project <arquivo>] [--repeat N] [--out <pasta\|arquivo.json>] --json` mede as tarefas de referência (contexto, busca/leitura de código, validação, consulta, edições dry-run de entidade/lote/perfil) com mediana de ms, bytes e tokens estimados caracteres/4, não fatura de LLM; tarefa sem dado no projeto volta pulada com o motivo |
+| 0 Medição | feita nesta máquina | `benchmark [--project <arquivo>] [--repeat N] [--out <pasta\|arquivo.json>] --json` mede as tarefas de referência (contexto, busca/leitura de código, validação, consulta, edições dry-run de entidade/lote/perfil) com mediana de ms, bytes e tokens estimados caracteres/4, não fatura de LLM; tarefa sem dado no projeto volta pulada com o motivo. Inclui `promptToPrototype` e `promptToPrototypeEn`: o roteiro de 17 passos "pedido → protótipo jogável" (C3), em português e inglês (docs/PROMPT-GAME.md) |
 | 1 Agent/doctor | estabilizado | navegador sistema/PATH/Playwright, soluções no doctor, sessão morta limpa no status |
 | 2 Contexto | feito | índice incremental por hash em `.local/`, sinônimos PT/EN, limite e orçamento de tokens |
 | 3 Código cirúrgico | feito | find/read/references/impact/outline com arquivo e linhas; referências sintáticas/textuais |

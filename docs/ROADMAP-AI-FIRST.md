@@ -107,7 +107,7 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
-| B1 | Catálogo de capacidades por domínio e por intenção | **feito (v1)** (01/01: 48 capacidades) | `npm run capabilities -- find "câmera"` devolve estado real; 48 capacidades (35 prontas, 10 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe. Cresce conforme o motor ganha capacidade nova |
+| B1 | Catálogo de capacidades por domínio e por intenção | **feito (v1)** (01/01: 49 capacidades) | `npm run capabilities -- find "câmera"` devolve estado real; 49 capacidades (36 prontas, 10 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe. Cresce conforme o motor ganha capacidade nova (entrou `prompt-prototype`) |
 | B2 | Ativação efetiva de módulos (só o que o jogo usa) | **feito** (01/01: som, luz e partículas no runtime vivo; pacote do jogador 3 078 KB / 960 KB gzip) | No `sim-view` (runtime vivo) e na tela de título: sem áudio nada toca nem é baixado, sem luz a cena fica clara, sem partículas nada de clima/folhas/pegadas (os **bichos continuam**) — 15 testes + build verde. **Filtros**: o jogo não aplica filtro de câmera (a trava vale na prévia do Studio). **Pacote**: renderizador agora usa o Phaser já minificado (3 433 → 3 078 KB brutos). **Corte por projeto** (um jogo sem pesca baixar menos) fica como decisão: precisa de build por projeto e das regras separadas (B4) |
 | B3 | Prefabs, variantes e overrides | **feito** (01/01) | Um template usa prefab sem duplicar código; override individual coberto por teste |
 | B4 | Núcleo compacto: separar `core/game.ts` por responsabilidade | **em andamento** (01/01: DEV, lixo, tarefas, fazenda e pesca fora; 5 206 → 4 658) | `game.ts` menor em passos pequenos, suíte verde em cada passo, sem mudar comportamento. Já saíram: `game-dev.ts`, `game-waste.ts`, `game-tasks.ts`, `game-farm.ts`, `game-fishing.ts` |
@@ -118,7 +118,7 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 |---|---|---|---|
 | C1 | Templates de gêneros jogáveis (um por vez) | **em andamento** (2 de 3: Colônia e Aventura, 01/01) | Dois templates jogáveis, cada um com teste e doc: Colônia (colher, ordens, descanso e fome sozinhos, cesta) e **Aventura** (gruta de duas câmaras, bilhete → chave → portão trancado → tesouro, sem fome nem sono); `tests/genre-templates.test.ts` 9/9. Falta o terceiro (fazenda de venda) |
 | C2 | Especificação de jogo validada por schema | **feito** (01/01) | `packages/core/game-spec.ts` + `npm run spec -- schema\|example\|check\|build`: ficha em JSON aceita pelo Zod estrito (campo desconhecido é erro com o nome do campo), convertida em workspace e conferida pelo validador do projeto; `tests/game-spec.test.ts` 6/6; `docs/SPEC.md` |
-| C3 | Roteiro prompt → protótipo (17 passos da missão) | a fazer | Tarefa de benchmark reproduzível com tempo até protótipo jogável |
+| C3 | Roteiro prompt → protótipo (17 passos da missão) | **feito** (01/01) | `packages/core/prompt-game.ts` + `npm run prompt -- "<pedido>" [--out jogo.json]`: pedido em português ou inglês → 17 passos medidos → jogo validado e jogável (`tests/prompt-game.test.ts` 8/8, `docs/PROMPT-GAME.md`); benchmark `freedom benchmark` ganhou `promptToPrototype` e `promptToPrototypeEn` (tempo até o protótipo jogável) |
 | C4 | Manifesto de identidade visual e catálogo de assets | a fazer | Relatório acusa duplicado, não usado e referência quebrada |
 
 ### Lote D — Ferramentas de autoria
@@ -743,4 +743,42 @@ B3 **feito**; B4 **em andamento** — 5 blocos fora (`game-dev`, `game-waste`, `
 
 **Próximo passo:** Lote C — C3 (roteiro prompt → protótipo, 17 passos, com benchmark em português e
 inglês) e C4 (manifesto de identidade visual e checagem de assets).
+
+### 01/01/2027 (17) — Lote C, item C3: do pedido ao protótipo em 17 passos (português e inglês)
+
+**Feito:** `packages/core/prompt-game.ts` — `prototypeFromPrompt(texto)` lê um pedido em português ou
+inglês e devolve o **jogo jogável** com os **17 passos medidos**; `npm run prompt -- "<pedido>"
+[--out jogo.freedom.json] [--json]` (`tools/prompt.ts`) imprime os passos e grava o projeto.
+
+**Sem modelo de linguagem:** o pedido é lido por um vocabulário pequeno (conceitos: chave, portão,
+tesouro, baú, colônia, aventura, gruta, ilha; palavras de molde com peso — forte 2, fraca 1, mínimo
+2 para escolher; regras de vida ditas: sem fome / sem sono / sem vontade). O que o pedido cita e o
+motor não faz vira **lacuna** no relatório (combate, 3d, multijogador, corrida).
+
+**O que o pipeline faz, sem segunda arquitetura:** usa o molde de gênero (C1) e a ficha de jogo
+(C2). Com molde, a ficha só declara nome, frase e vida — o mapa, a gente, as coisas e as receitas
+vêm do molde (declarar `things` trocaria o mapa de coisas inteiro; regra do C2). Sem molde, o mapa
+nasce limpo e a ficha declara o mínimo: `Você` e, se o pedido citar, a corrente
+chave → baú da chave → portão que a exige → baú do tesouro (ou um baú que dá um prêmio). Interface e
+arte são as do motor: dois passos voltam como **reaproveitado** (`reused`).
+
+**Os 17 passos:** pedido · intenção · capacidades · lacunas · módulos · molde · ficha ·
+ficha conferida · mapa · pessoas · coisas · eventos · interface · arte · simulação (60 turnos de
+verdade) · validação (validador único) · relatório. Cada um com status e milissegundos.
+
+**Benchmark:** `freedom benchmark` ganhou `promptToPrototype` e `promptToPrototypeEn` — tempo até o
+protótipo jogável, um pedido em cada idioma, saída compacta (`promptBrief`, ~0,8 KB). Medido nesta
+máquina com `--repeat 3`: **19,1 ms** (PT) e **11,6 ms** (EN). Nada é gravado; é a mesma medida das
+outras tarefas do benchmark (mediana de ms, bytes e tokens estimados — não é fatura de LLM).
+
+**Limites declarados em `docs/PROMPT-GAME.md`:** vocabulário pequeno de propósito (fora dele vira
+lacuna ou mínimo); tamanho de mapa citado não muda o molde; o protótipo é o começo, não o jogo
+acabado; determinístico e sem tocar em disco sem `--out`.
+
+**Provas:** `tests/prompt-game.test.ts` **8/8** (os 17 passos na ordem; PT e EN dão o mesmo jogo; o
+protótipo valida e a chave abre o portão; o baú do prêmio entrega o prêmio; regras de vida; lacunas;
+molde pelas palavras; CLI grava arquivo que passa no validador). `npx tsc --noEmit` 0 erros.
+
+**Próximo passo:** C4 (manifesto de identidade visual e checagem de assets: duplicado, não usado,
+referência quebrada) — ou o terceiro gênero (fazenda de venda), que fecha o C1.
 

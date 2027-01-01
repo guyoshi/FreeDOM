@@ -14,6 +14,10 @@ npm run spec -- build ficha.json --out jogo.freedom.json
 
 O arquivo do `build` é o mesmo que o `play.html` abre e que `freedom project validate` confere.
 
+Para ir de um **pedido em texto** (português ou inglês) direto a um jogo jogável, com os 17 passos
+medidos e as lacunas do pedido: `npm run prompt -- "<pedido>" [--out jogo.freedom.json]` — ver
+[PROMPT-GAME.md](PROMPT-GAME.md).
+
 ## A regra de ouro
 
 A ficha **não monta um projeto do zero**: ela parte de um gênero pronto (campo `genre`) ou de um

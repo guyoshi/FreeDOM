@@ -82,7 +82,9 @@ Contexto cirúrgico para IA (offline, saída limitada)
       (doctor salva doctor-<data-hora>.json) e com --out <arquivo.json> salva nesse
       nome exato. Medição anterior nunca é sobrescrita: nome que já existe é recusado
       (na pasta, um sufixo novo é usado) e a resposta traz savedTo. Tarefa sem dado no
-      projeto volta pulada com o motivo, nunca fingida.
+      projeto volta pulada com o motivo, nunca fingida. Inclui promptToPrototype e
+      promptToPrototypeEn: o roteiro de 17 passos "pedido → protótipo jogável" (C3), com
+      um pedido em português e o mesmo pedido em inglês.
   benchmark compare <antes.json> <depois.json>
       Compara duas medições salvas (só leitura, nada grava): por tarefa e nos totais,
       antes/depois/delta/delta % em ms, bytes e tokens estimados, com regressão
@@ -1255,7 +1257,9 @@ async function benchmarkCommand(words:string[],p:Parsed){
   const items=k.collections(loaded.baseProject,loaded.raw).item
     .filter(i=>typeof i.price==='number'&&loaded.progression?.itemPrices?.[String(i.id)]===undefined);
   const profilePrice=Object.entries(loaded.progression?.itemPrices??{})[0];
-  const tasks:Record<string,Task&{project?:string}>={
+  const pg=await import('../packages/core/prompt-game.ts');
+  const promptRun=(text:string)=>pg.promptBrief(pg.prototypeFromPrompt(text));
+  const tasks:Record<string,Task&{project?:string;request?:string}>={
     context:timed(()=>k.contextOf(index,'notificações',12)),
     codeFind:timed(()=>k.findSymbols(index,'loadProject')),
     codeRead:timed(()=>k.readSymbol(ROOT,index,'loadProject')),
@@ -1269,6 +1273,8 @@ async function benchmarkCommand(words:string[],p:Parsed){
       :skipped('projeto sem item com preço editável na base'),
     editProgressionDryRun:profilePrice?timed(()=>k.editProgression(file,'itemPrices',[[profilePrice[0],profilePrice[1]+1]]))
       :skipped(loaded.progressionFile?'perfil sem itemPrices para editar':'projeto sem perfil de progressão'),
+    promptToPrototype:{...timed(()=>promptRun(pg.PROTOTYPE_REQUEST_PT)),request:pg.PROTOTYPE_REQUEST_PT},
+    promptToPrototypeEn:{...timed(()=>promptRun(pg.PROTOTYPE_REQUEST_EN)),request:pg.PROTOTYPE_REQUEST_EN},
   };
   const measured=Object.values(tasks).filter((t):t is Extract<Task,{ms:number}>=>'ms'in t);
   const projectBytes=statSync(file).size,progressionBytes=loaded.progressionFile?statSync(loaded.progressionFile).size:0;

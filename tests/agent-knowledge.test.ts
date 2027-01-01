@@ -158,12 +158,12 @@ test('benchmark mede as tarefas de referência em dry-run, pula sem dado com mot
       totals:{measuredTasks:number;skippedTasks:number;outputBytes:number;referenceDumpBytes:number}};
     assert.equal(data.repeat,2);
     // tenda tem override do perfil: a edição da base mede na corda, a do perfil na tenda.
-    for(const name of ['context','codeFind','codeRead','validateProject','queryMap','queryItem','editDryRun','editBatchDryRun','editProgressionDryRun']){
+    for(const name of ['context','codeFind','codeRead','validateProject','queryMap','queryItem','editDryRun','editBatchDryRun','editProgressionDryRun','promptToPrototype','promptToPrototypeEn']){
       assert.equal(typeof data.tasks[name].ms,'number',name);
       assert.ok((data.tasks[name].outputBytes??0)>0,name);
       assert.ok((data.tasks[name].estimatedTokens??0)>0,name);
     }
-    assert.equal(data.totals.measuredTasks,9);assert.equal(data.totals.skippedTasks,0);
+    assert.equal(data.totals.measuredTasks,11);assert.equal(data.totals.skippedTasks,0);
     assert.ok(data.totals.outputBytes>0&&data.totals.referenceDumpBytes>0);
     assert.equal(readFileSync(file,'utf8'),baseBefore,'benchmark não grava na base');
     assert.equal(readFileSync(profile,'utf8'),profileBefore,'benchmark não grava no perfil');
