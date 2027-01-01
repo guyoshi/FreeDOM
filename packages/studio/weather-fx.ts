@@ -9,6 +9,7 @@ import {loadAudioPrefs} from '../core/audio-prefs.ts';
 import {lightningPlan} from '../core/lightning.ts';
 import {playerPrefs} from '../runtime-phaser/prefs.ts';
 import {routeMuffled} from './muffled-audio.ts';
+import {PARTICLE_BUDGET} from '../core/particle-budget.ts';
 export type StormScreen={rain(source:object,state?:{intensity:number;storm:boolean;sky:number;reduced:boolean;paused:boolean;fall?:number}):void;flash(strength:number):void;bolt?(x:number):void};
 export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky: how much the rain layer itself darkens (0 when the world is already tinted). */ options:{storm?:boolean;sky?:number;/** The Phaser screen, or a getter resolved every frame: rain, flash and the drawn bolt happen there. */ screen?:StormScreen|(()=>StormScreen|undefined);/** How much faster the drops fall with the game speed (never denser). */fall?:()=>number;/** Seconds until the first thunder. */first?:number;/** Heard through walls: 1 outside, lower inside a house or shelter. */muffle?:()=>number;/** Menu pause: the rain keeps sounding, muffled, while the world holds still. */audibleWhenPaused?:()=>boolean}={}){
   const fx=document.createElement('canvas');fx.className='weather-fx';
@@ -16,7 +17,7 @@ export function startStorm(host:HTMLElement,paused:()=>boolean=()=>false,/** sky
   const source={};
   if(!options.screen)host.append(fx);
   const g=fx.getContext('2d')!;
-  const drops=Array.from({length:options.storm?460:260},()=>({x:Math.random(),y:Math.random(),v:.6+Math.random()*.55}));
+  const drops=Array.from({length:options.storm?PARTICLE_BUDGET.layers.fallbackStorm:PARTICLE_BUDGET.layers.fallbackRain},()=>({x:Math.random(),y:Math.random(),v:.6+Math.random()*.55}));
   let raf=0,alive=true,intensity=0,target=1;
   const rain=new Audio('audio/amb/chuva.ogg');routeMuffled(rain);rain.loop=true;rain.volume=0;
   rain.play().catch(()=>{});

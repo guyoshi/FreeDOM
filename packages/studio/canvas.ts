@@ -789,7 +789,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   if(listed)forgetItems(world!);
   /* Things that left the view stay in the pool for a while: one much bigger than the list
      drops what was not listed now. */
-  if(pool&&listed&&pool.byKey.size>world!.items.length*2+64)for(const [key,entry] of pool.byKey)if(entry.turn!==pool.turn)pool.byKey.delete(key);
+  if(pool&&listed&&pool.byKey.size>world!.items.length*2+64)for(const [key,entry] of pool.byKey)if(entry.turn!==pool!.turn)pool!.byKey.delete(key);
   if(split&&!listed&&floor&&ground&&view){
     const sign=[canvas.width,canvas.height,view.x,view.y,view.w,view.h,ground.sign,glow?.key??''].join(';');
     if(floor.dataset.sign!==sign){

@@ -111,7 +111,7 @@ export function visualWarnings(raw:VisualProfile|undefined,caps:VisualCaps):Visu
   if(p.quality==='leve'&&looks)out.push({code:'leve',text:'Qualidade leve desliga brilho, sombras e água — na prévia e no jogo.'});
   if(p.quality!=='leve'&&p.bloom>0&&p.water>0)out.push({code:'one-filter',text:'A prévia mostra um filtro por vez: fica o brilho; a água só aparece no jogo.'});
   if(p.rim!==100)out.push({code:'rim',text:'Brilho de borda vale no jogo; a prévia não mostra.'});
-  if(p.wind.strength!==100||p.wind.gusts!==100||p.wind.direction!==90)out.push({code:'wind',text:'Vento fica guardado no perfil (força, direção e rajadas); a prévia não mostra.'});
+  if(p.wind.strength!==100||p.wind.gusts!==100||p.wind.direction!==90)out.push({code:'wind',text:'Vento: as setas da prévia (quando ligadas) mostram a força, a direção e as rajadas do perfil; no jogo o vento vem do céu e do campo do projeto.'});
   if(p.wet>0&&!caps.ground)out.push({code:'no-ground',text:'O chão úmido precisa do chão vivo do projeto (settings.ground) para aparecer.'});
   if(p.moon==='full')out.push({code:'moon',text:'Lua cheia é do calendário do jogo; fica salva como referência.'});
   if(p.normals)out.push({code:'normals',text:'Normal maps: escolha um material da biblioteca em Avançado para ver o relevo na prévia.'});
@@ -135,6 +135,29 @@ export function visualShadow<T extends {dx:number;length:number;alpha:number}>(s
 /** A umidade do chão que o desenho recebe: a da chuva ou a que o perfil garante (0 nenhuma). */
 export function visualWet(wet:number,raw:VisualProfile|undefined):number{
   return raw?Math.max(wet,visualWetFloor(raw)):wet;
+}
+/** Uma seta do vento na prévia (Fase Final do plano visual): posição no mapa (0 a 1), o vetor já
+ *  multiplicado pela força (`dx`/`dy`), a força e o tanto de rajada naquele canto (0 a 1). */
+export type WindArrow={x:number;y:number;dx:number;dy:number;speed:number;gust:number};
+/** O vento do perfil num ponto da prévia (x e y de 0 a 1): direção em graus (0 leste, 90 sul),
+ *  força (100% = 1; até 200% e a seta fica maior) e rajadas como manchas de vento mais forte que
+ *  viajam pelo mapa. Puro e determinístico: o mesmo perfil dá sempre as mesmas setas. */
+export function visualWindAt(raw:VisualProfile|undefined,x:number,y:number):{x:number;y:number;speed:number;gust:number}{
+  const p=visualProfileOf(raw),rad=p.wind.direction*Math.PI/180;
+  const strength=clamp(p.wind.strength/100,0,2),gusts=clamp(p.wind.gusts/100,0,2);
+  const patch=.5+.5*Math.sin(x*6.1+y*4.3+Math.sin(y*5.7-x*3.3)*1.7);
+  const gust=clamp(gusts*patch,0,1),speed=Math.max(0,Math.min(2.5,strength*(.7+.3*patch)*(1+.3*gust)));
+  return {x:Math.cos(rad),y:Math.sin(rad),speed,gust};
+}
+/** As setas do vento da prévia: uma grade `cols`×`rows` sobre o mapa, com a direção, a força e as
+ *  manchas de rajada do perfil (o "vetor de vento no laboratório" que o plano deixou para o fim). */
+export function visualWindVectors(raw:VisualProfile|undefined,cols=9,rows=6):WindArrow[]{
+  const out:WindArrow[]=[],c=Math.max(1,Math.min(24,Math.round(cols))),r=Math.max(1,Math.min(24,Math.round(rows)));
+  for(let j=0;j<r;j++)for(let i=0;i<c;i++){
+    const x=(i+.5)/c,y=(j+.5)/r,v=visualWindAt(raw,x,y);
+    out.push({x,y,dx:v.x*v.speed,dy:v.y*v.speed,speed:v.speed,gust:v.gust});
+  }
+  return out;
 }
 export type VisualExport={schemaVersion:1;name:string;profile:VisualProfile};
 /** O arquivo de um perfil para guardar ou passar adiante (validado). */

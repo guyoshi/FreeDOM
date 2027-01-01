@@ -12,7 +12,7 @@ import {createPreview} from './effects-view.ts';
 import type {Preview} from './effects-view.ts';
 import {h,button,select} from './dom.ts';
 import type {App} from './main.ts';
-import {visualExportJson,visualImport,visualPreviewSteps,visualProfileOf,visualSettingsOf,visualWarnings,type VisualProfile,type VisualSettings} from '../core/visual-lab.ts';
+import {visualExportJson,visualImport,visualPreviewSteps,visualProfileOf,visualSettingsOf,visualWarnings,visualWindVectors,type VisualProfile,type VisualSettings} from '../core/visual-lab.ts';
 
 type Kind='screen'|'action'|'visual';
 const allowed=new Set([...Object.keys(effectSchemas),'lighting.ambient','camera.shake','camera.flash','transition.fade','particles.burst','actor.emote','actor.animate','wait','custom.run','custom.clear']);
@@ -34,7 +34,10 @@ const words:Record<string,string>={exclamation:'Exclamação',question:'Interrog
 let kind:Kind='screen',chosen='fx-tempestade',step=0,who='',preview:Preview|undefined,previewKey='',status='';
 /* Laboratório visual (Fase H): o perfil em edição (rascunho, ainda não salvo no projeto), se a
    prévia está ligada ou mostrando o original, e o relógio do ajuste fino dos controles. */
-let visualDraft:VisualProfile={},visualOn=true,visualName='perfil',visualTimer=0,visualLast='';
+let visualDraft:VisualProfile={},visualOn=true,visualName='perfil',visualTimer=0,visualLast='',visualWind=false;
+/* Setas do vento (Fase Final do plano visual): grade sobre o mapa da prévia; é só da visão do
+   laboratório, não fica guardada no perfil. */
+const visualWindCols=9,visualWindRows=6;
 export function stopEffectsView(){preview?.sleep();}
 
 const isEffect=(r:DraftRecipe)=>/^(fx|efeito)-/.test(r.id)||r.steps.length>0&&r.steps.every(s=>allowed.has(s.action))&&r.steps.some(s=>s.action!=='wait'&&s.action!=='custom.run');
@@ -79,15 +82,21 @@ export function effectsView(app:App):Node[]{
  }else preview.wake();
  const view=preview;
 
+ /* Setas do vento (Fase Final): só no laboratório, com a prévia ligada (o "antes" não mostra setas). */
+ const showWind=()=>{
+  const on=kind==='visual'&&visualOn&&visualWind;
+  view.setWind(on?visualWindVectors(visualDraft,visualWindCols,visualWindRows):undefined,visualWindCols,visualWindRows);
+ };
+
  /* Laboratório visual (Fase H): o perfil em edição é mostrado no mapa real por uma receita curta
     de efeitos já existentes (hora, luz ambiente, sombras, clima, brilho/água) e pela umidade do
     chão; "Antes" limpa tudo e devolve o mapa original. */
  const visualApply=()=>{
   clearTimeout(visualTimer);if(kind!=='visual')return;
   visualLast=JSON.stringify([visualDraft,visualOn]);
-  if(!visualOn){void view.clear().then(()=>view.setWet(0));say('Mostrando o original.');return;}
+  if(!visualOn){showWind();void view.clear().then(()=>view.setWet(0));say('Mostrando o original.');return;}
   const {steps,wet}=visualPreviewSteps(visualDraft,doc.project.settings?.sky);
-  view.setWet(wet);
+  view.setWet(wet);showWind();
   say('Atualizando a prévia…');
   view.run({id:'laboratorio-visual',steps} as never,doc.recipes as never,who).then(()=>say('Prévia do perfil aplicada.'),e=>say(e instanceof Error?e.message:e));
  };
@@ -98,7 +107,7 @@ export function effectsView(app:App):Node[]{
   view.run(recipe,doc.recipes as never,who).then(()=>say('Pronto.'),e=>say(e instanceof Error&&e.name==='EventCancelled'?'Parado.':e));};
 
  /* ---------- left: list, new, ask the AI, advanced ---------- */
- const tab=(k:Kind,text:string)=>button(text,()=>{if(kind==='visual'&&k!=='visual')view.setWet(0);kind=k;chosen='';step=0;if(k==='visual')scheduleVisual();app.render();},{className:'fx-tab'+(kind===k?' on':'')});
+ const tab=(k:Kind,text:string)=>button(text,()=>{if(kind==='visual'&&k!=='visual'){view.setWet(0);view.setWind(undefined);}kind=k;chosen='';step=0;if(k==='visual')scheduleVisual();app.render();},{className:'fx-tab'+(kind===k?' on':'')});
  const add=()=>{const id=free('efeito-'+(kind==='screen'?'tela':'acao'),used);
   const first:DraftStep=kind==='screen'?{action:'filter.set',filter:'vignette',strength:.4}:{action:'particles.burst',entityId:EFFECT_TARGET,count:20,color:'#ffe66b'};
   chosen=id;step=0;commit(d=>{d.recipes.push({id,steps:[first]});});};
@@ -233,7 +242,7 @@ export function effectsView(app:App):Node[]{
 
  const head=h('div',{className:'fx-head'},h('h1',{},'Efeitos'),h('div',{className:'fx-tabs'},tab('screen','Tela'),tab('action','Ação'),tab('visual','Visual')),
   h('span',{className:'muted'},kind==='screen'?'Muda a tela inteira e fica até ser limpo.':kind==='action'?'Acontece uma vez, em alguém ou em algum ponto.':'Perfis visuais do projeto, mostrados no mapa real.'));
- if(kind==='visual')return [h('main',{className:'fx-page'},head,h('div',{className:'fx-body'},...visualLab(app,doc,map,view,commit,say,visualApply,scheduleVisual)))];
+ if(kind==='visual')return [h('main',{className:'fx-page'},head,h('div',{className:'fx-body'},...visualLab(app,doc,map,view,commit,say,visualApply,scheduleVisual,showWind)))];
  return [h('main',{className:'fx-page'},head,h('div',{className:'fx-body'},left,middle,right))];
 }
 
@@ -243,7 +252,7 @@ export function effectsView(app:App):Node[]{
    mostrado no mapa real pela prévia que já existe, com antes/depois, reset, guardar/carregar
    perfil do projeto, exportar/importar JSON e avisos do que a prévia não mostra. Reusa o mesmo
    preview, o mesmo histórico (commit → desfazer/autosave) e os mesmos contadores de custo. */
-function visualLab(app:App,doc:Doc,map:ReturnType<typeof scene>,view:Preview,commit:(change:(d:Doc)=>void)=>void,say:(value:unknown)=>void,apply:()=>void,schedule:()=>void):Node[]{
+function visualLab(app:App,doc:Doc,map:ReturnType<typeof scene>,view:Preview,commit:(change:(d:Doc)=>void)=>void,say:(value:unknown)=>void,apply:()=>void,schedule:()=>void,showWind:()=>void):Node[]{
  const project=doc.project,settings=visualSettingsOf(project),presets=settings.presets??{},active=settings.active??'';
  const full=visualProfileOf(visualDraft);
  const field=(label:string,control:Node)=>h('label',{className:'fx-field'},h('span',{},label),control);
@@ -273,6 +282,7 @@ function visualLab(app:App,doc:Doc,map:ReturnType<typeof scene>,view:Preview,com
  const moonSel=select([['none','Nenhuma'],['full','Cheia']],full.moon,v=>change(p=>{p.moon=v as NonNullable<VisualProfile['moon']>;}));
  const qualitySel=select([['leve','Leve'],['media','Média'],['alta','Alta']],full.quality,v=>change(p=>{p.quality=v as NonNullable<VisualProfile['quality']>;}));
  const normalsSel=select([['','Não'],['1','Sim']],full.normals?'1':'',v=>change(p=>{p.normals=!!v;}));
+ const windShow=select([['','Não'],['1','Sim']],visualWind?'1':'',v=>{visualWind=!!v;showWind();app.render();});
 
  const nameInput=h('input',{value:visualName,placeholder:'ex.: entardecer',ariaLabel:'Nome do perfil',onchange:e=>{visualName=(e.target as HTMLInputElement).value;}});
  const editVisual=(d:Doc,change:(value:VisualSettings)=>VisualSettings)=>{
@@ -328,8 +338,8 @@ function visualLab(app:App,doc:Doc,map:ReturnType<typeof scene>,view:Preview,com
   h('div',{className:'fx-card fx-screen'},view.root,
    h('div',{className:'fx-bar'},button('Aplicar no preview',apply,{className:'primary'}),
     button(visualOn?'Ver original (antes)':'Voltar ao perfil (depois)',()=>{visualOn=!visualOn;clearTimeout(visualTimer);
-     if(visualOn)apply();else{void view.clear().then(()=>view.setWet(0));say('Mostrando o original.');}app.render();}),
-    button('Parar',()=>{void view.clear().then(()=>{view.setWet(0);say('Limpo.');});}),
+     if(visualOn)apply();else{showWind();void view.clear().then(()=>view.setWet(0));say('Mostrando o original.');}app.render();}),
+    button('Parar',()=>{view.setWind(undefined);void view.clear().then(()=>{view.setWet(0);say('Limpo.');});}),
     h('span',{id:'fx-status',role:'status',className:'muted'},status))),
   h('div',{className:'fx-card'},h('strong',{},'Cena e luz'),
    field('Hora do dia',hours),field('Céu',skySel),field('Luz ambiente',ambient),field('Sombras',shadows),
@@ -337,6 +347,7 @@ function visualLab(app:App,doc:Doc,map:ReturnType<typeof scene>,view:Preview,com
    h('details',{className:'fx-advanced'},h('summary',{},'Avançado'),
     field('Brilho de borda',rim),field('Água, cáusticas e reflexos',water),field('Partículas',particles),
     field('Vento — força',windStrength),field('Vento — direção',windDirection),field('Vento — rajadas',windGusts),
+    field('Setas do vento na prévia',windShow),
     field('Lua',moonSel),field('Qualidade',qualitySel),field('Normal maps',normalsSel),
     h('p',{className:'muted'},'Normal maps usam os materiais da biblioteca carregados em Tela → Avançado.'))));
  const caps={webgl:view.webgl?view.webgl():false,ground:!!project.settings?.ground};
@@ -346,5 +357,6 @@ function visualLab(app:App,doc:Doc,map:ReturnType<typeof scene>,view:Preview,com
   h('p',{className:'muted'},'Mapa real: '+map.id+'. No jogo, o perfil ativo ('+(active||'nenhum')+') multiplica o brilho difuso e o brilho de borda, regula as sombras do sol e garante a umidade do chão; o resto fica guardado para a prévia e para consulta.'),
   h('p',{id:'metrics',className:'muted'},'—'));
  if(visualOn&&JSON.stringify([visualDraft,visualOn])!==visualLast)schedule();
+ else if(visualWind)window.setTimeout(showWind,0);
  return [left,middle,right];
 }

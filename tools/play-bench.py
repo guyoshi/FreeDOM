@@ -94,20 +94,29 @@ def main():
             return ''; }"""
         # O "Novo jogo" é apertado uma vez, com clique de verdade (forçado por cima do desenho e
         # do carregamento): o clique dado de dentro da página não é um gesto do jogador e o jogo
-        # não abre com ele. Depois de alguns segundos carregando, "Pular" fecha a introdução.
+        # não abre com ele. No jogo com escolha de ilha, "Começar" confirma o novo jogo; depois de
+        # carregar, "Pular" fecha a introdução.
         def tap(selector,text=None):
           try:
-            page.locator(selector).first.click(force=True,timeout=4000);return True
+            loc=page.locator(selector).first
+            if not loc.count():return False
+            loc.click(force=True,timeout=4000);return True
           except Exception:return False
-        if not tap(".title-btn.main"):
-          page.evaluate("() => { const m = document.querySelector('.title-btn.main'); if (m) m.click(); }")
-        page.wait_for_timeout(6000)
-        open_js="() => typeof window.freedomPerf === 'function' && (window.freedomPerf().worldListings||0) > 0"
+        open_js="() => typeof window.freedomPerf === 'function' && (window.freedomPerf().worldListings||0) > 0 && !document.querySelector('.game-loading') && !document.querySelector('.intro-layer')"
+        page.wait_for_timeout(2500)
         deadline=time.time()+80
         while time.time()<deadline:
           # Contadores existem já na introdução: o jogo só está aberto quando o mundo começa a ser
-          # entregue à tela (worldListings > 0), que é o que a medição precisa.
+          # entregue à tela (worldListings > 0), o carregamento saiu e a introdução também.
           if page.evaluate(open_js):break
+          # 1) "Novo jogo" abre a escolha de ilha (diálogo): "Começar" é quem abre o jogo.
+          if tap('button:has-text("Começar")'):
+            page.wait_for_timeout(1200);continue
+          # 2) O título ainda está na frente: "Novo jogo" com clique de verdade (o botão pode não
+          #    estar pronto no primeiro instante, então tenta de novo a cada volta).
+          if page.evaluate("() => !!document.querySelector('.title-btn.main') && !document.querySelector('.game-loading')"):
+            tap(".title-btn.main");page.wait_for_timeout(1500);continue
+          # 3) Projetos sem o diálogo vão direto para a introdução, que sai com "Pular".
           if not tap('button:has-text("Pular")'):
             page.evaluate("() => { const i = document.querySelector('.intro-layer'); if (i) i.click(); }")
           page.wait_for_timeout(1200)

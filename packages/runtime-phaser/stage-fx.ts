@@ -8,6 +8,7 @@ import {boltPoints} from '../core/lightning.ts';
 import {rainbowArcs} from '../core/rainbow.ts';
 import {MEADOW_FRAMES,type MeadowBlade} from '../core/meadow.ts';
 import {perf} from '../core/perf.ts';
+import {PARTICLE_BUDGET,rainBurstCount} from '../core/particle-budget.ts';
 
 export type StagePen=Pen&{begin():void;end():void};
 export function stagePen(scene:Phaser.Scene,depth:number,texture:(picture:Picture)=>string,frame:(key:string,crop:readonly [number,number,number,number])=>string,/** Nothing is drawn there: the fog covers it. */ hidden:(x:number,y:number)=>boolean=()=>false,/** Where the meadow blades layer sits: under what stands and over the ground shadows. */ bladeDepth=depth):StagePen{
@@ -38,7 +39,7 @@ export function stagePen(scene:Phaser.Scene,depth:number,texture:(picture:Pictur
     if(!gpu)return false;
     let held=ambientLayers.get(group);
     if(!held||held.key!==key){
-      const specks=build().slice(0,12000);
+      const specks=build().slice(0,PARTICLE_BUDGET.layers.ambientSpecks);
       held?.layer.destroy();
       const layer=scene.add.spriteGPULayer('ambient-specks',Math.max(1,specks.length)).setDepth(depth+.05)
         .setBlendMode(blend==='add'?Phaser.BlendModes.ADD:Phaser.BlendModes.NORMAL);
@@ -84,7 +85,7 @@ export function stagePen(scene:Phaser.Scene,depth:number,texture:(picture:Pictur
     if(!gpu)return false;
     let held=bladeLayers.get(group);
     if(!held||held.key!==key){
-      const list=build().slice(0,16000);
+      const list=build().slice(0,PARTICLE_BUDGET.layers.meadowBlades);
       held?.layer.destroy();
       const layer=scene.add.spriteGPULayer('meadow-blades',Math.max(1,list.length)).setDepth(bladeDepth);
       for(const b of list){
@@ -228,7 +229,7 @@ export class SkyScene extends Phaser.Scene{
         this.meteors.splice(i,1);
         this.impacts.push({x:f.landX,y:f.landY,color:m.color,size:f.size,big:f.big,age:0});
         const sparks=this.meteorReduced?6:f.big?22:14;
-        for(let k=0;k<sparks&&this.sparkles.length<260;k++){
+        for(let k=0;k<sparks&&this.sparkles.length<PARTICLE_BUDGET.layers.meteorSparks;k++){
           const a=Math.random()*Math.PI*2,v=(40+Math.random()*130)*sl*(f.big?1.5:1);
           this.sparkles.push({x:f.landX,y:f.landY,vx:Math.cos(a)*v,vy:-Math.abs(Math.sin(a))*v*.8-20*sl,
             age:0,max:.4+Math.random()*.45,color:m.color,size:f.size*(.35+Math.random()*.4),alpha:.95});
@@ -240,7 +241,7 @@ export class SkyScene extends Phaser.Scene{
       /* Sparkles shed from the head and the tail, dimmer and sparser the
          lower the star has fallen. */
       m.sparkIn-=dt;
-      if(m.sparkIn<=0&&this.sparkles.length<260){
+      if(m.sparkIn<=0&&this.sparkles.length<PARTICLE_BUDGET.layers.meteorSparks){
         m.sparkIn=(this.meteorReduced?.09:.035)+progress*.05;
         const from=Math.random()<.55?head:meteorPoint(f,Math.max(0,progress-Math.random()*f.tail/f.duration));
         this.sparkles.push({x:from.x+(Math.random()-.5)*f.size*3,y:from.y+(Math.random()-.5)*f.size*3,
@@ -358,8 +359,8 @@ export class SkyScene extends Phaser.Scene{
     dark.setSize(this.scale.width,this.scale.height).setAlpha(.55*sky);
     if(paused){drops.pause();return;}
     drops.resume();
-    // Drops per burst, scaled with the width of the screen.
-    const amount=intensity*(storm?15:8)*(reduced?.3:1)*Math.min(1.6,this.scale.width/1280),count=Math.round(amount);
+    // Drops per burst: scaled with the screen, held under the rain ceiling (core/particle-budget.ts).
+    const count=rainBurstCount({intensity,storm,reduced,width:this.scale.width,height:this.scale.height,frequencyMs:30,fall:this.fall});
     if(count){drops.setQuantity(count);drops.emitting||drops.start();}
     else if(drops.emitting)drops.stop();
   }

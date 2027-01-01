@@ -48,7 +48,7 @@ trabalho por segundo. `--gpu` usa a placa de verdade numa janela; sem ele, desen
 A contagem de trabalho vem de `packages/core/perf.ts`: o motor soma números num objeto simples
 (uma soma por acontecimento) e a página publica em `window.freedomPerf()`. Nada no jogo lê
 esses números. Contadores: `draws`, `repaints`, `signatureChars`, `charactersListed`,
-`worldListings`, `worldItems`, `marksListed`, `groundPainted`, `groundKept`, `groundBytes`,
+`worldListings`, `worldItems`, `worldItemsMade`, `marksListed`, `groundPainted`, `groundKept`, `groundBytes`,
 `groundPeakBytes`, `groundLod`, `groundBytesLod0..3`, `groundAuxBytes`, `groundEvicted`, `groundFar`, `simCopies`, `treesScanned`, `fruitSlots`, `pathCalls`, `pathCells`.
 
 ### Ilha — OT-00, antes das otimizações (PC do autor)
@@ -272,6 +272,34 @@ Testes: `npm test` 422/422 e os da ilha de caminhada e terreno passando; 0 erros
 medições.
 
 Falta da OT-02: a montagem da lista de coisas entregue à tela (~350 itens criados por entrega).
+
+### OT-02 · quarto pedaço: a lista do mundo é reaproveitada (31/12/2026) — CRIADO, FALTA MEDIR
+
+Antes, cada repintura criava **um objeto novo para cada coisa entregue à tela** — 163 objetos por
+repintura na última medição válida (2.533 por segundo). Agora a lista de cada tela guarda o que já
+foi entregue, por chave, e a repintura seguinte **escreve por cima do mesmo objeto**: posição,
+tamanho, ângulo, profundidade, transparência e bandeira. Os campos que só existem em alguns casos
+(recorte, ângulo e pivô, copa sobre a neblina, brilho de fogueira, `play`, `flip`, `flash`,
+`sampling`, `keep`, `version`, `dusk`, `canopy`, `overFog`) são limpos quando deixam de existir,
+para nada sobrar de uma repintura anterior.
+
+- `packages/studio/canvas.ts`: `list()` olha a lista anterior daquela tela (`WeakMap` por tela, com
+  um contador de turno para saber o que foi usado agora) e chama `refill()` quando a chave volta.
+  Trocar de mapa esvazia o guardado; um guardado muito maior que a lista perde o que não foi
+  listado agora. Os tiles das camadas passaram pelo mesmo caminho (antes eram empurrados direto).
+- Continuam ganhando objeto novo, como o pedido manda: **moradores, bichos, fogueiras e o que cai
+  ou é armado** (chaves `a:`, `ah:`, `as:`, `do:`, `fire:`, `tent:`, `fall:`), além das marcações
+  (`world.marks`), montadas como antes.
+- Contador novo em `packages/core/perf.ts`: `worldItemsMade` — quantos itens precisaram de objeto
+  novo. `worldItems` continua contando o que é entregue à tela (a lista continua completa, com o
+  mesmo número de coisas); a diferença entre os dois é o que foi reaproveitado.
+
+**Medição pendente.** Nesta sessão o terminal do Cline travou antes de rodar qualquer comando:
+`node --test` (659 testes do motor), a medição antes/depois com `tools/play-bench.py` e o `tsc`
+não foram executados. O que se sabe até aqui é só do código: a mudança é a descrita acima, e o
+número a olhar é `worldItemsMade` por segundo (antes, o mesmo de `worldItems`: 163 por repintura)
+contra `worldItems` por segundo (deve continuar igual), com `spritesTouched` e o p95 ao lado.
+Nada aqui foi medido nem dado por concluído.
 
 ### OT-03 · o pico da tela de título (31/12/2026)
 

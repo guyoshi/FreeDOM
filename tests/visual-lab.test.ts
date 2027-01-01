@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {validateRecipe} from '../packages/core/events.ts';
 import {daylight} from '../packages/core/lighting.ts';
 import {projectSettings} from '../packages/core/model.ts';
-import {VISUAL_DEFAULTS,activeVisual,visualAmbient,visualExportJson,visualImport,visualLook,visualPreviewSteps,visualProfileOf,visualSettingsOf,visualShadow,visualWarnings,visualWet,visualWetFloor} from '../packages/core/visual-lab.ts';
+import {VISUAL_DEFAULTS,activeVisual,visualAmbient,visualExportJson,visualImport,visualLook,visualPreviewSteps,visualProfileOf,visualSettingsOf,visualShadow,visualWarnings,visualWet,visualWetFloor,visualWindAt,visualWindVectors} from '../packages/core/visual-lab.ts';
 
 test('o perfil visual é opt-in e o padrão não muda o jogo',()=>{
   assert.deepEqual(visualSettingsOf({}),{});
@@ -105,6 +105,29 @@ test('os avisos dizem o que a prévia não mostra ou precisa',()=>{
   for(const n of visualWarnings({bloom:50,rim:150,wind:{strength:50}},{webgl:false,ground:false}))assert.match(n.text,/\S/,'todo aviso tem texto');
 });
 
+test('as setas do vento mostram direção, força e rajadas do perfil (Fase Final)',()=>{
+  const def=visualWindAt(undefined,.3,.4);
+  assert.ok(def.y>.99&&Math.abs(def.x)<.01,'90° aponta para o sul (baixo na tela)');
+  const east=visualWindAt({wind:{direction:0}},.3,.4);
+  assert.ok(east.x>.99&&Math.abs(east.y)<.01,'0° aponta para o leste (direita)');
+  const west=visualWindAt({wind:{direction:180}},.3,.4);
+  assert.ok(west.x<-.99&&Math.abs(west.y)<.01,'180° aponta para o oeste (esquerda)');
+  const north=visualWindAt({wind:{direction:270}},.3,.4);
+  assert.ok(north.y<-.99,'270° aponta para o norte (cima)');
+  assert.equal(visualWindAt({wind:{strength:0}},.3,.4).speed,0,'calmaria total não desenha seta');
+  const strong=visualWindAt({wind:{strength:200}},.3,.4).speed,base=visualWindAt({wind:{strength:100}},.3,.4).speed;
+  assert.ok(strong>base,'força 200% dá seta maior');
+  const flat=visualWindVectors({wind:{gusts:0}},9,6).map(a=>a.speed),gusty=visualWindVectors({wind:{gusts:200}},9,6).map(a=>a.speed);
+  assert.ok(Math.max(...flat)-Math.min(...flat)>.05,'o mapa tem manchas de vento mais forte e mais calmo');
+  assert.ok(Math.max(...gusty)>Math.max(...flat),'rajada 200% aumenta o vento nas manchas');
+  const grid=visualWindVectors(undefined,9,6);
+  assert.equal(grid.length,54);
+  for(const a of grid)assert.ok(a.x>0&&a.x<1&&a.y>0&&a.y<1,'seta dentro do mapa');
+  assert.deepEqual(grid,visualWindVectors(undefined,9,6),'o mesmo perfil dá sempre as mesmas setas');
+  assert.equal(visualWindVectors(undefined,1,1).length,1);
+  assert.equal(visualWindVectors(undefined,0,0).length,1,'grade mínima é 1×1');
+});
+
 test('exportar e importar um perfil guarda nome e ajustes validados',()=>{
   const out=visualExportJson('entardecer',{hour:18,weather:'storm',bloom:60,water:40});
   assert.equal(out.schemaVersion,1);assert.equal(out.name,'entardecer');
@@ -126,8 +149,11 @@ test('o Studio e o jogo estão ligados ao laboratório visual',()=>{
   assert.match(embed,/Salvar como perfil do projeto/);
   assert.match(embed,/Usar no jogo/);
   assert.match(embed,/visualWarnings\(visualDraft/);
+  assert.match(embed,/visualWindVectors\(visualDraft/);
+  assert.match(embed,/Setas do vento na prévia/);
   const view=read('../packages/studio/effects-view.ts');
   assert.match(view,/setWet\(wet:number\)/);
+  assert.match(view,/setWind:\(arrows/);
   const sim=read('../packages/studio/sim-view.ts');
   assert.match(sim,/visualWet\(wetGroundLevel/);
   assert.match(sim,/visualShadow\(playerPrefs\(\)\.shadows/);

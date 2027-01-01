@@ -10,6 +10,7 @@ import {EventRunner} from '../core/events.ts';
 import type {EventPort,EventRecipe} from '../core/events.ts';
 import {effectLimits} from '../core/effects.ts';
 import type {Project} from '../core/model.ts';
+import type {WindArrow} from '../core/visual-lab.ts';
 import {sceneOccluders} from '../core/lighting.ts';
 import {TileViewport} from '../runtime-phaser/map-preview.ts';
 import {drawScene} from './canvas.ts';
@@ -27,6 +28,38 @@ const audioIds=new Set<string>();let decodedSamples=0;
 let library:LibraryListing|null=null,scene:Lab|undefined,game:Phaser.Game|undefined,dead=false;
 let waiting:(()=>void)[]=[];
 const host={pick:(x:number,y:number)=>host0.pick(x,y),ready:(s:Lab)=>{scene=s;waiting.splice(0).forEach(f=>f());}};
+/* Setas do vento do perfil na prévia (Fase Final do plano visual): um canvas por cima do mapa, sem
+   cliques, desenhado só quando o laboratório liga as setas. A direção é a do perfil (0° leste, 90°
+   sul) e o tamanho da seta é a força, com as manchas de rajada variando pelo mapa. */
+const windCanvas=document.createElement('canvas');windCanvas.className='fx-wind';windCanvas.setAttribute('aria-hidden','true');root.append(windCanvas);
+let windArrows:readonly WindArrow[]=[],windCols=9,windRows=6,windRetry=0;
+const drawWind=()=>{
+  const frame=root.querySelector('canvas:not(.fx-wind)') as HTMLCanvasElement|null;
+  if(!windArrows.length){windCanvas.style.display='none';return;}
+  if(!frame){windCanvas.style.display='none';if(windRetry++<25)window.setTimeout(drawWind,120);return;}
+  windRetry=0;
+  const box=frame.getBoundingClientRect(),base=root.getBoundingClientRect();
+  const w=Math.max(1,Math.round(box.width)),h=Math.max(1,Math.round(box.height)),dpr=Math.min(2,window.devicePixelRatio||1);
+  windCanvas.style.display='block';
+  windCanvas.style.left=(box.left-base.left)+'px';windCanvas.style.top=(box.top-base.top)+'px';
+  windCanvas.style.width=w+'px';windCanvas.style.height=h+'px';
+  if(windCanvas.width!==Math.round(w*dpr)||windCanvas.height!==Math.round(h*dpr)){windCanvas.width=Math.round(w*dpr);windCanvas.height=Math.round(h*dpr);}
+  const g=windCanvas.getContext('2d');if(!g)return;
+  g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
+  const cell=Math.min(w/windCols,h/windRows);g.lineCap='round';
+  for(const a of windArrows){
+    const mag=Math.hypot(a.dx,a.dy);if(mag<.001)continue;
+    const ux=a.dx/mag,uy=a.dy/mag,len=cell*(.22+.24*Math.min(2.5,a.speed));
+    const px=a.x*w,py=a.y*h,hx=px+ux*len/2,hy=py+uy*len/2,bx=hx-ux*len*.34,by=hy-uy*len*.34,side=len*.19;
+    const stroke=(color:string,width:number)=>{
+      g.strokeStyle=color;g.lineWidth=width;g.beginPath();
+      g.moveTo(px-ux*len/2,py-uy*len/2);g.lineTo(hx,hy);
+      g.moveTo(bx-uy*side,by+ux*side);g.lineTo(hx,hy);g.lineTo(bx+uy*side,by-ux*side);g.stroke();
+    };
+    stroke('rgba(18,40,36,.55)',3.6);stroke('rgba(255,241,196,.95)',1.6);
+  }
+};
+window.addEventListener('resize',drawWind);
 const runner=new EventRunner();
 const overlays=screenEffects(()=>root.querySelector('canvas')??root);
 class Lab extends Phaser.Scene{
@@ -157,12 +190,14 @@ return {
  root,start,run,clear,
  library:()=>library,
  sleep(){game?.loop.sleep();},wake(){game?.loop.wake();},
- destroy(){dead=true;runner.cancel();overlays.dispose();game?.destroy(true);},
+ destroy(){dead=true;runner.cancel();overlays.dispose();window.removeEventListener('resize',drawWind);windCanvas.remove();game?.destroy(true);},
  togglePan:()=>scene?.togglePan()??false,
  report:()=>scene?.report(),
  /** Laboratório visual (Fase H): WebGL disponível e a umidade visual do perfil no mapa real. */
  webgl:()=>scene?.game.renderer.type===Phaser.WEBGL,
  setWet:(wet:number)=>{scene?.setWet(wet);},
+ /** Laboratório visual (Fase Final): as setas do vento do perfil por cima da prévia; sem setas, limpa. */
+ setWind:(arrows:readonly WindArrow[]|undefined,cols=9,rows=6)=>{windArrows=arrows??[];windCols=Math.max(1,cols);windRows=Math.max(1,rows);windRetry=0;drawWind();},
  async useMaterial(id:string){
   const m=library?.materials.find(x=>x.id===id);if(!m?.normal||!scene)throw Error('Material indisponível.');
   const [diffuse,normal]=await Promise.all([m.diffuse,m.normal].map(async file=>{const image=new Image();image.src=assetUrl(project.id,'materials',file);await image.decode();return image;}));
