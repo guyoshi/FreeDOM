@@ -1,3 +1,4 @@
+import {iconNode} from './icon-resolver.ts';
 /** The bottle's scenes (letter, map, chest) and the recipe book that can be read anywhere. */
 export type BookView={sections:{id:string;label:string;icon:string}[];recipes:{id:string;label:string;section?:string;known:boolean;loved:string[];icon:string;image?:string;needs:{name:string;icon:string;image?:string;count:number}[]}[]};
 export type BottleScene=
@@ -11,11 +12,11 @@ const el=(tag:string,cls:string,...body:(Node|string)[])=>{const n=document.crea
 export function bottleScene(scene:BottleScene,done:()=>void){
   const card=el('div','gh-scene-card '+scene.type),root=el('div','gh-scene',card);
   const ok=el('button','gh-pill yellow gh-scene-ok','Guardar') as HTMLButtonElement;
-  if(scene.type==='letter'){ok.textContent='Fechar';card.append(el('div','gh-scene-cork','🍾'),el('p','gh-scene-paper',scene.text),...(scene.learned?[el('b','gh-scene-learned','📖 Receita nova: '+scene.learned)]:[]));}
+  if(scene.type==='letter'){ok.textContent='Fechar';card.append(el('div','gh-scene-cork',iconNode('🍾',{size:44,label:'Garrafa'})),el('p','gh-scene-paper',scene.text),...(scene.learned?[el('b','gh-scene-learned',iconNode('📖',{size:20}),' Receita nova: '+scene.learned)]:[]));}
   if(scene.type==='note'){ok.textContent='Ok';card.append(el('p','gh-scene-paper',scene.text));}
-  if(scene.type==='map'){card.append(el('div','gh-scene-cork','🍾'),scene.picture?el('div','gh-scene-map',scene.picture):el('p','gh-scene-paper','O lugar do mapa fica em outra ilha.'));}
+  if(scene.type==='map'){card.append(el('div','gh-scene-cork',iconNode('🍾',{size:44,label:'Garrafa'})),scene.picture?el('div','gh-scene-map',scene.picture):el('p','gh-scene-paper','O lugar do mapa fica em outra ilha.'));}
   if(scene.type==='chest'){
-    const chest=el('div','gh-chest',...(scene.closed?[el('span','closed',scene.closed)]:[]),...(scene.open?[el('span','open',scene.open)]:[]),el('span','hoe','⛏️'));
+    const chest=el('div','gh-chest',...(scene.closed?[el('span','closed',scene.closed)]:[]),...(scene.open?[el('span','open',scene.open)]:[]),el('span','hoe',iconNode('⛏️',{size:32})));
     card.append(chest,el('div','gh-scene-prizes',...scene.prizes.map((p,i)=>{const n=el('span','gh-scene-prize',p.node as Node,p.label);n.style.animationDelay=(2.6+i*.35)+'s';return n;})));
   }
   card.append(ok);

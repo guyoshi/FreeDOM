@@ -76,7 +76,30 @@ export const icons={
   coin:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="6.4" stroke-width="1.3"/><path d="m12 7.5 1.4 3.1 3.4.4-2.5 2.3.7 3.3-3-1.7-3 1.7.7-3.3-2.5-2.3 3.4-.4z" fill="currentColor" stroke="none"/>',
   'hud-treasure':'<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/><path d="M6 15c3-5 5 3 8-2" stroke-dasharray="1.5 2.5"/><path d="m16.5 8 4 4m0-4-4 4"/>',
   bell:'<path d="M6 16v-5a6 6 0 0112 0v5l1.5 3h-15z"/><path d="M10 21a2.2 2.2 0 004 0M12 5V3"/>',
-  shell:'<path d="M12 21C7 20 3 16 3 11c0-3 2-5 5-5 1-2 3-3 4-3s3 1 4 3c3 0 5 2 5 5 0 5-4 9-9 10z"/><path d="M12 20V4m0 16L7 7m5 13 5-13M12 20 4 12m8 8 8-8M9 21h6" stroke-width="1.5"/>'
+  shell:'<path d="M12 21C7 20 3 16 3 11c0-3 2-5 5-5 1-2 3-3 4-3s3 1 4 3c3 0 5 2 5 5 0 5-4 9-9 10z"/><path d="M12 20V4m0 16L7 7m5 13 5-13M12 20 4 12m8 8 8-8M9 21h6" stroke-width="1.5"/>',
+  /* Fallbacks for the shared icon resolver (core/iconset.ts): the sky, and the
+     controls a project without its own art still needs. Same line, no colour. */
+  cloud:'<path d="M7 18a4.5 4.5 0 11.8-8.9A6 6 0 0119.4 11 3.8 3.8 0 0118 18z"/>',
+  'cloud-moon':'<path d="M7 20a4 4 0 01-.8-7.9A5.5 5.5 0 0117 13a3.5 3.5 0 01-1 7z"/><path d="M18.5 3a4.5 4.5 0 104 6 5.5 5.5 0 01-4-6z"/>',
+  'full-moon':'<circle cx="12" cy="12" r="8.5"/><circle cx="9" cy="10" r="1.6"/><circle cx="15" cy="14.5" r="1.2"/><path d="M14.5 7.5h.01M8 16h.01"/>',
+  'partly-cloudy':'<circle cx="8" cy="8" r="3.2"/><path d="M8 2v1.6M2.5 8H4M4.2 4.2l1.1 1.1M11.8 4.2l-1.1 1.1"/><path d="M9 20a4 4 0 01-.8-7.9A5.5 5.5 0 0119 13a3.5 3.5 0 01-1 7z"/>',
+  meteor:'<path d="M4 4l7 7M8 3l3 8M3 8l8 3"/><path d="M15.5 12.5l1.7 3.4 3.8.5-2.8 2.6.7 3.8-3.4-1.9-3.4 1.9.7-3.8L10 16.4l3.8-.5z"/>',
+  rainbow:'<path d="M3 19a9 9 0 0118 0M6.5 19a5.5 5.5 0 0111 0M10 19a2 2 0 014 0M2 21h20"/>',
+  wind:'<path d="M3 8h10a3 3 0 10-3-3M2 12h14a3 3 0 11-3 3M4 16h7"/>',
+  mist:'<path d="M7 13a4.5 4.5 0 11.8-8.9A6 6 0 0119.4 6 3.8 3.8 0 0118 13zM4 17h16M7 21h10"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+  bottle:'<path d="M10 2h4M10.5 2v5L8 10v10a2 2 0 002 2h4a2 2 0 002-2V10l-2.5-3V2M8 14h8"/>',
+  box:'<path d="M3 8l9-4 9 4v8l-9 4-9-4zM3 8l9 4 9-4M12 12v8M7.5 6l9 4"/>',
+  recycle:'<path d="M8 4l-3.5 6h4M8 4l3 5M16 4l3.5 6h-4M16 4l-3 5M5 14l3 6 2.5-3.5M19 14l-3 6-2.5-3.5M8 20h8"/>',
+  telescope:'<path d="M4 20l5-5M13 15l-4 4M6 9l9-6 3 4-9 6zM15 3l3 4M12 12l2 9M9 14l-2 7"/>',
+  trophy:'<path d="M7 4h10v5a5 5 0 01-10 0zM7 5H4a3 3 0 003 4M17 5h3a3 3 0 01-3 4M12 14v4M8 21h8M10 18h4l.5 3h-5z"/>',
+  wood:'<path d="M4 16l9-9a3.5 3.5 0 015 5l-9 9z"/><circle cx="8" cy="16" r="3.2"/><circle cx="8" cy="16" r="1.2"/>',
+  rock:'<path d="M4 19l2-9 6-5 7 4 1 10zM6 10l6 3 7-4M12 13v6"/>',
+  question:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5A2.6 2.6 0 1112 12.5V14M12 17.5h.01"/>',
+  music:'<path d="M9 18V5l10-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM19 16a3 3 0 11-6 0 3 3 0 016 0z"/>',
+  idea:'<path d="M9 18h6M10 21h4M12 3a6 6 0 013.5 10.9c-.7.5-1 1.2-1.1 2.1h-4.8c-.1-.9-.4-1.6-1.1-2.1A6 6 0 0112 3z"/>',
+  home:'<path d="M4 11l8-7 8 7M6 9v11h12V9M10 20v-6h4v6"/>',
+  thermometer:'<path d="M10 4a2 2 0 014 0v9.3a4.5 4.5 0 11-4 0z"/><path d="M12 9v7"/><circle cx="12" cy="18" r="1.6" fill="currentColor" stroke="none"/>'
 };
 export function icon(name:keyof typeof icons,size=24,color='var(--gk-ink)'){
   const s=el('span',{className:'gh-icon',style:`width:${size}px;height:${size}px;color:${color}`});

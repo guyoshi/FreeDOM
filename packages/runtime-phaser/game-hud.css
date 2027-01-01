@@ -42,6 +42,7 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh .gh-speed.on{background:var(--gk-accent)}
 /* The date changes width: the numbers keep still. */
 .gh-clock>span{font-variant-numeric:tabular-nums}
+.gh-clock .gh-weather{margin-left:-8px}
 .gh-group{position:absolute;bottom:18px;display:flex;gap:12px}
 .gh-group.left{left:20px}.gh-group.right{right:20px}
 .gh .gh-round{position:relative;height:60px;width:60px;display:flex;gap:10px;align-items:center;justify-content:center;border-radius:999px;border:3px solid var(--gk-ink);background:var(--gk-panel);color:var(--gk-ink);font-size:17px}
@@ -304,7 +305,7 @@ body .gh .gh-confirm.gh-confirm.at{left:0;bottom:auto;transform:none;gap:8px;pad
 @keyframes gh-pulse{50%{transform:scale(1.08)}}
 /* A resident with points to spend. */
 .gh-has-points{position:relative}
-.gh-has-points::after{content:'⭐';position:absolute;right:-4px;top:-6px;font-size:18px}
+.gh-has-points::after{content:'★';color:#e8a00c;text-shadow:0 1px 0 #211d3a;position:absolute;right:-4px;top:-6px;font-size:18px}
 .gh-house-bar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center}
 .gh-house-gap{width:16px}
 .gh button.gh-icon-btn{width:44px;height:38px;padding:0;display:grid;place-items:center;border:2px solid var(--gk-ink);border-radius:12px;background:#fff;color:var(--gk-ink)}

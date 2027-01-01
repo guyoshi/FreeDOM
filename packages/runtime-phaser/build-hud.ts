@@ -3,6 +3,7 @@
 import {button,div,el,face,icon,off,span} from './ui-kit.ts';
 import {BUILD_RATES,BUILD_SKILL} from '../core/construction.ts';
 import type {Building} from '../core/construction.ts';
+import {iconNode,iconVersion} from './icon-resolver.ts';
 import './build-hud.css';
 
 type Cell={x:number;y:number};
@@ -54,7 +55,7 @@ export function createBuildUi(d:Deps){
   let mode:'none'|'menu'|'placing'|'piece'|'assign'='none',tab:Building['category']='producao',selected='',chosen='',cursor:Cell={x:0,y:0},assigning='',picked:string[]=[],focus='',notice='',drawn='',cards='';
   /** Missing-material balloons, kept by who so each can crumple away. */
   const balloons=new Map<string,{el:HTMLElement;bubble:HTMLElement;sign:string;want:string;missing:Record<string,number>;timer?:ReturnType<typeof setTimeout>}>();
-  const art=(item:string)=>{const i=host.item(item);return i.image?el('img',{className:'bh-item',src:i.image,alt:i.name}):span('bh-emoji',i.icon);};
+  const art=(item:string)=>{const i=host.item(item);return i.image?el('img',{className:'bh-item',src:i.image,alt:i.name}):iconNode(i.icon,{className:'bh-emoji',label:i.name});};
   const cost=(list:Record<string,number>)=>Object.entries(list).map(([id,n])=>{const s=span('bh-cost',art(id),String(n));s.title=host.item(id).name;return s;});
   const def=()=>host.buildings().find(b=>b.id===chosen);
   const site=(id:string)=>host.sites().find(s=>s.id===id);
@@ -78,7 +79,7 @@ export function createBuildUi(d:Deps){
     try{host.removePiece!(cursor);notice='';}catch(e){notice=e instanceof Error?e.message:String(e);}
     drawn='';render();
   };
-  const pieceArt=(p:BuildPiece)=>{const a=p.art;if(!a)return span('bh-big','🚧');const s=span('bh-piece');
+  const pieceArt=(p:BuildPiece)=>{const a=p.art;if(!a)return span('bh-big',iconNode('🚧',{label:'Sem arte ainda'}));const s=span('bh-piece');
     // A tall or wide piece covers more than one cell of its sheet: show all of it, in its own proportion.
     const w=a.w??1,h=a.h??1,at=(v:number,all:number)=>all>0?v/all*100:0;
     s.setAttribute('style',`background-image:url(${a.src});background-size:${a.columns/w*100}% ${a.rows/h*100}%;background-position:${at(a.x,a.columns-w)}% ${at(a.y,a.rows-h)}%${w===h?'':`;width:auto;aspect-ratio:${w}/${h}`}`);return s;};
@@ -128,7 +129,7 @@ export function createBuildUi(d:Deps){
       w:b.w,h:b.h,time:hoursText(b.hours),builders:b.minBuilders&&b.minBuilders>1?`${b.minBuilders}–${b.builders}`:String(b.builders),
       built:host.sites().some(site=>site.building.id===b.id&&site.done),
       cost:b.cost,paidNow:false,go:()=>choose(b),
-      picture:()=>host.art?.(b)?el('img',{className:'bh-art',src:host.art(b)!,alt:''}):span('bh-big',b.icon)}))];
+      picture:()=>host.art?.(b)?el('img',{className:'bh-art',src:host.art(b)!,alt:''}):span('bh-big',iconNode(b.icon,{label:b.name}))}))];
   /** A piece is paid from the inventory and warehouse; a building also from the builders' bags. */
   const owned=(item:string,e:Entry)=>host.stock?.(item,!e.paidNow)??0;
   const missing=(e:Entry)=>e.cost.some(c=>owned(c.item,e)<c.count);
@@ -185,7 +186,7 @@ export function createBuildUi(d:Deps){
   };
   const placing=()=>{
     const b=def()!,problem=notice||host.check(b.id,corner(b));
-    return [div('bh-banner'+(problem?' bad':'')+(cursor.y<(host.origin()?.height??0)*.45?' low':''),span('bh-emoji',b.icon),`${b.name} · ${b.w}×${b.h}`,span('bh-why',problem||'Escolha onde construir'),...cost(Object.fromEntries(b.cost.map(c=>[c.item,c.count]))),button('bh-x','Cancelar',close,'✕')),
+    return [div('bh-banner'+(problem?' bad':'')+(cursor.y<(host.origin()?.height??0)*.45?' low':''),iconNode(b.icon,{className:'bh-emoji'}),`${b.name} · ${b.w}×${b.h}`,span('bh-why',problem||'Escolha onde construir'),...cost(Object.fromEntries(b.cost.map(c=>[c.item,c.count]))),button('bh-x','Cancelar',close,'✕')),
       div('bh-confirm pad-only',pill('Construir aqui','A','check',confirmPlace),pill('Cancelar','B','close',close))];
   };
   const laying=()=>{
@@ -203,9 +204,9 @@ export function createBuildUi(d:Deps){
     const lack=s.paid?{}:Object.fromEntries(s.building.cost.map(c=>[c.item,c.count-team.reduce((n,p)=>n+bagHas(p,c.item),0)] as const).filter(x=>x[1]>0));
     const go=button('bh-start','Começar obra',start,'Começar obra');
     return [div('bh-assign',
-      div('bh-head',span('bh-emoji',s.building.icon),span('bh-title',s.building.name),button('bh-x','Fechar',close,icon('close',18))),
+      div('bh-head',iconNode(s.building.icon,{className:'bh-emoji'}),span('bh-title',s.building.name),button('bh-x','Fechar',close,icon('close',18))),
       div('bh-team',...team.map(p=>face(p,44)),...(picked.length<s.building.builders?[span('bh-plus','+')]:[])),
-      div('bh-estimate','🕒 ',span('bh-hours',hoursText(rate?left/rate:left)),rate>1?el('s',{},hoursText(left)):null),
+      div('bh-estimate',iconNode('🕒',{size:18,label:'Tempo estimado'}),span('bh-hours',hoursText(rate?left/rate:left)),rate>1?el('s',{},hoursText(left)):null),
       Object.keys(lack).length&&picked.length?div('bh-lack','Falta na mochila:',...cost(lack)):null,
       div('bh-list',...list.map(p=>{
         const on=picked.includes(p.id),row=button('bh-row'+(on?' on':''),p.name,()=>toggle(p.id),face(p,40),
@@ -221,7 +222,7 @@ export function createBuildUi(d:Deps){
     layer.dataset.mode=mode;
     if(mode==='none'){if(drawn){drawn='';panels.replaceChildren();}return;}
     const b=def();
-    const state=JSON.stringify([mode,tab,chosen,piece,cursor.y<(host.origin()?.height??0)*.45,assigning,picked,notice,mode==='placing'&&b?host.check(b.id,corner(b)):'',host.paused?.(),mode==='assign'?d.people().map(p=>[p.id,p.activity,p.progress,p.bag,p.inventory]):0,mode==='menu'?[d.discover?.(),entries(tab).map(e=>e.cost.map(c=>owned(c.item,e)))]:0]);
+    const state=JSON.stringify([mode,tab,chosen,piece,cursor.y<(host.origin()?.height??0)*.45,assigning,picked,notice,mode==='placing'&&b?host.check(b.id,corner(b)):'',host.paused?.(),mode==='assign'?d.people().map(p=>[p.id,p.activity,p.progress,p.bag,p.inventory]):0,mode==='menu'?[d.discover?.(),entries(tab).map(e=>e.cost.map(c=>owned(c.item,e)))]:0,iconVersion()]);
     if(state===drawn)return;drawn=state;
     const active=document.activeElement as HTMLElement|null,key=active&&panels.contains(active)?active.dataset.key??active.getAttribute('aria-label'):'';
     panels.replaceChildren(...(mode==='menu'?menu():mode==='placing'?placing():mode==='piece'?laying():assign()));
@@ -236,14 +237,14 @@ export function createBuildUi(d:Deps){
     const current=host.sites().find(s=>!s.done&&s.id===focus);
     const show=o&&mode==='none'?current:undefined;
     const waiting=host.sites().filter(s=>Object.keys(s.missing).length).flatMap(s=>s.team.filter(id=>people.find(p=>p.id===id)?.activity==='Sem material').map(id=>({id,missing:s.missing})));
-    const state=JSON.stringify([show&&[show.id,show.progress,show.team,show.hoursLeft,show.missing],waiting]);
+    const state=JSON.stringify([show&&[show.id,show.progress,show.team,show.hoursLeft,show.missing],waiting,iconVersion()]);
     if(state!==cards){
       cards=state;
       map.querySelector('.bh-site')?.remove();
       if(show){
         const team=people.filter(p=>show.team.includes(p.id)),rates=BUILD_RATES.slice(0,team.length).reduce((a,b)=>a+b,0),next=BUILD_RATES[team.length];
-        const card=div('bh-site',div('bh-head',span('bh-title',show.building.name),span('','🕒 '+hoursText(show.hoursLeft))),
-          el('div',{className:'gh-work bh-ring',style:`--p:${show.progress}`},'🔨'),
+        const card=div('bh-site',div('bh-head',span('bh-title',show.building.name),span('',iconNode('🕒',{size:16}),' '+hoursText(show.hoursLeft))),
+          el('div',{className:'gh-work bh-ring',style:`--p:${show.progress}`},iconNode('🔨',{size:24})),
           div('bh-team',...team.map(p=>face(p,32)),button('bh-plus','Chamar construtores',()=>openAssign(show.id),'+')),
           Object.keys(show.missing).length?div('bh-lack','Falta:',...cost(show.missing)):null,
           next&&team.length<show.building.builders&&team.length?span('bh-small',`+1 ajudante: ${hoursText(show.hoursLeft*rates/(rates+next))}`):team.length?null:span('bh-small','Ninguém construindo'));

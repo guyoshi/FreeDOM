@@ -2,6 +2,7 @@
  * the warning before it and the buttons over a place. Plain DOM; rules stay in core. */
 import {button,div,el,face,icon,span,windowBox} from './ui-kit.ts';
 import type {GatheringRules,Gathering} from '../core/gatherings.ts';
+import {iconNode,iconVersion} from './icon-resolver.ts';
 import './gathering-ui.css';
 
 export type GatheringView={rules:GatheringRules;day:number;hour:number;firstDay:number;people:string[];
@@ -27,7 +28,7 @@ export function createGatheringUi(host:GatheringHost,redraw:()=>void){
   const placeOf=(id:string)=>host.view()?.rules.places.find(p=>p.id===id);
   const portrait=(id:string,size:number,mark?:'yes'|'no'|'busy')=>{
     const who=host.person(id),box=span('gv-face',face(who,size));box.title=who.name;
-    if(mark)box.append(span('gv-mark '+mark,mark==='yes'?'✓':mark==='no'?'✕':'⚒'));return box;
+    if(mark)box.append(span('gv-mark '+mark,mark==='yes'?'✓':mark==='no'?'✕':icon('hammer',12)));return box;
   };
   const act=(fn:()=>void)=>{fn();redraw();};
   /** Starts a new one at this spot, or edits the one already set. */
@@ -42,10 +43,10 @@ export function createGatheringUi(host:GatheringHost,redraw:()=>void){
     open=false;return true;
   };
   const view=(close:()=>void,notice:string,submit:(fn:()=>void)=>void)=>{
-    const v=host.view(),d=draft;if(!v||!d)return windowBox('📅',close,notice);
+    const v=host.view(),d=draft;if(!v||!d)return windowBox('Evento',close,notice);
     const place=placeOf(d.place)!,n=v.next;
     const set=(fn:()=>void)=>()=>act(fn);
-    const kinds=div('gv-row',...place.kinds.map(k=>button('gv-kind'+(d.kind===k.id?' on':''),k.name,set(()=>{d.kind=k.id;}),span('gv-emoji',k.icon),span('',k.name))));
+    const kinds=div('gv-row',...place.kinds.map(k=>button('gv-kind'+(d.kind===k.id?' on':''),k.name,set(()=>{d.kind=k.id;}),iconNode(k.icon,{className:'gv-emoji'}),span('',k.name))));
     const last=v.day+v.rules.daysAhead,pages=Math.floor((last-v.day)/PAGE)+1,from=v.day+d.page*PAGE;
     const days=Array.from({length:PAGE},(_,i)=>from+i).filter(x=>x<=last);
     const cells=days.map(x=>{const date=host.date(x),b=button('gv-day'+(d.day===x?' on':'')+(x===v.day?' today':''),date.label,set(()=>{d.day=x;}),String(date.day));
@@ -53,7 +54,7 @@ export function createGatheringUi(host:GatheringHost,redraw:()=>void){
     const turn=pages>1?button('gv-round','Outros dias',set(()=>{d.page=(d.page+1)%pages;}),icon(d.page+1<pages?'right':'left',18)):null;
     const months=div('gv-row',span('gv-month',host.date(days.includes(d.day)?d.day:days[0]).month),...cells,turn);
     const hours=div('gv-row',button('gv-round','Mais cedo',set(()=>{d.hour=Math.max(v.rules.hours.from,d.hour-1);}),'−'),
-      span('gv-hour',(d.hour>=18||d.hour<6?'🌙 ':'☀️ ')+clock(d.hour)),button('gv-round','Mais tarde',set(()=>{d.hour=Math.min(v.rules.hours.to,d.hour+1);}),'+'));
+      span('gv-hour',iconNode(d.hour>=18||d.hour<6?'🌙':'☀️',{size:20}),' '+clock(d.hour)),button('gv-round','Mais tarde',set(()=>{d.hour=Math.min(v.rules.hours.to,d.hour+1);}),'+'));
     const all=v.people.every(p=>d.invited.has(p));
     const who=(label:string,on:boolean,toggle:()=>void,picture:Node)=>{const b=button('gv-guest'+(on?' on':''),label,set(toggle),picture,span('gv-name',label));
       if(on)b.append(span('gv-mark yes','✓'));return b;};
@@ -62,7 +63,7 @@ export function createGatheringUi(host:GatheringHost,redraw:()=>void){
     const guests=div('gv-row gv-guests',who('Todos',all&&v.people.length>0,()=>{d.invited=new Set(all?[]:v.people);},span('gv-all',icon('people',30))),
       ...v.people.map(p=>who(host.person(p).name,d.invited.has(p),()=>{if(!d.invited.delete(p))d.invited.add(p);},face(host.person(p),40))));
     const wait=!n&&v.firstDay>v.day?div('gv-note','Próximo a partir de '+host.date(v.firstDay).label):null;
-    return windowBox(`${place.icon} ${n?'Mudar evento':'Novo evento'}`,close,notice,div('gv-form',kinds,months,wait,hours,guests,div('gv-row',ok)));
+    return windowBox(n?'Mudar evento':'Novo evento',close,notice,div('gv-form',kinds,months,wait,hours,guests,div('gv-row',ok)));
   };
   /** The date under the clock, its card and the warning before it starts. */
   const overlay=():Node[]=>{
@@ -70,7 +71,7 @@ export function createGatheringUi(host:GatheringHost,redraw:()=>void){
     if(!v||!n){open=false;return [];}
     const place=placeOf(n.place),kind=place?.kinds.find(k=>k.id===n.kind);if(!place||!kind)return [];
     const date=host.date(n.day),out:Node[]=[];
-    const chip=button('gv-chip'+(open?' on':''),kind.name,()=>act(()=>{open=!open;asking=false;}),span('gv-emoji small',place.icon),span('',n.phase==='now'?'Agora':`${date.label} · ${clock(n.hour)}`));
+    const chip=button('gv-chip'+(open?' on':''),kind.name,()=>act(()=>{open=!open;asking=false;}),iconNode(place.icon,{className:'gv-emoji small'}),span('',n.phase==='now'?'Agora':`${date.label} · ${clock(n.hour)}`));
     out.push(chip);
     if(open){
       const when=n.day===v.day?'hoje':n.day===v.day+1?'amanhã':date.label;
@@ -80,12 +81,12 @@ export function createGatheringUi(host:GatheringHost,redraw:()=>void){
         :[button('gv-btn','Ver o lugar',()=>host.show(),icon('pin',22)),
           ...(n.started?[]:[button('gv-btn','Editar',()=>{if(start(n))redraw();},svg(PENCIL)),button('gv-btn','Cancelar evento',()=>act(()=>{asking=true;}),svg(TRASH,'#c0392b'))])];
       // Editing opens the window, which the HUD shows as its own screen.
-      out.push(div('gv-card',div('gv-title',span('gv-emoji small',kind.icon),kind.name),div('gv-note',`${place.icon} ${place.name} · ${when}, ${clock(n.hour)}`),
+      out.push(div('gv-card',div('gv-title',iconNode(kind.icon,{className:'gv-emoji small'}),kind.name),div('gv-note',iconNode(place.icon,{size:16}),` ${place.name} · ${when}, ${clock(n.hour)}`),
         div('gv-row',...answers.map(([id,yes])=>portrait(id,40,!yes?'no':busy.has(id)&&n.phase!=='waiting'?'busy':'yes'))),div('gv-row',...buttons)));
     }
     if(n.phase!=='waiting'&&n.working.length&&dismissed!==stamp(n)&&!open){
       const busy=new Set(n.working),going=Object.entries(n.replies).filter(([,yes])=>yes).map(([id])=>id);
-      out.push(div('gv-warning',span('gv-emoji',place.icon),div('gv-when',span('gv-hour',clock(n.hour)),span('gv-note',n.phase==='now'?'começou':'falta pouco')),
+      out.push(div('gv-warning',iconNode(place.icon,{className:'gv-emoji'}),div('gv-when',span('gv-hour',clock(n.hour)),span('gv-note',n.phase==='now'?'começou':'falta pouco')),
         ...going.map(id=>portrait(id,40,busy.has(id)?'busy':'yes')),
         button('gv-release','Liberar todos',()=>act(()=>host.release()),icon('pause',24)),
         button('gv-round','Fechar aviso',()=>act(()=>{dismissed=stamp(n);}),icon('close',18))));
@@ -97,7 +98,7 @@ export function createGatheringUi(host:GatheringHost,redraw:()=>void){
     editing:()=>!!draft,
     close(){draft=undefined;},
     /** Changes whenever something on these screens would. */
-    key(){const v=host.view();return v?[v.day,Math.floor(v.hour),v.firstDay,v.people,v.next,open,asking,dismissed,draft&&[draft.kind,draft.day,draft.hour,draft.page,[...draft.invited]]]:0;},
+    key(){const v=host.view();return v?[v.day,Math.floor(v.hour),v.firstDay,v.people,v.next,open,asking,dismissed,draft&&[draft.kind,draft.day,draft.hour,draft.page,[...draft.invited]],iconVersion()]:0;},
   };
 }
 /** Small buttons over a place that was clicked. */

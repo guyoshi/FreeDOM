@@ -1,6 +1,6 @@
 /** The house screens: its look, the room inside, and the bar used to decorate the yard on the map.
  *  Everything placed comes from the house items the player holds. */
-import {button,div,el,span,windowBox} from './ui-kit.ts';
+import {button,div,el,icon,span,windowBox} from './ui-kit.ts';
 import {yardPicture,roomPicture,roomView,piece,turned,rugArt,paintArt,hasArt,artVersion} from './house-art.ts';
 import {COLORS,EXTRAS,FREE_COLORS,LEVELS,ROOMS,itemOf,modelFile,placeProblem,furnitureAt,roomAt,wallRoom,paintAt} from '../core/houses.ts';
 import type {House,HouseAction,HouseCatalog,Item,Surface} from '../core/houses.ts';
@@ -55,7 +55,7 @@ export function houseWindow(host:HouseHost,id:string,close:()=>void,redraw:()=>v
     const colorPart=part==='yard'?undefined:(part+'Color') as 'wallColor'|'roofColor'|'doorColor'|'windowColor';
     const swatch=(name:string,hex:string,at:number)=>{
       const locked=catalog.colorPrice>0&&at>=FREE_COLORS&&!['amarelo','vermelho'].includes(name)&&!unlocked.includes('color:'+name);
-      const b=opt('color'+name,`Cor ${name}${locked?`, ${catalog.colorPrice} moedas`:''}`,house[colorPart!]===name,()=>act({type:'color',part:colorPart!,id:name}),locked?'🔒':'');
+      const b=opt('color'+name,`Cor ${name}${locked?`, ${catalog.colorPrice} moedas`:''}`,house[colorPart!]===name,()=>act({type:'color',part:colorPart!,id:name}),locked?icon('lock',18):'');
       b.classList.add('gh-swatch');b.style.background=hex;return b;
     };
     const extraList=EXTRAS.filter(e=>hasArt(e.id));
@@ -187,7 +187,7 @@ export function roomWindow(host:HouseHost,id:string,back:()=>void,redraw:()=>voi
       const choose=()=>{chosenPaint[surface]=p.id;if(tool==='pick')tool='brush';};
       return keyed(button('gh-house-item'+(chosenPaint[surface]===p.id?' on':''),price?`${p.name}, ${price} moedas`:p.name,()=>{
         if(price)act({type:'buyPaint',surface,material:p.id},choose);else{choose();note='';redraw();}
-      },thumb,...(price?[span('gh-house-price','🔒 '+price)]:[])),'paint'+p.id);
+      },thumb,...(price?[span('gh-house-price',icon('lock',14),' '+price)]:[])),'paint'+p.id);
     })));
   }
   if(editing)actions.append(span('gh-house-note',`${house.furniture.filter(s=>itemOf(s.item,items)?.place!=='rug').length}/${level.inside}`));

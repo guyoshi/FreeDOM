@@ -2,6 +2,7 @@ import type {DialogueChoice,DialogueVariant} from '../core/events.ts';
 import {confirmIcons,defaultLook,defaultMessages,lookOf} from '../core/ui.ts';
 import type {Look,Messages,Speaker,TextIcon} from '../core/ui.ts';
 import {letterSound} from './letter-sound.ts';
+import {iconNode,knowsIcon} from './icon-resolver.ts';
 import {playerPrefs} from './prefs.ts';
 import {parseMarkup,revealDelays} from '../core/markup.ts';
 import type {Char} from '../core/markup.ts';
@@ -195,8 +196,12 @@ export class DialogueView{
 function textIcon(char:Char,find:DialogueOptions['icon']):HTMLElement{
   const found=find?.(char.icon!),fx=char.fx?' ui-fx-'+char.fx:'';
   if(found?.image){const i=document.createElement('img');i.className='ui-icon'+fx;i.src=found.image;i.alt=i.title=found.name;i.draggable=false;return i;}
-  const s=document.createElement('span');s.className=(found?'ui-icon-emoji':'')+fx;s.textContent=found?.icon??`[icon=${char.icon}]`;
-  if(found){s.title=found.name;s.setAttribute('role','img');s.setAttribute('aria-label',found.name);}
+  /* An item with only a token, or a semantic id the project's catalogue or the
+     kit knows, draws through the shared resolver. A truly unknown id stays
+     written, so the authoring mistake is seen. Free speech is never rewritten. */
+  if(found?.icon)return iconNode(found.icon,{className:'ui-icon-emoji'+fx,label:found.name});
+  if(char.icon&&knowsIcon(char.icon))return iconNode(char.icon,{className:'ui-icon-emoji'+fx,label:char.icon});
+  const s=document.createElement('span');s.className=fx;s.textContent=`[icon=${char.icon}]`;
   return s;
 }
 /** Answers take pictures too, but no other tag. */
