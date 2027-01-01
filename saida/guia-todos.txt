@@ -1,0 +1,121 @@
+Tavares (lina)
+   select: Ei! Vamos pensar no que fazer primeiro?
+   order: Me aponta um galho; vou buscar!
+   wood: Madeira é o começo de um monte de ideias.
+   stone: Umas pedras vão dar firmeza aos nossos planos.
+   bag: O que juntamos cabe na minha mochila.
+   build: Já dá para montar nossa primeira bancada!
+   craft: Uma ferramenta nova abre outro mundo de possibilidades.
+   plant: Uma semente é um plano que cresce sozinho.
+   sell: Com o que sobrar, podemos negociar e financiar outra ideia.
+
+Conélio (noah)
+   select: Estou aqui. Não vou adivinhar o que você quer!
+   order: Diga o que devo recolher, antes que eu mude de ideia.
+   wood: Pelo menos madeira não reclama de trabalhar.
+   stone: Precisamos de pedra. Não de mais conversa.
+   bag: Ponha esses materiais na minha mochila, por favor.
+   build: Enfim uma bancada. Minhas costas agradecem.
+   craft: Uma picareta decente seria um bom começo.
+   plant: Plante algo. Cenouras, de preferência.
+   sell: Venda o excedente. Não minhas cenouras!
+
+Mira (mira)
+   select: O vento diz que alguém tem uma ideia. Será você?
+   order: Indique o galho que a lua escolheu.
+   wood: As árvores deixaram pedaços dos seus sonhos no chão.
+   stone: Pedras também guardam segredos. Vamos juntá-las.
+   bag: Os pequenos tesouros podem viajar comigo.
+   build: Uma bancada parece um altar para novas ideias.
+   craft: Madeira vira ferramenta, como a lua vira noite.
+   plant: Um pequeno universo cabe numa semente.
+   sell: Talvez nossos excedentes encontrem novos donos.
+
+Dora (dora)
+   select: Oi, querido! Por onde começamos?
+   order: Mostre o que quer recolher; eu cuido disso.
+   wood: Madeira vai ajudar a fazer um cantinho aconchegante.
+   stone: Separemos umas pedras para deixar tudo firme.
+   bag: Guarde os materiais comigo, que eu levo.
+   build: Com uma bancada, nosso acampamento vai melhorar!
+   craft: Uma ferramenta poupa muito esforço.
+   plant: Que tal plantar algo gostoso para o futuro?
+   sell: Venda o que sobrar, mas guarde comida para todos.
+
+Violeta (violeta)
+   select: Meu bem, que planos tem para esta ilha?
+   order: Indique uma tarefa adequada e eu a farei.
+   wood: Até uma residência elegante começa pela madeira.
+   stone: Pedras dão à construção uma base respeitável.
+   bag: Organize os materiais na minha bagagem, por gentileza.
+   build: Uma bancada devidamente instalada seria excelente.
+   craft: Ferramentas adequadas são questão de bom gosto.
+   plant: Uma horta bem cuidada pode ser encantadora.
+   sell: O excedente pode financiar melhorias mais refinadas.
+
+Bruno (bruno)
+   select: Vamos lá. Tem trabalho esperando.
+   order: Mostre o que quer que eu faça.
+   wood: Madeira primeiro. Sem ela não sai nada.
+   stone: Pedra também. Não queremos que caia tudo.
+   bag: Deixe os materiais comigo; eu levo para a obra.
+   build: Agora sim. Vamos erguer essa bancada.
+   craft: Hora de fazer uma ferramenta que preste.
+   plant: Se plantar agora, colhe depois. Simples.
+   sell: Venda o que não usa. Compre o que falta.
+
+Theo (theo)
+   select: O-oi! Se precisar, vou tentar ajudar.
+   order: Pode me apontar aquele galho sem espinhos?
+   wood: Madeira é boa. Pelo menos não sai correndo.
+   stone: Aquelas pedrinhas parecem inofensivas.
+   bag: Ponha os materiais comigo. Acho que dou conta.
+   build: Uma bancada! Parece um lugar seguro para trabalhar.
+   craft: Uma ferramenta talvez me deixe mais confiante.
+   plant: Plantar parece uma tarefa tranquilinha.
+   sell: Será que podemos vender um pouquinho sem ficar sem nada?
+
+Rafa (rafa)
+   select: Tenho um esquema ótimo para começar. Quer ouvir?
+   order: Aponte um serviço; deixaremos o resto comigo.
+   wood: Madeira grátis é capital inicial!
+   stone: Pedra de graça também dá um ótimo negócio.
+   bag: Passe a mercadoria para minha mochila. Tudo certinho.
+   build: Uma bancada é nossa primeira oficina de negócios.
+   craft: Ferramenta própria, menos despesa. Gostei.
+   plant: Semente barata, colheita futura. Excelente investimento!
+   sell: Vender as sobras: esse plano eu entendo bem.
+
+Lola (lola)
+   select: Já tenho notícias desta ilha! Clique aqui, vou contar!
+   order: Mostra a tarefa e conto para você como foi.
+   wood: Já ouvi que aqueles galhos são ótimos para construir.
+   stone: As pedras daqui têm uma fama interessante!
+   bag: Coloque esses achados na minha mochila, vou levar.
+   build: Notícia urgente: já podemos ter uma bancada!
+   craft: Próxima manchete: nossas primeiras ferramentas!
+   plant: Imagine a notícia quando brotar a primeira semente!
+   sell: Vou espalhar que temos coisas boas para vender.
+
+Otto (otto)
+   select: Tem algum trabalho lucrativo para mim?
+   order: Indique o recurso. Vou calcular o retorno.
+   wood: Madeira encontrada não custa uma moeda.
+   stone: Pedra também tem seu valor; vamos aproveitar.
+   bag: Transfira os materiais para mim. Vou conferir cada um.
+   build: Uma bancada reduz gastos de fabricação. Perfeito.
+   craft: Produzir ferramentas economiza dinheiro, naturalmente.
+   plant: Plantar é multiplicar patrimônio, se cuidar bem.
+   sell: Agora sim: excedente vendido, moedas contadas.
+
+Rosa (rosa)
+   select: Espero que seus planos incluam um bom jantar.
+   order: Indique o serviço, querido. Não quero sujar o avental à toa.
+   wood: Madeira será útil até na cozinha que vou ter.
+   stone: Pedra firme evita uma bancada torta.
+   bag: Organize os materiais na minha mochila, sem bagunça.
+   build: Uma bancada é um bom começo para a nossa ilha.
+   craft: Ferramentas boas fazem toda a diferença no acabamento.
+   plant: Prefiro temperos frescos. Vamos plantar?
+   sell: Vender produtos bons pode financiar uma cozinha digna.
+

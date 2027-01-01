@@ -201,6 +201,12 @@ export function simView(app:App):Node[]{
   const noticeCenter=new NotificationCenter();
   const notify=(notice:GameNotification)=>{noticeCenter.enqueue(notice);notices?.update();};
   let noticePauseWas=false;
+  /* What the notification watcher saw last time and when: declared before `fresh`
+     because a new game resets it (it used to be declared far below and the page threw
+     "Cannot access 'noticeWatch' before initialization" on the very first frame). */
+  let noticeWatch:{builds:Set<string>;offers:Set<string>;weather:string;heat:boolean;meteors:boolean;
+    bonds:Map<string,number>;houses:number;bench:boolean}|undefined;
+  let noticeWatchAt=0;
   let visitDialog=false,visitCelebration:{id:string;name:string;ms:number}|undefined;
   // Optional data, fetched only for a game with visitors; never blocks opening the game.
   const visitorTexts:Promise<VisitorDialogues>=doc.project.settings?.visitors?fetch(mediaUrl(VISITOR_DIALOGUE_PATH)).then(async r=>r.ok?visitorDialoguesSchema.parse(await r.json()):{}).catch(()=>({})):Promise.resolve({});
@@ -1197,9 +1203,6 @@ export function simView(app:App):Node[]{
      discovery), new shop offers, special weather and friendship levels.
      The first pass only takes the baseline, so loading a save never
      announces the past. */
-  let noticeWatch:{builds:Set<string>;offers:Set<string>;weather:string;heat:boolean;meteors:boolean;
-    bonds:Map<string,number>;houses:number;bench:boolean}|undefined;
-  let noticeWatchAt=0;
   const watchNotifications=(now:number)=>{
     if(!game||titleShowing||booting||now-noticeWatchAt<400)return;
     noticeWatchAt=now;
