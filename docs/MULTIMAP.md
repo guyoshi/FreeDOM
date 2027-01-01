@@ -36,9 +36,16 @@ descreve sistema que ainda não exista.
 
 ## Fases (cada uma com teste e sem mudar regra de jogo)
 
-1. **Fixture A/B com dois mapas (usa a cena de teste do P140).** Um descritor com dois mapas, um
-   morador em cada, produção/estoque/necessidade e mudança dia/noite; medir o de hoje (B parado) e
-   guardar o número como linha de base, com `--no-render`.
+1. ✅ **Fixture A/B com dois mapas (feito 01/01/2027).** `tests/multimap.test.ts`: projeto "duas
+   ilhas" (praia = A, vila = B), um morador em cada, fome/energia caindo por turno, dia de 24 h em
+   24 s. Medido no código de hoje, sem tela:
+   - o relógio é um só — 20 turnos na praia → hora sobe; viajar para a vila não zera nem troca a
+     hora; 10 turnos na vila → a mesma hora segue; salvar/recarregar guarda hora e mapa, e o save
+     tem `sims` com os dois mapas (`praia`, `vila`);
+   - **a lacuna, medida:** 60 turnos na praia → o simulado da vila está em **turno 0** (nunca
+     andou); 60 turnos com a vila ativa → turno 60; volta para a praia, 60 turnos, volta para a
+     vila → **continua 60** (não há avanço do inativo nem catch-up na volta).
+   Esse segundo teste é a linha de base: quando as fases 2 e 3 entrarem, ele vira o contrário.
 2. **Relógio e identidade.** Marcar em cada simulado o último turno avançado (`lastTick`) e manter
    o relógio único como autoridade; salvar/recarregar preservando isso; projeto/save antigo abre
    igual. Teste: um objeto nunca existe em dois mapas.
