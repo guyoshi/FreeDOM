@@ -112,7 +112,7 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
-| C1 | Templates de gêneros jogáveis (um por vez) | **em andamento** (1 de 3: Colônia, 01/01) | Primeiro template jogável com teste e doc: `packages/core/genres.ts`, `npm run genre`, `docs/TEMPLATES.md`, `tests/genre-templates.test.ts` 7/7 — colher, ordem do morador, descanso e fome resolvidos sozinhos, cesta na bancada, mesmo começo = mesmo jogo. Só então o segundo (meta: 3 no lote) |
+| C1 | Templates de gêneros jogáveis (um por vez) | **em andamento** (2 de 3: Colônia e Aventura, 01/01) | Dois templates jogáveis, cada um com teste e doc: Colônia (colher, ordens, descanso e fome sozinhos, cesta) e **Aventura** (gruta de duas câmaras, bilhete → chave → portão trancado → tesouro, sem fome nem sono); `tests/genre-templates.test.ts` 9/9. Falta o terceiro (fazenda de venda) |
 | C2 | Especificação de jogo validada por schema | a fazer | Documento em JSON aceito pelo Zod e convertido em workspace |
 | C3 | Roteiro prompt → protótipo (17 passos da missão) | a fazer | Tarefa de benchmark reproduzível com tempo até protótipo jogável |
 | C4 | Manifesto de identidade visual e catálogo de assets | a fazer | Relatório acusa duplicado, não usado e referência quebrada |
@@ -602,4 +602,31 @@ escrita nele e não valia nada na partida. Sem ele, só existe um runtime, e é 
 **Provas:** `npx tsc --noEmit` **0 erros**; suíte completa **883 testes, 883 passando, 0 falhas**;
 `npm run capabilities` (47 capacidades: 34 prontas, 10 parciais, 3 por fazer) sem citar arquivo
 inexistente — o teste do catálogo cobra isso.
+
+### 01/01/2027 (13) — Lote C: segundo gênero pronto, a Aventura (escolha do criador: opção 1)
+
+**Feito:** o gênero **`aventura`** em `packages/core/genres.ts` (função `aventuraRules()` e o
+construtor `aventura`), escolhido pelo criador entre puzzle e fazenda. Gruta de **duas câmaras**
+cercadas de parede, sem caminho entre elas: na primeira ficam você e o Guia; na segunda, o tesouro.
+O bilhete aponta onde está a chave; a chave abre o portão; o portão leva à câmara fechada.
+
+**O que o gênero prova (é diferente da Colônia):** nada de fome, sono, moedas ou ordens
+(`attributes` vazio, sem `needs`) — só objetos, exigência de item e efeito ao terminar:
+`effectId` no objeto chama uma receita do projeto (`bilhete`, `vitoria`, `fim`). A passagem usa
+`move.teleport` na receita da vitória: é o jeito simples de "abrir caminho" sem mexer no mapa em
+tempo de jogo.
+
+**Duas coisas medidas na prática (e escritas no doc):** `removes` só apaga objeto de cenário marcado
+(`tag-`), não baú comum — então o "abrir uma vez só" usa `cooldown` longo, como o baú do template
+RPG do Studio; e a receita de um `effectId` roda **na tela** (`sim-view`), então o teste cobra o
+evento `action.effect` e põe o jogador na câmara à mão para abrir o baú do tesouro.
+
+**Provas:** `tests/genre-templates.test.ts` **9/9** (7 da Colônia + 2 da Aventura: template válido
+com a receita de vitória levando à câmara; e o jogo inteiro — portão recusa sem a chave, bilhete
+aparece, chave entra na bolsa, portão abre e gasta a chave, tesouro entra na bolsa). `npm run genre
+-- show aventura` responde; `npx tsc --noEmit` 0 erros.
+
+**Próximo passo:** o terceiro gênero (fazenda de venda: plantio, estoque e loja com moedas
+entrando) fecha o C1; depois C2 (especificação de jogo em schema), C3 (prompt → protótipo) e C4
+(identidade visual e checagem de assets).
 
