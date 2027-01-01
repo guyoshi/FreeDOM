@@ -90,6 +90,12 @@ const catalog: Capability[] = [
     files:['packages/core/event-templates.ts','packages/core/model.ts','packages/core/dialogue-catalog.ts'],
     tests:['tests/templates-authoring.test.ts'],dependsOn:['events'],
     note:'O projeto guarda o idioma (pt-BR/en-GB), o pacote de evento aceita traduções com idioma de reserva e o catálogo de falas expõe as chaves estáveis. Falta virar a interface do jogo e os textos do próprio motor.'},
+  {id:'modules',title:'Módulos: o que o jogo liga',domain:'fundacao',state:'partial',
+    summary:'A escolha de módulos do projeto vira decisão de execução: o que está desligado não é criado nem alimentado.',
+    intents:['modulo','modulos','ativar','desligar','module','fiacao','tree shaking'],
+    files:['packages/core/modules.ts','packages/core/module-gate.ts','packages/core/authoring.ts','packages/runtime-phaser/module-wiring.ts'],
+    tests:['tests/module-gate.test.ts','tests/authoring.test.ts'],doc:'docs/MODULES.md',
+    note:'O runtime respeita a seleção (som, luz, partículas, filtros e câmera) e, sem áudio, não baixa os sons do projeto; falta o pacote menor por projeto (entry separado) e a prévia de efeitos do Studio continua ligando tudo.'},
 
   // ── Gameplay ───────────────────────────────────────────────────────────
   {id:'inventory',title:'Inventário',domain:'gameplay',state:'integrated',

@@ -51,7 +51,10 @@ import type {ActorAnimation} from '../core/event-world.ts';
 import {Parallels} from '../core/parallel.ts';
 import type {ParallelPage} from '../core/parallel.ts';
 import {screenEffects} from './extensions.ts';
+import {runtimeWiring} from './module-wiring.ts';
 const doc=history.current,SAVE='freedom:game:v1:'+doc.project.id;
+/** Módulos ligados no projeto: o que está desligado não é criado nem alimentado. */
+const wiring=runtimeWiring(doc.modules);
 const say=(text:unknown,style:ToastStyle=text instanceof Error?'error':'info')=>toasts.show(text instanceof Error?text.message:String(text),style);
 document.getElementById('game-title')!.textContent=doc.project.title;
 const dialogue=new DialogueView(),controls=controlsOf(doc.project);
@@ -177,7 +180,8 @@ class Play extends Phaser.Scene{
     const hex=(c:string)=>Phaser.Display.Color.HexStringToColor(c).color;
     this.effects=new Effects(this,{entityPosition:id=>this.actors.get(id)?.body,occluders:sceneOccluders(map),
       targets:id=>{const actor=this.actors.get(id);return actor?[actor.art]:this.art.get(id)??[];},
-      syncClock:(enabled,hour,length)=>{this.session.setClock(enabled,hour,length,this.startup);return this.session.clock!.hour;}});this.visuals=this.effects.visuals;
+      syncClock:(enabled,hour,length)=>{this.session.setClock(enabled,hour,length,this.startup);return this.session.clock!.hour;},
+      wiring});this.visuals=this.effects.visuals;
     if(this.fresh)this.effects.clearClock();
     // Opaque background: during a crossfade the incoming map must fully cover the outgoing one.
     this.cameras.main.setBackgroundColor('#17142b');
@@ -663,7 +667,7 @@ document.getElementById('fullscreen')!.onclick=()=>void stage.requestFullscreen(
 const first=new Play('play-a');
 let scene:Play=first;
 loading.step('Lendo a biblioteca do projeto…',.05);
-void listLibrary(doc.project.id).then(found=>{cues=found?.audio??[];
+void listLibrary(doc.project.id).then(found=>{cues=wiring.audio?found?.audio??[]:[];
   new Phaser.Game({type:Phaser.AUTO,parent:'game',scale:{mode:Phaser.Scale.FIT,width:screen.width,height:screen.height},backgroundColor:'#17142b',scene:[first,new Play('play-b')],pixelArt:true});
 }).catch(e=>loading.fail(e));
 const input=new Input(controls,{ignore:'input,select,textarea',press:a=>scene.press(a),release:a=>scene.release(a),mouse:document.getElementById('game')!});

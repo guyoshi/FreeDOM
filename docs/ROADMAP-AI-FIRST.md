@@ -50,7 +50,7 @@ nova nesta auditoria.
 | Agente (abrir, jogar, medir) | existe | `tools/freedom.ts`, `tools/agent/*`, `docs/AGENT.md` |
 | Simulação sem tela | parcial | `tools/simulate.ts`, `tools/stress-sim.ts`, `game.ts --deterministic` |
 | Desempenho | parcial | `core/perf.ts`, `tools/benchmark-core.ts`, `agent perf`, `docs/PERFORMANCE.md` |
-| Catálogo de capacidades | existe (43 capacidades, 01/01) | `packages/core/capabilities.ts`, `npm run capabilities`, `docs/CAPABILITIES.md` |
+| Catálogo de capacidades | existe (44 capacidades, 01/01) | `packages/core/capabilities.ts`, `npm run capabilities`, `docs/CAPABILITIES.md` |
 | Prefabs/componentes | parcial | `core/characters.ts`, `core/behavior-schema.ts`, `core/starter-kit.ts` |
 | Templates de gênero | criar | — (só `examples/demo`, fixture) |
 | Balanceamento | criar | — (`stress-sim` mede CPU, não economia) |
@@ -65,8 +65,8 @@ Estados: **existe** · **parcial** · **ampliar** · **criar** · **não se apli
 |---|---|---|---|---|
 | 2 | Preservar Phaser 4; sem migração automática | não se aplica | É regra de trabalho, já cumprida: Phaser 4.3.0 | — |
 | 4 | Núcleo compacto (relógio, estado, entrada, eventos, validação, recursos) | parcial | Tudo isso existe; falha a **fronteira**: `core/game.ts` tem 5 069 linhas e o core importa quase todos os módulos | Medir acoplamento com `context impact` e separar por responsabilidade em passos testados; **sem refatoração massiva** |
-| 5 | Biblioteca de capacidades por domínio, com ID/API/schema/exemplo/estado | parcial (43 capacidades, 01/01) | `packages/core/capabilities.ts` + `npm run capabilities`: 43 capacidades (33 prontas, 7 parciais, 3 por fazer), busca por intenção, 7 testes que cobram arquivo/teste/ação de verdade | Ampliar por etapa (ainda fora: animação de sprites, cutscene, sons de passos, ferramentas de autoria); ligar ao Studio e a um MCP futuro |
-| 6 | Gerenciador real de módulos (ativar, resolver dependência, excluir do build) | parcial | `authoring.ts` guarda a **seleção**; `MODULES.md` diz que não controla tree-shaking nem início do runtime | Ativação efetiva: o jogo só inicializa o que usa |
+| 5 | Biblioteca de capacidades por domínio, com ID/API/schema/exemplo/estado | parcial (44 capacidades, 01/01) | `packages/core/capabilities.ts` + `npm run capabilities`: 44 capacidades (33 prontas, 8 parciais, 3 por fazer), busca por intenção, 7 testes que cobram arquivo/teste/ação de verdade | Ampliar por etapa (ainda fora: animação de sprites, cutscene, sons de passos, ferramentas de autoria); ligar ao Studio e a um MCP futuro |
+| 6 | Gerenciador real de módulos (ativar, resolver dependência, excluir do build) | parcial (01/01: runtime já respeita a seleção) | `module-gate.ts` + `module-wiring.ts` + runtime: sem áudio não baixa som, sem luz/partículas/filtros/câmera o subsistema não é criado; `node tools/modules.ts <projeto>` mostra o que liga | Falta o **pacote menor por projeto** (entry separado / chunk condicional); o resto do item já está feito |
 | 7 | Prefabs e componentes universais | parcial | Modelos de personagem (`characters.ts`), comportamento por dados (`behavior-schema.ts`), `starter-kit.ts`, `placements.ts` | Prefab genérico com variante e override, editável por dado e por interface |
 | 8 | Ferramentas de autoria completas | parcial | Studio tem cenário, elenco, personagens, sprites, eventos, efeitos, sistema e UI; **faltam** timeline de cutscene, animação/estado, interface responsiva, economia, missões, localização | Consolidar o que existe antes de tela nova; cada operação do Studio com equivalente na CLI |
 | 9 | Pipeline de criação por prompt (17 passos) | criar (peças: parcial) | Há `author create`, `freedom agent`, benchmark; **não** há especificação de jogo, escolha de módulos nem protótipo automático | Especificação de jogo em JSON + roteiro de protótipo, partindo dos templates do §10 |
@@ -103,8 +103,8 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
-| B1 | Catálogo de capacidades por domínio e por intenção | **em andamento** (43 capacidades, 01/01) | `npm run capabilities -- find "câmera"` devolve estado real; 43 capacidades (33 prontas, 7 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe |
-| B2 | Ativação efetiva de módulos (só o que o jogo usa) | a fazer | Build de um projeto sem um módulo opcional fica menor e o módulo não é inicializado |
+| B1 | Catálogo de capacidades por domínio e por intenção | **em andamento** (44 capacidades, 01/01) | `npm run capabilities -- find "câmera"` devolve estado real; 44 capacidades (33 prontas, 8 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe |
+| B2 | Ativação efetiva de módulos (só o que o jogo usa) | **em andamento** (01/01: runtime respeita a seleção) | O módulo desligado não é inicializado e, sem áudio, os sons do projeto não são baixados (8 testes + build verde). **Falta** o pacote menor por projeto |
 | B3 | Prefabs, variantes e overrides | a fazer | Um template usa prefab sem duplicar código; override individual coberto por teste |
 | B4 | Núcleo compacto: separar `core/game.ts` por responsabilidade | a fazer | `game.ts` menor em passos pequenos, suíte verde em cada passo, sem mudar comportamento |
 
@@ -284,4 +284,42 @@ de autoria — entram quando tiverem teste que sustente o estado `integrada`.
 
 **Próximo passo:** B2 (ativação real de módulos: o jogo carrega só o que usa), e o `lighting` da
 sessão Oráculo continua pendente para ela.
+
+### 01/01/2027 (4) — B2: a escolha de módulos vira decisão de execução
+
+**O que estava errado:** a seleção de módulos do projeto era só anotação. `authoring.ts` guardava,
+o Studio mostrava, e o runtime ligava tudo do mesmo jeito (`docs/MODULES.md` dizia isso com todas
+as letras: "não controla tree-shaking nem início do runtime").
+
+**Feito (três peças pequenas):**
+
+- `packages/core/module-gate.ts` — regra pura (sem fs, sem DOM) do que o jogo liga: obrigatórios
+  (`phaser`, `zod`, `core`) sempre; **ferramenta de autoria** (Pillow, OpenCV, Spector) nunca embarca;
+  fora de `enabled` fica desligado; `requested` continua pedido; id desconhecido ou repetido é
+  recusado. Cada módulo sai com motivo (`obrigatório`, `ferramenta de autoria`, `ligado pelo projeto`,
+  `desligado pelo projeto`, `pedido`, `não disponível`).
+- `packages/runtime-phaser/module-wiring.ts` — traduz a regra em cinco liga/desliga do runtime:
+  `audio`, `lighting`, `particles`, `filters`, `camera`.
+- Runtime honra a fiação: `game.ts` tira a fiação de `doc.modules` e a entrega ao `Effects`;
+  `effects.ts` barra cada ação do subsistema desligado (áudio, luz/dia-noite, clima/partículas,
+  filtro/material); `visuals.ts` não cria o emissor de partículas e não dispara tremor nem flash.
+  Sem áudio, o jogo **não baixa** os sons do projeto (`cues` vazio) — ganho de verdade em rede.
+
+**CLI:** `node tools/modules.ts <projeto.freedom.json>` passa a devolver `runtime.on`, `runtime.off`
+(com motivo) e `runtime.requested`. Conferido no Tidepaws: 2D, com `pillow/opencv/spector` fora e
+`requested` vazio.
+
+**Estado honesto:** B2 fica **em andamento**. O gate "módulo não é inicializado" está cumprido e
+testado; o gate "build menor por projeto" **não**: o pacote é o mesmo para todos os projetos (falta
+entry separado / chunk condicional). Ganho de hoje: subsistema não criado e sons não baixados.
+
+**Provas:** `tests/module-gate.test.ts` **8/8** (gate, fiação, e um teste que lê a fonte do runtime
+para garantir que a fiação não é decoração); `npx tsc --noEmit` 0 erros; `npm run build` verde
+(17,8 s; o aviso do Rollup sobre um comentário do Zod já existia); suíte **841/841**.
+
+**Ficha nova no cardápio:** `modules` (fundação, parcial) — 44 capacidades (33 prontas, 8 parciais,
+3 por fazer).
+
+**Próximo passo:** B3 (prefabs, variantes e overrides) ou fechar o pacote menor por projeto; o B2
+está pronto para uso no que existe.
 

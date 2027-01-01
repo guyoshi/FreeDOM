@@ -14,11 +14,14 @@ import {transitionScene} from './scene-transition.ts';
 import {daylight,OccluderGrid} from '../core/lighting.ts';
 import {BOLT_LAYERS,boltFork,boltPoints,boltRibbon,lightningPlan} from '../core/lightning.ts';
 import type {Vec} from '../core/lighting.ts';
+import {wiringAll,type Wiring} from './module-wiring.ts';
 export type EffectsOptions={entityPosition?:(id:string)=>Vec|undefined,occluders?:OccluderGrid,
  /** Game objects behind an entity or object ID, for material.set. */
  targets?:(id:string)=>Phaser.GameObjects.GameObject[],
  /** When present, `daynight.set` with sync hands the clock to the game and returns its hour. */
- syncClock?:(enabled:boolean,startHour:number,dayLengthMs:number)=>number};
+ syncClock?:(enabled:boolean,startHour:number,dayLengthMs:number)=>number,
+ /** Módulos ligados no projeto: subsistema desligado não é criado nem alimentado. */
+ wiring?:Partial<Wiring>};
 let serial=0;
 /** Call once in preload; the JSON is portable and sources belong to the game. */
 export function preloadCues(scene:Phaser.Scene,manifest:unknown){
@@ -29,6 +32,8 @@ const rgb=(hex:string)=>Phaser.Display.Color.HexStringToColor(hex).color;
 /** Owns only the resources it creates; scene shutdown releases them. No global removeAll. */
 export class Effects {
  readonly visuals:Visuals;
+ /** Módulos ligados neste projeto (vem da seleção do workspace). */
+ private wiring:Wiring;
  private litObjects=new Set<Phaser.GameObjects.GameObject>();
  private lightingActive=false;
  private lights=new Map<string,Phaser.GameObjects.Light>();
@@ -46,10 +51,10 @@ export class Effects {
  private shadowKey='';
  private lastAmbient='';
  private tick=(_time:number,delta:number)=>{
-  if(this.clock.hour!==undefined&&this.scene.game.renderer.type===Phaser.WEBGL){const color=daylight(this.clock.hour);if(color!==this.lastAmbient){this.enableLighting();this.lastAmbient=color;this.ambientColor=color;void this.visuals.ambient(color);}}
+  if(this.wiring.lighting&&this.clock.hour!==undefined&&this.scene.game.renderer.type===Phaser.WEBGL){const color=daylight(this.clock.hour);if(color!==this.lastAmbient){this.enableLighting();this.lastAmbient=color;this.ambientColor=color;void this.visuals.ambient(color);}}
   for(const [id,b] of this.bindings){const p=this.options.entityPosition?.(b.entityId),light=this.lights.get(id);if(light){light.setVisible(!!p);if(p)light.setPosition(p.x+b.offsetX,p.y+b.offsetY);}}
   this.stormTick(delta);
-  this.lastShadow+=delta;if(this.lastShadow>=1000/effectLimits.shadowHz){this.lastShadow=0;this.drawShadows();}
+  if(this.wiring.lighting){this.lastShadow+=delta;if(this.lastShadow>=1000/effectLimits.shadowHz){this.lastShadow=0;this.drawShadows();}}
  };
  private drawShadows(){
   const grid=this.options.occluders;if(!grid||!this.shadowOpacity)return;
@@ -118,6 +123,7 @@ export class Effects {
   if(plan.pulses.length){const cam=this.scene.cameras.main;cam.flash(110,238,244,255);this.scene.time.delayedCall(150,()=>{if(playerPrefs().motion)cam.flash(300,238,244,255);});}
  }
  private thunder(){
+  if(!this.wiring.audio)return;
   const sound=new Audio('audio/trovao.ogg'),mix=this.mixer.preferences;
   // Each thunder differs a little in pitch and volume.
   sound.playbackRate=.88+Math.random()*.24;sound.preservesPitch=false;
@@ -125,20 +131,22 @@ export class Effects {
   this.thunderSound=sound;sound.play().catch(()=>{});
  }
  constructor(private scene:Phaser.Scene,private options:EffectsOptions={}){
-  this.visuals=new Visuals(scene);this.mixer=gameMixer(scene);this.clock=gameDayClock(scene.game);
+  this.wiring={...wiringAll,...options.wiring};
+  this.visuals=new Visuals(scene,{particles:this.wiring.particles,cameraFx:this.wiring.camera});this.mixer=gameMixer(scene);this.clock=gameDayClock(scene.game);
   scene.events.on(Phaser.Scenes.Events.UPDATE,this.tick);
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN,()=>{scene.events.off(Phaser.Scenes.Events.UPDATE,this.tick);this.release();this.mixer.releaseOwner(scene);});
  }
  private webgl(){if(this.scene.game.renderer.type!==Phaser.WEBGL)throw Error('Este efeito requer WebGL.');}
  /** Phaser 4.3 implements Lighting on Shapes; its generated d.ts omits the mixin. */
  lightable<T extends Phaser.GameObjects.GameObject>(object:T):T{
+  if(!this.wiring.lighting)return object;
   if(this.scene.game.renderer.type===Phaser.WEBGL){const target=object as T&{setLighting?:(value:boolean)=>unknown};if(!target.setLighting)throw Error('Objeto não aceita iluminação.');this.litObjects.add(object);if(this.lightingActive)target.setLighting(true);object.once(Phaser.GameObjects.Events.DESTROY,()=>this.litObjects.delete(object));}
   return object;
  }
- private enableLighting(){this.webgl();if(!this.lightingActive){this.lightingActive=true;for(const o of this.litObjects)(o as Phaser.GameObjects.GameObject&{setLighting:(v:boolean)=>unknown}).setLighting(true);}}
-  async ambient(color:string){this.clock.clear();this.lastAmbient='';this.ambientColor=color;this.enableLighting();await this.visuals.ambient(color);}
+ private enableLighting(){if(!this.wiring.lighting)return;this.webgl();if(!this.lightingActive){this.lightingActive=true;for(const o of this.litObjects)(o as Phaser.GameObjects.GameObject&{setLighting:(v:boolean)=>unknown}).setLighting(true);}}
+  async ambient(color:string){if(!this.wiring.lighting)return;this.clock.clear();this.lastAmbient='';this.ambientColor=color;this.enableLighting();await this.visuals.ambient(color);}
  /** Shows the hour owned by the game clock; the game advances it, not the renderer. */
- showHour(hour:number){this.clock.set(false,hour,1000);}
+ showHour(hour:number){if(!this.wiring.lighting)return;this.clock.set(false,hour,1000);}
  clearClock(){this.clock.clear();this.lastAmbient='';}
  setPlayerVolume(bus:'master'|'music'|'ambience'|'sfx'|'voice',volume:number){this.mixer.setPreference(bus,volume);}
  get playerVolume(){return this.mixer.preferences;}
@@ -165,12 +173,13 @@ export class Effects {
  async apply(raw:EffectStep,signal?:AbortSignal){
   signal?.throwIfAborted();const e=parseEffect(raw);
   switch(e.action){
-   case 'audio.play':this.mixer.play(this.scene,e);break;
-   case 'audio.stop':this.mixer.stop(e.soundId);break;
-   case 'audio.mix':this.mixer.setMix(e.bus,e.volume);break;
-   case 'audio.crossfade':await this.mixer.crossfade(this.scene,e,signal);break;
+   case 'audio.play':if(!this.wiring.audio)break;this.mixer.play(this.scene,e);break;
+   case 'audio.stop':if(!this.wiring.audio)break;this.mixer.stop(e.soundId);break;
+   case 'audio.mix':if(!this.wiring.audio)break;this.mixer.setMix(e.bus,e.volume);break;
+   case 'audio.crossfade':if(!this.wiring.audio)break;await this.mixer.crossfade(this.scene,e,signal);break;
    case 'scene.transition':await transitionScene(this.scene,e.sceneId,e.durationMs,e.style,signal);break;
    case 'daynight.set':{
+    if(!this.wiring.lighting)break;
     this.enableLighting();
     let hour=e.startHour;
     if(e.sync&&this.options.syncClock){hour=this.options.syncClock(e.enabled,e.startHour,e.dayLengthMs);this.clock.set(false,hour,e.dayLengthMs);}
@@ -178,17 +187,20 @@ export class Effects {
     this.ambientColor=this.lastAmbient=daylight(hour);await this.visuals.ambient(this.lastAmbient);break;
    }
    case 'lighting.follow':{
+    if(!this.wiring.lighting)break;
     const p=this.options.entityPosition?.(e.entityId);if(!p)throw Error('Entidade não encontrada: '+e.entityId);
     await this.apply({action:'lighting.point',lightId:e.lightId,x:p.x+e.offsetX,y:p.y+e.offsetY,radius:e.radius,color:e.color,intensity:e.intensity},signal);
     this.bindings.set(e.lightId,{entityId:e.entityId,offsetX:e.offsetX,offsetY:e.offsetY});break;
    }
    case 'lighting.shadows':{
+    if(!this.wiring.lighting)break;
     this.webgl();if(e.enabled&&!this.options.occluders)throw Error('Cena sem camada de oclusores configurada.');
     this.shadowOpacity=e.enabled?e.opacity:0;this.shadowKey='';
     if(!this.shadowOpacity)this.removeShadows();else this.drawShadows();
     break;
    }
    case 'lighting.point':{
+    if(!this.wiring.lighting)break;
     this.webgl();this.bindings.delete(e.lightId);
     const existing=this.lights.get(e.lightId);
     if(existing){this.lightColors.set(e.lightId,e.color);existing.setVisible(true).setPosition(e.x,e.y).setRadius(e.radius).setColor(rgb(e.color)).setIntensity(e.intensity);break;}
@@ -196,8 +208,9 @@ export class Effects {
     if(this.lights.size>=Math.min(effectLimits.lights,this.scene.lights.maxLights))throw Error('Limite de luzes atingido.');
     this.lights.set(e.lightId,this.visuals.pointLight(e.x,e.y,e.radius,e.color,e.intensity));this.lightColors.set(e.lightId,e.color);break;
    }
-   case 'lighting.remove':this.removeLight(e.lightId);break;
+   case 'lighting.remove':if(this.wiring.lighting)this.removeLight(e.lightId);break;
    case 'weather.set':{
+    if(!this.wiring.particles)break;
     this.removeWeather();if(e.weather==='none'||e.intensity===0){this.removeStorm();break;}
     const rain=e.weather==='rain',snow=e.weather==='snow';
     const key='freedom:weather:'+e.weather;
@@ -215,8 +228,9 @@ export class Effects {
       quantity:rain?4:2,alpha:{start:.75,end:.25},maxParticles:effectLimits.weatherParticles,maxAliveParticles:effectLimits.weatherParticles});
     this.weather.setDepth(LAYER.weather).setScrollFactor(0);break;
    }
-   case 'weather.lightning':this.removeStorm();this.storm={min:e.minSeconds,max:e.maxSeconds,wait:1200};break;
+   case 'weather.lightning':if(!this.wiring.particles)break;this.removeStorm();this.storm={min:e.minSeconds,max:e.maxSeconds,wait:1200};break;
    case 'filter.set':{
+    if(!this.wiring.filters)break;
     if(e.filter==='none'||e.strength===0){this.removeFilter();break;}
     this.webgl();this.removeFilter();const camera=this.scene.cameras.main,list=camera.filters.external,kind=e.filter;
     if(!e.mask){this.filter=this.cameraFilter(list,kind,e.strength);break;}
@@ -224,6 +238,7 @@ export class Effects {
     this.filter=masked.filter;this.disposeMask=masked.dispose;break;
    }
    case 'material.set':{
+    if(!this.wiring.filters)break;
     this.materials.get(e.targetId)?.();this.materials.delete(e.targetId);
     if(e.material==='none'||e.strength===0)break;
     this.webgl();const objects=this.options.targets?.(e.targetId)??[];

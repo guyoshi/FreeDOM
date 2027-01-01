@@ -49,22 +49,23 @@ Por isso, **capacidade nova entra junto do teste** — ou entra como `partial`/`
 3. Acrescente a entrada em `packages/core/capabilities.ts` com os caminhos reais.
 4. Rode `node --test tests/capabilities.test.ts` — ele acusa caminho ou id que não existe.
 
-## O que já está no cardápio (43 capacidades)
+## O que já está no cardápio (44 capacidades)
 
 | Área | Quantas | Exemplos de intenção |
 |---|---|---|
-| Fundação | 10 | andar, colidir, câmera, salvar, eventos, diálogo, idioma |
+| Fundação | 11 | andar, colidir, câmera, salvar, eventos, diálogo, idioma, módulos |
 | Gameplay | 19 | inventário, necessidades, rotinas, economia, fabricar, plantar, missão, lixo, relações, casas |
 | Mundo | 10 | clima, luz, mapas, relevo, água e maré, pesca, animais, bichos, natureza |
 | Apresentação | 4 | som e música, avisos, partículas, interface e menus |
 
-Estado hoje: **33 prontas, 7 parciais, 3 por fazer**. Consultas de conferência:
+Estado hoje: **33 prontas, 8 parciais, 3 por fazer**. Consultas de conferência:
 `find "pescar"` → `fishing`; `find "serraria"` → `production-stations` (parcial, porque as quatro
-estações são do jogo); `find "nadar"` → `swimming` (por fazer); `find "traduzir"` → `localization`.
+estações são do jogo); `find "nadar"` → `swimming` (por fazer); `find "traduzir"` → `localization`;
+`find "modulo"` → `modules` (parcial: o jogo já respeita a seleção, falta pacote menor por projeto).
 
 ## Limites (declarados)
 
-- É um **retrato curado**: 43 capacidades (33 prontas, 7 parciais, 3 por fazer), não a lista
+- É um **retrato curado**: 44 capacidades (33 prontas, 8 parciais, 3 por fazer), não a lista
   exaustiva de tudo que o motor faz. Ainda fora, de propósito: animação de sprites, cutscene, sons
   de passo e as ferramentas de autoria — entram quando houver teste que sustente o estado
   `integrada`.
