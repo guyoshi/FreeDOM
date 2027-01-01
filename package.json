@@ -16,7 +16,7 @@
     "check:phaser": "node tools/check-phaser.mjs",
     "modules": "node tools/modules.ts",
     "peso": "node tools/peso.ts",
-    "peso": "node tools/peso.ts",
+    "prefabs": "node tools/prefabs.ts",
     "capabilities": "node tools/capabilities.ts",
     "scene-edit": "node tools/scene-edit.ts",
     "simulate": "node tools/simulate.ts",
@@ -40,7 +40,6 @@
     "@types/node": "^24.19.5",
     "playwright-core": "^1.62.0",
     "spectorjs": "0.9.33",
-    "terser": "^5.51.4",
     "typescript": "5.8.3",
     "vite": "6.4.6"
   }

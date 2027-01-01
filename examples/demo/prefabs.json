@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "prefabs": [
+    {
+      "id": "cadeira",
+      "title": "Cadeira",
+      "kind": "furniture",
+      "base": { "name": "Cadeira", "w": 1, "h": 1, "comfort": 2, "solid": true },
+      "variants": [
+        { "id": "palha", "title": "Cadeira de palha", "overrides": { "comfort": 3 } },
+        { "id": "tronco", "title": "Banco de tronco", "overrides": { "comfort": 1, "solid": false } }
+      ],
+      "note": "Uma definição, três cadeiras."
+    },
+    {
+      "id": "lampeao",
+      "title": "Lampeão",
+      "kind": "prop",
+      "base": { "name": "Lampeão", "radius": 5, "color": "#ffd27f", "light": true },
+      "variants": [{ "id": "fria", "title": "Lampeão de luz fria", "overrides": { "color": "#bcd4ff" } }]
+    },
+    {
+      "id": "galinha",
+      "title": "Galinha",
+      "kind": "character",
+      "base": { "species": "galinha", "speed": 0.55, "radius": 0.18, "tint": "branco" },
+      "variants": [{ "id": "dourada", "title": "Galinha dourada", "overrides": { "tint": "dourado" } }]
+    }
+  ]
+}

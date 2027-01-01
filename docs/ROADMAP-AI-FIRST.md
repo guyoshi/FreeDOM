@@ -50,8 +50,8 @@ nova nesta auditoria.
 | Agente (abrir, jogar, medir) | existe | `tools/freedom.ts`, `tools/agent/*`, `docs/AGENT.md` |
 | Simulação sem tela | parcial | `tools/simulate.ts`, `tools/stress-sim.ts`, `game.ts --deterministic` |
 | Desempenho | parcial | `core/perf.ts`, `tools/benchmark-core.ts`, `agent perf`, `docs/PERFORMANCE.md` |
-| Catálogo de capacidades | existe (44 capacidades, 01/01) | `packages/core/capabilities.ts`, `npm run capabilities`, `docs/CAPABILITIES.md` |
-| Prefabs/componentes | parcial | `core/characters.ts`, `core/behavior-schema.ts`, `core/starter-kit.ts` |
+| Catálogo de capacidades | existe (45 capacidades, 01/01) | `packages/core/capabilities.ts`, `npm run capabilities`, `docs/CAPABILITIES.md` |
+| Prefabs/componentes | existe (01/01: prefabs, variantes e ajustes) | `packages/core/prefabs.ts`, `npm run prefabs`, `docs/PREFABS.md` |
 | Templates de gênero | criar | — (só `examples/demo`, fixture) |
 | Balanceamento | criar | — (`stress-sim` mede CPU, não economia) |
 | Exportar jogo independente | criar | — (`npm run build` é da engine) |
@@ -65,9 +65,9 @@ Estados: **existe** · **parcial** · **ampliar** · **criar** · **não se apli
 |---|---|---|---|---|
 | 2 | Preservar Phaser 4; sem migração automática | não se aplica | É regra de trabalho, já cumprida: Phaser 4.3.0 | — |
 | 4 | Núcleo compacto (relógio, estado, entrada, eventos, validação, recursos) | parcial | Tudo isso existe; falha a **fronteira**: `core/game.ts` tem 5 069 linhas e o core importa quase todos os módulos | Medir acoplamento com `context impact` e separar por responsabilidade em passos testados; **sem refatoração massiva** |
-| 5 | Biblioteca de capacidades por domínio, com ID/API/schema/exemplo/estado | parcial (44 capacidades, 01/01) | `packages/core/capabilities.ts` + `npm run capabilities`: 44 capacidades (33 prontas, 8 parciais, 3 por fazer), busca por intenção, 7 testes que cobram arquivo/teste/ação de verdade | Ampliar por etapa (ainda fora: animação de sprites, cutscene, sons de passos, ferramentas de autoria); ligar ao Studio e a um MCP futuro |
+| 5 | Biblioteca de capacidades por domínio, com ID/API/schema/exemplo/estado | parcial (45 capacidades, 01/01) | `packages/core/capabilities.ts` + `npm run capabilities`: 45 capacidades (34 prontas, 8 parciais, 3 por fazer), busca por intenção, 7 testes que cobram arquivo/teste/ação de verdade | Ampliar por etapa (ainda fora: animação de sprites, cutscene, sons de passos, ferramentas de autoria); ligar ao Studio e a um MCP futuro |
 | 6 | Gerenciador real de módulos (ativar, resolver dependência, excluir do build) | parcial (01/01: runtime vivo respeita som e luz) | `module-gate.ts` + `module-wiring.ts`; no `sim-view` (runtime vivo) sem áudio nada toca nem é baixado e sem luz a cena fica clara; `node tools/modules.ts <projeto>` mostra o que liga | Faltam as travas de partículas e filtros (separar `particles.ts` dos bichos) e o pacote menor, que **não** vem dos módulos (ver a conta em MODULES.md: Phaser é 1,5 MB de 3,3 MB) |
-| 7 | Prefabs e componentes universais | parcial | Modelos de personagem (`characters.ts`), comportamento por dados (`behavior-schema.ts`), `starter-kit.ts`, `placements.ts` | Prefab genérico com variante e override, editável por dado e por interface |
+| 7 | Prefabs e componentes universais | existe (01/01: prefabs, variantes e ajustes) | `packages/core/prefabs.ts` + `npm run prefabs` + `docs/PREFABS.md`: base → variante → ajuste individual, com `prefabProblems` apontando id repetido e ajuste em campo inexistente | Falta a tela no Studio (hoje é dado + CLI) e usar prefab dentro de um template de gênero |
 | 8 | Ferramentas de autoria completas | parcial | Studio tem cenário, elenco, personagens, sprites, eventos, efeitos, sistema e UI; **faltam** timeline de cutscene, animação/estado, interface responsiva, economia, missões, localização | Consolidar o que existe antes de tela nova; cada operação do Studio com equivalente na CLI |
 | 9 | Pipeline de criação por prompt (17 passos) | criar (peças: parcial) | Há `author create`, `freedom agent`, benchmark; **não** há especificação de jogo, escolha de módulos nem protótipo automático | Especificação de jogo em JSON + roteiro de protótipo, partindo dos templates do §10 |
 | 10 | Templates de gêneros jogáveis | criar | Só `examples/demo` (duas pessoas no mapa) | Um gênero por vez, com teste e doc; declarar suporte só com template jogável |
@@ -105,7 +105,7 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 |---|---|---|---|
 | B1 | Catálogo de capacidades por domínio e por intenção | **em andamento** (44 capacidades, 01/01) | `npm run capabilities -- find "câmera"` devolve estado real; 44 capacidades (33 prontas, 8 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe |
 | B2 | Ativação efetiva de módulos (só o que o jogo usa) | **em andamento** (01/01: runtime vivo com som e luz) | No `sim-view` (runtime vivo): sem áudio nada toca nem é baixado, sem luz a cena fica clara (9 testes + build verde). **Falta** partículas/filtros (separar `particles.ts`) e o pacote menor, que depende do renderizador |
-| B3 | Prefabs, variantes e overrides | a fazer | Um template usa prefab sem duplicar código; override individual coberto por teste |
+| B3 | Prefabs, variantes e overrides | **feito** (01/01) | Um template usa prefab sem duplicar código; override individual coberto por teste |
 | B4 | Núcleo compacto: separar `core/game.ts` por responsabilidade | a fazer | `game.ts` menor em passos pequenos, suíte verde em cada passo, sem mudar comportamento |
 
 ### Lote C — Produção por IA
@@ -385,4 +385,45 @@ o renderizador — o Phaser 4 publica só o pacote completo.
 
 **Provas:** `npm run build` verde; `npm run peso` roda e dá a tabela; `tests/module-gate.test.ts` e
 `tests/capabilities.test.ts` 16/16.
+
+### 01/01/2027 (7) — B3 feito: prefabs, variantes e ajuste individual; B4 medido e adiado com motivo
+
+**Ordem pedida pelo criador:** a que recomendei (1 pacote base → 2 prefabs → 3 parar no pacote). O
+pacote base foi feito no registro (6). Aqui veio o B3; o B4 (separar `core/game.ts`) foi **medido
+antes de começar** e adiado com motivo, não por preguiça: o arquivo tem **5 206 linhas e 471
+métodos numa única classe**, e o próprio plano (linha 4 da seção 3) proíbe refatoração massiva
+("separar por responsabilidade em passos testados, sem refatoração massiva"). Sem navegador para
+conferir o jogo depois, mexer em 471 métodos de uma vez é trocar risco por vaidade.
+
+**B3 entregue:**
+
+- `packages/core/prefabs.ts` — prefab é uma definição escrita uma vez, com variantes nomeadas e
+  ajuste por peça. A ordem é sempre **base → variante → ajuste individual** (o de fora ganha);
+  `resolvePrefab` devolve a definição e o rastro do que entrou (`applied`); `withOverride` faz uma
+  peça especial sem criar outro prefab e sem mexer no original; `prefabProblems` acusa id repetido,
+  variante repetida e **ajuste em campo que a base não tem** (o erro de digitação clássico).
+- `tools/prefabs.ts` + `npm run prefabs` — `list`, `show <id>`, `resolve <id> [--variant v]
+  [--set campo=valor]`, `kind <tipo>`; sai com 0/2/3 como as outras CLIs.
+- `examples/demo/prefabs.json` (cadeira com palha/tronco, lampeão frio, galinha dourada),
+  `docs/PREFABS.md` e ficha nova no cardápio (`prefabs`, fundação, pronta).
+
+**Gate do B3 conferido:** o teste compara o resultado de `resolvePrefab(cadeira,'palha')` com a
+definição escrita à mão e exige que sejam iguais — é a prova de "usa prefab sem duplicar código"; o
+ajuste individual ganhando da variante é outro teste.
+
+**Limite declarado:** prefab é **merge de dados** (não cria comportamento, não soma listas) e ainda
+não tem tela no Studio.
+
+**Arrumado de passagem:** o `package.json` no HEAD estava com `terser` em devDependencies (o estado
+intermediário do teste que recusei foi capturado por um `git add -A` da outra sessão) e com a linha
+`peso` duplicada. Removidos os dois; `package-lock.json` atualizado (`npm install --package-lock-only`,
+−118 linhas) para o `npm ci` não quebrar.
+
+**Provas:** `tests/prefabs.test.ts` **9/9**; `npm run prefabs -- examples/demo/prefabs.json list`
+mostra 3 prefabs e 0 problemas; `npx tsc --noEmit` 0 erros; suíte completa verde.
+
+**Próximo passo honesto:** o B4 precisa de sessão própria e de **um passo por vez** (ex.: tirar os
+27 métodos `dev*` — ~270 linhas no fim da classe — para `core/game-dev.ts` e manter a suíte verde),
+com alguém conferindo o jogo no navegador. O pacote fica como está: **965 KB comprimidos**, abaixo
+de 1 MB.
 

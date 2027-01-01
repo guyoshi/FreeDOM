@@ -96,6 +96,11 @@ const catalog: Capability[] = [
     files:['packages/core/modules.ts','packages/core/module-gate.ts','packages/core/authoring.ts','packages/runtime-phaser/module-wiring.ts','packages/studio/sim-view.ts','packages/studio/game-sfx.ts','packages/studio/game-music.ts'],
     tests:['tests/module-gate.test.ts','tests/authoring.test.ts'],doc:'docs/MODULES.md',
     note:'No runtime vivo (sim-view) som e luz já obedecem à seleção: sem áudio nada toca nem é baixado, sem luz a cena fica clara. Falta a trava de partículas e filtros (particles.ts mistura efeitos e bichos) e o pacote menor por projeto, que depende do renderizador e não dos módulos.'},
+  {id:'prefabs',title:'Prefabs, variantes e ajustes',domain:'fundacao',state:'integrated',
+    summary:'Uma definição com variantes nomeadas e ajuste por peça: base, variante e ajuste individual, nessa ordem.',
+    intents:['prefab','variante','molde','modelo pronto','override','ajuste','template'],
+    files:['packages/core/prefabs.ts','tools/prefabs.ts'],
+    tests:['tests/prefabs.test.ts'],doc:'docs/PREFABS.md'},
 
   // ── Gameplay ───────────────────────────────────────────────────────────
   {id:'inventory',title:'Inventário',domain:'gameplay',state:'integrated',
