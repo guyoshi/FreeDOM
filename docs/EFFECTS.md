@@ -133,3 +133,24 @@ prévia do mapa real que já existe e o mesmo histórico/desfazer/autosave do St
   tempestade mostra 48–52/180 partículas, "Salvar como perfil do projeto" cria o perfil na lista
   com carregar/usar/excluir, nenhum erro de página. Também entrou o CSS que faltava dos quadros
   do Estúdio de efeitos (Tela/Ação/Visual) em `studio.css`.
+
+## Fase Final do plano visual — setas do vento e orçamento de partículas (31/12/2026)
+
+- **Setas do vento na prévia** (o "vetor de vento no laboratório" que a Fase A deixou para o fim):
+  em Visual → **Avançado → "Setas do vento na prévia"** (Sim/Não) aparece uma grade 9×6 de setas
+  por cima do mapa real, com a direção (0° leste, 90° sul), a força (tamanho) e as manchas de
+  rajada do perfil (`visualWindAt`/`visualWindVectors` em `core/visual-lab.ts`). É só da visão do
+  laboratório: não vai para o perfil nem para o save, o "Ver original (antes)" esconde as setas,
+  "Parar" e a troca de aba limpam, e "Voltar ao perfil (depois)" desenha de novo. O aviso de vento
+  agora diz isso em vez de "a prévia não mostra" (`docs/WIND.md`). Verificado no Studio com
+  Chromium em janela e GPU real (projeto de exemplo, 640×448): setas desenhadas, direção 20° muda
+  o desenho, antes/depois alternam, sem erro de página; testes em `tests/visual-lab.test.ts`.
+- **Orçamento de partículas** (`packages/core/particle-budget.ts`, `tests/particle-budget.test.ts`):
+  teto global de 40 000 partículas decorativas e teto por camada — prado 16 000 folhas, pólen e
+  vagalumes 12 000, chuva 900 gotas vivas, faíscas de estrela 260, chuva de reserva 460/260,
+  receita `weather.set` 180 (igual a `effectLimits`). `SkyScene` (emissor de chuva, faíscas,
+  pólen/vagalumes, prado) e `studio/weather-fx.ts` leem o orçamento; `rainBurstCount` limita a
+  quantidade por rajada pela duração da queda e reduz 70% com clima reduzido. Nada muda de regra,
+  save ou simulação.
+- **Medição e limites:** a bateria comparável e o achado da tela a 200% estão em
+  `docs/PERFORMANCE.md` ("Fase Final do plano visual").

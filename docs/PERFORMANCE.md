@@ -273,7 +273,7 @@ medições.
 
 Falta da OT-02: a montagem da lista de coisas entregue à tela (~350 itens criados por entrega).
 
-### OT-02 · quarto pedaço: a lista do mundo é reaproveitada (31/12/2026) — CRIADO, FALTA MEDIR
+### OT-02 · quarto pedaço: a lista do mundo é reaproveitada (31/12/2026)
 
 Antes, cada repintura criava **um objeto novo para cada coisa entregue à tela** — 163 objetos por
 repintura na última medição válida (2.533 por segundo). Agora a lista de cada tela guarda o que já
@@ -384,4 +384,138 @@ Tilemap GPU Layer avaliada numa fixture mínima de alta densidade (256×256 tile
 (16,8 ms). Sem ganho medível, e a API não reproduz o chão orgânico (um tileset de uma imagem por
 camada, grade fixa, sem aro/emenda por material, água animada, chão vivo, curvas, LOD nem cache):
 não foi adotada; o cache de peças fica. Auditoria completa em `docs/PHASER.md`.
+
+## Fase Final do plano visual — desempenho e acabamento (31/12/2026)
+
+O ajuste global de desempenho pedido pelo criador para depois de todas as melhorias. Três frentes
+entraram neste dia, além da bateria de medição:
+
+1. **Setas do vento no laboratório visual** (item que o plano deixou para o fim; `docs/WIND.md`):
+   em **Efeitos → Visual → Avançado → "Setas do vento na prévia"** uma grade 9×6 de setas mostra a
+   direção (0° leste, 90° sul), a força (tamanho da seta) e as manchas de rajada do perfil
+   (`visualWindAt`/`visualWindVectors` em `core/visual-lab.ts`; desenho num canvas por cima da
+   prévia em `studio/effects-view.ts`, sem cliques e escondido no "antes"). Conferido no Studio de
+   verdade (Chromium com janela, GPU AMD, 640×448): setas desenhadas (13 354 pixels pintados),
+   direção trocada para 20° muda o desenho (hash diferente), "Ver original (antes)" esconde as
+   setas, "Voltar ao perfil (depois)" mostra de novo; nenhum erro de página.
+2. **Orçamento de partículas** (`packages/core/particle-budget.ts`): teto global de 40 000 e teto
+   por camada decorativa — folhas do prado 16 000, pólen/vagalumes 12 000, **chuva 900 gotas
+   vivas**, faíscas de estrela 260, chuva do canvas de reserva 460/260 e receita `weather.set` 180
+   (o mesmo teto de `effectLimits`). O palco do Phaser (`SkyScene`: emissor de chuva, faíscas,
+   pólen/vagalumes, prado) e a chuva de reserva (`studio/weather-fx.ts`) leem desse orçamento em
+   vez de números soltos; `rainBurstCount` limita as gotas por rajada pela duração da queda e pelo
+   clima reduzido. Teste `tests/particle-budget.test.ts`.
+3. **`tools/play-bench.py` acompanhou o fluxo atual do jogo**: o "Novo jogo" agora abre a escolha
+   de ilha e só "Começar" abre o jogo; a ferramenta clica "Começar" quando existe (projetos sem
+   esse diálogo seguem iguais), tenta o "Novo jogo" de novo se o botão ainda não está pronto, e só
+   mede depois que o mundo está na tela de verdade (`worldListings > 0`, sem carregamento nem
+   introdução).
+
+### Bateria medida (mesmo PC do autor, GPU real, ilha nova, 10 s por execução)
+
+Windows 11, AMD Radeon (TM) Graphics (ANGLE/Direct3D 11), Chromium 151, janela 1920×1080, DPR 1,
+projeto `Projects/island-demo/island-demo.freedom.json` (20,4 MB; leitura 219 ms, decodificação
+20 ms), servidor `vite` do próprio jogo, partida nova (manhã, céu limpo). **O PC estava em uso por
+outra IA no mesmo momento** (edição e testes no mesmo Windows) — por isso a variação entre
+execuções; a mediana de quadro (p50) é o dado mais estável. Dez execuções da bateria + uma de
+fumaça + duas com preferências do jogador (abaixo), todas sem erro de página.
+
+**Parado, 1080p, DPR 1 (3 execuções)**
+
+| # | FPS | p50 | p95 | p99 | Pior | Boot | Pilha JS | Terreno | Canvas | Erros |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 42,7 | 16,7 ms | 33,4 ms | 50,1 ms | 66,7 ms | 7,43 s | 308,8 MB | 153,1 MB (58 peças) | 6,7 MP | 0 |
+| 2 | 40,8 | 16,7 ms | 50,0 ms | 66,7 ms | 100 ms | 4,91 s | 312,2 MB | 152,5 MB (57) | 6,7 MP | 0 |
+| 3 | 51,8 | 16,7 ms | 33,4 ms | 50,0 ms | 66,7 ms | 7,49 s | 304,6 MB | 153,1 MB (58) | 6,7 MP | 0 |
+
+**Andando (seta direita segurada), 1080p, DPR 1 (3 execuções)**
+
+| # | FPS | p50 | p95 | p99 | Pior | Boot | Pilha JS | Terreno | Canvas | Erros |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 50,0 | 16,7 ms | 33,4 ms | 66,7 ms | 83,3 ms | 8,58 s | 293,4 MB | 159,2 MB (18) | 6,9 MP | 0 |
+| 2 | 41,9 | 16,7 ms | 66,6 ms | 99,9 ms | 233 ms | 5,02 s | 207,3 MB | 159,2 MB (18) | 6,5 MP | 0 |
+| 3 | 26,1 | 33,3 ms | 83,4 ms | 133 ms | 184 ms | 7,45 s | 307,6 MB | 159,2 MB (18) | 6,9 MP | 0 |
+
+**Parado, 1080p, DPR 2 (tela a 200%, 2 execuções)** — ver "achado a 200%" abaixo
+
+| # | FPS | p50 | p95 | p99 | Pior | Boot | Pilha JS | Terreno | Canvas |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 12,4 | 66,7 ms | 200 ms | 267 ms | 283 ms | 24,5 s | 215,4 MB | 159,0 MB (29) | 26,5 MP |
+| 2 | 8,0 | 150 ms | 233 ms | 283 ms | 283 ms | 21,1 s | 299,8 MB | 159,0 MB (29) | 26,5 MP |
+
+**Preferências do jogador a 200% (8 s, `qualbench`, mesma cena e GPU)**
+
+| Perfil | FPS | p50 | p95 | Boot | Canvas |
+|---|---:|---:|---:|---:|---:|
+| Imagem leve (`quality=leve`), resto padrão | 12,2 | 83,4 ms | 166,6 ms | 9,96 s | 11,2 MP |
+| Rápido (leve, 65%, 30 fps, sem sombras/lâmpadas, movimento e clima reduzidos) | 22,4 (limite 30) | 33,4 ms | 99,9 ms | 7,05 s | 8,7 MP |
+
+**Tela de título / carregamento (`--keep-title`, 6 s, DPR 1, 2 execuções)**: 48,0 e 27,5 fps;
+p50 16,7 ms; p95 33,4 e 83,4 ms; boot 8,74 e 6,66 s; terreno 81,9–83,7 MB; 7,4 MP.
+
+**Trabalho por segundo (parado, 1080p)**: 12,3–21,9 mil itens de mundo entregues à tela por
+segundo em ~28 listas/s; 1 825–2 854 sprites tocados por segundo; 147–180 cópias da simulação por
+segundo; assinatura **14,8 caracteres por quadro**; 3,1 mil árvores verificadas por segundo; 12,6
+mil posições de fruta; **0 peças de terreno pintadas por segundo** (só água, 7/s); 57–58 peças de
+chão guardadas dentro do teto de 160 MB; tela do Phaser guardando 118–123 texturas, 558–593 coisas
+e 104–109 folhas.
+
+### Comparação com as referências do documento (mesmo PC, mesma ferramenta)
+
+| Medida (parado, 1080p, DPR 1) | OT-00 (antes das otimizações) | Agora (Fase Final) |
+|---|---:|---:|
+| Quadros por segundo | 21,0 | 40,8 · 42,7 · 51,8 |
+| Quadro mediano | 33,3 ms | 16,7 ms nas três |
+| p95 | 149,8 ms | 33,4 · 33,4 · 50,0 ms |
+| Pior quadro | 283 ms | 66,7 · 66,7 · 100 ms |
+| Abrir o jogo | 19,9 s | 4,91 · 7,43 · 7,49 s |
+| Árvores verificadas por segundo | 17 697 | 3 153 |
+| Posições de fruta recalculadas por segundo | 70 789 | 12 612 |
+| Caracteres de assinatura por quadro | 6 140 | 14,8 |
+| Cópias da simulação por segundo | 722 | 147–180 |
+| Terreno guardado / pico | 87,8 MB / 1 089 MB | 153 MB / 153 MB (teto de 160 MB) |
+| Erros de página | — | 0 em todas as execuções |
+
+Andando: 26,1–50,0 fps com p50 16,7 ms (33,3 em uma execução sob concorrência) contra 43,2 fps e
+p95 50,1 ms na OT-00; as três execuções de agora incluem uma bem pior (26,1 fps, p95 83,4 ms) com
+outro trabalho rodando no mesmo PC.
+
+### Achado declarado: tela a 200% (DPR 2) piorou depois das fases visuais
+
+A referência da OT-03 media 50,9 fps a 200% (contra 17,6 da OT-00). Hoje o mesmo cenário
+(`--dpr 2`, 1920×1080, padrão Equilibrado) fica em **8,0–12,4 fps** (p50 66–150 ms; superfície de
+26,5 MP, 4× os 6,7 MP de 100%). O que a medição mostra:
+
+- **Não são (só) os filtros**: com **Imagem leve** (que desliga cor/brilho de tela, bloom,
+  vinheta, sombras de nuvem e realces) o padrão a 200% sobe apenas para 12,2 fps, e o boot cai de
+  21–24 s para 10 s.
+- **É a resolução**: com o preset **Rápido** (65% de escala, 30 fps de teto) a 200% o jogo faz
+  22,4 fps com p50 33,4 ms. A 1,7× de escala (Equilibrado em DPR 2) o pintor 2D repinta a cena
+  ~30 vezes por segundo em 4× os pixels de 100% — o custo por quadro cresce quase linear com os
+  pixels.
+- **Decisão para o criador (não tomada nesta rodada)**: (a) teto de escala em telas de 200% (ex.:
+  limitar a 1,25–1,5× em vez de 1,7×), (b) desenhar as camadas 2D em resolução menor quando a tela
+  é grande (item OT-06 do plano de otimização), ou (c) manter e avisar no menu. Em 1080p/DPR 1 —
+  o caso do PC do autor — o padrão está bem (p50 16,7 ms).
+
+### O que ainda falta medir (limite desta bateria)
+
+Ficaram fora desta medição, por dependerem de roteiro de cena: zoom perto/longe, dois campos de
+flores, costa e água, manhã/pôr do sol/noite com fogueira e lampiões, chuva/tempestade/rajadas,
+mar cristalino, lua cheia, interiores, trocas rápidas de clima/horário/zoom, 20 transições
+interior/exterior, 30–60 min de navegação com save/load e estresse de moradores/bichos. O que foi
+medido: ilha nova (manhã, céu limpo) parado e andando, 100% e 200%, dois perfis de qualidade a
+200% e a tela de título. Capturas de imagem: as do antes estão nos backups locais do PC e as do
+depois nas fases (`VISUAL_VIVO.md` do jogo e `backups/final-lab-wind.png`); não entrou vídeo.
+
+### Regressão nesta rodada
+
+- Motor: `npm test` **717/717**, `tsc --noEmit` limpo, `npm run build` ok.
+- Ilha: `node --test Projects/island-demo/tests/*.test.ts` → **233 testes, 203 passam, 30 falham**.
+  As 30 são de conteúdo/jogo (travas das ferramentas de cristal/aurora/bronze, lacunas do catálogo
+  de diálogos, "não está disponível para colocar", economia/armazém, colheita/colmeia, bolsos,
+  prateleiras, dinheiro da estação) — o mesmo tipo de falha que a OT-05 já registrava (mel/colmeia
+  e "Faltam 10 moedas" na estação) somado às mudanças de conteúdo recentes; nenhuma é de
+  visual/desempenho.
+- Nenhuma execução bem-sucedida do jogo real teve erro de página.
 

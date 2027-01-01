@@ -107,4 +107,9 @@ no desenho, como já desligava o balanço.
   aplicavam balanço/partículas.
 - Pólen em camada GPU, reflexos de água e o balanço de arbustos (empurrão ao passar) continuam como
   estavam; a fase de vegetação/água do plano visual decide se passam a ler o campo.
-- Laboratório visual: a seta do vetor de vento no Estúdio de efeitos fica para a fase final do plano.
+- **Laboratório visual (Fase Final):** em **Efeitos → Visual → Avançado → "Setas do vento na
+  prévia"** uma grade 9×6 de setas cobre o mapa da prévia com a direção (0° leste, 90° sul), a
+  força (tamanho da seta; 200% fica maior) e as manchas de rajada do perfil — `visualWindAt` e
+  `visualWindVectors` em `core/visual-lab.ts`, desenhadas por cima da prévia em
+  `studio/effects-view.ts`. É só visão do laboratório (não vai para o perfil nem para o save, e o
+  "antes" não mostra setas); no jogo continua valendo o campo acima, que lê o céu e a hora.
