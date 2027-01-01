@@ -199,8 +199,11 @@ novo, chegada de moradores e XP por atividade. Consulta compacta em
 `freedomProgressionMetrics()` / seção `progressionMetrics` da inspeção,
 que também traz a leitura de balanceamento (`balance`): os pontos que
 merecem olhar no ritmo, com os limiares explícitos, sem veredito de uma
-sessão só; detalhe e limites em `docs/RUN_LOG.md`. Não muda gameplay nem
-aparece para o jogador.
+sessão só, e o retrato do momento (`snapshot`): alcançado de quantos em
+marcos, conquistas e descobertas, o próximo marco objetivo a objetivo e
+o que está mais perto de sair, sem nomear secreta nem futuro preparado;
+detalhe e limites em `docs/RUN_LOG.md`. Não muda gameplay nem aparece
+para o jogador.
 
 ## Arte autorada dos marcos
 
