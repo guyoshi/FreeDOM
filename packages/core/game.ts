@@ -2,7 +2,7 @@ import {bottleDue,bottleStateSchema,nextLetter,noBottle,type BottleNews,type Bot
 import {perf} from './perf.ts';
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
 import {shelfOffers,weekOf} from './shelf.ts';
-import {advance,available,evaluateProgress,everythingOpen,milestoneGoalsDone,milestoneStateSchema,newMilestones,onSale,originLabel,pendingProgressNews,queueProgressNews,seenProgressNews,unlockAvailable,type Goal,type MilestoneState,type MilestoneUnlock} from './milestones.ts';
+import {advance,available,evaluateProgress,everythingOpen,milestoneGoalsDone,milestoneStateSchema,newMilestones,onSale,pendingProgressNews,queueProgressNews,safeOriginLabel,seenProgressNews,unlockAvailable,type Goal,type MilestoneState,type MilestoneUnlock} from './milestones.ts';
 import {ProgressionMetrics,type ProgressionMetricsState} from './progression-metrics.ts';
 /** Structural views of the progression core's origin/def shapes, so the game only relies on the fields it presents. */
 type OriginLike={source?:string;ref?:string;id?:string;of?:string;achievement?:string;discovery?:string};
@@ -3972,15 +3972,11 @@ export class Game{
     else if(raw&&typeof raw==='object')for(const [id,day] of Object.entries(raw as Record<string,unknown>))
       out.set(id,typeof day==='number'?day:0);
     return out;}
-  /** Origin label safe to show: future and unobtained secrets stay generic. */
+  /** Origin label safe to show: future and unobtained secrets stay generic (core `safeOriginLabel`). */
   private safeOriginLabel(origin:OriginLike):string{
     if(origin.source==='future')return 'Ainda não descoberto.';
     const ref=origin.ref??origin.achievement??origin.discovery??origin.of??origin.id;
-    const kind=origin.source==='achievement'?'achievements':origin.source==='discovery'?'discoveries':undefined;
-    if(kind&&ref){
-      const def=this.progressDefs(kind).find(d=>d.id===ref);
-      if(def?.secret&&!this.obtainedProgress(kind).has(ref))return 'Ainda não descoberto.';}
-    return originLabel(origin as never)||'Ainda não descoberto.';}
+    return safeOriginLabel(this.milestoneRules,this.milestones,{...origin,ref} as never)||'Ainda não descoberto.';}
   /** Honest locked message fragment: only a milestone origin may say "marco N". */
   private lockedFragment(key:string,from:number|undefined):string{
     const origin=this.originOf(key);
