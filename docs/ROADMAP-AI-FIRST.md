@@ -155,6 +155,9 @@ Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o m
 5. **Duas IAs ao mesmo tempo**: **autorizado**, desde que cada uma saiba o que a outra fará. Regra:
    antes de mexer em área da outra, consumir o que existe ou registrar a pendência no dono.
 6. **Balanceamento**: **o jogo da ilha é o projeto de validação** do Lote E.
+7. **Adiados por escolha do criador (01/01/2027), para não esquecer:** o **terceiro gênero**
+   (fazenda de venda, que fecha o C1) e o **corte do pacote por projeto** (build por projeto +
+   núcleo separado — aberto no B2). Ficam registrados aqui e nas linhas B2 e C1 do roadmap.
 
 ### Divisão de trabalho combinada com a sessão Oráculo (01/01/2027)
 
@@ -819,4 +822,34 @@ de saída). `npx tsc --noEmit` 0 erros; suíte inteira verde; capacidade `visual
 **Próximo passo:** o terceiro gênero (fazenda de venda), que fecha o C1 — ou o Lote D (ferramentas de
 autoria: lógica visual, animação/estados, cutscene, interface responsiva, economia e missões em tela,
 localização).
+
+### 01/01/2027 (19) — P138 fases 1 a 5: o mapa que ninguém olha continua vivo (e a cena de dois mapas prova)
+
+**O que existe agora:** um relógio só para todos os mapas e um simulado por mapa; cada mapa guarda a
+hora do seu último turno no save (`lastTicks`, save antigo abre sem dívida). A cada turno de jogo, o
+mapa na tela anda o turno dele e até **8 mapas inativos** (`IDLE_SIMS_PER_TICK`) dão um turno
+discreto do simulado deles — as mesmas necessidades, ordens e produção, sem desenho e sem os
+tratadores do jogo (`idleSims`); o que sobrou fica devendo na marca e é pago ao chegar
+(`payCatchUp`, 4 turnos extras por turno, teto 600). A viagem (`travelTo`) aceita um **manifesto**:
+passageiros (moradores que estão no mapa deixado, com a mochila inteira, e que ficam com o jogador
+até a rotina deles mudar) e carga (itens saindo do armazém para a mochila, tudo ou nada, sem dobrar
+nada). A inspeção ganhou a seção `maps`. E o descritor de cena ganhou `second`: um segundo recorte,
+com passagem livre nos dois sentidos, mais a conferência `map-advanced { map, min }` — rodando, a
+cena passa pelo segundo mapa, volta e deixa ele andando sozinho; o relatório traz uma linha por
+mapa, com e sem tela. Detalhe e limites: `docs/MULTIMAP.md` e `docs/TEST_SCENE.md`.
+
+**Provas:** `tests/multimap.test.ts` (13 testes: relógio único, marca por mapa, mapa inativo andando
+60 turnos, fome igual à do mapa olhado com tolerância zero, trabalho rendendo e nada inventado sem
+recurso, 30 turnos de jogo = 30 do inativo, custo medido 0,09–0,35 ms/turno com 2/9/13 mapas,
+passageiro com mochila, recusas que não movem nada, carga sem dobrar, mochila cheia, save no meio com
+`riding`, inspeção sem construir mapa), `tests/test-scene.test.ts` e `tests/scene-headless.test.ts`
+(dois mapas: montagem com passagem livre, recusas no plano, o segundo mapa andando ≥30 turnos com o
+primeiro na tela, `null`+motivo quando não dá para medir, e replay: mesma semente, mesmos turnos e
+mesma gente nos dois mapas). Cena da ilha `dois-mapas.scene.json` rodou com e sem tela (os dois mapas
+no turno 60). Suíte **959 testes, 959 passando**; `npx tsc --noEmit` 0 erros; capacidade nova
+`multi-map` no catálogo (`state:'partial'`).
+
+**Falta (fase 6 e depois):** viagem com **tempo** (estado "transitando"), veículo como abrigo, mapas
+de instância; a rotina que muda de mapa, a natureza viva e o pomar seguem só no mapa olhado; os
+eventos dos turnos de um mapa inativo não passam pelos tratadores do `Game`.
 

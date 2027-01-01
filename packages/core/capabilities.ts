@@ -135,7 +135,15 @@ const catalog: Capability[] = [
     files:['packages/core/test-scene.ts','packages/core/scene-headless.ts','tools/agent/scene-test.ts'],
     tests:['tests/test-scene.test.ts','tests/scene-headless.test.ts','tests/scene-cli.test.ts'],
     doc:'docs/TEST_SCENE.md',example:'examples/scenes/demo-peca.scene.json',
-    note:'A cena pede partida de teste (casa mobiliada, dono, mochila), clima e estação (env.climate) e câmera/seleção por parada (stops[].select); a partida entra nas duas cenas (sem tela e importada pelo agent dev). Falta abrir a casa para ver os móveis por dentro.'},
+    note:'A cena pede partida de teste (casa mobiliada, dono, mochila), clima e estação (env.climate), câmera/seleção por parada (stops[].select) e um segundo mapa (`second`, com a conferência `map-advanced` para o mapa que anda sozinho); a partida entra nas duas cenas (sem tela e importada pelo agent dev). Falta abrir a casa para ver os móveis por dentro.'},
+  {id:'multi-map',title:'Simulação multi-mapa (P138)',domain:'fundacao',state:'partial',
+    summary:'Um relógio só para todos os mapas: o mapa na tela anda turno a turno, os outros continuam vivendo (necessidades, ordens, produção) com teto por turno e o tempo acertado na volta; viagem com passageiros e carga; inspeção `maps` e cena de teste de dois mapas.',
+    intents:['multi-mapa','multi map','varios mapas','mapa inativo','mapa que ninguem olha','outro mapa','viagem','passageiro','carga','simulacao por mapa'],
+    files:['packages/core/game.ts','packages/core/simulation.ts'],
+    tests:['tests/multimap.test.ts','tests/scene-headless.test.ts'],
+    doc:'docs/MULTIMAP.md',example:'Projects/island-demo/tests/scenes/dois-mapas.scene.json',
+    dependsOn:['test-scenes','maps','needs'],
+    note:'Fases 1 a 5 feitas: relógio único, marca por mapa no save, mapa inativo andando (8 por turno, acerto na chegada), viagem com passageiros/carga, inspeção `maps`, cena de dois mapas e conferência `map-advanced`. Falta viagem com tempo ("transitando"), veículo como abrigo, mapas de instância; a rotina que muda de mapa só roda no mapa olhado.'},
 
   // ── Gameplay ───────────────────────────────────────────────────────────
   {id:'inventory',title:'Inventário',domain:'gameplay',state:'integrated',
