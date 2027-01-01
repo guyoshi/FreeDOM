@@ -37,6 +37,34 @@ O que o motor faz sozinho, com as regras do template:
 - **Receitas**: `ferver` e `fazer-cesta` aparecem no livro de receitas e gastam os ingredientes da
   bolsa de quem faz.
 
+## O segundo: Aventura (`aventura`)
+
+Uma gruta de duas câmaras: na primeira estão você e o Guia; na segunda, o tesouro — **sem caminho
+entre elas**. O único jeito de entrar é abrir o portão, e o portão só abre com a chave.
+
+| O que | Como |
+|---|---|
+| Mapa | 16×12: duas salas de piso de tábuas cercadas de parede, o resto grama (fora de alcance) |
+| Baú com bilhete | `abrir` mostra a pista: «A chave está no baú do canto sul.» |
+| Baú com chave | `abrir` dá 1 chave para a bolsa |
+| Portão trancado | `abrir` **exige** 1 chave (gasta a chave); abre a passagem e leva você à câmara do tesouro |
+| Baú do tesouro | `abrir` dá 1 tesouro e anuncia o fim |
+| Guia | morador que passeia e explica o que fazer |
+
+Nada de fome, sono, moedas ou ordens: `attributes` vazio, `needs` ausente. É o gênero para provar
+que o template serve a um jogo **sem** simulação de vida.
+
+O que o motor faz aqui:
+
+- **Tranca de verdade**: sem a chave na bolsa a ordem não se completa — não há efeito nenhum.
+- **Efeito ao terminar**: `effectId` no objeto chama uma receita do projeto (o bilhete, a vitória, o
+  fim). Quem roda a receita é a tela do jogo; o teste cobra o evento.
+- **Passagem**: a receita da vitória usa `move.teleport` para pôr o jogador na câmara fechada. É o
+  jeito simples de "abrir caminho" sem mexer no mapa em tempo de jogo.
+- **Abrir uma vez só**: o baú e o portão usam `cooldown` longo (o mesmo truque do baú do template RPG
+  do Studio). `removes` só apaga objeto de cenário marcado (`tag-`), não baú comum — por isso não é
+  usado aqui.
+
 ## Como criar um jogo a partir de um gênero
 
 ```bash
@@ -60,10 +88,8 @@ workspace na tela.
 
 ## Próximo gênero (um por vez)
 
-A meta do lote é três. Candidatos naturais, do que o motor já faz bem:
+A meta do lote é três; já existem dois (Colônia e Aventura). Falta o terceiro:
 
-1. **Puzzle de aventura** — sala com baús, chaves e um evento de vitória, usando os eventos e a
-   página de evento (sem fome nem ordens).
-2. **Fazenda de venda** — plantio, colheita, estoque e loja, com moedas entrando de verdade.
+- **Fazenda de venda** — plantio, colheita, estoque e loja, com moedas entrando de verdade.
 
-Regra: só começa o segundo quando o primeiro tiver teste e doc verdes.
+Regra: só começa o próximo quando o anterior tiver teste e doc verdes.
