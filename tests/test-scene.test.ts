@@ -159,6 +159,30 @@ test('conferência da mochila: mede o que está nela e não inventa sem a mochil
   assert.match(sem[0].why??'',/não mostrou a mochila/);
 });
 
+test('clima e estação pedidos: o plano aceita o que o projeto tem e recusa o resto',()=>{
+  const w=workspace();
+  w.project.settings={...(w.project.settings??{}),calendar:{months:['Jan','Fev','Mar','Abr'],daysPerMonth:10,
+    seasons:[{id:'verao',name:'Verão',from:1},{id:'inverno',name:'Inverno',from:3}]}};
+  const {report}=buildTestScene(w,{...scene(w),env:{hour:12,climate:{sky:'rain',season:'inverno',moon:true}}});
+  assert.deepEqual(report.climate,{sky:'rain',season:'inverno',moon:true});
+  assert.ok(report.changes.some(c=>c.includes('clima forçado')&&c.includes('céu rain')&&c.includes('estação inverno')));
+  assert.throws(()=>buildTestScene(w,{...scene(w),env:{climate:{season:'outono'}}}),/Estação desconhecida: "outono"/);
+  assert.throws(()=>buildTestScene(w,{...scene(w),env:{climate:{sky:'neve'}}}),/Cena de teste inválida/);
+  const semCal=workspace();
+  assert.throws(()=>buildTestScene(semCal,{...scene(semCal),env:{climate:{season:'verao'}}}),/não tem calendário com estações/);
+});
+
+test('conferência de céu e de estação: responde o que o jogo mostrou, sem inventar',()=>{
+  const r=evaluateChecks(
+    [{id:'nublado',type:'weather',is:'cloudy'},{id:'inverno',type:'season',is:'inverno'},{id:'verao',type:'season',is:'verao'}],
+    {start:{},hour:null,weather:'clear',sky:'cloudy',season:'inverno',atTitle:null,people:[]});
+  assert.deepEqual(r.map(x=>x.ok),[true,true,false],'nublado é céu, não chuva');
+  const sem=evaluateChecks([{id:'x',type:'season',is:'inverno'}],
+    {start:{},hour:null,weather:null,season:null,atTitle:null,people:[]});
+  assert.equal(sem[0].ok,null);
+  assert.match(sem[0].why??'',/não tem calendário/);
+});
+
 test('conferência que cita pessoa fora da cena é recusada já no plano',()=>{
   const w=workspace();
   assert.throws(()=>buildTestScene(w,{...scene(w),checks:[{id:'x',type:'person-moved',who:'ninguem'}]}),

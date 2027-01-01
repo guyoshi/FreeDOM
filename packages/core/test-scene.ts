@@ -40,8 +40,9 @@ export const SCENE_OPS:{intent:string;at:string}[]=[
   {intent:'acender a luz (ambiente e pontos de luz, como o lampião)',at:'light'},
   {intent:'marcar oclusores de sombra',at:'occ'},
   {intent:'definir a hora do dia em que a cena começa',at:'env.hour'},
+  {intent:'forçar o clima e a estação da cena (céu, calor, lua, maré)',at:'env.climate'},
   {intent:'rodar a simulação (semente e turnos)',at:'sim'},
-  {intent:'parar e fotografar em horários (entardecer, noite)',at:'stops'},
+  {intent:'parar e fotografar em horários (entardecer, noite), mirando a câmera numa pessoa',at:'stops'},
   {intent:'dizer o que precisa dar certo (passou/falhou) depois que a cena roda',at:'checks'},
   {intent:'dar uma partida de teste: móveis dentro da casa, dono da casa e itens na mochila',at:'save'},
 ];
@@ -54,7 +55,9 @@ export const SCENE_CHECK_OPS:{type:SceneCheck['type'];intent:string}[]=[
   {type:'person-at',intent:'a pessoa terminou perto de um ponto (x,y)'},
   {type:'person-doing',intent:'a pessoa está fazendo alguma coisa (tarefa ou atividade)'},
   {type:'hour',intent:'a cena chegou à hora do dia pedida'},
-  {type:'weather',intent:'o clima do jogo está no estado pedido (limpo, chuva ou tempestade)'},
+  {type:'weather',intent:'o clima do jogo está no estado pedido (limpo, nublado, chuva ou tempestade)'},
+  {type:'season',intent:'a estação do ano em vigor é a pedida'},
+  {type:'select',intent:'o jogo está com aquela pessoa selecionada (câmera nela)'},
   {type:'item-in-bag',intent:'a mochila está com aquele item (pelo menos N)'},
   {type:'in-game',intent:'a cena saiu da tela de título e está no jogo'},
 ];
@@ -66,7 +69,9 @@ const sceneCheckSchema=z.discriminatedUnion('type',[
   z.strictObject({id,type:z.literal('person-at'),who:id,x:int.min(0),y:int.min(0),tolerance:z.number().min(0).max(8).optional()}),
   z.strictObject({id,type:z.literal('person-doing'),who:id}),
   z.strictObject({id,type:z.literal('hour'),hour:z.number().min(0).max(24)}),
-  z.strictObject({id,type:z.literal('weather'),is:z.enum(['clear','rain','storm'])}),
+  z.strictObject({id,type:z.literal('weather'),is:z.enum(['clear','cloudy','rain','storm'])}),
+  z.strictObject({id,type:z.literal('season'),is:id}),
+  z.strictObject({id,type:z.literal('select'),who:id}),
   z.strictObject({id,type:z.literal('item-in-bag'),item:id,min:int.min(1).max(999).optional()}),
   z.strictObject({id,type:z.literal('in-game')}),
 ]);
@@ -83,6 +88,18 @@ const sceneSaveSchema=z.strictObject({
     furniture:z.array(saveSpotSchema).max(40).optional()}).optional()
 });
 export type SceneSave=z.infer<typeof sceneSaveSchema>;
+
+/** O clima e a estação que a cena pede: o mesmo ajuste que o painel DEV tem à mão, aplicado pelo
+ *  próprio jogo (`devSetOverrides`). Sem `duration`: vale a cena inteira. */
+const sceneClimateSchema=z.strictObject({
+  sky:z.enum(['clear','cloudy','rain','storm']).optional(),
+  /** Id de uma estação do calendário do projeto (`settings.calendar.seasons`). */
+  season:id.optional(),
+  heat:z.boolean().optional(),
+  moon:z.boolean().optional(),
+  tide:z.number().min(0).max(1).optional()
+});
+export type SceneClimate=z.infer<typeof sceneClimateSchema>;
 
 export const testSceneSchema=z.strictObject({
   schemaVersion:z.literal(1),
@@ -107,9 +124,10 @@ export const testSceneSchema=z.strictObject({
   blocked:z.array(cell).max(512).optional(),
   light:z.strictObject({ambient:hex.optional(),points:z.array(z.strictObject({x:int.min(0),y:int.min(0),radius:int.min(1).max(32),color:hex})).max(32).optional()}).optional(),
   occ:z.array(cell).max(512).optional(),
-  env:z.strictObject({hour:z.number().min(0).max(24).optional()}).optional(),
+  env:z.strictObject({hour:z.number().min(0).max(24).optional(),climate:sceneClimateSchema.optional()}).optional(),
   sim:z.strictObject({seed:int.min(0).max(999999).optional(),steps:int.min(1).max(5000).optional()}).optional(),
-  stops:z.array(z.strictObject({name:z.string().min(1).max(40),hour:z.number().min(0).max(24).optional(),steps:int.min(1).max(5000).optional(),shot:z.boolean().optional()})).max(8).optional(),
+  /* `select`: a foto sai com a câmera e a seleção nesta pessoa (só na cena com tela). */
+  stops:z.array(z.strictObject({name:z.string().min(1).max(40),hour:z.number().min(0).max(24).optional(),steps:int.min(1).max(5000).optional(),shot:z.boolean().optional(),select:id.optional()})).max(8).optional(),
   checks:z.array(sceneCheckSchema).max(32).optional(),
   save:sceneSaveSchema.optional()
 });
@@ -130,6 +148,8 @@ export type SceneBuildReport={
   counts:{buildings:number;props:number;objects:number;people:number;blocked:number;lightPoints:number};
   /** Hora em que a cena começa, quando o descritor pediu. */
   hour:number|null;
+  /** O clima e a estação que a cena força (`null` quando não pede). */
+  climate:SceneClimate|null;
   /** Uma linha por coisa montada, na ordem em que a IA pediu. */
   changes:string[];
   /** O que ficou fora do recorte (e por quê); nada é descartado em silêncio. */
@@ -288,6 +308,11 @@ export function buildTestScene<W extends SceneWorkspace>(workspace:W,raw:unknown
     }
   }
   if(checks.length)changes.push(`${checks.length} conferência(s) para responder depois de rodar`);
+  /* A câmera de uma parada aponta para alguém que está na cena. */
+  for(const stop of s.stops??[]){
+    if(stop.select&&!peopleIds.has(stop.select))
+      throw Error(`A parada "${stop.name}" pede a câmera em "${stop.select}", que não está na cena (pessoas da cena: ${some([...peopleIds])||'nenhuma'}).`);
+  }
   /* O dono da casa tem de ser alguém que está na cena. */
   if(saveHouse?.owner&&!peopleIds.has(saveHouse.owner))
     throw Error(`O dono da casa "${saveHouse.id}" é "${saveHouse.owner}", que não está na cena (pessoas da cena: ${some([...peopleIds])||'nenhuma'}).`);
@@ -350,6 +375,22 @@ export function buildTestScene<W extends SceneWorkspace>(workspace:W,raw:unknown
     project={...project,routine:{dayLengthMs:project.routine?.dayLengthMs??24*60000,startHour:Math.min(23.99,Math.max(0,s.env.hour))}};
     changes.push(`hora de início ${s.env.hour}`);
   }
+  /* Clima e estação pedidos: o próprio jogo aplica (devSetOverrides), sem regra nova. */
+  const climate=s.env?.climate;
+  if(climate){
+    const seasons=(base.settings?.calendar?.seasons??[]).map(x=>x.id);
+    if(climate.season){
+      if(!seasons.length)
+        throw Error(`A cena pede a estação "${climate.season}", mas o projeto não tem calendário com estações (settings.calendar.seasons).`);
+      if(!seasons.includes(climate.season))
+        throw Error(`Estação desconhecida: "${climate.season}" (estações do projeto: ${some(seasons)}).`);
+    }
+    const said=[climate.sky?`céu ${climate.sky}`:'',climate.season?`estação ${climate.season}`:'',
+      climate.heat!==undefined?`calor ${climate.heat?'sim':'não'}`:'',
+      climate.moon!==undefined?`lua cheia ${climate.moon?'sim':'não'}`:'',
+      climate.tide!==undefined?`maré ${climate.tide}`:''].filter(Boolean);
+    if(said.length)changes.push(`clima forçado: ${said.join(', ')}`);
+  }
   if(commands.length)project=editScene(project,commands);
   else validateProject(project);
   /* A partida de teste: o que mora no save. A casa vem como obra pronta; cada móvel entra pelas
@@ -404,7 +445,7 @@ export function buildTestScene<W extends SceneWorkspace>(workspace:W,raw:unknown
     id:s.id,
     map:{id:mapId,width:w,height:h,ground:ground||'(vazio)',water:!!water},
     counts:{buildings:buildings.length,props:props.length,objects:objects.length,people:people.length,blocked:blocked.size,lightPoints:s.light?.points?.length??0},
-    hour:s.env?.hour??null,changes,dropped,notes,missing,
+    hour:s.env?.hour??null,climate:climate??null,changes,dropped,notes,missing,
     checks:checks.map(c=>({id:c.id,type:c.type})),save:saveReport
   }};
 }
@@ -417,7 +458,13 @@ export type CheckFacts={
   start:Record<string,{x:number;y:number}>;
   hour:number|null;
   weather:string|null;
+  /** O céu como se vê: o clima, ou "cloudy" quando está nublado e sem chuva. */
+  sky?:string|null;
+  /** A estação do ano em vigor (`null` quando o jogo não tem calendário). */
+  season?:string|null;
   atTitle:boolean|null;
+  /** Quem o jogo está com selecionado agora (`null`/ausente quando a cena não tem seleção). */
+  selected?:string|null;
   people:{id:string;x:number;y:number;doing?:string|null}[];
   /** O que está na mochila do jogador agora (`null` quando a cena não mostrou a mochila). */
   bag?:Record<string,number>|null;
@@ -460,9 +507,21 @@ export function evaluateChecks(checks:SceneCheck[],facts:CheckFacts):SceneCheckR
         return {id:c.id,type:c.type,ok:gap<=.05,expected,got:`hora ${facts.hour.toFixed(2)} (${gap.toFixed(2)} h de diferença)`};
       }
       case 'weather':{
-        const expected=`clima "${c.is}"`;
-        if(facts.weather===null)return {id:c.id,type:c.type,ok:null,expected,got:'?',why:'a cena não disse o clima'};
-        return {id:c.id,type:c.type,ok:facts.weather===c.is,expected,got:`clima "${facts.weather}"`};
+        const expected=`clima "${c.is}"`,seen=facts.sky??facts.weather;
+        if(seen===null||seen===undefined)return {id:c.id,type:c.type,ok:null,expected,got:'?',why:'a cena não disse o clima'};
+        return {id:c.id,type:c.type,ok:seen===c.is,expected,got:`clima "${seen}"`};
+      }
+      case 'season':{
+        const expected=`estação "${c.is}"`;
+        if(facts.season===null)return {id:c.id,type:c.type,ok:null,expected,got:'?',why:'o jogo não tem calendário nem estação em vigor'};
+        if(facts.season===undefined)return {id:c.id,type:c.type,ok:null,expected,got:'?',why:'a cena não disse a estação'};
+        return {id:c.id,type:c.type,ok:facts.season===c.is,expected,got:`estação "${facts.season}"`};
+      }
+      case 'select':{
+        const expected=`estar com "${c.who}" selecionada (câmera nela)`;
+        if(facts.selected===null||facts.selected===undefined)
+          return {id:c.id,type:c.type,ok:null,expected,got:'?',why:'a cena não mostrou a seleção (sem tela não há seleção)'};
+        return {id:c.id,type:c.type,ok:facts.selected===c.who,expected,got:`selecionada: "${facts.selected}"`};
       }
       case 'item-in-bag':{
         const min=c.min??1,expected=`ter pelo menos ${min}× ${c.item} na mochila`;

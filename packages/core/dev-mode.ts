@@ -9,6 +9,9 @@ import type {Sky} from './weather.ts';
  * with a duration re-arms the single expiry for all of them. */
 export type DevOverrides={
   sky?:Sky;
+  /** Season in force instead of the calendar's (`settings.calendar.seasons[].id`): weather, heat and
+   *  market follow it. Used by the test scene and by the DEV panel. */
+  season?:string;
   heat?:boolean;
   /** Wind strength multiplier, 0 (calm) to 2 (double). */
   wind?:number;

@@ -2826,6 +2826,7 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
         box:{x:Math.round(rect.left),y:Math.round(rect.top),width:Math.round(rect.width),height:Math.round(rect.height)},
         tile:{min:TILE.min,start:TILE.start,max:TILE.max},
         map:{id:doc.project.scene.id,width:doc.project.scene.width,height:doc.project.scene.height},
+        selected:selected??null,
         titleScreen:!!document.querySelector('.title-screen')};
     },'Câmera e caixa do mapa na tela')
     .register('world',()=>({
@@ -2901,7 +2902,9 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
     },
     overrides:(a:unknown)=>{
       const o=(a??{}) as {patch?:Record<string,unknown>;duration?:number|null};
-      game!.devSetOverrides((o.patch??{}) as never,o.duration);
+      const raw=(o.patch&&typeof o.patch==='object'?o.patch:o) as Record<string,unknown>;
+      const {duration:ownDuration,...rest}=raw as {duration?:number|null};
+      game!.devSetOverrides(rest as never,o.patch?o.duration:ownDuration);
       return {overrides:game!.devOverrides,weather:game!.weather};
     },
     'clear-overrides':()=>{game!.devClearOverrides();return {overrides:game!.devOverrides,weather:game!.weather};},

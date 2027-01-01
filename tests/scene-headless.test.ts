@@ -56,6 +56,25 @@ test('as conferências valem igual na cena sem tela',()=>{
   assert.notEqual(byId['mira-andou'].ok,null,'a conferência foi medida, não ficou em branco');
 });
 
+test('clima e estação pedidos valem na cena sem tela',()=>{
+  const w=workspace();
+  w.project.settings={...(w.project.settings??{}),calendar:{months:['Jan','Fev','Mar','Abr'],daysPerMonth:10,
+    seasons:[{id:'verao',name:'Verão',from:1},{id:'inverno',name:'Inverno',from:3}]}};
+  const raw={...scene(w),env:{hour:17.5,climate:{sky:'rain',season:'inverno',moon:true}}};
+  const spec=parseTestScene(raw),built=buildTestScene(w,raw);
+  const run=runTestSceneHeadless(built.workspace as never,spec,{seed:7,steps:20});
+  assert.equal(run.sky,'rain','o céu pedido é o que o jogo mostra');
+  assert.equal(run.season,'inverno','a estação pedida vale no jogo');
+  const checks=evaluateChecks([{id:'chuva',type:'weather',is:'rain'},{id:'inverno',type:'season',is:'inverno'}],
+    headlessFacts(run,spec));
+  assert.deepEqual(checks.map(c=>c.ok),[true,true]);
+  /* Sem o pedido, o céu é o do jogo (aqui sem regras de clima: limpo) e a estação vem do calendário. */
+  const semClima={...scene(w),env:{hour:17.5}};
+  const outro=runTestSceneHeadless(buildTestScene(w,semClima).workspace as never,parseTestScene(semClima),{seed:7,steps:20});
+  assert.equal(outro.sky,'clear');
+  assert.equal(outro.season,'verao','o dia 1 cai no verão do calendário do teste');
+});
+
 test('cena sem ninguém é recusada com o motivo do jogo, em vez de estourar',()=>{
   const w=workspace();
   const raw={...scene(w),people:[],checks:[]};

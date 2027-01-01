@@ -1380,10 +1380,10 @@ async function sceneRunHeadless(workspace:SceneWorkspaceFull,raw:Record<string,u
   const failed=checks.some(c=>c.ok===false);
   const after=st.shotHash(readFileSync(abs,'utf8'));
   const data={ok:true,action:'scene.run',mode:'sem-tela',sceneId:spec.id,seed,steps:run.steps,
-    report:built.report,day:run.day,hour:run.hour,weather:run.weather,people:run.people,state:run.state,
+    report:built.report,day:run.day,hour:run.hour,weather:run.weather,sky:run.sky,season:run.season,people:run.people,state:run.state,
     checks,checksPassed:checks.every(c=>c.ok===true),notes:run.notes,sourceUntouched:after===before};
   const text=[sceneText(`Cena ${spec.id} rodou sem tela (semente ${seed}, ${run.steps} turno(s))`,built.report,before,after===before),
-    `  hora ${run.hour.toFixed(2)} · dia ${run.day} · clima ${run.weather??'?'}`,
+    `  hora ${run.hour.toFixed(2)} · dia ${run.day} · clima ${run.sky??run.weather??'?'}${run.season?` · estação ${run.season}`:''}`,
     ...run.people.map(x=>`  ${x.id}: (${x.x},${x.y})${x.doing?` — ${x.doing}`:''}`),
     ...bagLines(run.state),
     ...run.notes.map(n=>'  nota: '+n),
@@ -1407,7 +1407,7 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
   if(started.exit!==0||!sessionId)
     return {exit:started.exit||EXIT.START_FAILED,data:{ok:false,action:'scene.run',sceneId:built.report.id,stage:'agent.start',detail:started.data},
       text:`A cena montou, mas a sessão não abriu:\n${started.text}`};
-  const stops:{name:string;hour:number|null;reachedHour:number|null;shot:string|null}[]=[];
+  const stops:{name:string;hour:number|null;reachedHour:number|null;shot:string|null;select:string|null}[]=[];
   let inspect:unknown=null,stepsUsed=0,now:number|null=null,perTick:number|null=null;
   const hourOf=async():Promise<number|null>=>{
     for(let tries=0;tries<4;tries++){
@@ -1424,7 +1424,8 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
     await step(['agent','step',String(ticks),'--id',sessionId]);
     stepsUsed+=ticks;
   };
-  let enteredFromTitle=false,dismissedPopup=false,importedSave:string|null=null,saveError:string|null=null;
+  let enteredFromTitle=false,dismissedPopup=false,importedSave:string|null=null,saveError:string|null=null,climateError:string|null=null;
+  const preNotes:string[]=[];
   try{
     await step(['agent','wait','--for','playing','--id',sessionId,'--timeout','120000']);
     /* Muitos jogos abrem na tela de título: a cena entra pelo mesmo caminho de um jogador,
@@ -1464,6 +1465,12 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
       if(r.exit===0)importedSave=saveFile;
       else saveError=(r.text||'').split('\n').find(x=>x.trim())||'a partida de teste não entrou';
     }
+    /* Clima e estação pedidos pela cena: o jogo aplica pelos mesmos ajustes do painel DEV. */
+    const climate=(raw as {env?:{climate?:Record<string,unknown>}}).env?.climate;
+    if(climate&&Object.keys(climate).length){
+      const r=await step(['agent','dev','overrides','--arg',JSON.stringify(climate),'--id',sessionId]);
+      if(r.exit!==0)climateError=(r.text||'').split('\n').find(x=>x.trim())||'o clima pedido não entrou';
+    }
     const budget=intOpt(p,'steps',0,LIMITS.stepTicks.max*20,spec.sim?.steps??0);
     const chunk=Math.min(10,Math.max(1,budget||10));
     const h0=await hourOf();
@@ -1481,6 +1488,13 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
         await advance(budget?Math.min(ticks,Math.max(0,budget-stepsUsed)):ticks);
         reached=await hourOf();
       }
+      /* A foto de uma parada pode pedir a câmera e a seleção numa pessoa (só com tela). */
+      let selected:boolean|null=null;
+      if(stop.select){
+        const cam=await step(['agent','dev','camera','--arg',stop.select,'--id',sessionId]);
+        selected=cam.exit===0;
+        if(!selected)preNotes.push(`a câmera não foi para "${stop.select}" na parada "${stop.name}": ${(cam.text||'').split('\n')[0]||'motivo não dito'}`);
+      }
       let shot:string|null=null;
       if(stop.shot){
         mkdirSync(shotsDir,{recursive:true});
@@ -1488,7 +1502,7 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
         const r=await step(['agent','screenshot','--out',file,'--id',sessionId]);
         shot=r.exit===0?file:null;
       }
-      stops.push({name:stop.name,hour:stop.hour??null,reachedHour:reached,shot});
+      stops.push({name:stop.name,hour:stop.hour??null,reachedHour:reached,shot,select:stop.select??null});
       now=reached;
     }
     if(budget>stepsUsed&&!(spec.stops??[]).some(s=>s.hour!==undefined))await advance(budget-stepsUsed);
@@ -1500,34 +1514,43 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
   const discarded=keep?false:st.discardScene(ROOT,built.report.id).removed;
   const after=st.shotHash(readFileSync(abs,'utf8'));
   const stalled=stops.some(s=>s.hour!==null&&s.reachedHour!==null&&Math.abs((s.reachedHour-s.hour+24)%24)>0.05);
-  const notes:string[]=stalled?['a hora não andou ao passo que a cena rodou: no modo de teste o relógio não anda sozinho — para outra hora, rode com --hour <hora> (a cena é montada já naquela hora)']:[];
+  const notes:string[]=[
+    ...preNotes,
+    ...(stalled?['a hora não andou ao passo que a cena rodou: no modo de teste o relógio não anda sozinho — para outra hora, rode com --hour <hora> (a cena é montada já naquela hora)']:[]),
+    ...(climateError?[`o clima pedido não entrou: ${climateError}`]:[])
+  ];
   /* As conferências leem o que a inspeção viu no fim (pessoas, hora, clima, tela) — sem inventar. */
   const sec=(id:string)=>{
     const list=(inspect as {sections?:{id:string;data?:unknown}[]}|null)?.sections??[];
     return list.find(x=>x.id===id)?.data as Record<string,unknown>|undefined;
   };
-  const world=sec('world'),climate=sec('climate'),view=sec('view'),inv=sec('inventory');
+  const world=sec('world'),cl=sec('climate'),view=sec('view'),inv=sec('inventory');
   const num=(v:unknown)=>typeof v==='number'?v:null;
   const bag=(inv?.store as {inventory?:Record<string,number>}|null|undefined)?.inventory??null;
+  const sky=typeof cl?.weather==='string'?(cl.weather==='clear'&&cl.cloudy===true?'cloudy':cl.weather):null;
+  const season=typeof cl?.season==='string'?cl.season:null;
   const checks=evaluateChecks(spec.checks??[],{
     start:Object.fromEntries((spec.people??[]).map(x=>[x.id,{x:x.x,y:x.y}])),
-    hour:num(world?.hour)??num(climate?.hour),
-    weather:typeof climate?.weather==='string'?climate.weather:null,
+    hour:num(world?.hour)??num(cl?.hour),
+    weather:typeof cl?.weather==='string'?cl.weather:null,
+    sky,season,
     atTitle:typeof view?.titleScreen==='boolean'?view.titleScreen:null,
+    selected:typeof view?.selected==='string'?view.selected:null,
     people:(world?.people as {id:string;x:number;y:number;doing?:string|null}[]|undefined)??[],
     bag
   });
   const failed=checks.some(c=>c.ok===false);
   const data={ok:true,action:'scene.run',project:built.report.id,sceneId:built.report.id,seed,built:built.rel,bytes:built.bytes,
     report:built.report,steps:stepsUsed,stops,inspect,enteredFromTitle,dismissedPopup,saved:keep?built.dir:null,discarded,
-    importedSave,saveError,bag,
+    importedSave,saveError,bag,sky,season,
     sourceUntouched:after===before,checks,checksPassed:checks.every(c=>c.ok===true),notes};
   return {exit:failed?EXIT.SCENE_CHECK_FAILED:0,
     data,text:sceneText(`Cena ${built.report.id} rodou com a semente ${seed}`,built.report,before,after===before)
     +`\nTurnos: ${stepsUsed}${enteredFromTitle?' · entrou pelo botão de novo jogo da tela de título':''}${dismissedPopup?' · fechou o aviso que cobria a cena':''}`
     +(built.save?`\nPartida de teste: ${importedSave?'importada no jogo':saveError?`NÃO entrou — ${saveError}`:'pedida'}`:'')
+    +(cl?`\nClima: ${sky??'?'}${season?` · estação ${season}`:''}`:'')
     +bagLines({inventory:inv}).map(l=>'\n'+l).join('')
-    +stops.map(s=>`\n  ${s.name}: hora ${s.reachedHour===null?'?':s.reachedHour.toFixed(2)}${s.hour!==null?` (alvo ${s.hour})`:''}${s.shot?` · foto ${s.shot}`:''}`).join('')
+    +stops.map(s=>`\n  ${s.name}: hora ${s.reachedHour===null?'?':s.reachedHour.toFixed(2)}${s.hour!==null?` (alvo ${s.hour})`:''}${s.select?` · câmera em ${s.select}`:''}${s.shot?` · foto ${s.shot}`:''}`).join('')
     +(checks.length?`\n  conferências:\n${checksText(checks).join('\n')}`:'')
     +notes.map(n=>'\n  nota: '+n).join('')
     +(keep?`\nCena guardada em ${built.dir} (apague com: freedom scene discard ${built.report.id})`:'\nCena descartada.')};

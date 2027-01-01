@@ -1880,7 +1880,10 @@ export class Game{
   /** Today on the project's calendar, if it has one. */
   get date():GameDate|undefined{const c=this.project.settings?.calendar;return c&&dateOf(c,this.day);}
   /** Season id of a given day, for the seasonal weather hook; undefined without a calendar or seasons. */
-  private seasonOf(day:number){const c=this.project.settings?.calendar;return c?dateOf(c,day).season?.id:undefined;}
+  private seasonOf(day:number){
+    const over=this.devOverrides.season;if(over)return over;
+    const c=this.project.settings?.calendar;return c?dateOf(c,day).season?.id:undefined;
+  }
   /** It is dark and everyone who keeps hours is in bed: nothing is lost by hurrying the clock. */
   get nightSkippable():boolean{
     if(!this.daily||!this.dark(this.hour))return false;
@@ -4052,7 +4055,7 @@ export class Game{
       progression:{milestones:this.milestoneView()??null,firstSteps:structuredClone(this.firstSteps),progress:structuredClone(this.progress),collection:Object.keys(this.collection).length,metrics:this.progressionMetrics()},
       crops:this.planted.filter(p=>p.mapId===this.mapId).map(p=>({id:p.id,item:p.item,x:p.x,y:p.y,stage:p.stage??null,remaining:p.remaining??null})),
       animals:this.farmAnimals().map(a=>({id:a.id,species:a.species,x:+a.x.toFixed(2),y:+a.y.toFixed(2),home:a.home})),
-      climate:{day:this.day,hour:+this.hour.toFixed(2),weather:this.weather,cloudy:this.cloudy,heatwave:this.heatwave,fullMoon:this.fullMoon,tide:this.tide,stormComing:this.stormComing},
+      climate:{day:this.day,hour:+this.hour.toFixed(2),weather:this.weather,cloudy:this.cloudy,season:this.seasonOf(this.day)??null,heatwave:this.heatwave,fullMoon:this.fullMoon,tide:this.tide,stormComing:this.stormComing},
       routines:people.map(p=>({id:p.id,activity:p.activity,night:this.nightOf(p.id)??null})),
     };
   }

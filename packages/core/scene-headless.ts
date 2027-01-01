@@ -13,6 +13,10 @@ import type {GameSave} from './game.ts';
 export type HeadlessSceneRun={
   steps:number;seed:number;
   hour:number;day:number;weather:string|null;
+  /** O céu como se vê (o clima, ou "cloudy" quando está nublado e sem chuva). */
+  sky:string|null;
+  /** A estação do ano em vigor (`null` quando o jogo não tem calendário). */
+  season:string|null;
   /** Sem tela não existe tela de título para sair: a cena já começa no jogo. */
   atTitle:false;
   people:{id:string;x:number;y:number;doing:string|null}[];
@@ -28,6 +32,17 @@ export function runTestSceneHeadless(workspace:{project:Project;rules?:Rules},sp
   const seed=opts.seed??spec.sim?.seed??1;
   const steps=opts.steps??spec.sim?.steps??0;
   const game=new Game(workspace.project,workspace.rules,opts.save,seededRandom(seed));
+  /* O clima e a estação que a cena pede entram pelos ajustes do próprio jogo, antes de andar. */
+  const climate=spec.env?.climate;
+  if(climate){
+    const patch:Record<string,unknown>={};
+    if(climate.sky)patch.sky=climate.sky;
+    if(climate.season)patch.season=climate.season;
+    if(climate.heat!==undefined)patch.heat=climate.heat;
+    if(climate.moon!==undefined)patch.moon=climate.moon;
+    if(climate.tide!==undefined)patch.tide=climate.tide;
+    if(Object.keys(patch).length)game.devSetOverrides(patch as never,null);
+  }
   for(let i=0;i<steps;i++)game.tick();
   const state=game.inspectState();
   const people=game.characters().map(c=>({id:c.id,x:+(c.x??0).toFixed(2),y:+(c.y??0).toFixed(2),doing:game.activityOf(c.id)??null}));
@@ -35,6 +50,8 @@ export function runTestSceneHeadless(workspace:{project:Project;rules?:Rules},sp
   if(!steps)notes.push('a cena foi medida como abriu: o descritor não pedia turnos (sim.steps)');
   return {
     steps,seed,hour:+game.hour.toFixed(2),day:game.day,weather:game.weather??null,atTitle:false,people,
+    sky:game.weather==='clear'&&game.cloudy?'cloudy':game.weather??null,
+    season:state.climate.season,
     state:{inventory:state.inventory,tasks:state.tasks,construction:state.construction,crops:state.crops,animals:state.animals,progression:state.progression},
     notes
   };
@@ -45,7 +62,7 @@ export function runTestSceneHeadless(workspace:{project:Project;rules?:Rules},sp
 export function headlessFacts(run:HeadlessSceneRun,spec:TestScene):CheckFacts{
   return {
     start:Object.fromEntries((spec.people??[]).map(p=>[p.id,{x:p.x,y:p.y}])),
-    hour:run.hour,weather:run.weather,atTitle:run.atTitle,people:run.people,
+    hour:run.hour,weather:run.weather,sky:run.sky,season:run.season,atTitle:run.atTitle,people:run.people,
     bag:run.state.inventory.store?.inventory??null
   };
 }
