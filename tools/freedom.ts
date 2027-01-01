@@ -159,7 +159,7 @@ Códigos de saída: 0 ok, 2 uso errado, 3 projeto, 4 sem Chromium, 5 sem sessão
   passou da tolerância visual, 15 o arquivo de sessão não combina com o daemon (token).
 `;
 
-const FLAG_KEYS=['project','progression','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','entity','steps','seed','record','name','dir','tolerance','threshold','seconds','tokens','chars','category','milestone','trait','requires','set','where','files','expect-hash','ops','repeat','scene','shots','hour'];
+const FLAG_KEYS=['project','progression','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','entity','steps','seed','record','name','dir','tolerance','threshold','seconds','tokens','chars','category','milestone','trait','requires','set','where','files','expect-hash','ops','repeat','scene','shots','hour','enter'];
 const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch','deterministic','down','up','update','full','dry-run','apply','keep'];
 
 export type Parsed={words:string[];flags:Set<string>;values:Map<string,string>};
@@ -1199,18 +1199,51 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
   const stops:{name:string;hour:number|null;reachedHour:number|null;shot:string|null}[]=[];
   let inspect:unknown=null,stepsUsed=0,now:number|null=null,perTick:number|null=null;
   const hourOf=async():Promise<number|null>=>{
-    const r=await step(['agent','inspect','--section','world','--id',sessionId]);
-    const secs=(r.data as {inspection?:{sections?:{id:string;data?:{hour?:number}}[]}}|undefined)?.inspection?.sections??[];
-    const h=secs.find(s=>s.id==='world')?.data?.hour;
-    return typeof h==='number'?h:null;
+    for(let tries=0;tries<4;tries++){
+      const r=await step(['agent','inspect','--section','world','--id',sessionId]);
+      const secs=(r.data as {inspection?:{sections?:{id:string;data?:{hour?:number}}[]}}|undefined)?.inspection?.sections??[];
+      const h=secs.find(s=>s.id==='world')?.data?.hour;
+      if(typeof h==='number')return h;
+      await sleep(600);
+    }
+    return null;
   };
   const advance=async(ticks:number)=>{
     if(ticks<=0)return;
     await step(['agent','step',String(ticks),'--id',sessionId]);
     stepsUsed+=ticks;
   };
+  let enteredFromTitle=false,dismissedPopup=false;
   try{
     await step(['agent','wait','--for','playing','--id',sessionId,'--timeout','120000']);
+    /* Muitos jogos abrem na tela de título: a cena entra pelo mesmo caminho de um jogador,
+       clicando nos rótulos de "novo jogo" (--enter "Novo jogo,Começar" troca os rótulos). */
+    const atTitle=async()=>{
+      const r=await step(['agent','inspect','--id',sessionId]);
+      return !!(r.data as {page?:{titleScreen?:boolean}}|undefined)?.page?.titleScreen;
+    };
+    if(await atTitle()){
+      const labels=(p.values.get('enter')??'Novo jogo,Começar').split(',').map(x=>x.trim()).filter(Boolean);
+      for(let i=0;i<labels.length;i++){
+        if(i>0)await step(['agent','wait','--for','text:'+labels[i],'--id',sessionId,'--timeout','20000']);
+        await step(['agent','click','--text',labels[i],'--id',sessionId]);
+      }
+      await step(['agent','wait','--for','playing','--id',sessionId,'--timeout','120000']);
+      enteredFromTitle=!(await atTitle());
+    }
+    /* Popup de aviso do próprio kit (a descoberta do primeiro morador, por exemplo) cobre a
+       cena: fecha antes de fotografar, como um jogador faria, e diz que fez isso. */
+    for(let tries=0;tries<3;tries++){
+      const r=await step(['agent','inspect','--section','ui','--limit','30','--id',sessionId]);
+      const secs=(r.data as {inspection?:{sections?:{id:string;data?:{buttons?:{cls?:string|null;text?:string;label?:string}[]}}[]}}|undefined)?.inspection?.sections??[];
+      const b=(secs.find(s=>s.id==='ui')?.data?.buttons??[])
+        .find(x=>String(x.cls??'').includes('gh-discovery')&&(x.label||x.text));
+      const label=b?.label||b?.text;
+      if(!label)break;
+      const c=await step(['agent','click','--text',label,'--id',sessionId]);
+      if(c.exit!==0)break;
+      dismissedPopup=true;
+    }
     const budget=intOpt(p,'steps',0,LIMITS.stepTicks.max*20,spec.sim?.steps??0);
     const chunk=Math.min(10,Math.max(1,budget||10));
     const h0=await hourOf();
@@ -1249,9 +1282,9 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
   const stalled=stops.some(s=>s.hour!==null&&s.reachedHour!==null&&Math.abs((s.reachedHour-s.hour+24)%24)>0.05);
   const notes:string[]=stalled?['a hora não andou ao passo que a cena rodou: no modo de teste o relógio não anda sozinho — para outra hora, rode com --hour <hora> (a cena é montada já naquela hora)']:[];
   const data={ok:true,action:'scene.run',project:built.report.id,sceneId:built.report.id,seed,built:built.rel,bytes:built.bytes,
-    report:built.report,steps:stepsUsed,stops,inspect,saved:keep?built.dir:null,discarded,sourceUntouched:after===before,notes};
+    report:built.report,steps:stepsUsed,stops,inspect,enteredFromTitle,dismissedPopup,saved:keep?built.dir:null,discarded,sourceUntouched:after===before,notes};
   return {exit:0,data,text:sceneText(`Cena ${built.report.id} rodou com a semente ${seed}`,built.report,before,after===before)
-    +`\nTurnos: ${stepsUsed}`
+    +`\nTurnos: ${stepsUsed}${enteredFromTitle?' · entrou pelo botão de novo jogo da tela de título':''}${dismissedPopup?' · fechou o aviso que cobria a cena':''}`
     +stops.map(s=>`\n  ${s.name}: hora ${s.reachedHour===null?'?':s.reachedHour.toFixed(2)}${s.hour!==null?` (alvo ${s.hour})`:''}${s.shot?` · foto ${s.shot}`:''}`).join('')
     +notes.map(n=>'\n  nota: '+n).join('')
     +(keep?`\nCena guardada em ${built.dir} (apague com: freedom scene discard ${built.report.id})`:'\nCena descartada.')};

@@ -39,7 +39,7 @@ test('ui: botão só de ícone entra na lista pelo nome acessível (label)',()=>
      enxerga "Construir", "Moradores (N)" nem "Loja (L)" (achado na ilha, fase 5). */
   const view=readFileSync('packages/studio/sim-view.ts','utf8');
   assert.ok(view.includes("b.getAttribute('aria-label')"),'a seção ui lê o aria-label do botão');
-  assert.ok(view.includes("filter(b=>b.text||b.testid||b.label||b.getAttribute('role')==='button')"),
+  assert.ok(view.includes("filter(b=>b.text||b.testid||b.label||b.role==='button')"),
     'botão sem texto entra pelo label — ou pelo papel de botão, quando só tem imagem (o rosto do morador)');
 });
 

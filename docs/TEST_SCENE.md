@@ -38,6 +38,11 @@ npm run freedom -- scene discard <id>
 
 Para guardar as fotos fora da pasta da cena: `scene run … --shots saida/cenas`.
 
+Quando o jogo abre na **tela de título**, o `scene run` entra pelo mesmo caminho de um jogador:
+clica nos rótulos de novo jogo e começa (`--enter "Novo jogo,Começar"` troca os rótulos). Se um
+aviso do kit cobrir a cena (o popup de descoberta, por exemplo), ele é fechado antes da foto — e
+as duas coisas saem ditas no relatório (`enteredFromTitle`, `dismissedPopup`).
+
 ## O descritor (schemaVersion 1)
 
 ```json
@@ -120,6 +125,10 @@ origem. A cena é marcada com `settings.testScene`, e por isso o perfil de progr
   "passou/falhou" por regra fica para a próxima rodada.
 - **Sem renderização** (teste só lógico, sem tela) ainda é o `tools/simulate.ts` +
   `tools/stress-sim.ts` do núcleo, não a cena: a cena sempre abre o runtime Phaser.
+- **Hora dentro da mesma abertura:** no modo de teste o relógio anda muito devagar com `agent
+  step` (medido no projeto da ilha: cerca de 0,2 h de jogo em 40 turnos), então o alvo de hora de uma
+  parada quase nunca é alcançado no orçamento de turnos — o relatório avisa
+  (`a hora não andou ao passo que a cena rodou`) e a hora certa se consegue com `--hour`.
 - **Multi-mapa (P138)**: a cena é o lugar natural para evoluir um mapa inativo e voltar, mas a
   simulação de mapas inativos (relógio autoritativo, catch-up, viagem) ainda não existe.
 
