@@ -21,7 +21,7 @@ Sem API paga para operação determinística, sem dependência nova, sem editor 
 
 | Fase | Estado | Evidência/limite |
 |---|---|---|
-| 0 Medição | feita nesta máquina | `benchmark [--project <arquivo>] [--repeat N] --json` mede as tarefas de referência (contexto, busca/leitura de código, validação, consulta, edições dry-run de entidade/lote/perfil) com mediana de ms, bytes e tokens estimados caracteres/4, não fatura de LLM; tarefa sem dado no projeto volta pulada com o motivo |
+| 0 Medição | feita nesta máquina | `benchmark [--project <arquivo>] [--repeat N] [--out <pasta\|arquivo.json>] --json` mede as tarefas de referência (contexto, busca/leitura de código, validação, consulta, edições dry-run de entidade/lote/perfil) com mediana de ms, bytes e tokens estimados caracteres/4, não fatura de LLM; tarefa sem dado no projeto volta pulada com o motivo |
 | 1 Agent/doctor | estabilizado | navegador sistema/PATH/Playwright, soluções no doctor, sessão morta limpa no status |
 | 2 Contexto | feito | índice incremental por hash em `.local/`, sinônimos PT/EN, limite e orçamento de tokens |
 | 3 Código cirúrgico | feito | find/read/references/impact/outline com arquivo e linhas; referências sintáticas/textuais |
@@ -57,13 +57,16 @@ não resultado, até repetir as tarefas com o mesmo modelo antes/depois.
 
 ## Próxima ação
 
-Rodar no PC do criador, depois do pull, nesta ordem e guardar a saída JSON de cada um em arquivo
-com a data no nome, sem sobrescrever medição anterior (o `benchmark` ainda não tem `--out`):
+Rodar no PC do criador, depois do pull, nesta ordem. `--out medicoes` salva cada medição
+na pasta `medicoes/` com data-hora no nome (`doctor-<data-hora>.json`,
+`benchmark-<data-hora>.json`), sem sobrescrever medição anterior; a resposta traz `savedTo`.
+Com `--out <arquivo.json>` o nome é exato e, se já existir, o comando recusa antes de medir.
 
-1. `node tools/freedom.ts doctor --project Projects/<id>/<jogo>.freedom.json --json`
-2. `node tools/freedom.ts benchmark --project Projects/<id>/<jogo>.freedom.json --repeat 5 --json`
-   (só leitura e dry-run: nada grava no projeto nem no perfil; as tarefas de edição medem
-   no item/perfil reais do jogo e voltam puladas com motivo se não houver dado)
+1. `node tools/freedom.ts doctor --project Projects/<id>/<jogo>.freedom.json --out medicoes --json`
+2. `node tools/freedom.ts benchmark --project Projects/<id>/<jogo>.freedom.json --repeat 5 --out medicoes --json`
+   (só leitura e dry-run no projeto/perfil: o único arquivo gravado é a medição do `--out`;
+   as tarefas de edição medem no item/perfil reais do jogo e voltam puladas com motivo se
+   não houver dado)
 3. Uma sessão agent curta (`agent start`, `agent inspect --entity <id real>`, `agent stop`)
    conferindo que fecha sem processo sobrando no Windows.
 

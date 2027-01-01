@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,readdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -48,8 +48,13 @@ test('query omite base64 e listas grandes; edit dry-run/apply/undo valida e dete
   }finally{rmSync(root,{recursive:true,force:true});}
 });
 test('CLI expõe context/code/query/edit/test/benchmark no help',async()=>{
-  const help=await run(['--help','--json']);const data=help.data as {phases:{ready:string[]}};
+  const help=await run(['--help','--json']);const data=help.data as {phases:{ready:string[];done:number[];optional:number[];now?:number}};
   for(const cmd of ['context','code','query','edit','test','benchmark'])assert.ok(data.phases.ready.includes(cmd),cmd);
+  assert.deepEqual(data.phases.done,[0,1,2,3,4,5,6,7,8,9,10,12],'ajuda não diz mais fase 5: 0-10 e 12 feitas');
+  assert.deepEqual(data.phases.optional,[11]);assert.equal(data.phases.now,undefined);
+  const helpText=(await run(['--help'])).text;
+  assert.match(helpText,/benchmark \[--project <arquivo>\] \[--repeat N\] \[--out <pasta\|arquivo\.json>\]/);
+  assert.match(helpText,/TypeScript, permissão de gravar, sessões/,'doctor da ajuda lista o que o doctor confere');
 });
 test('edit batch: dry-run não grava, inválida não grava nenhuma, apply grava todas e um undo restaura tudo',()=>{
   const root=mkdtempSync(join(tmpdir(),'freedom-batch-'));
@@ -123,6 +128,35 @@ test('benchmark mede as tarefas de referência em dry-run, pula sem dado com mot
     // Repetição fora da faixa declarada é erro de uso, não grampeada.
     assert.equal((await run(['benchmark','--repeat','0','--json'])).exit,2);
     assert.equal((await run(['benchmark','--repeat','21','--json'])).exit,2);
+    // --out <pasta>: arquivo com data-hora no nome, conteúdo igual à resposta,
+    // segunda medição na mesma pasta não sobrescreve a primeira.
+    const outDir=join(root,'medicoes');
+    const saved=await run(['benchmark','--project',file,'--repeat','1','--out',outDir,'--json']);
+    assert.equal(saved.exit,0);
+    const savedData=saved.data as {savedTo:string;measuredAt:string};
+    assert.match(savedData.savedTo,/benchmark-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.json$/);
+    assert.deepEqual(JSON.parse(readFileSync(savedData.savedTo,'utf8')),savedData,'arquivo salvo é a medição devolvida');
+    const saved2=await run(['benchmark','--project',file,'--repeat','1','--out',outDir,'--json']);
+    assert.equal(saved2.exit,0);
+    assert.notEqual((saved2.data as {savedTo:string}).savedTo,savedData.savedTo);
+    assert.equal(readdirSync(outDir).filter(f=>f.startsWith('benchmark-')).length,2,'nenhuma medição sobrescrita');
+    assert.equal(readFileSync(file,'utf8'),baseBefore,'--out não grava no projeto');
+    assert.equal(readFileSync(profile,'utf8'),profileBefore,'--out não grava no perfil');
+    // --out <arquivo.json> ocupado: recusa nomeada antes de medir, conteúdo intacto.
+    const exact=join(root,'medicao.json');writeFileSync(exact,'anterior\n');
+    const refused=await run(['benchmark','--project',file,'--out',exact,'--json']);
+    assert.equal(refused.exit,2);assert.match(JSON.stringify(refused.data),/não será sobrescrito/);
+    assert.equal(readFileSync(exact,'utf8'),'anterior\n');
+    // Doctor usa o mesmo --out (par da medição no PC): pasta datada e exato novo.
+    const doc=await run(['doctor','--no-browser','--out',outDir,'--json']);
+    const docData=doc.data as {action:string;savedTo:string;measuredAt:string};
+    assert.equal(docData.action,'doctor');assert.ok(docData.measuredAt);
+    assert.match(docData.savedTo,/doctor-\d{4}-.*\.json$/);
+    assert.deepEqual(JSON.parse(readFileSync(docData.savedTo,'utf8')),docData);
+    const docExact=join(root,'doctor.json');
+    assert.ok((await run(['doctor','--no-browser','--out',docExact,'--json'])).data);
+    const docRefused=await run(['doctor','--no-browser','--out',docExact,'--json']);
+    assert.equal(docRefused.exit,2,'doctor também não sobrescreve medição anterior');
   }finally{rmSync(root,{recursive:true,force:true});}
 });
 test('edit progression: preço/custo/marco granulares, dry-run padrão, só o perfil grava, undo e recusas',async()=>{
