@@ -3,7 +3,7 @@ import {mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
-import {buildIndex,contextOf,editProject,findSymbols,loadProject,queryProject,readSymbol,references,sanitize,undoEdit} from '../tools/agent/knowledge.ts';
+import {buildIndex,contextOf,editBatch,editProject,findSymbols,loadProject,parseBatchOps,queryProject,readSymbol,references,sanitize,undoEdit} from '../tools/agent/knowledge.ts';
 import {run} from '../tools/freedom.ts';
 
 function fixture(){
@@ -50,4 +50,39 @@ test('query omite base64 e listas grandes; edit dry-run/apply/undo valida e dete
 test('CLI expõe context/code/query/edit/test/benchmark no help',async()=>{
   const help=await run(['--help','--json']);const data=help.data as {phases:{ready:string[]}};
   for(const cmd of ['context','code','query','edit','test','benchmark'])assert.ok(data.phases.ready.includes(cmd),cmd);
+});
+test('edit batch: dry-run não grava, inválida não grava nenhuma, apply grava todas e um undo restaura tudo',()=>{
+  const root=mkdtempSync(join(tmpdir(),'freedom-batch-'));
+  const file=join(root,'demo.freedom.json');
+  const demo=JSON.parse(readFileSync(new URL('../examples/demo/demo.freedom.json',import.meta.url),'utf8'));
+  demo.project.economy={currencies:[{id:'moeda',name:'Moeda',icon:'m',initial:0}],
+    items:[{id:'tenda',name:'Tenda',icon:'t',price:10,category:'other'},{id:'corda',name:'Corda',icon:'c',price:5,category:'other'}],
+    inventory:{slots:9,start:{}},warehouse:{slots:9,start:{}}};
+  writeFileSync(file,JSON.stringify(demo));
+  const read=()=>JSON.parse(readFileSync(file,'utf8'));
+  try{
+    const ops=parseBatchOps([{kind:'item',id:'tenda',set:{price:700}},{collection:'item',id:'corda',set:['price=50']},{kind:'map',id:'main',set:{tileSize:48}}]);
+    const dry=editBatch(file,ops);
+    assert.equal(dry.dryRun,true);assert.equal(dry.operations.length,3);
+    assert.equal(dry.operations[0].changes[0].before,10);assert.equal(dry.operations[0].changes[0].after,700);
+    assert.equal(read().project.economy.items[0].price,10,'dry-run do lote não grava');
+    assert.throws(()=>editBatch(file,parseBatchOps([{kind:'item',id:'tenda',set:{price:1}},{kind:'item',id:'fantasma',set:{price:2}}]),{apply:true}),
+      /operação 2 do lote.*não encontrado: fantasma/);
+    assert.equal(read().project.economy.items[0].price,10,'lote com uma inválida não grava nenhuma');
+    assert.throws(()=>editBatch(file,parseBatchOps([{kind:'item',id:'tenda',set:{price:1}},{kind:'item',id:'tenda',set:{price:2}}])),/repete o campo price/);
+    assert.throws(()=>editBatch(file,ops,{apply:true,expectHash:'velho'}),/mudou/);
+    assert.throws(()=>parseBatchOps([{kind:'item',id:'tenda',set:{}}]),/nenhum campo/);
+    assert.throws(()=>editBatch(file,Array.from({length:101},(_,i)=>({kind:'item',id:'tenda',assignments:[['campo'+i,1]] as [string,unknown][]}))),/teto de 100/);
+    const applied=editBatch(file,ops,{apply:true});
+    assert.equal(applied.dryRun,false);
+    assert.equal(read().project.economy.items[0].price,700);
+    assert.equal(read().project.economy.items[1].price,50);
+    assert.equal(read().project.scene.tileSize,48);
+    undoEdit(file);
+    assert.equal(read().project.economy.items[0].price,10,'um undo restaura o lote inteiro');
+    assert.equal(read().project.economy.items[1].price,5);
+    assert.equal(read().project.scene.tileSize,32);
+    assert.throws(()=>editProject(file,'skill','pesca',[['maxLevel',7]]),/coleção desconhecida: skill/,
+      'skill não é dado de projeto (catálogo em código): recusa nomeando as coleções, não "não encontrado"');
+  }finally{rmSync(root,{recursive:true,force:true});}
 });

@@ -15,6 +15,8 @@ export const LIMITS={
   stepTicks:{min:1,max:5000},
   perfSeconds:{min:0.5,max:30},
   inspectLimit:{min:1,max:200},
+  inspectEntity:{maxLength:128},
+  editBatchOps:{min:1,max:100},
   listLimit:{min:1,max:200},
   tokens:{min:1,max:1000000},
   chars:{min:1,max:1000000},
@@ -95,6 +97,16 @@ export function parseSections(value:unknown,label='--section'):Checked<string[]>
   const wrong=names.filter(n=>!/^[A-Za-z][A-Za-z0-9_-]*$/.test(n));
   if(wrong.length)return bad(`${label}: nome de seção mal formado: ${wrong.map(n=>JSON.stringify(n)).join(', ')}.`);
   return ok([...new Set(names)]);
+}
+
+/** Id de entidade do filtro de inspeção (`--entity`, distinto do `--id` de sessão):
+ *  texto não vazio até o teto declarado, sem caractere de controle. O casamento é
+ *  por id/item/name na página; aqui só o formato é conferido. */
+export function parseEntityId(value:unknown,label='--entity'):Checked<string>{
+  if(typeof value!=='string'||!value.trim()||value.trim().length>LIMITS.inspectEntity.maxLength
+    ||/[\u0000-\u001f\u007f]/.test(value))
+    return bad(`${label} pede um id de entidade de 1 a ${LIMITS.inspectEntity.maxLength} caracteres, sem controle (recebido: ${JSON.stringify(value)}).`);
+  return ok(value.trim());
 }
 
 type Body=Record<string,unknown>;
@@ -180,7 +192,7 @@ export function validateWaitBody(body:Body):Checked<{for:string;timeoutMs:number
 
 /** Parâmetros de GET /inspect: limit presente tem de ser inteiro na faixa (ausente =
  *  sem corte, que é o padrão interno); sections, nomes bem formados. */
-export function validateInspectParams(params:URLSearchParams):Checked<{sections?:string[];limit:number}>{
+export function validateInspectParams(params:URLSearchParams):Checked<{sections?:string[];limit:number;entity?:string}>{
   let sections:string[]|undefined;
   const rawSections=params.get('sections');
   if(rawSections!==null){
@@ -195,5 +207,12 @@ export function validateInspectParams(params:URLSearchParams):Checked<{sections?
     if(!parsed.ok)return parsed;
     limit=parsed.value;
   }
-  return ok({sections,limit});
+  let entity:string|undefined;
+  const rawEntity=params.get('entity');
+  if(rawEntity!==null){
+    const parsed=parseEntityId(rawEntity,'entity');
+    if(!parsed.ok)return parsed;
+    entity=parsed.value;
+  }
+  return ok({sections,limit,entity});
 }

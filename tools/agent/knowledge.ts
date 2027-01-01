@@ -8,6 +8,7 @@ import {validateWorkspace} from '../../packages/core/authoring.ts';
 import {validateProject,type Project} from '../../packages/core/model.ts';
 import {applyProgression,progressionProfileSchema} from '../../packages/core/progression-profile.ts';
 import {agentHome} from './session.ts';
+import {LIMITS} from './limits.ts';
 
 export type SymbolInfo={name:string;qualified:string;kind:string;line:number;endLine:number;signature:string;doc?:string;exported:boolean};
 export type FileInfo={path:string;hash:string;bytes:number;responsibility?:string;imports:{from:string;names:string[];line:number}[];exports:string[];symbols:SymbolInfo[];headings:{text:string;line:number}[];tests:{name:string;line:number}[];mentions:string[]};
@@ -209,7 +210,7 @@ export function collections(p:Project,raw:unknown){
     recipe:[...recipes,...interactions],recipes:[...recipes,...interactions],
     milestone:arr(isRecord(s.milestones)?s.milestones.list:[]),milestones:arr(isRecord(s.milestones)?s.milestones.list:[]),
     animal:arr(isRecord(s.farmAnimals)?s.farmAnimals.species:[]),animals:arr(isRecord(s.farmAnimals)?s.farmAnimals.species:[]),
-    dialogue:arr(d.talks),dialogues:arr(d.talks),skill:arr(s.abilities),skills:arr(s.abilities),
+    dialogue:arr(d.talks),dialogues:arr(d.talks),
     map:[p.scene as unknown as AnyRecord,...arr(p.maps)],maps:[p.scene as unknown as AnyRecord,...arr(p.maps)],
     offer:arr(isRecord(e.shop)?e.shop.offers:[]),offers:arr(isRecord(e.shop)?e.shop.offers:[]),
   } as Record<string,AnyRecord[]>;
@@ -276,20 +277,72 @@ function referencesTo(raw:unknown,id:string,limit=30){
     else if(isRecord(v))for(const [k,x] of Object.entries(v))walk(x,path?`${path}.${k}`:k);
   };walk(raw,'');return out;
 }
-export function editProject(file:string,kind:string,id:string,assignments:[string,unknown][],options:{apply?:boolean;progressionFile?:string;expectHash?:string}={}){
+export type EditOperation={kind:string;id:string;assignments:[string,unknown][]};
+export type EditOptions={apply?:boolean;progressionFile?:string;expectHash?:string};
+
+/** Lê as operações de um lote (`edit batch --ops <arquivo.json>`): lista de
+ *  `{kind|collection, id, set}` ou `{operations:[...]}`; `set` é objeto
+ *  campo→valor, lista de "campo=valor" ou lista de pares [campo,valor]. */
+export function parseBatchOps(raw:unknown):EditOperation[]{
+  const list=Array.isArray(raw)?raw:isRecord(raw)&&Array.isArray(raw.operations)?raw.operations:null;
+  if(!list)throw Error('Lote pede uma lista de operações ou {operations:[...]}.');
+  return list.map((op,i)=>{
+    const where=`operação ${i+1} do lote`;
+    if(!isRecord(op))throw Error(`${where}: pede {kind, id, set}.`);
+    const kind=op.kind??op.collection,id=op.id,set=op.set??op.assignments;
+    if(typeof kind!=='string'||!kind.trim())throw Error(`${where}: falta a coleção (kind).`);
+    if(typeof id!=='string'||!id.trim())throw Error(`${where} (${kind}): falta o id.`);
+    let assignments:[string,unknown][];
+    if(isRecord(set))assignments=Object.entries(set);
+    else if(Array.isArray(set)&&set.every(x=>typeof x==='string'))
+      assignments=(set as string[]).flatMap(x=>parseAssignments(x));
+    else if(Array.isArray(set)&&set.every(x=>Array.isArray(x)&&x.length===2&&typeof x[0]==='string'))
+      assignments=set as [string,unknown][];
+    else throw Error(`${where} (${kind} ${id}): set pede objeto campo→valor ou lista de "campo=valor".`);
+    if(!assignments.length)throw Error(`${where} (${kind} ${id}): nenhum campo para alterar.`);
+    for(const [path] of assignments)if(!path.trim())throw Error(`${where} (${kind} ${id}): campo vazio.`);
+    return {kind:kind.trim(),id:id.trim(),assignments};
+  });
+}
+
+/** Edição em lote multi-entidade, tudo ou nada: todas as operações caem sobre UM
+ *  clone do projeto, validando schema/referências antes de qualquer gravação;
+ *  operação inválida (coleção/id inexistente, campo repetido na mesma entidade,
+ *  valor da progressão) recusa o lote inteiro nomeando qual falhou, sem gravar
+ *  nada. Dry-run é o padrão; `--apply` grava uma vez só, atômico, com hash de
+ *  concorrência e UM undo que restaura o lote inteiro. Teto de operações em
+ *  limits.ts (`editBatchOps`), recusado em vez de cortado em silêncio. */
+export function editBatch(file:string,ops:EditOperation[],options:EditOptions={}){
+  if(!ops.length)throw Error('Lote vazio: nenhuma operação para editar.');
+  if(ops.length>LIMITS.editBatchOps.max)
+    throw Error(`Lote com ${ops.length} operações passa do teto de ${LIMITS.editBatchOps.max} (limits.ts); divida em lotes menores.`);
+  const seen=new Set<string>();
+  for(const op of ops)for(const [path] of op.assignments){
+    const key=`${op.kind}\0${op.id}\0${path}`;
+    if(seen.has(key))throw Error(`Lote repete o campo ${path} de ${op.kind} ${op.id}; uma escrita por campo.`);
+    seen.add(key);
+  }
   const loaded=loadProject(file,options.progressionFile);
   if(options.expectHash&&options.expectHash!==loaded.hash)throw Error(`Arquivo mudou desde a leitura (hash ${loaded.hash}); releia antes de editar.`);
-  const origin=originOf(loaded,kind,id);
-  if(loaded.progressionFile&&origin.startsWith(loaded.progressionFile)&&assignments.some(([p])=>/^(price|cost|hours|builders|minBuilders|count)/.test(p)))
-    throw Error(`Valor efetivo vem de ${origin}; edite o perfil de progressão, não a base.`);
-  const next=structuredClone(loaded.raw);const rows=rawCollection(next,kind);
-  const row=rows.find(r=>String(r.id||r.item)===id);if(!row)throw Error(`${kind} não encontrado: ${id}`);
-  const changes=assignments.map(([path,value])=>({path,before:sanitize(structuredClone(path.split('.').reduce<unknown>((v,k)=>isRecord(v)?v[k]:Array.isArray(v)?v[Number(k)]:undefined,row))),after:sanitize(value),_set:setPath(row,path,value)}))
-    .map(({_set,...c})=>c);
+  const known=new Set(Object.keys(collections(loaded.project,loaded.raw)));
+  const next=structuredClone(loaded.raw);
+  const operations=ops.map((op,i)=>{
+    const where=ops.length>1?`operação ${i+1} do lote (${op.kind} ${op.id}): `:'';
+    if(!known.has(op.kind))throw Error(`${where}coleção desconhecida: ${op.kind}. Use ${[...known].join(', ')}`);
+    const origin=originOf(loaded,op.kind,op.id);
+    if(loaded.progressionFile&&origin.startsWith(loaded.progressionFile)&&op.assignments.some(([p])=>/^(price|cost|hours|builders|minBuilders|count)/.test(p)))
+      throw Error(`${where}valor efetivo vem de ${origin}; edite o perfil de progressão, não a base.`);
+    const row=rawCollection(next,op.kind).find(r=>String(r.id||r.item)===op.id);
+    if(!row)throw Error(`${where}${op.kind} não encontrado: ${op.id}`);
+    const changes=op.assignments.map(([path,value])=>({path,
+      before:sanitize(structuredClone(path.split('.').reduce<unknown>((v,k)=>isRecord(v)?v[k]:Array.isArray(v)?v[Number(k)]:undefined,row))),
+      after:sanitize(value),_set:setPath(row,path,value)})).map(({_set,...c})=>c);
+    return {kind:op.kind,id:op.id,origin,changes,references:[] as string[]};
+  });
   if(isRecord(next)&&'project'in next)validateWorkspace(next);else validateProject(next);
-  const refs=referencesTo(next,id);
-  const result={ok:true,action:'edit',dryRun:!options.apply,file:loaded.file,kind,id,origin,hashBefore:loaded.hash,changes,references:refs,
-    validation:'ok',recommendedTests:['tests/freedom-cli.test.ts','tests/authoring.test.ts']};
+  for(const op of operations)op.references=referencesTo(next,op.id);
+  const result={ok:true,action:'edit.batch',dryRun:!options.apply,file:loaded.file,hashBefore:loaded.hash,
+    operations,validation:'ok',recommendedTests:['tests/freedom-cli.test.ts','tests/authoring.test.ts']};
   if(!options.apply)return result;
   const current=readFileSync(loaded.file,'utf8');if(sha(current)!==loaded.hash)throw Error('Arquivo mudou durante a validação; nada foi gravado.');
   const undoDir=join(agentHome(),'undo');mkdirSync(undoDir,{recursive:true});
@@ -298,6 +351,15 @@ export function editProject(file:string,kind:string,id:string,assignments:[strin
   writeFileSync(undoFile,JSON.stringify({file:loaded.file,beforeHash:loaded.hash,afterHash:sha(nextText),content:current,at:new Date().toISOString()}),'utf8');
   const tmp=`${loaded.file}.tmp-${process.pid}`;writeFileSync(tmp,nextText,'utf8');renameSync(tmp,loaded.file);
   return {...result,hashAfter:sha(nextText),undo:`freedom edit undo --project ${file}`};
+}
+
+export function editProject(file:string,kind:string,id:string,assignments:[string,unknown][],options:EditOptions={}){
+  const batch=editBatch(file,[{kind,id,assignments}],options);
+  const op=batch.operations[0];
+  return {ok:true,action:'edit',dryRun:batch.dryRun,file:batch.file,kind,id,origin:op.origin,
+    hashBefore:batch.hashBefore,changes:op.changes,references:op.references,
+    validation:batch.validation,recommendedTests:batch.recommendedTests,
+    ...('hashAfter'in batch?{hashAfter:batch.hashAfter,undo:batch.undo}:{})};
 }
 export function undoEdit(file:string){
   const abs=resolve(file),undoFile=join(agentHome(),'undo',sha(abs)+'.json');

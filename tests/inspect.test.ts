@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {InspectRegistry,trimInspect} from '../packages/core/inspect.ts';
+import {InspectRegistry,filterInspectEntity,trimInspect} from '../packages/core/inspect.ts';
 
 test('registro: lê as seções pedidas, avisa a que não existe e isola erros',()=>{
   const reg=new InspectRegistry()
@@ -66,4 +66,33 @@ test('a página do jogo publica a inspeção somente leitura com as seções gen
     assert.ok(view.includes(name),name+' precisa existir em sim-view.ts');
   for(const section of [".register('view'",".register('world'",".register('ui'",".register('runLog'",".register('residents'",".register('inventory'",".register('tasks'",".register('progression'",".register('climate'"])
     assert.ok(view.includes(section),section+' (seção genérica do motor)');
+});
+
+test('filtro por entidade: acha em lista aninhada, avisa ausência e não muda sem filtro',()=>{
+  const reg=new InspectRegistry()
+    .register('residents',()=>[{id:'ana',name:'Ana',bag:[{item:'machado',qty:1},{item:'pedra',qty:3}]},{id:'beto',name:'Beto',bag:[]}])
+    .register('economy',()=>({caixa:120,estoque:[{item:'machado',qty:2},{item:'pedra',qty:9}]}))
+    .register('climate',()=>({dia:3,chuva:false}))
+    .register('quebrada',()=>{throw Error('sem dado');});
+  const semFiltro=reg.answer(['residents'],0);
+  assert.ok(Array.isArray(semFiltro.sections[0].data),'sem --entity o formato é o de sempre');
+  const ana=reg.answer(undefined,0,'ana');
+  const residents=ana.sections[0].data as {_entity:{found:boolean;cut:number};items:{id:string;bag:unknown[]}[]};
+  assert.equal(residents._entity.found,true);
+  assert.equal(residents._entity.cut,1,'beto saiu da lista e entrou na conta');
+  assert.deepEqual(residents.items.map(x=>x.id),['ana']);
+  assert.equal(residents.items[0].bag.length,2,'o objeto que casa volta inteiro');
+  const economy=ana.sections[1].data as {_entity:{found:boolean}};
+  assert.equal(economy._entity.found,false,'seção sem a entidade volta vazia avisada');
+  assert.deepEqual(Object.keys(economy),['_entity']);
+  assert.deepEqual((ana.sections[2].data as {_entity:{found:boolean}})._entity.found,false);
+  assert.deepEqual(ana.sections[3].data,{error:'sem dado'},'erro de seção continua erro, sem derrubar as outras');
+  const machado=reg.answer(['economy','residents'],0,'machado');
+  const eco=machado.sections[0].data as {estoque:{item:string}[];_entity:{found:boolean;cut:number}};
+  assert.deepEqual(eco.estoque.map(x=>x.item),['machado'],'casa por item em lista aninhada');
+  assert.equal(eco._entity.cut,1);
+  const porNome=filterInspectEntity([{id:'ana',name:'Ana'}],'ana') as {items:unknown[]};
+  assert.equal(porNome.items.length,1,'casa por id e por name sem diferenciar maiúsculas');
+  const ausente=filterInspectEntity({pessoas:[{id:'ana'}]},'ninguem') as {_entity:{found:boolean;cut:number}};
+  assert.deepEqual(ausente._entity,{id:'ninguem',found:false,cut:1});
 });

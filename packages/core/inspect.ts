@@ -30,8 +30,12 @@ export class InspectRegistry{
     }
     return out;
   }
-  answer(only?:string[],limit=0):InspectAnswer{
-    return {at:Date.now(),sections:this.read(only).map(s=>({...s,data:trimInspect(s.data,limit)}))};
+  /** Sem `entity`, comportamento de sempre. Com `entity`, cada seção é filtrada para
+   *  só o que casa com aquele id/item/name (ver filterInspectEntity) e o corte por
+   *  `limit` vale depois do filtro. */
+  answer(only?:string[],limit=0,entity?:string):InspectAnswer{
+    return {at:Date.now(),sections:this.read(only).map(s=>({...s,
+      data:trimInspect(entity?filterInspectEntity(s.data,entity):s.data,limit)}))};
   }
 }
 
@@ -59,4 +63,41 @@ export function trimInspect(data:unknown,limit:number):unknown{
   if(Object.keys(cut).length&&result&&typeof result==='object'&&!Array.isArray(result))
     return {...(result as Record<string,unknown>),_cut:cut};
   return result;
+}
+
+/** Filtro por entidade: mantém só os objetos cujo `id`, `item` ou `name` casa com o
+ *  pedido (name sem diferenciar maiúsculas), em qualquer profundidade — o objeto que
+ *  casa volta inteiro, os ancestrais voltam só com o caminho até ele. Item de lista
+ *  que não contém a entidade sai e entra na conta `cut`. Seção sem a entidade volta
+ *  vazia com o aviso `_entity:{id,found:false,cut}`, nunca erro: as outras seções
+ *  continuam valendo. Seção em erro (`{error}`) volta como está. Lista na raiz vira
+ *  `{_entity,items}` para o aviso caber; objeto na raiz ganha `_entity` ao lado. */
+export function filterInspectEntity(data:unknown,entity:string):unknown{
+  if(data&&typeof data==='object'&&!Array.isArray(data)
+    &&typeof (data as Record<string,unknown>).error==='string')return data;
+  let found=false,cut=0;
+  const matches=(o:Record<string,unknown>)=>['id','item','name'].some(k=>{
+    const v=o[k];if(typeof v!=='string'&&typeof v!=='number')return false;
+    return String(v)===entity||(k==='name'&&String(v).toLowerCase()===entity.toLowerCase());
+  });
+  const walk=(value:unknown):{keep:boolean;value?:unknown}=>{
+    if(Array.isArray(value)){
+      const items:unknown[]=[];
+      for(const item of value){const r=walk(item);if(r.keep)items.push(r.value);else cut++;}
+      return items.length?{keep:true,value:items}:{keep:false};
+    }
+    if(value&&typeof value==='object'){
+      const o=value as Record<string,unknown>;
+      if(matches(o)){found=true;return {keep:true,value:o};}
+      const out:Record<string,unknown>={};
+      for(const [k,v] of Object.entries(o)){const r=walk(v);if(r.keep)out[k]=r.value;}
+      return Object.keys(out).length?{keep:true,value:out}:{keep:false};
+    }
+    return {keep:false};
+  };
+  const r=walk(data);
+  const note={id:entity,found,cut};
+  if(!r.keep)return {_entity:note};
+  if(Array.isArray(r.value))return {_entity:note,items:r.value};
+  return {...(r.value as Record<string,unknown>),_entity:note};
 }

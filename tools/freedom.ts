@@ -15,7 +15,7 @@ import {ROOT,runDoctor} from './agent/doctor.ts';
 import {findChromium} from './agent/browser.ts';
 import {newSessionId,newToken,projectHash,freePort,isSessionId,listInvalidSessions,listSessions,readSession,readSessionDetailed,saveSession,sessionPath,sessionLogPath,removeSession,sleep,updateSession,agentHome,type Session} from './agent/session.ts';
 import {call,probe,viteResponds,CallError} from './agent/client.ts';
-import {LIMITS,intInRange,numInRange,parseButton,parseSections,parseViewport,parseWaitCondition,type Checked} from './agent/limits.ts';
+import {LIMITS,intInRange,numInRange,parseButton,parseEntityId,parseSections,parseViewport,parseWaitCondition,type Checked} from './agent/limits.ts';
 import {decodePng,encodePng,comparePng} from './agent/png.ts';
 import {validateWorkspace,inspectWorkspace} from '../packages/core/authoring.ts';
 
@@ -48,10 +48,13 @@ Contexto cirúrgico para IA (offline, saída limitada)
       Símbolo/método, código só dele, referências sintáticas, impacto e índice incremental.
   query <coleção> [id] --project <arquivo> [--progression <arquivo>]
         [--category X] [--milestone N] [--trait X] [--requires item] [--limit N]
-      item|building|resident|recipe|milestone|animal|dialogue|skill|map|offer; sem base64/mapa gigante.
+      item|building|resident|recipe|milestone|animal|dialogue|map|offer; sem base64/mapa gigante.
   edit <coleção> <id> --project <arquivo> --set campo=valor [--set outro=valor] [--dry-run|--apply]
+  edit batch --project <arquivo> --ops <operacoes.json> [--dry-run|--apply]
   edit undo --project <arquivo>
       Dry-run é o padrão; --apply grava atômico, valida, detecta concorrência e guarda undo.
+      batch: várias entidades de uma vez, tudo ou nada, um undo só do lote inteiro.
+      operacoes.json é uma lista de {"kind":"item","id":"tenda","set":{"price":700}}.
   test <domínio|affected|all> [--files a,b]
       Testes seletivos por domínio ou arquivos alterados; all só quando pedido.
   benchmark [--project <arquivo>]
@@ -63,11 +66,12 @@ Sessão de jogo (Chromium isolado, sem tocar nos saves do jogador)
   agent status [--id <id>]       Sessões abertas e em que pé estão. Só limpa sessão com morte
       confirmada (conexão recusada); sessão lenta ou sem resposta continua listada, sem matar
       processo nenhum. Arquivo de sessão inválido aparece como inválido, também sem matar pid.
-  agent inspect [--section view,world,ui,residents,inventory,tasks,relationships,visitors,construction,economy,progression,crops,animals,climate,routines,runLog] [--limit N] [--id <id>]
+  agent inspect [--section view,world,ui,residents,inventory,tasks,relationships,visitors,construction,economy,progression,crops,animals,climate,routines,runLog] [--limit N] [--entity <id>] [--id <id>]
       O que a página mostra agora: título, tela de título, jogo carregado, canvas, contadores
       (freedomPerf), log de sessão, erros, e as seções somente leitura registradas pela página
       (view = câmera/caixa do mapa; world = quem está no mapa e onde; ui = botões, diálogos,
-      recado; runLog = resumo e entradas do log). --limit corta listas compridas.
+      recado; runLog = resumo e entradas do log). --limit corta listas compridas. --entity
+      filtra cada seção para só a entidade com aquele id/item/name (--id continua sendo a sessão).
   agent screenshot --out <arquivo.png> [--id <id>]
       Foto da tela inteira (HUD, menus e canvas).
   agent key <tecla> [--hold ms] [--times N] [--id <id>]
@@ -120,7 +124,7 @@ Códigos de saída: 0 ok, 2 uso errado, 3 projeto, 4 sem Chromium, 5 sem sessão
   passou da tolerância visual, 15 o arquivo de sessão não combina com o daemon (token).
 `;
 
-const FLAG_KEYS=['project','progression','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','steps','seed','record','name','dir','tolerance','threshold','seconds','tokens','chars','category','milestone','trait','requires','set','where','files','expect-hash'];
+const FLAG_KEYS=['project','progression','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','entity','steps','seed','record','name','dir','tolerance','threshold','seconds','tokens','chars','category','milestone','trait','requires','set','where','files','expect-hash','ops'];
 const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch','deterministic','down','up','update','full','dry-run','apply'];
 
 export type Parsed={words:string[];flags:Set<string>;values:Map<string,string>};
@@ -500,10 +504,12 @@ async function inspectAgent(p:Parsed){
   const sections=p.values.get('section')?must(parseSections(p.values.get('section'))):undefined;
   const limit=p.values.get('limit')
     ?intOpt(p,'limit',LIMITS.inspectLimit.min,LIMITS.inspectLimit.max,0):undefined;
+  const entity=p.values.get('entity')?must(parseEntityId(p.values.get('entity'))):undefined;
   const s=await resolveSession(p.values.get('id'));
   const query=new URLSearchParams();
   if(sections)query.set('sections',sections.join(','));
   if(limit!==undefined)query.set('limit',String(limit));
+  if(entity)query.set('entity',entity);
   const data=await callSession<Record<string,unknown>>(s,'GET','/inspect'+(query.size?'?'+query.toString():''),undefined,45000);
   /* Seção pedida que não voltou é avisada pelo nome: nome errado não parece ausência
      de dado (o conjunto válido é da página; jogo pode registrar seção própria). */
@@ -528,6 +534,13 @@ async function inspectAgent(p:Parsed){
     ...(missingSections.length
       ?[`Seções pedidas que a página não publicou: ${missingSections.join(', ')} (nome errado ou seção ainda não registrada nesta tela)`]
       :[]),
+    ...(entity?[(()=>{
+      const foundIn=((data.inspection as {sections?:{id:string;data?:{_entity?:{found?:boolean}}}[]}|null)?.sections??[])
+        .filter(x=>x.data?._entity?.found).map(x=>x.id);
+      return foundIn.length
+        ?`Entidade "${entity}": encontrada em ${foundIn.join(', ')} (o resto foi filtrado; conta em _entity.cut).`
+        :`Entidade "${entity}": não encontrada em nenhuma seção lida (seções voltaram vazias com _entity.found=false).`;
+    })()]:[]),
   ];
   return {exit:0,data:{action:'agent.inspect',...data,missingSections},text:lines.join('\n')};
 }
@@ -900,10 +913,19 @@ async function editCommand(words:string[],p:Parsed){
   const k=await knowledge(),file=resolve(process.cwd(),project);
   try{
     if(words[0]==='undo'){const data=k.undoEdit(file);return {exit:0,data,text:`Edição desfeita em ${data.file}.`};}
+    const editOptions={apply:p.flags.has('apply')&&!p.flags.has('dry-run'),progressionFile:p.values.get('progression')?resolve(process.cwd(),p.values.get('progression')!):undefined,expectHash:p.values.get('expect-hash')};
+    if(words[0]==='batch'){
+      const opsFile=p.values.get('ops');
+      if(!opsFile)throw new CliError('USAGE','Use: freedom edit batch --project <arquivo> --ops <operacoes.json> [--apply]');
+      let raw:unknown;try{raw=JSON.parse(readFileSync(resolve(process.cwd(),opsFile),'utf8'));}
+      catch(e){throw new CliError('USAGE',`Arquivo de operações inválido (${opsFile}): ${e instanceof Error?e.message:String(e)}`);}
+      const data=k.editBatch(file,k.parseBatchOps(raw),editOptions);
+      return {exit:0,data,text:compact(data)};
+    }
     const [kind,id]=words,set=p.values.get('set');
     if(!kind||!id||!set)throw new CliError('USAGE','Use: freedom edit <coleção> <id> --project <arquivo> --set campo=valor [--apply]');
     const assignments=set.split('\n').flatMap(x=>k.parseAssignments(x));
-    const data=k.editProject(file,kind,id,assignments,{apply:p.flags.has('apply')&&!p.flags.has('dry-run'),progressionFile:p.values.get('progression')?resolve(process.cwd(),p.values.get('progression')!):undefined,expectHash:p.values.get('expect-hash')});
+    const data=k.editProject(file,kind,id,assignments,editOptions);
     return {exit:0,data,text:compact(data)};
   }catch(e){
     if(e instanceof CliError)throw e;

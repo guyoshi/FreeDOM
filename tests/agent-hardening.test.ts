@@ -122,6 +122,7 @@ test('limites CLI: viewport, seed, hold, times, steps, wait, step, perf, inspect
   await usage(['agent','inspect','--limit','-5']);
   await usage(['agent','inspect','--limit','201']);
   await usage(['agent','inspect','--section','view,,world']);
+  await usage(['agent','inspect','--entity','x'.repeat(129)]);
   await usage(['agent','click','--at','1,2','--button','meio']);
   await usage(['agent','click','--at','1,2','--text','Botão']);
   await usage(['agent','tap','999999,1']);
@@ -167,6 +168,11 @@ test('limites daemon: ação fora da faixa recusa, zero explícito fica zero',()
   assert.equal(validateInspectParams(new URLSearchParams('limit=abc')).ok,false);
   const okParams=validateInspectParams(new URLSearchParams('sections=view,world&limit=10'));
   assert.ok(okParams.ok&&okParams.value.limit===10);
+  const entityParams=validateInspectParams(new URLSearchParams('sections=residents&entity=ana'));
+  assert.ok(entityParams.ok&&entityParams.value.entity==='ana','--entity atravessa a validação do daemon');
+  assert.equal(validateInspectParams(new URLSearchParams('entity=')).ok,false);
+  assert.equal(validateInspectParams(new URLSearchParams('entity='+encodeURIComponent('a\nb'))).ok,false);
+  assert.equal(validateInspectParams(new URLSearchParams('entity='+'x'.repeat(129))).ok,false);
 });
 
 test('daemon: corpo JSON inválido e gigante têm erro próprio',async ()=>{
