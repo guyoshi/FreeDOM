@@ -21,21 +21,21 @@ test('night is dark slate, only slightly blue and readable, in game and title al
  assert.ok(midnight[0]+midnight[1]+midnight[2]>24+34+51+40,'midnight clearly lighter than the old #182233: '+skyColor(0,'clear'));
  const dusk=rgb(skyColor(18.75,'clear'));assert.ok(dusk[0]>dusk[2],'sunset stays warm');
 });
-test('sunset peaks vivid red, silhouettes what stands, then purple into the same dark night',()=>{
+test('sunset is a dusty warm evening, silhouettes what stands near-black with a top light, then mauve into the same dark night',()=>{
  const rgb=(c:string)=>[1,3,5].map(k=>parseInt(c.slice(k,k+2),16));
  const peak=rgb(skyColor(19.15,'clear'));
- assert.ok(peak[0]>225&&peak[1]>70&&peak[1]<105&&peak[2]<75,'warm red peak, a little softer than it was: '+skyColor(19.15,'clear'));
- assert.ok(peak[0]-peak[2]>150&&peak[0]-peak[2]<185,'red over blue, toned down: '+(peak[0]-peak[2]));
- // Golden -> orange -> red peak -> purple -> night, gradual, no jump.
+ assert.ok(peak[0]>195&&peak[1]>120&&peak[1]<170&&peak[2]<140,'warm amber-rose peak, not fire red: '+skyColor(19.15,'clear'));
+ assert.ok(peak[0]-peak[2]>60&&peak[0]-peak[2]<120,'red over blue taken down a step (Gui, 01/01/2027): '+(peak[0]-peak[2]));
+ // Golden -> apricot -> dusty peak -> mauve -> night, gradual, no jump.
  const hours=[17.5,18.35,18.9,19.55,20.15,20.75,21.25];
  const spread=hours.map(h=>{const c=rgb(skyColor(h,'clear'));return c[0]-c[2];});
- assert.ok(spread[2]===Math.max(...spread)&&spread[3]>140,'red-over-blue plateaus at sunset: '+spread);
+ assert.ok(spread[1]>85&&spread[2]>85&&spread[3]>75,'warm plateau holds through the peak: '+spread);
  for(let i=1;i<hours.length;i++){
   const a=rgb(skyColor(hours[i-1],'clear')),b=rgb(skyColor(hours[i],'clear'));
   assert.ok(Math.max(...a.map((v,j)=>Math.abs(v-b[j])))<120,'no colour jump '+hours[i-1]+'->'+hours[i]);
  }
  const purple=rgb(skyColor(20.15,'clear'));
- assert.ok(purple[2]>purple[1]&&purple[0]>purple[2],'dark purple after the peak: '+skyColor(20.15,'clear'));
+ assert.ok(purple[2]>purple[1]&&purple[0]>=purple[2],'mauve after the peak: '+skyColor(20.15,'clear'));
  // The peak is a plateau, held long enough to notice before night.
  for(const hour of [18.9,19.15,19.55])
   assert.ok(duskSilhouette(skyColor(hour,'clear'))>.9,'near-full silhouette held at '+hour);
@@ -47,28 +47,30 @@ test('sunset peaks vivid red, silhouettes what stands, then purple into the same
  assert.ok(duskSilhouette(skyColor(20.15,'clear'))<.3,'purple lets the silhouette go');
  assert.equal(duskSilhouette(skyColor(23,'clear')),0,'night keeps its own look');
  // Almost black, but visible: a white sprite part under body tint + peak
- // ambient is a near-black warm shape, far darker than the red-lit ground
- // (the ground takes only the ambient, never the sprite tint).
+ // ambient is a near-black shape, far darker than the warm-lit ground
+ // (the ground takes only the ambient, never the sprite tint). The canopy
+ // keeps a warm top light: the last of the sun on its crown.
  const body=duskTints(1).body;
- assert.deepEqual(body,[48,34,36],'body tint falls almost to black: '+body);
+ assert.deepEqual(body,[26,21,24],'body tint falls almost to black: '+body);
  const over=(c:number[])=>c.map((v,i)=>Math.round(v*peak[i]/255));
  const figure=over(body),sand=over([236,213,154]);
  const lum=(c:number[])=>.35*c[0]+.45*c[1]+.2*c[2];
- assert.ok(lum(figure)>12&&lum(figure)<30,'figure is almost black, not crushed flat: '+figure);
- assert.ok(lum(sand)-lum(figure)>55,'figure stands against red sand: '+figure+' vs '+sand);
+ assert.ok(lum(figure)>11&&lum(figure)<30,'figure is almost black, not crushed flat: '+figure);
+ assert.ok(lum(sand)-lum(figure)>90,'figure stands against the warm ground: '+figure+' vs '+sand);
+ assert.ok(lum(over(duskTints(1).canopyTop))>lum(figure)+60,'canopy keeps a warm top light: '+over(duskTints(1).canopyTop));
  assert.deepEqual(duskTints(0).body,[255,255,255],'no tint by day');
- // The canvas twin (title diorama): standing sprites dim to a fifth,
+ // The canvas twin (title diorama): standing sprites dim almost to black,
  // canopies a little less, and by day nothing changes.
  assert.equal(duskSpriteShade(0).brightness,1);
- assert.ok(Math.abs(duskSpriteShade(1).brightness-.2)<1e-9,'canvas body almost black');
- assert.ok(Math.abs(duskSpriteShade(1,true).brightness-.32)<1e-9,'canvas canopy keeps a rim');
+ assert.ok(Math.abs(duskSpriteShade(1).brightness-.12)<1e-9,'canvas body almost black');
+ assert.ok(Math.abs(duskSpriteShade(1,true).brightness-.22)<1e-9,'canvas canopy keeps a rim');
  const canvas=readFileSync(new URL('../packages/studio/canvas.ts',import.meta.url),'utf8');
  assert.match(canvas,/if\(!def\.ground\)spriteShade\(tree\)/,'ground props never take the silhouette');
  assert.match(canvas,/Lit art is the light itself/,'lit art emerges from the silhouette');
  assert.match(canvas,/else spriteShade\(\);/,'canvas residents silhouette like Phaser ones');
- assert.ok(duskTints(1).canopyTop[0]>duskTints(1).body[0]+100,'canopy keeps a red rim');
+ assert.ok(duskTints(1).canopyTop[0]>duskTints(1).body[0]+100,'canopy keeps a warm top light');
  // Lamps and fires already read as warm points at the peak, before night.
- assert.ok(ambientDarkness(skyColor(19.15,'clear'))>.4,'half dark at the peak despite the red channel');
+ assert.ok(ambientDarkness(skyColor(19.15,'clear'))>.3,'the evening is already dim enough for lamps');
  assert.equal(ambientDarkness('#ffffff'),0);
  assert.ok(ambientDarkness(skyColor(23,'clear'))>.68&&ambientDarkness(skyColor(23,'clear'))<.8,'night readable, still night');
  // Dawn has its own identity: pale rose and gold, never the evening red,
@@ -76,7 +78,7 @@ test('sunset peaks vivid red, silhouettes what stands, then purple into the same
  // moves the dusk peak.
  const dawn=rgb(skyColor(6.2,'clear'));
  assert.ok(dawn[0]-dawn[2]<110,'dawn stays pale: '+skyColor(6.2,'clear'));
- assert.ok(dawn[0]-dawn[2]<peak[0]-peak[2]-60,'dawn visibly less red than dusk');
+ assert.ok(dawn[0]-dawn[2]<peak[0]-peak[2]-15,'dawn visibly less warm than dusk');
  assert.ok(duskSilhouette(skyColor(6.2,'clear'))<.45,'no hard silhouette at dawn');
  for(const hour of [5.8,6,6.45,7]){
   const c=rgb(skyColor(hour,'clear'));

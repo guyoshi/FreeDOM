@@ -96,19 +96,24 @@ ganha um grade (`lightGrade` em `packages/core/lighting.ts`, aplicado em
   luminária (clareada de novo em 31/12/2026 a pedido do Gui: ambiente da
   meia-noite `#2f3d59`, grade da noite 0,26; vale no jogo e no título) e quente nas
   luzes, entardecer vermelho vivo, calor amarelo saturado;
-- **Pôr do sol vermelho**: o ambiente passa dourado → laranja → pico
-  vermelho vivo (canal vermelho alto, verde e azul caindo: água, areia
-  molhada e terreno queimam vermelhos, com um respiro aditivo vermelho no
-  mesmo caminho do brilho da lua) → roxo escuro → noite. O pico é um
-  platô (cerca de 18h54–19h33 no relógio padrão), segurado tempo bastante
-  pra perceber antes da noite. Nele, os **sprites** — moradores, árvores,
-  casas, barco e props em pé — caem quase pretos, escuros mas visíveis
+- **Pôr do sol âmbar rosado — menos vermelho (pedido do Gui, 01/01/2027)**:
+  o ambiente passa dourado → damasco → pico de terracota rosada
+  (`#d99272` → `#d08a6e`; vermelho sobre azul por volta de 88, contra 168
+  do pico vermelho de antes, e saturação 0,41 contra 0,76) → lilás → noite.
+  O pico continua um platô (cerca de 18h54–19h33 no relógio padrão),
+  segurado tempo bastante pra perceber antes da noite. Nele, os **sprites**
+  — moradores, árvores, casas, barco e props em pé — caem a quase preto
   (`duskSilhouette`/`duskTints` no Phaser e `duskSpriteShade` no canvas do
   título, derivados da cor ambiente, então vale igual no jogo, no título e
-  com `dawn`/`dusk` do projeto). O **chão não** entra na silhueta: só toma
-  o ambiente vermelho, e é contra ele que as figuras se leem. Fogo, arte
-  acesa e lampeão na mão também ficam fora, como pontos de luz, e a copa
-  guarda um filete vermelho fosco no topo.
+  com `dawn`/`dusk` do projeto), e o que está de pé ganha **luz de cima
+  vinda do lado do sol**: o canto virado para o poente fica claro e quente,
+  o canto de baixo do outro lado fica preto (gradiente de quatro cantos; a
+  copa e o telhado já tinham isso pelo `sunRim`, agora o corpo também). O
+  **chão não** entra na silhueta: só toma o ambiente quente, e é contra ele
+  que as figuras se leem. Fogo, arte acesa e lampeão na mão também ficam
+  fora, como pontos de luz. O véu aditivo do poente virou uma névoa dourada
+  fraca (32/16/8, era 64/14/5) e a rampa `dusk` do grade saiu do vermelho
+  para o âmbar rosado (`0xd9a184` no meio-tom, era `0xe85a3c`).
   O amanhecer **não** espelha o entardecer: sobe rosa claro e dourado
   pálido, sem pico vermelho nem silhueta cheia, com rampa própria mais
   fraca no grade (`dawn` em `lightGrade`/`map-stage.ts`). Luminárias e

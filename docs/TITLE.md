@@ -32,10 +32,11 @@ nem mexem no jogo atrás.
 
 A ilhazinha vive um dia comprimido em ciclo de 96 segundos: dia claro, uma
 chuva curta com nuvens e anéis na água, **trinta segundos de entardecer**
-(oito de dourado/laranja, catorze devagar pelo pico vermelho vivo — tempo
-de perceber os sprites quase pretos contra o chão vermelho — e oito de
-roxo fechando), noite limpa e amanhecer rosado e dourado pálido, sem
-repetir o vermelho do entardecer — a mesma noite do jogo: escura e só levemente
+(oito de dourado/laranja, catorze devagar pelo pico de terracota rosada —
+tempo de perceber os sprites quase pretos, com luz de cima do lado do sol,
+contra o chão quente — e oito de roxo fechando), noite limpa e amanhecer
+rosado e dourado pálido, sem
+repetir o âmbar do entardecer — a mesma noite do jogo: escura e só levemente
 azul, um pouco mais clara que antes. À noite as luminárias acendem com fade (arte acesa
 em crossfade e poça de luz crescendo junto). Os vagalumes verdes só saem
 depois que o entardecer termina e a noite fecha de verdade — nunca junto

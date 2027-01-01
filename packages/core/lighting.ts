@@ -16,12 +16,12 @@ const wrap=(n:number,m:number)=>((n%m)+m)%m;
  * rose and gold, never the warm amber of the evening, so sunrise never
  * reads as sunset run backwards. Night sits lighter again at Gui's ask
  * (31/12/2026): slate blue-grey, readable without a lamp. */
-const stops:[number,string][]=[[0,'#2f3d59'],[5,'#3a4763'],[5.55,'#5a4568'],[6,'#e8b09b'],[6.45,'#f2c3a4'],[7,'#f8d3b2'],[10,'#ffffff'],[15.5,'#ffffff'],[17.5,'#fbd8ae'],[18.35,'#e9aa80'],[18.9,'#d99272'],[19.55,'#c4856f'],[20.15,'#8a6d8a'],[20.75,'#4d4066'],[21.25,'#3d4c6a'],[24,'#2f3d59']];
+const stops:[number,string][]=[[0,'#2f3d59'],[5,'#3a4763'],[5.55,'#5a4568'],[6,'#e8b09b'],[6.45,'#f2c3a4'],[7,'#f8d3b2'],[10,'#ffffff'],[15.5,'#ffffff'],[17.5,'#fbd8ae'],[18.35,'#e9aa80'],[18.9,'#d99272'],[19.55,'#d08a6e'],[20.15,'#8a6d8a'],[20.75,'#4d4066'],[21.25,'#3d4c6a'],[24,'#2f3d59']];
 /** When the sun comes up and goes down; without it, the classic 6h and 19h. */
 export type SunHours={dawn?:number;dusk?:number};
 export function daylight(hour:number,sun?:SunHours):string{
  const h=wrap(hour,24),d=sun?.dawn,k=sun?.dusk;
- const set:[number,string][]|undefined=d===undefined||k===undefined?undefined:[[0,'#2f3d59'],[d-.75,'#3a4763'],[d-.45,'#5a4568'],[d,'#e8b09b'],[d+.45,'#f2c3a4'],[d+1,'#f8d3b2'],[d+3,'#ffffff'],[k-3.5,'#ffffff'],[k-1.75,'#fbd8ae'],[k-.9,'#e9aa80'],[k-.35,'#d99272'],[k+.3,'#c4856f'],[k+.9,'#8a6d8a'],[k+1.5,'#4d4066'],[k+2,'#3d4c6a'],[24,'#2f3d59']];
+ const set:[number,string][]|undefined=d===undefined||k===undefined?undefined:[[0,'#2f3d59'],[d-.75,'#3a4763'],[d-.45,'#5a4568'],[d,'#e8b09b'],[d+.45,'#f2c3a4'],[d+1,'#f8d3b2'],[d+3,'#ffffff'],[k-3.5,'#ffffff'],[k-1.75,'#fbd8ae'],[k-.9,'#e9aa80'],[k-.35,'#d99272'],[k+.3,'#d08a6e'],[k+.9,'#8a6d8a'],[k+1.5,'#4d4066'],[k+2,'#3d4c6a'],[24,'#2f3d59']];
  const list=set??stops;let i=0;while(i<list.length-2&&h>=list[i+1][0])i++;
  const [a,c1]=list[i],[b,c2]=list[i+1],f=(h-a)/(b-a);
  const channels=[1,3,5].map(k=>Math.round(parseInt(c1.slice(k,k+2),16)*(1-f)+parseInt(c2.slice(k,k+2),16)*f).toString(16).padStart(2,'0'));

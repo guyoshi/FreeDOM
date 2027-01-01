@@ -242,8 +242,8 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
        falls into the dusk. Only canopies and roofs carry it, and only while sunRim is up (morning and
        sunset, hardly anything in rain). It is the canopy's own gradient tint, moved onto the lit side:
        never a neon outline, and in plain daylight it stays a soft warm/cool split. */
-    const edged=t.dusk==='canopy'||t.dusk==='roof',k=edged?rim.strength:0;
-    if(!t.dusk||(!dusk&&k<=.03)){
+    const edged=t.dusk==='canopy'||t.dusk==='roof',k=rim.strength;
+    if(!t.dusk||(!dusk&&(!edged||k<=.03))){
       if(!same('none'))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY);t.image.clearTint();return;
     }
     const tints=duskTints(dusk),body=dusk?tints.body:[255,255,255],top=dusk?tints.canopyTop:[255,255,255];
@@ -256,6 +256,16 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       return;
     }
     if(edged){const topC=pack(top),bodyC=pack(body);if(!same('canopy'+topC+'.'+bodyC))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(topC,topC,bodyC,bodyC);}
+    else if(dusk>.02&&k>.03){
+      /* Silhueta com luz de cima: o que está de pé fica preto e só o canto virado para o sol do
+         poente guarda a luz quente — em cima, do lado de onde ela vem. Nunca acende o lado errado:
+         o canto de baixo, longe do sol, é o mais escuro. */
+      const rimCol=mixRgb(tints.canopyTop,[240,198,140],k*.6),escuro=mixRgb(body,[20,17,20],.35);
+      const claro=mixRgb(body,rimCol,k*.8),meio=mixRgb(body,rimCol,k*.42);
+      const corners=(rim.side>0?[meio,claro,escuro,meio]:[claro,meio,meio,escuro]).map(pack),key='sombra'+(rim.side>0?'r':'l')+corners.join('.');
+      if(!same(key))return;
+      t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(corners[0]!,corners[1]!,corners[2]!,corners[3]!);
+    }
     else{const bodyC=pack(body);if(!same('body'+bodyC))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY).setTint(bodyC);}
   };
   const sky=new SkyScene(),pens=new Map<string,StagePen>();
