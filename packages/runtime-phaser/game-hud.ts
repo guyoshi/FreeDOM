@@ -724,15 +724,14 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       div('gh-line small','Confiança',hearts(Math.round((p.condition?.trust??0)*5)))));
     return box;
   };
-  /** The story milestones: what each one asks, and the testing switch that leaves everything available. */
+  /** The story milestones: what each one asks. Testing switches live in the DEV panel. */
   const marcosView=()=>{
     const m=host.milestones!,view=m.view()!,hint=m.hint?.();
     return windowBox('Marcos',
       hint?div('gh-box',div('gh-boxhead',span('gh-emoji',hint.icon),span('gh-boxtitle',hint.text))):null,
       view.news?div('gh-box',div('gh-boxhead',span('gh-emoji','🎉'),span('gh-boxtitle','Marco alcançado: '+view.news.name)),...view.news.unlocked.map(t=>div('gh-line small',t)),
         button('gh-pill yellow','Continuar',()=>{m.seen();render();},'Continuar')):null,
-      div('gh-between',span('gh-line',`Dia ${view.day} · marco ${view.reached} de ${view.list.length}`),
-        button('gh-pill'+(view.open?' yellow':''),'Tudo liberado (teste)',()=>{m.open(!view.open);render();},view.open?'Tudo liberado (teste): ligado':'Tudo liberado (teste): desligado')),
+      div('gh-between',span('gh-line',`Dia ${view.day} · marco ${view.reached} de ${view.list.length}`)),
       el('div',{style:'overflow-y:auto;display:flex;flex-direction:column;gap:8px'},...view.list.map((s,i)=>{
         const next=i===view.reached;
         return div('gh-box',div('gh-boxhead',span('gh-boxtitle',`${s.done?'✓ ':''}${i+1}. ${s.name}`),span('gh-count',s.done?'':s.soon?'em breve':s.day>view.day?`a partir do dia ${s.day}`:'')),
