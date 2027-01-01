@@ -1,0 +1,27 @@
+{
+  "projeto": "Projects/island-demo/backups/sonda-gpu-off.freedom.json",
+  "hora": 22.0,
+  "ceu": "clear",
+  "relevo": "off",
+  "quadros": {
+    "frames": 232,
+    "seconds": 8.133199999999999,
+    "fps": 28.40210495254021,
+    "avgMs": 35.208658008658006,
+    "p50": 16.699999999999818,
+    "p95": 34.100000000000364,
+    "p99": 533.5,
+    "max": 2300.000000000001
+  },
+  "tela": {
+    "viewport": [
+      1920,
+      1080
+    ],
+    "dpr": 1
+  },
+  "gpu": true,
+  "segundosDeBoot": 12.41,
+  "erros": [],
+  "contadores": null
+}

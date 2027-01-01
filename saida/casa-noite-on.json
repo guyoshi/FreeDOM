@@ -1,0 +1,68 @@
+{
+  "projeto": "Projects/island-demo/backups/sonda-casa-noite-on.freedom.json",
+  "hora": 22.0,
+  "ceu": "clear",
+  "relevo": "on",
+  "quadros": {
+    "frames": 3,
+    "seconds": 7.849600000000006,
+    "fps": 0.25479005299633084,
+    "avgMs": 3924.800000000003,
+    "p50": 7149.600000000006,
+    "p95": 7149.600000000006,
+    "p99": 7149.600000000006,
+    "max": 7149.600000000006
+  },
+  "tela": {
+    "viewport": [
+      1920,
+      1080
+    ],
+    "dpr": 1
+  },
+  "gpu": false,
+  "segundosDeBoot": 37.75,
+  "erros": [],
+  "contadores": {
+    "draws": 106,
+    "repaints": 126,
+    "signatureChars": 1763,
+    "charactersListed": 127,
+    "worldListings": 78,
+    "worldItems": 38142,
+    "worldItemsMade": 4930,
+    "marksListed": 0,
+    "spritesTouched": 3320,
+    "propsScanned": 107075,
+    "groundPainted": 47,
+    "groundWaterPainted": 757,
+    "groundKept": 47,
+    "groundBytes": 167559990,
+    "groundPeakBytes": 167559990,
+    "groundLod": 0,
+    "groundBytesLod0": 136861944,
+    "groundBytesLod1": 0,
+    "groundBytesLod2": 17171968,
+    "groundBytesLod3": 0,
+    "groundAuxBytes": 13526078,
+    "groundEvicted": 0,
+    "groundFar": 0,
+    "simCopies": 316,
+    "treesScanned": 36698,
+    "fruitSlots": 146792,
+    "pathCalls": 7,
+    "pathCells": 3189,
+    "sceneBuilds": 4,
+    "wallBuilds": 7,
+    "meadowMembers": 6584,
+    "meadowBuilds": 1,
+    "stage": {
+      "textures": 79,
+      "things": 490,
+      "sheets": 60,
+      "relief": 2
+    },
+    "canvases": 6734232,
+    "heap": 265779752
+  }
+}
