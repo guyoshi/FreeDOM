@@ -30,6 +30,11 @@ npm run freedom -- scene run --project Projects/island-demo/island-demo.freedom.
 # 4. Outra hora na mesma cena (no modo de teste o relógio não anda sozinho):
 npm run freedom -- scene run --project <jogo.freedom.json> --scene <cena.json> --hour 17.5,22
 
+# 4b. Sem tela: a mesma lógica do jogo no núcleo, sem abrir navegador e sem foto — responde as
+#     conferências do descritor (`checks`) e não grava nada no disco. Conferência que falha sai
+#     com código 16.
+npm run freedom -- scene run --project <jogo.freedom.json> --scene <cena.json> --no-render
+
 # 5. Montar sem rodar (para abrir à mão), listar e apagar
 npm run freedom -- scene build --project <jogo.freedom.json> --scene <cena.json> [--keep]
 npm run freedom -- scene list
@@ -93,6 +98,36 @@ não inventa item. Erro de pedido sai pelo nome do problema, com exemplos do que
 | `env.hour` | Hora em que a cena começa (`routine.startHour` do recorte). |
 | `sim` | Semente e quantos turnos dar. |
 | `stops` | Onde parar e fotografar. Cada hora pedida abre a cena já naquela hora. |
+| `checks` | O que a cena precisa provar: passou/falhou depois de rodar (lista fechada abaixo). |
+
+### Conferências (`checks`) — passou, falhou ou "não deu para medir"
+
+Cada conferência é uma pergunta de sim ou não, respondida com o que a cena **mostrou** depois de
+rodar (posição, tarefa, hora, clima, tela) — tanto com tela (`scene run`) quanto sem tela
+(`scene run --no-render`). Quando a cena não mostra o dado, a resposta é `null` com o motivo, em
+vez de um sim ou não inventado.
+
+| Tipo | Pergunta |
+|---|---|
+| `person-moved` | a pessoa `who` saiu do lugar pelo menos `min` células (de onde o descritor a pôs) |
+| `person-at` | a pessoa `who` terminou a até `tolerance` (padrão 0,75) do ponto `x,y` |
+| `person-doing` | a pessoa `who` está fazendo alguma coisa (tarefa ou atividade) |
+| `hour` | a cena chegou à hora `hour` (tolerância 0,05 h) |
+| `weather` | o clima do jogo é `clear`, `rain` ou `storm` |
+| `in-game` | a cena saiu da tela de título e está no jogo |
+
+```json
+"checks": [
+  { "id": "noah-andou", "type": "person-moved", "who": "noah", "min": 2 },
+  { "id": "noah-fazendo", "type": "person-doing", "who": "noah" },
+  { "id": "ficou-no-jogo", "type": "in-game" }
+]
+```
+
+Conferência que cita pessoa fora da cena é recusada já no plano (com a lista de quem está na cena).
+`--no-render` roda a classe `Game` do núcleo (`packages/core/scene-headless.ts`) com a semente da
+cena: os mesmos turnos, sem Chromium, sem foto e sem gravar nada. Clima e relâmpago ainda sorteiam
+fora da semente (`packages/core/rng.ts`), então ali o clima é medido, não garantido.
 
 ## O que fica fora do recorte (e é dito no relatório)
 
@@ -116,19 +151,19 @@ origem. A cena é marcada com `settings.testScene`, e por isso o perfil de progr
 
 - **Móveis dentro da casa, itens na mochila e morador dono da casa** vivem na partida (save), não
   no projeto. Montar isso pede uma partida de teste (save descartável) — próxima fatia do P140.
-- **Clima e estação** não têm operação no descritor: hoje só a hora e a luz. O jogo tem ajustes de
-  clima no painel DEV; falta uma porta de teste para o Agent.
+- **Clima e estação** não têm operação no descritor: hoje a cena mede o clima (`checks` tipo
+  `weather`) e define a hora e a luz, mas não **força** chuva, tempestade ou estação — o jogo não
+  tem porta de teste para isso (o painel DEV só mostra o clima).
 - **Câmera e seleção** (`mover câmera`, `selecionar entidade`) ainda são comandos do Agent
   (`agent wheel`, `agent drag`), não do descritor.
-- **Asserções explícitas** (`checks`) ainda não existem: o relatório traz o que foi montado, os
-  turnos, a hora de cada parada, as fotos e a inspeção final; a comparação automática de
-  "passou/falhou" por regra fica para a próxima rodada.
-- **Sem renderização** (teste só lógico, sem tela) ainda é o `tools/simulate.ts` +
-  `tools/stress-sim.ts` do núcleo, não a cena: a cena sempre abre o runtime Phaser.
+- **A cena sem tela (`--no-render`)** não tem foto, não tem tela de título (já começa no jogo) e
+  não passa por eventos/áudio do runtime; é a regra e o caminho do núcleo, não o visual. Clima e
+  relâmpago sorteiam fora da semente, então ali o clima é medido, não garantido.
 - **Hora dentro da mesma abertura:** no modo de teste o relógio anda muito devagar com `agent
   step` (medido no projeto da ilha: cerca de 0,2 h de jogo em 40 turnos), então o alvo de hora de uma
   parada quase nunca é alcançado no orçamento de turnos — o relatório avisa
-  (`a hora não andou ao passo que a cena rodou`) e a hora certa se consegue com `--hour`.
+  (`a hora não andou ao passo que a cena rodou`) e a hora certa se consegue com `--hour`. Sem tela
+  o relógio anda mais (medido: 0,8 h em 160 turnos), então conferência de `hour` faz sentido ali.
 - **Multi-mapa (P138)**: a cena é o lugar natural para evoluir um mapa inativo e voltar, mas a
   simulação de mapas inativos (relógio autoritativo, catch-up, viagem) ainda não existe.
 
