@@ -18,7 +18,8 @@ export type NotificationHost={
   setPaused?:(paused:boolean)=>void;
   /** Sound cue: the notice's own `sound`, or 'top' / 'discovery'. */
   sound?:(cue:string,notice:GameNotification)=>void;
-  /** A discovery was confirmed (e.g. mark milestone news as seen). */
+  /** A notice finished being presented: discovery confirmed in Continuar, top
+   *  notice timed out (e.g. mark that milestone/progress news as seen). */
   confirmed?:(notice:GameNotification)=>void;
   reducedMotion?:()=>boolean;
 };
@@ -39,9 +40,8 @@ export function mountNotifications(parent:HTMLElement,host:NotificationHost,exis
   const finish=(notice:GameNotification)=>{
     if(disposed)return;
     center.complete(notice.key);
-    if(notice.kind==='discovery'){
-      discoveryOpen=false;host.setPaused?.(false);host.confirmed?.(notice);
-    }
+    if(notice.kind==='discovery'){discoveryOpen=false;host.setPaused?.(false);}
+    host.confirmed?.(notice);
     root.replaceChildren();
     pump();
   };

@@ -2,7 +2,7 @@ import {bottleDue,bottleStateSchema,nextLetter,noBottle,type BottleNews,type Bot
 import {perf} from './perf.ts';
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
 import {shelfOffers,weekOf} from './shelf.ts';
-import {advance,available,evaluateProgress,everythingOpen,milestoneGoalsDone,milestoneStateSchema,newMilestones,onSale,originLabel,unlockAvailable,type Goal,type MilestoneState,type MilestoneUnlock} from './milestones.ts';
+import {advance,available,evaluateProgress,everythingOpen,milestoneGoalsDone,milestoneStateSchema,newMilestones,onSale,originLabel,pendingProgressNews,queueProgressNews,seenProgressNews,unlockAvailable,type Goal,type MilestoneState,type MilestoneUnlock} from './milestones.ts';
 import {ProgressionMetrics,type ProgressionMetricsState} from './progression-metrics.ts';
 /** Structural views of the progression core's origin/def shapes, so the game only relies on the fields it presents. */
 type OriginLike={source?:string;ref?:string;id?:string;of?:string;achievement?:string;discovery?:string};
@@ -3941,13 +3941,15 @@ export class Game{
     const miles=(this.milestoneRules?.list??[]).slice(0,this.milestones.reached).map((m,i)=>({key:'milestone:'+(i+1),tab:'milestones' as const,name:m.name,icon:m.icon??'🏁',image:m.image,day:this.milestones.reachedDay?.[String(i+1)]??0,isNew:this.milestones.news===i+1,source:'Marco da ilha'}));
     // Intermediate achievements/discoveries: only what was obtained ever
     // enters the timeline, so a secret one cannot leak before it happens.
-    const progress=(kind:'achievements'|'discoveries',tab:'achievements'|'discoveries',label:string,icon:string,news:string|undefined)=>
+    const pendingNews=new Set(pendingProgressNews(this.milestones));
+    const progress=(kind:'achievements'|'discoveries',tab:'achievements'|'discoveries',label:string,icon:string)=>
       [...this.obtainedProgress(kind)].flatMap(([id,day])=>{
         const def=this.progressDefs(kind).find(d=>d.id===id);if(!def)return [];
-        return [{key:(kind==='achievements'?'achievement':'discovery')+':'+id,tab,name:def.name,icon:def.icon??icon,image:def.image,day,isNew:news===id,source:label}];});
+        const key=(kind==='achievements'?'achievement':'discovery')+':'+id;
+        return [{key,tab,name:def.name,icon:def.icon??icon,image:def.image,day,isNew:pendingNews.has(key),source:label}];});
     const timeline=[...discoveries,...steps,...early,...miles,
-      ...progress('achievements','achievements','Conquista','🏆',this.milestones.newsAchievement),
-      ...progress('discoveries','discoveries','Descoberta','🔭',this.milestones.newsDiscovery)].sort((a,b)=>b.day-a.day);
+      ...progress('achievements','achievements','Conquista','🏆'),
+      ...progress('discoveries','discoveries','Descoberta','🔭')].sort((a,b)=>b.day-a.day);
     const groups=new Map<string,{tab:string;group:string;known:number;total:number}>();
     for(const e of book){const k=e.tab+':'+e.group,g=groups.get(k)??{tab:e.tab,group:e.group,known:0,total:0};g.total++;if(e.known)g.known++;groups.set(k,g);}
     return {timeline,collection:{known:book.filter(e=>e.known).length,total:book.length,newCount:book.filter(e=>e.isNew).length,groups:[...groups.values()]}};
@@ -4041,8 +4043,9 @@ export class Game{
       this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'player',kind:'unlock.'+key,mapId:this.mapId});
     if(found.items&&Object.keys(found.items).length&&this.store&&this.project.economy)
       grantItems(this.store,{inventory:this.project.economy.inventory.slots,warehouse:this.project.economy.warehouse.slots},found.items);
-    if(found.discoveries.length&&!state.newsDiscovery)state.newsDiscovery=found.discoveries[0].id;
-    if(found.achievements.length&&!state.newsAchievement)state.newsAchievement=found.achievements[0].id;
+    // Every simultaneous earning queues for its own announcement; keeping only
+    // the first id here made the second discovery/achievement never pop up.
+    queueProgressNews(state,found);
     for(const def of found.discoveries){
       this.metrics.earned('discoveries',def.id,this.metricsStamp());
       this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'player',kind:'discovery.'+def.id,label:def.name,mapId:this.mapId});
@@ -4170,13 +4173,25 @@ export class Game{
   private unlockedAt(n:number):string[]{
     return this.unlocksAt(n).map(u=>u.kind==='shelf'?u.items[0]:`${u.label}: ${u.items.join(', ')}`);
   }
-  seenMilestone(){delete this.milestones.news;delete this.milestones.newsDiscovery;delete this.milestones.newsAchievement;}
-  /** Earned achievement/discovery not presented yet, for the central notifications. */
+  /** A notice was presented: `key` lowers only that news (a milestone popup must
+   *  not erase a discovery/achievement not shown yet, and vice versa). Without a
+   *  key the milestones screen was opened, so everything counts as seen. */
+  seenMilestone(key?:string){
+    if(key?.startsWith('discovery:')||key?.startsWith('achievement:')){seenProgressNews(this.milestones,key);return;}
+    delete this.milestones.news;
+    if(!key)seenProgressNews(this.milestones);
+  }
+  /** Every earned achievement/discovery not presented yet, in announcement order,
+   *  for the central notifications queue to present one by one. */
   progressNews(){const rules=this.milestoneRules;if(!rules)return[];
-    const find=(list:readonly {id:string;name:string;description?:string;icon?:string}[]|undefined,id?:string)=>list?.find(d=>d.id===id);
-    const d=find(rules.discoveries,this.milestones.newsDiscovery),a=find(rules.achievements,this.milestones.newsAchievement);
-    return [...(d?[{key:'discovery:'+d.id,kind:'discovery' as const,title:'Descoberta: '+d.name,detail:d.description,icon:d.icon??'🔭'}]:[]),
-      ...(a?[{key:'achievement:'+a.id,kind:'top' as const,title:'Conquista: '+a.name,detail:a.description,icon:a.icon??'🏆'}]:[])];}
+    return pendingProgressNews(this.milestones).flatMap(key=>{
+      const discovery=key.startsWith('discovery:'),id=key.slice(key.indexOf(':')+1);
+      const def=(discovery?rules.discoveries:rules.achievements)?.find(d=>d.id===id);
+      if(!def)return [];
+      return [discovery
+        ?{key,kind:'discovery' as const,title:'Descoberta: '+def.name,detail:def.description,icon:def.icon??'🔭'}
+        :{key,kind:'top' as const,title:'Conquista: '+def.name,detail:def.description,icon:def.icon??'🏆'}];
+    });}
   /** Read-only, compact state for AI inspection. No save mutation, no authored secrets beyond
    * the milestone view's own secrecy rule, and lists are bounded by the inspect registry. */
   inspectState(){

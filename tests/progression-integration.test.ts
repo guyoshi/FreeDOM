@@ -96,3 +96,54 @@ test('integração: notícia de conquista/descoberta aparece uma vez e seenMiles
   const g2=reload(p,g);ticks(g2);
   assert.deepEqual(g2.progressNews(),[],'reload não reanuncia o já visto');
 });
+
+import {NotificationCenter} from '../packages/core/notifications.ts';
+test('regressão: duas descobertas e duas conquistas no mesmo tick anunciam em sequência, sem perder nem repetir',()=>{
+  const p=project();
+  p.settings.milestones.achievements.push({id:'vista2',name:'Outra vista',
+    condition:{all:[{kind:'residents',label:'Moradores',count:1}]},rewards:{items:{pedra:2},unlocks:[]}});
+  p.settings.milestones.discoveries.push({id:'rio2',name:'Outro rio',
+    condition:{all:[{kind:'stock',label:'Madeira guardada',count:1,items:['madeira']}]},rewards:{items:{pedra:3}}});
+  const g=new Game(p as never,rules);
+  ticks(g);
+  assert.equal(kept(g,'pedra'),10,'recompensas das quatro entregues uma vez (4+2+1+3)');
+  const news=g.progressNews();
+  assert.deepEqual(news.map(n=>n.key).sort(),
+    ['achievement:vista','achievement:vista2','discovery:rio','discovery:rio2'],
+    'as quatro ficam pendentes, nenhuma some atrás da primeira');
+  // Confirmar o popup de um marco não apaga notícia de conquista/descoberta ainda não mostrada.
+  g.seenMilestone('milestone:2:Segundo');
+  assert.equal(g.progressNews().length,4);
+  // Reload com a fila cheia: continua pendente e recompensa não repete.
+  const g2=reload(p,g);ticks(g2);
+  assert.equal(g2.progressNews().length,4,'fila de notícias sobrevive ao reload');
+  assert.equal(kept(g2,'pedra'),10,'reload não repete recompensa');
+  // Fila central: bloqueada segura tudo; livre anuncia uma por vez, em sequência.
+  const center=new NotificationCenter();
+  for(const n of g2.progressNews())center.enqueue({...n,priority:8});
+  assert.equal(center.take(true),undefined,'pausa/cutscene/diálogo segura a fila');
+  assert.equal(center.waiting,4);
+  const shown:string[]=[];
+  for(let next=center.take(false);next;next=center.take(false)){
+    shown.push(next.key);
+    g2.seenMilestone(next.key); // Continuar do popup / fim do aviso superior baixa só aquela
+    center.complete(next.key);
+    assert.equal(g2.progressNews().length,4-shown.length,'baixa é por notícia, não da fila inteira');
+  }
+  assert.deepEqual(shown,['discovery:rio','discovery:rio2','achievement:vista','achievement:vista2'],
+    'descobertas primeiro (popup com Continuar), conquistas depois, ordem de ganho dentro de cada tipo');
+  assert.deepEqual(g2.progressNews(),[]);
+  const g3=reload(p,g2);ticks(g3);
+  assert.deepEqual(g3.progressNews(),[],'depois de anunciadas, reload não reanuncia');
+  assert.equal(kept(g3,'pedra'),10);
+});
+
+test('regressão: save antigo com newsDiscovery único continua anunciando e baixa por chave',()=>{
+  const p=project(),fresh=new Game(p as never,rules);
+  const save=JSON.parse(JSON.stringify(fresh.save()));
+  save.milestones={reached:1,tally:{},dishes:[],achievements:{vista:2},discoveries:{rio:3},newsDiscovery:'rio'};
+  const g=new Game(p as never,rules,save);
+  assert.deepEqual(g.progressNews().map(n=>n.key),['discovery:rio']);
+  g.seenMilestone('discovery:rio');
+  assert.deepEqual(g.progressNews(),[]);
+});

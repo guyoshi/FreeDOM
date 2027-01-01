@@ -89,7 +89,12 @@ export const milestoneStateSchema=z.strictObject({reached:int.min(1),open:z.bool
   /** Day each achievement/discovery was earned; absent in old saves. */ achievements:z.record(id,int).optional(),
   discoveries:z.record(id,int).optional(),
   /** Namespaced unlock keys granted by rewards (`house:<key>`, `building:<id>`, `offer:<id>`, …). */ unlocks:z.array(key).max(1000).optional(),
-  /** Earned and not shown to the player yet (id of the latest one). */ newsAchievement:id.optional(),newsDiscovery:id.optional()});
+  /** Earned and not shown to the player yet: namespaced keys (`discovery:<id>`,
+   *  `achievement:<id>`) in earn order, so simultaneous earnings announce one by
+   *  one instead of the second vanishing behind the first. */ newsQueue:z.array(key).max(1000).optional(),
+  /** Legacy head markers, kept in sync with `newsQueue` (first pending of each
+   *  kind); a save from before the queue carries only these and still announces. */
+  newsAchievement:id.optional(),newsDiscovery:id.optional()});
 export type MilestoneState=z.infer<typeof milestoneStateSchema>;
 export const newMilestones=():MilestoneState=>({reached:1,tally:{},dishes:[]});
 export const everythingOpen=(rules:Milestones|undefined,state:MilestoneState)=>!rules||(state.open??rules.open??false);
@@ -197,6 +202,37 @@ export function evaluateProgress(rules:Milestones|undefined,state:MilestoneState
   earn(rules.achievements,'achievements',result.achievements);
   earn(rules.discoveries,'discoveries',result.discoveries);
   return result;
+}
+/** Pending achievement/discovery news as namespaced keys, in announcement order.
+ *  The queue is the truth; a pre-queue save's lone `newsDiscovery`/`newsAchievement`
+ *  still count, discovery first, as they always announced. */
+export function pendingProgressNews(state:MilestoneState):string[]{
+  const keys=[...(state.newsQueue??[]),
+    ...(state.newsDiscovery?['discovery:'+state.newsDiscovery]:[]),
+    ...(state.newsAchievement?['achievement:'+state.newsAchievement]:[])];
+  return [...new Set(keys)];
+}
+function syncProgressNews(state:MilestoneState,queue:string[]){
+  if(queue.length)state.newsQueue=queue;else delete state.newsQueue;
+  const head=(prefix:string)=>queue.find(k=>k.startsWith(prefix))?.slice(prefix.length);
+  const discovery=head('discovery:'),achievement=head('achievement:');
+  if(discovery)state.newsDiscovery=discovery;else delete state.newsDiscovery;
+  if(achievement)state.newsAchievement=achievement;else delete state.newsAchievement;
+}
+/** Queues every newly earned achievement/discovery for announcement, discoveries
+ *  first (they pop up and pause; achievements are top notices), earn order kept
+ *  inside each kind. Nothing already pending is dropped or duplicated. */
+export function queueProgressNews(state:MilestoneState,found:ProgressResult){
+  if(!found.discoveries.length&&!found.achievements.length)return;
+  const queue=pendingProgressNews(state);
+  for(const def of found.discoveries)if(!queue.includes('discovery:'+def.id))queue.push('discovery:'+def.id);
+  for(const def of found.achievements)if(!queue.includes('achievement:'+def.id))queue.push('achievement:'+def.id);
+  syncProgressNews(state,queue);
+}
+/** Marks pending news as shown: one key when that notice was presented, or all
+ *  of it when the player opened the milestones screen. */
+export function seenProgressNews(state:MilestoneState,key?:string){
+  syncProgressNews(state,key?pendingProgressNews(state).filter(k=>k!==key):[]);
 }
 /** What the milestones screen shows. */
 export type MilestoneUnlock={kind:'buildings'|'offers'|'house'|'shelf'|'nature'|'grants'|'tasks';label:string;items:string[]};

@@ -2352,7 +2352,7 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
     },
     // Top notice: spoon on a glass. Discovery popup: two soft piano notes.
     sound:cue=>sfx(cue==='discovery'?'discovery':'notice'),
-    confirmed:notice=>{if(/^(milestone|discovery|achievement):/.test(notice.key))game?.seenMilestone();},
+    confirmed:notice=>{if(/^(milestone|discovery|achievement):/.test(notice.key))game?.seenMilestone(notice.key);},
     reducedMotion:()=>!playerPrefs().motion
   },noticeCenter);
   const heads=createHeadLayer(viewport,id=>{const c=game!.characters().find(x=>x.id===id);if(c?.needs?.length&&hud)hud.showBag(id);else hud?.showPerson(id);});

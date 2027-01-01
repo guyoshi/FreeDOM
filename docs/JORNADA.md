@@ -102,8 +102,13 @@ em `state.achievements`/`state.discoveries`, concede as recompensas
 `state.unlocks`, sem duplicar; `rewards.unlocks` entra como está) e
 devolve `{achievements, discoveries, items}` com os itens somados, para o
 jogo entregar e notificar (gerenciador central, `docs/NOTIFICATIONS.md`).
-`state.newsAchievement`/`newsDiscovery` guardam a última novidade ainda
-não mostrada, no mesmo espírito do `news` dos marcos.
+`state.newsQueue` guarda todas as novidades ainda não mostradas, como chaves
+com namespace (`discovery:<id>`, `achievement:<id>`) na ordem em que foram
+ganhas, para duas descobertas/conquistas no mesmo tick anunciarem em sequência
+pela fila central em vez de a segunda sumir atrás da primeira; a baixa é por
+chave, quando cada aviso é apresentado. `newsDiscovery`/`newsAchievement`
+seguem como marcadores da cabeça da fila e saves antigos só com eles continuam
+anunciando.
 
 **Objetivos mensuráveis (`Goal.kind`).** Além dos clássicos (`built`
 total ou de uma construção, `residents`, `stock` por itens, por
