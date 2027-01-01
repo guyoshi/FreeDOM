@@ -173,8 +173,13 @@ const SKIES=['clear','cloudy','rain','storm'];
  *  dead data the measure silently ignores (a `placed` goal with no `items`, `items`/`of` on a kind that
  *  never reads them, `stock` with both `items` and `of` where `of` is ignored, an empty sale window in
  *  `when` — equal hours, or no seasons outside the rain shortcut — an origin/reward key with no
- *  `kind:` namespace that `unlockAvailable` never consults, a zero-quantity grant or item reward), and
- *  a future entry marked `available` without the `ref` of the real system. Cross-references into the
+ *  `kind:` namespace that `unlockAvailable` never consults, a zero-quantity grant or item reward,
+ *  an origin `ref` on a source that never reads it, an empty `when` window that restricts nothing),
+ *  a milestone list that can never be walked as written (a `soon` milestone before the end blocks
+ *  every later one, because `advance` stops instead of skipping; a minimum day earlier than the
+ *  previous milestone's can never bind, because milestones are reached in order; `choose:0` makes
+ *  the whole `optional` list dead), and a future entry marked `available` without the `ref` of the
+ *  real system. Cross-references into the
  *  project catalogs (a reward/origin/gate/goal naming a building, offer, house piece or item that does
  *  not exist, a sale season the calendar never declares) need the project, so `applyProgression`
  *  checks those. Secret names inside authored origin
@@ -244,6 +249,13 @@ export function auditProgression(rules:Milestones|undefined):string[]{
   const last=rules.list.length;
   rules.list.forEach((milestone,i)=>{
     const owner=`marco ${i+1} (${milestone.name})`,optional=milestone.optional??[];
+    if(milestone.soon&&i<last-1)
+      issues.push(`${owner} está soon antes do fim da lista: advance para nele e os ${last-i-1} marco(s) seguintes nunca são alcançados`);
+    const previousDay=Math.max(0,...rules.list.slice(0,i).map(m=>m.day??0));
+    if(milestone.day!==undefined&&milestone.day<previousDay)
+      issues.push(`${owner} abre no dia ${milestone.day}, antes do dia ${previousDay} de um marco anterior: marcos são alcançados em ordem, esse dia nunca segura nada`);
+    if(milestone.choose===0&&optional.length)
+      issues.push(`${owner} pede choose 0 com ${optional.length} objetivos optional: nenhum optional conta, a lista está morta`);
     if(milestone.choose!==undefined&&milestone.choose>optional.length)
       issues.push(`${owner} pede choose ${milestone.choose} de ${optional.length} objetivos optional: impossível como escrito (a medida grampeia para ${optional.length})`);
     for(const goal of [...(milestone.required??[]),...optional])auditGoal(owner,goal);
@@ -251,6 +263,8 @@ export function auditProgression(rules:Milestones|undefined):string[]{
       if(count===0)issues.push(`${owner} entrega ${item} em quantidade 0: não entrega nada`);
   });
   for(const [item,when] of Object.entries(rules.when??{})){
+    if(!Object.keys(when).length)
+      issues.push(`janela de venda de ${item} vazia ({}): não restringe nada, a oferta vende sempre`);
     if(when.hours&&when.hours[0]===when.hours[1])
       issues.push(`janela de venda de ${item} com hours [${when.hours[0]},${when.hours[1]}]: janela vazia, a oferta nunca entra`);
     if(when.seasons!==undefined&&!when.seasons.length&&!when.rain)
@@ -266,6 +280,8 @@ export function auditProgression(rules:Milestones|undefined):string[]{
   for(const [key,origin] of Object.entries(rules.origins??{})){
     if(!/^[^:\s]+:.+/.test(key))
       issues.push(`origem ${key} sem namespace (tipo:chave): nunca é consultada`);
+    if(origin.ref!==undefined&&origin.source!=='achievement'&&origin.source!=='discovery')
+      issues.push(`origem ${key} (${origin.source}) com ref ${origin.ref}: ref só é lido em achievement/discovery, aqui é ignorado`);
     if(origin.source==='milestone'){
       if(origin.milestone!==undefined&&origin.milestone>last&&!grantedBy.has(key))
         issues.push(`origem ${key} abre no marco ${origin.milestone}, mas só existem ${last} marcos e nenhuma recompensa concede a chave: nunca abre`);

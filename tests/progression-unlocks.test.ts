@@ -322,3 +322,38 @@ test('progression: applyProgression refuses an undeclared sale season, accepts t
   assert.throws(()=>applyProgression(project,profile({lamp:{seasons:['gelo']}})),
     /referência morta: janela de venda de lamp nomeia a estação gelo/);
 });
+
+test('progression: audit flags a milestone list that cannot be walked as written',()=>{
+  const trapped=milestonesSchema.parse({list:[
+      {name:'Start',day:10},
+      {name:'Soon middle',soon:true},
+      {name:'Never reached',day:5,choose:0,optional:[goal('a'),goal('b')]}],
+    when:{lamp:{}},
+    origins:{'offer:lamp':{source:'merchant',ref:'first'}}});
+  const issues=auditProgression(trapped).join('\n');
+  for(const fragment of ['soon antes do fim','1 marco(s) seguintes nunca são alcançados',
+    'abre no dia 5, antes do dia 10 de um marco anterior','choose 0 com 2 objetivos optional',
+    'janela de venda de lamp vazia','origem offer:lamp (merchant) com ref first'])
+    assert.ok(issues.includes(fragment),`audit should mention ${fragment}:\n${issues}`);
+  // A `soon` LAST milestone and equal/increasing days are the authored shapes.
+  const coherent=milestonesSchema.parse({list:[
+    {name:'Start',day:2},{name:'Same day',day:2,choose:1,optional:[goal('a')]},
+    {name:'Coming',soon:true,day:30}]});
+  assert.deepEqual(auditProgression(coherent),[]);
+});
+
+test('progression: applyProgression refuses stock/animals goals naming nothing real',()=>{
+  const project={settings:{houses:{items:[]}},
+    economy:{items:[{id:'pedra',name:'Pedra',category:'material'},{id:'maca',name:'Maçã',category:'crop'}],
+      buildings:[],inventory:{slots:1,start:{}},shop:{offers:[{item:'maca',price:1,count:1}]}},
+    scene:{width:2,height:2,packProps:[]}} as never;
+  const profile=(goal:unknown)=>({version:1,milestones:{list:[{name:'Start',required:[goal]}]}});
+  // Category, the minerals collection group and a default farm species count.
+  assert.ok(applyProgression(project,profile({kind:'stock',label:'Minerais',count:3,of:'minerals'})));
+  assert.ok(applyProgression(project,profile({kind:'stock',label:'Colheitas',count:3,of:'crop'})));
+  assert.ok(applyProgression(project,profile({kind:'animals',label:'Galinhas',count:2,of:'galinha'})));
+  assert.throws(()=>applyProgression(project,profile({kind:'stock',label:'Madeiras',count:3,of:'madeira'})),
+    /referência morta: marco 1 \(Start\) conta o estoque da categoria\/grupo madeira/);
+  assert.throws(()=>applyProgression(project,profile({kind:'animals',label:'Dragões',count:1,of:'dragao'})),
+    /referência morta: marco 1 \(Start\) conta animais da espécie dragao/);
+});

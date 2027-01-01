@@ -109,12 +109,19 @@ medida ignora em silêncio (`placed` sem `items`, `items`/`of` em tipo que
 não os lê, `stock` com `items` e `of` juntos, janela de venda vazia —
 `hours` iguais ou `seasons` vazio fora do atalho da chuva —, chave de
 origem ou recompensa sem namespace `tipo:chave`, quantidade 0 em
-`grants`/recompensa); `future` marcado `available` sem `ref`. Lista vazia
+`grants`/recompensa, `ref` em origem que não é conquista/descoberta,
+janela `when` vazia); lista de marcos que não se anda como escrita
+(`soon` antes do fim bloqueia todos os seguintes, porque `advance` para
+em vez de pular; dia mínimo menor que o de um marco anterior nunca
+segura nada, porque marcos são alcançados em ordem; `choose:0` mata a
+lista `optional` inteira); `future` marcado `available` sem `ref`. Lista vazia
 é dado coerente. A auditoria roda na
 validação do perfil (`applyProgression`), que também confere as
 referências cruzadas com o projeto: portão, origem, recompensa, `grants`
 ou objetivo nomeando construção, oferta, peça de casa (item do catálogo ou
-`wall:`/`floor:`) ou item que não existe, e janela de venda nomeando
+`wall:`/`floor:`) ou item que não existe, objetivo `stock` contando
+categoria/grupo que nenhum item tem, objetivo `animals` contando espécie
+que não existe nas espécies de fazenda do projeto, e janela de venda nomeando
 estação que o calendário do projeto não declara (salvo com `rain`, que
 vende na chuva pelo atalho), é recusado nomeando a chave, em
 vez de nunca abrir/entregar/contar em silêncio; origem estacionada

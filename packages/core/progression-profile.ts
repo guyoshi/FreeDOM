@@ -2,6 +2,8 @@
 import * as z from 'zod';
 import {auditProgression,milestonesSchema,type Goal} from './milestones.ts';
 import {buildingSchema} from './construction.ts';
+import {itemGroup} from './collection.ts';
+import {farmSpecies} from './farm-animals.ts';
 import {houseCatalog} from './houses.ts';
 import {DISCOVERY_LINES,type DiscoveryLine} from './first-steps.ts';
 import type {Project} from './model.ts';
@@ -53,9 +55,19 @@ export function applyProgression(project:Project,raw:unknown):Project{
   for(const id of Object.keys(m.house??{}))checkKey('portão',`house:${id}`);
   for(const [key,origin] of Object.entries(m.origins??{}))
     if(origin.available!==false)checkKey('origem',key);
+  // A `stock` goal counts a category/collection group (`of`) and an `animals`
+  // goal counts one farm species (`of`): a name no item/species carries counts
+  // zero forever, exactly like a missing item id.
+  const stockGroups=new Set(e.items.flatMap(item=>[item.category??'',
+    itemGroup({id:item.id,name:item.name??item.id,category:item.category??''})]));
+  const species=new Set(farmSpecies(project.settings.farmAnimals).map(s=>s.id));
   const checkGoal=(owner:string,goal:Goal)=>{
     if(goal.kind==='built'&&goal.of&&!builds.has(goal.of))
       dead.push(`${owner} pede construir ${goal.of}, construção inexistente: nunca conta`);
+    if(goal.kind==='stock'&&goal.of&&!goal.items?.length&&!stockGroups.has(goal.of))
+      dead.push(`${owner} conta o estoque da categoria/grupo ${goal.of}, que nenhum item do projeto tem: nunca conta`);
+    if(goal.kind==='animals'&&goal.of&&!species.has(goal.of))
+      dead.push(`${owner} conta animais da espécie ${goal.of}, que não existe nas espécies de fazenda do projeto: nunca conta`);
     if(goal.kind==='stock'||goal.kind==='placed')
       for(const item of goal.items??[])if(!known.has(item))
         dead.push(`${owner} conta o item inexistente ${item}: nunca conta`);
