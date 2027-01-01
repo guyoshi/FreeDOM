@@ -107,7 +107,7 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
-| B1 | Catálogo de capacidades por domínio e por intenção | **feito (v1)** (01/01: 50 capacidades) | `npm run capabilities -- find "câmera"` devolve estado real; 50 capacidades (37 prontas, 10 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe. Cresce conforme o motor ganha capacidade nova (entraram `prompt-prototype` e `visual-identity`) |
+| B1 | Catálogo de capacidades por domínio e por intenção | **feito (v1)** (01/01: 52 capacidades) | `npm run capabilities -- find "câmera"` devolve estado real; 52 capacidades (38 prontas, 11 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe. Cresce conforme o motor ganha capacidade nova (entraram `prompt-prototype`, `visual-identity` e `event-editor`) |
 | B2 | Ativação efetiva de módulos (só o que o jogo usa) | **feito** (01/01: som, luz e partículas no runtime vivo; pacote do jogador 3 078 KB / 960 KB gzip) | No `sim-view` (runtime vivo) e na tela de título: sem áudio nada toca nem é baixado, sem luz a cena fica clara, sem partículas nada de clima/folhas/pegadas (os **bichos continuam**) — 15 testes + build verde. **Filtros**: o jogo não aplica filtro de câmera (a trava vale na prévia do Studio). **Pacote**: renderizador agora usa o Phaser já minificado (3 433 → 3 078 KB brutos). **Corte por projeto** (um jogo sem pesca baixar menos) fica como decisão: precisa de build por projeto e das regras separadas (B4) |
 | B3 | Prefabs, variantes e overrides | **feito** (01/01) | Um template usa prefab sem duplicar código; override individual coberto por teste |
 | B4 | Núcleo compacto: separar `core/game.ts` por responsabilidade | **em andamento** (01/01: DEV, lixo, tarefas, fazenda e pesca fora; 5 206 → 4 658) | `game.ts` menor em passos pequenos, suíte verde em cada passo, sem mudar comportamento. Já saíram: `game-dev.ts`, `game-waste.ts`, `game-tasks.ts`, `game-farm.ts`, `game-fishing.ts` |
@@ -126,6 +126,16 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 Ordem sugerida, reaproveitando o Studio: lógica visual (já há editor de eventos), animação e
 transições de estado, cutscene com timeline, interface responsiva, economia, missões, localização.
 Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o mesmo validador.
+
+| # | Item | Estado | Gate mensurável |
+|---|---|---|---|
+| D1 | Lógica visual: o editor de eventos igualado na CLI | **feito** (01/01) | `npm run events -- actions\|action\|list\|show\|check\|add\|rename\|remove\|link\|step add\|move\|remove <workspace> [--apply] [--json]` com as mesmas funções puras do editor do Studio (`core/event-editor.ts`), ensaio por padrão e o validador do workspace antes de gravar; `tests/events-cli.test.ts` 5/5; `docs/EVENTS-CLI.md` |
+| D2 | Animação e transições de estado | a fazer | Clipes por estado (parado, andando, trabalhando) e transição configuráveis na CLI e no Studio; o personagem anda e para sem trocar de quadro no pulo |
+| D3 | Cutscene com timeline | a fazer | Linha do tempo (fala, câmera, espera, efeito) montada em comando e no Studio, rodada no jogo e pulável |
+| D4 | Interface que se ajusta à tela (responsiva) | a fazer | A mesma janela em 1280×720, 1920×1080 e 2560×1440 sem corte, sobra ou sobreposição |
+| D5 | Economia como tela visual | a fazer | Oferta, preço, custo e desbloqueio da economia legíveis e editáveis numa tela, com o mesmo validador |
+| D6 | Missões como tela visual | a fazer | Objetivos, passos e recompensa da missão legíveis e editáveis numa tela, com o mesmo validador |
+| D7 | Localização | a fazer | O jogo roda em outra língua (interface e falas) com queda para pt-BR; textos fora do código |
 
 ### Lote E — Qualidade e autonomia
 
@@ -852,4 +862,36 @@ no turno 60). Suíte **959 testes, 959 passando**; `npx tsc --noEmit` 0 erros; c
 **Falta (fase 6 e depois):** viagem com **tempo** (estado "transitando"), veículo como abrigo, mapas
 de instância; a rotina que muda de mapa, a natureza viva e o pomar seguem só no mapa olhado; os
 eventos dos turnos de um mapa inativo não passam pelos tratadores do `Game`.
+
+### 01/01/2027 (20) — Lote D, item D1: o editor de eventos igualado na linha de comando
+
+**Antes de começar o D, a lista dos adiados foi registrada** (§5, item 7): o terceiro gênero
+(fazenda de venda, que fecha o C1) e o corte do pacote por projeto (aberto no B2) — para não se
+perderem. O Lote D ganhou tabela com D1–D7 e gate em cada linha.
+
+**Feito:** `tools/events.ts` + `npm run events -- ...` com **as mesmas operações** do editor de
+eventos do Studio, em cima das mesmas funções puras (`core/event-editor.ts`, que ganhou
+`newRecipe` e `removeStep`):
+
+- **consultar:** `actions [filtro]` (os 77 comandos, filtro sem acento), `action <id>` (campos e
+  obrigatórios), `list <ws>`, `show <ws> <id>`, `check <ws>` (valida todos; sai 1 se algum falha).
+- **alterar (ensaio por padrão; só `--apply` grava, e o workspace passa pelo validador antes):**
+  `add <ws> <id>`, `rename <ws> <de> <para>`, `remove <ws> <id>`, `link <ws> <alvo> <id>` (pessoa,
+  objeto, região ou `mapa:<id>`), `step add|move|remove <ws> <id> ...`.
+- **cuidados que o editor já tinha e a CLI repete:** o passo novo nasce válido pelo schema do
+  comando (`newStep`); `rename` leva as referências entre eventos **e** as ligações do projeto;
+  `remove` recusa se outro evento chama o apagado e **desfaz** as ligações do projeto; a leitura
+  não julga (mostra o que está lá, mesmo torto) — só `--apply` valida.
+- Códigos: 0 feito, 1 `check` com problema, 2 uso errado, 3 arquivo/workspace inválido.
+
+**Limites ditos em `docs/EVENTS-CLI.md`:** cobre a lógica (passos, ordem, ligações, chamadas); os
+**valores** dos campos ainda se editam pelo JSON ou `freedom edit`; sem tela nova no Studio.
+
+**Provas:** `tests/events-cli.test.ts` **5/5** (catálogo e detalhe; evento novo com ensaio e
+`--apply`; acrescentar/mover/remover passo e `check`; ligar/renomear/apagar levando e desfazendo
+ligação; `check` acusando evento quebrado). `npx tsc --noEmit` 0 erros; suíte inteira verde;
+capacidade `event-editor` no catálogo (52 capacidades, 38 prontas).
+
+**Próximo passo do D:** D2 (animação e transições de estado) — depois D3 (cutscene com timeline),
+D4 (interface responsiva), D5 (economia em tela), D6 (missões em tela) e D7 (localização).
 

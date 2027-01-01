@@ -43,6 +43,16 @@ export function moveStep(recipe:DraftRecipe,from:number,to:number){
   if(to<0||to>=recipe.steps.length)return;
   recipe.steps.splice(to,0,...recipe.steps.splice(from,1));
 }
+/** Um evento novo e vazio, com o id já conferido (o mesmo padrão dos outros ids do motor). */
+export function newRecipe(id:string):DraftRecipe{
+  if(!/^[a-z][a-z0-9_-]*$/.test(id))throw Error('ID inválido: use minúsculas, números, - ou _');
+  return {id,steps:[]};
+}
+/** Tira um comando do evento pela posição (0 é o primeiro). */
+export function removeStep(recipe:DraftRecipe,index:number):DraftStep{
+  if(!Number.isInteger(index)||index<0||index>=recipe.steps.length)throw Error(`Passo fora do evento: ${index} (o evento tem ${recipe.steps.length})`);
+  return recipe.steps.splice(index,1)[0]!;
+}
 export function usages(library:readonly DraftRecipe[],id:string):string[]{
   return library.filter(r=>r.steps.some(s=>referenceFields.some(f=>s[f]===id)||(Array.isArray(s.recipes)&&s.recipes.includes(id)))).map(r=>r.id);
 }
