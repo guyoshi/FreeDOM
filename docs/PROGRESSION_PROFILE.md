@@ -5,3 +5,5 @@ Optional `Projects/<id>/media/progression.json` (version 1) is loaded once befor
 ## Visibility contract
 
 The optional discovery HUD does not depend on a speech balloon lasting long enough or on the simulation ticking. A single compact, non-modal line follows the actual current step and material count; the relevant existing control is clearly outlined even with reduced motion. Gathering suggestions prefer nearby loose resources and mark matching order choices; the same guide opens the construction menu on its suggested building and highlights the plan. A placed, unassigned first worksite remains discoverable. The guide also works with authored first-step data when no external guide dialogue is installed. Disabling discovery hints hides all of these affordances. Do not treat successful pure presentation tests as a visual playthrough.
+
+Guide lines now also accept `area` (the hint after the first gather telling how to mark an area). The optional `settings.tasks` block configures task-queue spaces (base, finished building, milestone) and when continuous gathering opens; without it a project keeps the full queue from the start.

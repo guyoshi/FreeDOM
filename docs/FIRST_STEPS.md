@@ -35,3 +35,17 @@ Descobertas N01–N08 ensinadas pela situação, no espírito do Grande Platô: 
 - Mecanismo genérico em `packages/core/starter-kit.ts` (schema em
   `settings.start.seedGift` e `grants` de `settings.milestones`); testes em
   `tests/starter-kit.test.ts`.
+
+## Fila de tarefas e coleta por área
+
+- `settings.tasks` (schema em `packages/core/duties.ts`) configura a fila: `base`
+  (espaços iniciais), `buildings` (ex.: primeira `bancada` → 3), `milestone`
+  (`from`, `slots`) e `continuous` (coleta ao redor liberada com a construção
+  indicada). Sem o bloco, o jogo mantém a fila cheia (3) desde o início. Bônus
+  individual (Trabalhador nato) soma por cima; o modo teste (`open`) mostra tudo;
+  save antigo preserva tarefas acima do limite novo.
+- Depois da primeira coleta (`firstSteps.parts.gathered`), a pista sugere marcar
+  uma área (`area`); fazer uma ordem de área (`parts.areaOrdered`) encerra a pista
+  e ela não repete. Coleta por área ocupa um espaço; coleta ao redor é contínua.
+- Função pura `residentTaskSlots` e o teste `tests/task-slots.test.ts`; na ilha,
+  `tests/early-progression.test.ts`.

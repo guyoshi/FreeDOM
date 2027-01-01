@@ -1198,12 +1198,12 @@ export function simView(app:App):Node[]{
      The first pass only takes the baseline, so loading a save never
      announces the past. */
   let noticeWatch:{builds:Set<string>;offers:Set<string>;weather:string;heat:boolean;meteors:boolean;
-    bonds:Map<string,number>;houses:number}|undefined;
+    bonds:Map<string,number>;houses:number;bench:boolean}|undefined;
   let noticeWatchAt=0;
   const watchNotifications=(now:number)=>{
     if(!game||titleShowing||booting||now-noticeWatchAt<400)return;
     noticeWatchAt=now;
-    const g=game,view=g.milestoneView();
+    const g=game,view=g.milestoneView(),benchId=doc.project.settings?.firstSteps?.bench??'bancada';
     if(view?.news)notify({key:`milestone:${view.reached}:${view.news.name}`,kind:'discovery',
       title:'Marco alcançado: '+view.news.name,icon:view.list[view.reached-1]?.icon??'🏁',
       detail:view.news.unlocked.length?'Novidades liberadas para a ilha.':undefined,
@@ -1218,14 +1218,18 @@ export function simView(app:App):Node[]{
       bonds.set(a.id+'|'+b.id,g.friendship(a.id,b.id));
     }
     const houses=done.filter(b=>b.building.shelter).length;
+    const bench=done.some(b=>b.building.id===benchId);
     const before=noticeWatch;
     noticeWatch={builds:new Set(done.map(b=>b.id)),offers,weather:g.weather,heat:g.heatwave,
-      meteors:g.meteorShower,bonds,houses};
+      meteors:g.meteorShower,bonds,houses,bench};
     if(!before)return;
     for(const site of done){
       if(before.builds.has(site.id))continue;
       const image=site.building.pack&&site.building.prop?thumb(site.building.pack,site.building.prop):undefined;
-      if(site.building.shelter&&before.houses===0)
+      if(site.building.id===benchId&&!before.bench)
+        notify({key:'discovery:first-bench',kind:'discovery',title:'Agora podemos fabricar!',
+          detail:'A bancada abriu novas tarefas e a coleta ao redor.',lines:['Fabricação','Segunda tarefa','Coleta contínua'],image,icon:'🔨',priority:9});
+      else if(site.building.shelter&&before.houses===0)
         notify({key:'discovery:first-house',kind:'discovery',title:'Primeira casa pronta',
           detail:site.building.name+' — agora dá para morar de verdade na ilha.',image,icon:'🏠',priority:9});
       else notify({key:`built:${site.id}`,kind:'top',title:'Construção concluída',
@@ -2092,7 +2096,7 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
           const work:OrderOption[]=uses.map(use=>({...look(use.id,use.label),discovery:!!want&&use.gives.some(x=>x.item===want),label:use.label,run:finish(()=>{g.useObject(ordering,object.id,use.id);selected=ordering;log.push(use.label+'…');})}));
           // Offered only when there is something else of the same kind close by.
           for(const use of uses){const kind=gatherKind(use.id);
-            if(kind?.keep&&g.gatherTargets(kind.id,at=>around(object,at)).length>1)work.push({...look(kind.uses[0]),discovery:!!want&&use.gives.some(x=>x.item===want),loop:true,label:kind.keep,run:finish(()=>{g.orderGathering(ordering,kind.id,object.id);selected=ordering;log.push(kind.keep+'…');})});}
+            if(kind?.keep&&g.continuousGatherReady()&&g.gatherTargets(kind.id,at=>around(object,at)).length>1)work.push({...look(kind.uses[0]),discovery:!!want&&use.gives.some(x=>x.item===want),loop:true,label:kind.keep,run:finish(()=>{g.orderGathering(ordering,kind.id,object.id);selected=ordering;log.push(kind.keep+'…');})});}
           const main=work.find((w,i)=>!w.loop&&['cortavel','mineravel','coletavel','recolher','recolher-pedra','recolher-madeira'].includes(uses[i]?.id))??work.find(w=>!w.loop)??work[0];
           if(work.length===1||again){release();(again?main:work[0]).run();hud?.update();}else hud?.chooseOrderActions(work,'');
           return;

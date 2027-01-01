@@ -15,7 +15,7 @@ export type FirstStepsRules=z.infer<typeof firstStepsSchema>;
 /** Sub-steps of discoveries that take more than one act: N05 bench built and
  * something made at it; N06 planted, watered (by hand or rain) and harvested
  * ripe; N08 growth discovered and the first house ready. */
-export const FIRST_STEP_PARTS=['bench','madeAtBench','cropPlant','cropWater','cropHarvest','houseSeen','houseDone','sold'] as const;
+export const FIRST_STEP_PARTS=['bench','madeAtBench','cropPlant','cropWater','cropHarvest','houseSeen','houseDone','sold','gathered','areaOrdered'] as const;
 export type FirstStepPart=typeof FIRST_STEP_PARTS[number];
 export const firstStepsStateSchema=z.strictObject({
   learnt:z.partialRecord(z.enum(FIRST_STEPS),z.number().int().min(1)),
@@ -59,7 +59,7 @@ export function nextFirstStep(state:FirstStepsState):{id:FirstStep;icon:string;t
 export const requestsIntroduced=(state:FirstStepsState)=>['N01','N02','N03','N04'].every(id=>state.learnt[id as FirstStep])||!!state.parts?.bench;
 
 /** Context, not a mandatory order of lessons. Earlier work always counts. */
-export const DISCOVERY_LINES=['select','order','wood','stone','bag','build','craft','plant','sell'] as const;
+export const DISCOVERY_LINES=['select','order','wood','stone','bag','build','craft','plant','sell','area'] as const;
 export type DiscoveryLine=typeof DISCOVERY_LINES[number];
 export type DiscoveryHint={kind:DiscoveryLine;item?:string;have?:number;need?:number;building?:string;site?:string};
 export function discoveryHint(s:FirstStepsState,context:{wood:string;stone:string;woodHave:number;stoneHave:number;woodNeed:number;stoneNeed:number;bagReady:boolean;benchPlanned:boolean;benchReady:boolean;seed:boolean;sellable:boolean}):DiscoveryHint|undefined{
@@ -67,6 +67,8 @@ export function discoveryHint(s:FirstStepsState,context:{wood:string;stone:strin
  if(!c.benchReady){
   if(c.benchPlanned)return;
   if(!s.learnt.N01)return {kind:'select'};
+  // Once a first gather worked, show that a whole area can be marked (one short hint, never required).
+  if(p.gathered&&!p.areaOrdered)return {kind:'area'};
   if(c.woodHave<c.woodNeed)return {kind:s.learnt.N02?'wood':'order',item:c.wood,have:c.woodHave,need:c.woodNeed};
   if(c.stoneHave<c.stoneNeed)return {kind:s.learnt.N02?'stone':'order',item:c.stone,have:c.stoneHave,need:c.stoneNeed};
   if(!c.bagReady)return {kind:'bag'};

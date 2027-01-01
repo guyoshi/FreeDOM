@@ -76,7 +76,7 @@ import {withTagged,withTagRules,isTagged,taggedAt} from './tags.ts';
 import {GATHER_KINDS,GATHER_MAX,GATHER_RADIUS,around} from './gather.ts';
 import {Gatherings,gatheringsSchema,gatheringsSaveSchema} from './gatherings.ts';
 import type {GatheringHost,GatheringPlan,GatheringsSave} from './gatherings.ts';
-import {MAX_BATCH,TASK_SLOTS,tasksSchema,breaksSchema} from './duties.ts';
+import {MAX_BATCH,TASK_SLOTS,residentTaskSlots,tasksSchema,breaksSchema} from './duties.ts';
 import type {Task,Tasks,Breaks,TaskView} from './duties.ts';
 import {LOW,PECKISH} from './needs.ts';
 import {gain,levelOf,progressSaveSchema} from './progress.ts';
@@ -3730,8 +3730,17 @@ export class Game{
     if(ok)this.sim.setAgent(id,next);
     return ok;
   }
-  /** Task-queue spaces of a resident, with the Trabalhador nato ability. */
-  taskSlotsOf(id:string){return TASK_SLOTS+this.sim.mods(id).queue;}
+  /** Task-queue spaces of a resident: base, a finished building, a milestone and the Trabalhador nato ability. */
+  taskSlotsOf(id:string){
+    const done=new Set(this.builds.filter(b=>b.done).map(b=>b.building));
+    return residentTaskSlots(this.project.settings?.tasks,{done,reached:this.milestones.reached,bonus:this.sim.mods(id).queue,
+      soon:n=>!!this.milestoneRules?.list[n-1]?.soon,open:everythingOpen(this.milestoneRules,this.milestones)});
+  }
+  /** Continuous gathering around a spot opens with the configured building (the bench); testing: always. */
+  continuousGatherReady(){
+    const rule=this.project.settings?.tasks?.continuous;if(!rule)return true;
+    return everythingOpen(this.milestoneRules,this.milestones)||this.builds.some(b=>b.done&&b.building===rule.building);
+  }
   /** The player's own marks on the map. */
   pins(){return this.marks.filter(p=>p.mapId===this.mapId).map(p=>({...p}));}
   pin(at:Point,name=''){
@@ -3993,6 +4002,7 @@ export class Game{
       // snack does not count, and neither does merely owning an item.
       if(!o.auto&&o.input.kind!=='move')this.learnStep('N02');
       if(o.input.kind==='interact'){
+        if((GATHER_KINDS.flatMap(k=>k.uses as readonly string[])).includes(o.input.interaction))this.learnPart('gathered');
         const benchIds=new Set(this.builds.filter(b=>b.done&&b.building===(this.project.settings?.firstSteps?.bench??'bancada')).map(b=>'tag-p-'+b.id));
         if(benchIds.has(o.input.objectId)&&this.actionAt(o.input.objectId,o.input.interaction)?.recipe)this.learnPart('madeAtBench');
         if(o.input.interaction==='regar')this.learnPart('cropWater');
@@ -4077,12 +4087,14 @@ export class Game{
     if(!list.length)throw Error('Não há nada disso na área.');
     this.addTask(agentId,{kind:'gather',action:GATHER_KINDS.find(k=>k.id===kind)!.uses[0],gather:kind,at:{x:a.x,y:a.y},list:list.map(t=>({id:t.id,action:t.interaction})),
       area:{x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(a.x-b.x)+1,h:Math.abs(a.y-b.y)+1},total:list.length});
+    this.learnPart('areaOrdered');
     return list.length;
   }
   /** Keeps taking the nearest piece around where this one stands, until told or unable to go on. */
   orderGathering(agentId:string,kind:GatherKind,objectId:string){
     this.actorCell(agentId);const first=this.gatherTargets(kind).find(t=>t.id===objectId);
     if(!first||!GATHER_KINDS.find(k=>k.id===kind)!.keep)throw Error('Não dá para fazer disso uma tarefa.');
+    if(!this.continuousGatherReady()){const rule=this.project.settings?.tasks?.continuous,b=rule&&this.blueprint(rule.building);throw Error('A coleta ao redor libera com '+(b?.name??'a primeira bancada')+'.');}
     this.addTask(agentId,{kind:'gather',action:first.interaction,gather:kind,first:objectId,at:{x:first.x,y:first.y},total:GATHER_MAX,
       area:{x:first.x-GATHER_RADIUS,y:first.y-GATHER_RADIUS,w:GATHER_RADIUS*2+1,h:GATHER_RADIUS*2+1}},objectId);
   }

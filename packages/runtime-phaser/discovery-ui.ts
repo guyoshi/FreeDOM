@@ -4,6 +4,7 @@ export type GuideContext={selected:boolean;ordering:boolean;choices:boolean;hasT
 export function discoveryPresentation(h:DiscoveryHint,c:GuideContext):{text:string;target?:'people'|'order'|'choice'|'resource'|'bag'|'build'|'site'|'craft'|'inventory'|'shop'|'resume'}{
   if(h.kind==='select'||(['order','wood','stone','bag'].includes(h.kind)&&!c.selected))return {text:'Escolha um morador na ilha ou na lista de personagens.',target:'people'};
   if(c.paused&&['order','wood','stone','build','craft'].includes(h.kind))return {text:'Retome o tempo para o morador poder trabalhar.',target:'resume'};
+  if(h.kind==='area')return c.ordering?{text:'Arraste no chão para marcar uma área e coletar tudo de uma vez.'}:{text:'Toque no + de Nova ordem e arraste no chão para coletar uma área inteira.',target:'order'};
   if(['order','wood','stone'].includes(h.kind)){
     const name=c.itemName??'material',progress=h.have!==undefined&&h.need!==undefined?' · '+Math.min(h.have,h.need)+'/'+h.need:'';
     if(c.ordering)return c.choices?{text:'Escolha a ação de recolher '+name+progress+'.',target:'choice'}:{text:(c.hasTarget?'Clique no recurso destacado para recolher ':'Encontre e clique em um recurso que dê ')+name+progress+'.',target:'resource'};

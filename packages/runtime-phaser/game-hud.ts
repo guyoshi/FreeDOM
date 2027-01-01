@@ -1003,6 +1003,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const pour=createPour({train:(id,trade,n)=>host.train?.(id,trade,n)??0,training:id=>host.training?.(id),done:()=>{drawn='';render();}});
   /** The task whose buttons are open, and the one being pressed or dragged. */
   let taskPick=0,taskPress:{who:string;id:number;x:number;y:number;moved:boolean;el:HTMLElement}|undefined;
+  /** Last queue size seen per resident: a new space gets a temporary mark on its button. */
+  const slotSeen=new Map<string,number>();
   const pickTask=(who:string,id:number)=>{taskPick=id;host.tasks?.show(who,id||undefined);drawn='';render();};
   /** One task as a round (being done) or a square (waiting) with its picture. */
   const taskSlot=(who:string,t:HudTask,first:boolean,active:boolean)=>{
@@ -1095,7 +1097,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       div('gh-group right',roundButton('hud-build','Construir',builder?()=>builder.open():undefined),roundButton('hud-shop','Loja (L)',host.economy.shop?()=>{shop=host.economy.shop;shopTab='buy';chosen=0;open('shop');}:undefined),...((see=>see?[roundButton('hud-treasure','Mapa do tesouro',see)]:[])(host.bottleMap?.()))),
       ...(host.milestones?.view()?[roundButton('hud-milestones','Jornada da Ilha',()=>{jornadaTab='marcos';open('jornada');},'','gh-marcos-btn')]:[]));
     const mark=(name:string,novel:boolean,pulse:boolean)=>{const b=bars.querySelector<HTMLElement>('[data-action='+name+']');if(b){b.classList.toggle('gh-new-dot',novel);b.classList.toggle('gh-discovery',pulse);}};
-    mark('hud-build',newBuild,target==='build');mark('hud-shop',newShop,target==='shop');mark('hud-milestones',newMilestone||(host.milestones?.journey?.().collection.newCount??0)>0,false);mark('hud-collection',(host.milestones?.journey?.().collection.newCount??0)>0,false);mark('hud-bag',false,target==='inventory');mark('people',false,target==='people');
+    mark('hud-build',newBuild,target==='build'||target==='site'||target==='craft');mark('hud-shop',newShop,target==='shop');mark('hud-milestones',newMilestone||(host.milestones?.journey?.().collection.newCount??0)>0,false);mark('hud-collection',(host.milestones?.journey?.().collection.newCount??0)>0,false);mark('hud-bag',false,target==='inventory');mark('people',false,target==='people');
     const indoorsCard=screen==='shelter'||screen==='room';card.hidden=!selected||!!ordering||!!giving||(!!screen&&!indoorsCard)||!!(selected&&host.follow?.on(selected.id));card.classList.toggle('inside',indoorsCard);
     inHand.hidden=!giving||gift&&giveAmount<2;inHand.classList.toggle('gift',gift);if(giving)inHand.replaceChildren(...(gift?[]:[itemArt(giving)]),...(giveAmount>1?[span('gh-n',String(giveAmount))]:[]));
     const held=giving||placing,heldCount=held?store.inventory[held]??0:0;
@@ -1132,6 +1134,11 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     }
     if(target==='order')card.querySelector('.gh-task.add:not(:disabled)')?.classList.add('gh-discovery');
     if(target==='bag')card.querySelector('[aria-label="Mochila"]')?.classList.add('gh-discovery');
+    // A gained task space marks its "+" for a few seconds, once.
+    if(selected){const had=slotSeen.get(selected.id),now=selected.slots??0;
+      if(had===undefined)slotSeen.set(selected.id,now);
+      else if(now>had){slotSeen.set(selected.id,now);const b=card.querySelector<HTMLElement>('.gh-task.add:not(:disabled),.gh-task.free');
+        if(b){b.classList.add('gh-new-dot');setTimeout(()=>b.classList.remove('gh-new-dot'),6000);}}}
     banner.hidden=confirm.hidden=!placing&&!giving&&(!ordering||!selected);
     if(giving&&!placing)banner.hidden=true;
     if(placing){

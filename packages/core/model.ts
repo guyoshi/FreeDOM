@@ -11,6 +11,7 @@ import {farmAnimalsSchema} from './farm-animals.ts';
 import {natureSchema} from './nature.ts';
 import {milestonesSchema} from './milestones.ts';
 import {firstStepsSchema} from './first-steps.ts';
+import {taskSlotsSchema} from './duties.ts';
 import {calendarSchema} from './calendar.ts';
 import {usesArtCollision} from './tags.ts';
 import * as z from 'zod';
@@ -106,6 +107,8 @@ export const projectSettingsSchema=z.strictObject({
   milestones:milestonesSchema.optional(),
   /** Organic first-steps discoveries (docs/FIRST_STEPS.md); absent means on with the usual ids. */
   firstSteps:firstStepsSchema.optional(),
+  /** Task-queue spaces, unlocked by a finished building and a milestone (configurable per project). */
+  tasks:taskSlotsSchema.optional(),
   /** Fruit supply that follows the population: without it every tree refills by itself. */
   harvest:z.strictObject({perResident:z.number().int().min(1).max(100),min:z.number().int().min(0).max(1000),perDay:z.number().int().min(1).max(100),
     perTree:z.number().int().min(1).max(32),restDays:z.number().min(0).max(60),nearRadius:z.number().int().min(1).max(500),nearShare:z.number().min(0).max(1)}).optional(),
