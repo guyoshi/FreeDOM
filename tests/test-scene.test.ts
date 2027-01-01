@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {newGame as islandGame, ILHA_PACK} from './fixtures/island-game.ts';
 import {buildTestScene,parseTestScene,SCENE_OPS,testSceneSchema} from '../packages/core/test-scene.ts';
 import {validateWorkspace} from '../packages/core/authoring.ts';
+import {applyProgression} from '../packages/core/progression-profile.ts';
 
 function workspace(){
   const w=islandGame('farm','Cena de teste',20,14);
@@ -76,6 +77,21 @@ test('id de mapa igual a um mapa do projeto é recusado (não sobrescreve mapa r
   const w=workspace();
   w.project.maps=[{...structuredClone(w.project.scene),id:'outra-ilha'}];
   assert.throws(()=>buildTestScene(w,{...scene(w),map:{...scene(w).map,id:'outra-ilha'}}),/Já existe um mapa/);
+});
+
+test('o recorte é marcado como cena de teste e não recebe as peças iniciais do perfil',()=>{
+  const w=workspace();
+  const {workspace:out,report}=buildTestScene(w,scene(w));
+  assert.equal(out.project.settings?.testScene,true);
+  const profile={version:1 as const,milestones:{list:[{name:'Uma nova vida',day:1}]},
+    starterProps:[{id:'peca-inicial',pack:w.packId,prop:w.prop,x:150,y:180}]};
+  assert.doesNotThrow(()=>applyProgression(structuredClone(out.project),profile),
+    'na cena de teste as peças iniciais do mapa de origem ficam de fora, em vez de quebrar o jogo');
+  const real=structuredClone(w.project);
+  if(real.settings)delete real.settings.testScene;
+  assert.throws(()=>applyProgression(real,profile),/Peça inicial inválida/,
+    'no jogo de verdade a regra continua cobrando a peça fora do mapa');
+  assert.ok(report.missing.length>0,'o relatório diz o que a cena ainda não monta');
 });
 
 test('o catálogo de operações é a lista fechada do que a cena monta',()=>{

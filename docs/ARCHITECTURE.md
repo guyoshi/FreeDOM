@@ -20,6 +20,7 @@ A CLI é o primeiro acesso da IA. MCP futuro apenas expõe as mesmas funções, 
 | Auditoria e roadmap AI-First | docs/ROADMAP-AI-FIRST.md |
 | Contexto cirúrgico para IA (índice, código, query, edit, testes) | docs/AI_WORKFLOW.md, tools/agent/knowledge.ts, `npm run freedom -- context/code/query/edit/test` |
 | Capacidades do motor (por domínio e intenção) | docs/CAPABILITIES.md, packages/core/capabilities.ts, npm run capabilities |
+| Cena de teste isolada (P140): recorte por catálogo, sem tocar no projeto nem no save | docs/TEST_SCENE.md, packages/core/test-scene.ts, tools/agent/scene-test.ts, `npm run freedom -- scene …` |
 | Compatibilidade Tinkos | docs/TINKOS_AUDIT.md |
 | Dados/validação | packages/core/model.ts |
 | Estado/movimento/salvamento inicial | packages/core/world.ts |

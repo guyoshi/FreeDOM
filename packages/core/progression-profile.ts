@@ -25,7 +25,9 @@ export function applyProgression(project:Project,raw:unknown):Project{
   for(const id of Object.keys(p.offers??{}))if(!offers.has(id))throw Error('Oferta de progressão desconhecida: '+id);
   for(const b of Object.values(p.buildings??{}))for(const c of b.cost??[])if(!known.has(c.item))throw Error('Material desconhecido: '+c.item);
   const scene=project.scene,existing=new Set((scene.packProps??[]).map(x=>x.id));
-  const props=(p.starterProps??[]).filter(x=>!existing.has(x.id));
+  /* Cena de teste (recorte de mapa, docs/TEST_SCENE.md) não recebe as peças iniciais do perfil:
+     elas são do mapa de origem e cairiam fora do recorte. O jogo de verdade continua igual. */
+  const props=project.settings.testScene?[]:(p.starterProps??[]).filter(x=>!existing.has(x.id));
   for(const x of props)if(x.x>=scene.width||x.y>=scene.height||!project.packs?.find(k=>k.id===x.pack)?.props.some(k=>k.id===x.prop))throw Error('Peça inicial inválida: '+x.id);
   return {...project,settings:{...project.settings,milestones:p.milestones},scene:{...scene,packProps:[...scene.packProps??[],...props]},
     economy:{...e,inventory:{...e.inventory,...p.inventory?{start:p.inventory}:{}},items:e.items.map(i=>p.itemPrices?.[i.id]===undefined?i:{...i,price:p.itemPrices[i.id]}),

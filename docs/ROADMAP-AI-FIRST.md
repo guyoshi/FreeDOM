@@ -427,3 +427,38 @@ mostra 3 prefabs e 0 problemas; `npx tsc --noEmit` 0 erros; suíte completa verd
 com alguém conferindo o jogo no navegador. O pacote fica como está: **965 KB comprimidos**, abaixo
 de 1 MB.
 
+### 01/01/2027 — P140, etapa 1 e 2: cena de teste isolada montável por intenção
+
+**O que existe agora:** um descritor pequeno e versionado descreve um pedaço de mundo (mapa, chão,
+água, construções, cenário, objetos, gente, luz, oclusores, hora, semente, turnos e onde
+fotografar). `freedom scene plan` faz o dry-run; `scene build` grava o recorte em
+`.local/scene-tests/<cena>/`; `scene run` abre a cena no Agent (Chromium isolado,
+`--deterministic`), dá os turnos, inspeciona, fotografa, fecha e **descarta**; `scene list` e
+`scene discard` cuidam do resto. Detalhe e pendências: `docs/TEST_SCENE.md`.
+
+**Reaproveitado, nada duplicado:** `editScene` (scene-editor) para as operações pontuais,
+`validateProject`/`validateWorkspace` para a validação, o Agent inteiro (`agent start/step/inspect/
+screenshot/stop` chamados pelo próprio `run`), o `play.html` e o runtime Phaser. O descritor
+referencia o catálogo do projeto (construções, pacotes, tipos de objeto, modelos) em vez de copiar
+arte: o recorte da ilha custa o mesmo arquivo do jogo, sem duplicar nada.
+
+**Isolamento, provado:** o hash do projeto de origem é conferido antes e depois
+(`sourceUntouched`); o save do jogador não é tocado (sessão em memória do Agent); a pasta do
+recorte é apagada no fim. Regra nova, genérica e pequena: `settings.testScene` faz o perfil de
+progressão **não** colar no recorte as peças iniciais do mapa de origem (`starterProps`), que
+cairiam fora do mapa — sem isso o jogo recusava a cena; no jogo de verdade a regra continua igual
+e um teste cobra os dois lados.
+
+**Provas:** `tests/test-scene.test.ts` **6/6**, `tests/scene-cli.test.ts` **5/5**,
+`tests/capabilities.test.ts` + `tests/engine-boundary.test.ts` **9/9**, `npx tsc --noEmit` sem erro
+nos arquivos desta entrega. Rodado de verdade: no fixture demo, `scene run` abriu, deu 40 turnos,
+parou na hora pedida (17,50), fotografou e descartou; no projeto real da ilha, a cena
+`iluminacao-casa` montou (casa, Mira, lampião, hora 16,5), abriu, deu 240 turnos, tirou as duas
+fotos e descartou, com o projeto de origem intacto.
+
+**O que ainda falta (declarado em `docs/TEST_SCENE.md`):** móveis e itens da partida (save
+descartável), clima e estação, câmera e seleção no descritor, asserções explícitas de
+passou/falhou, teste sem renderização pela cena, e todo o P138 (relógio autoritativo multi-mapa,
+mapa inativo evoluindo, viagem e catch-up). No modo de teste o relógio não anda por `step`, então
+cada hora pedida abre a cena já naquela hora — dito no relatório.
+

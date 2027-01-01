@@ -11,7 +11,7 @@
  *  modelos de personagem) em vez de copiar arte: o recorte continua pequeno e a arte vem do jogo. */
 import * as z from 'zod';
 import {editScene} from './scene-editor.ts';
-import {validateProject} from './model.ts';
+import {projectSettings,validateProject} from './model.ts';
 import type {Project,Scene} from './model.ts';
 import type {Rules} from './rules.ts';
 import {parseRef} from './tileset.ts';
@@ -238,9 +238,11 @@ export function buildTestScene<W extends SceneWorkspace>(workspace:W,raw:unknown
     dropped.push(`${base.residents!.length} morador(es) global(is) ficaram fora do recorte: a agenda deles é do mapa de origem`);
     project={...project,residents:[]};
   }
-  const settings=project.settings;
-  if(settings){
-    const next={...settings};
+  const settings=projectSettings(project);
+  {
+    /* `testScene` marca o recorte: o perfil de progressão do jogo não cola nele as peças iniciais
+       do mapa de origem (progression-profile.ts). */
+    const next={...settings,testScene:true};
     if(next.fog){delete next.fog;dropped.push('settings.fog saiu: as áreas de névoa são do mapa de origem');}
     if(next.fireflyGroves){
       const kept=next.fireflyGroves.filter(g=>g.x+Math.ceil(g.radius)<w&&g.y+Math.ceil(g.radius)<h);

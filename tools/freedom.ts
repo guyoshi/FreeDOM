@@ -20,6 +20,7 @@ import {decodePng,encodePng,comparePng} from './agent/png.ts';
 import {validateWorkspace,inspectWorkspace} from '../packages/core/authoring.ts';
 import {parseTestScene,SCENE_OPS} from '../packages/core/test-scene.ts';
 import type {SceneBuildReport} from '../packages/core/test-scene.ts';
+import type {SceneWorkspaceFull} from './agent/scene-test.ts';
 
 export const CLI_VERSION=1;
 const HERE=dirname(fileURLToPath(import.meta.url));
@@ -153,7 +154,7 @@ Códigos de saída: 0 ok, 2 uso errado, 3 projeto, 4 sem Chromium, 5 sem sessão
   passou da tolerância visual, 15 o arquivo de sessão não combina com o daemon (token).
 `;
 
-const FLAG_KEYS=['project','progression','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','entity','steps','seed','record','name','dir','tolerance','threshold','seconds','tokens','chars','category','milestone','trait','requires','set','where','files','expect-hash','ops','repeat','scene','shots'];
+const FLAG_KEYS=['project','progression','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','entity','steps','seed','record','name','dir','tolerance','threshold','seconds','tokens','chars','category','milestone','trait','requires','set','where','files','expect-hash','ops','repeat','scene','shots','hour'];
 const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch','deterministic','down','up','update','full','dry-run','apply','keep'];
 
 export type Parsed={words:string[];flags:Set<string>;values:Map<string,string>};
@@ -1096,18 +1097,47 @@ async function sceneCommand(words:string[],p:Parsed){
       text:sceneText('Plano (nada foi gravado)',report,before,untouched)};
   }
   if(sub!=='build'&&sub!=='run')throw new CliError('USAGE','Use: freedom scene plan|build|run|ops|list|discard');
+  if(sub==='run')return sceneRun(w,raw as Record<string,unknown>,abs,before,p);
   const built=st.writeScene(ROOT,w,raw);
   const untouched=st.shotHash(readFileSync(abs,'utf8'))===before;
-  if(sub==='build')
-    return {exit:0,data:{ok:true,action:'scene.build',project:w.project.id,sceneId:built.report.id,dir:built.dir,file:built.rel,bytes:built.bytes,report:built.report,sourceUntouched:untouched},
-      text:sceneText(`Cena montada em ${built.rel} (${built.bytes} bytes)`,built.report,before,untouched)
-        +`\nAbra com: freedom agent start --project ${built.rel} --deterministic --seed 1\nApague com: freedom scene discard ${built.report.id}`};
-  return sceneRun(built,raw,abs,before,p);
+  return {exit:0,data:{ok:true,action:'scene.build',project:w.project.id,sceneId:built.report.id,dir:built.dir,file:built.rel,bytes:built.bytes,report:built.report,sourceUntouched:untouched},
+    text:sceneText(`Cena montada em ${built.rel} (${built.bytes} bytes)`,built.report,before,untouched)
+      +`\nAbra com: freedom agent start --project ${built.rel} --deterministic --seed 1\nApague com: freedom scene discard ${built.report.id}`};
 }
 
-/** Roda a cena montada: abre no Agent, avança até cada parada (hora), inspeciona, fotografa,
- *  fecha e descarta — devolvendo o relatório compacto com o que foi montado e medido. */
-async function sceneRun(built:{dir:string;file:string;rel:string;bytes:number;report:SceneBuildReport},raw:unknown,abs:string,before:string,p:Parsed){
+/** Roda a cena. Uma hora por abertura: no modo de teste o relógio não anda sozinho, então cada
+ *  hora pedida (a do `env.hour` e a de cada parada do descritor, ou `--hour 17.5,22`) abre a
+ *  cena já naquela hora, com sua própria foto. Nada é aberto duas vezes por acaso. */
+async function sceneRun(workspace:SceneWorkspaceFull,raw:Record<string,unknown>,abs:string,before:string,p:Parsed){
+  const st=await import('./agent/scene-test.ts');
+  type Stop={name:string;hour?:number;shot?:boolean};
+  const stops=(raw.stops??[]) as Stop[];
+  const declared=(raw.env as {hour?:number}|undefined)?.hour;
+  const hoursArg=p.values.get('hour');
+  const hours=hoursArg
+    ?hoursArg.split(',').map(x=>must(numInRange(x.trim(),'--hour',0,24)))
+    :[...new Set([...(declared!==undefined?[declared]:[]),...stops.filter(s=>s.hour!==undefined).map(s=>s.hour!)])];
+  const at=(hour:number|undefined)=>hour===undefined?raw:{...raw,env:{...(raw.env as object|undefined),hour}};
+  if(hours.length<=1){
+    const patched=at(hours[0]);
+    return sceneRunOnce(st.writeScene(ROOT,workspace,patched),patched,abs,before,p);
+  }
+  const parts:string[]=[],data:unknown[]=[];
+  for(const hour of hours){
+    const label=stops.find(s=>s.hour===hour)?.name??`hora-${String(hour).replace('.','_')}`;
+    const patched={...at(hour),id:`${String(raw.id)}--${label.replace(/[^a-z0-9_-]+/gi,'-').toLowerCase()}`,stops:[{name:label,shot:true}]};
+    const r=await sceneRunOnce(st.writeScene(ROOT,workspace,patched),patched,abs,before,p);
+    parts.push(`— ${label} (hora ${hour}) —\n${r.text}`);
+    data.push(r.data);
+    if(r.exit!==0)return {exit:r.exit,data:{ok:false,action:'scene.run',hour,results:data},text:parts.join('\n')};
+  }
+  return {exit:0,data:{ok:true,action:'scene.run',hours,results:data,sourceUntouched:st.shotHash(readFileSync(abs,'utf8'))===before},
+    text:`Cena ${String(raw.id)} em ${hours.length} horas\n${parts.join('\n')}`};
+}
+
+/** Uma abertura da cena: monta, abre no Agent, avança turnos, inspeciona, fotografa, fecha e
+ *  descarta — devolvendo o relatório compacto com o que foi montado e medido. */
+async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:number;report:SceneBuildReport},raw:unknown,abs:string,before:string,p:Parsed){
   const st=await import('./agent/scene-test.ts');
   const spec=parseTestScene(raw);
   const seed=intOpt(p,'seed',LIMITS.seed.min,LIMITS.seed.max,spec.sim?.seed??1);
@@ -1170,11 +1200,14 @@ async function sceneRun(built:{dir:string;file:string;rel:string;bytes:number;re
   }
   const discarded=keep?false:st.discardScene(ROOT,built.report.id).removed;
   const after=st.shotHash(readFileSync(abs,'utf8'));
+  const stalled=stops.some(s=>s.hour!==null&&s.reachedHour!==null&&Math.abs((s.reachedHour-s.hour+24)%24)>0.05);
+  const notes:string[]=stalled?['a hora não andou ao passo que a cena rodou: no modo de teste o relógio não anda sozinho — para outra hora, rode com --hour <hora> (a cena é montada já naquela hora)']:[];
   const data={ok:true,action:'scene.run',project:built.report.id,sceneId:built.report.id,seed,built:built.rel,bytes:built.bytes,
-    report:built.report,steps:stepsUsed,stops,inspect,saved:keep?built.dir:null,discarded,sourceUntouched:after===before};
+    report:built.report,steps:stepsUsed,stops,inspect,saved:keep?built.dir:null,discarded,sourceUntouched:after===before,notes};
   return {exit:0,data,text:sceneText(`Cena ${built.report.id} rodou com a semente ${seed}`,built.report,before,after===before)
     +`\nTurnos: ${stepsUsed}`
     +stops.map(s=>`\n  ${s.name}: hora ${s.reachedHour===null?'?':s.reachedHour.toFixed(2)}${s.hour!==null?` (alvo ${s.hour})`:''}${s.shot?` · foto ${s.shot}`:''}`).join('')
+    +notes.map(n=>'\n  nota: '+n).join('')
     +(keep?`\nCena guardada em ${built.dir} (apague com: freedom scene discard ${built.report.id})`:'\nCena descartada.')};
 }
 

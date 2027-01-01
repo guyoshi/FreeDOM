@@ -88,6 +88,10 @@ export const projectSettingsSchema=z.strictObject({
   pixelArt:z.boolean().default(true),
   /** 'none': pure simulation, nobody is steered and every character lives on its own. Absent: the first character is the player. */
   control:z.enum(['avatar','none']).optional(),
+  /** Cena de teste isolada (recorte de mapa gerado por `freedom scene`, docs/TEST_SCENE.md): não
+   *  recebe as peças iniciais do perfil de progressão, que são do mapa de origem. Num jogo de
+   *  verdade fica ausente. */
+  testScene:z.boolean().optional(),
   /** Background music from public/audio, repeating with a crossfade. */
   /** Day and night over the game view, and weather by chance. Absent: always a clear noon. */
   /** Raw material that grows back or is brought in by itself. */

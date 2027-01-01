@@ -70,6 +70,10 @@ Cada edição direta no PC do criador reinicia o jogo dele e ele não consegue c
 7. Valide com `node tools/freedom.ts test affected --json` em edição pequena; suíte completa e build
    nos pontos de integração. Atualize só a fonte de verdade e declare o estado real.
 Detalhe e medições: `docs/AI_WORKFLOW.md` e `docs/AGENT.md`.
+8. Cena de teste isolada: `freedom scene ops` diz o que a cena sabe montar; `freedom scene plan|run|build|discard
+   --project <jogo.freedom.json> --scene <cena.json>` monta um recorte do mundo, simula no Agent, fotografa e
+   descarta sem tocar no projeto nem no save (`docs/TEST_SCENE.md`). Cenas prontas do Tidepaws em
+   `Projects/island-demo/tests/scenes/`.
 
 ## Personagens (regra obrigatória)
 Todo personagem criado ou editado por uma IA precisa sair com `profile` preenchido no projeto, sem o criador ter que pedir:

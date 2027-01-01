@@ -101,6 +101,13 @@ const catalog: Capability[] = [
     intents:['prefab','variante','molde','modelo pronto','override','ajuste','template'],
     files:['packages/core/prefabs.ts','tools/prefabs.ts'],
     tests:['tests/prefabs.test.ts'],doc:'docs/PREFABS.md'},
+  {id:'test-scenes',title:'Cena de teste isolada (P140)',domain:'fundacao',state:'partial',
+    summary:'Montar um recorte do mundo por catálogo (construção, cenário, objeto, gente, luz, hora), abrir no Agent, simular, fotografar e descartar sem tocar no projeto nem no save.',
+    intents:['cena','teste','cenario de teste','provisorio','isolado','fotografar','entardecer','noite','test scene','fixture'],
+    files:['packages/core/test-scene.ts','tools/agent/scene-test.ts'],
+    tests:['tests/test-scene.test.ts','tests/scene-cli.test.ts'],
+    doc:'docs/TEST_SCENE.md',example:'examples/scenes/demo-peca.scene.json',
+    note:'Falta: móveis e itens da partida (save descartável), clima/estação, câmera/seleção e asserções explícitas.'},
 
   // ── Gameplay ───────────────────────────────────────────────────────────
   {id:'inventory',title:'Inventário',domain:'gameplay',state:'integrated',

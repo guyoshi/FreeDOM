@@ -16,6 +16,8 @@ Sem API paga para operação determinística, sem dependência nova, sem editor 
 4. Para jogar/inspecionar, `doctor`, `agent start`, `agent inspect --entity <id>` para uma entidade
    (ou `--section ...` para uma seção), `agent stop` conferindo que não sobra processo.
 5. Suíte completa + build só em integração/publicação, ou quando o impacto pedir.
+6. Para testar um pedaço de mundo sem tocar no jogo: `scene ops` (o que a cena monta), `scene plan`
+   (dry-run), `scene run` (monta, roda no Agent, fotografa e descarta) — `docs/TEST_SCENE.md`.
 
 ## Estado por fase (01/01/2027)
 
