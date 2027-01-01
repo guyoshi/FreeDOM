@@ -61,3 +61,39 @@ Studio (`effects-view.ts`) segue ligando tudo, porque é laboratório de autoria
 tamanho do pacote por projeto** (entry separado / chunk condicional) ainda não existe: os ganhos de
 hoje são o subsistema que não é criado e, com áudio desligado, os arquivos de som que não são
 baixados. Provas: `tests/module-gate.test.ts` (8 testes) e `npm run build` verde.
+
+### v0.9.1 — a trava no runtime vivo e a conta do pacote (01/01/2027)
+
+**Descoberta:** o jogo que o jogador abre (`play.html` → `studio/player.ts`) roda pelo
+`studio/sim-view.ts`, não pelo `runtime-phaser/game.ts`. Este último **não é importado por
+ninguém** (só citado em testes que leem a fonte e em fichas do catálogo). Ou seja: a primeira
+versão da trava (B2) estava no lugar certo em teoria e errado na prática.
+
+**Feito agora, no runtime vivo (`sim-view.ts`):**
+
+- **Som** — `setMusicEnabled(wiring.audio)` desliga música e música de evento; `createGameSfx(wiring.audio)`
+  devolve um som mudo; `ambience.update` e os três `chime` só rodam com áudio ligado. Como os
+  arquivos de som são buscados no momento de tocar (`new Audio(mediaUrl(...))`), **sem áudio nada
+  é baixado**.
+- **Luz** — com `lighting` desligado a luz do mapa é forçada a branco (`#ffffff`) e a sombra de
+  nuvem cai a zero: a cena fica plana e clara, como manda a tabela acima.
+
+**Continua sem trava no runtime vivo:** `particles` e `filters`. Motivo honesto: `studio/particles.ts`
+(73,6 KB) mistura efeitos com **bichos do cenário** (passarinhos, sapos, borboletas — 24 KB de
+`wildlife`), então desligar "partículas" ali apagaria bichos também. Antes de ligar essa trava é
+preciso separar os dois. Fica como pendência declarada, não como promessa.
+
+**A conta do pacote (medida, não estimada):**
+
+| Peça | Tamanho |
+|---|---|
+| `phaser.min.js` (renderizador, 1 build) | 1 525 KB |
+| chunk que o jogador baixa hoje (`sim-view-*.js`) | 3 279 KB |
+| `studio/particles.ts` (partículas + bichos) | 73,6 KB de fonte |
+| `studio/canvas.ts` (desenho do mapa) | 75,4 KB de fonte |
+| `runtime-phaser/effects.ts` + luz/som/filtros do view antigo | ~60 KB de fonte |
+
+Conclusão honesta: **o peso do pacote é o renderizador**, não os módulos. Tirar todos os
+subsistemas opcionais do pacote daria algo em torno de 1–2% do total. Pacote de verdade menor por
+projeto exige mexer no **entry/renderizador** (build separado por projeto ou build enxuto do Phaser),
+não nos módulos. Isso é decisão do criador, não trabalho de módulo.

@@ -29,7 +29,16 @@ export const WORK_SOUNDS:Record<string,GameSound>={cortavel:'machado',mineravel:
 /** One stroke per loop of the tool animation. */
 const STROKE=600;
 
-export function createGameSfx(){
+export function createGameSfx(enabled=true){
+  // Sem o módulo de áudio no projeto: nada toca e nenhum arquivo é baixado.
+  if(!enabled)return {
+    play:(_name:GameSound,_gap=70,_key='',_level=1)=>{},
+    tune:(_src:string)=>{},
+    work:(_id:string,_interaction:string)=>{},
+    step:(_id:string,_surface:'terra'|'grama'|'grama-alta'|'areia'|'madeira'|'agua',_level:number)=>{},
+    eat:(_id:string)=>{},
+    fishing:(_id:string,_phase:string|undefined)=>{}
+  };
   const last=new Map<string,number>(),phases=new Map<string,string>();
   /** `key` separates the rhythm of different characters; `gap` keeps bursts from piling up. */
   const play=(name:GameSound,gap=70,key:string=name,level=1)=>{

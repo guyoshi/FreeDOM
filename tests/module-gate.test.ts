@@ -68,3 +68,17 @@ test('o runtime lê a fiação do projeto e barra o que está desligado',()=>{
   assert.match(visuals,/if\(options\.particles===false\)return;/,'sem partículas não se cria emissor');
   assert.match(visuals,/if\(!this\.cameraFx\)return Promise\.resolve\(\);/,'sem câmera não há tremor nem flash');
 });
+
+test('o runtime vivo (sim-view) obedece à fiação do projeto',()=>{
+  const view=readFileSync('packages/studio/sim-view.ts','utf8');
+  assert.match(view,/runtimeWiring\(source\.modules\)/,'sim-view precisa tirar a fiação do projeto');
+  assert.match(view,/createGameSfx\(wiring\.audio\)/,'sem áudio não se cria o som do jogo');
+  assert.match(view,/setMusicEnabled\(wiring\.audio\)/,'sem áudio a música não toca');
+  assert.match(view,/if\(wiring\.audio\)ambience\.update\(/,'sem áudio o ambiente não toca');
+  assert.match(view,/\|\|capturingPhoto\?'#ffffff'/,'sem luz o mapa fica claro');
+  const sfx=readFileSync('packages/studio/game-sfx.ts','utf8');
+  assert.match(sfx,/if\(!enabled\)return \{/,'efeito sonoro desligado precisa devolver mudo');
+  const music=readFileSync('packages/studio/game-music.ts','utf8');
+  assert.match(music,/if\(!musicOn\|\|typeof Audio==='undefined'\)return;/,'música desligada não pode tocar');
+  assert.match(music,/if\(!musicOn\)return;\r?\n\s*eventPaused=paused;/,'música de evento desligada não pode tocar');
+});

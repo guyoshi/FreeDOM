@@ -6,6 +6,9 @@ import {mediaUrl} from '../runtime-phaser/game-media.ts';
 import {routeMuffled} from './muffled-audio.ts';
 export type MusicTrack={src:string;volume:number;crossfadeMs:number};
 let track:MusicTrack|undefined,voices:HTMLAudioElement[]=[],timer:ReturnType<typeof setInterval>|undefined,stopping:ReturnType<typeof setTimeout>|undefined,dim=1,muffle=1;
+/** Módulo de áudio do projeto: desligado, nada toca e nenhum arquivo é baixado. */
+let musicOn=true;
+export function setMusicEnabled(on:boolean){musicOn=on;if(!on){halt();stopEventMusic();}}
 const clamp01=(value:number)=>Math.max(0,Math.min(1,value));
 /** How much of the music is heard: the night turns it off and the morning brings it back. */
 export function setMusicLevel(value:number){dim=clamp01(value);}
@@ -44,7 +47,7 @@ function tick(){
 function halt(){clearInterval(timer);timer=undefined;for(const v of voices)v.pause();voices=[];track=undefined;}
 export function playMusic(wanted:MusicTrack|undefined){
   clearTimeout(stopping);
-  if(typeof Audio==='undefined')return;
+  if(!musicOn||typeof Audio==='undefined')return;
   if(!wanted){halt();return;}
   if(track?.src===wanted.src){track=wanted;return;}
   halt();track=wanted;timer=setInterval(tick,100);tick();
@@ -81,6 +84,7 @@ function eventTick(){
 /** Called every frame with whether the event is on; `key` names the night, so the
  *  track never repeats in the same night, even if the sky clears again. */
 export function updateEventMusic(wanted:MusicTrack|undefined,active:boolean,key:string,paused=false){
+  if(!musicOn)return;
   eventPaused=paused;
   if(!wanted){if(eventVoice)stopEventMusic();eventActive=false;return;}
   eventActive=active;

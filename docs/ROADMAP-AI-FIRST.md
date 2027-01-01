@@ -66,7 +66,7 @@ Estados: **existe** · **parcial** · **ampliar** · **criar** · **não se apli
 | 2 | Preservar Phaser 4; sem migração automática | não se aplica | É regra de trabalho, já cumprida: Phaser 4.3.0 | — |
 | 4 | Núcleo compacto (relógio, estado, entrada, eventos, validação, recursos) | parcial | Tudo isso existe; falha a **fronteira**: `core/game.ts` tem 5 069 linhas e o core importa quase todos os módulos | Medir acoplamento com `context impact` e separar por responsabilidade em passos testados; **sem refatoração massiva** |
 | 5 | Biblioteca de capacidades por domínio, com ID/API/schema/exemplo/estado | parcial (44 capacidades, 01/01) | `packages/core/capabilities.ts` + `npm run capabilities`: 44 capacidades (33 prontas, 8 parciais, 3 por fazer), busca por intenção, 7 testes que cobram arquivo/teste/ação de verdade | Ampliar por etapa (ainda fora: animação de sprites, cutscene, sons de passos, ferramentas de autoria); ligar ao Studio e a um MCP futuro |
-| 6 | Gerenciador real de módulos (ativar, resolver dependência, excluir do build) | parcial (01/01: runtime já respeita a seleção) | `module-gate.ts` + `module-wiring.ts` + runtime: sem áudio não baixa som, sem luz/partículas/filtros/câmera o subsistema não é criado; `node tools/modules.ts <projeto>` mostra o que liga | Falta o **pacote menor por projeto** (entry separado / chunk condicional); o resto do item já está feito |
+| 6 | Gerenciador real de módulos (ativar, resolver dependência, excluir do build) | parcial (01/01: runtime vivo respeita som e luz) | `module-gate.ts` + `module-wiring.ts`; no `sim-view` (runtime vivo) sem áudio nada toca nem é baixado e sem luz a cena fica clara; `node tools/modules.ts <projeto>` mostra o que liga | Faltam as travas de partículas e filtros (separar `particles.ts` dos bichos) e o pacote menor, que **não** vem dos módulos (ver a conta em MODULES.md: Phaser é 1,5 MB de 3,3 MB) |
 | 7 | Prefabs e componentes universais | parcial | Modelos de personagem (`characters.ts`), comportamento por dados (`behavior-schema.ts`), `starter-kit.ts`, `placements.ts` | Prefab genérico com variante e override, editável por dado e por interface |
 | 8 | Ferramentas de autoria completas | parcial | Studio tem cenário, elenco, personagens, sprites, eventos, efeitos, sistema e UI; **faltam** timeline de cutscene, animação/estado, interface responsiva, economia, missões, localização | Consolidar o que existe antes de tela nova; cada operação do Studio com equivalente na CLI |
 | 9 | Pipeline de criação por prompt (17 passos) | criar (peças: parcial) | Há `author create`, `freedom agent`, benchmark; **não** há especificação de jogo, escolha de módulos nem protótipo automático | Especificação de jogo em JSON + roteiro de protótipo, partindo dos templates do §10 |
@@ -104,7 +104,7 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
 | B1 | Catálogo de capacidades por domínio e por intenção | **em andamento** (44 capacidades, 01/01) | `npm run capabilities -- find "câmera"` devolve estado real; 44 capacidades (33 prontas, 8 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe |
-| B2 | Ativação efetiva de módulos (só o que o jogo usa) | **em andamento** (01/01: runtime respeita a seleção) | O módulo desligado não é inicializado e, sem áudio, os sons do projeto não são baixados (8 testes + build verde). **Falta** o pacote menor por projeto |
+| B2 | Ativação efetiva de módulos (só o que o jogo usa) | **em andamento** (01/01: runtime vivo com som e luz) | No `sim-view` (runtime vivo): sem áudio nada toca nem é baixado, sem luz a cena fica clara (9 testes + build verde). **Falta** partículas/filtros (separar `particles.ts`) e o pacote menor, que depende do renderizador |
 | B3 | Prefabs, variantes e overrides | a fazer | Um template usa prefab sem duplicar código; override individual coberto por teste |
 | B4 | Núcleo compacto: separar `core/game.ts` por responsabilidade | a fazer | `game.ts` menor em passos pequenos, suíte verde em cada passo, sem mudar comportamento |
 
@@ -322,4 +322,37 @@ para garantir que a fiação não é decoração); `npx tsc --noEmit` 0 erros; `
 
 **Próximo passo:** B3 (prefabs, variantes e overrides) ou fechar o pacote menor por projeto; o B2
 está pronto para uso no que existe.
+
+### 01/01/2027 (5) — B2 no runtime vivo + a conta honesta do pacote (escolha do criador: opção A)
+
+**Primeiro, uma correção de rumo.** Ao caçar o "pacote menor" descobri que **ninguém importa**
+`packages/runtime-phaser/game.ts`: o jogo que o jogador abre (`play.html` → `studio/player.ts`) roda
+pelo `studio/sim-view.ts`. A trava do B2 (item 4 deste diário) estava, portanto, num view que não é
+o vivo — funcionava no teste e não fazia diferença na partida. Corrigido nesta rodada: a trava
+agora está no `sim-view`.
+
+**Feito no runtime vivo:**
+
+- **Som** — `setMusicEnabled(wiring.audio)` cala música e música de evento;
+  `createGameSfx(wiring.audio)` devolve um som mudo; `ambience.update` e os três `chime` só rodam
+  com áudio ligado. Os arquivos de som são buscados na hora de tocar, então **sem áudio nada é
+  baixado** — o ganho que interessava.
+- **Luz** — com `lighting` desligado a luz do mapa vai a branco e a sombra de nuvem a zero.
+
+**Deixado de fora, com motivo:** `particles` e `filters` no runtime vivo. `studio/particles.ts`
+(73,6 KB) mistura partículas com bichos do cenário; desligar "partículas" apagaria passarinho, sapo
+e borboleta junto. Antes é preciso separar os dois — pendência declarada no `MODULES.md`.
+
+**A conta do pacote, medida (não estimada):** o renderizador é `1 525 KB` de um chunk de
+`3 279 KB` que o jogador baixa; todos os subsistemas opcionais somam ~60 KB de fonte. Ou seja:
+**pacote menor por projeto não se resolve por módulo** — resolve-se no entry/renderizador (build
+por projeto ou build enxuto do Phaser). Fica como decisão do criador; não vou prometer um ganho de
+1–2% como se fosse solução.
+
+**Pergunta aberta ao criador:** apagar `packages/runtime-phaser/game.ts` (~700 linhas sem
+importador)? A sessão Oráculo mexeu nele em 01/01, então não apaguei; pela decisão 1 (apaga de vez)
+ele é candidato.
+
+**Provas:** `tests/module-gate.test.ts` **9/9** (o novo lê `sim-view.ts`, `game-sfx.ts` e
+`game-music.ts` para garantir que a trava não é enfeite); `npx tsc --noEmit` 0 erros.
 
