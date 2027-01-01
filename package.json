@@ -16,6 +16,7 @@
     "check:phaser": "node tools/check-phaser.mjs",
     "modules": "node tools/modules.ts",
     "peso": "node tools/peso.ts",
+    "peso": "node tools/peso.ts",
     "capabilities": "node tools/capabilities.ts",
     "scene-edit": "node tools/scene-edit.ts",
     "simulate": "node tools/simulate.ts",

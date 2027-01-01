@@ -10,4 +10,4 @@ function chunk(id){
   return undefined;
 }
 // The Studio, and play.html: a project running without the editor.
-export default defineConfig({plugins:[spriteStudioPlugin(),libraryPlugin(),gameMediaPlugin()],build:{minify:'terser',rollupOptions:{input:{main:'index.html',play:'play.html'},output:{manualChunks:chunk}}}});
+export default defineConfig({plugins:[spriteStudioPlugin(),libraryPlugin(),gameMediaPlugin()],build:{rollupOptions:{input:{main:'index.html',play:'play.html'},output:{manualChunks:chunk}}}});

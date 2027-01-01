@@ -563,3 +563,45 @@ depois nas fases (`VISUAL_VIVO.md` do jogo e `backups/final-lab-wind.png`); não
   visual/desempenho.
 - Nenhuma execução bem-sucedida do jogo real teve erro de página.
 
+## Peso do pacote — o que o jogador baixa (01/01/2027)
+
+Medir: `npm run build` e depois **`npm run peso`** (`tools/peso.ts`). Ele lê `dist/assets`, mostra
+cada pedaço em KB bruto e em **gzip** (que é o que viaja de verdade) e separa o que é do jogo do que
+é do Estúdio.
+
+| Pedaço (play.html) | Bruto | gzip | Quem é |
+|---|---:|---:|---|
+| `renderizador-*.js` | 1 906 KB | 431 KB | Phaser 4 |
+| `sim-view-*.js` | 1 272 KB | 474 KB | motor + regras do jogo |
+| `sim-view-*.css` | 152 KB | 30 KB | aparência do jogo |
+| `zod-*.js` | 101 KB | 29 KB | validação de dados |
+| `play-*.js` | 2 KB | 1 KB | entrada do jogador |
+| **Total do jogador** | **3 433 KB** | **965 KB** | |
+| `main-*.js` (Estúdio) | 219 KB | 79 KB | **não** baixa no jogo |
+
+**O que foi feito:** o renderizador e o zod saíram para pedaços próprios (`manualChunks` em
+`vite.config.mjs`). O total não cai — passa de um pacote de 3 282 KB para 3 433 KB brutos — mas o
+ganho é de **cache**: quando o motor ou o jogo mudam, o jogador baixa ~1,4 MB em vez de 3,3 MB
+(≈ 470 KB gzip a menos por atualização), porque o renderizador fica guardado no navegador.
+
+**Onde está o peso:** o renderizador é **55% do bruto / 45% do comprimido**. O pacote do jogador tem
+209 arquivos e 2 303 KB de código-fonte; os maiores são `core/game.ts` (368 KB), `studio/sim-view.ts`
+(223 KB), `runtime-phaser/game-hud.ts` (126 KB), `studio/canvas.ts` (75 KB), `studio/particles.ts`
+(74 KB), `core/simulation.ts` (67 KB) e `core/daily.ts` (56 KB). Conferido pelo mapa de origem:
+**nenhum** arquivo do Estúdio (editor) nem o view antigo `runtime-phaser/game.ts` entram no pacote
+do jogador.
+
+**Tentado e recusado, com número:** o minificador terser (`build.minify:'terser'`) baixaria para
+3 357 KB brutos / 923 KB gzip (−4%) — mas o build passou de **44 s para 18 min 19 s**. Não vale;
+ficou o minificador padrão (esbuild). Registrado para ninguém repetir a ideia sem saber.
+
+**O que sobra como alavanca (não é trabalho de módulo):**
+
+1. **Build por projeto** — montar um pacote próprio por jogo, deixando de fora o que ele não usa
+   (hoje todos baixam o mesmo pacote).
+2. **Enxugar o núcleo** — `core/game.ts` com 368 KB é o maior arquivo; separar por responsabilidade
+   (item B4 do roadmap) abre caminho para cortar o que um jogo não usa.
+3. **Renderizador** — o Phaser 4 publica só o pacote completo (`phaser.esm.js`); não há build
+   modular nos exports. Trocar, ou usar um build enxuto próprio, é decisão maior e precisa de teste
+   em navegador de verdade.
+

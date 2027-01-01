@@ -356,3 +356,33 @@ ele é candidato.
 **Provas:** `tests/module-gate.test.ts` **9/9** (o novo lê `sim-view.ts`, `game-sfx.ts` e
 `game-music.ts` para garantir que a trava não é enfeite); `npx tsc --noEmit` 0 erros.
 
+### 01/01/2027 (6) — Pacote base: renderizador em cache, medidor de peso e a conta do terser
+
+**Escolha do criador:** atacar o pacote base (opção 1).
+
+**Medido antes de mexer:** o renderizador pesa **1 906 KB** (sonda isolada) dentro de um pacote de
+3 282 KB que o jogador baixa — 58% do bruto. O resto é o motor (2 303 KB de código-fonte em 209
+arquivos; conferido pelo mapa de origem: **zero** arquivo do Estúdio e **zero** do view morto
+`runtime-phaser/game.ts` entram no pacote do jogador).
+
+**Feito:**
+
+- `vite.config.mjs`: `manualChunks` separa **renderizador** (Phaser) e **zod** em pedaços próprios.
+  O total não cai (3 282 → 3 434 KB brutos), mas o renderizador fica em cache: quando o motor ou o
+  jogo mudam, o jogador baixa ~1,4 MB em vez de 3,3 MB (≈ 470 KB gzip a menos por atualização).
+- `tools/peso.ts` + `npm run peso`: mede o pacote por pedaço, bruto e em **gzip**, e separa o que é
+  do jogo do que é do Estúdio. Tabela registrada em `docs/PERFORMANCE.md` ("Peso do pacote").
+- Números que passam a valer: jogador **3 434 KB brutos / 965 KB gzip**; Estúdio 219 KB/79 KB (não
+  baixa no jogo); renderizador 55% do bruto e 45% do comprimido.
+
+**Tentado e recusado:** minificador terser baixaria para 3 357 KB / 923 KB gzip (−4%) — mas o build
+passou de **44 s para 18 min 19 s**. Recusado com número; `package-lock.json` restaurado (a
+instalação/remoção do terser mexia em 118 linhas).
+
+**O que continua sendo a alavanca real** (e não é trabalho de módulo): build por projeto com corte
+do que cada jogo não usa; enxugar `core/game.ts` (368 KB, o maior arquivo, item B4); ou trocar/afinar
+o renderizador — o Phaser 4 publica só o pacote completo.
+
+**Provas:** `npm run build` verde; `npm run peso` roda e dá a tabela; `tests/module-gate.test.ts` e
+`tests/capabilities.test.ts` 16/16.
+
