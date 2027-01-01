@@ -1,7 +1,8 @@
 /** Optional authored progression profile. All IDs, prices and lines belong to the game. */
 import * as z from 'zod';
-import {auditProgression,milestonesSchema} from './milestones.ts';
+import {auditProgression,milestonesSchema,type Goal} from './milestones.ts';
 import {buildingSchema} from './construction.ts';
+import {houseCatalog} from './houses.ts';
 import {DISCOVERY_LINES,type DiscoveryLine} from './first-steps.ts';
 import type {Project} from './model.ts';
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/),qty=z.number().int().min(0).max(999999);
@@ -30,6 +31,53 @@ export function applyProgression(project:Project,raw:unknown):Project{
   for(const item of [...Object.keys(p.inventory??{}),...Object.keys(p.itemPrices??{}),...Object.keys(p.milestones.offers??{}),...Object.keys(p.milestones.when??{})])if(!known.has(item))throw Error('Item de progressão desconhecido: '+item);
   for(const id of Object.keys(p.buildings??{}))if(!builds.has(id))throw Error('Construção de progressão desconhecida: '+id);
   for(const id of Object.keys(p.offers??{}))if(!offers.has(id))throw Error('Oferta de progressão desconhecida: '+id);
+  // Cross-references the pure audit cannot see without the project: a gate, origin, reward, grant or
+  // goal naming a building/offer/house piece/item that does not exist parses fine and then silently
+  // never opens, never delivers or never counts. House keys are catalogue item ids plus `wall:<paint>`
+  // and `floor:<paint>` (the forms the house lock actually consults). A parked origin
+  // (`available:false`) is prepared content whose target may not exist yet, so it is not checked;
+  // raw unlock keys of other kinds (`discovery:<id>`, future systems) belong to their owning system.
+  const catalog=houseCatalog(project.settings.houses);
+  const houseKeys=new Set([...catalog.items.map(i=>i.id),
+    ...catalog.paints.wall.map(paint=>'wall:'+paint.id),...catalog.paints.floor.map(paint=>'floor:'+paint.id)]);
+  const dead:string[]=[];
+  const checkKey=(owner:string,key:string)=>{
+    const cut=key.indexOf(':');if(cut<1)return;
+    const kind=key.slice(0,cut),target=key.slice(cut+1);
+    if(kind==='building'&&!builds.has(target))dead.push(`${owner} aponta para construção inexistente: ${key}`);
+    else if(kind==='offer'&&!known.has(target))dead.push(`${owner} aponta para oferta de item inexistente: ${key}`);
+    else if(kind==='house'&&!houseKeys.has(target))dead.push(`${owner} aponta para peça de casa inexistente: ${key}`);
+  };
+  const m=p.milestones;
+  for(const id of Object.keys(m.buildings??{}))checkKey('portão',`building:${id}`);
+  for(const id of Object.keys(m.house??{}))checkKey('portão',`house:${id}`);
+  for(const [key,origin] of Object.entries(m.origins??{}))
+    if(origin.available!==false)checkKey('origem',key);
+  const checkGoal=(owner:string,goal:Goal)=>{
+    if(goal.kind==='built'&&goal.of&&!builds.has(goal.of))
+      dead.push(`${owner} pede construir ${goal.of}, construção inexistente: nunca conta`);
+    if(goal.kind==='stock'||goal.kind==='placed')
+      for(const item of goal.items??[])if(!known.has(item))
+        dead.push(`${owner} conta o item inexistente ${item}: nunca conta`);
+  };
+  m.list.forEach((milestone,i)=>{
+    const owner=`marco ${i+1} (${milestone.name})`;
+    for(const goal of [...(milestone.required??[]),...(milestone.optional??[])])checkGoal(owner,goal);
+    for(const item of Object.keys(milestone.grants??{}))if(!known.has(item))
+      dead.push(`${owner} entrega o item inexistente ${item}`);
+  });
+  for(const [kind,entries] of [['achievement',m.achievements],['discovery',m.discoveries]] as const)
+    for(const entry of entries??[]){
+      const owner=`${kind}:${entry.id}`;
+      for(const goal of [...(entry.condition.all??[]),...(entry.condition.any??[])])checkGoal(owner,goal);
+      for(const id of entry.rewards?.house??[])checkKey(`recompensa de ${owner}`,`house:${id}`);
+      for(const id of entry.rewards?.buildings??[])checkKey(`recompensa de ${owner}`,`building:${id}`);
+      for(const id of entry.rewards?.offers??[])checkKey(`recompensa de ${owner}`,`offer:${id}`);
+      for(const key of entry.rewards?.unlocks??[])checkKey(`recompensa de ${owner}`,key);
+      for(const item of Object.keys(entry.rewards?.items??{}))if(!known.has(item))
+        dead.push(`recompensa de ${owner} entrega o item inexistente ${item}`);
+    }
+  if(dead.length)throw Error('Perfil de progressão com referência morta: '+dead.join('; '));
   for(const b of Object.values(p.buildings??{}))for(const c of b.cost??[])if(!known.has(c.item))throw Error('Material desconhecido: '+c.item);
   const scene=project.scene,existing=new Set((scene.packProps??[]).map(x=>x.id));
   /* Cena de teste (recorte de mapa, docs/TEST_SCENE.md) não recebe as peças iniciais do perfil:

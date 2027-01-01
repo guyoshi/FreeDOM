@@ -219,8 +219,8 @@ test('edit progression: preço/custo/marco granulares, dry-run padrão, só o pe
       [['building:casa',{source:'achievement',ref:'missing'}]],{apply:true}),
       /armadilha de dado.*building:casa.*inexistente: missing/);
     assert.throws(()=>editProgression(file,'milestones',[['achievements',[
-      {id:'a',name:'A',condition:{all:[{kind:'tally',of:'x',label:'X',count:1}]},rewards:{house:['shared']}},
-      {id:'b',name:'B',condition:{all:[{kind:'tally',of:'y',label:'Y',count:1}]},rewards:{house:['shared']}}]]],
+      {id:'a',name:'A',condition:{all:[{kind:'tally',of:'harvest',label:'X',count:1}]},rewards:{house:['shared']}},
+      {id:'b',name:'B',condition:{all:[{kind:'tally',of:'sales',label:'Y',count:1}]},rewards:{house:['shared']}}]]],
       {apply:true}),/armadilha de dado.*house:shared.*concedida por/);
     assert.throws(()=>editProgression(file,'milestones',[['future',[
       {id:'porto',name:'Porto',milestone:5,kind:'place',state:'available'}]]],{apply:true}),
