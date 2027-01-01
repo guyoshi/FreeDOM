@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Game} from '../packages/core/game.ts';
-import {ProgressionMetrics,progressionMetricsSchema} from '../packages/core/progression-metrics.ts';
+import {ProgressionMetrics,progressionBalanceReport,progressionMetricsSchema} from '../packages/core/progression-metrics.ts';
 import {newGame} from './fixtures/island-game.ts';
 
 const stamp=(day:number,activeMs:number,hour=8)=>({day,hour,activeMs});
@@ -201,4 +201,60 @@ test('metrics: the player page exposes the compact query, under the documented n
   const view=readFileSync('packages/studio/sim-view.ts','utf8');
   assert.ok(view.includes('freedomProgressionMetrics:'),'freedomProgressionMetrics is missing on window');
   assert.ok(view.includes("register('progressionMetrics'"),'inspect section progressionMetrics is missing');
+});
+
+test('balance report: calendar wait, drought, xp concentration and stalls are flagged with thresholds',()=>{
+  const m=new ProgressionMetrics();
+  m.begin(stamp(1,0),['ana']);
+  m.milestoneReached(1,0,stamp(1,0));
+  // Goals done at 10 min, milestone opens at 50 min: the segment is calendar-dominated.
+  m.milestoneGoalsDone(2,5,stamp(2,600_000));
+  m.milestoneReached(2,5,stamp(5,3_000_000));
+  m.earned('achievements','primeira',stamp(5,3_000_000));
+  m.collectionFound('item:pedra',stamp(5,3_000_000));
+  m.residentArrived('noah',stamp(5,3_000_000));
+  m.xpGained('pescar',90,stamp(5,3_000_000));
+  m.xpGained('cozinhar',10,stamp(5,3_000_000));
+  // Now at 110 min: 60 min without a relevant objective, collection or the resident staying.
+  const report=progressionBalanceReport(m.summary(stamp(6,6_600_000)));
+  const kinds=report.flags.map(f=>f.kind);
+  assert.ok(kinds.includes('calendar-dominated'),'calendar wait share is named');
+  assert.ok(kinds.includes('drought-now'),'current drought is named');
+  assert.ok(kinds.includes('collection-stall'));
+  assert.ok(kinds.includes('resident-waiting'));
+  assert.ok(kinds.includes('xp-concentration'));
+  assert.ok(!kinds.includes('short-sample'),'110 active minutes is not a short sample');
+  assert.equal(report.thresholds.droughtMinutes,30,'thresholds are echoed for reproducibility');
+  const calendar=report.flags.find(f=>f.kind==='calendar-dominated')!;
+  assert.equal(calendar.milestone,2);
+  assert.ok((calendar.share as number)>=0.5);
+  // Raising the drought threshold above the stretch silences the drought, nothing else moves.
+  const calm=progressionBalanceReport(m.summary(stamp(6,6_600_000)),{droughtMinutes:90});
+  assert.ok(!calm.flags.some(f=>f.kind==='drought-now'));
+  assert.ok(calm.flags.some(f=>f.kind==='calendar-dominated'));
+});
+
+test('balance report: short and partial samples say so instead of concluding',()=>{
+  const fresh=new ProgressionMetrics();
+  fresh.begin(stamp(1,0));
+  const short=progressionBalanceReport(fresh.summary(stamp(1,300_000)));
+  assert.ok(short.flags.some(f=>f.kind==='short-sample'));
+  assert.ok(!short.flags.some(f=>f.level==='attention'),'nothing alarming in 5 quiet minutes');
+  const old=new ProgressionMetrics({activeMs:'quebrado'});
+  const partial=progressionBalanceReport(old.summary(stamp(1,0)));
+  assert.equal(partial.partial,true);
+  assert.ok(partial.flags.some(f=>f.kind==='partial-history'));
+  // Waiting on the calendar right now is attention, with the wait so far.
+  const m=new ProgressionMetrics();
+  m.begin(stamp(1,0));
+  m.milestoneReached(1,0,stamp(1,0));
+  m.milestoneGoalsDone(2,5,stamp(2,600_000));
+  const waiting=progressionBalanceReport(m.summary(stamp(3,1_800_000)));
+  const flag=waiting.flags.find(f=>f.kind==='waiting-on-calendar')!;
+  assert.ok(flag,'goals done, day missing');
+  assert.equal(flag.waitMinutes,20);
+  // The game query carries the reading, so freedomProgressionMetrics() shows it too.
+  const g=new Game(project() as never,rules);
+  const balance=g.progressionMetrics().balance;
+  assert.ok(Array.isArray(balance.flags)&&balance.thresholds.droughtMinutes===30);
 });

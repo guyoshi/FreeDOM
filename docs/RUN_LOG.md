@@ -68,6 +68,19 @@ ausente em save antigo) e na consulta compacta.
 - Save antigo sem `metrics` carrega como sempre e a consulta diz
   `partial: true`: o passado é desconhecido, não zero, e nada é inventado
   para trás. Campo quebrado também não impede carregar: recomeça parcial.
+- **Leitura de balanceamento** (`balance` na mesma consulta,
+  `progressionBalanceReport` em `packages/core/progression-metrics.ts`):
+  transforma o resumo nos poucos pontos que merecem olhar — espera só de
+  calendário acontecendo agora ou dominando o trecho de um marco, seca
+  atual ou maior intervalo sem objetivo relevante novo, trecho de marco
+  muito mais lento que a mediana, coleção parada, morador demorando a
+  ficar ou esperando, XP concentrado numa atividade, e amostra curta ou
+  parcial dita como tal. Os limiares usados voltam na própria leitura
+  (`thresholds`, padrão: seca de 30 min, calendário ≥ 50% do trecho,
+  XP ≥ 70% numa atividade, amostra curta abaixo de 20 min) e são
+  configuráveis na função. É leitura descritiva de um save só: aponta
+  onde olhar, não é veredito e não reajusta dia, meta nem recompensa —
+  decisão de balanceamento continua pedindo mais de uma sessão.
   Ação de DEV que pula marco ou aprende tudo não carimba ritmo.
 
 ## Peso

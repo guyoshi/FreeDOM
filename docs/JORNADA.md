@@ -185,9 +185,11 @@ O ritmo da Jornada é medido localmente para playtest: tempo ativo até cada
 marco, objetivo pronto antes do dia mínimo e espera só do calendário,
 intervalos entre conquistas/descobertas/desbloqueios, tempo sem objetivo
 novo, chegada de moradores e XP por atividade. Consulta compacta em
-`freedomProgressionMetrics()` / seção `progressionMetrics` da inspeção;
-detalhe e limites em `docs/RUN_LOG.md`. Não muda gameplay nem aparece
-para o jogador.
+`freedomProgressionMetrics()` / seção `progressionMetrics` da inspeção,
+que também traz a leitura de balanceamento (`balance`): os pontos que
+merecem olhar no ritmo, com os limiares explícitos, sem veredito de uma
+sessão só; detalhe e limites em `docs/RUN_LOG.md`. Não muda gameplay nem
+aparece para o jogador.
 
 ## Arte autorada dos marcos
 
