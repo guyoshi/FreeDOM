@@ -536,10 +536,11 @@ que usa o mesmo PC estava com um navegador em ~9 núcleos (carga 91%) e até a c
 ficam registradas como **não conclusivas**. Pelas sondas acima, o esperado é ganho pequeno (no
 máximo ~20% menos pixels por quadro).
 
-**Continua aberto para o criador (próximo passo, se quiser mais fluidez a 200%)**: fazer o jogo
-abrir já no perfil **Rápido** (30 fps, imagem leve, sem sombras) quando a tela for de 200% ou mais
-— é o que a sonda mostrou chegar a 22–30 fps; ou manter como está. Em 1080p/DPR 1 — o caso do PC
-do autor — o padrão está bem (p50 16,7 ms).
+**Decisão final do criador (31/12/2026): a tela a 200% fica como está.** O teto de 1,5× fica
+aplicado e **não** se abre o perfil Rápido automaticamente em tela de 200% — o Rápido continua
+escolha manual no menu (foi o que a sonda mostrou chegar a 22–30 fps, registrado como opção, não
+como tarefa). Assunto fechado. Em 1080p/DPR 1 — o caso do PC do autor — o padrão está bem (p50
+16,7 ms).
 
 ### O que ainda falta medir (limite desta bateria)
 
