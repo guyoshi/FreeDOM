@@ -262,7 +262,7 @@ jogo** (`Projects/<id>/tests/agent/`), não no motor, e usam a mesma porta que u
 construção/interiores e eventos ambientais — cada um no mesmo formato, sem inventar
 comportamento que o jogo ainda não tem.
 
-Jogar um jogo de verdade achou quatro coisas no agente, já corrigidas aqui:
+Jogar um jogo de verdade achou seis coisas no agente, já corrigidas aqui:
 
 | Achado na ilha | Correção no motor |
 |---|---|
@@ -270,6 +270,8 @@ Jogar um jogo de verdade achou quatro coisas no agente, já corrigidas aqui:
 | `agent click --text "Sair"` caía em "Sair para o início" e respondia que deu certo | O nome **exato** vem primeiro; dois ou mais botões com o mesmo nome saem com `AMBIGUOUS` (código 8) e a lista, em vez de clicar no errado |
 | `agent wait --timeout 60000` virava "sessão não respondeu": o cliente desistia aos 30 s | O cliente espera o `--timeout` pedido (com folga) antes de acusar sessão fechada; `step` também ganhou prazo maior |
 | Voltar ao título recarrega a página e a espera morria no meio da navegação | A espera continua tentando enquanto a página navega |
+| Num mapa maior que a tela, `click --world`/`drag --world` mandava o clique para **fora da janela** (o pixel saía do centro da caixa com a câmera, e o `.world` da ilha é do tamanho do mapa inteiro) | `freedomScreenOf` converte pela caixa do mapa (`.world`): `x = left + wx * largura/colunas`; ponto do mapa é contínuo, então o centro da célula é `x+0,5, y+0,5` |
+| Botão da faixa de ordem (só ícone) não clicava pelo nome: o último recurso do clique procurava só `innerText` | O último recurso olha também `aria-label` e `title` |
 
 O que a ilha ensinou sobre **como dirigir um jogo** (vale para qualquer cenário):
 

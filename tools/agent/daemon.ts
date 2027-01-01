@@ -400,7 +400,8 @@ function serve(){
                   const list=Array.from(document.querySelectorAll<HTMLElement>('button,[role=button],[onclick],.title-btn,[data-testid],a,span,div'));
                   const hit=list.find(e=>{
                     if(e.getClientRects().length===0)return false;
-                    const own=(e.innerText||'').trim();
+                    /* Nome do botão: o texto ou o nome acessível (botão só de ícone na tela). */
+                    const own=(e.innerText||'').trim()||(e.getAttribute('aria-label')||'').trim()||(e.getAttribute('title')||'').trim();
                     return own===t||(own.length<=40&&own.includes(t)&&e.querySelector('button,[onclick],[role=button]')===null&&list.indexOf(e)<2000);
                   });
                   if(!hit)return null;

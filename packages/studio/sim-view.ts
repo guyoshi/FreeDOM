@@ -2691,8 +2691,12 @@ export function simView(app:App):Node[]{
       'Modo de teste: semente e hash do estado');
   Object.assign(window,{freedomInspect:(only?:string[],limit=0)=>inspectors.answer(only,limit),
     freedomScreenOf:(wx:number,wy:number)=>{
-      const rect=canvas.getBoundingClientRect();
-      return {x:rect.left+rect.width/2+(wx-cam.x)*cam.zoom,y:rect.top+rect.height/2+(wy-cam.y)*cam.zoom,zoom:cam.zoom};
+      /* `.world` é a caixa do mapa inteiro (mapBox): o ponto do mapa vira pixel dentro dela, e
+         o centro da caixa só coincide com o centro da câmera quando o mapa cabe na tela. Com o
+         mapa grande (a ilha) o cálculo antigo jogava o ponto para fora da janela. */
+      const rect=canvas.getBoundingClientRect(),mapSize=game?.map;
+      const cellX=mapSize&&rect.width?rect.width/mapSize.width:cam.zoom,cellY=mapSize&&rect.height?rect.height/mapSize.height:cam.zoom;
+      return {x:rect.left+wx*cellX,y:rect.top+wy*cellY,zoom:cellX};
     },freedomInspectRegistry:inspectors});
   /* Modo de teste (fase 3): com ?teste=1 o tempo só anda por aqui — o replay usa isto para
      repetir a mesma partida e comparar o hash do estado a cada passo. */

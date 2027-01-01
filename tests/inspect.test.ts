@@ -42,6 +42,14 @@ test('ui: botão só de ícone entra na lista pelo nome acessível (label)',()=>
   assert.ok(view.includes('filter(b=>b.text||b.testid||b.label)'),'botão sem texto entra pelo label');
 });
 
+test('ponto do mapa: o pixel sai da caixa do mapa, não do centro da tela',()=>{
+  /* Numa ilha o .world é do tamanho do mapa inteiro: converter pelo centro da caixa jogava o
+     clique para fora da janela (achado na fase 5). O pixel tem de sair da própria caixa. */
+  const view=readFileSync('packages/studio/sim-view.ts','utf8');
+  assert.ok(view.includes('rect.left+wx*cellX'),'freedomScreenOf usa a caixa do mapa');
+  assert.ok(!/rect\.left\+rect\.width\/2\+\(wx-cam\.x\)/.test(view),'não usa mais o centro da tela com a câmera');
+});
+
 test('a página do jogo publica a inspeção somente leitura com as seções genéricas',()=>{
   const view=readFileSync('packages/studio/sim-view.ts','utf8');
   assert.match(view,/from '\.\.\/core\/inspect\.ts'/);

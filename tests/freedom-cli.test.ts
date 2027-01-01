@@ -139,6 +139,7 @@ test('click pelo nome: nome exato primeiro e dois candidatos são ambiguidade, n
   const daemon=readFileSync('tools/agent/daemon.ts','utf8');
   assert.ok(daemon.includes("getByRole('button',{name:text,exact:true})"),'tenta o nome exato antes do parcial');
   assert.ok(daemon.includes("code:'AMBIGUOUS'"),'dois botões com o mesmo nome saem com AMBIGUOUS');
+  assert.ok(daemon.includes("e.getAttribute('aria-label')"),'o clique pelo centro também acha botão só de ícone');
   const help=(await run(['--help'])).text;
   assert.ok(help.includes('AMBIGUOUS'),'a ajuda diz que nome repetido sai com AMBIGUOUS');
   assert.ok(help.includes('aria-label'),'a ajuda diz que botão só de ícone é achado pelo nome acessível');
