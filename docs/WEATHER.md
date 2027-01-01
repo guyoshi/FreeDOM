@@ -542,3 +542,18 @@ Agora a noite ganha presença:
   `economy.shop.shelf.fullMoon` (`items`, `price`, `from`). Ela só aparece quando o item existir no jogo.
 - A oferta extra semanal da lua cheia (mais uma peça da prateleira, marcada 🌕) já existia e continua.
 
+
+## Ícone do céu no relógio (aplicado)
+
+O relógio não concatena mais emoji: o host devolve o estado do céu
+(`clock().sky`, derivado de weather/cloudy, noite, lua cheia e eventos
+realmente ativos) e a HUD desenha a figura resolvida — arte do catálogo do
+jogo quando ele declara uma para o estado, senão o desenho do kit da engine.
+Chuva e tempestade têm prioridade sobre céu limpo; noite nublada tem figura
+própria; lua cheia só em noite limpa. Onda de calor, chuva de estrelas,
+arco-íris e vento forte entram como indicador pequeno ao lado, só quando o
+estado autoritativo confirma que estão acontecendo, sem substituir a chuva e
+sem antecipar segredo. Nenhum sorteio, horário ou probabilidade mudou; estado
+que o jogo não tem (névoa, sol entre nuvens) só aparece se o chamador
+confirmar o estado real. Detalhe e os 13 estados nomeáveis:
+[ICONSET.md](ICONSET.md).

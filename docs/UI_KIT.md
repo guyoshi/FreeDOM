@@ -56,3 +56,16 @@ fundo preto e nome com fade.
 Estado: TESTAR (verificado em navegador automatizado; falta jogar com controle real e ouvir o som).
 
 - **HUD inferior:** Moradores mantém o ícone aprovado; Inventário (mochila), Mapa (mapa dobrado com rota e alfinete), Coleção (livro aberto), Construir (casa em obra) e Loja (toldo de banca) usam SVGs próprios de traço, sem cor, no mesmo padrão dos botões. Ao passar o mouse ou focar, o nome aparece legível acima do botão. Marcos fica abaixo do relógio, onde o DEV ficava, e o botão DEV desce para baixo dele. Moeda e conchas são SVGs de traço sem cor, no mesmo padrão, em todas as telas.
+
+## Ícones resolvidos (`runtime-phaser/icon-resolver.ts`)
+
+Toda superfície do jogador desenha ícone pelo resolvedor compartilhado, não
+por emoji direto no texto: `iconNode(token, {size, variant, label})` resolve
+arte do catálogo do jogo, figura embutida (`daily.emotes`), kit monocromático
+e, só sem nenhum deles, o emoji. Controles (abas, botões, cadeados) usam
+`variant:'control'` (kit primeiro); contextos coloridos usam o padrão (arte
+do jogo primeiro). Imagem real do item continua vencendo sempre. O kit
+(`ui-kit.ts`) ganhou os desenhos de céu e de controle que faltavam (nuvem,
+lua cheia, arco-íris, vento, névoa, relógio, garrafa, caixa etc.), no mesmo
+traço sem cor. Catálogo, prioridade, segurança, cache e clima no relógio:
+[ICONSET.md](ICONSET.md).

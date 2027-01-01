@@ -123,4 +123,8 @@ test('notification cues: spoon on glass on top, two piano notes on discovery',()
   assert.match(sim,/sound:cue=>sfx\(cue==='discovery'\?'discovery':'notice'\)/);
   const css=readFileSync(new URL('../packages/runtime-phaser/notifications.css',import.meta.url),'utf8');
   assert.match(css,/\.gh-discovery\{[^}]*transition:opacity \.15s/);
+  // Cream card: title, body and chips carry ink explicitly, never inherited white.
+  assert.match(css,/\.gh-discovery-card\{[^}]*background:#f8efd9;color:var\(--gk-ink,#2b2250\)/);
+  assert.match(css,/\.gh-discovery-card h2\{[^}]*color:var\(--gk-ink,#2b2250\)\}/);
+  assert.match(css,/\.gh-discovery-lines span\{[^}]*color:var\(--gk-ink,#2b2250\)\}/);
 });

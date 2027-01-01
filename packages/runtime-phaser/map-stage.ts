@@ -2,6 +2,7 @@
  *  in map pixels. While the drawing moves to Phaser in stages, each layer still painted in 2D comes
  *  in as a picture; a native layer replaces its picture without touching the camera or the input. */
 import Phaser from 'phaser';
+import {iconImage,iconVersion} from './icon-resolver.ts';
 import {bandRank,type WorldItem,type Mark,type Fire,type Light} from './world-items.ts';
 import {createNight,type Night} from './light-fx.ts';
 import {createFires,type Fires} from './fire-fx.ts';
@@ -179,12 +180,14 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     if(m.radial!==undefined){
       const r=t*.32;g.fillStyle(0xfff8e7).fillCircle(0,0,r).lineStyle(t*.11,0x211d3a).strokeCircle(0,0,r);
       g.lineStyle(t*.08,0x4fd67a).beginPath().arc(0,0,r,-Math.PI/2,-Math.PI/2+Math.PI*2*m.radial).strokePath();
-      parts.push(words('🔨',1,Math.round(r*1.05),false));
+      const hammer=iconImage('🔨');
+      if(hammer)parts.push(scene!.add.image(0,1,textureOf({picture:hammer} as WorldItem,'marks')).setDisplaySize(r*1.1,r*1.1));
+      else parts.push(words('🔨',1,Math.round(r*1.05),false));
     }
     if(m.name)parts.push(words(m.name,-t*.12,size,true));
     if(m.badge){
       const y=-t*.52;g.fillStyle(0xffffff).fillCircle(0,y,t*.27).lineStyle(2,0x211d3a).strokeCircle(0,y,t*.27);
-      const art=m.badge.art;
+      const art=m.badge.art??iconImage(m.badge.icon);
       if(art?.complete&&art.naturalWidth){
         const key=textureOf({picture:art} as WorldItem,'marks');
         parts.push(scene!.add.image(0,y,key).setDisplaySize(t*.38,t*.38));
@@ -572,7 +575,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       const listed=new Set<string>();
       for(const m of list){
         listed.add(m.key);
-        const state=JSON.stringify([m.tile,m.name,m.label,m.progress,m.radial,m.badge?.icon,m.badge?.art?.complete&&m.badge.art.src.slice(-48)]);
+        const state=JSON.stringify([m.tile,m.name,m.label,m.progress,m.radial,m.badge?.icon,m.badge?.art?.complete&&m.badge.art.src.slice(-48),iconVersion(),m.badge&&iconImage(m.badge.icon)?.src.slice(-48),m.radial!==undefined&&!!iconImage('🔨')]);
         let s=signs.get(m.key);
         const balloon=!!m.badge||m.radial!==undefined;
         if(s?.leaving){scene.tweens.killTweensOf(s.box);s.leaving=false;s.box.setScale(1).setAlpha(1);}

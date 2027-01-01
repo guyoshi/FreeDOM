@@ -7,7 +7,8 @@
  * the queue holds and delivers afterwards, so nothing important is lost
  * and two notices never overlap. */
 import {NotificationCenter,type GameNotification} from '../core/notifications.ts';
-import {button,div,el,icon,icons,span} from './ui-kit.ts';
+import {button,div,el,span} from './ui-kit.ts';
+import {iconNode} from './icon-resolver.ts';
 import './notifications.css';
 
 export type NotificationHost={
@@ -32,10 +33,7 @@ export function mountNotifications(parent:HTMLElement,host:NotificationHost,exis
   const art=(notice:GameNotification,big=false)=>{
     const box=div(big?'gh-discovery-art':'gh-notice-art');
     if(notice.image)box.append(el('img',{src:notice.image,alt:''}));
-    else if(notice.icon?.startsWith('icon:')){
-      const name=notice.icon.slice(5) as keyof typeof icons;
-      box.append(icons[name]?icon(name,big?76:34):span('', '★'));
-    }else box.append(span('',notice.icon??'★'));
+    else box.append(iconNode(notice.icon??'★',{size:big?76:34}));
     return box;
   };
   const finish=(notice:GameNotification)=>{

@@ -12,6 +12,8 @@ import {renderScreen,applyTheme} from '../runtime-phaser/ui.ts';
 import type {UiData} from '../runtime-phaser/ui.ts';
 import '../runtime-phaser/ui.css';
 import {mountHud} from '../runtime-phaser/game-hud.ts';
+import {setMediaGame} from '../runtime-phaser/game-media.ts';
+import {loadProjectIcons} from '../runtime-phaser/icon-resolver.ts';
 import {newStore,sell,buy,transfer} from '../core/storage.ts';
 import {history} from './store.ts';
 import {h,iconButton,select} from './dom.ts';
@@ -41,10 +43,11 @@ function hudPreview(app:App,which:string):HTMLElement{
     let store=newStore(economy),speed=0,paused=false,selected:string|undefined;
     const people=(project.characters??[]).map((c,i)=>({id:c.id,name:c.name,portrait:c.portrait,activity:i?'Descansando':'Regando a horta',progress:i?undefined:.6,talks:i===1,important:false,
       skills:[],needs:rules.attributes.map(a=>({name:a.id,value:a.initial,max:a.max}))}));
+    setMediaGame(project.id);void loadProjectIcons(project);
     const mounted=mountHud(box,{economy,colors:settings.colors,peopleLabel:settings.peopleLabel,skills:settings.skills??[],store:()=>store,
       transfer:(from,moves)=>{store=transfer(store,economy,from,moves);},sell:(from,item,count)=>{store=sell(store,economy,from,item,count);},
       buy:(currency,offer,to)=>{store=buy(store,economy,currency,offer,to);},usedIn:()=>[],people:()=>people,anchor:()=>undefined,
-      clock:()=>({day:1,hour:8,date:project.settings?.calendar&&dateOf(project.settings.calendar,1).label}),paused:()=>paused,togglePause:()=>{paused=!paused;},speed:()=>speed,setSpeed:i=>{speed=i;},
+      clock:()=>({day:1,hour:8,sky:{weather:'clear' as const},date:project.settings?.calendar&&dateOf(project.settings.calendar,1).label}),paused:()=>paused,togglePause:()=>{paused=!paused;},speed:()=>speed,setSpeed:i=>{speed=i;},
       selected:()=>selected,select:id=>{selected=id;},release:()=>{selected=undefined;},talk:()=>app.message('No jogo, começa a conversa.'),
       openMenu:()=>{},error:e=>app.message(e),blocked:()=>false,
       menu:{save:()=>app.message('No jogo, salva a partida.'),resume:()=>{},exit:{label:'Sair para o início',run:()=>app.message('No jogo, sai da partida.')}}});

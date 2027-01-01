@@ -9,16 +9,16 @@
 .gh-notice-copy small{font-size:16px;font-weight:500;line-height:1.25;color:#5b5478}
 .gh-discovery{position:absolute;inset:0;display:grid;place-items:center;padding:24px;background:#17122bcc;pointer-events:auto;opacity:0;transition:opacity .15s ease}
 .gh-discovery.show{opacity:1}
-.gh-discovery-card{width:min(560px,100%);max-height:calc(100% - 24px);overflow-y:auto;display:flex;flex-direction:column;align-items:center;gap:12px;padding:30px 36px 26px;background:#f8efd9;border:3px solid var(--gk-ink,#2b2250);border-radius:26px;box-shadow:0 10px 0 #00000055;text-align:center;transform:translateY(14px) scale(.97);transition:transform .2s cubic-bezier(.2,1.35,.4,1)}
+.gh-discovery-card{width:min(560px,100%);max-height:calc(100% - 24px);overflow-y:auto;display:flex;flex-direction:column;align-items:center;gap:12px;padding:30px 36px 26px;background:#f8efd9;color:var(--gk-ink,#2b2250);border:3px solid var(--gk-ink,#2b2250);border-radius:26px;box-shadow:0 10px 0 #00000055;text-align:center;transform:translateY(14px) scale(.97);transition:transform .2s cubic-bezier(.2,1.35,.4,1)}
 .gh-discovery.show .gh-discovery-card{transform:none}
 .gh-discovery-art{width:132px;height:132px;display:grid;place-items:center;border-radius:28px;background:#ffdf80;font-size:76px;overflow:hidden;animation:gh-discovery-pop .55s cubic-bezier(.2,1.6,.4,1) both}
 .gh-discovery-art img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
 @keyframes gh-discovery-pop{from{transform:scale(.55) rotate(-5deg);opacity:0}}
 .gh-discovery-kicker{font-size:15px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#8a6d1f}
-.gh-discovery-card h2{margin:0;font-size:36px;line-height:1.1}
+.gh-discovery-card h2{margin:0;font-size:36px;line-height:1.1;color:var(--gk-ink,#2b2250)}
 .gh-discovery-card p{margin:0;font-size:19px;font-weight:500;line-height:1.35;color:#4c4668}
 .gh-discovery-lines{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
-.gh-discovery-lines span{padding:7px 13px;background:#fffaf0;border:2px solid #ddd6c2;border-radius:999px;font-size:16px;font-weight:600}
+.gh-discovery-lines span{padding:7px 13px;background:#fffaf0;border:2px solid #ddd6c2;border-radius:999px;font-size:16px;font-weight:600;color:var(--gk-ink,#2b2250)}
 .gh-discovery-continue{margin-top:6px;padding:13px 42px;background:#ffd34d;border:3px solid var(--gk-ink,#2b2250);border-radius:999px;box-shadow:0 4px 0 #2b225055;font:700 20px Fredoka,Nunito,sans-serif;color:var(--gk-ink,#2b2250);cursor:pointer}
 .gh-discovery-continue:hover{filter:brightness(1.05)}
 .gh-discovery-continue:active{transform:translateY(3px);box-shadow:0 1px 0 #2b225055}

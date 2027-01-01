@@ -25,6 +25,7 @@ import {sitePieces,sitePhase} from '../runtime-phaser/construction-layout.ts';
 import {placementTexture,siteTexture} from '../runtime-phaser/construction-visual.ts';
 import {perf} from '../core/perf.ts';
 import {setMediaGame} from '../runtime-phaser/game-media.ts';
+import {iconImage} from '../runtime-phaser/icon-resolver.ts';
 import {useGameItems} from '../core/fish-sprite.ts';
 import {lampFlicker,ambientDarkness,duskSilhouette,duskSpriteShade} from '../core/lighting.ts';
 import {floatBob} from '../core/float-bob.ts';
@@ -139,7 +140,10 @@ const crumbArt=()=>stamp('crumb',2,2,g=>{g.fillStyle='#8a5a2b';g.fillRect(0,0,2,
 const meals=new Map<string,HTMLCanvasElement>();
 /** The food's picture with a number of bites taken out of it. */
 function bitten(food:{icon?:string;image?:string},bites:number){
-  const img=food.image?imageOf({image:food.image}):undefined,art=img?.complete&&img.naturalWidth?img:undefined,id=(art?food.image:food.icon)+':'+bites;
+  const img=food.image?imageOf({image:food.image}):undefined,
+    art=img?.complete&&img.naturalWidth?img:iconImage(food.icon??'🍴'),
+    /* The waiting placeholder is cached apart, so the real art replaces it. */
+    id=(art?art.src.slice(-96):'wait:'+(food.icon??''))+':'+bites;
   let out=meals.get(id!);if(out)return out;
   out=document.createElement('canvas');out.width=out.height=96;const c=out.getContext('2d')!;
   if(art)c.drawImage(art,0,0,96,96);else{c.font='76px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(food.icon??'🍴',48,52);}
@@ -814,13 +818,13 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const model=modelOf(e.id),sprite=model?.sprite;
     const top=(e.y+.5)*t-(sprite&&model?sprite.frames[0].h*sprite.anchor.y*model.scale:t*.6);
     if(listed){
-      const name=options.names!==false&&!options.far?e.name:undefined,badge=e.badge&&!options.far?{icon:e.badge.icon,art:e.badge.image?packImage(e.badge.image):undefined}:undefined;
+      const name=options.names!==false&&!options.far?e.name:undefined,badge=e.badge&&!options.far?{icon:e.badge.icon,art:e.badge.image?packImage(e.badge.image):iconImage(e.badge.icon)}:undefined;
       if(seen(e.x,e.y,4)&&(name||badge||e.label))world!.marks.push({key:'m:'+e.id,x:(e.x+.5)*t,y:top,tile:t,name,badge,label:e.label||undefined,progress:e.label||e.badge?e.progress:undefined});
       continue;
     }
     if(options.names!==false&&!options.far)label(e.name,(e.x+.5)*t,top-t*.12);
     if(e.badge&&!options.far){
-      const x=(e.x+.5)*t,y=top-t*.52,art=e.badge.image?packImage(e.badge.image):undefined;
+      const x=(e.x+.5)*t,y=top-t*.52,art=e.badge.image?packImage(e.badge.image):iconImage(e.badge.icon);
       g.fillStyle='#fff';g.strokeStyle='#211d3a';g.lineWidth=2;g.beginPath();g.arc(x,y,t*.27,0,Math.PI*2);g.fill();g.stroke();g.lineWidth=1;
       if(art)g.drawImage(art,x-t*.19,y-t*.19,t*.38,t*.38);else{g.fillStyle='#000';g.font=`${t*.34}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(e.badge.icon,x,y+1);g.textBaseline='alphabetic';}
     }
@@ -831,7 +835,10 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     const x=bar.x*t,y=bar.y*t-t*.15,r=t*.32;g.save();g.textAlign='center';g.textBaseline='middle';
     g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fillStyle='#fff8e7';g.fill();g.lineWidth=t*.11;g.strokeStyle='#211d3a';g.stroke();
     g.beginPath();g.arc(x,y,r,-Math.PI/2,-Math.PI/2+Math.PI*2*bar.progress);g.lineWidth=t*.08;g.strokeStyle='#4fd67a';g.stroke();
-    g.font=`${r*1.05}px system-ui`;g.fillStyle='#211d3a';g.fillText('🔨',x,y+1);g.restore();
+    const hammer=iconImage('🔨');
+    if(hammer)g.drawImage(hammer,x-r*.55,y-r*.55,r*1.1,r*1.1);
+    else{g.font=`${r*1.05}px system-ui`;g.fillStyle='#211d3a';g.fillText('🔨',x,y+1);}
+    g.restore();
   }
   if(options.collision){
     const c=collisionOf(project,s);g.fillStyle='#e0304f88';

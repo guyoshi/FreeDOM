@@ -6,6 +6,7 @@
  *  balloon only replaces the contents of the one already open. */
 import './head-layer.css';
 import {icon,icons} from './ui-kit.ts';
+import {iconNode,iconVersion} from './icon-resolver.ts';
 
 /** `kit` names a UI-kit icon (drawn in `kitColor`); it wins over image and emoji. */
 export type HeadArt={icon:string;image?:string;kit?:keyof typeof icons;kitColor?:string};
@@ -19,7 +20,9 @@ export const BALLOON_OUT_MS=240;
 const still=()=>typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const make=(tag:string,cls:string,text?:string)=>{const e=document.createElement(tag);e.className=cls;if(text!==undefined)e.textContent=text;return e;};
-const art=(a:HeadArt)=>{if(a.kit)return icon(a.kit,32,a.kitColor);if(!a.image)return make('span','hl-emoji',a.icon);const i=make('img','') as HTMLImageElement;i.src=a.image;i.alt='';return i;};
+/* Real item art first, then the shared resolver (project catalogue, embedded
+   picture, kit, emoji). A kit named by the caller still wins, as before. */
+const art=(a:HeadArt)=>{if(a.kit)return icon(a.kit,32,a.kitColor);if(!a.image)return iconNode(a.icon,{size:32,className:'hl-emoji'});const i=make('img','') as HTMLImageElement;i.src=a.image;i.alt='';return i;};
 
 export function createHeadLayer(parent:HTMLElement,onStar:(id:string)=>void){
   const root=make('div','hl');parent.append(root);
@@ -58,7 +61,7 @@ export function createHeadLayer(parent:HTMLElement,onStar:(id:string)=>void){
         u.el.style.transform=`translate(${Math.round(h.x)}px,${Math.round(h.top)}px)`;
         u.name.hidden=!h.name;if(h.name&&u.label.textContent!==h.name)u.label.textContent=h.name;
         u.name.style.top=(h.feet-h.top+4)+'px';
-        const sign=b?JSON.stringify({...b,progress:b.progress===undefined?undefined:true}):'';
+        const sign=b?JSON.stringify({...b,progress:b.progress===undefined?undefined:true,icons:iconVersion()}):'';
         u.want={sign,bubble:b};
         if(sign===u.shown&&u.timer){
           /* Wanted again mid-crumple: it simply stays, no squash back. */
@@ -79,9 +82,9 @@ export function createHeadLayer(parent:HTMLElement,onStar:(id:string)=>void){
           }
         }
         if(b?.progress!==undefined)u.bubble.style.setProperty('--p',String(b.progress));
-        const gains=h.gains.map(g=>g.key+g.text).join();
+        const gains=h.gains.map(g=>g.key+g.text).join()+':'+iconVersion();
         if(gains!==u.sign.gains){u.sign.gains=gains;u.gains.replaceChildren(...h.gains.map(g=>{const line=make('div','hl-gain',g.text);line.append(art(g.art));return line;}));}
-        if(h.star&&!u.star){u.star=make('button','hl-star','⭐') as HTMLButtonElement;u.star.type='button';u.star.onclick=()=>onStar(h.id);u.name.prepend(u.star);}
+        if(h.star&&!u.star){u.star=make('button','hl-star') as HTMLButtonElement;u.star.append(icon('star',18));u.star.type='button';u.star.onclick=()=>onStar(h.id);u.name.prepend(u.star);}
         if(u.star){u.star.hidden=!h.star;if(h.star)u.star.ariaLabel=u.star.title=h.star;}
       }
       for(const [id,u] of units)if(!seen.has(id)){if(u.timer)clearTimeout(u.timer);u.el.remove();units.delete(id);}

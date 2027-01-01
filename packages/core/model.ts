@@ -30,6 +30,7 @@ import {pagesSchema} from './pages.ts';
 import {gatheringsSchema} from './gatherings.ts';
 import {residentSchema,routineSchema} from './residents.ts';
 import {dailySchema} from './daily.ts';
+import {iconCatalogPathSchema} from './iconset.ts';
 import {characterSchema,speedSchema,validateCharacter} from './characters.ts';
 const identifier=z.string().regex(/^[a-z][a-z0-9_-]*$/);
 const integer=z.number().int();
@@ -208,6 +209,10 @@ export const projectSettingsSchema=z.strictObject({
         skies:z.record(z.enum(['clear','cloudy','rain','storm']),z.strictObject({strength:z.number().min(0).max(1).optional(),gust:z.number().min(0).max(1).optional(),gustRate:z.number().min(0).max(6).optional()})).optional(),
         materials:z.record(identifier,z.strictObject({strength:z.number().min(0).max(4).optional(),frequency:z.number().min(0).max(8).optional(),inertia:z.number().min(0).max(1).optional(),gust:z.number().min(0).max(2).optional(),amplitude:z.number().min(0).max(1).optional()})).optional()})]).optional(),
       seasons:z.record(identifier,z.strictObject({day:z.strictObject({rain:z.number().min(0).max(100).optional(),storm:z.number().min(0).max(100).optional(),cloudy:z.number().min(0).max(100).optional()}).optional(),night:z.strictObject({rain:z.number().min(0).max(100).optional(),storm:z.number().min(0).max(100).optional(),cloudy:z.number().min(0).max(100).optional()}).optional()})).optional()}).optional()}).optional(),
+  /** The game's own icon catalogue in its media (semantic id -> local art +
+   *  Unicode aliases; docs/ICONSET.md). Absent: embedded `daily.emotes` and
+   *  the engine kit answer, exactly as before. */
+  icons:z.strictObject({catalog:iconCatalogPathSchema}).optional(),
   music:musicTrackSchema.optional(),
   /** Named tracks a map can choose with scene.music; unused tracks simply wait in the library. */
   musicLibrary:z.record(identifier,musicTrackSchema).optional(),
