@@ -68,11 +68,21 @@ export function searchIndex(index,query,offset=0,limit=100){
  const topics=curated.filter(x=>matches(JSON.stringify(x)));
  return {query,onlineIndexUpdatedAt:index.updatedAt??null,topics,totals:{tutorials:tutorials.length,examples:examples.length},offset,limit,tutorials:tutorials.slice(offset,offset+limit),examples:examples.slice(offset,offset+limit),examplesCommit:index.meta?.examplesCommit,exampleSourceBase:'https://github.com/phaserjs/examples/blob/'+(index.meta?.examplesCommit??'master')+'/public/src/',hint:'Use --all or --offset N --limit N for every result; --refresh to retrieve latest metadata. Confirm API version against installed skills.'};
 }
+/** Curated external knowledge is local/read-only, never installs or fetches a repo. */
+export function searchExternalReferences(catalog,query,offset=0,limit=100){
+ const tokens=normalize(query).split(' ').filter(Boolean);
+ const hits=catalog.entries.filter(entry=>tokens.every(token=>normalize([entry.id,entry.domain,entry.topics,entry.use,entry.stage].join(' ')).includes(token)));
+ return {query,checkedAt:catalog.checkedAt,total:hits.length,offset,limit,references:hits.slice(offset,offset+limit).map(({readmeBlob,...compact})=>compact),hint:'External references are research, not installed or approved dependencies. Start with FreeDOM capabilities and the installed Phaser 4 API; check upstream source/license before reuse.'};
+}
+function searchExternal(query,offset,limit){
+ const catalog=JSON.parse(readFileSync(join(root,'docs/external-reference-catalog.json'),'utf8'));
+ console.log(JSON.stringify(searchExternalReferences(catalog,query,offset,limit),null,2));
+}
 async function search(query,offline=false,offset=0,limit=100){
  let old=JSON.parse(readFileSync(existsSync(cache)?cache:baseline,'utf8'));
  if(!offline&&Date.now()-Date.parse(old.updatedAt)>7*86400000){try{await refresh(true);old=JSON.parse(readFileSync(cache,'utf8'));}catch(e){console.error('Using last verified reference index: '+e);}}
  console.log(JSON.stringify(searchIndex(old,query,offset,limit),null,2));
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
- try{const args=process.argv.slice(2);if(args.includes('--refresh'))await refresh();else{let offset=0,limit=100;const terms=[];for(let i=0;i<args.length;i++){const a=args[i];if(a==='--offline')continue;if(a==='--all'){limit=100000;continue;}if(a==='--offset'||a==='--limit'){const n=Number(args[++i]);if(!Number.isSafeInteger(n)||n<0||n>100000||(a==='--limit'&&n===0))throw Error('Invalid page size');if(a==='--offset')offset=n;else limit=n;continue;}terms.push(a);}await search(terms.join(' '),args.includes('--offline'),offset,limit);}}catch(e){console.error(String(e));process.exitCode=1;}
+ try{const args=process.argv.slice(2),external=args.includes('--external');if(args.includes('--refresh')){if(external)throw Error('External catalog is curated; update docs/external-reference-catalog.json after source review');await refresh();}else{let offset=0,limit=external?12:100;const terms=[];for(let i=0;i<args.length;i++){const a=args[i];if(a==='--offline'||a==='--external')continue;if(a==='--all'){limit=100000;continue;}if(a==='--offset'||a==='--limit'){const n=Number(args[++i]);if(!Number.isSafeInteger(n)||n<0||n>100000||(a==='--limit'&&n===0))throw Error('Invalid page size');if(a==='--offset')offset=n;else limit=n;continue;}terms.push(a);}if(external)searchExternal(terms.join(' '),offset,limit);else await search(terms.join(' '),args.includes('--offline'),offset,limit);}}catch(e){console.error(String(e));process.exitCode=1;}
 }

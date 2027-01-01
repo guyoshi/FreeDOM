@@ -9,6 +9,10 @@ mesma história — sem duplicar o texto dos outros.
 Regra de leitura: **existe** = código + teste no motor; **parcial** = funciona em parte ou só em
 documento/protótipo; **criar** = não há nada; **decisão** = depende do criador.
 
+## Complemento aprovado em 01/01/2027 (planejado, não implementado por este registro)
+A [missão AI-first de autoria universal, eventos, efeitos e testes](PROMPT_AI_FIRST_PRODUCAO.md) refina a ordem dos lotes A–F, sem alterar o estado das entregas documentadas abaixo. A biblioteca de [referências externas](REFERENCIAS-EXTERNAS.md) é consultável na CLI existente. Gui aprovou editor universal de UI, autoria dos editores via eventos onde possível, hooks de apresentação, aprimorar o vento compartilhado com sprites existentes, QA por etapas, referência visual, fila pesada, testes negativos, medições e continuidade entre IAs.
+Prioridade: (1) fundação e contexto; (2) referências; (3) UI universal e gate da janela de inventário em três resoluções; (4) cenas/QA; (5) editores e conteúdo por eventos; (6) efeitos/vento; (7) metodologia visual, simulação e balanceamento; (8) criação por prompt; (9) distribuição; (10) benchmark desde o início; (11) pipeline artístico opcional; (12) **3D não aprovado, somente pesquisa futura**. Sem reabrir entregas prontas nem paralisar frentes independentes autorizadas: auditar e consumir o estado da main e combinar responsáveis. 3D não é requisito para 1.0 2D. Detalhes e critérios no prompt.
+
 ## 1. Linha de base medida (01/01/2027, v0.8.0)
 
 | Área | Números | Fonte real |

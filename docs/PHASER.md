@@ -1,12 +1,14 @@
 # Phaser — referência e política de atualização
 
-Versão fixada e estável verificada em 27/12/2026: Phaser 4.3.0 (Arrakis). O FreeDOM trabalha em 2D; World3D é reservado para etapa própria, sem Three.js.
+Versão fixada e estável verificada em 27/12/2026: Phaser 4.3.0 (Arrakis). O FreeDOM permanece 2D. World3D foi incluído no Phaser 4.3 em dezembro de 2026 como Game Object 3D WebGL para cenas pequenas, sem física própria, loader de modelos ou animação esquelética. Avaliar World3D, Three.js ou Godot futuramente apenas com nova aprovação (não instalar/adotar agora). Ver [ROADMAP.md](ROADMAP.md) e [guia oficial](https://phaser.io/oss/docs/phaser/concepts/gameobjects/world3d).
 
 ## Skills oficiais — instalação automática
 
 As 33 skills oficiais acompanham o pacote npm e têm metadados de versão. `npm ci` executa postinstall (`tools/sync-phaser-skills.mjs`) que valida a versão e copia documentação oficial para `.agents/skills/` (Codex) e `.claude/skills/` (Claude Code). Cópias geradas e cache ficam fora do Git. Preserva skills autorais e recusa conflito com instalação manual sem marcador. `npm run phaser:skills` sincroniza manualmente; se scripts npm estiverem desativados, execute esse comando. Os nomes de skills próprias devem começar por freedom-. A versão instalada, não o repositório upstream em main, é autoridade de API. Ler phaser4-core + skills específicas; evitar versões misturadas. Reiniciar/reabrir sessão de agente se necessário para detectar novas skills.
 
 ## Biblioteca de referências
+
+Além do índice oficial (abaixo), consultar [70 referências técnicas externas](REFERENCIAS-EXTERNAS.md) com `npm run phaser:references -- --external <termos>`. Sem rede, sem adicionar dependências, sem refazer o índice oficial. O catálogo externo é curado e pesquisável por domínio/termos; licença e compatibilidade exigem confirmação antes de uso.
 
 - [Portal Phaser 4](https://phaser.io/phaser4), [documentação e API](https://phaser.io/oss/docs/phaser), [tutoriais](https://phaser.io/tutorials), [exemplos](https://phaser.io/oss/examples).
 - [Skills oficiais](https://github.com/phaserjs/skills), [código do framework](https://github.com/phaserjs/phaser), [changelog](https://phaser.io/download/release/v4.3.0/changelog), [releases](https://github.com/phaserjs/phaser/releases).

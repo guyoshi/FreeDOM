@@ -113,3 +113,8 @@ no desenho, como já desligava o balanço.
   `visualWindVectors` em `core/visual-lab.ts`, desenhadas por cima da prévia em
   `studio/effects-view.ts`. É só visão do laboratório (não vai para o perfil nem para o save, e o
   "antes" não mostra setas); no jogo continua valendo o campo acima, que lê o céu e a hora.
+
+## Aprimoramento de vegetação e vento — aprovado no planejamento (01/01/2027)
+Gui aprovou a evolução inspirada no [post sobre vegetação e vento](https://x.com/lichanglong6/status/2138965050505498746). **Não implementado por esta anotação.** Reusar este campo, perfis, meadow GPU, sway, normal maps/iluminação e personagens; não criar campo paralelo. Começar com sprites existentes, raiz/tronco fixos, deformação crescente em pontas/copa, rajadas coerentes atravessando mapa, tremor sutil e calmaria, recuperação escalonada onde personagem passa, luz/sombra coerentes e distribuição natural junto a caminhos/rochas. Preservar arte, cobertura, colisão, recursos, regras e movimento reduzido. Graduação de detalhe longe (LOD/culling), evitar flicker/popping e processamento por planta/quadro. Máscaras de movimento ou copa separada só se prova visual revelar necessidade; não gerar arte reservada ao Gui.
+
+Gate: cena isolada com vegetação, caminho, rocha e morador, seed/hora/zoom/rota iguais antes/depois, em movimento e parado, luz e sombra, calmaria/rajada/chuva, interação do morador; medir FPS, p50/p95/p99, draws/memória quando disponíveis. Começar pelas duas falhas mais visíveis e validar com Gui antes de expandir. Força, amplitude e luz ajustáveis por perfil; se orçamento apertar, simplificar detalhe distante primeiro. Implementação e metodologia na [missão complementar](PROMPT_AI_FIRST_PRODUCAO.md), fase 6.

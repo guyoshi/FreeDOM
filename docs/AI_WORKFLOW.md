@@ -6,6 +6,8 @@ Sem API paga para operação determinística, sem dependência nova, sem editor 
 
 ## Entrada curta
 
+Para capacidade nova, buscar no catálogo interno e no índice Phaser; depois `npm run phaser:references -- --external <termos>` (offline, curado, compacto). [Referências externas](REFERENCIAS-EXTERNAS.md) complementam a busca, sem substituir capacidades existentes, sem instalar dependências ou copiar jogos/assets. [Missão AI-first complementar](PROMPT_AI_FIRST_PRODUCAO.md) contém gates aprovados.
+
 1. Leia `AGENTS.md` (regras) e rode `node tools/freedom.ts context <domínio> --json`.
 2. Abra só símbolo/trecho com `code read`, impacto com `code impact`, dado com `query`.
 3. Altere dado com `edit <coleção> <id> --set campo=valor --dry-run`, confira o diff e só então

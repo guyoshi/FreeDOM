@@ -78,6 +78,11 @@ Detalhe e medições: `docs/AI_WORKFLOW.md` e `docs/AGENT.md`.
    descarta sem tocar no projeto nem no save (`docs/TEST_SCENE.md`). Cenas prontas do Tidepaws em
    `Projects/island-demo/tests/scenes/`.
 
+## Consulta de referências externas (01/01/2027)
+Antes de inventar nova capacidade, consultar primeiro o catálogo e o contexto interno; depois o índice Phaser e a biblioteca externa:
+`npm run phaser:references -- <termos> --offline` e `npm run phaser:references -- --external <termos>`.
+A biblioteca curada [REFERENCIAS-EXTERNAS.md](docs/REFERENCIAS-EXTERNAS.md) aponta para fontes e licença; não autoriza copiar jogos/assets, instalar dependências ou abrir frente 3D. A [missão AI-first complementar](docs/PROMPT_AI_FIRST_PRODUCAO.md) define os gates de autoria universal, QA, efeitos, vento e fluxo de IA. Conferir o estado no roadmap e coordenar antes de mexer.
+
 ## Personagens (regra obrigatória)
 Todo personagem criado ou editado por uma IA precisa sair com `profile` preenchido no projeto, sem o criador ter que pedir:
 - `about`: texto único sobre quem é, o que faz, do que gosta, manias e humor. Os diálogos partem dele.

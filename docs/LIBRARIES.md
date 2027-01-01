@@ -49,3 +49,6 @@ Gera walk.gif e review.json em nova pasta. Compara pixels visíveis e região in
 
 ## v0.8
 Pillow/OpenCV geram normal maps offline; Phaser nativo aplica texturas difusa/normal, luzes vinculadas e filtros; seis shaders GLSL de câmera originais complementam os nativos. Oclusão em grade usa DDA puro (sem dependência externa); camada sombreada aproximada. Mixer global e crossfade nativos. Playwright somente tooling de benchmark isolado, não runtime. Ver EFFECTS.md e PERFORMANCE.md.
+
+## Pesquisa externa (01/01/2027)
+O catálogo [REFERENCIAS-EXTERNAS.md](REFERENCIAS-EXTERNAS.md) é uma biblioteca de conhecimento, não uma extensão da lista de dependências aprovadas. Consultar por intenção com `npm run phaser:references -- --external <termos>`. Priorizar API nativa e core; verificar versão/licença, custo de build, segurança e teste antes de propor adoção. 3D reservado a nova aprovação.

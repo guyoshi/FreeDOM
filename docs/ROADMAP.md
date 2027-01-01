@@ -37,7 +37,7 @@ Atualização 27/12/2026, v0.8.0 (pré-alpha de fundação). Este documento e VA
 | 12 | Desempenho, robustez e distribuição 2D | Culling, chunks, atlas, memória, LOD, benchmarks, saves/versionamento, recuperação, testes Windows, desktop/Steam, export web, documentação de uso |
 | 13 | Prova de portabilidade Unity | Adaptador equivalente C#, importar mapa/entidades/animações/eventos/saves; comparar fixtures e métricas; não prometer port automático |
 | 14 | Pré-alpha/alpha do jogo de ilha | Validar diversão das ordens, moradores, progressão, economia, plantio, coleta e convivência; iterar por playtest |
-| 15 | Perfil 3D experimental (depois de consolidar 2D) | Avaliar World3D, módulos de materiais, câmera, iluminação, assets 3D, animação/colisões, editor e importação; separar contratos e ativação. Sem Three.js nesta fase |
+| 15 | Perfil 3D experimental (não aprovado; hipótese após consolidar 2D e haver jogo concreto) | Apenas pesquisa: World3D (já disponível em Phaser 4.3, sem física nativa/loader/animação esquelética), Three.js + física externa ou Godot. Não iniciar protótipo, instalar dependências, migrar Tidepaws ou ampliar runtime antes de nova aprovação. 3D não é requisito da versão 1.0 2D. |
 | 16 | Beta e candidata a lançamento 1.0 do motor | Estabilidade, documentação, cobertura e fluxo no-code comprovado, dois jogos de prova, distribuição testada, matriz de compatibilidade e migração de dados |
 
 ## Política de versões
@@ -59,3 +59,6 @@ Solicitada para avaliação pelo criador, sem autorização de implementação n
 - A configuração de profissão, baús de coleta e eventual carrinho pertence ao jogo da Ilha. Ver [ROTINAS](https://github.com/guyoshi/ilha-jogo/blob/main/docs/ROTINAS.md), [HUD](https://github.com/guyoshi/ilha-jogo/blob/main/docs/HUD.md) e planejamento.
 - Reutilizar o sistema vigente de balões de personagem para indicar intenção de deslocamento (ex.: destino Armazém, pesca, ferramenta); arbitragem de prioridades sobre o mesmo balão, com alertas e conversas acima da intenção. Não implementar renderer paralelo nem sobrepor avisos.
 - Antes de programar, revisar módulos existentes, definir contratos, testes de capacidade/reservas/save e validar visualmente em partida com vários moradores. Não considerar esta proposta como etapa concluída ou autorização para expandir escopo.
+
+## Complemento de planejamento aprovado em 01/01/2027
+Consultar [ROADMAP-AI-FIRST.md](ROADMAP-AI-FIRST.md) e a [missão de autoria, efeitos, testes e produção por IA](PROMPT_AI_FIRST_PRODUCAO.md) para a sequência atualizada e os critérios de UI, editores por eventos, QA, vento, simulação, pipeline de produção e benchmark. [WIND.md](WIND.md) registra evolução aprovada do vento com arte existente; [referências externas](REFERENCIAS-EXTERNAS.md) são pesquisa consultável. **World3D / Three.js / Godot: ainda não aprovado**; nenhuma alteração de renderizador autorizada. World3D foi anunciado em dezembro de 2026: https://www.phaser.io/news/2026/12/phaser-v4-3-0-arrakis-released.
