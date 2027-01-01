@@ -149,3 +149,59 @@ test('conferência que cita pessoa fora da cena é recusada já no plano',()=>{
   assert.deepEqual(report.checks,[{id:'ok',type:'in-game'}]);
   assert.ok(report.changes.some(c=>c.includes('1 conferência')));
 });
+
+/** Um projeto com economia de verdade: itens na mochila e uma casa do catálogo (house:true). */
+function houseWorkspace(){
+  const w=workspace();
+  w.project.economy!.items=[
+    {id:'madeira',name:'Madeira',icon:'M',category:'material'} as never,
+    {id:'machado',name:'Machado',icon:'A',category:'tool'} as never
+  ];
+  w.project.economy!.buildings=[
+    {id:'casa',name:'Casa',icon:'C',category:'casas',w:6,h:5,cost:[],hours:1,builders:1,pack:w.packId,prop:w.prop,house:true},
+    {id:'armazem',name:'Armazém',icon:'A',category:'casas',w:3,h:2,cost:[],hours:1,builders:1,pack:w.packId,prop:w.prop}
+  ];
+  return w;
+}
+
+test('a partida de teste monta casa mobiliada, dona e mochila pelas regras do jogo',()=>{
+  const w=houseWorkspace(),before=JSON.stringify(w.project);
+  const raw={...scene(w),buildings:[],save:{
+    house:{id:'casa-da-mira',building:'casa',x:3,y:2,owner:'mira',furniture:[{item:'cadeira',x:7,y:9}]},
+    inventory:[{item:'madeira',count:6},{item:'machado',count:1}]
+  }};
+  const {workspace:out,report,save}=buildTestScene(w,raw);
+  assert.ok(save,'a partida vem junto do projeto de teste');
+  assert.equal(save!.builds?.length,1);
+  assert.deepEqual(save!.builds![0].id,'casa-da-mira');
+  assert.equal(save!.builds![0].building,'casa');
+  assert.equal(save!.builds![0].done,true,'a casa já está pronta');
+  assert.equal(save!.builds![0].mapId,'cena-luz');
+  assert.equal(save!.houses?.homes['casa-da-mira']?.owner,'mira');
+  const furniture=save!.houses!.homes['casa-da-mira'].furniture;
+  assert.ok(furniture.some(f=>f.item==='cadeira'&&f.x===7&&f.y===9),'a cadeira entrou no cômodo');
+  assert.ok(furniture.some(f=>f.item==='cama_simples'),'os móveis que vêm com a casa continuam lá');
+  assert.equal(save!.store?.inventory.madeira,6);
+  assert.equal(save!.store?.inventory.machado,1);
+  assert.equal(report.save?.house,'casa-da-mira');
+  assert.equal(report.save?.owner,'mira');
+  assert.equal(report.save?.inventory,2);
+  assert.ok(report.save!.furniture>=6,'5 do kit + a cadeira pedida');
+  assert.equal(out.project.scene.packProps?.some(p=>p.id==='casa-da-mira')??false,false,'casa é obra, não arte solta');
+  assert.ok(out.project.scene.blocked.some(c=>c.x===4&&c.y===3),'a casa fecha as células sólidas');
+  assert.ok(out.project.scene.blocked.some(c=>c.x===7&&c.y===4),'até a última célula sólida');
+  assert.doesNotThrow(()=>validateWorkspace(out),'o projeto de teste continua válido');
+  assert.equal(JSON.stringify(w.project),before,'o projeto de origem fica intacto');
+});
+
+test('partida de teste impossível é recusada dizendo o motivo, sem cena quebrada',()=>{
+  const w=houseWorkspace(),base={...scene(w),buildings:[]};
+  const no=(save:object,re:RegExp)=>assert.throws(()=>buildTestScene(w,{...base,save}),re);
+  no({inventory:[{item:'nao-existe',count:1}]},/Item desconhecido na mochila/);
+  no({house:{id:'casa-da-mira',building:'armazem',x:3,y:2}},/não é casa/);
+  no({house:{id:'casa-da-mira',building:'nao-existe',x:3,y:2}},/Construção desconhecida na casa de teste/);
+  no({house:{id:'casa-da-mira',building:'casa',x:3,y:2,owner:'ninguem'}},/não está na cena/);
+  no({house:{id:'casa-da-mira',building:'casa',x:3,y:2,furniture:[{item:'cadeira',x:0,y:0}]}},/não entrou na casa "casa-da-mira": Fora do cômodo/);
+  no({house:{id:'casa-da-mira',building:'casa',x:3,y:2,furniture:[{item:'mesa_que_nao_existe',x:6,y:9}]}},/não entrou na casa/);
+  no({house:{id:'casa-da-mira',building:'casa',x:11,y:9}},/não cabe no mapa/);
+});

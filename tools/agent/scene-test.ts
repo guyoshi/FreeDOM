@@ -35,7 +35,7 @@ export function writeScene(root:string,workspace:SceneWorkspaceFull,raw:unknown)
   writeFileSync(file,json,'utf8');
   writeFileSync(scenePlanPath(root,built.report.id),JSON.stringify(
     {sceneId:built.report.id,project:JSON.parse(JSON.stringify(built.workspace.project)).id,report:built.report,bytes:json.length},null,2)+'\n','utf8');
-  return {dir,file,rel:file.slice(root.length+1).replaceAll('\\','/'),bytes:json.length,report:built.report};
+  return {dir,file,rel:file.slice(root.length+1).replaceAll('\\','/'),bytes:json.length,report:built.report,save:built.save};
 }
 
 /** Apaga a pasta da cena (projeto de teste e plano). Nunca apaga nada fora de `.local/scene-tests`. */

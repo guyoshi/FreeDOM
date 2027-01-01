@@ -62,3 +62,24 @@ test('cena sem ninguém é recusada com o motivo do jogo, em vez de estourar',()
   const spec=parseTestScene(raw),built=buildTestScene(w,raw);
   assert.throws(()=>runTestSceneHeadless(built.workspace as never,spec),/personagem no mapa inicial/);
 });
+
+test('a partida de teste entra na cena sem tela: casa com dona, móveis e mochila',()=>{
+  const w=workspace();
+  w.project.economy!.items=[{id:'madeira',name:'Madeira',icon:'M',category:'material'} as never];
+  w.project.economy!.buildings=[{id:'casa',name:'Casa',icon:'C',category:'casas',w:6,h:5,cost:[],hours:1,builders:1,pack:w.packId,prop:w.prop,house:true}];
+  const raw={...scene(w),buildings:[],sim:{seed:7,steps:20},save:{
+    house:{id:'casa-da-mira',building:'casa',x:3,y:2,owner:'mira',furniture:[{item:'cadeira',x:7,y:9}]},
+    inventory:[{item:'madeira',count:5}]
+  }};
+  const spec=parseTestScene(raw),built=buildTestScene(w,raw);
+  assert.ok(built.save,'a partida foi montada junto');
+  const run=runTestSceneHeadless(built.workspace as never,spec,{seed:7,steps:20,save:built.save});
+  const store=(run.state.inventory as {store?:{inventory?:Record<string,number>}|null}|undefined)?.store;
+  assert.equal(store?.inventory?.madeira,5,'a madeira pedida está na mochila');
+  assert.deepEqual(run.people.map(p=>p.id),['mira'],'a dona da casa está no mundo');
+  assert.equal(run.day,1);
+  /* Sem a partida, a mesma cena começa sem a madeira: é a partida que muda o mundo. */
+  const semPartida=runTestSceneHeadless(built.workspace as never,spec,{seed:7,steps:20});
+  const vazio=(semPartida.state.inventory as {store?:{inventory?:Record<string,number>}|null}|undefined)?.store;
+  assert.equal(vazio?.inventory?.madeira,undefined);
+});

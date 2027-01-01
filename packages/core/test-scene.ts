@@ -15,6 +15,13 @@ import {projectSettings,validateProject} from './model.ts';
 import type {Project,Scene} from './model.ts';
 import type {Rules} from './rules.ts';
 import {parseRef} from './tileset.ts';
+import {HOUSE_SOLID,actHouse,houseCatalog,noHouses} from './houses.ts';
+import type {Houses,Wallet} from './houses.ts';
+import {areaCells,solidOf} from './construction.ts';
+import type {Build} from './construction.ts';
+import {newStore} from './storage.ts';
+import type {Store} from './storage.ts';
+import type {GameSave} from './game.ts';
 
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/),int=z.number().int();
 const hex=z.string().regex(/^#[0-9a-fA-F]{6}$/);
@@ -36,6 +43,7 @@ export const SCENE_OPS:{intent:string;at:string}[]=[
   {intent:'rodar a simulação (semente e turnos)',at:'sim'},
   {intent:'parar e fotografar em horários (entardecer, noite)',at:'stops'},
   {intent:'dizer o que precisa dar certo (passou/falhou) depois que a cena roda',at:'checks'},
+  {intent:'dar uma partida de teste: móveis dentro da casa, dono da casa e itens na mochila',at:'save'},
 ];
 
 /** Catálogo das conferências: a lista fechada do que a cena sabe responder depois de rodar.
@@ -61,6 +69,18 @@ const sceneCheckSchema=z.discriminatedUnion('type',[
   z.strictObject({id,type:z.literal('in-game')}),
 ]);
 export type SceneCheck=z.infer<typeof sceneCheckSchema>;
+
+/** A partida de teste: o que mora no save, não no projeto — móveis dentro da casa, o dono da casa
+ *  e itens na mochila. A casa vem como obra pronta e cada móvel entra pelas regras do próprio jogo
+ *  (`actHouse`: cômodo, parede, passagem livre, limite de móveis). */
+const saveItemSchema=z.strictObject({item:id,count:int.min(1).max(999)});
+const saveSpotSchema=z.strictObject({item:id,x:int.min(0).max(20),y:int.min(0).max(20),dir:int.min(0).max(3).optional()});
+const sceneSaveSchema=z.strictObject({
+  inventory:z.array(saveItemSchema).max(48).optional(),
+  house:z.strictObject({id,building:id,x:int.min(0),y:int.min(0),owner:id.optional(),
+    furniture:z.array(saveSpotSchema).max(40).optional()}).optional()
+});
+export type SceneSave=z.infer<typeof sceneSaveSchema>;
 
 export const testSceneSchema=z.strictObject({
   schemaVersion:z.literal(1),
@@ -88,7 +108,8 @@ export const testSceneSchema=z.strictObject({
   env:z.strictObject({hour:z.number().min(0).max(24).optional()}).optional(),
   sim:z.strictObject({seed:int.min(0).max(999999).optional(),steps:int.min(1).max(5000).optional()}).optional(),
   stops:z.array(z.strictObject({name:z.string().min(1).max(40),hour:z.number().min(0).max(24).optional(),steps:int.min(1).max(5000).optional(),shot:z.boolean().optional()})).max(8).optional(),
-  checks:z.array(sceneCheckSchema).max(32).optional()
+  checks:z.array(sceneCheckSchema).max(32).optional(),
+  save:sceneSaveSchema.optional()
 });
 export type TestScene=z.infer<typeof testSceneSchema>;
 
@@ -116,6 +137,8 @@ export type SceneBuildReport={
   missing:string[];
   /** As conferências pedidas (id e tipo), na ordem do descritor; vazio quando não há. */
   checks:{id:string;type:SceneCheck['type']}[];
+  /** A partida de teste (móveis, dono, mochila); `null` quando o descritor não pediu. */
+  save:{house:string|null;owner:string|null;furniture:number;inventory:number}|null;
 };
 
 export type SceneWorkspace={project:Project;rules?:Rules};
@@ -140,7 +163,7 @@ const propsOf=(p:Project,packId:string)=>(p.packs?.find(k=>k.id===packId)?.props
 /** Monta o projeto de teste a partir do projeto de origem. Não grava nada: devolve uma cópia
  *  nova (o projeto recebido fica como estava) e o relatório. Qualquer pedido impossível recusa a
  *  cena inteira nomeando o problema, em vez de gravar cena quebrada. */
-export function buildTestScene<W extends SceneWorkspace>(workspace:W,raw:unknown):{workspace:W;report:SceneBuildReport}{
+export function buildTestScene<W extends SceneWorkspace>(workspace:W,raw:unknown):{workspace:W;report:SceneBuildReport;save?:GameSave}{
   const s=parseTestScene(raw),base=workspace.project,source=base.scene;
   const {width:w,height:h}=s.map;
   const mapId=s.map.id??('cena-'+s.id);
@@ -190,6 +213,22 @@ export function buildTestScene<W extends SceneWorkspace>(workspace:W,raw:unknown
   const ids=new Set<string>();
   const name=(what:string,who:string)=>{if(ids.has(who))throw Error(`Id repetido na cena: "${who}" (${what}).`);ids.add(who);};
   const buildings=s.buildings??[],props=s.props??[],objects=s.objects??[],people=s.people??[];
+  /* A casa da partida de teste é obra pronta (build), não arte solta: o jogo a desenha pelo interior
+   * e pelas escolhas dela. Por isso entra aqui, antes das pessoas, e fecha as células sólidas. */
+  const saveHouse=s.save?.house;
+  if(saveHouse){
+    const def=base.economy?.buildings?.find(x=>x.id===saveHouse.building);
+    if(!def)throw Error(`Construção desconhecida na casa de teste "${saveHouse.id}": o projeto não tem "${saveHouse.building}" em economy.buildings (tem: ${some(buildingsOf(base))||'nenhuma'}).`);
+    if(!def.house)throw Error(`A construção "${saveHouse.building}" não é casa (house:true no catálogo): só casa recebe móveis e dono. Para a arte de outra construção use buildings.`);
+    if(def.w<HOUSE_SOLID.x+HOUSE_SOLID.w||def.h<HOUSE_SOLID.y+HOUSE_SOLID.h)
+      throw Error(`A construção "${saveHouse.building}" é casa mas tem terreno pequeno demais (${def.w}×${def.h}): casa precisa de pelo menos ${HOUSE_SOLID.x+HOUSE_SOLID.w}×${HOUSE_SOLID.y+HOUSE_SOLID.h} células no mapa.`);
+    name('casa',saveHouse.id);
+    for(const c of areaCells(solidOf({house:true},{x:saveHouse.x,y:saveHouse.y,w:def.w,h:def.h}))){
+      if(!inside(c.x,c.y))throw Error(`A casa "${saveHouse.id}" não cabe no mapa (${w}×${h}): ocupa até (${saveHouse.x+def.w-1},${saveHouse.y+def.h-1}).`);
+      blocked.add(key(c.x,c.y));
+    }
+    changes.push(`casa mobiliada ${saveHouse.id} (${saveHouse.building}) em (${saveHouse.x},${saveHouse.y}), ${def.w}×${def.h}${saveHouse.owner?` — dono ${saveHouse.owner}`:''}`);
+  }
   for(const b of buildings){
     const def=base.economy?.buildings?.find(x=>x.id===b.building);
     if(!def)throw Error(`Construção desconhecida em "${b.id}": o projeto não tem "${b.building}" em economy.buildings (tem: ${some(buildingsOf(base))||'nenhuma'}).`);
@@ -242,6 +281,9 @@ export function buildTestScene<W extends SceneWorkspace>(workspace:W,raw:unknown
       throw Error(`Conferência "${c.id}" pede a pessoa "${c.who}", que não está na cena (pessoas da cena: ${some([...peopleIds])||'nenhuma'}).`);
   }
   if(checks.length)changes.push(`${checks.length} conferência(s) para responder depois de rodar`);
+  /* O dono da casa tem de ser alguém que está na cena. */
+  if(saveHouse?.owner&&!peopleIds.has(saveHouse.owner))
+    throw Error(`O dono da casa "${saveHouse.id}" é "${saveHouse.owner}", que não está na cena (pessoas da cena: ${some([...peopleIds])||'nenhuma'}).`);
   for(const c of s.blocked??[]){
     if(!inside(c.x,c.y))throw Error(`Colisão fora do mapa: (${c.x},${c.y}) não existe em ${w}×${h}.`);
     blocked.add(key(c.x,c.y));
@@ -303,16 +345,60 @@ export function buildTestScene<W extends SceneWorkspace>(workspace:W,raw:unknown
   }
   if(commands.length)project=editScene(project,commands);
   else validateProject(project);
+  /* A partida de teste: o que mora no save. A casa vem como obra pronta; cada móvel entra pelas
+   * regras do próprio jogo (actHouse) e a mochila nasce do newStore da economia do projeto. */
+  let save:GameSave|undefined,saveReport:SceneBuildReport['save']=null;
+  if(s.save){
+    const inventory=s.save.inventory??[];
+    const economy=base.economy;
+    if(inventory.length&&!economy)
+      throw Error('O descritor pediu itens na mochila, mas o projeto não tem economia (economy): não há mochila para encher.');
+    if(inventory.length){
+      const known=new Set((economy!.items??[]).map(i=>i.id));
+      for(const it of inventory)if(!known.has(it.item))
+        throw Error(`Item desconhecido na mochila: "${it.item}" (itens do projeto: ${some([...known])||'nenhum'}).`);
+    }
+    const builds:Build[]=[];let estate:Houses|undefined;let furniture=0;
+    if(saveHouse){
+      const def=base.economy!.buildings!.find(x=>x.id===saveHouse.building)!;
+      const catalog=houseCatalog(project.settings?.houses??{});
+      /* Carteira sem fundo: a partida de teste compra o que precisa para provar a cena, não para jogar. */
+      const wallet:Wallet={coins:()=>1e9,pay:()=>{},material:()=>1e9,spend:()=>{}};
+      estate=noHouses(catalog.stock);
+      if(saveHouse.owner)actHouse(estate,saveHouse.id,{type:'owner',owner:saveHouse.owner},wallet,catalog);
+      for(const f of saveHouse.furniture??[]){
+        try{
+          actHouse(estate,saveHouse.id,{type:'buy',item:f.item},wallet,catalog);
+          actHouse(estate,saveHouse.id,{type:'place',item:f.item,x:f.x,y:f.y,...(f.dir!==undefined?{dir:f.dir}:{})},wallet,catalog);
+        }catch(e){throw Error(`Móvel "${f.item}" em (${f.x},${f.y}) não entrou na casa "${saveHouse.id}": ${e instanceof Error?e.message:String(e)}`);}
+      }
+      furniture=(estate.homes[saveHouse.id]?.furniture??[]).length;
+      builds.push({id:saveHouse.id,building:saveHouse.building,mapId:cut.id,x:saveHouse.x,y:saveHouse.y,progress:1,total:1,paid:true,done:true});
+      changes.push(`${saveHouse.furniture?.length??0} móvel(is) dentro da casa (${furniture} no total, com os que vêm com ela)`);
+    }
+    let store:Store|undefined;
+    if(inventory.length){
+      store=newStore(economy!);
+      for(const it of inventory)store.inventory[it.item]=(store.inventory[it.item]??0)+it.count;
+      changes.push(`${inventory.length} item(ns) na mochila: ${inventory.map(i=>`${i.item}×${i.count}`).join(', ')}`);
+    }
+    save={schemaVersion:1,mapId:cut.id,sims:{},
+      ...(builds.length?{builds}:{}),...(estate?{houses:estate}:{}),...(store?{store}:{})};
+    saveReport={house:saveHouse?saveHouse.id:null,owner:saveHouse?.owner??null,furniture,inventory:inventory.length};
+  }
   if(!s.sim&&!s.stops?.length)notes.push('sem simulação no descritor: a cena só abre e posa para foto');
   if(s.sim?.seed===undefined&&(s.sim||s.stops?.length))
     notes.push('semente não declarada: o Agent usa a padrão (1) e o relatório anota qual foi');
-  missing.push('móveis dentro da casa e itens na mochila moram na partida (save), não no projeto: ficam para a cena com partida de teste');
-  return {workspace:{...workspace,project},report:{
+  if(s.save)
+    missing.push('a partida de teste (móveis, mochila, dono da casa) vale na cena sem tela (--no-render): o navegador ainda abre a cena sem partida');
+  else
+    missing.push('móveis dentro da casa, itens na mochila e dono da casa moram na partida (save), não no projeto: peça em save e rode sem tela (--no-render)');
+  return {workspace:{...workspace,project},...(save?{save}:{}),report:{
     id:s.id,
     map:{id:mapId,width:w,height:h,ground:ground||'(vazio)',water:!!water},
     counts:{buildings:buildings.length,props:props.length,objects:objects.length,people:people.length,blocked:blocked.size,lightPoints:s.light?.points?.length??0},
     hour:s.env?.hour??null,changes,dropped,notes,missing,
-    checks:checks.map(c=>({id:c.id,type:c.type}))
+    checks:checks.map(c=>({id:c.id,type:c.type})),save:saveReport
   }};
 }
 

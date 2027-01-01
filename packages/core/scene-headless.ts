@@ -8,6 +8,7 @@ import {seededRandom} from './rng.ts';
 import type {Project} from './model.ts';
 import type {Rules} from './rules.ts';
 import type {CheckFacts,TestScene} from './test-scene.ts';
+import type {GameSave} from './game.ts';
 
 export type HeadlessSceneRun={
   steps:number;seed:number;
@@ -22,11 +23,11 @@ export type HeadlessSceneRun={
 
 /** Roda a cena sem tela: os mesmos turnos do jogo de verdade, com a semente da cena. Sem pessoas
  *  o jogo não abre (é a mesma regra do jogo: alguém precisa estar no mapa) — o erro diz isso. */
-export function runTestSceneHeadless(workspace:{project:Project;rules?:Rules},spec:TestScene,opts:{steps?:number;seed?:number}={}):HeadlessSceneRun{
+export function runTestSceneHeadless(workspace:{project:Project;rules?:Rules},spec:TestScene,opts:{steps?:number;seed?:number;save?:GameSave}={}):HeadlessSceneRun{
   if(!workspace.rules)throw Error('A cena sem tela precisa das regras do projeto (workspace.rules).');
   const seed=opts.seed??spec.sim?.seed??1;
   const steps=opts.steps??spec.sim?.steps??0;
-  const game=new Game(workspace.project,workspace.rules,undefined,seededRandom(seed));
+  const game=new Game(workspace.project,workspace.rules,opts.save,seededRandom(seed));
   for(let i=0;i<steps;i++)game.tick();
   const state=game.inspectState();
   const people=game.characters().map(c=>({id:c.id,x:+(c.x??0).toFixed(2),y:+(c.y??0).toFixed(2),doing:game.activityOf(c.id)??null}));

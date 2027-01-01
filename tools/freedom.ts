@@ -1327,7 +1327,7 @@ async function sceneRunHeadless(workspace:SceneWorkspaceFull,raw:Record<string,u
   const steps=intOpt(p,'steps',0,LIMITS.stepTicks.max*20,spec.sim?.steps??0);
   const seed=intOpt(p,'seed',LIMITS.seed.min,LIMITS.seed.max,spec.sim?.seed??1);
   const built=st.planScene(workspace,raw);
-  const run=hl.runTestSceneHeadless(built.workspace as never,spec,{steps,seed});
+  const run=hl.runTestSceneHeadless(built.workspace as never,spec,{steps,seed,save:built.save});
   const checks=evaluateChecks(spec.checks??[],hl.headlessFacts(run,spec));
   const failed=checks.some(c=>c.ok===false);
   const after=st.shotHash(readFileSync(abs,'utf8'));
@@ -1337,6 +1337,7 @@ async function sceneRunHeadless(workspace:SceneWorkspaceFull,raw:Record<string,u
   const text=[sceneText(`Cena ${spec.id} rodou sem tela (semente ${seed}, ${run.steps} turno(s))`,built.report,before,after===before),
     `  hora ${run.hour.toFixed(2)} · dia ${run.day} · clima ${run.weather??'?'}`,
     ...run.people.map(x=>`  ${x.id}: (${x.x},${x.y})${x.doing?` — ${x.doing}`:''}`),
+    ...bagLines(run.state),
     ...run.notes.map(n=>'  nota: '+n),
     ...(checks.length?['  conferências:',...checksText(checks)]:[])
   ].join('\n');
@@ -1470,6 +1471,16 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
     +(keep?`\nCena guardada em ${built.dir} (apague com: freedom scene discard ${built.report.id})`:'\nCena descartada.')};
 }
 
+/** O que ficou na mochila e no armazém depois de rodar, em linhas curtas (nada quando vazios). */
+function bagLines(state:{inventory?:unknown}):string[]{
+  const store=(state.inventory as {store?:{inventory?:Record<string,number>;warehouse?:Record<string,number>}|null}|undefined)?.store;
+  const line=(label:string,bag:Record<string,number>|undefined)=>{
+    const parts=Object.entries(bag??{}).filter(([,n])=>n>0).map(([item,n])=>`${item}×${n}`);
+    return parts.length?`  ${label}: ${parts.join(', ')}`:'';
+  };
+  return [line('mochila',store?.inventory),line('armazém',store?.warehouse)].filter(Boolean);
+}
+
 /** Relatório curto da cena: o que foi montado, o que ficou fora, o que falta e se o projeto de
  *  origem continua igual. Nunca despeja o projeto. */
 function sceneText(title:string,report:SceneBuildReport,hash:string,untouched:boolean){
@@ -1478,6 +1489,7 @@ function sceneText(title:string,report:SceneBuildReport,hash:string,untouched:bo
     +` · ${report.counts.buildings} construção(ões) · ${report.counts.props} cenário(s) · ${report.counts.objects} objeto(s)`
     +` · ${report.counts.people} pessoa(s) · ${report.counts.blocked} célula(s) bloqueada(s)${report.counts.lightPoints?` · ${report.counts.lightPoints} luz(es)`:''}`
     +(report.hour!==null?` · hora ${report.hour}`:''),
+    ...(report.save?[`  partida de teste: ${report.save.house?`casa ${report.save.house}${report.save.owner?` (dono ${report.save.owner})`:''} · ${report.save.furniture} móvel(is) dentro`:'sem casa'} · ${report.save.inventory} item(ns) na mochila`]:[]),
     ...report.changes.map(c=>'  + '+c),
     ...report.dropped.map(c=>'  − '+c),
     ...report.notes.map(c=>'  nota: '+c),
