@@ -51,10 +51,18 @@ Contexto cirúrgico para IA (offline, saída limitada)
       item|building|resident|recipe|milestone|animal|dialogue|map|offer; sem base64/mapa gigante.
   edit <coleção> <id> --project <arquivo> --set campo=valor [--set outro=valor] [--dry-run|--apply]
   edit batch --project <arquivo> --ops <operacoes.json> [--dry-run|--apply]
-  edit undo --project <arquivo>
+  edit progression <caminho> --project <arquivo> [--progression <arquivo>] --set campo=valor [--dry-run|--apply]
+  edit progression batch --project <arquivo> --ops <operacoes.json> [--dry-run|--apply]
+  edit undo --project <arquivo> [--progression <arquivo>]
       Dry-run é o padrão; --apply grava atômico, valida, detecta concorrência e guarda undo.
       batch: várias entidades de uma vez, tudo ou nada, um undo só do lote inteiro.
       operacoes.json é uma lista de {"kind":"item","id":"tenda","set":{"price":700}}.
+      progression: edita só o perfil (progression.json ou media/progression.json, ou
+      --progression) sem abrir o JSON inteiro, ex.: edit progression itemPrices --set maca=12,
+      edit progression offers.maca --set price=12, edit progression buildings.casa --set hours=6,
+      edit progression milestones.list.0 --set day=3. Lote de progressão: lista de
+      {"path":"offers.maca","set":{"price":12}}; lote misto base+perfil é recusado.
+      undo sem --progression desfaz a edição mais recente (base ou perfil).
   test <domínio|affected|all> [--files a,b]
       Testes seletivos por domínio ou arquivos alterados; all só quando pedido.
   benchmark [--project <arquivo>]
@@ -912,8 +920,26 @@ async function editCommand(words:string[],p:Parsed){
   const project=p.values.get('project');if(!project)throw new CliError('USAGE','Informe --project <arquivo>.');
   const k=await knowledge(),file=resolve(process.cwd(),project);
   try{
-    if(words[0]==='undo'){const data=k.undoEdit(file);return {exit:0,data,text:`Edição desfeita em ${data.file}.`};}
+    if(words[0]==='undo'){
+      const data=p.values.get('progression')?k.undoEdit(resolve(process.cwd(),p.values.get('progression')!)):k.undoLastEdit(file);
+      return {exit:0,data,text:`Edição desfeita em ${data.file}.`};
+    }
     const editOptions={apply:p.flags.has('apply')&&!p.flags.has('dry-run'),progressionFile:p.values.get('progression')?resolve(process.cwd(),p.values.get('progression')!):undefined,expectHash:p.values.get('expect-hash')};
+    if(words[0]==='progression'){
+      if(words[1]==='batch'){
+        const opsFile=p.values.get('ops');
+        if(!opsFile)throw new CliError('USAGE','Use: freedom edit progression batch --project <arquivo> --ops <operacoes.json> [--apply]');
+        let raw:unknown;try{raw=JSON.parse(readFileSync(resolve(process.cwd(),opsFile),'utf8'));}
+        catch(e){throw new CliError('USAGE',`Arquivo de operações inválido (${opsFile}): ${e instanceof Error?e.message:String(e)}`);}
+        const data=k.editProgressionBatch(file,k.parseProgressionBatchOps(raw),editOptions);
+        return {exit:0,data,text:compact(data)};
+      }
+      const path=words[1],set=p.values.get('set');
+      if(!path||!set)throw new CliError('USAGE','Use: freedom edit progression <caminho> --project <arquivo> --set campo=valor [--apply] (ex.: itemPrices --set maca=12, offers.maca --set price=12, buildings.casa --set hours=6, milestones.list.0 --set day=3)');
+      const assignments=set.split('\n').flatMap(x=>k.parseAssignments(x));
+      const data=k.editProgression(file,path,assignments,editOptions);
+      return {exit:0,data,text:compact(data)};
+    }
     if(words[0]==='batch'){
       const opsFile=p.values.get('ops');
       if(!opsFile)throw new CliError('USAGE','Use: freedom edit batch --project <arquivo> --ops <operacoes.json> [--apply]');

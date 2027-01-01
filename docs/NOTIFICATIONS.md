@@ -37,7 +37,10 @@ segura e entrega depois.
 `mountNotifications(parent, host)` recebe do jogo: `blocked()` (tela ocupada),
 `setPaused()` (pausar a simulação no popup, restaurando a pausa anterior),
 `sound()` (cue `top`/`discovery` ou o `sound` da notificação), `confirmed()`
-(ex.: marcar a notícia do marco como vista) e `reducedMotion()`.
+(chamado quando cada aviso termina de ser apresentado: Continuar no popup,
+tempo esgotado no aviso superior; ex.: baixar só aquela notícia de
+marco/descoberta/conquista, sem apagar as que ainda esperam) e
+`reducedMotion()`.
 
 O `toaster` antigo virou adaptador sobre a mesma fila, então `toast.show`
 também não duplica nem sobrepõe mais.
@@ -64,7 +67,9 @@ juntadas na fila não repetem o som.
 ## Produtores ligados no jogo de simulação
 
 Marco alcançado (descoberta, com os desbloqueios em linhas e confirmação
-marcando a notícia como vista), primeira casa (descoberta), construção
+marcando a notícia como vista), descoberta ganha (popup) e conquista ganha
+(aviso superior), enfileiradas em `state.newsQueue` para anunciar em sequência
+quando várias caem no mesmo tick, primeira casa (descoberta), construção
 concluída, produto novo na Loja, item raro ou lendário coletado, chegada,
 fala de partida e partida de visitante, tempestade, onda de calor, chuva de
 estrelas e amizade subindo de nível (Colega, Amigo, Melhor amigo). A

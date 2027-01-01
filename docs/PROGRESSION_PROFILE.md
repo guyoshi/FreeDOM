@@ -7,3 +7,19 @@ Optional `Projects/<id>/media/progression.json` (version 1) is loaded once befor
 The optional discovery HUD does not depend on a speech balloon lasting long enough or on the simulation ticking. A single compact, non-modal line follows the actual current step and material count; the relevant existing control is clearly outlined even with reduced motion. Gathering suggestions prefer nearby loose resources and mark matching order choices; the same guide opens the construction menu on its suggested building and highlights the plan. A placed, unassigned first worksite remains discoverable. The guide also works with authored first-step data when no external guide dialogue is installed. Disabling discovery hints hides all of these affordances. Do not treat successful pure presentation tests as a visual playthrough.
 
 Guide lines now also accept `area` (the hint after the first gather telling how to mark an area). The optional `settings.tasks` block configures task-queue spaces (base, finished building, milestone) and when continuous gathering opens; without it a project keeps the full queue from the start.
+
+## Editing without opening the whole JSON
+
+Use the surgical CLI instead of rewriting the profile by hand:
+`node tools/freedom.ts edit progression itemPrices --project <file> --set maca=12 --dry-run --json`,
+then `--apply`. Paths address one section (`milestones`, `inventory`, `buildings`, `offers`,
+`itemPrices`, `starterProps`, `guide`), e.g. `offers.maca --set price=12`,
+`buildings.casa --set hours=6`, `milestones.list.0 --set day=3`. Dry-run is the default and
+returns a compact before/after diff; `--expect-hash` guards the profile file hash; the resulting
+profile must pass the profile schema and `applyProgression` over the base project before anything
+is written, and only the profile file is written, atomically, with one undo
+(`edit undo --project <file>`, or `--progression <file>` to force the profile).
+`edit progression batch --ops <file>` applies several profile operations all-or-nothing;
+mixing base and profile operations in one batch is refused. `version` is not editable, `null`
+does not delete a key, and an override for an id that does not exist in the base is refused.
+Editing the profile never rewrites save data or unlock origins.

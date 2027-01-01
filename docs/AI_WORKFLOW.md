@@ -21,7 +21,7 @@ Sem API paga para operação determinística, sem dependência nova, sem editor 
 | 2 Contexto | feito | índice incremental por hash em `.local/`, sinônimos PT/EN, limite e orçamento de tokens |
 | 3 Código cirúrgico | feito | find/read/references/impact/outline com arquivo e linhas; referências sintáticas/textuais |
 | 4 Query | feito | coleções principais, filtros, progressão efetiva, origem, sanitize de base64/mapa |
-| 5 Edit | feito com limite | dry-run padrão, validação, atômico, hash, undo da última; lote multi-entidade `edit batch --ops` tudo-ou-nada com um undo só (teto em limits.ts); sem edição da progressão |
+| 5 Edit | feito com limite | dry-run padrão, validação, atômico, hash, undo da última; lote multi-entidade `edit batch --ops` tudo-ou-nada com um undo só (teto em limits.ts); perfil de progressão editável granular (`edit progression <caminho> --set campo=valor`, lote só de progressão tudo-ou-nada, dry-run padrão, hash do perfil, um undo; lote misto base+perfil recusado) |
 | 6 Skills/contexto | feito | roteamento curto no AGENTS, `.clineignore`, `.clinerules` apontando à fonte única |
 | 7 Testes seletivos | feito | domínio/affected/all; seleção por nome, título e imports |
 | 8 Inspeção | feito | seções de estado somente leitura com limite e filtro por entidade (`agent inspect --entity <id>`, casa id/item/name, seção sem a entidade volta vazia com `_entity.found=false`) |

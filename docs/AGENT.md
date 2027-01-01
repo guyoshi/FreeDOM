@@ -345,6 +345,11 @@ node tools/freedom.ts query recipe --project <arquivo> --requires madeira --json
 node tools/freedom.ts edit item tenda --project <arquivo> --set price=700 --dry-run --json
 node tools/freedom.ts edit item tenda --project <arquivo> --set price=700 --apply --json
 node tools/freedom.ts edit batch --project <arquivo> --ops operacoes.json --dry-run --json
+node tools/freedom.ts edit progression itemPrices --project <arquivo> --set maca=12 --dry-run --json
+node tools/freedom.ts edit progression offers.maca --project <arquivo> --set price=12 --apply --json
+node tools/freedom.ts edit progression buildings.casa --project <arquivo> --set hours=6 --dry-run --json
+node tools/freedom.ts edit progression milestones.list.0 --project <arquivo> --set day=3 --dry-run --json
+node tools/freedom.ts edit progression batch --project <arquivo> --ops operacoes.json --dry-run --json
 node tools/freedom.ts edit undo --project <arquivo> --json
 node tools/freedom.ts test affected --json
 node tools/freedom.ts test fishing --json
@@ -367,6 +372,17 @@ lista de `"campo=valor"` ou pares). Todas as operações caem sobre um clone e v
 coleção/id inexistente ou campo repetido na mesma entidade recusa o lote inteiro nomeando a operação,
 sem gravar nada. `--apply` grava uma vez só e guarda um undo que restaura o lote inteiro; o teto de
 operações por lote mora em `tools/agent/limits.ts` (`editBatchOps`) e passar dele é erro, não corte.
+Perfil de progressão (`progression.json` ou `media/progression.json`, ou `--progression <arquivo>`)
+edita-se granular com `edit progression <caminho> --set campo=valor`, sem abrir o JSON inteiro:
+seções `milestones`, `inventory`, `buildings`, `offers`, `itemPrices`, `starterProps`, `guide`
+(`version` não é editável; `null` não apaga chave; id novo só se existir na base). Mesmo padrão do
+edit da base: dry-run padrão com diff compacto, `--expect-hash` sobre o hash do arquivo do perfil,
+validação do schema do perfil mais `applyProgression` sobre a base antes de gravar, gravação
+atômica só do perfil e um undo (`edit undo` sem `--progression` desfaz a edição mais recente entre
+base e perfil). Lote de progressão é `edit progression batch --ops` com lista de
+`{"path":"offers.maca","set":{"price":12}}`, tudo-ou-nada com o mesmo teto; lote misto
+base+perfil é recusado nomeando o motivo, porque dois arquivos quebram o tudo-ou-nada. Editar o
+perfil não muda save nem origem de desbloqueio: só valores autorais do perfil.
 
 Inspeção de sessão ganhou seções somente leitura: `residents`, `inventory`, `tasks`, `relationships`,
 `visitors`, `construction`, `economy`, `progression`, `crops`, `animals`, `climate`, `routines`, além de

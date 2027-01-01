@@ -187,17 +187,18 @@ export function sanitize(value:unknown,depth=0):unknown{
   }
   return value;
 }
-export type LoadedProject={file:string;raw:unknown;workspace?:ReturnType<typeof validateWorkspace>;project:Project;progressionFile?:string;progression?:ReturnType<typeof progressionProfileSchema.parse>;hash:string};
+export type LoadedProject={file:string;raw:unknown;workspace?:ReturnType<typeof validateWorkspace>;project:Project;baseProject:Project;progressionFile?:string;progression?:ReturnType<typeof progressionProfileSchema.parse>;hash:string;progressionHash?:string};
 export function loadProject(file:string,progressionFile?:string):LoadedProject{
   const abs=resolve(file);if(!existsSync(abs))throw Error(`Projeto não encontrado: ${file}`);
   const text=readFileSync(abs,'utf8');let raw:unknown;try{raw=JSON.parse(text);}catch(e){throw Error(`JSON inválido: ${e instanceof Error?e.message:String(e)}`);}
   let workspace:LoadedProject['workspace'],project:Project;
   if(isRecord(raw)&&'project'in raw){workspace=validateWorkspace(raw);project=workspace.project;}
   else{validateProject(raw);project=raw as Project;}
+  const baseProject=project;
   const candidates=progressionFile?[resolve(progressionFile)]:[join(dirname(abs),'progression.json'),join(dirname(abs),'media','progression.json')];
-  const found=candidates.find(p=>existsSync(p));let progression:LoadedProject['progression'];
-  if(found){progression=progressionProfileSchema.parse(JSON.parse(readFileSync(found,'utf8')));project=applyProgression(structuredClone(project),progression);}
-  return {file:abs,raw,workspace,project,progressionFile:found,progression,hash:sha(text)};
+  const found=candidates.find(p=>existsSync(p));let progression:LoadedProject['progression'],progressionHash:string|undefined;
+  if(found){const ptext=readFileSync(found,'utf8');progressionHash=sha(ptext);progression=progressionProfileSchema.parse(JSON.parse(ptext));project=applyProgression(structuredClone(project),progression);}
+  return {file:abs,raw,workspace,project,baseProject,progressionFile:found,progression,hash:sha(text),progressionHash};
 }
 function arr(v:unknown):AnyRecord[]{return Array.isArray(v)?v.filter(isRecord):[];}
 export function collections(p:Project,raw:unknown){
@@ -331,7 +332,7 @@ export function editBatch(file:string,ops:EditOperation[],options:EditOptions={}
     if(!known.has(op.kind))throw Error(`${where}coleção desconhecida: ${op.kind}. Use ${[...known].join(', ')}`);
     const origin=originOf(loaded,op.kind,op.id);
     if(loaded.progressionFile&&origin.startsWith(loaded.progressionFile)&&op.assignments.some(([p])=>/^(price|cost|hours|builders|minBuilders|count)/.test(p)))
-      throw Error(`${where}valor efetivo vem de ${origin}; edite o perfil de progressão, não a base.`);
+      throw Error(`${where}valor efetivo vem de ${origin}; edite o perfil com: freedom edit progression <caminho> --project ${file} --set campo=valor (dry-run padrão, --apply grava só o perfil).`);
     const row=rawCollection(next,op.kind).find(r=>String(r.id||r.item)===op.id);
     if(!row)throw Error(`${where}${op.kind} não encontrado: ${op.id}`);
     const changes=op.assignments.map(([path,value])=>({path,
@@ -361,6 +362,138 @@ export function editProject(file:string,kind:string,id:string,assignments:[strin
     validation:batch.validation,recommendedTests:batch.recommendedTests,
     ...('hashAfter'in batch?{hashAfter:batch.hashAfter,undo:batch.undo}:{})};
 }
+export type ProgressionEditOperation={path:string;assignments:[string,unknown][]};
+const PROGRESSION_SECTIONS=['milestones','inventory','buildings','offers','itemPrices','starterProps','guide'];
+const FORBIDDEN_SEGMENTS=new Set(['__proto__','constructor','prototype','version']);
+function progressionSegments(path:string,where:string){
+  const segments=path.split('.').map(s=>s.trim());
+  if(!segments.length||segments.some(s=>!s))throw Error(`${where}caminho vazio ou com segmento vazio: ${path}`);
+  for(const s of segments)if(FORBIDDEN_SEGMENTS.has(s))throw Error(`${where}segmento proibido no caminho da progressão: ${s}`);
+  if(!PROGRESSION_SECTIONS.includes(segments[0]))throw Error(`${where}seção de progressão desconhecida: ${segments[0]}. Use ${PROGRESSION_SECTIONS.join(', ')} (version não é editável).`);
+  return segments;
+}
+function setProgressionPath(root:AnyRecord,segments:string[],value:unknown,where:string){
+  let cur:unknown=root;
+  for(let i=0;i<segments.length-1;i++){
+    const k=segments[i];
+    if(Array.isArray(cur)){
+      const idx=Number(k);
+      if(!Number.isInteger(idx)||idx<0||idx>=cur.length)throw Error(`${where}índice fora da lista em ${segments.join('.')}: ${k}`);
+      cur=cur[idx];
+    }else if(isRecord(cur)){
+      if(cur[k]===undefined)cur[k]={};
+      else if(!isRecord(cur[k])&&!Array.isArray(cur[k]))throw Error(`${where}caminho atravessa valor simples em ${segments.slice(0,i+1).join('.')}; não dá para descer.`);
+      cur=cur[k];
+    }else throw Error(`${where}caminho inválido: ${segments.join('.')}`);
+  }
+  const last=segments.at(-1)!;
+  if(Array.isArray(cur)){
+    const idx=Number(last);
+    if(!Number.isInteger(idx)||idx<0||idx>=cur.length)throw Error(`${where}índice fora da lista em ${segments.join('.')}: ${last} (criar item de lista não é edição granular).`);
+    const before=cur[idx];cur[idx]=value;return before;
+  }
+  if(!isRecord(cur))throw Error(`${where}caminho inválido: ${segments.join('.')}`);
+  const before=cur[last];cur[last]=value;return before;
+}
+function checkProgressionReference(loaded:LoadedProject,segments:string[],where:string){
+  const e=(loaded.baseProject.economy||{}) as AnyRecord;
+  const items=new Set(arr(e.items).map(r=>String(r.id)));
+  const buildings=new Set(arr(e.buildings).map(r=>String(r.id)));
+  const offers=new Set(arr(isRecord(e.shop)?e.shop.offers:[]).map(r=>String(r.item)));
+  const [section,key]=segments;
+  if((section==='inventory'||section==='itemPrices'||section==='offers')&&key!==undefined){
+    const known=section==='offers'?offers:items;
+    if(!known.has(key))throw Error(`${where}${section==='offers'?'oferta':'item'} desconhecido na base: ${key}; override para id inexistente não é criado.`);
+  }
+  if(section==='buildings'&&key!==undefined&&!buildings.has(key))
+    throw Error(`${where}construção desconhecida na base: ${key}; override para id inexistente não é criado.`);
+  if(section==='milestones'&&(segments[1]==='offers'||segments[1]==='when')&&segments[2]!==undefined&&!items.has(segments[2]))
+    throw Error(`${where}item desconhecido na base: ${segments[2]}.`);
+  if(section==='milestones'&&segments[1]==='buildings'&&segments[2]!==undefined&&!buildings.has(segments[2]))
+    throw Error(`${where}construção desconhecida na base: ${segments[2]}.`);
+}
+export function parseProgressionBatchOps(raw:unknown):ProgressionEditOperation[]{
+  const list=Array.isArray(raw)?raw:isRecord(raw)&&Array.isArray(raw.operations)?raw.operations:null;
+  if(!list)throw Error('Lote de progressão pede uma lista de operações ou {operations:[...]}.');
+  return list.map((op,i)=>{
+    const where=`operação ${i+1} do lote de progressão`;
+    if(!isRecord(op))throw Error(`${where}: pede {path, set}.`);
+    if('kind'in op||'collection'in op)throw Error(`${where}: lote misto projeto+progressão é recusado (dois arquivos quebram o tudo-ou-nada); use edit batch para a base e edit progression batch para o perfil.`);
+    const path=op.path,set=op.set??op.assignments;
+    if(typeof path!=='string'||!path.trim())throw Error(`${where}: falta o caminho (path).`);
+    let assignments:[string,unknown][];
+    if(isRecord(set))assignments=Object.entries(set);
+    else if(Array.isArray(set)&&set.every(x=>typeof x==='string'))assignments=(set as string[]).flatMap(x=>parseAssignments(x));
+    else if(Array.isArray(set)&&set.every(x=>Array.isArray(x)&&x.length===2&&typeof x[0]==='string'))assignments=set as [string,unknown][];
+    else throw Error(`${where} (${path}): set pede objeto campo→valor ou lista de "campo=valor".`);
+    if(!assignments.length)throw Error(`${where} (${path}): nenhum campo para alterar.`);
+    return {path:path.trim(),assignments};
+  });
+}
+/** Edição granular do perfil de progressão (`media/progression.json`), reusando o
+ *  mesmo padrão do edit da base: dry-run padrão, diff compacto, hash de
+ *  concorrência do arquivo do perfil, gravação atômica só do perfil e um undo.
+ *  Valida o schema do perfil E `applyProgression` sobre a base antes de gravar
+ *  (referências cruzadas, origem de desbloqueio intacta: nada aqui muda o save
+ *  nem a semântica de desbloqueio, só valores autorais do perfil). Lote é só de
+ *  progressão, tudo-ou-nada; lote misto com a base é recusado nomeando o motivo. */
+export function editProgressionBatch(file:string,ops:ProgressionEditOperation[],options:EditOptions={}){
+  if(!ops.length)throw Error('Lote de progressão vazio: nenhuma operação para editar.');
+  if(ops.length>LIMITS.editBatchOps.max)
+    throw Error(`Lote de progressão com ${ops.length} operações passa do teto de ${LIMITS.editBatchOps.max} (limits.ts); divida em lotes menores.`);
+  const seen=new Set<string>();
+  for(const op of ops)for(const [field] of op.assignments){
+    const full=`${op.path}.${field}`;
+    if(seen.has(full))throw Error(`Lote de progressão repete o campo ${full}; uma escrita por campo.`);
+    seen.add(full);
+  }
+  const loaded=loadProject(file,options.progressionFile);
+  if(!loaded.progressionFile||!loaded.progression)
+    throw Error(`Nenhum perfil de progressão encontrado ao lado do projeto (progression.json ou media/progression.json); informe --progression <arquivo>. Criar perfil novo não é edição granular.`);
+  if(options.expectHash&&options.expectHash!==loaded.progressionHash)
+    throw Error(`Perfil de progressão mudou desde a leitura (hash ${loaded.progressionHash}); releia antes de editar.`);
+  const next=structuredClone(loaded.progression) as unknown as AnyRecord;
+  const operations=ops.map((op,i)=>{
+    const where=ops.length>1?`operação ${i+1} do lote de progressão (${op.path}): `:'';
+    progressionSegments(op.path,where);
+    const changes=op.assignments.map(([field,value])=>{
+      if(value===null)throw Error(`${where}null não apaga chave do perfil (${op.path}.${field}); apagar é decisão separada.`);
+      const segments=progressionSegments(`${op.path}.${field}`,where);
+      checkProgressionReference(loaded,segments,where);
+      const before=setProgressionPath(next,segments,structuredClone(value),where);
+      return {path:segments.join('.'),before:sanitize(structuredClone(before)),after:sanitize(value)};
+    });
+    return {path:op.path,origin:`${loaded.progressionFile}#${op.path}`,changes};
+  });
+  let parsed:ReturnType<typeof progressionProfileSchema.parse>;
+  try{parsed=progressionProfileSchema.parse(next);}
+  catch(e){
+    const issues=isRecord(e)&&Array.isArray(e.issues)?e.issues.slice(0,5).map((x:AnyRecord)=>`${Array.isArray(x.path)?x.path.join('.'):'perfil'}: ${String(x.message)}`).join('; '):e instanceof Error?e.message:String(e);
+    throw Error(`Perfil resultante inválido, nada gravado: ${issues}`);
+  }
+  try{applyProgression(structuredClone(loaded.baseProject),parsed);}
+  catch(e){throw Error(`Perfil resultante não aplica sobre a base, nada gravado: ${e instanceof Error?e.message:String(e)}`);}
+  const result={ok:true,action:ops.length>1?'edit.progression.batch':'edit.progression',dryRun:!options.apply,
+    file:loaded.progressionFile,project:loaded.file,hashBefore:loaded.progressionHash,operations,
+    validation:'ok',recommendedTests:['tests/agent-knowledge.test.ts','tests/progression-game.test.ts']};
+  if(!options.apply)return result;
+  const current=readFileSync(loaded.progressionFile,'utf8');
+  if(sha(current)!==loaded.progressionHash)throw Error('Perfil mudou durante a validação; nada foi gravado.');
+  const undoDir=join(agentHome(),'undo');mkdirSync(undoDir,{recursive:true});
+  const undoFile=join(undoDir,sha(loaded.progressionFile)+'.json');
+  const nextText=JSON.stringify(parsed,null,2)+'\n';
+  writeFileSync(undoFile,JSON.stringify({file:loaded.progressionFile,beforeHash:loaded.progressionHash,afterHash:sha(nextText),content:current,at:new Date().toISOString()}),'utf8');
+  const tmp=`${loaded.progressionFile}.tmp-${process.pid}`;writeFileSync(tmp,nextText,'utf8');renameSync(tmp,loaded.progressionFile);
+  return {...result,hashAfter:sha(nextText),undo:`freedom edit undo --project ${file} --progression ${loaded.progressionFile}`};
+}
+export function editProgression(file:string,path:string,assignments:[string,unknown][],options:EditOptions={}){
+  const batch=editProgressionBatch(file,[{path,assignments}],options);
+  const op=batch.operations[0];
+  return {ok:true,action:'edit.progression',dryRun:batch.dryRun,file:batch.file,project:batch.project,path,
+    origin:op.origin,hashBefore:batch.hashBefore,changes:op.changes,validation:batch.validation,
+    recommendedTests:batch.recommendedTests,
+    ...('hashAfter'in batch?{hashAfter:batch.hashAfter,undo:batch.undo}:{})};
+}
 export function undoEdit(file:string){
   const abs=resolve(file),undoFile=join(agentHome(),'undo',sha(abs)+'.json');
   if(!existsSync(undoFile))throw Error('Nenhuma edição para desfazer neste projeto.');
@@ -368,6 +501,17 @@ export function undoEdit(file:string){
   const current=readFileSync(abs,'utf8');if(sha(current)!==undo.afterHash)throw Error('Arquivo mudou depois da edição; undo recusado para não sobrescrever.');
   const tmp=`${abs}.tmp-${process.pid}`;writeFileSync(tmp,undo.content,'utf8');renameSync(tmp,abs);rmSync(undoFile,{force:true});
   return {ok:true,action:'edit.undo',file:abs,restoredHash:sha(undo.content)};
+}
+/** Undo da edição mais recente entre a base e o perfil de progressão do projeto
+ *  (cada arquivo tem o seu registro; `--progression` na CLI força o perfil). */
+export function undoLastEdit(file:string){
+  const abs=resolve(file);
+  const candidates=[abs,join(dirname(abs),'progression.json'),join(dirname(abs),'media','progression.json')]
+    .filter((p,i,a)=>a.indexOf(p)===i&&existsSync(join(agentHome(),'undo',sha(p)+'.json')));
+  if(!candidates.length)throw Error('Nenhuma edição para desfazer neste projeto (base nem perfil de progressão).');
+  const at=(p:string)=>{try{return String((JSON.parse(readFileSync(join(agentHome(),'undo',sha(p)+'.json'),'utf8')) as AnyRecord).at||'');}catch{return '';}};
+  candidates.sort((a,b)=>at(b).localeCompare(at(a)));
+  return undoEdit(candidates[0]);
 }
 export function measureRepo(root:string,index?:RepoIndex){
   const files=index?.files||[];const pkg=JSON.parse(readFileSync(join(root,'package.json'),'utf8')) as AnyRecord;
