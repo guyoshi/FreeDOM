@@ -212,6 +212,22 @@ test('edit progression: preço/custo/marco granulares, dry-run padrão, só o pe
     assert.throws(()=>editProgression(file,'version',[['x',2]]),/segmento proibido|seção de progressão desconhecida/);
     assert.throws(()=>editProgression(file,'offers.tenda',[['price',null]]),/null não apaga/);
     assert.throws(()=>editProgression(file,'milestones.list.9',[['day',1]]),/índice fora da lista/);
+    // Armadilha de dado nasce recusada na validação do perfil (auditProgression
+    // ligada em applyProgression): origem para conquista inexistente, recompensa
+    // duplicada e future available sem sistema real, sem gravar nada.
+    assert.throws(()=>editProgression(file,'milestones.origins',
+      [['building:casa',{source:'achievement',ref:'missing'}]],{apply:true}),
+      /armadilha de dado.*building:casa.*inexistente: missing/);
+    assert.throws(()=>editProgression(file,'milestones',[['achievements',[
+      {id:'a',name:'A',condition:{all:[{kind:'tally',of:'x',label:'X',count:1}]},rewards:{house:['shared']}},
+      {id:'b',name:'B',condition:{all:[{kind:'tally',of:'y',label:'Y',count:1}]},rewards:{house:['shared']}}]]],
+      {apply:true}),/armadilha de dado.*house:shared.*concedida por/);
+    assert.throws(()=>editProgression(file,'milestones',[['future',[
+      {id:'porto',name:'Porto',milestone:5,kind:'place',state:'available'}]]],{apply:true}),
+      /armadilha de dado.*future porto.*sem ref/);
+    assert.deepEqual(readProfile().milestones.origins,authored.milestones.origins,
+      'edição com armadilha não grava: origem autoral intacta');
+    assert.equal(readProfile().milestones.achievements,undefined,'recompensa duplicada não gravou');
     assert.equal(readProfile().itemPrices.tenda,10,'recusa não grava nada');
     // Lote só de progressão: uma inválida não grava nenhuma; válido grava e um undo restaura.
     const ops=parseProgressionBatchOps([{path:'itemPrices',set:{tenda:20}},{path:'buildings.casa',set:['hours=8']}]);
