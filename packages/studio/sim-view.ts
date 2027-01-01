@@ -2847,7 +2847,7 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
            sabe qual é qual. Serve só para escolher o botão certo — o clique continua por posição. */
         const cls=(b.className||'').toString().trim().replace(/\s+/g,' ').slice(0,60)||null;
         return {testid:b.dataset.testid??null,cls,text:text(b),label,x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),disabled:(b as HTMLButtonElement).disabled===true};
-      }).filter(b=>b.text||b.testid||b.label).slice(0,40);
+      }).filter(b=>b.text||b.testid||b.label||b.getAttribute('role')==='button').slice(0,40);
       const dialogs=Array.from(document.querySelectorAll('dialog[open]')).map(d=>({id:d.id||null,
         speaker:text(d.querySelector('#speaker')),line:text(d.querySelector('#line')),
         actions:Array.from(d.querySelectorAll('button')).map(b=>text(b)).slice(0,8)}));

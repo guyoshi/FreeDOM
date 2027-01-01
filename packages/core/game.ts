@@ -52,6 +52,7 @@ import type {NatureState} from './nature.ts';
 import type {Weather,Sky} from './weather.ts';
 import {dryDaysBefore} from './ground.ts';
 import {liveOverrides,patchOverrides,absHour,devMoney,devItems,type DevOverrides} from './dev-mode.ts';
+import * as dev from './game-dev.ts';
 import {windAt as sampleWind,windRulesOf} from './wind.ts';
 import type {WindSample} from './wind.ts';
 import {findPath} from './pathfinding.ts';
@@ -4932,279 +4933,36 @@ export class Game{
     else side=direction;
     if(id===this.playerId)this.facing=side;else this.faces.set(this.mapId+':'+id,side);
   }
-  // ---- Modo DEV (session tooling; the host confirms before anything
-  // that changes the partida, and autosave is paused by default there) ----
-  /** Patch the session overrides; one duration re-arms the single expiry. */
-  devSetOverrides(patch:Partial<DevOverrides>,durationHours?:number|null){
-    this.devOver=patchOverrides(this.devOver,patch,absHour(this.day,this.hour),durationHours);
-    this.windCache=undefined;this.tideLow=undefined;
-    return this.devOverrides;
-  }
-  devClearOverrides(){this.devOver={};this.windCache=undefined;this.tideLow=undefined;}
-  /** Freeze only the clock; residents keep simulating. */
-  devFreezeClock(on:boolean){this.devClockFrozen=on;}
-  get devDayLengthMs(){return this.clock?.dayLengthMs??(this.project.routine??defaultRoutine).dayLengthMs;}
-  /** Jump the hour without simulating the hours in between. */
-  devSetHour(hour:number){
-    const h=((hour%24)+24)%24;
-    if(this.clock)this.clock.hour=h;else this.routineHour=h;
-    this.lastHour=h;this.tideLow=undefined;
-    if(this.dark(h))this.nightfall(true);
-  }
-  devMoney(currency:string,mode:'set'|'add',value:number){
-    if(!this.store)throw Error('Este jogo não tem economia.');
-    if(!this.project.economy?.currencies.some(c=>c.id===currency))
-      throw Error('Moeda desconhecida: '+currency);
-    return devMoney(this.store.money,currency,mode,value);
-  }
-  devGiveItem(item:string,count:number,side:Side='inventory'){
-    if(!this.store)throw Error('Este jogo não tem economia.');
-    if(!this.project.economy?.items.some(i=>i.id===item))
-      throw Error('Item desconhecido: '+item);
-    const n=devItems(this.store[side],item,count);
-    if(count>0)this.found('item:'+item,count);
-    return n;
-  }
-  /** Market shelf straight to full, or emptied, on every market site. */
-  devMarket(fill:boolean){
-    if(!this.store)throw Error('Este jogo não tem economia.');
-    let touched=0;
-    for(const {site,market} of this.marketSites()){
-      const shelf=(this.store.market??={})[site]??={};
-      for(const product of market.products){
-        shelf[product.item]=fill?(product.capacity??99):0;touched++;
-      }
-    }
-    return touched;
-  }
-  /** Tools: mend every worn tool, or wear them all out at once. */
-  devTools(mend:boolean){
-    let touched=0;
-    for(const c of this.characters()){
-      const wear=this.sim.wearCounts(c.id);
-      if(mend){const worn=Object.keys(wear);this.sim.mendTools(c.id,worn);touched+=worn.length;}
-      else{
-        const agent=this.sim.agentState(c.id);if(!agent)continue;
-        agent.wear??={};
-        for(const item of Object.values(this.rules.tools??{}))
-          if(agent.inventory[item]>0){agent.wear[item]=999999;touched++;}
-        this.sim.setAgent(c.id,agent);
-      }
-    }
-    return touched;
-  }
-  /** Learn every recipe and discover the whole collection book. */
-  devLearnAll(){
-    let learned=0;this.metricsMuted++;
-    try{
-      for(const r of this.rules.pot?.recipes??[])if(this.learnRecipe(r.id))learned++;
-      for(const entry of this.collectionBook())
-        if(!entry.known){this.found(entry.key);learned++;}
-    }finally{this.metricsMuted--;}
-    return learned;
-  }
-  /** Advance one milestone by hand (goals ignored), or all of them. */
-  devMilestone(all=false){
-    const rules=this.milestoneRules;
-    if(!rules)throw Error('Este jogo não tem marcos.');
-    const before=this.milestones.reached;
-    this.milestones.reached=all?rules.list.length+1
-      :Math.min(rules.list.length+1,before+1);
-    if(this.milestones.reached>before){this.milestones.news=Math.min(this.milestones.reached,rules.list.length);
-      this.grantMilestones(this.milestones.news);}
-    return this.milestones.reached;
-  }
-  /** Primeiros passos: learn them all, or start them over. */
-  devFirstSteps(learn:boolean){
-    if(learn){
-      for(const id of FIRST_STEPS)this.learnStep(id);
-      for(const part of FIRST_STEP_PARTS)this.learnPart(part);
-    }else this.firstSteps=newFirstSteps();
-    return this.firstStepHint();
-  }
-  /** Force a visitor now, choosing who when asked. */
-  devVisitor(who?:string){
-    const rules=this.project.settings?.visitors;
-    if(!rules)throw Error('Este jogo não tem visitantes.');
-    const pick=who&&this.away.includes(who)?who:this.away[0];
-    if(!pick)throw Error('Ninguém esperando para visitar.');
-    const early=rules.spots.filter(s=>s.early);
-    const spots=this.visits.joined||!early.length?rules.spots:early;
-    const asks=visitAsks(rules);
-    this.visits.now={who:pick,spot:spots[0].id,day:this.day,
-      ...(asks?visitAsk(rules,0):{})};
-    this.rebuild();
-    return this.visitor;
-  }
-  devAway(){return [...this.away].map(id=>({id,
-    name:this.names[id]??this.definition(id)?.name??id}));}
-  /** Put a bottle on the shore now, wherever the dawn would put it. */
-  devBottle(){
-    const rules=this.project.settings?.bottles;
-    if(!rules)throw Error('Este jogo não tem garrafas.');
-    if(this.bottle.at)throw Error('Já há uma garrafa na praia.');
-    const [pack,prop]=rules.prop.split(':');
-    const mapId=this.project.scene.id,{free,width}=this.freeGround(mapId,rules.on);
-    const [cell]=pickCells(this.project.id+':bottle:dev:'+this.day+':'+this.bottle.count,free,1);
-    if(cell===undefined)throw Error('Sem praia livre para a garrafa.');
-    const at={mapId,x:cell%width,y:Math.floor(cell/width)};
-    (this.changesOf(mapId).addedProps??=[]).push(
-      {id:'bottle-'+this.day+'-dev',pack,prop,x:at.x,y:at.y});
-    this.bottle.at=at;this.bottle.day=this.day;this.remap();
-    this.bottleNews.push({type:'arrived',first:!this.bottle.count});
-    return at;
-  }
-  /** Encontro: bring two residents together for a chat right now. */
-  devEncounter(a:string,b:string){
-    const cellA=this.actorCell(a),cellB=this.actorCell(b);
-    const near={x:cellA.x+1,y:cellA.y};
-    if(this.canWalk(near))this.sim.place(b,near);
-    else this.sim.place(a,{x:cellB.x+1,y:cellB.y});
-    this.face(a,'player');this.face(b,'player');
-    const fight=this.chatted(a,b,0.5,true);
-    this.daily?.express(a,'👋');this.daily?.express(b,'👋');
-    return {fight};
-  }
-  /** Real fog reveal (permanent, confirmed by the host) for one area. */
-  devRevealFog(id?:string){
-    const closed=this.fogClosed();
-    const fog=id?closed.find(f=>f.id===id):closed[0];
-    if(!fog)throw Error('Nenhuma névoa fechada neste mapa.');
-    (this.fogState.revealed??=[]).push(fog.id);
-    this.fogPending.push({id:fog.id,guest:this.playerId});
-    this.remap();
-    return fog.id;
-  }
-  devFogAreas(){return (this.project.settings?.fog??[]).map(f=>({id:f.id,
-    closed:this.fogClosed(f.map??this.project.scene.id).some(c=>c.id===f.id)}));}
-  /** Finish every unfinished build on this map, paid or not. */
-  devFinishBuilds(){
-    let done=0;
-    for(const b of this.builds)if(b.mapId===this.mapId&&!b.done){
-      b.progress=b.total;b.paid=true;b.done=true;done++;
-    }
-    if(done){this.finished=true;this.remap();}
-    return done;
-  }
-  /** Grow every planted crop to its last stage. */
-  devGrowCrops(){
-    let grown=0;
-    for(const p of this.planted){
-      const stages=this.project.economy?.items.find(i=>i.id===p.item)
-        ?.placement?.stages;
-      if(!stages||stages.length<2)continue;
-      if(p.stage<stages.length-1||p.remaining!==undefined){
-        p.stage=stages.length-1;delete p.remaining;grown++;
-      }
-    }
-    if(grown)this.remap();
-    return grown;
-  }
-  /** Renewal now: forget the waiting days and run the dawn renewal. */
-  devRenew(){
-    for(const key of Object.keys(this.taken))this.taken[key]=this.day-9999;
-    for(const f of this.felled){f.day=this.day-9999;if(f.young)f.young.day=this.day-9999;}
-    this.renew();
-    return true;
-  }
-  /** A farm animal of the chosen species, on free ground near the player. */
-  devFarmAnimal(speciesId:string){
-    const def=this.farmSpeciesOf(speciesId);
-    if(!def)throw Error('Espécie desconhecida: '+speciesId);
-    const at=this.animalSpot(def);
-    if(!at)throw Error('Sem lugar livre perto para o animal.');
-    return this.addFarmAnimal(speciesId,at);
-  }
-  devFarmSpecies(){return farmSpecies(this.project.settings?.farmAnimals)
-    .map(s=>({id:s.id,name:s.name}));}
-  /** Resident presets and adjustments. Ability choices are never reset:
-   * points and XP can grow, a chosen ability stays chosen. */
-  devResident(id:string,preset:'descansado'|'faminto'|'cansado'|'feliz'|'triste'|'rico'){
-    this.actorCell(id);
-    const needs=this.rules.needs;
-    if(needs){
-      const set=(attr:string,share:number)=>{
-        const rule=this.rules.attributes.find(a=>a.id===attr);
-        if(rule)this.sim.changeAttribute(id,attr,Math.round(rule.max*share),false);
-      };
-      if(preset==='descansado'){set(needs.energy,1);set(needs.food,1);}
-      if(preset==='faminto')set(needs.food,0.05);
-      if(preset==='cansado')set(needs.energy,0.05);
-    }
-    if(preset==='feliz'){this.sim.feel(id,'cheer',500);this.sim.bonusTrust(id,50);}
-    if(preset==='triste')this.sim.feel(id,'upset',500);
-    if(preset==='rico')this.purses[id]=(this.purses[id]??0)+500;
-    return this.sim.condition(id);
-  }
-  devResidentAdjust(id:string,what:'energia'|'comida'|'humor'|'confianca'|'bolsa'|'pontos',delta:number){
-    this.actorCell(id);
-    const needs=this.rules.needs;
-    if(what==='energia'&&needs)this.sim.changeAttribute(id,needs.energy,delta,true);
-    else if(what==='comida'&&needs)this.sim.changeAttribute(id,needs.food,delta,true);
-    else if(what==='humor')this.sim.feel(id,delta>=0?'cheer':'upset',Math.abs(delta));
-    else if(what==='confianca')this.sim.bonusTrust(id,delta);
-    else if(what==='bolsa')this.purses[id]=Math.max(0,(this.purses[id]??0)+delta);
-    else if(what==='pontos'){
-      const agent=this.sim.agentState(id);
-      if(agent){agent.train??=newTraining();
-        agent.train.points=Math.max(0,agent.train.points+delta);
-        this.sim.setAgent(id,agent);}
-    }
-    return this.sim.condition(id);
-  }
-  /** Relationship between two residents, by points and/or bond label. */
-  devRelation(a:string,b:string,points:number){
-    const key=this.pairKey(a,b);
-    const now=this.friends[key]??{points:0,day:this.day,talks:0};
-    this.friends[key]={...now,points:Math.max(-100,Math.min(100,points))};
-    return this.heartsBetween(a,b);
-  }
-  /** Force the resident's next request/present/scene to be ready now. */
-  devResidentScene(id:string,kind:'pedido'|'presente'|'conversa'){
-    this.actorCell(id);
-    const model=this.modelOf(id)?.id??id;
-    if(kind==='pedido'){
-      const list=this.project.daily?.requests?.[model]??[];
-      const q=list[0];
-      if(!q)throw Error('Este morador não tem pedidos configurados.');
-      const prize=q.reward;
-      this.sim.setState(id,'r',[q.item,q.count,prize?0:q.money??0,
-        prize?.item??'',prize?.count??0].join('|'));
-      this.daily?.express(id,'❗');
-    }else if(kind==='presente'){
-      const lists=this.project.daily?.presents;
-      const gift=(lists?.[model]??lists?.todos)?.[0];
-      if(!gift)throw Error('Este morador não tem presente configurado.');
-      this.sim.setState(id,'p',gift.item+'|'+gift.count);
-      this.daily?.express(id,'🎁 Tenho uma coisa pra você!');
-    }else{
-      this.daily?.express(id,'💬');
-    }
-    return true;
-  }
-  /** Bring a resident to a free cell beside the camera focus (the player). */
-  devBring(id:string){
-    this.actorCell(id);
-    const here=this.position;
-    for(let r=1;r<=6;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
-      if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;
-      const at={x:here.x+dx,y:here.y+dy};
-      if(this.canWalk(at)&&this.sim.place(id,at))return at;
-    }
-    throw Error('Sem lugar livre perto para trazer o morador.');
-  }
-  /** What the Diagnóstico tab reads: state, save size, run log tail. */
-  devState(){
-    const save=this.save();
-    return {day:this.day,hour:this.hour,mapId:this.mapId,
-      residents:this.characters().length,weather:this.weather,
-      cloudy:this.cloudy,heatwave:this.heatwave,tide:this.tide,
-      fullMoon:this.fullMoon,meteors:this.meteorShower,
-      overrides:this.devOverrides,frozenClock:this.devClockFrozen,
-      money:{...(this.store?.money??{})},
-      saveBytes:JSON.stringify(save).length,
-      log:this.run.summary()};
-  }
+  // ---- Modo DEV: a implementacao mora em game-dev.ts; aqui fica so a porta tipada ----
+  devSetOverrides(patch:Partial<DevOverrides>,durationHours?:number|null){return dev.devSetOverrides(this,patch,durationHours);}
+  devClearOverrides(){dev.devClearOverrides(this);}
+  devFreezeClock(on:boolean){dev.devFreezeClock(this,on);}
+  get devDayLengthMs(){return dev.devDayLengthMs(this);}
+  devSetHour(hour:number){dev.devSetHour(this,hour);}
+  devMoney(currency:string,mode:'set'|'add',value:number){return dev.devMoneyAdd(this,currency,mode,value);}
+  devGiveItem(item:string,count:number,side:Side='inventory'){return dev.devGiveItem(this,item,count,side);}
+  devMarket(fill:boolean){return dev.devMarket(this,fill);}
+  devTools(mend:boolean){return dev.devTools(this,mend);}
+  devLearnAll(){return dev.devLearnAll(this);}
+  devMilestone(all=false){return dev.devMilestone(this,all);}
+  devFirstSteps(learn:boolean){return dev.devFirstSteps(this,learn);}
+  devVisitor(who?:string){return dev.devVisitor(this,who);}
+  devAway(){return dev.devAway(this);}
+  devBottle(){return dev.devBottle(this);}
+  devEncounter(a:string,b:string){return dev.devEncounter(this,a,b);}
+  devRevealFog(id?:string){return dev.devRevealFog(this,id);}
+  devFogAreas(){return dev.devFogAreas(this);}
+  devFinishBuilds(){return dev.devFinishBuilds(this);}
+  devGrowCrops(){return dev.devGrowCrops(this);}
+  devRenew(){return dev.devRenew(this);}
+  devFarmAnimal(speciesId:string){return dev.devFarmAnimal(this,speciesId);}
+  devFarmSpecies(){return dev.devFarmSpecies(this);}
+  devResident(id:string,preset:'descansado'|'faminto'|'cansado'|'feliz'|'triste'|'rico'){return dev.devResident(this,id,preset);}
+  devResidentAdjust(id:string,what:'energia'|'comida'|'humor'|'confianca'|'bolsa'|'pontos',delta:number){return dev.devResidentAdjust(this,id,what,delta);}
+  devRelation(a:string,b:string,points:number){return dev.devRelation(this,a,b,points);}
+  devResidentScene(id:string,kind:'pedido'|'presente'|'conversa'){return dev.devResidentScene(this,id,kind);}
+  devBring(id:string){return dev.devBring(this,id);}
+  devState(){return dev.devState(this);}
   save(events?:EventState):GameSave{this.stash();const gatherings=this.gatherings?.save();return {schemaVersion:1,metrics:this.metrics.toSave(),...(gatherings?{gatherings}:{}),...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.invite?{invite:[...this.invite]}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:structuredClone(this.fogState)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp||Object.keys(this.progress.done).length?{progress:structuredClone(this.progress)}:{}),...(Object.keys(this.collection).length?{collection:structuredClone(this.collection)}:{}),...(this.project.settings?.bottles&&(this.bottle.day!==undefined||this.bottle.at||this.bottle.map)?{bottle:structuredClone(this.bottle)}:{}),...(this.project.settings?.milestones?{milestones:structuredClone(this.milestones)}:{}),...(Object.keys(this.firstSteps.learnt).length||Object.keys(this.firstSteps.parts??{}).length?{firstSteps:structuredClone(this.firstSteps)}:{}),...(this.daily&&(Object.keys(this.daily.save().produced).length||Object.keys(this.daily.save().camps).length||Object.keys(this.daily.save().coldSaid).length||this.daily.save().meetings.length)?{dailyState:this.daily.save()}:{}),...(Object.keys(this.duties).length?{tasks:structuredClone(this.duties)}:{}),...(Object.keys(this.breaks).length?{breaks:structuredClone(this.breaks)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(this.starter?{starter:this.starter}:{}),...(this.starterGift?{starterGift:true}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(this.project.settings?.waste?{waste:structuredClone(this.waste)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.friends).length?{friends:structuredClone(this.friends)}:{}),...(this.sceneLog.day?{scenes:structuredClone(this.sceneLog)}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.purses).length?{purses:structuredClone(this.purses)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),...(this.heldLampSaid.size?{heldLampSaid:[...this.heldLampSaid].slice(-64)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.clearedProps).length?{clearedProps:structuredClone(this.clearedProps)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.farm.length?{farmAnimals:structuredClone(this.farm)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{residents:structuredClone(this.carried)}:{}),/* An event's clock keeps its own hour. */...(this.clock?{}:{hour:this.hour}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }
 
