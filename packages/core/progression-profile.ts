@@ -77,6 +77,15 @@ export function applyProgression(project:Project,raw:unknown):Project{
       for(const item of Object.keys(entry.rewards?.items??{}))if(!known.has(item))
         dead.push(`recompensa de ${owner} entrega o item inexistente ${item}`);
     }
+  // A sale season the project's calendar never declares never matches the
+  // sale moment; the rain shortcut is the one exception (`onSale` returns
+  // true in the rain before the season check), so a rain window naming an
+  // undeclared season still sells when it rains and is not refused.
+  const declaredSeasons=new Set((project.settings.calendar?.seasons??[]).map(season=>season.id));
+  for(const [item,when] of Object.entries(m.when??{}))
+    if(!when.rain)for(const season of when.seasons??[])
+      if(!declaredSeasons.has(season))
+        dead.push(`janela de venda de ${item} nomeia a estação ${season}, que o calendário do projeto não declara: nunca entra`);
   if(dead.length)throw Error('Perfil de progressão com referência morta: '+dead.join('; '));
   for(const b of Object.values(p.buildings??{}))for(const c of b.cost??[])if(!known.has(c.item))throw Error('Material desconhecido: '+c.item);
   const scene=project.scene,existing=new Set((scene.packProps??[]).map(x=>x.id));
