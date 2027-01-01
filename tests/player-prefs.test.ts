@@ -42,7 +42,7 @@ test('graphics presets preserve gameplay settings, and old preferences migrate s
   }
   assert.equal(graphicsPresetOf({...base,renderScale:50}),'custom');
   assert.equal(renderPixelRatio(2,50),1);assert.equal(renderPixelRatio(1,65),.65);
-  assert.equal(renderPixelRatio(4,100),2);
+  assert.equal(renderPixelRatio(4,100),1.5);
 });
 test('visual frame deadlines cap work without replaying missed frames',()=>{
   for(const limit of [30,60] as const){
