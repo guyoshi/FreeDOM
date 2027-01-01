@@ -86,6 +86,45 @@ test('edit batch: dry-run não grava, inválida não grava nenhuma, apply grava 
       'skill não é dado de projeto (catálogo em código): recusa nomeando as coleções, não "não encontrado"');
   }finally{rmSync(root,{recursive:true,force:true});}
 });
+test('benchmark mede as tarefas de referência em dry-run, pula sem dado com motivo e não grava nada',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'freedom-benchmark-'));
+  mkdirSync(join(root,'media'),{recursive:true});
+  const file=join(root,'demo.freedom.json'),profile=join(root,'media','progression.json');
+  const demo=JSON.parse(readFileSync(new URL('../examples/demo/demo.freedom.json',import.meta.url),'utf8'));
+  demo.project.economy={currencies:[{id:'moeda',name:'Moeda',icon:'m',initial:0}],
+    items:[{id:'tenda',name:'Tenda',icon:'t',price:10,category:'other'},{id:'corda',name:'Corda',icon:'c',price:5,category:'other'}],
+    inventory:{slots:9,start:{}},warehouse:{slots:9,start:{}}};
+  writeFileSync(file,JSON.stringify(demo));
+  writeFileSync(profile,JSON.stringify({version:1,milestones:{list:[{name:'Começo'}]},itemPrices:{tenda:10}})+'\n');
+  const baseBefore=readFileSync(file,'utf8'),profileBefore=readFileSync(profile,'utf8');
+  try{
+    const bench=await run(['benchmark','--project',file,'--repeat','2','--json']);
+    assert.equal(bench.exit,0);
+    const data=bench.data as {repeat:number;tasks:Record<string,{ms?:number;outputBytes?:number;estimatedTokens?:number;skipped?:boolean;reason?:string}>;
+      totals:{measuredTasks:number;skippedTasks:number;outputBytes:number;referenceDumpBytes:number}};
+    assert.equal(data.repeat,2);
+    // tenda tem override do perfil: a edição da base mede na corda, a do perfil na tenda.
+    for(const name of ['context','codeFind','codeRead','validateProject','queryMap','queryItem','editDryRun','editBatchDryRun','editProgressionDryRun']){
+      assert.equal(typeof data.tasks[name].ms,'number',name);
+      assert.ok((data.tasks[name].outputBytes??0)>0,name);
+      assert.ok((data.tasks[name].estimatedTokens??0)>0,name);
+    }
+    assert.equal(data.totals.measuredTasks,9);assert.equal(data.totals.skippedTasks,0);
+    assert.ok(data.totals.outputBytes>0&&data.totals.referenceDumpBytes>0);
+    assert.equal(readFileSync(file,'utf8'),baseBefore,'benchmark não grava na base');
+    assert.equal(readFileSync(profile,'utf8'),profileBefore,'benchmark não grava no perfil');
+    // Sem perfil e sem itens (demo pura): tarefa pulada nomeia o motivo, não finge número.
+    const bare=await run(['benchmark','--repeat','1','--json']);
+    const bareData=bare.data as typeof data;
+    assert.equal(bareData.tasks.editProgressionDryRun.skipped,true);
+    assert.match(bareData.tasks.editProgressionDryRun.reason??'',/sem perfil/);
+    assert.equal(bareData.tasks.editDryRun.skipped,true);
+    assert.ok(bareData.totals.skippedTasks>=3);
+    // Repetição fora da faixa declarada é erro de uso, não grampeada.
+    assert.equal((await run(['benchmark','--repeat','0','--json'])).exit,2);
+    assert.equal((await run(['benchmark','--repeat','21','--json'])).exit,2);
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
 test('edit progression: preço/custo/marco granulares, dry-run padrão, só o perfil grava, undo e recusas',async()=>{
   const root=mkdtempSync(join(tmpdir(),'freedom-progression-'));
   mkdirSync(join(root,'media'),{recursive:true});

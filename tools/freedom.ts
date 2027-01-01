@@ -8,7 +8,7 @@
  *  do zero, que morre no `agent stop`.
  */
 import {spawn,spawnSync} from 'node:child_process';
-import {closeSync,copyFileSync,existsSync,mkdirSync,openSync,readFileSync,writeFileSync} from 'node:fs';
+import {closeSync,copyFileSync,existsSync,mkdirSync,openSync,readFileSync,statSync,writeFileSync} from 'node:fs';
 import {dirname,join,relative,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {ROOT,runDoctor} from './agent/doctor.ts';
@@ -65,8 +65,12 @@ Contexto cirúrgico para IA (offline, saída limitada)
       undo sem --progression desfaz a edição mais recente (base ou perfil).
   test <domínio|affected|all> [--files a,b]
       Testes seletivos por domínio ou arquivos alterados; all só quando pedido.
-  benchmark [--project <arquivo>]
-      Mede índice, validação, consulta, edição dry-run, memória e tamanhos/tokens estimados.
+  benchmark [--project <arquivo>] [--repeat N]
+      Mede as tarefas de referência do fluxo de IA (contexto, busca/leitura de código,
+      validação, consulta e edições dry-run de entidade, lote e perfil de progressão),
+      repetindo cada uma N vezes (padrão 3) e devolvendo mediana de ms, bytes de saída
+      e tokens estimados por tarefa. Só leitura e dry-run: nada é gravado. Tarefa sem
+      dado no projeto volta pulada com o motivo, nunca fingida.
 
 Sessão de jogo (Chromium isolado, sem tocar nos saves do jogador)
   agent start --project <arquivo> [--visible] [--software] [--touch] [--viewport 1280x720] [--chromium <caminho>]
@@ -132,7 +136,7 @@ Códigos de saída: 0 ok, 2 uso errado, 3 projeto, 4 sem Chromium, 5 sem sessão
   passou da tolerância visual, 15 o arquivo de sessão não combina com o daemon (token).
 `;
 
-const FLAG_KEYS=['project','progression','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','entity','steps','seed','record','name','dir','tolerance','threshold','seconds','tokens','chars','category','milestone','trait','requires','set','where','files','expect-hash','ops'];
+const FLAG_KEYS=['project','progression','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','entity','steps','seed','record','name','dir','tolerance','threshold','seconds','tokens','chars','category','milestone','trait','requires','set','where','files','expect-hash','ops','repeat'];
 const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch','deterministic','down','up','update','full','dry-run','apply'];
 
 export type Parsed={words:string[];flags:Set<string>;values:Map<string,string>};
@@ -981,17 +985,55 @@ async function testCommand(words:string[],p:Parsed){
   const data={ok:run.status===0,action:'test',domain,selected,durationMs:Date.now()-started,exitCode:run.status,outputTail:tail};
   return {exit:run.status===0?0:1,data,text:`${selected.length} arquivo(s) de teste em ${data.durationMs} ms — ${run.status===0?'verde':'FALHOU'}\n${tail}`};
 }
+/** Tarefas de referência do fluxo de IA, medidas do mesmo jeito em qualquer máquina:
+ *  só leitura e edição dry-run (nada grava), cada uma repetida --repeat vezes com
+ *  mediana de ms e tamanho da saída que uma IA receberia. Tarefa sem dado no projeto
+ *  (demo sem itens, projeto sem perfil) volta pulada com o motivo. É a base repetível
+ *  para comparar PC do criador e custo de modelo antes/depois: os bytes aqui são da
+ *  ferramenta; token/fatura de LLM só se mede rodando o modelo (docs/AI_WORKFLOW.md). */
 async function benchmarkCommand(p:Parsed){
+  const repeat=intOpt(p,'repeat',LIMITS.benchmarkRepeat.min,LIMITS.benchmarkRepeat.max,3);
   const k=await knowledge(),started=Date.now(),index=await k.buildIndex(ROOT,{full:p.flags.has('full')}),indexMs=Date.now()-started;
   const project=p.values.get('project')||'examples/demo/demo.freedom.json',file=resolve(process.cwd(),project);
-  const timed=<T,>(fn:()=>T)=>{const t=Date.now(),value=fn();return {ms:Date.now()-t,bytes:JSON.stringify(value).length,estimatedTokens:k.estimateTokens(JSON.stringify(value).length),value};};
-  const context=timed(()=>k.contextOf(index,'notificações',12));
-  const validate=timed(()=>readProject(file).project.id);
-  const query=timed(()=>k.queryProject(k.loadProject(file),'map',undefined,{},3));
-  const data={ok:true,action:'benchmark',measuredAt:new Date().toISOString(),platform:`${process.platform}-${process.arch}`,node:process.version,
+  const loaded=k.loadProject(file);
+  type Task={ms:number;outputBytes:number;estimatedTokens:number}|{skipped:true;reason:string};
+  const timed=(fn:()=>unknown):Task=>{
+    const runs:number[]=[];let bytes=0;
+    for(let i=0;i<repeat;i++){const t=performance.now(),value=fn();runs.push(performance.now()-t);bytes=JSON.stringify(value).length;}
+    runs.sort((a,b)=>a-b);
+    return {ms:Math.round(runs[Math.floor(runs.length/2)]*10)/10,outputBytes:bytes,estimatedTokens:k.estimateTokens(bytes)};
+  };
+  const skipped=(reason:string):Task=>({skipped:true,reason});
+  // Item editável na base: preço numérico e sem override do perfil (esse edita no perfil).
+  const items=k.collections(loaded.baseProject,loaded.raw).item
+    .filter(i=>typeof i.price==='number'&&loaded.progression?.itemPrices?.[String(i.id)]===undefined);
+  const profilePrice=Object.entries(loaded.progression?.itemPrices??{})[0];
+  const tasks:Record<string,Task&{project?:string}>={
+    context:timed(()=>k.contextOf(index,'notificações',12)),
+    codeFind:timed(()=>k.findSymbols(index,'loadProject')),
+    codeRead:timed(()=>k.readSymbol(ROOT,index,'loadProject')),
+    validateProject:{...timed(()=>readProject(file).project.id),project:loaded.project.id},
+    queryMap:timed(()=>k.queryProject(k.loadProject(file),'map',undefined,{},3)),
+    queryItem:items.length?timed(()=>k.queryProject(k.loadProject(file),'item',String(items[0].id)))
+      :skipped('projeto sem item com preço editável na base'),
+    editDryRun:items.length?timed(()=>k.editProject(file,'item',String(items[0].id),[['price',(items[0].price as number)+1]]))
+      :skipped('projeto sem item com preço editável na base'),
+    editBatchDryRun:items.length?timed(()=>k.editBatch(file,items.slice(0,3).map(i=>({kind:'item',id:String(i.id),assignments:[['price',(i.price as number)+1]] as [string,unknown][]}))))
+      :skipped('projeto sem item com preço editável na base'),
+    editProgressionDryRun:profilePrice?timed(()=>k.editProgression(file,'itemPrices',[[profilePrice[0],profilePrice[1]+1]]))
+      :skipped(loaded.progressionFile?'perfil sem itemPrices para editar':'projeto sem perfil de progressão'),
+  };
+  const measured=Object.values(tasks).filter((t):t is Extract<Task,{ms:number}>=>'ms'in t);
+  const projectBytes=statSync(file).size,progressionBytes=loaded.progressionFile?statSync(loaded.progressionFile).size:0;
+  const data={ok:true,action:'benchmark',measuredAt:new Date().toISOString(),platform:`${process.platform}-${process.arch}`,node:process.version,repeat,
+    project:{file,bytes:projectBytes,progressionFile:loaded.progressionFile??null,progressionBytes},
     repo:k.measureRepo(ROOT,index),index:{ms:indexMs,files:index.files.length,reparsed:index.reparsed,reused:index.reused},
-    tasks:{context:{ms:context.ms,outputBytes:context.bytes,estimatedTokens:context.estimatedTokens},validateProject:{ms:validate.ms,project:validate.value},queryMap:{ms:query.ms,outputBytes:query.bytes,estimatedTokens:query.estimatedTokens}},
-    memory:{rss:process.memoryUsage().rss,heapUsed:process.memoryUsage().heapUsed},note:'Tokens estimados por caracteres/4; navegador/GPU não medidos neste comando.'};
+    tasks,
+    totals:{measuredTasks:measured.length,skippedTasks:Object.keys(tasks).length-measured.length,
+      outputBytes:measured.reduce((s,t)=>s+t.outputBytes,0),estimatedTokens:measured.reduce((s,t)=>s+t.estimatedTokens,0),
+      referenceDumpBytes:projectBytes+progressionBytes},
+    memory:{rss:process.memoryUsage().rss,heapUsed:process.memoryUsage().heapUsed},
+    note:'Tokens estimados por caracteres/4 da saída da ferramenta, não fatura de LLM; navegador/GPU não medidos neste comando. referenceDumpBytes é o tamanho de despejar projeto+perfil inteiros no contexto, teto que o fluxo evita, não economia medida.'};
   return {exit:0,data,text:compact(data)};
 }
 

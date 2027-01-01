@@ -17,6 +17,7 @@ export const LIMITS={
   inspectLimit:{min:1,max:200},
   inspectEntity:{maxLength:128},
   editBatchOps:{min:1,max:100},
+  benchmarkRepeat:{min:1,max:20},
   listLimit:{min:1,max:200},
   tokens:{min:1,max:1000000},
   chars:{min:1,max:1000000},
