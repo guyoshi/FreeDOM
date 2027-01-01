@@ -47,6 +47,53 @@ test('P138: o relógio é um só para todos os mapas, e o save guarda um simulad
   assert.ok(Math.abs(loaded.hour-g.hour)<1e-9,'salvar e recarregar guarda o relógio');
 });
 
+test('P138 fase 2: cada mapa guarda a hora em que o seu simulado andou, e o save leva isso',()=>{
+  const g=new Game(project(),rules);
+  assert.equal(g.lastTickOf('praia'),g.absHour,'o mapa inicial já nasce marcado: nada devido');
+  assert.equal(g.lastTickOf('vila'),undefined,'a vila ainda não foi pisada');
+  run(g,20);
+  const praiaMark=g.lastTickOf('praia')!;
+  assert.ok(g.absHour>praiaMark,'o mapa ativo segue o relógio');
+  g.travelTo('vila');
+  assert.equal(g.lastTickOf('vila'),g.absHour,'ao entrar, a vila entra marcada no mesmo relógio');
+  run(g,30);
+  assert.equal(g.lastTickOf('praia'),praiaMark,'a praia ficou para trás, marcada na hora em que parou');
+  assert.ok(Math.abs(g.absHour-g.lastTickOf('vila')!)<3.34,'a vila é a que anda agora');
+  /* Salvar e recarregar não perde as marcas: a distância entre marcas é o que um dia fará o catch-up. */
+  const save=JSON.parse(JSON.stringify(g.save())) as {lastTicks?:Record<string,number>};
+  assert.deepEqual(Object.keys(save.lastTicks??{}).sort(),['praia','vila']);
+  const loaded=new Game(project(),rules,save as never);
+  assert.equal(loaded.lastTickOf('praia'),praiaMark);
+  assert.equal(loaded.lastTickOf('vila'),g.lastTickOf('vila'));
+  /* Save antigo, sem marcas: abre igual e conta tudo como pisado agora (nada devido, nada atrasado). */
+  const old={...save};delete old.lastTicks;
+  const oldGame=new Game(project(),rules,old as never);
+  assert.equal(oldGame.hour,g.hour);
+  assert.equal(oldGame.mapId,'vila');
+  assert.equal(oldGame.lastTickOf('praia'),oldGame.absHour,'save antigo abre sem dívida para o outrora inativo');
+});
+
+test('P138 fase 2: um objeto (e o jogador) existe em um mapa só, e viajar não duplica nada',()=>{
+  const g=new Game(project(),rules);
+  const ids=(m:string)=>{const sims=JSON.parse(JSON.stringify(g.save())).sims as Record<string,{world:{entities:{id:string}[]}}>;return sims[m]?sims[m].world.entities.map(e=>e.id):[];};
+  run(g,20);
+  assert.deepEqual(ids('praia').filter((id,i,a)=>a.indexOf(id)!==i),[],'sem id repetido na praia');
+  assert.deepEqual(ids('vila'),[],'a vila intocada não tem entidade viva');
+  g.travelTo('vila');
+  run(g,20);
+  assert.equal(ids('vila').includes('player'),true,'o jogador está na vila');
+  assert.equal(ids('vila').includes('bia'),true,'a moradora da vila está lá');
+  assert.equal(ids('vila').includes('ana'),false,'a moradora da praia não aparece na vila');
+  assert.equal(ids('praia').includes('player'),false,'o jogador saiu da praia');
+  assert.equal(ids('praia').includes('bia'),false,'a moradora da vila não aparece na praia');
+  g.travelTo('praia');run(g,10);g.travelTo('vila');run(g,10);
+  for(const m of ['praia','vila']){
+    const list=ids(m);
+    assert.deepEqual(list.filter((id,i,a)=>a.indexOf(id)!==i),[],'ida e volta não repete id em '+m);
+  }
+  assert.equal(ids('vila').filter(id=>id==='player').length,1,'o jogador continua um só');
+});
+
 test('P138 linha de base: o mapa inativo fica parado (a lacuna que o multi-mapa fecha)',()=>{
   const g=new Game(project(),rules);
   assert.equal(g.mapId,'praia');

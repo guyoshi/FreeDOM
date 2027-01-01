@@ -46,9 +46,15 @@ descreve sistema que ainda não exista.
      andou); 60 turnos com a vila ativa → turno 60; volta para a praia, 60 turnos, volta para a
      vila → **continua 60** (não há avanço do inativo nem catch-up na volta).
    Esse segundo teste é a linha de base: quando as fases 2 e 3 entrarem, ele vira o contrário.
-2. **Relógio e identidade.** Marcar em cada simulado o último turno avançado (`lastTick`) e manter
-   o relógio único como autoridade; salvar/recarregar preservando isso; projeto/save antigo abre
-   igual. Teste: um objeto nunca existe em dois mapas.
+2. ✅ **Relógio e identidade (feito 01/01/2027).** Cada mapa tem a sua marca `lastTickOf(mapId)`: a
+   hora do relógio único (`absHour` = dia×24 + hora, em `game.ts`) em que o simulado dele andou pela
+   última vez. Ela anda no `tick()` do mapa ativo, nasce no instante em que se entra num mapa
+   (`travel`) e vai no save (`lastTicks`, opcional); save antigo sem `lastTicks` abre igual e conta
+   tudo como pisado agora, sem dívida. Testes em `tests/multimap.test.ts`: a marca do ativo segue o
+   relógio e a do mapa deixado para trás fica parada; salvar/recarregar guarda as duas; save antigo
+   abre sem dívida; e um objeto (o jogador, as moradoras) existe num mapa só, com ida e volta sem
+   repetir id nem duplicar o jogador. **Ainda não muda o jogo:** o mapa inativo continua parado
+   (a linha de base segue verdadeira) — a marca é o que a fase 3 vai ler.
 3. **Simulação resumida dos mapas inativos.** Em cada turno, além do mapa ativo, avançar os
    inativos em passos resumidos (mesmas regras de necessidade, produção e ciclos, sem desenhar),
    com custo limitado por turno; recurso faltando ou morador exausto param como param no ativo.
