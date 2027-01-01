@@ -78,7 +78,7 @@ export function genreWorkspace(id:GenreId,title:string,mobile=false):Workspace{
   scene.entities=[
     {id:'voce',name:'Você',x:2,y:2},
     {id:'bia',name:'Bia',x:6,y:5,eventId:'conversa-bia',behavior:{type:'wander',radius:3,pauseMs:1500}},
-    {id:'teo',name:'Téo',x:13,y:5,behavior:{type:'wander',radius:2,pauseMs:1800}}
+    {id:'teo',name:'Téo',x:13,y:5,eventId:'conversa-teo',behavior:{type:'wander',radius:2,pauseMs:1800}}
   ];
   w.rules=coloniaRules();
   // O resto das configurações fica no padrão do motor (pt-BR, arte em pixel, 1920x1080).
