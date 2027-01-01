@@ -3,6 +3,7 @@ import {bottleScene,type BookView,type BottleScene} from './bottle-ui.ts';
  * Plain DOM over the game view. It only reads and calls the host; rules stay in core. */
 import type {Controls,Control} from '../core/input.ts';
 import {Input} from './input.ts';
+import {mediaUrl} from './game-media.ts';
 import type {Counts,Economy,Shop,ShopOffer,Side,Store} from '../core/storage.ts';
 import {discoveryPresentation,missingToolGuide} from './discovery-ui.ts';
 import type {DiscoveryHint} from '../core/first-steps.ts';
@@ -732,6 +733,16 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   };
   /** The story milestones, after the mockup: summary with progress and the
    *  notification bell, selectable list on the left, detail on the right. */
+  /** The core masks secret milestones; request only art for a revealed one. */
+  const marcoArt=(s:{icon?:string;image?:string;secret?:boolean},cls:string)=>{
+    const fallback=s.secret?'?':s.icon??'🏁',node=span(cls,fallback);
+    if(!s.secret&&s.image){
+      const img=el('img',{src:mediaUrl(s.image),alt:'',decoding:'async'});
+      img.addEventListener('error',()=>node.replaceChildren(fallback),{once:true});
+      node.replaceChildren(img);
+    }
+    return node;
+  };
   const marcosView=()=>{
     const m=host.milestones!,view=m.view()!,hint=m.hint?.();
     const total=view.list.length;
@@ -752,7 +763,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const optionalDone=optional.filter(g=>g.have>=g.count).length;
     const detail=div('gh-marco-detail',
       div('gh-marco-hero',
-        span('gh-marco-hero-art',pick.icon??'🏁'),
+        marcoArt(pick,'gh-marco-hero-art'),
         div('gh-marco-hero-copy',span('gh-marco-name',pick.name),
           span('gh-tag '+(pick.done?'green':''),stateOf(pick,marcoPick)+(when(pick)?' · '+when(pick):'')))),
       hint?div('gh-box',div('gh-boxhead',span('gh-emoji',hint.icon),span('gh-boxtitle',hint.text))):null,
@@ -784,7 +795,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         div('gh-marco-list',...view.list.map((s,i)=>{
           const b=button('gh-marco-row'+(i===marcoPick?' picked':'')+(s.done?' done':''),
             `${i+1}. ${s.name}`,()=>{marcoPick=i;drawn='';render();},
-            span('gh-marco-row-art',s.icon??'🏁'),
+            marcoArt(s,'gh-marco-row-art'),
             div('gh-marco-row-copy',span('',s.name),span('gh-muted',stateOf(s,i)+(when(s)?' · '+when(s):''))),
             ...(s.done?[icon('check',20)]:[]));
           b.dataset.key='marco:'+i;return b;
@@ -804,7 +815,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       t.dataset.key='jornada:'+id;return t;};
     const discoveries=div('gh-jornada-pane gh-discovery-list',
       ...(journey?.timeline.length?journey.timeline.map(d=>div('gh-discovery-row',
-        d.image?el('img',{className:'gh-marco-history-art',src:d.image,alt:''}):span('gh-marco-history-art',d.icon),
+        d.tab==='milestones'?marcoArt(d,'gh-marco-history-art'):d.image?el('img',{className:'gh-marco-history-art',src:d.image,alt:''}):span('gh-marco-history-art',d.icon),
         div('gh-marco-history-copy',span('',d.name),span('gh-muted',`Dia ${d.day}${d.source?' · '+d.source:''}`)),
         ...(d.isNew?[span('gh-tag green','Novo')]:[])))
         :[div('gh-line small','Nada descoberto ainda.')]));

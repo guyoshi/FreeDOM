@@ -51,3 +51,7 @@ flora) evoluem pelos sistemas que já existem — habilidades e pontos do
 morador, coleção, receitas, amizade — sem uma segunda barra de nível da
 ilha. Os marcos são a evolução da comunidade, não a única fonte de
 progresso, e o jogo continua depois do último marco.
+
+## Arte autorada dos marcos
+
+Cada marco aceita `image` opcional (caminho relativo à mídia do projeto, SVG/PNG/WebP; por exemplo `art/marks/start.svg`) além de `icon` (emoji de fallback). A Jornada usa a mesma arte na lista, no detalhe e no histórico de descobertas. Se o arquivo falhar, volta ao emoji ou bandeira. Marco secreto não transmite caminho de imagem no core, não carrega arte e mostra interrogação. Nenhum asset específico de jogo vive no motor.

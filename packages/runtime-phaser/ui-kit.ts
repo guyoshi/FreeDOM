@@ -67,24 +67,24 @@ export const icons={
   lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3M12 15v2"/>',
   unlock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 017.8-1.2M12 15v2"/>',
   boat:'<path d="M4 15h16l-2.5 5h-11zM12 15V4M12 4l6 8h-6M12 7L7 12h5"/>',
-  'hud-bag':'<path d="M9 6.5V5a3 3 0 016 0v1.5"/><path d="M7 6.5h10a3 3 0 013 3v8.7a3.3 3.3 0 01-3.3 3.3H7.3A3.3 3.3 0 014 18.2v-8.7a3 3 0 013-3z"/><path d="M7.5 12h9v6.5a2 2 0 01-2 2h-5a2 2 0 01-2-2zM10 15h4"/>',
-  'hud-map':'<path d="M3.5 5.5l5.5-2 6 2 5.5-2v15l-5.5 2-6-2-5.5 2z"/><path d="M9 3.5v15M15 5.5v15"/><path d="M6.2 15.2c2.2.2 2.7-2 4.8-2.2 1.8-.2 2.3 1.4 4 .9"/><circle cx="17.2" cy="9" r="1.7"/><path d="M17.2 10.7l-.9 2.2.9-1 1 1z"/>',
-  'hud-collection':'<path d="M12 6.2C9.8 4.4 6.7 3.9 3.5 4.6v14.3c3.2-.7 6.3-.2 8.5 1.6 2.2-1.8 5.3-2.3 8.5-1.6V4.6c-3.2-.7-6.3-.2-8.5 1.6zM12 6.2v14.3"/><path d="M6.8 8.4c1.3-.2 2.5 0 3.6.7M6.8 11.8c1.3-.2 2.5 0 3.6.7M13.6 9.1c1.1-.7 2.3-.9 3.6-.7M13.6 12.5c1.1-.7 2.3-.9 3.6-.7"/><path d="M17.8 14.8v5l-1.8-1.4-1.8 1.4v-5"/>',
-  'hud-build':'<path d="M3.5 11L12 3.8 20.5 11"/><path d="M6 9.5V21h12V9.5"/><path d="M10 21v-6.5h4V21M6 15h4M14 15h4M16.5 6.8V4h3v5"/>',
-  'hud-shop':'<path d="M4 10l1.2-5h13.6L20 10"/><path d="M4 10a2.7 2.7 0 005.3 0 2.7 2.7 0 005.4 0A2.7 2.7 0 0020 10"/><path d="M5.5 12.5V21h13v-8.5M9 21v-5h6v5M9 16h6"/>',
-  'hud-milestones':'<path d="M5 21.5c2.8-1.2 4.5-3 5.2-5.5.6-2.2 2-3.6 4.3-4.2"/><path d="M14.5 11.8V3.5"/><path d="M14.5 4c2-1.2 4-.8 6 .5-1.5 1-1.8 2.2-1 3.8-1.8-1-3.4-1.1-5-.3"/><path d="M3.5 21.5h17"/><circle cx="6" cy="17.5" r="1.4"/>',
-  coin:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.6"/><path d="M12 8.2l1 2.2 2.4.3-1.8 1.6.5 2.4-2.1-1.2-2.1 1.2.5-2.4-1.8-1.6 2.4-.3z"/>',
-  'hud-treasure':'<path d="M3.5 5.5l5.5-2 6 2 5.5-2v15l-5.5 2-6-2-5.5 2z"/><path d="M9 3.5v15M15 5.5v15"/><path d="M6 15c2.5.5 3-2.5 5.5-2.5 1.8 0 2.5 1.5 4.5 1"/><path d="M16.5 7.5l3 3M19.5 7.5l-3 3"/>',
+  'hud-bag':'<path d="M8 5V4a4 4 0 018 0v1M6.5 6h11a3 3 0 013 3v10a2 2 0 01-2 2h-13a2 2 0 01-2-2V9a3 3 0 013-3z"/><path d="M3.5 10c3 2 5 2 8.5 2s5.5 0 8.5-2M9 12v4h6v-4M7 21v-3h10v3"/>',
+  'hud-map':'<path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/><path d="M5.5 15.5c2-3 4 1 7-2 1-1 1-3 3-3" stroke-dasharray="1.5 2.5"/><path d="M18 5.5a2.5 2.5 0 0 0-2.5 2.5c0 2 2.5 4 2.5 4s2.5-2 2.5-4A2.5 2.5 0 0 0 18 5.5z"/><path d="M18 8v.1"/>',
+  'hud-collection':'<path d="M12 6C9 4 6 4 3 5v15c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v15"/><path d="M6 9h3m-3 4h3m-3 4h3M16 9l1.2 2.5 2.8.4-2 2 .4 2.8-2.4-1.3-2.4 1.3.4-2.8-2-2 2.8-.4z" stroke-width="1.5"/>',
+  'hud-build':'<path d="m3 11 8-7 8 7M5 10v11h12V11M8 21v-6h5v6M15 5V3h3v5"/><path d="m15 17 4-4 3 3-4 4-3 1z" fill="currentColor" stroke="none"/><path d="m17.5 14.5 3 3" stroke="var(--gk-panel)" stroke-width="1.4"/>',
+  'hud-shop':'<path d="M5 11v10h14V11M8 21v-6h4v6M15 15h2v3h-2zM3 9l2-5h14l2 5v2q-2 3-4.5 0-2.5 3-4.5 0-2 3-4.5 0Q5 14 3 11zM8 4l-1 5m5-5v5m4-5 1 5"/>',
+  'hud-milestones':'<path d="M3 20c4 0 4-4 8-4s4 4 10 4M6 17l5-8 3 4 4-7 3 8M18 6V3m0 0h4l-1 2 1 2h-4" stroke-width="1.8"/><circle cx="6" cy="17" r="1.4" fill="currentColor" stroke="none"/><path d="M3 21h18"/>',
+  coin:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="6.4" stroke-width="1.3"/><path d="m12 7.5 1.4 3.1 3.4.4-2.5 2.3.7 3.3-3-1.7-3 1.7.7-3.3-2.5-2.3 3.4-.4z" fill="currentColor" stroke="none"/>',
+  'hud-treasure':'<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/><path d="M6 15c3-5 5 3 8-2" stroke-dasharray="1.5 2.5"/><path d="m16.5 8 4 4m0-4-4 4"/>',
   bell:'<path d="M6 16v-5a6 6 0 0112 0v5l1.5 3h-15z"/><path d="M10 21a2.2 2.2 0 004 0M12 5V3"/>',
-  shell:'<path d="M12 21c-4.8-.7-8-4-8-8.5C4 7.6 7.6 4 12 4s8 3.6 8 8.5c0 4.5-3.2 7.8-8 8.5z"/><path d="M12 21L6.2 7.2M12 21V4.2M12 21l5.8-13.8M12 21l-8-8.5M12 21l8-8.5"/><path d="M8.5 20.2h7"/>'
+  shell:'<path d="M12 21C7 20 3 16 3 11c0-3 2-5 5-5 1-2 3-3 4-3s3 1 4 3c3 0 5 2 5 5 0 5-4 9-9 10z"/><path d="M12 20V4m0 16L7 7m5 13 5-13M12 20 4 12m8 8 8-8M9 21h6" stroke-width="1.5"/>'
 };
 export function icon(name:keyof typeof icons,size=24,color='var(--gk-ink)'){
   const s=el('span',{className:'gh-icon',style:`width:${size}px;height:${size}px;color:${color}`});
   s.innerHTML=`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
   return s;
 }
-export const coin='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.6"/><path d="M12 8.2l1 2.2 2.4.3-1.8 1.6.5 2.4-2.1-1.2-2.1 1.2.5-2.4-1.8-1.6 2.4-.3z"/></svg>';
-export const shell='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21c-4.8-.7-8-4-8-8.5C4 7.6 7.6 4 12 4s8 3.6 8 8.5c0 4.5-3.2 7.8-8 8.5z"/><path d="M12 21L6.2 7.2M12 21V4.2M12 21l5.8-13.8M12 21l-8-8.5M12 21l8-8.5"/></svg>';
+export const coin=`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${icons.coin}</svg>`;
+export const shell=`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${icons.shell}</svg>`;
 export const button=(className:string,label:string,onclick:()=>void,...children:(Node|string)[])=>{
   const b=el('button',{type:'button',className,title:label,onclick},...(children.length?children:[label]));
   b.setAttribute('aria-label',label);return b;
