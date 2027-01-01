@@ -100,6 +100,7 @@ import {windAnswer,windRulesOf} from '../core/wind.ts';
 import {bioluminescenceLevel,crystalLook,lakeMistLevel,seaRulesOf,surfTarget,setSeaLook} from '../core/sea.ts';
 import {crackLevel,groundRulesOf,setGroundLook,wetGroundLevel} from '../core/ground.ts';
 import {activeVisual,visualLook,visualShadow,visualWet} from '../core/visual-lab.ts';
+import {reliefOf,reliefPlan} from '../core/relief.ts';
 import {createTalkFx} from './talk-fx.ts';
 import {createParticles,natureSpeedFactor,rainSpeedFactor,NEST_SIZE,type FallItem} from './particles.ts';
 import {createAmbience,AMBIENCE_LOOPS} from './ambience.ts';
@@ -942,6 +943,8 @@ export function simView(app:App):Node[]{
     const prefs=playerPrefs(),look=visualLook(prefs.quality==='leve'||crossing||inside?{bloom:0,grade:'none' as const,gradeAmount:0,shimmer:0,rim:{side:0,strength:0}}
       :lightGrade(hourNow,{heat:g.heatwave&&g.map.weatherExposed!==false,sun:rules,sky,meteors:g.meteorShower}),activeVisual(doc.project)?.profile);
     screenStage?.grade(prefs.motion&&prefs.weather!=='reduced'?look:{...look,shimmer:0},prefs.quality!=='leve');
+    // Relevo com luz: só onde o projeto pediu (settings.relief) e nunca na qualidade leve.
+    syncRelief(prefs.quality==='leve'?{settings:{...doc.project.settings,relief:undefined}}:doc.project);
     /* Slow cloud shadows over the land: only under a clouded sun, never indoors, in the crossing or in light quality. */
     const shadeOn=!prefs.shadows||prefs.quality==='leve'||crossing||inside||g.map.weatherExposed===false?0:cloudShade(hourNow,sky,rules);
     screenStage?.cloudShadows(shadeOn>.01?{strength:shadeOn}:undefined);
@@ -1468,6 +1471,36 @@ export function simView(app:App):Node[]{
   };
   let last=0,cell='',warmed=0,visualDeadline=0,visualLimit=0;
   let screenStage:MapStage|undefined,worldDraw:WorldDraw|undefined,listedRepaint=-1,stageFailed=false;
+/* ---- Relevo com luz (normal maps) do projeto (`settings.relief`) --------------------------------
+   Genérico: o jogo diz qual arte veste qual mapa normal e com que força (material, família e o
+   multiplicador do perfil visual ativo); aqui o mapa é carregado do `media/` do jogo e entregue à
+   tela, que prende o mapa na textura e acende só o que está perto de uma luz. */
+const reliefFiles=new Map<string,{image:HTMLImageElement;ready:boolean}>();
+let reliefSign='';
+function reliefFileOf(path:string){
+  let file=reliefFiles.get(path);
+  if(!file){
+    const image=new Image();file={image,ready:false};reliefFiles.set(path,file);
+    image.onload=()=>{file!.ready=true;reliefSign='';};
+    image.src=mediaUrl(path);
+  }
+  return file.ready?file.image:undefined;
+}
+function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof activeVisual>[0]){
+  if(!screenStage)return;
+  const config=reliefOf(project);
+  const scale=(activeVisual(project)?.profile.relief??100)/100;
+  const plan=config?reliefPlan(config,scale):undefined;
+  const materials=new Map<string,{normal:HTMLImageElement;intensity:number}>();
+  if(plan)for(const [art,entry] of plan.entries){
+    const image=reliefFileOf(entry.normal);
+    if(image)materials.set(art,{normal:image,intensity:entry.intensity});
+  }
+  const sign=plan?[...materials].map(([art,m])=>art+':'+m.intensity).join('|')+'|'+plan.radius+'|'+plan.max:'';
+  if(sign===reliefSign)return;
+  reliefSign=sign;
+  screenStage.relief(plan&&materials.size?{scale:1,radius:plan.radius,max:plan.max,materials}:undefined);
+}
   /* Opening scene: a black veil with a skip button over the view; the camera follows the newcomer. */
   const veil=h('div',{className:'intro-layer',hidden:true});
   const endIntro=()=>{intro=undefined;music();stopIntroRain?.(true);stopIntroRain=undefined;veil.remove();viewport.classList.remove('in-intro');cam.placed=false;shown.clear();/* On the island at last: the newcomer is selected, card open, talk lit. */if(game){selected=game.playerId;choose(game.playerId);hud?.update();}};

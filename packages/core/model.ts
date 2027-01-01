@@ -1,5 +1,6 @@
 import {bottlesSchema} from './bottle.ts';
 import {visualSettingsSchema} from './visual-lab.ts';
+import {reliefSchema} from './relief.ts';
 /** Portable, JSON-serializable project data. No renderer imports. */
 import {houseRulesSchema} from './houses.ts';
 import {migrateBorders} from './organic-border.ts';
@@ -139,6 +140,9 @@ export const projectSettingsSchema=z.strictObject({
    *  projeto e o ativo que o jogo aplica (brilho, brilho de borda, sombras e umidade). Opt-in:
    *  ausente deixa o projeto exatamente como estava; o Estúdio de efeitos guarda e valida. */
   visual:visualSettingsSchema.optional(),
+  /** Relevo com luz (normal maps do mapa; docs/PHASER.md): qual arte veste qual mapa normal, com que
+   *  força por material e por família de material. Opt-in: ausente deixa o projeto como estava. */
+  relief:reliefSchema.optional(),
   /** Camera of the game view. `fallShake`: how much the ground trembles when a felled tree lands on screen (share of the view). */
   camera:z.strictObject({fallShake:z.number().min(0).max(.03).optional()}).optional(),
   /** Which scenery (pack:prop, or pack:* for all of a pack) gives off which ambient particles. Fires spark by themselves. */

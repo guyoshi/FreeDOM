@@ -15,11 +15,15 @@ import {BALLOON_IN_MS,BALLOON_OUT_MS} from '../core/balloons.ts';
 import {balloonReduced} from './balloon-motion.ts';
 import {duskSilhouette,duskTints,sunRimTint,type LightGrade} from '../core/lighting.ts';
 import {customFilter} from './shaders.ts';
-import {attachNormal} from './normal-textures.ts';
+import {attachNormal,reliefNormal} from './normal-textures.ts';
 import type {Picture as Art} from './pen.ts';
 import {areaCapturePlan,visibleCapturePlan,type CapturePlan} from './capture-frame.ts';
 
 export type StageLayer={name:string;blend?:'multiply'|'add';/** Where it sits among the bands of the world. */ depth?:number};
+/** Relevo com luz (docs/PHASER.md): a arte que tem material acende com as luzes do mapa.
+ *  `materials` vem do jogo (arte → mapa normal já carregado + força); `scale` é o multiplicador do
+ *  laboratório/jogo; `radius` e `max` limitam o alcance e quantos sprites acendem ao mesmo tempo. */
+export type ReliefLook={scale:number;radius:number;max:number;materials:ReadonlyMap<string,{normal:HTMLImageElement|HTMLCanvasElement;intensity:number}>};
 /** Room between bands for the y of every thing inside one. */
 const BAND=1e6;
 const bands=bandRank;
@@ -73,6 +77,8 @@ export type MapStage={
   highlight(rules:readonly Highlight[]):void;
   /** 0 by day, 1 in the dead of night: the edges of the screen close in. */
   vignette(amount:number):void;
+  /** Relief with light: which art wears which normal map and how strong it reads; undefined turns it off. */
+  relief(look:ReliefLook|undefined):void;
   /** Camera grade: selective bloom, GradientMap ramp and weak heat shimmer.
    *  `normalTest` lights one resident with a generated normal map near a fire. */
   grade(look:LightGrade,normalTest?:boolean):void;
@@ -91,6 +97,8 @@ export type MapStage={
 type Picture={image:Phaser.GameObjects.Image;key:string;w:number;h:number;version:string|number;source:HTMLCanvasElement;area:Area;visible:boolean};
 
 type Thing={image:Phaser.GameObjects.Sprite;texture:string;frame:string;group:string;/** Its own alpha, and where it stands on the map when the fog may hide it. */ alpha:number;foot?:readonly [number,number];/** Orange from a fire close by. */ warmth?:number;
+  /** Art id the item carries (`sheet` or `sheet#x,y,w,h`): what the relief looks up. */ art?:string;
+  /** Wears a normal map; `reliefLit` is true while a light is close enough to shape it. */ relief?:boolean;reliefLit?:boolean;
   /** Its depth among the bands, the y of its feet, and where its top is when it is a tree. */ depth:number;footY:number;canopy?:boolean;overFog?:boolean;top?:readonly [number,number];dusk?:'body'|'canopy'|'roof';flash?:boolean;
   /** What the sprite was last told: the list is handed over again many times a second, and
    *  setting a value that is already there is work for nothing. */
@@ -218,6 +226,9 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     // The tint is remembered by its name: saying the same colour again is work for nothing.
     const told=t.told,same=(key:string)=>{if(!told)return true;if(told.tint===key)return false;told.tint=key;return true;};
     if(t.flash){if(!same('flash'))return;t.image.setTint(0x777766).setTintMode(Phaser.TintModes.ADD);return;}
+    /* A lamp is shaping this sprite through its normal map: the light does the shading, so no dusk
+       silhouette or fire tint is painted on top of it. */
+    if(t.reliefLit){if(!same('relief'))return;t.image.setTintMode(Phaser.TintModes.MULTIPLY);t.image.clearTint();return;}
     /* clearTint alone leaves the ADD mode behind, and adding white paints the
        sprite solid pale blue/white for good. Always restore multiply first,
        so the end (or interruption) of a flash returns the original colours,
@@ -292,6 +303,68 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       fireLight??=scene.lights.addLight(0,0,260,0xffb36b,1.1);
       fireLight.setVisible(true).setPosition((fire.x+.5)*fire.tile,(fire.y+.5)*fire.tile);
     }else fireLight?.setVisible(false);
+  };
+  /* ---- Relief with light (normal maps) --------------------------------------------
+     Generic on purpose: the game says which art wears which normal map and how strong; the stage
+     keeps Phaser lights for the lamps of the night (fires, lanterns, the held one), puts the
+     intensity-flattened map on the texture of that art once, and lights only the sprites close to
+     a lamp, up to a ceiling — the cost stays with what is actually lit on screen. */
+  let relief:ReliefLook|undefined,reliefLights:Phaser.GameObjects.Light[]=[],reliefKey='',reliefTick=0,reliefLit=0;
+  const dressed=new WeakMap<Phaser.Textures.Texture,{normal:unknown;strength:number}>();
+  const reliefMaterial=(art?:string)=>art&&relief?relief.materials.get(art):undefined;
+  const dressRelief=(thing:Thing)=>{
+    const material=reliefMaterial(thing.art);thing.relief=false;
+    if(!material||!relief||!scene)return;
+    const strength=Math.max(0,Math.min(3,material.intensity*relief.scale));
+    const normal=reliefNormal(material.normal,strength);
+    const texture=scene.textures.get(thing.texture),done=dressed.get(texture);
+    if(done&&done.normal===normal&&done.strength===strength){thing.relief=true;return;}
+    try{attachNormal(scene,thing.texture,normal);dressed.set(texture,{normal,strength});thing.relief=true;}catch{/* size mismatch: no relief */}
+  };
+  /** The lamps of the night as real lights: colour, radius and strength, capped to what the card takes. */
+  const syncReliefLights=(light?:Light)=>{
+    if(!scene||!relief||!light||game.renderer.type!==Phaser.WEBGL){reliefLights.forEach(l=>l.setVisible(false));reliefKey='';return;}
+    const key=light.sign+':'+relief.radius;
+    if(key===reliefKey)return;
+    reliefKey=key;
+    scene.lights.enable();
+    // Ambient keeps the sprite's own colour and only the lamps shape the relief; the night layer
+    // (light-fx) still multiplies the pool of light over it, so the two do not fight for darkness.
+    const base=[1,3,5].map(i=>parseInt(light.ambient.slice(i,i+2),16));
+    scene.lights.setAmbientColor((base.map(v=>Math.round(v*.5+120)) as [number,number,number]).reduce((hex,v)=>(hex<<8)|v,0));
+    const lamps=[...light.lamps].filter(l=>(l.strength??1)>.05).sort((a,b)=>(b.strength??1)-(a.strength??1)).slice(0,6);
+    for(let i=0;i<6;i++){
+      let lamp=reliefLights[i];
+      if(!lamp){lamp=scene.lights.addLight(0,0,1,0xffffff,1);reliefLights.push(lamp);}
+      const l=lamps[i];
+      if(!l){lamp.setVisible(false);continue;}
+      const rgb=parseInt(l.color.slice(1,7),16);
+      lamp.setVisible(true).setColor(rgb).setIntensity(Math.max(0,Math.min(2,l.strength??1)))
+        .setRadius(l.radius*light.tile*relief.radius).setPosition((l.x+.5)*light.tile,(l.y+.5)*light.tile);
+    }
+  };
+  /** Lights the relief sprites within reach of a lamp; the rest stay on the plain tinted pipeline. */
+  const lightRelief=(force=false)=>{
+    if(!scene||!relief)return;
+    const now=performance.now();
+    if(!force&&now-reliefTick<140)return;
+    reliefTick=now;
+    const lamps=reliefLights.filter(l=>l.visible);
+    let lit=0;
+    for(const thing of things.values()){
+      const reach=thing.relief&&lamps.length>0&&lit<relief.max;
+      let on=false;
+      if(reach){
+        const img=thing.image;
+        on=lamps.some(l=>Math.hypot(img.x-l.x,img.y-l.y)<=l.radius);
+        if(on)lit++;
+      }
+      if(on!==!!thing.reliefLit||force){
+        thing.reliefLit=on;
+        if(thing.image.setLighting(!!on)===undefined){/* Canvas/sem WebGL: ignora */}else{shade(thing);veil(thing);}
+      }
+    }
+    reliefLit=lit;
   };
   const fit=(p:Picture)=>p.image.setPosition(p.area.x*tile,p.area.y*tile).setDisplaySize(p.area.w*tile,p.area.h*tile).setVisible(p.visible);
   /* CaptureFrame photos. One reusable capture object, shown for a single render at a depth
@@ -481,6 +554,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
         if(told.depth!==thing.depth){image.setDepth(thing.depth);told.depth=thing.depth;touched=true;}
         if(touched)perf.spritesTouched++;
         thing.alpha=item.alpha??1;thing.dusk=item.dusk;thing.flash=item.flash;thing.warmth=item.warmth;
+        thing.art=item.art;dressRelief(thing);
         // The bands under the fog are covered by it; tiles over everything stand where they are.
         thing.foot=item.band==='standing'||item.band==='over'||item.band==='hanging'?[item.x+item.w/2,item.depth>0?item.depth-1:item.y+item.h/2]:undefined;
         veil(thing);
@@ -532,6 +606,18 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       burning?.freeze(value);dark?.freeze(value);mist?.freeze(value);glows?.freeze(value);
       for(const t of things.values())if(value)t.image.anims.pause();else t.image.anims.resume();
     },
+    relief(look){
+      relief=look;reliefKey='';
+      if(!look){
+        for(const t of things.values())if(t.reliefLit){t.reliefLit=false;t.image.setLighting(false);shade(t);}
+        for(const l of reliefLights)l.setVisible(false);
+        reliefLit=0;
+        if(scene&&game.renderer.type===Phaser.WEBGL)scene.lights.disable();
+        return;
+      }
+      for(const t of things.values())dressRelief(t);
+      lightRelief(true);
+    },
     night(light){
       const next=light?duskSilhouette(light.ambient):0;
       if(Math.abs(next-dusk)>.02){dusk=next;for(const t of things.values())shade(t);}
@@ -541,6 +627,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       const day=light&&[1,3,5].every(i=>parseInt(light.ambient.slice(i,i+2),16)>110);
       const clear=(x:number,y:number)=>mist!.cover(x,y)<.5;
       dark.show(light&&day&&mist?{...light,sign:light.sign+':'+mist.turn,lamps:light.lamps.filter(l=>clear((l.x+.5)*light.tile,(l.y+.5)*light.tile)),warm:light.warm.filter(l=>clear(l.x,l.y))}:light);
+      syncReliefLights(light);lightRelief();
     },
     fog(look){
       if(!scene||(!mist&&!look))return;
@@ -582,7 +669,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
         return plan?takePhoto(plan,false):Promise.resolve(undefined);
       });
     },
-    stats(){return {textures:scene?Object.keys(scene.textures.list).length:0,things:things.size,sheets:sheets.size};},
-    destroy(){scene=undefined;captureObject=undefined;capturing=false;glows=undefined;bloom=gradient=heatFx=undefined;gradeKind='';normalLit='';fireLight=undefined;normalDone.clear();lastFires=[];highlighted='[]';highlights=[];burning=undefined;dark=undefined;mist=undefined;clouds=undefined;cloudLook=0;cloudMap=0;cloudDriftX=0;cloudDriftY=0;rim={side:0,strength:0};pens.clear();pictures.clear();things.clear();sheets.clear();signs.clear();game.destroy(true);host.remove();}
+    stats(){return {textures:scene?Object.keys(scene.textures.list).length:0,things:things.size,sheets:sheets.size,relief:reliefLit};},
+    destroy(){scene=undefined;captureObject=undefined;capturing=false;glows=undefined;bloom=gradient=heatFx=undefined;gradeKind='';normalLit='';fireLight=undefined;normalDone.clear();lastFires=[];highlighted='[]';highlights=[];burning=undefined;dark=undefined;mist=undefined;clouds=undefined;cloudLook=0;cloudMap=0;cloudDriftX=0;cloudDriftY=0;rim={side:0,strength:0};relief=undefined;reliefLights=[];reliefKey='';reliefLit=0;pens.clear();pictures.clear();things.clear();sheets.clear();signs.clear();game.destroy(true);host.remove();}
   };
 }

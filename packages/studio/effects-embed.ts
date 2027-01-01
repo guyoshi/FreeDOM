@@ -275,6 +275,7 @@ function visualLab(app:App,doc:Doc,map:ReturnType<typeof scene>,view:Preview,com
  const particles=range(full.particles,0,100,5,'%',(p,v)=>{p.particles=v;});
  const water=range(full.water,0,100,5,'%',(p,v)=>{p.water=v;});
  const wet=range(full.wet,0,100,5,'%',(p,v)=>{p.wet=v;});
+ const relief=range(full.relief,0,200,10,'%',(p,v)=>{p.relief=v;});
  const windStrength=range(full.wind.strength,0,200,10,'%',(p,v)=>{p.wind={...p.wind,strength:v};});
  const windDirection=range(full.wind.direction,0,359,1,'°',(p,v)=>{p.wind={...p.wind,direction:v};});
  const windGusts=range(full.wind.gusts,0,200,10,'%',(p,v)=>{p.wind={...p.wind,gusts:v};});
@@ -349,7 +350,8 @@ function visualLab(app:App,doc:Doc,map:ReturnType<typeof scene>,view:Preview,com
     field('Vento — força',windStrength),field('Vento — direção',windDirection),field('Vento — rajadas',windGusts),
     field('Setas do vento na prévia',windShow),
     field('Lua',moonSel),field('Qualidade',qualitySel),field('Normal maps',normalsSel),
-    h('p',{className:'muted'},'Normal maps usam os materiais da biblioteca carregados em Tela → Avançado.'))));
+    field('Força do relevo',relief),
+    h('p',{className:'muted'},'Normal maps usam os materiais da biblioteca carregados em Tela → Avançado. A força do relevo vale no jogo para os normal maps do projeto (settings.relief): 100% é a arte como foi gerada, 0% achata tudo.'))));
  const caps={webgl:view.webgl?view.webgl():false,ground:!!project.settings?.ground};
  const notes=visualWarnings(visualDraft,caps);
  const right=h('aside',{className:'fx-col'},h('h2',{},'Avisos'),

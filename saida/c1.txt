@@ -1,0 +1,28 @@
+6c3b510 Update rotinas.test.ts
+ tests/agent/rotinas.test.ts | 67 ++++++++++++++++++++-------------------------
+ 1 file changed, 29 insertions(+), 38 deletions(-)
+ assets/arvores/carvalho-normal.png             | Bin 3491 -> 0 bytes
+ assets/materiais/cristal-aurora-normal.png     | Bin 1649 -> 0 bytes
+ assets/natureza/rocha-musgosa-cinza-normal.png | Bin 4187 -> 0 bytes
+ docs/normal-art-piloto.png                     | Bin 314034 -> 411756 bytes
+ ferramentas/normal-art/gerar.py                |  71 ++++++++++++++++++++++---
+ ferramentas/normal-art/receitas.py             |  50 +++++++++++++----
+ ferramentas/normal-art/relevo.py               |   2 +-
+ island-demo.freedom.json                       |   2 +-
+ media/art/casas/mesa_jantar-normal.png         | Bin 1127 -> 0 bytes
+ media/art/casas/telhado_telha-normal.png       | Bin 4060 -> 0 bytes
+ tests/agent/LEIA.md                            |   1 +
+ tests/agent/rotinas.test.ts                    |  35 ++++++------
+ 12 files changed, 127 insertions(+), 34 deletions(-)
+diff --git a/tests/agent/LEIA.md b/tests/agent/LEIA.md
+index e645d65..1ff63b8 100644
+--- a/tests/agent/LEIA.md
++++ b/tests/agent/LEIA.md
+@@ -12,6 +12,7 @@ A partir da pasta do FreeDOM (`C:\sites\FreeDOM`):
+ node --test Projects/island-demo/tests/agent/novo-jogo.test.ts
+ node --test Projects/island-demo/tests/agent/simulacao-longa.test.ts
+ node --test Projects/island-demo/tests/agent/save-carregar.test.ts
++node --test Projects/island-demo/tests/agent/rotinas.test.ts
+ ```
+ 
+ Cada cenário abre a **própria sessão** (Chromium do zero, em memória — nenhum save real do

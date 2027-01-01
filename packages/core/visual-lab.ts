@@ -37,6 +37,8 @@ export const visualProfileSchema=z.strictObject({
   wet:z.number().min(0).max(100).optional(),
   /** Normal maps: referência (na prévia use um material da biblioteca). */
   normals:z.boolean().optional(),
+  /** Força do relevo (normal maps do projeto): 100 é como a arte foi gerada, 0 achata tudo. */
+  relief:percent.optional(),
   /** Vento: força e rajadas em 100 = normal; direção em graus (0 leste, 90 sul). */
   wind:z.strictObject({strength:percent.optional(),direction:z.number().min(0).max(359).optional(),gusts:percent.optional()}).optional()
 });
@@ -45,11 +47,11 @@ export type VisualProfile=z.infer<typeof visualProfileSchema>;
 export const visualSettingsSchema=z.strictObject({presets:z.record(presetName,visualProfileSchema).optional(),active:presetName.optional()});
 export type VisualSettings=z.infer<typeof visualSettingsSchema>;
 export type VisualFull={hour:number;weather:'clear'|'cloudy'|'rain'|'storm';moon:'none'|'full';quality:'leve'|'media'|'alta';
-  ambient:number;shadows:number;rim:number;bloom:number;particles:number;water:number;wet:number;normals:boolean;
+  ambient:number;shadows:number;rim:number;bloom:number;particles:number;water:number;wet:number;normals:boolean;relief:number;
   wind:{strength:number;direction:number;gusts:number}};
 /** "Como está": o perfil vazio (100 em tudo que é do jogo; cena de manhã limpa). */
 export const VISUAL_DEFAULTS:VisualFull={hour:9,weather:'clear',moon:'none',quality:'media',
-  ambient:100,shadows:100,rim:100,bloom:100,particles:100,water:0,wet:0,normals:false,
+  ambient:100,shadows:100,rim:100,bloom:100,particles:100,water:0,wet:0,normals:false,relief:100,
   wind:{strength:100,direction:90,gusts:100}};
 /** O perfil completo: valida o que veio e completa o que falta com os padrões. */
 export function visualProfileOf(raw:VisualProfile|undefined):VisualFull{
@@ -57,6 +59,7 @@ export function visualProfileOf(raw:VisualProfile|undefined):VisualFull{
   return {hour:own.hour??d.hour,weather:own.weather??d.weather,moon:own.moon??d.moon,quality:own.quality??d.quality,
     ambient:own.ambient??d.ambient,shadows:own.shadows??d.shadows,rim:own.rim??d.rim,bloom:own.bloom??d.bloom,
     particles:own.particles??d.particles,water:own.water??d.water,wet:own.wet??d.wet,normals:own.normals??d.normals,
+    relief:own.relief??d.relief,
     wind:{strength:w.strength??d.wind.strength,direction:w.direction??d.wind.direction,gusts:w.gusts??d.wind.gusts}};
 }
 /** As configurações visuais do projeto, validadas; vazio quando o projeto não optou. */
@@ -101,6 +104,10 @@ export function visualPreviewSteps(raw:VisualProfile|undefined,sun?:{dawn?:numbe
 export function visualWetFloor(raw:VisualProfile|undefined):number{
   return clamp(visualProfileOf(raw).wet/100,0,1);
 }
+/** A força do relevo que o perfil pede (0 a 2; 1 é a arte como foi gerada). Vale no jogo e no laboratório. */
+export function visualRelief(raw:VisualProfile|undefined):number{
+  return clamp(visualProfileOf(raw).relief/100,0,2);
+}
 /** O que a prévia precisa saber do computador e do projeto para avisar direito. */
 export type VisualCaps={webgl:boolean;ground:boolean};
 /** Avisos do perfil, em palavras simples (o que a prévia não mostra, o que exige WebGL ou dado). */
@@ -115,6 +122,7 @@ export function visualWarnings(raw:VisualProfile|undefined,caps:VisualCaps):Visu
   if(p.wet>0&&!caps.ground)out.push({code:'no-ground',text:'O chão úmido precisa do chão vivo do projeto (settings.ground) para aparecer.'});
   if(p.moon==='full')out.push({code:'moon',text:'Lua cheia é do calendário do jogo; fica salva como referência.'});
   if(p.normals)out.push({code:'normals',text:'Normal maps: escolha um material da biblioteca em Avançado para ver o relevo na prévia.'});
+  if(p.relief!==100)out.push({code:'relief',text:'Força do relevo: vale no jogo para os normal maps do projeto (settings.relief); na prévia o relevo é o do material da biblioteca.'});
   if(p.weather==='cloudy')out.push({code:'cloudy',text:'Nublado não muda o céu da prévia; no jogo a luz fica mais baixa e as nuvens correm.'});
   if(p.particles!==100&&p.weather!=='rain'&&p.weather!=='storm')out.push({code:'particles',text:'Partículas: a prévia só mostra na chuva; no jogo valem folhas, pólen e bichos.'});
   return out;

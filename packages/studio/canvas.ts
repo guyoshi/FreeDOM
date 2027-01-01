@@ -168,7 +168,7 @@ function refill(target:WorldItem,item:Omit<WorldItem,'band'|'depth'>,band:Band,d
   target.x=item.x;target.y=item.y;target.w=item.w;target.h=item.h;target.picture=item.picture;
   target.crop=item.crop;target.version=item.version;target.keep=item.keep;target.sampling=item.sampling;
   target.alpha=item.alpha;target.play=item.play;target.flip=item.flip;target.flash=item.flash;
-  target.warmth=item.warmth;target.dusk=item.dusk;target.canopy=item.canopy;target.overFog=item.overFog;
+  target.art=item.art;target.warmth=item.warmth;target.dusk=item.dusk;target.canopy=item.canopy;target.overFog=item.overFog;
   target.angle=item.angle;target.pivot=item.pivot;
 }
 export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,options:DrawOptions={}):HTMLCanvasElement{
@@ -318,6 +318,9 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
          half carries the canopy flag that lifts it over the fog. Same pivot, so the wind
          bends both halves as one tree. */
       const split=tree&&options.fogFronts?fogCanopySplit(options.fogFronts,p.x,p.y+(p.dy??0),top):undefined;
+      // Which art this is, for the relief (normal maps): the sheet itself or one frame of it.
+      const wholeArt=def.x===0&&def.y===0&&def.w===(image.columns??1)&&def.h===(image.rows??1);
+      const art=wholeArt?image.id:image.id+'#'+def.x+','+def.y+','+def.w+','+def.h;
       const emit=(suffix:string,picture:HTMLImageElement,crop:readonly [number,number,number,number],alpha:number,depthOff:number,extra:Partial<WorldItem>={})=>{
         if(split===undefined){list(band,depth+depthOff,{key:key+suffix,x:left*t,y:top*t+bob,w:dw*t,h:dh*t,picture,crop:[...crop],alpha,...extra,...turned});return;}
         const frac=(split-top)/dh,sy=Math.max(1,Math.min(crop[3]-1,Math.round(crop[3]*frac))),uh=dh*t*frac;
@@ -334,7 +337,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
           list(band,depth+depthOff+.0004,{key:key+suffix+':nevoa'+k,x:left*t,y:top*t+bob+dh*t*(from/crop[3]),w:dw*t,h:dh*t*((to-from)/crop[3]),picture,crop:[crop[0],crop[1]+from,crop[2],to-from],alpha:alpha*mistSteps[k],...extra,canopy:true,overFog:true,...turned});
         }
       };
-      emit('',img,[(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts],nightImg?alpha*(1-lit):alpha,0,{...canopy?{canopy,dusk:'canopy' as const}:band==='standing'?{dusk:'body' as const}:{},...warm>0?{warmth:warm}:{}});
+      emit('',img,[(def.x+frame*def.w)*ts,def.y*ts,def.w*ts,def.h*ts],nightImg?alpha*(1-lit):alpha,0,{art,...canopy?{canopy,dusk:'canopy' as const}:band==='standing'?{dusk:'body' as const}:{},...warm>0?{warmth:warm}:{}});
       if(nightDef&&nightImg&&lit>.01)emit(':night',nightImg,[(nightDef.x+propFrame(nightDef,now)*nightDef.w)*ts,nightDef.y*ts,nightDef.w*ts,nightDef.h*ts],alpha*lit,.0005);
       if(sunk!==undefined&&!options.far){const hgt=dh*t*sunk;list(band,depth+.002,{key:key+':water',x:left*t,y:(top+dh)*t-hgt,w:dw*t,h:hgt,picture:waterlineArt(),alpha});}
       (options.fruits?.[p.id]??[]).forEach((f,i)=>{const sprite=packImage(f.image);if(!sprite)return;const size=f.size*t,k=size/Math.max(sprite.width,sprite.height);

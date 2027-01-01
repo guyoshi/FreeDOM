@@ -1,0 +1,46 @@
+tests\agent\agente.ts:export const ENGINE=resolve(import.meta.dirname,'../../../..');
+tests\agent\agente.ts:export const GAME='Projects/island-demo/island-demo.freedom.json';
+tests\agent\agente.ts:const dorme=(ms:number)=>Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,ms);
+tests\agent\agente.ts:  const r=spawnSync(process.execPath,['tools/freedom.ts',...args,'--json'],{cwd:ENGINE,encoding:'utf8',maxBuffer:16*1024*1024});
+tests\agent\agente.ts:  const texto=(r.stdout??'').trim();
+tests\agent\agente.ts:  const r=freedom(['agent','start','--project',GAME,'--deterministic','--seed',String(seed),...extra]);
+tests\agent\agente.ts:  const session=(r.data.session??{}) as {id?:string};
+tests\agent\agente.ts:  const a=freedom(['agent','click','--text','Novo jogo','--id',id]);
+tests\agent\agente.ts:  const b=freedom(['agent','wait','--for','text:Começar','--timeout','30000','--id',id]);
+tests\agent\agente.ts:  const c=freedom(['agent','click','--text','Começar','--id',id]);
+tests\agent\agente.ts:  const d=freedom(['agent','wait','--for','playing','--timeout','90000','--id',id]);
+tests\agent\agente.ts:  const existe=freedom(['agent','wait','--for','text:Pular','--timeout','6000','--id',id]);
+tests\agent\agente.ts:  const ui=secao(id,'ui');
+tests\agent\agente.ts:  const botao=(ui.buttons as {text:string;x:number;y:number}[]).find(b=>b.text==='Pular');
+tests\agent\agente.ts:  const c=freedom(['agent','click','--at',`${botao.x},${botao.y}`,'--id',id]);
+tests\agent\agente.ts:  const saiu=freedom(['agent','wait','--for','notext:Pular','--timeout','20000','--id',id]);
+tests\agent\agente.ts:  const r=freedom(['agent','key',key,'--id',id]);
+tests\agent\agente.ts:  const r=freedom(['agent','wait','--for',cond,'--timeout',String(timeoutMs),'--id',id]);
+tests\agent\agente.ts:  const achado=botao(id,nome);
+tests\agent\agente.ts:  const r=freedom(['agent','click','--at',`${alvo.x},${alvo.y}`,'--id',id]);
+tests\agent\agente.ts:export function clicarNoMapa(id:string,x:number,y:number){
+tests\agent\agente.ts:  const r=freedom(['agent','click','--world',`${x},${y}`,'--id',id]);
+tests\agent\agente.ts:export function esperarBotao(id:string,nome:string,timeoutMs=30000):Botao{
+tests\agent\agente.ts:  const fim=Date.now()+timeoutMs;
+tests\agent\agente.ts:    const b=botao(id,nome);
+tests\agent\agente.ts:export function abrirMoradores(id:string,intentos=6){
+tests\agent\agente.ts:    const barra=botao(id,'Moradores (N)');
+tests\agent\agente.ts:    const fim=Date.now()+2500;
+tests\agent\agente.ts:  const fim=Date.now()+timeoutMs;
+tests\agent\agente.ts:    const r=freedom(['agent','wait','--for','text:Pausa','--timeout','2500','--id',id]);
+tests\agent\agente.ts:  const r=freedom(['agent','inspect','--section',nome,'--id',id]);
+tests\agent\agente.ts:  const ins=(r.data.inspection??{}) as {sections?:{id:string;data:Record<string,unknown>}[]};
+tests\agent\agente.ts:  const s=(ins.sections??[]).find(x=>x.id===nome);
+FINDSTR: Cannot open dorme
+ *  cumprida (o morador anda até o lugar) e a segunda esperar a ferramenta que falta.
+test('rotinas: ordem pelo caminho do jogador, fila de duas tarefas e a falta de ferramenta',()=>{
+       ordem; a que oferecer "Preparar solo" fica guardada para o passo 4. "Ir até aqui" já manda
+    noChao(jogador(secao(id,'world')),['Ir até aqui','Minerar'],achados,vistos);
+    const ir=achados['Ir até aqui'],minerar=achados['Minerar'];
+    const pedra=botoes(id).find(b=>(b.text||b.label||'').startsWith('Minerar'));
+    esperarBotao(id,'Cancelar: Minerar',15000);/* as duas ordens estão na fila */
+       para na segunda esperando a ferramenta — a tarefa continua na fila, em vez de sumir. */
+    assert.ok(botao(id,'Cancelar: Minerar'),'a segunda ordem (minerar) continua na fila esperando a picareta');
+    assert.equal(freedom(['agent','step','80','--id',id]).exit,0,'80 turnos esperando a ferramenta');
+    assert.match(String(jogador(parada).doing??''),/ferramenta/i,
+      'sem picareta, o morador espera a ferramenta. Tela: '+botoes(id).map(b=>b.text||b.label).join(' · ')+

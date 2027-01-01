@@ -1,0 +1,6 @@
+648419d Moveis da Loja por raridade: rarity e always nos 199 moveis (do liberacao.csv), rodizio na aba Casa com teste; LIBERACAO e P028 atualizados [Grok]
+e21edbd normal-art: nao deixar __pycache__ na pasta do jogo e --only nao sobrescrever a folha de revisao do projeto [Grok]
+e7c5a3e Normal maps do lote piloto: rocha musgosa, cristal da aurora, carvalho, telhado de telha e mesa de jantar. Altura escrita a mao por receita em ferramentas/normal-art (so Pillow), PNG ao lado de cada difusa na mesma dimensao e a folha de revisao docs/normal-art-piloto.png com difusa, normal, altura e luz em cinco direcoes; ASSETS.md e REPASSE_VISUAL anotados. Falta o olho do criador e ligar no jogo [Grok]
+6c3b510 Update rotinas.test.ts
+dab571b Testes da ilha que contavam com tudo liberado ligado por padrao passam a ligar o modo teste de proposito: o jogo normal agora comeca com os marcos valendo [Grok]
+8a3cd44 Tudo liberado fora da partida normal: a ilha comeca com os marcos valendo (chave so no Modo DEV); testes de marcos e prateleira ligam o modo teste de proposito; LIBERACAO e P003 atualizados [Grok]

@@ -13,6 +13,8 @@ export type WorldItem={key:string;band:Band;
   /** Order inside the band: the y of the feet. */ depth:number;
   x:number;y:number;w:number;h:number;
   picture:HTMLImageElement|HTMLCanvasElement;
+  /** Art id for the relief: the sheet id, or `sheet#x,y,w,h` when it is one frame of a sheet. */
+  art?:string;
   /** Piece of a sheet, in its pixels; the whole picture without it. */ crop?:readonly [number,number,number,number];
   /** A canvas is uploaded again only when this changes. */ version?:string|number;
   /** A canvas that comes back (a piece of ground, a water frame): its texture stays while the canvas does. */ keep?:boolean;

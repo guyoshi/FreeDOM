@@ -1,0 +1,6 @@
+816cf6e Moveis da Loja (aba Casa) com rodizio por raridade: comum todo dia, medio alguns dias, raro um dia por semana, lendario fora do rodizio (always vende sempre apos o marco); catalogo do dia no jogo e trava na compra; modo DEV mostra tudo [Grok]
+3c5b88c HUD inferior com icones SVG proprios sem cor (mochila, mapa dobrado, livro da Colecao, casa em obra, toldo da Loja), nome legivel acima ao passar o mouse, Marcos abaixo do relogio onde o DEV ficava com o DEV descendo, e moeda e conchas em SVG de traco sem cor no padrao dos botoes [Oráculo]
+143957b Tudo liberado sai da tela de Marcos do jogador: a partida normal respeita os marcos; a chave fica so no painel do Modo DEV (que ja a tinha) [Grok]
+af8c527 Tela a 200%: decisao final do criador registrada em docs/PERFORMANCE.md (fica como esta - teto de 1,5x mantido, sem Rapido automatico em tela de 200%; assunto fechado) [Grok]
+0df17c2 Agente: clique por coordenada do mundo parte da caixa do mapa (a ilha nao joga mais o ponto para fora da janela); clique por nome acha botao so de icone via aria-label/title; docs/AGENT.md registra os dois achados e testes cobrem os dois [Grok]
+8450fa2 Teste de preferencias acompanha o teto de 1,5x do desenho decidido e publicado pelo Grok no merge anterior [Oráculo]
