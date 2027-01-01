@@ -103,18 +103,19 @@ export function piece(name:string,color?:string):HTMLCanvasElement{
   if(detail){g.globalCompositeOperation='source-over';g.drawImage(detail,0,0,out.width,out.height);}
   painted.set(key,out);return out;
 }
-/** One piece of a house, placed: its picture and box in map pixels. */
-export type Bit={art:HTMLCanvasElement;x:number;y:number;w:number;h:number;/** The roof piece catches the low sun's warm rim (dusk 'roof'). */dusk?:'roof'};
+/** One piece of a house, placed: its picture and box in map pixels. `name` is the art id the piece
+ *  came from (the same name the normal-map table uses: `telhado_telha`, `parede_pedra`…). */
+export type Bit={art:HTMLCanvasElement;name?:string;x:number;y:number;w:number;h:number;/** The roof piece catches the low sun's warm rim (dusk 'roof'). */dusk?:'roof'};
 /** Puts a piece with its bottom centred on the cell area, at `t` pixels per cell. */
-function place(art:HTMLCanvasElement,x:number,y:number,w:number,h:number,t:number,dusk?:'roof'):Bit{
-  const wide=art.width*t/CELL,tall=art.height*t/CELL;return {art,x:(x+w/2)*t-wide/2,y:(y+h)*t-tall,w:wide,h:tall,...dusk?{dusk}:{}};
+function place(art:HTMLCanvasElement,x:number,y:number,w:number,h:number,t:number,dusk?:'roof',name?:string):Bit{
+  const wide=art.width*t/CELL,tall=art.height*t/CELL;return {art,name,x:(x+w/2)*t-wide/2,y:(y+h)*t-tall,w:wide,h:tall,...dusk?{dusk}:{}};
 }
 const paint=(g:CanvasRenderingContext2D,bits:readonly Bit[])=>{for(const b of bits)g.drawImage(b.art,b.x,b.y,b.w,b.h);};
 /** Where each facade extra sits inside the 192x192 wall/roof art, in that art's pixels. */
 const EXTRA_AT:Record<string,[number,number,number,number]>={chamine:[122,2,48,72],toldo:[60,84,72,40],varandinha:[0,144,192,48],lampiao_parede:[122,78,40,40],guirlanda:[76,112,40,40]};
 /** A house on the map or in its screen, split so characters can walk around it. `x`,`y` in cells. */
 export function houseParts(house:House,x:number,y:number,t:number,door=0){
-  const floor=()=>Array.from({length:HOUSE_GROUND.h-HOUSE_BODY.y-HOUSE_BODY.h},(_,i)=>place(piece('chao_'+house.yard),x+DOOR_X,y+HOUSE_BODY.y+HOUSE_BODY.h+i,1,1,t));
+  const floor=()=>Array.from({length:HOUSE_GROUND.h-HOUSE_BODY.y-HOUSE_BODY.h},(_,i)=>place(piece('chao_'+house.yard),x+DOOR_X,y+HOUSE_BODY.y+HOUSE_BODY.h+i,1,1,t,undefined,'chao_'+house.yard));
   /** Facade extras picked, on the same 192x192 box as the wall art; only drawn once their file exists. */
   const extras=()=>{
     const b=HOUSE_BODY,left=x+b.x,k=t/CELL,wall=piece('parede_'+house.wall),w=wall.width*k,h=wall.height*k;
@@ -122,22 +123,22 @@ export function houseParts(house:House,x:number,y:number,t:number,door=0){
     return (house.extras??[]).flatMap(id=>{
       const at=EXTRA_AT[id];if(!at||!file(id))return [];
       const [ax,ay,aw,ah]=at;
-      return [{art:piece(id),x:originX+ax*k,y:originY+ay*k,w:aw*k,h:ah*k}];
+      return [{art:piece(id),name:id,x:originX+ax*k,y:originY+ay*k,w:aw*k,h:ah*k}];
     });
   };
   const body=()=>{
     const b=HOUSE_BODY,left=x+b.x,base=y+b.y+b.h;
     return [
-      place(piece('parede_'+house.wall,house.wallColor),left,y,b.w,b.h,t),
-      place(piece('janela_'+house.window,house.windowColor),left+.325,base-1.5,.85,.85,t),
-      place(piece('janela_'+house.window,house.windowColor),left+2.825,base-1.5,.85,.85,t),
-      place(doorArt(house.door,house.doorColor,door),x+DOOR_X,base-1.5,1,1.5,t),
-      place(piece('telhado_'+house.roof,house.roofColor),left,y,b.w,b.h,t,'roof'),
+      place(piece('parede_'+house.wall,house.wallColor),left,y,b.w,b.h,t,undefined,'parede_'+house.wall),
+      place(piece('janela_'+house.window,house.windowColor),left+.325,base-1.5,.85,.85,t,undefined,'janela_'+house.window),
+      place(piece('janela_'+house.window,house.windowColor),left+2.825,base-1.5,.85,.85,t,undefined,'janela_'+house.window),
+      place(doorArt(house.door,house.doorColor,door),x+DOOR_X,base-1.5,1,1.5,t,undefined,'porta_'+house.door),
+      place(piece('telhado_'+house.roof,house.roofColor),left,y,b.w,b.h,t,'roof','telhado_'+house.roof),
       ...extras()
     ];
   };
   const part=(at:number,bits:()=>Bit[])=>({y:at,bits,draw:(g:CanvasRenderingContext2D)=>paint(g,bits())});
-  const standing=[part((y+HOUSE_BODY.h)*t,body),...house.decor.map(s=>part((y+s.y+1)*t,()=>[place(piece(s.item),x+s.x,y+s.y,1,1,t)]))];
+  const standing=[part((y+HOUSE_BODY.h)*t,body),...house.decor.map(s=>part((y+s.y+1)*t,()=>[place(piece(s.item),x+s.x,y+s.y,1,1,t,undefined,s.item)]))];
   return {floor,ground:(g:CanvasRenderingContext2D)=>paint(g,floor()),standing};
 }
 /** The house screen's pictures. Canvas sizes are cells × 48. */

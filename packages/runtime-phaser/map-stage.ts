@@ -271,6 +271,8 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
   const sky=new SkyScene(),pens=new Map<string,StagePen>();
   let vignette:Phaser.Filters.Vignette|undefined,burning:Fires|undefined,dark:Night|undefined,mist:Fog|undefined;
   let bloom:Phaser.Filters.ParallelFilters|undefined,gradient:Phaser.Filters.GradientMap|undefined,heatFx:Phaser.Filters.Controller|undefined,gradeKind='';
+  /* Full-moon colour: one camera colour filter, awake only while the moon lights the map. */
+  let moonFx:Phaser.Filters.ColorMatrix|undefined,moonSat=0;
   let lastFires:readonly Fire[]=[],normalLit='',fireLight:Phaser.GameObjects.Light|undefined;
   const normalDone=new Set<string>();
   /* GradientMap ramps: shadows take the mood colour, highlights stay warm/bright.
@@ -634,6 +636,13 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     night(light){
       const next=light?duskSilhouette(light.ambient):0;
       if(Math.abs(next-dusk)>.02){dusk=next;for(const t of things.values())shade(t);}
+      /* Lua cheia: um pouco mais de cor no que se vê, na medida em que o luar está aceso. */
+      const sat=light?.saturate??0;
+      if(sat!==moonSat&&scene&&game.renderer.type===Phaser.WEBGL){
+        moonSat=sat;
+        if(sat>0){moonFx??=scene.cameras.main.filters.external.addColorMatrix();moonFx.colorMatrix.saturate(sat);moonFx.active=true;}
+        else if(moonFx)moonFx.active=false;
+      }
       if(!scene||(!dark&&!light))return;
       if(!dark){dark=createNight(scene,{night:bandDepth(7),glow:bandDepth(6)});dark.freeze(still);}
       // Lamps under the fog show through it in the dark, but not by day.
@@ -683,6 +692,6 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       });
     },
     stats(){return {textures:scene?Object.keys(scene.textures.list).length:0,things:things.size,sheets:sheets.size,relief:reliefLit};},
-    destroy(){scene=undefined;captureObject=undefined;capturing=false;glows=undefined;bloom=gradient=heatFx=undefined;gradeKind='';normalLit='';fireLight=undefined;normalDone.clear();lastFires=[];highlighted='[]';highlights=[];burning=undefined;dark=undefined;mist=undefined;clouds=undefined;cloudLook=0;cloudMap=0;cloudDriftX=0;cloudDriftY=0;rim={side:0,strength:0};relief=undefined;reliefLights=[];reliefKey='';reliefLit=0;pens.clear();pictures.clear();things.clear();sheets.clear();signs.clear();game.destroy(true);host.remove();}
+    destroy(){scene=undefined;captureObject=undefined;capturing=false;glows=undefined;bloom=gradient=heatFx=undefined;gradeKind='';moonFx=undefined;moonSat=0;normalLit='';fireLight=undefined;normalDone.clear();lastFires=[];highlighted='[]';highlights=[];burning=undefined;dark=undefined;mist=undefined;clouds=undefined;cloudLook=0;cloudMap=0;cloudDriftX=0;cloudDriftY=0;rim={side:0,strength:0};relief=undefined;reliefLights=[];reliefKey='';reliefLit=0;pens.clear();pictures.clear();things.clear();sheets.clear();signs.clear();game.destroy(true);host.remove();}
   };
 }

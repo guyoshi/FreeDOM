@@ -43,6 +43,7 @@ export type Light={sign:string;tile:number;area:{x:number;y:number;w:number;h:nu
   lamps:{x:number;y:number;radius:number;color:string;/** Fade across dusk/dawn and the rare blink, 0..1. */strength?:number}[];
   warm:{x:number;y:number;r:number;color:string;alpha:number;/** A flame: its light on the ground trembles. */ flicker?:boolean}[];
   /** Additive sheen over the scene: blue on a moonlit night, red at the sunset peak. */ moon?:number;
+  /** Full moon: how much more colour the scene takes, 0..0.2 (Gui, 01/01/2027). */ saturate?:number;
 };
 export type WorldDraw={
   /** Filled by the drawing: false when the map has something only the 2D picture can show. */ active:boolean;

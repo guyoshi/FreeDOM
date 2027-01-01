@@ -124,7 +124,9 @@ com leitura.
 - `world` — mapa atual, quem é o jogador, dia/hora do jogo e cada pessoa: `id`, nome, `x`, `y` e
   o que está fazendo (`activityOf`).
 - `ui` — tela de título presente, botões com retângulo e `disabled` (inclui `[data-testid]`),
-  diálogos abertos (`dialog[open]`), janelas do jogo (`.gh`, ex.: Configurações, Pausa), recado
+  a **classe** do botão (`cls`: a janela de construir tem dois "Construir" — o da barra e o do
+  projeto —, e é a classe que diz qual é qual; o clique continua por posição), diálogos abertos
+  (`dialog[open]`), janelas do jogo (`.gh`, ex.: Configurações, Pausa), recado
   do topo (`#message`), o aviso do topo que está na tela agora (`notice`, título e detalhe) e um
   trecho do texto da tela.
 - `runLog` — resumo e entradas do log da partida.

@@ -42,6 +42,15 @@ test('ui: botão só de ícone entra na lista pelo nome acessível (label)',()=>
   assert.ok(view.includes('filter(b=>b.text||b.testid||b.label)'),'botão sem texto entra pelo label');
 });
 
+test('ui: o botão traz a classe (cls), que separa dois "Construir" na mesma tela',()=>{
+  /* A janela de construir tem o "Construir" da barra e o do projeto; a casa e o menu têm "Sair"
+     cada um. O texto e o nome acessível são iguais: sem a classe, quem lê a tela não sabe qual
+     é qual (achado no cenário de construção da ilha, fase 5). */
+  const view=readFileSync('packages/studio/sim-view.ts','utf8');
+  assert.ok(view.includes('const cls=(b.className'),'a seção ui lê a classe do botão');
+  assert.ok(view.includes('testid:b.dataset.testid??null,cls,'),'a classe sai na lista de botões');
+});
+
 test('ponto do mapa: o pixel sai da caixa do mapa, não do centro da tela',()=>{
   /* Numa ilha o .world é do tamanho do mapa inteiro: converter pelo centro da caixa jogava o
      clique para fora da janela (achado na fase 5). O pixel tem de sair da própria caixa. */

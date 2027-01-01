@@ -2839,7 +2839,11 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
         /* label é o nome do botão para quem lê a tela (aria-label ou title): a barra do jogo é
            feita de ícones sem texto, e sem isto "Construir", "Moradores" e "Loja" não apareceriam. */
         const label=((b.getAttribute('aria-label')??b.getAttribute('title')??'') as string).trim().replace(/\s+/g,' ').slice(0,60);
-        return {testid:b.dataset.testid??null,text:text(b),label,x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),disabled:(b as HTMLButtonElement).disabled===true};
+        /* cls: a classe do botão. A janela de construir tem dois "Construir" (o da barra e o do
+           projeto), a casa tem "Sair" e o menu tem outro "Sair": sem a classe, quem lê a tela não
+           sabe qual é qual. Serve só para escolher o botão certo — o clique continua por posição. */
+        const cls=(b.className||'').toString().trim().replace(/\s+/g,' ').slice(0,60)||null;
+        return {testid:b.dataset.testid??null,cls,text:text(b),label,x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),disabled:(b as HTMLButtonElement).disabled===true};
       }).filter(b=>b.text||b.testid||b.label).slice(0,40);
       const dialogs=Array.from(document.querySelectorAll('dialog[open]')).map(d=>({id:d.id||null,
         speaker:text(d.querySelector('#speaker')),line:text(d.querySelector('#line')),

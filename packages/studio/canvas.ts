@@ -193,9 +193,13 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
      black while the ground only takes the red ambient. The Phaser screen
      does the same with tints (duskTints); here it is a canvas filter on
      each standing sprite, never on ground, shadows, fire or lit art. */
-  const silhouette=options.far?0:duskSilhouette(options.ambient??(options.lights?s.light?.ambient:undefined)??'#ffffff');
-  const spriteShade=(canopy=false)=>{if(!silhouette)return;const shade=duskSpriteShade(silhouette,canopy);
-    g.filter=`brightness(${shade.brightness.toFixed(3)}) saturate(${shade.saturate.toFixed(3)})`;};
+  const ambientAqui=options.ambient??(options.lights?s.light?.ambient:undefined)??'#ffffff';
+  const silhouette=options.far?0:duskSilhouette(ambientAqui);
+  /* Full-moon night: a little more colour on what stands (Gui, 01/01/2027). Only while the moon
+     really lights the map: a dark, non-white ambient; zero on every other night. */
+  const luaCheia=!options.far&&options.fullMoon&&ambientAqui.toLowerCase()!=='#ffffff'&&ambientDarkness(ambientAqui)>.35?.16:0;
+  const spriteShade=(canopy=false)=>{if(!silhouette&&!luaCheia)return;const shade=silhouette?duskSpriteShade(silhouette,canopy):{brightness:1,saturate:1};
+    g.filter=`brightness(${shade.brightness.toFixed(3)}) saturate(${(shade.saturate*(1+luaCheia)).toFixed(3)})`;};
   let layers=0;
   const layer=(refs:string[]|undefined,forceOver:boolean,base=false)=>{const li=layers++;if(!refs)return;
     /* Only the cells the view can show: walking a whole 192x192 layer to paint a
@@ -467,8 +471,9 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
         else{g.save();g.globalAlpha=alpha;g.drawImage(shadowArt(),px-wid/2,py-hgt/2,wid,hgt);g.restore();}
       }
     }
-    /* On the Phaser screen each piece of the house is a sprite of its own. */
-    const sprites=(band:Band,depth:number,id:string,bits:ReturnType<typeof parts.floor>)=>bits.forEach((b,n)=>list(band,depth,{key:id+':'+n,x:b.x,y:b.y,w:b.w,h:b.h,picture:b.art,version:0,keep:true,...band==='standing'?{dusk:b.dusk??'body' as const}:{}}));
+    /* On the Phaser screen each piece of the house is a sprite of its own, and says which art it is
+       (its normal map, when the project has one, hangs on that name). */
+    const sprites=(band:Band,depth:number,id:string,bits:ReturnType<typeof parts.floor>)=>bits.forEach((b,n)=>list(band,depth,{key:id+':'+n,x:b.x,y:b.y,w:b.w,h:b.h,picture:b.art,version:0,keep:true,...b.name?{art:b.name}:{},...band==='standing'?{dusk:b.dusk??'body' as const}:{}}));
     if(listed)sprites('under',100,key+':f',parts.floor());else parts.ground(g);parts.standing.forEach((p,i)=>standing.push({y:p.y,draw(){
     if(!listed){g.save();spriteShade();p.draw(g);g.restore();return;}
     sprites('standing',p.y,key+':'+i,p.bits());
@@ -755,6 +760,9 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
        still has to reflect the sky it sits under. */
     const blue=(parseInt(night.slice(5,7),16)-parseInt(night.slice(1,3),16))/255,moon=Math.min(1,Math.max(0,Math.min(1,blue/.22))*Math.max(0,Math.min(1,(dark-.35)/.3))*(options.fullMoon?1.9:1));
     const ember=duskSilhouette(night),sheen=moon?[Math.round(4*moon*(options.fullMoon?1.6:1)),Math.round(14*moon*(options.fullMoon?1.5:1)),Math.round(52*moon*(options.fullMoon?1.4:1))]:ember>.02?[Math.round(32*ember),Math.round(16*ember),Math.round(8*ember)]:undefined;
+    /* Lua cheia: o mesmo pouco de cor a mais, agora na medida do luar que está aceso (a tela do
+       Phaser recebe isto como um filtro de cor da câmera). */
+    const saturate=options.fullMoon?Math.min(.16,.14*moon):0;
     const warmth=(on=g,blend:GlobalCompositeOperation=split?'source-atop':'lighter')=>{on.globalCompositeOperation=blend;
       // Only adding: painted on top, a flat colour would cover the picture.
       if(blend==='lighter'&&sheen){on.fillStyle=`rgb(${sheen.join(',')})`;on.fillRect(0,0,s.width*t,s.height*t);}
@@ -763,7 +771,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     if(listed&&view){
       const sign=JSON.stringify([night,area,lamps.map(l=>[l.x,l.y,l.radius,l.color,Math.round(l.strength*20)])]);
       const moonlight=sheen?(sheen[0]<<16)|(sheen[1]<<8)|sheen[2]:undefined;
-      world!.light={sign,tile:t,area,ambient:night,moon:moonlight,lamps:lamps.map(l=>({x:l.x,y:l.y,radius:l.radius,color:l.color,strength:l.strength})),
+      world!.light={sign,tile:t,area,ambient:night,moon:moonlight,saturate:Math.round(saturate*100)/100,lamps:lamps.map(l=>({x:l.x,y:l.y,radius:l.radius,color:l.color,strength:l.strength})),
         warm:lamps.filter(l=>(l as {halo?:boolean}).halo!==false).map(l=>{const flicker=!!(l as {fire?:boolean}).fire,tint=(l as {tint?:string}).tint,hue=tint?[1,3,5].map(k=>parseInt(tint.slice(k,k+2),16)):null,rgb=hue?hue.map(v=>Math.round(v*255/Math.max(1,...hue))):[255,150,50];
           return {x:(l.x+.5)*t,y:(l.y+.5)*t,r:l.radius*t*.55,color:'#'+rgb.map(v=>v.toString(16).padStart(2,'0')).join(''),alpha:(tint?.3:.22)*dark*Math.min(1,l.strength),flicker};})};
     }
