@@ -2769,7 +2769,8 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
     heap:(performance as unknown as {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize})});
   /* Session log for AI review (docs/RUN_LOG.md): the same names the old Phaser runtime
      exposed, now on the page that actually runs the game (play.html / TESTAR). */
-  Object.assign(window,{freedomRunLog:()=>game?.runLog().toJSON()??null,
+  Object.assign(window,{freedomProgressionMetrics:()=>game?.progressionMetrics()??null,
+    freedomRunLog:()=>game?.runLog().toJSON()??null,
     freedomRunLogJSONL:()=>game?.runLog().toJSONL()??'',
     freedomDownloadRunLog:()=>{if(game)downloadRunLog(game);},
     freedomRunLogKey:runLogKey(doc.project.id)});
@@ -2826,6 +2827,8 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
       const log=game?.runLog().toJSON() as {summary?:unknown;entries?:unknown[]}|null;
       return log?{summary:log.summary,entries:log.entries??[]}:null;
     },'Log da partida (resumo e entradas)')
+    .register('progressionMetrics',()=>game?.progressionMetrics()??null,
+      'Instrumentação local de progressão para playtest: tempo ativo, marcos, espera de calendário, intervalos e XP por atividade')
     .register('residents',()=>inspectState().residents??[],'Moradores, posição, necessidades, mochila e tarefas')
     .register('inventory',()=>inspectState().inventory??null,'Inventário e armazém da comunidade')
     .register('tasks',()=>inspectState().tasks??{},'Filas de tarefas e bloqueios')

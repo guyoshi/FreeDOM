@@ -117,6 +117,16 @@ estacionado) ou uma recompensa de conquista/descoberta concedendo a
 chave. Virar `state:"available"` sozinho não concede nada — quem concede
 é sempre a origem/recompensa.
 
+## Instrumentação de ritmo (P127)
+
+O ritmo da Jornada é medido localmente para playtest: tempo ativo até cada
+marco, objetivo pronto antes do dia mínimo e espera só do calendário,
+intervalos entre conquistas/descobertas/desbloqueios, tempo sem objetivo
+novo, chegada de moradores e XP por atividade. Consulta compacta em
+`freedomProgressionMetrics()` / seção `progressionMetrics` da inspeção;
+detalhe e limites em `docs/RUN_LOG.md`. Não muda gameplay nem aparece
+para o jogador.
+
 ## Arte autorada dos marcos
 
 Cada marco aceita `image` opcional (caminho relativo à mídia do projeto, SVG/PNG/WebP; por exemplo `art/marks/start.svg`) além de `icon` (emoji de fallback). A Jornada usa a mesma arte na lista, no detalhe e no histórico de descobertas. Se o arquivo falhar, volta ao emoji ou bandeira. Marco secreto não transmite caminho de imagem no core, não carrega arte e mostra interrogação. Nenhum asset específico de jogo vive no motor.

@@ -679,7 +679,7 @@ document.getElementById('save')!.onclick=()=>{try{localStorage.setItem(SAVE,JSON
 document.getElementById('load')!.onclick=()=>{if(!busy())return;try{const raw=localStorage.getItem(SAVE);if(!raw)throw Error('Nenhum save.');const saved=JSON.parse(raw) as GameSave;new Game(doc.project,doc.rules,saved);byId('pause').close();scene.scene.restart({saved});say('Partida carregada.','success');}catch(e){say(e);}};
 document.getElementById('restart')!.onclick=()=>{if(busy()){byId('pause').close();scene.scene.restart({});}};
 
-Object.assign(window,{freedomState:()=>scene.inspect(),freedomRunLog:()=>scene.session.runLog().toJSON(),freedomRunLogJSONL:()=>scene.session.runLog().toJSONL(),freedomDownloadRunLog:()=>downloadRunLog(scene.session),freedomRunLogKey:runLogKey(doc.project.id)});
+Object.assign(window,{freedomState:()=>scene.inspect(),freedomProgressionMetrics:()=>scene.session.progressionMetrics(),freedomRunLog:()=>scene.session.runLog().toJSON(),freedomRunLogJSONL:()=>scene.session.runLog().toJSONL(),freedomDownloadRunLog:()=>downloadRunLog(scene.session),freedomRunLogKey:runLogKey(doc.project.id)});
 // Player volume: stored in this browser and applied on top of the recipe mix.
 const prefs=loadAudioPrefs(localStorage),busNames={master:'Geral',music:'Música',ambience:'Ambiente',sfx:'Efeitos',voice:'Voz'};
 for(const bus of ['master',...buses] as const){

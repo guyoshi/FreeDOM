@@ -352,7 +352,7 @@ undo da última edição fora do projeto. Formatação JSON é normalizada ao ap
 
 Inspeção de sessão ganhou seções somente leitura: `residents`, `inventory`, `tasks`, `relationships`,
 `visitors`, `construction`, `economy`, `progression`, `crops`, `animals`, `climate`, `routines`, além de
-`view`, `world`, `ui`, `runLog`, `teste`. Use `--section` e `--limit`; não peça tudo por hábito.
+`view`, `world`, `ui`, `runLog`, `progressionMetrics`, `teste`. Use `--section` e `--limit`; não peça tudo por hábito.
 
 `doctor` agora também confere TypeScript e sessões mortas, devolve `solution` acionável por falha e o
 navegador pode vir do Playwright, do PATH ou de Chrome/Chromium/Edge/Brave instalados, sem caminho fixo.

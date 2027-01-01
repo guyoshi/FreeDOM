@@ -28,9 +28,47 @@ criador) revisar ritmo, IA dos moradores e jogabilidade sem jogar de novo.
 | `game.*` | world | eventos da simulação (coleta, ordem pronta, nível, receita…) |
 | `player.talk/give/buy/sell/rename` | player | ações do jogador |
 | `player.request.deliver/refuse` | player | pedido entregue/recusado |
+| `milestone.<n>` | player | marco alcançado, com `minDay`, `goalsDoneDay` e `calendarWaitMs` |
+| `achievement.<id>` / `discovery.<id>` | player | conquista/descoberta ganha |
+| `unlock.<chave>` | player | desbloqueio concedido (`building:<id>`…) |
+| `collection.<chave>` | player | primeira vez de item/receita/natureza na Coleção |
+| `resident.arrived` / `resident.joined` | world | visitante chegou de barco / ficou morando |
 
 Cada entrada: `seq, runId, day, hour, clock (HH:MM), tick, actor, who, name,
 kind, label, mapId, x, y, data`.
+
+## Instrumentação de progressão (P127, playtest)
+
+Métricas locais de ritmo, para ajustar marcos com dado em vez de impressão.
+Nada é enviado a lugar nenhum: fica no save (campo opcional `metrics`,
+ausente em save antigo) e na consulta compacta.
+
+- Consultar: `freedomProgressionMetrics()` no console, seção
+  `progressionMetrics` do `freedomInspect`, ou `game.progressionMetrics()`
+  no código (`packages/core/progression-metrics.ts`). É resumo, não o
+  estado inteiro: coleção entra só como contagem e maior intervalo.
+- **Tempo ativo**: tempo de simulação jogado (ticks × 300 ms), acumulado
+  entre sessões. Pausa não conta; velocidade maior acumula mais rápido.
+  Cada acontecimento guarda dia, hora do jogo e tempo ativo do momento.
+- **Por marco**: dia em que os objetivos ficaram prontos, dia alcançado,
+  tempo ativo até alcançar e desde o marco anterior. Objetivo pronto antes
+  do dia mínimo gera `calendarWaitMs`/`calendarWaitDays` (espera só do
+  calendário) e, enquanto espera, `waitingOnCalendar` com a espera até
+  agora. A detecção de objetivo pronto roda no mesmo ritmo da avaliação
+  de marcos: no máximo 20 ticks de atraso quando nada acontece.
+- **Intervalos relevantes**: entre marco alcançado, conquista, descoberta,
+  desbloqueio concedido e morador que ficou — maior intervalo, média,
+  mediana, últimos 10 e `sinceLastMs` (tempo sem objetivo novo até agora).
+  Primeira vez na Coleção é contada à parte, para item comum não esconder
+  um trecho longo sem objetivo de verdade.
+- **Moradores**: chegada de barco (com repetições) e quando ficou, com o
+  tempo ativo entre chegar e ficar. Quem já morava no começo é `initial`.
+- **Experiência por atividade**: XP e contagem por tipo de trabalho, do
+  contador que já existia (`credit` em `progress.ts`), mais nível/XP total.
+- Save antigo sem `metrics` carrega como sempre e a consulta diz
+  `partial: true`: o passado é desconhecido, não zero, e nada é inventado
+  para trás. Campo quebrado também não impede carregar: recomeça parcial.
+  Ação de DEV que pula marco ou aprende tudo não carimba ritmo.
 
 ## Peso
 

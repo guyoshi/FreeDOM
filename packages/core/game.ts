@@ -2,7 +2,8 @@ import {bottleDue,bottleStateSchema,nextLetter,noBottle,type BottleNews,type Bot
 import {perf} from './perf.ts';
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
 import {shelfOffers,weekOf} from './shelf.ts';
-import {advance,available,evaluateProgress,everythingOpen,milestoneStateSchema,newMilestones,onSale,originLabel,unlockAvailable,type Goal,type MilestoneState,type MilestoneUnlock} from './milestones.ts';
+import {advance,available,evaluateProgress,everythingOpen,milestoneGoalsDone,milestoneStateSchema,newMilestones,onSale,originLabel,unlockAvailable,type Goal,type MilestoneState,type MilestoneUnlock} from './milestones.ts';
+import {ProgressionMetrics,type ProgressionMetricsState} from './progression-metrics.ts';
 /** Structural views of the progression core's origin/def shapes, so the game only relies on the fields it presents. */
 type OriginLike={source?:string;ref?:string;id?:string;of?:string;achievement?:string;discovery?:string};
 type ProgressDefLike={id:string;name:string;icon?:string;image?:string;secret?:boolean};
@@ -121,7 +122,7 @@ const PRESENT_EVERY=3;
 export type Conversation={who:string;speaker:string;pick:TalkPick;values:Record<string,string|number|undefined>;text:string;choices:{id:string;text:string}[]};
 /** A tent being packed into its owner's bag, or pitched out of it: the adapter animates it shrinking to (or growing from) the character. */
 export type TentFx={kind:'pack'|'pitch';owner:string;build:string;pack:string;prop:string;at:Point;w:number;h:number};
-export type GameSave={schemaVersion:1;bottle?:BottleState;gatherings?:GatheringsSave;milestones?:MilestoneState;firstSteps?:FirstStepsState;dailyState?:DailyState;pins?:{id:string;mapId:string;x:number;y:number;name?:string}[];progress?:Progress;collection?:CollectionState;tasks?:Tasks;breaks?:Breaks;away?:string[];/** Resident who started here, and whether their starting seed was handed over. */ starter?:string;starterGift?:boolean;visits?:Visits;/** Newcomers of a bought bottle invitation, waiting for the player to pick one. */ invite?:string[];fog?:FogState;houses?:Houses;recycling?:Recycling;waste?:Waste;bonds?:Bonds;friends?:Record<string,Friendship>;scenes?:SceneLog;known?:Record<string,string[]>;names?:Record<string,string>;/** Held-lantern faults already commented on, so one fault gets one line even after a reload. */ heldLampSaid?:string[];/** Coins each resident keeps for personal tastes. */ purses?:Record<string,number>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;farmAnimals?:FarmAnimal[];cleared?:Record<string,number[]>;clearedProps?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;/** Playtest progression instrumentation (P127); optional, absent in old saves. */metrics?:ProgressionMetricsState;bottle?:BottleState;gatherings?:GatheringsSave;milestones?:MilestoneState;firstSteps?:FirstStepsState;dailyState?:DailyState;pins?:{id:string;mapId:string;x:number;y:number;name?:string}[];progress?:Progress;collection?:CollectionState;tasks?:Tasks;breaks?:Breaks;away?:string[];/** Resident who started here, and whether their starting seed was handed over. */ starter?:string;starterGift?:boolean;visits?:Visits;/** Newcomers of a bought bottle invitation, waiting for the player to pick one. */ invite?:string[];fog?:FogState;houses?:Houses;recycling?:Recycling;waste?:Waste;bonds?:Bonds;friends?:Record<string,Friendship>;scenes?:SceneLog;known?:Record<string,string[]>;names?:Record<string,string>;/** Held-lantern faults already commented on, so one fault gets one line even after a reload. */ heldLampSaid?:string[];/** Coins each resident keeps for personal tastes. */ purses?:Record<string,number>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;farmAnimals?:FarmAnimal[];cleared?:Record<string,number[]>;clearedProps?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 /** Scenery that counts as a flower or mushroom. */
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
@@ -164,6 +165,10 @@ export class Game{
   /** What the community has found, for the collection book. */
   private collection:CollectionState={};
   private milestones:MilestoneState=newMilestones();private idleTicks=0;
+  /** Local playtest instrumentation (P127): observes only, never feeds gameplay. */
+  private metrics=new ProgressionMetrics();private sessionStartActiveMs=0;
+  /** False while the constructor seeds the collection: starting stock is not a discovery. */
+  private metricsLive=false;private metricsMuted=0;
   private firstSteps:FirstStepsState=newFirstSteps();
   private marks:{id:string;mapId:string;x:number;y:number;name?:string}[]=[];
   private raised=new Set<string>();
@@ -336,6 +341,11 @@ export class Game{
       if(!saved)for(const [pair,bond] of Object.entries(this.project.daily.bonds??{}))this.bonds[pair]=bond as BondId;
     }
     this.lastHour=this.hour;
+    if(saved?.metrics!==undefined)this.metrics=new ProgressionMetrics(saved.metrics);
+    this.sessionStartActiveMs=this.metrics.activeMs;
+    this.metrics.begin(this.metricsStamp(),saved?[]:this.characters().map(c=>c.id),!!saved&&saved.metrics===undefined);
+    if(!saved&&this.milestoneRules?.list[0])this.metrics.milestoneReached(1,this.milestoneRules.list[0].day??0,this.metricsStamp());
+    this.metricsLive=true;
     this.run.record({day:this.day,hour:this.hour,tick:0,actor:'world',kind:saved?'run.loaded':'run.started',label:this.project.title,mapId:this.mapId,data:{player:this.playerId,residents:this.characters().map(c=>({id:c.id,name:c.name}))}});
     this.logActivities();
     this.orchard.sync(this.allMaps().map(m=>this.changed(m)));this.supplyFruit();if(!saved)this.renew(true);
@@ -515,6 +525,8 @@ export class Game{
     const pick=(n:number,salt:string)=>{for(let i=0;i<n-1;i++)if(happens(this.project.id+':'+salt+':'+this.day+':'+i,Math.floor(100/(n-i))))return i;return n-1;};
     const promised=state.promised&&this.away.includes(state.promised)?state.promised:undefined;delete state.promised;
     state.now={who:promised??this.away[pick(this.away.length,'visita')],spot:spots[pick(spots.length,'praia')].id,day:this.day,...visitAsk(rules,pick(asks,'pedido'))};
+    this.metrics.residentArrived(state.now.who,this.metricsStamp());
+    this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'world',who:state.now.who,kind:'resident.arrived',mapId:this.mapId});
     this.rebuild();
   }
   private welcomes(rules:Visitors){
@@ -541,6 +553,8 @@ export class Game{
     }
     this.changesOf(this.project.scene.id).at[v.who]={x:spot.camp.x,y:spot.camp.y};
     this.away=this.away.filter(id=>id!==v.who);
+    this.metrics.residentJoined(v.who,this.metricsStamp());
+    this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'world',who:v.who,kind:'resident.joined',mapId:this.mapId});
     this.visits={now:undefined,next:this.day+this.project.settings!.visitors!.again,joined:this.visits.joined+1};
     for(const fog of this.project.settings?.fog??[])if(this.visits.joined>=fog.joined&&!this.fogState.revealed?.includes(fog.id)){
       (this.fogState.revealed??=[]).push(fog.id);this.fogPending.push({id:fog.id,guest:v.who});
@@ -2108,6 +2122,16 @@ export class Game{
   }
   /** Structured log of this play session, for AI/gameplay review (docs/RUN_LOG.md). */
   runLog(){return this.run;}
+  private metricsStamp(){return this.metrics.stamp(this.day,this.hour);}
+  /** Compact local playtest metrics (P127, docs/RUN_LOG.md): active time, time to each
+   *  milestone, calendar-only waiting, gaps between relevant discoveries/unlocks, time
+   *  without a new objective, resident arrivals and experience per activity. Read-only. */
+  progressionMetrics(){
+    const names=Object.fromEntries((this.milestoneRules?.list??[]).map((m,i)=>[String(i+1),m.name]));
+    return {...this.metrics.summary(this.metricsStamp(),names),
+      sessionActiveMs:this.metrics.activeMs-this.sessionStartActiveMs,
+      experience:this.experience()??null};
+  }
   recordPlayerAction(kind:string,label?:string,data?:Record<string,unknown>){
     const p=this.position;
     this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'player',who:this.playerId,kind:'player.'+kind,...(label?{label}:{}),mapId:this.mapId,x:p.x,y:p.y,...(data?{data}:{})});
@@ -2119,6 +2143,7 @@ export class Game{
     }
   }
   tick():GameEvent[]{
+    this.metrics.advanceTick(TICK_MS);
     this.orchard.tick();this.orchard.sync([this.map]);this.supplyFruit();
     this.visiting();this.idle();this.focusMs+=TICK_MS;this.syncHold();this.farmTick();
     const before=this.position;this.refreshHeat();const events:GameEvent[]=[...this.sim.tick()];
@@ -3771,7 +3796,8 @@ export class Game{
   }
   private credit(kind:string,what=''){
     const rules=this.project.settings?.progress;if(!rules)return 0;
-    const before=levelOf(rules,this.progress.xp);gain(rules,this.progress,kind,what);
+    const before=levelOf(rules,this.progress.xp),gained=gain(rules,this.progress,kind,what);
+    if(!this.metricsMuted)this.metrics.xpGained(kind,gained,this.metricsStamp());
     const after=levelOf(rules,this.progress.xp);return after>before?after:0;
   }
   /** The first fish of each kind earns the reward the project sets for its rarity. */
@@ -3791,7 +3817,12 @@ export class Game{
   }
 
   /** One find for the collection book, on the day it happened. */
-  private found(key:string,amount=1,seen=false){if(discoverIn(this.collection,key,this.changes.day,amount)&&seen)this.collection[key].seen=true;}
+  private found(key:string,amount=1,seen=false){
+    if(!discoverIn(this.collection,key,this.changes.day,amount))return;
+    if(seen)this.collection[key].seen=true;
+    if(this.metricsLive&&!this.metricsMuted&&this.metrics.collectionFound(key,this.metricsStamp()))
+      this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'player',kind:'collection.'+key,mapId:this.mapId});
+  }
   private foundSeen(key:string,amount=1){this.found(key,amount,true);}
   /** What is already in hand, in bags, caught or known counts as found: old saves lose nothing. */
   private seedCollection(){
@@ -3964,19 +3995,45 @@ export class Game{
         if(out&&dish&&foods.has(out)){tally('dishes');if(!state.dishes.includes(dish))state.dishes.push(dish);}
       }
     }else if(!events.length&&++this.idleTicks%20)return;
-    const before=state.reached;if(advance(rules,state,g=>this.measure(g),this.changes.day).length){state.reachedDay??={};for(let n=before+1;n<=state.reached;n++)state.reachedDay[String(n)]=this.changes.day;state.news=state.reached;this.grantMilestones(state.reached);}
+    // Instrumentation (P127): goals met before the minimum day are stamped here, so the
+    // wait that is only the calendar can be told apart from the wait for the goals.
+    const measure=(g:Goal)=>this.measure(g),next=rules.list[state.reached];
+    if(next&&!next.soon&&milestoneGoalsDone(next,measure))
+      this.metrics.milestoneGoalsDone(state.reached+1,next.day??0,this.metricsStamp());
+    const before=state.reached;
+    if(advance(rules,state,measure,this.changes.day).length){
+      state.reachedDay??={};
+      for(let n=before+1;n<=state.reached;n++){
+        state.reachedDay[String(n)]=this.changes.day;
+        this.metrics.milestoneReached(n,rules.list[n-1]?.day??0,this.metricsStamp());
+        const entry=this.metrics.state.milestones?.[String(n)];
+        this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'player',kind:'milestone.'+n,
+          label:rules.list[n-1]?.name,mapId:this.mapId,
+          data:{minDay:rules.list[n-1]?.day??0,goalsDoneDay:entry?.goalsDone?.day??this.day,
+            calendarWaitMs:entry?.goalsDone&&entry.goalsDone.day<(rules.list[n-1]?.day??0)
+              ?Math.max(0,this.metrics.activeMs-entry.goalsDone.activeMs):0}});
+      }
+      state.news=state.reached;this.grantMilestones(state.reached);
+    }
     // Intermediate achievements/discoveries: the core marks them in the
     // persisted state, so each one (and its items) is handed over once,
     // never again after a reload.
-    const found=evaluateProgress(rules,state,g=>this.measure(g),this.changes.day);
+    const unlocksBefore=new Set(state.unlocks??[]);
+    const found=evaluateProgress(rules,state,measure,this.changes.day);
+    for(const key of state.unlocks??[])if(!unlocksBefore.has(key)&&this.metrics.unlockGranted(key,this.metricsStamp()))
+      this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'player',kind:'unlock.'+key,mapId:this.mapId});
     if(found.items&&Object.keys(found.items).length&&this.store&&this.project.economy)
       grantItems(this.store,{inventory:this.project.economy.inventory.slots,warehouse:this.project.economy.warehouse.slots},found.items);
     if(found.discoveries.length&&!state.newsDiscovery)state.newsDiscovery=found.discoveries[0].id;
     if(found.achievements.length&&!state.newsAchievement)state.newsAchievement=found.achievements[0].id;
-    for(const def of found.discoveries)
+    for(const def of found.discoveries){
+      this.metrics.earned('discoveries',def.id,this.metricsStamp());
       this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'player',kind:'discovery.'+def.id,label:def.name,mapId:this.mapId});
-    for(const def of found.achievements)
+    }
+    for(const def of found.achievements){
+      this.metrics.earned('achievements',def.id,this.metricsStamp());
       this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'player',kind:'achievement.'+def.id,label:def.name,mapId:this.mapId});
+    }
   }
   /** Hands over each reached milestone's grants exactly once. */
   private grantMilestones(upTo:number){
@@ -4064,7 +4121,7 @@ export class Game{
       visitors:{current:this.visitor??null,mission:this.visitor?this.visitorMission():null,next:this.visits.next,joined:this.visits.joined,invite:this.invite??[]},
       construction:this.buildSites().map(b=>({id:b.id,building:b.building.id,name:b.building.name,done:b.done,paid:b.paid,progress:+b.progress.toFixed(3),team:b.team,needBuilders:b.needBuilders,missing:b.missing,hoursLeft:+b.hoursLeft.toFixed(2)})),
       economy:{store:this.store?structuredClone(this.store):null,purses:{...this.purses}},
-      progression:{milestones:this.milestoneView()??null,firstSteps:structuredClone(this.firstSteps),progress:structuredClone(this.progress),collection:Object.keys(this.collection).length},
+      progression:{milestones:this.milestoneView()??null,firstSteps:structuredClone(this.firstSteps),progress:structuredClone(this.progress),collection:Object.keys(this.collection).length,metrics:this.progressionMetrics()},
       crops:this.planted.filter(p=>p.mapId===this.mapId).map(p=>({id:p.id,item:p.item,x:p.x,y:p.y,stage:p.stage??null,remaining:p.remaining??null})),
       animals:this.farmAnimals().map(a=>({id:a.id,species:a.species,x:+a.x.toFixed(2),y:+a.y.toFixed(2),home:a.home})),
       climate:{day:this.day,hour:+this.hour.toFixed(2),weather:this.weather,cloudy:this.cloudy,heatwave:this.heatwave,fullMoon:this.fullMoon,tide:this.tide,stormComing:this.stormComing},
@@ -4855,10 +4912,12 @@ export class Game{
   }
   /** Learn every recipe and discover the whole collection book. */
   devLearnAll(){
-    let learned=0;
-    for(const r of this.rules.pot?.recipes??[])if(this.learnRecipe(r.id))learned++;
-    for(const entry of this.collectionBook())
-      if(!entry.known){this.found(entry.key);learned++;}
+    let learned=0;this.metricsMuted++;
+    try{
+      for(const r of this.rules.pot?.recipes??[])if(this.learnRecipe(r.id))learned++;
+      for(const entry of this.collectionBook())
+        if(!entry.known){this.found(entry.key);learned++;}
+    }finally{this.metricsMuted--;}
     return learned;
   }
   /** Advance one milestone by hand (goals ignored), or all of them. */
@@ -5063,6 +5122,6 @@ export class Game{
       saveBytes:JSON.stringify(save).length,
       log:this.run.summary()};
   }
-  save(events?:EventState):GameSave{this.stash();const gatherings=this.gatherings?.save();return {schemaVersion:1,...(gatherings?{gatherings}:{}),...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.invite?{invite:[...this.invite]}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:structuredClone(this.fogState)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp||Object.keys(this.progress.done).length?{progress:structuredClone(this.progress)}:{}),...(Object.keys(this.collection).length?{collection:structuredClone(this.collection)}:{}),...(this.project.settings?.bottles&&(this.bottle.day!==undefined||this.bottle.at||this.bottle.map)?{bottle:structuredClone(this.bottle)}:{}),...(this.project.settings?.milestones?{milestones:structuredClone(this.milestones)}:{}),...(Object.keys(this.firstSteps.learnt).length||Object.keys(this.firstSteps.parts??{}).length?{firstSteps:structuredClone(this.firstSteps)}:{}),...(this.daily&&(Object.keys(this.daily.save().produced).length||Object.keys(this.daily.save().camps).length||Object.keys(this.daily.save().coldSaid).length||this.daily.save().meetings.length)?{dailyState:this.daily.save()}:{}),...(Object.keys(this.duties).length?{tasks:structuredClone(this.duties)}:{}),...(Object.keys(this.breaks).length?{breaks:structuredClone(this.breaks)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(this.starter?{starter:this.starter}:{}),...(this.starterGift?{starterGift:true}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(this.project.settings?.waste?{waste:structuredClone(this.waste)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.friends).length?{friends:structuredClone(this.friends)}:{}),...(this.sceneLog.day?{scenes:structuredClone(this.sceneLog)}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.purses).length?{purses:structuredClone(this.purses)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),...(this.heldLampSaid.size?{heldLampSaid:[...this.heldLampSaid].slice(-64)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.clearedProps).length?{clearedProps:structuredClone(this.clearedProps)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.farm.length?{farmAnimals:structuredClone(this.farm)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{residents:structuredClone(this.carried)}:{}),/* An event's clock keeps its own hour. */...(this.clock?{}:{hour:this.hour}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
+  save(events?:EventState):GameSave{this.stash();const gatherings=this.gatherings?.save();return {schemaVersion:1,metrics:this.metrics.toSave(),...(gatherings?{gatherings}:{}),...(this.project.settings?.visitors?{visits:structuredClone(this.visits)}:{}),...(this.invite?{invite:[...this.invite]}:{}),...(this.project.settings?.fog&&(this.fogState.warned||this.fogState.revealed)?{fog:structuredClone(this.fogState)}:{}),...(this.storm.count?{storm:{...this.storm}}:{}),...(this.marks.length?{pins:structuredClone(this.marks)}:{}),...(this.progress.xp||Object.keys(this.progress.done).length?{progress:structuredClone(this.progress)}:{}),...(Object.keys(this.collection).length?{collection:structuredClone(this.collection)}:{}),...(this.project.settings?.bottles&&(this.bottle.day!==undefined||this.bottle.at||this.bottle.map)?{bottle:structuredClone(this.bottle)}:{}),...(this.project.settings?.milestones?{milestones:structuredClone(this.milestones)}:{}),...(Object.keys(this.firstSteps.learnt).length||Object.keys(this.firstSteps.parts??{}).length?{firstSteps:structuredClone(this.firstSteps)}:{}),...(this.daily&&(Object.keys(this.daily.save().produced).length||Object.keys(this.daily.save().camps).length||Object.keys(this.daily.save().coldSaid).length||this.daily.save().meetings.length)?{dailyState:this.daily.save()}:{}),...(Object.keys(this.duties).length?{tasks:structuredClone(this.duties)}:{}),...(Object.keys(this.breaks).length?{breaks:structuredClone(this.breaks)}:{}),...(this.away.length?{away:[...this.away]}:{}),...(this.starter?{starter:this.starter}:{}),...(this.starterGift?{starterGift:true}:{}),...(Object.keys(this.houses.homes).length?{houses:structuredClone(this.houses)}:{}),...(Object.keys(this.recycling).length?{recycling:structuredClone(this.recycling)}:{}),...(this.project.settings?.waste?{waste:structuredClone(this.waste)}:{}),...(Object.keys(this.bonds).length?{bonds:{...this.bonds}}:{}),...(Object.keys(this.friends).length?{friends:structuredClone(this.friends)}:{}),...(this.sceneLog.day?{scenes:structuredClone(this.sceneLog)}:{}),...(Object.keys(this.gifted).length?{known:structuredClone(this.gifted)}:{}),...(Object.keys(this.purses).length?{purses:structuredClone(this.purses)}:{}),...(Object.keys(this.names).length?{names:structuredClone(this.names)}:{}),...(this.heldLampSaid.size?{heldLampSaid:[...this.heldLampSaid].slice(-64)}:{}),orchard:this.orchard.save(),...(Object.keys(this.cleared).length?{cleared:structuredClone(this.cleared)}:{}),...(Object.keys(this.clearedProps).length?{clearedProps:structuredClone(this.clearedProps)}:{}),...(Object.keys(this.painted).length?{painted:structuredClone(this.painted)}:{}),...(Object.keys(this.taken).length?{renewal:{...this.taken}}:{}),...(this.felled.length?{felled:structuredClone(this.felled)}:{}),...(this.nature.day>=0?{nature:structuredClone(this.nature)}:{}),...(this.planted.length?{placements:structuredClone(this.planted)}:{}),...(this.builds.length?{builds:structuredClone(this.builds)}:{}),...(this.farm.length?{farmAnimals:structuredClone(this.farm)}:{}),...(this.offset.cell===this.mapId+':'+key(this.position)?{footOffset:{x:this.offset.x,y:this.offset.y}}:{}),...(this.store?{store:structuredClone(this.store)}:{}),...(this.residents().length?{residents:structuredClone(this.carried)}:{}),/* An event's clock keeps its own hour. */...(this.clock?{}:{hour:this.hour}),mapId:this.mapId,player:this.playerId,world:structuredClone(this.changes),sims:Object.fromEntries([...this.sims].map(([id,s])=>[id,s.snapshot()])),...(events?{events}:{}),...(this.clock?{clock:{...this.clock}}:{})};}
 }
 

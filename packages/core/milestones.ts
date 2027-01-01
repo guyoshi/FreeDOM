@@ -133,12 +133,18 @@ export function onSale(rules:Milestones|undefined,state:MilestoneState,item:stri
   if(when.night!==undefined&&when.night!==now.night)return false;
   return !when.rain||!!when.seasons;
 }
+/** Whether a milestone's goals are all met, ignoring its minimum day. Instrumentation
+ *  (progression-metrics.ts) uses it to tell calendar waiting apart from goal waiting. */
+export function milestoneGoalsDone(milestone:Milestones['list'][number],measure:(g:Goal)=>number):boolean{
+  const done=(g:Goal)=>measure(g)>=g.count,optional=milestone.optional??[];
+  const need=Math.min(milestone.choose??optional.length,optional.length);
+  return (milestone.required??[]).every(done)&&optional.filter(done).length>=need;
+}
 /** Moves on while the next milestone is done; returns the names newly reached. */
 export function advance(rules:Milestones,state:MilestoneState,measure:(g:Goal)=>number,day:number):string[]{
-  const names:string[]=[],done=(g:Goal)=>measure(g)>=g.count;
+  const names:string[]=[];
   for(let next=rules.list[state.reached];next&&!next.soon;next=rules.list[state.reached]){
-    const optional=next.optional??[],need=Math.min(next.choose??optional.length,optional.length);
-    if(day<(next.day??0)||!(next.required??[]).every(done)||optional.filter(done).length<need)break;
+    if(day<(next.day??0)||!milestoneGoalsDone(next,measure))break;
     state.reached++;names.push(next.name);
   }
   return names;
