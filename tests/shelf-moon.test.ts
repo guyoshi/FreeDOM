@@ -24,3 +24,16 @@ test('full moon: the rare piece gets a 20% discount and the night seed appears',
   assert.ok(special,'night seed appears on the full moon');
   assert.equal(special!.price,3);
 });
+
+test('shelf marks travel as token+word, like the shop (no silent picture)',()=>{
+  const moon=shelfOffers(economy,{} as never,items,now(true));
+  for(const o of moon)if(o.mark)assert.ok(o.markText,'mark without words: '+o.id);
+  assert.equal(moon.find(o=>o.id.startsWith('rare:'))!.markText,'desconto de lua cheia');
+  assert.equal(moon.find(o=>o.id==='moon:semente-noturna')!.markText,'só na lua cheia');
+  const normal=shelfOffers(economy,{} as never,items,now(false));
+  assert.equal(normal.find(o=>o.id.startsWith('rare:'))!.markText,'móvel raro da semana');
+  const storm=shelfOffers(economy,{} as never,items,{...now(false),storm:true});
+  const half=storm.find(o=>o.mark==='⛈️');
+  assert.ok(half,'storm half-price offer marked');
+  assert.equal(half!.markText,'na tempestade');
+});

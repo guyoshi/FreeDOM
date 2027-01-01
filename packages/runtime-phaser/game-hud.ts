@@ -848,8 +848,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       return windowBox(deal.title,tabs(tabList,shopTab,id=>{shopTab=id;chosen=0;notice='';}),
         div('gh-split',
           div('gh-left',div('gh-between',span('',rare.name),span('gh-price',coinOf(rare),String(have))),
-            el('div',{className:'gh-grid',style:'gap:10px'},...shelf.map((o,n)=>{const b=button('gh-cell'+(n===chosen?' picked':''),`${o.name} — ${o.price}`,()=>{chosen=n;notice='';render();},art(o),span('gh-n',...(o.mark?[iconNode(o.mark,{size:13})]:[]),String(o.price)));b.dataset.key='shelf:'+o.id;return b;}))),
-          div('gh-detail',art(pick),span('gh-name',pick.name),div('gh-line small',pick.detail),div('gh-line',coinOf(rare),`${pick.price} ${rare.name}`),
+            el('div',{className:'gh-grid',style:'gap:10px'},...shelf.map((o,n)=>{const b=button('gh-cell'+(n===chosen?' picked':''),`${o.name}${o.markText?' ('+o.markText+')':''} — ${o.price}`,()=>{chosen=n;notice='';render();},art(o),span('gh-n',...(o.mark?[iconNode(o.mark,{size:13,label:o.markText})]:[]),String(o.price)));b.dataset.key='shelf:'+o.id;return b;}))),
+          div('gh-detail',art(pick),span('gh-name',pick.name),...(pick.mark?[div('gh-line small',iconNode(pick.mark,{size:15,label:pick.markText}),pick.markText??'')]:[]),div('gh-line small',pick.detail),div('gh-line',coinOf(rare),`${pick.price} ${rare.name}`),
             pick.off||have<pick.price?off(pay):pay,pick.off?div('gh-line small',pick.off):have<pick.price?div('gh-line small',rare.name+' insuficientes'):null)));
     }
     if(shopTab==='shells')shopTab='buy';

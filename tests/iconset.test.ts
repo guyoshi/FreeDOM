@@ -181,14 +181,17 @@ test('resíduo Unicode: todo pictograma do código tem kit ou classificação ex
   const classified=new Set(['✓','✕','➜','☆','✎','🌸','🍄']);
   const pictograph=/[\u{1F000}-\u{1FAFF}\u2600-\u27BF\u2B00-\u2BFF]/u;
   const found=new Map<string,string[]>();
-  for(const dir of ['packages/core','packages/runtime-phaser','packages/studio'])
-    for(const name of readdirSync(new URL('../'+dir,import.meta.url)))
-      if(name.endsWith('.ts')&&name!=='icon-resolver.ts'){
-        const lines=readFileSync(new URL(`../${dir}/${name}`,import.meta.url),'utf8').split('\n');
-        lines.forEach((line,i)=>{for(const ch of line)
-          if(pictograph.test(ch)&&!kit.has(normalizeIconToken(ch))&&!classified.has(ch))
-            found.set(ch,[...(found.get(ch)??[]),`${dir}/${name}:${i+1}`]);});
-      }
+  // Recursive, and CSS/HTML too: a pictogram in a stylesheet or a subfolder
+  // is still on the player's screen (the shop mark escaped a narrower scan).
+  const walk=(dir:string):string[]=>readdirSync(new URL('../'+dir,import.meta.url),{withFileTypes:true})
+    .flatMap(e=>e.isDirectory()?walk(dir+'/'+e.name):[dir+'/'+e.name]);
+  for(const file of [...walk('packages'),'play.html'])
+    if(/\.(ts|css|html)$/.test(file)&&!file.endsWith('icon-resolver.ts')){
+      const lines=readFileSync(new URL('../'+file,import.meta.url),'utf8').split('\n');
+      lines.forEach((line,i)=>{for(const ch of line)
+        if(pictograph.test(ch)&&!kit.has(normalizeIconToken(ch))&&!classified.has(ch))
+          found.set(ch,[...(found.get(ch)??[]),`${file}:${i+1}`]);});
+    }
   assert.deepEqual([...found.entries()].map(([ch,at])=>ch+' '+at.join(',')),[]);
 });
 
