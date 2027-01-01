@@ -1443,16 +1443,16 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
       await step(['agent','wait','--for','playing','--id',sessionId,'--timeout','120000']);
       enteredFromTitle=!(await atTitle());
     }
-    /* Popup de aviso do próprio kit (a descoberta do primeiro morador, por exemplo) cobre a
-       cena: fecha antes de fotografar, como um jogador faria, e diz que fez isso. */
+    /* Um diálogo aberto (dialog[open]) cobre a cena: fecha pelo botão dele ou por Esc, como um
+       jogador faria, e diz que fez isso. Destaque de novidade (gh-discovery) NÃO é popup: é a dica
+       num botão do HUD (o "Moradores"), e clicar nele abriria uma janela por cima da foto. */
     for(let tries=0;tries<3;tries++){
       const r=await step(['agent','inspect','--section','ui','--limit','30','--id',sessionId]);
-      const secs=(r.data as {inspection?:{sections?:{id:string;data?:{buttons?:{cls?:string|null;text?:string;label?:string}[]}}[]}}|undefined)?.inspection?.sections??[];
-      const b=(secs.find(s=>s.id==='ui')?.data?.buttons??[])
-        .find(x=>String(x.cls??'').includes('gh-discovery')&&(x.label||x.text));
-      const label=b?.label||b?.text;
-      if(!label)break;
-      const c=await step(['agent','click','--text',label,'--id',sessionId]);
+      const secs=(r.data as {inspection?:{sections?:{id:string;data?:{dialogs?:{speaker?:string;line?:string;actions?:string[]}[]}}[]}}|undefined)?.inspection?.sections??[];
+      const d=(secs.find(s=>s.id==='ui')?.data?.dialogs??[])[0];
+      if(!d)break;
+      const label=(d.actions??[])[0];
+      const c=label?await step(['agent','click','--text',label,'--id',sessionId]):await step(['agent','key','Escape','--id',sessionId]);
       if(c.exit!==0)break;
       dismissedPopup=true;
     }
@@ -1546,7 +1546,7 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
     sourceUntouched:after===before,checks,checksPassed:checks.every(c=>c.ok===true),notes};
   return {exit:failed?EXIT.SCENE_CHECK_FAILED:0,
     data,text:sceneText(`Cena ${built.report.id} rodou com a semente ${seed}`,built.report,before,after===before)
-    +`\nTurnos: ${stepsUsed}${enteredFromTitle?' · entrou pelo botão de novo jogo da tela de título':''}${dismissedPopup?' · fechou o aviso que cobria a cena':''}`
+    +`\nTurnos: ${stepsUsed}${enteredFromTitle?' · entrou pelo botão de novo jogo da tela de título':''}${dismissedPopup?' · fechou um diálogo que cobria a cena':''}`
     +(built.save?`\nPartida de teste: ${importedSave?'importada no jogo':saveError?`NÃO entrou — ${saveError}`:'pedida'}`:'')
     +(cl?`\nClima: ${sky??'?'}${season?` · estação ${season}`:''}`:'')
     +bagLines({inventory:inv}).map(l=>'\n'+l).join('')

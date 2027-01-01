@@ -96,10 +96,11 @@ não inventa item. Erro de pedido sai pelo nome do problema, com exemplos do que
 | `light` | Luz ambiente e pontos de luz (raio e cor), como o lampião. |
 | `occ` | Oclusores de sombra (camada separada de colisão, ver `docs/EFFECTS.md`). |
 | `env.hour` | Hora em que a cena começa (`routine.startHour` do recorte). |
+| `env.climate` | Clima e estação forçados: `sky` (`clear`/`cloudy`/`rain`/`storm`), `season` (id do calendário do projeto), `heat`, `moon`, `tide`. O jogo aplica pelos mesmos ajustes do painel DEV. |
 | `sim` | Semente e quantos turnos dar. |
-| `stops` | Onde parar e fotografar. Cada hora pedida abre a cena já naquela hora. |
+| `stops` | Onde parar e fotografar. Cada hora pedida abre a cena já naquela hora. `select: "<pessoa>"` põe a câmera e a seleção nela antes da foto (só com tela). |
 | `checks` | O que a cena precisa provar: passou/falhou depois de rodar (lista fechada abaixo). |
-| `save` | A partida de teste: casa mobiliada (obra pronta, dono e móveis dentro) e itens na mochila. Vale na cena sem tela (`--no-render`). |
+| `save` | A partida de teste: casa mobiliada (obra pronta, dono e móveis dentro) e itens na mochila. Entra nas duas cenas. |
 
 ### Partida de teste (`save`) — móveis, dono da casa e mochila
 
@@ -136,6 +137,28 @@ passagem livre, limite de móveis) — a cena não inventa regra de decoração.
 - A conferência `item-in-bag` confere a mochila nas duas cenas (ex.: `{"id":"madeira","type":
   "item-in-bag","item":"madeira","min":6}`).
 
+### Clima e estação (`env.climate`) e câmera por parada (`stops[].select`)
+
+O clima que a cena precisa mostrar **não é sorte**: o descritor pede e o jogo aplica pelos mesmos
+ajustes do painel DEV (`devSetOverrides`), antes de andar — vale para a cena sem tela e, com tela,
+pelo `agent dev overrides`.
+
+```json
+"env": { "hour": 19, "climate": { "sky": "rain", "season": "inverno" } },
+"stops": [{ "name": "noite-de-chuva", "select": "mira", "shot": true }],
+"checks": [
+  { "id": "chovendo", "type": "weather", "is": "rain" },
+  { "id": "e-inverno", "type": "season", "is": "inverno" },
+  { "id": "mira-selecionada", "type": "select", "who": "mira" }
+]
+```
+
+- `sky`: `clear`, `cloudy`, `rain` ou `storm`. `heat`, `moon` e `tide` (0 a 1) também.
+- `season`: id de uma estação do **calendário do projeto** (`settings.calendar.seasons`);
+  estação que não existe (ou projeto sem calendário) é recusada no plano, com a lista do que há.
+- `stops[].select`: a foto sai com a câmera e a seleção nessa pessoa. Sem tela não há câmera: a
+  conferência `select` responde "não deu para medir" (com o motivo), nunca um sim inventado.
+
 ### Conferências (`checks`) — passou, falhou ou "não deu para medir"
 
 Cada conferência é uma pergunta de sim ou não, respondida com o que a cena **mostrou** depois de
@@ -149,7 +172,10 @@ vez de um sim ou não inventado.
 | `person-at` | a pessoa `who` terminou a até `tolerance` (padrão 0,75) do ponto `x,y` |
 | `person-doing` | a pessoa `who` está fazendo alguma coisa (tarefa ou atividade) |
 | `hour` | a cena chegou à hora `hour` (tolerância 0,05 h) |
-| `weather` | o clima do jogo é `clear`, `rain` ou `storm` |
+| `weather` | o céu do jogo é `clear`, `cloudy`, `rain` ou `storm` |
+| `season` | a estação do ano em vigor é `is` (id do calendário do projeto) |
+| `select` | o jogo está com a pessoa `who` selecionada (câmera nela) — só com tela |
+| `item-in-bag` | a mochila está com pelo menos `min` (padrão 1) do item `item` |
 | `in-game` | a cena saiu da tela de título e está no jogo |
 
 ```json
@@ -185,17 +211,12 @@ origem. A cena é marcada com `settings.testScene`, e por isso o perfil de progr
 
 ## O que ainda falta (declarado, não escondido)
 
-- **Clima, estação e câmera no descritor:** o Agent já consegue forçar céu, calor, vento, maré, lua
-  e meteoros e mirar a câmera num morador (`agent dev`), mas o descritor da cena ainda não pede
-  isso; estação (forçar) e câmera/seleção por parada estão na lista do P140.
-- **Clima e estação** não têm operação no descritor: hoje a cena mede o clima (`checks` tipo
-  `weather`) e define a hora e a luz, mas não **força** chuva, tempestade ou estação — o jogo não
-  tem porta de teste para isso (o painel DEV só mostra o clima).
-- **Câmera e seleção** (`mover câmera`, `selecionar entidade`) ainda são comandos do Agent
-  (`agent wheel`, `agent drag`), não do descritor.
+- **A casa mobiliada por dentro, com tela:** a partida entra no jogo (casa, dona e mochila), mas a
+  cena ainda não abre a casa; o interior só aparece clicando nela.
 - **A cena sem tela (`--no-render`)** não tem foto, não tem tela de título (já começa no jogo) e
-  não passa por eventos/áudio do runtime; é a regra e o caminho do núcleo, não o visual. Clima e
-  relâmpago sorteiam fora da semente, então ali o clima é medido, não garantido.
+  não passa por eventos/áudio do runtime; é a regra e o caminho do núcleo, não o visual. Quando a
+  cena não pede `env.climate`, o clima sorteia fora da semente (`packages/core/rng.ts`), então ali
+  ele é medido, não garantido; com `env.climate` o céu e a estação são os pedidos.
 - **Hora dentro da mesma abertura:** no modo de teste o relógio anda muito devagar com `agent
   step` (medido no projeto da ilha: cerca de 0,2 h de jogo em 40 turnos), então o alvo de hora de uma
   parada quase nunca é alcançado no orçamento de turnos — o relatório avisa

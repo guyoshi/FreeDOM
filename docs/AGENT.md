@@ -121,7 +121,8 @@ com leitura.
 
 ### Seções de `inspect` (somente leitura)
 
-- `view` — câmera (`x`, `y`, `zoom`, alvo), caixa do mapa na tela, tamanho do tile, mapa atual.
+- `view` — câmera (`x`, `y`, `zoom`, alvo), caixa do mapa na tela, tamanho do tile, mapa atual e quem
+  está **selecionado** (`selected`).
 - `world` — mapa atual, quem é o jogador, dia/hora do jogo e cada pessoa: `id`, nome, `x`, `y` e
   o que está fazendo (`activityOf`).
 - `ui` — tela de título presente, botões com retângulo e `disabled` (inclui `[data-testid]`),

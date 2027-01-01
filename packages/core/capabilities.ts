@@ -121,7 +121,7 @@ const catalog: Capability[] = [
     files:['packages/core/test-scene.ts','packages/core/scene-headless.ts','tools/agent/scene-test.ts'],
     tests:['tests/test-scene.test.ts','tests/scene-headless.test.ts','tests/scene-cli.test.ts'],
     doc:'docs/TEST_SCENE.md',example:'examples/scenes/demo-peca.scene.json',
-    note:'A partida de teste (casa mobiliada, dono, mochila) entra nas duas cenas: sem tela e, com tela, importada pelo agent dev; falta o descritor pedir clima/estação e câmera/seleção.'},
+    note:'A cena pede partida de teste (casa mobiliada, dono, mochila), clima e estação (env.climate) e câmera/seleção por parada (stops[].select); a partida entra nas duas cenas (sem tela e importada pelo agent dev). Falta abrir a casa para ver os móveis por dentro.'},
 
   // ── Gameplay ───────────────────────────────────────────────────────────
   {id:'inventory',title:'Inventário',domain:'gameplay',state:'integrated',
