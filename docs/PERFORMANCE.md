@@ -376,7 +376,7 @@ mais pintura ao andar. O pico (tela de título) não muda com isso.
 
 Em **Configurações → Desempenho**, o perfil **Rápido** usa resolução 65%, 30 FPS, imagem leve, sem sombras projetadas nem luzes de postes/fogo, movimento reduzido e clima reduzido. **Equilibrado** (padrão) usa 85% e 60 FPS; **Qualidade**, 100% e 60 FPS. Cada controle é independente: 50/65/85/100% na resolução, 30/60 FPS, sombras do sol/nuvens, imagem leve/nítida, luzes e os controles de movimento e clima. As preferências existentes são preservadas; os novos campos recebem valores padrão. Nenhuma escolha altera regras, relógio, moradores ou saves.
 
-A resolução é aplicada à superfície real do Phaser (incluindo DPR, limitado a 2), não à área CSS nem ao HUD; 65% representa 42,25% dos pixels de 100%, e 50% representa 25%. A taxa limita o trabalho visual do Studio e o renderizador Phaser, sem executar quadros atrasados. A simulação continua no seu próprio intervalo. O título respeita a imagem leve e o movimento reduzido sem precisar reabrir o jogo.
+A resolução é aplicada à superfície real do Phaser (incluindo DPR, limitado a 2 e com **teto de 1,5×** em telas de alta densidade desde 31/12/2026, decisão do criador — ver "Fase Final do plano visual"), não à área CSS nem ao HUD; 65% representa 42,25% dos pixels de 100%, e 50% representa 25%. A taxa limita o trabalho visual do Studio e o renderizador Phaser, sem executar quadros atrasados. A simulação continua no seu próprio intervalo. O título respeita a imagem leve e o movimento reduzido sem precisar reabrir o jogo.
 
 O renderizador reutiliza a geometria, referências e hashes de cada recorte enquanto as matrizes de terreno, curvas e caminhos permanecem iguais; animação, imagens carregadas, maré e umidade continuam avaliadas. O aquecimento especulativo usa apenas espaço livre: não expulsa blocos guardados para repintá-los sem movimento da câmera. A preparação de texturas durante a abertura é limitada por tempo após a espera de prontidão, e o Phaser descansa sob o título assim que estiver pronto.
 
@@ -504,19 +504,42 @@ outro trabalho rodando no mesmo PC.
 
 A referência da OT-03 media 50,9 fps a 200% (contra 17,6 da OT-00). Hoje o mesmo cenário
 (`--dpr 2`, 1920×1080, padrão Equilibrado) fica em **8,0–12,4 fps** (p50 66–150 ms; superfície de
-26,5 MP, 4× os 6,7 MP de 100%). O que a medição mostra:
+26,5 MP, 4× os 6,7 MP de 100%); a tela de título abre em 21–24 s (contra 6–9 s a 100%).
 
-- **Não são (só) os filtros**: com **Imagem leve** (que desliga cor/brilho de tela, bloom,
-  vinheta, sombras de nuvem e realces) o padrão a 200% sobe apenas para 12,2 fps, e o boot cai de
-  21–24 s para 10 s.
-- **É a resolução**: com o preset **Rápido** (65% de escala, 30 fps de teto) a 200% o jogo faz
-  22,4 fps com p50 33,4 ms. A 1,7× de escala (Equilibrado em DPR 2) o pintor 2D repinta a cena
-  ~30 vezes por segundo em 4× os pixels de 100% — o custo por quadro cresce quase linear com os
-  pixels.
-- **Decisão para o criador (não tomada nesta rodada)**: (a) teto de escala em telas de 200% (ex.:
-  limitar a 1,25–1,5× em vez de 1,7×), (b) desenhar as camadas 2D em resolução menor quando a tela
-  é grande (item OT-06 do plano de otimização), ou (c) manter e avisar no menu. Em 1080p/DPR 1 —
-  o caso do PC do autor — o padrão está bem (p50 16,7 ms).
+**Sondas feitas depois (31/12/2026) para achar a causa** (mesmo PC, 8 s cada):
+
+| Sonda a 200% | FPS | p50 | Canvas | Leitura |
+|---|---:|---:|---:|---|
+| Imagem leve, resto padrão | 12,2 | 83,4 ms | 11,2 MP | filtros desligados quase não mudam |
+| `renderScale=50` (desenho a **1,0×** de tela) | 12,15 | 83,4 ms | 10,2 MP | desenhar metade dos pixels não resolve |
+| leve + 50% + 60 fps + tudo desligado | 11,4 | 83,8 ms | 7,3 MP | o mínimo também fica em ~12 fps |
+| Rápido (65%, leve, **30 fps** de teto, sem sombras/lâmpadas) | 22,4 | 33,4 ms | 8,7 MP | o que ajuda é o teto de 30 fps + leve |
+| Página em branco com três camadas redesenhadas por quadro | 49 | 16,7 ms | — | a janela/composição em si aguenta |
+| Perfil de CPU do jogo a 200% | — | — | — | 64% do tempo parado; nada em JS domina |
+
+Leitura honesta: a 200% o custo **não** está no tamanho do nosso desenho (10 MP e 26 MP dão o
+mesmo ~12 fps) e o trabalho de JS está parado dois terços do tempo — o limite está no trabalho de
+GPU por quadro da janela 4× maior (a mesma cena a 100% roda a 40–52 fps), e o que realmente
+recupera fluidez é **desenhar menos por segundo** (Rápido com 30 fps: p50 33,4 ms).
+
+**Decisão do criador (31/12/2026): opção (a) aplicada — teto de resolução em telas de alta
+densidade.** `renderPixelRatio` (`core/player-prefs.ts`) passou a limitar o desenho a
+`MAX_RENDER_SCALE = 1.5` pixels por pixel da página: em tela de 200% o **Equilibrado** cai de 1,7×
+para 1,5× e o **Qualidade** de 2,0× para 1,5×; **Rápido** (1,3×) e telas de 100%, 125% e 150%
+ficam exatamente como eram (`tests/player-prefs.test.ts` cobre os oito casos). Resultado medido e
+determinístico: superfície desenhada em tela de 200% caiu de **26,5 para 20,4 MP** (−23%; −44% no
+preset Qualidade) e a pilha JS de 215–300 para 187–252 MB; em tela de 100% o canvas segue em
+6,7 MP. **A fluidez a 200% não foi medida de forma confiável depois da mudança**: a outra sessão
+que usa o mesmo PC estava com um navegador em ~9 núcleos (carga 91%) e até a cena a 100% mediu
+11 fps naquele momento (contra 41–52 de antes) — as execuções "depois" a 200% deram 4,1 · 8,1 ·
+6,8 fps com a leitura do arquivo do jogo levando 4,2–8,3 s (contra 1,9–2,2 s nas de antes), e
+ficam registradas como **não conclusivas**. Pelas sondas acima, o esperado é ganho pequeno (no
+máximo ~20% menos pixels por quadro).
+
+**Continua aberto para o criador (próximo passo, se quiser mais fluidez a 200%)**: fazer o jogo
+abrir já no perfil **Rápido** (30 fps, imagem leve, sem sombras) quando a tela for de 200% ou mais
+— é o que a sonda mostrou chegar a 22–30 fps; ou manter como está. Em 1080p/DPR 1 — o caso do PC
+do autor — o padrão está bem (p50 16,7 ms).
 
 ### O que ainda falta medir (limite desta bateria)
 

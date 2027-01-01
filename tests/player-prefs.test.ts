@@ -39,7 +39,15 @@ test('graphics presets preserve gameplay settings, and old preferences migrate s
   }
   assert.equal(graphicsPresetOf({...base,renderScale:50}),'custom');
   assert.equal(renderPixelRatio(2,50),1);assert.equal(renderPixelRatio(1,65),.65);
-  assert.equal(renderPixelRatio(4,100),2);
+  // Fase Final do plano visual (decisão do criador, 31/12/2026): teto de 1,5× em tela de alta densidade.
+  assert.equal(renderPixelRatio(4,100),1.5);
+  assert.equal(renderPixelRatio(2,100),1.5,'Qualidade em tela de 200% para em 1,5×');
+  assert.equal(renderPixelRatio(2,85),1.5,'Equilibrado em tela de 200% para em 1,5× (era 1,7×)');
+  assert.equal(renderPixelRatio(2,65),1.3,'Rápido em tela de 200% fica como era');
+  assert.equal(renderPixelRatio(1,100),1,'tela normal continua igual');
+  assert.equal(renderPixelRatio(1,85),.85);
+  assert.equal(renderPixelRatio(1.5,85),1.275,'tela de 150% continua igual');
+  assert.equal(renderPixelRatio(1.5,100),1.5);
 });
 test('visual frame deadlines cap work without replaying missed frames',()=>{
   for(const limit of [30,60] as const){

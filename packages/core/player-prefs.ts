@@ -28,9 +28,14 @@ export function graphicsPresetOf(prefs:PlayerPrefs):GraphicsPreset|'custom'{
   }
   return 'custom';
 }
+/** Teto do desenho em telas de alta densidade (Fase Final do plano visual, decisão do criador em
+ *  31/12/2026): em tela de 200% o jogo não desenha mais do que 1,5 pixel por pixel da página — o
+ *  Equilibrado (85%) cai de 1,7× para 1,5× e o Qualidade (100%) de 2× para 1,5×. Em tela normal
+ *  (100%) e em 125/150% nada muda: 50/65/85/100% continuam valendo como eram. */
+export const MAX_RENDER_SCALE=1.5;
 /** Same CSS viewport and hit coordinates at any render resolution. */
 export function renderPixelRatio(dpr:number,scale:PlayerPrefs['renderScale']){
-  return Math.min(2,Math.max(1,Number.isFinite(dpr)?dpr:1))*scale/100;
+  return Math.min(MAX_RENDER_SCALE,Math.min(2,Math.max(1,Number.isFinite(dpr)?dpr:1))*scale/100);
 }
 /** Next scheduled visual frame; preserve cadence at 120/144 Hz and skip missed
  * frames rather than replaying them. Simulation updates are independent. */
