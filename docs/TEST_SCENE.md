@@ -99,6 +99,38 @@ não inventa item. Erro de pedido sai pelo nome do problema, com exemplos do que
 | `sim` | Semente e quantos turnos dar. |
 | `stops` | Onde parar e fotografar. Cada hora pedida abre a cena já naquela hora. |
 | `checks` | O que a cena precisa provar: passou/falhou depois de rodar (lista fechada abaixo). |
+| `save` | A partida de teste: casa mobiliada (obra pronta, dono e móveis dentro) e itens na mochila. Vale na cena sem tela (`--no-render`). |
+
+### Partida de teste (`save`) — móveis, dono da casa e mochila
+
+O que vive na partida salva, e não no projeto, entra por aqui. A casa vem como **obra pronta**
+(`build` concluído) e cada móvel entra pelas regras do próprio jogo (`actHouse`: cômodo, parede,
+passagem livre, limite de móveis) — a cena não inventa regra de decoração.
+
+```json
+"save": {
+  "house": {
+    "id": "casa-da-mira", "building": "casa", "x": 4, "y": 2, "owner": "mira",
+    "furniture": [
+      { "item": "mesa_jantar", "x": 7, "y": 9 },
+      { "item": "lampiao_interno", "x": 8, "y": 7 }
+    ]
+  },
+  "inventory": [{ "item": "machado", "count": 1 }, { "item": "madeira", "count": 6 }]
+}
+```
+
+- `house.building` precisa ser uma construção **de casa** (`house: true` no catálogo): só casa recebe
+  móveis e dono. Para a arte de outra construção, use `buildings`.
+- `house.owner` é uma pessoa da própria cena (`people`), e `house.id` é o id da obra.
+- Os móveis seguem a grade da casa (os mesmos ids do catálogo de decoração do jogo). Móvel que não
+  cabe sai recusado com o motivo do jogo: `Móvel "cadeira" em (0,0) não entrou na casa
+  "casa-da-mira": Fora do cômodo`.
+- `inventory` aceita só itens do projeto (`economy.items`); item desconhecido é recusado com a
+  lista do que existe. Projeto sem economia recusa mochila (não há mochila para encher).
+- A partida vale hoje na **cena sem tela** (`scene run --no-render`): o relatório mostra a mochila
+  e o armazém, e a conferência `person-doing` já vê a moradora morando lá. O navegador ainda abre
+  a cena **sem** a partida, e o relatório diz isso.
 
 ### Conferências (`checks`) — passou, falhou ou "não deu para medir"
 
@@ -149,8 +181,9 @@ origem. A cena é marcada com `settings.testScene`, e por isso o perfil de progr
 
 ## O que ainda falta (declarado, não escondido)
 
-- **Móveis dentro da casa, itens na mochila e morador dono da casa** vivem na partida (save), não
-  no projeto. Montar isso pede uma partida de teste (save descartável) — próxima fatia do P140.
+- **A partida de teste (`save`) não entra no navegador:** móveis, dono da casa e mochila valem na
+  cena sem tela (`--no-render`). Para a cena com tela ver a casa mobiliada falta uma porta para o
+  Agent abrir o jogo já com uma partida (hoje o jogo só carrega partida dos slots do jogador).
 - **Clima e estação** não têm operação no descritor: hoje a cena mede o clima (`checks` tipo
   `weather`) e define a hora e a luz, mas não **força** chuva, tempestade ou estação — o jogo não
   tem porta de teste para isso (o painel DEV só mostra o clima).
