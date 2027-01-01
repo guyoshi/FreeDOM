@@ -186,7 +186,7 @@ export function sellToday(store:Store,economy:Economy,from:Side,item:string,n:nu
   next.today=today;return next;
 }
 /** What a shop event offers: each purchase gives `count` of the item for `price`. */
-export type ShopOffer={item:string;name:string;price:number;count:number};
+export type ShopOffer={item:string;name:string;price:number;count:number;/** Moment mark as an icon token (night, rain): presentation resolves it, the name stays words. */mark?:string;/** The mark in words, for labels and screen readers. */markText?:string};
 export type Shop={title:string;currency:string;offers:ShopOffer[]};
 /** The project's catalogue and currencies cover this shop, so it can use the store. */
 export const sellsFrom=(e:Economy,shop:Shop)=>e.currencies.some(c=>c.id===shop.currency)&&shop.offers.every(o=>e.items.some(i=>i.id===o.item));

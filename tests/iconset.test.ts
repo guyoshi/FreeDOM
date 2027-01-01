@@ -191,3 +191,22 @@ test('resíduo Unicode: todo pictograma do código tem kit ou classificação ex
       }
   assert.deepEqual([...found.entries()].map(([ch,at])=>ch+' '+at.join(',')),[]);
 });
+
+test('loja: marca de momento (noite/chuva) viaja como token+palavra, nome sem emoji colado',async()=>{
+  const {Game}=await import('../packages/core/game.ts');
+  const shop:{title:string;currency:string;offers:import('../packages/core/storage.ts').ShopOffer[]}={title:'Loja',currency:'coins',offers:[{item:'pedra',name:'Pedra',price:5,count:1}]};
+  const rules={schemaVersion:1 as const,attributes:[],autonomy:[],objectTypes:[]};
+  const project={schemaVersion:1,id:'p',title:'P',
+    settings:{language:'pt-BR',resolution:{width:1280,height:720},pixelArt:true,control:'none',
+      sky:{dayNight:true,weather:{periodHours:12,day:{rain:100,storm:0},night:{rain:100,storm:0}}},
+      milestones:{list:[{name:'Começo'}],when:{pedra:{rain:true}}}},
+    economy:{currencies:[{id:'coins',name:'Moedas',icon:'🪙',initial:0}],
+      items:[{id:'pedra',name:'Pedra',icon:'🪨',category:'material'}],
+      inventory:{slots:10,start:{}},warehouse:{slots:10},
+      shop},
+    scene:{id:'a',width:8,height:5,tileSize:32,tiles:Array(40).fill('grass'),blocked:[],entities:[{id:'ana',name:'Ana',x:1,y:1}]}};
+  const offer=new Game(project as never,rules).shopNow(project.economy.shop).offers[0];
+  assert.equal(offer.name,'Pedra');
+  assert.equal(offer.mark,'🌧️');
+  assert.equal(offer.markText,'na chuva');
+});

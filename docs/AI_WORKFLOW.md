@@ -16,7 +16,7 @@ Sem API paga para operação determinística, sem dependência nova, sem editor 
 
 | Fase | Estado | Evidência/limite |
 |---|---|---|
-| 0 Medição | feita nesta máquina | `benchmark --json`; tokens estimados caracteres/4, não fatura de LLM |
+| 0 Medição | feita nesta máquina | `benchmark [--project <arquivo>] [--repeat N] --json` mede as tarefas de referência (contexto, busca/leitura de código, validação, consulta, edições dry-run de entidade/lote/perfil) com mediana de ms, bytes e tokens estimados caracteres/4, não fatura de LLM; tarefa sem dado no projeto volta pulada com o motivo |
 | 1 Agent/doctor | estabilizado | navegador sistema/PATH/Playwright, soluções no doctor, sessão morta limpa no status |
 | 2 Contexto | feito | índice incremental por hash em `.local/`, sinônimos PT/EN, limite e orçamento de tokens |
 | 3 Código cirúrgico | feito | find/read/references/impact/outline com arquivo e linhas; referências sintáticas/textuais |
@@ -39,12 +39,50 @@ Contexto “notificações”: 110 ms. Validar fixture demo: 50 ms. Query de map
 666 bytes de saída. Dependências: runtime `phaser`, `zod`; dev `@types/node`, `playwright-core`,
 `spectorjs`, `typescript`, `vite`. Nenhuma dependência foi acrescentada nesta missão.
 
+Benchmark das tarefas de referência (01/01/2027, mesma máquina Linux, `--repeat 5`, mediana,
+projeto demo): contexto 45,3 ms / 12.222 bytes; busca de código 1,7 ms / 236 bytes; leitura
+de símbolo 1,8 ms / 1.417 bytes; validação 1,3 ms; consulta de mapa 1,0 ms / 680 bytes.
+Consulta de item e edições dry-run voltaram puladas na demo (sem itens nem perfil) e são
+medidas de verdade quando o comando roda com `--project` no jogo real, como no teste
+automatizado com projeto+perfil temporários. Índice quente: 305 ms, 509 arquivos reusados.
+
 Não medido aqui: tempo/token de uma LLM real nas seis tarefas de referência, GPU do PC do criador,
 primeira meia hora jogada e memória do Chromium em partida longa. Meta de reduzir 50% continua meta,
 não resultado, até repetir as tarefas com o mesmo modelo antes/depois.
 
 ## Próxima ação
 
-Rodar no PC do criador, depois do pull: `doctor --json`, `benchmark --json`, uma query e um edit
-dry-run no projeto real, e uma sessão agent curta conferindo que fecha sem processo sobrando.
-Lote multi-entidade e filtro de inspeção por entidade entraram em 01/01/2027; MCP continua opcional e posterior, a decidir com número.
+Rodar no PC do criador, depois do pull, nesta ordem e guardar a saída JSON de cada um:
+
+1. `node tools/freedom.ts doctor --project Projects/<id>/<jogo>.freedom.json --json`
+2. `node tools/freedom.ts benchmark --project Projects/<id>/<jogo>.freedom.json --repeat 5 --json`
+   (só leitura e dry-run: nada grava no projeto nem no perfil; as tarefas de edição medem
+   no item/perfil reais do jogo e voltam puladas com motivo se não houver dado)
+3. Uma sessão agent curta (`agent start`, `agent inspect --entity <id real>`, `agent stop`)
+   conferindo que fecha sem processo sobrando no Windows.
+
+Comparar os números do PC com a medição registrada acima sem misturar máquinas: ms de
+máquina compartilhada não é ms do PC, e token estimado da ferramenta não é fatura.
+
+### Comparação de custo com modelo econômico (DeepSeek/Cline)
+
+Só vale com o mesmo modelo, mesmo projeto e mesmas tarefas, antes e depois do fluxo.
+Protocolo repetível, uma tarefa por sessão nova, sem reaproveitar contexto:
+
+| # | Tarefa de referência | Conferência |
+|---|---|---|
+| 1 | Achar onde um símbolo conhecido é definido e quem o usa | arquivo/linha certos |
+| 2 | Dizer o preço efetivo de um item e de onde vem (base ou perfil) | valor e origem certos |
+| 3 | Mudar o preço desse item em 1 unidade | dry-run conferido, apply, undo restaura |
+| 4 | Mudar preço de 3 itens de uma vez | lote tudo-ou-nada, um undo |
+| 5 | Ajustar horas de uma construção que vem do perfil | só o perfil grava |
+| 6 | Dizer o estado de um morador numa sessão de jogo | inspeção por entidade, sessão fecha limpa |
+
+Registrar por tarefa e por rodada: modelo e versão, tokens de entrada/saída que o
+Cline reportar, custo, tempo de parede, número de chamadas de ferramenta e se a
+conferência passou. Rodada "antes" é o modelo sem as instruções do `AGENTS.md`
+(ou num commit anterior ao fluxo); rodada "depois" é com o fluxo atual. Sem as duas
+rodadas no mesmo modelo, qualquer percentual de economia continua meta, não resultado.
+
+Lote multi-entidade, filtro de inspeção por entidade e edição granular do perfil
+entraram em 01/01/2027; MCP continua opcional e posterior, a decidir com número.

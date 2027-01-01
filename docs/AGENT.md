@@ -353,7 +353,7 @@ node tools/freedom.ts edit progression batch --project <arquivo> --ops operacoes
 node tools/freedom.ts edit undo --project <arquivo> --json
 node tools/freedom.ts test affected --json
 node tools/freedom.ts test fishing --json
-node tools/freedom.ts benchmark --json
+node tools/freedom.ts benchmark --project <arquivo> --repeat 5 --json
 ```
 
 Coleções de `query/edit`: item, building, resident, recipe, milestone, animal, dialogue, map, offer
@@ -383,6 +383,14 @@ base e perfil). Lote de progressão é `edit progression batch --ops` com lista 
 `{"path":"offers.maca","set":{"price":12}}`, tudo-ou-nada com o mesmo teto; lote misto
 base+perfil é recusado nomeando o motivo, porque dois arquivos quebram o tudo-ou-nada. Editar o
 perfil não muda save nem origem de desbloqueio: só valores autorais do perfil.
+
+`benchmark` mede as tarefas de referência do fluxo (contexto, busca/leitura de código,
+validação, consulta e edições dry-run de entidade, lote e perfil) repetindo cada uma
+`--repeat` vezes (padrão 3, teto em `limits.ts`) e devolvendo mediana de ms, bytes de
+saída e tokens estimados por tarefa, mais o tamanho de despejar projeto+perfil inteiros
+como teto de referência. Só leitura e dry-run: nada grava. Tarefa sem dado no projeto
+volta pulada com o motivo. Protocolo de comparação no PC e com modelo econômico:
+`docs/AI_WORKFLOW.md`.
 
 Inspeção de sessão ganhou seções somente leitura: `residents`, `inventory`, `tasks`, `relationships`,
 `visitors`, `construction`, `economy`, `progression`, `crops`, `animals`, `climate`, `routines`, além de

@@ -871,7 +871,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const mine=Object.entries(store.inventory).filter(([id])=>item(id).price);
     const total=selling?mine.length:deal.offers.length;chosen=Math.max(0,Math.min(chosen,total-1));
     const cells=selling?mine.map(([id,n],i)=>cell('inventory',id,n,()=>{chosen=i;notice='';render();},i===chosen?' picked':''))
-      :deal.offers.map((o,i)=>{const b=button('gh-cell'+(i===chosen?' picked':''),`${o.name} — ${o.price}`,()=>{chosen=i;notice='';render();},itemArt(o.item),span('gh-n',String(o.price)));b.dataset.key='offer:'+i;return b;});
+      :deal.offers.map((o,i)=>{const b=button('gh-cell'+(i===chosen?' picked':''),`${o.name}${o.markText?' ('+o.markText+')':''} — ${o.price}`,()=>{chosen=i;notice='';render();},itemArt(o.item),span('gh-n',...(o.mark?[iconNode(o.mark,{size:13,label:o.markText})]:[]),String(o.price)));b.dataset.key='offer:'+i;return b;});
     const detail=():Node[]=>{
       if(!total)return [span('gh-line','Nada para vender.')];
       if(selling){
@@ -885,6 +885,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       const to:Side=fits('inventory')?'inventory':'warehouse';
       const pay=button('gh-pill yellow',to==='inventory'?'Comprar':'Comprar para o Armazém',()=>guard(()=>host.buy(deal.currency,offer,to)));
       return [itemArt(it.id,true),span('gh-name',offer.name+(offer.count>1?' ×'+offer.count:'')),
+        ...(offer.mark?[div('gh-line small',iconNode(offer.mark,{size:15,label:offer.markText}),offer.markText??'')]:[]),
         div('gh-item-desc',itemDescription(it)),
         div('gh-line',coinOf(currency),`${offer.price} ${currency.name}`),
         money<offer.price||!fits(to)?off(pay):pay,

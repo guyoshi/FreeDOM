@@ -117,3 +117,16 @@ Token de lógica e conteúdo no núcleo (`core/game.ts`, `daily.ts`,
 emoji como último recurso quando não há arte nem kit. A meta não é zero
 Unicode no repositório: é zero emoji genérico na superfície do jogador onde
 existe ícone equivalente.
+
+Auditoria de resíduo (01/01/2027, sobre `7e59f8b`): toda superfície do
+jogador desenha pelo resolvedor/kit — HUD, clima, balões, diálogos,
+notificações, Jornada, prateleira (marca `mark` como token), dica do cursor
+(`leadingIcon`) e editor de eventos. O resíduo real achado foi a marca de
+momento da loja (noite/chuva) colada no nome da oferta como texto; agora
+viaja como `mark` (token) + `markText` (palavra) em `ShopOffer`, desenhada
+por `iconNode` na célula e no detalhe, com a palavra no rótulo acessível.
+Segue Unicode de propósito: fala dos moradores (texto livre, ex. presente
+anunciado), símbolos tipográficos, `fillText` de emergência no canvas do
+editor quando a figura não carrega, e o estado textual do Studio (⚠/✓).
+O teste de varredura em `tests/iconset.test.ts` continua cobrando kit ou
+classificação explícita para todo pictograma novo do código.

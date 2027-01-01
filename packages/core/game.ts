@@ -4279,9 +4279,10 @@ export class Game{
     const now=this.saleMoment();
     const offers=shop.offers.filter(o=>unlockAvailable(rules,this.milestones,'offer',o.item,rules.offers?.[o.item])&&onSale(rules,this.milestones,o.item,now));
     if(everythingOpen(rules,this.milestones))return {...shop,offers};
-    // What is only here for a while says so.
-    const mark=(item:string)=>{const w=rules.when?.[item];return w?.night?' 🌙':w?.rain&&now.rain?' 🌧️':'';};
-    return {...shop,offers:offers.map(o=>({...o,name:(o as {name?:string}).name+mark(o.item)}))};
+    // What is only here for a while says so: the mark travels as an icon
+    // token plus words, never glued to the name as raw emoji text.
+    const mark=(item:string)=>{const w=rules.when?.[item];return w?.night?{mark:'🌙',markText:'só à noite'}:w?.rain&&now.rain?{mark:'🌧️',markText:'na chuva'}:{};};
+    return {...shop,offers:offers.map(o=>({...o,...mark(o.item)}))};
   }
   unlockedBuilding(building:string){return unlockAvailable(this.milestoneRules,this.milestones,'building',building,this.milestoneRules?.buildings?.[building]);}
   /** The recipe or made-up dish a free mix stands for. */

@@ -54,12 +54,20 @@ Cada edição direta no PC do criador reinicia o jogo dele e ele não consegue c
    `code outline <arquivo> --json`. Referências são sintáticas/textuais, não prova semântica.
 3. Para dado de projeto grande: `query <coleção> [id] --project <arquivo> --json`; para alterar:
    `edit <coleção> <id> --project <arquivo> --set campo=valor --dry-run --json`, confira o diff e só então `--apply`. Valor que vem do perfil: `edit progression <caminho> --project <arquivo> --set campo=valor --dry-run --json` (ex.: `itemPrices --set maca=12`, `offers.maca --set price=12`, `buildings.casa --set hours=6`, `milestones.list.0 --set day=3`), mesmo dry-run/hash/undo, gravando só o perfil.
+   Vários de uma vez, não um por um: `edit batch --project <arquivo> --ops operacoes.json --dry-run --json`
+   (lista de `{"kind":"item","id":"tenda","set":{"price":700}}`, tudo-ou-nada, um undo só) e, no perfil,
+   `edit progression batch --project <arquivo> --ops operacoes.json --dry-run --json`
+   (lista de `{"path":"offers.maca","set":{"price":12}}`); lote misto base+perfil é recusado.
    Nunca despeje o JSON inteiro, base64 ou matriz de mapa no contexto.
 4. Carregue só a skill do domínio em `.agents/skills/freedom-*/SKILL.md`. Runtime Phaser também lê
    `docs/PHASER.md`; eventos rodam `npm run catalogue`.
 5. Se o comportamento existir, configure-o. Se faltar parâmetro, evolua o motor de modo compatível.
    Ação nova só com semântica nova, no catálogo único com validador, exemplo e teste.
-6. Valide com `node tools/freedom.ts test affected --json` em edição pequena; suíte completa e build
+6. Estado de uma entidade numa sessão de jogo: `agent inspect --entity <id> --json` (casa id/item/name;
+   seção sem a entidade volta vazia avisada), em vez de despejar a seção inteira cortada por limite.
+   Medir o fluxo: `benchmark --project <arquivo> --repeat 5 --json` (só leitura e dry-run, nada grava;
+   token estimado da ferramenta não é fatura de modelo).
+7. Valide com `node tools/freedom.ts test affected --json` em edição pequena; suíte completa e build
    nos pontos de integração. Atualize só a fonte de verdade e declare o estado real.
 Detalhe e medições: `docs/AI_WORKFLOW.md` e `docs/AGENT.md`.
 
