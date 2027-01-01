@@ -14,6 +14,8 @@ export const milestonesSchema=z.strictObject({
   /** Testing: everything is available whatever was reached. The player may switch it in the game. */ open:z.boolean().optional(),
   list:z.array(z.strictObject({name:text,
     /** Picture of the milestone, an emoji the game draws with its own art (daily.emotes). */ icon:z.string().min(1).max(8).optional(),
+    /** Optional project-media artwork, relative to media/. Emoji remains a fallback. */
+    image:z.string().max(240).regex(/^(?:[\w-]+\/)*[\w-]+\.(?:svg|png|webp)$/i).optional(),
     /** Not before this day of the game. */ day:int.optional(),required:z.array(goalSchema).max(8).optional(),
     optional:z.array(goalSchema).max(8).optional(),/** How many of the optional ones are enough. */ choose:int.optional(),
     /** Shown, but it cannot be reached yet. */ soon:z.boolean().optional(),
@@ -61,6 +63,6 @@ export function advance(rules:Milestones,state:MilestoneState,measure:(g:Goal)=>
 /** What the milestones screen shows. */
 export type MilestoneUnlock={kind:'buildings'|'offers'|'house'|'shelf'|'nature'|'grants';label:string;items:string[]};
 export type MilestonesView={news?:{name:string;unlocked:string[];unlocks:MilestoneUnlock[]};reached:number;open:boolean;day:number;
-  list:{name:string;icon?:string;day:number;soon:boolean;done:boolean;secret?:boolean;choose?:number;
+  list:{name:string;icon?:string;image?:string;day:number;soon:boolean;done:boolean;secret?:boolean;choose?:number;
     goals:{label:string;icon?:string;have:number;count:number;required:boolean}[];
     unlocks:MilestoneUnlock[]}[]};

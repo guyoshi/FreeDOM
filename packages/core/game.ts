@@ -3876,7 +3876,7 @@ export class Game{
     const discoveries=book.filter(e=>e.known).map(e=>({key:e.key,tab:e.tab,name:e.name,icon:e.icon,image:e.image,day:e.day??0,isNew:!!e.isNew,source:e.source}))
       .sort((a,b)=>b.day-a.day||a.name.localeCompare(b.name,'pt-BR'));
     const steps=Object.entries(this.firstSteps.learnt??{}).map(([id,day])=>({key:'step:'+id,tab:'steps' as const,name:'Primeiro passo '+id,icon:'🌱',image:undefined,day,isNew:false,source:'Aprendido fazendo'}));
-    const miles=(this.milestoneRules?.list??[]).slice(0,this.milestones.reached).map((m,i)=>({key:'milestone:'+(i+1),tab:'milestones' as const,name:m.name,icon:m.icon??'🏁',image:undefined,day:this.milestones.reachedDay?.[String(i+1)]??0,isNew:this.milestones.news===i+1,source:'Marco da ilha'}));
+    const miles=(this.milestoneRules?.list??[]).slice(0,this.milestones.reached).map((m,i)=>({key:'milestone:'+(i+1),tab:'milestones' as const,name:m.name,icon:m.icon??'🏁',image:m.image,day:this.milestones.reachedDay?.[String(i+1)]??0,isNew:this.milestones.news===i+1,source:'Marco da ilha'}));
     const timeline=[...discoveries,...steps,...miles].sort((a,b)=>b.day-a.day);
     const groups=new Map<string,{tab:string;group:string;known:number;total:number}>();
     for(const e of book){const k=e.tab+':'+e.group,g=groups.get(k)??{tab:e.tab,group:e.group,known:0,total:0};g.total++;if(e.known)g.known++;groups.set(k,g);}
@@ -3936,7 +3936,7 @@ export class Game{
         // Future beyond the next milestone is secret at the source: no name,
         // goals, unlocks or day leave the core, so no tooltip can spoil it.
         if(i>state.reached&&!everythingOpen(rules,state))return {name:'???',day:0,soon:false,done:false,secret:true,goals:[],unlocks:[]};
-        return {name:m.name,icon:m.icon,day:m.day??0,soon:!!m.soon,done:i<state.reached,choose:m.choose,
+        return {name:m.name,icon:m.icon,image:m.image,day:m.day??0,soon:!!m.soon,done:i<state.reached,choose:m.choose,
         goals:[...(m.required??[]).map(g=>goal(g,true)),...(m.optional??[]).map(g=>goal(g,false))],
         unlocks:this.unlocksAt(i+1)};})};
   }

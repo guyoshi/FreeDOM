@@ -16,11 +16,13 @@ const project=(list:unknown[])=>({schemaVersion:1 as const,id:'p',title:'P',
   scene:{id:'a',width:8,height:5,tileSize:32,tiles:Array(40).fill('grass'),blocked:[],entities:[{id:'ana',name:'Ana',x:1,y:1}]}});
 
 test('Jornada: future beyond the next milestone is secret at the source',()=>{
-  const g=new Game(project([{name:'Começo'},{name:'Próximo visível',required:[{kind:'stock',items:['madeira'],label:'Madeira',count:5}]},
-    {name:'Segredo absoluto',icon:'🦄',day:99,required:[{kind:'stock',items:['pedra'],label:'Meta secreta',count:1}],grants:{pedra:1}}]) as never,rules);
+  const g=new Game(project([{name:'Começo',image:'art/start.svg'},{name:'Próximo visível',image:'art/next.svg',required:[{kind:'stock',items:['madeira'],label:'Madeira',count:5}]},
+    {name:'Segredo absoluto',icon:'🦄',image:'art/secret.svg',day:99,required:[{kind:'stock',items:['pedra'],label:'Meta secreta',count:1}],grants:{pedra:1}}]) as never,rules);
   const view=g.milestoneView()!,json=JSON.stringify(view);
   assert.match(json,/Próximo visível/);
-  for(const leak of ['Segredo absoluto','Meta secreta','🦄','99'])assert.ok(!json.includes(leak),leak);
+  for(const leak of ['Segredo absoluto','Meta secreta','🦄','art/secret.svg','99'])assert.ok(!json.includes(leak),leak);
+  assert.equal(view.list[0].image,'art/start.svg');
+  assert.equal(view.list[1].image,'art/next.svg');
   assert.equal(view.list[2].secret,true);
   assert.equal(view.list.length,3);
 });
@@ -56,4 +58,11 @@ test('Jornada: one window, three tabs, B opens Coleções',()=>{
   assert.match(hud,/Jornada da Ilha/);
   for(const tab of ['jornada:','descobertas','colecoes'])assert.ok(hud.includes(tab),tab);
   assert.ok(!hud.includes("open('marcos')")&&!hud.includes("open('collection')"));
+});
+
+ test('Jornada: authored artwork paths are local project media, with emoji fallback',()=>{
+  assert.equal(milestonesSchema.parse({list:[{name:'A',icon:'🌱',image:'art/marks/a.svg'}]}).list[0].image,'art/marks/a.svg');
+  for(const image of ['../outside.svg','https://example.com/a.svg','/media/a.svg','art/../a.svg','anything.js'])assert.equal(milestonesSchema.safeParse({list:[{name:'A',image}]}).success,false,image);
+  const hud=readFileSync(new URL('../packages/runtime-phaser/game-hud.ts',import.meta.url),'utf8');
+  assert.ok(hud.includes('!s.secret&&s.image')&&hud.includes('mediaUrl(s.image)')&&hud.includes("addEventListener('error'"));
 });
