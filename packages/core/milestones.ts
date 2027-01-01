@@ -174,7 +174,11 @@ const SKIES=['clear','cloudy','rain','storm'];
  *  never reads them, `stock` with both `items` and `of` where `of` is ignored, an empty sale window in
  *  `when` — equal hours, or no seasons outside the rain shortcut — an origin/reward key with no
  *  `kind:` namespace that `unlockAvailable` never consults, a zero-quantity grant or item reward,
- *  an origin `ref` on a source that never reads it, an empty `when` window that restricts nothing),
+ *  an origin `ref` on a source that never reads it, an empty `when` window that restricts nothing,
+ *  a `when` field that never restricts — `hours:[0,24]`, `fromDay` at or before day 1, `rain:false`,
+ *  `night` beside the rain shortcut with no seasons — a repeated item in a goal's `items` or season
+ *  in a window, the same measure twice in a choice list (`any`/`optional`, where one accomplishment
+ *  would count twice toward `choose`; a larger count of the same measure implies the smaller),
  *  a milestone list that can never be walked as written (a `soon` milestone before the end blocks
  *  every later one, because `advance` stops instead of skipping; a minimum day earlier than the
  *  previous milestone's can never bind, because milestones are reached in order; `choose:0` makes
@@ -206,6 +210,9 @@ export function auditProgression(rules:Milestones|undefined):string[]{
       issues.push(`${owner} pede ${goal.kind} of:${goal.of}: esse tipo ignora o of na medida`);
     if(goal.kind==='stock'&&goal.items?.length&&goal.of!==undefined)
       issues.push(`${owner} pede stock com items e of:${goal.of}: com items a medida ignora o of`);
+    for(const item of new Set(goal.items??[]))
+      if((goal.items??[]).filter(i=>i===item).length>1)
+        issues.push(`${owner} repete o item ${item} em items: a medida usa conjunto, a repetição não conta`);
     if(goal.kind==='weather'){
       if(goal.of&&!SKIES.includes(goal.of))
         issues.push(`${owner} pede o céu ${goal.of}: os céus são ${SKIES.join('/')}, esse nunca acontece`);
@@ -228,6 +235,20 @@ export function auditProgression(rules:Milestones|undefined):string[]{
         issues.push(`${owner} pede ${goal.kind==='houses'?'casas':'habilidades'} no nível ${goal.of}: os níveis vão de 1 a ${max}, esse nunca é alcançado`);
     }
   };
+  // A choice list (`any`/`optional`) counts each listed goal toward `choose`,
+  // so the same measure listed twice lets one accomplishment count twice; a
+  // larger count of the same measure implies the smaller, so count is not
+  // part of the identity. The label is presentation, never part of it either.
+  const auditChoice=(owner:string,goals:Goal[],list:string)=>{
+    const seen=new Map<string,Goal>();
+    for(const goal of goals){
+      const identity=goal.items?.length?`${goal.kind}|${[...goal.items].sort().join(',')}`
+        :`${goal.kind}|${goal.of??''}`;
+      if(seen.has(identity))
+        issues.push(`${owner} repete a mesma medida (${goal.kind}${goal.of?` of:${goal.of}`:''}) na lista ${list}: um feito só conta duas vezes para o choose`);
+      else seen.set(identity,goal);
+    }
+  };
   for(const {kind,entry} of entries){
     for(const key of rewardKeys(entry)){
       const first=grantedBy.get(key);
@@ -245,6 +266,7 @@ export function auditProgression(rules:Milestones|undefined):string[]{
     if(choose!==undefined&&choose>(any?.length??0))
       issues.push(`${kind}:${entry.id} pede choose ${choose} de ${any?.length??0} objetivos any: impossível`);
     for(const goal of [...(all??[]),...(any??[])])auditGoal(`${kind}:${entry.id}`,goal);
+    auditChoice(`${kind}:${entry.id}`,any??[],'any');
   }
   const last=rules.list.length;
   rules.list.forEach((milestone,i)=>{
@@ -259,6 +281,7 @@ export function auditProgression(rules:Milestones|undefined):string[]{
     if(milestone.choose!==undefined&&milestone.choose>optional.length)
       issues.push(`${owner} pede choose ${milestone.choose} de ${optional.length} objetivos optional: impossível como escrito (a medida grampeia para ${optional.length})`);
     for(const goal of [...(milestone.required??[]),...optional])auditGoal(owner,goal);
+    auditChoice(owner,optional,'optional');
     for(const [item,count] of Object.entries(milestone.grants??{}))
       if(count===0)issues.push(`${owner} entrega ${item} em quantidade 0: não entrega nada`);
   });
@@ -269,6 +292,18 @@ export function auditProgression(rules:Milestones|undefined):string[]{
       issues.push(`janela de venda de ${item} com hours [${when.hours[0]},${when.hours[1]}]: janela vazia, a oferta nunca entra`);
     if(when.seasons!==undefined&&!when.seasons.length&&!when.rain)
       issues.push(`janela de venda de ${item} com seasons vazio: fora da chuva a oferta nunca entra`);
+    // Fields `onSale` can never feel: authored restriction that restricts nothing.
+    if(when.hours&&when.hours[0]===0&&when.hours[1]===24)
+      issues.push(`janela de venda de ${item} com hours [0,24]: cobre o dia inteiro, não restringe nada`);
+    if(when.fromDay!==undefined&&when.fromDay<=1)
+      issues.push(`janela de venda de ${item} com fromDay ${when.fromDay}: o jogo começa no dia 1, não restringe nada`);
+    if(when.rain===false)
+      issues.push(`janela de venda de ${item} com rain:false: chuva desligada nunca muda a venda, campo morto`);
+    if(when.rain&&when.night!==undefined&&!when.seasons?.length)
+      issues.push(`janela de venda de ${item} com rain e night sem seasons: na chuva vende a qualquer hora e sem chuva não vende, o night é ignorado`);
+    for(const season of new Set(when.seasons??[]))
+      if((when.seasons??[]).filter(s=>s===season).length>1)
+        issues.push(`janela de venda de ${item} repete a estação ${season}: a repetição não muda a venda`);
   }
   for(const [record,kind] of [[rules.buildings,'building'],[rules.offers,'offer'],[rules.house,'house']] as const)
     for(const [id,gate] of Object.entries(record??{}))
@@ -369,71 +404,6 @@ export function evaluateProgress(rules:Milestones|undefined,state:MilestoneState
   earn(rules.discoveries,'discoveries',result.discoveries);
   return result;
 }
-/** Playtest snapshot of where progression stands right now (P137 reading aid): the authored
- *  denominators the timing summary cannot know (earned of how many), the next milestone with
- *  each goal's have/count, and the unearned entries closest to earning, so one query answers
- *  "how much is left and what is near" instead of only "how long did it take". Read-only and
- *  descriptive: it earns nothing, retunes nothing, and secret entries never appear in
- *  `closest` (not even by id), so the reading cannot spoil what the player has not found.
- *  `future` is counted, never named: prepared content stays parked and unannounced. */
-export function progressionSnapshot(rules:Milestones|undefined,state:MilestoneState,
-  measure:(g:Goal)=>number,day:number){
-  if(!rules)return null;
-  const round2=(n:number)=>Math.round(n*100)/100;
-  const goalView=(g:Goal,required:boolean)=>{
-    const have=Math.min(g.count,measure(g));
-    return {label:g.label,have,count:g.count,required,done:have>=g.count};};
-  const nextDef=rules.list[state.reached];
-  const next=nextDef?(()=>{
-    const goals=[...(nextDef.required??[]).map(g=>goalView(g,true)),
-      ...(nextDef.optional??[]).map(g=>goalView(g,false))];
-    const goalsDone=milestoneGoalsDone(nextDef,measure);
-    return {n:state.reached+1,name:nextDef.name,soon:!!nextDef.soon,
-      ...(nextDef.day?{minDay:nextDef.day}:{}),
-      ...(nextDef.choose!==undefined?{choose:nextDef.choose}:{}),
-      goalsDone,waitingOnCalendar:goalsDone&&!nextDef.soon&&day<(nextDef.day??0),goals};})():null;
-  const fraction=(g:Goal)=>Math.min(1,measure(g)/g.count);
-  const closestOf=(kind:'achievement'|'discovery',entries:ProgressEntry[]|undefined,
-    earned:Record<string,number>|undefined)=>(entries??[])
-    .filter(e=>!e.secret&&earned?.[e.id]===undefined).map(entry=>{
-      const all=entry.condition.all??[],any=entry.condition.any??[];
-      const parts:number[]=[];
-      if(all.length)parts.push(all.reduce((n,g)=>n+fraction(g),0)/all.length);
-      if(any.length){
-        const need=Math.min(entry.condition.choose??1,any.length);
-        const best=any.map(fraction).sort((a,b)=>b-a).slice(0,need);
-        parts.push(best.reduce((n,f)=>n+f,0)/need);}
-      const progress=parts.length?parts.reduce((n,p)=>n+p,0)/parts.length:0;
-      const missingAll=all.filter(g=>measure(g)<g.count).map(g=>goalView(g,true));
-      const anyDone=any.filter(g=>measure(g)>=g.count).length;
-      const missingAny=anyDone>=(entry.condition.choose??1)?[]
-        :any.filter(g=>measure(g)<g.count)
-          .sort((a,b)=>fraction(b)-fraction(a))
-          .slice(0,(entry.condition.choose??1)-anyDone).map(g=>goalView(g,false));
-      return {kind,id:entry.id,name:entry.name,progress:round2(progress),
-        missing:[...missingAll,...missingAny]};})
-    .filter(e=>e.progress>0);
-  const earnedCount=(entries:ProgressEntry[]|undefined,earned:Record<string,number>|undefined)=>
-    (entries??[]).filter(e=>earned?.[e.id]!==undefined).length;
-  const future=rules.future??[];
-  return {
-    milestones:{reached:state.reached,total:rules.list.length,next},
-    achievements:{earned:earnedCount(rules.achievements,state.achievements),
-      total:rules.achievements?.length??0},
-    discoveries:{earned:earnedCount(rules.discoveries,state.discoveries),
-      total:rules.discoveries?.length??0},
-    future:{total:future.length,
-      planned:future.filter(f=>f.state==='planned').length,
-      prepared:future.filter(f=>f.state==='prepared').length,
-      available:future.filter(f=>f.state==='available').length,
-      parkedOrigins:Object.values(rules.origins??{}).filter(o=>o.available===false).length},
-    closest:[...closestOf('achievement',rules.achievements,state.achievements),
-      ...closestOf('discovery',rules.discoveries,state.discoveries)]
-      .sort((a,b)=>b.progress-a.progress||a.kind.localeCompare(b.kind)||a.id.localeCompare(b.id))
-      .slice(0,5)};
-}
-export type ProgressionSnapshot=ReturnType<typeof progressionSnapshot>;
-
 /** Pending achievement/discovery news as namespaced keys, in announcement order.
  *  The queue is the truth; a pre-queue save's lone `newsDiscovery`/`newsAchievement`
  *  still count, discovery first, as they always announced. */

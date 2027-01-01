@@ -110,7 +110,11 @@ não os lê, `stock` com `items` e `of` juntos, janela de venda vazia —
 `hours` iguais ou `seasons` vazio fora do atalho da chuva —, chave de
 origem ou recompensa sem namespace `tipo:chave`, quantidade 0 em
 `grants`/recompensa, `ref` em origem que não é conquista/descoberta,
-janela `when` vazia); lista de marcos que não se anda como escrita
+janela `when` vazia, campo de janela que nunca restringe — `hours`
+[0,24], `fromDay` até o dia 1, `rain:false`, `night` ao lado do atalho da
+chuva sem estações —, item ou estação repetidos, mesma medida duas vezes
+numa lista de escolha `any`/`optional`, onde um feito só contaria duas
+vezes para o `choose`); lista de marcos que não se anda como escrita
 (`soon` antes do fim bloqueia todos os seguintes, porque `advance` para
 em vez de pular; dia mínimo menor que o de um marco anterior nunca
 segura nada, porque marcos são alcançados em ordem; `choose:0` mata a
@@ -195,11 +199,8 @@ novo, chegada de moradores e XP por atividade. Consulta compacta em
 `freedomProgressionMetrics()` / seção `progressionMetrics` da inspeção,
 que também traz a leitura de balanceamento (`balance`): os pontos que
 merecem olhar no ritmo, com os limiares explícitos, sem veredito de uma
-sessão só, e o retrato do momento (`snapshot`): alcançado de quantos em
-marcos, conquistas e descobertas, o próximo marco objetivo a objetivo e
-o que está mais perto de sair, sem nomear secreta nem futuro preparado;
-detalhe e limites em `docs/RUN_LOG.md`. Não muda gameplay nem aparece
-para o jogador.
+sessão só; detalhe e limites em `docs/RUN_LOG.md`. Não muda gameplay nem
+aparece para o jogador.
 
 ## Arte autorada dos marcos
 

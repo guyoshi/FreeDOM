@@ -18,7 +18,9 @@ const rules=milestonesSchema.parse({
   achievements:[
     {id:'first-build',name:'First build',condition:{all:[goal('built')]},
       rewards:{buildings:['workshop'],items:{plank:2}}},
-    {id:'secret-one',name:'Secret',secret:true,milestoneHint:2,condition:{any:[goal('a'),goal('b'),goal('c')],choose:2},
+    {id:'secret-one',name:'Secret',secret:true,milestoneHint:2,condition:{any:[goal('a'),
+      {kind:'tally' as const,of:'dishes',label:'b',count:1},
+      {kind:'tally' as const,of:'sales',label:'c',count:1}],choose:2},
       rewards:{unlocks:['offer:lamp'],items:{plank:1,rope:1}}},
   ],
   discoveries:[
@@ -356,4 +358,35 @@ test('progression: applyProgression refuses stock/animals goals naming nothing r
     /referência morta: marco 1 \(Start\) conta o estoque da categoria\/grupo madeira/);
   assert.throws(()=>applyProgression(project,profile({kind:'animals',label:'Dragões',count:1,of:'dragao'})),
     /referência morta: marco 1 \(Start\) conta animais da espécie dragao/);
+});
+
+test('progression: audit flags double-counted choices and sale fields that restrict nothing',()=>{
+  const trapped=milestonesSchema.parse({list:[
+      {name:'Start',choose:2,optional:[goal('colher',5),goal('colher mais',10),
+        {kind:'stock',label:'Guardar',count:3,items:['plank','plank']}]},
+      {name:'Later'}],
+    when:{lamp:{hours:[0,24]},rope:{fromDay:1},seed:{rain:false},
+      bait:{rain:true,night:true},fruit:{seasons:['verao','verao']}},
+    achievements:[{id:'first',name:'First',
+      condition:{any:[goal('a'),goal('a de novo')],choose:2}}]});
+  const issues=auditProgression(trapped).join('\n');
+  for(const fragment of ['marco 1 (Start) repete a mesma medida (tally of:harvest) na lista optional',
+    'achievement:first repete a mesma medida (tally of:harvest) na lista any',
+    'repete o item plank em items','janela de venda de lamp com hours [0,24]',
+    'janela de venda de rope com fromDay 1','janela de venda de seed com rain:false',
+    'janela de venda de bait com rain e night sem seasons',
+    'janela de venda de fruit repete a estação verao'])
+    assert.ok(issues.includes(fragment),`audit should mention ${fragment}:\n${issues}`);
+  // Distinct measures in a choice list and windows that really restrict —
+  // rain beside seasons and night, an overnight hour range, a later fromDay —
+  // are the authored shapes and stay quiet.
+  const coherent=milestonesSchema.parse({list:[
+      {name:'Start',choose:2,optional:[goal('colher',5),
+        {kind:'tally',of:'sales',label:'vender',count:5},
+        {kind:'stock',label:'Guardar',count:3,items:['plank','rope']}]}],
+    when:{seed:{seasons:['primavera'],rain:true,night:false,fromDay:5},
+      bait:{hours:[20,6]},lamp:{hours:[8,18]}},
+    achievements:[{id:'first',name:'First',condition:{any:[goal('a'),
+      {kind:'tally',of:'dishes',label:'b',count:1}],choose:2}}]});
+  assert.deepEqual(auditProgression(coherent),[]);
 });
