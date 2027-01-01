@@ -248,7 +248,7 @@ export function anthillAnt(x:number,y:number,i:number,big:boolean,clock:number,r
     alpha:.95*Math.min(1,(1-gone)/.15)};
 }
 
-export function createParticles(){
+export function createParticles(enabled=true){
   let clock=0,drips=0,wet=false,dry=3,fireflyLight=0;
   /** Storm surf eases in and out over a couple of seconds; boats that move leave a short wake. */
   let surfNow=0;
@@ -282,10 +282,10 @@ export function createParticles(){
   const confetti:{id:string;color:string;count:number;at:number}[]=[];
   return {
     /** A trunk hits the ground: dust and splinters all along it. */
-    thud(x:number,y:number,side:number,delay:number){thuds.push({x,y,side,at:clock+delay});},
-    burst(id:string,kind:'stars'|'hearts'){bursts.push({id,kind,at:clock});},
+    thud(x:number,y:number,side:number,delay:number){if(!enabled)return;thuds.push({x,y,side,at:clock+delay});},
+    burst(id:string,kind:'stars'|'hearts'){if(!enabled)return;bursts.push({id,kind,at:clock});},
     /** A burst of small coloured bits springing up and fluttering down over a character. */
-    confetti(id:string,color:string,count:number){confetti.push({id,color,count,at:clock});},
+    confetti(id:string,color:string,count:number){if(!enabled)return;confetti.push({id,color,count,at:clock});},
     swarm(id:string,seconds=8){swarms.set(id,clock+seconds);},
     /** The swarm runs after someone: falls behind, darts in and stings, over and over. */
     /** With a home (hive still in its tree) the bees fly back to it afterwards; without one they scatter and leave for good. */
@@ -352,8 +352,8 @@ export function createParticles(){
       // Zoomed far out there would be thousands of specks nobody can see.
       const few=!s.farmOnly&&view.w*view.h<=2200;
       const defs=new Map((s.project.packs??[]).flatMap(k=>k.props.map(d=>[k.id+':'+d.id,d] as const)));
-      if(few&&s.water)drawWater(pen,s,defs,clock,raining,s.meteors??false,surfNow,wakes);
-      if(few&&s.spotRipples)for(const p of s.rippling??[]){
+      if(enabled&&few&&s.water)drawWater(pen,s,defs,clock,raining,s.meteors??false,surfNow,wakes);
+      if(enabled&&few&&s.spotRipples)for(const p of s.rippling??[]){
         if(p.x<view.x-2||p.y<view.y-2||p.x>view.x+view.w+1||p.y>view.y+view.h+1)continue;
         // Three rings, one after the other, wide and flat as seen from above; each spot at its own beat.
         for(let i=0;i<3;i++){
@@ -362,7 +362,7 @@ export function createParticles(){
         }
       }
       const spot=s.water?.spot;
-      if(few&&spot?.complete&&spot.naturalWidth){
+      if(enabled&&few&&spot?.complete&&spot.naturalWidth){
         const size=spot.height;
         for(const p of s.spots??[])if(p.x>=view.x-1&&p.y>=view.y-1&&p.x<=view.x+view.w&&p.y<=view.y+view.h)
           pen.image(spot as HTMLImageElement,[(Math.floor(clock*6+hash(p.x,p.y)*6)%(spot.naturalWidth/size))*size,0,size,size],(p.x-.15)*t,(p.y-.15)*t,t*1.3,t*1.3,s.dark?.7:1);
@@ -463,7 +463,68 @@ export function createParticles(){
         if(s.critters)s.critters.push({key:'farm:'+animal.id,band:'standing',depth:animal.y*t,x,y,w,h,picture,alpha:1});
         else pen.image(picture,[0,0,fw,fh],x,y,w,h,s.dark?.65:1);
       }
-      if(s.farmOnly){footprints();return;}
+      if(s.farmOnly){if(enabled)footprints();return;}
+      /* Bichos do cenário (formigas, abelhas, formigueiros, ninhos): continuam de pé
+         mesmo com o módulo de partículas desligado. */
+      // Arriving in the middle of the rain, they are already inside.
+      if(raining&&!antsAt)antsIn=1;
+      antsIn=Math.max(0,Math.min(1,antsIn+(s.stormComing?1:-1)*Math.max(0,Math.min(1,clock-antsAt))/8));antsAt=clock;
+      const nature=s.project.settings?.nature;
+      if(nature&&few){
+        const names=natureNames(nature),nest=s.sheet?.(nature.pack+':'+names.nest);
+        for(const p of s.map.packProps??[]){
+          if(p.x<view.x-3||p.y<view.y-1||p.x>view.x+view.w+3||p.y>view.y+view.h+4)continue;
+          if(p.pack===nature.pack&&isAnthill(names,p.prop)){
+            const big=isBig(names,p.prop);
+            // Little dots walking out and back along their own short trails,
+            // staying around the mound; before a storm they head for the hole.
+            for(let i=0;i<(big?14:5);i++){
+              const ant=anthillAnt(p.x,p.y,i,big,clock,antsIn);
+              if(ant)dot(ant.x,ant.y,.022,'#2a120c',ant.alpha);
+            }
+          }else if(nest?.complete&&nest.naturalWidth&&nature.nests.trees.includes(p.pack+':'+p.prop)&&hasNest(s.project.id,p.id,nature.nests.percent)){
+            const def=defs.get(p.pack+':'+p.prop);if(!def)continue;
+            const {left,top,w:nw,h:nh}=propDrawBounds(def,p.x,p.y);
+            pen.image(nest as HTMLImageElement,[0,0,nest.height,nest.height],(left+nw*.5-NEST_SIZE/2)*t,(top+nh*.2)*t,t*NEST_SIZE,t*NEST_SIZE,s.dark?.6:1);
+          }
+        }
+      }
+      for(const [id,until] of swarms){
+        const a=s.actors.find(x=>x.id===id);
+        if(clock>until||!a){swarms.delete(id);continue;}
+        for(let i=0;i<12;i++){
+          const turn=clock*(5+hash(i,1)*4)+i*2.3,r=.25+hash(i,2)*.4;
+          dot(a.x+.5+Math.cos(turn)*r,a.y+.15+Math.sin(turn*1.7)*r*.6,.035,'#ffd21f',1);dot(a.x+.5+Math.cos(turn)*r+.03,a.y+.15+Math.sin(turn*1.7)*r*.6,.022,'#2a1c05',1);
+        }
+      }
+      for(const [id,c] of chases){
+        const a=s.actors.find(x=>x.id===id);
+        // After the chase: back to the hive if it still hangs in its tree, otherwise scatter and leave.
+        const leaving=(clock-c.until)/1.8;
+        if(leaving>=1||!a&&leaving<0){chases.delete(id);continue;}
+        if(a&&leaving<0){const mx=a.x-c.x,my=a.y-c.y,far=Math.hypot(mx,my);
+          if(far>.01&&far<2){c.dx=mx/far;c.dy=my/far;}
+          c.x=a.x;c.y=a.y;}
+        const age=clock-c.from,round=Math.max(0,age-.9)/1.4,part=round%1;
+        const lag=age<.9?1.3:part<.72?1.7*Math.sin(part/.72*Math.PI/2):1.7*(1-(part-.72)/.28);
+        if(leaving<0&&Math.floor(round)>c.stung){c.stung=Math.floor(round);c.sting();}
+        const ease=leaving<=0?0:leaving*leaving*(3-2*leaving);
+        for(let i=0;i<14;i++){
+          const turn=clock*(5+hash(i,1)*4)+i*2.3,r=.2+hash(i,2)*.35,back=lag*(.7+hash(i,3)*.6);
+          let x=c.x+.5-c.dx*back+Math.cos(turn)*r,y=c.y+.2-c.dy*back+Math.sin(turn*1.7)*r*.6;
+          if(leaving>0){const tx=c.home?c.home.x+Math.cos(turn)*r*.4:x+(hash(i,7)-.5)*7,ty=c.home?c.home.y+Math.sin(turn*1.7)*r*.3:y-2.5-hash(i,8)*2;
+            x+=(tx-x)*ease;y+=(ty-y)*ease;}
+          const alpha=leaving>0&&!c.home?1-leaving:1;
+          dot(x,y,.035,'#ffd21f',alpha);dot(x+.03,y,.022,'#2a1c05',alpha);
+        }
+      }
+      while(broken.length&&clock-broken[0].at>2.5)broken.shift();
+      for(const b of broken){
+        const life=(clock-b.at)/2.5;
+        for(let i=0;i<30;i++){const a=hash(i,b.x,b.y)*Math.PI*2,far=life*(.5+hash(i,b.y)*1.6);dot(b.x+.5+Math.cos(a)*far+Math.sin(clock*12+i)*.03,b.y+.7+Math.sin(a)*far*.6,.024,'#2a120c',1-life);}
+      }
+      /* Partículas, clima e efeitos: com o módulo desligado, param aqui. */
+      if(!enabled)return;
       /* Fireflies and pollen are pure ambient life: nobody clicks, collects or stands in
          front of them, so on the Phaser screen they live in SpriteGPULayer groups,
          populated once per map and animated by the shader. Everything interactive keeps
@@ -663,63 +724,6 @@ export function createParticles(){
             }
           }
         }
-      }
-      // Arriving in the middle of the rain, they are already inside.
-      if(raining&&!antsAt)antsIn=1;
-      antsIn=Math.max(0,Math.min(1,antsIn+(s.stormComing?1:-1)*Math.max(0,Math.min(1,clock-antsAt))/8));antsAt=clock;
-      const nature=s.project.settings?.nature;
-      if(nature&&few){
-        const names=natureNames(nature),nest=s.sheet?.(nature.pack+':'+names.nest);
-        for(const p of s.map.packProps??[]){
-          if(p.x<view.x-3||p.y<view.y-1||p.x>view.x+view.w+3||p.y>view.y+view.h+4)continue;
-          if(p.pack===nature.pack&&isAnthill(names,p.prop)){
-            const big=isBig(names,p.prop);
-            // Little dots walking out and back along their own short trails,
-            // staying around the mound; before a storm they head for the hole.
-            for(let i=0;i<(big?14:5);i++){
-              const ant=anthillAnt(p.x,p.y,i,big,clock,antsIn);
-              if(ant)dot(ant.x,ant.y,.022,'#2a120c',ant.alpha);
-            }
-          }else if(nest?.complete&&nest.naturalWidth&&nature.nests.trees.includes(p.pack+':'+p.prop)&&hasNest(s.project.id,p.id,nature.nests.percent)){
-            const def=defs.get(p.pack+':'+p.prop);if(!def)continue;
-            const {left,top,w:nw,h:nh}=propDrawBounds(def,p.x,p.y);
-            pen.image(nest as HTMLImageElement,[0,0,nest.height,nest.height],(left+nw*.5-NEST_SIZE/2)*t,(top+nh*.2)*t,t*NEST_SIZE,t*NEST_SIZE,s.dark?.6:1);
-          }
-        }
-      }
-      for(const [id,until] of swarms){
-        const a=s.actors.find(x=>x.id===id);
-        if(clock>until||!a){swarms.delete(id);continue;}
-        for(let i=0;i<12;i++){
-          const turn=clock*(5+hash(i,1)*4)+i*2.3,r=.25+hash(i,2)*.4;
-          dot(a.x+.5+Math.cos(turn)*r,a.y+.15+Math.sin(turn*1.7)*r*.6,.035,'#ffd21f',1);dot(a.x+.5+Math.cos(turn)*r+.03,a.y+.15+Math.sin(turn*1.7)*r*.6,.022,'#2a1c05',1);
-        }
-      }
-      for(const [id,c] of chases){
-        const a=s.actors.find(x=>x.id===id);
-        // After the chase: back to the hive if it still hangs in its tree, otherwise scatter and leave.
-        const leaving=(clock-c.until)/1.8;
-        if(leaving>=1||!a&&leaving<0){chases.delete(id);continue;}
-        if(a&&leaving<0){const mx=a.x-c.x,my=a.y-c.y,far=Math.hypot(mx,my);
-          if(far>.01&&far<2){c.dx=mx/far;c.dy=my/far;}
-          c.x=a.x;c.y=a.y;}
-        const age=clock-c.from,round=Math.max(0,age-.9)/1.4,part=round%1;
-        const lag=age<.9?1.3:part<.72?1.7*Math.sin(part/.72*Math.PI/2):1.7*(1-(part-.72)/.28);
-        if(leaving<0&&Math.floor(round)>c.stung){c.stung=Math.floor(round);c.sting();}
-        const ease=leaving<=0?0:leaving*leaving*(3-2*leaving);
-        for(let i=0;i<14;i++){
-          const turn=clock*(5+hash(i,1)*4)+i*2.3,r=.2+hash(i,2)*.35,back=lag*(.7+hash(i,3)*.6);
-          let x=c.x+.5-c.dx*back+Math.cos(turn)*r,y=c.y+.2-c.dy*back+Math.sin(turn*1.7)*r*.6;
-          if(leaving>0){const tx=c.home?c.home.x+Math.cos(turn)*r*.4:x+(hash(i,7)-.5)*7,ty=c.home?c.home.y+Math.sin(turn*1.7)*r*.3:y-2.5-hash(i,8)*2;
-            x+=(tx-x)*ease;y+=(ty-y)*ease;}
-          const alpha=leaving>0&&!c.home?1-leaving:1;
-          dot(x,y,.035,'#ffd21f',alpha);dot(x+.03,y,.022,'#2a1c05',alpha);
-        }
-      }
-      while(broken.length&&clock-broken[0].at>2.5)broken.shift();
-      for(const b of broken){
-        const life=(clock-b.at)/2.5;
-        for(let i=0;i<30;i++){const a=hash(i,b.x,b.y)*Math.PI*2,far=life*(.5+hash(i,b.y)*1.6);dot(b.x+.5+Math.cos(a)*far+Math.sin(clock*12+i)*.03,b.y+.7+Math.sin(a)*far*.6,.024,'#2a120c',1-life);}
       }
       // What flies off the work, thrown out at the moment the tool lands.
       for(const w of s.work??[]){

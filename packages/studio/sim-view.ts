@@ -605,7 +605,9 @@ export function simView(app:App):Node[]{
     return icons.length?icons.map(item=>({item,count:1})):undefined;
   };
   const talk=createTalkFx();
-  const particles=createParticles();
+  /* Com o módulo de partículas desligado o balão de humor, o confete, a poeira e o clima
+     não nascem; os bichos do cenário (passarinhos, sapos, borboletas, animais da fazenda) ficam. */
+  const particles=createParticles(wiring.particles);
   let lastList:readonly {id:string;x:number;y:number;moving?:boolean;hidden?:boolean;facing?:'up'|'down'|'left'|'right'}[]=[],airWait=0;
   /** Characters as last drawn, for the piles over their heads. */
   let lastRaw:ReturnType<Game['characters']>=[];
@@ -2753,7 +2755,7 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
       await new Promise(done=>setTimeout(done,480));
       titleScreen?.dispose();enter();draw();await settle(30);screen.finish();};
     startWithLoadingRef.current=startWithLoading;
-    titleScreen=mountTitle(viewport,{project:doc.project,hasSave:false,
+    titleScreen=mountTitle(viewport,{project:doc.project,modules:doc.modules,hasSave:false,
       /* Continuar: the title fades to white first, then the last partida
          loads behind the boat loading screen and white lifts off it. */
       onContinue:()=>{void (async()=>{

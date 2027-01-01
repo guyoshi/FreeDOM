@@ -51,18 +51,19 @@ ela vira **decisão de execução**, em três peças pequenas e testadas:
 |---|---|
 | `audio` | Não baixa os sons do projeto, não toca cue, não faz mixagem nem trovão |
 | `lighting` | Sem luz ambiente, luzes, sombras e ciclo dia/noite (a cena fica plana e clara) |
-| `particles` | Sem explosão de partículas e sem clima (chuva, neve, poeira, trovoada) |
+| `particles` | Sem explosão de partículas, clima (chuva, neve, poeira, trovoada), folhas, pétalas, fogo, fumaça, pegadas e brilhos. Os **bichos do cenário** (passarinhos, sapos, borboletas, abelhas, formigas, animais da fazenda) continuam |
 | `filters` | Sem filtro de câmera e sem material por objeto |
 | `camera` | Sem tremor, flash e zoom de câmera disparados por evento; **seguir o jogador continua** |
 
 Consultar o que um projeto liga de verdade: `node tools/modules.ts <projeto.freedom.json>` — devolve
 `runtime.on`, `runtime.off` (com o motivo de cada um) e `runtime.requested`.
 
-**Limites (declarados):** vale para o runtime de jogo (`play.html` e TESTAR). A prévia de efeitos do
-Studio (`effects-view.ts`) segue ligando tudo, porque é laboratório de autoria. A **redução do
-tamanho do pacote por projeto** (entry separado / chunk condicional) ainda não existe: os ganhos de
-hoje são o subsistema que não é criado e, com áudio desligado, os arquivos de som que não são
-baixados. Provas: `tests/module-gate.test.ts` (8 testes) e `npm run build` verde.
+**Limites (declarados):** vale para o runtime de jogo (`play.html` e TESTAR), incluindo a tela de
+título. A prévia de efeitos do Studio (`effects-view.ts`) segue ligando tudo, porque é laboratório
+de autoria. A **redução do tamanho do pacote por projeto** (entry separado / chunk condicional)
+ainda não existe: os ganhos de hoje são o subsistema que não é criado e, com áudio desligado, os
+arquivos de som que não são baixados. Provas: `tests/module-gate.test.ts` (9 testes),
+`tests/particles-gate.test.ts` (5 testes) e `npm run build` verde.
 
 ### v0.9.1 — a trava no runtime vivo e a conta do pacote (01/01/2027)
 
@@ -80,7 +81,8 @@ versão da trava (B2) estava no lugar certo em teoria e errado na prática.
 - **Luz** — com `lighting` desligado a luz do mapa é forçada a branco (`#ffffff`) e a sombra de
   nuvem cai a zero: a cena fica plana e clara, como manda a tabela acima.
 
-**Continua sem trava no runtime vivo:** `particles` e `filters`. Motivo honesto: `studio/particles.ts`
+**Continua sem trava no runtime vivo:** `particles` e `filters` (as **partículas** fecharam em v0.9.2,
+abaixo). Motivo honesto: `studio/particles.ts`
 (73,6 KB) mistura efeitos com **bichos do cenário** (passarinhos, sapos, borboletas — 24 KB de
 `wildlife`), então desligar "partículas" ali apagaria bichos também. Antes de ligar essa trava é
 preciso separar os dois. Fica como pendência declarada, não como promessa.
@@ -99,3 +101,30 @@ Conclusão honesta: **o peso do pacote é o renderizador**, não os módulos. Ti
 subsistemas opcionais do pacote daria algo em torno de 1–2% do total. Pacote de verdade menor por
 projeto exige mexer no **entry/renderizador** (build separado por projeto ou build enxuto do Phaser),
 não nos módulos. Isso é decisão do criador, não trabalho de módulo.
+
+### v0.9.2 — a trava de partículas no runtime vivo (01/01/2027)
+
+**O nó era um só:** `studio/particles.ts` desenhava, no mesmo passe, as partículas e os **bichos do
+cenário**. Desligar o módulo apagaria passarinho, sapo e borboleta junto. Resolvido separando os
+dois **dentro do próprio passe**:
+
+- `createParticles(enabled = true)` ganhou o interruptor. Com ele desligado, `thud`, `burst` e
+  `confetti` não nascem (nem guardam nada), a água, os brilhos, as folhas, as pétalas, o fogo, a
+  fumaça, a poeira, as pegadas, as poças e o clima **param antes de desenhar** — e os bichos
+  (vida selvagem, animais da fazenda, formigas, abelhas, formigueiros e ninhos) continuam sendo
+  desenhados, porque o bloco deles foi para **antes** da trava.
+- No runtime vivo: `sim-view.ts` passa `createParticles(wiring.particles)`. O balão de humor, o
+  confete e o clima deixam de existir; o resto da cena não muda.
+- Na tela de título: `sim-view.ts` entrega `modules` ao título, que lê `runtimeWiring(host.modules)`
+  e desliga a camada ambiente, a chuva, as estrelas cadentes, o arco-íris e os vaga-lumes. Raios de
+  lua, sombra de nuvem e lampião continuam: são de **luz**, não de partícula.
+
+**Sobre `filters` no runtime vivo:** conferido — **não há filtro de câmera no jogo**. O jogo roda
+efeitos por `previewPort` (que anota, não aplica) e a única câmera filtrada é a prévia do Studio
+(`effects-view.ts`), onde a trava **já** existe (`if(!this.wiring.filters)break;` no `Effects`). Então
+não há o que desligar no jogo; a afirmação "filtro desligado" vale de fato na prévia, não é promessa.
+
+**Provas:** `tests/particles-gate.test.ts` (5 testes): sem partículas nenhuma pegada é listada, com
+partículas a mesma cena lista a trilha, e **sem partículas o sapo do cenário continua aparecendo**;
+mais as provas de fonte (bichos antes da trava, `createParticles(wiring.particles)` no jogo e no
+título). Suíte inteira **933/933**, `npx tsc --noEmit` 0 erros, `npm run build` verde.

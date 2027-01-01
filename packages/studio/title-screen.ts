@@ -11,6 +11,8 @@ import {sunShadow,lampFlicker} from '../core/lighting.ts';
 import {rainbowArcs} from '../core/rainbow.ts';
 import {drawScene,imageOf,type Actor} from './canvas.ts';
 import {createParticles} from './particles.ts';
+import {runtimeWiring} from '../runtime-phaser/module-wiring.ts';
+import type {ModuleSelectionInput} from '../core/module-gate.ts';
 import {canvasPen} from '../runtime-phaser/pen.ts';
 import {h} from './dom.ts';
 import {playerPrefs} from '../runtime-phaser/prefs.ts';
@@ -19,7 +21,9 @@ import {createHeadLayer,type Head,type HeadBubble} from '../runtime-phaser/head-
 import {mediaUrl} from '../runtime-phaser/game-media.ts';
 import './title.css';
 
-export type TitleHost={project:Project;hasSave:boolean;
+export type TitleHost={project:Project;
+  /** Escolha de módulos do projeto: sem partículas, o título não desenha clima nem folhas. */
+  modules?:ModuleSelectionInput;hasSave:boolean;
   /** Under Continuar: the last partida's island and day/hour. */
   continueSub?:string;
   onContinue:()=>void;onLoad?:()=>void;onNew:()=>void;onOptions:(host:HTMLElement)=>void};
@@ -93,7 +97,10 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
      and birds, bees, gulls, crabs, anthills, nests, foam and living water.
      The title keeps its own fireflies and rain rings, so those two stay off
      in the layer and nothing doubles. */
-  const particles=createParticles();
+  /* Sem o módulo de partículas: nada de folhas, pétalas, clima, estrelas cadentes nem vaga-lumes
+     do título — os bichos do cenário continuam. */
+  const fx=host.modules?runtimeWiring(host.modules).particles:true;
+  const particles=createParticles(fx);
   const sheetOf=(ref?:string)=>{
     const [packId,propId]=ref?.split(':')??[],pack=host.project.packs?.find(k=>k.id===packId),
       def=pack?.props.find(d=>d.id===propId),set=pack?.images.find(i=>i.id===def?.image);
@@ -193,7 +200,7 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
         g.fillStyle=`rgba(220,238,255,${.5*sky.stars*tw})`;g.fillRect(x,y,2,2);}
       g.restore();
     }
-    if(sky.rainbow>.02&&!still){
+    if(fx&&sky.rainbow>.02&&!still){
       /* A rainbow lingering right after the title rain passes. */
       g.save();g.globalAlpha=sky.rainbow;g.lineCap='round';
       const {cx,cy,arcs}=rainbowArcs(W,H);
@@ -201,7 +208,7 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
         g.beginPath();g.arc(cx,cy,arc.radius,Math.PI,Math.PI*2);g.stroke();}
       g.restore();
     }
-    if(!still&&(sky.meteors>.02||titleStars.length||titleImpacts.length||titleSparkles.length)){
+    if(fx&&!still&&(sky.meteors>.02||titleStars.length||titleImpacts.length||titleSparkles.length)){
       const reduced=prefs.weather==='reduced',sl=Math.max(.4,H/720);
       g.save();g.globalCompositeOperation='lighter';g.lineCap='round';
       if(sky.meteors>.02){
@@ -273,7 +280,7 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
       }
       g.restore();g.globalAlpha=1;
     }
-    if(rain>.02&&!still){
+    if(fx&&rain>.02&&!still){
       /* Rain: slanted drops and little rings where they land. */
       g.save();g.strokeStyle=`rgba(215,238,255,${.55*rain})`;g.lineWidth=Math.max(1,t*.025);g.beginPath();
       const drops=Math.floor(150*rain);
@@ -285,7 +292,7 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
         g.beginPath();g.ellipse(x,y,t*.16*life,t*.07*life,0,0,Math.PI*2);g.stroke();}
       g.restore();
     }
-    if(sky.fireflies>.02){
+    if(fx&&sky.fireflies>.02){
       /* Green fireflies in layers, only on a clear night, like the game's. */
       g.save();g.globalCompositeOperation='lighter';
       for(const f of plan.fireflies){

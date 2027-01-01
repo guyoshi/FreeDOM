@@ -172,7 +172,7 @@ test('a starting game waits paused behind the title until a choice',()=>{
   assert.match(sim,/if\(titleUp\)\{menuPaused=true;paused=true;\}/);
   assert.match(sim,/if\(titleUp\)return true;/,'the opening waits behind the title');
   assert.match(sim,/skipTitle=true;bootAgain=true;/,'Continuar loads without showing the title again');
-  assert.match(sim,/mountTitle\(viewport,\{project:doc\.project,hasSave:false,/);
+  assert.match(sim,/mountTitle\(viewport,\{project:doc\.project,modules:doc\.modules,hasSave:false,/);
   assert.match(sim,/titleScreen\?\.update\(\{hasSave:slots\.hasSave\(\),/,'Continuar lights up when the saves open');
   assert.match(title,/button\('Carregar jogo'/);
   assert.match(title,/button\('Continuar'/);
@@ -280,7 +280,7 @@ test('the title showcase windows ride the cycle: rainbow, stars, glowing shallow
   assert.ok(titleSky(87).dew>.9,'dew sparkling at dawn');
   assert.equal(titleSky(10).dew,0,'no dew at midday');
   const ts=readFileSync(new URL('../packages/studio/title-screen.ts',import.meta.url),'utf8');
-  assert.match(ts,/createParticles\(\)/,'the title runs the game ambient layer');
+  assert.match(ts,/createParticles\(fx\)/,'the title runs the game ambient layer, obeying the particles module');
   assert.match(ts,/fireflies:0,rainRings:false/,'title fireflies and rain rings never double');
   assert.match(ts,/bioluminescence:still\?0:sky\.bioluminescence/,'glowing shallows on the title night');
 });

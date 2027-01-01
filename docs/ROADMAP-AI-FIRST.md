@@ -70,7 +70,7 @@ Estados: **existe** · **parcial** · **ampliar** · **criar** · **não se apli
 | 2 | Preservar Phaser 4; sem migração automática | não se aplica | É regra de trabalho, já cumprida: Phaser 4.3.0 | — |
 | 4 | Núcleo compacto (relógio, estado, entrada, eventos, validação, recursos) | parcial (01/01: três passos dados) | `core/game.ts` foi de 5 206 para 4 635 linhas (−571, −11,0%): DEV (273 linhas) para `core/game-dev.ts`, lixo/reciclagem (170) para `core/game-waste.ts` e tarefas/pausas dos moradores (203) para `core/game-tasks.ts`; a classe ficou com uma porta tipada por método | Repetir o mesmo tamanho noutro bloco coeso (marcos e conquistas são da frente Oráculo: combinar antes); medir acoplamento com `context impact`; **sem refatoração massiva** |
 | 5 | Biblioteca de capacidades por domínio, com ID/API/schema/exemplo/estado | parcial (47 capacidades, 01/01) | `packages/core/capabilities.ts` + `npm run capabilities`: 47 capacidades (34 prontas, 10 parciais, 3 por fazer), busca por intenção, 7 testes que cobram arquivo/teste/ação de verdade | Ampliar por etapa (ainda fora: animação de sprites, cutscene, sons de passos, ferramentas de autoria); ligar ao Studio e a um MCP futuro |
-| 6 | Gerenciador real de módulos (ativar, resolver dependência, excluir do build) | parcial (01/01: runtime vivo respeita som e luz) | `module-gate.ts` + `module-wiring.ts`; no `sim-view` (runtime vivo) sem áudio nada toca nem é baixado e sem luz a cena fica clara; `node tools/modules.ts <projeto>` mostra o que liga | Faltam as travas de partículas e filtros (separar `particles.ts` dos bichos) e o pacote menor, que **não** vem dos módulos (ver a conta em MODULES.md: Phaser é 1,5 MB de 3,3 MB) |
+| 6 | Gerenciador real de módulos (ativar, resolver dependência, excluir do build) | parcial (01/01: runtime vivo respeita som, luz e partículas) | `module-gate.ts` + `module-wiring.ts`; no `sim-view` (runtime vivo) sem áudio nada toca nem é baixado, sem luz a cena fica clara e sem partículas nada de clima/folhas/pegadas (os bichos continuam); `node tools/modules.ts <projeto>` mostra o que liga | Filtros: o jogo não aplica filtro de câmera (a trava vale na prévia do Studio). **Falta** o pacote menor, que **não** vem dos módulos (ver a conta em MODULES.md: Phaser é 1,5 MB de 3,3 MB) |
 | 7 | Prefabs e componentes universais | existe (01/01: prefabs, variantes e ajustes) | `packages/core/prefabs.ts` + `npm run prefabs` + `docs/PREFABS.md`: base → variante → ajuste individual, com `prefabProblems` apontando id repetido e ajuste em campo inexistente | Falta a tela no Studio (hoje é dado + CLI) e usar prefab dentro de um template de gênero |
 | 8 | Ferramentas de autoria completas | parcial | Studio tem cenário, elenco, personagens, sprites, eventos, efeitos, sistema e UI; **faltam** timeline de cutscene, animação/estado, interface responsiva, economia, missões, localização | Consolidar o que existe antes de tela nova; cada operação do Studio com equivalente na CLI |
 | 9 | Pipeline de criação por prompt (17 passos) | criar (peças: parcial) | Há `author create`, `freedom agent`, benchmark; **não** há especificação de jogo, escolha de módulos nem protótipo automático | Especificação de jogo em JSON + roteiro de protótipo, partindo dos templates do §10 |
@@ -108,7 +108,7 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
 | B1 | Catálogo de capacidades por domínio e por intenção | **em andamento** (44 capacidades, 01/01) | `npm run capabilities -- find "câmera"` devolve estado real; 44 capacidades (33 prontas, 8 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe |
-| B2 | Ativação efetiva de módulos (só o que o jogo usa) | **em andamento** (01/01: runtime vivo com som e luz) | No `sim-view` (runtime vivo): sem áudio nada toca nem é baixado, sem luz a cena fica clara (9 testes + build verde). **Falta** partículas/filtros (separar `particles.ts`) e o pacote menor, que depende do renderizador |
+| B2 | Ativação efetiva de módulos (só o que o jogo usa) | **parcial** (01/01: som, luz e partículas no runtime vivo) | No `sim-view` (runtime vivo) e na tela de título: sem áudio nada toca nem é baixado, sem luz a cena fica clara, sem partículas nada de clima/folhas/pegadas (os **bichos continuam**) — 14 testes + build verde. **Filtros**: o jogo não aplica filtro de câmera (a trava vale na prévia do Studio). **Falta** o pacote menor, que depende do renderizador |
 | B3 | Prefabs, variantes e overrides | **feito** (01/01) | Um template usa prefab sem duplicar código; override individual coberto por teste |
 | B4 | Núcleo compacto: separar `core/game.ts` por responsabilidade | **em andamento** (01/01: DEV + lixo/reciclagem fora; 5 206 → 4 813) | `game.ts` menor em passos pequenos, suíte verde em cada passo, sem mudar comportamento |
 
@@ -672,4 +672,34 @@ capacidades (35 prontas) e `docs/SPEC.md` com tabela de erros e exemplo inteiro.
 **Próximo passo:** C3 (roteiro prompt → protótipo: uma tarefa de benchmark que, partindo só de um
 pedido em português, chega num protótipo jogável, já usando a ficha como etapa do meio) — e o
 terceiro gênero (fazenda de venda) quando o criador quiser.
+
+### 01/01/2027 (15) — B2: a trava de partículas no runtime vivo (os bichos ficam)
+
+**A pendência que estava declarada:** `particles` e `filters` ainda não tinham trava no jogo de
+verdade, porque `studio/particles.ts` desenhava partículas e **bichos do cenário** no mesmo passe
+(desligar apagaria passarinho, sapo e borboleta junto).
+
+**Feito:**
+
+- `createParticles(enabled = true)` — o mesmo padrão do som (`createGameSfx(wiring.audio)`). Com o
+  módulo desligado, `thud`, `burst` e `confetti` não nascem e o desenho **para antes** das camadas de
+  partícula/clima (água, folhas, pétalas, fogo, fumaça, poeira, pegadas, poças, brilhos).
+- **Os bichos foram separados**: o bloco da natureza (formigas, abelhas, formigueiros, ninhos) subiu
+  para **antes** da trava; a vida selvagem e os animais da fazenda já eram desenhados antes dela.
+  Resultado: sem partículas, o sapo continua no cenário.
+- `sim-view.ts` passa a fiação (`createParticles(wiring.particles)`); a tela de título recebe
+  `modules` e desliga camada ambiente, chuva, estrelas cadentes, arco-íris e vaga-lumes.
+- **Filtros** — conferido: o jogo **não aplica** filtro de câmera (os efeitos rodam por
+  `previewPort`, que anota; a única câmera filtrada é a prévia do Studio, onde a trava já existe).
+  Não há o que desligar no jogo; registrado como fato, não como promessa.
+
+**Provas:** `tests/particles-gate.test.ts` **5/5** (sem partículas, zero pegadas; com partículas, a
+trilha aparece; **sem partículas o sapo continua**; provas de fonte do jogo e do título). Suíte
+inteira **933/933**, `npx tsc --noEmit` 0 erros, `npm run build` verde.
+
+**Ajuste em testes existentes:** dois asserts de fonte do `tests/title-screen.test.ts` mudaram
+porque a chamada do título ganhou a fiação (`createParticles(fx)`, `mountTitle(..., modules:...)`).
+
+**Próximo passo:** fechar o B2 com o **pacote menor** (decisão do criador: mexe no
+entry/renderizador, não nos módulos) ou voltar ao C3 (roteiro prompt → protótipo).
 
