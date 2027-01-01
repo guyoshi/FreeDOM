@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "demo-peca",
+  "title": "Pedaço do mapa da fixture demo",
+  "goal": "abrir um pedaço do mapa, andar alguns turnos e tirar uma foto, sem tocar no jogo",
+  "from": { "project": "examples/demo/demo.freedom.json" },
+  "map": { "id": "cena-demo", "width": 10, "height": 8, "ground": "ts-base-0", "blockedEdge": true },
+  "people": [{ "id": "vizinho", "name": "Vizinho", "x": 4, "y": 4 }],
+  "sim": { "seed": 1, "steps": 20 },
+  "stops": [{ "name": "inicio", "shot": true }]
+}

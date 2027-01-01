@@ -18,6 +18,8 @@ import {call,probe,viteResponds,CallError} from './agent/client.ts';
 import {LIMITS,intInRange,numInRange,parseButton,parseEntityId,parseSections,parseViewport,parseWaitCondition,type Checked} from './agent/limits.ts';
 import {decodePng,encodePng,comparePng} from './agent/png.ts';
 import {validateWorkspace,inspectWorkspace} from '../packages/core/authoring.ts';
+import {parseTestScene,SCENE_OPS} from '../packages/core/test-scene.ts';
+import type {SceneBuildReport} from '../packages/core/test-scene.ts';
 
 export const CLI_VERSION=1;
 const HERE=dirname(fileURLToPath(import.meta.url));
@@ -126,6 +128,21 @@ Ainda não existe (próximas fases do plano)
   agent record                    (a gravação liga no start com --record <pasta>)
   agent test <domínio>            (mesmo teste seletivo de freedom test)
 
+Cena de teste isolada (P140: montar, simular, fotografar e descartar sem tocar no jogo real)
+  scene ops                      O que a cena sabe montar: operação e pedido em português.
+  scene plan  --project <jogo.freedom.json> --scene <cena.json>
+      Dry-run: diz o que seria montado, o que ficaria fora do recorte e o que ainda falta.
+      Não grava nada; o hash do projeto de origem é conferido antes e depois.
+  scene build --project <jogo.freedom.json> --scene <cena.json> [--keep]
+      Monta o recorte em .local/scene-tests/<cena>/<cena>.freedom.json (fora do Git, apagável).
+  scene run   --project <jogo.freedom.json> --scene <cena.json> [--seed N] [--steps N]
+              [--shots <pasta>] [--keep]
+      Monta, abre no Agent (Chromium isolado, modo determinístico), avança até cada parada do
+      descritor (entardecer, noite), inspeciona, fotografa, fecha e descarta a cena. Nada disso
+      toca no save do jogador nem no projeto de origem.
+  scene list | scene discard <id|--scene cena.json>
+      Cenas montadas agora e como apagar uma.
+
 Opções gerais
   --json        saída em JSON (para máquinas), também nos erros
   --help        esta ajuda (ou a do comando: freedom agent --help)
@@ -136,8 +153,8 @@ Códigos de saída: 0 ok, 2 uso errado, 3 projeto, 4 sem Chromium, 5 sem sessão
   passou da tolerância visual, 15 o arquivo de sessão não combina com o daemon (token).
 `;
 
-const FLAG_KEYS=['project','progression','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','entity','steps','seed','record','name','dir','tolerance','threshold','seconds','tokens','chars','category','milestone','trait','requires','set','where','files','expect-hash','ops','repeat'];
-const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch','deterministic','down','up','update','full','dry-run','apply'];
+const FLAG_KEYS=['project','progression','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','entity','steps','seed','record','name','dir','tolerance','threshold','seconds','tokens','chars','category','milestone','trait','requires','set','where','files','expect-hash','ops','repeat','scene','shots'];
+const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch','deterministic','down','up','update','full','dry-run','apply','keep'];
 
 export type Parsed={words:string[];flags:Set<string>;values:Map<string,string>};
 /* Só estas acumulam de propósito ao repetir; as demais recusam repetição em vez de
@@ -1037,6 +1054,146 @@ async function benchmarkCommand(p:Parsed){
   return {exit:0,data,text:compact(data)};
 }
 
+/** Cena de teste isolada (P140): monta um recorte do projeto de origem numa pasta temporária e,
+ *  com `run`, abre no Agent (Chromium isolado), simula, inspeciona, fotografa e descarta — sem
+ *  tocar no projeto nem no save do jogador. Nada de runtime novo: `run` chama os mesmos comandos
+ *  `agent start/step/inspect/screenshot/stop` que uma IA usaria à mão. */
+async function sceneCommand(words:string[],p:Parsed){
+  const st=await import('./agent/scene-test.ts');
+  const sub=words[0]??'';
+  if(sub==='ops')
+    return {exit:0,data:{ok:true,action:'scene.ops',ops:SCENE_OPS},
+      text:SCENE_OPS.map(o=>`${o.at}: ${o.intent}`).join('\n')};
+  if(sub==='list'){
+    const scenes=st.listScenes(ROOT);
+    return {exit:0,data:{ok:true,action:'scene.list',scenes},
+      text:scenes.length?scenes.map(s=>`${s.id} — ${s.bytes} bytes${s.exists?'':' (arquivo faltando)'}`).join('\n'):'Nenhuma cena montada.'};
+  }
+  if(sub==='discard'){
+    const asked=words[1]??p.values.get('scene');
+    if(!asked)throw new CliError('USAGE','Diga a cena: freedom scene discard <id> ou --scene <cena.json>');
+    let sceneId=asked;
+    if(/[./\\]/.test(asked)){
+      const doc=st.readSceneFile(resolve(process.cwd(),asked)) as {id?:unknown};
+      sceneId=typeof doc?.id==='string'?doc.id:'';
+    }
+    if(!/^[a-z][a-z0-9_-]*$/.test(sceneId))throw new CliError('USAGE','Id de cena inválido: '+asked);
+    const r=st.discardScene(ROOT,sceneId);
+    return {exit:0,data:{ok:true,action:'scene.discard',sceneId,...r},
+      text:r.removed?`Cena ${sceneId} descartada (${r.dir}).`:`A cena ${sceneId} não estava montada.`};
+  }
+  const project=p.values.get('project'),sceneArg=p.values.get('scene');
+  if(!project||!sceneArg)
+    throw new CliError('USAGE','Use: freedom scene plan|build|run --project <jogo.freedom.json> --scene <cena.json> (ou scene ops|list|discard)');
+  const abs=resolve(process.cwd(),project),sceneFile=resolve(process.cwd(),sceneArg);
+  const raw=st.readSceneFile(sceneFile);
+  const before=st.shotHash(readFileSync(abs,'utf8'));
+  const w=readProject(abs);
+  if(sub==='plan'){
+    const {report}=st.planScene(w,raw);
+    const untouched=st.shotHash(readFileSync(abs,'utf8'))===before;
+    return {exit:0,data:{ok:true,action:'scene.plan',project:w.project.id,sceneFile,report,sourceUntouched:untouched},
+      text:sceneText('Plano (nada foi gravado)',report,before,untouched)};
+  }
+  if(sub!=='build'&&sub!=='run')throw new CliError('USAGE','Use: freedom scene plan|build|run|ops|list|discard');
+  const built=st.writeScene(ROOT,w,raw);
+  const untouched=st.shotHash(readFileSync(abs,'utf8'))===before;
+  if(sub==='build')
+    return {exit:0,data:{ok:true,action:'scene.build',project:w.project.id,sceneId:built.report.id,dir:built.dir,file:built.rel,bytes:built.bytes,report:built.report,sourceUntouched:untouched},
+      text:sceneText(`Cena montada em ${built.rel} (${built.bytes} bytes)`,built.report,before,untouched)
+        +`\nAbra com: freedom agent start --project ${built.rel} --deterministic --seed 1\nApague com: freedom scene discard ${built.report.id}`};
+  return sceneRun(built,raw,abs,before,p);
+}
+
+/** Roda a cena montada: abre no Agent, avança até cada parada (hora), inspeciona, fotografa,
+ *  fecha e descarta — devolvendo o relatório compacto com o que foi montado e medido. */
+async function sceneRun(built:{dir:string;file:string;rel:string;bytes:number;report:SceneBuildReport},raw:unknown,abs:string,before:string,p:Parsed){
+  const st=await import('./agent/scene-test.ts');
+  const spec=parseTestScene(raw);
+  const seed=intOpt(p,'seed',LIMITS.seed.min,LIMITS.seed.max,spec.sim?.seed??1);
+  const keep=p.flags.has('keep');
+  const shotsArg=p.values.get('shots');
+  const shotsDir=shotsArg?resolve(process.cwd(),shotsArg):join(built.dir,'fotos');
+  const step=(args:string[])=>run([...args,'--json']);
+  const started=await step(['agent','start','--project',built.rel,'--deterministic','--seed',String(seed)]);
+  const sessionId=(started.data as {session?:{id?:string}}|undefined)?.session?.id;
+  if(started.exit!==0||!sessionId)
+    return {exit:started.exit||EXIT.START_FAILED,data:{ok:false,action:'scene.run',sceneId:built.report.id,stage:'agent.start',detail:started.data},
+      text:`A cena montou, mas a sessão não abriu:\n${started.text}`};
+  const stops:{name:string;hour:number|null;reachedHour:number|null;shot:string|null}[]=[];
+  let inspect:unknown=null,stepsUsed=0,now:number|null=null,perTick:number|null=null;
+  const hourOf=async():Promise<number|null>=>{
+    const r=await step(['agent','inspect','--section','world','--id',sessionId]);
+    const secs=(r.data as {inspection?:{sections?:{id:string;data?:{hour?:number}}[]}}|undefined)?.inspection?.sections??[];
+    const h=secs.find(s=>s.id==='world')?.data?.hour;
+    return typeof h==='number'?h:null;
+  };
+  const advance=async(ticks:number)=>{
+    if(ticks<=0)return;
+    await step(['agent','step',String(ticks),'--id',sessionId]);
+    stepsUsed+=ticks;
+  };
+  try{
+    await step(['agent','wait','--for','playing','--id',sessionId,'--timeout','120000']);
+    const budget=intOpt(p,'steps',0,LIMITS.stepTicks.max*20,spec.sim?.steps??0);
+    const chunk=Math.min(10,Math.max(1,budget||10));
+    const h0=await hourOf();
+    await advance(chunk);
+    const h1=await hourOf();
+    if(h0!==null&&h1!==null){const d=((h1-h0)%24+24)%24;if(d>0)perTick=d/chunk;}
+    now=h1;
+    for(const stop of spec.stops??[]){
+      let reached=now,guard=0;
+      while(stop.hour!==undefined&&reached!==null&&guard++<80){
+        const gap=reached<stop.hour?stop.hour-reached:24-(reached-stop.hour);
+        if(gap<=0.05)break;
+        if(budget&&stepsUsed>=budget)break;
+        const ticks=perTick?Math.max(1,Math.min(400,Math.ceil(gap/perTick))):10;
+        await advance(budget?Math.min(ticks,Math.max(0,budget-stepsUsed)):ticks);
+        reached=await hourOf();
+      }
+      let shot:string|null=null;
+      if(stop.shot){
+        mkdirSync(shotsDir,{recursive:true});
+        const file=join(shotsDir,stop.name.replace(/[^A-Za-z0-9._-]+/g,'-')+'.png');
+        const r=await step(['agent','screenshot','--out',file,'--id',sessionId]);
+        shot=r.exit===0?file:null;
+      }
+      stops.push({name:stop.name,hour:stop.hour??null,reachedHour:reached,shot});
+      now=reached;
+    }
+    if(budget>stepsUsed&&!(spec.stops??[]).some(s=>s.hour!==undefined))await advance(budget-stepsUsed);
+    const final=await step(['agent','inspect','--section','world,ui','--limit','12','--id',sessionId]);
+    inspect=(final.data as {inspection?:unknown}|undefined)?.inspection??null;
+  }finally{
+    await step(['agent','stop','--id',sessionId]);
+  }
+  const discarded=keep?false:st.discardScene(ROOT,built.report.id).removed;
+  const after=st.shotHash(readFileSync(abs,'utf8'));
+  const data={ok:true,action:'scene.run',project:built.report.id,sceneId:built.report.id,seed,built:built.rel,bytes:built.bytes,
+    report:built.report,steps:stepsUsed,stops,inspect,saved:keep?built.dir:null,discarded,sourceUntouched:after===before};
+  return {exit:0,data,text:sceneText(`Cena ${built.report.id} rodou com a semente ${seed}`,built.report,before,after===before)
+    +`\nTurnos: ${stepsUsed}`
+    +stops.map(s=>`\n  ${s.name}: hora ${s.reachedHour===null?'?':s.reachedHour.toFixed(2)}${s.hour!==null?` (alvo ${s.hour})`:''}${s.shot?` · foto ${s.shot}`:''}`).join('')
+    +(keep?`\nCena guardada em ${built.dir} (apague com: freedom scene discard ${built.report.id})`:'\nCena descartada.')};
+}
+
+/** Relatório curto da cena: o que foi montado, o que ficou fora, o que falta e se o projeto de
+ *  origem continua igual. Nunca despeja o projeto. */
+function sceneText(title:string,report:SceneBuildReport,hash:string,untouched:boolean){
+  return [title,
+    `  cena "${report.id}" · mapa ${report.map.id} ${report.map.width}×${report.map.height} · chão ${report.map.ground}${report.map.water?' · com água':''}`
+    +` · ${report.counts.buildings} construção(ões) · ${report.counts.props} cenário(s) · ${report.counts.objects} objeto(s)`
+    +` · ${report.counts.people} pessoa(s) · ${report.counts.blocked} célula(s) bloqueada(s)${report.counts.lightPoints?` · ${report.counts.lightPoints} luz(es)`:''}`
+    +(report.hour!==null?` · hora ${report.hour}`:''),
+    ...report.changes.map(c=>'  + '+c),
+    ...report.dropped.map(c=>'  − '+c),
+    ...report.notes.map(c=>'  nota: '+c),
+    ...report.missing.map(c=>'  falta: '+c),
+    `  projeto de origem intacto: ${untouched?'sim':'NÃO'} (hash ${hash})`,
+  ].join('\n');
+}
+
 async function doctorCommand(p:Parsed){
   const project=p.values.get('project');
   const relProject=project?relative(ROOT,resolve(process.cwd(),project)).replaceAll('\\','/'):undefined;
@@ -1082,6 +1239,7 @@ export async function run(argv:string[]):Promise<{exit:number;data:unknown;text:
     if(cmd==='test')return done(await testCommand(words,p));
     if(cmd==='benchmark')return done(await benchmarkCommand(p));
     if(cmd==='project')return done(await projectCommand(words,p));
+    if(cmd==='scene')return done(await sceneCommand(words,p));
     if(cmd!=='agent')throw new CliError('USAGE',`Comando desconhecido: ${cmd} (veja freedom --help)`);
     const sub=words[0]??'';
     if(sub==='record')
