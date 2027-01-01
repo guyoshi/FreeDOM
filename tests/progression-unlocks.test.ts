@@ -287,3 +287,38 @@ test('progression: applyProgression refuses dead cross-references into the proje
     return true;
   },'a typo in a reward/origin/gate/goal refuses instead of silently never opening');
 });
+
+test('progression: audit flags dead data the measure silently ignores',()=>{
+  const trapped=milestonesSchema.parse({list:[
+      {name:'Start',grants:{plank:0},required:[{kind:'placed',label:'Pôr',count:1}]},
+      {name:'Later',required:[{kind:'residents',label:'Gente',count:2,items:['plank'],of:'adultos'},
+        {kind:'stock',label:'Guardar',count:3,items:['plank'],of:'madeira'}]}],
+    when:{lamp:{hours:[8,8]},rope:{seasons:[]},seed:{seasons:[],rain:true}},
+    origins:{workshop:{source:'merchant'}},
+    achievements:[{id:'first',name:'First',condition:{all:[goal('a')]},
+      rewards:{unlocks:['lamp'],items:{rope:0}}}]});
+  const issues=auditProgression(trapped).join('\n');
+  for(const fragment of ['placed sem items','residents com items','residents of:adultos',
+    'stock com items e of:madeira','janela de venda de lamp','hours [8,8]','janela vazia',
+    'janela de venda de rope com seasons vazio','origem workshop sem namespace',
+    'concede a chave lamp sem namespace','entrega plank em quantidade 0',
+    'entrega rope em quantidade 0'])
+    assert.ok(issues.includes(fragment),`audit should mention ${fragment}:\n${issues}`);
+  // Empty seasons WITH the rain shortcut still sells in the rain: not dead.
+  assert.ok(!issues.includes('seed'),'rain window stays quiet');
+});
+
+test('progression: applyProgression refuses an undeclared sale season, accepts the declared one',()=>{
+  const project={settings:{houses:{items:[]},
+      calendar:{months:['M1','M2'],daysPerMonth:10,seasons:[{id:'calor',name:'Calor',from:1}]}},
+    economy:{items:[{id:'lamp'}],buildings:[],inventory:{slots:1,start:{}},
+      shop:{offers:[{item:'lamp',price:1,count:1}]}},
+    scene:{width:2,height:2,packProps:[]}} as never;
+  const profile=(when:unknown)=>({version:1,milestones:{list:[{name:'Start'}],when}});
+  assert.ok(applyProgression(project,profile({lamp:{seasons:['calor']}})),
+    'declared season applies untouched');
+  assert.ok(applyProgression(project,profile({lamp:{seasons:['gelo'],rain:true}})),
+    'rain shortcut still sells, so the undeclared season is not refused');
+  assert.throws(()=>applyProgression(project,profile({lamp:{seasons:['gelo']}})),
+    /referência morta: janela de venda de lamp nomeia a estação gelo/);
+});

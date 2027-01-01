@@ -104,12 +104,19 @@ autoral e não é acusado), natureza além do último marco e origem
 objetivo impossível nas entradas e nos marcos (céus/estações distintos
 acima de 4, céu que não existe, corações de confiança acima de 5 ou
 variante `of` que não existe, contador `tally` que nenhum sistema alimenta,
-nível de casa acima de 6 ou de ofício acima de 5); `future` marcado
-`available` sem `ref`. Lista vazia é dado coerente. A auditoria roda na
+nível de casa acima de 6 ou de ofício acima de 5); dado morto que a
+medida ignora em silêncio (`placed` sem `items`, `items`/`of` em tipo que
+não os lê, `stock` com `items` e `of` juntos, janela de venda vazia —
+`hours` iguais ou `seasons` vazio fora do atalho da chuva —, chave de
+origem ou recompensa sem namespace `tipo:chave`, quantidade 0 em
+`grants`/recompensa); `future` marcado `available` sem `ref`. Lista vazia
+é dado coerente. A auditoria roda na
 validação do perfil (`applyProgression`), que também confere as
 referências cruzadas com o projeto: portão, origem, recompensa, `grants`
 ou objetivo nomeando construção, oferta, peça de casa (item do catálogo ou
-`wall:`/`floor:`) ou item que não existe é recusado nomeando a chave, em
+`wall:`/`floor:`) ou item que não existe, e janela de venda nomeando
+estação que o calendário do projeto não declara (salvo com `rain`, que
+vende na chuva pelo atalho), é recusado nomeando a chave, em
 vez de nunca abrir/entregar/contar em silêncio; origem estacionada
 (`available:false`) pode apontar para alvo ainda inexistente, porque é
 conteúdo preparado. Perfil com armadilha ou referência morta é recusado na

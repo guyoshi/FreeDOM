@@ -170,9 +170,14 @@ const SKIES=['clear','cloudy','rain','storm'];
  *  names above/outside what the measure can ever reach (distinct skies/seasons, trust hearts with one
  *  resident, house level above the 6 house levels, trade level above the 5 trade levels, an unknown sky
  *  or tally counter, a `hearts` variant that does not exist) in entries AND in the milestone list itself,
- *  and a future entry marked `available` without the `ref` of the real system. Cross-references into the
+ *  dead data the measure silently ignores (a `placed` goal with no `items`, `items`/`of` on a kind that
+ *  never reads them, `stock` with both `items` and `of` where `of` is ignored, an empty sale window in
+ *  `when` — equal hours, or no seasons outside the rain shortcut — an origin/reward key with no
+ *  `kind:` namespace that `unlockAvailable` never consults, a zero-quantity grant or item reward), and
+ *  a future entry marked `available` without the `ref` of the real system. Cross-references into the
  *  project catalogs (a reward/origin/gate/goal naming a building, offer, house piece or item that does
- *  not exist) need the project, so `applyProgression` checks those. Secret names inside authored origin
+ *  not exist, a sale season the calendar never declares) need the project, so `applyProgression`
+ *  checks those. Secret names inside authored origin
  *  labels are not flagged: `safeOriginLabel` masks them until earned. */
 export function auditProgression(rules:Milestones|undefined):string[]{
   if(!rules)return [];
@@ -186,6 +191,16 @@ export function auditProgression(rules:Milestones|undefined):string[]{
     ...(e.rewards?.unlocks??[])];
   const grantedBy=new Map<string,string>();
   const auditGoal=(owner:string,goal:Goal)=>{
+    // Fields the measure never reads for this kind (game.ts `measure`): authored
+    // intent that silently counts something else, or nothing at all.
+    if(goal.kind==='placed'&&!goal.items?.length)
+      issues.push(`${owner} pede placed sem items: a medida filtra pelo conjunto vazio e conta zero para sempre`);
+    if(goal.items?.length&&goal.kind!=='stock'&&goal.kind!=='placed')
+      issues.push(`${owner} pede ${goal.kind} com items: items só é lido em stock/placed, aqui é ignorado na medida`);
+    if(goal.of!==undefined&&['residents','species','dishes','collection','seasons','decor','placed'].includes(goal.kind))
+      issues.push(`${owner} pede ${goal.kind} of:${goal.of}: esse tipo ignora o of na medida`);
+    if(goal.kind==='stock'&&goal.items?.length&&goal.of!==undefined)
+      issues.push(`${owner} pede stock com items e of:${goal.of}: com items a medida ignora o of`);
     if(goal.kind==='weather'){
       if(goal.of&&!SKIES.includes(goal.of))
         issues.push(`${owner} pede o céu ${goal.of}: os céus são ${SKIES.join('/')}, esse nunca acontece`);
@@ -216,6 +231,11 @@ export function auditProgression(rules:Milestones|undefined):string[]{
       if(rules.origins?.[key]?.available===false)
         issues.push(`recompensa ${key} de ${kind}:${entry.id} aponta para origem estacionada (available:false) e nunca abre`);
     }
+    for(const key of entry.rewards?.unlocks??[])
+      if(!/^[^:\s]+:.+/.test(key))
+        issues.push(`recompensa de ${kind}:${entry.id} concede a chave ${key} sem namespace (tipo:chave): nunca é consultada`);
+    for(const [item,count] of Object.entries(entry.rewards?.items??{}))
+      if(count===0)issues.push(`recompensa de ${kind}:${entry.id} entrega ${item} em quantidade 0: não entrega nada`);
     const {all,any,choose}=entry.condition;
     if(choose!==undefined&&choose>(any?.length??0))
       issues.push(`${kind}:${entry.id} pede choose ${choose} de ${any?.length??0} objetivos any: impossível`);
@@ -227,7 +247,15 @@ export function auditProgression(rules:Milestones|undefined):string[]{
     if(milestone.choose!==undefined&&milestone.choose>optional.length)
       issues.push(`${owner} pede choose ${milestone.choose} de ${optional.length} objetivos optional: impossível como escrito (a medida grampeia para ${optional.length})`);
     for(const goal of [...(milestone.required??[]),...optional])auditGoal(owner,goal);
+    for(const [item,count] of Object.entries(milestone.grants??{}))
+      if(count===0)issues.push(`${owner} entrega ${item} em quantidade 0: não entrega nada`);
   });
+  for(const [item,when] of Object.entries(rules.when??{})){
+    if(when.hours&&when.hours[0]===when.hours[1])
+      issues.push(`janela de venda de ${item} com hours [${when.hours[0]},${when.hours[1]}]: janela vazia, a oferta nunca entra`);
+    if(when.seasons!==undefined&&!when.seasons.length&&!when.rain)
+      issues.push(`janela de venda de ${item} com seasons vazio: fora da chuva a oferta nunca entra`);
+  }
   for(const [record,kind] of [[rules.buildings,'building'],[rules.offers,'offer'],[rules.house,'house']] as const)
     for(const [id,gate] of Object.entries(record??{}))
       if(gate>last&&!rules.origins?.[unlockKey(kind,id)])
@@ -236,6 +264,8 @@ export function auditProgression(rules:Milestones|undefined):string[]{
     if(gate!==undefined&&gate>last)
       issues.push(`natureza ${name} no marco ${gate}, mas só existem ${last} marcos: nunca aparece`);
   for(const [key,origin] of Object.entries(rules.origins??{})){
+    if(!/^[^:\s]+:.+/.test(key))
+      issues.push(`origem ${key} sem namespace (tipo:chave): nunca é consultada`);
     if(origin.source==='milestone'){
       if(origin.milestone!==undefined&&origin.milestone>last&&!grantedBy.has(key))
         issues.push(`origem ${key} abre no marco ${origin.milestone}, mas só existem ${last} marcos e nenhuma recompensa concede a chave: nunca abre`);
