@@ -10,7 +10,8 @@ comandos de inspeção.
 - Montagem em arquivo: `tools/agent/scene-test.ts` — grava o recorte em `.local/scene-tests/<cena>/`.
 - Comandos: `tools/freedom.ts` → `freedom scene plan|build|run|ops|list|discard`.
 - Três cenas prontas do Tidepaws: `Projects/island-demo/tests/scenes/` (no repositório do jogo).
-- Fixture genérica do motor: `examples/scenes/demo-peca.scene.json`.
+- Fixture genérica do motor: `examples/scenes/demo-peca.scene.json` (um mapa) e
+  `examples/scenes/demo-dois-mapas.scene.json` (dois mapas, com a conferência `map-advanced`).
 
 ## Como pedir (o fluxo inteiro)
 

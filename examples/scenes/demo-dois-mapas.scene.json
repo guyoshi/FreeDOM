@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "demo-dois-mapas",
+  "title": "Dois mapas da fixture demo: o segundo anda sozinho",
+  "goal": "abrir a cena, passar pelo segundo mapa, voltar e ver o segundo andando sem ninguém olhando",
+  "from": { "project": "examples/demo/demo.freedom.json" },
+  "map": { "id": "cena-demo", "width": 10, "height": 8, "ground": "ts-base-0", "blockedEdge": true },
+  "people": [{ "id": "vizinho", "name": "Vizinho", "x": 4, "y": 4 }],
+  "second": {
+    "id": "demo-dois-mapas-vila",
+    "map": { "id": "cena-demo-vila", "width": 8, "height": 8, "ground": "ts-base-0", "blockedEdge": true },
+    "people": [{ "id": "vizinha", "name": "Vizinha", "x": 3, "y": 3 }]
+  },
+  "sim": { "seed": 1, "steps": 20 },
+  "checks": [
+    { "id": "vila-andou", "type": "map-advanced", "map": "cena-demo-vila", "min": 10 },
+    { "id": "ficou-no-jogo", "type": "in-game" }
+  ]
+}
