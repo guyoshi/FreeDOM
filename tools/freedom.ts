@@ -118,6 +118,12 @@ Sessão de jogo (Chromium isolado, sem tocar nos saves do jogador)
       Segura ou solta uma tecla (para andar em modo de teste, entre um step e outro).
   agent step <N> [--id <id>]
       Avança N turnos do jogo na hora (sessão com --deterministic); devolve o hash do estado.
+  agent dev <import|overrides|clear-overrides|hour|camera> [--arg <texto|json>] [--file <arquivo>] [--id <id>]
+      Ajustes de teste da cena de teste, só numa sessão em modo de teste (--deterministic): as
+      mesmas funções do painel DEV. import (--file partida.json: abre a partida de teste
+      descartável no lugar da partida atual), overrides (--arg '{"sky":"rain"}' força céu, calor,
+      vento, maré, lua e meteoros), clear-overrides (limpa os ajustes), hour (--arg 17.5 põe o
+      relógio naquela hora) e camera (--arg <morador> mira a câmera e seleciona a pessoa).
   agent replay <pasta|manifest.json>
       Repete uma gravação (sessão nova, mesma semente e modo de teste) e compara o hash do
       estado em cada checkpoint; diferença sai com REPLAY_DIFF.
@@ -167,7 +173,7 @@ Códigos de saída: 0 ok, 2 uso errado, 3 projeto, 4 sem Chromium, 5 sem sessão
   16 a cena não passou numa das conferências do descritor (checks).
 `;
 
-const FLAG_KEYS=['project','progression','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','entity','steps','seed','record','name','dir','tolerance','threshold','seconds','tokens','chars','category','milestone','trait','requires','set','where','files','expect-hash','ops','repeat','scene','shots','hour','enter'];
+const FLAG_KEYS=['project','progression','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','entity','steps','seed','record','name','dir','tolerance','threshold','seconds','tokens','chars','category','milestone','trait','requires','set','where','files','expect-hash','ops','repeat','scene','shots','hour','enter','arg','file'];
 const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch','deterministic','down','up','update','full','dry-run','apply','keep','no-render'];
 
 export type Parsed={words:string[];flags:Set<string>;values:Map<string,string>};
@@ -586,6 +592,48 @@ async function inspectAgent(p:Parsed){
     })()]:[]),
   ];
   return {exit:0,data:{action:'agent.inspect',...data,missingSections},text:lines.join('\n')};
+}
+
+/** Ajustes de teste (cena de teste): importa a partida descartável, força céu/hora e mira num
+ *  morador. Só passa numa sessão em modo de teste — o daemon e a página recusam o resto. */
+const DEV_ACTIONS=['import','overrides','clear-overrides','hour','camera'];
+async function devAgent(words:string[],p:Parsed){
+  const action=(words[0]??'').trim();
+  if(!DEV_ACTIONS.includes(action))
+    throw new CliError('USAGE',`Diga o ajuste: freedom agent dev <${DEV_ACTIONS.join('|')}> [--arg <texto|json>] [--file <arquivo>] [--id <id>]`);
+  const file=p.values.get('file'),text=p.values.get('arg');
+  let arg:unknown;
+  if(action==='import'){
+    if(!file)throw new CliError('USAGE','Informe a partida: freedom agent dev import --file <partida.json>');
+    const abs=resolve(process.cwd(),file);
+    if(!existsSync(abs))throw new CliError('NOT_FOUND',`Arquivo não encontrado: ${abs}`);
+    const raw=readFileSync(abs,'utf8');
+    if(raw.length>4*1024*1024)
+      throw new CliError('USAGE',`Partida grande demais (${Math.round(raw.length/1024)} KB); a partida de teste é pequena.`);
+    try{JSON.parse(raw);}catch{throw new CliError('USAGE',`O arquivo não é JSON legível: ${abs}`);}
+    arg=raw;
+  }else if(action==='overrides'){
+    if(!text)throw new CliError('USAGE','Informe os ajustes em JSON: freedom agent dev overrides --arg \'{"sky":"rain"}\'');
+    try{arg=JSON.parse(text);}catch{throw new CliError('USAGE','Os ajustes precisam ser JSON (ex.: {"sky":"rain"} ou {"patch":{"sky":"rain"},"duration":24}).');}
+  }else if(action==='clear-overrides'){
+    arg=undefined;
+  }else if(action==='hour'){
+    const n=Number(text);
+    if(!text||!Number.isFinite(n)||n<0||n>24)throw new CliError('USAGE','A hora pede um número de 0 a 24: freedom agent dev hour --arg 17.5');
+    arg=n;
+  }else{
+    if(!text)throw new CliError('USAGE','Diga o morador: freedom agent dev camera --arg <id do morador>');
+    arg=text;
+  }
+  const s=await resolveSession(p.values.get('id'));
+  const data=await callSession<{dev:string;result:unknown}>(s,'POST','/dev',{action,arg},45000);
+  const r=(data.result??{}) as Record<string,unknown>;
+  const said=action==='camera'?`câmera em ${String(r.person??text)} (${String(r.x??'?')},${String(r.y??'?')})`
+    :action==='hour'?`hora ${String(r.hour??'?')}`
+    :action==='import'?`partida importada (dia ${String(r.day??'?')}, hora ${String(r.hour??'?')})`
+    :`céu ${String(r.weather??'?')}`;
+  return {exit:0,data:{ok:true,action:'agent.dev',session:s.id,dev:action,result:data.result},
+    text:`Ajuste de teste "${action}": ${said}`};
 }
 
 async function screenshotAgent(p:Parsed){
@@ -1346,7 +1394,7 @@ async function sceneRunHeadless(workspace:SceneWorkspaceFull,raw:Record<string,u
 
 /** Uma abertura da cena: monta, abre no Agent, avança turnos, inspeciona, fotografa, fecha e
  *  descarta — devolvendo o relatório compacto com o que foi montado e medido. */
-async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:number;report:SceneBuildReport},raw:unknown,abs:string,before:string,p:Parsed){
+async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:number;report:SceneBuildReport;save?:unknown},raw:unknown,abs:string,before:string,p:Parsed){
   const st=await import('./agent/scene-test.ts');
   const spec=parseTestScene(raw);
   const seed=intOpt(p,'seed',LIMITS.seed.min,LIMITS.seed.max,spec.sim?.seed??1);
@@ -1376,7 +1424,7 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
     await step(['agent','step',String(ticks),'--id',sessionId]);
     stepsUsed+=ticks;
   };
-  let enteredFromTitle=false,dismissedPopup=false;
+  let enteredFromTitle=false,dismissedPopup=false,importedSave:string|null=null,saveError:string|null=null;
   try{
     await step(['agent','wait','--for','playing','--id',sessionId,'--timeout','120000']);
     /* Muitos jogos abrem na tela de título: a cena entra pelo mesmo caminho de um jogador,
@@ -1407,6 +1455,15 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
       if(c.exit!==0)break;
       dismissedPopup=true;
     }
+    /* A partida de teste (casa mobiliada, dona, mochila) não mora no projeto: entra pelo mesmo
+       caminho de "importar partida" do painel DEV, antes de andar, fotografar e conferir. */
+    if(built.save){
+      const saveFile=join(built.dir,'partida.json');
+      writeFileSync(saveFile,JSON.stringify(built.save,null,2),'utf8');
+      const r=await step(['agent','dev','import','--file',saveFile,'--id',sessionId]);
+      if(r.exit===0)importedSave=saveFile;
+      else saveError=(r.text||'').split('\n').find(x=>x.trim())||'a partida de teste não entrou';
+    }
     const budget=intOpt(p,'steps',0,LIMITS.stepTicks.max*20,spec.sim?.steps??0);
     const chunk=Math.min(10,Math.max(1,budget||10));
     const h0=await hourOf();
@@ -1435,7 +1492,7 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
       now=reached;
     }
     if(budget>stepsUsed&&!(spec.stops??[]).some(s=>s.hour!==undefined))await advance(budget-stepsUsed);
-    const final=await step(['agent','inspect','--section','world,climate,view,ui','--limit','24','--id',sessionId]);
+    const final=await step(['agent','inspect','--section','world,climate,view,ui,inventory','--limit','24','--id',sessionId]);
     inspect=(final.data as {inspection?:unknown}|undefined)?.inspection??null;
   }finally{
     await step(['agent','stop','--id',sessionId]);
@@ -1449,22 +1506,27 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
     const list=(inspect as {sections?:{id:string;data?:unknown}[]}|null)?.sections??[];
     return list.find(x=>x.id===id)?.data as Record<string,unknown>|undefined;
   };
-  const world=sec('world'),climate=sec('climate'),view=sec('view');
+  const world=sec('world'),climate=sec('climate'),view=sec('view'),inv=sec('inventory');
   const num=(v:unknown)=>typeof v==='number'?v:null;
+  const bag=(inv?.store as {inventory?:Record<string,number>}|null|undefined)?.inventory??null;
   const checks=evaluateChecks(spec.checks??[],{
     start:Object.fromEntries((spec.people??[]).map(x=>[x.id,{x:x.x,y:x.y}])),
     hour:num(world?.hour)??num(climate?.hour),
     weather:typeof climate?.weather==='string'?climate.weather:null,
     atTitle:typeof view?.titleScreen==='boolean'?view.titleScreen:null,
-    people:(world?.people as {id:string;x:number;y:number;doing?:string|null}[]|undefined)??[]
+    people:(world?.people as {id:string;x:number;y:number;doing?:string|null}[]|undefined)??[],
+    bag
   });
   const failed=checks.some(c=>c.ok===false);
   const data={ok:true,action:'scene.run',project:built.report.id,sceneId:built.report.id,seed,built:built.rel,bytes:built.bytes,
     report:built.report,steps:stepsUsed,stops,inspect,enteredFromTitle,dismissedPopup,saved:keep?built.dir:null,discarded,
+    importedSave,saveError,bag,
     sourceUntouched:after===before,checks,checksPassed:checks.every(c=>c.ok===true),notes};
   return {exit:failed?EXIT.SCENE_CHECK_FAILED:0,
     data,text:sceneText(`Cena ${built.report.id} rodou com a semente ${seed}`,built.report,before,after===before)
     +`\nTurnos: ${stepsUsed}${enteredFromTitle?' · entrou pelo botão de novo jogo da tela de título':''}${dismissedPopup?' · fechou o aviso que cobria a cena':''}`
+    +(built.save?`\nPartida de teste: ${importedSave?'importada no jogo':saveError?`NÃO entrou — ${saveError}`:'pedida'}`:'')
+    +bagLines({inventory:inv}).map(l=>'\n'+l).join('')
     +stops.map(s=>`\n  ${s.name}: hora ${s.reachedHour===null?'?':s.reachedHour.toFixed(2)}${s.hour!==null?` (alvo ${s.hour})`:''}${s.shot?` · foto ${s.shot}`:''}`).join('')
     +(checks.length?`\n  conferências:\n${checksText(checks).join('\n')}`:'')
     +notes.map(n=>'\n  nota: '+n).join('')
@@ -1554,6 +1616,7 @@ export async function run(argv:string[]):Promise<{exit:number;data:unknown;text:
     if(sub==='test')
       return done(await testCommand(words.slice(1),p));
     if(sub==='step')return done(await stepAgent(words.slice(1),p));
+    if(sub==='dev')return done(await devAgent(words.slice(1),p));
     if(sub==='replay')return done(await replayAgent(words.slice(1),p));
     if(sub==='perf')return done(await perfAgent(p));
     if(sub==='visual')return done(await visualAgent(p));

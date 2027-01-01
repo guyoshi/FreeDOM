@@ -2891,6 +2891,29 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
       const cellX=mapSize&&rect.width?rect.width/mapSize.width:cam.zoom,cellY=mapSize&&rect.height?rect.height/mapSize.height:cam.zoom;
       return {x:rect.left+wx*cellX,y:rect.top+wy*cellY,zoom:cellX};
     },freedomInspectRegistry:inspectors});
+  /* Ponte de teste da cena de teste do Agent (só com ?teste=1): os mesmos ajustes que o painel
+     DEV tem à mão — importar uma partida descartável, forçar o céu e a hora e mirar num morador.
+     Nada aqui vira regra do jogo nem entra no save. */
+  const devBridge=testMode?{
+    'import':(raw:unknown)=>{
+      devReplace(String(raw),'Partida de teste importada');
+      return {day:game?.day??null,hour:game?.hour??null,mapId:game?.mapId??null};
+    },
+    overrides:(a:unknown)=>{
+      const o=(a??{}) as {patch?:Record<string,unknown>;duration?:number|null};
+      game!.devSetOverrides((o.patch??{}) as never,o.duration);
+      return {overrides:game!.devOverrides,weather:game!.weather};
+    },
+    'clear-overrides':()=>{game!.devClearOverrides();return {overrides:game!.devOverrides,weather:game!.weather};},
+    hour:(h:unknown)=>{game!.devSetHour(Number(h));return {hour:game!.hour};},
+    camera:(id:unknown)=>{
+      const who=game!.characters().find(c=>c.id===String(id));
+      if(!who)return {error:'NOBODY',message:`Morador "${String(id)}" não está neste mapa.`};
+      choose(who.id);lookAt(who.x,who.y);
+      return {person:who.id,x:who.x,y:who.y};
+    },
+  }:undefined;
+  Object.assign(window,{freedomDev:devBridge});
   /* Modo de teste (fase 3): com ?teste=1 o tempo só anda por aqui — o replay usa isto para
      repetir a mesma partida e comparar o hash do estado a cada passo. */
   Object.assign(window,{freedomTest:testMode?{

@@ -82,4 +82,9 @@ test('a partida de teste entra na cena sem tela: casa com dona, móveis e mochil
   const semPartida=runTestSceneHeadless(built.workspace as never,spec,{seed:7,steps:20});
   const vazio=(semPartida.state.inventory as {store?:{inventory?:Record<string,number>}|null}|undefined)?.store;
   assert.equal(vazio?.inventory?.madeira,undefined);
+  /* A conferência da mochila lê o que o jogo (e não o descritor) tem na mochila. */
+  const checks=evaluateChecks([{id:'tem-madeira',type:'item-in-bag',item:'madeira',min:5}],headlessFacts(run,spec));
+  assert.equal(checks[0].ok,true);
+  const sem=evaluateChecks([{id:'tem-madeira',type:'item-in-bag',item:'madeira',min:5}],headlessFacts(semPartida,spec));
+  assert.equal(sem[0].ok,false,'sem a partida a madeira não está lá');
 });

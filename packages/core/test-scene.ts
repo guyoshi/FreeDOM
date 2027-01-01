@@ -55,6 +55,7 @@ export const SCENE_CHECK_OPS:{type:SceneCheck['type'];intent:string}[]=[
   {type:'person-doing',intent:'a pessoa está fazendo alguma coisa (tarefa ou atividade)'},
   {type:'hour',intent:'a cena chegou à hora do dia pedida'},
   {type:'weather',intent:'o clima do jogo está no estado pedido (limpo, chuva ou tempestade)'},
+  {type:'item-in-bag',intent:'a mochila está com aquele item (pelo menos N)'},
   {type:'in-game',intent:'a cena saiu da tela de título e está no jogo'},
 ];
 
@@ -66,6 +67,7 @@ const sceneCheckSchema=z.discriminatedUnion('type',[
   z.strictObject({id,type:z.literal('person-doing'),who:id}),
   z.strictObject({id,type:z.literal('hour'),hour:z.number().min(0).max(24)}),
   z.strictObject({id,type:z.literal('weather'),is:z.enum(['clear','rain','storm'])}),
+  z.strictObject({id,type:z.literal('item-in-bag'),item:id,min:int.min(1).max(999).optional()}),
   z.strictObject({id,type:z.literal('in-game')}),
 ]);
 export type SceneCheck=z.infer<typeof sceneCheckSchema>;
@@ -279,6 +281,11 @@ export function buildTestScene<W extends SceneWorkspace>(workspace:W,raw:unknown
   for(const c of checks){
     if('who' in c&&!peopleIds.has(c.who))
       throw Error(`Conferência "${c.id}" pede a pessoa "${c.who}", que não está na cena (pessoas da cena: ${some([...peopleIds])||'nenhuma'}).`);
+    if(c.type==='item-in-bag'){
+      const known=new Set((base.economy?.items??[]).map(i=>i.id));
+      if(known.size&&!known.has(c.item))
+        throw Error(`Conferência "${c.id}" pede o item "${c.item}", que não existe no projeto (itens do projeto: ${some([...known])}).`);
+    }
   }
   if(checks.length)changes.push(`${checks.length} conferência(s) para responder depois de rodar`);
   /* O dono da casa tem de ser alguém que está na cena. */
@@ -390,9 +397,9 @@ export function buildTestScene<W extends SceneWorkspace>(workspace:W,raw:unknown
   if(s.sim?.seed===undefined&&(s.sim||s.stops?.length))
     notes.push('semente não declarada: o Agent usa a padrão (1) e o relatório anota qual foi');
   if(s.save)
-    missing.push('a partida de teste (móveis, mochila, dono da casa) vale na cena sem tela (--no-render): o navegador ainda abre a cena sem partida');
+    missing.push('com tela, a partida de teste entra pelo caminho de importar partida; o interior da casa mobiliada só aparece ao abrir a casa (a cena mostra a casa por fora e a dona no mapa)');
   else
-    missing.push('móveis dentro da casa, itens na mochila e dono da casa moram na partida (save), não no projeto: peça em save e rode sem tela (--no-render)');
+    missing.push('móveis dentro da casa, itens na mochila e dono da casa moram na partida (save), não no projeto: peça em save');
   return {workspace:{...workspace,project},...(save?{save}:{}),report:{
     id:s.id,
     map:{id:mapId,width:w,height:h,ground:ground||'(vazio)',water:!!water},
@@ -412,6 +419,8 @@ export type CheckFacts={
   weather:string|null;
   atTitle:boolean|null;
   people:{id:string;x:number;y:number;doing?:string|null}[];
+  /** O que está na mochila do jogador agora (`null` quando a cena não mostrou a mochila). */
+  bag?:Record<string,number>|null;
 };
 /** A resposta de uma conferência: `ok` verdadeiro, falso, ou `null` quando a cena não deu para
  *  medir (com `why` dizendo o que faltou) — nunca inventa resposta. */
@@ -454,6 +463,14 @@ export function evaluateChecks(checks:SceneCheck[],facts:CheckFacts):SceneCheckR
         const expected=`clima "${c.is}"`;
         if(facts.weather===null)return {id:c.id,type:c.type,ok:null,expected,got:'?',why:'a cena não disse o clima'};
         return {id:c.id,type:c.type,ok:facts.weather===c.is,expected,got:`clima "${facts.weather}"`};
+      }
+      case 'item-in-bag':{
+        const min=c.min??1,expected=`ter pelo menos ${min}× ${c.item} na mochila`;
+        if(facts.bag===undefined||facts.bag===null)
+          return {id:c.id,type:c.type,ok:null,expected,got:'?',why:'a cena não mostrou a mochila'};
+        const have=facts.bag[c.item]??0;
+        const others=Object.entries(facts.bag).filter(([,n])=>n>0).map(([k,n])=>`${k}×${n}`);
+        return {id:c.id,type:c.type,ok:have>=min,expected,got:`${have}× ${c.item}${others.length?` (mochila: ${others.join(', ')})`:''}`};
       }
       case 'in-game':{
         const expected='estar no jogo (fora da tela de título)';

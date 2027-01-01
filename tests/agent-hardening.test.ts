@@ -13,7 +13,7 @@ import {
   type Session,
 } from '../tools/agent/session.ts';
 import {call,probe,CallError} from '../tools/agent/client.ts';
-import {validateActBody,validateInspectParams,validatePerfBody,validateStepBody,validateWaitBody} from '../tools/agent/limits.ts';
+import {validateActBody,validateDevBody,validateInspectParams,validatePerfBody,validateStepBody,validateWaitBody} from '../tools/agent/limits.ts';
 import {readBody,DaemonError} from '../tools/agent/daemon.ts';
 
 /** Tudo fica numa pasta temporária própria; nenhum processo real além de filhos
@@ -173,6 +173,12 @@ test('limites daemon: ação fora da faixa recusa, zero explícito fica zero',()
   assert.equal(validateInspectParams(new URLSearchParams('entity=')).ok,false);
   assert.equal(validateInspectParams(new URLSearchParams('entity='+encodeURIComponent('a\nb'))).ok,false);
   assert.equal(validateInspectParams(new URLSearchParams('entity='+'x'.repeat(129))).ok,false);
+  /* Ajustes de teste (agent dev): só a lista fechada; o resto vai como veio para a página. */
+  assert.equal(validateDevBody({action:'import',arg:'{}'}).ok,true);
+  assert.equal(validateDevBody({action:'camera',arg:'mira'}).ok,true);
+  assert.equal(validateDevBody({action:'inventada'}).ok,false);
+  assert.equal(validateDevBody({}).ok,false);
+  assert.equal(validateDevBody({action:123}).ok,false);
 });
 
 test('daemon: corpo JSON inválido e gigante têm erro próprio',async ()=>{

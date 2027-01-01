@@ -11,7 +11,7 @@ import {existsSync,mkdirSync,readFileSync,renameSync,statSync,writeFileSync} fro
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {removeSession,sleep,updateSession,validateSession,type Session} from './session.ts';
-import {LIMITS,validateActBody,validateInspectParams,validatePerfBody,validateStepBody,validateWaitBody} from './limits.ts';
+import {LIMITS,validateActBody,validateDevBody,validateInspectParams,validatePerfBody,validateStepBody,validateWaitBody} from './limits.ts';
 
 /** Erro com código e status próprios, para a rota responder sem culpar o campo errado. */
 export class DaemonError extends Error{
@@ -625,6 +625,28 @@ function serve(){
         if(!page)return reply(res,503,{ok:false,error:{code:'NOT_READY',message:'A página ainda não abriu.'}});
         await withTimeout(page.screenshot({path:out,fullPage:false}),30000,'tirar a foto');
         return reply(res,200,{ok:true,path:out,bytes:statSync(out).size,at:new Date().toISOString()});
+      }
+      /* Ajustes de teste da cena de teste (só numa sessão em modo de teste): importar a partida
+         descartável, forçar céu/hora e mirar num morador — as mesmas funções do painel DEV. */
+      if(route==='POST /dev'){
+        const checked=validateDevBody(await readBody(req,4*1024*1024));
+        if(!checked.ok)throw usage(checked.error);
+        const {action,arg}=checked.value;
+        if(!page)return reply(res,503,{ok:false,error:{code:'NOT_READY',message:'A página ainda não abriu.'}});
+        const out=await withTimeout(page.evaluate(({action,arg}:{action:string;arg:unknown})=>{
+          const d=(window as unknown as {freedomDev?:Record<string,(v:unknown)=>unknown>}).freedomDev;
+          if(!d||typeof d[action]!=='function')return {error:'NO_DEV_BRIDGE'};
+          return d[action](arg);
+        },{action,arg}),30000,'aplicar o ajuste de teste');
+        if(out&&typeof out==='object'&&'error' in (out as Record<string,unknown>)){
+          const e=out as {error:string;message?:string};
+          if(e.error==='NO_DEV_BRIDGE')
+            return reply(res,409,{ok:false,error:{code:'NO_TEST_MODE',
+              message:'A sessão não está em modo de teste: abra com agent start --deterministic para a cena poder importar partida, forçar o clima e mirar a câmera.'}});
+          throw usage(e.message??`Ajuste de teste recusado (${e.error}).`);
+        }
+        recordAction({type:'dev',action});
+        return reply(res,200,{ok:true,action:'dev',dev:action,result:out});
       }
       if(route==='POST /stop'){
         reply(res,200,{ok:true,stopping:true,id:session.id});

@@ -128,9 +128,13 @@ passagem livre, limite de móveis) — a cena não inventa regra de decoração.
   "casa-da-mira": Fora do cômodo`.
 - `inventory` aceita só itens do projeto (`economy.items`); item desconhecido é recusado com a
   lista do que existe. Projeto sem economia recusa mochila (não há mochila para encher).
-- A partida vale hoje na **cena sem tela** (`scene run --no-render`): o relatório mostra a mochila
-  e o armazém, e a conferência `person-doing` já vê a moradora morando lá. O navegador ainda abre
-  a cena **sem** a partida, e o relatório diz isso.
+- A partida entra nas **duas** cenas. Sem tela (`scene run --no-render`) o jogo já nasce com ela.
+  Com tela, o relatório a importa logo depois de entrar no jogo (`agent dev import --file
+  partida.json` — o mesmo caminho de "importar partida" do painel DEV), antes de andar, fotografar
+  e conferir; o relatório diz `Partida de teste: importada no jogo` e mostra a mochila. O interior
+  da casa mobiliada só aparece ao abrir a casa: a cena mostra a casa por fora e a dona no mapa.
+- A conferência `item-in-bag` confere a mochila nas duas cenas (ex.: `{"id":"madeira","type":
+  "item-in-bag","item":"madeira","min":6}`).
 
 ### Conferências (`checks`) — passou, falhou ou "não deu para medir"
 
@@ -181,9 +185,9 @@ origem. A cena é marcada com `settings.testScene`, e por isso o perfil de progr
 
 ## O que ainda falta (declarado, não escondido)
 
-- **A partida de teste (`save`) não entra no navegador:** móveis, dono da casa e mochila valem na
-  cena sem tela (`--no-render`). Para a cena com tela ver a casa mobiliada falta uma porta para o
-  Agent abrir o jogo já com uma partida (hoje o jogo só carrega partida dos slots do jogador).
+- **Clima, estação e câmera no descritor:** o Agent já consegue forçar céu, calor, vento, maré, lua
+  e meteoros e mirar a câmera num morador (`agent dev`), mas o descritor da cena ainda não pede
+  isso; estação (forçar) e câmera/seleção por parada estão na lista do P140.
 - **Clima e estação** não têm operação no descritor: hoje a cena mede o clima (`checks` tipo
   `weather`) e define a hora e a luz, mas não **força** chuva, tempestade ou estação — o jogo não
   tem porta de teste para isso (o painel DEV só mostra o clima).

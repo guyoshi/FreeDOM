@@ -141,6 +141,24 @@ test('as conferências respondem passou, falhou ou "não deu para medir" — nun
   assert.ok(checksText(r).some(l=>l.trim().startsWith('FALHOU')));
 });
 
+test('conferência da mochila: mede o que está nela e não inventa sem a mochila',()=>{
+  const r=evaluateChecks(
+    [{id:'tem-madeira',type:'item-in-bag',item:'madeira',min:6},
+     {id:'pouca-madeira',type:'item-in-bag',item:'madeira',min:9},
+     {id:'sem-machado',type:'item-in-bag',item:'machado'}],
+    {start:{},hour:null,weather:null,atTitle:null,people:[],bag:{madeira:6}});
+  const byId=Object.fromEntries(r.map(x=>[x.id,x]));
+  assert.equal(byId['tem-madeira'].ok,true,'a madeira pedida está na mochila');
+  assert.match(byId['tem-madeira'].got,/6× madeira/);
+  assert.equal(byId['pouca-madeira'].ok,false,'pediu 9 e há 6');
+  assert.equal(byId['sem-machado'].ok,false);
+  /* Sem a mochila na cena, a resposta é "não deu para medir" com motivo. */
+  const sem=evaluateChecks([{id:'x',type:'item-in-bag',item:'madeira'}],
+    {start:{},hour:null,weather:null,atTitle:null,people:[],bag:null});
+  assert.equal(sem[0].ok,null);
+  assert.match(sem[0].why??'',/não mostrou a mochila/);
+});
+
 test('conferência que cita pessoa fora da cena é recusada já no plano',()=>{
   const w=workspace();
   assert.throws(()=>buildTestScene(w,{...scene(w),checks:[{id:'x',type:'person-moved',who:'ninguem'}]}),
@@ -204,4 +222,6 @@ test('partida de teste impossível é recusada dizendo o motivo, sem cena quebra
   no({house:{id:'casa-da-mira',building:'casa',x:3,y:2,furniture:[{item:'cadeira',x:0,y:0}]}},/não entrou na casa "casa-da-mira": Fora do cômodo/);
   no({house:{id:'casa-da-mira',building:'casa',x:3,y:2,furniture:[{item:'mesa_que_nao_existe',x:6,y:9}]}},/não entrou na casa/);
   no({house:{id:'casa-da-mira',building:'casa',x:11,y:9}},/não cabe no mapa/);
+  assert.throws(()=>buildTestScene(w,{...base,checks:[{id:'y',type:'item-in-bag',item:'nao-existe'}]}),
+    /não existe no projeto/);
 });

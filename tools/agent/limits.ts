@@ -184,6 +184,16 @@ export function validateStepBody(body:Body):Checked<{ticks:number}>{
   return ticks.ok?ok({ticks:ticks.value}):ticks;
 }
 
+/** Ajustes de teste (agent dev): a ação é da lista fechada; o valor vai como veio, e é a própria
+ *  página (só em modo de teste) que valida e recusa o que não serve. */
+export const DEV_ACTIONS=['import','overrides','clear-overrides','hour','camera'] as const;
+export function validateDevBody(body:Body):Checked<{action:string;arg:unknown}>{
+  const action=typeof body.action==='string'?body.action.trim():'';
+  if(!(DEV_ACTIONS as readonly string[]).includes(action))
+    return bad(`Ajuste de teste desconhecido: ${JSON.stringify(body.action??null)} (use: ${DEV_ACTIONS.join(', ')}).`);
+  return ok({action,arg:body.arg});
+}
+
 export function validateWaitBody(body:Body):Checked<{for:string;timeoutMs:number}>{
   const cond=parseWaitCondition(body.for);if(!cond.ok)return cond;
   const timeoutMs=body.timeoutMs===undefined?ok(15000)

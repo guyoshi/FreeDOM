@@ -117,6 +117,7 @@ com leitura.
 | `agent tap x,y` | Toque de tela (sessão com `--touch`; sem toque, vira clique e diz isso). |
 | `agent wait --for <condição> [--timeout ms]` | Espera **condição**: `ready`, `title`, `playing`, `dialog`, `no-dialog`, `text:<trecho>`, `sel:<css>`, `log>=N`. Nunca dorme um tempo fixo no lugar de esperar; estourou, sai com `TIMEOUT` (código 10) e diz quanto esperou. |
 | `agent inspect [--section view,world,ui,runLog] [--limit N] [--entity <id>]` | Além do que já lia, devolve as **seções** da inspeção; `--entity` filtra cada seção para só a entidade com aquele id/item/name (`--id` continua sendo a sessão). |
+| `agent dev <import\|overrides\|clear-overrides\|hour\|camera> [--arg <texto\|json>] [--file <arquivo>]` | Ajustes de teste, só em sessão com `--deterministic` (`?teste=1`): as mesmas funções do painel DEV. `import --file partida.json` abre a partida de teste descartável no lugar da partida atual (é assim que a cena de teste com tela recebe a casa mobiliada e a mochila); `overrides --arg '{"sky":"rain"}'` força céu, calor, vento, maré, lua e meteoros; `clear-overrides` limpa; `hour --arg 17.5` põe o relógio na hora; `camera --arg <morador>` mira a câmera e seleciona a pessoa. Sem `?teste=1` a página recusa (`NO_TEST_MODE`, código 12). |
 
 ### Seções de `inspect` (somente leitura)
 

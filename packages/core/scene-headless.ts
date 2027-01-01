@@ -45,6 +45,7 @@ export function runTestSceneHeadless(workspace:{project:Project;rules?:Rules},sp
 export function headlessFacts(run:HeadlessSceneRun,spec:TestScene):CheckFacts{
   return {
     start:Object.fromEntries((spec.people??[]).map(p=>[p.id,{x:p.x,y:p.y}])),
-    hour:run.hour,weather:run.weather,atTitle:run.atTitle,people:run.people
+    hour:run.hour,weather:run.weather,atTitle:run.atTitle,people:run.people,
+    bag:run.state.inventory.store?.inventory??null
   };
 }
