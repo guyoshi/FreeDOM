@@ -4,7 +4,7 @@ import {auditProgression,evaluateProgress,milestonesSchema,milestoneStateSchema,
 import {applyProgression} from '../packages/core/progression-profile.ts';
 
 // Generic fixture: no game names or ids, only the reusable core contract.
-const goal=(label:string,count=1)=>({kind:'tally' as const,of:label,label,count});
+const goal=(label:string,count=1)=>({kind:'tally' as const,of:'harvest',label,count});
 const rules=milestonesSchema.parse({
   list:[{name:'Start'},{name:'Later'}],
   buildings:{workshop:99},offers:{lamp:2},house:{chair:99},
@@ -118,7 +118,7 @@ test('progression: any/choose needs k of m, all still gates',()=>{
 
 test('progression: retroactive — an old save earns what it already did',()=>{
   const state=milestoneStateSchema.parse({reached:10,tally:{built:3,explored:1},dishes:[]});
-  const result=evaluateProgress(rules,state,g=>state.tally[g.of??g.label]??0,42);
+  const result=evaluateProgress(rules,state,g=>({built:3,explored:1} as Record<string,number>)[g.label]??0,42);
   assert.deepEqual(result.achievements.map(a=>a.id),['first-build']);
   assert.deepEqual(result.discoveries.map(d=>d.id),['hidden-grove']);
   assert.equal(state.discoveries?.['hidden-grove'],42);
@@ -207,8 +207,37 @@ test('progression: auditProgression flags data traps and stays quiet on coherent
     assert.ok(issues.includes(fragment),`audit should mention ${fragment}:\n${issues}`);
 });
 
+test('progression: audit flags gates and goals that can never open or count',()=>{
+  const trapped=milestonesSchema.parse({list:[
+      {name:'Start',required:[{kind:'weather',label:'Céu',count:1,of:'snow'}]},
+      {name:'Later',choose:3,optional:[goal('a'),goal('b')],
+        required:[{kind:'tally',label:'Feitos',count:1,of:'quests'},
+          {kind:'houses',label:'Casas',count:1,of:'7'},
+          {kind:'skills',label:'Ofícios',count:1,of:'alto'},
+          {kind:'hearts',label:'Corações',count:1,of:'total'}]}],
+    buildings:{ghost:99},house:{chair:99},nature:{hives:9},
+    origins:{'house:chair':{source:'achievement',ref:'first'},
+      'offer:late':{source:'milestone',milestone:9},
+      'offer:granted':{source:'milestone',milestone:9}},
+    achievements:[{id:'first',name:'First',condition:{all:[goal('a')]},
+      rewards:{unlocks:['offer:granted']}}]});
+  const issues=auditProgression(trapped).join('\n');
+  for(const fragment of ['céu snow','choose 3 de 2 objetivos optional','contador quests',
+    'casas no nível 7','habilidades no nível alto','corações of:total',
+    'portão building:ghost no marco 99','natureza hives no marco 9',
+    'origem offer:late abre no marco 9'])
+    assert.ok(issues.includes(fragment),`audit should mention ${fragment}:\n${issues}`);
+  // Gate 99 WITH an origin is the authored parking pattern, and a reward-granted
+  // key opens even a beyond-the-list milestone origin: neither is flagged.
+  assert.ok(!issues.includes('house:chair'),'parked-by-origin gate stays quiet');
+  assert.ok(!issues.includes('offer:granted'),'reward-granted origin stays quiet');
+});
+
 test('progression: applyProgression refuses a trapped profile and accepts a coherent one',()=>{
-  const project={settings:{},economy:{items:[{id:'lamp'}],inventory:{slots:1,start:{}}},
+  const project={settings:{houses:{items:[{id:'chair',name:'Chair',w:1,h:1,place:'floor'}]}},
+    economy:{items:[{id:'lamp'},{id:'early'},{id:'plank'},{id:'rope'}],
+      buildings:[{id:'workshop'}],inventory:{slots:1,start:{}},
+      shop:{offers:[{item:'lamp',price:1,count:1}]}},
     scene:{width:2,height:2,packProps:[]}} as never;
   const coherent={version:1,milestones:rules};
   assert.equal(applyProgression(project,coherent).settings?.milestones?.achievements?.length,2,
@@ -228,4 +257,33 @@ test('progression: applyProgression refuses a trapped profile and accepts a cohe
       assert.ok(error.message.includes(fragment),`refusal should name ${fragment}: ${error.message}`);
     return true;
   },'new authored data is born audited: every trap refuses at profile validation');
+});
+
+test('progression: applyProgression refuses dead cross-references into the project',()=>{
+  const project={settings:{houses:{paints:{wall:[{id:'stars',name:'Stars'}],floor:[]}}},
+    economy:{items:[{id:'lamp'}],buildings:[{id:'workshop'}],inventory:{slots:1,start:{}},
+      shop:{offers:[{item:'lamp',price:1,count:1}]}},
+    scene:{width:2,height:2,packProps:[]}} as never;
+  const dead={version:1,milestones:{list:[{name:'Start',grants:{ghost:1},
+      required:[{kind:'built',label:'Build',count:1,of:'castle'},
+        {kind:'stock',label:'Keep',count:1,items:['lamp','gem']}]},{name:'Later'}],
+    buildings:{tower:2},house:{'wall:stars':2,throne:2},
+    origins:{'building:keep':{source:'merchant'},
+      'building:future-hall':{source:'event',available:false}},
+    achievements:[{id:'first',name:'First',condition:{all:[goal('a')]},
+      rewards:{house:['wall:stars','throne'],buildings:['workshop','tower'],
+        offers:['lamp','crown'],items:{lamp:1,gem:1},unlocks:['discovery:first','house:throne']}}]}};
+  assert.throws(()=>applyProgression(project,dead),(error:Error)=>{
+    for(const fragment of ['referência morta','entrega o item inexistente ghost',
+      'construir castle','item inexistente gem','portão aponta para construção inexistente: building:tower',
+      'portão aponta para peça de casa inexistente: house:throne',
+      'origem aponta para construção inexistente: building:keep',
+      'recompensa de achievement:first aponta para oferta de item inexistente: offer:crown'])
+      assert.ok(error.message.includes(fragment),`refusal should name ${fragment}: ${error.message}`);
+    // Prepared content and other systems' keys are not dead references.
+    assert.ok(!error.message.includes('future-hall'),'parked origin target may not exist yet');
+    assert.ok(!error.message.includes('wall:stars'),'authored paint is a real house key');
+    assert.ok(!error.message.includes('discovery:first'),'discovery keys belong to their system');
+    return true;
+  },'a typo in a reward/origin/gate/goal refuses instead of silently never opening');
 });

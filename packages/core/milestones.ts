@@ -154,13 +154,25 @@ export function safeOriginLabel(rules:Milestones|undefined,state:MilestoneState,
   }
   return originLabel(origin);
 }
+/** Tally counters the game actually feeds (`game.ts`); a `tally` goal naming anything else counts zero
+ *  forever, because no system ever increments it. */
+export const TALLY_NAMES=['harvest','dishes','sales','crafted','tools','toolUpgrades','windowBuys'] as const;
+/** Skies a `weather` goal can name (weather.ts `Sky`). */
+const SKIES=['clear','cloudy','rain','storm'];
 /** Static audit of authored progression data: traps that parse fine but can never work in play. Returns one
  *  line per problem, empty when the data is coherent. It checks what the schema cannot: an origin pointing
  *  at an achievement/discovery that does not exist (or in the wrong list, or with no `ref` and no reward
  *  granting the key, so nothing can ever open it), the same reward handed over by two entries, a reward
- *  aimed at a parked (`available:false`) unlock, a `choose` larger than its `any` list, goal counts above
- *  what the measure can ever reach (distinct skies/seasons, trust hearts with one resident), and a future
- *  entry marked `available` without the `ref` of the real system. Secret names inside authored origin
+ *  aimed at a parked (`available:false`) unlock, a `choose` larger than its list (entry `any` or milestone
+ *  `optional`, which `milestoneGoalsDone` would silently clamp), a milestone gate beyond the milestone
+ *  list with no origin to open it instead (gate 99 WITH an origin is the authored parking pattern and
+ *  stays quiet), a `source:'milestone'` origin beyond the list that no reward grants, goal counts or
+ *  names above/outside what the measure can ever reach (distinct skies/seasons, trust hearts with one
+ *  resident, house level above the 6 house levels, trade level above the 5 trade levels, an unknown sky
+ *  or tally counter, a `hearts` variant that does not exist) in entries AND in the milestone list itself,
+ *  and a future entry marked `available` without the `ref` of the real system. Cross-references into the
+ *  project catalogs (a reward/origin/gate/goal naming a building, offer, house piece or item that does
+ *  not exist) need the project, so `applyProgression` checks those. Secret names inside authored origin
  *  labels are not flagged: `safeOriginLabel` masks them until earned. */
 export function auditProgression(rules:Milestones|undefined):string[]{
   if(!rules)return [];
@@ -173,6 +185,29 @@ export function auditProgression(rules:Milestones|undefined):string[]{
     ...(e.rewards?.offers??[]).map(k=>unlockKey('offer',k)),
     ...(e.rewards?.unlocks??[])];
   const grantedBy=new Map<string,string>();
+  const auditGoal=(owner:string,goal:Goal)=>{
+    if(goal.kind==='weather'){
+      if(goal.of&&!SKIES.includes(goal.of))
+        issues.push(`${owner} pede o céu ${goal.of}: os céus são ${SKIES.join('/')}, esse nunca acontece`);
+      else if(goal.of?goal.count>1:goal.count>4)
+        issues.push(`${owner} pede ${goal.count} céu(s)${goal.of?` (${goal.of})`:''}: só existem 4 céus distintos`);
+    }
+    if(goal.kind==='seasons'&&goal.count>4)
+      issues.push(`${owner} pede ${goal.count} estações: só existem 4`);
+    if(goal.kind==='hearts'){
+      if(goal.of!==undefined&&goal.of!=='max')
+        issues.push(`${owner} pede corações of:${goal.of}: só existe o total (sem of) ou of:max, o resto é ignorado na medida`);
+      else if(goal.of==='max'&&goal.count>5)
+        issues.push(`${owner} pede ${goal.count} corações de confiança com um morador: o máximo é 5`);
+    }
+    if(goal.kind==='tally'&&!(TALLY_NAMES as readonly string[]).includes(goal.of??''))
+      issues.push(`${owner} pede o contador ${goal.of??'(sem of)'}: nenhum sistema alimenta esse contador (${TALLY_NAMES.join('/')}), fica em zero para sempre`);
+    if(goal.kind==='houses'||goal.kind==='skills'){
+      const max=goal.kind==='houses'?6:5,level=Number(goal.of??1);
+      if(!Number.isInteger(level)||level<1||level>max)
+        issues.push(`${owner} pede ${goal.kind==='houses'?'casas':'habilidades'} no nível ${goal.of}: os níveis vão de 1 a ${max}, esse nunca é alcançado`);
+    }
+  };
   for(const {kind,entry} of entries){
     for(const key of rewardKeys(entry)){
       const first=grantedBy.get(key);
@@ -184,16 +219,28 @@ export function auditProgression(rules:Milestones|undefined):string[]{
     const {all,any,choose}=entry.condition;
     if(choose!==undefined&&choose>(any?.length??0))
       issues.push(`${kind}:${entry.id} pede choose ${choose} de ${any?.length??0} objetivos any: impossível`);
-    for(const goal of [...(all??[]),...(any??[])]){
-      if(goal.kind==='weather'&&(goal.of?goal.count>1:goal.count>4))
-        issues.push(`${kind}:${entry.id} pede ${goal.count} céu(s)${goal.of?` (${goal.of})`:''}: só existem 4 céus distintos`);
-      if(goal.kind==='seasons'&&goal.count>4)
-        issues.push(`${kind}:${entry.id} pede ${goal.count} estações: só existem 4`);
-      if(goal.kind==='hearts'&&goal.of==='max'&&goal.count>5)
-        issues.push(`${kind}:${entry.id} pede ${goal.count} corações de confiança com um morador: o máximo é 5`);
-    }
+    for(const goal of [...(all??[]),...(any??[])])auditGoal(`${kind}:${entry.id}`,goal);
   }
+  const last=rules.list.length;
+  rules.list.forEach((milestone,i)=>{
+    const owner=`marco ${i+1} (${milestone.name})`,optional=milestone.optional??[];
+    if(milestone.choose!==undefined&&milestone.choose>optional.length)
+      issues.push(`${owner} pede choose ${milestone.choose} de ${optional.length} objetivos optional: impossível como escrito (a medida grampeia para ${optional.length})`);
+    for(const goal of [...(milestone.required??[]),...optional])auditGoal(owner,goal);
+  });
+  for(const [record,kind] of [[rules.buildings,'building'],[rules.offers,'offer'],[rules.house,'house']] as const)
+    for(const [id,gate] of Object.entries(record??{}))
+      if(gate>last&&!rules.origins?.[unlockKey(kind,id)])
+        issues.push(`portão ${unlockKey(kind,id)} no marco ${gate}, mas só existem ${last} marcos e nenhuma origem abre a chave: nunca abre`);
+  for(const [name,gate] of Object.entries(rules.nature??{}))
+    if(gate!==undefined&&gate>last)
+      issues.push(`natureza ${name} no marco ${gate}, mas só existem ${last} marcos: nunca aparece`);
   for(const [key,origin] of Object.entries(rules.origins??{})){
+    if(origin.source==='milestone'){
+      if(origin.milestone!==undefined&&origin.milestone>last&&!grantedBy.has(key))
+        issues.push(`origem ${key} abre no marco ${origin.milestone}, mas só existem ${last} marcos e nenhuma recompensa concede a chave: nunca abre`);
+      continue;
+    }
     if(origin.source!=='achievement'&&origin.source!=='discovery')continue;
     const list=origin.source==='achievement'?rules.achievements:rules.discoveries;
     const other=origin.source==='achievement'?rules.discoveries:rules.achievements;

@@ -96,12 +96,26 @@ audita os dados autorais e devolve as armadilhas que o schema não pega:
 origem apontando para conquista/descoberta inexistente, na lista errada ou
 sem `ref` e sem recompensa que conceda a chave; mesma recompensa concedida
 por duas entradas; recompensa para origem estacionada; `choose` maior que
-a lista `any`; contagem acima do alcançável (céus/estações distintos,
-corações de confiança com um morador); `future` marcado `available` sem
-`ref`. Lista vazia é dado coerente. A auditoria roda na validação do perfil
-(`applyProgression`): perfil com armadilha é recusado na carga, na edição
-(`edit progression`, dry-run inclusive, sem gravar) e ao jogar, nomeando a
-chave — dado novo nasce auditado, sem precisar rodar a auditoria à mão.
+a lista `any` da entrada ou que a lista `optional` do marco (que a medida
+grampearia em silêncio); portão de construção/oferta/casa além do último
+marco sem origem que abra a chave (portão 99 COM origem é o estacionamento
+autoral e não é acusado), natureza além do último marco e origem
+`source:'milestone'` além da lista sem recompensa que conceda a chave;
+objetivo impossível nas entradas e nos marcos (céus/estações distintos
+acima de 4, céu que não existe, corações de confiança acima de 5 ou
+variante `of` que não existe, contador `tally` que nenhum sistema alimenta,
+nível de casa acima de 6 ou de ofício acima de 5); `future` marcado
+`available` sem `ref`. Lista vazia é dado coerente. A auditoria roda na
+validação do perfil (`applyProgression`), que também confere as
+referências cruzadas com o projeto: portão, origem, recompensa, `grants`
+ou objetivo nomeando construção, oferta, peça de casa (item do catálogo ou
+`wall:`/`floor:`) ou item que não existe é recusado nomeando a chave, em
+vez de nunca abrir/entregar/contar em silêncio; origem estacionada
+(`available:false`) pode apontar para alvo ainda inexistente, porque é
+conteúdo preparado. Perfil com armadilha ou referência morta é recusado na
+carga, na edição (`edit progression`, dry-run inclusive, sem gravar) e ao
+jogar, nomeando a chave — dado novo nasce auditado, sem precisar rodar a
+auditoria à mão.
 
 **Conquistas e descobertas (`achievements`, `discoveries`).** Listas de
 `{id, name, description?, icon?, secret?, milestoneHint?, condition,
