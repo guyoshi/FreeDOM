@@ -2,7 +2,10 @@ import {bottleDue,bottleStateSchema,nextLetter,noBottle,type BottleNews,type Bot
 import {perf} from './perf.ts';
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
 import {shelfOffers,weekOf} from './shelf.ts';
-import {advance,available,everythingOpen,milestoneStateSchema,newMilestones,onSale,type Goal,type MilestoneState,type MilestoneUnlock} from './milestones.ts';
+import {advance,available,evaluateProgress,everythingOpen,milestoneStateSchema,newMilestones,onSale,originLabel,unlockAvailable,type Goal,type MilestoneState,type MilestoneUnlock} from './milestones.ts';
+/** Structural views of the progression core's origin/def shapes, so the game only relies on the fields it presents. */
+type OriginLike={source?:string;ref?:string;id?:string;of?:string;achievement?:string;discovery?:string};
+type ProgressDefLike={id:string;name:string;icon?:string;image?:string;secret?:boolean};
 import {cellsNear,felledSchema,happens,installStarterDrops,lies,pickCells,pickSpreadCells,yields,fullMoon} from './renewal.ts';
 import {installStarterKit,seedGiftFor,grantItems} from './starter-kit.ts';
 import type {Felled} from './renewal.ts';
@@ -987,7 +990,7 @@ export class Game{
   /** Player action: moves items between inventory and warehouse. */
   buyItem(currency:string,offer:ShopOffer,to:Side){
     if(!this.project.economy)throw Error('Este jogo não tem economia.');
-    if(!onSale(this.milestoneRules,this.milestones,offer.item,this.saleMoment()))throw Error('Esta oferta ainda não está disponível.');
+    if(!unlockAvailable(this.milestoneRules,this.milestones,'offer','offer:'+offer.item,this.milestoneRules?.offers?.[offer.item])||!onSale(this.milestoneRules,this.milestones,offer.item,this.saleMoment()))throw Error('Esta oferta ainda não está disponível.');
     this.store=buy(this.store!,this.stocked(),currency,offer,to);this.recordPlayerAction('buy',undefined,{currency,offer:offer as unknown as Record<string,unknown>,to});
   }
   transferItems(from:Side,moves:Counts){
@@ -2601,7 +2604,7 @@ export class Game{
   /** Why this building cannot go with its top-left corner here; empty when it can. */
   buildProblem(building:string,at:Point):string{
     const def=this.blueprint(building),map=this.map;if(!def)return 'Construção desconhecida.';
-    if(!this.unlockedBuilding(building))return `${def.name}: libera no marco ${this.milestoneRules!.buildings![building]}.`;
+    if(!this.unlockedBuilding(building))return `${def.name}: ${this.lockedFragment('building:'+building,this.milestoneRules?.buildings?.[building])}`;
     if(def.max&&this.builds.filter(b=>b.building===building).length>=def.max)return `Limite de ${def.name}: ${def.max}.`;
     if(def.perResident&&this.builds.filter(b=>b.building===building).length>this.population())return `${def.name}: uma por morador. Espere chegar mais alguém.`;
     const most=this.project.settings?.limits?.buildings;if(most&&this.builds.length>=most)return `Limite de ${most} construções.`;
@@ -2770,7 +2773,8 @@ export class Game{
   /** House models with this game's prices. */
   get houseCatalog(){
     const catalog=houseCatalog(this.project.settings?.houses),from=this.milestoneRules?.house;
-    return from?{...catalog,items:catalog.items.map(i=>available(this.milestoneRules,this.milestones,from[i.id])?i:{...i,locked:true})}:catalog;
+    if(!this.milestoneRules)return catalog;
+    return {...catalog,items:catalog.items.map(i=>unlockAvailable(this.milestoneRules,this.milestones,'house','house:'+i.id,from?.[i.id])?i:{...i,locked:true})};
   }
   /** Whether a house item is on the shop shelf today: testing shows everything, else the rarity rotation. */
   private houseShelfToday(i:{id:string;rarity?:Rarity;always?:boolean}){
@@ -2778,7 +2782,10 @@ export class Game{
   }
   /** House items the shop sells today: unlocked by milestone and on today's rarity rotation. */
   get houseSale(){return this.houseCatalog.items.filter(i=>!i.locked&&this.houseShelfToday(i));}
-  private needMilestone(key:string){const from=this.milestoneRules?.house?.[key];if(!available(this.milestoneRules,this.milestones,from))throw Error('Libera no marco '+from+'.');}
+  private needMilestone(key:string){const from=this.milestoneRules?.house?.[key];
+    if(!unlockAvailable(this.milestoneRules,this.milestones,'house','house:'+key,from)){
+      const fragment=this.lockedFragment('house:'+key,from);
+      throw Error(fragment.charAt(0).toUpperCase()+fragment.slice(1));}}
   houseView(id:string){return {house:this.houses.homes[id]??newHouse(),stock:this.houses.stock,unlocked:this.houses.unlocked};}
   get houseStock(){return this.houses.stock;}
   /** Keeps a house as it is now; the returned call puts it and the house items back (decorating's cancel). */
@@ -3871,7 +3878,8 @@ export class Game{
     for(const e of all){
       if(e.tab==='items'&&e.ref){
         const from=rules?.offers?.[e.ref],when=rules?.when?.[e.ref],offer=this.project.economy?.shop?.offers.find(o=>o.item===e.ref);
-        const bits=[offer?'Loja':undefined,from&&from>1?`marco ${from}`:undefined,when?.seasons?.length?when.seasons.join(', '):undefined,when?.night?'à noite':when?.night===false?'de dia':undefined,when?.rain?'na chuva':undefined].filter(Boolean);
+        const origin=this.originOf('offer:'+e.ref)??this.originOf('house:'+e.ref);
+        const bits=[offer?'Loja':undefined,origin?this.safeOriginLabel(origin):from&&from>1?`marco ${from}`:undefined,when?.seasons?.length?when.seasons.join(', '):undefined,when?.night?'à noite':when?.night===false?'de dia':undefined,when?.rain?'na chuva':undefined].filter(Boolean);
         e.source=bits.length?bits.join(' · '):'Coleta, fabricação ou exploração';e.hint='Algo ainda por descobrir.';
       }else if(e.tab==='recipes'){e.source='Fazendo a receita';e.hint='Uma receita ainda por descobrir.';}
       else{e.source='Exploração da ilha';e.hint='Algo da natureza ainda por descobrir.';}
@@ -3891,13 +3899,53 @@ export class Game{
       ...(parts.bench?[{key:'step:bench',tab:'steps' as const,name:'Agora podemos fabricar!',icon:'🔨',image:undefined,day:parts.bench,isNew:false,source:'Primeira bancada pronta'}]:[]),
       ...(parts.areaOrdered?[{key:'step:area',tab:'steps' as const,name:'Coleta por área',icon:'🧺',image:undefined,day:parts.areaOrdered,isNew:false,source:'Primeira ordem por área'}]:[])];
     const miles=(this.milestoneRules?.list??[]).slice(0,this.milestones.reached).map((m,i)=>({key:'milestone:'+(i+1),tab:'milestones' as const,name:m.name,icon:m.icon??'🏁',image:m.image,day:this.milestones.reachedDay?.[String(i+1)]??0,isNew:this.milestones.news===i+1,source:'Marco da ilha'}));
-    const timeline=[...discoveries,...steps,...early,...miles].sort((a,b)=>b.day-a.day);
+    // Intermediate achievements/discoveries: only what was obtained ever
+    // enters the timeline, so a secret one cannot leak before it happens.
+    const progress=(kind:'achievements'|'discoveries',tab:'achievements'|'discoveries',label:string,icon:string,news:string|undefined)=>
+      [...this.obtainedProgress(kind)].flatMap(([id,day])=>{
+        const def=this.progressDefs(kind).find(d=>d.id===id);if(!def)return [];
+        return [{key:(kind==='achievements'?'achievement':'discovery')+':'+id,tab,name:def.name,icon:def.icon??icon,image:def.image,day,isNew:news===id,source:label}];});
+    const timeline=[...discoveries,...steps,...early,...miles,
+      ...progress('achievements','achievements','Conquista','🏆',this.milestones.newsAchievement),
+      ...progress('discoveries','discoveries','Descoberta','🔭',this.milestones.newsDiscovery)].sort((a,b)=>b.day-a.day);
     const groups=new Map<string,{tab:string;group:string;known:number;total:number}>();
     for(const e of book){const k=e.tab+':'+e.group,g=groups.get(k)??{tab:e.tab,group:e.group,known:0,total:0};g.total++;if(e.known)g.known++;groups.set(k,g);}
     return {timeline,collection:{known:book.filter(e=>e.known).length,total:book.length,newCount:book.filter(e=>e.isNew).length,groups:[...groups.values()]}};
   }
   seenCollection(){for(const f of Object.values(this.collection))if(f.seen===false)f.seen=true;}
   private get milestoneRules(){return this.project.settings?.milestones;}
+  private originOf(key:string):OriginLike|undefined{return this.milestoneRules?.origins?.[key] as OriginLike|undefined;}
+  /** Achievement/discovery definitions, whether the core lists them or keys them by id. */
+  private progressDefs(kind:'achievements'|'discoveries'):ProgressDefLike[]{
+    const raw=this.milestoneRules?.[kind] as unknown;
+    if(Array.isArray(raw))return raw as ProgressDefLike[];
+    if(raw&&typeof raw==='object')return Object.entries(raw as Record<string,object>).map(([id,def])=>({id,...def}) as ProgressDefLike);
+    return [];}
+  /** Obtained achievements/discoveries as id -> day, tolerating the core's state shape. */
+  private obtainedProgress(kind:'achievements'|'discoveries'):Map<string,number>{
+    const raw=this.milestones[kind] as unknown,out=new Map<string,number>();
+    if(Array.isArray(raw))for(const entry of raw){
+      if(typeof entry==='string')out.set(entry,0);
+      else if(entry&&typeof entry==='object'){const e=entry as {id?:string;day?:number};if(e.id)out.set(e.id,e.day??0);}}
+    else if(raw&&typeof raw==='object')for(const [id,day] of Object.entries(raw as Record<string,unknown>))
+      out.set(id,typeof day==='number'?day:0);
+    return out;}
+  /** Origin label safe to show: future and unobtained secrets stay generic. */
+  private safeOriginLabel(origin:OriginLike):string{
+    if(origin.source==='future')return 'Ainda não descoberto.';
+    const ref=origin.ref??origin.achievement??origin.discovery??origin.of??origin.id;
+    const kind=origin.source==='achievement'?'achievements':origin.source==='discovery'?'discoveries':undefined;
+    if(kind&&ref){
+      const def=this.progressDefs(kind).find(d=>d.id===ref);
+      if(def?.secret&&!this.obtainedProgress(kind).has(ref))return 'Ainda não descoberto.';}
+    return originLabel(origin as never)||'Ainda não descoberto.';}
+  /** Honest locked message fragment: only a milestone origin may say "marco N". */
+  private lockedFragment(key:string,from:number|undefined):string{
+    const origin=this.originOf(key);
+    if(origin&&origin.source!=='milestone'){
+      const label=this.safeOriginLabel(origin);
+      return /[.!?]$/.test(label)?label:label+'.';}
+    return from!==undefined?`libera no marco ${from}.`:'ainda não descoberto.';}
   /** Counts what was done and moves on to the next milestone when its goals are met. */
   private achieve(events:GameEvent[]){
     const rules=this.milestoneRules;if(!rules)return;
@@ -3917,6 +3965,18 @@ export class Game{
       }
     }else if(!events.length&&++this.idleTicks%20)return;
     const before=state.reached;if(advance(rules,state,g=>this.measure(g),this.changes.day).length){state.reachedDay??={};for(let n=before+1;n<=state.reached;n++)state.reachedDay[String(n)]=this.changes.day;state.news=state.reached;this.grantMilestones(state.reached);}
+    // Intermediate achievements/discoveries: the core marks them in the
+    // persisted state, so each one (and its items) is handed over once,
+    // never again after a reload.
+    const found=evaluateProgress(rules,state,g=>this.measure(g),this.changes.day);
+    if(found.items&&Object.keys(found.items).length&&this.store&&this.project.economy)
+      grantItems(this.store,{inventory:this.project.economy.inventory.slots,warehouse:this.project.economy.warehouse.slots},found.items);
+    if(found.discoveries.length&&!state.newsDiscovery)state.newsDiscovery=found.discoveries[0].id;
+    if(found.achievements.length&&!state.newsAchievement)state.newsAchievement=found.achievements[0].id;
+    for(const def of found.discoveries)
+      this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'player',kind:'discovery.'+def.id,label:def.name,mapId:this.mapId});
+    for(const def of found.achievements)
+      this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'player',kind:'achievement.'+def.id,label:def.name,mapId:this.mapId});
   }
   /** Hands over each reached milestone's grants exactly once. */
   private grantMilestones(upTo:number){
@@ -3960,12 +4020,16 @@ export class Game{
     // Task-queue spaces earned at a milestone (settings.tasks.milestone).
     const queue=this.project.settings?.tasks?.milestone;
     if(queue?.from===n)out.push({kind:'tasks',label:'Tarefas',items:[`Fila com ${queue.slots} espaços`]});
-    const of=(map:Record<string,number>|undefined)=>Object.entries(map??{}).filter(([,from])=>from===n).map(([id])=>id);
-    const buildings=of(rules.buildings).map(id=>this.blueprint(id)?.name??id);
+    // Only a milestone origin is a milestone unlock: entries gated by an
+    // achievement, a discovery or the future (the old marco 99) never list here.
+    const of=(map:Record<string,number>|undefined,kind:string)=>Object.entries(map??{})
+      .filter(([id,from])=>from===n&&(!this.originOf(kind+':'+id)||this.originOf(kind+':'+id)!.source==='milestone'))
+      .map(([id])=>id);
+    const buildings=of(rules.buildings,'building').map(id=>this.blueprint(id)?.name??id);
     if(buildings.length)out.push({kind:'buildings',label:'Construções',items:buildings});
-    const offers=of(rules.offers).map(id=>this.project.economy?.shop?.offers.find(o=>o.item===id)?.name??id);
+    const offers=of(rules.offers,'offer').map(id=>this.project.economy?.shop?.offers.find(o=>o.item===id)?.name??id);
     if(offers.length)out.push({kind:'offers',label:'Na Loja',items:offers});
-    const house=of(rules.house).length;
+    const house=of(rules.house,'house').length;
     if(house)out.push({kind:'house',label:'Casa',items:[`${house} móveis, paredes e pisos`]});
     if(this.project.economy?.shop?.shelf?.from===n)out.push({kind:'shelf',label:'Loja',items:['Prateleira das conchas']});
     const nature=[...(rules.nature?.anthills===n?['Formigueiros pelo chão']:[]),...(rules.nature?.hives===n?['Colmeias nas árvores']:[])];
@@ -3978,7 +4042,35 @@ export class Game{
   private unlockedAt(n:number):string[]{
     return this.unlocksAt(n).map(u=>u.kind==='shelf'?u.items[0]:`${u.label}: ${u.items.join(', ')}`);
   }
-  seenMilestone(){delete this.milestones.news;}
+  seenMilestone(){delete this.milestones.news;delete this.milestones.newsDiscovery;delete this.milestones.newsAchievement;}
+  /** Earned achievement/discovery not presented yet, for the central notifications. */
+  progressNews(){const rules=this.milestoneRules;if(!rules)return[];
+    const find=(list:readonly {id:string;name:string;description?:string;icon?:string}[]|undefined,id?:string)=>list?.find(d=>d.id===id);
+    const d=find(rules.discoveries,this.milestones.newsDiscovery),a=find(rules.achievements,this.milestones.newsAchievement);
+    return [...(d?[{key:'discovery:'+d.id,kind:'discovery' as const,title:'Descoberta: '+d.name,detail:d.description,icon:d.icon??'🔭'}]:[]),
+      ...(a?[{key:'achievement:'+a.id,kind:'top' as const,title:'Conquista: '+a.name,detail:a.description,icon:a.icon??'🏆'}]:[])];}
+  /** Read-only, compact state for AI inspection. No save mutation, no authored secrets beyond
+   * the milestone view's own secrecy rule, and lists are bounded by the inspect registry. */
+  inspectState(){
+    const people=this.characters().map(c=>{const agent=this.sim.agentsView[c.id],cond=this.sim.condition(c.id);return {
+      id:c.id,name:c.name,model:this.modelOf(c.id)?.id??null,x:+((c.x??0).toFixed(2)),y:+((c.y??0).toFixed(2)),activity:this.activityOf(c.id),
+      inventory:agent?.inventory??{},locked:agent?.locked??{},needs:cond?{food:cond.food,energy:cond.energy,mood:cond.mood,trust:cond.trust,hungry:cond.hungry,tired:cond.tired,starving:cond.starving,exhausted:cond.exhausted,nowhereToRest:cond.nowhereToRest}:null,
+      purse:this.purseOf(c.id),tasks:(this.duties[c.id]??[]).map(t=>({id:t.id,kind:t.kind,action:t.action,item:t.item??null,total:t.total,seq:t.seq,target:t.target,site:t.site??null,storing:!!t.storing,full:t.full??null}))};});
+    return {
+      residents:people,
+      inventory:{store:this.store?structuredClone(this.store):null,slots:this.store?this.inventorySlots():null},
+      tasks:Object.fromEntries(Object.entries(this.duties).map(([id,list])=>[id,list.map(t=>({id:t.id,kind:t.kind,action:t.action,item:t.item??null,total:t.total,seq:t.seq,target:t.target,site:t.site??null,storing:!!t.storing,full:t.full??null}))])),
+      relationships:{friends:structuredClone(this.friends),bonds:{...this.bonds}},
+      visitors:{current:this.visitor??null,mission:this.visitor?this.visitorMission():null,next:this.visits.next,joined:this.visits.joined,invite:this.invite??[]},
+      construction:this.buildSites().map(b=>({id:b.id,building:b.building.id,name:b.building.name,done:b.done,paid:b.paid,progress:+b.progress.toFixed(3),team:b.team,needBuilders:b.needBuilders,missing:b.missing,hoursLeft:+b.hoursLeft.toFixed(2)})),
+      economy:{store:this.store?structuredClone(this.store):null,purses:{...this.purses}},
+      progression:{milestones:this.milestoneView()??null,firstSteps:structuredClone(this.firstSteps),progress:structuredClone(this.progress),collection:Object.keys(this.collection).length},
+      crops:this.planted.filter(p=>p.mapId===this.mapId).map(p=>({id:p.id,item:p.item,x:p.x,y:p.y,stage:p.stage??null,remaining:p.remaining??null})),
+      animals:this.farmAnimals().map(a=>({id:a.id,species:a.species,x:+a.x.toFixed(2),y:+a.y.toFixed(2),home:a.home})),
+      climate:{day:this.day,hour:+this.hour.toFixed(2),weather:this.weather,cloudy:this.cloudy,heatwave:this.heatwave,fullMoon:this.fullMoon,tide:this.tide,stormComing:this.stormComing},
+      routines:people.map(p=>({id:p.id,activity:p.activity,night:this.nightOf(p.id)??null})),
+    };
+  }
   /** Organic first steps: one optional suggestion, learnt by doing, in any order. */
   private get firstStepsOn(){return this.project.settings?.firstSteps?.enabled!==false&&!!this.project.economy;}
   private learnStep(id:FirstStep){if(this.firstStepsOn&&learnFirstStep(this.firstSteps,id,this.changes.day))this.run.record({day:this.day,hour:this.hour,tick:this.runTick,actor:'player',kind:'first-step.'+id,mapId:this.mapId});}
@@ -4042,13 +4134,13 @@ export class Game{
   shopNow<T extends {offers:{item:string}[]}>(shop:T):T{
     const rules=this.milestoneRules;if(!rules)return shop;
     const now=this.saleMoment();
-    const offers=shop.offers.filter(o=>onSale(rules,this.milestones,o.item,now));
+    const offers=shop.offers.filter(o=>unlockAvailable(rules,this.milestones,'offer','offer:'+o.item,rules.offers?.[o.item])&&onSale(rules,this.milestones,o.item,now));
     if(everythingOpen(rules,this.milestones))return {...shop,offers};
     // What is only here for a while says so.
     const mark=(item:string)=>{const w=rules.when?.[item];return w?.night?' 🌙':w?.rain&&now.rain?' 🌧️':'';};
     return {...shop,offers:offers.map(o=>({...o,name:(o as {name?:string}).name+mark(o.item)}))};
   }
-  unlockedBuilding(building:string){return available(this.milestoneRules,this.milestones,this.milestoneRules?.buildings?.[building]);}
+  unlockedBuilding(building:string){return unlockAvailable(this.milestoneRules,this.milestones,'building','building:'+building,this.milestoneRules?.buildings?.[building]);}
   /** The recipe or made-up dish a free mix stands for. */
   private dishOf(objectId:string,interaction:string){const items=mixItems(interaction);return items&&this.mix(objectId,items)?.key;}
   private learn(events:GameEvent[]){

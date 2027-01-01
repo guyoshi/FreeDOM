@@ -817,6 +817,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       ...(journey?.timeline.length?journey.timeline.map(d=>div('gh-discovery-row',
         d.tab==='milestones'?marcoArt(d,'gh-marco-history-art'):d.image?el('img',{className:'gh-marco-history-art',src:d.image,alt:''}):span('gh-marco-history-art',d.icon),
         div('gh-marco-history-copy',span('',d.name),span('gh-muted',`Dia ${d.day}${d.source?' · '+d.source:''}`)),
+        ...(d.tab==='achievements'?[span('gh-tag','Conquista')]:d.tab==='discoveries'?[span('gh-tag','Descoberta')]:[]),
         ...(d.isNew?[span('gh-tag green','Novo')]:[])))
         :[div('gh-line small','Nada descoberto ainda.')]));
     const box=windowBox('Jornada da Ilha',

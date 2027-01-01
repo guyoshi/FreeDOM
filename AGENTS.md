@@ -47,15 +47,21 @@ Cada edição direta no PC do criador reinicia o jogo dele e ele não consegue c
 - Canvas 2D é só apoio: ferramentas do editor (pintar mapa, editar sprites, miniaturas), texturas entregues ao Phaser e painéis da interface. Não criar recurso de jogo desenhado só em canvas.
 - Testar no jogo (TESTAR no Studio e `play.html`), que usa a mesma tela Phaser. O que ainda falta migrar: `docs/MIGRACAO-PHASER.md`.
 
-## Roteamento mínimo
-1. Ler README.md, docs/ARCHITECTURE.md e docs/ROADMAP.md.
-2. Identificar o domínio no índice em docs/ARCHITECTURE.md.
-3. Para runtime Phaser, ler docs/PHASER.md e .agents/skills/freedom-phaser/SKILL.md; consultar as skills oficiais em node_modules/phaser/skills da versão instalada.
-4. Inspecionar o código, os formatos, os testes e o catálogo relevantes.
-5. Para eventos, executar npm run catalogue. Para novos módulos, buscar comportamentos existentes pelo nome, intenção e parâmetros; não apenas por nomes de arquivo.
-6. Se o comportamento existir, configurá-lo. Se estiver faltando apenas um parâmetro, evoluir o motor central de modo compatível. Só criar uma ação nova quando a semântica for realmente nova.
-7. Registrar qualquer ação nova no catálogo único, com descrição, parâmetros, validador, comportamento, exemplo e teste. O editor e a CLI devem usar o catálogo diretamente.
-8. Validar, testar, atualizar apenas a fonte de verdade e declarar o estado real.
+## Roteamento mínimo (cirúrgico, 01/01/2027)
+1. Não leia o repositório inteiro. Rode `node tools/freedom.ts context <domínio> --json`
+   (pesca, construção, personagens, notificações, primeiros-passos…) e abra só os arquivos/símbolos retornados.
+2. Para símbolo conhecido: `code find|read|references|impact <símbolo> --json`; para arquivo grande:
+   `code outline <arquivo> --json`. Referências são sintáticas/textuais, não prova semântica.
+3. Para dado de projeto grande: `query <coleção> [id] --project <arquivo> --json`; para alterar:
+   `edit <coleção> <id> --project <arquivo> --set campo=valor --dry-run --json`, confira o diff e só então `--apply`.
+   Nunca despeje o JSON inteiro, base64 ou matriz de mapa no contexto.
+4. Carregue só a skill do domínio em `.agents/skills/freedom-*/SKILL.md`. Runtime Phaser também lê
+   `docs/PHASER.md`; eventos rodam `npm run catalogue`.
+5. Se o comportamento existir, configure-o. Se faltar parâmetro, evolua o motor de modo compatível.
+   Ação nova só com semântica nova, no catálogo único com validador, exemplo e teste.
+6. Valide com `node tools/freedom.ts test affected --json` em edição pequena; suíte completa e build
+   nos pontos de integração. Atualize só a fonte de verdade e declare o estado real.
+Detalhe e medições: `docs/AI_WORKFLOW.md` e `docs/AGENT.md`.
 
 ## Personagens (regra obrigatória)
 Todo personagem criado ou editado por uma IA precisa sair com `profile` preenchido no projeto, sem o criador ter que pedir:

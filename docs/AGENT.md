@@ -303,3 +303,44 @@ O que a ilha ensinou sobre **como dirigir um jogo** (vale para qualquer cenário
   e só sai leitura; o `step` só existe com `--deterministic`.
 - Um projeto fora da pasta do FreeDOM não é servido pelo Vite (o `play.html` exige o mesmo
   endereço).
+
+## Conhecimento cirúrgico para IA (01/01/2027)
+
+A CLI ganhou uma camada local, offline e sem dependência nova (`tools/agent/knowledge.ts`), reutilizando
+TypeScript, Zod e Playwright já declarados. O índice incremental mora em `.local/freedom-code-index.json`
+(fora do Git), reparseia só arquivos cujo hash mudou e exclui `Projects/`, backups, biblioteca, builds,
+temporários e binários. Ele não é fonte de verdade: código, schemas e testes continuam mandando.
+
+```bash
+node tools/freedom.ts context notificações --limit 8 --tokens 2500 --json
+node tools/freedom.ts code find taskSlotsOf --json
+node tools/freedom.ts code read Game.taskSlotsOf --json
+node tools/freedom.ts code references taskSlotsOf --json
+node tools/freedom.ts code impact Game.addTask --json
+node tools/freedom.ts code outline packages/core/game.ts --json
+node tools/freedom.ts code index --json        # --full força reparse
+node tools/freedom.ts query item machado --project Projects/<id>/<jogo>.freedom.json --json
+node tools/freedom.ts query recipe --project <arquivo> --requires madeira --json
+node tools/freedom.ts edit item tenda --project <arquivo> --set price=700 --dry-run --json
+node tools/freedom.ts edit item tenda --project <arquivo> --set price=700 --apply --json
+node tools/freedom.ts edit undo --project <arquivo> --json
+node tools/freedom.ts test affected --json
+node tools/freedom.ts test fishing --json
+node tools/freedom.ts benchmark --json
+```
+
+Coleções de `query/edit`: item, building, resident, recipe, milestone, animal, dialogue, skill, map, offer
+(plural também). Filtros: `--category`, `--milestone`, `--trait`, `--requires`, `--where campo=valor`,
+`--limit`. A leitura interna pode abrir o JSON inteiro, mas a saída omite base64/binário, resume listas
+grandes (mapa) e corta com `_cut`. Se houver `progression.json` ao lado ou em `media/`, a consulta usa o
+valor efetivo e informa a origem; `edit` recusa gravar na base um campo que a progressão sobrescreve.
+Edição é dry-run por padrão, valida schema/referências, grava atômico com hash de concorrência e guarda
+undo da última edição fora do projeto. Formatação JSON é normalizada ao aplicar; confira o diff no dry-run.
+
+Inspeção de sessão ganhou seções somente leitura: `residents`, `inventory`, `tasks`, `relationships`,
+`visitors`, `construction`, `economy`, `progression`, `crops`, `animals`, `climate`, `routines`, além de
+`view`, `world`, `ui`, `runLog`, `teste`. Use `--section` e `--limit`; não peça tudo por hábito.
+
+`doctor` agora também confere TypeScript e sessões mortas, devolve `solution` acionável por falha e o
+navegador pode vir do Playwright, do PATH ou de Chrome/Chromium/Edge/Brave instalados, sem caminho fixo.
+`agent status` limpa registro e processos de sessão caída. MCP continua opcional e posterior: a CLI é a autoridade.

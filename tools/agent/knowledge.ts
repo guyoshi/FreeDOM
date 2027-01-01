@@ -1,0 +1,315 @@
+/** Contexto cirúrgico para IA: índice local/incremental do repositório, leitura de símbolo,
+ * consulta granular de projeto e edição estruturada. Sem embeddings, sem API externa e sem
+ * devolver arquivos/projetos inteiros quando só um pedaço foi pedido. */
+import {createHash} from 'node:crypto';
+import {existsSync,mkdirSync,readdirSync,readFileSync,renameSync,rmSync,statSync,writeFileSync} from 'node:fs';
+import {dirname,extname,join,relative,resolve,sep} from 'node:path';
+import {validateWorkspace} from '../../packages/core/authoring.ts';
+import {validateProject,type Project} from '../../packages/core/model.ts';
+import {applyProgression,progressionProfileSchema} from '../../packages/core/progression-profile.ts';
+import {agentHome} from './session.ts';
+
+export type SymbolInfo={name:string;qualified:string;kind:string;line:number;endLine:number;signature:string;doc?:string;exported:boolean};
+export type FileInfo={path:string;hash:string;bytes:number;responsibility?:string;imports:{from:string;names:string[];line:number}[];exports:string[];symbols:SymbolInfo[];headings:{text:string;line:number}[];tests:{name:string;line:number}[];mentions:string[]};
+export type RepoIndex={version:1;root:string;builtAt:string;files:FileInfo[];reparsed:number;reused:number;removed:number};
+const ROOTS=['packages','tools','tests','docs','.agents/skills'];
+const SKIP=new Set(['node_modules','Projects','backups','library','dist','saida','.local','.git']);
+const EXTS=new Set(['.ts','.mjs','.md']);
+export const plain=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+export const estimateTokens=(chars:number)=>Math.ceil(chars/4);
+const sha=(s:string|Buffer)=>createHash('sha256').update(s).digest('hex');
+const posix=(p:string)=>p.split(sep).join('/');
+const lineOf=(text:string,pos:number)=>text.slice(0,pos).split('\n').length;
+const clip=(s:string,n=180)=>s.replace(/\s+/g,' ').trim().slice(0,n);
+
+function walk(root:string,rel:string,out:string[]){
+  const abs=join(root,rel);if(!existsSync(abs))return;
+  for(const e of readdirSync(abs,{withFileTypes:true})){
+    if(SKIP.has(e.name)||e.name.startsWith('~')||e.name.endsWith('.tmp'))continue;
+    const child=rel?`${rel}/${e.name}`:e.name;
+    if(rel.startsWith('.agents/skills')&&e.isDirectory()&&!e.name.startsWith('freedom-'))continue;
+    if(e.isDirectory())walk(root,child,out);
+    else if(EXTS.has(extname(e.name)))out.push(child);
+  }
+}
+export function repoFiles(root:string){
+  const out:string[]=[];for(const r of ROOTS)walk(root,r,out);
+  for(const f of ['AGENTS.md','README.md'])if(existsSync(join(root,f)))out.push(f);
+  return [...new Set(out)].sort();
+}
+function responsibility(text:string){
+  const comment=/^\s*\/\*\*?([\s\S]*?)\*\//.exec(text)?.[1]||/^#\s+(.+)$/m.exec(text)?.[1]||'';
+  return clip(comment.replace(/^\s*\* ?/gm,''),220)||undefined;
+}
+async function parseFile(root:string,path:string,text:string,hash:string):Promise<FileInfo>{
+  const info:FileInfo={path,hash,bytes:Buffer.byteLength(text),responsibility:responsibility(text),imports:[],exports:[],symbols:[],headings:[],tests:[],mentions:[]};
+  if(path.endsWith('.md')){
+    text.split('\n').forEach((line,i)=>{const m=/^(#{1,4})\s+(.+)/.exec(line);if(m)info.headings.push({text:clip(m[2],140),line:i+1});});
+    info.mentions=[...new Set([...text.matchAll(/`([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)?)`/g)].map(m=>m[1]))].slice(0,300);
+    return info;
+  }
+  let ts:typeof import('typescript');
+  try{ts=await import('typescript');}catch{throw Error('TypeScript não instalado; rode npm ci para usar context/code.');}
+  const sf=ts.createSourceFile(path,text,ts.ScriptTarget.Latest,true,path.endsWith('.mjs')?ts.ScriptKind.JS:ts.ScriptKind.TS);
+  const has=(n:import('typescript').Node,k:import('typescript').SyntaxKind)=>!!ts.getModifiers(n as never)?.some(m=>m.kind===k);
+  const add=(name:string,kind:string,node:import('typescript').Node,exported:boolean,qualified=name)=>{
+    if(!name)return;const start=node.getStart(sf),line=lineOf(text,start),endLine=lineOf(text,node.end);
+    const signature=clip(text.slice(start,Math.min(node.end,start+500)).split('{')[0],220);
+    const ranges=ts.getLeadingCommentRanges(text,node.getFullStart())||[];
+    const doc=ranges.length?clip(text.slice(ranges[ranges.length-1].pos,ranges[ranges.length-1].end).replace(/^\/\*\*?|\*\/$/g,'').replace(/^\s*\* ?/gm,''),180):undefined;
+    info.symbols.push({name,qualified,kind,line,endLine,signature,doc,exported});
+    if(exported&&qualified===name)info.exports.push(name);
+  };
+  const visitMembers=(owner:string,node:import('typescript').Node)=>{
+    node.forEachChild(child=>{
+      const named=child as {name?:import('typescript').PropertyName};
+      if(named.name&&(ts.isMethodDeclaration(child)||ts.isMethodSignature(child)||ts.isPropertyDeclaration(child)||ts.isPropertySignature(child)||ts.isGetAccessorDeclaration(child)||ts.isSetAccessorDeclaration(child))){
+        const name=named.name.getText(sf).replace(/['"]/g,'');add(name,ts.SyntaxKind[child.kind].replace(/Declaration|Signature/g,'').toLowerCase(),child,false,`${owner}.${name}`);
+      }
+    });
+  };
+  for(const st of sf.statements){
+    const exported=has(st,ts.SyntaxKind.ExportKeyword)||has(st,ts.SyntaxKind.DefaultKeyword);
+    if(ts.isImportDeclaration(st)){
+      const names:string[]=[];const c=st.importClause;
+      if(c?.name)names.push(c.name.text);
+      if(c?.namedBindings){if(ts.isNamespaceImport(c.namedBindings))names.push('* as '+c.namedBindings.name.text);else for(const e of c.namedBindings.elements)names.push(e.propertyName?`${e.propertyName.text} as ${e.name.text}`:e.name.text);}
+      info.imports.push({from:st.moduleSpecifier.getText(sf).replace(/['"]/g,''),names,line:lineOf(text,st.getStart(sf))});
+    }else if(ts.isExportDeclaration(st)){
+      if(st.exportClause&&ts.isNamedExports(st.exportClause))for(const e of st.exportClause.elements){info.exports.push(e.name.text);add(e.name.text,'re-export',st,true);}
+      if(st.moduleSpecifier)info.imports.push({from:st.moduleSpecifier.getText(sf).replace(/['"]/g,''),names:['*'],line:lineOf(text,st.getStart(sf))});
+    }else if((ts.isFunctionDeclaration(st)||ts.isClassDeclaration(st)||ts.isInterfaceDeclaration(st)||ts.isTypeAliasDeclaration(st)||ts.isEnumDeclaration(st))&&st.name){
+      add(st.name.text,ts.SyntaxKind[st.kind].replace(/Declaration/g,'').toLowerCase(),st,exported);
+      if(ts.isClassDeclaration(st)||ts.isInterfaceDeclaration(st))visitMembers(st.name.text,st);
+    }else if(ts.isVariableStatement(st)){
+      for(const d of st.declarationList.declarations)if(ts.isIdentifier(d.name))add(d.name.text,'variable',d,exported);
+    }
+  }
+  if(path.startsWith('tests/'))for(const m of text.matchAll(/\btest\(\s*(['"`])((?:\\.|(?!\1).)*)\1/g))info.tests.push({name:clip(m[2],160),line:lineOf(text,m.index||0)});
+  info.exports=[...new Set(info.exports)].sort();
+  return info;
+}
+export async function buildIndex(root:string,options:{full?:boolean;cacheFile?:string}={}):Promise<RepoIndex>{
+  root=resolve(root);const cacheFile=options.cacheFile||join(root,'.local','freedom-code-index.json');
+  let old=new Map<string,FileInfo>();
+  if(!options.full&&existsSync(cacheFile)){try{const raw=JSON.parse(readFileSync(cacheFile,'utf8')) as RepoIndex;if(raw.version===1&&resolve(raw.root)===root)old=new Map(raw.files.map(f=>[f.path,f]));}catch{old=new Map();}}
+  const paths=repoFiles(root),files:FileInfo[]=[];let reparsed=0,reused=0;
+  for(const path of paths){
+    const text=readFileSync(join(root,path),'utf8'),hash=sha(text),cached=old.get(path);
+    if(cached?.hash===hash){files.push(cached);reused++;}
+    else{files.push(await parseFile(root,path,text,hash));reparsed++;}
+  }
+  const removed=[...old.keys()].filter(p=>!paths.includes(p)).length;
+  const index:RepoIndex={version:1,root,builtAt:new Date().toISOString(),files,reparsed,reused,removed};
+  mkdirSync(dirname(cacheFile),{recursive:true});
+  const tmp=`${cacheFile}.tmp-${process.pid}`;writeFileSync(tmp,JSON.stringify(index),'utf8');renameSync(tmp,cacheFile);
+  return index;
+}
+const SYNONYMS:Record<string,string[]>={pesca:['fishing','fish','peixe'],construcao:['construction','building','build','obra'],personagens:['resident','character','morador','npc'],notificacoes:['notification','notify','toast','discovery'],primeiros:['first','steps','passos'],passos:['first','steps'],inventario:['inventory','storage','bag','mochila'],relacionamentos:['friendship','relationship','social'],visitantes:['visitor','visit'],salvar:['save','autosave'],desempenho:['perf','performance','benchmark'],interface:['ui','hud','screen'],dialogo:['dialogue','talk'],dialogos:['dialogue','talk'],economia:['economy','shop','market','storage'],clima:['weather','storm','rain'],mapa:['map','scene','world'],habilidades:['abilities','skill'],colecao:['collection'],marcos:['milestone','jornada','progression']};
+function terms(query:string){const base=plain(query).split(/[^a-z0-9_$]+/).filter(Boolean);return [...new Set(base.flatMap(t=>[t,...(SYNONYMS[t]||[])]))];}
+function scoreText(hay:string,ts:string[]){const h=plain(hay);return ts.reduce((n,t)=>n+(h===t?12:h.includes(t)?(t.length>3?4:2):0),0);}
+export function contextOf(index:RepoIndex,query:string,limit=20){
+  const ts=terms(query);if(!ts.length)throw Error('Informe um termo de contexto.');
+  const ranked=index.files.map(f=>{
+    let score=scoreText(f.path,ts)*3+scoreText(f.responsibility||'',ts)*2;
+    score+=f.symbols.reduce((n,s)=>n+scoreText(s.qualified,ts)*4+scoreText(s.doc||'',ts),0);
+    score+=f.headings.reduce((n,h)=>n+scoreText(h.text,ts)*2,0)+f.tests.reduce((n,t)=>n+scoreText(t.name,ts)*2,0);
+    if(f.path.startsWith('docs/'))score*=.72;if(f.path.startsWith('tests/'))score*=.9;
+    return {f,score};
+  }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||a.f.path.localeCompare(b.f.path));
+  const chosen=ranked.slice(0,Math.max(1,Math.min(100,limit)));
+  const importers=(path:string)=>index.files.filter(f=>f.imports.some(i=>resolveImport(f.path,i.from)===path)).map(f=>f.path).slice(0,12);
+  return {query,terms:ts,index:{files:index.files.length,reparsed:index.reparsed,reused:index.reused,removed:index.removed,builtAt:index.builtAt},
+    results:chosen.map(({f,score})=>({path:f.path,score:Math.round(score),bytes:f.bytes,estimatedTokens:estimateTokens(f.bytes),responsibility:f.responsibility,
+      symbols:f.symbols.filter(s=>scoreText(s.qualified+' '+(s.doc||''),ts)>0).slice(0,6).map(s=>({qualified:s.qualified,kind:s.kind,line:s.line,signature:s.signature})),
+      headings:f.headings.filter(h=>scoreText(h.text,ts)>0).slice(0,8),tests:f.tests.filter(t=>scoreText(t.name,ts)>0).slice(0,8),
+      imports:f.imports.map(i=>resolveImport(f.path,i.from)||i.from).slice(0,8),importers:importers(f.path)})),
+    _cut:{shown:chosen.length,total:ranked.length}};
+}
+export function resolveImport(from:string,spec:string){
+  if(!spec.startsWith('.'))return undefined;
+  const parts=from.split('/').slice(0,-1);
+  for(const p of spec.split('/')){if(p==='..')parts.pop();else if(p!=='.')parts.push(p);}
+  return parts.join('/');
+}
+export function findSymbols(index:RepoIndex,name:string){
+  const q=plain(name);return index.files.flatMap(f=>f.symbols.filter(s=>plain(s.qualified)===q||plain(s.name)===q).map(s=>({path:f.path,...s})));
+}
+export function outline(index:RepoIndex,path:string){
+  const f=index.files.find(x=>x.path===path);if(!f)throw Error(`Arquivo não indexado: ${path}`);
+  return {path:f.path,bytes:f.bytes,estimatedTokens:estimateTokens(f.bytes),responsibility:f.responsibility,imports:f.imports,exports:f.exports,
+    symbols:f.symbols.map(s=>({qualified:s.qualified,kind:s.kind,line:s.line,endLine:s.endLine,signature:s.signature,exported:s.exported})),
+    headings:f.headings,tests:f.tests,
+    importers:index.files.filter(x=>x.imports.some(i=>resolveImport(x.path,i.from)===path)).map(x=>x.path)};
+}
+export function readSymbol(root:string,index:RepoIndex,name:string,maxChars=12000){
+  const found=findSymbols(index,name);if(!found.length)throw Error(`Símbolo não encontrado: ${name}`);
+  return found.slice(0,8).map(s=>{
+    const lines=readFileSync(join(root,s.path),'utf8').split('\n');
+    let code=lines.slice(s.line-1,s.endLine).join('\n');const truncated=code.length>maxChars;if(truncated)code=code.slice(0,maxChars);
+    return {path:s.path,qualified:s.qualified,kind:s.kind,line:s.line,endLine:s.endLine,signature:s.signature,code,truncated};
+  });
+}
+export function references(root:string,index:RepoIndex,name:string,limit=60){
+  const simple=name.split('.').pop()||name,defs=findSymbols(index,name);
+  const re=new RegExp(`\\b${simple.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\b`,'g'),refs:{path:string;line:number;text:string;kind:string}[]=[];
+  for(const f of index.files){
+    const text=readFileSync(join(root,f.path),'utf8');
+    text.split('\n').forEach((line,i)=>{if(re.test(line))refs.push({path:f.path,line:i+1,text:clip(line,220),kind:f.path.startsWith('tests/')?'test':f.path.endsWith('.md')?'doc':'code'});re.lastIndex=0;});
+  }
+  const shown=refs.slice(0,Math.max(1,Math.min(200,limit)));
+  return {name,definitions:defs,references:shown,_cut:{shown:shown.length,total:refs.length},
+    importers:[...new Set(defs.flatMap(d=>index.files.filter(f=>f.imports.some(i=>resolveImport(f.path,i.from)===d.path&&i.names.some(n=>n.split(' as ').pop()===simple))).map(f=>f.path)))]};
+}
+export function impact(root:string,index:RepoIndex,name:string){
+  const refs=references(root,index,name,100);
+  const tests=[...new Set(refs.references.filter(r=>r.kind==='test').map(r=>r.path))];
+  const docs=[...new Set(refs.references.filter(r=>r.kind==='doc').map(r=>r.path))];
+  return {...refs,tests,docs,recommendedTests:tests.length?tests:['tests/freedom-cli.test.ts']};
+}
+
+/* ---------- Consulta e edição granular de projeto ---------- */
+type AnyRecord=Record<string,unknown>;
+const isRecord=(v:unknown):v is AnyRecord=>!!v&&typeof v==='object'&&!Array.isArray(v);
+export function sanitize(value:unknown,depth=0):unknown{
+  if(typeof value==='string'){
+    if(/^data:[^;]+;base64,/i.test(value)||value.length>600&&/^[A-Za-z0-9+/=\s]+$/.test(value))return `<binário/base64 omitido: ${value.length} caracteres>`;
+    return value.length>600?value.slice(0,600)+'…':value;
+  }
+  if(Array.isArray(value)){
+    if(value.length>80&&value.every(v=>typeof v==='string'||typeof v==='number'))return {_summary:`lista grande omitida`,length:value.length,sample:value.slice(0,12)};
+    return value.slice(0,80).map(v=>sanitize(v,depth+1));
+  }
+  if(isRecord(value)){
+    if(depth>7)return '<profundidade omitida>';
+    return Object.fromEntries(Object.entries(value).slice(0,100).map(([k,v])=>[k,sanitize(v,depth+1)]));
+  }
+  return value;
+}
+export type LoadedProject={file:string;raw:unknown;workspace?:ReturnType<typeof validateWorkspace>;project:Project;progressionFile?:string;progression?:ReturnType<typeof progressionProfileSchema.parse>;hash:string};
+export function loadProject(file:string,progressionFile?:string):LoadedProject{
+  const abs=resolve(file);if(!existsSync(abs))throw Error(`Projeto não encontrado: ${file}`);
+  const text=readFileSync(abs,'utf8');let raw:unknown;try{raw=JSON.parse(text);}catch(e){throw Error(`JSON inválido: ${e instanceof Error?e.message:String(e)}`);}
+  let workspace:LoadedProject['workspace'],project:Project;
+  if(isRecord(raw)&&'project'in raw){workspace=validateWorkspace(raw);project=workspace.project;}
+  else{validateProject(raw);project=raw as Project;}
+  const candidates=progressionFile?[resolve(progressionFile)]:[join(dirname(abs),'progression.json'),join(dirname(abs),'media','progression.json')];
+  const found=candidates.find(p=>existsSync(p));let progression:LoadedProject['progression'];
+  if(found){progression=progressionProfileSchema.parse(JSON.parse(readFileSync(found,'utf8')));project=applyProgression(structuredClone(project),progression);}
+  return {file:abs,raw,workspace,project,progressionFile:found,progression,hash:sha(text)};
+}
+function arr(v:unknown):AnyRecord[]{return Array.isArray(v)?v.filter(isRecord):[];}
+export function collections(p:Project,raw:unknown){
+  const e=(p.economy||{}) as AnyRecord,s=(p.settings||{}) as AnyRecord,d=(p.daily||{}) as AnyRecord;
+  const recipes=isRecord(raw)&&Array.isArray(raw.recipes)?arr(raw.recipes):[];
+  const interactions=arr(e.buildings).flatMap(b=>arr(b.interactions).map(x=>({...x,building:b.id})));
+  return {
+    item:arr(e.items),items:arr(e.items),building:arr(e.buildings),buildings:arr(e.buildings),
+    resident:[...arr(p.residents),...arr(p.characters)],residents:[...arr(p.residents),...arr(p.characters)],
+    recipe:[...recipes,...interactions],recipes:[...recipes,...interactions],
+    milestone:arr(isRecord(s.milestones)?s.milestones.list:[]),milestones:arr(isRecord(s.milestones)?s.milestones.list:[]),
+    animal:arr(isRecord(s.farmAnimals)?s.farmAnimals.species:[]),animals:arr(isRecord(s.farmAnimals)?s.farmAnimals.species:[]),
+    dialogue:arr(d.talks),dialogues:arr(d.talks),skill:arr(s.abilities),skills:arr(s.abilities),
+    map:[p.scene as unknown as AnyRecord,...arr(p.maps)],maps:[p.scene as unknown as AnyRecord,...arr(p.maps)],
+    offer:arr(isRecord(e.shop)?e.shop.offers:[]),offers:arr(isRecord(e.shop)?e.shop.offers:[]),
+  } as Record<string,AnyRecord[]>;
+}
+function originOf(loaded:LoadedProject,kind:string,id:string){
+  const p=loaded.progression;if(!p)return loaded.file;
+  if(kind.startsWith('item')&&p.itemPrices?.[id]!==undefined)return `${loaded.progressionFile}#itemPrices.${id}`;
+  if(kind.startsWith('building')&&p.buildings?.[id])return `${loaded.progressionFile}#buildings.${id}`;
+  if(kind.startsWith('milestone'))return `${loaded.progressionFile}#milestones`;
+  if(kind.startsWith('offer')&&p.offers?.[id])return `${loaded.progressionFile}#offers.${id}`;
+  return loaded.file;
+}
+export function queryProject(loaded:LoadedProject,kind:string,id?:string,filters:Record<string,string>={},limit=30){
+  const all=collections(loaded.project,loaded.raw),list=all[kind];
+  if(!list)throw Error(`Coleção desconhecida: ${kind}. Use ${Object.keys(all).filter((v,i,a)=>a.indexOf(v)===i).join(', ')}`);
+  let rows=list;
+  if(id)rows=rows.filter(r=>String(r.id)===id||String(r.item)===id||plain(String(r.name||''))===plain(id));
+  for(const [key,want] of Object.entries(filters)){
+    rows=rows.filter(r=>{
+      if(key==='requires')return JSON.stringify(r).includes(`"${want}"`);
+      if(key==='milestone'){
+        const ms=(loaded.project.settings?.milestones||{}) as AnyRecord;
+        return [ms.buildings,ms.offers,ms.house,ms.when].some(m=>isRecord(m)&&String(m[String(r.id||r.item)])===want);
+      }
+      if(key==='trait')return JSON.stringify(r.profile||r).toLowerCase().includes(want.toLowerCase());
+      const value=key.split('.').reduce<unknown>((v,k)=>isRecord(v)?v[k]:undefined,r);
+      return plain(String(value??'')).includes(plain(want));
+    });
+  }
+  const shown=rows.slice(0,Math.max(1,Math.min(100,limit)));
+  return {project:loaded.file,progression:loaded.progressionFile||null,kind,id:id||null,filters,
+    results:shown.map(r=>({id:String(r.id||r.item||''),origin:originOf(loaded,kind,String(r.id||r.item||'')),data:sanitize(r)})),
+    _cut:{shown:shown.length,total:rows.length}};
+}
+function parseValue(raw:string):unknown{
+  if(raw==='true')return true;if(raw==='false')return false;if(raw==='null')return null;
+  if(/^-?\d+(\.\d+)?$/.test(raw))return Number(raw);
+  try{return JSON.parse(raw);}catch{return raw;}
+}
+export function parseAssignments(raw:string){
+  if(raw.trim().startsWith('{')){const o=JSON.parse(raw) as AnyRecord;return Object.entries(o);}
+  return raw.split(',').map(part=>{const i=part.indexOf('=');if(i<1)throw Error(`Atribuição inválida: ${part}`);return [part.slice(0,i).trim(),parseValue(part.slice(i+1).trim())] as [string,unknown];});
+}
+function setPath(obj:AnyRecord,path:string,value:unknown){
+  const keys=path.split('.');let cur:unknown=obj;
+  for(const k of keys.slice(0,-1)){if(!isRecord(cur))throw Error(`Caminho inválido: ${path}`);if(!isRecord(cur[k])&&!Array.isArray(cur[k]))cur[k]={};cur=cur[k];}
+  if(Array.isArray(cur)){const i=Number(keys.at(-1));const old=cur[i];cur[i]=value;return old;}
+  if(!isRecord(cur))throw Error(`Caminho inválido: ${path}`);const old=cur[keys.at(-1)!];cur[keys.at(-1)!]=value;return old;
+}
+function rawCollection(raw:unknown,kind:string):AnyRecord[]{
+  const root=isRecord(raw)&&isRecord(raw.project)?raw.project:raw as AnyRecord;
+  const e=isRecord(root.economy)?root.economy:{};const s=isRecord(root.settings)?root.settings:{};const d=isRecord(root.daily)?root.daily:{};
+  const map:Record<string,unknown>={item:e.items,items:e.items,building:e.buildings,buildings:e.buildings,resident:root.residents??root.characters,residents:root.residents??root.characters,
+    recipe:isRecord(raw)?raw.recipes:[],recipes:isRecord(raw)?raw.recipes:[],milestone:isRecord(s.milestones)?s.milestones.list:[],milestones:isRecord(s.milestones)?s.milestones.list:[],
+    animal:isRecord(s.farmAnimals)?s.farmAnimals.species:[],animals:isRecord(s.farmAnimals)?s.farmAnimals.species:[],dialogue:d.talks,dialogues:d.talks,
+    map:[root.scene,...arr(root.maps)],maps:[root.scene,...arr(root.maps)],offer:isRecord(e.shop)?e.shop.offers:[],offers:isRecord(e.shop)?e.shop.offers:[]};
+  return arr(map[kind]);
+}
+function referencesTo(raw:unknown,id:string,limit=30){
+  const out:string[]=[];const walk=(v:unknown,path:string)=>{
+    if(out.length>=limit)return;
+    if(v===id)out.push(path);
+    else if(Array.isArray(v))v.forEach((x,i)=>walk(x,`${path}[${i}]`));
+    else if(isRecord(v))for(const [k,x] of Object.entries(v))walk(x,path?`${path}.${k}`:k);
+  };walk(raw,'');return out;
+}
+export function editProject(file:string,kind:string,id:string,assignments:[string,unknown][],options:{apply?:boolean;progressionFile?:string;expectHash?:string}={}){
+  const loaded=loadProject(file,options.progressionFile);
+  if(options.expectHash&&options.expectHash!==loaded.hash)throw Error(`Arquivo mudou desde a leitura (hash ${loaded.hash}); releia antes de editar.`);
+  const origin=originOf(loaded,kind,id);
+  if(loaded.progressionFile&&origin.startsWith(loaded.progressionFile)&&assignments.some(([p])=>/^(price|cost|hours|builders|minBuilders|count)/.test(p)))
+    throw Error(`Valor efetivo vem de ${origin}; edite o perfil de progressão, não a base.`);
+  const next=structuredClone(loaded.raw);const rows=rawCollection(next,kind);
+  const row=rows.find(r=>String(r.id||r.item)===id);if(!row)throw Error(`${kind} não encontrado: ${id}`);
+  const changes=assignments.map(([path,value])=>({path,before:sanitize(structuredClone(path.split('.').reduce<unknown>((v,k)=>isRecord(v)?v[k]:Array.isArray(v)?v[Number(k)]:undefined,row))),after:sanitize(value),_set:setPath(row,path,value)}))
+    .map(({_set,...c})=>c);
+  if(isRecord(next)&&'project'in next)validateWorkspace(next);else validateProject(next);
+  const refs=referencesTo(next,id);
+  const result={ok:true,action:'edit',dryRun:!options.apply,file:loaded.file,kind,id,origin,hashBefore:loaded.hash,changes,references:refs,
+    validation:'ok',recommendedTests:['tests/freedom-cli.test.ts','tests/authoring.test.ts']};
+  if(!options.apply)return result;
+  const current=readFileSync(loaded.file,'utf8');if(sha(current)!==loaded.hash)throw Error('Arquivo mudou durante a validação; nada foi gravado.');
+  const undoDir=join(agentHome(),'undo');mkdirSync(undoDir,{recursive:true});
+  const undoFile=join(undoDir,sha(loaded.file)+'.json');
+  const nextText=JSON.stringify(next,null,2)+'\n';
+  writeFileSync(undoFile,JSON.stringify({file:loaded.file,beforeHash:loaded.hash,afterHash:sha(nextText),content:current,at:new Date().toISOString()}),'utf8');
+  const tmp=`${loaded.file}.tmp-${process.pid}`;writeFileSync(tmp,nextText,'utf8');renameSync(tmp,loaded.file);
+  return {...result,hashAfter:sha(nextText),undo:`freedom edit undo --project ${file}`};
+}
+export function undoEdit(file:string){
+  const abs=resolve(file),undoFile=join(agentHome(),'undo',sha(abs)+'.json');
+  if(!existsSync(undoFile))throw Error('Nenhuma edição para desfazer neste projeto.');
+  const undo=JSON.parse(readFileSync(undoFile,'utf8')) as {afterHash:string;content:string};
+  const current=readFileSync(abs,'utf8');if(sha(current)!==undo.afterHash)throw Error('Arquivo mudou depois da edição; undo recusado para não sobrescrever.');
+  const tmp=`${abs}.tmp-${process.pid}`;writeFileSync(tmp,undo.content,'utf8');renameSync(tmp,abs);rmSync(undoFile,{force:true});
+  return {ok:true,action:'edit.undo',file:abs,restoredHash:sha(undo.content)};
+}
+export function measureRepo(root:string,index?:RepoIndex){
+  const files=index?.files||[];const pkg=JSON.parse(readFileSync(join(root,'package.json'),'utf8')) as AnyRecord;
+  const largest=[...files].sort((a,b)=>b.bytes-a.bytes).slice(0,15).map(f=>({path:f.path,bytes:f.bytes,estimatedTokens:estimateTokens(f.bytes)}));
+  return {fileCount:files.length,bytes:files.reduce((n,f)=>n+f.bytes,0),estimatedTokens:estimateTokens(files.reduce((n,f)=>n+f.bytes,0)),
+    dependencies:Object.keys(isRecord(pkg.dependencies)?pkg.dependencies:{}),devDependencies:Object.keys(isRecord(pkg.devDependencies)?pkg.devDependencies:{}),largest};
+}

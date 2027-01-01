@@ -2,6 +2,7 @@
  *  (Python ou Node), sem baixar outro. FREEDOM_CHROMIUM manda; depois a pasta padrão
  *  do Playwright no sistema (ms-playwright), a versão mais nova primeiro. */
 import {existsSync,readdirSync} from 'node:fs';
+import {delimiter} from 'node:path';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 
@@ -31,6 +32,24 @@ function inside(folder:string):string|undefined{
   return undefined;
 }
 
+function systemBrowsers():ChromiumFound[]{
+  const home=homedir(),found:ChromiumFound[]=[];
+  const names=process.platform==='win32'?['chrome.exe','msedge.exe','brave.exe','chromium.exe']:['google-chrome','google-chrome-stable','chromium','chromium-browser','microsoft-edge','brave-browser','brave'];
+  for(const dir of (process.env.PATH||'').split(delimiter).filter(Boolean))for(const name of names){const path=join(dir,name);if(existsSync(path))found.push({path,source:'PATH'});}
+  const fixed=process.platform==='win32'?[
+    ...['ProgramFiles','ProgramFiles(x86)','LOCALAPPDATA'].flatMap(k=>process.env[k]?[
+      join(process.env[k]!,'Google','Chrome','Application','chrome.exe'),
+      join(process.env[k]!,'Microsoft','Edge','Application','msedge.exe'),
+      join(process.env[k]!,'BraveSoftware','Brave-Browser','Application','brave.exe'),
+      join(process.env[k]!,'Chromium','Application','chrome.exe')]:[])]
+    :process.platform==='darwin'?[
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome','/Applications/Chromium.app/Contents/MacOS/Chromium',
+      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge','/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+      join(home,'Applications','Google Chrome.app','Contents','MacOS','Google Chrome')]
+    :['/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser','/snap/bin/chromium','/usr/bin/microsoft-edge','/usr/bin/brave-browser'];
+  for(const path of fixed)if(existsSync(path))found.push({path,source:'sistema'});
+  return [...new Map(found.map(x=>[x.path,x])).values()];
+}
 export function findChromium(explicit?:string):ChromiumFound|undefined{
   const asked=explicit??process.env.FREEDOM_CHROMIUM;
   if(asked){
@@ -47,5 +66,5 @@ export function findChromium(explicit?:string):ChromiumFound|undefined{
       if(exe)return {path:exe,source:join(cache,name)};
     }
   }
-  return undefined;
+  return systemBrowsers()[0];
 }
