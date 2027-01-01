@@ -10,6 +10,41 @@ export const goalSchema=z.strictObject({label:text,
   /** Picture of the goal in a balloon, an emoji the game draws with its own art (daily.emotes). */
   icon:z.string().min(1).max(8).optional()});
 export type Goal=z.infer<typeof goalSchema>;
+/** Namespaced unlock key, e.g. `house:<key>`, `building:<id>`, `offer:<id>`; any string is accepted for future kinds. */
+const key=z.string().min(1).max(160);
+const uniqueIds=(list:{id:string}[])=>new Set(list.map(e=>e.id)).size===list.length;
+/** Where an unlock really comes from. With an origin, the milestone number stops being the real lock:
+ *  only `source:'milestone'` gates by milestone; the others need the achievement/discovery earned or the
+ *  namespaced key granted into `state.unlocks` (by a reward). `available:false` parks it: nothing grants it yet. */
+export const unlockOriginSchema=z.strictObject({
+  source:z.enum(['milestone','discovery','achievement','shop','craft','event','exploration','relationship','merchant']),
+  /** For `source:'milestone'`: the milestone it opens at (falls back to the plain milestone gate). */ milestone:int.optional(),
+  /** Achievement/discovery id for those sources. */ ref:id.optional(),
+  /** Player-facing source text for the collection; absent, a generic text per source is shown. */ label:text.optional(),
+  /** `false` = prepared in data but not obtainable yet, whatever else was earned. */ available:z.boolean().optional()});
+export type UnlockOrigin=z.infer<typeof unlockOriginSchema>;
+/** What an achievement/discovery hands over once earned: namespaced unlock keys plus items for the game to deliver. */
+export const progressRewardsSchema=z.strictObject({
+  house:z.array(id).max(100).optional(),buildings:z.array(id).max(100).optional(),offers:z.array(id).max(100).optional(),
+  items:z.record(id,int).optional(),/** Raw namespaced keys, for kinds beyond house/building/offer. */ unlocks:z.array(key).max(100).optional()});
+export type ProgressRewards=z.infer<typeof progressRewardsSchema>;
+/** One achievement or discovery: a condition over the same goals milestones use, measured against current state,
+ *  so it is retroactive by nature. `secret` only affects presentation (name/description masking), never earning. */
+export const progressEntrySchema=z.strictObject({id,name:text,description:z.string().min(1).max(500).optional(),
+  icon:z.string().min(1).max(8).optional(),secret:z.boolean().optional(),
+  /** Presentation hint only: around which milestone the player may first hear of it. Never a lock. */ milestoneHint:int.optional(),
+  condition:z.strictObject({all:z.array(goalSchema).max(32).optional(),any:z.array(goalSchema).max(32).optional(),
+    /** How many of `any` are enough (default 1). */ choose:int.min(1).optional()})
+    .refine(c=>!!(c.all?.length||c.any?.length),'A condition needs all or any goals.'),
+  rewards:progressRewardsSchema.optional()});
+export type ProgressEntry=z.infer<typeof progressEntrySchema>;
+/** Preparatory registry of places/islands/systems that do not exist yet (a square, a harbour, another island).
+ *  Pure bookkeeping: it unlocks nothing and is never shown to the player. When the system lands, flip
+ *  `state`/`ref` here in one place and wire the real gate through `origins`/rewards. */
+export const futureEntrySchema=z.strictObject({id,name:text,milestone:int,
+  kind:z.enum(['place','island','system']),state:z.enum(['planned','prepared','available']),
+  ref:id.optional(),note:z.string().min(1).max(500).optional()});
+export type FutureEntry=z.infer<typeof futureEntrySchema>;
 export const milestonesSchema=z.strictObject({
   /** Testing: everything is available whatever was reached. The player may switch it in the game. */ open:z.boolean().optional(),
   list:z.array(z.strictObject({name:text,
@@ -25,18 +60,66 @@ export const milestonesSchema=z.strictObject({
   buildings:z.record(id,int).optional(),offers:z.record(id,int).optional(),house:z.record(id,int).optional(),
   nature:z.strictObject({hives:int.optional(),anthills:int.optional()}).optional(),
   /** Offers only sold at some moments: in these seasons, by day or night, or in the rain. */
-  when:z.record(id,z.strictObject({seasons:z.array(id).max(12).optional(),night:z.boolean().optional(),rain:z.boolean().optional(),fromDay:int.optional(),hours:z.tuple([z.number().min(0).lt(24),z.number().min(0).max(24)]).optional()})).optional()
+  when:z.record(id,z.strictObject({seasons:z.array(id).max(12).optional(),night:z.boolean().optional(),rain:z.boolean().optional(),fromDay:int.optional(),hours:z.tuple([z.number().min(0).lt(24),z.number().min(0).max(24)]).optional()})).optional(),
+  /** Real origin of each unlock, keyed `house:<key>`/`building:<id>`/`offer:<id>` (any string, for future kinds).
+   *  Without an origin the plain milestone gate above decides, exactly as before. */
+  origins:z.record(key,unlockOriginSchema).optional(),
+  achievements:z.array(progressEntrySchema).max(500).refine(uniqueIds,'Duplicate achievement id').optional(),
+  discoveries:z.array(progressEntrySchema).max(500).refine(uniqueIds,'Duplicate discovery id').optional(),
+  /** Registry of what is coming; unlocks nothing and never reaches the player. */
+  future:z.array(futureEntrySchema).max(500).refine(uniqueIds,'Duplicate future id').optional()
 });
 export type Milestones=z.infer<typeof milestonesSchema>;
 export const milestoneStateSchema=z.strictObject({reached:int.min(1),open:z.boolean().optional(),
   tally:z.record(id,int),dishes:z.array(id).max(1000),/** Reached and not shown to the player yet. */ news:int.optional(),
   /** Highest milestone whose grants were already handed over. */ granted:int.optional(),
-  /** Day each milestone was reached (Jornada timeline); absent in old saves. */ reachedDay:z.record(z.string(),int).optional()});
+  /** Day each milestone was reached (Jornada timeline); absent in old saves. */ reachedDay:z.record(z.string(),int).optional(),
+  /** Day each achievement/discovery was earned; absent in old saves. */ achievements:z.record(id,int).optional(),
+  discoveries:z.record(id,int).optional(),
+  /** Namespaced unlock keys granted by rewards (`house:<key>`, `building:<id>`, `offer:<id>`, …). */ unlocks:z.array(key).max(1000).optional(),
+  /** Earned and not shown to the player yet (id of the latest one). */ newsAchievement:id.optional(),newsDiscovery:id.optional()});
 export type MilestoneState=z.infer<typeof milestoneStateSchema>;
 export const newMilestones=():MilestoneState=>({reached:1,tally:{},dishes:[]});
 export const everythingOpen=(rules:Milestones|undefined,state:MilestoneState)=>!rules||(state.open??rules.open??false);
 /** Whether something that starts at this milestone is available. */
 export const available=(rules:Milestones|undefined,state:MilestoneState,from:number|undefined)=>everythingOpen(rules,state)||!from||state.reached>=from;
+export type UnlockKind='house'|'building'|'offer';
+/** The namespaced key an unlock is registered/granted under. */
+export const unlockKey=(kind:UnlockKind|string,key:string)=>`${kind}:${key}`;
+/** Whether one unlock is available, honouring its origin when the game declared one. `fromMilestone` is the
+ *  plain milestone gate (buildings/offers/house record) and only decides when there is no origin, or as the
+ *  fallback milestone of a `source:'milestone'` origin. Everything-open (testing) frees even parked unlocks. */
+export function unlockAvailable(rules:Milestones|undefined,state:MilestoneState,kind:UnlockKind|string,key:string,fromMilestone?:number):boolean{
+  if(everythingOpen(rules,state))return true;
+  const origin=rules?.origins?.[unlockKey(kind,key)];
+  if(!origin)return available(rules,state,fromMilestone);
+  if(origin.available===false)return false;
+  const granted=state.unlocks?.includes(unlockKey(kind,key))??false;
+  switch(origin.source){
+    case 'milestone':return available(rules,state,origin.milestone??fromMilestone);
+    case 'achievement':return granted||(origin.ref!==undefined&&state.achievements?.[origin.ref]!==undefined);
+    case 'discovery':return granted||(origin.ref!==undefined&&state.discoveries?.[origin.ref]!==undefined);
+    // Shop/craft/event/exploration/relationship/merchant: the system that sells/crafts/meets grants the key.
+    default:return granted;
+  }
+}
+/** Player-facing source of an unlock for the collection. Authored `label` wins; otherwise a generic text per
+ *  source, so a secret achievement/discovery never leaks its name or condition through here. */
+export function originLabel(origin:UnlockOrigin|undefined):string{
+  if(origin?.label)return origin.label;
+  switch(origin?.source){
+    case 'milestone':return origin.milestone?`Marco ${origin.milestone}`:'Marco';
+    case 'achievement':return 'Conquista';
+    case 'discovery':return 'Descoberta';
+    case 'shop':return 'Loja';
+    case 'craft':return 'Fabricação';
+    case 'event':return 'Evento';
+    case 'exploration':return 'Exploração';
+    case 'relationship':return 'Relacionamento';
+    case 'merchant':return 'Mercador';
+    default:return 'Coleta, fabricação ou exploração';
+  }
+}
 export type Moment={season?:string;night:boolean;rain:boolean;day?:number;hour?:number};
 export function onSale(rules:Milestones|undefined,state:MilestoneState,item:string,now:Moment):boolean{
   if(!rules||everythingOpen(rules,state))return true;
@@ -59,6 +142,43 @@ export function advance(rules:Milestones,state:MilestoneState,measure:(g:Goal)=>
     state.reached++;names.push(next.name);
   }
   return names;
+}
+export type ProgressResult={achievements:ProgressEntry[];discoveries:ProgressEntry[];items:Record<string,number>};
+/** Earns every achievement/discovery not yet earned whose condition already holds (`all` every goal, `any`
+ *  at least `choose||1`; both present, both must hold). Retroactive by nature: it measures current state, so
+ *  loading an old save earns what was already done. Earned day is stamped, reward unlocks land in
+ *  `state.unlocks` as namespaced keys without duplicates, and the newly earned definitions plus summed item
+ *  rewards come back for the game to deliver items and notify. `secret` is presentation only, ignored here. */
+export function evaluateProgress(rules:Milestones|undefined,state:MilestoneState,measure:(g:Goal)=>number,day:number):ProgressResult{
+  const result:ProgressResult={achievements:[],discoveries:[],items:{}};
+  if(!rules)return result;
+  const done=(g:Goal)=>measure(g)>=g.count;
+  const passes=(entry:ProgressEntry)=>{
+    const {all,any,choose}=entry.condition;
+    if(!all?.length&&!any?.length)return false;
+    return (all??[]).every(done)&&(any??[]).filter(done).length>=(any?.length?(choose??1):0);
+  };
+  const grant=(namespaced:string)=>{
+    state.unlocks??=[];
+    if(!state.unlocks.includes(namespaced))state.unlocks.push(namespaced);
+  };
+  const earn=(entries:ProgressEntry[]|undefined,which:'achievements'|'discoveries',into:ProgressEntry[])=>{
+    if(!entries?.length)return;
+    const earned=state[which]??={};
+    for(const entry of entries){
+      if(earned[entry.id]!==undefined||!passes(entry))continue;
+      earned[entry.id]=day;into.push(entry);
+      const rewards=entry.rewards;if(!rewards)continue;
+      for(const k of rewards.house??[])grant(unlockKey('house',k));
+      for(const k of rewards.buildings??[])grant(unlockKey('building',k));
+      for(const k of rewards.offers??[])grant(unlockKey('offer',k));
+      for(const k of rewards.unlocks??[])grant(k);
+      for(const [item,count] of Object.entries(rewards.items??[]))result.items[item]=(result.items[item]??0)+count;
+    }
+  };
+  earn(rules.achievements,'achievements',result.achievements);
+  earn(rules.discoveries,'discoveries',result.discoveries);
+  return result;
 }
 /** What the milestones screen shows. */
 export type MilestoneUnlock={kind:'buildings'|'offers'|'house'|'shelf'|'nature'|'grants'|'tasks';label:string;items:string[]};

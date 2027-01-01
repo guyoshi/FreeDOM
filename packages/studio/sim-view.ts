@@ -1211,6 +1211,7 @@ export function simView(app:App):Node[]{
       title:'Marco alcançado: '+view.news.name,icon:view.list[view.reached-1]?.icon??'🏁',
       detail:view.news.unlocked.length?'Novidades liberadas para a ilha.':undefined,
       lines:view.news.unlocked,priority:10});
+    for(const news of g.progressNews())notify({...news,priority:8});
     const done=g.buildSites().filter(b=>b.done);
     const shop=doc.project.economy?.shop;
     const offers=new Set(shop?g.shopNow(shop).offers.map(o=>o.item):[]);
@@ -2331,7 +2332,7 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
     },
     // Top notice: spoon on a glass. Discovery popup: two soft piano notes.
     sound:cue=>sfx(cue==='discovery'?'discovery':'notice'),
-    confirmed:notice=>{if(notice.key.startsWith('milestone:'))game?.seenMilestone();},
+    confirmed:notice=>{if(/^(milestone|discovery|achievement):/.test(notice.key))game?.seenMilestone();},
     reducedMotion:()=>!playerPrefs().motion
   },noticeCenter);
   const heads=createHeadLayer(viewport,id=>{const c=game!.characters().find(x=>x.id===id);if(c?.needs?.length&&hud)hud.showBag(id);else hud?.showPerson(id);});

@@ -52,6 +52,71 @@ morador, coleção, receitas, amizade — sem uma segunda barra de nível da
 ilha. Os marcos são a evolução da comunidade, não a única fonte de
 progresso, e o jogo continua depois do último marco.
 
+## Origens, conquistas, descobertas e futuro (núcleo genérico)
+
+Base reutilizável em `packages/core/milestones.ts`, sem nenhum dado de jogo:
+quem declara conquistas, origens e futuro é o projeto do jogo, no
+`settings.milestones` dele (ou no perfil de progressão), nunca o motor.
+Tudo é opcional e save antigo continua válido sem os campos novos.
+
+**Origem do desbloqueio (`origins`).** Cada desbloqueio pode declarar de
+onde ele realmente vem, numa chave com namespace — `house:<key>`,
+`building:<id>`, `offer:<id>` (aceita qualquer string, para tipos
+futuros):
+
+```json
+"origins": {
+  "building:oficina": {"source": "achievement", "ref": "primeira-construcao"},
+  "offer:lamparina": {"source": "merchant"},
+  "building:praca": {"source": "event", "available": false}
+}
+```
+
+`unlockAvailable(rules, state, kind, key, fromMilestone)` decide:
+tudo-liberado (teste) libera tudo; sem origem, vale a trava de marco de
+sempre (`buildings`/`offers`/`house`); `available:false` estaciona o
+desbloqueio (preparado nos dados, ainda não obtível, nem com chave
+concedida); `source:"milestone"` usa `origin.milestone` (ou a trava
+antiga); `achievement`/`discovery` exige a conquista/descoberta do `ref`
+ganha ou a chave concedida; as demais fontes (`shop`, `craft`, `event`,
+`exploration`, `relationship`, `merchant`) exigem a chave em
+`state.unlocks`, concedida por recompensa ou pelo sistema dono (loja,
+fabricação, mercador). É assim que um marco 99 deixa de ser a trava real:
+a trava passa a ser a origem declarada. `label` opcional é o texto de
+fonte na Coleção; sem ele, `originLabel(origin)` devolve um texto
+genérico por fonte (`Conquista`, `Mercador`, `Marco 4`…), sem vazar nome
+nem condição de conquista secreta.
+
+**Conquistas e descobertas (`achievements`, `discoveries`).** Listas de
+`{id, name, description?, icon?, secret?, milestoneHint?, condition,
+rewards?}`. A condição usa os mesmos objetivos dos marcos:
+`condition.all` (todos), `condition.any` com `choose` (bastam k de m,
+padrão 1); precisa de `all` ou `any`, e os ids são únicos dentro de cada
+lista. `milestoneHint` é só pista de apresentação, nunca trava; `secret`
+só mascara nome/descrição na apresentação, nunca impede ganhar.
+`evaluateProgress(rules, state, measure, day)` ganha tudo que ainda não
+foi ganho e cuja condição já vale — retroativo por natureza, porque mede
+o estado atual, então save antigo ganha o que já fez. Ele carimba o dia
+em `state.achievements`/`state.discoveries`, concede as recompensas
+(`rewards.house`/`buildings`/`offers` viram chaves com namespace em
+`state.unlocks`, sem duplicar; `rewards.unlocks` entra como está) e
+devolve `{achievements, discoveries, items}` com os itens somados, para o
+jogo entregar e notificar (gerenciador central, `docs/NOTIFICATIONS.md`).
+`state.newsAchievement`/`newsDiscovery` guardam a última novidade ainda
+não mostrada, no mesmo espírito do `news` dos marcos.
+
+**Futuro (`future`).** Registro preparatório de lugar, ilha ou sistema
+que ainda não existe — praça, porto, próxima ilha:
+`{id, name, milestone, kind:"place"|"island"|"system",
+state:"planned"|"prepared"|"available", ref?, note?}`. Ele **não
+desbloqueia nada e nunca aparece para o jogador**; é só o lugar único
+onde o plano fica anotado. Quando o sistema existir, edita-se
+`state`/`ref` ali, num lugar só, e a trava de verdade entra pelo caminho
+normal: uma origem em `origins` (tirando o `available:false`, se estava
+estacionado) ou uma recompensa de conquista/descoberta concedendo a
+chave. Virar `state:"available"` sozinho não concede nada — quem concede
+é sempre a origem/recompensa.
+
 ## Arte autorada dos marcos
 
 Cada marco aceita `image` opcional (caminho relativo à mídia do projeto, SVG/PNG/WebP; por exemplo `art/marks/start.svg`) além de `icon` (emoji de fallback). A Jornada usa a mesma arte na lista, no detalhe e no histórico de descobertas. Se o arquivo falhar, volta ao emoji ou bandeira. Marco secreto não transmite caminho de imagem no core, não carrega arte e mostra interrogação. Nenhum asset específico de jogo vive no motor.
