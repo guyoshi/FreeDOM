@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {evaluateProgress,milestonesSchema,milestoneStateSchema,newMilestones,originLabel,unlockAvailable} from '../packages/core/milestones.ts';
+import {auditProgression,evaluateProgress,milestonesSchema,milestoneStateSchema,newMilestones,originLabel,safeOriginLabel,unlockAvailable} from '../packages/core/milestones.ts';
 
 // Generic fixture: no game names or ids, only the reusable core contract.
 const goal=(label:string,count=1)=>({kind:'tally' as const,of:label,label,count});
@@ -142,4 +142,66 @@ test('progression: originLabel never leaks a secret, authored label wins',()=>{
   assert.equal(originLabel({source:'merchant'}),'Mercador');
   assert.equal(originLabel({source:'shop',label:'Loja da vila'}),'Loja da vila');
   assert.equal(originLabel(undefined),'Coleta, fabricação ou exploração');
+});
+
+test('progression: a granted reward key opens its unlock even without an origin',()=>{
+  // Discovery rewards in real data name house/offer/building keys whose only
+  // declared gate is a milestone; earning the discovery must deliver them.
+  const withReward=milestonesSchema.parse({list:[{name:'Start'},{name:'Later'}],
+    house:{rug:2},offers:{seed:3},buildings:{lamp:3},
+    discoveries:[{id:'first-harvest',name:'First harvest',condition:{all:[goal('harvest',10)]},
+      rewards:{house:['rug'],offers:['seed'],buildings:['lamp']}}]});
+  const state={...newMilestones(),reached:1};
+  assert.equal(unlockAvailable(withReward,state,'house','rug',2),false,'before earning, the milestone gate holds');
+  evaluateProgress(withReward,state,measureFrom({harvest:10}),2);
+  assert.equal(unlockAvailable(withReward,state,'house','rug',2),true,'earned reward opens the house item');
+  assert.equal(unlockAvailable(withReward,state,'offer','seed',3),true,'earned reward opens the offer');
+  assert.equal(unlockAvailable(withReward,state,'building','lamp',3),true,'earned reward opens the building');
+  // A parked origin still wins over a granted key: prepared future content stays shut.
+  const parked=milestonesSchema.parse({list:[{name:'Start'}],house:{'future-chair':99},
+    origins:{'house:future-chair':{source:'merchant',available:false}}});
+  assert.equal(unlockAvailable(parked,{...newMilestones(),unlocks:['house:future-chair']},'house','future-chair',99),false);
+});
+
+test('progression: safeOriginLabel masks an authored label naming a secret until earned',()=>{
+  const secretRules=milestonesSchema.parse({list:[{name:'Start'}],
+    origins:{'house:trophy':{source:'achievement',ref:'secret-one',label:'Conquista: Secret'}},
+    achievements:[{id:'secret-one',name:'Secret',secret:true,condition:{all:[goal('a')]},
+      rewards:{house:['trophy']}}]});
+  const origin=secretRules.origins!['house:trophy'];
+  const before={...newMilestones()};
+  assert.equal(safeOriginLabel(secretRules,before,origin),'Ainda não descoberto.','authored label must not leak the secret name');
+  const after={...newMilestones(),achievements:{'secret-one':5}};
+  assert.equal(safeOriginLabel(secretRules,after,origin),'Conquista: Secret','once earned, the authored label shows');
+  assert.equal(safeOriginLabel(rules,before,rules.origins!['house:chair']),'Descoberta','non-secret origins keep the generic label');
+});
+
+test('progression: auditProgression flags data traps and stays quiet on coherent data',()=>{
+  assert.deepEqual(auditProgression(rules),[],'the shared fixture is coherent');
+  assert.deepEqual(auditProgression(undefined),[]);
+  const trapped=milestonesSchema.parse({list:[{name:'Start'}],
+    origins:{
+      'house:ghost':{source:'achievement',ref:'missing-one'},
+      'house:wrong-list':{source:'achievement',ref:'hidden-grove'},
+      'house:no-ref':{source:'discovery'},
+      'house:parked':{source:'merchant',available:false},
+    },
+    achievements:[
+      {id:'dup-a',name:'A',condition:{all:[goal('a')]},rewards:{house:['shared','parked']}},
+      {id:'impossible',name:'B',condition:{any:[goal('a'),goal('b')],choose:3}},
+      {id:'too-many-skies',name:'C',condition:{all:[{kind:'weather',label:'Céus',count:5}]}},
+      {id:'too-many-seasons',name:'D',condition:{all:[{kind:'seasons',label:'Estações',count:5}]}},
+      {id:'too-many-hearts',name:'E',condition:{all:[{kind:'hearts',label:'Corações',count:6,of:'max'}]}},
+    ],
+    discoveries:[
+      {id:'hidden-grove',name:'Hidden grove',condition:{all:[goal('explored')]},
+        rewards:{house:['shared']}},
+    ],
+    future:[{id:'square',name:'Square',milestone:5,kind:'place',state:'available'}],
+  });
+  const issues=auditProgression(trapped).join('\n');
+  for(const fragment of ['house:ghost','inexistente','house:wrong-list','lista errada','house:no-ref','nunca abre',
+    'house:shared','concedida por','house:parked','estacionada','choose 3','impossível',
+    '5 céu','5 estações','6 corações','future square','sem ref'])
+    assert.ok(issues.includes(fragment),`audit should mention ${fragment}:\n${issues}`);
 });

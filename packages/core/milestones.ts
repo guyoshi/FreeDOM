@@ -105,19 +105,24 @@ export type UnlockKind='house'|'building'|'offer';
 export const unlockKey=(kind:UnlockKind|string,key:string)=>`${kind}:${key}`;
 /** Whether one unlock is available, honouring its origin when the game declared one. `fromMilestone` is the
  *  plain milestone gate (buildings/offers/house record) and only decides when there is no origin, or as the
- *  fallback milestone of a `source:'milestone'` origin. Everything-open (testing) frees even parked unlocks. */
+ *  fallback milestone of a `source:'milestone'` origin. A key granted into `state.unlocks` (by an
+ *  achievement/discovery reward or the owning system) always opens its unlock, origin or not: a reward the
+ *  player earned must not stay locked behind a milestone the data never declared as its origin. The one
+ *  exception is a parked origin (`available:false`, prepared future content): even a granted key does not
+ *  open it. Everything-open (testing) frees even parked unlocks. */
 export function unlockAvailable(rules:Milestones|undefined,state:MilestoneState,kind:UnlockKind|string,key:string,fromMilestone?:number):boolean{
   if(everythingOpen(rules,state))return true;
   const origin=rules?.origins?.[unlockKey(kind,key)];
-  if(!origin)return available(rules,state,fromMilestone);
-  if(origin.available===false)return false;
+  if(origin?.available===false)return false;
   const granted=state.unlocks?.includes(unlockKey(kind,key))??false;
+  if(granted)return true;
+  if(!origin)return available(rules,state,fromMilestone);
   switch(origin.source){
     case 'milestone':return available(rules,state,origin.milestone??fromMilestone);
-    case 'achievement':return granted||(origin.ref!==undefined&&state.achievements?.[origin.ref]!==undefined);
-    case 'discovery':return granted||(origin.ref!==undefined&&state.discoveries?.[origin.ref]!==undefined);
+    case 'achievement':return origin.ref!==undefined&&state.achievements?.[origin.ref]!==undefined;
+    case 'discovery':return origin.ref!==undefined&&state.discoveries?.[origin.ref]!==undefined;
     // Shop/craft/event/exploration/relationship/merchant: the system that sells/crafts/meets grants the key.
-    default:return granted;
+    default:return false;
   }
 }
 /** Player-facing source of an unlock for the collection. Authored `label` wins; otherwise a generic text per
@@ -136,6 +141,74 @@ export function originLabel(origin:UnlockOrigin|undefined):string{
     case 'merchant':return 'Mercador';
     default:return 'Coleta, fabricação ou exploração';
   }
+}
+/** Origin label safe to show the player: while the achievement/discovery behind the origin is secret and
+ *  not yet earned, the label stays generic even when the authored `label` names it (data commonly writes
+ *  `Conquista: <name>`); once earned, the authored label shows as written. Presentation must go through
+ *  here, never through `originLabel` alone, or a secret leaks through the collection/locked message. */
+export function safeOriginLabel(rules:Milestones|undefined,state:MilestoneState,origin:UnlockOrigin|undefined):string{
+  const kind=origin?.source==='achievement'?'achievements':origin?.source==='discovery'?'discoveries':undefined;
+  if(kind&&origin?.ref){
+    const def=rules?.[kind]?.find(d=>d.id===origin.ref);
+    if(def?.secret&&state[kind]?.[origin.ref]===undefined)return 'Ainda não descoberto.';
+  }
+  return originLabel(origin);
+}
+/** Static audit of authored progression data: traps that parse fine but can never work in play. Returns one
+ *  line per problem, empty when the data is coherent. It checks what the schema cannot: an origin pointing
+ *  at an achievement/discovery that does not exist (or in the wrong list, or with no `ref` and no reward
+ *  granting the key, so nothing can ever open it), the same reward handed over by two entries, a reward
+ *  aimed at a parked (`available:false`) unlock, a `choose` larger than its `any` list, goal counts above
+ *  what the measure can ever reach (distinct skies/seasons, trust hearts with one resident), and a future
+ *  entry marked `available` without the `ref` of the real system. Secret names inside authored origin
+ *  labels are not flagged: `safeOriginLabel` masks them until earned. */
+export function auditProgression(rules:Milestones|undefined):string[]{
+  if(!rules)return [];
+  const issues:string[]=[];
+  const entries=[...(rules.achievements??[]).map(e=>({kind:'achievement' as const,entry:e})),
+    ...(rules.discoveries??[]).map(e=>({kind:'discovery' as const,entry:e}))];
+  const rewardKeys=(e:ProgressEntry)=>[
+    ...(e.rewards?.house??[]).map(k=>unlockKey('house',k)),
+    ...(e.rewards?.buildings??[]).map(k=>unlockKey('building',k)),
+    ...(e.rewards?.offers??[]).map(k=>unlockKey('offer',k)),
+    ...(e.rewards?.unlocks??[])];
+  const grantedBy=new Map<string,string>();
+  for(const {kind,entry} of entries){
+    for(const key of rewardKeys(entry)){
+      const first=grantedBy.get(key);
+      if(first&&first!==`${kind}:${entry.id}`)issues.push(`recompensa ${key} concedida por ${first} e por ${kind}:${entry.id}`);
+      else grantedBy.set(key,`${kind}:${entry.id}`);
+      if(rules.origins?.[key]?.available===false)
+        issues.push(`recompensa ${key} de ${kind}:${entry.id} aponta para origem estacionada (available:false) e nunca abre`);
+    }
+    const {all,any,choose}=entry.condition;
+    if(choose!==undefined&&choose>(any?.length??0))
+      issues.push(`${kind}:${entry.id} pede choose ${choose} de ${any?.length??0} objetivos any: impossível`);
+    for(const goal of [...(all??[]),...(any??[])]){
+      if(goal.kind==='weather'&&(goal.of?goal.count>1:goal.count>4))
+        issues.push(`${kind}:${entry.id} pede ${goal.count} céu(s)${goal.of?` (${goal.of})`:''}: só existem 4 céus distintos`);
+      if(goal.kind==='seasons'&&goal.count>4)
+        issues.push(`${kind}:${entry.id} pede ${goal.count} estações: só existem 4`);
+      if(goal.kind==='hearts'&&goal.of==='max'&&goal.count>5)
+        issues.push(`${kind}:${entry.id} pede ${goal.count} corações de confiança com um morador: o máximo é 5`);
+    }
+  }
+  for(const [key,origin] of Object.entries(rules.origins??{})){
+    if(origin.source!=='achievement'&&origin.source!=='discovery')continue;
+    const list=origin.source==='achievement'?rules.achievements:rules.discoveries;
+    const other=origin.source==='achievement'?rules.discoveries:rules.achievements;
+    if(!origin.ref){
+      if(!grantedBy.has(key))issues.push(`origem ${key} (${origin.source}) sem ref e sem recompensa que conceda a chave: nunca abre`);
+    }else if(!list?.some(e=>e.id===origin.ref)){
+      issues.push(other?.some(e=>e.id===origin.ref)
+        ?`origem ${key} aponta para ${origin.ref}, que está na lista errada para ${origin.source}`
+        :`origem ${key} aponta para ${origin.source} inexistente: ${origin.ref}`);
+    }
+  }
+  for(const future of rules.future??[])
+    if(future.state==='available'&&!future.ref)
+      issues.push(`future ${future.id} marcado available sem ref do sistema real`);
+  return issues;
 }
 export type Moment={season?:string;night:boolean;rain:boolean;day?:number;hour?:number};
 export function onSale(rules:Milestones|undefined,state:MilestoneState,item:string,now:Moment):boolean{

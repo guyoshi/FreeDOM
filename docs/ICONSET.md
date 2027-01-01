@@ -129,4 +129,9 @@ Segue Unicode de propósito: fala dos moradores (texto livre, ex. presente
 anunciado), símbolos tipográficos, `fillText` de emergência no canvas do
 editor quando a figura não carrega, e o estado textual do Studio (⚠/✓).
 O teste de varredura em `tests/iconset.test.ts` continua cobrando kit ou
-classificação explícita para todo pictograma novo do código.
+classificação explícita para todo pictograma novo do código, agora recursivo
+em `packages/` e incluindo CSS e `play.html` (a marca da loja escapou de uma
+varredura mais estreita). A prateleira de moeda rara segue o mesmo contrato
+da loja: `ShelfOffer.mark` (token) + `markText` (palavra) para tempestade,
+lua cheia e móvel raro, desenhada por `iconNode` na célula e no detalhe, com
+a palavra no rótulo acessível — nenhuma marca é só desenho silencioso.

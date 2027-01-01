@@ -82,10 +82,23 @@ ganha ou a chave concedida; as demais fontes (`shop`, `craft`, `event`,
 `exploration`, `relationship`, `merchant`) exigem a chave em
 `state.unlocks`, concedida por recompensa ou pelo sistema dono (loja,
 fabricação, mercador). É assim que um marco 99 deixa de ser a trava real:
-a trava passa a ser a origem declarada. `label` opcional é o texto de
-fonte na Coleção; sem ele, `originLabel(origin)` devolve um texto
-genérico por fonte (`Conquista`, `Mercador`, `Marco 4`…), sem vazar nome
-nem condição de conquista secreta.
+a trava passa a ser a origem declarada. Chave já concedida em
+`state.unlocks` abre o desbloqueio mesmo sem origem declarada — recompensa
+ganha não fica presa atrás de um marco que os dados nunca declararam como
+origem dela; só origem estacionada (`available:false`) continua fechada
+mesmo com a chave. `label` opcional é o texto de fonte na Coleção; a
+apresentação passa por `safeOriginLabel(rules, state, origin)`, que mantém
+o texto genérico (`Ainda não descoberto.`) enquanto a conquista/descoberta
+da origem for secreta e não ganha, mesmo que o `label` autoral nomeie a
+secreta, e mostra o `label` depois de ganha. Sem `label`, o texto genérico
+por fonte é `Conquista`, `Mercador`, `Marco 4`… `auditProgression(rules)`
+audita os dados autorais e devolve as armadilhas que o schema não pega:
+origem apontando para conquista/descoberta inexistente, na lista errada ou
+sem `ref` e sem recompensa que conceda a chave; mesma recompensa concedida
+por duas entradas; recompensa para origem estacionada; `choose` maior que
+a lista `any`; contagem acima do alcançável (céus/estações distintos,
+corações de confiança com um morador); `future` marcado `available` sem
+`ref`. Lista vazia é dado coerente.
 
 **Conquistas e descobertas (`achievements`, `discoveries`).** Listas de
 `{id, name, description?, icon?, secret?, milestoneHint?, condition,
