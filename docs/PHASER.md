@@ -98,8 +98,21 @@ copiado. Adoção só onde houve ganho real; o que não reproduziu o desenho atu
 - `tools/relief-shots.py`: fotos de aprovação num jogo de verdade — sonda copiada em `backups/`
   (fora do Git) com hora, céu, relevo e luz de teste; `--relief off` é o "antes"; `--measure`
   guarda FPS e quadros; `--dpr 2` mede a 200%.
-- Medido na ilha (01/01/2027, Chromium sem janela em software, 1920×1080): com relevo ligado e duas
-  luzes de teste, 4 sprites acesos de 490 listados; nenhum erro de página.
+- Medido na ilha (01/01/2027, Chromium com placa de verdade e janela, 1920×1080, noite da ilha com
+  duas luzes de teste ao lado de uma rocha e de duas árvores; a mesma cena com e sem relevo):
+
+  | Caso | fps | p50 | botão a botão | objetos na tela | acesos | telas | chão |
+  |---|---|---|---|---|---|---|---|
+  | 100%, relevo ligado | 15,6 | 50 ms | 9,6 s | 490 | 4 | 6,7 MP | 158 MB |
+  | 100%, relevo desligado | 11,8 | 83 ms | 11,3 s | 490 | 0 | 6,7 MP | 152 MB |
+  | 200%, relevo ligado | 4,0 | 283 ms | 34,2 s | 490 | 4 | 20,4 MP | 158 MB |
+  | 200%, relevo desligado | 3,1 | 350 ms | 44,5 s | 490 | 0 | 20,4 MP | 158 MB |
+
+  A diferença entre com e sem relevo fica dentro do barulho de uma medida para a outra (o "com"
+  saiu até mais rápido nas duas resoluções): o relevo não criou objeto nenhum (490 antes e depois),
+  só pôs 4 sprites no pipeline com luz, e a memória extra é a cópia achatada do mapa (um bitmap do
+  tamanho da arte, uma vez). Quem pesa a 200% é o chão, que já existia (6,7 → 20,4 MP de tela).
+  Em software puro (sem placa) a cena inteira cai para 0,3–0,4 fps com ou sem relevo.
 
 ### Tilemap GPU Layer — avaliação (não adotada)
 
