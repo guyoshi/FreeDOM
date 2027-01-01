@@ -64,7 +64,7 @@ Estados: **existe** · **parcial** · **ampliar** · **criar** · **não se apli
 | § | Proposta | Estado | Por quê / onde | Próximo passo |
 |---|---|---|---|---|
 | 2 | Preservar Phaser 4; sem migração automática | não se aplica | É regra de trabalho, já cumprida: Phaser 4.3.0 | — |
-| 4 | Núcleo compacto (relógio, estado, entrada, eventos, validação, recursos) | parcial | Tudo isso existe; falha a **fronteira**: `core/game.ts` tem 5 069 linhas e o core importa quase todos os módulos | Medir acoplamento com `context impact` e separar por responsabilidade em passos testados; **sem refatoração massiva** |
+| 4 | Núcleo compacto (relógio, estado, entrada, eventos, validação, recursos) | parcial (01/01: primeiro passo dado) | `core/game.ts` foi de 5 206 para 4 969 linhas: o bloco de DEV (27 métodos, 273 linhas) saiu para `core/game-dev.ts` e a classe ficou com a porta tipada de uma linha cada | Próximo passo do mesmo tamanho: extrair outro bloco coeso; medir acoplamento com `context impact`; **sem refatoração massiva** |
 | 5 | Biblioteca de capacidades por domínio, com ID/API/schema/exemplo/estado | parcial (45 capacidades, 01/01) | `packages/core/capabilities.ts` + `npm run capabilities`: 45 capacidades (34 prontas, 8 parciais, 3 por fazer), busca por intenção, 7 testes que cobram arquivo/teste/ação de verdade | Ampliar por etapa (ainda fora: animação de sprites, cutscene, sons de passos, ferramentas de autoria); ligar ao Studio e a um MCP futuro |
 | 6 | Gerenciador real de módulos (ativar, resolver dependência, excluir do build) | parcial (01/01: runtime vivo respeita som e luz) | `module-gate.ts` + `module-wiring.ts`; no `sim-view` (runtime vivo) sem áudio nada toca nem é baixado e sem luz a cena fica clara; `node tools/modules.ts <projeto>` mostra o que liga | Faltam as travas de partículas e filtros (separar `particles.ts` dos bichos) e o pacote menor, que **não** vem dos módulos (ver a conta em MODULES.md: Phaser é 1,5 MB de 3,3 MB) |
 | 7 | Prefabs e componentes universais | existe (01/01: prefabs, variantes e ajustes) | `packages/core/prefabs.ts` + `npm run prefabs` + `docs/PREFABS.md`: base → variante → ajuste individual, com `prefabProblems` apontando id repetido e ajuste em campo inexistente | Falta a tela no Studio (hoje é dado + CLI) e usar prefab dentro de um template de gênero |
@@ -106,7 +106,7 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 | B1 | Catálogo de capacidades por domínio e por intenção | **em andamento** (44 capacidades, 01/01) | `npm run capabilities -- find "câmera"` devolve estado real; 44 capacidades (33 prontas, 8 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe |
 | B2 | Ativação efetiva de módulos (só o que o jogo usa) | **em andamento** (01/01: runtime vivo com som e luz) | No `sim-view` (runtime vivo): sem áudio nada toca nem é baixado, sem luz a cena fica clara (9 testes + build verde). **Falta** partículas/filtros (separar `particles.ts`) e o pacote menor, que depende do renderizador |
 | B3 | Prefabs, variantes e overrides | **feito** (01/01) | Um template usa prefab sem duplicar código; override individual coberto por teste |
-| B4 | Núcleo compacto: separar `core/game.ts` por responsabilidade | a fazer | `game.ts` menor em passos pequenos, suíte verde em cada passo, sem mudar comportamento |
+| B4 | Núcleo compacto: separar `core/game.ts` por responsabilidade | **em andamento** (01/01: 273 linhas de DEV saíram; 5 206 → 4 969) | `game.ts` menor em passos pequenos, suíte verde em cada passo, sem mudar comportamento |
 
 ### Lote C — Produção por IA
 
@@ -426,6 +426,35 @@ mostra 3 prefabs e 0 problemas; `npx tsc --noEmit` 0 erros; suíte completa verd
 27 métodos `dev*` — ~270 linhas no fim da classe — para `core/game-dev.ts` e manter a suíte verde),
 com alguém conferindo o jogo no navegador. O pacote fica como está: **965 KB comprimidos**, abaixo
 de 1 MB.
+
+### 01/01/2027 (8) — B4, primeiro passo: as ferramentas de DEV saíram de dentro da classe
+
+**O que mudou:** o bloco de modo DEV de `core/game.ts` (27 métodos, 273 linhas: preencher item e
+moeda, marcos, primeiros passos, visitante, garrafa, obra pronta, lavoura crescida, moradores,
+diagnóstico) foi para **`packages/core/game-dev.ts`**, em funções que recebem o jogo
+(`devSetHour(game, hour)`). Na classe ficaram **29 portas de uma linha cada** — a mesma assinatura de
+antes, chamando a implementação. Quem chama (`dev.SetHour`, agente, Studio) não percebe nada.
+
+**Números:** `core/game.ts` **5 206 → 4 969 linhas** (−237); bloco de 273 linhas virou 30; arquivo
+novo com 289 linhas. Comportamento igual — os testes de DEV passam sem alteração.
+
+**Por que assim (e não mais rápido):** 471 métodos numa classe não se separam de uma vez sem trocar
+risco por vaidade (o plano proíbe refatoração massiva). Este é o passo do tamanho certo para
+repetir: um bloco coeso por vez, tipos e suíte verdes em cada volta.
+
+**Como o tipo foi mantido honesto:** o corpo das funções recebe `g: DevHost` (o próprio `Game`), o
+que é declarado no topo do arquivo: são ferramentas de sessão que alcançam estado interno de
+propósito. As portas da classe continuam tipadas (`Partial<DevOverrides>`, `Side`,
+`'pedido'|'presente'|'conversa'`…), então quem chama continua sendo conferido pelo TypeScript.
+
+**Provas:** `npx tsc --noEmit` sem erro nos arquivos desta frente (sobra 1 erro de
+`packages/studio/sim-view.ts:2850`, da outra sessão, que está com o arquivo aberto). Suíte:
+**874 testes, 870 passando**; as 4 falhas são todas de `tests/scene-cli.test.ts`, arquivo novo da
+outra sessão que testa um comando `freedom scene` que ela ainda não ligou na CLI — nada a ver com
+esta frente.
+
+**Próximo passo:** repetir o tamanho deste passo noutro bloco coeso de `game.ts` (candidatos: o
+lixo/reciclagem, ~170 linhas, ou o sistema de tarefas) — sempre com tipos e suíte verdes.
 
 ### 01/01/2027 — P140, etapa 1 e 2: cena de teste isolada montável por intenção
 
