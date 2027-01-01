@@ -161,7 +161,7 @@ test('conferência da mochila: mede o que está nela e não inventa sem a mochil
 
 test('clima e estação pedidos: o plano aceita o que o projeto tem e recusa o resto',()=>{
   const w=workspace();
-  w.project.settings={...(w.project.settings??{}),calendar:{months:['Jan','Fev','Mar','Abr'],daysPerMonth:10,
+  w.project.settings={...(w.project.settings??{}),calendar:{months:['Jan','Fev','Mar','Abr'],daysPerMonth:10,format:'{day} {month}',
     seasons:[{id:'verao',name:'Verão',from:1},{id:'inverno',name:'Inverno',from:3}]}};
   const {report}=buildTestScene(w,{...scene(w),env:{hour:12,climate:{sky:'rain',season:'inverno',moon:true}}});
   assert.deepEqual(report.climate,{sky:'rain',season:'inverno',moon:true});

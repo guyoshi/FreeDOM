@@ -58,7 +58,7 @@ test('as conferências valem igual na cena sem tela',()=>{
 
 test('clima e estação pedidos valem na cena sem tela',()=>{
   const w=workspace();
-  w.project.settings={...(w.project.settings??{}),calendar:{months:['Jan','Fev','Mar','Abr'],daysPerMonth:10,
+  w.project.settings={...(w.project.settings??{}),calendar:{months:['Jan','Fev','Mar','Abr'],daysPerMonth:10,format:'{day} {month}',
     seasons:[{id:'verao',name:'Verão',from:1},{id:'inverno',name:'Inverno',from:3}]}};
   const raw={...scene(w),env:{hour:17.5,climate:{sky:'rain',season:'inverno',moon:true}}};
   const spec=parseTestScene(raw),built=buildTestScene(w,raw);
