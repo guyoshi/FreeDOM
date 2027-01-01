@@ -134,6 +134,21 @@ Ainda não existe (próximas fases do plano)
   agent record                    (a gravação liga no start com --record <pasta>)
   agent test <domínio>            (mesmo teste seletivo de freedom test)
 
+Cena de teste isolada (P140: montar, simular, fotografar e descartar sem tocar no jogo real)
+  scene ops                      O que a cena sabe montar: operação e pedido em português.
+  scene plan  --project <jogo.freedom.json> --scene <cena.json>
+      Dry-run: diz o que seria montado, o que ficaria fora do recorte e o que ainda falta.
+      Não grava nada; o hash do projeto de origem é conferido antes e depois.
+  scene build --project <jogo.freedom.json> --scene <cena.json>
+      Monta o recorte em .local/scene-tests/<cena>/<cena>.freedom.json (fora do Git, apagável).
+  scene run   --project <jogo.freedom.json> --scene <cena.json> [--seed N] [--steps N]
+              [--hour 17.5,22] [--shots <pasta>] [--keep]
+      Monta, abre no Agent (Chromium isolado, modo determinístico), dá os turnos e fotografa
+      cada hora pedida, inspeciona, fecha e descarta a cena. Nada disso toca no save do jogador
+      nem no projeto de origem.
+  scene list | scene discard <id|--scene cena.json>
+      Cenas montadas agora e como apagar uma.
+
 Opções gerais
   --json        saída em JSON (para máquinas), também nos erros
   --help        esta ajuda (ou a do comando: freedom agent --help)
@@ -1306,6 +1321,7 @@ export async function run(argv:string[]):Promise<{exit:number;data:unknown;text:
     if(cmd==='test')return done(await testCommand(words,p));
     if(cmd==='benchmark')return done(await benchmarkCommand(p));
     if(cmd==='project')return done(await projectCommand(words,p));
+    if(cmd==='scene')return done(await sceneCommand(words,p));
     if(cmd!=='agent')throw new CliError('USAGE',`Comando desconhecido: ${cmd} (veja freedom --help)`);
     const sub=words[0]??'';
     if(sub==='record')
