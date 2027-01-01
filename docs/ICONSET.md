@@ -135,3 +135,11 @@ varredura mais estreita). A prateleira de moeda rara segue o mesmo contrato
 da loja: `ShelfOffer.mark` (token) + `markText` (palavra) para tempestade,
 lua cheia e móvel raro, desenhada por `iconNode` na célula e no detalhe, com
 a palavra no rótulo acessível — nenhuma marca é só desenho silencioso.
+Segunda varredura (01/01/2027, sobre `8be9275`, incluindo símbolos de
+controle fora da faixa de pictogramas): `⏸`/`↻` crus nos selos de tarefa e de
+ordem da HUD, `⏸` cru no botão de pausa e `▶` cru no chip de faixa do painel
+DEV — o kit já desenhava pausa/play/repetir, só faltava o token resolver para
+ele. Agora os três tokens resolvem para o kit e cada selo leva a palavra
+("Em pausa"/"Repete") no rótulo acessível, igual à loja e à prateleira; o
+teste de varredura cobre também `⏸ ▶ ↻`. Seguem tipográficos de propósito:
+`▼` de continuar diálogo, `▲` da bússola do mapa e setas de controle.

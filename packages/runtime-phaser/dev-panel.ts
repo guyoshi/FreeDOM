@@ -4,6 +4,7 @@
  * asks for confirmation inside the panel first; the footer (restore the
  * pre-DEV snapshot, manual save, autosave switch) is always visible. */
 import {button,div,el,icon,span} from './ui-kit.ts';
+import {iconNode} from './icon-resolver.ts';
 import type {icons} from './ui-kit.ts';
 import './dev-panel.css';
 import {TIME_PRESETS,bottleLabel,bottleNext,encounterOptions,
@@ -79,7 +80,7 @@ export function mountDevPanel(parent:HTMLElement,host:DevHost){
     render(true);
   };
   const cancelPending=()=>{const p=pending;pending=undefined;p?.cancel?.();};
-  const chip=(label:string,on:boolean,fn:()=>void,title=label)=>
+  const chip=(label:string|Node,on:boolean,fn:()=>void,title=typeof label==='string'?label:'')=>
     button('gh-dev-chip'+(on?' on':''),title,fn,label);
   const sec=(label:string)=>div('gh-dev-sec',label);
   const row=(...children:(Node|null)[])=>div('gh-dev-row',...children);
@@ -297,7 +298,7 @@ export function mountDevPanel(parent:HTMLElement,host:DevHost){
     if(tab==='audio')return [
       sec('Faixas'),
       ...(v.tracks.length?v.tracks.map(t=>row(
-        chip('▶ '+t.label,false,()=>void run(t.label,'track',t.id),
+        chip(span('',iconNode('▶',{size:14}),' '+t.label),false,()=>void run(t.label,'track',t.id),
           'Prévia: '+t.label)))
         :[div('gh-dev-note','Sem faixas neste projeto.')]),
       sec('Ambientes'),
