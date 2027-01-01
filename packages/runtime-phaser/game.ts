@@ -579,6 +579,7 @@ class Play extends Phaser.Scene{
       showPopup:(title,text,label,signal)=>dialogue.popup(title,text,label,signal),
       confirmPopup:(title,text,yes,no,signal)=>dialogue.confirm(title,text,yes,no,signal),
       showToast:(text,style)=>toasts.show(text,style),
+      showNotification:notice=>toasts.notices.enqueue(notice),
       focusCamera:(e,zoom,ms,signal)=>{const p=at(e);return this.cameraControl.focus(p.x,p.y,zoom,ms,signal);},
       resetCamera:async()=>{this.home();},
       followCamera:async(e,zoom,lerp)=>{at(e);this.cameraControl.follow(this.actors.get(e)!.body,zoom,lerp);},

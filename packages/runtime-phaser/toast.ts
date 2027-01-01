@@ -1,18 +1,21 @@
-/** Alerts on top of the screen: no confirmation, never take focus, leave by themselves. */
+/** Legacy toast entry point, now an adapter over the central notification
+ * queue: one notice at a time, duplicates coalesced, history kept. Games
+ * with a full host mount `mountNotifications` themselves instead. */
 import type {ToastStyle} from '../core/events.ts';
 import type {Messages} from '../core/ui.ts';
+import {mountNotifications} from './notifications.ts';
+
+const ICON:Record<ToastStyle,string>={info:'icon:chat',success:'icon:check',warning:'icon:alert',error:'icon:close'};
 export function toaster(parent:HTMLElement){
-  const root=document.createElement('div');root.className='ui-toasts ui-toasts-top';
-  root.setAttribute('role','status');root.setAttribute('aria-live','polite');parent.append(root);
-  let ms=2600;
-  return {root,
-    configure(m:Pick<Messages,'toastPosition'|'toastMs'>){root.className='ui-toasts ui-toasts-'+m.toastPosition;ms=m.toastMs;},
+  const notices=mountNotifications(parent,{blocked:()=>false});
+  let ms=3500;
+  return {root:notices.root,notices,
+    configure(m:Pick<Messages,'toastPosition'|'toastMs'>){ms=m.toastMs;},
     show(text:string,style:ToastStyle='info'){
-      const node=document.createElement('div');node.className='ui-toast ui-toast-'+style;node.textContent=text;
-      root.append(node);
-      // At most four at once; the oldest leaves first.
-      while(root.children.length>4)root.firstElementChild!.remove();
-      setTimeout(()=>node.remove(),ms);
-    }
+      notices.enqueue({key:`toast:${style}:${text}`,kind:'top',title:text,
+        icon:ICON[style],durationMs:ms,priority:style==='error'?2:style==='warning'?1:0,
+        sound:undefined});
+    },
+    dispose:()=>notices.dispose()
   };
 }

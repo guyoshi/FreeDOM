@@ -80,6 +80,8 @@ import {sfx} from './sfx.ts';
 import {introFrame,INTRO} from './intro.ts';
 import {showLoading,preload,settle} from './preload.ts';
 import {transitionLock} from '../runtime-phaser/transition-lock.ts';
+import {mountNotifications,type Notifications} from '../runtime-phaser/notifications.ts';
+import {NotificationCenter,type GameNotification} from '../core/notifications.ts';
 import {ARRIVAL} from '../core/visit.ts';
 import {mountTitle} from './title-screen.ts';
 import {openSaveStore,memoryAdapter,SaveStore} from './save-store.ts';
@@ -132,6 +134,7 @@ let parallels:Parallels|undefined,overlays:ReturnType<typeof screenEffects>|unde
 export const requestEvent=(id:string)=>{pending=id;};
 /** Pause from outside the simulation (the button beside PARAR): freezes without leaving the test. */
 let hud:ReturnType<typeof mountHud>|undefined;
+let notices:Notifications|undefined;
 let applyPause:((value:boolean)=>void)|undefined;
 let listeners:AbortController|undefined;
 /** A starting game waits behind the loading screen: opening scene, clock, storm and
@@ -177,7 +180,7 @@ const ensureSlots=()=>{
 export const whenBooted=()=>bootDone??Promise.resolve();
 export const isPaused=()=>paused;
 export function setPaused(value:boolean){timePaused=value;paused=timePaused||menuPaused;applyPause?.(paused);}
-export function stopSimulation(){saveScreen?.dispose();saveScreen=undefined;saveToast?.dispose();saveToast=undefined;autosave?.dispose();autosave=undefined;titleScreen?.dispose();titleScreen=undefined;titleShowing=false;bootToken++;booting=false;bootScreen?.hide(true);bootScreen=undefined;stopIntroRain?.(true);stopIntroRain=undefined;listeners?.abort();listeners=undefined;clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;stopStorm?.();stopStorm=undefined;applyPause=undefined;hud?.dispose();hud=undefined;stopMusic();stopEventMusic();}
+export function stopSimulation(){saveScreen?.dispose();saveScreen=undefined;saveToast?.dispose();saveToast=undefined;autosave?.dispose();autosave=undefined;titleScreen?.dispose();titleScreen=undefined;titleShowing=false;bootToken++;booting=false;bootScreen?.hide(true);bootScreen=undefined;stopIntroRain?.(true);stopIntroRain=undefined;listeners?.abort();listeners=undefined;clearInterval(timer);timer=0;cancelAnimationFrame(frame);frame=0;input?.dispose();input=null;stage.head=stage.actions=stage.finish=undefined;parallels?.stop();parallels=undefined;overlays?.dispose();overlays=undefined;stopStorm?.();stopStorm=undefined;applyPause=undefined;hud?.dispose();hud=undefined;notices?.dispose();notices=undefined;stopMusic();stopEventMusic();}
 export function simView(app:App):Node[]{
   stopSimulation();
   SAVE=app.player?'freedom:play:'+history.current.project.id:'freedom:studio:game:v1';
@@ -191,11 +194,17 @@ export function simView(app:App):Node[]{
   const doc=progression?{...source,project:applyProgression(source.project,progression)}:source,signature=JSON.stringify([doc.project,doc.rules]);
   setMediaGame(doc.project.id);
   const visits=createVisitScene();
+  /* Central notifications: producers enqueue here from the first frame;
+     the presentation mounts with the viewport and holds everything while
+     a cutscene, fade, dialogue, title or menu owns the screen. */
+  const noticeCenter=new NotificationCenter();
+  const notify=(notice:GameNotification)=>{noticeCenter.enqueue(notice);notices?.update();};
+  let noticePauseWas=false;
   let visitDialog=false,visitCelebration:{id:string;name:string;ms:number}|undefined;
   // Optional data, fetched only for a game with visitors; never blocks opening the game.
   const visitorTexts:Promise<VisitorDialogues>=doc.project.settings?.visitors?fetch(mediaUrl(VISITOR_DIALOGUE_PATH)).then(async r=>r.ok?visitorDialoguesSchema.parse(await r.json()):{}).catch(()=>({})):Promise.resolve({});
   let visitLines:VisitorDialogues={};void visitorTexts.then(lines=>{visitLines=lines;});
-  const fresh=()=>{visits.reset();game=new Game(doc.project,doc.rules,undefined,random);built=signature;log.length=0;selected=game.playerId;resetEventState();intro=doc.project.settings?.start?.intro?{ms:0,camp:false}:undefined;};
+  const fresh=()=>{visits.reset();noticeCenter.reset();noticeWatch=undefined;game=new Game(doc.project,doc.rules,undefined,random);built=signature;log.length=0;selected=game.playerId;resetEventState();intro=doc.project.settings?.start?.intro?{ms:0,camp:false}:undefined;};
   const again=bootAgain;bootAgain=false;
   const starting=signature!==built||!game||again;
   let titleUp=starting&&!skipTitle&&doc.project.settings?.title?.enabled!==false;skipTitle=false;
@@ -314,7 +323,7 @@ export function simView(app:App):Node[]{
       basePlayMs=slots.islands()[island].slots.find(s=>s?.kind===kind)?.playMs??slots.playMs(island);
       activePlayMs=0;
       game=next;restoreEventState(saved.events);selected=next.playerId;target='';
-      intro=undefined;visits.reset();skipTitle=true;bootAgain=true;
+      intro=undefined;visits.reset();noticeCenter.reset();noticeWatch=undefined;skipTitle=true;bootAgain=true;
       // Neither the title nor the pause menu is part of the persisted game.
       titleUp=false;titleShowing=false;titleScreen=undefined;
       menuPaused=false;timePaused=false;paused=false;
@@ -408,7 +417,7 @@ export function simView(app:App):Node[]{
   };
   const saveNow=()=>{if(!titleShowing)void openSaveScreen('save',hud?.covering()?'pause':'game');};
   const loadSave=()=>{void openSaveScreen('load',hud?.covering()?'pause':'game');};
-  stage.actions={...movement(false),...world(false),
+  stage.actions={...movement(false),...world(false),showNotification:notice=>notify(notice),
     emote:async(who,emote,ms,signal)=>{game!.actorCell(who);const shown={text:emotes[emote]};acting.set(who,shown);try{await sleep(ms,signal);}finally{if(acting.get(who)===shown)acting.delete(who);}},
     animateActor:async(who,name,ms,signal)=>{game!.actorCell(who);poses.set(who,{name,start:performance.now(),ms});try{await sleep(ms,signal);}finally{poses.delete(who);}},
     showImage:async(id,source,position,width)=>effects.image(id,source,position,width),clearImage:async id=>effects.clearImage(id),
@@ -1180,12 +1189,83 @@ export function simView(app:App):Node[]{
     if(milestones>seenMilestones)scheduler.notify('milestone');
     seenDay=day;seenResidents=residents;seenFog=fog;seenMilestones=milestones;
   };
+  /* Notification producers that watch state instead of events: milestone
+     news (discovery popup), finished buildings (the first house is a
+     discovery), new shop offers, special weather and friendship levels.
+     The first pass only takes the baseline, so loading a save never
+     announces the past. */
+  let noticeWatch:{builds:Set<string>;offers:Set<string>;weather:string;heat:boolean;meteors:boolean;
+    bonds:Map<string,number>;houses:number}|undefined;
+  let noticeWatchAt=0;
+  const watchNotifications=(now:number)=>{
+    if(!game||titleShowing||booting||now-noticeWatchAt<400)return;
+    noticeWatchAt=now;
+    const g=game,view=g.milestoneView();
+    if(view?.news)notify({key:`milestone:${view.reached}:${view.news.name}`,kind:'discovery',
+      title:'Marco alcançado: '+view.news.name,icon:view.list[view.reached-1]?.icon??'🏁',
+      detail:view.news.unlocked.length?'Novidades liberadas para a ilha.':undefined,
+      lines:view.news.unlocked,priority:10});
+    const done=g.buildSites().filter(b=>b.done);
+    const shop=doc.project.economy?.shop;
+    const offers=new Set(shop?g.shopNow(shop).offers.map(o=>o.item):[]);
+    const people=g.characters().filter(c=>!c.hidden);
+    const bonds=new Map<string,number>();
+    for(let i=0;i<people.length;i++)for(let j=i+1;j<people.length;j++){
+      const a=people[i],b=people[j];
+      bonds.set(a.id+'|'+b.id,g.friendship(a.id,b.id));
+    }
+    const houses=done.filter(b=>b.building.shelter).length;
+    const before=noticeWatch;
+    noticeWatch={builds:new Set(done.map(b=>b.id)),offers,weather:g.weather,heat:g.heatwave,
+      meteors:g.meteorShower,bonds,houses};
+    if(!before)return;
+    for(const site of done){
+      if(before.builds.has(site.id))continue;
+      const image=site.building.pack&&site.building.prop?thumb(site.building.pack,site.building.prop):undefined;
+      if(site.building.shelter&&before.houses===0)
+        notify({key:'discovery:first-house',kind:'discovery',title:'Primeira casa pronta',
+          detail:site.building.name+' — agora dá para morar de verdade na ilha.',image,icon:'🏠',priority:9});
+      else notify({key:`built:${site.id}`,kind:'top',title:'Construção concluída',
+        detail:site.building.name,image,icon:'icon:hammer'});
+    }
+    for(const item of offers){
+      if(before.offers.has(item))continue;
+      const v=itemView(item);
+      notify({key:`shop:${item}`,kind:'top',title:'Novo produto na Loja',detail:v.name,
+        image:v.image,icon:v.icon});
+    }
+    if(g.weather==='storm'&&before.weather!=='storm')
+      notify({key:`weather:storm:${g.day}:${Math.floor(g.hour)}`,kind:'top',
+        title:'Tempestade chegando',detail:'Melhor procurar abrigo.',icon:'⛈️',priority:3});
+    if(g.heatwave&&!before.heat)
+      notify({key:`weather:heat:${g.day}`,kind:'top',title:'Onda de calor',
+        detail:'Sol forte hoje: sombra e água ajudam.',icon:'☀️'});
+    if(g.meteorShower&&!before.meteors)
+      notify({key:`weather:meteors:${g.day}`,kind:'top',title:'Chuva de estrelas',
+        detail:'Olhe para o céu esta noite.',icon:'🌠'});
+    const LEVEL=[[90,'Melhor amigo'],[50,'Amigo'],[20,'Colega']] as const;
+    for(const [pair,points] of bonds){
+      const was=before.bonds.get(pair);if(was===undefined)continue;
+      const level=LEVEL.find(([at])=>points>=at&&was<at);
+      if(!level)continue;
+      const [a,b]=pair.split('|');
+      const nameOf=(id:string)=>people.find(c=>c.id===id)?.name??id;
+      notify({key:`bond:${pair}:${level[0]}`,kind:'top',
+        title:`${nameOf(a)} e ${nameOf(b)}: ${level[1].toLowerCase()}s`,
+        detail:'A amizade deles cresceu.',image:g.modelOf(a)?.portrait,icon:'icon:heart'});
+    }
+  };
   const handle=async(events:GameEvent[])=>{
     for(const e of events){
       if(e.type==='region.entered'){log.push(`entrou em ${e.regionId}`);if(e.eventId)await run(e.eventId,e.regionId);}
       else if(e.type==='event.trigger')await run(e.eventId,e.owner);
       else if(e.type==='action.effect')void actionEffect(e.effectId,e.entityId);
-      else if(e.type==='items.collected'){scheduler.markDirty();scheduler.notify('collect');loot.add(e.entityId,e.at,e.items,e.from);if(e.items.some(i=>['raro','lendario'].includes(doc.project.economy?.items.find(x=>x.id===i.item)?.rarity??'')))particles.burst(e.entityId,'stars');for(const i of e.items)if(i.item==='pedra')particles.disturb(e.at.x,e.at.y,'pedra');else if(game!.map.objects&&doc.project.economy?.items.find(x=>x.id===i.item)?.category==='other')particles.disturb(e.at.x,e.at.y,'planta');log.push((names().get(e.entityId)??e.entityId)+' pegou '+e.items.map(i=>itemName(i.item)+' +'+i.count).join(', '));}
+      else if(e.type==='items.collected'){scheduler.markDirty();scheduler.notify('collect');loot.add(e.entityId,e.at,e.items,e.from);for(const i of e.items){const rarity=doc.project.economy?.items.find(x=>x.id===i.item)?.rarity;
+        if(rarity==='raro'||rarity==='lendario'){particles.burst(e.entityId,'stars');
+          const v=itemView(i.item);
+          notify({key:`rare:${i.item}`,kind:'top',
+            title:(rarity==='lendario'?'Achado lendário: ':'Achado raro: ')+v.name,
+            detail:(names().get(e.entityId)??e.entityId)+' encontrou.',image:v.image,icon:v.icon,priority:4});}}for(const i of e.items)if(i.item==='pedra')particles.disturb(e.at.x,e.at.y,'pedra');else if(game!.map.objects&&doc.project.economy?.items.find(x=>x.id===i.item)?.category==='other')particles.disturb(e.at.x,e.at.y,'planta');log.push((names().get(e.entityId)??e.entityId)+' pegou '+e.items.map(i=>itemName(i.item)+' +'+i.count).join(', '));}
       else if(e.type==='startle'){hops.set(e.entityId,performance.now()+340);alarm(e.entityId);}
       else if(e.type==='nature.sting'){particles.swarm(e.entityId,2.5);sounds.play('escapou',600);app.message((names().get(e.entityId)??e.entityId)+' levou picada!');log.push('picada');}
       else if(e.type==='nature.swarm'){const who=e.entityId;particles.chase(who,9.5,()=>{hops.set(who,performance.now()+340);sounds.play('escapou',600);},e.returns?{x:e.at.x+1.05,y:e.at.y-.9}:undefined);sounds.play('escapou');app.message('As abelhas estão atrás de '+(names().get(e.entityId)??e.entityId)+'!');log.push(e.returns?'abelhas atrás, depois voltam pra colmeia':'colmeia caiu, abelhas vão embora');}
@@ -1421,29 +1501,27 @@ export function simView(app:App):Node[]{
   /** Both visits and the welcome celebration use the existing camera and cutscene veil. */
   let before:typeof cam|undefined;
   const sceneEnd=()=>{if(before)Object.assign(cam,before);before=undefined;veil.remove();viewport.classList.remove('in-intro');};
-  const visitNotice=h('div',{className:'visit-notice',role:'status',hidden:true});
-  let visitNoticeMs=0;
-  const announceVisit=(name:string,joined:boolean)=>{
-    visitNotice.replaceChildren(h('strong',{},joined?`${name} agora mora aqui!`:`${name} foi embora`));
-    visitNotice.classList.toggle('joined',joined);visitNotice.hidden=false;visitNoticeMs=4200;
-    if(!visitNotice.isConnected)viewport.append(visitNotice);
-    sounds.play(joined?'ordem':'clique');
-    if(joined)chime([660,880,1100,1320],.09);else chime([660,440],.05);
+  /* Arrival and departure go through the central queue: they wait out the
+     visit scene itself and are delivered right after, never over it. */
+  const announceVisit=(name:string,joined:boolean,id?:string)=>{
+    notify({key:`visitor:${id??name}:${joined?'joined':'left'}:${game!.day}`,kind:'top',
+      title:joined?`${name} agora mora aqui!`:`${name} foi embora`,
+      image:id?game!.modelOf(id)?.portrait:undefined,icon:'icon:people',priority:5});
   };
   const visitModel=(id:string)=>game!.modelOf(id)?.id??doc.project.scene.entities.find(e=>e.id===id)?.model??id;
-  const finishVisit=(show?:VisitShow)=>{sceneEnd();if(show?.kind==='leave')announceVisit(show.who.name,false);};
+  const finishVisit=(show?:VisitShow)=>{sceneEnd();if(show?.kind==='leave')announceVisit(show.who.name,false,show.who.id);};
   const playVisit=(seconds:number)=>{
-    if(!paused&&visitNoticeMs>0){visitNoticeMs-=seconds*1000;if(visitNoticeMs<=0)visitNotice.hidden=true;}
     const show=visits.show,celebration=visitCelebration;
     if(!show&&!celebration){if(before)sceneEnd();return;}
     if(intro||fogScene||visitDialog||document.querySelector('dialog[open]'))return;
-    if(game!.mapId!==doc.project.scene.id){if(show)finishVisit(visits.end());if(celebration){visitCelebration=undefined;announceVisit(celebration.name,true);}return;}
+    if(game!.mapId!==doc.project.scene.id){if(show)finishVisit(visits.end());if(celebration){visitCelebration=undefined;announceVisit(celebration.name,true,celebration.id);}return;}
     if(!before){
       before={...cam};veil.replaceChildren(h('button',{type:'button',onclick:()=>{if(visitCelebration){visitCelebration=undefined;}finishVisit(visits.end());}},'Pular'));viewport.append(veil);
-      if(celebration){particles.burst(celebration.id,'hearts');hops.set(celebration.id,performance.now()+340);announceVisit(celebration.name,true);}
+      if(celebration){particles.burst(celebration.id,'hearts');hops.set(celebration.id,performance.now()+340);announceVisit(celebration.name,true,celebration.id);}
       else if(show?.kind==='leave'){
         const line=visitLine(visitLines,visitModel(show.who.id),'leave');
-        visitNotice.replaceChildren(h('strong',{},show.who.name),h('span',{},line));visitNotice.classList.remove('joined');visitNotice.hidden=false;visitNoticeMs=3500;if(!visitNotice.isConnected)viewport.append(visitNotice);
+        notify({key:`visitor:${show.who.id}:leaving:${game!.day}`,kind:'top',title:show.who.name,
+          detail:line,image:game!.modelOf(show.who.id)?.portrait,icon:'icon:people',priority:5});
       }
     }
     veil.hidden=paused&&!fadePhase();viewport.classList.toggle('in-intro',!paused||fadePhase());
@@ -1534,6 +1612,7 @@ export function simView(app:App):Node[]{
        as soon as the moment is consistent again (dialogue/cutscene over). */
     if(!booting&&!paused&&!titleShowing&&!intro){activePlayMs+=seconds*1000;scheduler.tick(seconds*1000);}
     if(consistentMoment())scheduler.momentConsistent();
+    watchNotifications(now);notices?.update();
     if(canvas.isConnected&&seen&&now-warmed>(playerPrefs().quality==='leve'?350:120)){warmed=now;warmScene(doc.project,game!.map,seen,{x:cam.tx-cam.x,y:cam.ty-cam.y});}
     if(menu.open||!canvas.isConnected)padCursor.frame(0,false,look);
     if(canvas.isConnected){
@@ -2201,6 +2280,19 @@ export function simView(app:App):Node[]{
   if(pending){const id=pending;pending='';queueMicrotask(()=>void run(id));}
   const viewport=h('div',{className:'viewport play-viewport'},canvas);
   saveParent=viewport;saveToast=mountSaveToast(viewport);
+  notices=mountNotifications(viewport,{
+    blocked:()=>transitionLock.active||booting||loading||opening||titleShowing||titleUp
+      ||!!intro||!!visits.show||!!visitCelebration||visitDialog||!!fogScene
+      ||eventRunning()||menu.open||!!saveScreen||!!hud?.covering()
+      ||!!document.querySelector('dialog[open]'),
+    setPaused:on=>{
+      if(on){noticePauseWas=paused;paused=true;}
+      else paused=noticePauseWas;
+    },
+    sound:cue=>{if(cue==='discovery')chime([660,880,1100,1320],.12);else sounds.play('clique');},
+    confirmed:notice=>{if(notice.key.startsWith('milestone:'))game?.seenMilestone();},
+    reducedMotion:()=>!playerPrefs().motion
+  },noticeCenter);
   const heads=createHeadLayer(viewport,id=>{const c=game!.characters().find(x=>x.id===id);if(c?.needs?.length&&hud)hud.showBag(id);else hud?.showPerson(id);});
   /** The one small tag with the name of what is pointed or picked on the map. */
   const nameTag=createNameTag(viewport);
@@ -2236,7 +2328,7 @@ export function simView(app:App):Node[]{
     const saved=parsePartida(raw) as unknown as GameSave;
     const next=new Game(doc.project,doc.rules,saved,random);
     game=next;restoreEventState(saved.events);selected=next.playerId;
-    intro=undefined;visits.reset();visitCelebration=undefined;visitDialog=false;visitNotice.hidden=true;sceneEnd();scheduler.settled();
+    intro=undefined;visits.reset();visitCelebration=undefined;visitDialog=false;noticeCenter.reset();noticeWatch=undefined;sceneEnd();scheduler.settled();
     drawn='';update();hud?.update();draw();
     devLog.add(label);
   };
@@ -2478,7 +2570,7 @@ export function simView(app:App):Node[]{
       market:{view:site=>game!.marketView(site),
         stock:(site,item,count)=>{game!.stockMarket(site,item,count);sounds.play('colocar');update();},
         unstock:(site,item,count)=>{game!.unstockMarket(site,item,count);sounds.play('colocar');update();}},
-      transfer:(from,moves)=>game!.transferItems(from,moves),sell:(from,item,count)=>game!.sellItem(from,item,count),shopRoom:item=>game!.shopRoom(item),shopNow:shop=>game!.shopNow(shop),milestones:{view:()=>game!.milestoneView(),open:all=>game!.openEverything(all),seen:()=>game!.seenMilestone(),hint:()=>game!.firstStepHint(),note:id=>game!.noteFirstStep(id as never)},recipes:recipeBook,collection:collectionBook,collectionStamp:()=>game!.collectionStamp,bottleMap:()=>game!.bottleState.map&&!game!.bottleState.map.open?showMap:undefined,shelf:{offers:()=>game!.shelfOffers(hasArt),buy:id=>{const told=game!.buyShelf(id,hasArt);scheduler.markDirty();scheduler.notify('buy');sounds.play('coletar');update();
+      transfer:(from,moves)=>game!.transferItems(from,moves),sell:(from,item,count)=>game!.sellItem(from,item,count),shopRoom:item=>game!.shopRoom(item),shopNow:shop=>game!.shopNow(shop),milestones:{view:()=>game!.milestoneView(),open:all=>game!.openEverything(all),seen:()=>game!.seenMilestone(),hint:()=>game!.firstStepHint(),note:id=>game!.noteFirstStep(id as never),history:()=>noticeCenter.history},recipes:recipeBook,collection:collectionBook,collectionStamp:()=>game!.collectionStamp,bottleMap:()=>game!.bottleState.map&&!game!.bottleState.map.open?showMap:undefined,shelf:{offers:()=>game!.shelfOffers(hasArt),buy:id=>{const told=game!.buyShelf(id,hasArt);scheduler.markDirty();scheduler.notify('buy');sounds.play('coletar');update();
         const inv=game!.inviteView();
         if(inv&&inv.length)void (async()=>{const {dialogue}=previewMessages();const pick=await dialogue.choose('Convite na garrafa','Quem você convida para vir no próximo barco?',inv.map(c=>({id:c.id,text:c.name})));if(pick)game!.chooseInvite(pick);update();})();
         if(told.map)showMap();else if(told.recipe)hud!.story({type:'letter',text:'Uma receita secreta, guardada entre duas conchas.',learned:game!.rules.pot?.recipes.find(r=>r.id===told.recipe)?.label});}},

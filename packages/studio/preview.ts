@@ -34,7 +34,7 @@ export function previewMessages(anchor:Anchor|undefined=stage.head,ui:Ui=uiOf(hi
 const port=(log:(line:string)=>void):EventPort=>{
   previewMessages();
   const made=previewPort({showDialogue:(s,t,signal,who,variant)=>dialogue.show(s,t,signal,who,variant),chooseDialogue:(s,t,c,signal,who,variant)=>dialogue.choose(s,t,c,signal,who,variant),
-    showPopup:(t,x,b,signal)=>dialogue.popup(t,x,b,signal),confirmPopup:(t,x,y,n,signal)=>dialogue.confirm(t,x,y,n,signal),showToast:(t,s)=>toasts.show(t,s)},log,{askInput:(t,x,kind,limits,signal)=>dialogue.ask(t,x,{kind,...limits},signal),...stage.actions});
+    showPopup:(t,x,b,signal)=>dialogue.popup(t,x,b,signal),confirmPopup:(t,x,y,n,signal)=>dialogue.confirm(t,x,y,n,signal),showToast:(t,s)=>toasts.show(t,s),showNotification:notice=>toasts.notices.enqueue(notice)},log,{askInput:(t,x,kind,limits,signal)=>dialogue.ask(t,x,{kind,...limits},signal),...stage.actions});
   return {...made,finish:()=>stage.finish?.()};
 };
 const logState=(log:(line:string)=>void)=>log('estado: '+(runner.snapshot().values.map(v=>`${v.key}=${v.value}`).join(', ')||'vazio'));

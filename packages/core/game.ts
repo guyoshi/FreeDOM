@@ -3905,25 +3905,32 @@ export class Game{
   /** The milestones screen: each one with how far its goals are. */
   milestoneView(){
     const rules=this.milestoneRules;if(!rules)return;
-    const state=this.milestones,goal=(g:Goal,required:boolean)=>({label:g.label,have:Math.min(g.count,this.measure(g)),count:g.count,required});
-    return {news:state.news?{name:rules.list[state.news-1]?.name??'',unlocked:this.unlockedAt(state.news)}:undefined,reached:state.reached,open:everythingOpen(rules,state),day:this.changes.day,
-      list:rules.list.map((m,i)=>({name:m.name,day:m.day??0,soon:!!m.soon,done:i<state.reached,choose:m.choose,
-        goals:[...(m.required??[]).map(g=>goal(g,true)),...(m.optional??[]).map(g=>goal(g,false))]}))};
+    const state=this.milestones,goal=(g:Goal,required:boolean)=>({label:g.label,icon:g.icon,have:Math.min(g.count,this.measure(g)),count:g.count,required});
+    return {news:state.news?{name:rules.list[state.news-1]?.name??'',unlocked:this.unlockedAt(state.news),unlocks:this.unlocksAt(state.news)}:undefined,reached:state.reached,open:everythingOpen(rules,state),day:this.changes.day,
+      list:rules.list.map((m,i)=>({name:m.name,icon:m.icon,day:m.day??0,soon:!!m.soon,done:i<state.reached,choose:m.choose,
+        goals:[...(m.required??[]).map(g=>goal(g,true)),...(m.optional??[]).map(g=>goal(g,false))],
+        unlocks:this.unlocksAt(i+1)}))};
   }
-  private unlockedAt(n:number):string[]{
-    const rules=this.milestoneRules!,out:string[]=[],of=(map:Record<string,number>|undefined)=>Object.entries(map??{}).filter(([,from])=>from===n).map(([id])=>id);
+  /** What milestone `n` unlocks, grouped for the screen's chips and lines. */
+  private unlocksAt(n:number){
+    const rules=this.milestoneRules!,out:{kind:'buildings'|'offers'|'house'|'shelf'|'nature'|'grants';label:string;items:string[]}[]=[];
+    const of=(map:Record<string,number>|undefined)=>Object.entries(map??{}).filter(([,from])=>from===n).map(([id])=>id);
     const buildings=of(rules.buildings).map(id=>this.blueprint(id)?.name??id);
-    if(buildings.length)out.push('Construções: '+buildings.join(', '));
+    if(buildings.length)out.push({kind:'buildings',label:'Construções',items:buildings});
     const offers=of(rules.offers).map(id=>this.project.economy?.shop?.offers.find(o=>o.item===id)?.name??id);
-    if(offers.length)out.push('Na Loja: '+offers.join(', '));
-    const house=of(rules.house).length;if(house)out.push(`Casa: ${house} móveis, paredes e pisos`);
-    if(this.project.economy?.shop?.shelf?.from===n)out.push('Prateleira das conchas');
-    if(rules.nature?.anthills===n)out.push('Formigueiros pelo chão');
-    if(rules.nature?.hives===n)out.push('Colmeias nas árvores');
+    if(offers.length)out.push({kind:'offers',label:'Na Loja',items:offers});
+    const house=of(rules.house).length;
+    if(house)out.push({kind:'house',label:'Casa',items:[`${house} móveis, paredes e pisos`]});
+    if(this.project.economy?.shop?.shelf?.from===n)out.push({kind:'shelf',label:'Loja',items:['Prateleira das conchas']});
+    const nature=[...(rules.nature?.anthills===n?['Formigueiros pelo chão']:[]),...(rules.nature?.hives===n?['Colmeias nas árvores']:[])];
+    if(nature.length)out.push({kind:'nature',label:'Natureza',items:nature});
     const grants=rules.list[n-1]?.grants;
     if(grants){const parts=Object.entries(grants).filter(([,q])=>q>0).map(([item,q])=>q>1?`${q} × ${this.itemName(item)}`:this.itemName(item));
-      if(parts.length)out.push('Recebeu: '+parts.join(', '));}
+      if(parts.length)out.push({kind:'grants',label:'Recebeu',items:parts});}
     return out;
+  }
+  private unlockedAt(n:number):string[]{
+    return this.unlocksAt(n).map(u=>u.kind==='shelf'?u.items[0]:`${u.label}: ${u.items.join(', ')}`);
   }
   seenMilestone(){delete this.milestones.news;}
   /** Organic first steps: one optional suggestion, learnt by doing, in any order. */

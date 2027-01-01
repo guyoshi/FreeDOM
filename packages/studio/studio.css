@@ -279,7 +279,7 @@ body.playing #view .play-viewport{border:0;border-radius:0;padding:0;background:
 .map-wrap .world>canvas{position:absolute;margin:0;max-width:none;box-shadow:none}
 /* Opening scene: only the world, the rain and the veil. */
 /* The save windows and their toast/confirmation are exempt: Novo jogo and Carregar open them over the title while the intro waits behind it, and hiding them made the buttons look dead. */
-.play-viewport.in-intro>:not(.world):not(.map-stage):not(.weather-fx):not(.intro-layer):not(.sim-fog-say):not(.visit-notice):not(.title-screen):not(.save-screen):not(.save-toast):not(.save-confirm):not(.transition-fade){visibility:hidden!important}
+.play-viewport.in-intro>:not(.world):not(.map-stage):not(.weather-fx):not(.intro-layer):not(.sim-fog-say):not(.title-screen):not(.save-screen):not(.save-toast):not(.save-confirm):not(.transition-fade){visibility:hidden!important}
 .transition-fade{position:absolute;inset:0;z-index:70;pointer-events:auto}
 .intro-layer{position:absolute;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:flex-end;padding:24px}
 .intro-layer[hidden]{display:none}
@@ -301,8 +301,6 @@ body.playing #view .play-viewport{border:0;border-radius:0;padding:0;background:
 .play-viewport{touch-action:none}@media(max-width:980px){.play-viewport{min-height:70vh}body.playing #view .play-viewport{height:100dvh;max-height:none}}
 
 /* Shared visit status: centered, quiet and non-blocking, above the cutscene veil. */
-.visit-notice{position:absolute;z-index:9;left:50%;top:44%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:7px;max-width:min(580px,86%);min-width:220px;padding:18px 30px;background:#fff6e3;color:#2b2250;border:3px solid #2b2250;border-radius:22px;box-shadow:0 6px 0 #2b225055;font:600 19px Fredoka,sans-serif;text-align:center;pointer-events:none}
-.visit-notice.joined{background:#ffdf80}.visit-notice strong{font-size:clamp(20px,3vw,32px)}.visit-notice span{font-size:17px;font-weight:500}.visit-notice[hidden]{display:none}
 
 /* Estúdio de efeitos (Efeitos → Tela/Ação/Visual): três colunas como o resto do Studio, com a
    prévia do mapa real no meio e o laboratório visual (Fase H) nos mesmos quadros. */

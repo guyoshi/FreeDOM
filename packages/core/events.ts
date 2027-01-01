@@ -13,6 +13,7 @@ import type {SceneSpec} from './game.ts';
 import {behaviorSchema} from './behavior-schema.ts';
 import type {Behavior} from './behavior-schema.ts';
 import type {RouteStep} from './event-movement.ts';
+import type {GameNotification} from './notifications.ts';
 const nonempty=z.string().min(1).regex(/\S/);
 const identifier=z.string().regex(/^[a-z][a-z0-9_-]*$/).max(100);
 const duration=z.number().int().min(0).max(60000);
@@ -37,6 +38,9 @@ export interface EventPort {
   confirmPopup?(title:string,text:string,confirmLabel:string,cancelLabel:string,signal?:AbortSignal):Promise<boolean>;
   /** Alert on top of the screen; never blocks the event. */
   showToast?(text:string,style:ToastStyle):void;
+  /** Central notification queue: top notice or discovery popup, held
+   *  during cutscenes/fades and de-duplicated by key. */
+  showNotification?(notice:GameNotification):void;
   focusCamera(entityId:string,zoom:number,durationMs:number,signal?:AbortSignal):Promise<void>;
   resetCamera(durationMs:number,signal?:AbortSignal):Promise<void>;
   wait(durationMs:number,signal?:AbortSignal):Promise<void>;
@@ -128,6 +132,8 @@ const registry=Object.freeze({
   'popup.show':action(z.strictObject({action:z.literal('popup.show'),title:nonempty,text:nonempty,buttonLabel:nonempty}),'Modal popup with one confirmation button.',(s,c)=>c.port.showPopup!(fill(c,s.title),fill(c,s.text),s.buttonLabel,c.signal),'showPopup'),
   'popup.confirm':action(z.strictObject({action:z.literal('popup.confirm'),title:nonempty,text:nonempty,confirmLabel:nonempty,cancelLabel:nonempty,storeAs:identifier}),'Yes/no popup; stores true or false.',async(s,c)=>writeState(c,s.storeAs,await c.port.confirmPopup!(fill(c,s.title),fill(c,s.text),s.confirmLabel,s.cancelLabel,c.signal)===true),'confirmPopup'),
   'toast.show':action(z.strictObject({action:z.literal('toast.show'),text:nonempty,style:z.enum(toastStyles)}),'Alert on top of the HUD that disappears by itself.',async(s,c)=>c.port.showToast!(fill(c,s.text),s.style),'showToast'),
+  'notify.top':action(z.strictObject({action:z.literal('notify.top'),key:identifier,title:nonempty,detail:nonempty.optional(),icon:z.string().min(1).max(40).optional()}),'Top notification through the central queue: slides down, stays about 3.5s, never overlaps or repeats while waiting, and waits out cutscenes and fades.',async(s,c)=>c.port.showNotification!({key:s.key,kind:'top',title:fill(c,s.title),detail:s.detail?fill(c,s.detail):undefined,icon:s.icon}),'showNotification'),
+  'notify.discovery':action(z.strictObject({action:z.literal('notify.discovery'),key:identifier,title:nonempty,detail:nonempty.optional(),icon:z.string().min(1).max(40).optional(),image:z.string().min(1).max(2_800_000).optional()}),'Important discovery popup through the central queue: centre screen, darkened scene, simulation paused, shown once per key and never during a cutscene or fade.',async(s,c)=>c.port.showNotification!({key:s.key,kind:'discovery',title:fill(c,s.title),detail:s.detail?fill(c,s.detail):undefined,icon:s.icon,image:s.image}),'showNotification'),
   'state.set':action(z.strictObject({action:z.literal('state.set'),key:identifier,value:scalarSchema}),'Set a portable event variable.',async(s,c)=>writeState(c,s.key,s.value)),
   'event.call':action(z.strictObject({action:z.literal('event.call'),recipeId:identifier}),'Execute a reusable recipe by ID.',(s,c)=>c.call(s.recipeId),undefined,s=>[s.recipeId]),
   'effect.run':action(z.strictObject({action:z.literal('effect.run'),effectId:identifier,targetId:identifier.optional()}),'Run a fixed engine effect or a project effect; targetId picks who action effects happen on (default: whoever triggered the event).',(s,c)=>c.call(s.effectId,s.targetId),undefined,s=>[s.effectId]),
@@ -235,7 +241,7 @@ const librarySchema=z.array(recipeHeader).max(500);
 /** Menu groups, in the order every editor shows them (same pattern as the Animals event editor). */
 export const actionCategories=['Diálogo','Mensagens','Movimento','Cena','Itens e progresso','Fluxo do evento','Variáveis','Câmera e cutscene','Luz e ambiente','Áudio','Sob medida','Outros'] as const;
 export type ActionCategory=typeof actionCategories[number];
-const groups:Record<string,ActionCategory>={effect:'Luz e ambiente',dialogue:'Diálogo',popup:'Mensagens',toast:'Mensagens',event:'Fluxo do evento',wait:'Fluxo do evento',state:'Variáveis',
+const groups:Record<string,ActionCategory>={effect:'Luz e ambiente',dialogue:'Diálogo',popup:'Mensagens',toast:'Mensagens',notify:'Mensagens',event:'Fluxo do evento',wait:'Fluxo do evento',state:'Variáveis',
   custom:'Sob medida',control:'Movimento',scene:'Cena',actor:'Cena',screen:'Cena',hud:'Cena',game:'Cena',item:'Itens e progresso',reward:'Itens e progresso',attribute:'Itens e progresso',quest:'Itens e progresso',unlock:'Itens e progresso',shop:'Itens e progresso',flow:'Fluxo do evento',random:'Variáveis',timer:'Fluxo do evento',input:'Mensagens',npc:'Movimento',material:'Luz e ambiente',move:'Movimento',map:'Movimento',cutscene:'Câmera e cutscene',camera:'Câmera e cutscene',transition:'Câmera e cutscene',lighting:'Luz e ambiente',daynight:'Luz e ambiente',weather:'Luz e ambiente',filter:'Luz e ambiente',fx:'Luz e ambiente',particles:'Luz e ambiente',audio:'Áudio'};
 export const categoryOf=(actionId:string):ActionCategory=>actionId==='scene.transition'?'Câmera e cutscene':groups[actionId.split('.')[0]]??'Outros';
 export function actionCatalogue(){
@@ -250,7 +256,7 @@ function specFor(step:unknown){
 }
 const ending=(action:string)=>action==='scene.transition'||action==='map.transfer';
 /** What a "parallel" page may do: nothing that waits for the player or takes the screen. */
-const sideBySide=new Set(['effect.run','toast.show','state.set','wait','custom.run','custom.clear','event.call','event.if','event.branch','move.to','move.route','move.face','move.jump','move.teleport','particles.burst','lighting.ambient','lighting.point','lighting.remove','audio.play','audio.stop','audio.mix','audio.crossfade','weather.set','daynight.set','scene.show','scene.create','scene.remove','actor.emote','actor.animate','screen.image','screen.clear','hud.set','item.give','item.take','attribute.change','attribute.set','quest.start','quest.task','quest.finish','unlock.set','flow.repeat','flow.random','random.number','state.math','timer.start','timer.stop','npc.behavior','npc.freeze','move.push']);
+const sideBySide=new Set(['effect.run','toast.show','notify.top','state.set','wait','custom.run','custom.clear','event.call','event.if','event.branch','move.to','move.route','move.face','move.jump','move.teleport','particles.burst','lighting.ambient','lighting.point','lighting.remove','audio.play','audio.stop','audio.mix','audio.crossfade','weather.set','daynight.set','scene.show','scene.create','scene.remove','actor.emote','actor.animate','screen.image','screen.clear','hud.set','item.give','item.take','attribute.change','attribute.set','quest.start','quest.task','quest.finish','unlock.set','flow.repeat','flow.random','random.number','state.math','timer.start','timer.stop','npc.behavior','npc.freeze','move.push']);
 export const parallelSafe=(actionId:string)=>sideBySide.has(actionId);
 /** Validates the complete library, all branches and references; rejects cycles and excess expansion. */
 function prepare(recipe:unknown,entityIds?:readonly string[],library:unknown=[],port?:EventPort){

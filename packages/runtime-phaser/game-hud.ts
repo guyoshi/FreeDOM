@@ -7,6 +7,7 @@ import type {Counts,Economy,Shop,ShopOffer,Side,Store} from '../core/storage.ts'
 import {discoveryPresentation,missingToolGuide} from './discovery-ui.ts';
 import type {DiscoveryHint} from '../core/first-steps.ts';
 import type {MilestonesView} from '../core/milestones.ts';
+import type {NotificationHistoryItem} from '../core/notifications.ts';
 import {collectionNumber,ITEM_GROUPS,NATURE_GROUPS,type CollectionEntry,type CollectionTab} from '../core/collection.ts';
 import type {ShelfOffer} from '../core/shelf.ts';
 import {itemDescription,slotsUsed,transfer} from '../core/storage.ts';
@@ -73,7 +74,8 @@ export type HudHost={
   economy:Economy;store:()=>Store;
   /** What the shop sells at this moment, and the story milestones. */
   shopNow?:(shop:Shop)=>Shop;
-  milestones?:{view:()=>MilestonesView|undefined;open:(all:boolean)=>void;seen:()=>void;hint?:()=>{icon:string;text:string}|undefined;note?:(id:string)=>void};
+  milestones?:{view:()=>MilestonesView|undefined;open:(all:boolean)=>void;seen:()=>void;hint?:()=>{icon:string;text:string}|undefined;note?:(id:string)=>void;
+    /** Latest central notifications, for the bell in the milestones screen. */ history?:()=>readonly NotificationHistoryItem[]};
   shelf?:{offers:()=>ShelfOffer[];buy:(id:string)=>void};
   /** The recipe book, to read at any time. */
   recipes?:()=>BookView|undefined;
@@ -195,6 +197,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const TRADE_ICON:Record<string,keyof typeof icons>={agricultura:'sprout',coleta:'basket',lenhador:'axe',mineracao:'pick',pesca:'fish',culinaria:'pot',construir:'hammer',caminhada:'boot'};
   const trades=host.skills.map(k=>[k.id,k.name,(k.icon&&k.icon in icons?k.icon:TRADE_ICON[k.id]??'sprout') as keyof typeof icons] as const);
   let screen:Screen|undefined,person='',tab='all',sheetTab='profile',friendPick='',filter='all',side:Side='warehouse',bagSide:BagSide='bag',marked:Counts={},picked='',ordering='',focusKey='',notice='',scale=1;
+  let marcoPick=-1,marcoHistory=false;
   /** An item held out, waiting for the player to click who gets it. */
   let giving='',giveAmount=1,gift=false,wrapNext=false;
   /** Presenting from a resident's sheet: who receives it, and the item awaiting the check. */
@@ -723,20 +726,68 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       div('gh-line small','Confiança',hearts(Math.round((p.condition?.trust??0)*5)))));
     return box;
   };
-  /** The story milestones: what each one asks. Testing switches live in the DEV panel. */
+  /** The story milestones, after the mockup: summary with progress and the
+   *  notification bell, selectable list on the left, detail on the right. */
   const marcosView=()=>{
     const m=host.milestones!,view=m.view()!,hint=m.hint?.();
-    return windowBox('Marcos',
+    const total=view.list.length;
+    if(marcoPick<0||marcoPick>=total)marcoPick=Math.min(view.reached,Math.max(0,total-1));
+    const pick=view.list[marcoPick];
+    const stateOf=(s:typeof pick,i:number)=>s.done?'Alcançado':s.soon?'Em breve':i===view.reached?'Próximo':'Futuro';
+    const when=(s:typeof pick)=>s.done||s.soon?'':s.day>view.day?`a partir do dia ${s.day}`:'';
+    const goalRow=(g:typeof pick.goals[number])=>{
+      const done=g.have>=g.count;
+      return div('gh-marco-goal'+(done?' done':''),
+        span('gh-marco-check',done?icon('check',18):icon('lock',16)),
+        g.icon?span('gh-emoji',g.icon):null,
+        span('gh-marco-goal-label',g.label),
+        span('gh-count',`${g.have}/${g.count}`),
+        bar(g.count?g.have/g.count:0));
+    };
+    const required=pick.goals.filter(g=>g.required),optional=pick.goals.filter(g=>!g.required);
+    const optionalDone=optional.filter(g=>g.have>=g.count).length;
+    const detail=div('gh-marco-detail',
+      div('gh-marco-hero',
+        span('gh-marco-hero-art',pick.icon??'🏁'),
+        div('gh-marco-hero-copy',span('gh-marco-name',pick.name),
+          span('gh-tag '+(pick.done?'green':''),stateOf(pick,marcoPick)+(when(pick)?' · '+when(pick):'')))),
       hint?div('gh-box',div('gh-boxhead',span('gh-emoji',hint.icon),span('gh-boxtitle',hint.text))):null,
-      view.news?div('gh-box',div('gh-boxhead',span('gh-emoji','🎉'),span('gh-boxtitle','Marco alcançado: '+view.news.name)),...view.news.unlocked.map(t=>div('gh-line small',t)),
-        button('gh-pill yellow','Continuar',()=>{m.seen();render();},'Continuar')):null,
-      div('gh-between',span('gh-line',`Dia ${view.day} · marco ${view.reached} de ${view.list.length}`)),
-      el('div',{style:'overflow-y:auto;display:flex;flex-direction:column;gap:8px'},...view.list.map((s,i)=>{
-        const next=i===view.reached;
-        return div('gh-box',div('gh-boxhead',span('gh-boxtitle',`${s.done?'✓ ':''}${i+1}. ${s.name}`),span('gh-count',s.done?'':s.soon?'em breve':s.day>view.day?`a partir do dia ${s.day}`:'')),
-          ...(next&&!s.soon?[...s.goals.map(g=>div('gh-line small',`${g.have>=g.count?'✓':'○'} ${g.label} (${g.have}/${g.count})${g.required?' · obrigatório':''}`)),
-            s.choose!==undefined?div('gh-line small',`Dos que não são obrigatórios, bastam ${s.choose}.`):null]:[]));
-      })));
+      required.length?div('gh-marco-section',span('gh-marco-section-title','Obrigatório'),...required.map(goalRow)):null,
+      optional.length?div('gh-marco-section',
+        div('gh-between',span('gh-marco-section-title',pick.choose!==undefined?`Escolha ${pick.choose}`:'Também conta'),
+          span('gh-count',`${optionalDone}/${pick.choose??optional.length}`)),
+        ...optional.map(goalRow)):null,
+      pick.unlocks.length?div('gh-marco-section',
+        span('gh-marco-section-title',pick.done?'Liberado':'Desbloqueia'),
+        div('gh-marco-chips',...pick.unlocks.flatMap(u=>u.items.map(item=>span('gh-marco-chip',item)))),
+        ...pick.unlocks.map(u=>div('gh-line small',`${u.label}: ${u.items.join(', ')}`))):null);
+    const history=m.history?.()??[];
+    const bell=button('gh-iconbtn gh-marco-bell'+(marcoHistory?' picked':''),'Histórico de avisos',
+      ()=>{marcoHistory=!marcoHistory;drawn='';render();},icon('bell',24));
+    const box=windowBox('Marcos',
+      div('gh-marco-summary',
+        span('gh-line',`Dia ${view.day} da ilha`),
+        bar(total?view.reached/total:0),
+        span('gh-count',`${view.reached}/${total}`),
+        bell),
+      marcoHistory?div('gh-marco-history',
+        ...(history.length?history.map(n=>div('gh-marco-history-row',
+          n.image?el('img',{className:'gh-marco-history-art',src:n.image,alt:''})
+            :span('gh-marco-history-art',n.icon&&!n.icon.startsWith('icon:')?n.icon:'🔔'),
+          div('gh-marco-history-copy',span('',n.title),n.detail?span('gh-muted',n.detail):null)))
+          :[div('gh-line small','Nenhum aviso ainda.')])):null,
+      div('gh-marco-split',
+        div('gh-marco-list',...view.list.map((s,i)=>{
+          const b=button('gh-marco-row'+(i===marcoPick?' picked':'')+(s.done?' done':''),
+            `${i+1}. ${s.name}`,()=>{marcoPick=i;drawn='';render();},
+            span('gh-marco-row-art',s.icon??'🏁'),
+            div('gh-marco-row-copy',span('',s.name),span('gh-muted',stateOf(s,i)+(when(s)?' · '+when(s):''))),
+            ...(s.done?[icon('check',20)]:[]));
+          b.dataset.key='marco:'+i;return b;
+        })),
+        detail));
+    box.classList.add('gh-marcoswin');
+    return box;
   };
   const shopView=()=>{
     const store=host.store(),deal=host.shopNow?.(shop!)??shop!,currency=host.economy.currencies.find(c=>c.id===deal.currency)!;

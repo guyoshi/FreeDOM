@@ -749,3 +749,35 @@ body .gh .gh-confirm.gh-confirm.at{left:0;bottom:auto;transform:none;gap:8px;pad
 .gh button.gh-pin-row{padding:7px 8px;gap:7px;border-radius:8px}
 .gh-pin-name-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
 .gh-map-empty{padding:14px;font-size:12px}
+
+/* Marcos, pelo mockup: resumo, lista selecionável e detalhe. */
+.gh-window.gh-marcoswin{width:1020px;height:640px;gap:12px;padding:20px 26px}
+.gh-marco-summary{display:flex;align-items:center;gap:16px;flex:none}
+.gh-marco-summary .gh-track{flex:1}
+.gh-marco-bell.picked{background:#ffd34d}
+.gh-marco-split{flex:1;min-height:0;display:grid;grid-template-columns:340px 1fr;gap:16px}
+.gh-marco-list{overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:4px}
+.gh-marco-row{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 14px;background:#fffaf0;border:2px solid #ddd6c2;border-radius:14px;font:inherit;cursor:pointer;color:var(--gk-ink)}
+.gh-marco-row.picked{background:#ffd34d;border-color:var(--gk-ink)}
+.gh-marco-row-art{flex:none;width:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:#ffdf80;font-size:25px}
+.gh-marco-row.picked .gh-marco-row-art{background:#fff6e3}
+.gh-marco-row-copy{flex:1;min-width:0;display:flex;flex-direction:column;font-weight:600}
+.gh-marco-detail{overflow-y:auto;display:flex;flex-direction:column;gap:14px;padding-right:4px}
+.gh-marco-hero{display:flex;align-items:center;gap:18px;padding:18px;background:#e8f3d8;border:2px solid #cfe0b4;border-radius:18px}
+.gh-marco-hero-art{flex:none;width:84px;height:84px;display:grid;place-items:center;border-radius:20px;background:#ffdf80;font-size:48px}
+.gh-marco-hero-copy{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.gh-marco-name{font-size:30px;font-weight:700;line-height:1.1}
+.gh-marco-section{display:flex;flex-direction:column;gap:8px}
+.gh-marco-section-title{font-size:17px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#8a6d1f}
+.gh-marco-goal{display:flex;align-items:center;gap:10px;padding:9px 14px;background:#fffaf0;border:2px solid #ddd6c2;border-radius:12px}
+.gh-marco-goal.done{opacity:.75}
+.gh-marco-goal-label{flex:1;font-weight:600}
+.gh-marco-goal .gh-track{width:130px;flex:none}
+.gh-marco-check{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#e8f3d8;color:#3f7a2e}
+.gh-marco-chips{display:flex;flex-wrap:wrap;gap:8px}
+.gh-marco-chip{padding:7px 13px;background:#fffaf0;border:2px solid #ddd6c2;border-radius:999px;font-weight:600}
+.gh-marco-history{flex:none;max-height:190px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:12px;background:#fffaf0;border:2px solid #ddd6c2;border-radius:14px}
+.gh-marco-history-row{display:flex;align-items:center;gap:12px}
+.gh-marco-history-art{flex:none;width:40px;height:40px;display:grid;place-items:center;border-radius:10px;background:#ffdf80;font-size:22px;object-fit:contain}
+.gh-marco-history-copy{display:flex;flex-direction:column;font-weight:600}
+@media(max-width:760px){.gh-marco-split{grid-template-columns:1fr}.gh-marco-list{max-height:220px}}
