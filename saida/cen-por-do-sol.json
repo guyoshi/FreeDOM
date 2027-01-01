@@ -1,0 +1,59 @@
+{
+  "projeto": "Projects/island-demo/backups/sonda-cen-por-do-sol.freedom.json",
+  "hora": 19.8,
+  "ceu": "clear",
+  "relevo": "on",
+  "quadros": null,
+  "tela": {
+    "viewport": [
+      1920,
+      1080
+    ],
+    "dpr": 1
+  },
+  "gpu": false,
+  "segundosDeBoot": 10.77,
+  "erros": [],
+  "contadores": {
+    "draws": 92,
+    "repaints": 110,
+    "signatureChars": 1529,
+    "charactersListed": 110,
+    "worldListings": 59,
+    "worldItems": 28851,
+    "worldItemsMade": 4898,
+    "marksListed": 0,
+    "spritesTouched": 4152,
+    "propsScanned": 117728,
+    "groundPainted": 53,
+    "groundWaterPainted": 731,
+    "groundKept": 53,
+    "groundBytes": 161669862,
+    "groundPeakBytes": 161669862,
+    "groundLod": 0,
+    "groundBytesLod0": 127424760,
+    "groundBytesLod1": 0,
+    "groundBytesLod2": 20719024,
+    "groundBytesLod3": 0,
+    "groundAuxBytes": 13526078,
+    "groundEvicted": 0,
+    "groundFar": 0,
+    "simCopies": 271,
+    "treesScanned": 31100,
+    "fruitSlots": 124400,
+    "pathCalls": 7,
+    "pathCells": 3723,
+    "sceneBuilds": 4,
+    "wallBuilds": 7,
+    "meadowMembers": 6584,
+    "meadowBuilds": 1,
+    "stage": {
+      "textures": 98,
+      "things": 548,
+      "sheets": 85,
+      "relief": 0
+    },
+    "canvases": 6734232,
+    "heap": 288181920
+  }
+}

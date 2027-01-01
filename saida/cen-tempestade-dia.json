@@ -1,0 +1,59 @@
+{
+  "projeto": "Projects/island-demo/backups/sonda-cen-tempestade-dia.freedom.json",
+  "hora": 13.0,
+  "ceu": "storm",
+  "relevo": "on",
+  "quadros": null,
+  "tela": {
+    "viewport": [
+      1920,
+      1080
+    ],
+    "dpr": 1
+  },
+  "gpu": false,
+  "segundosDeBoot": 11.86,
+  "erros": [],
+  "contadores": {
+    "draws": 89,
+    "repaints": 117,
+    "signatureChars": 1632,
+    "charactersListed": 117,
+    "worldListings": 55,
+    "worldItems": 26895,
+    "worldItemsMade": 4920,
+    "marksListed": 0,
+    "spritesTouched": 3390,
+    "propsScanned": 124085,
+    "groundPainted": 57,
+    "groundWaterPainted": 536,
+    "groundKept": 57,
+    "groundBytes": 159912870,
+    "groundPeakBytes": 159912870,
+    "groundLod": 0,
+    "groundBytesLod0": 122706168,
+    "groundBytesLod1": 0,
+    "groundBytesLod2": 23680624,
+    "groundBytesLod3": 0,
+    "groundAuxBytes": 13526078,
+    "groundEvicted": 0,
+    "groundFar": 0,
+    "simCopies": 297,
+    "treesScanned": 36387,
+    "fruitSlots": 145548,
+    "pathCalls": 6,
+    "pathCells": 72,
+    "sceneBuilds": 5,
+    "wallBuilds": 9,
+    "meadowMembers": 6584,
+    "meadowBuilds": 1,
+    "stage": {
+      "textures": 92,
+      "things": 548,
+      "sheets": 81,
+      "relief": 0
+    },
+    "canvases": 7252632,
+    "heap": 185795474
+  }
+}

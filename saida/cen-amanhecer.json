@@ -1,0 +1,59 @@
+{
+  "projeto": "Projects/island-demo/backups/sonda-cen-amanhecer.freedom.json",
+  "hora": 5.8,
+  "ceu": "clear",
+  "relevo": "on",
+  "quadros": null,
+  "tela": {
+    "viewport": [
+      1920,
+      1080
+    ],
+    "dpr": 1
+  },
+  "gpu": false,
+  "segundosDeBoot": 13.04,
+  "erros": [],
+  "contadores": {
+    "draws": 92,
+    "repaints": 114,
+    "signatureChars": 1606,
+    "charactersListed": 115,
+    "worldListings": 60,
+    "worldItems": 29264,
+    "worldItemsMade": 4814,
+    "marksListed": 0,
+    "spritesTouched": 4133,
+    "propsScanned": 114877,
+    "groundPainted": 54,
+    "groundWaterPainted": 547,
+    "groundKept": 54,
+    "groundBytes": 162261870,
+    "groundPeakBytes": 162261870,
+    "groundLod": 0,
+    "groundBytesLod0": 127424760,
+    "groundBytesLod1": 0,
+    "groundBytesLod2": 21311032,
+    "groundBytesLod3": 0,
+    "groundAuxBytes": 13526078,
+    "groundEvicted": 0,
+    "groundFar": 0,
+    "simCopies": 267,
+    "treesScanned": 33899,
+    "fruitSlots": 135596,
+    "pathCalls": 7,
+    "pathCells": 57,
+    "sceneBuilds": 4,
+    "wallBuilds": 7,
+    "meadowMembers": 6584,
+    "meadowBuilds": 1,
+    "stage": {
+      "textures": 104,
+      "things": 546,
+      "sheets": 87,
+      "relief": 2
+    },
+    "canvases": 6734232,
+    "heap": 254831833
+  }
+}

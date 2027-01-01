@@ -1,0 +1,59 @@
+{
+  "projeto": "Projects/island-demo/backups/sonda-cen-chuva-noite.freedom.json",
+  "hora": 23.0,
+  "ceu": "rain",
+  "relevo": "on",
+  "quadros": null,
+  "tela": {
+    "viewport": [
+      1920,
+      1080
+    ],
+    "dpr": 1
+  },
+  "gpu": false,
+  "segundosDeBoot": 14.8,
+  "erros": [],
+  "contadores": {
+    "draws": 97,
+    "repaints": 118,
+    "signatureChars": 1651,
+    "charactersListed": 118,
+    "worldListings": 72,
+    "worldItems": 32928,
+    "worldItemsMade": 4916,
+    "marksListed": 0,
+    "spritesTouched": 3298,
+    "propsScanned": 102290,
+    "groundPainted": 46,
+    "groundWaterPainted": 564,
+    "groundKept": 46,
+    "groundBytes": 166967462,
+    "groundPeakBytes": 166967462,
+    "groundLod": 0,
+    "groundBytesLod0": 136861944,
+    "groundBytesLod1": 0,
+    "groundBytesLod2": 16579440,
+    "groundBytesLod3": 0,
+    "groundAuxBytes": 13526078,
+    "groundEvicted": 0,
+    "groundFar": 0,
+    "simCopies": 313,
+    "treesScanned": 33899,
+    "fruitSlots": 135596,
+    "pathCalls": 7,
+    "pathCells": 3189,
+    "sceneBuilds": 4,
+    "wallBuilds": 7,
+    "meadowMembers": 6584,
+    "meadowBuilds": 1,
+    "stage": {
+      "textures": 79,
+      "things": 370,
+      "sheets": 60,
+      "relief": 2
+    },
+    "canvases": 9502488,
+    "heap": 196145203
+  }
+}

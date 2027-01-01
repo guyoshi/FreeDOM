@@ -1,0 +1,59 @@
+{
+  "projeto": "Projects/island-demo/backups/sonda-copa-plana.freedom.json",
+  "hora": 23.0,
+  "ceu": "clear",
+  "relevo": "on",
+  "quadros": null,
+  "tela": {
+    "viewport": [
+      1920,
+      1080
+    ],
+    "dpr": 1
+  },
+  "gpu": true,
+  "segundosDeBoot": 20.95,
+  "erros": [],
+  "contadores": {
+    "draws": 231,
+    "repaints": 218,
+    "signatureChars": 3406,
+    "charactersListed": 242,
+    "worldListings": 154,
+    "worldItems": 75306,
+    "worldItemsMade": 5112,
+    "marksListed": 0,
+    "spritesTouched": 5945,
+    "propsScanned": 205294,
+    "groundPainted": 73,
+    "groundWaterPainted": 729,
+    "groundKept": 73,
+    "groundBytes": 159043318,
+    "groundPeakBytes": 159043318,
+    "groundLod": 0,
+    "groundBytesLod0": 113268984,
+    "groundBytesLod1": 0,
+    "groundBytesLod2": 32248256,
+    "groundBytesLod3": 0,
+    "groundAuxBytes": 13526078,
+    "groundEvicted": 0,
+    "groundFar": 0,
+    "simCopies": 474,
+    "treesScanned": 52870,
+    "fruitSlots": 211480,
+    "pathCalls": 7,
+    "pathCells": 3189,
+    "sceneBuilds": 4,
+    "wallBuilds": 7,
+    "meadowMembers": 6584,
+    "meadowBuilds": 1,
+    "stage": {
+      "textures": 79,
+      "things": 490,
+      "sheets": 60,
+      "relief": 4
+    },
+    "canvases": 6734232,
+    "heap": 323426873
+  }
+}

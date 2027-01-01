@@ -1,0 +1,6 @@
+jogador lina Tavares 91 150
+celula -6,-3: Pausar o tempo (Espaço) · Tempo normal — clique para tempo rápido (1, 2, 3) · Parar de escolher tarefas · 1 · Ir até aqui · Parar de escolher tarefas · 1 Moradores · Inventário · Mapa · Jornada da Ilha · Coleções · Construir · Loja · Jornada da Ilha
+depois de Ir ate aqui :: Pausar o tempo (Espaço) · Tempo normal — clique para tempo rápido (1, 2, 3) · Ir até Tavares · Cancelar: Ir até lá · Renomear · Assistir sem o cartão · Ir até lá · Conversar (importante) · Ficha · Mochila · Tarefas · 1 Moradores · Inventário · Mapa · Jornada da Ilha · Coleções · Construir · Loja · Jornada da Ilha
+modo fechado :: Pausar o tempo (Espaço) · Tempo normal — clique para tempo rápido (1, 2, 3) · Ir até Tavares · Cancelar: Ir até lá · Renomear · Assistir sem o cartão · Ir até lá · Conversar (importante) · Ficha · Mochila · Tarefas · 1 Moradores · Inventário · Mapa · Jornada da Ilha · Coleções · Construir · Loja · Jornada da Ilha
+moradores abertos :: Pausar o tempo (Espaço) · Tempo normal — clique para tempo rápido (1, 2, 3) · 1 Moradores · Inventário · Mapa · Jornada da Ilha · Coleções · Construir · Loja · Jornada da Ilha · Fechar · Todos · Trabalhando · Livres · Liberar todos · Todos continuam as tarefas · Liberar Tavares · Ver no mapa · Dar ordem
+janelas: [{"text":"0 0 1 de Janeiro · 08:00 ☀️ 1 Moradores Inventário Mapa Jorn"}]
