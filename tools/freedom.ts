@@ -18,7 +18,7 @@ import {call,probe,viteResponds,CallError} from './agent/client.ts';
 import {LIMITS,intInRange,numInRange,parseButton,parseEntityId,parseSections,parseViewport,parseWaitCondition,type Checked} from './agent/limits.ts';
 import {decodePng,encodePng,comparePng} from './agent/png.ts';
 import {validateWorkspace,inspectWorkspace} from '../packages/core/authoring.ts';
-import {parseTestScene,SCENE_OPS} from '../packages/core/test-scene.ts';
+import {parseTestScene,SCENE_OPS,evaluateChecks,checksText} from '../packages/core/test-scene.ts';
 import type {SceneBuildReport} from '../packages/core/test-scene.ts';
 import type {SceneWorkspaceFull} from './agent/scene-test.ts';
 
@@ -151,7 +151,7 @@ Cena de teste isolada (P140: montar, simular, fotografar e descartar sem tocar n
       Monta, abre no Agent (Chromium isolado, modo determinístico), dá os turnos e fotografa
       cada hora pedida, inspeciona, fecha e descarta a cena. Nada disso toca no save do jogador
       nem no projeto de origem. Com --no-render a cena roda sem navegador (a mesma lógica do
-      jogo no núcleo, sem foto) e as conferências do descritor (`checks`) respondem passou ou
+      jogo no núcleo, sem foto) e as conferências do descritor (checks) respondem passou ou
       falhou.
   scene list | scene discard <id|--scene cena.json>
       Cenas montadas agora e como apagar uma.
@@ -1300,16 +1300,47 @@ async function sceneRun(workspace:SceneWorkspaceFull,raw:Record<string,unknown>,
     return sceneRunOnce(st.writeScene(ROOT,workspace,patched),patched,abs,before,p);
   }
   const parts:string[]=[],data:unknown[]=[];
+  let failed=false;
   for(const hour of hours){
     const label=stops.find(s=>s.hour===hour)?.name??`hora-${String(hour).replace('.','_')}`;
     const patched={...at(hour),id:`${String(raw.id)}--${label.replace(/[^a-z0-9_-]+/gi,'-').toLowerCase()}`,stops:[{name:label,shot:true}]};
     const r=await sceneRunOnce(st.writeScene(ROOT,workspace,patched),patched,abs,before,p);
     parts.push(`— ${label} (hora ${hour}) —\n${r.text}`);
     data.push(r.data);
-    if(r.exit!==0)return {exit:r.exit,data:{ok:false,action:'scene.run',hour,results:data},text:parts.join('\n')};
+    /* Conferência que falha não interrompe as outras horas: a cena segue e o resultado sai no fim. */
+    if(r.exit===EXIT.SCENE_CHECK_FAILED)failed=true;
+    else if(r.exit!==0)return {exit:r.exit,data:{ok:false,action:'scene.run',hour,results:data},text:parts.join('\n')};
   }
-  return {exit:0,data:{ok:true,action:'scene.run',hours,results:data,sourceUntouched:st.shotHash(readFileSync(abs,'utf8'))===before},
+  return {exit:failed?EXIT.SCENE_CHECK_FAILED:0,
+    data:{ok:true,action:'scene.run',hours,checksPassed:!failed,results:data,sourceUntouched:st.shotHash(readFileSync(abs,'utf8'))===before},
     text:`Cena ${String(raw.id)} em ${hours.length} horas\n${parts.join('\n')}`};
+}
+
+/** Roda a cena sem tela: a mesma lógica do jogo (a classe Game do núcleo) fora do navegador, sem
+ *  foto, para conferir regra e caminho depressa. Não grava nada no disco (a cena é montada e
+ *  jogada fora na memória) e as conferências do descritor respondem passou/falhou — uma que
+ *  falhe sai com código 16. */
+async function sceneRunHeadless(workspace:SceneWorkspaceFull,raw:Record<string,unknown>,abs:string,before:string,p:Parsed){
+  const st=await import('./agent/scene-test.ts');
+  const hl=await import('../packages/core/scene-headless.ts');
+  const spec=parseTestScene(raw);
+  const steps=intOpt(p,'steps',0,LIMITS.stepTicks.max*20,spec.sim?.steps??0);
+  const seed=intOpt(p,'seed',LIMITS.seed.min,LIMITS.seed.max,spec.sim?.seed??1);
+  const built=st.planScene(workspace,raw);
+  const run=hl.runTestSceneHeadless(built.workspace as never,spec,{steps,seed});
+  const checks=evaluateChecks(spec.checks??[],hl.headlessFacts(run,spec));
+  const failed=checks.some(c=>c.ok===false);
+  const after=st.shotHash(readFileSync(abs,'utf8'));
+  const data={ok:true,action:'scene.run',mode:'sem-tela',sceneId:spec.id,seed,steps:run.steps,
+    report:built.report,day:run.day,hour:run.hour,weather:run.weather,people:run.people,state:run.state,
+    checks,checksPassed:checks.every(c=>c.ok===true),notes:run.notes,sourceUntouched:after===before};
+  const text=[sceneText(`Cena ${spec.id} rodou sem tela (semente ${seed}, ${run.steps} turno(s))`,built.report,before,after===before),
+    `  hora ${run.hour.toFixed(2)} · dia ${run.day} · clima ${run.weather??'?'}`,
+    ...run.people.map(x=>`  ${x.id}: (${x.x},${x.y})${x.doing?` — ${x.doing}`:''}`),
+    ...run.notes.map(n=>'  nota: '+n),
+    ...(checks.length?['  conferências:',...checksText(checks)]:[])
+  ].join('\n');
+  return {exit:failed?EXIT.SCENE_CHECK_FAILED:0,data,text};
 }
 
 /** Uma abertura da cena: monta, abre no Agent, avança turnos, inspeciona, fotografa, fecha e
@@ -1403,7 +1434,7 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
       now=reached;
     }
     if(budget>stepsUsed&&!(spec.stops??[]).some(s=>s.hour!==undefined))await advance(budget-stepsUsed);
-    const final=await step(['agent','inspect','--section','world,ui','--limit','12','--id',sessionId]);
+    const final=await step(['agent','inspect','--section','world,climate,view,ui','--limit','24','--id',sessionId]);
     inspect=(final.data as {inspection?:unknown}|undefined)?.inspection??null;
   }finally{
     await step(['agent','stop','--id',sessionId]);
@@ -1412,11 +1443,29 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
   const after=st.shotHash(readFileSync(abs,'utf8'));
   const stalled=stops.some(s=>s.hour!==null&&s.reachedHour!==null&&Math.abs((s.reachedHour-s.hour+24)%24)>0.05);
   const notes:string[]=stalled?['a hora não andou ao passo que a cena rodou: no modo de teste o relógio não anda sozinho — para outra hora, rode com --hour <hora> (a cena é montada já naquela hora)']:[];
+  /* As conferências leem o que a inspeção viu no fim (pessoas, hora, clima, tela) — sem inventar. */
+  const sec=(id:string)=>{
+    const list=(inspect as {sections?:{id:string;data?:unknown}[]}|null)?.sections??[];
+    return list.find(x=>x.id===id)?.data as Record<string,unknown>|undefined;
+  };
+  const world=sec('world'),climate=sec('climate'),view=sec('view');
+  const num=(v:unknown)=>typeof v==='number'?v:null;
+  const checks=evaluateChecks(spec.checks??[],{
+    start:Object.fromEntries((spec.people??[]).map(x=>[x.id,{x:x.x,y:x.y}])),
+    hour:num(world?.hour)??num(climate?.hour),
+    weather:typeof climate?.weather==='string'?climate.weather:null,
+    atTitle:typeof view?.titleScreen==='boolean'?view.titleScreen:null,
+    people:(world?.people as {id:string;x:number;y:number;doing?:string|null}[]|undefined)??[]
+  });
+  const failed=checks.some(c=>c.ok===false);
   const data={ok:true,action:'scene.run',project:built.report.id,sceneId:built.report.id,seed,built:built.rel,bytes:built.bytes,
-    report:built.report,steps:stepsUsed,stops,inspect,enteredFromTitle,dismissedPopup,saved:keep?built.dir:null,discarded,sourceUntouched:after===before,notes};
-  return {exit:0,data,text:sceneText(`Cena ${built.report.id} rodou com a semente ${seed}`,built.report,before,after===before)
+    report:built.report,steps:stepsUsed,stops,inspect,enteredFromTitle,dismissedPopup,saved:keep?built.dir:null,discarded,
+    sourceUntouched:after===before,checks,checksPassed:checks.every(c=>c.ok===true),notes};
+  return {exit:failed?EXIT.SCENE_CHECK_FAILED:0,
+    data,text:sceneText(`Cena ${built.report.id} rodou com a semente ${seed}`,built.report,before,after===before)
     +`\nTurnos: ${stepsUsed}${enteredFromTitle?' · entrou pelo botão de novo jogo da tela de título':''}${dismissedPopup?' · fechou o aviso que cobria a cena':''}`
     +stops.map(s=>`\n  ${s.name}: hora ${s.reachedHour===null?'?':s.reachedHour.toFixed(2)}${s.hour!==null?` (alvo ${s.hour})`:''}${s.shot?` · foto ${s.shot}`:''}`).join('')
+    +(checks.length?`\n  conferências:\n${checksText(checks).join('\n')}`:'')
     +notes.map(n=>'\n  nota: '+n).join('')
     +(keep?`\nCena guardada em ${built.dir} (apague com: freedom scene discard ${built.report.id})`:'\nCena descartada.')};
 }

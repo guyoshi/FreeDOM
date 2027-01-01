@@ -125,7 +125,9 @@ com leitura.
   o que está fazendo (`activityOf`).
 - `ui` — tela de título presente, botões com retângulo e `disabled` (inclui `[data-testid]`),
   a **classe** do botão (`cls`: a janela de construir tem dois "Construir" — o da barra e o do
-  projeto —, e é a classe que diz qual é qual; o clique continua por posição), diálogos abertos
+  projeto —, e é a classe que diz qual é qual; o clique continua por posição) e o papel de botão
+  (`role`, para o botão só de imagem, sem texto nem nome acessível: o rosto do morador na lista),
+  diálogos abertos
   (`dialog[open]`), janelas do jogo (`.gh`, ex.: Configurações, Pausa), recado
   do topo (`#message`), o aviso do topo que está na tela agora (`notice`, título e detalhe) e um
   trecho do texto da tela.
