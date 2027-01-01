@@ -3,4 +3,7 @@
 A fonte de verdade é `AGENTS.md` na raiz. Não duplique regras aqui.
 Antes de ler arquivos grandes, use `node tools/freedom.ts context <domínio> --json`,
 `code find|read|references|impact`, `query` e `edit --dry-run` conforme `docs/AI_WORKFLOW.md`.
+Vários dados de uma vez: `edit batch`/`edit progression batch --ops operacoes.json --dry-run`
+(tudo-ou-nada, um undo), não um por um. Estado de uma entidade: `agent inspect --entity <id>`.
+Medir o fluxo: `benchmark --project <arquivo> --repeat 5 --json` (só leitura/dry-run).
 Carregue só a skill `freedom-*` do domínio. Assine commits do Cline com `[Grok]`.
