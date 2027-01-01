@@ -419,6 +419,12 @@ Inspeção de sessão ganhou seções somente leitura: `residents`, `inventory`,
 `view`, `world`, `ui`, `runLog`, `progressionMetrics`, `teste`. Use `--section`, `--limit` e
 `--entity <id>` quando só uma entidade interessa; não peça tudo por hábito.
 
+**Multi-mapa (P138):** a seção `maps` lista **todos** os mapas do projeto — `id`, `active`, `state`
+(`active` na tela, `idle` andando por trás, `unvisited` nunca pisado), `tick` (último turno do
+simulado), `lastTick` (hora do relógio único em que ele andou pela última vez), `behind` (quantos
+turnos deve), `people`, `orders` (ordens ativas ou na fila), `objects`, `crops` e `animals`. É só
+leitura: pedir `maps` não constrói mapa nem move nada. Ver `docs/MULTIMAP.md`.
+
 `doctor` agora também confere TypeScript e sessões mortas, devolve `solution` acionável por falha e o
 navegador pode vir do Playwright, do PATH ou de Chrome/Chromium/Edge/Brave instalados, sem caminho fixo.
 `agent status` só limpa o registro de sessão com morte confirmada (conexão recusada), sem matar pid do arquivo. MCP continua opcional e posterior: a CLI é a autoridade.

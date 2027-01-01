@@ -4122,6 +4122,20 @@ export class Game{
       animals:this.farmAnimals().map(a=>({id:a.id,species:a.species,x:+a.x.toFixed(2),y:+a.y.toFixed(2),home:a.home})),
       climate:{day:this.day,hour:+this.hour.toFixed(2),weather:this.weather,cloudy:this.cloudy,season:this.seasonOf(this.day)??null,heatwave:this.heatwave,fullMoon:this.fullMoon,tide:this.tide,stormComing:this.stormComing},
       routines:people.map(p=>({id:p.id,activity:p.activity,night:this.nightOf(p.id)??null})),
+      /* P138: todos os mapas numa olhada — qual está na tela, quais andam por trás, quanto cada um
+         deve ao relógio e o que tem em cada um. Só leitura: não constrói mapa nem sorteia nada. */
+      maps:this.allMaps().map(m=>{
+        const s=this.sims.get(m.id),mark=this.lastTicks.get(m.id),step=this.tickHours;
+        return {id:m.id,active:m.id===this.mapId,
+          state:m.id===this.mapId?'active':s?'idle':'unvisited',
+          tick:s?s.tickNow:null,lastTick:mark===undefined?null:+mark.toFixed(2),
+          behind:m.id===this.mapId||mark===undefined||!(step>0)?0:Math.max(0,Math.round((this.absHour-mark)/step)),
+          people:s?Object.keys(s.agentsView).length:0,
+          orders:s?s.ordersView.filter(o=>o.status==='active'||o.status==='queued').length:0,
+          objects:(m.objects??[]).length,
+          crops:this.planted.filter(p=>p.mapId===m.id).length,
+          animals:this.farm.filter(a=>a.mapId===m.id).length};
+      }),
     };
   }
   /** Organic first steps: one optional suggestion, learnt by doing, in any order. */

@@ -156,6 +156,28 @@ test('P138 fase 3: trabalho rende no mapa inativo, e não inventa nada quando fa
     'a ordem não fica presa: fecha por falta de material');
 });
 
+test('P138 fase 5: a inspeção mostra todos os mapas, com estado, turno e dívida — e olhar não constrói nada',()=>{
+  const g=new Game(project(),rules);
+  g.travelTo('vila');run(g,10);g.travelTo('praia');run(g,20);
+  const maps=g.inspectState().maps;
+  assert.deepEqual(maps.map(m=>m.id),['praia','vila'],'todos os mapas, na ordem do projeto');
+  const [praia,vila]=maps;
+  assert.equal(praia.state,'active','o mapa na tela é o ativo');
+  assert.equal(vila.state,'idle','o outro está vivo, sem ninguém');
+  assert.ok(vila.tick!>0,'o mapa inativo mostra em que turno está');
+  assert.ok(vila.behind<=1,'com um mapa inativo só, nada fica devendo');
+  assert.equal(vila.objects,1,'a bancada da vila entra na contagem de objetos');
+  assert.equal(vila.people,1,'a Bia entra na contagem de gente');
+  assert.equal(praia.people,2,'o jogador e a Ana, na praia');
+  assert.equal(praia.behind,0,'quem está na tela não deve nada ao relógio');
+  /* Um mapa nunca pisado aparece como tal — e olhar para ele não o constrói. */
+  const novo=new Game(project(),rules);
+  const antes=novo.inspectState().maps.find(m=>m.id==='vila')!;
+  assert.equal(antes.state,'unvisited');
+  assert.equal(antes.tick,null);
+  assert.equal(novo.simOf('vila'),undefined,'olhar não constrói o mapa');
+});
+
 test('P138 fase 3: o custo por turno tem teto — mais mapas, mais trabalho, nunca sem limite',()=>{
   /** N mapas totais (o primeiro é o do jogador), um morador em cada, todos já pisados. */
   const many=(n:number)=>{

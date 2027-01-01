@@ -86,9 +86,13 @@ descreve sistema que ainda não exista.
    do `Game` (rendimento, coleta, conquistas).
 4. **Viagem com carga e passageiros.** Contrato genérico (não de conteúdo): transferir, retornar,
    interrupção, destino inválido, salvar no meio; nada de item duplicado. Teste de recuperação.
-5. **CLI/Agent e inspeção multi-mapa.** Seção nova com todos os mapas (id, estado, último turno,
-   contagens), filtro por mapa, `step`/`replay` com a mesma semente e diagnóstico por mapa; cena
-   com dois mapas rodando sem abrir os dois.
+5. ◐ **CLI/Agent e inspeção multi-mapa (em parte, 01/01/2027).** Feito: a seção `maps` da inspeção
+   (`inspectState().maps`, registrada no `sim-view`) lista todos os mapas com `id`, `active`,
+   `state` (`active`/`idle`/`unvisited`), `tick`, `lastTick`, `behind`, `people`, `orders`,
+   `objects`, `crops`, `animals` — só leitura, sem construir mapa nem sortear nada (prova em
+   `tests/multimap.test.ts`: olhar a vila não cria o simulado dela). Documentada em `docs/AGENT.md`.
+   **Falta:** a cena de teste com dois mapas (o descritor ainda monta um recorte), `step`/`replay`
+   por mapa e o diagnóstico por mapa no relatório do Agent.
 6. **Fechamento.** `npm test`, `npx tsc --noEmit`, teste de fronteira motor×jogo, testes do projeto
    da ilha; docs, `capabilities`, fichas P138/P140 no planejamento.
 

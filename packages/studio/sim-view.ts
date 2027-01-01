@@ -2882,6 +2882,7 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
     .register('crops',()=>inspectState().crops??[],'Plantações do mapa atual')
     .register('animals',()=>inspectState().animals??[],'Animais de fazenda do mapa atual')
     .register('climate',()=>inspectState().climate??null,'Dia, hora, clima, maré e lua')
+    .register('maps',()=>inspectState().maps??[],'Todos os mapas: qual está na tela, quem anda por trás, quanto deve ao relógio e o que tem em cada um')
     .register('routines',()=>inspectState().routines??[],'Atividade e sono de cada morador')
     .register('teste',()=>({deterministic:testMode,seeded:!!seededRandomSource,seed:pageParams.get('seed'),hash:testHash()}),
       'Modo de teste: semente e hash do estado');
