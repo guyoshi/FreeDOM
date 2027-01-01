@@ -3,7 +3,7 @@ import {mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
-import {buildIndex,contextOf,editBatch,editProject,findSymbols,loadProject,parseBatchOps,queryProject,readSymbol,references,sanitize,undoEdit} from '../tools/agent/knowledge.ts';
+import {buildIndex,contextOf,editBatch,editProgression,editProgressionBatch,editProject,findSymbols,loadProject,parseBatchOps,parseProgressionBatchOps,queryProject,readSymbol,references,sanitize,undoEdit,undoLastEdit} from '../tools/agent/knowledge.ts';
 import {run} from '../tools/freedom.ts';
 
 function fixture(){
@@ -84,5 +84,76 @@ test('edit batch: dry-run não grava, inválida não grava nenhuma, apply grava 
     assert.equal(read().project.scene.tileSize,32);
     assert.throws(()=>editProject(file,'skill','pesca',[['maxLevel',7]]),/coleção desconhecida: skill/,
       'skill não é dado de projeto (catálogo em código): recusa nomeando as coleções, não "não encontrado"');
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
+test('edit progression: preço/custo/marco granulares, dry-run padrão, só o perfil grava, undo e recusas',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'freedom-progression-'));
+  mkdirSync(join(root,'media'),{recursive:true});
+  const file=join(root,'demo.freedom.json'),profile=join(root,'media','progression.json');
+  const demo=JSON.parse(readFileSync(new URL('../examples/demo/demo.freedom.json',import.meta.url),'utf8'));
+  demo.project.economy={currencies:[{id:'moeda',name:'Moeda',icon:'m',initial:0}],
+    items:[{id:'tenda',name:'Tenda',icon:'t',price:10,category:'other'},{id:'corda',name:'Corda',icon:'c',price:5,category:'other'}],
+    buildings:[{id:'casa',name:'Casa',icon:'h',category:'casas',w:2,h:2,cost:[{item:'corda',count:1}],hours:2,builders:1,pack:'ilha',prop:'casa'}],
+    inventory:{slots:9,start:{}},warehouse:{slots:9,start:{}},
+    shop:{title:'Loja',currency:'moeda',offers:[{item:'tenda',name:'Tenda',price:10,count:1}]}};
+  writeFileSync(file,JSON.stringify(demo));
+  const authored={version:1,
+    milestones:{list:[{name:'Começo'},{name:'Segundo',day:5}],buildings:{casa:2},
+      origins:{'building:casa':{source:'milestone',milestone:2}}},
+    itemPrices:{tenda:10},offers:{tenda:{price:10,count:1}},
+    buildings:{casa:{hours:4,cost:[{item:'corda',count:2}]}},inventory:{corda:1}};
+  writeFileSync(profile,JSON.stringify(authored,null,2)+'\n');
+  const readProfile=()=>JSON.parse(readFileSync(profile,'utf8'));
+  const baseBefore=readFileSync(file,'utf8');
+  try{
+    const loaded=loadProject(file);
+    assert.equal(loaded.progressionFile,profile);
+    assert.ok(loaded.progressionHash,'hash do perfil exposto para concorrência');
+    // Dry-run: diff compacto, nada grava.
+    const dry=editProgression(file,'itemPrices',[['tenda',12]]);
+    assert.equal(dry.dryRun,true);assert.equal(dry.changes[0].path,'itemPrices.tenda');
+    assert.equal(dry.changes[0].before,10);assert.equal(dry.changes[0].after,12);
+    assert.equal(readProfile().itemPrices.tenda,10,'dry-run do perfil não grava');
+    // Apply: grava só o perfil; base intacta; query mostra valor efetivo e origem.
+    const applied=editProgression(file,'offers.tenda',[['price',15]],{apply:true});
+    assert.equal(applied.dryRun,false);assert.equal(readProfile().offers.tenda.price,15);
+    assert.equal(readFileSync(file,'utf8'),baseBefore,'apply do perfil não toca a base');
+    assert.equal((queryProject(loadProject(file),'offer','tenda').results[0].data as {price:number}).price,15);
+    assert.match(queryProject(loadProject(file),'offer','tenda').results[0].origin,/progression\.json#offers\.tenda/);
+    // Undo acha o perfil (edição mais recente) e restaura o texto original.
+    undoLastEdit(file);assert.equal(readProfile().offers.tenda.price,10);
+    // Custo/horas da construção e dia do marco, sem abrir o JSON inteiro.
+    editProgression(file,'buildings.casa',[['hours',6],['cost',[{item:'corda',count:3}]]],{apply:true});
+    assert.equal(readProfile().buildings.casa.hours,6);assert.equal(readProfile().buildings.casa.cost[0].count,3);
+    undoEdit(profile);
+    const marco=editProgression(file,'milestones.list.1',[['day',7]],{apply:true});
+    assert.equal(marco.changes[0].before,5);assert.equal(readProfile().milestones.list[1].day,7);
+    assert.deepEqual(readProfile().milestones.origins,authored.milestones.origins,'origem explícita de desbloqueio preservada');
+    undoEdit(profile);assert.equal(readProfile().milestones.list[1].day,5);
+    // Recusas nomeadas, sem gravar: hash, schema, id desconhecido, caminho proibido, null.
+    assert.throws(()=>editProgression(file,'itemPrices',[['tenda',1]],{apply:true,expectHash:'velho'}),/Perfil de progressão mudou/);
+    assert.throws(()=>editProgression(file,'itemPrices',[['tenda',-1]],{apply:true}),/inválido, nada gravado/);
+    assert.throws(()=>editProgression(file,'itemPrices',[['fantasma',1]],{apply:true}),/item desconhecido na base: fantasma/);
+    assert.throws(()=>editProgression(file,'buildings.fantasma',[['hours',1]],{apply:true}),/construção desconhecida na base: fantasma/);
+    assert.throws(()=>editProgression(file,'milestones',[['__proto__.x',1]]),/segmento proibido/);
+    assert.throws(()=>editProgression(file,'version',[['x',2]]),/segmento proibido|seção de progressão desconhecida/);
+    assert.throws(()=>editProgression(file,'offers.tenda',[['price',null]]),/null não apaga/);
+    assert.throws(()=>editProgression(file,'milestones.list.9',[['day',1]]),/índice fora da lista/);
+    assert.equal(readProfile().itemPrices.tenda,10,'recusa não grava nada');
+    // Lote só de progressão: uma inválida não grava nenhuma; válido grava e um undo restaura.
+    const ops=parseProgressionBatchOps([{path:'itemPrices',set:{tenda:20}},{path:'buildings.casa',set:['hours=8']}]);
+    assert.throws(()=>editProgressionBatch(file,parseProgressionBatchOps([{path:'itemPrices',set:{tenda:20}},{path:'offers.fantasma',set:{price:1}}]),{apply:true}),
+      /operação 2 do lote de progressão.*oferta desconhecido na base: fantasma/);
+    assert.equal(readProfile().itemPrices.tenda,10,'lote de progressão com inválida não grava nenhuma');
+    assert.throws(()=>parseProgressionBatchOps([{kind:'item',id:'tenda',set:{price:1}}]),/lote misto/);
+    editProgressionBatch(file,ops,{apply:true});
+    assert.equal(readProfile().itemPrices.tenda,20);assert.equal(readProfile().buildings.casa.hours,8);
+    undoLastEdit(file);
+    assert.equal(readProfile().itemPrices.tenda,10,'um undo restaura o lote de progressão inteiro');
+    assert.equal(readProfile().buildings.casa.hours,4);
+    // CLI: mesmo caminho, dry-run padrão.
+    const cli=await run(['edit','progression','itemPrices','--project',file,'--set','tenda=33','--json']);
+    assert.equal(cli.exit,0);assert.equal((cli.data as {dryRun:boolean}).dryRun,true);
+    assert.equal(readProfile().itemPrices.tenda,10,'CLI dry-run não grava');
   }finally{rmSync(root,{recursive:true,force:true});}
 });
