@@ -267,12 +267,12 @@ async function condition(cond:string):Promise<boolean>{
 }
 
 /** Seções da inspeção do motor (view, world, ui, runLog) pelo registro somente leitura da página. */
-async function inspection(only?:string[],limit=0){
+async function inspection(only?:string[],limit=0,entity?:string){
   if(!page)return null;
-  return page.evaluate((arg:{only?:string[];limit:number})=>{
-    const f=(window as unknown as {freedomInspect?:(only?:string[],limit?:number)=>unknown}).freedomInspect;
-    return typeof f==='function'?f(arg.only,arg.limit):null;
-  },{only,limit});
+  return page.evaluate((arg:{only?:string[];limit:number;entity?:string})=>{
+    const f=(window as unknown as {freedomInspect?:(only?:string[],limit?:number,entity?:string)=>unknown}).freedomInspect;
+    return typeof f==='function'?f(arg.only,arg.limit,arg.entity):null;
+  },{only,limit,entity});
 }
 
 /** Fecha a gravação (fase 3): trace do navegador, vídeo WebM e manifest com a linha do tempo.
@@ -428,7 +428,7 @@ function serve(){
         if(!params.ok)throw usage(params.error);
         if(!page)return reply(res,503,{ok:false,error:{code:'NOT_READY',message:'A página ainda não abriu.'}});
         const info=await withTimeout(page.evaluate(INSPECT),20000,'inspecionar a página');
-        const see=await withTimeout(inspection(params.value.sections,params.value.limit),20000,'ler as seções da inspeção');
+        const see=await withTimeout(inspection(params.value.sections,params.value.limit,params.value.entity),20000,'ler as seções da inspeção');
         return reply(res,200,{ok:true,
           session:{id:session.id,project:session.projectRel,mode:session.mode,software:session.software,viewport:session.viewport},
           page:info,inspection:see,

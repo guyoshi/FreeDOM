@@ -2872,7 +2872,7 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
     .register('routines',()=>inspectState().routines??[],'Atividade e sono de cada morador')
     .register('teste',()=>({deterministic:testMode,seeded:!!seededRandomSource,seed:pageParams.get('seed'),hash:testHash()}),
       'Modo de teste: semente e hash do estado');
-  Object.assign(window,{freedomInspect:(only?:string[],limit=0)=>inspectors.answer(only,limit),
+  Object.assign(window,{freedomInspect:(only?:string[],limit=0,entity?:string)=>inspectors.answer(only,limit,entity),
     freedomScreenOf:(wx:number,wy:number)=>{
       /* `.world` é a caixa do mapa inteiro (mapBox): o ponto do mapa vira pixel dentro dela, e
          o centro da caixa só coincide com o centro da câmera quando o mapa cabe na tela. Com o

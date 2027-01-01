@@ -116,7 +116,7 @@ com leitura.
 | `agent wheel <dy> [--at x,y]` | Roda do mouse (zoom da câmera). |
 | `agent tap x,y` | Toque de tela (sessão com `--touch`; sem toque, vira clique e diz isso). |
 | `agent wait --for <condição> [--timeout ms]` | Espera **condição**: `ready`, `title`, `playing`, `dialog`, `no-dialog`, `text:<trecho>`, `sel:<css>`, `log>=N`. Nunca dorme um tempo fixo no lugar de esperar; estourou, sai com `TIMEOUT` (código 10) e diz quanto esperou. |
-| `agent inspect [--section view,world,ui,runLog] [--limit N]` | Além do que já lia, devolve as **seções** da inspeção. |
+| `agent inspect [--section view,world,ui,runLog] [--limit N] [--entity <id>]` | Além do que já lia, devolve as **seções** da inspeção; `--entity` filtra cada seção para só a entidade com aquele id/item/name (`--id` continua sendo a sessão). |
 
 ### Seções de `inspect` (somente leitura)
 
@@ -130,6 +130,11 @@ com leitura.
 - `runLog` — resumo e entradas do log da partida.
 
 `--limit N` corta listas compridas e põe a conta em `_cut` (`caminho → {shown, total}`).
+`--entity <id>` mantém só os objetos cujo `id`, `item` ou `name` casa (em qualquer profundidade;
+o objeto que casa volta inteiro, os ancestrais só com o caminho até ele), conta os itens de lista
+removidos em `_entity.cut` e devolve seção sem a entidade vazia com `_entity.found=false`, sem
+derrubar as outras; lista na raiz da seção vira `{_entity,items}`. O filtro atravessa CLI →
+`tools/agent/limits.ts` → daemon `GET /inspect?entity=` → `freedomInspect` → `InspectRegistry`.
 
 ### Como um jogo acrescenta a própria inspeção (sem tocar na engine)
 
@@ -337,23 +342,34 @@ node tools/freedom.ts query item machado --project Projects/<id>/<jogo>.freedom.
 node tools/freedom.ts query recipe --project <arquivo> --requires madeira --json
 node tools/freedom.ts edit item tenda --project <arquivo> --set price=700 --dry-run --json
 node tools/freedom.ts edit item tenda --project <arquivo> --set price=700 --apply --json
+node tools/freedom.ts edit batch --project <arquivo> --ops operacoes.json --dry-run --json
 node tools/freedom.ts edit undo --project <arquivo> --json
 node tools/freedom.ts test affected --json
 node tools/freedom.ts test fishing --json
 node tools/freedom.ts benchmark --json
 ```
 
-Coleções de `query/edit`: item, building, resident, recipe, milestone, animal, dialogue, skill, map, offer
-(plural também). Filtros: `--category`, `--milestone`, `--trait`, `--requires`, `--where campo=valor`,
+Coleções de `query/edit`: item, building, resident, recipe, milestone, animal, dialogue, map, offer
+(plural também). Habilidade (`skill`) não é coleção de projeto: o catálogo de habilidades mora em
+código (`packages/core/abilities.ts`), então `edit skill ...` recusa como coleção desconhecida
+nomeando as válidas, em vez do antigo "não encontrado" para um `settings.abilities` que o schema
+nem aceita. Filtros: `--category`, `--milestone`, `--trait`, `--requires`, `--where campo=valor`,
 `--limit`. A leitura interna pode abrir o JSON inteiro, mas a saída omite base64/binário, resume listas
 grandes (mapa) e corta com `_cut`. Se houver `progression.json` ao lado ou em `media/`, a consulta usa o
 valor efetivo e informa a origem; `edit` recusa gravar na base um campo que a progressão sobrescreve.
 Edição é dry-run por padrão, valida schema/referências, grava atômico com hash de concorrência e guarda
 undo da última edição fora do projeto. Formatação JSON é normalizada ao aplicar; confira o diff no dry-run.
+Lote multi-entidade: `edit batch --ops operacoes.json`, onde o arquivo é uma lista de
+`{"kind":"item","id":"tenda","set":{"price":700}}` (`collection` também vale; `set` aceita objeto,
+lista de `"campo=valor"` ou pares). Todas as operações caem sobre um clone e validam antes de gravar:
+coleção/id inexistente ou campo repetido na mesma entidade recusa o lote inteiro nomeando a operação,
+sem gravar nada. `--apply` grava uma vez só e guarda um undo que restaura o lote inteiro; o teto de
+operações por lote mora em `tools/agent/limits.ts` (`editBatchOps`) e passar dele é erro, não corte.
 
 Inspeção de sessão ganhou seções somente leitura: `residents`, `inventory`, `tasks`, `relationships`,
 `visitors`, `construction`, `economy`, `progression`, `crops`, `animals`, `climate`, `routines`, além de
-`view`, `world`, `ui`, `runLog`, `progressionMetrics`, `teste`. Use `--section` e `--limit`; não peça tudo por hábito.
+`view`, `world`, `ui`, `runLog`, `progressionMetrics`, `teste`. Use `--section`, `--limit` e
+`--entity <id>` quando só uma entidade interessa; não peça tudo por hábito.
 
 `doctor` agora também confere TypeScript e sessões mortas, devolve `solution` acionável por falha e o
 navegador pode vir do Playwright, do PATH ou de Chrome/Chromium/Edge/Brave instalados, sem caminho fixo.
