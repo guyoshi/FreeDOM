@@ -45,8 +45,12 @@ Diagnóstico e projeto
   project inspect <arquivo>      Resumo do projeto (mapa, pessoas, receitas, módulos).
 
 Contexto cirúrgico para IA (offline, saída limitada)
-  context <termo...> [--limit N] [--tokens N]
+  context <termo...> [--limit N] [--tokens N] [--fields path,responsibility]
       Arquivos, símbolos, testes, docs e relações do domínio, sem ler o repositório inteiro.
+      --fields projeta só os campos pedidos de cada arquivo (path, responsibility, symbols,
+      headings, tests, imports, importers, score, bytes, estimatedTokens), com o mesmo formato
+      e as mesmas recusas do query --fields; campo que não existe em nenhum arquivo mostrado
+      volta em unknownFields. Sem --fields a resposta é a inteira, como antes.
   code find|read|references|impact <símbolo> [--limit N]
   code outline <arquivo> | code index [--full]
       Símbolo/método, código só dele, referências sintáticas, impacto e índice incremental.
@@ -75,9 +79,12 @@ Contexto cirúrgico para IA (offline, saída limitada)
       Testes seletivos por domínio ou arquivos alterados; all só quando pedido.
   benchmark [--project <arquivo>] [--repeat N] [--out <pasta|arquivo.json>]
       Mede as tarefas de referência do fluxo de IA (contexto, busca/leitura de código,
-      validação, consulta e edições dry-run de entidade, lote e perfil de progressão),
-      repetindo cada uma N vezes (padrão 3) e devolvendo mediana de ms, bytes de saída
-      e tokens estimados por tarefa. Projeto e perfil nunca são gravados. Sem --out,
+      validação, consulta inteira e consulta enxuta por campos, e edições dry-run de
+      entidade, lote e perfil de progressão), repetindo cada uma N vezes (padrão 3) e
+      devolvendo mediana de ms, bytes de saída e tokens estimados por tarefa. outputBytes
+      é o JSON compacto (comparável com medições antigas); printedBytes é o que a CLI
+      escreve com --json recuado, que é o tamanho lido de verdade sem --compact.
+      Projeto e perfil nunca são gravados. Sem --out,
       nada é gravado; com --out <pasta>, salva benchmark-<data-hora>.json nessa pasta
       (doctor salva doctor-<data-hora>.json) e com --out <arquivo.json> salva nesse
       nome exato. Medição anterior nunca é sobrescrita: nome que já existe é recusado
@@ -170,6 +177,9 @@ Cena de teste isolada (P140: montar, simular, fotografar e descartar sem tocar n
 
 Opções gerais
   --json        saída em JSON (para máquinas), também nos erros
+  --compact     saída JSON sem recuo nem quebra de linha (implica --json): é o que uma IA
+                lê de verdade, 29% a 60% menor que a recuada. Sem --compact, a saída é a
+                mesma de antes, byte a byte.
   --help        esta ajuda (ou a do comando: freedom agent --help)
 Códigos de saída: 0 ok, 2 uso errado, 3 projeto, 4 sem Chromium, 5 sem sessão,
   6 a sessão não abriu, 7 ainda não existe (fase seguinte), 8 mais de uma sessão aberta,
@@ -180,7 +190,7 @@ Códigos de saída: 0 ok, 2 uso errado, 3 projeto, 4 sem Chromium, 5 sem sessão
 `;
 
 const FLAG_KEYS=['project','progression','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','entity','steps','seed','record','name','dir','tolerance','threshold','seconds','tokens','chars','category','milestone','trait','requires','set','where','fields','files','expect-hash','ops','repeat','scene','shots','hour','enter','arg','file'];
-const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch','deterministic','down','up','update','full','dry-run','apply','keep','no-render'];
+const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch','deterministic','down','up','update','full','dry-run','apply','keep','no-render','compact'];
 
 export type Parsed={words:string[];flags:Set<string>;values:Map<string,string>};
 /* Só estas acumulam de propósito ao repetir; as demais recusam repetição em vez de
@@ -972,10 +982,18 @@ async function contextCommand(words:string[],p:Parsed){
   const limit=limitOf(p);
   const tokens=p.values.get('tokens')
     ?intOpt(p,'tokens',LIMITS.tokens.min,LIMITS.tokens.max,0):0;
+  const fields=p.values.has('fields')?must(parseQueryFields(p.values.get('fields'))):undefined;
   const k=await knowledge(),index=await k.buildIndex(ROOT,{full:p.flags.has('full')});
-  let data=k.contextOf(index,query,limit);
+  let data=k.contextOf(index,query,limit,fields?{fields}:undefined);
   if(tokens>0){while(data.results.length>1&&k.estimateTokens(JSON.stringify(data).length)>tokens)data={...data,results:data.results.slice(0,-1)};}
-  return {exit:0,data:{ok:true,action:'context',...data},text:data.results.map(r=>`${r.path} (${r.estimatedTokens} tok est.) ${r.responsibility||''}`).join('\n')};
+  /* Linha humana: com --fields só volta o que foi pedido, então a linha usa o que houver. */
+  const linha=(r:Record<string,unknown>)=>{
+    if(typeof r.path!=='string')return JSON.stringify(r);
+    const tok=typeof r.estimatedTokens==='number'?r.estimatedTokens:'?';
+    const resp=typeof r.responsibility==='string'?r.responsibility:'';
+    return `${r.path} (${tok} tok est.) ${resp}`.trim();
+  };
+  return {exit:0,data:{ok:true,action:'context',...data},text:data.results.map(r=>linha(r as Record<string,unknown>)).join('\n')};
 }
 async function codeCommand(words:string[],p:Parsed){
   const chars=intOpt(p,'chars',LIMITS.chars.min,LIMITS.chars.max,12000);
@@ -1116,7 +1134,7 @@ function saveMeasurement(target:OutTarget,prefix:string,measuredAt:string,data:R
  *  delta por tarefa e nos totais, regressão (piora) destacada. Tarefa pulada ou
  *  só de um lado volta com o motivo, nunca com delta inventado; arquivo que não
  *  é medição de benchmark (ex.: doctor) é recusado nomeando arquivo e campo. */
-type BenchTask={ms:number;outputBytes:number;estimatedTokens:number}|{skipped:true;reason:string};
+type BenchTask={ms:number;outputBytes:number;estimatedTokens:number;printedBytes?:number;printedEstimatedTokens?:number}|{skipped:true;reason:string};
 type BenchFile={file:string;measuredAt:string;platform?:string;node?:string;repeat?:number;
   project?:string;tasks:Record<string,BenchTask>;totals:Record<string,number>};
 function readBenchmarkFile(arg:string):BenchFile{
@@ -1145,6 +1163,9 @@ function readBenchmarkFile(arg:string):BenchFile{
     for(const field of ['ms','outputBytes','estimatedTokens'])
       if(typeof t[field]!=='number'||!Number.isFinite(t[field] as number))
         throw new CliError('USAGE',`Medição com tarefa ${name} sem ${field} numérico (${file}): não dá para comparar sem inventar número.`);
+    for(const field of ['printedBytes','printedEstimatedTokens'])
+      if(t[field]!==undefined&&(typeof t[field]!=='number'||!Number.isFinite(t[field] as number)))
+        throw new CliError('USAGE',`Medição com tarefa ${name} com ${field} que não é número (${file}).`);
   }
   const totals=d.totals as Record<string,unknown>;
   for(const field of ['outputBytes','estimatedTokens'])
@@ -1167,7 +1188,7 @@ function benchmarkCompare(words:string[],p:Parsed){
   for(const key of p.values.keys())
     throw new CliError('USAGE',`--${key} não vale no benchmark compare (ele só lê duas medições salvas); tire a opção.`);
   for(const flag of p.flags)
-    if(flag!=='json')
+    if(flag!=='json'&&flag!=='compact')
       throw new CliError('USAGE',`--${flag} não vale no benchmark compare (ele só lê duas medições salvas); tire a opção.`);
   const before=readBenchmarkFile(words[1]),after=readBenchmarkFile(words[2]);
   const names=[...Object.keys(before.tasks),...Object.keys(after.tasks).filter(n=>!(n in before.tasks))];
@@ -1186,20 +1207,34 @@ function benchmarkCompare(words:string[],p:Parsed){
     const bm=b as Extract<BenchTask,{ms:number}>,am=a as Extract<BenchTask,{ms:number}>;
     const ms=metricDelta(bm.ms,am.ms),outputBytes=metricDelta(bm.outputBytes,am.outputBytes),
       estimatedTokens=metricDelta(bm.estimatedTokens,am.estimatedTokens);
-    const regression=ms.regression||outputBytes.regression||estimatedTokens.regression;
-    tasks[name]={status:'compared',ms,outputBytes,estimatedTokens,regression};
+    /* Tamanho impresso (com recuo) só entra na comparação quando as duas medições o têm:
+       medição antiga não vira número inventado. */
+    const printedBytes=bm.printedBytes!==undefined&&am.printedBytes!==undefined
+      ?metricDelta(bm.printedBytes,am.printedBytes):undefined;
+    const printedEstimatedTokens=bm.printedEstimatedTokens!==undefined&&am.printedEstimatedTokens!==undefined
+      ?metricDelta(bm.printedEstimatedTokens,am.printedEstimatedTokens):undefined;
+    const regression=ms.regression||outputBytes.regression||estimatedTokens.regression
+      ||!!printedBytes?.regression||!!printedEstimatedTokens?.regression;
+    tasks[name]={status:'compared',ms,outputBytes,estimatedTokens,regression,
+      ...(printedBytes?{printedBytes}:{}),...(printedEstimatedTokens?{printedEstimatedTokens}:{})};
     compared++;
     if(regression){regressions.push(name);worsened++;}
-    else if(ms.delta<0||outputBytes.delta<0||estimatedTokens.delta<0)improved++;
+    else if(ms.delta<0||outputBytes.delta<0||estimatedTokens.delta<0||(printedBytes?.delta??0)<0)improved++;
     else unchanged++;
   }
   const totalOf=(field:string)=>before.totals[field]!==undefined&&after.totals[field]!==undefined
     ?metricDelta(before.totals[field],after.totals[field]):undefined;
   const totals={outputBytes:totalOf('outputBytes'),estimatedTokens:totalOf('estimatedTokens'),
+    printedBytes:totalOf('printedBytes'),printedEstimatedTokens:totalOf('printedEstimatedTokens'),
     referenceDumpBytes:totalOf('referenceDumpBytes'),
     measuredTasks:totalOf('measuredTasks'),skippedTasks:totalOf('skippedTasks')};
-  const totalsRegression=!!(totals.outputBytes?.regression||totals.estimatedTokens?.regression);
+  const totalsRegression=!!(totals.outputBytes?.regression||totals.estimatedTokens?.regression
+    ||totals.printedBytes?.regression||totals.printedEstimatedTokens?.regression);
   const warnings:string[]=[];
+  const soAntes=names.filter(n=>(tasks[n] as {status?:string}).status==='onlyBefore');
+  const soDepois=names.filter(n=>(tasks[n] as {status?:string}).status==='onlyAfter');
+  if(soAntes.length||soDepois.length)
+    warnings.push(`Lista de tarefas diferente (${soAntes.length?`só antes: ${soAntes.join(', ')}`:''}${soAntes.length&&soDepois.length?'; ':''}${soDepois.length?`só depois: ${soDepois.join(', ')}`:''}): os totais somam tarefas diferentes, compare tarefa a tarefa em vez do total.`);
   if(before.platform!==after.platform)
     warnings.push(`Plataformas diferentes (${before.platform??'?'} → ${after.platform??'?'}): ms de máquinas diferentes não se subtrai como ganho nem como perda.`);
   if(before.repeat!==after.repeat)
@@ -1219,13 +1254,16 @@ function benchmarkCompare(words:string[],p:Parsed){
   const lines=[`Benchmark ${before.measuredAt} → ${after.measuredAt}`,
     ...names.map(name=>{
       const t=tasks[name] as {status:string;ms?:ReturnType<typeof metricDelta>;outputBytes?:ReturnType<typeof metricDelta>;
-        estimatedTokens?:ReturnType<typeof metricDelta>;regression?:boolean;skippedIn?:string;reason?:string};
+        estimatedTokens?:ReturnType<typeof metricDelta>;printedBytes?:ReturnType<typeof metricDelta>;
+        regression?:boolean;skippedIn?:string;reason?:string};
       if(t.status==='compared')
-        return `${t.regression?'REGRESSÃO ':''}${name}: ms ${fmt(t.ms!)} · bytes ${fmt(t.outputBytes!)} · tokens est. ${fmt(t.estimatedTokens!)}`;
+        return `${t.regression?'REGRESSÃO ':''}${name}: ms ${fmt(t.ms!)} · bytes ${fmt(t.outputBytes!)} · tokens est. ${fmt(t.estimatedTokens!)}`
+          +(t.printedBytes?` · impressos ${fmt(t.printedBytes)}`:'');
       if(t.status==='skipped')return `${name}: pulada em ${t.skippedIn==='both'?'antes e depois':t.skippedIn==='before'?'antes':'depois'} (${t.reason}), sem delta`;
       return `${name}: só ${t.status==='onlyBefore'?'antes':'depois'}, sem delta`;
     }),
-    `${totalsRegression?'REGRESSÃO ':''}totais: bytes ${fmt(totals.outputBytes!)} · tokens est. ${fmt(totals.estimatedTokens!)}`,
+    `${totalsRegression?'REGRESSÃO ':''}totais: bytes ${fmt(totals.outputBytes!)} · tokens est. ${fmt(totals.estimatedTokens!)}`
+      +(totals.printedBytes?` · impressos ${fmt(totals.printedBytes)}`:''),
     ...warnings.map(w=>'aviso: '+w),data.note];
   return {exit:0,data,text:lines.join('\n')};
 }
@@ -1245,16 +1283,22 @@ async function benchmarkCommand(words:string[],p:Parsed){
   const k=await knowledge(),started=Date.now(),index=await k.buildIndex(ROOT,{full:p.flags.has('full')}),indexMs=Date.now()-started;
   const project=p.values.get('project')||'examples/demo/demo.freedom.json',file=resolve(process.cwd(),project);
   const loaded=k.loadProject(file);
-  type Task={ms:number;outputBytes:number;estimatedTokens:number}|{skipped:true;reason:string};
+  type Task={ms:number;outputBytes:number;printedBytes:number;estimatedTokens:number;printedEstimatedTokens:number}|{skipped:true;reason:string};
+  /* outputBytes é o JSON compacto (comparável com as medições anteriores); printedBytes é o
+     que a CLI escreve hoje com --json: recuado em 2 espaços, mais a quebra de linha final —
+     é o tamanho que uma IA lê de verdade quando não pede --compact. */
   const timed=(fn:()=>unknown):Task=>{
-    const runs:number[]=[];let bytes=0;
-    for(let i=0;i<repeat;i++){const t=performance.now(),value=fn();runs.push(performance.now()-t);bytes=JSON.stringify(value).length;}
+    const runs:number[]=[];let bytes=0,printed=0;
+    for(let i=0;i<repeat;i++){const t=performance.now(),value=fn();runs.push(performance.now()-t);
+      bytes=JSON.stringify(value).length;printed=JSON.stringify(value,null,2).length+1;}
     runs.sort((a,b)=>a-b);
-    return {ms:Math.round(runs[Math.floor(runs.length/2)]*10)/10,outputBytes:bytes,estimatedTokens:k.estimateTokens(bytes)};
+    return {ms:Math.round(runs[Math.floor(runs.length/2)]*10)/10,outputBytes:bytes,printedBytes:printed,
+      estimatedTokens:k.estimateTokens(bytes),printedEstimatedTokens:k.estimateTokens(printed)};
   };
   const skipped=(reason:string):Task=>({skipped:true,reason});
   // Item editável na base: preço numérico e sem override do perfil (esse edita no perfil).
-  const items=k.collections(loaded.baseProject,loaded.raw).item
+  const allItems=k.collections(loaded.baseProject,loaded.raw).item;
+  const items=allItems
     .filter(i=>typeof i.price==='number'&&loaded.progression?.itemPrices?.[String(i.id)]===undefined);
   const profilePrice=Object.entries(loaded.progression?.itemPrices??{})[0];
   const pg=await import('../packages/core/prompt-game.ts');
@@ -1267,6 +1311,8 @@ async function benchmarkCommand(words:string[],p:Parsed){
     queryMap:timed(()=>k.queryProject(k.loadProject(file),'map',undefined,{},3)),
     queryItem:items.length?timed(()=>k.queryProject(k.loadProject(file),'item',String(items[0].id)))
       :skipped('projeto sem item com preço editável na base'),
+    queryFields:allItems.length?timed(()=>k.queryProject(k.loadProject(file),'item',undefined,{},LIMITS.listLimit.max,{fields:['price','category']}))
+      :skipped('projeto sem item para a consulta enxuta por campos'),
     editDryRun:items.length?timed(()=>k.editProject(file,'item',String(items[0].id),[['price',(items[0].price as number)+1]]))
       :skipped('projeto sem item com preço editável na base'),
     editBatchDryRun:items.length?timed(()=>k.editBatch(file,items.slice(0,3).map(i=>({kind:'item',id:String(i.id),assignments:[['price',(i.price as number)+1]] as [string,unknown][]}))))
@@ -1284,9 +1330,13 @@ async function benchmarkCommand(words:string[],p:Parsed){
     tasks,
     totals:{measuredTasks:measured.length,skippedTasks:Object.keys(tasks).length-measured.length,
       outputBytes:measured.reduce((s,t)=>s+t.outputBytes,0),estimatedTokens:measured.reduce((s,t)=>s+t.estimatedTokens,0),
+      printedBytes:measured.reduce((s,t)=>s+t.printedBytes,0),printedEstimatedTokens:measured.reduce((s,t)=>s+t.printedEstimatedTokens,0),
       referenceDumpBytes:projectBytes+progressionBytes},
     memory:{rss:process.memoryUsage().rss,heapUsed:process.memoryUsage().heapUsed},
-    note:'Tokens estimados por caracteres/4 da saída da ferramenta, não fatura de LLM; navegador/GPU não medidos neste comando. referenceDumpBytes é o tamanho de despejar projeto+perfil inteiros no contexto, teto que o fluxo evita, não economia medida.'};
+    note:'outputBytes/estimatedTokens são o JSON compacto da resposta (comparável com medições anteriores); '
+      +'printedBytes/printedEstimatedTokens são o que a CLI escreve com --json recuado, que é o tamanho lido de verdade quando não se pede --compact. '
+      +'Tokens são caracteres/4 da saída da ferramenta, não fatura de LLM; navegador/GPU não medidos neste comando. '
+      +'referenceDumpBytes é o tamanho de despejar projeto+perfil inteiros no contexto, teto que o fluxo evita, não economia medida.'};
   if(out)saveMeasurement(out,'benchmark',data.measuredAt,data);
   return {exit:0,data,text:compact(data)};
 }
@@ -1626,15 +1676,18 @@ async function projectCommand(words:string[],p:Parsed){
 /** Roda um comando do CLI e devolve código de saída, dados (JSON) e texto humano.
  *  Exportado para os testes chamarem direto, sem abrir processo. */
 export async function run(argv:string[]):Promise<{exit:number;data:unknown;text:string}>{
-  let json=false;
+  let json=false,compactOut=false;
   try{
     const p=parseArgs(argv);
-    json=p.flags.has('json');
+    /* `--compact` é a resposta JSON sem recuo nem quebra de linha (o que uma IA lê de
+       verdade): implica `--json`. Sem ele, a saída é byte a byte a de sempre. */
+    compactOut=p.flags.has('compact');
+    json=p.flags.has('json')||compactOut;
     const [cmd,...words]=p.words;
-    const done=(r:{exit:number;data:unknown;text:string})=>({...r,text:json?JSON.stringify(r.data,null,2):r.text});
+    const done=(r:{exit:number;data:unknown;text:string})=>({...r,text:json?JSON.stringify(r.data,null,compactOut?0:2):r.text});
     if(!cmd||cmd==='help'||p.flags.has('help'))
       return done({exit:0,
-        data:{ok:true,action:'help',version:CLI_VERSION,phases:{done:[0,1,2,3,4,5,6,7,8,9,10,12],optional:[11],pending:['medição no PC do criador (doctor/benchmark --out)','comparação de tokens/fatura com modelo real'],ready:['doctor','context','code','query','edit','edit batch','edit progression','test','benchmark','benchmark compare','project validate','project inspect','agent start','agent inspect','agent screenshot','agent stop'],later:['MCP opcional (fase 11)','cenários visuais do jogo no repositório do jogo']}},
+        data:{ok:true,action:'help',version:CLI_VERSION,phases:{done:[0,1,2,3,4,5,6,7,8,9,10,12],optional:[11],pending:['comparação de tokens/fatura com modelo real (conta do criador, tarefas de docs/AI_WORKFLOW.md)'],ready:['doctor','context','code','query','edit','edit batch','edit progression','test','benchmark','benchmark compare','project validate','project inspect','agent start','agent inspect','agent screenshot','agent stop'],later:['MCP opcional (fase 11)','cenários visuais do jogo no repositório do jogo']}},
         text:HELP.trim()});
     if(cmd==='doctor')return done(await doctorCommand(p));
     if(cmd==='context')return done(await contextCommand(words,p));
@@ -1672,7 +1725,7 @@ export async function run(argv:string[]):Promise<{exit:number;data:unknown;text:
   }catch(e){
     const err=e instanceof CliError?e:new CliError('INTERNAL',e instanceof Error?e.message:String(e));
     const data={ok:false,error:{code:err.code,message:err.message}};
-    return {exit:EXIT[err.code],data,text:json?JSON.stringify(data,null,2):`erro (${err.code}): ${err.message}`};
+    return {exit:EXIT[err.code],data,text:json?JSON.stringify(data,null,compactOut?0:2):`erro (${err.code}): ${err.message}`};
   }
 }
 

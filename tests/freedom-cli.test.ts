@@ -151,6 +151,60 @@ test('click pelo nome: nome exato primeiro e dois candidatos são ambiguidade, n
   assert.ok(help.includes('aria-label'),'a ajuda diz que botão só de ícone é achado pelo nome acessível');
 });
 
+test('--compact: a mesma resposta sem recuo, só quando pedido; sem a opção nada muda',async()=>{
+  const recuado=await run(['context','pesca','--limit','3','--json']);
+  const magro=await run(['context','pesca','--limit','3','--compact']);
+  assert.equal(recuado.exit,0);assert.equal(magro.exit,0);
+  const dados=JSON.parse(recuado.text) as Record<string,unknown>;
+  assert.equal(recuado.text,JSON.stringify(dados,null,2),'sem --compact a saída continua recuada byte a byte');
+  assert.ok(magro.text.startsWith('{')&&!magro.text.includes('\n'),'--compact é uma linha só, sem recuo');
+  /* builtAt/reparsed do índice mudam entre execuções: o conteúdo é comparado sem o índice. */
+  const semIndice=(t:string)=>{const d=JSON.parse(t) as Record<string,unknown>;return JSON.stringify({...d,index:undefined});};
+  assert.equal(semIndice(magro.text),semIndice(recuado.text),'--compact não muda o conteúdo, só o formato');
+  assert.ok(Buffer.byteLength(magro.text)<Buffer.byteLength(recuado.text),'--compact ocupa menos');
+  /* --compact implica --json (inclusive no help e no erro), e com valor é erro de uso. */
+  const help=await run(['--help','--compact']);
+  assert.equal(help.exit,0);assert.equal((JSON.parse(help.text) as {action:string}).action,'help');
+  const junto=await run(['context','pesca','--limit','1','--json','--compact']);
+  assert.ok(junto.text.startsWith('{')&&!junto.text.includes('\n'),'--json e --compact juntos dão a resposta magra');
+  const erro=await run(['project','validate','nao/existe.freedom.json','--compact']);
+  assert.equal(erro.exit,EXIT.PROJECT_NOT_FOUND);
+  assert.equal(erro.text,JSON.stringify(JSON.parse(erro.text)),'erro com --compact também é uma linha só');
+  assert.equal((await run(['context','pesca','--compact=sim'])).exit,EXIT.USAGE,'flag sem valor não aceita valor');
+  const texto=(await run(['--help'])).text;
+  assert.ok(texto.includes('--compact'),'a ajuda documenta --compact');
+});
+
+test('context --fields: projeta com o formato do query, nomeia o desconhecido e recusa nome proibido e teto',async()=>{
+  const r=await run(['context','pesca','--limit','3','--fields','path,responsibility','--compact']);
+  assert.equal(r.exit,0);
+  const data=JSON.parse(r.text) as {results:Record<string,unknown>[];unknownFields?:string[]};
+  assert.ok(data.results.length>0);
+  for(const row of data.results)for(const key of Object.keys(row))
+    assert.ok(['path','responsibility'].includes(key),`campo fora do pedido: ${key}`);
+  const desconhecido=await run(['context','pesca','--limit','3','--fields','path,naoExiste','--compact']);
+  assert.deepEqual((JSON.parse(desconhecido.text) as {unknownFields?:string[]}).unknownFields,['naoExiste']);
+  const proibido=await run(['context','pesca','--fields','constructor','--json']);
+  assert.equal(proibido.exit,EXIT.USAGE);
+  assert.match((JSON.parse(proibido.text) as {error:{message:string}}).error.message,/campo proibido/);
+  const malformado=await run(['context','pesca','--fields','path..x','--json']);
+  assert.equal(malformado.exit,EXIT.USAGE);
+  assert.match((JSON.parse(malformado.text) as {error:{message:string}}).error.message,/mal formado/);
+  const vinteUm='abcdefghijklmnopqrstu'.split('').join(',');
+  const teto=await run(['context','pesca','--fields',vinteUm,'--json']);
+  assert.equal(teto.exit,EXIT.USAGE);
+  assert.match((JSON.parse(teto.text) as {error:{message:string}}).error.message,/teto é 20/);
+  const texto=(await run(['--help'])).text;
+  assert.ok(texto.includes('--fields path,responsibility'),'a ajuda documenta a projeção do context');
+});
+
+test('a ajuda em dia: medir no PC já não é pendente, comparar tokens com modelo real continua',async()=>{
+  const j=await run(['help','--json']);
+  const data=JSON.parse(j.text) as {phases:{pending:string[]}};
+  assert.ok(!data.phases.pending.some(p=>/PC do criador/.test(p)),'a medição no PC do criador já foi feita');
+  assert.ok(data.phases.pending.some(p=>/tokens\/fatura/.test(p)),'a comparação de tokens/fatura é do criador e segue pendente');
+});
+
 test('arquivo de sessão: grava, lê, lista e some ao remover',()=>{
   const dir=isolated();
   const s:Session={version:1,id:'s-teste-abc123',projectRel:'examples/demo/demo.freedom.json',projectAbs:'/x/demo.freedom.json',

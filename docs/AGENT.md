@@ -338,6 +338,7 @@ temporários e binários. Ele não é fonte de verdade: código, schemas e teste
 
 ```bash
 node tools/freedom.ts context notificações --limit 8 --tokens 2500 --json
+node tools/freedom.ts context notificações --limit 12 --fields path,responsibility --compact
 node tools/freedom.ts code find taskSlotsOf --json
 node tools/freedom.ts code read Game.taskSlotsOf --json
 node tools/freedom.ts code references taskSlotsOf --json
@@ -361,6 +362,21 @@ node tools/freedom.ts test fishing --json
 node tools/freedom.ts benchmark --project <arquivo> --repeat 5 --out medicoes --json
 node tools/freedom.ts benchmark compare medicoes/benchmark-<antes>.json medicoes/benchmark-<depois>.json --json
 ```
+
+**Resposta magra (`--compact`).** A resposta JSON sai recuada em 2 espaços, o que a deixa 29% a 60%
+maior que o mesmo conteúdo sem recuo. `--compact` (implica `--json`, vale em qualquer comando,
+inclusive no help e no erro; com valor é erro de uso) escreve o JSON numa linha só — é o tamanho que
+uma IA lê de verdade. Sem `--compact`, a saída é byte a byte a mesma de antes. Medido no jogo real:
+contexto 17.757 → 12.646 bytes, consulta de 200 itens 136.152 → 81.939, consulta de 3 mapas
+27.530 → 11.124, inspeção da partida inteira 34.130 → 15.567, seção `progression` 16.068 → 7.063.
+
+**Contexto por campos (`context --fields`).** Os campos de uma linha do contexto — `path`, `score`,
+`bytes`, `estimatedTokens`, `responsibility`, `symbols`, `headings`, `tests`, `imports`, `importers` —
+projetados com o mesmo formato e as mesmas recusas do `query --fields` (caminho com ponto e índice
+valem: `symbols.0.qualified`; teto de 20 campos; `__proto__`/`constructor`/`prototype` recusados
+nomeando). Campo que não existe em nenhum arquivo mostrado volta em `unknownFields`, e o corte
+(`_cut`) é o mesmo com ou sem projeção. Medido no jogo real: 12.644 bytes do contexto inteiro →
+2.530 com `--fields path,responsibility` (5× menor) e 7.689 com `symbols`.
 
 Coleções de `query/edit`: item, building, resident, recipe, milestone, animal, dialogue, map, offer
 (plural também). Habilidade (`skill`) não é coleção de projeto: o catálogo de habilidades mora em
@@ -398,10 +414,15 @@ base+perfil é recusado nomeando o motivo, porque dois arquivos quebram o tudo-o
 perfil não muda save nem origem de desbloqueio: só valores autorais do perfil.
 
 `benchmark` mede as tarefas de referência do fluxo (contexto, busca/leitura de código,
-validação, consulta e edições dry-run de entidade, lote e perfil) repetindo cada uma
-`--repeat` vezes (padrão 3, teto em `limits.ts`) e devolvendo mediana de ms, bytes de
-saída e tokens estimados por tarefa, mais o tamanho de despejar projeto+perfil inteiros
-como teto de referência. Só leitura e dry-run no projeto/perfil. Sem `--out`, nada grava;
+validação, consulta inteira, consulta enxuta por campos e edições dry-run de entidade, lote e
+perfil) repetindo cada uma `--repeat` vezes (padrão 3, teto em `limits.ts`) e devolvendo mediana
+de ms, bytes de saída e tokens estimados por tarefa, mais o tamanho de despejar projeto+perfil
+inteiros como teto de referência. Cada tarefa traz dois tamanhos: `outputBytes` (JSON compacto,
+comparável com medições antigas) e `printedBytes` (o que a CLI escreve com `--json` recuado, mais
+a quebra de linha final — o tamanho lido de verdade quando não se pede `--compact`), com
+`estimatedTokens`/`printedEstimatedTokens` como caracteres/4; os totais somam os dois. A tarefa
+`queryFields` mede a lista de 200 itens só com preço e categoria (`--fields price,category`).
+Só leitura e dry-run no projeto/perfil. Sem `--out`, nada grava;
 com `--out <pasta>` salva `benchmark-<data-hora>.json` nessa pasta (o `doctor` salva
 `doctor-<data-hora>.json` do mesmo jeito) e com `--out <arquivo.json>` salva nesse nome
 exato, recusando antes de medir se ele já existir: medição anterior nunca é sobrescrita
@@ -411,8 +432,11 @@ salvas comparam-se com `benchmark compare <antes.json> <depois.json>`: só leitu
 delta/delta % por tarefa e nos totais (ms, bytes, tokens estimados), regressão
 destacada, tarefa pulada ou só de um lado com o motivo e sem delta inventado,
 percentual de base zero como `null` e aviso quando plataforma, `--repeat` ou projeto
-diferem; arquivo que não é medição de benchmark (ex.: doctor) é recusado nomeando o
-campo. Protocolo de comparação no PC e com modelo econômico: `docs/AI_WORKFLOW.md`.
+diferem; a lista de tarefas diferente (uma tarefa só de um lado, ex.: `queryFields` numa
+medição antiga) também gera aviso, porque o total somaria coisas diferentes, e o tamanho
+impresso (`printedBytes`) só entra na comparação quando as duas medições o têm — medição
+antiga não vira número inventado; arquivo que não é medição de benchmark (ex.: doctor) é
+recusado nomeando o campo. Protocolo de comparação no PC e com modelo econômico: `docs/AI_WORKFLOW.md`.
 
 Inspeção de sessão ganhou seções somente leitura: `residents`, `inventory`, `tasks`, `relationships`,
 `visitors`, `construction`, `economy`, `progression`, `crops`, `animals`, `climate`, `routines`, além de

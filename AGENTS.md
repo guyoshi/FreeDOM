@@ -49,7 +49,10 @@ Cada edição direta no PC do criador reinicia o jogo dele e ele não consegue c
 
 ## Roteamento mínimo (cirúrgico, 01/01/2027)
 1. Não leia o repositório inteiro. Rode `node tools/freedom.ts context <domínio> --json`
-   (pesca, construção, personagens, notificações, primeiros-passos…) e abra só os arquivos/símbolos retornados.
+   (pesca, construção, personagens, notificações, primeiros-passos…) e abra só os arquivos/símbolos
+   retornados. Para gastar menos contexto: `--compact` tira o recuo da resposta JSON (29% a 60%
+   menor — é o tamanho que a IA lê de verdade) e `context <domínio> --fields path,responsibility`
+   devolve só o essencial de cada arquivo, com a mesma recusa nomeada do `query --fields`.
 2. Para símbolo conhecido: `code find|read|references|impact <símbolo> --json`; para arquivo grande:
    `code outline <arquivo> --json`. Referências são sintáticas/textuais, não prova semântica.
 3. Para dado de projeto grande: `query <coleção> [id] --project <arquivo> --json` (lista enxuta com
@@ -69,9 +72,11 @@ Cada edição direta no PC do criador reinicia o jogo dele e ele não consegue c
    seção sem a entidade volta vazia avisada), em vez de despejar a seção inteira cortada por limite.
    Medir o fluxo: `benchmark --project <arquivo> --repeat 5 --out medicoes --json` (só leitura e
    dry-run no projeto/perfil; `--out <pasta>` salva `benchmark-<data-hora>.json` sem sobrescrever
-   medição anterior, `--out <arquivo.json>` ocupado é recusado; token estimado da ferramenta não
-   é fatura de modelo). Comparar duas medições salvas: `benchmark compare <antes.json> <depois.json> --json`
-   (só leitura, delta por tarefa/totais com regressão destacada, sem abrir os dois JSONs).
+   medição anterior, `--out <arquivo.json>` ocupado é recusado; `outputBytes` é o JSON compacto e
+   `printedBytes` é o que a CLI escreve com `--json` recuado — o tamanho lido de verdade sem
+   `--compact`; token estimado da ferramenta não é fatura de modelo). Comparar duas medições salvas:
+   `benchmark compare <antes.json> <depois.json> --json` (só leitura, delta por tarefa/totais com
+   regressão destacada, sem abrir os dois JSONs; avisa quando os dois lados não têm as mesmas tarefas).
 7. Valide com `node tools/freedom.ts test affected --json` em edição pequena; suíte completa e build
    nos pontos de integração. Atualize só a fonte de verdade e declare o estado real.
 Detalhe e medições: `docs/AI_WORKFLOW.md` e `docs/AGENT.md`.

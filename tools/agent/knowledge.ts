@@ -114,7 +114,8 @@ export async function buildIndex(root:string,options:{full?:boolean;cacheFile?:s
 const SYNONYMS:Record<string,string[]>={pesca:['fishing','fish','peixe'],construcao:['construction','building','build','obra'],personagens:['resident','character','morador','npc'],notificacoes:['notification','notify','toast','discovery'],primeiros:['first','steps','passos'],passos:['first','steps'],inventario:['inventory','storage','bag','mochila'],relacionamentos:['friendship','relationship','social'],visitantes:['visitor','visit'],salvar:['save','autosave'],desempenho:['perf','performance','benchmark'],interface:['ui','hud','screen'],dialogo:['dialogue','talk'],dialogos:['dialogue','talk'],economia:['economy','shop','market','storage'],clima:['weather','storm','rain'],mapa:['map','scene','world'],habilidades:['abilities','skill'],colecao:['collection'],marcos:['milestone','jornada','progression']};
 function terms(query:string){const base=plain(query).split(/[^a-z0-9_$]+/).filter(Boolean);return [...new Set(base.flatMap(t=>[t,...(SYNONYMS[t]||[])]))];}
 function scoreText(hay:string,ts:string[]){const h=plain(hay);return ts.reduce((n,t)=>n+(h===t?12:h.includes(t)?(t.length>3?4:2):0),0);}
-export function contextOf(index:RepoIndex,query:string,limit=20){
+export type ContextOptions={fields?:string[]};
+export function contextOf(index:RepoIndex,query:string,limit=20,options:ContextOptions={}){
   const ts=terms(query);if(!ts.length)throw Error('Informe um termo de contexto.');
   const ranked=index.files.map(f=>{
     let score=scoreText(f.path,ts)*3+scoreText(f.responsibility||'',ts)*2;
@@ -125,12 +126,20 @@ export function contextOf(index:RepoIndex,query:string,limit=20){
   }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||a.f.path.localeCompare(b.f.path));
   const chosen=ranked.slice(0,Math.max(1,Math.min(100,limit)));
   const importers=(path:string)=>index.files.filter(f=>f.imports.some(i=>resolveImport(f.path,i.from)===path)).map(f=>f.path).slice(0,12);
-  return {query,terms:ts,index:{files:index.files.length,reparsed:index.reparsed,reused:index.reused,removed:index.removed,builtAt:index.builtAt},
-    results:chosen.map(({f,score})=>({path:f.path,score:Math.round(score),bytes:f.bytes,estimatedTokens:estimateTokens(f.bytes),responsibility:f.responsibility,
-      symbols:f.symbols.filter(s=>scoreText(s.qualified+' '+(s.doc||''),ts)>0).slice(0,6).map(s=>({qualified:s.qualified,kind:s.kind,line:s.line,signature:s.signature})),
-      headings:f.headings.filter(h=>scoreText(h.text,ts)>0).slice(0,8),tests:f.tests.filter(t=>scoreText(t.name,ts)>0).slice(0,8),
-      imports:f.imports.map(i=>resolveImport(f.path,i.from)||i.from).slice(0,8),importers:importers(f.path)})),
-    _cut:{shown:chosen.length,total:ranked.length}};
+  const rows=chosen.map(({f,score})=>({path:f.path,score:Math.round(score),bytes:f.bytes,estimatedTokens:estimateTokens(f.bytes),responsibility:f.responsibility,
+    symbols:f.symbols.filter(s=>scoreText(s.qualified+' '+(s.doc||''),ts)>0).slice(0,6).map(s=>({qualified:s.qualified,kind:s.kind,line:s.line,signature:s.signature})),
+    headings:f.headings.filter(h=>scoreText(h.text,ts)>0).slice(0,8),tests:f.tests.filter(t=>scoreText(t.name,ts)>0).slice(0,8),
+    imports:f.imports.map(i=>resolveImport(f.path,i.from)||i.from).slice(0,8),importers:importers(f.path)}));
+  const indexInfo={files:index.files.length,reparsed:index.reparsed,reused:index.reused,removed:index.removed,builtAt:index.builtAt};
+  const cut={shown:chosen.length,total:ranked.length};
+  const fields=options.fields?.length?[...new Set(options.fields)]:[];
+  if(!fields.length)return {query,terms:ts,index:indexInfo,results:rows,_cut:cut};
+  /* Projeção igual à do `query --fields`: a chave que volta é o próprio caminho pedido
+     (ex.: `path`, `responsibility`, `symbols.0.qualified`) e campo que não existe em
+     nenhuma linha mostrada volta nomeado em `unknownFields`, em vez de lista calada. */
+  const unknownFields=rows.length?fields.filter(name=>!rows.some(r=>fieldAt(r,name)!==undefined)):[];
+  return {query,terms:ts,index:indexInfo,results:rows.map(r=>projectRow(r,fields)),_cut:cut,
+    ...(unknownFields.length?{unknownFields}:{})};
 }
 export function resolveImport(from:string,spec:string){
   if(!spec.startsWith('.'))return undefined;

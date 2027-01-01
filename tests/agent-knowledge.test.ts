@@ -30,6 +30,31 @@ test('índice incremental acha contexto, símbolo, método e referências sem te
     assert.ok(references(root,third,'castLine').references.some(r=>r.kind==='test'));
   }finally{rmSync(root,{recursive:true,force:true});}
 });
+test('context --fields projeta o pedido, nomeia campo desconhecido e sem a opção a linha volta inteira',async()=>{
+  const root=fixture();
+  try{
+    const index=await buildIndex(root);
+    const inteiro=contextOf(index,'pesca',5);
+    assert.ok(inteiro.results.length>0);
+    assert.ok(Object.keys(inteiro.results[0]).includes('symbols'),'sem --fields a linha vem inteira, como antes');
+    assert.equal((inteiro as {unknownFields?:string[]}).unknownFields,undefined,'sem projeção não há campo desconhecido');
+    const magro=contextOf(index,'pesca',5,{fields:['path','responsibility']});
+    for(const row of magro.results)for(const key of Object.keys(row))
+      assert.ok(['path','responsibility'].includes(key),`campo fora do pedido: ${key}`);
+    assert.equal(magro.results.length,inteiro.results.length,'a projeção não tira nem põe arquivo');
+    assert.deepEqual(magro._cut,inteiro._cut,'o corte é o mesmo com ou sem projeção');
+    const fundo=contextOf(index,'pesca',10,{fields:['path','symbols.0.qualified']});
+    assert.ok(fundo.results.some(r=>typeof (r as Record<string,unknown>)['symbols.0.qualified']==='string'),
+      'caminho com ponto e índice vale como no query --fields');
+    const desconhecido=contextOf(index,'pesca',5,{fields:['path','naoExiste']});
+    assert.deepEqual((desconhecido as {unknownFields?:string[]}).unknownFields,['naoExiste'],
+      'campo que não existe em nenhuma linha mostrada volta nomeado');
+    // A recusa é a mesma do query: nome proibido e teto, sem corte calado.
+    const recusa=await run(['context','pesca','--fields','__proto__','--json']);
+    assert.equal(recusa.exit,EXIT.USAGE);
+    assert.match((JSON.parse(recusa.text) as {error:{message:string}}).error.message,/campo proibido/);
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
 test('query omite base64 e listas grandes; edit dry-run/apply/undo valida e detecta concorrência',()=>{
   assert.match(String(sanitize('data:image/png;base64,'+'a'.repeat(100))),/omitido/);
   const root=mkdtempSync(join(tmpdir(),'freedom-edit-'));
@@ -154,17 +179,26 @@ test('benchmark mede as tarefas de referência em dry-run, pula sem dado com mot
   try{
     const bench=await run(['benchmark','--project',file,'--repeat','2','--json']);
     assert.equal(bench.exit,0);
-    const data=bench.data as {repeat:number;tasks:Record<string,{ms?:number;outputBytes?:number;estimatedTokens?:number;skipped?:boolean;reason?:string}>;
-      totals:{measuredTasks:number;skippedTasks:number;outputBytes:number;referenceDumpBytes:number}};
+    const data=bench.data as {repeat:number;tasks:Record<string,{ms?:number;outputBytes?:number;printedBytes?:number;estimatedTokens?:number;printedEstimatedTokens?:number;skipped?:boolean;reason?:string}>;
+      totals:{measuredTasks:number;skippedTasks:number;outputBytes:number;printedBytes:number;referenceDumpBytes:number}};
     assert.equal(data.repeat,2);
     // tenda tem override do perfil: a edição da base mede na corda, a do perfil na tenda.
-    for(const name of ['context','codeFind','codeRead','validateProject','queryMap','queryItem','editDryRun','editBatchDryRun','editProgressionDryRun','promptToPrototype','promptToPrototypeEn']){
+    for(const name of ['context','codeFind','codeRead','validateProject','queryMap','queryItem','queryFields','editDryRun','editBatchDryRun','editProgressionDryRun','promptToPrototype','promptToPrototypeEn']){
       assert.equal(typeof data.tasks[name].ms,'number',name);
       assert.ok((data.tasks[name].outputBytes??0)>0,name);
       assert.ok((data.tasks[name].estimatedTokens??0)>0,name);
+      assert.ok((data.tasks[name].printedBytes??0)>=(data.tasks[name].outputBytes??0),`${name}: o impresso nunca é menor que o compacto`);
     }
-    assert.equal(data.totals.measuredTasks,11);assert.equal(data.totals.skippedTasks,0);
+    assert.equal(data.totals.measuredTasks,12);assert.equal(data.totals.skippedTasks,0);
     assert.ok(data.totals.outputBytes>0&&data.totals.referenceDumpBytes>0);
+    // Medição honesta: a resposta que a CLI escreve com --json recuado é maior que o JSON
+    // compacto, e é o tamanho que uma IA lê de verdade quando não pede --compact.
+    const ctx=data.tasks.context;
+    assert.ok((ctx.printedBytes??0)>(ctx.outputBytes??0),'o recuo aparece no tamanho impresso');
+    assert.equal(ctx.printedEstimatedTokens,Math.ceil((ctx.printedBytes??0)/4),'tokens impressos são caracteres/4, como os outros');
+    assert.ok(data.totals.printedBytes>data.totals.outputBytes,'os totais também mostram os dois tamanhos');
+    // A consulta enxuta por campos mede a lista de 200 itens só com preço e categoria.
+    assert.ok((data.tasks.queryFields.outputBytes??0)>0);
     assert.equal(readFileSync(file,'utf8'),baseBefore,'benchmark não grava na base');
     assert.equal(readFileSync(profile,'utf8'),profileBefore,'benchmark não grava no perfil');
     // Sem perfil e sem itens (demo pura): tarefa pulada nomeia o motivo, não finge número.
@@ -215,14 +249,14 @@ test('benchmark compare: delta por tarefa e totais, regressão destacada, pulada
       project:{file:'/jogo/demo.freedom.json'},tasks,totals});
   const before=join(root,'antes.json'),after=join(root,'depois.json');
   writeFileSync(before,JSON.stringify(bench('2027-01-01T10:00:00.000Z','linux-x64',{
-    context:{ms:100,outputBytes:1000,estimatedTokens:250},
-    queryMap:{ms:10,outputBytes:0,estimatedTokens:0},
+    context:{ms:100,outputBytes:1000,estimatedTokens:250,printedBytes:1500,printedEstimatedTokens:375},
+    queryMap:{ms:10,outputBytes:0,estimatedTokens:0,printedBytes:0,printedEstimatedTokens:0},
     editDryRun:{skipped:true,reason:'projeto sem item com preço editável na base'},
     soAntes:{ms:5,outputBytes:50,estimatedTokens:13}},
     {measuredTasks:3,skippedTasks:1,outputBytes:1050,estimatedTokens:263,referenceDumpBytes:9000})));
   writeFileSync(after,JSON.stringify(bench('2027-01-02T10:00:00.000Z','win32-x64',{
-    context:{ms:80,outputBytes:1200,estimatedTokens:300},
-    queryMap:{ms:10,outputBytes:40,estimatedTokens:10},
+    context:{ms:80,outputBytes:1200,estimatedTokens:300,printedBytes:1800,printedEstimatedTokens:450},
+    queryMap:{ms:10,outputBytes:40,estimatedTokens:10,printedBytes:60,printedEstimatedTokens:15},
     editDryRun:{ms:7,outputBytes:200,estimatedTokens:50},
     soDepois:{ms:3,outputBytes:30,estimatedTokens:8}},
     {measuredTasks:4,skippedTasks:0,outputBytes:1470,estimatedTokens:368,referenceDumpBytes:9000})));
@@ -232,8 +266,8 @@ test('benchmark compare: delta por tarefa e totais, regressão destacada, pulada
     assert.equal(cmp.exit,0);
     const data=cmp.data as {action:string;tasks:Record<string,{status:string;regression?:boolean;skippedIn?:string;reason?:string;
       ms?:{before:number;after:number;delta:number;deltaPct:number|null;regression:boolean};
-      outputBytes?:{delta:number;deltaPct:number|null}}>;
-      totals:{outputBytes:{delta:number;deltaPct:number};referenceDumpBytes:{delta:number}};
+      outputBytes?:{delta:number;deltaPct:number|null};printedBytes?:{delta:number;deltaPct:number|null}}>;
+      totals:{outputBytes:{delta:number;deltaPct:number};referenceDumpBytes:{delta:number};printedBytes?:{delta:number}};
       summary:{compared:number;regressions:string[];totalsRegression:boolean};warnings:string[]};
     assert.equal(data.action,'benchmark.compare');
     assert.equal(data.tasks.context.ms?.delta,-20);assert.equal(data.tasks.context.ms?.deltaPct,-20);
@@ -247,6 +281,14 @@ test('benchmark compare: delta por tarefa e totais, regressão destacada, pulada
     assert.equal(data.summary.compared,2);assert.deepEqual(data.summary.regressions,['context','queryMap']);
     assert.equal(data.summary.totalsRegression,true);
     assert.ok(data.warnings.some(w=>/Plataformas diferentes/.test(w)),'avisa máquina diferente');
+    // O tamanho impresso (com recuo) entra quando os dois lados o têm; total que falta
+    // em uma das medições não vira número inventado.
+    assert.equal(data.tasks.context.printedBytes?.delta,300,'impresso também é comparado');
+    assert.equal(data.tasks.queryMap.printedBytes?.deltaPct,null,'base zero no impresso também é null');
+    assert.equal(data.totals.printedBytes,undefined,'totais sem o campo no arquivo não inventam delta');
+    // Lista de tarefas diferente: o total soma coisas diferentes e o aviso diz isso.
+    assert.ok(data.warnings.some(w=>/Lista de tarefas diferente/.test(w)&&/soAntes/.test(w)&&/soDepois/.test(w)),
+      'avisa quando uma tarefa só existe de um lado');
     const human=await run(['benchmark','compare',before,after]);
     assert.match(human.text,/REGRESSÃO context/);assert.match(human.text,/editDryRun: pulada em antes/);
     assert.equal(readFileSync(before,'utf8'),beforeText,'compare não grava nos arquivos comparados');

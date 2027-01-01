@@ -25,9 +25,9 @@ Para capacidade nova, buscar no catálogo interno e no índice Phaser; depois `n
 
 | Fase | Estado | Evidência/limite |
 |---|---|---|
-| 0 Medição | feita nesta máquina | `benchmark [--project <arquivo>] [--repeat N] [--out <pasta\|arquivo.json>] --json` mede as tarefas de referência (contexto, busca/leitura de código, validação, consulta, edições dry-run de entidade/lote/perfil) com mediana de ms, bytes e tokens estimados caracteres/4, não fatura de LLM; tarefa sem dado no projeto volta pulada com o motivo. Inclui `promptToPrototype` e `promptToPrototypeEn`: o roteiro de 17 passos "pedido → protótipo jogável" (C3), em português e inglês (docs/PROMPT-GAME.md) |
+| 0 Medição | feita nesta máquina | `benchmark [--project <arquivo>] [--repeat N] [--out <pasta\|arquivo.json>] --json` mede as tarefas de referência (contexto, busca/leitura de código, validação, consulta inteira, consulta enxuta por campos, edições dry-run de entidade/lote/perfil) com mediana de ms, bytes e tokens estimados caracteres/4, não fatura de LLM; cada tarefa traz `outputBytes` (JSON compacto) e `printedBytes` (o que a CLI escreve com `--json` recuado, o tamanho lido de verdade sem `--compact`); tarefa sem dado no projeto volta pulada com o motivo. Inclui `promptToPrototype` e `promptToPrototypeEn`: o roteiro de 17 passos "pedido → protótipo jogável" (C3), em português e inglês (docs/PROMPT-GAME.md) |
 | 1 Agent/doctor | estabilizado | navegador sistema/PATH/Playwright, soluções no doctor, sessão morta limpa no status |
-| 2 Contexto | feito | índice incremental por hash em `.local/`, sinônimos PT/EN, limite e orçamento de tokens |
+| 2 Contexto | feito | índice incremental por hash em `.local/`, sinônimos PT/EN, limite e orçamento de tokens, projeção `--fields` (campo desconhecido em `unknownFields`) e resposta magra `--compact` |
 | 3 Código cirúrgico | feito | find/read/references/impact/outline com arquivo e linhas; referências sintáticas/textuais |
 | 4 Query | feito | coleções principais, filtros, progressão efetiva, origem, sanitize de base64/mapa; projeção `--fields` (campo desconhecido em `unknownFields`), `suggestions` de id próximo e `--limit` honesto até 200 com `_cut {shown,total,truncated}` |
 | 5 Edit | feito com limite | dry-run padrão, validação, atômico, hash, undo da última; lote multi-entidade `edit batch --ops` tudo-ou-nada com um undo só (teto em limits.ts); perfil de progressão editável granular (`edit progression <caminho> --set campo=valor`, lote só de progressão tudo-ou-nada, dry-run padrão, hash do perfil, um undo; lote misto base+perfil recusado) |
@@ -37,7 +37,7 @@ Para capacidade nova, buscar no catálogo interno e no índice Phaser; depois `n
 | 9 Diagnóstico | reaproveitado | diagnose/perf/visual/replay existentes; falha aponta log/diagnóstico local |
 | 10 Recursos | feito | cache incremental, saídas cortadas, sem servidor permanente novo |
 | 11 MCP | não feito, opcional | só depois, reutilizando a CLI; não é requisito |
-| 12 Benchmark final | medido abaixo | repetir no PC do criador antes de prometer ganho lá |
+| 12 Benchmark final | medido no PC do criador | doctor 9/9 e benchmark das 10 tarefas no jogo real (01/01/2027, abaixo); comparar tokens/fatura com modelo real segue sendo do criador |
 
 ## Medição registrada
 
@@ -55,6 +55,18 @@ Consulta de item e edições dry-run voltaram puladas na demo (sem itens nem per
 medidas de verdade quando o comando roda com `--project` no jogo real, como no teste
 automatizado com projeto+perfil temporários. Índice quente: 305 ms, 509 arquivos reusados.
 
+Medição no PC do criador (01/01/2027, win32-x64, Node v24.15.0, jogo real `Projects/island-demo`,
+`--repeat 5`, mediana): doctor 9/9 ok, 10 tarefas medidas e 0 puladas. No jogo real a resposta
+recuada (o que a IA lê com `--json` sem `--compact`) é maior que o JSON compacto em toda tarefa:
+contexto 17.757 → 12.646 bytes (−29%), consulta de 200 itens 136.152 → 81.939 (−40%), a mesma
+consulta só com preço e categoria 39.728 → 27.806 (−30%), consulta de 3 mapas 27.530 → 11.124
+(−60%), estrutura de `packages/core/game.ts` 144.925 → 99.953 (−31%), inspeção da partida inteira
+34.130 → 15.567 (−54%) e a seção `progression` 16.068 → 7.063 (−56%). `--compact` devolve o tamanho
+compacto; sem a opção a saída continua a de antes, byte a byte. `context --fields path,responsibility`
+leva o contexto de 12.644 para 2.525 bytes (5× menor) e com `symbols` fica em 7.689 bytes. Consulta
+de 200 itens no dado real: 618 itens no total, 200 mostrados e o corte avisado em `_cut`. Token
+estimado da ferramenta não é fatura de modelo.
+
 Não medido aqui: tempo/token de uma LLM real nas seis tarefas de referência, GPU do PC do criador,
 primeira meia hora jogada e memória do Chromium em partida longa. Meta de reduzir 50% continua meta,
 não resultado, até repetir as tarefas com o mesmo modelo antes/depois.
@@ -70,7 +82,9 @@ Com `--out <arquivo.json>` o nome é exato e, se já existir, o comando recusa a
 2. `node tools/freedom.ts benchmark --project Projects/<id>/<jogo>.freedom.json --repeat 5 --out medicoes --json`
    (só leitura e dry-run no projeto/perfil: o único arquivo gravado é a medição do `--out`;
    as tarefas de edição medem no item/perfil reais do jogo e voltam puladas com motivo se
-   não houver dado)
+   não houver dado). Cada tarefa traz `outputBytes` (JSON compacto) e `printedBytes` (o que a
+   CLI escreve com `--json` recuado, que é o que a IA lê sem `--compact`): a diferença entre os
+   dois é o que `--compact` economiza na prática
 3. Uma sessão agent curta (`agent start`, `agent inspect --entity <id real>`, `agent stop`)
    conferindo que fecha sem processo sobrando no Windows.
 
