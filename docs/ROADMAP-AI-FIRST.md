@@ -50,7 +50,7 @@ nova nesta auditoria.
 | Agente (abrir, jogar, medir) | existe | `tools/freedom.ts`, `tools/agent/*`, `docs/AGENT.md` |
 | Simulação sem tela | parcial | `tools/simulate.ts`, `tools/stress-sim.ts`, `game.ts --deterministic` |
 | Desempenho | parcial | `core/perf.ts`, `tools/benchmark-core.ts`, `agent perf`, `docs/PERFORMANCE.md` |
-| Catálogo de capacidades | criar | — (só ações e módulos) |
+| Catálogo de capacidades | existe (primeiro seed, 01/01) | `packages/core/capabilities.ts`, `npm run capabilities`, `docs/CAPABILITIES.md` |
 | Prefabs/componentes | parcial | `core/characters.ts`, `core/behavior-schema.ts`, `core/starter-kit.ts` |
 | Templates de gênero | criar | — (só `examples/demo`, fixture) |
 | Balanceamento | criar | — (`stress-sim` mede CPU, não economia) |
@@ -65,7 +65,7 @@ Estados: **existe** · **parcial** · **ampliar** · **criar** · **não se apli
 |---|---|---|---|---|
 | 2 | Preservar Phaser 4; sem migração automática | não se aplica | É regra de trabalho, já cumprida: Phaser 4.3.0 | — |
 | 4 | Núcleo compacto (relógio, estado, entrada, eventos, validação, recursos) | parcial | Tudo isso existe; falha a **fronteira**: `core/game.ts` tem 5 069 linhas e o core importa quase todos os módulos | Medir acoplamento com `context impact` e separar por responsabilidade em passos testados; **sem refatoração massiva** |
-| 5 | Biblioteca de capacidades por domínio, com ID/API/schema/exemplo/estado | criar (peças: parcial) | Existem ações (77), gatilhos, módulos (20, de dependência) e 133 arquivos de core; **não** existe catálogo de capacidades nem busca por intenção | Catálogo gerado do código + catálogo escrito por domínio; `context` já dá a base |
+| 5 | Biblioteca de capacidades por domínio, com ID/API/schema/exemplo/estado | parcial (primeiro seed, 01/01) | `packages/core/capabilities.ts` + `npm run capabilities`: 27 capacidades (22 prontas, 3 parciais, 2 por fazer), busca por intenção, 7 testes que cobram arquivo/teste/ação de verdade | Ampliar por etapa (Fabricação, Missões, Localização, Navegação, Água…); ligar ao Studio e a um MCP futuro |
 | 6 | Gerenciador real de módulos (ativar, resolver dependência, excluir do build) | parcial | `authoring.ts` guarda a **seleção**; `MODULES.md` diz que não controla tree-shaking nem início do runtime | Ativação efetiva: o jogo só inicializa o que usa |
 | 7 | Prefabs e componentes universais | parcial | Modelos de personagem (`characters.ts`), comportamento por dados (`behavior-schema.ts`), `starter-kit.ts`, `placements.ts` | Prefab genérico com variante e override, editável por dado e por interface |
 | 8 | Ferramentas de autoria completas | parcial | Studio tem cenário, elenco, personagens, sprites, eventos, efeitos, sistema e UI; **faltam** timeline de cutscene, animação/estado, interface responsiva, economia, missões, localização | Consolidar o que existe antes de tela nova; cada operação do Studio com equivalente na CLI |
@@ -103,7 +103,7 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
-| B1 | Catálogo de capacidades por domínio e por intenção | a fazer | Consulta por intenção devolve módulo, estado real, parâmetros e exemplo; nenhuma capacidade declarada sem teste |
+| B1 | Catálogo de capacidades por domínio e por intenção | **em andamento** (seed 01/01) | `npm run capabilities -- find "câmera"` devolve estado real; 27 capacidades; teste reprova arquivo/teste/ação que não existe |
 | B2 | Ativação efetiva de módulos (só o que o jogo usa) | a fazer | Build de um projeto sem um módulo opcional fica menor e o módulo não é inicializado |
 | B3 | Prefabs, variantes e overrides | a fazer | Um template usa prefab sem duplicar código; override individual coberto por teste |
 | B4 | Núcleo compacto: separar `core/game.ts` por responsabilidade | a fazer | `game.ts` menor em passos pequenos, suíte verde em cada passo, sem mudar comportamento |
@@ -140,17 +140,31 @@ Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o m
 | F2 | Guia para agentes + MCP opcional | a fazer | MCP usando as mesmas funções da CLI, sem lógica nova |
 | F3 | Benchmarks competitivos | a fazer | Tarefas originais e reproduzíveis com métricas por tarefa |
 
-## 5. Decisões que dependem do criador
+## 5. Decisões do criador (respondidas em 01/01/2027)
 
-1. **Runtime antigo `game.ts`** (pendência da fase 0 do P110): sai de vez ou fica como histórico?
-2. **Publicação**: começar só por web (navegador) e depois Windows/Linux, ou já quer desktop?
-3. **MCP**: só depois de a CLI estar fechada (recomendado), ou quer antes?
-4. **Medir custo/tokens nos benchmarks**: o motor não tem medidor de tokens local; a conta sai do
-   provedor de IA de quem roda. Registrar o que dá para medir aqui (tempo, código novo, reuso, erros,
-   build) e anotar o custo à mão?
-5. **Delegação paralela** (duas ou mais IAs ao mesmo tempo): autorizada ou só uma IA em etapas?
-6. **Validação do balanceamento**: confirmar o jogo da ilha como projeto de validação quando o
-   Lote E começar (o estado atual do jogo já permite rodar simulações longas).
+1. **Runtime antigo**: **apagar de vez**. O alvo exato é conferido por referência antes de apagar.
+2. **Publicação**: **web (navegador) e desktop (Steam etc.)** — os dois. Ordem: o web sai primeiro
+   porque o motor já roda nele; desktop depois, validado.
+3. **MCP**: **depois** da CLI consolidada (como recomendado).
+4. **Custo/tokens nos benchmarks**: **registrar à mão**. O motor mede tempo, código novo, reuso,
+   erros e build; o custo real de token vem do provedor de IA de quem roda.
+5. **Duas IAs ao mesmo tempo**: **autorizado**, desde que cada uma saiba o que a outra fará. Regra:
+   antes de mexer em área da outra, consumir o que existe ou registrar a pendência no dono.
+6. **Balanceamento**: **o jogo da ilha é o projeto de validação** do Lote E.
+
+### Divisão de trabalho combinada com a sessão Oráculo (01/01/2027)
+
+| Frente | Responsável |
+|---|---|
+| Motor econômico para IA (contexto, consulta granular, edição validada, testes seletivos) | Oráculo |
+| Marcos: origem explícita de desbloqueio, conquistas, descobertas | Oráculo |
+| Unificação dos ícones (resolver compartilhado; HUD, relógio, clima, notificações, diálogos, balões) | Oráculo |
+| Capacidades por domínio, gerenciador real de módulos, prefabs, autoria, pipeline por prompt | Cline `[Grok]` |
+| Templates de gênero, direção artística/assets, memória por projeto, orquestração | Cline `[Grok]` |
+| Simulação determinística, balanceamento, desempenho, exportação, MCP, benchmarks | Cline `[Grok]` |
+
+Regra das duas: a frente do Cline **consome** contexto/query/edit/marcos/ícones e nunca cria segundo
+sistema; correção nessas partes é pendência para o Oráculo validar.
 
 ## 6. Registro de entregas (o que foi feito, medido, e o que ficou)
 
@@ -192,3 +206,45 @@ testes alcançados.
 **Próximo passo sugerido:** A4 (memória estruturada por projeto) e B1 (catálogo de capacidades por
 intenção, que destrava a criação de jogos por prompt), em coordenação com a sessão Oráculo — sem
 abrir frente nova antes de combinar quem faz o quê.
+
+### 01/01/2027 (2) — Limpeza da sobra + Lote B, item B1: catálogo de capacidades
+
+**Decisões do criador:** as seis respostas estão na seção 5 deste documento.
+
+**O que já existia:** os dois `game.ts` do motor são usados (núcleo e Phaser) e a vista de canvas
+antiga já tinha saído em 29/12 (`MIGRACAO-PHASER.md`). O "game.ts sem uso" que a ficha P110 citava
+**não existe mais**; o que sobrou de verdade eram cinco arquivos sem nenhum importador.
+
+**Apagado (com prova de que ninguém usava):**
+- `packages/core/island-base-pack.ts` e `packages/extensions/half-gray-fade.ts` — vazios e marcados
+  "pode ser apagado";
+- `packages/runtime-phaser/module-view.ts`, `packages/runtime-phaser/scene-effects.ts` e
+  `packages/studio/project-view.ts` — telas/ajudantes antigos sem chamada (o `playSceneEffects` foi
+  substituído por chamada direta no `sim-view`).
+- Documentos que mandavam abrir `studio.html`, `effects.html` e `projects.html` (páginas que não
+  existem) passaram a apontar as abas do Studio e `play.html`: ARCHITECTURE, AUTHORING, EFFECTS,
+  LIBRARIES, MODULES, STUDIO. Os registros históricos de VALIDATION/PERFORMANCE ficaram como estão.
+
+**Criado (B1):** `packages/core/capabilities.ts` (catálogo + schema Zod, portátil, sem fs/DOM),
+`tools/capabilities.ts` (`npm run capabilities`: lista, `find <intenção>`, `show <id>`, filtros
+`--domain`/`--state`, `--json`), `docs/CAPABILITIES.md` e `tests/capabilities.test.ts`.
+Primeira rodada: **27 capacidades** (22 prontas, 3 parciais, 2 por fazer) em 4 domínios.
+
+**Provas:** `tests/capabilities.test.ts` 7/7 — e o teste acusa de verdade: pegou duas citações
+erradas na primeira tentativa (`soils.ts` e `CULTIVATION.md` não existem no motor).
+`npx tsc --noEmit` 0 erros. Suíte: **810 testes, 809 passando, 1 falha** em
+`tests/lighting.test.ts`, que **não é desta entrega**: a sessão Oráculo está com
+`packages/core/lighting.ts` modificado (não commitado) e o teste de cor do pôr do sol dela espera
+vermelho mais vivo — fica para ela fechar.
+
+**Antes → depois:** saber se "salvar", "câmera" ou "plantar" existe no motor era ler código e docs;
+agora `npm run capabilities -- find "salvar"` responde `save` (pronta, com arquivos, testes e doc),
+e o que não existe (combate, projéteis) aparece como "falta", com a nota do que falta.
+
+**Ficou claro (para não repetir):** o catálogo é retrato curado, não lista exaustiva; amplia por
+etapa. Marcos continuam da sessão Oráculo e aparecem aqui como `partial`, com a nota para consumir
+de lá.
+
+**Próximo passo:** ampliar o catálogo (fabricação, missões, localização, navegação, água) e depois
+B2 (ativação real de módulos), depois de combinar com o Oráculo quem fecha o `lighting`.
+

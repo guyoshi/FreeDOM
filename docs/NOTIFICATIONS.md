@@ -70,6 +70,15 @@ fala de partida e partida de visitante, tempestade, onda de calor, chuva de
 estrelas e amizade subindo de nível (Colega, Amigo, Melhor amigo). A
 primeira leitura só tira a base, então carregar um save não anuncia o passado.
 
+**Desistiu de uma ordem:** a ordem que o jogador deu e que ficou esperando algo
+que faltou (ferramenta, ingredientes, mochila cheia, sem caminho ao armazém) sai
+da fila depois da espera e sobe um aviso do topo — quem não conseguiu, o que
+tentava e a foto do item que faltou ("Lina não conseguiu minerar · porque não tem
+picareta"). O passo igual que esperava atrás sai no mesmo instante, e o aviso diz
+quantos foram. A regra mora em `core/simulation.ts` (o evento de ordem desistida
+leva quem, o que faltou e quantos); a apresentação monta o texto e a arte com os
+dados do jogo. Trabalho que o morador escolheu sozinho não avisa.
+
 ## Tela de Marcos
 
 Resumo com dia da ilha, barra de progresso e contador de marcos e sino de

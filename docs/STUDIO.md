@@ -1,15 +1,15 @@
-# Estúdio FreeDOM — estado e contrato de experiência
+﻿# Estúdio FreeDOM — estado e contrato de experiência
 
 ## Implementado (etapas 5–8, CRIADO; TESTAR no Windows e em uso real)
-`npm run dev` e abrir `/studio.html`. Um documento (projeto, regras, eventos, módulos) com desfazer/refazer, autosave no navegador, importação e exportação. Visual: direção A (foco no mapa, uma barra superior, aba aberta com nome e as demais só com ícone, expandindo com animação leve) com recursos do C (inspetor contextual e barra de status do mapa).
+`npm run dev` e abrir `/` (index.html, o Studio). Um documento (projeto, regras, eventos, módulos) com desfazer/refazer, autosave no navegador, importação e exportação. Visual: direção A (foco no mapa, uma barra superior, aba aberta com nome e as demais só com ícone, expandindo com animação leve) com recursos do C (inspetor contextual e barra de status do mapa).
 
 - Início: novo jogo top-down por modelo (Em branco, RPG, Fazenda e vida, Aventura), com escolha de plataformas: só PC (padrão) ou PC e celular.
 - Mundo: vários mapas e passagens; camadas Chão, Detalhes, Acima; pincel, preencher, autotile (bloco 4×4, bits N=1, L=2, S=4, O=8), carimbo com linha de base (Y-sort), colisão em quartos de tile, personagens, objetos, regiões, iluminação; zoom (botões ou Ctrl+roda) e arrasto com o botão do meio.
-- Arte e som: tilesets em várias páginas PNG/WebP (até 2 MB cada); colisão, bloqueio por lado, "sempre acima" e terreno lento por tile. Ligação para os estúdios de sprites e de efeitos/áudio (ver EFFECTS.md). Áudio de jogo ainda não é carregado no teste nem em game.html.
+- Arte e som: tilesets em várias páginas PNG/WebP (até 2 MB cada); colisão, bloqueio por lado, "sempre acima" e terreno lento por tile. Ligação para os estúdios de sprites e de efeitos/áudio (ver EFFECTS.md). Áudio de jogo ainda não é carregado no teste nem em play.html.
 - Personagens e objetos: evento "ao interagir" criado e editado no próprio painel.
 - História: catálogo com busca, formulários, modelos de evento, ramos, renomear com referências, prévia e "Ver no jogo".
 - Sistemas: plataformas (PC sempre; versão mobile opcional em `project.platforms.mobile`, desligada por padrão), interruptores, necessidades, tipos de objeto, ações (itens, efeitos, estados, habilidade) e comportamento autônomo por formulário; JSON apenas em "Avançado".
-- Testar jogo: WASD/setas (movimento livre em 8 direções), Esc abre o menu de pausa, E para interagir, ordens opcionais, indicadores de ação e progresso, save/load. `/game.html` roda o mesmo `core/game.ts` no Phaser, com câmera e efeitos reais.
+- Testar jogo: WASD/setas (movimento livre em 8 direções), Esc abre o menu de pausa, E para interagir, ordens opcionais, indicadores de ação e progresso, save/load. `/play.html` roda o mesmo `core/game.ts` no Phaser, com câmera e efeitos reais.
 
 Contratos: `core/tileset.ts`, `core/collision.ts` (única autoridade de colisão), `core/game.ts`, `core/rules.ts`. Save de simulação é v2; v1 é migrado na leitura. CLI: `npm run scene-edit`, `npm run simulate`.
 
@@ -60,7 +60,7 @@ Seções simples para iluminação, shaders, partículas, transições, clima, c
 
 ## Controles (Sistemas → Controles)
 
-Jogo e eventos usam nomes de ação, nunca teclas. Cada ação aceita várias entradas (teclado, controle, mouse, botão na tela), capturadas ao apertar. Preset inicial "Top-down padrão"; conflitos são avisados. Ações criadas pelo autor executam um evento ao apertar, soltar ou segurar. "Clicar ou tocar no mapa" anda e interage em game.html. O toque só existe se a versão mobile estiver ligada (Sistemas → Plataformas); aí aparece em telas touch ou com `game.html?touch`. Sem mobile, comandos de toque ficam guardados mas ocultos e o analógico na tela não é criado. No "Testar jogo" do editor valem teclado e controle; toque e clique para andar só em game.html. Dados em `project.controls` (opcional; projetos antigos usam o preset).
+Jogo e eventos usam nomes de ação, nunca teclas. Cada ação aceita várias entradas (teclado, controle, mouse, botão na tela), capturadas ao apertar. Preset inicial "Top-down padrão"; conflitos são avisados. Ações criadas pelo autor executam um evento ao apertar, soltar ou segurar. "Clicar ou tocar no mapa" anda e interage em play.html. O toque só existe se a versão mobile estiver ligada (Sistemas → Plataformas); aí aparece em telas touch ou com `play.html?touch`. Sem mobile, comandos de toque ficam guardados mas ocultos e o analógico na tela não é criado. No "Testar jogo" do editor valem teclado e controle; toque e clique para andar só em play.html. Dados em `project.controls` (opcional; projetos antigos usam o preset).
 
 ## Telas do jogo (aba Telas)
 
@@ -85,7 +85,7 @@ Prontos em todo projeto; ajuste na aba Telas (balão ou caixa, letras por segund
 - Fala com texto surgindo: clique ou tecla de interação completa; depois avança a página.
 - Balão sobre o personagem (escolha-o no passo, ou use o nome dele em "Quem fala").
 - Escolhas, popup de aviso, confirmação sim/não (cancelar = não) e alerta no topo que não pausa o jogo.
-- Itens novos no inventário geram alerta automaticamente no jogo (game.html).
+- Itens novos no inventário geram alerta automaticamente no jogo (play.html).
 
 ## Movimento, NPCs e pausa (CRIADO, TESTAR)
 
@@ -109,7 +109,7 @@ Prontos em todo projeto; ajuste na aba Telas (balão ou caixa, letras por segund
 
 ## ▶ Play (CRIADO, TESTAR no Windows)
 
-O botão **▶ Play** (aba Testar) abre o jogo: tela de carregamento (biblioteca, imagens e sons, mapa, efeitos iniciais) e só então a partida começa. O jogo desenha em 1920×1080 ajustado à janela; `project.display: "4k"` (ou `game.html?res=4k`) usa 3840×2160 com o mesmo enquadramento (20 blocos de 32 px na largura). HUD, avisos e diálogos são medidos em uma tela de 1920 px e acompanham o tamanho na tela (mínimo 60%). **Tela cheia** fica no topo. Regra em `packages/core/display.ts`.
+O botão **▶ Play** (aba Testar) abre o jogo: tela de carregamento (biblioteca, imagens e sons, mapa, efeitos iniciais) e só então a partida começa. O jogo desenha em 1920×1080 ajustado à janela; `project.display: "4k"` (ou `play.html?res=4k`) usa 3840×2160 com o mesmo enquadramento (20 blocos de 32 px na largura). HUD, avisos e diálogos são medidos em uma tela de 1920 px e acompanham o tamanho na tela (mínimo 60%). **Tela cheia** fica no topo. Regra em `packages/core/display.ts`.
 
 ## Buracos e imagem de fundo
 

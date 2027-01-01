@@ -245,7 +245,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
     }
     const tints=duskTints(dusk),body=dusk?tints.body:[255,255,255],top=dusk?tints.canopyTop:[255,255,255];
     if(edged&&k>.03){
-      const rimCol=dusk?mixRgb(tints.canopyTop,[236,118,72],k*.6):sunRimTint(k),farTint=dusk?mixRgb(tints.body,[36,24,28],k*.5):[210,220,238];
+      const rimCol=dusk?mixRgb(tints.canopyTop,[240,198,140],k*.6):sunRimTint(k),farTint=dusk?mixRgb(tints.body,[20,17,20],k*.5):[210,220,238];
       const lit=mixRgb(dusk?tints.body:[255,255,255],rimCol,k),far=mixRgb(dusk?tints.body:[255,255,255],farTint,k),farTop=mixRgb(dusk?tints.canopyTop:[255,255,255],farTint,k*.6),side=mixRgb(far,lit,.5);
       const corners=(rim.side>0?[farTop,lit,far,side]:[lit,farTop,side,far]).map(pack),key='rim'+(rim.side>0?'r':'l')+corners.join('.');
       if(!same(key))return;
@@ -264,7 +264,7 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
      Alpha is low, so this tints by brightness instead of repainting the art. */
   const ramps:Record<string,[number,number,number][]>={
     night:[[0x16223c,0,0],[0x33455f,.35,.45],[0x93a5c0,.7,.75],[0xffe2b0,1,1]],
-    dusk:[[0x24081c,0,0],[0x84303c,.35,.45],[0xe85a3c,.7,.75],[0xffd9a0,1,1]],
+    dusk:[[0x1d1a26,0,0],[0x5c4a54,.35,.45],[0xd9a184,.7,.75],[0xffe6c8,1,1]],
     dawn:[[0x1c1830,0,0],[0x6b4a5e,.35,.45],[0xd98a7a,.7,.75],[0xfff0d8,1,1]],
     heat:[[0x54401a,0,0],[0xc79a3a,.35,.45],[0xffd95e,.7,.75],[0xfff3c4,1,1]]};
   /* A bevel normal from the sprite's own alpha, for the one-resident test:

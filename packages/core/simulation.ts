@@ -46,8 +46,15 @@ export function migrateSave(saved:unknown):unknown{
 export type Agent={attributes:Record<string,number>;inventory:Record<string,number>;skills:Record<string,number>;/** Experience, points and practice. */ train?:Training;states:Record<string,string>;/** How many of each food are kept for the player: hunger leaves them alone. */ locked?:Record<string,number>;/** Jobs done with each tool since it was new or mended. */ wear?:Record<string,number>;eating?:{item:string;ticks:number;effects:{attribute:string;delta:number}[]}};
 /** Ticks a meal takes. */
 export const EAT_TICKS=8;
+/** What was missing when an order was dropped after waiting, who was waiting and how many orders
+ *  left with it. Only player-given orders report it; routine work stays silent. */
+export type UnmetOrder={entityId:string;items:{item:string;count:number}[];dropped:number};
 export type SimEvent=
-  |{type:'order.done'|'order.failed';seq:number;reason:string}
+  |{type:'order.done'|'order.failed';seq:number;reason:string;
+    /** An order the player gave that was dropped after waiting for something missing: who gave up,
+     *  what was lacking and how many orders left with it (the equal step waiting behind leaves at
+     *  the same instant). Routine work the character chose itself stays silent. */
+    unmet?:UnmetOrder}
   |{type:'region.entered';regionId:string;entityId:string;eventId?:string}
   |{type:'action.effect';effectId:string;entityId:string}
   |{type:'walk.long';entityId:string;tiles:number}
@@ -564,13 +571,16 @@ export class Simulation{
     return action?.recipe?action.requires.map(r=>({item:r.item,count:r.count-(a.inventory[r.item]??0)})).filter(r=>r.count>0):[];
   }
   /** Blocked: balloon up for BLOCKED_WAIT_TICKS, then the order expires. */
-  private wait(o:Order,agent:Agent,needs:{item:string;count:number}[],close:(o:Order,s:'failed',reason:string)=>void,events:SimEvent[]){
+  private wait(o:Order,agent:Agent,needs:{item:string;count:number}[],close:(o:Order,s:'failed',reason:string,unmet?:UnmetOrder)=>void,events:SimEvent[]){
     o.progress=0;o.stuck=0;o.waited=(o.waited??0)+1;
     if(o.waited===1)events.push({type:'items.missing',entityId:o.assignee!,items:needs});
     if(o.waited<BLOCKED_WAIT_TICKS)return;
-    // Queued orders waiting on the same thing expire with it.
-    for(const other of this.queue.orders.filter(x=>x!==o&&x.status==='queued'&&(x.assignee??x.input.agentId)===o.assignee&&this.needsOf(agent,x).some(n=>n.item===needs[0].item)))close(other,'failed','espera esgotada');
-    close(o,'failed','espera esgotada');
+    // Queued orders waiting on the same thing expire with it, at the same instant.
+    const twins=this.queue.orders.filter(x=>x!==o&&x.status==='queued'&&(x.assignee??x.input.agentId)===o.assignee&&this.needsOf(agent,x).some(n=>n.item===needs[0].item));
+    for(const other of twins)close(other,'failed','espera esgotada');
+    /* An order the player gave says who gave up, what was missing and how many orders left with it,
+       so the screen can warn about it. Routine work the character chose itself stays silent. */
+    close(o,'failed','espera esgotada',o.auto?undefined:{entityId:o.assignee!,items:needs,dropped:1+twins.length});
   }
   /** Coins a mending asks for: per tool mended, when the game's wear says so. */
   private mendCoins(a:Agent,i:Interaction){const rule=this.rules.wear;if(!rule||!i.repairs)return 0;let coins=0;for(const t of this.toMend(a))coins+=this.stepOf(t)?.repair?.coins??rule.repair.coins??0;
@@ -636,7 +646,7 @@ export class Simulation{
     this.snack();
     this.autonomy();
     this.queue.assign(Object.keys(this.agents),o=>o.input.kind!=='interact'||!this.cooldowns[o.input.objectId]);
-    const close=(o:Order,status:'done'|'failed',reason='')=>{this.queue.finish(o,status,reason);events.push({type:status==='done'?'order.done':'order.failed',seq:o.seq,reason});};
+    const close=(o:Order,status:'done'|'failed',reason='',unmet?:UnmetOrder)=>{this.queue.finish(o,status,reason);events.push({type:status==='done'?'order.done':'order.failed',seq:o.seq,reason,...unmet?{unmet}:{}});};
     const before=this.world.snapshot().entities;
     const moves:Command[]=[],walking:Order[]=[];
     const claimed=new Set<string>(),arrived=new Map<string,Order[]>();

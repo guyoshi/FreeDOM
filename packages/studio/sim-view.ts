@@ -1290,8 +1290,23 @@ export function simView(app:App):Node[]{
       else if(e.type==='train.xp')growth.add(e.entityId,e.at);
       else if(e.type==='train.points'){growth.party(e.entityId);hops.set(e.entityId,performance.now()+340);chime([660,880,1110,1320],.14);app.message(`✨ ${names().get(e.entityId)??e.entityId} ganhou 100 pontos para evoluir. Abra a ficha.`);}
       else if(e.type==='order.failed'){log.push('não deu: '+e.reason);
-        const order=e.reason==='mochila cheia'?game!.sim.state().orders.find(o=>o.seq===e.seq):undefined,who=order?.assignee??order?.input.agentId;
-        if(who){need.add(who,[{item:'need:bag',count:1}]);sounds.play('falta',400);}}
+        const falhou=game!.sim.state().orders.find(o=>o.seq===e.seq),who=falhou?.assignee??falhou?.input.agentId;
+        if(e.reason==='mochila cheia'&&who){need.add(who,[{item:'need:bag',count:1}]);sounds.play('falta',400);}
+        /* Deu por falta depois da espera: a ordem saiu da fila e sobe um aviso no topo, pelo
+           gerenciador central (o mesmo dos marcos, da loja e do clima), com a foto do que faltou.
+           O passo igual que esperava atrás saiu junto; o aviso diz quantos foram. */
+        if(e.unmet){
+          const nome=names().get(e.unmet.entityId)??e.unmet.entityId;
+          const acao=falhou&&falhou.input.kind==='interact'?game!.actionAt(falhou.input.objectId,falhou.input.interaction):undefined;
+          const falta=e.unmet.items[0],arte=falta?itemView(falta.item):undefined;
+          const oQue=arte?.name?arte.name.toLowerCase():falta?.item??'o que faltou';
+          const verbo=acao?.label?acao.label.toLowerCase():'cumprir a ordem';
+          const quantos=e.unmet.dropped>1?` · ${e.unmet.dropped} ordens iguais saíram da fila`:'';
+          notify({key:`unmet:${e.unmet.entityId}:${falta?.item??''}`,kind:'top',
+            title:`${nome} não conseguiu ${verbo}`,detail:`porque não tem ${oQue}${quantos}`,
+            image:arte?.image,icon:arte?.icon,priority:2});
+          log.push(`${nome} não conseguiu ${verbo}: falta ${oQue}`);
+        }}
       else if(e.type==='recipe.learned')particles.burst(e.entityId,'stars'),log.push('Receita nova: '+(game!.rules.pot?.recipes.find(r=>r.id===e.recipe)?.label??e.recipe));
       else if(e.type==='recipe.hint'){
         // The balloon shows the thing it lacked.
@@ -2821,7 +2836,9 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
         .slice(0,6).map(w=>({text:text(w)}));
       return {titleScreen:!!document.querySelector('.title-screen'),buttons,dialogs,windows,
         text:(document.body.innerText||'').replace(/\s+/g,' ').trim().slice(0,300),
-        message:text(document.querySelector('#message'))};
+        message:text(document.querySelector('#message')),
+        /* O aviso do topo que está na tela agora (título e detalhe), para o agente poder lê-lo. */
+        notice:((document.querySelector('.gh-notice-top') as HTMLElement|null)?.innerText??'').replace(/\s+/g,' ').trim().slice(0,160)||null};
     },'Tela: título, botões, diálogos e recados')
     .register('runLog',()=>{
       const log=game?.runLog().toJSON() as {summary?:unknown;entries?:unknown[]}|null;

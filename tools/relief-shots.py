@@ -179,6 +179,16 @@ def tirar(a, project: Path, asked: str, url: str, out: Path):
                 page.mouse.wheel(0, -260)
                 page.wait_for_timeout(260)
         page.wait_for_timeout(int(a.seconds * 1000))
+        # Avisos e descobertas abrem por cima da cena: fecha antes da foto.
+        for _ in range(4):
+            fechou = page.evaluate("""() => {
+              const alvos=[...document.querySelectorAll('button')].filter(b => /^(Continuar|Fechar|Entendi|Ok|OK)$/.test((b.textContent||'').trim()));
+              const alvo=alvos.find(b => { const r=b.getBoundingClientRect(); return r.width>0 && r.height>0; });
+              if(!alvo) return '';
+              alvo.click(); return alvo.textContent.trim(); }""")
+            if not fechou:
+                break
+            page.wait_for_timeout(700)
         page.screenshot(path=str(out))
         quadros = None
         if a.measure > 0:

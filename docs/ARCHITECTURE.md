@@ -19,6 +19,7 @@ A CLI é o primeiro acesso da IA. MCP futuro apenas expõe as mesmas funções, 
 | Escopo e andamento | docs/ROADMAP.md |
 | Auditoria e roadmap AI-First | docs/ROADMAP-AI-FIRST.md |
 | Contexto cirúrgico para IA (índice, código, query, edit, testes) | docs/AI_WORKFLOW.md, tools/agent/knowledge.ts, `npm run freedom -- context/code/query/edit/test` |
+| Capacidades do motor (por domínio e intenção) | docs/CAPABILITIES.md, packages/core/capabilities.ts, npm run capabilities |
 | Compatibilidade Tinkos | docs/TINKOS_AUDIT.md |
 | Dados/validação | packages/core/model.ts |
 | Estado/movimento/salvamento inicial | packages/core/world.ts |
@@ -80,9 +81,9 @@ Mapa → Unity Tilemap/colliders; coordenadas e pivôs convertidos por adaptador
 - Templates de evento e condições: packages/core/event-templates.ts, conditions.ts, docs/EVENTS.md.
 - Atlas/animações: packages/core/sprite-animation.ts; tools/sprites/editor_bridge.py chama pipeline e QA; packages/runtime-phaser/sprite-animations.ts; docs/SPRITE_STUDIO.md.
 
-- Efeitos e áudio: packages/core/effects.ts (schemas, mixer, presets e manifesto), packages/runtime-phaser/effects.ts (adaptador e ciclo de vida), effects.html e packages/studio/effects-view.ts (autoria). docs/EFFECTS.md.
+- Efeitos e áudio: packages/core/effects.ts (schemas, mixer, presets e manifesto), packages/runtime-phaser/effects.ts (adaptador e ciclo de vida) e packages/studio/effects-view.ts (autoria, aba Efeitos do Studio). docs/EFFECTS.md.
 
-- v0.8: core/lighting.ts (relógio matemático e DDA), runtime-phaser/day-clock.ts, audio-mixer.ts (serviços por Game), shaders.ts, scene-transition.ts, normal-textures.ts, scene-effects.ts e map-preview.ts. Projeto v1 ganha occluders e startEffectsId opcionais; Studio integra efeitos via iframe de mesma origem e histórico/validação de workspace.
+- v0.8: core/lighting.ts (relógio matemático e DDA), runtime-phaser/day-clock.ts, audio-mixer.ts (serviços por Game), shaders.ts, scene-transition.ts, normal-textures.ts e map-preview.ts. Projeto v1 ganha occluders e startEffectsId opcionais; Studio integra efeitos via iframe de mesma origem e histórico/validação de workspace.
 
 - Moradores que podem chegar: cadastro no Elenco com condição de desbloqueio configurável (casa vazia, item guardado, dia X, missão feita); regra de cada jogo fica nos dados, nada de regra da ilha no núcleo. Ver [RESIDENT_UNLOCKS.md](RESIDENT_UNLOCKS.md).
 - Colocação e estágios por interação: `packages/core/placements.ts`, catálogo de itens em `storage.ts`, `Game.placeItem/orderPlacement`, fila de simulação e `GameSave.placements`. Ver [CULTIVATION.md](CULTIVATION.md) (o conteúdo de ilha é configurado separadamente).

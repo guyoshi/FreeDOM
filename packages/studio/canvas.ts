@@ -746,10 +746,11 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     // Luminance darkness, so lamps already glow at the red peak of sunset.
     const dark=ambientDarkness(night);
     /* Moonlight: multiplying alone leaves grass a dark green, so a dark blue night also adds a breath of blue.
-       At the red peak of sunset the same additive breath is red instead: multiplying blue water
-       alone goes muddy, and the lake has to burn like the sky it reflects. */
+       At the sunset peak the same additive breath is warm instead — a low golden haze, never a red wash
+       (Gui, 01/01/2027: the evening was too red): multiplying blue water alone goes muddy, and the lake
+       still has to reflect the sky it sits under. */
     const blue=(parseInt(night.slice(5,7),16)-parseInt(night.slice(1,3),16))/255,moon=Math.min(1,Math.max(0,Math.min(1,blue/.22))*Math.max(0,Math.min(1,(dark-.35)/.3))*(options.fullMoon?1.9:1));
-    const ember=duskSilhouette(night),sheen=moon?[Math.round(4*moon*(options.fullMoon?1.6:1)),Math.round(14*moon*(options.fullMoon?1.5:1)),Math.round(52*moon*(options.fullMoon?1.4:1))]:ember>.02?[Math.round(64*ember),Math.round(14*ember),Math.round(5*ember)]:undefined;
+    const ember=duskSilhouette(night),sheen=moon?[Math.round(4*moon*(options.fullMoon?1.6:1)),Math.round(14*moon*(options.fullMoon?1.5:1)),Math.round(52*moon*(options.fullMoon?1.4:1))]:ember>.02?[Math.round(32*ember),Math.round(16*ember),Math.round(8*ember)]:undefined;
     const warmth=(on=g,blend:GlobalCompositeOperation=split?'source-atop':'lighter')=>{on.globalCompositeOperation=blend;
       // Only adding: painted on top, a flat colour would cover the picture.
       if(blend==='lighter'&&sheen){on.fillStyle=`rgb(${sheen.join(',')})`;on.fillRect(0,0,s.width*t,s.height*t);}

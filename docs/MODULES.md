@@ -23,7 +23,7 @@ A lista de módulos é a fonte de verdade em `packages/core/modules.ts` (schema 
 Catálogo tipado, CLI JSON e lista consultável no protótipo. Instalação opcional pela IA via fluxo acima; ainda não há sistema de ativação/instalação/desinstalação pelo editor, template 3D, tree-shaking por perfil ou manager completo. Phaser fica instalado para todos os projetos; Python só se configurado.
 
 ## v0.6
-Tela /projects.html e API authoring.ts gerenciam seleção por workspace. Módulos obrigatórios não podem ser desativados; opcionais/planejados se tornam solicitações para a IA avaliar/instalar, não recursos ativos automaticamente. Export/import workspace preserva as escolhas. Veja docs/AUTHORING.md. A ativação efetiva runtime e redução automática do build continuam futuros.
+O Studio (`index.html`) e a API authoring.ts gerenciam a seleção por workspace. Módulos obrigatórios não podem ser desativados; opcionais/planejados se tornam solicitações para a IA avaliar/instalar, não recursos ativos automaticamente. Export/import workspace preserva as escolhas. Veja docs/AUTHORING.md. A ativação efetiva runtime e redução automática do build continuam futuros.
 
 ## v0.7
 Áudio passa a parcial integrado por cues/mix/loops, por padrão recomendado no perfil 2D. Filtros, luzes, clima e presets têm estúdio visual e adaptador; não houve dependência nova. Ativação seletiva do bundle permanece futura. Ver EFFECTS.md.

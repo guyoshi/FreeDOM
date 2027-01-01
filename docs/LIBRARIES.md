@@ -24,7 +24,7 @@ Decisão 27/12/2026: Phaser é o único runtime previsto nesta fase. Three.js n�
 - Partículas: emitter compartilhado, limites, presets de clima, impacto, coleta, fumaça, folhas, faíscas.
 - Transições: fade, circular, cortina, dissolve, cross-fade, troca de cena, restore e cancelamento. Rex opcional e apenas nos casos necessários.
 - Desempenho: pool, gerenciamento de recursos e contagem de referências, descarte de scene, atlas, culling, chunks, simulation LOD, perfis de qualidade, métricas FPS/memória aproximada. Não prometer medir VRAM precisa via JS. Separar renderização de simulação para moradores fora da câmera.
-- Estúdio Visual Effects: catálogo de presets editável e prévia; CLI/MCP usam os mesmos parâmetros. Interface disponível em effects.html (v0.7), ver EFFECTS.md.
+- Estúdio Visual Effects: catálogo de presets editável e prévia; CLI/MCP usam os mesmos parâmetros. Interface na aba Efeitos do Studio (v0.7), ver EFFECTS.md.
 - Ações implementadas ficam visíveis por npm run catalogue, com JSON Schema gerado diretamente do Zod; nunca listar ações planejadas como executáveis.
 - O adaptador retorna erro se uma capacidade não estiver disponível e o runner checa os métodos antes de iniciar uma sequência. Para validar uma receita e os IDs referenciados, usar npm run validate-event -- caminho.json caminho-do-projeto.json.
 

@@ -70,3 +70,18 @@ test('a blocked order expires after the wait and the next order goes on',()=>{
   run(s,20);assert.deepEqual([s.state().world.entities[0].x,s.state().world.entities[0].y],[2,0]);
   assert.equal(s.state().orders[1].status,'done');
 });
+test('an order the player gave that gives up says who, what was missing and how many left with it',()=>{
+  const {stock}=store(0),s=new Simulation(project(),rules(),undefined,stock);
+  mine(s);mine(s);/* the equal step waiting behind leaves at the same instant */
+  const events=run(s,BLOCKED_WAIT_TICKS);
+  const gave=events.filter(e=>e.type==='order.failed'&&e.unmet);
+  assert.equal(gave.length,1,'only the order being worked on reports the giving up');
+  assert.deepEqual(gave[0].type==='order.failed'?gave[0].unmet:undefined,{entityId:'ana',items:[{item:'picareta',count:1}],dropped:2});
+  assert.deepEqual(s.state().orders.map(o=>o.status),['failed','failed']);
+});
+test('routine work that gives up stays silent',()=>{
+  const {stock}=store(0),s=new Simulation(project(),rules(),undefined,stock);
+  s.order({kind:'interact',agentId:'ana',objectId:'pedra',interaction:'mine',priority:50},undefined,true);
+  const events=run(s,BLOCKED_WAIT_TICKS);
+  assert.equal(events.some(e=>e.type==='order.failed'&&e.unmet),false);
+});

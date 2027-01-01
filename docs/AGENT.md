@@ -125,7 +125,8 @@ com leitura.
   o que está fazendo (`activityOf`).
 - `ui` — tela de título presente, botões com retângulo e `disabled` (inclui `[data-testid]`),
   diálogos abertos (`dialog[open]`), janelas do jogo (`.gh`, ex.: Configurações, Pausa), recado
-  do topo (`#message`) e um trecho do texto da tela.
+  do topo (`#message`), o aviso do topo que está na tela agora (`notice`, título e detalhe) e um
+  trecho do texto da tela.
 - `runLog` — resumo e entradas do log da partida.
 
 `--limit N` corta listas compridas e põe a conta em `_cut` (`caminho → {shown, total}`).

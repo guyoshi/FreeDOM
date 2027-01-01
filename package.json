@@ -15,6 +15,7 @@
     "validate-event": "node tools/validate-event.ts",
     "check:phaser": "node tools/check-phaser.mjs",
     "modules": "node tools/modules.ts",
+    "capabilities": "node tools/capabilities.ts",
     "scene-edit": "node tools/scene-edit.ts",
     "simulate": "node tools/simulate.ts",
     "postinstall": "node tools/sync-phaser-skills.mjs",

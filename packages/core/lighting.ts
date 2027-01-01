@@ -4,23 +4,24 @@ const wrap=(n:number,m:number)=>((n%m)+m)%m;
 /* Night is dark and only slightly blue: a slate blue-grey at midnight,
  * light enough to read the island by, never the bright saturated blue it
  * used to be. Lamps, fires and fireflies still stand out against it.
- * Dusk and dawn are not a gentle warm wash: golden, then orange, then a
- * vivid red peak (the lake in Gui's photo, everything standing against it
- * nearly a silhouette), then dark purple, then night. The red channel stays
- * high at the peak so water and wet sand burn red while green and blue fall
- * away; that contrast is what silhouettes residents, trees and houses. */
-/* The red peak is a plateau, not a point: it holds from about 18.9 to
- * 19.55, so the silhouettes stay up long enough to be noticed before the
- * purple closes into night. Dawn does not mirror it: morning comes up in
- * pale rose and gold, never the vivid red of the evening, so sunrise
- * never reads as sunset run backwards. Night sits lighter again at Gui's
- * ask (31/12/2026): slate blue-grey, readable without a lamp. */
-const stops:[number,string][]=[[0,'#2f3d59'],[5,'#3a4763'],[5.55,'#5a4568'],[6,'#d98a7a'],[6.45,'#eeb08a'],[7,'#f6c79b'],[10,'#ffffff'],[15.5,'#ffffff'],[17.5,'#ffd9ae'],[18.35,'#f7a05c'],[18.9,'#e85a3c'],[19.55,'#dc4a34'],[20.15,'#9c4458'],[20.75,'#4a3d63'],[21.25,'#3d4c6a'],[24,'#2f3d59']];
+ * Dusk is a warm, dusty evening, not a red repaint: golden, then apricot,
+ * then a muted rose-terracotta peak, then mauve, then night. Gui's ask
+ * (01/01/2027) was to take the red down a step — the evening was too red —
+ * and it is the DARK of this hour, not the red, that now makes the
+ * silhouette: the ground keeps a soft warm light while what stands goes
+ * nearly black with a warm top light on the side the sun is setting. */
+/* The peak is a plateau, not a point: it holds from about 18.9 to 19.55,
+ * so the silhouettes stay up long enough to be noticed before the mauve
+ * closes into night. Dawn does not mirror it: morning comes up in pale
+ * rose and gold, never the warm amber of the evening, so sunrise never
+ * reads as sunset run backwards. Night sits lighter again at Gui's ask
+ * (31/12/2026): slate blue-grey, readable without a lamp. */
+const stops:[number,string][]=[[0,'#2f3d59'],[5,'#3a4763'],[5.55,'#5a4568'],[6,'#e8b09b'],[6.45,'#f2c3a4'],[7,'#f8d3b2'],[10,'#ffffff'],[15.5,'#ffffff'],[17.5,'#fbd8ae'],[18.35,'#e9aa80'],[18.9,'#d99272'],[19.55,'#c4856f'],[20.15,'#8a6d8a'],[20.75,'#4d4066'],[21.25,'#3d4c6a'],[24,'#2f3d59']];
 /** When the sun comes up and goes down; without it, the classic 6h and 19h. */
 export type SunHours={dawn?:number;dusk?:number};
 export function daylight(hour:number,sun?:SunHours):string{
  const h=wrap(hour,24),d=sun?.dawn,k=sun?.dusk;
- const set:[number,string][]|undefined=d===undefined||k===undefined?undefined:[[0,'#2f3d59'],[d-.75,'#3a4763'],[d-.45,'#5a4568'],[d,'#d98a7a'],[d+.45,'#eeb08a'],[d+1,'#f6c79b'],[d+3,'#ffffff'],[k-3.5,'#ffffff'],[k-1.75,'#ffd9ae'],[k-.9,'#f7a05c'],[k-.35,'#e85a3c'],[k+.3,'#dc4a34'],[k+.9,'#9c4458'],[k+1.5,'#4a3d63'],[k+2,'#3d4c6a'],[24,'#2f3d59']];
+ const set:[number,string][]|undefined=d===undefined||k===undefined?undefined:[[0,'#2f3d59'],[d-.75,'#3a4763'],[d-.45,'#5a4568'],[d,'#e8b09b'],[d+.45,'#f2c3a4'],[d+1,'#f8d3b2'],[d+3,'#ffffff'],[k-3.5,'#ffffff'],[k-1.75,'#fbd8ae'],[k-.9,'#e9aa80'],[k-.35,'#d99272'],[k+.3,'#c4856f'],[k+.9,'#8a6d8a'],[k+1.5,'#4d4066'],[k+2,'#3d4c6a'],[24,'#2f3d59']];
  const list=set??stops;let i=0;while(i<list.length-2&&h>=list[i+1][0])i++;
  const [a,c1]=list[i],[b,c2]=list[i+1],f=(h-a)/(b-a);
  const channels=[1,3,5].map(k=>Math.round(parseInt(c1.slice(k,k+2),16)*(1-f)+parseInt(c2.slice(k,k+2),16)*f).toString(16).padStart(2,'0'));
@@ -34,31 +35,33 @@ const rgbOf=(color:string)=>[1,3,5].map(k=>parseInt(color.slice(k,k+2),16));
 export function ambientDarkness(ambient:string){
  const [r,g,b]=rgbOf(ambient);return clamp01(1-(.35*r+.45*g+.2*b)/255);
 }
-/** How far into the red-peak silhouette an ambient colour is, 0 to 1. Golden
- *  hour barely counts, the vivid red peak counts fully, and the purple and
- *  blue of night give none, so night keeps exactly its own look. Derived
- *  from the ambient itself, so game, title and any project sun agree. */
+/** How far into the silhouette evening an ambient colour is, 0 to 1. Warm
+ *  and already evening-dim counts (the sky going from apricot to rose-
+ *  terracotta), golden hour barely counts, and the mauve and blue after it
+ *  give none, so night keeps exactly its own look. Derived from the
+ *  ambient itself, so game, title and any project sun agree. */
 export function duskSilhouette(ambient:string){
  const [r,g,b]=rgbOf(ambient);
- return clamp01((r-b-50)/120)*clamp01((210-g)/110);
+ return clamp01((r-b-30)/60)*clamp01((205-g)/55);
 }
 /** Sprite tints at a silhouette strength: what stands falls almost to
  *  black — dark, but never crushed flat, so contour and a hint of the
- *  sprite survive against the red ground (the ground itself only takes
- *  the ambient, never this tint). A tree canopy keeps a dim red rim of
- *  last light on top, still far darker than the water behind it. */
+ *  sprite survive against the warm ground (the ground itself only takes
+ *  the ambient, never this tint). A tree canopy keeps a warm top light
+ *  (the last of the sun on its crown), still far darker than the water
+ *  behind it; which side that top light leans to comes from the sun. */
 export function duskTints(strength:number){
  const f=clamp01(strength),mix=(to:[number,number,number])=>to.map(v=>Math.round(255+(v-255)*f)) as [number,number,number];
- return {body:mix([48,34,36]),canopyTop:mix([168,74,52])};
+ return {body:mix([26,21,24]),canopyTop:mix([226,176,118])};
 }
 /** The same silhouette for the 2D canvas (the title diorama and editor
  *  previews paint sprites there, with no Phaser tint): how far to dim a
  *  standing sprite at this strength. The ambient multiply still lands on
- *  top, so at the peak a lit part of a sprite reads near-black warm while
- *  the ground beside it burns red. */
+ *  top, so at the peak a standing sprite reads near-black while the ground
+ *  beside it keeps its warm evening light. */
 export function duskSpriteShade(strength:number,canopy=false){
  const f=clamp01(strength);
- return {brightness:1-(canopy?.68:.8)*f,saturate:1-.35*f};
+ return {brightness:1-(canopy?.78:.88)*f,saturate:1-(canopy?.62:.70)*f};
 }
 /** Where shadows fall: long to the west in the morning, short at noon, long to the east at the
  *  end of the day, and faint at night. `dx` from -1 to 1, `length` and `alpha` multiply the base shadow. */

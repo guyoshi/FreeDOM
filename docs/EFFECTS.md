@@ -12,7 +12,7 @@ A seção original v0.7 abaixo descreve o primeiro laboratório. Consulte v0.8 a
 - No TESTAR do Studio, efeitos continuam aparecendo só como registro; o visual roda na prévia da tela Efeitos e no jogo.
 
 ## Fluxo para o criador
-Abra FreeDOM com start.bat ou npm run dev; clique em **Estúdio de efeitos** ou acesse /effects.html. Escolha um preset, carregue e execute. Teste ações individuais antes de adicionar à sequência. Edite parâmetros, reordene, remova e exporte o JSON. A importação no Studio aceita a biblioteca de uma receita (array); ela substitui a biblioteca editável, portanto exporte a anterior e peça à IA para mesclar por ID sem duplicar. Para partículas em entidade, troque o alvo de teste `preview` pelo ID real antes de usar no projeto. A prévia usa geometria original de teste e um alvo fixo, não a cena corrente do Studio.
+Abra FreeDOM com start.bat ou npm run dev; clique na aba **Efeitos** do Studio. Escolha um preset, carregue e execute. Teste ações individuais antes de adicionar à sequência. Edite parâmetros, reordene, remova e exporte o JSON. A importação no Studio aceita a biblioteca de uma receita (array); ela substitui a biblioteca editável, portanto exporte a anterior e peça à IA para mesclar por ID sem duplicar. Para partículas em entidade, troque o alvo de teste `preview` pelo ID real antes de usar no projeto. A prévia usa geometria original de teste e um alvo fixo, não a cena corrente do Studio.
 
 ## CLI para as IAs
 
