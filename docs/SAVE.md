@@ -42,8 +42,8 @@ possível pelo próprio menu inicial (ver "Apagar" abaixo).
   jogo), automático desabilitado como Automático/Protegido, manuais com
   Salvar ou Sobrescrever (com confirmação de sobrescrever só aquele slot).
 - Carregar por cima de mudanças não salvas e sair para o início pedem
-  confirmação. Todas as telas usam os menus de vidro oficiais
-  (`gh-window`/`gh-glass-lite`).
+  confirmação. Todas as telas usam os menus creme opacos do mockup
+  (`gh-window`, ver `docs/UI_KIT.md`).
 
 ## Quando salva sozinho
 

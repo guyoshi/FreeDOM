@@ -68,19 +68,15 @@
   .title-btn:hover:not(:disabled),.title-btn:focus-visible{transform:none}
 }
 
-/* The title menu is glass too, like every other menu. Light quality
-   keeps the translucency and drops the blur. */
-.title-screen .title-btn{background:rgba(255,246,227,.68);
-  border-color:rgba(43,34,80,.55);box-shadow:0 4px 0 rgba(43,34,80,.25),inset 0 1px 0 rgba(255,255,255,.65);
-  backdrop-filter:blur(10px) saturate(1.25);-webkit-backdrop-filter:blur(10px) saturate(1.25)}
-.title-screen .title-btn.main{background:rgba(255,201,77,.78)}
+/* The title menu follows the mockup too: opaque cream buttons, solid
+   yellow for the main one, no glass and no blur. */
+.title-screen .title-btn{background:#fffaf0;border-color:#30264f;
+  box-shadow:0 6px 0 rgba(48,38,79,.2)}
+.title-screen .title-btn.main{background:#ffc94f}
 .title-screen .title-btn:hover:not(:disabled),
-.title-screen .title-btn:focus-visible{background:rgba(255,253,244,.84)}
+.title-screen .title-btn:focus-visible{background:#fff0c8}
 .title-screen .title-btn.main:hover:not(:disabled),
-.title-screen .title-btn.main:focus-visible{background:rgba(255,211,77,.9)}
-.title-screen.gh-glass-lite .title-btn{background:rgba(255,246,227,.84);
-  backdrop-filter:none;-webkit-backdrop-filter:none}
-.title-screen.gh-glass-lite .title-btn.main{background:rgba(255,201,77,.9)}
+.title-screen .title-btn.main:focus-visible{background:#ffdf80}
 
 /* Born from white: veil off the island, options cascade, logo last from a
    white glow. The logo's space is reserved from the start, nothing shifts. */

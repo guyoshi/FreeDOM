@@ -729,7 +729,25 @@ export function simView(app:App):Node[]{
     }
     for(const o of map.objects??[])if(o.type!=='tag-casa-cozinha'&&does(o.type,a=>a.startsWith('receita')))out.push({id:o.id,kind:'fire',x:o.x,y:o.y,name:'Fogueira',detail:region(o.x,o.y)});
     for(const c of people)out.push({id:c.id,kind:'resident',x:c.x,y:c.y,name:c.name,detail:c.label||g.activityOf(c.id)||region(c.x,c.y),image:g.modelOf(c.id)?.portrait});
-    g.pins().forEach((p,i)=>out.push({id:p.id,kind:'pin',x:p.x,y:p.y,name:'Alfinete '+(i+1),detail:region(p.x,p.y)}));
+    const guest=g.visitor;
+    if(guest)out.push({id:'visitante:'+guest.id,kind:'visitor',x:guest.spot.camp.x,y:guest.spot.camp.y,name:guest.name,detail:'Visitante de barco · '+region(guest.spot.camp.x,guest.spot.camp.y),image:g.modelOf(guest.id)?.portrait});
+    /* Recursos para achar o item: foto e nome do material que o objeto rende
+       (árvore rende madeira, pedra rende pedra), um marcador por item no
+       ponto mais central de onde ele aparece. */
+    const found=new Map<string,{x:number;y:number}[]>();
+    for(const o of map.objects??[]){
+      const gives=interactionsOf(doc.rules,o.type).flatMap(a=>a.gives);
+      const item=gives.map(x=>doc.project.economy?.items.find(i=>i.id===x.item)).find(i=>i?.category==='material');
+      if(item)found.set(item.id,[...(found.get(item.id)??[]),{x:o.x,y:o.y}]);
+    }
+    for(const [itemId,spots] of found){
+      const item=doc.project.economy!.items.find(i=>i.id===itemId)!;
+      const cx=spots.reduce((n,p)=>n+p.x,0)/spots.length,cy=spots.reduce((n,p)=>n+p.y,0)/spots.length;
+      const at=[...spots].sort((a,b)=>(a.x-cx)**2+(a.y-cy)**2-((b.x-cx)**2+(b.y-cy)**2))[0];
+      out.push({id:'recurso:'+itemId,kind:'resource',x:at.x,y:at.y,name:item.name,
+        detail:spots.length+(spots.length===1?' lugar':' lugares')+' · '+region(at.x,at.y),image:item.image});
+    }
+    g.pins().forEach((p,i)=>out.push({id:p.id,kind:'pin',x:p.x,y:p.y,name:p.name||'Alfinete '+(i+1),detail:region(p.x,p.y)}));
     // Nothing under fog is given away.
     return out.filter(p=>!g.foggy(Math.round(p.x),Math.round(p.y)));
   };
@@ -2447,8 +2465,9 @@ export function simView(app:App):Node[]{
       .map(([id,name,icon])=>({id,name,icon,category:'material' as const,image:fishArt(id)?.image}));
     hud=mountHud(viewport,{discovery:()=>{const h=guide();return h?{...h,ordering:!!hud?.orderAgent(),hasTarget:!!guideTarget}:undefined;},novelties:()=>({build:(doc.project.economy?.buildings??[]).filter(b=>!b.shelter&&game!.unlockedBuilding(b.id)).map(b=>b.id),shop:game!.shopNow(doc.project.economy!.shop??{offers:[]}).offers.map(o=>o.item)}),map:{ground:mapGround,places:mapPlaces,
         go:p=>{camFollow='';lookAt(p.x,p.y);if(p.kind==='resident'){selected=p.id;choose(p.id);}},
-        mark:at=>{const g=game!,view=canvas.parentElement!.getBoundingClientRect(),box=canvas.getBoundingClientRect(),cell=box.width/g.map.width;
-          try{g.pin(at??{x:Math.floor((view.left+view.width/2-box.left)/cell),y:Math.floor((view.top+view.height/2-box.top)/cell)});}catch(e){app.message(e);}},
+        mark:(at,name)=>{const g=game!,view=canvas.parentElement!.getBoundingClientRect(),box=canvas.getBoundingClientRect(),cell=box.width/g.map.width;
+          try{return g.pin(at??{x:Math.floor((view.left+view.width/2-box.left)/cell),y:Math.floor((view.top+view.height/2-box.top)/cell)},name);}catch(e){app.message(e);return '';}},
+        rename:(id,name)=>game!.renamePin(id,name),
         unmark:id=>game!.unpin(id)},economy:{...economy,inventory:{...economy.inventory,get slots(){return game!.inventorySlots();}},warehouse:{...economy.warehouse,get slots(){return game!.warehouseSlots();}},items:[...economy.items.map(fishDisplay),...found]},canPlace:true,colors:settings.colors,peopleLabel:settings.peopleLabel,skills:TRADES.map(t=>({id:t.id,name:t.name})),store:()=>game!.store!,
       exchange:(id,from,moves,gift)=>game!.exchangeItems(id,from,moves,gift),
       giveMoney:(id,amount)=>game!.giveMoney(id,amount),

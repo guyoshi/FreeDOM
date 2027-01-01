@@ -184,7 +184,7 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh-need{display:inline-flex;align-items:center;gap:5px}
 .gh-need.short{color:#c0392b}
 .gh-need .gh-item-art{width:26px;height:26px}
-.gh-layer.frosted{background:rgba(33,29,58,.28);backdrop-filter:blur(9px) saturate(1.15);-webkit-backdrop-filter:blur(9px) saturate(1.15)}
+.gh-layer.frosted{background:rgba(38,61,67,.45)}
 .gh-window.gh-config.gh-keys{width:900px;height:620px}
 .gh-keys .gh-tabs{justify-content:center}
 .gh-sticks{display:flex;align-items:center;gap:10px;font:800 15px Nunito,sans-serif}
@@ -520,30 +520,27 @@ body .gh .gh-confirm.gh-confirm.at{left:0;bottom:auto;transform:none;gap:8px;pad
 .gh .gh-window.gh-window{top:50%;transform:translate(-50%,-50%);max-width:calc(100% - 24px);max-height:calc(100% - 24px)}
 .gh .gh-window>.gh-head,.gh .gh-window>.gh-tabs,.gh .gh-window>.gh-setfoot,.gh .gh-window>.gh-notice{flex:none}
 .gh .gh-window>.gh-settings,.gh .gh-window>.gh-list,.gh .gh-window>.gh-grid,.gh .gh-window>.gh-recipes{flex:1 1 auto;min-height:0}
-/* Menus are always glass: the cream/white panel is lightly transparent,
-   with the scene behind it blurred. Inner white surfaces soften too, so
-   the whole window reads as one pane; the chosen option stays solid
-   yellow. Light quality keeps the transparency but drops the blur, which
-   is the expensive part on a big window. */
-.gh .gh-window,.gh-window{background:rgba(255,247,230,.68);backdrop-filter:blur(14px) saturate(1.25);-webkit-backdrop-filter:blur(14px) saturate(1.25);box-shadow:inset 0 1px 0 #ffffffb8,0 18px 44px #211d3a38}
-.gh .gh-card{background:rgba(255,247,230,.68);backdrop-filter:blur(14px) saturate(1.25);-webkit-backdrop-filter:blur(14px) saturate(1.25);box-shadow:inset 0 1px 0 #ffffffb8,0 14px 34px #211d3a30}
+/* Menus follow the mockup: opaque cream window, darker cream head,
+   cream blocks inside and solid yellow for the chosen option. No glass,
+   no scene showing through and no blur to pay for in light quality. */
+.gh .gh-window,.gh-window{background:var(--gk-panel);backdrop-filter:none;-webkit-backdrop-filter:none}
+.gh .gh-card{background:var(--gk-panel);border-radius:18px;box-shadow:0 6px 0 rgba(48,38,79,.13)}
 .gh .gh-window .gh-set,.gh-window .gh-set,
 .gh .gh-window .gh-keyrow,.gh-window .gh-keyrow,
 .gh .gh-window .gh-detail,.gh-window .gh-detail,
 .gh .gh-window .gh-box,.gh-window .gh-box,
 .gh .gh-window .gh-row,.gh-window .gh-row,
-.gh .gh-window .gh-cell,.gh-window .gh-cell,
 .gh .gh-window .gh-recipe:not(.picked),.gh-window .gh-recipe:not(.picked),
 .gh .gh-window .gh-map-row,.gh-window .gh-map-row,
-.gh .gh-window button.gh-trade,.gh-window button.gh-trade,
 .gh .gh-window .gh-recycling,.gh-window .gh-recycling,
 .gh .gh-window button.gh-house-item,.gh-window button.gh-house-item,
-.gh .gh-card .gh-activity{background:rgba(255,255,255,.55)}
+.gh .gh-card .gh-activity{background:var(--gk-block);border-color:var(--gk-line)}
+.gh .gh-window .gh-cell,.gh-window .gh-cell{background:#fffaf0}
+.gh .gh-window button.gh-trade,.gh-window button.gh-trade{background:#f8f1dc;border-color:#ddd6c2}
 .gh .gh-window .gh-opt:not(.on),.gh-window .gh-opt:not(.on),
 .gh .gh-window .gh-tab:not(.on),.gh-window .gh-tab:not(.on),
 .gh .gh-window .gh-pill:not(.yellow),.gh-window .gh-pill:not(.yellow),
-.gh .gh-window .gh-x,.gh-window .gh-x{background:rgba(255,255,255,.62)}
-.gh.gh-glass-lite .gh-window,.gh-window.gh-glass-lite,.gh.gh-glass-lite .gh-card{background:rgba(255,247,230,.84);backdrop-filter:none;-webkit-backdrop-filter:none}
+.gh .gh-window .gh-x,.gh-window .gh-x{background:#fffaf0}
 .gh .gh-window.gh-shelterwin{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
 
 /* Arrastar um item de uma caixa para a outra: a peça segue a mão e a caixa acesa diz onde vai cair. */
@@ -594,3 +591,149 @@ body .gh .gh-confirm.gh-confirm.at{left:0;bottom:auto;transform:none;gap:8px;pad
 .gh .gh-discovery:not(:disabled)::after{content:'';position:absolute;top:-4px;right:-4px;width:13px;height:13px;border:2px solid #fff9e6;background:#e33d43;border-radius:50%;box-shadow:0 0 0 2px #8f2b38;pointer-events:none;z-index:5}
 .gh.gh-motion .gh-discovery:not(:disabled)::after{animation:gh-guide-dot 1.65s ease-in-out infinite}@keyframes gh-guide-dot{50%{box-shadow:0 0 0 5px #e33d4344}}
 @media(prefers-reduced-motion:reduce){.gh.gh-motion .gh-discovery:not(:disabled)::after{animation:none}}
+
+/* Resident sheet from the mockup: identity head, rectangular tabs and
+   cream blocks. Profile is Experience beside Tastes/Way; Relationships
+   is the resident list beside the picked resident's detail. */
+.gh-window.gh-sheet{width:1060px;height:680px;padding:22px 28px 28px;gap:18px}
+.gh-sheet>.gh-head{margin:-22px -28px 0;padding:23px 28px 17px}
+.gh-sheet .gh-title{gap:18px}
+.gh-sheet .gh-sheet-face{width:98px!important;height:98px!important;border-radius:26px;background-color:#d7e5c4}
+.gh-sheet .gh-id{gap:7px}
+.gh-sheet .gh-nameline{font-size:35px;line-height:1.1;letter-spacing:-.7px}
+.gh-id-tags{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.gh-sheet .gh-rename{border:1px solid var(--gk-line);background:#fffcf2;border-radius:9px;padding:3px 8px;display:inline-flex}
+.gh-sheet>.gh-two,.gh-sheet>.gh-rel-layout{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:2px 2px 6px}
+.gh-sheet>.gh-two::-webkit-scrollbar,.gh-sheet>.gh-rel-layout::-webkit-scrollbar{display:none;width:0;height:0}
+.gh-profile-layout{display:grid;grid-template-columns:1.14fr 1fr;gap:18px;align-items:start}
+.gh-stack{display:grid;gap:14px;min-width:0}
+.gh-stack .gh-block{display:flex;flex-direction:column;gap:12px}
+.gh-training{display:flex;flex-direction:column;gap:12px}
+.gh-skills{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.gh .gh-skill,.gh button.gh-trade{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;min-height:64px;padding:12px 10px;border:1px solid #ddd6c2;background:#f8f1dc;border-radius:12px;text-align:left}
+.gh .gh-skill.star,.gh button.gh-trade.star{background:#fef2c1;border-color:#e4cb74}
+.gh-skill-title,.gh-trade-name{display:flex;align-items:center;gap:7px;font:800 14px Nunito,sans-serif;white-space:nowrap;min-width:0}
+.gh-skill-level,.gh-trade-level{font:800 12px Nunito,sans-serif;color:var(--gk-muted);white-space:nowrap}
+.gh-skill .gh-track,.gh-trade-bar{grid-column:1/3;height:8px}
+.gh-trade-bar{border:0;background:#e2dcc8}
+.gh-sheet .gh-likes{display:flex;gap:10px;flex-wrap:wrap}
+.gh-sheet .gh-block .gh-likes:has(.gh-like){display:grid;grid-template-columns:repeat(4,1fr)}
+.gh-sheet .gh-like{width:auto;height:73px;border:2px dashed #b6ad98;border-radius:13px;background:#f2ead5;font-size:25px;color:#8b8090}
+.gh-sheet .gh-like img{width:52px;height:52px}
+.gh .gh-gift-wide{width:100%;min-height:46px}
+.gh-sheet .gh-about{font:600 15px/1.6 Nunito,sans-serif;max-width:none;margin:0}
+.gh-line-rule{height:1px;background:#ded4bd}
+.gh-sleep-title{display:inline-flex;gap:7px;align-items:center}
+.gh-rel-layout{display:grid;grid-template-columns:1fr 1.15fr;gap:18px;align-items:start}
+.gh-rel-list,.gh-rel-detail{display:flex;flex-direction:column;gap:14px}
+.gh-rel-list .gh-list.friends{height:auto;max-height:430px;gap:9px}
+.gh button.gh-resident{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px;border:1.5px solid #c8bfa9;border-radius:14px;background:#fff9eb}
+.gh button.gh-resident:hover{background:#fff0c8}
+.gh button.gh-resident.on{border:2px solid #9a7a30;background:#fff0bd;box-shadow:0 2px 0 #b8a47a}
+.gh-resident .gh-face{width:64px!important;height:64px!important;border-radius:17px;background-color:#d7e5c4}
+.gh-resident-name{font:600 18px Fredoka,sans-serif}
+.gh-resident .gh-hearts{margin-left:auto}
+.gh-rel-hero{display:flex;gap:18px;align-items:center;background:#e8edcf;border-radius:15px;padding:16px}
+.gh-rel-hero .gh-face{width:110px!important;height:110px!important;border-radius:26px;background-color:#d7e5c4}
+.gh-rel-hero .gh-grow{gap:7px;align-items:flex-start}
+.gh-rel-hearts .gh-hearts .gh-icon{width:24px!important;height:24px!important}
+.gh-rel-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.gh-stat{background:#f4ecd5;border:1px solid #d6cbb0;padding:12px;border-radius:12px;display:flex;flex-direction:column;gap:5px}
+.gh-stat strong{font:800 16px Nunito,sans-serif}
+.gh-rel-actions{display:flex;gap:10px;flex-wrap:wrap}
+.gh-rel-actions .gh-pill{flex:1;min-height:46px}
+.gh-rel-actions .gh-gift-wide{width:auto;flex:1}
+
+/* Map from the mockup: labelled filter chips, teardrop markers, zoom
+   controls and compass over the frame, pins and detail in a side block. */
+.gh-window.gh-mapwin{width:1060px;height:680px;gap:14px}
+.gh-map-filters{display:flex;gap:8px;flex-wrap:wrap;flex:none}
+.gh button.gh-map-filter{display:flex;align-items:center;gap:7px;padding:9px 13px;border:2px solid #bcb39e;border-radius:12px;background:#fffaf0;font-size:14px;opacity:.7}
+.gh button.gh-map-filter:hover{opacity:1;background:#fff0c8}
+.gh button.gh-map-filter.on{background:#e1ebca;border-color:#658b58;opacity:1}
+.gh-map{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(270px,.9fr);gap:17px;flex:1;min-height:0}
+.gh-map-main{min-width:0}
+.gh-map-sea{position:relative;width:640px;max-width:100%;height:470px;border:2px solid var(--gk-ink);border-radius:17px;overflow:hidden;background:#53adc0}
+.gh-map-sea.marking{cursor:crosshair}
+.gh-map-ground{display:block;width:640px;height:470px;image-rendering:pixelated}
+.gh .gh-pin{position:absolute;transform:translate(-50%,-88%);width:38px;height:38px;padding:3px;display:grid;place-items:center;background:#fff7d7;border:2px solid #332653;border-radius:50% 50% 50% 9px;box-shadow:1px 3px 0 rgba(48,38,79,.27);z-index:2}
+.gh .gh-pin:active{transform:translate(-50%,-88%)}
+.gh .gh-pin img{width:29px;height:29px;object-fit:contain;image-rendering:pixelated}
+.gh .gh-pin.pin{background:#d76a60;color:#fff;z-index:4}
+.gh .gh-pin.on{background:#ffd264;border:3px solid #472b58;z-index:5;box-shadow:0 0 0 4px rgba(255,243,167,.67);width:38px;height:38px}
+.gh .gh-pin.pin.on{background:#ffce57;color:#77382d}
+.gh .gh-pin.draft{pointer-events:none;opacity:.85}
+.gh-map-compass{position:absolute;top:12px;right:12px;background:#fff7d6;border:1px solid var(--gk-ink);border-radius:50%;width:43px;height:43px;text-align:center;font:900 11px/1.15 Nunito,sans-serif;padding:6px;pointer-events:none;z-index:6}
+.gh-map-tip{position:absolute;top:13px;left:13px;z-index:7;background:#fff8dd;border:1px solid var(--gk-ink);padding:8px 11px;border-radius:9px;box-shadow:0 6px 0 rgba(48,38,79,.13);font:800 13px Nunito,sans-serif;pointer-events:none}
+.gh-map-controls{position:absolute;bottom:12px;right:12px;display:grid;gap:5px;z-index:6}
+.gh button.gh-map-zoom{width:38px;height:38px;padding:0;display:grid;place-items:center;border:2px solid var(--gk-ink);border-radius:12px;background:#fffaf0;font-size:22px;box-shadow:0 6px 0 rgba(48,38,79,.13)}
+.gh button.gh-map-zoom:hover{background:#fff0c8}
+.gh-map-foot{padding:8px 2px;color:var(--gk-muted);text-align:right;font:700 13px Nunito,sans-serif}
+.gh-map-side{display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto;scrollbar-width:none}
+.gh-map-side::-webkit-scrollbar{display:none;width:0;height:0}
+.gh-pin-list{display:grid;gap:8px;max-height:180px;overflow-y:auto;overscroll-behavior:contain;padding-right:4px;align-content:start}
+.gh button.gh-pin-row{display:flex;align-items:center;gap:10px;text-align:left;width:100%;border:1px solid #d1c5ab;background:#fffaf0;padding:11px;border-radius:11px}
+.gh button.gh-pin-row:hover{background:#fff0c8}
+.gh button.gh-pin-row.on{background:#fff1bd;border-color:#987932}
+.gh-pin-icon{display:inline-flex;flex:none}
+.gh-map-empty{padding:24px;text-align:center;color:var(--gk-muted);background:#eee5cf;border-radius:13px;font:700 14px Nunito,sans-serif}
+.gh-map-detail{border-top:1px solid #d9cfb8;padding-top:15px;display:grid;gap:10px}
+.gh-map-detail .gh-sub{font-size:17px}
+.gh-pin-form{display:grid;gap:9px}
+.gh-pin-form label{display:grid;gap:5px}
+.gh-pin-name{width:100%;padding:11px;border:1.5px solid #b5a88e;border-radius:9px;background:#fffdf5;font:700 15px Nunito,sans-serif;color:var(--gk-ink)}
+.gh .gh-pill.danger{color:#a73532;border-color:#deb6ac}
+
+/* Final mockup, compact: icon buttons with tooltips, readable labels only
+   where an icon alone would be ambiguous, smaller windows and blocks. */
+.gh .gh-icon-btn{width:36px;height:36px;padding:0;display:inline-grid;place-items:center;flex:none}
+.gh-window{padding:13px 17px 17px;border-radius:20px}
+.gh-head{margin:-13px -17px 10px;padding:12px 17px 9px}
+.gh-title{font-size:22px}
+.gh .gh-x{width:32px;height:32px}
+.gh-tabs{gap:6px}
+.gh .gh-tab{padding:7px 12px;font-size:14px}
+.gh-block{padding:12px;border-radius:13px}
+.gh-sub{font-size:17px}
+.gh-window.gh-sheet{width:1020px;height:640px;padding:13px 17px 17px;gap:10px}
+.gh-sheet .gh-head{margin:-13px -17px 4px;padding:12px 17px 9px}
+.gh-sheet-face,.gh-sheet .gh-face{width:64px;height:64px;border-radius:15px}
+.gh-nameline{font-size:25px}
+.gh-profile-layout{grid-template-columns:1.1fr 1fr;gap:12px}
+.gh-stack{gap:8px}
+.gh-skills{gap:6px}
+.gh-skill,.gh-trade{padding:7px;border-radius:8px;min-height:0}
+.gh-skill-title,.gh-trade-name{font-size:12px}
+.gh-likes{gap:6px}
+.gh-like{height:43px}
+.gh-tag{padding:3px 7px;font-size:11px}
+.gh-sleep-row{margin-top:12px;padding-top:8px;border-top:1px solid var(--gk-line);font-size:12px}
+.gh-bio{margin-top:8px;font-size:12px;color:var(--gk-muted)}
+.gh-bio summary{cursor:pointer;font-weight:700;color:var(--gk-ink)}
+.gh-about{margin:7px 0 0;font-size:13px;line-height:1.45}
+.gh-rel-layout{gap:12px}
+.gh-list.friends{max-height:270px;overflow:auto;gap:5px}
+.gh button.gh-resident{gap:8px;padding:6px;border-radius:9px}
+.gh-resident .gh-face{width:38px;height:38px;border-radius:10px}
+.gh-resident-name{font-size:14px}
+.gh-rel-hero{gap:10px;padding:9px;margin-bottom:9px;border-radius:10px}
+.gh-rel-hero .gh-face{width:65px;height:65px;border-radius:15px}
+.gh-rel-hero .gh-name{font-size:19px}
+.gh-rel-actions{margin-left:auto;display:flex;gap:5px}
+.gh-window.gh-mapwin{width:1020px;height:640px;gap:8px}
+.gh-map{grid-template-columns:minmax(0,1.65fr) minmax(230px,1fr);gap:12px}
+.gh-map-filters{gap:5px;align-items:center}
+.gh button.gh-map-filter{width:36px;height:36px;padding:0;display:grid;place-items:center;background:#fffaf0;border-color:var(--gk-line)}
+.gh button.gh-map-filter.on{background:#ffdf80;border-color:#94762d;box-shadow:inset 0 -2px #caa34d;opacity:1}
+.gh-map-sea{width:582px;height:410px;border-radius:12px}
+.gh-map-ground{width:582px;height:410px}
+.gh-map-controls{bottom:8px;right:8px;gap:4px}
+.gh button.gh-map-zoom{width:30px;height:30px;font-size:19px;border-radius:9px}
+.gh-map-zoom-pct{text-align:center;background:#fff9e6;border-radius:6px;font:700 11px Nunito,sans-serif;padding:2px 0}
+.gh-map-compass{width:34px;height:34px;padding:4px;font-size:10px}
+.gh-map-side{gap:8px;padding:12px}
+.gh-map-detail{border:1px solid #d5c7a8;background:#f8efd5;border-radius:10px;padding:9px;gap:6px;min-height:65px}
+.gh-pin-list{max-height:220px;gap:5px}
+.gh button.gh-pin-row{padding:7px 8px;gap:7px;border-radius:8px}
+.gh-pin-name-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.gh-map-empty{padding:14px;font-size:12px}

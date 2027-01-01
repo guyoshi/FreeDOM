@@ -8,6 +8,8 @@ import {marketSchema} from './market.ts';
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/),int=z.number().int();
 export const buildingSchema=z.strictObject({
   id,name:z.string().min(1).max(40),icon:z.string().min(1).max(8),
+  /** One line for the build menu detail; absent gets a generic line by use. */
+  description:z.string().min(1).max(240).optional(),
   category:z.enum(['casas','producao','fabricacao','estruturas','decoracao']),
   /** Ground it takes, in cells. */
   w:int.min(1).max(8),h:int.min(1).max(8),

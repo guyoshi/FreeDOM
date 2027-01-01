@@ -12,43 +12,55 @@
 .bh button:disabled{opacity:.45;cursor:default}
 .bh button:focus-visible{outline:4px solid #ffc94d;outline-offset:2px}
 
-/* Build menu */
-.bh-build{position:absolute;left:50%;bottom:calc(20px + var(--under) / var(--k));transform:translateX(-50%);width:1040px;max-width:calc(100% - 40px);border-radius:24px;padding:16px 20px 20px;display:flex;flex-direction:column;gap:12px}
-.bh-tabs{display:grid;grid-template-columns:36px 1fr 36px;align-items:center;gap:8px}
-.bh-tabrow{grid-column:2;display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap}
-.bh button.bh-tab{height:38px;padding:0 20px;border:3px solid #2b2250;border-radius:999px;background:#fff;font-size:16px;font-weight:800;white-space:nowrap}
-.bh button.bh-tab.on{background:#ffc94d}
-.bh button.bh-x{width:36px;height:36px;padding:0;border:3px solid #2b2250;border-radius:50%;background:#fff;display:grid;place-items:center;flex:none}
-.bh-tabs>.bh-x{grid-column:3}
-/* Small tiles in a grid: dozens fit, and the rest scrolls. */
-.bh-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));grid-auto-rows:100px;gap:10px;overflow-y:auto;align-content:start;padding:4px;height:218px}
-.bh button.bh-card{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:3px solid #2b2250;border-radius:16px;background:#fff;padding:4px}
-.bh button.bh-card:hover,.bh button.bh-card:focus-visible{border-color:#e8a400}
-.bh button.bh-card.on{border-color:#e8a400;background:#fff0c4;box-shadow:inset 0 0 0 2px #e8a400}
-.bh button.bh-card.lack{background:#ffd9d4}
-.bh-card .bh-name{font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.bh-art{width:64px;height:64px;object-fit:contain;image-rendering:pixelated;flex:none}
+/* Build menu from the mockup: opaque cream window, categories, project
+   cards on the left and the picked project's detail block on the right. */
+.bh-build{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:1060px;height:680px;max-width:calc(100% - 24px);max-height:calc(100% - 24px);border-radius:25px;padding:0 28px 28px;display:flex;flex-direction:column;gap:16px;overflow:hidden;background:#f8efd9}
+.bh-build-head{display:flex;align-items:center;justify-content:space-between;gap:15px;margin:0 -28px;padding:23px 28px 17px;background:#f2e7cb;border-bottom:1px solid #c9c0a9}
+.bh-window-title{font:600 26px Fredoka,sans-serif;letter-spacing:-.4px}
+.bh-tabs{display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:none}
+.bh button.bh-tab{padding:10px 15px;border:2px solid #bdb29a;border-radius:12px;background:#fffaf0;font-size:14px;font-weight:800;white-space:nowrap}
+.bh button.bh-tab:hover{background:#fff0c8}
+.bh button.bh-tab.on{background:#ffc94f;border-color:#30264f}
+.bh button.bh-x{width:42px;height:42px;padding:0;border:2px solid #30264f;border-radius:50%;background:#fffaf0;display:grid;place-items:center;flex:none}
+.bh button.bh-x:hover{background:#fff0c8}
+.bh-build-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(300px,.85fr);gap:18px;flex:1;min-height:0;align-items:start}
+.bh-projects{min-width:0;display:flex;flex-direction:column;min-height:0}
+.bh-projects-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px}
+.bh-subtitle{font:600 21px Fredoka,sans-serif;letter-spacing:-.4px}
+.bh-muted{color:#776d82;font:700 13px Nunito,sans-serif}
+.bh-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;align-content:start;overflow-y:auto;scrollbar-width:none;padding:3px;min-height:0}
+.bh-cards::-webkit-scrollbar{display:none;width:0;height:0}
+.bh button.bh-card{min-width:0;min-height:112px;display:flex;align-items:center;gap:11px;text-align:left;border:1.5px solid #c6bda8;border-radius:15px;background:#fffbef;padding:13px}
+.bh button.bh-card:hover{background:#fff0c8}
+.bh button.bh-card.on{border:2px solid #b58721;background:#fff1bc;box-shadow:0 3px 0 #d9bd6c}
+.bh button.bh-card.lack{background:#fffbef}
+.bh-thumb{width:74px;height:74px;display:grid;place-items:center;background:#eae0c5;border-radius:12px;flex:none;overflow:hidden}
+.bh-card .bh-art{width:66px;height:66px;object-fit:contain;image-rendering:pixelated}
+.bh-card .bh-piece{width:64px;height:64px;background-repeat:no-repeat}
 .bh-big{font-size:44px;line-height:64px}
-.bh-detail{display:grid;grid-template-columns:128px 1fr auto;gap:18px;align-items:center;min-height:184px;box-sizing:border-box;border:3px solid #2b2250;border-radius:20px;background:#fff;padding:14px 16px}
-.bh-preview{display:grid;place-items:center}
-.bh-preview .bh-art{width:120px;height:120px}
-.bh-preview span.bh-piece{width:112px;height:112px;background-repeat:no-repeat}
-.bh-info{display:flex;flex-direction:column;gap:12px;min-width:0}
-.bh-info .bh-title{font-size:26px;font-weight:800}
-.bh-facts{display:grid;grid-template-columns:96px 104px 120px;gap:10px}
-.bh-fact.off{opacity:.35}
-.bh-fact{display:flex;align-items:center;justify-content:center;gap:4px;height:44px;background:#efe4cc;border-radius:999px;font-size:15px;font-weight:800}
-.bh-glyph{display:inline-flex;width:22px;height:22px}
-.bh-glyph svg{width:100%;height:100%}
-.bh-cells{display:grid;gap:2px}
-.bh-cells span{width:12px;height:12px;background:#2b2250;border-radius:2px}
-.bh-buy{display:flex;flex-direction:column;gap:10px;width:348px}
-.bh-mats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.bh-mat{box-sizing:border-box;height:44px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:12px;background:#eaf6df;color:#2f6b28;font-size:16px;font-weight:800}
-.bh-mat .bh-item{width:28px;height:28px}
-.bh-mat.lack{background:#ffd9d4;color:#b3261e;box-shadow:inset 0 0 0 2px #d9463c}
-.bh-mat.empty{background:none;border:2px dashed #d9ccb0}
-.bh-detail button.bh-start{width:100%}
+.bh-card-text{display:flex;flex-direction:column;gap:5px;min-width:0}
+.bh-card .bh-name{font-size:15px;font-weight:800;line-height:1.2}
+.bh-status{color:#776d82;font:700 12px Nunito,sans-serif}
+.bh-detail{border:1.5px solid #c9c0a9;border-radius:18px;background:#fffaea;padding:18px;display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto;scrollbar-width:none}
+.bh-detail::-webkit-scrollbar{display:none;width:0;height:0}
+.bh-recipe-hero{display:flex;gap:14px;align-items:center}
+.bh-hero-art{width:105px;height:105px;display:grid;place-items:center;background:#e8e4c9;border-radius:15px;flex:none;overflow:hidden}
+.bh-hero-art .bh-art{width:94px;height:94px;object-fit:contain;image-rendering:pixelated}
+.bh-hero-art span.bh-piece{width:94px;height:94px;background-repeat:no-repeat}
+.bh-info{display:flex;flex-direction:column;gap:6px;min-width:0}
+.bh-info .bh-title{font:600 24px Fredoka,sans-serif}
+.bh-description{margin:0;color:#776d82;font:700 14px/1.45 Nunito,sans-serif}
+.bh-specs{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.bh-spec{background:#f4ecd5;border:1px solid #d6cbb0;border-radius:12px;padding:8px;text-align:center;display:flex;flex-direction:column;gap:3px}
+.bh-spec strong{font:800 14px Nunito,sans-serif}
+.bh-materials-title{font:600 17px Fredoka,sans-serif}
+.bh-material{display:flex;align-items:center;gap:8px;border:1px solid #e0d4bd;background:#f9f1dc;border-radius:10px;padding:9px 12px;font:800 15px Nunito,sans-serif}
+.bh-material .bh-item{width:32px;height:32px;object-fit:contain;image-rendering:pixelated}
+.bh-material b:last-child{margin-left:auto;font-size:17px;color:#b7453d}
+.bh-material.enough b:last-child{color:#397b49}
+.bh-notice{font:700 13px Nunito,sans-serif;background:#f4e5cf;color:#975140;border-radius:9px;padding:11px}
+.bh-notice.ok{color:#366943;background:#e3edcc}
+.bh-detail button.bh-start{width:100%;min-height:46px}
 .bh-size{font-size:13px;font-weight:700;background:#efe4cc;border-radius:999px;padding:2px 12px}
 .bh-costs{display:flex;gap:14px;align-items:center}
 .bh-cost{display:inline-flex;align-items:center;gap:4px;font-weight:800;font-size:15px;white-space:nowrap}
@@ -113,10 +125,41 @@ body:not([data-device=pad]) .bh :is(.pad-only,.gh-key,.gh-chip){display:none!imp
 .bh-card .bh-piece{width:64px;height:64px;flex:none;background-repeat:no-repeat}
 .bh-banner .bh-piece{width:40px;height:40px;flex:none;background-repeat:no-repeat}
 
-/* Menus are glass, and the build menu, who builds, the site card and the
-   placing banner are menus too: the same cream glass as the HUD windows,
-   translucent over a blurred scene. Light quality keeps the
-   translucency, drops blur. */
-.bh .bh-build,.bh .bh-assign,.bh .bh-site,.bh .bh-banner,.bh .bh-bubble{background:rgba(255,246,227,.68);backdrop-filter:blur(14px) saturate(1.25);-webkit-backdrop-filter:blur(14px) saturate(1.25);box-shadow:inset 0 1px 0 #ffffffb8,0 5px 0 rgba(43,34,80,.25)}
-.bh .bh-detail,.bh button.bh-card:not(.on),.bh button.bh-row:not(.on),.bh button.bh-tab:not(.on),.bh button.bh-x{background:rgba(255,255,255,.55)}
-.bh.gh-glass-lite .bh-build,.bh.gh-glass-lite .bh-assign,.bh.gh-glass-lite .bh-site,.bh.gh-glass-lite .bh-banner,.bh.gh-glass-lite .bh-bubble{background:rgba(255,246,227,.84);backdrop-filter:none;-webkit-backdrop-filter:none}
+/* Menus follow the mockup: opaque cream panels, no glass and no blur.
+   The placing banner and site card keep the same cream and ink border. */
+.bh .bh-build,.bh .bh-assign,.bh .bh-site,.bh .bh-banner,.bh .bh-bubble{background:#f8efd9;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:0 10px 0 rgba(20,37,44,.35),0 24px 54px rgba(17,37,41,.35)}
+.bh .bh-banner,.bh .bh-bubble{box-shadow:0 5px 0 rgba(48,38,79,.2)}
+.bh button.bh-row:not(.on){background:#fff9eb}
+
+/* Final mockup, compact build menu. */
+.bh-build{width:1020px;height:640px;padding:0 17px 17px;gap:10px;border-radius:20px}
+.bh-build-head{margin:0 -17px;padding:12px 17px 9px}
+.bh-window-title{font-size:22px}
+.bh button.bh-x{width:32px;height:32px}
+.bh-tabs{gap:5px;margin-bottom:0}
+.bh button.bh-tab{min-height:36px;padding:6px 10px;font-size:13px;display:inline-flex;align-items:center;gap:6px}
+.bh-build-layout{grid-template-columns:minmax(0,1.3fr) minmax(260px,1fr);gap:12px}
+.bh-cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;max-height:480px;padding:2px 4px 5px 1px}
+.bh button.bh-card{position:relative;display:grid;justify-items:center;gap:4px;text-align:center;padding:7px 5px;min-height:88px;border-radius:10px}
+.bh-thumb{width:48px;height:48px;border-radius:7px}
+.bh-card .bh-art{width:43px;height:43px}
+.bh-card .bh-piece{width:43px;height:43px}
+.bh-card .bh-name{font-size:12px;line-height:1.15}
+.bh-status{position:absolute;top:3px;right:4px;display:grid;place-items:center;border-radius:50%;min-width:17px;height:17px;margin:0;font-weight:900;background:#e8c7a5;color:#8f4e38;font-size:11px}
+.bh-status.ready{background:#c9e6b9;color:#356b3b}
+.bh-status.built{background:#e2d9be;color:#766a55}
+.bh-detail{padding:12px;gap:8px}
+.bh-recipe-hero{gap:8px}
+.bh-hero-art{width:54px;height:54px;border-radius:10px}
+.bh-hero-art .bh-art{width:48px;height:48px}
+.bh-info .bh-title,.bh-recipe-hero .bh-title{font-size:19px}
+.bh-specs{margin:0;gap:5px}
+.bh-spec{padding:5px}
+.bh-spec strong{font-size:15px}
+.bh-materials{display:flex;flex-wrap:wrap;gap:6px}
+.bh-material{margin:0;padding:5px 7px;gap:4px;border-radius:8px}
+.bh-material .bh-item{width:26px;height:26px}
+.bh-material b:last-child{font-size:13px;margin-left:0}
+.bh-materials-title{font-size:15px}
+.bh-bio{font-size:12px;color:#776d82}
+.bh-bio summary{cursor:pointer;font-weight:700;color:#30264f}

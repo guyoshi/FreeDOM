@@ -14,7 +14,7 @@ preferências do jogador (`player-prefs.ts`), **fora do save**, e
 "Restaurar padrão" desliga junto com o resto.
 
 Ligado, aparece o botão **DEV** abaixo do relógio e da pausa. Ele abre um
-painel fixo de vidro à direita (~360px), não-modal: o jogo continua
+painel fixo creme opaco à direita (~360px), não-modal: o jogo continua
 clicável à esquerda. Abas por ícone com tooltip; Esc ou ✕ fecha.
 
 ## Segurança da partida

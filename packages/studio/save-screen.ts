@@ -1,5 +1,5 @@
 /** Salvar / Carregar: the three islands and their slots, in the game's
- *  glass menus. Load shows the island cards over the selected island's
+ *  opaque cream menus. Load shows the island cards over the selected island's
  *  three slots; save shows the current island and its manual slots, with
  *  the autosave present but protected. Opened from the title (Carregar
  *  or Novo jogo), each occupied island and slot also carries a discreet
@@ -9,7 +9,6 @@
  *  title and pause share one screen. The rules are in docs/SAVE.md. */
 import {h} from './dom.ts';
 import {icon} from '../runtime-phaser/ui-kit.ts';
-import {applyMenuQuality} from '../runtime-phaser/prefs.ts';
 import {cleanIslandName,dayHour,ISLAND_NAME_MAX,playTime,savedDate,slotLabel,SLOT_KINDS,
   type IslandView, type SaveSlots, type SlotKind, type SlotMeta} from './save-slots.ts';
 import './save-screen.css';
@@ -36,7 +35,7 @@ const thumb=(meta:SlotMeta|undefined,className:string)=>{
   return box;
 };
 
-/** One confirmation in the glass style: title, one short line, Cancelar
+/** One confirmation in the menu style: title, one short line, Cancelar
  *  and the action. Resolves true only on the action button. A destructive
  *  action (`danger`) gets the red button instead of the yellow one, so
  *  Apagar never looks like the safe way out; Cancelar keeps the focus. */
@@ -53,7 +52,7 @@ export function confirmDialog(parent:HTMLElement,
         h('h3',{},ask.title),h('p',{},ask.text),
         h('div',{className:'save-confirm-buttons'},cancel,confirm)));
     root.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();done(false);}});
-    parent.append(root);applyMenuQuality(root);cancel.focus();
+    parent.append(root);cancel.focus();
   });
 }
 
@@ -65,7 +64,7 @@ export function confirmDialog(parent:HTMLElement,
  *  the screen itself arrives. */
 export function mountSaveToast(parent:HTMLElement){
   const root=h('div',{className:'gh save-toast',role:'status',hidden:true});
-  parent.append(root);applyMenuQuality(root);
+  parent.append(root);
   let token=0,timer=0;
   const show=(state:'saving'|'saved'|'error'|'manual'|'opening'|'open-error')=>{
     const mine=++token;clearTimeout(timer);
@@ -294,7 +293,7 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
     const box=h('div',{className:'gh-window save-window',role:'dialog',
       ariaLabel:saving?'Salvar jogo':creating?'Novo jogo':'Carregar jogo'},...body);
     root.replaceChildren(box);
-    applyMenuQuality(root);
+    
   };
   root.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&!root.querySelector('.save-confirm')){

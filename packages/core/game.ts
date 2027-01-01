@@ -118,7 +118,7 @@ const PRESENT_EVERY=3;
 export type Conversation={who:string;speaker:string;pick:TalkPick;values:Record<string,string|number|undefined>;text:string;choices:{id:string;text:string}[]};
 /** A tent being packed into its owner's bag, or pitched out of it: the adapter animates it shrinking to (or growing from) the character. */
 export type TentFx={kind:'pack'|'pitch';owner:string;build:string;pack:string;prop:string;at:Point;w:number;h:number};
-export type GameSave={schemaVersion:1;bottle?:BottleState;gatherings?:GatheringsSave;milestones?:MilestoneState;firstSteps?:FirstStepsState;dailyState?:DailyState;pins?:{id:string;mapId:string;x:number;y:number}[];progress?:Progress;collection?:CollectionState;tasks?:Tasks;breaks?:Breaks;away?:string[];/** Resident who started here, and whether their starting seed was handed over. */ starter?:string;starterGift?:boolean;visits?:Visits;/** Newcomers of a bought bottle invitation, waiting for the player to pick one. */ invite?:string[];fog?:FogState;houses?:Houses;recycling?:Recycling;waste?:Waste;bonds?:Bonds;friends?:Record<string,Friendship>;scenes?:SceneLog;known?:Record<string,string[]>;names?:Record<string,string>;/** Held-lantern faults already commented on, so one fault gets one line even after a reload. */ heldLampSaid?:string[];/** Coins each resident keeps for personal tastes. */ purses?:Record<string,number>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;farmAnimals?:FarmAnimal[];cleared?:Record<string,number[]>;clearedProps?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
+export type GameSave={schemaVersion:1;bottle?:BottleState;gatherings?:GatheringsSave;milestones?:MilestoneState;firstSteps?:FirstStepsState;dailyState?:DailyState;pins?:{id:string;mapId:string;x:number;y:number;name?:string}[];progress?:Progress;collection?:CollectionState;tasks?:Tasks;breaks?:Breaks;away?:string[];/** Resident who started here, and whether their starting seed was handed over. */ starter?:string;starterGift?:boolean;visits?:Visits;/** Newcomers of a bought bottle invitation, waiting for the player to pick one. */ invite?:string[];fog?:FogState;houses?:Houses;recycling?:Recycling;waste?:Waste;bonds?:Bonds;friends?:Record<string,Friendship>;scenes?:SceneLog;known?:Record<string,string[]>;names?:Record<string,string>;/** Held-lantern faults already commented on, so one fault gets one line even after a reload. */ heldLampSaid?:string[];/** Coins each resident keeps for personal tastes. */ purses?:Record<string,number>;/** Day each piece of regrowing scenery was found missing. */ renewal?:Record<string,number>;felled?:Felled[];nature?:NatureState;storm?:StormState;orchard?:OrchardSave;farmAnimals?:FarmAnimal[];cleared?:Record<string,number[]>;clearedProps?:Record<string,number[]>;painted?:Record<string,Record<string,string>>;store?:Store;placements?:Placed[];builds?:Build[];mapId:string;player?:string;footOffset?:Point;sims:Record<string,unknown>;events?:EventState;clock?:GameClock;hour?:number;residents?:Record<string,Agent>;world?:WorldChanges};
 /** Scenery that counts as a flower or mushroom. */
 export class Game{
   /** Money, inventory and warehouse; only in projects with an economy. */
@@ -162,7 +162,7 @@ export class Game{
   private collection:CollectionState={};
   private milestones:MilestoneState=newMilestones();private idleTicks=0;
   private firstSteps:FirstStepsState=newFirstSteps();
-  private marks:{id:string;mapId:string;x:number;y:number}[]=[];
+  private marks:{id:string;mapId:string;x:number;y:number;name?:string}[]=[];
   private raised=new Set<string>();
   private recycling:Recycling={};
   /** Persisted bin levels, bags carried by residents and active trips to recycling. */
@@ -266,7 +266,7 @@ export class Game{
       // never hand their kits over retroactively.
       this.milestones.granted??=this.milestones.reached;
       if(saved.firstSteps)this.firstSteps=firstStepsStateSchema.parse(structuredClone(saved.firstSteps));
-      this.marks=(saved.pins??[]).map(p=>({id:String(p.id),mapId:String(p.mapId),x:Math.trunc(p.x),y:Math.trunc(p.y)}));
+      this.marks=(saved.pins??[]).map(p=>({id:String(p.id),mapId:String(p.mapId),x:Math.trunc(p.x),y:Math.trunc(p.y),...(typeof p.name==='string'&&p.name.trim()?{name:p.name.trim().slice(0,32)}:{})}));
       if(typeof saved.hour==='number'&&saved.hour>=0&&saved.hour<24)this.routineHour=saved.hour;
       this.carried=structuredClone(saved.residents??{});
       for(const a of Object.values(this.carried))this.remapBag(a);
@@ -3726,11 +3726,18 @@ export class Game{
   taskSlotsOf(id:string){return TASK_SLOTS+this.sim.mods(id).queue;}
   /** The player's own marks on the map. */
   pins(){return this.marks.filter(p=>p.mapId===this.mapId).map(p=>({...p}));}
-  pin(at:Point){
+  pin(at:Point,name=''){
     const map=this.map;if(!validPoint(at,map.width,map.height))throw Error('Escolha um ponto dentro do mapa.');
     if(this.marks.length>=30)throw Error('Já são 30 alfinetes. Tire algum.');
     let n=1;while(this.marks.some(p=>p.id==='alfinete-'+n))n++;
-    this.marks.push({id:'alfinete-'+n,mapId:this.mapId,x:at.x,y:at.y});
+    const id='alfinete-'+n,clean=name.trim().slice(0,32);
+    this.marks.push({id,mapId:this.mapId,x:at.x,y:at.y,...(clean?{name:clean}:{})});
+    return id;
+  }
+  renamePin(id:string,name:string){
+    const mark=this.marks.find(p=>p.id===id);if(!mark)return false;
+    const clean=name.trim().slice(0,32);if(clean)mark.name=clean;else delete mark.name;
+    return true;
   }
   unpin(id:string){this.marks=this.marks.filter(p=>p.id!==id);}
   /** The hidden level of the place, and how far the next one is. */

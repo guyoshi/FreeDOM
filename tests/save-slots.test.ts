@@ -152,7 +152,7 @@ test('a failed autosave reports the error and keeps the changes pending',async()
   made.dispose();
 });
 
-test('the screens follow the mockup and reuse the glass menus',()=>{
+test('the screens follow the mockup and reuse the opaque cream menus',()=>{
   const screen=readFileSync(new URL('../packages/studio/save-screen.ts',import.meta.url),'utf8');
   const sim=readFileSync(new URL('../packages/studio/sim-view.ts',import.meta.url),'utf8');
   const title=readFileSync(new URL('../packages/studio/title-screen.ts',import.meta.url),'utf8');

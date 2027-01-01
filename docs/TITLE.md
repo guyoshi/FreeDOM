@@ -169,8 +169,9 @@ para toda tela de carregamento: entra e sai sempre por uma tela branca
 suave, antes e depois. A cena anterior desvanece para o branco, o barco
 surge dele; na chegada, a tela volta ao branco e só então a cena seguinte
 (título ou jogo) é revelada a partir do branco. Movimento reduzido pula o
-branco. A transparência de vidro dos menus vale também para o menu Construir e
-seus painéis, não só para as janelas do HUD e o título. Um barco navega pelo
+branco. O visual creme opaco dos menus (mockup, ver `docs/UI_KIT.md`) vale
+também para o menu Construir e seus painéis, não só para as janelas do
+HUD e o título. Um barco navega pelo
 mar animado até a ilha e o lugar dele na rota é a porcentagem real do
 carregamento, até o "Chegamos à ilha!" dos 100%, que só vem quando o jogo
 atrás da tela está pronto de verdade. A porcentagem exibida fica sempre

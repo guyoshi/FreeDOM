@@ -54,5 +54,5 @@ export function settingsWindow(close:()=>void,redraw:()=>void,notice:string,keys
       line('Botões e teclas',keyed(button('gh-opt','Configurar botões e teclas',keys,'Configurar'),'keys')))),
     // The mouse closes with the X above; button hints only show with a controller.
     div('gh-setfoot',keyed(button('gh-pill gh-reset','Restaurar padrão',()=>{resetSettings();redraw();},span('gh-key pad-only','Y'),'Restaurar padrão'),'reset'),div('gh-hints pad-only',hint('A','Alterar'),hint('B','Voltar'))));
-  box.classList.add('gh-config');if(prefs.quality==='leve')box.classList.add('gh-glass-lite');return box;
+  box.classList.add('gh-config');return box;
 }

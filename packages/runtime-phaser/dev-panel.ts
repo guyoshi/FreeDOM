@@ -1,4 +1,4 @@
-/** Modo DEV panel: fixed glass on the right, never modal — the game stays
+/** Modo DEV panel: fixed cream panel on the right, never modal — the game stays
  * clickable on the left. Icon tabs with tooltips, chosen option lit, no
  * explanatory text under headings. Every action that changes the partida
  * asks for confirmation inside the panel first; the footer (restore the

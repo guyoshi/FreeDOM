@@ -196,7 +196,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const people_=host.peopleLabel??'Personagens';
   const TRADE_ICON:Record<string,keyof typeof icons>={agricultura:'sprout',coleta:'basket',lenhador:'axe',mineracao:'pick',pesca:'fish',culinaria:'pot',construir:'hammer',caminhada:'boot'};
   const trades=host.skills.map(k=>[k.id,k.name,(k.icon&&k.icon in icons?k.icon:TRADE_ICON[k.id]??'sprout') as keyof typeof icons] as const);
-  let screen:Screen|undefined,person='',tab='all',sheetTab='profile',filter='all',side:Side='warehouse',bagSide:BagSide='bag',marked:Counts={},picked='',ordering='',focusKey='',notice='',scale=1;
+  let screen:Screen|undefined,person='',tab='all',sheetTab='profile',friendPick='',filter='all',side:Side='warehouse',bagSide:BagSide='bag',marked:Counts={},picked='',ordering='',focusKey='',notice='',scale=1;
   /** An item held out, waiting for the player to click who gets it. */
   let giving='',giveAmount=1,gift=false,wrapNext=false;
   /** Presenting from a resident's sheet: who receives it, and the item awaiting the check. */
@@ -341,7 +341,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     window.setTimeout(()=>{try{swap();}finally{veil.classList.remove('on');
       window.setTimeout(()=>{fading=false;release();},360);}},360);};
   const gather=host.gatherings&&createGatheringUi(host.gatherings,()=>{drawn='';render();});
-  const openNow=(next:Screen,id='')=>{if(next!=='inventory'){giftTo='';giftPick='';}if(next==='bag'||next==='inventory')host.milestones?.note?.('N03');if(next==='marcos')host.milestones?.note?.('N08');gather?.close();if(next==='pause')host.menu?.pause?.();if(next==='house')openHouse();decorating='';builder?.close();screen=next;person=id;tab='all';sheetTab='profile';filter='all';marked={};bagSide='bag';picked='';notice='';focusKey='';ordering='';clearHand();orderOptions=[];orderStatus='';host.interior?.(indoors(next));render();};
+  const openNow=(next:Screen,id='')=>{if(next!=='inventory'){giftTo='';giftPick='';}if(next==='bag'||next==='inventory')host.milestones?.note?.('N03');if(next==='marcos')host.milestones?.note?.('N08');gather?.close();if(next==='pause')host.menu?.pause?.();if(next==='house')openHouse();decorating='';builder?.close();screen=next;person=id;tab='all';sheetTab='profile';friendPick='';filter='all';marked={};bagSide='bag';picked='';notice='';focusKey='';ordering='';clearHand();orderOptions=[];orderStatus='';host.interior?.(indoors(next));render();};
   const open=(next:Screen,id='')=>{if(indoors(next)&&!indoors(screen))fadeSwap(()=>openNow(next,id));else openNow(next,id);};
   /** The window leaving the screen slides away on its own, already out of reach. */
   const leaveWindow=()=>{const box=layer.querySelector<HTMLElement>(':scope>.gh-window');if(!box||!playerPrefs().motion||indoors(screen))return;
@@ -384,6 +384,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(screen==='keys'){cancelRebind();open('settings');return true;}
     // Leaving the cooking screen also stops choosing tasks; what is queued stays.
     if(screen==='cook'){screen=undefined;notice='';stopOrdering();return true;}
+    if(screen==='map'&&(mapView.marking||mapView.draft||mapView.editing)){mapView.marking=false;mapView.draft=undefined;mapView.draftName='';mapView.editing='';drawn='';render();return true;}
     if(screen){close();return true;}
     if(giving||placing){clearHand();render();return true;}
     if(decorating){endDecor();return true;}
@@ -671,19 +672,42 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         slot.title=`${known.name}: ${{favorite:'favorito',liked:'gosta',disliked:'não gosta',neutral:'tanto faz'}[t.taste]}`;return slot;});
     };
     const learnt=host.training?.(p.id);
-    const profile=()=>div('gh-two',
-      learnt?trainingColumn(p.id,learnt,pour,host.chooseAbility,()=>{drawn='';render();}):div('gh-col',div('gh-sub','Habilidades'),...trades.map(([id,label,draw])=>{
+    const giftWide=(who:HudPerson)=>{const b=button('gh-pill yellow gh-icon-btn','Presentear '+who.name,()=>{giftTo=who.id;giftPick='';open('inventory');},icon('gift',20));
+      return host.exchange&&!who.gifted?b:off(b);};
+    const bio=(who:HudPerson,text?:string)=>text?el('details',{className:'gh-bio'},el('summary',{},'Sobre '+who.name),el('p',{className:'gh-about'},text)):null;
+    const hhmm=(h:number)=>String(Math.floor(h)%24).padStart(2,'0')+':'+(h%1?'30':'00');
+    const profile=()=>div('gh-two gh-profile-layout',
+      learnt?trainingColumn(p.id,learnt,pour,host.chooseAbility,()=>{drawn='';render();},Object.fromEntries(trades.map(([id,,draw])=>[id,draw]))):div('gh-block gh-training',div('gh-between',span('gh-sub','Habilidades'),span('gh-tag','★ 0')),div('gh-skills',...trades.map(([id,label,draw])=>{
         const skill=p.skills.find(s=>s.id===id);
-        return div('gh-skill',icon(draw,30,'var(--gk-good-dark)'),div('gh-grow',div('gh-between',span('',label),span('',`Nv ${skill?.level??0}`)),bar(((skill?.xp??0)%5)/5,10)));})),
-      div('gh-col',div('gh-sub','Gostos'),div('gh-likes',...likes()),
-        host.exchange&&!p.gifted?giftButton(()=>{giftTo=p.id;giftPick='';open('inventory');},' start'):off(giftButton(()=>{},' start')),
-        ...(p.gifted?[div('gh-line small','🎁 Já ganhou presente hoje')]:[]),...asking(p),
-        div('gh-sub','Jeito'),div('gh-likes',...(about?.traits??['?']).map(t=>span('gh-trait',t))),...(about?.ways?.length?[div('gh-likes',...about.ways.map(t=>span('gh-trait',t)))]:[]),...(about?.about?[el('p',{className:'gh-about'},about.about)]:[]),...(p.night?[div('gh-sub','Sono'),nightStrip(p.night)]:[])));
-    const friends=()=>div('gh-col',div('gh-sub',`Com ${people_.toLowerCase()} · ${all.length-1}`),
-      div('gh-list friends',...all.filter(x=>x.id!==p.id).map(x=>{
-        // Points stay internal: the player sees the label and the hearts only.
-        const label=host.bond?.(p.id,x.id)??'Conhecido',n=host.friendHearts?.(p.id,x.id)??0,row=div('gh-row',face(x,46),span('gh-who',x.name),span('gh-relation',label),span('gh-grow'),hearts(n));
-        row.title=`${label} · ${n} de 5 corações`;row.setAttribute('aria-label',`${x.name}: ${label}, ${n} de 5 corações`);return row;})));
+        const cell=div('gh-skill'+(skill?.level?' star':''),div('gh-skill-title',icon(draw,20,'var(--gk-good-dark)'),span('',label+(skill?.level?' ★':''))),bar(((skill?.xp??0)%5)/5,8));
+        cell.title=`${label}, nível ${skill?.level??0}`;return cell;}))),
+      div('gh-stack',
+        div('gh-block',div('gh-between',span('gh-sub','Gostos'),giftWide(p)),div('gh-likes',...likes()),
+          ...(p.gifted?[div('gh-line small','Já ganhou presente hoje')]:[]),...asking(p)),
+        div('gh-block',div('gh-sub','Personalidade'),div('gh-likes',...(about?.traits??['?']).map(t=>span('gh-tag',t)),...(about?.ways??[]).map(t=>span('gh-tag',t))),
+          ...(p.night?[div('gh-between gh-sleep-row',span('gh-line',icon('moon',18,'#5b6ee1'),'Sono'),el('strong',{},`${hhmm(p.night.sleep)} – ${hhmm(p.night.wake)}`)),nightStrip(p.night)]:[]),
+          bio(p,about?.about))));
+    const friends=()=>{
+      const others=all.filter(x=>x.id!==p.id);
+      if(!others.some(x=>x.id===friendPick))friendPick=others[0]?.id??'';
+      const x=others.find(y=>y.id===friendPick),xAbout=x?host.profile?.(x.id):undefined;
+      const label=x?host.bond?.(p.id,x.id)??'Conhecido':'',n=x?host.friendHearts?.(p.id,x.id)??0:0;
+      const list=div('gh-block gh-rel-list',div('gh-between',span('gh-sub',people_),span('gh-tag',String(others.length))),
+        div('gh-list friends',...others.map(y=>{
+          // Points stay internal: the player sees the label and the hearts only.
+          const yLabel=host.bond?.(p.id,y.id)??'Conhecido',yN=host.friendHearts?.(p.id,y.id)??0;
+          const row=button('gh-resident'+(y.id===friendPick?' on':''),`${y.name}: ${yLabel}, ${yN} de 5 corações`,()=>{friendPick=y.id;drawn='';render();},
+            face(y,38),span('gh-resident-name gh-grow',y.name),hearts(yN));
+          row.dataset.key='friend:'+y.id;row.setAttribute('aria-pressed',String(y.id===friendPick));return row;})));
+      const detail=x?div('gh-block gh-rel-detail',
+        div('gh-rel-hero',face(x,65),div('gh-grow',span('gh-name',x.name),span('gh-tag green',label),span('gh-rel-hearts',hearts(n))),
+          div('gh-rel-actions',
+            button('gh-pill yellow gh-icon-btn','Ver '+x.name+' no mapa',()=>{mapView.kind='resident';mapView.filters.add('resident');mapView.pick=x.id;screen='map';drawn='';render();},icon('pin',20)),
+            giftWide(x))),
+        div('gh-likes',...(xAbout?.traits??['?']).map(t=>span('gh-tag',t)),...(xAbout?.ways??[]).map(t=>span('gh-tag',t))),
+        bio(x,xAbout?.about)):div('gh-block gh-rel-detail',div('gh-line','Nenhum outro morador ainda.'));
+      return div('gh-rel-layout',list,detail);
+    };
     /* No inventory tab here: the bag window already shows the resident's
        squares, and this one duplicated the player's inventory instead. */
     const box=windowBox('',
@@ -691,8 +715,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       sheetTab==='friends'?friends():profile());
     box.classList.add('gh-sheet');
     box.querySelectorAll('.gh-tab').forEach((b,i)=>b.prepend(icon(i?'people':'user',20)));
-    box.querySelector('.gh-title')!.replaceChildren(face(p,88),div('gh-id',div('gh-nameline',p.name,host.rename?button('gh-rename','Renomear',()=>askRename(p.id,p.name),icon('pencil',18)):null,moodIcon(p,26),whyIcon(p,24)),div('gh-line',icon('sprout',18,'var(--gk-good-dark)'),p.activity),
-      div('gh-line',coinOf(host.economy.currencies[0]),String(p.purse??0),p.purseProfile?span('gh-line small',' · '+p.purseProfile):null),div('gh-line small','Confiança',hearts(Math.round((p.condition?.trust??0)*5)))));
+    const moodLabel={great:'Ótimo humor',happy:'Bom humor',meh:'Humor mais ou menos',sad:'Humor mal'}[mood(p)];
+    const portrait=face(p,64);portrait.classList.add('gh-sheet-face');
+    box.querySelector('.gh-title')!.replaceChildren(portrait,div('gh-id',
+      div('gh-nameline',p.name,host.rename?button('gh-rename','Renomear',()=>askRename(p.id,p.name),icon('pencil',18)):null),
+      div('gh-id-tags',span('gh-tag green',icon('sprout',17,'var(--gk-good-dark)'),p.activity),span('gh-tag',moodIcon(p,19),moodLabel),whyIcon(p,19),
+        span('gh-tag',coinOf(host.economy.currencies[0]),String(p.purse??0),p.purseProfile?span('gh-muted',' · '+p.purseProfile):null)),
+      div('gh-line small','Confiança',hearts(Math.round((p.condition?.trust??0)*5)))));
     return box;
   };
   /** The story milestones: what each one asks, and the testing switch that leaves everything available. */
@@ -942,7 +971,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     if(news&&!initialNews){seenBuild=new Set(news.build);seenShop=new Set(news.shop);initialNews=true;}
     if(screen==='shop')seeNews('shop');if(builder?.active())seeNews('build');
     const newBuild=!!news?.build.some(i=>!seenBuild.has(i)),newShop=!!news?.shop.some(i=>!seenShop.has(i)),newMilestone=!!host.milestones?.view()?.news;
-    const state=JSON.stringify([guide,tool,newBuild,newShop,newMilestone,gather?.key(),!!host.bottleMap?.(),screen==='recipes'?bookSection:'',screen==='collection'?[collectionTab,collectionGroup,collectionPick,host.collectionStamp?.()]:'',screen==='shop'&&shopTab==='home'?artVersion:0,host.people().map(p=>p.points),person?host.training?.(person):0,screen==='map'?[mapView,host.map?.places().map(p=>p.id+p.x+','+p.y+p.name+p.detail)]:0,shopTab,chosen,shop,screen,person,tab,sheetTab,filter,side,marked,picked,bagSide,ordering,placing,orderOptions.map(o=>o.label),orderStatus,notice,store,day,date,time,host.night&&[host.night.ready(),host.night.running()],host.paused(),host.speed(),selected?.id,selected?.important,!!(selected&&host.follow?.on(selected.id)),selected?.activity,Math.round((selected?.progress??0)*20),selected?.missing,taskPick,selected?.pause,selected?.tasks?.map(t=>({...t,progress:Math.round(t.progress*20)})),selected?.condition&&[Math.round(selected.condition.food*50),Math.round(selected.condition.energy*50),selected.condition.hungry,selected.condition.tired,selected.condition.starving,selected.condition.exhausted],
+    const state=JSON.stringify([guide,tool,newBuild,newShop,newMilestone,gather?.key(),!!host.bottleMap?.(),screen==='recipes'?bookSection:'',screen==='collection'?[collectionTab,collectionGroup,collectionPick,host.collectionStamp?.()]:'',screen==='shop'&&shopTab==='home'?artVersion:0,host.people().map(p=>p.points),person?host.training?.(person):0,screen==='map'?[[mapView.kind,mapView.pick,mapView.zoom,[...mapView.filters],mapView.marking,mapView.draft,mapView.editing],host.map?.places().map(p=>p.id+p.x+','+p.y+p.name+p.detail)]:0,shopTab,chosen,shop,screen,person,tab,sheetTab,friendPick,filter,side,marked,picked,bagSide,ordering,placing,orderOptions.map(o=>o.label),orderStatus,notice,store,day,date,time,host.night&&[host.night.ready(),host.night.running()],host.paused(),host.speed(),selected?.id,selected?.important,!!(selected&&host.follow?.on(selected.id)),selected?.activity,Math.round((selected?.progress??0)*20),selected?.missing,taskPick,selected?.pause,selected?.tasks?.map(t=>({...t,progress:Math.round(t.progress*20)})),selected?.condition&&[Math.round(selected.condition.food*50),Math.round(selected.condition.energy*50),selected.condition.hungry,selected.condition.tired,selected.condition.starving,selected.condition.exhausted],
       host.economy.currencies.map(c=>[c.id,c.image?.length??0]),screen==='settings'?settingsState():screen==='keys'?keysState():(screen==='house'||screen==='room'||decorating)&&host.houses?houseState(host.houses,person||decorating)+decorating:'',playerPrefs().uiScale,
       list.map(p=>[p.gifted,p.request,p.purse,p.night&&Math.floor(p.night.now)]),
       list.map(p=>[p.id,p.name,p.portrait,p.tasks?.map(t=>[t.id,t.name,t.item,t.glyph,t.left,Math.round(t.progress*20),t.stuck,t.resting])]),screen==='people'||screen==='person'?list.map(p=>[p.activity,p.progress,p.needs.map(n=>Math.round(n.value/50)),p.inventory,p.pause,p.tasks?.length]):list.length,screen==='bag'?list.find(p=>p.id===person)?.bag:0,screen==='cook'?recipeId:'',screen==='recycle'?[host.recycling?.view(person),qty]:screen==='market'?[host.market?.view(person),qty]:0,marked,picked,giving,gift,giveAmount,giftTo,giftPick,screen==='bag'?list.find(p=>p.id===person)?.bag?.map(i=>i.locked):0]);
@@ -1060,7 +1089,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       const all=Array.from(layer.querySelectorAll<HTMLElement>('button:not(:disabled)'));
       (all.find(b=>(b.dataset.key??b.getAttribute('aria-label'))===focusKey)??layer.querySelector<HTMLElement>('.gh-cell:not(.empty),.gh-face[role=button]')??all[0])?.focus({preventScroll:true,focusVisible:keyboard} as FocusOptions);
     }else layer.replaceChildren();
-    shown=screen;const prefs=playerPrefs();root.classList.toggle('gh-motion',prefs.motion);root.classList.toggle('gh-glass-lite',prefs.quality==='leve');
+    shown=screen;const prefs=playerPrefs();root.classList.toggle('gh-motion',prefs.motion);
     frame();
   };
   /** Follows the selected character: called every drawn frame. */
@@ -1100,7 +1129,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const turnTab=(d:number)=>{
     if(screen==='keys'){switchTab();drawn='';render();return;}
     if(screen==='pause'||screen==='settings'||screen==='gathering')return;
-    if(screen==='map'){const at=MAP_KINDS.findIndex(k=>k[0]===mapView.kind);mapView.kind=MAP_KINDS[(at+d+MAP_KINDS.length)%MAP_KINDS.length][0];mapView.pick='';drawn='';render();return;}
+    if(screen==='map'){const at=MAP_KINDS.findIndex(k=>k[0]===mapView.kind);mapView.kind=MAP_KINDS[(at+d+MAP_KINDS.length)%MAP_KINDS.length][0];mapView.filters.add(mapView.kind);mapView.pick='';drawn='';render();return;}
     if(screen==='collection'){const list:CollectionTab[]=['items','recipes','nature'],at=list.indexOf(collectionTab);collectionTab=list[(at+d+list.length)%list.length];collectionGroup='all';collectionPick='';drawn='';render();return;}
     if(screen==='shop'){shopTab=shopTab==='buy'?'sell':'buy';chosen=0;notice='';render();return;}
     if(screen==='inventory'||screen==='warehouse'){const at=categories.findIndex(c=>c[0]===tab);tab=categories[(at+d+categories.length)%categories.length][0];picked='';marked={};render();return;}

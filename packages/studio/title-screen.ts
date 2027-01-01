@@ -13,7 +13,7 @@ import {drawScene,imageOf,type Actor} from './canvas.ts';
 import {createParticles} from './particles.ts';
 import {canvasPen} from '../runtime-phaser/pen.ts';
 import {h} from './dom.ts';
-import {playerPrefs,applyMenuQuality} from '../runtime-phaser/prefs.ts';
+import {playerPrefs} from '../runtime-phaser/prefs.ts';
 import {createCursors} from '../runtime-phaser/cursors.ts';
 import {createHeadLayer,type Head,type HeadBubble} from '../runtime-phaser/head-layer.ts';
 import {mediaUrl} from '../runtime-phaser/game-media.ts';
@@ -73,7 +73,7 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     root.style.setProperty('--cur-hand',cursors('hand'));
   }
   paintCursors();
-  parent.append(root);applyMenuQuality(root);
+  parent.append(root);
   /* Arrow keys walk the menu, like the rest of the game. */
   menu.addEventListener('keydown',e=>{
     if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;
@@ -130,7 +130,7 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
     const ambient=sky.meteors>.02?mixColor(ambientBase,meteorAmbient(ambientBase),sky.meteors):ambientBase;
     const night=sky.lamp>.45;if(root.classList.contains('night')!==night)root.classList.toggle('night',night);
     if(root.dataset.phase!==sky.phase)root.dataset.phase=sky.phase;
-    applyMenuQuality(root); /* Opções may have just changed the image quality */
+    
     const actors:Actor[]=plan.agents.map(a=>({id:a.id,name:a.name,x:a.x,y:a.y,
       facing:a.facing,moving:a.moving,progress:0}));
     /* Pixel art stays at native resolution, with CSS pixelated scaling.

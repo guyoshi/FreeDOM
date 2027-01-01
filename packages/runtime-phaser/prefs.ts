@@ -14,7 +14,3 @@ export const setPlayerPrefs=(patch:Partial<PlayerPrefs>)=>{
   kept={...playerPrefs(),...patch};savePlayerPrefs(kept,storage());
 };
 
-/** Menus are always glass. Light quality keeps the translucency and drops
- *  the blur, which is the expensive part on a big window. */
-export const applyMenuQuality=(root:HTMLElement)=>{
-  root.classList.toggle('gh-glass-lite',playerPrefs().quality==='leve');};

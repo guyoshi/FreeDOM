@@ -61,8 +61,8 @@ test('the sleep strip is a drawn day, and the about text sits with Jeito',()=>{
   assert.match(ts,/mark\(n\.wake,'sun'/);
   assert.match(ts,/mark\(n\.sleep,'moon'/);
   assert.doesNotMatch(ts,/☀️|🌙/,'no sun/moon emoji left in the sheet');
-  // The description belongs to Jeito, above Sono — never under it, where it
-  // read as a description of the sleep.
-  const jeito=ts.indexOf("div('gh-sub','Jeito')"),about=ts.indexOf("className:'gh-about'"),sono=ts.indexOf("div('gh-sub','Sono')");
-  assert.ok(jeito>-1&&about>jeito&&sono>about,'about text between Jeito and Sono');
+  // Personalidade, then Sono, then the bio folded in "Sobre X" — the
+  // description never reads as a description of the sleep.
+  const jeito=ts.indexOf("div('gh-sub','Personalidade')"),sono=ts.indexOf("'Sono'),el('strong'"),about=ts.indexOf('bio(p,about?.about)');
+  assert.ok(jeito>-1&&sono>jeito&&about>sono,'Personalidade, Sono, then Sobre');
 });

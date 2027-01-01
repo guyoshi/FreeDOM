@@ -21,6 +21,36 @@ Telas fixas da engine (`runtime-phaser/game-menus.ts`), abertas pela HUD com `hu
 
 Volume fica em `core/audio-prefs.ts`; as demais escolhas em `core/player-prefs.ts`. Velocidade do cursor, vibração e troca de botões aparecem como "Em breve".
 
-Os menus são sempre de vidro: painel creme levemente transparente com o cenário embaçado atrás, inclusive botões do título. Não há modo clássico nem opção nas Configurações; a qualidade Leve mantém a transparência e desliga só o embaçado.
+Os menus seguem o mockup final aprovado (01/01/2027), compacto: ícone com tooltip e texto só onde o ícone sozinho confundiria. Painel creme **opaco** painel creme **opaco**
+(`#f8efd9`), borda tinta `#30264f`, cabeçalho em faixa `#f2e7cb`, blocos
+creme claros `#fffaea` com borda `#c9c0a9`, botões e abas retangulares de
+canto 12px e a opção escolhida em amarelo sólido `#ffc94f`, visivelmente
+acesa. Vale para janelas do HUD, Construir, Salvar/Carregar, painel DEV e
+botões do título. Não há vidro, transparência nem embaçado, e não há opção
+de estilo nas Configurações. Interior de tenda/casa continua sem painel:
+fundo preto e nome com fade.
+
+- **Perfil:** identidade com retrato quadrado, abas retangulares, bloco
+  Habilidades em cartões de duas colunas (pontos como ★ N) e, à direita,
+  Gostos com Presentear em ícone e Personalidade com Sono; a bio abre em
+  "Sobre X".
+- **Relacionamentos:** lista de moradores à esquerda (foto, nome, corações)
+  e detalhe do escolhido à direita (hero verde-claro, ações em ícone,
+  personalidade e bio em "Sobre X").
+- **Mapa:** filtros liga/desliga só em ícone com tooltip (Recursos, Casas,
+  Fogueiras, Moradores, Visitantes, Armazéns, Animais, Alfinetes),
+  marcadores em gota, zoom com % e bússola sobre o quadro, detalhe e
+  alfinetes nomeáveis à direita (lista com rolagem própria). **Recursos
+  servem para achar o item:** um marcador por material com a foto e o nome
+  do item que o objeto rende (árvore rende madeira, pedra rende pedra), no
+  ponto mais central de onde ele aparece, com quantos lugares há. Sem
+  texto de área não explorada. O nome do alfinete mora no save
+  (`marks[].name`, opcional; save antigo sem nome continua válido).
+- **Construir:** categorias em ícone (a escolhida mostra o nome), projetos
+  em cartões de três colunas com selo de estado no canto e detalhe à
+  direita com espaço/tempo/moradores em tooltip, materiais com foto e
+  tenho/preciso (nome no tooltip) e descrição em "Sobre o projeto". A
+  descrição é autorável por construção (`description` no esquema); sem
+  ela, uma linha genérica pelo uso.
 
 Estado: TESTAR (verificado em navegador automatizado; falta jogar com controle real e ouvir o som).

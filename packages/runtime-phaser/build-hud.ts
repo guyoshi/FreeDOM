@@ -3,7 +3,6 @@
 import {button,div,el,face,icon,off,span} from './ui-kit.ts';
 import {BUILD_RATES,BUILD_SKILL} from '../core/construction.ts';
 import type {Building} from '../core/construction.ts';
-import {applyMenuQuality} from './prefs.ts';
 import './build-hud.css';
 
 type Cell={x:number;y:number};
@@ -44,15 +43,7 @@ type Deps={root:HTMLElement;host:BuildHost;people:()=>BuildPerson[];anchor:(id:s
   clear:()=>void;error:(e:unknown)=>void;scale:()=>number;
   /** Whether the button of an action is being held. */
   held?:(action:string)=>boolean;discover?:()=>string|undefined};
-const CATEGORIES=[['casas','Edifícios'],['producao','Produção'],['fabricacao','Fabricação'],['estruturas','Cercas e caminhos'],['decoracao','Decoração']] as const;
-/** Room in the detail panel; a longer list of materials just wraps. */
-const MATERIAL_SLOTS=6;
-const GLYPHS={
-  time:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
-  person:'<circle cx="12" cy="6" r="4"/><path d="M5 22c0-6 3-9 7-9s7 3 7 9"/>',
-  now:'<path d="M13 2L5 14h6l-1 8 9-13h-6z"/>'
-} as const;
-const glyph=(name:keyof typeof GLYPHS)=>{const s=span('bh-glyph');s.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${GLYPHS[name]}</svg>`;return s;};
+const CATEGORIES=[['casas','Edifícios','bed'],['producao','Produção','sprout'],['fabricacao','Fabricação','hammer'],['estruturas','Cercas e caminhos','flag'],['decoracao','Decoração','happy']] as const;
 export const hoursText=(h:number)=>h<1?Math.max(1,Math.ceil(h*60))+' min':(Math.ceil(h*10)/10).toLocaleString('pt-BR')+' h';
 
 export function createBuildUi(d:Deps){
@@ -115,31 +106,52 @@ export function createBuildUi(d:Deps){
     drawn='';render();
   };
   const pill=(label:string,key:string,glyph:'check'|'close',fn:()=>void)=>button('bh-ok',label,fn,span('gh-key light pad-only',key),icon(glyph,24,'#fff'));
-  type Entry={key:string;name:string;cost:{item:string;count:number}[];picture:(big:boolean)=>HTMLElement;facts:HTMLElement[];
+  type Entry={key:string;name:string;description:string;w:number;h:number;time:string;builders:string;built:boolean;
+    cost:{item:string;count:number}[];picture:(big:boolean)=>HTMLElement;
     /** A piece is paid on the spot; a building is paid by whoever goes to work on it. */
     paidNow:boolean;go:()=>void};
-  const fact=(title:string,...children:(HTMLElement|string)[])=>{const f=span('bh-fact',...children);f.title=title;f.setAttribute('aria-label',title);return f;};
-  /** Size, time and builders keep their place; what does not apply stays there, faded. */
-  const noBuilders=()=>{const f=fact('Sem construtores: você mesmo coloca',glyph('person'),'–');f.classList.add('off');return f;};
-  /** The footprint drawn as cells. */
-  const footprint=(w:number,h:number)=>{const g=span('bh-cells',...Array.from({length:w*h},()=>span('')));const cell=Math.max(w,h)>3?6:12;g.setAttribute('style',`grid-template-columns:repeat(${w},${cell}px)`);if(cell<12)for(const c of Array.from(g.children))(c as HTMLElement).style.cssText=`width:${cell}px;height:${cell}px`;return fact(`Espaço ${w}×${h}`,g);};
+  const buildingDescription=(b:Building)=>b.description??(
+    b.house?'Um abrigo permanente para um morador.':
+    b.opens==='warehouse'||b.slots?'Guarde recursos da comunidade em um só lugar.':
+    b.market?'Moradores compram aqui o que precisam.':
+    b.recycle?'Transforma itens em outros recursos.':
+    b.category==='fabricacao'?'Transforma recursos em itens novos.':
+    b.category==='producao'?'Produz recursos para a comunidade.':
+    b.category==='decoracao'?'Decora e deixa o lugar mais agradável.':
+    b.category==='estruturas'?'Organiza caminhos e limites do lugar.':
+    'Uma nova estrutura para desenvolver o lugar.');
   const entries=(at:Building['category']):Entry[]=>[
-    ...(host.pieces?.()??[]).filter(p=>at===(p.tab??(p.single?'fabricacao':'estruturas'))).map(p=>({key:'p:'+p.id,name:p.name,cost:p.cost,paidNow:true,go:()=>choosePiece(p),
-      picture:()=>pieceArt(p),facts:[footprint(1,1),fact('Pronto na hora',glyph('now')),noBuilders()]})),
-    ...host.buildings().filter(b=>b.category===at&&!b.shelter).map(b=>({key:'b:'+b.id,name:b.name,cost:b.cost,paidNow:false,go:()=>choose(b),
-      picture:()=>host.art?.(b)?el('img',{className:'bh-art',src:host.art(b)!,alt:''}):span('bh-big',b.icon),
-      facts:[footprint(b.w,b.h),fact('Tempo de obra: '+hoursText(b.hours),glyph('time'),hoursText(b.hours)),
-        fact(b.minBuilders&&b.minBuilders>1?`${b.minBuilders} construtores juntos`:`Até ${b.builders} construtores`,...Array.from({length:b.builders},()=>glyph('person')))]}))];
+    ...(host.pieces?.()??[]).filter(p=>at===(p.tab??(p.single?'fabricacao':'estruturas'))).map(p=>({key:'p:'+p.id,name:p.name,
+      description:'Colocado na hora, pago com o que você já tem.',w:1,h:1,time:'Na hora',builders:'—',built:false,
+      cost:p.cost,paidNow:true,go:()=>choosePiece(p),picture:()=>pieceArt(p)})),
+    ...host.buildings().filter(b=>b.category===at&&!b.shelter).map(b=>({key:'b:'+b.id,name:b.name,description:buildingDescription(b),
+      w:b.w,h:b.h,time:hoursText(b.hours),builders:b.minBuilders&&b.minBuilders>1?`${b.minBuilders}–${b.builders}`:String(b.builders),
+      built:host.sites().some(site=>site.building.id===b.id&&site.done),
+      cost:b.cost,paidNow:false,go:()=>choose(b),
+      picture:()=>host.art?.(b)?el('img',{className:'bh-art',src:host.art(b)!,alt:''}):span('bh-big',b.icon)}))];
   /** A piece is paid from the inventory and warehouse; a building also from the builders' bags. */
   const owned=(item:string,e:Entry)=>host.stock?.(item,!e.paidNow)??0;
   const missing=(e:Entry)=>e.cost.some(c=>owned(c.item,e)<c.count);
+  const status=(e:Entry)=>e.built?'✓ Construído':missing(e)?'Faltam materiais':'✓ Materiais disponíveis';
   const details=(e:Entry)=>{
-    const slots=[...e.cost].sort((a,b)=>a.item.localeCompare(b.item)).map(c=>{const have=owned(c.item,e),slot=div('bh-mat'+(have<c.count?' lack':''),art(c.item),span('bh-amount',`${have}/${c.count}`));
-      slot.title=`${host.item(c.item).name}: você tem ${have}, precisa de ${c.count}`;slot.setAttribute('aria-label',slot.title);return slot;});
-    while(slots.length<MATERIAL_SLOTS)slots.push(div('bh-mat empty'));
-    const go=button('bh-start'+(e.key==='b:'+d.discover?.()?' gh-discovery':''),'Construir',e.go,'Construir');
-    return [div('bh-preview',e.picture(true)),div('bh-info',span('bh-title',e.name),div('bh-facts',...e.facts)),
-      div('bh-buy',div('bh-mats',...slots),e.paidNow&&missing(e)?off(go):go)];
+    const materials=[...e.cost].sort((a,b)=>a.item.localeCompare(b.item)).map(c=>{
+      const have=owned(c.item,e),name=host.item(c.item).name;
+      const row=div('bh-material'+(have>=c.count?' enough':''),art(c.item),el('b',{},`${have} / ${c.count}`));
+      row.title=`${name}: ${have} de ${c.count}`;row.setAttribute('aria-label',row.title);return row;
+    });
+    const lack=e.paidNow&&missing(e);
+    const go=button('bh-start'+(e.key==='b:'+d.discover?.()?' gh-discovery':''),'Construir',e.go,
+      ...(lack?['Faltam materiais']:[icon('hammer',18),'Construir']));
+    const spec=(label:string,value:string)=>{const cell=div('bh-spec',el('strong',{},value));
+      cell.title=label;cell.setAttribute('aria-label',label);return cell;};
+    return [
+      div('bh-recipe-hero',div('bh-hero-art',e.picture(true)),span('bh-title',e.name)),
+      div('bh-specs',spec('Espaço',`${e.w} × ${e.h}`),spec('Tempo',e.time),spec('Moradores necessários',e.builders)),
+      div('bh-materials-title','Materiais'),
+      div('bh-materials',...(materials.length?materials:[div('bh-muted','Sem materiais.')])),
+      lack?off(go):go,
+      el('details',{className:'bh-bio'},el('summary',{},'Sobre o projeto'),
+        el('p',{className:'bh-description'},e.description))];
   };
   const menu=()=>{
     const list=entries(tab);
@@ -156,16 +168,20 @@ export function createBuildUi(d:Deps){
         select(e);
         // On a controller A on the tile builds; with a mouse, the first click only shows it.
         if(document.body.dataset.device==='pad'&&!(e.paidNow&&missing(e)))e.go();
-      },e.picture(false),span('bh-name',e.name));
-      tile.dataset.key=e.key;tile.onfocus=()=>select(e);tile.ondblclick=()=>{if(!(e.paidNow&&missing(e)))e.go();};
+      },div('bh-thumb',e.picture(false)),span('bh-name',e.name),
+        span('bh-status'+(e.built?' built':missing(e)?' lack':' ready'),e.built||!missing(e)?'✓':'!'));
+      tile.title=`${e.name} — ${status(e)}`;tile.dataset.key=e.key;tile.onfocus=()=>select(e);tile.ondblclick=()=>{if(!(e.paidNow&&missing(e)))e.go();};
       return tile;
     });
     const current=list.find(e=>e.key===selected);if(current)detail.append(...details(current));
     return [div('bh-build',
-      div('bh-tabs',div('bh-tabrow',span('gh-key pad-only','L'),...CATEGORIES.map(([id,name])=>button('bh-tab'+(id===tab?' on':''),name,()=>{tab=id;drawn='';render();},name)),span('gh-key pad-only','R')),
-        button('bh-x','Fechar',close,icon('close',18))),
-      div('bh-cards',...(tiles.length?tiles:[span('bh-empty','Nada nesta categoria ainda.')])),
-      current?detail:null)];
+      div('bh-build-head',span('bh-window-title','Construir'),button('bh-x','Fechar',close,icon('close',18))),
+      div('bh-tabs',span('gh-key pad-only','L'),...CATEGORIES.map(([id,name,glyph])=>
+        button('bh-tab'+(id===tab?' on':''),name,()=>{tab=id;drawn='';render();},icon(glyph,20),...(id===tab?[name]:[]))),span('gh-key pad-only','R')),
+      div('bh-build-layout',
+        div('bh-projects',
+          div('bh-cards',...(tiles.length?tiles:[span('bh-empty','Nenhum projeto disponível.')]))),
+        current?detail:div('bh-detail bh-empty','Escolha outra categoria.')))];
   };
   const placing=()=>{
     const b=def()!,problem=notice||host.check(b.id,corner(b));
@@ -201,7 +217,7 @@ export function createBuildUi(d:Deps){
       div('bh-confirm pad-only',off(pill('Começar obra','A','check',start),host.paused?.()),pill('Fechar','B','close',close))];
   };
   const render=()=>{
-    applyMenuQuality(layer); /* o Construir também é vidro; leve tira o blur */
+    
     layer.dataset.mode=mode;
     if(mode==='none'){if(drawn){drawn='';panels.replaceChildren();}return;}
     const b=def();
@@ -215,7 +231,7 @@ export function createBuildUi(d:Deps){
     }
   };
   /** Cards beside the unfinished site in focus, and what waiting builders lack. */
-  const onMap=()=>{applyMenuQuality(layer);
+  const onMap=()=>{
     const o=host.origin(),people=d.people();
     const current=host.sites().find(s=>!s.done&&s.id===focus);
     const show=o&&mode==='none'?current:undefined;
