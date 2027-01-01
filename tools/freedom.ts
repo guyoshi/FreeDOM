@@ -79,6 +79,11 @@ Contexto cirúrgico para IA (offline, saída limitada)
       nome exato. Medição anterior nunca é sobrescrita: nome que já existe é recusado
       (na pasta, um sufixo novo é usado) e a resposta traz savedTo. Tarefa sem dado no
       projeto volta pulada com o motivo, nunca fingida.
+  benchmark compare <antes.json> <depois.json>
+      Compara duas medições salvas (só leitura, nada grava): por tarefa e nos totais,
+      antes/depois/delta/delta % em ms, bytes e tokens estimados, com regressão
+      (piora) destacada. Tarefa pulada ou só de um lado volta com o motivo, sem delta
+      inventado; plataforma/repeat/projeto diferentes geram aviso.
 
 Sessão de jogo (Chromium isolado, sem tocar nos saves do jogador)
   agent start --project <arquivo> [--visible] [--software] [--touch] [--viewport 1280x720] [--chromium <caminho>]
@@ -1047,13 +1052,134 @@ function saveMeasurement(target:OutTarget,prefix:string,measuredAt:string,data:R
     }
   }
 }
+/** Comparação de duas medições salvas de benchmark (antes/depois): só leitura,
+ *  delta por tarefa e nos totais, regressão (piora) destacada. Tarefa pulada ou
+ *  só de um lado volta com o motivo, nunca com delta inventado; arquivo que não
+ *  é medição de benchmark (ex.: doctor) é recusado nomeando arquivo e campo. */
+type BenchTask={ms:number;outputBytes:number;estimatedTokens:number}|{skipped:true;reason:string};
+type BenchFile={file:string;measuredAt:string;platform?:string;node?:string;repeat?:number;
+  project?:string;tasks:Record<string,BenchTask>;totals:Record<string,number>};
+function readBenchmarkFile(arg:string):BenchFile{
+  const file=resolve(process.cwd(),arg);
+  if(!existsSync(file))throw new CliError('NOT_FOUND',`Medição não encontrada: ${file}`);
+  let raw:unknown;
+  try{raw=JSON.parse(readFileSync(file,'utf8'));}
+  catch(e){throw new CliError('USAGE',`Medição com JSON inválido (${file}): ${e instanceof Error?e.message:String(e)}`);}
+  const d=raw as Record<string,unknown>;
+  if(!d||typeof d!=='object'||Array.isArray(d))
+    throw new CliError('USAGE',`Medição inválida (${file}): o conteúdo não é um objeto de benchmark.`);
+  if(d.action!=='benchmark')
+    throw new CliError('USAGE',`Arquivo não é medição de benchmark (${file}): action=${JSON.stringify(d.action??null)}, esperado "benchmark" (doctor não compara aqui).`);
+  for(const field of ['measuredAt','tasks','totals'])
+    if(d[field]===undefined||d[field]===null)
+      throw new CliError('USAGE',`Medição sem o campo ${field} (${file}): não dá para comparar sem inventar número.`);
+  if(typeof d.measuredAt!=='string'||typeof d.tasks!=='object'||Array.isArray(d.tasks)
+    ||typeof d.totals!=='object'||Array.isArray(d.totals))
+    throw new CliError('USAGE',`Medição com campo no formato errado (${file}): measuredAt, tasks e totals precisam vir como o benchmark grava.`);
+  const tasks=d.tasks as Record<string,BenchTask>;
+  for(const [name,task] of Object.entries(tasks)){
+    const t=task as Record<string,unknown>;
+    if(!t||typeof t!=='object')
+      throw new CliError('USAGE',`Medição com tarefa ${name} inválida (${file}).`);
+    if(t.skipped===true)continue;
+    for(const field of ['ms','outputBytes','estimatedTokens'])
+      if(typeof t[field]!=='number'||!Number.isFinite(t[field] as number))
+        throw new CliError('USAGE',`Medição com tarefa ${name} sem ${field} numérico (${file}): não dá para comparar sem inventar número.`);
+  }
+  const totals=d.totals as Record<string,unknown>;
+  for(const field of ['outputBytes','estimatedTokens'])
+    if(typeof totals[field]!=='number'||!Number.isFinite(totals[field] as number))
+      throw new CliError('USAGE',`Medição sem totals.${field} numérico (${file}).`);
+  const project=(d.project as {file?:unknown}|undefined)?.file;
+  return {file,measuredAt:d.measuredAt,platform:typeof d.platform==='string'?d.platform:undefined,
+    node:typeof d.node==='string'?d.node:undefined,repeat:typeof d.repeat==='number'?d.repeat:undefined,
+    project:typeof project==='string'?project:undefined,tasks,
+    totals:Object.fromEntries(Object.entries(totals).filter(([,v])=>typeof v==='number')) as Record<string,number>};
+}
+const round1=(n:number)=>Math.round(n*10)/10;
+function metricDelta(before:number,after:number){
+  const delta=round1(after-before);
+  return {before,after,delta,deltaPct:before===0?null:round1(delta/before*100),regression:delta>0};
+}
+function benchmarkCompare(words:string[],p:Parsed){
+  if(words.length!==3)
+    throw new CliError('USAGE','Use: freedom benchmark compare <antes.json> <depois.json> [--json]');
+  for(const key of p.values.keys())
+    throw new CliError('USAGE',`--${key} não vale no benchmark compare (ele só lê duas medições salvas); tire a opção.`);
+  for(const flag of p.flags)
+    if(flag!=='json')
+      throw new CliError('USAGE',`--${flag} não vale no benchmark compare (ele só lê duas medições salvas); tire a opção.`);
+  const before=readBenchmarkFile(words[1]),after=readBenchmarkFile(words[2]);
+  const names=[...Object.keys(before.tasks),...Object.keys(after.tasks).filter(n=>!(n in before.tasks))];
+  const tasks:Record<string,unknown>={},regressions:string[]=[];
+  let compared=0,improved=0,worsened=0,unchanged=0;
+  for(const name of names){
+    const b=before.tasks[name],a=after.tasks[name];
+    if(!b){tasks[name]={status:'onlyAfter'};continue;}
+    if(!a){tasks[name]={status:'onlyBefore'};continue;}
+    const bSkip='skipped'in b&&b.skipped,aSkip='skipped'in a&&a.skipped;
+    if(bSkip||aSkip){
+      tasks[name]={status:'skipped',skippedIn:bSkip&&aSkip?'both':bSkip?'before':'after',
+        reason:bSkip?(b as {reason?:string}).reason??'pulada sem motivo registrado':(a as {reason?:string}).reason??'pulada sem motivo registrado'};
+      continue;
+    }
+    const bm=b as Extract<BenchTask,{ms:number}>,am=a as Extract<BenchTask,{ms:number}>;
+    const ms=metricDelta(bm.ms,am.ms),outputBytes=metricDelta(bm.outputBytes,am.outputBytes),
+      estimatedTokens=metricDelta(bm.estimatedTokens,am.estimatedTokens);
+    const regression=ms.regression||outputBytes.regression||estimatedTokens.regression;
+    tasks[name]={status:'compared',ms,outputBytes,estimatedTokens,regression};
+    compared++;
+    if(regression){regressions.push(name);worsened++;}
+    else if(ms.delta<0||outputBytes.delta<0||estimatedTokens.delta<0)improved++;
+    else unchanged++;
+  }
+  const totalOf=(field:string)=>before.totals[field]!==undefined&&after.totals[field]!==undefined
+    ?metricDelta(before.totals[field],after.totals[field]):undefined;
+  const totals={outputBytes:totalOf('outputBytes'),estimatedTokens:totalOf('estimatedTokens'),
+    referenceDumpBytes:totalOf('referenceDumpBytes'),
+    measuredTasks:totalOf('measuredTasks'),skippedTasks:totalOf('skippedTasks')};
+  const totalsRegression=!!(totals.outputBytes?.regression||totals.estimatedTokens?.regression);
+  const warnings:string[]=[];
+  if(before.platform!==after.platform)
+    warnings.push(`Plataformas diferentes (${before.platform??'?'} → ${after.platform??'?'}): ms de máquinas diferentes não se subtrai como ganho nem como perda.`);
+  if(before.repeat!==after.repeat)
+    warnings.push(`Repetições diferentes (--repeat ${before.repeat??'?'} → ${after.repeat??'?'}): a mediana fica mais ou menos estável, compare com cuidado.`);
+  if(before.project!==after.project)
+    warnings.push(`Projetos diferentes (${before.project??'?'} → ${after.project??'?'}): bytes e tarefas puladas podem mudar pelo dado, não pelo fluxo.`);
+  if(before.node!==after.node)
+    warnings.push(`Node diferente (${before.node??'?'} → ${after.node??'?'}).`);
+  const head=(m:BenchFile)=>({file:m.file,measuredAt:m.measuredAt,platform:m.platform??null,
+    node:m.node??null,repeat:m.repeat??null,project:m.project??null});
+  const data={ok:true,action:'benchmark.compare',before:head(before),after:head(after),tasks,totals,
+    summary:{compared,improved,worsened,unchanged,regressions,totalsRegression},
+    warnings,
+    note:'Delta positivo é piora (regressão destacada); percentual com base zero volta null. Token estimado da ferramenta não é fatura de modelo.'};
+  const fmt=(m:{before:number;after:number;delta:number;deltaPct:number|null})=>
+    `${m.before} → ${m.after} (${m.delta>0?'+':''}${m.delta}${m.deltaPct===null?'':`, ${m.deltaPct>0?'+':''}${m.deltaPct}%`})`;
+  const lines=[`Benchmark ${before.measuredAt} → ${after.measuredAt}`,
+    ...names.map(name=>{
+      const t=tasks[name] as {status:string;ms?:ReturnType<typeof metricDelta>;outputBytes?:ReturnType<typeof metricDelta>;
+        estimatedTokens?:ReturnType<typeof metricDelta>;regression?:boolean;skippedIn?:string;reason?:string};
+      if(t.status==='compared')
+        return `${t.regression?'REGRESSÃO ':''}${name}: ms ${fmt(t.ms!)} · bytes ${fmt(t.outputBytes!)} · tokens est. ${fmt(t.estimatedTokens!)}`;
+      if(t.status==='skipped')return `${name}: pulada em ${t.skippedIn==='both'?'antes e depois':t.skippedIn==='before'?'antes':'depois'} (${t.reason}), sem delta`;
+      return `${name}: só ${t.status==='onlyBefore'?'antes':'depois'}, sem delta`;
+    }),
+    `${totalsRegression?'REGRESSÃO ':''}totais: bytes ${fmt(totals.outputBytes!)} · tokens est. ${fmt(totals.estimatedTokens!)}`,
+    ...warnings.map(w=>'aviso: '+w),data.note];
+  return {exit:0,data,text:lines.join('\n')};
+}
+
 /** Tarefas de referência do fluxo de IA, medidas do mesmo jeito em qualquer máquina:
  *  só leitura e edição dry-run (nada grava), cada uma repetida --repeat vezes com
  *  mediana de ms e tamanho da saída que uma IA receberia. Tarefa sem dado no projeto
  *  (demo sem itens, projeto sem perfil) volta pulada com o motivo. É a base repetível
  *  para comparar PC do criador e custo de modelo antes/depois: os bytes aqui são da
  *  ferramenta; token/fatura de LLM só se mede rodando o modelo (docs/AI_WORKFLOW.md). */
-async function benchmarkCommand(p:Parsed){
+async function benchmarkCommand(words:string[],p:Parsed){
+  if(words[0]==='compare')return benchmarkCompare(words,p);
+  if(words.length)
+    throw new CliError('USAGE',`Palavra desconhecida no benchmark: ${words.join(' ')}. Use benchmark [--project <arquivo>] [--repeat N] [--out <pasta|arquivo.json>] ou benchmark compare <antes.json> <depois.json>.`);
   const repeat=intOpt(p,'repeat',LIMITS.benchmarkRepeat.min,LIMITS.benchmarkRepeat.max,3);
   const out=prepareOut(p.values.get('out'));
   const k=await knowledge(),started=Date.now(),index=await k.buildIndex(ROOT,{full:p.flags.has('full')}),indexMs=Date.now()-started;
@@ -1344,7 +1470,7 @@ export async function run(argv:string[]):Promise<{exit:number;data:unknown;text:
     const done=(r:{exit:number;data:unknown;text:string})=>({...r,text:json?JSON.stringify(r.data,null,2):r.text});
     if(!cmd||cmd==='help'||p.flags.has('help'))
       return done({exit:0,
-        data:{ok:true,action:'help',version:CLI_VERSION,phases:{done:[0,1,2,3,4,5,6,7,8,9,10,12],optional:[11],pending:['medição no PC do criador (doctor/benchmark --out)','comparação de tokens/fatura com modelo real'],ready:['doctor','context','code','query','edit','edit batch','edit progression','test','benchmark','project validate','project inspect','agent start','agent inspect','agent screenshot','agent stop'],later:['MCP opcional (fase 11)','cenários visuais do jogo no repositório do jogo']}},
+        data:{ok:true,action:'help',version:CLI_VERSION,phases:{done:[0,1,2,3,4,5,6,7,8,9,10,12],optional:[11],pending:['medição no PC do criador (doctor/benchmark --out)','comparação de tokens/fatura com modelo real'],ready:['doctor','context','code','query','edit','edit batch','edit progression','test','benchmark','benchmark compare','project validate','project inspect','agent start','agent inspect','agent screenshot','agent stop'],later:['MCP opcional (fase 11)','cenários visuais do jogo no repositório do jogo']}},
         text:HELP.trim()});
     if(cmd==='doctor')return done(await doctorCommand(p));
     if(cmd==='context')return done(await contextCommand(words,p));
@@ -1352,7 +1478,7 @@ export async function run(argv:string[]):Promise<{exit:number;data:unknown;text:
     if(cmd==='query')return done(await queryCommand(words,p));
     if(cmd==='edit')return done(await editCommand(words,p));
     if(cmd==='test')return done(await testCommand(words,p));
-    if(cmd==='benchmark')return done(await benchmarkCommand(p));
+    if(cmd==='benchmark')return done(await benchmarkCommand(words,p));
     if(cmd==='project')return done(await projectCommand(words,p));
     if(cmd==='scene')return done(await sceneCommand(words,p));
     if(cmd!=='agent')throw new CliError('USAGE',`Comando desconhecido: ${cmd} (veja freedom --help)`);

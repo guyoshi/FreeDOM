@@ -354,6 +354,7 @@ node tools/freedom.ts edit undo --project <arquivo> --json
 node tools/freedom.ts test affected --json
 node tools/freedom.ts test fishing --json
 node tools/freedom.ts benchmark --project <arquivo> --repeat 5 --out medicoes --json
+node tools/freedom.ts benchmark compare medicoes/benchmark-<antes>.json medicoes/benchmark-<depois>.json --json
 ```
 
 Coleções de `query/edit`: item, building, resident, recipe, milestone, animal, dialogue, map, offer
@@ -393,8 +394,13 @@ com `--out <pasta>` salva `benchmark-<data-hora>.json` nessa pasta (o `doctor` s
 `doctor-<data-hora>.json` do mesmo jeito) e com `--out <arquivo.json>` salva nesse nome
 exato, recusando antes de medir se ele já existir: medição anterior nunca é sobrescrita
 (gravação exclusiva; colisão na pasta ganha sufixo) e a resposta traz `savedTo` e
-`measuredAt`. Tarefa sem dado no projeto volta pulada com o motivo. Protocolo de
-comparação no PC e com modelo econômico: `docs/AI_WORKFLOW.md`.
+`measuredAt`. Tarefa sem dado no projeto volta pulada com o motivo. Duas medições
+salvas comparam-se com `benchmark compare <antes.json> <depois.json>`: só leitura,
+delta/delta % por tarefa e nos totais (ms, bytes, tokens estimados), regressão
+destacada, tarefa pulada ou só de um lado com o motivo e sem delta inventado,
+percentual de base zero como `null` e aviso quando plataforma, `--repeat` ou projeto
+diferem; arquivo que não é medição de benchmark (ex.: doctor) é recusado nomeando o
+campo. Protocolo de comparação no PC e com modelo econômico: `docs/AI_WORKFLOW.md`.
 
 Inspeção de sessão ganhou seções somente leitura: `residents`, `inventory`, `tasks`, `relationships`,
 `visitors`, `construction`, `economy`, `progression`, `crops`, `animals`, `climate`, `routines`, além de
