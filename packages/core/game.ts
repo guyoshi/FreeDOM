@@ -4046,7 +4046,7 @@ export class Game{
       tasks:Object.fromEntries(Object.entries(this.duties).map(([id,list])=>[id,list.map(t=>({id:t.id,kind:t.kind,action:t.action,item:t.item??null,total:t.total,seq:t.seq,target:t.target,site:t.site??null,storing:!!t.storing,full:t.full??null}))])),
       relationships:{friends:structuredClone(this.friends),bonds:{...this.bonds}},
       visitors:{current:this.visitor??null,mission:this.visitor?this.visitorMission():null,next:this.visits.next,joined:this.visits.joined,invite:this.invite??[]},
-      construction:this.buildSites().map(b=>({id:b.id,building:b.building.id,name:b.building.name,done:b.done,paid:b.paid,progress:+b.progress.toFixed(3),team:b.team,needBuilders:b.needBuilders,missing:b.missing,hoursLeft:+b.hoursLeft.toFixed(2)})),
+      construction:this.buildSites().map(b=>({id:b.id,building:b.building.id,name:b.building.name,x:b.x,y:b.y,w:b.w,h:b.h,done:b.done,paid:b.paid,progress:+b.progress.toFixed(3),team:b.team,needBuilders:b.needBuilders,missing:b.missing,hoursLeft:+b.hoursLeft.toFixed(2)})),
       economy:{store:this.store?structuredClone(this.store):null,purses:{...this.purses}},
       progression:{milestones:this.milestoneView()??null,firstSteps:structuredClone(this.firstSteps),progress:structuredClone(this.progress),collection:Object.keys(this.collection).length,metrics:this.progressionMetrics()},
       crops:this.planted.filter(p=>p.mapId===this.mapId).map(p=>({id:p.id,item:p.item,x:p.x,y:p.y,stage:p.stage??null,remaining:p.remaining??null})),
