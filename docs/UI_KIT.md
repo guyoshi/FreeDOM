@@ -54,3 +54,5 @@ fundo preto e nome com fade.
   ela, uma linha genérica pelo uso.
 
 Estado: TESTAR (verificado em navegador automatizado; falta jogar com controle real e ouvir o som).
+
+- **HUD inferior:** Moradores mantém o ícone aprovado; Inventário (mochila), Mapa (mapa dobrado com rota e alfinete), Coleção (livro aberto), Construir (casa em obra) e Loja (toldo de banca) usam SVGs próprios de traço, sem cor, no mesmo padrão dos botões. Ao passar o mouse ou focar, o nome aparece legível acima do botão. Marcos fica abaixo do relógio, onde o DEV ficava, e o botão DEV desce para baixo dele. Moeda e conchas são SVGs de traço sem cor, no mesmo padrão, em todas as telas.

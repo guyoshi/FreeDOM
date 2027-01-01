@@ -34,8 +34,6 @@ import {createPour,trainingColumn} from './training-view.ts';
 import type {HudTraining} from './training-view.ts';
 import {MAP_KINDS,mapView,mapWindow} from './map-window.ts';
 import type {MapHost} from './map-window.ts';
-const coin='<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ffc94d" stroke="#2b2250" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="#2b2250" stroke-width="2"/></svg>';
-const shell='<svg width="22" height="22" viewBox="0 0 24 24"><path d="M12 21L3 10c0-4 4-7 9-7s9 3 9 7z" fill="#ff9db0" stroke="#2b2250" stroke-width="2" stroke-linejoin="round"/><path d="M12 21L7.5 6M12 21V3.5M12 21l4.5-15" fill="none" stroke="#2b2250" stroke-width="1.5"/></svg>';
 export type HudPerson={night?:{wake:number;sleep:number;late:number;now:number};id:string;name:string;portrait?:string;activity:string;progress?:number;/** Points waiting to be spent. */ points?:number;
   /** Shown as a ring beside the name, in place of the talk balloon, until the work is done. */
   work?:{progress:number;icon:string;image?:string};talks:boolean;important?:boolean;/** Already had today's present. */ gifted?:boolean;
@@ -218,14 +216,15 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   };
   /** Presenting is always this small round button with the parcel icon. */
   const giftButton=(onclick:()=>void,cls='')=>button('gh-giftbtn'+cls,'Presentear',onclick,icon('gift',22));
-  /** The project's own art for a currency; without it, the drawn coin or shell. */
+  /** Coins and shells are monochrome line SVGs, in the same pattern as the
+   *  HUD buttons — never coloured project art. Other currencies keep theirs. */
   const coinOf=(c:{id:string;name:string;icon:string;image?:string}|undefined)=>{const mark=span('gh-cur');
-    // The project's own currency art wins everywhere, the top HUD included; the
-    // drawn coin/shell is only for projects that brought no picture of their own.
-    if(c?.image){const img=el('img',{src:c.image,alt:c.name,draggable:false,className:'gh-cur-art'});
-      img.onerror=()=>{mark.replaceChildren();mark.innerHTML=c.id==='shells'?shell:c.id==='coins'?coin:'';if(!mark.innerHTML)mark.textContent=c.icon;};
+    if(c?.id==='shells')mark.append(icon('shell',22));
+    else if(c?.id==='coins')mark.append(icon('coin',22));
+    else if(c?.image){const img=el('img',{src:c.image,alt:c.name,draggable:false,className:'gh-cur-art'});
+      img.onerror=()=>{mark.replaceChildren();mark.textContent=c.icon;};
       mark.append(img);}
-    else if(c?.id==='shells')mark.innerHTML=shell;else if(c?.id==='coins')mark.innerHTML=coin;else mark.textContent=c?.icon??'';
+    else mark.textContent=c?.icon??'';
     return mark;};
   /** A price shows the coin it is paid in. */
   const money=(value:number)=>{const s=span('gh-price');s.append(coinOf(host.economy.currencies[0]),String(value));return s;};
@@ -802,10 +801,10 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   };
   let seenBuild=new Set<string>(),seenShop=new Set<string>(),initialNews=false;
   const seeNews=(kind:'build'|'shop')=>{const n=host.novelties?.();if(n){if(kind==='build')seenBuild=new Set(n.build);else seenShop=new Set(n.shop);}};
-  const roundButton=(name:keyof typeof icons,label:string,onclick:(()=>void)|undefined,badge='')=>{
-    const b=button('gh-round'+(badge?' wide':''),label,onclick??(()=>{}),icon(name),...(badge?[badge]:[]));
-    b.dataset.action=name;
-    return onclick?b:off(b);
+  const roundButton=(name:keyof typeof icons,label:string,onclick:(()=>void)|undefined,badge='',extra='')=>{
+    const b=button('gh-round'+(badge?' wide':'')+(extra?' '+extra:''),label,onclick??(()=>{}),icon(name,name==='people'?24:30),...(badge?[badge]:[]),span('gh-round-tip',label.replace(/ \([A-Z]\)$/,'')));
+    b.dataset.action=name;b.removeAttribute('title');
+    const out=onclick?b:off(b);out.removeAttribute('title');return out;
   };
   let book:CookBook|undefined,cookTab:'pot'|'book'='pot',section='',inPot:string[]=[],recipeId='',seeds:Seed[]=[];
   /** How many of the picked item go: by one, or with the shortcuts. */
@@ -1011,10 +1010,11 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         ...(p.tasks!.length<(p.slots??3)?[off(button('gh-queue-add','Nova ordem para '+p.name,()=>order(p.id),icon('plus',22)),host.paused())]:[])))));
     bars.className='gh-bars'+(ordering&&!tool?' dim':'');
     bars.replaceChildren(
-      div('gh-group left',((b)=>{b.classList.toggle('gh-has-points',list.some(p=>p.points));return b;})(roundButton('people',people_+' (N)',()=>open('people'),String(list.length))),roundButton('bag','Inventário (I)',()=>open('inventory')),roundButton('map','Mapa (M)',host.map?()=>open('map'):undefined),...(host.collection?[roundButton('book','Coleção (B)',()=>open('collection'))]:[])),
-      div('gh-group right',roundButton('hammer','Construir',builder?()=>builder.open():undefined),roundButton('shop','Loja (L)',host.economy.shop?()=>{shop=host.economy.shop;shopTab='buy';chosen=0;open('shop');}:undefined),...(host.milestones?.view()?[roundButton('sprout','Marcos',()=>open('marcos'))]:[]),...((see=>see?[roundButton('pin','Mapa do tesouro',see)]:[])(host.bottleMap?.()))));
+      div('gh-group left',((b)=>{b.classList.toggle('gh-has-points',list.some(p=>p.points));return b;})(roundButton('people',people_+' (N)',()=>open('people'),String(list.length))),roundButton('hud-bag','Inventário (I)',()=>open('inventory')),roundButton('hud-map','Mapa (M)',host.map?()=>open('map'):undefined),...(host.collection?[roundButton('hud-collection','Coleção (B)',()=>open('collection'))]:[])),
+      div('gh-group right',roundButton('hud-build','Construir',builder?()=>builder.open():undefined),roundButton('hud-shop','Loja (L)',host.economy.shop?()=>{shop=host.economy.shop;shopTab='buy';chosen=0;open('shop');}:undefined),...((see=>see?[roundButton('hud-treasure','Mapa do tesouro',see)]:[])(host.bottleMap?.()))),
+      ...(host.milestones?.view()?[roundButton('hud-milestones','Marcos',()=>open('marcos'),'','gh-marcos-btn')]:[]));
     const mark=(name:string,novel:boolean,pulse:boolean)=>{const b=bars.querySelector<HTMLElement>('[data-action='+name+']');if(b){b.classList.toggle('gh-new-dot',novel);b.classList.toggle('gh-discovery',pulse);}};
-    mark('hammer',newBuild,target==='build');mark('shop',newShop,target==='shop');mark('sprout',newMilestone,false);mark('bag',false,target==='inventory');mark('people',false,target==='people');
+    mark('hud-build',newBuild,target==='build');mark('hud-shop',newShop,target==='shop');mark('hud-milestones',newMilestone,false);mark('hud-bag',false,target==='inventory');mark('people',false,target==='people');
     const indoorsCard=screen==='shelter'||screen==='room';card.hidden=!selected||!!ordering||!!giving||(!!screen&&!indoorsCard)||!!(selected&&host.follow?.on(selected.id));card.classList.toggle('inside',indoorsCard);
     inHand.hidden=!giving||gift&&giveAmount<2;inHand.classList.toggle('gift',gift);if(giving)inHand.replaceChildren(...(gift?[]:[itemArt(giving)]),...(giveAmount>1?[span('gh-n',String(giveAmount))]:[]));
     const held=giving||placing,heldCount=held?store.inventory[held]??0:0;

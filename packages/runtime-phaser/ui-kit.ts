@@ -66,15 +66,24 @@ export const icons={
   alert:'<path d="M12 4v11m0 4h.01"/>',
   lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3M12 15v2"/>',
   unlock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 017.8-1.2M12 15v2"/>',
-  boat:'<path d="M4 15h16l-2.5 5h-11zM12 15V4M12 4l6 8h-6M12 7L7 12h5"/>'
+  boat:'<path d="M4 15h16l-2.5 5h-11zM12 15V4M12 4l6 8h-6M12 7L7 12h5"/>',
+  'hud-bag':'<path d="M9 6.5V5a3 3 0 016 0v1.5"/><path d="M7 6.5h10a3 3 0 013 3v8.7a3.3 3.3 0 01-3.3 3.3H7.3A3.3 3.3 0 014 18.2v-8.7a3 3 0 013-3z"/><path d="M7.5 12h9v6.5a2 2 0 01-2 2h-5a2 2 0 01-2-2zM10 15h4"/>',
+  'hud-map':'<path d="M3.5 5.5l5.5-2 6 2 5.5-2v15l-5.5 2-6-2-5.5 2z"/><path d="M9 3.5v15M15 5.5v15"/><path d="M6.2 15.2c2.2.2 2.7-2 4.8-2.2 1.8-.2 2.3 1.4 4 .9"/><circle cx="17.2" cy="9" r="1.7"/><path d="M17.2 10.7l-.9 2.2.9-1 1 1z"/>',
+  'hud-collection':'<path d="M12 6.2C9.8 4.4 6.7 3.9 3.5 4.6v14.3c3.2-.7 6.3-.2 8.5 1.6 2.2-1.8 5.3-2.3 8.5-1.6V4.6c-3.2-.7-6.3-.2-8.5 1.6zM12 6.2v14.3"/><path d="M6.8 8.4c1.3-.2 2.5 0 3.6.7M6.8 11.8c1.3-.2 2.5 0 3.6.7M13.6 9.1c1.1-.7 2.3-.9 3.6-.7M13.6 12.5c1.1-.7 2.3-.9 3.6-.7"/><path d="M17.8 14.8v5l-1.8-1.4-1.8 1.4v-5"/>',
+  'hud-build':'<path d="M3.5 11L12 3.8 20.5 11"/><path d="M6 9.5V21h12V9.5"/><path d="M10 21v-6.5h4V21M6 15h4M14 15h4M16.5 6.8V4h3v5"/>',
+  'hud-shop':'<path d="M4 10l1.2-5h13.6L20 10"/><path d="M4 10a2.7 2.7 0 005.3 0 2.7 2.7 0 005.4 0A2.7 2.7 0 0020 10"/><path d="M5.5 12.5V21h13v-8.5M9 21v-5h6v5M9 16h6"/>',
+  'hud-milestones':'<path d="M5 21.5c2.8-1.2 4.5-3 5.2-5.5.6-2.2 2-3.6 4.3-4.2"/><path d="M14.5 11.8V3.5"/><path d="M14.5 4c2-1.2 4-.8 6 .5-1.5 1-1.8 2.2-1 3.8-1.8-1-3.4-1.1-5-.3"/><path d="M3.5 21.5h17"/><circle cx="6" cy="17.5" r="1.4"/>',
+  coin:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.6"/><path d="M12 8.2l1 2.2 2.4.3-1.8 1.6.5 2.4-2.1-1.2-2.1 1.2.5-2.4-1.8-1.6 2.4-.3z"/>',
+  'hud-treasure':'<path d="M3.5 5.5l5.5-2 6 2 5.5-2v15l-5.5 2-6-2-5.5 2z"/><path d="M9 3.5v15M15 5.5v15"/><path d="M6 15c2.5.5 3-2.5 5.5-2.5 1.8 0 2.5 1.5 4.5 1"/><path d="M16.5 7.5l3 3M19.5 7.5l-3 3"/>',
+  shell:'<path d="M12 21c-4.8-.7-8-4-8-8.5C4 7.6 7.6 4 12 4s8 3.6 8 8.5c0 4.5-3.2 7.8-8 8.5z"/><path d="M12 21L6.2 7.2M12 21V4.2M12 21l5.8-13.8M12 21l-8-8.5M12 21l8-8.5"/><path d="M8.5 20.2h7"/>'
 };
 export function icon(name:keyof typeof icons,size=24,color='var(--gk-ink)'){
   const s=el('span',{className:'gh-icon',style:`width:${size}px;height:${size}px;color:${color}`});
   s.innerHTML=`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
   return s;
 }
-export const coin='<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ffc94d" stroke="#2b2250" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="#2b2250" stroke-width="2"/></svg>';
-export const shell='<svg width="22" height="22" viewBox="0 0 24 24"><path d="M12 21L3 10c0-4 4-7 9-7s9 3 9 7z" fill="#ff9db0" stroke="#2b2250" stroke-width="2" stroke-linejoin="round"/><path d="M12 21L7.5 6M12 21V3.5M12 21l4.5-15" fill="none" stroke="#2b2250" stroke-width="1.5"/></svg>';
+export const coin='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.6"/><path d="M12 8.2l1 2.2 2.4.3-1.8 1.6.5 2.4-2.1-1.2-2.1 1.2.5-2.4-1.8-1.6 2.4-.3z"/></svg>';
+export const shell='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21c-4.8-.7-8-4-8-8.5C4 7.6 7.6 4 12 4s8 3.6 8 8.5c0 4.5-3.2 7.8-8 8.5z"/><path d="M12 21L6.2 7.2M12 21V4.2M12 21l5.8-13.8M12 21l-8-8.5M12 21l8-8.5"/></svg>';
 export const button=(className:string,label:string,onclick:()=>void,...children:(Node|string)[])=>{
   const b=el('button',{type:'button',className,title:label,onclick},...(children.length?children:[label]));
   b.setAttribute('aria-label',label);return b;

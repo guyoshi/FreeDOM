@@ -13,7 +13,7 @@ Configurações → **Modo DEV: Sim/Não**. Padrão desligado. A chave mora nas
 preferências do jogador (`player-prefs.ts`), **fora do save**, e
 "Restaurar padrão" desliga junto com o resto.
 
-Ligado, aparece o botão **DEV** abaixo do relógio e da pausa. Ele abre um
+Ligado, aparece o botão **DEV** abaixo do relógio e da pausa; quando há Marcos, Marcos ocupa esse lugar e o DEV desce para baixo dele. Ele abre um
 painel fixo creme opaco à direita (~360px), não-modal: o jogo continua
 clicável à esquerda. Abas por ícone com tooltip; Esc ou ✕ fecha.
 

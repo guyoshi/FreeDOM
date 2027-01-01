@@ -3,8 +3,8 @@
 body.playing:has(.gh) header{top:auto;bottom:8px;right:auto;left:50%;transform:translateX(-50%);opacity:.55}
 body.playing:has(.gh) header:hover{opacity:1}
 body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:not([hidden])) header{display:none}
-.gh-money{position:absolute;left:20px;top:18px;display:flex;gap:34px;padding:10px 20px;background:var(--gk-panel);border:3px solid var(--gk-ink);border-radius:999px;font:800 18px Nunito,sans-serif;pointer-events:auto}
-.gh-coin{display:flex;gap:8px;align-items:center}
+.gh-money{position:absolute;left:20px;top:18px;display:flex;gap:12px;font:800 18px Nunito,sans-serif;pointer-events:auto}
+.gh-coin{display:flex;gap:8px;align-items:center;min-height:44px;padding:6px 16px 6px 12px;background:var(--gk-panel);border:3px solid var(--gk-ink);border-radius:999px;color:var(--gk-ink)}
 /* Queues under the money, same yellow pill as the ordering banner: portrait, name,
    then task balls side by side. Short horizontal rows, so fifteen residents fit. */
 .gh-queue{position:absolute;left:20px;top:82px;z-index:54;display:flex;flex-direction:column;gap:6px;pointer-events:auto}
@@ -44,8 +44,20 @@ body.playing:has(.gh-layer:not([hidden])) header,body.playing:has(.gh-confirm:no
 .gh-clock>span{font-variant-numeric:tabular-nums}
 .gh-group{position:absolute;bottom:18px;display:flex;gap:12px}
 .gh-group.left{left:20px}.gh-group.right{right:20px}
-.gh .gh-round{height:60px;width:60px;display:flex;gap:10px;align-items:center;justify-content:center;border-radius:999px;border:3px solid var(--gk-ink);background:var(--gk-panel);font-size:17px}
+.gh .gh-round{position:relative;height:60px;width:60px;display:flex;gap:10px;align-items:center;justify-content:center;border-radius:999px;border:3px solid var(--gk-ink);background:var(--gk-panel);color:var(--gk-ink);font-size:17px}
 .gh .gh-round.wide{width:auto;padding:0 16px}
+.gh-round-tip{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translate(-50%,4px);z-index:70;padding:7px 14px;border:3px solid var(--gk-ink);border-radius:999px;background:var(--gk-panel);color:var(--gk-ink);font:800 16px/1.15 Nunito,sans-serif;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .14s ease,transform .14s ease;box-shadow:0 5px 0 rgba(20,37,44,.22)}
+.gh .gh-round:hover .gh-round-tip,.gh .gh-round:focus-visible .gh-round-tip{opacity:1;transform:translate(-50%,0)}
+.gh-group.left .gh-round:first-child .gh-round-tip{left:0;transform:translate(0,4px)}
+.gh-group.left .gh-round:first-child:hover .gh-round-tip,.gh-group.left .gh-round:first-child:focus-visible .gh-round-tip{transform:translate(0,0)}
+.gh-group.right .gh-round:last-child .gh-round-tip{left:auto;right:0;transform:translate(0,4px)}
+.gh-group.right .gh-round:last-child:hover .gh-round-tip,.gh-group.right .gh-round:last-child:focus-visible .gh-round-tip{transform:translate(0,0)}
+/* Marcos sits where DEV used to be, under the clock; DEV moves down. */
+.gh .gh-marcos-btn{position:absolute;right:20px;top:86px;z-index:60;pointer-events:auto}
+.gh .gh-marcos-btn .gh-round-tip{left:auto;right:0;bottom:auto;top:calc(100% + 10px);transform:translate(0,-4px)}
+.gh .gh-marcos-btn:hover .gh-round-tip,.gh .gh-marcos-btn:focus-visible .gh-round-tip{transform:translate(0,0)}
+body:has(.gh-marcos-btn) .gh-dev-btn{top:158px}
+body:has(.gh-marcos-btn) .gh-dev{top:210px;max-height:calc(100% - 224px)}
 .gh-bars.dim{opacity:.45}
 .gh-card{position:absolute;width:268px;padding:16px;background:var(--gk-panel);border:3px solid var(--gk-ink);border-radius:20px;display:flex;flex-direction:column;gap:10px;pointer-events:auto}
 .gh-cardname{display:flex;gap:8px;align-items:center;font:600 24px Fredoka,sans-serif}
@@ -462,7 +474,7 @@ body .gh .gh-confirm.gh-confirm.at{left:0;bottom:auto;transform:none;gap:8px;pad
 /* Giving money: the coin takes the place of the item's picture. */
 .gh-coins-big{display:flex;align-items:center;justify-content:center;height:104px}
 .gh-coins-big .gh-cur img{width:72px;height:72px;margin:0}
-.gh-coins-big .gh-cur svg{width:72px;height:72px}
+.gh-coins-big .gh-cur svg{width:72px;height:72px}.gh-coins-big .gh-icon{width:72px!important;height:72px!important}
 .gh-alert{color:#e7433a;font-weight:900}
 .gh-need{gap:8px}.gh-need-icon{display:flex}
 .gh-ask{display:flex;align-items:center;justify-content:center;gap:18px;padding:8px 4px}
