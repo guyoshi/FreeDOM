@@ -6,7 +6,7 @@ import {advance,available,everythingOpen,milestoneStateSchema,newMilestones,onSa
 import {cellsNear,felledSchema,happens,installStarterDrops,lies,pickCells,pickSpreadCells,yields,fullMoon} from './renewal.ts';
 import {installStarterKit,seedGiftFor,grantItems} from './starter-kit.ts';
 import type {Felled} from './renewal.ts';
-import {accepts,buy,newStore,sellRoom,sellToday,storeSchema,transfer,exchange,remapItemCounts} from './storage.ts';
+import {accepts,buy,newStore,sellRoom,sellToday,storeSchema,transfer,exchange,remapItemCounts,itemDescription} from './storage.ts';
 import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
 import {actHouse,houseCatalog,readHouses,itemOf,newHouse,noHouses,HOUSE_PATH,buyHouseItem,dropHouse} from './houses.ts';
 import type {HouseAction,Houses} from './houses.ts';
@@ -3820,14 +3820,14 @@ export class Game{
     const itemEntries=items.filter(i=>!i.piece).map(i=>{
       const group=itemGroup(i);
       return entry('item:'+i.id,{tab:'items',group,name:i.name,type:itemType(group),
-        description:i.description??'Guardado na coleção da comunidade.',icon:i.icon,image:i.image,ref:i.id});
+        description:itemDescription(i),icon:i.icon,image:i.image,ref:i.id});
     });
     const recipes=new Map<string,CollectionEntry>();
     const addRecipe=(id:string,label:string,item:string,needs:{item:string;count:number}[],potRecipe=false)=>{
       if(recipes.has(id))return;
       const out=byId.get(item),known=potRecipe?this.knows(id):!!this.collection['recipe:'+id];
       const e=entry('recipe:'+id,{tab:'recipes',group:'recipes',name:label,type:'Receita',
-        description:out?.description??'Uma receita da comunidade.',icon:out?.icon??'📖',image:out?.image,ref:item,
+        description:out?itemDescription(out):'Uma receita da comunidade.',icon:out?.icon??'📖',image:out?.image,ref:item,
         needs:needs.map(n=>({id:n.item,name:byId.get(n.item)?.name??n.item,icon:byId.get(n.item)?.icon??'📦',image:byId.get(n.item)?.image,count:n.count}))});
       e.known=known;if(known&&!e.count)e.count=1;recipes.set(id,e);
     };

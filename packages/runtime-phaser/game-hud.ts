@@ -9,7 +9,7 @@ import type {DiscoveryHint} from '../core/first-steps.ts';
 import type {MilestonesView} from '../core/milestones.ts';
 import {collectionNumber,ITEM_GROUPS,NATURE_GROUPS,type CollectionEntry,type CollectionTab} from '../core/collection.ts';
 import type {ShelfOffer} from '../core/shelf.ts';
-import {slotsUsed,transfer} from '../core/storage.ts';
+import {itemDescription,slotsUsed,transfer} from '../core/storage.ts';
 import {boxAt,dropFrom,dragged,isDrag} from '../core/drag-drop.ts';
 
 import {applyColors,bar,button,chip,div,el,face,fitStage,hint,icon,icons,off,span,tabs as tabBar,windowBox as kitWindow} from './ui-kit.ts';
@@ -234,9 +234,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     n.title=(p.purseProfile?p.purseProfile+' · ':'')+'Dinheiro dele: '+p.purse;return n;};
   const sellButton=(id:string,count:number,price:number)=>{
     const room=host.shopRoom?.(id),most=room?Math.min(count,room.left):count;
-    if(most<1){const why=room?.last?'🔒 É a última':room?.daily===0?'Limite de hoje':'Loja sem moedas hoje',b=button('gh-pill yellow',why,()=>{},why);b.disabled=true;return b;}
+    if(most<1){const why=room?.last?'🔒 É a última':room?.daily===0?'Limite de hoje':'Loja sem moedas hoje',b=button('gh-pill yellow gh-sellbtn',why,()=>{},why);b.disabled=true;return b;}
     const n=units('item:'+id,most);
-    return button('gh-pill yellow',`Vender por ${n*price}`,()=>guard(()=>{host.sell('inventory',id,n);qtyKey='';}),'Vender ',money(n*price));
+    return button('gh-pill yellow gh-sellbtn',`Vender por ${n*price}`,()=>guard(()=>{host.sell('inventory',id,n);qtyKey='';}),'Vender ',money(n*price));
   };
   // Money counts up or down to its new value while a "+50" or "−50" goes to or from the counter.
   type Purse={shown:number;from:number;value:number;start:number;text?:Text;pill?:HTMLElement;float?:HTMLElement;delta:number};
@@ -461,7 +461,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     // Money goes as a present too: one tile, with the coins the player has.
     const moneyCell=recipient&&host.giveMoney&&coin?button('gh-cell'+(giftPick==='money'?' picked':''),'Dinheiro',()=>{picked='';giftPick='money';render();},coinOf(coin),span('gh-n',String(coins))):null;
     const it=picked?item(picked):undefined,count=host.store().inventory[picked]??0,used=it?host.usedIn(it.id):[];
-    return windowBox(recipient?`Presentear ${recipient.name}`:'Inventário',
+    const box=windowBox(recipient?`Presentear ${recipient.name}`:'Inventário',
       tabs(categories,tab,id=>{tab=id;picked='';giftPick='';}),
       div('gh-split',
         div('gh-left',div('gh-between',span('','Espaços'),span(slotsUsed(host.store().inventory)>=host.economy.inventory.slots?'gh-full':'',usage('inventory'))),bar(slotsUsed(host.store().inventory)/host.economy.inventory.slots),
@@ -482,11 +482,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
           div('gh-line small',homePick.place==='yard'?'Para usar: clique numa casa, Decorar fora.':'Para usar: clique numa casa, Entrar.')]:it?[itemArt(it.id,true),span('gh-name',it.name),
           div('gh-line',`${count} unidades`),
           stepper('item:'+it.id,count),
-          host.exchange?giftButton(()=>holdOut(it.id,true),' corner'):null,
+          div('gh-detail-actions',(()=>{const g=giftButton(()=>holdOut(it.id,true));if(!host.exchange)g.disabled=true;return g;})(),
+            it.price?sellButton(it.id,count,it.price):off(button('gh-pill yellow gh-sellbtn','Vender',()=>{},'Vender'))),
+          div('gh-item-desc',itemDescription(it)),
           host.canPlace&&it.placement?button('gh-pill yellow','Colocar no chão',()=>{placing=it.id;giving=it.id;gift=false;giveAmount=1;screen=undefined;ordering='';host.release();render();},icon('sprout',20),'Colocar no chão'):null,
-          it.price?sellButton(it.id,count,it.price):off(button('gh-pill yellow','Vender',()=>{})),
           used.length?div('gh-line small','Usado em: '+used.join(', ')):null]:[span('gh-line',list.length?'Escolha um item.':'Nada aqui ainda.')]))),
       div('gh-center',button('gh-link','Ir ao Armazém',()=>open('warehouse'),hint('Y','Ir ao Armazém'))));
+    box.classList.add('gh-inventorywin');return box;
   };
   /* Arrastar um item de uma caixa para a outra (Armazém/Inventário, Mochila/Inventário).
      A mão só vira arrasto depois de andar: um clique torto continua marcando o item como sempre. */
@@ -545,15 +547,14 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     };
     const total=Object.values(marked).reduce((a,b)=>a+b,0);
     const arrow=(from:Side,name:'right'|'left')=>button('gh-arrow'+(side===from&&total?' on':''),from==='warehouse'?'Levar para o Inventário':'Guardar no Armazém',()=>move(from),icon(name,22));
-    return windowBox('Armazém',
+    const box=windowBox('Armazém',
       tabs(categories,tab,id=>{tab=id;marked={};}),
       host.economy.warehouse.slots?null:div('gh-line','Construa um baú para guardar coisas.'),
       div('gh-columns',column('warehouse','📦','Armazém'),div('gh-arrows',arrow('warehouse','right'),span('gh-total',total?String(total):''),arrow('inventory','left')),column('inventory','🎒','Inventário')),
       amount(host.store()[side][picked]??0),
-      div('gh-hints',hint('A','Marcar'),
-        span('gh-hint',button('gh-key pad-only','Menos',()=>step(-1),'ZL'),button('gh-key keys-only','Menos',()=>step(-1),'−'),button('gh-key pad-only','Mais',()=>step(1),'ZR'),button('gh-key keys-only','Mais',()=>step(1),'+'),'Quantidade'),
-        button('gh-link','Marcar tudo',markAll,hint('Y','Marcar tudo')),
-        button('gh-link','Transferir',()=>move(),hint('X','Transferir'))));
+      div('gh-iconbar',iconBtn('Marcar tudo','check',markAll,entries(side).length>0),
+        iconBtn('Transferir','sync',()=>move(),total>0)));
+    box.classList.add('gh-columns-win');return box;
   };
   const people=()=>{
     const all=host.people(),busy=(p:HudPerson)=>p.progress!==undefined&&p.progress>0;
@@ -604,19 +605,23 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         b.dataset.key=s+':'+id;return draggable(b,s,id,dragged({marked,side:bagSide,from:s,id,have:n}));
       });
       const empty=Math.max(0,Math.min(slots[s],s==='bag'?slots.bag:24)-cells.length);
-      const box=div('gh-box',div('gh-boxhead',span('gh-emoji small',emoji),span('gh-boxtitle',title),span('gh-count'+(mine.length>=slots[s]?' full':''),`${mine.length}/${slots[s]}`)),
+      const box=div('gh-box gh-box-'+s,div('gh-boxhead',span('gh-emoji small',emoji),span('gh-boxtitle',title),span('gh-count'+(mine.length>=slots[s]?' full':''),`${mine.length}/${slots[s]}`)),
         bar(mine.length/slots[s]),
         el('div',{className:'gh-grid',style:`gap:6px;grid-template-columns:repeat(${columns},56px);justify-content:center`},...cells,...Array.from({length:empty},()=>span('gh-cell empty'))));
       box.dataset.box=s;return box;
     };
     const total=Object.values(marked).reduce((a,b)=>a+b,0);
     const arrow=(from:BagSide,name:'right'|'left')=>button('gh-arrow'+(bagSide===from&&total?' on':''),from==='bag'?'Passar para o meu Inventário':'Entregar para '+p.name,()=>bagMove(from),icon(name,22));
-    return windowBox(`Mochila de ${p.name}`,
+    const own=p.bag?.find(i=>i.id===picked),canLock=bagSide==='bag'&&!!marked[picked]&&!!item(picked).eat&&!!host.lock;
+    const box=windowBox(`Mochila de ${p.name}`,
       div('gh-columns',column('bag','🎒',p.name,3),div('gh-arrows',arrow('bag','right'),span('gh-total',total?String(total):''),arrow('inventory','left')),column('inventory','📦','Meu Inventário',6)),
       amount(counts[bagSide][picked]??0),
-      ...(bagSide==='bag'&&marked[picked]&&item(picked).eat&&host.lock?[div('gh-center',button('gh-pill',p.bag?.find(i=>i.id===picked)?.locked?'Destrancar':'Trancar',()=>{host.lock!(person,picked,!p.bag?.find(i=>i.id===picked)?.locked);drawn='';render();},p.bag?.find(i=>i.id===picked)?.locked?'🔓 Destrancar':'🔒 Trancar'))]:[]),
-      ...(bagSide==='bag'&&marked[picked]&&item(picked).eat&&host.eat?[div('gh-center',button('gh-pill yellow','Comer',()=>{try{host.eat!(person,picked);marked={};screen=undefined;host.release();render();}catch(e){notice=(e as Error).message;render();}},`Comer ${item(picked).name}`))]:[]),
-      div('gh-hints',hint('A','Marcar'),span('gh-line small','Clique direito (Y): trancar'),button('gh-link','Marcar tudo',bagAll,hint('Y','Marcar tudo')),button('gh-link','Transferir',()=>bagMove(),hint('X','Transferir'))));
+      div('gh-iconbar',
+        iconBtn(own?.locked?'Destrancar':'Trancar',own?.locked?'unlock':'lock',()=>{host.lock!(person,picked,!own?.locked);drawn='';render();},canLock,!!own?.locked),
+        iconBtn('Marcar tudo','check',bagAll,Object.keys(counts[bagSide]).length>0),
+        iconBtn('Transferir','sync',()=>bagMove(),total>0),
+        iconBtn('Comer','bread',()=>{try{host.eat!(person,picked);marked={};screen=undefined;host.release();render();}catch(e){notice=(e as Error).message;render();}},bagSide==='bag'&&!!marked[picked]&&!!item(picked).eat&&!!host.eat)));
+    box.classList.add('gh-columns-win','gh-bagwin');return box;
   };
   // Opened by clicking a free bench with nobody picked; the most tired come first.
   const shelterView=()=>{const s=host.shelter?.(person);
@@ -745,13 +750,14 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         const [id,n]=mine[chosen],it=item(id);
         const room=host.shopRoom?.(id),most=room?Math.min(n,room.left):n;
         const notes=[room?.last?'A última não se vende.':'',room?.daily!==undefined?`Hoje a Loja ainda compra ${room.daily}.`:'',room?.till!==undefined?`Caixa da Loja hoje: ${room.till}.`:''].filter(Boolean);
-        return [itemArt(it.id,true),span('gh-name',it.name),div('gh-line',`${n} unidades · `,coinOf(currency),String(it.price)),
+        return [itemArt(it.id,true),span('gh-name',it.name),div('gh-item-desc',itemDescription(it)),div('gh-line',`${n} unidades · `,coinOf(currency),String(it.price)),
           div('gh-sell',most>0?stepper('item:'+id,most):null,sellButton(id,n,it.price!)),...notes.map(t=>div('gh-line small',t))];
       }
       const offer=deal.offers[chosen],it=item(offer.item),fits=(s:Side)=>(store[s][offer.item]??0)>0||slotsUsed(store[s])<host.economy[s].slots;
       const to:Side=fits('inventory')?'inventory':'warehouse';
       const pay=button('gh-pill yellow',to==='inventory'?'Comprar':'Comprar para o Armazém',()=>guard(()=>host.buy(deal.currency,offer,to)));
       return [itemArt(it.id,true),span('gh-name',offer.name+(offer.count>1?' ×'+offer.count:'')),
+        div('gh-item-desc',itemDescription(it)),
         div('gh-line',coinOf(currency),`${offer.price} ${currency.name}`),
         money<offer.price||!fits(to)?off(pay):pay,
         div('gh-line small',money<offer.price?'Dinheiro insuficiente':`Você tem ${store.inventory[offer.item]??0} no Inventário`)];
@@ -773,10 +779,20 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   let book:CookBook|undefined,cookTab:'pot'|'book'='pot',section='',inPot:string[]=[],recipeId='',seeds:Seed[]=[];
   /** How many of the picked item go: by one, or with the shortcuts. */
   const amount=(have:number)=>{
-    if(!marked[picked])return null;
-    const set=(n:number)=>()=>{marked[picked]=Math.max(1,Math.min(have,n));drawn='';render();},now=marked[picked];
-    return div('gh-amount',span('',item(picked).name),button('gh-pill','Menos um',set(now-1),'−'),span('gh-qty',`${now} de ${have}`),button('gh-pill','Mais um',set(now+1),'+'),
-      button('gh-pill','Só um',set(1),'1'),button('gh-pill','Metade',set(Math.ceil(have/2)),'Metade'),button('gh-pill','Tudo',set(have),'Tudo'));
+    const shown=picked&&have>0?item(picked):undefined,active=!!shown&&!!marked[picked],now=active?marked[picked]:0;
+    const set=(n:number)=>()=>{if(!active)return;marked[picked]=Math.max(1,Math.min(have,n));drawn='';render();};
+    const ctl=(label:string,to:number,text:string,enabled:boolean)=>{const b=button('gh-pill',label,set(to),text);b.disabled=!enabled;return b;};
+    return div('gh-amount-wrap',
+      div('gh-itemline'+(shown?'':' idle'),shown?itemArt(shown.id):span('gh-itemline-art'),
+        div('gh-itemline-text',span('gh-itemline-name',shown?shown.name:'—'),
+          span('gh-itemline-desc',shown?itemDescription(shown):'Escolha um item.'))),
+      div('gh-amount',ctl('Menos um',now-1,'−',active&&now>1),span('gh-qty',active?`${now} de ${have}`:'0 de 0'),
+        ctl('Mais um',now+1,'+',active&&now<have),ctl('Só um',1,'1',active&&now!==1),
+        ctl('Metade',Math.ceil(have/2),'Metade',active&&now!==Math.ceil(have/2)),ctl('Tudo',have,'Tudo',active&&now!==have)));
+  };
+  /** A permanent action icon: grey and dead when it cannot be used, lit when on. */
+  const iconBtn=(label:string,glyph:keyof typeof icons,onclick:()=>void,enabled:boolean,on=false)=>{
+    const b=button('gh-iconbtn'+(on?' on':''),label,onclick,icon(glyph,22));b.disabled=!enabled;return b;
   };
   const plantView=()=>windowBox('Plantar',div('gh-recipes plant',...seeds.map(s=>{
     const b=button('gh-recipe',s.name,()=>{screen=undefined;try{s.run();}catch(e){host.error(e);}render();},art(s),span('',`${s.name} × ${s.count}`));

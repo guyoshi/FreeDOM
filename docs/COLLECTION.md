@@ -21,8 +21,12 @@ Item, receita ou peça de natureza nova entra sozinha, sem tocar em código da e
 Ao criar ou importar conteúdo novo para um jogo, ele já nasce na Coleção se:
 
 1. **Item novo** em `economy.items`, com `category` certa. Preencher `description`
-   com uma linha curta (até 160 letras) — é a descriçãozinha do detalhe. Sem ela,
-   aparece uma linha genérica.
+   com uma linha curta (até 160 letras) quando quiser um texto próprio. É a mesma
+   descrição em todo lugar que mostra o item — Inventário, Mochila, Armazém, Loja
+   e Coleção leem `itemDescription()` (`packages/core/storage.ts`), nunca uma lista
+   paralela. Sem `description`, a engine gera a linha pelo uso do item (semente diz
+   o que plantar, ferramenta diz o trabalho dela, comida, material e móvel idem),
+   então todo item tem descrição.
 2. **Receita nova** na panela ou como interação com `recipe`, com o item de saída
    existindo em `economy.items` (nome, ícone e descrição vêm dele).
 3. **Peça de natureza nova** no pacote, com nome ou `category` que a classifique:

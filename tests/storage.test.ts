@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buy,economySchema,newStore,sell,sellsFrom,transfer,slotsUsed} from '../packages/core/storage.ts';
+import {buy,economySchema,itemDescription,newStore,sell,sellsFrom,transfer,slotsUsed} from '../packages/core/storage.ts';
 import {Simulation} from '../packages/core/simulation.ts';
 const economy=economySchema.parse({currencies:[{id:'coins',name:'Moedas',icon:'🪙',initial:5}],items:[],
   inventory:{slots:2,start:{seed:3}},warehouse:{slots:4,start:{berry:10,wood:5,stone:2}}});
@@ -44,4 +44,17 @@ test('buying pays, respects money and slots, and only uses catalogued items',()=
   assert.throws(()=>buy({...funded,inventory:{a:1,b:1}},e,'coins',offer),/cheio/);
   assert.equal(sellsFrom(e,{title:'x',currency:'coins',offers:[offer]}),true);
   assert.equal(sellsFrom(e,{title:'x',currency:'moeda',offers:[offer]}),false);
+});
+
+test('every item has one description, authored first, for every screen',()=>{
+  const item=(extra:object)=>({id:'x',name:'X',icon:'📦',category:'other' as const,...extra});
+  assert.equal(itemDescription(item({description:'Escrita no dado.'})),'Escrita no dado.');
+  assert.match(itemDescription(item({id:'machado',name:'Machado',category:'tool'})),/cortar/);
+  assert.match(itemDescription(item({id:'picareta',name:'Picareta',category:'tool'})),/minerar/);
+  assert.match(itemDescription(item({id:'regador',name:'Regador',category:'tool'})),/molhar/);
+  assert.match(itemDescription(item({id:'seed-carrot',name:'Semente de cenoura',category:'seed'})),/cenoura/);
+  assert.match(itemDescription(item({id:'sopa',name:'Sopa',category:'crafted',eat:[{attribute:'food',delta:1}]})),/comer/);
+  assert.match(itemDescription(item({id:'madeira',name:'Madeira',category:'material'})),/construir/);
+  for(const category of ['crop','material','crafted','seed','tool','other'] as const)
+    assert.ok(itemDescription(item({category})).length>10,category+' tem descrição');
 });
