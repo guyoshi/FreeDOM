@@ -50,7 +50,7 @@ nova nesta auditoria.
 | Agente (abrir, jogar, medir) | existe | `tools/freedom.ts`, `tools/agent/*`, `docs/AGENT.md` |
 | Simulação sem tela | parcial | `tools/simulate.ts`, `tools/stress-sim.ts`, `game.ts --deterministic` |
 | Desempenho | parcial | `core/perf.ts`, `tools/benchmark-core.ts`, `agent perf`, `docs/PERFORMANCE.md` |
-| Catálogo de capacidades | existe (primeiro seed, 01/01) | `packages/core/capabilities.ts`, `npm run capabilities`, `docs/CAPABILITIES.md` |
+| Catálogo de capacidades | existe (43 capacidades, 01/01) | `packages/core/capabilities.ts`, `npm run capabilities`, `docs/CAPABILITIES.md` |
 | Prefabs/componentes | parcial | `core/characters.ts`, `core/behavior-schema.ts`, `core/starter-kit.ts` |
 | Templates de gênero | criar | — (só `examples/demo`, fixture) |
 | Balanceamento | criar | — (`stress-sim` mede CPU, não economia) |
@@ -65,7 +65,7 @@ Estados: **existe** · **parcial** · **ampliar** · **criar** · **não se apli
 |---|---|---|---|---|
 | 2 | Preservar Phaser 4; sem migração automática | não se aplica | É regra de trabalho, já cumprida: Phaser 4.3.0 | — |
 | 4 | Núcleo compacto (relógio, estado, entrada, eventos, validação, recursos) | parcial | Tudo isso existe; falha a **fronteira**: `core/game.ts` tem 5 069 linhas e o core importa quase todos os módulos | Medir acoplamento com `context impact` e separar por responsabilidade em passos testados; **sem refatoração massiva** |
-| 5 | Biblioteca de capacidades por domínio, com ID/API/schema/exemplo/estado | parcial (primeiro seed, 01/01) | `packages/core/capabilities.ts` + `npm run capabilities`: 27 capacidades (22 prontas, 3 parciais, 2 por fazer), busca por intenção, 7 testes que cobram arquivo/teste/ação de verdade | Ampliar por etapa (Fabricação, Missões, Localização, Navegação, Água…); ligar ao Studio e a um MCP futuro |
+| 5 | Biblioteca de capacidades por domínio, com ID/API/schema/exemplo/estado | parcial (43 capacidades, 01/01) | `packages/core/capabilities.ts` + `npm run capabilities`: 43 capacidades (33 prontas, 7 parciais, 3 por fazer), busca por intenção, 7 testes que cobram arquivo/teste/ação de verdade | Ampliar por etapa (ainda fora: animação de sprites, cutscene, sons de passos, ferramentas de autoria); ligar ao Studio e a um MCP futuro |
 | 6 | Gerenciador real de módulos (ativar, resolver dependência, excluir do build) | parcial | `authoring.ts` guarda a **seleção**; `MODULES.md` diz que não controla tree-shaking nem início do runtime | Ativação efetiva: o jogo só inicializa o que usa |
 | 7 | Prefabs e componentes universais | parcial | Modelos de personagem (`characters.ts`), comportamento por dados (`behavior-schema.ts`), `starter-kit.ts`, `placements.ts` | Prefab genérico com variante e override, editável por dado e por interface |
 | 8 | Ferramentas de autoria completas | parcial | Studio tem cenário, elenco, personagens, sprites, eventos, efeitos, sistema e UI; **faltam** timeline de cutscene, animação/estado, interface responsiva, economia, missões, localização | Consolidar o que existe antes de tela nova; cada operação do Studio com equivalente na CLI |
@@ -103,7 +103,7 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
-| B1 | Catálogo de capacidades por domínio e por intenção | **em andamento** (seed 01/01) | `npm run capabilities -- find "câmera"` devolve estado real; 27 capacidades; teste reprova arquivo/teste/ação que não existe |
+| B1 | Catálogo de capacidades por domínio e por intenção | **em andamento** (43 capacidades, 01/01) | `npm run capabilities -- find "câmera"` devolve estado real; 43 capacidades (33 prontas, 7 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe |
 | B2 | Ativação efetiva de módulos (só o que o jogo usa) | a fazer | Build de um projeto sem um módulo opcional fica menor e o módulo não é inicializado |
 | B3 | Prefabs, variantes e overrides | a fazer | Um template usa prefab sem duplicar código; override individual coberto por teste |
 | B4 | Núcleo compacto: separar `core/game.ts` por responsabilidade | a fazer | `game.ts` menor em passos pequenos, suíte verde em cada passo, sem mudar comportamento |
@@ -247,4 +247,41 @@ de lá.
 
 **Próximo passo:** ampliar o catálogo (fabricação, missões, localização, navegação, água) e depois
 B2 (ativação real de módulos), depois de combinar com o Oráculo quem fecha o `lighting`.
+
+### 01/01/2027 (3) — B1 ampliado: 27 → 43 capacidades (escolha do criador: opção A)
+
+**Feito:** o criador escolheu ampliar o catálogo antes de partir para B2. Entraram **16 capacidades
+novas** (27 → 43) e 5 fichas antigas ganharam o módulo do motor que as atende, cobrindo o que ele
+pediu e o resto do que já está pronto e testado:
+
+- **Fabricação:** `production-stations` (parcial) — a obra com gente junta, a interação de receita e
+  o armazém são do motor; serraria, moinho, tear e forja, com custos e artes, são do jogo;
+  `waste` (pronta) — lixo por conteúdo, lixeira da casa e o que cada saco rende.
+- **Missões:** `quests` (parcial) — `quest.start`, `quest.task` e `quest.finish` gravam estado
+  (`quest-<id>`, `quest-<id>.<passo>`) e avisam na tela; **não** há painel, contagem automática de
+  objetivo nem recompensa embutida. Marcos e conquistas continuam da sessão Oráculo.
+- **Localização:** `localization` (parcial) — idioma do projeto (pt-BR/en-GB), tabela de tradução
+  dos pacotes de evento com reserva e chave estável de texto; falta virar a interface do jogo.
+- **Navegação:** `navigation` (parcial) — `map.transfer` e `scene.transition` rodam no runtime e o
+  Studio guarda mapas em pastas sem perder nenhum; falta teste que atravesse dois mapas.
+- **Água:** `water` (pronta) — mar, maré, areia molhada, alagamento e cachoeira com som;
+  `fishing` (pronta) — margem, lançada, espera, briga e bolsa; `swimming` (por fazer) — só o plano
+  existe (`docs/SWIMMING.md`).
+- **Ainda do que já estava pronto:** `relationships`, `visitors`, `houses`, `relief`, `animals`,
+  `wildlife`, `nature`, `interface` (todas prontas).
+- **Módulo ligado em ficha antiga:** `camera`, `lighting`, `particles`, `audio`, `maps`.
+
+**Estado agora:** **43 capacidades — 33 prontas, 7 parciais, 3 por fazer** (fundação 10, gameplay 19,
+mundo 10, apresentação 4).
+
+**Provas:** `tests/capabilities.test.ts` **7/7** (o teste confere no disco arquivo, teste, doc, ação
+de evento, módulo e dependência citados); `npx tsc --noEmit` **0 erros**. Consultas conferidas à mão:
+`find "pescar"` → `fishing` (pronta); `find "serraria"` → `production-stations` (parcial);
+`find "traduzir"` → `localization` (parcial).
+
+**O que continua fora, de propósito:** animação de sprites, cutscene, sons de passo e as ferramentas
+de autoria — entram quando tiverem teste que sustente o estado `integrada`.
+
+**Próximo passo:** B2 (ativação real de módulos: o jogo carrega só o que usa), e o `lighting` da
+sessão Oráculo continua pendente para ela.
 
