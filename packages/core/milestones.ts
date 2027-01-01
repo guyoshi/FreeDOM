@@ -369,6 +369,71 @@ export function evaluateProgress(rules:Milestones|undefined,state:MilestoneState
   earn(rules.discoveries,'discoveries',result.discoveries);
   return result;
 }
+/** Playtest snapshot of where progression stands right now (P137 reading aid): the authored
+ *  denominators the timing summary cannot know (earned of how many), the next milestone with
+ *  each goal's have/count, and the unearned entries closest to earning, so one query answers
+ *  "how much is left and what is near" instead of only "how long did it take". Read-only and
+ *  descriptive: it earns nothing, retunes nothing, and secret entries never appear in
+ *  `closest` (not even by id), so the reading cannot spoil what the player has not found.
+ *  `future` is counted, never named: prepared content stays parked and unannounced. */
+export function progressionSnapshot(rules:Milestones|undefined,state:MilestoneState,
+  measure:(g:Goal)=>number,day:number){
+  if(!rules)return null;
+  const round2=(n:number)=>Math.round(n*100)/100;
+  const goalView=(g:Goal,required:boolean)=>{
+    const have=Math.min(g.count,measure(g));
+    return {label:g.label,have,count:g.count,required,done:have>=g.count};};
+  const nextDef=rules.list[state.reached];
+  const next=nextDef?(()=>{
+    const goals=[...(nextDef.required??[]).map(g=>goalView(g,true)),
+      ...(nextDef.optional??[]).map(g=>goalView(g,false))];
+    const goalsDone=milestoneGoalsDone(nextDef,measure);
+    return {n:state.reached+1,name:nextDef.name,soon:!!nextDef.soon,
+      ...(nextDef.day?{minDay:nextDef.day}:{}),
+      ...(nextDef.choose!==undefined?{choose:nextDef.choose}:{}),
+      goalsDone,waitingOnCalendar:goalsDone&&!nextDef.soon&&day<(nextDef.day??0),goals};})():null;
+  const fraction=(g:Goal)=>Math.min(1,measure(g)/g.count);
+  const closestOf=(kind:'achievement'|'discovery',entries:ProgressEntry[]|undefined,
+    earned:Record<string,number>|undefined)=>(entries??[])
+    .filter(e=>!e.secret&&earned?.[e.id]===undefined).map(entry=>{
+      const all=entry.condition.all??[],any=entry.condition.any??[];
+      const parts:number[]=[];
+      if(all.length)parts.push(all.reduce((n,g)=>n+fraction(g),0)/all.length);
+      if(any.length){
+        const need=Math.min(entry.condition.choose??1,any.length);
+        const best=any.map(fraction).sort((a,b)=>b-a).slice(0,need);
+        parts.push(best.reduce((n,f)=>n+f,0)/need);}
+      const progress=parts.length?parts.reduce((n,p)=>n+p,0)/parts.length:0;
+      const missingAll=all.filter(g=>measure(g)<g.count).map(g=>goalView(g,true));
+      const anyDone=any.filter(g=>measure(g)>=g.count).length;
+      const missingAny=anyDone>=(entry.condition.choose??1)?[]
+        :any.filter(g=>measure(g)<g.count)
+          .sort((a,b)=>fraction(b)-fraction(a))
+          .slice(0,(entry.condition.choose??1)-anyDone).map(g=>goalView(g,false));
+      return {kind,id:entry.id,name:entry.name,progress:round2(progress),
+        missing:[...missingAll,...missingAny]};})
+    .filter(e=>e.progress>0);
+  const earnedCount=(entries:ProgressEntry[]|undefined,earned:Record<string,number>|undefined)=>
+    (entries??[]).filter(e=>earned?.[e.id]!==undefined).length;
+  const future=rules.future??[];
+  return {
+    milestones:{reached:state.reached,total:rules.list.length,next},
+    achievements:{earned:earnedCount(rules.achievements,state.achievements),
+      total:rules.achievements?.length??0},
+    discoveries:{earned:earnedCount(rules.discoveries,state.discoveries),
+      total:rules.discoveries?.length??0},
+    future:{total:future.length,
+      planned:future.filter(f=>f.state==='planned').length,
+      prepared:future.filter(f=>f.state==='prepared').length,
+      available:future.filter(f=>f.state==='available').length,
+      parkedOrigins:Object.values(rules.origins??{}).filter(o=>o.available===false).length},
+    closest:[...closestOf('achievement',rules.achievements,state.achievements),
+      ...closestOf('discovery',rules.discoveries,state.discoveries)]
+      .sort((a,b)=>b.progress-a.progress||a.kind.localeCompare(b.kind)||a.id.localeCompare(b.id))
+      .slice(0,5)};
+}
+export type ProgressionSnapshot=ReturnType<typeof progressionSnapshot>;
+
 /** Pending achievement/discovery news as namespaced keys, in announcement order.
  *  The queue is the truth; a pre-queue save's lone `newsDiscovery`/`newsAchievement`
  *  still count, discovery first, as they always announced. */

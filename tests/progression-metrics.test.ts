@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Game} from '../packages/core/game.ts';
 import {ProgressionMetrics,progressionBalanceReport,progressionMetricsSchema} from '../packages/core/progression-metrics.ts';
+import {newMilestones,progressionSnapshot} from '../packages/core/milestones.ts';
 import {newGame} from './fixtures/island-game.ts';
 
 const stamp=(day:number,activeMs:number,hour=8)=>({day,hour,activeMs});
@@ -257,4 +258,69 @@ test('balance report: short and partial samples say so instead of concluding',()
   const g=new Game(project() as never,rules);
   const balance=g.progressionMetrics().balance;
   assert.ok(Array.isArray(balance.flags)&&balance.thresholds.droughtMinutes===30);
+});
+
+test('snapshot: denominators, next milestone goals and closest unearned, secret never named',()=>{
+  const snapshotRules={list:[{name:'Começo'},
+      {name:'Segundo',day:5,required:[{kind:'stock',items:['madeira'],label:'Madeira',count:4}],
+        optional:[{kind:'stock',items:['pedra'],label:'Pedra',count:2},
+          {kind:'residents',label:'Moradores',count:3}],choose:1},
+      {name:'Terceiro',soon:true}],
+    achievements:[
+      {id:'lenhador',name:'Lenhador',condition:{all:[{kind:'stock',items:['madeira'],label:'Madeira',count:4}]}},
+      {id:'feita',name:'Feita',condition:{all:[{kind:'residents',label:'Moradores',count:1}]}},
+      {id:'segredo',name:'Segredo',secret:true,condition:{all:[{kind:'stock',items:['madeira'],label:'Madeira',count:3}]}}],
+    discoveries:[
+      {id:'quase',name:'Quase lá',condition:{any:[
+        {kind:'stock',items:['pedra'],label:'Pedra',count:2},
+        {kind:'stock',items:['madeira'],label:'Madeira',count:10}],choose:1}},
+      {id:'longe',name:'Longe',condition:{all:[{kind:'stock',items:['pedra'],label:'Pedra',count:50}]}}],
+    origins:{'building:praca':{source:'event',available:false},
+      'building:oficina':{source:'achievement',ref:'lenhador'}},
+    future:[{id:'praca',name:'Praça',milestone:3,kind:'place',state:'prepared'},
+      {id:'porto',name:'Porto',milestone:3,kind:'place',state:'planned'}]} as never;
+  const state={...newMilestones(),achievements:{feita:1}};
+  const have:Record<string,number>={'stock:madeira':2,'stock:pedra':1,residents:2};
+  const measure=(g:{kind:string;items?:string[]})=>
+    have[g.kind+(g.items?':'+g.items[0]:'')]??0;
+  const s=progressionSnapshot(snapshotRules,state,measure as never,3)!;
+  assert.deepEqual(s.milestones,{reached:1,total:3,next:{n:2,name:'Segundo',soon:false,minDay:5,choose:1,
+    goalsDone:false,waitingOnCalendar:false,goals:[
+      {label:'Madeira',have:2,count:4,required:true,done:false},
+      {label:'Pedra',have:1,count:2,required:false,done:false},
+      {label:'Moradores',have:2,count:3,required:false,done:false}]}});
+  assert.deepEqual(s.achievements,{earned:1,total:3});
+  assert.deepEqual(s.discoveries,{earned:0,total:2});
+  assert.deepEqual(s.future,{total:2,planned:1,prepared:1,available:0,parkedOrigins:1},
+    'future is counted, never named or released');
+  assert.ok(!JSON.stringify(s).includes('Praça')&&!JSON.stringify(s).includes('segredo'),
+    'prepared places and secret entries stay unannounced');
+  // Closest first: any-goal at half beats all-goal at half by kind order only on a tie,
+  // earned and zero-progress entries are out, missing names what is left.
+  assert.deepEqual(s.closest.map(c=>c.id),['lenhador','quase','longe']);
+  assert.equal(s.closest[0].progress,0.5);
+  assert.deepEqual(s.closest[0].missing,[{label:'Madeira',have:2,count:4,required:true,done:false}]);
+  assert.deepEqual(s.closest[1].missing,[{label:'Pedra',have:1,count:2,required:false,done:false}],
+    'any missing is only the nearest path to choose, not every alternative');
+  // Goals done before the minimum day reads as calendar waiting; last milestone has no next.
+  have['stock:madeira']=4;have['stock:pedra']=2;
+  const waiting=progressionSnapshot(snapshotRules,state,measure as never,3)!;
+  assert.equal(waiting.milestones.next?.goalsDone,true);
+  assert.equal(waiting.milestones.next?.waitingOnCalendar,true);
+  const done=progressionSnapshot(snapshotRules,{...state,reached:3},measure as never,9)!;
+  assert.equal(done.milestones.next,null);
+  assert.equal(progressionSnapshot(undefined,state,measure as never,1),null,'no rules, no snapshot');
+});
+
+test('snapshot in game: the playtest query carries totals, next and closest',()=>{
+  const g=new Game(project() as never,rules);
+  for(let i=0;i<25;i++)g.tick();
+  const s=g.progressionMetrics().snapshot!;
+  assert.deepEqual(s.milestones.reached,1);
+  assert.equal(s.milestones.total,3);
+  assert.equal(s.milestones.next?.name,'Segundo');
+  assert.equal(s.milestones.next?.waitingOnCalendar,true,'goals done day 1, minimum day 3');
+  assert.deepEqual(s.achievements,{earned:1,total:1});
+  assert.deepEqual(s.discoveries,{earned:0,total:1});
+  assert.deepEqual(s.closest,[],'the only discovery has no progress yet, nothing near to name');
 });

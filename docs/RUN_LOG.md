@@ -82,6 +82,16 @@ ausente em save antigo) e na consulta compacta.
   onde olhar, não é veredito e não reajusta dia, meta nem recompensa —
   decisão de balanceamento continua pedindo mais de uma sessão.
   Ação de DEV que pula marco ou aprende tudo não carimba ritmo.
+- **Retrato do momento** (`snapshot` na mesma consulta,
+  `progressionSnapshot` em `packages/core/milestones.ts`): os denominadores
+  que o resumo de tempos não conhece — marcos alcançados de quantos,
+  conquistas e descobertas ganhas de quantas —, o próximo marco com cada
+  objetivo em tenho/meta (e se já espera só o calendário) e as até 5
+  conquistas/descobertas não ganhas mais perto de sair, com o que falta em
+  cada uma. Entrada secreta nunca aparece, nem pelo id, e o futuro
+  preparado (praça, porto, ilhas) entra só como contagem de
+  planejado/preparado/estacionado, sem nome e sem liberar nada. É leitura:
+  não ganha, não reajusta e não aparece para o jogador.
 
 ## Peso
 

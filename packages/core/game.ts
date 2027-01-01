@@ -2,7 +2,7 @@ import {bottleDue,bottleStateSchema,nextLetter,noBottle,type BottleNews,type Bot
 import {perf} from './perf.ts';
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
 import {shelfOffers,weekOf} from './shelf.ts';
-import {advance,available,evaluateProgress,everythingOpen,milestoneGoalsDone,milestoneStateSchema,newMilestones,onSale,pendingProgressNews,queueProgressNews,safeOriginLabel,seenProgressNews,unlockAvailable,type Goal,type MilestoneState,type MilestoneUnlock} from './milestones.ts';
+import {advance,available,evaluateProgress,everythingOpen,milestoneGoalsDone,milestoneStateSchema,newMilestones,onSale,pendingProgressNews,progressionSnapshot,queueProgressNews,safeOriginLabel,seenProgressNews,unlockAvailable,type Goal,type MilestoneState,type MilestoneUnlock} from './milestones.ts';
 import {ProgressionMetrics,progressionBalanceReport,type ProgressionMetricsState} from './progression-metrics.ts';
 /** Structural views of the progression core's origin/def shapes, so the game only relies on the fields it presents. */
 type OriginLike={source?:string;ref?:string;id?:string;of?:string;achievement?:string;discovery?:string};
@@ -2144,6 +2144,9 @@ export class Game{
     const names=Object.fromEntries((this.milestoneRules?.list??[]).map((m,i)=>[String(i+1),m.name]));
     const summary=this.metrics.summary(this.metricsStamp(),names);
     return {...summary,balance:progressionBalanceReport(summary),
+      // Where progression stands now (totals, next milestone, closest unearned), beside
+      // the timing summary: one playtest query answers both. Read-only, secrets excluded.
+      snapshot:progressionSnapshot(this.milestoneRules,this.milestones,g=>this.measure(g),this.day),
       sessionActiveMs:this.metrics.activeMs-this.sessionStartActiveMs,
       experience:this.experience()??null};
   }
