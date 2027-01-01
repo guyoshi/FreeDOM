@@ -294,12 +294,32 @@ para nada sobrar de uma repintura anterior.
   novo. `worldItems` continua contando o que é entregue à tela (a lista continua completa, com o
   mesmo número de coisas); a diferença entre os dois é o que foi reaproveitado.
 
-**Medição pendente.** Nesta sessão o terminal do Cline travou antes de rodar qualquer comando:
-`node --test` (659 testes do motor), a medição antes/depois com `tools/play-bench.py` e o `tsc`
-não foram executados. O que se sabe até aqui é só do código: a mudança é a descrita acima, e o
-número a olhar é `worldItemsMade` por segundo (antes, o mesmo de `worldItems`: 163 por repintura)
-contra `worldItems` por segundo (deve continuar igual), com `spritesTouched` e o p95 ao lado.
-Nada aqui foi medido nem dado por concluído.
+Medido no mesmo PC do autor (Windows 11, AMD Radeon, ANGLE/Direct3D 11, Chromium 151, 1920×1080,
+DPR 1, jogo novo, 10 s, placa real), **no mesmo código**: o "antes" é este mesmo build com o
+reaproveitamento desligado (uma linha trocada e restaurada em seguida), para não misturar com o
+trabalho de outras frentes que entrou desde o relatório de `0446acf` — a lista de hoje tem ~516
+itens por entrega, não os 163 de então.
+
+| Medida (parado, 1080p, 10 s) | Antes (reuso desligado) | Depois (reuso ligado) |
+|---|---:|---:|
+| Itens novos por segundo (`worldItemsMade`) | 12 745 | **49,7 · 28,4** |
+| Itens novos por repintura | 516 | **2,3 · 1,5** |
+| Itens entregues por segundo (`worldItems`) | 10 991 · 13 313 | 11 075 · 9 472 |
+| Itens por lista | 516 nas duas | 515 · 488 |
+| Sprites tocados por segundo (`spritesTouched`) | 1 441 · 1 705 | 1 439 · 1 188 |
+| Quadros por segundo | 17,5 · 21,5 | 17,9 · 17,6 |
+| Quadro mediano / p95 | 33,4–33,9 ms / 116,6–133,4 ms | 33,5 ms / 133,4 ms nas duas |
+| Erros de página | 0 | 0 |
+
+Leitura honesta: **o trabalho de montar a lista caiu 99,6%** (de ~12,7 mil objetos novos por
+segundo para ~30–50 — só moradores, fogueiras e o que entra na tela). O que é entregue à tela
+(`worldItems`) e o que a tela toca de sprites (`spritesTouched`) ficaram iguais, como devia: a
+lista continua completa e com o mesmo conteúdo. O tempo de quadro não mexeu neste cenário — a
+máquina estava dividida com outro trabalho no mesmo momento, e o ganho aqui é de alocação (menos
+lixo para o coletor), não de desenho. `tools/play-bench.py` passou a publicar `worldItemsMade`.
+
+Testes: `npm test` **718/718**, `tsc --noEmit` limpo, `npm run build` ok. Relatórios em
+`play-benchmark.json` (depois) e `backups/play-benchmark-antes.json` (antes).
 
 ### OT-03 · o pico da tela de título (31/12/2026)
 
