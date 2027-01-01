@@ -20,6 +20,7 @@
     "genre": "node tools/genre.ts",
     "spec": "node tools/spec.ts",
     "prompt": "node tools/prompt.ts",
+    "assets": "node tools/assets.ts",
     "capabilities": "node tools/capabilities.ts",
     "scene-edit": "node tools/scene-edit.ts",
     "simulate": "node tools/simulate.ts",

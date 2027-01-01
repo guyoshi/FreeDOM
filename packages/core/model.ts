@@ -31,6 +31,7 @@ import {gatheringsSchema} from './gatherings.ts';
 import {residentSchema,routineSchema} from './residents.ts';
 import {dailySchema} from './daily.ts';
 import {iconCatalogPathSchema} from './iconset.ts';
+import {visualIdentitySchema} from './visual-identity.ts';
 import {characterSchema,speedSchema,validateCharacter} from './characters.ts';
 const identifier=z.string().regex(/^[a-z][a-z0-9_-]*$/);
 const integer=z.number().int();
@@ -86,6 +87,8 @@ export const projectSettingsSchema=z.strictObject({
   language:z.enum(['pt-BR','en-GB']).default('pt-BR'),
   resolution:z.strictObject({width:integer.min(320).max(7680),height:integer.min(240).max(4320)}).default({width:1920,height:1080}),
   pixelArt:z.boolean().default(true),
+  /** Manifesto de identidade visual do jogo (docs/ASSETS-ID.md): declarado aqui ou derivado dos dados. */
+  identity:visualIdentitySchema.optional(),
   /** 'none': pure simulation, nobody is steered and every character lives on its own. Absent: the first character is the player. */
   control:z.enum(['avatar','none']).optional(),
   /** Cena de teste isolada (recorte de mapa gerado por `freedom scene`, docs/TEST_SCENE.md): não

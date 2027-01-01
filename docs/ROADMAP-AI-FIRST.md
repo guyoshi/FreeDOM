@@ -75,7 +75,7 @@ Estados: **existe** · **parcial** · **ampliar** · **criar** · **não se apli
 | 8 | Ferramentas de autoria completas | parcial | Studio tem cenário, elenco, personagens, sprites, eventos, efeitos, sistema e UI; **faltam** timeline de cutscene, animação/estado, interface responsiva, economia, missões, localização | Consolidar o que existe antes de tela nova; cada operação do Studio com equivalente na CLI |
 | 9 | Pipeline de criação por prompt (17 passos) | criar (peças: parcial) | Há `author create`, `freedom agent`, benchmark; **não** há especificação de jogo, escolha de módulos nem protótipo automático | Especificação de jogo em JSON + roteiro de protótipo, partindo dos templates do §10 |
 | 10 | Templates de gêneros jogáveis | criar | Só `examples/demo` (duas pessoas no mapa) | Um gênero por vez, com teste e doc; declarar suporte só com template jogável |
-| 11 | Direção artística e catálogo de assets | parcial | `tools/sprites/pipeline.py`, `sprite-check.ts`, `docs/SPRITE_STUDIO.md`, `docs/ASSETS.md` no jogo | Manifesto de identidade visual por jogo; detectar asset duplicado, não usado e referência quebrada |
+| 11 | Direção artística e catálogo de assets | parcial | `tools/sprites/pipeline.py`, `sprite-check.ts`, `docs/SPRITE_STUDIO.md`, `docs/ASSETS.md` no jogo | Manifesto de identidade visual por jogo e checagem de assets (duplicado, não usado, referência quebrada) **feitos no C4** (`docs/ASSETS-ID.md`); falta a tela no Studio e a conferência de imagem em disco |
 | 12 | Memória e contexto inteligente | **entregue** (outra sessão, 01/01) | `tools/agent/knowledge.ts` + CLI `freedom`: índice incremental por hash, `context <domínio>`, `code read/references/impact/outline`, `query` nas coleções do projeto, `edit --dry-run`, `test affected` (`docs/AI_WORKFLOW.md`) | Falta: memória estruturada por projeto (visão, decisões, estado), consulta por intenção e busca por texto livre nos dados |
 | 13 | Orquestração por especialidades | criar | Nada persistente; `.agents/skills` cobre parte do "como fazer" | Fluxos em documento/skill, **uma IA em etapas**; delegação paralela só se o criador autorizar |
 | 14 | Simulação determinística sem tela | parcial | RNG semeado, `digest`, `--deterministic` + `step` + `replay`; `simulate.ts` e `stress-sim.ts` rodam no Node. **Fora da semente**: clima, relâmpago, eventos, título | Simular o jogo inteiro no Node (sem navegador), com registro de ações e hash |
@@ -107,7 +107,7 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
-| B1 | Catálogo de capacidades por domínio e por intenção | **feito (v1)** (01/01: 49 capacidades) | `npm run capabilities -- find "câmera"` devolve estado real; 49 capacidades (36 prontas, 10 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe. Cresce conforme o motor ganha capacidade nova (entrou `prompt-prototype`) |
+| B1 | Catálogo de capacidades por domínio e por intenção | **feito (v1)** (01/01: 50 capacidades) | `npm run capabilities -- find "câmera"` devolve estado real; 50 capacidades (37 prontas, 10 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe. Cresce conforme o motor ganha capacidade nova (entraram `prompt-prototype` e `visual-identity`) |
 | B2 | Ativação efetiva de módulos (só o que o jogo usa) | **feito** (01/01: som, luz e partículas no runtime vivo; pacote do jogador 3 078 KB / 960 KB gzip) | No `sim-view` (runtime vivo) e na tela de título: sem áudio nada toca nem é baixado, sem luz a cena fica clara, sem partículas nada de clima/folhas/pegadas (os **bichos continuam**) — 15 testes + build verde. **Filtros**: o jogo não aplica filtro de câmera (a trava vale na prévia do Studio). **Pacote**: renderizador agora usa o Phaser já minificado (3 433 → 3 078 KB brutos). **Corte por projeto** (um jogo sem pesca baixar menos) fica como decisão: precisa de build por projeto e das regras separadas (B4) |
 | B3 | Prefabs, variantes e overrides | **feito** (01/01) | Um template usa prefab sem duplicar código; override individual coberto por teste |
 | B4 | Núcleo compacto: separar `core/game.ts` por responsabilidade | **em andamento** (01/01: DEV, lixo, tarefas, fazenda e pesca fora; 5 206 → 4 658) | `game.ts` menor em passos pequenos, suíte verde em cada passo, sem mudar comportamento. Já saíram: `game-dev.ts`, `game-waste.ts`, `game-tasks.ts`, `game-farm.ts`, `game-fishing.ts` |
@@ -119,7 +119,7 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 | C1 | Templates de gêneros jogáveis (um por vez) | **em andamento** (2 de 3: Colônia e Aventura, 01/01) | Dois templates jogáveis, cada um com teste e doc: Colônia (colher, ordens, descanso e fome sozinhos, cesta) e **Aventura** (gruta de duas câmaras, bilhete → chave → portão trancado → tesouro, sem fome nem sono); `tests/genre-templates.test.ts` 9/9. Falta o terceiro (fazenda de venda) |
 | C2 | Especificação de jogo validada por schema | **feito** (01/01) | `packages/core/game-spec.ts` + `npm run spec -- schema\|example\|check\|build`: ficha em JSON aceita pelo Zod estrito (campo desconhecido é erro com o nome do campo), convertida em workspace e conferida pelo validador do projeto; `tests/game-spec.test.ts` 6/6; `docs/SPEC.md` |
 | C3 | Roteiro prompt → protótipo (17 passos da missão) | **feito** (01/01) | `packages/core/prompt-game.ts` + `npm run prompt -- "<pedido>" [--out jogo.json]`: pedido em português ou inglês → 17 passos medidos → jogo validado e jogável (`tests/prompt-game.test.ts` 8/8, `docs/PROMPT-GAME.md`); benchmark `freedom benchmark` ganhou `promptToPrototype` e `promptToPrototypeEn` (tempo até o protótipo jogável) |
-| C4 | Manifesto de identidade visual e catálogo de assets | a fazer | Relatório acusa duplicado, não usado e referência quebrada |
+| C4 | Manifesto de identidade visual e catálogo de assets | **feito** (01/01) | `packages/core/visual-identity.ts` (manifesto por jogo em `settings.identity`, declarado ou derivado) + `packages/core/asset-audit.ts` + `npm run assets -- identity\|audit\|catalogue <projeto>`: o relatório acusa imagem duplicada, imagem/peça sem uso e referência quebrada (`tests/assets.test.ts` 6/6, `docs/ASSETS-ID.md`) |
 
 ### Lote D — Ferramentas de autoria
 
@@ -781,4 +781,42 @@ molde pelas palavras; CLI grava arquivo que passa no validador). `npx tsc --noEm
 
 **Próximo passo:** C4 (manifesto de identidade visual e checagem de assets: duplicado, não usado,
 referência quebrada) — ou o terceiro gênero (fazenda de venda), que fecha o C1.
+
+### 01/01/2027 (18) — Lote C, item C4: manifesto de identidade visual e checagem de assets
+
+**Feito:** duas peças pequenas e puras no núcleo, e uma CLI:
+
+- `packages/core/visual-identity.ts` — **manifesto de identidade visual por jogo**: `style`
+  (pixel/smooth), `tileSize`, `palette`, `icons` (emoji/kit/sprites), `name` e `notes`. O projeto
+  declara em `settings.identity` (campo opcional novo no schema do projeto — projeto sem ele continua
+  válido); sem declaração, o manifesto é **derivado** dos dados (peça da cena, pixelArt, ícones emoji).
+  `identityProblems` só aponta onde o projeto **sai do próprio manifesto** (ex.: manifesto diz pixel e
+  o projeto está com pixelArt:false; tileSize diferente da cena) — não julga gosto.
+- `packages/core/asset-audit.ts` — **checagem de assets**: `broken` (peça/material falando de imagem
+  que não existe; mapa pondo peça de pacote ou peça que não existe; material pintado que não existe),
+  `duplicates` (mesma imagem guardada em dois lugares — no pacote ou entre pacotes; itens com a mesma
+  imagem; duas peças com o mesmo recorte) e `unused` (imagem sem peça nem material; peça que não está
+  posta em mapa nenhum **e** não é citada em receita/ajuste/economia/personagem/HUD). `ok` = sem
+  referência quebrada.
+- `tools/assets.ts` + `npm run assets -- identity | audit | catalogue <projeto> [--json]` (sai 1
+  quando há referência quebrada, 2 uso errado, 3 arquivo inválido).
+
+**Medido numa partida de verdade:** o projeto da ilha (19,5 MB, 28 pacotes) → 270 imagens, 495 peças,
+12 materiais, 618 itens, 3 mapas; **0 referências quebradas**, **27 imagens duplicadas** (ex.:
+`ilha:pomar-maca` repetida em `cultivo-inicial`) e **272 sem uso** (1 imagem + 271 peças fora dos
+mapas, já descontadas as 129 citadas em receitas/ajustes). Tempo ~40 ms na checagem estrutural e
+~1,5 s com a varredura de menções (o texto de receitas/economia do jogo inteiro).
+
+**Limites declarados em `docs/ASSETS-ID.md`:** só olha dados do projeto (imagem em disco — um logo em
+`logo/…` — e arte que só nasce por regra do motor ficam fora; a peça sem lugar diz "se só nasce por
+regra do motor, ignore"); sem tela no Studio nesta versão.
+
+**Provas:** `tests/assets.test.ts` **6/6** (manifesto derivado e declarado com conflito; duplicado,
+sem uso e quebrado; peça citada em receita não é sem uso; jogo limpo passa limpo; CLI com os códigos
+de saída). `npx tsc --noEmit` 0 erros; suíte inteira verde; capacidade `visual-identity` no catálogo
+(agora 50 capacidades, 37 prontas).
+
+**Próximo passo:** o terceiro gênero (fazenda de venda), que fecha o C1 — ou o Lote D (ferramentas de
+autoria: lógica visual, animação/estados, cutscene, interface responsiva, economia e missões em tela,
+localização).
 
