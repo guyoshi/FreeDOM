@@ -6,11 +6,32 @@
  *  gravação (fase 3) nem ponte de controle embutida na página. A página do jogo não sabe
  *  que existe um agente; só publica os mesmos números de sempre (freedomPerf, freedomRunLog). */
 import {spawn,type ChildProcess} from 'node:child_process';
-import {createServer,type IncomingMessage,type ServerResponse} from 'node:http';
+import {createServer,type IncomingMessage,type Server,type ServerResponse} from 'node:http';
 import {existsSync,mkdirSync,readFileSync,renameSync,statSync,writeFileSync} from 'node:fs';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {readSession,saveSession,removeSession,sleep,type Session} from './session.ts';
+import {removeSession,sleep,updateSession,validateSession,type Session} from './session.ts';
+import {LIMITS,validateActBody,validateInspectParams,validatePerfBody,validateStepBody,validateWaitBody} from './limits.ts';
+
+/** Erro com código e status próprios, para a rota responder sem culpar o campo errado. */
+export class DaemonError extends Error{
+  readonly code:string;readonly status:number;
+  constructor(code:string,status:number,message:string){super(message);this.code=code;this.status=status;}
+}
+const usage=(message:string)=>new DaemonError('USAGE',400,message);
+
+/** Prazo por operação: página travada vira erro legível em vez de pendurar o daemon
+ *  (nem o /stop responderia). A operação em si pode continuar na página; a sessão
+ *  não morre por uma leitura travada. */
+async function withTimeout<T>(work:Promise<T>,ms:number,label:string):Promise<T>{
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{
+    return await Promise.race([work,new Promise<never>((_,fail)=>{
+      timer=setTimeout(()=>fail(new DaemonError('TIMEOUT',504,
+        `${label} não terminou em ${ms} ms (a página pode estar travada ou ocupada; a sessão continua de pé).`)),ms);
+    })]);
+  }finally{if(timer)clearTimeout(timer);}
+}
 
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),'..','..');
 const MAX_ERRORS=30;
@@ -20,7 +41,7 @@ const state:State={ready:false};
 let bootMs:number|undefined;
 const errors:string[]=[];
 type MouseButton='left'|'right'|'middle';
-interface Locator{count():Promise<number>;first():Locator;click(opts?:{timeout?:number;force?:boolean}):Promise<void>}
+interface Locator{count():Promise<number>;first():Locator;click(opts?:{timeout?:number;force?:boolean;button?:MouseButton}):Promise<void>}
 interface Page{
   goto(url:string,opts?:{waitUntil?:string;timeout?:number}):Promise<unknown>;
   evaluate<R>(fn:()=>R|Promise<R>):Promise<R>;
@@ -43,7 +64,11 @@ let context:Context|undefined;
 let page:Page|undefined;
 let videoHandle:{path():Promise<string>}|null|undefined;
 let vite:ChildProcess|undefined;
+let controlServer:Server|undefined;
 let session:Session;
+/* Último contato autenticado: sessão esquecida sem ninguém falar com ela por muito
+ * tempo se fecha sozinha em vez de ficar órfã para sempre (ver o temporizador no main). */
+let lastContactMs=Date.now();
 /* Linha do tempo da sessão (fase 3): ações de jogador, eventos do navegador e checkpoints
    de estado. Só para gravação/replay; nada é enviado para lugar nenhum. */
 const startedAtMs=Date.now();
@@ -101,15 +126,25 @@ async function startVite(){
   vite=spawn(process.execPath,[viteJs,...configArgs,'--host','127.0.0.1','--port',String(session.vitePort),'--strictPort'],
     {cwd:ROOT,stdio:'ignore',windowsHide:true});
   session.vitePid=vite.pid??0;
-  saveSession(session);
+  /* Atualização que relê o arquivo: não apaga o daemonPid que a CLI acabou de gravar. */
+  updateSession(session.id,{vitePid:session.vitePid});
+  let viteExit:string|undefined;
+  vite.once('error',e=>{viteExit=`não nasceu: ${e.message}`;});
+  vite.once('exit',(code,signal)=>{viteExit=`saiu (código ${code??'?'}, sinal ${signal??'nenhum'})`;});
   for(let i=0;i<120;i++){
+    if(viteExit)
+      throw Error(`O servidor do jogo (Vite) ${viteExit} antes de responder na porta ${session.vitePort} (a porta pode estar ocupada por outro programa).`);
     try{
       const r=await fetch(`http://127.0.0.1:${session.vitePort}/play.html`,{signal:AbortSignal.timeout(1000)});
-      if(r.ok||r.status===304)return;
+      /* Identidade, não só status: quem responde tem de ser o play.html desta engine. */
+      if((r.ok||r.status===304)&&(await r.text()).includes('packages/studio/player.ts'))return;
     }catch{/* ainda subindo */}
     await sleep(250);
   }
-  throw Error('O servidor do jogo (Vite) não respondeu em 30 s');
+  /* Não respondeu: o filho é nosso e conhecido, então é encerrado aqui em vez de
+     ficar vivo órfão segurando a porta. */
+  try{vite.kill();}catch{/* já saiu */}
+  throw Error(`O servidor do jogo (Vite) não respondeu como play.html desta engine em 30 s na porta ${session.vitePort}`);
 }
 
 async function startBrowser(){
@@ -121,6 +156,7 @@ async function startBrowser(){
   if(process.platform==='linux')args.push('--no-sandbox');
   const launched=await chromium.launch({headless:session.mode==='headless',executablePath:session.chromium,args});
   browser=launched as unknown as {close():Promise<void>;version():string};
+  try{
   /* Contexto novo = armazenamento de teste só dele: nenhum save nem preferência real é tocado. */
   if(session.recordDir)mkdirSync(join(session.recordDir,'raw-video'),{recursive:true});
   const ctx=await (launched as unknown as {newContext(o:unknown):Promise<Context>}).newContext({
@@ -159,14 +195,37 @@ async function startBrowser(){
     +(info?` (texto na tela: ${String(info.text).slice(0,120)})`:'')
     +(flash?` (aviso da página: ${flash})`:'')
     +(last?` (último erro: ${last.slice(0,200)})`:''));
+  }catch(e){
+    /* Falha depois de o Chromium abrir não deixa navegador órfão: fecha contexto e
+       navegador (com prazo) antes de propagar o erro. */
+    try{await withTimeout(context?.close()??Promise.resolve(),5000,'fechar o contexto');}catch{/* já fechou ou travou */}
+    try{await withTimeout(browser?.close()??Promise.resolve(),5000,'fechar o navegador');}catch{/* idem */}
+    context=undefined;page=undefined;browser=undefined;videoHandle=undefined;
+    throw e;
+  }
 }
 
-async function readBody(req:IncomingMessage):Promise<Record<string,unknown>>{
+/** Corpo JSON do pedido, com teto de tamanho e erro próprio: JSON inválido é USAGE
+ *  dizendo isso (não vira {} para o erro seguinte culpar o campo que falta) e corpo
+ *  gigante é recusado em vez de crescer até faltar memória. */
+export async function readBody(req:IncomingMessage,maxBytes:number=LIMITS.bodyBytes):Promise<Record<string,unknown>>{
   const chunks:Buffer[]=[];
-  for await (const c of req)chunks.push(c as Buffer);
+  let total=0;
+  for await (const c of req){
+    const chunk=c as Buffer;
+    total+=chunk.length;
+    if(total>maxBytes)
+      throw new DaemonError('USAGE',413,`Corpo do pedido passou de ${maxBytes} bytes; recusado.`);
+    chunks.push(chunk);
+  }
   const text=Buffer.concat(chunks).toString('utf8');
   if(!text.trim())return {};
-  try{return JSON.parse(text) as Record<string,unknown>;}catch{return {};}
+  let parsed:unknown;
+  try{parsed=JSON.parse(text);}
+  catch(e){throw usage(`Corpo do pedido não é JSON válido: ${e instanceof Error?e.message:String(e)}`);}
+  if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))
+    throw usage('Corpo do pedido precisa ser um objeto JSON.');
+  return parsed as Record<string,unknown>;
 }
 
 const reply=(res:ServerResponse,status:number,body:unknown)=>{
@@ -296,37 +355,80 @@ async function finishRecording(){
   return {dir,files,actions:actions.length,checkpoints:checkpoints.length,video};
 }
 
-async function shutdown(code=0){
-  let recording:unknown=null;
-  try{recording=await finishRecording();}catch(e){note(e);}
-  try{await browser?.close();}catch{/* já fechou */}
-  if(session?.vitePid){try{process.kill(session.vitePid);}catch{/* já saiu */}}
-  if(session)removeSession(session.id);
-  if(recording)process.stdout.write(JSON.stringify({recording})+'\n');
-  process.exit(code);
+/** Espera um filho conhecido sair, com prazo. true = saiu (ou já tinha saído). */
+function waitExit(child:ChildProcess|undefined,ms:number):Promise<boolean>{
+  if(!child||child.exitCode!==null||child.signalCode!==null)return Promise.resolve(true);
+  return new Promise(done=>{
+    const timer=setTimeout(()=>done(false),ms);
+    child.once('exit',()=>{clearTimeout(timer);done(true);});
+  });
+}
+
+let shuttingDown:Promise<void>|undefined;
+/** Fechamento idempotente (sinal + /stop + temporizador de falha podem chamar junto:
+ *  só o primeiro roda) e com prazo por etapa, para navegador travado não prender o
+ *  processo para sempre. O Vite é filho conhecido: encerra, espera e escala para
+ *  SIGKILL se não sair. O arquivo de sessão só some no fim, depois dos filhos. */
+function shutdown(code=0):Promise<void>{
+  if(shuttingDown)return shuttingDown;
+  shuttingDown=(async()=>{
+    let recording:unknown=null;
+    try{recording=await withTimeout(finishRecording(),30000,'fechar a gravação');}catch(e){note(e);}
+    try{await withTimeout(browser?.close()??Promise.resolve(),10000,'fechar o navegador');}
+    catch(e){note(e);}
+    if(vite&&vite.exitCode===null&&vite.signalCode===null){
+      try{vite.kill();}catch{/* já saiu */}
+      if(!await waitExit(vite,3000)){
+        try{vite.kill('SIGKILL');}catch{/* já saiu */}
+        await waitExit(vite,2000);
+      }
+    }else if(!vite&&session?.vitePid){
+      /* Sem o handle do filho (não deveria acontecer: quem sobe o Vite é este
+         processo), o pid gravado é o que este processo mesmo escreveu ao subir. */
+      try{process.kill(session.vitePid);}catch{/* já saiu */}
+    }
+    try{controlServer?.close();}catch{/* já fechou */}
+    if(session)removeSession(session.id);
+    if(recording)process.stdout.write(JSON.stringify({recording})+'\n');
+    process.exit(code);
+  })();
+  return shuttingDown;
 }
 
 function serve(){
   const server=createServer(async (req,res)=>{
     if(req.headers['x-freedom-token']!==session.token)
-      return reply(res,403,{ok:false,error:{code:'BAD_TOKEN',message:'Token da sessão inválido.'}});
+      return reply(res,403,{ok:false,error:{code:'BAD_TOKEN',message:'Token recusado: o arquivo de sessão não combina com este daemon (sessão antiga, arquivo copiado ou porta tomada por outro programa).'}});
+    lastContactMs=Date.now();
     const url=new URL(req.url??'/','http://127.0.0.1');
     const route=`${req.method} ${url.pathname}`;
     try{
+      /* Vida barata, sem tocar na página: daemon ocupado continua respondendo, e a
+         resposta traz os pids que o próprio daemon declara (identidade para o CLI
+         só encerrar pid confirmado, nunca pid reciclado lido do arquivo). */
+      if(route==='GET /ping'){
+        return reply(res,200,{ok:true,pong:true,id:session.id,pid:process.pid,
+          vitePid:vite?.pid??session.vitePid,ready:state.ready,fatal:state.fatal});
+      }
       if(route==='GET /status'){
-        const info=state.ready&&page?await page.evaluate(INSPECT).catch(()=>undefined):undefined;
+        /* A parte da página tem prazo curto: página travada não faz o daemon parecer
+           morto; o status diz que a página não respondeu e o resto continua válido. */
+        const info=state.ready&&page
+          ?await withTimeout(page.evaluate(INSPECT),1500,'ler a página no status').catch(()=>undefined)
+          :undefined;
         return reply(res,200,{ok:true,
           session:{id:session.id,project:session.projectRel,url:session.url,mode:session.mode,
             software:session.software,viewport:session.viewport,startedAt:session.startedAt,engineVersion:session.engineVersion},
-          state:{ready:state.ready,fatal:state.fatal,titleScreen:info?.titleScreen,title:info?.title,url:info?.url},
+          state:{ready:state.ready,fatal:state.fatal,pageResponsive:info!==undefined,
+            titleScreen:info?.titleScreen,title:info?.title,url:info?.url},
           errors:{count:errors.length,last:errors.slice(-5)}});
       }
       if(route==='GET /inspect'){
+        const params=validateInspectParams(url.searchParams);
+        if(!params.ok)throw usage(params.error);
         if(!page)return reply(res,503,{ok:false,error:{code:'NOT_READY',message:'A página ainda não abriu.'}});
-        const info=await page.evaluate(INSPECT);
-        const only=url.searchParams.get('sections')?.split(',').map(s=>s.trim()).filter(Boolean);
-        const limit=Math.max(0,Number(url.searchParams.get('limit')??0)||0);
-        const see=await inspection(only,limit);
+        const info=await withTimeout(page.evaluate(INSPECT),20000,'inspecionar a página');
+        const see=await withTimeout(inspection(params.value.sections,params.value.limit),20000,'ler as seções da inspeção');
         return reply(res,200,{ok:true,
           session:{id:session.id,project:session.projectRel,mode:session.mode,software:session.software,viewport:session.viewport},
           page:info,inspection:see,
@@ -334,19 +436,21 @@ function serve(){
       }
       if(route==='POST /act'){
         if(!page)return reply(res,503,{ok:false,error:{code:'NOT_READY',message:'A página ainda não abriu.'}});
-        const body=await readBody(req);
-        const type=String(body.type??'');
+        const rawBody=await readBody(req);
+        /* Mesmas faixas da CLI: fora da faixa é USAGE, nunca grampeado em silêncio. */
+        const checked=validateActBody(rawBody);
+        if(!checked.ok)throw usage(checked.error);
+        const body=checked.value;
+        const type=String(body.type);
         const num=(v:unknown)=>Number(v);
         if(type==='key'){
-          const key=String(body.key??'');
-          if(!key)return reply(res,400,{ok:false,error:{code:'USAGE',message:'Diga a tecla (--key ArrowRight).'}});
+          const key=String(body.key);
           if(body.hold==='down'||body.hold==='up'){
             if(body.hold==='down')await page.keyboard.down(key);else await page.keyboard.up(key);
             recordAction({type:'key',key,hold:body.hold});
             return reply(res,200,{ok:true,action:'key',key,hold:body.hold});
           }
-          const times=Math.max(1,Math.min(200,num(body.times??1)||1));
-          const hold=Math.max(0,Math.min(10000,num(body.hold??0)||0));
+          const times=num(body.times),hold=num(body.hold);
           for(let i=0;i<times;i++){
             if(hold>0){await page.keyboard.down(key);await sleep(hold);await page.keyboard.up(key);}
             else await page.keyboard.press(key);
@@ -389,12 +493,12 @@ function serve(){
                 message:`"${text}" combina com ${picked.ambiguous.length} botões na tela (${picked.ambiguous.join(' · ')}). Use o nome inteiro ou clique por posição (agent click --at x,y).`}});
             const loc=picked.loc;
             if(!loc)return reply(res,404,{ok:false,error:{code:'NOT_FOUND',message:`Nenhum botão ou texto "${text}" na tela.`}});
-            try{await loc.click({timeout:5000});}
+            try{await loc.click({timeout:5000,button:body.button as MouseButton});}
             catch{
               /* Botão animando (título, cascata): o clique normal espera ele parar e desiste.
                  Com --force o Playwright clica no lugar do botão sem esperar a animação acabar. */
               let clicked=false;
-              try{await loc.click({timeout:5000,force:true});clicked=true;}
+              try{await loc.click({timeout:5000,force:true,button:body.button as MouseButton});clicked=true;}
               catch{/* último recurso abaixo: centro de um elemento visível com esse texto */}
               if(!clicked){
                 /* O clique pode ter funcionado e o botão ter saído da tela no mesmo instante
@@ -422,78 +526,77 @@ function serve(){
               }
               if(!clicked)return reply(res,409,{ok:false,error:{code:'NOT_FOUND',message:`Achei "${text}" mas não deu para clicar.`}});
             }
-            recordAction({type:'click',text});
-            return reply(res,200,{ok:true,action:'click',text});
+            recordAction({type:'click',text,button:body.button});
+            return reply(res,200,{ok:true,action:'click',text,button:body.button});
           }
           let x=num(body.x),y=num(body.y);
           if(body.world&&typeof body.world==='object'){
             const wpt=body.world as {x:number;y:number};
-            const pt=await screenOf(num(wpt.x),num(wpt.y));x=pt.x;y=pt.y;
+            const pt=await withTimeout(screenOf(num(wpt.x),num(wpt.y)),10000,'converter o ponto do mundo');
+            x=pt.x;y=pt.y;
+            if(!Number.isFinite(x)||!Number.isFinite(y))
+              throw usage('A página converteu o ponto do mundo para coordenada inválida.');
           }
-          if(!Number.isFinite(x)||!Number.isFinite(y))
-            return reply(res,400,{ok:false,error:{code:'USAGE',message:'Diga onde clicar: x,y em pixels ou world {x,y}.'}});
-          const button=(['left','right','middle'] as const).find(b=>b===body.button)??'left';
+          const button=body.button as MouseButton;
           await page.mouse.click(x,y,{button});
           recordAction({type:'click',x:Math.round(x),y:Math.round(y),button});
           return reply(res,200,{ok:true,action:'click',x:Math.round(x),y:Math.round(y),button});
         }
         if(type==='drag'){
-          const from=body.from as {x:number;y:number}|undefined,to=body.to as {x:number;y:number}|undefined;
-          if(!from||!to)return reply(res,400,{ok:false,error:{code:'USAGE',message:'Diga de onde para onde: --from x,y --to x,y.'}});
-          const steps=Math.max(1,Math.min(60,num(body.steps??10)||10));
-          const hold=Math.max(0,Math.min(5000,num(body.hold??80)||80));
-          await page.mouse.move(num(from.x),num(from.y));
+          const from=body.from as {x:number;y:number},to=body.to as {x:number;y:number};
+          const steps=num(body.steps),hold=num(body.hold);/* zero explícito é zero */
+          await page.mouse.move(from.x,from.y);
           await page.mouse.down();
           await sleep(hold);
-          await page.mouse.move(num(to.x),num(to.y),{steps});
+          await page.mouse.move(to.x,to.y,{steps});
           await sleep(hold);
           await page.mouse.up();
-          recordAction({type:'drag',from:{x:num(from.x),y:num(from.y)},to:{x:num(to.x),y:num(to.y)},steps,hold});
+          recordAction({type:'drag',from,to,steps,hold});
           return reply(res,200,{ok:true,action:'drag',from,to,steps,hold});
         }
         if(type==='wheel'){
           const dy=num(body.dy);
-          if(!Number.isFinite(dy))return reply(res,400,{ok:false,error:{code:'USAGE',message:'Diga quanto rolar: --dy -240 (negativo para perto).'}});
-          if(Number.isFinite(num(body.x))&&Number.isFinite(num(body.y)))await page.mouse.move(num(body.x),num(body.y));
+          if(body.x!==undefined)await page.mouse.move(num(body.x),num(body.y));
           await page.mouse.wheel(0,dy);
-          recordAction({type:'wheel',dy,...(Number.isFinite(num(body.x))?{x:num(body.x),y:num(body.y)}:{})});
+          recordAction({type:'wheel',dy,...(body.x!==undefined?{x:num(body.x),y:num(body.y)}:{})});
           return reply(res,200,{ok:true,action:'wheel',dy});
         }
         if(type==='tap'){
           const x=num(body.x),y=num(body.y);
-          if(!Number.isFinite(x)||!Number.isFinite(y))
-            return reply(res,400,{ok:false,error:{code:'USAGE',message:'Diga onde tocar: x,y.'}});
           if(session.touch===true){await page.touchscreen.tap(x,y);recordAction({type:'tap',x,y});return reply(res,200,{ok:true,action:'tap',x,y,touch:true});}
           await page.mouse.click(x,y,{button:'left'});
           recordAction({type:'tap',x,y});
           return reply(res,200,{ok:true,action:'tap',x,y,touch:false,note:'sessão sem toque: feito com clique'});
         }
-        return reply(res,400,{ok:false,error:{code:'USAGE',message:`Ação desconhecida: ${type}`}});
+        throw usage(`Ação desconhecida: ${type}`);
       }
       if(route==='POST /perf'){
+        const checked=validatePerfBody(await readBody(req));
+        if(!checked.ok)throw usage(checked.error);
         if(!page)return reply(res,503,{ok:false,error:{code:'NOT_READY',message:'A página ainda não abriu.'}});
-        const body=await readBody(req);
-        const seconds=Math.min(30,Math.max(0.5,Number(body.seconds??3)||3));
-        const sample=await perfSample(seconds);
+        const seconds=checked.value.seconds;
+        const sample=await withTimeout(perfSample(seconds),seconds*1000+15000,'medir o desempenho');
         return reply(res,200,{ok:true,bootMs:bootMs??null,software:session.software,mode:session.mode,
           viewport:session.viewport,...sample});
       }
       if(route==='GET /runlog'){
-        const jsonl=page?await page.evaluate(()=>{
+        const jsonl=page?await withTimeout(page.evaluate(()=>{
           const f=(window as unknown as {freedomRunLogJSONL?:()=>string}).freedomRunLogJSONL;
           return typeof f==='function'?String(f()):'';
-        }).catch(()=>''):'';
+        }),10000,'ler o log da partida').catch(()=>''):'';
         return reply(res,200,{ok:true,jsonl});
       }
       if(route==='POST /step'){
+        const checked=validateStepBody(await readBody(req));
+        if(!checked.ok)throw usage(checked.error);
         if(!page)return reply(res,503,{ok:false,error:{code:'NOT_READY',message:'A página ainda não abriu.'}});
-        const body=await readBody(req);
-        const ticks=Math.max(1,Math.min(5000,Math.floor(Number(body.ticks??1)||1)));
-        const out=await page.evaluate(async(n:number)=>{
+        const ticks=checked.value.ticks;
+        /* Prazo derivado dos turnos pedidos, alinhado ao prazo do cliente na CLI. */
+        const out=await withTimeout(page.evaluate(async(n:number)=>{
           const t=(window as unknown as {freedomTest?:{step(n:number):Promise<{ticks:number;hash:string|null}>}}).freedomTest;
           if(!t||typeof t.step!=='function')return {error:'NO_TEST_MODE'};
           return await t.step(n);
-        },ticks);
+        },ticks),25000+ticks*60,'avançar os turnos');
         if('error' in out)
           return reply(res,409,{ok:false,error:{code:'NO_TEST_MODE',message:'A sessão não está em modo de teste: use agent start --deterministic (o jogo só anda em passos).'}});
         recordAction({type:'step',ticks:out.ticks});
@@ -501,10 +604,9 @@ function serve(){
         return reply(res,200,{ok:true,action:'step',ticks:out.ticks,hash:out.hash,checkpoint:checkpoints.length});
       }
       if(route==='POST /wait'){
-        const body=await readBody(req);
-        const cond=String(body.for??'');
-        if(!cond)return reply(res,400,{ok:false,error:{code:'USAGE',message:'Diga o que esperar: ready|title|playing|dialog|no-dialog|text:<trecho>|sel:<css>|log>=N'}});
-        const timeoutMs=Math.min(120000,Math.max(50,Number(body.timeoutMs??15000)||15000));
+        const checked=validateWaitBody(await readBody(req));
+        if(!checked.ok)throw usage(checked.error);
+        const cond=checked.value.for,timeoutMs=checked.value.timeoutMs;
         const started=Date.now();
         let met=false;
         while(Date.now()-started<timeoutMs){
@@ -519,8 +621,9 @@ function serve(){
       if(route==='POST /screenshot'){
         const body=await readBody(req);
         const out=typeof body.out==='string'?body.out:'';
-        if(!out||!page)return reply(res,400,{ok:false,error:{code:'USAGE',message:'Informe --out <arquivo.png>.'}});
-        await page.screenshot({path:out,fullPage:false});
+        if(!out)throw usage('Informe --out <arquivo.png>.');
+        if(!page)return reply(res,503,{ok:false,error:{code:'NOT_READY',message:'A página ainda não abriu.'}});
+        await withTimeout(page.screenshot({path:out,fullPage:false}),30000,'tirar a foto');
         return reply(res,200,{ok:true,path:out,bytes:statSync(out).size,at:new Date().toISOString()});
       }
       if(route==='POST /stop'){
@@ -530,8 +633,19 @@ function serve(){
       }
       return reply(res,404,{ok:false,error:{code:'UNKNOWN_ROUTE',message:`Rota desconhecida: ${route}`}});
     }catch(e){
+      if(e instanceof DaemonError)
+        return reply(res,e.status,{ok:false,error:{code:e.code,message:e.message}});
       return reply(res,500,{ok:false,error:{code:'INTERNAL',message:e instanceof Error?e.message:String(e)}});
     }
+  });
+  controlServer=server;
+  /* Perder a corrida pela porta de controle é fatal legível, não processo mudo:
+     escreve o motivo no log e sai, para a CLI falhar rápido em vez de esperar. */
+  server.once('error',e=>{
+    const code=(e as NodeJS.ErrnoException).code;
+    process.stderr.write(`Daemon não conseguiu escutar na porta de controle ${session.controlPort}`+
+      `${code==='EADDRINUSE'?' (porta já ocupada por outro programa)':''}: ${e.message}\n`);
+    void shutdown(1);
   });
   server.listen(session.controlPort,'127.0.0.1');
 }
@@ -540,11 +654,23 @@ async function main(){
   const arg=process.argv.indexOf('--session');
   const file=arg>=0?process.argv[arg+1]:'';
   if(!file)throw Error('Uso: daemon.ts --session <arquivo.json>');
-  const raw=JSON.parse(readFileSync(file,'utf8')) as Session;
-  if(raw?.version!==1)throw Error('Arquivo de sessão inválido');
-  session=raw;
+  const raw:unknown=JSON.parse(readFileSync(file,'utf8'));
+  const check=validateSession(raw);
+  if(!('session' in check))throw Error(`Arquivo de sessão inválido: ${check.reason}`);
+  session=check.session;
   process.on('SIGINT',()=>void shutdown(0));
   process.on('SIGTERM',()=>void shutdown(0));
+  /* Prazo máximo sem contato autenticado (12 h): sessão esquecida ou CLI que morreu
+     no meio do start não deixa daemon, Vite e Chromium órfãos para sempre. Contato
+     de verdade (status, inspect, ação) renova o prazo. */
+  const idleLimitMs=12*60*60*1000;
+  const idleTimer=setInterval(()=>{
+    if(Date.now()-lastContactMs>idleLimitMs){
+      note('Sessão fechada por prazo máximo sem contato (12 h).');
+      void shutdown(0);
+    }
+  },60000);
+  idleTimer.unref();
   serve();
   try{
     await startVite();
@@ -552,10 +678,13 @@ async function main(){
   }catch(e){
     state.fatal=e instanceof Error?e.message:String(e);
     note(state.fatal);
-    /* Fica de pé por um tempo para o CLI conseguir ler o motivo. */
+    /* Fica de pé por um tempo para o CLI conseguir ler o motivo; o fechamento
+       encerra o Vite filho e apaga a sessão só no fim. */
     setTimeout(()=>void shutdown(1),20000);
   }
 }
 
-void main().catch(e=>{note(e);void shutdown(1);});
+/* Só roda como processo da sessão; importar o módulo (testes) não sobe nada. */
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))
+  void main().catch(e=>{note(e);process.stderr.write(String(e)+'\n');void shutdown(1);});
 

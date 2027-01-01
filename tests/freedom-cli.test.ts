@@ -147,14 +147,15 @@ test('click pelo nome: nome exato primeiro e dois candidatos são ambiguidade, n
 
 test('arquivo de sessão: grava, lê, lista e some ao remover',()=>{
   const dir=isolated();
-  const s:Session={version:1,id:'s-teste',projectRel:'examples/demo/demo.freedom.json',projectAbs:'/x/demo.freedom.json',
-    projectHash:'abc',url:'http://127.0.0.1:1/play.html',vitePort:1,controlPort:2,token:'t',mode:'headless',software:true,
+  const s:Session={version:1,id:'s-teste-abc123',projectRel:'examples/demo/demo.freedom.json',projectAbs:'/x/demo.freedom.json',
+    projectHash:'0123456789abcdef',url:'http://127.0.0.1:51001/play.html',vitePort:51001,controlPort:51002,
+    token:'0123456789abcdef0123456789abcdef',mode:'headless',software:true,
     viewport:{width:1280,height:720},startedAt:'2026-12-31T12:00:00.000Z',daemonPid:0,vitePid:0,engineVersion:'0.8.0',chromium:'/x/chrome'};
   saveSession(s);
-  assert.ok(sessionPath('s-teste').startsWith(dir));
-  assert.deepEqual(readSession('s-teste'),s);
+  assert.ok(sessionPath('s-teste-abc123').startsWith(dir));
+  assert.deepEqual(readSession('s-teste-abc123'),s);
   assert.equal(listSessions().length,1);
-  removeSession('s-teste');
+  removeSession('s-teste-abc123');
   assert.equal(listSessions().length,0);
-  assert.equal(readSession('s-teste'),undefined);
+  assert.equal(readSession('s-teste-abc123'),undefined);
 });

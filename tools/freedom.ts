@@ -8,20 +8,21 @@
  *  do zero, que morre no `agent stop`.
  */
 import {spawn,spawnSync} from 'node:child_process';
-import {copyFileSync,existsSync,mkdirSync,openSync,readFileSync,statSync,writeFileSync} from 'node:fs';
+import {closeSync,copyFileSync,existsSync,mkdirSync,openSync,readFileSync,writeFileSync} from 'node:fs';
 import {dirname,join,relative,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {ROOT,runDoctor} from './agent/doctor.ts';
 import {findChromium} from './agent/browser.ts';
-import {newSessionId,newToken,projectHash,freePort,listSessions,readSession,saveSession,sessionPath,sessionLogPath,removeSession,sleep,agentHome,type Session} from './agent/session.ts';
-import {call,alive} from './agent/client.ts';
+import {newSessionId,newToken,projectHash,freePort,isSessionId,listInvalidSessions,listSessions,readSession,readSessionDetailed,saveSession,sessionPath,sessionLogPath,removeSession,sleep,updateSession,agentHome,type Session} from './agent/session.ts';
+import {call,probe,viteResponds,CallError} from './agent/client.ts';
+import {LIMITS,intInRange,numInRange,parseButton,parseSections,parseViewport,parseWaitCondition,type Checked} from './agent/limits.ts';
 import {decodePng,encodePng,comparePng} from './agent/png.ts';
 import {validateWorkspace,inspectWorkspace} from '../packages/core/authoring.ts';
 
 export const CLI_VERSION=1;
 const HERE=dirname(fileURLToPath(import.meta.url));
 
-export const EXIT={OK:0,INTERNAL:1,USAGE:2,PROJECT_NOT_FOUND:3,INVALID_PROJECT:3,NO_CHROMIUM:4,NO_SESSION:5,START_FAILED:6,NOT_YET:7,AMBIGUOUS:8,NOT_READY:9,TIMEOUT:10,NOT_FOUND:11,NO_TEST_MODE:12,REPLAY_DIFF:13,VISUAL_DIFF:14} as const;
+export const EXIT={OK:0,INTERNAL:1,USAGE:2,PROJECT_NOT_FOUND:3,INVALID_PROJECT:3,NO_CHROMIUM:4,NO_SESSION:5,START_FAILED:6,NOT_YET:7,AMBIGUOUS:8,NOT_READY:9,TIMEOUT:10,NOT_FOUND:11,NO_TEST_MODE:12,REPLAY_DIFF:13,VISUAL_DIFF:14,BAD_TOKEN:15} as const;
 export type CodeName=keyof typeof EXIT;
 export class CliError extends Error{
   readonly code:CodeName;
@@ -59,7 +60,9 @@ Contexto cirúrgico para IA (offline, saída limitada)
 Sessão de jogo (Chromium isolado, sem tocar nos saves do jogador)
   agent start --project <arquivo> [--visible] [--software] [--touch] [--viewport 1280x720] [--chromium <caminho>]
       Sobe o servidor do jogo e abre play.html com o projeto; devolve o id da sessão.
-  agent status [--id <id>]       Sessões abertas e em que pé estão (limpa as que morreram).
+  agent status [--id <id>]       Sessões abertas e em que pé estão. Só limpa sessão com morte
+      confirmada (conexão recusada); sessão lenta ou sem resposta continua listada, sem matar
+      processo nenhum. Arquivo de sessão inválido aparece como inválido, também sem matar pid.
   agent inspect [--section view,world,ui,residents,inventory,tasks,relationships,visitors,construction,economy,progression,crops,animals,climate,routines,runLog] [--limit N] [--id <id>]
       O que a página mostra agora: título, tela de título, jogo carregado, canvas, contadores
       (freedomPerf), log de sessão, erros, e as seções somente leitura registradas pela página
@@ -112,40 +115,79 @@ Opções gerais
   --help        esta ajuda (ou a do comando: freedom agent --help)
 Códigos de saída: 0 ok, 2 uso errado, 3 projeto, 4 sem Chromium, 5 sem sessão,
   6 a sessão não abriu, 7 ainda não existe (fase seguinte), 8 mais de uma sessão aberta,
-  10 tempo esgotado na espera, 11 botão/texto não achado na tela, 12 sessão fora do modo
-  de teste, 13 o replay divergiu do gravado, 14 a imagem passou da tolerância visual.
+  10 tempo esgotado (espera ou chamada sem resposta no prazo), 11 botão/texto não achado
+  na tela, 12 sessão fora do modo de teste, 13 o replay divergiu do gravado, 14 a imagem
+  passou da tolerância visual, 15 o arquivo de sessão não combina com o daemon (token).
 `;
 
 const FLAG_KEYS=['project','progression','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','steps','seed','record','name','dir','tolerance','threshold','seconds','tokens','chars','category','milestone','trait','requires','set','where','files','expect-hash'];
 const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch','deterministic','down','up','update','full','dry-run','apply'];
 
 export type Parsed={words:string[];flags:Set<string>;values:Map<string,string>};
+/* Só estas acumulam de propósito ao repetir; as demais recusam repetição em vez de
+   concatenar em silêncio (--id a --id b virando "a\nb" e falhando longe da causa). */
+const MULTI_KEYS=new Set(['set','where']);
+const BOOL_ALIASES:Record<string,string>={headful:'visible'};
+/** Parser endurecido:
+ *  - valor com `=` corta só no primeiro: --set=price=700 guarda "price=700";
+ *  - booleana com valor é erro de uso: --json=false não liga o JSON em silêncio;
+ *  - opção não engole a flag seguinte: --project --json acusa --project sem valor
+ *    (valor que começa com -- vai na forma --opcao=valor; número negativo, -5, é
+ *    consumido e cai na validação de limite);
+ *  - `--` encerra as opções: o resto é palavra, mesmo começando com traço;
+ *  - token de um traço com letra (-x) é erro de uso, não palavra silenciosa
+ *    (-h continua ajuda e número negativo continua palavra, ex.: wheel -240). */
 export function parseArgs(args:string[]):Parsed{
   const flags=new Set<string>(),values=new Map<string,string>(),words:string[]=[];
+  let onlyWords=false;
   for(let i=0;i<args.length;i++){
     const a=args[i];
-    if(a==='--json')flags.add('json');
-    else if(a==='--help'||a==='-h')flags.add('help');
-    else if(a==='--visible'||a==='--headful')flags.add('visible');
-    else if(a==='--headless')flags.add('headless');
-    else if(a==='--software')flags.add('software');
-    else if(a==='--no-browser')flags.add('no-browser');
-    else if(a==='--touch')flags.add('touch');
-    else if(a==='--deterministic')flags.add('deterministic');
-    else if(a==='--down')flags.add('down');
-    else if(a==='--up')flags.add('up');
-    else if(a==='--update')flags.add('update');
-    else if(a.startsWith('--')){
-      const [key,many]=a.slice(2).split('=',2);
-      if(BOOL_KEYS.includes(key))flags.add(key);
-      else if(FLAG_KEYS.includes(key)){
-        const value=many??args[++i];
-        if(value===undefined||value==='')throw new CliError('USAGE',`A opção --${key} pede um valor.`);
-        values.set(key,values.has(key)?values.get(key)+'\n'+value:value);
-      }else throw new CliError('USAGE',`Opção desconhecida: ${a} (veja freedom --help)`);
-    }else words.push(a);
+    if(onlyWords){words.push(a);continue;}
+    if(a==='--'){onlyWords=true;continue;}
+    if(a==='-h'){flags.add('help');continue;}
+    if(/^-[A-Za-z]/.test(a))
+      throw new CliError('USAGE',`Opção desconhecida: ${a} (opções começam com --; veja freedom --help)`);
+    if(!a.startsWith('--')){words.push(a);continue;}
+    const eq=a.indexOf('=',2);
+    const rawKey=eq===-1?a.slice(2):a.slice(2,eq);
+    const inline=eq===-1?undefined:a.slice(eq+1);
+    const key=BOOL_ALIASES[rawKey]??rawKey;
+    if(BOOL_KEYS.includes(key)){
+      if(inline!==undefined)
+        throw new CliError('USAGE',`--${rawKey} é uma flag sem valor; não use --${rawKey}=${inline}. Para ligar, use só --${rawKey}; para não ligar, omita.`);
+      flags.add(key);
+      continue;
+    }
+    if(!FLAG_KEYS.includes(key))
+      throw new CliError('USAGE',`Opção desconhecida: --${rawKey} (veja freedom --help)`);
+    let value=inline;
+    if(value===undefined){
+      const next=args[i+1];
+      if(next===undefined||next.startsWith('--'))
+        throw new CliError('USAGE',`A opção --${key} pede um valor${next?` (o próximo item, ${next}, é outra opção)`:''}. Use --${key} <valor> ou --${key}=<valor>.`);
+      value=args[++i];
+    }
+    if(value==='')
+      throw new CliError('USAGE',`A opção --${key} pede um valor não vazio.`);
+    if(values.has(key)&&!MULTI_KEYS.has(key))
+      throw new CliError('USAGE',`A opção --${key} foi repetida (${JSON.stringify(values.get(key))} e ${JSON.stringify(value)}); diga uma vez só.`);
+    values.set(key,values.has(key)?values.get(key)+'\n'+value:value);
   }
   return {words,flags,values};
+}
+
+/** Desembrulha uma checagem de limite: fora da faixa vira USAGE com o motivo. */
+function must<T>(checked:Checked<T>):T{
+  if(!checked.ok)throw new CliError('USAGE',checked.error);
+  return checked.value;
+}
+function intOpt(p:Parsed,key:string,min:number,max:number,fallback:number):number{
+  const raw=p.values.get(key);
+  return raw===undefined?fallback:must(intInRange(raw,`--${key}`,min,max));
+}
+function numOpt(p:Parsed,key:string,min:number,max:number,fallback:number):number{
+  const raw=p.values.get(key);
+  return raw===undefined?fallback:must(numInRange(raw,`--${key}`,min,max));
 }
 
 const mark=(ok:boolean)=>ok?'ok  ':'FALHA';
@@ -174,12 +216,20 @@ function readProject(abs:string){
 
 async function resolveSession(id?:string):Promise<Session>{
   if(id){
-    const s=readSession(id);
-    if(!s)throw new CliError('NO_SESSION',`Sessão não encontrada: ${id}`);
-    return s;
+    if(!isSessionId(id))
+      throw new CliError('USAGE',`Id de sessão inválido: ${JSON.stringify(id)} (formato esperado: s-<base36>-<6 hex>, como o agent start devolve).`);
+    const r=readSessionDetailed(id);
+    if(r.kind==='ok')return r.session;
+    if(r.kind==='invalid')
+      throw new CliError('NO_SESSION',`O arquivo da sessão ${id} existe mas é inválido (${r.reason}) e não foi usado: nenhum pid dele é confiável. Arquivo: ${r.path}. Veja: freedom agent status`);
+    throw new CliError('NO_SESSION',`Sessão não encontrada: ${id}`);
   }
   const all=listSessions();
-  if(!all.length)throw new CliError('NO_SESSION','Nenhuma sessão aberta. Use: freedom agent start --project <arquivo>');
+  if(!all.length){
+    const invalid=listInvalidSessions();
+    throw new CliError('NO_SESSION','Nenhuma sessão aberta. Use: freedom agent start --project <arquivo>'
+      +(invalid.length?` (há ${invalid.length} arquivo(s) de sessão inválido(s) em ${invalid[0].path} — veja freedom agent status)`:''));
+  }
   if(all.length>1)throw new CliError('AMBIGUOUS',`Mais de uma sessão aberta (${all.map(s=>s.id).join(', ')}). Diga qual com --id.`);
   return all[0];
 }
@@ -187,7 +237,17 @@ async function resolveSession(id?:string):Promise<Session>{
 async function callSession<T>(s:Session,method:'GET'|'POST',path:string,body?:unknown,timeoutMs?:number):Promise<T>{
   let r;
   try{r=await call<T&{ok?:boolean;error?:{code?:string;message?:string}}>(s,method,path,body,timeoutMs);}
-  catch{throw new CliError('NO_SESSION',`A sessão ${s.id} não respondeu (já foi fechada?). Veja: freedom agent status`);}
+  catch(e){
+    /* Causas distintas, códigos distintos: timeout não é sessão morta, conexão
+       recusada é daemon ausente, prazo inválido é erro interno de quem chamou. */
+    if(e instanceof CallError&&e.kind==='timeout')
+      throw new CliError('TIMEOUT',`${e.message} A sessão não foi limpa nem morta; veja: freedom agent status --id ${s.id}`);
+    if(e instanceof CallError&&e.kind==='refused')
+      throw new CliError('NO_SESSION',`${e.message} Veja: freedom agent status`);
+    if(e instanceof CallError)
+      throw new CliError('INTERNAL',e.message);
+    throw new CliError('INTERNAL',e instanceof Error?e.message:String(e));
+  }
   if(!r.ok||r.data?.ok===false){
     const code=r.data?.error?.code;
     const known=code&&code in EXIT?code as CodeName:'INTERNAL';
@@ -201,17 +261,82 @@ function logTail(id:string){
   catch{return '';}
 }
 
-function cleanup(session:Session){
-  for(const pid of [session.daemonPid,session.vitePid]){
-    if(!pid)continue;
-    try{process.kill(pid);}catch{/* já saiu */}
+type StopOutcome={id:string;stopped:boolean;leftovers:string[]};
+
+/** Fecha uma sessão sem nunca matar pid não confirmado:
+ *  - daemon vivo (respondeu ao /ping com o token): pede /stop e espera; se não sair,
+ *    só encerra o pid que o próprio daemon declarou no /ping (e o vitePid que ele
+ *    declarou, se a porta do Vite continuar respondendo depois);
+ *  - daemon morto (conexão recusada): não mata pid nenhum do arquivo — o número pode
+ *    ter sido reciclado para outro programa. Se a porta do Vite ainda responde como
+ *    servidor do jogo, isso é dito como sobra não confirmada e o arquivo fica, para
+ *    ninguém perder o rastro nem matar o processo errado;
+ *  - sem resposta (timeout) ou token recusado: nada é morto nem apagado. */
+async function stopSession(s:Session,waitMs?:number):Promise<StopOutcome>{
+  const leftovers:string[]=[];
+  const first=await probe(s);
+  if(first.kind==='unknown'){
+    leftovers.push(`o daemon não respondeu ao /ping (${first.message}); nada foi morto nem apagado`);
+    return {id:s.id,stopped:false,leftovers};
   }
-  removeSession(session.id);
+  if(first.kind==='bad-token'){
+    leftovers.push(`algo escuta na porta de controle ${s.controlPort} mas recusou o token (${first.message}); nada foi morto nem apagado`);
+    return {id:s.id,stopped:false,leftovers};
+  }
+  if(first.kind==='dead'){
+    if(await viteResponds(s)){
+      leftovers.push(`o daemon está morto (conexão recusada), mas a porta do Vite ${s.vitePort} ainda responde como servidor do jogo; `+
+        `o pid gravado (${s.vitePid||'nenhum'}) não foi morto porque não há como confirmar que é esse processo (pode ter sido reciclado). `+
+        `Confira o processo dono da porta ${s.vitePort} e feche à mão se for o Vite desta sessão; o arquivo da sessão ficou para não perder o rastro`);
+      return {id:s.id,stopped:false,leftovers};
+    }
+    removeSession(s.id);
+    return {id:s.id,stopped:true,leftovers};
+  }
+  /* Daemon vivo e identidade conferida pelo token. */
+  const confirmedDaemonPid=first.ping.pid,confirmedVitePid=first.ping.vitePid;
+  try{await call(s,'POST','/stop',undefined,5000);}catch{/* pode já estar fechando */}
+  const deadline=Date.now()+(waitMs??(s.recordDir?35000:6000));
+  let now=await probe(s);
+  while(now.kind==='alive'&&Date.now()<deadline){
+    await sleep(200);
+    now=await probe(s);
+  }
+  if(now.kind==='alive'){
+    /* Não saiu pelo /stop: encerra só o pid que o daemon declarou ser dele. */
+    if(confirmedDaemonPid&&confirmedDaemonPid>0){
+      try{process.kill(confirmedDaemonPid);}catch{/* já saiu */}
+      const killDeadline=Date.now()+3000;
+      while(now.kind==='alive'&&Date.now()<killDeadline){await sleep(200);now=await probe(s);}
+    }
+    if(now.kind==='alive')
+      leftovers.push(`o daemon confirmado (pid ${confirmedDaemonPid??'?'}) não saiu nem depois de encerrado; o arquivo da sessão ficou`);
+  }
+  if(now.kind!=='alive'){
+    if(await viteResponds(s)){
+      if(confirmedVitePid&&confirmedVitePid>0){
+        try{process.kill(confirmedVitePid);}catch{/* já saiu */}
+        await sleep(500);
+      }
+      if(await viteResponds(s))
+        leftovers.push(`a porta do Vite ${s.vitePort} continua respondendo depois do fechamento (pid confirmado pelo daemon: ${confirmedVitePid??'nenhum'}); confira se sobrou processo`);
+    }
+  }
+  const stopped=now.kind!=='alive';
+  if(stopped)removeSession(s.id);
+  return {id:s.id,stopped,leftovers};
 }
 
 async function startAgent(p:Parsed){
   const project=p.values.get('project');
   if(!project)throw new CliError('USAGE','Informe o projeto: freedom agent start --project <arquivo.freedom.json>');
+  /* Limites validados antes de qualquer efeito colateral (pasta, sessão, processo). */
+  const viewport=must(parseViewport(p.values.get('viewport')??'1280x720'));
+  const deterministic=p.flags.has('deterministic');
+  const seedRaw=p.values.get('seed');
+  const seed=seedRaw!==undefined
+    ?must(intInRange(seedRaw,'--seed',LIMITS.seed.min,LIMITS.seed.max))
+    :(deterministic?1:null);
   const abs=resolve(process.cwd(),project);
   const w=readProject(abs);
   const rel=relative(ROOT,abs).replaceAll('\\','/');
@@ -220,18 +345,12 @@ async function startAgent(p:Parsed){
   if(!chromium)throw new CliError('NO_CHROMIUM','Nenhum Chromium encontrado. Rode: freedom doctor');
   const mode=p.flags.has('visible')?'visible':'headless';
   const software=p.flags.has('software')||mode==='headless';
-  const size=/^(\d+)x(\d+)$/.exec(p.values.get('viewport')??'1280x720');
-  if(!size)throw new CliError('USAGE','--viewport no formato 1280x720.');
   const vitePort=await freePort();
   let controlPort=await freePort();
   while(controlPort===vitePort)controlPort=await freePort();
   const id=newSessionId();
   const engineVersion=(JSON.parse(readFileSync(join(ROOT,'package.json'),'utf8')) as {version?:string}).version??'?';
   /* Fase 3: semente do sorteio, modo de teste (o tempo só anda por step) e gravação. */
-  const deterministic=p.flags.has('deterministic');
-  const seedRaw=p.values.get('seed');
-  if(seedRaw!==undefined&&!Number.isFinite(Number(seedRaw)))throw new CliError('USAGE','--seed pede um número inteiro.');
-  const seed=seedRaw!==undefined?Math.floor(Number(seedRaw)):(deterministic?1:null);
   const recordArg=p.values.get('record');
   const recordDir=recordArg?resolve(process.cwd(),recordArg):undefined;
   if(recordDir){
@@ -247,7 +366,7 @@ async function startAgent(p:Parsed){
     url:pageUrl.toString(),
     vitePort,controlPort,token:newToken(),mode,software,touch:p.flags.has('touch'),
     seed,deterministic,recordDir,
-    viewport:{width:Number(size[1]),height:Number(size[2])},startedAt:new Date().toISOString(),
+    viewport,startedAt:new Date().toISOString(),
     daemonPid:0,vitePid:0,engineVersion,chromium:chromium.path,
   };
   saveSession(session);
@@ -255,12 +374,33 @@ async function startAgent(p:Parsed){
   const logFd=openSync(sessionLogPath(id),'a');
   const child=spawn(process.execPath,[join(HERE,'agent','daemon.ts'),'--session',sessionPath(id)],
     {cwd:ROOT,detached:true,stdio:['ignore',logFd,logFd],windowsHide:true});
+  closeSync(logFd);/* o filho já herdou o descritor; a CLI não segura o log aberto */
   child.unref();
+  /* Filho que não nasce ou sai cedo falha na hora com o log, não depois de 120 s. */
+  let childGone:string|undefined;
+  child.once('error',e=>{childGone=`o daemon não nasceu: ${e.message}`;});
+  child.once('exit',(code,signal)=>{childGone=`o daemon saiu antes de abrir (código ${code??'?'}, sinal ${signal??'nenhum'})`;});
   session.daemonPid=child.pid??0;
-  saveSession(session);
-  type Status={ok?:boolean;state?:{ready?:boolean;fatal?:string};errors?:{count:number}};
+  updateSession(id,{daemonPid:session.daemonPid});
+  /* Fecha o que subiu com identidade conferida: /stop pelo token; o filho é nosso
+     (handle conhecido), então encerrar o handle não é matar pid do arquivo. */
+  const abortStart=async()=>{
+    const current=readSession(id)??session;
+    const outcome=await stopSession(current,4000).catch(()=>undefined);
+    if(child.exitCode===null&&child.signalCode===null){
+      try{child.kill();}catch{/* já saiu */}
+    }
+    if(outcome?.stopped)removeSession(id);
+    return outcome;
+  };
+  type Status={ok?:boolean;state?:{ready?:boolean;fatal?:string};errors?:{count:number};error?:{code?:string;message?:string}};
   const deadline=Date.now()+120000;
   while(Date.now()<deadline){
+    if(childGone){
+      const tail=logTail(id);
+      await abortStart();
+      throw new CliError('START_FAILED',`A sessão não abriu: ${childGone}.${tail?' Log: '+tail:''}`);
+    }
     try{
       const r=await call<Status>(session,'GET','/status',undefined,2500);
       if(r.ok&&r.data?.ok&&r.data.state?.ready){
@@ -279,51 +419,97 @@ async function startAgent(p:Parsed){
         ].join('\n')};
       }
       if(r.ok&&r.data?.ok&&r.data.state?.fatal){
-        cleanup(session);
-        throw new CliError('START_FAILED',`A sessão não abriu: ${r.data.state.fatal}`);
+        const fatal=r.data.state.fatal;
+        await abortStart();
+        throw new CliError('START_FAILED',`A sessão não abriu: ${fatal}`);
+      }
+      if(r.status===403||r.data?.error?.code==='BAD_TOKEN'){
+        await abortStart();
+        throw new CliError('START_FAILED',`A sessão não abriu: a porta de controle ${controlPort} respondeu recusando o token (outro programa tomou a porta?). Tente de novo.`);
       }
     }catch(e){if(e instanceof CliError)throw e;/* daemon ainda subindo */}
     await sleep(300);
   }
   const tail=logTail(id);
-  cleanup(session);
-  throw new CliError('START_FAILED',`A sessão não abriu em 120 s.${tail?' Log: '+tail:''}`);
+  const outcome=await abortStart();
+  throw new CliError('START_FAILED',`A sessão não abriu em 120 s.${tail?' Log: '+tail:''}`
+    +(outcome&&!outcome.stopped?` Sobras: ${outcome.leftovers.join('; ')}`:''));
 }
 
-type Status={ok?:boolean;state?:{ready?:boolean;fatal?:string;titleScreen?:boolean;title?:string;url?:string};errors?:{count:number;last?:string[]}};
+type Status={ok?:boolean;state?:{ready?:boolean;fatal?:string;pageResponsive?:boolean;titleScreen?:boolean;title?:string;url?:string};errors?:{count:number;last?:string[]}};
 
+/** Estado de uma sessão sem efeito destrutivo indevido: a sonda é o /ping (não toca
+ *  na página). Só morte confirmada (conexão recusada, fora da janela de abertura e
+ *  sem Vite respondendo) limpa o arquivo — e mesmo assim sem matar pid do arquivo.
+ *  Timeout, token recusado e Vite órfão são relatados e o arquivo fica. */
 async function sessionInfo(s:Session){
   const base={id:s.id,project:s.projectRel,url:s.url,mode:s.mode,software:s.software,viewport:s.viewport,
     startedAt:s.startedAt,engineVersion:s.engineVersion};
-  try{
-    const r=await call<Status>(s,'GET','/status',undefined,2500);
-    if(r.ok&&r.data?.ok)return {session:base,running:true,state:r.data.state,errors:r.data.errors};
-  }catch{/* respondeu não: caiu */}
-  return {session:base,running:false};
+  const found=await probe(s);
+  if(found.kind==='alive'){
+    let state:Status['state'],errors:Status['errors'];
+    try{
+      const r=await call<Status>(s,'GET','/status',undefined,5000);
+      if(r.ok&&r.data?.ok){state=r.data.state;errors=r.data.errors;}
+    }catch{/* daemon vivo no /ping; o detalhe da página pode falhar sem mudar isso */}
+    return {session:base,running:true,health:'alive' as const,
+      state:state??{ready:found.ping.ready,fatal:found.ping.fatal},errors,note:undefined as string|undefined};
+  }
+  if(found.kind==='bad-token')
+    return {session:base,running:false,health:'bad-token' as const,state:undefined,errors:undefined,
+      note:`algo escuta na porta de controle ${s.controlPort} mas recusou o token; nada foi morto nem apagado`};
+  if(found.kind==='unknown')
+    return {session:base,running:false,health:'unreachable' as const,state:undefined,errors:undefined,
+      note:`sem resposta ao /ping (${found.message}); timeout não prova morte, nada foi morto nem apagado`};
+  /* Conexão recusada: daemon morto. Dentro da janela de abertura (120 s do start)
+     pode ser daemon ainda subindo; não limpa. */
+  const ageMs=Date.now()-Date.parse(s.startedAt);
+  if(ageMs<120000)
+    return {session:base,running:false,health:'starting' as const,state:undefined,errors:undefined,
+      note:'ainda dentro da janela de abertura; nada foi limpo'};
+  if(await viteResponds(s))
+    return {session:base,running:false,health:'orphan-vite' as const,state:undefined,errors:undefined,
+      note:`daemon morto, mas a porta do Vite ${s.vitePort} ainda responde como servidor do jogo; `+
+        `o pid gravado (${s.vitePid||'nenhum'}) não foi morto sem confirmação de identidade — confira o dono da porta e feche à mão se for desta sessão`};
+  removeSession(s.id);
+  return {session:base,running:false,health:'dead' as const,state:undefined,errors:undefined,
+    note:'daemon morto confirmado (conexão recusada) e Vite sem responder; arquivo da sessão removido, nenhum pid foi morto'};
 }
 
 async function statusAgent(p:Parsed){
   const only=p.values.get('id');
   const targets=only?[await resolveSession(only)]:listSessions();
   const sessions=[];
-  for(const s of targets){
-    const info=await sessionInfo(s);
-    if(!info.running)cleanup(s);
-    sessions.push(info);
-  }
-  const text=sessions.length
-    ?sessions.map(i=>`${i.running?'aberta ':'caída  '} ${i.session.id} — ${i.session.project} (${i.session.mode}, ${i.session.viewport.width}x${i.session.viewport.height})`
-        +(i.running?` · carregado: ${i.state?.ready?'sim':'não'} · tela de título: ${i.state?.titleScreen?'sim':'não'}`:'')).join('\n')
-    :'Nenhuma sessão aberta.';
-  return {exit:0,data:{ok:true,action:'agent.status',sessions},text};
+  for(const s of targets)sessions.push(await sessionInfo(s));
+  const invalidFiles=only?[]:listInvalidSessions();
+  const lines=sessions.map(i=>{
+    const label=i.health==='alive'?'aberta ':i.health==='dead'?'caída  ':i.health==='starting'?'abrindo':'atenção';
+    return `${label} ${i.session.id} — ${i.session.project} (${i.session.mode}, ${i.session.viewport.width}x${i.session.viewport.height})`
+      +(i.running?` · carregado: ${i.state?.ready?'sim':'não'} · tela de título: ${i.state?.titleScreen?'sim':'não'}`
+        +(i.state?.fatal?` · erro fatal: ${i.state.fatal}`:''):'')
+      +(i.note?`\n  ${i.note}`:'');
+  });
+  for(const f of invalidFiles)
+    lines.push(`inválida ${f.file} — ${f.reason}\n  arquivo: ${f.path} (nenhum pid dele foi morto; apague à mão se for resto de sessão morta)`);
+  const text=lines.length?lines.join('\n'):'Nenhuma sessão aberta.';
+  return {exit:0,data:{ok:true,action:'agent.status',sessions,invalidFiles},text};
 }
 
 async function inspectAgent(p:Parsed){
+  /* Limites antes de resolver sessão: --limit inválido não vira "sem corte". */
+  const sections=p.values.get('section')?must(parseSections(p.values.get('section'))):undefined;
+  const limit=p.values.get('limit')
+    ?intOpt(p,'limit',LIMITS.inspectLimit.min,LIMITS.inspectLimit.max,0):undefined;
   const s=await resolveSession(p.values.get('id'));
   const query=new URLSearchParams();
-  if(p.values.get('section'))query.set('sections',p.values.get('section')!);
-  if(p.values.get('limit'))query.set('limit',p.values.get('limit')!);
-  const data=await callSession<Record<string,unknown>>(s,'GET','/inspect'+(query.size?'?'+query.toString():''));
+  if(sections)query.set('sections',sections.join(','));
+  if(limit!==undefined)query.set('limit',String(limit));
+  const data=await callSession<Record<string,unknown>>(s,'GET','/inspect'+(query.size?'?'+query.toString():''),undefined,45000);
+  /* Seção pedida que não voltou é avisada pelo nome: nome errado não parece ausência
+     de dado (o conjunto válido é da página; jogo pode registrar seção própria). */
+  const returned=new Set(((data.inspection as {sections?:{id:string;data?:{error?:string}}[]}|null)?.sections??[])
+    .filter(x=>x.data?.error!=='seção não registrada').map(x=>x.id));
+  const missingSections=(sections??[]).filter(name=>!returned.has(name));
   const page=data.page as {title?:string;url?:string;ready?:boolean;titleScreen?:boolean;loading?:boolean;
     canvases?:{w:number;h:number}[];text?:string;perf?:Record<string,number>|null;
     runLog?:{summary?:{entries?:number}}|null};
@@ -339,8 +525,11 @@ async function inspectAgent(p:Parsed){
     page?.perf?`Contadores: ${Object.entries(page.perf).slice(0,8).map(([k,v])=>`${k}=${v}`).join(' ')}`:'Contadores: (não publicados nesta página)',
     `Log de sessão: ${page?.runLog?.summary?.entries??(page?.runLog?'sem resumo':'não publicado')} entrada(s)`,
     `Erros do navegador: ${Array.isArray(data.errors)?data.errors.length:0}`,
+    ...(missingSections.length
+      ?[`Seções pedidas que a página não publicou: ${missingSections.join(', ')} (nome errado ou seção ainda não registrada nesta tela)`]
+      :[]),
   ];
-  return {exit:0,data:{action:'agent.inspect',...data},text:lines.join('\n')};
+  return {exit:0,data:{action:'agent.inspect',...data,missingSections},text:lines.join('\n')};
 }
 
 async function screenshotAgent(p:Parsed){
@@ -349,7 +538,7 @@ async function screenshotAgent(p:Parsed){
   const abs=resolve(process.cwd(),out);
   mkdirSync(dirname(abs),{recursive:true});
   const s=await resolveSession(p.values.get('id'));
-  const data=await callSession<{path:string;bytes:number}>(s,'POST','/screenshot',{out:abs});
+  const data=await callSession<{path:string;bytes:number}>(s,'POST','/screenshot',{out:abs},45000);
   return {exit:0,data:{action:'agent.screenshot',ok:true,session:s.id,...data},
     text:`Foto salva: ${data.path} (${Math.round(data.bytes/1024)} KB)`};
 }
@@ -357,23 +546,24 @@ async function screenshotAgent(p:Parsed){
 async function stopAgent(p:Parsed){
   const only=p.values.get('id');
   const targets=only?[await resolveSession(only)]:listSessions();
-  const stopped:string[]=[];
-  for(const s of targets){
-    let up=false;
-    try{up=(await call(s,'POST','/stop',undefined,5000)).ok;}catch{/* já caiu */}
-    /* Com gravação o fechamento grava vídeo e trace: dá tempo de terminar antes de forçar. */
-    for(let i=0;i<(s.recordDir?140:24)&&up;i++){await sleep(s.recordDir?250:150);up=await alive(s);}
-    if(up)cleanup(s);else removeSession(s.id);
-    stopped.push(s.id);
-  }
-  return {exit:0,data:{ok:true,action:'agent.stop',stopped},
-    text:stopped.length?`Sessão(ões) fechada(s): ${stopped.join(', ')}`:'Nenhuma sessão aberta.'};
+  const outcomes:StopOutcome[]=[];
+  for(const s of targets)outcomes.push(await stopSession(s));
+  const stopped=outcomes.filter(o=>o.stopped).map(o=>o.id);
+  const leftovers=outcomes.flatMap(o=>o.leftovers.map(note=>`${o.id}: ${note}`));
+  const lines:string[]=[];
+  if(stopped.length)lines.push(`Sessão(ões) fechada(s): ${stopped.join(', ')}`);
+  if(leftovers.length)lines.push(`Não fechou por completo:\n  ${leftovers.join('\n  ')}`);
+  if(!lines.length)lines.push('Nenhuma sessão aberta.');
+  return {exit:0,data:{ok:leftovers.length===0,action:'agent.stop',stopped,leftovers,outcomes},
+    text:lines.join('\n')};
 }
 
 const xy=(value:string,label:string)=>{
   const m=/^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(value.trim());
   if(!m)throw new CliError('USAGE',`${label} no formato x,y (ex.: 640,360).`);
-  return {x:Number(m[1]),y:Number(m[2])};
+  const x=must(numInRange(m[1],`${label} (x)`,LIMITS.coord.min,LIMITS.coord.max));
+  const y=must(numInRange(m[2],`${label} (y)`,LIMITS.coord.min,LIMITS.coord.max));
+  return {x,y};
 };
 
 /** Ações de jogador (fase 2): teclado, mouse, roda, toque e espera semântica. Tudo vai pelo
@@ -381,9 +571,10 @@ const xy=(value:string,label:string)=>{
 async function keyAgent(words:string[],p:Parsed){
   const key=words[0];
   if(!key)throw new CliError('USAGE','Diga a tecla: freedom agent key ArrowRight [--hold 500] [--times 3]');
-  const hold=Number(p.values.get('hold')??0),times=Number(p.values.get('times')??1);
-  if(!Number.isFinite(hold)||hold<0)throw new CliError('USAGE','--hold em milissegundos (0 ou mais).');
-  if(!Number.isInteger(times)||times<1)throw new CliError('USAGE','--times: 1 ou mais.');
+  const hold=intOpt(p,'hold',LIMITS.keyHoldMs.min,LIMITS.keyHoldMs.max,0);
+  const times=intOpt(p,'times',LIMITS.keyTimes.min,LIMITS.keyTimes.max,1);
+  if(p.flags.has('down')&&p.flags.has('up'))
+    throw new CliError('USAGE','Use --down ou --up, não os dois.');
   const s=await resolveSession(p.values.get('id'));
   if(p.flags.has('down')||p.flags.has('up')){
     const mode=p.flags.has('down')?'down':'up';
@@ -391,21 +582,28 @@ async function keyAgent(words:string[],p:Parsed){
     return {exit:0,data:{ok:true,action:'agent.key',session:s.id,...r},
       text:mode==='down'?`Tecla ${r.key} apertada e segurada (solte com --up)`:`Tecla ${r.key} solta`};
   }
-  const r=await callSession<{key:string;times:number;hold:number}>(s,'POST','/act',{type:'key',key,hold,times});
+  /* Prazo do cliente derivado do pedido: segurar e repetir leva o tempo pedido. */
+  const r=await callSession<{key:string;times:number;hold:number}>(s,'POST','/act',{type:'key',key,hold,times},
+    hold*times+times*250+20000);
   return {exit:0,data:{ok:true,action:'agent.key',session:s.id,...r},
     text:`Tecla ${r.key}${r.times>1?' ×'+r.times:''}${r.hold?` (segurou ${r.hold} ms)`:''}`};
 }
 
 async function clickAgent(p:Parsed){
-  const s=await resolveSession(p.values.get('id'));
+  /* Alvo e botão validados antes de resolver sessão. */
   const at=p.values.get('at'),world=p.values.get('world'),text=p.values.get('text');
-  const body:Record<string,unknown>={type:'click',button:p.values.get('button')??'left'};
+  const targets=[at&&'--at',world&&'--world',text&&'--text'].filter(Boolean);
+  if(targets.length>1)
+    throw new CliError('USAGE',`Diga um alvo só para o clique (recebido: ${targets.join(', ')}).`);
+  const button=must(parseButton(p.values.get('button')??'left'));
+  const body:Record<string,unknown>={type:'click',button};
   let alvo='';
   if(at){const pt=xy(at,'--at');body.x=pt.x;body.y=pt.y;alvo=`(${pt.x},${pt.y})`;}
   else if(world){const pt=xy(world,'--world');body.world=pt;alvo=`mundo (${pt.x},${pt.y})`;}
   else if(text){body.text=text;alvo=`"${text}" (pelo nome na tela)`;}
   else throw new CliError('USAGE','Diga onde clicar: --at x,y, --world x,y ou --text "Rótulo do botão".');
-  const r=await callSession<{x?:number;y?:number;button?:string;text?:string}>(s,'POST','/act',body);
+  const s=await resolveSession(p.values.get('id'));
+  const r=await callSession<{x?:number;y?:number;button?:string;text?:string}>(s,'POST','/act',body,30000);
   return {exit:0,data:{ok:true,action:'agent.click',session:s.id,...r},
     text:r.text?`Clique em ${alvo}`:`Clique em ${alvo} (botão ${r.button??'left'})`};
 }
@@ -414,21 +612,22 @@ async function dragAgent(words:string[],p:Parsed){
   const [fromRaw,toRaw]=words;
   if(!fromRaw||!toRaw)throw new CliError('USAGE','Diga de onde para onde: freedom agent drag 100,200 300,200 [--steps 10] [--hold 80]');
   const from=xy(fromRaw,'origem'),to=xy(toRaw,'destino');
+  const steps=intOpt(p,'steps',LIMITS.dragSteps.min,LIMITS.dragSteps.max,10);
+  const hold=intOpt(p,'hold',LIMITS.dragHoldMs.min,LIMITS.dragHoldMs.max,80);
   const s=await resolveSession(p.values.get('id'));
-  const body:Record<string,unknown>={type:'drag',from,to};
-  if(p.values.get('steps'))body.steps=Number(p.values.get('steps'));
-  if(p.values.get('hold'))body.hold=Number(p.values.get('hold'));
-  const r=await callSession<{from:{x:number;y:number};to:{x:number;y:number};steps:number}>(s,'POST','/act',body);
+  const body:Record<string,unknown>={type:'drag',from,to,steps,hold};
+  const r=await callSession<{from:{x:number;y:number};to:{x:number;y:number};steps:number}>(s,'POST','/act',body,
+    hold*2+20000);
   return {exit:0,data:{ok:true,action:'agent.drag',session:s.id,...r},
     text:`Arrasto de (${r.from.x},${r.from.y}) até (${r.to.x},${r.to.y}) em ${r.steps} passos`};
 }
 
 async function wheelAgent(words:string[],p:Parsed){
-  const dy=Number(words[0]);
-  if(!words[0]||!Number.isFinite(dy))throw new CliError('USAGE','Diga quanto rolar: freedom agent wheel -240 [--at x,y]');
-  const s=await resolveSession(p.values.get('id'));
+  if(!words[0])throw new CliError('USAGE','Diga quanto rolar: freedom agent wheel -240 [--at x,y]');
+  const dy=must(numInRange(words[0],'dy da roda',LIMITS.wheelDy.min,LIMITS.wheelDy.max));
   const body:Record<string,unknown>={type:'wheel',dy};
   if(p.values.get('at')){const pt=xy(p.values.get('at')!, '--at');body.x=pt.x;body.y=pt.y;}
+  const s=await resolveSession(p.values.get('id'));
   const r=await callSession<{dy:number}>(s,'POST','/act',body);
   return {exit:0,data:{ok:true,action:'agent.wheel',session:s.id,...r},text:`Roda: ${r.dy}`};
 }
@@ -444,10 +643,10 @@ async function tapAgent(words:string[],p:Parsed){
 }
 
 async function waitAgent(p:Parsed){
-  const cond=p.values.get('for');
-  if(!cond)throw new CliError('USAGE','Diga o que esperar: --for ready|title|playing|dialog|no-dialog|text:<trecho>|notext:<trecho>|sel:<css>|log>=N');
-  const timeout=Number(p.values.get('timeout')??15000);
-  if(!Number.isFinite(timeout)||timeout<0)throw new CliError('USAGE','--timeout em milissegundos.');
+  const condRaw=p.values.get('for');
+  if(!condRaw)throw new CliError('USAGE','Diga o que esperar: --for ready|title|playing|dialog|no-dialog|text:<trecho>|notext:<trecho>|sel:<css>|log>=N');
+  const cond=must(parseWaitCondition(condRaw));
+  const timeout=intOpt(p,'timeout',LIMITS.waitTimeoutMs.min,LIMITS.waitTimeoutMs.max,15000);
   const s=await resolveSession(p.values.get('id'));
   /* A espera pode durar mais que o prazo normal de uma chamada: o cliente tem de esperar a
      resposta da sessão um pouco além do próprio --timeout, senão uma espera longa e legítima
@@ -489,13 +688,13 @@ async function diagnoseAgent(p:Parsed){
 
 /** Fase 4: mede FPS, tempos de quadro e o trabalho do motor por alguns segundos. */
 async function perfAgent(p:Parsed){
-  const seconds=Number(p.values.get('seconds')??3);
-  if(!Number.isFinite(seconds)||seconds<=0)throw new CliError('USAGE','--seconds em segundos (ex.: 3).');
+  const seconds=numOpt(p,'seconds',LIMITS.perfSeconds.min,LIMITS.perfSeconds.max,3);
   const s=await resolveSession(p.values.get('id'));
+  /* Prazo do cliente derivado da medição: perf de 30 s não disputa com timeout de 30 s. */
   const raw=await callSession<{bootMs:number|null;software:boolean;mode:string;viewport:{width:number;height:number};
     seconds:number;frames:number;fps:number;frameMs:{avg:number;p50:number;p95:number;p99:number;max:number};
     longFrames:number;counters:{before:Record<string,number>|null;after:Record<string,number>|null};
-    canvases:number;heap:number|null;renderer:string}>(s,'POST','/perf',{seconds});
+    canvases:number;heap:number|null;renderer:string}>(s,'POST','/perf',{seconds},seconds*1000+20000);
   const before=raw.counters?.before??{},after=raw.counters?.after??{};
   const perSecond:Record<string,number>={};
   for(const k of ['draws','repaints','signatureChars','charactersListed','worldListings','worldItems','marksListed','spritesTouched','propsScanned','groundPainted','groundWaterPainted','simCopies','treesScanned','fruitSlots','pathCalls','pathCells'])
@@ -523,15 +722,16 @@ async function perfAgent(p:Parsed){
 async function visualAgent(p:Parsed){
   const name=p.values.get('name'),dir=p.values.get('dir');
   if(!name||!dir)throw new CliError('USAGE','Diga o nome e a pasta: freedom agent visual --name <nome> --dir <pasta> [--update] [--tolerance 0.002] [--threshold 32]');
+  /* Validação antes de criar pasta, resolver sessão e fotografar: efeito colateral
+     nenhum com limite inválido. */
+  const tolerance=numOpt(p,'tolerance',LIMITS.tolerance.min,LIMITS.tolerance.max,0.002);
+  const threshold=intOpt(p,'threshold',LIMITS.threshold.min,LIMITS.threshold.max,32);
   const safe=name.replace(/[^A-Za-z0-9._-]+/g,'-');
   const folder=resolve(process.cwd(),dir);
   mkdirSync(folder,{recursive:true});
   const s=await resolveSession(p.values.get('id'));
   const baselinePath=join(folder,safe+'.png'),actualPath=join(folder,safe+'.actual.png'),diffPath=join(folder,safe+'.diff.png');
-  await callSession<{path:string;bytes:number}>(s,'POST','/screenshot',{out:actualPath});
-  const tolerance=Number(p.values.get('tolerance')??0.002),threshold=Number(p.values.get('threshold')??32);
-  if(!Number.isFinite(tolerance)||tolerance<0||tolerance>1)throw new CliError('USAGE','--tolerance entre 0 e 1 (fração de pixels, ex.: 0.002).');
-  if(!Number.isFinite(threshold)||threshold<0||threshold>255)throw new CliError('USAGE','--threshold entre 0 e 255 (variação de cor por canal).');
+  await callSession<{path:string;bytes:number}>(s,'POST','/screenshot',{out:actualPath},45000);
   const update=p.flags.has('update');
   const base={ok:true as const,action:'agent.visual',name:safe,dir:folder,session:s.id,tolerance,threshold,
     baseline:baselinePath,actual:actualPath,seed:s.seed??null,deterministic:s.deterministic===true,
@@ -559,11 +759,11 @@ async function visualAgent(p:Parsed){
 
 /** Fase 3: avança o tempo do jogo em turnos explícitos (sessão com --deterministic). */
 async function stepAgent(words:string[],p:Parsed){
-  const ticks=Number(words[0]??1);
-  if(!Number.isInteger(ticks)||ticks<1)throw new CliError('USAGE','Diga quantos turnos: freedom agent step 10');
+  const ticks=words[0]===undefined?1
+    :must(intInRange(words[0],'turnos do step',LIMITS.stepTicks.min,LIMITS.stepTicks.max));
   const s=await resolveSession(p.values.get('id'));
-  /* Muitos turnos num mapa grande levam tempo: o cliente espera mais que o prazo padrão. */
-  const r=await callSession<{ticks:number;hash:string|null;checkpoint:number}>(s,'POST','/step',{ticks},120000);
+  /* Prazo do cliente derivado dos turnos, alinhado ao prazo do daemon. */
+  const r=await callSession<{ticks:number;hash:string|null;checkpoint:number}>(s,'POST','/step',{ticks},30000+ticks*60);
   return {exit:0,data:{ok:true,action:'agent.step',session:s.id,...r},
     text:`Passou ${r.ticks} turno(s) · hash ${r.hash??'?'} · checkpoint ${r.checkpoint}`};
 }
@@ -606,7 +806,8 @@ async function replayAgent(words:string[],p:Parsed){
       const a=m.actions[i];
       let checked:string|null|undefined;
       if(a.type==='step'){
-        const r=await callSession<{hash:string|null}>(s,'POST','/step',{ticks:Number(a.ticks??1)});
+        const ticks=Number(a.ticks??1);
+        const r=await callSession<{hash:string|null}>(s,'POST','/step',{ticks},30000+ticks*60);
         checked=r.hash??null;
       }else if(a.type==='key'){
         const body:Record<string,unknown>={type:'key',key:a.key};
@@ -619,7 +820,8 @@ async function replayAgent(words:string[],p:Parsed){
       }else if(a.type==='drag'||a.type==='wheel'||a.type==='tap'){
         await callSession(s,'POST','/act',{type:a.type,from:a.from,to:a.to,steps:a.steps,hold:a.hold,dy:a.dy,x:a.x,y:a.y});
       }else if(a.type==='wait'){
-        const r=await callSession<{met?:boolean}>(s,'POST','/wait',{for:a.for,timeoutMs:a.timeoutMs??15000});
+        const waitMs=Number(a.timeoutMs??15000);
+        const r=await callSession<{met?:boolean}>(s,'POST','/wait',{for:a.for,timeoutMs:waitMs},waitMs+8000);
         if(r.met===false)throw new CliError('TIMEOUT',`No replay, a espera "${String(a.for)}" não aconteceu.`);
       }else{
         results.push({index:i,type:String(a.type)});
@@ -650,23 +852,30 @@ async function replayAgent(words:string[],p:Parsed){
 
 
 const compact=(data:unknown)=>JSON.stringify(data,null,2);
-function limitOf(p:Parsed,fallback=20){const n=Number(p.values.get('limit')??fallback);if(!Number.isFinite(n)||n<1)throw new CliError('USAGE','--limit pede número positivo.');return Math.min(200,Math.floor(n));}
+/* --limit fora da faixa é USAGE, não grampeado em silêncio para 200. */
+function limitOf(p:Parsed,fallback=20){
+  return intOpt(p,'limit',LIMITS.listLimit.min,LIMITS.listLimit.max,fallback);
+}
 async function knowledge(){return import('./agent/knowledge.ts');}
 async function contextCommand(words:string[],p:Parsed){
   const query=words.join(' ');if(!query)throw new CliError('USAGE','Use: freedom context <termo>');
+  const limit=limitOf(p);
+  const tokens=p.values.get('tokens')
+    ?intOpt(p,'tokens',LIMITS.tokens.min,LIMITS.tokens.max,0):0;
   const k=await knowledge(),index=await k.buildIndex(ROOT,{full:p.flags.has('full')});
-  let data=k.contextOf(index,query,limitOf(p));
-  const tokens=Number(p.values.get('tokens')||0);
+  let data=k.contextOf(index,query,limit);
   if(tokens>0){while(data.results.length>1&&k.estimateTokens(JSON.stringify(data).length)>tokens)data={...data,results:data.results.slice(0,-1)};}
   return {exit:0,data:{ok:true,action:'context',...data},text:data.results.map(r=>`${r.path} (${r.estimatedTokens} tok est.) ${r.responsibility||''}`).join('\n')};
 }
 async function codeCommand(words:string[],p:Parsed){
+  const chars=intOpt(p,'chars',LIMITS.chars.min,LIMITS.chars.max,12000);
+  if(p.values.get('limit'))limitOf(p);
   const [sub,...rest]=words,target=rest.join(' '),k=await knowledge(),index=await k.buildIndex(ROOT,{full:p.flags.has('full')});
   if(sub==='index'){const data={ok:true,action:'code.index',files:index.files.length,reparsed:index.reparsed,reused:index.reused,removed:index.removed,builtAt:index.builtAt,...k.measureRepo(ROOT,index)};return {exit:0,data,text:`Índice: ${data.files} arquivos, ${data.reparsed} reparseados, ${data.reused} reusados, ${data.removed} removidos.`};}
   if(!sub||!target)throw new CliError('USAGE','Use: freedom code find|read|references|impact <símbolo>, code outline <arquivo> ou code index');
   try{
     const data=sub==='find'?{ok:true,action:'code.find',results:k.findSymbols(index,target)}
-      :sub==='read'?{ok:true,action:'code.read',results:k.readSymbol(ROOT,index,target,Number(p.values.get('chars')||12000))}
+      :sub==='read'?{ok:true,action:'code.read',results:k.readSymbol(ROOT,index,target,chars)}
       :sub==='references'?{ok:true,action:'code.references',...k.references(ROOT,index,target,limitOf(p,60))}
       :sub==='impact'?{ok:true,action:'code.impact',...k.impact(ROOT,index,target)}
       :sub==='outline'?{ok:true,action:'code.outline',...k.outline(index,target)}:null;
@@ -680,8 +889,9 @@ async function queryCommand(words:string[],p:Parsed){
   const filters:Record<string,string>={};
   for(const key of ['category','milestone','trait','requires'])if(p.values.has(key))filters[key]=p.values.get(key)!;
   for(const pair of (p.values.get('where')||'').split('\n').filter(Boolean)){const i=pair.indexOf('=');if(i<1)throw new CliError('USAGE','--where campo=valor');filters[pair.slice(0,i)]=pair.slice(i+1);}
+  const limit=limitOf(p,30);
   const k=await knowledge();
-  try{const data={ok:true,action:'query',...k.queryProject(k.loadProject(resolve(process.cwd(),project),p.values.get('progression')?resolve(process.cwd(),p.values.get('progression')!):undefined),kind,id,filters,limitOf(p,30))};
+  try{const data={ok:true,action:'query',...k.queryProject(k.loadProject(resolve(process.cwd(),project),p.values.get('progression')?resolve(process.cwd(),p.values.get('progression')!):undefined),kind,id,filters,limit)};
     return {exit:0,data,text:compact(data)};}
   catch(e){throw new CliError('INVALID_PROJECT',e instanceof Error?e.message:String(e));}
 }
@@ -695,7 +905,10 @@ async function editCommand(words:string[],p:Parsed){
     const assignments=set.split('\n').flatMap(x=>k.parseAssignments(x));
     const data=k.editProject(file,kind,id,assignments,{apply:p.flags.has('apply')&&!p.flags.has('dry-run'),progressionFile:p.values.get('progression')?resolve(process.cwd(),p.values.get('progression')!):undefined,expectHash:p.values.get('expect-hash')});
     return {exit:0,data,text:compact(data)};
-  }catch(e){throw new CliError('INVALID_PROJECT',e instanceof Error?e.message:String(e));}
+  }catch(e){
+    if(e instanceof CliError)throw e;
+    throw new CliError('INVALID_PROJECT',e instanceof Error?e.message:String(e));
+  }
 }
 const TEST_DOMAINS:Record<string,string[]>={fishing:['fishing','fish'],construction:['construction','build'],inventory:['inventory','storage','bag'],relationships:['friendship','relationship','social','bond'],visitors:['visitor','visit'],save:['save','autosave'],performance:['perf','performance','ground-lod','benchmark'],first:['first-steps'],steps:['first-steps'],'first-steps':['first-steps'],notifications:['notification'],progression:['milestone','jornada','progression'],dialogue:['dialogue'],economy:['economy','market','storage'],climate:['weather','storm'],animals:['animal','farm'],ui:['ui','hud','screen','menu']};
 async function testCommand(words:string[],p:Parsed){

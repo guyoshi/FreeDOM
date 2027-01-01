@@ -23,7 +23,7 @@ npm run freedom -- agent stop --id <id>
 | `project validate <arq>` | Valida o `.freedom.json` pela CLI de autoria (`validateWorkspace`). |
 | `project inspect <arq>` | Resumo do projeto (`inspectWorkspace`). |
 | `agent start --project <arq> [--visible] [--software] [--viewport 1280x720] [--chromium <caminho>]` | Abre o jogo de verdade: servidor Vite próprio + Chromium isolado em `play.html?projeto=…`; espera o jogo carregar e devolve o id da sessão. |
-| `agent status [--id <id>]` | Sessões abertas, vivas ou mortas, com o estado de cada uma. |
+| `agent status [--id <id>]` | Sessões abertas, vivas ou mortas, com o estado de cada uma. Só limpa sessão com morte confirmada (conexão recusada na porta de controle); sessão lenta, sem resposta ou com token recusado continua listada, sem matar processo. Arquivo de sessão inválido aparece como inválido, também sem matar pid. |
 | `agent inspect [--id <id>]` | Lê a página: título, se está carregando, se está na tela de título, canvas, texto da tela, `freedomPerf` e o resumo do log de sessão (`freedomRunLog`), além dos erros de console. |
 | `agent screenshot --out <arquivo.png> [--id <id>]` | Foto da tela do jogo. |
 | `agent stop [--id <id>]` | Fecha browser, servidor e apaga a sessão. Sem `--id`, fecha todas. |
@@ -49,14 +49,23 @@ Com `--json` a resposta é sempre um objeto: `{ok:true, …}` ou
 | 7 | `NOT_YET` | fase seguinte do plano |
 | 8 | `AMBIGUOUS` | mais de uma sessão aberta: use `--id` |
 | 9 | `NOT_READY` | a página ainda não terminou de carregar |
+| 10 | `TIMEOUT` | espera não aconteceu ou chamada sem resposta no prazo (não prova que a sessão morreu) |
+| 11 | `NOT_FOUND` | botão/texto não achado na tela |
+| 12 | `NO_TEST_MODE` | sessão fora do modo de teste determinístico |
+| 13 | `REPLAY_DIFF` | o replay divergiu do gravado |
+| 14 | `VISUAL_DIFF` | a imagem passou da tolerância visual |
+| 15 | `BAD_TOKEN` | o arquivo de sessão não combina com o daemon (token recusado) |
 
 ## O que a sessão garante
 
 - **Não mexe no save real do jogador.** Cada sessão abre um Chromium novo com contexto em
   memória (`newContext`): IndexedDB, `localStorage` e preferências nascem vazios e morrem com a
   sessão. Nada é escrito no perfil do navegador do criador.
-- **Não fecha o que não é dela.** O servidor Vite e o Chromium da sessão são processos filhos do
-  daemon, com pid anotado no arquivo da sessão; o `stop` só encerra esses.
+- **Não fecha o que não é dela.** O `stop` fecha pelo daemon (que encerra os filhos dele: Vite e
+  Chromium). Pid lido do arquivo nunca é morto sem identidade confirmada: o daemon declara os
+  próprios pids no `GET /ping` (rota barata, sem tocar na página, com o token da sessão) e só
+  esses podem ser encerrados se o fechamento normal falhar. Pid reciclado de sessão morta,
+  arquivo inválido e Vite órfão sem identidade são relatados, nunca mortos no escuro.
 - **Sem ponte arbitrária na página.** O daemon não avalia código livre, não mexe no estado do
   jogo e não injeta script de controle: ele **lê** o que a página publica (`freedomPerf`,
   `freedomRunLog`, o registro somente leitura `freedomInspect` com as seções `view`, `world`,
@@ -79,8 +88,12 @@ Com `--json` a resposta é sempre um objeto: `{ok:true, …}` ou
   pasta do Playwright já instalada (`ms-playwright`), sem baixar outro navegador.
 - `tools/agent/doctor.ts` — as conferências do `doctor` e a leitura do WebGL.
 - `tools/agent/daemon.ts` — o processo da sessão: sobe o Vite, abre o Chromium, carrega o jogo e
-  atende `GET /status`, `GET /inspect`, `POST /screenshot`, `POST /stop`.
-- `tools/agent/client.ts` — o cliente local que a CLI usa para falar com o daemon.
+  atende `GET /ping`, `GET /status`, `GET /inspect`, `POST /act`, `POST /wait`, `POST /step`, `POST /perf`, `POST /screenshot`, `POST /stop`.
+- `tools/agent/client.ts` — o cliente local que a CLI usa para falar com o daemon, com diagnóstico
+  distinto para timeout, conexão recusada e token recusado.
+- `tools/agent/limits.ts` — as faixas declaradas de cada limite (viewport, seed, hold, times,
+  timeout, step, perf, limit…), numa fonte só: a CLI recusa fora da faixa com `USAGE` antes de
+  qualquer efeito colateral e o daemon recusa o mesmo pedido direto, sem grampear em silêncio.
 - `node_modules/playwright-core` (devDependency, versão igual à do Playwright do Python) — a
   biblioteca de automação; o navegador já estava no cache do Playwright.
 
@@ -343,4 +356,19 @@ Inspeção de sessão ganhou seções somente leitura: `residents`, `inventory`,
 
 `doctor` agora também confere TypeScript e sessões mortas, devolve `solution` acionável por falha e o
 navegador pode vir do Playwright, do PATH ou de Chrome/Chromium/Edge/Brave instalados, sem caminho fixo.
-`agent status` limpa registro e processos de sessão caída. MCP continua opcional e posterior: a CLI é a autoridade.
+`agent status` só limpa o registro de sessão com morte confirmada (conexão recusada), sem matar pid do arquivo. MCP continua opcional e posterior: a CLI é a autoridade.
+
+## Endurecimento do Agent (01/01/2027)
+
+Parser, limites, arquivo de sessão, ciclo de vida e diagnóstico foram endurecidos sem mudar o
+contrato de uso: valor com segundo `=` é preservado (`--set=price=700`), flag booleana com valor
+(`--json=false`) é erro de uso, opção não engole a flag seguinte, opção repetida recusa (só
+`--set`/`--where` acumulam) e `--` encerra as opções. Limite fora da faixa declarada em
+`tools/agent/limits.ts` é `USAGE` na CLI antes de qualquer efeito colateral e recusa no daemon,
+nunca grampeado em silêncio; zero explícito é zero. O arquivo de sessão é gravado de forma
+atômica (temporário + rename, 0600 no POSIX), atualizado relendo o arquivo (um lado não apaga o
+pid do outro), validado campo a campo na leitura, com id em formato fechado sem travessia de
+caminho; arquivo inválido aparece no `status` sem autorizar matar pid. O fechamento do daemon é
+idempotente e com prazo por etapa, a falha de abertura desfaz o que já subiu, e sessão sem
+contato autenticado por 12 h se fecha sozinha. Timeout, conexão recusada e token recusado têm
+códigos e mensagens distintos (10, 5 e 15). Cobertura em `tests/agent-hardening.test.ts`.
