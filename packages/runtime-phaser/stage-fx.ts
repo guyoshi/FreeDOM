@@ -4,7 +4,7 @@ import Phaser from 'phaser';
 import {colorOf,type AmbientSpeck,type Pen,type Picture} from './pen.ts';
 import {art as fogArt} from './fog-fx.ts';
 import {METEOR_COLORS,METEOR_CAP,meteorFlight,meteorPoint,type MeteorFlight} from '../core/weather.ts';
-import {boltPoints} from '../core/lightning.ts';
+import {BOLT_LAYERS,boltFork,boltPoints,boltRibbon} from '../core/lightning.ts';
 import {rainbowArcs} from '../core/rainbow.ts';
 import {MEADOW_FRAMES,type MeadowBlade} from '../core/meadow.ts';
 import {perf} from '../core/perf.ts';
@@ -173,6 +173,13 @@ export class SkyScene extends Phaser.Scene{
       catch{/* no glow filter on this build: the halo layers carry it */}
     }
     this.boltGfx=this.add.graphics().setDepth(1.5).setBlendMode(Phaser.BlendModes.ADD);
+    /* Phaser's glow over the bolt layer, like the falling stars: the layered
+       transparent ribbon is the body, the filter melts its edge into the sky
+       so nobody can tell where the bolt ends. Canvas keeps the layers. */
+    if(this.game.renderer.type===Phaser.WEBGL){
+      try{this.boltGfx.enableFilters();const glow=this.boltGfx.filters?.internal.addGlow(0xbcd4ff,1.6,0,1,false,10,18);glow?.setPaddingOverride(null);}
+      catch{/* no glow filter on this build: the transparent layers carry it */}
+    }
     this.rainbowGfx=this.add.graphics().setDepth(1).setVisible(false);
     this.dark=this.add.rectangle(0,0,10,10,0x131b30,0).setOrigin(0,0);
     const across={onEmit:()=>Math.random()*this.scale.width*1.15};
@@ -294,17 +301,19 @@ export class SkyScene extends Phaser.Scene{
     const flicker=Math.floor(age/70),fade=age<300?1:1-(age-300)/(life-300);
     if(age<400&&flicker%3!==2){
       const points=boltPoints(this.boltAt.fraction*this.scale.width,groundY,unit,flicker);
-      const stroke=(width:number,color:number,alpha:number)=>{
-        g.lineStyle(width,color,alpha);g.beginPath();
-        points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.strokePath();};
-      stroke(unit*.34,0x8fb4ff,.4*fade);stroke(unit*.14,0xfff7b0,.9*fade);stroke(unit*.055,0xffffff,fade);
-      for(const i of [3,5,7]){const [ax,ay]=points[i],side=(i+flicker)%2?1:-1;
-        g.lineStyle(unit*.05,0xcfe0ff,.75*fade);
-        g.lineBetween(ax,ay,ax+side*unit*.7,ay+unit*.45);
-        g.lineBetween(ax+side*unit*.7,ay+unit*.45,ax+side*unit*(1+.3*Math.sin(i+flicker)),ay+unit*1.2);}
-      for(const [px,py] of points){g.fillStyle(0x9fbcff,.16*fade);g.fillCircle(px,py,unit*.8);}
+      /* Layered transparent ribbons, widest and faintest first, pointed at
+         both ends: no hard edge anywhere, and the glow filter above melts
+         what is left of the border. Forks are thinner ribbons of the same. */
+      const ribbon=(path:readonly (readonly [number,number])[],scale:number)=>{
+        for(const layer of BOLT_LAYERS){
+          g.fillStyle(parseInt(layer.color.slice(1),16),layer.alpha*fade);
+          g.beginPath();boltRibbon(path,unit*layer.width*scale).forEach(([x,y],k)=>k?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fillPath();
+        }};
+      ribbon(points,1);
+      for(const i of [3,5,7])ribbon(boltFork(points,i,unit,flicker),.45);
     }
-    g.fillStyle(0xdfe8ff,.35*fade*(1-age/life));g.fillCircle(this.boltAt.fraction*this.scale.width,groundY,unit*2.4);
+    for(const [r,a] of [[2.6,.07],[1.8,.12],[1.1,.2],[.55,.32]] as const){
+      g.fillStyle(0xdfe8ff,a*fade*(1-age/life));g.fillCircle(this.boltAt.fraction*this.scale.width,groundY,unit*r);}
   }
   private drift(ms:number){
     const c=this.cloud,{veil}=this;if(!veil||(!c.target&&!c.now))return;

@@ -76,6 +76,11 @@ export function natureSpeedFactor(tickMs:number,calm=false){
 export function rainSpeedFactor(tickMs:number,calm=false){
   return Math.min(1.5,1+(natureSpeedFactor(tickMs,calm)-1)*.25);
 }
+/** In a storm nothing rises: spores, petals, dandelion seeds, chimney smoke,
+ *  fire embers, waterfall mist and cooking steam stay down — the wind and
+ *  the rain press everything to the ground or sideways. Ordinary rain keeps
+ *  the old behaviour where it was already right; the lock is the storm's. */
+export const risingParticlesAllowed=(weather:string)=>weather!=='storm';
 /** A point on a sprite, normalised 0..1 across its drawn box. */
 export type DripPoint={x:number;y:number};
 /** Where drops may be born on a wet tree: the underside of the crown in
@@ -293,7 +298,7 @@ export function createParticles(){
     },
     draw(pen:Pen,s:AirState,seconds:number){
       clock+=seconds;
-      const raining=s.weather!=='clear';
+      const raining=s.weather!=='clear',storm=!risingParticlesAllowed(s.weather);
       if(wet&&!raining)drips=clock+DRIP;
       wet=raining;dry=raining?0:dry+seconds;
       fireflyLight=fireflyGlowStep(fireflyLight,s.fireflies??s.dark,s.weather,dry,seconds);
@@ -553,7 +558,7 @@ export function createParticles(){
             }
           }
         }
-        if(def.effect==='waterfall'){
+        if(def.effect==='waterfall'&&!storm){
           // Mist breathing off the plunge pool, and foam flecks where the fall lands.
           // The falling water, rock and pool are the prop's own animated art.
           for(let i=0;i<14;i++){
@@ -566,7 +571,7 @@ export function createParticles(){
             dot(x,ground-.16-Math.sin(life*Math.PI)*.16,.028,'#ffffff',(1-life)*(s.dark?.35:.8));
           }
         }
-        if(def.effect==='fire')for(let i=0;i<7;i++){
+        if(def.effect==='fire'&&!storm)for(let i=0;i<7;i++){
           const life=(clock/1.4+i/7+seed)%1,x=p.x+.5+Math.sin(life*7+i*2.4)*.22*life+(hash(i,p.x)-.5)*.3,y=p.y+.6-life*1.5;
           halo(x,y,.09,'#ffb347',(1-life)*.7);dot(x,y,.022,i%3?'#ffd166':'#ff7b29',1-life);
         }
@@ -593,6 +598,7 @@ export function createParticles(){
         for(const kind of kinds){
           if(kind==='leaves'||kind==='petals'){
             if(kind==='leaves'&&(raining||s.motion===false))continue;
+            if(kind==='petals'&&storm)continue;
             const petals=kind==='petals';
             // Petals never stop. Leaves come in a short burst on about a
             // fifth of each tree's own cycle, then the tree pauses: at any
@@ -628,13 +634,14 @@ export function createParticles(){
               halo(x,y,.46,FIREFLY.outer,(.04+.3*blink)*fireflyLight);halo(x,y,.23,FIREFLY.mid,(.1+.58*blink)*fireflyLight);dot(x,y,.032,FIREFLY.core,(.3+.7*blink)*fireflyLight);
             }
           }else if(kind==='spores'){
+            if(storm)continue;
             for(let i=0;i<4;i++){
               const life=(clock/4+i/4+seed)%1,x=p.x+.5+Math.sin(life*5+i*1.9+seed*6)*.3+(air?air.x*air.speed*.35*life:0),y=p.y+.6-life*.9+(air?air.y*air.speed*.25*life:0),alpha=Math.sin(life*Math.PI)*(s.dark?.9:.35);
               if(s.dark)halo(x,y,.11,'#8ff5e0',alpha*.6);dot(x,y,.02,'#d5fff4',alpha);
             }
           }else if(kind==='seeds'){
             // Dandelion: a walker brushing past shakes the seeds loose; a cooldown keeps it from repeating endlessly.
-            const near=s.actors.find(a=>a.moving&&!a.hidden&&Math.abs(a.x-p.x)<1&&Math.abs(a.y-p.y)<.9);
+            const near=storm?undefined:s.actors.find(a=>a.moving&&!a.hidden&&Math.abs(a.x-p.x)<1&&Math.abs(a.y-p.y)<.9);
             const key=p.pack+':'+p.prop+'@'+p.x+','+p.y;
             if(near&&clock-(seeded.get(key)??-99)>14){
               seeded.set(key,clock);
@@ -719,6 +726,7 @@ export function createParticles(){
         const dx=w.facing==='left'?-1:w.facing==='right'?1:0,dy=w.facing==='up'?-1:w.facing==='down'?1:0;
         const x=w.x+.5+dx*.65,y=w.y+.55+dy*.5,kind=w.kind;
         if(kind==='steam'){
+          if(storm)continue;
           for(let i=0;i<5;i++){const life=(clock/1.6+i/5+hash(w.x,i))%1;dot(x+Math.sin(life*5+i*2)*.14,y-.3-life*.9,.07+life*.1,'#f2f2f6',Math.sin(life*Math.PI)*.45);}
           continue;
         }
@@ -812,7 +820,7 @@ export function createParticles(){
         stepped.set(a.id,clock);dust.push({x:a.x+.5,y:a.y+.92,at:clock,seed:dust.length+clock});
       }
       while(dust.length&&clock-dust[0].at>.7)dust.shift();
-      for(const d of dust){
+      for(const d of storm?[]:dust){
         const life=(clock-d.at)/.7,air=s.wind?.(d.x,d.y);
         for(let i=0;i<4;i++)dot(d.x+(hash(d.seed,i)-.5)*(.2+life*.5)+life*(air?air.x*air.speed*.35:0),d.y-life*.16*hash(i,d.seed),.03+life*.025,'#cdb27c',(1-life)*.7);
       }
@@ -850,7 +858,7 @@ export function createParticles(){
       }
       /* Chimney smoke at night (visual plan, Fase D): a thin, short plume that rises from the mouth and
          leans with the shared wind. Only homes that keep a fireplace burning send it. */
-      for(const ch of s.chimneys??[]){
+      for(const ch of storm?[]:s.chimneys??[]){
         if(ch.x<view.x-6||ch.y<view.y-8||ch.x>view.x+view.w+3||ch.y>view.y+view.h+3)continue;
         const w=s.wind?.(ch.x,ch.y),breeze=w?w.speed:0;
         for(let i=0;i<4;i++){
@@ -866,8 +874,8 @@ export function createParticles(){
         const sd=seedsOut[i],age=(clock-sd.at)/sd.life;
         if(age>=1){seedsOut.splice(i,1);continue;}
         if(age<0)continue;
-        const w=s.wind?.(sd.x,sd.y),drift=(w?w.speed:0)*age*1.5,rise=Math.min(1,age*3)*.35;
-        const x=sd.x+(w?w.x:1.1)*drift+Math.sin(age*7+sd.seed)*.12,y=sd.y-rise+age*age*.45+(w?w.y:0)*drift*.6;
+        const w=s.wind?.(sd.x,sd.y),drift=(w?w.speed:0)*age*1.5,rise=storm?0:Math.min(1,age*3)*.35;
+        const x=sd.x+(w?w.x:1.1)*drift+Math.sin(age*7+sd.seed)*.12,y=sd.y-rise+age*age*(storm?1.1:.45)+(w?w.y:0)*drift*.6;
         if(s.dark)halo(x,y,.12,'#ffffff',(1-age)*.25);
         dot(x,y,.034*(1-age*.5),'#fdfbf2',(1-age)*.9);
         dot(x+Math.sin(age*9+sd.seed)*.03,y-.04,.018,'#e7e2d0',(1-age)*.8);
@@ -878,7 +886,7 @@ export function createParticles(){
         if(age>=1){feathers.splice(i,1);continue;}
         if(age<0)continue;
         const w=s.wind?.(f.x,f.y),drift=(w?w.speed:0)*age*1.4;
-        const x=f.x+Math.sin(age*5+f.seed)*.3+(w?w.x:1)*drift,y=f.y+age*.9+age*(w?w.y*.5:0);
+        const x=f.x+Math.sin(age*5+f.seed)*.3+(w?w.x:1)*drift,y=f.y+age*(storm?1.8:.9)+age*(w?w.y*.5:0);
         petal(x,y,.07*(1-age*.3),f.tilt+Math.sin(age*6+f.seed)*1.1,f.color,Math.max(0,1-age*age*.8));
       }
       /* Rare low grains of sand on the beach, as many as the wind asks for; never a sandstorm, never hiding pickups. */

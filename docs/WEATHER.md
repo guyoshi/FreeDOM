@@ -247,6 +247,22 @@ cintilação), sem derrubar nada. Clima/movimento reduzido: sem clarão e sem
 raio desenhado; o trovão continua atrasado do mesmo jeito, e a árvore do raio
 continua caindo.
 
+O raio não é um sprite seco: ele é pintado em **camadas transparentes**
+(`BOLT_LAYERS`/`boltRibbon` em `packages/core/lightning.ts`), da mais larga e
+quase invisível até o núcleo branco, com **pontas pontudas** nas duas
+extremidades e nos garfos — sem borda visível onde ele termina. Nas telas
+Phaser (`SkyScene.bolt` e o passo `weather.lightning`) o **glow do Phaser**
+(`filters.internal.addGlow`, o mesmo das estrelas cadentes) derrete o resto
+da borda; sem WebGL, as camadas carregam sozinhas. O raio que derruba árvore
+usa o mesmo desenho pela caneta.
+
+**Na tempestade nenhuma partícula sobe:** esporos, pétalas, sementes de
+dente-de-leão, fumaça de chaminé, brasas da fogueira, névoa da cachoeira,
+vapor de panela e poeira dos passos ficam no chão ou são empurrados de lado
+pelo vento e pela chuva (`risingParticlesAllowed` em
+`packages/studio/particles.ts`); semente e pena já no ar quando a tempestade
+chega descem, nunca sobem. Chuva comum mantém o comportamento de antes.
+
 ## Luz do sol baixo, sombras e nuvens (aplicado)
 
 - **Filete quente do sol baixo (amanhecer e pôr do sol):** `sunRim(hour,{sun,sky})` em

@@ -58,3 +58,45 @@ export function boltPoints(x:number,y:number,unit:number,flicker=0):[number,numb
   for(let i=1;i<=9;i++)points.push([x+Math.sin(i*12.9+flicker*4.1)*unit*.55,y-i*unit*1.2]);
   return points;
 }
+/** How the bolt is painted, widest and faintest first: many additive layers
+ *  whose alpha falls away from the core, so there is no visible edge where
+ *  the bolt ends — it dissolves into the sky instead of reading as a dry
+ *  sprite with a hard border. `width` is a share of the caller's unit. The
+ *  Phaser screens add their own glow filter over these layers; the canvas
+ *  fallback paints the same stack through the pen. */
+export const BOLT_LAYERS:readonly {width:number;color:string;alpha:number}[]=[
+  {width:.85,color:'#7ea6ff',alpha:.05},
+  {width:.62,color:'#8fb4ff',alpha:.09},
+  {width:.44,color:'#a9c6ff',alpha:.14},
+  {width:.30,color:'#c4d9ff',alpha:.22},
+  {width:.19,color:'#e3ecff',alpha:.38},
+  {width:.11,color:'#fff7b0',alpha:.72},
+  {width:.05,color:'#ffffff',alpha:1},
+];
+/** The bolt as a filled ribbon of the given width, pointed at both ends:
+ *  the width swells from nothing where it lands, holds through the body and
+ *  tapers back to nothing at the sky end (forks use the same ribbon, so
+ *  their tips are pointed too, never squared off). Returns the polygon to
+ *  fill; a stroked line can only end round or square, which is what made
+ *  the old bolt look dry. */
+export function boltRibbon(points:readonly (readonly [number,number])[],width:number):[number,number][]{
+  const n=points.length;if(n<2||!(width>0))return [];
+  const left:[number,number][]=[],right:[number,number][]=[];
+  for(let i=0;i<n;i++){
+    const [x,y]=points[i]!,[ax,ay]=points[Math.max(0,i-1)]!,[bx,by]=points[Math.min(n-1,i+1)]!;
+    const dx=bx-ax,dy=by-ay,far=Math.hypot(dx,dy)||1;
+    /* Pointed tips: nothing at either end, full width through the body,
+       swelling a little faster at the landing end than at the sky end. */
+    const along=i/(n-1),taper=Math.min(1,along*3.2,(1-along)*2.2);
+    const half=width/2*Math.pow(taper,.65);
+    left.push([x-dy/far*half,y+dx/far*half]);
+    right.push([x+dy/far*half,y-dx/far*half]);
+  }
+  return [...left,...right.reverse()];
+}
+/** A fork leaving the main bolt at `points[index]`, as its own jagged path
+ *  ending in a point (painted with `boltRibbon`, thinner than the body). */
+export function boltFork(points:readonly (readonly [number,number])[],index:number,unit:number,flicker=0):[number,number][]{
+  const [ax,ay]=points[index]!,side=(index+flicker)%2?1:-1;
+  return [[ax,ay],[ax+side*unit*.7,ay+unit*.45],[ax+side*unit*(1+.3*Math.sin(index+flicker)),ay+unit*1.2]];
+}
