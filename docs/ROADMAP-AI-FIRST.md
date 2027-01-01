@@ -64,7 +64,7 @@ Estados: **existe** · **parcial** · **ampliar** · **criar** · **não se apli
 | § | Proposta | Estado | Por quê / onde | Próximo passo |
 |---|---|---|---|---|
 | 2 | Preservar Phaser 4; sem migração automática | não se aplica | É regra de trabalho, já cumprida: Phaser 4.3.0 | — |
-| 4 | Núcleo compacto (relógio, estado, entrada, eventos, validação, recursos) | parcial (01/01: dois passos dados) | `core/game.ts` foi de 5 206 para 4 813 linhas: DEV (273 linhas) para `core/game-dev.ts` e lixo/reciclagem (170 linhas) para `core/game-waste.ts`; a classe ficou com uma porta tipada por método | Repetir o mesmo tamanho noutro bloco coeso (tarefas, marcos); medir acoplamento com `context impact`; **sem refatoração massiva** |
+| 4 | Núcleo compacto (relógio, estado, entrada, eventos, validação, recursos) | parcial (01/01: três passos dados) | `core/game.ts` foi de 5 206 para 4 635 linhas (−571, −11,0%): DEV (273 linhas) para `core/game-dev.ts`, lixo/reciclagem (170) para `core/game-waste.ts` e tarefas/pausas dos moradores (203) para `core/game-tasks.ts`; a classe ficou com uma porta tipada por método | Repetir o mesmo tamanho noutro bloco coeso (marcos e conquistas são da frente Oráculo: combinar antes); medir acoplamento com `context impact`; **sem refatoração massiva** |
 | 5 | Biblioteca de capacidades por domínio, com ID/API/schema/exemplo/estado | parcial (45 capacidades, 01/01) | `packages/core/capabilities.ts` + `npm run capabilities`: 45 capacidades (34 prontas, 8 parciais, 3 por fazer), busca por intenção, 7 testes que cobram arquivo/teste/ação de verdade | Ampliar por etapa (ainda fora: animação de sprites, cutscene, sons de passos, ferramentas de autoria); ligar ao Studio e a um MCP futuro |
 | 6 | Gerenciador real de módulos (ativar, resolver dependência, excluir do build) | parcial (01/01: runtime vivo respeita som e luz) | `module-gate.ts` + `module-wiring.ts`; no `sim-view` (runtime vivo) sem áudio nada toca nem é baixado e sem luz a cena fica clara; `node tools/modules.ts <projeto>` mostra o que liga | Faltam as travas de partículas e filtros (separar `particles.ts` dos bichos) e o pacote menor, que **não** vem dos módulos (ver a conta em MODULES.md: Phaser é 1,5 MB de 3,3 MB) |
 | 7 | Prefabs e componentes universais | existe (01/01: prefabs, variantes e ajustes) | `packages/core/prefabs.ts` + `npm run prefabs` + `docs/PREFABS.md`: base → variante → ajuste individual, com `prefabProblems` apontando id repetido e ajuste em campo inexistente | Falta a tela no Studio (hoje é dado + CLI) e usar prefab dentro de um template de gênero |
@@ -508,6 +508,36 @@ nos arquivos desta entrega. Rodado de verdade: no fixture demo, `scene run` abri
 parou na hora pedida (17,50), fotografou e descartou; no projeto real da ilha, a cena
 `iluminacao-casa` montou (casa, Mira, lampião, hora 16,5), abriu, deu 240 turnos, tirou as duas
 fotos e descartou, com o projeto de origem intacto.
+
+### 01/01/2027 (10) — B4, terceiro passo: as tarefas dos moradores saíram da classe
+
+**O que mudou:** o bloco de **tarefas e pausas** — 22 métodos, 203 linhas: a lista do que cada
+morador tem de fazer (para as telas), a fila que aceita ou recusa nova tarefa, o passo a passo de
+cada tarefa (colher em área, colher ao redor, cozinhar/construir passo a passo, pescar, andar), a
+mochila que enche e a ida ao armazém, a pausa pedida pelo jogador, o descanso (`takeBreak`,
+`endBreak`), a hora de dormir e o laço que faz tudo andar a cada instante (`taskTick`) — foi para
+**`packages/core/game-tasks.ts`**. Na classe ficaram 22 portas de uma linha, com as mesmas
+assinaturas de antes (o `get taskSlots` ficou onde estava, porque é só uma constante).
+
+**Números:** `core/game.ts` **4 813 → 4 635 linhas** nesta volta; o bloco de 203 virou 25 (22
+portas + o `get taskSlots` + 2 comentários). Desde o começo do B4: **5 206 → 4 635** (−571 linhas,
+−11,0%).
+
+**O que aprendi no caminho (vale para as próximas voltas):** como o corpo das funções recebe `g`
+sem tipo (para alcançar o estado interno da classe), as funções-seta que leem listas do jogo
+perdem o tipo sozinhas e o `tsc` acusa 37 parâmetros sem tipo. A correção é anotar esses
+parâmetros (`(o:any)=>`, ou `Object.entries<any>(g.duties)`), não afrouxar o `strict`. Um import
+de `LOW`/`PECKISH` sobrou em `game.ts` e foi removido junto — sinal de que o corte levou o bloco
+inteiro.
+
+**Provas:** `npx tsc --noEmit` **0 erros**; suíte completa **876 testes, 876 passando, 0 falhas**
+(as 4 falhas do `scene-cli` sumiram quando o comando `scene` foi religado na CLI). Comportamento
+igual: os testes de fila de tarefas, pausa, descanso, coleta e reciclagem passam sem uma linha
+alterada.
+
+**Próximo passo:** repetir a dose noutro bloco coeso (candidato natural: marcos e conquistas — mas
+essa é a frente Oráculo, combinar antes), ou virar para o **lote C** (template de gênero jogável),
+que é o que transforma o alicerce em algo que se vê como jogo.
 
 **O que ainda falta (declarado em `docs/TEST_SCENE.md`):** móveis e itens da partida (save
 descartável), clima e estação, câmera e seleção no descritor, asserções explícitas de

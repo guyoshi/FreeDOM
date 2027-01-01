@@ -54,6 +54,7 @@ import {dryDaysBefore} from './ground.ts';
 import {liveOverrides,patchOverrides,absHour,devMoney,devItems,type DevOverrides} from './dev-mode.ts';
 import * as dev from './game-dev.ts';
 import * as wasteLib from './game-waste.ts';
+import * as tasksLib from './game-tasks.ts';
 import {windAt as sampleWind,windRulesOf} from './wind.ts';
 import type {WindSample} from './wind.ts';
 import {findPath} from './pathfinding.ts';
@@ -85,7 +86,6 @@ import {Gatherings,gatheringsSchema,gatheringsSaveSchema} from './gatherings.ts'
 import type {GatheringHost,GatheringPlan,GatheringsSave} from './gatherings.ts';
 import {MAX_BATCH,TASK_SLOTS,residentTaskSlots,tasksSchema,breaksSchema} from './duties.ts';
 import type {Task,Tasks,Breaks,TaskView} from './duties.ts';
-import {LOW,PECKISH} from './needs.ts';
 import {gain,levelOf,progressSaveSchema} from './progress.ts';
 import {collectionSchema,discoverIn,itemGroup,itemType,natureCatalog,natureKey,natureType,type CollectionEntry,type CollectionState} from './collection.ts';
 import {interactionsOf,mixId,mixItems,resolveMix} from './pot.ts';
@@ -4187,209 +4187,31 @@ export class Game{
   stopGathering(agentId:string){const task=this.duties[agentId]?.[0];if(task?.gather)this.cancelTask(agentId,task.id);}
   /** Sends a character walking somewhere, after what it already has to do. */
   sendTo(agentId:string,to:Point){this.actorCell(agentId);this.addTask(agentId,{kind:'move',action:'ir',at:{x:to.x,y:to.y},area:{x:to.x,y:to.y,w:1,h:1},total:1});}
-  /** What a character has to do, first to last, for the screens. */
-  tasksOf(agentId:string):TaskView[]{
-    const list=this.duties[agentId]??[],c=this.sim.condition(agentId),resting=!!this.breaks[agentId];
-    // Rest sent by the player is a task on the menu too, first while it lasts, even
-    // though it is not queued: it suspends the queue and the queue goes on after it.
-    const rest=this.rules.needs&&this.sim.ordersView.find(o=>(o.status==='active'||o.status==='queued')&&!o.auto&&(o.assignee??o.input.agentId)===agentId&&o.input.kind==='interact'&&o.input.interaction===this.rules.needs!.rest.interaction);
-    const seat=rest&&rest.input.kind==='interact'?this.map.objects?.find(o=>o.id===(rest.input as {objectId:string}).objectId):undefined;
-    const head:TaskView[]=rest?[{id:-rest.seq,action:this.rules.needs!.rest.interaction,left:1,now:true,resting:true,
-      area:seat?{x:seat.x,y:seat.y,w:1,h:1}:{x:0,y:0,w:1,h:1},progress:c?.energy??0}]:[];
-    return [...head,...list.map((t,i)=>{
-      const mine=t.seq?this.sim.ordersView.find(o=>o.seq===t.seq):undefined,step=mine?.status==='active'?this.sim.activity(agentId).progress:0;
-      const site=t.site&&this.builds.find(b=>b.id===t.site),left=t.list?.length??(t.kind==='gather'?undefined:1);
-      const stuck=i?undefined:c?.starving?'food' as const:c?.exhausted?'sleep' as const:t.full!==undefined?'bag' as const:mine?.waited?'missing' as const:undefined;
-      return {id:t.id,action:t.action,...(t.item?{item:t.item}:{}),...(left===undefined?{}:{left}),now:i===0&&!head.length,area:{...t.area},
-        progress:site?site.progress/Math.max(1,site.total):t.total?Math.min(1,(t.total-(t.list?.length??1)+(t.storing?0:step))/t.total):step,
-        ...(stuck?{stuck}:{}),...(i===0&&resting?{resting}:{}),...(t.storing?{storing:true}:{})};
-    })];
-  }
+  // ---- Tarefas dos moradores e pausas: a implementacao mora em game-tasks.ts; aqui fica so a porta tipada ----
+  tasksOf(agentId:string):TaskView[]{return tasksLib.tasksOf(this,agentId);}
   /** Who has a free place among their tasks. */
   get taskSlots(){return TASK_SLOTS;}
-  private roomForTask(agentId:string){
-    if((this.duties[agentId]?.length??0)>=this.taskSlotsOf(agentId))throw Error('A fila de tarefas está cheia.');
-    const no=this.sim.refusal(agentId);if(no)throw Error('Não vai agora: está '+no);
-  }
-  private addSteps(agentId:string,action:string,list:{id:string;action:string}[],cells:readonly Point[],item?:string){
-    const xs=cells.map(p=>p.x),ys=cells.map(p=>p.y),x=Math.min(...xs),y=Math.min(...ys);
-    this.addTask(agentId,{kind:'steps',action,list,...(item?{item}:{}),at:{x:cells[0].x,y:cells[0].y},area:{x,y,w:Math.max(...xs)-x+1,h:Math.max(...ys)-y+1},total:list.length});
-  }
-  /** A new task goes to the end of the list; the first one starts at once. */
-  private addTask(agentId:string,part:Omit<Task,'id'|'mapId'|'seq'|'target'|'skip'>,first?:string){
-    this.actorCell(agentId);this.roomForTask(agentId);
-    const list=this.duties[agentId]??=[],id=Math.max(0,...Object.values(this.duties).flat().map(t=>t.id))+1;
-    const task:Task={...part,id,mapId:this.mapId,seq:0,target:'',skip:[]};list.push(task);
-    if(this.breaks[agentId]?.held)delete this.breaks[agentId];
-    if(list.length===1&&!this.breaks[agentId]){
-      const problem=this.nextStep(agentId,task,first);
-      if(problem){this.dropTask(agentId,task);throw Error(problem);}
-    }
-    this.watch(agentId);this.releaseHold();
-  }
-  private watch(agentId:string){
-    const task=this.duties[agentId]?.[0];
-    // Nowhere to put things: lives on meanwhile, and may eat some of it.
-    if(task&&!this.breaks[agentId]&&task.full===undefined)this.sim.onDuty.add(agentId);else this.sim.onDuty.delete(agentId);
-  }
-  /** Things some task still has to get to. What someone only waits beside is free for others. */
-  private pending(except?:Task,by?:string):Set<string>{
-    const out=new Set<string>();if(!Object.keys(this.duties).length)return out;
-    const waiting=new Set(this.sim.ordersView.flatMap(o=>o.waited&&o.status==='active'?[o.seq]:[]));
-    for(const [who,list] of Object.entries(this.duties))if(who!==by)for(const t of list)if(t!==except&&t.mapId===this.mapId)for(const x of t.list??[])if(!(x.id===t.target&&waiting.has(t.seq)))out.add(x.id);
-    return out;
-  }
-  private dropTask(agentId:string,task:Task){
-    const list=this.duties[agentId];if(!list)return;
-    list.splice(list.indexOf(task),1);if(!list.length){delete this.duties[agentId];delete this.breaks[agentId];}
-    // Ground marked to be dug or cut and never reached goes back to what it was.
-    const marks=[this.project.economy?.groundPreparation?.item,this.project.economy?.groundClearing?.item],left=new Set(task.list?.map(t=>t.id)),n=this.planted.length;
-    if(left.size)this.planted=this.planted.filter(p=>!(left.has(p.id)&&p.stage===0&&marks.includes(p.item)));
-    if(n!==this.planted.length)this.remap();
-    this.watch(agentId);
-  }
-  /** Stops the step under way; the task starts it again when its turn comes. */
-  private suspend(agentId:string){const task=this.duties[agentId]?.[0];if(!task?.seq)return;this.sim.cancel(task.seq);task.seq=0;delete task.storing;}
-  cancelTask(agentId:string,id:number){
-    // The rest on the menu: cancelling it lets the queued tasks go on.
-    if(id<0){this.sim.cancel(-id);this.watch(agentId);return;}
-    const task=this.duties[agentId]?.find(t=>t.id===id);if(!task)return;
-    if(task===this.duties[agentId][0])this.suspend(agentId);
-    this.dropTask(agentId,task);
-  }
-  /** Puts a task in another place of the list; the first one is done now. */
-  moveTask(agentId:string,id:number,to:number){
-    const list=this.duties[agentId],from=list?.findIndex(t=>t.id===id)??-1;if(from<0)return;
-    to=Math.max(0,Math.min(list.length-1,to));if(to===from)return;
-    if(!to||!from)this.suspend(agentId);
-    list.splice(to,0,...list.splice(from,1));this.watch(agentId);
-  }
-  /** Lets a character see to its needs: the tasks wait and go on by themselves once it is well. */
-  /** Sets a character free: the tasks are kept and wait until the player says to go on, or gives a new one. */
-  release(agentId:string){
-    if(!this.duties[agentId]?.length)return;
-    this.suspend(agentId);this.breaks[agentId]={night:!!this.breaks[agentId]?.night,held:true};this.watch(agentId);
-  }
-  released(agentId:string){return !!this.breaks[agentId]?.held;}
-  takeBreak(agentId:string){
-    if(!this.duties[agentId]?.length||this.breaks[agentId])return;
-    const c=this.sim.condition(agentId),night=this.inBedHours(agentId);
-    if(!c?.hungry&&!this.sim.canRest(agentId))throw Error('Não há lugar para descansar. Construa um banco ou uma cama.');
-    this.suspend(agentId);this.breaks[agentId]={night};this.watch(agentId);this.releaseHold();
-  }
-  endBreak(agentId:string){
-    if(!this.breaks[agentId])return;
-    // Still too weak: it goes on by itself once it is well.
-    delete this.breaks[agentId].held;
-    const no=this.sim.refusal(agentId);if(no)throw Error('Não vai agora: está '+no);
-    delete this.breaks[agentId];this.watch(agentId);
-  }
-  onBreak(agentId:string){return !!this.breaks[agentId];}
-  /** Whether a pause would do this one good now. */
-  wantsBreak(agentId:string){const c=this.sim.condition(agentId);return !!this.duties[agentId]?.length&&!!c&&(c.hungry||c.tired||this.inBedHours(agentId));}
-  private inBedHours(agentId:string){const e=this.map.entities.find(e=>e.id===agentId);return !!e&&!!this.daily?.bedtime(e.model??agentId,this.hour,this.day);}
-  /** Orders the next piece of a task; answers why the task is over when there is none. */
-  private nextStep(agentId:string,task:Task,first?:string):string{
-    const me=this.sim.entities.find(e=>e.id===agentId);if(!me)return 'não está aqui';
-    const go=(id:string,interaction:string)=>{task.seq=this.sim.order({kind:'interact',agentId,objectId:id,interaction,priority:100});task.target=id;return '';};
-    try{
-      if(task.kind==='gather'){
-        if(!task.list&&task.skip.length>=GATHER_MAX)return 'terminou por aqui';
-        const wanted=task.list&&new Set(task.list.map(t=>t.id)),skip=new Set(task.skip),far=(t:Point)=>Math.abs(t.x-me.x)+Math.abs(t.y-me.y);
-        // The piece pointed at first is always reached, however far the resident stands:
-        // the radius only limits the pieces taken after it, around that first spot.
-        const pointed=first??(task.first&&!skip.has(task.first)?task.first:undefined);
-        const found=this.gatherTargets(task.gather!,at=>!!wanted||around(task.at,at),task).filter(t=>(!wanted||wanted.has(t.id))&&!skip.has(t.id))
-          .sort((p,q)=>Number(q.id===pointed)-Number(p.id===pointed)||far(p)-far(q)||(p.id<q.id?-1:1));
-        if(task.list){const there=new Set(found.map(t=>t.id));task.list=task.list.filter(t=>there.has(t.id));}
-        // Pointed first but filtered out (busy or pending elsewhere): go to it anyway.
-        if(pointed&&!found.some(t=>t.id===pointed)){const direct=this.gatherTargets(task.gather!,()=>true).find(t=>t.id===pointed);if(direct)found.unshift(direct);}
-        return found[0]?go(found[0].id,found[0].interaction):task.list?'terminou a área':'não há mais nada por perto';
-      }
-      if(task.kind==='steps'){
-        let problem='terminou';
-        while(task.list!.length){
-          const t=task.list![0],action=this.actionAt(t.id,t.action);
-          // Out of ingredients halfway through a batch: enough for now, the next task goes on.
-          if(action?.recipe&&task.list!.length<task.total){const bag=this.sim.agentsView[agentId]?.inventory??{};if(action.requires.some(r=>(bag[r.item]??0)<r.count))return 'faltaram ingredientes';}
-          if(action&&!this.sim.ordersView.some(o=>(o.status==='active'||o.status==='queued')&&!o.waited&&!o.auto&&o.input.kind==='interact'&&o.input.objectId===t.id))
-            try{return go(t.id,t.action);}catch(err){problem=(err as Error).message;}
-          task.list!.shift();
-        }
-        return problem;
-      }
-      if(task.kind==='fish'){
-        const spot=this.shoreFor(agentId,task.at);
-        task.seq=this.sim.order({kind:'fish',agentId,x:spot.stand.x,y:spot.stand.y,waterX:spot.water.x,waterY:spot.water.y,priority:100});
-      }else if(task.kind==='build'){
-        if(!this.builds.some(b=>b.id===task.site&&!b.done))return 'terminou';
-        task.seq=this.sim.order({kind:'build',agentId,siteId:task.site!,priority:100});
-      }else task.seq=this.sim.order({kind:'move',agentId,x:task.at.x,y:task.at.y,priority:100,linger:MOVE_LINGER_TICKS});
-      return '';
-    }catch(err){return (err as Error).message;}
-  }
-  /** Walks to the nearest warehouse with a full bag. False when there is none to reach or it takes nothing. */
-  private goStore(agentId:string,task:Task):boolean{
-    const stock=this.stock(),areas=stock?.spots?.()??[],me=this.actorCell(agentId),map=this.map,walls=this.walls(map);
-    if(!areas.length||!this.storable(agentId).length)return false;
-    const path=findPath(me,p=>areas.some(a=>beside(a,p)),map.width,map.height,new Set(),(a,b)=>walls.canStep(a,b));
-    if(!path)return false;
-    const to=path.at(-1)??me;task.storing=true;
-    task.seq=this.sim.order({kind:'move',agentId,x:to.x,y:to.y,priority:100});return true;
-  }
-  /** What leaves the bag at the warehouse: never tools or what the player keeps there. Food only if nothing else can go. */
-  private storable(agentId:string):[string,number][]{
-    const a=this.sim.agentsView[agentId],stock=this.stock();if(!a||!stock)return [];
-    const tools=new Set(Object.values(this.rules.tools??{})),items=this.project.economy!.items,used=this.reserved(agentId);
-    // What the queued recipes will use stays in the bag too.
-    const all=Object.entries(a.inventory).map(([item,n]):[string,number]=>[item,n-Math.max(a.locked?.[item]??0,used[item]??0)]).filter(([item,n])=>n>0&&!tools.has(item)&&stock.accepts(item));
-    const goods=all.filter(([item])=>!items.find(i=>i.id===item)?.eat);
-    return goods.length?goods:all;
-  }
-  private bagRoom(agentId:string){return Object.values(this.sim.agentsView[agentId]?.inventory??{}).filter(n=>n>0).length<BAG_SLOTS;}
-  private taskTick(events:GameEvent[]){
-    for(const [agentId,list] of Object.entries(this.duties)){
-      const task=list[0];if(task.mapId!==this.mapId||!this.sim.agent(agentId))continue;
-      const orders=this.sim.ordersView,c=this.sim.condition(agentId),open=(o:(typeof orders)[number])=>o.status==='queued'||o.status==='active';
-      const own=orders.filter(o=>open(o)&&o.seq!==task.seq&&(o.assignee??o.input.agentId)===agentId);
-      // At the end of its strength it goes to rest, as anyone would; what was asked is kept for later.
-      if(c?.exhausted)this.breaks[agentId]??={night:false};
-      const pause=this.breaks[agentId];
-      if(pause){
-        if(pause.held||c&&(c.exhausted||c.starving||c.food<PECKISH||c.energy<LOW)||own.length||this.sim.eating(agentId)||pause.night&&this.inBedHours(agentId)){this.suspend(agentId);this.watch(agentId);continue;}
-        delete this.breaks[agentId];
-      }
-      this.watch(agentId);
-      const mine=task.seq?orders.find(o=>o.seq===task.seq):undefined;
-      if(mine&&open(mine))continue;
-      if(c?.starving){task.seq=0;continue;}
-      const end=(reason='')=>{this.dropTask(agentId,task);if(reason&&task.gather)events.push({type:'gather.ended',entityId:agentId,reason});};
-      const drop=()=>{if(task.kind==='steps'){const at=task.list!.findIndex(t=>t.id===task.target);if(at>=0)task.list!.splice(at,1);}else if(task.list)task.list=task.list.filter(t=>t.id!==task.target);else task.skip.push(task.target);};
-      if(mine){
-        task.seq=0;
-        if(task.storing){
-          delete task.storing;
-          const at=this.sim.entities.find(e=>e.id===agentId)!,stock=this.stock()!;
-          if(stock.spots!().some(a=>beside(a,at)))for(const [item,n] of this.storable(agentId)){stock.add(item,n);this.sim.changeItem(agentId,item,-n);}
-          if(!this.bagRoom(agentId))task.full=this.beat;
-        }else if(mine.status==='failed'&&mine.reason==='mochila cheia'){if(!this.goStore(agentId,task))task.full=this.beat;}
-        else if(mine.status==='failed'&&mine.reason==='espera esgotada'){end(task.gather?'faltou ferramenta':'');continue;}
-        else if(mine.status==='done'||mine.status==='failed'){
-          if(task.kind!=='gather'&&task.kind!=='steps'){end();continue;}
-          drop();
-        }
-      }
-      if(task.seq)continue;
-      if(task.full!==undefined){
-        // Full with nowhere to leave it: looks again now and then, or as soon as there is room.
-        if(this.bagRoom(agentId))delete task.full;
-        else{if((this.beat-task.full)%40===39&&this.goStore(agentId,task))delete task.full;this.watch(agentId);continue;}
-      }
-      // Whatever else it was sent to do goes first: a bench, its house, a fright.
-      if(own.some(o=>!o.auto))continue;
-      const over=this.nextStep(agentId,task);if(over)end(over);
-    }
-  }
+  private roomForTask(agentId:string){return tasksLib.roomForTask(this,agentId);}
+  private addSteps(agentId:string,action:string,list:{id:string;action:string}[],cells:readonly Point[],item?:string){return tasksLib.addSteps(this,agentId,action,list,cells,item);}
+  private addTask(agentId:string,part:Omit<Task,'id'|'mapId'|'seq'|'target'|'skip'>,first?:string){return tasksLib.addTask(this,agentId,part,first);}
+  private watch(agentId:string){return tasksLib.watch(this,agentId);}
+  private pending(except?:Task,by?:string){return tasksLib.pending(this,except,by);}
+  private dropTask(agentId:string,task:Task){return tasksLib.dropTask(this,agentId,task);}
+  private suspend(agentId:string){return tasksLib.suspend(this,agentId);}
+  cancelTask(agentId:string,id:number){return tasksLib.cancelTask(this,agentId,id);}
+  moveTask(agentId:string,id:number,to:number){return tasksLib.moveTask(this,agentId,id,to);}
+  release(agentId:string){return tasksLib.release(this,agentId);}
+  released(agentId:string){return tasksLib.released(this,agentId);}
+  takeBreak(agentId:string){return tasksLib.takeBreak(this,agentId);}
+  endBreak(agentId:string){return tasksLib.endBreak(this,agentId);}
+  onBreak(agentId:string){return tasksLib.onBreak(this,agentId);}
+  wantsBreak(agentId:string){return tasksLib.wantsBreak(this,agentId);}
+  private inBedHours(agentId:string){return tasksLib.inBedHours(this,agentId);}
+  private nextStep(agentId:string,task:Task,first?:string):string{return tasksLib.nextStep(this,agentId,task,first);}
+  private goStore(agentId:string,task:Task):boolean{return tasksLib.goStore(this,agentId,task);}
+  private storable(agentId:string):[string,number][]{return tasksLib.storable(this,agentId);}
+  private bagRoom(agentId:string){return tasksLib.bagRoom(this,agentId);}
+  private taskTick(events:GameEvent[]){return tasksLib.taskTick(this,events);}
   /** The connected crop patch, or an explicitly selected rectangle, filtered to actionable plants. */
   batchTargets(id:string,a?:Point,b?:Point){
     const start=this.planted.find(p=>p.id===id&&p.mapId===this.mapId);
