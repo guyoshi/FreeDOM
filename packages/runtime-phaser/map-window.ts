@@ -82,7 +82,7 @@ export function mapWindow(host:MapHost,close:()=>void,render:()=>void,notice:str
     const input=el('input',{className:'gh-pin-name',value:mapView.draftName,maxLength:32,placeholder:'Nome do local',required:true});
     input.addEventListener('input',()=>{mapView.draftName=input.value;});
     const form=el('form',{className:'gh-pin-form'},input,
-      div('gh-row2',button('gh-pill yellow gh-grow','Salvar alfinete',()=>{},'✓ Salvar'),
+      div('gh-row2',button('gh-pill yellow gh-grow','Salvar alfinete',()=>{},icon('check',18),'Salvar'),
       button('gh-pill','Cancelar',cancelDraft,icon('close',18))));
     form.addEventListener('submit',e=>{e.preventDefault();saveDraft();});
     return form;
@@ -95,14 +95,14 @@ export function mapWindow(host:MapHost,close:()=>void,render:()=>void,notice:str
     if(picked.kind==='pin')return div('gh-map-detail',
       div('gh-line',icon('pin',22,'#da655b'),span('gh-sub',picked.name)),
       
-      button('gh-pill yellow','Ir até lá',go,'➜ Ir até lá'),
+      button('gh-pill yellow','Ir até lá',go,icon('right',18),'Ir até lá'),
       div('gh-row2',
         button('gh-pill','Editar alfinete',()=>{mapView.editing=picked.id;mapView.draft={x:picked.x,y:picked.y};mapView.draftName=picked.name;render();},icon('pencil',18)),
         button('gh-pill danger','Remover alfinete',()=>{host.unmark(picked.id);mapView.pick='';render();},icon('trash',18))));
     return div('gh-map-detail',
       div('gh-line',art(picked),span('gh-sub',picked.name)),
       div('gh-muted',picked.detail+(picked.note?' · '+picked.note:'')),
-      button('gh-pill yellow','Ir até lá',go,'➜ Ir até lá'));
+      button('gh-pill yellow','Ir até lá',go,icon('right',18),'Ir até lá'));
   };
   const side=div('gh-block gh-map-side',
     div('gh-between',span('gh-sub','Alfinetes'),span('gh-tag',String(pins.length)),

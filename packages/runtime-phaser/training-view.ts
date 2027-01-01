@@ -2,6 +2,7 @@
 import {bar,button,div,el,icon,span} from './ui-kit.ts';
 import type {icons} from './ui-kit.ts';
 import {loadAudioPrefs} from '../core/audio-prefs.ts';
+import {iconNode} from './icon-resolver.ts';
 
 export type HudTrade={id:string;name:string;level:number;max:boolean;talent:boolean;fill:number;size:number;room:number;missing:number};
 export type HudAbility={id:string;name:string;detail:string};
@@ -27,7 +28,7 @@ export function createPour(host:{train:(id:string,trade:string,n:number)=>number
     const t=data.trades.find(t=>t.id===trade),row=document.querySelector<HTMLElement>(`[data-pour="${trade}"]`);if(!t||!row)return;
     row.querySelector<HTMLElement>('.gh-trade-fill')!.style.width=t.fill*100+'%';
     row.querySelector('.gh-trade-level')!.textContent=label(t);
-    const pocket=document.querySelector('.gh-points');if(pocket)pocket.textContent='★ '+data.points;
+    const pocket=document.querySelector<HTMLElement>('.gh-points');if(pocket){pocket.replaceChildren(iconNode('★',{variant:'control',size:16}),span('',String(data.points)));pocket.title='Pontos: '+data.points;pocket.setAttribute('aria-label','Pontos: '+data.points);}
     const xpBar=document.querySelector<HTMLElement>('.gh-xp-bar'),xpFill=xpBar?.querySelector<HTMLElement>('div');
     if(xpFill)xpFill.style.width=Math.min(100,data.points)+'%';
     xpBar?.classList.toggle('full',data.points>=100);
@@ -91,12 +92,12 @@ export function trainingColumn(id:string,data:HudTraining,pour:Pour,
   const owned=data.abilities?.length?div('gh-ability-owned',...data.abilities.map(a=>{
     const n=span('gh-ability-chip',a.name);n.title=a.detail;return n;})):null;
   return div('gh-block gh-training'+(hint?' first-points':''),
-    div('gh-between',span('gh-sub','Habilidades'),span('gh-tag gh-points'+(data.points?' ready':''),'★ '+data.points)),
+    div('gh-between',span('gh-sub','Habilidades'),(()=>{const tag=span('gh-tag gh-points'+(data.points?' ready':''),iconNode('★',{variant:'control',size:16}),span('',String(data.points)));tag.title='Pontos: '+data.points;tag.setAttribute('aria-label','Pontos: '+data.points);return tag;})()),
     xpBar,choiceBox,owned,
     div('gh-skills',...data.trades.map(t=>{
       const fill=el('i',{className:'gh-trade-fill'});fill.style.width=t.fill*100+'%';
       const row=button('gh-trade'+(t.talent?' star':'')+(data.points&&t.room?' open':''),t.name,()=>{},
-        span('gh-trade-name',icon(tradeIcons[t.id]??'sprout',22,'var(--gk-good-dark)'),t.name+(t.talent?' ★':'')),span('gh-trade-level',label(t)),span('gh-trade-bar',fill));
+        span('gh-trade-name',icon(tradeIcons[t.id]??'sprout',22,'var(--gk-good-dark)'),span('',t.name),t.talent?iconNode('★',{variant:'control',size:16,label:'Talento'}):null),span('gh-trade-level',label(t)),span('gh-trade-bar',fill));
       row.dataset.pour=t.id;row.dataset.key='pour:'+t.id;
       row.addEventListener('pointerdown',e=>{e.preventDefault();row.focus();pour.start(id,t.id);});
       row.addEventListener('keydown',e=>{if(e.code==='Enter'||e.code==='Space'){e.preventDefault();e.stopPropagation();if(!e.repeat)pour.start(id,t.id);}});

@@ -67,7 +67,7 @@ export function mountDevPanel(parent:HTMLElement,host:DevHost){
       const out=await host.act(action,arg);
       const said=hooks?.onDone?.();
       status=typeof said==='string'&&said?said
-        :typeof out==='string'&&out?out:label+' ✓';statusErr=false;
+        :typeof out==='string'&&out?out:label+' pronto';statusErr=false;
     }catch(e){hooks?.onError?.();
       status=e instanceof Error?e.message:String(e);statusErr=true;}
     render(true);

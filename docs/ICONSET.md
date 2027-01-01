@@ -126,8 +126,8 @@ momento da loja (noite/chuva) colada no nome da oferta como texto; agora
 viaja como `mark` (token) + `markText` (palavra) em `ShopOffer`, desenhada
 por `iconNode` na célula e no detalhe, com a palavra no rótulo acessível.
 Segue Unicode de propósito: fala dos moradores (texto livre, ex. presente
-anunciado), símbolos tipográficos, `fillText` de emergência no canvas do
-editor quando a figura não carrega, e o ✓ tipográfico do Studio. Terceira
+anunciado), símbolos tipográficos no núcleo/editor, `fillText` de emergência
+no canvas do editor quando a figura não carrega, e o ✓ tipográfico do Studio. Terceira
 varredura (01/01/2027, sobre `184714d`): o sinal de aviso do Studio ainda
 ia cru no texto (estado de salvamento, avisos de efeitos, avisos de sprite)
 embora o kit já o desenhasse como `alert` e a tela de eventos já o usasse
@@ -151,3 +151,16 @@ ele. Agora os três tokens resolvem para o kit e cada selo leva a palavra
 ("Em pausa"/"Repete") no rótulo acessível, igual à loja e à prateleira; o
 teste de varredura cobre também `⏸ ▶ ↻`. Seguem tipográficos de propósito:
 `▼` de continuar diálogo, `▲` da bússola do mapa e setas de controle.
+
+Quarta varredura (01/01/2027, sobre `6fb8500`): marcas que o kit já desenhava
+ainda iam cruas na superfície do jogador — estrela de pontos/talento no
+treinamento e na ficha, salvar/ir do mapa, estado e seleção de construir,
+sim/não do evento, marca de item marcado na mochila/armazém, gostos
+(favorito/gosta/não gosta), selo de pontos no botão de moradores (antes
+`content` de CSS) e cancelar de construir. Agora `✓`/`➜`/`✕` também resolvem
+para o kit (`check`/`right`/`close`, como `★`/`♥` já resolviam) e cada lugar
+desenha por `iconNode`/`icon` com a palavra ou o rótulo acessível ao lado
+("Pontos: N", "Talento", "Salvar", "Ir até lá"); o significado dos símbolos
+não muda, só o desenho. O teste de varredura reprova `★ ✓ ➜ ♥ ✕` crus em
+`packages/runtime-phaser` fora de `iconNode`, preservando token interno do
+núcleo, fala livre, tipográfico do Studio e o selo de balão da cabeça.

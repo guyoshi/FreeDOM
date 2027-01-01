@@ -28,7 +28,7 @@ export function createGatheringUi(host:GatheringHost,redraw:()=>void){
   const placeOf=(id:string)=>host.view()?.rules.places.find(p=>p.id===id);
   const portrait=(id:string,size:number,mark?:'yes'|'no'|'busy')=>{
     const who=host.person(id),box=span('gv-face',face(who,size));box.title=who.name;
-    if(mark)box.append(span('gv-mark '+mark,mark==='yes'?'✓':mark==='no'?'✕':icon('hammer',12)));return box;
+    if(mark)box.append(span('gv-mark '+mark,icon(mark==='yes'?'check':mark==='no'?'close':'hammer',12)));return box;
   };
   const act=(fn:()=>void)=>{fn();redraw();};
   /** Starts a new one at this spot, or edits the one already set. */
@@ -57,7 +57,7 @@ export function createGatheringUi(host:GatheringHost,redraw:()=>void){
       span('gv-hour',iconNode(d.hour>=18||d.hour<6?'🌙':'☀️',{size:20}),' '+clock(d.hour)),button('gv-round','Mais tarde',set(()=>{d.hour=Math.min(v.rules.hours.to,d.hour+1);}),'+'));
     const all=v.people.every(p=>d.invited.has(p));
     const who=(label:string,on:boolean,toggle:()=>void,picture:Node)=>{const b=button('gv-guest'+(on?' on':''),label,set(toggle),picture,span('gv-name',label));
-      if(on)b.append(span('gv-mark yes','✓'));return b;};
+      if(on)b.append(span('gv-mark yes',icon('check',12)));return b;};
     const ok=button('gv-ok','Marcar evento',()=>submit(()=>{host.plan({mapId:d.mapId,x:d.x,y:d.y,place:d.place,kind:d.kind,day:d.day,hour:d.hour,invited:[...d.invited]});draft=undefined;dismissed='';}),icon('check',30));
     ok.disabled=!d.invited.size;
     const guests=div('gv-row gv-guests',who('Todos',all&&v.people.length>0,()=>{d.invited=new Set(all?[]:v.people);},span('gv-all',icon('people',30))),

@@ -172,13 +172,14 @@ test('resíduo Unicode: todo pictograma do código tem kit ou classificação ex
   const {readFileSync,readdirSync}=await import('node:fs');
   const resolver=readFileSync(new URL('../packages/runtime-phaser/icon-resolver.ts',import.meta.url),'utf8');
   const kit=new Set([...resolver.split('KIT_BY_WEATHER')[0].matchAll(/'([^']+)':'[a-z-]+'/g)].map(m=>normalizeIconToken(m[1])));
-  // Símbolos tipográficos e de controle preservados (✓ ✕ ➜ ☆ ✎) e natureza
-  // sem arte ainda (🌸 flor, 🍄 cogumelo: falta arte no catálogo do jogo, não
-  // desenho genérico inventado). A tela de eventos do editor desenha pelo
-  // mesmo resolvedor/kit (rótulos de opção e placeholder, que não aceitam
-  // nó, vão só com a palavra). Qualquer pictograma novo fora daqui precisa
-  // de kit/catálogo ou entrar nesta lista com motivo.
-  const classified=new Set(['✓','✕','➜','☆','✎','🌸','🍄']);
+  // Símbolos tipográficos do editor preservados (☆ ✎) e natureza sem arte
+  // ainda (🌸 flor, 🍄 cogumelo: falta arte no catálogo do jogo, não desenho
+  // genérico inventado). ✓ ✕ ➜ ★ ♥ têm desenho no kit e são desenhados por
+  // ele na superfície do jogador (varredura abaixo). A tela de eventos do
+  // editor desenha pelo mesmo resolvedor/kit (rótulos de opção e placeholder,
+  // que não aceitam nó, vão só com a palavra). Qualquer pictograma novo fora
+  // daqui precisa de kit/catálogo ou entrar nesta lista com motivo.
+  const classified=new Set(['☆','✎','🌸','🍄']);
   // ⏸ ▶ ↻ are not pictographs, but they are controls the kit already draws
   // (pause/play/sync): raw in a badge or button they were the same residue.
   const pictograph=/[\u{1F000}-\u{1FAFF}\u2600-\u27BF\u2B00-\u2BFF\u23F8\u25B6\u21BB]/u;
@@ -206,6 +207,19 @@ test('resíduo Unicode: todo pictograma do código tem kit ou classificação ex
       readFileSync(new URL('../'+file,import.meta.url),'utf8').split('\n')
         .forEach((line,i)=>{if((line.includes('⚠')&&!line.includes("iconNode('⚠'"))||line.includes('↩'))raw.push(`${file}:${i+1}`);});
   assert.deepEqual(raw,[]);
+  // Same rule on the player surface: check/star/heart/close/arrow marks the
+  // kit already draws (training points and talent, map save/go, build status
+  // and team check, gathering yes/no, bag/warehouse marks, taste marks,
+  // skill star, points badge) must go through iconNode/icon, never raw text
+  // or CSS content. Tokens in core/studio and the head-bubble badge type
+  // stay internal/typographic on purpose, so this sweep is runtime-phaser.
+  const rawPlayer:string[]=[];
+  for(const file of walk('packages/runtime-phaser'))
+    if(/\.(ts|css)$/.test(file)&&!file.endsWith('icon-resolver.ts')&&!file.endsWith('head-layer.ts'))
+      readFileSync(new URL('../'+file,import.meta.url),'utf8').split('\n')
+        .forEach((line,i)=>{for(const ch of '★✓➜♥✕')
+          if(line.includes(ch)&&!(line.includes('iconNode(')&&line.includes(`'${ch}'`)))rawPlayer.push(`${file}:${i+1} ${ch}`);});
+  assert.deepEqual(rawPlayer,[]);
 });
 
 test('loja: marca de momento (noite/chuva) viaja como token+palavra, nome sem emoji colado',async()=>{

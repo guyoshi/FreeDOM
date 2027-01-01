@@ -133,7 +133,7 @@ export function createBuildUi(d:Deps){
   /** A piece is paid from the inventory and warehouse; a building also from the builders' bags. */
   const owned=(item:string,e:Entry)=>host.stock?.(item,!e.paidNow)??0;
   const missing=(e:Entry)=>e.cost.some(c=>owned(c.item,e)<c.count);
-  const status=(e:Entry)=>e.built?'✓ Construído':missing(e)?'Faltam materiais':'✓ Materiais disponíveis';
+  const status=(e:Entry)=>e.built?'Construído':missing(e)?'Faltam materiais':'Materiais disponíveis';
   const details=(e:Entry)=>{
     const materials=[...e.cost].sort((a,b)=>a.item.localeCompare(b.item)).map(c=>{
       const have=owned(c.item,e),name=host.item(c.item).name;
@@ -170,7 +170,7 @@ export function createBuildUi(d:Deps){
         // On a controller A on the tile builds; with a mouse, the first click only shows it.
         if(document.body.dataset.device==='pad'&&!(e.paidNow&&missing(e)))e.go();
       },div('bh-thumb',e.picture(false)),span('bh-name',e.name),
-        span('bh-status'+(e.built?' built':missing(e)?' lack':' ready'),e.built||!missing(e)?'✓':'!'));
+        span('bh-status'+(e.built?' built':missing(e)?' lack':' ready'),e.built||!missing(e)?icon('check',12):'!'));
       tile.title=`${e.name} — ${status(e)}`;tile.dataset.key=e.key;tile.onfocus=()=>select(e);tile.ondblclick=()=>{if(!(e.paidNow&&missing(e)))e.go();};
       return tile;
     });
@@ -186,12 +186,12 @@ export function createBuildUi(d:Deps){
   };
   const placing=()=>{
     const b=def()!,problem=notice||host.check(b.id,corner(b));
-    return [div('bh-banner'+(problem?' bad':'')+(cursor.y<(host.origin()?.height??0)*.45?' low':''),iconNode(b.icon,{className:'bh-emoji'}),`${b.name} · ${b.w}×${b.h}`,span('bh-why',problem||'Escolha onde construir'),...cost(Object.fromEntries(b.cost.map(c=>[c.item,c.count]))),button('bh-x','Cancelar',close,'✕')),
+    return [div('bh-banner'+(problem?' bad':'')+(cursor.y<(host.origin()?.height??0)*.45?' low':''),iconNode(b.icon,{className:'bh-emoji'}),`${b.name} · ${b.w}×${b.h}`,span('bh-why',problem||'Escolha onde construir'),...cost(Object.fromEntries(b.cost.map(c=>[c.item,c.count]))),button('bh-x','Cancelar',close,icon('close',16))),
       div('bh-confirm pad-only',pill('Construir aqui','A','check',confirmPlace),pill('Cancelar','B','close',close))];
   };
   const laying=()=>{
     const p=pieceDef()!;
-    return [div('bh-banner'+(notice?' bad':'')+(cursor.y<(host.origin()?.height??0)*.45?' low':''),pieceArt(p),p.name,span('bh-why',notice||(p.single?'Clique para construir · Y remove · botão direito cancela':'Clique ou arraste para construir · Y remove · botão direito cancela')),...cost(Object.fromEntries(p.cost.map(c=>[c.item,c.count]))),button('bh-x','Cancelar',close,'✕')),
+    return [div('bh-banner'+(notice?' bad':'')+(cursor.y<(host.origin()?.height??0)*.45?' low':''),pieceArt(p),p.name,span('bh-why',notice||(p.single?'Clique para construir · Y remove · botão direito cancela':'Clique ou arraste para construir · Y remove · botão direito cancela')),...cost(Object.fromEntries(p.cost.map(c=>[c.item,c.count]))),button('bh-x','Cancelar',close,icon('close',16))),
       div('bh-confirm pad-only',pill('Construir','A','check',()=>lay(cursor)),button('bh-ok','Remover',demolish,span('gh-key light','Y'),'Remover'),pill('Cancelar','B','close',close))];
   };
   const bagHas=(p:BuildPerson,item:string)=>p.bag?p.bag.find(i=>i.id===item)?.count??0:p.inventory?.[item]??0;
@@ -211,7 +211,7 @@ export function createBuildUi(d:Deps){
       div('bh-list',...list.map(p=>{
         const on=picked.includes(p.id),row=button('bh-row'+(on?' on':''),p.name,()=>toggle(p.id),face(p,40),
           div('bh-who',span('bh-name',p.name),span('bh-act',free(p)?'Livre':p.activity)),
-          span('bh-skill',icon('hammer',18,'var(--gk-good-dark)'),String(p.skills.find(k=>k.id===BUILD_SKILL)?.level??0)),span('bh-check',on?'✓':''));
+          span('bh-skill',icon('hammer',18,'var(--gk-good-dark)'),String(p.skills.find(k=>k.id===BUILD_SKILL)?.level??0)),span('bh-check',on?icon('check',16):''));
         row.dataset.key=p.id;return row;})),
       notice?div('bh-lack',notice):null,
       picked.length?off(go,host.paused?.()):off(go)),

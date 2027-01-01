@@ -452,7 +452,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
           :[span('gh-line','Nada aqui ainda.')]))));
   };
   const tabs=(list:[string,string][],current:string,set:(id:string)=>void)=>tabBar(list,current,id=>{set(id);render();});
-  const cell=(from:Side,id:string,count:number,onclick:()=>void,cls:string,tag='')=>{
+  const cell=(from:Side,id:string,count:number,onclick:()=>void,cls:string,tag?:Node|string)=>{
     const b=button('gh-cell'+cls,`${item(id).name} × ${count}`,onclick,itemArt(id),span('gh-n',String(count)),...(tag?[span('gh-mark',tag)]:[]));
     b.dataset.key=from+':'+id;return b;
   };
@@ -558,7 +558,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         bar(slotsUsed(store[s])/Math.max(1,host.economy[s].slots)),
         grid(s,entries(s).map(([id,n])=>{const on=side===s&&!!marked[id];
           // A mão leva o item para a outra caixa; um clique torto ainda só marca.
-          return draggable(cell(s,id,n,()=>{if(swallowClick)return;mark(s,id);},(on?' on':'')+(on&&picked===id?' picked':''),on?'✓'+marked[id]:''),s,id,dragged({marked,side,from:s,id,have:n}));}),6));
+          return draggable(cell(s,id,n,()=>{if(swallowClick)return;mark(s,id);},(on?' on':'')+(on&&picked===id?' picked':''),on?span('',icon('check',12),String(marked[id])):''),s,id,dragged({marked,side,from:s,id,have:n}));}),6));
       box.dataset.box=s;return box;
     };
     const total=Object.values(marked).reduce((a,b)=>a+b,0);
@@ -614,7 +614,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       const cells=mine.map(([id,n])=>{
         const on=bagSide===s&&!!marked[id],own=p.bag?.find(i=>i.id===id);
         const art=own?.image?el('img',{className:'gh-item-art',src:own.image,alt:own.name}):itemArt(id);
-        const b=button('gh-cell'+(on?' on':'')+(on&&picked===id?' picked':''),`${own?.name??item(id).name} × ${n}`,()=>{if(swallowClick)return;bagMark(s,id);},art,span('gh-n',String(n)),...(own?.wear?[bar(1-own.wear,5)]:[]),...(on?[span('gh-mark','✓'+marked[id])]:[]),...(s==='bag'&&host.lock&&item(id).eat?[span('gh-lock'+(own?.locked?'':' off'),icon(own?.locked?'lock':'unlock',14),own?.locked&&own.locked<n?String(own.locked):'')]:[]));
+        const b=button('gh-cell'+(on?' on':'')+(on&&picked===id?' picked':''),`${own?.name??item(id).name} × ${n}`,()=>{if(swallowClick)return;bagMark(s,id);},art,span('gh-n',String(n)),...(own?.wear?[bar(1-own.wear,5)]:[]),...(on?[span('gh-mark',icon('check',12),String(marked[id]))]:[]),...(s==='bag'&&host.lock&&item(id).eat?[span('gh-lock'+(own?.locked?'':' off'),icon(own?.locked?'lock':'unlock',14),own?.locked&&own.locked<n?String(own.locked):'')]:[]));
         // The padlock on the item itself switches it; the rest of the cell selects for transfer.
         const toggle=(e:Event)=>{e.preventDefault();e.stopPropagation();toggleLock(id);};
         if(b.querySelector('.gh-lock')){b.querySelector<HTMLElement>('.gh-lock')!.addEventListener('click',toggle);b.addEventListener('contextmenu',toggle);}
@@ -678,9 +678,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const all=host.people(),p=all.find(x=>x.id===person);if(!p)return people();
     const about=host.profile?.(p.id);
     const likes=()=>{
-      const found=about?.tastes??[],mark={favorite:'★',liked:'♥',disliked:'✕',neutral:'–'};
+      const found=about?.tastes??[],mark={favorite:()=>iconNode('★',{variant:'control',size:14}),liked:()=>iconNode('♥',{variant:'control',size:14}),disliked:()=>iconNode('✕',{variant:'control',size:14}),neutral:()=>'–'};
       return Array.from({length:Math.max(4,found.length)},(_,i)=>{const t=found[i];if(!t)return span('gh-like','?');
-        const known=item(t.item),slot=span('gh-like',known.image?el('img',{src:known.image,alt:known.name}):iconNode(known.icon??'?',{label:known.name}),span('gh-taste '+t.taste,mark[t.taste]));
+        const known=item(t.item),slot=span('gh-like',known.image?el('img',{src:known.image,alt:known.name}):iconNode(known.icon??'?',{label:known.name}),span('gh-taste '+t.taste,mark[t.taste]()));
         slot.title=`${known.name}: ${{favorite:'favorito',liked:'gosta',disliked:'não gosta',neutral:'tanto faz'}[t.taste]}`;return slot;});
     };
     const learnt=host.training?.(p.id);
@@ -689,9 +689,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const bio=(who:HudPerson,text?:string)=>text?el('details',{className:'gh-bio'},el('summary',{},'Sobre '+who.name),el('p',{className:'gh-about'},text)):null;
     const hhmm=(h:number)=>String(Math.floor(h)%24).padStart(2,'0')+':'+(h%1?'30':'00');
     const profile=()=>div('gh-two gh-profile-layout',
-      learnt?trainingColumn(p.id,learnt,pour,host.chooseAbility,()=>{drawn='';render();},Object.fromEntries(trades.map(([id,,draw])=>[id,draw]))):div('gh-block gh-training',div('gh-between',span('gh-sub','Habilidades'),span('gh-tag','★ 0')),div('gh-skills',...trades.map(([id,label,draw])=>{
+      learnt?trainingColumn(p.id,learnt,pour,host.chooseAbility,()=>{drawn='';render();},Object.fromEntries(trades.map(([id,,draw])=>[id,draw]))):div('gh-block gh-training',div('gh-between',span('gh-sub','Habilidades'),span('gh-tag',iconNode('★',{variant:'control',size:16,label:'Pontos: 0'}),'0')),div('gh-skills',...trades.map(([id,label,draw])=>{
         const skill=p.skills.find(s=>s.id===id);
-        const cell=div('gh-skill'+(skill?.level?' star':''),div('gh-skill-title',icon(draw,20,'var(--gk-good-dark)'),span('',label+(skill?.level?' ★':''))),bar(((skill?.xp??0)%5)/5,8));
+        const cell=div('gh-skill'+(skill?.level?' star':''),div('gh-skill-title',icon(draw,20,'var(--gk-good-dark)'),span('',label),skill?.level?iconNode('★',{variant:'control',size:14,label:label+' com nível'}):null),bar(((skill?.xp??0)%5)/5,8));
         cell.title=`${label}, nível ${skill?.level??0}`;return cell;}))),
       div('gh-stack',
         div('gh-block',div('gh-between',span('gh-sub','Gostos'),giftWide(p)),div('gh-likes',...likes()),
@@ -1113,7 +1113,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         ...(p.tasks!.length<(p.slots??3)?[off(button('gh-queue-add','Nova ordem para '+p.name,()=>order(p.id),icon('plus',22)),host.paused())]:[])))));
     bars.className='gh-bars'+(ordering&&!tool?' dim':'');
     bars.replaceChildren(
-      div('gh-group left',((b)=>{b.classList.toggle('gh-has-points',list.some(p=>p.points));return b;})(roundButton('people',people_+' (N)',()=>open('people'),String(list.length))),roundButton('hud-bag','Inventário (I)',()=>open('inventory')),roundButton('hud-map','Mapa (M)',host.map?()=>open('map'):undefined),...(host.collection?[roundButton('hud-collection','Jornada da Ilha · Coleções (B)',()=>{jornadaTab='colecoes';host.milestones?.seenCollection?.();open('jornada');})]:[])),
+      div('gh-group left',((b)=>{if(list.some(p=>p.points)){b.classList.add('gh-has-points');b.append(span('gh-points-badge',iconNode('★',{variant:'control',size:16,label:'Morador com pontos para gastar'})));}return b;})(roundButton('people',people_+' (N)',()=>open('people'),String(list.length))),roundButton('hud-bag','Inventário (I)',()=>open('inventory')),roundButton('hud-map','Mapa (M)',host.map?()=>open('map'):undefined),...(host.collection?[roundButton('hud-collection','Jornada da Ilha · Coleções (B)',()=>{jornadaTab='colecoes';host.milestones?.seenCollection?.();open('jornada');})]:[])),
       div('gh-group right',roundButton('hud-build','Construir',builder?()=>builder.open():undefined),roundButton('hud-shop','Loja (L)',host.economy.shop?()=>{shop=host.economy.shop;shopTab='buy';chosen=0;open('shop');}:undefined),...((see=>see?[roundButton('hud-treasure','Mapa do tesouro',see)]:[])(host.bottleMap?.()))),
       ...(host.milestones?.view()?[roundButton('hud-milestones','Jornada da Ilha',()=>{jornadaTab='marcos';open('jornada');},'','gh-marcos-btn')]:[]));
     const mark=(name:string,novel:boolean,pulse:boolean)=>{const b=bars.querySelector<HTMLElement>('[data-action='+name+']');if(b){b.classList.toggle('gh-new-dot',novel);b.classList.toggle('gh-discovery',pulse);}};
