@@ -350,16 +350,37 @@ function serve(){
         if(type==='click'){
           if(typeof body.text==='string'&&body.text){
             const text=body.text;
-            const pick=async()=>{
-              const role=page!.getByRole('button',{name:text}).first();
-              if(await role.count()>0)return role;
-              const byTest=page!.getByTestId(text).first();
-              if(await byTest.count()>0)return byTest;
-              const byText=page!.getByText(text).first();
-              if(await byText.count()>0)return byText;
-              return undefined;
+            /* Nome do botão: primeiro o nome exato ("Sair" não pode cair em "Sair para o início"),
+               depois um único botão que contenha o texto. Dois ou mais candidatos é ambiguidade:
+               recusar com a lista é melhor do que clicar no botão errado e dizer que deu certo. */
+            const pick=async():Promise<{loc?:Locator;ambiguous?:string[]}>=>{
+              const exact=page!.getByRole('button',{name:text,exact:true});
+              if(await exact.count()>0)return {loc:exact.first()};
+              const byTest=page!.getByTestId(text);
+              if(await byTest.count()>0)return {loc:byTest.first()};
+              const named=page!.getByRole('button',{name:text});
+              const many=await named.count();
+              if(many>1){
+                const names=await page!.evaluate((t:string)=>{
+                  const list=Array.from(document.querySelectorAll<HTMLElement>('button,[role=button],[onclick],.title-btn,[data-testid]'))
+                    .filter(e=>e.getClientRects().length>0);
+                  return list.map(e=>((e.getAttribute('aria-label')??'').trim()||(e.innerText||'').trim()).replace(/\s+/g,' '))
+                    .filter(n=>n&&n.toLowerCase().includes(t.toLowerCase())).slice(0,6);
+                },text).catch(()=>[] as string[]);
+                return {ambiguous:names.length?names:Array.from({length:many},(_,i)=>'botão '+(i+1))};
+              }
+              if(many===1)return {loc:named.first()};
+              const byText=page!.getByText(text,{exact:true});
+              if(await byText.count()>0)return {loc:byText.first()};
+              const byAny=page!.getByText(text);
+              if(await byAny.count()>0)return {loc:byAny.first()};
+              return {};
             };
-            const loc=await pick();
+            const picked=await pick();
+            if(picked.ambiguous)
+              return reply(res,409,{ok:false,error:{code:'AMBIGUOUS',
+                message:`"${text}" combina com ${picked.ambiguous.length} botões na tela (${picked.ambiguous.join(' · ')}). Use o nome inteiro ou clique por posição (agent click --at x,y).`}});
+            const loc=picked.loc;
             if(!loc)return reply(res,404,{ok:false,error:{code:'NOT_FOUND',message:`Nenhum botão ou texto "${text}" na tela.`}});
             try{await loc.click({timeout:5000});}
             catch{
@@ -479,7 +500,9 @@ function serve(){
         const started=Date.now();
         let met=false;
         while(Date.now()-started<timeoutMs){
-          if(await condition(cond)){met=true;break;}
+          /* Uma navegação em curso (voltar ao título recarrega a página) faz a página sumir por
+             um instante: isso não é falha da espera, é só continuar esperando. */
+          if(await condition(cond).catch(()=>false)){met=true;break;}
           await sleep(120);
         }
         if(met)recordAction({type:'wait',for:cond,timeoutMs});

@@ -54,7 +54,9 @@ Sessão de jogo (Chromium isolado, sem tocar nos saves do jogador)
       Aperta uma tecla (--hold segura, para andar; --times repete).
   agent click (--at x,y | --world x,y | --text "Rótulo") [--button left|right|middle] [--id <id>]
       Clica num ponto da tela, num ponto do mapa (câmera/zoom aplicados pela página) ou num
-      botão pelo rótulo (--text acha o botão da tela pela seção ui).
+      botão pelo nome (--text: primeiro o nome exato, depois um único botão que contenha o
+      texto; dois candidatos saem com AMBIGUOUS, código 8, em vez de clicar no errado). Botão
+      só de ícone é achado pelo nome acessível (aria-label), que a seção ui mostra em label.
   agent drag x1,y1 x2,y2 [--steps N] [--hold ms] [--id <id>]
       Arrasta com o mouse (mapa, item, câmera).
   agent wheel <dy> [--at x,y] [--id <id>]
@@ -165,9 +167,9 @@ async function resolveSession(id?:string):Promise<Session>{
   return all[0];
 }
 
-async function callSession<T>(s:Session,method:'GET'|'POST',path:string,body?:unknown):Promise<T>{
+async function callSession<T>(s:Session,method:'GET'|'POST',path:string,body?:unknown,timeoutMs?:number):Promise<T>{
   let r;
-  try{r=await call<T&{ok?:boolean;error?:{code?:string;message?:string}}>(s,method,path,body);}
+  try{r=await call<T&{ok?:boolean;error?:{code?:string;message?:string}}>(s,method,path,body,timeoutMs);}
   catch{throw new CliError('NO_SESSION',`A sessão ${s.id} não respondeu (já foi fechada?). Veja: freedom agent status`);}
   if(!r.ok||r.data?.ok===false){
     const code=r.data?.error?.code;
@@ -430,7 +432,11 @@ async function waitAgent(p:Parsed){
   const timeout=Number(p.values.get('timeout')??15000);
   if(!Number.isFinite(timeout)||timeout<0)throw new CliError('USAGE','--timeout em milissegundos.');
   const s=await resolveSession(p.values.get('id'));
-  const r=await callSession<{for:string;met:boolean;waitedMs:number}>(s,'POST','/wait',{for:cond,timeoutMs:timeout});
+  /* A espera pode durar mais que o prazo normal de uma chamada: o cliente tem de esperar a
+     resposta da sessão um pouco além do próprio --timeout, senão uma espera longa e legítima
+     (a ilha abrindo, por exemplo) aparecia como "sessão não respondeu" em vez de TIMEOUT. */
+  const r=await callSession<{for:string;met:boolean;waitedMs:number}>(s,'POST','/wait',{for:cond,timeoutMs:timeout},
+    Math.min(timeout,120000)+8000);
   if(!r.met){
     let hint='';
     try{const d=await diagnoseBundle(s,join(agentHome(),'diag',`${Date.now()}-timeout`),`espera "${cond}" não aconteceu`);hint=`\n  Diagnóstico salvo em ${d.dir}`;}catch{/* melhor esforço */}
@@ -539,7 +545,8 @@ async function stepAgent(words:string[],p:Parsed){
   const ticks=Number(words[0]??1);
   if(!Number.isInteger(ticks)||ticks<1)throw new CliError('USAGE','Diga quantos turnos: freedom agent step 10');
   const s=await resolveSession(p.values.get('id'));
-  const r=await callSession<{ticks:number;hash:string|null;checkpoint:number}>(s,'POST','/step',{ticks});
+  /* Muitos turnos num mapa grande levam tempo: o cliente espera mais que o prazo padrão. */
+  const r=await callSession<{ticks:number;hash:string|null;checkpoint:number}>(s,'POST','/step',{ticks},120000);
   return {exit:0,data:{ok:true,action:'agent.step',session:s.id,...r},
     text:`Passou ${r.ticks} turno(s) · hash ${r.hash??'?'} · checkpoint ${r.checkpoint}`};
 }

@@ -2647,10 +2647,13 @@ export function simView(app:App):Node[]{
     .register('ui',()=>{
       const text=(el:Element|null)=>((el as HTMLElement|null)?.innerText??'').trim().replace(/\s+/g,' ').slice(0,60);
       const buttons=Array.from(document.querySelectorAll<HTMLElement>('button,[role=button],[onclick],.title-btn,[data-testid]'))
-        .filter(b=>b.getClientRects().length>0).slice(0,40).map(b=>{
+        .filter(b=>b.getClientRects().length>0).map(b=>{
         const r=b.getBoundingClientRect();
-        return {testid:b.dataset.testid??null,text:text(b),x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),disabled:(b as HTMLButtonElement).disabled===true};
-      }).filter(b=>b.text||b.testid);
+        /* label é o nome do botão para quem lê a tela (aria-label ou title): a barra do jogo é
+           feita de ícones sem texto, e sem isto "Construir", "Moradores" e "Loja" não apareceriam. */
+        const label=((b.getAttribute('aria-label')??b.getAttribute('title')??'') as string).trim().replace(/\s+/g,' ').slice(0,60);
+        return {testid:b.dataset.testid??null,text:text(b),label,x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),disabled:(b as HTMLButtonElement).disabled===true};
+      }).filter(b=>b.text||b.testid||b.label).slice(0,40);
       const dialogs=Array.from(document.querySelectorAll('dialog[open]')).map(d=>({id:d.id||null,
         speaker:text(d.querySelector('#speaker')),line:text(d.querySelector('#line')),
         actions:Array.from(d.querySelectorAll('button')).map(b=>text(b)).slice(0,8)}));

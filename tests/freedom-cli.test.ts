@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,writeFileSync} from 'node:fs';
+import {mkdtempSync,readFileSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {run,EXIT,CliError,parseArgs} from '../tools/freedom.ts';
@@ -130,6 +130,18 @@ test('fase 4: perf, visual e diagnose acusam uso errado antes de qualquer sessã
   const help=(await run(['--help'])).text;
   for(const word of ['agent perf','agent visual','agent diagnose','VISUAL_DIFF','--tolerance','--update'])
     assert.ok(help.includes(word),word+' precisa estar na ajuda');
+});
+
+test('click pelo nome: nome exato primeiro e dois candidatos são ambiguidade, não adivinhação',async ()=>{
+  /* A ilha ensinou (fase 5): "Sair" também está dentro de "Sair para o início" e o clique
+     caía no botão errado dizendo que deu certo. O daemon tenta o nome exato, depois um único
+     botão que contenha o texto, e recusa com AMBIGUOUS quando há mais de um. */
+  const daemon=readFileSync('tools/agent/daemon.ts','utf8');
+  assert.ok(daemon.includes("getByRole('button',{name:text,exact:true})"),'tenta o nome exato antes do parcial');
+  assert.ok(daemon.includes("code:'AMBIGUOUS'"),'dois botões com o mesmo nome saem com AMBIGUOUS');
+  const help=(await run(['--help'])).text;
+  assert.ok(help.includes('AMBIGUOUS'),'a ajuda diz que nome repetido sai com AMBIGUOUS');
+  assert.ok(help.includes('aria-label'),'a ajuda diz que botão só de ícone é achado pelo nome acessível');
 });
 
 test('arquivo de sessão: grava, lê, lista e some ao remover',()=>{

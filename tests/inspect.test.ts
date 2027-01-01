@@ -34,6 +34,14 @@ test('limite: corta listas compridas e conta o que ficou de fora',()=>{
   assert.equal((answer.sections[0].data as {pessoas:unknown[]}).pessoas.length,3);
 });
 
+test('ui: botão só de ícone entra na lista pelo nome acessível (label)',()=>{
+  /* A barra do jogo é feita de ícones sem texto: sem o aria-label, quem lê a página não
+     enxerga "Construir", "Moradores (N)" nem "Loja (L)" (achado na ilha, fase 5). */
+  const view=readFileSync('packages/studio/sim-view.ts','utf8');
+  assert.ok(view.includes("b.getAttribute('aria-label')"),'a seção ui lê o aria-label do botão');
+  assert.ok(view.includes('filter(b=>b.text||b.testid||b.label)'),'botão sem texto entra pelo label');
+});
+
 test('a página do jogo publica a inspeção somente leitura com as seções genéricas',()=>{
   const view=readFileSync('packages/studio/sim-view.ts','utf8');
   assert.match(view,/from '\.\.\/core\/inspect\.ts'/);

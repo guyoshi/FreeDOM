@@ -1,10 +1,11 @@
-# FreeDOM Agent — a CLI de automação do motor (fase 1)
+# FreeDOM Agent — a CLI de automação do motor (fases 1 a 4; fase 5 em andamento)
 
 `tools/freedom.ts` é a **interface única de automação** do FreeDOM: uma IA (ou o criador)
 descobre se o ambiente está pronto, abre um jogo de verdade numa sessão isolada, olha o que a
-página mostra, tira uma foto e fecha a sessão — com saída para humano ou `--json` para máquinas.
-Faz parte do plano "FreeDOM pronta para IA" (ficha P110 do planejamento do jogo); esta é a
-**fase 1**. Gravação, replay e cenários são das fases seguintes e ainda respondem `NOT_YET`.
+página mostra, joga, grava, repete, mede e tira uma foto — com saída para humano ou `--json`
+para máquinas. Faz parte do plano "FreeDOM pronta para IA" (ficha P110 do planejamento do
+jogo); as fases 1 a 4 estão prontas e documentadas abaixo, a fase 5 (cenários de aceitação
+dentro de um jogo de verdade) está no fim deste documento.
 
 ```
 npm run freedom -- doctor --json
@@ -26,7 +27,7 @@ npm run freedom -- agent stop --id <id>
 | `agent inspect [--id <id>]` | Lê a página: título, se está carregando, se está na tela de título, canvas, texto da tela, `freedomPerf` e o resumo do log de sessão (`freedomRunLog`), além dos erros de console. |
 | `agent screenshot --out <arquivo.png> [--id <id>]` | Foto da tela do jogo. |
 | `agent stop [--id <id>]` | Fecha browser, servidor e apaga a sessão. Sem `--id`, fecha todas. |
-| `agent record / replay / test` | Fase 3 do plano: responde `NOT_YET` com a explicação. |
+| `agent start … --record <pasta>` / `agent replay <pasta>` | Fase 3: gravar a sessão e repeti-la comparando o hash do estado (ver a fase 3 abaixo). |
 
 Sem `--id`, os comandos `inspect`, `screenshot` e `stop` usam a única sessão aberta; com mais de
 uma, pedem `--id` (erro `AMBIGUOUS`).
@@ -250,6 +251,35 @@ reproduzível**, não benchmark de GPU real — e o comando diz isso na própria
    50,1 · p99 83,3 · pior 83,3 ms · 6 quadros longos de 46 · boot 7 846 ms · canvas 1 632 288 px ·
    pilha 48 MB · por segundo: `draws=27`, `repaints=12`, `worldItems=2340`, `charactersListed=54`.
 5. `diagnose --out diag1` → `diagnose.json` + `screen.png`.
+
+## Fase 5 — cenários dentro de um jogo de verdade (31/12/2026, em andamento)
+
+Na fase 5 o agente sai da fixture genérica: os **cenários de aceitação moram no repositório do
+jogo** (`Projects/<id>/tests/agent/`), não no motor, e usam a mesma porta que uma IA teria
+(`node tools/freedom.ts …`, sempre `--json`). O primeiro jogo a passar por eles é a ilha
+(Tidepaws): lá estão `novo-jogo`, `simulacao-longa` (300 turnos com semente) e `save-carregar`
+(pausa, slot manual, cancelar, título, continuar, carregar pelo slot). Faltam mercado, rotinas,
+construção/interiores e eventos ambientais — cada um no mesmo formato, sem inventar
+comportamento que o jogo ainda não tem.
+
+Jogar um jogo de verdade achou quatro coisas no agente, já corrigidas aqui:
+
+| Achado na ilha | Correção no motor |
+|---|---|
+| A barra do jogo é feita de ícones sem texto: "Construir", "Moradores (N)", "Loja (L)" não apareciam na seção `ui` | A seção `ui` publica `label` (aria-label ou title) e mantém o botão só de ícone na lista |
+| `agent click --text "Sair"` caía em "Sair para o início" e respondia que deu certo | O nome **exato** vem primeiro; dois ou mais botões com o mesmo nome saem com `AMBIGUOUS` (código 8) e a lista, em vez de clicar no errado |
+| `agent wait --timeout 60000` virava "sessão não respondeu": o cliente desistia aos 30 s | O cliente espera o `--timeout` pedido (com folga) antes de acusar sessão fechada; `step` também ganhou prazo maior |
+| Voltar ao título recarrega a página e a espera morria no meio da navegação | A espera continua tentando enquanto a página navega |
+
+O que a ilha ensinou sobre **como dirigir um jogo** (vale para qualquer cenário):
+
+- O controle principal do jogo pode ser só de ícone: clique pelo nome acessível, não por texto.
+- Teclas e cliques são ignorados durante fade e cenas: `P` (pausa) logo depois de pular a cena
+  não abre nada — o cenário insiste algumas vezes, como uma pessoa faria.
+- Quem começa a partida muda com a semente: o cenário lê `playerId` da seção `world` em vez de
+  supor um morador.
+- Depois de "Continuar", o mapa leva alguns segundos para ficar pronto: espere o mundo
+  (`hour` num número e o jogador na lista) em vez de ler a seção uma vez só.
 
 ## Limites desta fase
 
