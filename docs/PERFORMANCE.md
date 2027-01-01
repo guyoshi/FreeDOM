@@ -588,8 +588,8 @@ ganho é de **cache**: quando o motor ou o jogo mudam, o jogador baixa ~1,4 MB e
 209 arquivos e 2 303 KB de código-fonte; os maiores são `core/game.ts` (368 KB), `studio/sim-view.ts`
 (223 KB), `runtime-phaser/game-hud.ts` (126 KB), `studio/canvas.ts` (75 KB), `studio/particles.ts`
 (74 KB), `core/simulation.ts` (67 KB) e `core/daily.ts` (56 KB). Conferido pelo mapa de origem:
-**nenhum** arquivo do Estúdio (editor) nem o view antigo `runtime-phaser/game.ts` entram no pacote
-do jogador.
+**nenhum** arquivo do Estúdio (editor) entra no pacote do jogador (o view antigo
+`runtime-phaser/game.ts`, que já não entrava, foi apagado em 01/01/2027).
 
 **Tentado e recusado, com número:** o minificador terser (`build.minify:'terser'`) baixaria para
 3 357 KB brutos / 923 KB gzip (−4%) — mas o build passou de **44 s para 18 min 19 s**. Não vale;

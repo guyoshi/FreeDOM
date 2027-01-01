@@ -42,8 +42,10 @@ ela vira **decisão de execução**, em três peças pequenas e testadas:
    pedido; id desconhecido ou repetido é recusado.
 2. **Fiação** — `packages/runtime-phaser/module-wiring.ts` (`runtimeWiring`): traduz a regra em cinco
    liga/desliga do runtime. Tudo ligado é o padrão de quem não mexe em módulos.
-3. **Runtime** — `packages/runtime-phaser/game.ts` lê a fiação do projeto e a entrega ao `Effects`;
-   `visuals.ts` e `effects.ts` não criam nem alimentam o que está desligado.
+3. **Runtime** — `packages/studio/sim-view.ts` (o jogo que o jogador abre) lê a fiação do projeto e
+   a entrega ao `Effects`; `visuals.ts` e `effects.ts` não criam nem alimentam o que está desligado.
+   O view antigo `runtime-phaser/game.ts`, que fazia o mesmo papel e não era importado por ninguém,
+   foi **apagado em 01/01/2027** (decisão do criador).
 
 | Módulo desligado | O que o jogo deixa de fazer |
 |---|---|

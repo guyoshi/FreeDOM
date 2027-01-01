@@ -155,7 +155,7 @@ CRIADO. Passeio aleatório próprio do Studio removido (vale o comportamento do 
 
 - CRIADO: `settings.control: "none"` (opcional; ausente mantém o personagem controlado). A ilha usa esse modo: Tavares, Conélio e Mira são moradores autônomos.
 - TESTADO no Studio (navegador headless): os três andam, mostram os lados, e o clique no Tavares abre Info e Diálogo. `npm test` 127/127 e `vite build` ok.
-- TESTAR: `packages/runtime-phaser/game.ts` (não há `game.html` no projeto para abrir o player).
+- TESTAR: `packages/runtime-phaser/game.ts` (não há `game.html` no projeto para abrir o player). — **atualizado em 01/01/2027:** esse view foi apagado (decisão do criador); o jogo que o jogador abre é o `play.html`, sem botões de toque de celular por enquanto.
 
 ## HUD de jogo de gestão — etapa 1 (28/12/2026, Claude)
 

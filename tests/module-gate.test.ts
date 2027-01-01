@@ -56,11 +56,9 @@ test('o projeto padrão 2D liga os cinco subsistemas do runtime',()=>{
   assert.deepEqual(wiring,{audio:true,lighting:true,particles:true,filters:true,camera:true});
 });
 
-test('o runtime lê a fiação do projeto e barra o que está desligado',()=>{
-  const game=readFileSync('packages/runtime-phaser/game.ts','utf8');
-  assert.match(game,/runtimeWiring\(doc\.modules\)/,'o jogo precisa tirar a fiação da seleção do projeto');
-  assert.match(game,/wiring\}\);this\.visuals=this\.effects\.visuals;/,'a fiação precisa chegar ao Effects');
-  assert.match(game,/cues=wiring\.audio\?/,'sem áudio o jogo não pode baixar os sons');
+test('o Effects e o visuals barram o que está desligado na fiação',()=>{
+  // O runtime antigo (`runtime-phaser/game.ts`) foi apagado em 01/01/2027 por decisão do criador;
+  // o runtime vivo é `studio/sim-view.ts` e tem teste próprio logo abaixo.
   const fx=readFileSync('packages/runtime-phaser/effects.ts','utf8');
   for(const line of ['if(!this.wiring.audio)break;','if(!this.wiring.lighting)break;','if(!this.wiring.particles)break;','if(!this.wiring.filters)break;'])
     assert.ok(fx.includes(line),'Effects precisa barrar o subsistema: '+line);

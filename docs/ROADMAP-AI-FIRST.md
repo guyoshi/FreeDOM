@@ -351,7 +351,8 @@ por projeto ou build enxuto do Phaser). Fica como decisão do criador; não vou 
 
 **Pergunta aberta ao criador:** apagar `packages/runtime-phaser/game.ts` (~700 linhas sem
 importador)? A sessão Oráculo mexeu nele em 01/01, então não apaguei; pela decisão 1 (apaga de vez)
-ele é candidato.
+ele é candidato. **Respondida em 01/01 (decisão 1 da lista): apagar de vez — feito, ver entrada
+(12).**
 
 **Provas:** `tests/module-gate.test.ts` **9/9** (o novo lê `sim-view.ts`, `game-sfx.ts` e
 `game-music.ts` para garantir que a trava não é enfeite); `npx tsc --noEmit` 0 erros.
@@ -574,4 +575,31 @@ iguais dão o mesmo save). `freedom project validate` no arquivo gerado: **proje
 naturais: puzzle de aventura (baú, chave, evento de vitória, sem fome nem ordens) e fazenda de
 venda (plantio, estoque e loja com moedas entrando). Depois: C2 (especificação de jogo em schema),
 C3 (prompt → protótipo) e C4 (identidade visual e checagem de assets).
+
+### 01/01/2027 (12) — Decisão 1 do criador cumprida: o runtime antigo foi apagado
+
+**Feito:** `packages/runtime-phaser/game.ts` **apagado** (~700 linhas). Antes de apagar, conferência
+de referências: nenhum arquivo o importava; só era citado em **dois testes que leem a fonte**
+(`module-gate.test.ts`, `platforms.test.ts`), numa **ficha do catálogo** (`navigation`) e em quatro
+docs.
+
+**O que mudou em cada lugar (sem esconder nada):**
+
+- `tests/module-gate.test.ts`: o teste que lia o arquivo antigo passou a cobrar só o que continua
+  vivo (`effects.ts` e `visuals.ts` barrando o subsistema desligado); o runtime vivo (`sim-view.ts`)
+  já tinha teste próprio ao lado.
+- `tests/platforms.test.ts`: saiu a cobrança sobre o arquivo apagado. **Fica dito:** os botões de
+  toque do celular só existiam ali; no `play.html` (o jogo que o jogador abre) **ainda não há toque
+  no celular** — pendência nova, declarada, do lote F.
+- `packages/core/capabilities.ts`: a ficha `navigation` agora aponta para `core/game.ts` em vez do
+  arquivo morto.
+- `docs/MODULES.md`, `docs/PERFORMANCE.md` e `docs/VALIDATION.md`: texto corrigido para dizer o que
+  existe hoje.
+
+**Por que vale:** um arquivo de 700 linhas sem uso é isca — a primeira trava de módulos (B2) foi
+escrita nele e não valia nada na partida. Sem ele, só existe um runtime, e é o que o jogador abre.
+
+**Provas:** `npx tsc --noEmit` **0 erros**; suíte completa **883 testes, 883 passando, 0 falhas**;
+`npm run capabilities` (47 capacidades: 34 prontas, 10 parciais, 3 por fazer) sem citar arquivo
+inexistente — o teste do catálogo cobra isso.
 

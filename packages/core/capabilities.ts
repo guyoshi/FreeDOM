@@ -226,7 +226,7 @@ const catalog: Capability[] = [
   {id:'navigation',title:'Viagem entre mapas e pastas de mapa',domain:'mundo',state:'partial',
     summary:'Mandar o jogador para uma célula de outro mapa, transição de cena e mapas guardados em pastas.',
     intents:['viajar','viagem','passagem','outro mapa','portal','trocar de mapa','pasta de mapas','transition'],
-    files:['packages/runtime-phaser/game.ts','packages/core/events.ts','packages/core/map-folders.ts'],
+    files:['packages/core/game.ts','packages/core/events.ts','packages/core/map-folders.ts'],
     tests:['tests/map-folders.test.ts'],actions:['map.transfer','scene.transition'],
     dependsOn:['maps'],
     note:'A troca de mapa roda no runtime pela ação map.transfer (última ação do evento) e o Studio guarda mapas em pastas sem perder nenhum; falta um teste que atravesse dois mapas de ponta a ponta.'},

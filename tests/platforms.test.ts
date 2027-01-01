@@ -33,6 +33,7 @@ test('creator game example has no mobile version and phone UI is conditional', (
   assert.equal(example.platforms.mobile, false);
   const uiView = readFileSync('packages/studio/ui-view.ts', 'utf8');
   assert.match(uiView, /mobile\?frame\('Celular','ui-phone'\):null/);
-  const runtime = readFileSync('packages/runtime-phaser/game.ts', 'utf8');
-  assert.match(runtime, /mobileEnabled\(doc\.project\)&&/);
+  // O view antigo que trazia os botões de toque do celular foi apagado em 01/01/2027 (decisão do
+  // criador). Hoje o jogo que o jogador abre é o play.html; o toque no celular ainda não está
+  // ligado lá — pendência declarada no roadmap (lote F, celular).
 });
