@@ -25,7 +25,7 @@ import type {SceneWorkspaceFull} from './agent/scene-test.ts';
 export const CLI_VERSION=1;
 const HERE=dirname(fileURLToPath(import.meta.url));
 
-export const EXIT={OK:0,INTERNAL:1,USAGE:2,PROJECT_NOT_FOUND:3,INVALID_PROJECT:3,NO_CHROMIUM:4,NO_SESSION:5,START_FAILED:6,NOT_YET:7,AMBIGUOUS:8,NOT_READY:9,TIMEOUT:10,NOT_FOUND:11,NO_TEST_MODE:12,REPLAY_DIFF:13,VISUAL_DIFF:14,BAD_TOKEN:15} as const;
+export const EXIT={OK:0,INTERNAL:1,USAGE:2,PROJECT_NOT_FOUND:3,INVALID_PROJECT:3,NO_CHROMIUM:4,NO_SESSION:5,START_FAILED:6,NOT_YET:7,AMBIGUOUS:8,NOT_READY:9,TIMEOUT:10,NOT_FOUND:11,NO_TEST_MODE:12,REPLAY_DIFF:13,VISUAL_DIFF:14,BAD_TOKEN:15,SCENE_CHECK_FAILED:16} as const;
 export type CodeName=keyof typeof EXIT;
 export class CliError extends Error{
   readonly code:CodeName;
@@ -168,7 +168,7 @@ Códigos de saída: 0 ok, 2 uso errado, 3 projeto, 4 sem Chromium, 5 sem sessão
 `;
 
 const FLAG_KEYS=['project','progression','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','entity','steps','seed','record','name','dir','tolerance','threshold','seconds','tokens','chars','category','milestone','trait','requires','set','where','files','expect-hash','ops','repeat','scene','shots','hour','enter'];
-const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch','deterministic','down','up','update','full','dry-run','apply','keep'];
+const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch','deterministic','down','up','update','full','dry-run','apply','keep','no-render'];
 
 export type Parsed={words:string[];flags:Set<string>;values:Map<string,string>};
 /* Só estas acumulam de propósito ao repetir; as demais recusam repetição em vez de

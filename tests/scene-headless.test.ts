@@ -1,0 +1,64 @@
+/** Cena de teste sem tela (P140): a mesma lógica do jogo (a classe Game do núcleo) roda fora do
+ *  navegador, sem foto, com a semente da cena, e as conferências respondem passou/falhou. O
+ *  projeto de origem continua intacto. Nada aqui abre Chromium. */
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {newGame as islandGame, ILHA_PACK} from './fixtures/island-game.ts';
+import {buildTestScene,parseTestScene,evaluateChecks} from '../packages/core/test-scene.ts';
+import {headlessFacts,runTestSceneHeadless} from '../packages/core/scene-headless.ts';
+
+function workspace(){
+  const w=islandGame('farm','Cena sem tela',20,14);
+  const pack=ILHA_PACK,material=pack.materials[0].id,prop=pack.props[0].id;
+  w.project.economy={currencies:[{id:'moeda',name:'Moeda',icon:'M',initial:0}],items:[],inventory:{slots:6},warehouse:{slots:20},
+    buildings:[{id:'casa',name:'Casa',icon:'C',category:'casas',w:2,h:2,cost:[],hours:1,builders:1,pack:pack.id,prop}]};
+  return {...w,packId:pack.id,material,prop};
+}
+const scene=(w:ReturnType<typeof workspace>)=>({
+  schemaVersion:1 as const,id:'sem-tela',title:'Cena sem tela',
+  map:{id:'cena-sem-tela',width:12,height:10,ground:`${w.packId}:${w.material}`},
+  buildings:[{id:'minha-casa',building:'casa',x:4,y:3}],
+  people:[{id:'mira',name:'Mira',x:2,y:8}],
+  objects:[{id:'plantacao1',type:'crop',x:8,y:7}],
+  env:{hour:17.5},sim:{seed:7,steps:40},
+  checks:[{id:'mira-andou',type:'person-moved',who:'mira',min:1},{id:'no-jogo',type:'in-game'}]
+});
+
+test('a cena roda sem tela: a pessoa vive no mundo, a hora anda e o projeto de origem fica igual',()=>{
+  const w=workspace(),before=JSON.stringify(w.project);
+  const raw=scene(w),spec=parseTestScene(raw);
+  const built=buildTestScene(w,raw);
+  const run=runTestSceneHeadless(built.workspace as never,spec,{seed:7,steps:40});
+  assert.equal(run.steps,40);assert.equal(run.seed,7);
+  assert.equal(run.day,1);
+  assert.ok(run.hour>=17.5,'a cena começa na hora pedida no descritor');
+  assert.equal(run.atTitle,false,'sem tela não existe tela de título');
+  assert.deepEqual(run.people.map(p=>p.id),['mira']);
+  assert.ok(run.state.inventory!==undefined,'o estado do jogo (mochila, tarefas, obras) vem junto');
+  assert.equal(JSON.stringify(w.project),before,'o projeto de origem não muda');
+});
+
+test('a mesma semente dá o mesmo mundo; outra semente é outro sorteio',()=>{
+  const w=workspace(),raw=scene(w),spec=parseTestScene(raw),built=buildTestScene(w,raw);
+  const a=runTestSceneHeadless(built.workspace as never,spec,{seed:3,steps:40});
+  const b=runTestSceneHeadless(built.workspace as never,spec,{seed:3,steps:40});
+  assert.deepEqual(a.people,b.people,'mesma semente, mesmas posições');
+  assert.equal(a.hour,b.hour);
+});
+
+test('as conferências valem igual na cena sem tela',()=>{
+  const w=workspace(),raw=scene(w),spec=parseTestScene(raw),built=buildTestScene(w,raw);
+  const run=runTestSceneHeadless(built.workspace as never,spec,{seed:7,steps:40});
+  const r=evaluateChecks(spec.checks??[],headlessFacts(run,spec));
+  const byId=Object.fromEntries(r.map(x=>[x.id,x]));
+  assert.equal(byId['no-jogo'].ok,true);
+  assert.equal(byId['mira-andou'].type,'person-moved');
+  assert.notEqual(byId['mira-andou'].ok,null,'a conferência foi medida, não ficou em branco');
+});
+
+test('cena sem ninguém é recusada com o motivo do jogo, em vez de estourar',()=>{
+  const w=workspace();
+  const raw={...scene(w),people:[],checks:[]};
+  const spec=parseTestScene(raw),built=buildTestScene(w,raw);
+  assert.throws(()=>runTestSceneHeadless(built.workspace as never,spec),/personagem no mapa inicial/);
+});

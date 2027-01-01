@@ -76,3 +76,37 @@ test('scene sem --project ou --scene explica o uso, em vez de estourar',async()=
   assert.equal(r.exit,2);
   assert.equal((r.data as {error:{code:string}}).error.code,'USAGE');
 });
+
+test('scene run --no-render roda sem navegador, não monta pasta e não toca no projeto',async()=>{
+  const id='sematela-'+Date.now().toString(36);
+  const file=put(id+'.scene.json',{...scene(id),
+    checks:[{id:'no-jogo',type:'in-game'},{id:'vizinho-fazendo',type:'person-doing',who:'vizinho'}]});
+  const before=hash(demo);
+  const r=await run(['scene','run','--project',demo,'--scene',file,'--no-render','--json']);
+  const data=r.data as {mode:string;sceneId:string;steps:number;people:{id:string}[];hour:number;
+    checks:{id:string;ok:boolean|null}[];checksPassed:boolean;sourceUntouched:boolean};
+  assert.equal(data.mode,'sem-tela');
+  assert.equal(data.sceneId,id);
+  assert.equal(data.steps,15,'os turnos do descritor (sim.steps)');
+  assert.deepEqual(data.people.map(p=>p.id),['vizinho']);
+  assert.equal(typeof data.hour,'number');
+  assert.equal(data.sourceUntouched,true);
+  assert.equal(hash(demo),before);
+  assert.equal(existsSync(join(ROOT,'.local','scene-tests',id)),false,'sem tela nada é gravado no disco');
+  assert.equal(data.checks.length,2);
+  rmSync(file,{force:true});
+});
+
+test('conferência que falha sai com o código 16 e diz qual foi',async()=>{
+  const id='falha-'+Date.now().toString(36);
+  const file=put(id+'.scene.json',{...scene(id),
+    checks:[{id:'hora-impossivel',type:'hour',hour:23},{id:'no-jogo',type:'in-game'}]});
+  const r=await run(['scene','run','--project',demo,'--scene',file,'--no-render']);
+  assert.equal(r.exit,16);
+  const data=r.data as {checks:{id:string;ok:boolean|null;got:string}[];checksPassed:boolean};
+  const hora=data.checks.find(c=>c.id==='hora-impossivel');
+  assert.equal(hora?.ok,false);
+  assert.equal(data.checksPassed,false);
+  assert.equal(r.text.includes('FALHOU'),true,'o texto diz qual conferência falhou');
+  rmSync(file,{force:true});
+});

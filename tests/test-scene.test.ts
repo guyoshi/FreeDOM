@@ -3,7 +3,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {newGame as islandGame, ILHA_PACK} from './fixtures/island-game.ts';
-import {buildTestScene,parseTestScene,SCENE_OPS,testSceneSchema} from '../packages/core/test-scene.ts';
+import {buildTestScene,parseTestScene,SCENE_OPS,testSceneSchema,evaluateChecks,checksText} from '../packages/core/test-scene.ts';
 import {validateWorkspace} from '../packages/core/authoring.ts';
 import {applyProgression} from '../packages/core/progression-profile.ts';
 
@@ -96,6 +96,56 @@ test('o recorte é marcado como cena de teste e não recebe as peças iniciais d
 
 test('o catálogo de operações é a lista fechada do que a cena monta',()=>{
   const fields=SCENE_OPS.map(o=>o.at);
-  for(const needed of ['map','buildings','props','objects','people','blocked','light','env.hour','sim','stops'])
+  for(const needed of ['map','buildings','props','objects','people','blocked','light','env.hour','sim','stops','checks'])
     assert.ok(fields.includes(needed),'falta a operação '+needed);
+});
+
+test('as conferências respondem passou, falhou ou "não deu para medir" — nunca inventam',()=>{
+  const facts={
+    start:{mira:{x:2,y:8}},
+    hour:17.52,weather:'clear',atTitle:false,
+    people:[{id:'mira',x:6,y:8,doing:'Colhendo frutas'}]
+  };
+  const r=evaluateChecks([
+    {id:'andou',type:'person-moved',who:'mira',min:2},
+    {id:'andou-muito',type:'person-moved',who:'mira',min:9},
+    {id:'no-ponto',type:'person-at',who:'mira',x:6,y:8},
+    {id:'longe',type:'person-at',who:'mira',x:1,y:1},
+    {id:'fazendo',type:'person-doing',who:'mira'},
+    {id:'hora',type:'hour',hour:17.5},
+    {id:'hora-errrada',type:'hour',hour:22},
+    {id:'clima',type:'weather',is:'clear'},
+    {id:'clima-errado',type:'weather',is:'rain'},
+    {id:'no-jogo',type:'in-game'}
+  ],facts);
+  const byId=Object.fromEntries(r.map(x=>[x.id,x]));
+  assert.equal(byId['andou'].ok,true);
+  assert.equal(byId['andou-muito'].ok,false);
+  assert.match(byId['andou'].got,/4\.0 célula/);
+  assert.equal(byId['no-ponto'].ok,true);
+  assert.equal(byId['longe'].ok,false);
+  assert.equal(byId['fazendo'].ok,true);
+  assert.match(byId['fazendo'].got,/Colhendo frutas/);
+  assert.equal(byId['hora'].ok,true,'17,52 está a 0,02 h de 17,5');
+  assert.equal(byId['hora-errrada'].ok,false);
+  assert.equal(byId['clima'].ok,true);
+  assert.equal(byId['clima-errado'].ok,false);
+  assert.equal(byId['no-jogo'].ok,true);
+  /* O que a cena não mostrou vira `null` com o motivo, em vez de um sim ou não inventado. */
+  const nada=evaluateChecks(
+    [{id:'hora',type:'hour',hour:8},{id:'clima',type:'weather',is:'rain'},{id:'tela',type:'in-game'},
+     {id:'ninguem',type:'person-moved',who:'mira'}],
+    {start:{mira:{x:1,y:1}},hour:null,weather:null,atTitle:null,people:[]});
+  assert.deepEqual(nada.map(x=>x.ok),[null,null,null,null]);
+  assert.ok(nada.every(x=>!!x.why));
+  assert.ok(checksText(r).some(l=>l.trim().startsWith('FALHOU')));
+});
+
+test('conferência que cita pessoa fora da cena é recusada já no plano',()=>{
+  const w=workspace();
+  assert.throws(()=>buildTestScene(w,{...scene(w),checks:[{id:'x',type:'person-moved',who:'ninguem'}]}),
+    /Conferência "x" pede a pessoa "ninguem"/);
+  const {report}=buildTestScene(w,{...scene(w),checks:[{id:'ok',type:'in-game'}]});
+  assert.deepEqual(report.checks,[{id:'ok',type:'in-game'}]);
+  assert.ok(report.changes.some(c=>c.includes('1 conferência')));
 });
