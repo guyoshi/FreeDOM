@@ -78,3 +78,53 @@ test('o mesmo começo dá o mesmo jogo: dois turnos iguais, dois saves iguais',(
   for(let i=0;i<150;i++){a.tick();b.tick();}
   assert.deepEqual(a.save(),b.save());
 });
+
+/** Aventura: um jogo por turnos com eventos, para ver o efeito de cada abertura. */
+const playAv=()=>{
+  const w=genreWorkspace('aventura','Gruta do Tesouro'),g=new Game(w.project,w.rules),events:any[]=[];
+  const step=(n:number,until:()=>boolean=()=>false)=>{let i=0;for(;i<n&&!until();i++)events.push(...g.tick());return i;};
+  const eff=()=>events.filter(e=>e.type==='action.effect').map(e=>e.effectId as string);
+  return {w,g,step,eff};
+};
+
+test('o template Aventura é um jogo válido: gruta de duas câmaras, sem fome nem sono',()=>{
+  const w=genreWorkspace('aventura','Gruta do Tesouro');
+  assert.deepEqual(validateWorkspace(JSON.parse(JSON.stringify(w))),w,'sobrevive a ir e voltar em JSON');
+  assert.equal(w.project.scene.width,16);assert.equal(w.project.scene.height,12);
+  assert.deepEqual(w.project.scene.entities.map(e=>e.id),['voce','guia']);
+  assert.deepEqual(w.project.scene.objects?.map(o=>o.id),['bau-mapa','bau-chave','portao','bau-tesouro']);
+  assert.equal(w.rules.needs,undefined,'aventura não tem fome nem sono');
+  assert.equal(w.rules.attributes.length,0);
+  const vitoria=w.recipes.find(r=>r.id==='vitoria')!;
+  const steps=vitoria.steps as {action:string;x?:number;y?:number}[];
+  const teleport=steps.find(s=>s.action==='move.teleport');
+  assert.deepEqual([teleport?.x,teleport?.y],[11,5],'a vitória leva o jogador para a câmara do tesouro');
+});
+
+test('a aventura se joga: bilhete, chave, portão trancado e tesouro',()=>{
+  const {g,step,eff}=playAv();
+  // Sem a chave o portão não abre.
+  g.useObject('voce','portao','abrir');
+  step(80);
+  assert.deepEqual(eff(),[],'trancado sem a chave');
+  assert.equal(bag(g,'voce').chave??0,0);
+  // O bilhete diz onde está a chave.
+  g.useObject('voce','bau-mapa','abrir');
+  step(80,()=>eff().includes('bilhete'));
+  assert.ok(eff().includes('bilhete'),'o bilhete aparece');
+  // O baú do canto sul entrega a chave.
+  g.useObject('voce','bau-chave','abrir');
+  step(100,()=>(bag(g,'voce').chave??0)>0);
+  assert.equal(bag(g,'voce').chave,1,'a chave entra na bolsa');
+  // Com a chave, o portão abre e dispara a vitória; a chave é gasta no trinco.
+  g.useObject('voce','portao','abrir');
+  step(200,()=>eff().includes('vitoria'));
+  assert.ok(eff().includes('vitoria'),'o portão abre com a chave');
+  assert.equal(bag(g,'voce').chave,0,'a chave ficou no trinco');
+  // A receita da vitória põe o jogador na câmara (quem roda a receita é a tela); aqui, à mão.
+  g.sim.place('voce',{x:11,y:5});
+  g.useObject('voce','bau-tesouro','abrir');
+  step(200,()=>eff().includes('fim'));
+  assert.ok(eff().includes('fim'),'o tesouro acende o fim');
+  assert.equal(bag(g,'voce').tesouro,1,'o tesouro entra na bolsa');
+});
