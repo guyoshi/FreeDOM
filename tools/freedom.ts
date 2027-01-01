@@ -25,7 +25,7 @@ import type {SceneWorkspaceFull} from './agent/scene-test.ts';
 export const CLI_VERSION=1;
 const HERE=dirname(fileURLToPath(import.meta.url));
 
-export const EXIT={OK:0,INTERNAL:1,USAGE:2,PROJECT_NOT_FOUND:3,INVALID_PROJECT:3,NO_CHROMIUM:4,NO_SESSION:5,START_FAILED:6,NOT_YET:7,AMBIGUOUS:8,NOT_READY:9,TIMEOUT:10,NOT_FOUND:11,NO_TEST_MODE:12,REPLAY_DIFF:13,VISUAL_DIFF:14,BAD_TOKEN:15,SCENE_CHECK_FAILED:16} as const;
+export const EXIT={OK:0,INTERNAL:1,USAGE:2,PROJECT_NOT_FOUND:3,INVALID_PROJECT:3,NO_CHROMIUM:4,NO_SESSION:5,START_FAILED:6,NOT_YET:7,AMBIGUOUS:8,NOT_READY:9,TIMEOUT:10,NOT_FOUND:11,NO_TEST_MODE:12,REPLAY_DIFF:13,VISUAL_DIFF:14,BAD_TOKEN:15} as const;
 export type CodeName=keyof typeof EXIT;
 export class CliError extends Error{
   readonly code:CodeName;
@@ -142,10 +142,12 @@ Cena de teste isolada (P140: montar, simular, fotografar e descartar sem tocar n
   scene build --project <jogo.freedom.json> --scene <cena.json>
       Monta o recorte em .local/scene-tests/<cena>/<cena>.freedom.json (fora do Git, apagável).
   scene run   --project <jogo.freedom.json> --scene <cena.json> [--seed N] [--steps N]
-              [--hour 17.5,22] [--shots <pasta>] [--keep]
+              [--hour 17.5,22] [--shots <pasta>] [--keep] [--no-render]
       Monta, abre no Agent (Chromium isolado, modo determinístico), dá os turnos e fotografa
       cada hora pedida, inspeciona, fecha e descarta a cena. Nada disso toca no save do jogador
-      nem no projeto de origem.
+      nem no projeto de origem. Com --no-render a cena roda sem navegador (a mesma lógica do
+      jogo no núcleo, sem foto) e as conferências do descritor (`checks`) respondem passou ou
+      falhou.
   scene list | scene discard <id|--scene cena.json>
       Cenas montadas agora e como apagar uma.
 
@@ -156,11 +158,12 @@ Códigos de saída: 0 ok, 2 uso errado, 3 projeto, 4 sem Chromium, 5 sem sessão
   6 a sessão não abriu, 7 ainda não existe (fase seguinte), 8 mais de uma sessão aberta,
   10 tempo esgotado (espera ou chamada sem resposta no prazo), 11 botão/texto não achado
   na tela, 12 sessão fora do modo de teste, 13 o replay divergiu do gravado, 14 a imagem
-  passou da tolerância visual, 15 o arquivo de sessão não combina com o daemon (token).
+  passou da tolerância visual, 15 o arquivo de sessão não combina com o daemon (token),
+  16 a cena não passou numa das conferências do descritor (checks).
 `;
 
 const FLAG_KEYS=['project','progression','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','entity','steps','seed','record','name','dir','tolerance','threshold','seconds','tokens','chars','category','milestone','trait','requires','set','where','files','expect-hash','ops','repeat','scene','shots','hour','enter'];
-const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch','deterministic','down','up','update','full','dry-run','apply','keep','no-render'];
+const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch','deterministic','down','up','update','full','dry-run','apply','keep'];
 
 export type Parsed={words:string[];flags:Set<string>;values:Map<string,string>};
 /* Só estas acumulam de propósito ao repetir; as demais recusam repetição em vez de
@@ -1143,7 +1146,9 @@ async function sceneCommand(words:string[],p:Parsed){
       text:sceneText('Plano (nada foi gravado)',report,before,untouched)};
   }
   if(sub!=='build'&&sub!=='run')throw new CliError('USAGE','Use: freedom scene plan|build|run|ops|list|discard');
-  if(sub==='run')return sceneRun(w,raw as Record<string,unknown>,abs,before,p);
+  if(sub==='run')return p.flags.has('no-render')
+    ?sceneRunHeadless(w,raw as Record<string,unknown>,abs,before,p)
+    :sceneRun(w,raw as Record<string,unknown>,abs,before,p);
   const built=st.writeScene(ROOT,w,raw);
   const untouched=st.shotHash(readFileSync(abs,'utf8'))===before;
   return {exit:0,data:{ok:true,action:'scene.build',project:w.project.id,sceneId:built.report.id,dir:built.dir,file:built.rel,bytes:built.bytes,report:built.report,sourceUntouched:untouched},

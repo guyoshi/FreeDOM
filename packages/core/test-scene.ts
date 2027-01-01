@@ -35,32 +35,7 @@ export const SCENE_OPS:{intent:string;at:string}[]=[
   {intent:'definir a hora do dia em que a cena começa',at:'env.hour'},
   {intent:'rodar a simulação (semente e turnos)',at:'sim'},
   {intent:'parar e fotografar em horários (entardecer, noite)',at:'stops'},
-  {intent:'dizer o que precisa dar certo (passou/falhou) depois que a cena roda',at:'checks'},
 ];
-
-/** Catálogo das conferências: a lista fechada do que a cena sabe responder depois de rodar.
- *  Cada uma é uma pergunta de sim ou não, medida no que o jogo mostra (posição, tarefa, hora,
- *  clima, tela) — nunca um palpite. */
-export const SCENE_CHECK_OPS:{type:SceneCheck['type'];intent:string}[]=[
-  {type:'person-moved',intent:'a pessoa saiu do lugar (pelo menos N células)'},
-  {type:'person-at',intent:'a pessoa terminou perto de um ponto (x,y)'},
-  {type:'person-doing',intent:'a pessoa está fazendo alguma coisa (tarefa ou atividade)'},
-  {type:'hour',intent:'a cena chegou à hora do dia pedida'},
-  {type:'weather',intent:'o clima do jogo está no estado pedido (limpo, chuva ou tempestade)'},
-  {type:'in-game',intent:'a cena saiu da tela de título e está no jogo'},
-];
-
-/** Uma conferência: pergunta de sim/não sobre o que a cena deve provar depois de rodar.
- *  `who` é o id de uma pessoa do próprio descritor; o resto é o alvo da pergunta. */
-const sceneCheckSchema=z.discriminatedUnion('type',[
-  z.strictObject({id,type:z.literal('person-moved'),who:id,min:z.number().min(.5).max(64).optional()}),
-  z.strictObject({id,type:z.literal('person-at'),who:id,x:int.min(0),y:int.min(0),tolerance:z.number().min(0).max(8).optional()}),
-  z.strictObject({id,type:z.literal('person-doing'),who:id}),
-  z.strictObject({id,type:z.literal('hour'),hour:z.number().min(0).max(24)}),
-  z.strictObject({id,type:z.literal('weather'),is:z.enum(['clear','rain','storm'])}),
-  z.strictObject({id,type:z.literal('in-game')}),
-]);
-export type SceneCheck=z.infer<typeof sceneCheckSchema>;
 
 export const testSceneSchema=z.strictObject({
   schemaVersion:z.literal(1),
@@ -87,8 +62,7 @@ export const testSceneSchema=z.strictObject({
   occ:z.array(cell).max(512).optional(),
   env:z.strictObject({hour:z.number().min(0).max(24).optional()}).optional(),
   sim:z.strictObject({seed:int.min(0).max(999999).optional(),steps:int.min(1).max(5000).optional()}).optional(),
-  stops:z.array(z.strictObject({name:z.string().min(1).max(40),hour:z.number().min(0).max(24).optional(),steps:int.min(1).max(5000).optional(),shot:z.boolean().optional()})).max(8).optional(),
-  checks:z.array(sceneCheckSchema).max(32).optional()
+  stops:z.array(z.strictObject({name:z.string().min(1).max(40),hour:z.number().min(0).max(24).optional(),steps:int.min(1).max(5000).optional(),shot:z.boolean().optional()})).max(8).optional()
 });
 export type TestScene=z.infer<typeof testSceneSchema>;
 
@@ -114,8 +88,6 @@ export type SceneBuildReport={
   notes:string[];
   /** Avisos de coisa que o descritor pediu e a cena ainda não sabe montar. */
   missing:string[];
-  /** As conferências pedidas (id e tipo), na ordem do descritor; vazio quando não há. */
-  checks:{id:string;type:SceneCheck['type']}[];
 };
 
 export type SceneWorkspace={project:Project;rules?:Rules};
@@ -234,14 +206,6 @@ export function buildTestScene<W extends SceneWorkspace>(workspace:W,raw:unknown
     commands.push({type:'entity.place',id:p.id,name:p.name??p.id,x:p.x,y:p.y,...(p.model?{model:p.model}:{})});
     changes.push(`pessoa ${p.id}${p.model?` (${p.model})`:''} em (${p.x},${p.y})`);
   }
-  /* As conferências são perguntas sobre a cena rodando: a pessoa citada tem de estar nela. */
-  const checks=s.checks??[];
-  const peopleIds=new Set(people.map(p=>p.id));
-  for(const c of checks){
-    if('who' in c&&!peopleIds.has(c.who))
-      throw Error(`Conferência "${c.id}" pede a pessoa "${c.who}", que não está na cena (pessoas da cena: ${some([...peopleIds])||'nenhuma'}).`);
-  }
-  if(checks.length)changes.push(`${checks.length} conferência(s) para responder depois de rodar`);
   for(const c of s.blocked??[]){
     if(!inside(c.x,c.y))throw Error(`Colisão fora do mapa: (${c.x},${c.y}) não existe em ${w}×${h}.`);
     blocked.add(key(c.x,c.y));
@@ -311,74 +275,6 @@ export function buildTestScene<W extends SceneWorkspace>(workspace:W,raw:unknown
     id:s.id,
     map:{id:mapId,width:w,height:h,ground:ground||'(vazio)',water:!!water},
     counts:{buildings:buildings.length,props:props.length,objects:objects.length,people:people.length,blocked:blocked.size,lightPoints:s.light?.points?.length??0},
-    hour:s.env?.hour??null,changes,dropped,notes,missing,
-    checks:checks.map(c=>({id:c.id,type:c.type}))
+    hour:s.env?.hour??null,changes,dropped,notes,missing
   }};
-}
-
-/** O que a cena mostrou depois de rodar, no formato que as conferências leem: onde as pessoas
- *  estão e o que fazem, a hora, o clima e se ainda estava na tela de título. Serve tanto para a
- *  cena com tela (lida das seções de inspeção) quanto para a cena sem tela (lida do jogo). */
-export type CheckFacts={
-  /** Onde cada pessoa começou — o próprio descritor diz. */
-  start:Record<string,{x:number;y:number}>;
-  hour:number|null;
-  weather:string|null;
-  atTitle:boolean|null;
-  people:{id:string;x:number;y:number;doing?:string|null}[];
-};
-/** A resposta de uma conferência: `ok` verdadeiro, falso, ou `null` quando a cena não deu para
- *  medir (com `why` dizendo o que faltou) — nunca inventa resposta. */
-export type SceneCheckResult={id:string;type:SceneCheck['type'];ok:boolean|null;expected:string;got:string;why?:string};
-
-const wrap24=(d:number)=>((d%24)+24)%24;
-/** Responde cada conferência a partir do que foi visto na cena. Puro: só compara o que veio. */
-export function evaluateChecks(checks:SceneCheck[],facts:CheckFacts):SceneCheckResult[]{
-  return checks.map(c=>{
-    const who='who' in c?c.who:'';
-    const person=who?facts.people.find(p=>p.id===who):undefined;
-    const absent=who&&!person?`a pessoa "${who}" não apareceu na cena rodando`:undefined;
-    switch(c.type){
-      case 'person-moved':{
-        const min=c.min??1,start=facts.start[c.who],expected=`sair do lugar pelo menos ${min} célula(s)`;
-        if(!start)return {id:c.id,type:c.type,ok:null,expected,got:'?',why:'o descritor não disse onde a pessoa começa'};
-        if(!person)return {id:c.id,type:c.type,ok:null,expected,got:'?',why:absent};
-        const d=Math.hypot(person.x-start.x,person.y-start.y);
-        return {id:c.id,type:c.type,ok:d>=min-1e-6,expected,got:`de (${start.x},${start.y}) para (${person.x},${person.y}) — ${d.toFixed(1)} célula(s)`};
-      }
-      case 'person-at':{
-        const tol=c.tolerance??.75,expected=`terminar a até ${tol} de (${c.x},${c.y})`;
-        if(!person)return {id:c.id,type:c.type,ok:null,expected,got:'?',why:absent};
-        const d=Math.max(Math.abs(person.x-c.x),Math.abs(person.y-c.y));
-        return {id:c.id,type:c.type,ok:d<=tol+1e-6,expected,got:`(${person.x},${person.y}) — ${d.toFixed(1)} do ponto`};
-      }
-      case 'person-doing':{
-        const expected='estar fazendo alguma coisa';
-        if(!person)return {id:c.id,type:c.type,ok:null,expected,got:'?',why:absent};
-        const doing=person.doing??null;
-        return {id:c.id,type:c.type,ok:!!doing,expected,got:doing?`fazendo "${doing}"`:'sem atividade'};
-      }
-      case 'hour':{
-        const expected=`chegar à hora ${c.hour} (tolerância 0,05 h)`;
-        if(facts.hour===null)return {id:c.id,type:c.type,ok:null,expected,got:'?',why:'a cena não disse a hora'};
-        const gap=Math.abs(wrap24(facts.hour-c.hour));
-        return {id:c.id,type:c.type,ok:gap<=.05,expected,got:`hora ${facts.hour.toFixed(2)} (${gap.toFixed(2)} h de diferença)`};
-      }
-      case 'weather':{
-        const expected=`clima "${c.is}"`;
-        if(facts.weather===null)return {id:c.id,type:c.type,ok:null,expected,got:'?',why:'a cena não disse o clima'};
-        return {id:c.id,type:c.type,ok:facts.weather===c.is,expected,got:`clima "${facts.weather}"`};
-      }
-      case 'in-game':{
-        const expected='estar no jogo (fora da tela de título)';
-        if(facts.atTitle===null)return {id:c.id,type:c.type,ok:null,expected,got:'?',why:'a cena não disse onde a tela estava'};
-        return {id:c.id,type:c.type,ok:facts.atTitle===false,expected,got:facts.atTitle?'ainda na tela de título':'no jogo'};
-      }
-    }
-  });
-}
-
-/** Linhas curtas do resultado das conferências, para o relatório da CLI. */
-export function checksText(results:SceneCheckResult[]):string[]{
-  return results.map(r=>`  ${r.ok===true?'passou':r.ok===false?'FALHOU':'não deu para medir'}: ${r.id} — esperava ${r.expected}; ${r.got}${r.why?` (${r.why})`:''}`);
 }
