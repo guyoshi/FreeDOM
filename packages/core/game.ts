@@ -53,6 +53,7 @@ import type {Weather,Sky} from './weather.ts';
 import {dryDaysBefore} from './ground.ts';
 import {liveOverrides,patchOverrides,absHour,devMoney,devItems,type DevOverrides} from './dev-mode.ts';
 import * as dev from './game-dev.ts';
+import * as wasteLib from './game-waste.ts';
 import {windAt as sampleWind,windRulesOf} from './wind.ts';
 import type {WindSample} from './wind.ts';
 import {findPath} from './pathfinding.ts';
@@ -2885,176 +2886,19 @@ export class Game{
   /** Who just moved into a house (or got one), for the short "new house" scene; cleared once taken. */
   takeHouseCutscene():string|undefined{const owner=this.houseCutscene;this.houseCutscene=undefined;return owner;}
 
-  /** A resident chooses the bin of their own house when nearby, otherwise a close outdoor
-   * bin. If there is no usable bin, real, pickable litter appears on a free ground cell. */
-  private disposeWaste(id:string,at:Point,kind?:string){
-    const rules=this.project.settings?.waste;if(!rules)return;
-    const capacity=rules.capacity;
-    const home=this.builds.find(b=>b.done&&b.mapId===this.mapId&&this.blueprint(b.building)?.house&&this.houses.homes[b.id]?.owner===id);
-    const house=home&&this.houses.homes[home.id],entrance=home&&{x:home.x+HOUSE_PATH[0].x,y:home.y+HOUSE_PATH[0].y};
-    if(house&&entrance&&distance(at,entrance)<=rules.homeRadius){
-      for(const s of house.furniture.filter(s=>isHomeBin(s.item))){
-        const cell=binKey(s.x,s.y),count=homeBinContent(house,s.x,s.y);
-        if(count>=capacity)continue;
-        (house.binWaste??={})[cell]=count+1;
-        const hkey=home.id+':'+cell;this.addBinContent(hkey,kind??rules.litter[0]);
-        if(count+1>=capacity&&!this.waste.bags[id]){
-          // Full means one bag. Without a recycler the character keeps the bag.
-          this.waste.bags[id]=1;house.binWaste[cell]=0;
-          const content=this.waste.binContent[hkey];if(content){this.waste.bagContent[id]=content;delete this.waste.binContent[hkey];}
-        }
-        this.remap();return;
-      }
-    }
-    const bins=this.builds.filter(b=>b.done&&b.mapId===this.mapId&&b.building==='lixeira'&&
-      distance(at,{x:b.x,y:b.y})<=rules.radius).sort((a,b)=>distance(at,a)-distance(at,b));
-    for(const bin of bins){
-      const count=this.waste.bins[bin.id]??0;
-      if(count>=capacity)continue;
-      this.waste.bins[bin.id]=count+1;
-      this.addBinContent(bin.id,kind??rules.litter[0]);
-      if(count+1>=capacity&&!this.waste.bags[id]){
-        this.waste.bags[id]=1;this.waste.bins[bin.id]=0;
-        const content=this.waste.binContent[bin.id];if(content){this.waste.bagContent[id]=content;delete this.waste.binContent[bin.id];}
-      }
-      this.remap();return;
-    }
-    const ref=kind??rules.litter[this.waste.seq%rules.litter.length],point=this.near(this.map,at);
-    if(!point)return;
-    const [pack,prop]=ref.split(':');
-    (this.changesOf().addedProps??=[]).push({id:'trash-'+this.day+'-'+(++this.waste.seq),pack,prop,x:point.x,y:point.y});
-    this.remap();
-  }
-  /** Eating and finished cooking/work generate waste. Storms additionally bring scattered
-   * rubbish ashore; ordinary tidal debris already comes from the daily renewal system. */
-  private wasteTick(events:GameEvent[]){
-    const rules=this.project.settings?.waste;if(!rules)return;
-    const state=this.stateView,people=state.world.entities.filter(e=>!!state.agents[e.id]),present=new Set(people.map(e=>e.id));
-    for(const e of people){
-      const eating=!!this.sim.eating(e.id);
-      if(eating&&!this.waste.eating[e.id])this.disposeWaste(e.id,e,'detritos:casca');
-      this.waste.eating[e.id]=eating;
-    }
-    for(const id of Object.keys(this.waste.eating))if(!present.has(id))delete this.waste.eating[id];
-    for(const event of events){
-      if(event.type!=='order.done')continue;
-      const order=state.orders.find(o=>o.seq===event.seq),input=order?.input;
-      if(!input||input.kind!=='interact'||!/(receita|cozinhar|fabricar|fundir|forjar|cortar|serrar)/i.test(input.interaction))continue;
-      const id=order?.assignee??input.agentId,at=id&&people.find(e=>e.id===id);
-      if(id&&at)this.disposeWaste(id,at,'detritos:embalagem');
-    }
-    if(this.weather==='storm'&&this.map.weatherExposed!==false){
-      const stamp=this.day+':'+Math.floor(this.hour/12);
-      if(this.waste.stormStamp!==stamp){
-        this.waste.stormStamp=stamp;
-        const mapId=this.project.scene.id,{free,width}=this.freeGround(mapId,['ilha:areia']);
-        const cells=pickCells(this.project.id+':lixo-tempestade:'+stamp,free,rules.stormCount);
-        const additions=this.changesOf(mapId).addedProps??=[];
-        for(const [n,cell] of cells.entries()){
-          const [pack,prop]=rules.storm[n%rules.storm.length].split(':');
-          additions.push({id:'trash-storm-'+stamp.replace(':','-')+'-'+n,pack,prop,x:cell%width,y:Math.floor(cell/width)});
-        }
-        this.changesOf(mapId).addedProps=additions;if(cells.length)this.remap();
-      }
-    }
-    this.haulWaste();
-  }
-  /** Sealed bags stay with residents while no recycling centre exists. Once one is built
-   * residents physically walk to its entrance and deliver the bag to the processing queue. */
-  private haulWaste(){
-    const rules=this.project.settings?.waste;if(!rules)return;
-    const state=this.stateView,open=(status:string)=>status==='active'||status==='queued';
-    for(const [id,count] of Object.entries(this.waste.bags)){
-      if(!count)continue;
-      const at=state.world.entities.find(e=>e.id===id);if(!at)continue;
-      const centre=this.builds.find(b=>b.done&&b.mapId===this.mapId&&!!this.blueprint(b.building)?.recycle&&
-        this.blueprint(b.building)?.recycle?.items.some(i=>i.item===rules.bag));
-      if(!centre)continue;
-      const route=this.waste.routes[id];
-      if(route){
-        const order=state.orders.find(o=>o.seq===route.seq);
-        if(order&&open(order.status))continue;
-        delete this.waste.routes[id];
-        if(order?.status==='done'&&distance(at,doorOf(this.areaOf(centre)))<=3){
-          this.queueBag(centre.id,rules.bag,count,id);
-          delete this.waste.bags[id];continue;
-        }
-      }
-      if(state.orders.some(o=>(o.assignee??o.input.agentId)===id&&open(o.status)&&!o.auto)||this.duties[id]?.length)continue;
-      const map=this.map,from={x:at.x,y:at.y},area=this.areaOf(centre),walls=this.walls(map);
-      const path=findPath(from,p=>beside(area,p),map.width,map.height,new Set(),(a,b)=>walls.canStep(a,b));
-      if(!path)continue;
-      const to=path.at(-1)??from;
-      if(beside(area,from)){
-        this.queueBag(centre.id,rules.bag,count,id);delete this.waste.bags[id];continue;
-      }
-      try{this.waste.routes[id]={site:centre.id,seq:this.sim.order({kind:'move',agentId:id,x:to.x,y:to.y,priority:55})};}
-      catch{/* Carry the sealed bag until a route exists. */}
-    }
-  }
-  /** Read-only garbage counts for the HUD and debugging. */
-  wasteView(){
-    return {bins:{...this.waste.bins},bags:{...this.waste.bags},
-      homes:Object.fromEntries(Object.entries(this.houses.homes).map(([id,h])=>[id,{...(h.binWaste??{})}]))};
-  }
-  /** Used things go one by one through every recycling building; what comes out goes to the warehouse (or the inventory) and the money to the till. */
-  private recycle(events:GameEvent[]){
-    const store=this.store;if(!store||!this.project.economy?.buildings?.some(b=>b.recycle))return;
-    const done=new Set(events.flatMap(e=>e.type==='order.done'?[e.seq]:[]));
-    if(done.size)for(const o of this.sim.ordersView){
-      const input=o.input,who=o.assignee??o.input.agentId;if(!done.has(o.seq)||input.kind!=='interact'||!input.objectId.startsWith('tag-p-')||!who)continue;
-      const site=input.objectId.slice(6),rules=this.recycler(site);if(!rules)continue;
-      const bag=this.sim.agentsView[who]?.inventory??{};
-      for(const i of rules.items)if(!i.byHand&&bag[i.item]>0){this.queueWaste(site,i.item,bag[i.item]);this.sim.changeItem(who,i.item,-bag[i.item]);}
-    }
-    const hour=(this.clock?.dayLengthMs??(this.project.routine??defaultRoutine).dayLengthMs)/24;
-    for(const [site,job] of Object.entries(this.recycling)){
-      const rules=this.recycler(site),item=Object.keys(job.queue)[0],rule=rules?.items.find(i=>i.item===item);
-      if(!rules||!rule){if(item)delete job.queue[item];if(!rules||!Object.keys(job.queue).length)delete this.recycling[site];continue;}
-      job.progress=Math.min(1,job.progress+TICK_MS/(hour*rules.hours));
-      if(job.progress<1)continue;
-      // No room for what comes out: it waits, finished, until there is.
-      // A warehouse with no room (or not built yet) leaves it in the inventory.
-      // The bag remembers what went into it: a recycling centre sorts it by content. A bag with no
-      // record (taken by the player, or from an older save) still gets the building's plain reward.
-      const bagItem=this.project.settings?.waste?.bag??'saco-lixo';
-      const content=item===bagItem&&job.bags?.length?job.bags[0]:undefined;
-      const yieldOf=content?contentYield(content,this.project.settings?.waste?.content):undefined;
-      const byContent=!!yieldOf&&(yieldOf.gives.length>0||yieldOf.money>0);
-      const gives=byContent?yieldOf!.gives:rule.gives,money=byContent?yieldOf!.money:(rule.money?.amount??0);
-      const currency=rule.money?.currency??this.project.economy?.currencies?.[0]?.id;
-      const after={warehouse:{...store.warehouse},inventory:{...store.inventory}},room={warehouse:this.warehouseSlots(),inventory:this.inventorySlots()};
-      if(!gives.every(g=>{const side=(['warehouse','inventory'] as const).find(x=>accepts(after[x],room[x],g.item));if(side)after[side][g.item]=(after[side][g.item]??0)+g.count;return !!side;}))continue;
-      store.warehouse=after.warehouse;store.inventory=after.inventory;
-      if(money&&currency)store.money[currency]=(store.money[currency]??0)+money;
-      if(content&&job.bags?.length)job.bags.shift();
-      job.progress=0;if(--job.queue[item]<=0)delete job.queue[item];
-      if(!Object.keys(job.queue).length)delete this.recycling[site];
-    }
-  }
-  private recycler(site:string){const b=this.builds.find(b=>b.id===site&&b.done);return b&&this.blueprint(b.building)?.recycle;}
-  private queueWaste(site:string,item:string,count:number){const job=this.recycling[site]??={queue:{},progress:0};job.queue[item]=(job.queue[item]??0)+count;}
-  private addBinContent(key:string,ref:string){const cat=wasteCategory(ref),slot=this.waste.binContent[key]??={};slot[cat]=(slot[cat]??0)+1;}
-  private queueBag(site:string,bag:string,count:number,id:string){this.queueWaste(site,bag,count);const content=this.waste.bagContent[id];if(content&&Object.keys(content).length){const job=this.recycling[site]??={queue:{},progress:0};(job.bags??=[]).push(content);delete this.waste.bagContent[id];}}
-  /** Whether a resident has anything to leave there. */
-  hasWaste(site:string,agentId:string){const bag=this.sim.agentsView[agentId]?.inventory??{};return !!this.recycler(site)?.items.some(i=>!i.byHand&&bag[i.item]>0);}
-  /** The recycling screen: what can go in, what is waiting and how far the current piece is. */
-  recyclingView(site:string){
-    const rules=this.recycler(site),store=this.store;if(!rules||!store)return undefined;
-    const job=this.recycling[site],now=job&&Object.keys(job.queue)[0];
-    return {items:rules.items.map(i=>({...i,have:(store.inventory[i.item]??0)+(store.warehouse[i.item]??0),waiting:job?.queue[i.item]??0})),
-      now,progress:job?.progress??0,full:!!job&&job.progress>=1};
-  }
-  /** Puts items in, from the inventory first and then the warehouse. */
-  recycleItem(site:string,item:string,count:number){
-    const rules=this.recycler(site),store=this.store;
-    if(!rules?.items.some(i=>i.item===item)||!store)throw Error('Isto não pode ser reciclado.');
-    const own=store.inventory[item]??0,kept=store.warehouse[item]??0;
-    if(!Number.isInteger(count)||count<1||count>own+kept)throw Error('Quantidade inválida: '+item);
-    const mine=Math.min(count,own);
-    for(const [side,n] of [['inventory',mine],['warehouse',count-mine]] as const)if(n){if(store[side][item]===n)delete store[side][item];else store[side][item]-=n;}
-    this.queueWaste(site,item,count);
-  }
+  // ---- Lixo e reciclagem: a implementacao mora em game-waste.ts; aqui fica so a porta tipada ----
+  private disposeWaste(id:string,at:Point,kind?:string){return wasteLib.disposeWaste(this,id,at,kind);}
+  private wasteTick(events:GameEvent[]){return wasteLib.wasteTick(this,events);}
+  private haulWaste(){return wasteLib.haulWaste(this);}
+  wasteView(){return wasteLib.wasteView(this);}
+  private recycle(events:GameEvent[]){return wasteLib.recycle(this,events);}
+  private recycler(site:string){return wasteLib.recycler(this,site);}
+  private queueWaste(site:string,item:string,count:number){return wasteLib.queueWaste(this,site,item,count);}
+  private addBinContent(key:string,ref:string){return wasteLib.addBinContent(this,key,ref);}
+  private queueBag(site:string,bag:string,count:number,id:string){return wasteLib.queueBag(this,site,bag,count,id);}
+  hasWaste(site:string,agentId:string){return wasteLib.hasWaste(this,site,agentId);}
+  recyclingView(site:string){return wasteLib.recyclingView(this,site);}
+  recycleItem(site:string,item:string,count:number){return wasteLib.recycleItem(this,site,item,count);}
   /** Everything being built or built on this map, for the screen. */
   buildSites(){
     return this.builds.filter(b=>b.mapId===this.mapId).map(b=>{

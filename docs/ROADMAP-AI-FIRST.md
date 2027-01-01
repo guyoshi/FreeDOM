@@ -64,7 +64,7 @@ Estados: **existe** · **parcial** · **ampliar** · **criar** · **não se apli
 | § | Proposta | Estado | Por quê / onde | Próximo passo |
 |---|---|---|---|---|
 | 2 | Preservar Phaser 4; sem migração automática | não se aplica | É regra de trabalho, já cumprida: Phaser 4.3.0 | — |
-| 4 | Núcleo compacto (relógio, estado, entrada, eventos, validação, recursos) | parcial (01/01: primeiro passo dado) | `core/game.ts` foi de 5 206 para 4 969 linhas: o bloco de DEV (27 métodos, 273 linhas) saiu para `core/game-dev.ts` e a classe ficou com a porta tipada de uma linha cada | Próximo passo do mesmo tamanho: extrair outro bloco coeso; medir acoplamento com `context impact`; **sem refatoração massiva** |
+| 4 | Núcleo compacto (relógio, estado, entrada, eventos, validação, recursos) | parcial (01/01: dois passos dados) | `core/game.ts` foi de 5 206 para 4 813 linhas: DEV (273 linhas) para `core/game-dev.ts` e lixo/reciclagem (170 linhas) para `core/game-waste.ts`; a classe ficou com uma porta tipada por método | Repetir o mesmo tamanho noutro bloco coeso (tarefas, marcos); medir acoplamento com `context impact`; **sem refatoração massiva** |
 | 5 | Biblioteca de capacidades por domínio, com ID/API/schema/exemplo/estado | parcial (45 capacidades, 01/01) | `packages/core/capabilities.ts` + `npm run capabilities`: 45 capacidades (34 prontas, 8 parciais, 3 por fazer), busca por intenção, 7 testes que cobram arquivo/teste/ação de verdade | Ampliar por etapa (ainda fora: animação de sprites, cutscene, sons de passos, ferramentas de autoria); ligar ao Studio e a um MCP futuro |
 | 6 | Gerenciador real de módulos (ativar, resolver dependência, excluir do build) | parcial (01/01: runtime vivo respeita som e luz) | `module-gate.ts` + `module-wiring.ts`; no `sim-view` (runtime vivo) sem áudio nada toca nem é baixado e sem luz a cena fica clara; `node tools/modules.ts <projeto>` mostra o que liga | Faltam as travas de partículas e filtros (separar `particles.ts` dos bichos) e o pacote menor, que **não** vem dos módulos (ver a conta em MODULES.md: Phaser é 1,5 MB de 3,3 MB) |
 | 7 | Prefabs e componentes universais | existe (01/01: prefabs, variantes e ajustes) | `packages/core/prefabs.ts` + `npm run prefabs` + `docs/PREFABS.md`: base → variante → ajuste individual, com `prefabProblems` apontando id repetido e ajuste em campo inexistente | Falta a tela no Studio (hoje é dado + CLI) e usar prefab dentro de um template de gênero |
@@ -106,7 +106,7 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 | B1 | Catálogo de capacidades por domínio e por intenção | **em andamento** (44 capacidades, 01/01) | `npm run capabilities -- find "câmera"` devolve estado real; 44 capacidades (33 prontas, 8 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe |
 | B2 | Ativação efetiva de módulos (só o que o jogo usa) | **em andamento** (01/01: runtime vivo com som e luz) | No `sim-view` (runtime vivo): sem áudio nada toca nem é baixado, sem luz a cena fica clara (9 testes + build verde). **Falta** partículas/filtros (separar `particles.ts`) e o pacote menor, que depende do renderizador |
 | B3 | Prefabs, variantes e overrides | **feito** (01/01) | Um template usa prefab sem duplicar código; override individual coberto por teste |
-| B4 | Núcleo compacto: separar `core/game.ts` por responsabilidade | **em andamento** (01/01: 273 linhas de DEV saíram; 5 206 → 4 969) | `game.ts` menor em passos pequenos, suíte verde em cada passo, sem mudar comportamento |
+| B4 | Núcleo compacto: separar `core/game.ts` por responsabilidade | **em andamento** (01/01: DEV + lixo/reciclagem fora; 5 206 → 4 813) | `game.ts` menor em passos pequenos, suíte verde em cada passo, sem mudar comportamento |
 
 ### Lote C — Produção por IA
 
@@ -455,6 +455,30 @@ esta frente.
 
 **Próximo passo:** repetir o tamanho deste passo noutro bloco coeso de `game.ts` (candidatos: o
 lixo/reciclagem, ~170 linhas, ou o sistema de tarefas) — sempre com tipos e suíte verdes.
+
+### 01/01/2027 (9) — B4, segundo passo: lixo e reciclagem saíram da classe
+
+**Feito (escolha do criador: seguir com a próxima volta):** o bloco de **lixo e reciclagem** — 12
+métodos, 170 linhas (saco que enche, lixeira da casa e da rua, detrito da tempestade, entrega no
+centro de reciclagem, o que cada saco rende, a tela e a ação de reciclar) — foi para
+**`packages/core/game-waste.ts`**. Na classe ficaram 12 portas de uma linha, com as mesmas
+assinaturas privadas/públicas de antes.
+
+**Números:** `core/game.ts` **4 969 → 4 813 linhas**; bloco de 170 virou 13. Desde o começo do B4:
+**5 206 → 4 813** (−393 linhas, −7,5%).
+
+**Detalhe técnico que valeu a pena:** a regra de reciclagem usa `TICK_MS` (o relógio de um passo do
+jogo), que mora em `game.ts`. O arquivo novo importa de lá — um import circular, que funciona porque
+o valor só é lido dentro das funções, nunca no carregamento. Tipos e suíte confirmaram.
+
+**Provas:** `npx tsc --noEmit` sem erro nos meus arquivos (segue só o erro de
+`packages/studio/sim-view.ts:2850`, da outra sessão). Suíte **876 testes, 872 passando**; as mesmas
+4 falhas de `tests/scene-cli.test.ts` (comando `freedom scene` que a outra sessão ainda não ligou).
+Os testes de lixo/reciclagem passam sem alteração.
+
+**Próximo candidato (mesmo tamanho):** o bloco de tarefas dos moradores (`taskTick`, `addTask`,
+`nextStep`, `takeBreak`…), ~150 linhas — ou os marcos, que são da frente Oráculo (melhor combinar
+antes).
 
 ### 01/01/2027 — P140, etapa 1 e 2: cena de teste isolada montável por intenção
 
