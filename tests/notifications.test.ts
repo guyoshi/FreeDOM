@@ -107,3 +107,20 @@ test('notify.top and notify.discovery are event actions for any game',async()=>{
   assert.equal(parallelSafe('notify.top'),true);
   assert.equal(parallelSafe('notify.discovery'),false,'discovery pauses, never parallel');
 });
+
+import {NOTICE_SOUNDS} from '../packages/studio/sfx.ts';
+import {readFileSync} from 'node:fs';
+test('notification cues: spoon on glass on top, two piano notes on discovery',()=>{
+  const {glass,piano}=NOTICE_SOUNDS;
+  // Glass partials are inharmonic (not whole-number ratios), like real glass.
+  assert.ok(glass.partials.some(p=>!Number.isInteger(p.ratio)));
+  assert.ok(glass.clickPeak>0&&glass.clickPeak<=.03,'contact click stays subtle');
+  assert.deepEqual([...piano.notes],[523.25,783.99],'exactly two piano notes');
+  for(const p of [...glass.partials,...piano.partials])
+    assert.ok(p.peak<=.09,'every partial stays subtle');
+  // Wiring: top -> glass, discovery -> piano; popup fades in fast.
+  const sim=readFileSync(new URL('../packages/studio/sim-view.ts',import.meta.url),'utf8');
+  assert.match(sim,/sound:cue=>sfx\(cue==='discovery'\?'discovery':'notice'\)/);
+  const css=readFileSync(new URL('../packages/runtime-phaser/notifications.css',import.meta.url),'utf8');
+  assert.match(css,/\.gh-discovery\{[^}]*transition:opacity \.15s/);
+});

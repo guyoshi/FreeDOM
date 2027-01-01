@@ -2322,7 +2322,8 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
       if(on){noticePauseWas=paused;paused=true;}
       else paused=noticePauseWas;
     },
-    sound:cue=>{if(cue==='discovery')chime([660,880,1100,1320],.12);else sounds.play('clique');},
+    // Top notice: spoon on a glass. Discovery popup: two soft piano notes.
+    sound:cue=>sfx(cue==='discovery'?'discovery':'notice'),
     confirmed:notice=>{if(notice.key.startsWith('milestone:'))game?.seenMilestone();},
     reducedMotion:()=>!playerPrefs().motion
   },noticeCenter);

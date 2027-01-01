@@ -1,5 +1,15 @@
 /** Editor feedback sounds, synthesized with WebAudio (no audio files). */
-export type Sfx='earth'|'pop'|'puff'|'start';
+import {loadAudioPrefs} from '../core/audio-prefs.ts';
+export type Sfx='earth'|'pop'|'puff'|'start'|'notice'|'discovery';
+/** The two notification cues, kept subtle on purpose (creator, 01/01/2027):
+ *  `notice` is a spoon tapped on a glass — one bright ping whose partials are
+ *  inharmonic, like real glass, with a tiny contact click. `discovery` is a
+ *  soft piano: exactly two notes (C5, then G5) with decaying harmonics.
+ *  Peaks stay low; the player's master/sfx volumes scale them further. */
+export const NOTICE_SOUNDS={
+  glass:{base:2637,partials:[{ratio:1,peak:.055,length:.5},{ratio:2.76,peak:.02,length:.28},{ratio:5.4,peak:.008,length:.15}],clickPeak:.015},
+  piano:{notes:[523.25,783.99],gap:.16,partials:[{ratio:1,peak:.085,length:1.4},{ratio:2,peak:.032,length:.9},{ratio:3,peak:.014,length:.55},{ratio:4,peak:.006,length:.35}]}
+} as const;
 const KEY='freedom:sfx';
 let context:AudioContext|null=null,noise:AudioBuffer|null=null;
 const lastAt:Partial<Record<Sfx,number>>={};
@@ -22,6 +32,11 @@ const tone=(c:AudioContext,at:number,from:number,to:number,peak:number,length:nu
   const o=c.createOscillator();o.type='sine';o.frequency.setValueAtTime(from,at);o.frequency.exponentialRampToValueAtTime(to,at+length*.6);
   o.connect(envelope(c,at,peak,.008,length));o.start(at);o.stop(at+length+.02);
 };
+/** One struck partial: near-instant attack, long exponential decay. */
+const struck=(c:AudioContext,at:number,hz:number,peak:number,length:number)=>{
+  const o=c.createOscillator();o.type='sine';o.frequency.value=hz;
+  o.connect(envelope(c,at,peak,.003,length));o.start(at);o.stop(at+length+.02);
+};
 
 export function sfx(kind:Sfx){
   if(!sfxEnabled()||typeof AudioContext==='undefined')return;
@@ -38,6 +53,20 @@ export function sfx(kind:Sfx){
     tone(c,at,659.25,659.25,.11,.45);
     tone(c,at+.1,987.77,987.77,.1,.55);
     tone(c,at+.1,1975.5,1975.5,.025,.3);
+  }
+  else if(kind==='notice'||kind==='discovery'){
+    const prefs=loadAudioPrefs(localStorage),vol=prefs.master*prefs.sfx;
+    if(vol<=0)return;
+    if(kind==='notice'){ // spoon on a glass: contact click, then the ping
+      const {base,partials,clickPeak}=NOTICE_SOUNDS.glass;
+      burst(c,at,'highpass',6000,9000,clickPeak*vol,.001,.03);
+      for(const p of partials)struck(c,at,base*p.ratio*v,p.peak*vol,p.length);
+    }else{ // discovery popup: two soft piano notes, nothing more
+      const {notes,gap,partials}=NOTICE_SOUNDS.piano;
+      notes.forEach((hz,i)=>{
+        for(const p of partials)struck(c,at+i*gap,hz*p.ratio,p.peak*vol,p.length);
+      });
+    }
   }
   else burst(c,at,'bandpass',1800*v,280,.16,.03,.24);
 }

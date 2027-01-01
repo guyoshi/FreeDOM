@@ -42,6 +42,15 @@ segura e entrega depois.
 O `toaster` antigo virou adaptador sobre a mesma fila, então `toast.show`
 também não duplica nem sobrepõe mais.
 
+Sons (decisão do criador, 01/01/2027), sintetizados em
+`packages/studio/sfx.ts` (`NOTICE_SOUNDS`), sem arquivo de áudio e
+respeitando a chave de efeitos e os volumes master/efeitos do jogador:
+aviso superior toca um toque sutil de colher num copo (clique de contato e
+um ping de parciais inarmônicas); popup de descoberta aparece com fade
+rápido (0,15 s), pausa a simulação e toca piano sutil de duas notas
+(Dó5 e Sol5). Como o som toca só quando o aviso entra na tela, duplicadas
+juntadas na fila não repetem o som.
+
 ## Como um jogo avisa
 
 - **Por evento**, sem código: ações `notify.top` e `notify.discovery` no
