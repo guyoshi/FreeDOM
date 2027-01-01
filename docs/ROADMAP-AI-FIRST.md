@@ -113,7 +113,7 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
 | C1 | Templates de gêneros jogáveis (um por vez) | **em andamento** (2 de 3: Colônia e Aventura, 01/01) | Dois templates jogáveis, cada um com teste e doc: Colônia (colher, ordens, descanso e fome sozinhos, cesta) e **Aventura** (gruta de duas câmaras, bilhete → chave → portão trancado → tesouro, sem fome nem sono); `tests/genre-templates.test.ts` 9/9. Falta o terceiro (fazenda de venda) |
-| C2 | Especificação de jogo validada por schema | a fazer | Documento em JSON aceito pelo Zod e convertido em workspace |
+| C2 | Especificação de jogo validada por schema | **feito** (01/01) | `packages/core/game-spec.ts` + `npm run spec -- schema\|example\|check\|build`: ficha em JSON aceita pelo Zod estrito (campo desconhecido é erro com o nome do campo), convertida em workspace e conferida pelo validador do projeto; `tests/game-spec.test.ts` 6/6; `docs/SPEC.md` |
 | C3 | Roteiro prompt → protótipo (17 passos da missão) | a fazer | Tarefa de benchmark reproduzível com tempo até protótipo jogável |
 | C4 | Manifesto de identidade visual e catálogo de assets | a fazer | Relatório acusa duplicado, não usado e referência quebrada |
 
@@ -634,4 +634,38 @@ aparece, chave entra na bolsa, portão abre e gasta a chave, tesouro entra na bo
 **Próximo passo:** o terceiro gênero (fazenda de venda: plantio, estoque e loja com moedas
 entrando) fecha o C1; depois C2 (especificação de jogo em schema), C3 (prompt → protótipo) e C4
 (identidade visual e checagem de assets).
+
+### 01/01/2027 (14) — Lote C, item C2: a ficha de jogo (especificação em schema)
+
+**Escolha do criador:** deixar o terceiro gênero (fazenda) para depois e fazer o C2 agora.
+
+**Feito:** `packages/core/game-spec.ts` — a **ficha de jogo**, um JSON curto em cinco seções (`map`,
+`items`, `people`, `things`, `life`) mais `name`/`genre`/`about`. Ela é aceita por um schema Zod
+estrito (campo desconhecido é erro **com o nome do campo**) e vira um projeto inteiro por
+`specWorkspace`, que passa pelo mesmo validador do Studio e da CLI. Comando: `npm run spec --
+schema | example [--out ficha.json] | check <ficha.json> | build <ficha.json> [--out jogo.freedom.json]`.
+
+**A regra de ouro (é o que evita dois motores de jogo):** a ficha não monta um projeto do zero —
+parte de um gênero pronto (`genre`) ou de um mapa limpo de grama, e **troca só o que declara**.
+O que ela não declara fica como estava no gênero. E o jogador/moradores **herdam os ids do gênero**
+quando cabem, então a vitória da gruta continua apontando para o seu personagem renomeado.
+
+**O que uma ação declara:** nome, trabalho, o que entrega (`gives`), o que exige e gasta (`needs`),
+a frase do fim (`says`, que virou receita de conversa) e se abre uma vez só (`once`).
+
+**Provado com jogo de verdade:** ficha do zero (chave no baú → portão que exige a chave → tesouro):
+sem a chave o portão recusa, com a chave abre e gasta a chave, e o tesouro entra na bolsa. E o
+`life` desligando fome/sono: 600 turnos depois a comida continua em 700 e o cansaço em 800, enquanto
+na mesma colônia com fome ligada a comida cai.
+
+**Limites ditos no doc:** `icon` de item é obrigatório (o motor não inventa desenho); a ficha não
+cria receitas de fabricação nem efeitos de atributo nesta versão; trocar o mapa limpa o que estava
+nele.
+
+**Provas:** `tests/game-spec.test.ts` **6/6**; `npx tsc --noEmit` 0 erros; catálogo com 48
+capacidades (35 prontas) e `docs/SPEC.md` com tabela de erros e exemplo inteiro.
+
+**Próximo passo:** C3 (roteiro prompt → protótipo: uma tarefa de benchmark que, partindo só de um
+pedido em português, chega num protótipo jogável, já usando a ficha como etapa do meio) — e o
+terceiro gênero (fazenda de venda) quando o criador quiser.
 
