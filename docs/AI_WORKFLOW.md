@@ -73,7 +73,12 @@ Com `--out <arquivo.json>` o nome é exato e, se já existir, o comando recusa a
    conferindo que fecha sem processo sobrando no Windows.
 
 Comparar os números do PC com a medição registrada acima sem misturar máquinas: ms de
-máquina compartilhada não é ms do PC, e token estimado da ferramenta não é fatura.
+máquina compartilhada não é ms do PC, e token estimado da ferramenta não é fatura. A
+subtração é do comando, não à mão: `node tools/freedom.ts benchmark compare
+<antes.json> <depois.json> --json` lê duas medições salvas (só leitura, nada grava) e
+devolve delta/delta % por tarefa e nos totais em ms, bytes e tokens estimados, com
+regressão (piora) destacada; tarefa pulada ou só de um lado volta com o motivo, sem
+delta inventado, e plataforma/repeat/projeto diferentes geram aviso.
 
 ### Comparação de custo com modelo econômico (DeepSeek/Cline)
 

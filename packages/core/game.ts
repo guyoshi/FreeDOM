@@ -3,7 +3,7 @@ import {perf} from './perf.ts';
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
 import {shelfOffers,weekOf} from './shelf.ts';
 import {advance,available,evaluateProgress,everythingOpen,milestoneGoalsDone,milestoneStateSchema,newMilestones,onSale,pendingProgressNews,queueProgressNews,safeOriginLabel,seenProgressNews,unlockAvailable,type Goal,type MilestoneState,type MilestoneUnlock} from './milestones.ts';
-import {ProgressionMetrics,type ProgressionMetricsState} from './progression-metrics.ts';
+import {ProgressionMetrics,progressionBalanceReport,type ProgressionMetricsState} from './progression-metrics.ts';
 /** Structural views of the progression core's origin/def shapes, so the game only relies on the fields it presents. */
 type OriginLike={source?:string;ref?:string;id?:string;of?:string;achievement?:string;discovery?:string};
 type ProgressDefLike={id:string;name:string;icon?:string;image?:string;secret?:boolean};
@@ -2139,7 +2139,8 @@ export class Game{
    *  without a new objective, resident arrivals and experience per activity. Read-only. */
   progressionMetrics(){
     const names=Object.fromEntries((this.milestoneRules?.list??[]).map((m,i)=>[String(i+1),m.name]));
-    return {...this.metrics.summary(this.metricsStamp(),names),
+    const summary=this.metrics.summary(this.metricsStamp(),names);
+    return {...summary,balance:progressionBalanceReport(summary),
       sessionActiveMs:this.metrics.activeMs-this.sessionStartActiveMs,
       experience:this.experience()??null};
   }

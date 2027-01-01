@@ -162,7 +162,7 @@ export class ProgressionMetrics{
     return {
       partial:!!s.partial,
       activeMs:s.activeMs,activeMinutes:round2(s.activeMs/60000),
-      started:s.started??null,now:{day:now.day,hour:now.hour},
+      started:s.started??null,now:{day:now.day,hour:now.hour},nowActiveMs:now.activeMs,
       milestones,
       achievements:{count:Object.keys(s.achievements??{}).length,items:list(s.achievements)},
       discoveries:{count:Object.keys(s.discoveries??{}).length,items:list(s.discoveries)},
@@ -193,3 +193,107 @@ export class ProgressionMetrics{
   toSave():ProgressionMetricsState{return structuredClone(this.state);}
 }
 export type ProgressionMetricsSummary=ReturnType<ProgressionMetrics['summary']>;
+
+/** Balance reading of one summary (P137 playtest aid): turns the compact numbers into the
+ *  few places worth looking at, with the thresholds echoed so the reading is reproducible.
+ *  It is descriptive, never a verdict: thresholds are reading aids, one save is one sample,
+ *  and nothing here retunes a day, goal or reward by itself. Pure and read-only. */
+export interface ProgressionBalanceOptions{
+  /** Minutes without a new relevant objective that count as a drought. Default 30. */
+  droughtMinutes?:number;
+  /** Share of a milestone segment spent only waiting for the calendar. Default 0.5. */
+  calendarShare?:number;
+  /** Share of all experience from a single activity. Default 0.7. */
+  xpShare?:number;
+  /** Active minutes below which the sample is too short to conclude from. Default 20. */
+  shortSessionMinutes?:number}
+export interface ProgressionBalanceFlag{kind:string;level:'info'|'attention';
+  [key:string]:string|number|boolean|null}
+interface BalanceSummaryInput{
+  partial:boolean;activeMs:number;activeMinutes:number;nowActiveMs?:number;
+  milestones:readonly {n:number;name?:string;minDay?:number;goalsDoneDay?:number;
+    waitingOnCalendar?:boolean;calendarWaitSoFarMs?:number;calendarWaitMs?:number;
+    sincePreviousMs?:number;activeMsToReach?:number;reachedDay?:number}[];
+  collection:{count:number;lastActiveMs?:number;longestGapMs:number};
+  residents:readonly {id:string;initial?:boolean;arrivedActiveMs?:number;joinedDay?:number;
+    activeMsArrivalToJoin?:number}[];
+  relevant:{count:number;sinceLastMs:number;longestGapMs:number;medianGapMs:number;
+    longestGap:{from:string;to:string;ms:number}|null;
+    last:{kind:string;id:string}|null};
+  xpByActivity:Record<string,{xp:number;count:number}>}
+const minutes=(ms:number)=>round2(ms/60000);
+export function progressionBalanceReport(summary:BalanceSummaryInput,options:ProgressionBalanceOptions={}){
+  const droughtMinutes=options.droughtMinutes??30,calendarShare=options.calendarShare??0.5,
+    xpShare=options.xpShare??0.7,shortSessionMinutes=options.shortSessionMinutes??20;
+  const droughtMs=droughtMinutes*60000,flags:ProgressionBalanceFlag[]=[];
+  const nowMs=Math.max(summary.nowActiveMs??0,summary.activeMs);
+  if(summary.partial)flags.push({kind:'partial-history',level:'info',
+    detail:'instrumentation started mid-save; earlier pacing is unknown, not zero'});
+  if(minutes(nowMs)<shortSessionMinutes)flags.push({kind:'short-sample',level:'info',
+    activeMinutes:minutes(nowMs),shortSessionMinutes,
+    detail:'too short to conclude; keep playing before retuning anything'});
+  for(const m of summary.milestones){
+    if(m.waitingOnCalendar)flags.push({kind:'waiting-on-calendar',level:'attention',
+      milestone:m.n,...(m.name?{name:m.name}:{}),...(m.minDay?{minDay:m.minDay}:{}),
+      ...(m.goalsDoneDay!==undefined?{goalsDoneDay:m.goalsDoneDay}:{}),
+      waitMinutes:minutes(m.calendarWaitSoFarMs??0),
+      detail:'goals are done and only the calendar day is missing'});
+    const segment=m.sincePreviousMs??m.activeMsToReach;
+    if(m.calendarWaitMs!==undefined&&segment&&segment>0&&m.calendarWaitMs/segment>=calendarShare)
+      flags.push({kind:'calendar-dominated',level:'attention',milestone:m.n,
+        ...(m.name?{name:m.name}:{}),calendarWaitMinutes:minutes(m.calendarWaitMs),
+        segmentMinutes:minutes(segment),share:round2(m.calendarWaitMs/segment),
+        detail:'most of this milestone segment was waiting for the day, not playing goals'});
+  }
+  const segments=summary.milestones.filter(m=>m.sincePreviousMs!==undefined&&m.n>1)
+    .map(m=>({n:m.n,name:m.name,ms:m.sincePreviousMs!})).sort((a,b)=>a.ms-b.ms);
+  if(segments.length>=3){
+    const median=segments.length%2?segments[(segments.length-1)/2].ms
+      :(segments[segments.length/2-1].ms+segments[segments.length/2].ms)/2;
+    for(const s of segments)if(median>0&&s.ms>=2*median&&s.ms>=droughtMs/2)
+      flags.push({kind:'slow-milestone-segment',level:'attention',milestone:s.n,
+        ...(s.name?{name:s.name}:{}),segmentMinutes:minutes(s.ms),
+        medianSegmentMinutes:minutes(median),timesMedian:round2(s.ms/median),
+        detail:'this milestone took far longer than the typical segment'});
+  }
+  const rel=summary.relevant;
+  if(rel.sinceLastMs>=droughtMs&&(rel.medianGapMs===0||rel.sinceLastMs>=2*rel.medianGapMs))
+    flags.push({kind:'drought-now',level:'attention',sinceLastMinutes:minutes(rel.sinceLastMs),
+      medianGapMinutes:minutes(rel.medianGapMs),
+      last:rel.last?rel.last.kind+':'+rel.last.id:null,
+      detail:'no new relevant objective for a long stretch up to now'});
+  if(rel.longestGap&&rel.longestGapMs>=droughtMs&&rel.longestGapMs>rel.sinceLastMs
+      &&(rel.medianGapMs===0||rel.longestGapMs>=2*rel.medianGapMs))
+    flags.push({kind:'longest-gap',level:'attention',from:rel.longestGap.from,to:rel.longestGap.to,
+      gapMinutes:minutes(rel.longestGapMs),medianGapMinutes:minutes(rel.medianGapMs),
+      detail:'longest past stretch without a new relevant objective'});
+  if(summary.collection.count>0&&summary.collection.lastActiveMs!==undefined
+      &&nowMs-summary.collection.lastActiveMs>=droughtMs)
+    flags.push({kind:'collection-stall',level:'info',collectionCount:summary.collection.count,
+      sinceLastFindMinutes:minutes(nowMs-summary.collection.lastActiveMs),
+      detail:'no first find in the collection for a long stretch'});
+  for(const r of summary.residents){
+    if(r.activeMsArrivalToJoin!==undefined&&r.activeMsArrivalToJoin>=droughtMs)
+      flags.push({kind:'resident-slow-join',level:'info',resident:r.id,
+        arrivalToJoinMinutes:minutes(r.activeMsArrivalToJoin),
+        detail:'long active time between arriving and staying'});
+    else if(!r.initial&&r.arrivedActiveMs!==undefined&&r.joinedDay===undefined
+        &&nowMs-r.arrivedActiveMs>=droughtMs)
+      flags.push({kind:'resident-waiting',level:'info',resident:r.id,
+        waitingMinutes:minutes(nowMs-r.arrivedActiveMs),
+        detail:'arrived a long time ago and has not stayed yet'});
+  }
+  const xp=Object.entries(summary.xpByActivity).sort((a,b)=>b[1].xp-a[1].xp);
+  const totalXp=xp.reduce((sum,[,e])=>sum+e.xp,0);
+  if(xp.length>=2&&totalXp>0&&xp[0][1].xp/totalXp>=xpShare)
+    flags.push({kind:'xp-concentration',level:'info',activity:xp[0][0],
+      share:round2(xp[0][1].xp/totalXp),totalXp:round2(totalXp),
+      detail:'most experience comes from one activity'});
+  return {activeMinutes:minutes(nowMs),partial:summary.partial,
+    relevantCount:rel.count,
+    milestonesReached:summary.milestones.filter(m=>m.reachedDay!==undefined).length,
+    thresholds:{droughtMinutes,calendarShare,xpShare,shortSessionMinutes},
+    flags,
+    note:'one-save reading aid with explicit thresholds; do not retune from a single session'};
+}
+export type ProgressionBalanceReport=ReturnType<typeof progressionBalanceReport>;

@@ -159,6 +159,68 @@ test('benchmark mede as tarefas de referência em dry-run, pula sem dado com mot
     assert.equal(docRefused.exit,2,'doctor também não sobrescreve medição anterior');
   }finally{rmSync(root,{recursive:true,force:true});}
 });
+test('benchmark compare: delta por tarefa e totais, regressão destacada, pulada/só de um lado sem delta inventado',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'freedom-benchmark-compare-'));
+  const bench=(measuredAt:string,platform:string,tasks:unknown,totals:unknown)=>
+    ({ok:true,action:'benchmark',measuredAt,platform,node:'v24.0.0',repeat:5,
+      project:{file:'/jogo/demo.freedom.json'},tasks,totals});
+  const before=join(root,'antes.json'),after=join(root,'depois.json');
+  writeFileSync(before,JSON.stringify(bench('2027-01-01T10:00:00.000Z','linux-x64',{
+    context:{ms:100,outputBytes:1000,estimatedTokens:250},
+    queryMap:{ms:10,outputBytes:0,estimatedTokens:0},
+    editDryRun:{skipped:true,reason:'projeto sem item com preço editável na base'},
+    soAntes:{ms:5,outputBytes:50,estimatedTokens:13}},
+    {measuredTasks:3,skippedTasks:1,outputBytes:1050,estimatedTokens:263,referenceDumpBytes:9000})));
+  writeFileSync(after,JSON.stringify(bench('2027-01-02T10:00:00.000Z','win32-x64',{
+    context:{ms:80,outputBytes:1200,estimatedTokens:300},
+    queryMap:{ms:10,outputBytes:40,estimatedTokens:10},
+    editDryRun:{ms:7,outputBytes:200,estimatedTokens:50},
+    soDepois:{ms:3,outputBytes:30,estimatedTokens:8}},
+    {measuredTasks:4,skippedTasks:0,outputBytes:1470,estimatedTokens:368,referenceDumpBytes:9000})));
+  const beforeText=readFileSync(before,'utf8'),afterText=readFileSync(after,'utf8');
+  try{
+    const cmp=await run(['benchmark','compare',before,after,'--json']);
+    assert.equal(cmp.exit,0);
+    const data=cmp.data as {action:string;tasks:Record<string,{status:string;regression?:boolean;skippedIn?:string;reason?:string;
+      ms?:{before:number;after:number;delta:number;deltaPct:number|null;regression:boolean};
+      outputBytes?:{delta:number;deltaPct:number|null}}>;
+      totals:{outputBytes:{delta:number;deltaPct:number};referenceDumpBytes:{delta:number}};
+      summary:{compared:number;regressions:string[];totalsRegression:boolean};warnings:string[]};
+    assert.equal(data.action,'benchmark.compare');
+    assert.equal(data.tasks.context.ms?.delta,-20);assert.equal(data.tasks.context.ms?.deltaPct,-20);
+    assert.equal(data.tasks.context.outputBytes?.delta,200,'bytes piorou mesmo com ms melhor');
+    assert.equal(data.tasks.context.regression,true,'regressão destacada por tarefa');
+    assert.equal(data.tasks.queryMap.outputBytes?.deltaPct,null,'base zero: percentual null, não infinito');
+    assert.equal(data.tasks.editDryRun.status,'skipped');assert.equal(data.tasks.editDryRun.skippedIn,'before');
+    assert.match(data.tasks.editDryRun.reason??'',/sem item/);
+    assert.equal(data.tasks.soAntes.status,'onlyBefore');assert.equal(data.tasks.soDepois.status,'onlyAfter');
+    assert.equal(data.totals.outputBytes.delta,420);assert.equal(data.totals.referenceDumpBytes.delta,0);
+    assert.equal(data.summary.compared,2);assert.deepEqual(data.summary.regressions,['context','queryMap']);
+    assert.equal(data.summary.totalsRegression,true);
+    assert.ok(data.warnings.some(w=>/Plataformas diferentes/.test(w)),'avisa máquina diferente');
+    const human=await run(['benchmark','compare',before,after]);
+    assert.match(human.text,/REGRESSÃO context/);assert.match(human.text,/editDryRun: pulada em antes/);
+    assert.equal(readFileSync(before,'utf8'),beforeText,'compare não grava nos arquivos comparados');
+    assert.equal(readFileSync(after,'utf8'),afterText);
+    // Recusas nomeadas, sem fingir número.
+    const doctor=join(root,'doctor.json');writeFileSync(doctor,JSON.stringify({action:'doctor',measuredAt:'2027-01-01T10:00:00.000Z'}));
+    const wrong=await run(['benchmark','compare',doctor,after,'--json']);
+    assert.equal(wrong.exit,2);assert.match(JSON.stringify(wrong.data),/não é medição de benchmark.*doctor/);
+    const broken=join(root,'quebrado.json');writeFileSync(broken,'{não é json');
+    assert.equal((await run(['benchmark','compare',broken,after,'--json'])).exit,2);
+    assert.match(JSON.stringify((await run(['benchmark','compare',broken,after,'--json'])).data),/JSON inválido/);
+    const missing=await run(['benchmark','compare',join(root,'nada.json'),after,'--json']);
+    assert.equal(missing.exit,11);assert.match(JSON.stringify(missing.data),/não encontrada/);
+    const noTotals=join(root,'sem-totais.json');
+    writeFileSync(noTotals,JSON.stringify({action:'benchmark',measuredAt:'2027-01-01T10:00:00.000Z',tasks:{}}));
+    assert.match(JSON.stringify((await run(['benchmark','compare',noTotals,after,'--json'])).data),/sem o campo totals/);
+    assert.equal((await run(['benchmark','compare',before,'--json'])).exit,2,'falta um arquivo');
+    assert.equal((await run(['benchmark','compare',before,after,'--out',root,'--json'])).exit,2,'--out não vale no compare');
+    assert.equal((await run(['benchmark','compare',before,after,'--repeat','5','--json'])).exit,2);
+    const unknown=await run(['benchmark','comparar',before,after,'--json']);
+    assert.equal(unknown.exit,2);assert.match(JSON.stringify(unknown.data),/Palavra desconhecida no benchmark/);
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
 test('edit progression: preço/custo/marco granulares, dry-run padrão, só o perfil grava, undo e recusas',async()=>{
   const root=mkdtempSync(join(tmpdir(),'freedom-progression-'));
   mkdirSync(join(root,'media'),{recursive:true});
