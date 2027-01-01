@@ -145,13 +145,20 @@ async function startBrowser(){
     recordEvent({kind:'requestfailed',url:q.url().slice(0,300),error:q.failure()?.errorText??''});
   });
   await page.goto(session.url,{waitUntil:'load',timeout:90000});
+  /* A página mostra o motivo de um erro por poucos segundos (#message) e depois limpa: guarda a
+     primeira mensagem que aparecer para a falha de carregamento dizer por que o jogo não abriu. */
+  let flash='';
   for(let i=0;i<240;i++){
-    const ok=await page.evaluate(INSPECT).then(v=>v.ready).catch(()=>false);
-    if(ok){state.ready=true;if(bootMs===undefined)bootMs=Date.now()-startedAtMs;return;}
+    const seen=await page.evaluate(INSPECT).catch(()=>undefined);
+    if(seen?.message&&!flash)flash=String(seen.message).slice(0,240);
+    if(seen?.ready){state.ready=true;if(bootMs===undefined)bootMs=Date.now()-startedAtMs;return;}
     await sleep(250);
   }
-  const info=await page.evaluate(INSPECT).catch(()=>undefined);
-  throw Error('O jogo não terminou de carregar em 60 s'+(info?` (texto na tela: ${String(info.text).slice(0,120)})`:''));
+  const info=await page.evaluate(INSPECT).catch(()=>undefined),last=errors.at(-1);
+  throw Error('O jogo não terminou de carregar em 60 s'
+    +(info?` (texto na tela: ${String(info.text).slice(0,120)})`:'')
+    +(flash?` (aviso da página: ${flash})`:'')
+    +(last?` (último erro: ${last.slice(0,200)})`:''));
 }
 
 async function readBody(req:IncomingMessage):Promise<Record<string,unknown>>{

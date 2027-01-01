@@ -257,12 +257,13 @@ reproduzível**, não benchmark de GPU real — e o comando diz isso na própria
 Na fase 5 o agente sai da fixture genérica: os **cenários de aceitação moram no repositório do
 jogo** (`Projects/<id>/tests/agent/`), não no motor, e usam a mesma porta que uma IA teria
 (`node tools/freedom.ts …`, sempre `--json`). O primeiro jogo a passar por eles é a ilha
-(Tidepaws): lá estão `novo-jogo`, `simulacao-longa` (300 turnos com semente) e `save-carregar`
-(pausa, slot manual, cancelar, título, continuar, carregar pelo slot). Faltam mercado, rotinas,
-construção/interiores e eventos ambientais — cada um no mesmo formato, sem inventar
-comportamento que o jogo ainda não tem.
+(Tidepaws): lá estão `novo-jogo`, `simulacao-longa` (300 turnos com semente), `save-carregar`
+(pausa, slot manual, cancelar, título, continuar, carregar pelo slot) e `rotinas` (ordem pelo
+caminho do jogador, fila de duas tarefas, a falta de ferramenta e a ordem que sai da fila depois
+da espera). Faltam mercado, construção/interiores e eventos ambientais — cada um no mesmo formato,
+sem inventar comportamento que o jogo ainda não tem.
 
-Jogar um jogo de verdade achou seis coisas no agente, já corrigidas aqui:
+Jogar um jogo de verdade achou sete coisas no agente, já corrigidas aqui:
 
 | Achado na ilha | Correção no motor |
 |---|---|
@@ -272,6 +273,7 @@ Jogar um jogo de verdade achou seis coisas no agente, já corrigidas aqui:
 | Voltar ao título recarrega a página e a espera morria no meio da navegação | A espera continua tentando enquanto a página navega |
 | Num mapa maior que a tela, `click --world`/`drag --world` mandava o clique para **fora da janela** (o pixel saía do centro da caixa com a câmera, e o `.world` da ilha é do tamanho do mapa inteiro) | `freedomScreenOf` converte pela caixa do mapa (`.world`): `x = left + wx * largura/colunas`; ponto do mapa é contínuo, então o centro da célula é `x+0,5, y+0,5` |
 | Botão da faixa de ordem (só ícone) não clicava pelo nome: o último recurso do clique procurava só `innerText` | O último recurso olha também `aria-label` e `title` |
+| O jogo não abria (perfil de progressão reprovado pela página e, depois, uma variável usada antes de existir) e o agente só dizia "O jogo não terminou de carregar em 60 s", com o texto da tela já sem o motivo: a página mostra o erro em `#message` por poucos segundos e limpa | `agent start` guarda a primeira mensagem passageira da página e o último erro do console e os mostra na falha de carregamento (`aviso da página: …`, `último erro: …`) |
 
 O que a ilha ensinou sobre **como dirigir um jogo** (vale para qualquer cenário):
 

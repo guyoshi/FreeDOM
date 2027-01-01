@@ -74,6 +74,33 @@ copiado. Adoção só onde houve ganho real; o que não reproduziu o desenho atu
   folhas nas células de `ilha:grama` e `chaos:grama-clara`; geração em 31 ms uma única vez
   (`meadowBuilds: 1` em 9 s de jogo); título pronto em 9,6 s e jogo em 4,9 s; nenhum erro de página.
 
+### Relevo com luz — normal maps nos objetos do mapa (genérico, opt-in)
+
+- `packages/core/relief.ts` (puro): `settings.relief` do projeto — `enabled`, `intensity` geral,
+  `categories` (força por família: pedra, madeira, telha…), `materials` (`id`, `normal` dentro do
+  `media/` do jogo, `category`, `intensity`, `arts`) e `lights` (`radius` e teto `max` de objetos
+  acesos). `reliefPlan` resolve a força final (material × família × geral × escala do laboratório);
+  `reliefNotes` aponta arte repetida em dois materiais e família sem força própria; `flattenNormal`
+  achata o relevo sem gerar outra arte.
+- `packages/studio/canvas.ts` põe `art` em cada peça listada: o id da folha quando é a folha inteira
+  (`rocha-musgosa-cinza`) ou `folha#x,y,w,h` quando é um quadro (`props#0,0,2,3`). É por ele que o
+  relevo casa — várias artes podem vestir o mesmo material e dividir um mapa só.
+- `packages/runtime-phaser/map-stage.ts`: `stage.relief(look)` (arte → mapa + força, alcance e teto).
+  O mapa (já achatado pela força) entra na textura da arte **uma vez**; as luzes da noite
+  (`light.lamps`: fogueiras, lampiões, lamparina na mão) viram luzes do Phaser (até 6, as mais
+  fortes) e só os sprites dentro do alcance de uma delas trocam para o pipeline com luz, no máximo
+  `max` por vez; o resto continua com a tinta de sempre. A luz ambiente do Phaser é levantada para
+  o sprite manter a cor, e a camada da noite (`light-fx.ts`) continua multiplicando por cima — as
+  duas não brigam pelo escuro. Sem noite, sem luz ou com `enabled:false` nada é aceso. Contador
+  `stage.relief` em `freedomPerf`.
+- `packages/core/visual-lab.ts` + `effects-embed.ts`: **"Força do relevo"** (0–200%) no perfil
+  visual; o jogo usa como escala do `reliefPlan`; qualidade `leve` desliga o relevo.
+- `tools/relief-shots.py`: fotos de aprovação num jogo de verdade — sonda copiada em `backups/`
+  (fora do Git) com hora, céu, relevo e luz de teste; `--relief off` é o "antes"; `--measure`
+  guarda FPS e quadros; `--dpr 2` mede a 200%.
+- Medido na ilha (01/01/2027, Chromium sem janela em software, 1920×1080): com relevo ligado e duas
+  luzes de teste, 4 sprites acesos de 490 listados; nenhum erro de página.
+
 ### Tilemap GPU Layer — avaliação (não adotada)
 
 - **O que a API oferece (4.3.0):** `map.createLayer(nome, tileset, x, y, true)` com um tileset de
