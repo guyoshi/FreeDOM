@@ -49,3 +49,8 @@ Descobertas N01–N08 ensinadas pela situação, no espírito do Grande Platô: 
   e ela não repete. Coleta por área ocupa um espaço; coleta ao redor é contínua.
 - Função pura `residentTaskSlots` e o teste `tests/task-slots.test.ts`; na ilha,
   `tests/early-progression.test.ts`.
+- Integração com a Jornada da Ilha: a aba Descobertas mostra os Primeiros passos
+  com nome e ícone leves (`FIRST_STEP_NAMES` + `FIRST_STEP_HINTS`), mais
+  "Agora podemos fabricar!" (primeira bancada) e "Coleta por área" (primeira
+  ordem por área). A aba Marcos lista, em "Desbloqueia", a fila ganha no marco
+  configurado (`settings.tasks.milestone`), ex.: "Tarefas: Fila com 3 espaços".

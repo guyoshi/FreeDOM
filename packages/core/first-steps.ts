@@ -35,6 +35,8 @@ export function learnFirstStepPart(state:FirstStepsState,part:FirstStepPart,day:
 }
 /** One short contextual suggestion, icon first. Shown only where the player asks
  * (the milestones screen), never as a permanent arrow or a wall of text. */
+/** Short player-facing name of each discovery for the journey timeline (the hint below is the long suggestion). */
+export const FIRST_STEP_NAMES:Record<FirstStep,string>={N01:'Conhecer um morador',N02:'Dar a primeira ordem',N03:'Abrir a mochila',N04:'Madeira e pedra',N05:'Bancada e fabricação',N06:'Plantar e colher',N07:'Comer e descansar',N08:'Crescimento e casa'};
 export const FIRST_STEP_HINTS:Record<FirstStep,{icon:string;text:string}>={
   N01:{icon:'👋',text:'Toque em alguém da ilha.'},
   N02:{icon:'🧺',text:'Peça para recolher algo por perto.'},

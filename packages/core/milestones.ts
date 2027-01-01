@@ -61,7 +61,7 @@ export function advance(rules:Milestones,state:MilestoneState,measure:(g:Goal)=>
   return names;
 }
 /** What the milestones screen shows. */
-export type MilestoneUnlock={kind:'buildings'|'offers'|'house'|'shelf'|'nature'|'grants';label:string;items:string[]};
+export type MilestoneUnlock={kind:'buildings'|'offers'|'house'|'shelf'|'nature'|'grants'|'tasks';label:string;items:string[]};
 export type MilestonesView={news?:{name:string;unlocked:string[];unlocks:MilestoneUnlock[]};reached:number;open:boolean;day:number;
   list:{name:string;icon?:string;image?:string;day:number;soon:boolean;done:boolean;secret?:boolean;choose?:number;
     goals:{label:string;icon?:string;have:number;count:number;required:boolean}[];

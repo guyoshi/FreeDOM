@@ -2,7 +2,7 @@ import {bottleDue,bottleStateSchema,nextLetter,noBottle,type BottleNews,type Bot
 import {perf} from './perf.ts';
 /** A playable session: player movement, interaction, regions and map links, shared by Studio and runtime. */
 import {shelfOffers,weekOf} from './shelf.ts';
-import {advance,available,everythingOpen,milestoneStateSchema,newMilestones,onSale,type Goal,type MilestoneState} from './milestones.ts';
+import {advance,available,everythingOpen,milestoneStateSchema,newMilestones,onSale,type Goal,type MilestoneState,type MilestoneUnlock} from './milestones.ts';
 import {cellsNear,felledSchema,happens,installStarterDrops,lies,pickCells,pickSpreadCells,yields,fullMoon} from './renewal.ts';
 import {installStarterKit,seedGiftFor,grantItems} from './starter-kit.ts';
 import type {Felled} from './renewal.ts';
@@ -92,7 +92,7 @@ import {ACTIVITY_PRIORITY,ActivityLabels,ambienceLabel,sightingLabel,type Activi
 import {createWildlife} from './wildlife.ts';
 import {farmChances,farmSaveSchema,farmSpecies,rollFarmIdentity} from './farm-animals.ts';
 import type {FarmAnimal,FarmSpecies} from './farm-animals.ts';
-import {firstStepsStateSchema,FIRST_STEPS,FIRST_STEP_PARTS,learnFirstStep,learnFirstStepPart,newFirstSteps,nextFirstStep,requestsIntroduced,discoveryHint,type DiscoveryHint,type FirstStep,type FirstStepPart,type FirstStepsState} from './first-steps.ts';
+import {firstStepsStateSchema,FIRST_STEPS,FIRST_STEP_PARTS,FIRST_STEP_HINTS,FIRST_STEP_NAMES,learnFirstStep,learnFirstStepPart,newFirstSteps,nextFirstStep,requestsIntroduced,discoveryHint,type DiscoveryHint,type FirstStep,type FirstStepPart,type FirstStepsState} from './first-steps.ts';
 import type {Mind,Behavior} from './behavior.ts';
 export type Direction='up'|'down'|'left'|'right';
 const delta:Record<Direction,Point>={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
@@ -3884,9 +3884,14 @@ export class Game{
     const book=this.collectionBook();
     const discoveries=book.filter(e=>e.known).map(e=>({key:e.key,tab:e.tab,name:e.name,icon:e.icon,image:e.image,day:e.day??0,isNew:!!e.isNew,source:e.source}))
       .sort((a,b)=>b.day-a.day||a.name.localeCompare(b.name,'pt-BR'));
-    const steps=Object.entries(this.firstSteps.learnt??{}).map(([id,day])=>({key:'step:'+id,tab:'steps' as const,name:'Primeiro passo '+id,icon:'🌱',image:undefined,day,isNew:false,source:'Aprendido fazendo'}));
+    const steps=Object.entries(this.firstSteps.learnt??{}).map(([id,day])=>({key:'step:'+id,tab:'steps' as const,name:FIRST_STEP_NAMES[id as FirstStep]??('Primeiro passo '+id),icon:FIRST_STEP_HINTS[id as FirstStep]?.icon??'🌱',image:undefined,day,isNew:false,source:'Aprendido fazendo'}));
+    // The bench opens the whole early progression: fabrication, the second task and surrounding gathering.
+    const parts=this.firstSteps.parts??{};
+    const early=[
+      ...(parts.bench?[{key:'step:bench',tab:'steps' as const,name:'Agora podemos fabricar!',icon:'🔨',image:undefined,day:parts.bench,isNew:false,source:'Primeira bancada pronta'}]:[]),
+      ...(parts.areaOrdered?[{key:'step:area',tab:'steps' as const,name:'Coleta por área',icon:'🧺',image:undefined,day:parts.areaOrdered,isNew:false,source:'Primeira ordem por área'}]:[])];
     const miles=(this.milestoneRules?.list??[]).slice(0,this.milestones.reached).map((m,i)=>({key:'milestone:'+(i+1),tab:'milestones' as const,name:m.name,icon:m.icon??'🏁',image:m.image,day:this.milestones.reachedDay?.[String(i+1)]??0,isNew:this.milestones.news===i+1,source:'Marco da ilha'}));
-    const timeline=[...discoveries,...steps,...miles].sort((a,b)=>b.day-a.day);
+    const timeline=[...discoveries,...steps,...early,...miles].sort((a,b)=>b.day-a.day);
     const groups=new Map<string,{tab:string;group:string;known:number;total:number}>();
     for(const e of book){const k=e.tab+':'+e.group,g=groups.get(k)??{tab:e.tab,group:e.group,known:0,total:0};g.total++;if(e.known)g.known++;groups.set(k,g);}
     return {timeline,collection:{known:book.filter(e=>e.known).length,total:book.length,newCount:book.filter(e=>e.isNew).length,groups:[...groups.values()]}};
@@ -3951,7 +3956,10 @@ export class Game{
   }
   /** What milestone `n` unlocks, grouped for the screen's chips and lines. */
   private unlocksAt(n:number){
-    const rules=this.milestoneRules!,out:{kind:'buildings'|'offers'|'house'|'shelf'|'nature'|'grants';label:string;items:string[]}[]=[];
+    const rules=this.milestoneRules!,out:MilestoneUnlock[]=[];
+    // Task-queue spaces earned at a milestone (settings.tasks.milestone).
+    const queue=this.project.settings?.tasks?.milestone;
+    if(queue?.from===n)out.push({kind:'tasks',label:'Tarefas',items:[`Fila com ${queue.slots} espaços`]});
     const of=(map:Record<string,number>|undefined)=>Object.entries(map??{}).filter(([,from])=>from===n).map(([id])=>id);
     const buildings=of(rules.buildings).map(id=>this.blueprint(id)?.name??id);
     if(buildings.length)out.push({kind:'buildings',label:'Construções',items:buildings});
