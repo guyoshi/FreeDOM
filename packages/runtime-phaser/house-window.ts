@@ -8,6 +8,7 @@ import {isHomeBin,homeBinContent} from '../core/waste.ts';
 export type HouseOccupant={id:string;name:string;asleep?:boolean;portrait?:string;sprite?:{image:string;width:number;height:number;frame:{x:number;y:number;w:number;h:number};flip?:boolean}};
 export type HouseHost={/** House models with this game's prices. */ catalog:()=>HouseCatalog;view:(id:string)=>{house:House;stock:Record<string,number>;unlocked:string[];occupants?:HouseOccupant[]};act:(id:string,action:HouseAction)=>void;
   /** Keeps the house as it is; the returned call brings it back. */ snapshot:(id:string)=>()=>void;
+  /** House items the shop sells today (rarity rotation); absent: the whole unlocked catalog. */ forSale?:()=>HouseCatalog['items'];
   /** House items held, by id. */ stock:()=>Record<string,number>;buy:(item:string)=>void;demolish:(id:string)=>void;
   coins:()=>number;pickResident?:(id:string)=>void;people:()=>{id:string;name:string}[];/** Who already has a house. */ housed:()=>string[];/** In the lower half of the map, where the decoration bar would cover it. */ low:(id:string)=>boolean;
   /** Whether the player has already got this material at least once: models made of it only show up then. */ knows?:(item:string)=>boolean};

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {actHouse as act,buyHouseItem as buy,houseCatalog,houseRulesSchema,modelFile,dropHouse,noHouses,newHouse,placeProblem,solidDecor,housesSchema,readHouses,houseBounds,roomAt,passagesOf,LEVELS,DOOR_IN} from '../packages/core/houses.ts';
+import {actHouse as act,buyHouseItem as buy,houseCatalog,houseRulesSchema,modelFile,dropHouse,noHouses,newHouse,placeProblem,solidDecor,housesSchema,readHouses,houseBounds,roomAt,passagesOf,LEVELS,DOOR_IN,houseOnSale} from '../packages/core/houses.ts';
 import type {Wallet,Houses,HouseAction} from '../packages/core/houses.ts';
 
 const priced=houseCatalog({prices:{'door:arco':40,'item:vaso':10,'item:bau':30,'paint:wall:listras':30,'paint:floor:taco':30},materials:{'wall:pedra':{item:'pedra',count:8}},
@@ -151,4 +151,18 @@ test('facade extras toggle on and off and keep the house valid',()=>{
   assert.deepEqual(h.homes.a.extras,['toldo']);
   assert.throws(()=>actHouse(h,'a',{type:'extra',id:'torre'},w),/desconhecida/);
   housesSchema.parse(h);
+});
+test('shop rarity: comum every day, medio some days, raro one day a week, lendario never unless always',()=>{
+  assert.ok(houseOnSale('x','comum',undefined,1));
+  assert.ok(houseOnSale('x',undefined,undefined,1));
+  assert.ok(!houseOnSale('x','lendario',undefined,1));
+  assert.ok(houseOnSale('x','lendario',true,1));
+  const med=Array.from({length:10},(_,n)=>houseOnSale('mesa','medio',undefined,n+1));
+  assert.ok(med.some(Boolean)&&med.some(v=>!v),'medio comes and goes');
+  assert.equal(houseOnSale('mesa','medio',undefined,5),houseOnSale('mesa','medio',undefined,5),'same day, same answer');
+  for(const week of [0,1,2]){
+    const days=Array.from({length:7},(_,n)=>week*7+n+1),on=days.filter(d=>houseOnSale('sofa','raro',undefined,d));
+    assert.equal(on.length,1,'raro once in week '+week);
+  }
+  houseRulesSchema.parse({items:[{id:'x',name:'X',w:1,h:1,place:'floor',rarity:'raro',always:true}]});
 });

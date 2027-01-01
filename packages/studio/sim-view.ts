@@ -2548,7 +2548,7 @@ export function simView(app:App):Node[]{
           const frame=picked&&sprite?.frames[picked.clip.frames[0]];
           return {id:c.id,name:c.name,asleep:c.actionMotion==='sleep',portrait:model?.portrait,...(sprite&&frame?{sprite:{image:sprite.image,width:sprite.width,height:sprite.height,frame,flip:picked.flip}}:{})};});
         return {name:s.name,inside:s.inside,owner:g.characters().find(c=>c.id===s.owner)?.name,occupants};},
-      houses:{catalog:()=>game!.houseCatalog,view:id=>{const g=game!,occupants=g.characters().filter(c=>c.inside===id).map(c=>{const model=g.modelOf(c.id),sprite=model?.sprite;
+      houses:{catalog:()=>game!.houseCatalog,forSale:()=>game!.houseSale,view:id=>{const g=game!,occupants=g.characters().filter(c=>c.inside===id).map(c=>{const model=g.modelOf(c.id),sprite=model?.sprite;
           const picked=sprite&&clipFor(sprite,c.actionMotion==='sleep'?'sleep':c.actionMotion==='sit'?'sit':'idle','down');
           const frame=picked&&sprite?.frames[picked.clip.frames[0]];
           return {id:c.id,name:c.name,asleep:c.actionMotion==='sleep',portrait:model?.portrait,...(sprite&&frame?{sprite:{image:sprite.image,width:sprite.width,height:sprite.height,frame,flip:picked.flip}}:{})};});

@@ -33,7 +33,8 @@ export const fireplaces=(house:House)=>house.furniture.filter(s=>/^lareira/.test
  *  122,2 (48x72) in the 192 px house art of 6x5 cells (32 px each). */
 export const CHIMNEY_MOUTH={x:4.5625,y:.06};
 export const FREE_COLORS=3;
-export type Item={id:string;name:string;price?:number;/** Not sold yet. */ locked?:boolean;/** Paid in this coin instead of the usual one. */ currency?:string;w:number;h:number;place:'yard'|'floor'|'against'|'hang'|'rug';solid?:boolean;
+export type Rarity='comum'|'medio'|'raro'|'lendario';
+export type Item={id:string;name:string;price?:number;/** How often it is on the shop shelf; absent: comum. */ rarity?:Rarity;/** Always on the shelf once its milestone is reached, without the rarity rotation. */ always?:boolean;/** Not sold yet. */ locked?:boolean;/** Paid in this coin instead of the usual one. */ currency?:string;w:number;h:number;place:'yard'|'floor'|'against'|'hang'|'rug';solid?:boolean;
   /** Filters of the decorating screen. */ groups?:string[];/** Facings: 4 (front, right, back, left) or 2 (front, back). */ turns?:number;
   /** Listed only once its art file exists. */ needsArt?:boolean;
   /** Something to sleep on, and how it is: below 0 leaves one cross in the morning, above 0 glad. */ comfort?:number};
@@ -64,6 +65,18 @@ export const PAINTS={
 export type Surface=keyof typeof PAINTS;
 export const paintAt=(house:House,surface:Surface,x:number,y:number,room:RoomId)=>(surface==='wall'?house.walls:house.floors)?.[x+','+y]??(room==='bath'?'azulejo':PAINTS[surface][0].id);
 export const itemOf=(id:string,items:readonly Item[]=ITEMS)=>items.find(i=>i.id===id);
+const shelfRoll=(text:string)=>{let h=2166136261;for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),16777619);h^=h>>>13;h=Math.imul(h,0x5bd1e995);h^=h>>>15;return (h>>>0)/4294967296;};
+/** Whether a house item is on the shop shelf on this day of the game: comum every day, medio on
+ *  some days, raro one day a week (always the same for the same day and week), lendario never
+ *  unless `always`. No rarity counts as comum. Deterministic from day, item and seed. */
+export function houseOnSale(id:string,rarity:Rarity|undefined,always:boolean|undefined,day:number,seed='casa'):boolean{
+  if(always)return true;
+  if(!rarity||rarity==='comum')return true;
+  if(rarity==='lendario')return false;
+  if(rarity==='medio')return shelfRoll(`${seed}:m:${day}:${id}`)<.5;
+  const week=Math.floor((Math.max(1,day)-1)/7),d0=1+week*7+Math.floor(shelfRoll(`${seed}:r:${week}:${id}`)*7);
+  return day===d0;
+}
 /** The rooms of the biggest house, on one grid: each keeps its place at every level. `x`,`y` is its
  * first floor cell; the two rows above it are its back wall, so things hang low or high. */
 export const ROOMS={
@@ -99,6 +112,8 @@ const itemSchema=z.strictObject({id:z.string().regex(/^[a-z0-9_]+$/).max(80),nam
   w:z.number().int().min(1).max(4),h:z.number().int().min(1).max(4),place:z.enum(['yard','floor','against','hang','rug']),
   /** Filters of the decorating screen. */ groups:z.array(z.enum(['Quarto','Sala','Cozinha','Banheiro','Enfeites'])).max(5).optional(),
   /** Something to sleep on: below 0 leaves one cross in the morning, above 0 glad. */ comfort:z.number().int().min(-1000).max(1000).optional(),
+  /** How often it is on the shop shelf; absent: comum. */
+  rarity:z.enum(['comum','medio','raro','lendario']).optional(),always:z.boolean().optional(),
   price:amount.optional(),currency:z.string().regex(/^[a-z0-9_-]+$/).max(80).optional(),/** Drawn facings, for things that turn. */ turns:z.union([z.literal(2),z.literal(4)]).optional()});
 /** A wall paper or floor of the game: a new one, or a basic one (same id) with another name or price.
  * Its picture is media/art/casas/parede_interna_<id>.png or piso_<id>.png; a new one is listed once that file exists. */

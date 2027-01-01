@@ -758,7 +758,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     }
     if(shopTab==='shells')shopTab='buy';
     if(shopTab==='home'&&host.houses){
-      const houses=host.houses,forSale=houses.catalog().items.filter(i=>!i.locked&&(!i.needsArt||hasArt(i.id))),pick=forSale[Math.max(0,Math.min(chosen,forSale.length-1))],have=houses.stock()[pick.id]??0;
+      const houses=host.houses,forSale=(houses.forSale?houses.forSale():houses.catalog().items).filter(i=>!i.locked&&(!i.needsArt||hasArt(i.id)));
+      if(!forSale.length)return windowBox(deal.title,tabs(tabList,shopTab,id=>{shopTab=id;chosen=0;notice='';}),div('gh-line','Nada da Casa à venda hoje: volte noutro dia.'));
+      const pick=forSale[Math.max(0,Math.min(chosen,forSale.length-1))],have=houses.stock()[pick.id]??0;
       const paidIn=host.economy.currencies.find(c=>c.id===pick.currency)??currency,coins=store.money[paidIn.id]??0;
       const pay=button('gh-pill yellow','Comprar',()=>guard(()=>houses.buy(pick.id)));
       return windowBox(deal.title,

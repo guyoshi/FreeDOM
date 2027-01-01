@@ -8,8 +8,8 @@ import {installStarterKit,seedGiftFor,grantItems} from './starter-kit.ts';
 import type {Felled} from './renewal.ts';
 import {accepts,buy,newStore,sellRoom,sellToday,storeSchema,transfer,exchange,remapItemCounts,itemDescription} from './storage.ts';
 import type {Counts,Side,Stock,Store,ShopOffer} from './storage.ts';
-import {actHouse,houseCatalog,readHouses,itemOf,newHouse,noHouses,HOUSE_PATH,buyHouseItem,dropHouse} from './houses.ts';
-import type {HouseAction,Houses} from './houses.ts';
+import {actHouse,houseCatalog,readHouses,itemOf,newHouse,noHouses,HOUSE_PATH,buyHouseItem,dropHouse,houseOnSale} from './houses.ts';
+import type {HouseAction,Houses,Rarity} from './houses.ts';
 import {wasteSchema,noWaste,distance,isHomeBin,binKey,homeBinContent,installWaste,wasteCategory,contentYield,type Waste} from './waste.ts';
 import {tideAtHour,waterDistances,installTideDrops} from './wet-sand.ts';
 import {campProps,visitAsk,visitAsks,visitDue,visitOver,visitsSchema} from './visit.ts';
@@ -2772,6 +2772,12 @@ export class Game{
     const catalog=houseCatalog(this.project.settings?.houses),from=this.milestoneRules?.house;
     return from?{...catalog,items:catalog.items.map(i=>available(this.milestoneRules,this.milestones,from[i.id])?i:{...i,locked:true})}:catalog;
   }
+  /** Whether a house item is on the shop shelf today: testing shows everything, else the rarity rotation. */
+  private houseShelfToday(i:{id:string;rarity?:Rarity;always?:boolean}){
+    return everythingOpen(this.milestoneRules,this.milestones)||houseOnSale(i.id,i.rarity,i.always,this.changes.day);
+  }
+  /** House items the shop sells today: unlocked by milestone and on today's rarity rotation. */
+  get houseSale(){return this.houseCatalog.items.filter(i=>!i.locked&&this.houseShelfToday(i));}
   private needMilestone(key:string){const from=this.milestoneRules?.house?.[key];if(!available(this.milestoneRules,this.milestones,from))throw Error('Libera no marco '+from+'.');}
   houseView(id:string){return {house:this.houses.homes[id]??newHouse(),stock:this.houses.stock,unlocked:this.houses.unlocked};}
   get houseStock(){return this.houses.stock;}
@@ -2784,6 +2790,8 @@ export class Game{
   housed(){return Object.values(this.houses.homes).flatMap(h=>h.owner?[h.owner]:[]);}
   buyForHouse(item:string){
     this.needMilestone(item);
+    const wares=this.houseCatalog.items.find(i=>i.id===item);
+    if(wares&&!this.houseShelfToday(wares))throw Error('Hoje a Loja não tem esse móvel. Volte noutro dia.');
     const store=this.store,currency=this.project.economy?.currencies[0]?.id;if(!store||!currency)throw Error('Este projeto não tem moedas.');
     buyHouseItem(this.houses,item,{coins:c=>store.money[c??currency]??0,pay:(n,c)=>{store.money[c??currency]-=n;}},this.houseCatalog);
   }
