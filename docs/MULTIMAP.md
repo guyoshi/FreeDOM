@@ -22,17 +22,23 @@ descreve sistema que ainda não exista.
   `planted` e `farm` carregando `mapId` em cada item.
 - **Ausentes e visitas:** `away` e `visits` já existem e são salvos.
 
-## O que ainda depende do mapa ativo (a lacuna)
+## O que ainda depende do mapa ativo (o que falta)
 
-- **Só o mapa ativo anda.** `tick()` avança `this.sim` (o do `mapId` atual). O `Simulation` dos
-  outros mapas fica parado no instantâneo guardado: necessidades, tarefas, produção, ciclos, rotina
-  e crescimento não andam enquanto ninguém está lá.
-- **Nada de catch-up:** ao voltar a um mapa depois de N horas, o simulado dele retoma de onde parou,
-  sem simular o intervalo em que ficou inativo.
+> As três fases acima já fecharam a maior parte da lacuna antiga (o mapa que ninguém olha agora
+> anda, com teto de custo e acerto do tempo na volta). O que segue nesta lista é o que resta.
+
 - **Inspeção só do mapa ativo:** a seção `world` mostra o mapa atual; não há lista de mapas com
-  estado, último turno e contagens.
+  estado, último turno e contagens (fase 5).
 - **Viagem ainda é do jogador:** não há contrato para carga/passageiros, nem teste de não duplicar
-  item ao viajar, nem de salvar no meio da viagem.
+  item ao viajar, nem de salvar no meio da viagem (fase 4) — só o jogador viaja, e o que ele leva
+  é a mochila dele.
+- **O que é do jogo, e não do simulado, segue só no mapa olhado:** rotina de quem muda de mapa,
+  natureza viva, pomar e colheita; os eventos dos turnos de um mapa inativo não passam pelos
+  tratadores do `Game`.
+- **Descarregado não anda:** um mapa que nunca foi visitado não tem simulado, então nada nele
+  evolui até a primeira visita (é construído na hora, com o relógio do jogo).
+- **Mais de 8 mapas inativos:** os excedentes se revezam e ficam devendo; a dívida é paga ao
+  visitar, até o teto de 600 turnos.
 
 ## Fases (cada uma com teste e sem mudar regra de jogo)
 
@@ -55,10 +61,29 @@ descreve sistema que ainda não exista.
    abre sem dívida; e um objeto (o jogador, as moradoras) existe num mapa só, com ida e volta sem
    repetir id nem duplicar o jogador. **Ainda não muda o jogo:** o mapa inativo continua parado
    (a linha de base segue verdadeira) — a marca é o que a fase 3 vai ler.
-3. **Simulação resumida dos mapas inativos.** Em cada turno, além do mapa ativo, avançar os
-   inativos em passos resumidos (mesmas regras de necessidade, produção e ciclos, sem desenhar),
-   com custo limitado por turno; recurso faltando ou morador exausto param como param no ativo.
-   Teste A/B com tolerância explícita e medição de 1/2/4/8 mapas e 1/10/100 dias.
+3. ✅ **Simulação resumida dos mapas inativos (feito 01/01/2027).** Em `game.ts`: `idleSims()`, chamado a
+   cada `tick()` depois do relógio andar, dá **um turno discreto** ao simulado de cada mapa que
+   não é o ativo — as mesmas necessidades, ordens e produção, sem desenho e sem os tratadores de
+   eventos do jogo. Teto de custo: até `IDLE_SIMS_PER_TICK` = **8** mapas inativos por turno (com
+   até 8 mapas, todos andam 1:1 com o do jogador; acima disso eles se revezam e o que sobrou fica
+   devendo na sua marca). Relógio pausado ou congelado (DEV) não deve nada: nada anda. O mapa que
+   ficou devendo paga ao ser visitado: `travel()` calcula a dívida e `payCatchUp()` roda até
+   `CATCHUP_PER_TICK` = **4** turnos extras por turno de jogo, com teto de `IDLE_CATCHUP_MAX` = 600.
+   Um turno de jogo nunca faz mais que 8 + 1 + 4 turnos de simulação. Leitura pública para quem
+   só olha: `simOf(mapId)`.
+   **Medido** (fixture A/B, 300 turnos, 1 morador por mapa): 2 mapas 0,152 ms/turno; 9 mapas (8
+   inativos) 0,277 ms/turno; 13 mapas (12 inativos, acima do teto) 0,348 ms/turno — e nesse caso o
+   `m11` devia 100 turnos e pagou tudo em 60 turnos de jogo.
+   **Provas** (`tests/multimap.test.ts`): o mapa inativo anda 60 turnos enquanto o jogador está no
+   outro e está no turno certo ao voltar; a fome da Bia (vila, sem ninguém) cai **exatamente** o
+   mesmo que a da Ana (praia, olhando) — tolerância zero; a Bia lixa duas tábuas na bancada com a
+   vila fora da tela e a madeira é consumida; **sem madeira não sai tábua nenhuma** e a ordem fecha
+   por falta de material (nada inventado); 30 turnos de jogo = 30 turnos do mapa inativo (não anda
+   mais rápido que o relógio). Do lado do `Game`, o que já é por mapa continua valendo para todos
+   (`advancePlacements`: crescimento de plantio; `farmTick`: bichos de fazenda). Limites conhecidos,
+   anotados: `routines()` (morador que muda de mapa pela rotina), `liveNature`, o pomar e a colheita
+   seguem só no mapa olhado; e os eventos dos turnos de um mapa inativo não passam pelos tratadores
+   do `Game` (rendimento, coleta, conquistas).
 4. **Viagem com carga e passageiros.** Contrato genérico (não de conteúdo): transferir, retornar,
    interrupção, destino inválido, salvar no meio; nada de item duplicado. Teste de recuperação.
 5. **CLI/Agent e inspeção multi-mapa.** Seção nova com todos os mapas (id, estado, último turno,

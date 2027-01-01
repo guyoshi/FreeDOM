@@ -122,6 +122,13 @@ const isDish=(i:{id:string})=>i.id.startsWith('receita');
 /** How long a campfire glows after it goes out, in turns of the game. */
 const EMBER_BEATS=200;
 const PRESENT_EVERY=3;
+/** P138 (multi-map): how many idle maps take a turn per game tick. Up to this many idle maps keep
+ *  pace with the map on screen, tick for tick; beyond it they share the turns and leave a debt. */
+const IDLE_SIMS_PER_TICK=8;
+/** P138: most extra simulation ticks the map on screen runs in one game tick to pay off the time it
+ *  was away, and the most it will ever owe (a longer absence is paid as far as this, the rest is
+ *  simply past). One game tick never does more than 8 + 1 + 4 simulation ticks. */
+const CATCHUP_PER_TICK=4,IDLE_CATCHUP_MAX=600;
 export type Conversation={who:string;speaker:string;pick:TalkPick;values:Record<string,string|number|undefined>;text:string;choices:{id:string;text:string}[]};
 /** A tent being packed into its owner's bag, or pitched out of it: the adapter animates it shrinking to (or growing from) the character. */
 export type TentFx={kind:'pack'|'pitch';owner:string;build:string;pack:string;prop:string;at:Point;w:number;h:number};
@@ -201,6 +208,9 @@ export class Game{
    *  Nothing reads it to play yet; it is the mark the reduced simulation of idle maps uses, and it
    *  lets inspection say how long a map has been left alone. */
   private lastTicks=new Map<string,number>();
+  /** P138: next idle map in line for a turn, and how many ticks the map on screen still owes from
+   *  the time it was left alone (paid a few per game tick, see `payCatchUp`). */
+  private idleTurn=0;private catchUp=0;
   /** The controlled character (in a game without one, simply the first of the cast). */
   playerId:string;
   /** Where the player is inside its cell, measured from the centre. */
@@ -711,12 +721,43 @@ export class Game{
   /** Sends a resident into its own house to rest. */
   goHome(id:string){const home=this.sim.homes[id],n=this.rules.needs;if(!home||!n)throw Error('Este morador não tem casa.');this.suspend(id);this.sim.order({kind:'interact',agentId:id,objectId:home,interaction:n.rest.interaction,priority:100});}
   get sim(){return this.sims.get(this.mapId)!;}
+  /** P138: the simulation of any map, for whoever only looks (inspection, tests of the multi-map).
+   *  A map nobody has entered yet has none: it is built the first time someone goes there. */
+  simOf(mapId:string):Simulation|undefined{return this.sims.get(mapId);}
   /** The single clock as one continuous count of hours: day 1, hour 0 is 0 (P138). */
   get absHour(){return this.day*24+this.hour;}
   /** P138: the hour of the clock when the given map's simulation last advanced, so whoever asks can
    *  tell how long that map was left alone. `undefined` for a map that was never stepped. */
   lastTickOf(mapId:string):number|undefined{return this.lastTicks.get(mapId);}
   private markTick(mapId=this.mapId){this.lastTicks.set(mapId,this.absHour);}
+  /** Hours the single clock moves in one simulation tick. */
+  private get tickHours(){return TICK_MS/((this.clock?.dayLengthMs??(this.project.routine??defaultRoutine).dayLengthMs)/24);}
+  /** P138 (multi-map): the maps nobody is looking at keep living. Each game tick, up to
+   *  `IDLE_SIMS_PER_TICK` idle maps take one discrete turn of their own simulation — the same
+   *  needs, orders, work and production as the map on screen, and none of the drawing or the
+   *  game-level event handling. A map whose turn has not come yet keeps what it owes in its mark
+   *  and pays it on arrival (`travel` → `payCatchUp`). A paused or frozen clock owes nothing, so
+   *  nothing moves here either. */
+  private idleSims(){
+    const maps=[...this.sims.keys()].filter(id=>id!==this.mapId);
+    if(!maps.length)return;
+    const step=this.tickHours;
+    if(!(step>0))return;
+    for(let n=0,turns=Math.min(maps.length,IDLE_SIMS_PER_TICK);n<turns;n++){
+      const id=maps[this.idleTurn++%maps.length],sim=this.sims.get(id)!,mark=this.lastTicks.get(id);
+      if(mark===undefined||(this.absHour-mark)/step<1-1e-6)continue;   /* nothing owed yet */
+      try{sim.tick();}catch{continue;}                                  /* an idle map never breaks the frame of the one on screen */
+      this.lastTicks.set(id,mark+step);
+    }
+  }
+  /** P138: pays off, a few ticks per game tick, the time the map on screen was left alone while
+   *  the turns did not reach it. Deterministic like any other tick; the events of these steps are
+   *  not followed by the game-level handlers — this is catching up, not watching. */
+  private payCatchUp(){
+    if(this.catchUp<=0)return;
+    const n=Math.min(this.catchUp,CATCHUP_PER_TICK);this.catchUp-=n;
+    for(let i=0;i<n;i++)try{this.sim.tick();}catch{break;}
+  }
   likesOf(id:string){return this.modelOf(id)?.profile;}
   /** Tastes the player has found out, by item. */
   tastesKnown(id:string){return (this.gifted[id]??[]).map(item=>{const taste=presentOf(this.likesOf(id),this.project.daily?.gifts,item);return {item,taste:taste==='junk'||taste==='dull'?'disliked' as const:taste};});}
@@ -1829,6 +1870,10 @@ export class Game{
     }catch(e){this.mapId=from;throw e;}
     next.setAgent(this.playerId,agent);
     this.sims.set(mapId,next);
+    /* P138: what the destination owes from the turns it did not get while nobody was there; paid
+       a few ticks per game tick (`payCatchUp`), never in one long loop. */
+    const mark=this.lastTicks.get(mapId),step=this.tickHours;
+    this.catchUp=mark!==undefined&&step>0?Math.min(IDLE_CATCHUP_MAX,Math.max(0,Math.round((this.absHour-mark)/step)-1)):0;
     this.markTick(mapId);
     // The player leaves the previous map, which keeps its own progress.
     if(from!==mapId)this.dropPlayer(from);
@@ -2179,7 +2224,7 @@ export class Game{
     this.metrics.advanceTick(TICK_MS);
     this.orchard.tick();this.orchard.sync([this.map]);this.supplyFruit();
     this.visiting();this.idle();this.focusMs+=TICK_MS;this.syncHold();this.farmTick();
-    const before=this.position;this.refreshHeat();const events:GameEvent[]=[...this.sim.tick()];
+    const before=this.position;this.refreshHeat();this.payCatchUp();const events:GameEvent[]=[...this.sim.tick()];
     this.advancePlacements(events);
     this.orchard.sync([this.map]);
     if(this.finished){this.finished=false;this.remap();}
@@ -2204,6 +2249,7 @@ export class Game{
     if(this.dark(hour)!==this.dark(this.lastHour))this.nightfall(this.dark(hour));
     this.tidefall();
     this.lastHour=hour;
+    this.idleSims();
     for(const t of [...this.changes.timers]){
       if((t.remaining-=TICK_MS)>0)continue;
       events.push({type:'event.trigger',eventId:t.eventId,owner:'timer-'+t.id,trigger:'timer'});

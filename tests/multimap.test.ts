@@ -1,12 +1,13 @@
-/** P138 (multi-mapa) — linha de base, fase 1.
+/** P138 (multi-mapa) — a prova de ponta a ponta, das três fases de docs/MULTIMAP.md.
  *
- *  Mede o que o motor já faz com dois mapas e registra a lacuna que o multi-mapa fecha: o relógio
- *  já é **um só** para todos os mapas (dia e hora do jogo, e o save guarda um simulado por mapa),
- *  mas só o **mapa ativo** anda: o simulado do outro mapa fica parado no último turno, sem avanço
- *  em passos resumidos e sem catch-up na volta.
- *
- *  Quando o P138 existir (fases 2 e 3 de docs/MULTIMAP.md), o segundo teste vira o contrário: o
- *  mapa inativo anda e, ao voltar, o tempo é acertado. Nada aqui foi enfraquecido para passar. */
+ *  Fixture A/B: duas ilhas, a **praia** (A) e a **vila** (B), um morador em cada, uma bancada na
+ *  vila que precisa de madeira e devolve tábua, fome e energia caindo por turno, dia de 24 h em
+ *  24 s. O que se mede:
+ *   - fase 1 (linha de base): o relógio é um só e o save guarda um simulado por mapa;
+ *   - fase 2: cada mapa marca a hora em que o seu simulado andou, e o save leva isso;
+ *   - fase 3: o mapa que ninguém olha **anda** — mesmo turno a turno, mesma fome, trabalho rendendo
+ *     com recurso e parando sem ele —, com custo limitado por turno e acerto do tempo na volta.
+ *  Nenhum teste aqui foi enfraquecido para passar: os números são os medidos. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Game} from '../packages/core/game.ts';
@@ -16,17 +17,27 @@ import type {Project,Scene} from '../packages/core/model.ts';
 /** Fome e energia caem por turno: é o "mundo vivo" que precisa continuar num mapa que ninguém olha. */
 const rules=rulesSchema.parse({schemaVersion:1,
   attributes:[{id:'fome',max:1000,initial:1000,perTick:-2},{id:'energia',max:1000,initial:1000,perTick:-1}],
-  objectTypes:[{id:'cama',label:'Cama',interactions:[{id:'dormir',label:'Dormir',work:1}]}],autonomy:[],
+  objectTypes:[
+    {id:'cama',label:'Cama',interactions:[{id:'dormir',label:'Dormir',work:1}]},
+    {id:'bancada',label:'Bancada',interactions:[{id:'lixar',label:'Lixar',work:10,givesTo:'agent',effects:[],cooldown:0,
+      requires:[{item:'madeira',count:1}],gives:[{item:'tabua',count:1}]}]}],
+  autonomy:[],
   needs:{energy:'energia',food:'fome',rest:{objectType:'cama',interaction:'dormir'}}});
 
-const map=(id:string,entities:Scene['entities'],links?:Scene['links']):Scene=>
-  ({id,width:8,height:5,tileSize:32,tiles:Array(40).fill('grass'),blocked:[],entities,links});
+const map=(id:string,entities:Scene['entities'],links?:Scene['links'],objects?:Scene['objects']):Scene=>
+  ({id,width:8,height:5,tileSize:32,tiles:Array(40).fill('grass'),blocked:[],entities,links,objects});
 /** Dia de 24 h em 24 s: cada turno vale 0,3 h, então 3,33 turnos por hora de jogo. */
 const project=():Project=>({schemaVersion:1,id:'duas-ilhas',title:'Duas ilhas',routine:{startHour:8,dayLengthMs:24000},
+  economy:{currencies:[{id:'coins',name:'Moedas',icon:'🪙',initial:0}],
+    items:[{id:'madeira',name:'Madeira',icon:'🪵',category:'material'},{id:'tabua',name:'Tábua',icon:'🪵',category:'material'}],
+    inventory:{slots:10},warehouse:{slots:10}},
   scene:map('praia',[{id:'player',name:'Eu',x:0,y:0},{id:'ana',name:'Ana',x:3,y:2}],
     [{id:'to-vila',x:7,y:0,toScene:'vila',toX:1,toY:1}]),
-  maps:[map('vila',[{id:'bia',name:'Bia',x:4,y:2}],[{id:'to-praia',x:0,y:4,toScene:'praia',toX:6,toY:0}])]});
+  maps:[map('vila',[{id:'bia',name:'Bia',x:4,y:2}],[{id:'to-praia',x:0,y:4,toScene:'praia',toX:6,toY:0}],
+    [{id:'bancada-1',type:'bancada',x:1,y:1}])]});
 const run=(g:Game,ticks:number)=>{for(let i=0;i<ticks;i++)g.tick();};
+/** Fome de quem está no mapa, olhando ou não. */
+const fome=(g:Game,mapId:string,id:string)=>g.simOf(mapId)!.agentsView[id].attributes.fome;
 
 test('P138: o relógio é um só para todos os mapas, e o save guarda um simulado por mapa',()=>{
   const g=new Game(project(),rules);
@@ -57,13 +68,14 @@ test('P138 fase 2: cada mapa guarda a hora em que o seu simulado andou, e o save
   g.travelTo('vila');
   assert.equal(g.lastTickOf('vila'),g.absHour,'ao entrar, a vila entra marcada no mesmo relógio');
   run(g,30);
-  assert.equal(g.lastTickOf('praia'),praiaMark,'a praia ficou para trás, marcada na hora em que parou');
+  assert.ok(g.lastTickOf('praia')!>praiaMark,'a praia, agora sem ninguém, continua marcando cada turno que anda');
   assert.ok(Math.abs(g.absHour-g.lastTickOf('vila')!)<3.34,'a vila é a que anda agora');
-  /* Salvar e recarregar não perde as marcas: a distância entre marcas é o que um dia fará o catch-up. */
+  /* Salvar e recarregar não perde as marcas: a distância entre marcas é o que faz o catch-up. */
+  const praiaBeforeSave=g.lastTickOf('praia')!;
   const save=JSON.parse(JSON.stringify(g.save())) as {lastTicks?:Record<string,number>};
   assert.deepEqual(Object.keys(save.lastTicks??{}).sort(),['praia','vila']);
   const loaded=new Game(project(),rules,save as never);
-  assert.equal(loaded.lastTickOf('praia'),praiaMark);
+  assert.equal(loaded.lastTickOf('praia'),praiaBeforeSave);
   assert.equal(loaded.lastTickOf('vila'),g.lastTickOf('vila'));
   /* Save antigo, sem marcas: abre igual e conta tudo como pisado agora (nada devido, nada atrasado). */
   const old={...save};delete old.lastTicks;
@@ -94,17 +106,80 @@ test('P138 fase 2: um objeto (e o jogador) existe em um mapa só, e viajar não 
   assert.equal(ids('vila').filter(id=>id==='player').length,1,'o jogador continua um só');
 });
 
-test('P138 linha de base: o mapa inativo fica parado (a lacuna que o multi-mapa fecha)',()=>{
+test('P138 fase 3: o mapa que ninguém olha continua andando, turno por turno',()=>{
   const g=new Game(project(),rules);
-  assert.equal(g.mapId,'praia');
-  run(g,60);                                   // a praia (ativa) anda; a vila ninguém olha
-  g.travelTo('vila');
-  assert.equal(g.sim.tickNow,0,'o simulado da vila nunca andou enquanto o jogador estava na praia');
-  run(g,60);
-  assert.equal(g.sim.tickNow,60,'na vila ativa, o simulado anda normalmente');
+  g.travelTo('vila');                          // a vila existe a partir daqui (antes disso, nada a andar)
+  assert.equal(g.sim.tickNow,0,'a vila nasce no turno 0');
+  run(g,10);
+  const vistos=g.sim.tickNow;
+  assert.equal(vistos,10,'olhando a vila, ela anda 1 por turno');
   g.travelTo('praia');
   run(g,60);
+  assert.equal(g.simOf('vila')!.tickNow,vistos+60,'sem ninguém olhar, a vila andou os mesmos 60 turnos');
   g.travelTo('vila');
-  assert.equal(g.sim.tickNow,60,
-    'de novo parada quando o jogador saiu: hoje não há avanço do mapa inativo nem catch-up na volta');
+  assert.equal(g.sim.tickNow,vistos+60,'e ao voltar o simulado está lá, no turno em que ficou');
+});
+
+test('P138 fase 3: o mapa inativo envelhece igual ao ativo (fome e energia), sem sobra nem falta',()=>{
+  const g=new Game(project(),rules);
+  g.travelTo('vila');run(g,5);g.travelTo('praia');
+  const ana0=fome(g,'praia','ana'),bia0=fome(g,'vila','bia');
+  run(g,60);
+  const ana=ana0-fome(g,'praia','ana'),bia=bia0-fome(g,'vila','bia');
+  assert.ok(ana>0,'olhando a praia, a Ana fica com fome');
+  assert.equal(bia,ana,'a Bia, na vila sem ninguém, fica com a mesma fome — turno por turno');
+  /* E o que passa disso: o mapa inativo não anda mais rápido do que o relógio. */
+  const antes=g.simOf('vila')!.tickNow;run(g,30);
+  assert.equal(g.simOf('vila')!.tickNow,antes+30,'30 turnos de jogo, 30 turnos da vila');
+});
+
+test('P138 fase 3: trabalho rende no mapa inativo, e não inventa nada quando falta recurso',()=>{
+  /* Com madeira: a Bia lixa na bancada enquanto o jogador está na praia. */
+  const com=new Game(project(),rules);
+  com.travelTo('vila');
+  com.sim.changeItem('bia','madeira',2);
+  for(let i=0;i<2;i++)com.sim.order({kind:'interact',agentId:'bia',objectId:'bancada-1',interaction:'lixar',priority:50});
+  com.travelTo('praia');
+  run(com,420);
+  const bia=com.simOf('vila')!.agentsView['bia'];
+  assert.equal(bia.inventory['tabua'],2,'duas tábuas, feitas com a vila fora da tela');
+  assert.equal(bia.inventory['madeira']??0,0,'a madeira foi consumida, não copiada');
+  /* Sem madeira: a bancada não produz nada, e a ordem fecha por falta de material. */
+  const sem=new Game(project(),rules);
+  sem.travelTo('vila');
+  sem.sim.order({kind:'interact',agentId:'bia',objectId:'bancada-1',interaction:'lixar',priority:50});
+  sem.travelTo('praia');
+  run(sem,240);
+  const semBia=sem.simOf('vila')!.agentsView['bia'];
+  assert.equal(semBia.inventory['tabua']??0,0,'sem madeira não sai tábua nenhuma');
+  assert.equal(sem.simOf('vila')!.ordersView.filter(o=>o.status==='active'||o.status==='queued').length,0,
+    'a ordem não fica presa: fecha por falta de material');
+});
+
+test('P138 fase 3: o custo por turno tem teto — mais mapas, mais trabalho, nunca sem limite',()=>{
+  /** N mapas totais (o primeiro é o do jogador), um morador em cada, todos já pisados. */
+  const many=(n:number)=>{
+    const base=project();
+    const maps=[...Array(n-1)].map((_,i)=>map('m'+i,[{id:'b'+i,name:'B'+i,x:2,y:2}],[{id:'to-praia',x:0,y:4,toScene:'praia',toX:6,toY:0}]));
+    const scene={...base.scene,links:[{id:'to-m0',x:7,y:0,toScene:'m0',toX:1,toY:1}]};
+    const g=new Game({...base,scene,maps},rules);
+    for(const m of maps)g.travelTo(m.id);
+    g.travelTo('praia');
+    return g;
+  };
+  const time=(n:number,ticks:number)=>{
+    const g=many(n);const t0=performance.now();run(g,ticks);return {ms:(performance.now()-t0)/ticks,g};
+  };
+  /* Medido, não prometido: o custo de um turno cresce com o trabalho efectivo (mapas que andam),
+     fica limitado a 8 mapas inativos por turno, e não explode com o número de mapas. */
+  const um=time(2,300),oito=time(9,300),doze=time(13,300);
+  assert.ok(oito.ms<Math.max(1,um.ms*30),`8 mapas inativos: ${(oito.ms).toFixed(3)} ms/turno`);
+  assert.ok(doze.ms<Math.max(1,um.ms*30),`12 mapas inativos: ${(doze.ms).toFixed(3)} ms/turno`);
+  /* Com 12 mapas (4 a mais que o teto de 8), quem ficou de fora deve turnos e paga ao ser visitado. */
+  const g=doze.g;
+  const atraso=g.simOf('m11')!.tickNow;
+  assert.ok(atraso<300,'com 12 mapas inativos, nem todos andam todos os turnos');
+  g.travelTo('m11');run(g,60);
+  assert.ok(g.sim.tickNow>atraso+60,'ao chegar, o mapa paga o que devia, alguns turnos por turno');
+  console.log(`P138 custo por turno (300 turnos): 2 mapas ${um.ms.toFixed(3)} ms, 9 mapas ${oito.ms.toFixed(3)} ms, 13 mapas ${doze.ms.toFixed(3)} ms; m11 devia ${300-atraso} turnos e pagou em 60`);
 });

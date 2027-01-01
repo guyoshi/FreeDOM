@@ -222,6 +222,8 @@ origem. A cena é marcada com `settings.testScene`, e por isso o perfil de progr
   parada quase nunca é alcançado no orçamento de turnos — o relatório avisa
   (`a hora não andou ao passo que a cena rodou`) e a hora certa se consegue com `--hour`. Sem tela
   o relógio anda mais (medido: 0,8 h em 160 turnos), então conferência de `hour` faz sentido ali.
-- **Multi-mapa (P138)**: a cena é o lugar natural para evoluir um mapa inativo e voltar, mas a
-  simulação de mapas inativos (relógio autoritativo, catch-up, viagem) ainda não existe.
+- **Multi-mapa (P138)**: a cena é o lugar natural para evoluir um mapa inativo e voltar. No motor
+  isso já funciona (ver `docs/MULTIMAP.md`, fases 1 a 3: um relógio só, marca por mapa, e o mapa
+  que ninguém olha andando turno a turno, com o tempo acertado na volta); o descritor de cena
+  ainda monta **um** recorte, então a cena com dois mapas é o que falta na fase 5.
 
