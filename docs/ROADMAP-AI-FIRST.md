@@ -65,7 +65,7 @@ Estados: **existe** · **parcial** · **ampliar** · **criar** · **não se apli
 |---|---|---|---|---|
 | 2 | Preservar Phaser 4; sem migração automática | não se aplica | É regra de trabalho, já cumprida: Phaser 4.3.0 | — |
 | 4 | Núcleo compacto (relógio, estado, entrada, eventos, validação, recursos) | parcial (01/01: três passos dados) | `core/game.ts` foi de 5 206 para 4 635 linhas (−571, −11,0%): DEV (273 linhas) para `core/game-dev.ts`, lixo/reciclagem (170) para `core/game-waste.ts` e tarefas/pausas dos moradores (203) para `core/game-tasks.ts`; a classe ficou com uma porta tipada por método | Repetir o mesmo tamanho noutro bloco coeso (marcos e conquistas são da frente Oráculo: combinar antes); medir acoplamento com `context impact`; **sem refatoração massiva** |
-| 5 | Biblioteca de capacidades por domínio, com ID/API/schema/exemplo/estado | parcial (45 capacidades, 01/01) | `packages/core/capabilities.ts` + `npm run capabilities`: 45 capacidades (34 prontas, 8 parciais, 3 por fazer), busca por intenção, 7 testes que cobram arquivo/teste/ação de verdade | Ampliar por etapa (ainda fora: animação de sprites, cutscene, sons de passos, ferramentas de autoria); ligar ao Studio e a um MCP futuro |
+| 5 | Biblioteca de capacidades por domínio, com ID/API/schema/exemplo/estado | parcial (47 capacidades, 01/01) | `packages/core/capabilities.ts` + `npm run capabilities`: 47 capacidades (34 prontas, 10 parciais, 3 por fazer), busca por intenção, 7 testes que cobram arquivo/teste/ação de verdade | Ampliar por etapa (ainda fora: animação de sprites, cutscene, sons de passos, ferramentas de autoria); ligar ao Studio e a um MCP futuro |
 | 6 | Gerenciador real de módulos (ativar, resolver dependência, excluir do build) | parcial (01/01: runtime vivo respeita som e luz) | `module-gate.ts` + `module-wiring.ts`; no `sim-view` (runtime vivo) sem áudio nada toca nem é baixado e sem luz a cena fica clara; `node tools/modules.ts <projeto>` mostra o que liga | Faltam as travas de partículas e filtros (separar `particles.ts` dos bichos) e o pacote menor, que **não** vem dos módulos (ver a conta em MODULES.md: Phaser é 1,5 MB de 3,3 MB) |
 | 7 | Prefabs e componentes universais | existe (01/01: prefabs, variantes e ajustes) | `packages/core/prefabs.ts` + `npm run prefabs` + `docs/PREFABS.md`: base → variante → ajuste individual, com `prefabProblems` apontando id repetido e ajuste em campo inexistente | Falta a tela no Studio (hoje é dado + CLI) e usar prefab dentro de um template de gênero |
 | 8 | Ferramentas de autoria completas | parcial | Studio tem cenário, elenco, personagens, sprites, eventos, efeitos, sistema e UI; **faltam** timeline de cutscene, animação/estado, interface responsiva, economia, missões, localização | Consolidar o que existe antes de tela nova; cada operação do Studio com equivalente na CLI |
@@ -112,7 +112,7 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
-| C1 | Templates de gêneros jogáveis (um por vez) | a fazer | Primeiro template jogável com teste e doc; só então o segundo (meta: 3 no lote) |
+| C1 | Templates de gêneros jogáveis (um por vez) | **em andamento** (1 de 3: Colônia, 01/01) | Primeiro template jogável com teste e doc: `packages/core/genres.ts`, `npm run genre`, `docs/TEMPLATES.md`, `tests/genre-templates.test.ts` 7/7 — colher, ordem do morador, descanso e fome resolvidos sozinhos, cesta na bancada, mesmo começo = mesmo jogo. Só então o segundo (meta: 3 no lote) |
 | C2 | Especificação de jogo validada por schema | a fazer | Documento em JSON aceito pelo Zod e convertido em workspace |
 | C3 | Roteiro prompt → protótipo (17 passos da missão) | a fazer | Tarefa de benchmark reproduzível com tempo até protótipo jogável |
 | C4 | Manifesto de identidade visual e catálogo de assets | a fazer | Relatório acusa duplicado, não usado e referência quebrada |
@@ -544,4 +544,34 @@ descartável), clima e estação, câmera e seleção no descritor, asserções 
 passou/falhou, teste sem renderização pela cena, e todo o P138 (relógio autoritativo multi-mapa,
 mapa inativo evoluindo, viagem e catch-up). No modo de teste o relógio não anda por `step`, então
 cada hora pedida abre a cena já naquela hora — dito no relatório.
+
+### 01/01/2027 (11) — Lote C, item C1: o primeiro template de gênero jogável (Colônia)
+
+**O que existe agora:** `packages/core/genres.ts` — um **jogo inteiro de um gênero, em dados
+puros** —, `npm run genre` (`list`, `show <id>`, `new <id> "<título>" [--out arquivo]`) e
+`docs/TEMPLATES.md`. O primeiro gênero é a **Colônia**: mapa 20×12 (grama, caminho de terra e uma
+lagoa que não se pisa), um jogador, dois moradores que passeiam, três moitas de erva, duas rochas,
+fogueira e bancada; dois atributos (energia e comida), três itens (erva, pedra, cesta) e uma moeda.
+
+**O laço, jogável de verdade:** colher erva na moita, mastigar para matar a fome, quebrar pedra,
+descansar na fogueira, ferver chá (2 ervas), fazer cesta na bancada (3 ervas + 1 pedra — vai para
+o estoque da colônia) e dar ordens aos moradores. O motor cuida sozinho do cansaço (o morador vai
+à fogueira) e da fome (o morador colhe e come da própria bolsa) porque o template virou as regras
+de `needs`.
+
+**O que aprendi montando (e ficou escrito no doc):** com fome e sono ligados, `rules.autonomy` é
+ignorada para energia e comida — quem resolve é `needs.rest` e a coleta de alimento; o `gives` de
+uma receita com ingredientes vai para o estoque compartilhado, não para a bolsa. O template segue
+o que o motor realmente faz, não o que se gostaria que fizesse.
+
+**Provas:** `tests/genre-templates.test.ts` **7/7** (template válido e ida-e-volta em JSON; jogador
+colhe e a erva entra na bolsa; morador cumpre ordem de colher e de quebrar pedra; com sono descansa
+sozinha; com fome colhe e come sozinha; bancada faz a cesta e ela vai para o estoque; dois turnos
+iguais dão o mesmo save). `freedom project validate` no arquivo gerado: **projeto válido**.
+`npm run genre -- list|show colonia` responde. `npx tsc --noEmit` sem erro.
+
+**Próximo passo (gate do C1):** o segundo gênero só começa depois deste estar verde — candidatos
+naturais: puzzle de aventura (baú, chave, evento de vitória, sem fome nem ordens) e fazenda de
+venda (plantio, estoque e loja com moedas entrando). Depois: C2 (especificação de jogo em schema),
+C3 (prompt → protótipo) e C4 (identidade visual e checagem de assets).
 
