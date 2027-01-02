@@ -128,6 +128,32 @@ copiado. Adoção só onde houve ganho real; o que não reproduziu o desenho atu
   31/12 (que deu com e sem relevo dentro do barulho); **fica anotado como a conferir** antes de
   ligar as próximas famílias.
 
+  **Terceira medida — conferência da divergência (02/01/2027, mesma sonda e mesma cena: ilha,
+  noite às 23h, céu limpo, zoom 4, 8 s de quadros, 1920×1080 DPR 1, placa de verdade):** quatro
+  cenários, repetidos. A = relevo desligado e sem luz de teste; B = relevo ligado e sem luz;
+  C = relevo desligado e com a luz de teste em 82,144; D = relevo ligado e com a luz.
+
+  | Cenário | fps (cada rodada) | mediana | p50 (cada rodada) |
+  |---|---|---:|---|
+  | A · relevo off, sem luz | 5,5 · 8,3 · 11,6 | 8,3 | 150 · 117 · 100 ms |
+  | B · relevo on, sem luz | 6,9 · 6,0 · 8,0 | 6,9 | 167 · 200 · 133 ms |
+  | C · relevo off, com luz | 10,5 · 7,5 · 8,2 · 7,7 | 7,95 | 100 · 150 · 133 · 150 ms |
+  | D · relevo on, com luz | 7,1 · 6,9 · 11,3 · 8,6 | 8,25 | 150 · 167 · 100 · 133 ms |
+
+  De dia (12h, mesmo zoom e mesma sonda): relevo off 10,4 fps (p50 83 ms), relevo on 8,0 fps
+  (p50 150 ms). `stage.relief` ficou em 0 em todas as rodadas (nenhum sprite aceso) e a cena tinha
+  os mesmos 488–490 objetos com e sem relevo. **Leitura:** o efeito do relevo fica em 1,0–1,4× o
+  tempo de quadro — menor que a variação da mesma configuração rodada duas vezes (5,5 a 11,6 fps,
+  2,1×), com a máquina entre 32% e 96% de carga por outra sessão trabalhando (o boot da mesma cena
+  levou de 5,7 s a 84 s). **A queda de 6× (28,4 → 4,7 fps) não se reproduziu** e o próprio registro
+  dela diz que havia outra sessão na máquina; pelo código também não há trabalho por quadro com
+  nada aceso: o relevo veste a textura uma vez por arte (`attachNormal`), os mapas achatados ficam
+  em cache por mapa e força, e a varredura das luzes (`lightRelief`) passa pelos objetos a cada
+  140 ms. A divergência fica **esclarecida como contaminada por carga da máquina**, não pelo
+  relevo; medida limpa continua exigindo a máquina sem outra sessão pesada (anotado como limite).
+  Os contadores de cada rodada ficaram em `medicoes/relevo-02-01-2027/` e as fotos em
+  `saida/relevo-*.png` (pasta local, fora do Git) — relevo desligado × ligado, na mesma cena.
+
 ### Lua cheia — um pouco mais de cor (criador, 01/01/2027)
 
 Na noite de lua cheia o céu já clareia e azula (`skyNow` em `sim-view.ts`) e o véu aditivo do luar

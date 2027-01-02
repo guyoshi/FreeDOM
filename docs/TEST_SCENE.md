@@ -9,7 +9,10 @@ comandos de inspeção.
 - Descritor (o que montar): `packages/core/test-scene.ts` — schema Zod versionado e portátil.
 - Montagem em arquivo: `tools/agent/scene-test.ts` — grava o recorte em `.local/scene-tests/<cena>/`.
 - Comandos: `tools/freedom.ts` → `freedom scene plan|build|run|ops|list|discard`.
-- Três cenas prontas do Tidepaws: `Projects/island-demo/tests/scenes/` (no repositório do jogo).
+- Oito cenas prontas do Tidepaws: `Projects/island-demo/tests/scenes/` (no repositório do jogo):
+  iluminação da casa, iluminação externa (fogueira, lampião fixo, árvores, pedras e casa),
+  morador com lampião, coleta, rotina, casa mobiliada, dois mapas e progressão — a lista com o que
+  cada uma prova está em `Projects/island-demo/docs/CENAS_DE_TESTE.md`.
 - Fixture genérica do motor: `examples/scenes/demo-peca.scene.json` (um mapa) e
   `examples/scenes/demo-dois-mapas.scene.json` (dois mapas, com a conferência `map-advanced`).
 
