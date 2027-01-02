@@ -76,7 +76,9 @@ Aba **Personagens e objetos → Modelos de personagem**. O modelo guarda aparên
 - Normal map opcional por modelo (mesmo tamanho da folha); vale para todas as animações no player. Trocar a folha remove o normal map.
 - Lado sem animação é espelhado do oposto. "Boneco provisório" gera uma folha de teste.
 - Velocidade: jogador em blocos por segundo (correr dobra); personagens simulados andam no máximo 1 bloco por tick (~3,3/s).
-- IA/CLI, mesma validação do editor: `npm run characters -- projeto.json comandos.json [--write]`. Comandos: `character.put`, `character.sheet`, `character.atlas`, `character.clip`, `character.normal`, `character.assign`, `character.remove` (em `sheet`/`atlas`, `"file":"heroi.png"`).
+- Lado sem animação é espelhado do oposto. "Boneco provisório" gera uma folha de teste.
+- Estados: no bloco "Quadros de cada estado" escolhe-se o estado (parado, andando, trabalhando…), ajustam-se os quatro lados (quadros e q/s) e a entrada do estado (quadro de descanso ou primeiro quadro). A prévia mostra o estado escolhido. Ver `docs/ANIMATION.md`.
+- IA/CLI, mesma validação do editor: `npm run characters -- projeto.json comandos.json [--write]`. Comandos: `character.put`, `character.sheet`, `character.atlas`, `character.clip`, `character.clip.remove`, `character.entry`, `character.normal`, `character.assign`, `character.remove` (em `sheet`/`atlas`, `"file":"heroi.png"`). Em comando direto: `show`, `clip` e `entry` (ver `docs/ANIMATION.md`).
 
 Ainda não: atributos/inventário/diálogo no modelo, sons e luz por personagem. No "Testar jogo" do editor o sprite aparece parado; a animação roda em "▶ Play".
 

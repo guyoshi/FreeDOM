@@ -1,8 +1,8 @@
 /** Editor of one character model: sheet, walk cycles, feet, speed. Every change is a core command. */
 import {editCharacters} from '../core/character-editor.ts';
 import type {CharacterCommand} from '../core/character-editor.ts';
-import {layouts,clipFor,directions,voices} from '../core/characters.ts';
-import type {Character,Layout,Sprite} from '../core/characters.ts';
+import {layouts,poseFrames,poseOf,directionLabels,directions,motionLabels,motions,voices} from '../core/characters.ts';
+import type {Character,EntryMode,Layout,Motion,Sprite} from '../core/characters.ts';
 import {h,iconButton,select} from './dom.ts';
 import {imageOf} from './canvas.ts';
 import {history} from './store.ts';
@@ -10,9 +10,8 @@ import {nextId} from './scene-view.ts';
 import {behaviorFields} from './cast-view.ts';
 import {swapSprite} from './sprite-import.ts';
 import type {App} from './main.ts';
-let layout:Layout='rpgmaker',columns=4,rows=4;
+let layout:Layout='rpgmaker',columns=4,rows=4,state:Motion='idle';
 export const runCharacters=(app:App,...commands:CharacterCommand[])=>app.commit(d=>{d.project=editCharacters(d.project,commands);});
-const names={down:'Baixo',left:'Esquerda',right:'Direita',up:'Cima'};
 function readImage(file:File):Promise<{image:string;width:number;height:number}>{
   return new Promise((resolve,reject)=>{
     if(!/^image\/(png|webp)$/.test(file.type))return reject(Error('Use uma imagem PNG ou WebP.'));
@@ -45,23 +44,23 @@ function placeholder(shirt:string){
   }});
   return {image:canvas.toDataURL('image/png'),width:96,height:192};
 }
-/** The four walk cycles running side by side; stops by itself when the panel is redrawn. */
-function preview(model:Character,sprite:Sprite){
+/** The four sides of one state running side by side; stops by itself when the panel is redrawn. */
+function preview(model:Character,sprite:Sprite,motion:Motion){
   const size=Math.max(...sprite.frames.map(f=>Math.max(f.w,f.h))),zoom=Math.max(1,Math.floor(96/size));
-  const cell=size*zoom,canvas=h('canvas',{width:cell*4,height:cell,ariaLabel:'Prévia da caminhada'}),g=canvas.getContext('2d')!;
+  const cell=size*zoom,canvas=h('canvas',{width:cell*4,height:cell,ariaLabel:'Prévia de '+motionLabels[motion]}),g=canvas.getContext('2d')!;
   const draw=(time:number)=>{
     const img=imageOf(sprite);
     g.clearRect(0,0,canvas.width,canvas.height);g.imageSmoothingEnabled=false;
     directions.forEach((dir,i)=>{
-      const found=clipFor(sprite,'walk',dir);if(!found||!img.complete||!img.naturalWidth)return;
-      const f=sprite.frames[found.clip.frames[Math.floor(time/1000*found.clip.fps)%found.clip.frames.length]];
-      g.save();g.translate(i*cell+cell/2,cell);if(found.flip)g.scale(-1,1);
+      const pose=poseOf(sprite,motion,dir);if(!pose||!img.complete||!img.naturalWidth)return;
+      const order=poseFrames(pose),f=sprite.frames[order[Math.floor(time/1000*pose.clip.fps)%order.length]];
+      g.save();g.translate(i*cell+cell/2,cell);if(pose.flip)g.scale(-1,1);
       g.drawImage(img,f.x,f.y,f.w,f.h,-f.w*zoom/2,-f.h*zoom,f.w*zoom,f.h*zoom);g.restore();
     });
     if(canvas.isConnected)requestAnimationFrame(draw);
   };
   requestAnimationFrame(draw);
-  return h('div',{},canvas,h('p',{className:'muted'},'Baixo · esquerda · direita · cima'));
+  return h('div',{},canvas,h('p',{className:'muted'},`${motionLabels[motion]} · baixo · esquerda · direita · cima`));
 }
 function numbered(sprite:Sprite){
   const canvas=h('canvas',{width:sprite.width,height:sprite.height}),img=imageOf(sprite);
@@ -91,15 +90,22 @@ export function characterDetail(app:App,model:Character,used:number,removed:()=>
   const num=(label:string,value:number,min:number,max:number,step:number,change:(v:number)=>void)=>
     h('label',{},label,h('input',{type:'number',className:'short',value:String(value),min:String(min),max:String(max),step:String(step),onchange:e=>change(Number((e.target as HTMLInputElement).value))}));
   const normal=file('image/png,image/webp',false,async([f])=>{const map=await readImage(f);runCharacters(app,{type:'character.normal',id,...map});});
-  const clips=sprite&&h('details',{},h('summary',{},'Ajustar quadros de cada animação'),numbered(sprite),
-    ...(['idle','walk'] as const).flatMap(motion=>directions.map(dir=>{
-      const key=motion+'-'+dir,clip=sprite.animations.find(a=>a.id===key);
+  const clips=sprite&&h('details',{},h('summary',{},'Quadros de cada estado (parado, andando, trabalhando…)'),numbered(sprite),
+    h('div',{className:'row control'},h('span',{},'Estado'),
+      select(motions.map(m=>[m,motionLabels[m]+(sprite.animations.some(a=>a.id.startsWith(m+'-'))?'':' (vazio)')] as [string,string]),state,v=>{state=v as Motion;app.render();}),
+      select([['','entrada padrão'],['rest','começa de pé (quadro do descanso)'],['first','começa do primeiro quadro']] as [string,string][],
+        sprite.entry?.[state]??'',v=>runCharacters(app,{type:'character.entry',id,motion:state,mode:(v||null) as EntryMode|null}))),
+    ...directions.map(dir=>{
+      const key=state+'-'+dir,clip=sprite.animations.find(a=>a.id===key);
       const change=(frames:string,fps:number)=>{const list=frames.split(/[,\s]+/).filter(Boolean).map(Number);if(list.length)runCharacters(app,{type:'character.clip',id,clip:{id:key,frames:list,fps}});};
       const text=clip?.frames.join(', ')??'';
-      return h('div',{className:'row control'},h('span',{},`${motion==='idle'?'Parado':'Andando'} · ${names[dir]}`),
+      return h('div',{className:'row control'},h('span',{},`${motionLabels[state]} · ${directionLabels[dir]}`),
         h('input',{value:text,placeholder:'automático',ariaLabel:'Quadros '+key,onchange:e=>change((e.target as HTMLInputElement).value,clip?.fps??8)}),
         h('input',{type:'number',className:'short',value:String(clip?.fps??8),min:'1',max:'60',ariaLabel:'Quadros por segundo '+key,onchange:e=>change(text,Number((e.target as HTMLInputElement).value))}));
-    })));
+    }),
+    sprite.animations.some(a=>a.id.startsWith(state+'-'))
+      ?h('div',{className:'row'},iconButton('trash',`Tirar ${motionLabels[state]} do sprite`,()=>runCharacters(app,...directions.map(dir=>({type:'character.clip.remove' as const,id,clipId:state+'-'+dir})))))
+      :null);
   const without=(...keys:(keyof Character)[])=>{const next={...model};for(const k of keys)delete next[k];runCharacters(app,{type:'character.put',character:next});};
   const portrait=file('image/png,image/webp',false,async([f])=>{put({portrait:await portraitFrom(f)});});
   let adding='';
@@ -118,7 +124,7 @@ export function characterDetail(app:App,model:Character,used:number,removed:()=>
         if(!/^[a-z][a-z0-9_-]*$/.test(name))return app.message('Use só letras sem acento, números, - e _.');adding=name;face.click();},{},true)),
     portrait,face);
   const look=h('div',{className:'card'},h('h3',{},'Aparência e animações'),
-    sprite?preview(model,sprite):h('p',{className:'muted'},'Sem imagem: aparece como um círculo.'),
+    sprite?preview(model,sprite,state):h('p',{className:'muted'},'Sem imagem: aparece como um círculo.'),
     h('div',{className:'row'},iconButton('import','Trocar sprite',()=>swapSprite(model,made=>put({sprite:made})),{className:'go'},true),
       iconButton('person','Boneco provisório',()=>sheet(placeholder(['#4f86e0','#e0584f','#4fb06a','#b06ae0'][(Number(id.replace(/\D/g,''))||0)%4]),'rpgmaker'),{},true)),
     h('details',{},h('summary',{},'Imagem e quadros (avançado)'),

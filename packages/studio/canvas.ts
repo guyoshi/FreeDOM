@@ -7,7 +7,7 @@ import {isTagged} from '../core/tags.ts';
 import {parseRef} from '../core/tileset.ts';
 import {collisionOf} from '../core/collision.ts';
 import type {Project,Point,Scene} from '../core/model.ts';
-import {clipFor} from '../core/characters.ts';
+import {poseFrames,poseOf} from '../core/characters.ts';
 import type {Interaction} from '../core/rules.ts';
 import type {Character,Motion} from '../core/characters.ts';
 import type {Tileset} from '../core/tileset.ts';
@@ -69,8 +69,8 @@ export function drawTile(g:CanvasRenderingContext2D,set:Tileset,index:number,x:n
 }
 /** First idle frame of a model, with its feet at (x, y). False while the image is still loading. */
 export function drawCharacter(g:CanvasRenderingContext2D,model:Character,x:number,y:number,facing:'down'|'up'|'left'|'right'='down',moving=false):boolean{
-  const sprite=model.sprite,found=sprite&&clipFor(sprite,moving?'walk':'idle',facing);if(!sprite||!found)return false;
-  const frame=moving?found.clip.frames[Math.floor(performance.now()/1000*found.clip.fps)%found.clip.frames.length]:found.clip.frames[0];
+  const sprite=model.sprite,pose=sprite&&poseOf(sprite,moving?'walk':'idle',facing);if(!sprite||!pose)return false;
+  const order=poseFrames(pose),frame=moving?order[Math.floor(performance.now()/1000*pose.clip.fps)%order.length]:order[0];
   const img=imageOf(sprite),f=sprite.frames[frame];if(!img.complete||!img.naturalWidth)return false;
   const w=f.w*model.scale,h=f.h*model.scale;
   g.drawImage(img,f.x,f.y,f.w,f.h,x-w*sprite.anchor.x,y-h*sprite.anchor.y,w,h);return true;
@@ -614,10 +614,10 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
     /** The figure is a Phaser sprite of its own sheet; only what it is doing is still painted. */
     function sprite(){
       const depth=((e as {depth?:number}).depth??e.y+.5)*t,box={x:(e.x-1.5)*t,y:(e.y-2.5)*t,w:t*4,h:t*4};
-      const model=modelOf(e.id),sheet=model?.sprite,motion=e.moving?(e.actionMotion==='tired'?'tired':'walk'):(e.actionMotion==='tired'?'sad':e.actionMotion??'idle'),found=sheet&&clipFor(sheet,motion,e.facing??'down'),img=sheet&&imageOf(sheet);
+      const model=modelOf(e.id),sheet=model?.sprite,motion=e.moving?(e.actionMotion==='tired'?'tired':'walk'):(e.actionMotion==='tired'?'sad':e.actionMotion??'idle'),found=sheet&&poseOf(sheet,motion,e.facing??'down'),img=sheet&&imageOf(sheet);
       // Without art (or before it loads) the whole figure is painted as before.
       if(!model||!sheet||!found||!img?.complete||!img.naturalWidth)return own('a:'+e.id,'standing',depth,box,undefined,person);
-      const px=(e.x+.5)*t,py=(e.y+.5)*t,strike=found.clip.id.startsWith('work-')&&!!e.workVisual&&e.workVisual.motion==='strike',phase=(performance.now()%600)/600,first=sheet.frames[found.clip.frames[strike?(phase<.12?0:phase<.62?1:2):0]??found.clip.frames[0]],size=e.scale??1,alpha=(e as {alpha?:number}).alpha;
+      const px=(e.x+.5)*t,py=(e.y+.5)*t,strike=found.clip.id.startsWith('work-')&&!!e.workVisual&&e.workVisual.motion==='strike',phase=(performance.now()%600)/600,order=poseFrames(found),first=sheet.frames[order[strike?(phase<.12?0:phase<.62?1:2):0]??order[0]],size=e.scale??1,alpha=(e as {alpha?:number}).alpha;
       let w=first.w*model.scale*size,h=first.h*model.scale*size,x=px-w*sheet.anchor.x,y=py-h*sheet.anchor.y;
       let crop:[number,number,number,number]=[first.x,first.y,first.w,first.h],cut=false;
       if(e.clip){
@@ -637,7 +637,7 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
         const s=swing(performance.now()),wide=w*(1+.08*s.squash),tall=h*(1-.11*s.squash);
         tilt+=s.lean*(e.workTarget.x<e.x?-1:1);w=wide;h=tall;x=px-w*sheet.anchor.x;y=py-h*sheet.anchor.y;
       }
-      const frames=found.clip.frames.map(i=>{const f=sheet.frames[i];return [f.x,f.y,f.w,f.h] as const;});
+      const frames=order.map(i=>{const f=sheet.frames[i];return [f.x,f.y,f.w,f.h] as const;});
       list('standing',depth,{key:'a:'+e.id,x,y,w,h,picture:img,crop,alpha,flash:!!e.flash,dusk:'body',warmth:byFire(e.x,e.y),
         ...!cut&&!strike&&frames.length>1?{play:{frames,fps:found.clip.fps}}:{},...tilt?{angle:tilt*Math.PI/180,pivot:[px,py] as const}:{}});
       doingOnStage(e,depth,alpha??1);

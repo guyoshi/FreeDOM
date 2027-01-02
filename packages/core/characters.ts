@@ -2,14 +2,23 @@
 import * as z from 'zod';
 import {behaviorSchema} from './behavior-schema.ts';
 import {PURSE_PROFILES} from './pockets.ts';
+import {entryModes,motionFromLabel,motionLabels,motionOf,motions,playOrder,restFrame,startAt} from './animation-state.ts';
+import type {Entry,Motion} from './animation-state.ts';
+export {defaultEntry,entryMode,entryModes,motionFromLabel,motionLabels,motionOf,motions,playOrder,restFrame,startAt} from './animation-state.ts';
+export type {Entry,EntryMode,Motion} from './animation-state.ts';
 const int=z.number().int();
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/).max(100);
 const unit=z.number().min(0).max(1);
 export const directions=['down','left','right','up'] as const;
 export type Facing=typeof directions[number];
-export const motions=['idle','walk','work','collect','sleep','eat','celebrate','sit','tired','sad','carry','wave','fish','talk','surprise'] as const;
-export type Motion=typeof motions[number];
-export const clipSchema=z.strictObject({id:z.string().regex(/^(idle|walk|work|collect|sleep|eat|celebrate|sit|tired|sad|carry|wave|fish|talk|surprise)-(down|up|left|right)$/),frames:z.array(int.min(0)).min(1).max(64),fps:z.number().min(1).max(60)});
+/** O nome de cada lado como o criador lê (o mesmo no Studio e na CLI). */
+export const directionLabels={down:'Baixo',left:'Esquerda',right:'Direita',up:'Cima'} as const;
+/** Aceita o nome interno (down) ou o rótulo (Baixo), sem acento e em minúscula. */
+export function directionFromLabel(text:string):Facing|undefined{
+  const want=text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  return directions.find(d=>d===want||directionLabels[d].normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()===want);
+}
+export const clipSchema=z.strictObject({id:z.string().regex(new RegExp('^('+motions.join('|')+')-('+directions.join('|')+')$')),frames:z.array(int.min(0)).min(1).max(64),fps:z.number().min(1).max(60)});
 const picture=z.string().regex(/^data:image\/(png|webp);base64,[A-Za-z0-9+/=]+$/).max(2_800_000);
 export const spriteSchema=z.strictObject({
   image:picture,
@@ -19,7 +28,9 @@ export const spriteSchema=z.strictObject({
   frames:z.array(z.strictObject({x:int.min(0),y:int.min(0),w:int.min(1).max(1024),h:int.min(1).max(1024)})).min(1).max(1024),
   /** Where the feet are inside a frame (0..1). */
   anchor:z.strictObject({x:unit,y:unit}),
-  animations:z.array(clipSchema).max(64)
+  animations:z.array(clipSchema).max(64),
+  /** Em que quadro cada estado começa ao ser entrado; o que falta segue o padrão (parado e andando: descanso). */
+  entry:z.partialRecord(z.enum(motions),z.enum(entryModes)).optional()
 });
 /** Sound of the letters while a line is written; synthesised, no files. */
 export const voices=['none','soft','blip','retro','type'] as const;
@@ -91,20 +102,21 @@ export function fromStudio(json:unknown,image:string,width:number,height:number)
   if(!animations.length)throw Error('Nomeie as animações no Estúdio de sprites como walk-down, walk-left, walk-right, walk-up (e idle-… se quiser).');
   for(const dir of directions){
     const walk=animations.find(a=>a.id==='walk-'+dir);
-    if(walk&&!animations.some(a=>a.id==='idle-'+dir))animations.push({id:'idle-'+dir,frames:[walk.frames[0]],fps:1});
+    if(walk&&!animations.some(a=>a.id==='idle-'+dir))animations.push({id:'idle-'+dir,frames:[restFrame(walk)],fps:1});
   }
   return spriteSchema.parse({image,width,height,frames:data.manifest.frames.map(f=>f.atlasRect),anchor:data.manifest.anchor,animations});
 }
-/** The clip to show, with sensible fallbacks: a missing side is mirrored from the opposite one. */
-export function clipFor(sprite:Sprite,motion:Motion,facing:Facing):{clip:Clip;flip:boolean}|undefined{
+/** The clip to show, with sensible fallbacks: a missing side is mirrored from the opposite one.
+ *  A walk cycle without its own idle clip rests on the frame the cycle repeats (see restFrame). */
+function pickClip(sprite:Sprite,motion:Motion,facing:Facing):{clip:Clip;flip:boolean}|undefined{
   const find=(m:Motion,d:Facing)=>sprite.animations.find(a=>a.id===m+'-'+d);
   if(motion!=='idle'&&motion!=='walk'){
     const action=find(motion,facing)??find(motion,'down');
     if(action)return {clip:action,flip:false};
-    return clipFor(sprite,motion==='tired'?'walk':'idle',facing);
+    return pickClip(sprite,motion==='tired'?'walk':'idle',facing);
   }
   const mirror=facing==='left'?'right':facing==='right'?'left':undefined;
-  const still=(c?:Clip)=>c&&{id:'idle-'+facing,frames:[c.frames[0]],fps:1};
+  const still=(c?:Clip)=>c&&{id:'idle-'+facing,frames:[restFrame(c)],fps:1};
   const own=find(motion,facing)??(motion==='idle'?still(find('walk',facing)):find('idle',facing));
   if(own)return {clip:own,flip:false};
   const other=mirror&&(find(motion,mirror)??find('walk',mirror)??find('idle',mirror));
@@ -112,3 +124,21 @@ export function clipFor(sprite:Sprite,motion:Motion,facing:Facing):{clip:Clip;fl
   const any=find(motion,'down')??find('idle','down')??sprite.animations[0];
   return any&&{clip:any,flip:false};
 }
+/** The clip to show, with sensible fallbacks: a missing side is mirrored from the opposite one. */
+export function clipFor(sprite:Sprite,motion:Motion,facing:Facing):{clip:Clip;flip:boolean}|undefined{
+  const found=pickClip(sprite,motion,facing);
+  return found&&{clip:found.clip,flip:found.flip};
+}
+/** What to show and where in the clip to start: the state's entry rule decides the frame
+ *  (parado e andando começam no quadro de descanso, então o corpo não pula de pose). */
+export function poseOf(sprite:Sprite,motion:Motion,facing:Facing):{clip:Clip;flip:boolean;start:number}|undefined{
+  const found=pickClip(sprite,motion,facing);
+  if(!found)return;
+  return {...found,start:startAt(found.clip,motionOf(found.clip.id),sprite.entry)};
+}
+/** Frames of a clip in play order, starting at the state's first frame. */
+export function poseFrames(pose:{clip:Clip;start:number}):number[]{
+  return playOrder(pose.clip.frames,pose.start);
+}
+/** Where the entry rule is written for each state; the rest follows the default. */
+export type SpriteEntry=Entry;

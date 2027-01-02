@@ -300,6 +300,12 @@ const catalog: Capability[] = [
     doc:'docs/NATURE.md',dependsOn:['maps']},
 
   // ── Apresentação ───────────────────────────────────────────────────────
+  {id:'character-animation',title:'Animação de personagem: estados, clipes e entrada',domain:'apresentacao',state:'integrated',
+    summary:'Estados do personagem (parado, andando, trabalhando…) com clipe por lado, quadro de descanso que evita o pulo de pose e regra de entrada por estado, no Studio e na linha de comando.',
+    intents:['animacao','quadro','quadros','estado','caminhada','walk','idle','sprite','folha de sprites','transicao','pose','descanso','parar de andar'],
+    files:['packages/core/animation-state.ts','packages/core/characters.ts','packages/core/character-editor.ts','tools/characters.ts'],
+    tests:['tests/animation-state.test.ts'],doc:'docs/ANIMATION.md',dependsOn:['entities'],
+    note:'A troca de estado é por quadro (não há mistura de folhas nem interrupção no meio da passada); o Studio mostra e edita todos os estados, a CLI faz show/clip/entry com ensaio por padrão.'},
   {id:'audio',title:'Áudio: som, música e mixagem',domain:'apresentacao',state:'integrated',
     summary:'Cues, laços, mixer por cena, crossfade e volume do jogador.',
     intents:['som','musica','audio','volume','efeito sonoro','trilha'],

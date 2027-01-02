@@ -20,7 +20,7 @@ import '../runtime-phaser/game-hud.css';
 import {taggedAt,isTagged} from '../core/tags.ts';
 import {isTreeProp,actorBehindTree} from '../core/occlusion-fade.ts';
 import {propDrawBounds,type PropDef} from '../core/tileset-pack.ts';
-import {clipFor} from '../core/characters.ts';
+import {poseOf} from '../core/characters.ts';
 import {dateOf} from '../core/calendar.ts';
 import {placeButtons} from '../runtime-phaser/gathering-ui.ts';
 import {icon} from '../runtime-phaser/ui-kit.ts';
@@ -2710,13 +2710,13 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
       interior:(on:boolean)=>{inside=on;},
       shelter:id=>{const g=game!,s=g.shelterList().find(t=>t.id===id);if(!s)return undefined;
         const occupants=g.characters().filter(c=>c.inside===id).map(c=>{const model=g.modelOf(c.id),sprite=model?.sprite;
-          const picked=sprite&&clipFor(sprite,c.actionMotion==='sleep'?'sleep':c.actionMotion==='sit'?'sit':'idle','down');
-          const frame=picked&&sprite?.frames[picked.clip.frames[0]];
+          const picked=sprite&&poseOf(sprite,c.actionMotion==='sleep'?'sleep':c.actionMotion==='sit'?'sit':'idle','down');
+          const frame=picked&&sprite?.frames[picked.clip.frames[picked.start]];
           return {id:c.id,name:c.name,asleep:c.actionMotion==='sleep',portrait:model?.portrait,...(sprite&&frame?{sprite:{image:sprite.image,width:sprite.width,height:sprite.height,frame,flip:picked.flip}}:{})};});
         return {name:s.name,inside:s.inside,owner:g.characters().find(c=>c.id===s.owner)?.name,occupants};},
       houses:{catalog:()=>game!.houseCatalog,forSale:()=>game!.houseSale,view:id=>{const g=game!,occupants=g.characters().filter(c=>c.inside===id).map(c=>{const model=g.modelOf(c.id),sprite=model?.sprite;
-          const picked=sprite&&clipFor(sprite,c.actionMotion==='sleep'?'sleep':c.actionMotion==='sit'?'sit':'idle','down');
-          const frame=picked&&sprite?.frames[picked.clip.frames[0]];
+          const picked=sprite&&poseOf(sprite,c.actionMotion==='sleep'?'sleep':c.actionMotion==='sit'?'sit':'idle','down');
+          const frame=picked&&sprite?.frames[picked.clip.frames[picked.start]];
           return {id:c.id,name:c.name,asleep:c.actionMotion==='sleep',portrait:model?.portrait,...(sprite&&frame?{sprite:{image:sprite.image,width:sprite.width,height:sprite.height,frame,flip:picked.flip}}:{})};});
         return {...g.houseView(id),occupants};},act:(id,action)=>{game!.houseAct(id,action);sounds.play('colocar');update();const owner=game!.takeHouseCutscene();if(owner)void houseCutscene(owner);},
         snapshot:id=>{const back=game!.houseSnapshot(id);return ()=>{back();update();};},

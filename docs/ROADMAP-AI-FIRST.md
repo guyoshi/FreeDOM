@@ -107,7 +107,7 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
-| B1 | Catálogo de capacidades por domínio e por intenção | **feito (v1)** (01/01: 52 capacidades) | `npm run capabilities -- find "câmera"` devolve estado real; 52 capacidades (38 prontas, 11 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe. Cresce conforme o motor ganha capacidade nova (entraram `prompt-prototype`, `visual-identity` e `event-editor`) |
+| B1 | Catálogo de capacidades por domínio e por intenção | **feito (v1)** (01/01: 53 capacidades) | `npm run capabilities -- find "câmera"` devolve estado real; 53 capacidades (39 prontas, 11 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe. Cresce conforme o motor ganha capacidade nova (entraram `prompt-prototype`, `visual-identity`, `event-editor` e `character-animation`) |
 | B2 | Ativação efetiva de módulos (só o que o jogo usa) | **feito** (01/01: som, luz e partículas no runtime vivo; pacote do jogador 3 078 KB / 960 KB gzip) | No `sim-view` (runtime vivo) e na tela de título: sem áudio nada toca nem é baixado, sem luz a cena fica clara, sem partículas nada de clima/folhas/pegadas (os **bichos continuam**) — 15 testes + build verde. **Filtros**: o jogo não aplica filtro de câmera (a trava vale na prévia do Studio). **Pacote**: renderizador agora usa o Phaser já minificado (3 433 → 3 078 KB brutos). **Corte por projeto** (um jogo sem pesca baixar menos) fica como decisão: precisa de build por projeto e das regras separadas (B4) |
 | B3 | Prefabs, variantes e overrides | **feito** (01/01) | Um template usa prefab sem duplicar código; override individual coberto por teste |
 | B4 | Núcleo compacto: separar `core/game.ts` por responsabilidade | **em andamento** (01/01: DEV, lixo, tarefas, fazenda e pesca fora; 5 206 → 4 658) | `game.ts` menor em passos pequenos, suíte verde em cada passo, sem mudar comportamento. Já saíram: `game-dev.ts`, `game-waste.ts`, `game-tasks.ts`, `game-farm.ts`, `game-fishing.ts` |
@@ -130,7 +130,7 @@ Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o m
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
 | D1 | Lógica visual: o editor de eventos igualado na CLI | **feito** (01/01) | `npm run events -- actions\|action\|list\|show\|check\|add\|rename\|remove\|link\|step add\|move\|remove <workspace> [--apply] [--json]` com as mesmas funções puras do editor do Studio (`core/event-editor.ts`), ensaio por padrão e o validador do workspace antes de gravar; `tests/events-cli.test.ts` 5/5; `docs/EVENTS-CLI.md` |
-| D2 | Animação e transições de estado | a fazer | Clipes por estado (parado, andando, trabalhando) e transição configuráveis na CLI e no Studio; o personagem anda e para sem trocar de quadro no pulo |
+| D2 | Animação e transições de estado | **feito** (01/01) | Clipes por estado (parado, andando, trabalhando…) no Studio (seletor de estado + 4 lados + prévia do estado) e na CLI (`npm run characters -- <projeto> clip\|entry\|show`), sobre as mesmas funções puras (`core/animation-state.ts`, `core/character-editor.ts`); o quadro de descanso é o que o ciclo repete, então a caminhada começa e descansa nele e quem para fica de pé (nunca com o pé no ar); `tests/animation-state.test.ts` 6/6; `docs/ANIMATION.md` |
 | D3 | Cutscene com timeline | a fazer | Linha do tempo (fala, câmera, espera, efeito) montada em comando e no Studio, rodada no jogo e pulável |
 | D4 | Interface que se ajusta à tela (responsiva) | a fazer | A mesma janela em 1280×720, 1920×1080 e 2560×1440 sem corte, sobra ou sobreposição |
 | D5 | Economia como tela visual | a fazer | Oferta, preço, custo e desbloqueio da economia legíveis e editáveis numa tela, com o mesmo validador |
@@ -894,4 +894,39 @@ capacidade `event-editor` no catálogo (52 capacidades, 38 prontas).
 
 **Próximo passo do D:** D2 (animação e transições de estado) — depois D3 (cutscene com timeline),
 D4 (interface responsiva), D5 (economia em tela), D6 (missões em tela) e D7 (localização).
+
+### 01/01/2027 (21) — Lote D, item D2: o personagem anda e para sem trocar de quadro no pulo
+
+**O defeito que o gate apontava:** um ciclo de caminhada como `[0, 1, 2, 1]` tem 0 e 2 como passadas
+e 1 como pé no chão (aparece duas vezes). O motor usava **o primeiro quadro do clipe** como pose
+parada: quem ficava sem clipe parado, e o próprio export do Estúdio de sprites que cria o parado a
+partir da caminhada, apareciam **com o pé no ar**. E a caminhada recomeçava sempre do quadro 0, então
+partir e parar davam um pulo de pose.
+
+**Feito:** `core/animation-state.ts` (novo, dado puro sem renderizador) com os estados e seus rótulos
+(o mesmo nome no Studio e na CLI: Parado, Andando, Trabalhando…), `restFrame` (o quadro que o ciclo
+repete; empate, o primeiro), `entryMode`/`startAt` (regra de entrada por estado), `playOrder` (o ciclo
+girado para começar no descanso) e `motionOf`. `characters.ts` passou a usar isso em três pontos:
+`poseOf`/`poseFrames` (clipe + espelho + em que quadro começa), o parado sem clipe (agora no quadro de
+descanso) e o parado derivado do export do Estúdio; `sprite.entry` guarda a regra por estado.
+`clipSchema` agora monta a lista de estados a partir de `motions` (não repete a lista à mão).
+
+**Na tela e na linha de comando (mesmas funções puras):** o painel do personagem no Studio ganhou o
+seletor de **estado** (os quinze, marcando os vazios), os quatro lados do estado com quadros e q/s, a
+**entrada** do estado (padrão / começa de pé / começa do primeiro quadro), o botão de tirar o estado do
+sprite e a prévia mostrando o estado escolhido. `npm run characters -- <projeto> show|clip|entry`
+(aceita "trabalhando" e "baixo" como o criador lê), ensaio por padrão, `--write` valida o projeto
+antes de gravar; o formato antigo de `comandos.json` continua igual e ganhou `character.clip.remove` e
+`character.entry`. O desenho no jogo, no Studio e no Phaser passou a usar `poseOf` + `poseFrames`
+(um só lugar decide o quadro).
+
+**Provas:** `tests/animation-state.test.ts` **6/6** (quadro de descanso e ciclo girado; export do
+Estúdio para de pé; entrada configurável e volta ao padrão; clipe por estado e queda; CLI gravando e
+ensinando; uso errado, estado desconhecido e quadro fora da folha). Suíte **974/974**, `tsc --noEmit`
+0 erros, build verde, capacidade `character-animation` no catálogo (**53 capacidades, 39 prontas**).
+Limites ditos em `docs/ANIMATION.md`: a troca é por quadro (não interrompe a passada nem mistura
+folhas).
+
+**Próximo passo do D:** D3 (cutscene com timeline) — depois D4 (interface responsiva), D5 (economia em
+tela), D6 (missões em tela) e D7 (localização).
 
