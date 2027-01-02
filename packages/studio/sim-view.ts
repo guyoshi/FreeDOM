@@ -75,6 +75,7 @@ import {movementPort} from '../core/event-movement.ts';
 import {worldPort,emotes,animationPose,actorSpriteMotion} from '../core/event-world.ts';
 import type {ActorAnimation} from '../core/event-world.ts';
 import {Parallels} from '../core/parallel.ts';
+import {farmMapPlaces} from '../core/map-places.ts';
 import {screenEffects} from '../runtime-phaser/extensions.ts';
 import {startStorm} from './weather-fx.ts';
 import {createMistTrail} from './mist-fx.ts';
@@ -773,6 +774,9 @@ export function simView(app:App):Node[]{
       out.push({id:'recurso:'+itemId,kind:'resource',x:at.x,y:at.y,name:item.name,
         detail:spots.length+(spots.length===1?' lugar':' lugares')+' · '+region(at.x,at.y),image:item.image});
     }
+    // Farm animals the player keeps (galinha, vaca, ovelha…), from the live
+    // actors — not residents, and never the talking neighbours.
+    out.push(...farmMapPlaces(g.farmAnimals(),region));
     g.pins().forEach((p,i)=>out.push({id:p.id,kind:'pin',x:p.x,y:p.y,name:p.name||'Alfinete '+(i+1),detail:region(p.x,p.y)}));
     // Nothing under fog is given away.
     return out.filter(p=>!g.foggy(Math.round(p.x),Math.round(p.y)));
