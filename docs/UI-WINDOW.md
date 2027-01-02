@@ -106,7 +106,16 @@ Dado puro, sem DOM: o que o HUD já tem vira o que a janela precisa.
   aceitação da Loja), presentear (há alguém escolhido), pegar na mão, colocar no chão, abrir o
   armazém. O que não vier respondido fica apagado, com a dica.
 
-Testes em `tests/ui-window.test.ts` (8º teste). Ainda **não** está ligada no `mountHud`: falta
+**A pergunta do descarte:** `discardAsk(data, linha, quantidade)` devolve o texto pronto
+(“Jogar fora?” / “Isto joga fora 2 Maçã para sempre. Não dá para recuperar.” / “Jogar fora” /
+“Deixar como está”) quando há o que perguntar, e `undefined` quando não há — nada escolhido,
+quantidade zero, ou o motor já barrando (aí a janela mostra o motivo de `discardBlock` e não
+pergunta nada). Falta só desenhar essa pergunta na tela.
+
+**Guia curto de entrada para IA:** `llms.txt` na raiz do motor (o que é, três regras, o laço de
+trabalho, comandos, onde mora cada verdade e o que ainda falta).
+
+Testes em `tests/ui-window.test.ts` (9 testes). Ainda **não** está ligada no `mountHud`: falta
 passar a tela declarada e o estado do jogo ao HUD e trocar `inventory()` por ela — junto com as
 bolsas de morador, o presente de dinheiro e os itens da casa, que a janela por dados ainda não
 expressa.

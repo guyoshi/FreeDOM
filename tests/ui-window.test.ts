@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {editUi,themes,uiOf,uiSchema} from '../packages/core/ui.ts';
 import type {Screen,Ui} from '../packages/core/ui.ts';
-import {planWindow,selectedRow,unknownItems,discardBlock,inventoryRows} from '../packages/core/ui-window.ts';
+import {planWindow,selectedRow,unknownItems,discardBlock,discardAsk,inventoryRows} from '../packages/core/ui-window.ts';
 import {inventoryScreen,inventoryData,inventoryAnswers} from '../packages/core/inventory-window.ts';
 import type {WindowData} from '../packages/core/ui-window.ts';
 import {discard,keptCount,newStore} from '../packages/core/storage.ts';
@@ -195,5 +195,21 @@ test('a cola do inventário: a tela declarada, os dados da partida e as resposta
   const plan=planWindow(withHosts,data,{},{vender:answers.vender!});
   assert.equal(plan.buttons.vender.enabled,true);
   assert.equal(plan.buttons.maos.enabled,false);assert.match(plan.buttons.maos.why??'',/não respondeu/);
+});
+
+test('a pergunta do descarte: só aparece quando há o que perder',()=>{
+  const data={inventory:{maca:5,ferro:1},items:[{id:'maca',name:'Maçã',category:'crop',keep:'fruta'},{id:'ferro',name:'Ferro',category:'material',keep:'metal'}],kept:{fruta:5,metal:1}};
+  const maca={id:'maca',name:'Maçã',count:5,category:'crop'},ferro={id:'ferro',name:'Ferro',count:1,category:'material'};
+  // Com sobra, a janela pergunta — e diz exatamente o que se perde.
+  const ask=discardAsk(data,maca,2)!;
+  assert.equal(ask.title,'Jogar fora?');
+  assert.match(ask.body,/2 Maçã/);assert.equal(ask.ok,'Jogar fora');assert.equal(ask.cancel,'Deixar como está');
+  assert.match(discardAsk(data,maca,1)!.body,/1 Maçã/);
+  // O último do grupo guardado não pergunta: o motor já barra, e a janela só mostra o motivo.
+  assert.ok(discardBlock(data,ferro,1));
+  assert.equal(discardAsk(data,ferro,1),undefined);
+  // Nada escolhido ou quantidade zero: nada a perguntar.
+  assert.equal(discardAsk(data,undefined,1),undefined);
+  assert.equal(discardAsk(data,maca,0),undefined);
 });
 

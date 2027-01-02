@@ -87,6 +87,14 @@ const amountOf=(asked:number|undefined,row:WindowRow|undefined)=>Math.max(1,Math
 
 /** O retrato da janela agora: listas, filtros, detalhes e botões. `host` é o que o jogo responde
  *  sobre si mesmo (pode vender? pode presentear?); sem resposta, a ação de hospedeiro fica apagada. */
+/** A pergunta que a janela faz antes de jogar fora: o texto pronto, ou undefined quando não há o
+ *  que perguntar (nada escolhido, quantidade zero, ou o motor já barra o descarte — nesse caso a
+ *  janela mostra o motivo em `discardBlock` e não pergunta nada). */
+export function discardAsk(data:WindowData,row:WindowRow|undefined,amount=1):{title:string;body:string;ok:string;cancel:string}|undefined{
+  if(!row||amount<1||discardBlock(data,row,amount))return undefined;
+  const what=`${amount} ${row.name}`;
+  return {title:'Jogar fora?',body:`Isto joga fora ${what} para sempre. Não dá para recuperar.`,ok:'Jogar fora',cancel:'Deixar como está'};
+}
 export function planWindow(screen:Screen,data:WindowData,state:WindowState={},host:HostAnswers={}):WindowPlan{
   const widgets=widgetsOf(screen),plan:WindowPlan={lists:{},filters:{},details:{},buttons:{}};
   const filtersFor=(listId:string)=>widgets.find((w):w is FiltersWidget=>w.type==='filters'&&w.of===listId);

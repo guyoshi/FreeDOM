@@ -1,0 +1,48 @@
+# FreeDOM — entrada curta para uma IA
+
+Guia de 2 minutos. Para o resto, ele aponta o dono de cada assunto em vez de repetir.
+
+## O que é
+Motor de jogo 2D em TypeScript: mundos, personagens, economia, missões, diálogos, cenas e uma
+interface **montada por dados**. O projeto de exemplo é a ilha (`Projects/island-demo`).
+
+## Três regras que valem sempre
+1. **Dado ganha de código escrito à mão.** Se a mesma coisa já é declarada em dados (tela, item,
+   receita, cena), a IA edita o dado; não escreve um `if` novo no desenho.
+2. **A IA consulta antes de editar.** Ferramentas e capacidades dizem o que existe e o que é
+   permitido; o `query` responde antes do `edit`.
+3. **Quem não sabe, pergunta.** Não invente campo, arquivo nem comando. Duas frases curtas resolvem.
+
+## O laço de trabalho
+`ler o contexto` → `consultar` → `editar` → `conferir no papel (teste/tipos)` → `ver no olho` (foto)
+→ `relatar ao criador em palavras do jogo, não de código`.
+
+## Comandos que importam (na raiz do motor)
+- `npx tsc --noEmit` — os tipos; tem de sair limpo.
+- `npm test` — a suíte inteira; `node --test tests/<arquivo>.test.ts` — um arquivo.
+- `npm run capabilities` — o catálogo do que o motor já sabe fazer, com o estado de cada capacidade.
+- `npm run lang -- keys/missing` — textos do motor e do projeto, chaves que faltam traduzir.
+- `npm run ui -- ...` — a janela por dados por linha de comando: `show`, `check`, ensaio dos
+  comandos, diff curto, `--apply`, `--restore` (exit 0 ok / 1 diferente / 2 erro / 3 uso).
+- `npm run ui-fit` — o que não cabe na tela, medido antes de rodar.
+
+## Onde mora cada verdade (não duplique, aponte)
+- `AGENTS.md` — regras de trabalho no motor.
+- `docs/PROMPT_AI_FIRST_PRODUCAO.md` — a missão inteira, fase por fase.
+- `docs/ROADMAP-AI-FIRST.md` — o retrato vivo: o que está feito, o que falta, o diário.
+- `docs/UI-WINDOW.md` — a janela montada por dados: widgets, ações, limites e o que ainda falta.
+- `docs/LOCALIZATION.md` — idiomas, catálogo de frases do motor e do projeto.
+- `docs/TEST_SCENE.md` — cenas de teste e fotos automáticas.
+- `docs/AGENT.md`, `docs/AI_WORKFLOW.md`, `docs/DAILY_ROUTINES.md` — como o agente trabalha.
+- `packages/core/capabilities.ts` — a lista viva de capacidades e o estado de cada uma.
+
+## O que a janela por dados já sabe (resumo)
+Tela declarada com grupos, ordem e âncora; widgets `list`, `filters`, `detail`, `button`;
+ações `keep`, `discard` e `host` (o jogo responde se pode e por quê); quantidade; guardados
+nunca descartados por último; acima de tudo `planWindow` (puro) → desenho, Studio e CLI.
+
+## O que ainda falta (nomeado, sem surpresa)
+Ligar a janela do jogo à janela por dados (bolsas de morador, presente com dinheiro, itens da
+casa, “usado em”), a confirmação do descarte na tela, teclado/controle, rolagem de listas longas,
+ícones nas linhas e mais telas (loja, missão, fabricação, mapa, configurações, diálogo).
+Detalhe e ordem em `docs/UI-WINDOW.md` e `docs/ROADMAP-AI-FIRST.md`.
