@@ -288,6 +288,29 @@ test('--lists e --parts: lista grande resumida por padrão, inteira só quando p
   assert.ok(Buffer.byteLength(soSimbolos.text)<Buffer.byteLength(porCampos.text),'só símbolos ocupa menos que o mapa completo por campos');
 });
 
+test('project inspect --fields projeta o relatório, nomeia campo desconhecido e --fields/--lists no validate são recusados',async()=>{
+  const ajuda=(await run(['--help'])).text;
+  assert.ok(ajuda.includes('project inspect <arquivo> [--fields id,title,scene] [--lists summary|full]'),'a ajuda documenta o project inspect com --fields');
+  const proj='examples/demo/demo.freedom.json';
+  const inteiro=await run(['project','inspect',proj,'--json','--compact']);
+  assert.equal(inteiro.exit,0);
+  const magro=await run(['project','inspect',proj,'--fields','id,title,scene','--json','--compact']);
+  assert.equal(magro.exit,0);
+  const dados=JSON.parse(magro.text) as {report:{id:string;title:string;scene:unknown;modules?:unknown;recipes?:unknown};unknownFields?:string[]};
+  assert.deepEqual(Object.keys(dados.report),['id','title','scene']);
+  assert.equal(dados.report.modules,undefined,'a lista de módulos fica de fora quando não é pedida');
+  assert.equal(dados.unknownFields,undefined);
+  assert.ok(Buffer.byteLength(magro.text)<Buffer.byteLength(inteiro.text),'o relatório projetado ocupa menos que o inteiro');
+  const desconhecido=await run(['project','inspect',proj,'--fields','id,naoExiste','--json']);
+  assert.deepEqual((JSON.parse(desconhecido.text) as {unknownFields?:string[]}).unknownFields,['naoExiste'],'campo que não existe no relatório volta nomeado');
+  const camposNoValidate=await run(['project','validate',proj,'--fields','id','--json']);
+  assert.equal(camposNoValidate.exit,EXIT.USAGE);
+  assert.match((JSON.parse(camposNoValidate.text) as {error:{message:string}}).error.message,/--fields só vale no project inspect/);
+  const listasNoValidate=await run(['project','validate',proj,'--lists','full','--json']);
+  assert.equal(listasNoValidate.exit,EXIT.USAGE);
+  assert.match((JSON.parse(listasNoValidate.text) as {error:{message:string}}).error.message,/--lists só vale no project inspect/);
+});
+
 test('a ajuda em dia: medir no PC já não é pendente, comparar tokens com modelo real continua',async()=>{
   const j=await run(['help','--json']);
   const data=JSON.parse(j.text) as {phases:{pending:string[]}};

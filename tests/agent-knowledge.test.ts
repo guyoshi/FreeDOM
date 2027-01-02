@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import {mkdtempSync,mkdirSync,readdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,readdirSync,readFileSync,rmSync,utimesSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
-import {buildIndex,contextOf,editBatch,editProgression,editProgressionBatch,editProject,findSymbols,loadProject,outline,parseBatchOps,parseProgressionBatchOps,queryProject,readSymbol,references,sanitize,undoEdit,undoLastEdit} from '../tools/agent/knowledge.ts';
+import {buildIndex,contextOf,editBatch,editProgression,editProgressionBatch,editProject,findSymbols,loadProject,outline,parseBatchOps,parseProgressionBatchOps,projectFields,queryProject,readSymbol,references,sanitize,undoEdit,undoLastEdit} from '../tools/agent/knowledge.ts';
 import {run,EXIT,dropRepeatedInspection} from '../tools/freedom.ts';
 import {parseLists,parseQueryFields,parseOutlineParts} from '../tools/agent/limits.ts';
 
@@ -283,6 +283,79 @@ test('edit batch: dry-run não grava, inválida não grava nenhuma, apply grava 
     assert.throws(()=>editProject(file,'skill','pesca',[['maxLevel',7]]),/coleção desconhecida: skill/,
       'skill não é dado de projeto (catálogo em código): recusa nomeando as coleções, não "não encontrado"');
   }finally{rmSync(root,{recursive:true,force:true});}
+});
+test('cache do projeto validado não serve conteúdo velho, project inspect projeta campos e as referências da edição vêm resumidas',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'freedom-cache-'));
+  const cacheDir=join(root,'cache'),file=join(root,'demo.freedom.json'),profile=join(root,'media','progression.json');
+  mkdirSync(join(root,'media'),{recursive:true});
+  const demoBase=()=>JSON.parse(readFileSync(new URL('../examples/demo/demo.freedom.json',import.meta.url),'utf8'));
+  const demo=demoBase();
+  demo.project.economy={currencies:[{id:'moeda',name:'Moeda',icon:'m',initial:0}],
+    items:[{id:'tenda',name:'Tenda',icon:'t',price:10,category:'other'}],
+    inventory:{slots:9,start:{}},warehouse:{slots:9,start:{}}};
+  // um morador que gosta de 'tenda' 12 vezes: a edição da tenda passa de 10 referências
+  demo.project.characters=[{id:'ana',name:'Ana',speed:5,scale:1,
+    profile:{about:'Gosta de tenda.',traits:['Calma'],favorite:'tenda',
+      liked:Array.from({length:12},()=>'tenda'),disliked:'tenda'}}];
+  writeFileSync(file,JSON.stringify(demo));
+  writeFileSync(profile,JSON.stringify({version:1,milestones:{list:[{name:'Começo'}]}}) ,'utf8');
+  try{
+    // 1) cache: primeira leitura valida e grava; a segunda devolve o mesmo projeto
+    const a=loadProject(file,undefined,{cache:true,cacheDir});
+    assert.equal(readdirSync(cacheDir).filter(f=>f.endsWith('.bin')).length,1,'o cache grava um arquivo por projeto');
+    const b=loadProject(file,undefined,{cache:true,cacheDir});
+    assert.equal(b.hash,a.hash);
+    assert.equal((b.project.economy!.items[0] as {price:number}).price,10);
+    // 2) só o carimbo mudou (mesmo conteúdo): continua valendo o que está guardado
+    const carimbo=new Date(Date.now()+5000);
+    utimesSync(file,carimbo,carimbo);
+    assert.equal(loadProject(file,undefined,{cache:true,cacheDir}).hash,a.hash);
+    // 3) conteúdo mudou: o cache não serve, revalida e devolve o valor novo
+    demo.project.economy.items[0].price=700;
+    writeFileSync(file,JSON.stringify(demo));
+    const c=loadProject(file,undefined,{cache:true,cacheDir});
+    assert.equal((c.project.economy!.items[0] as {price:number}).price,700,'arquivo mudou: revalida e devolve o valor novo');
+    assert.notEqual(c.hash,a.hash);
+    // 4) o perfil também invalida o cache (preço efetivo vem dele)
+    writeFileSync(profile,JSON.stringify({version:1,milestones:{list:[{name:'Começo'}]},itemPrices:{tenda:55}}),'utf8');
+    const d=loadProject(file,undefined,{cache:true,cacheDir});
+    assert.equal((d.project.economy!.items[0] as {price:number}).price,55,'perfil mudou: o cache do projeto não tapa o preço efetivo novo');
+    // 5) arquivo inválido com cache no disco continua dando erro (o cache não pula validação)
+    writeFileSync(file,JSON.stringify({schemaVersion:1,project:{id:'x'}}));
+    assert.throws(()=>loadProject(file,undefined,{cache:true,cacheDir}));
+    // 6) projeto pequeno sem pedir cache não grava nada (pasta própria, sem perfil ao lado)
+    const outraPasta=join(root,'sem-perfil');mkdirSync(outraPasta,{recursive:true});
+    const outro=join(outraPasta,'demo.freedom.json');
+    writeFileSync(outro,JSON.stringify(demoBase()));
+    const antes=readdirSync(cacheDir).length;
+    loadProject(outro);
+    assert.equal(readdirSync(cacheDir).length,antes,'projeto pequeno não grava cache');
+  }finally{rmSync(root,{recursive:true,force:true});}
+  // 7) project inspect --fields: só os campos pedidos, caminho com ponto vale, desconhecido nomeado
+  const rel=projectFields({id:'p',title:'T',scene:{width:10,height:20},modules:[{id:'phaser'}]},['id','scene.width','naoExiste']);
+  assert.deepEqual(rel.value,{id:'p','scene.width':10});
+  assert.deepEqual(rel.unknownFields,['naoExiste']);
+  // 8) referências da edição: lista comprida vira resumo com tamanho e 3 exemplos; --lists full traz inteira
+  const root2=mkdtempSync(join(tmpdir(),'freedom-refs-'));
+  const file2=join(root2,'demo.freedom.json');
+  const demo2=JSON.parse(readFileSync(new URL('../examples/demo/demo.freedom.json',import.meta.url),'utf8'));
+  demo2.project.economy={currencies:[{id:'moeda',name:'Moeda',icon:'m',initial:0}],
+    items:[{id:'tenda',name:'Tenda',icon:'t',price:10,category:'other'}],
+    inventory:{slots:9,start:{}},warehouse:{slots:9,start:{}}};
+  demo2.project.characters=[{id:'ana',name:'Ana',speed:5,scale:1,
+    profile:{about:'Gosta de tenda.',traits:['Calma'],favorite:'tenda',
+      liked:Array.from({length:12},()=>'tenda'),disliked:'tenda'}}];
+  writeFileSync(file2,JSON.stringify(demo2));
+  try{
+    const curto=editProject(file2,'item','tenda',[['price',700]]);
+    const refs=curto.references as {_summary:string;length:number;sample:string[]};
+    assert.ok(!Array.isArray(curto.references),'lista comprida vem resumida, não inteira');
+    assert.match(refs._summary,/referências/);assert.ok(refs.length>10);assert.equal(refs.sample.length,3);
+    const inteiro=editProject(file2,'item','tenda',[['price',700]],{lists:'full'});
+    assert.ok(Array.isArray(inteiro.references),'--lists full traz a lista inteira');
+    assert.equal((inteiro.references as string[]).length,refs.length);
+    assert.ok(JSON.stringify(curto).length<JSON.stringify(inteiro).length,'o resumo ocupa menos que a lista inteira');
+  }finally{rmSync(root2,{recursive:true,force:true});}
 });
 test('benchmark mede as tarefas de referência em dry-run, pula sem dado com motivo e não grava nada',async()=>{
   const root=mkdtempSync(join(tmpdir(),'freedom-benchmark-'));

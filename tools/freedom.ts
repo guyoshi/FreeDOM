@@ -42,7 +42,11 @@ Diagnóstico e projeto
       mortas, o projeto (se dado) e o renderizador WebGL. Não cria sessão nem mexe em
       arquivo do criador; com --out, salva só o JSON desta conferência (ver benchmark).
   project validate <arquivo>     Valida um .freedom.json pela CLI de autoria (sem gravar nada).
-  project inspect <arquivo>      Resumo do projeto (mapa, pessoas, receitas, módulos).
+  project inspect <arquivo> [--fields id,title,scene] [--lists summary|full]
+      Resumo do projeto (mapa, pessoas, receitas, módulos). --fields projeta só os campos
+      pedidos do relatório (caminho com ponto vale: scene.width), com a mesma recusa nomeada
+      do query --fields e o desconhecido em unknownFields; a lista de módulos é quase todo o
+      resumo inteiro e raramente é o que se quer. --lists segue o mesmo padrão do query.
 
 Contexto cirúrgico para IA (offline, saída limitada)
   context <termo...> [--limit N] [--tokens N] [--fields path,responsibility]
@@ -79,7 +83,8 @@ Contexto cirúrgico para IA (offline, saída limitada)
       Lista grande de objetos (quadros de animação do sprite, props e curvas do mapa) e lista
       grande de primitivos vêm resumidas em _summary {length, sample} em vez de cortadas em
       silêncio; --lists full devolve a lista inteira (pode ser grande) e --lists summary é o
-      padrão. Vale também no context e no code outline.
+      padrão. Vale também no context, no code outline, no project inspect e nas referências
+      da edição (edit, edit batch).
   edit <coleção> <id> --project <arquivo> --set campo=valor [--set outro=valor] [--dry-run|--apply]
   edit batch --project <arquivo> --ops <operacoes.json> [--dry-run|--apply]
   edit progression <caminho> --project <arquivo> [--progression <arquivo>] --set campo=valor [--dry-run|--apply]
@@ -94,6 +99,9 @@ Contexto cirúrgico para IA (offline, saída limitada)
       edit progression milestones.list.0 --set day=3. Lote de progressão: lista de
       {"path":"offers.maca","set":{"price":12}}; lote misto base+perfil é recusado.
       undo sem --progression desfaz a edição mais recente (base ou perfil).
+      As referências de cada operação (onde o id aparece no projeto) vêm resumidas quando são
+      muitas (mais de 10): o tamanho e 3 exemplos, em vez de dezenas de caminhos; --lists full
+      devolve a lista inteira, e --lists summary é o padrão.
   test <domínio|affected|all> [--files a,b]
       Testes seletivos por domínio ou arquivos alterados; all só quando pedido.
   benchmark [--project <arquivo>] [--repeat N] [--out <pasta|arquivo.json>]
@@ -1112,7 +1120,7 @@ async function editCommand(words:string[],p:Parsed){
       const data=p.values.get('progression')?k.undoEdit(resolve(process.cwd(),p.values.get('progression')!)):k.undoLastEdit(file);
       return {exit:0,data,text:`Edição desfeita em ${data.file}.`};
     }
-    const editOptions={apply:p.flags.has('apply')&&!p.flags.has('dry-run'),progressionFile:p.values.get('progression')?resolve(process.cwd(),p.values.get('progression')!):undefined,expectHash:p.values.get('expect-hash')};
+    const editOptions={apply:p.flags.has('apply')&&!p.flags.has('dry-run'),progressionFile:p.values.get('progression')?resolve(process.cwd(),p.values.get('progression')!):undefined,expectHash:p.values.get('expect-hash'),lists:listsOf(p)};
     if(words[0]==='progression'){
       if(words[1]==='batch'){
         const opsFile=p.values.get('ops');
@@ -1776,14 +1784,26 @@ async function projectCommand(words:string[],p:Parsed){
     throw new CliError('USAGE','Use: freedom project validate <arquivo> ou freedom project inspect <arquivo>');
   const abs=resolve(process.cwd(),file);
   if(sub==='validate'){
+    if(p.values.has('fields'))
+      throw new CliError('USAGE','--fields só vale no project inspect (ex.: freedom project inspect <arquivo> --fields id,title,scene).');
+    if(p.values.has('lists'))
+      throw new CliError('USAGE','--lists só vale no project inspect (o validate não traz lista grande).');
     const w=readProject(abs);
     const data={ok:true,action:'project.validate',project:{id:w.project.id,title:w.project.title,profile:w.modules.profile,
       scenes:1+(w.project.maps?.length??0),recipes:w.recipes.length,modules:w.modules}};
     return {exit:0,data,text:`Projeto válido: ${w.project.id} — ${w.project.title}`};
   }
+  const fields=p.values.has('fields')?must(parseQueryFields(p.values.get('fields'))):undefined;
+  const lists=listsOf(p);
   if(!existsSync(abs))throw new CliError('PROJECT_NOT_FOUND',`Projeto não encontrado: ${abs}`);
-  const report=inspectWorkspace(JSON.parse(readFileSync(abs,'utf8')));
-  return {exit:0,data:{ok:true,action:'project.inspect',report},text:humanProject(report as Record<string,unknown>)};
+  const report=inspectWorkspace(JSON.parse(readFileSync(abs,'utf8'))) as Record<string,unknown>;
+  if(!fields)return {exit:0,data:{ok:true,action:'project.inspect',report},text:humanProject(report)};
+  /* Com --fields o relatório vem só com os campos pedidos (o dos módulos é 89% do resumo
+     inteiro e quase nunca é o que se quer); campo que não existe volta em unknownFields. */
+  const k=await knowledge();
+  const {value,unknownFields}=k.projectFields(report,fields,lists);
+  const data={ok:true,action:'project.inspect',report:value,...(unknownFields.length?{unknownFields}:{})};
+  return {exit:0,data,text:compact(data)};
 }
 
 /** Roda um comando do CLI e devolve código de saída, dados (JSON) e texto humano.

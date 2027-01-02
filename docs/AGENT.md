@@ -348,6 +348,7 @@ node tools/freedom.ts code read Game --lines 2000-2040 --json
 node tools/freedom.ts code outline packages/core/game.ts --fields name,line --compact
 node tools/freedom.ts code outline packages/core/game.ts --parts symbols --fields name,line --compact
 node tools/freedom.ts query resident --project <arquivo> --lists full --compact
+node tools/freedom.ts project inspect <arquivo> --fields id,title,scene,recipes --compact
 node tools/freedom.ts code index --json        # --full força reparse
 node tools/freedom.ts query item machado --project Projects/<id>/<jogo>.freedom.json --json
 node tools/freedom.ts query recipe --project <arquivo> --requires madeira --json
@@ -424,6 +425,33 @@ fora dos dois modos é USAGE nomeado. Medido no jogo real: consulta de moradores
 bytes (−68%), consulta de 3 mapas 11.091 → 3.694 (−67%), consulta de item, receita e construção com
 0% (não têm lista grande).
 
+**Projeto já validado em cache (velocidade).** Abrir o projeto do jogo custa ~700 ms num processo
+novo, quase tudo validação (medido: ler 105 ms, parse 164 ms, `validateWorkspace` 490–700 ms,
+clone 115 ms, hash 85 ms). `loadProject` passou a guardar o projeto já validado em
+`<motor>/.local/project-cache` (o mesmo `.local` do índice, fora do Git; ~62 MB por projeto
+grande) e só usa quando o arquivo é o mesmo: tamanho e data de alteração batem (caminho rápido,
+sem ler 20 MB) ou, se o carimbo mudou, o hash do texto confere — conteúdo igual continua valendo,
+conteúdo diferente descarta e revalida do zero (é o que garante que editar, desfazer ou trocar o
+arquivo nunca devolva resposta velha; o perfil de progressão invalida do mesmo jeito). Projeto
+pequeno (menos de 1 MB, `LIMITS.projectCache`) não usa cache: validar custa menos que ler o cache.
+`FREEDOM_NO_CACHE=1` desliga o cache para medir antes/depois. Medido no jogo real, mesma máquina,
+`--repeat 5`, mediana, com e sem cache: consulta de item 321 → 139 ms (−57%), consulta de 200
+itens por campos 312 → 142 (−55%), moradores 318 → 135 (−58%), 3 mapas 394 → 120 (−70%), edição
+dry-run 520 → 426 (−18%), lote 542 → 538 (a edição ainda valida o estado novo inteiro antes de
+gravar, então o ganho ali é só o da leitura), progressão 378 → 308 (−19%).
+
+**Resumo do projeto por campos (`project inspect --fields`).** O resumo inteiro tem 6.724 bytes e
+5.992 deles são a lista de 20 módulos (descrição, nota, dependências). `--fields id,title,scene,
+recipes` projeta o relatório com o mesmo formato e as mesmas recusas do `query --fields` (caminho
+com ponto vale: `scene.width`) e o desconhecido em `unknownFields`: 677 bytes (−90%). `--fields`
+no `project validate` é USAGE nomeado.
+
+**Referências da edição resumidas.** Cada operação de `edit`/`edit batch` traz `references` (onde o
+id aparece no projeto: receitas, presentes, pedidos, regras). Com mais de 10 caminhos
+(`LIMITS.listsSummary.referencesFrom`) a lista vira `_summary {length, sample}` com 3 exemplos, e
+`--lists full` traz inteira: edição de um item 1.740 → 705 bytes (−59%) e lote de 4 itens 3.366 →
+1.623 (−52%).
+
 Coleções de `query/edit`: item, building, resident, recipe, milestone, animal, dialogue, map, offer
 (plural também). Habilidade (`skill`) não é coleção de projeto: o catálogo de habilidades mora em
 código (`packages/core/abilities.ts`), então `edit skill ...` recusa como coleção desconhecida
@@ -476,7 +504,9 @@ a quebra de linha final — o tamanho lido de verdade quando não se pede `--com
 `queryResidents` mede a consulta de moradores (o resumo das listas); as tarefas `codeReadSlice` (40
 linhas do meio do maior símbolo do repositório, pelo `--lines`), `codeOutlineFields` (mapa do
 arquivo com mais símbolos, por `--fields name,line`) e `codeOutlineParts` (o mesmo mapa só com os
-símbolos) medem os cortes das partes 3 e 4 — 16 tarefas no total.
+símbolos) medem os cortes das partes 3 e 4 — 16 tarefas no total. As tarefas de consulta e de
+edição abrem o projeto pelo `loadProject`, então o ms delas inclui o cache da parte 5 (a primeira
+rodada de uma máquina sem cache paga a gravação uma vez; `FREEDOM_NO_CACHE=1` mede sem ele).
 Só leitura e dry-run no projeto/perfil. Sem `--out`, nada grava;
 com `--out <pasta>` salva `benchmark-<data-hora>.json` nessa pasta (o `doctor` salva
 `doctor-<data-hora>.json` do mesmo jeito) e com `--out <arquivo.json>` salva nesse nome

@@ -72,6 +72,10 @@ Cada edição direta no PC do criador reinicia o jogo dele e ele não consegue c
    (lista de `{"kind":"item","id":"tenda","set":{"price":700}}`, tudo-ou-nada, um undo só) e, no perfil,
    `edit progression batch --project <arquivo> --ops operacoes.json --dry-run --json`
    (lista de `{"path":"offers.maca","set":{"price":12}}`); lote misto base+perfil é recusado.
+   Projeto grande já vem validado do cache local (mesmo conteúdo conferido por tamanho, data e
+   hash): consulta responde em ~0,15 s em vez de ~0,3 s, e `project inspect <arquivo> --fields
+   id,title,scene,recipes` traz só o que foi pedido (o resumo inteiro é quase todo a lista de
+   módulos). As referências da edição (onde o id aparece) vêm resumidas quando passam de 10.
    Nunca despeje o JSON inteiro, base64 ou matriz de mapa no contexto.
 4. Carregue só a skill do domínio em `.agents/skills/freedom-*/SKILL.md`. Runtime Phaser também lê
    `docs/PHASER.md`; eventos rodam `npm run catalogue`.

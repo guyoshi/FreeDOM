@@ -31,13 +31,13 @@ Para capacidade nova, buscar no catálogo interno e no índice Phaser; depois `n
 | 1 Agent/doctor | estabilizado | navegador sistema/PATH/Playwright, soluções no doctor, sessão morta limpa no status |
 | 2 Contexto | feito | índice incremental por hash em `.local/`, sinônimos PT/EN, limite e orçamento de tokens, projeção `--fields` (campo desconhecido em `unknownFields`) e resposta magra `--compact` |
 | 3 Código cirúrgico | feito | find/read/references/impact/outline com arquivo e linhas; referências sintáticas/textuais; leitura de um pedaço do símbolo (`code read --lines A-B`, faixa presa ao símbolo e avisada em `_slice`) e mapa do arquivo por campos (`code outline --fields`, mesmo formato e recusas do `query --fields`) e só com as partes pedidas (`--parts symbols,imports,exports,headings,tests,importers`) |
-| 4 Query | feito | coleções principais, filtros, progressão efetiva, origem, sanitize de base64/mapa; projeção `--fields` (campo desconhecido em `unknownFields`; a linha traz id e os campos pedidos e a origem só volta se pedida, `--fields origin,price`), `suggestions` de id próximo e `--limit` honesto até 200 com `_cut {shown,total,truncated}`; lista grande de objetos resumida em `_summary {length, sample}` (padrão; `--lists full` traz inteira) em vez de corte calado em 80 |
-| 5 Edit | feito com limite | dry-run padrão, validação, atômico, hash, undo da última; lote multi-entidade `edit batch --ops` tudo-ou-nada com um undo só (teto em limits.ts); perfil de progressão editável granular (`edit progression <caminho> --set campo=valor`, lote só de progressão tudo-ou-nada, dry-run padrão, hash do perfil, um undo; lote misto base+perfil recusado) |
+| 4 Query | feito | coleções principais, filtros, progressão efetiva, origem, sanitize de base64/mapa; projeção `--fields` (campo desconhecido em `unknownFields`; a linha traz id e os campos pedidos e a origem só volta se pedida, `--fields origin,price`), `suggestions` de id próximo e `--limit` honesto até 200 com `_cut {shown,total,truncated}`; lista grande de objetos resumida em `_summary {length, sample}` (padrão; `--lists full` traz inteira) em vez de corte calado em 80; `project inspect --fields` projeta o resumo do projeto (6.724 → 677 bytes, unknown em `unknownFields`) |
+| 5 Edit | feito com limite | dry-run padrão, validação, atômico, hash, undo da última; lote multi-entidade `edit batch --ops` tudo-ou-nada com um undo só (teto em limits.ts); referências da edição resumidas acima de 10 caminhos (`--lists full` traz inteiras); perfil de progressão editável granular (`edit progression <caminho> --set campo=valor`, lote só de progressão tudo-ou-nada, dry-run padrão, hash do perfil, um undo; lote misto base+perfil recusado) |
 | 6 Skills/contexto | feito | roteamento curto no AGENTS, `.clineignore`, `.clinerules` apontando à fonte única |
 | 7 Testes seletivos | feito | domínio/affected/all; seleção por nome, título e imports |
 | 8 Inspeção | feito | seções de estado somente leitura com limite e filtro por entidade (`agent inspect --entity <id>`, casa id/item/name, seção sem a entidade volta vazia com `_entity.found=false`); bloco repetido em outra parte da mesma resposta sai e é dito em `dedup` (métricas do perfil e `page.runLog`) |
 | 9 Diagnóstico | reaproveitado | diagnose/perf/visual/replay existentes; falha aponta log/diagnóstico local |
-| 10 Recursos | feito | cache incremental, saídas cortadas, sem servidor permanente novo |
+| 10 Recursos | feito | cache incremental de código e do projeto já validado (conferido por tamanho, data e hash; `FREEDOM_NO_CACHE=1` desliga), saídas cortadas, sem servidor permanente novo |
 | 11 MCP | não feito, opcional | só depois, reutilizando a CLI; não é requisito |
 | 12 Benchmark final | medido no PC do criador | doctor 9/9 e benchmark das 10 tarefas no jogo real (01/01/2027, abaixo); comparar tokens/fatura com modelo real segue sendo do criador |
 
@@ -91,6 +91,18 @@ repetição (métricas e resumo do log que vinham iguais em dois lugares) numa s
 compactos, 201.680 impressos na medição da árvore publicada, depois do rebase com o trabalho
 paralelo: `codeFind` e `codeRead` cresceram porque o `loadProject` mudou lá) também não se comparam
 com os das 14, pelo mesmo motivo: a lista mudou.
+
+Melhoria da parte 5 (mesma máquina, com e sem `FREEDOM_NO_CACHE`, 16 tarefas): a consulta passa a
+responder do projeto já validado em cache — item 321 → 139 ms (−57%), 200 itens por campos 312 →
+142 (−55%), moradores 318 → 135 (−58%), 3 mapas 394 → 120 (−70%); a edição cai menos porque ainda
+valida o estado novo inteiro antes de gravar (dry-run 520 → 426 ms, −18%; lote 542 → 538;
+progressão 378 → 308). Em tamanho: as referências da edição vêm resumidas acima de 10 caminhos
+(edição de um item 1.740 → 705 bytes, lote de 4 itens 3.366 → 1.623) e o resumo do projeto com
+`--fields id,title,scene,recipes` cai de 6.724 para 677 bytes (−90%); os totais das 16 tarefas
+ficaram em 112.952 compactos / 198.730 impressos (−3% sobre os 115.454 / 201.680 da parte 4, pelas
+referências resumidas). O cache ocupa ~62 MB por projeto grande em `.local/project-cache` (fora do
+Git) e a primeira leitura de uma máquina sem cache paga ~0,3 s para gravá-lo; `FREEDOM_NO_CACHE=1`
+desliga o cache para medir antes e depois.
 
 Não medido aqui: tempo/token de uma LLM real nas seis tarefas de referência, GPU do PC do criador,
 primeira meia hora jogada e memória do Chromium em partida longa. Meta de reduzir 50% continua meta,
