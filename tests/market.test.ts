@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {newGame,ILHA_PACK} from './fixtures/island-game.ts';
 import {Game} from '../packages/core/game.ts';
-import {marketChoices,pickMarket,marketMood,type Market} from '../packages/core/market.ts';
+import {marketChoices,pickMarket,marketMood,marketOffer,type Market} from '../packages/core/market.ts';
 import {stepMood} from '../packages/core/mood.ts';
 
 const PRODUCTS=[
@@ -198,4 +198,31 @@ test('prices wander with swing, season, rarity and inflation, never below zero',
   const rare=marketOffer(plain,{day:1,seed:'s',rarity:()=>'lendario'})[1].price;
   assert.equal(rare,200,'raridade encarece');
   assert.ok(year1>0);
+test('promoção do dia: mesmo dia mesmo corte, teto de produtos, preço do dia já com desconto',()=>{
+  const m:Market={promo:{chance:100,off:25,max:2},products:PRODUCTS};
+  const ctx={day:7,season:'verao',seed:'s',yearDays:84};
+  const a=marketOffer(m,ctx),b=marketOffer(m,ctx);
+  assert.deepEqual(a,b,'mesmo dia, mesma promoção');
+  const onSale=a.filter(o=>o.promo);
+  assert.equal(onSale.length,2,'no máximo 2 em promoção');
+  for(const o of onSale){
+    assert.equal(o.promo,25);
+    assert.ok(o.listPrice!==undefined,'a tela mostra o preço de antes');
+    assert.equal(o.price,Math.round(o.listPrice!*(100-25)/100));
+    assert.ok(o.price<o.listPrice!);
+  }
+  const none=marketOffer(m,{...ctx,day:8});
+  assert.ok(none.length===a.length);
+});
+
+test('mais vendidos: a compra do morador vira ranking da loja e vai para o save',()=>{
+  const {g}=make();g.stockMarket('mercado-1','pirulito',4);g.stockMarket('mercado-1','biscoito',2);
+  g.buyAtMarket('a','mercado-1');g.buyAtMarket('b','mercado-1');
+  const sold=g.marketView('mercado-1')!.bestSellers!;
+  assert.ok(sold.length>=1,'há um mais vendido');
+  assert.ok(sold[0].count>=1);
+  const again=new Game(g.project,g.rules,g.save());
+  assert.deepEqual(again.marketView('mercado-1')!.bestSellers,sold,'o ranking vai para o save');
+});
+
 });

@@ -54,6 +54,8 @@ export type AirState={
   rainRings?:boolean;
   water?:{foam?:Strip;ripples?:Strip;spot?:Strip};
   /** Where the fish are today, and which of them have rings on the water, how strong (0 to 1). */ spots?:readonly {x:number;y:number}[];rippling?:readonly {x:number;y:number}[];spotRipples?:number;
+  /** Stretches of water in their rare state (`rules.waters[].rare`): a tint over the water and a soft shimmer. */
+  rareWater?:readonly {x:number;y:number;w:number;h:number;tint?:string}[];
   /** Sheet of an animal named in the settings. */ sheet?:(ref:string)=>Strip|undefined;
   /** Things standing in the water (boats), in cells. */ stormComing?:boolean;afloat?:readonly {x:number;y:number;w:number;h:number}[];
   /** The Phaser screen: animals are listed here, to stand among the things, instead of painted. */ critters?:WorldItem[];
@@ -984,6 +986,20 @@ function drawWater(pen:Pen,s:AirState,defs:ReadonlyMap<string,Parameters<typeof 
   for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
     const sea=is(x,y,':agua'),lake=!sea&&(is(x,y,':lago')||is(x,y,':lagoa'));
     if((!sea&&!is(x,y,':rio')&&!lake)||taken.has(y*map.width+x)||map.overlays?.[y*map.width+x])continue;
+    // A water in its rare state (docs/FISHING: waters[].rare) is tinted and glitters, with no fish drawn.
+    const rare=s.rareWater?.find(r=>x>=r.x&&y>=r.y&&x<r.x+r.w&&y<r.y+r.h);
+    if(rare){
+      const tint=rare.tint??'#ffd15c';
+      pen.oval((x+.5)*t,(y+.5)*t,t*.8,t*.8,0,tint,s.dark?.26:.2);
+      for(let k=0;k<2;k++){
+        const beat=Math.floor(clock*2.4+hash(x,y,k+31)*9);
+        if((beat+k)%3!==0)continue;
+        const ph=hash(x,y,k+7);
+        const a=(s.dark?.85:.72)*(.55+.45*Math.sin(clock*3+ph*6));
+        if(a<=0)continue;
+        pen.glow((x+.22+ph*.56)*t,(y+.22+hash(x,y,k+13)*.56)*t,t*(.15+.07*Math.sin(clock*2+k)),'#fff4c9',a);
+      }
+    }
     let shore=false;
     if(sea&&foam)for(const [dx,dy,turn] of [[0,-1,0],[0,1,Math.PI],[-1,0,-Math.PI/2],[1,0,Math.PI/2]] as const){
       if(!is(x+dx,y+dy,':areia'))continue;

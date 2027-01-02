@@ -147,7 +147,7 @@ export type HudHost={
   /** Modo DEV panel host; shown only while Configurações has it on. */
   dev?:DevHost;
 };
-export type MarketView={name:string;currency?:string;coins:number;open:boolean;products:{item:string;price:number;cost?:number;use:string;capacity:number;stock:number;have:number}[]};
+export type MarketView={name:string;currency?:string;coins:number;open:boolean;bestSellers?:{item:string;count:number}[];products:{item:string;price:number;cost?:number;use:string;capacity:number;stock:number;have:number;promo?:number;listPrice?:number}[]};
 export type RecycleView={items:{item:string;gives:{item:string;count:number}[];money?:{currency:string;amount:number};have:number;waiting:number}[];now?:string;progress:number;full:boolean};
 type BagSide='bag'|'inventory';
 /** A choice for the marked spot. With a tool picture or a glyph it becomes a round button; the
@@ -1005,12 +1005,16 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const n=it?units('market:'+it.item,Math.max(1,room)):0;
     const coin=coinOf(host.economy.currencies.find(c=>c.id===v.currency)??host.economy.currencies[0]);
     const bought=it?Math.max(0,n-it.have):0,spent=bought*(it?.cost??0);
+    const promos=v.products.filter(i=>i.promo);
+    const sold=v.bestSellers??[];
     return windowBox(v.name+(v.open?'':' · fechado'),
       div('gh-split',
-        div('gh-left',el('div',{className:'gh-grid',style:'gap:10px'},...v.products.map(i=>cell('inventory',i.item,i.stock,()=>{picked=i.item;render();},i.item===picked?' picked':'')),
+        div('gh-left',...((promos.length||sold.length)?[span('gh-need','🔥 Em promoção hoje: '+(promos.length?promos.map(i=>item(i.item).name+' -'+i.promo+'%').join(', '):'nada por enquanto')),
+          ...(sold.length?[span('gh-need','⭐ Mais vendidos: '+sold.map(b=>item(b.item).name+' ×'+b.count).join(', '))]:[])]:[]),
+          el('div',{className:'gh-grid',style:'gap:10px'},...v.products.map(i=>cell('inventory',i.item,i.stock,()=>{picked=i.item;render();},i.item===picked?' picked':(i.promo?' promo':''))),
           ...Array.from({length:Math.max(0,12-v.products.length)},()=>span('gh-cell empty')))),
         div('gh-detail',...(it?[itemArt(it.item,true),span('gh-name',item(it.item).name),
-          div('gh-recipe-detail',span('gh-need',coin,'× '+it.price),span('gh-need',tf('hud.na_prateleira',{n:it.stock})),
+          div('gh-recipe-detail',span('gh-need',coin,'× '+it.price),...(it.promo?[span('gh-need','🔥 -'+it.promo+'% (antes '+it.listPrice+')')]:[]),span('gh-need',tf('hud.na_prateleira',{n:it.stock})),
             ...((it as {available?:boolean}).available===false?[span('gh-need',tx('hud.fora_de_epoca_hoje'))]:[])),
           ...(room>0?[stepper('market:'+it.item,room),
             button('gh-pill yellow',tx('hud.abastecer'),()=>guard(()=>{host.market!.stock(person,it.item,n);qtyKey='';}),

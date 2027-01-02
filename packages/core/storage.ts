@@ -3,7 +3,7 @@
 import {buildingSchema} from './construction.ts';
 import * as z from 'zod';
 import {placementSchema} from './placements.ts';
-import {marketStockSchema} from './market.ts';
+import {marketSalesSchema,marketStockSchema} from './market.ts';
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/),amount=z.number().int().min(0).max(999999);
 const counts=z.record(id,amount);
 export const containerSchema=z.strictObject({slots:z.number().int().min(1).max(999),start:counts.optional()});
@@ -119,6 +119,8 @@ export const storeSchema=z.strictObject({money:counts,inventory:counts,warehouse
   /** Kinds already caught once, so their first-time reward is not paid again. */ caught:z.array(id).optional(),
   /** What is on each market's shelf, by building site (docs/MARKET.md). */
   market:marketStockSchema.optional(),
+  /** How many of each product were sold, by market site: the shop's best sellers. */
+  marketSales:marketSalesSchema.optional(),
   upgrades:counts.optional(),/** Week each once-a-week offer was last bought. */ weekly:counts.optional(),/** The day the rain bell brings rain. */ rainDay:z.number().int().optional()});
 export type Store=z.infer<typeof storeSchema>;
 /** A new game starts with no money at all (0 moedas, 0 conchas): the

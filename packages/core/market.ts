@@ -40,6 +40,9 @@ export const marketSchema=z.strictObject({
   /** How far a day's price may wander from the base, in percent. Default 0:
    * prices only move when the game asks them to. */
   swing:z.number().min(0).max(90).optional(),
+  /** A sale of the day: each offered product has `chance`% of being `off`% cheaper, at most `max` of them.
+   * Same day, same sale — the screen, the resident's choice and a reload all see it alike. */
+  promo:z.strictObject({chance:z.number().min(0).max(100),off:int.min(1).max(90),max:int.min(1).max(30).optional()}).optional(),
   products:z.array(marketProductSchema).min(1).max(60)
 });
 export type Market=z.infer<typeof marketSchema>;
@@ -78,9 +81,11 @@ export function pickMarket(choices:readonly MarketChoice[],roll:number):MarketPr
  * having been today is better. Never negative, whatever the purse holds. */
 export const marketMood=(stocked:boolean,visitedToday:boolean)=>visitedToday?50:stocked?25:0;
 
+/** How many of each product were sold, by market site: the shop's best sellers. */
+export const marketSalesSchema=z.record(z.string().min(1).max(100),z.record(id,int.min(0).max(999999)));
 /** One product as offered today: today's price and wholesale cost, and
- * whether it is in today's assortment at all. */
-export type MarketOffer={product:MarketProduct;price:number;cost?:number;available:boolean};
+ * whether it is in today's assortment at all. On sale, `listPrice` is the price before the cut and `promo` its percent. */
+export type MarketOffer={product:MarketProduct;price:number;cost?:number;available:boolean;promo?:number;listPrice?:number};
 /** Rarer goods wander more and sit a little dearer; common goods stay put. */
 const RARITY_FACTOR:Record<string,number>={comum:1,medio:1.15,raro:1.4,lendario:2};
 const roll01=(seed:string)=>{let h=2166136261;for(let i=0;i<seed.length;i++)h=Math.imul(h^seed.charCodeAt(i),16777619);
@@ -96,7 +101,7 @@ export function marketOffer(m:Market,ctx:{day:number;season?:string;seed?:string
   const day=Math.max(1,Math.floor(ctx.day)),period=Math.floor((day-1)/(m.rotationDays??1)),
     seed=ctx.seed??'market',swing=(m.swing??0)/100,
     years=(day-1)/Math.max(1,ctx.yearDays??84),drift=Math.pow(1+(m.inflation??0)/100,years);
-  const offers=m.products.map(product=>{
+  const offers:(MarketOffer&{rotating:boolean;rank:number})[]=m.products.map(product=>{
     const inSeason=!product.seasons||!ctx.season||product.seasons.includes(ctx.season),
       chance=product.chance??100,
       rotating=chance<100,
@@ -113,6 +118,16 @@ export function marketOffer(m:Market,ctx:{day:number;season?:string;seed?:string
   if(m.slots!==undefined){
     const rotating=offers.filter(o=>o.available&&o.rotating).sort((a,b)=>a.rank-b.rank);
     for(const o of rotating.slice(m.slots))o.available=false;
+  }
+  // Today's sale: some of what is offered comes cheaper, at most `max` of them. Same day, same sale.
+  if(m.promo){
+    const sale=m.promo,picked=offers.filter(o=>o.available&&roll01(`${seed}:sale:${day}:${o.product.item}`)*100<sale.chance)
+      .sort((a,b)=>roll01(`${seed}:sale:${day}:${a.product.item}`)-roll01(`${seed}:sale:${day}:${b.product.item}`));
+    for(const o of picked.slice(0,sale.max??99)){
+      o.listPrice=o.price;o.promo=sale.off;
+      o.price=Math.max(0,Math.round(o.price*(100-sale.off)/100));
+      if(o.cost!==undefined)o.cost=Math.max(0,Math.round(o.cost*(100-sale.off)/100));
+    }
   }
   return offers.map(({rotating:_,rank:__, ...o})=>o);
 }

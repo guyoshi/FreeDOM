@@ -1173,10 +1173,14 @@ export class Game{
     const found=this.marketOf(site),store=this.store;if(!found||!store)return undefined;
     const shelf=store.market?.[site]??{},currency=this.marketCurrency(found.market);
     const offers=new Map(this.marketOffers(site,found.market).map(o=>[o.product.item,o]));
+    const sold=store.marketSales?.[site]??{};
+    const bestSellers=Object.entries(sold).filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]).slice(0,5)
+      .map(([item,count])=>({item,count}));
     return {name:found.def.name,currency,coins:currency?store.money[currency]??0:0,open:marketOpen(found.market,this.hour),
+      bestSellers,
       products:found.market.products.map(pr=>{const o=offers.get(pr.item);
         return {item:pr.item,price:o?.price??pr.price,basePrice:pr.price,cost:o?.cost,available:o?.available??true,use:pr.use,
-        capacity:pr.capacity??99,stock:shelf[pr.item]??0,
+        promo:o?.promo,listPrice:o?.listPrice,capacity:pr.capacity??99,stock:shelf[pr.item]??0,
         have:(store.inventory[pr.item]??0)+(store.warehouse[pr.item]??0)};})};
   }
   /** Stocks the shelf: from the inventory and warehouse first, then bought
@@ -1259,6 +1263,7 @@ export class Game{
     this.purses[id]=purse-pr.price;
     if(currency)store.money[currency]=(store.money[currency]??0)+pr.price;
     if(shelf[pr.item]===1)delete shelf[pr.item];else shelf[pr.item]--;
+    const sales=(store.marketSales??={})[site]??={};sales[pr.item]=(sales[pr.item]??0)+1;
     const def=this.project.economy?.items.find(i=>i.id===pr.item);
     if((pr.use==='eat'||pr.use==='drink')&&def?.eat&&!this.sim.eating(id)){
       this.sim.changeItem(id,pr.item,1);this.sim.eat(id,pr.item,def.eat);
