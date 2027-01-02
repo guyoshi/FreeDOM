@@ -31,7 +31,9 @@ npm run freedom -- scene plan --project Projects/island-demo/island-demo.freedom
 npm run freedom -- scene run --project Projects/island-demo/island-demo.freedom.json \
   --scene Projects/island-demo/tests/scenes/iluminacao-casa.scene.json --steps 120
 
-# 4. Outra hora na mesma cena (no modo de teste o relógio não anda sozinho):
+# 4. Outra hora na mesma cena: as paradas do descritor já chegam a horas diferentes na mesma
+#    abertura (pelos turnos e, se faltar, pela porta do relógio do painel DEV). Com --hour, a cena
+#    abre uma vez por hora pedida, já naquela hora:
 npm run freedom -- scene run --project <jogo.freedom.json> --scene <cena.json> --hour 17.5,22
 
 # 4b. Sem tela: a mesma lógica do jogo no núcleo, sem abrir navegador e sem foto — responde as
@@ -102,7 +104,7 @@ não inventa item. Erro de pedido sai pelo nome do problema, com exemplos do que
 | `env.hour` | Hora em que a cena começa (`routine.startHour` do recorte). |
 | `env.climate` | Clima e estação forçados: `sky` (`clear`/`cloudy`/`rain`/`storm`), `season` (id do calendário do projeto), `heat`, `moon`, `tide`. O jogo aplica pelos mesmos ajustes do painel DEV. |
 | `sim` | Semente e quantos turnos dar. |
-| `stops` | Onde parar e fotografar. Cada hora pedida abre a cena já naquela hora. `select: "<pessoa>"` põe a câmera e a seleção nela antes da foto (só com tela). `open: "<casa>"` abre aquela casa da cena e fotografa **por dentro** (o cômodo com os móveis), pelo mesmo caminho de clicar na casa e "Entrar"; fecha com "Sair" antes da próxima parada. Casa fora da cena é recusada no plano; sem tela a cena só avisa que abrir a casa pede tela. |
+| `stops` | Onde parar e fotografar, **na mesma abertura** (sem reabrir a cena por hora). A hora de cada parada é alcançada pelos turnos do jogo e, quando os turnos não bastam, pela **porta do relógio**: o painel DEV adianta a hora (`freedom agent dev hour`), com 10 turnos para o mundo reagir e a nota dizendo que o mundo não viveu as horas do meio. `steps` dá turnos só daquela parada antes da foto. `select: "<pessoa>"` põe a câmera e a seleção nela antes da foto (só com tela). `open: "<casa>"` abre aquela casa da cena e fotografa **por dentro** (o cômodo com os móveis), pelo mesmo caminho de clicar na casa e "Entrar"; fecha com "Sair" antes da próxima parada. Casa fora da cena é recusada no plano; sem tela a cena só avisa que abrir a casa pede tela. |
 | `checks` | O que a cena precisa provar: passou/falhou depois de rodar (lista fechada abaixo). |
 | `save` | A partida de teste: casa mobiliada (obra pronta, dono e móveis dentro) e itens na mochila. Entra nas duas cenas. |
 | `second` | Um **segundo mapa** do mesmo recorte (`id` + o mesmo formato do primeiro: `map`, `buildings`, `props`, `objects`, `people`, `blocked`, `light`, `occ`), ligado ao primeiro por uma passagem livre nos dois sentidos. É o mapa que continua andando enquanto o jogador está no primeiro. |
@@ -256,11 +258,12 @@ abrigo inicial, águas nomeadas, a agenda dos moradores globais e os **mapas do 
   não passa por eventos/áudio do runtime; é a regra e o caminho do núcleo, não o visual. Quando a
   cena não pede `env.climate`, o clima sorteia fora da semente (`packages/core/rng.ts`), então ali
   ele é medido, não garantido; com `env.climate` o céu e a estação são os pedidos.
-- **Hora dentro da mesma abertura:** no modo de teste o relógio anda muito devagar com `agent
-  step` (medido no projeto da ilha: cerca de 0,2 h de jogo em 40 turnos), então o alvo de hora de uma
-  parada quase nunca é alcançado no orçamento de turnos — o relatório avisa
-  (`a hora não andou ao passo que a cena rodou`) e a hora certa se consegue com `--hour`. Sem tela
-  o relógio anda mais (medido: 0,8 h em 160 turnos), então conferência de `hour` faz sentido ali.
+- **Hora dentro da mesma abertura:** resolvido em 02/01/2027 pela **porta do relógio** — a hora de
+  uma parada que os turnos não alcançam é adiantada pelo painel DEV (`agent dev hour`), com 10
+  turnos para o mundo reagir, e o relatório diz (`hora adiantada pelo painel DEV`). O mundo **não
+  vive** as horas do meio: quem dorme, acorda ou muda de rotina por causa do relógio pode não ter
+  mudado. Quando a cena precisa da simulação hora a hora, use `--hour 17.5,22` (uma abertura por
+  hora, já naquela hora). Sem tela, a mesma porta (`devSetHour`) vale nas paradas do descritor.
 - **Multi-mapa (P138)**: a cena de dois mapas existe (`second`, ver acima) e prova o mapa que anda
   sozinho, turno a turno, com o tempo acertado na volta (ver `docs/MULTIMAP.md`, fases 1 a 5). O que
   ainda não existe no motor, e por isso não tem cena: viagem com **tempo** ("transitando"), veículo

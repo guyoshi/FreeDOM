@@ -490,9 +490,12 @@ export function createMapStage(parent:HTMLElement,layers:readonly StageLayer[],o
       highlighted=next;highlights=rules;for(const [id,t] of things)light(id,t.image);
     },
     vignette(amount){
+      /* A vinheta da noite é um escurecer de canto, não um foco: com raio .9 e força .35 ela virava
+         uma poça de luz parada no meio da tela (Gui, 02/01/2027: não acompanhava o lampião da Mira).
+         Raio maior e um terço da força: os cantos escurecem de leve e o mapa fica parelho. */
       if(!scene||game.renderer.type!==Phaser.WEBGL)return;
-      vignette??=scene.cameras.main.filters.external.addVignette(.5,.5,.9,0,0x060c2c);
-      vignette.strength=.35*amount;vignette.active=amount>0;
+      vignette??=scene.cameras.main.filters.external.addVignette(.5,.5,1.05,0,0x060c2c);
+      vignette.strength=.12*amount;vignette.active=amount>0;
     },
     grade(look,normalTest){
       if(!scene||game.renderer.type!==Phaser.WEBGL)return;

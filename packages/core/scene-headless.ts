@@ -57,6 +57,21 @@ export function runTestSceneHeadless(workspace:{project:Project;rules?:Rules},sp
     }catch(e){notes.push(`não deu para ir ao segundo mapa "${other}": ${e instanceof Error?e.message:String(e)}`);}
   }
   for(let i=0;i<steps;i++)game.tick();
+  /* P140 — porta do relógio: uma parada pode pedir outra hora (`stops[].hour`) e turnos próprios
+     (`stops[].steps`). Os turnos do descritor já correram; aqui a hora que ainda não chegou é
+     adiantada pelo painel DEV (`devSetHour`, o mesmo `freedom agent dev hour` da cena com tela) e
+     alguns turnos deixam o mundo reagir. Dito nas notas: o mundo não viveu as horas do meio. */
+  for(const stop of spec.stops??[]){
+    if(stop.hour!==undefined){
+      const gap=Math.abs((((stop.hour-game.hour)%24)+36)%24-12);
+      if(gap>0.05){
+        game.devSetHour(stop.hour);
+        for(let i=0;i<5;i++)game.tick();
+        notes.push(`a parada \"${stop.name}\" chegou na hora ${stop.hour} pelo painel DEV (porta do relógio): o mundo não viveu as horas do meio`);
+      }
+    }
+    for(let i=0;i<(stop.steps??0);i++)game.tick();
+  }
   const state=game.inspectState();
   const people=game.characters().map(c=>({id:c.id,x:+(c.x??0).toFixed(2),y:+(c.y??0).toFixed(2),doing:game.activityOf(c.id)??null,
     bag:{...(state.residents.find(r=>r.id===c.id)?.inventory??{})}}));

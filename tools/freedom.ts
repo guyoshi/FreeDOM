@@ -1499,18 +1499,19 @@ async function sceneCommand(words:string[],p:Parsed){
       +`\nAbra com: freedom agent start --project ${built.rel} --deterministic --seed 1\nApague com: freedom scene discard ${built.report.id}`};
 }
 
-/** Roda a cena. Uma hora por abertura: no modo de teste o relógio não anda sozinho, então cada
- *  hora pedida (a do `env.hour` e a de cada parada do descritor, ou `--hour 17.5,22`) abre a
- *  cena já naquela hora, com sua própria foto. Nada é aberto duas vezes por acaso. */
+/** Roda a cena. As paradas do descritor rodam numa abertura só: a hora de cada parada é alcançada
+ *  pelos turnos do jogo e, quando os turnos não bastam (relógio parado no modo de teste, ou o
+ *  orçamento de turnos acabou), pela porta do relógio do painel DEV (`freedom agent dev hour`),
+ *  com a nota dizendo isso. `--hour 17.5,22` continua abrindo a cena uma vez por hora pedida,
+ *  já naquela hora, para quem quiser comparar horas desde o começo. */
 async function sceneRun(workspace:SceneWorkspaceFull,raw:Record<string,unknown>,abs:string,before:string,p:Parsed){
   const st=await import('./agent/scene-test.ts');
   type Stop={name:string;hour?:number;shot?:boolean;select?:string;open?:string};
   const stops=(raw.stops??[]) as Stop[];
-  const declared=(raw.env as {hour?:number}|undefined)?.hour;
   const hoursArg=p.values.get('hour');
-  const hours=hoursArg
-    ?hoursArg.split(',').map(x=>must(numInRange(x.trim(),'--hour',0,24)))
-    :[...new Set([...(declared!==undefined?[declared]:[]),...stops.filter(s=>s.hour!==undefined).map(s=>s.hour!)])];
+  /* Sem --hour: uma abertura só, com as paradas do descritor (a porta do relógio leva às horas). */
+  if(!hoursArg)return sceneRunOnce(st.writeScene(ROOT,workspace,raw),raw,abs,before,p);
+  const hours=hoursArg.split(',').map(x=>must(numInRange(x.trim(),'--hour',0,24)));
   const at=(hour:number|undefined)=>hour===undefined?raw:{...raw,env:{...(raw.env as object|undefined),hour}};
   if(hours.length<=1){
     const patched=at(hours[0]);
@@ -1581,7 +1582,9 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
   if(started.exit!==0||!sessionId)
     return {exit:started.exit||EXIT.START_FAILED,data:{ok:false,action:'scene.run',sceneId:built.report.id,stage:'agent.start',detail:started.data},
       text:`A cena montou, mas a sessão não abriu:\n${started.text}`};
-  const stops:{name:string;hour:number|null;reachedHour:number|null;shot:string|null;select:string|null;open?:string;opened?:boolean}[]=[];
+  const stops:{name:string;hour:number|null;reachedHour:number|null;shot:string|null;select:string|null;open?:string;opened?:boolean;hourJumped?:boolean}[]=[];
+  /* As paradas que chegaram na hora pela porta do relógio (painel DEV), para o relatório dizer. */
+  const jumpedStops:string[]=[];
   let inspect:unknown=null,stepsUsed=0,now:number|null=null,perTick:number|null=null;
   const hourOf=async():Promise<number|null>=>{
     for(let tries=0;tries<4;tries++){
@@ -1630,6 +1633,21 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
       if(c.exit!==0)break;
       dismissedPopup=true;
     }
+    /* O cartão de descoberta (`.gh-discovery`) cobre o mapa — sai no meio da foto se não fechar. Fecha
+       pelo botão dele ("Continuar"), como um jogador faria, até não sobrar nenhum. */
+    const dismissDiscoveries=async():Promise<boolean>=>{
+      let closed=false;
+      for(let tries=0;tries<8;tries++){
+        const r=await step(['agent','inspect','--section','ui','--limit','2','--id',sessionId]);
+        const secs=(r.data as {inspection?:{sections?:{id:string;data?:{discovery?:string|null}}[]}}|undefined)?.inspection?.sections??[];
+        if(!secs.find(s=>s.id==='ui')?.data?.discovery)break;
+        const c=await step(['agent','click','--text','Continuar','--id',sessionId]);
+        if(c.exit!==0)break;
+        closed=true;
+        await sleep(700);
+      }
+      return closed;
+    };
     /* A partida de teste (casa mobiliada, dona, mochila) não mora no projeto: entra pelo mesmo
        caminho de "importar partida" do painel DEV, antes de andar, fotografar e conferir. */
     if(built.save){
@@ -1666,12 +1684,28 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
       let reached=now,guard=0;
       while(stop.hour!==undefined&&reached!==null&&guard++<80){
         const gap=reached<stop.hour?stop.hour-reached:24-(reached-stop.hour);
-        if(gap<=0.05)break;
+        if(gap<=0.07)break;
         if(budget&&stepsUsed>=budget)break;
         const ticks=perTick?Math.max(1,Math.min(400,Math.ceil(gap/perTick))):10;
         await advance(budget?Math.min(ticks,Math.max(0,budget-stepsUsed)):ticks);
         reached=await hourOf();
       }
+      /* A porta do relógio (P140): quando os turnos não alcançam a hora da parada — o relógio do
+         modo de teste está parado, ou o orçamento de turnos acabou — o painel DEV adianta a hora,
+         pelo mesmo caminho de `freedom agent dev hour`, e alguns turnos deixam o mundo reagir
+         (quem dorme, quem acende o lampião). Dito no relatório: o mundo não viveu as horas do meio. */
+      const settle=10;
+      let jumped=false;
+      if(stop.hour!==undefined&&reached!==null&&((reached<stop.hour?stop.hour-reached:24-(reached-stop.hour))>0.07)){
+        const jump=await step(['agent','dev','hour','--arg',String(stop.hour),'--id',sessionId]);
+        if(jump.exit===0){
+          jumped=true;
+          if(settle>0)await advance(settle);
+          reached=await hourOf();
+        }else preNotes.push(`a hora da parada \"${stop.name}\" não foi adiantada: ${(jump.text||'').split('\\n')[0]||'motivo não dito'}`);
+      }
+      /* Turnos próprios da parada (stops[].steps): o mundo anda mais um pouco antes da foto. */
+      if(stop.steps)await advance(stop.steps);
       /* A foto de uma parada pode pedir a câmera e a seleção numa pessoa (só com tela). */
       let selected:boolean|null=null;
       if(stop.select){
@@ -1697,6 +1731,7 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
       }
       let shot:string|null=null;
       if(stop.shot){
+        if(await dismissDiscoveries())dismissedPopup=true;
         mkdirSync(shotsDir,{recursive:true});
         const file=join(shotsDir,stop.name.replace(/[^A-Za-z0-9._-]+/g,'-')+'.png');
         const r=await step(['agent','screenshot','--out',file,'--id',sessionId]);
@@ -1705,10 +1740,13 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
       /* Fecha a casa aberta para a foto (o botão "Sair" do cômodo), antes da próxima parada. */
       if(opened)await step(['agent','click','--text','Sair','--id',sessionId]);
       stops.push({name:stop.name,hour:stop.hour??null,reachedHour:reached,shot,select:stop.select??null,
-        ...(stop.open?{open:stop.open,opened:opened===true}:{})});
+        ...(stop.open?{open:stop.open,opened:opened===true}:{}),...(jumped?{hourJumped:true}:{})});
+      if(jumped)jumpedStops.push(`${stop.name} (${String(stop.hour)})`);
       now=reached;
     }
     if(budget>stepsUsed&&!(spec.stops??[]).some(s=>s.hour!==undefined))await advance(budget-stepsUsed);
+    /* A inspeção final também não pode sair com o cartão de descoberta por cima: a conferência `in-game` lê a tela. */
+    if(await dismissDiscoveries())dismissedPopup=true;
     const final=await step(['agent','inspect','--section','world,climate,view,ui,inventory,maps,residents','--limit','24','--id',sessionId]);
     inspect=(final.data as {inspection?:unknown}|undefined)?.inspection??null;
   }finally{
@@ -1716,10 +1754,12 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
   }
   const discarded=keep?false:st.discardScene(ROOT,built.report.id).removed;
   const after=st.shotHash(readFileSync(abs,'utf8'));
-  const stalled=stops.some(s=>s.hour!==null&&s.reachedHour!==null&&Math.abs((s.reachedHour-s.hour+24)%24)>0.05);
+  /* Um centésimo de folga: a hora lida é arredondada a duas casas (23,05 contra 23 não é atraso). */
+  const stalled=stops.some(s=>s.hour!==null&&s.reachedHour!==null&&Math.abs((s.reachedHour-s.hour+24)%24)>0.07);
   const notes:string[]=[
     ...preNotes,
-    ...(stalled?['a hora não andou ao passo que a cena rodou: no modo de teste o relógio não anda sozinho — para outra hora, rode com --hour <hora> (a cena é montada já naquela hora)']:[]),
+    ...(jumpedStops.length?[`a hora de ${jumpedStops.join(', ')} foi adiantada pelo painel DEV (porta do relógio): o mundo não viveu as horas do meio`]:[]),
+    ...(stalled?['a hora não andou ao passo que a cena rodou e não deu para adiantar pelo painel DEV: para outra hora, rode com --hour <hora> (a cena é montada já naquela hora)']:[]),
     ...(climateError?[`o clima pedido não entrou: ${climateError}`]:[])
   ];
   /* As conferências leem o que a inspeção viu no fim (pessoas, hora, clima, tela) — sem inventar. */
@@ -1763,7 +1803,7 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
     +(cl?`\nClima: ${sky??'?'}${season?` · estação ${season}`:''}`:'')
     +(mapList.length>1?`\nMapas: ${mapList.map(m=>`${m.id}${m.active?' (na tela)':''} — turno ${m.tick??'?'} · ${m.people} pessoa(s)${m.behind?` · devendo ${m.behind} turno(s)`:''}`).join(' · ')}`:'')
     +bagLines({inventory:inv}).map(l=>'\n'+l).join('')
-    +stops.map(s=>`\n  ${s.name}: hora ${s.reachedHour===null?'?':s.reachedHour.toFixed(2)}${s.hour!==null?` (alvo ${s.hour})`:''}${s.select?` · câmera em ${s.select}`:''}${s.open?` · casa ${s.open} ${s.opened?'aberta por dentro':'NÃO abriu'}`:''}${s.shot?` · foto ${s.shot}`:''}`).join('')
+    +stops.map(s=>`\n  ${s.name}: hora ${s.reachedHour===null?'?':s.reachedHour.toFixed(2)}${s.hour!==null?` (alvo ${s.hour})`:''}${s.hourJumped?' · hora adiantada pelo painel DEV':''}${s.select?` · câmera em ${s.select}`:''}${s.open?` · casa ${s.open} ${s.opened?'aberta por dentro':'NÃO abriu'}`:''}${s.shot?` · foto ${s.shot}`:''}`).join('')
     +(checks.length?`\n  conferências:\n${checksText(checks).join('\n')}`:'')
     +notes.map(n=>'\n  nota: '+n).join('')
     +(keep?`\nCena guardada em ${built.dir} (apague com: freedom scene discard ${built.report.id})`:'\nCena descartada.')};

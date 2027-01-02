@@ -197,3 +197,17 @@ test('a partida de teste entra na cena sem tela: casa com dona, móveis e mochil
   const sem=evaluateChecks([{id:'tem-madeira',type:'item-in-bag',item:'madeira',min:5}],headlessFacts(semPartida,spec));
   assert.equal(sem[0].ok,false,'sem a partida a madeira não está lá');
 });
+
+/** P140 — porta do relógio: a hora de uma parada que os turnos não alcançam é adiantada pelo painel
+ *  DEV (o mesmo `freedom agent dev hour` da cena com tela), com turnos para o mundo reagir, e a nota
+ *  diz isso; os turnos próprios da parada (`stops[].steps`) andam depois. */
+test('P140: parada com hora adianta pelo painel DEV e diz que o mundo não viveu as horas do meio',()=>{
+  const w=workspace();
+  const raw={...scene(w),env:{hour:10},sim:{seed:7,steps:10},
+    stops:[{name:'meio-dia',hour:12,shot:true},{name:'noite',hour:20,shot:true,steps:4}]};
+  const spec=parseTestScene(raw),built=buildTestScene(w,raw);
+  const run=runTestSceneHeadless(built.workspace as never,spec,{seed:7,steps:10});
+  assert.ok(run.hour>=19.9,`a hora da última parada foi alcançada (${run.hour})`);
+  assert.ok(run.notes.some(n=>n.includes('porta do relógio')),'as notas dizem que a hora foi adiantada pelo painel DEV');
+  assert.ok(run.notes.some(n=>n.includes('meio-dia')),'a nota nomeia a parada que precisou do relógio');
+});

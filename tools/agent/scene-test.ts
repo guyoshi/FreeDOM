@@ -58,6 +58,6 @@ export function listScenes(root:string){
 
 export type SceneRunReport={
   sceneId:string;project:string;seed:number;report:SceneBuildReport;
-  steps:number|null;stops:{name:string;hour:number|null;reachedHour:number|null;shot:string|null}[];
+  steps:number|null;stops:{name:string;hour:number|null;reachedHour:number|null;shot:string|null;/** Chegou na hora pelo painel DEV (porta do relógio), sem os turnos. */hourJumped?:boolean}[];
   inspect:unknown;discarded:boolean;projectUntouched:boolean;
 };

@@ -2873,7 +2873,10 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
         text:(document.body.innerText||'').replace(/\s+/g,' ').trim().slice(0,300),
         message:text(document.querySelector('#message')),
         /* O aviso do topo que está na tela agora (título e detalhe), para o agente poder lê-lo. */
-        notice:((document.querySelector('.gh-notice-top') as HTMLElement|null)?.innerText??'').replace(/\s+/g,' ').trim().slice(0,160)||null};
+        notice:((document.querySelector('.gh-notice-top') as HTMLElement|null)?.innerText??'').replace(/\s+/g,' ').trim().slice(0,160)||null,
+        /* Cartão de descoberta que cobre o mapa agora (título e "Continuar"): a cena de teste fecha
+           antes da foto, senão sai o cartão no lugar do mapa. */
+        discovery:((document.querySelector('.gh-discovery') as HTMLElement|null)?.innerText??'').replace(/\s+/g,' ').trim().slice(0,120)||null};
     },'Tela: título, botões, diálogos e recados')
     .register('runLog',()=>{
       const log=game?.runLog().toJSON() as {summary?:unknown;entries?:unknown[]}|null;
