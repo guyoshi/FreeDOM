@@ -17,24 +17,51 @@ interface **montada por dados**. O projeto de exemplo é a ilha (`Projects/islan
 `ler o contexto` → `consultar` → `editar` → `conferir no papel (teste/tipos)` → `ver no olho` (foto)
 → `relatar ao criador em palavras do jogo, não de código`.
 
-## Comandos que importam (na raiz do motor)
-- `npx tsc --noEmit` — os tipos; tem de sair limpo.
-- `npm test` — a suíte inteira; `node --test tests/<arquivo>.test.ts` — um arquivo.
-- `npm run capabilities` — o catálogo do que o motor já sabe fazer, com o estado de cada capacidade.
-- `npm run lang -- keys/missing` — textos do motor e do projeto, chaves que faltam traduzir.
-- `npm run ui -- ...` — a janela por dados por linha de comando: `show`, `check`, ensaio dos
-  comandos, diff curto, `--apply`, `--restore` (exit 0 ok / 1 diferente / 2 erro / 3 uso).
-- `npm run ui-fit` — o que não cabe na tela, medido antes de rodar.
+## Primeiro dia: quatro passos (na raiz do motor)
+1. **Ver o mundo** sem mudar nada: `npm run inspect -- --days 2 --template farm`
+2. **Consultar o que o motor já sabe**: `npm run capabilities -- find "exportar jogo"`
+3. **Testar**: `npm test` (a suíte inteira) ou `node --test tests/rng.test.ts` (um arquivo, depressa)
+4. **Gerar o build**: `npm run build` (motor e página do jogador; o CI também roda)
+
+Os tipos (`npx tsc --noEmit`) têm de sair limpos antes de dar algo por pronto.
+
+## Fabricar um jogo: dado e reuso, não código novo
+- `npm run prompt -- "<pedido>"` — pedido em português ou inglês → protótipo jogável (17 passos).
+- `npm run spec -- schema|example|check|build` — ficha de jogo em JSON (schema estrito) → jogo.
+- `npm run genre -- list|show <id>|new <id> "<título>"` — moldes de gênero jogáveis (colônia, aventura).
+- Autoria pela CLI, com o mesmo validador do Studio (ensaio por padrão; `--apply` grava):
+  `npm run events -- ...`, `npm run characters -- ...`, `npm run cutscene -- ...`,
+  `npm run economy -- ...`, `npm run quests -- ...`, `npm run assets -- ...`.
+- `npm run lang -- keys|missing|set|remove|check` — idiomas, chaves que faltam traduzir.
+- `npm run ui -- ...` — a janela por dados por linha de comando (`show`, `check`, `--apply`, `--restore`).
+- `npm run ui-fit -- <jogo>` — o que não cabe na tela, medido antes de rodar.
+- `npm run sim -- --days 30`, `npm run balance`, `npm run inspect -- --batch <cenarios.json>` — o jogo
+  sem tela: dias simulados, fluxo de moedas e gargalo, vários mundos comparados de uma vez.
+- `npm run cost` — quanto cada módulo custa em tamanho e por turno.
+- `npm run bench` — benchmark de criação: nove tarefas originais, cada uma medida (tempo, tamanho,
+  código novo 0, reuso, erros, se fecha).
+- `npm run export -- --project Projects/<id>/<id>.freedom.json` — pasta que abre o jogo sozinho no
+  navegador, sem Studio, sem conta e sem chave de IA (precisa de `npm run build` antes).
 
 ## Onde mora cada verdade (não duplique, aponte)
 - `AGENTS.md` — regras de trabalho no motor.
 - `docs/PROMPT_AI_FIRST_PRODUCAO.md` — a missão inteira, fase por fase.
 - `docs/ROADMAP-AI-FIRST.md` — o retrato vivo: o que está feito, o que falta, o diário.
 - `docs/UI-WINDOW.md` — a janela montada por dados: widgets, ações, limites e o que ainda falta.
+- `docs/PROMPT-GAME.md`, `docs/SPEC.md` — do pedido ao protótipo; a ficha de jogo em schema.
+- `docs/EXPORT.md` — o jogo numa pasta que abre sozinha (e o que o pacote leva).
+- `docs/BENCHMARKS.md` — as tarefas de fabricar um jogo, medidas uma a uma.
+- `docs/SIMULATION.md`, `docs/PERFORMANCE.md` — o jogo sem tela e o custo de cada módulo.
+- `docs/EVENTS-CLI.md`, `docs/ANIMATION.md`, `docs/CUTSCENE.md`, `docs/ECONOMY-SCREEN.md`,
+  `docs/QUESTS.md`, `docs/ASSETS-ID.md` — a autoria pela CLI, uma por assunto.
 - `docs/LOCALIZATION.md` — idiomas, catálogo de frases do motor e do projeto.
 - `docs/TEST_SCENE.md` — cenas de teste e fotos automáticas.
 - `docs/AGENT.md`, `docs/AI_WORKFLOW.md`, `docs/DAILY_ROUTINES.md` — como o agente trabalha.
 - `packages/core/capabilities.ts` — a lista viva de capacidades e o estado de cada uma.
+
+## O que a IA não deve inventar
+Nada de campo, arquivo, comando nem capacidade fora do catálogo: `npm run capabilities -- find "<palavra>"`
+responde sim ou não. O que o motor não faz vira **lacuna declarada**, nunca promessa.
 
 ## O que a janela por dados já sabe (resumo)
 Tela declarada com grupos, ordem e âncora; widgets `list`, `filters`, `detail`, `button`;

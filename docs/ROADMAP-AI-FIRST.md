@@ -82,9 +82,9 @@ Estados: **existe** · **parcial** · **ampliar** · **criar** · **não se apli
 | 15 | Simulador de balanceamento | criar | `stress-sim.ts` mede custo de CPU, não economia | Agentes sintéticos e métricas (tempo até desbloqueio, fluxo de moedas, gargalo); o jogo da ilha é o projeto de validação |
 | 16 | Testes, playtesting e autocorreção | parcial (avançado) | Fases 1–4 do agente prontas; cenários no repositório do jogo (fase 5) | Seções de inspeção de jogo (inventário, tarefas, economia), cenários em lote e comparação de estados |
 | 17 | Recursos e desempenho | parcial | `perf.ts`, `benchmark-core.ts`, `agent perf`, `particle-budget.ts`, `ground-lod.ts`, `docs/PERFORMANCE.md` | Medir tamanho de build por módulo; ativação seletiva (depende do §6) |
-| 18 | Integração com qualquer IA | parcial | CLI `freedom` com `--json`, catálogo, 35 skills | Guia curto de entrada (`llms.txt`) reusando a CLI; MCP **só** depois de a CLI estar fechada |
+| 18 | Integração com qualquer IA | **parcial, e o guia está feito** (02/01, F2) | CLI `freedom` com `--json`, catálogo, 35 skills e `llms.txt` na raiz (dois minutos, quatro passos do primeiro dia, cobrado por `tests/guide.test.ts`) | MCP (fase 11) **adiado pelo criador** (02/01) até depois da comparação de tokens/fatura |
 | 19 | Publicação e independência | criar | `npm run build` gera a engine; não há export de jogo com os módulos usados | Exportar jogo (web primeiro) com assets, módulos e instruções; **decisão** do criador sobre formatos e plataformas |
-| 20 | Benchmarks competitivos contínuos | parcial | `tools/benchmark-core.ts` + CI medem a fixture | Roteiro de tarefas de criação com métricas (tempo até protótipo, código novo, reuso, erros, build); **decisão** do criador sobre medir tokens e custo |
+| 20 | Benchmarks competitivos contínuos | **feito o roteiro de criação** (02/01, F3) | `npm run bench`: nove tarefas originais e repetíveis, cada uma medida (tempo, tamanho, código novo 0, reuso, erros, se fecha) — `docs/BENCHMARKS.md`; `tools/benchmark-core.ts` + CI seguem medindo a fixture | Tokens e custo **não** são medidos: decisão adiada do criador |
 
 ## 4. Roadmap consolidado por lote (com gate mensurável)
 
@@ -101,7 +101,7 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 | A3 | Índice incremental (cache) do mapa | **feito** (outra sessão, 01/01) | Cache por hash em `.local/`, medido no `docs/AI_WORKFLOW.md` |
 | A4 | Memória estruturada por projeto | a fazer | Um arquivo por projeto (visão, decisões, estado, próximo passo) lido num comando; nada duplicado de `PENDENCIAS.md`/planejamento |
 | A5 | Fechar a fase 5 do agente | parcial | Cenários de mercado, construção/interiores e eventos passando no jogo de verdade |
-| A6 | Guia curto de entrada (`llms.txt`) | parcial (outra sessão: "Entrada curta" no `AI_WORKFLOW.md`, `.clineignore`, `.clinerules`) | Um agente externo, só com o guia, abre projeto, consulta capacidade, testa e gera build |
+| A6 | Guia curto de entrada (`llms.txt`) | **feito** (02/01, junto com o F2) | Um agente externo, só com o guia, abre projeto, consulta capacidade, testa e gera build — `tests/guide.test.ts` roda os passos de verdade (menos o build, que leva 22 s e roda no CI) |
 
 ### Lote B — Arquitetura modular
 
@@ -151,8 +151,8 @@ Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o m
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
 | F1 | Exportar jogo independente (web primeiro) | **feito** (01/01) | Build do jogo roda sem Studio, sem conta e sem chave de IA — `core/export-game.ts`, `npm run export`, `tests/export-game.test.ts` (4 testes, servindo a pasta de verdade), `docs/EXPORT.md` |
-| F2 | Guia para agentes + MCP opcional | a fazer (MCP adiado pelo criador em 02/01; toque no celular estacionado em 02/01 — jogo é para PC) | Guia curto de entrada (`llms.txt`) reusando a CLI; MCP (fase 11) só depois da comparação de tokens/fatura com DeepSeek/Cline, usando as mesmas funções da CLI, sem lógica nova |
-| F3 | Benchmarks competitivos | a fazer | Tarefas originais e reproduzíveis com métricas por tarefa |
+| F2 | Guia para agentes + MCP opcional | **feito o guia** (02/01); MCP adiado pelo criador em 02/01; toque no celular estacionado em 02/01 — jogo é para PC | Um agente externo, só com o guia (`llms.txt`, 76 linhas, 5 239 bytes), abre o projeto, consulta uma capacidade, testa e chega ao build — `tests/guide.test.ts` (4 testes: tamanho, comando e caminho que existem de verdade, os passos rodando, nada prometido que o motor não tem); capacidade `ai-guide` |
+| F3 | Benchmarks competitivos | **feito** (02/01) | Nove tarefas originais e repetíveis, medidas uma a uma: tempo (mediana de N rodadas), tamanho da saída, código novo (0 nas nove), peças reaproveitadas, erros e se o resultado fecha — `core/creation-bench.ts`, `npm run bench`, `tests/creation-bench.test.ts` (5 testes), `docs/BENCHMARKS.md`; capacidade `creation-benchmark` |
 
 **Pendência do lote F declarada e estacionada (02/01/2027):** o **toque no celular** (botões na tela
 para jogar com o dedo) no `play.html`. O criador confirmou em 02/01 que **o jogo dele é para PC**, então
@@ -1516,3 +1516,46 @@ telas. Hoje a janela do jogo é desenhada à mão (classes `gh-*`) e tem bolsas 
 com dinheiro, itens da casa e “Usado em”. A troca pede rodar o jogo e comparar as fotos antes e
 depois — o visual da janela é o que o jogador vê.
 
+
+
+### 02/01/2027 (35) — Lote F fechado: o guia para outra IA (F2) e a régua de fabricar jogo (F3)
+
+**F2 — o guia (`llms.txt`).** O arquivo já existia (outra sessão, "entrada curta"); ficou com o que
+faltava para um agente de fora trabalhar sozinho: os **quatro passos do primeiro dia** (ver o mundo,
+consultar uma capacidade, testar, gerar o build), a lista do que **fabrica jogo** por linha de comando
+(`prompt`, `spec`, `genre`, `events`, `characters`, `cutscene`, `economy`, `quests`, `assets`, `lang`,
+`ui`, `ui-fit`, `sim`, `balance`, `inspect`, `cost`, `bench`, `export`), o dono de cada assunto
+(`docs/EXPORT.md`, `docs/BENCHMARKS.md`, `docs/PROMPT-GAME.md`, …) e a regra de não inventar: o que o
+motor não faz vira **lacuna declarada**. Ficou com **76 linhas e 5 239 bytes** — dois minutos de
+leitura, cobrado pelo teste (teto de 90 linhas e 6 000 bytes).
+
+**Gate do F2 (observável).** `tests/guide.test.ts` (4 testes): (1) o guia é curto e fala dos assuntos;
+(2) **todo** `npm run`, `node tools/...` e caminho citado existe de verdade (contra o `package.json` e o
+disco — guia que mente reprova); (3) os passos do primeiro dia **rodam**: a consulta acha `game-export`,
+o `inspect` responde, o `node --test` de um arquivo passa, e o build é cobrado como o comando do motor
+(ele leva uns 22 s e roda no CI; no teste ficaria caro); (4) o guia não promete o que não existe.
+
+**F3 — a régua de fabricar jogo.** `packages/core/creation-bench.ts` + `npm run bench`: **nove
+tarefas originais e repetíveis**, cada uma medida sozinha — tempo (mediana de N rodadas), tamanho do
+que saiu, **código novo**, peças reaproveitadas, erros e se o resultado fecha. As tarefas: pedido em
+português → protótipo (17 passos), o mesmo pedido em inglês, ficha → jogo, molde Colônia, molde
+Aventura, mudar uma regra só no dado, sete dias de jogo sem tela, conferir se as telas cabem, auditar
+assets. **Cada tarefa roda duas ou mais vezes e o hash tem de bater** — tarefa que muda de resultado
+não é repetível (foi por isso que o tempo de parede ficou fora do resultado da simulação).
+
+**Medido nesta máquina (02/01, `--repeat 3`):** 62 · 37 · 9 · 7 · 6 · 6 · 123 · 6 · 4 ms — **260 ms no
+total**, 172,3 KB fabricados, **0 linha de código novo**, 22 peças reaproveitadas, 0 erro, 9 de 9
+fechando e repetindo. Um jogo inteiro e jogável sai em dezenas de milissegundos porque o que muda de um
+jogo para outro é dado, não programa.
+
+**O que o F3 não é (dito):** não mede tokens nem fatura (decisão adiada do criador); não é o benchmark
+do agente (`freedom benchmark`, que mede contexto e leitura); e o build/exportação não entram na
+bateria padrão (o build leva 22 s e roda no CI; a exportação se mede no próprio comando do F1).
+
+**Arquivos:** `llms.txt`, `packages/core/creation-bench.ts`, `tools/bench.ts`, `docs/BENCHMARKS.md`,
+`tests/guide.test.ts`, `tests/creation-bench.test.ts`; `package.json` ganhou `bench`; capacidades
+`ai-guide` e `creation-benchmark` (65 capacidades: 51 prontas, 11 parciais, 3 por fazer).
+
+**Provas:** `tests/guide.test.ts` 4/4, `tests/creation-bench.test.ts` 5/5, `tests/capabilities.test.ts`
+7/7, `tests/export-game.test.ts` 4/4 — 20/20 no conjunto das frentes novas. Suíte inteira **1064
+testes, 1064 passando, 0 falhas** (35,8 s); `npx tsc --noEmit` limpo.

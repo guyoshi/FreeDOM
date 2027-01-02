@@ -45,7 +45,8 @@
     "benchmark:core": "node tools/benchmark-core.ts",
     "ui": "node tools/ui.ts",
     "characters": "node tools/characters.ts",
-    "dialogues": "node tools/dialogues.ts"
+    "dialogues": "node tools/dialogues.ts",
+    "bench": "node tools/bench.ts"
   },
   "dependencies": {
     "phaser": "4.3.0",
