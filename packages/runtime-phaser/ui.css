@@ -93,3 +93,22 @@ dialog.ui-balloon button:focus-visible{outline:3px solid #2b2350}
 dialog.ui-balloon .ui-face{background-color:#fff;border:3px solid #2b2350;color:#2b2350}
 dialog.ui-balloon .ui-fx-highlight{color:#2b2350}
 dialog.ui-balloon.ui-more #line::after{border-top-color:#2b2350}
+/* Window pieces (docs/UI-WINDOW.md): a list of rows, the filter chips above it and the detail
+   of the picked row. Sizes match metrics in core/ui-fit.ts, the same numbers the fit check uses. */
+.ui-list{display:flex;flex-direction:column;gap:4px;min-width:170px;max-height:230px;overflow:auto}
+.ui-row{display:flex;justify-content:space-between;gap:8px;padding:3px 8px;background:var(--ui-button);color:var(--ui-text);border:var(--ui-line) solid var(--ui-border);border-radius:var(--ui-radius);font:inherit;cursor:pointer;text-align:left}
+.ui-row.on{outline:2px solid var(--ui-accent)}
+.ui-row-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px}
+.ui-filters{display:flex;gap:6px;flex-wrap:wrap}
+.ui-tab{display:flex;gap:4px;align-items:center;padding:2px 9px;background:var(--ui-button);color:var(--ui-text);border:var(--ui-line) solid var(--ui-border);border-radius:var(--ui-radius);font:inherit;cursor:pointer}
+.ui-tab.on{background:var(--ui-accent);color:var(--ui-panel)}
+.ui-row small,.ui-tab small{opacity:.8}
+.ui-detail{display:flex;flex-direction:column;gap:2px;min-width:200px;max-width:340px}
+.ui-detail-name{font-size:15px}
+.ui-detail-line{font-size:12px;opacity:.9}
+.ui-empty{font-size:12px;opacity:.7}
+.ui-amount{display:flex;align-items:center;gap:6px;margin-top:4px}
+.ui-step{width:24px;height:24px;line-height:1;background:var(--ui-button);color:var(--ui-text);border:var(--ui-line) solid var(--ui-border);border-radius:var(--ui-radius);font:inherit;cursor:pointer}
+.ui-step:disabled{opacity:.4;cursor:not-allowed}
+.ui-amount-n{min-width:20px;text-align:center;font-size:13px}
+.ui-button:disabled{opacity:.5;cursor:not-allowed}

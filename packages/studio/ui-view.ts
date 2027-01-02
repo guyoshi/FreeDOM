@@ -3,6 +3,7 @@
 import {dateOf} from '../core/calendar.ts';
 import {anchors,animations,editUi,themes,uiOf,defaultUi,messagesOf,stylesOf,lookOf,defaultStyles,confirmIcons} from '../core/ui.ts';
 import {fitUi,viewports} from '../core/ui-fit.ts';
+import {translatorFor} from '../core/localization-screen.ts';
 import type {Look,MessageStyle} from '../core/ui.ts';
 import {voices} from '../core/characters.ts';
 import {previewMessages} from './preview.ts';
@@ -15,7 +16,7 @@ import '../runtime-phaser/ui.css';
 import {mountHud} from '../runtime-phaser/game-hud.ts';
 import {setMediaGame} from '../runtime-phaser/game-media.ts';
 import {loadProjectIcons} from '../runtime-phaser/icon-resolver.ts';
-import {newStore,sell,buy,transfer} from '../core/storage.ts';
+import {newStore,sell,buy,transfer,itemDescription} from '../core/storage.ts';
 import {history} from './store.ts';
 import {h,iconButton,select} from './dom.ts';
 import {uniqueId} from './systems-view.ts';
@@ -69,11 +70,20 @@ export function uiView(app:App):Node[]{
   const run=(...commands:UiCommand[])=>app.commit(d=>{d.project.ui=editUi(uiOf(d.project),commands);});
   const fixed=project.economy?fixedScreens.find(s=>'hud:'+s[0]===current):undefined;
   const screen=(fixed?undefined:ui.screens.find(s=>s.id===current)??ui.screens[0]) as (typeof ui.screens)[number];if(!fixed)current=screen?.id??'';
+  // Sample data only: the catalogue of the project with a few items in the bag, so a window
+  // (list, filters, detail) can be seen and clicked here without playing. No save is read or written.
+  const catalogue=project.economy?.items??[];
+  const sampleInventory=Object.fromEntries(catalogue.slice(0,8).map((item,i)=>[item.id,i%3+1]));
+  const keptGroups=new Map<string,number>();
+  for(const item of catalogue)if(item.keep)keptGroups.set(item.keep,(keptGroups.get(item.keep)??0)+(sampleInventory[item.id]??0));
   const sample:UiData={name:project.scene.entities[0]?.name??'Jogador',map:project.scene.id,title:project.title,
-    attributes:rules.attributes.map((a,i)=>({id:a.id,value:Math.round(a.max*(.8-i*.3%.6)),max:a.max})),inventory:{fruta:3,chave:1}};
+    attributes:rules.attributes.map((a,i)=>({id:a.id,value:Math.round(a.max*(.8-i*.3%.6)),max:a.max})),
+    inventory:catalogue.length?sampleInventory:{fruta:3,chave:1},
+    items:catalogue.map(item=>({id:item.id,name:item.name,category:item.category,description:itemDescription(item),price:item.price,keep:item.keep})),
+    kept:Object.fromEntries(keptGroups)};
   const frame=(label:string,className:string)=>{
     const box=h('div',{className:'ui-frame '+className});
-    if(screen){const view=renderScreen(ui,screen,a=>{if(a.kind==='screen'){current=a.target;app.render();}else app.message('No jogo, este botão: '+a.kind);});view.update(sample);box.append(view.root);}
+    if(screen){const view=renderScreen(ui,screen,a=>{if(a.kind==='screen'){current=a.target;app.render();}else app.message('No jogo, este botão: '+a.kind);},translatorFor(project));view.update(sample);box.append(view.root);}
     return h('figure',{},box,h('figcaption',{className:'muted'},label));
   };
   const color=(key:'panel'|'border'|'text'|'accent'|'button',label:string)=>h('label',{className:'row'},h('input',{type:'color',value:ui.theme[key],onchange:e=>run({type:'theme.set',theme:{[key]:(e.target as HTMLInputElement).value}})}),label);
@@ -92,11 +102,16 @@ export function uiView(app:App):Node[]{
     h('label',{className:'row'},'Cantos',h('input',{type:'range',min:'0',max:'32',value:String(ui.theme.radius),onchange:e=>run({type:'theme.set',theme:{radius:Number((e.target as HTMLInputElement).value)}})})),
     h('label',{className:'row'},'Letra',select([['system','padrão'],['mono','pixel/mono'],['serif','serifada']],ui.theme.font,v=>run({type:'theme.set',theme:{font:v as 'mono'}}))));
   const ids=screen?screen.groups.flatMap(g=>[g.id,...g.widgets.map(w=>w.id)]):[];
+  /** Lists of this screen: filters, details and the discard button all work on one of them. */
+  const screenLists=screen?screen.groups.flatMap(g=>g.widgets).filter(w=>w.type==='list').map(w=>w.id):[];
   const widgetRow=(g:Group,w:Widget)=>{
     const put=(widget:Widget)=>run({type:'widget.put',screen:screen.id,group:g.id,widget});
     const field=(value:string,set:(v:string)=>Widget)=>h('input',{value,ariaLabel:'Texto',onchange:e=>{const v=(e.target as HTMLInputElement).value;if(v.trim())put(set(v));}});
+    const listPick=(of:string)=>select(screenLists.map(l=>[l,l] as const),of,v=>put({...w,of:v} as Widget));
     const body=w.type==='text'?field(w.text,text=>({...w,text})):w.type==='button'?field(w.label,label=>({...w,label}))
       :w.type==='inventory'?h('input',{type:'number',min:'1',max:'60',value:String(w.slots),ariaLabel:'Espaços',onchange:e=>put({...w,slots:Math.max(1,Math.min(60,Math.trunc(Number((e.target as HTMLInputElement).value)||1)))})})
+      :w.type==='list'?h('span',{className:'muted'},'lista de itens')
+      :w.type==='detail'||w.type==='filters'?listPick(w.of)
       :h('span',{className:'muted'},w.type==='bars'?'barras de necessidades':'retrato');
     const event=w.type==='button'&&w.action.kind==='event'?select(recipes.map(r=>[r.id,r.id] as const),w.action.target,target=>put({...w,action:{kind:'event',target}} as Widget)):null;
     return h('div',{className:'row widget'},body,event,
@@ -105,10 +120,14 @@ export function uiView(app:App):Node[]{
       iconButton('trash','Remover',()=>run({type:'widget.remove',screen:screen.id,widget:w.id})));
   };
   const add=(g:Group,type:string)=>{
-    const id=uniqueId(type,ids);
-    const widget:Widget|undefined=type==='text'?{id,type,text:'Texto'}:type==='bars'?{id,type}:type==='portrait'?{id,type}:type==='inventory'?{id,type,slots:4}:type==='button'?{id,type,label:'Continuar',action:{kind:'resume'}}
+    const id=uniqueId(type,ids),first=screenLists[0];
+    const widget:Widget|undefined=type==='text'?{id,type,text:'Texto'}:type==='bars'?{id,type}:type==='portrait'?{id,type}:type==='inventory'?{id,type,slots:4}
+      :type==='list'?{id,type,bind:'inventory'}:first&&type==='detail'?{id,type,of:first}:first&&type==='filters'?{id,type,of:first,tabs:[{id:'todos',label:'Todos'}]}
+      :first&&type==='discard'?{id,type:'button',label:'Descartar',action:{kind:'discard',of:first,ask:true}}
+      :type==='button'?{id,type,label:'Continuar',action:{kind:'resume'}}
       :type==='event'&&recipes[0]?{id,type:'button',label:'Evento',action:{kind:'event',target:recipes[0].id}}:undefined;
-    if(widget)run({type:'widget.put',screen:screen.id,group:g.id,widget});else app.message('Crie antes um evento em Eventos.');
+    if(widget)run({type:'widget.put',screen:screen.id,group:g.id,widget});
+    else app.message(first?'Crie antes um evento em Eventos.':'Crie antes uma lista nesta tela.');
   };
   const groups=(screen?.groups??[]).map(g=>{
     const put=(group:Group)=>run({type:'group.put',screen:screen.id,group});
@@ -118,7 +137,7 @@ export function uiView(app:App):Node[]{
         h('input',{type:'number',className:'short',min:'0',max:'5000',step:'50',ariaLabel:'Duração (ms)',title:'Duração (ms)',value:String(g.animation.durationMs),onchange:e=>put({...g,animation:{...g.animation,durationMs:Math.max(0,Math.min(5000,Math.trunc(Number((e.target as HTMLInputElement).value)||0)))}})}),
         iconButton('trash','Remover grupo',()=>run({type:'group.remove',screen:screen.id,group:g.id}))),
       ...g.widgets.map(w=>widgetRow(g,w)),
-      select([['','+ componente'],['text','Texto'],['portrait','Retrato'],['bars','Barras'],['inventory','Inventário'],['button','Botão continuar'],['event','Botão de evento']],'',v=>add(g,v)));
+      select([['','+ componente'],['text','Texto'],['portrait','Retrato'],['bars','Barras'],['inventory','Inventário'],['list','Lista de itens'],['filters','Filtros'],['detail','Detalhe do item'],['discard','Botão descartar'],['button','Botão continuar'],['event','Botão de evento']],'',v=>add(g,v)));
   });
   const openers=controlsOf(project).actions.filter(a=>a.id==='menu'||!['up','down','left','right','interact','cancel','run'].includes(a.id));
   if(fixed)return [theme,h('div',{className:'stage ui-editor'},h('div',{},h('h3',{},fixed[1]),h('p',{className:'muted'},fixed[2]),hudPreview(app,fixed[0]),

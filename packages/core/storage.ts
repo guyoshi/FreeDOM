@@ -9,6 +9,10 @@ const counts=z.record(id,amount);
 export const containerSchema=z.strictObject({slots:z.number().int().min(1).max(999),start:counts.optional()});
 /** How rare an item is; the shop takes fewer of the rarer ones each day. */
 export const RARITIES=['comum','medio','raro','lendario'] as const;
+/** The list of item categories, in one place: the catalogue, the filters of a window (core/ui-window.ts)
+ *  and their validation all read this same list. */
+export const ITEM_CATEGORIES=['crop','material','crafted','seed','tool','other'] as const;
+export type ItemCategory=typeof ITEM_CATEGORIES[number];
 export type Rarity=typeof RARITIES[number];
 /** What the shop buys from the player in one day. */
 const limitsSchema=z.strictObject({
@@ -32,7 +36,7 @@ export const economySchema=z.strictObject({
   items:z.array(z.strictObject({id,name:z.string().min(1).max(40),icon:z.string().min(1).max(8),/** One short line shown wherever the item is shown; itemDescription() fills the gap. */ description:z.string().min(1).max(160).optional(),
     /** Built straight from materials (fences, gates): never in the inventory, returns its cost when removed. */
   piece:z.strictObject({group:id,shape:z.enum(['fence','gate','single']),cost:z.array(z.strictObject({item:id,count:z.number().int().min(1).max(999)})).min(1).max(8),/** Tab of the build menu. */ tab:z.enum(['fabricacao','estruturas','decoracao']).optional()}).optional(),
-  category:z.enum(['crop','material','crafted','seed','tool','other']),price:amount.optional(),rarity:z.enum(RARITIES).optional(),
+  category:z.enum(ITEM_CATEGORIES),price:amount.optional(),rarity:z.enum(RARITIES).optional(),
     /** The last one of this group is never sold, wherever it is kept. */ keep:id.optional(),image:z.string().startsWith('data:image/png;base64,').max(200000).optional(),
     /** A character may eat it from its bag, gaining these. */
     eat:z.array(z.strictObject({attribute:id,delta:z.number().int()})).max(10).optional(),placement:placementSchema.optional(),
@@ -159,6 +163,28 @@ export function sell(store:Store,economy:Economy,from:Side,item:string,n:number)
   const next=structuredClone(store);
   if(next[from][item]===n)delete next[from][item];else next[from][item]-=n;
   next.money[coin]=(next.money[coin]??0)+price*n;
+  return next;
+}
+/** How many of a kept group the player owns in the two containers the store knows. The last one of
+ *  the group is never sold (Game.sell), never cooked away and now never discarded: the same rule,
+ *  in one place. Residents' bags are counted by Game.kept(); the store alone does not see them. */
+export function keptCount(store:Store,economy:Economy,group:string):number{
+  const same=new Set(economy.items.filter(i=>i.keep===group).map(i=>i.id));
+  return [store.inventory,store.warehouse].reduce((n,c)=>n+Object.entries(c).reduce((m,[id,q])=>m+(same.has(id)?q:0),0),0);
+}
+/** Throws items away (a window's discard button). All or nothing: the original store is never
+ *  changed. Same limits as selling: the amount must exist and the last one of a kept group stays.
+ *  There is no money back — discarding is not a shop. */
+export function discard(store:Store,economy:Economy,from:Side,moves:Counts):Store{
+  const next=structuredClone(store);
+  for(const [item,n] of Object.entries(moves)){
+    if(!Number.isInteger(n)||n<1)throw Error('Quantidade inválida: '+item);
+    const have=next[from][item]??0;
+    if(n>have)throw Error('Não há essa quantidade de '+item+'.');
+    const group=economy.items.find(i=>i.id===item)?.keep;
+    if(group&&keptCount(next,economy,group)-n<1)throw Error('Esta é a sua última: não dá para descartar.');
+    if(have===n)delete next[from][item];else next[from][item]=have-n;
+  }
   return next;
 }
 /** How many more of this item the shop takes on this day; Infinity when nothing limits it. */

@@ -1,16 +1,28 @@
 /** Game UI as data: theme, screens, anchored groups and ready-made widgets. No DOM here. */
 import * as z from 'zod';
 import {voices} from './characters.ts';
+import {ITEM_CATEGORIES} from './storage.ts';
 const id=z.string().regex(/^[a-z][a-z0-9_-]*$/);
 const color=z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const text=z.string().max(200);
 export const anchors=['top-left','top','top-right','left','center','right','bottom-left','bottom','bottom-right'] as const;
 export const animations=['none','slide','pop','fade','pulse','shake'] as const;
 export const themeSchema=z.strictObject({panel:color,border:color,text:color,accent:color,button:color,radius:z.number().int().min(0).max(32),borderWidth:z.number().int().min(0).max(8),font:z.enum(['system','mono','serif'])});
+/** What the host (the game) answers about itself; the window only asks. */
+export const hostActions=['sell','gift','take','place','open'] as const;
 export const buttonActionSchema=z.discriminatedUnion('kind',[
   z.strictObject({kind:z.enum(['resume','save','load','restart'])}),
-  z.strictObject({kind:z.enum(['event','screen']),target:id})
+  z.strictObject({kind:z.enum(['event','screen']),target:id}),
+  /** Throws away what is selected in the list `of`; `ask` confirms first (core/ui-window.ts). */
+  z.strictObject({kind:z.literal('discard'),of:id,ask:z.boolean().optional()}),
+  /** Something only the game knows whether it can do now: sell, gift, take in hand, put down,
+   *  open the warehouse. The screen says where and what; the host answers "can do it?" and does it. */
+  z.strictObject({kind:z.literal('host'),do:z.enum(hostActions),of:id,ask:z.boolean().optional()})
 ]);
+/** Where a list gets its rows while playing. The engine fills the rows; the screen only says where. */
+export const binds=['inventory'] as const;
+/** One filter of a window: everything, or one item category. */
+export const filterTabSchema=z.strictObject({id,label:z.string().min(1).max(24),category:z.enum(ITEM_CATEGORIES).optional()});
 export const widgetSchema=z.discriminatedUnion('type',[
   /** {nome}, {mapa}, {titulo} and {attribute} are replaced while playing. */
   z.strictObject({id,type:z.literal('text'),text,size:z.enum(['small','normal','title']).optional()}),
@@ -18,6 +30,13 @@ export const widgetSchema=z.discriminatedUnion('type',[
   /** One bar per need; `attribute` limits it to one. */
   z.strictObject({id,type:z.literal('bars'),attribute:id.optional()}),
   z.strictObject({id,type:z.literal('inventory'),slots:z.number().int().min(1).max(60)}),
+  /** Rows of a real source (the player's inventory), picked with the mouse/keyboard. */
+  z.strictObject({id,type:z.literal('list'),bind:z.enum(binds),visible:z.number().int().min(1).max(40).optional(),empty:text.optional()}),
+  /** Chips that narrow the list `of`; the first one is the default. */
+  z.strictObject({id,type:z.literal('filters'),of:id,tabs:z.array(filterTabSchema).min(1).max(6)}),
+  /** The selected row of the list `of`: name, how many and the item's own line. `amount` adds the
+   *  quantity chooser (− plus +) that the buttons use instead of a single unit. */
+  z.strictObject({id,type:z.literal('detail'),of:id,amount:z.boolean().optional()}),
   z.strictObject({id,type:z.literal('button'),label:z.string().min(1).max(40),action:buttonActionSchema})
 ]);
 export const groupSchema=z.strictObject({id,anchor:z.enum(anchors),direction:z.enum(['column','row']),panel:z.boolean(),
@@ -105,7 +124,14 @@ export const uiSchema=z.strictObject({theme:themeSchema,screens:z.array(screenSc
   for(const s of ui.screens){
     const ids=[...s.groups.map(g=>g.id),...s.groups.flatMap(g=>g.widgets.map(w=>w.id))];
     if(new Set(ids).size!==ids.length)fail('ID repetido na tela '+s.id);
-    for(const w of s.groups.flatMap(g=>g.widgets))if(w.type==='button'&&w.action.kind==='screen'){const to=w.action.target;if(!ui.screens.some(x=>x.id===to&&x.kind==='menu'))fail('Tela inexistente: '+to);}
+    const widgets=s.groups.flatMap(g=>g.widgets),lists=widgets.filter(w=>w.type==='list').map(w=>w.id);
+    for(const w of widgets){
+      if(w.type==='button'&&w.action.kind==='screen'){const to=w.action.target;if(!ui.screens.some(x=>x.id===to&&x.kind==='menu'))fail('Tela inexistente: '+to);}
+      if(w.type==='filters'&&new Set(w.tabs.map(t=>t.id)).size!==w.tabs.length)fail('Filtro repetido em '+w.id);
+      // Filters, detail and the buttons (discard, host actions) all point at the list they work on.
+      const wants=w.type==='filters'||w.type==='detail'?w.of:w.type==='button'&&(w.action.kind==='discard'||w.action.kind==='host')?w.action.of:undefined;
+      if(wants!==undefined&&!lists.includes(wants))fail('Lista inexistente em '+s.id+': '+wants);
+    }
   }
 });
 export type Theme=z.infer<typeof themeSchema>;
@@ -131,10 +157,12 @@ button('save','Salvar','save'),button('load','Carregar','load'),button('restart'
     ]}
   ]};
 }
-export const uiOf=(project:{ui?:Ui}):Ui=>{const ui=structuredClone(project.ui??defaultUi());
-  ui.screens=ui.screens.filter(s=>s.id!=='inventory');
-  for(const s of ui.screens)for(const g of s.groups)g.widgets=g.widgets.filter(w=>!(w.type==='button'&&w.action.kind==='screen'&&w.action.target==='inventory')&&w.type!=='inventory');
-  return ui;};
+/** The screens the project declares (or the default set). Until 01/01/2027 this threw away a
+ *  screen called `inventory`, an `inventory` widget and any button pointing at it: the declarative
+ *  inventory could only draw a flat grid of slots and the real window lived (and still lives) in
+ *  the game HUD. Now a window is built from a real list, filters and a detail (core/ui-window.ts),
+ *  so nothing is silently dropped: what the author wrote is what the editor previews. */
+export const uiOf=(project:{ui?:Ui}):Ui=>structuredClone(project.ui??defaultUi());
 /** The validated operations used by the editor, the CLI and AI agents. */
 export const uiCommandSchema=z.discriminatedUnion('type',[
   z.strictObject({type:z.literal('theme.set'),theme:themeSchema.partial()}),

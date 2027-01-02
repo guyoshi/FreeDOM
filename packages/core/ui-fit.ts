@@ -19,7 +19,9 @@ export const viewports:readonly Viewport[]=[
 ];
 
 /** Os números do estilo, num lugar só, para a conta e o CSS não se apartarem. */
-export const metrics={pad:10,gap:6,cellGap:8,groupGap:6,boxPad:10,letter:14,textWidth:340,portrait:40,slot:40,slotGap:4,barLabel:54,barTrack:90,barGap:6,buttonPadX:16,buttonPadY:8,charWidth:7,line:1.3};
+export const metrics={pad:10,gap:6,cellGap:8,groupGap:6,boxPad:10,letter:14,textWidth:340,portrait:40,slot:40,slotGap:4,barLabel:54,barTrack:90,barGap:6,buttonPadX:16,buttonPadY:8,charWidth:7,line:1.3,
+  /** Janela por dados (docs/UI-WINDOW.md): linha da lista, coluna da lista, aba do filtro e detalhe. */
+  listWidth:170,rowHeight:26,tabPadX:18,tabHeight:24,detailWidth:200};
 const fontOf={small:11,normal:14,title:20} as const;
 type Size={w:number;h:number};
 export type FitOptions={/** Quantas barras o HUD desenha (uma por atributo do projeto). */bars?:number;/** Espessura da borda do tema. */borderWidth?:number};
@@ -48,8 +50,22 @@ function widgetSize(w:Widget,zoom:number,options:FitOptions):Size{
     const cols=Math.min(w.slots,w.slots>8?5:4),rows=Math.ceil(w.slots/cols);
     return {w:(cols*metrics.slot+(cols-1)*metrics.slotGap)*zoom,h:(rows*metrics.slot+(rows-1)*metrics.slotGap)*zoom};
   }
-  const line=metrics.letter*metrics.line;
-  return {w:(w.label.length*8+metrics.buttonPadX*2+4)*zoom,h:(line+metrics.buttonPadY*2+4)*zoom};
+  if(w.type==='list'){
+    // Sem dados aqui: a lista pede o teto de linhas que a tela declarou (4 por padrão).
+    const rows=Math.max(1,w.visible??4);
+    return {w:metrics.listWidth*zoom,h:(rows*metrics.rowHeight+(rows-1)*metrics.slotGap)*zoom};
+  }
+  if(w.type==='filters'){
+    const width=w.tabs.reduce((sum,t)=>sum+t.label.length*metrics.charWidth+metrics.tabPadX,0)+metrics.groupGap*Math.max(0,w.tabs.length-1);
+    return {w:width*zoom,h:metrics.tabHeight*zoom};
+  }
+  if(w.type==='detail')return {w:metrics.detailWidth*zoom,h:3*metrics.letter*metrics.line*zoom};
+  if(w.type==='button'){
+    const line=metrics.letter*metrics.line;
+    return {w:(w.label.length*8+metrics.buttonPadX*2+4)*zoom,h:(line+metrics.buttonPadY*2+4)*zoom};
+  }
+  // Tipos de componente que ainda não têm medida própria: palpite honesto.
+  return {w:metrics.textWidth*.5*zoom,h:metrics.portrait*2*zoom};
 }
 /** Um grupo: os componentes em fila ou em coluna, mais a moldura quando tem painel. */
 function groupSize(g:Group,zoom:number,options:FitOptions):Size{
