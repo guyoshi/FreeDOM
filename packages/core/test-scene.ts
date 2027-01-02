@@ -43,8 +43,9 @@ export const SCENE_OPS:{intent:string;at:string}[]=[
   {intent:'forçar o clima e a estação da cena (céu, calor, lua, maré)',at:'env.climate'},
   {intent:'rodar a simulação (semente e turnos)',at:'sim'},
   {intent:'parar e fotografar em horários (entardecer, noite), mirando a câmera numa pessoa',at:'stops'},
+  {intent:'abrir uma casa da cena na parada e fotografar por dentro (só com tela)',at:'stops[].open'},
   {intent:'dizer o que precisa dar certo (passou/falhou) depois que a cena roda',at:'checks'},
-  {intent:'dar uma partida de teste: móveis dentro da casa, dono da casa e itens na mochila',at:'save'},
+  {intent:'dar uma partida de teste: móveis dentro da casa, dono da casa e itens na mochila (a mochila geral, ou a de uma pessoa da cena com `"who"`)',at:'save'},
   {intent:'dar um segundo mapa ao recorte (o que continua andando enquanto o jogador está no primeiro)',at:'second'},
 ];
 
@@ -74,7 +75,7 @@ const sceneCheckSchema=z.discriminatedUnion('type',[
   z.strictObject({id,type:z.literal('weather'),is:z.enum(['clear','cloudy','rain','storm'])}),
   z.strictObject({id,type:z.literal('season'),is:id}),
   z.strictObject({id,type:z.literal('select'),who:id}),
-  z.strictObject({id,type:z.literal('item-in-bag'),item:id,min:int.min(1).max(999).optional()}),
+  z.strictObject({id,type:z.literal('item-in-bag'),item:id,min:int.min(1).max(999).optional(),/** Mochila de uma pessoa da cena, em vez da mochila geral. */who:id.optional()}),
   z.strictObject({id,type:z.literal('in-game')}),
   z.strictObject({id,type:z.literal('map-advanced'),map:id,min:int.min(1).max(10000)}),
 ]);
@@ -83,7 +84,7 @@ export type SceneCheck=z.infer<typeof sceneCheckSchema>;
 /** A partida de teste: o que mora no save, não no projeto — móveis dentro da casa, o dono da casa
  *  e itens na mochila. A casa vem como obra pronta e cada móvel entra pelas regras do próprio jogo
  *  (`actHouse`: cômodo, parede, passagem livre, limite de móveis). */
-const saveItemSchema=z.strictObject({item:id,count:int.min(1).max(999)});
+const saveItemSchema=z.strictObject({item:id,count:int.min(1).max(999),/** Mochila de uma pessoa da cena; sem ele o item vai para a mochila geral. */who:id.optional()});
 const saveSpotSchema=z.strictObject({item:id,x:int.min(0).max(20),y:int.min(0).max(20),dir:int.min(0).max(3).optional()});
 const sceneSaveSchema=z.strictObject({
   inventory:z.array(saveItemSchema).max(48).optional(),
@@ -140,8 +141,9 @@ export const testSceneSchema=z.strictObject({
   second:z.strictObject({id,map:mapCutSchema,...cutShape}).optional(),
   env:z.strictObject({hour:z.number().min(0).max(24).optional(),climate:sceneClimateSchema.optional()}).optional(),
   sim:z.strictObject({seed:int.min(0).max(999999).optional(),steps:int.min(1).max(5000).optional()}).optional(),
-  /* `select`: a foto sai com a câmera e a seleção nesta pessoa (só na cena com tela). */
-  stops:z.array(z.strictObject({name:z.string().min(1).max(40),hour:z.number().min(0).max(24).optional(),steps:int.min(1).max(5000).optional(),shot:z.boolean().optional(),select:id.optional()})).max(8).optional(),
+  /* `select`: a foto sai com a câmera e a seleção nesta pessoa (só na cena com tela).
+   * `open`: abre esta casa da cena na hora da foto e fotografa por dentro (só com tela). */
+  stops:z.array(z.strictObject({name:z.string().min(1).max(40),hour:z.number().min(0).max(24).optional(),steps:int.min(1).max(5000).optional(),shot:z.boolean().optional(),select:id.optional(),open:id.optional()})).max(8).optional(),
   checks:z.array(sceneCheckSchema).max(32).optional(),
   save:sceneSaveSchema.optional()
 });
@@ -315,7 +317,7 @@ export function buildTestScene<W extends SceneWorkspace>(workspace:W,raw:unknown
   const checks=s.checks??[];
   const peopleIds=new Set(people.map(p=>p.id));
   for(const c of checks){
-    if('who' in c&&!peopleIds.has(c.who))
+    if('who' in c&&c.who&&!peopleIds.has(c.who))
       throw Error(`Conferência "${c.id}" pede a pessoa "${c.who}", que não está na cena (pessoas da cena: ${some([...peopleIds])||'nenhuma'}).`);
     if(c.type==='item-in-bag'){
       const known=new Set((base.economy?.items??[]).map(i=>i.id));
@@ -324,10 +326,13 @@ export function buildTestScene<W extends SceneWorkspace>(workspace:W,raw:unknown
     }
   }
   if(checks.length)changes.push(`${checks.length} conferência(s) para responder depois de rodar`);
-  /* A câmera de uma parada aponta para alguém que está na cena. */
+  /* A câmera de uma parada aponta para alguém que está na cena; `open` abre uma casa da cena. */
+  const houseIds=new Set([...(s.buildings??[]).map(b=>b.id),...(saveHouse?[saveHouse.id]:[])]);
   for(const stop of s.stops??[]){
     if(stop.select&&!peopleIds.has(stop.select))
       throw Error(`A parada "${stop.name}" pede a câmera em "${stop.select}", que não está na cena (pessoas da cena: ${some([...peopleIds])||'nenhuma'}).`);
+    if(stop.open&&!houseIds.has(stop.open))
+      throw Error(`A parada "${stop.name}" pede para abrir a casa "${stop.open}", que não está na cena (casas e construções da cena: ${some([...houseIds])||'nenhuma'}).`);
   }
   /* O dono da casa tem de ser alguém que está na cena. */
   if(saveHouse?.owner&&!peopleIds.has(saveHouse.owner))
@@ -467,6 +472,8 @@ export function buildTestScene<W extends SceneWorkspace>(workspace:W,raw:unknown
       const known=new Set((economy!.items??[]).map(i=>i.id));
       for(const it of inventory)if(!known.has(it.item))
         throw Error(`Item desconhecido na mochila: "${it.item}" (itens do projeto: ${some([...known])||'nenhum'}).`);
+      for(const it of inventory)if(it.who&&!peopleIds.has(it.who))
+        throw Error(`Item "${it.item}" pedido para a mochila de "${it.who}", que não está na cena (pessoas da cena: ${some([...peopleIds])||'nenhuma'}).`);
     }
     const builds:Build[]=[];let estate:Houses|undefined;let furniture=0;
     if(saveHouse){
@@ -487,12 +494,31 @@ export function buildTestScene<W extends SceneWorkspace>(workspace:W,raw:unknown
       changes.push(`${saveHouse.furniture?.length??0} móvel(is) dentro da casa (${furniture} no total, com os que vêm com ela)`);
     }
     let store:Store|undefined;
-    if(inventory.length){
+    /* Item com `who` vai para a mochila daquela pessoa (o lampião na mão do morador, a ferramenta
+     * dele); sem `who`, para a mochila geral. A mochila da pessoa mora no simulado dela. */
+    const personal=inventory.filter(it=>it.who),shared=inventory.filter(it=>!it.who);
+    if(shared.length){
       store=newStore(economy!);
-      for(const it of inventory)store.inventory[it.item]=(store.inventory[it.item]??0)+it.count;
-      changes.push(`${inventory.length} item(ns) na mochila: ${inventory.map(i=>`${i.item}×${i.count}`).join(', ')}`);
+      for(const it of shared)store.inventory[it.item]=(store.inventory[it.item]??0)+it.count;
     }
-    save={schemaVersion:1,mapId:cut.id,sims:{},
+    let sims:GameSave['sims']|undefined;
+    if(personal.length){
+      type Pocket={attributes:Record<string,number>;inventory:Record<string,number>;skills:Record<string,number>;states:Record<string,string>};
+      const agents:Record<string,Pocket>={};
+      for(const it of personal){
+        const who=it.who!;
+        const a=agents[who]??(agents[who]={attributes:Object.fromEntries((workspace.rules?.attributes??[]).map(x=>[x.id,x.initial])),inventory:{},skills:{},states:{}});
+        a.inventory[it.item]=(a.inventory[it.item]??0)+it.count;
+      }
+      /* O simulado da pessoa precisa de um mundo válido: o mesmo começo da cena (turno 0, as
+       * pessoas que a cena pôs), porque o jogo confere os ids dos personagens ao carregar. */
+      const world={schemaVersion:1 as const,projectId:project.id,sceneId:project.scene.id,tick:0,
+        entities:structuredClone(project.scene.entities)};
+      sims={[cut.id]:{schemaVersion:2,world,agents,cooldowns:{},orders:[],nextSeq:1} as unknown as GameSave['sims'][string]};
+    }
+    if(inventory.length)
+      changes.push(`${inventory.length} item(ns) na mochila: ${inventory.map(i=>`${i.item}×${i.count}${i.who?` (de ${i.who})`:''}`).join(', ')}`);
+    save={schemaVersion:1,mapId:cut.id,sims:sims??{},
       ...(builds.length?{builds}:{}),...(estate?{houses:estate}:{}),...(store?{store}:{})};
     saveReport={house:saveHouse?saveHouse.id:null,owner:saveHouse?.owner??null,furniture,inventory:inventory.length};
   }
@@ -530,6 +556,8 @@ export type CheckFacts={
   people:{id:string;x:number;y:number;doing?:string|null}[];
   /** O que está na mochila do jogador agora (`null` quando a cena não mostrou a mochila). */
   bag?:Record<string,number>|null;
+  /** A mochila de cada pessoa da cena, pelo id — a que `item-in-bag` com `who` lê. */
+  bags?:Record<string,Record<string,number>>|null;
   /** P138: cada mapa do recorte como a cena o deixou — turno do simulado dele, se é o mapa na tela
    *  e quantas pessoas tem. `map-advanced` lê daqui; ausente quando a cena não mostrou os mapas. */
   maps?:{id:string;active:boolean;tick:number|null;people:number}[];
@@ -589,12 +617,15 @@ export function evaluateChecks(checks:SceneCheck[],facts:CheckFacts):SceneCheckR
         return {id:c.id,type:c.type,ok:facts.selected===c.who,expected,got:`selecionada: "${facts.selected}"`};
       }
       case 'item-in-bag':{
-        const min=c.min??1,expected=`ter pelo menos ${min}× ${c.item} na mochila`;
-        if(facts.bag===undefined||facts.bag===null)
-          return {id:c.id,type:c.type,ok:null,expected,got:'?',why:'a cena não mostrou a mochila'};
-        const have=facts.bag[c.item]??0;
-        const others=Object.entries(facts.bag).filter(([,n])=>n>0).map(([k,n])=>`${k}×${n}`);
-        return {id:c.id,type:c.type,ok:have>=min,expected,got:`${have}× ${c.item}${others.length?` (mochila: ${others.join(', ')})`:''}`};
+        const min=c.min??1,expected=`ter pelo menos ${min}× ${c.item} na mochila${c.who?` de ${c.who}`:''}`;
+        const bag=c.who?(facts.bags?facts.bags[c.who]:null):facts.bag;
+        if(bag===undefined||bag===null)
+          return {id:c.id,type:c.type,ok:null,expected,got:'?',
+            why:c.who?`a cena não mostrou a mochila de "${c.who}"`:'a cena não mostrou a mochila'};
+        const have=bag[c.item]??0;
+        const others=Object.entries(bag).filter(([,n])=>n>0).map(([k,n])=>`${k}×${n}`);
+        return {id:c.id,type:c.type,ok:have>=min,expected,
+          got:`${have}× ${c.item}${others.length?` (mochila${c.who?` de ${c.who}`:''}: ${others.join(', ')})`:''}`};
       }
       case 'in-game':{
         const expected='estar no jogo (fora da tela de título)';

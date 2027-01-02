@@ -263,7 +263,7 @@ export function validateStepBody(body:Body):Checked<{ticks:number}>{
 
 /** Ajustes de teste (agent dev): a ação é da lista fechada; o valor vai como veio, e é a própria
  *  página (só em modo de teste) que valida e recusa o que não serve. */
-export const DEV_ACTIONS=['import','overrides','clear-overrides','hour','camera','travel'] as const;
+export const DEV_ACTIONS=['import','overrides','clear-overrides','hour','camera','travel','house'] as const;
 export function validateDevBody(body:Body):Checked<{action:string;arg:unknown}>{
   const action=typeof body.action==='string'?body.action.trim():'';
   if(!(DEV_ACTIONS as readonly string[]).includes(action))

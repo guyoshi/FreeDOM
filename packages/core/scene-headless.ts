@@ -19,7 +19,7 @@ export type HeadlessSceneRun={
   season:string|null;
   /** Sem tela não existe tela de título para sair: a cena já começa no jogo. */
   atTitle:false;
-  people:{id:string;x:number;y:number;doing:string|null}[];
+  people:{id:string;x:number;y:number;doing:string|null;bag:Record<string,number>}[];
   /** O que ver além do mundo: mochila e armazém, tarefas, obras, colheita, animais e progressão. */
   state:Pick<ReturnType<Game['inspectState']>,'inventory'|'tasks'|'construction'|'crops'|'animals'|'progression'>;
   /** P138: cada mapa do recorte como ficou (o da tela e os que andaram sozinhos). */
@@ -58,8 +58,10 @@ export function runTestSceneHeadless(workspace:{project:Project;rules?:Rules},sp
   }
   for(let i=0;i<steps;i++)game.tick();
   const state=game.inspectState();
-  const people=game.characters().map(c=>({id:c.id,x:+(c.x??0).toFixed(2),y:+(c.y??0).toFixed(2),doing:game.activityOf(c.id)??null}));
+  const people=game.characters().map(c=>({id:c.id,x:+(c.x??0).toFixed(2),y:+(c.y??0).toFixed(2),doing:game.activityOf(c.id)??null,
+    bag:{...(state.residents.find(r=>r.id===c.id)?.inventory??{})}}));
   if(!steps)notes.push('a cena foi medida como abriu: o descritor não pedia turnos (sim.steps)');
+  if(spec.stops?.some(s=>s.open))notes.push('a parada pede abrir a casa por dentro: isso só acontece na cena com tela');
   const maps=state.maps.map(m=>({id:m.id,active:m.active,tick:m.tick,people:m.people,behind:m.behind}));
   /* Um mapa do recorte que ninguém visitou não tem simulado: diz isso em vez de fingir turno zero. */
   for(const m of maps)if(m.tick===null)notes.push(`o mapa "${m.id}" ficou sem simulado: ninguém entrou nele`);
@@ -79,6 +81,7 @@ export function headlessFacts(run:HeadlessSceneRun,spec:TestScene):CheckFacts{
     start:Object.fromEntries((spec.people??[]).map(p=>[p.id,{x:p.x,y:p.y}])),
     hour:run.hour,weather:run.weather,sky:run.sky,season:run.season,atTitle:run.atTitle,people:run.people,
     maps:run.maps,
-    bag:run.state.inventory.store?.inventory??null
+    bag:run.state.inventory.store?.inventory??null,
+    bags:Object.fromEntries(run.people.map(p=>[p.id,p.bag]))
   };
 }

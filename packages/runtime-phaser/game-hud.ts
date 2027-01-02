@@ -1368,6 +1368,21 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     showPerson(id:string){open('person',id);},
     /** Missing tool balloon: player inventory beside the resident's bag, to hand it over. */
     showBag(id:string){open('bag',id);},
+    /** Test door (a scene stop's `open`): shows a house's screen and, when asked, its room with the
+     *  furniture — the same path as clicking the house and "Entrar". False when the house is not here.
+     *  Abrir a casa já entra num fade (360 ms + 360 ms): o cômodo só é pedido depois dele, senão o
+     *  pedido cairia no meio do fade e a janela ficaria na vista de fora. */
+    showHouse(id:string,inside=false){
+      try{if(!host.houses?.view(id))return false;}catch{return false;}
+      open('house',id);
+      if(inside){
+        window.setTimeout(()=>{if(screen==='house'&&person===id)openNow('room',id);},900);
+        /* A arte do cômodo chega do disco depois do primeiro desenho e, com a janela aberta, o quadro
+           não se refaz sozinho: um segundo desenho depois de a arte chegar põe os móveis de verdade. */
+        for(const at of [2600,5000])window.setTimeout(()=>{if(screen==='room'&&person===id){drawn='';render();}},at);
+      }
+      return true;
+    },
     /** Ordering a resident onto an empty house: ask before giving it, since it cannot be undone. */
     offerHouse(site:string,agent:string){ordering='';orderOptions=[];orderStatus='';open('house',site);askOwner(agent);drawn='';render();},
     /** Sets or changes a gathering at this spot. */

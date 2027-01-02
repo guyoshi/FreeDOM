@@ -102,7 +102,7 @@ não inventa item. Erro de pedido sai pelo nome do problema, com exemplos do que
 | `env.hour` | Hora em que a cena começa (`routine.startHour` do recorte). |
 | `env.climate` | Clima e estação forçados: `sky` (`clear`/`cloudy`/`rain`/`storm`), `season` (id do calendário do projeto), `heat`, `moon`, `tide`. O jogo aplica pelos mesmos ajustes do painel DEV. |
 | `sim` | Semente e quantos turnos dar. |
-| `stops` | Onde parar e fotografar. Cada hora pedida abre a cena já naquela hora. `select: "<pessoa>"` põe a câmera e a seleção nela antes da foto (só com tela). |
+| `stops` | Onde parar e fotografar. Cada hora pedida abre a cena já naquela hora. `select: "<pessoa>"` põe a câmera e a seleção nela antes da foto (só com tela). `open: "<casa>"` abre aquela casa da cena e fotografa **por dentro** (o cômodo com os móveis), pelo mesmo caminho de clicar na casa e "Entrar"; fecha com "Sair" antes da próxima parada. Casa fora da cena é recusada no plano; sem tela a cena só avisa que abrir a casa pede tela. |
 | `checks` | O que a cena precisa provar: passou/falhou depois de rodar (lista fechada abaixo). |
 | `save` | A partida de teste: casa mobiliada (obra pronta, dono e móveis dentro) e itens na mochila. Entra nas duas cenas. |
 | `second` | Um **segundo mapa** do mesmo recorte (`id` + o mesmo formato do primeiro: `map`, `buildings`, `props`, `objects`, `people`, `blocked`, `light`, `occ`), ligado ao primeiro por uma passagem livre nos dois sentidos. É o mapa que continua andando enquanto o jogador está no primeiro. |
@@ -134,6 +134,14 @@ passagem livre, limite de móveis) — a cena não inventa regra de decoração.
   "casa-da-mira": Fora do cômodo`.
 - `inventory` aceita só itens do projeto (`economy.items`); item desconhecido é recusado com a
   lista do que existe. Projeto sem economia recusa mochila (não há mochila para encher).
+- **Item na mochila de uma pessoa (`"who"`) — 02/01/2027:** `{ "item": "lampeao", "count": 1,
+  "who": "mira" }` põe o item na mochila **daquele morador** (a mochila que o jogo mostra em
+  `residents[].inventory`), e não na mochila geral. É o que faz um morador acender o lampião que
+  leva na mão (`heldLight` no `game.ts` do FreeDOM, lido do item na mochila dele). Sem `who`, o
+  item continua indo para a mochila geral, como antes. Pessoa fora da cena é recusada no plano, com
+  a lista de quem está nela. A conferência `item-in-bag` aceita o mesmo `who` para ler a mochila
+  daquela pessoa (`"a mochila está com o item"` passa a ser `"a mochila de fulano está com o
+  item"`); sem `who` ela lê a mochila geral.
 - A partida entra nas **duas** cenas. Sem tela (`scene run --no-render`) o jogo já nasce com ela.
   Com tela, o relatório a importa logo depois de entrar no jogo (`agent dev import --file
   partida.json` — o mesmo caminho de "importar partida" do painel DEV), antes de andar, fotografar
@@ -180,7 +188,7 @@ vez de um sim ou não inventado.
 | `weather` | o céu do jogo é `clear`, `cloudy`, `rain` ou `storm` |
 | `season` | a estação do ano em vigor é `is` (id do calendário do projeto) |
 | `select` | o jogo está com a pessoa `who` selecionada (câmera nela) — só com tela |
-| `item-in-bag` | a mochila está com pelo menos `min` (padrão 1) do item `item` |
+| `item-in-bag` | a mochila está com pelo menos `min` (padrão 1) do item `item`; com `who`, é a mochila daquela pessoa da cena |
 | `in-game` | a cena saiu da tela de título e está no jogo |
 | `map-advanced` | o mapa `map` andou pelo menos `min` turnos do simulado dele (é a pergunta do mapa que anda sozinho) |
 

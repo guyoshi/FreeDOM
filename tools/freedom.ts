@@ -162,7 +162,7 @@ Sessão de jogo (Chromium isolado, sem tocar nos saves do jogador)
       Segura ou solta uma tecla (para andar em modo de teste, entre um step e outro).
   agent step <N> [--id <id>]
       Avança N turnos do jogo na hora (sessão com --deterministic); devolve o hash do estado.
-  agent dev <import|overrides|clear-overrides|hour|camera> [--arg <texto|json>] [--file <arquivo>] [--id <id>]
+  agent dev <import|overrides|clear-overrides|hour|camera|travel|house> [--arg <texto|json>] [--file <arquivo>] [--id <id>]
       Ajustes de teste da cena de teste, só numa sessão em modo de teste (--deterministic): as
       mesmas funções do painel DEV. import (--file partida.json: abre a partida de teste
       descartável no lugar da partida atual), overrides (--arg '{"sky":"rain"}' força céu, calor,
@@ -667,7 +667,7 @@ async function inspectAgent(p:Parsed){
 
 /** Ajustes de teste (cena de teste): importa a partida descartável, força céu/hora e mira num
  *  morador. Só passa numa sessão em modo de teste — o daemon e a página recusam o resto. */
-const DEV_ACTIONS=['import','overrides','clear-overrides','hour','camera','travel'];
+const DEV_ACTIONS=['import','overrides','clear-overrides','hour','camera','travel','house'];
 async function devAgent(words:string[],p:Parsed){
   const action=(words[0]??'').trim();
   if(!DEV_ACTIONS.includes(action))
@@ -695,6 +695,9 @@ async function devAgent(words:string[],p:Parsed){
   }else if(action==='travel'){
     if(!text)throw new CliError('USAGE','Diga o mapa: freedom agent dev travel --arg <id do mapa>');
     arg=text;
+  }else if(action==='house'){
+    if(!text)throw new CliError('USAGE','Diga a casa: freedom agent dev house --arg <id da casa> (ou {"id":"casa","inside":true})');
+    try{arg=JSON.parse(text);}catch{arg={id:text,inside:true};}
   }else{
     if(!text)throw new CliError('USAGE','Diga o morador: freedom agent dev camera --arg <id do morador>');
     arg=text;
@@ -710,6 +713,7 @@ async function devAgent(words:string[],p:Parsed){
     :action==='hour'?`hora ${String(r.hour??'?')}`
     :action==='import'?`partida importada (dia ${String(r.day??'?')}, hora ${String(r.hour??'?')})`
     :action==='travel'?`agora em ${String(r.mapId??text)} (${String(r.people??'?')} pessoa(s) no mapa)`
+    :action==='house'?`casa ${String(r.house??text)} ${r.inside?'aberta por dentro':'aberta'}`
     :`céu ${String(r.weather??'?')}`;
   return {exit:0,data:{ok:true,action:'agent.dev',session:s.id,dev:action,result:data.result},
     text:`Ajuste de teste "${action}": ${said}`};
@@ -1500,7 +1504,7 @@ async function sceneCommand(words:string[],p:Parsed){
  *  cena já naquela hora, com sua própria foto. Nada é aberto duas vezes por acaso. */
 async function sceneRun(workspace:SceneWorkspaceFull,raw:Record<string,unknown>,abs:string,before:string,p:Parsed){
   const st=await import('./agent/scene-test.ts');
-  type Stop={name:string;hour?:number;shot?:boolean};
+  type Stop={name:string;hour?:number;shot?:boolean;select?:string;open?:string};
   const stops=(raw.stops??[]) as Stop[];
   const declared=(raw.env as {hour?:number}|undefined)?.hour;
   const hoursArg=p.values.get('hour');
@@ -1515,8 +1519,11 @@ async function sceneRun(workspace:SceneWorkspaceFull,raw:Record<string,unknown>,
   const parts:string[]=[],data:unknown[]=[];
   let failed=false;
   for(const hour of hours){
-    const label=stops.find(s=>s.hour===hour)?.name??`hora-${String(hour).replace('.','_')}`;
-    const patched={...at(hour),id:`${String(raw.id)}--${label.replace(/[^a-z0-9_-]+/gi,'-').toLowerCase()}`,stops:[{name:label,shot:true}]};
+    const own=stops.find(s=>s.hour===hour);
+    const label=own?.name??`hora-${String(hour).replace('.','_')}`;
+    /* A parada daquela hora leva junto o que o descritor pediu para ela: câmera na pessoa e casa aberta. */
+    const patched={...at(hour),id:`${String(raw.id)}--${label.replace(/[^a-z0-9_-]+/gi,'-').toLowerCase()}`,
+      stops:[{name:label,shot:true,...(own?.select?{select:own.select}:{}),...(own?.open?{open:own.open}:{})}]};
     const r=await sceneRunOnce(st.writeScene(ROOT,workspace,patched),patched,abs,before,p);
     parts.push(`— ${label} (hora ${hour}) —\n${r.text}`);
     data.push(r.data);
@@ -1574,7 +1581,7 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
   if(started.exit!==0||!sessionId)
     return {exit:started.exit||EXIT.START_FAILED,data:{ok:false,action:'scene.run',sceneId:built.report.id,stage:'agent.start',detail:started.data},
       text:`A cena montou, mas a sessão não abriu:\n${started.text}`};
-  const stops:{name:string;hour:number|null;reachedHour:number|null;shot:string|null;select:string|null}[]=[];
+  const stops:{name:string;hour:number|null;reachedHour:number|null;shot:string|null;select:string|null;open?:string;opened?:boolean}[]=[];
   let inspect:unknown=null,stepsUsed=0,now:number|null=null,perTick:number|null=null;
   const hourOf=async():Promise<number|null>=>{
     for(let tries=0;tries<4;tries++){
@@ -1672,6 +1679,22 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
         selected=cam.exit===0;
         if(!selected)preNotes.push(`a câmera não foi para "${stop.select}" na parada "${stop.name}": ${(cam.text||'').split('\n')[0]||'motivo não dito'}`);
       }
+      /* A foto de uma parada pode abrir uma casa da cena e sair por dentro, com os móveis (só com
+         tela): é o mesmo caminho de clicar na casa e "Entrar", pela porta de teste do jogo. */
+      let opened:boolean|null=null;
+      if(stop.open){
+        const r=await step(['agent','dev','house','--arg',JSON.stringify({id:stop.open,inside:true}),'--id',sessionId]);
+        const res=(r.data as {result?:{error?:string;message?:string}}|undefined)?.result;
+        opened=r.exit===0&&!res?.error;
+        if(!opened)preNotes.push(`não deu para abrir a casa "${stop.open}" na parada "${stop.name}": ${res?.message??((r.text||'').split('\n').find(x=>x.trim())||'motivo não dito')}`);
+        else{
+          const seen=await step(['agent','wait','--for','sel:.gh-house-picture','--id',sessionId,'--timeout','20000']);
+          if(seen.exit!==0){opened=false;preNotes.push(`a casa "${stop.open}" abriu, mas o cômodo com os móveis não apareceu na parada "${stop.name}"`);}
+          /* A janela entra com animação e a arte do cômodo chega em seguida: a foto espera acomodar e
+             as peças carregarem, senão saem as peças cinzas de reserva no lugar dos móveis. */
+          else await sleep(6000);
+        }
+      }
       let shot:string|null=null;
       if(stop.shot){
         mkdirSync(shotsDir,{recursive:true});
@@ -1679,11 +1702,14 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
         const r=await step(['agent','screenshot','--out',file,'--id',sessionId]);
         shot=r.exit===0?file:null;
       }
-      stops.push({name:stop.name,hour:stop.hour??null,reachedHour:reached,shot,select:stop.select??null});
+      /* Fecha a casa aberta para a foto (o botão "Sair" do cômodo), antes da próxima parada. */
+      if(opened)await step(['agent','click','--text','Sair','--id',sessionId]);
+      stops.push({name:stop.name,hour:stop.hour??null,reachedHour:reached,shot,select:stop.select??null,
+        ...(stop.open?{open:stop.open,opened:opened===true}:{})});
       now=reached;
     }
     if(budget>stepsUsed&&!(spec.stops??[]).some(s=>s.hour!==undefined))await advance(budget-stepsUsed);
-    const final=await step(['agent','inspect','--section','world,climate,view,ui,inventory,maps','--limit','24','--id',sessionId]);
+    const final=await step(['agent','inspect','--section','world,climate,view,ui,inventory,maps,residents','--limit','24','--id',sessionId]);
     inspect=(final.data as {inspection?:unknown}|undefined)?.inspection??null;
   }finally{
     await step(['agent','stop','--id',sessionId]);
@@ -1704,6 +1730,10 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
   const world=sec('world'),cl=sec('climate'),view=sec('view'),inv=sec('inventory');
   const num=(v:unknown)=>typeof v==='number'?v:null;
   const bag=(inv?.store as {inventory?:Record<string,number>}|null|undefined)?.inventory??null;
+  /* A mochila de cada pessoa da cena (seção `residents`): é o que `item-in-bag` com `who` lê. */
+  const residents=(sec('residents') as unknown as {id:string;inventory?:Record<string,number>}[]|undefined)??[];
+  const bags=Array.isArray(residents)&&residents.length
+    ?Object.fromEntries(residents.map(r=>[r.id,r.inventory??{}])):null;
   const sky=typeof cl?.weather==='string'?(cl.weather==='clear'&&cl.cloudy===true?'cloudy':cl.weather):null;
   const season=typeof cl?.season==='string'?cl.season:null;
   /* P138: cada mapa como a inspeção o viu — o da tela e os que andaram sozinhos. */
@@ -1718,7 +1748,7 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
     atTitle:typeof view?.titleScreen==='boolean'?view.titleScreen:null,
     selected:typeof view?.selected==='string'?view.selected:null,
     people:(world?.people as {id:string;x:number;y:number;doing?:string|null}[]|undefined)??[],
-    bag,
+    bag,bags,
     ...(mapList.length?{maps:mapList.map(m=>({id:m.id,active:m.active!==false,tick:m.tick??null,people:m.people??0}))}:{})
   });
   const failed=checks.some(c=>c.ok===false);
@@ -1733,7 +1763,7 @@ async function sceneRunOnce(built:{dir:string;file:string;rel:string;bytes:numbe
     +(cl?`\nClima: ${sky??'?'}${season?` · estação ${season}`:''}`:'')
     +(mapList.length>1?`\nMapas: ${mapList.map(m=>`${m.id}${m.active?' (na tela)':''} — turno ${m.tick??'?'} · ${m.people} pessoa(s)${m.behind?` · devendo ${m.behind} turno(s)`:''}`).join(' · ')}`:'')
     +bagLines({inventory:inv}).map(l=>'\n'+l).join('')
-    +stops.map(s=>`\n  ${s.name}: hora ${s.reachedHour===null?'?':s.reachedHour.toFixed(2)}${s.hour!==null?` (alvo ${s.hour})`:''}${s.select?` · câmera em ${s.select}`:''}${s.shot?` · foto ${s.shot}`:''}`).join('')
+    +stops.map(s=>`\n  ${s.name}: hora ${s.reachedHour===null?'?':s.reachedHour.toFixed(2)}${s.hour!==null?` (alvo ${s.hour})`:''}${s.select?` · câmera em ${s.select}`:''}${s.open?` · casa ${s.open} ${s.opened?'aberta por dentro':'NÃO abriu'}`:''}${s.shot?` · foto ${s.shot}`:''}`).join('')
     +(checks.length?`\n  conferências:\n${checksText(checks).join('\n')}`:'')
     +notes.map(n=>'\n  nota: '+n).join('')
     +(keep?`\nCena guardada em ${built.dir} (apague com: freedom scene discard ${built.report.id})`:'\nCena descartada.')};

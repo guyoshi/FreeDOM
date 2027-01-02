@@ -131,6 +131,47 @@ test('cena sem ninguém é recusada com o motivo do jogo, em vez de estourar',()
   assert.throws(()=>runTestSceneHeadless(built.workspace as never,spec),/personagem no mapa inicial/);
 });
 
+test('a partida de teste dá item à mochila de uma pessoa da cena (`who`) e a conferência lê a mochila dela',()=>{
+  const w=workspace();
+  w.project.economy!.items=[{id:'lampeao',name:'Lampião',icon:'L',category:'material'} as never];
+  const raw={...scene(w),save:{inventory:[{item:'lampeao',count:1,who:'mira'}]},
+    checks:[{id:'lampiao-na-mao',type:'item-in-bag',item:'lampeao',min:1,who:'mira'}]};
+  const spec=parseTestScene(raw),built=buildTestScene(w,raw);
+  /* A partida atravessa o JSON, como acontece com o Agent (partida.json): o que não sobrevive ao
+     texto também não chega ao jogo. */
+  const ida=JSON.parse(JSON.stringify(built.save));
+  const run=runTestSceneHeadless(built.workspace as never,spec,{seed:7,steps:20,save:ida});
+  assert.equal(run.people.find(p=>p.id==='mira')?.bag.lampeao,1,'o lampião está na mochila da Mira');
+  const store=(run.state.inventory as {store?:{inventory?:Record<string,number>}|null}|undefined)?.store;
+  assert.equal(store?.inventory?.lampeao,undefined,'e não na mochila geral');
+  const r=evaluateChecks(spec.checks??[],headlessFacts(run,spec));
+  assert.equal(r[0].ok,true,'a conferência da mochila da pessoa passou');
+  assert.match(r[0].got,/mochila de mira/);
+  /* Sem `who` o item vai para a mochila geral, como sempre foi. */
+  const geral={...scene(w),save:{inventory:[{item:'lampeao',count:2}]}};
+  const outro=runTestSceneHeadless(buildTestScene(w,geral).workspace as never,parseTestScene(geral),
+    {seed:7,steps:5,save:buildTestScene(w,geral).save});
+  const loja=(outro.state.inventory as {store?:{inventory?:Record<string,number>}|null}|undefined)?.store;
+  assert.equal(loja?.inventory?.lampeao,2,'a mochila geral continua sendo a de sempre');
+  assert.equal(outro.people.find(p=>p.id==='mira')?.bag.lampeao,undefined);
+  /* Pessoa que não está na cena: recusa com o motivo, em vez de calar. */
+  assert.throws(()=>buildTestScene(w,{...scene(w),save:{inventory:[{item:'lampeao',count:1,who:'fantasma'}]}}),
+    /não está na cena/);
+  /* Conferência de pessoa que não mostrou a mochila não inventa resposta. */
+  const semBags=evaluateChecks([{id:'x',type:'item-in-bag',item:'lampeao',who:'mira'}],{...headlessFacts(run,spec),bags:null});
+  assert.equal(semBags[0].ok,null);
+  assert.match(semBags[0].why??'',/não mostrou a mochila de "mira"/);
+});
+
+test('a parada que abre uma casa (`open`) é aceita no descritor e, sem tela, só avisa que precisa de tela',()=>{
+  const w=workspace();
+  const raw={...scene(w),stops:[{name:'dentro',open:'minha-casa',shot:true}],checks:[]};
+  const spec=parseTestScene(raw),built=buildTestScene(w,raw);
+  const run=runTestSceneHeadless(built.workspace as never,spec,{seed:7,steps:5});
+  assert.ok(run.notes.some(n=>n.includes('só acontece na cena com tela')),'sem tela a nota diz que abrir a casa pede tela');
+  assert.throws(()=>buildTestScene(w,{...scene(w),stops:[{name:'dentro',open:'nao-existe'}]}),/não está na cena/);
+});
+
 test('a partida de teste entra na cena sem tela: casa com dona, móveis e mochila',()=>{
   const w=workspace();
   w.project.economy!.items=[{id:'madeira',name:'Madeira',icon:'M',category:'material'} as never];
