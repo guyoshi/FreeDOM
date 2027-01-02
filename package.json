@@ -31,6 +31,7 @@
     "balance": "node tools/balance.ts",
     "inspect": "node tools/inspect.ts",
     "cost": "node tools/cost.ts",
+    "export": "node tools/export.ts",
     "capabilities": "node tools/capabilities.ts",
     "scene-edit": "node tools/scene-edit.ts",
     "simulate": "node tools/simulate.ts",

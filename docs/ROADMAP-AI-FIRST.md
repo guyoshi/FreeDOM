@@ -150,7 +150,7 @@ Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o m
 
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
-| F1 | Exportar jogo independente (web primeiro) | a fazer | Build do jogo roda sem Studio, sem conta e sem chave de IA |
+| F1 | Exportar jogo independente (web primeiro) | **feito** (01/01) | Build do jogo roda sem Studio, sem conta e sem chave de IA — `core/export-game.ts`, `npm run export`, `tests/export-game.test.ts` (4 testes, servindo a pasta de verdade), `docs/EXPORT.md` |
 | F2 | Guia para agentes + MCP opcional | a fazer (MCP adiado pelo criador em 02/01) | Guia curto de entrada (`llms.txt`) reusando a CLI; MCP (fase 11) só depois da comparação de tokens/fatura com DeepSeek/Cline, usando as mesmas funções da CLI, sem lógica nova |
 | F3 | Benchmarks competitivos | a fazer | Tarefas originais e reproduzíveis com métricas por tarefa |
 
@@ -1369,6 +1369,34 @@ pedido diz `não cronometrado`); (3) a seleção do arquivo manda (módulo fora 
 (4) a linha de comando mostra e recusa turno zero e modelo desconhecido.
 
 **Suíte 1047/1047, `tsc` limpo.** Lote E fechado (E1–E4).
+
+### 01/01/2027 (34) — Lote F, item F1: o jogo sai numa pasta e abre sozinho no navegador
+
+**O que entrou.** `core/export-game.ts` (peças puras: ler a página construída, fechar a conta dos
+pedaços que o jogador baixa seguindo os `import`, gerar o servidorzinho estático em Node, os atalhos
+`Jogar.bat`/`jogar.sh` e o `COMO-JOGAR.txt`) e `tools/export.ts` + `npm run export`, que copia e
+grava: `index.html` (a `play.html` construída, com o **título do jogo**), `assets/` só com o que o
+jogador usa, `media/<id>/` só deste jogo, `audio/ art/ brand/` do motor, `jogo.freedom.json` inteiro,
+`servir.mjs`, atalhos e leia-me. `--project`, `--out`, `--root`, `--build`, `--no-media`, `--json`.
+`docs/EXPORT.md`; capacidade `game-export`; `jogo-exportado/` fora do Git.
+
+**Gate cumprido (medido, não prometido):** o teste monta um build de mentira com um `main-*.js` de
+Studio dentro, exporta, **sobe o `servir.mjs` de verdade** e busca: a raiz devolve a página com o
+título do jogo (200), `jogo.freedom.json` (200), `assets/play-abc.js` (200) e
+`assets/main-studio.js` **404** — o Studio não existe na pasta. Também recusa sair da pasta
+(`../..` → 403/404) e o comando recusa arquivo sem `rules`, projeto que não existe e build ausente
+(dizendo "rode `npm run build`").
+
+**Medido no jogo da ilha:** motor 6,9 MB (5 pedaços: play, sim-view + CSS, renderizador, zod),
+mídia do jogo 37,0 MB, jogo 19,6 MB. O pacote **não** leva o Studio nem a mídia dos outros jogos.
+
+**Limites ditos.** (1) O pacote pede **Node instalado** na máquina de quem joga, só para servir os
+arquivos — abrir `index.html` por `file://` não funciona porque a página pede `/assets/...` pela raiz
+e o jogo é buscado por `fetch`. (2) `audio/`, `art/`, `brand/` do motor e o `jogo.freedom.json`
+inteiro ainda não são cortados por projeto: isso é o **corte por projeto**, decisão adiada do criador
+(linha B2). (3) Desktop (Steam etc.) não é este item: o F1 é o web, por decisão do criador.
+
+**Suíte 1051/1051, `tsc` limpo.** Próximo do lote: F2 (guia para agentes; MCP segue adiado).
 
 ### 02/01/2027 (26) — Fase 0: os documentos deixam de mandar abrir página que não existe
 

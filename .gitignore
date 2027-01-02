@@ -25,3 +25,6 @@ library/
 
 # Cópias de segurança locais, podem conter arte de jogos.
 /backups/
+
+# Jogos exportados (Lote F / F1): pasta de saída do `npm run export`.
+/jogo-exportado/
