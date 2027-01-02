@@ -151,7 +151,7 @@ Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o m
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
 | F1 | Exportar jogo independente (web primeiro) | a fazer | Build do jogo roda sem Studio, sem conta e sem chave de IA |
-| F2 | Guia para agentes + MCP opcional | a fazer | MCP usando as mesmas funções da CLI, sem lógica nova |
+| F2 | Guia para agentes + MCP opcional | a fazer (MCP adiado pelo criador em 02/01) | Guia curto de entrada (`llms.txt`) reusando a CLI; MCP (fase 11) só depois da comparação de tokens/fatura com DeepSeek/Cline, usando as mesmas funções da CLI, sem lógica nova |
 | F3 | Benchmarks competitivos | a fazer | Tarefas originais e reproduzíveis com métricas por tarefa |
 
 ## 5. Decisões do criador (respondidas em 01/01/2027)
@@ -159,7 +159,10 @@ Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o m
 1. **Runtime antigo**: **apagar de vez**. O alvo exato é conferido por referência antes de apagar.
 2. **Publicação**: **web (navegador) e desktop (Steam etc.)** — os dois. Ordem: o web sai primeiro
    porque o motor já roda nele; desktop depois, validado.
-3. **MCP**: **depois** da CLI consolidada (como recomendado).
+3. **MCP**: **depois** da CLI consolidada (como recomendado). Em 02/01/2027 o criador confirmou
+   **adiar** o MCP (fase 11) até depois da comparação de tokens/fatura com DeepSeek/Cline: a CLI
+   já serve o agente sozinha, e o MCP não encurta o que a IA lê. Quando vier, vem enxuto (ler e
+   ensaiar edição), reusando as funções da CLI, sem lógica nova.
 4. **Custo/tokens nos benchmarks**: **registrar à mão**. O motor mede tempo, código novo, reuso,
    erros e build; o custo real de token vem do provedor de IA de quem roda.
 5. **Duas IAs ao mesmo tempo**: **autorizado**, desde que cada uma saiba o que a outra fará. Regra:
@@ -1035,4 +1038,39 @@ comando, desbloqueio por conquista/descoberta (`origins`) não entra nesta lista
 segue com tela própria (`docs/MARKET.md`).
 
 **Próximo passo do D:** D6 (missões em tela) — depois D7 (localização).
+
+### 02/01/2027 (25) — Fase 0: os documentos deixam de mandar abrir página que não existe
+
+**O buraco que a fase tapou:** o motor tem duas páginas hoje — `index.html` (o Studio) e `play.html`
+(o jogo) —, mas sete trechos de documento ainda mandavam abrir `studio.html`, `effects.html`,
+`projects.html` ou `sprites.html`, páginas apagadas quando as abas viraram Studio. Um leitor (ou uma
+IA) que seguisse o guia batia em porta fechada. A ficha P110 do planejamento do jogo pedia isso e
+também "decidir o destino do runtime antigo (game.ts, sem uso)": o runtime antigo **já tinha sido
+apagado em 01/01** (decisão 1; era o `game.ts` do Phaser, ~700 linhas), e o `game.ts` que existe hoje
+é o núcleo vivo do motor — 55 arquivos o citam, 45 são testes, e a simulação do Studio
+(`packages/studio/sim-view.ts`) roda em cima dele. Não havia nada a decidir.
+
+**Feito (só texto; nenhuma linha de código):**
+- `README.md`: os três links mortos viraram Studio (`index.html`) e jogo (`play.html`), com a frase de
+  que só existem essas duas páginas; a linha de projetos/módulos diz o que existe hoje (o projeto
+  começa e é inspecionado no Studio, `npm run modules -- <projeto.freedom.json>` mostra o que liga e o
+  que fica fora); a de sprites aponta a aba do Studio; "Abra **Efeitos e áudio**" virou "a aba
+  **Efeitos** do Studio".
+- `AGENTS.md` e `.agents/skills/freedom-effects/SKILL.md`: o "estúdio /effects.html" virou a aba
+  Efeitos do Studio, sem página separada.
+- `.agents/skills/freedom-sprites/SKILL.md` e `docs/SPRITE_STUDIO.md`: o estúdio visual de sprites é
+  Personagens → Imagem e quadros (avançado) → Ferramenta completa de recorte, dentro do Studio.
+- Ficaram como estão, porque são história e não ponteiro: `docs/VALIDATION.md` (9 menções antigas de
+  validação), `docs/PERFORMANCE.md` (diz que os scripts que abriam essas páginas foram aposentados em
+  31/12) e o diário deste roteiro.
+- F2 do roadmap e decisão 3 do §5: o criador confirmou em 02/01 **adiar o MCP** (fase 11) até depois
+  da comparação de tokens/fatura com DeepSeek/Cline — a CLI já serve o agente sozinha e o MCP não
+  encurta o que a IA lê. Segue pendente em F2 só a primeira metade: o guia curto de entrada
+  (`llms.txt`) reusando a CLI.
+
+**Conferência:** `git grep` das cinco páginas antigas fora de `.md` só acha `tests/engine-boundary.test.ts`
+(o teste que proíbe `.github` e `tools` de citá-las); nenhum teste, ferramenta ou código depende
+dessas menções. `npx tsc --noEmit` 0 erros, `npm run validate` ok, `npm run build` verde, suíte
+completa **993/993 verde**. O que ainda falta do "motor otimizado para IA" não é do motor: a
+comparação de tokens/fatura com DeepSeek/Cline, que é do criador.
 

@@ -70,14 +70,15 @@ Referências Phaser: `npm run phaser:references -- camera` pesquisa o índice; `
 
 ## Ferramentas de autoria v0.6
 
-- [Studio](studio.html): cenários, eventos, simulação e importação/exportação de workspace.
-- [Projetos e módulos](projects.html): criação, inspeção, seleção de módulos por projeto.
-- [Sprites e animações](sprites.html): processamento local (tools/bat/setup-sprites.bat), animações, QA e exportação/reabertura.
+- [Studio](index.html), a página do editor: mundo, personagens, eventos, cinema, sistemas, economia, telas, arte e efeitos, com simulação e importação/exportação de projeto. Hoje só existem duas páginas: `index.html` (Studio) e `play.html` (jogo).
+- [Jogo](play.html): o que o jogador abre.
+- Projetos e módulos: o projeto é criado e inspecionado no Studio; `npm run modules -- <projeto.freedom.json>` diz o que o jogo liga de verdade, o que fica fora e por quê.
+- Sprites e animações: no Studio, Personagens → Imagem e quadros (avançado) → **Ferramenta completa de recorte**, com processamento local (tools/bat/setup-sprites.bat), animações, QA e exportação/reabertura.
 - API: npm run author -- catalogue; templates: npm run compile:events -- examples/demo/event-package.json. Leia docs/AUTHORING.md, docs/EVENTS.md, docs/SPRITE_STUDIO.md.
 
 ## Estúdio de efeitos v0.7
 
-Abra **Efeitos e áudio** para testar presets, clima, iluminação dinâmica, filtros de shader e áudio local, editar sequências e exportar receitas. Consulte [EFFECTS.md](docs/EFFECTS.md). Sem novas dependências.
+Abra a aba **Efeitos** do Studio para testar presets, clima, iluminação dinâmica, filtros de shader e áudio local, editar sequências e exportar receitas. Consulte [EFFECTS.md](docs/EFFECTS.md). Sem novas dependências.
 
 ## Efeitos avançados v0.8
 

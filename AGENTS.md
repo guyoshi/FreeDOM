@@ -188,7 +188,7 @@ Se o projeto tem `Projects/<id>/docs/ASSETS.md`, toda IA que criar, ligar no jog
 - Sprites: docs/SPRITE_STUDIO.md, use pipeline local e QA sem duplicar processamento; importar/exportar atlas + manifesto.
 
 ## Efeitos e áudio v0.7
-- Ler docs/EFFECTS.md e .agents/skills/freedom-effects/SKILL.md. Antes de programar, buscar ações existentes em npm run effects -- catalogue, npm run catalogue e presets em packages/core/effects.ts. Use Effects por cena, preloadCues para assets autorizados, receitas parametrizadas e o estúdio /effects.html. Não duplicar rotinas por cena. Consulte os limites de oclusão, shaders e áudio nas notas v0.8.
+- Ler docs/EFFECTS.md e .agents/skills/freedom-effects/SKILL.md. Antes de programar, buscar ações existentes em npm run effects -- catalogue, npm run catalogue e presets em packages/core/effects.ts. Use Effects por cena, preloadCues para assets autorizados, receitas parametrizadas e a aba Efeitos do Studio (o estúdio de efeitos vive dentro do `index.html`, não há página separada). Não duplicar rotinas por cena. Consulte os limites de oclusão, shaders e áudio nas notas v0.8.
 
 ## Efeitos avançados v0.8
 - Use daynight.set, lighting.follow, lighting.shadows, filter.set, scene.transition e audio.crossfade pelo catálogo; não desenvolver equivalentes por cena. Relógio de apresentação e mixer são compartilhados por game. Oclusores explícitos são uma camada separada de colisão. Sombras são aproximação de grade (não iluminação multilight fisicamente correta).

@@ -1,6 +1,6 @@
 # Estúdio visual de sprites v0.6
 
-No Studio: Personagens → Imagem e quadros (avançado) → **Ferramenta completa de recorte**, ou /sprites.html diretamente. Para usar o processamento local, execute tools/bat/setup-sprites.bat (Python 3.12, Pillow, OpenCV); inicie pelo start.bat. A interface funciona no Vite local, não requer IA nem serviço externo.
+No Studio (`index.html`): Personagens → Imagem e quadros (avançado) → **Ferramenta completa de recorte** — é o único lugar do estúdio visual de sprites; não há página separada. Para usar o processamento local, execute tools/bat/setup-sprites.bat (Python 3.12, Pillow, OpenCV); inicie pelo start.bat. A interface funciona no Vite local, não requer IA nem serviço externo.
 
 1. Importe PNG/WebP/JPEG (até 12 MB).
 2. Selecione linhas/colunas ou detecção de regiões; opcionalmente cor de fundo plana, tolerância e margem.
