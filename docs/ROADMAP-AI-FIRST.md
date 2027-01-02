@@ -141,7 +141,7 @@ Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o m
 
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
-| E1 | Simulação determinística do jogo no Node (sem navegador) | a fazer | Dois processos com a mesma semente dão o mesmo hash; 30 dias de jogo simulados sem render |
+| E1 | Simulação determinística do jogo no Node (sem navegador) | **feito** (01/01) | Dois processos com a mesma semente dão o mesmo hash; 30 dias de jogo simulados sem render — `core/sim-runner.ts`, `npm run sim`, `tests/sim-runner.test.ts` (5 testes), `docs/SIMULATION.md` |
 | E2 | Simulador de balanceamento | a fazer | Relatório com tempo até desbloqueio, fluxo de moedas e gargalo, repetível por semente |
 | E3 | Inspeção de jogo e cenários em lote | a fazer | Inventário, tarefas e economia legíveis pelo agente; lote compara estados |
 | E4 | Desempenho por módulo | a fazer | Tamanho de build e custo por turno medidos antes/depois de ligar cada módulo |
@@ -1239,6 +1239,37 @@ mais apareceria sobrando). Três chaves colidiram com frases já existentes (`hu
 **Fora, de propósito, e agora dito no `docs/LOCALIZATION.md`:** o painel de desenvolvimento (que o
 criador vai reestruturar), as mensagens do editor/Studio, as exceções internas em inglês e os recados
 longos de auditoria dos marcos (falam com o criador, não com quem joga).
+
+### 01/01/2027 (30) — Lote E, item E1: o jogo roda sem tela, com semente, e o mundo repete
+
+O criador aprovou o próximo passo e a frente é minha por divisão (Oráculo fica com marcos/ícones e o
+motor de IA; simulação, balanceamento, desempenho, exportação e benchmarks são do Cline). Comecei pelo
+**E1**.
+
+**O que entrou.** `core/sim-runner.ts`: `runSimulation(workspace,{days,seed,dayLengthMs,save,extraTicks})`
+roda a **mesma classe `Game`** do jogo, sem DOM, e devolve resumo (turnos, dias, dia/hora/clima/estação,
+gente, tarefas, obras, colheita, animais, moedas, itens), **hash** do estado (dia, hora, clima e o mundo
+inspecionado) e o próprio estado. `tools/sim.ts` + `npm run sim` — `--days`, `--seed`, `--template`,
+`--day-ms`, `--json`, com recusa explicada para entrada errada. `docs/SIMULATION.md`.
+
+**O conserto que o E1 exigiu no motor.** O `Game` recebia um sorteio de fora, mas **só usava no
+construtor**: conversas, cenas do dia, presentes, animais e o upgrade de animal sorteavam por
+`Math.random`. Agora existe um `rand` do jogo (o que veio da semente) usado nesses lugares, e o
+`nextRandom()` público; os **eventos** receberam `EventPort.rand` (o `worldPort` entrega o sorteio do
+jogo) — então `random.number` e `flow.random` também seguem a semente. `UNSEEDED_SOURCES` encolheu:
+ficaram clima e relâmpago (desenho) e a tela de título (menu).
+
+**Gate cumprido:** (1) dois **processos** separados rodando `tools/sim.ts` com a mesma semente dão o
+mesmo hash e os mesmos turnos; (2) **30 dias de jogo sem render** rodam em ~1,5 s com `--day-ms 60000`
+(5.934 turnos, dia 31), sem `document` nenhum; (3) a semente entra no sorteio do jogo, conferida
+sequência contra sequência com `seededRandom`.
+
+**Honestidade sobre a semente:** nos modelos pequenos (`farm`, `adventure`, `blank`) 3 dias ainda não
+sorteiam nada que mude o mundo — outra semente dá o mesmo hash, e o teste **diz isso** em vez de fingir.
+O que o gate cobra (repetir com a mesma semente) está coberto, e a semente entra no jogo (teste
+próprio).
+
+**Suíte 1033/1033, `tsc` limpo.** Próximo: E2 (simulador de balanceamento em cima desta base).
 
 ### 02/01/2027 (26) — Fase 0: os documentos deixam de mandar abrir página que não existe
 

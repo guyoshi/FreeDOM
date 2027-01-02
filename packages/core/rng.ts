@@ -1,9 +1,10 @@
 /** Sorteio com semente (fase 3 do plano "FreeDOM pronta para IA").
  *  O `Game` já aceita um `random` de fora; com esta função, uma sessão de teste pode
  *  repetir a mesma sequência de sorteios (o mesmo mundo) — e o replay cobra isso.
- *  Não é a única fonte de aleatoriedade da engine: clima (weather.ts), relâmpago
- *  (lightning.ts), eventos (events.ts) e a tela de título ainda sorteiam por
- *  Math.random; o modo de teste precisa saber disso e não promete o que não garante. */
+ *  Desde o Lote E, item E1, o próprio jogo usa esse sorteio em tudo o que muda o mundo
+ *  (moradores que saem, conversas, cenas do dia, presentes, animais) e o entrega aos
+ *  eventos pelo `EventPort.rand`. O que ainda sorteia por Math.random está declarado em
+ *  `UNSEEDED_SOURCES` — hoje clima e relâmpago (desenho) e a tela de título (menu). */
 export function seededRandom(seed:number):()=>number{
   let state=(Math.floor(seed)>>>0)||1;
   return ()=>{
@@ -17,4 +18,4 @@ export function seededRandom(seed:number):()=>number{
 }
 
 /** Fontes de sorteio que ainda não seguem a semente do `Game` (declaradas, não escondidas). */
-export const UNSEEDED_SOURCES=['weather.ts','lightning.ts','events.ts','title-screen.ts'] as const;
+export const UNSEEDED_SOURCES=['weather.ts','lightning.ts','title-screen.ts'] as const;

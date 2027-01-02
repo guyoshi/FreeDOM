@@ -246,7 +246,11 @@ export class Game{
   private orchard:Orchard;
   run!:RunLog;private runTick=0;
   private faces=new Map<string,Direction>();private touching?:{map:string;ids:Set<string>};private fired=new Set<string>();
+  /** O sorteio do jogo inteiro (Lote E, item E1): com semente de fora, dois processos com a mesma
+   *  semente vivem o mesmo mundo. Sem semente, é o sorteio comum. */
+  private rand:()=>number=Math.random;
   constructor(project:Project,rules:Rules,saved?:GameSave,random:()=>number=Math.random){
+    this.rand=random;
     this.project=structuredClone(project);this.run=new RunLog(project.id);
     const prepared=structuredClone(rules);
     installWaste(this.project,prepared);
@@ -970,7 +974,7 @@ export class Game{
   friendship(a:string,b:string){return this.friends[this.pairKey(a,b)]?.points??0;}
   heartsBetween(a:string,b:string){return heartsOf(this.friendship(a,b));}
   /** Two residents had a talk. True when it ended in a fight. */
-  chatted(a:string,b:string,roll=Math.random(),event=false){
+  chatted(a:string,b:string,roll=this.rand(),event=false){
     const key=this.pairKey(a,b),[x,y]=key.split('|'),p=this.likesOf(a),q=this.likesOf(b),day=this.changes.day;
     const cross=[a,b].some(id=>(this.sim.condition(id)?.mood??1)<.4)?1.5:1,fuse=Math.max(p?.temper??1,q?.temper??1)>=4?1.3:1;
     const {next,fight}=talk(this.friends[key],day,tierOf(affinity(p?.interests,q?.interests)),cross*fuse,roll,event);
@@ -998,7 +1002,7 @@ export class Game{
   /** Turned down when making peace, for up to two days. */
   isSad(id:string){const s=this.sim.statesOf(id)?.s_sad;return s!==undefined&&this.changes.day-Number(s)<2;}
   /** At most a few times a game hour: does anything happen between two of them? */
-  private scenes(w:DailyWorld,roll=Math.random()){
+  private scenes(w:DailyWorld,roll=this.rand()){
     const rules=this.project.daily?.scenes,daily=this.daily!;if(!rules||w.weather!=='clear'||!this.rules.needs)return;
     const actor=new Map(w.actors.map(a=>[a.id,a])),people=w.actors.filter(a=>a.free&&!a.ordered&&daily.idle(a.id)&&this.sim.statesOf(a.id)&&!this.gatherings?.attending(a.id,this.now())).map(a=>a.id);
     const model=(id:string)=>this.modelOf(id)?.id??id,level=(a:string,b:string)=>this.bond(model(a),model(b)).id;
@@ -1028,12 +1032,12 @@ export class Game{
       played(this.sceneLog,day,kind,this.pairKey(a,b));
       if(kind==='peace'){
         // Not every hand held out is taken.
-        if(Math.random()<.6){this.warm(a,b,points);daily.express(b,'❤️');}
+        if(this.rand()<.6){this.warm(a,b,points);daily.express(b,'❤️');}
         else{this.sim.setState(a,'s_sad',String(day));this.sim.setState(a,'s_with',b);daily.express(b,'💢');daily.express(a,'💔');}
         return;
       }
       if(kind==='food'){const item=this.sim.spareFood(a);if(!item||!this.sim.pass(a,b,item))return;}
-      if(kind==='gather'&&items?.length&&this.store){const item=items[Math.floor(Math.random()*items.length)],n=1+Math.floor(Math.random()*3);this.store.inventory[item]=(this.store.inventory[item]??0)+n;}
+      if(kind==='gather'&&items?.length&&this.store){const item=items[Math.floor(this.rand()*items.length)],n=1+Math.floor(this.rand()*3);this.store.inventory[item]=(this.store.inventory[item]??0)+n;}
       if(kind==='comfort'){this.sim.setState(b,'s_sad','');this.sim.soothe(b);}
       if(kind==='sit'||kind==='story')for(const id of [a,b])this.sim.feel(id,'cheer',50);
       this.warm(a,b,points);
@@ -1355,7 +1359,7 @@ export class Game{
   farmSpeciesOf(id:string):FarmSpecies|undefined{return farmLib.farmSpeciesOf(this,id);}
   farmAnimals(mapId=this.mapId){return farmLib.farmAnimals(this,mapId);}
   /** Creates one animal; approved acquisition rules call this. Identity rolls once. */
-  addFarmAnimal(speciesId:string,at:Point,mapId=this.mapId,random:()=>number=Math.random):FarmAnimal{return farmLib.addFarmAnimal(this,speciesId,at,mapId,random);}
+  addFarmAnimal(speciesId:string,at:Point,mapId=this.mapId,random:()=>number=this.rand):FarmAnimal{return farmLib.addFarmAnimal(this,speciesId,at,mapId,random);}
   removeFarmAnimal(id:string){return farmLib.removeFarmAnimal(this,id);}
   /** A free spot near the player for a new farm animal (the rare-colour purchase). */
   private animalSpot(def:FarmSpecies){return farmLib.animalSpot(this,def);}
@@ -1691,7 +1695,7 @@ export class Game{
       traits:id=>this.likesOf(id)?.traits??[],mood:id=>this.rules.needs?this.sim.moodNow(id)/1000:1,
       friends:(a,b)=>['amigo','melhor-amigo','familia','paixonite','namorado','casado'].includes(this.bond(model(a),model(b)).id),
       working:id=>this.atWork(id),cheer:(id,n)=>this.sim.feel(id,'cheer',n),upset:(id,n)=>this.sim.feel(id,'upset',n),
-      mingle:(a,b)=>this.chatted(a,b,Math.random(),true)};
+      mingle:(a,b)=>this.chatted(a,b,this.rand(),true)};
   }
   /** The scheduled gatherings as the screens show them; undefined in a game without them. */
   gatheringView(){
@@ -3567,10 +3571,10 @@ export class Game{
     }else if(upgrade?.kind==='recipe'){told.recipe=this.secretRecipe()!.id;this.learnRecipe(told.recipe);}
     else if(upgrade?.kind==='map'){this.buryChest();told.map=true;}
     else if(upgrade?.kind==='animal'){
-      const list=farmSpecies(this.project.settings?.farmAnimals),sp=upgrade.animal??list[Math.floor(Math.random()*list.length)]?.id,def=sp?this.farmSpeciesOf(sp):undefined;
+      const list=farmSpecies(this.project.settings?.farmAnimals),sp=upgrade.animal??list[Math.floor(this.rand()*list.length)]?.id,def=sp?this.farmSpeciesOf(sp):undefined;
       if(!sp||!def)throw Error('Espécie de fazenda desconhecida.');
       const at=this.animalSpot(def);if(!at)throw Error('Não há lugar para o animal perto de você.');
-      const made=this.addFarmAnimal(sp,at),rares=def.variants.filter(v=>v.rarity==='rare'),pick=rares[Math.floor(Math.random()*rares.length)]??def.variants[0],live=this.farm.find(x=>x.id===made.id);
+      const made=this.addFarmAnimal(sp,at,this.mapId,this.rand),rares=def.variants.filter(v=>v.rarity==='rare'),pick=rares[Math.floor(this.rand()*rares.length)]??def.variants[0],live=this.farm.find(x=>x.id===made.id);
       if(live){live.variant=pick.id;live.pattern=pick.pattern;live.rarity=pick.rarity;}
     }
     else if(upgrade?.kind==='invite'){
@@ -4500,6 +4504,8 @@ export class Game{
   private behaviorOf(id:string,def:Scene['entities'][number]|undefined,values:ReadonlyMap<string,unknown>):Behavior|undefined{
     return this.changes.behaviors[this.mapId+':'+id]??(def&&activePage(def,values)?.behavior)??def?.behavior??this.project.characters?.find(m=>m.id===def?.model)?.behavior;
   }
+  /** O sorteio do jogo, para os eventos usarem a mesma semente (Lote E, item E1). */
+  nextRandom(){return this.rand();}
   /** Read-only facts events and page conditions can test: game-hour, game-day, item-<id>, attr-<id>. */
   worldValues():ReadonlyMap<string,EventValue>{
     const values=new Map<string,EventValue>([['game-hour',Math.floor(this.hour)],['game-day',this.changes.day]]);

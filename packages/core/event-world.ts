@@ -7,10 +7,11 @@ export type WorldHost={
   /** Side-by-side events may not push the player around. */
   parallel?:boolean;
 };
-export type WorldPort=Pick<EventPort,'worldValues'|'setVisible'|'createInScene'|'removeFromScene'|'changeItem'|'changeAttribute'|'startTimer'|'stopTimer'|'freezeNpcs'|'setBehavior'|'pushActor'|'controlActor'>;
+export type WorldPort=Pick<EventPort,'rand'|'worldValues'|'setVisible'|'createInScene'|'removeFromScene'|'changeItem'|'changeAttribute'|'startTimer'|'stopTimer'|'freezeNpcs'|'setBehavior'|'pushActor'|'controlActor'>;
 export function worldPort(game:Game,host:WorldHost):Required<WorldPort>{
   const done=async()=>{host.changed();};
   return {
+    rand:()=>game.nextRandom(),
     worldValues:()=>game.worldValues(),
     setVisible:(id,visible)=>{game.setVisible(id,visible);return done();},
     createInScene:spec=>{game.create(spec);return done();},

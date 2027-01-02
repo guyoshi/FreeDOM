@@ -27,6 +27,7 @@
     "economy": "node tools/economy.ts",
     "quests": "node tools/quests.ts",
     "lang": "node tools/lang.ts",
+    "sim": "node tools/sim.ts",
     "capabilities": "node tools/capabilities.ts",
     "scene-edit": "node tools/scene-edit.ts",
     "simulate": "node tools/simulate.ts",

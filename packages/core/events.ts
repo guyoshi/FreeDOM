@@ -32,6 +32,8 @@ export class EventCancelled extends Error{constructor(){super('Event cancelled')
 /** Player fast-forwarded a skippable cutscene: the event ends cleanly, keeping the state it wrote. */
 export class EventSkipped extends Error{constructor(){super('Event skipped');this.name='EventSkipped';}}
 export interface EventPort {
+  /** Sorteio do anfitrião (o jogo com semente): sem ele, o evento sorteia como sempre. */
+  rand?():number;
   showDialogue(speaker:string,text:string,signal?:AbortSignal,entityId?:string,variant?:DialogueVariant):Promise<void>;
   chooseDialogue?(speaker:string,text:string,choices:readonly DialogueChoice[],signal?:AbortSignal,entityId?:string,variant?:DialogueVariant):Promise<string>;
   showPopup?(title:string,text:string,buttonLabel:string,signal?:AbortSignal):Promise<void>;
@@ -104,7 +106,8 @@ function seen(ctx:Context):ReadonlyMap<string,EventValue>{
   return {get,has:(key:string)=>get(key)!==undefined} as unknown as ReadonlyMap<string,EventValue>;
 }
 const amount=z.number().int().min(1).max(9999);
-const random=(min:number,max:number)=>min+Math.floor(Math.random()*(max-min+1));
+/** O sorteio do evento: o do anfitrião quando ele dá um (o jogo com semente dá), senão o comum. */
+const random=(c:Context,min:number,max:number)=>min+Math.floor((c.port.rand?.()??Math.random())*(max-min+1));
 function writeState(ctx:Context,key:string,value:EventValue){
   if(!ctx.values.has(key)&&ctx.values.size>=10000)throw Error('Event state limit exceeded');
   ctx.values.set(key,value);
@@ -213,8 +216,8 @@ const registry=Object.freeze({
   },'changeItem'),
   // Extra logic.
   'flow.repeat':action(z.strictObject({action:z.literal('flow.repeat'),recipeId:identifier,times:z.number().int().min(1).max(50)}),'Run another event several times.',async(s,c)=>{for(let i=0;i<s.times;i++)await c.call(s.recipeId);},undefined,s=>[s.recipeId]),
-  'flow.random':action(z.strictObject({action:z.literal('flow.random'),recipes:z.array(identifier).min(1).max(12)}),'Run one of these events, picked at random.',(s,c)=>c.call(s.recipes[random(0,s.recipes.length-1)]),undefined,s=>s.recipes),
-  'random.number':action(z.strictObject({action:z.literal('random.number'),min:z.number().int().min(-100000).max(100000),max:z.number().int().min(-100000).max(100000),storeAs:identifier}),'Store a random whole number between min and max.',async(s,c)=>writeState(c,s.storeAs,random(Math.min(s.min,s.max),Math.max(s.min,s.max)))),
+  'flow.random':action(z.strictObject({action:z.literal('flow.random'),recipes:z.array(identifier).min(1).max(12)}),'Run one of these events, picked at random.',(s,c)=>c.call(s.recipes[random(c,0,s.recipes.length-1)]),undefined,s=>s.recipes),
+  'random.number':action(z.strictObject({action:z.literal('random.number'),min:z.number().int().min(-100000).max(100000),max:z.number().int().min(-100000).max(100000),storeAs:identifier}),'Store a random whole number between min and max.',async(s,c)=>writeState(c,s.storeAs,random(c,Math.min(s.min,s.max),Math.max(s.min,s.max)))),
   'state.math':action(z.strictObject({action:z.literal('state.math'),key:identifier,op:z.enum(['add','subtract','multiply','divide','remainder','min','max']),value:z.number().finite(),from:identifier.optional()}),'Arithmetic on a variable (missing is 0). "from" uses another variable instead of value.',async(s,c)=>{
     const a=Number(c.values.get(s.key)??0),b=s.from?Number(seen(c).get(s.from)??0):s.value;
     const result={add:a+b,subtract:a-b,multiply:a*b,divide:a/b,remainder:a%b,min:Math.min(a,b),max:Math.max(a,b)}[s.op];
