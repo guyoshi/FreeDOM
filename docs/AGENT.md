@@ -344,6 +344,8 @@ node tools/freedom.ts code read Game.taskSlotsOf --json
 node tools/freedom.ts code references taskSlotsOf --json
 node tools/freedom.ts code impact Game.addTask --json
 node tools/freedom.ts code outline packages/core/game.ts --json
+node tools/freedom.ts code read Game --lines 2000-2040 --json
+node tools/freedom.ts code outline packages/core/game.ts --fields name,line --compact
 node tools/freedom.ts code index --json        # --full força reparse
 node tools/freedom.ts query item machado --project Projects/<id>/<jogo>.freedom.json --json
 node tools/freedom.ts query recipe --project <arquivo> --requires madeira --json
@@ -378,6 +380,28 @@ nomeando). Campo que não existe em nenhum arquivo mostrado volta em `unknownFie
 (`_cut`) é o mesmo com ou sem projeção. Medido no jogo real: 12.644 bytes do contexto inteiro →
 2.530 com `--fields path,responsibility` (5× menor) e 7.689 com `symbols`.
 
+**Pedaço do símbolo (`code read --lines A-B`).** A leitura de símbolo devolve o símbolo inteiro e
+corta em `--chars` (padrão 12.000 caracteres): num símbolo de milhares de linhas — a classe `Game`
+de `packages/core/game.ts` tem 4.511 linhas — o meio dele fica fora de alcance, porque subir
+`--chars` traz o símbolo inteiro e o corte já não diz o resto. `--lines A-B` lê só as linhas pedidas,
+em linhas do arquivo (as mesmas de `line`/`endLine` do `code outline`), e a resposta traz `_slice`
+`{asked, from, to, clamped, symbol}`: faixa maior que o símbolo é presa a ele com `clamped:true`,
+faixa que não toca o símbolo é erro nomeando onde ele está (`NOT_FOUND`), e `--chars` continua
+valendo dentro do pedaço (`truncated`). Faixa mal formada, invertida, zero, negativa ou sem valor é
+erro de uso (`USAGE`) em `parseLineRange`; `--lines` em outra sub-ação do `code` é recusado pelo
+nome. Sem `--lines`, a saída é a de antes, byte a byte (nenhum `_slice`). Medido: 40 linhas do meio de
+`Game` custam 2.654 bytes (2.815 impressos) contra 13.548 do símbolo inteiro cortado no teto.
+
+**Mapa do arquivo por campos (`code outline --fields`).** O mapa de `packages/core/game.ts` sai com
+100.013 bytes (646 símbolos com assinatura) e é o maior arquivo indexado do motor. `--fields` projeta
+cada símbolo nos campos pedidos, do símbolo inteiro do índice (por isso `name` e `doc` também
+valem, além de `qualified`, `kind`, `line`, `endLine`, `signature`, `exported`), com o mesmo formato e
+as mesmas recusas do `query --fields` (caminho com ponto e índice, teto de 20 campos, nome de
+protótipo recusado); campo que não existe em nenhum símbolo mostrado volta em `unknownFields`. O
+envelope do mapa (imports, exports, headings, tests, importers) não é projetado e continua igual.
+Medido no mesmo arquivo: `--fields name,line` → 31.961 bytes (56.263 impressos), um terço do mapa
+inteiro.
+
 Coleções de `query/edit`: item, building, resident, recipe, milestone, animal, dialogue, map, offer
 (plural também). Habilidade (`skill`) não é coleção de projeto: o catálogo de habilidades mora em
 código (`packages/core/abilities.ts`), então `edit skill ...` recusa como coleção desconhecida
@@ -386,7 +410,11 @@ nem aceita. Filtros: `--category`, `--milestone`, `--trait`, `--requires`, `--wh
 `--limit`. `--fields price,category` projeta só os campos pedidos de cada linha (caminho com ponto e
 índice de lista valem: `profile.traits`, `entities.0.name`; a chave que volta é o próprio caminho, o
 valor vai sanitizado e o teto de 20 campos por consulta mora em `tools/agent/limits.ts`, recusado
-nomeando em vez de cortado). Campo que não existe em nenhuma linha mostrada volta em `unknownFields`,
+nomeando em vez de cortado). Com `--fields` a linha traz `id` e os campos pedidos; a origem (`origin`,
+de onde vem o valor efetivo) só volta se for pedida na lista (`--fields origin,price`), porque o mesmo
+caminho de arquivo repetido em cada linha era 57% de uma lista de 200 itens (15.816 de 27.807 bytes
+no jogo real: a consulta de 200 itens só com preço e categoria caiu de 29.597 para 11.963 bytes
+compactos, −60%); sem `--fields` a linha é a de sempre (`id`, `origin`, `data`), byte a byte. Campo que não existe em nenhuma linha mostrada volta em `unknownFields`,
 para erro de digitação não virar lista vazia calada; id que não existe volta com `suggestions` (até 8
 ids próximos, sem acento nem caixa) — id que existe mas o filtro tirou não sugere. O corte é sempre
 avisado em `_cut` `{shown, total, truncated}` e `--limit` vale até 200, sem corte escondido.
@@ -421,7 +449,10 @@ inteiros como teto de referência. Cada tarefa traz dois tamanhos: `outputBytes`
 comparável com medições antigas) e `printedBytes` (o que a CLI escreve com `--json` recuado, mais
 a quebra de linha final — o tamanho lido de verdade quando não se pede `--compact`), com
 `estimatedTokens`/`printedEstimatedTokens` como caracteres/4; os totais somam os dois. A tarefa
-`queryFields` mede a lista de 200 itens só com preço e categoria (`--fields price,category`).
+`queryFields` mede a lista de 200 itens só com preço e categoria (`--fields price,category`); as
+tarefas `codeReadSlice` (40 linhas do meio do maior símbolo do repositório, pelo `--lines`) e
+`codeOutlineFields` (mapa do arquivo com mais símbolos, por `--fields name,line`) medem os cortes da
+parte 3 — 14 tarefas no total.
 Só leitura e dry-run no projeto/perfil. Sem `--out`, nada grava;
 com `--out <pasta>` salva `benchmark-<data-hora>.json` nessa pasta (o `doctor` salva
 `doctor-<data-hora>.json` do mesmo jeito) e com `--out <arquivo.json>` salva nesse nome

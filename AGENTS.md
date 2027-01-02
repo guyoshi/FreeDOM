@@ -55,9 +55,14 @@ Cada edição direta no PC do criador reinicia o jogo dele e ele não consegue c
    devolve só o essencial de cada arquivo, com a mesma recusa nomeada do `query --fields`.
 2. Para símbolo conhecido: `code find|read|references|impact <símbolo> --json`; para arquivo grande:
    `code outline <arquivo> --json`. Referências são sintáticas/textuais, não prova semântica.
+   Símbolo de milhares de linhas: `code read <símbolo> --lines A-B` lê só o pedaço pedido (linhas
+   do arquivo, as mesmas de `line`/`endLine` do outline), sem gastar o teto de caracteres no
+   símbolo inteiro, e `code outline <arquivo> --fields name,line` devolve o mapa só com os campos
+   pedidos (mesmas recusas do `query --fields`, desconhecido em `unknownFields`).
 3. Para dado de projeto grande: `query <coleção> [id] --project <arquivo> --json` (lista enxuta com
    `--fields price,category` em vez da entidade inteira; campo que não existe volta em unknownFields, id
-   que não existe volta com suggestions); para alterar:
+   que não existe volta com suggestions; com `--fields` a linha traz id e os campos pedidos e a origem
+   (`origin`) só volta se for pedida — `--fields origin,price`); para alterar:
    `edit <coleção> <id> --project <arquivo> --set campo=valor --dry-run --json`, confira o diff e só então `--apply`. Valor que vem do perfil: `edit progression <caminho> --project <arquivo> --set campo=valor --dry-run --json` (ex.: `itemPrices --set maca=12`, `offers.maca --set price=12`, `buildings.casa --set hours=6`, `milestones.list.0 --set day=3`), mesmo dry-run/hash/undo, gravando só o perfil.
    Vários de uma vez, não um por um: `edit batch --project <arquivo> --ops operacoes.json --dry-run --json`
    (lista de `{"kind":"item","id":"tenda","set":{"price":700}}`, tudo-ou-nada, um undo só) e, no perfil,

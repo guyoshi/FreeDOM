@@ -150,19 +150,47 @@ export function resolveImport(from:string,spec:string){
 export function findSymbols(index:RepoIndex,name:string){
   const q=plain(name);return index.files.flatMap(f=>f.symbols.filter(s=>plain(s.qualified)===q||plain(s.name)===q).map(s=>({path:f.path,...s})));
 }
-export function outline(index:RepoIndex,path:string){
+export function outline(index:RepoIndex,path:string,options:{fields?:string[]}={}){
   const f=index.files.find(x=>x.path===path);if(!f)throw Error(`Arquivo não indexado: ${path}`);
-  return {path:f.path,bytes:f.bytes,estimatedTokens:estimateTokens(f.bytes),responsibility:f.responsibility,imports:f.imports,exports:f.exports,
-    symbols:f.symbols.map(s=>({qualified:s.qualified,kind:s.kind,line:s.line,endLine:s.endLine,signature:s.signature,exported:s.exported})),
-    headings:f.headings,tests:f.tests,
+  const base={path:f.path,bytes:f.bytes,estimatedTokens:estimateTokens(f.bytes),responsibility:f.responsibility,imports:f.imports,exports:f.exports};
+  const tail={headings:f.headings,tests:f.tests,
     importers:index.files.filter(x=>x.imports.some(i=>resolveImport(x.path,i.from)===path)).map(x=>x.path)};
+  /* Sem --fields o mapa é o de sempre (todos os campos de cada símbolo). Com --fields
+     projeta cada símbolo nos campos pedidos, do símbolo inteiro do índice (então `name`
+     e `doc` também valem), com o mesmo formato e as mesmas recusas do query --fields;
+     campo que não existe em nenhum símbolo mostrado volta em unknownFields. */
+  const fields=options.fields?.length?[...new Set(options.fields)]:[];
+  if(!fields.length)
+    return {...base,symbols:f.symbols.map(s=>({qualified:s.qualified,kind:s.kind,line:s.line,endLine:s.endLine,signature:s.signature,exported:s.exported})),...tail};
+  const unknownFields=f.symbols.length?fields.filter(name=>!f.symbols.some(s=>fieldAt(s,name)!==undefined)):[];
+  return {...base,symbols:f.symbols.map(s=>projectRow(s,fields)),...tail,
+    ...(unknownFields.length?{unknownFields}:{})};
 }
-export function readSymbol(root:string,index:RepoIndex,name:string,maxChars=12000){
+export type ReadOptions={lines?:{from:number;to:number}};
+export function readSymbol(root:string,index:RepoIndex,name:string,maxChars=12000,options:ReadOptions={}){
   const found=findSymbols(index,name);if(!found.length)throw Error(`Símbolo não encontrado: ${name}`);
-  return found.slice(0,8).map(s=>{
+  const range=options.lines;
+  /* Sem --lines a resposta é a de sempre (símbolo inteiro até o teto de caracteres).
+     Com --lines só vale o pedaço pedido, em linhas do arquivo, preso ao símbolo: o que
+     está fora dele não sai, e `_slice` diz onde a faixa foi presa em vez de devolver
+     linha de outro código em silêncio. Faixa que não toca o símbolo é erro com as linhas
+     dele, não lista vazia. */
+  const alvos=range?found.slice(0,8).filter(s=>s.line<=range.to&&s.endLine>=range.from):found.slice(0,8);
+  if(range&&!alvos.length){
+    const onde=found.slice(0,8).map(s=>`${s.qualified} (${s.path}: ${s.line}-${s.endLine})`).join(', ');
+    throw Error(`As linhas pedidas (${range.from}-${range.to}) ficam fora do símbolo ${name}: ${onde}.`);
+  }
+  return alvos.map(s=>{
     const lines=readFileSync(join(root,s.path),'utf8').split('\n');
-    let code=lines.slice(s.line-1,s.endLine).join('\n');const truncated=code.length>maxChars;if(truncated)code=code.slice(0,maxChars);
-    return {path:s.path,qualified:s.qualified,kind:s.kind,line:s.line,endLine:s.endLine,signature:s.signature,code,truncated};
+    const base={path:s.path,qualified:s.qualified,kind:s.kind,line:s.line,endLine:s.endLine,signature:s.signature};
+    if(!range){
+      let code=lines.slice(s.line-1,s.endLine).join('\n');const truncated=code.length>maxChars;if(truncated)code=code.slice(0,maxChars);
+      return {...base,code,truncated};
+    }
+    const from=Math.max(range.from,s.line),to=Math.min(range.to,s.endLine);
+    let code=lines.slice(from-1,to).join('\n');const truncated=code.length>maxChars;if(truncated)code=code.slice(0,maxChars);
+    return {...base,code,truncated,_slice:{asked:{from:range.from,to:range.to},from,to,
+      clamped:from!==range.from||to!==range.to,symbol:{line:s.line,endLine:s.endLine}}};
   });
 }
 export function references(root:string,index:RepoIndex,name:string,limit=60){
@@ -305,12 +333,23 @@ export function queryProject(loaded:LoadedProject,kind:string,id?:string,filters
   }
   const shown=rows.slice(0,Math.max(LIMITS.listLimit.min,Math.min(LIMITS.listLimit.max,limit)));
   const fields=options.fields?.length?[...new Set(options.fields)]:[];
-  const unknownFields=fields.length&&shown.length?fields.filter(f=>!shown.some(r=>fieldAt(r,f)!==undefined)):[];
+  /* `origin` é campo da linha, não do dado: com --fields volta só quando é pedido (a
+     chave é o próprio nome `origin`, fora de `data`), então não entra em unknownFields. */
+  const unknownFields=fields.length&&shown.length?fields.filter(f=>f!=='origin'&&!shown.some(r=>fieldAt(r,f)!==undefined)):[];
   const extra:{unknownFields?:string[];suggestions?:string[]}={};
   if(unknownFields.length)extra.unknownFields=unknownFields;
   if(id&&!idFound){const suggestions=nearbyIds(list,id);if(suggestions.length)extra.suggestions=suggestions;}
   return {project:loaded.file,progression:loaded.progressionFile||null,kind,id:id||null,filters,
-    results:shown.map(r=>({id:String(r.id||r.item||''),origin:originOf(loaded,kind,String(r.id||r.item||'')),data:fields.length?projectRow(r,fields):sanitize(r)})),
+    results:shown.map(r=>{
+      const id=String(r.id||r.item||'');
+      /* Sem --fields a linha é a de sempre (id, origin, data). Com --fields a linha traz
+         id e os campos pedidos; a origem só vem se `origin` estiver na lista — repetir o
+         mesmo caminho em cada linha era mais da metade de uma lista longa. */
+      const dado=fields.length?projectRow(r,fields):sanitize(r);
+      return !fields.length||fields.includes('origin')
+        ?{id,origin:originOf(loaded,kind,id),data:dado}
+        :{id,data:dado};
+    }),
     _cut:{shown:shown.length,total:rows.length,truncated:rows.length>shown.length},...extra};
 }
 function parseValue(raw:string):unknown{

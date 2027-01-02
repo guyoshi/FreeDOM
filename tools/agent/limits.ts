@@ -20,6 +20,7 @@ export const LIMITS={
   benchmarkRepeat:{min:1,max:20},
   listLimit:{min:1,max:200},
   queryFields:{maxFields:20,maxLength:64},
+  lines:{min:1,max:1000000},
   tokens:{min:1,max:1000000},
   chars:{min:1,max:1000000},
   coord:{min:-100000,max:100000},
@@ -135,6 +136,26 @@ export function parseQueryFields(value:unknown,label='--fields'):Checked<string[
   if(unique.length>LIMITS.queryFields.maxFields)
     return bad(`${label} pede ${unique.length} campos; o teto é ${LIMITS.queryFields.maxFields} por consulta.`);
   return ok(unique);
+}
+
+/** Faixa de linhas do `code read --lines A-B`, em linhas do arquivo (linha 1 é a
+ *  primeira, as mesmas que o `code outline` mostra em line/endLine). Só INICIO-FIM com
+ *  inteiros dentro da faixa declarada e início <= fim; texto solto, zero, negativo,
+ *  fração, faixa invertida ou sem traço é erro nomeado — nada vira "a faixa mais
+ *  próxima" em silêncio. */
+export function parseLineRange(value:unknown,label='--lines'):Checked<{from:number;to:number}>{
+  if(typeof value!=='string'||!value.trim())
+    return bad(`${label} pede uma faixa INICIO-FIM (ex.: --lines 120-160).`);
+  const m=/^\s*(\d+)\s*-\s*(\d+)\s*$/.exec(value);
+  if(!m)
+    return bad(`${label}: faixa mal formada: ${JSON.stringify(value)} (use INICIO-FIM, ex.: 120-160).`);
+  const from=intInRange(m[1],`${label} início`,LIMITS.lines.min,LIMITS.lines.max);
+  if(!from.ok)return from;
+  const to=intInRange(m[2],`${label} fim`,LIMITS.lines.min,LIMITS.lines.max);
+  if(!to.ok)return to;
+  if(to.value<from.value)
+    return bad(`${label}: o fim ${to.value} é antes do início ${from.value} (use INICIO-FIM com início <= fim).`);
+  return ok({from:from.value,to:to.value});
 }
 
 type Body=Record<string,unknown>;
