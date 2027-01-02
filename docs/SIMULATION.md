@@ -60,5 +60,42 @@ ninguém confundir.
 - O hash resume **dia, hora, clima e o mundo inspecionado** (`inspectState`). Dois mundos diferentes
   podem, em tese, dar o mesmo hash (são dois hashes de 32 bits); na prática ele serve para "mudou ou
   não mudou".
-- O balanceamento (E2), a inspeção em lote (E3) e o custo por módulo (E4) vêm depois, em cima desta
-  base.
+- A inspeção em lote (E3) e o custo por módulo (E4) vêm depois, em cima desta base.
+
+## Balanceamento (E2): `npm run balance`
+
+Lê o mesmo mundo da simulação (mesma semente, mesma entrada → mesmo relatório) e responde às três
+perguntas de quem ajusta números:
+
+```
+npm run balance -- --days 30 --seed 1 --day-ms 60000
+npm run balance -- --days 5 --project C:\sites\FreeDOM\Projects\island-demo\island-demo.freedom.json
+npm run balance -- --days 4 --seeds 1,2,3 --json
+```
+
+Opções: as mesmas do `sim` (`--days`, `--seed`, `--template`, `--day-ms`, `--json`) mais
+`--project <arquivo>` (o arquivo do jogo, com as regras — o que o Studio abre) e `--seeds 1,2,3`
+(várias sementes de uma vez, uma linha de leitura cada).
+
+O que o relatório traz:
+
+- **Tempo até desbloqueio** — a lista do que destravou, em ordem: `dia`, `minuto de jogo ativo`,
+  `tipo` (marco, desbloqueio, conquista, achado) e o nome que o jogo mostra. Vem do registro que o
+  próprio jogo já faz (P127).
+- **Fluxo de moedas** — uma amostra por dia de jogo: quanto havia no começo do dia e quanto mudou.
+  Traz saldo inicial e final, número de dias com entrada, o melhor dia e o dia da primeira moeda.
+  Projeto **sem economia** diz isso em vez de mostrar zeros.
+- **Gargalo** — um só veredito, na ordem do que mais segura o jogo: `calendario` (o marco já tinha as
+  metas prontas e só esperava o dia), `material` (falta o quê em quantas obras), `moedas` (a
+  economia existe e não andou), `seca` (muito tempo sem novidade) ou `nada`.
+- **Avisos** do próprio jogo (P137: `waiting-on-calendar`, `calendar-dominated`, `longest-gap`…) e a
+  **leitura** numa frase.
+
+### O que o balanceamento ainda não vê (dito, não escondido)
+
+- A simulação é um mundo **sem jogador apertando botões**: ninguém vende na feira nem compra na
+  loja. Por isso, num projeto com economia as moedas podem ficar paradas — e o relatório diz
+  `moedas 0 → 0` e aponta `moedas` como gargalo, em vez de inventar movimento.
+- Os modelos prontos (`farm`, `adventure`, `blank`, `rpg`) não têm economia nem marcos, então neles a
+  parte de moedas/marcos só aparece quando o modelo os tem (os testes criam marcos à mão para
+  cobrir o caminho).

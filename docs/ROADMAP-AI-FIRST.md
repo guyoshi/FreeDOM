@@ -142,7 +142,7 @@ Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o m
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
 | E1 | Simulação determinística do jogo no Node (sem navegador) | **feito** (01/01) | Dois processos com a mesma semente dão o mesmo hash; 30 dias de jogo simulados sem render — `core/sim-runner.ts`, `npm run sim`, `tests/sim-runner.test.ts` (5 testes), `docs/SIMULATION.md` |
-| E2 | Simulador de balanceamento | a fazer | Relatório com tempo até desbloqueio, fluxo de moedas e gargalo, repetível por semente |
+| E2 | Simulador de balanceamento | **feito** (01/01) | Relatório com tempo até desbloqueio, fluxo de moedas e gargalo, repetível por semente — `core/sim-balance.ts`, `npm run balance`, `tests/sim-balance.test.ts` (5 testes), `docs/SIMULATION.md` |
 | E3 | Inspeção de jogo e cenários em lote | a fazer | Inventário, tarefas e economia legíveis pelo agente; lote compara estados |
 | E4 | Desempenho por módulo | a fazer | Tamanho de build e custo por turno medidos antes/depois de ligar cada módulo |
 
@@ -1270,6 +1270,38 @@ O que o gate cobra (repetir com a mesma semente) está coberto, e a semente entr
 próprio).
 
 **Suíte 1033/1033, `tsc` limpo.** Próximo: E2 (simulador de balanceamento em cima desta base).
+
+### 01/01/2027 (31) — Lote E, item E2: o balanceamento em três perguntas
+
+**O que entrou.** `core/sim-balance.ts`: `runBalance(workspace,{days,seed,dayLengthMs,droughtMinutes})`
+roda o mundo do E1 e devolve o relatório: **tempo até desbloqueio** (lista em ordem: dia, minuto de
+jogo ativo, tipo — marco, desbloqueio, conquista, achado — e o nome que o jogo mostra, tudo vindo do
+registro que o jogo já faz desde o P127), **fluxo de moedas** (uma amostra por dia de jogo, saldo,
+dias com entrada, melhor dia, dia da primeira moeda) e **gargalo** (um veredito só, na ordem
+calendário → material → moedas → seca → nada), mais os avisos do P137 e a leitura numa frase.
+`tools/balance.ts` + `npm run balance`: `--days`, `--seed`, `--seeds 1,2,3`, `--template`,
+`--day-ms`, `--json` e **`--project <arquivo>`** — dá para medir o próprio jogo, não só os modelos.
+`docs/SIMULATION.md` ganhou a seção do balanceamento; capacidade `balance-sim`.
+
+**Para isso o E1 ganhou a linha do tempo:** `runSimulation(...,{trace:true})` guarda uma amostra por
+dia de jogo (moedas, itens, gente) — barato, sem inspecionar tudo a cada dia.
+
+**Gate cumprido:** (1) mesma semente → mesmo relatório (teste compara o relatório inteiro, menos o
+tempo de máquina) e o hash é o mesmo do `runSimulation`; (2) tempo até desbloqueio sai com dia e
+minuto (marco satisfeito no dia 1 aparece como `dia 1 · 0 min`); (3) fluxo de moedas conferido
+dia a dia (teste com amostras feitas à mão: diferenças, melhor dia, primeira moeda) e, sem economia,
+o relatório diz que não há moedas a medir; (4) gargalo de calendário sai quando um marco já tem as
+metas prontas e só espera o dia, com o aviso do jogo ao lado.
+
+**Duas honestidades.** A primeira: num marco liberado **antes** do dia dele (o primeiro, num jogo
+novo) a conta de espera do calendário do P127 fica com número grande — o balanceamento só acusa
+espera de calendário quando ela **de fato** segurou o marco (saiu no dia ou depois). A segunda: a
+simulação não tem jogador apertando botões, então num jogo com economia ninguém vende; rodando 5
+dias do próprio jogo (`--project island-demo.freedom.json`) o relatório mostra `moedas 0 → 0` e
+aponta `moedas` como gargalo, em vez de inventar movimento. O projeto do jogo é mais pesado: 5 dias
+em ~11 s (contra ~1,5 s dos modelos).
+
+**Suíte 1038/1038, `tsc` limpo.** Próximo: E3 (inspeção de jogo e cenários em lote).
 
 ### 02/01/2027 (26) — Fase 0: os documentos deixam de mandar abrir página que não existe
 

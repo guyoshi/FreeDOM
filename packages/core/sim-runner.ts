@@ -24,7 +24,11 @@ export type SimOptions={
   maxTicks?:number;
   /** Turnos extras depois de fechar os dias (para ver o mundo reagir a mais um pouco). */
   extraTicks?:number;
+  /** Guarda uma amostra por dia de jogo (moedas, itens, gente) para ler o fluxo depois. */
+  trace?:boolean;
 };
+/** Amostra do começo de um dia de jogo (o que dá para ler sem desenhar nem inspecionar tudo). */
+export type SimDay={day:number;coins:number|null;items:number;people:number};
 export type SimSummary={
   seed:number;days:number;ticks:number;ms:number;
   day:number;hour:number;weather:string|null;season:string|null;
@@ -33,7 +37,8 @@ export type SimSummary={
   /** Frase curta do que mais mexeu no período (para o relatório). */
   notes:string[];
 };
-export type SimResult={run:SimSummary;hash:string;state:ReturnType<Game['inspectState']>};
+export type SimResult={run:SimSummary;hash:string;state:ReturnType<Game['inspectState']>;
+  /** Só com `trace: true`: uma amostra por dia de jogo, na ordem. */trace?:SimDay[]};
 
 /** Roda a simulação sem tela. `workspace.rules` é obrigatório: é o mesmo contrato da cena sem tela. */
 export function runSimulation(workspace:{project:Project;rules?:Rules},opts:SimOptions):SimResult{
@@ -52,7 +57,12 @@ export function runSimulation(workspace:{project:Project;rules?:Rules},opts:SimO
   const maxTicks=opts.maxTicks??Math.max(1,Math.round(opts.days))*ticksPerDay*2+ticksPerDay;
   const t0=Date.now();
   let ticks=0;
-  while(game.day<targetDay&&ticks<maxTicks){game.tick();ticks++;}
+  const trace:SimDay[]|undefined=opts.trace?[]:undefined;
+  const sample=()=>{if(trace)trace.push({day:game.day,coins:game.store?.money.coins??null,
+    items:Object.keys(game.store?.warehouse??{}).length,people:game.characters().length});};
+  sample();
+  while(game.day<targetDay&&ticks<maxTicks){const before=game.day;game.tick();ticks++;
+    if(trace&&game.day!==before)sample();}
   for(let i=0;i<(opts.extraTicks??0);i++){game.tick();ticks++;}
   const state=game.inspectState();
   const hash=digest({day:game.day,hour:+game.hour.toFixed(4),weather:game.weather,state});
@@ -67,6 +77,7 @@ export function runSimulation(workspace:{project:Project;rules?:Rules},opts:SimO
   return {
     hash,
     state,
+    ...(trace?{trace}:{}),
     run:{seed,days:Math.round(opts.days),ticks,ms:Date.now()-t0,day:game.day,hour:+game.hour.toFixed(2),
       weather:game.weather??null,season:state.climate?.season??null,people,tasks,
       builds:state.construction.length,crops:state.crops.length,animals:state.animals.length,
