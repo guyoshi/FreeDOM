@@ -87,9 +87,10 @@ trazia 80 de 7.302 curvas e 80 de 2.855 props sem avisar, e `--lists full` devol
 inteiros em 1,2 MB; `code outline --parts symbols --fields name,line` (tarefa `codeOutlineParts`) →
 21.215 bytes compactos (38.032 impressos) contra 31.961 do mapa por campos; e o olhar da partida sem
 repetição (métricas e resumo do log que vinham iguais em dois lugares) numa sessão real: 15.560 →
-12.448 bytes (−20%, medido fora do benchmark, que é offline). Os totais das 16 tarefas (114.525
-compactos, 200.643 impressos) também não se comparam com os das 14, pelo mesmo motivo: a lista
-mudou.
+12.448 bytes (−20%, medido fora do benchmark, que é offline). Os totais das 16 tarefas (115.454
+compactos, 201.680 impressos na medição da árvore publicada, depois do rebase com o trabalho
+paralelo: `codeFind` e `codeRead` cresceram porque o `loadProject` mudou lá) também não se comparam
+com os das 14, pelo mesmo motivo: a lista mudou.
 
 Não medido aqui: tempo/token de uma LLM real nas seis tarefas de referência, GPU do PC do criador,
 primeira meia hora jogada e memória do Chromium em partida longa. Meta de reduzir 50% continua meta,
