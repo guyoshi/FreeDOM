@@ -7,6 +7,7 @@ import {mkdtempSync,readFileSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {localize,textCatalog,textTranslator} from '../packages/core/localization.ts';
+import {engineCatalog,engineText,engineTexts,setEngineTexts,t} from '../packages/core/strings.ts';
 import {activeLanguage,editLocalization,localizationScreen} from '../packages/core/localization-screen.ts';
 import {economySchema} from '../packages/core/storage.ts';
 import {validateWorkspace} from '../packages/core/authoring.ts';
@@ -108,12 +109,14 @@ test('CLI: lista, mostra o que falta, traduz (ensaio por padrão, --apply grava)
   const keys=run(['keys',file]);
   assert.equal(keys.exit,0);
   assert.match(keys.text,/fala:ola:1 — Bom dia, ilha!/);
-  assert.match(keys.text,/\(13 texto\(s\) · idioma en-GB · queda pt-BR\)/);
+  const count=textCatalog(workspace().project,RECIPES).length;
+  assert.match(keys.text,new RegExp(`\\(${count} texto\\(s\\) · idioma en-GB · queda pt-BR\\)`));
   const json=JSON.parse(run(['keys',file,'--json']).text);
   assert.equal(json.language,'en-GB');assert.equal(json.fallback,'pt-BR');
   // O que falta, dito com a chave e o português.
   const missing=run(['missing',file]);
-  assert.match(missing.text,/Faltam 13 de 13 em en-GB/);
+  assert.equal(run(['missing',file,'--json']).exit,0);
+  assert.match(missing.text,new RegExp(`Faltam ${count} de ${count} em en-GB`));
   assert.match(missing.text,/marco:1:name — Primeiro vizinho/);
   assert.equal(run(['check',file]).exit,1,'sem as traduções, o check acusa');
   // Ensaio: diz o que faria e não grava.
@@ -135,6 +138,33 @@ test('CLI: lista, mostra o que falta, traduz (ensaio por padrão, --apply grava)
   assert.equal(run(['set',file,'tela:pause:title:text','X','--lang','xx-YY']).exit,2);
   assert.equal(run(['set',file,'nao:existe','X']).exit,3);
   assert.equal(run(['keys',join(dir,'nao-existe.freedom.json')]).exit,3);
+});
+
+test('os textos do próprio motor saem do código: pausa e configurações pedem por chave, com queda para o português',()=>{
+  // O catálogo do motor entra no catálogo do projeto com a chave que a tradução usa.
+  const entries=textCatalog(workspace().project,RECIPES);
+  const motor=entries.filter(e=>e.where==='motor');
+  assert.ok(motor.length>=40,'as frases do motor estão no catálogo: '+motor.length);
+  assert.deepEqual(motor.find(e=>e.key==='motor:pausa.titulo'),{key:'motor:pausa.titulo',where:'motor',label:'Motor: pausa.titulo',text:'Pausa'});
+  assert.equal(engineCatalog().length,Object.keys(engineTexts).length);
+  // A tradução vence; sem ela, o português do código; idioma sem tabela, o português.
+  const loc={fallback:'pt-BR',translations:{'en-GB':{'motor:pausa.titulo':'Paused','motor:config.titulo':'Settings'}}};
+  assert.equal(engineText('pausa.titulo',loc,'en-GB'),'Paused');
+  assert.equal(engineText('pausa.salvar',loc,'en-GB'),'Salvar','sem tradução, o português do código');
+  assert.equal(engineText('pausa.titulo',loc,'fr-FR'),'Pausa');
+  assert.equal(engineText('pausa.titulo',undefined,'en-GB'),'Pausa');
+  // O jogo guarda o idioma em uso; `t()` lê dele.
+  setEngineTexts(undefined,'pt-BR');
+  assert.equal(t('pausa.titulo'),'Pausa');
+  setEngineTexts(loc,'en-GB');
+  assert.equal(t('pausa.titulo'),'Paused');
+  assert.equal(t('pausa.continuar'),'Continuar');
+  setEngineTexts(undefined,'pt-BR');
+  // A janela de pausa e a de configurações pedem as frases por chave (nada de literal no código).
+  const menus=readFileSync(new URL('../packages/runtime-phaser/game-menus.ts',import.meta.url),'utf8');
+  for(const key of ['pausa.titulo','pausa.continuar','pausa.escolher','config.titulo','config.som','config.restaurar'])
+    assert.ok(menus.includes(`t('${key}')`),`game-menus pede ${key}`);
+  assert.doesNotMatch(menus,/windowBox\('Pausa'|windowBox\('Configurações'/,'os títulos não são mais literais');
 });
 
 

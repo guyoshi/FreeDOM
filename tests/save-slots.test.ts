@@ -164,8 +164,13 @@ test('the screens follow the mockup and reuse the opaque cream menus',()=>{
     assert.ok(screen.includes(text),text);
   for(const text of ['Continuar','Carregar jogo','Novo jogo','Opções'])
     assert.ok(title.includes(`'${text}'`),text+' on the title');
+  // D7: the pause labels left the code for the engine's text catalogue (core/strings.ts) and the
+  // menu asks for them by key, so they can be translated in the project's language table.
+  const strings=readFileSync(new URL('../packages/core/strings.ts',import.meta.url),'utf8');
   for(const text of ['Continuar','Salvar','Carregar','Configurações'])
-    assert.ok(menus.includes(`'${text}'`),text+' in the pause');
+    assert.ok(strings.includes(`'${text}'`),text+' in the pause (catálogo do motor)');
+  for(const key of ['pausa.continuar','pausa.salvar','pausa.carregar','pausa.configuracoes'])
+    assert.ok(menus.includes(`t('${key}')`),key+' in the pause');
   assert.match(screen,/Todas as ilhas estão ocupadas/,'full islands warn instead of overwriting');
   for(const text of ['Novo jogo','Nome da ilha','Começar'])
     assert.ok(screen.includes(text),text+' on the new game screen');

@@ -4,6 +4,7 @@
  *  guarda o texto de origem (pt-BR); a tradução entra por idioma. Dai puro, sem DOM. */
 import * as z from 'zod';
 import type {Quest} from './quests.ts';
+import {engineCatalog} from './strings.ts';
 
 const locale=z.string().regex(/^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/).max(24);
 export const localizationSchema=z.strictObject({
@@ -29,16 +30,16 @@ export type WithTexts={
   characters?:readonly {id:string;name:string}[];
   recipes?:readonly {id:string;steps:readonly {action?:string;text?:string}[]}[];
 };
-export type TextEntry={key:string;where:'fala'|'item'|'missão'|'marco'|'tela'|'personagem';label:string;text:string};
+export type TextEntry={key:string;where:'fala'|'item'|'missão'|'marco'|'tela'|'personagem'|'motor';label:string;text:string};
 
 /** Todas as chaves de texto do projeto, com o texto original (pt-BR) e onde ele mora. */
-export type RecipeLike={id:string;steps:readonly {action?:string;text?:string}[]};
+export type RecipeLike={id:string;steps:readonly unknown[]};
 export function textCatalog(project:WithTexts,recipes:readonly RecipeLike[]=project.recipes??[]):TextEntry[]{
   const out:TextEntry[]=[];
   const add=(key:string,where:TextEntry['where'],label:string,text:string)=>out.push({key,where,label,text});
   for(const recipe of recipes){
     let n=0;
-    for(const step of recipe.steps)if(step.action==='dialogue.show'&&typeof step.text==='string'){
+    for(const step of recipe.steps as readonly {action?:string;text?:string}[])if(step.action==='dialogue.show'&&typeof step.text==='string'){
       n++;add(`fala:${recipe.id}:${n}`,'fala',`Fala ${n} de ${recipe.id}`,step.text);
     }
   }
@@ -64,7 +65,8 @@ export function textCatalog(project:WithTexts,recipes:readonly RecipeLike[]=proj
     }
   }
   for(const c of project.characters??[])add(`personagem:${c.id}:name`,'personagem',`Nome de ${c.id}`,c.name);
-  return out;
+  // As frases do próprio motor (pausa, configurações): traduzíveis como qualquer texto do jogo.
+  return [...out,...engineCatalog()];
 }
 /** A tradução de uma chave: o idioma pedido, depois a queda, depois o próprio texto de origem. */
 export function localize(loc:Localization|undefined,language:string,key:string,source:string):string{

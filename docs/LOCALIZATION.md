@@ -32,20 +32,28 @@ aplicar a tabela onde só recebe a frase pronta.
 
 ## O que já roda em outra língua
 
-`renderScreen` (o desenho das telas do projeto) aceita um tradutor: os **textos e os rótulos de botão
-das telas** saem da tabela no idioma escolhido, com queda para o português. O tradutor foi ligado no
-preview do Studio (aba Telas) e na simulação.
+- **As telas do projeto** (`renderScreen`): textos e rótulos de botão saem da tabela no idioma
+  escolhido, com queda para o português. Ligado no preview (aba Telas) e na simulação.
+- **As falas** (segunda metade do D7): toda linha dita por um evento passa pelo tradutor por texto de
+  origem — a frase em português vira a chave (`fala:<receita>:<n>`) e sai traduzida; o **nome de quem
+  fala** também (`personagem:<id>:name`). O mesmo caminho vale para as perguntas de `dialogue.choose`.
+- **Os textos do próprio motor** (`core/strings.ts`): uma chave por frase visível, com o português como
+  base, no catálogo do projeto como `motor:<chave>`. Já saíram do código: a **janela de pausa**
+  (título, Continuar, Salvar, Carregar, Configurações, dicas de controle) e a **janela de
+  configurações** inteira (Som, Tela, Desempenho, Jogo, Controles, todas as opções, "Restaurar padrão",
+  dicas), mais os **títulos das janelas** do HUD (Inventário, Armazém, Jornada da Ilha, Plantar,
+  Reciclagem, Mercado, Presentear) e o botão **Mochila**.
 
 ## O que ainda NÃO roda (dito com todas as letras)
 
-1. **Os textos do próprio motor** — janelas do HUD (mochila, armazém, loja, moradores, pausa,
-   configurações), tela de título e avisos — continuam em português no código. Virar cada um para chave
-   é uma passada longa, arquivo por arquivo.
-2. **A caixa de fala do jogo** ainda não lê a tabela do projeto: o tradutor por texto de origem está
-   pronto e testado, falta ligá-lo no caminho do evento até a fala.
+1. O resto dos rótulos do HUD (botões e listas dentro das janelas de mochila, armazém, loja, moradores,
+   ficha do morador) e a **tela de título** ainda são literais em português no código.
+2. Os **rótulos das escolhas** de `dialogue.choose` não entram no catálogo (só a pergunta e a fala).
+3. Os avisos (toasts) e as notificações do motor continuam em português.
 
 Por isso o item está marcado **feito em parte** no roadmap e a capacidade `localization` continua
-**parcial**.
+**parcial** — o que falta está nomeado acima, e cada peça nova é o mesmo passo: pôr a frase em
+`engineTexts`, pedir `t('chave')` no lugar do literal e a tradução entra pela tabela.
 
 ## No Studio: painel Idiomas (aba Sistemas)
 
@@ -86,7 +94,11 @@ npm run lang -- remove <ws> <chave> [--lang en-GB]
 
 | Arquivo | O que faz |
 |---|---|
+| `packages/core/strings.ts` | os textos do próprio motor, fora do código: catálogo, `engineText`, `t()` e `setEngineTexts` |
 | `packages/core/localization.ts` | a tabela, o catálogo de chaves, a queda (`localize`) e o tradutor por texto de origem |
+| `packages/runtime-phaser/game-menus.ts` | pausa e configurações pedem as frases por chave (`t('...')`) |
+| `packages/runtime-phaser/game-hud.ts` | títulos das janelas do HUD e o botão Mochila pedem por chave |
+| `packages/studio/preview.ts` | põe o idioma em uso e traduz fala e nome de quem fala |
 | `packages/core/localization-screen.ts` | a leitura (`localizationScreen`), e as edições (`editLocalization`) com o validador |
 | `packages/core/model.ts` | `project.localization` no validador do projeto |
 | `packages/runtime-phaser/ui.ts` | `renderScreen` traduz texto e rótulo de botão das telas do projeto |

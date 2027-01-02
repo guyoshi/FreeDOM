@@ -2,6 +2,7 @@ import {bottleScene,type BookView,type BottleScene} from './bottle-ui.ts';
 /** On-screen HUD for life/management games: money, clock, characters, inventory and warehouse.
  * Plain DOM over the game view. It only reads and calls the host; rules stay in core. */
 import type {Controls,Control} from '../core/input.ts';
+import {t} from '../core/strings.ts';
 import {Input} from './input.ts';
 import {mediaUrl} from './game-media.ts';
 import {iconNode,iconVersion,weatherNode,type SkyStateInput} from './icon-resolver.ts';
@@ -476,7 +477,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     // Money goes as a present too: one tile, with the coins the player has.
     const moneyCell=recipient&&host.giveMoney&&coin?button('gh-cell'+(giftPick==='money'?' picked':''),'Dinheiro',()=>{picked='';giftPick='money';render();},coinOf(coin),span('gh-n',String(coins))):null;
     const it=picked?item(picked):undefined,count=host.store().inventory[picked]??0,used=it?host.usedIn(it.id):[];
-    const box=windowBox(recipient?`Presentear ${recipient.name}`:'Inventário',
+    const box=windowBox(recipient?`${t('janela.presentear')} ${recipient.name}`:t('janela.inventario'),
       tabs(categories,tab,id=>{tab=id;picked='';giftPick='';}),
       div('gh-split',
         div('gh-left',div('gh-between',span('','Espaços'),span(slotsUsed(host.store().inventory)>=host.economy.inventory.slots?'gh-full':'',usage('inventory'))),bar(slotsUsed(host.store().inventory)/host.economy.inventory.slots),
@@ -563,10 +564,10 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     };
     const total=Object.values(marked).reduce((a,b)=>a+b,0);
     const arrow=(from:Side,name:'right'|'left')=>button('gh-arrow'+(side===from&&total?' on':''),from==='warehouse'?'Levar para o Inventário':'Guardar no Armazém',()=>move(from),icon(name,22));
-    const box=windowBox('Armazém',
+    const box=windowBox(t('janela.armazem'),
       tabs(categories,tab,id=>{tab=id;marked={};}),
       host.economy.warehouse.slots?null:div('gh-line','Construa um baú para guardar coisas.'),
-      div('gh-columns',column('warehouse','📦','Armazém'),div('gh-arrows',arrow('warehouse','right'),span('gh-total',total?String(total):''),arrow('inventory','left')),column('inventory','🎒','Inventário')),
+      div('gh-columns',column('warehouse','📦',t('janela.armazem')),div('gh-arrows',arrow('warehouse','right'),span('gh-total',total?String(total):''),arrow('inventory','left')),column('inventory','🎒',t('janela.inventario'))),
       amount(host.store()[side][picked]??0),
       div('gh-iconbar',iconBtn('Marcar tudo','check',markAll,entries(side).length>0),
         iconBtn('Transferir','sync',()=>move(),total>0)));
@@ -825,7 +826,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         ...(d.tab==='achievements'?[span('gh-tag','Conquista')]:d.tab==='discoveries'?[span('gh-tag','Descoberta')]:[]),
         ...(d.isNew?[span('gh-tag green','Novo')]:[])))
         :[div('gh-line small','Nada descoberto ainda.')]));
-    const box=windowBox('Jornada da Ilha',
+    const box=windowBox(t('janela.jornada'),
       div('gh-tabs',tab('marcos','Marcos','🏁',!!host.milestones?.view()?.news),
         tab('descobertas','Descobertas','🔭',newCollection>0),
         tab('colecoes','Coleções','📖',newCollection>0)),
@@ -923,7 +924,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const iconBtn=(label:string,glyph:keyof typeof icons,onclick:()=>void,enabled:boolean,on=false)=>{
     const b=button('gh-iconbtn'+(on?' on':''),label,onclick,icon(glyph,22));b.disabled=!enabled;return b;
   };
-  const plantView=()=>windowBox('Plantar',div('gh-recipes plant',...seeds.map(s=>{
+  const plantView=()=>windowBox(t('janela.plantar'),div('gh-recipes plant',...seeds.map(s=>{
     const b=button('gh-recipe',s.name,()=>{screen=undefined;try{s.run();}catch(e){host.error(e);}render();},art(s),span('',`${s.name} × ${s.count}`));
     b.dataset.key='seed:'+s.name;return b;
   })));
@@ -981,13 +982,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   };
   /** What can be recycled on the left; what the chosen one becomes on the right; what is going through at the bottom. */
   const recycleView=()=>{
-    const v=host.recycling?.view(person);if(!v)return windowBox('Reciclagem',div('gh-line',''));
+    const v=host.recycling?.view(person);if(!v)return windowBox(t('janela.reciclagem'),div('gh-line',''));
     const mine=v.items.filter(i=>i.have>0),queue=v.items.filter(i=>i.waiting>0).sort((a,b)=>Number(b.item===v.now)-Number(a.item===v.now));
     if(!mine.some(i=>i.item===picked))picked=mine[0]?.item??'';
     const it=mine.find(i=>i.item===picked),n=it?units('recycle:'+it.item,it.have):0;
     const gives=(i:typeof v.items[number],times:number)=>[...i.gives.map(g=>span('gh-need',itemArt(g.item),'× '+g.count*times)),
       ...(i.money?[span('gh-need',coinOf(host.economy.currencies.find(c=>c.id===i.money!.currency)),'× '+i.money.amount*times)]:[])];
-    return windowBox('Reciclagem',
+    return windowBox(t('janela.reciclagem'),
       div('gh-split',
         div('gh-left',el('div',{className:'gh-grid',style:'gap:10px'},...mine.map(i=>cell('inventory',i.item,i.have,()=>{picked=i.item;render();},i.item===picked?' picked':'')),
           ...Array.from({length:Math.max(0,12-mine.length)},()=>span('gh-cell empty')))),
@@ -998,7 +999,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   };
   /** The shelf on the left; the chosen product, its price and stocking on the right. */
   const marketView=()=>{
-    const v=host.market?.view(person);if(!v)return windowBox('Mercado',div('gh-line',''));
+    const v=host.market?.view(person);if(!v)return windowBox(t('janela.mercado'),div('gh-line',''));
     if(!v.products.some(i=>i.item===picked))picked=v.products[0]?.item??'';
     const it=v.products.find(i=>i.item===picked),room=it?Math.max(0,it.capacity-it.stock):0;
     const n=it?units('market:'+it.item,Math.max(1,room)):0;
@@ -1149,7 +1150,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         div('gh-four',
           selected.talks?button('gh-act4'+(selected.important?' important':''),selected.important?'Conversar (importante)':'Conversar',()=>{host.talk(selected.id);},icon('chat',26)):off(button('gh-act4','Conversar',()=>{},icon('chat',26))),
           button('gh-act4'+(selected.points?' important':''),selected.points?'Ficha (pontos para gastar)':'Ficha',()=>open('person',selected.id),icon('card',26)),
-          button('gh-act4','Mochila',()=>open('bag',selected.id),icon('bag',26)),
+          button('gh-act4',t('hud.mochila'),()=>open('bag',selected.id),icon('bag',26)),
           off(button('gh-act4','Tarefas',()=>{},icon('routines',26)))));
     }
     if(target==='order')card.querySelector('.gh-task.add:not(:disabled)')?.classList.add('gh-discovery');

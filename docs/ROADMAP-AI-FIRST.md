@@ -135,7 +135,7 @@ Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o m
 | D4 | Interface que se ajusta à tela (responsiva) | **feito** (01/01) | A tela cresce junto com a janela (`--ui-zoom` = largura/1920, mínimo 0,6, publicada pelo renderizador e aplicada em `.ui-screen`); a conferência "cabe na tela?" (`core/ui-fit.ts`) mede cada tela em 1280×720, 1920×1080 e 2560×1440 pela mesma conta no Studio (aba Telas), em `npm run ui-fit` e em `tests/ui-fit.test.ts` (4/4), acusando sobra, corte e sobreposição; `docs/UI-FIT.md` |
 | D5 | Economia como tela visual | **feito** (01/01) | Aba Economia no Studio (moedas, ofertas da loja, preços, custos de obra/peça/terreno e desbloqueios com o marco da Jornada em palavras, filtro e "o que não fecha") sobre `core/economy-screen.ts` (`economyScreen`, `editEconomy` — tudo ou nada, `validateProject` no fim); `npm run economy -- show|check|offer|take-offer|price|cost|unlock [--apply] [--json]` com a mesma conta; `docs/ECONOMY-SCREEN.md`; `tests/economy-screen.test.ts` (4/4) |
 | D6 | Missões como tela visual | **feito** (01/01) | Missão como dado em `project.quests` (`core/quests.ts`): passos com objetivos no mesmo idioma dos marcos (rótulo, medida, quantos, `of`, `items`) e recompensa (itens, moedas, desbloqueios); aba Missões no Studio (`studio/quests-view.ts`) e `npm run quests -- list|show|check|new|step|goal|drop|reward|giver|from [--apply] [--json]` sobre `core/quest-screen.ts` (`questScreen`, `editQuests` — tudo ou nada, `validateProject` no fim), com o "não fecha" auditando objetivos pelo `auditProgression` dos marcos; `docs/QUESTS.md`; `tests/quests.test.ts` (4/4). "Missões" saiu de "Em breve" |
-| D7 | Localização | **feito em parte** (01/01) | Entrou a tabela de textos do projeto (`project.localization`, mesma forma do pacote de evento: `fallback` + `translations`), o catálogo de chaves estáveis (`core/localization.ts`: falas, itens, missões, marcos, telas e nomes), a leitura (`core/localization-screen.ts`: `localizationScreen`, `editLocalization` tudo ou nada, `validateProject` no fim), o painel **Idiomas** em Sistemas (`studio/lang-panel.ts`), o comando `npm run lang -- keys|missing|set|remove|check [--lang xx] [--apply] [--json]`, e o renderizador das telas do projeto já aplica a tabela (`renderScreen(..., translate)`); `docs/LOCALIZATION.md`; `tests/localization.test.ts` (4/4). **Falta:** os textos do próprio motor (janelas do HUD, pausa, tela de título) continuam em português no código e a caixa de fala do jogo ainda não lê a tabela — a capacidade `localization` segue **parcial** |
+| D7 | Localização | **feito em parte** (01/01, 2 rodadas: tabela + falas + textos do motor) | Tabela de textos do projeto (`project.localization`, `fallback` + `translations`), catálogo de chaves (`core/localization.ts`: falas, itens, missões, marcos, telas, nomes, e as frases do motor como `motor:<chave>`), leitura e edições (`core/localization-screen.ts`), painel **Idiomas** em Sistemas, `npm run lang -- keys|missing|set|remove|check`, telas do projeto traduzidas (`renderScreen(..., translate)`), **falas e nome de quem fala** traduzidos no caminho do evento (`studio/preview.ts` + `textTranslator`) e **os textos do próprio motor fora do código** (`core/strings.ts`: pausa inteira, configurações inteiras, títulos das janelas do HUD e botão Mochila pedindo `t('...')`); `docs/LOCALIZATION.md`; `tests/localization.test.ts` (5 testes). **Falta:** o resto dos rótulos do HUD, a tela de título, os rótulos das escolhas de `dialogue.choose` e os avisos — a capacidade `localization` segue **parcial** |
 
 ### Lote E — Qualidade e autonomia
 
@@ -1116,6 +1116,50 @@ acusada, e o idioma de queda protegido; a linha de comando de ponta a ponta, com
 **Fim do Lote D:** D1 a D6 feitos, D7 feito em parte com o resto nomeado. Próximo trabalho a decidir
 com o criador (frente Oráculo ou a segunda metade do D7).
 
+### 01/01/2027 (27) — D7, segunda metade: as falas e os textos do próprio motor saem do código
+
+**O que faltava do diário 26:** (1) a caixa de fala do jogo não lia a tabela; (2) os textos do próprio
+motor (pausa, configurações, janelas do HUD) estavam literais em português no código.
+
+**Falas:** o caminho do evento até a fala tem um lugar só — o port do preview (`studio/preview.ts`).
+Ali a linha dita (`showDialogue`) e a pergunta (`chooseDialogue`) passam a ser traduzidas pelo
+**tradutor por texto de origem** (`textTranslator`, já testado): a frase em português acha a chave
+(`fala:<receita>:<n>`) e sai na língua escolhida, com queda para o português; o **nome de quem fala**
+passa pelo mesmo caminho (`personagem:<id>:name`).
+
+**Textos do motor:** nasceu `core/strings.ts` — um catálogo com **uma chave por frase visível**
+(português como base), `engineText(chave, tabela, idioma)` com a mesma queda (idioma → queda →
+português do código), `setEngineTexts` (o jogo guarda o idioma em uso) e `t(chave)`, que as janelas do
+motor chamam. As frases do motor entram no **catálogo do projeto** como `motor:<chave>`, então
+aparecem sozinhas no painel **Idiomas** e no `npm run lang -- keys/missing`, e a tradução entra pela
+mesma tabela (nada de tabela paralela). Saiu do código: a **janela de pausa** inteira (título,
+Continuar, Salvar, Carregar, Configurações, dicas), a **janela de configurações** inteira (Som, Tela,
+Desempenho, Jogo, Controles e todas as opções, "Restaurar padrão", dicas), os **títulos das janelas do
+HUD** (Inventário, Armazém, Jornada da Ilha, Plantar, Reciclagem, Mercado, Presentear) e o botão
+**Mochila**. O idioma em uso é publicado no mesmo lugar que monta as mensagens do jogo
+(`previewMessages`), que o preview, a simulação e a aba Telas já chamam.
+
+**Contrato de teste que mudou (e por quê):** `tests/save-slots.test.ts` exigia os literais
+`'Continuar'`, `'Salvar'`, `'Carregar'`, `'Configurações'` dentro de `game-menus.ts`. Com o D7 eles
+mudaram de casa: o teste passou a exigir essas palavras no **catálogo do motor** (`core/strings.ts`) e
+as chaves (`t('pausa.continuar')`…) no menu — a intenção ("a pausa tem esses rótulos") continua
+coberta, agora no lugar certo.
+
+**O que continua faltando (nomeado):** o resto dos rótulos do HUD (botões e listas dentro das janelas),
+a **tela de título**, os rótulos das **escolhas** de `dialogue.choose` e os avisos/notificações. Cada
+peça nova é o mesmo passo: frase em `engineTexts` → `t('chave')` no lugar do literal → tradução pela
+tabela.
+
+**Provas:** `tests/localization.test.ts` **5/5** (o catálogo do motor dentro do do projeto com
+`motor:<chave>` e o texto original; a queda `engineText` nas três situações; `t()` lendo o idioma em
+uso; e o contrato de `game-menus` pedindo pausa e configurações por chave, sem os títulos literais) e a
+suíte completa **1014/1014**.
+
+**Nota de convivência:** `packages/core/capabilities.ts` segue com a nota antiga da capacidade
+`localization` porque o arquivo tem, na árvore de trabalho, a capacidade nova de outra sessão
+(`ui-window`) — atualizar a nota ali junto levaria o trabalho dela no meu commit; fica registrado aqui
+e no `docs/LOCALIZATION.md`.
+
 ### 02/01/2027 (26) — Fase 0: os documentos deixam de mandar abrir página que não existe
 
 **O buraco que a fase tapou:** o motor tem duas páginas hoje — `index.html` (o Studio) e `play.html`
@@ -1203,4 +1247,27 @@ quebrada ainda não foram feitos.
 **Próximo passo:** decidir se a janela por dados substitui a janela escrita à mão no jogo (ela tem
 presentes, vender, pegar na mão e colocar no chão) e, em paralelo, ligar a confirmação do descarte
 e o foco por teclado.
+
+### 02/01/2027 (2) — Fase 3, segundo passo: quantidade e o que só o jogo sabe (a troca foi aprovada)
+
+O criador decidiu que **a janela de inventário do jogo passa a ser montada por dados**. Antes de
+trocar, o modelo precisou expressar o que a janela real tem, para a troca não tirar nada do jogador:
+
+- `detail` com `amount:true` — o passo de quantidade (− `3` +); o número é limitado ao que a pilha
+  tem, nunca zero (`amountOf`), e é ele que o descarte usa.
+- Ação de botão `host` — `{kind:'host', do:'sell'|'gift'|'take'|'place'|'open', of, ask?}`: só o
+  jogo sabe se pode agora, e responde por botão (`HostAnswers`) via `planWindow(…, host)`; sem
+  resposta o botão fica apagado com a dica dita. Quem age continua sendo o jogo.
+- Renderizador (`runtime-phaser/ui.ts`): `amount(lista, n)` e `host(respostas)` além de `select` e
+  `filter`; `.ui-amount`/`.ui-step` no `ui.css`.
+- `tests/ui-window.test.ts` 7/7 (novo teste da quantidade e da ação de hospedeiro, com o teste
+  negativo do botão sem resposta e da referência quebrada). `tests/ui-cli.test.ts` 3/3,
+  `tests/ui.test.ts` e `tests/ui-fit.test.ts` verdes; `npx tsc --noEmit` limpo.
+- Docs: `docs/UI-WINDOW.md` (seção “Quantidade e o que só o jogo sabe”) e a capacidade `ui-window`
+  atualizada.
+
+**O que ficou para o bloco seguinte:** ligar `inventory()` do `game-hud.ts` ao renderizador de
+telas. Hoje a janela do jogo é desenhada à mão (classes `gh-*`) e tem bolsas de morador, presentes
+com dinheiro, itens da casa e “Usado em”. A troca pede rodar o jogo e comparar as fotos antes e
+depois — o visual da janela é o que o jogador vê.
 
