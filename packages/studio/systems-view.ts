@@ -6,6 +6,7 @@ import {h,iconButton,select} from './dom.ts';
 import {slug} from '../core/new-game.ts';
 import {mobileEnabled,projectSettings,projectMetadata} from '../core/model.ts';
 import {controlsView} from './controls-view.ts';
+import {langPanel} from './lang-panel.ts';
 import type {App} from './main.ts';
 const systems=[['dialogue','Diálogos','Falas e escolhas'],['inventory','Inventário','Itens que as ações dão e pedem'],['actions','Ações em objetos','Colher, abrir, usar'],['needs','Necessidades','Energia, fome…'],['orders','Ordens a personagens','Fila e prioridades']] as const;
 const planned=[['actions','Combate'],['clock','Tempo e rotinas']] as const;
@@ -43,7 +44,8 @@ export function systemsView(app:App):Node[]{
       ...systems.map(([id,name,about])=>toggle(on.includes(id),name,about,()=>app.commit(d=>{d.project.systems=on.includes(id)?on.filter(x=>x!==id):[...on,id];}))),
       ...planned.map(([,name])=>toggle(false,name,'Em breve')),
       toggle(settings.pixelArt,'Pixel art',settings.pixelArt?'sem suavizar pixels':'imagem suavizada',()=>setSettings({pixelArt:!settings.pixelArt})))),
-    h('details',{className:'card'},h('summary',{},'Publicação: autor, versão e descrição'),h('div',{className:'fields'},text(metadata.author,'Autor',v=>setMetadata({author:v})),text(metadata.version,'Versão',v=>setMetadata({version:v||'0.1.0'})),text(metadata.description,'Descrição curta',v=>setMetadata({description:v}))))
+    h('details',{className:'card'},h('summary',{},'Publicação: autor, versão e descrição'),h('div',{className:'fields'},text(metadata.author,'Autor',v=>setMetadata({author:v})),text(metadata.version,'Versão',v=>setMetadata({version:v||'0.1.0'})),text(metadata.description,'Descrição curta',v=>setMetadata({description:v})))),
+    langPanel(app)
   ];
   const needs=h('section',{},...rules.attributes.map((a,i)=>h('div',{className:'step'},
     h('div',{className:'row'},h('strong',{},a.id),iconButton('trash','Remover necessidade',()=>edit(r=>{r.attributes.splice(i,1);r.autonomy=r.autonomy.filter(x=>x.attribute!==a.id);for(const t of r.objectTypes)for(const x of t.interactions)x.effects=x.effects.filter(e=>e.attribute!==a.id);}))),

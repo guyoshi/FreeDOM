@@ -135,7 +135,7 @@ Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o m
 | D4 | Interface que se ajusta à tela (responsiva) | **feito** (01/01) | A tela cresce junto com a janela (`--ui-zoom` = largura/1920, mínimo 0,6, publicada pelo renderizador e aplicada em `.ui-screen`); a conferência "cabe na tela?" (`core/ui-fit.ts`) mede cada tela em 1280×720, 1920×1080 e 2560×1440 pela mesma conta no Studio (aba Telas), em `npm run ui-fit` e em `tests/ui-fit.test.ts` (4/4), acusando sobra, corte e sobreposição; `docs/UI-FIT.md` |
 | D5 | Economia como tela visual | **feito** (01/01) | Aba Economia no Studio (moedas, ofertas da loja, preços, custos de obra/peça/terreno e desbloqueios com o marco da Jornada em palavras, filtro e "o que não fecha") sobre `core/economy-screen.ts` (`economyScreen`, `editEconomy` — tudo ou nada, `validateProject` no fim); `npm run economy -- show|check|offer|take-offer|price|cost|unlock [--apply] [--json]` com a mesma conta; `docs/ECONOMY-SCREEN.md`; `tests/economy-screen.test.ts` (4/4) |
 | D6 | Missões como tela visual | **feito** (01/01) | Missão como dado em `project.quests` (`core/quests.ts`): passos com objetivos no mesmo idioma dos marcos (rótulo, medida, quantos, `of`, `items`) e recompensa (itens, moedas, desbloqueios); aba Missões no Studio (`studio/quests-view.ts`) e `npm run quests -- list|show|check|new|step|goal|drop|reward|giver|from [--apply] [--json]` sobre `core/quest-screen.ts` (`questScreen`, `editQuests` — tudo ou nada, `validateProject` no fim), com o "não fecha" auditando objetivos pelo `auditProgression` dos marcos; `docs/QUESTS.md`; `tests/quests.test.ts` (4/4). "Missões" saiu de "Em breve" |
-| D7 | Localização | a fazer | O jogo roda em outra língua (interface e falas) com queda para pt-BR; textos fora do código |
+| D7 | Localização | **feito em parte** (01/01) | Entrou a tabela de textos do projeto (`project.localization`, mesma forma do pacote de evento: `fallback` + `translations`), o catálogo de chaves estáveis (`core/localization.ts`: falas, itens, missões, marcos, telas e nomes), a leitura (`core/localization-screen.ts`: `localizationScreen`, `editLocalization` tudo ou nada, `validateProject` no fim), o painel **Idiomas** em Sistemas (`studio/lang-panel.ts`), o comando `npm run lang -- keys|missing|set|remove|check [--lang xx] [--apply] [--json]`, e o renderizador das telas do projeto já aplica a tabela (`renderScreen(..., translate)`); `docs/LOCALIZATION.md`; `tests/localization.test.ts` (4/4). **Falta:** os textos do próprio motor (janelas do HUD, pausa, tela de título) continuam em português no código e a caixa de fala do jogo ainda não lê a tabela — a capacidade `localization` segue **parcial** |
 
 ### Lote E — Qualidade e autonomia
 
@@ -1076,6 +1076,46 @@ limites ditos.
 
 **Próximo passo do D:** D7 (localização) — o último do lote.
 
+### 01/01/2027 (26) — Lote D, item D7: os textos do projeto fora do código, com tabela por idioma e queda para pt-BR (feito em parte, e o resto dito)
+
+**O que já existia e o que faltava:** o projeto guardava `settings.language` (pt-BR/en-GB) e **nada
+usava** — trocar o idioma não mudava uma letra no jogo. O pacote de evento já tinha o formato certo de
+tabela (`fallback` + `translations`), mas o projeto não tinha tabela nenhuma, nem chaves para os
+textos, nem tela, nem comando.
+
+**Feito:** `core/localization.ts` (novo) com a tabela `project.localization` na mesma forma do pacote
+de evento, o **catálogo de chaves estáveis** (`textCatalog`: `fala:<receita>:<n>`,
+`item:<id>:name|description`, `missao:<id>:name|summary|passo:<passo>:name|hint|objetivo:<n>`,
+`marco:<n>:name`, `tela:<tela>:name|<widget>:text|label`, `personagem:<id>:name`), `localize` (idioma
+pedido → queda pt-BR → texto original) e `textTranslator` (traduz por texto de origem, para o motor
+aplicar a tabela onde só recebe a frase pronta). `core/localization-screen.ts` (novo) com
+`localizationScreen` (linhas com original, tradução, "falta" e "chave que não existe") e
+`editLocalization` (`text.set`/`text.remove`/`language.ensure`, tudo ou nada, `validateProject` no
+fim, e o idioma de queda protegido: o texto original mora no projeto). No Studio, o painel **Idiomas**
+entrou na aba Sistemas, junto do "Idioma padrão": escolhe o idioma do jogo, filtra, e cada texto tem
+uma caixa com o português no lugar do texto vazio e o estado ao lado (traduzido / em português
+(queda) / sem tradução). Na linha de comando: `npm run lang -- keys|missing|set|remove|check
+[--lang xx] [--apply] [--json]`, ensaio por padrão, gravação só com `--apply` e validador antes,
+saídas 0/1/2/3. E o **renderizador das telas do projeto** (`renderScreen`) ganhou o tradutor: os
+textos e rótulos de botão das telas saem da tabela na língua escolhida, com queda para o português; o
+mesmo tradutor foi ligado no preview do Studio e na simulação.
+
+**O que ficou de fora, dito com todas as letras:** (1) os textos do **próprio motor** (janelas do HUD,
+pausa, mochila, loja, tela de título) continuam em português no código — virar cada um para chave é
+uma passada longa, arquivo por arquivo; (2) a **caixa de fala do jogo** ainda não lê a tabela do
+projeto (o tradutor por texto de origem está pronto e testado, falta ligá-lo no caminho do evento até
+a fala). Por isso o D7 está marcado **feito em parte** e a capacidade `localization` continua
+**parcial** — o resto está nomeado no próprio roadmap.
+
+**Provas:** `tests/localization.test.ts` **4/4** (o catálogo com uma chave por texto e nenhuma
+repetida; a queda para pt-BR nas quatro situações, incluindo idioma sem tabela e o tradutor por texto
+de origem; traduzir em tudo-ou-nada com o projeto original intacto, a "falta" dita e a chave órfã
+acusada, e o idioma de queda protegido; a linha de comando de ponta a ponta, com ensaio que não grava,
+`--apply` gravando, remoção voltando ao português e os códigos 2 e 3). `docs/LOCALIZATION.md`.
+
+**Fim do Lote D:** D1 a D6 feitos, D7 feito em parte com o resto nomeado. Próximo trabalho a decidir
+com o criador (frente Oráculo ou a segunda metade do D7).
+
 ### 02/01/2027 (26) — Fase 0: os documentos deixam de mandar abrir página que não existe
 
 **O buraco que a fase tapou:** o motor tem duas páginas hoje — `index.html` (o Studio) e `play.html`
@@ -1110,4 +1150,57 @@ apagado em 01/01** (decisão 1; era o `game.ts` do Phaser, ~700 linhas), e o `ga
 dessas menções. `npx tsc --noEmit` 0 erros, `npm run validate` ok, `npm run build` verde, suíte
 completa **993/993 verde**. O que ainda falta do "motor otimizado para IA" não é do motor: a
 comparação de tokens/fatura com DeepSeek/Cline, que é do criador.
+
+
+### 02/01/2027 — Fase 3 (primeiro passo): a janela de inventário vira dado
+
+Fecha a investigação pedida pela missão (o diagnóstico de 01/01 sobre `uiOf`) e entrega o primeiro
+pedaço real do editor universal de interfaces: uma janela com **itens à esquerda, detalhe à
+direita, filtros no topo e botão de descarte** montada só com comandos de tela, sobre o inventário
+de verdade.
+
+**O diagnóstico, confirmado e corrigido.** `uiOf` (`packages/core/ui.ts`) descartava calado a tela
+chamada `inventory`, o componente `inventory` e todo botão que apontasse para ela. O motivo era
+real — a janela que o jogador usa mora no HUD do jogo (`game-hud.ts`), e o componente declarativo
+só desenhava uma grade chapada de espaços. Agora `uiOf` devolve o que foi escrito: o componente
+cresceu em vez de continuar escondido. O HUD do jogo **não** foi tocado.
+
+**O que entrou**
+
+- `packages/core/ui.ts`: componentes `list` (linhas de uma fonte real, `bind:'inventory'`),
+  `filters` (abas por categoria com contagem), `detail` (a linha escolhida) e a ação de botão
+  `discard` (`of`, `ask`); o validador acusa `Lista inexistente em <tela>: <id>` e
+  `Filtro repetido em <id>`. Categorias lidas de `ITEM_CATEGORIES` (`core/storage.ts`).
+- `packages/core/ui-window.ts` (novo, dado puro): `planWindow(screen, data, state)` devolve
+  listas, filtros, detalhes e botões (com `why` quando o descarte é recusado), mais
+  `discardBlock`, `unknownItems`, `selectedRow`.
+- `packages/core/storage.ts`: `discard(store, economy, from, moves)` e
+  `keptCount(store, economy, group)` — a última de um grupo `keep` não é descartada, como já era
+  ao vender; tudo ou nada; sem dinheiro de volta.
+- `packages/runtime-phaser/ui.ts` + `ui.css`: o renderizador desenha as peças pelo plano e devolve
+  `select`, `filter` e `plan()` (clique e teste no mesmo caminho). Rótulos das abas passam pelo
+  `translate` da localização.
+- `packages/studio/ui-view.ts`: prévia com o catálogo real do projeto e itens de exemplo; o modo
+  avançado cria lista, filtros, detalhe e botão descartar.
+- `packages/core/ui-fit.ts`: lista, filtros e detalhe têm medida própria na conferência “cabe na
+  tela?”.
+- `tools/ui.ts` (`npm run ui`): `show`, `check`, comandos com **ensaio por padrão**, diff compacto,
+  `--apply` só depois de validar (arquivo temporário + renomear), backup em `backups/ui-…json` e
+  `--restore` que volta ao estado exato; saídas 0/1/2/3.
+- Catálogo: capacidade `ui-window` (parcial) com intenções PT/EN. Docs: `docs/UI-WINDOW.md`.
+
+**Testes:** `tests/ui-window.test.ts` 6/6 e `tests/ui-cli.test.ts` 3/3 (novos), mais
+`tests/ui.test.ts`, `tests/ui-fit.test.ts`, `tests/window-fit.test.ts`, `tests/menus-mockup.test.ts`,
+`tests/hud-icons.test.ts` e `tests/engine-boundary.test.ts` verdes (22/22 no conjunto de interface).
+`npx tsc --noEmit` limpo.
+
+**Lacunas (ditas, não disfarçadas):** a janela por dados ainda não é usada pelo HUD do jogo; a
+confirmação do descarte (`ask`) não está ligada ao popup; sem foco por teclado, rolagem
+virtualizada, arrastar-e-soltar, layout aninhado, breakpoints nem tema por janela; a conferência
+visual nas três resoluções (captura + relatório de diferença) e o teste de regressão em fixture
+quebrada ainda não foram feitos.
+
+**Próximo passo:** decidir se a janela por dados substitui a janela escrita à mão no jogo (ela tem
+presentes, vender, pegar na mão e colocar no chão) e, em paralelo, ligar a confirmação do descarte
+e o foco por teclado.
 
