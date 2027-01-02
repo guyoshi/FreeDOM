@@ -107,7 +107,7 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
-| B1 | Catálogo de capacidades por domínio e por intenção | **feito (v1)** (01/01: 56 capacidades) | `npm run capabilities -- find "câmera"` devolve estado real; 56 capacidades (42 prontas, 11 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe. Cresce conforme o motor ganha capacidade nova (entraram `prompt-prototype`, `visual-identity`, `event-editor`, `character-animation`, `cutscene-timeline`, `responsive-ui` e `economy-screen`) |
+| B1 | Catálogo de capacidades por domínio e por intenção | **feito (v1)** (01/01: 57 capacidades) | `npm run capabilities -- find "câmera"` devolve estado real; 57 capacidades (43 prontas, 11 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe. Cresce conforme o motor ganha capacidade nova (entraram `prompt-prototype`, `visual-identity`, `event-editor`, `character-animation`, `cutscene-timeline`, `responsive-ui`, `economy-screen` e `quest-screen`) |
 | B2 | Ativação efetiva de módulos (só o que o jogo usa) | **feito** (01/01: som, luz e partículas no runtime vivo; pacote do jogador 3 078 KB / 960 KB gzip) | No `sim-view` (runtime vivo) e na tela de título: sem áudio nada toca nem é baixado, sem luz a cena fica clara, sem partículas nada de clima/folhas/pegadas (os **bichos continuam**) — 15 testes + build verde. **Filtros**: o jogo não aplica filtro de câmera (a trava vale na prévia do Studio). **Pacote**: renderizador agora usa o Phaser já minificado (3 433 → 3 078 KB brutos). **Corte por projeto** (um jogo sem pesca baixar menos) fica como decisão: precisa de build por projeto e das regras separadas (B4) |
 | B3 | Prefabs, variantes e overrides | **feito** (01/01) | Um template usa prefab sem duplicar código; override individual coberto por teste |
 | B4 | Núcleo compacto: separar `core/game.ts` por responsabilidade | **em andamento** (01/01: DEV, lixo, tarefas, fazenda e pesca fora; 5 206 → 4 658) | `game.ts` menor em passos pequenos, suíte verde em cada passo, sem mudar comportamento. Já saíram: `game-dev.ts`, `game-waste.ts`, `game-tasks.ts`, `game-farm.ts`, `game-fishing.ts` |
@@ -134,7 +134,7 @@ Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o m
 | D3 | Cutscene com timeline | **feito** (01/01) | Linha do tempo (fala, câmera, espera, efeito) em `npm run cutscene -- list\|show\|new\|add\|move\|remove\|skippable\|check` e na aba Cinema do Studio, sobre as mesmas funções puras (`core/cutscene.ts`); a cutscene é receita de evento com `skippable`, roda no mesmo executor do jogo e o `EventRunner` a encerra como pulada (`tests/cutscene.test.ts` 5/5); `docs/CUTSCENE.md` |
 | D4 | Interface que se ajusta à tela (responsiva) | **feito** (01/01) | A tela cresce junto com a janela (`--ui-zoom` = largura/1920, mínimo 0,6, publicada pelo renderizador e aplicada em `.ui-screen`); a conferência "cabe na tela?" (`core/ui-fit.ts`) mede cada tela em 1280×720, 1920×1080 e 2560×1440 pela mesma conta no Studio (aba Telas), em `npm run ui-fit` e em `tests/ui-fit.test.ts` (4/4), acusando sobra, corte e sobreposição; `docs/UI-FIT.md` |
 | D5 | Economia como tela visual | **feito** (01/01) | Aba Economia no Studio (moedas, ofertas da loja, preços, custos de obra/peça/terreno e desbloqueios com o marco da Jornada em palavras, filtro e "o que não fecha") sobre `core/economy-screen.ts` (`economyScreen`, `editEconomy` — tudo ou nada, `validateProject` no fim); `npm run economy -- show|check|offer|take-offer|price|cost|unlock [--apply] [--json]` com a mesma conta; `docs/ECONOMY-SCREEN.md`; `tests/economy-screen.test.ts` (4/4) |
-| D6 | Missões como tela visual | a fazer | Objetivos, passos e recompensa da missão legíveis e editáveis numa tela, com o mesmo validador |
+| D6 | Missões como tela visual | **feito** (01/01) | Missão como dado em `project.quests` (`core/quests.ts`): passos com objetivos no mesmo idioma dos marcos (rótulo, medida, quantos, `of`, `items`) e recompensa (itens, moedas, desbloqueios); aba Missões no Studio (`studio/quests-view.ts`) e `npm run quests -- list|show|check|new|step|goal|drop|reward|giver|from [--apply] [--json]` sobre `core/quest-screen.ts` (`questScreen`, `editQuests` — tudo ou nada, `validateProject` no fim), com o "não fecha" auditando objetivos pelo `auditProgression` dos marcos; `docs/QUESTS.md`; `tests/quests.test.ts` (4/4). "Missões" saiu de "Em breve" |
 | D7 | Localização | a fazer | O jogo roda em outra língua (interface e falas) com queda para pt-BR; textos fora do código |
 
 ### Lote E — Qualidade e autonomia
@@ -1038,6 +1038,43 @@ comando, desbloqueio por conquista/descoberta (`origins`) não entra nesta lista
 segue com tela própria (`docs/MARKET.md`).
 
 **Próximo passo do D:** D6 (missões em tela) — depois D7 (localização).
+
+### 01/01/2027 (25) — Lote D, item D6: a missão vira dado e ganha tela (passos, objetivos e recompensa) com o mesmo validador
+
+**O buraco:** "Missões" estava em "Em breve" na aba Sistemas e a missão só existia como **ações de
+evento** (`quest.start`, `quest.task`, `quest.finish`) escrevendo variáveis soltas — não havia onde
+escrever os passos, os objetivos e a recompensa, e o objetivo de uma missão não era nem um dado.
+
+**Feito:** `core/quests.ts` (novo) — a missão como dado em `project.quests`: `id`, `name`, `summary`,
+`giver` (personagem), `from` (marco da Jornada), `steps[]` (`id`, `name`, `hint`, `goals[]`) e
+`reward` (itens, moedas, desbloqueios). Os **objetivos são os mesmos dos marcos** (`goalSchema`:
+rótulo, medida, quantos, `of`, `items`), então a tela já os escreve como o criador lê ("Colher
+morangos — 5 contador do jogo (harvest)"), e `project.quests` entrou no `projectSchema`.
+`core/quest-screen.ts` (novo) com `questScreen` (leitura + o "não fecha"), `questProblems` e
+`editQuests` (nove comandos em **tudo ou nada**, `validateProject` no fim). O "não fecha" reusa o
+**mesmo auditor dos objetivos dos marcos** (`auditProgression`, trocando só o dono da queixa) e ainda
+acusa item/moeda de recompensa fora do catálogo, personagem que não existe e marco além da Jornada —
+o que o validador de forma não pega. No Studio entrou a aba **Missões** (ícone de pergaminho), com
+lista, nome/resumo/quem dá/abre em, passos com subir-descer-remover, objetivos com medida/quantos/de/
+itens, recompensa em três campos escritos e o bloco "O que não fecha"; "Missões" saiu de "Em breve".
+Na linha de comando: `npm run quests -- list|show|check|new|step|goal|drop|step-remove|reward|giver|
+from|remove [--apply] [--json]`, ensaio por padrão, gravação só com `--apply` e validador antes,
+saídas 0/1/2/3.
+
+**Honestidade sobre o alcance:** a missão é **dado de autoria**; quem liga e desliga os passos no jogo
+continua sendo a ação de evento, com `questId` = id da missão e `taskId` = id do passo (os mesmos ids).
+Painel de missões no jogo, contagem automática do objetivo e entrega da recompensa **não** existem
+ainda — por isso a capacidade `quests` **continua parcial** e a nova capacidade `quest-screen` é que
+fica pronta (a tela e a edição).
+
+**Provas:** `tests/quests.test.ts` **4/4** (leitura com objetivo e recompensa escritos e marco pelo
+nome; edição de sete comandos numa rodada com o projeto original intacto e os erros certos, incluindo
+último passo/último objetivo/passo repetido; o "não fecha" com cinco defeitos plantados e o validador
+de forma aceitando tudo; a linha de comando do ensaio ao `--apply`, com `check` saindo 1 e voltando a
+0 depois do `drop`, e os códigos 2 e 3). **57 capacidades (43 prontas)**, `docs/QUESTS.md` com os
+limites ditos.
+
+**Próximo passo do D:** D7 (localização) — o último do lote.
 
 ### 02/01/2027 (25) — Fase 0: os documentos deixam de mandar abrir página que não existe
 

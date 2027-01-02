@@ -76,6 +76,12 @@ Oferta, preço, custo e desbloqueio da economia num lugar só: moedas (quanto o 
 
 IA/CLI: `npm run economy -- show|check|offer|take-offer|price|cost|unlock <arquivo> [--apply] [--json]` — a mesma leitura e as mesmas edições; ensaio por padrão, `--apply` grava depois de validar. A aba **edita o que já existe**: criar item, moeda ou obra continua nas outras telas. Detalhes e limites em `docs/ECONOMY-SCREEN.md`.
 
+## Missões (aba Missões)
+
+A missão como dado em `project.quests`: nome, resumo, **quem dá** (personagem), **abre em** (marco da Jornada pelo nome, ou "sempre"), **passos** em ordem (nome, ajuda e os objetivos) e **recompensa** (itens, moedas e desbloqueios, escritos como `madeira:5, pedra:2`). Cada objetivo fala a mesma língua dos marcos — o que fazer, a medida (obras prontas, moradores, itens guardados, contador do jogo, casas, espécies, pratos, corações, habilidades, céus, estações, decoração, animais…), quantos, de quem/do quê e os itens — e aparece escrito como o criador lê ("Colher morangos — 5 contador do jogo (harvest)"). O bloco **"O que não fecha"** reusa o auditor dos objetivos dos marcos (contador que ninguém alimenta, céu que não existe, nível fora da faixa) e acusa também recompensa com item/moeda inexistente, quem dá que não existe e marco além da Jornada. Toda mudança passa pelo validador do projeto, em tudo ou nada (`editQuests` em `core/quest-screen.ts`).
+
+IA/CLI: `npm run quests -- list|show|check|new|step|goal|drop|step-remove|reward|giver|from|remove <arquivo> [--apply] [--json]`. A missão e o passo usam os mesmos ids das ações de evento (`quest.start`/`quest.task`/`quest.finish`); painel de missões no jogo, contagem automática do objetivo e entrega da recompensa ainda não existem. Detalhes e limites em `docs/QUESTS.md`.
+
 ## Modelos de personagem (CRIADO, TESTAR)
 
 Aba **Personagens e objetos → Modelos de personagem**. O modelo guarda aparência, tamanho, ponto dos pés e velocidade; cada personagem do mapa aponta para um modelo e pode ter velocidade própria. Sem modelo, continua um círculo.

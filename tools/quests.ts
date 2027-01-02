@@ -28,6 +28,8 @@ const usage='Use: quests list|show|check <ws> [--json] | new <ws> <id> <nome> | 
   +'step-remove <ws> <id> <passo> | reward <ws> <id> [--items a:1] [--money moeda:1] [--unlocks a,b] | '
   +'giver <ws> <id> <personagem|-> | from <ws> <id> <marco|-> | remove <ws> <id> [--apply]';
 class Usage extends Error{}
+/** Alvo que não existe: sai 3, como nos outros comandos; uso errado sai 2. */
+class Missing extends Error{}
 type Ws=Record<string,unknown>&{project:Project};
 const load=(path:string|undefined):{ok:true;ws:Ws}|{ok:false;exit:number;text:string}=>{
   if(!path)return {ok:false,exit:2,text:usage};
@@ -86,7 +88,7 @@ export function run(argv:string[]):Result{
   const edit=(...commands:QuestCommand[])=>editQuests(ws.project,commands);
   const findQuest=(questId:string)=>{
     const quest=screen().quests.find(q=>q.id===questId);
-    if(!quest)throw new Usage(`Missão inexistente: ${questId} (tem: ${screen().quests.map(q=>q.id).join(', ')||'nenhuma'})`);
+    if(!quest)throw new Missing(`Missão inexistente: ${questId} (tem: ${screen().quests.map(q=>q.id).join(', ')||'nenhuma'})`);
     return quest;
   };
   try{
