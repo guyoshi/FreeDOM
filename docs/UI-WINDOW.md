@@ -92,6 +92,25 @@ desenhada à mão com as classes `gh-*` e tem bolsas de morador, presentes com d
 casa e “Usado em”. A troca é o próximo bloco e pede rodar o jogo e comparar as fotos, porque o
 visual da janela é o que o jogador vê — nada de trocar às cegas.
 
+## A cola do inventário (`core/inventory-window.ts`)
+
+Dado puro, sem DOM: o que o HUD já tem vira o que a janela precisa.
+
+- `inventoryScreen(ui)` — acha a tela declarada para o inventário pelo que ela é (tela de menu com
+  uma lista e um detalhe), não pelo nome; sem tela declarada devolve `undefined` e o jogo segue
+  com a janela que já tem.
+- `inventoryData(store, economy)` — o `WindowData`: o que o jogador carrega, o catálogo (nome,
+  categoria, preço, linha do item por `itemDescription`, grupo `keep`) e quantos de cada grupo
+  guardado (`keptCount`).
+- `inventoryAnswers(screen, estado, itemDaLista)` — as `HostAnswers` por botão: vender (preço e
+  aceitação da Loja), presentear (há alguém escolhido), pegar na mão, colocar no chão, abrir o
+  armazém. O que não vier respondido fica apagado, com a dica.
+
+Testes em `tests/ui-window.test.ts` (8º teste). Ainda **não** está ligada no `mountHud`: falta
+passar a tela declarada e o estado do jogo ao HUD e trocar `inventory()` por ela — junto com as
+bolsas de morador, o presente de dinheiro e os itens da casa, que a janela por dados ainda não
+expressa.
+
 ## Onde isso roda
 
 | lugar | arquivo | o que faz |

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {editUi,themes,uiOf,uiSchema} from '../packages/core/ui.ts';
 import type {Screen,Ui} from '../packages/core/ui.ts';
-import {planWindow,selectedRow,unknownItems,discardBlock} from '../packages/core/ui-window.ts';
+import {planWindow,selectedRow,unknownItems,discardBlock,inventoryRows} from '../packages/core/ui-window.ts';
+import {inventoryScreen,inventoryData,inventoryAnswers} from '../packages/core/inventory-window.ts';
 import type {WindowData} from '../packages/core/ui-window.ts';
 import {discard,keptCount,newStore} from '../packages/core/storage.ts';
 import {economySchema} from '../packages/core/storage.ts';
@@ -162,5 +163,37 @@ test('a quantidade (− +) é do jogador e o descarte respeita o que ela pede',(
   const bad={...screen,id:'ma',groups:[...screen.groups.slice(0,3),{...screen.groups[3]!,widgets:[{id:'vender',type:'button' as const,label:'Vender',action:{kind:'host' as const,do:'sell' as const,of:'fantasma'}}]}]};
   assert.throws(()=>uiOfScreen(bad as Screen),/Lista inexistente/);
   assert.equal(ui.screens[0].groups.length,4);
+});
+
+test('a cola do inventário: a tela declarada, os dados da partida e as respostas do jogo',()=>{
+  const ui=uiOfScreen(windowScreen);
+  // A tela do inventário é achada pelo que ela é (lista + detalhe), não pelo nome.
+  assert.equal(inventoryScreen(ui)?.id,'inventario');
+  assert.equal(inventoryScreen(uiOfScreen({...windowScreen,id:'x',name:'X',kind:'hud'})),undefined,'tela de HUD não abre janela');
+  // Os dados da janela saem do store e do catálogo do projeto, com a conta de guardados do motor.
+  const store={...newStore(economy),inventory:{maca:3,madeira:2,machado:1}};
+  const data=inventoryData(store,economy);
+  assert.deepEqual(data.kept,{ferro:1});
+  assert.deepEqual(inventoryRows(data).map(r=>[r.id,r.count]),[['maca',3],['madeira',2],['machado',1]]);
+  assert.equal(data.items.find(i=>i.id==='maca')?.description,'Colheita da horta.');
+  assert.ok(data.items.find(i=>i.id==='machado')?.description,'item sem linha escrita ganha a linha do motor');
+  // As respostas por botão: cada ação pede o que só o jogo sabe, e o que não responder fica apagado.
+  const withHosts:Screen={...windowScreen,id:'loja',groups:[...windowScreen.groups.slice(0,3),{id:'rodape',anchor:'bottom',direction:'row',panel:false,animation:{...plain},widgets:[
+    {id:'vender',type:'button',label:'Vender',action:{kind:'host',do:'sell',of:'itens'}},
+    {id:'presentear',type:'button',label:'Presentear',action:{kind:'host',do:'gift',of:'itens'}},
+    {id:'maos',type:'button',label:'Pegar na mão',action:{kind:'host',do:'take',of:'itens'}},
+    {id:'chao',type:'button',label:'Colocar no chão',action:{kind:'host',do:'place',of:'itens'}},
+    {id:'armazem',type:'button',label:'Armazém',action:{kind:'host',do:'open',of:'itens'}}]}]};
+  const answers=inventoryAnswers(withHosts,{sell:item=>item==='maca'?{ok:true}:{ok:false,why:'A Loja não compra isto.'},
+    gift:false,take:item=>item==='machado',place:()=>false,open:true},()=> 'maca');
+  assert.equal(answers.vender!.enabled,true);
+  assert.equal(answers.presentear!.enabled,false);assert.match(answers.presentear!.why??'',/Escolha quem/);
+  assert.equal(answers.maos!.enabled,false);
+  assert.equal(answers.chao!.enabled,false);
+  assert.equal(answers.armazem!.enabled,true);
+  // E o plano já usa essas respostas: botão sem resposta alguma continua apagado com a dica.
+  const plan=planWindow(withHosts,data,{},{vender:answers.vender!});
+  assert.equal(plan.buttons.vender.enabled,true);
+  assert.equal(plan.buttons.maos.enabled,false);assert.match(plan.buttons.maos.why??'',/não respondeu/);
 });
 
