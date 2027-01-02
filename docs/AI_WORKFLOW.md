@@ -27,15 +27,15 @@ Para capacidade nova, buscar no catálogo interno e no índice Phaser; depois `n
 
 | Fase | Estado | Evidência/limite |
 |---|---|---|
-| 0 Medição | feita nesta máquina | `benchmark [--project <arquivo>] [--repeat N] [--out <pasta\|arquivo.json>] --json` mede as tarefas de referência (contexto, busca/leitura de código, leitura de um pedaço do símbolo e mapa do arquivo por campos, validação, consulta inteira, consulta enxuta por campos, edições dry-run de entidade/lote/perfil) com mediana de ms, bytes e tokens estimados caracteres/4, não fatura de LLM; cada tarefa traz `outputBytes` (JSON compacto) e `printedBytes` (o que a CLI escreve com `--json` recuado, o tamanho lido de verdade sem `--compact`); tarefa sem dado no projeto volta pulada com o motivo. Inclui `promptToPrototype` e `promptToPrototypeEn`: o roteiro de 17 passos "pedido → protótipo jogável" (C3), em português e inglês (docs/PROMPT-GAME.md) |
+| 0 Medição | feita nesta máquina | `benchmark [--project <arquivo>] [--repeat N] [--out <pasta\|arquivo.json>] --json` mede as tarefas de referência (contexto, busca/leitura de código, leitura de um pedaço do símbolo, mapa do arquivo por campos e só com os símbolos, validação, consulta inteira, consulta enxuta por campos e consulta de moradores, edições dry-run de entidade/lote/perfil) com mediana de ms, bytes e tokens estimados caracteres/4, não fatura de LLM; cada tarefa traz `outputBytes` (JSON compacto) e `printedBytes` (o que a CLI escreve com `--json` recuado, o tamanho lido de verdade sem `--compact`); tarefa sem dado no projeto volta pulada com o motivo. Inclui `promptToPrototype` e `promptToPrototypeEn`: o roteiro de 17 passos "pedido → protótipo jogável" (C3), em português e inglês (docs/PROMPT-GAME.md) |
 | 1 Agent/doctor | estabilizado | navegador sistema/PATH/Playwright, soluções no doctor, sessão morta limpa no status |
 | 2 Contexto | feito | índice incremental por hash em `.local/`, sinônimos PT/EN, limite e orçamento de tokens, projeção `--fields` (campo desconhecido em `unknownFields`) e resposta magra `--compact` |
-| 3 Código cirúrgico | feito | find/read/references/impact/outline com arquivo e linhas; referências sintáticas/textuais; leitura de um pedaço do símbolo (`code read --lines A-B`, faixa presa ao símbolo e avisada em `_slice`) e mapa do arquivo por campos (`code outline --fields`, mesmo formato e recusas do `query --fields`) |
-| 4 Query | feito | coleções principais, filtros, progressão efetiva, origem, sanitize de base64/mapa; projeção `--fields` (campo desconhecido em `unknownFields`; a linha traz id e os campos pedidos e a origem só volta se pedida, `--fields origin,price`), `suggestions` de id próximo e `--limit` honesto até 200 com `_cut {shown,total,truncated}` |
+| 3 Código cirúrgico | feito | find/read/references/impact/outline com arquivo e linhas; referências sintáticas/textuais; leitura de um pedaço do símbolo (`code read --lines A-B`, faixa presa ao símbolo e avisada em `_slice`) e mapa do arquivo por campos (`code outline --fields`, mesmo formato e recusas do `query --fields`) e só com as partes pedidas (`--parts symbols,imports,exports,headings,tests,importers`) |
+| 4 Query | feito | coleções principais, filtros, progressão efetiva, origem, sanitize de base64/mapa; projeção `--fields` (campo desconhecido em `unknownFields`; a linha traz id e os campos pedidos e a origem só volta se pedida, `--fields origin,price`), `suggestions` de id próximo e `--limit` honesto até 200 com `_cut {shown,total,truncated}`; lista grande de objetos resumida em `_summary {length, sample}` (padrão; `--lists full` traz inteira) em vez de corte calado em 80 |
 | 5 Edit | feito com limite | dry-run padrão, validação, atômico, hash, undo da última; lote multi-entidade `edit batch --ops` tudo-ou-nada com um undo só (teto em limits.ts); perfil de progressão editável granular (`edit progression <caminho> --set campo=valor`, lote só de progressão tudo-ou-nada, dry-run padrão, hash do perfil, um undo; lote misto base+perfil recusado) |
 | 6 Skills/contexto | feito | roteamento curto no AGENTS, `.clineignore`, `.clinerules` apontando à fonte única |
 | 7 Testes seletivos | feito | domínio/affected/all; seleção por nome, título e imports |
-| 8 Inspeção | feito | seções de estado somente leitura com limite e filtro por entidade (`agent inspect --entity <id>`, casa id/item/name, seção sem a entidade volta vazia com `_entity.found=false`) |
+| 8 Inspeção | feito | seções de estado somente leitura com limite e filtro por entidade (`agent inspect --entity <id>`, casa id/item/name, seção sem a entidade volta vazia com `_entity.found=false`); bloco repetido em outra parte da mesma resposta sai e é dito em `dedup` (métricas do perfil e `page.runLog`) |
 | 9 Diagnóstico | reaproveitado | diagnose/perf/visual/replay existentes; falha aponta log/diagnóstico local |
 | 10 Recursos | feito | cache incremental, saídas cortadas, sem servidor permanente novo |
 | 11 MCP | não feito, opcional | só depois, reutilizando a CLI; não é requisito |
@@ -58,7 +58,7 @@ medidas de verdade quando o comando roda com `--project` no jogo real, como no t
 automatizado com projeto+perfil temporários. Índice quente: 305 ms, 509 arquivos reusados.
 
 Medição no PC do criador (01/01/2027, win32-x64, Node v24.15.0, jogo real `Projects/island-demo`,
-`--repeat 5`, mediana): doctor 9/9 ok, 14 tarefas medidas e 0 puladas. No jogo real a resposta
+`--repeat 5`, mediana): doctor 9/9 ok, 16 tarefas medidas e 0 puladas. No jogo real a resposta
 recuada (o que a IA lê com `--json` sem `--compact`) é maior que o JSON compacto em toda tarefa:
 contexto 17.757 → 12.646 bytes (−29%), consulta de 200 itens 136.152 → 81.939 (−40%), a mesma
 consulta só com preço e categoria 39.728 → 27.806 (−30%), consulta de 3 mapas 27.530 → 11.124
@@ -79,6 +79,18 @@ tarefas (79.768 compactos, 138.374 impressos na medição da árvore publicada; 
 entre rodadas porque as tarefas de protótipo trazem os tempos de cada passo dentro do próprio
 relatório) não se comparam com os das 12 de antes: a lista mudou, e o `benchmark compare` avisa isso
 em vez de inventar delta.
+
+Cortes da parte 4 (mesma máquina, 16 tarefas medidas): listas grandes de objetos resumidas em
+`_summary {length, sample}` — consulta de moradores 64.803 → 20.952 bytes compactos (43.493
+impressos) e consulta de 3 mapas 11.091 → 3.694 (8.246 impressos); no mapa real a resposta antiga
+trazia 80 de 7.302 curvas e 80 de 2.855 props sem avisar, e `--lists full` devolve os 3 mapas
+inteiros em 1,2 MB; `code outline --parts symbols --fields name,line` (tarefa `codeOutlineParts`) →
+21.215 bytes compactos (38.032 impressos) contra 31.961 do mapa por campos; e o olhar da partida sem
+repetição (métricas e resumo do log que vinham iguais em dois lugares) numa sessão real: 15.560 →
+12.448 bytes (−20%, medido fora do benchmark, que é offline). Os totais das 16 tarefas (115.454
+compactos, 201.680 impressos na medição da árvore publicada, depois do rebase com o trabalho
+paralelo: `codeFind` e `codeRead` cresceram porque o `loadProject` mudou lá) também não se comparam
+com os das 14, pelo mesmo motivo: a lista mudou.
 
 Não medido aqui: tempo/token de uma LLM real nas seis tarefas de referência, GPU do PC do criador,
 primeira meia hora jogada e memória do Chromium em partida longa. Meta de reduzir 50% continua meta,

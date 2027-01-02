@@ -253,6 +253,41 @@ test('code read --lines e code outline --fields: pedaço do símbolo, mapa por c
   assert.ok(texto.includes('--fields origin,price'),'a ajuda diz que a origem só volta quando pedida');
 });
 
+test('--lists e --parts: lista grande resumida por padrão, inteira só quando pedida, e opção na sub-ação errada é recusada',async()=>{
+  const ajuda=(await run(['--help'])).text;
+  assert.match(ajuda,/code outline <arquivo> \[--fields name,line\] \[--parts symbols,imports,exports,headings,tests,importers\]/);
+  assert.ok(ajuda.includes('--lists summary|full'),'a ajuda documenta o --lists');
+  assert.ok(ajuda.includes('dedup'),'a ajuda diz que bloco repetido sai e é dito em dedup');
+  // --lists fora dos dois modos é erro de uso nomeado
+  const ruim=await run(['context','pesca','--lists','meio','--json']);
+  assert.equal(ruim.exit,EXIT.USAGE);
+  assert.match((JSON.parse(ruim.text) as {error:{message:string}}).error.message,/aceita summary/);
+  // --parts desconhecida é recusada nomeando as que valem
+  const parte=await run(['code','outline','packages/core/game.ts','--parts','symbols,naoExiste','--json']);
+  assert.equal(parte.exit,EXIT.USAGE);
+  assert.match((JSON.parse(parte.text) as {error:{message:string}}).error.message,/parte desconhecida: "naoExiste"\. Valem: symbols/);
+  // --parts fora do outline, --lists no code fora do outline e --fields sem symbols são recusados pelo nome
+  const partsFora=await run(['code','find','Game','--parts','symbols','--json']);
+  assert.equal(partsFora.exit,EXIT.USAGE);
+  assert.match((JSON.parse(partsFora.text) as {error:{message:string}}).error.message,/--parts só vale no code outline/);
+  const listsFora=await run(['code','read','Game','--lists','full','--json']);
+  assert.equal(listsFora.exit,EXIT.USAGE);
+  assert.match((JSON.parse(listsFora.text) as {error:{message:string}}).error.message,/--lists só vale no code outline/);
+  const fieldsSemSymbols=await run(['code','outline','packages/core/game.ts','--parts','imports','--fields','name','--json']);
+  assert.equal(fieldsSemSymbols.exit,EXIT.USAGE);
+  assert.match((JSON.parse(fieldsSemSymbols.text) as {error:{message:string}}).error.message,/peça symbols em --parts/);
+  // o mapa só com os símbolos ocupa menos que o mapa completo por campos e não traz o que não foi pedido
+  const soSimbolos=await run(['code','outline','packages/core/game.ts','--parts','symbols','--fields','name,line','--json','--compact']);
+  assert.equal(soSimbolos.exit,0);
+  const mapa=JSON.parse(soSimbolos.text) as {symbols:Record<string,unknown>[];imports?:unknown;importers?:unknown;exports?:unknown};
+  assert.ok(mapa.symbols.length>100);
+  assert.equal(mapa.imports,undefined,'a parte não pedida não vem');
+  assert.equal(mapa.importers,undefined);
+  assert.equal(mapa.exports,undefined);
+  const porCampos=await run(['code','outline','packages/core/game.ts','--fields','name,line','--json','--compact']);
+  assert.ok(Buffer.byteLength(soSimbolos.text)<Buffer.byteLength(porCampos.text),'só símbolos ocupa menos que o mapa completo por campos');
+});
+
 test('a ajuda em dia: medir no PC já não é pendente, comparar tokens com modelo real continua',async()=>{
   const j=await run(['help','--json']);
   const data=JSON.parse(j.text) as {phases:{pending:string[]}};

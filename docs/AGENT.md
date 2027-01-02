@@ -346,6 +346,8 @@ node tools/freedom.ts code impact Game.addTask --json
 node tools/freedom.ts code outline packages/core/game.ts --json
 node tools/freedom.ts code read Game --lines 2000-2040 --json
 node tools/freedom.ts code outline packages/core/game.ts --fields name,line --compact
+node tools/freedom.ts code outline packages/core/game.ts --parts symbols --fields name,line --compact
+node tools/freedom.ts query resident --project <arquivo> --lists full --compact
 node tools/freedom.ts code index --json        # --full força reparse
 node tools/freedom.ts query item machado --project Projects/<id>/<jogo>.freedom.json --json
 node tools/freedom.ts query recipe --project <arquivo> --requires madeira --json
@@ -402,6 +404,26 @@ envelope do mapa (imports, exports, headings, tests, importers) não é projetad
 Medido no mesmo arquivo: `--fields name,line` → 31.961 bytes (56.263 impressos), um terço do mapa
 inteiro.
 
+**Partes do mapa (`code outline --parts`).** O mapa do maior arquivo do motor carrega a lista de
+imports com todos os nomes que ele traz (8.926 bytes dos 31.961 que sobram com `--fields name,line`).
+`--parts symbols,imports,exports,headings,tests,importers` escolhe o que vem no mapa — sem a opção
+vêm todas, na ordem de sempre. Parte desconhecida é USAGE nomeando as que valem; `--fields` sem
+`symbols` nas partes é USAGE (a projeção é dos símbolos) e `--parts` fora do `code outline` também é
+recusado pelo nome. Medido no mesmo arquivo: `--parts symbols --fields name,line` → 21.215 bytes
+(38.032 impressos), contra 31.961 do mapa por campos e 100.013 do mapa inteiro.
+
+**Listas grandes (`--lists`).** Consulta, contexto e mapa do arquivo passam as listas pelo
+sanitize: base64 vira marcador, texto longo corta com `…`, e lista grande agora vem **resumida em vez
+de cortada em silêncio**. Antes, lista de objetos era cortada em 80 itens sem avisar — a consulta de
+moradores do jogo real trazia 80 quadros por sprite (49.104 dos 64.803 bytes da resposta) e o mapa
+trazia 80 de 7.302 curvas e 80 de 2.855 props, calado. `--lists summary` (o padrão) resume lista de
+objetos a partir de 20 itens e lista de primitivos a partir de 80 em `_summary {_summary, length,
+sample}`: diz quantos itens são e mostra 3 de exemplo (12 nos primitivos). `--lists full` devolve a
+lista inteira (no jogo real os 3 mapas completos dão 1,2 MB, por isso o padrão é resumir); valor
+fora dos dois modos é USAGE nomeado. Medido no jogo real: consulta de moradores 64.803 → 20.952
+bytes (−68%), consulta de 3 mapas 11.091 → 3.694 (−67%), consulta de item, receita e construção com
+0% (não têm lista grande).
+
 Coleções de `query/edit`: item, building, resident, recipe, milestone, animal, dialogue, map, offer
 (plural também). Habilidade (`skill`) não é coleção de projeto: o catálogo de habilidades mora em
 código (`packages/core/abilities.ts`), então `edit skill ...` recusa como coleção desconhecida
@@ -414,7 +436,8 @@ nomeando em vez de cortado). Com `--fields` a linha traz `id` e os campos pedido
 de onde vem o valor efetivo) só volta se for pedida na lista (`--fields origin,price`), porque o mesmo
 caminho de arquivo repetido em cada linha era 57% de uma lista de 200 itens (15.816 de 27.807 bytes
 no jogo real: a consulta de 200 itens só com preço e categoria caiu de 29.597 para 11.963 bytes
-compactos, −60%); sem `--fields` a linha é a de sempre (`id`, `origin`, `data`), byte a byte. Campo que não existe em nenhuma linha mostrada volta em `unknownFields`,
+compactos, −60%); sem `--fields` a linha traz `id`, `origin` e `data` (as listas grandes seguem o
+`--lists`, acima). Campo que não existe em nenhuma linha mostrada volta em `unknownFields`,
 para erro de digitação não virar lista vazia calada; id que não existe volta com `suggestions` (até 8
 ids próximos, sem acento nem caixa) — id que existe mas o filtro tirou não sugere. O corte é sempre
 avisado em `_cut` `{shown, total, truncated}` e `--limit` vale até 200, sem corte escondido.
@@ -449,10 +472,11 @@ inteiros como teto de referência. Cada tarefa traz dois tamanhos: `outputBytes`
 comparável com medições antigas) e `printedBytes` (o que a CLI escreve com `--json` recuado, mais
 a quebra de linha final — o tamanho lido de verdade quando não se pede `--compact`), com
 `estimatedTokens`/`printedEstimatedTokens` como caracteres/4; os totais somam os dois. A tarefa
-`queryFields` mede a lista de 200 itens só com preço e categoria (`--fields price,category`); as
-tarefas `codeReadSlice` (40 linhas do meio do maior símbolo do repositório, pelo `--lines`) e
-`codeOutlineFields` (mapa do arquivo com mais símbolos, por `--fields name,line`) medem os cortes da
-parte 3 — 14 tarefas no total.
+`queryFields` mede a lista de 200 itens só com preço e categoria (`--fields price,category`);
+`queryResidents` mede a consulta de moradores (o resumo das listas); as tarefas `codeReadSlice` (40
+linhas do meio do maior símbolo do repositório, pelo `--lines`), `codeOutlineFields` (mapa do
+arquivo com mais símbolos, por `--fields name,line`) e `codeOutlineParts` (o mesmo mapa só com os
+símbolos) medem os cortes das partes 3 e 4 — 16 tarefas no total.
 Só leitura e dry-run no projeto/perfil. Sem `--out`, nada grava;
 com `--out <pasta>` salva `benchmark-<data-hora>.json` nessa pasta (o `doctor` salva
 `doctor-<data-hora>.json` do mesmo jeito) e com `--out <arquivo.json>` salva nesse nome
@@ -472,7 +496,12 @@ recusado nomeando o campo. Protocolo de comparação no PC e com modelo econômi
 Inspeção de sessão ganhou seções somente leitura: `residents`, `inventory`, `tasks`, `relationships`,
 `visitors`, `construction`, `economy`, `progression`, `crops`, `animals`, `climate`, `routines`, além de
 `view`, `world`, `ui`, `runLog`, `progressionMetrics`, `teste`. Use `--section`, `--limit` e
-`--entity <id>` quando só uma entidade interessa; não peça tudo por hábito.
+`--entity <id>` quando só uma entidade interessa; não peça tudo por hábito. O olhar completo não
+repete bloco: as métricas do perfil vinham iguais em `progression.data.metrics` e na seção
+`progressionMetrics` (2.452 bytes), e `page.runLog` repetia o resumo que já vem inteiro na seção
+`runLog`. Quando as duas partes vêm juntas, a cópia sai e a resposta diz o que saiu em `dedup`;
+pedir só uma delas devolve tudo como antes. Medido numa sessão real: olhar completo 15.560 → 12.448
+bytes (−20%).
 
 **Multi-mapa (P138):** a seção `maps` lista **todos** os mapas do projeto — `id`, `active`, `state`
 (`active` na tela, `idle` andando por trás, `unvisited` nunca pisado), `tick` (último turno do
