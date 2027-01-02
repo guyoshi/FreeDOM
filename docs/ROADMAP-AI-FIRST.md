@@ -151,8 +151,14 @@ Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o m
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
 | F1 | Exportar jogo independente (web primeiro) | **feito** (01/01) | Build do jogo roda sem Studio, sem conta e sem chave de IA — `core/export-game.ts`, `npm run export`, `tests/export-game.test.ts` (4 testes, servindo a pasta de verdade), `docs/EXPORT.md` |
-| F2 | Guia para agentes + MCP opcional | a fazer (MCP adiado pelo criador em 02/01) | Guia curto de entrada (`llms.txt`) reusando a CLI; MCP (fase 11) só depois da comparação de tokens/fatura com DeepSeek/Cline, usando as mesmas funções da CLI, sem lógica nova |
+| F2 | Guia para agentes + MCP opcional | a fazer (MCP adiado pelo criador em 02/01; toque no celular estacionado em 02/01 — jogo é para PC) | Guia curto de entrada (`llms.txt`) reusando a CLI; MCP (fase 11) só depois da comparação de tokens/fatura com DeepSeek/Cline, usando as mesmas funções da CLI, sem lógica nova |
 | F3 | Benchmarks competitivos | a fazer | Tarefas originais e reproduzíveis com métricas por tarefa |
+
+**Pendência do lote F declarada e estacionada (02/01/2027):** o **toque no celular** (botões na tela
+para jogar com o dedo) no `play.html`. O criador confirmou em 02/01 que **o jogo dele é para PC**, então
+isto **sai da fila**: só volta se o jogo for publicado na internet para alguém abrir no celular. Vale
+dizer: na exportação (F1) quem serve os arquivos é o `servir.mjs` na máquina — o celular nem rodaria
+o servidorzinho; o toque só faria falta com o jogo hospedado online.
 
 ## 5. Decisões do criador (respondidas em 01/01/2027)
 
@@ -1396,7 +1402,8 @@ e o jogo é buscado por `fetch`. (2) `audio/`, `art/`, `brand/` do motor e o `jo
 inteiro ainda não são cortados por projeto: isso é o **corte por projeto**, decisão adiada do criador
 (linha B2). (3) Desktop (Steam etc.) não é este item: o F1 é o web, por decisão do criador.
 
-**Suíte 1051/1051, `tsc` limpo.** Próximo do lote: F2 (guia para agentes; MCP segue adiado).
+**Suíte 1051/1051, `tsc` limpo.** Próximo do lote: F2 (guia para agentes; MCP segue adiado). O toque no
+celular saiu da fila em 02/01/2027 — o jogo do criador é para PC (ver a nota no fim da tabela do lote F).
 
 ### 02/01/2027 (26) — Fase 0: os documentos deixam de mandar abrir página que não existe
 
