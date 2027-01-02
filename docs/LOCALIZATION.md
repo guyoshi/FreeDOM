@@ -34,26 +34,32 @@ aplicar a tabela onde só recebe a frase pronta.
 
 - **As telas do projeto** (`renderScreen`): textos e rótulos de botão saem da tabela no idioma
   escolhido, com queda para o português. Ligado no preview (aba Telas) e na simulação.
-- **As falas** (segunda metade do D7): toda linha dita por um evento passa pelo tradutor por texto de
-  origem — a frase em português vira a chave (`fala:<receita>:<n>`) e sai traduzida; o **nome de quem
-  fala** também (`personagem:<id>:name`). O mesmo caminho vale para as perguntas de `dialogue.choose`.
+- **As falas**: toda linha dita por um evento passa pelo tradutor por texto de origem — a frase em
+  português vira a chave (`fala:<receita>:<n>`) e sai traduzida; o **nome de quem fala** também
+  (`personagem:<id>:name`); e agora também os **rótulos das escolhas** de uma pergunta
+  (`escolha:<receita>:<id>`), que entram no catálogo junto com as falas.
 - **Os textos do próprio motor** (`core/strings.ts`): uma chave por frase visível, com o português como
-  base, no catálogo do projeto como `motor:<chave>`. Já saíram do código: a **janela de pausa**
-  (título, Continuar, Salvar, Carregar, Configurações, dicas de controle) e a **janela de
-  configurações** inteira (Som, Tela, Desempenho, Jogo, Controles, todas as opções, "Restaurar padrão",
-  dicas), mais os **títulos das janelas** do HUD (Inventário, Armazém, Jornada da Ilha, Plantar,
-  Reciclagem, Mercado, Presentear) e o botão **Mochila**.
+  base, no catálogo do projeto como `motor:<chave>`. Saiu do código **tudo o que o jogador lê** nas
+  telas do motor: janela de pausa, configurações, janelas do HUD (mochila, armazém, loja, moradores,
+  ficha, jornada/coleções, plantar, reciclagem, mercado, presente), janela da casa, mapa, teclas,
+  treino, garrafa, avisos e o histórico de avisos, caixa de fala, **tela de título**, **tela de
+  salvar/carregar**, dicas de descoberta e os rótulos dos marcos/conquistas.
 
-## O que ainda NÃO roda (dito com todas as letras)
+## O que fica fora da tabela, de propósito (dito com todas as letras)
 
-1. O resto dos rótulos do HUD (botões e listas dentro das janelas de mochila, armazém, loja, moradores,
-   ficha do morador) e a **tela de título** ainda são literais em português no código.
-2. Os **rótulos das escolhas** de `dialogue.choose` não entram no catálogo (só a pergunta e a fala).
-3. Os avisos (toasts) e as notificações do motor continuam em português.
+1. **O painel de desenvolvimento** (`runtime-phaser/dev-panel.ts`) — ferramenta de quem faz o jogo.
+2. **As mensagens do editor/Studio** (abas, avisos de validação, log da simulação) — falam com o
+   criador, não com quem joga.
+3. **As frases montadas dentro de texto com números** — por exemplo `Fulano, nível 3` ou
+   `Você tem 4 no Inventário`: o número é soldado na frase, então essas continuam em português até
+   virarem modelo com marcador (`{nome}`, `{n}`).
+4. **Exceções internas e avisos de console** (em inglês, para quem programa) e nomes de dados como a
+   atividade `Sem material` do morador.
 
-Por isso o item está marcado **feito em parte** no roadmap e a capacidade `localization` continua
-**parcial** — o que falta está nomeado acima, e cada peça nova é o mesmo passo: pôr a frase em
-`engineTexts`, pedir `t('chave')` no lugar do literal e a tradução entra pela tabela.
+O item D7 fecha assim: **feito**, com a capacidade `localization` agora **integrada**, e o que fica de
+fora nomeado acima. Cada peça nova é sempre o mesmo passo: pôr a frase em `engineTexts`, pedir
+`t('chave')` (ou `tx('chave')` onde há parâmetro chamado `t`) no lugar do literal — a tradução entra
+pela tabela sozinha.
 
 ## No Studio: painel Idiomas (aba Sistemas)
 

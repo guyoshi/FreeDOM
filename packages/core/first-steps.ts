@@ -2,6 +2,7 @@
  * Pure state; the game feeds in what already happened, in any order. No step blocks
  * a menu, an order or exploration, and a learnt step never hints again. */
 import * as z from 'zod';
+import {t as tx} from './strings.ts';
 export const FIRST_STEPS=['N01','N02','N03','N04','N05','N06','N07','N08'] as const;
 export type FirstStep=typeof FIRST_STEPS[number];
 export const firstStepsSchema=z.strictObject({
@@ -36,16 +37,16 @@ export function learnFirstStepPart(state:FirstStepsState,part:FirstStepPart,day:
 /** One short contextual suggestion, icon first. Shown only where the player asks
  * (the milestones screen), never as a permanent arrow or a wall of text. */
 /** Short player-facing name of each discovery for the journey timeline (the hint below is the long suggestion). */
-export const FIRST_STEP_NAMES:Record<FirstStep,string>={N01:'Conhecer um morador',N02:'Dar a primeira ordem',N03:'Abrir a mochila',N04:'Madeira e pedra',N05:'Bancada e fabricação',N06:'Plantar e colher',N07:'Comer e descansar',N08:'Crescimento e casa'};
+export const FIRST_STEP_NAMES:Record<FirstStep,string>={N01:tx('dica.conhecer_um_morador'),N02:tx('dica.dar_a_primeira_ordem'),N03:tx('dica.abrir_a_mochila'),N04:tx('dica.madeira_e_pedra'),N05:tx('dica.bancada_e_fabricacao'),N06:tx('dica.plantar_e_colher'),N07:tx('dica.comer_e_descansar'),N08:tx('dica.crescimento_e_casa')};
 export const FIRST_STEP_HINTS:Record<FirstStep,{icon:string;text:string}>={
-  N01:{icon:'👋',text:'Toque em alguém da ilha.'},
-  N02:{icon:'🧺',text:'Peça para recolher algo por perto.'},
-  N03:{icon:'🎒',text:'Veja o que cabe na mochila.'},
-  N04:{icon:'🪵',text:'Uma árvore pode fornecer madeira. Uma rocha, pedra.'},
-  N05:{icon:'🔨',text:'Madeira vira bancada. Bancada vira tábua.'},
-  N06:{icon:'🌱',text:'Grama livre e uma semente convidam a plantar.'},
-  N07:{icon:'🍞',text:'Fome e cansaço se resolvem com comida e descanso.'},
-  N08:{icon:'🏠',text:'Uma casa é uma conquista para mais tarde.'}};
+  N01:{icon:'👋',text:tx('dica.toque_em_alguem_da_ilha')},
+  N02:{icon:'🧺',text:tx('dica.peca_para_recolher_algo_por_perto')},
+  N03:{icon:'🎒',text:tx('dica.veja_o_que_cabe_na_mochila')},
+  N04:{icon:'🪵',text:tx('dica.uma_arvore_pode_fornecer_madeira_uma_rocha_pedra')},
+  N05:{icon:'🔨',text:tx('dica.madeira_vira_bancada_bancada_vira_tabua')},
+  N06:{icon:'🌱',text:tx('dica.grama_livre_e_uma_semente_convidam_a_plantar')},
+  N07:{icon:'🍞',text:tx('dica.fome_e_cansaco_se_resolvem_com_comida_e_descanso')},
+  N08:{icon:'🏠',text:tx('dica.uma_casa_e_uma_conquista_para_mais_tarde')}};
 /** Records a discovery once; returns true only the first time. */
 export function learnFirstStep(state:FirstStepsState,id:FirstStep,day:number):boolean{
   if(state.learnt[id])return false;state.learnt[id]=Math.max(1,day);return true;

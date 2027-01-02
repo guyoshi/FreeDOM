@@ -12,6 +12,7 @@ import {icon} from '../runtime-phaser/ui-kit.ts';
 import {cleanIslandName,dayHour,ISLAND_NAME_MAX,playTime,savedDate,slotLabel,SLOT_KINDS,
   type IslandView, type SaveSlots, type SlotKind, type SlotMeta} from './save-slots.ts';
 import './save-screen.css';
+import {t as tx} from '../core/strings.ts';
 
 export type CurrentIsland={island:number;name:string;day:number;hour:number;
   residents:number;playMs:number;thumb?:string};
@@ -43,7 +44,7 @@ export function confirmDialog(parent:HTMLElement,
     ask:{title:string;text:string;confirm:string;danger?:boolean}):Promise<boolean>{
   return new Promise(resolve=>{
     const done=(ok:boolean)=>{root.remove();resolve(ok);};
-    const cancel=h('button',{type:'button',className:'gh-pill',onclick:()=>done(false)},'Cancelar');
+    const cancel=h('button',{type:'button',className:'gh-pill',onclick:()=>done(false)},tx('salvar.cancelar'));
     const confirm=h('button',{type:'button',
       className:'gh-pill '+(ask.danger?'save-danger':'yellow'),
       onclick:()=>done(true)},ask.confirm);
@@ -73,11 +74,11 @@ export function mountSaveToast(parent:HTMLElement){
       :state==='open-error'?'error':state);
     const glyph=state==='saving'||state==='opening'?'sync'
       :state==='error'||state==='open-error'?'alert':'check';
-    const text=state==='saving'?'Salvando automaticamente…'
-      :state==='opening'?'Abrindo…'
-      :state==='open-error'?'Não foi possível abrir. Tente de novo.'
-      :state==='error'?'Não foi possível salvar'
-      :state==='manual'?'Partida salva':'Jogo salvo';
+    const text=state==='saving'?tx('salvar.salvando_automaticamente')
+      :state==='opening'?tx('salvar.abrindo')
+      :state==='open-error'?tx('salvar.nao_foi_possivel_abrir_tente_de_novo')
+      :state==='error'?tx('salvar.nao_foi_possivel_salvar')
+      :state==='manual'?tx('salvar.partida_salva'):tx('salvar.jogo_salvo');
     root.replaceChildren(h('span',{className:'save-toast-circle'},icon(glyph,23)),
       h('span',{},text));
     if(state!=='saving'&&state!=='opening')timer=window.setTimeout(()=>{
@@ -125,8 +126,8 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
     const ok=await confirmDialog(root,{title:`Apagar a ilha ${view.name}?`,
       text:`${dayHour(newest.day,newest.hour)} · ${residents(newest.residents)}. `
         +`Serão apagados todos os saves desta ilha (${filled.map(slotLabel).join(', ')}). `
-        +'Isso não tem volta.',
-      confirm:'Apagar ilha',danger:true});
+        +tx('salvar.isso_nao_tem_volta'),
+      confirm:tx('salvar.apagar_ilha'),danger:true});
     if(!ok||busy)return;
     /* A free square already chosen (maybe with a name typed) keeps the
        selection; only a player with no free square lands on the freed
@@ -137,7 +138,7 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
       await host.slots.deleteIsland(view.island);
       if(mode==='new'&&!keepSelection){selected=view.island;
         islandName=host.slots.islandName(selected);nameTouched=false;}
-    }catch{error='Não foi possível apagar. Tente de novo.';}
+    }catch{error=tx('salvar.nao_foi_possivel_apagar_tente_de_novo');}
     finally{busy=false;render();
       if(!error&&mode==='new')root.querySelector<HTMLInputElement>('.save-island-name')
         ?.focus({preventScroll:true});}
@@ -146,12 +147,12 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
     if(busy)return;
     const ok=await confirmDialog(root,{title:`Apagar ${slotLabel(kind)}?`,
       text:`${meta.name} · ${dayHour(meta.day,meta.hour)} · ${residents(meta.residents)}. `
-        +'Só este save será apagado; os outros permanecem. Isso não tem volta.',
-      confirm:'Apagar',danger:true});
+        +tx('salvar.so_este_save_sera_apagado_os_outros_permanecem_isso_nao_tem_volta'),
+      confirm:tx('salvar.apagar'),danger:true});
     if(!ok||busy)return;
     busy=true;error='';render();
     try{await host.slots.deleteSlot(view.island,kind);}
-    catch{error='Não foi possível apagar. Tente de novo.';}
+    catch{error=tx('salvar.nao_foi_possivel_apagar_tente_de_novo');}
     finally{busy=false;render();
       root.querySelector<HTMLButtonElement>('.save-island.selected')
         ?.focus({preventScroll:true});}
@@ -169,10 +170,10 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
         if(mode==='new'&&!nameTouched)islandName=host.slots.islandName(selected);
         render();}},
       thumb(newest,'save-island-thumb'),
-      view.lastPlayed?h('span',{className:'save-badge'},'Última partida'):null,
+      view.lastPlayed?h('span',{className:'save-badge'},tx('salvar.ultima_partida')):null,
       h('span',{className:'save-island-info'},
         h('strong',{},view.name),
-        h('small',{},view.empty?'Espaço livre'
+        h('small',{},view.empty?tx('salvar.espaco_livre')
           :dayHour(newest!.day,newest!.hour)+' · '+residents(newest!.residents))));
     card.setAttribute('aria-pressed',String(view.island===selected));
     /* The trash is the card's sibling, never nested in it: an occupied
@@ -188,25 +189,25 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
     const saving=host.mode==='save';
     const action=h('button',{type:'button',className:'gh-pill save-action'+
       ((kind==='auto'&&!saving)||(saving&&!meta)?' yellow':'')},
-      saving?kind==='auto'?'Automático':meta?'Sobrescrever':'Salvar'
-        :meta?'Carregar':'Vazio') as HTMLButtonElement;
+      saving?kind==='auto'?tx('salvar.automatico'):meta?tx('salvar.sobrescrever'):tx('salvar.salvar')
+        :meta?tx('salvar.carregar'):tx('salvar.vazio')) as HTMLButtonElement;
     if(saving&&kind==='auto')action.disabled=true;
     if(!saving&&!meta)action.disabled=true;
     action.onclick=async()=>{
       if(busy)return;
       if(!saving){
         if(host.inGame&&host.hasUnsavedChanges?.()){
-          const ok=await confirmDialog(root,{title:'Carregar esta partida?',
+          const ok=await confirmDialog(root,{title:tx('salvar.carregar_esta_partida'),
             text:'Você voltará ao estado selecionado. Mudanças ainda não salvas serão descartadas.',
-            confirm:'Carregar'});
+            confirm:tx('salvar.carregar')});
           if(!ok)return;
         }
         host.onLoad(view.island,kind);return;
       }
       if(meta){
-        const ok=await confirmDialog(root,{title:'Sobrescrever este save?',
+        const ok=await confirmDialog(root,{title:tx('salvar.sobrescrever_este_save'),
           text:'Apenas este ponto manual será substituído. O automático e o outro save permanecem.',
-          confirm:'Sobrescrever'});
+          confirm:tx('salvar.sobrescrever')});
         if(!ok)return;
       }
       busy=true;action.disabled=true;
@@ -216,10 +217,10 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
       thumb(meta,'save-slot-thumb'),
       h('div',{className:'save-slot-meta'},
         h('span',{className:'save-slot-name'},slotLabel(kind),
-          kind==='auto'?h('span',{className:'save-tag'},'Protegido'):null),
+          kind==='auto'?h('span',{className:'save-tag'},tx('salvar.protegido')):null),
         h('div',{className:'save-slot-data'},meta
           ?dayHour(meta.day,meta.hour)+' · '+residents(meta.residents)+' · '+savedDate(meta.savedAt)
-          :'Espaço livre')),
+          :tx('salvar.espaco_livre'))),
       h('div',{className:'save-slot-actions'},action,
         canDelete()&&meta
           ?deleteButton(`Apagar ${slotLabel(kind)} de ${meta.name}`,
@@ -232,8 +233,8 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
     const view=islands[selected];
     const saving=mode==='save',creating=mode==='new';
     const head=h('div',{className:'gh-head'},
-      h('div',{className:'gh-title'},saving?'Salvar jogo':creating?'Novo jogo':'Carregar jogo'),
-      h('button',{type:'button',className:'gh-x',title:'Voltar',onclick:close},icon('close',22)));
+      h('div',{className:'gh-title'},saving?tx('salvar.salvar_jogo'):creating?tx('salvar.novo_jogo'):tx('salvar.carregar_jogo')),
+      h('button',{type:'button',className:'gh-x',title:tx('salvar.voltar'),onclick:close},icon('close',22)));
     const body:Node[]=[head];
     if(saving&&host.current){
       const current=host.current;
@@ -253,30 +254,30 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
           const start=h('button',{type:'button',className:'gh-pill yellow save-create',
             onclick:()=>{const clean=cleanIslandName(islandName);
               if(clean)host.onNewIsland?.(selected,clean);}},
-            icon('play',20),'Começar') as HTMLButtonElement;
+            icon('play',20),tx('salvar.comecar')) as HTMLButtonElement;
           const sync=()=>{start.disabled=!host.onNewIsland||!cleanIslandName(islandName);};
           const input=h('input',{type:'text',className:'save-island-name',
-            value:islandName,maxLength:ISLAND_NAME_MAX,ariaLabel:'Nome da ilha',
-            placeholder:'Nome da ilha',
+            value:islandName,maxLength:ISLAND_NAME_MAX,ariaLabel:tx('salvar.nome_da_ilha'),
+            placeholder:tx('salvar.nome_da_ilha'),
             oninput:e=>{islandName=(e.target as HTMLInputElement).value;
               nameTouched=true;sync();},
             onkeydown:e=>{if(e.key==='Enter'&&!start.disabled)start.click();}});
           sync();
           body.push(h('label',{className:'save-name-field'},
-            h('span',{},'Nome da ilha'),input));
+            h('span',{},tx('salvar.nome_da_ilha')),input));
           body.push(start);
         }else{
           body.push(h('div',{className:'save-subhead'},
-            h('h3',{},'Todas as ilhas estão ocupadas')));
+            h('h3',{},tx('salvar.todas_as_ilhas_estao_ocupadas'))));
         }
       }else if(view.empty){
-        body.push(h('div',{className:'save-subhead'},h('h3',{},'Espaço livre')));
+        body.push(h('div',{className:'save-subhead'},h('h3',{},tx('salvar.espaco_livre'))));
         const create=h('button',{type:'button',className:'gh-pill yellow save-create',
           onclick:()=>{mode='new';selected=view.island;
             islandName=host.slots.islandName(selected);nameTouched=false;render();
             root.querySelector<HTMLInputElement>('.save-island-name')
               ?.focus({preventScroll:true});}},
-          icon('play',20),'Criar nova ilha');
+          icon('play',20),tx('salvar.criar_nova_ilha'));
         if(!host.onNewIsland)create.disabled=true;
         body.push(create);
       }else{
@@ -289,9 +290,9 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
     if(error)body.push(h('div',{className:'save-error',role:'alert'},error));
     body.push(h('div',{className:'save-footer'},
       h('button',{type:'button',className:'gh-pill save-back',onclick:close},
-        icon('left',18),'Voltar')));
+        icon('left',18),tx('salvar.voltar'))));
     const box=h('div',{className:'gh-window save-window',role:'dialog',
-      ariaLabel:saving?'Salvar jogo':creating?'Novo jogo':'Carregar jogo'},...body);
+      ariaLabel:saving?tx('salvar.salvar_jogo'):creating?tx('salvar.novo_jogo'):tx('salvar.carregar_jogo')},...body);
     root.replaceChildren(box);
     
   };

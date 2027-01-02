@@ -174,10 +174,10 @@ test('a starting game waits paused behind the title until a choice',()=>{
   assert.match(sim,/skipTitle=true;bootAgain=true;/,'Continuar loads without showing the title again');
   assert.match(sim,/mountTitle\(viewport,\{project:doc\.project,modules:doc\.modules,hasSave:false,/);
   assert.match(sim,/titleScreen\?\.update\(\{hasSave:slots\.hasSave\(\),/,'Continuar lights up when the saves open');
-  assert.match(title,/button\('Carregar jogo'/);
-  assert.match(title,/button\('Continuar'/);
-  assert.match(title,/button\('Novo jogo'/);
-  assert.match(title,/button\('Opções'/);
+  assert.match(title,/button\(tx\('titulo\.carregar_jogo'\)/);
+  assert.match(title,/button\(tx\('titulo\.continuar'\)/);
+  assert.match(title,/button\(tx\('titulo\.novo_jogo'\)/);
+  assert.match(title,/button\(tx\('titulo\.opcoes'\)/);
   assert.match(title,/root\.classList\.add\('leaving'\)/,'entering the game is a transition, not a cut');
   assert.match(title,/title-logo picture/,'the exact logo picture replaces the text when set');
   assert.match(title,/wind:still\?undefined:\.3\+rain\*\.75/,'the little scene lives like the game scene, wind rising with the rain');

@@ -135,7 +135,7 @@ Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o m
 | D4 | Interface que se ajusta à tela (responsiva) | **feito** (01/01) | A tela cresce junto com a janela (`--ui-zoom` = largura/1920, mínimo 0,6, publicada pelo renderizador e aplicada em `.ui-screen`); a conferência "cabe na tela?" (`core/ui-fit.ts`) mede cada tela em 1280×720, 1920×1080 e 2560×1440 pela mesma conta no Studio (aba Telas), em `npm run ui-fit` e em `tests/ui-fit.test.ts` (4/4), acusando sobra, corte e sobreposição; `docs/UI-FIT.md` |
 | D5 | Economia como tela visual | **feito** (01/01) | Aba Economia no Studio (moedas, ofertas da loja, preços, custos de obra/peça/terreno e desbloqueios com o marco da Jornada em palavras, filtro e "o que não fecha") sobre `core/economy-screen.ts` (`economyScreen`, `editEconomy` — tudo ou nada, `validateProject` no fim); `npm run economy -- show|check|offer|take-offer|price|cost|unlock [--apply] [--json]` com a mesma conta; `docs/ECONOMY-SCREEN.md`; `tests/economy-screen.test.ts` (4/4) |
 | D6 | Missões como tela visual | **feito** (01/01) | Missão como dado em `project.quests` (`core/quests.ts`): passos com objetivos no mesmo idioma dos marcos (rótulo, medida, quantos, `of`, `items`) e recompensa (itens, moedas, desbloqueios); aba Missões no Studio (`studio/quests-view.ts`) e `npm run quests -- list|show|check|new|step|goal|drop|reward|giver|from [--apply] [--json]` sobre `core/quest-screen.ts` (`questScreen`, `editQuests` — tudo ou nada, `validateProject` no fim), com o "não fecha" auditando objetivos pelo `auditProgression` dos marcos; `docs/QUESTS.md`; `tests/quests.test.ts` (4/4). "Missões" saiu de "Em breve" |
-| D7 | Localização | **feito em parte** (01/01, 2 rodadas: tabela + falas + textos do motor) | Tabela de textos do projeto (`project.localization`, `fallback` + `translations`), catálogo de chaves (`core/localization.ts`: falas, itens, missões, marcos, telas, nomes, e as frases do motor como `motor:<chave>`), leitura e edições (`core/localization-screen.ts`), painel **Idiomas** em Sistemas, `npm run lang -- keys|missing|set|remove|check`, telas do projeto traduzidas (`renderScreen(..., translate)`), **falas e nome de quem fala** traduzidos no caminho do evento (`studio/preview.ts` + `textTranslator`) e **os textos do próprio motor fora do código** (`core/strings.ts`: pausa inteira, configurações inteiras, títulos das janelas do HUD e botão Mochila pedindo `t('...')`); `docs/LOCALIZATION.md`; `tests/localization.test.ts` (5 testes). **Falta:** o resto dos rótulos do HUD, a tela de título, os rótulos das escolhas de `dialogue.choose` e os avisos — a capacidade `localization` segue **parcial** |
+| D7 | Localização | **feito** (01/01, 3 rodadas: tabela → falas → telas do motor inteiras) | Tabela de textos do projeto (`project.localization`, `fallback` + `translations`), catálogo de chaves (`core/localization.ts`: falas, escolhas, itens, missões, marcos, telas, nomes e as frases do motor como `motor:<chave>`), leitura e edições (`core/localization-screen.ts`), painel **Idiomas** em Sistemas, `npm run lang -- keys|missing|set|remove|check`, telas do projeto traduzidas (`renderScreen(..., translate)`), **falas + nome de quem fala + rótulos das escolhas** no caminho do evento (`studio/preview.ts` + `textTranslator`) e **os textos do próprio motor fora do código** (`core/strings.ts`: ~460 frases; HUD, janela da casa, mapa, teclas, treino, garrafa, avisos, caixa de fala, tela de título, tela de salvar, dicas de descoberta e marcos pedindo `t()/tx()`); `docs/LOCALIZATION.md`; `tests/localization.test.ts`, `tests/engine-texts.test.ts` (contrato de completude). Fica fora da tabela, de propósito: painel de desenvolvimento, mensagens do editor/Studio, frases com número soldado no texto e exceções internas — capacidade `localization` **integrada** |
 
 ### Lote E — Qualidade e autonomia
 
@@ -1113,8 +1113,8 @@ de origem; traduzir em tudo-ou-nada com o projeto original intacto, a "falta" di
 acusada, e o idioma de queda protegido; a linha de comando de ponta a ponta, com ensaio que não grava,
 `--apply` gravando, remoção voltando ao português e os códigos 2 e 3). `docs/LOCALIZATION.md`.
 
-**Fim do Lote D:** D1 a D6 feitos, D7 feito em parte com o resto nomeado. Próximo trabalho a decidir
-com o criador (frente Oráculo ou a segunda metade do D7).
+**Fim do Lote D:** D1 a D6 feitos, D7 fechado na terceira rodada (item 27 + item 28 abaixo). Próximo
+trabalho a decidir com o criador (frente Oráculo ou Lote E).
 
 ### 01/01/2027 (27) — D7, segunda metade: as falas e os textos do próprio motor saem do código
 
@@ -1159,6 +1159,57 @@ suíte completa **1014/1014**.
 `localization` porque o arquivo tem, na árvore de trabalho, a capacidade nova de outra sessão
 (`ui-window`) — atualizar a nota ali junto levaria o trabalho dela no meu commit; fica registrado aqui
 e no `docs/LOCALIZATION.md`.
+
+### 01/01/2027 (28) — D7 fecha: os quatro itens que faltavam
+
+O criador pediu para fechar os quatro itens que o item 27 tinha deixado em aberto. Foram todos.
+
+**1. As escolhas de fala.** O catálogo do projeto passou a dar chave também a cada **rótulo de escolha**
+de uma pergunta (`escolha:<receita>:<id>`, onde de `fala`); no caminho do evento
+(`studio/preview.ts`) a lista de escolhas passa pelo mesmo tradutor, então pergunta, fala, nome de quem
+fala e rótulo de escolha saem todos na língua escolhida.
+
+**2. A tela de título.** Os quatro botões e o aviso de "sem save" saíram do código (`titulo.*`), e o
+idioma do projeto é publicado **antes** de a tela de título montar (`studio/sim-view.ts` chama
+`setEngineTexts`), para o título já nascer na língua certa.
+
+**3. As janelas do jogo, por dentro.** O que era um título solto virou as 175 frases do HUD: mochila,
+armazém, loja, moradores, ficha, jornada/coleções, plantar, reciclagem, mercado, presente, humor do
+morador, avisos e histórico. Junto foram as outras telas do motor — janela da casa (41 frases), mapa
+(25), construir (44), teclas (9), treino (7), garrafa (4), caixa de fala, carregando, avisos da
+descoberta (13) e a tela de salvar/carregar (30). O catálogo do motor tem agora **461 frases**.
+
+**4. Os avisos.** O aviso na tela e o histórico de avisos pedem por chave; além disso as **dicas de
+descoberta** (`core/first-steps.ts`) e os **rótulos dos marcos/conquistas** (`core/milestones.ts`)
+saíram do código, então o aviso de conquista já sai traduzido.
+
+**Como foi feito (sem erro à mão):** um conversor (fora do repositório, em `tools` temporário) lê cada
+arquivo com um leitor de verdade — pula comentários, lê strings e templates inteiros — acha as frases
+em português, dá a cada uma uma chave (`hud.*`, `casa.*`, `mapa.*`, `construir.*`, `salvar.*`,
+`titulo.*`, `dica.*`, `jornada.*`…), escreve a entrada no catálogo do motor e troca o literal por
+`tx('chave')`. O primeiro passe estragou seletores CSS com aspas dentro (`[aria-label="Inventário"]`)
+e se perdeu em templates com `${}`; foi desfeito e refeito com o leitor correto. Duas armadilhas de
+verdade apareceram e foram tratadas à mão: na **janela da casa** os nomes dos filtros eram **também os
+nomes dos ícones** (virou `FILTERS` + `FILTER_LABELS`); e textos que são **dado** (a atividade
+`Sem material`, teclas `Enter`/`Escape`) ficaram como estavam.
+
+**Testes que passaram a olhar dois lugares:** sete arquivos de teste procuravam certas frases dentro
+do módulo (`save-slots`, `menus-mockup`, `window-fit`, `title-screen`, `balloons`, `jornada`). Como o
+D7 move as frases para o catálogo, esses testes passaram a procurar no módulo **e** em
+`core/strings.ts` (a intenção — "essa frase existe e é mostrada" — continua coberta).
+
+**Prova nova, de completude:** nasceu `tests/engine-texts.test.ts` com quatro testes: (1) toda chave
+pedida com `t()`/`tx()` existe no catálogo; (2) o catálogo não repete chave e toda frase tem texto;
+(3) **nenhuma frase visível em português ficou solta** nos 18 módulos do jogo (mesmo leitor do
+conversor, com a lista do que não é texto de tela); (4) a queda idioma → português continua valendo.
+Suíte completa **1025/1025**.
+
+**O que fica fora, de propósito (nomeado no `docs/LOCALIZATION.md`):** o painel de desenvolvimento, as
+mensagens do editor/Studio, as frases com número soldado no texto (`Fulano, nível 3`) e as exceções
+internas em inglês.
+
+**Limites que continuam (outra sessão):** o `tsc` acusa erro em `studio/sim-view.ts` (`heldLight`) e
+em `tests/tmp-lampiao.test.ts` — trabalho dela em andamento, intocado por mim.
 
 ### 02/01/2027 (26) — Fase 0: os documentos deixam de mandar abrir página que não existe
 

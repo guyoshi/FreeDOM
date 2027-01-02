@@ -114,6 +114,8 @@ import {controlsOf} from '../core/input.ts';
 import {musicForMap,musicForMeteors,musicForTitle,projectSettings} from '../core/model.ts';
 import {uiOf} from '../core/ui.ts';
 import {translatorFor} from '../core/localization-screen.ts';
+import {activeLanguage} from '../core/localization-screen.ts';
+import {setEngineTexts} from '../core/strings.ts';
 import {renderScreen} from '../runtime-phaser/ui.ts';
 import type {ButtonAction} from '../runtime-phaser/ui.ts';
 import {Input,dialogInput} from '../runtime-phaser/input.ts';
@@ -2760,6 +2762,9 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
       await new Promise(done=>setTimeout(done,480));
       titleScreen?.dispose();enter();draw();await settle(30);screen.finish();};
     startWithLoadingRef.current=startWithLoading;
+    /* O título já fala a língua do projeto: as frases do próprio motor (core/strings.ts) leem o
+       idioma em uso a partir daqui, antes de qualquer outro ponto (D7). */
+    setEngineTexts(doc.project.localization,activeLanguage(doc.project));
     titleScreen=mountTitle(viewport,{project:doc.project,modules:doc.modules,hasSave:false,
       /* Continuar: the title fades to white first, then the last partida
          loads behind the boat loading screen and white lifts off it. */

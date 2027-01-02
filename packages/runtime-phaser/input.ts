@@ -2,6 +2,7 @@
 import type {Controls} from '../core/input.ts';
 import {actionsFor,padButton} from '../core/input.ts';
 import {playerPrefs} from './prefs.ts';
+import {t as tx} from '../core/strings.ts';
 const AXIS=.5;
 /** Which kind of device was used last, on <body data-device>: controller button hints only show for 'pad'. */
 export function useDevice(kind:'pad'|'keys'){if(typeof document!=='undefined'&&document.body.dataset.device!==kind)document.body.dataset.device=kind;}
@@ -76,7 +77,7 @@ export function dialogInput(dialog:HTMLDialogElement,action:string):boolean{
 /** Virtual stick for the direction bindings and one button per action bound to the screen. */
 export function touchPad(parent:HTMLElement,controls:Controls,input:Input):HTMLElement{
   const root=document.createElement('div');root.className='touchpad';
-  const stick=document.createElement('div');stick.className='stick';stick.setAttribute('aria-label','Analógico');
+  const stick=document.createElement('div');stick.className='stick';stick.setAttribute('aria-label',tx('controle.analogico'));
   const knob=document.createElement('i');stick.append(knob);
   let pointer:number|undefined,current:string[]=[];
   // Up to two directions at once give the diagonals.

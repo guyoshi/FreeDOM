@@ -1,6 +1,7 @@
 /** FreeDOM UI kit: the pieces every game screen is made of (windows, tabs, buttons, bars, icons).
  *  Plain DOM, no game rules. Colors come from the --gk-* variables in ui-kit.css. See docs/UI_KIT.md. */
 import './ui-kit.css';
+import {t as tx} from '../core/strings.ts';
 export type Props=Record<string,unknown>;
 export function el<K extends keyof HTMLElementTagNameMap>(tag:K,props:Props={},...children:(Node|string|null|undefined)[]):HTMLElementTagNameMap[K]{
   const node=document.createElement(tag);
@@ -125,7 +126,7 @@ export const hint=(key:string,text:string)=>span('gh-hint',span('gh-key',key),te
 
 /** A dialog window: title, close button, content and a line for messages. */
 export function windowBox(title:string,onClose:()=>void,notice:string,...body:(Node|null)[]){
-  const box=div('gh-window',div('gh-head',div('gh-title',title),button('gh-x','Fechar',onClose,icon('close',22))),...body,el('p',{className:'gh-notice',role:'status'},notice));
+  const box=div('gh-window',div('gh-head',div('gh-title',title),button('gh-x',tx('kit.fechar'),onClose,icon('close',22))),...body,el('p',{className:'gh-notice',role:'status'},notice));
   box.setAttribute('role','dialog');return box;
 }
 /** A row of tabs; the chips name the controller buttons that switch them. */

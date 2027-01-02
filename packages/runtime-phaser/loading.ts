@@ -1,3 +1,4 @@
+import {t as tx} from '../core/strings.ts';
 /** System loading screen of the player: shown until assets, map and startup effects are ready.
  *  Entered and left through a smooth white screen, like every loading
  *  screen: white at birth fading off, white again before the reveal. */
@@ -12,7 +13,7 @@ export function loadingScreen(root:HTMLElement){
     get done(){return done;},
     step(text:string,progress:number){if(done)return;status.textContent=text;bar.style.width=Math.round(progress*100)+'%';},
     /** Stays on screen with the reason, so a broken project is never a silent black screen. */
-    fail(error:unknown){veil.style.opacity='0';root.classList.add('failed');status.textContent='Não foi possível iniciar: '+(error instanceof Error?error.message:String(error));},
+    fail(error:unknown){veil.style.opacity='0';root.classList.add('failed');status.textContent=tx('carregando.nao_foi_possivel_iniciar')+(error instanceof Error?error.message:String(error));},
     finish(){if(done||root.classList.contains('failed'))return;done=true;this.hide();},
     hide(){bar.style.width='100%';veil.style.opacity='1';
       setTimeout(()=>{root.style.transition='opacity .65s ease';root.classList.add('done');root.style.opacity='0';

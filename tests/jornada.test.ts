@@ -55,7 +55,9 @@ test('Jornada: alternatives — any choose combination advances, required still 
 
 test('Jornada: one window, three tabs, B opens Coleções',()=>{
   const hud=readFileSync(new URL('../packages/runtime-phaser/game-hud.ts',import.meta.url),'utf8');
-  assert.match(hud,/Jornada da Ilha/);
+  const strings=readFileSync(new URL('../packages/core/strings.ts',import.meta.url),'utf8');
+  assert.match(hud,/tx\('hud\.jornada_da_ilha_colecoes_b'\)/,'o botão da Jornada pede o texto ao catálogo do motor (D7)');
+  assert.match(strings,/Jornada da Ilha/);
   for(const tab of ['jornada:','descobertas','colecoes'])assert.ok(hud.includes(tab),tab);
   assert.ok(!hud.includes("open('marcos')")&&!hud.includes("open('collection')"));
 });

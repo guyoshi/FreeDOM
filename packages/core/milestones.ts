@@ -1,6 +1,7 @@
 /** Story milestones: each one asks for a few things done and, once reached, unlocks buildings, shop offers and
  *  things on the map. Pure data and rules (`settings.milestones`); the game feeds in what happened. */
 import * as z from 'zod';
+import {t as tx} from './strings.ts';
 const id=z.string().min(1).max(80),text=z.string().min(1).max(160),int=z.number().int().min(0).max(1_000_000);
 export const goalSchema=z.strictObject({label:text,
   /** What is counted. `built`: finished buildings (`of` one building, absent all). `residents`: people
@@ -130,16 +131,16 @@ export function unlockAvailable(rules:Milestones|undefined,state:MilestoneState,
 export function originLabel(origin:UnlockOrigin|undefined):string{
   if(origin?.label)return origin.label;
   switch(origin?.source){
-    case 'milestone':return origin.milestone?`Marco ${origin.milestone}`:'Marco';
-    case 'achievement':return 'Conquista';
-    case 'discovery':return 'Descoberta';
-    case 'shop':return 'Loja';
-    case 'craft':return 'Fabricação';
-    case 'event':return 'Evento';
-    case 'exploration':return 'Exploração';
-    case 'relationship':return 'Relacionamento';
-    case 'merchant':return 'Mercador';
-    default:return 'Coleta, fabricação ou exploração';
+    case 'milestone':return origin.milestone?`Marco ${origin.milestone}`:tx('jornada.marco');
+    case 'achievement':return tx('jornada.conquista');
+    case 'discovery':return tx('jornada.descoberta');
+    case 'shop':return tx('jornada.loja');
+    case 'craft':return tx('jornada.fabricacao');
+    case 'event':return tx('jornada.evento');
+    case 'exploration':return tx('jornada.exploracao');
+    case 'relationship':return tx('jornada.relacionamento');
+    case 'merchant':return tx('jornada.mercador');
+    default:return tx('jornada.coleta_fabricacao_ou_exploracao');
   }
 }
 /** Origin label safe to show the player: while the achievement/discovery behind the origin is secret and
@@ -150,7 +151,7 @@ export function safeOriginLabel(rules:Milestones|undefined,state:MilestoneState,
   const kind=origin?.source==='achievement'?'achievements':origin?.source==='discovery'?'discoveries':undefined;
   if(kind&&origin?.ref){
     const def=rules?.[kind]?.find(d=>d.id===origin.ref);
-    if(def?.secret&&state[kind]?.[origin.ref]===undefined)return 'Ainda não descoberto.';
+    if(def?.secret&&state[kind]?.[origin.ref]===undefined)return tx('jornada.ainda_nao_descoberto');
   }
   return originLabel(origin);
 }

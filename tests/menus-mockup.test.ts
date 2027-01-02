@@ -9,20 +9,22 @@ const read=(path:string)=>readFileSync(new URL('../'+path,import.meta.url),'utf8
 
 test('mockup: perfil, relacionamentos, mapa e construir usam os blocos do mockup',()=>{
   const hud=read('packages/runtime-phaser/game-hud.ts'),css=read('packages/runtime-phaser/game-hud.css');
+  // D7: os rótulos moram no catálogo do motor (core/strings.ts); o módulo pede por chave.
+  const strings=read('packages/core/strings.ts');
   for(const text of ['gh-profile','gh-relation','gh-resident','gh-rel-hero','Ver no mapa','Presentear','Personalidade','Gostos','Habilidades','Sobre '])
-    assert.ok(hud.includes(text)||css.includes(text),text);
+    assert.ok((hud+strings).includes(text)||css.includes(text),text);
   assert.match(css,/\.gh-window\.gh-sheet\{width:1020px;height:640px/);
   assert.match(css,/\.gh-profile-layout\{grid-template-columns:1\.1fr 1fr/);
   assert.match(css,/\.gh-rel-layout\{display:grid;grid-template-columns:1fr 1\.15fr/);
   const map=read('packages/runtime-phaser/map-window.ts');
   for(const text of ['gh-map-filters','Novo alfinete','Nome do local','Salvar alfinete','Ir até lá','Editar','Remover','Recursos','Visitantes'])
-    assert.ok(map.includes(text),text);
+    assert.ok((map+strings).includes(text),text);
   assert.match(css,/\.gh-pin-list\{max-height:220px/,'pin list scrolls on its own (final mockup)');
   assert.match(css,/border-radius:50% 50% 50% 9px/,'teardrop markers');
   assert.doesNotMatch(map,/não explorada/,'no unexplored-area label');
   const build=read('packages/runtime-phaser/build-hud.ts'),buildCss=read('packages/runtime-phaser/build-hud.css');
   for(const text of ['Materiais','Materiais disponíveis','Faltam materiais','Construído','Espaço','Moradores necessários','Sobre o projeto'])
-    assert.ok(build.includes(text),text);
+    assert.ok((build+strings).includes(text),text);
   assert.match(buildCss,/\.bh-build\{width:1020px;height:640px/);
   assert.match(buildCss,/\.bh-cards\{grid-template-columns:repeat\(3/);
   const sim=read('packages/studio/sim-view.ts');

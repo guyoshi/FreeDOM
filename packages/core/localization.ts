@@ -28,7 +28,7 @@ export type WithTexts={
   settings?:{milestones?:{list?:readonly {name:string}[]}};
   ui?:{screens?:readonly ScreenLike[]};
   characters?:readonly {id:string;name:string}[];
-  recipes?:readonly {id:string;steps:readonly {action?:string;text?:string}[]}[];
+  recipes?:readonly {id:string;steps:readonly {action?:string;text?:string;choices?:readonly {id:string;text:string}[]}[]}[];
 };
 export type TextEntry={key:string;where:'fala'|'item'|'missão'|'marco'|'tela'|'personagem'|'motor';label:string;text:string};
 
@@ -39,8 +39,13 @@ export function textCatalog(project:WithTexts,recipes:readonly RecipeLike[]=proj
   const add=(key:string,where:TextEntry['where'],label:string,text:string)=>out.push({key,where,label,text});
   for(const recipe of recipes){
     let n=0;
-    for(const step of recipe.steps as readonly {action?:string;text?:string}[])if(step.action==='dialogue.show'&&typeof step.text==='string'){
-      n++;add(`fala:${recipe.id}:${n}`,'fala',`Fala ${n} de ${recipe.id}`,step.text);
+    for(const step of recipe.steps as readonly {action?:string;text?:string;choices?:readonly {id:string;text:string}[]}[]){
+      if(step.action==='dialogue.show'&&typeof step.text==='string'){
+        n++;add(`fala:${recipe.id}:${n}`,'fala',`Fala ${n} de ${recipe.id}`,step.text);
+      }
+      // Os rótulos das escolhas de uma pergunta também são texto do projeto: uma chave por escolha.
+      if(step.action==='dialogue.choose'&&Array.isArray(step.choices))
+        for(const c of step.choices)add(`escolha:${recipe.id}:${c.id}`,'fala',`Escolha ${c.id} de ${recipe.id}`,c.text);
     }
   }
   for(const item of project.economy?.items??[]){

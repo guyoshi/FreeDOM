@@ -5,6 +5,7 @@ import {BUILD_RATES,BUILD_SKILL} from '../core/construction.ts';
 import type {Building} from '../core/construction.ts';
 import {iconNode,iconVersion} from './icon-resolver.ts';
 import './build-hud.css';
+import {t as tx} from '../core/strings.ts';
 
 type Cell={x:number;y:number};
 export type BuildSite=Cell&{id:string;w:number;h:number;building:Building;done:boolean;paid:boolean;progress:number;team:string[];hoursLeft:number;missing:Record<string,number>};
@@ -44,7 +45,7 @@ type Deps={root:HTMLElement;host:BuildHost;people:()=>BuildPerson[];anchor:(id:s
   clear:()=>void;error:(e:unknown)=>void;scale:()=>number;
   /** Whether the button of an action is being held. */
   held?:(action:string)=>boolean;discover?:()=>string|undefined};
-const CATEGORIES=[['casas','Edifícios','bed'],['producao','Produção','sprout'],['fabricacao','Fabricação','hammer'],['estruturas','Cercas e caminhos','flag'],['decoracao','Decoração','happy']] as const;
+const CATEGORIES=[['casas',tx('construir.edificios'),'bed'],['producao',tx('construir.producao'),'sprout'],['fabricacao',tx('construir.fabricacao'),'hammer'],['estruturas',tx('construir.cercas_e_caminhos'),'flag'],['decoracao',tx('construir.decoracao'),'happy']] as const;
 export const hoursText=(h:number)=>h<1?Math.max(1,Math.ceil(h*60))+' min':(Math.ceil(h*10)/10).toLocaleString('pt-BR')+' h';
 
 export function createBuildUi(d:Deps){
@@ -79,7 +80,7 @@ export function createBuildUi(d:Deps){
     try{host.removePiece!(cursor);notice='';}catch(e){notice=e instanceof Error?e.message:String(e);}
     drawn='';render();
   };
-  const pieceArt=(p:BuildPiece)=>{const a=p.art;if(!a)return span('bh-big',iconNode('🚧',{label:'Sem arte ainda'}));const s=span('bh-piece');
+  const pieceArt=(p:BuildPiece)=>{const a=p.art;if(!a)return span('bh-big',iconNode('🚧',{label:tx('construir.sem_arte_ainda')}));const s=span('bh-piece');
     // A tall or wide piece covers more than one cell of its sheet: show all of it, in its own proportion.
     const w=a.w??1,h=a.h??1,at=(v:number,all:number)=>all>0?v/all*100:0;
     s.setAttribute('style',`background-image:url(${a.src});background-size:${a.columns/w*100}% ${a.rows/h*100}%;background-position:${at(a.x,a.columns-w)}% ${at(a.y,a.rows-h)}%${w===h?'':`;width:auto;aspect-ratio:${w}/${h}`}`);return s;};
@@ -112,18 +113,18 @@ export function createBuildUi(d:Deps){
     /** A piece is paid on the spot; a building is paid by whoever goes to work on it. */
     paidNow:boolean;go:()=>void};
   const buildingDescription=(b:Building)=>b.description??(
-    b.house?'Um abrigo permanente para um morador.':
-    b.opens==='warehouse'||b.slots?'Guarde recursos da comunidade em um só lugar.':
-    b.market?'Moradores compram aqui o que precisam.':
-    b.recycle?'Transforma itens em outros recursos.':
-    b.category==='fabricacao'?'Transforma recursos em itens novos.':
-    b.category==='producao'?'Produz recursos para a comunidade.':
-    b.category==='decoracao'?'Decora e deixa o lugar mais agradável.':
-    b.category==='estruturas'?'Organiza caminhos e limites do lugar.':
-    'Uma nova estrutura para desenvolver o lugar.');
+    b.house?tx('construir.um_abrigo_permanente_para_um_morador'):
+    b.opens==='warehouse'||b.slots?tx('construir.guarde_recursos_da_comunidade_em_um_so_lugar'):
+    b.market?tx('construir.moradores_compram_aqui_o_que_precisam'):
+    b.recycle?tx('construir.transforma_itens_em_outros_recursos'):
+    b.category==='fabricacao'?tx('construir.transforma_recursos_em_itens_novos'):
+    b.category==='producao'?tx('construir.produz_recursos_para_a_comunidade'):
+    b.category==='decoracao'?tx('construir.decora_e_deixa_o_lugar_mais_agradavel'):
+    b.category==='estruturas'?tx('construir.organiza_caminhos_e_limites_do_lugar'):
+    tx('construir.uma_nova_estrutura_para_desenvolver_o_lugar'));
   const entries=(at:Building['category']):Entry[]=>[
     ...(host.pieces?.()??[]).filter(p=>at===(p.tab??(p.single?'fabricacao':'estruturas'))).map(p=>({key:'p:'+p.id,name:p.name,
-      description:'Colocado na hora, pago com o que você já tem.',w:1,h:1,time:'Na hora',builders:'—',built:false,
+      description:tx('construir.colocado_na_hora_pago_com_o_que_voce_ja_tem'),w:1,h:1,time:tx('construir.na_hora'),builders:'—',built:false,
       cost:p.cost,paidNow:true,go:()=>choosePiece(p),picture:()=>pieceArt(p)})),
     ...host.buildings().filter(b=>b.category===at&&!b.shelter).map(b=>({key:'b:'+b.id,name:b.name,description:buildingDescription(b),
       w:b.w,h:b.h,time:hoursText(b.hours),builders:b.minBuilders&&b.minBuilders>1?`${b.minBuilders}–${b.builders}`:String(b.builders),
@@ -133,7 +134,7 @@ export function createBuildUi(d:Deps){
   /** A piece is paid from the inventory and warehouse; a building also from the builders' bags. */
   const owned=(item:string,e:Entry)=>host.stock?.(item,!e.paidNow)??0;
   const missing=(e:Entry)=>e.cost.some(c=>owned(c.item,e)<c.count);
-  const status=(e:Entry)=>e.built?'Construído':missing(e)?'Faltam materiais':'Materiais disponíveis';
+  const status=(e:Entry)=>e.built?tx('construir.construido'):missing(e)?tx('construir.faltam_materiais'):tx('construir.materiais_disponiveis');
   const details=(e:Entry)=>{
     const materials=[...e.cost].sort((a,b)=>a.item.localeCompare(b.item)).map(c=>{
       const have=owned(c.item,e),name=host.item(c.item).name;
@@ -141,17 +142,17 @@ export function createBuildUi(d:Deps){
       row.title=`${name}: ${have} de ${c.count}`;row.setAttribute('aria-label',row.title);return row;
     });
     const lack=e.paidNow&&missing(e);
-    const go=button('bh-start'+(e.key==='b:'+d.discover?.()?' gh-discovery':''),'Construir',e.go,
-      ...(lack?['Faltam materiais']:[icon('hammer',18),'Construir']));
+    const go=button('bh-start'+(e.key==='b:'+d.discover?.()?' gh-discovery':''),tx('construir.construir'),e.go,
+      ...(lack?[tx('construir.faltam_materiais')]:[icon('hammer',18),tx('construir.construir')]));
     const spec=(label:string,value:string)=>{const cell=div('bh-spec',el('strong',{},value));
       cell.title=label;cell.setAttribute('aria-label',label);return cell;};
     return [
       div('bh-recipe-hero',div('bh-hero-art',e.picture(true)),span('bh-title',e.name)),
-      div('bh-specs',spec('Espaço',`${e.w} × ${e.h}`),spec('Tempo',e.time),spec('Moradores necessários',e.builders)),
-      div('bh-materials-title','Materiais'),
-      div('bh-materials',...(materials.length?materials:[div('bh-muted','Sem materiais.')])),
+      div('bh-specs',spec(tx('construir.espaco'),`${e.w} × ${e.h}`),spec(tx('construir.tempo'),e.time),spec(tx('construir.moradores_necessarios'),e.builders)),
+      div('bh-materials-title',tx('construir.materiais')),
+      div('bh-materials',...(materials.length?materials:[div('bh-muted',tx('construir.sem_materiais'))])),
       lack?off(go):go,
-      el('details',{className:'bh-bio'},el('summary',{},'Sobre o projeto'),
+      el('details',{className:'bh-bio'},el('summary',{},tx('construir.sobre_o_projeto')),
         el('p',{className:'bh-description'},e.description))];
   };
   const menu=()=>{
@@ -176,23 +177,23 @@ export function createBuildUi(d:Deps){
     });
     const current=list.find(e=>e.key===selected);if(current)detail.append(...details(current));
     return [div('bh-build',
-      div('bh-build-head',span('bh-window-title','Construir'),button('bh-x','Fechar',close,icon('close',18))),
+      div('bh-build-head',span('bh-window-title',tx('construir.construir')),button('bh-x',tx('construir.fechar'),close,icon('close',18))),
       div('bh-tabs',span('gh-key pad-only','L'),...CATEGORIES.map(([id,name,glyph])=>
         button('bh-tab'+(id===tab?' on':''),name,()=>{tab=id;drawn='';render();},icon(glyph,20),...(id===tab?[name]:[]))),span('gh-key pad-only','R')),
       div('bh-build-layout',
         div('bh-projects',
-          div('bh-cards',...(tiles.length?tiles:[span('bh-empty','Nenhum projeto disponível.')]))),
-        current?detail:div('bh-detail bh-empty','Escolha outra categoria.')))];
+          div('bh-cards',...(tiles.length?tiles:[span('bh-empty',tx('construir.nenhum_projeto_disponivel'))]))),
+        current?detail:div('bh-detail bh-empty',tx('construir.escolha_outra_categoria'))))];
   };
   const placing=()=>{
     const b=def()!,problem=notice||host.check(b.id,corner(b));
-    return [div('bh-banner'+(problem?' bad':'')+(cursor.y<(host.origin()?.height??0)*.45?' low':''),iconNode(b.icon,{className:'bh-emoji'}),`${b.name} · ${b.w}×${b.h}`,span('bh-why',problem||'Escolha onde construir'),...cost(Object.fromEntries(b.cost.map(c=>[c.item,c.count]))),button('bh-x','Cancelar',close,icon('close',16))),
-      div('bh-confirm pad-only',pill('Construir aqui','A','check',confirmPlace),pill('Cancelar','B','close',close))];
+    return [div('bh-banner'+(problem?' bad':'')+(cursor.y<(host.origin()?.height??0)*.45?' low':''),iconNode(b.icon,{className:'bh-emoji'}),`${b.name} · ${b.w}×${b.h}`,span('bh-why',problem||tx('construir.escolha_onde_construir')),...cost(Object.fromEntries(b.cost.map(c=>[c.item,c.count]))),button('bh-x',tx('construir.cancelar'),close,icon('close',16))),
+      div('bh-confirm pad-only',pill(tx('construir.construir_aqui'),'A','check',confirmPlace),pill(tx('construir.cancelar'),'B','close',close))];
   };
   const laying=()=>{
     const p=pieceDef()!;
-    return [div('bh-banner'+(notice?' bad':'')+(cursor.y<(host.origin()?.height??0)*.45?' low':''),pieceArt(p),p.name,span('bh-why',notice||(p.single?'Clique para construir · Y remove · botão direito cancela':'Clique ou arraste para construir · Y remove · botão direito cancela')),...cost(Object.fromEntries(p.cost.map(c=>[c.item,c.count]))),button('bh-x','Cancelar',close,icon('close',16))),
-      div('bh-confirm pad-only',pill('Construir','A','check',()=>lay(cursor)),button('bh-ok','Remover',demolish,span('gh-key light','Y'),'Remover'),pill('Cancelar','B','close',close))];
+    return [div('bh-banner'+(notice?' bad':'')+(cursor.y<(host.origin()?.height??0)*.45?' low':''),pieceArt(p),p.name,span('bh-why',notice||(p.single?tx('construir.clique_para_construir_y_remove_botao_direito_cancela'):tx('construir.clique_ou_arraste_para_construir_y_remove_botao_direito_cancela'))),...cost(Object.fromEntries(p.cost.map(c=>[c.item,c.count]))),button('bh-x',tx('construir.cancelar'),close,icon('close',16))),
+      div('bh-confirm pad-only',pill(tx('construir.construir'),'A','check',()=>lay(cursor)),button('bh-ok',tx('construir.remover'),demolish,span('gh-key light','Y'),tx('construir.remover')),pill(tx('construir.cancelar'),'B','close',close))];
   };
   const bagHas=(p:BuildPerson,item:string)=>p.bag?p.bag.find(i=>i.id===item)?.count??0:p.inventory?.[item]??0;
   const assign=()=>{
@@ -202,20 +203,20 @@ export function createBuildUi(d:Deps){
     const rate=picked.slice(0,s.building.builders).reduce((n,_,i)=>n+BUILD_RATES[i],0);
     const left=(1-s.progress)*s.building.hours,team=all.filter(p=>picked.includes(p.id));
     const lack=s.paid?{}:Object.fromEntries(s.building.cost.map(c=>[c.item,c.count-team.reduce((n,p)=>n+bagHas(p,c.item),0)] as const).filter(x=>x[1]>0));
-    const go=button('bh-start','Começar obra',start,'Começar obra');
+    const go=button('bh-start',tx('construir.comecar_obra'),start,tx('construir.comecar_obra'));
     return [div('bh-assign',
-      div('bh-head',iconNode(s.building.icon,{className:'bh-emoji'}),span('bh-title',s.building.name),button('bh-x','Fechar',close,icon('close',18))),
+      div('bh-head',iconNode(s.building.icon,{className:'bh-emoji'}),span('bh-title',s.building.name),button('bh-x',tx('construir.fechar'),close,icon('close',18))),
       div('bh-team',...team.map(p=>face(p,44)),...(picked.length<s.building.builders?[span('bh-plus',icon('plus',20))]:[])),
-      div('bh-estimate',iconNode('🕒',{size:18,label:'Tempo estimado'}),span('bh-hours',hoursText(rate?left/rate:left)),rate>1?el('s',{},hoursText(left)):null),
-      Object.keys(lack).length&&picked.length?div('bh-lack','Falta na mochila:',...cost(lack)):null,
+      div('bh-estimate',iconNode('🕒',{size:18,label:tx('construir.tempo_estimado')}),span('bh-hours',hoursText(rate?left/rate:left)),rate>1?el('s',{},hoursText(left)):null),
+      Object.keys(lack).length&&picked.length?div('bh-lack',tx('construir.falta_na_mochila'),...cost(lack)):null,
       div('bh-list',...list.map(p=>{
         const on=picked.includes(p.id),row=button('bh-row'+(on?' on':''),p.name,()=>toggle(p.id),face(p,40),
-          div('bh-who',span('bh-name',p.name),span('bh-act',free(p)?'Livre':p.activity)),
+          div('bh-who',span('bh-name',p.name),span('bh-act',free(p)?tx('construir.livre'):p.activity)),
           span('bh-skill',icon('hammer',18,'var(--gk-good-dark)'),String(p.skills.find(k=>k.id===BUILD_SKILL)?.level??0)),span('bh-check',on?icon('check',16):''));
         row.dataset.key=p.id;return row;})),
       notice?div('bh-lack',notice):null,
       picked.length?off(go,host.paused?.()):off(go)),
-      div('bh-confirm pad-only',off(pill('Começar obra','A','check',start),host.paused?.()),pill('Fechar','B','close',close))];
+      div('bh-confirm pad-only',off(pill(tx('construir.comecar_obra'),'A','check',start),host.paused?.()),pill(tx('construir.fechar'),'B','close',close))];
   };
   const render=()=>{
     
@@ -245,9 +246,9 @@ export function createBuildUi(d:Deps){
         const team=people.filter(p=>show.team.includes(p.id)),rates=BUILD_RATES.slice(0,team.length).reduce((a,b)=>a+b,0),next=BUILD_RATES[team.length];
         const card=div('bh-site',div('bh-head',span('bh-title',show.building.name),span('',iconNode('🕒',{size:16}),' '+hoursText(show.hoursLeft))),
           el('div',{className:'gh-work bh-ring',style:`--p:${show.progress}`},iconNode('🔨',{size:24})),
-          div('bh-team',...team.map(p=>face(p,32)),button('bh-plus','Chamar construtores',()=>openAssign(show.id),icon('plus',20))),
-          Object.keys(show.missing).length?div('bh-lack','Falta:',...cost(show.missing)):null,
-          next&&team.length<show.building.builders&&team.length?span('bh-small',`+1 ajudante: ${hoursText(show.hoursLeft*rates/(rates+next))}`):team.length?null:span('bh-small','Ninguém construindo'));
+          div('bh-team',...team.map(p=>face(p,32)),button('bh-plus',tx('construir.chamar_construtores'),()=>openAssign(show.id),icon('plus',20))),
+          Object.keys(show.missing).length?div('bh-lack',tx('construir.falta'),...cost(show.missing)):null,
+          next&&team.length<show.building.builders&&team.length?span('bh-small',`+1 ajudante: ${hoursText(show.hoursLeft*rates/(rates+next))}`):team.length?null:span('bh-small',tx('construir.ninguem_construindo')));
         card.dataset.site=show.id;map.append(card);
       }
       /* Balloons rise uncrumpling and crumple away before they go, or
@@ -260,7 +261,7 @@ export function createBuildUi(d:Deps){
         const sign=JSON.stringify(missing);let held=balloons.get(id);
         if(!held){
           const bubble=div('bh-bubble rising'),el2=div('bh-balloon',bubble);
-          el2.dataset.who=id;el2.title='Falta material';fill(bubble,missing);map.append(el2);
+          el2.dataset.who=id;el2.title=tx('construir.falta_material');fill(bubble,missing);map.append(el2);
           balloons.set(id,held={el:el2,bubble,sign,want:sign,missing});
           continue;
         }

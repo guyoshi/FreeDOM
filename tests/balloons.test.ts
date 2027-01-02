@@ -137,7 +137,7 @@ test('cold shows the UI kit snowflake in ice blue, never the freezing face',()=>
   assert.match(sim,/id==='need:cold'\?\{icon:'',kit:'snow' as const,kitColor:'#2e9bd6'\}/,
     'cold maps to the kit snowflake in ice blue');
   const hud=read('../packages/runtime-phaser/game-hud.ts');
-  assert.match(hud,/cold:\['snow','Com frio'\]/,'the same snow as the resident card');
+  assert.match(hud,/cold:\['snow',tx\('hud\.com_frio'\)\]/,'the same snow as the resident card');
   const headTs=read('../packages/runtime-phaser/head-layer.ts');
   assert.match(headTs,/kit\?:keyof typeof icons;kitColor\?:string/,'head art carries a kit icon generically');
   assert.match(headTs,/if\(a\.kit\)return icon\(a\.kit,32,a\.kitColor\)/,'the balloon draws the kit icon');

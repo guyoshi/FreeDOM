@@ -3,6 +3,7 @@
  * menu mockup: filter chips over the map, pins in a cream block at the side. */
 import {button,div,el,icon,span,windowBox} from './ui-kit.ts';
 import type {icons} from './ui-kit.ts';
+import {t as tx} from '../core/strings.ts';
 
 export type MapKind='resource'|'warehouse'|'house'|'fire'|'resident'|'visitor'|'farm'|'pin';
 export type MapPlace={id:string;kind:MapKind;x:number;y:number;name:string;detail:string;image?:string;note?:string};
@@ -14,8 +15,8 @@ export type MapHost={
   rename:(id:string,name:string)=>boolean;
   unmark:(id:string)=>void;
 };
-export const MAP_KINDS:[MapKind,string,keyof typeof icons][]=[['resource','Recursos','hammer'],['house','Casas e tendas','bed'],['fire','Fogueiras','flame'],
-  ['resident','Moradores','people'],['visitor','Visitantes','boat'],['warehouse','Armazéns','bag'],['farm','Animais da fazenda','sprout'],['pin','Meus alfinetes','pin']];
+export const MAP_KINDS:[MapKind,string,keyof typeof icons][]=[['resource',tx('mapa.recursos'),'hammer'],['house',tx('mapa.casas_e_tendas'),'bed'],['fire',tx('mapa.fogueiras'),'flame'],
+  ['resident',tx('mapa.moradores'),'people'],['visitor',tx('mapa.visitantes'),'boat'],['warehouse',tx('mapa.armazens'),'bag'],['farm',tx('mapa.animais_da_fazenda'),'sprout'],['pin',tx('mapa.meus_alfinetes'),'pin']];
 export const mapView={kind:'resident' as MapKind,pick:'',zoom:1,
   filters:new Set<MapKind>(MAP_KINDS.map(([kind])=>kind)),marking:false,
   draft:undefined as {x:number;y:number}|undefined,draftName:'',editing:''};
@@ -54,11 +55,11 @@ export function mapWindow(host:MapHost,close:()=>void,render:()=>void,notice:str
   const zoomBy=(by:number)=>{mapView.zoom=Math.max(1,Math.min(4,mapView.zoom*by));render();};
   sea.append(
     div('gh-map-compass',icon('up',14),el('br',{}),'N'),
-    ...(mapView.marking?[div('gh-map-tip','Clique no mapa')]:[]),
+    ...(mapView.marking?[div('gh-map-tip',tx('mapa.clique_no_mapa'))]:[]),
     div('gh-map-controls',
-      button('gh-map-zoom','Ampliar mapa',()=>zoomBy(1.25),icon('plus',20)),
-      button('gh-map-zoom','Reduzir mapa',()=>zoomBy(1/1.25),icon('minus',20)),
-      button('gh-map-zoom','Recentrar mapa',()=>{mapView.zoom=1;render();},icon('target',20)),
+      button('gh-map-zoom',tx('mapa.ampliar_mapa'),()=>zoomBy(1.25),icon('plus',20)),
+      button('gh-map-zoom',tx('mapa.reduzir_mapa'),()=>zoomBy(1/1.25),icon('minus',20)),
+      button('gh-map-zoom',tx('mapa.recentrar_mapa'),()=>{mapView.zoom=1;render();},icon('target',20)),
       span('gh-map-zoom-pct',Math.round(mapView.zoom*100)+'%')));
   const filters=div('gh-map-filters',...MAP_KINDS.map(([kind,label,glyph])=>{
     const on=mapView.filters.has(kind);
@@ -79,34 +80,34 @@ export function mapWindow(host:MapHost,close:()=>void,render:()=>void,notice:str
   };
   const pinForm=()=>{
     const at=mapView.draft??picked!;
-    const input=el('input',{className:'gh-pin-name',value:mapView.draftName,maxLength:32,placeholder:'Nome do local',required:true});
+    const input=el('input',{className:'gh-pin-name',value:mapView.draftName,maxLength:32,placeholder:tx('mapa.nome_do_local'),required:true});
     input.addEventListener('input',()=>{mapView.draftName=input.value;});
     const form=el('form',{className:'gh-pin-form'},input,
-      div('gh-row2',button('gh-pill yellow gh-grow','Salvar alfinete',()=>{},icon('check',18),'Salvar'),
-      button('gh-pill','Cancelar',cancelDraft,icon('close',18))));
+      div('gh-row2',button('gh-pill yellow gh-grow',tx('mapa.salvar_alfinete'),()=>{},icon('check',18),tx('mapa.salvar')),
+      button('gh-pill',tx('mapa.cancelar'),cancelDraft,icon('close',18))));
     form.addEventListener('submit',e=>{e.preventDefault();saveDraft();});
     return form;
   };
   const detail=()=>{
     if(mapView.marking||mapView.editing||mapView.draft)
-      return div('gh-map-detail',div('gh-sub',mapView.editing?'Editar alfinete':'Novo alfinete'),
-        mapView.draft||mapView.editing?pinForm():div('gh-muted','Clique no mapa para marcar.'));
-    if(!picked)return div('gh-map-detail',div('gh-muted','Selecione um ponto no mapa.'));
+      return div('gh-map-detail',div('gh-sub',mapView.editing?tx('mapa.editar_alfinete'):tx('mapa.novo_alfinete')),
+        mapView.draft||mapView.editing?pinForm():div('gh-muted',tx('mapa.clique_no_mapa_para_marcar')));
+    if(!picked)return div('gh-map-detail',div('gh-muted',tx('mapa.selecione_um_ponto_no_mapa')));
     if(picked.kind==='pin')return div('gh-map-detail',
       div('gh-line',icon('pin',22,'#da655b'),span('gh-sub',picked.name)),
       
-      button('gh-pill yellow','Ir até lá',go,icon('right',18),'Ir até lá'),
+      button('gh-pill yellow',tx('mapa.ir_ate_la'),go,icon('right',18),tx('mapa.ir_ate_la')),
       div('gh-row2',
-        button('gh-pill','Editar alfinete',()=>{mapView.editing=picked.id;mapView.draft={x:picked.x,y:picked.y};mapView.draftName=picked.name;render();},icon('pencil',18)),
-        button('gh-pill danger','Remover alfinete',()=>{host.unmark(picked.id);mapView.pick='';render();},icon('trash',18))));
+        button('gh-pill',tx('mapa.editar_alfinete'),()=>{mapView.editing=picked.id;mapView.draft={x:picked.x,y:picked.y};mapView.draftName=picked.name;render();},icon('pencil',18)),
+        button('gh-pill danger',tx('mapa.remover_alfinete'),()=>{host.unmark(picked.id);mapView.pick='';render();},icon('trash',18))));
     return div('gh-map-detail',
       div('gh-line',art(picked),span('gh-sub',picked.name)),
       div('gh-muted',picked.detail+(picked.note?' · '+picked.note:'')),
-      button('gh-pill yellow','Ir até lá',go,icon('right',18),'Ir até lá'));
+      button('gh-pill yellow',tx('mapa.ir_ate_la'),go,icon('right',18),tx('mapa.ir_ate_la')));
   };
   const side=div('gh-block gh-map-side',
-    div('gh-between',span('gh-sub','Alfinetes'),span('gh-tag',String(pins.length)),
-      button('gh-pill yellow gh-icon-btn','Novo alfinete',()=>{mapView.marking=true;mapView.draft=undefined;mapView.draftName='';mapView.editing='';render();},icon('plus',20))),
+    div('gh-between',span('gh-sub',tx('mapa.alfinetes')),span('gh-tag',String(pins.length)),
+      button('gh-pill yellow gh-icon-btn',tx('mapa.novo_alfinete'),()=>{mapView.marking=true;mapView.draft=undefined;mapView.draftName='';mapView.editing='';render();},icon('plus',20))),
     detail(),
     div('gh-pin-list',...(pins.length?pins.map(p=>{
       const b=button('gh-pin-row'+(p.id===mapView.pick?' on':''),p.name,()=>pick(p),
@@ -114,8 +115,8 @@ export function mapWindow(host:MapHost,close:()=>void,render:()=>void,notice:str
         el('b',{className:'gh-grow gh-pin-name-text'},p.name),
         icon('right',18));
       b.dataset.key='map:'+p.id;return b;
-    }):[div('gh-map-empty','Nenhum alfinete.')])))
-  const box=windowBox('Mapa',close,notice,filters,
+    }):[div('gh-map-empty',tx('mapa.nenhum_alfinete'))])))
+  const box=windowBox(tx('mapa.mapa'),close,notice,filters,
     div('gh-map',div('gh-map-main',sea),side));
   box.classList.add('gh-mapwin');
   return box;

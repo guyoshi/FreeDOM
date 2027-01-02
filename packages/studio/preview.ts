@@ -45,7 +45,7 @@ const port=(log:(line:string)=>void):EventPort=>{
   previewMessages();
   // Every spoken line (and the speaker's name) comes from the project's localization table.
   const translate=say();
-  const made=previewPort({showDialogue:(s,t,signal,who,variant)=>dialogue.show(translate(s),translate(t),signal,who,variant),chooseDialogue:(s,t,c,signal,who,variant)=>dialogue.choose(translate(s),translate(t),c,signal,who,variant),
+  const made=previewPort({showDialogue:(s,t,signal,who,variant)=>dialogue.show(translate(s),translate(t),signal,who,variant),chooseDialogue:(s,t,c,signal,who,variant)=>dialogue.choose(translate(s),translate(t),c.map(x=>({...x,text:translate(x.text)})),signal,who,variant),
     showPopup:(t,x,b,signal)=>dialogue.popup(t,x,b,signal),confirmPopup:(t,x,y,n,signal)=>dialogue.confirm(t,x,y,n,signal),showToast:(t,s)=>toasts.show(t,s),showNotification:notice=>toasts.notices.enqueue(notice)},log,{askInput:(t,x,kind,limits,signal)=>dialogue.ask(t,x,{kind,...limits},signal),...stage.actions});
   return {...made,finish:()=>stage.finish?.()};
 };

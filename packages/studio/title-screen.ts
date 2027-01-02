@@ -20,6 +20,7 @@ import {createCursors} from '../runtime-phaser/cursors.ts';
 import {createHeadLayer,type Head,type HeadBubble} from '../runtime-phaser/head-layer.ts';
 import {mediaUrl} from '../runtime-phaser/game-media.ts';
 import './title.css';
+import {t as tx} from '../core/strings.ts';
 
 export type TitleHost={project:Project;
   /** Escolha de módulos do projeto: sem partículas, o título não desenha clima nem folhas. */
@@ -37,7 +38,7 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
   wave.innerHTML='<svg viewBox="0 0 320 26" preserveAspectRatio="none"><path d="M4 16 Q 44 4 84 14 T 164 14 T 244 14 T 316 12" fill="none" stroke="#17a8c8" stroke-width="9" stroke-linecap="round"/></svg>';
   const button=(label:string,main:boolean,run:()=>void,disabled=false)=>{
     const b=h('button',{type:'button',className:'title-btn'+(main?' main':''),onclick:run},label) as HTMLButtonElement;
-    b.disabled=disabled;if(disabled)b.title='Nenhum save ainda';return b;
+    b.disabled=disabled;if(disabled)b.title=tx('titulo.nenhum_save_ainda');return b;
   };
   const options=h('div',{className:'gh title-options',hidden:true});
   let current=host;
@@ -52,12 +53,12 @@ export function mountTitle(parent:HTMLElement,host:TitleHost){
   const renderMenu=()=>{
     const focused=menu.contains(document.activeElement);
     menu.replaceChildren(logo,
-      button('Continuar',current.hasSave,()=>current.onContinue(),!current.hasSave),
+      button(tx('titulo.continuar'),current.hasSave,()=>current.onContinue(),!current.hasSave),
       ...(current.hasSave&&current.continueSub
         ?[h('div',{className:'title-sub'},current.continueSub)]:[]),
-      button('Carregar jogo',false,()=>current.onLoad?.(),!current.hasSave||!current.onLoad),
-      button('Novo jogo',!current.hasSave,()=>current.onNew()),
-      button('Opções',false,()=>{options.hidden=false;current.onOptions(options);}));
+      button(tx('titulo.carregar_jogo'),false,()=>current.onLoad?.(),!current.hasSave||!current.onLoad),
+      button(tx('titulo.novo_jogo'),!current.hasSave,()=>current.onNew()),
+      button(tx('titulo.opcoes'),false,()=>{options.hidden=false;current.onOptions(options);}));
     menu.querySelectorAll<HTMLButtonElement>('.title-btn')
       .forEach((b,i)=>b.style.setProperty('--cascade',String(i)));
     if(focused)menu.querySelector<HTMLButtonElement>('.title-btn.main')?.focus({preventScroll:true});

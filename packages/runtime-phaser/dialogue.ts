@@ -6,6 +6,7 @@ import {iconNode,knowsIcon} from './icon-resolver.ts';
 import {playerPrefs} from './prefs.ts';
 import {parseMarkup,revealDelays} from '../core/markup.ts';
 import type {Char} from '../core/markup.ts';
+import {t as tx} from '../core/strings.ts';
 export type DialogueOptions={
   /** The project's look and named styles. */
   messages:Messages;
@@ -177,7 +178,7 @@ export class DialogueView{
         actions.append(field);
       }
       for(const {id,text:label,role} of buttons){
-        const b=document.createElement('button');b.type='button';b.append(...labelNodes(label,this.options.icon));if(role==='continue'){b.replaceChildren(iconNode(confirmIcons[look.confirm],{variant:'control',size:18,label:'Continuar'}));b.className='ui-continue-icon';b.setAttribute('aria-label','Continuar');b.title='Continuar';}else b.className='ui-choice-box';
+        const b=document.createElement('button');b.type='button';b.append(...labelNodes(label,this.options.icon));if(role==='continue'){b.replaceChildren(iconNode(confirmIcons[look.confirm],{variant:'control',size:18,label:tx('fala.continuar')}));b.className='ui-continue-icon';b.setAttribute('aria-label',tx('fala.continuar'));b.title=tx('fala.continuar');}else b.className='ui-choice-box';
         b.onclick=()=>{if(closing||field&&!field.reportValidity())return;selected=field?field.value:id;done();};
         if(role==='continue')b.id='continue';else b.dataset.choice=id;
         if(role==='cancel')b.dataset.cancel='';

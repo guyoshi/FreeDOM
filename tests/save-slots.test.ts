@@ -157,23 +157,23 @@ test('the screens follow the mockup and reuse the opaque cream menus',()=>{
   const sim=readFileSync(new URL('../packages/studio/sim-view.ts',import.meta.url),'utf8');
   const title=readFileSync(new URL('../packages/studio/title-screen.ts',import.meta.url),'utf8');
   const menus=readFileSync(new URL('../packages/runtime-phaser/game-menus.ts',import.meta.url),'utf8');
+  // D7: the labels of the save screens and the title left the code for the engine's text catalogue
+  // (core/strings.ts) and the modules ask for them by key, so they can be translated.
+  const strings=readFileSync(new URL('../packages/core/strings.ts',import.meta.url),'utf8');
   for(const text of ['Carregar jogo','Salvar jogo','Última partida','Espaço livre',
     'Criar nova ilha','Protegido','Automático','Sobrescrever este save?',
     'Carregar esta partida?','Salvando automaticamente…','Jogo salvo',
     'Não foi possível salvar'])
-    assert.ok(screen.includes(text),text);
+    assert.ok((screen+strings).includes(text),text);
   for(const text of ['Continuar','Carregar jogo','Novo jogo','Opções'])
-    assert.ok(title.includes(`'${text}'`),text+' on the title');
-  // D7: the pause labels left the code for the engine's text catalogue (core/strings.ts) and the
-  // menu asks for them by key, so they can be translated in the project's language table.
-  const strings=readFileSync(new URL('../packages/core/strings.ts',import.meta.url),'utf8');
+    assert.ok((title+strings).includes(`'${text}'`),text+' on the title');
   for(const text of ['Continuar','Salvar','Carregar','Configurações'])
     assert.ok(strings.includes(`'${text}'`),text+' in the pause (catálogo do motor)');
   for(const key of ['pausa.continuar','pausa.salvar','pausa.carregar','pausa.configuracoes'])
     assert.ok(menus.includes(`t('${key}')`),key+' in the pause');
-  assert.match(screen,/Todas as ilhas estão ocupadas/,'full islands warn instead of overwriting');
+  assert.match(screen+strings,/Todas as ilhas estão ocupadas/,'full islands warn instead of overwriting');
   for(const text of ['Novo jogo','Nome da ilha','Começar'])
-    assert.ok(screen.includes(text),text+' on the new game screen');
+    assert.ok((screen+strings).includes(text),text+' on the new game screen');
   assert.match(sim,/openSaveScreen\('new','title'\)/,'Novo jogo opens the squares');
   assert.doesNotMatch(sim,/newIsland\(free/,'no direct start on the first free island');
   /* Opening never dies in silence: the click is answered at once over
@@ -181,7 +181,7 @@ test('the screens follow the mockup and reuse the opaque cream menus',()=>{
      abandoned (opening frees, the late answer mounts nothing) and a
      failure shows in the toast, not only behind the title. */
   for(const text of ['Abrindo…','Não foi possível abrir. Tente de novo.'])
-    assert.ok(screen.includes(text),text+' on the opening toast');
+    assert.ok((screen+strings).includes(text),text+' on the opening toast');
   const open=sim.slice(sim.indexOf('const openSaveScreen=async'),
     sim.indexOf('const newIsland=async'));
   assert.ok(open.indexOf("saveToast?.show('opening')")<open.indexOf('await Promise.race'),
@@ -369,6 +369,7 @@ test('a failed deletion throws and the cards keep showing the save',async()=>{
 
 test('the title screens offer the trash, mid-partida screens never do',()=>{
   const screen=readFileSync(new URL('../packages/studio/save-screen.ts',import.meta.url),'utf8');
+  const strings=readFileSync(new URL('../packages/core/strings.ts',import.meta.url),'utf8');
   const css=readFileSync(new URL('../packages/studio/save-screen.css',import.meta.url),'utf8');
   const sim=readFileSync(new URL('../packages/studio/sim-view.ts',import.meta.url),'utf8');
   assert.match(screen,/canDelete=\(\)=>!host\.inGame&&mode!=='save'/,
@@ -376,9 +377,9 @@ test('the title screens offer the trash, mid-partida screens never do',()=>{
   assert.match(screen,/icon\('trash',18\)/,'icon only, no explanatory text');
   for(const text of ['Apagar ilha','Apagar ${slotLabel(kind)}?','Isso não tem volta.',
     'Não foi possível apagar. Tente de novo.'])
-    assert.ok(screen.includes(text),text);
-  assert.match(screen,/confirm:'Apagar ilha',danger:true/,'island delete confirms harder');
-  assert.match(screen,/confirm:'Apagar',danger:true/,'slot delete confirms too');
+    assert.ok((screen+strings).includes(text),text);
+  assert.match(screen,/confirm:tx\('salvar\.apagar_ilha'\),danger:true/,'island delete confirms harder (rótulo no catálogo do motor)');
+  assert.match(screen,/confirm:tx\('salvar\.apagar'\),danger:true/,'slot delete confirms too (rótulo no catálogo do motor)');
   assert.match(screen,/className:'save-error',role:'alert'/,'failure is visible in the window');
   assert.match(css,/\.save-danger\{background:#c0392b/,'Apagar is red, Cancelar is not');
   assert.match(css,/button\.save-delete/,'discreet trash styling');

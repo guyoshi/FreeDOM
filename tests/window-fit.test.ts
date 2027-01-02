@@ -37,14 +37,14 @@ test('the clock has one speed button that cycles, beside pause',()=>{
   const ts=readFileSync(new URL('../packages/runtime-phaser/game-hud.ts',import.meta.url),'utf8');
   // Play, fast and fastest are a single button showing the speed in use;
   // each click steps to the next and wraps back to normal.
-  assert.match(ts,/const speeds=\[\['play','Tempo normal'\],\['fast','Tempo rápido'\],\['fastest','Tempo muito rápido'\]\] as const/);
+  assert.match(ts,/const speeds=\[\['play',tx\('hud\.tempo_normal'\)\],\['fast',tx\('hud\.tempo_rapido'\)\],\['fastest',tx\('hud\.tempo_muito_rapido'\)\]\] as const/);
   assert.match(ts,/nextSpeed=knownSpeed\?\(atSpeed\+1\)%speeds\.length:0/);
   assert.match(ts,/speedButton\(speeds\[atSpeed\]\[0\]/,'the button wears the current speed icon');
   assert.match(ts,/clique para \$\{speeds\[nextSpeed\]\[1\]\.toLowerCase\(\)\} \(1, 2, 3\)/,'the tooltip names the next speed');
   assert.match(ts,/speedCycle\.dataset\.key='speed-cycle'/,'focus survives the label changing');
   assert.doesNotMatch(ts,/speedButton\('(play|fast|fastest)'/,'no separate speed buttons left');
   // Pause is still its own button, and 1/2/3 still jump straight there.
-  assert.match(ts,/speedButton\('pause','Pausar o tempo \(Espaço\)'/);
+  assert.match(ts,/speedButton\('pause',tx\('hud\.pausar_o_tempo_espaco'\)/);
   assert.match(ts,/host\.setSpeed\(Number\(action\.slice\(-1\)\)-1\)/);
 });
 
@@ -63,6 +63,6 @@ test('the sleep strip is a drawn day, and the about text sits with Jeito',()=>{
   assert.doesNotMatch(ts,/☀️|🌙/,'no sun/moon emoji left in the sheet');
   // Personalidade, then Sono, then the bio folded in "Sobre X" — the
   // description never reads as a description of the sleep.
-  const jeito=ts.indexOf("div('gh-sub','Personalidade')"),sono=ts.indexOf("'Sono'),el('strong'"),about=ts.indexOf('bio(p,about?.about)');
+  const jeito=ts.indexOf("div('gh-sub',tx('hud.personalidade'))"),sono=ts.indexOf("tx('hud.sono')),el('strong'"),about=ts.indexOf('bio(p,about?.about)');
   assert.ok(jeito>-1&&sono>jeito&&about>sono,'Personalidade, Sono, then Sobre');
 });

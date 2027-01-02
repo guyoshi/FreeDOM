@@ -10,6 +10,7 @@ import {NotificationCenter,type GameNotification} from '../core/notifications.ts
 import {button,div,el,span} from './ui-kit.ts';
 import {iconNode} from './icon-resolver.ts';
 import './notifications.css';
+import {t as tx} from '../core/strings.ts';
 
 export type NotificationHost={
   /** Cutscene, fade, dialogue, title or menu on screen: hold the queue. */
@@ -63,9 +64,9 @@ export function mountNotifications(parent:HTMLElement,host:NotificationHost,exis
   };
   const showDiscovery=(notice:GameNotification)=>{
     discoveryOpen=true;host.setPaused?.(true);
-    const go=button('gh-discovery-continue','Continuar',()=>finish(notice),'Continuar');
+    const go=button('gh-discovery-continue',tx('aviso.continuar'),()=>finish(notice),tx('aviso.continuar'));
     const card=div('gh-discovery-card',art(notice,true),
-      div('gh-discovery-kicker','Descoberta'),
+      div('gh-discovery-kicker',tx('aviso.descoberta')),
       el('h2',{},notice.title),
       notice.detail?el('p',{},notice.detail):null,
       notice.lines?.length?div('gh-discovery-lines',...notice.lines.map(line=>span('',line))):null,
