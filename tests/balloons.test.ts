@@ -37,6 +37,34 @@ test('every balloon rises uncrumpling and crumples away before it goes',()=>{
     assert.match(css,/prefers-reduced-motion:reduce/,'reduced motion stills every balloon');
 });
 
+test('an open head balloon breathes with a slow small pulse, out of chorus',()=>{
+  const head=read('../packages/runtime-phaser/head-layer.css');
+  const headTs=read('../packages/runtime-phaser/head-layer.ts');
+  // A breathing scale, not a float up and down: 1 -> 1.04 -> 1 over 2.8s.
+  assert.match(head,/@keyframes hl-pulse\{0%,100%\{scale:1\}50%\{scale:1\.04\}\}/,
+    'the pulse is a small scale breath on the independent scale property');
+  assert.match(head,/\.hl-bubble\{[^}]*animation:hl-pulse 2\.8s ease-in-out infinite;animation-delay:var\(--hl-pulse-delay,0s\)/,
+    'every open head balloon pulses slowly');
+  // Opening and closing keep pulsing alongside the crumple: neither animation
+  // replaces the other, and a swap (no rising/leaving class) just keeps breathing.
+  assert.match(head,/\.hl-bubble\.rising\{animation:hl-uncrumple [^;]+?,hl-pulse 2\.8s ease-in-out infinite;animation-delay:0s,var\(--hl-pulse-delay,0s\)\}/,
+    'rising composes uncrumple and pulse');
+  assert.match(head,/\.hl-bubble\.leaving\{animation:hl-crumple [^;]+?,hl-pulse 2\.8s ease-in-out infinite;animation-delay:0s,var\(--hl-pulse-delay,0s\)\}/,
+    'leaving composes crumple and pulse');
+  assert.match(head,/transform-origin:50% calc\(100% \+ 8px\)/,'the pulse hinges on the tail tip, out of the head');
+  // Each resident starts at their own phase: negative delay hashed from the id.
+  assert.match(headTs,/const pulseDelay=\(id:string\)=>\{let h=0;for\(let i=0;i<id\.length;i\+\+\)h=\(h\*31\+id\.charCodeAt\(i\)\)>>>0;return `-\$\{\(h%2800\)\/1000\}s`;\}/,
+    'the phase is a stable hash of the resident id, inside one 2.8s cycle');
+  assert.match(headTs,/bubble\.style\.setProperty\('--hl-pulse-delay',pulseDelay\(id\)\)/,
+    'the phase is set once when the unit is made, so swaps never restart it');
+  // Reduced motion stills the pulse too, and the spoken dialogue balloon
+  // never pulses: only the little balloon over the head breathes.
+  assert.match(head,/@media \(prefers-reduced-motion:reduce\)\{\.hl-bubble,\.hl-bubble\.rising,\.hl-bubble\.leaving,\.hl-gain\{animation:none\}/,
+    'reduced motion leaves the head balloon still');
+  const ui=read('../packages/runtime-phaser/ui.css');
+  assert.doesNotMatch(ui,/hl-pulse/,'the spoken balloon does not pulse');
+});
+
 test('the title chat uses the standard head layer, never a hand-drawn canvas balloon',()=>{
   const title=read('../packages/studio/title-screen.ts');
   assert.match(title,/import \{createHeadLayer,type Head,type HeadBubble\} from '\.\.\/runtime-phaser\/head-layer\.ts'/,

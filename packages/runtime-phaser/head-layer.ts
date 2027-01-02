@@ -3,7 +3,9 @@
  *  It is DOM, so it keeps the same size on screen at any zoom.
  *  A balloon rises out of the head uncrumpling when it first appears and
  *  crumples back down when it finally goes; swapping straight to the next
- *  balloon only replaces the contents of the one already open. */
+ *  balloon only replaces the contents of the one already open. While open it
+ *  breathes with a slow, small pulse (hl-pulse in the CSS), each resident
+ *  offset by a negative delay hashed from their id so nobody pulses in chorus. */
 import './head-layer.css';
 import {icon,icons} from './ui-kit.ts';
 import {iconNode,iconVersion} from './icon-resolver.ts';
@@ -18,6 +20,9 @@ export type Head={id:string;/** Screen position inside the parent: centre, top o
 /** How long a balloon takes to crumple away when nothing follows it. */
 export const BALLOON_OUT_MS=240;
 const still=()=>typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* Where in the 2.8s pulse cycle this resident starts: a stable hash of the id
+   as a negative delay, so the same person always breathes at their own phase. */
+const pulseDelay=(id:string)=>{let h=0;for(let i=0;i<id.length;i++)h=(h*31+id.charCodeAt(i))>>>0;return `-${(h%2800)/1000}s`;};
 
 const make=(tag:string,cls:string,text?:string)=>{const e=document.createElement(tag);e.className=cls;if(text!==undefined)e.textContent=text;return e;};
 /* Real item art first, then the shared resolver (project catalogue, embedded
@@ -32,7 +37,7 @@ export function createHeadLayer(parent:HTMLElement,onStar:(id:string)=>void){
   const unit=(id:string)=>{
     let u=units.get(id);if(u)return u;
     const el=make('div','hl-unit'),stack=make('div','hl-stack'),gains=make('div','hl-gains'),bubble=make('div','hl-bubble'),name=make('div','hl-name'),label=make('span','');name.append(label);
-    bubble.hidden=true;name.hidden=true;
+    bubble.hidden=true;name.hidden=true;bubble.style.setProperty('--hl-pulse-delay',pulseDelay(id));
     el.dataset.who=id;stack.append(gains,bubble);el.append(stack,name);root.append(el);
     units.set(id,u={el,stack,gains,bubble,name,label,sign:{bubble:'',gains:''},shown:'',want:{sign:''}});return u;
   };

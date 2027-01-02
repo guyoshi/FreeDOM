@@ -7,9 +7,14 @@
 .hl-gains:empty{display:none}
 .hl-gain{display:flex;align-items:center;gap:6px;font:900 24px Nunito,system-ui,sans-serif;color:#fff;text-shadow:-2px 0 var(--ink),2px 0 var(--ink),0 -2px var(--ink),0 2px var(--ink),1px 1px var(--ink),-1px -1px var(--ink),1px -1px var(--ink),-1px 1px var(--ink);animation:hl-pop .14s ease-out}
 .hl-gain img{width:30px;height:30px;object-fit:contain;image-rendering:pixelated}
-.hl-bubble{position:relative;min-width:54px;height:54px;box-sizing:border-box;padding:0 9px;display:flex;align-items:center;justify-content:center;gap:5px;background:#fff;border:3px solid var(--ink);border-radius:18px;color:var(--ink);transform-origin:50% calc(100% + 8px)}
-.hl-bubble.rising{animation:hl-uncrumple .34s cubic-bezier(.34,1.4,.64,1) both}
-.hl-bubble.leaving{animation:hl-crumple .24s ease-in both}
+/* While open the balloon breathes: a slow, small pulse on the independent
+   `scale` property, so it composes with the transform crumple in and out
+   instead of fighting it. Each resident gets a negative delay from their id
+   (--hl-pulse-delay, set in head-layer.ts) so a crowd never pulses in chorus.
+   The hinge stays on the tail tip, so it grows out of the head, not sideways. */
+.hl-bubble{position:relative;min-width:54px;height:54px;box-sizing:border-box;padding:0 9px;display:flex;align-items:center;justify-content:center;gap:5px;background:#fff;border:3px solid var(--ink);border-radius:18px;color:var(--ink);transform-origin:50% calc(100% + 8px);animation:hl-pulse 2.8s ease-in-out infinite;animation-delay:var(--hl-pulse-delay,0s)}
+.hl-bubble.rising{animation:hl-uncrumple .34s cubic-bezier(.34,1.4,.64,1) both,hl-pulse 2.8s ease-in-out infinite;animation-delay:0s,var(--hl-pulse-delay,0s)}
+.hl-bubble.leaving{animation:hl-crumple .24s ease-in both,hl-pulse 2.8s ease-in-out infinite;animation-delay:0s,var(--hl-pulse-delay,0s)}
 .hl-bubble::after{content:'';position:absolute;left:50%;bottom:-8px;width:11px;height:11px;margin-left:-7px;background:#fff;border:solid var(--ink);border-width:0 3px 3px 0;transform:rotate(45deg)}
 .hl-bubble img{width:32px;height:32px;object-fit:contain;image-rendering:pixelated}
 .hl-bubble .hl-emoji{font-size:28px;line-height:1}
@@ -38,7 +43,8 @@
 @keyframes hl-crumple{0%{transform:none;opacity:1}
  45%{transform:translateY(3px) scale(1.05,.82) rotate(-1deg);opacity:1}
  100%{transform:translateY(20px) scale(.3,.06) rotate(2.5deg);opacity:0}}
-@media (prefers-reduced-motion:reduce){.hl-bubble.rising,.hl-bubble.leaving,.hl-gain{animation:none}.hl-bubble i{animation:none;opacity:1}}
+@keyframes hl-pulse{0%,100%{scale:1}50%{scale:1.04}}
+@media (prefers-reduced-motion:reduce){.hl-bubble,.hl-bubble.rising,.hl-bubble.leaving,.hl-gain{animation:none}.hl-bubble i{animation:none;opacity:1}}
 @keyframes hl-dot-1{0%{opacity:0;scale:.5}12%,76%{opacity:1;scale:1}88%,100%{opacity:0;scale:.5}}
 @keyframes hl-dot-2{0%,24%{opacity:0;scale:.5}36%,76%{opacity:1;scale:1}88%,100%{opacity:0;scale:.5}}
 @keyframes hl-dot-3{0%,48%{opacity:0;scale:.5}60%,76%{opacity:1;scale:1}88%,100%{opacity:0;scale:.5}}
