@@ -70,6 +70,12 @@ IA/CLI: `npm run ui -- projeto.json comandos.json [--write]` (`editUi` em core/u
 
 **Cabe na tela (D4):** debaixo da lista de telas aparece a conferência da tela aberta — "Cabe em 1280×720 · 1920×1080 · 2560×1440" ou "Não cabe: …" com o grupo e o tamanho que ele pede. A mesma conta em linha de comando: `npm run ui-fit -- <arquivo> [--bars N] [--json]` (sai 1 quando algo não cabe). No jogo a tela cresce junto com a janela (`--ui-zoom` = largura/1920, mínimo 0,6) e o texto quebra em 340px. Detalhes e limites em `docs/UI-FIT.md`.
 
+## Economia (aba Economia)
+
+Oferta, preço, custo e desbloqueio da economia num lugar só: moedas (quanto o jogador começa tendo), ofertas da loja (preço e quantos vêm, tirar, pôr um item), preços (de item e da prateleira: melhoria, rara, lua cheia), custos (obra, peça e terreno, como `madeira:12, pedra:4`) e desbloqueios — cada um pelo **nome do marco da Jornada** (`marco 3 — «Primeiro vizinho»`) ou "sempre". Um campo **Filtrar por nome** corta as listas grandes, e o bloco **"O que não fecha"** mostra, antes de virar defeito no jogo, a oferta fora do catálogo, a oferta repetida, o custo com material que não existe, a moeda da loja fora da lista e o marco além da Jornada. Toda mudança passa pelo validador do projeto, em tudo ou nada (`editEconomy` em `core/economy-screen.ts`).
+
+IA/CLI: `npm run economy -- show|check|offer|take-offer|price|cost|unlock <arquivo> [--apply] [--json]` — a mesma leitura e as mesmas edições; ensaio por padrão, `--apply` grava depois de validar. A aba **edita o que já existe**: criar item, moeda ou obra continua nas outras telas. Detalhes e limites em `docs/ECONOMY-SCREEN.md`.
+
 ## Modelos de personagem (CRIADO, TESTAR)
 
 Aba **Personagens e objetos → Modelos de personagem**. O modelo guarda aparência, tamanho, ponto dos pés e velocidade; cada personagem do mapa aponta para um modelo e pode ter velocidade própria. Sem modelo, continua um círculo.

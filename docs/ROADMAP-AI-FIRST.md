@@ -107,7 +107,7 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
-| B1 | Catálogo de capacidades por domínio e por intenção | **feito (v1)** (01/01: 55 capacidades) | `npm run capabilities -- find "câmera"` devolve estado real; 55 capacidades (41 prontas, 11 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe. Cresce conforme o motor ganha capacidade nova (entraram `prompt-prototype`, `visual-identity`, `event-editor`, `character-animation`, `cutscene-timeline` e `responsive-ui`) |
+| B1 | Catálogo de capacidades por domínio e por intenção | **feito (v1)** (01/01: 56 capacidades) | `npm run capabilities -- find "câmera"` devolve estado real; 56 capacidades (42 prontas, 11 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe. Cresce conforme o motor ganha capacidade nova (entraram `prompt-prototype`, `visual-identity`, `event-editor`, `character-animation`, `cutscene-timeline`, `responsive-ui` e `economy-screen`) |
 | B2 | Ativação efetiva de módulos (só o que o jogo usa) | **feito** (01/01: som, luz e partículas no runtime vivo; pacote do jogador 3 078 KB / 960 KB gzip) | No `sim-view` (runtime vivo) e na tela de título: sem áudio nada toca nem é baixado, sem luz a cena fica clara, sem partículas nada de clima/folhas/pegadas (os **bichos continuam**) — 15 testes + build verde. **Filtros**: o jogo não aplica filtro de câmera (a trava vale na prévia do Studio). **Pacote**: renderizador agora usa o Phaser já minificado (3 433 → 3 078 KB brutos). **Corte por projeto** (um jogo sem pesca baixar menos) fica como decisão: precisa de build por projeto e das regras separadas (B4) |
 | B3 | Prefabs, variantes e overrides | **feito** (01/01) | Um template usa prefab sem duplicar código; override individual coberto por teste |
 | B4 | Núcleo compacto: separar `core/game.ts` por responsabilidade | **em andamento** (01/01: DEV, lixo, tarefas, fazenda e pesca fora; 5 206 → 4 658) | `game.ts` menor em passos pequenos, suíte verde em cada passo, sem mudar comportamento. Já saíram: `game-dev.ts`, `game-waste.ts`, `game-tasks.ts`, `game-farm.ts`, `game-fishing.ts` |
@@ -133,7 +133,7 @@ Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o m
 | D2 | Animação e transições de estado | **feito** (01/01) | Clipes por estado (parado, andando, trabalhando…) no Studio (seletor de estado + 4 lados + prévia do estado) e na CLI (`npm run characters -- <projeto> clip\|entry\|show`), sobre as mesmas funções puras (`core/animation-state.ts`, `core/character-editor.ts`); o quadro de descanso é o que o ciclo repete, então a caminhada começa e descansa nele e quem para fica de pé (nunca com o pé no ar); `tests/animation-state.test.ts` 6/6; `docs/ANIMATION.md` |
 | D3 | Cutscene com timeline | **feito** (01/01) | Linha do tempo (fala, câmera, espera, efeito) em `npm run cutscene -- list\|show\|new\|add\|move\|remove\|skippable\|check` e na aba Cinema do Studio, sobre as mesmas funções puras (`core/cutscene.ts`); a cutscene é receita de evento com `skippable`, roda no mesmo executor do jogo e o `EventRunner` a encerra como pulada (`tests/cutscene.test.ts` 5/5); `docs/CUTSCENE.md` |
 | D4 | Interface que se ajusta à tela (responsiva) | **feito** (01/01) | A tela cresce junto com a janela (`--ui-zoom` = largura/1920, mínimo 0,6, publicada pelo renderizador e aplicada em `.ui-screen`); a conferência "cabe na tela?" (`core/ui-fit.ts`) mede cada tela em 1280×720, 1920×1080 e 2560×1440 pela mesma conta no Studio (aba Telas), em `npm run ui-fit` e em `tests/ui-fit.test.ts` (4/4), acusando sobra, corte e sobreposição; `docs/UI-FIT.md` |
-| D5 | Economia como tela visual | a fazer | Oferta, preço, custo e desbloqueio da economia legíveis e editáveis numa tela, com o mesmo validador |
+| D5 | Economia como tela visual | **feito** (01/01) | Aba Economia no Studio (moedas, ofertas da loja, preços, custos de obra/peça/terreno e desbloqueios com o marco da Jornada em palavras, filtro e "o que não fecha") sobre `core/economy-screen.ts` (`economyScreen`, `editEconomy` — tudo ou nada, `validateProject` no fim); `npm run economy -- show|check|offer|take-offer|price|cost|unlock [--apply] [--json]` com a mesma conta; `docs/ECONOMY-SCREEN.md`; `tests/economy-screen.test.ts` (4/4) |
 | D6 | Missões como tela visual | a fazer | Objetivos, passos e recompensa da missão legíveis e editáveis numa tela, com o mesmo validador |
 | D7 | Localização | a fazer | O jogo roda em outra língua (interface e falas) com queda para pt-BR; textos fora do código |
 
@@ -1000,4 +1000,39 @@ janelas do HUD do jogo, a tela de título e as caixas de fala seguem com o contr
 (`tests/window-fit.test.ts`).
 
 **Próximo passo do D:** D5 (economia em tela) — depois D6 (missões em tela) e D7 (localização).
+
+### 01/01/2027 (24) — Lote D, item D5: a economia numa tela só (oferta, preço, custo e desbloqueio) com o mesmo validador
+
+**O buraco que o item tapou:** `Economia` estava na lista de "Em breve" da aba Sistemas, e os números
+(o preço de cada oferta, o custo de cada obra, em que marco cada coisa abre) viviam espalhados no
+arquivo do jogo — o desbloqueio, pior, era um número solto (`from: 3`), sem dizer de que marco se
+tratava.
+
+**Feito:** `core/economy-screen.ts` (novo, dado puro) com `economyScreen(project)` — uma leitura só:
+moedas, ofertas da loja, preços (de item, de melhoria com a escada "3 → 5", rara e lua cheia), custos
+(obra com horas, peça, terreno, com o texto `madeira:12, pedra:4`) e desbloqueios, cada um com o marco
+em palavras (`marco 3 — «Primeiro vizinho»`); mais `problems` com o que o validador do projeto não pega
+sozinho (oferta fora do catálogo, oferta repetida, custo com material que não existe, moeda da loja
+fora da lista, marco além da Jornada). `editEconomy(project, commands)` aplica dez comandos
+(`currency.initial`, `offer.put/remove/price/count`, `item.price`, `upgrade.prices`, `shelf.price`,
+`cost.set`, `unlock.set`) em **tudo ou nada** e termina no `validateProject` — o mesmo validador. No
+Studio entrou a aba **Economia** (`studio/economy-view.ts`, ícone de moeda), com as cinco seções, o
+filtro por nome e o bloco "O que não fecha"; "Economia" saiu de "Em breve" em Sistemas. Na linha de
+comando: `npm run economy -- show|check|offer|take-offer|price|cost|unlock [--apply] [--json]`, ensaio
+por padrão, gravação só com `--apply` (arquivo temporário e troca no lugar), saídas 0/1/2/3.
+
+**Na ilha de verdade:** `npm run economy -- check Projects/island-demo/island-demo.freedom.json` →
+60 ofertas, 573 preços, 59 custos, 90 desbloqueios, tudo fecha (0 problemas) — e os desbloqueios saem
+com o nome do marco, não com o número.
+
+**Provas:** `tests/economy-screen.test.ts` **4/4** (a leitura com o marco em palavras; a edição de oito
+comandos numa rodada, com o projeto original intacto e os erros certos; o "o que não fecha" com quatro
+defeitos plantados; a linha de comando de ponta a ponta, do ensaio ao `--apply`, com uso errado 2 e
+alvo inexistente 3). Capacidade nova `economy-screen` (**56 capacidades, 42 prontas**),
+`docs/ECONOMY-SCREEN.md` com os limites ditos: a tela **edita o que já existe** (criar item/obra/moeda
+continua nas outras telas), preço de melhoria mexe o primeiro degrau na tela e a escada inteira em
+comando, desbloqueio por conquista/descoberta (`origins`) não entra nesta lista, e o mercado rotativo
+segue com tela própria (`docs/MARKET.md`).
+
+**Próximo passo do D:** D6 (missões em tela) — depois D7 (localização).
 

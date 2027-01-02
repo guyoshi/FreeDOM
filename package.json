@@ -24,6 +24,7 @@
     "events": "node tools/events.ts",
     "cutscene": "node tools/cutscene.ts",
     "ui-fit": "node tools/ui-fit.ts",
+    "economy": "node tools/economy.ts",
     "capabilities": "node tools/capabilities.ts",
     "scene-edit": "node tools/scene-edit.ts",
     "simulate": "node tools/simulate.ts",
