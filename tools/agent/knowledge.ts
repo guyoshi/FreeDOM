@@ -4,6 +4,8 @@
 import {createHash} from 'node:crypto';
 import {existsSync,mkdirSync,readdirSync,readFileSync,renameSync,rmSync,statSync,writeFileSync} from 'node:fs';
 import {dirname,extname,join,relative,resolve,sep} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {deserialize,serialize} from 'node:v8';
 import {validateWorkspace} from '../../packages/core/authoring.ts';
 import {validateProject,type Project} from '../../packages/core/model.ts';
 import {applyProgression,progressionProfileSchema} from '../../packages/core/progression-profile.ts';
@@ -253,17 +255,63 @@ export function sanitize(value:unknown,depth=0,lists:ListsMode='summary'):unknow
   return value;
 }
 export type LoadedProject={file:string;raw:unknown;workspace?:ReturnType<typeof validateWorkspace>;project:Project;baseProject:Project;progressionFile?:string;progression?:ReturnType<typeof progressionProfileSchema.parse>;hash:string;progressionHash?:string};
-export function loadProject(file:string,progressionFile?:string):LoadedProject{
+/* ---------- Cache do projeto já validado (atalho local, nunca fonte de verdade) ----------
+ * Abrir o projeto do jogo custa ~700 ms, quase tudo validação (medido: ler 105 + parse 164 +
+ * validateWorkspace 490-700 + clone 115 + hash 85). O cache guarda o LoadedProject validado
+ * em <motor>/.local/project-cache (o mesmo .local do índice, fora do Git) e só é usado quando
+ * o arquivo é o mesmo: tamanho e data batem (caminho rápido, sem ler 20 MB), ou, se o carimbo
+ * mudou, o hash do texto confere (conteúdo igual continua valendo). Qualquer mudança de
+ * conteúdo descarta o cache e revalida do zero — quem edita, desfaz ou troca o arquivo nunca
+ * recebe resposta velha. Projeto pequeno não usa cache: validar custa menos que ler o cache. */
+const PROJECT_CACHE_VERSION=1;
+type ProjectCacheMeta={version:number;file:string;hash:string;size:number;mtimeMs:number;
+  progressionFile?:string;progressionSize?:number;progressionMtimeMs?:number};
+const projectCacheDir=(dir?:string)=>dir||join(resolve(dirname(fileURLToPath(import.meta.url)),'..','..'),'.local','project-cache');
+const statLite=(p:string)=>{try{const s=statSync(p);return {size:s.size,mtimeMs:s.mtimeMs};}catch{return undefined;}};
+const cacheTarget=(abs:string,dir?:string)=>join(projectCacheDir(dir),sha(abs).slice(0,24)+'.bin');
+function progressionPathFor(abs:string,progressionFile?:string){
+  const candidates=progressionFile?[resolve(progressionFile)]:[join(dirname(abs),'progression.json'),join(dirname(abs),'media','progression.json')];
+  return candidates.find(p=>existsSync(p));
+}
+function cachedProject(abs:string,progressionFile?:string,dir?:string):LoadedProject|undefined{
+  const target=cacheTarget(abs,dir);if(!existsSync(target))return undefined;
+  let guardado:{meta:ProjectCacheMeta;loaded:LoadedProject};
+  try{guardado=deserialize(readFileSync(target)) as {meta:ProjectCacheMeta;loaded:LoadedProject};}catch{return undefined;}
+  const meta=guardado?.meta;if(!meta||meta.version!==PROJECT_CACHE_VERSION||meta.file!==abs)return undefined;
+  const st=statLite(abs);if(!st)return undefined;
+  const found=progressionPathFor(abs,progressionFile),pst=found?statLite(found):undefined;
+  if(meta.progressionFile!==found||meta.progressionSize!==pst?.size||meta.progressionMtimeMs!==pst?.mtimeMs)return undefined;
+  if(meta.size===st.size&&meta.mtimeMs===st.mtimeMs)return guardado.loaded;
+  try{if(sha(readFileSync(abs,'utf8'))===meta.hash)return guardado.loaded;}catch{/* cai para revalidar */}
+  return undefined;
+}
+function saveProjectCache(loaded:LoadedProject,dir?:string){
+  try{
+    mkdirSync(projectCacheDir(dir),{recursive:true});
+    const st=statLite(loaded.file),pst=loaded.progressionFile?statLite(loaded.progressionFile):undefined;
+    const meta:ProjectCacheMeta={version:PROJECT_CACHE_VERSION,file:loaded.file,hash:loaded.hash,
+      size:st?.size??0,mtimeMs:st?.mtimeMs??0,progressionFile:loaded.progressionFile,
+      progressionSize:pst?.size,progressionMtimeMs:pst?.mtimeMs};
+    const target=cacheTarget(loaded.file,dir),tmp=`${target}.tmp-${process.pid}`;
+    writeFileSync(tmp,serialize({meta,loaded}));
+    renameSync(tmp,target);
+  }catch{/* cache é atalho: se falhar, a resposta continua igual e só fica mais lenta */}
+}
+export function loadProject(file:string,progressionFile?:string,options:{cache?:boolean;cacheDir?:string}={}):LoadedProject{
   const abs=resolve(file);if(!existsSync(abs))throw Error(`Projeto não encontrado: ${file}`);
+  /* FREEDOM_NO_CACHE=1 desliga o cache (para medir antes/depois com a mesma máquina). */
+  const usaCache=(options.cache??(statLite(abs)?.size??0)>=LIMITS.projectCache.minBytes)&&process.env.FREEDOM_NO_CACHE!=='1';
+  if(usaCache){const guardado=cachedProject(abs,progressionFile,options.cacheDir);if(guardado)return guardado;}
   const text=readFileSync(abs,'utf8');let raw:unknown;try{raw=JSON.parse(text);}catch(e){throw Error(`JSON inválido: ${e instanceof Error?e.message:String(e)}`);}
   let workspace:LoadedProject['workspace'],project:Project;
   if(isRecord(raw)&&'project'in raw){workspace=validateWorkspace(raw);project=workspace.project;}
   else{validateProject(raw);project=raw as Project;}
   const baseProject=project;
-  const candidates=progressionFile?[resolve(progressionFile)]:[join(dirname(abs),'progression.json'),join(dirname(abs),'media','progression.json')];
-  const found=candidates.find(p=>existsSync(p));let progression:LoadedProject['progression'],progressionHash:string|undefined;
+  const found=progressionPathFor(abs,progressionFile);let progression:LoadedProject['progression'],progressionHash:string|undefined;
   if(found){const ptext=readFileSync(found,'utf8');progressionHash=sha(ptext);progression=progressionProfileSchema.parse(JSON.parse(ptext));project=applyProgression(structuredClone(project),progression);}
-  return {file:abs,raw,workspace,project,baseProject,progressionFile:found,progression,hash:sha(text),progressionHash};
+  const loaded:LoadedProject={file:abs,raw,workspace,project,baseProject,progressionFile:found,progression,hash:sha(text),progressionHash};
+  if(usaCache)saveProjectCache(loaded,options.cacheDir);
+  return loaded;
 }
 function arr(v:unknown):AnyRecord[]{return Array.isArray(v)?v.filter(isRecord):[];}
 export function collections(p:Project,raw:unknown){
@@ -306,6 +354,12 @@ function projectRow(row:AnyRecord,fields:string[],lists:ListsMode='summary'):Any
   const out:AnyRecord={};
   for(const field of fields){const value=fieldAt(row,field);if(value!==undefined)out[field]=sanitize(value,0,lists);}
   return out;
+}
+/** Relatório do `project inspect` projetado nos campos pedidos: a chave que volta é o próprio
+ *  caminho pedido (caminho com ponto vale: `scene.width`, `profile`), como no `query --fields`,
+ *  e campo que não existe no relatório volta em `unknownFields` em vez de sumir calado. */
+export function projectFields(report:AnyRecord,fields:string[],lists:ListsMode='summary'){
+  return {value:projectRow(report,fields,lists),unknownFields:fields.filter(name=>fieldAt(report,name)===undefined)};
 }
 /** Ids próximos do id que não existe (até 8), sem acento nem caixa: igual, prefixo,
  *  contém, contido ou token em comum, olhando o id e o nome da linha e devolvendo o id
@@ -409,7 +463,16 @@ function referencesTo(raw:unknown,id:string,limit=30){
   };walk(raw,'');return out;
 }
 export type EditOperation={kind:string;id:string;assignments:[string,unknown][]};
-export type EditOptions={apply?:boolean;progressionFile?:string;expectHash?:string};
+export type EditOptions={apply?:boolean;progressionFile?:string;expectHash?:string;lists?:ListsMode};
+/** Referências de uma edição (onde o id aparece no projeto): lista curta vai inteira, lista
+ *  comprida vira resumo com o tamanho e 3 exemplos — a mesma ideia das listas grandes do
+ *  query, com limiar próprio porque aqui cada item é um caminho de 30 a 60 caracteres.
+ *  `--lists full` devolve a lista inteira. */
+export type EditReferences=string[]|{_summary:string;length:number;sample:string[]};
+function referencesFor(paths:string[],lists:ListsMode):EditReferences{
+  if(lists==='full'||paths.length<=LIMITS.listsSummary.referencesFrom)return paths;
+  return {_summary:'referências resumidas',length:paths.length,sample:paths.slice(0,LIMITS.listsSummary.sampleObjects)};
+}
 
 /** Lê as operações de um lote (`edit batch --ops <arquivo.json>`): lista de
  *  `{kind|collection, id, set}` ou `{operations:[...]}`; `set` é objeto
@@ -468,10 +531,11 @@ export function editBatch(file:string,ops:EditOperation[],options:EditOptions={}
     const changes=op.assignments.map(([path,value])=>({path,
       before:sanitize(structuredClone(path.split('.').reduce<unknown>((v,k)=>isRecord(v)?v[k]:Array.isArray(v)?v[Number(k)]:undefined,row))),
       after:sanitize(value),_set:setPath(row,path,value)})).map(({_set,...c})=>c);
-    return {kind:op.kind,id:op.id,origin,changes,references:[] as string[]};
+    return {kind:op.kind,id:op.id,origin,changes,references:[] as EditReferences};
   });
   if(isRecord(next)&&'project'in next)validateWorkspace(next);else validateProject(next);
-  for(const op of operations)op.references=referencesTo(next,op.id);
+  const lists:ListsMode=options.lists??'summary';
+  for(const op of operations)op.references=referencesFor(referencesTo(next,op.id),lists);
   const result={ok:true,action:'edit.batch',dryRun:!options.apply,file:loaded.file,hashBefore:loaded.hash,
     operations,validation:'ok',recommendedTests:['tests/freedom-cli.test.ts','tests/authoring.test.ts']};
   if(!options.apply)return result;
