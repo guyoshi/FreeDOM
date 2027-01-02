@@ -23,6 +23,7 @@ import {tilesetPackSchema} from './tileset-pack.ts';
 import {controlsSchema} from './input.ts';
 import {uiSchema} from './ui.ts';
 import {economySchema} from './storage.ts';
+import {questsSchema} from './quests.ts';
 import {validatePlacements} from './placements.ts';
 import {hudSchema} from './hud.ts';
 import {behaviorSchema} from './behavior-schema.ts';
@@ -257,7 +258,7 @@ export const projectMetadataSchema=z.strictObject({
 });
 export const projectSchema=z.strictObject({/** Global NPCs with a daily schedule. */ residents:z.array(residentSchema).max(500).optional(),/** What characters do by the hour on their own. */ daily:dailySchema.optional(),routine:routineSchema.optional(),platforms:platformsSchema.optional(),settings:projectSettingsSchema.optional(),metadata:projectMetadataSchema.optional(),schemaVersion:z.literal(1),id:identifier,title:z.string(),scene:sceneSchema,
   /** Other maps of the same game; `scene` is the starting one. */
-  maps:z.array(sceneSchema).max(200).optional(),mapFolders:z.array(z.string().max(200)).max(500).optional(),tilesets:z.array(tilesetSchema).max(64).optional(),packs:z.array(tilesetPackSchema).max(32).optional(),systems:z.array(identifier).max(32).optional(),controls:controlsSchema.optional(),ui:uiSchema.optional(),/** Currencies, items, inventory and warehouse. */ economy:economySchema.optional(),hud:hudSchema.optional(),characters:z.array(characterSchema).max(200).optional()});
+  maps:z.array(sceneSchema).max(200).optional(),mapFolders:z.array(z.string().max(200)).max(500).optional(),tilesets:z.array(tilesetSchema).max(64).optional(),packs:z.array(tilesetPackSchema).max(32).optional(),systems:z.array(identifier).max(32).optional(),controls:controlsSchema.optional(),ui:uiSchema.optional(),/** Currencies, items, inventory and warehouse. */ economy:economySchema.optional(),hud:hudSchema.optional(),characters:z.array(characterSchema).max(200).optional(),/** Missões: passos com objetivos e recompensa (docs/QUESTS.md). */quests:questsSchema.optional()});
 export type Point=z.infer<typeof pointSchema>;
 export type Entity=z.infer<typeof entitySchema>;
 export type SceneObject=z.infer<typeof objectSchema>;

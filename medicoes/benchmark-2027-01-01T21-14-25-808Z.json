@@ -1,0 +1,174 @@
+{
+  "ok": true,
+  "action": "benchmark",
+  "measuredAt": "2027-01-01T21:14:25.808Z",
+  "platform": "win32-x64",
+  "node": "v24.15.0",
+  "repeat": 5,
+  "project": {
+    "file": "C:\\sites\\freedom-motor-next5\\Projects\\island-demo\\island-demo.freedom.json",
+    "bytes": 20436893,
+    "progressionFile": "C:\\sites\\freedom-motor-next5\\Projects\\island-demo\\media\\progression.json",
+    "progressionBytes": 103281
+  },
+  "repo": {
+    "fileCount": 534,
+    "bytes": 4595792,
+    "estimatedTokens": 1148948,
+    "dependencies": [
+      "phaser",
+      "zod"
+    ],
+    "devDependencies": [
+      "@types/node",
+      "playwright-core",
+      "spectorjs",
+      "typescript",
+      "vite"
+    ],
+    "largest": [
+      {
+        "path": "packages/core/game.ts",
+        "bytes": 344036,
+        "estimatedTokens": 86009
+      },
+      {
+        "path": "packages/studio/sim-view.ts",
+        "bytes": 230825,
+        "estimatedTokens": 57707
+      },
+      {
+        "path": "packages/runtime-phaser/game-hud.ts",
+        "bytes": 130329,
+        "estimatedTokens": 32583
+      },
+      {
+        "path": "tools/freedom.ts",
+        "bytes": 112915,
+        "estimatedTokens": 28229
+      },
+      {
+        "path": "packages/studio/canvas.ts",
+        "bytes": 77190,
+        "estimatedTokens": 19298
+      },
+      {
+        "path": "packages/studio/particles.ts",
+        "bytes": 75329,
+        "estimatedTokens": 18833
+      },
+      {
+        "path": "packages/core/simulation.ts",
+        "bytes": 68574,
+        "estimatedTokens": 17144
+      },
+      {
+        "path": "packages/studio/scene-view.ts",
+        "bytes": 58255,
+        "estimatedTokens": 14564
+      },
+      {
+        "path": "packages/core/daily.ts",
+        "bytes": 56987,
+        "estimatedTokens": 14247
+      },
+      {
+        "path": "docs/ROADMAP-AI-FIRST.md",
+        "bytes": 53199,
+        "estimatedTokens": 13300
+      },
+      {
+        "path": "docs/PERFORMANCE.md",
+        "bytes": 47032,
+        "estimatedTokens": 11758
+      },
+      {
+        "path": "packages/runtime-phaser/map-stage.ts",
+        "bytes": 46916,
+        "estimatedTokens": 11729
+      },
+      {
+        "path": "tools/agent/knowledge.ts",
+        "bytes": 43139,
+        "estimatedTokens": 10785
+      },
+      {
+        "path": "docs/WEATHER.md",
+        "bytes": 41360,
+        "estimatedTokens": 10340
+      },
+      {
+        "path": "packages/core/events.ts",
+        "bytes": 41325,
+        "estimatedTokens": 10332
+      }
+    ]
+  },
+  "index": {
+    "ms": 747,
+    "files": 534,
+    "reparsed": 0,
+    "reused": 534
+  },
+  "tasks": {
+    "context": {
+      "ms": 46.9,
+      "outputBytes": 12608,
+      "estimatedTokens": 3152
+    },
+    "codeFind": {
+      "ms": 2.8,
+      "outputBytes": 236,
+      "estimatedTokens": 59
+    },
+    "codeRead": {
+      "ms": 4.1,
+      "outputBytes": 1441,
+      "estimatedTokens": 361
+    },
+    "validateProject": {
+      "ms": 392.6,
+      "outputBytes": 13,
+      "estimatedTokens": 4,
+      "project": "island-demo"
+    },
+    "queryMap": {
+      "ms": 634.9,
+      "outputBytes": 11151,
+      "estimatedTokens": 2788
+    },
+    "queryItem": {
+      "ms": 597,
+      "outputBytes": 584,
+      "estimatedTokens": 146
+    },
+    "editDryRun": {
+      "ms": 929.3,
+      "outputBytes": 1764,
+      "estimatedTokens": 441
+    },
+    "editBatchDryRun": {
+      "ms": 1215,
+      "outputBytes": 3414,
+      "estimatedTokens": 854
+    },
+    "editProgressionDryRun": {
+      "ms": 877.4,
+      "outputBytes": 603,
+      "estimatedTokens": 151
+    }
+  },
+  "totals": {
+    "measuredTasks": 9,
+    "skippedTasks": 0,
+    "outputBytes": 31814,
+    "estimatedTokens": 7956,
+    "referenceDumpBytes": 20540174
+  },
+  "memory": {
+    "rss": 638144512,
+    "heapUsed": 326898032
+  },
+  "note": "Tokens estimados por caracteres/4 da saída da ferramenta, não fatura de LLM; navegador/GPU não medidos neste comando. referenceDumpBytes é o tamanho de despejar projeto+perfil inteiros no contexto, teto que o fluxo evita, não economia medida.",
+  "savedTo": "C:\\sites\\freedom-motor-next5\\medicoes\\benchmark-2027-01-01T21-14-25-808Z.json"
+}

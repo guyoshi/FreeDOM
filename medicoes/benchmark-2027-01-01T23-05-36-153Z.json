@@ -1,0 +1,217 @@
+{
+  "ok": true,
+  "action": "benchmark",
+  "measuredAt": "2027-01-01T23:05:36.153Z",
+  "platform": "win32-x64",
+  "node": "v24.15.0",
+  "repeat": 5,
+  "project": {
+    "file": "C:\\sites\\freedom-motor-p2\\Projects\\island-demo\\island-demo.freedom.json",
+    "bytes": 20436893,
+    "progressionFile": "C:\\sites\\freedom-motor-p2\\Projects\\island-demo\\media\\progression.json",
+    "progressionBytes": 103281
+  },
+  "repo": {
+    "fileCount": 544,
+    "bytes": 4710558,
+    "estimatedTokens": 1177640,
+    "dependencies": [
+      "phaser",
+      "zod"
+    ],
+    "devDependencies": [
+      "@types/node",
+      "playwright-core",
+      "spectorjs",
+      "typescript",
+      "vite"
+    ],
+    "largest": [
+      {
+        "path": "packages/core/game.ts",
+        "bytes": 346292,
+        "estimatedTokens": 86573
+      },
+      {
+        "path": "packages/studio/sim-view.ts",
+        "bytes": 231216,
+        "estimatedTokens": 57804
+      },
+      {
+        "path": "packages/runtime-phaser/game-hud.ts",
+        "bytes": 130329,
+        "estimatedTokens": 32583
+      },
+      {
+        "path": "tools/freedom.ts",
+        "bytes": 118269,
+        "estimatedTokens": 29568
+      },
+      {
+        "path": "packages/studio/canvas.ts",
+        "bytes": 77190,
+        "estimatedTokens": 19298
+      },
+      {
+        "path": "packages/studio/particles.ts",
+        "bytes": 75691,
+        "estimatedTokens": 18923
+      },
+      {
+        "path": "packages/core/simulation.ts",
+        "bytes": 68574,
+        "estimatedTokens": 17144
+      },
+      {
+        "path": "docs/ROADMAP-AI-FIRST.md",
+        "bytes": 61673,
+        "estimatedTokens": 15419
+      },
+      {
+        "path": "packages/studio/scene-view.ts",
+        "bytes": 58255,
+        "estimatedTokens": 14564
+      },
+      {
+        "path": "packages/core/daily.ts",
+        "bytes": 56987,
+        "estimatedTokens": 14247
+      },
+      {
+        "path": "docs/PERFORMANCE.md",
+        "bytes": 48293,
+        "estimatedTokens": 12074
+      },
+      {
+        "path": "packages/runtime-phaser/map-stage.ts",
+        "bytes": 46916,
+        "estimatedTokens": 11729
+      },
+      {
+        "path": "tools/agent/knowledge.ts",
+        "bytes": 44234,
+        "estimatedTokens": 11059
+      },
+      {
+        "path": "docs/WEATHER.md",
+        "bytes": 41360,
+        "estimatedTokens": 10340
+      },
+      {
+        "path": "packages/core/events.ts",
+        "bytes": 41325,
+        "estimatedTokens": 10332
+      }
+    ]
+  },
+  "index": {
+    "ms": 282,
+    "files": 544,
+    "reparsed": 0,
+    "reused": 544
+  },
+  "tasks": {
+    "context": {
+      "ms": 30.3,
+      "outputBytes": 12606,
+      "printedBytes": 17710,
+      "estimatedTokens": 3152,
+      "printedEstimatedTokens": 4428
+    },
+    "codeFind": {
+      "ms": 1.9,
+      "outputBytes": 236,
+      "printedBytes": 292,
+      "estimatedTokens": 59,
+      "printedEstimatedTokens": 73
+    },
+    "codeRead": {
+      "ms": 3.1,
+      "outputBytes": 1441,
+      "printedBytes": 1497,
+      "estimatedTokens": 361,
+      "printedEstimatedTokens": 375
+    },
+    "validateProject": {
+      "ms": 430,
+      "outputBytes": 13,
+      "printedBytes": 14,
+      "estimatedTokens": 4,
+      "printedEstimatedTokens": 4,
+      "project": "island-demo"
+    },
+    "queryMap": {
+      "ms": 521.6,
+      "outputBytes": 11136,
+      "printedBytes": 27534,
+      "estimatedTokens": 2784,
+      "printedEstimatedTokens": 6884
+    },
+    "queryItem": {
+      "ms": 518.6,
+      "outputBytes": 575,
+      "printedBytes": 809,
+      "estimatedTokens": 144,
+      "printedEstimatedTokens": 203
+    },
+    "queryFields": {
+      "ms": 572.1,
+      "outputBytes": 29597,
+      "printedBytes": 41511,
+      "estimatedTokens": 7400,
+      "printedEstimatedTokens": 10378
+    },
+    "editDryRun": {
+      "ms": 810.8,
+      "outputBytes": 1758,
+      "printedBytes": 2011,
+      "estimatedTokens": 440,
+      "printedEstimatedTokens": 503
+    },
+    "editBatchDryRun": {
+      "ms": 780.2,
+      "outputBytes": 3402,
+      "printedBytes": 4355,
+      "estimatedTokens": 851,
+      "printedEstimatedTokens": 1089
+    },
+    "editProgressionDryRun": {
+      "ms": 619.6,
+      "outputBytes": 594,
+      "printedBytes": 690,
+      "estimatedTokens": 149,
+      "printedEstimatedTokens": 173
+    },
+    "promptToPrototype": {
+      "ms": 19.7,
+      "outputBytes": 786,
+      "printedBytes": 1125,
+      "estimatedTokens": 197,
+      "printedEstimatedTokens": 282,
+      "request": "Faça uma ilha onde o jogador procura uma chave para abrir o portão e pegar o tesouro"
+    },
+    "promptToPrototypeEn": {
+      "ms": 19.1,
+      "outputBytes": 778,
+      "printedBytes": 1117,
+      "estimatedTokens": 195,
+      "printedEstimatedTokens": 280,
+      "request": "Make a game where the player finds a key to open the gate and grab the treasure"
+    }
+  },
+  "totals": {
+    "measuredTasks": 12,
+    "skippedTasks": 0,
+    "outputBytes": 62922,
+    "estimatedTokens": 15736,
+    "printedBytes": 98665,
+    "printedEstimatedTokens": 24672,
+    "referenceDumpBytes": 20540174
+  },
+  "memory": {
+    "rss": 664035328,
+    "heapUsed": 223722568
+  },
+  "note": "outputBytes/estimatedTokens são o JSON compacto da resposta (comparável com medições anteriores); printedBytes/printedEstimatedTokens são o que a CLI escreve com --json recuado, que é o tamanho lido de verdade quando não se pede --compact. Tokens são caracteres/4 da saída da ferramenta, não fatura de LLM; navegador/GPU não medidos neste comando. referenceDumpBytes é o tamanho de despejar projeto+perfil inteiros no contexto, teto que o fluxo evita, não economia medida.",
+  "savedTo": "C:\\sites\\FreeDOM\\medicoes\\benchmark-2027-01-01T23-05-36-153Z.json"
+}

@@ -8,7 +8,7 @@ import {mobileEnabled,projectSettings,projectMetadata} from '../core/model.ts';
 import {controlsView} from './controls-view.ts';
 import type {App} from './main.ts';
 const systems=[['dialogue','Diálogos','Falas e escolhas'],['inventory','Inventário','Itens que as ações dão e pedem'],['actions','Ações em objetos','Colher, abrir, usar'],['needs','Necessidades','Energia, fome…'],['orders','Ordens a personagens','Fila e prioridades']] as const;
-const planned=[['quest','Missões'],['actions','Combate'],['clock','Tempo e rotinas']] as const;
+const planned=[['actions','Combate'],['clock','Tempo e rotinas']] as const;
 export const systemsOn=()=>history.current.project.systems??systems.map(s=>s[0]) as string[];
 type Stack=Rules['objectTypes'][number]['interactions'][number]['requires'];
 const writeStacks=(list:Stack)=>list.map(x=>`${x.item}:${x.count}`).join(', ');

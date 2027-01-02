@@ -1,0 +1,245 @@
+{
+  "ok": true,
+  "action": "benchmark",
+  "measuredAt": "2027-01-02T01:18:14.666Z",
+  "platform": "win32-x64",
+  "node": "v24.15.0",
+  "repeat": 5,
+  "project": {
+    "file": "C:\\sites\\FreeDOM\\Projects\\island-demo\\island-demo.freedom.json",
+    "bytes": 20436893,
+    "progressionFile": "C:\\sites\\FreeDOM\\Projects\\island-demo\\media\\progression.json",
+    "progressionBytes": 103281
+  },
+  "repo": {
+    "fileCount": 555,
+    "bytes": 4866744,
+    "estimatedTokens": 1216686,
+    "dependencies": [
+      "phaser",
+      "zod"
+    ],
+    "devDependencies": [
+      "@types/node",
+      "playwright-core",
+      "spectorjs",
+      "typescript",
+      "vite"
+    ],
+    "largest": [
+      {
+        "path": "packages/core/game.ts",
+        "bytes": 346292,
+        "estimatedTokens": 86573
+      },
+      {
+        "path": "packages/studio/sim-view.ts",
+        "bytes": 231960,
+        "estimatedTokens": 57990
+      },
+      {
+        "path": "packages/runtime-phaser/game-hud.ts",
+        "bytes": 130329,
+        "estimatedTokens": 32583
+      },
+      {
+        "path": "tools/freedom.ts",
+        "bytes": 127746,
+        "estimatedTokens": 31937
+      },
+      {
+        "path": "packages/studio/canvas.ts",
+        "bytes": 77170,
+        "estimatedTokens": 19293
+      },
+      {
+        "path": "packages/studio/particles.ts",
+        "bytes": 75691,
+        "estimatedTokens": 18923
+      },
+      {
+        "path": "docs/ROADMAP-AI-FIRST.md",
+        "bytes": 74515,
+        "estimatedTokens": 18629
+      },
+      {
+        "path": "packages/core/simulation.ts",
+        "bytes": 68574,
+        "estimatedTokens": 17144
+      },
+      {
+        "path": "packages/studio/scene-view.ts",
+        "bytes": 58255,
+        "estimatedTokens": 14564
+      },
+      {
+        "path": "packages/core/daily.ts",
+        "bytes": 56987,
+        "estimatedTokens": 14247
+      },
+      {
+        "path": "tools/agent/knowledge.ts",
+        "bytes": 48586,
+        "estimatedTokens": 12147
+      },
+      {
+        "path": "docs/PERFORMANCE.md",
+        "bytes": 48293,
+        "estimatedTokens": 12074
+      },
+      {
+        "path": "packages/runtime-phaser/map-stage.ts",
+        "bytes": 46916,
+        "estimatedTokens": 11729
+      },
+      {
+        "path": "tests/agent-knowledge.test.ts",
+        "bytes": 43101,
+        "estimatedTokens": 10776
+      },
+      {
+        "path": "docs/AGENT.md",
+        "bytes": 42968,
+        "estimatedTokens": 10742
+      }
+    ]
+  },
+  "index": {
+    "ms": 337,
+    "files": 555,
+    "reparsed": 0,
+    "reused": 555
+  },
+  "tasks": {
+    "context": {
+      "ms": 60.3,
+      "outputBytes": 12606,
+      "printedBytes": 17710,
+      "estimatedTokens": 3152,
+      "printedEstimatedTokens": 4428
+    },
+    "codeFind": {
+      "ms": 4.1,
+      "outputBytes": 437,
+      "printedBytes": 547,
+      "estimatedTokens": 110,
+      "printedEstimatedTokens": 137
+    },
+    "codeRead": {
+      "ms": 6.3,
+      "outputBytes": 2170,
+      "printedBytes": 2280,
+      "estimatedTokens": 543,
+      "printedEstimatedTokens": 570
+    },
+    "codeReadSlice": {
+      "ms": 7,
+      "outputBytes": 2654,
+      "printedBytes": 2815,
+      "estimatedTokens": 664,
+      "printedEstimatedTokens": 704
+    },
+    "codeOutlineFields": {
+      "ms": 3.5,
+      "outputBytes": 31961,
+      "printedBytes": 56263,
+      "estimatedTokens": 7991,
+      "printedEstimatedTokens": 14066
+    },
+    "codeOutlineParts": {
+      "ms": 0.5,
+      "outputBytes": 21215,
+      "printedBytes": 38032,
+      "estimatedTokens": 5304,
+      "printedEstimatedTokens": 9508
+    },
+    "validateProject": {
+      "ms": 552.6,
+      "outputBytes": 13,
+      "printedBytes": 14,
+      "estimatedTokens": 4,
+      "printedEstimatedTokens": 4,
+      "project": "island-demo"
+    },
+    "queryMap": {
+      "ms": 917.7,
+      "outputBytes": 3694,
+      "printedBytes": 8246,
+      "estimatedTokens": 924,
+      "printedEstimatedTokens": 2062
+    },
+    "queryItem": {
+      "ms": 681.7,
+      "outputBytes": 548,
+      "printedBytes": 782,
+      "estimatedTokens": 137,
+      "printedEstimatedTokens": 196
+    },
+    "queryFields": {
+      "ms": 724.8,
+      "outputBytes": 11963,
+      "printedBytes": 22277,
+      "estimatedTokens": 2991,
+      "printedEstimatedTokens": 5570
+    },
+    "queryResidents": {
+      "ms": 668.6,
+      "outputBytes": 20952,
+      "printedBytes": 43493,
+      "estimatedTokens": 5238,
+      "printedEstimatedTokens": 10874
+    },
+    "editDryRun": {
+      "ms": 1028.8,
+      "outputBytes": 1740,
+      "printedBytes": 1993,
+      "estimatedTokens": 435,
+      "printedEstimatedTokens": 499
+    },
+    "editBatchDryRun": {
+      "ms": 1045.3,
+      "outputBytes": 3366,
+      "printedBytes": 4319,
+      "estimatedTokens": 842,
+      "printedEstimatedTokens": 1080
+    },
+    "editProgressionDryRun": {
+      "ms": 645.9,
+      "outputBytes": 567,
+      "printedBytes": 663,
+      "estimatedTokens": 142,
+      "printedEstimatedTokens": 166
+    },
+    "promptToPrototype": {
+      "ms": 25.6,
+      "outputBytes": 788,
+      "printedBytes": 1127,
+      "estimatedTokens": 197,
+      "printedEstimatedTokens": 282,
+      "request": "Faça uma ilha onde o jogador procura uma chave para abrir o portão e pegar o tesouro"
+    },
+    "promptToPrototypeEn": {
+      "ms": 19,
+      "outputBytes": 780,
+      "printedBytes": 1119,
+      "estimatedTokens": 195,
+      "printedEstimatedTokens": 280,
+      "request": "Make a game where the player finds a key to open the gate and grab the treasure"
+    }
+  },
+  "totals": {
+    "measuredTasks": 16,
+    "skippedTasks": 0,
+    "outputBytes": 115454,
+    "estimatedTokens": 28869,
+    "printedBytes": 201680,
+    "printedEstimatedTokens": 50426,
+    "referenceDumpBytes": 20540174
+  },
+  "memory": {
+    "rss": 589512704,
+    "heapUsed": 220123544
+  },
+  "note": "outputBytes/estimatedTokens são o JSON compacto da resposta (comparável com medições anteriores); printedBytes/printedEstimatedTokens são o que a CLI escreve com --json recuado, que é o tamanho lido de verdade quando não se pede --compact. Tokens são caracteres/4 da saída da ferramenta, não fatura de LLM; navegador/GPU não medidos neste comando. referenceDumpBytes é o tamanho de despejar projeto+perfil inteiros no contexto, teto que o fluxo evita, não economia medida.",
+  "savedTo": "C:\\sites\\FreeDOM\\medicoes\\benchmark-2027-01-02T01-18-14-666Z.json"
+}

@@ -1,0 +1,174 @@
+{
+  "ok": true,
+  "action": "benchmark",
+  "measuredAt": "2027-01-01T22:09:55.681Z",
+  "platform": "win32-x64",
+  "node": "v24.15.0",
+  "repeat": 5,
+  "project": {
+    "file": "C:\\sites\\FreeDOM\\Projects\\island-demo\\island-demo.freedom.json",
+    "bytes": 20436893,
+    "progressionFile": "C:\\sites\\FreeDOM\\Projects\\island-demo\\media\\progression.json",
+    "progressionBytes": 103281
+  },
+  "repo": {
+    "fileCount": 537,
+    "bytes": 4646591,
+    "estimatedTokens": 1161648,
+    "dependencies": [
+      "phaser",
+      "zod"
+    ],
+    "devDependencies": [
+      "@types/node",
+      "playwright-core",
+      "spectorjs",
+      "typescript",
+      "vite"
+    ],
+    "largest": [
+      {
+        "path": "packages/core/game.ts",
+        "bytes": 353807,
+        "estimatedTokens": 88452
+      },
+      {
+        "path": "packages/studio/sim-view.ts",
+        "bytes": 231216,
+        "estimatedTokens": 57804
+      },
+      {
+        "path": "packages/runtime-phaser/game-hud.ts",
+        "bytes": 130329,
+        "estimatedTokens": 32583
+      },
+      {
+        "path": "tools/freedom.ts",
+        "bytes": 113019,
+        "estimatedTokens": 28255
+      },
+      {
+        "path": "packages/studio/canvas.ts",
+        "bytes": 77190,
+        "estimatedTokens": 19298
+      },
+      {
+        "path": "packages/studio/particles.ts",
+        "bytes": 75691,
+        "estimatedTokens": 18923
+      },
+      {
+        "path": "packages/core/simulation.ts",
+        "bytes": 68574,
+        "estimatedTokens": 17144
+      },
+      {
+        "path": "packages/studio/scene-view.ts",
+        "bytes": 57532,
+        "estimatedTokens": 14383
+      },
+      {
+        "path": "packages/core/daily.ts",
+        "bytes": 56987,
+        "estimatedTokens": 14247
+      },
+      {
+        "path": "docs/ROADMAP-AI-FIRST.md",
+        "bytes": 55487,
+        "estimatedTokens": 13872
+      },
+      {
+        "path": "docs/PERFORMANCE.md",
+        "bytes": 47032,
+        "estimatedTokens": 11758
+      },
+      {
+        "path": "packages/runtime-phaser/map-stage.ts",
+        "bytes": 46916,
+        "estimatedTokens": 11729
+      },
+      {
+        "path": "tools/agent/knowledge.ts",
+        "bytes": 43499,
+        "estimatedTokens": 10875
+      },
+      {
+        "path": "docs/WEATHER.md",
+        "bytes": 41360,
+        "estimatedTokens": 10340
+      },
+      {
+        "path": "packages/core/events.ts",
+        "bytes": 41325,
+        "estimatedTokens": 10332
+      }
+    ]
+  },
+  "index": {
+    "ms": 426,
+    "files": 537,
+    "reparsed": 1,
+    "reused": 536
+  },
+  "tasks": {
+    "context": {
+      "ms": 32.6,
+      "outputBytes": 12608,
+      "estimatedTokens": 3152
+    },
+    "codeFind": {
+      "ms": 1.6,
+      "outputBytes": 236,
+      "estimatedTokens": 59
+    },
+    "codeRead": {
+      "ms": 2.1,
+      "outputBytes": 1441,
+      "estimatedTokens": 361
+    },
+    "validateProject": {
+      "ms": 391,
+      "outputBytes": 13,
+      "estimatedTokens": 4,
+      "project": "island-demo"
+    },
+    "queryMap": {
+      "ms": 636.9,
+      "outputBytes": 11091,
+      "estimatedTokens": 2773
+    },
+    "queryItem": {
+      "ms": 558.2,
+      "outputBytes": 548,
+      "estimatedTokens": 137
+    },
+    "editDryRun": {
+      "ms": 804.8,
+      "outputBytes": 1740,
+      "estimatedTokens": 435
+    },
+    "editBatchDryRun": {
+      "ms": 933.2,
+      "outputBytes": 3366,
+      "estimatedTokens": 842
+    },
+    "editProgressionDryRun": {
+      "ms": 592.5,
+      "outputBytes": 567,
+      "estimatedTokens": 142
+    }
+  },
+  "totals": {
+    "measuredTasks": 9,
+    "skippedTasks": 0,
+    "outputBytes": 31610,
+    "estimatedTokens": 7905,
+    "referenceDumpBytes": 20540174
+  },
+  "memory": {
+    "rss": 894947328,
+    "heapUsed": 596337064
+  },
+  "note": "Tokens estimados por caracteres/4 da saída da ferramenta, não fatura de LLM; navegador/GPU não medidos neste comando. referenceDumpBytes é o tamanho de despejar projeto+perfil inteiros no contexto, teto que o fluxo evita, não economia medida.",
+  "savedTo": "C:\\sites\\FreeDOM\\medicoes\\benchmark-2027-01-01T22-09-55-681Z.json"
+}

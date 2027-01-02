@@ -1,0 +1,68 @@
+{
+  "projeto": "Projects/island-demo/backups/sonda-relevo-A-r2.freedom.json",
+  "hora": 23.0,
+  "ceu": "clear",
+  "relevo": "off",
+  "quadros": {
+    "frames": 44,
+    "seconds": 7.749799999999988,
+    "fps": 5.548530284652515,
+    "avgMs": 180.22790697674392,
+    "p50": 150.10000000000582,
+    "p95": 366.5,
+    "p99": 1016.3999999999942,
+    "max": 1016.3999999999942
+  },
+  "tela": {
+    "viewport": [
+      1920,
+      1080
+    ],
+    "dpr": 1
+  },
+  "gpu": true,
+  "segundosDeBoot": 84.11,
+  "erros": [],
+  "contadores": {
+    "draws": 322,
+    "repaints": 383,
+    "signatureChars": 5502,
+    "charactersListed": 394,
+    "worldListings": 222,
+    "worldItems": 108420,
+    "worldItemsMade": 5230,
+    "marksListed": 0,
+    "spritesTouched": 8491,
+    "propsScanned": 322499,
+    "groundPainted": 100,
+    "groundWaterPainted": 2302,
+    "groundKept": 99,
+    "groundBytes": 164992094,
+    "groundPeakBytes": 164992094,
+    "groundLod": 0,
+    "groundBytesLod0": 103829616,
+    "groundBytesLod1": 0,
+    "groundBytesLod2": 47312688,
+    "groundBytesLod3": 0,
+    "groundAuxBytes": 13849790,
+    "groundEvicted": 1,
+    "groundFar": 0,
+    "simCopies": 770,
+    "treesScanned": 108850,
+    "fruitSlots": 435400,
+    "pathCalls": 7,
+    "pathCells": 3189,
+    "sceneBuilds": 4,
+    "wallBuilds": 7,
+    "meadowMembers": 0,
+    "meadowBuilds": 0,
+    "stage": {
+      "textures": 72,
+      "things": 488,
+      "sheets": 60,
+      "relief": 0
+    },
+    "canvases": 4228704,
+    "heap": 363116299
+  }
+}
