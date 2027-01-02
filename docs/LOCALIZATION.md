@@ -45,16 +45,22 @@ aplicar a tabela onde só recebe a frase pronta.
   treino, garrafa, avisos e o histórico de avisos, caixa de fala, **tela de título**, **tela de
   salvar/carregar**, dicas de descoberta e os rótulos dos marcos/conquistas.
 
+- **As frases com nome ou número** (`{marcador}`): o que antes era montado com o valor dentro do
+  texto (`Vender por ${preco}`, `Presentear ${nome}`) virou **modelo com marcador** no catálogo —
+  `'Vender por {preco}'`, `'Presentear {nome} com {item}'` — e o motor preenche na hora de mostrar
+  (`tf('hud.vender_por',{preco})`, em `core/strings.ts`). Assim a frase inteira é traduzível, inclusive
+  a ordem das palavras e o plural. Quem traduz precisa **manter os marcadores** que a frase pede (o
+  teste confere que o código passa exatamente os marcadores do modelo, e marcador sem valor nunca
+  aparece cru na tela).
+
 ## O que fica fora da tabela, de propósito (dito com todas as letras)
 
 1. **O painel de desenvolvimento** (`runtime-phaser/dev-panel.ts`) — ferramenta de quem faz o jogo.
 2. **As mensagens do editor/Studio** (abas, avisos de validação, log da simulação) — falam com o
    criador, não com quem joga.
-3. **As frases montadas dentro de texto com números** — por exemplo `Fulano, nível 3` ou
-   `Você tem 4 no Inventário`: o número é soldado na frase, então essas continuam em português até
-   virarem modelo com marcador (`{nome}`, `{n}`).
-4. **Exceções internas e avisos de console** (em inglês, para quem programa) e nomes de dados como a
-   atividade `Sem material` do morador.
+3. **Exceções internas e avisos de console** (em inglês, para quem programa) e nomes de dados como a
+   atividade `Sem material` do morador. Mensagens longas de auditoria (validação de marcos) também
+   ficam: são recados para o criador, não texto de tela.
 
 O item D7 fecha assim: **feito**, com a capacidade `localization` agora **integrada**, e o que fica de
 fora nomeado acima. Cada peça nova é sempre o mesmo passo: pôr a frase em `engineTexts`, pedir

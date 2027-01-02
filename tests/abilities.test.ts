@@ -44,7 +44,10 @@ test('old saves above level 2 get retroactive choices once',()=>{
 });
 test('relationship points stay internal: sheet shows label and hearts only',()=>{
   const hud=readFileSync(new URL('../packages/runtime-phaser/game-hud.ts',import.meta.url),'utf8');
-  assert.match(hud,/de 5 corações/);
+  // D7: a frase com o número (5 corações) é modelo no catálogo do motor; o HUD pede por chave.
+  const strings=readFileSync(new URL('../packages/core/strings.ts',import.meta.url),'utf8');
+  assert.match(hud,/tf\('hud\.relacao'/,'the sheet asks the catalogue for the hearts phrase');
+  assert.match(strings,/'hud\.relacao':'[^']*de 5 corações'/);
   assert.doesNotMatch(hud,/friendPoints|points.*corações|corações.*points/);
 });
 test('routine places beyond the base radius are not chosen',()=>{

@@ -2,7 +2,7 @@ import {bottleScene,type BookView,type BottleScene} from './bottle-ui.ts';
 /** On-screen HUD for life/management games: money, clock, characters, inventory and warehouse.
  * Plain DOM over the game view. It only reads and calls the host; rules stay in core. */
 import type {Controls,Control} from '../core/input.ts';
-import {t,t as tx} from '../core/strings.ts';
+import {t,t as tx,tf} from '../core/strings.ts';
 import {Input} from './input.ts';
 import {mediaUrl} from './game-media.ts';
 import {iconNode,iconVersion,weatherNode,type SkyStateInput} from './icon-resolver.ts';
@@ -238,12 +238,12 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const money=(value:number)=>{const s=span('gh-price');s.append(coinOf(host.economy.currencies[0]),String(value));return s;};
   /** Coins of their own, beside the resident: the picture says what it is. */
   const purseTag=(p:HudPerson)=>{if(p.purse===undefined)return null;const n=span('gh-why gh-purse',coinOf(host.economy.currencies[0]),String(p.purse));
-    n.title=(p.purseProfile?p.purseProfile+' · ':'')+'Dinheiro dele: '+p.purse;return n;};
+    n.title=(p.purseProfile?p.purseProfile+' · ':'')+tf('hud.dinheiro_dele',{n:p.purse});return n;};
   const sellButton=(id:string,count:number,price:number)=>{
     const room=host.shopRoom?.(id),most=room?Math.min(count,room.left):count;
     if(most<1){const why=room?.last?tx('hud.e_a_ultima'):room?.daily===0?tx('hud.limite_de_hoje'):tx('hud.loja_sem_moedas_hoje'),b=button('gh-pill yellow gh-sellbtn',why,()=>{},...(room?.last?[icon('lock',18)]:[]),why);b.disabled=true;return b;}
     const n=units('item:'+id,most);
-    return button('gh-pill yellow gh-sellbtn',`Vender por ${n*price}`,()=>guard(()=>{host.sell('inventory',id,n);qtyKey='';}),'Vender ',money(n*price));
+    return button('gh-pill yellow gh-sellbtn',tf('hud.vender_por',{preco:n*price}),()=>guard(()=>{host.sell('inventory',id,n);qtyKey='';}),'Vender ',money(n*price));
   };
   // Money counts up or down to its new value while a "+50" or "−50" goes to or from the counter.
   type Purse={shown:number;from:number;value:number;start:number;text?:Text;pill?:HTMLElement;float?:HTMLElement;delta:number};
@@ -416,7 +416,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
   const bookWindow=()=>{
     const view=host.recipes!()!,shown=view.recipes.filter(r=>!bookSection||(bookSection==='loved'?r.loved.length:r.section===bookSection));
     const tab=(key:string,label:string,glyph:string)=>{const t=button('gh-pill gh-tab'+(bookSection===key?' on':''),label,()=>{bookSection=key;drawn='';render();},tabGlyph(glyph));t.dataset.key='book:'+key;return t;};
-    return windowBox(`Livro de receitas (${view.recipes.filter(r=>r.known).length}/${view.recipes.length})`,
+    return windowBox(tf('hud.livro_de_receitas',{conhecidas:view.recipes.filter(r=>r.known).length,total:view.recipes.length}),
       div('gh-tabs',tab('',tx('hud.todas'),'📖'),tab('loved',tx('hud.favoritas'),'❤️'),...view.sections.map(s=>tab(s.id,s.label,s.icon))),
       div('gh-book',...shown.map(r=>div('gh-book-entry'+(r.known?'':' unknown'),r.known?art(r):span('gh-potslot','?'),
         div('gh-book-text',span('gh-name',r.known?r.label:'???'),
@@ -445,9 +445,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
           e.known?e.name:'???',()=>{collectionPick=e.key;drawn='';render();},artOf(e),span('gh-collection-num',collectionNumber(e.number)),...(e.isNew?[span('gh-new-dot')]:[]));b.dataset.key='collection-entry:'+e.key;return b;}),
           ...(shown.length?[]:[div('gh-line',tx('hud.nada_aqui_ainda'))])),
         div('gh-detail gh-collection-detail',...(picked?[artOf(picked,true),
-          span('gh-name',picked.known?picked.name:'???'),span('gh-collection-type','Nº '+collectionNumber(picked.number)+' · '+picked.type),
+          span('gh-name',picked.known?picked.name:'???'),span('gh-collection-type',tf('hud.colecao_numero',{n:collectionNumber(picked.number),tipo:picked.type})),
           div('gh-line small',picked.known?picked.description:tx('hud.ainda_nao_descoberto')),
-          picked.known?div('gh-line small',`Descoberto no dia ${picked.day??0} · ${picked.source??''}`):div('gh-line small',picked.hint??''),
+          picked.known?div('gh-line small',tf('hud.descoberto_no_dia',{dia:picked.day??0,fonte:picked.source??''})):div('gh-line small',picked.hint??''),
           picked.isNew?span('gh-tag green',tx('hud.novo')):null,
           ...(picked.known&&picked.needs?.length?[div('gh-book-needs',...picked.needs.map(n=>{const x=span('',art(n),'×'+n.count);x.title=n.name;return x;}))]:[])]
           :[span('gh-line',tx('hud.nada_aqui_ainda'))]))));
@@ -483,14 +483,14 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         div('gh-left',div('gh-between',span('',tx('hud.espacos')),span(slotsUsed(host.store().inventory)>=host.economy.inventory.slots?'gh-full':'',usage('inventory'))),bar(slotsUsed(host.store().inventory)/host.economy.inventory.slots),
           grid('inventory',[...(moneyCell?[moneyCell]:[]),...list.map(([id,n])=>cell('inventory',id,n,()=>{if(recipient){picked=id;giftPick=id;render();return;}if(picked===id){holdOut(id,false);return;}picked=id;render();},id===picked?' picked':'')),...(recipient?[]:homeCells)],10)),
         div('gh-detail',...(recipient&&it&&giftPick===it.id?[itemArt(it.id,true),span('gh-name',it.name),
-          div('gh-line',`Presentear ${recipient.name} com isso?`),
-          div('gh-row2',button('gh-pill yellow gh-grow','Presentear '+recipient.name+' com '+it.name,()=>{const to=recipient.id,held=it.id;guard(()=>{host.exchange!(to,'inventory',{[held]:1},true);host.reacted?.(to,held);giftTo='';giftPick='';open('person',to);});},icon('check',20),' Sim'),
+          div('gh-line',tf('hud.presentear_com_isso',{nome:recipient.name})),
+          div('gh-row2',button('gh-pill yellow gh-grow',tf('hud.presentear_com_item',{nome:recipient.name,item:it.name}),()=>{const to=recipient.id,held=it.id;guard(()=>{host.exchange!(to,'inventory',{[held]:1},true);host.reacted?.(to,held);giftTo='';giftPick='';open('person',to);});},icon('check',20),' Sim'),
             button('gh-pill gh-grow',tx('hud.cancelar'),()=>{giftPick='';render();},icon('close',20),' Cancelar'))]
           :recipient&&giftPick==='money'&&host.giveMoney?(()=>{
             if(!coin||coins<1)return [span('gh-coins-big',coinOf(coin)),span('gh-name',coin?.name??tx('hud.moedas')),div('gh-line',tx('hud.sem_moedas_para_dar'))];
             const n=units('money:'+recipient.id,coins);
-            return [span('gh-coins-big',coinOf(coin)),span('gh-name',coin.name),div('gh-line',`Dar quanto a ${recipient.name}?`),stepper('money:'+recipient.id,coins),
-              div('gh-row2',button('gh-pill yellow gh-grow',`Dar ${n}`,()=>{const to=recipient.id;guard(()=>{host.giveMoney!(to,n);host.gaveMoney?.(to,n);giftTo='';giftPick='';open('person',to);});},icon('check',20),` Dar ${n}`),
+            return [span('gh-coins-big',coinOf(coin)),span('gh-name',coin.name),div('gh-line',tf('hud.dar_quanto_a',{nome:recipient.name})),stepper('money:'+recipient.id,coins),
+              div('gh-row2',button('gh-pill yellow gh-grow',tf('hud.dar',{n}),()=>{const to=recipient.id;guard(()=>{host.giveMoney!(to,n);host.gaveMoney?.(to,n);giftTo='';giftPick='';open('person',to);});},icon('check',20),' '+tf('hud.dar',{n})),
                 button('gh-pill gh-grow',tx('hud.cancelar'),()=>{giftPick='';render();},icon('close',20),' Cancelar'))];
           })()
           :recipient?[span('gh-line',list.length?tx('hud.escolha_um_presente'):tx('hud.nada_aqui_ainda'))]
@@ -503,7 +503,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
           div('gh-item-desc',itemDescription(it)),
           activeToolCue?.item===it.id?button('gh-pill yellow gh-discovery',tx('hud.pegar_na_mao'),()=>holdOut(it.id,false),icon('bag',20),tx('hud.pegar_na_mao_2')):null,
           host.canPlace&&it.placement?button('gh-pill yellow',tx('hud.colocar_no_chao'),()=>{placing=it.id;giving=it.id;gift=false;giveAmount=1;screen=undefined;ordering='';host.release();render();},icon('sprout',20),tx('hud.colocar_no_chao')):null,
-          used.length?div('gh-line small','Usado em: '+used.join(', ')):null]:[span('gh-line',list.length?tx('hud.escolha_um_item'):tx('hud.nada_aqui_ainda'))]))),
+          used.length?div('gh-line small',tf('hud.usado_em',{lista:used.join(', ')})):null]:[span('gh-line',list.length?tx('hud.escolha_um_item'):tx('hud.nada_aqui_ainda'))]))),
       div('gh-center',button('gh-link',tx('hud.ir_ao_armazem'),()=>open('warehouse'),hint('Y',tx('hud.ir_ao_armazem')))));
     box.classList.add('gh-inventorywin');return box;
   };
@@ -587,7 +587,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       div('gh-list',...list.map(p=>{
         const row=div('gh-row',face(p),span('gh-who',p.name,moodIcon(p,20),whyIcon(p,18),p.talks?talkBadge(p,14):null,p.gifted?span('gh-why',icon('gift',18)):null,p.request?span('gh-why gh-alert','!'):null,purseTag(p)),icon(busy(p)?'sprout':'moon',24,'var(--gk-good-dark)'),
           div('gh-doing',span('',p.activity),p.condition?div('gh-needs',need('🍞',tx('hud.fome'),p.condition.food),need('💤',tx('hud.energia'),p.condition.energy)):null),
-          !host.tasks||!p.tasks?.length?null:paused(p)?off(button('gh-square on','Continuar as tarefas de '+p.name,()=>guard(()=>host.tasks!.pause(p.id,false)),icon('play',22)),host.paused()):off(button('gh-square','Liberar '+p.name,()=>guard(()=>host.tasks!.release(p.id)),icon('pause',22)),host.paused()),
+          !host.tasks||!p.tasks?.length?null:paused(p)?off(button('gh-square on',tf('hud.continuar_tarefas_de',{nome:p.name}),()=>guard(()=>host.tasks!.pause(p.id,false)),icon('play',22)),host.paused()):off(button('gh-square',tf('hud.liberar',{nome:p.name}),()=>guard(()=>host.tasks!.release(p.id)),icon('pause',22)),host.paused()),
           button('gh-square',tx('hud.ver_no_mapa'),()=>{screen=undefined;host.select(p.id);render();},icon('pin',22)),
           off(button('gh-square',tx('hud.dar_ordem'),()=>order(p.id),icon('flag',22)),host.paused()));
         const sheetButton=row.firstElementChild as HTMLElement;sheetButton.setAttribute('role','button');sheetButton.tabIndex=0;sheetButton.onclick=()=>open('person',p.id);
@@ -628,9 +628,9 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       box.dataset.box=s;return box;
     };
     const total=Object.values(marked).reduce((a,b)=>a+b,0);
-    const arrow=(from:BagSide,name:'right'|'left')=>button('gh-arrow'+(bagSide===from&&total?' on':''),from==='bag'?tx('hud.passar_para_o_meu_inventario'):'Entregar para '+p.name,()=>bagMove(from),icon(name,22));
+    const arrow=(from:BagSide,name:'right'|'left')=>button('gh-arrow'+(bagSide===from&&total?' on':''),from==='bag'?tx('hud.passar_para_o_meu_inventario'):tf('hud.entregar_para',{nome:p.name}),()=>bagMove(from),icon(name,22));
     const own=p.bag?.find(i=>i.id===picked),canLock=bagSide==='bag'&&!!marked[picked]&&!!item(picked).eat&&!!host.lock;
-    const box=windowBox(`Mochila de ${p.name}`,
+    const box=windowBox(tf('hud.mochila_de',{nome:p.name}),
       div('gh-columns',column('bag','🎒',p.name,3),div('gh-arrows',arrow('bag','right'),span('gh-total',total?String(total):''),arrow('inventory','left')),column('inventory','📦',tx('hud.meu_inventario'),6)),
       amount(counts[bagSide][picked]??0),
       div('gh-iconbar',
@@ -652,13 +652,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         const b=button('gh-shelter-occupant'+(o.asleep?' asleep':''),o.name,pick,el('span',{className:'gh-occupant-art',style:`width:${w}px;height:${h}px;background-image:url(${o.sprite.image});background-size:${o.sprite.width*k}px ${o.sprite.height*k}px;background-position:${-f.x*k}px ${-f.y*k}px;transform:${o.sprite.flip?'scaleX(-1)':'none'}`}));b.style.left=left;return b;}
       const b=button('gh-shelter-occupant'+(o.asleep?' asleep':''),o.name,pick,o.portrait?el('img',{src:o.portrait,alt:o.name,className:'gh-occupant-art portrait'}):span('',o.name));b.style.left=left;return b;
     };
-    const box=windowBox(s?(s.owner?`${s.name} de ${s.owner}`:s.name):tx('hud.abrigo'),div('gh-col gh-shelter',...(s?[div('gh-shelter-stage',el('img',{src:s.inside,alt:'Interior: '+s.name,className:'gh-shelter-pic'}),
+    const box=windowBox(s?(s.owner?tf('hud.abrigo_de',{nome:s.name,dono:s.owner}):s.name):tx('hud.abrigo'),div('gh-col gh-shelter',...(s?[div('gh-shelter-stage',el('img',{src:s.inside,alt:tf('hud.interior_de',{nome:s.name}),className:'gh-shelter-pic'}),
         ...(s.occupants??[]).map((o,i,all)=>occupant(o,i,all.length)))]:[])));
     box.classList.add('gh-interior','gh-interiorwin','gh-shelterwin');return box;};
   const rest=()=>windowBox(restText.title,
     div('gh-list',...[...host.people()].sort((a,b)=>(a.condition?.energy??1)-(b.condition?.energy??1)).map(p=>
       div('gh-row',face(p),span('gh-who',p.name,moodIcon(p,20),whyIcon(p,18)),div('gh-doing',span('',p.activity),bar(p.condition?.energy??1,8)),
-        off(button('gh-pill yellow','Mandar '+p.name,()=>{close();guard(()=>restPick(p.id));},restText.verb),host.paused())))));
+        off(button('gh-pill yellow',tf('hud.mandar',{nome:p.name}),()=>{close();guard(()=>restPick(p.id));},restText.verb),host.paused())))));
   const hearts=(n:number)=>span('gh-hearts',...Array.from({length:5},(_,i)=>span(i<n?'full':'',icon('heart',16))));
   const asking=(p:HudPerson)=>{const r=p.request;if(!r||!host.request)return[];
     const side=(id:string|undefined,count:number|undefined,label:string,have?:number)=>{const n=div('gh-ask-side',id?itemArt(id,true):iconNode('🪙',{className:'gh-emoji big',label:tx('hud.moedas')}),span('gh-ask-n',String(count??1)),have!==undefined?span('gh-ask-have'+(have>=(count??1)?' ok':''),`${have}/${count??1}`):null);n.title=label;return n;};
@@ -673,7 +673,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const now=span('now','');now.style.left=at(n.now);
     const hhmm=(h:number)=>Math.floor(h)+'h'+(h%1?'30':'');
     const strip=div('gh-night',...band(n.sleep,n.wake,''),...(n.late?band(n.sleep,(n.sleep+n.late)%24,'late'):[]),mark(n.wake,'sun','#e08a00'),mark(n.sleep,'moon','#5b6ee1'),now);
-    strip.title=`Acorda ${hhmm(n.wake)}, dorme ${hhmm(n.sleep)}`;return strip;
+    strip.title=tf('hud.acorda_dorme',{acorda:hhmm(n.wake),dorme:hhmm(n.sleep)});return strip;
   };
   const sheet=()=>{
     const all=host.people(),p=all.find(x=>x.id===person);if(!p)return people();
@@ -685,15 +685,15 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         slot.title=`${known.name}: ${{favorite:'favorito',liked:'gosta',disliked:'não gosta',neutral:'tanto faz'}[t.taste]}`;return slot;});
     };
     const learnt=host.training?.(p.id);
-    const giftWide=(who:HudPerson)=>{const b=button('gh-pill yellow gh-icon-btn','Presentear '+who.name,()=>{giftTo=who.id;giftPick='';open('inventory');},icon('gift',20));
+    const giftWide=(who:HudPerson)=>{const b=button('gh-pill yellow gh-icon-btn',tf('hud.presentear_nome',{nome:who.name}),()=>{giftTo=who.id;giftPick='';open('inventory');},icon('gift',20));
       return host.exchange&&!who.gifted?b:off(b);};
-    const bio=(who:HudPerson,text?:string)=>text?el('details',{className:'gh-bio'},el('summary',{},'Sobre '+who.name),el('p',{className:'gh-about'},text)):null;
+    const bio=(who:HudPerson,text?:string)=>text?el('details',{className:'gh-bio'},el('summary',{},tf('hud.sobre_nome',{nome:who.name})),el('p',{className:'gh-about'},text)):null;
     const hhmm=(h:number)=>String(Math.floor(h)%24).padStart(2,'0')+':'+(h%1?'30':'00');
     const profile=()=>div('gh-two gh-profile-layout',
       learnt?trainingColumn(p.id,learnt,pour,host.chooseAbility,()=>{drawn='';render();},Object.fromEntries(trades.map(([id,,draw])=>[id,draw]))):div('gh-block gh-training',div('gh-between',span('gh-sub',tx('hud.habilidades')),span('gh-tag',iconNode('★',{variant:'control',size:16,label:'Pontos: 0'}),'0')),div('gh-skills',...trades.map(([id,label,draw])=>{
         const skill=p.skills.find(s=>s.id===id);
         const cell=div('gh-skill'+(skill?.level?' star':''),div('gh-skill-title',icon(draw,20,'var(--gk-good-dark)'),span('',label),skill?.level?iconNode('★',{variant:'control',size:14,label:label+tx('hud.com_nivel')}):null),bar(((skill?.xp??0)%5)/5,8));
-        cell.title=`${label}, nível ${skill?.level??0}`;return cell;}))),
+        cell.title=tf('hud.nivel',{nome:label,nivel:skill?.level??0});return cell;}))),
       div('gh-stack',
         div('gh-block',div('gh-between',span('gh-sub',tx('hud.gostos')),giftWide(p)),div('gh-likes',...likes()),
           ...(p.gifted?[div('gh-line small',tx('hud.ja_ganhou_presente_hoje'))]:[]),...asking(p)),
@@ -709,13 +709,13 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         div('gh-list friends',...others.map(y=>{
           // Points stay internal: the player sees the label and the hearts only.
           const yLabel=host.bond?.(p.id,y.id)??tx('hud.conhecido'),yN=host.friendHearts?.(p.id,y.id)??0;
-          const row=button('gh-resident'+(y.id===friendPick?' on':''),`${y.name}: ${yLabel}, ${yN} de 5 corações`,()=>{friendPick=y.id;drawn='';render();},
+          const row=button('gh-resident'+(y.id===friendPick?' on':''),tf('hud.relacao',{nome:y.name,rotulo:yLabel,n:yN}),()=>{friendPick=y.id;drawn='';render();},
             face(y,38),span('gh-resident-name gh-grow',y.name),hearts(yN));
           row.dataset.key='friend:'+y.id;row.setAttribute('aria-pressed',String(y.id===friendPick));return row;})));
       const detail=x?div('gh-block gh-rel-detail',
         div('gh-rel-hero',face(x,65),div('gh-grow',span('gh-name',x.name),span('gh-tag green',label),span('gh-rel-hearts',hearts(n))),
           div('gh-rel-actions',
-            button('gh-pill yellow gh-icon-btn','Ver '+x.name+' no mapa',()=>{mapView.kind='resident';mapView.filters.add('resident');mapView.pick=x.id;screen='map';drawn='';render();},icon('pin',20)),
+            button('gh-pill yellow gh-icon-btn',tf('hud.ver_no_mapa_nome',{nome:x.name}),()=>{mapView.kind='resident';mapView.filters.add('resident');mapView.pick=x.id;screen='map';drawn='';render();},icon('pin',20)),
             giftWide(x))),
         div('gh-likes',...(xAbout?.traits??['?']).map(t=>span('gh-tag',t)),...(xAbout?.ways??[]).map(t=>span('gh-tag',t))),
         bio(x,xAbout?.about)):div('gh-block gh-rel-detail',div('gh-line',tx('hud.nenhum_outro_morador_ainda')));
@@ -775,7 +775,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       hint?div('gh-box',div('gh-boxhead',iconNode(hint.icon,{className:'gh-emoji'}),span('gh-boxtitle',hint.text))):null,
       required.length?div('gh-marco-section',span('gh-marco-section-title',tx('hud.obrigatorio')),...required.map(goalRow)):null,
       optional.length?div('gh-marco-section',
-        div('gh-between',span('gh-marco-section-title',pick.choose!==undefined?`Escolha ${pick.choose}`:tx('hud.tambem_conta')),
+        div('gh-between',span('gh-marco-section-title',pick.choose!==undefined?tf('hud.escolha_o_que_conta',{n:pick.choose}):tx('hud.tambem_conta')),
           span('gh-count',`${optionalDone}/${pick.choose??optional.length}`)),
         ...optional.map(goalRow)):null,
       pick.unlocks.length?div('gh-marco-section',
@@ -787,7 +787,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       ()=>{marcoHistory=!marcoHistory;drawn='';render();},icon('bell',24));
     const box=div('gh-jornada-pane',
       div('gh-marco-summary',
-        span('gh-line',`Dia ${view.day} da ilha`),
+        span('gh-line',tf('hud.dia_da_ilha',{n:view.day})),
         bar(total?view.reached/total:0),
         span('gh-count',`${view.reached}/${total}`),
         bell),
@@ -822,7 +822,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const discoveries=div('gh-jornada-pane gh-discovery-list',
       ...(journey?.timeline.length?journey.timeline.map(d=>div('gh-discovery-row',
         d.tab==='milestones'?marcoArt(d,'gh-marco-history-art'):d.image?el('img',{className:'gh-marco-history-art',src:d.image,alt:''}):span('gh-marco-history-art',iconNode(d.icon)),
-        div('gh-marco-history-copy',span('',d.name),span('gh-muted',`Dia ${d.day}${d.source?' · '+d.source:''}`)),
+        div('gh-marco-history-copy',span('',d.name),span('gh-muted',tf('hud.dia_fonte',{n:d.day,fonte:d.source?' · '+d.source:''}))),
         ...(d.tab==='achievements'?[span('gh-tag',tx('hud.conquista'))]:d.tab==='discoveries'?[span('gh-tag',tx('hud.descoberta'))]:[]),
         ...(d.isNew?[span('gh-tag green',tx('hud.novo'))]:[])))
         :[div('gh-line small',tx('hud.nada_descoberto_ainda'))]));
@@ -866,7 +866,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
           div('gh-left',div('gh-between',span('',paidIn.name),span('gh-price',coinOf(paidIn),String(coins))),
             el('div',{className:'gh-grid',style:'gap:10px;overflow-y:auto'},...forSale.map((i,n)=>{const b=button('gh-cell'+(i===pick?' picked':''),`${i.name} — ${i.price}`,()=>{chosen=n;notice='';render();},itemThumb(i.id,0,i.place==='rug'),span('gh-n',...(i.currency?[coinOf(host.economy.currencies.find(c=>c.id===i.currency))]:[]),String(i.price)));b.dataset.key='home:'+i.id;return b;}))),
           div('gh-detail',itemThumb(pick.id,0,pick.place==='rug'),span('gh-name',pick.name),div('gh-line',coinOf(paidIn),`${pick.price} ${paidIn.name}`),coins<pick.price?off(pay):pay,
-            div('gh-line small',coins<pick.price?(pick.currency?paidIn.name+' insuficientes':tx('hud.dinheiro_insuficiente')):`Você tem ${have} no Inventário`))));
+            div('gh-line small',coins<pick.price?(pick.currency?paidIn.name+' insuficientes':tx('hud.dinheiro_insuficiente')):tf('hud.voce_tem_no_inventario',{n:have})))));
     }
     const money=store.money[deal.currency]??0,selling=shopTab==='sell';
     const mine=Object.entries(store.inventory).filter(([id])=>item(id).price);
@@ -878,7 +878,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       if(selling){
         const [id,n]=mine[chosen],it=item(id);
         const room=host.shopRoom?.(id),most=room?Math.min(n,room.left):n;
-        const notes=[room?.last?tx('hud.a_ultima_nao_se_vende'):'',room?.daily!==undefined?`Hoje a Loja ainda compra ${room.daily}.`:'',room?.till!==undefined?`Caixa da Loja hoje: ${room.till}.`:''].filter(Boolean);
+        const notes=[room?.last?tx('hud.a_ultima_nao_se_vende'):'',room?.daily!==undefined?tf('hud.loja_compra_hoje',{n:room.daily}):'',room?.till!==undefined?tf('hud.caixa_da_loja',{n:room.till}):''].filter(Boolean);
         return [itemArt(it.id,true),span('gh-name',it.name),div('gh-item-desc',itemDescription(it)),div('gh-line',`${n} unidades · `,coinOf(currency),String(it.price)),
           div('gh-sell',most>0?stepper('item:'+id,most):null,sellButton(id,n,it.price!)),...notes.map(t=>div('gh-line small',t))];
       }
@@ -890,7 +890,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         div('gh-item-desc',itemDescription(it)),
         div('gh-line',coinOf(currency),`${offer.price} ${currency.name}`),
         money<offer.price||!fits(to)?off(pay):pay,
-        div('gh-line small',money<offer.price?tx('hud.dinheiro_insuficiente'):`Você tem ${store.inventory[offer.item]??0} no Inventário`)];
+        div('gh-line small',money<offer.price?tx('hud.dinheiro_insuficiente'):tf('hud.voce_tem_no_inventario',{n:store.inventory[offer.item]??0}))];
     };
     return windowBox(deal.title,
       buysToo?tabs(tabList,shopTab,id=>{shopTab=id;chosen=0;notice='';}):null,
@@ -935,7 +935,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     const list=who.tasks??[];
     return div('gh-cook-queue',face(who,36),...list.map((t,i)=>div('gh-queue-task'+(i?'':' now')+(t.stuck&&!i?' stuck':''),
       span('gh-queue-art',t.item?itemArt(t.item):icon(t.glyph??'check',24,'var(--gk-good-dark)')),...(t.left&&t.left>1?[span('gh-queue-n',String(t.left))]:[]),
-      button('gh-queue-x','Cancelar: '+t.name,()=>guard(()=>{host.tasks!.cancel(who.id,t.id);book=b.next!();drawn='';}),icon('close',12,'#c0392b')))),
+      button('gh-queue-x',tf('hud.cancelar_tarefa_nome',{nome:t.name}),()=>guard(()=>{host.tasks!.cancel(who.id,t.id);book=b.next!();drawn='';}),icon('close',12,'#c0392b')))),
       ...Array.from({length:Math.max(0,(who.slots??3)-list.length)},()=>span('gh-queue-task free')));
   };
   const cookView=()=>{
@@ -961,7 +961,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         pot.items.length?div('gh-recipes wide',...pot.items.map(i=>{
           const c=button('gh-recipe'+(inPot.includes(i.id)?' picked':''),i.name,toggle(i.id),art(i),span('',`${i.name} × ${i.have}`));c.dataset.key='pot:'+i.id;return c;
         })):div('gh-line',tx('hud.nao_ha_comida_na_mochila')),
-        div('gh-recipe-detail',...Array.from({length:pot.max},(_,n)=>{const i=chosen[n];if(!i)return span('gh-potslot',icon('plus',20));const s=button('gh-potslot','Tirar '+i.name,toggle(i.id),art(i));s.dataset.key='slot:'+i.id;return s;}),
+        div('gh-recipe-detail',...Array.from({length:pot.max},(_,n)=>{const i=chosen[n];if(!i)return span('gh-potslot',icon('plus',20));const s=button('gh-potslot',tf('hud.tirar_item',{nome:i.name}),toggle(i.id),art(i));s.dataset.key='slot:'+i.id;return s;}),
           icon('right',22),made?.dish?span('gh-potslot out',art(made.dish),...(made.dish.count*times>1?[span('gh-n',String(made.dish.count*times))]:[])):span('gh-potslot out',made?'?':'')),
         div('gh-cook-do',...(made?[div('gh-cook-what',...(made.dish?[span('gh-name',made.dish.name)]:[]),...needs(made.needs,times,false)),stepper(key,max),off(button('gh-pill yellow',b.verb??tx('hud.cozinhar'),run(made.run,times),b.verb??tx('hud.cozinhar')),host.paused())]:[])));
     }
@@ -1010,7 +1010,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         div('gh-left',el('div',{className:'gh-grid',style:'gap:10px'},...v.products.map(i=>cell('inventory',i.item,i.stock,()=>{picked=i.item;render();},i.item===picked?' picked':'')),
           ...Array.from({length:Math.max(0,12-v.products.length)},()=>span('gh-cell empty')))),
         div('gh-detail',...(it?[itemArt(it.item,true),span('gh-name',item(it.item).name),
-          div('gh-recipe-detail',span('gh-need',coin,'× '+it.price),span('gh-need','na prateleira × '+it.stock),
+          div('gh-recipe-detail',span('gh-need',coin,'× '+it.price),span('gh-need',tf('hud.na_prateleira',{n:it.stock})),
             ...((it as {available?:boolean}).available===false?[span('gh-need',tx('hud.fora_de_epoca_hoje'))]:[])),
           ...(room>0?[stepper('market:'+it.item,room),
             button('gh-pill yellow',tx('hud.abastecer'),()=>guard(()=>{host.market!.stock(person,it.item,n);qtyKey='';}),
@@ -1067,7 +1067,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     cueKey=JSON.stringify(guide??null);
     const presentation=guide?discoveryPresentation(guide,{selected:!!selected&&!host.follow?.on(selected.id),ordering:!!ordering,choices:orderOptions.some(o=>o.discovery),hasTarget:guide.hasTarget,queueFull:!!selected&&(selected.tasks?.length??0)>=(selected.slots??3),paused:host.paused(),placing:!!placing||!!giving,itemName:guide.item?item(guide.item).name:undefined,buildingName:guide.building?host.build?.buildings().find(b=>b.id===guide.building)?.name:undefined}):undefined;
     const tool=activeToolCue=playerPrefs().discoveryHints&&!host.blocked()?missingToolGuide(list,host.selected(),toolIds,store.inventory,giving):undefined,target=tool?(tool.holding?'recipient':'inventory'):presentation?.target;
-    const cueText=tool?(tool.holding?'Clique em '+tool.name+' para entregar '+item(tool.item).name+'.':tool.name+' precisa de '+item(tool.item).name+'. Abra o Inventário.'):presentation?.text;
+    const cueText=tool?(tool.holding?tf('hud.clique_em_para_entregar',{nome:tool.name,item:item(tool.item).name}):tf('hud.precisa_de_abrir_inventario',{nome:tool.name,item:item(tool.item).name})):presentation?.text;
     cue.hidden=!!screen||!cueText||!!builder?.active()||host.blocked()||!!story;
     if(!cue.hidden&&cue.textContent!==cueText)cue.textContent=cueText??'';
     if(news&&!initialNews){seenBuild=new Set(news.build);seenShop=new Set(news.shop);initialNews=true;}
@@ -1092,7 +1092,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     speedCycle.dataset.key='speed-cycle';
     top.replaceChildren(
       div('gh-money',...host.economy.currencies.map(c=>{const s=span('gh-coin');s.title=c.name;const mark=coinOf(c),p=purse(c.id,store.money[c.id]??0);p.text=document.createTextNode(String(p.shown));p.pill=s;s.append(mark,p.text);return s;})),
-      div('gh-clock',(s=>{if(dateHint)s.title=dateHint;return s;})(span('',`${date??'Dia '+day} · ${time}`)),sky?weatherNode(sky):null,
+      div('gh-clock',(s=>{if(dateHint)s.title=dateHint;return s;})(span('',`${date??tf('hud.dia',{n:day})} · ${time}`)),sky?weatherNode(sky):null,
         host.night&&(host.night.ready()||host.night.running())?speedButton('moon',host.night.running()?tx('hud.parar_de_pular_a_noite'):tx('hud.pular_a_noite'),host.night.running(),()=>host.night!.toggle()):null,
         speedButton('pause',tx('hud.pausar_o_tempo_espaco'),host.paused(),()=>host.togglePause()),
         speedCycle));
@@ -1110,8 +1110,8 @@ export function mountHud(parent:HTMLElement,host:HudHost){
         ...p.tasks!.map((t,i)=>div('gh-queue-task'+(i?'':' now')+(t.stuck&&!i?' stuck':''),
           span('gh-queue-art',t.item?itemArt(t.item):icon(t.glyph??'check',24,'var(--gk-good-dark)')),
           ...(t.left&&t.left>1?[span('gh-queue-n',String(t.left))]:[]),
-          button('gh-queue-x','Cancelar: '+t.name,()=>guard(()=>host.tasks!.cancel(p.id,t.id)),icon('close',12,'#c0392b')))),
-        ...(p.tasks!.length<(p.slots??3)?[off(button('gh-queue-add','Nova ordem para '+p.name,()=>order(p.id),icon('plus',22)),host.paused())]:[])))));
+          button('gh-queue-x',tf('hud.cancelar_tarefa_nome',{nome:t.name}),()=>guard(()=>host.tasks!.cancel(p.id,t.id)),icon('close',12,'#c0392b')))),
+        ...(p.tasks!.length<(p.slots??3)?[off(button('gh-queue-add',tf('hud.nova_ordem_para',{nome:p.name}),()=>order(p.id),icon('plus',22)),host.paused())]:[])))));
     bars.className='gh-bars'+(ordering&&!tool?' dim':'');
     bars.replaceChildren(
       div('gh-group left',((b)=>{if(list.some(p=>p.points)){b.classList.add('gh-has-points');b.append(span('gh-points-badge',iconNode('★',{variant:'control',size:16,label:tx('hud.morador_com_pontos_para_gastar')})));}return b;})(roundButton('people',people_+' (N)',()=>open('people'),String(list.length))),roundButton('hud-bag',tx('hud.inventario_i'),()=>open('inventory')),roundButton('hud-map',tx('hud.mapa_m'),host.map?()=>open('map'):undefined),...(host.collection?[roundButton('hud-collection',tx('hud.jornada_da_ilha_colecoes_b'),()=>{jornadaTab='colecoes';host.milestones?.seenCollection?.();open('jornada');})]:[])),
@@ -1123,7 +1123,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
     inHand.hidden=!giving||gift&&giveAmount<2;inHand.classList.toggle('gift',gift);if(giving)inHand.replaceChildren(...(gift?[]:[itemArt(giving)]),...(giveAmount>1?[span('gh-n',String(giveAmount))]:[]));
     const held=giving||placing,heldCount=held?store.inventory[held]??0:0;
     handSlot.hidden=!held||!!screen||!heldCount;
-    if(!handSlot.hidden){const label=`${item(held).name} × ${heldCount} na mão — clique para guardar`;handSlot.title=label;handSlot.setAttribute('aria-label',label);
+    if(!handSlot.hidden){const label=tf('hud.na_mao',{item:item(held).name,n:heldCount});handSlot.title=label;handSlot.setAttribute('aria-label',label);
       handSlot.replaceChildren(itemArt(held),span('gh-hand-n',String(heldCount)));}
     if(selected){
       const busy=(selected.progress??0)>0,best=[...selected.skills].sort((a,b)=>b.xp-a.xp)[0];
@@ -1141,7 +1141,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
           div('gh-between gh-need',span('gh-need-icon',icon('bread',20,'#b5793a')),div('gh-grow',bar(selected.condition.food,8)))]:[]),
         ...[...(selected.condition?.starving?[tx('hud.com_muita_fome_nao_trabalha')]:selected.condition?.hungry?[tx('hud.esta_com_fome')]:[]),
           ...(selected.condition?.exhausted?['Exausto: precisa descansar']:selected.condition?.tired?[tx('hud.esta_cansado')]:[]),
-          ...(selected.missing?.length?['Precisa de: '+selected.missing.join(', ')]:[])].map(text=>div('gh-line small',text)),
+          ...(selected.missing?.length?[tf('hud.precisa_de_lista',{lista:selected.missing.join(', ')})]:[])].map(text=>div('gh-line small',text)),
         ...asking(selected),
         ...(selected.condition?.hungry&&host.exchange?[button('gh-pill yellow',tx('hud.dar_comida'),()=>open('inventory'),tx('hud.dar_comida'))]:[]),
         ...(selected.pause&&(selected.pause.on||selected.pause.ready)&&selected.tasks?.length?[(on=>{
@@ -1185,7 +1185,7 @@ export function mountHud(parent:HTMLElement,host:HudHost){
       if(tool&&box&&!giftTo){
         if(screen==='inventory'&&picked!==tool.item)Array.from(box.querySelectorAll<HTMLElement>('[data-key]')).find(el=>el.dataset.key==='inventory:'+tool.item)?.classList.add('gh-discovery');
         if(screen==='bag'&&person===tool.person){
-          if(bagSide==='inventory'&&marked[tool.item])Array.from(box.querySelectorAll<HTMLElement>('button')).find(b=>b.getAttribute('aria-label')==='Entregar para '+tool.name)?.classList.add('gh-discovery');
+          if(bagSide==='inventory'&&marked[tool.item])Array.from(box.querySelectorAll<HTMLElement>('button')).find(b=>b.getAttribute('aria-label')===tf('hud.entregar_para',{nome:tool.name}))?.classList.add('gh-discovery');
           else Array.from(box.querySelectorAll<HTMLElement>('[data-key]')).find(el=>el.dataset.key==='inventory:'+tool.item)?.classList.add('gh-discovery');
         }
       }

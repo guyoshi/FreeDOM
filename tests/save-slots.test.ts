@@ -375,7 +375,7 @@ test('the title screens offer the trash, mid-partida screens never do',()=>{
   assert.match(screen,/canDelete=\(\)=>!host\.inGame&&mode!=='save'/,
     'delete only from the title Carregar/Novo jogo');
   assert.match(screen,/icon\('trash',18\)/,'icon only, no explanatory text');
-  for(const text of ['Apagar ilha','Apagar ${slotLabel(kind)}?','Isso não tem volta.',
+  for(const text of ['Apagar ilha','Apagar {qual}?','Isso não tem volta.',
     'Não foi possível apagar. Tente de novo.'])
     assert.ok((screen+strings).includes(text),text);
   assert.match(screen,/confirm:tx\('salvar\.apagar_ilha'\),danger:true/,'island delete confirms harder (rótulo no catálogo do motor)');

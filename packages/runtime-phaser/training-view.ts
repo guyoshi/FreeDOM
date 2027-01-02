@@ -3,7 +3,7 @@ import {bar,button,div,el,icon,span} from './ui-kit.ts';
 import type {icons} from './ui-kit.ts';
 import {loadAudioPrefs} from '../core/audio-prefs.ts';
 import {iconNode} from './icon-resolver.ts';
-import {t as tx} from '../core/strings.ts';
+import {t as tx,tf} from '../core/strings.ts';
 
 export type HudTrade={id:string;name:string;level:number;max:boolean;talent:boolean;fill:number;size:number;room:number;missing:number};
 export type HudAbility={id:string;name:string;detail:string};
@@ -22,14 +22,14 @@ function tone(){
   osc.type='triangle';gain.gain.value=.12*Math.max(0,Math.min(1,volume));osc.connect(gain).connect(audio.destination);osc.start();
   return {set:(fill:number)=>osc.frequency.setTargetAtTime(pitchOf(fill),audio!.currentTime,.02),stop:()=>{gain.gain.setTargetAtTime(0,audio!.currentTime,.03);osc.stop(audio!.currentTime+.15);}};
 }
-const label=(t:HudTrade)=>t.max?tx('treino.nv_5_maximo'):!t.room&&t.missing?`Nv ${t.level} · falta praticar ${t.missing}`:`Nv ${t.level}`;
+const label=(t:HudTrade)=>t.max?tx('treino.nv_5_maximo'):!t.room&&t.missing?tf('treino.nv_falta',{nivel:t.level,falta:t.missing}):tf('treino.nv',{nivel:t.level});
 export function createPour(host:{train:(id:string,trade:string,n:number)=>number;training:(id:string)=>HudTraining|undefined;done:()=>void}):Pour{
   let timer=0,sound:ReturnType<typeof tone>,holding=false;
   const paint=(trade:string,data:HudTraining)=>{
     const t=data.trades.find(t=>t.id===trade),row=document.querySelector<HTMLElement>(`[data-pour="${trade}"]`);if(!t||!row)return;
     row.querySelector<HTMLElement>('.gh-trade-fill')!.style.width=t.fill*100+'%';
     row.querySelector('.gh-trade-level')!.textContent=label(t);
-    const pocket=document.querySelector<HTMLElement>('.gh-points');if(pocket){pocket.replaceChildren(iconNode('★',{variant:'control',size:16}),span('',String(data.points)));pocket.title='Pontos: '+data.points;pocket.setAttribute('aria-label','Pontos: '+data.points);}
+    const pocket=document.querySelector<HTMLElement>('.gh-points');if(pocket){pocket.replaceChildren(iconNode('★',{variant:'control',size:16}),span('',String(data.points)));pocket.title=tf('treino.pontos',{n:data.points});pocket.setAttribute('aria-label',tf('treino.pontos',{n:data.points}));}
     const xpBar=document.querySelector<HTMLElement>('.gh-xp-bar'),xpFill=xpBar?.querySelector<HTMLElement>('div');
     if(xpFill)xpFill.style.width=Math.min(100,data.points)+'%';
     xpBar?.classList.toggle('full',data.points>=100);
@@ -76,7 +76,7 @@ export function trainingColumn(id:string,data:HudTraining,pour:Pour,
   const xpBar=bar(Math.min(100,data.points)/100,10);xpBar.classList.add('gh-xp-bar');if(data.points>=100)xpBar.classList.add('full');
   const choice=data.choices?.[0];
   const choiceBox=choice&&choose?div('gh-ability-choice',
-    div('gh-between',span('gh-sub',`${choice.tradeName} · Nv ${choice.level}`),span('gh-ability-perm',tx('treino.permanente'))),
+    div('gh-between',span('gh-sub',tf('treino.nv_item',{item:choice.tradeName,nivel:choice.level})),span('gh-ability-perm',tx('treino.permanente'))),
     div('gh-ability-options',...choice.options.map(o=>{
       const b=button('gh-ability'+(picked===o.id?' picked':''),o.name,()=>{
         picked=o.id;
@@ -93,7 +93,7 @@ export function trainingColumn(id:string,data:HudTraining,pour:Pour,
   const owned=data.abilities?.length?div('gh-ability-owned',...data.abilities.map(a=>{
     const n=span('gh-ability-chip',a.name);n.title=a.detail;return n;})):null;
   return div('gh-block gh-training'+(hint?' first-points':''),
-    div('gh-between',span('gh-sub',tx('treino.habilidades')),(()=>{const tag=span('gh-tag gh-points'+(data.points?' ready':''),iconNode('★',{variant:'control',size:16}),span('',String(data.points)));tag.title='Pontos: '+data.points;tag.setAttribute('aria-label','Pontos: '+data.points);return tag;})()),
+    div('gh-between',span('gh-sub',tx('treino.habilidades')),(()=>{const tag=span('gh-tag gh-points'+(data.points?' ready':''),iconNode('★',{variant:'control',size:16}),span('',String(data.points)));tag.title=tf('treino.pontos',{n:data.points});tag.setAttribute('aria-label',tf('treino.pontos',{n:data.points}));return tag;})()),
     xpBar,choiceBox,owned,
     div('gh-skills',...data.trades.map(t=>{
       const fill=el('i',{className:'gh-trade-fill'});fill.style.width=t.fill*100+'%';

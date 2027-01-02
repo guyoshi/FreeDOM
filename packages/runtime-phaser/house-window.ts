@@ -5,7 +5,7 @@ import {yardPicture,roomPicture,roomView,piece,turned,rugArt,paintArt,hasArt,art
 import {COLORS,EXTRAS,FREE_COLORS,LEVELS,ROOMS,itemOf,modelFile,placeProblem,furnitureAt,roomAt,wallRoom,paintAt} from '../core/houses.ts';
 import type {House,HouseAction,HouseCatalog,Item,Surface} from '../core/houses.ts';
 import {isHomeBin,homeBinContent} from '../core/waste.ts';
-import {t as tx} from '../core/strings.ts';
+import {t as tx,tf} from '../core/strings.ts';
 export type HouseOccupant={id:string;name:string;asleep?:boolean;portrait?:string;sprite?:{image:string;width:number;height:number;frame:{x:number;y:number;w:number;h:number};flip?:boolean}};
 export type HouseHost={/** House models with this game's prices. */ catalog:()=>HouseCatalog;view:(id:string)=>{house:House;stock:Record<string,number>;unlocked:string[];occupants?:HouseOccupant[]};act:(id:string,action:HouseAction)=>void;
   /** Keeps the house as it is; the returned call brings it back. */ snapshot:(id:string)=>()=>void;
@@ -45,18 +45,18 @@ export function houseWindow(host:HouseHost,id:string,close:()=>void,redraw:()=>v
   let panel:Node[];
   if(ask==='who'){
     const moving=host.housed().includes(chosen),name=people.find(p=>p.id===chosen)?.name;
-    panel=chosen?[span('gh-name',moving?`Mudar ${name} para cá?`:`Dar a casa para ${name}?`),span('gh-house-note',moving?'A casa antiga fica vazia.':tx('casa.uma_casa_vazia_pode_receber_outro_morador')),
+    panel=chosen?[span('gh-name',moving?tf('casa.mudar_para_ca',{nome:name}):tf('casa.dar_a_casa',{nome:name})),span('gh-house-note',moving?'A casa antiga fica vazia.':tx('casa.uma_casa_vazia_pode_receber_outro_morador')),
         div('gh-opts',opt('yes',tx('casa.confirmar'),true,()=>{attempt(()=>host.act(id,{type:'owner',owner:chosen}));back();}),opt('no',tx('casa.cancelar'),false,back))]
       :[span('gh-name',tx('casa.quem_vai_morar_aqui')),div('gh-opts',...people.map(p=>opt('who'+p.id,p.name+(host.housed().includes(p.id)?' (muda)':''),false,()=>{chosen=p.id;redraw();}))),
         people.length?null:span('gh-house-note',tx('casa.ainda_nao_ha_moradores')),div('gh-opts',opt('no',tx('casa.cancelar'),false,back))].filter(Boolean) as Node[];
   }else if(ask==='demolish'){
-    panel=[span('gh-name',tx('casa.demolir_esta_casa')),span('gh-house-note','Móveis e enfeites voltam para o inventário. Metade dos materiais da obra volta.'+(owner?` ${owner.name} fica sem casa.`:'')),
+    panel=[span('gh-name',tx('casa.demolir_esta_casa')),span('gh-house-note',tx('casa.demolir_aviso')+(owner?` ${owner.name} fica sem casa.`:'')),
       div('gh-opts',opt('yes',tx('casa.demolir'),true,()=>{attempt(()=>host.demolish(id));ask='';close();}),opt('no',tx('casa.cancelar'),false,back))];
   }else{
     const colorPart=part==='yard'?undefined:(part+tx('casa.color')) as 'wallColor'|'roofColor'|'doorColor'|'windowColor';
     const swatch=(name:string,hex:string,at:number)=>{
       const locked=catalog.colorPrice>0&&at>=FREE_COLORS&&!['amarelo','vermelho'].includes(name)&&!unlocked.includes('color:'+name);
-      const b=opt('color'+name,`Cor ${name}${locked?`, ${catalog.colorPrice} moedas`:''}`,house[colorPart!]===name,()=>act({type:'color',part:colorPart!,id:name}),locked?icon('lock',18):'');
+      const b=opt('color'+name,tf('casa.cor',{nome:name})+(locked?tf('casa.cor_preco',{n:catalog.colorPrice}):''),house[colorPart!]===name,()=>act({type:'color',part:colorPart!,id:name}),locked?icon('lock',18):'');
       b.classList.add('gh-swatch');b.style.background=hex;return b;
     };
     const extraList=EXTRAS.filter(e=>hasArt(e.id));
@@ -65,17 +65,17 @@ export function houseWindow(host:HouseHost,id:string,close:()=>void,redraw:()=>v
       ...(extraList.length?[div('gh-opts',...extraList.map(e=>opt('extra'+e.id,e.name,(house.extras??[]).includes(e.id),()=>act({type:'extra',id:e.id}))))]:[]),
       div('gh-opts',...catalog.choices[part].filter(c=>(!c.needsArt||hasArt(modelFile(part,c.id)))&&!(c.uses&&host.knows&&!host.knows(c.uses.item))).map(c=>{const cost=c.uses?` · ${c.uses.count} ${c.uses.item}`:c.price&&!unlocked.includes(part+':'+c.id)?` · ${c.price} moedas`:'';
         return opt(part+c.id,c.name+cost,house[part]===c.id,()=>act({type:'choose',part,id:c.id}));})),
-      ...(colorPart?[div('gh-opts',...COLORS.map(([n,h],at)=>swatch(n,h,at))),...(catalog.colorPrice?[span('gh-house-note',`Cor com cadeado: ${catalog.colorPrice} moedas, uma vez só.`)]:[])]:[]),
+      ...(colorPart?[div('gh-opts',...COLORS.map(([n,h],at)=>swatch(n,h,at))),...(catalog.colorPrice?[span('gh-house-note',tf('casa.cor_com_cadeado',{n:catalog.colorPrice}))]:[])]:[]),
       div('gh-house-go',opt('enter',tx('casa.entrar'),true,()=>go('room')),opt('yard',tx('casa.decorar_fora'),true,()=>go('yard')))];
   }
   const next=catalog.upgrade(house.level);
-  const cost=next?[next.coins?`${next.coins} moedas`:'',next.uses?`${next.uses.count} ${next.uses.item}`:'',next.trust?`${next.trust} corações de confiança`:''].filter(Boolean).join(' e '):'';
+  const cost=next?[next.coins?`${next.coins} moedas`:'',next.uses?`${next.uses.count} ${next.uses.item}`:'',next.trust?tf('casa.coracoes_de_confianca',{n:next.trust}):''].filter(Boolean).join(' e '):'';
   const picture=yardPicture(house);picture.className='gh-house-view';
-  const win=windowBox(owner?'Casa de '+owner.name:tx('casa.casa_sem_morador'),close,note,
+  const win=windowBox(owner?tf('casa.casa_de',{nome:owner.name}):tx('casa.casa_sem_morador'),close,note,
     div('gh-house',picture,div('gh-house-panel',...panel)),
     div('gh-house-foot',
-      owner?span('gh-house-note','Morador: '+owner.name):ask==='who'?span(''):opt('owner',tx('casa.escolher_morador'),false,()=>{ask='who';chosen='';redraw();}),
-      next?opt('upgrade',tx('casa.melhorar_casa'),false,()=>act({type:'upgrade'}),cost?'Melhorar · '+cost:tx('casa.melhorar')):span('gh-house-note',tx('casa.nivel_maximo')),
+      owner?span('gh-house-note',tf('casa.morador',{nome:owner.name})):ask==='who'?span(''):opt('owner',tx('casa.escolher_morador'),false,()=>{ask='who';chosen='';redraw();}),
+      next?opt('upgrade',tx('casa.melhorar_casa'),false,()=>act({type:'upgrade'}),cost?tf('casa.melhorar_custo',{custo:cost}):tx('casa.melhorar')):span('gh-house-note',tx('casa.nivel_maximo')),
       opt('demolish',tx('casa.demolir'),false,()=>{ask='demolish';redraw();})));
   win.classList.add('gh-config','gh-housewin');return win;
 }
@@ -123,7 +123,7 @@ export function roomWindow(host:HouseHost,id:string,back:()=>void,redraw:()=>voi
   const grid=div('gh-house-grid',...Array.from({length:view.w*view.h},(_,n)=>{
     const x=view.x+n%view.w,y=view.y+Math.floor(n/view.w),inside=!!roomAt(house.level,{x,y})||!!wallRoom(house.level,x,y);
     const state=editing&&!painting&&carried&&inside?placeProblem(house,carried,x,y,moving,items)?' bad':' ok':'';
-    const cell=keyed(button('gh-house-cell'+(inside?'':' out')+state,`Quadrado ${x+1}, ${y+1}`,()=>clickCell(x,y),''),'cell'+n);
+    const cell=keyed(button('gh-house-cell'+(inside?'':' out')+state,tf('casa.quadrado',{x:x+1,y:y+1}),()=>clickCell(x,y),''),'cell'+n);
     cell.onpointerdown=e=>{
       // Lets the cells under a held button hear it, for brushing with a finger too.
       cell.releasePointerCapture?.(e.pointerId);
@@ -152,7 +152,7 @@ export function roomWindow(host:HouseHost,id:string,back:()=>void,redraw:()=>voi
   const chosen=editing&&!painting&&!carried?house.furniture[picked]:undefined,chosenItem=chosen&&itemOf(chosen.item,items);
   if(chosen&&chosenItem){
     const it=chosenItem,filled=isHomeBin(chosen.item)?homeBinContent(house,chosen.x,chosen.y):0,menu=div('gh-house-menu',
-      ...(filled?[iconButton('empty','empty',`Retirar saco (${filled})`,false,()=>act({type:'emptyBin',index:picked}))]:[]),
+      ...(filled?[iconButton('empty','empty',tf('casa.retirar_saco',{n:filled}),false,()=>act({type:'emptyBin',index:picked}))]:[]),
       ...(it.turns?[iconButton('turn','turn',tx('casa.girar'),false,()=>act({type:'turn',index:picked}))]:[]),
       iconButton('move','move',tx('casa.mover'),false,()=>{moving=picked;picked=-1;redraw();}),
       iconButton('store','store',tx('casa.guardar'),false,()=>act({type:'store',index:picked},()=>{picked=-1;})));
@@ -195,14 +195,14 @@ export function roomWindow(host:HouseHost,id:string,back:()=>void,redraw:()=>voi
   }
   if(editing)actions.append(span('gh-house-note',`${house.furniture.filter(s=>itemOf(s.item,items)?.place!=='rug').length}/${level.inside}`));
   const owner=host.people().find(p=>p.id===house.owner);
-  const win=windowBox(owner?'Casa de '+owner.name:tx('casa.casa_sem_morador'),()=>{restore=undefined;drop();back();},note,board,...rows);
+  const win=windowBox(owner?tf('casa.casa_de',{nome:owner.name}):tx('casa.casa_sem_morador'),()=>{restore=undefined;drop();back();},note,board,...rows);
   win.onkeydown=e=>{const turns=itemOf(holding,items)?.turns;if((e.key==='r'||e.key==='R')&&turns){holdDir=(holdDir+4/turns)%4;redraw();}};
   win.classList.add('gh-config','gh-housewin','gh-room','gh-interiorwin');if(editing)win.classList.add('gh-editing');return win;
 }
 /** Decorating the yard: the map stays visible and the bar holds the things that go outside. */
 export function decorBar(host:HouseHost,id:string,done:()=>void,redraw:()=>void){
   const {house}=host.view(id),items=held(host,i=>i.place==='yard',redraw);
-  return [div('gh-decor-head',span('',`Enfeites ${house.decor.length}/${LEVELS[house.level-1].yard}`),
+  return [div('gh-decor-head',span('',tf('casa.enfeites_total',{n:house.decor.length,total:LEVELS[house.level-1].yard})),
     span('gh-house-note'+(note?' bad':''),note||(holding?tx('casa.clique_no_terreno_da_casa'):tx('casa.clique_num_enfeite_para_guardar'))),button('gh-pill yellow',tx('casa.pronto'),done)),items];
 }
 export function decorClick(host:HouseHost,id:string,x:number,y:number){

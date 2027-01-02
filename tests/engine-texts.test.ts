@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
-import {engineTexts,engineText,setEngineTexts,t} from '../packages/core/strings.ts';
+import {engineTexts,engineText,setEngineTexts,t,fill,placeholdersOf} from '../packages/core/strings.ts';
 
 const root='packages/';
 /** Os módulos que mostram texto ao jogador (o painel de desenvolvimento e o editor ficam de fora). */
@@ -36,7 +36,7 @@ function literals(s:string){
   return out;
 }
 const acc=/[\u00c1\u00c9\u00cd\u00d3\u00da\u00c2\u00ca\u00d4\u00c3\u00d5\u00c7\u00e1\u00e9\u00ed\u00f3\u00fa\u00e2\u00ea\u00f4\u00e3\u00f5\u00e7]/;
-const looksLikeText=(t:string)=>t.length>=2&&t.length<=70&&!/[\n\r]/.test(t)&&/[a-zA-Z\u00c0-\u00ff]/.test(t)&&
+const looksLikeText=(t:string)=>t.length>=2&&t.length<=260&&!/[\n\r]/.test(t)&&/[a-zA-Z\u00c0-\u00ff]/.test(t)&&
   !/^(gh-|pad-|title-|data-|bh-|\.|#|\[|\/|http)/.test(t)&&!/^[a-z0-9_-]+$/.test(t)&&
   (acc.test(t)||/^[A-Z\u00c0-\u00dd][a-z\u00e0-\u00ff]+(?: [a-z\u00e0-\u00ffA-Z\u00c0-\u00dd!?,.()]+)*[.!?:\u2026]?$/.test(t));
 /** O que é texto de tela, e não dado, exceção interna ou nome de fonte. */
@@ -87,6 +87,54 @@ test('D7: nenhuma frase visível em português ficou solta no código dos módul
     }
   }
   assert.deepEqual(left,[],'literais de tela restantes nos módulos do jogo');
+});
+
+test('D7: as frases com marcador recebem exatamente os marcadores que pedem',()=>{
+  // Cada tf('chave',{...}) no código tem de passar os marcadores que a frase do catálogo pede:
+  // marcador faltando apareceria cru na tela ("Vender por {preco}").
+  const srcFiles=[...playerFiles,'runtime-phaser/dev-panel.ts'];
+  let checked=0;
+  for(const f of srcFiles){
+    const src=read(f);
+    for(const m of src.matchAll(/\btf\('([a-z0-9_.]+)',\{/g)){
+      const key=m[1];
+      assert.ok(key in engineTexts,'tf() com chave sem frase: '+key);
+      // acha o '{' do objeto de parâmetros e o '}' que o fecha
+      let i=m.index!+m[0].length-1,depth=0,j=i,inner='';
+      for(;j<src.length;j++){
+        const c=src[j];
+        if(c==='{')depth++;
+        else if(c==='}'){depth--;if(depth===0)break;}
+        if(j>i)inner+=c;
+      }
+      // nomes de propriedade no nível de cima
+      const provided:string[]=[];let d=0,part='';
+      const parts:string[]=[];
+      for(const c of inner){
+        if(c==='('||c==='['||c==='{')d++;
+        if(c===')'||c===']'||c==='}')d--;
+        if(c===','&&d===0){parts.push(part);part='';continue;}
+        part+=c;
+      }
+      parts.push(part);
+      for(const p of parts){
+        const name=/^\s*([A-Za-z_$][\w$]*)\s*(?::|$)/.exec(p); // `n:x` ou o atalho `{n}`
+        if(name)provided.push(name[1]);
+      }
+      const needed=placeholdersOf(engineTexts[key as keyof typeof engineTexts]);
+      for(const n of needed)assert.ok(provided.includes(n),`tf('${key}') não passa {${n}} (passou: ${provided.join(',')})`);
+      for(const n of provided)assert.ok(needed.includes(n),`tf('${key}') passa {${n}}, que a frase não usa`);
+      checked++;
+    }
+  }
+  assert.ok(checked>=30,'chamadas tf() conferidas: '+checked);
+  // e o preenchimento: número entra, marcador sem valor vira vazio (nunca aparece `{preco}` na tela).
+  assert.equal(fill('Vender por {preco}',{preco:30}),'Vender por 30');
+  assert.equal(fill('Dia {n}{fonte}',{n:3,fonte:''}),'Dia 3');
+  assert.equal(fill('Dia {n}{fonte}',{n:3}),'Dia 3');
+  assert.equal(fill('Ano {ano}',{}),'Ano ');
+  assert.equal(fill('Zero {n}',{n:0}),'Zero 0','zero é valor, não vazio');
+  assert.deepEqual(placeholdersOf('{a} e {b} e {a}'),['a','b']);
 });
 
 test('D7: as frases do motor seguem o idioma do projeto, com queda para o português',()=>{

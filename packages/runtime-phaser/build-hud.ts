@@ -5,7 +5,7 @@ import {BUILD_RATES,BUILD_SKILL} from '../core/construction.ts';
 import type {Building} from '../core/construction.ts';
 import {iconNode,iconVersion} from './icon-resolver.ts';
 import './build-hud.css';
-import {t as tx} from '../core/strings.ts';
+import {t as tx,tf} from '../core/strings.ts';
 
 type Cell={x:number;y:number};
 export type BuildSite=Cell&{id:string;w:number;h:number;building:Building;done:boolean;paid:boolean;progress:number;team:string[];hoursLeft:number;missing:Record<string,number>};
@@ -104,7 +104,7 @@ export function createBuildUi(d:Deps){
     const s=site(assigning);if(!s)return;
     if(picked.includes(id))picked=picked.filter(x=>x!==id);
     else if(picked.length<s.building.builders)picked.push(id);
-    else notice=`No máximo ${s.building.builders} por obra.`;
+    else notice=tf('construir.no_maximo',{n:s.building.builders});
     drawn='';render();
   };
   const pill=(label:string,key:string,glyph:'check'|'close',fn:()=>void)=>button('bh-ok',label,fn,span('gh-key light pad-only',key),icon(glyph,24,'#fff'));

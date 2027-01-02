@@ -12,7 +12,7 @@ import {icon} from '../runtime-phaser/ui-kit.ts';
 import {cleanIslandName,dayHour,ISLAND_NAME_MAX,playTime,savedDate,slotLabel,SLOT_KINDS,
   type IslandView, type SaveSlots, type SlotKind, type SlotMeta} from './save-slots.ts';
 import './save-screen.css';
-import {t as tx} from '../core/strings.ts';
+import {t as tx,tf} from '../core/strings.ts';
 
 export type CurrentIsland={island:number;name:string;day:number;hour:number;
   residents:number;playMs:number;thumb?:string};
@@ -123,9 +123,9 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
     if(busy||view.empty)return;
     const newest=view.newest!;
     const filled=SLOT_KINDS.filter((_,at)=>view.slots[at]);
-    const ok=await confirmDialog(root,{title:`Apagar a ilha ${view.name}?`,
+    const ok=await confirmDialog(root,{title:tf('salvar.apagar_a_ilha',{nome:view.name}),
       text:`${dayHour(newest.day,newest.hour)} · ${residents(newest.residents)}. `
-        +`Serão apagados todos os saves desta ilha (${filled.map(slotLabel).join(', ')}). `
+        +tf('salvar.serao_apagados',{lista:filled.map(slotLabel).join(', ')})
         +tx('salvar.isso_nao_tem_volta'),
       confirm:tx('salvar.apagar_ilha'),danger:true});
     if(!ok||busy)return;
@@ -145,7 +145,7 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
   };
   const askDeleteSlot=async(view:IslandView,kind:SlotKind,meta:SlotMeta)=>{
     if(busy)return;
-    const ok=await confirmDialog(root,{title:`Apagar ${slotLabel(kind)}?`,
+    const ok=await confirmDialog(root,{title:tf('salvar.apagar_qual',{qual:slotLabel(kind)}),
       text:`${meta.name} · ${dayHour(meta.day,meta.hour)} · ${residents(meta.residents)}. `
         +tx('salvar.so_este_save_sera_apagado_os_outros_permanecem_isso_nao_tem_volta'),
       confirm:tx('salvar.apagar'),danger:true});
@@ -180,7 +180,7 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
        square is disabled in Novo jogo, and its delete must stay live. */
     return h('div',{className:'save-island-wrap'},card,
       canDelete()&&!view.empty
-        ?deleteButton(`Apagar ilha ${view.name}`,()=>{void askDeleteIsland(view);})
+        ?deleteButton(tf('salvar.apagar_ilha_nome',{nome:view.name}),()=>{void askDeleteIsland(view);})
         :null);
   };
 
@@ -198,7 +198,7 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
       if(!saving){
         if(host.inGame&&host.hasUnsavedChanges?.()){
           const ok=await confirmDialog(root,{title:tx('salvar.carregar_esta_partida'),
-            text:'Você voltará ao estado selecionado. Mudanças ainda não salvas serão descartadas.',
+            text:tx('salvar.volta_ao_estado'),
             confirm:tx('salvar.carregar')});
           if(!ok)return;
         }
@@ -206,7 +206,7 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
       }
       if(meta){
         const ok=await confirmDialog(root,{title:tx('salvar.sobrescrever_este_save'),
-          text:'Apenas este ponto manual será substituído. O automático e o outro save permanecem.',
+          text:tx('salvar.apenas_ponto_manual'),
           confirm:tx('salvar.sobrescrever')});
         if(!ok)return;
       }
@@ -223,7 +223,7 @@ export function mountSaveScreen(parent:HTMLElement,host:SaveScreenHost){
           :tx('salvar.espaco_livre'))),
       h('div',{className:'save-slot-actions'},action,
         canDelete()&&meta
-          ?deleteButton(`Apagar ${slotLabel(kind)} de ${meta.name}`,
+          ?deleteButton(tf('salvar.apagar_de',{qual:slotLabel(kind),nome:meta.name}),
             ()=>{void askDeleteSlot(view,kind,meta);})
           :null));
   };

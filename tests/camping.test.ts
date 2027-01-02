@@ -143,8 +143,12 @@ test('interiors are pure black with a transient name and no permanent text under
   assert.match(css,/\.gh \.gh-window\.gh-window\.gh-interiorwin\{background:transparent;border:0;border-radius:0;box-shadow:none;backdrop-filter:none/);
   assert.match(css,/@keyframes gh-interior-name\{0%\{opacity:0\}12%\{opacity:1\}75%\{opacity:1\}100%\{opacity:0\}\}/);
   assert.match(css,/\.gh:not\(\.gh-motion\) \.gh-interiorwin \.gh-title\{animation:none\}/,'reduced motion: no fade');
-  assert.match(hud,/\$\{s\.name\} de \$\{s\.owner\}/,'"Tenda de X" at the top');
+  // D7: a frase com o nome ("Tenda de Ana") é modelo no catálogo do motor, preenchido com marcador.
+  const strings=readFileSync(new URL('../packages/core/strings.ts',import.meta.url),'utf8');
+  assert.match(hud,/tf\('hud\.abrigo_de',\{nome:s\.name,dono:s\.owner\}\)/,'"Tenda de X" at the top');
+  assert.match(strings,/'hud\.abrigo_de':'\{nome\} de \{dono\}'/);
   assert.doesNotMatch(hud,/Abrigo de /,'no permanent text under the tent');
-  assert.match(room,/'Casa de '\+owner\.name/,'"Casa de X" at the top');
+  assert.match(room,/tf\('casa\.casa_de',\{nome:owner\.name\}\)/,'"Casa de X" at the top');
+  assert.match(strings,/'casa\.casa_de':'Casa de \{nome\}'/);
   assert.match(room,/gh-interiorwin/);
 });

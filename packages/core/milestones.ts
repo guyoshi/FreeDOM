@@ -1,7 +1,7 @@
 /** Story milestones: each one asks for a few things done and, once reached, unlocks buildings, shop offers and
  *  things on the map. Pure data and rules (`settings.milestones`); the game feeds in what happened. */
 import * as z from 'zod';
-import {t as tx} from './strings.ts';
+import {t as tx,tf} from './strings.ts';
 const id=z.string().min(1).max(80),text=z.string().min(1).max(160),int=z.number().int().min(0).max(1_000_000);
 export const goalSchema=z.strictObject({label:text,
   /** What is counted. `built`: finished buildings (`of` one building, absent all). `residents`: people
@@ -131,7 +131,7 @@ export function unlockAvailable(rules:Milestones|undefined,state:MilestoneState,
 export function originLabel(origin:UnlockOrigin|undefined):string{
   if(origin?.label)return origin.label;
   switch(origin?.source){
-    case 'milestone':return origin.milestone?`Marco ${origin.milestone}`:tx('jornada.marco');
+    case 'milestone':return origin.milestone?tf('jornada.marco_n',{n:origin.milestone}):tx('jornada.marco');
     case 'achievement':return tx('jornada.conquista');
     case 'discovery':return tx('jornada.descoberta');
     case 'shop':return tx('jornada.loja');

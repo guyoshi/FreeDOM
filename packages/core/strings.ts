@@ -444,6 +444,80 @@ export const engineTexts={
   'dica.grama_livre_e_uma_semente_convidam_a_plantar':'Grama livre e uma semente convidam a plantar.',
   'dica.fome_e_cansaco_se_resolvem_com_comida_e_descanso':'Fome e cansaço se resolvem com comida e descanso.',
   'dica.uma_casa_e_uma_conquista_para_mais_tarde':'Uma casa é uma conquista para mais tarde.',
+  // frases com marcador: o número ou o nome entra na hora de mostrar (D7)
+  'casa.cor_preco':', {n} moedas',
+  'hud.vender_por':'Vender por {preco}',
+  'hud.livro_de_receitas':'Livro de receitas ({conhecidas}/{total})',
+  'hud.descoberto_no_dia':'Descoberto no dia {dia} · {fonte}',
+  'hud.presentear_com_isso':'Presentear {nome} com isso?',
+  'hud.dar_quanto_a':'Dar quanto a {nome}?',
+  'hud.dar':'Dar {n}',
+  'hud.mochila_de':'Mochila de {nome}',
+  'hud.acorda_dorme':'Acorda {acorda}, dorme {dorme}',
+  'hud.nivel':'{nome}, nível {nivel}',
+  'hud.relacao':'{nome}: {rotulo}, {n} de 5 corações',
+  'hud.escolha_o_que_conta':'Escolha {n}',
+  'hud.dia_da_ilha':'Dia {n} da ilha',
+  'hud.dia_fonte':'Dia {n}{fonte}',
+  'hud.voce_tem_no_inventario':'Você tem {n} no Inventário',
+  'hud.loja_compra_hoje':'Hoje a Loja ainda compra {n}.',
+  'hud.caixa_da_loja':'Caixa da Loja hoje: {n}.',
+  'hud.na_mao':'{item} × {n} na mão — clique para guardar',
+  'hud.dia':'Dia {n}',
+  'casa.mudar_para_ca':'Mudar {nome} para cá?',
+  'casa.dar_a_casa':'Dar a casa para {nome}?',
+  'casa.cor':'Cor {nome}',
+  'casa.cor_com_cadeado':'Cor com cadeado: {n} moedas, uma vez só.',
+  'casa.coracoes_de_confianca':'{n} corações de confiança',
+  'casa.quadrado':'Quadrado {x}, {y}',
+  'casa.retirar_saco':'Retirar saco ({n})',
+  'casa.enfeites_total':'Enfeites {n}/{total}',
+  'treino.nv_falta':'Nv {nivel} · falta praticar {falta}',
+  'treino.nv_item':'{item} · Nv {nivel}',
+  'treino.nv':'Nv {nivel}',
+  'salvar.apagar_a_ilha':'Apagar a ilha {nome}?',
+  'salvar.serao_apagados':'Serão apagados todos os saves desta ilha ({lista}). ',
+  'salvar.apagar_ilha_nome':'Apagar ilha {nome}',
+  'salvar.apagar_de':'Apagar {qual} de {nome}',
+  'salvar.apagar_qual':'Apagar {qual}?',
+  'construir.no_maximo':'No máximo {n} por obra.',
+  'jornada.marco_n':'Marco {n}',
+  // frases montadas com nome/número (concatenação convertida em marcador, D7)
+  'hud.na_prateleira':'na prateleira × {n}',
+  'hud.dinheiro_dele':'Dinheiro dele: {n}',
+  'hud.colecao_numero':'Nº {n} · {tipo}',
+  'hud.presentear_com_item':'Presentear {nome} com {item}',
+  'hud.usado_em':'Usado em: {lista}',
+  'hud.continuar_tarefas_de':'Continuar as tarefas de {nome}',
+  'hud.liberar':'Liberar {nome}',
+  'hud.entregar_para':'Entregar para {nome}',
+  'hud.abrigo_de':'{nome} de {dono}',
+  'hud.interior_de':'Interior: {nome}',
+  'hud.mandar':'Mandar {nome}',
+  'hud.sobre_nome':'Sobre {nome}',
+  'hud.tirar_item':'Tirar {nome}',
+  'hud.clique_em_para_entregar':'Clique em {nome} para entregar {item}.',
+  'hud.precisa_de_abrir_inventario':'{nome} precisa de {item}. Abra o Inventário.',
+  'hud.nova_ordem_para':'Nova ordem para {nome}',
+  'hud.precisa_de_lista':'Precisa de: {lista}',
+  'casa.casa_de':'Casa de {nome}',
+  'casa.morador':'Morador: {nome}',
+  'casa.melhorar_custo':'Melhorar · {custo}',
+  'casa.demolir_aviso':'Móveis e enfeites voltam para o inventário. Metade dos materiais da obra volta.',
+  'treino.pontos':'Pontos: {n}',
+  'salvar.volta_ao_estado':'Você voltará ao estado selecionado. Mudanças ainda não salvas serão descartadas.',
+  'salvar.apenas_ponto_manual':'Apenas este ponto manual será substituído. O automático e o outro save permanecem.',
+  'descoberta.toque_e_arraste':'Toque no + de Nova ordem e arraste no chão para coletar uma área inteira.',
+  'descoberta.toque_para_recolher':'Toque no + de Nova ordem para recolher {nome}{progresso}.',
+  'descoberta.clique_no_recurso':'Clique no recurso destacado para recolher {nome}{progresso}.',
+  'descoberta.clique_na_obra':'Clique na obra da {nome} e escolha quem vai construir.',
+  'descoberta.abra_construir':'Abra Construir e escolha {nome}.',
+  'descoberta.clique_em_estacao':'Clique em {nome} para experimentar uma receita.',
+  'descoberta.encontre_e_clique_em_um_recurso':'Encontre e clique em um recurso que dê {nome}{progresso}.',
+  // nomes pr?prios com marcador (D7)
+'hud.presentear_nome':'Presentear {nome}',
+'hud.ver_no_mapa_nome':'Ver {nome} no mapa',
+'hud.cancelar_tarefa_nome':'Cancelar: {nome}',
 } as const;
 export type EngineTextKey=keyof typeof engineTexts;
 
@@ -463,3 +537,13 @@ export const setEngineTexts=(loc:Localization|undefined,language:string)=>{live=
 export const engineLanguage=()=>live.language;
 /** A frase do motor no idioma em uso no jogo. */
 export const t=(key:EngineTextKey)=>engineText(key,live.loc,live.language);
+
+/** Troca cada marcador `{nome}` pelo valor: o número ou o nome não fica soldado na frase, então a
+ *  frase inteira continua traduzível. Marcador sem valor vira vazio — nada de `{preco}` na tela. */
+export function fill(text:string,params:Record<string,string|number|undefined>):string{
+  return text.replace(/\{(\w+)\}/g,(_,name)=>String(params[name]??''));
+}
+/** A frase do motor com marcador, já preenchida: `tf('hud.vender_por',{preco:10})` → "Vender por 10". */
+export const tf=(key:EngineTextKey,params:Record<string,string|number|undefined>)=>fill(t(key),params);
+/** Os marcadores que uma frase pede (para conferir tradução e teste). */
+export const placeholdersOf=(text:string)=>[...new Set([...text.matchAll(/\{(\w+)\}/g)].map(m=>m[1]))];

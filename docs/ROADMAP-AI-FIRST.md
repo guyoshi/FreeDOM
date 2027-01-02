@@ -135,7 +135,7 @@ Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o m
 | D4 | Interface que se ajusta à tela (responsiva) | **feito** (01/01) | A tela cresce junto com a janela (`--ui-zoom` = largura/1920, mínimo 0,6, publicada pelo renderizador e aplicada em `.ui-screen`); a conferência "cabe na tela?" (`core/ui-fit.ts`) mede cada tela em 1280×720, 1920×1080 e 2560×1440 pela mesma conta no Studio (aba Telas), em `npm run ui-fit` e em `tests/ui-fit.test.ts` (4/4), acusando sobra, corte e sobreposição; `docs/UI-FIT.md` |
 | D5 | Economia como tela visual | **feito** (01/01) | Aba Economia no Studio (moedas, ofertas da loja, preços, custos de obra/peça/terreno e desbloqueios com o marco da Jornada em palavras, filtro e "o que não fecha") sobre `core/economy-screen.ts` (`economyScreen`, `editEconomy` — tudo ou nada, `validateProject` no fim); `npm run economy -- show|check|offer|take-offer|price|cost|unlock [--apply] [--json]` com a mesma conta; `docs/ECONOMY-SCREEN.md`; `tests/economy-screen.test.ts` (4/4) |
 | D6 | Missões como tela visual | **feito** (01/01) | Missão como dado em `project.quests` (`core/quests.ts`): passos com objetivos no mesmo idioma dos marcos (rótulo, medida, quantos, `of`, `items`) e recompensa (itens, moedas, desbloqueios); aba Missões no Studio (`studio/quests-view.ts`) e `npm run quests -- list|show|check|new|step|goal|drop|reward|giver|from [--apply] [--json]` sobre `core/quest-screen.ts` (`questScreen`, `editQuests` — tudo ou nada, `validateProject` no fim), com o "não fecha" auditando objetivos pelo `auditProgression` dos marcos; `docs/QUESTS.md`; `tests/quests.test.ts` (4/4). "Missões" saiu de "Em breve" |
-| D7 | Localização | **feito** (01/01, 3 rodadas: tabela → falas → telas do motor inteiras) | Tabela de textos do projeto (`project.localization`, `fallback` + `translations`), catálogo de chaves (`core/localization.ts`: falas, escolhas, itens, missões, marcos, telas, nomes e as frases do motor como `motor:<chave>`), leitura e edições (`core/localization-screen.ts`), painel **Idiomas** em Sistemas, `npm run lang -- keys|missing|set|remove|check`, telas do projeto traduzidas (`renderScreen(..., translate)`), **falas + nome de quem fala + rótulos das escolhas** no caminho do evento (`studio/preview.ts` + `textTranslator`) e **os textos do próprio motor fora do código** (`core/strings.ts`: ~460 frases; HUD, janela da casa, mapa, teclas, treino, garrafa, avisos, caixa de fala, tela de título, tela de salvar, dicas de descoberta e marcos pedindo `t()/tx()`); `docs/LOCALIZATION.md`; `tests/localization.test.ts`, `tests/engine-texts.test.ts` (contrato de completude). Fica fora da tabela, de propósito: painel de desenvolvimento, mensagens do editor/Studio, frases com número soldado no texto e exceções internas — capacidade `localization` **integrada** |
+| D7 | Localização | **feito** (01/01, 3 rodadas: tabela → falas → telas do motor inteiras) | Tabela de textos do projeto (`project.localization`, `fallback` + `translations`), catálogo de chaves (`core/localization.ts`: falas, escolhas, itens, missões, marcos, telas, nomes e as frases do motor como `motor:<chave>`), leitura e edições (`core/localization-screen.ts`), painel **Idiomas** em Sistemas, `npm run lang -- keys|missing|set|remove|check`, telas do projeto traduzidas (`renderScreen(..., translate)`), **falas + nome de quem fala + rótulos das escolhas** no caminho do evento (`studio/preview.ts` + `textTranslator`) e **os textos do próprio motor fora do código** (`core/strings.ts`: ~460 frases; HUD, janela da casa, mapa, teclas, treino, garrafa, avisos, caixa de fala, tela de título, tela de salvar, dicas de descoberta e marcos pedindo `t()/tx()`); `docs/LOCALIZATION.md`; `tests/localization.test.ts`, `tests/engine-texts.test.ts` (contrato de completude). As frases com nome ou número são **modelo com marcador** (`{preco}`, `{nome}`) preenchidas por `tf()`; fica fora da tabela, de propósito: painel de desenvolvimento, mensagens do editor/Studio e exceções internas — capacidade `localization` **integrada** |
 
 ### Lote E — Qualidade e autonomia
 
@@ -1210,6 +1210,35 @@ internas em inglês.
 
 **Limites que continuam (outra sessão):** o `tsc` acusa erro em `studio/sim-view.ts` (`heldLight`) e
 em `tests/tmp-lampiao.test.ts` — trabalho dela em andamento, intocado por mim.
+
+### 01/01/2027 (29) — as frases com número ou nome viram modelo com marcador
+
+O criador aprovou o passo que faltava e pediu para **não** mexer no painel de desenvolvimento (ele
+reestrutura depois). Feito só o resto:
+
+**O motor ganhou marcador.** Em `core/strings.ts`: `fill(texto,{...})` troca `{nome}` pelo valor,
+`tf('chave',{...})` é a frase do motor já preenchida, `placeholdersOf(texto)` diz quais marcadores a
+frase pede. Marcador sem valor vira vazio (nunca aparece `{preco}` na tela) e zero é valor, não vazio.
+
+**O que saiu do texto soldado** (38 frases): todas as frases que juntavam número ou nome no próprio
+texto, em duas formas — **modelo com `${}`** (`Vender por ${n*price}`, `Mochila de ${p.name}`,
+`Dia ${view.day} da ilha`, `Escolha ${pick.choose}`, `Enfeites 3/8`, `Quadrado 2,3`, `Nv 4 · falta
+praticar 2`, `Apagar a ilha X?`…) e **concatenação** (`'Presentear '+nome`, `'Cancelar: '+nome`,
+`'Ver X no mapa'`, `'Precisa de: …'`, `'na prateleira × 3'`, `'Casa de X'`, `'Tenda de X'`,
+`'Sair…`). Também as 4 frases longas (mais de 70 caracteres) que a primeira passada não viu — e o
+teste passou a olhar até 260 caracteres, fechando o furo do próprio teste.
+
+**Prova nova:** o teste agora confere, chamada por chamada, que `tf('chave',{...})` passa
+**exatamente** os marcadores que a frase do modelo pede (marcador faltando apareceria cru na tela; a
+mais apareceria sobrando). Três chaves colidiram com frases já existentes (`hud.presentear`,
+`hud.ver_no_mapa`, `hud.cancelar_tarefa`) e viraram `_nome` — o teste pegou as três.
+
+**Testes:** suíte **1028/1028**, `tsc` limpo. Contratos atualizados onde a frase mudou de forma
+(`abilities`, `camping`, `save-slots`).
+
+**Fora, de propósito, e agora dito no `docs/LOCALIZATION.md`:** o painel de desenvolvimento (que o
+criador vai reestruturar), as mensagens do editor/Studio, as exceções internas em inglês e os recados
+longos de auditoria dos marcos (falam com o criador, não com quem joga).
 
 ### 02/01/2027 (26) — Fase 0: os documentos deixam de mandar abrir página que não existe
 
