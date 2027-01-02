@@ -198,6 +198,61 @@ test('context --fields: projeta com o formato do query, nomeia o desconhecido e 
   assert.ok(texto.includes('--fields path,responsibility'),'a ajuda documenta a projeção do context');
 });
 
+test('code read --lines e code outline --fields: pedaço do símbolo, mapa por campos e recusa nomeada',async()=>{
+  /* A classe Game de game.ts tem milhares de linhas: é o caso em que ler o símbolo inteiro
+     bate no teto de caracteres e o meio dele fica fora de alcance. As linhas do teste saem
+     do próprio símbolo, para o teste não quebrar quando o arquivo for editado. */
+  const cheio=await run(['code','read','Game','--json','--compact']);
+  assert.equal(cheio.exit,0);
+  const inteiro=(JSON.parse(cheio.text) as {results:{line:number;endLine:number;truncated:boolean;_slice?:unknown}[]}).results[0];
+  assert.equal(inteiro.truncated,true,'sem --lines o símbolo grande é cortado no teto de caracteres');
+  assert.equal(inteiro._slice,undefined,'sem --lines nada de _slice');
+  assert.ok(inteiro.endLine-inteiro.line>1000,'a classe Game segue grande para o teste valer');
+  const meio=inteiro.line+Math.floor((inteiro.endLine-inteiro.line)/2);
+  const pedaco=await run(['code','read','Game','--lines',`${meio}-${meio+39}`,'--json','--compact']);
+  assert.equal(pedaco.exit,0);
+  const fatia=(JSON.parse(pedaco.text) as {results:{code:string;truncated:boolean;_slice:{from:number;to:number;clamped:boolean}}[]}).results[0];
+  assert.equal(fatia._slice.from,meio);assert.equal(fatia._slice.to,meio+39);assert.equal(fatia._slice.clamped,false);
+  assert.equal(fatia.code.split('\n').length,40,'quarenta linhas pedidas, quarenta devolvidas');
+  assert.equal(fatia.truncated,false,'o pedaço cabe no teto de caracteres');
+  assert.ok(Buffer.byteLength(pedaco.text)<Buffer.byteLength(cheio.text),'o pedaço ocupa bem menos que o símbolo inteiro');
+  /* faixa que não toca o símbolo é erro com as linhas dele; faixa mal formada ou invertida
+     é erro de uso; opção na sub-ação errada é recusada pelo nome. */
+  const fora=await run(['code','read','loadProject','--lines','1-3','--json']);
+  assert.equal(fora.exit,EXIT.NOT_FOUND);
+  assert.match((JSON.parse(fora.text) as {error:{message:string}}).error.message,/ficam fora do símbolo loadProject/);
+  for(const ruim of ['0-5','20-10','abc','5']){
+    const r=await run(['code','read','Game','--lines',ruim,'--json']);
+    assert.equal(r.exit,EXIT.USAGE,`--lines ${ruim} é erro de uso`);
+  }
+  assert.equal((await run(['code','read','Game','--lines','--json'])).exit,EXIT.USAGE,'--lines sem valor');
+  const linhaErrada=await run(['code','find','Game','--lines','1-2','--json']);
+  assert.equal(linhaErrada.exit,EXIT.USAGE);
+  assert.match((JSON.parse(linhaErrada.text) as {error:{message:string}}).error.message,/--lines só vale no code read/);
+  const campoErrado=await run(['code','find','Game','--fields','name','--json']);
+  assert.equal(campoErrado.exit,EXIT.USAGE);
+  assert.match((JSON.parse(campoErrado.text) as {error:{message:string}}).error.message,/--fields só vale no code outline/);
+  /* mapa do arquivo por campos: só os campos pedidos, e o que não existe em nenhum símbolo
+     volta nomeado em unknownFields; nome proibido é recusado como no query --fields. */
+  const mapa=await run(['code','outline','packages/core/game.ts','--fields','name,line','--json','--compact']);
+  assert.equal(mapa.exit,0);
+  const magro=JSON.parse(mapa.text) as {symbols:Record<string,unknown>[];unknownFields?:string[]};
+  assert.ok(magro.symbols.length>100,'o mapa segue com os símbolos do arquivo');
+  for(const sym of magro.symbols)assert.deepEqual(Object.keys(sym),['name','line']);
+  assert.equal(magro.unknownFields,undefined);
+  const mapaCheio=await run(['code','outline','packages/core/game.ts','--json','--compact']);
+  assert.ok(Buffer.byteLength(mapa.text)<Buffer.byteLength(mapaCheio.text),'o mapa por campos ocupa menos que o mapa inteiro');
+  const desconhecido=await run(['code','outline','packages/core/game.ts','--fields','name,naoExiste','--json','--compact']);
+  assert.equal(desconhecido.exit,0);
+  assert.deepEqual((JSON.parse(desconhecido.text) as {unknownFields?:string[]}).unknownFields,['naoExiste']);
+  const proibido=await run(['code','outline','packages/core/game.ts','--fields','__proto__','--json']);
+  assert.equal(proibido.exit,EXIT.USAGE);
+  const texto=(await run(['--help'])).text;
+  assert.ok(texto.includes('code read <símbolo> --lines A-B'),'a ajuda documenta o --lines');
+  assert.ok(texto.includes('code outline <arquivo> [--fields name,line]'),'a ajuda documenta o --fields do outline');
+  assert.ok(texto.includes('--fields origin,price'),'a ajuda diz que a origem só volta quando pedida');
+});
+
 test('a ajuda em dia: medir no PC já não é pendente, comparar tokens com modelo real continua',async()=>{
   const j=await run(['help','--json']);
   const data=JSON.parse(j.text) as {phases:{pending:string[]}};

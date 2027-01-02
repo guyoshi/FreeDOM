@@ -3,7 +3,7 @@ import {mkdtempSync,mkdirSync,readdirSync,readFileSync,rmSync,writeFileSync} fro
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
-import {buildIndex,contextOf,editBatch,editProgression,editProgressionBatch,editProject,findSymbols,loadProject,parseBatchOps,parseProgressionBatchOps,queryProject,readSymbol,references,sanitize,undoEdit,undoLastEdit} from '../tools/agent/knowledge.ts';
+import {buildIndex,contextOf,editBatch,editProgression,editProgressionBatch,editProject,findSymbols,loadProject,outline,parseBatchOps,parseProgressionBatchOps,queryProject,readSymbol,references,sanitize,undoEdit,undoLastEdit} from '../tools/agent/knowledge.ts';
 import {run,EXIT} from '../tools/freedom.ts';
 import {parseQueryFields} from '../tools/agent/limits.ts';
 
@@ -55,6 +55,47 @@ test('context --fields projeta o pedido, nomeia campo desconhecido e sem a opç�
     assert.match((JSON.parse(recusa.text) as {error:{message:string}}).error.message,/campo proibido/);
   }finally{rmSync(root,{recursive:true,force:true});}
 });
+test('code read --lines lê só o pedaço do símbolo e code outline --fields escolhe os campos do mapa',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'freedom-linhas-'));
+  mkdirSync(join(root,'packages','core'),{recursive:true});
+  writeFileSync(join(root,'package.json'),JSON.stringify({version:'0.0.0'}));
+  const corpo=Array.from({length:40},(_,i)=>`  // linha ${i+1} do corpo`).join('\n');
+  writeFileSync(join(root,'packages','core','big.ts'),
+    `/** Peça grande para o teste. */\nexport class Big{\n${corpo}\n}\nexport const pequeno=()=>1;\n`);
+  try{
+    const index=await buildIndex(root,{full:true});
+    const classe=findSymbols(index,'Big')[0];
+    assert.ok(classe.endLine-classe.line>30,'a peça tem corpo para ler um pedaço');
+    // sem --lines: símbolo inteiro, como antes, e nenhum _slice
+    const inteiro=readSymbol(root,index,'Big')[0] as unknown as {code:string;_slice?:unknown};
+    assert.equal(inteiro._slice,undefined,'sem --lines nada de _slice');
+    assert.ok(inteiro.code.includes('linha 1 do corpo'));
+    // com --lines: só as linhas pedidas, e _slice diz o que veio
+    const pedacos=readSymbol(root,index,'Big',12000,{lines:{from:classe.line+10,to:classe.line+14}});
+    const pedaco=pedacos[0] as unknown as {code:string;_slice:{asked:{from:number;to:number};from:number;to:number;clamped:boolean;symbol:{line:number;endLine:number}}};
+    assert.equal(pedaco._slice.asked.from,classe.line+10);assert.equal(pedaco._slice.from,classe.line+10);
+    assert.equal(pedaco._slice.to,classe.line+14);assert.equal(pedaco._slice.clamped,false);
+    assert.equal(pedaco.code.split('\n').length,5,'cinco linhas pedidas, cinco linhas devolvidas');
+    assert.ok(pedaco.code.includes('linha 10 do corpo'));
+    assert.equal(pedaco.code.includes('linha 1 do corpo'),false,'o que está fora da faixa não sai');
+    // faixa maior que o símbolo é presa a ele e diz que prendeu
+    const largo=readSymbol(root,index,'Big',12000,{lines:{from:1,to:9999}})[0] as unknown as {_slice:{from:number;to:number;clamped:boolean}};
+    assert.equal(largo._slice.from,classe.line);assert.equal(largo._slice.to,classe.endLine);assert.equal(largo._slice.clamped,true);
+    // faixa que não toca o símbolo é erro com as linhas dele, não lista vazia calada
+    assert.throws(()=>readSymbol(root,index,'pequeno',12000,{lines:{from:1,to:2}}),/ficam fora do símbolo pequeno/);
+    // o teto de caracteres continua valendo dentro do pedaço
+    const curto=readSymbol(root,index,'Big',40,{lines:{from:classe.line+10,to:classe.line+14}})[0] as unknown as {code:string;truncated:boolean};
+    assert.equal(curto.code.length,40);assert.equal(curto.truncated,true);
+    // outline: sem --fields o mapa é o de sempre; com --fields só os campos pedidos
+    const cheio=outline(index,'packages/core/big.ts') as unknown as {symbols:Record<string,unknown>[]};
+    assert.ok(cheio.symbols[0].signature!==undefined,'sem --fields o símbolo do mapa vem inteiro');
+    const magro=outline(index,'packages/core/big.ts',{fields:['name','line']}) as unknown as {symbols:Record<string,unknown>[];unknownFields?:string[]};
+    assert.deepEqual(Object.keys(magro.symbols[0]),['name','line']);
+    assert.equal(magro.unknownFields,undefined);
+    const desconhecido=outline(index,'packages/core/big.ts',{fields:['name','naoExiste']}) as unknown as {unknownFields?:string[]};
+    assert.deepEqual(desconhecido.unknownFields,['naoExiste'],'campo que não existe em nenhum símbolo volta nomeado');
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
 test('query omite base64 e listas grandes; edit dry-run/apply/undo valida e detecta concorrência',()=>{
   assert.match(String(sanitize('data:image/png;base64,'+'a'.repeat(100))),/omitido/);
   const root=mkdtempSync(join(tmpdir(),'freedom-edit-'));
@@ -91,6 +132,15 @@ test('query --fields projeta só o pedido, nomeia campo desconhecido, sugere id 
     const slim=queryProject(loaded,'item','tenda',{},30,{fields:['price','category']});
     assert.deepEqual(slim.results[0].data,{price:10,category:'other'});
     assert.equal(JSON.stringify(slim).includes('barraca'),false);
+    // a origem é campo da linha, não do dado: com --fields só volta se for pedida, e então
+    // não vira campo desconhecido; sem --fields a linha continua id, origin, data
+    assert.deepEqual(Object.keys(slim.results[0]),['id','data'],'sem pedir, a origem não volta');
+    assert.equal(slim.unknownFields,undefined);
+    const comOrigem=queryProject(loaded,'item','tenda',{},30,{fields:['origin','price']});
+    assert.deepEqual(Object.keys(comOrigem.results[0]),['id','origin','data']);
+    assert.equal(typeof comOrigem.results[0].origin,'string');
+    assert.equal(comOrigem.unknownFields,undefined,'origin é campo da linha, não desconhecido');
+    assert.deepEqual(Object.keys(full.results[0]),['id','origin','data'],'sem --fields a linha é a de sempre');
     // caminho com ponto e índice de lista
     assert.deepEqual(queryProject(loaded,'map',undefined,{},1,{fields:['width','tiles.0']}).results[0].data,{width:16,'tiles.0':'ts-base-0'});
     // campo que não existe em nenhuma linha volta nomeado
@@ -183,13 +233,13 @@ test('benchmark mede as tarefas de referência em dry-run, pula sem dado com mot
       totals:{measuredTasks:number;skippedTasks:number;outputBytes:number;printedBytes:number;referenceDumpBytes:number}};
     assert.equal(data.repeat,2);
     // tenda tem override do perfil: a edição da base mede na corda, a do perfil na tenda.
-    for(const name of ['context','codeFind','codeRead','validateProject','queryMap','queryItem','queryFields','editDryRun','editBatchDryRun','editProgressionDryRun','promptToPrototype','promptToPrototypeEn']){
+    for(const name of ['context','codeFind','codeRead','codeReadSlice','codeOutlineFields','validateProject','queryMap','queryItem','queryFields','editDryRun','editBatchDryRun','editProgressionDryRun','promptToPrototype','promptToPrototypeEn']){
       assert.equal(typeof data.tasks[name].ms,'number',name);
       assert.ok((data.tasks[name].outputBytes??0)>0,name);
       assert.ok((data.tasks[name].estimatedTokens??0)>0,name);
       assert.ok((data.tasks[name].printedBytes??0)>=(data.tasks[name].outputBytes??0),`${name}: o impresso nunca é menor que o compacto`);
     }
-    assert.equal(data.totals.measuredTasks,12);assert.equal(data.totals.skippedTasks,0);
+    assert.equal(data.totals.measuredTasks,14);assert.equal(data.totals.skippedTasks,0);
     assert.ok(data.totals.outputBytes>0&&data.totals.referenceDumpBytes>0);
     // Medição honesta: a resposta que a CLI escreve com --json recuado é maior que o JSON
     // compacto, e é o tamanho que uma IA lê de verdade quando não pede --compact.
@@ -345,7 +395,7 @@ test('edit progression: preço/custo/marco granulares, dry-run padrão, só o pe
     assert.equal(applied.dryRun,false);assert.equal(readProfile().offers.tenda.price,15);
     assert.equal(readFileSync(file,'utf8'),baseBefore,'apply do perfil não toca a base');
     assert.equal((queryProject(loadProject(file),'offer','tenda').results[0].data as {price:number}).price,15);
-    assert.match(queryProject(loadProject(file),'offer','tenda').results[0].origin,/progression\.json#offers\.tenda/);
+    assert.match(String(queryProject(loadProject(file),'offer','tenda').results[0].origin),/progression\.json#offers\.tenda/);
     // Undo acha o perfil (edição mais recente) e restaura o texto original.
     undoLastEdit(file);assert.equal(readProfile().offers.tenda.price,10);
     // Custo/horas da construção e dia do marco, sem abrir o JSON inteiro.
