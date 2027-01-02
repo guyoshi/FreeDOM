@@ -12,6 +12,7 @@ import type {Interaction} from '../core/rules.ts';
 import type {Character,Motion} from '../core/characters.ts';
 import type {Tileset} from '../core/tileset.ts';
 import {propFrame,propDrawBounds} from '../core/tileset-pack.ts';
+import {lampsOf} from '../core/lamps.ts';
 import {isWaterRef,waterline,tideNow,tidePeriodMs} from '../core/wet-sand.ts';
 import {fogCanopySplit} from '../core/fog.ts';
 import {branchTremor} from './branch-taps.ts';
@@ -880,12 +881,10 @@ export function drawScene(canvas:HTMLCanvasElement,project:Project,scene:Scene,o
   /* Where anything else that must stay bright is drawn. */
   return options.layers&&night?options.layers.top:canvas;
 }
-/** Every light on a map: the ones placed by hand and the ones things give (fire, lamp posts). */
-export function lampsOf(project:Project,s:Scene){
-  const packs=new Map((project.packs??[]).map(p=>[p.id,new Map(p.props.map(d=>[d.id,d]))]));
-  const lit=(s.packProps??[]).flatMap(p=>{const own=packs.get(p.pack)?.get(p.prop),d=own?.night?packs.get(p.pack)?.get(own.night):own,radius=d?.glow??(d?.effect==='fire'?5:0);return radius?[{key:p.pack+':'+p.prop+':'+p.id+'@'+p.x+','+p.y,x:p.x,y:p.y-(d!.effect==='fire'||d!.ground?0:1),color:d!.glowColor??'#dcae72',radius,tint:d!.glowColor,fire:d!.effect==='fire'}]:[];});
-  return [...s.light?.points??[],...lit];
-}
+/** Every light on a map: the ones placed by hand and the ones things give (fire, lamp posts).
+ * The rule lives in `core/lamps.ts`, which has no canvas, so tools and tests can count lights
+ * without pulling the renderer in (this file imports the art and the UI kit). */
+export {lampsOf};
 /** Ambient colour plus point lights, multiplied over the scene by both renderers. */
 export function lightMap(s:Scene,ambient:string,lamps:readonly {x:number;y:number;color:string;radius:number;strength?:number}[]=s.light?.points??[],area={x:0,y:0,w:s.width,h:s.height}){
   const t=s.tileSize,shade=document.createElement('canvas');
