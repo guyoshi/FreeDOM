@@ -1,0 +1,9 @@
+{
+  "_note": "Lote de cenários para npm run inspect -- --batch examples/sim/lote.json (Lote E, E3). O primeiro cenário é a base; os outros são comparados com ele.",
+  "scenarios": [
+    {"name": "3 dias, semente 1", "days": 3, "seed": 1},
+    {"name": "3 dias, semente 1 (repetido)", "days": 3, "seed": 1},
+    {"name": "5 dias, semente 1", "days": 5, "seed": 1},
+    {"name": "3 dias, semente 2", "days": 3, "seed": 2}
+  ]
+}

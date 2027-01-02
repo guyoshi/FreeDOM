@@ -99,3 +99,39 @@ O que o relatório traz:
 - Os modelos prontos (`farm`, `adventure`, `blank`, `rpg`) não têm economia nem marcos, então neles a
   parte de moedas/marcos só aparece quando o modelo os tem (os testes criam marcos à mão para
   cobrir o caminho).
+
+## Inspeção do mundo e cenários em lote (E3): `npm run inspect`
+
+**Ler o mundo** depois de N dias, em texto curto e nomeado:
+
+```
+npm run inspect -- --days 5 --seed 1 --day-ms 60000
+npm run inspect -- --days 3 --project C:\sites\FreeDOM\Projects\island-demo\island-demo.freedom.json
+```
+
+Sai, na ordem: **dia, hora, clima, estação**; **gente** (nome, id, o que está fazendo, fome, energia,
+humor, se está com fome/cansado/sem onde dormir, o que carrega na mochila e o que está fazendo);
+**economia** (carteira da vila com as moedas, armazém, mochila da vila — ou o aviso de que o projeto
+não tem economia); **obras** (progresso, horas que faltam, construtores que faltam e o que falta de
+material); **colheita**; **animais**; e os **marcos** (quantos foram, qual é o próximo e quanto de
+cada meta já foi feito). Com `--json` sai a mesma coisa em dados, para o agente consumir.
+
+**Comparar vários mundos** de uma vez:
+
+```
+npm run inspect -- --batch examples/sim/lote.json --day-ms 60000
+```
+
+O arquivo é uma lista de cenários: `{"scenarios":[{"name":"3 dias, semente 1","days":3,"seed":1}, …]}`.
+O **primeiro é a base**; cada um dos outros é comparado com ele, e o relatório diz quantas diferenças
+há e **onde** (`climate.day: 4 → 6`, `residents[1].x: 6 → 4`…). Cenário repetido sai como
+`igual à base` — é o mesmo mundo, e o lote diz de quem ele é cópia. As medições de ritmo
+(`progression.metrics`) ficam fora da comparação: são leitura do P127, não o mundo.
+
+| Arquivo | O que é |
+|---|---|
+| `packages/core/sim-inspect.ts` | `inspectView(state, project)` e `inspectText(view)`: a vista nomeada e o texto |
+| `packages/core/sim-batch.ts` | `runBatch(workspace, cenários)` e `diffStates(a, b)`: o lote e a comparação |
+| `tools/inspect.ts` | o comando (`npm run inspect`), sozinho ou com `--batch` |
+| `examples/sim/lote.json` | um lote de exemplo (base, repetido, mais dias, outra semente) |
+| `tests/sim-inspect.test.ts` | os testes do gate do E3 |

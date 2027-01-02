@@ -143,7 +143,7 @@ Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o m
 |---|---|---|---|
 | E1 | Simulação determinística do jogo no Node (sem navegador) | **feito** (01/01) | Dois processos com a mesma semente dão o mesmo hash; 30 dias de jogo simulados sem render — `core/sim-runner.ts`, `npm run sim`, `tests/sim-runner.test.ts` (5 testes), `docs/SIMULATION.md` |
 | E2 | Simulador de balanceamento | **feito** (01/01) | Relatório com tempo até desbloqueio, fluxo de moedas e gargalo, repetível por semente — `core/sim-balance.ts`, `npm run balance`, `tests/sim-balance.test.ts` (5 testes), `docs/SIMULATION.md` |
-| E3 | Inspeção de jogo e cenários em lote | a fazer | Inventário, tarefas e economia legíveis pelo agente; lote compara estados |
+| E3 | Inspeção de jogo e cenários em lote | **feito** (01/01) | Inventário, tarefas e economia legíveis pelo agente; lote compara estados — `core/sim-inspect.ts`, `core/sim-batch.ts`, `npm run inspect` (+ `--batch`), `tests/sim-inspect.test.ts` (5 testes), `examples/sim/lote.json`, `docs/SIMULATION.md` |
 | E4 | Desempenho por módulo | a fazer | Tamanho de build e custo por turno medidos antes/depois de ligar cada módulo |
 
 ### Lote F — Distribuição e interoperabilidade
@@ -1302,6 +1302,40 @@ aponta `moedas` como gargalo, em vez de inventar movimento. O projeto do jogo é
 em ~11 s (contra ~1,5 s dos modelos).
 
 **Suíte 1038/1038, `tsc` limpo.** Próximo: E3 (inspeção de jogo e cenários em lote).
+
+### 01/01/2027 (32) — Lote E, item E3: ler o mundo em palavras e comparar mundos
+
+**O que entrou.** `core/sim-inspect.ts`: `inspectView(state, project)` monta a vista nomeada do que a
+simulação devolveu — gente (nome, id, atividade, fome/energia/humor, avisos, mochila, o que faz),
+economia (carteira, armazém, mochila da vila, espaços), obras (progresso, horas e construtores que
+faltam, material que falta), colheita, animais e marcos (quantos, qual o próximo e quanto de cada
+meta) — e `inspectText(view)` escreve isso em texto curto. Os nomes vêm do projeto (`economy.items`,
+`economy.currencies`); item sem nome mostra o id, **sem inventar**. Projeto sem economia diz isso em
+vez de fingir zeros. `core/sim-batch.ts`: `diffStates(a, b)` compara dois estados e aponta o caminho
+de cada diferença (listas por posição, contagem total à parte do limite da lista) e
+`runBatch(workspace, cenários)` roda vários mundos contra o primeiro, marcando o repetido como
+`identicalTo`. As medições de ritmo (`progression.metrics`) ficam fora da comparação por padrão.
+`tools/inspect.ts` + `npm run inspect`, sozinho ou com `--batch` (exemplo em
+`examples/sim/lote.json`). `docs/SIMULATION.md` ganhou a seção; capacidade `game-inspect`.
+
+**Lido no próprio jogo (3 dias, semente 1):** "Conélio (noah) — Indo dormir · fome 0,61 · energia
+0,98 · humor 0,66"; "Carteira da vila: Moedas 0 · Conchas 0"; "Armazém (0 tipo(s)): —"; "Mochila da
+vila (24 espaço(s)): Machado 1"; "Obras (1): Tenda — pronta"; "Marcos: 1/10 alcançados · próximo:
+Um teto (Primeira casa pronta 0/1, Pratos cozinhados 0/3, Colheitas 0/5, Comidas guardadas 0/10)".
+É o inventário, as tarefas e a economia legíveis, com o nome que o jogador vê.
+
+**Gate cumprido:** (1) inventário, tarefas e economia saem legíveis (teste da vista e do texto, com
+nomes do projeto e id quando não há nome); (2) o lote compara estados — cenário repetido sai igual à
+base e reconhecido como o mesmo mundo, mais dias mostram 6 diferenças com caminho (`climate.day:
+4 → 6`), e o que é ritmo fica fora; (3) a linha de comando lê o mundo e o lote, e recusa modelo
+desconhecido e arquivo que não existe.
+
+**Dois consertos de leitura que apareceram olhando a saída:** a contagem de espaços que a vista usava
+era a da **mochila da vila**, não a do armazém — a linha foi separada ("Armazém (N tipo(s))" e
+"Mochila da vila (N espaços)"); e uma obra **pronta** não mostra mais "faltam N construtores", que
+só faz sentido enquanto falta construir.
+
+**Suíte 1043/1043, `tsc` limpo.** Próximo: E4 (desempenho por módulo).
 
 ### 02/01/2027 (26) — Fase 0: os documentos deixam de mandar abrir página que não existe
 
