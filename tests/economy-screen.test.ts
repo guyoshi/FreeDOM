@@ -83,6 +83,10 @@ test('editar oferta, preço, custo e desbloqueio: tudo ou nada, pelo mesmo valid
   assert.throws(()=>editEconomy(w.project,[{type:'item.price',item:'madeira',price:-5}]),/Too small|greater than/i,'preço negativo não passa no validador');
   assert.throws(()=>editEconomy(w.project,[{type:'cost.set',what:'obra',id:'nao-existe',items:[{item:'madeira',count:1}]}]),/Custo inexistente/);
   assert.throws(()=>editEconomy(w.project,[{type:'unlock.set',what:'melhoria',id:'nao-existe',from:1}]),/Melhoria inexistente/);
+  // A loja cheia (60 ofertas é o máximo) avisa em português, não com o erro cru do validador.
+  const cheia=structuredClone(w.project),offers=cheia.economy!.shop!.offers;
+  while(offers.length<60)offers.push({item:'madeira',name:'Madeira',price:1,count:1});
+  assert.throws(()=>editEconomy(cheia,[{type:'offer.put',item:'pedra',price:5,count:1}]),/já tem 60 ofertas \(o máximo\)/);
 });
 
 test('o que não fecha aparece na tela antes de dar problema no jogo',()=>{

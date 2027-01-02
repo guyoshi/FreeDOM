@@ -124,7 +124,11 @@ export function editEconomy(project:Project,commands:readonly unknown[]):Project
     }else if(c.type==='offer.put'){
       const item=eco.items.find(i=>i.id===c.item);if(!item)throw Error('Item inexistente: '+c.item);
       const offers=shop().offers,have=offers.find(o=>o.item===c.item);
-      if(have){have.price=c.price;have.count=c.count;}else offers.push({item:c.item,name:item.name,price:c.price,count:c.count});
+      if(have){have.price=c.price;have.count=c.count;}
+      else{
+        if(offers.length>=60)throw Error('A loja já tem 60 ofertas (o máximo) — tire uma antes de pôr outra.');
+        offers.push({item:c.item,name:item.name,price:c.price,count:c.count});
+      }
     }else if(c.type==='offer.remove'){
       const s=shop();s.offers=s.offers.filter(o=>o.item!==c.item);
     }else if(c.type==='offer.price'||c.type==='offer.count'){

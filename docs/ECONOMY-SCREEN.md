@@ -78,6 +78,8 @@ Exemplo na ilha: `npm run economy -- check Projects/island-demo/island-demo.free
 - O desbloqueio que vem de conquista, descoberta ou evento (`settings.milestones.origins`) **não**
   entra nesta lista: aqui só o marco simples (`from`).
 - A lista de preços mostra 60 linhas por vez; o resto sai pelo filtro.
+- A loja aceita **até 60 ofertas** (limite do próprio motor): ao tentar pôr a 61ª, a tela e o comando
+  avisam em português ("tire uma antes de pôr outra") em vez de mostrar o erro cru do validador.
 - Editar aqui não muda o **mercado rotativo** (preço do dia, estoque, caixa): aquele é do
   `docs/MARKET.md`, com tela e testes próprios.
 
