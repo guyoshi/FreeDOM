@@ -68,6 +68,8 @@ UI como dados em `project.ui` (opcional; sem ele vale o padrão: HUD, Pausa e In
 
 IA/CLI: `npm run ui -- projeto.json comandos.json [--write]` (`editUi` em core/ui.ts; mesma validação do editor; sem `--write` só valida). Efeito visual novo entra como componente ou animação registrada, nunca como script numa tela.
 
+**Cabe na tela (D4):** debaixo da lista de telas aparece a conferência da tela aberta — "Cabe em 1280×720 · 1920×1080 · 2560×1440" ou "Não cabe: …" com o grupo e o tamanho que ele pede. A mesma conta em linha de comando: `npm run ui-fit -- <arquivo> [--bars N] [--json]` (sai 1 quando algo não cabe). No jogo a tela cresce junto com a janela (`--ui-zoom` = largura/1920, mínimo 0,6) e o texto quebra em 340px. Detalhes e limites em `docs/UI-FIT.md`.
+
 ## Modelos de personagem (CRIADO, TESTAR)
 
 Aba **Personagens e objetos → Modelos de personagem**. O modelo guarda aparência, tamanho, ponto dos pés e velocidade; cada personagem do mapa aponta para um modelo e pode ter velocidade própria. Sem modelo, continua um círculo.

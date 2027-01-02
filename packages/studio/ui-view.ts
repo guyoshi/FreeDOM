@@ -2,6 +2,7 @@
  * the widget editor stays available as an advanced mode. */
 import {dateOf} from '../core/calendar.ts';
 import {anchors,animations,editUi,themes,uiOf,defaultUi,messagesOf,stylesOf,lookOf,defaultStyles,confirmIcons} from '../core/ui.ts';
+import {fitUi,viewports} from '../core/ui-fit.ts';
 import type {Look,MessageStyle} from '../core/ui.ts';
 import {voices} from '../core/characters.ts';
 import {previewMessages} from './preview.ts';
@@ -82,6 +83,10 @@ export function uiView(app:App):Node[]{
       ...fixedScreens.map(([id,name])=>h('button',{type:'button',className:'item',textContent:name,ariaPressed:String('hud:'+id===current),onclick:()=>{current='hud:'+id;app.render();}}))]:[]),
     h('h2',{},'Telas do projeto'),
     ...ui.screens.map(s=>h('button',{type:'button',className:'item',textContent:s.name,ariaPressed:String(s.id===screen?.id),onclick:()=>{current=s.id;app.render();}})),
+    ...(screen?[(()=>{
+      const fits=fitUi({screens:[screen]},{bars:Math.max(1,rules.attributes.length),borderWidth:ui.theme.borderWidth}),bad=fits.filter(f=>f.problems.length);
+      return h('p',{className:'muted'},bad.length?`Não cabe: ${bad[0]!.problems[0]!.text}`:`Cabe em ${viewports.map(v=>v.id.replace('x','×')).join(' · ')}`);
+    })()]:[]),
     h('h2',{},'Tema'),h('div',{className:'row'},...Object.entries(themes).map(([name,t])=>h('button',{type:'button',textContent:name,onclick:()=>run({type:'theme.set',theme:t})}))),
     color('panel','Painel'),color('border','Borda'),color('text','Texto'),color('accent','Destaque'),color('button','Botão'),
     h('label',{className:'row'},'Cantos',h('input',{type:'range',min:'0',max:'32',value:String(ui.theme.radius),onchange:e=>run({type:'theme.set',theme:{radius:Number((e.target as HTMLInputElement).value)}})})),

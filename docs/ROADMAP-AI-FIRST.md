@@ -107,7 +107,7 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
-| B1 | Catálogo de capacidades por domínio e por intenção | **feito (v1)** (01/01: 54 capacidades) | `npm run capabilities -- find "câmera"` devolve estado real; 54 capacidades (40 prontas, 11 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe. Cresce conforme o motor ganha capacidade nova (entraram `prompt-prototype`, `visual-identity`, `event-editor`, `character-animation` e `cutscene-timeline`) |
+| B1 | Catálogo de capacidades por domínio e por intenção | **feito (v1)** (01/01: 55 capacidades) | `npm run capabilities -- find "câmera"` devolve estado real; 55 capacidades (41 prontas, 11 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe. Cresce conforme o motor ganha capacidade nova (entraram `prompt-prototype`, `visual-identity`, `event-editor`, `character-animation`, `cutscene-timeline` e `responsive-ui`) |
 | B2 | Ativação efetiva de módulos (só o que o jogo usa) | **feito** (01/01: som, luz e partículas no runtime vivo; pacote do jogador 3 078 KB / 960 KB gzip) | No `sim-view` (runtime vivo) e na tela de título: sem áudio nada toca nem é baixado, sem luz a cena fica clara, sem partículas nada de clima/folhas/pegadas (os **bichos continuam**) — 15 testes + build verde. **Filtros**: o jogo não aplica filtro de câmera (a trava vale na prévia do Studio). **Pacote**: renderizador agora usa o Phaser já minificado (3 433 → 3 078 KB brutos). **Corte por projeto** (um jogo sem pesca baixar menos) fica como decisão: precisa de build por projeto e das regras separadas (B4) |
 | B3 | Prefabs, variantes e overrides | **feito** (01/01) | Um template usa prefab sem duplicar código; override individual coberto por teste |
 | B4 | Núcleo compacto: separar `core/game.ts` por responsabilidade | **em andamento** (01/01: DEV, lixo, tarefas, fazenda e pesca fora; 5 206 → 4 658) | `game.ts` menor em passos pequenos, suíte verde em cada passo, sem mudar comportamento. Já saíram: `game-dev.ts`, `game-waste.ts`, `game-tasks.ts`, `game-farm.ts`, `game-fishing.ts` |
@@ -132,7 +132,7 @@ Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o m
 | D1 | Lógica visual: o editor de eventos igualado na CLI | **feito** (01/01) | `npm run events -- actions\|action\|list\|show\|check\|add\|rename\|remove\|link\|step add\|move\|remove <workspace> [--apply] [--json]` com as mesmas funções puras do editor do Studio (`core/event-editor.ts`), ensaio por padrão e o validador do workspace antes de gravar; `tests/events-cli.test.ts` 5/5; `docs/EVENTS-CLI.md` |
 | D2 | Animação e transições de estado | **feito** (01/01) | Clipes por estado (parado, andando, trabalhando…) no Studio (seletor de estado + 4 lados + prévia do estado) e na CLI (`npm run characters -- <projeto> clip\|entry\|show`), sobre as mesmas funções puras (`core/animation-state.ts`, `core/character-editor.ts`); o quadro de descanso é o que o ciclo repete, então a caminhada começa e descansa nele e quem para fica de pé (nunca com o pé no ar); `tests/animation-state.test.ts` 6/6; `docs/ANIMATION.md` |
 | D3 | Cutscene com timeline | **feito** (01/01) | Linha do tempo (fala, câmera, espera, efeito) em `npm run cutscene -- list\|show\|new\|add\|move\|remove\|skippable\|check` e na aba Cinema do Studio, sobre as mesmas funções puras (`core/cutscene.ts`); a cutscene é receita de evento com `skippable`, roda no mesmo executor do jogo e o `EventRunner` a encerra como pulada (`tests/cutscene.test.ts` 5/5); `docs/CUTSCENE.md` |
-| D4 | Interface que se ajusta à tela (responsiva) | a fazer | A mesma janela em 1280×720, 1920×1080 e 2560×1440 sem corte, sobra ou sobreposição |
+| D4 | Interface que se ajusta à tela (responsiva) | **feito** (01/01) | A tela cresce junto com a janela (`--ui-zoom` = largura/1920, mínimo 0,6, publicada pelo renderizador e aplicada em `.ui-screen`); a conferência "cabe na tela?" (`core/ui-fit.ts`) mede cada tela em 1280×720, 1920×1080 e 2560×1440 pela mesma conta no Studio (aba Telas), em `npm run ui-fit` e em `tests/ui-fit.test.ts` (4/4), acusando sobra, corte e sobreposição; `docs/UI-FIT.md` |
 | D5 | Economia como tela visual | a fazer | Oferta, preço, custo e desbloqueio da economia legíveis e editáveis numa tela, com o mesmo validador |
 | D6 | Missões como tela visual | a fazer | Objetivos, passos e recompensa da missão legíveis e editáveis numa tela, com o mesmo validador |
 | D7 | Localização | a fazer | O jogo roda em outra língua (interface e falas) com queda para pt-BR; textos fora do código |
@@ -962,4 +962,42 @@ serve como efeito inicial do mapa.
 
 **Próximo passo do D:** D4 (interface que se ajusta à tela) — depois D5 (economia em tela), D6
 (missões em tela) e D7 (localização).
+
+### 01/01/2027 (23) — Lote D, item D4: a tela cresce com a janela e a conferência "cabe na tela?" em 1280 · 1920 · 2560
+
+**O achado que virou o item:** a conta para a interface acompanhar a janela **já existia** em
+`core/display.ts` (`uiScale` = largura ÷ 1920, mínimo 0,6) e **não era usada por ninguém** — o HUD
+nascia com letra de 14px em qualquer monitor. O que faltava: publicar esse número para o estilo e
+conferir que a mesma tela cabe nas três janelas do item.
+
+**Feito:** `core/ui-fit.ts` (novo, dado puro) com os números do estilo num lugar só (margem 10,
+intervalo 6, letra 14/20/11, retrato 40, barra 54+6+90, casa 40, folga do botão 16+16, quebra de
+texto 340) e a medida por componente → grupo → casa da grade (as nove do CSS: cada lado com a largura
+do que precisa, o meio com a sobra), devolvendo as caixas e os problemas **sobra** (maior que a
+janela), **cortado** (passa da borda) e **sobreposição** (duas caixas uma sobre a outra); mais
+`fitUi`/`fitsAll`/`fitLines`. No jogo: `runtime-phaser/ui.ts` publica `--ui-zoom` na página com
+`uiScale(window.innerWidth)` e acompanha o `resize` (um só ouvinte para o jogo inteiro, com guarda
+para rodar fora do navegador); `ui.css` ganhou `zoom:var(--ui-zoom,1)` em `.ui-screen` e
+`.ui-text{max-width:340px}`. No Studio (aba Telas): debaixo da lista de telas, "Cabe em 1280×720 ·
+1920×1080 · 2560×1440" ou "Não cabe: …" com o grupo e o tamanho que ele pede. Na linha de comando:
+`npm run ui-fit -- <arquivo> [--bars N] [--json]`, lendo workspace do Studio ou projeto solto, com o
+validador antes, saídas 0/1/2/3.
+
+**A conta que fecha o item:** porque o crescimento é proporcional à largura, **a proporção é a mesma
+nos três tamanhos** (1440/1,33 = 1080/1 = 720/0,67) — o que não cabe em 1280 também não cabe em 1920
+e em 2560. O teste fixa isso: o número de problemas não muda e a caixa em 2560 tem exatamente o dobro
+da de 1280.
+
+**Provas:** `tests/ui-fit.test.ts` **4/4** (escala 0,67/1/1,33 e mínimo 0,6 com as telas padrão
+cabendo; 40 botões na vertical dando **sobra** e três grupos altos em cima/meio/baixo dando
+**sobreposição**, com o número de problemas igual nos três tamanhos; contrato do estilo e do
+renderizador, com a caixa de fala **sem** `--ui-zoom` para não mexer nos 24px dela; CLI dizendo que o
+projeto de exemplo cabe, acusando a tela de 40 botões com o nome do grupo e saindo 3 em arquivo
+inválido). Suíte completa verde (987/987), `tsc --noEmit` 0 erros, capacidade nova `responsive-ui`
+(**55 capacidades, 41 prontas**), documento `docs/UI-FIT.md` com os limites ditos: é conta pelos
+números do estilo (não medição de navegador), cobre as telas do projeto nas três janelas 16:9, e as
+janelas do HUD do jogo, a tela de título e as caixas de fala seguem com o contrato próprio
+(`tests/window-fit.test.ts`).
+
+**Próximo passo do D:** D5 (economia em tela) — depois D6 (missões em tela) e D7 (localização).
 

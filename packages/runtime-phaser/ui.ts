@@ -1,8 +1,17 @@
 /** Draws UI data as HTML over the game; the editor preview uses this same renderer. */
 import type {Screen,Theme,Widget,Ui} from '../core/ui.ts';
+import {uiScale} from '../core/display.ts';
 export type UiData={name:string;map:string;title:string;attributes:{id:string;value:number;max:number}[];inventory:Record<string,number>};
 export type ButtonAction=Extract<Widget,{type:'button'}>['action'];
 const fonts={system:'system-ui,sans-serif',mono:'ui-monospace,Consolas,monospace',serif:'Georgia,serif'};
+// The screen grows with the window (largura/1920, mínimo 0,6): one number for the whole game, so
+// the HUD is not tiny on a 2560 monitor nor huge on a 1280 laptop. The published layout check
+// (core/ui-fit.ts) uses the same number.
+const zoomRoot=typeof document==='undefined'?undefined:document.documentElement;
+if(zoomRoot){
+  const apply=()=>zoomRoot.style.setProperty('--ui-zoom',String(uiScale(window.innerWidth)));
+  apply();window.addEventListener('resize',apply);
+}
 export function applyTheme(element:HTMLElement,t:Theme){
   const vars={'--ui-panel':t.panel,'--ui-border':t.border,'--ui-text':t.text,'--ui-accent':t.accent,'--ui-button':t.button,'--ui-radius':t.radius+'px','--ui-line':t.borderWidth+'px','--ui-font':fonts[t.font]};
   for(const [k,v] of Object.entries(vars))element.style.setProperty(k,v);
