@@ -1076,7 +1076,7 @@ limites ditos.
 
 **Próximo passo do D:** D7 (localização) — o último do lote.
 
-### 02/01/2027 (25) — Fase 0: os documentos deixam de mandar abrir página que não existe
+### 02/01/2027 (26) — Fase 0: os documentos deixam de mandar abrir página que não existe
 
 **O buraco que a fase tapou:** o motor tem duas páginas hoje — `index.html` (o Studio) e `play.html`
 (o jogo) —, mas sete trechos de documento ainda mandavam abrir `studio.html`, `effects.html`,
