@@ -175,8 +175,10 @@ o servidorzinho; o toque só faria falta com o jogo hospedado online.
    antes de mexer em área da outra, consumir o que existe ou registrar a pendência no dono.
 6. **Balanceamento**: **o jogo da ilha é o projeto de validação** do Lote E.
 7. **Adiados por escolha do criador (01/01/2027), para não esquecer:** o **terceiro gênero**
-   (fazenda de venda, que fecha o C1) e o **corte do pacote por projeto** (build por projeto +
-   núcleo separado — aberto no B2). Ficam registrados aqui e nas linhas B2 e C1 do roadmap.
+   (fazenda de venda, que fecha o C1) e o **corte do pacote por projeto** — o mesmo **corte fino por
+   jogo**: enxugar a pasta exportada levando só o que aquele jogo usa (build por projeto + núcleo
+   separado — aberto no B2; o que o termo quer dizer, com os tamanhos do jogo da ilha, em
+   `docs/EXPORT.md`). Ficam registrados aqui e nas linhas B2 e C1 do roadmap.
 
 ### Divisão de trabalho combinada com a sessão Oráculo (01/01/2027)
 
@@ -745,7 +747,9 @@ navegador analisa e guarda em memória). Prova: `tests/bundle.test.ts`. Números
 **O corte por projeto (um jogo sem pesca baixar menos), medido antes de prometer:** o pacote tem
 212 fontes (2 411 KB); as opcionais pesam pouco — pesca inteira 13,5 KB de fonte, áudio inteiro
 25,5 KB. O peso grande é `core/game.ts` (341 KB) e o renderizador (1 527 KB). Fica como **decisão**
-(criador): exige build por projeto e o núcleo separado (B4) — não é trabalho de módulo.
+(criador): exige build por projeto e o núcleo separado (B4) — não é trabalho de módulo. (O que o
+**corte fino por jogo** faria com a pasta exportada, item por item e com os tamanhos do jogo da ilha:
+`docs/EXPORT.md`.)
 
 **B4, quarto e quinto passos:**
 
@@ -1399,8 +1403,10 @@ mídia do jogo 37,0 MB, jogo 19,6 MB. O pacote **não** leva o Studio nem a míd
 **Limites ditos.** (1) O pacote pede **Node instalado** na máquina de quem joga, só para servir os
 arquivos — abrir `index.html` por `file://` não funciona porque a página pede `/assets/...` pela raiz
 e o jogo é buscado por `fetch`. (2) `audio/`, `art/`, `brand/` do motor e o `jogo.freedom.json`
-inteiro ainda não são cortados por projeto: isso é o **corte por projeto**, decisão adiada do criador
-(linha B2). (3) Desktop (Steam etc.) não é este item: o F1 é o web, por decisão do criador.
+inteiro ainda não são cortados por projeto: isso é o **corte por projeto** (também chamado de **corte
+fino por jogo**), decisão adiada do criador (linha B2) — o que o termo quer dizer, com os números do
+jogo da ilha, está em `docs/EXPORT.md` ("O 'corte fino por jogo': o que é"). (3) Desktop (Steam etc.)
+não é este item: o F1 é o web, por decisão do criador.
 
 **Suíte 1051/1051, `tsc` limpo.** Próximo do lote: F2 (guia para agentes; MCP segue adiado). O toque no
 celular saiu da fila em 02/01/2027 — o jogo do criador é para PC (ver a nota no fim da tabela do lote F).
@@ -1559,3 +1565,27 @@ bateria padrão (o build leva 22 s e roda no CI; a exportação se mede no próp
 **Provas:** `tests/guide.test.ts` 4/4, `tests/creation-bench.test.ts` 5/5, `tests/capabilities.test.ts`
 7/7, `tests/export-game.test.ts` 4/4 — 20/20 no conjunto das frentes novas. Suíte inteira **1064
 testes, 1064 passando, 0 falhas** (35,8 s); `npx tsc --noEmit` limpo.
+
+
+### 02/01/2027 (36) — o "corte fino por jogo", explicado por escrito
+
+O criador perguntou o que quer dizer **corte fino por jogo** (o termo aparecia solto no roadmap e no
+documento de exportação, sempre como "decisão adiada"). A resposta ficou registrada no dono do assunto,
+`docs/EXPORT.md`, na seção **"O 'corte fino por jogo': o que é"**: a pasta exportada sai completa e
+jogável; o corte é a melhoria seguinte, que leva só o que **aquele** jogo usa. Com os tamanhos reais do
+jogo da ilha (medidos na pasta exportada em 02/01): `audio/` do motor 3,7 MB (34 arquivos), `brand/`
+0,2 MB (7), `art/` vazio, `jogo.freedom.json` 19,6 MB (personagens 9,7 · packs 5,4 · economia 2,6),
+`media/<id>/` 37,0 MB e `assets/` 3,0 MB — só os dois últimos já são cortados por jogo (F1).
+
+Dito também o que o corte **não** é (não é tirar o Studio nem a mídia dos outros jogos — já feito; não é
+o pacote de desktop) e o que ele exige: build por jogo e o núcleo separado (B4), porque das 212 fontes
+do pacote as opcionais pesam pouco (pesca 13,5 KB, áudio 25,5 KB) e o peso está em `core/game.ts`
+(341 KB) e no renderizador (1 527 KB). Para quem joga, o ganho é pasta menor e mais rápida de copiar e
+abrir — o jogo é o mesmo. O risco de cortar (deixar de fora um som que uma cena chama) é o motivo de
+ficar para depois, com calma. As referências ao termo no roadmap (itens 7 das decisões adiadas, B2 e
+diário do F1) e na capacidade `game-export` passaram a apontar para essa seção; o planejamento do jogo
+ganhou um parágrafo em linguagem simples com os mesmos números.
+
+**Suíte:** 1063/1064 — a única falha (`tests/engine-texts.test.ts`, "🔥 Em promoção hoje: " solto em
+`runtime-phaser/game-hud.ts`) é da outra sessão, que está editando o arquivo agora (promoções e mais
+vendidos no mercado); fora deste trabalho. `npx tsc --noEmit` limpo.
