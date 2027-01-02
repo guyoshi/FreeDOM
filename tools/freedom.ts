@@ -15,7 +15,7 @@ import {ROOT,runDoctor} from './agent/doctor.ts';
 import {findChromium} from './agent/browser.ts';
 import {newSessionId,newToken,projectHash,freePort,isSessionId,listInvalidSessions,listSessions,readSession,readSessionDetailed,saveSession,sessionPath,sessionLogPath,removeSession,sleep,updateSession,agentHome,type Session} from './agent/session.ts';
 import {call,probe,viteResponds,CallError} from './agent/client.ts';
-import {LIMITS,intInRange,numInRange,parseButton,parseEntityId,parseLineRange,parseQueryFields,parseSections,parseViewport,parseWaitCondition,type Checked} from './agent/limits.ts';
+import {LIMITS,intInRange,numInRange,parseButton,parseEntityId,parseLineRange,parseLists,parseOutlineParts,parseQueryFields,parseSections,parseViewport,parseWaitCondition,type Checked} from './agent/limits.ts';
 import {decodePng,encodePng,comparePng} from './agent/png.ts';
 import {validateWorkspace,inspectWorkspace} from '../packages/core/authoring.ts';
 import {parseTestScene,SCENE_OPS,evaluateChecks,checksText} from '../packages/core/test-scene.ts';
@@ -53,7 +53,8 @@ Contexto cirúrgico para IA (offline, saída limitada)
       volta em unknownFields. Sem --fields a resposta é a inteira, como antes.
   code find|read|references|impact <símbolo> [--limit N]
   code read <símbolo> --lines A-B [--chars N]
-  code outline <arquivo> [--fields name,line] | code index [--full]
+  code outline <arquivo> [--fields name,line] [--parts symbols,imports,exports,headings,tests,importers]
+  code index [--full]
       Símbolo/método, código só dele, referências sintáticas, impacto e índice incremental.
       --lines lê só o pedaço pedido, em linhas do arquivo (as mesmas que line/endLine do
       outline mostram), preso ao símbolo: código de fora dele não sai e _slice diz onde a
@@ -61,9 +62,11 @@ Contexto cirúrgico para IA (offline, saída limitada)
       símbolo vem inteiro, como antes. No outline, --fields escolhe os campos de cada símbolo
       do índice (name, qualified, kind, line, endLine, signature, doc, exported), com o mesmo
       formato e as mesmas recusas do query --fields; campo que não existe em nenhum símbolo
-      mostrado volta em unknownFields.
+      mostrado volta em unknownFields. --parts escolhe as partes do mapa (sem ela vêm todas):
+      só os símbolos costuma ser o que se quer, e a lista de imports é quase sempre a parte
+      mais gorda do mapa.
   query <coleção> [id] --project <arquivo> [--progression <arquivo>] [--fields price,category]
-        [--category X] [--milestone N] [--trait X] [--requires item] [--limit N]
+        [--lists summary|full] [--category X] [--milestone N] [--trait X] [--requires item] [--limit N]
       item|building|resident|recipe|milestone|animal|dialogue|map|offer; sem base64/mapa gigante.
       --fields projeta só os campos pedidos (caminho com ponto e índice valem: profile.traits,
       entities.0.name); campo que não existe em nenhuma linha volta em unknownFields, id que não
@@ -71,7 +74,12 @@ Contexto cirúrgico para IA (offline, saída limitada)
       _cut {shown,total,truncated}. --limit vale até 200, sem corte escondido. Com --fields a
       linha traz id e os campos pedidos; a origem (origin: de onde vem o valor) só volta se
       for pedida na lista (--fields origin,price), porque repetir o mesmo caminho em cada
-      linha era mais da metade de uma lista longa. Sem --fields a linha é a de sempre.
+      linha era mais da metade de uma lista longa. Sem --fields a linha traz id, origin e data
+      (as listas grandes seguem o --lists, abaixo).
+      Lista grande de objetos (quadros de animação do sprite, props e curvas do mapa) e lista
+      grande de primitivos vêm resumidas em _summary {length, sample} em vez de cortadas em
+      silêncio; --lists full devolve a lista inteira (pode ser grande) e --lists summary é o
+      padrão. Vale também no context e no code outline.
   edit <coleção> <id> --project <arquivo> --set campo=valor [--set outro=valor] [--dry-run|--apply]
   edit batch --project <arquivo> --ops <operacoes.json> [--dry-run|--apply]
   edit progression <caminho> --project <arquivo> [--progression <arquivo>] --set campo=valor [--dry-run|--apply]
@@ -90,9 +98,9 @@ Contexto cirúrgico para IA (offline, saída limitada)
       Testes seletivos por domínio ou arquivos alterados; all só quando pedido.
   benchmark [--project <arquivo>] [--repeat N] [--out <pasta|arquivo.json>]
       Mede as tarefas de referência do fluxo de IA (contexto, busca/leitura de código,
-      leitura de um pedaço do código e mapa do arquivo por campos, validação, consulta
-      inteira e consulta enxuta por campos, e edições dry-run de entidade, lote e perfil de
-      progressão), repetindo cada uma N vezes (padrão 3) e
+      leitura de um pedaço do código, mapa do arquivo por campos e só com os símbolos,
+      validação, consulta inteira, consulta enxuta por campos e consulta de moradores, e
+      edições dry-run de entidade, lote e perfil de progressão), repetindo cada uma N vezes (padrão 3) e
       devolvendo mediana de ms, bytes de saída e tokens estimados por tarefa. outputBytes
       é o JSON compacto (comparável com medições antigas); printedBytes é o que a CLI
       escreve com --json recuado, que é o tamanho lido de verdade sem --compact.
@@ -122,6 +130,9 @@ Sessão de jogo (Chromium isolado, sem tocar nos saves do jogador)
       (view = câmera/caixa do mapa; world = quem está no mapa e onde; ui = botões, diálogos,
       recado; runLog = resumo e entradas do log). --limit corta listas compridas. --entity
       filtra cada seção para só a entidade com aquele id/item/name (--id continua sendo a sessão).
+      Bloco que já veio igual em outra parte da mesma resposta sai e é dito em dedup (as
+      métricas do perfil, que vêm em progression e em progressionMetrics; e o page.runLog,
+      que vem inteiro na seção runLog). Pedir só uma das partes devolve tudo como antes.
   agent screenshot --out <arquivo.png> [--id <id>]
       Foto da tela inteira (HUD, menus e canvas).
   agent key <tecla> [--hold ms] [--times N] [--id <id>]
@@ -201,7 +212,7 @@ Códigos de saída: 0 ok, 2 uso errado, 3 projeto, 4 sem Chromium, 5 sem sessão
   16 a cena não passou numa das conferências do descritor (checks).
 `;
 
-const FLAG_KEYS=['project','progression','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','entity','steps','seed','record','name','dir','tolerance','threshold','seconds','tokens','chars','lines','category','milestone','trait','requires','set','where','fields','files','expect-hash','ops','repeat','scene','shots','hour','enter','arg','file'];
+const FLAG_KEYS=['project','progression','out','id','viewport','chromium','at','world','text','button','hold','times','for','timeout','section','limit','entity','steps','seed','record','name','dir','tolerance','threshold','seconds','tokens','chars','lines','category','milestone','trait','requires','set','where','fields','parts','lists','files','expect-hash','ops','repeat','scene','shots','hour','enter','arg','file'];
 const BOOL_KEYS=['json','help','visible','headless','software','no-browser','touch','deterministic','down','up','update','full','dry-run','apply','keep','no-render','compact'];
 
 export type Parsed={words:string[];flags:Set<string>;values:Map<string,string>};
@@ -576,6 +587,26 @@ async function statusAgent(p:Parsed){
   return {exit:0,data:{ok:true,action:'agent.status',sessions,invalidFiles},text};
 }
 
+/** Tira da resposta do olhar da partida o bloco que já veio igual em outra parte dela: as
+ *  métricas do perfil vêm em `progression.data.metrics` e na seção `progressionMetrics`
+ *  (byte a byte iguais) e o resumo do log vem em `page.runLog` e na seção `runLog`. Só
+ *  tira quando as duas partes vieram juntas (pedir só uma devolve tudo como antes) e
+ *  devolve o que saiu, para a resposta dizer o que omitiu em vez de calar. */
+export function dropRepeatedInspection(data:Record<string,unknown>):string[]{
+  const saiu:string[]=[];
+  const secoes=((data.inspection as {sections?:{id:string;data?:Record<string,unknown>}[]}|null)?.sections)??[];
+  const dadosDe=(id:string)=>secoes.find(s=>s.id===id)?.data;
+  const prog=dadosDe('progression'),met=dadosDe('progressionMetrics');
+  if(prog&&met&&prog.metrics!==undefined&&JSON.stringify(prog.metrics)===JSON.stringify(met)){
+    delete prog.metrics;saiu.push('progression.metrics (já vem em progressionMetrics)');
+  }
+  const page=data.page as Record<string,unknown>|undefined;
+  if(dadosDe('runLog')&&page&&page.runLog!==undefined){
+    delete page.runLog;saiu.push('page.runLog (já vem na seção runLog)');
+  }
+  return saiu;
+}
+
 async function inspectAgent(p:Parsed){
   /* Limites antes de resolver sessão: --limit inválido não vira "sem corte". */
   const sections=p.values.get('section')?must(parseSections(p.values.get('section'))):undefined;
@@ -619,7 +650,11 @@ async function inspectAgent(p:Parsed){
         :`Entidade "${entity}": não encontrada em nenhuma seção lida (seções voltaram vazias com _entity.found=false).`;
     })()]:[]),
   ];
-  return {exit:0,data:{action:'agent.inspect',...data,missingSections},text:lines.join('\n')};
+  /* Depois de montar as linhas (o contador de entradas do log sai daqui): tira o que veio
+     repetido em outra parte da mesma resposta e diz o que tirou. */
+  const dedup=dropRepeatedInspection(data);
+  if(dedup.length)lines.push(`Blocos repetidos omitidos (já vêm em outra parte da resposta): ${dedup.join('; ')}`);
+  return {exit:0,data:{action:'agent.inspect',...data,missingSections,...(dedup.length?{dedup}:{})},text:lines.join('\n')};
 }
 
 /** Ajustes de teste (cena de teste): importa a partida descartável, força céu/hora e mira num
@@ -996,6 +1031,10 @@ const compact=(data:unknown)=>JSON.stringify(data,null,2);
 function limitOf(p:Parsed,fallback=20){
   return intOpt(p,'limit',LIMITS.listLimit.min,LIMITS.listLimit.max,fallback);
 }
+/** --lists: como a resposta trata lista grande. Sem a opção vale o padrão (resumo). */
+function listsOf(p:Parsed):'summary'|'full'|undefined{
+  return p.values.has('lists')?must(parseLists(p.values.get('lists'))):undefined;
+}
 async function knowledge(){return import('./agent/knowledge.ts');}
 async function contextCommand(words:string[],p:Parsed){
   const query=words.join(' ');if(!query)throw new CliError('USAGE','Use: freedom context <termo>');
@@ -1003,8 +1042,9 @@ async function contextCommand(words:string[],p:Parsed){
   const tokens=p.values.get('tokens')
     ?intOpt(p,'tokens',LIMITS.tokens.min,LIMITS.tokens.max,0):0;
   const fields=p.values.has('fields')?must(parseQueryFields(p.values.get('fields'))):undefined;
+  const lists=listsOf(p);
   const k=await knowledge(),index=await k.buildIndex(ROOT,{full:p.flags.has('full')});
-  let data=k.contextOf(index,query,limit,fields?{fields}:undefined);
+  let data=k.contextOf(index,query,limit,{fields,lists});
   if(tokens>0){while(data.results.length>1&&k.estimateTokens(JSON.stringify(data).length)>tokens)data={...data,results:data.results.slice(0,-1)};}
   /* Linha humana: com --fields só volta o que foi pedido, então a linha usa o que houver. */
   const linha=(r:Record<string,unknown>)=>{
@@ -1023,10 +1063,18 @@ async function codeCommand(words:string[],p:Parsed){
      opção na sub-ação errada é erro nomeado, não opção que ninguém lê. */
   const lines=sub==='read'&&p.values.has('lines')?must(parseLineRange(p.values.get('lines'))):undefined;
   const fields=sub==='outline'&&p.values.has('fields')?must(parseQueryFields(p.values.get('fields'))):undefined;
+  const parts=sub==='outline'&&p.values.has('parts')?must(parseOutlineParts(p.values.get('parts'))):undefined;
+  const lists=listsOf(p);
   if(p.values.has('lines')&&sub!=='read')
     throw new CliError('USAGE','--lines só vale no code read (ex.: freedom code read Game --lines 120-160).');
   if(p.values.has('fields')&&sub!=='outline')
     throw new CliError('USAGE','--fields só vale no code outline (ex.: freedom code outline <arquivo> --fields name,line). Em consulta e contexto use o --fields deles.');
+  if(p.values.has('parts')&&sub!=='outline')
+    throw new CliError('USAGE','--parts só vale no code outline (ex.: freedom code outline <arquivo> --parts symbols,exports).');
+  if(p.values.has('lists')&&sub!=='outline')
+    throw new CliError('USAGE','--lists só vale no code outline (é a única do code com lista grande); em consulta e contexto use o --lists deles.');
+  if(fields&&parts&&!parts.includes('symbols'))
+    throw new CliError('USAGE','--fields projeta os símbolos do mapa: peça symbols em --parts (ex.: --parts symbols --fields name,line).');
   const k=await knowledge(),index=await k.buildIndex(ROOT,{full:p.flags.has('full')});
   if(sub==='index'){const data={ok:true,action:'code.index',files:index.files.length,reparsed:index.reparsed,reused:index.reused,removed:index.removed,builtAt:index.builtAt,...k.measureRepo(ROOT,index)};return {exit:0,data,text:`Índice: ${data.files} arquivos, ${data.reparsed} reparseados, ${data.reused} reusados, ${data.removed} removidos.`};}
   if(!sub||!target)throw new CliError('USAGE','Use: freedom code find|read|references|impact <símbolo>, code outline <arquivo> ou code index');
@@ -1035,7 +1083,7 @@ async function codeCommand(words:string[],p:Parsed){
       :sub==='read'?{ok:true,action:'code.read',results:k.readSymbol(ROOT,index,target,chars,lines?{lines}:undefined)}
       :sub==='references'?{ok:true,action:'code.references',...k.references(ROOT,index,target,limitOf(p,60))}
       :sub==='impact'?{ok:true,action:'code.impact',...k.impact(ROOT,index,target)}
-      :sub==='outline'?{ok:true,action:'code.outline',...k.outline(index,target,fields?{fields}:undefined)}:null;
+      :sub==='outline'?{ok:true,action:'code.outline',...k.outline(index,target,{fields,parts,lists})}:null;
     if(!data)throw new CliError('USAGE','Use: freedom code find|read|references|impact|outline|index');
     return {exit:0,data,text:compact(data)};
   }catch(e){if(e instanceof CliError)throw e;throw new CliError('NOT_FOUND',e instanceof Error?e.message:String(e));}
@@ -1050,8 +1098,9 @@ async function queryCommand(words:string[],p:Parsed){
   for(const pair of (p.values.get('where')||'').split('\n').filter(Boolean)){const i=pair.indexOf('=');if(i<1)throw new CliError('USAGE','--where campo=valor');filters[pair.slice(0,i)]=pair.slice(i+1);}
   const limit=limitOf(p,30);
   const fields=p.values.has('fields')?must(parseQueryFields(p.values.get('fields'))):undefined;
+  const lists=listsOf(p);
   const k=await knowledge();
-  try{const data={ok:true,action:'query',...k.queryProject(k.loadProject(resolve(process.cwd(),project),p.values.get('progression')?resolve(process.cwd(),p.values.get('progression')!):undefined),kind,id,filters,limit,fields?{fields}:undefined)};
+  try{const data={ok:true,action:'query',...k.queryProject(k.loadProject(resolve(process.cwd(),project),p.values.get('progression')?resolve(process.cwd(),p.values.get('progression')!):undefined),kind,id,filters,limit,{fields,lists})};
     return {exit:0,data,text:compact(data)};}
   catch(e){throw new CliError('INVALID_PROJECT',e instanceof Error?e.message:String(e));}
 }
@@ -1327,6 +1376,7 @@ async function benchmarkCommand(words:string[],p:Parsed){
   const skipped=(reason:string):Task=>({skipped:true,reason});
   // Item editável na base: preço numérico e sem override do perfil (esse edita no perfil).
   const allItems=k.collections(loaded.baseProject,loaded.raw).item;
+  const allResidents=k.collections(loaded.baseProject,loaded.raw).resident;
   const items=allItems
     .filter(i=>typeof i.price==='number'&&loaded.progression?.itemPrices?.[String(i.id)]===undefined);
   const profilePrice=Object.entries(loaded.progression?.itemPrices??{})[0];
@@ -1347,12 +1397,16 @@ async function benchmarkCommand(words:string[],p:Parsed){
       :skipped('repositório sem símbolo para ler um pedaço'),
     codeOutlineFields:arquivoComSimbolos?.symbols.length?timed(()=>k.outline(index,arquivoComSimbolos.path,{fields:['name','line']}))
       :skipped('repositório sem arquivo com símbolos para o mapa por campos'),
+    codeOutlineParts:arquivoComSimbolos?.symbols.length?timed(()=>k.outline(index,arquivoComSimbolos.path,{parts:['symbols'],fields:['name','line']}))
+      :skipped('repositório sem arquivo com símbolos para o mapa só com os símbolos'),
     validateProject:{...timed(()=>readProject(file).project.id),project:loaded.project.id},
     queryMap:timed(()=>k.queryProject(k.loadProject(file),'map',undefined,{},3)),
     queryItem:items.length?timed(()=>k.queryProject(k.loadProject(file),'item',String(items[0].id)))
       :skipped('projeto sem item com preço editável na base'),
     queryFields:allItems.length?timed(()=>k.queryProject(k.loadProject(file),'item',undefined,{},LIMITS.listLimit.max,{fields:['price','category']}))
       :skipped('projeto sem item para a consulta enxuta por campos'),
+    queryResidents:allResidents.length?timed(()=>k.queryProject(k.loadProject(file),'resident',undefined,{},LIMITS.listLimit.max))
+      :skipped('projeto sem moradores para a consulta'),
     editDryRun:items.length?timed(()=>k.editProject(file,'item',String(items[0].id),[['price',(items[0].price as number)+1]]))
       :skipped('projeto sem item com preço editável na base'),
     editBatchDryRun:items.length?timed(()=>k.editBatch(file,items.slice(0,3).map(i=>({kind:'item',id:String(i.id),assignments:[['price',(i.price as number)+1]] as [string,unknown][]}))))

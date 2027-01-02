@@ -20,6 +20,7 @@ export const LIMITS={
   benchmarkRepeat:{min:1,max:20},
   listLimit:{min:1,max:200},
   queryFields:{maxFields:20,maxLength:64},
+  listsSummary:{objectsFrom:20,anyFrom:80,sampleObjects:3,samplePrimitives:12},
   lines:{min:1,max:1000000},
   tokens:{min:1,max:1000000},
   chars:{min:1,max:1000000},
@@ -156,6 +157,33 @@ export function parseLineRange(value:unknown,label='--lines'):Checked<{from:numb
   if(to.value<from.value)
     return bad(`${label}: o fim ${to.value} é antes do início ${from.value} (use INICIO-FIM com início <= fim).`);
   return ok({from:from.value,to:to.value});
+}
+
+/** Modo das listas grandes na resposta (`--lists`). `summary` (o padrão) resume lista
+ *  grande — diz quantos itens são e mostra os primeiros — em vez de cortar em silêncio;
+ *  `full` devolve a lista inteira para quem precisa dela. Valor fora desses dois é erro
+ *  nomeado, não outro modo escondido. */
+export function parseLists(value:unknown,label='--lists'):Checked<'summary'|'full'>{
+  const v=typeof value==='string'?value.trim():'';
+  if(v==='summary'||v==='full')return ok(v);
+  return bad(`${label} aceita summary (padrão: lista grande vem resumida, com o tamanho e os primeiros itens) ou full (lista inteira). Recebido: ${JSON.stringify(value)}.`);
+}
+
+/** Partes que o `code outline --parts` deixa escolher: o mapa inteiro ou só as partes
+ *  pedidas (símbolos, imports, exports, headings, tests, importers). Nome que não existe
+ *  é erro nomeando os que valem; repetido some; ordem não importa. */
+export const OUTLINE_PARTS=['symbols','imports','exports','headings','tests','importers'] as const;
+export type OutlinePart=typeof OUTLINE_PARTS[number];
+export function parseOutlineParts(value:unknown,label='--parts'):Checked<OutlinePart[]>{
+  if(typeof value!=='string'||!value.trim())
+    return bad(`${label} pede as partes do mapa separadas por vírgula (ex.: --parts symbols,exports).`);
+  const names=value.split(',').map(s=>s.trim());
+  if(names.some(n=>!n))
+    return bad(`${label}: parte vazia em ${JSON.stringify(value)} (ex.: --parts symbols,exports).`);
+  const ruins=names.filter(n=>!(OUTLINE_PARTS as readonly string[]).includes(n));
+  if(ruins.length)
+    return bad(`${label}: parte desconhecida: ${ruins.map(n=>JSON.stringify(n)).join(', ')}. Valem: ${OUTLINE_PARTS.join(', ')}.`);
+  return ok([...new Set(names)] as OutlinePart[]);
 }
 
 type Body=Record<string,unknown>;

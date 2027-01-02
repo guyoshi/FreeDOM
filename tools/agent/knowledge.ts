@@ -114,7 +114,7 @@ export async function buildIndex(root:string,options:{full?:boolean;cacheFile?:s
 const SYNONYMS:Record<string,string[]>={pesca:['fishing','fish','peixe'],construcao:['construction','building','build','obra'],personagens:['resident','character','morador','npc'],notificacoes:['notification','notify','toast','discovery'],primeiros:['first','steps','passos'],passos:['first','steps'],inventario:['inventory','storage','bag','mochila'],relacionamentos:['friendship','relationship','social'],visitantes:['visitor','visit'],salvar:['save','autosave'],desempenho:['perf','performance','benchmark'],interface:['ui','hud','screen'],dialogo:['dialogue','talk'],dialogos:['dialogue','talk'],economia:['economy','shop','market','storage'],clima:['weather','storm','rain'],mapa:['map','scene','world'],habilidades:['abilities','skill'],colecao:['collection'],marcos:['milestone','jornada','progression']};
 function terms(query:string){const base=plain(query).split(/[^a-z0-9_$]+/).filter(Boolean);return [...new Set(base.flatMap(t=>[t,...(SYNONYMS[t]||[])]))];}
 function scoreText(hay:string,ts:string[]){const h=plain(hay);return ts.reduce((n,t)=>n+(h===t?12:h.includes(t)?(t.length>3?4:2):0),0);}
-export type ContextOptions={fields?:string[]};
+export type ContextOptions={fields?:string[];lists?:ListsMode};
 export function contextOf(index:RepoIndex,query:string,limit=20,options:ContextOptions={}){
   const ts=terms(query);if(!ts.length)throw Error('Informe um termo de contexto.');
   const ranked=index.files.map(f=>{
@@ -138,7 +138,8 @@ export function contextOf(index:RepoIndex,query:string,limit=20,options:ContextO
      (ex.: `path`, `responsibility`, `symbols.0.qualified`) e campo que não existe em
      nenhuma linha mostrada volta nomeado em `unknownFields`, em vez de lista calada. */
   const unknownFields=rows.length?fields.filter(name=>!rows.some(r=>fieldAt(r,name)!==undefined)):[];
-  return {query,terms:ts,index:indexInfo,results:rows.map(r=>projectRow(r,fields)),_cut:cut,
+  const lists: ListsMode=options.lists??'summary';
+  return {query,terms:ts,index:indexInfo,results:rows.map(r=>projectRow(r,fields,lists)),_cut:cut,
     ...(unknownFields.length?{unknownFields}:{})};
 }
 export function resolveImport(from:string,spec:string){
@@ -150,21 +151,29 @@ export function resolveImport(from:string,spec:string){
 export function findSymbols(index:RepoIndex,name:string){
   const q=plain(name);return index.files.flatMap(f=>f.symbols.filter(s=>plain(s.qualified)===q||plain(s.name)===q).map(s=>({path:f.path,...s})));
 }
-export function outline(index:RepoIndex,path:string,options:{fields?:string[]}={}){
+export function outline(index:RepoIndex,path:string,options:{fields?:string[];parts?:string[];lists?:ListsMode}={}){
   const f=index.files.find(x=>x.path===path);if(!f)throw Error(`Arquivo não indexado: ${path}`);
-  const base={path:f.path,bytes:f.bytes,estimatedTokens:estimateTokens(f.bytes),responsibility:f.responsibility,imports:f.imports,exports:f.exports};
-  const tail={headings:f.headings,tests:f.tests,
-    importers:index.files.filter(x=>x.imports.some(i=>resolveImport(x.path,i.from)===path)).map(x=>x.path)};
-  /* Sem --fields o mapa é o de sempre (todos os campos de cada símbolo). Com --fields
-     projeta cada símbolo nos campos pedidos, do símbolo inteiro do índice (então `name`
-     e `doc` também valem), com o mesmo formato e as mesmas recusas do query --fields;
-     campo que não existe em nenhum símbolo mostrado volta em unknownFields. */
+  /* --parts escolhe as partes do mapa (sem ela vêm todas, na ordem de sempre). --fields
+     projeta cada símbolo nos campos pedidos, do símbolo inteiro do índice (então `name` e
+     `doc` também valem), com o mesmo formato e as mesmas recusas do query --fields; campo
+     que não existe em nenhum símbolo mostrado volta em unknownFields. */
+  const parts=options.parts?.length?new Set(options.parts):undefined;
+  const querer=(name:string)=>!parts||parts.has(name);
   const fields=options.fields?.length?[...new Set(options.fields)]:[];
-  if(!fields.length)
-    return {...base,symbols:f.symbols.map(s=>({qualified:s.qualified,kind:s.kind,line:s.line,endLine:s.endLine,signature:s.signature,exported:s.exported})),...tail};
-  const unknownFields=f.symbols.length?fields.filter(name=>!f.symbols.some(s=>fieldAt(s,name)!==undefined)):[];
-  return {...base,symbols:f.symbols.map(s=>projectRow(s,fields)),...tail,
-    ...(unknownFields.length?{unknownFields}:{})};
+  const lists: ListsMode=options.lists??'summary';
+  const out:Record<string,unknown>={path:f.path,bytes:f.bytes,estimatedTokens:estimateTokens(f.bytes),responsibility:f.responsibility};
+  if(querer('imports'))out.imports=f.imports;
+  if(querer('exports'))out.exports=f.exports;
+  const unknownFields=fields.length&&f.symbols.length?fields.filter(name=>!f.symbols.some(s=>fieldAt(s,name)!==undefined)):[];
+  if(querer('symbols'))
+    out.symbols=fields.length
+      ?f.symbols.map(s=>projectRow(s,fields,lists))
+      :f.symbols.map(s=>({qualified:s.qualified,kind:s.kind,line:s.line,endLine:s.endLine,signature:s.signature,exported:s.exported}));
+  if(querer('headings'))out.headings=f.headings;
+  if(querer('tests'))out.tests=f.tests;
+  if(querer('importers'))out.importers=index.files.filter(x=>x.imports.some(i=>resolveImport(x.path,i.from)===path)).map(x=>x.path);
+  if(unknownFields.length&&querer('symbols'))out.unknownFields=unknownFields;
+  return out;
 }
 export type ReadOptions={lines?:{from:number;to:number}};
 export function readSymbol(root:string,index:RepoIndex,name:string,maxChars=12000,options:ReadOptions={}){
@@ -214,18 +223,32 @@ export function impact(root:string,index:RepoIndex,name:string){
 /* ---------- Consulta e edição granular de projeto ---------- */
 type AnyRecord=Record<string,unknown>;
 const isRecord=(v:unknown):v is AnyRecord=>!!v&&typeof v==='object'&&!Array.isArray(v);
-export function sanitize(value:unknown,depth=0):unknown{
+/** Como a resposta trata lista grande: `summary` (o padrão) resume — diz quantos itens
+ *  são e mostra os primeiros — e `full` devolve a lista inteira (`--lists full`). */
+export type ListsMode='summary'|'full';
+export function sanitize(value:unknown,depth=0,lists:ListsMode='summary'):unknown{
   if(typeof value==='string'){
     if(/^data:[^;]+;base64,/i.test(value)||value.length>600&&/^[A-Za-z0-9+/=\s]+$/.test(value))return `<binário/base64 omitido: ${value.length} caracteres>`;
     return value.length>600?value.slice(0,600)+'…':value;
   }
   if(Array.isArray(value)){
-    if(value.length>80&&value.every(v=>typeof v==='string'||typeof v==='number'))return {_summary:`lista grande omitida`,length:value.length,sample:value.slice(0,12)};
-    return value.slice(0,80).map(v=>sanitize(v,depth+1));
+    /* Lista grande em vez de corte calado: no modo resumo a lista de objetos (quadros de
+       animação, props do mapa, curvas) vira `_summary` com o tamanho e 3 exemplos a partir
+       de 20 itens, e a lista de primitivos continua resumida a partir de 80. `--lists full`
+       devolve inteira, sem resumir nem cortar (os limites de profundidade e de chaves
+       continuam valendo). */
+    if(lists==='full')return value.map(v=>sanitize(v,depth+1,lists));
+    const objetos=value.length>0&&value.every(v=>isRecord(v));
+    if(objetos&&value.length>LIMITS.listsSummary.objectsFrom)
+      return {_summary:'lista de objetos resumida',length:value.length,
+        sample:value.slice(0,LIMITS.listsSummary.sampleObjects).map(v=>sanitize(v,depth+1,lists))};
+    if(value.length>LIMITS.listsSummary.anyFrom&&value.every(v=>typeof v==='string'||typeof v==='number'))
+      return {_summary:`lista grande omitida`,length:value.length,sample:value.slice(0,LIMITS.listsSummary.samplePrimitives)};
+    return value.slice(0,LIMITS.listsSummary.anyFrom).map(v=>sanitize(v,depth+1,lists));
   }
   if(isRecord(value)){
     if(depth>7)return '<profundidade omitida>';
-    return Object.fromEntries(Object.entries(value).slice(0,100).map(([k,v])=>[k,sanitize(v,depth+1)]));
+    return Object.fromEntries(Object.entries(value).slice(0,100).map(([k,v])=>[k,sanitize(v,depth+1,lists)]));
   }
   return value;
 }
@@ -279,9 +302,9 @@ function fieldAt(row:AnyRecord,path:string):unknown{
 }
 /** Linha projetada nos campos pedidos: a chave é o próprio caminho (`price`,
  *  `profile.traits`) e o valor vai sanitizado; campo ausente na linha fica de fora. */
-function projectRow(row:AnyRecord,fields:string[]):AnyRecord{
+function projectRow(row:AnyRecord,fields:string[],lists:ListsMode='summary'):AnyRecord{
   const out:AnyRecord={};
-  for(const field of fields){const value=fieldAt(row,field);if(value!==undefined)out[field]=sanitize(value);}
+  for(const field of fields){const value=fieldAt(row,field);if(value!==undefined)out[field]=sanitize(value,0,lists);}
   return out;
 }
 /** Ids próximos do id que não existe (até 8), sem acento nem caixa: igual, prefixo,
@@ -310,7 +333,7 @@ function nearbyIds(list:AnyRecord[],want:string,limit=8){
   hits.sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id));
   return [...new Set(hits.map(h=>h.id))].slice(0,Math.max(0,limit));
 }
-export type QueryOptions={fields?:string[]};
+export type QueryOptions={fields?:string[];lists?:ListsMode};
 export function queryProject(loaded:LoadedProject,kind:string,id?:string,filters:Record<string,string>={},limit=30,options:QueryOptions={}){
   const all=collections(loaded.project,loaded.raw),list=all[kind];
   if(!list)throw Error(`Coleção desconhecida: ${kind}. Use ${Object.keys(all).filter((v,i,a)=>a.indexOf(v)===i).join(', ')}`);
@@ -333,6 +356,7 @@ export function queryProject(loaded:LoadedProject,kind:string,id?:string,filters
   }
   const shown=rows.slice(0,Math.max(LIMITS.listLimit.min,Math.min(LIMITS.listLimit.max,limit)));
   const fields=options.fields?.length?[...new Set(options.fields)]:[];
+  const lists:ListsMode=options.lists??'summary';
   /* `origin` é campo da linha, não do dado: com --fields volta só quando é pedido (a
      chave é o próprio nome `origin`, fora de `data`), então não entra em unknownFields. */
   const unknownFields=fields.length&&shown.length?fields.filter(f=>f!=='origin'&&!shown.some(r=>fieldAt(r,f)!==undefined)):[];
@@ -345,7 +369,7 @@ export function queryProject(loaded:LoadedProject,kind:string,id?:string,filters
       /* Sem --fields a linha é a de sempre (id, origin, data). Com --fields a linha traz
          id e os campos pedidos; a origem só vem se `origin` estiver na lista — repetir o
          mesmo caminho em cada linha era mais da metade de uma lista longa. */
-      const dado=fields.length?projectRow(r,fields):sanitize(r);
+      const dado=fields.length?projectRow(r,fields,lists):sanitize(r,0,lists);
       return !fields.length||fields.includes('origin')
         ?{id,origin:originOf(loaded,kind,id),data:dado}
         :{id,data:dado};

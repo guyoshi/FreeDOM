@@ -4,8 +4,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {buildIndex,contextOf,editBatch,editProgression,editProgressionBatch,editProject,findSymbols,loadProject,outline,parseBatchOps,parseProgressionBatchOps,queryProject,readSymbol,references,sanitize,undoEdit,undoLastEdit} from '../tools/agent/knowledge.ts';
-import {run,EXIT} from '../tools/freedom.ts';
-import {parseQueryFields} from '../tools/agent/limits.ts';
+import {run,EXIT,dropRepeatedInspection} from '../tools/freedom.ts';
+import {parseLists,parseQueryFields,parseOutlineParts} from '../tools/agent/limits.ts';
 
 function fixture(){
   const root=mkdtempSync(join(tmpdir(),'freedom-knowledge-'));
@@ -94,7 +94,76 @@ test('code read --lines lê só o pedaço do símbolo e code outline --fields es
     assert.equal(magro.unknownFields,undefined);
     const desconhecido=outline(index,'packages/core/big.ts',{fields:['name','naoExiste']}) as unknown as {unknownFields?:string[]};
     assert.deepEqual(desconhecido.unknownFields,['naoExiste'],'campo que não existe em nenhum símbolo volta nomeado');
+    // --parts escolhe as partes do mapa: sem ela vêm todas; com ela só as pedidas
+    const soSimbolos=outline(index,'packages/core/big.ts',{parts:['symbols'],fields:['name','line']}) as unknown as Record<string,unknown>;
+    assert.deepEqual(Object.keys(soSimbolos),['path','bytes','estimatedTokens','responsibility','symbols']);
+    const soDependencias=outline(index,'packages/core/big.ts',{parts:['imports','importers']}) as unknown as Record<string,unknown>;
+    assert.deepEqual(Object.keys(soDependencias),['path','bytes','estimatedTokens','responsibility','imports','importers']);
+    assert.equal(soDependencias.symbols,undefined,'símbolo não pedido não entra');
+    assert.deepEqual(parseOutlineParts('symbols, symbols'),{ok:true,value:['symbols']});
+    assert.equal(parseOutlineParts('symbols,naoExiste').ok,false);
   }finally{rmSync(root,{recursive:true,force:true});}
+});
+test('lista grande de objetos vem resumida com o tamanho, --lists full devolve inteira, e o olhar da partida não repete bloco',async()=>{
+  const quadros=Array.from({length:150},(_,i)=>({x:i*48,y:0,w:48,h:64}));
+  const resumo=sanitize({sprite:{frames:quadros}}) as {sprite:{frames:{_summary:string;length:number;sample:unknown[]}}};
+  assert.equal(resumo.sprite.frames.length,150,'o resumo diz quantos itens a lista tem de verdade');
+  assert.equal(resumo.sprite.frames.sample.length,3,'mostra 3 de exemplo em vez de cortar em 80 calado');
+  assert.match(resumo.sprite.frames._summary,/resumida/);
+  // lista pequena passa inteira e lista grande de primitivos continua resumida a partir de 80
+  assert.equal((sanitize({passos:[{a:1},{a:2}]}) as {passos:unknown[]}).passos.length,2);
+  const primos=Array.from({length:200},(_,i)=>i);
+  assert.deepEqual(sanitize(primos),{_summary:'lista grande omitida',length:200,sample:primos.slice(0,12)});
+  // --lists full devolve as listas inteiras, sem resumir nem cortar
+  const cheia=sanitize({sprite:{frames:quadros}},0,'full') as {sprite:{frames:unknown[]}};
+  assert.equal(cheia.sprite.frames.length,150);
+  assert.equal((sanitize(primos,0,'full') as unknown[]).length,200);
+  assert.deepEqual(parseLists('summary'),{ok:true,value:'summary'});
+  assert.deepEqual(parseLists('full'),{ok:true,value:'full'});
+  assert.equal(parseLists('meio').ok,false,'valor fora dos dois modos é erro nomeado');
+  // consulta de morador com sprite grande: o resumo vale na resposta do query
+  const root=mkdtempSync(join(tmpdir(),'freedom-listas-'));
+  const file=join(root,'demo.freedom.json');
+  const demo=JSON.parse(readFileSync(new URL('../examples/demo/demo.freedom.json',import.meta.url),'utf8'));
+  demo.project.characters=[{id:'ana',name:'Ana',speed:5,scale:1,
+    sprite:{image:'data:image/png;base64,AAAA',width:48,height:128,anchor:{x:0.5,y:1},
+      frames:Array.from({length:24},(_,i)=>({x:(i%4)*12,y:Math.floor(i/4)*16,w:12,h:16})),animations:[]}}];
+  writeFileSync(file,JSON.stringify(demo));
+  try{
+    const loaded=loadProject(file);
+    const curto=queryProject(loaded,'resident','ana',{},30);
+    const spriteCurto=(curto.results[0].data as {sprite:{frames:{_summary?:string;length?:number;sample?:unknown[]}}}).sprite;
+    assert.equal(spriteCurto.frames.length,24);assert.equal(spriteCurto.frames.sample?.length,3);
+    const inteiro=queryProject(loaded,'resident','ana',{},30,{lists:'full'});
+    const spriteInteiro=(inteiro.results[0].data as {sprite:{frames:unknown[]}}).sprite;
+    assert.equal(spriteInteiro.frames.length,24,'--lists full traz os 24 quadros, não um resumo');
+    assert.ok(JSON.stringify(inteiro).length>JSON.stringify(curto).length,'o resumo ocupa menos que a lista inteira');
+  }finally{rmSync(root,{recursive:true,force:true});}
+  // olhar da partida: o bloco repetido em outra parte da mesma resposta sai e é dito
+  const metrics={partial:false,activeMs:1};
+  const monta=():Record<string,unknown>=>({
+    page:{title:'T',runLog:{summary:{entries:2},last:[{seq:1}]}},
+    inspection:{sections:[
+      {id:'progression',data:{milestones:[1,2],metrics:{...metrics}}},
+      {id:'progressionMetrics',data:{...metrics}},
+      {id:'runLog',data:{summary:{entries:2},entries:[{seq:1},{seq:2}]}},
+    ]},
+  });
+  const d=monta();const saiu=dropRepeatedInspection(d);
+  assert.equal(saiu.length,2);
+  const secoes=(d.inspection as {sections:{id:string;data:Record<string,unknown>}[]}).sections;
+  assert.equal(secoes[0].data.metrics,undefined,'as métricas repetidas saem quando a seção de métricas veio junto');
+  assert.deepEqual(secoes[0].data.milestones,[1,2],'o resto da seção fica');
+  assert.equal((d.page as Record<string,unknown>).runLog,undefined);
+  // pedir só uma das partes não tira nada: não há repetição na resposta
+  const soUm:Record<string,unknown>={page:{title:'T',runLog:{summary:{entries:2}}},
+    inspection:{sections:[{id:'progression',data:{metrics:{...metrics}}}]}};
+  assert.deepEqual(dropRepeatedInspection(soUm),[]);
+  assert.ok((soUm.page as {runLog?:unknown}).runLog!==undefined);
+  // métricas diferentes não são repetição: as duas ficam
+  const diferentes:Record<string,unknown>={inspection:{sections:[
+    {id:'progression',data:{metrics:{a:1}}},{id:'progressionMetrics',data:{a:2}}]}};
+  assert.deepEqual(dropRepeatedInspection(diferentes),[]);
 });
 test('query omite base64 e listas grandes; edit dry-run/apply/undo valida e detecta concorrência',()=>{
   assert.match(String(sanitize('data:image/png;base64,'+'a'.repeat(100))),/omitido/);
@@ -223,6 +292,11 @@ test('benchmark mede as tarefas de referência em dry-run, pula sem dado com mot
   demo.project.economy={currencies:[{id:'moeda',name:'Moeda',icon:'m',initial:0}],
     items:[{id:'tenda',name:'Tenda',icon:'t',price:10,category:'other'},{id:'corda',name:'Corda',icon:'c',price:5,category:'other'}],
     inventory:{slots:9,start:{}},warehouse:{slots:9,start:{}}};
+  // um morador com sprite de 24 quadros: a consulta de moradores mede o resumo das listas.
+  demo.project.characters=[{id:'ana',name:'Ana',speed:5,scale:1,
+    sprite:{image:'data:image/png;base64,AAAA',width:48,height:128,anchor:{x:0.5,y:1},
+      frames:Array.from({length:24},(_,i)=>({x:(i%4)*12,y:Math.floor(i/4)*16,w:12,h:16})),animations:[]}}];
+
   writeFileSync(file,JSON.stringify(demo));
   writeFileSync(profile,JSON.stringify({version:1,milestones:{list:[{name:'Começo'}]},itemPrices:{tenda:10}})+'\n');
   const baseBefore=readFileSync(file,'utf8'),profileBefore=readFileSync(profile,'utf8');
@@ -233,13 +307,13 @@ test('benchmark mede as tarefas de referência em dry-run, pula sem dado com mot
       totals:{measuredTasks:number;skippedTasks:number;outputBytes:number;printedBytes:number;referenceDumpBytes:number}};
     assert.equal(data.repeat,2);
     // tenda tem override do perfil: a edição da base mede na corda, a do perfil na tenda.
-    for(const name of ['context','codeFind','codeRead','codeReadSlice','codeOutlineFields','validateProject','queryMap','queryItem','queryFields','editDryRun','editBatchDryRun','editProgressionDryRun','promptToPrototype','promptToPrototypeEn']){
+    for(const name of ['context','codeFind','codeRead','codeReadSlice','codeOutlineFields','codeOutlineParts','validateProject','queryMap','queryItem','queryFields','queryResidents','editDryRun','editBatchDryRun','editProgressionDryRun','promptToPrototype','promptToPrototypeEn']){
       assert.equal(typeof data.tasks[name].ms,'number',name);
       assert.ok((data.tasks[name].outputBytes??0)>0,name);
       assert.ok((data.tasks[name].estimatedTokens??0)>0,name);
       assert.ok((data.tasks[name].printedBytes??0)>=(data.tasks[name].outputBytes??0),`${name}: o impresso nunca é menor que o compacto`);
     }
-    assert.equal(data.totals.measuredTasks,14);assert.equal(data.totals.skippedTasks,0);
+    assert.equal(data.totals.measuredTasks,16);assert.equal(data.totals.skippedTasks,0);
     assert.ok(data.totals.outputBytes>0&&data.totals.referenceDumpBytes>0);
     // Medição honesta: a resposta que a CLI escreve com --json recuado é maior que o JSON
     // compacto, e é o tamanho que uma IA lê de verdade quando não pede --compact.
