@@ -144,7 +144,7 @@ Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o m
 | E1 | Simulação determinística do jogo no Node (sem navegador) | **feito** (01/01) | Dois processos com a mesma semente dão o mesmo hash; 30 dias de jogo simulados sem render — `core/sim-runner.ts`, `npm run sim`, `tests/sim-runner.test.ts` (5 testes), `docs/SIMULATION.md` |
 | E2 | Simulador de balanceamento | **feito** (01/01) | Relatório com tempo até desbloqueio, fluxo de moedas e gargalo, repetível por semente — `core/sim-balance.ts`, `npm run balance`, `tests/sim-balance.test.ts` (5 testes), `docs/SIMULATION.md` |
 | E3 | Inspeção de jogo e cenários em lote | **feito** (01/01) | Inventário, tarefas e economia legíveis pelo agente; lote compara estados — `core/sim-inspect.ts`, `core/sim-batch.ts`, `npm run inspect` (+ `--batch`), `tests/sim-inspect.test.ts` (5 testes), `examples/sim/lote.json`, `docs/SIMULATION.md` |
-| E4 | Desempenho por módulo | a fazer | Tamanho de build e custo por turno medidos antes/depois de ligar cada módulo |
+| E4 | Desempenho por módulo | **feito** (01/01) | Tamanho de build e custo por turno medidos antes/depois de ligar cada módulo — `core/module-cost.ts`, `npm run cost`, `tests/module-cost.test.ts` (4 testes), `docs/PERFORMANCE.md` |
 
 ### Lote F — Distribuição e interoperabilidade
 
@@ -1336,6 +1336,39 @@ era a da **mochila da vila**, não a do armazém — a linha foi separada ("Arma
 só faz sentido enquanto falta construir.
 
 **Suíte 1043/1043, `tsc` limpo.** Próximo: E4 (desempenho por módulo).
+
+### 01/01/2027 (33) — Lote E, item E4: quanto pesa e quanto custa cada módulo
+
+**O que entrou.** `core/module-cost.ts`: `measureTickMs` (mundo novo com a mesma semente, aquecimento,
+`ticks` cronometrados, mediana/mínimo/máximo), `selectionOf` (a seleção de módulos do projeto, ou a
+padrão do perfil 2d) e `moduleCosts` — para cada módulo do catálogo: ligado/obrigatório, pacotes npm
+que declara, **peso** do pacote (o primeiro que traz paga; os outros dizem `dividido com …`) e o
+**turno do núcleo** com o módulo desligado, com **delta** e **ruído** ao lado. `tools/cost.ts` +
+`npm run cost`: lê o peso em `node_modules` (arquivo de entrada do pacote, bruto e gzip), aceita
+`--ticks`, `--repeats`, `--measure a,b`, `--template`, `--project`, `--json`. `docs/PERFORMANCE.md`
+ganhou a seção; capacidade `module-cost`.
+
+**O erro de medição que a primeira tentativa mostrou (e o conserto).** Medindo a referência primeiro
+e cada módulo depois, o turno saía 0,41 ms na referência e 0,16–0,23 ms nos módulos: **delta falso de
+−0,2 ms**, que faria crer que desligar módulo acelera o jogo. Não era o módulo: era o aquecimento do
+motor (JIT) — quem mede primeiro paga a conta. Agora as medições são **intercaladas** (referência e
+cada módulo, um logo depois do outro), a primeira rodada inteira é descartada e o ruído vai escrito
+no relatório (`dentro do ruído ±0,05`). Com isso os deltas ficam em ~0, como devem.
+
+**O que o número diz.** Os módulos do catálogo ligam o **renderizador** (áudio, luz, partículas,
+filtros, câmera — `runtime-phaser/module-wiring.ts`) e o núcleo **não lê a seleção**: desligar um
+módulo não muda o turno do núcleo. O relatório diz isso na cara, em vez de inventar ganho. Peso real
+achado: `phaser` 9,3 MB (1,6 MB gzip) cobre 9 módulos (sprites, tilemaps, camera, filters, lighting,
+particles, tweens, audio, physics); `spectorjs` 1,2 MB (308 KB gzip); `zod` declara uma entrada de 422 B que só re-exporta — daí a
+leitura somar a pasta do pacote quando a entrada tem menos de 4 KB, em vez de dizer que a biblioteca
+não pesa nada. Núcleo medido no modelo farm: ~0,22 ms por turno.
+
+**Gate cumprido:** (1) turno medido com ruído declarado e ordem mínino ≤ mediana ≤ máximo; (2) cada
+módulo sai com peso, ligado/desligado, turno e delta (o obrigatório não finge número; quem não foi
+pedido diz `não cronometrado`); (3) a seleção do arquivo manda (módulo fora sai desligado);
+(4) a linha de comando mostra e recusa turno zero e modelo desconhecido.
+
+**Suíte 1047/1047, `tsc` limpo.** Lote E fechado (E1–E4).
 
 ### 02/01/2027 (26) — Fase 0: os documentos deixam de mandar abrir página que não existe
 

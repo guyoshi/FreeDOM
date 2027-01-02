@@ -1,4 +1,39 @@
 # Benchmark FreeDOM 2D
+
+## Custo por módulo (Lote E, item E4): `npm run cost`
+
+Quanto pesa cada módulo do catálogo e quanto custa o turno do núcleo com ele ligado e desligado.
+
+```
+npm run cost -- --ticks 200 --repeats 2
+npm run cost -- --project ..\Projects\island-demo\island-demo.freedom.json --ticks 100
+npm run cost -- --measure audio,lighting,particles,filters,camera --json
+```
+
+O que sai por módulo: se está **ligado** na seleção do projeto (os obrigatórios — phaser, zod, core —
+sempre), os **pacotes** npm que ele declara, o **peso** do pacote (arquivo de entrada, bruto e gzip;
+o primeiro módulo que traz o pacote paga a conta e os outros dizem `dividido com …`) e o **turno do
+núcleo** (ms por turno) com o módulo desligado, mais o **delta** contra a referência com o **ruído**
+da medição ao lado (`dentro do ruído ±0,05` quando a diferença não diz nada).
+
+Como a medição é feita: cada passagem cria o mundo de novo com a mesma semente, aquece alguns turnos
+e cronometra `--ticks` turnos; as medições são **intercaladas** (referência e cada módulo, um depois
+do outro) e a primeira rodada é descartada, senão quem mede primeiro paga sozinho o aquecimento do
+motor — foi o que aconteceu na primeira tentativa, com deltas falsos de −0,2 ms.
+
+**O que o número diz e o que não diz.** Os módulos do catálogo ligam subsistemas do
+**renderizador** (`runtime-phaser/module-wiring.ts`: áudio, luz, partículas, filtros, câmera) e o
+núcleo do jogo **não lê a seleção**: por isso desligar um módulo não muda o turno, e o relatório
+mostra isso em vez de inventar ganho. O que muda com um módulo é o que o navegador desenha e toca —
+isso é medido pelo `benchmark:core` e pelo medidor de página (`tools/play-bench.py`), não aqui. O
+peso é o da biblioteca do módulo, não o pedaço do build do jogador: esse é o `npm run peso`.
+
+| Arquivo | O que é |
+|---|---|
+| `packages/core/module-cost.ts` | `measureTickMs`, `selectionOf`, `moduleCosts` |
+| `tools/cost.ts` | o comando (`npm run cost`) e a leitura do peso em `node_modules` |
+| `tests/module-cost.test.ts` | os testes do gate do E4 |
+
 Não confundir execução em software com FPS em GPU de jogador. Os números são amostras locais, não metas garantidas. O teste visual usa geometria provisória e uma entidade, não uma simulação de milhares de moradores.
 
 ## Reproduzir
