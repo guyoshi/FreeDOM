@@ -299,7 +299,7 @@ const catalog: Capability[] = [
   {id:'animals',title:'Animais da fazenda',domain:'mundo',state:'integrated',
     summary:'Seis espécies com variantes raras, recoloridas da arte, com produto e passeio.',
     intents:['animal','galinha','pato','ovelha','cabra','vaca','cavalo','fazenda'],
-    files:['packages/core/farm-animals.ts'],tests:['tests/farm-animals.test.ts']},
+    files:['packages/core/farm-animals.ts','packages/core/map-places.ts'],tests:['tests/farm-animals.test.ts','tests/map-places.test.ts']},
   {id:'wildlife',title:'Bichos do cenário',domain:'mundo',state:'integrated',
     summary:'Pássaros, borboletas, abelhas, sapos, lagartos e caranguejos com rotina própria.',
     intents:['passaro','borboleta','abelha','sapo','lagarto','caranguejo','gaivota','wildlife'],

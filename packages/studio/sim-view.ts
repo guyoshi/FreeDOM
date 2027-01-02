@@ -75,6 +75,7 @@ import {movementPort} from '../core/event-movement.ts';
 import {worldPort,emotes,animationPose,actorSpriteMotion} from '../core/event-world.ts';
 import type {ActorAnimation} from '../core/event-world.ts';
 import {Parallels} from '../core/parallel.ts';
+import {farmMapPlaces} from '../core/map-places.ts';
 import {screenEffects} from '../runtime-phaser/extensions.ts';
 import {startStorm} from './weather-fx.ts';
 import {createMistTrail} from './mist-fx.ts';
@@ -112,7 +113,6 @@ import {systemsOn} from './systems-view.ts';
 import {controlsOf} from '../core/input.ts';
 import {musicForMap,musicForMeteors,musicForTitle,projectSettings} from '../core/model.ts';
 import {uiOf} from '../core/ui.ts';
-import {translatorFor} from '../core/localization-screen.ts';
 import {renderScreen} from '../runtime-phaser/ui.ts';
 import type {ButtonAction} from '../runtime-phaser/ui.ts';
 import {Input,dialogInput} from '../runtime-phaser/input.ts';
@@ -773,6 +773,9 @@ export function simView(app:App):Node[]{
       out.push({id:'recurso:'+itemId,kind:'resource',x:at.x,y:at.y,name:item.name,
         detail:spots.length+(spots.length===1?' lugar':' lugares')+' · '+region(at.x,at.y),image:item.image});
     }
+    // Farm animals the player keeps (galinha, vaca, ovelha…), from the live
+    // actors — not residents, and never the talking neighbours.
+    out.push(...farmMapPlaces(g.farmAnimals(),region));
     g.pins().forEach((p,i)=>out.push({id:p.id,kind:'pin',x:p.x,y:p.y,name:p.name||'Alfinete '+(i+1),detail:region(p.x,p.y)}));
     // Nothing under fog is given away.
     return out.filter(p=>!g.foggy(Math.round(p.x),Math.round(p.y)));
@@ -1410,7 +1413,7 @@ export function simView(app:App):Node[]{
       menu.close();
       if(a.kind==='event')void run(a.target);
       else if(a.kind!=='resume')bar.querySelector<HTMLButtonElement>(`[data-menu=${a.kind}]`)?.click();
-    },translatorFor(doc.project));
+    });
     view.update({name:names().get(g.playerId)??'',map:g.mapId,title:doc.project.title,inventory:agent?.inventory??{},
       attributes:doc.rules.attributes.map(a=>({id:a.id,value:agent?.attributes[a.id]??a.initial,max:a.max}))});
     menu.replaceChildren(view.root);if(!menu.open)menu.showModal();menu.querySelector('button')?.focus();
@@ -2922,20 +2925,6 @@ function syncRelief(project:Parameters<typeof reliefOf>[0]&Parameters<typeof act
     /* P138: ir a outro mapa do projeto pelo mesmo caminho de quem joga (é o `travelTo` do jogo).
        Serve à cena de teste de dois mapas: visitar o segundo e voltar deixa o simulado dele
        andando sozinho, como no jogo de verdade. */
-    /* Abrir uma casa na tela (o `stops[].open` do descritor): a casa por dentro, com os móveis —
-       o mesmo caminho de clicar na casa e "Entrar". Só no modo de teste; nada vira regra. */
-    house:(a:unknown)=>{
-      const o=(a&&typeof a==='object'?a:{id:String(a??''),inside:true}) as {id?:string;inside?:boolean};
-      const id=String(o.id??''),inside=o.inside!==false;
-      const here=[...game!.houseList().map(h=>h.id),...game!.shelterList().map(t=>t.id)];
-      if(!here.includes(id))
-        return {error:'NO_HOUSE',message:`Casa "${id}" não está neste mapa (casas e tendas: ${here.join(', ')||'nenhuma'}).`};
-      let opened=false;
-      try{opened=!!hud?.showHouse(id,inside);}
-      catch(e){return {error:'OPEN_FAILED',message:e instanceof Error?e.message:String(e)};}
-      if(!opened)return {error:'OPEN_FAILED',message:`A casa "${id}" não abriu.`};
-      return {house:id,inside};
-    },
     travel:(id:unknown)=>{
       const mapId=String(id),maps=[game!.project.scene,...game!.project.maps??[]].map(m=>m.id);
       if(!maps.includes(mapId))
