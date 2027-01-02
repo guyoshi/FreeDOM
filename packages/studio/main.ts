@@ -7,6 +7,7 @@ import type {Doc} from './store.ts';
 import {sceneView} from './scene-view.ts';
 import {simView,stopSimulation,isPaused,setPaused} from './sim-view.ts';
 import {eventsView} from './events-view.ts';
+import {cinemaView} from './cinema-view.ts';
 import {effectsView,stopEffectsView} from './effects-embed.ts';
 import {castView} from './cast-view.ts';
 import {systemsView} from './systems-view.ts';
@@ -20,7 +21,7 @@ import {icon} from './icons.ts';
 import {iconNode} from '../runtime-phaser/icon-resolver.ts';
 import {ensureBaseTileset} from '../core/base-tileset.ts';
 import {checkExternalProjectFileChange,flushProjectFileSave,onProjectFileChange,openProjectFile,projectFileState,restoreProjectFile,saveProjectFileAs,scheduleProjectFileSave} from './project-file.ts';
-const views={start:startView,scene:sceneView,cast:castView,events:eventsView,systems:systemsView,art:artView,screens:uiView,play:simView,effects:effectsView,sprites:spritesView};
+const views={start:startView,scene:sceneView,cast:castView,events:eventsView,cinema:cinemaView,systems:systemsView,art:artView,screens:uiView,play:simView,effects:effectsView,sprites:spritesView};
 export type Tab=keyof typeof views;
 let tab:Tab='scene';
 export type App={/** The standalone player: no editor around the game. */ player?:boolean;render():void;commit(change:(d:Doc)=>void):boolean;message(value:unknown):void;go(tab:Tab):void;openProjectFile():void;saveProjectFileAs():void;repaint?:()=>void};
@@ -107,7 +108,7 @@ addEventListener('keydown',e=>{
   if(key==='z'){e.preventDefault();if(e.shiftKey)redo();else undo();}
   else if(key==='y'){e.preventDefault();redo();}
 });
-const tabs:[Tab,string,string][]=[['scene','map','Mundo'],['cast','people','Personagens'],['events','book','Eventos'],['systems','gear','Sistemas'],['screens','screens','Telas'],['art','art','Arte'],['effects','light','Efeitos']];
+const tabs:[Tab,string,string][]=[['scene','map','Mundo'],['cast','people','Personagens'],['events','book','Eventos'],['cinema','cinema','Cinema'],['systems','gear','Sistemas'],['screens','screens','Telas'],['art','art','Arte'],['effects','light','Efeitos']];
 by('tabs').append(...tabs.map(([id,i,label])=>{const b=iconButton(i,label,()=>app.go(id),{},true);b.dataset.tab=id;return b;}));
 // TESTAR turns into a red PARAR while the game runs; stopping goes back to where you were.
 let beforeTest:Tab='scene';

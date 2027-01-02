@@ -107,7 +107,7 @@ contagem de linhas (conferida em 01/01) e do `npm run freedom -- benchmark --jso
 
 | # | Item | Estado | Gate mensurável |
 |---|---|---|---|
-| B1 | Catálogo de capacidades por domínio e por intenção | **feito (v1)** (01/01: 53 capacidades) | `npm run capabilities -- find "câmera"` devolve estado real; 53 capacidades (39 prontas, 11 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe. Cresce conforme o motor ganha capacidade nova (entraram `prompt-prototype`, `visual-identity`, `event-editor` e `character-animation`) |
+| B1 | Catálogo de capacidades por domínio e por intenção | **feito (v1)** (01/01: 54 capacidades) | `npm run capabilities -- find "câmera"` devolve estado real; 54 capacidades (40 prontas, 11 parciais, 3 por fazer); teste reprova arquivo/teste/ação que não existe. Cresce conforme o motor ganha capacidade nova (entraram `prompt-prototype`, `visual-identity`, `event-editor`, `character-animation` e `cutscene-timeline`) |
 | B2 | Ativação efetiva de módulos (só o que o jogo usa) | **feito** (01/01: som, luz e partículas no runtime vivo; pacote do jogador 3 078 KB / 960 KB gzip) | No `sim-view` (runtime vivo) e na tela de título: sem áudio nada toca nem é baixado, sem luz a cena fica clara, sem partículas nada de clima/folhas/pegadas (os **bichos continuam**) — 15 testes + build verde. **Filtros**: o jogo não aplica filtro de câmera (a trava vale na prévia do Studio). **Pacote**: renderizador agora usa o Phaser já minificado (3 433 → 3 078 KB brutos). **Corte por projeto** (um jogo sem pesca baixar menos) fica como decisão: precisa de build por projeto e das regras separadas (B4) |
 | B3 | Prefabs, variantes e overrides | **feito** (01/01) | Um template usa prefab sem duplicar código; override individual coberto por teste |
 | B4 | Núcleo compacto: separar `core/game.ts` por responsabilidade | **em andamento** (01/01: DEV, lixo, tarefas, fazenda e pesca fora; 5 206 → 4 658) | `game.ts` menor em passos pequenos, suíte verde em cada passo, sem mudar comportamento. Já saíram: `game-dev.ts`, `game-waste.ts`, `game-tasks.ts`, `game-farm.ts`, `game-fishing.ts` |
@@ -131,7 +131,7 @@ Gate de cada uma: operação no Studio **e** comando equivalente na CLI, com o m
 |---|---|---|---|
 | D1 | Lógica visual: o editor de eventos igualado na CLI | **feito** (01/01) | `npm run events -- actions\|action\|list\|show\|check\|add\|rename\|remove\|link\|step add\|move\|remove <workspace> [--apply] [--json]` com as mesmas funções puras do editor do Studio (`core/event-editor.ts`), ensaio por padrão e o validador do workspace antes de gravar; `tests/events-cli.test.ts` 5/5; `docs/EVENTS-CLI.md` |
 | D2 | Animação e transições de estado | **feito** (01/01) | Clipes por estado (parado, andando, trabalhando…) no Studio (seletor de estado + 4 lados + prévia do estado) e na CLI (`npm run characters -- <projeto> clip\|entry\|show`), sobre as mesmas funções puras (`core/animation-state.ts`, `core/character-editor.ts`); o quadro de descanso é o que o ciclo repete, então a caminhada começa e descansa nele e quem para fica de pé (nunca com o pé no ar); `tests/animation-state.test.ts` 6/6; `docs/ANIMATION.md` |
-| D3 | Cutscene com timeline | a fazer | Linha do tempo (fala, câmera, espera, efeito) montada em comando e no Studio, rodada no jogo e pulável |
+| D3 | Cutscene com timeline | **feito** (01/01) | Linha do tempo (fala, câmera, espera, efeito) em `npm run cutscene -- list\|show\|new\|add\|move\|remove\|skippable\|check` e na aba Cinema do Studio, sobre as mesmas funções puras (`core/cutscene.ts`); a cutscene é receita de evento com `skippable`, roda no mesmo executor do jogo e o `EventRunner` a encerra como pulada (`tests/cutscene.test.ts` 5/5); `docs/CUTSCENE.md` |
 | D4 | Interface que se ajusta à tela (responsiva) | a fazer | A mesma janela em 1280×720, 1920×1080 e 2560×1440 sem corte, sobra ou sobreposição |
 | D5 | Economia como tela visual | a fazer | Oferta, preço, custo e desbloqueio da economia legíveis e editáveis numa tela, com o mesmo validador |
 | D6 | Missões como tela visual | a fazer | Objetivos, passos e recompensa da missão legíveis e editáveis numa tela, com o mesmo validador |
@@ -929,4 +929,37 @@ folhas).
 
 **Próximo passo do D:** D3 (cutscene com timeline) — depois D4 (interface responsiva), D5 (economia em
 tela), D6 (missões em tela) e D7 (localização).
+
+### 01/01/2027 (22) — Lote D, item D3: cutscene com linha do tempo (fala, câmera, espera, efeito) e pulável
+
+**A escolha que fez o item caber no motor:** cutscene **é uma receita de evento**. O executor que já
+existe (`EventRunner`), as barras de cinema (`cutscene.set`), a câmera (`camera.focus`), a espera
+(`wait`), o tremor/o clarão/o escurecer (`camera.shake`, `camera.flash`, `transition.fade`) e o
+**Pular** (a marca `skippable`, com `EventSkipped`) já estavam lá. O que faltava era a **linha do
+tempo**: montar isso em marcas, ler de volta e editar em tela e em comando.
+
+**Feito:** `core/cutscene.ts` (novo, dado puro) com o esquema das quatro marcas, `cueStep` (marca →
+passo de evento) e `stepCue` (caminho de volta, para mostrar a linha do tempo de uma receita que já
+existe), `describeCue` (o texto que o criador lê), `cueSeconds`/`timelineOf` (marcas em ordem, tempo
+aproximado e os passos que não são marcas), `isCutscene`, `newCutscene` (já com as barras de cinema
+ligadas e pulável), `addCue` (no fim ou em posição), `removeCue`, `moveCue` e `setSkippable`.
+`tools/cutscene.ts` + `npm run cutscene -- list|show|new|add|move|remove|skippable|check`: aceita
+"câmera"/"espera" ou `camara`/`efeito`, ensaio por padrão, `--apply` valida o workspace antes de gravar
+(entidade que não existe, zoom fora de 1–3 e efeito desconhecido não entram), códigos 0/1/2/3 e `check`
+que acusa cutscene com marcas e sem pulável. No Studio entrou a aba **Cinema** (`cinema-view.ts`, ícone
+próprio): lista à esquerda, cartões das marcas com subir/descer/remover e campos no lugar, "Adicionar"
+(Fala, Câmera, Espera, Efeito), caixa "O jogador pode pular" e o tempo aproximado no cabeçalho.
+
+**Provas:** `tests/cutscene.test.ts` **5/5** (marca ↔ passo e linha do tempo lida de volta; entrar em
+posição, mover, tirar dizendo o que saiu e desligar o pulável; a cena rodando no `EventRunner` na ordem
+— barras, fala, câmera, espera, tremor — e o pulo no meio da espera terminando como `skipped`, sem
+Pular quando a marca não está; CLI montando as quatro marcas, gravando só com `--apply`, movendo,
+tirando, conferindo e devolvendo JSON; uso errado, tipo desconhecido e entidade que não existe).
+Suíte **981/981**, `tsc --noEmit` 0 erros, build verde, capacidade `cutscene-timeline` (**54
+capacidades, 40 prontas**). Limites ditos em `docs/CUTSCENE.md`: a linha do tempo é sequencial (sem
+passos em paralelo nem ramificação), cobre as quatro marcas, não tem prévia dentro do Studio e não
+serve como efeito inicial do mapa.
+
+**Próximo passo do D:** D4 (interface que se ajusta à tela) — depois D5 (economia em tela), D6
+(missões em tela) e D7 (localização).
 

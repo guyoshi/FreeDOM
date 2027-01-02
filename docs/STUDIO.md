@@ -82,6 +82,15 @@ Aba **Personagens e objetos → Modelos de personagem**. O modelo guarda aparên
 
 Ainda não: atributos/inventário/diálogo no modelo, sons e luz por personagem. No "Testar jogo" do editor o sprite aparece parado; a animação roda em "▶ Play".
 
+## Cutscene (aba Cinema, CRIADO, TESTAR)
+
+A aba **Cinema** monta a linha do tempo de uma cutscene: **fala**, **câmera**, **espera** e **efeito**
+(tremor, clarão, escurecer, clarear), em ordem, com subir/descer/remover em cada marca, os campos no
+lugar, "Nova cutscene" (já com as barras de cinema ligadas) e a caixa **"O jogador pode pular"**. A
+cutscene é uma receita de evento: roda no jogo pelo mesmo executor e é pulável pelo botão "Pular".
+Mesma coisa na linha de comando: `npm run cutscene -- list|show|new|add|move|remove|skippable|check`.
+Detalhes e limites em `docs/CUTSCENE.md`.
+
 ## Diálogos, popups e alertas
 Prontos em todo projeto; ajuste na aba Telas (balão ou caixa, letras por segundo, posição e duração dos alertas, botões de teste).
 - Fala com texto surgindo: clique ou tecla de interação completa; depois avança a página.
