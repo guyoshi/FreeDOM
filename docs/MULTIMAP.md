@@ -14,10 +14,12 @@ descreve sistema que ainda não exista.
   `links` (ligação de volta) e as suas entidades; `mapId` diz qual está ativo.
 - **Um simulado por mapa:** `sims: Map<mapId, Simulation>` (`get sim()` é o do mapa ativo). O save
   guarda `sims[mapId]` (`GameSave.sims`), então o estado de cada mapa sobrevive a salvar/recarregar.
-- **Viagem:** `travelTo(mapId, at?)` (público) e `travel(mapId, at)` (privado) trocam o `mapId`,
-  guardam o estado dos agentes do mapa que sai (`stash()`), reconstroem o mapa de destino
-  (`build(mapId, …)`) e tiram o jogador do mapa deixado (`dropPlayer(from)`), emitindo
-  `map.entered`. Destino inválido é recusado, e um erro no meio devolve o `mapId` anterior.
+- **Viagem:** `travelTo(mapId, at?, manifest?)` (público) e `travel(mapId, at, riders)` (privado)
+  trocam o `mapId`, guardam o estado dos agentes do mapa que sai (`stash()`), reconstroem o mapa de
+  destino (`build(mapId, …)`) e tiram quem viajou do mapa deixado (`dropFrom(from, [jogador,
+  passageiros…])`), emitindo `map.entered`. O manifesto (`passengers`, `cargo`) é validado antes de
+  sair; destino inválido é recusado, e um erro no meio devolve o `mapId` e as marcas de viagem
+  anteriores.
 - **Mudanças por mapa:** `changes.maps[mapId]` (obras, colheita, pintura, plantio… por mapa), com
   `planted` e `farm` carregando `mapId` em cada item.
 - **Ausentes e visitas:** `away` e `visits` já existem e são salvos.
@@ -129,8 +131,20 @@ descreve sistema que ainda não exista.
    **`agent dev travel --arg <mapa>`** entrou na lista fechada de ajustes de teste (`DEV_ACTIONS`,
    `window.freedomDev.travel`), e ajuste que a página recusa (`{error}`) agora sai com código
    diferente de zero em vez de passar por sucesso.
-6. **Fechamento.** `npm test`, `npx tsc --noEmit`, teste de fronteira motor×jogo, testes do projeto
-   da ilha; docs, `capabilities`, fichas P138/P140 no planejamento.
+6. ✅ **Fechamento (feito 01/01/2027).** `npm test` **968 de 968 passando**; `npx tsc --noEmit` **0
+   erros**; teste de fronteira motor×jogo verde (a capacidade `multi-map` aponta para o exemplo
+   genérico `examples/scenes/demo-dois-mapas.scene.json`, não para pasta de jogo); capacidade nova
+   `multi-map` no catálogo (`state:'partial'`, com o que já existe e o que falta); `docs/MULTIMAP.md`,
+   `docs/TEST_SCENE.md` (`second` e `map-advanced`), `docs/AGENT.md` (`agent dev travel`) e
+   `docs/ROADMAP-AI-FIRST.md` (registro das fases 1 a 5) atualizados; ficha P138 e `PENDENCIAS.md`
+   da ilha atualizados. **Testes do projeto da ilha (74 arquivos): 30 falham, todos anteriores a
+   esta frente e de conteúdo** (29 em 19 arquivos: aurora, bronze, cristal, dons, economy, shelf,
+   gather, nature, renewal, pockets, catálogos de diálogo, receitas, limites, som; e o
+   `stations.test.ts`, que nem carrega por importar um `.css`) — conferido numa cópia do motor de
+   antes das fases 4 e 5: falham igual; ficam anotados em `PENDENCIAS.md` da ilha para quem cuida
+   do conteúdo. **Fica para depois, declarado:** viagem com tempo ("transitando"), veículo como
+   abrigo, mapas de instância; a rotina que muda de mapa, a natureza viva e o pomar seguem só no
+   mapa olhado, e os eventos dos turnos de um mapa inativo não passam pelos tratadores do `Game`.
 
 ## Decisões já tomadas (para não refazer)
 
