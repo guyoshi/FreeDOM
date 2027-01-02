@@ -81,7 +81,7 @@ import {placedSchema,stageOf,stageWaitTicks,withPlacements,validatePlacements} f
 import type {Placed} from './placements.ts';
 import {activePage} from './pages.ts';
 import {Random} from './random.ts';
-import {BAG_SLOTS,areaAt,biting,hotspots,isWater,shores} from './fishing.ts';
+import {BAG_SLOTS,areaAt,biting,hotspots,isWater,shores,waterRare} from './fishing.ts';
 import {withTagged,withTagRules,isTagged,taggedAt} from './tags.ts';
 import {GATHER_KINDS,GATHER_MAX,GATHER_RADIUS,around} from './gather.ts';
 import {Gatherings,gatheringsSchema,gatheringsSaveSchema} from './gatherings.ts';
@@ -718,8 +718,8 @@ export class Game{
     const rarity=new Map((this.project.economy?.items??[]).map(i=>[i.id,i.rarity]));
     sim.rarityOf=item=>rarity.get(item);
     sim.shoal=cell=>{const s=this.shoalsAt(mapId);return s?.spots.some(p=>p.x===cell.x&&p.y===cell.y)?s.rare:undefined;};
-    sim.waters=cell=>{const water=view.scene.materials?.[cell.y*view.scene.width+cell.x],sky=this.project.settings?.sky?.weather;
-      return {water,hour:this.hour,area:areaAt(this.rules.waters,mapId,cell,water),month:this.date?.month,...(sky?{weather:this.weather}:{})};};
+    sim.waters=cell=>{const water=view.scene.materials?.[cell.y*view.scene.width+cell.x],sky=this.project.settings?.sky?.weather,area=areaAt(this.rules.waters,mapId,cell,water);
+      return {water,hour:this.hour,area,month:this.date?.month,rare:this.rareWaterAt(area),...(sky?{weather:this.weather}:{})};};
     sim.fruit=(id,commit)=>this.harvestFruit(mapId,id,commit);
     sim.foods=Object.fromEntries((this.project.economy?.items??[]).filter(i=>i.eat).map(i=>[i.id,i.eat!]));sim.worth=this.worth;sim.made=recipe=>!this.rules.pot||!!this.progress.done['prato:'+recipe];if(!this.observer)sim.manual.add(this.playerId);
     const coin=this.project.economy?.currencies[0]?.id;
@@ -1346,6 +1346,10 @@ export class Game{
   /** The rare shoals of the moment. Drawn from the day and the hour alone, so they are the same after loading a save. */
   shoals(mapId=this.mapId):Point[]{return fishLib.shoals(this,mapId);}
   private shoalsAt(mapId:string){return fishLib.shoalsAt(this,mapId);}
+  /** Whether a named water of this map is in its rare state right now (same day and hour, same answer). */
+  private rareWaterAt(areaId?:string){if(!areaId)return false;const w=this.rules.waters?.find(x=>x.id===areaId);return !!w&&waterRare(w,this.day,this.hour,this.project.id);}
+  /** Rare-state waters of the current map right now: the look of the water and the notice read this. */
+  rareWatersNow(){return (this.rules.waters??[]).filter(w=>w.map===this.mapId&&waterRare(w,this.day,this.hour,this.project.id));}
   /** Sends a character to the shore closest to a water cell, to fish there. */
   fish(id:string,cell:Point){fishLib.fish(this,id,cell);}
   private shoreFor(id:string,cell:Point){return fishLib.shoreFor(this,id,cell);}

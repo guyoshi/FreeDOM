@@ -428,7 +428,16 @@ export class Simulation{
   private water(o:Order){
     const hot=o.input.kind==='fish'&&!!this.rules.fishingSpots&&!!this.hotspot?.({x:o.input.waterX,y:o.input.waterY});
     const all=hot?this.rules.fishingSpots!.species:this.rules.fishing,at=o.input.kind==='fish'?this.waters?.({x:o.input.waterX,y:o.input.waterY}):undefined;
-    const species=at?biting(all,at.water,at.hour,at):all,rare=hot&&o.input.kind==='fish'?this.shoal?.({x:o.input.waterX,y:o.input.waterY}):undefined,boost=this.rules.fishingSpots?.shoals?.boost??1;
+    const base=at?biting(all,at.water,at.hour,at):all;
+    // A water in its rare state brings up its rare catch on the first casts (guaranteed), then rarer and rarer.
+    const cfg=at?.rare&&at.area?this.rules.waters?.find(w=>w.id===at.area)?.rare:undefined;
+    const species=cfg?base?.map(s=>{
+      if(!s.rare)return s;
+      const n=o.completed??0,g=cfg.guarantee??0;
+      const weight=n<g?100000:s.weight*Math.pow((cfg.decay??100)/100,n-g+1);
+      return {...s,weight:Math.max(1,Math.round(weight))};
+    }):base;
+    const rare=hot&&o.input.kind==='fish'?this.shoal?.({x:o.input.waterX,y:o.input.waterY}):undefined,boost=this.rules.fishingSpots?.shoals?.boost??1;
     return {hot,species:rare?species?.map(s=>rare.has(s.item)?{...s,weight:s.weight*boost}:s):species};
   }
   /** What a better bait in the bag brings up here; nothing without one, or where nothing rare enough bites. */

@@ -12,10 +12,20 @@ const speciesSchema=z.strictObject({item:id,weight:int.min(1).max(10000),
   /** Hours of the day it bites, [from, to); may cross midnight. */ hours:z.tuple([z.number().min(0).max(24),z.number().min(0).max(24)]).optional(),
   /** Named waters (`rules.waters`) it lives in. */ areas:z.array(id).min(1).max(32).optional(),
   /** Months of the project's calendar it shows up, from 1. */ months:z.array(int.min(1).max(24)).min(1).max(24).optional(),
-  /** Skies it bites under. */ weather:z.array(z.enum(['clear','rain','storm'])).min(1).max(3).optional()});
+  /** Skies it bites under. */ weather:z.array(z.enum(['clear','rain','storm'])).min(1).max(3).optional(),
+  /** Only bites while the water is in its rare state (`waters[].rare`). */ rare:z.literal(true).optional()});
+/** The rare state of a stretch of water: for a few hours now and then it changes look and, with it, what bites. */
+const waterRareSchema=z.strictObject({
+  /** Short name shown to the player when the water turns (never spoils what lives in it). */ name:z.string().min(1).max(60),
+  /** Percent of the stretches of `hours` in which it turns (100: every one). */ chance:z.number().min(0).max(100),
+  /** Hours each stretch lasts, from the start of the day (default 1). */ hours:z.number().min(1).max(24).optional(),
+  /** Colour the water takes while rare, e.g. '#ffd15c'. */ tint:z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+  /** First casts of each rare stretch that bring up the rare catch, guaranteed. */ guarantee:int.min(1).max(20).optional(),
+  /** After the guarantee, each further cast weighs this percent of the one before (100: never rarer). */ decay:int.min(1).max(100).optional()});
 /** A stretch of water with a name, so a fish may live in one lake and not in the other. */
 const watersSchema=z.strictObject({id,name:z.string().min(1).max(40),/** Map it is on. */ map:id,
   /** Only cells of these ground materials; absent, any water inside the rectangle. */ in:z.array(z.string().regex(/^[\w-]+:[\w-]+$/)).min(1).max(16).optional(),
+  /** A rare state of this water, if it has one. */ rare:waterRareSchema.optional(),
   x:int.min(0),y:int.min(0),w:int.min(1),h:int.min(1)});
 export const interactionSchema=z.strictObject({
   id,label:z.string().min(1),work:int.min(1).max(10000),skill:id.optional(),

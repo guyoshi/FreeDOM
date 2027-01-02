@@ -84,14 +84,26 @@ export function weighSome<T extends {item:string;weight:number}>(species:T[]|und
 /** The named water a cell belongs to, if any. */
 export const areaAt=(waters:readonly Waters[]|undefined,map:string,cell:Point,material?:string)=>
   waters?.find(w=>w.map===map&&cell.x>=w.x&&cell.y>=w.y&&cell.x<w.x+w.w&&cell.y<w.y+w.h&&(!w.in||!!material&&w.in.includes(material)))?.id;
-type Conditions={in?:string[];hours?:[number,number];areas?:string[];months?:number[];weather?:Weather[]};
+type Conditions={in?:string[];hours?:[number,number];areas?:string[];months?:number[];weather?:Weather[];rare?:true};
 /** Where and when a line is thrown, besides the water and the hour. */
-export type Surroundings={area?:string;month?:number;weather?:Weather};
+export type Surroundings={area?:string;month?:number;weather?:Weather;/** True while the water is in its rare state (`waters[].rare`). */rare?:boolean};
 /** Which lines of a catch table bite in this water at this hour. A map without named grounds has them all,
- * but a fish of a named water only bites there; a game without calendar or weather ignores those conditions. */
+ * but a fish of a named water only bites there; a game without calendar or weather ignores those conditions.
+ * A line marked `rare` only bites while the water is in its rare state. */
 export function biting<T extends Conditions>(species:readonly T[]|undefined,water:string|undefined,hour:number,around:Surroundings={}){
   const now=([from,to]:[number,number])=>from<=to?hour>=from&&hour<to:hour>=from||hour<to;
   return species?.filter(s=>(!s.in||!water||s.in.includes(water))&&(!s.hours||now(s.hours))&&(!s.areas||!!around.area&&s.areas.includes(around.area))
-    &&(!s.months||!around.month||s.months.includes(around.month))&&(!s.weather||!around.weather||s.weather.includes(around.weather)));
+    &&(!s.months||!around.month||s.months.includes(around.month))&&(!s.weather||!around.weather||s.weather.includes(around.weather))
+    &&(!s.rare||!!around.rare));
+}
+/** Whether a named water is in its rare state at this day and hour. Stable: the same day and hour
+ * always answer the same, so a reloaded game sees the same water turned. */
+export function waterRare(w:{id:string;rare?:{chance:number;hours?:number}},day:number,hour:number,seed=''):boolean{
+  const r=w.rare;if(!r)return false;
+  const span=r.hours??1,perDay=Math.ceil(24/span),period=Math.floor(day)*perDay+Math.floor(hour/span);
+  let h=2166136261;const key=seed+':'+w.id+':'+period;
+  for(let i=0;i<key.length;i++)h=Math.imul(h^key.charCodeAt(i),16777619);
+  h^=h>>>13;h=Math.imul(h,0x5bd1e995);h^=h>>>15;
+  return ((h>>>0)/4294967296)*100<r.chance;
 }
 export type FishingPhase={phase:'cast'|'wait'|'reel';t:number;water:Point;item:string};
