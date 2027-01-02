@@ -75,8 +75,10 @@ Cortes da parte 3 (mesma máquina, 14 tarefas medidas): `codeReadSlice` — 40 l
 31.961 bytes (56.263 impressos) contra 100.013 do mapa inteiro; a consulta de 200 itens só com preço e
 categoria caiu de 29.597 para 11.963 bytes compactos (41.511 → 22.277 impressos, −60% e −46%), porque
 a origem repetida em cada linha só volta quando pedida (`--fields origin,price`). Os totais das 14
-tarefas (79.747 compactos, 138.353 impressos) não se comparam com os das 12 de antes: a lista mudou, e
-o `benchmark compare` avisa isso em vez de inventar delta.
+tarefas (79.768 compactos, 138.374 impressos na medição da árvore publicada; variam dezenas de bytes
+entre rodadas porque as tarefas de protótipo trazem os tempos de cada passo dentro do próprio
+relatório) não se comparam com os das 12 de antes: a lista mudou, e o `benchmark compare` avisa isso
+em vez de inventar delta.
 
 Não medido aqui: tempo/token de uma LLM real nas seis tarefas de referência, GPU do PC do criador,
 primeira meia hora jogada e memória do Chromium em partida longa. Meta de reduzir 50% continua meta,
